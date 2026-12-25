@@ -3,6 +3,7 @@
 //! The single steps, such as `hc compile`, keep the codes of their twin `hc-hs`: 0, 1 for every
 //! error, and 3 for a program outside the supported subset.
 
+use crate::Rejected;
 use crate::problem::{Code, Problem};
 
 /// The answer is no: not certified, above a limit, a shown difference, a failed check.
@@ -26,10 +27,13 @@ impl No {
     }
 
     /// Read an error of a check as the answer no, unless a file, a program or an option could not
-    /// be used.
+    /// be used, or a front end refuses or does not support the source. Then nothing was checked.
     pub(crate) fn from_check(error: anyhow::Error) -> anyhow::Error {
-        let usage = error.downcast_ref::<Problem>().is_some_and(|p| p.code == Code::Usage);
-        if usage || error.chain().any(|cause| cause.is::<std::io::Error>() || cause.is::<Self>()) {
+        let unusable = |p: &Problem| matches!(p.code, Code::Usage | Code::Unsupported);
+        let asked = |cause: &(dyn std::error::Error + 'static)| {
+            !cause.is::<std::io::Error>() && !cause.is::<Self>() && !cause.is::<Rejected>()
+        };
+        if error.downcast_ref::<Problem>().is_some_and(unusable) || !error.chain().all(asked) {
             return error;
         }
         let reason = format!("{error:#}");
@@ -62,6 +66,8 @@ mod tests {
         assert!(!No::from_check(gone).is::<No>());
         let wrong = Problem::new(Code::Usage, "unknown rule o3", "correct the names");
         assert!(!No::from_check(wrong.into()).is::<No>());
+        let unsupported = Problem::new(Code::Unsupported, "no rule for this syntax", "none");
+        assert!(!No::from_check(unsupported.into()).is::<No>());
     }
 
     #[test]

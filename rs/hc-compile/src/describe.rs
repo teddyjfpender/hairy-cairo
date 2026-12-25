@@ -23,7 +23,7 @@ pub use rules::goals;
 pub(crate) use syntax::SHIPPED;
 use syntax::{Binder, Body, Clause, Expr, GenericKind, Infix, Mode, Operation, Param, Pattern};
 use syntax::{Block, Stmt, Word};
-pub use syntax::{Descriptions, ParameterName, TEXT, expand};
+pub use syntax::{Descriptions, HintUse, ParameterName, TEXT, expand};
 
 /// A branch's `ap` change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

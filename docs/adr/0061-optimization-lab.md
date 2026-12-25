@@ -23,8 +23,7 @@ knew whether it saves anything. Ideas for rules came from reading traces by hand
   same operation has run before. Sums and differences of `u8` to `u64` get a meaning, and more
   operations count as functions of their operands. The proofs are in
   [`Names.lean`](../../spec/HairyCairoSpec/Improve/Names.lean).
-- `make check-rules` judges a good, a wrong, a dearer and two unproved rules, and is part of
-  `make check`.
+- `make check-rules` judges good, wrong, dearer and unproved rules, and is part of `make check`.
 
 ## Consequences
 

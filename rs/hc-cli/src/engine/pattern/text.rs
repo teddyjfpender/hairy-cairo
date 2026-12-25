@@ -100,6 +100,17 @@ pub(crate) struct Rule {
     pub(crate) with: Vec<(String, Shape)>,
     pub(crate) then: Then,
     pub(crate) text: String,
+    pub(super) lines: Lines,
+}
+
+/// Where the parts of a rule are in its file.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Lines {
+    pub(super) given: Vec<usize>,
+    pub(super) find: usize,
+    pub(super) when: Vec<usize>,
+    pub(super) with: Vec<usize>,
+    pub(super) then: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -389,15 +400,25 @@ impl Reader {
     }
 }
 
-/// Split a file into rules.
+/// Split a file into rules. A comment that ends just above `rule NAME` belongs to that rule.
 pub(crate) fn read(text: &str) -> Result<Vec<Rule>> {
     let mut rules: Vec<(usize, Vec<(usize, String)>)> = Vec::new();
+    // Comments that may belong to the next rule.
+    let mut above: Vec<(usize, String)> = Vec::new();
     for (i, line) in text.lines().enumerate() {
         let line = line.trim_end();
+        if line.starts_with('#') {
+            above.push((i + 1, line.to_owned()));
+            continue;
+        }
         if line.starts_with("rule ") {
-            rules.push((i, Vec::new()));
+            rules.push((i, std::mem::take(&mut above)));
+        } else if let Some((_, lines)) = rules.last_mut() {
+            lines.append(&mut above);
         }
         match rules.last_mut() {
+            _ if line.is_empty() => above.clear(),
+            None => bail!("line {}: expected `rule NAME`", i + 1),
             // A line that is set in goes on with the one before it.
             Some((_, lines)) if line.starts_with([' ', '\t']) && !lines.is_empty() => {
                 if let Some(last) = lines.last_mut() {
@@ -405,12 +426,11 @@ pub(crate) fn read(text: &str) -> Result<Vec<Rule>> {
                     last.1.push_str(line);
                 }
             }
-            Some((_, lines)) if !line.is_empty() => lines.push((i + 1, line.to_owned())),
-            None if !line.is_empty() && !line.starts_with('#') => {
-                bail!("line {}: expected `rule NAME`", i + 1)
-            }
-            _ => {}
+            Some((_, lines)) => lines.push((i + 1, line.to_owned())),
         }
+    }
+    if let Some((_, lines)) = rules.last_mut() {
+        lines.append(&mut above);
     }
     ensure!(!rules.is_empty(), "no rule in this file");
     rules.into_iter().map(|(_, lines)| rule(&lines)).collect()
@@ -421,6 +441,7 @@ fn rule(lines: &[(usize, String)]) -> Result<Rule> {
     let mut says = Vec::new();
     let (mut given, mut when, mut with) = (Vec::new(), Vec::new(), Vec::new());
     let (mut find, mut then) = (None, None);
+    let mut places = Lines::default();
     for (at, line) in lines {
         let mut part = || -> Result<()> {
             if let Some(comment) = line.strip_prefix('#') {
@@ -443,22 +464,27 @@ fn rule(lines: &[(usize, String)]) -> Result<Rule> {
                     let arm = r.arm()?;
                     r.want("=")?;
                     given.push((arm, r.shape()?));
+                    places.given.push(*at);
                 }
                 "find" => {
                     ensure!(find.is_none(), "a rule replaces one operation");
                     find = Some(r.shape()?);
+                    places.find = *at;
                 }
                 "when" => {
                     when.push(r.test()?);
+                    places.when.push(*at);
                 }
                 "with" => {
                     let x = r.name()?;
                     r.want("=")?;
                     with.push((x, r.shape()?));
+                    places.with.push(*at);
                 }
                 "then" => {
                     ensure!(then.is_none(), "a rule has one replacement");
                     then = Some(r.then()?);
+                    places.then = *at;
                 }
                 _ => bail!("expected given, find, when, with or then, not {word}"),
             }
@@ -475,6 +501,7 @@ fn rule(lines: &[(usize, String)]) -> Result<Rule> {
         with,
         then: then.ok_or_else(|| anyhow!("rule {name} has no `then` line"))?,
         text: text.join("\n"),
+        lines: places,
         name,
     };
     bound(&rule).map_err(|e| anyhow!("rule {}: {e}", rule.name))?;
@@ -512,7 +539,13 @@ fn bound(rule: &Rule) -> Result<()> {
     }
     learn(&rule.find, None);
     let mut used = Vec::new();
-    for test in &rule.when {
+    let known = |used: &[String], names: &std::collections::BTreeSet<String>, at: usize| {
+        let missing = used.iter().find(|s| !names.contains(*s));
+        ensure!(missing.is_none(), "line {at}: nothing binds {}", missing.map_or("", |s| s));
+        Ok(())
+    };
+    for (test, at) in rule.when.iter().zip(&rule.lines.when) {
+        used.clear();
         match test {
             Test::Compare(a, _, b) => {
                 mentions(a, &mut used);
@@ -521,20 +554,16 @@ fn bound(rule: &Rule) -> Result<()> {
             Test::Among(s, _) => used.push(s.clone()),
             Test::Constant(args) => args.iter().for_each(|a| uses(a, &mut used)),
         }
+        known(&used, &names, *at)?;
     }
-    let known = |used: &[String], names: &std::collections::BTreeSet<String>| -> Result<()> {
-        let missing = used.iter().find(|s| !names.contains(*s));
-        ensure!(missing.is_none(), "nothing binds {}", missing.map_or("", |s| s));
-        Ok(())
-    };
-    known(&used, &names)?;
-    for (out, shape) in &rule.with {
+    for ((out, shape), at) in rule.with.iter().zip(&rule.lines.with) {
         used.clear();
         shape.args.iter().for_each(|a| uses(a, &mut used));
-        known(&used, &names)?;
-        ensure!(names.insert(out.clone()), "{out} has two meanings");
+        known(&used, &names, *at)?;
+        ensure!(names.insert(out.clone()), "line {at}: {out} has two meanings");
     }
     used.clear();
+    let at = rule.lines.then;
     match &rule.then {
         Then::Compute => {}
         Then::Known(arm) => {
@@ -548,16 +577,18 @@ fn bound(rule: &Rule) -> Result<()> {
             for (from, to) in arms {
                 ensure!(
                     matches!((&from.branch, &to.branch), (Word::Is(_), Word::Is(_))),
-                    "the branches of a new operation are numbers"
+                    "line {at}: the branches of a new operation are numbers"
                 );
                 ensure!(
                     from.outs == to.outs && from.outs.iter().all(|a| matches!(a, Arg::One(_))),
-                    "a new operation gives its results to the old branch in the same order"
+                    "line {at}: a new operation gives its results to the old branch in the same \
+                     order, as in 0(x) => 1(x). A rule cannot leave one out, reorder them or put a \
+                     constant there"
                 );
             }
         }
     }
-    known(&used, &names)
+    known(&used, &names, at)
 }
 
 fn uses(arg: &Arg, out: &mut Vec<String>) {
@@ -584,6 +615,7 @@ mod tests {
 
     const AGAIN: &str = "\
 # A file can begin with a comment.
+
 rule again
 # The same operation gives the same result.
 given K(*r) = F<*T>(*x)
@@ -617,6 +649,15 @@ then 0(const a + b)
     }
 
     #[test]
+    fn a_comment_above_a_rule_belongs_to_it() {
+        let text = "# About the file.\n\n# First.\nrule a\nfind f(x)\nthen 0(x)\n\n\
+                    # Second,\n# in two lines.\nrule b\n# And below.\nfind f(x)\n# Inside.\nthen 0(x)\n\
+                    # At the end.\n";
+        let says: Vec<_> = read(text).unwrap().into_iter().map(|r| r.says).collect();
+        assert_eq!(says, ["First.", "Second, in two lines. And below. Inside. At the end."]);
+    }
+
+    #[test]
     fn reads_a_new_operation() {
         let text = "rule turned\ngiven 0(n) = bool_not_impl(b)\nfind enum_match_v2<T>(n)\n\
                     then enum_match_v2<T>(b) {0(v) => 1(v), 1(v) => 0(v)}\n";
@@ -627,7 +668,9 @@ then 0(const a + b)
     #[test]
     fn refuses_mistakes() {
         for (text, why) in [
-            ("rule a\nfind f(x)\nthen 0(y)\n", "nothing binds y"),
+            ("rule a\nfind f(x)\nthen 0(y)\n", "line 3: nothing binds y"),
+            ("rule a\nfind f(x)\nwhen y < 2\nthen 0(x)\n", "line 3: nothing binds y"),
+            ("rule a\nfind f(x)\nthen g(x) {0(y) => 0(0)}\n", "line 3: a new operation gives"),
             ("rule a\nfind f(x)\n", "no `then` line"),
             ("rule a\nfind f(X)\nthen 0(x)\n", "line 2: the value X"),
             ("rule a\nfind f(x) y\nthen 0(x)\n", "line 2: unexpected y"),
