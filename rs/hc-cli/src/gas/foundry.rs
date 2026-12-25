@@ -284,6 +284,8 @@ pub(super) type Table = BTreeMap<(String, String), Row>;
 /// The gas report that `snforge test --gas-report` printed.
 #[derive(Debug, Default)]
 pub(super) struct Report {
+    /// Tests that ran with many inputs. Foundry saves no trace of them and prints a range of gas.
+    pub(super) fuzzed: BTreeSet<String>,
     /// The tests that passed.
     pub(super) tests: BTreeMap<String, Table>,
     /// The tests that failed. Foundry prints no gas for them.
@@ -379,6 +381,9 @@ impl Report {
             let line = line.trim();
             if let Some(rest) = line.strip_prefix("[PASS] ") {
                 let name = rest.split_whitespace().next().unwrap_or_default().to_owned();
+                if rest[name.len()..].trim_start().starts_with("(runs: ") {
+                    report.fuzzed.insert(name.clone());
+                }
                 report.tests.entry(name.clone()).or_default();
                 (test, contract) = (Some(name), None);
             } else if let Some(rest) = line.strip_prefix("[FAIL] ") {
@@ -550,6 +555,14 @@ Tests: 1 passed, 1 failed, 0 ignored, 12 filtered out
         assert_eq!(first_error(text), "error: bad\n --> a");
         assert!(!ran(text) && ran(TEXT) && ran("[FAIL] a::b\n"));
         assert_eq!(first_error(TEXT), "");
+    }
+
+    #[test]
+    fn a_fuzz_test_says_how_often_it_ran() -> Result<()> {
+        let text = "[PASS] a::runs_twice (l1_gas: ~0, l2_gas: ~893330)\n[PASS] a::any (runs: 4, (l1_gas: \
+                    {max: ~0, min: ~0}, l2_gas: {max: ~9, min: ~7}))\nTests: 2 passed\n";
+        assert_eq!(Report::parse(text)?.fuzzed, BTreeSet::from(["a::any".to_owned()]));
+        Ok(())
     }
 
     #[test]

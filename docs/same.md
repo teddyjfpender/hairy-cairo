@@ -21,7 +21,7 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 
 | Answer | Basis | Meaning |
 | --- | --- | --- |
-| `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments and all states, both versions make the same system calls with the same data in the same order, end in the same way and return the same data |
+| `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments, all states and all answers of other contracts, both versions make the same system calls with the same data in the same order, end in the same way and return the same data, [if both get the same answers](#calls-of-other-contracts) |
 | `same apart from reads` | proved | Only with `--ignore-reads`: [the same, but the storage reads can differ](#a-version-that-reads-less) |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
@@ -39,6 +39,29 @@ and a client that passes arguments by name sends other values. So the report has
 with a mark at each entry point that they describe in another way, and `next` names them. It does not change the exit code. The
 [effects](diff.md#abi) are those of `hc diff`.
 The end of the report says what a proof rests on, and [chapter 29](spec/29-same-behaviour.md) has the exact claim.
+
+## Calls of other contracts
+
+A proof is about one entry point. If it calls another contract, the proof takes the answer as given, and equal for both
+versions. But the other contract can call yours back. If it calls an entry point that changed, its answer can change, and
+then the result of an entry point that is `same` changes too. This is common for contracts that lock a core contract
+and do their work in a callback, such as extensions of an AMM:
+
+```
+  different      measured  external    locked
+      ...
+  same           proved    external    run
+  Callbacks: these are the same, but they call other contracts, and a proof takes the answers as given:
+      run
+    If a called contract calls this one back, their results can change too. It can call:
+      locked (different)
+```
+
+**For these entry points, `same` does not mean that a user sees no change.** Read `locked` as if it were a part of `run`, and test
+both together in Starknet Foundry. The report has these lines if an entry point calls a contract, runs or deploys
+a class, and another external entry point of the class is not `same` or was left out with `--entry`. It cannot know
+which contract calls back, or whether it does. If you compare several classes, a line at the end counts the entry points that
+can call a contract of another class that changed.
 
 ## Which files
 
@@ -88,6 +111,40 @@ answer from the search too, so other contracts do not have to exist.
 These things count as a difference: the returned data, the panic data, the storage after the call, the events,
 the messages to L1 and the calls in their order, and the storage at the time of a call, which the called
 contract can see.
+
+### Names of storage and entry points
+
+```
+      What differs: the storage at 0x65c8…f526 (balances[0xca11]). The input:
+        ...
+      storage balances[0xca11] (at 0x65c8…f526): old 0x1, new 0x2
+```
+
+The network knows a storage variable and an entry point only by the hash of its name. `hc same` looks for the names in
+the ABIs, in the debug information, in the source files that a class names, and in the Scarb workspace that built the class. A
+word counts only if its hash is the address or the selector, so a name in a report is never a guess. For an entry of a map the runs
+record which map and which keys the address was made of. `allowances[0x1, 0x2]` has two keys, or one key of
+two felts such as a `u256`. `+ 1` is the second felt of a value. An address without a name stays a number. To find it, compare
+from the directory of the project, or build with [the setting for source lines](#not-decided).
+
+### Two versions that call another contract differently
+
+If both versions make the same call, they get the same answer. If the new version calls with other arguments, its call is
+another question. The search first tries one answer for both, so that what you see comes from your code:
+
+```
+      What differs: a call. The input:
+        ...
+        call of swap_exact(0x1) at 0x70 returns 0x1234567
+        call of swap_exact(0x1, 0x5) at 0x70 returns 0x1234567
+      The first event, message or call that differs:
+        old: call of swap_exact(0x1) at 0x70
+        new: call of swap_exact(0x1, 0x5) at 0x70
+```
+
+Sometimes there is a difference only if the two calls get different answers, for example if both versions fail with what the other
+contract returned. Then the report says `These two calls got different answers, which the search made up`. Look at the
+two calls and not at what follows them: whether the real contract answers them differently is not known here.
 
 ## A version that reads less
 
@@ -242,7 +299,9 @@ The JSON has the format `hc-same/v1`:
 | `classes[].abi` | What changed in the ABI (compared), with the fields of [`hc diff`](diff.md#abi) |
 | `classes[].abi_gaps` | For each version, entry points that the ABI names and the class does not have, and the other way round |
 | `classes[].source_check` | For `old` and `new`, [whether the file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
+| `classes[].callbacks` | Null, or [what a called contract can call back](#calls-of-other-contracts): the `callers` that are the same, the `changed` external entry points, and how many `--entry` `left_out` |
 | `classes[].entry_points[]` | `kind`, `selector`, `name`, `result` and `basis` |
+| `...calls_out` | Whether the program of either version can call a contract, run a class or deploy one from here |
 | `...abi_changes` | What the ABI says in another way about this entry point, with the `effect`, if it is not `compatible` |
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
@@ -252,6 +311,9 @@ The JSON has the format `hc-same/v1`:
 | `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, and `lines_one_way` for the lines with a branch that no input took |
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
+| `...difference.first` | Null, or the first event, message or call of the `old` and the `new` version that differs. If one of them panics, only calls count. `other_answers` says whether the two calls got different answers and the difference needs that. It is null if they are not two calls |
+| `...difference.names` | Names of storage addresses and selectors in this difference. Each one has the right hash |
+| `...difference.places` | For addresses in maps: the `root` of the map, the felts of the `keys`, and the `offset` in the value |
 | `...difference.input.state` | `made by calls`, `new contract`, or `chosen` by the search |
 | `...difference.input.calls` | The calls that make the state, with `name`, `arguments`, `caller`, `block_timestamp` and `answers` of other contracts |
 

@@ -5,16 +5,16 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{APART, settled};
+use super::{APART, callbacks, settled, shown};
 use crate::places::setting;
 use crate::{diff, fresh, identity};
 
-fn text_of(value: &Value) -> &str {
+pub(super) fn text_of(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
 /// Felts in one line. A short string is shown as text too.
-fn felts(value: &Value) -> String {
+pub(super) fn felts(value: &Value) -> String {
     let list: Vec<&str> = value.as_array().into_iter().flatten().map(text_of).collect();
     let shown = list.iter().take(24).map(|felt| match readable(felt) {
         Some(text) => format!("{felt} ('{text}')"),
@@ -73,7 +73,7 @@ fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
+pub(super) fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
@@ -83,7 +83,7 @@ fn words(value: &Value) -> String {
 
 fn difference(out: &mut String, value: &Value) {
     let input = &value["input"];
-    let _ = writeln!(out, "      What differs: {}. The input:", text_of(&value["what"]));
+    let _ = writeln!(out, "      What differs: {}. The input:", shown::what(value));
     if input["types"] == "no ABI" {
         let _ = writeln!(out, "        calldata = {}", felts(&input["calldata"]));
     } else {
@@ -101,20 +101,21 @@ fn difference(out: &mut String, value: &Value) {
     let made = matches!(text_of(&input["state"]), "made by calls" | "new contract");
     if !made {
         for pair in list(&input["storage"]) {
-            let _ =
-                writeln!(out, "        storage at {} = {}", text_of(&pair[0]), text_of(&pair[1]));
+            let place = shown::storage(value, text_of(&pair[0]));
+            let _ = writeln!(out, "        storage {place} = {}", text_of(&pair[1]));
         }
     }
     for answer in list(&input["answers"]) {
         let verb = if answer["fails"] == true { "fails with" } else { "returns" };
-        let (kind, target) = (text_of(&answer["kind"]), text_of(&answer["target"]));
-        let _ = writeln!(out, "        {kind} of {target} {verb} {}", felts(&answer["data"]));
+        let call = shown::effect(value, answer);
+        let _ = writeln!(out, "        {call} {verb} {}", felts(&answer["data"]));
     }
     for side in ["old", "new"] {
         let _ = writeln!(out, "      {side}: {}", ending(&value[side]));
     }
+    shown::details(out, value);
     if made {
-        before(out, &input["calls"]);
+        before(out, value);
     } else if list(&input["storage"]).next().is_some() {
         let _ = writeln!(
             out,
@@ -124,7 +125,8 @@ fn difference(out: &mut String, value: &Value) {
 }
 
 /// The calls that bring the contract into the state of an input.
-fn before(out: &mut String, calls: &Value) {
+fn before(out: &mut String, difference: &Value) {
+    let calls = &difference["input"]["calls"];
     if list(calls).next().is_none() {
         let _ = writeln!(out, "      This is the first call of a new contract.");
         return;
@@ -145,9 +147,8 @@ fn before(out: &mut String, calls: &Value) {
         );
         for answer in list(&call["answers"]) {
             let verb = if answer["fails"] == true { "fails with" } else { "returns" };
-            let (kind, target) = (text_of(&answer["kind"]), text_of(&answer["target"]));
-            let _ =
-                writeln!(out, "           {kind} of {target} {verb} {}", felts(&answer["data"]));
+            let call = shown::effect(difference, answer);
+            let _ = writeln!(out, "           {call} {verb} {}", felts(&answer["data"]));
         }
     }
 }
@@ -399,6 +400,7 @@ pub(super) fn text(report: &Value) -> String {
                 searched = Some(&entry_point["search"]);
             }
         }
+        out += &callbacks::text(row);
         out.push('\n');
     }
     let count = |key: &str| report["counts"][key].as_u64().unwrap_or(0);
@@ -430,6 +432,7 @@ pub(super) fn text(report: &Value) -> String {
     if let Some(claim) = report["claim_apart_from_reads"].as_str() {
         let _ = writeln!(out, "{claim}");
     }
+    out += &callbacks::elsewhere(report);
     let _ = writeln!(out, "{}", text_of(&report["gas"]));
     if count("same") + count(APART) > 0 {
         let _ = writeln!(out, "What a proof rests on besides Lean:");
@@ -457,6 +460,18 @@ mod tests {
         assert_eq!(felts(&json!(["0x1", "0x656d707479"])), "0x1 0x656d707479 ('empty')");
         assert_eq!(felts(&json!([])), "nothing");
         assert_eq!(readable("0xca11"), None);
+    }
+
+    #[test]
+    fn a_call_that_makes_the_state_names_what_it_asked() {
+        let answer = json!({ "kind": "call", "target": "0x70", "selector": "0x5", "calldata": ["0x1"],
+            "fails": false, "data": ["0x9"] });
+        let call = json!({ "name": "deposit", "arguments": [], "caller": "0xca11",
+            "block_timestamp": "0x0", "answers": [answer] });
+        let mut out = String::new();
+        before(&mut out, &json!({ "input": { "calls": [call] }, "names": { "0x5": "price" } }));
+        assert!(out.contains("1. deposit(), caller 0xca11"), "{out}");
+        assert!(out.ends_with("           call of price(0x1) at 0x70 returns 0x9\n"), "{out}");
     }
 
     #[test]

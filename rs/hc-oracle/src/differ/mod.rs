@@ -8,10 +8,15 @@
 //!
 //! Half of the inputs start from a state that calls of the old class make (see `state`). For the
 //! others the search chooses the storage, and it replaces values that do not fit their type.
+//!
+//! A difference that needs different answers to different calls of the two versions counts less (see
+//! `parting`), and the report says so.
 
 mod abi;
 mod draw;
 mod host;
+mod parting;
+mod places;
 mod reach;
 mod run;
 mod state;
@@ -27,12 +32,17 @@ use serde_json::{Value, json};
 use self::abi::{Abi, Param};
 use self::draw::{Draw, Pool, Random, fit};
 use self::host::{Answer, Call, Input, Kind, fields};
+use self::parting::{Parting, parting};
 use self::reach::Reach;
 use self::run::{Entry, Misfit, Outcome, PANIC, Run, Side, difference, felts, hex, outcome};
 use self::state::{Calls, Maker, follow, in_order, known, stored};
 
 /// Format of the report.
 pub const FORMAT: &str = "hc-meta/class-differ/v1";
+/// Why an input counts as unknown.
+const LOST: &str = "a difference that did not come back";
+/// Different calls of the two versions that can get the same answer.
+const JOINED: usize = 16;
 /// Inputs that may be spent on a larger difference than that.
 const LARGER: usize = 500;
 /// Runs that may be spent on a simpler input.
@@ -105,13 +115,14 @@ struct Found {
     unknown: BTreeMap<String, usize>,
 }
 
-/// The weight of a difference where one of the two calls ends well.
+/// The weight of a difference where one of the two calls ends well, and that needs no two answers.
 const CLEAR: usize = 2;
 
 /// How much a difference tells. A state that calls make is certain, and one that the search chose may not
-/// exist. Two calls that both fail matter less than one that ends well.
-fn weight(what: &str, input: &Input) -> usize {
-    CLEAR * usize::from(what != PANIC) + usize::from(input.before.is_some())
+/// exist. Two calls that both fail matter less than one that ends well, and so does a difference that needs
+/// different answers to different calls.
+fn weight(what: &str, joined: bool, input: &Input) -> usize {
+    CLEAR * usize::from(what != PANIC && joined) + usize::from(input.before.is_some())
 }
 
 /// The search for one entry point.
@@ -161,6 +172,46 @@ impl Search<'_, '_> {
             }
             return (old, new);
         }
+    }
+
+    /// The same difference or a larger one, with one answer for calls that differ. If the difference needs
+    /// different answers, the result has these calls.
+    fn join(&self, input: &mut Input) -> Option<Parting> {
+        let mut other = input.clone();
+        let mut last = None;
+        for _ in 0..JOINED {
+            let draw = self.draw(&other, 0, false);
+            let (old, new) = self.both(&mut other, &draw);
+            let place = parting(&old, &new).filter(|place| place.apart(&other))?;
+            let joined = [false, true].into_iter().find_map(|from_new| {
+                let mut next = other.clone();
+                place.join(&mut next, from_new);
+                self.again(&mut next).map(|_| next)
+            });
+            let Some(next) = joined else { return Some(place) };
+            last = Some(place);
+            other = next;
+            input.clone_from(&other);
+        }
+        last
+    }
+
+    /// The input with one answer for both calls: each constant of the program in turn. The code after the calls
+    /// may want exactly that answer.
+    fn agreeing(&self, input: &Input, place: &Parting) -> impl Iterator<Item = Input> {
+        let constants = self.pool.changed.iter().chain(&self.pool.constants).take(CONSTANTS);
+        constants.map(|value| {
+            let mut other = input.clone();
+            place.both(&mut other, *value);
+            other
+        })
+    }
+
+    /// What differs for this input, which gets the answers that are missing.
+    fn again(&self, input: &mut Input) -> Option<String> {
+        let draw = self.draw(input, 0, false);
+        let (old, new) = self.both(input, &draw);
+        differs(input, &old, &new)
     }
 
     /// Makes the storage of an input again by its calls. False if they do not work any more.
@@ -568,14 +619,22 @@ impl Search<'_, '_> {
             // past the checks of the entry point.
             let (mut input, draw) = self.next(&mut found, runs, shown.0 >= CLEAR);
             runs += 1;
-            let Some(what) = self.attempt(&mut input, &draw, &mut found) else { continue };
-            if !shown.1.is_null() && weight(&what, &input) <= shown.0 {
+            if self.attempt(&mut input, &draw, &mut found).is_none() {
+                continue;
+            }
+            let joined = self.join(&mut input).is_none();
+            let Some(what) = self.again(&mut input) else {
+                *found.unknown.entry(LOST.into()).or_default() += 1;
+                continue;
+            };
+            if !shown.1.is_null() && weight(&what, joined, &input) <= shown.0 {
                 continue;
             }
             let mut input = self.simplify(input, &what);
             let same = self.settle(&mut input);
-            let draw = self.draw(&input, 0, false);
-            self.both(&mut input, &draw);
+            // A simpler input can have a simple answer for one of two calls only.
+            let apart = self.join(&mut input);
+            self.again(&mut input);
             // Run it again without any answer that is not in the input.
             let mut again = input.clone();
             let same = same && self.settle(&mut again);
@@ -585,22 +644,21 @@ impl Search<'_, '_> {
                 && again == input
                 && let Some(what) = differs(&input, &old, &new)
             {
-                let weight = weight(&what, &input);
-                shown = (
-                    weight,
-                    json!({ "what": what, "input": self.show(&input),
-                        "old": outcome(&old.outcome), "new": outcome(&new.outcome) }),
-                );
+                let weight = weight(&what, apart.is_none(), &input);
+                shown = (weight, self.shown(&what, &input, old, new));
                 // Go on for a while, because a larger or more certain difference tells more.
                 let most = CLEAR + usize::from(self.maker.works());
                 if weight >= most {
                     break;
                 }
                 end = end.min(runs + LARGER);
+                if let Some(place) = apart {
+                    found.special.extend(self.agreeing(&input, &place));
+                }
                 found.near.push(input);
                 continue;
             }
-            *found.unknown.entry("a difference that did not come back".into()).or_default() += 1;
+            *found.unknown.entry(LOST.into()).or_default() += 1;
         }
         let shown = shown.1;
         let ended_by = match () {
@@ -611,6 +669,20 @@ impl Search<'_, '_> {
         let mut report = self.report(runs, &found, &shown);
         report["ended_by"] = json!(ended_by);
         report
+    }
+
+    /// A difference for the report.
+    fn shown(&self, what: &str, input: &Input, old: Run, new: Run) -> Value {
+        let changed = [&old, &new].into_iter().filter_map(|run| match &run.outcome {
+            Outcome::Returned(_, storage, _) => Some(storage.keys()),
+            _ => None,
+        });
+        let addresses: Vec<_> = input.storage.keys().chain(changed.flatten()).copied().collect();
+        let first = parting::first(&old, &new, input);
+        let (a, b) = (outcome(&old.outcome), outcome(&new.outcome));
+        let places = old.hashes.with(new.hashes).places(addresses.iter());
+        json!({ "what": what, "input": self.show(input), "old": a, "new": b, "first": first,
+            "places": places })
     }
 
     fn report(&self, inputs: usize, found: &Found, difference: &Value) -> Value {

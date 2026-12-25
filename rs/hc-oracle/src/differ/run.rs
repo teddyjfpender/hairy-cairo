@@ -20,6 +20,7 @@ use serde_json::{Value, json};
 use super::abi::Abi;
 use super::draw::{Draw, power};
 use super::host::{self, Effect, Host, Input};
+use super::places::Hashes;
 use super::reach::Reach;
 use crate::run::AVAILABLE_GAS;
 
@@ -47,6 +48,9 @@ pub(super) struct Run {
     pub(super) ran: Vec<usize>,
     /// The places of the storage before the run that it read, in their order.
     pub(super) reads: Vec<Felt252>,
+    /// What it did until it ended or failed.
+    pub(super) effects: Vec<Effect>,
+    pub(super) hashes: Hashes,
 }
 
 /// One contract class, ready to run.
@@ -170,6 +174,7 @@ impl Entry<'_> {
             written: BTreeMap::new(),
             reads: vec![],
             effects: vec![],
+            hashes: Hashes::default(),
         };
         let result = catch_unwind(AssertUnwindSafe(|| {
             self.side.runner.run_function_with_prepared_starknet_context(
@@ -179,7 +184,7 @@ impl Entry<'_> {
             )
         }));
         let changed = host.changed();
-        let reads = host.reads;
+        let (reads, effects, hashes) = (host.reads, host.effects, host.hashes);
         *input = host.input;
         let result = match result {
             Ok(Ok(result)) => result,
@@ -191,7 +196,8 @@ impl Entry<'_> {
                     Ok(_) => "the machine stopped".into(),
                     Err(_) => "the runner stopped".into(),
                 };
-                return Run { outcome: Outcome::Unknown(why), ran: vec![], reads };
+                let outcome = Outcome::Unknown(why);
+                return Run { outcome, ran: vec![], reads, effects, hashes };
             }
         };
         let ran = result.profiling_info.iter().flat_map(|info| {
@@ -204,11 +210,11 @@ impl Entry<'_> {
             }
             RunResultValue::Panic(data) => Outcome::Panicked(data),
             RunResultValue::Success(span) => match returned(&span, &result.memory) {
-                Some(data) => Outcome::Returned(data, changed, host.effects),
+                Some(data) => Outcome::Returned(data, changed, effects.clone()),
                 None => Outcome::Unknown("a result of an unknown form".into()),
             },
         };
-        Run { outcome, ran, reads }
+        Run { outcome, ran, reads, effects, hashes }
     }
 }
 
@@ -323,20 +329,23 @@ pub(super) fn outcome(outcome: &Outcome) -> Value {
         Outcome::Unknown(why) => json!({ "ending": "unknown", "reason": why }),
         Outcome::Panicked(data) => json!({ "ending": "panic", "data": felts(data) }),
         Outcome::Returned(data, storage, effects) => {
-            let effects = effects.iter().map(|effect| match effect {
-                Effect::Event(keys, data) => {
-                    json!({ "kind": "event", "keys": felts(keys), "data": felts(data) })
-                }
-                Effect::Message(to, data) => {
-                    json!({ "kind": "message", "to": hex(to), "data": felts(data) })
-                }
-                Effect::Call(call, storage) => json!({ "kind": call.kind,
-                    "target": hex(&call.target), "selector": hex(&call.selector),
-                    "calldata": felts(&call.calldata), "storage": pairs(storage.iter()) }),
-            });
             json!({ "ending": "return", "data": felts(data), "storage": pairs(storage.iter()),
-                "effects": effects.collect::<Vec<_>>() })
+                "effects": effects.iter().map(show_effect).collect::<Vec<_>>() })
         }
+    }
+}
+
+pub(super) fn show_effect(effect: &Effect) -> Value {
+    match effect {
+        Effect::Event(keys, data) => {
+            json!({ "kind": "event", "keys": felts(keys), "data": felts(data) })
+        }
+        Effect::Message(to, data) => {
+            json!({ "kind": "message", "to": hex(to), "data": felts(data) })
+        }
+        Effect::Call(call, storage) => json!({ "kind": call.kind,
+            "target": hex(&call.target), "selector": hex(&call.selector),
+            "calldata": felts(&call.calldata), "storage": pairs(storage.iter()) }),
     }
 }
 

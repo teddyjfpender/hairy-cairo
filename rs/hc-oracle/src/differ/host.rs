@@ -26,6 +26,7 @@ use cairo_vm::vm::runners::cairo_runner::{ResourceTracker, RunResources};
 use cairo_vm::vm::vm_core::VirtualMachine;
 
 use super::draw::Draw;
+use super::places::Hashes;
 use super::state::Step;
 
 /// The values that a field of the execution info can have.
@@ -164,6 +165,8 @@ pub(super) struct Host<'a> {
     /// Places of the storage before the run that it read, in their order.
     pub(super) reads: Vec<Felt252>,
     pub(super) effects: Vec<Effect>,
+    /// Hashes that the run has made before it used the storage.
+    pub(super) hashes: Hashes,
 }
 
 impl Host<'_> {
@@ -203,6 +206,9 @@ impl Host<'_> {
         let mut buffer = MemBuffer::new(vm, at);
         let name = name(&*buffer.next_felt252()?);
         let gas = *buffer.next_felt252()?;
+        if name.starts_with("Storage") {
+            self.hashes.read(buffer_vm(&mut buffer));
+        }
         // Only one address domain exists. The official processor refuses the others.
         if name.starts_with("Storage") && *buffer.next_felt252()? != Felt252::ZERO {
             return Ok(false);

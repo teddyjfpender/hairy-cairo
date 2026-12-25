@@ -4,8 +4,8 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use super::diff::{percent, signed};
-use super::report::{count, int, list, number, place, profiles};
+use super::diff::{SAVED, percent, signed};
+use super::report::{count, int, list, not_measured, number, place, profiles};
 use super::walk::Kind;
 use crate::summary::{code, plain, table};
 
@@ -20,11 +20,18 @@ fn foot(report: &Value, profile: &str, unknown: usize) -> String {
         let _ = writeln!(
             out,
             "**{} could not be measured.** The full report says why.\n",
-            count(unknown, "call or test")
+            if unknown == 1 {
+                "1 call or test".into()
+            } else {
+                format!("{unknown} calls or tests")
+            }
         );
     }
     for warning in list(report, "warnings") {
         let _ = writeln!(out, "Warning: {}.\n", plain(text_of(warning)));
+    }
+    if let Some(line) = not_measured(report) {
+        let _ = writeln!(out, "{line}.\n");
     }
     let _ = writeln!(
         out,
@@ -133,6 +140,9 @@ pub(super) fn diff(report: &Value) -> String {
     let moved = ["new_calls", "removed_calls"].map(|key| list(report, key).len());
     if moved != [0, 0] {
         let _ = writeln!(out, "Not compared: {} new and {} removed calls.\n", moved[0], moved[1]);
+    }
+    if report["saved_report"] == true {
+        let _ = writeln!(out, "{SAVED}.\n");
     }
     let [old, new] = ["old", "new"].map(|side| profiles(&report["profiles"][side]));
     let profile = if old == new { new } else { format!("{old} before and {new} after") };

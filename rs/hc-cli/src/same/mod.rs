@@ -5,18 +5,21 @@
 //! there is also a weaker proof, `same apart from reads`. With `--expect` the exit codes 0, 1 and 3 tell
 //! only about entry points that are not in the list.
 
+mod callbacks;
 mod class;
 mod compare;
 mod expected;
 mod markdown;
 mod next;
 mod report;
+mod shown;
+mod words;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use crate::exit::{ERROR, FINDING, UNKNOWN};
@@ -28,8 +31,9 @@ use crate::{diff, fresh, identity, scratch::Scratch};
 const FORMAT: &str = "hc-same/v1";
 pub(crate) const SUFFIX: &str = ".contract_class.json";
 const CLAIM: &str = "Same means: the two Sierra programs make the same system calls with the same \
-    data in the same order, end in the same way and return the same data, for all arguments and \
-    all states. The proof is about Sierra, not about the machine code or the ABI.";
+    data in the same order, end in the same way and return the same data, for all arguments, all \
+    states and all answers of other contracts, if both programs get the same ones. The proof is about \
+    Sierra, not about the machine code or the ABI.";
 /// The answers of the checker, and what the weaker one means.
 const SAME: &str = "same";
 const APART: &str = "same apart from reads";
@@ -197,9 +201,17 @@ pub(crate) fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
         }
     }
     if found.is_empty() {
-        bail!("{} has no files *{SUFFIX}. Run scarb build first", directory.display());
+        let reason = format!("{} has no files *{SUFFIX}", directory.display());
+        let next = "run `scarb build`, and give the directory target/dev";
+        return Err(Problem::new(Code::Usage, reason, next).into());
     }
     Ok(found)
+}
+
+/// A file cannot be compared with a directory.
+pub(crate) fn mixed() -> Problem {
+    let reason = "one of the two is a directory, and the other is not";
+    Problem::new(Code::Usage, reason, "give two class files or two directories")
 }
 
 fn report(options: &Options) -> Result<Value> {
@@ -219,7 +231,7 @@ fn report(options: &Options) -> Result<Value> {
             });
         }
     } else if old.is_dir() || new.is_dir() {
-        bail!("give two class files or two directories");
+        return Err(mixed().into());
     } else {
         let name = new.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let name = name.strip_suffix(SUFFIX).unwrap_or(&name);
@@ -321,6 +333,9 @@ fn compare_classes(
     let old = class::Class::read(old, &scratch.path("old"))?;
     let new = class::Class::read(new, &scratch.path("new"))?;
     let mut rows = compare::entry_points(&old, &new, &scratch, options)?;
+    // Nothing in the same file has changed.
+    let one = old.identity["file_sha256"] == new.identity["file_sha256"];
+    let left_out = if one { 0 } else { compare::left_out(&old, &new, options) };
     let only = (!options.entry.is_empty()).then_some(rows.as_slice());
     let abi = diff::abis(&old.abi, &new.abi, &BTreeSet::new(), only);
     for row in &mut rows {
@@ -333,6 +348,7 @@ fn compare_classes(
         "identity": { "old": old.identity, "new": new.identity },
         "abi_gaps": { "old": gaps(&old), "new": gaps(&new) },
         "source_check": { "old": sources[0], "new": sources[1] },
+        "callbacks": callbacks::of(&rows, left_out),
         "entry_points": rows,
     }))
 }

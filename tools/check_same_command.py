@@ -185,6 +185,43 @@ HIDDEN = ("    assert(value <= 100, 'too much');",
           "    assert(value <= 100, 'too much');\n"
           "    if core::pedersen::pedersen(value.into(), 1) == 5 { return array![1].span(); }", "array![1]", "array![2]")
 
+# The names `balances` and `swap_exact` are in the source file only. The class has their hashes.
+MARKET = """
+#[feature("corelib-internal-use")]
+use core::starknet::{SyscallResultTrait, StorageAddress};
+#[feature("corelib-internal-use")]
+use core::starknet::storage_access::{storage_address_from_base_and_offset, storage_base_address_from_felt252};
+#[feature("corelib-internal-use")]
+use core::starknet::syscalls::{call_contract_syscall, storage_read_syscall, storage_write_syscall};
+
+const BALANCES: felt252 = 0x25b1ef8ee6544359221f3cf316f768360e83448109193bdcef77f52a79d95c4;
+const SWAP_EXACT: felt252 = 0x34770f7e915c38e45c0d12b02d00535c39f4bc8a44649ab35181b984793bc18;
+
+fn place(who: felt252, at: u8) -> StorageAddress {
+    storage_address_from_base_and_offset(storage_base_address_from_felt252(core::pedersen::pedersen(BALANCES, who)), at)
+}
+fn ask(amount: felt252) -> felt252 {
+    let amounts = array![amount FEE].span();
+    let answer = call_contract_syscall(0x70.try_into().unwrap(), SWAP_EXACT, amounts).unwrap_syscall();
+    *answer.at(0)
+}
+fn deposit(mut data: Span<felt252>) -> Span<felt252> {
+    let who = *data.pop_front().expect('bad input');
+    let before = storage_read_syscall(0, place(who, 0)).unwrap_syscall();
+    storage_write_syscall(0, place(who, 0), before + 1).unwrap_syscall();
+    storage_write_syscall(0, place(who, 1), COUNT).unwrap_syscall();
+    array![].span()
+}
+fn swap(mut data: Span<felt252>) -> Span<felt252> {
+    let answer = ask(*data.pop_front().expect('bad input'));
+    if answer != 0x1234567 { core::panic_with_felt252(answer) }
+    array![].span()
+}
+fn quote(mut data: Span<felt252>) -> Span<felt252> {
+    core::panic_with_felt252(ask(*data.pop_front().expect('bad input')))
+}
+"""
+
 
 def run(*command):
     done = subprocess.run([str(part) for part in command], capture_output=True, text=True, check=False)
@@ -576,6 +613,81 @@ def check_report(tools, base, pool):
     require("1 class without a counterpart: app_Old (only old)" in out, f"a lost class is not in the text:\n{out}")
 
 
+def check_shown(tools, base, pool):
+    """What a reader needs to judge a difference: names, and the calls whose answers the search made up."""
+    source, names = tools.tmp / "market.cairo", ("deposit", "swap", "quote")
+    source.write_text("struct Storage { balances: Map<felt252, Entry> }\ntrait IPool { fn swap_exact(); }\n")
+    places = {"0": [[str(source), {"start": {"line": 0, "col": 0}, "end": {"line": 0, "col": 1}}, False]]}
+    abi = [{"type": "function", "name": name, "inputs": [{"name": "value", "type": "core::felt252"}]} for name in names]
+    old, new = (tools.pack(side, MARKET.replace("FEE", fee).replace("COUNT", count), abi, names, places)
+                for side, fee, count in (("old", "", "7"), ("new", ", 5", "8")))
+    summary = tools.tmp / "shown.md"
+    _, rows = tools.report(old, new, expect=FINDING)
+    _, out, _ = tools.same(old, new, "--markdown", summary)
+
+    # An entry of a map, and the second felt of its value.
+    found = rows["deposit"]["difference"]
+    who, at = found["input"]["calldata"][0], found["what"].removeprefix("the storage at ")
+    require(found["names"][at] == f"balances[{who}] + 1", f"the name of {at}: {found}")
+    require(found["places"][at]["keys"] == [who] and found["first"] is None, f"the place of {at}: {found}")
+    require(f"      storage balances[{who}] + 1 (at {at}): old 0x7, new 0x8\n" in out, f"no values:\n{out}")
+    # Brackets have a meaning in Markdown.
+    require(f"the storage at {at} (balances\\[{who}\\] + 1)" in summary.read_text(), f"no name:\n{summary.read_text()}")
+
+    # With one answer for both calls the runs go on, and the call is the difference.
+    found = rows["swap"]["difference"]
+    old_call, new_call = found["first"]["old"], found["first"]["new"]
+    require(found["what"] == "a call" and found["first"]["other_answers"] is False, f"two answers: {found}")
+    require(new_call["calldata"] == [*old_call["calldata"], "0x5"], f"the calls: {found['first']}")
+    require(len({json.dumps(row["data"]) for row in found["input"]["answers"]}) == 1, f"the answers: {found['input']}")
+    require(f"        old: call of swap_exact({old_call['calldata'][0]}) at 0x70\n" in out
+            and f"        new: call of swap_exact({old_call['calldata'][0]}, 0x5) at 0x70\n" in out, f"no calls:\n{out}")
+
+    # Both fail with the answer, so the difference is only that the search chose two of them. It says so.
+    found = rows["quote"]["difference"]
+    require(found["what"] == "the panic data" and found["first"]["other_answers"] is True, f"no warning: {found}")
+    require(out.count("These two calls got different answers, which the search made up") == 1, f"no warning:\n{out}")
+    require("the panic data (if two different calls of other contracts get different answers)" in summary.read_text(),
+            f"no warning:\n{summary.read_text()}")
+
+    # Without the word nobody claims a name, but the map and the key are known.
+    source.write_text("struct Storage { funds: u8 }")
+    found = tools.report(old, new, "--entry", "deposit", expect=FINDING)[1]["deposit"]["difference"]
+    require(found["names"] == {} and found["places"], f"a name from nowhere: {found}")
+
+
+def check_callbacks(tools, base, pool):
+    """An entry point that is the same can still give another result: a contract that it calls can call a changed one."""
+    new, summary = tools.pack("new", edited(CHANGED["a border"][2])), tools.tmp / "callbacks.md"
+    brief = lambda rows: [(row["name"], row["result"]) for row in rows]  # noqa: E731
+    report, rows = tools.report(base, new, expect=FINDING)
+    require([name for name, row in rows.items() if row["calls_out"]] == ["pay"], f"calls of other contracts: {rows}")
+    found = report["classes"][0]["callbacks"]
+    require(brief(found["callers"]) == [("pay", "same")] and brief(found["changed"]) == [("set_limit", "different")]
+            and found["left_out"] == 0, f"callbacks: {found}")
+    _, out, _ = tools.same(base, new, "--markdown", summary)
+    require("Callbacks: these are the same, but they call other contracts" in out
+            and "      pay\n" in out and "      set_limit (different)\n" in out, f"no callbacks in the text:\n{out}")
+    require("`pay` is the same, but call" in summary.read_text() and "`set_limit` (different)" in summary.read_text(),
+            f"no callbacks in the summary:\n{summary.read_text()}")
+    # The other entry points can have changed too, unless it is the same file.
+    found = tools.report(base, new, "--entry", "pay", expect=FINE)[0]["classes"][0]["callbacks"]
+    require(found["changed"] == [] and found["left_out"] == len(ENTRIES) - 1, f"callbacks with --entry: {found}")
+    for args in ([base, base], [base, base, "--entry", "pay"], [base, new, "--entry", "limit"]):
+        report, _ = tools.report(*args, expect=FINE)
+        _, out, _ = tools.same(*args, "--markdown", summary)
+        require(report["classes"][0]["callbacks"] is None and "Callbacks:" not in out
+                and "is the same, but call" not in summary.read_text(), f"callbacks for {args}")
+    # Another contract of the same comparison can be the one that is called.
+    for side, text in ("calls/old", BASE), ("calls/new", edited(CHANGED["a border"][2])):
+        tools.pack(f"{side}/app_Changed", text, entries=("set_limit",))
+        tools.pack(f"{side}/app_Same", BASE)
+    report, _ = tools.report(tools.tmp / "calls/old", tools.tmp / "calls/new", expect=FINDING)
+    require([c["callbacks"] for c in report["classes"]] == [None, None], "a callback without a call or a change")
+    _, out, _ = tools.same(tools.tmp / "calls/old", tools.tmp / "calls/new")
+    require("1 entry point is the same but can call a contract of another class" in out, f"no word about calls:\n{out}")
+
+
 def check_expected(tools, base, pool):
     """A list of the changes that the author means to make, and the files for a pull request."""
     old, new = tools.tmp / "before", tools.tmp / "after"
@@ -642,10 +754,16 @@ def check_expected(tools, base, pool):
     for args in (["--report", base], ["--markdown", base], ["--report", report, "--markdown", report], ["--report", tools.tmp / "no/such/directory"]):
         code, out, err = tools.same(base, base, *args)
         require(code == ERROR and err and not out and base.read_bytes() == before, f"exit code {code} for {args}")
-    for text in ("Limit.sum = same", "Limit sum", "a.b.c", ".sum"):
-        listed.write_text(f"# a comment\n{text}\n")
-        code, out, err = tools.same(old, new, "--expect", listed)
-        require(code == ERROR and "expected.txt:2" in err and not out, f"exit code {code} for {text!r}: {err}")
+    # A mistake in the list is an error like any other: nobody may read the files of an earlier run.
+    for text in ("Limit.sum = same", "Limit sum", "a.b.c", ".sum", None):
+        report.write_text("an earlier run")
+        summary.write_text("an earlier run")
+        listed.unlink() if text is None else listed.write_text(f"# a comment\n{text}\n")
+        code, out, err = tools.same(old, new, "--expect", listed, "--report", report, "--markdown", summary)
+        reason = "expected.txt" if text is None else "expected.txt:2"
+        require(code == ERROR and reason in err and not out, f"exit code {code} for {text!r}: {err}")
+        require(reason in json.loads(report.read_text())["reason"] and "no report" in summary.read_text()
+                and "earlier" not in summary.read_text(), f"the files of an earlier run for {text!r}")
 
 
 def check_errors(tools, base, pool):
@@ -653,12 +771,19 @@ def check_errors(tools, base, pool):
     empty.mkdir()
     (tools.tmp / "bad.contract_class.json").write_text("{}")
     (tools.tmp / "worse.contract_class.json").write_text("{")
+    (tools.tmp / "casm.compiled_contract_class.json").write_text('{"bytecode": []}')
+    wrong = ("bad.contract_class.json", "is not a contract class"), ("worse.contract_class.json", "is not a contract class"), \
+        ("casm.compiled_contract_class.json", "is a compiled class")
+    # Each command that takes a class refuses another file with the same words.
+    for name, says in wrong:
+        for args in (("same", base, tools.tmp / name), ("bound", tools.tmp / name), ("certify", tools.tmp / name)):
+            report = tools.failed(*args, code="usage")
+            require(says in str(report) and "*.contract_class.json" in report["next"], f"{args}: {report}")
     for args in ([base], [base, base, "--timeout", "0"], [base, tools.tmp / "absent"], [base, empty], [empty, empty],
-                 [base, tools.tmp / "bad.contract_class.json"], [base, tools.tmp / "worse.contract_class.json"],
                  [base, base, "--entry", "absent"]):
         code, out, err = tools.same(*args)
         require(code == ERROR and err and not out, f"exit code {code} for {args}: {out}{err}")
-        tools.failed("same", *args, code="usage" if args in ([base], [base, base, "--timeout", "0"])
+        tools.failed("same", *args, code="usage" if args in ([base], [base, base, "--timeout", "0"]) or empty in args
                      else "unknown-entry-point" if "absent" in args else "other")
     report = tools.failed("same", base, base, code="missing-program", env={"HC_CHECK": "/nowhere/hc-check"}.items())
     require("hc-check" in report["reason"], f"another program: {report}")
@@ -763,7 +888,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
 
 GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "states": check_states, "hidden": check_hidden,
           "report": check_report, "names": check_names, "abi": check_abi, "identity": check_identity,
-          "expected": check_expected, "errors": check_errors, "stale": check_stale}
+          "shown": check_shown, "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
 
 
 def main():

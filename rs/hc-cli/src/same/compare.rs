@@ -1,6 +1,6 @@
 //! The proof and the search for all entry points of two classes.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Command;
@@ -12,6 +12,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 
 use super::class::{Class, Key};
+use super::words::Words;
 use super::{APART, Options, SAME, settled};
 use crate::{names, process, report::Basis, scratch::Scratch, tool};
 
@@ -276,7 +277,13 @@ fn differences(
             None => Ok(vec![]),
         }
     })?;
-    for (key, mut row) in found.into_inner().map_err(lost)? {
+    let found = found.into_inner().map_err(lost)?;
+    let words = if found.iter().any(|(_, row)| !row["difference"].is_null()) {
+        Words::of([old, new])
+    } else {
+        Words::default()
+    };
+    for (key, mut row) in found {
         let Some(answer) = answers.get_mut(&key) else { continue };
         let difference = row["difference"].take();
         answer["search"] = json!({
@@ -293,9 +300,16 @@ fn differences(
             answer["result"] = json!("different");
             answer["basis"] = json!(Basis::Measured.word());
             answer["difference"] = difference;
+            answer["difference"]["names"] = words.names(&answer["difference"]);
         }
     }
     Ok(())
+}
+
+/// External entry points that the user did not ask for. No answer says anything about them.
+pub(super) fn left_out(old: &Class, new: &Class, options: &Options) -> usize {
+    let keys: BTreeSet<&Key> = old.entries.keys().chain(new.entries.keys()).collect();
+    keys.into_iter().filter(|key| key.kind == "external" && !wanted(key, options)).count()
 }
 
 /// The rows of the report for two classes, in the order of kind and name.
@@ -391,6 +405,7 @@ fn label(row: &mut Value, new: &Class, old: &Class, key: &Key) {
     row["kind"] = json!(key.kind);
     row["selector"] = json!(key.selector);
     row["name"] = json!(name(new, old, key));
+    row["calls_out"] = json!(new.calls_out(key) || old.calls_out(key));
     // Somebody who reads the class file sees this name.
     row["false_name"] = json!(new.false_name(key).or_else(|| old.false_name(key)));
 }

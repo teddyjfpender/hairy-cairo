@@ -41,13 +41,13 @@ pub(super) struct Filter {
 }
 
 /// `name` is a function, or a contract with a function.
-fn means(name: &str, contract: &str, function: &str) -> bool {
+pub(super) fn means(name: &str, contract: &str, function: &str) -> bool {
     name == function
         || name.strip_suffix(function).and_then(|n| n.strip_suffix('.')) == Some(contract)
 }
 
 impl Filter {
-    fn selects(&self, contract: &str, function: &str) -> bool {
+    pub(super) fn selects(&self, contract: &str, function: &str) -> bool {
         self.entry.is_empty() || self.entry.iter().any(|name| means(name, contract, function))
     }
 
@@ -127,6 +127,8 @@ pub(super) struct Project {
     pub(super) tests: usize,
     /// Tests without a trace, with the reason.
     pub(super) untraced: Vec<(String, String)>,
+    /// Fuzz tests. Foundry never saves a trace of one, so nothing of them can be compared.
+    pub(super) fuzzed: Vec<String>,
     /// Tests that failed. Foundry has no gas for them.
     pub(super) failed: Vec<String>,
     pub(super) warnings: Vec<String>,
@@ -219,6 +221,11 @@ impl Project {
         let root = directory
             .canonicalize()
             .map_err(|error| no_package(format!("opening {}: {error}", directory.display())))?;
+        if !root.is_dir() {
+            let reason = format!("{} is not a directory", directory.display());
+            let next = "give the directory of a Scarb package with its tests";
+            return Err(Problem::new(Code::Usage, reason, next).into());
+        }
         let start = SystemTime::now();
         if filter.run {
             run_tests(&root, filter.test.as_deref(), filter.release)?;
@@ -245,6 +252,7 @@ impl Project {
             prices: Prices::all()?,
             tests: 0,
             untraced: Vec::new(),
+            fuzzed: Vec::new(),
             failed: report.failed.iter().filter(selected).cloned().collect(),
             warnings: Vec::new(),
             names: BTreeSet::new(),
@@ -252,9 +260,13 @@ impl Project {
         project.sources.exact = filter.exact;
         let mut walkers = Walkers::new();
         for test in report.tests.keys().filter(selected) {
+            if report.fuzzed.contains(test) {
+                project.fuzzed.push(test.clone());
+                continue;
+            }
             let file = trace_file(&traces, test);
             if !file.is_file() {
-                let why = "Foundry saved no trace. It saves none for fuzz tests";
+                let why = "Foundry saved no trace";
                 project.untraced.push((test.clone(), why.into()));
                 continue;
             }
@@ -262,6 +274,11 @@ impl Project {
                 Trace::read(&file).with_context(|| format!("reading {}", file.display()))?;
             project.tests += 1;
             project.add(test, &trace, &report, filter, &mut walkers)?;
+        }
+        // Fuzz tests alone measure nothing, and that must not look complete.
+        if project.tests + project.untraced.len() + project.failed.len() == 0 {
+            let why = "Foundry saves no trace of a fuzz test, and there is no other test";
+            project.untraced.extend(project.fuzzed.drain(..).map(|test| (test, why.into())));
         }
         if project.tests + project.untraced.len() + project.failed.len() == 0 {
             return Err(no_test(filter.test.as_deref()).into());

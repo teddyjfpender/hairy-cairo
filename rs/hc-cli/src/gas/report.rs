@@ -176,7 +176,8 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
         "prices": prices(table), "profiles": project.profiles(), "entries": rows,
         "classes": classes(&project, &calls),
         "failed_tests": failed_tests(&project), "untraced": untraced(&project),
-        "warnings": project.warnings, "next": next(verdict, &project.failed),
+        "fuzz_tests": project.fuzzed, "warnings": project.warnings,
+        "next": next(verdict, &project.failed),
     });
     Ok((verdict, report))
 }
@@ -230,6 +231,13 @@ pub(super) fn place(row: &Value) -> String {
     }
 }
 
+/// The fuzz tests of a report. They are no gap that a user could close, so they do not make it unknown.
+pub(super) fn not_measured(report: &Value) -> Option<String> {
+    let tests = list(report, "fuzz_tests").len();
+    let why = "Foundry saves no trace of a test with many inputs";
+    (tests > 0).then(|| format!("not measured: {}. {why}", count(tests, "fuzz test")))
+}
+
 /// Failed tests come before all numbers, because the numbers do not have them.
 pub(super) fn failures(rows: &[Value], out: &mut String) {
     for row in rows.iter().take(10) {
@@ -254,6 +262,9 @@ pub(super) fn gaps(report: &Value, out: &mut String) {
     }
     if untraced.len() > 10 {
         let _ = writeln!(out, "unknown: {} more tests, see --json", untraced.len() - 10);
+    }
+    if let Some(line) = not_measured(report) {
+        let _ = writeln!(out, "{line}");
     }
     for warning in list(report, "warnings") {
         let _ = writeln!(out, "warning: {}", warning.as_str().unwrap_or("?"));
