@@ -115,7 +115,7 @@ deployed class (`starknet_getCompiledCasm`):
 
 ```sh
 hc-oracle class-casm target/dev/counter_Counter.contract_class.json -o compiled.json
-hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 3 compiled-class
+hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json | grep -A 2 compiled-class
 ```
 
 ```text
