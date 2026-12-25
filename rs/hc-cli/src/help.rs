@@ -12,7 +12,7 @@ const SINGLE_STEPS: &str = "Single steps, for people who need more control";
 const GROUPS: [(&str, &[&str]); 4] = [
     (
         "Run a program, know what is proved, and what a change does",
-        &["run", "certify", "diff", "same"],
+        &["run", "certify", "diff", "same", "facts", "panics"],
     ),
     ("Use less gas", &["gas", "advise", "bound", "optimize", "verify"]),
     ("Work on the compiler", &["op", "rule"]),
@@ -35,9 +35,8 @@ const GROUPS: [(&str, &[&str]); 4] = [
 ];
 
 const END: &str = "\
-`hc COMMAND --help` lists the options of a command.
 Exit codes: 0 yes or complete, 1 no, 2 error, 3 unknown. The single steps use 1 for every error.
-Which command do I need? docs/guide/README.md in the repository says it.
+`hc COMMAND --help` lists the options. Which command? See docs/guide/README.md in the repository.
 ";
 
 fn overview(command: &Command) -> String {

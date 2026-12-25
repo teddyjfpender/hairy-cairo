@@ -60,6 +60,9 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   and questions for the execution info are no part of the comparison, under a premise that the answer
   names. The answer is `same apart from reads` then. With `any-panic-data` the data of a panic may differ, and the
   answer is `same apart from panic data`.
+* `hc-check sierra-effects <program.sierra.json> <i>...`: the system calls that function `i` can make. That it makes no
+  other one is proved (`Effects.never_asks`). The exit code is 0 if all functions have an answer, 2 if one has
+  none and 3 on an error.
 * `hc-check sierra-declarations <program.sierra.json> [steady-reads]`: what `sierra-same` takes each libfunc to do.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
@@ -1117,6 +1120,17 @@ private def checkSame (old new : String) (pairs : List String) : IO UInt32 := do
     | .error reason => IO.eprintln reason; return 3
   catch e => IO.eprintln e.toString; return 3
 
+-- Which system calls can functions of a program make? Exit codes as above.
+private def checkEffects (program : String) (functions : List String) : IO UInt32 := do
+  try
+    let some functions := functions.mapM String.toNat?
+      | throw (IO.userError "expected positions of functions such as 3")
+    let j ← readJson program
+    match (V1.Sierra.parse j).bind (Effects.report · functions) with
+    | .ok (all, j) => IO.println j.compress; return if all then 0 else 2
+    | .error reason => IO.eprintln reason; return 3
+  catch e => IO.eprintln e.toString; return 3
+
 -- One certificate for all the rewrites of `hc optimize`. The files are in the folder of the
 -- certificate. The prices are the verifier's input.
 private def checkOptimization (cert : String) (costs : Option (String × String)) : IO UInt32 := do
@@ -1281,6 +1295,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-meanings <sierra> \
         | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... [explain] [steady-reads] \
           [any-panic-data] \
+        | hc-check sierra-effects <sierra> <position>... \
         | hc-check sierra-declarations <sierra> [steady-reads] \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
@@ -1380,6 +1395,7 @@ def main (args : List String) : IO UInt32 := do
     | ["optimization", cert, "--costs", old, new] => checkOptimization cert (some (old, new))
     | ["sierra-meanings", sierra] => showMeanings sierra
     | "sierra-same" :: old :: new :: pairs => checkSame old new pairs
+    | "sierra-effects" :: program :: functions => checkEffects program functions
     | "sierra-declarations" :: path :: words =>
       let reads : Same.Reads := if words = ["steady-reads"] then .steady else .calls
       IO.println (Same.declarations reads (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
