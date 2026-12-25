@@ -80,6 +80,12 @@ def main() -> None:
                             failures.append(f"hc {command} {' '.join(args)} {option} {name}: exit {done.returncode}, lost {lost}: {said[:300]}")
                         for file in lost:
                             (root / file).write_bytes(TEXT)
+        # -o of `hc op` writes a file NAME.lean for each operation, as the proofs by hand are named.
+        mine = root / "proofs/my_op.lean"
+        mine.write_bytes(TEXT)
+        done = call("op", "my.sierra-ops", "--lean", "spec", "--proofs", "proofs", "-o", "spec/../proofs", cwd=root)
+        if done.returncode != ERROR or mine.read_bytes() != TEXT or "write over your proofs" not in done.stderr:
+            failures.append(f"hc op -o over its proofs: exit {done.returncode}: {done.stdout + done.stderr}")
     if failures:
         raise SystemExit("FAIL\n" + "\n".join(failures))
     print(f"reports: ok ({count} paths of {len(writers)} commands, and no file was lost)")

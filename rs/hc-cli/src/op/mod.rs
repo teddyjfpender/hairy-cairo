@@ -364,6 +364,15 @@ fn unused(dir: &Path, reports: &[check::Report]) -> Result<Vec<PathBuf>> {
 
 /// Runs the workbench. The answer is no if a check failed.
 fn test(options: &Options) -> Result<(Value, u8)> {
+    // Both have files `NAME.lean`, and a new one would replace a proof by hand.
+    if let (Some(proofs), Some(out)) = (&options.proofs, &options.out) {
+        let same = proofs.canonicalize().is_ok_and(|p| out.canonicalize().is_ok_and(|o| o == p));
+        ensure!(
+            !same,
+            "-o would write over your proofs in {}: give it another directory",
+            proofs.display()
+        );
+    }
     let bench = Bench::read(&options.file)?;
     // A missing tool is no fault of the description.
     for (var, command) in [("HC_HS", "hc-hs"), ("HC_ORACLE", "hc-oracle")] {

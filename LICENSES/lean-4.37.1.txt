@@ -1,5 +1,6 @@
 Lean 4.37.1: licences of parts of the Lean runtime that the list of the Lean release does not name.
-The program hc-check contains them. The texts are copies from the source code of each version.
+The program hc-check contains mimalloc and libuv. OpenSSL is in the release of Lean, but nothing in hc-check uses it, so the
+linker leaves it out. The texts are copies from the source code of each version.
 
 ==== mimalloc 3.4.5 ====
 

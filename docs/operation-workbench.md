@@ -147,7 +147,8 @@ products of unknown cells, also if a path has many sums with a carry
 For the rest the report says that nothing is proved. The file ends with a start for a proof by hand, and
 `left_to_prove` in `report.json` has every goal that is left. To finish one:
 
-1. Copy `NAME.lean` from the output directory to a directory of your own. Keep the name.
+1. Copy `NAME.lean` from the output directory to a directory of your own. Keep the name. The next run with `-o` writes its files again, so it
+   refuses the directory of `--proofs`.
 2. Run `cd spec && lake env lean FILE`. Lean shows the open goals with the lines of your file. Each is about
    numbers: what the assertions of one path say, and what the meaning wants.
 3. Take the start of the proof out of its comment and replace the open steps until Lean says nothing.
