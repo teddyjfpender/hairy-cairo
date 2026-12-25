@@ -19,9 +19,10 @@ use serde_json::{Value, json};
 
 use super::abi::Abi;
 use super::draw::{Draw, power};
-use super::host::{self, Effect, Host, Input};
+use super::host::{self, Call, Effect, Host, Input};
 use super::places::Hashes;
 use super::reach::Reach;
+use super::sign::{Check, Functions};
 use crate::run::AVAILABLE_GAS;
 
 /// Longer runs show nothing.
@@ -51,6 +52,10 @@ pub(super) struct Run {
     /// What it did until it ended or failed.
     pub(super) effects: Vec<Effect>,
     pub(super) hashes: Hashes,
+    /// The signatures that it checked.
+    pub(super) checks: Vec<Check>,
+    /// The questions to the network that it asked.
+    pub(super) asked: Vec<Call>,
 }
 
 /// One contract class, ready to run.
@@ -61,6 +66,8 @@ pub(super) struct Side {
     code: Vec<bool>,
     pub(super) entries: BTreeMap<(&'static str, Felt252), usize>,
     pub(super) abi: Abi,
+    /// The functions that check a signature.
+    signed: Functions,
 }
 
 /// One entry point, ready to run.
@@ -94,6 +101,7 @@ impl Side {
             RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
         let places = &built.casm_program().debug_info.sierra_statement_info;
         let code = places.iter().map(|place| place.start_offset < place.end_offset).collect();
+        let signed = Functions::of(&program, &built, entries.values().copied())?;
         let runner = SierraCasmRunner::new(
             program.clone(),
             Some(MetadataComputationConfig::default()),
@@ -104,7 +112,7 @@ impl Side {
                 collect_scoped_sierra_statement_weights: false,
             }),
         )?;
-        Ok(Self { program, runner, code, entries, abi })
+        Ok(Self { program, runner, code, entries, abi, signed })
     }
 
     /// What the function at this position can reach.
@@ -116,12 +124,13 @@ impl Side {
         let found = self.entries.iter().find(|((k, s), _)| *k == kind && s == selector);
         let (_, index) = found.context("a class does not have this entry point")?;
         let function = &self.program.funcs[*index];
-        let (processor, context) = self.runner.prepare_starknet_context(
+        let (processor, mut context) = self.runner.prepare_starknet_context(
             function,
             vec![Arg::Array(vec![])],
             Some(AVAILABLE_GAS),
             StarknetState::default(),
         )?;
+        self.signed.watch(*index, &mut context.hints_dict);
         let reach = self.reach(*index);
         Ok(Entry { side: self, function, reach, processor, context })
     }
@@ -175,6 +184,8 @@ impl Entry<'_> {
             reads: vec![],
             effects: vec![],
             hashes: Hashes::default(),
+            checks: vec![],
+            asked: vec![],
         };
         let result = catch_unwind(AssertUnwindSafe(|| {
             self.side.runner.run_function_with_prepared_starknet_context(
@@ -184,8 +195,16 @@ impl Entry<'_> {
             )
         }));
         let changed = host.changed();
-        let (reads, effects, hashes) = (host.reads, host.effects, host.hashes);
         *input = host.input;
+        let mut run = Run {
+            outcome: Outcome::Unknown(String::new()),
+            ran: vec![],
+            reads: host.reads,
+            effects: host.effects,
+            hashes: host.hashes,
+            checks: host.checks,
+            asked: host.asked,
+        };
         let result = match result {
             Ok(Ok(result)) => result,
             stopped => {
@@ -196,25 +215,25 @@ impl Entry<'_> {
                     Ok(_) => "the machine stopped".into(),
                     Err(_) => "the runner stopped".into(),
                 };
-                let outcome = Outcome::Unknown(why);
-                return Run { outcome, ran: vec![], reads, effects, hashes };
+                run.outcome = Outcome::Unknown(why);
+                return run;
             }
         };
         let ran = result.profiling_info.iter().flat_map(|info| {
             info.sierra_statement_weights.iter_sorted().map(|(statement, _)| statement.0)
         });
-        let ran = ran.collect();
-        let outcome = match result.value {
+        run.ran = ran.collect();
+        run.outcome = match result.value {
             RunResultValue::Panic(data) if data.iter().any(|v| host::name(v) == "Out of gas") => {
                 Outcome::Unknown("out of gas".into())
             }
             RunResultValue::Panic(data) => Outcome::Panicked(data),
             RunResultValue::Success(span) => match returned(&span, &result.memory) {
-                Some(data) => Outcome::Returned(data, changed, effects.clone()),
+                Some(data) => Outcome::Returned(data, changed, run.effects.clone()),
                 None => Outcome::Unknown("a result of an unknown form".into()),
             },
         };
-        Run { outcome, ran, reads, effects, hashes }
+        run
     }
 }
 

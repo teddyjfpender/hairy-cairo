@@ -6,7 +6,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Options, settled};
+use super::{Options, settled, signatures};
 use crate::fresh;
 use crate::process::word;
 
@@ -85,6 +85,15 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             return Some(format!(
                 "run `{}`. It can prove versions that only read storage less often or in another order",
                 again(options, &read, " --ignore-reads")
+            ));
+        }
+        let unsigned: Vec<&Value> =
+            open.iter().copied().filter(|row| signatures::hopeless(row)).collect();
+        if !unsigned.is_empty() {
+            return Some(format!(
+                "write a test of {} with a valid signature. The search could not make one, and more inputs \
+                 do not change that. Read the code at `obstacle` too",
+                listed(&unsigned)
             ));
         }
         if !options.no_search && options.inputs < MORE.0 {

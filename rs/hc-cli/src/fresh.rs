@@ -284,8 +284,8 @@ impl Check {
             Entry::Occupied(made) => made.into_mut(),
             Entry::Vacant(free) => {
                 eprintln!(
-                    "note: {} is older than {}. To compare them, Scarb builds the project once more in a \
-                     private directory, with its build plugins",
+                    "note: {} is older than {}. So Scarb builds the project once more now, in a private \
+                     directory and with its build plugins",
                     file.display(),
                     listed(&newer)
                 );
@@ -328,22 +328,23 @@ impl Check {
         if *now == then {
             return Ok(());
         }
-        let program = scarb::program();
-        let program = program.display();
-        let reason = format!(
-            "{} is older than {}, and a new build cannot show whether it is still the class of your \
-             source: the class names Cairo {then}, and `{program}` has Cairo {now}",
-            file.display(),
-            listed(newer)
-        );
-        let next = format!(
-            "set HC_SCARB to the program of a Scarb with Cairo {then} and run this command again. If your \
-             source is for Cairo {now} now, run `{}` in {} first. To use the old file on purpose, add \
-             --allow-stale",
-            place.build(),
-            place.root.display()
-        );
-        Err(Problem::new(Code::StaleClass, reason, next).into())
+        let (scarb, root) = (scarb::command(), place.root.display());
+        Err(Problem::new(
+            Code::StaleClass,
+            format!(
+                "{} is older than {}, and a new build cannot show whether it is still the class of your \
+                 source: the class names Cairo {then}, and `{scarb}` has Cairo {now}",
+                file.display(),
+                listed(newer)
+            ),
+            format!(
+                "set HC_SCARB to the program of a Scarb with Cairo {then} and run this command again. If \
+                 your source is for Cairo {now} now, run `{}` in {root} first. To use the old file on \
+                 purpose, add --allow-stale",
+                place.build()
+            ),
+        )
+        .into())
     }
 }
 

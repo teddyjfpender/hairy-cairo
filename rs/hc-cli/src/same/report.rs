@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{APART, callbacks, settled, shown};
+use super::{APART, callbacks, settled, shown, signatures};
 use crate::places::setting;
 use crate::{diff, fresh, identity};
 
@@ -114,6 +114,7 @@ fn difference(out: &mut String, value: &Value) {
         let _ = writeln!(out, "      {side}: {}", ending(&value[side]));
     }
     shown::details(out, value);
+    signatures::difference(out, value);
     if made {
         before(out, value);
     } else if list(&input["storage"]).next().is_some() {
@@ -208,6 +209,7 @@ fn search(out: &mut String, search: &Value) {
             "      {made} of these inputs began in a state that calls of the old version make."
         );
     }
+    signatures::search(out, search);
     let _ = writeln!(
         out,
         "      This is not evidence of equal behaviour: many inputs can end before the new code."

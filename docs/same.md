@@ -127,6 +127,28 @@ record which map and which keys the address was made of. `allowances[0x1, 0x2]` 
 two felts such as a `u256`. `+ 1` is the second felt of a value. An address without a name stays a number. To find it, compare
 from the directory of the project, or build with [the setting for source lines](#not-decided).
 
+### Behind the check of a signature
+
+No input that is made at random has a valid signature. So the search signs: it reads what the contract gives to
+`check_ecdsa_signature` of the core library, puts a key of its own into the place that the public key comes from, and signs the
+hash. Both versions check this signature as they always do.
+
+```
+      old: returns nothing, 1 event or call
+      new: panics with 0x7369676e6174757265 ('signature')
+      The search signed this call with a key of its own: private key 0x5ec4e7, public key
+        0x3924af0ca65af87200abdba798c5fde29a91d4b75e19430535cfd287fd16e10. On a network only the holder of the key in the contract can sign.
+        old: checks the signature for the hash 0xce91eb2d9adaffd1b47d33968e91e6a0f8a84440eed5278f62da43299dad6d: valid
+        new: checks the signature for the hash 0x5e79ff745164ab581147c5dbaa43f94aa953c71bad399c5d06ed128ae4443f9: NOT valid
+```
+
+In this example the new version hashes the order in another way, so signatures that users gave for the old version are lost. With the
+private key you can make a test of the input. Read such a difference as what the holder of a key can do, and not everybody.
+
+The search finds the key in an argument, in storage, in the signature of the transaction, in the answer of another contract, or in an earlier call.
+It cannot sign if the key is in the program, if the hash covers the signature, or for another scheme such as secp256k1. If it saw a check and could
+not sign, the report has a line `WARNING:`, and `next` asks for a test with a real signature, because more inputs do not help.
+
 ### Two versions that call another contract differently
 
 If both versions make the same call, they get the same answer. If the new version calls with other arguments, its call is
@@ -208,6 +230,7 @@ caller or a hash, passes any number of inputs. So the report says what the input
 - how many calls returned, and the most frequent panics of the others. If nearly all fail with the same message, the
   search did not find the state or the argument that this check asks for;
 - how many inputs started in a state that calls of the old version made;
+- how many came to the check of a signature, and how many of them had a [valid one](#behind-the-check-of-a-signature);
 - how much of the entry point ran, the lines of your code that no input ran, and the lines with a check that always went
   the same way. **Read those lines yourself**;
 - how many inputs came to the two places where the proof stopped.
@@ -307,6 +330,7 @@ The JSON has the format `hc-same/v1`:
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
 | `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing. It was `ended_by` its number of `inputs`, by `time` or by a `difference` |
 | `...search.made` | How many of the inputs began in a state that calls of the old version made |
+| `...search.signatures` | How many of the inputs that agreed were `checked` for a Stark signature, and how many of those had a `valid` one of the search |
 | `...search.reached` | For each version, how many of the inputs that agreed came to the obstacle. Null if a run cannot show it |
 | `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, and `lines_one_way` for the lines with a branch that no input took |
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
@@ -314,6 +338,7 @@ The JSON has the format `hc-same/v1`:
 | `...difference.first` | Null, or the first event, message or call of the `old` and the `new` version that differs. If one of them panics, only calls count. `other_answers` says whether the two calls got different answers and the difference needs that. It is null if they are not two calls |
 | `...difference.names` | Names of storage addresses and selectors in this difference. Each one has the right hash |
 | `...difference.places` | For addresses in maps: the `root` of the map, the felts of the `keys`, and the `offset` in the value |
+| `...difference.signatures` | For `old` and `new`, the Stark signatures that the run checked: `hash`, `public_key`, `r`, `s`, whether the search `signed` this hash, and its `private_key` or null |
 | `...difference.input.state` | `made by calls`, `new contract`, or `chosen` by the search |
 | `...difference.input.calls` | The calls that make the state, with `name`, `arguments`, `caller`, `block_timestamp` and `answers` of other contracts |
 

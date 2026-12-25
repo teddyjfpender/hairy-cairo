@@ -13,6 +13,7 @@ mod markdown;
 mod next;
 mod report;
 mod shown;
+mod signatures;
 mod words;
 
 use std::collections::{BTreeMap, BTreeSet};

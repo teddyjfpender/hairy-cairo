@@ -223,6 +223,57 @@ fn quote(mut data: Span<felt252>) -> Span<felt252> {
 """
 
 
+# Orders with the signature of their owner. The key of an owner is in a map, or in the program, or it is the key of
+# an account that checks the signature of the transaction.
+SIGNED = """
+use core::ecdsa::check_ecdsa_signature;
+use core::poseidon::poseidon_hash_span;
+#[feature("corelib-internal-use")]
+use core::starknet::SyscallResultTrait;
+#[feature("corelib-internal-use")]
+use core::starknet::storage_access::{
+    StorageAddress, storage_address_from_base, storage_base_address_from_felt252,
+};
+#[feature("corelib-internal-use")]
+use core::starknet::syscalls::{
+    emit_event_syscall, get_execution_info_syscall, storage_read_syscall, storage_write_syscall,
+};
+fn poseidon(a: felt252, b: felt252) -> felt252 { poseidon_hash_span(array![a, b, 'order'].span()) }
+fn place(owner: felt252) -> StorageAddress {
+    storage_address_from_base(storage_base_address_from_felt252(core::pedersen::pedersen(5, owner)))
+}
+fn settle(amount: felt252) -> Span<felt252> {
+    assert(amount != 77, 'limit');
+    emit_event_syscall(array![amount].span(), array![].span()).unwrap_syscall();
+    array![].span()
+}
+fn list(mut data: Span<felt252>) -> Span<felt252> {
+    storage_write_syscall(0, place(*data.at(0)), *data.at(1)).unwrap_syscall();
+    array![].span()
+}
+fn fill(mut data: Span<felt252>) -> Span<felt252> {
+    let (owner, amount) = (*data.at(0), *data.at(1));
+    let key = storage_read_syscall(0, place(owner)).unwrap_syscall();
+    assert(check_ecdsa_signature(poseidon(owner, amount), key, *data.at(2), *data.at(3)), 'signature');
+    settle(amount)
+}
+fn fixed(mut data: Span<felt252>) -> Span<felt252> {
+    let amount = *data.at(0);
+    let key = 0x1ef15c18599971b7beced415a40f0c7deacfd9b0d1819e03d723d8bc943cfca;
+    assert(check_ecdsa_signature(poseidon(1, amount), key, *data.at(1), *data.at(2)), 'signature');
+    settle(amount)
+}
+fn account(mut data: Span<felt252>) -> Span<felt252> {
+    let tx = get_execution_info_syscall().unwrap_syscall().unbox().tx_info.unbox();
+    let (owner, amount) = (tx.transaction_hash, *data.at(0));
+    assert(tx.signature.len() == 2, 'length');
+    let key = storage_read_syscall(0, place(0)).unwrap_syscall();
+    assert(check_ecdsa_signature(poseidon(owner, amount), key, *tx.signature.at(0), *tx.signature.at(1)), 'signature');
+    settle(amount)
+}
+"""
+
+
 def run(*command):
     done = subprocess.run([str(part) for part in command], capture_output=True, text=True, check=False)
     require(done.returncode == 0, f"{command[1]} failed: {done.stderr}")
@@ -276,7 +327,9 @@ class Tools:
         """An error has the same code in both forms, a reason, and a next step."""
         status, out, err = self.command(*args, "--json", env=env)
         report = json.loads(out)
-        require(status == exit_code == report["exit_code"] and not err, f"{args}: exit code {status}: {out}{err}")
+        # Only the word that a build starts can be there. The error is in the report.
+        noise = [line for line in err.splitlines() if not line.startswith("note: ")]
+        require(status == exit_code == report["exit_code"] and not noise, f"{args}: exit code {status}: {out}{err}")
         require(report["result"] == "error" and report["code"] == code, f"{args}: not {code}: {out}")
         reason = report["reason"] if "reason" in report else report["reasons"][0]
         require(reason and (report["next"] or code == "other"), f"{args}: no next step: {out}")
@@ -304,11 +357,21 @@ class Tools:
                         and bool(panics) == (search["agreed"] > search["returned"]), f"panics: {search}")
                 require("caller" in search["chosen"] and search["fixed"], f"what the search chose: {search}")
                 require(0 <= search["made"] <= search["inputs"], f"states made by calls: {search}")
+                signatures = search["signatures"]
+                require(0 <= signatures["valid"] <= signatures["checked"] <= search["agreed"], f"signatures: {search}")
             if "difference" in row:
                 input_ = row["difference"]["input"]
                 require(input_["state"] in ("chosen", "new contract", "made by calls")
                         and (input_["state"] == "made by calls") == bool(input_.get("calls"))
                         and (input_["state"] != "new contract" or not input_["storage"]), f"the state: {input_}")
+                ends = [row["difference"][side] for side in ("old", "new")]
+                if all(end["ending"] == "return" for end in ends):
+                    # An answer that nobody asked for reads like a call that the contract makes.
+                    question = ("kind", "target", "selector", "calldata")
+                    asked = [[e[key] for key in question] for end in ends for e in end["effects"] if "calldata" in e]
+                    unused = [a for a in input_["answers"] if a["kind"] not in ("block hash", "class hash")
+                              and [a[key] for key in question] not in asked]
+                    require(not unused, f"answers that no version asked for: {unused}")
         for side in ("old", "new"):
             for found, path in ((c["identity"].get(side), c.get(side)) for c in report["classes"]):
                 # The network knows no class without an ABI, so it has no hash.
@@ -452,6 +515,41 @@ def check_hidden(tools, base, pool):
     # With the search switched off nothing is said about inputs.
     _, out, _ = tools.same(*paths, "--no-search")
     require("came to" not in out and "--inputs" not in out, f"unexpected text:\n{out}")
+
+
+def check_signed(tools, base, pool):
+    """Behind the check of a signature nothing runs without a valid one, so the search has to sign. It has no key
+    that the contract knows, and says so."""
+    entries = ("list", "fill", "fixed", "account")
+    params = {"list": ["owner", "key"], "fill": ["owner", "amount", "r", "s"], "fixed": ["amount", "r", "s"], "account": ["amount"]}
+    abi = [{"type": "function", "name": name, "outputs": [], "state_mutability": "external", "inputs": [
+        {"name": part, "type": "core::felt252"} for part in parts]} for name, parts in params.items()]
+    old = tools.pack("signed", SIGNED, abi=abi, entries=entries)
+    limit = ("assert(amount != 77, 'limit');", "assert(amount != 78, 'limit');")
+    for name, edits, hashes in (("signed2", [limit], 1), ("signed3", [("poseidon(owner, amount)", "poseidon(amount, owner)")], 2)):
+        new = tools.pack(name, edited(edits, SIGNED), abi=abi, entries=entries)
+        report, rows = tools.report(old, new, expect=FINDING, more=["--entry", "fill", "--entry", "account"])
+        for entry, row in rows.items():
+            require(row["result"] == "different", f"{name}: {entry} is not different: {row}")
+            found = row["difference"]["signatures"]
+            require(any(check["signed"] for side in found.values() for check in side), f"no signature of the search: {found}")
+            checked = {check["hash"] for side in found.values() for check in side}
+            require(len(checked) == hashes, f"{name}: {entry} checks {len(checked)} hashes: {found}")
+        code, out, _ = tools.same(old, new, "--entry", "fill")
+        flat = " ".join(out.split())
+        require(code == FINDING and "signed this call with a key of its own: private key 0x" in flat
+                and "only the holder of the key" in flat, f"no word about the key:\n{out}")
+        # The state can also come from a call that stores the key.
+        require(rows["fill"]["difference"]["input"]["state"] in ("made by calls", "chosen"), f"the state: {rows['fill']}")
+    # Nobody but its holder can sign for a key in the program. More inputs do not help.
+    new = tools.pack("signed4", edited([limit], SIGNED), abi=abi, entries=entries)
+    args = (old, new, "--entry", "fixed", "--inputs", "300")
+    report, rows = tools.report(*args, expect=UNKNOWN)
+    found = rows["fixed"]["search"]["signatures"]
+    require(found["checked"] > 0 == found["valid"], f"a signature for a key that nobody has: {found}")
+    require("with a valid signature" in report["next"] and "--inputs" not in report["next"], f"next: {report['next']}")
+    _, out, _ = tools.same(*args)
+    require("WARNING: the search could not sign" in " ".join(out.split()), f"no warning:\n{out}")
 
 
 def check_names(tools, base, pool):
@@ -901,7 +999,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     require(log == (tools.tmp / "scarb.log").read_text(), "--allow-stale started a build")
 
 
-GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "states": check_states, "hidden": check_hidden,
+GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "states": check_states, "hidden": check_hidden, "signed": check_signed,
           "report": check_report, "names": check_names, "abi": check_abi, "identity": check_identity,
           "shown": check_shown, "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
 
