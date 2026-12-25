@@ -11,6 +11,7 @@ use super::suggest::Skipped;
 use super::tree::{Node, Tree, View};
 use super::types::Types;
 use crate::gas::project::Project;
+use crate::gas::report::number;
 
 /// The variable that an expression reads or writes as a whole, if its type is `u256`.
 fn target(
@@ -73,7 +74,7 @@ pub(super) fn values(
         let first = variables[parts.first()?.1].iter().min()?;
         let names: Vec<String> = parts.iter().map(|(_, name)| format!("`{name}`")).collect();
         let each: Vec<String> =
-            parts.iter().map(|(gas, name)| format!("{gas} for `{name}`")).collect();
+            parts.iter().map(|(gas, name)| format!("{} for `{name}`", number(*gas))).collect();
         let skipped = Skipped {
             file,
             line: first.0,

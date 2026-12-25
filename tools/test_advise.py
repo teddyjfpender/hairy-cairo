@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -159,6 +160,8 @@ def check_width(t: Tests, root: Path, report: dict) -> None:
     """The gas of the second slots is close to what a contract with `u128` costs less."""
     notes = [one for one in report["skipped"] if "a `u256` takes two storage slots" in one["reason"]]
     require([one["what"] for one in notes] == ["`wide_shares`, `wide_sum`"], f"wide variables: {notes}")
+    parts = [int(part.replace(" ", "")) for part in re.findall(r"(\d{1,3}(?: \d{3})*) for `wide_", notes[0]["reason"])]
+    require(len(parts) == 2 and sum(parts) == notes[0]["gas"], f"the parts do not add up: {notes}")
     done = subprocess.run([t.hc, "gas", str(root), "--json"], capture_output=True, text=True,
                           env=dict(os.environ, HC_ORACLE=t.oracle))
     require(done.returncode == FINE, f"hc gas: {done}")
@@ -243,6 +246,7 @@ def check_measure(t: Tests) -> None:
 
 def check_damage(t: Tests) -> None:
     root = t.fresh()
+    t.run(root / "Scarb.toml", code=ERROR, says="is not a directory")
     next((root / "snfoundry_trace").glob("*values.json")).unlink()
     t.run(root, code=UNKNOWN)
     t.run(root, "--allow-unknown")

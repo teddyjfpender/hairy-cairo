@@ -393,9 +393,11 @@ def module_files(t, env) -> None:
 def usage(t: Tests, class_file: Path) -> None:
     path = CORPUS / "loop_sum/program.cairo"
     other = program(t.work, "other.json", "{}")
-    for args in [["/nonexistent.cairo"], [t.work], [other], [REPO / "README.md"], [class_file, "--no-gas"],
+    t.certify("/nonexistent.cairo", result="error")
+    for args in [[t.work], [other], [REPO / "README.md"], [class_file, "--no-gas"],
                  [class_file.with_name(class_file.name.replace(".contract_class", ".compiled_contract_class"))]]:
-        t.certify(*args, result="error")
+        report = t.certify(*args, result="error")
+        require(report["code"] == "usage" and report["next"], f"{args}: {report['code']}: {report['reasons']}")
     for args in [["--require", "everything"], ["--timeout", "0"]]:
         done = subprocess.run([t.args.hc, "certify", path, *args], capture_output=True)
         require(done.returncode == 2, f"usage error {args}")
