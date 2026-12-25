@@ -93,7 +93,8 @@ branches that were taken say about these expressions. Three kinds of steps lead 
 - Both make the same operation with equal operands: a system call, a withdrawal of gas, a squash of a
   dictionary, or an operation whose result a prover can choose, such as `u128_guarantee_mul`.
 - Both call functions that the graph pairs. The pair has a list of ways to return, each with the results
-  of both functions and with what is known then. This works for recursive functions too.
+  of both functions and with what is known then. This works for recursive functions too. A loop is such a function,
+  and it can get its variables in another order, because the compiler takes them in the order of their use.
 
 Because pure operations happen alone, their order does not matter. Neither does the order of checks that
 fail in the same way. Two expressions are equal if they have the same form after these laws, which
@@ -139,7 +140,6 @@ These harmless changes are not proved today:
 - another set or order of builtins in the signature of the function. The parameters are compared by
   position, so both functions need the same number of them;
 - arithmetic identities other than those above, such as another way to bracket a product;
-- a loop that gets its variables in another order, because the two functions of the loop then have other parameters;
 - a conversion, `bounded_int_constrain` or an overflowing operation of a signed type, a square root or `array_get`, where one program does it
   and the other has the result as a constant. The checker does not compute these. It compares their operands;
 - some pairs of functions where the search does not find how the results belong together.
