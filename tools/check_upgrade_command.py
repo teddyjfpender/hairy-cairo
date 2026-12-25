@@ -303,6 +303,8 @@ def choice(t: Test) -> str:
     got = {(row["name"], row["result"]) for row in report["contracts"]}
     require(got == {("A", "fits"), ("B", "changed"), ("C", "fits")}, f"a lost contract: {got}")
     old, new = t.scratch / "lost/old", t.scratch / "lost/new"
+    done = t.hc_run(old, new)
+    require("are the same: A\n" in done.stdout and "nothing to compare: C\n" in done.stdout, done.stdout)
     report = t.check(old, new, "--contract", "A")
     require(report["result"] == "fits" and len(report["contracts"]) == 1, "--contract")
     report = t.check(old, new, "--contract", "B=C")

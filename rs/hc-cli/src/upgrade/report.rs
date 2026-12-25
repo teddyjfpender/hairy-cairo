@@ -140,15 +140,11 @@ fn upgrades(contract: &Value) -> Option<String> {
 
 fn contract(out: &mut String, row: &Value, others: &[&str]) {
     let (old, new) = (text_of(&row["path"]["old"]), text_of(&row["path"]["new"]));
-    let path = if old == new || new.is_empty() || old.is_empty() {
+    let path = if old == new || new.is_empty() {
         if new.is_empty() { old.to_owned() } else { new.to_owned() }
     } else {
         format!("{old} is {new} now")
     };
-    if old.is_empty() {
-        let _ = writeln!(out, "{path}: new, with nothing to compare\n");
-        return;
-    }
     let _ = writeln!(out, "{path}: {}", text_of(&row["result"]));
     if !others.is_empty() {
         wrapped(out, "  the same for: ", 4, &others.join(", "));
@@ -184,13 +180,16 @@ fn contract(out: &mut String, row: &Value, others: &[&str]) {
 
 pub(super) fn text(report: &Value) -> String {
     let mut out = String::new();
+    let added = |row: &&Value| row["path"]["old"].is_null();
     let quiet = |row: &&Value| {
-        row["result"] == "fits" && list(&row["variables"]).all(|v| v["result"] == "same")
+        !added(row)
+            && row["result"] == "fits"
+            && list(&row["variables"]).all(|v| v["result"] == "same")
     };
     let rows: Vec<&Value> = list(&report["contracts"]).collect();
     // An error in a source stops the answer for all of its contracts.
     let mut groups: Vec<(&Value, Vec<&str>)> = vec![];
-    for row in rows.iter().copied().filter(|row| !quiet(row) || rows.len() == 1) {
+    for row in rows.iter().copied().filter(|row| !added(row) && (!quiet(row) || rows.len() == 1)) {
         let alone = |other: &Value| list(&other["variables"]).next().is_some();
         let like = |other: &Value| {
             !alone(row)
@@ -213,6 +212,11 @@ pub(super) fn text(report: &Value) -> String {
         .collect();
     if !same.is_empty() {
         wrapped(&mut out, "All variables are the same: ", 2, &same.join(", "));
+    }
+    let added: Vec<&str> =
+        rows.iter().filter(|row| added(row)).map(|row| text_of(&row["name"])).collect();
+    if !added.is_empty() {
+        wrapped(&mut out, "New contracts, with nothing to compare: ", 2, &added.join(", "));
     }
     for line in list(&report["unused_lines"]) {
         let _ = writeln!(
