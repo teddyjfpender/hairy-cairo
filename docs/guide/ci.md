@@ -90,6 +90,10 @@ JSON files have everything else.
 `expected-changes.txt` [lists the entry points](../same.md#in-ci) that the pull request changes on purpose. If gas may
 grow for one of them, add a limit such as `--max-increase Vault.deposit=20000`.
 
+If the tests of the old version take too long, let the job of the main branch save `hc gas . --run --release --report
+base.json`, and give [this file](../gas.md#without-the-old-version) to `hc gas diff` in place of `../before`. Take it from the
+main branch and not from the pull request, which could raise its numbers.
+
 To show a reviewer which entry points, parts of the ABI and sizes changed, add
 `hc diff ../before/target/release target/release --markdown diff.md`. [`hc diff`](../diff.md) ends with exit code 1 for every
 change, so do not fail the job for that.

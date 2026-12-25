@@ -62,8 +62,10 @@ pub(super) struct Pool {
 #[derive(Clone, Debug)]
 pub(super) struct Draw {
     pub(super) seed: u64,
-    /// Without it, everything that the input does not say is zero.
-    pub(super) wild: bool,
+    /// Draw stored values that the input does not say. Without it they are zero.
+    pub(super) storage: bool,
+    /// Draw answers that the input does not say. Without it a call returns 1.
+    pub(super) answers: bool,
     /// Values that the input has already: arguments and addresses.
     pub(super) used: Vec<Felt252>,
     pub(super) pool: std::sync::Arc<Pool>,
@@ -78,7 +80,7 @@ impl Draw {
     }
 
     pub(super) fn stored(&self, key: &Felt252) -> Felt252 {
-        if self.wild {
+        if self.storage {
             let mut random = self.random(key);
             if random.chance(35) { Felt252::ZERO } else { self.value(&mut random) }
         } else {
@@ -88,7 +90,7 @@ impl Draw {
 
     pub(super) fn answer(&self, call: &Call) -> Answer {
         let mut random = self.random(call);
-        if !self.wild {
+        if !self.answers {
             return Answer { fails: false, data: vec![Felt252::ONE] };
         }
         // The class hash of an address without a contract is 0.

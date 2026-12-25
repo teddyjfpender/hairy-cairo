@@ -22,7 +22,9 @@ use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
 
 use self::class::{Class, Key};
+pub(crate) use self::markdown::abi as abi_markdown;
 use self::pairs::{Answer, Pairs};
+pub(crate) use self::report::interface as abi_text;
 use self::shape::Effect;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::names;
@@ -247,10 +249,19 @@ fn entry_points(
 
 /// Compare the ABIs. With `only`, look at the functions with these names and at nothing else.
 fn interface(old: &Class, new: &Class, only: Option<&[Value]>) -> Value {
-    let basis = Basis::Compared.word();
     let (a, b) = (&old.seen["abi"], &new.seen["abi"]);
-    if a == b && (a.is_array() || old.seen == new.seen) {
-        return json!({ "result": "equal", "basis": basis, "present": a.is_array() });
+    if !a.is_array() && old.seen == new.seen {
+        return json!({ "result": "equal", "basis": Basis::Compared.word(), "present": false });
+    }
+    abis(a, b, &abi::stored(old.program.type_names().chain(new.program.type_names())), only)
+}
+
+/// The comparison of two ABIs for all commands that show one. `stored` has the names of types that a
+/// contract keeps in storage, as far as they are known.
+pub(crate) fn abis(a: &Value, b: &Value, stored: &BTreeSet<&str>, only: Option<&[Value]>) -> Value {
+    let basis = Basis::Compared.word();
+    if a == b && a.is_array() {
+        return json!({ "result": "equal", "basis": basis, "present": true });
     }
     let (Some(from), Some(to)) = (abi::Abi::new(a), abi::Abi::new(b)) else {
         let side = match (a.is_array(), b.is_array()) {
@@ -263,7 +274,6 @@ fn interface(old: &Class, new: &Class, only: Option<&[Value]>) -> Value {
             "reason": format!("{side} ABI that can be read"),
         });
     };
-    let stored = abi::stored(old.program.type_names().chain(new.program.type_names()));
     let mut found = abi::Comparison::new(from, to);
     if let Some(rows) = only {
         let kind = |item: &str| if item == "function" { "external" } else { item }.to_owned();
@@ -271,7 +281,7 @@ fn interface(old: &Class, new: &Class, only: Option<&[Value]>) -> Value {
             .changes
             .retain(|c| rows.iter().any(|r| r["name"] == c.name && r["kind"] == kind(c.item)));
     }
-    let mut out = found.json(&stored);
+    let mut out = found.json(stored);
     if only.is_some() {
         out["interfaces"] = json!({ "only_old": [], "only_new": [] });
         if found.changes.is_empty() {
