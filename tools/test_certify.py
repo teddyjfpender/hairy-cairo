@@ -38,7 +38,7 @@ PREFIX = "HairyCairoChecker.V1.SourceSierra."
 TOP = {"format", "hc", "cairo", "input", "frontend", "suggestion", "result", "exit_code", "reasons", "notes", "claims", "required", "code", "next",
        "reject_external", "source_covered", "production", "units", "not_covered", "overrides", "programs"}
 UNIT = {"name", "metered", "edition", "warnings", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
-        "compiled_class_hash", "proved", "assumptions", "checks"}
+        "official_refusal", "compiled_class_hash", "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "gas_per_site",
           "runs", "theorem", "premises", "entry_points"}
@@ -1305,6 +1305,7 @@ def class_reader(t: Tests, class_file: Path) -> None:
     modes += [("compiled_class_hash", mode) for mode in ("crash", "exit 0", "truncated")]
     for command, mode in modes:
         t.later(unknown_hash, t, class_file, t.tools(HC_ORACLE=t.fake(t.args.oracle, **{command: mode})))
+    t.later(refused_class, t, class_file)
     # A changed class is another program for both readers, or no program at all.
     value = json.loads(class_file.read_text())
     words = value["sierra_program"]
@@ -1321,6 +1322,31 @@ def class_reader(t: Tests, class_file: Path) -> None:
     for name, changed in (("cut", words[:-1]), ("longer", [*words, "0x0"]), ("word", ["0x1", *words])):
         bad = program(t.work, f"{name}.contract_class.json", json.dumps({**value, "sierra_program": changed}))
         t.later(t.certify, bad, result="error")
+
+
+def refused_class(t, class_file) -> None:
+    """The claims are about functions, so they can hold for a class that nobody can declare. The report says so."""
+    folder = own_folder(t)
+    source, sierra, path = (folder / name for name in ("c.cairo", "c.json", "c.contract_class.json"))
+    # The entry point uses a builtin that no contract can have.
+    source.write_text("""fn act(mut data: Span<felt252>) -> Span<felt252> {
+    core::internal::require_implicit::<core::circuit::AddMod>();
+    core::gas::withdraw_gas().expect('Out of gas');
+    array![*data.pop_front().expect('bad input')].span()
+}
+""")
+    for command in (["compile", source, "-o", sierra], ["class-pack", sierra, "--entry", "external:c::c::act", "-o", path]):
+        subprocess.run([t.args.oracle, *command], check=True, capture_output=True)
+    unit = t.certify(path, result="certified")["units"][0]
+    require(unit["official_refusal"] and unit["compiled_class_hash"]["basis"] == "unknown", f"not refused: {unit['official_refusal']}")
+    text = subprocess.run([t.args.hc, "certify", path], env=t.tools(), capture_output=True, text=True, check=True).stdout
+    flat = " ".join(text.split())
+    require("REFUSES this class" in flat[:flat.index("Claims:")] and "not a fault in" not in flat, f"the text:\n{text}")
+    require(any(check["status"] == "refused" for check in unit["checks"]) and "not a fault" not in json.dumps(unit), "the help")
+    # A tool that fails is no answer about the class.
+    env = t.tools(HC_ORACLE=t.fake(t.args.oracle, class_casm="crash"))
+    unit = t.certify(class_file, result="certified", env=env)["units"][0]
+    require(unit["official_refusal"] is None, f"a crash is taken for a refusal: {unit['official_refusal']}")
 
 
 def unknown_hash(t, class_file, env) -> None:

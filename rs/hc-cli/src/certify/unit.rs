@@ -106,6 +106,8 @@ pub(super) struct Unit {
     pub(super) starts: Vec<usize>,
     /// For a contract class, the hashes of the compiled class that has this CASM.
     pub(super) compiled: Value,
+    /// Why the official compiler makes no compiled class of a contract class.
+    pub(super) official_refusal: Option<String>,
     /// The places of the premises, after the complete check accepted the program.
     pub(super) premises: Option<Premises>,
     /// The files with a Starknet contract. `hc` compiles their functions as an ordinary program.
@@ -270,6 +272,7 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
         entries: entries(class)?,
         starts: Vec::new(),
         compiled: Value::Null,
+        official_refusal: None,
         premises: None,
         contracts: Vec::new(),
         official: false,

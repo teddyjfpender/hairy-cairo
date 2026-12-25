@@ -39,12 +39,15 @@ fn refusal(refusal: &Refusal) -> Value {
            "place": place(refusal.place.as_ref())})
 }
 
-fn check(check: &Check, trusted: bool) -> Value {
+/// `clean` is false if the official compiler refuses the program. Then nobody can say that a refusal here is
+/// no fault of the program.
+fn check(check: &Check, trusted: bool, clean: bool) -> Value {
     let grant = check.grant.filter(|_| trusted);
     // An accepted check can refuse a part, such as some entry points of a contract.
     let help = matches!(check.status, Status::Refused | Status::Accepted)
         .then(|| check.reason.as_deref().and_then(claims::explain))
         .flatten();
+    let help = help.map(|text| if clean { text } else { claims::without_excuse(text) });
     json!({
         "id": check.id, "status": check.status.name(), "reason": check.reason, "help": help,
         "place": place(check.place.as_ref()), "receipt": check.receipt.as_ref().filter(|_| trusted),
@@ -127,9 +130,13 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
         "functions": unit.program.functions.len(), "statements": unit.program.statements.len(),
         "entry_points": entries, "sources": unit.sources, "sha256": digests,
         // The hash of the certified code. If no answer counts, no code is certified.
+        "official_refusal": unit.official_refusal,
         "compiled_class_hash": if proved.is_empty() { &Value::Null } else { &unit.compiled },
         "proved": proved, "assumptions": assumed,
-        "checks": checks.iter().map(|c| check(c, trusted)).collect::<Vec<_>>(),
+        "checks": checks
+            .iter()
+            .map(|c| check(c, trusted, unit.official_refusal.is_none()))
+            .collect::<Vec<_>>(),
     })
 }
 
@@ -139,7 +146,7 @@ pub(super) fn refused(name: &str, why: &Refusal) -> Value {
         "name": name, "metered": null, "edition": why.edition, "warnings": [],
         "refusal": refusal(why), "functions": null,
         "statements": null, "entry_points": [], "sources": {}, "sha256": {},
-        "compiled_class_hash": null, "proved": [],
+        "official_refusal": null, "compiled_class_hash": null, "proved": [],
         "assumptions": [], "checks": [],
     })
 }
@@ -417,7 +424,7 @@ fn unit_text(out: &mut String, unit: &Value, certified: bool) {
         paragraph(out, "      Limits: ", 6, string(row, "limits"));
     }
     assumptions(out, unit);
-    checks(out, list(unit, "checks"), certified);
+    checks(out, list(unit, "checks"), certified && unit["official_refusal"].is_null());
     entry_points(out, list(unit, "entry_points"));
 }
 
@@ -541,6 +548,18 @@ pub(super) fn text(report: &Value) -> String {
     let input = &report["input"];
     if let Some(warning) = fresh::unproved(string(input, "path"), &input["source_check"]) {
         paragraph(&mut out, "  Warning: ", 4, &warning);
+    }
+    for unit in list(report, "units") {
+        if let Some(why) = unit["official_refusal"].as_str() {
+            let text = format!(
+                "the official compiler {} REFUSES this class: {}. So it makes no compiled class, and nobody \
+                 can declare the class if the network compiles it in the same way. The claims are about \
+                 its functions only.",
+                TARGET.version(),
+                why.trim_end_matches('.')
+            );
+            paragraph(&mut out, "  Warning: ", 4, &text);
+        }
     }
     if report["result"] == "certified" {
         paragraph(&mut out, "  Claims: ", 4, &names("claims"));

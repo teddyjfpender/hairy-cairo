@@ -543,3 +543,8 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
     ];
     TEXTS.iter().find(|(key, _)| reason.contains(key)).map(|&(_, text)| text)
 }
+
+/// The same text without the sentence that the program has no fault.
+pub(super) fn without_excuse(text: &'static str) -> &'static str {
+    text.split_once(" It is not a fault in your ").map_or(text, |(before, _)| before)
+}

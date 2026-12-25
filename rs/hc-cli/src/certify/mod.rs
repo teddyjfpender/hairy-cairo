@@ -298,6 +298,7 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         if matches!(input, Input::Class(..)) {
             let official = compiled::official(&unit);
             unit.compiled = compiled::named(&official);
+            unit.official_refusal = compiled::refusal(&official);
             if let Some(path) = &options.casm {
                 checks.push(compiled::check(&unit, path, &official)?);
             }

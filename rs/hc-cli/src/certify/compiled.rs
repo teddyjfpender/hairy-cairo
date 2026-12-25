@@ -151,12 +151,38 @@ pub(super) struct Official {
     hashes: Value,
 }
 
+/// The official compiler gives an error for the class. This is a fact about the class and not about the tool.
+#[derive(Debug)]
+pub(super) struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the official compiler {} refuses the class: {}", TARGET.version(), self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Why the official compiler refuses the class, if it does.
+pub(super) fn refusal(official: &Result<Official>) -> Option<String> {
+    let error = official.as_ref().err()?.downcast_ref::<Refused>()?;
+    Some(error.0.clone())
+}
+
 /// The error says why the hash of the certified code is not known.
 pub(super) fn official(unit: &Unit) -> Result<Official> {
     let file = unit.path("official.compiled_contract_class.json");
     let mut command = Command::new(oracle());
     command.arg("class-casm").arg(unit.path(super::unit::CLASS)).arg("-o").arg(&file);
-    process::tool(&mut command, "the official compiler in hc-oracle")?;
+    let name = "the official compiler in hc-oracle";
+    let done = process::output(&mut command).with_context(|| format!("cannot run {name}"))?;
+    let said = String::from_utf8_lossy(&done.stderr);
+    if done.status.code() == Some(1)
+        && let Some(why) = said.trim().strip_prefix("Error: ")
+    {
+        return Err(Refused(why.split_whitespace().collect::<Vec<_>>().join(" ")).into());
+    }
+    ensure!(done.status.success(), "{name} failed ({}): {}", done.status, said.trim());
     let class: Value = serde_json::from_slice(&std::fs::read(&file)?)?;
     if let Some(why) = difference(unit, &class)? {
         let version = TARGET.version();
