@@ -50,6 +50,7 @@ RULES = [
     (f"{CLI}/facts/* {CLI}/words.rs rs/hc-oracle/src/differ/*", "check_facts_command.py"),
     (f"{CHECKER}/Effects.lean {SPEC}/Improve/Reach.lean", "check_facts_command.py:effects,checker"),
     (f"{CLI}/fresh.rs", "check_same_command.py:stale"),
+    (f"{CLI}/run.rs rs/hc-oracle/src/call.rs", "test_run.py"),
     (f"{CLI}/op/* conformance/operations/*", "test_operation_workbench.py"),
     (f"{CLI}/engine/lab/* {CLI}/engine/pattern/* conformance/rules/* {SPEC}/Improve/Rules.lean {SPEC}/Improve/Equations.lean",
      "test_optimization_lab.py"),

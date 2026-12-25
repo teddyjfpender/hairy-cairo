@@ -164,7 +164,7 @@ loadMetadata version metered supplied file = do
           unless (entry == target) (problem "Scarb component does not match the selected target")
         let edition = sourceEdition pkg
             cfg = InheritConfig (fromMaybe (unitConfig unit) (componentConfig c))
-        unless (edition `elem` ["2023_01", "2023_10", "2023_11", "2024_07", "2025_12"])
+        unless (edition `elem` editions)
           (unavailable ("unsupported Cairo edition " <> edition))
         crate <- ExceptT (loadCrateFor version (either (const True) id . enabledWith metered cfg) entry)
         pure crate {cratePackage = Just (Package name edition (ident /= mainId)), crateImports = Just imports,

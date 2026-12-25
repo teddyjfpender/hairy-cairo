@@ -67,9 +67,11 @@ dispatch env sp q method path raw args
           choice = case explicit of
             Just m -> Just m
             Nothing -> find available [Once,Shared]
+          -- Every closure has both traits. A generic type has the ones of its bounds.
+          both = all visible [Once,Shared] && (not (opaque actual) || or [m == Shared | Bound m _ _ _ <- candidates])
       if method && not (opaque actual || isJust (Function.shapeOf Shared actual))
         then pure Nothing
-        else case choice of
+        else if method && both then semError sp "E2046: ambiguous method call from Fn and FnOnce" else case choice of
           Nothing -> semError sp "E0002: call requires Fn or FnOnce in scope"
           Just mode -> Just <$> invoke mode fn actual tuple
   | method = pure Nothing

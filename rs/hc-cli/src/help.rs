@@ -11,8 +11,8 @@ const SINGLE_STEPS: &str = "Single steps, for people who need more control";
 /// Every command is in one group, and a test names the ones that are missing.
 const GROUPS: [(&str, &[&str]); 4] = [
     (
-        "Know what is proved, and what a change does",
-        &["certify", "diff", "same", "facts", "panics"],
+        "Run a program, know what is proved, and what a change does",
+        &["run", "certify", "diff", "same", "facts", "panics"],
     ),
     ("Use less gas", &["gas", "advise", "bound", "optimize", "verify"]),
     ("Work on the compiler", &["op", "rule"]),

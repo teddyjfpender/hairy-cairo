@@ -18,18 +18,22 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 use self::checks::{Check, Checker, Session, Status};
 use self::claims::Claim;
-use self::unit::{Refusal, Stop, TARGET, Unit};
+use self::place::Place;
+pub(crate) use self::report::FORMAT;
+use self::unit::{Program, Refusal, Stop, TARGET, Unit};
+use crate::EDITIONS;
 use crate::engine::store::Store;
 use crate::exit::{ERROR, FINDING};
 use crate::fresh;
 use crate::identity;
 use crate::problem::{self, Code, Problem};
 use crate::project::Selection;
+use crate::run::{Compiled, no_contracts, refused};
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -44,6 +48,10 @@ pub(crate) struct Options {
     /// Refuse a program whose proof uses an assumption named `external_*`.
     #[arg(long)]
     reject_external: bool,
+    /// The edition of a .cairo file. Without this option it is `2023_01`, as for the official
+    /// compiler. A Scarb project names its edition in Scarb.toml.
+    #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
+    edition: Option<String>,
     /// Also compare this compiled class, from Scarb or the network, with the code that was checked.
     /// Another bytecode or entry point gives exit code 1. For a contract class only.
     #[arg(long, value_name = "FILE")]
@@ -61,7 +69,7 @@ pub(crate) struct Options {
     #[arg(long, value_name = "SECONDS", default_value_t = 600,
           value_parser = clap::value_parser!(u64).range(1..))]
     timeout: u64,
-    /// Certify only these packages of a Scarb workspace.
+    /// Only this package of a Scarb workspace.
     #[arg(long, short = 'p', value_name = "NAME", value_delimiter = ',')]
     package: Vec<String>,
     /// Scarb profile.
@@ -156,7 +164,99 @@ enum Outcome {
     Checked(Box<Unit>, Vec<Check>),
 }
 
+fn edition_fits(edition: Option<&str>, input: &Input) -> Result<()> {
+    if edition.is_none() || matches!(input, Input::File) {
+        return Ok(());
+    }
+    let reason = "--edition is for a single .cairo file. A Scarb project names its edition in \
+                  Scarb.toml, and a class has none";
+    Err(Problem::new(Code::Usage, reason, "remove --edition").into())
+}
+
+/// Compile every program of a source without any check, for `hc run`.
+pub(crate) fn compile_only(
+    path: &Path,
+    package: Option<&str>,
+    gas: bool,
+    edition: Option<&str>,
+) -> Result<Vec<Compiled>> {
+    let input = Input::read(path)?;
+    edition_fits(edition, &input)?;
+    let unit = |built: Result<Unit, Stop>| match built {
+        Ok(unit) => {
+            for warning in &unit.warnings {
+                let place = warning.place.as_ref().map(Place::json).unwrap_or_default();
+                let at = report::location(&place).map_or(String::new(), |at| format!(" {at}"));
+                eprintln!("warning: {}{at}", warning.text);
+            }
+            unit.code()
+        }
+        Err(Stop::Error(e)) => Err(e),
+        Err(Stop::Refused(why)) => {
+            let place = why.place.as_ref().map(Place::json).unwrap_or_default();
+            let at = report::location(&place).map_or(String::new(), |at| format!(" {at}"));
+            let reason = format!("refused at {}: {}{at}", why.stage, why.reason);
+            let unsupported = why.unsupported();
+            Err(refused(reason, why.help.map(std::borrow::Cow::into_owned), unsupported))
+        }
+    };
+    match &input {
+        Input::File => {
+            let program = Program::file(path, gas, edition.unwrap_or(EDITIONS[0]))?;
+            Ok(vec![unit(program.compile())?])
+        }
+        Input::Project(manifest) => {
+            let packages = package.map(str::to_owned).into_iter().collect();
+            let workspace = Selection::of(manifest.clone(), packages, "dev".into()).resolve()?;
+            let typed = manifest.parent().unwrap_or(Path::new(""));
+            let built = workspace.units.keys().map(|key| {
+                let program = Program::target(&workspace, key, gas, typed);
+                unit(program.and_then(|program| program.compile()))
+            });
+            built.collect()
+        }
+        Input::Class(..) => Err(no_contracts().into()),
+    }
+}
+
+/// Compile and check every program of the input.
+///
+/// The files of all targets are read before any program except Scarb starts, and compared after the
+/// last one has ended. So a program that runs for one target cannot choose the text of another.
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
+    edition_fits(options.edition.as_deref(), input)?;
+    if options.casm.is_some() && !matches!(input, Input::Class(..)) {
+        let next = "give the *.contract_class.json that Scarb writes into target/dev";
+        return Err(Problem::new(Code::Usage, "--casm needs a contract class", next).into());
+    }
+    let name = options.path.display().to_string();
+    let workspace;
+    let mut programs = Vec::new();
+    match input {
+        Input::File => {
+            let edition = options.edition.as_deref().unwrap_or(EDITIONS[0]);
+            let program = Program::file(&options.path, !options.no_gas, edition)?;
+            programs.push((name.clone(), Ok(program)));
+        }
+        Input::Project(manifest) => {
+            let (package, profile) = (options.package.clone(), options.profile.clone());
+            workspace = Selection::of(manifest.clone(), package, profile).resolve()?;
+            let typed = manifest.parent().unwrap_or(Path::new(""));
+            for key in workspace.units.keys() {
+                let program = match Program::target(&workspace, key, !options.no_gas, typed) {
+                    Err(Stop::Error(e)) => return Err(e),
+                    Err(Stop::Refused(why)) => Err(why),
+                    Ok(program) => Ok(program),
+                };
+                programs.push((key.clone(), program));
+            }
+        }
+        Input::Class(..) if options.no_gas => {
+            let reason = "a contract class always has a gas counter";
+            return Err(Problem::new(Code::Usage, reason, "remove --no-gas").into());
+        }
+        Input::Class(..) => {}
+    }
     let checker = Checker::find();
     let mut rows = Vec::new();
     let mut add = |name: &str, built: Result<Unit, Stop>| -> Result<()> {
@@ -181,28 +281,24 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         rows.push(Outcome::Checked(Box::new(unit), checks));
         Ok(())
     };
-    let name = options.path.display().to_string();
-    if options.casm.is_some() && !matches!(input, Input::Class(..)) {
-        let next = "give the *.contract_class.json that Scarb writes into target/dev";
-        return Err(Problem::new(Code::Usage, "--casm needs a contract class", next).into());
+    if let Input::Class(bytes, class) = input {
+        add(&name, unit::class(&options.path, bytes.clone(), class))?;
+        let after = std::fs::read(&options.path).context("reading the class again")?;
+        ensure!(after == *bytes, "{name} changed during the run");
     }
-    match input {
-        Input::File => add(&name, unit::file(&options.path, !options.no_gas))?,
-        Input::Class(bytes, class) => {
-            if options.no_gas {
-                let reason = "a contract class always has a gas counter";
-                return Err(Problem::new(Code::Usage, reason, "remove --no-gas").into());
+    let mut compiled = Vec::new();
+    for (name, program) in programs {
+        match program {
+            Ok(program) => {
+                add(&name, program.compile())?;
+                compiled.push(program);
             }
-            add(&name, unit::class(&options.path, bytes.clone(), class))?;
+            Err(why) => add(&name, Err(Stop::Refused(why)))?,
         }
-        Input::Project(manifest) => {
-            let (package, profile) = (options.package.clone(), options.profile.clone());
-            let workspace = Selection::of(manifest.clone(), package, profile).resolve()?;
-            let typed = manifest.parent().unwrap_or(Path::new(""));
-            for key in workspace.units.keys() {
-                add(key, unit::target(&workspace, key, !options.no_gas, typed))?;
-            }
-        }
+    }
+    // No program runs after this. The report and the kept files come from memory.
+    for program in &compiled {
+        program.unchanged()?;
     }
     Ok(rows)
 }
@@ -339,6 +435,44 @@ fn summarize(options: &Options, rows: &[Outcome]) -> Summary {
     Summary { verdict, reasons, claims: claims.unwrap_or_default() }
 }
 
+/// What a reader of the result has to know first.
+fn notes(options: &Options, kind: &str, verdict: Verdict, rows: &[Outcome]) -> Vec<String> {
+    let mut notes = Vec::new();
+    let units = || {
+        rows.iter().filter_map(|row| match row {
+            Outcome::Checked(unit, _) => Some(unit),
+            Outcome::Refused(..) => None,
+        })
+    };
+    if verdict == Verdict::Error || kind == "contract class" || units().next().is_none() {
+        return notes;
+    }
+    for name in units().flat_map(|unit| unit.contracts()) {
+        notes.push(format!(
+            "{name} has a Starknet contract. This report is about its functions as an ordinary \
+             program, NOT about the class that you deploy. Build the contract with Scarb, and give \
+             the .contract_class.json file to this command."
+        ));
+    }
+    let place = match &options.out {
+        Some(dir) if verdict == Verdict::Certified => format!("It is in {}.", dir.display()),
+        _ => "The option -o DIR writes it to a directory.".to_owned(),
+    };
+    notes.push(format!(
+        "hc made the code that was checked. {place} The code that Scarb or the official compiler \
+         makes from the same source is other code, and this report does not cover it."
+    ));
+    if kind == "cairo file" && options.edition.is_none() {
+        notes.push(format!(
+            "The file was read with edition {}, like the official compiler does for a single file. \
+             This edition ignores a missing `pub`, so a Scarb project can refuse the same code. \
+             Choose another one with --edition.",
+            EDITIONS[0]
+        ));
+    }
+    notes
+}
+
 /// The advice for the refusal that kept a program from a certificate.
 fn next(verdict: Verdict, units: &[Value], missing: &[&str]) -> Value {
     if verdict != Verdict::NotCertified {
@@ -387,13 +521,14 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     let known = units.iter().any(|unit| unit["compiled_class_hash"]["blake2s"].is_string());
     let gaps = if checked { report::gaps(claims, class, compared, known) } else { Vec::new() };
     json!({
-        "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
+        "format": FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
                   "source_check": null},
         "code": code, "next": next,
         "overrides": overrides(kind),
         "result": summary.verdict.name(), "exit_code": summary.verdict.code(),
         "reasons": summary.reasons,
+        "notes": notes(options, kind, summary.verdict, rows),
         "claims": claims.iter().map(|c| c.name()).collect::<Vec<_>>(),
         "required": options.require.iter().map(|c| {
             json!({"claim": c.name(), "reached": claims.contains(c)})

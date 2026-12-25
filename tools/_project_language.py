@@ -28,6 +28,7 @@ class Project:
     warning: str | None = None
     error: str | None = None
     status: str = "success"
+    printed: str = ""
 
 
 def traits() -> Iterator[Project]:
@@ -1108,3 +1109,29 @@ def markers() -> Iterator[Project]:
          "fn bad(x:Wrap<u32>)->(Wrap<u32>,Wrap<u32>){(x,x)}", "E3001"),
     ):
         yield Project("reject/marker_" + name, wrapper + marker + body + " fn main()->u32{1}", error=code)
+
+
+def printing() -> Iterator[Project]:
+    """What a program prints, by both compilers. The runner writes it before the result."""
+    yield Project("print/text", """
+        fn main()->u32 { let x = 5_u32; println!("Hello, {x}!"); print!("{}", x + 1); println!(); x }
+    """, (5,), edition="2025_12", printed="Hello, 5!\n6")
+    yield Project("print/debug", """
+        fn main()->u32 { let word:ByteArray = "it's"; println!("{:?} {word:?} {:?}", -4_i8, true); 1 }
+    """, (1,), printed="-4 \"it's\" true")
+    # The later use decides the type of the number.
+    yield Project("print/late", """
+        use core::debug::PrintTrait;
+        fn main()->u8 { let x = 7; x.print(); let y:u8 = x; y }
+    """, (7,), edition="2023_10", printed="7")
+    values = """
+        fn main()->u32 {
+            7.print(); 'short'.print(); true.print(); (1 == 2).print();
+            8_u8.print(); 9_u128.print(); (-3_i32).print(); 0x100000000000000000000000000000005_u256.print();
+            let mut words = array!['one']; words.append('two'); words.print();
+            2
+        }
+    """
+    for edition in ("2023_01", "2023_10"):
+        yield Project(f"print/values_{edition}", "use core::debug::PrintTrait;\n" + values, (2,), edition=edition,
+                      printed="short")

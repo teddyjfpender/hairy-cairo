@@ -45,8 +45,7 @@ CERTIFIED: Sierra to CASM
 ...
   What the proofs assume
 ...
-  * range_check (2x): Every cell of the range check builtin holds a number below 2^128, and
-    the program gets the right part of that memory.
+  * allocation (1x): New memory never overlaps memory that is in use.
 ...
 What this report does not cover
   * One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and
@@ -55,7 +54,8 @@ What this report does not cover
 ...
 ```
 
-`hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
+`hc` compiled the file itself, and the report is about that code, not about the output of `scarb build`. `hc run total.cairo`
+runs the program. `hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
 
 ## What a certificate means
 
