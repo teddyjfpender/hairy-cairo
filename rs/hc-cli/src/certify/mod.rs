@@ -152,8 +152,7 @@ impl Input {
             Some("json") => {}
             _ => return Err(wrong("has no name that ends with .cairo or .json").into()),
         }
-        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class = crate::class::parse(path, &bytes)?;
+        let (bytes, class) = crate::class::load(path)?;
         Ok(Self::Class(bytes, Box::new(class)))
     }
 }

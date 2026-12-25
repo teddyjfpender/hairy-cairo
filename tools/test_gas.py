@@ -70,13 +70,13 @@ class Tests:
         return done.stdout
 
     def changed_oracle(self, old: str, new: str) -> str:
-        """An hc-oracle whose output has another text."""
+        """An hc-oracle whose output has another text, but for syntax trees."""
         self.count += 1
         script = self.scratch / f"oracle-{self.count}.py"
         script.write_text(
             "import subprocess, sys\n"
             f"done = subprocess.run([{self.oracle!r}, *sys.argv[1:]]).returncode\n"
-            "if '-o' not in sys.argv:\n    sys.exit(done)\n"
+            "if '-o' not in sys.argv or 'syntax' in sys.argv:\n    sys.exit(done)\n"
             "path = sys.argv[sys.argv.index('-o') + 1]\n"
             "text = open(path).read()\n"
             f"assert {old!r} in text\n"
@@ -145,6 +145,32 @@ def check_lines(t: Tests) -> None:
     t.run(root, code=FINE, says=f"class hashes\n  Till: {made}\n")
     t.run("diff", root, other, code=FINE, says=f"class hash {made} in both versions")
     print("test_gas: lines add up to the totals of Foundry")
+
+
+def check_functions(t: Tests) -> None:
+    """A function has the gas of its lines, and a function that calls others has theirs, too."""
+    advice = REPO / "conformance/advice"
+    saved = json.loads(gzip.decompress((advice / "saved.json.gz").read_bytes()))
+    root = unpack(advice, saved, t.scratch / "functions")
+    entries = {row["entry"]: row for row in t.json(root)["entries"]}
+    for name, row in entries.items():
+        ran = {(at["file"], at["line"]): sum(at["gas"].values()) - at["gas"]["not_run"] for at in row["lines"]}
+        require(sum(one["own"] for one in row["functions"]) <= sum(ran.values()), f"{name}: too much gas")
+        require(all(0 <= one["own"] <= one["inclusive"] for one in row["functions"]), f"{name}: {row['functions']}")
+        order = [one["inclusive"] for one in row["functions"]]
+        require(order == sorted(order, reverse=True), f"{name}: the dearest is not first")
+    row = entries["Shop.good_call"]
+    outer, rate = row["functions"]
+    require((outer["function"], rate["function"]) == ("good_call", "rate"), f"good_call: {row['functions']}")
+    read = line(root, "self.fee.read() + 1")
+    gas = sum(sum(at["gas"].values()) - at["gas"]["not_run"] for at in row["lines"] if at["line"] == read)
+    require(rate["own"] == rate["inclusive"] == gas > 0, f"rate: {rate} and {gas}")
+    require(outer["own"] + rate["own"] == outer["inclusive"], f"good_call: {row['functions']}")
+    text = t.run(root, "--entry", "good_call", code=FINE, says="with calls  function")
+    require(f"rate  {SOURCE}:{line(root, 'fn rate(')}" in text, text)
+    # An entry point that calls no function of the project has only its lines.
+    require("with calls  function" not in t.run(root, "--entry", "good_read", code=FINE), "one function is no list")
+    print("test_gas: the gas of each function is that of its lines and of what it calls")
 
 
 def edit(path: Path, change) -> None:
@@ -787,6 +813,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         tests = Tests(oracle, hc, Path(scratch).resolve())
         check_lines(tests)
+        check_functions(tests)
         check_damage(tests)
         check_filters(tests)
         check_fuzz(tests)
