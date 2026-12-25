@@ -120,8 +120,9 @@ pub(crate) fn supported(key: &str, unit: &Value) -> Result<(), Failure> {
         )));
     }
     if !plugins.is_empty() {
+        let names = plugins.iter().map(plugin).collect::<Vec<_>>().join(", ");
         return Err(Failure::Unsupported(format!(
-            "OBL-PROJECT-PLUGIN: unsupported Scarb plugins in {key}"
+            "OBL-PROJECT-PLUGIN: unsupported Scarb plugins in {key}: {names}"
         )));
     }
     if unit["target"]["kind"] != "lib" {
@@ -130,6 +131,23 @@ pub(crate) fn supported(key: &str, unit: &Value) -> Result<(), Failure> {
         )));
     }
     Ok(())
+}
+
+/// The name of a plugin, from `NAME VERSION (SOURCE)`.
+fn plugin(plugin: &Value) -> &str {
+    let id = plugin["package"].as_str().unwrap_or_default();
+    id.split(' ').next().unwrap_or_default()
+}
+
+/// A target that has nothing except its source: a library or an executable. The plugin of Scarb for
+/// executables adds a function around each one with `#[executable]`, and changes no other function.
+pub(crate) fn plain(unit: &Value) -> bool {
+    let known = |one: &Value| {
+        plugin(one) == "cairo_execute"
+            && one["package"].as_str().is_some_and(|id| id.ends_with(" (std)"))
+    };
+    matches!(unit["target"]["kind"].as_str(), Some("lib" | "executable"))
+        && unit["cairo_plugins"].as_array().is_some_and(|plugins| plugins.iter().all(known))
 }
 
 /// The inputs of a unit, and the names of the ones that the front end read.
@@ -152,8 +170,13 @@ impl Workspace {
         let source = Path::new(string(pkg, "manifest_path")?);
         let work = Scratch::new(&std::env::temp_dir())?;
         let metadata = work.path("metadata.json");
+        let mut one = unit.clone();
+        if plain(unit) {
+            // For the front end, an executable is a library.
+            one["target"]["kind"] = json!("lib");
+        }
         let mut selected = self.metadata.clone();
-        selected["compilation_units"] = json!([unit]);
+        selected["compilation_units"] = json!([one]);
         fs::write(&metadata, serde_json::to_vec(&selected).context("encoding metadata")?)
             .context("staging selected compilation unit")?;
         let reading = Reading {

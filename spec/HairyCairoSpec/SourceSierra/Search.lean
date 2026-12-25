@@ -31,62 +31,145 @@ def row : Poly → Row
 /-- A coefficient. -/
 def Row.at (r : Row) (m : Mon) : Int := (r.coeffs.find? (·.1 == m)).elim 0 (·.2)
 
+/-- Adds a monomial to a key. -/
+def mark (s : Nat) : Mon → Nat
+  | .unit => (s * 1000003 + 1) % 2 ^ 40
+  | .mult p m => mark ((s * 1000003 + 64 * p.x + p.k + 2) % 2 ^ 40) m
+
+/-- The same number for rows with the same monomials. Most comparisons of two rows end with it. -/
+def Row.key (r : Row) : Nat := r.coeffs.foldl (fun s c => mark s c.1) 0
+
 /-- The product of several variables. -/
 def nonlinear : Mon → Bool
   | .mult ⟨_, 1⟩ .unit => false
   | _ => true
 
-/-- One pivot: row `i` gets the unit vector in column `j`. -/
-def pivot (t : Array (Array Rat)) (i j : Nat) : Array (Array Rat) :=
-  let head := t.getD i #[]
-  let p := head.getD j 1
-  let head := head.map (· / p)
-  t.mapIdx fun k r =>
-    if k = i then head
-    else
-      let c := r.getD j 0
-      if c = 0 then r else Array.zipWith (fun x y => x - c * y) r head
+/-- A linear system in tableau form: rows with the right-hand side last. -/
+abbrev Tab := Array (Array Rat)
 
-/-- Phase one of the simplex method with Bland's rule. Columns from `n` on are artificial and are
-not stored; the last stored column is the right-hand side. -/
-def simplex (n : Nat) : Nat → Array (Array Rat) → Array Nat → Option (Array (Array Rat) × Array Nat)
+/-- `x - c * y`, without a search for common divisors if the three are whole. -/
+def less (x c y : Rat) : Rat :=
+  if y.num = 0 then x else
+  if x.den = 1 && c.den = 1 && y.den = 1 then ((x.num - c.num * y.num : Int) : Rat) else x - c * y
+
+/-- `r - c * h`, where `c` is the entry of `r` in column `j`. -/
+def clear (h : Array Rat) (j : Nat) (r : Array Rat) : Array Rat :=
+  let c := r.getD j 0
+  if c = 0 then r else Array.zipWith (fun x y => less x c y) r h
+
+/-- The row divided by its entry in column `j`. -/
+def unit (r : Array Rat) (j : Nat) : Array Rat :=
+  let p := r.getD j 1
+  if p = 1 then r else r.map fun x => if x = 0 then x else x / p
+
+/-- Solves for the columns `free`, whose factors may be negative. Returns the solved columns with their
+rows, and the rows that are left. -/
+def solveFree : List Nat → Tab → List (Nat × Array Rat) → List (Nat × Array Rat) × Tab
+  | [], t, done => (done, t)
+  | j :: js, t, done =>
+    let weight := fun (r : Array Rat) => r.foldl (fun s x => if x = 0 then s else s + 1) 0
+    let best := (List.range t.size).foldl (init := (none : Option (Nat × Nat))) fun b i =>
+      let r := t.getD i #[]
+      if r.getD j 0 = 0 then b else
+        let k := weight r
+        if b.all (k < ·.1) then some (k, i) else b
+    match best with
+    | none => solveFree js t done
+    | some (_, i) =>
+      let h := unit (t.getD i #[]) j
+      let others := ((List.range t.size).filter (· ≠ i)).toArray.map fun k => clear h j (t.getD k #[])
+      solveFree js others ((j, h) :: done.map fun d => (d.1, clear h j d.2))
+
+/-- Removes columns that must be zero, because all entries of a row with right-hand side zero have one
+sign. `none` says that there is no solution. -/
+def prune (n : Nat) : Nat → List Nat → Tab → Option (List Nat × Tab)
+  | 0, cols, t => some (cols, t)
+  | fuel + 1, cols, t =>
+    let t := t.map fun r => if r.getD n 0 < 0 then r.map (- ·) else r
+    let sign := fun (r : Array Rat) => cols.foldl (init := (false, false)) fun s j =>
+      let x := r.getD j 0
+      (s.1 || decide (0 < x), s.2 || decide (x < 0))
+    let signs := t.map fun r => (sign r, decide (r.getD n 0 = 0), r)
+    if signs.any fun s => !s.1.1 && !s.2.1 then none else
+    let dead := signs.filter fun s => s.2.1 && (!s.1.1 || !s.1.2)
+    if dead.isEmpty then some (cols, t) else
+      prune n fuel (cols.filter fun j => dead.all fun s => s.2.2.getD j 0 = 0)
+        ((signs.filter fun s => !(s.2.1 && (!s.1.1 || !s.1.2))).map (·.2.2))
+
+/-- Phase one of the simplex method with Bland's rule. The columns are `cols`; a basis entry from `n` on is
+artificial. -/
+def simplex (n : Nat) (cols : List Nat) : Nat → Tab → Array Nat → Option (Tab × Array Nat)
   | 0, _, _ => none
   | fuel + 1, t, basis =>
     let open_ := (List.range t.size).filter fun i => decide (n ≤ basis.getD i 0)
-    let gain := fun j => open_.foldl (fun s i => s + (t.getD i #[]).getD j 0) (0 : Rat)
-    if open_.all fun i => (t.getD i #[]).getD n 0 = 0 then some (t, basis)
-    else match (List.range n).find? fun j => decide (0 < gain j) with
+    if open_.all fun i => (t.getD i #[]).getD n 0 = 0 then some (t, basis) else
+    let gain := fun j => open_.foldl (init := (0 : Rat)) fun s i =>
+      let x := (t.getD i #[]).getD j 0
+      if x.num = 0 then s else s + x
+    match cols.find? fun j => decide (0 < gain j) with
+    | none => none
+    | some j =>
+      let best := (List.range t.size).foldl (init := (none : Option (Rat × Nat × Nat))) fun b i =>
+        let r := t.getD i #[]
+        let a := r.getD j 0
+        if 0 < a then
+          let q := r.getD n 0 / a
+          let v := basis.getD i 0
+          match b with
+          | none => some (q, v, i)
+          | some (q', v', _) => if q < q' || (q == q' && v < v') then some (q, v, i) else b
+        else b
+      match best with
       | none => none
-      | some j =>
-        let best := (List.range t.size).foldl (init := (none : Option (Rat × Nat × Nat))) fun b i =>
-          let r := t.getD i #[]
-          let a := r.getD j 0
-          if 0 < a then
-            let q := r.getD n 0 / a
-            let v := basis.getD i 0
-            match b with
-            | none => some (q, v, i)
-            | some (q', v', _) => if q < q' || (q == q' && v < v') then some (q, v, i) else b
-          else b
-        match best with
-        | none => none
-        | some (_, _, i) => simplex n fuel (pivot t i j) (basis.setIfInBounds i j)
+      | some (_, _, i) =>
+        let h := unit (t.getD i #[]) j
+        simplex n cols fuel ((t.map (clear h j)).setIfInBounds i h) (basis.setIfInBounds i j)
 
-/-- Nonnegative factors `x` with `sum x_j * rows_j = goal`. The constant may be smaller. -/
-def combine (rows : Array Row) (goal : Row) : Option (List Rat × Rat) :=
+/-- Nonnegative factors `x` with `sum x_j * rows_j = goal`. The constant may be smaller. Of the rows with the
+same coefficients only the strongest counts. Two rows that are negatives of each other act as one row with
+any factor. -/
+def combine (all : Array Row) (goal : Row) : Option (List Rat × Rat) :=
+  let keys := all.map Row.key
+  let kept := (List.range all.size).filter fun i => match all[i]? with
+    | some a =>
+      let key := a.key
+      !(List.range all.size).any fun j => keys.getD j 0 == key && i != j && all[j]?.any fun b =>
+        (decide (b.const < a.const) || b.const == a.const && decide (j < i)) && b.coeffs == a.coeffs
+    | none => false
+  let rows := (kept.filterMap (all[·]?)).toArray
+  let keys := rows.map Row.key
   let monos := (rows.foldl (fun ms r => ms ++ r.coeffs.map (·.1)) (goal.coeffs.map (·.1))).eraseDups
   let n := rows.size + 1
   let line := fun (g : Row → Int) (slack : Rat) =>
-    let r := (rows.map fun r => ((g r : Int) : Rat)) ++ #[slack, ((g goal : Int) : Rat)]
-    if g goal < 0 then r.map (- ·) else r
+    (rows.map fun r => ((g r : Int) : Rat)) ++ #[slack, ((g goal : Int) : Rat)]
   let table := (monos.map fun m => line (·.at m) 0).toArray.push (line (·.const) 1)
-  match simplex n 400 table ((List.range table.size).map (n + ·)).toArray with
+  let opposite := fun (a b : Row) => a.const == - b.const && a.coeffs.length == b.coeffs.length &&
+    (a.coeffs.zip b.coeffs).all fun (x, y) => x.2 == - y.2 && x.1 == y.1
+  let pairs := (List.range rows.size).filterMap fun i => match rows[i]? with
+    | some a => if a.coeffs.isEmpty then none else
+        let key := keys.getD i 0
+        ((List.range rows.size).find? fun j => keys.getD j 0 == key && rows[j]?.any (opposite a)).bind fun j =>
+          if i < j then some (i, j) else none
+    | none => none
+  let (solved, rest) := solveFree (pairs.map (·.1)) table []
+  let cols := (List.range n).filter fun j => !pairs.any fun p => p.1 = j || p.2 = j
+  match prune n 40 cols rest with
   | none => none
-  | some (t, basis) =>
-    let value := fun j => match (List.range t.size).find? fun i => basis.getD i 0 == j with
-      | some i => (t.getD i #[]).getD n 0
-      | none => 0
-    some ((List.range rows.size).map value, value rows.size)
+  | some (cols, rest) =>
+    match simplex n cols 400 rest ((List.range rest.size).map (n + ·)).toArray with
+    | none => none
+    | some (t, basis) =>
+      let base := (Array.range n).map fun j =>
+        match (List.range t.size).find? fun i => basis.getD i 0 == j with
+        | some i => (t.getD i #[]).getD n 0
+        | none => 0
+      let free := solved.map fun (j, r) =>
+        (j, cols.foldl (fun s k => less s (r.getD k 0) (base.getD k 0)) (r.getD n 0))
+      let value := fun j => match pairs.find? fun p => p.1 = j || p.2 = j with
+        | some (a, _) => let x := (free.lookup a).getD 0
+          if a = j then (if 0 < x then x else 0) else if x < 0 then -x else 0
+        | none => base.getD j 0
+      some ((List.range all.size).map fun i => ((kept.idxOf? i).map value).getD 0, base.getD rows.size 0)
 
 /-- The facts that share monomials with the goal, directly or through other facts. -/
 def reach : Nat → List (Nat × Row) → List Mon → List (Nat × Row)
@@ -119,12 +202,18 @@ def groups : Nat → List (Nat × Row) → List (List (Nat × Row))
     let rest := rows.filter fun x => !own.any (·.1 == x.1)
     own :: groups fuel rest
 
-/-- Looks for a certificate from the rows `near`. The second attempt multiplies facts. -/
-def attempt (fs : List Fact) (rows near : List (Nat × Row)) (goal : Row) : Option Cert :=
+/-- Looks for a certificate from the rows `near`. The second attempt, if `deep`, also multiplies facts about
+the variables of a product. It leaves out a fact with many products that the goal does not have, such as the
+division of a wide number, because the search would be large and is hardly ever needed. -/
+def attempt (deep : Bool) (fs : List Fact) (rows near : List (Nat × Row)) (goal : Row) : Option Cert :=
   let ones := near.map fun r => ([r.1], r.2)
   match combine (ones.map (·.2)).toArray goal with
   | some x => some (cert (ones.map (·.1)) x)
   | none =>
+    if !deep then none else
+    let light := near.filter fun r => decide (r.2.coeffs.length ≤ 6) || r.2.coeffs.any fun c =>
+      nonlinear c.1 && goal.coeffs.any (·.1 == c.1)
+    let near := if goal.coeffs.isEmpty then light else reach 8 light (goal.coeffs.map (·.1))
     let hard := ((goal :: near.map (·.2)).flatMap fun r => r.coeffs.map (·.1)).filter nonlinear
     if hard.isEmpty then none else
     let xs := (hard.flatMap vars).eraseDups
@@ -132,13 +221,19 @@ def attempt (fs : List Fact) (rows near : List (Nat × Row)) (goal : Row) : Opti
     let terms : List (Nat × Term) := close.filterMap fun r => match fs[r.1]? with
       | some (Fact.nonneg f) => some (r.1, f)
       | _ => none
-    let monos := ((goal :: close.map (·.2)).flatMap fun r => r.coeffs.map (·.1)).eraseDups
-    let pairs := terms.flatMap fun a => terms.filterMap fun b =>
-      if a.1 ≤ b.1 then
-        let r := row (Lean.Grind.CommRing.Expr.mul a.2 b.2).toPoly
-        if r.coeffs.all fun c => monos.contains c.1 then some ([a.1, b.1], r) else none
+    let single := near ++ close.filter fun r => !near.any (·.1 == r.1)
+    let monos := ((goal :: single.map (·.2)).flatMap fun r => r.coeffs.map (·.1)).eraseDups
+    -- The first monomial of a product is the product of the first monomials, so it cannot cancel.
+    let first := fun (t : Term) => match t.toPoly with
+      | .add _ m _ => m
+      | .num _ => .unit
+    let terms := terms.map fun a => (a.1, a.2, first a.2)
+    let pairs := terms.flatMap fun (i, a, ma) => terms.filterMap fun (j, b, mb) =>
+      if i ≤ j && monos.contains (ma.mul mb) then
+        let r := row (Lean.Grind.CommRing.Expr.mul a b).toPoly
+        if r.coeffs.all fun c => monos.contains c.1 then some ([i, j], r) else none
       else none
-    let rows := close.map (fun r => ([r.1], r.2)) ++ pairs
+    let rows := single.map (fun r => ([r.1], r.2)) ++ pairs
     (combine (rows.map (·.2)).toArray goal).map (cert (rows.map (·.1)))
 
 /-- The facts with their positions. -/
@@ -147,13 +242,13 @@ def rowsOf (fs : List Fact) : List (Nat × Row) := fs.zipIdx.filterMap fun
   | _ => none
 
 /-- Looks for a certificate that a term is not negative. -/
-def bound (fs : List Fact) (t : Term) : Option Cert :=
+def bound (fs : List Fact) (t : Term) (deep : Bool := true) : Option Cert :=
   let goal := row t.toPoly
   if goal.coeffs.isEmpty && decide (0 ≤ goal.const) then some { slack := goal.const.toNat } else
   let rows := rowsOf fs
   match rows.find? fun r => r.2.coeffs == goal.coeffs && decide (r.2.const ≤ goal.const) with
   | some (i, r) => some { slack := (goal.const - r.const).toNat, prods := [(1, [i])] }
-  | none => attempt fs rows (reach 8 rows (goal.coeffs.map (·.1))) goal
+  | none => attempt deep fs rows (reach 8 rows (goal.coeffs.map (·.1))) goal
 
 /-- Looks for a contradiction. A constant fact that is false gives it at once. Otherwise it comes
 from one group, because no factor connects two groups. -/
@@ -163,7 +258,7 @@ def contradiction (fs : List Fact) : Option Cert :=
   | some (i, r) => some { scale := (-r.const - 1).toNat, prods := [(1, [i])] }
   | none =>
     let open_ := rows.filter fun r => !r.2.coeffs.isEmpty
-    (groups open_.length open_).findSome? fun near => attempt fs rows near ⟨[], -1⟩
+    (groups open_.length open_).findSome? fun near => attempt true fs rows near ⟨[], -1⟩
 
 /-- A monomial as a term. -/
 def ofMon : Mon → Term

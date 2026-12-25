@@ -10,6 +10,9 @@ hc certify path/to/scarb/project
 hc certify target/dev/my_contract.contract_class.json
 ```
 
+`hc` uses its own front end for Cairo source. It does not support every program, for example none that prints a struct with `{:?}`. For
+[such a program](#the-official-front-end) there is the option `--frontend upstream`.
+
 [Install hairy-cairo](guide/install.md) first. A Scarb project also needs
 [Scarb 2.22.0](guide/install.md#build-a-scarb-project). Only Cairo 2.22.0 is supported.
 
@@ -71,7 +74,9 @@ A warning, such as an unused variable, does not stop a program. The report lists
 
 A Scarb project names its edition of Cairo in `Scarb.toml`. A single file has none, so `hc certify` uses `2023_01`, as
 the official compiler does. That edition ignores a missing `pub`. A program can therefore pass as a file, and Scarb can
-refuse it in a project with a later edition. Name the edition of your project to see what it would say:
+refuse it in a project with a later edition. The reverse happens too: since `2025_12` a member that you read through a
+snapshot has its own type, and before it was a snapshot, so `*point.x` is right in one edition and wrong in the other.
+If a file is refused and it compiles in another edition, the report says so. Name the edition of your project to see what it would say:
 
 <!-- not run: it names a file of yours -->
 ```sh
@@ -170,6 +175,31 @@ bytecode, for each entry point the selector, the first word, the builtins and th
 comparison and not a proof. Hints and the version of the compiler are not compared, and no hash covers them. The claims
 hold for any hints, but a class with other hints can fail to run.
 
+## The official front end
+
+A front end turns Cairo source into Sierra. The one of hairy-cairo, `hc-hs`, is the default. It refuses programs that use
+a part of Cairo which it does not know, such as `pow`.
+
+After such a refusal, `hc` gives the same files to the official Cairo 2.22.0 front end in `hc-oracle`. If that one accepts
+them, the report has the exact command to use it. If it refuses them too, the report shows its first error. The result is
+`NOT CERTIFIED` in both cases: `hc` never changes the front end alone.
+
+<!-- not run: it names a file of yours -->
+```sh
+hc certify program.cairo --frontend upstream
+```
+
+With this option:
+
+* Every claim starts at Sierra. **No claim is about the Cairo source**, and none is about the lowered form. The checks
+  for these claims do not run. `--require` with such a claim is an error.
+* The official front end gets the text that `hc` read. It opens no file except the core library.
+* Warnings do not stop it, and the report lists them.
+* Everything after the Sierra is the same as for our front end: both of our compilers, the certificate and the checker.
+
+Without a Scarb project, a file is compiled for the edition `2023_01`, like with the official `cairo-run`, or for the one
+that you give to `--edition`. In a project, the edition, the version, the dependencies and the features come from Scarb.
+
 ## Use it in CI
 
 Name the claims that you need. The exit code is 1 when one of them is not reached:
@@ -186,6 +216,7 @@ hc certify . --require typed-family --report certify.json
 | `--require CLAIM` | Fail when the claim is not reached. Repeat it, or separate names by commas. |
 | `--reject-external` | Fail when the proof uses an assumption named `external_*`, such as the replies of system calls. |
 | `--edition NAME` | The edition of a single file: `2023_01` (the default), `2023_10`, `2023_11`, `2024_07` or `2025_12`. |
+| `--frontend FRONTEND` | `native`, which is the default, or `upstream` for the [official front end](#the-official-front-end). Not for a class. |
 | `--no-gas` | Compile without a gas counter. This is another program. More checks can accept it. |
 | `--casm FILE` | For a contract class: also compare this compiled class (`*.compiled_contract_class.json`) with the code that was checked. If anything but the hints and the compiler version differs, the exit code is 1. |
 | `--json` | Print the report as JSON. |
@@ -196,10 +227,11 @@ hc certify . --require typed-family --report certify.json
 | `--allow-stale` | Accept a class file that is [older than its source](errors.md#a-class-file-that-is-older-than-its-source), with a warning. |
 
 A Scarb project can have several targets. All of them must be certified, and the claims of the report
-are the ones that every target has. Only library targets without compiler plugins are supported. `scarb new`
-makes an executable target. To check its code, write `[lib]` in `Scarb.toml` in place of `[executable]`, and remove the
-dependency `cairo_execute` and the lines `#[executable]`. To check a Starknet contract, build it with Scarb and give the
-class file to this command.
+are the ones that every target has. Libraries and executables are supported, without any other compiler plugin. To
+check a Starknet contract, build it with Scarb and give the class file to this command.
+
+For an executable, the report covers the functions of your source. Scarb adds a function around each one that has the
+attribute `#[executable]`. That function is **not** part of the program that is checked.
 
 A failed extra check does not change the result unless you require its claim. The report still shows
 it as `failed`.
@@ -216,10 +248,12 @@ are `null`.
 | `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. `identity` has the `class_hash` and the `file_sha256` of the class. `source_check` says [whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source). |
 | `programs` | The programs `hc`, `hc-check` and `hc-oracle` of this run, each with its `sha256`, and the `commit` of `hc` if the build knew it |
 | `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
+| `frontend` | `native` or `upstream`. `null` for a class. |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
 | `notes` | What to know before the result: which code was checked, and which edition the file was read with |
 | `code`, `next` | For an error, its [code](errors.md) and the next step as text. A refusal has a `next`, too, if there is advice for it. |
+| `suggestion` | `null`, or a `text` and a `command`. It is there if our front end refused a program and the official one accepts it. |
 | `claims` | The claims that every program in the input has |
 | `required` | Each required `claim`, and whether it was `reached` |
 | `reject_external` | Whether that option was used |
@@ -254,7 +288,7 @@ An assumption with a `count` belongs to single operations of the program. Each r
 | Field | Where it comes from |
 | --- | --- |
 | `count`, `statements` | **The checker.** It lists the Sierra statement of each assumption, and `hc` compares the list with the counts in the receipt. |
-| `closed` | **The checker proves it.** At so many of these places the program itself makes sure of the assumption, so nobody else has to. Theorem: `HairyCairoChecker.V1.Discharge.discharges_sound`. |
+| `closed` | **The checker proves it.** At so many of these places the program itself makes sure of the assumption, so nobody else has to. Only `deferred` can be closed. Theorem: `HairyCairoChecker.V1.Discharge.deferred_discharged`. |
 | `operation`, `function_index` | Read from the Sierra program that was checked |
 | `function`, `file`, `lines` | The debug data of the program or class. **Nothing checks them.** They are null or empty if the class has none. |
 

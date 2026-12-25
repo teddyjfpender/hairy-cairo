@@ -54,6 +54,9 @@ A contract class needs one more step, which is not in the diagram. The class hol
 and `hc` unpacks it. **You have to trust this step**: if it is wrong, the proof is about another program. To make
 a fault less likely, the official code in `hc-oracle` unpacks the class too, and any difference stops the run.
 
+With the option `--frontend upstream`, the official front end takes the place of ours in the diagram. It is needed for
+programs that ours does not support yet, such as one that uses `pow`. Then no claim covers the step before the Sierra.
+
 ## What the checker does
 
 The certificate says which words of the CASM belong to each Sierra statement, and where each variable is in

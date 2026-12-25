@@ -83,9 +83,20 @@ fn steady(program: &Program, item: Item) -> Option<String> {
     Some(format!("{kind}@{place}"))
 }
 
-/// Items with one name are one parameter, with the highest price of them.
+/// How `rows` puts items together.
+#[derive(Clone, Copy, PartialEq)]
+enum Group {
+    /// Items with one name are one parameter, with the highest price of them and of what is inside.
+    Parameter,
+    /// A row for each name and price, so that the count times the price is the gas.
+    Price,
+    /// A row for each name, for its count only.
+    Count,
+}
+
 #[derive(Default)]
 struct Row {
+    name: String,
     unit: &'static str,
     meaning: &'static str,
     each: i64,
@@ -104,17 +115,21 @@ fn rows<'a>(
     program: &Program,
     counter: &Counter<'_>,
     items: impl Iterator<Item = (&'a Item, i64)>,
-    open: bool,
-) -> Result<BTreeMap<String, Row>> {
-    let mut rows: BTreeMap<String, Row> = BTreeMap::new();
+    group: Group,
+) -> Result<Vec<Row>> {
+    let mut rows: BTreeMap<(String, i64), Row> = BTreeMap::new();
     for (&item, count) in items {
         let (name, unit, meaning) = describe(program, item);
-        let row = rows.entry(name).or_default();
-        row.steady.extend(steady(program, item));
         let mut each = counter.price(item)?;
+        let price = if group == Group::Price { each } else { 0 };
+        let row = rows.entry((name.clone(), price)).or_default();
+        row.name = name;
+        row.steady.extend(steady(program, item));
         if let Item::Loop(function) = item {
             row.functions.push(function);
-            if open && let Some(cost) = counter.each.get(&function) {
+            if group == Group::Parameter
+                && let Some(cost) = counter.each.get(&function)
+            {
                 each = each.saturating_add(cost.gas);
                 row.writes = row.writes.max(cost.writes);
                 for (&item, &count) in cost.items.iter() {
@@ -128,7 +143,7 @@ fn rows<'a>(
         row.count = row.count.saturating_add(count);
         row.gas = row.gas.saturating_add(count.saturating_mul(each));
     }
-    Ok(rows)
+    Ok(rows.into_values().collect())
 }
 
 /// The call statements that a row counts, for tools that read traces.
@@ -198,8 +213,9 @@ impl Job<'_> {
 
     fn entry(&mut self, entry: &Entry, cost: &Cost, counter: &Counter<'_>) -> Result<Value> {
         let program = self.program;
-        let known = rows(program, counter, cost.items.iter().map(|(k, v)| (k, *v)), false)?;
-        let open = rows(program, counter, cost.unknown.iter().map(|item| (item, 0)), true)?;
+        let known = rows(program, counter, cost.items.iter().map(|(k, v)| (k, *v)), Group::Price)?;
+        let open =
+            rows(program, counter, cost.unknown.iter().map(|item| (item, 0)), Group::Parameter)?;
         let cap = self.caps.cap[entry.statement];
         let fixed = program
             .class
@@ -212,7 +228,8 @@ impl Job<'_> {
         let mut limit = Some(fixed);
         let mut writes = Some(cost.writes);
         let mut parameters = Vec::new();
-        for (name, row) in &open {
+        for row in &open {
+            let name = &row.name;
             let others = self.steady(row);
             let value = self.value(name, &others);
             let gas = value
@@ -227,10 +244,11 @@ impl Job<'_> {
                     .zip(value)
                     .map(|(sum, value)| sum.saturating_add(value.saturating_mul(row.writes)));
             }
-            let inner = rows(program, counter, row.inner.iter().map(|(k, v)| (k, *v)), false)?;
+            let inner =
+                rows(program, counter, row.inner.iter().map(|(k, v)| (k, *v)), Group::Count)?;
             let inner: Vec<Value> = inner
                 .iter()
-                .map(|(name, row)| json!({"name": name, "unit": row.unit, "count": row.count}))
+                .map(|row| json!({"name": row.name, "unit": row.unit, "count": row.count}))
                 .collect();
             // A line of the project says enough. A function of a library does not.
             let mut from = BTreeSet::new();
@@ -246,7 +264,7 @@ impl Job<'_> {
             }));
         }
         let mut paths = Vec::new();
-        for row in open.values().chain(known.values()) {
+        for row in open.iter().chain(&known) {
             for &function in &row.functions {
                 let f = &program.functions[function];
                 let path = self.caps.path(program, f.entry, true)?;
@@ -261,8 +279,8 @@ impl Job<'_> {
         let on_path: i64 = path.iter().map(|&(_, _, gas)| gas).sum();
         let items: Vec<Value> = known
             .iter()
-            .map(|(name, row)| {
-                json!({"name": name, "unit": row.unit, "count": row.count, "gas_each": row.each,
+            .map(|row| {
+                json!({"name": row.name, "unit": row.unit, "count": row.count, "gas_each": row.each,
                        "gas": row.gas, "statements": calls(program, &self.caps, row)})
             })
             .collect();
@@ -425,6 +443,11 @@ fn other_prices(options: &Options, used: &str) -> Option<String> {
     ))
 }
 
+/// The row of the same entry point.
+fn find<'a>(rows: &'a [Value], row: &Value) -> Option<&'a Value> {
+    rows.iter().find(|other| other["selector"] == row["selector"] && other["kind"] == row["kind"])
+}
+
 /// The limits of one class.
 struct Limits {
     class: Value,
@@ -465,7 +488,7 @@ fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
         .map(|(entry, cost)| job.entry(entry, cost, &counter))
         .collect::<Result<Vec<_>>>()?;
     let mut warnings = Vec::new();
-    warnings.extend(fresh::warning(&file.display().to_string(), &source));
+    warnings.extend(fresh::unproved(&file.display().to_string(), &source));
     warnings.extend(other_prices(options, &program.prices.starknet));
     if !program.has_places() && options.compare.is_none() {
         warnings.push(format!(
@@ -513,30 +536,31 @@ fn repetitions(old: &Value, new: &Value) -> Vec<Value> {
     rows.into_iter().map(row).collect()
 }
 
-/// The limits of the same entry points in another class.
-fn with_old(old: &Limits, new: &[Value]) -> Value {
-    let find = |rows: &[Value], row: &Value| {
-        let same =
-            |other: &&Value| other["selector"] == row["selector"] && other["kind"] == row["kind"];
-        rows.iter().find(same).cloned()
+/// The limits of the same entry points in another class. With `all`, also those that only the other
+/// class has.
+fn with_old(old: &Limits, new: &[Value], all: bool) -> Value {
+    let parameters = |row: &Value| {
+        let each = |one: &Value| {
+            json!({"name": one["name"], "steady_names": one["steady_names"],
+                                        "unit": one["unit"], "gas_each": one["gas_each"]})
+        };
+        list(row, "parameters").iter().map(each).collect::<Vec<_>>()
     };
+    let row = |old: Option<&Value>, new: Option<&Value>| {
+        let name = new.or(old).unwrap_or(&Value::Null);
+        let change = old.zip(new).map(|(old, new)| int(&new["fixed"]) - int(&old["fixed"]));
+        json!({
+            "entry": name["entry"], "selector": name["selector"], "kind": name["kind"],
+            "old": old.map(|old| &old["fixed"]), "new": new.map(|new| &new["fixed"]), "change": change,
+            "old_parameters": old.map(parameters), "new_parameters": new.map(parameters),
+            "repetitions": old.zip(new).map(|(old, new)| repetitions(old, new)),
+        })
+    };
+    let gone = old.rows.iter().filter(|row| all && find(new, row).is_none());
     let entries: Vec<Value> = new
         .iter()
-        .map(|new| {
-            let old = find(&old.rows, new);
-            let change = old.as_ref().map(|old| int(&new["fixed"]) - int(&old["fixed"]));
-            let parameters = |row: &Value| {
-                let each = |one: &Value| json!({"name": one["name"], "steady_names": one["steady_names"],
-                                              "unit": one["unit"], "gas_each": one["gas_each"]});
-                list(row, "parameters").iter().map(each).collect::<Vec<_>>()
-            };
-            json!({
-                "entry": new["entry"], "selector": new["selector"], "kind": new["kind"],
-                "old": old.as_ref().map(|old| old["fixed"].clone()), "new": new["fixed"], "change": change,
-                "old_parameters": old.as_ref().map(parameters), "new_parameters": parameters(new),
-                "repetitions": old.as_ref().map(|old| repetitions(old, new)),
-            })
-        })
+        .map(|new| row(find(&old.rows, new), Some(new)))
+        .chain(gone.map(|old| row(Some(old), None)))
         .collect();
     json!({
         "class": old.class, "proof": old.proof.report(), "entries": entries,
@@ -583,7 +607,7 @@ pub(super) fn run(options: &Options) -> Made {
         "format": FORMAT, "result": verdict.name(), "basis": basis(),
         "next": next, "conditional": conditional,
         "class": class, "prices": prices, "max": options.max,
-        "proof": proof.report(), "compared": old.map(|old| with_old(&old, &rows)),
+        "proof": proof.report(), "compared": old.map(|old| with_old(&old, &rows, options.entry.is_empty())),
         "entries": rows, "warnings": warnings,
     });
     Ok((verdict, report))
@@ -798,13 +822,24 @@ fn compared(report: &Value, out: &mut String) {
     for row in list(old, "entries") {
         let gas = |key: &str| row[key].as_i64().map_or("-".into(), number);
         let change = row["change"].as_i64().map_or("-".into(), signed);
-        let open = match list(row, "new_parameters").len() {
+        let only = match (row["old"].is_null(), row["new"].is_null()) {
+            (true, _) => ", only in the new class",
+            (_, true) => ", only in the old class",
+            _ => "",
+        };
+        let side = if row["new"].is_null() { "old_parameters" } else { "new_parameters" };
+        let open = match list(row, side).len() {
             0 => String::new(),
             1 => ", and 1 parameter".into(),
             count => format!(", and {count} parameters"),
         };
         let name = row["entry"].as_str().unwrap_or(word(row, "selector"));
-        let _ = writeln!(out, "  {:>13} {:>13} {change:>12}  {name}{open}", gas("old"), gas("new"));
+        let _ = writeln!(
+            out,
+            "  {:>13} {:>13} {change:>12}  {name}{only}{open}",
+            gas("old"),
+            gas("new")
+        );
         for one in list(row, "repetitions") {
             let gas = |key: &str| one[key].as_i64().map_or("-".into(), number);
             let _ = writeln!(
@@ -847,6 +882,17 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         }
     } else {
         let _ = writeln!(out, "nothing is proved: {}", word(proof, "reason"));
+        if let Some(function) = proof["refused_at"]["function"].as_str() {
+            let entries = list(&proof["refused_at"], "entries");
+            let entries: Vec<_> = entries.iter().filter_map(Value::as_str).collect();
+            let _ = writeln!(
+                out,
+                "  the statement is in {function} ({}), which {} can call. The check is about the whole \
+                 class,\n  so this function takes the proof from every entry point",
+                word(&proof["refused_at"], "place"),
+                if entries.is_empty() { "no entry point".to_owned() } else { entries.join(", ") }
+            );
+        }
     }
     out += "estimated: how often loops run, the lengths of events, the prices of system calls\n";
     if report["compared"].is_null() {

@@ -163,7 +163,7 @@ fn find(
     editable: &[bool],
     names: &[&str],
 ) -> (Vec<Suggestion>, Vec<Skipped>) {
-    let (mut good, mut skipped) = rules::structs(types, trees, names);
+    let (mut good, mut skipped) = rules::structs(library, types, trees, names);
     for function in &library.functions {
         let tree = &trees[function.file];
         if !editable[function.file] || in_tests(tree, function.node) {

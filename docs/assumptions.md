@@ -1,6 +1,9 @@
 # Assumptions
 
-**Draft. The owner of the project has not approved this list yet.**
+The owner of the project approved the [list of `v0.1.0`](https://github.com/teddyjfpender/hairy-cairo/blob/v0.1.0/docs/assumptions.md)
+on 25 December 2026. This page has changes since then, for example the assumptions about calls of a contract, and he has
+not approved those yet. **No independent expert has reviewed either list.**
+[Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
 A proof uses some facts that it does not prove. We call them assumptions. This page names each one, says it in
 plain words, and says what breaks if it is false. The exact definitions are in the
@@ -55,6 +58,12 @@ as a premise of the theorem, so none of them is hidden, and none of them is prov
 
 The model of a call is our text too, like the other definitions above. The tests compare it with the official test
 runner on examples. Nobody has compared it with a sequencer or with the Starknet operating system.
+
+### The official front end
+
+This is off by default. With `--frontend upstream`, the official Cairo 2.22.0 front end in `hc-oracle` makes the Sierra.
+Then no claim is about the Cairo source, so the proofs need no assumption about that front end. **If you conclude something
+about your source from such a report, you trust that the front end translated it correctly.** Nothing here checks that.
 
 ### Names and files
 

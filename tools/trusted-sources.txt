@@ -98,7 +98,7 @@ spec/HairyCairoSpec Felt
 # Equal decides equality with a proof. Sound and Halts prove what Check gives.
 # Gas states what enough gas means. Cells is the layout of values that a runner
 # sees, which is specification. See docs/spec/20-cairo-source-semantics.md.
-spec/HairyCairoSpec/Cairo Value Primitive Core Eval Laws Meaning Examples
+spec/HairyCairoSpec/Cairo Value Wide Primitive Core Eval Laws Meaning Examples
 spec/HairyCairoSpec/Cairo Surface Lexer Parser Elaborate Check Reader Equal SourceExamples
 spec/HairyCairoSpec/Cairo Sound Halts Gas Cells LoopExamples
 # Air/Step is a model of the transitions of a Cairo AIR, written from cited sources. It is not
@@ -157,7 +157,7 @@ spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabl
 # statements and the gas that a system call takes above its listed price (Metered). No assumption.
 spec/HairyCairoSpec/Gas Arena Cost Credit Deltas Host Ledger Limit Path Reserve Squash Tokens Trace
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
-spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
+spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Inverse Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 # Improve/Relation states what a gas improvement is, Improve/Values and Improve/Operations give the
 # value-level meaning of Sierra that the claim is about, and Improve/Graph is the checker. The rest
 # is proof. The premise Improve/Reserve.Lossless (a called contract returns any extra gas that it
@@ -169,7 +169,7 @@ spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic C
 spec/HairyCairoSpec/Improve Alike Controls Equations Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Reach Region Relation Reserve Rules Shapes Values
 # Same/Functions gives the value-level meaning of Sierra for hc same, and Same/Graph is its checker. The
 # rest is proof, and Controls is test data.
-spec/HairyCairoSpec/Same Controls Expressions Functions Graph GraphSound
+spec/HairyCairoSpec/Same Controls Expressions Functions Funded Graph GraphSound
 spec/HairyCairoSpec/Opt Bounds Compact Convolution Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
 spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract OwnershipRegion OwnershipFrame OwnershipFrameSound WriteOnce ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness AutomaticDomain AutomaticRecursion AutomaticRelational AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules CallSite AutomaticSafeCalls Operation
@@ -199,7 +199,7 @@ spec/HairyCairoSpec/Source/Core Program Int IntProgram IntReader
 # SourceSierra runs the source semantics on symbolic values. To review: `Runs` in Length and `ReturnsIn`
 # in CutPoint, which say what the beginning of a run is. The claim of docs/spec/24-source-to-sierra.md
 # mentions no other definition. The rest are proof tools.
-spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Search Shape Symbolic Term
+spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Reply Search Shape Symbolic Term WideOperation
 spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model Qualify
 spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 # Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
@@ -305,7 +305,7 @@ checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qua
 # ClaimMetered, recorded in Recorded, Roomy and meteredCalls in WholeMetered, and acomap and calls in EndToEnd.
 # The other definitions are the checker and its proof, appendsPlaced too. Gaps only reports. The table of functions is
 # part of the claim, and debug names only propose it. Nothing here is assumed.
-checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Gaps Purse Recorded Report Rule Solve Stops Whole WholeMetered Widen
+checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Gaps Purse Recorded Report Rule Solve Stops Table Whole WholeMetered WideRule Widen
 checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing Words
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator IntDerived IntFrames IntPaths SignedSplit
 # Trusted assumption (not a module), opt-in policy starknet_os.program_tail,

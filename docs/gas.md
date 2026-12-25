@@ -17,6 +17,8 @@ Both commands read what Foundry saves. They run no tests of their own and never 
 ## Prepare a package
 
 1. [Install hairy-cairo](guide/install.md). You also need Starknet Foundry 0.53.0 or newer.
+   A new Foundry refuses an old Scarb. For example, Foundry 0.62.1 needs Scarb 2.13.1. For a project with an older Scarb, take
+   an older Foundry and set `SNFORGE` to its program. Foundry 0.55.0 takes Scarb 2.11.4 with the package `snforge_std_deprecated`.
 2. Let the compiler write source places into the test classes. Add this to `Scarb.toml`, at the
    root of the workspace:
 
@@ -55,6 +57,10 @@ in use changed later, the command prints no report, names the file and ends with
 [code](errors.md) `stale-traces`. `--allow-unknown` does not change that. `hc gas --run` saves a digest of each file, so a new checkout or a
 restored cache with the same content is no change. For traces that you saved yourself only the time of
 the file counts.
+
+A package is in use if a call ran its code, or if a manifest in use names it with `path`, also through a workspace, a
+patch or another such package. So an edit in a package that has only constants or types counts too. `dev-dependencies`
+count for the tested package. If such a package is not there, the command ends with an error.
 
 ## Read the report
 
@@ -159,7 +165,8 @@ too, because a user pays for a call that fails. `--max-increase panics=20%` give
 panic in both versions.
 
 `--report gas.json --markdown gas.md` writes the JSON report and a short table for the pull request next to the
-text. If the command ends with an error, both files have the error.
+text. If the command ends with an error, both files have the error. A test that fails has no gas, so the table cannot show it. Its
+name is above the table, and the title counts it.
 
 The two versions must be two directories. Calls are matched by test, contract, entry point and
 position. New and removed calls are listed and not compared. If a test makes another number of
@@ -247,7 +254,7 @@ The report also has the size of each class before and after, next to the limit o
 | `--entry NAME` | Only this entry point: `transfer` or `Token.transfer`. Can be given more than once. In `diff` the new version must have a call of it. |
 | `--max-increase LIMIT` | `diff` only: `5000` for gas, or `1%` of the old total. `NAME=LIMIT` is for one entry point and comes before the limit for all. `panics=LIMIT` is for the calls that end with a panic in both versions and comes before the others. |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is unknown. |
-| `--lines COUNT` | Lines of text for each entry point |
+| `--lines COUNT` | Lines of text for each entry point. In `diff`, `--lines 0` prints one line for each: how many calls changed, with the smallest and the largest change. |
 | `--json` | All data as JSON |
 | `--report FILE`, `--markdown FILE` | Also write the JSON report, or a short summary for a pull request, to a file |
 

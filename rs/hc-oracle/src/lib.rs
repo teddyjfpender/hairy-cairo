@@ -21,6 +21,7 @@ pub mod code_run;
 pub mod compile;
 pub mod compiled_hash;
 pub mod corelib;
+pub mod crates;
 pub mod declarations;
 pub mod differ;
 pub mod gas_costs;

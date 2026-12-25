@@ -2,8 +2,10 @@
 
 Usage: python3 -I tools/certify_coverage.py HC_ORACLE HC HC_HS HC_CHECK [--write]
 
-The inputs are the programs of the corpus, with and without a gas counter, and the pinned Starknet
-example classes. `--write` replaces conformance/certify-coverage.json. Without it, any
+The inputs are the programs of the corpus, with and without a gas counter, the pinned Starknet
+example classes, and small programs in conformance/official in the style of a tutorial. The
+corpus with a gas counter and these programs also go through the official front end. `--write` replaces
+conformance/certify-coverage.json. Without it, any
 difference from that file is an error, so the coverage table in the README, which
 tools/test_docs.py makes from the file, cannot be out of date.
 """
@@ -23,8 +25,13 @@ from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 RECORD = REPO / "conformance/certify-coverage.json"
 CORPUS = REPO / "conformance/corpus"
-FORMAT = "hc-certify-coverage/v4"
+OFFICIAL = REPO / "conformance/official"
+FORMAT = "hc-certify-coverage/v5"
+GROUPS = ("with-gas", "without-gas", "classes", "official-front-end", "official-small")
 CODES = {"certified": 0, "not-certified": 1}
+# What a run with the official front end can claim.
+BACK = {"sierra-to-casm", "typed", "typed-family", "safe-typing"}
+KINDS = ("complete", "typed", "outcomes", "semantic", "safe")
 
 
 def certify(hc: str, env: dict[str, str], path: Path, *flags: str) -> dict:
@@ -51,6 +58,25 @@ def certify(hc: str, env: dict[str, str], path: Path, *flags: str) -> dict:
     return row
 
 
+def official(hc: str, env: dict[str, str], path: Path, *flags: str) -> dict:
+    """One row from the official front end. It has no claim about the source."""
+    row = certify(hc, env, path, "--frontend", "upstream", *flags)
+    if not set(row["claims"]) <= BACK or not set(row["refused"]) <= {f"sierra-casm-{x}" for x in KINDS}:
+        raise ValueError(f"{path}: more than Sierra to CASM: {row}")
+    return row
+
+
+def small(hc: str, env: dict[str, str], path: Path) -> dict:
+    """The same with the refusal of our front end, if there is one. Then `hc` must offer the official one."""
+    done = subprocess.run([hc, "certify", str(path), "--json"], env=env, capture_output=True, text=True)
+    report = json.loads(done.stdout)
+    if done.returncode == 0:
+        return official(hc, env, path) | {"native": None}
+    if done.returncode != 1 or not (report["suggestion"] or {}).get("command", "").endswith(" --frontend upstream"):
+        raise ValueError(f"{path}: hc does not offer the official front end: {report['reasons']}")
+    return official(hc, env, path) | {"native": report["units"][0]["refusal"]["reason"]}
+
+
 def measure(args) -> dict:
     from check_class_binding import fixture_root
 
@@ -60,15 +86,18 @@ def measure(args) -> dict:
     root = fixture_root(UPSTREAM_VERSION)
     jobs = {}
     for path in sorted(CORPUS.glob("*/program.cairo")):
-        jobs["with-gas", path.parent.name] = (path,)
-        jobs["without-gas", path.parent.name] = (path, "--no-gas")
+        jobs["with-gas", path.parent.name] = (certify, path)
+        jobs["without-gas", path.parent.name] = (certify, path, "--no-gas")
+        jobs["official-front-end", path.parent.name] = (official, path)
+    for path in sorted(OFFICIAL.glob("*.cairo")):
+        jobs["official-small", path.stem] = (small, path)
     for name, pin in sorted(pins.items()):
         path = root / f"{name}.contract_class.json"
         if sha256_file(path) != pin["original_sha256"]:
             raise ValueError(f"{path} is not the pinned class")
-        jobs["classes", name] = (path,)
+        jobs["classes", name] = (certify, path)
     with ThreadPoolExecutor(max_workers=max(1, int(os.environ.get("HC_CHECK_JOBS", "2")))) as pool:
-        rows = dict(zip(jobs, pool.map(lambda job: certify(args.hc, env, *job), jobs.values())))
+        rows = dict(zip(jobs, pool.map(lambda job: job[0](args.hc, env, *job[1:]), jobs.values())))
     record = {"cairo": UPSTREAM_VERSION, "format": FORMAT}
     for (group, name), row in rows.items():
         record.setdefault(group, {})[name] = row
@@ -85,14 +114,14 @@ def main() -> int:
     if args.write:
         RECORD.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
     known = json.loads(RECORD.read_text())
-    changed = [f"{group}/{name}" for group in ("with-gas", "without-gas", "classes")
-               for name in sorted(set(record[group]) | set(known[group]))
-               if record[group].get(name) != known[group].get(name)]
+    changed = [f"{group}/{name}" for group in GROUPS
+               for name in sorted(set(record[group]) | set(known.get(group, {})))
+               if record[group].get(name) != known.get(group, {}).get(name)]
     if changed or record.keys() != known.keys():
         print(f"error: {RECORD.relative_to(REPO)} is out of date for {len(changed)} rows: {', '.join(changed[:8])}\n"
               "Run this tool with --write, then tools/test_docs.py --write, and review both changes.", file=sys.stderr)
         return 1
-    print(f"hc certify: {sum(len(record[g]) for g in ('with-gas', 'without-gas', 'classes'))} runs match the record")
+    print(f"hc certify: {sum(len(record[g]) for g in GROUPS)} runs match the record")
     return 0
 
 

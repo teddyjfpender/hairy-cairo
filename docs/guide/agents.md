@@ -23,6 +23,8 @@ file and read the text. It has the next step after `next:`, if there is one, and
 hc gas path/to/package --lines 0 --report gas.json
 ```
 
+`hc gas diff OLD NEW --lines 0` prints one line for each entry point: how many calls changed, with the smallest and the largest change.
+
 `hc gas`, `hc gas diff`, `hc advise`, `hc bound`, `hc same`, `hc diff`, `hc upgrade-check`, `hc facts` and `hc panics` have
 `--report`.
 
@@ -40,6 +42,8 @@ Do not take silence or exit code 0 of another tool for an answer. If the field `
 | Where does the gas go, and why is a version dearer? | [`hc gas`](../gas.md), `hc gas diff` |
 | What can be cheaper? | [`hc advise`](../advise.md), then apply `together.patch` |
 | What can a call cost at most? | [`hc bound`](../bound.md) |
+
+If the source does not compile, correct what `scarb build` says first. No command here finds a typo better.
 
 Keep the class from before the edit outside of `target`, and build before you ask:
 
@@ -74,13 +78,17 @@ These sentences are easy to get wrong:
 * `only if caller == …` in `hc facts` says that a check is there, and not that it is enough. A line without it has no check that the
   command knows. Only `never … (proved)` is proved.
 * `no difference` on many inputs is not a proof. A wrong branch that no input reached looks the same.
+* An entry in `conditions_one_way` of `hc same` with `in_other_version: false` is a new condition that no input fulfilled. A line
+  `= not decided` in a file for `--expect` accepts the entry point with it, so check that this list is empty, or read each line.
 * A limit with `conditional: true` holds only below the values of `--set`.
+* `hc same` needs an old version that is right. For a new contract, write its properties as fuzz tests in Starknet Foundry first.
 * A certificate says that the compiled code does what its Sierra does. It does not find a fault in your logic. Write tests for that.
 * A patch of `hc advise` with `breaks-stored-data` is not for a deployed contract.
 * A removed storage read is a visible change for `hc same`, so a patch of `hc advise` that removes one is `not decided`. `next` then
   has the command with `--ignore-reads`. Its answer `same apart from reads` is proved too, but it assumes that a storage
   read succeeds and changes nothing. Repeat this assumption with the answer.
 * `same apart from panic data` leaves out what a panic says. Name the entry points that have this answer, and look at the new texts yourself.
+* `same apart from running out of gas` is about calls with enough gas. Say so when you report it, because one version can fail with less gas than the other.
 * `different` with `state: chosen` is a fact about a state that the search chose. With `state: made by calls` the contract came
   into the state by the calls in the report.
 

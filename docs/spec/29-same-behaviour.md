@@ -93,7 +93,8 @@ branches that were taken say about these expressions. Three kinds of steps lead 
 - Both make the same operation with equal operands: a system call, a withdrawal of gas, a squash of a
   dictionary, or an operation whose result a prover can choose, such as `u128_guarantee_mul`.
 - Both call functions that the graph pairs. The pair has a list of ways to return, each with the results
-  of both functions and with what is known then. This works for recursive functions too.
+  of both functions and with what is known then. This works for recursive functions too. A loop is such a function,
+  and it can get its variables in another order, because the compiler takes them in the order of their use.
 
 Because pure operations happen alone, their order does not matter. Neither does the order of checks that
 fail in the same way. Two expressions are equal if they have the same form after these laws, which
@@ -134,17 +135,29 @@ These harmless changes are not proved today:
   same, so this is a limit of the claim, too. A check that moves over a storage read is an example, because
   a run that fails then shows another list of system calls. A weaker claim leaves the reads out (29.7);
 - a loop in another form, such as `while` for `for`, or a loop that one compilation unrolled. The number of
-  withdrawals of gas differs, and with little gas one program can stop where the other goes on;
+  withdrawals of gas differs, and with little gas one program can stop where the other goes on. A weaker
+  claim leaves such calls out (29.10), but it does not pair loops of another form;
 - another order of operations whose result a prover can choose, such as two multiplications of `u128`;
 - another set or order of builtins in the signature of the function. The parameters are compared by
   position, so both functions need the same number of them;
 - arithmetic identities other than those above, such as another way to bracket a product;
+- a conversion, `bounded_int_constrain` or an overflowing operation of a signed type, a square root or `array_get`, where one program does it
+  and the other has the result as a constant. The checker does not compute these. It compares their operands;
 - some pairs of functions where the search does not find how the results belong together.
 
 ## 29.5 Contract classes: `hc same`
 
 `hc same OLD NEW` compares all entry points of two contract classes. The [guide](../same.md) describes
 its use. It adds three things to `hc-check sierra-same`.
+
+**Valid classes.** The theorem is about the two programs as they were read. It does not say that they are well typed, and for a program that is not,
+the names of its operations mean nothing. So `hc same` first lets the official compiler (`hc-oracle class-casm`) translate each class, and ends with
+exit code 2 if it refuses one, or if two entry points of one kind have the same selector.
+
+**Little gas.** The theorem has an exception for runs that end because of the gas. It gives no exception to a program that asks whether
+gas is left and then goes on, so for such a program the claim is about equal answers of `withdraw_gas`. Two versions with other costs can get other answers
+at the same gas. `same/low_gas.rs` follows the failure branch of each `withdraw_gas`, and the report names the entry points where a way from there does not end in
+a panic.
 
 **Pairing.** The official library decodes both classes. Entry points belong together if kind and selector
 are equal. An entry point of one class only gets the answer `no counterpart`. A name is shown only if its hash is the
@@ -167,7 +180,12 @@ the inputs. The time limit can cut the list short. The inputs come from these pl
 - for about half of the inputs, a state that the old class made. Its constructor and up to 12 calls of its entry points run
   one after the other on the official runner, with inputs from the same places. Entry points that write come first, and
   among them those that share a constant with the one in question. This gives states that the search could not
-  choose, such as a hash in one slot of a value in another one.
+  choose, such as a hash in one slot of a value in another one;
+- values that a failed test for equality asks for. A test compares a difference with zero, and a hint that only reads
+  records it. For the last tests of a run that fails, the search runs the same version again with one place of the input
+  larger by one and by two. If the difference is a polynomial of degree one or two in this place, these three numbers fix it,
+  and its roots are the next values ([`differ/solve.rs`](../../rs/hc-oracle/src/differ/solve.rs)). A root is only a proposal:
+  the input runs like any other. The number of solved tests is limited, and a hash or two unknown values are out of reach.
 
 The answer has the counts that a reader needs to judge a search without a difference: how many inputs agreed, on how many
 both versions returned, the most frequent panics, how many inputs came to the statement of each version where the proof
@@ -235,7 +253,9 @@ pairs `hc-check sierra-same` proves a weaker claim, and its answer has another n
 gas and the system pointer as they were. All other system calls return a new system pointer that can depend on their
 data and their answer. In words: a read succeeds and changes nothing, two reads of one address without another system call between
 them give the same, and the execution info is the same during the whole call. This is a premise about the
-network and not a theorem. The report repeats it in the field `premise`.
+network and not a theorem. The report repeats it in the field `premise`. One part of it is checked: on the network a read
+succeeds in address domain 0 only. [`Same/Domain.lean`](../../checker/HairyCairoChecker/Same/Domain.lean) walks over the code that
+both functions can reach, and the answer is `not decided` if a read has an address domain that is not known to be the constant 0.
 
 **The claim.** `same_sound` is the same theorem, for the declarations with `Reads.steady` in
 [`Same/Meaning.lean`](../../checker/HairyCairoChecker/Same/Meaning.lean). So the claim is that of 29.1 without
@@ -245,8 +265,8 @@ for all contents of the storage, also for a contract that is called and calls ba
 returns a new system pointer.
 
 **What it leaves out.** One version may read places that the other does not read, and may read in another order. The
-proof does not tell how many reads there are. On the network a read fails if the gas is over, or if it names an address domain other
-than 0, which stops the transaction. Runs with such a read are left out, like all runs that end because of the gas.
+proof does not tell how many reads there are. On the network a read fails if the gas is over.
+Runs with such a read are left out, like all runs that end because of the gas.
 
 A read cannot move over a storage write or another call, even if the addresses differ, because the proof knows nothing about
 what a call changes. The kernel tests in `Same/Controls.lean` refuse this, and also a read of another address and
@@ -306,3 +326,28 @@ statement, because the model would stop there and the real program would not.
 **What it leaves out.** It is about Sierra and not about CASM, about kinds of system calls and not about their
 addresses or data, and about the code of one class. A listed name is no claim: the function may never make that call. A call to
 another contract can lead to every effect there, and a library call to every effect here.
+
+## 29.10 The same apart from running out of gas
+
+Another version of the compiler can ask for gas at other places. Cairo 2.15.1 puts a second `withdraw_gas_all` behind the
+arguments of an entry point, and 2.18.0 and later do not. The claim of 29.1 covers runs in which a withdrawal fails, so no such pair has it.
+With the word `enough-gas` after the pairs `hc-check sierra-same` proves a weaker claim with the name
+`same apart from running out of gas`.
+
+**The claim.** `same_sound_funded` ([`Same/Verdict.lean`](../../checker/HairyCairoChecker/Same/Verdict.lean)) says `AlikeFunded`: each run of
+one function in which every withdrawal of gas succeeds (`Funded`) has a run of the other function with the same system calls,
+data, answers and end, and in this run every withdrawal succeeds too. It holds for all arguments, hosts, prices and budgets, and in both
+directions. `AlikeFunded.agree` is the form for two honest runs: if no withdrawal fails in either of them, they do the same.
+
+**Why it has no new premise.** The checker compares two programs whose withdrawals always succeed. `Alike.funded`
+([`Same/Funded.lean`](../../spec/HairyCairoSpec/Same/Funded.lean)) proves that these programs have exactly the runs of the real ones in which no
+withdrawal fails. So the step from one to the other is a theorem, and not an assumption.
+
+**What it leaves out.** All runs in which a withdrawal fails, also if the two functions would do the same then. A caller who
+gives a fixed amount of gas and goes on after a failure can tell the two functions apart. How much gas is enough can be another amount
+for each of them.
+
+**The check.** It is that of 29.3, where a withdrawal is an operation without a second branch. So it can move alone. The kernel
+tests in [`Same/Controls.lean`](../../spec/HairyCairoSpec/Same/Controls.lean) refuse one more withdrawal without the word, accept it with the word, and refuse
+another result in both cases. `tools/check_same.py` does the same with compiled programs, and `tools/check_same_command.py` with contracts. The three weaker
+claims can be asked for together.

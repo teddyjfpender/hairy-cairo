@@ -63,6 +63,17 @@ pub trait IShop<T> {
     fn poke(ref self: T);
     fn trap_event(ref self: T, amount: u128) -> u128;
     fn trap_message(self: @T, amount: u128) -> u128;
+    fn trap_stored_dispatcher(ref self: T) -> u128;
+    fn trap_loop_key(self: @T, n: u32) -> u128;
+    fn trap_loop_branch(self: @T, n: u32, step: u32) -> u128;
+    fn trap_new_name(self: @T, amount: u128, more: u128) -> u128;
+    fn trap_box(ref self: T, id: u32) -> bool;
+    fn good_two_divisions(self: @T, one: u128, two: u128) -> u128;
+    fn trap_new_operand(self: @T, amount: u128) -> u128;
+    fn trap_operand_between(self: @T, amount: u128) -> u128;
+    fn trap_new_state(ref self: T) -> u128;
+    fn trap_closure(ref self: T, other: ContractAddress) -> u128;
+    fn trap_pointer(ref self: T, id: u32) -> bool;
 }
 
 /// A price without its last digit. A value that is read can differ from the one that was written.
@@ -109,6 +120,17 @@ mod Shop {
         wide_shares: Map<ContractAddress, u256>,
         small_sum: u128,
         small_shares: Map<ContractAddress, u128>,
+        peer: IShopDispatcher,
+        prices: Map<u32, u128>,
+        boxes: Map<u32, Parcel>,
+        side: Side,
+        locks: Map<u32, Lock>,
+    }
+
+    /// It has a member with the name of a variable of the contract.
+    #[starknet::storage_node]
+    struct Side {
+        total: u128,
     }
 
     #[event]
@@ -122,6 +144,11 @@ mod Shop {
         amount: u128,
     }
 
+    #[constructor]
+    fn constructor(ref self: ContractState) {
+        self.peer.write(IShopDispatcher { contract_address: get_contract_address() });
+    }
+
     #[derive(Copy, Drop, starknet::Store)]
     struct Order {
         amount: u128,
@@ -129,6 +156,13 @@ mod Shop {
         kind: u8,
         open: bool,
         owner: ContractAddress,
+    }
+
+    /// One line writes a member alone, through a variable that holds the path.
+    #[derive(Copy, Drop, starknet::Store)]
+    struct Parcel {
+        weight: u64,
+        sealed: bool,
     }
 
     /// One line reads a member alone, so these members must keep their slots.
@@ -145,6 +179,13 @@ mod Shop {
         owner: ContractAddress,
         guard: ContractAddress,
         updated: u64,
+    }
+
+    /// As `Flags`, but the line reads through a variable that holds the path.
+    #[derive(Copy, Drop, starknet::Store)]
+    struct Lock {
+        until: u64,
+        closed: bool,
     }
 
     #[abi(embed_v0)]
@@ -529,6 +570,91 @@ mod Shop {
             let first = self.pay_on_l1(amount);
             first + self.pay_on_l1(amount)
         }
+
+        // The call goes through the state, but not to a function of this contract.
+        fn trap_stored_dispatcher(ref self: ContractState) -> u128 {
+            let before = self.total.read();
+            self.peer.read().poke();
+            before + self.total.read()
+        }
+
+        // Before the loop, the key would panic for a loop that never runs.
+        fn trap_loop_key(self: @ContractState, n: u32) -> u128 {
+            let mut sum = 0;
+            for _ in 0..n {
+                sum += self.prices.entry(n - 1).read();
+            }
+            sum
+        }
+
+        fn trap_loop_branch(self: @ContractState, n: u32, step: u32) -> u128 {
+            let mut sum = 0;
+            for _ in 0..n {
+                if step != 0 {
+                    sum += self.prices.entry(n / step).read();
+                }
+            }
+            sum
+        }
+
+        // The second division is about another variable with the same name.
+        fn trap_new_name(self: @ContractState, amount: u128, more: u128) -> u128 {
+            let whole = amount / 1000;
+            let amount = amount + more;
+            let rest = amount % 1000;
+            whole + rest
+        }
+
+        fn trap_box(ref self: ContractState, id: u32) -> bool {
+            self.boxes.entry(id).write(Parcel { weight: 3, sealed: false });
+            let item = self.boxes.entry(id);
+            item.sealed.write(true);
+            self.boxes.entry(id).read().sealed
+        }
+
+        // Both remainders come after both quotients, so the new variables need four names.
+        fn good_two_divisions(self: @ContractState, one: u128, two: u128) -> u128 {
+            let whole_one = one / 1000;
+            let whole_two = two / 1000;
+            let rest_one = one % 1000;
+            let rest_two = two % 1000;
+            whole_one * 1000000 + whole_two * 10000 + rest_one * 10 + rest_two
+        }
+
+        fn trap_new_operand(self: @ContractState, amount: u128) -> u128 {
+            let amount = amount / 100;
+            let tens = amount % 100;
+            tens
+        }
+
+        fn trap_operand_between(self: @ContractState, amount: u128) -> u128 {
+            let whole = amount / 100;
+            let (amount, _) = (whole + 7, whole);
+            let rest = amount % 100;
+            rest
+        }
+
+        fn trap_new_state(ref self: ContractState) -> u128 {
+            self.total.write(5);
+            self.side.total.write(80);
+            sum_of_totals(@self)
+        }
+
+        fn trap_closure(ref self: ContractState, other: ContractAddress) -> u128 {
+            let shop = IShopDispatcher { contract_address: other };
+            let double = |number: u128| {
+                shop.poke();
+                number * 2
+            };
+            let before = self.total.read();
+            before + double(1) + self.total.read()
+        }
+
+        fn trap_pointer(ref self: ContractState, id: u32) -> bool {
+            self.locks.entry(id).write(Lock { until: 3, closed: true });
+            let lock = self.locks.entry(id);
+            lock.closed.read()
+        }
     }
 
     #[generate_trait]
@@ -589,6 +715,17 @@ mod Shop {
 
     fn level(flags: Flags) -> u64 {
         flags.level
+    }
+
+    /// `trap_closure` has a variable with this name.
+    fn double(number: u128) -> u128 {
+        number * 2
+    }
+
+    fn sum_of_totals(state: @ContractState) -> u128 {
+        let before = state.total.read();
+        let state = state.side;
+        double(before) + state.total.read()
     }
 
     fn raw_total() -> u128 {

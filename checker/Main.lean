@@ -68,11 +68,12 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   if one is not decided and 3 on an error. With the word `steady-reads` after the pairs, storage reads
   and questions for the execution info are no part of the comparison, under a premise that the answer
   names. The answer is `same apart from reads` then. With `any-panic-data` the data of a panic may differ, and the
-  answer is `same apart from panic data`.
+  answer is `same apart from panic data`. With `enough-gas` calls in which a withdrawal of gas fails are left out
+  (`Same.same_sound_funded`), and the answer is `same apart from running out of gas`.
 * `hc-check sierra-effects <program.sierra.json> <i>...`: the system calls that function `i` can make. That it makes no
   other one is proved (`Effects.never_asks`). The exit code is 0 if all functions have an answer, 2 if one has
   none and 3 on an error.
-* `hc-check sierra-declarations <program.sierra.json> [steady-reads]`: what `sierra-same` takes each libfunc to do.
+* `hc-check sierra-declarations <program.sierra.json> [steady-reads] [enough-gas]`: what `sierra-same` takes each libfunc to do.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -245,12 +246,15 @@ private def rangeSegmentJson (r : V1.Report) : Json :=
 /-- The receipt of a complete acceptance, and the statement of each premise that it counts.
 `HairyCairoChecker.V1.check_obligations` ties the list to the checked files, and
 `HairyCairoChecker.V1.Report.scope_count` ties it to the counts. A row in `closed` is a premise that
-`HairyCairoChecker.V1.Discharge.discharges_sound` proves inside the model, so nobody has to supply it. -/
+`HairyCairoChecker.V1.Discharge.deferred_discharged` proves inside the model, so nobody has to supply it. A
+diagnostic request is not such a row: the proof says that it changes nothing in the program, and nothing
+about the output, which is what the premise is about. -/
 private def placesJson (backend : Json) (p : V1.Sierra) (md : V1.Meta) (r : V1.Report) : Json :=
   let row (i : Nat) (o : V1.ProofScope) : Json := .arr #[.num i, .str o.label]
   Json.mkObj [("format", .str "hc-check/sierra-casm-places/v1"), ("backend", backend),
     ("premises", .arr (r.uses.map fun (i, o) => row i o).toArray),
-    ("closed", .arr ((V1.Discharge.discharges p md r).map fun (i, o, _) => row i o).toArray)]
+    ("closed", .arr ((V1.Discharge.discharges p md r).filterMap fun (i, o, d) =>
+      if d == .deferred_paired then some (row i o) else none).toArray)]
 
 /-- What the two memory contracts are: premises about runs of the honest Cairo VM. An
 execution that the step relation accepts can break both (`HairyCairoChecker.V1.Adversary`),
@@ -1174,8 +1178,9 @@ private def checkSame (old new : String) (pairs : List String) : IO UInt32 := do
   try
     let full := pairs.contains "explain"
     let scope : Same.Scope := { reads := if pairs.contains "steady-reads" then .steady else .calls
+                                paid := pairs.contains "enough-gas"
                                 quiet := pairs.contains "any-panic-data" }
-    let words := ["explain", "steady-reads", "any-panic-data"]
+    let words := ["explain", "steady-reads", "any-panic-data", "enough-gas"]
     let some pairs := (pairs.filter fun s => !words.contains s).mapM fun s => match (s.splitOn ":").map String.toNat? with
         | [some i, some j] => some (i, j)
         | _ => none
@@ -1365,9 +1370,9 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
         | hc-check sierra-meanings <sierra> \
         | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... [explain] [steady-reads] \
-          [any-panic-data] \
+          [any-panic-data] [enough-gas] \
         | hc-check sierra-effects <sierra> <position>... \
-        | hc-check sierra-declarations <sierra> [steady-reads] \
+        | hc-check sierra-declarations <sierra> [steady-reads] [enough-gas] \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
@@ -1473,8 +1478,9 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-same" :: old :: new :: pairs => checkSame old new pairs
     | "sierra-effects" :: program :: functions => checkEffects program functions
     | "sierra-declarations" :: path :: words =>
-      let reads : Same.Reads := if words = ["steady-reads"] then .steady else .calls
-      IO.println (Same.declarations reads (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
+      let view : Same.View := { reads := if words.contains "steady-reads" then .steady else .calls
+                                paid := words.contains "enough-gas" }
+      IO.println (Same.declarations view (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
       return 0
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>

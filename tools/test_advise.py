@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,14 +27,16 @@ from test_gas import unpack  # noqa: E402
 BASE = REPO / "conformance/advice"
 ALL = ("--min-saving", "100", "--limit", "100")
 
-# One entry for each function with a place to improve. Sharing an address is right in two traps. In
-# trap_packed the second read can use the first one, and not the value that was written.
+# One entry for each function with a place to improve. Sharing an address is right in some traps, and
+# trap_box reads one member of a value. In trap_packed the second read can use the first one, and not the
+# value that was written.
 SUGGESTED = sorted([
     ("pack-struct", "Order"), ("read-in-loop", "good_loop"), ("paid-not-run", "good_branch"),
     ("repeated-info", "good_info"), ("repeated-info", "good_infos"),
     ("repeated-read", "good_read"), ("repeated-read", "good_written"),
     ("repeated-call", "good_call"), ("wide-product", "good_product"),
     ("wide-product", "good_product"), ("needless-clone", "good_clone"),
+    ("divide-twice", "good_two_divisions"), ("divide-twice", "good_two_divisions"),
     ("divide-twice", "good_division"), ("repeated-address", "good_address"),
     ("repeated-address", "good_nested_address"), ("repeated-address", "trap_other_key"),
     ("repeated-address", "trap_member"), ("repeated-read", "good_both_ways"),
@@ -42,7 +45,8 @@ SUGGESTED = sorted([
     ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
     ("repeated-address", "wide_values"), ("repeated-address", "small_values"),
     ("unused-members", "good_order"), ("unused-members", "good_member"),
-    ("unused-members", "good_direct_member"), ("unused-members", "good_two_names"),
+    ("unused-members", "good_direct_member"), ("unused-members", "trap_box"),
+    ("unused-members", "good_two_names"),
     ("repeated-address", "trap_changed"),
     ("repeated-address", "trap_late_value"),
     ("unused-members", "good_two_names"), ("unchanged-members", "good_changed"),
@@ -52,6 +56,11 @@ SUGGESTED = sorted([
 # The text of the line that must be refused, and the reason.
 REFUSED = [
     ("struct Flags", "may read or write one alone"),
+    ("struct Parcel", "may read or write one alone"),
+    ("sum += self.prices.entry(n - 1).read();", "its key can panic"),
+    ("sum += self.prices.entry(n / step).read();", "its key can panic"),
+    ("struct Lock", "may read or write one alone"),
+    ("before + double(1) + self.total.read()", "double is a variable that holds a function"),
     ("before + self.total.read()", "poke is called on another contract"),
     ("before + self.total.read()", "a write to the same variable"),
     ("before + self.total.read()", "storage_write_syscall"),
@@ -360,6 +369,13 @@ def check_damage(t: Tests) -> None:
     source.write_text("// one more line\n" + source.read_text())
     os.utime(source, (2**32, 2**32))
     t.run(root, code=ERROR, says="stale-traces")
+    # A copy of the directory has the traces of the original, with its paths.
+    original, copy = t.fresh(), t.scratch / "a-copy"
+    shutil.copytree(original, copy)
+    for args in ([], ["--measure"]):
+        t.run(copy, *args, code=ERROR, says=f"the saved traces belong to {original}")
+    shutil.rmtree(original)
+    t.run(copy, code=ERROR, says="stale-traces")
     print("test_advise: damaged input is unknown or an error")
 
 

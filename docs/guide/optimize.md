@@ -116,7 +116,8 @@ numbers.
 | Your input | What to do |
 | --- | --- |
 | A contract | Build it with Scarb, and optimize the Sierra of its class, as [below](#contracts-and-never-dearer). Scarb uses the official front end. |
-| A Cairo file with `--no-gas` | Add `--frontend upstream` to `hc optimize` and to `hc verify` |
+| A Cairo file or a Scarb project with one target, with `--no-gas` or `--preserve-gas` | Add `--frontend upstream` to `hc optimize` and to `hc verify` |
+| A program that our front end refuses | The same. Without the option, `hc optimize` stops and prints the command to use. |
 | A Cairo file with `--contract` | This always starts from our front end, and "never dearer" compares with the output of *that*. The option `--frontend` is refused. |
 | A Sierra file from `hc-oracle compile` | This is already from the official front end |
 
@@ -205,15 +206,15 @@ Three commands look at three different things, and none replaces another:
 | [`hc same OLD NEW`](../same.md) | Does each entry point behave as before? It needs nothing from the optimizer. | Gas, and entry points that it cannot decide |
 
 ```sh
-hc certify cheaper.contract_class.json | head -n 2
+hc certify cheaper.contract_class.json | grep -e CERTIFIED -e Claims
 hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json | grep external
 ```
 
 ```text
 CERTIFIED: Sierra to CASM
   Claims: sierra-to-casm, contract-entry-points
-  same           proved    external    deposit
   not decided    -         external    share
+  same           proved    external    deposit
 ```
 
 `share` is not decided, because `hc same` cannot prove the change that the optimizer made to its arithmetic. For this entry
@@ -222,7 +223,7 @@ point you have only the evidence that `hc verify` prints.
 If your package has tests with Starknet Foundry, run them with the new class. This is the only number here that is
 measured and not a limit or an estimate:
 
-<!-- needs: hc gas diff --replace -->
+<!-- not run: it names a file of yours -->
 ```sh
 hc gas diff path/to/package --run --replace Vault=cheaper.contract_class.json
 ```

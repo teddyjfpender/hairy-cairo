@@ -460,6 +460,11 @@ def check_names(tools, contract):
     require(list(rows) == ["checked"] and report["result"] == "complete", f"--entry: {sorted(rows)}")
     code, out, _ = tools.command("facts", contract, "--entry", "missing", "--json")
     require(code == ERROR and json.loads(out)["code"] == "unknown-entry-point", out)
+    # A name with a mistake does not hide behind a right one.
+    for command in ("facts", "panics"):
+        code, out, _ = tools.command(command, contract, "--entry", "checked", "--entry", "chekced", "--json")
+        found = json.loads(out)
+        require(code == ERROR and found["code"] == "unknown-entry-point" and "chekced" in found["reason"], f"{command}: {out}")
 
 
 def check_checker(tools, contract):

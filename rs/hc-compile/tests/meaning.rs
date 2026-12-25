@@ -1,7 +1,7 @@
 //! The extra blocks of a workbench file: what stays for the backends, what the reference function
 //! says, and its Lean form.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use hc_compile::describe::meaning::{Names, Number, read, split};
 use hc_compile::describe::{Descriptions, TEXT};
@@ -82,10 +82,53 @@ fn the_lean_form_excludes_the_rows_above() {
     let ds = shipped();
     let extra = read(&split(FILE).1, &ds).expect("blocks");
     let lean = extra.meanings["half8"]
-        .lean(&ds, &Names::new(), &BTreeMap::new(), &["", "Odd"])
+        .lean(&ds, &Names::new(), &names(&["a"]), &BTreeMap::new(), &["", "Odd"])
         .expect("a Lean form");
     assert_eq!(lean.given, ["((«a» ≠ 3))"]);
     let [main, odd] = lean.branches.as_slice() else { panic!("two branches") };
-    assert!(odd[0].1.contains("((«a» % 2) = 1)"), "{odd:?}");
-    assert!(main[0].1.contains("¬"), "{main:?}");
+    assert!(odd[0].holds.contains("((«a» % 2) = 1)"), "{odd:?}");
+    assert!(main[0].holds.contains("¬"), "{main:?}");
+}
+
+fn names(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+/// A run and the Lean form give a name the same meaning.
+#[test]
+fn an_input_hides_a_function_in_both_forms() {
+    let file =
+        "extension e\n\nfn limit = 10\n\nmeaning m\n  given limit < P\n  take => a + limit\n";
+    let (plain, extra) = split(file);
+    let mut ds = shipped();
+    ds.replace(&plain).expect("a description");
+    let meaning = &read(&extra, &ds).expect("blocks").meanings["m"];
+    let form = |inputs: &[&str]| {
+        let lean = meaning.lean(&ds, &Names::new(), &names(inputs), &BTreeMap::new(), &[""]);
+        let lean = lean.expect("a Lean form");
+        (lean.given[0].clone(), lean.branches[0][0].holds.clone())
+    };
+    let (given, holds) = form(&["a", "limit"]);
+    assert!(
+        given.contains("(«limit» < 36185") && holds.contains("(«a» + «limit»)"),
+        "{given} {holds}"
+    );
+    let (given, holds) = form(&["a", "P"]);
+    assert!(given.contains("(10 < «P»)") && holds.contains("(«a» + 10)"), "{given} {holds}");
+}
+
+#[test]
+fn a_condition_can_have_a_name() {
+    let ds = shipped();
+    let text = "meaning m\n  let small = a < 10\n  take if small => if(small, 1, a)\n  take => 0";
+    let lean = read(text, &ds).expect("blocks").meanings["m"]
+        .lean(&ds, &Names::new(), &names(&["a"]), &BTreeMap::new(), &[""])
+        .expect("a Lean form");
+    assert!(lean.branches[0][0].holds.contains("let «small» : Prop := («a» < 10)"), "{lean:?}");
+}
+
+#[test]
+fn output_cells_keep_their_names() {
+    let refused = read("meaning m\n  let out0 = a\n  take => out0", &shipped());
+    assert!(refused.is_err_and(|why| why.contains(":2: out0 is the name of an output cell")));
 }

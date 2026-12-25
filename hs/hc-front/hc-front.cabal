@@ -103,6 +103,7 @@ library
     HairyCairo.Front.Lower.Builder
     HairyCairo.Front.Library
     HairyCairo.Front.Derive
+    HairyCairo.Front.DeriveDebug
     HairyCairo.Front.Lower.Numeric
     HairyCairo.Front.Lower.Circuit
     HairyCairo.Front.Lower.Effects

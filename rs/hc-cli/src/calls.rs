@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use hc_sierra::json::{GenericArg, LongId, SierraProgram, Statement, next_statement};
+use hc_sierra::json::{GenericArg, Invocation, LongId, SierraProgram, Statement, next_statement};
 
 pub(crate) struct Calls<'a> {
+    pub(crate) program: &'a SierraProgram,
     ops: HashMap<hc_sierra::json::LibfuncId, &'a LongId>,
     /// The statements that a run of each function can reach by itself, in the order of the functions.
     pub(crate) bodies: Vec<BTreeSet<usize>>,
@@ -17,28 +18,53 @@ impl<'a> Calls<'a> {
         let ops: HashMap<_, _> = program.libfuncs.iter().map(|op| (op.id, &op.long)).collect();
         let position: HashMap<_, _> =
             program.functions.iter().enumerate().map(|(at, function)| (function.id, at)).collect();
-        let (mut bodies, mut callees) = (Vec::new(), Vec::new());
+        let mut calls = Self { program, ops, bodies: Vec::new(), callees: Vec::new() };
         for function in &program.functions {
-            let (mut seen, mut called) = (HashSet::new(), BTreeSet::new());
-            let mut todo = vec![function.entry];
-            while let Some(at) = todo.pop() {
-                let Some(statement) = program.statements.get(at) else { continue };
-                if !seen.insert(at) {
-                    continue;
-                }
-                let Statement::Invoke(call) = statement else { continue };
-                todo.extend(call.branches.iter().map(|branch| next_statement(at, branch.target)));
-                called.extend(ops.get(&call.libfunc).iter().flat_map(|op| &op.args).filter_map(
-                    |arg| match arg {
-                        GenericArg::UserFunc(id) => position.get(id).copied(),
-                        _ => None,
-                    },
-                ));
-            }
-            bodies.push(seen.into_iter().collect());
-            callees.push(called);
+            let body = calls.reach(function.entry);
+            let args = body.iter().filter_map(|&at| calls.op(at)).flat_map(|op| &op.args);
+            let called = args.filter_map(|arg| match arg {
+                GenericArg::UserFunc(id) => position.get(id).copied(),
+                _ => None,
+            });
+            let called = called.collect();
+            calls.callees.push(called);
+            calls.bodies.push(body);
         }
-        Self { ops, bodies, callees }
+        calls
+    }
+
+    /// The statements that can run after this one in the same function, with itself.
+    pub(crate) fn reach(&self, from: usize) -> BTreeSet<usize> {
+        let (mut seen, mut todo) = (HashSet::new(), vec![from]);
+        while let Some(at) = todo.pop() {
+            if self.program.statements.get(at).is_none() || !seen.insert(at) {
+                continue;
+            }
+            let branches = self.call(at).into_iter().flat_map(|call| &call.branches);
+            todo.extend(branches.map(|branch| next_statement(at, branch.target)));
+        }
+        seen.into_iter().collect()
+    }
+
+    pub(crate) fn call(&self, at: usize) -> Option<&'a Invocation> {
+        match self.program.statements.get(at) {
+            Some(Statement::Invoke(call)) => Some(call),
+            _ => None,
+        }
+    }
+
+    /// The operation of a statement, with its generic arguments.
+    pub(crate) fn op(&self, at: usize) -> Option<&'a LongId> {
+        self.ops.get(&self.call(at)?.libfunc).copied()
+    }
+
+    /// The positions of the functions that have a statement like this, by themselves or by a call.
+    /// `is` gets the position of the function and the statement.
+    pub(crate) fn reaching(&self, is: impl Fn(usize, usize) -> bool) -> BTreeSet<usize> {
+        let all = 0..self.bodies.len();
+        let own: BTreeSet<usize> =
+            all.clone().filter(|&f| self.bodies[f].iter().any(|&at| is(f, at))).collect();
+        all.filter(|&f| !self.reached(f).is_disjoint(&own)).collect()
     }
 
     /// The name of the operation of a statement.

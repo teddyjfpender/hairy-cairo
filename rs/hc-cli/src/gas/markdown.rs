@@ -42,6 +42,41 @@ fn foot(report: &Value, profile: &str, unknown: usize) -> String {
     out
 }
 
+/// Failed tests that a summary names.
+const SHOWN: usize = 10;
+
+/// How many tests fail in this version.
+fn failing(report: &Value, version: &str) -> usize {
+    list(report, "failed_tests").iter().filter(|row| row["version"] == version).count()
+}
+
+/// The failed tests. They have no gas, so without this list a summary looks as if all was well.
+fn failures(report: &Value) -> String {
+    let rows = list(report, "failed_tests");
+    let mut out = String::new();
+    for row in rows.iter().take(SHOWN) {
+        let version = row["version"].as_str();
+        let version =
+            version.map_or_else(String::new, |version| format!(" in the {version} version"));
+        let _ = writeln!(
+            out,
+            "- **Failed test**{version}: {}. It has no gas here.",
+            code(text_of(&row["test"]))
+        );
+    }
+    if rows.len() > SHOWN {
+        let _ = writeln!(out, "- {} more failed tests are in the full report.", rows.len() - SHOWN);
+    }
+    if !rows.is_empty() {
+        out.push('\n');
+    }
+    out
+}
+
+fn fail(tests: usize) -> String {
+    format!("{} {}", count(tests, "test"), if tests == 1 { "fails" } else { "fail" })
+}
+
 fn unknown(report: &Value) -> usize {
     let calls = list(report, "entries").iter().flat_map(|entry| list(entry, "calls"));
     calls.filter(|call| !call["unknown"].is_null()).count() + list(report, "untraced").len()
@@ -62,9 +97,12 @@ pub(super) fn report(report: &Value) -> String {
             ]
         })
         .collect();
+    let failed = list(report, "failed_tests").len();
     format!(
-        "### Gas of {}\n\n{}\n{}",
+        "### Gas of {}{}\n\n{}{}\n{}",
         count(rows.len(), "entry point"),
+        if failed > 0 { format!(", **{}**", fail(failed)) } else { String::new() },
+        failures(report),
         table(&["Entry point", "Calls", "Gas for one call (mean)", "Dearest line"], &rows),
         foot(report, &profiles(&report["profiles"]), unknown(report))
     )
@@ -128,10 +166,19 @@ pub(super) fn diff(report: &Value) -> String {
     let rows: Vec<Vec<String>> =
         rows.into_iter().map(|(_, cells)| cells.into_iter().take(columns).collect()).collect();
     let over = usize::try_from(int(&report["calls_over_limit"])).unwrap_or(0);
+    let moved = ["new_calls", "removed_calls"].map(|key| list(report, key));
+    let lost = |row: &&Value| row["test_failed"] == true;
+    // A call without a partner or without a number says nothing about a change.
+    let partial = unknown(report) > 0 || moved.iter().any(|calls| !calls.is_empty());
+    let failed = ["new", "old"].map(|side| (failing(report, side), side));
+    let mut title = String::new();
+    for (tests, side) in failed.into_iter().filter(|(tests, _)| *tests > 0) {
+        let _ = write!(title, "**{} in the {side} version**, ", fail(tests));
+    }
     let mut out = format!(
-        "### Gas: {}, {}\n\n",
+        "### Gas: {title}{}, {}\n\n",
         if rows.is_empty() {
-            "no change".into()
+            if partial { "no change in the calls that were compared" } else { "no change" }.into()
         } else {
             format!("{} changed", count(entries - same, "entry point"))
         },
@@ -141,6 +188,7 @@ pub(super) fn diff(report: &Value) -> String {
             "no call over a limit".into()
         }
     );
+    out += &failures(report);
     if !rows.is_empty() {
         let head = ["Entry point", "Calls changed", "Largest change", "", "Limit", "Largest cause"];
         out += &table(&head[..columns], &rows);
@@ -149,9 +197,17 @@ pub(super) fn diff(report: &Value) -> String {
     if same > 0 && !rows.is_empty() {
         let _ = writeln!(out, "{} did not change.\n", count(same, "other entry point"));
     }
-    let moved = ["new_calls", "removed_calls"].map(|key| list(report, key).len());
-    if moved != [0, 0] {
-        let _ = writeln!(out, "Not compared: {} new and {} removed calls.\n", moved[0], moved[1]);
+    let [new, removed] = moved.map(|calls| calls.iter().filter(|call| !lost(call)).count());
+    if [new, removed] != [0, 0] {
+        let _ = writeln!(out, "Not compared: {new} new and {removed} removed calls.\n");
+    }
+    let lost = moved.iter().flat_map(|calls| calls.iter()).filter(lost).count();
+    if lost > 0 {
+        let _ = writeln!(
+            out,
+            "Not compared: {} of tests that fail in one of the versions.\n",
+            count(lost, "call")
+        );
     }
     if saved {
         let _ = writeln!(out, "{SAVED}.\n");
@@ -166,6 +222,29 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_failed_test_is_in_the_title() {
+        let call = json!({"test": "t::pay", "test_failed": true});
+        let mut value = json!({"calls_over_limit": 0, "entries": [], "removed_calls": [call],
+            "failed_tests": [{"test": "t::pay", "version": "new"}]});
+        let text = diff(&value);
+        assert!(
+            text.starts_with(
+                "### Gas: **1 test fails in the new version**, no change in the calls that were \
+                 compared, no call over a limit\n\n- **Failed test** in the new version: `t::pay`."
+            ),
+            "{text}"
+        );
+        assert!(text.contains("Not compared: 1 call of tests that fail"), "{text}");
+        assert!(!text.contains("removed calls"), "{text}");
+        value["failed_tests"] = json!([{"test": "t::pay"}, {"test": "t::sum"}]);
+        let text = report(&value);
+        assert!(
+            text.starts_with("### Gas of 0 entry points, **2 tests fail**\n\n- **Failed"),
+            "{text}"
+        );
+    }
 
     #[test]
     fn calls_that_end_with_a_panic_have_a_row_of_their_own() {

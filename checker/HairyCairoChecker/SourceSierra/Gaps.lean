@@ -21,8 +21,7 @@ def ruleMissing (p : V1.Sierra) (md : Meta) (i : Nat) : Bool :=
   match sourceAt p md i with
   | none => (directCallAt p md i).isNone
   | some (op, _, _) =>
-    if op = .mulWitness then !pairedAt p md i
-    else op = .inverse || (deferredAt p md i).isSome || !(op = .arrayAppend || (ruleFor op).isSome)
+    unverified p md i op || !((checkedSem op).isSome || op = .arrayAppend || (ruleFor op).isSome)
 
 /-- The typing gate of the step to CASM has no rule for this declaration. The forms of a panic result have
 rules of their own there, which this table does not know. -/

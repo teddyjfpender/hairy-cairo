@@ -174,6 +174,17 @@ impl Program {
         }
     }
 
+    /// A function and everything that it can call.
+    pub(super) fn reached(&self, function: usize) -> BTreeSet<usize> {
+        let (mut open, mut seen) = (vec![function], BTreeSet::new());
+        while let Some(index) = open.pop() {
+            if seen.insert(index) {
+                open.extend(self.functions[index].order.iter().filter_map(|&at| self.callee(at)));
+            }
+        }
+        seen
+    }
+
     /// Whether a call of a function can reach something that `count` has to count: a repetition, or a
     /// system call whose price depends on its arguments or on another contract.
     pub(super) fn counts(&self, function: usize) -> Result<bool> {

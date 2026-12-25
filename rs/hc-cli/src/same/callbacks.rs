@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
-use hc_sierra::json::SierraProgram;
 use serde_json::{Value, json};
 
 use super::claim::{SAME, Scope};
@@ -22,17 +21,18 @@ const OUT: [&str; 4] =
 const SHOWN: usize = 12;
 
 /// The positions of the functions that can run code of another contract, by themselves or by a call.
-pub(super) fn outgoing(program: &SierraProgram) -> BTreeSet<usize> {
-    let calls = Calls::of(program);
-    let out = |at: &usize| OUT.contains(&calls.operation(&program.statements[*at]));
-    let own: BTreeSet<usize> =
-        (0..calls.bodies.len()).filter(|at| calls.bodies[*at].iter().any(out)).collect();
-    (0..calls.bodies.len()).filter(|at| !calls.reached(*at).is_disjoint(&own)).collect()
+pub(super) fn outgoing(calls: &Calls) -> BTreeSet<usize> {
+    calls.reaching(|_, at| calls.op(at).is_some_and(|op| OUT.contains(&op.generic.as_str())))
+}
+
+/// The same for library calls alone.
+pub(super) fn delegating(calls: &Calls) -> BTreeSet<usize> {
+    calls.reaching(|_, at| calls.op(at).is_some_and(|op| op.generic == "library_call_syscall"))
 }
 
 /// An entry point with a proof that takes the answers of other contracts as given.
 fn trusting(row: &Value) -> bool {
-    row["calls_out"] == true && row["basis"] == "proved"
+    row["calls_out"] == true && Scope::of(row).is_some()
 }
 
 /// What a called contract could notice of the change, for the rows of one class. `left_out` external entry
@@ -40,7 +40,7 @@ fn trusting(row: &Value) -> bool {
 pub(super) fn of(rows: &[Value], left_out: usize) -> Value {
     let callers: Vec<&Value> = rows.iter().filter(|row| trusting(row)).collect();
     // No contract can call a constructor or a handler of L1 messages.
-    let open = |row: &&Value| row["kind"] == "external" && row["basis"] != "proved";
+    let open = |row: &&Value| row["kind"] == "external" && Scope::of(row).is_none();
     let changed: Vec<&Value> = rows.iter().filter(open).collect();
     if callers.is_empty() || (changed.is_empty() && left_out == 0) {
         return Value::Null;
@@ -128,7 +128,7 @@ pub(super) fn elsewhere(report: &Value) -> String {
     let moved = |class: &&Value| {
         class["result"] == "no counterpart"
             || list(&class["entry_points"])
-                .any(|row| row["kind"] == "external" && row["basis"] != "proved")
+                .any(|row| row["kind"] == "external" && Scope::of(row).is_none())
     };
     let others: Vec<&Value> = list(&report["classes"]).filter(moved).collect();
     let calls = |class: &Value| {
@@ -231,6 +231,6 @@ mod tests {
              read() -> (); return();
              a@0() -> (); b@2() -> (); c@4() -> (); d@7() -> ();";
         let program = hc_sierra::parse_text(text).expect("a program");
-        assert_eq!(outgoing(&program), BTreeSet::from([0, 1, 2]));
+        assert_eq!(outgoing(&Calls::of(&program)), BTreeSet::from([0, 1, 2]));
     }
 }

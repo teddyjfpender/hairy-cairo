@@ -27,7 +27,14 @@ fn place(place: Option<&Place>) -> Value {
     place.map_or(Value::Null, Place::json)
 }
 
-pub(super) fn refusal(refusal: &Refusal) -> Value {
+/// A refusal without its advice, for a command without a report.
+pub(super) fn refusal_line(why: &Refusal) -> String {
+    let at = why.place.as_ref().and_then(|place| location(&place.json()));
+    let at = at.map_or(String::new(), |at| format!(" ({at})"));
+    clean(&format!("{}{at}", why.reason))
+}
+
+fn refusal(refusal: &Refusal) -> Value {
     json!({"stage": refusal.stage, "reason": refusal.reason, "help": refusal.help,
            "place": place(refusal.place.as_ref())})
 }
@@ -129,7 +136,7 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
 /// A unit that the compiler refused has the same fields, and they are empty.
 pub(super) fn refused(name: &str, why: &Refusal) -> Value {
     json!({
-        "name": name, "metered": null, "edition": null, "warnings": [],
+        "name": name, "metered": null, "edition": why.edition, "warnings": [],
         "refusal": refusal(why), "functions": null,
         "statements": null, "entry_points": [], "sources": {}, "sha256": {},
         "compiled_class_hash": null, "proved": [],
@@ -137,19 +144,34 @@ pub(super) fn refused(name: &str, why: &Refusal) -> Value {
     })
 }
 
+/// Where the Sierra comes from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Source {
+    Class,
+    /// Our own front end.
+    Own,
+    /// The official front end.
+    Official,
+}
+
 /// What nobody should read into the report. `known` says that the report has the compiled class hash.
 pub(super) fn gaps(
     reached: &[Claim],
-    class: bool,
+    source: Source,
     compared: bool,
     known: bool,
+    notes: &[&'static str],
 ) -> Vec<&'static str> {
+    let class = source == Source::Class;
     let mut rows = Vec::new();
     if !reached.iter().any(|claim| claim.covers_source()) {
-        rows.push(if class {
-            "The Cairo source. A contract class does not contain it."
-        } else {
-            "The step from the Cairo source to Sierra. The report starts at Sierra."
+        rows.push(match source {
+            Source::Class => "The Cairo source. A contract class does not contain it.",
+            Source::Own => "The step from the Cairo source to Sierra. The report starts at Sierra.",
+            Source::Official => {
+                "The step from the Cairo source to Sierra. The official Cairo 2.22.0 front end in \
+                 hc-oracle made the Sierra, and nothing here compares it with the source."
+            }
         });
     } else if !reached.iter().any(|claim| claim.reaches_casm()) {
         rows.push(
@@ -157,6 +179,7 @@ pub(super) fn gaps(
              no theorem joins them.",
         );
     }
+    rows.extend(notes);
     if class && !reached.contains(&Claim::ContractEntryPoints) {
         rows.push("The rules of a Starknet call. The claims are about functions, not about calls.");
     } else if class {
@@ -451,7 +474,7 @@ fn located(out: &mut String, row: &Value) -> bool {
     let shown = rows.iter().take(OPERATIONS).map(|(name, n)| format!("{} {n}x", clean(name)));
     let mut text = shown.collect::<Vec<_>>().join(", ");
     if let more @ 1.. = rows.len().saturating_sub(OPERATIONS) {
-        let _ = write!(text, " and {more} other operations");
+        let _ = write!(text, " and {more} other operation{}", if more == 1 { "" } else { "s" });
     }
     paragraph(out, "    In: ", 6, &text);
     true
@@ -516,7 +539,7 @@ pub(super) fn text(report: &Value) -> String {
         paragraph(&mut out, "  Next: ", 4, next);
     }
     let input = &report["input"];
-    if let Some(warning) = fresh::warning(string(input, "path"), &input["source_check"]) {
+    if let Some(warning) = fresh::unproved(string(input, "path"), &input["source_check"]) {
         paragraph(&mut out, "  Warning: ", 4, &warning);
     }
     if report["result"] == "certified" {
@@ -527,6 +550,11 @@ pub(super) fn text(report: &Value) -> String {
             let text = "The Cairo source is covered only up to Sierra, by a proof of its own.";
             paragraph(&mut out, "  ", 2, text);
         }
+    }
+    if let Some(command) = report["suggestion"]["command"].as_str() {
+        paragraph(&mut out, "  ", 2, string(&report["suggestion"], "text"));
+        // The user copies this line, so it is not wrapped.
+        let _ = writeln!(out, "    {}", clean(command));
     }
     for note in list(report, "notes") {
         paragraph(&mut out, "  Note: ", 4, note.as_str().unwrap_or_default());
@@ -554,9 +582,17 @@ pub(super) fn text(report: &Value) -> String {
             compiled(&mut out, &unit["compiled_class_hash"]);
         }
     }
+    if report["frontend"] == "upstream" {
+        let text = "official Cairo 2.22.0, in hc-oracle. It is not checked.";
+        paragraph(&mut out, "  Front end: ", 4, text);
+    }
     for row in list(report, "overrides") {
         let text = format!("{}={}", string(row, "name"), string(row, "value"));
         paragraph(&mut out, "  Set in the environment: ", 4, &text);
+    }
+    if report["result"] != "error" {
+        let text = "docs/guide/read-a-report.md explains every part and every word.";
+        paragraph(&mut out, "  Help: ", 4, text);
     }
     for unit in list(report, "units") {
         unit_text(&mut out, unit, report["result"] == "certified");
@@ -577,6 +613,35 @@ pub(super) fn text(report: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_assumption_says_what_is_closed_and_where_the_rest_is() {
+        let place = |operation: &str, count: u64, closed: u64| {
+            json!({"operation": operation, "function": "a::f", "file": "a.cairo", "lines": [3, 5],
+                   "count": count, "closed": closed})
+        };
+        let text = |places: &[Value]| {
+            let sum = |key: &str| places.iter().filter_map(|p| p[key].as_u64()).sum::<u64>();
+            let mut out = String::new();
+            let row = json!({"count": sum("count"), "closed": sum("closed"), "places": places});
+            let short = located(&mut out, &row);
+            (out, short)
+        };
+        let (out, short) = text(&[place("mul", 2, 2)]);
+        assert!(out.contains("Closed: the checker proves it for all") && !short, "{out}");
+        assert!(!out.contains("In: "), "{out}");
+        let (out, short) = text(&[place("mul", 2, 2), place("split", 3, 1)]);
+        assert!(out.contains("for 3 of these places. 2 stay open."), "{out}");
+        assert!(out.contains("In: split 2x, a::f, a.cairo:3, 5\n") && !short, "{out}");
+        let names = ["a", "b", "c", "d", "e", "f", "g"];
+        let (out, short) = text(&names.map(|name| place(name, 1, 0)));
+        assert!(
+            out.contains("In: a 1x, b 1x, c 1x, d 1x, e 1x, f 1x and 1 other operation\n"),
+            "{out}"
+        );
+        assert!(short);
+        assert_eq!(text(&[]), (String::new(), false));
+    }
 
     #[test]
     fn text_has_no_control_characters_from_a_tool() {

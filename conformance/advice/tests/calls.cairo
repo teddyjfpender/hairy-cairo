@@ -162,9 +162,33 @@ fn sent() {
     assert_eq!(messages.get_messages().messages.len(), 2);
 }
 
+// The name of a value means something else at the second place.
+#[test]
+fn names() {
+    let shop = deploy();
+    assert_eq!(shop.good_two_divisions(12345, 67089), 12673539);
+    assert_eq!(shop.trap_new_operand(12345), 23);
+    assert_eq!(shop.trap_operand_between(12345), 30);
+    assert_eq!(shop.trap_new_state(), 90);
+    assert_eq!(shop.trap_closure(shop.contract_address), 13);
+    assert!(shop.trap_pointer(4));
+}
+
 #[test]
 fn width() {
     let shop = deploy();
     assert_eq!(shop.wide_values(7), 7);
     assert_eq!(shop.small_values(7), 7);
+}
+
+#[test]
+fn trap_moves() {
+    let shop = deploy();
+    assert_eq!(shop.trap_stored_dispatcher(), 1);
+    assert_eq!(shop.trap_loop_key(3), 0);
+    assert_eq!(shop.trap_loop_key(0), 0);
+    assert_eq!(shop.trap_loop_branch(3, 1), 0);
+    assert_eq!(shop.trap_loop_branch(3, 0), 0);
+    assert_eq!(shop.trap_new_name(12345, 1), 358);
+    assert!(shop.trap_box(1));
 }

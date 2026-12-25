@@ -800,12 +800,13 @@ theorem castRule_positive (lo F T : Nat) : (castRule T).Sound (Sierra.positiveCa
   obtain ⟨p', x', e', _, rel⟩ := rel
   exact castRule_sound F T full H fs n args es w b outs r h fits ⟨p, x, e, small⟩ ⟨p', x', e', rel⟩
 
-/-- The two limbs of a product, under the relation that the verifier of the token enforces. A factor
-that is itself the lower limb of a product without an upper limb is written as that product, so
-that the search meets a power of the inputs and not a product of new variables. -/
+/-- The two limbs of a product, under the relation that the verifier of the token enforces. The upper limb
+is at most `2 ^ 128 - 2`, because both factors are below `2 ^ 128`. A factor that is itself the lower limb
+of a product without an upper limb is written as that product, so that the search meets a power of the inputs
+and not a product of new variables. -/
 def productRule (hints : List Division) : Rule := fun fs n args => match args with
   | [[a], [b]] =>
-    let known := remainders fs hints
+    let known := remainders fs (among hints [a, b])
     let a := expand known a
     let b := expand known b
     if canonical fs a && canonical fs b && a.below n && b.below n then
@@ -816,21 +817,21 @@ def productRule (hints : List Division) : Rule := fun fs n args => match args wi
       let back : Term := .add (.mul hi turn) lo
       some [{ fresh := 2
               facts := [.nonneg (.sub (.mul a b) back), .nonneg (.sub back (.mul a b)),
-                .nonneg hi, .nonneg (.sub top hi), .nonneg lo, .nonneg (.sub top lo)]
+                .nonneg hi, .nonneg (.sub (.sub top hi) (.num 1)), .nonneg lo, .nonneg (.sub top lo)]
               hints := [⟨turn, hi, lo, .mul a b⟩]
               outs := [[hi], [lo], [a, b, hi, lo]] }]
     else none
   | _ => none
 
 theorem productRule_sound (hints : List Division) : (productRule hints).Sound guaranteedMul := by
-  intro full H fs n args es w b outs r h _ _ rel
+  intro full H fs n args es w b outs r h _ pre rel
   unfold productRule at r; split at r
-  · next a₀ d₀ _ _ =>
-    have ea₀ := expand_eval (remainders_sound h hints) a₀
-    have ed₀ := expand_eval (remainders_sound h hints) d₀
+  · next a₀ d₀ _ =>
+    have ea₀ := expand_eval (remainders_sound h (among hints [a₀, d₀])) a₀
+    have ed₀ := expand_eval (remainders_sound h (among hints [a₀, d₀])) d₀
     dsimp only at r
-    generalize expand (remainders fs hints) a₀ = a at *
-    generalize expand (remainders fs hints) d₀ = d at *
+    generalize expand (remainders fs (among hints [a₀, d₀])) a₀ = a at *
+    generalize expand (remainders fs (among hints [a₀, d₀])) d₀ = d at *
     split at r
     · next ok =>
       cases r
@@ -839,7 +840,12 @@ theorem productRule_sound (hints : List Division) : (productRule hints).Sound gu
       have va := val_of h ka
       have vd := val_of h kd
       obtain ⟨rfl, _, _, u, v, e, rfl, hu, hv, prod⟩ := rel
+      obtain ⟨_, _, e', sa, sd⟩ := pre
       cases e
+      cases e'
+      have small := Nat.mul_le_mul (Nat.le_sub_one_of_lt sa) (Nat.le_sub_one_of_lt sd)
+      rw [prod] at small
+      have upper : u.val < 2 ^ 128 - 1 := by omega
       obtain ⟨w', old, eu, ev⟩ : ∃ w' : World, (∀ i < n, w i = w' i) ∧ w' n = u.val ∧
           w' (n + 1) = v.val :=
         ⟨World.extend w n [(u.val : Int), (v.val : Int)], World.extend_old _ _ _,
@@ -1201,110 +1207,5 @@ theorem arrayRule_sound : arrayRule.Sound arrayNew := by
     · have : World.extend w n [(p.val : Int)] n = p.val := World.extend_new w n 0 _
       simp only [List.map_cons, List.map_nil, words, Term.eval, this, ofInt_val]
   · cases r
-
-/-! ## The table -/
-
-/-- **The rule for an implementation of the registry**, with the proof that it is sound for its
-relation. `none` refuses the program. -/
-def ruleFor : (op : Impl) → Option { r : Rule // ∀ H, r.Sound (op.sem H) }
-  | .feltBinOp op => some ⟨_, fun _ => feltRule_sound op⟩
-  | .const c => some ⟨_, fun _ => constRule_sound [c]⟩
-  | .constCells cs => some ⟨_, fun _ => constRule_sound cs⟩
-  | .rename => some ⟨_, fun _ => moveRule_sound⟩
-  | .storeTemp => some ⟨_, fun _ => moveRule_sound⟩
-  | .dup => some ⟨_, fun _ => dupRule_sound⟩
-  | .drop => some ⟨_, fun _ => dropRule_sound⟩
-  | .jump => some ⟨_, fun _ => nothingRule_sound⟩
-  | .branchAlign _ => some ⟨_, fun _ => nothingRule_sound⟩
-  | .finalizeLocals _ => some ⟨_, fun _ => nothingRule_sound⟩
-  | .passthrough => some ⟨_, fun _ => passRule_sound⟩
-  | .revokeAp => some ⟨_, fun _ => passRule_sound⟩
-  | .storeLocal => some ⟨_, fun _ => localRule_sound⟩
-  | .allocLocal _ k => some ⟨_, fun _ => allocRule_sound k⟩
-  | .feltDiv => some ⟨_, fun _ => fieldDivRule_sound⟩
-  | .feltIsZero => some ⟨_, fun _ => isZeroRule_sound⟩
-  | .trim t => some ⟨_, fun _ => trimRule_sound t⟩
-  | .u128Add => some ⟨_, fun _ => addRule_sound (2 ^ 128)⟩
-  | .smallAdd L => some ⟨_, fun _ => addRule_sound L⟩
-  | .sub L => some ⟨_, fun _ => subRule_sound L⟩
-  | .intDiff L => some ⟨_, fun _ => diffRule_sound L⟩
-  | .signedOverflow sub h _ => some ⟨_, fun _ => signedRule_sound sub h⟩
-  | .constrainInt k => some ⟨_, fun _ => constrainRule_sound k⟩
-  | .downcastNonnegative k => some ⟨_, fun _ => signRule_sound k⟩
-  | .intWideMul => some ⟨_, fun _ => signedMulRule_sound⟩
-  | .downcastBoth lo hi => some ⟨_, fun _ => intervalRule_sound lo hi⟩
-  | .eq => some ⟨_, fun _ => eqRule_sound⟩
-  | .wideMul L => some ⟨_, fun _ => mulRule_sound L⟩
-  | .divmod L => some ⟨_, fun _ => divRule_sound L L⟩
-  | .boundedDiv N D => some ⟨_, fun _ => divRule_sound N D⟩
-  | .constantDiv N D => some ⟨_, fun _ => divRule_constant N D⟩
-  | .uint128Divmod => some ⟨_, fun _ => divRule_wide (2 ^ 128) (2 ^ 128)⟩
-  | .wideDiv N D _ _ => some ⟨_, fun _ => divRule_wide N D⟩
-  | .downcast F T => some ⟨_, fun _ => castRule_sound F T⟩
-  | .positiveCast lo F T => some ⟨_, fun _ => castRule_positive lo F T⟩
-  | .verifyMul => some ⟨_, fun _ => verifyRule_sound⟩
-  | .compactMul => some ⟨_, fun _ => verifyRule_compact⟩
-  | .fieldDowncast lo hi => some ⟨_, fun _ => residueRule_downcast lo hi⟩
-  | .narrowInterval _ len =>
-    if size : len ≤ PRIME then some ⟨_, fun _ => residueRule_interval size _ _⟩ else none
-  | .wideInterval len =>
-    if size : len ≤ PRIME then some ⟨residueRule (-(0 : Nat)) (len - (0 : Nat)) 3 3,
-      fun _ => residueRule_interval size 3 3⟩ else none
-  | .uint128sFromFelt => some ⟨_, fun _ => limbsRule_sound⟩
-  | .boolBinary op => some ⟨_, fun _ => boolRule_sound op⟩
-  | .boolNot => some ⟨_, fun _ => notRule_sound⟩
-  | .enumInit sel pad => some ⟨_, fun _ => initRule_sound sel pad⟩
-  | .enumMatch k s₀ s₁ => some ⟨_, fun _ => matchTwoRule_sound k s₀ s₁⟩
-  | .enumMatchOne k => some ⟨_, fun _ => matchOneRule_sound k⟩
-  | .enumV2 false [k] _ => some ⟨_, fun _ => matchOneRule_sound k⟩
-  | .enumMatchN k sizes _ => some ⟨_, fun _ => matchRule_sound k sizes⟩
-  | .enumV2 false [a, b] _ => some ⟨_, fun _ => matchTwoRule_sound (max a b) a b⟩
-  | .enumV2 false (a :: b :: c :: r) _ => some ⟨_, fun _ => matchRule_sound _ (a :: b :: c :: r)⟩
-  | .structConstruct => some ⟨_, fun _ => joinRule_sound⟩
-  | .structDeconstruct sizes => some ⟨_, fun _ => splitRule_sound sizes⟩
-  | .arrayNew => some ⟨_, fun _ => arrayRule_sound⟩
-  | .unsafePanic => some ⟨stopRule, fun _ => stopRule_sound⟩
-  | .withdrawGas k => some ⟨withdrawRule, fun _ => withdrawRule_sound k⟩
-  | .redepositGas k => some ⟨redepositRule, fun _ => redepositRule_sound k⟩
-  | _ => none
-
-/-! ## Controls -/
-
-private def pair : List Cells := [[.var 0], [.var 1], [.var 2]]
-private def small : List Fact := [.nonneg (.var 1), .nonneg (.sub (.num (2 ^ 32 - 1)) (.var 1)),
-  .nonneg (.var 2), .nonneg (.sub (.num (2 ^ 32 - 1)) (.var 2))]
-
-/-- Both branches of an addition are listed, and a cell without a range is refused. -/
-example : ((addRule (2 ^ 32) small 3 pair).map (·.map (·.branch))) = some [0, 1] ∧
-    (addRule (2 ^ 32) [] 3 pair).isNone = true := by decide +kernel
-
-private def ones : List Cells := [[.num 0], [.num 1], [.num 1]]
-
-/-- A felt without a range gets a new variable. A signed integer is compared itself, and both ways
-to be negative or too large are listed. -/
-example : ((residueRule 0 (2 ^ 64) 2 3 [] 2 [[.var 0], [.var 1]]).map (·.map (·.fresh))) =
-      some [1, 1] ∧
-    ((residueRule 0 (2 ^ 64) 2 3 [.nonneg (.add (.var 1) (.num (2 ^ 63))),
-      .nonneg (.sub (.num (2 ^ 63 - 1)) (.var 1))] 2 [[.var 0], [.var 1]]).map (·.map (·.fresh))) =
-      some [0, 0, 0] ∧
-    (productRule [] [] 3 (pair.drop 1)).isNone = true := by decide +kernel
-
-/-- **A rule that forgets the overflow branch is not sound**: `1 + 1` overflows below 2. -/
-theorem forgotten_refused : ¬ Rule.Sound (fun fs n args => (addRule 2 fs n args).map (·.take 1))
-    (uintOverflowingAdd 2) := by
-  intro h
-  have given : ((addRule 2 [] 0 ones).map (·.take 1)).isSome = true := by decide +kernel
-  obtain ⟨es, e⟩ := Option.isSome_iff_exists.mp given
-  have only : ∀ e ∈ es, e.branch = 0 := by
-    have : (((addRule 2 [] 0 ones).map (·.take 1)).all fun es =>
-        es.all (·.branch == 0)) = true := by
-      decide +kernel
-    rw [e] at this
-    simpa using this
-  obtain ⟨x, m, br, _⟩ := h False (fun _ => none) [] 0 ones es (fun _ => 0) 1
-    [[Felt.ofInt 0 + 1], [0]] e nofun rfl
-    ⟨_, _, _, rfl, by decide +kernel, by decide +kernel⟩
-    ⟨_, _, _, 0, rfl, rfl, .inr ⟨rfl, by decide +kernel, by decide +kernel⟩⟩
-  exact absurd ((only x m).symm.trans br) (by decide)
 
 end HairyCairoChecker.V1.SourceSierra

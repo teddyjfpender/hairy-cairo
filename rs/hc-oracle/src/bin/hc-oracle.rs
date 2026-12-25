@@ -7,7 +7,8 @@ use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use clap::{Parser, Subcommand};
 use hc_oracle::{
-    call, casm, certificate, compile, corelib, libfuncs, lowered, run, sierra, vm_run, wrapper,
+    call, casm, certificate, compile, corelib, crates, libfuncs, lowered, run, sierra, vm_run,
+    wrapper,
 };
 
 #[derive(Debug, Parser)]
@@ -39,6 +40,23 @@ enum Command {
         /// The edition of a .cairo file, for example `2024_07`. The default is `2023_01`.
         #[arg(long, value_name = "NAME", value_parser = compile::edition)]
         edition: Option<compile::Edition>,
+    },
+    /// Compile the first crate of a JSON file that holds the text of all files (`hc-crates/v1`, see
+    /// `hc_oracle::crates`). Warnings do not stop it. If the program is refused, the exit code is 1 and
+    /// the messages have an error.
+    CompileCrates {
+        crates: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Write the errors and warnings here, as a JSON array.
+        #[arg(long)]
+        messages: PathBuf,
+        /// Disable automatic gas withdrawals, as cairo-run without --available-gas.
+        #[arg(long)]
+        no_gas: bool,
+        /// Path to `corelib/src`; defaults to `$HC_CORELIB`, the copy in the download or the cache.
+        #[arg(long)]
+        corelib: Option<PathBuf>,
     },
     /// Parse Sierra assembly with the pinned upstream grammar.
     Assemble {
@@ -475,6 +493,21 @@ fn compile_source(
     Ok(())
 }
 
+fn compile_crates(
+    input: &Path,
+    output: &Path,
+    messages: &Path,
+    corelib: Option<PathBuf>,
+    gas: bool,
+) -> Result<()> {
+    let bytes = std::fs::read(input).with_context(|| format!("reading {}", input.display()))?;
+    let input = serde_json::from_slice(&bytes).context("parsing the crates")?;
+    let (program, found) = crates::compile(input, corelib::resolve(corelib)?, gas)?;
+    write(messages, &(serde_json::to_string(&found)? + "\n"))?;
+    let program = program.context("the program has errors")?;
+    write(output, &sierra::to_json(&program)?)
+}
+
 fn from_text(source: &Path, output: &Path) -> Result<()> {
     let text =
         std::fs::read_to_string(source).with_context(|| format!("reading {}", source.display()))?;
@@ -608,11 +641,20 @@ fn print_compiled_class_hash(source: &Path) -> Result<()> {
     Ok(())
 }
 
+fn print_type_sizes(input: &Path) -> Result<()> {
+    let sizes = certificate::v1::type_sizes(&sierra::read_json(input)?)?;
+    println!("{}", hc_core::to_canonical(&sizes)?);
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas, allow_warnings, edition } => {
             let settings = compile::Settings { gas: !no_gas, allow_warnings, edition };
             compile_source(&source, &output, text, corelib, settings)?;
+        }
+        Command::CompileCrates { crates, output, messages, no_gas, corelib } => {
+            compile_crates(&crates, &output, &messages, corelib, !no_gas)?;
         }
         Command::Assemble { source, output } => from_text(&source, &output)?,
         Command::Lowered { source, output, corelib } => {
@@ -694,11 +736,7 @@ fn main() -> Result<()> {
         Command::StorageLayout { project, output } => {
             hc_oracle::layout::layouts(&project, &output)?;
         }
-        Command::TypeSizes { sierra: input } => {
-            let program = sierra::read_json(&input)?;
-            let sizes = certificate::v1::type_sizes(&program)?;
-            println!("{}", hc_core::to_canonical(&sizes)?);
-        }
+        Command::TypeSizes { sierra } => print_type_sizes(&sierra)?,
         Command::Signatures { sierra: input } => {
             let rows = hc_oracle::simulation::signatures(&sierra::read_json(&input)?)?;
             println!("{}", serde_json::to_string(&rows)?);

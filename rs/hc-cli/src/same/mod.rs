@@ -1,16 +1,19 @@
 //! `hc same`: do two versions of a contract behave in the same way?
 //!
 //! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
-//! comes with an input on which the official runner shows it, or `not decided`. With `--ignore-reads`
-//! and `--ignore-panic-data` there are also weaker proofs, `same apart from …`. With `--expect` the exit
-//! codes 0, 1 and 3 tell only about entry points that are not in the list.
+//! comes with an input on which the official runner shows it, or `not decided`. With `--ignore-reads`,
+//! `--ignore-panic-data` and `--ignore-out-of-gas` there are also weaker proofs, `same apart from …`. With
+//! `--expect` the exit codes 0, 1 and 3 tell only about entry points that are not in the list.
 
 mod callbacks;
 mod claim;
 mod class;
 mod compare;
+mod conditions;
 mod expected;
+mod low_gas;
 mod markdown;
+mod moved;
 mod next;
 mod report;
 mod shown;
@@ -28,7 +31,7 @@ use self::claim::Scope;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
 use crate::report::{Basis, Sink};
-use crate::{diff, fresh, identity, scratch::Scratch};
+use crate::{diff, fresh, identity, names, scratch::Scratch};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-same/v1";
@@ -37,11 +40,15 @@ const CLAIM: &str = "Same means: the two Sierra programs make the same system ca
     data in the same order, end in the same way and return the same data, for all arguments, all \
     states and all answers of other contracts, if both programs get the same ones. The proof is about \
     Sierra, not about the machine code or the ABI.";
+/// The claim about one program in two files.
+const COMPARED: &str = "Same with the basis compared means: both classes have the same Sierra program, and the \
+    entry point begins at the same function of it. There is nothing to prove.";
 const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not, and it \
     can give the contracts that it calls another amount.";
 /// What a proof rests on besides Lean.
 const TRUSTED: [&str; 3] = [
-    "hc-check does what its Lean source says. The theorem same_sound is proved in Lean. The binary, \
+    "hc-check does what its Lean source says. The theorems same_sound and same_sound_funded are proved \
+     in Lean. The binary, \
      the Lean compiler and your computer are not.",
     "The meaning that this source gives to the operations of Sierra. Chapter 29 of the specification \
      lists the files.",
@@ -73,6 +80,10 @@ pub(crate) struct Options {
     /// data can differ, for example the text of an error. The search ignores such a difference too.
     #[arg(long)]
     ignore_panic_data: bool,
+    /// Accept a weaker proof, `same apart from running out of gas`: it is about the calls in which no
+    /// withdrawal of gas fails. Two versions of the compiler can put the withdrawals at other places.
+    #[arg(long)]
+    ignore_out_of_gas: bool,
     /// Do not run entry points that are not proved to look for a difference.
     #[arg(long)]
     no_search: bool,
@@ -116,9 +127,10 @@ fn settled(row: &Value) -> bool {
     Scope::of(row).is_some()
 }
 
-/// The entry points of a report, and the classes that only one version has.
+/// The entry points of a report, and the classes that only one version has or that have no entry point.
 fn answers(classes: &[Value]) -> Vec<&Value> {
-    let lonely = classes.iter().filter(|class| class["result"] == "no counterpart");
+    let lonely =
+        classes.iter().filter(|class| class["result"] == "no counterpart" || is_empty(class));
     let points = classes.iter().filter_map(|class| class["entry_points"].as_array()).flatten();
     lonely.chain(points).collect()
 }
@@ -133,7 +145,7 @@ fn unexpected<'a>(classes: &'a [Value], judged: &Value) -> Vec<&'a Value> {
         })
     };
     let rows = classes.iter().flat_map(|class| {
-        let own = (class["result"] == "no counterpart").then_some(class);
+        let own = (class["result"] == "no counterpart" || is_empty(class)).then_some(class);
         let points = class["entry_points"].as_array().into_iter().flatten();
         own.into_iter().chain(points).filter(|row| missed(class, row))
     });
@@ -152,7 +164,9 @@ fn answer(options: &Options) -> Result<(Value, u8)> {
     let judged = expected.map(|list| list.judge(classes, options.entry.is_empty())).transpose()?;
     if let Some(judged) = &judged {
         let rows = unexpected(classes, judged);
-        open = overall(rows.iter().copied());
+        // Nothing that is left over is as good as `same`, but only here.
+        open =
+            if rows.is_empty() { Scope::default().word() } else { overall(rows.iter().copied()) };
         let remove = "remove or correct the lines of --expect that fit no answer, because they can hide a \
                       later change";
         step = next::step(options, &rows)
@@ -208,6 +222,27 @@ pub(crate) fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
     Ok(found)
 }
 
+/// Each name of `--entry` must fit an entry point of a compared class. A name with a mistake must not
+/// hide behind a right one.
+pub(crate) fn require_entries(wanted: &[String], classes: &[Value]) -> Result<()> {
+    let rows = || classes.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
+    let known = |want: &String| {
+        rows().any(|row| {
+            let selector = row["selector"].as_str().unwrap_or_default();
+            row["name"] == **want
+                || names::fits(want, selector)
+                || (want.starts_with("0x") && names::normal(want) == selector)
+        })
+    };
+    let Some(name) = wanted.iter().find(|want| !known(want)) else { return Ok(()) };
+    Err(Problem::new(
+        Code::UnknownEntryPoint,
+        format!("no class has an entry point {name}"),
+        "correct the name, or leave out --entry to see all entry points",
+    )
+    .into())
+}
+
 /// A file cannot be compared with a directory.
 pub(crate) fn mixed() -> Problem {
     let reason = "one of the two is a directory, and the other is not";
@@ -239,15 +274,9 @@ fn report(options: &Options) -> Result<Value> {
     }
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
-        if rows.is_empty() {
-            return Err(Problem::new(
-                Code::UnknownEntryPoint,
-                format!("no class has an entry point {}", options.entry.join(", ")),
-                "leave out --entry to see all entry points",
-            )
-            .into());
-        }
+        require_entries(&options.entry, &rows)?;
     }
+    moved::find(&mut rows);
     let mut counts = BTreeMap::from(
         ["different", "not decided", "no counterpart"].map(|result| (result, 0usize)),
     );
@@ -257,12 +286,19 @@ fn report(options: &Options) -> Result<Value> {
             *count += 1;
         }
     }
+    let same = |basis: Basis| {
+        let points = rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
+        points.filter(|row| row["result"] == claim::SAME && row["basis"] == basis.word()).count()
+    };
+    let compared = same(Basis::Compared);
+    let same = json!({ "proved": same(Basis::Proved), "compared": compared });
     let lonely = rows.iter().filter(|row| row["result"] == "no counterpart").count();
     let class_counts = json!({ "compared": rows.len() - lonely, "no counterpart": lonely });
     let tools = tools.join().map_err(|_| anyhow::anyhow!("reading the programs"))?;
     let mut report = json!({
         "format": FORMAT, "result": overall(rows.iter()), "next": null, "claim": CLAIM, "gas": GAS,
         "trusted": TRUSTED, "old": old, "new": new, "classes": rows, "counts": counts,
+        "same_by": same, "claim_compared": (compared > 0).then_some(COMPARED),
         "class_counts": class_counts, "programs": tools,
     });
     for (field, meaning) in claim::meanings(options) {
@@ -291,10 +327,20 @@ fn marks(abi: &Value, row: &Value) -> Value {
     changes.map(|c| json!({ "what": c["what"], "effect": c["effect"] })).collect()
 }
 
-/// The answer for several rows together.
+/// A class that is in both versions and has no entry point in either of them, in the report or in the list
+/// of `--expect`.
+fn is_empty(row: &Value) -> bool {
+    let entries = row["entry_points"].as_array();
+    row["result"] == "not decided" && entries.map_or(row["name"].is_null(), Vec::is_empty)
+}
+
+/// The answer for several rows together. No row is no answer: nothing was compared.
 fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static str {
     if rows.clone().any(|row| row["result"] == "different") {
         return "different";
+    }
+    if rows.clone().next().is_none() {
+        return "not decided";
     }
     let all = rows.try_fold(Scope::default(), |all, row| Some(all.and(Scope::of(row)?)));
     all.map_or("not decided", Scope::word)

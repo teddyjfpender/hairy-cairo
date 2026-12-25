@@ -30,6 +30,11 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         real = subprocess.run([plan["real"]], capture_output=True, text=True)
         print(re.sub(r"hc-check source-(names|sierra|casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
         return 2
+    if mode.startswith("status "):
+        # The honest files with another exit code.
+        old, new = map(int, mode.split()[1:])
+        require(subprocess.run([plan["real"], *args]).returncode == old, f"{mode}: another exit code")
+        return new
     if mode.startswith("text "):
         # A front end that compiles another text. It names the right file, and leaves it as it was.
         path = Path(args[1])

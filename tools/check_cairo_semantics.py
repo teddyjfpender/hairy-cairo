@@ -67,12 +67,24 @@ FIXED = {
     "some_u8": "(a: u8) -> Option<u8> { Some(a) }",
     "second_pair": "(p: (u8, felt252)) -> felt252 { let (_, b) = p; b }",
     "desnap_u8": "(a: @u8) -> u8 { *a }",
+    "offelt_u256": "(a: felt252) -> u256 { a.into() }",
+    "tofelt_u256": "(a: u256) -> Option<felt252> { a.try_into() }",
+    "wide_u128": "(a: u128, b: u128) -> u256 { a.wide_mul(b) }",
+    "wide_u256": "(a: u256, b: u256) -> u512 { a.wide_mul(b) }",
+    "divrem_u512": "(a: u512, b: NonZero<u256>) -> (u512, u256) { u512_safe_div_rem_by_u256(a, b) }",
+    "narrow_u512": "(a: u512) -> Option<u256> { a.try_into() }",
+    "mulmod_u256": "(a: u256, b: u256, n: NonZero<u256>) -> u256 { u256_mul_mod_n(a, b, n) }",
+    "invmod_u256": "(a: u256, n: NonZero<u256>) -> Option<NonZero<u256>> { u256_inv_mod(a, n) }",
+    "divmod_u256": "(a: u256, b: u256, n: NonZero<u256>) -> Option<u256>"
+                   " { core::math::u256_div_mod_n(a, b, n) }",
     "panic_0": "() { panic(array![]) }",
     "panic_2": "(a: felt252, b: felt252) { panic(array![a, b]) }",
     "panic_append": "(a: felt252, b: felt252) { let mut d = array![a]; d.append(b); panic(d) }",
 }
-OPERATION_HEAD = """use core::num::traits::{
-    OverflowingAdd, OverflowingMul, OverflowingSub, WideMul, WrappingAdd, WrappingMul, WrappingSub,
+OPERATION_HEAD = """use core::integer::{u512, u512_safe_div_rem_by_u256};
+use core::math::{u256_inv_mod, u256_mul_mod_n};
+use core::num::traits::{
+    OverflowingAdd, OverflowingMul, OverflowingSub, Sqrt, WideMul, WrappingAdd, WrappingMul, WrappingSub,
 };
 #[derive(Copy, Drop, PartialEq)]
 struct Pair { a: u8, b: bool }
@@ -168,7 +180,18 @@ ILLEGAL = [
         "while x < 3 { x += 1; 5_u8 } x", "loop { if x > 3 { break; } x += 1; x } x",
         "while x < 3 { x += 1; break (); } x",
         # A variant without its value needs the payload `()` in its declaration.
-        "let _y: Option<()> = Some; x", "let _y = Some == Some(()); x")),
+        "let _y: Option<()> = Some; x", "let _y = Some == Some(()); x",
+        # Wide numbers.
+        "let y: u256 = x; x", "let y = 1_u256 + x; x", "let y: u8 = 5_u256.into(); x",
+        f"let y = {2**256}_u256; x", "let y: u256 = -1_i8.into(); x", "let y = u256 { low: 1 }; x",
+        "let y = u256 { low: 1, high: 2, mid: 3 }; x", "let y = 5_u256; y.top; x",
+        "let y = 5_u256.wide_mul(6); x", "x.sqrt()", "let y: NonZero<u256> = 5_u256; x")),
+    "use core::integer::u512; fn f(x: u512) -> u512 { x + x }",
+    "use core::integer::u512; fn f(x: u512) -> bool { x < x }",
+    "use core::num::traits::Sqrt; fn f(x: u16) -> u16 { x.sqrt() }",
+    "use core::num::traits::WideMul; fn f(x: u128) -> u128 { x.wide_mul(x) }",
+    "use core::math::u256_inv_mod; fn f(x: u256) -> Option<NonZero<u256>> { u256_inv_mod(x, x) }",
+    "use core::math::u256_inv_mod; fn f(x: u256) -> Option<NonZero<u256>> { u256_inv_mod(x) }",
     "fn f() -> Result<(), u8> { Ok }", "fn f() -> Option<()> { Option::Some }",
     "fn f(x: bool) -> Result<u8, ()> { if x { Ok(5) } else { Err } }",
     TYPES + "fn f(x: A) -> B { x }",
@@ -197,7 +220,8 @@ ILLEGAL = [
 ]
 # Texts that Cairo refuses, and that the reader only has to refuse: declarations of names that the
 # elaborator resolves itself, tuples for which the corelib has no `Copy` or `PartialEq`, jumps and
-# inferred types in loops, types that nothing fixes in time, and names of variables in macros.
+# inferred types in loops, types that nothing fixes in time, names of variables in macros, and names
+# of the corelib that the file does not import or that do not fit.
 REFUSED = [
     # A function on a call cycle cannot be inlined.
     "#[inline(always)] fn f(x: u8) -> u8 { if x == 0 { 0 } else { f(x - 1) } }",
@@ -208,6 +232,7 @@ REFUSED = [
       for name, body in (("assert", "assert(x == 1, 'a');"), ("panic", "panic(array!['a']);"),
                          ("core", "")) for kind in ("struct", "enum")),
     "fn core() {} #[derive(Copy, Drop)] struct A { a: u8 }",
+    "use core::integer::u512; #[derive(Copy, Drop)] struct u512 { a: u8 }",
     "use core::num::traits::WideMul; fn core() {}",
     f"#[derive(Copy, Drop)] struct A {{ a: ({', '.join(['u8'] * 17)}) }}",
     f"fn f() -> bool {{ ({', '.join(['1_u8'] * 17)}) == ({', '.join(['1_u8'] * 17)}) }}",
@@ -224,7 +249,11 @@ REFUSED = [
         *(f"let mut y = {v}; y {op}= 1_u16; 5" for v in ("x.into()", "None.unwrap()")
           for op in "+-*/%"),
         "let mut n = x.into(); n *= 1_u16; let _z: felt252 = n.into(); x",
-        "let y = None; x", "let y = x.into(); x")),
+        "let y = None; x", "let y = x.into(); x",
+        # `u512` and the functions on wide numbers are not in the prelude.
+        "let y: u512 = 5_u256.into(); x", "u256_inv_mod(3, 7); x")),
+    "use core::num::traits::Sqrt; fn f(x: i8) -> u8 { x.sqrt() }",
+    "use core::num::traits::Sqrt; fn f(x: u16) -> u8 { x.sqrt(1) }",
     "fn f(__array_builder_macro_result__: felt252) {"
     " panic(array![__array_builder_macro_result__]) }",
     "fn f() { let __array_builder_macro_result__ = 1; panic(array![__array_builder_macro_result__]) }",
@@ -261,6 +290,11 @@ LEGAL = [
         "let mut y = 0_u16; y += x.into(); y -= None.unwrap_or(1); x",
         "let n = 7; let (_a, _b) = DivRem::div_rem(n, 3_u8.try_into().unwrap()); x",
         "let _y = 5_u256; x", "let _y = 'a'_u256; x", "let _y = u256 { low: 1, high: 2 }; x",
+        "let y = u256 { low: 1, ..5 }; y.low.try_into().unwrap()", f"let _y = {2**256 - 1}_u256; x",
+        "let y: u256 = x.into(); (y * y + 1 - y).try_into().unwrap()", "let y = 7_u256; y.high == 0; x",
+        "let mut y: u256 = x.into(); y.high = 1; y.low += 3; (y / 5 % 200).try_into().unwrap()",
+        "let y: Option<u256> = x.try_into(); y.unwrap().try_into().unwrap()",
+        "let y: Option<u256> = 'a'.try_into(); if y.is_some() { x } else { 1 }",
         "let u256 { low: _, high: _ } = u256 { low: 1, high: 2 }; x",
         # A right side of `&&` that gives a value on some path.
         "if x != 0 && ({ if x == 1 { return 5; } x < 9 }) { 1 } else { 2 }",
@@ -311,6 +345,7 @@ def operation(name):
         "ofnonzero": f"(a: NonZero<{t}>) -> {t} {{ a.into() }}",
         "into": f"(a: {t}) -> {types[-1]} {{ a.into() }}",
         "tryinto": f"(a: {t}) -> Option<{types[-1]}> {{ a.try_into() }}",
+        "sqrt": f"(a: {t}) -> u{max(8, int(t[1:]) // 2)} {{ a.sqrt() }}",
     }
     require(kind in text, f"unknown operation {name}")
     return f"fn {name}{text[kind]}"

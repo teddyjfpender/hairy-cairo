@@ -1,3 +1,4 @@
+import HairyCairoSpec.Math.Inverse
 import HairyCairoSpec.Refine.AutomaticWide
 import HairyCairoSpec.Sierra.Libfuncs.ModInverse
 
@@ -14,65 +15,6 @@ continuation gives one return for all choices.
 namespace HairyCairoSpec.Refine.TypedFlow
 
 open HairyCairoSpec.Sierra
-
-/-- The inverse of `a` below `n`, when one exists and is positive. -/
-def modInverse (a n : Nat) : Option Nat :=
-  if 1 < n ∧ Nat.gcd a n = 1 then
-    some ((Nat.extendedGcd a n).coeffA % (n : Int)).toNat
-  else none
-
-theorem modInverse_some {a n r : Nat} (h : modInverse a n = some r) :
-    0 < r ∧ r < n ∧ r * a % n = 1 := by
-  unfold modInverse at h
-  split at h <;> cases h
-  rename_i ok
-  obtain ⟨big, coprime⟩ := ok
-  have pos : (0 : Int) < n := by omega
-  have bez := Nat.extendedGcd_bezout a n
-  rw [coprime] at bez
-  generalize (Nat.extendedGcd a n).coeffA = c at bez ⊢
-  have low := Int.emod_nonneg c (Int.ne_of_gt pos)
-  have high := Int.emod_lt_of_pos c pos
-  have value : (((c % (n : Int)).toNat * a % n : Nat) : Int) = 1 := by
-    rw [Int.natCast_emod, Int.natCast_mul, Int.toNat_of_nonneg low, Int.mul_emod, Int.emod_emod,
-      ← Int.mul_emod]
-    have : c * a = 1 - n * (Nat.extendedGcd a n).coeffB := by
-      have := bez
-      rw [Int.mul_comm c]
-      omega
-    rw [this, Int.sub_mul_emod_self_left]
-    exact Int.emod_eq_of_lt (by decide) (by omega)
-  have value : (c % (n : Int)).toNat * a % n = 1 := by omega
-  refine ⟨Nat.pos_of_ne_zero fun zero => ?_, by omega, value⟩
-  rw [zero, Nat.zero_mul, Nat.zero_mod] at value
-  contradiction
-
-theorem modInverse_none {a n : Nat} (pos : 0 < n) (h : modInverse a n = none) :
-    n = 1 ∨ ∃ g, 1 < g ∧ g ∣ a ∧ g ∣ n := by
-  unfold modInverse at h
-  split at h
-  · cases h
-  rename_i bad
-  by_cases one : n = 1
-  · exact .inl one
-  · refine .inr ⟨Nat.gcd a n, ?_, Nat.gcd_dvd_left a n, Nat.gcd_dvd_right a n⟩
-    have := Nat.gcd_pos_of_pos_right a pos
-    omega
-
-theorem inverse_unique {a n r s : Nat} (hr : r < n) (hs : s < n) (r1 : r * a % n = 1)
-    (s1 : s * a % n = 1) : r = s := by
-  have big : 1 < n := by
-    rcases Nat.lt_or_ge 1 n with h | h
-    · exact h
-    · have := Nat.mod_lt (r * a) (by omega : 0 < n)
-      omega
-  have key : ∀ x, x < n → ∀ y, y * a % n = 1 → x * (y * a) % n = x := fun x hx y hy => by
-    rw [Nat.mul_mod, hy, Nat.mul_one, Nat.mod_mod, Nat.mod_eq_of_lt hx]
-  have a1 := key r hr s s1
-  have a2 := key s hs r r1
-  have swap : r * (s * a) = s * (r * a) := Nat.mul_left_comm r s a
-  rw [swap] at a1
-  exact a1.symm.trans a2
 
 theorem limbs_unique {x y u v : Felt} (hx : x.val < 2^128) (hu : u.val < 2^128)
     (eq : wideValue x y = wideValue u v) : x = u ∧ y = v := by

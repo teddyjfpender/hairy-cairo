@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::tool;
 
 #[derive(Debug, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "each flag is an option of its own")]
 pub(crate) struct Selection {
     /// A workspace or member Scarb.toml.
     #[arg(long, default_value = "Scarb.toml")]
@@ -57,6 +58,18 @@ pub(crate) struct Workspace {
     pub(super) profile: String,
     pub(super) target: CairoTarget,
 }
+
+/// The experimental features of the official compiler.
+const EXPERIMENTAL: [&str; 5] = [
+    "negative_impls",
+    "associated_item_constraints",
+    "coupons",
+    "user_defined_inline_macros",
+    "repr_ptrs",
+];
+
+const OTHER_CORE: &str = "HC_CORELIB names another core library than Scarb does. Run `unset HC_CORELIB` \
+                          before you compile a Scarb project";
 
 pub(super) fn string<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
     obj[key].as_str().with_context(|| format!("missing Scarb {key}"))
@@ -147,8 +160,13 @@ impl Selection {
 
     fn metadata(&self, manifest: &Path, target: CairoTarget, local: bool) -> Result<Value> {
         let tool = self.scarb.clone().unwrap_or_else(|| tool("HC_SCARB", "scarb"));
-        let release = crate::process::output(Command::new(&tool).arg("--version"))
-            .with_context(|| format!("cannot run {} (set HC_SCARB)", tool.display()))?;
+        let release =
+            crate::process::output(Command::new(&tool).arg("--version")).with_context(|| {
+                format!(
+                    "cannot run {}. A project needs Scarb {target}. Install it, or set HC_SCARB to its path",
+                    tool.display()
+                )
+            })?;
         let version = std::str::from_utf8(&release.stdout)?;
         let mut lines = version.lines().map(|s| s.split(" (").next().unwrap_or(s));
         let sierra = match target {
@@ -159,8 +177,10 @@ impl Selection {
                 && lines.next() == Some(format!("scarb {target}").as_str())
                 && lines.next() == Some(format!("cairo: {target}").as_str())
                 && lines.next() == Some(format!("sierra: {sierra}").as_str()),
-            "expected Scarb and Cairo {target} with Sierra {sierra} from {} (set HC_SCARB)",
-            tool.display()
+            "expected Scarb and Cairo {target} with Sierra {sierra} from {}, but it is {:?}. Install \
+             that version, or set HC_SCARB to its path",
+            tool.display(),
+            version.lines().next().unwrap_or_default()
         );
         let mut command = Command::new(&tool);
         command
@@ -193,7 +213,8 @@ impl Selection {
             crate::process::output(&mut command).context("running offline Scarb metadata")?;
         ensure!(
             output.status.success(),
-            "Scarb metadata failed: {}{}",
+            "Scarb metadata failed: {}{} (This command never downloads anything. If a dependency is \
+             missing, run `scarb fetch` in the directory of the project first.)",
             errors(&String::from_utf8_lossy(&output.stderr)),
             errors(&String::from_utf8_lossy(&output.stdout))
         );
@@ -328,11 +349,7 @@ impl Snapshot {
                 continue;
             }
             let Some(name) = self.paths.get(&path) else {
-                ensure!(
-                    !crate::corelib(&path),
-                    "HC_CORELIB names another core library than Scarb does. Run `unset HC_CORELIB` \
-                     before you compile a Scarb project"
-                );
+                ensure!(!crate::corelib(&path), OTHER_CORE);
                 bail!("unbound native source {}", source.display());
             };
             files.insert(name.clone());
@@ -342,24 +359,61 @@ impl Snapshot {
     }
 }
 
+/// A crate of a unit: what Scarb says about it, without its files.
+pub(crate) struct Component {
+    pub(crate) name: String,
+    pub(crate) path: PathBuf,
+    pub(crate) discriminator: Value,
+    /// The settings of the official compiler.
+    pub(crate) settings: Value,
+}
+
 impl Workspace {
-    /// The first file of each crate of a unit with the name of the crate, without the core library of
-    /// Scarb. The crate of the target comes first. All of this is what Scarb says.
-    pub(crate) fn crates(&self, unit: &Value) -> Result<Vec<(String, PathBuf)>> {
+    /// The crates of a unit without the core library of Scarb. The crate of the target comes first.
+    pub(crate) fn components(&self, unit: &Value) -> Result<Vec<Component>> {
         let main = string(unit, "package")?;
         let entry = Path::new(string(&unit["target"], "source_path")?).canonicalize()?;
+        let rows = array(unit, "components_data")?;
         let (mut target, mut others) = (Vec::new(), Vec::new());
-        for item in array(unit, "components_data")? {
+        for item in rows {
             let id = string(item, "package")?;
-            let name = string(item, "name")?;
-            if name == "core" && package(&self.metadata, id)?["source"] == "std" {
+            let name = string(item, "name")?.to_owned();
+            let pkg = package(&self.metadata, id)?;
+            if name == "core" && pkg["source"] == "std" {
+                let set = std::env::var_os("HC_CORELIB").is_some();
+                let path = Path::new(string(item, "source_path")?).canonicalize()?;
+                ensure!(!set || crate::corelib(&path), OTHER_CORE);
                 continue;
             }
+            let mut dependencies = serde_json::Map::new();
+            for dependency in array(item, "dependencies")? {
+                // A plugin is a dependency too, and no component.
+                if let Some(other) = rows.iter().find(|row| row["id"] == dependency["id"]) {
+                    let fields = json!({"discriminator": other["discriminator"]});
+                    dependencies.insert(string(other, "name")?.to_owned(), fields);
+                }
+            }
+            let features: serde_json::Map<String, Value> = EXPERIMENTAL
+                .iter()
+                .map(|name| {
+                    let on = pkg["experimental_features"]
+                        .as_array()
+                        .is_some_and(|names| names.iter().any(|given| given == name));
+                    ((*name).to_owned(), json!(on))
+                })
+                .collect();
+            let settings = json!({
+                "name": name, "edition": pkg["edition"], "version": pkg["version"],
+                "cfg_set": item["cfg"], "dependencies": dependencies,
+                "experimental_features": features,
+            });
             let path = Path::new(string(item, "source_path")?).canonicalize()?;
-            if id == main { &mut target } else { &mut others }.push((name.to_owned(), path));
+            let discriminator = item["discriminator"].clone();
+            let component = Component { name, path, discriminator, settings };
+            if id == main { &mut target } else { &mut others }.push(component);
         }
         ensure!(
-            matches!(&target[..], [(_, path)] if *path == entry),
+            matches!(&target[..], [one] if one.path == entry),
             "the component of the Scarb target has another first file"
         );
         target.extend(others);
@@ -418,6 +472,11 @@ impl Workspace {
     pub(crate) fn edition(&self, unit: &Value) -> Result<String> {
         let pkg = package(&self.metadata, string(unit, "package")?)?;
         Ok(string(pkg, "edition")?.to_owned())
+    }
+
+    /// The first file of each crate of a unit with the name of the crate, as in `components`.
+    pub(crate) fn crates(&self, unit: &Value) -> Result<Vec<(String, PathBuf)>> {
+        Ok(self.components(unit)?.into_iter().map(|one| (one.name, one.path)).collect())
     }
 
     pub(crate) fn snapshot(&self, unit: &Value) -> Result<(Snapshot, Value)> {

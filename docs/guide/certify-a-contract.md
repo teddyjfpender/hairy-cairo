@@ -71,12 +71,15 @@ hc certify . ; echo "exit code $?"
 NOT CERTIFIED
 ...
   Refused at Scarb project: OBL-PROJECT-PLUGIN: unsupported Scarb plugins in
-      counter.starknet-contract.counter
-      This command compiles library targets without plugins. For a Starknet contract, build
-      it with Scarb and give the .contract_class.json file to this command.
+      counter.starknet-contract.counter: starknet
+      This command compiles libraries and executables without other plugins. For a Starknet
+      contract, build it with Scarb and give the .contract_class.json file to hc certify.
 ...
 exit code 1
 ```
+
+Do not give the file `src/lib.cairo` either. `hc` can compile some contracts as a plain Cairo file, but that makes
+another program than the class, and Starknet does not run it. The report then says so at its end.
 
 ## What the result covers
 

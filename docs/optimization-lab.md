@@ -93,12 +93,21 @@ An operation that does not exist, or a branch that it does not have, is an error
 `refused` gives the reason of the checker. It does not mean that the rule is wrong. `needs` says what
 is missing for a proof: a meaning for an operation, [an equation](#prove-a-rule), or another claim,
 because the theorem keeps every request to the system. `not run` says why a use could not run by itself,
-or why the rule does not rewrite it.
+or why the rule does not rewrite it. A run can also leave before the operation that the rule
+replaces, for example at a `given` that needs one exact number. It counts neither as an equal result nor as a saving.
+Only if such a run is wrong or dearer, it speaks against the rule. The JSON has the number of all `inputs` and of those that `reached` the operation.
 
 For each kind of use, the lab writes a program with just the lines of the rule. Their operands are its
-arguments. It runs the program before and after on the ends of each range, the constants of the use
-and their neighbours, and makes a counterexample smaller while it still fails. If the checker ever
+arguments. It runs the program before and after on the ends of each range, the constants of the use,
+their sums and products and the neighbours of all these. Then it looks for inputs that get to each branch of `find`
+and to the values that decide there: for `u64_eq(q, 5)` behind a division by 1000 these are 4999, 5000 and 5999. It
+makes a counterexample smaller while it still fails. If no run took one of the branches, `open` names the branch, and the rule counts as unknown until a proof or
+[a solver](#ask-a-solver) covers it. If the checker ever
 accepted a use that a run refutes, the command would stop and say so.
+
+Only runs that come to the line of `find` count, because the others leave at a line of `given` and say nothing about
+the rule. The report has their number, for example `13 of 51 inputs get to the lines of find`. If none does, the
+use counts as `not run`.
 
 If no program has a use of the rule, the lab makes some from its text. It picks types, constants and
 branches that the rule allows, and marks such a use with `made from the text of the rule`. This tests
@@ -114,15 +123,35 @@ without a branch has exactly one price, so the functions that it calls take its 
 The answers for each kind of use come first and take seconds. Then `--judge N` tries all uses together
 in `N` whole programs, 3 unless you say otherwise, alone and with the default rules. Each program goes
 through the whole optimizer several times, which takes minutes for a large contract. `--judge 0`
-leaves this out. Progress goes to standard error, and the file of `--report` has the finished parts at any
+leaves this out. Progress goes to standard error, with the
+result of each of the three steps of a program, and the file of `--report` has the finished parts at any
 time. Until the end its `result` is `null`. The field `complete` says whether programs are missing.
 
 | Exit code | Meaning |
 | --- | --- |
-| 0 | For each rule at least one kind of use ran, and no run speaks against it |
+| 0 | For each rule at least one kind of use ran up to `find` or was proved, no run speaks against it, and no branch of `find` is left open |
 | 1 | A run gives another result or costs more, or Lean refuses the file of `--proof` |
 | 2 | An error, such as a file that cannot be read |
-| 3 | Nothing could be tested for one of the rules. `--allow-unknown` makes it 0. |
+| 3 | Nothing could be tested for one of the rules, or no run took a branch of `find` and no proof and no solver covers it. `--allow-unknown` makes it 0. |
+
+## Ask a solver
+
+`--solver z3` asks an SMT solver that you have installed whether an input makes the rule wrong. For each kind of
+use, the command writes the lines of the rule as arithmetic on whole numbers, with the ranges of the types and the
+constants, and runs the program with the name of that file. Any solver that reads SMT-LIB 2 will do. It gets
+20 seconds for a question.
+
+```text
+    measured  wrong on 9 of 30 inputs. The smallest found: a = 123456789000
+    measured  z3 found an input too, and it is among these runs
+```
+
+- An input from the solver counts only if the VM shows the mistake too.
+- If the solver finds none, the line says `reported`. Nothing here checks that answer, so it is no proof, and no
+  program changes because of it. It says nothing about gas. It is a quick reason to go on to `--lean`, or to stop.
+- The question knows the types of the operands. So it can answer where [an equation](#prove-a-rule) cannot.
+- Operations on bits, conditions on operands that are not numbers, and `then compute` have no form as a question.
+  `open` says so.
 
 ## Prove a rule
 
@@ -175,7 +204,11 @@ branch.
 
 For a goal that is true, `--proof FILE` writes a Lean file with the statement. `lake env lean FILE` in
 `spec` shows what is left. Finish the proof there and run the same command again. Lean then checks that
-the file proves the equation of the rule, without other axioms. For example, this proves that dividing
+the file proves the equation of the rule, without other axioms. The statement is compiled apart from the file, so
+options, notations and printed text in the file cannot change what it means. Use only a file that you wrote or
+have read: a Lean file can run code, and one that is made to deceive can be accepted without a proof.
+
+For example, this proves that dividing
 by `b` and then by `c` gives the same as in the other order:
 
 ```lean
@@ -190,8 +223,9 @@ conditions and no replacement by another operation.
 An operand counts as any value, whatever its type. So the rule that `bitwise(x, 0)` gives 0 is right, and
 its goal is still false: nothing there says that `x` is below `2^128`. The same holds for a `u128` that
 becomes a `felt252` and comes back. Such a rule can have a proof if an earlier line of `given` has `x` as
-an operand of a checked sum, difference or division. The checker would need the types of the program
-for more.
+an operand of a checked sum or difference. A division gives no such bound: one equation covers the
+divisions of all widths. The checker would need the types of the program for more. [A solver](#ask-a-solver) knows
+the types, but its answer is no proof.
 
 ## Find candidates
 
@@ -221,6 +255,6 @@ two candidates name counts once. Where the language can say it, the report has a
 - The matcher skips functions with loops inside one body. Sierra from Cairo has none.
 - The runs cover numbers, `bool` and structs of nothing. A use with arrays or other values does not run
   by itself, but the checker still decides about it in the whole program.
-- The runs are samples. Only `proved` covers all inputs.
+- The runs are samples, also those that aim at a branch. Only `proved` covers all inputs.
 - The checker works on values. It does not show that the compiled CASM is right. That is the subject of
   the [compiler checker](spec/02-trust-base.md).

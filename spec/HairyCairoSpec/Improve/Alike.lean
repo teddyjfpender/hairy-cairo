@@ -260,21 +260,18 @@ theorem Same.funded {x y : Seen} (h : Same x y) (f : Funded x.1) : Funded y.1 :=
     · cases m
     · exact ih (fun m => f (List.mem_cons_of_mem _ m)) m
 
-/-- **Run both programs on the same arguments and host.** Each has its own prices and its own
-budget. If both runs end and neither runs out of gas, they made the same requests in the same
-order, got the same answers, and ended in the same way with the same data. -/
-theorem Alike.agree {a b : Entry V} (h : Alike decode a b) {host : EndToEnd.Env Request Reply}
-    (blind : Blind host) {args : List V} (len : args.length = a.params.length)
-    {price price' : Nat → Nat} {gas gas' : Nat} {x y : Shown}
-    (runs : Shows (a.lts decode ⟨true, false⟩ host price) (a.init args gas) (x.1, some x.2))
+/-- A finished open run of the reference prover shows the same as its real run, if neither lacks gas. `x` is a run of
+another program that shows the same as the open one. -/
+theorem agree_of {b : Entry V} {host : EndToEnd.Env Request Reply} (blind : Blind host) {args : List V}
+    {price price' : Nat → Nat} {gas gas' : Nat} {x y : Shown} {z : Seen}
+    (acts : b.Acts decode true host args price gas z) (same : Same (x.1, some x.2) z)
     (runs' : Shows (b.lts decode ⟨true, false⟩ host price') (b.init args gas') (y.1, some y.2))
     (enough : Funded x.1) (enough' : Funded y.1) : Same (x.1, some x.2) (y.1, some y.2) := by
-  obtain ⟨n, t, run, fin⟩ := runs
   obtain ⟨n', t', run', fin'⟩ := runs'
-  obtain ⟨⟨zs, zo⟩, ⟨m, u, rz, fz⟩, same⟩ := h.there true host args price gas price' gas' (x.1, some x.2) len
-    ⟨n, t, steps_open run, fin⟩
+  obtain ⟨zs, zo⟩ := z
+  obtain ⟨m, u, rz, fz⟩ := acts
   have ended : ∃ o, zo = some o := by
-    clear fz rz fin
+    clear fz rz
     generalize hx : (x.1, some x.2) = w at same
     generalize hz : (zs, zo) = z at same
     have : (w.2.isSome) := by rw [← hx]; rfl
@@ -288,8 +285,22 @@ theorem Alike.agree {a b : Entry V} (h : Alike decode a b) {host : EndToEnd.Env 
     rw [← hz] at this
     exact Option.isSome_iff_exists.mp this
   obtain ⟨o, rfl⟩ := ended
-  exact same.trans (twin_run blind rz ⟨rfl, rfl, rfl, rfl⟩ (steps_open run') (fz _ rfl) (fin' _ rfl)
+  have twins : Twin (b.init args gas) (b.init args gas') := ⟨rfl, rfl, rfl, rfl⟩
+  exact same.trans (twin_run (k' := price') blind rz twins (steps_open run') (fz _ rfl) (fin' _ rfl)
     (same.funded enough) enough')
+
+/-- **Run both programs on the same arguments and host.** Each has its own prices and its own
+budget. If both runs end and neither runs out of gas, they made the same requests in the same
+order, got the same answers, and ended in the same way with the same data. -/
+theorem Alike.agree {a b : Entry V} (h : Alike decode a b) {host : EndToEnd.Env Request Reply}
+    (blind : Blind host) {args : List V} (len : args.length = a.params.length)
+    {price price' : Nat → Nat} {gas gas' : Nat} {x y : Shown}
+    (runs : Shows (a.lts decode ⟨true, false⟩ host price) (a.init args gas) (x.1, some x.2))
+    (runs' : Shows (b.lts decode ⟨true, false⟩ host price') (b.init args gas') (y.1, some y.2))
+    (enough : Funded x.1) (enough' : Funded y.1) : Same (x.1, some x.2) (y.1, some y.2) :=
+  let ⟨n, t, run, fin⟩ := runs
+  let ⟨_, acts, same⟩ := h.there true host args price gas price' gas' (x.1, some x.2) len ⟨n, t, steps_open run, fin⟩
+  agree_of blind acts same runs' enough enough'
 
 /-! ## What the checker gives -/
 

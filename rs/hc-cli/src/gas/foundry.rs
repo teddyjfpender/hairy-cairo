@@ -342,7 +342,10 @@ pub(super) fn failure(done: &Output) -> Problem {
     // Foundry prints the cause on the error output, and what it was doing on the other one.
     let mut lines: Vec<String> = Vec::new();
     for line in plain(&(output.clone() + &other)).lines().map(str::trim) {
-        if line.starts_with("[ERROR]") && !lines.iter().any(|other| other == line) {
+        // A program that is missing or too old has a line of its own before the error.
+        let line = line.trim_start_matches(REFUSED).trim_start();
+        let error = line.starts_with("[ERROR]") || line.contains(MINIMUM);
+        if error && !lines.iter().any(|other| other == line) {
             lines.push(line.to_owned());
         }
     }
@@ -351,14 +354,25 @@ pub(super) fn failure(done: &Output) -> Problem {
         lines.push(last(&other).or_else(|| last(&output)).unwrap_or_else(|| "no output".into()));
     }
     let lines = lines.join("\n");
-    let next =
-        if lines.contains(COMPILER) { NEWER } else { "correct this, and run the command again" };
+    let next = if lines.lines().any(|line| line.starts_with("Scarb ") && line.contains(MINIMUM)) {
+        OLD_SCARB
+    } else if lines.contains(COMPILER) {
+        NEWER
+    } else {
+        "correct this, and run the command again"
+    };
     Problem::new(
         Code::FoundryFailed,
         format!("snforge ran no test ({}):\n{lines}", done.status),
         next,
     )
 }
+
+/// Foundry's mark for a requirement that is not met, and its words for an old program.
+const REFUSED: char = '\u{274c}';
+const MINIMUM: &str = "satisfy minimal";
+const OLD_SCARB: &str = "build the project with a Scarb that this Foundry takes. If the project needs its old Scarb, \
+    set SNFORGE to the snforge of an older Foundry that takes it";
 
 /// The program that Foundry uses for the machine code of a class.
 const COMPILER: &str = "universal-sierra-compiler";
@@ -581,6 +595,13 @@ Tests: 1 passed, 1 failed, 0 ignored, 12 filtered out
         assert_eq!(old.code, Code::FoundryFailed);
         assert!(old.reason.ends_with(&format!("failed\n{}", why.trim())), "{}", old.reason);
         assert!(old.next.is_some_and(|next| next.contains("UNIVERSAL_SIERRA_COMPILER")));
+        let scarb = "Scarb Version 2.11.4 doesn't satisfy minimal 2.13.1";
+        let text = format!(
+            "Checking requirements\n\n\u{274c} {scarb}\n[ERROR] Requirements not satisfied\n"
+        );
+        let old = failure(&text, "");
+        assert!(old.reason.contains(&format!("\n{scarb}\n[ERROR] Requirements")), "{}", old.reason);
+        assert_eq!(old.next.as_deref(), Some(OLD_SCARB));
         let other = failure("Compiling a\n", "thread main panicked\nnote: a backtrace\n");
         assert!(other.reason.contains("note: a backtrace"), "{}", other.reason);
         assert!(failure("", "").reason.contains("no output"));

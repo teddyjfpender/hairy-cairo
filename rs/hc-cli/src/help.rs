@@ -108,7 +108,7 @@ mod tests {
         let command = crate::Cli::command();
         let mut seen: BTreeMap<String, (String, String)> = BTreeMap::new();
         // These say in each command what they apply to.
-        let free = ["entry", "limit", "inputs", "out", "help", "timeout"];
+        let free = ["entry", "limit", "inputs", "out", "help", "timeout", "frontend"];
         for command in reporting(&command) {
             for arg in command.get_arguments().filter(|arg| arg.get_long().is_some()) {
                 let long = arg.get_long().unwrap_or_default().to_owned();

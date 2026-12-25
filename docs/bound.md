@@ -116,6 +116,8 @@ hc bound cheaper.contract_class.json --compare target/dev/shop_Shop.contract_cla
 ```
 
 A loop has a row below its entry point: the gas of one repetition in both classes.
+An entry point that only one of the classes has gets `-` on the other side, and `only in the old class` or `only in the
+new class`. With `--entry` the list has only the entry points that you name, and this class must have them.
 
 These are limits without the parameters, and not the gas of a call. A call that does not take the dearest path can
 change by another amount. [`hc gas diff`](gas.md) measures calls.
@@ -147,7 +149,9 @@ The report lists what the theorem assumes:
 The theorem is not joined to a theorem about the CASM of the class, or to the Cairo source.
 
 If the composed ledger refuses a class, the report says `nothing is proved` with the reason, and
-marks each number as estimated. One known cause is a loop that carries a dictionary. It also happens
+marks each number as estimated. If the reason names a statement, the next line has its function, its place in the
+source and the entry points that can call it. The check is about the whole class, so one such function takes the
+proof from all entry points. One known cause is a loop that carries a dictionary. It also happens
 with `--no-check`, or without `hc-check`. `HC_CHECK` and `HC_ORACLE` can name the programs.
 
 `estimated_limit` is lower than `limit` when the program cannot take the dearest path, for example
@@ -232,7 +236,7 @@ fields and words that all commands share, also for an error.
 | `conditional`, `entries[].conditional` | True if a limit depends on a value of `--set`. It is then not a limit for all inputs. |
 | `class` | The `file` with its `sha256`, and the `class_hash` or null for a class without an ABI |
 | `class.source_check` | [Whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
-| `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |
+| `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason` and `refused_at` (`statement`, `function`, `place`, `entries`), or with the `theorem`, the `assumptions` and the `receipt` |
 | `prices` | The Starknet version of the price table and its source |
 | `entries[].limit`, `.fixed` | The limit or null, and the part of it without parameters |
 | `entries[].limit_basis` | The weakest basis of the parts: `estimated`, or `reported` if only the constants of the Starknet version are not proved |
@@ -241,6 +245,6 @@ fields and words that all commands share, also for an error.
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
 | `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, `called_from`: the lines that call a library function, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
-| `compared` | Null, or with `--compare` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both |
+| `compared` | Null, or with `--compare` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both. The fields of one class are null if only the other one has the entry point. |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |
 | `entries[].new_slots` | `at_most` (or null), `gas_each`, `gas`, and the `basis`, which is always `estimated` |

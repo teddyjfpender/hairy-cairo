@@ -46,7 +46,7 @@ DIV = "  out rc: RangeCheck add, q: u64 tmp(0), r: u64 tmp(1) ; ap 5 ; cost 7 rc
 ROOT = "  out rc: RangeCheck add, r: u32 tmp(0) ; ap 6 ; cost 8 rc 3"
 FILE = "recreated.sierra-ops"
 # The shipped operations in the samples whose meaning Lean proves without help.
-AUTOMATIC = 36
+AUTOMATIC = 44
 
 # A comparison whose branches have the same outputs, so that nothing but the meaning can tell them
 # apart.
@@ -67,6 +67,9 @@ meaning my_u8_eq
   take @Same if a == b
   take
 """
+
+# The same on the type that the places in the test program have.
+WIDE = EQUAL.replace("a: u8, b: u8", "a: u64, b: u64").replace("like u8_eq", "like u64_eq")
 
 # A comparison of two u256 values. With EXACT it has no run for some inputs: a rare equation leads to `fail`.
 LESS = """extension my_u256_less
@@ -104,6 +107,51 @@ meaning my_u256_less
   take if a >= b
   take @Less
 """
+
+# a + b for u256 with a branch on overflow. It only adds, but the assertions of a path have several reductions.
+CHECKED_ADD = """extension my_checked_add
+op my_checked_add()
+  in rc: RangeCheck, [al, ah]: u256, [bl, bh]: u256
+  out rc: RangeCheck add, [low, high]: u256 cells ; ap 7 ; cost 10 rc 2
+  out @Overflow rc: RangeCheck add, [low2, high2]: u256 cells ; ap 7 ; cost 11 rc 2
+code
+  fit0, s, low, c = tmp
+  s == al + bl
+  hint TestLessThan(lhs=s, rhs=(2^128)) -> dst=fit0
+  ifnz fit0 Low
+  low == s - (2^128)
+  c == ah + 1
+  goto Next
+  at Low
+  low == s
+  c == ah
+  at Next
+  put rc low
+  h, high, fit1 = tmp
+  h == c + bh
+  hint TestLessThan(lhs=h, rhs=(2^128)) -> dst=fit1
+  ifnz fit1 High
+  high == h - (2^128)
+  put rc high
+  let low2 = low
+  let high2 = high
+  goto Overflow
+  at High
+  high == h
+  put rc high
+
+meaning my_checked_add
+  let sum = al + ah * 2^128 + bl + bh * 2^128
+  take if sum < 2^256 => sum % 2^128, sum / 2^128
+  take @Overflow => (sum - 2^256) % 2^128, (sum - 2^256) / 2^128
+"""
+# A program that adds two u256 values. Both branches of the first operation go on with its result.
+ADDS = """use core::num::traits::OverflowingAdd;
+fn main(a: u256, b: u256) -> (u256, bool) { a.overflowing_add(b) }
+"""
+
+# The subtraction computes again what the comparison did, so it does not need a result of the comparison.
+AGAIN = "fn main(a: u256, b: u256) -> u256 { if a < b { a } else { a - b } }\n"
 
 # Right only for small values, and its meaning says so.
 SMALL = """extension my_small_less
@@ -147,7 +195,99 @@ meaning u64_eq
   take
 """
 
+def copies(ty: str, name: str = "my_copy", first: str = "a: u8") -> str:
+    """An operation that copies its first cell, or says that it does, into an output of a type."""
+    return f"""extension copies
+op {name}()
+  in {first}, b: u8
+  out z: {ty} tmp(0) ; ap 1 ; cost 1
+code
+  z = tmp
+  z == a + 0
+
+meaning {name}
+  take => a
+"""
+
+
+# The sum of two u8 can be above 255. The meaning says so, and the output is a u8.
+NARROW = copies("u8").replace("z == a + 0", "z == a + b").replace("take => a", "take => a + b")
+# Nothing binds the output. The meaning does not say what it is, and its type does.
+LOOSE = """extension loose
+op my_guess()
+  in a: u8
+  out z: u8 tmp(0) ; ap 2 ; cost 2
+code
+  next, z = tmp
+  hint TestLessThan(lhs=a, rhs=5) -> dst=z
+  next == a + 1
+  ap 1
+
+meaning my_guess
+  take => _
+"""
+# The second output is a product that nothing here checks.
+OWED = """extension owed
+op my_product()
+  in a: u64, b: u64
+  out sum: u128 tmp(0), product: felt252 tmp(1) ; ap 2 ; cost 2
+code
+  sum, product = tmp
+  sum == a + b
+  product == a - 7
+
+meaning my_product
+  take => a + b, owed(a * b)
+"""
+# `s` can be `-a - 1`. A wrong proof is easy to write only if the check of proofs is weak.
+OPEN = """extension open
+op my_open()
+  in a: NonZero(u8), c: u8
+  out s: felt252 tmp(0) ; ap 5 ; cost 5
+code
+  p, q, r, t, s = tmp
+  hint DivMod(lhs=a, rhs=1) -> quotient=s, remainder=r
+  t == a * a
+  p == t + a
+  q == s * s
+  p == q + s
+  a == r + s
+
+meaning my_open
+  take => a
+"""
+# Lean runs what is in a proof, and each of these once looked like a proof.
+FORGED = {
+    "a printed answer": """theorem proof : Goal := by sorry
+#eval IO.println ("'ans" ++ "wer' does not depend on any axioms")
+""",
+    "another notation": """notation "Operation.Goal" => True
+notation "Operation.proof" => True.intro
+""",
+    "no kernel": """import Lean
+set_option debug.skipKernelTC true
+open Lean Elab Tactic in
+theorem proof : Goal := by
+  run_tac do (← getMainGoal).assign (mkConst ``True.intro)
+""",
+    "an axiom": """axiom trust : Goal
+theorem proof : Goal := trust
+""",
+    "a compiled answer": """theorem helper : (List.range 300).length = 300 := by native_decide
+theorem proof : Goal := absurd helper (by sorry)
+""",
+}
+
 MISTAKES = [
+    Mistake("a value that its type does not have", NARROW, [], "out z: u8", "which is no valid u8"),
+    Mistake("zero as NonZero", copies("NonZero(u8)"), [], "out z: NonZero", "which is no valid NonZero"),
+    Mistake("a number as bool", copies("bool"), [], "out z: bool", "which is no valid "),
+    Mistake("an output `_` outside its type", LOOSE, [], "  ap 1", "a dishonest prover can end in main"),
+    Mistake("the other root of an equation", OPEN, [], "q == s * s", "a dishonest prover can end in main"),
+    Mistake("a condition that no input meets", copies("felt252"), [("  take =>", "  given a > 300\n  take =>")],
+            "given a > 300", "inputs has a > 300"),
+    Mistake("a parameter with the name of an output cell", copies("felt252"), [("b: u8", "out0: u8")],
+            "op my_copy", "rename a parameter: out0"),
     Mistake("dead end that only rare inputs reach", LESS, [], "  fail", "no honest run"),
     Mistake("missing range check, in a branch", FILE,
             [("  put rc wrapped\n", ""), (OVER, OVER.replace("add, wr", "same(0), wr").replace("cost 5 rc 1", "cost 4"))],
@@ -264,6 +404,62 @@ def unfinished(runs: Runs, scratch: Path) -> None:
         runs.expect(f"refuses a proof with {name}", done.returncode == 1 and len(found) == 1, done.stdout + done.stderr)
 
 
+def forged(runs: Runs, scratch: Path) -> None:
+    """The answer about a proof does not depend on what the file of the proof prints or redefines."""
+    if not runs.args.lean:
+        print("skip forged proofs: needs --lean")
+        return
+    file, folder = scratch / "open.sierra-ops", scratch / "forged"
+    file.write_text(OPEN)
+    folder.mkdir()
+    for name, text in FORGED.items():
+        (folder / "my_open.lean").write_text(text)
+        done = runs.op(file, "--inputs", "20", "--search", "1", "--lean", str(runs.args.lean), "--proofs", str(folder), "--json")
+        [row] = json.loads(done.stdout)["operations"]
+        refused = [f["why"] for f in row["failures"] if "Lean refuses the supplied proof" in f["why"]]
+        runs.expect(f"refuses a forged proof: {name}", done.returncode == 1 and not row["proved"] and len(refused) == 1,
+                    done.stdout + done.stderr)
+
+
+def names(runs: Runs, scratch: Path) -> None:
+    """A name means the same in a run and in the goal, and names of the goal are taken."""
+    file, out = scratch / "names.sierra-ops", scratch / "names"
+    more = ["-o", str(out), *(["--lean", str(runs.args.lean)] if runs.args.lean else [])]
+    # `P` is a function of the shipped descriptions, and `limit` one of the file.
+    for name in ("P", "limit"):
+        text = copies("felt252", first=f"a: u8, {name}: u8").replace("op my", "fn limit = 10\n\nop my")
+        file.write_text(text.replace("take => a", f"given {name} < 200\n  take => a + {name} - {name}"))
+        done = runs.op(file, *more)
+        goal = (out / "my_copy.lean").read_text() if done.returncode == 0 else ""
+        runs.expect(f"the input {name} hides a function in the goal", f"(«{name}» < 200)" in goal, done.stdout + done.stderr + goal)
+    file.write_text(copies("felt252").replace("take => a", "let small = a < 10\n  take if small => if(small, a, 0)\n  take => a"))
+    done = runs.op(file, *more)
+    goal = (out / "my_copy.lean").read_text() if done.returncode == 0 else ""
+    [row] = json.loads((out / "report.json").read_text())["operations"]
+    runs.expect("a condition can have a name", "«small» : Prop" in goal and (not runs.args.lean or row["proved"]),
+                done.stdout + done.stderr + goal)
+    file.write_text(copies("felt252").replace("take => a", "let out0 = a\n  take => out0"))
+    done = runs.op(file)
+    runs.expect("an output cell keeps its name", done.returncode == 2 and f"{file}:10: out0 is the name of an output cell" in done.stderr,
+                done.stdout + done.stderr)
+
+
+def limits(runs: Runs, scratch: Path) -> None:
+    """The report names what the meaning leaves open and what the price does not pay."""
+    file, out = scratch / "limits.sierra-ops", scratch / "limits"
+    file.write_text(OWED)
+    done = runs.op(file, "-o", str(out), *(["--lean", str(runs.args.lean)] if runs.args.lean else []))
+    [row] = json.loads((out / "report.json").read_text())["operations"]
+    says = "output cell 1 of main (owed(..): a later operation has to check it)"
+    runs.expect("an owed cell is named", row["left_open"] == [says] and (not runs.args.lean or says in (row["proof_says"] or "")),
+                done.stdout + done.stderr)
+    file.write_text(copies("u8").replace("ap 1", "ap 101").replace("code\n", "code\n  each i in range(100)\n    unused = tmp\n  end\n")
+                    .replace("cost 1", "cost 2").replace("  z == a", "  ap 100\n  z == a"))
+    done = runs.op(file)
+    runs.expect("holes that nobody pays for get a note", "a path leaves 100 memory holes, and the price pays for 0" in done.stdout,
+                done.stdout + done.stderr)
+
+
 def wording(runs: Runs, scratch: Path) -> None:
     """The report says what the proof covers, what it assumes, and what is left."""
     file, out = scratch / "small.sierra-ops", scratch / "small"
@@ -275,7 +471,7 @@ def wording(runs: Runs, scratch: Path) -> None:
         [row] = json.loads((out / "report.json").read_text())["operations"]
         says = row["proof_says"] or ""
         holds = "with ah == 0 && bh == 0" in says and "Not proved: that each input has such a run" in says
-        runs.expect("the proof names its condition and its limit", holds and says in text, text)
+        runs.expect("the proof names its condition and its limit", holds and "owed(" not in says and says in text, text)
     # Lean's messages have the lines of the file that the report names, and are not cut.
     if runs.args.lean:
         out, proofs = scratch / "left", scratch / "proofs"
@@ -289,6 +485,22 @@ def wording(runs: Runs, scratch: Path) -> None:
         runs.expect("the open goals are in the report", whole, done.stdout + done.stderr + "\n".join(map(str, left)))
         runs.expect("a proof that belongs to no operation gets a note", "warning: " in done.stderr and "my_sqrt.lean: no operation" in done.stderr,
                     done.stdout + done.stderr)
+        # A copy of the written file with a finished proof at its end. The tool writes code and goal again itself.
+        done = runs.op(scratch / "small.sierra-ops", "-o", str(scratch / "start"), "--inputs", "20", "--search", "1")
+        whole_file = (scratch / "start" / "my_small_less.lean").read_text()
+        (proofs / "my_small_less.lean").write_text(
+            whole_file[:whole_file.index("/- `trace_state`")]
+            + "theorem proof : Goal := by\n  refine Computes.of_tree (by decide) (by operation_tree) fun xs v given ins => ?_\n"
+            "  match xs, given with\n  | [«al», «ah», «bl», «bh»], given =>\n"
+            "  operation_facts [code, impl, meaning] at given ins\n  operation_linear\n\nend Operation\n")
+        done = runs.op(scratch / "small.sierra-ops", "--inputs", "20", "--search", "1", "--lean", str(runs.args.lean), "--proofs", str(proofs))
+        runs.expect("a finished copy of the written file is a proof", done.returncode == 0 and "proved    no wrong result" in done.stdout,
+                    done.stdout + done.stderr)
+        file = scratch / "add.sierra-ops"
+        file.write_text(CHECKED_ADD)
+        done = runs.op(file, "--inputs", "20", "--search", "1", "--lean", str(runs.args.lean))
+        runs.expect("Lean proves an addition with a carry alone", done.returncode == 0 and "proved    no wrong result" in done.stdout,
+                    done.stdout + done.stderr)
     # The names of hints are those of the pinned compiler.
     other = scratch / "hint.sierra-ops"
     other.write_text(LESS.replace("TestLessThan(", "TestLess("))
@@ -297,6 +509,11 @@ def wording(runs: Runs, scratch: Path) -> None:
     runs.expect("an unknown hint has its line and the list",
                 done.returncode != 0 and f"{other}:{line}: no hint TestLess." in done.stderr
                 and "TestLessThan(lhs, rhs)" in done.stderr, done.stdout + done.stderr)
+    # Branches that meet with another `ap` have both numbers.
+    other.write_text(EQUAL.replace("  goto Same\n  at Differ\n", "  one := diff + 1\n  at Differ\n  goto Same\n"))
+    done = runs.op(other)
+    runs.expect("branches that meet have their ap changes", done.returncode == 1 and "one moved ap by 1, the other by 2" in done.stdout,
+                done.stdout + done.stderr)
     # A missing tool is named with the variable that sets it.
     env = runs.env | {"HC_HS": str(scratch / "missing-hs")}
     command = [str(runs.args.hc), "op", str(file)]
@@ -320,7 +537,7 @@ def estimate(runs: Runs, scratch: Path) -> None:
     visits = {str(first): 10, str(first + 1): 7, str(other): 3}
     (folder / "visits.json").write_text(json.dumps({"calls": 2, "visits": visits}))
 
-    def ask(lines: str, code: str = EQUAL) -> tuple[str, dict | None]:
+    def ask(lines: str, code: str = WIDE) -> tuple[str, dict | None]:
         file, out = scratch / "worth.sierra-ops", scratch / "worth"
         file.write_text(f"{code}\nreplaces my_u8_eq\n{lines}")
         done = runs.op(file, "--on", str(scratch / "recorded"), "-o", str(out))
@@ -341,11 +558,35 @@ def estimate(runs: Runs, scratch: Path) -> None:
     uses = len(places["u64_wide_mul"])
     runs.expect("a result that other code needs is not lost",
                 found and [found["uses"], found["not_counted"]] == [0, uses] and "other code needs" in text, text)
-    with_result = EQUAL.replace("  out ; ap 1", "  out diff: felt252 tmp(0) ; ap 1").replace("like u8_eq\n  ", "")
+    with_result = WIDE.replace("  out ; ap 1", "  out diff: felt252 tmp(0) ; ap 1").replace("like u64_eq\n  ", "")
     with_result = with_result.replace("take\n", "take => felt(a - b)\n")
     text, found = ask(pair, with_result)
     runs.expect("a result that the operation gives is not lost",
                 found and [found["uses"], found["not_counted"]] == [uses, 0], text)
+    # An operand of another type may have values that the new operation does not take.
+    text, found = ask("  u64_eq(a, b)\n", EQUAL)
+    runs.expect("a place with a wider operand does not count",
+                found and [found["uses"], found["other_types"]] == [0, len(places["u64_eq"])] and "a has the type u64" in text, text)
+    # The result goes on from both branches, and nothing says which one ran.
+    source, merged = scratch / "adds.cairo", scratch / "merged" / "adds"
+    merged.mkdir(parents=True)
+    source.write_text(ADDS)
+    subprocess.run([str(runs.args.hc_oracle), "compile", str(source), "-o", str(merged / "input.sierra.json")], check=True)
+    for lines, uses in (("  u128_overflowing_add(ah, bh)\n", 0), ("  either(high) = u128_overflowing_add(ah, bh)\n", 1)):
+        file, out = scratch / "merged.sierra-ops", scratch / "merged-out"
+        low = "  either(low) = u128_overflowing_add(al, bl)\n" if uses else "  u128_overflowing_add(al, bl)\n"
+        file.write_text(f"{CHECKED_ADD}\nreplaces my_checked_add\n{lines}{low}")
+        done = runs.op(file, "--on", str(merged.parent), "--inputs", "20", "--search", "1", "-o", str(out))
+        found = done.returncode == 0 and json.loads((out / "report.json").read_text())["operations"][0]["recorded_calls"]
+        runs.expect(f"a value that both branches give is {'named' if uses else 'missed without a name'}",
+                    found and found["uses"] == uses and (uses or found["not_counted"] > 0), done.stdout + done.stderr)
+    source.write_text(AGAIN)
+    subprocess.run([str(runs.args.hc_oracle), "compile", str(source), "-o", str(merged / "input.sierra.json")], check=True)
+    file.write_text(f"{SMALL}\nreplaces my_small_less\n  u128_overflowing_sub(ah, bh)\n  u128_eq(ah, bh)\n  u128_overflowing_sub(al, bl)\n")
+    done = runs.op(file, "--on", str(merged.parent), "--inputs", "20", "--search", "1", "-o", str(out))
+    found = done.returncode == 0 and json.loads((out / "report.json").read_text())["operations"][0]["recorded_calls"]
+    runs.expect("a result that is computed again is not needed",
+                found and [found["uses"], found["not_counted"]] == [1, 0], done.stdout + done.stderr)
     for name, lines, says in [("unknown operation", "  u64_equal(a, b)\n", "no operation u64_equal"),
                               ("missing operand", "  u64_is_zero(a)\n", "takes b")]:
         text, found = ask(lines)
@@ -407,6 +648,9 @@ def main() -> int:
         samples(runs, Path(name))
         mistakes(runs, Path(name))
         unfinished(runs, Path(name))
+        forged(runs, Path(name))
+        names(runs, Path(name))
+        limits(runs, Path(name))
         wording(runs, Path(name))
         estimate(runs, Path(name))
         programs(runs, Path(name))

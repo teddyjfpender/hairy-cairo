@@ -7,7 +7,12 @@
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
-use cairo_lang_runner::{Arg, RunResultValue, SierraCasmRunner};
+use cairo_lang_runnable_utils::builder::RunnableBuilder;
+use cairo_lang_runner::casm_run::run_function;
+use cairo_lang_runner::{
+    Arg, CairoHintProcessor, PreparedStarknetContext, RunResultValue, SierraCasmRunner,
+    initialize_vm,
+};
 use cairo_lang_sierra::ids::ConcreteTypeId;
 use cairo_lang_sierra::program::{ConcreteTypeLongId, Function, GenericArg, Program};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
@@ -20,6 +25,8 @@ use crate::run::{CasmProgram, Ended, Limits, finish, prepare_call};
 
 /// The first word of a panic with a text (`core::byte_array::BYTE_ARRAY_MAGIC`).
 const TEXT: &str = "1997209042069643135709344952807065910992472029923670688473712229447419591075";
+/// The word of the instruction `ret`.
+const RET: u64 = 0x208b_7fff_7fff_7ffe;
 /// Types that the entry code fills in.
 const IMPLICIT: [&str; 11] = [
     "RangeCheck",
@@ -61,6 +68,8 @@ pub struct Answer {
     pub steps: Option<u64>,
     /// Gas that the call used, with its fixed cost.
     pub gas: Option<String>,
+    /// The functions that a panic went through, the inner one first. Empty without a panic.
+    pub raised: Vec<String>,
 }
 
 /// Runs the function in the official VM. Upstream lowers the Sierra too, but only for the code
@@ -74,6 +83,7 @@ pub fn call(program: &Program, casm: &CasmProgram, request: &Request) -> Result<
         values: Vec::new(),
         steps: None,
         gas: None,
+        raised: Vec::new(),
     };
     let chosen = types.choose(request.entry.as_deref()).and_then(|function| {
         let (ty, args) = (types.result(function)?, types.arguments(function, &request.args)?);
@@ -90,18 +100,19 @@ pub fn call(program: &Program, casm: &CasmProgram, request: &Request) -> Result<
     let config = request.gas.map(|_| MetadataComputationConfig::default());
     let runner = SierraCasmRunner::new(program.clone(), config, OrderedHashMap::default(), None)?;
     let limits = Limits { gas: request.gas, steps: request.max_steps };
-    let (processor, prepared) = match prepare_call(&runner, function, program, casm, args, &limits)
-    {
-        Ok((processor, prepared, _)) => (processor, prepared),
-        Err(e) if format!("{e:#}").contains("Not enough gas to call") => {
-            let need = runner.initial_required_gas(function).unwrap_or_default();
-            let name = &answer.function;
-            answer.text =
-                format!("{name} needs at least {need} gas before it starts. Use --available-gas");
-            return Ok(answer);
-        }
-        Err(e) => return Err(e),
-    };
+    let (processor, prepared) =
+        match prepare_call(&runner, function, program, casm, args.clone(), &limits) {
+            Ok((processor, prepared, _)) => (processor, prepared),
+            Err(e) if format!("{e:#}").contains("Not enough gas to call") => {
+                let need = runner.initial_required_gas(function).unwrap_or_default();
+                let name = &answer.function;
+                answer.text = format!(
+                    "{name} needs at least {need} gas before it starts. Use --available-gas"
+                );
+                return Ok(answer);
+            }
+            Err(e) => return Err(e),
+        };
     answer.result = "stopped";
     let result = match finish(&runner, function, processor, prepared) {
         Ended::Returned(result) => result,
@@ -127,6 +138,11 @@ pub fn call(program: &Program, casm: &CasmProgram, request: &Request) -> Result<
         RunResultValue::Panic(values) => ("panicked", panic_text(values), values),
     };
     (answer.result, answer.text) = (ended, text);
+    if ended == "panicked" {
+        let (processor, prepared, header) =
+            prepare_call(&runner, function, program, casm, args, &limits)?;
+        answer.raised = types.raised(processor, prepared, header, limits.gas)?;
+    }
     answer.values = values.iter().map(ToString::to_string).collect();
     Ok(answer)
 }
@@ -558,8 +574,7 @@ impl<'a> Types<'a> {
             }
         }
         if let [ty] = types[..]
-            && self.generic(ty)? == "Enum"
-            && self.user(ty)?.starts_with("core::panics::PanicResult::")
+            && self.is_panic_result(ty)?
         {
             types = self.inner(self.only(ty)?)?;
         }
@@ -617,6 +632,62 @@ impl<'a> Types<'a> {
                 None => format!("a value of {other}"),
             },
         })
+    }
+
+    /// The functions that a panic left, the inner one first. The program runs once more for that. Cairo
+    /// cannot catch a panic, so every function that returns one passes it on.
+    fn raised(
+        &self,
+        mut processor: CairoHintProcessor<'_>,
+        prepared: PreparedStarknetContext,
+        header: usize,
+        gas: Option<usize>,
+    ) -> Result<Vec<String>> {
+        let length = prepared.bytecode.len();
+        let run = run_function(
+            prepared.bytecode.iter(),
+            prepared.builtins,
+            |vm| initialize_vm(vm, length),
+            &mut processor,
+            prepared.hints_dict,
+        )
+        .map_err(|e| anyhow!("the second run for the place of the panic failed: {e}"))?;
+        let config = gas.map(|_| MetadataComputationConfig::default());
+        let builder = RunnableBuilder::new(self.program.clone(), config)?;
+        let places = &builder.casm_program().debug_info.sierra_statement_info;
+        // The program is loaded at address 1.
+        let mut starts = Vec::new();
+        for function in &self.program.funcs {
+            let place = places.get(function.entry_point.0).context("a function has no code")?;
+            let last = function.signature.ret_types.last();
+            let panics = last.map(|ty| self.is_panic_result(ty)).transpose()?.unwrap_or(false);
+            let size = last.filter(|_| panics).map(|ty| self.size(ty)).transpose()?;
+            starts.push((1 + header + place.start_offset, function, size));
+        }
+        starts.sort_by_key(|(at, ..)| *at);
+        let ret = Felt252::from(RET);
+        let mut out = Vec::new();
+        for step in &run.relocated_trace {
+            if run.memory.get(step.pc) != Some(&Some(ret)) {
+                continue;
+            }
+            let next = starts.partition_point(|(at, ..)| *at <= step.pc);
+            let Some((_, function, Some(size))) = next.checked_sub(1).map(|n| &starts[n]) else {
+                continue;
+            };
+            let variant = step.ap.checked_sub(*size).and_then(|at| run.memory.get(at));
+            if variant == Some(&Some(Felt252::ONE)) {
+                let name = function.id.to_string();
+                if out.last() != Some(&name) {
+                    out.push(name);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    fn is_panic_result(&self, ty: &ConcreteTypeId) -> Result<bool> {
+        Ok(self.generic(ty)? == "Enum" && self.user(ty)?.starts_with("core::panics::PanicResult::"))
     }
 
     /// The members of a struct or a tuple.
@@ -690,6 +761,13 @@ impl<'a> Types<'a> {
         } else {
             format!("{} variant {index}", short(name))
         };
+        // An error is often a short text. The number stays, because a number can look like a text.
+        if label == "Err" && self.generic(payload)? == "felt252" {
+            let text = word(cells.last().context("an error has no value")?);
+            if text.starts_with('\'') {
+                return Ok(format!("{label}({inside}, as text {text})"));
+            }
+        }
         Ok(match inside.as_str() {
             "()" => label,
             tuple if tuple.starts_with('(') => format!("{label}{tuple}"),

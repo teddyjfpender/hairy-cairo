@@ -128,7 +128,26 @@ HASHED = {
     "another sum after many hashes": (False, "parts((x + y + z).into()) + 1"),
     "another hash after many hashes": (False, "part(part((x + y + z + 1).into()))"),
 }
-FAMILIES = [(SEARCH, "{ find(n, key) }", REBUILDS), (HASHES, "part(part((x + y + z).into()))", HASHED)]
+# The compiler gives the function of a loop the variables in the order of their use. After the first round
+# the sum is `x` in both versions, so equal values do not tell which variable is which.
+LOOP = """
+fn main(x: felt252, y: felt252, n: u32) -> felt252 {
+    let mut s = 0;
+    let mut t = 0;
+    let mut i: u32 = 0;
+    while i != n { s = s + x; t = t + s * y; i += 1; }
+    s + t
+}
+"""
+LOOPED = {
+    "a loop that uses a variable earlier": (True, "s = x + s; t = t + s * y;"),
+    "a loop that uses all variables in another order": (True, "s = x + s; t = y * s + t;"),
+    "a loop with another sum": (False, "s = x - s; t = t + s * y;"),
+    "a loop with two variables exchanged": (False, "s = y + s; t = t + s * x;"),
+    "a loop with two sums exchanged": (True, "t = x + t; s = t * y + s;"),
+}
+FAMILIES = [(SEARCH, "{ find(n, key) }", REBUILDS), (HASHES, "part(part((x + y + z).into()))", HASHED),
+            (LOOP, "s = s + x; t = t + s * y;", LOOPED)]
 
 
 def compile_(args, work, edits, source=BASE):
@@ -148,7 +167,8 @@ def position(doc, name):
 
 # The weaker claims: the word that asks for one, the name of its answer, and a part of its premise.
 WEAKER = {"steady-reads": ("same apart from reads", "changes nothing"),
-          "any-panic-data": ("same apart from panic data", "the data of the panic can differ")}
+          "any-panic-data": ("same apart from panic data", "the data of the panic can differ"),
+          "enough-gas": ("same apart from running out of gas", "a withdrawal of gas fails were left out")}
 
 
 def judge(args, work, old, new, same, label, pairs=None, weaker=None):
@@ -306,8 +326,40 @@ READ_EDITS = {
     "a read that is made twice": (True, [("    let second = load(key + 1);\n", "    load(key + 1);\n    let second = load(key + 1);\n")]),
     "a read of a slot that was written": (False, [("+ first + second", "+ load(key) + second")]),
     "a read of another slot": (False, [("load(key + 1)", "load(key + 2)")]),
+    # Each version alone would do. The refusal is about the domain, not about a difference.
+    "another address domain": (False, [("    let second = load(key + 1);\n",
+        "    let second = storage_read_syscall(1, (key + 1).try_into().unwrap()).unwrap_or(0);\n")]),
+    "an address domain that is not known": (False, [("    let second = load(key + 1);\n",
+        "    let domain: u32 = key.try_into().unwrap();\n"
+        "    let second = storage_read_syscall(domain, (key + 1).try_into().unwrap()).unwrap_syscall();\n")]),
+    "a domain that a helper gets": (True, [
+        ("fn main(", "#[inline(never)]\nfn at(domain: u32, key: felt252) -> felt252 {\n"
+         "    storage_read_syscall(domain, key.try_into().unwrap()).unwrap_syscall()\n}\nfn main("),
+        ("    let second = load(key + 1);\n", "    at(0, key + 1);\n    let second = at(0, key + 1);\n")]),
     "another field of the execution info": (False, [("get_execution_info_v2_syscall().unwrap_syscall().unbox().caller_address",
                                                      "get_execution_info_v2_syscall().unwrap_syscall().unbox().contract_address")]),
+}
+# A call that only reads comes between two reads of one slot.
+AGAIN = """
+use starknet::SyscallResultTrait;
+use starknet::syscalls::{storage_read_syscall, storage_write_syscall};
+#[inline(never)]
+fn load(key: felt252) -> u128 {
+    let word = storage_read_syscall(0, key.try_into().unwrap()).unwrap_syscall();
+    word.try_into().expect('no u128')
+}
+fn main(a: u256) -> u256 {
+    let total = load(1);
+    if total == 0 { return load(2).into(); }
+    let index = load(2);
+    index.into() + a / load(1).into()
+}
+"""
+AGAIN_EDITS = {
+    "a value that is kept over a call": (True, [("a / load(1).into()", "a / total.into()")]),
+    "a value that is kept over a write": (False, [("a / load(1).into()", "a / total.into()"), (
+        "    index.into()", "    storage_write_syscall(0, 1.try_into().unwrap(), 9).unwrap_syscall();\n    index.into()")]),
+    "the value of another slot": (False, [("a / load(1).into()", "a / load(3).into()")]),
 }
 PANICS = """
 use starknet::SyscallResultTrait;
@@ -336,7 +388,24 @@ ERRORS = """
 fn main(a: felt252) -> Result<felt252, felt252> { if a == 0 { Result::Err(1) } else { Result::Ok(a) } }
 """
 ERROR_EDITS = {"another error that is returned": (False, [("Result::Err(1)", "Result::Err(2)")])}
-APART = [("steady-reads", READS, READ_EDITS), ("any-panic-data", PANICS, PANIC_EDITS), ("any-panic-data", ERRORS, ERROR_EDITS)]
+# Another version of the compiler can ask for gas at other places.
+GAS = """
+fn asked() { if core::gas::withdraw_gas().is_none() { core::panic_with_felt252('gas') } }
+fn sum(n: u32) -> u32 { if n == 0 { 0 } else { n + sum(n - 1) } }
+fn main(a: u32) -> u32 {
+    asked();
+    assert(a < 100, 'large');
+    sum(a)
+}
+"""
+GAS_EDITS = {
+    "one more question for gas": (True, [("    sum(a)\n", "    asked();\n    sum(a)\n")]),
+    "another text without gas": (True, [("'gas'", "'more gas'")]),
+    "one more question and another result": (False, [("    sum(a)\n", "    asked();\n    sum(a + 1)\n")]),
+    "one more question and another panic": (False, [("    sum(a)\n", "    asked();\n    sum(a)\n"), ("'large'", "'big'")]),
+}
+APART = [("enough-gas", GAS, GAS_EDITS), ("steady-reads", READS, READ_EDITS), ("steady-reads", AGAIN, AGAIN_EDITS),
+         ("any-panic-data", PANICS, PANIC_EDITS), ("any-panic-data", ERRORS, ERROR_EDITS)]
 # Libfuncs of 2.22.0 that the checker leaves out.
 REFUSED = {"function_call", "coupon_call", "cheatcode"}
 
@@ -385,6 +454,11 @@ def declarations(args, path, seen):
         require(other[2] == "read" and hidden == READERS[name] and cursors == 2
                 and kind == "syscall" and numbers == [cursors + n for n in widths], f"{path}: {name} is taken as {other}")
         seen.setdefault("read", set()).add(name)
+    # With enough gas a withdrawal gives its two cursors back and takes the first branch.
+    funded = json.loads(run([args.checker, "sierra-declarations", path, "enough-gas"]).stdout)
+    for (lib, name, kind, numbers), other in zip(ours, funded, strict=True):
+        wanted = ["read", [2, 2, 0, 0]] if kind == "withdraw" else [kind, numbers]
+        require(other == [lib, name, *wanted], f"{path}: {name} is taken as {other}")
 
 
 def main():
@@ -433,7 +507,7 @@ def main():
     harmless = 2 * len(HARMLESS) + 1 + 2 * answers.count(True)
     changed = len(CHANGED) + 2 * answers.count(False)
     print(f"same behaviour: {harmless} harmless changes proved, {changed} changed programs and "
-          f"{forged - 1} forgeries not decided, {2 * weaker.count(True)} changes of reads and panics proved "
+          f"{forged - 1} forgeries not decided, {2 * weaker.count(True)} changes of reads, panics and gas proved "
           f"with a weaker claim and {2 * weaker.count(False)} not decided, {libs} libfuncs of {len(programs)} programs have the form that "
           "Cairo gives them")
 

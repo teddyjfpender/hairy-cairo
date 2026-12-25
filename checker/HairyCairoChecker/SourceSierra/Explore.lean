@@ -1,6 +1,5 @@
 import HairyCairoChecker.SourceSierra.Purse
 import HairyCairoChecker.SourceSierra.Recorded
-import HairyCairoChecker.SourceSierra.Rule
 import HairyCairoSpec.Cairo.Equal
 import HairyCairoSpec.SourceSierra.CutPoint
 import HairyCairoSpec.SourceSierra.Execute
@@ -264,7 +263,7 @@ def Purse.step (price n : Nat) (op : Impl) (args outs : List Cells) (u : Purse) 
 def State.next (s : State) (args : List Nat) (purse : Option Purse) (e : Exit) (t : Nat × List Nat) :
     State :=
   let facts := novel s.facts e.facts ++ s.facts
-  let more := uniteDivisions facts e.hints s.hints ++ sharpened (novel s.facts e.facts) s.facts
+  let more := hintFacts facts e.hints s.hints ++ sharpened (novel s.facts e.facts) s.facts
   { ints := s.ints + e.fresh, facts := novel facts more ++ facts,
     heap := e.stored ++ s.heap,
     hints := e.hints ++ s.hints, pc := t.1, store := (s.store.drop args).setAll t.2 e.outs,
@@ -287,7 +286,7 @@ def appendExits (s : State) : List Cells → Option (List Exit)
 /-- The exits of a statement. -/
 def exits (s : State) (op : Impl) (args : List Cells) : Option (List Exit) :=
   if op = .arrayAppend then appendExits s args
-  else if op = .mulWitness then productRule s.hints s.facts s.ints args
+  else if (checkedSem op).isSome then (checkedRule s.hints op).1 s.facts s.ints args
   else (ruleFor op).bind fun r => r.1 s.facts s.ints args
 
 /-- A fact is shown. -/
@@ -342,10 +341,11 @@ def resumeAt (src : SCfg) (e : SEnd) : Option (Start × List SV) → SCfg
     | .out => ⟨.out, [], []⟩
     | f => ⟨f, src.stack, e.env⟩
 
-/-- The counter after a call. A helper leaves it alone. -/
+/-- The counter after a call. A function without a counter leaves it alone. Its source must not run out of
+gas, because the counter does not show that. -/
 def State.purseBack (s : State) (c : Point) (g : Nat → Term) (a : Alt) : Option Purse :=
   match c.purse with
-  | none => if c.fn.isSome then none else s.purse.bind fun u => if u.cell.below s.ints then some u else none
+  | none => if c.fn.isSome && spentFocus a.ending.focus then none else s.purse.bind fun u => if u.cell.below s.ints then some u else none
   | some _ => match s.purse, a.purse with
     | some u, some (i, rise) => match a.outs[i]? with
       | some [x] => some ⟨x.subst g, u.rise + rise⟩
@@ -355,12 +355,13 @@ def State.purseBack (s : State) (c : Point) (g : Nat → Term) (a : Alt) : Optio
 /-- The state after a call that ended like this. -/
 def State.back (s : State) (c : Point) (vals : List Term) (args xs : List Nat) (a : Alt) : State :=
   let g := c.names' s vals
+  let facts := novel s.facts (a.facts.map (Fact.subst g)) ++ s.facts
+  let hints := a.hints.map fun d => ⟨d.by_.subst g, d.quot.subst g, d.rem.subst g, d.whole.subst g⟩
   { s with
     ints := s.ints + (a.ints - c.ints)
-    facts := novel s.facts (a.facts.map (Fact.subst g)) ++ s.facts
+    facts := novel facts (callFacts facts hints s.hints) ++ facts
     heap := (a.heap.map fun h => ⟨h.start.subst g, h.cells.map (Term.subst g)⟩) ++ s.heap
-    hints := (a.hints.map fun d =>
-      ⟨d.by_.subst g, d.quot.subst g, d.rem.subst g, d.whole.subst g⟩) ++ s.hints
+    hints := hints ++ s.hints
     pc := s.pc + 1
     store := (s.store.drop args).setAll xs (a.outs.map fun x => x.map (Term.subst g))
     src := resumeAt s.src (a.ending.subst g) c.fn
@@ -408,16 +409,15 @@ def State.call (gs : Guess) (cx : Context) (T : List Point) (s : State) (f : SFu
       | none => .error (.need (gs.propose cx s f g cells) s cells)
     else .error (.refuse s.pc "a variable out of scope")
 
-/-- The states after a library function. A product counts only if its token is verified in the same
-function. The other deferred relations are refused. -/
+/-- The states after a library function. One that returns tokens counts only if they are verified in the
+same function. -/
 def State.invoke (cx : Context) (s : State) (op : Impl) (args : List Nat) (brs : List SBranch) :
     Except Stop (List State) :=
   match s.store.get args with
   | none => .error (.refuse s.pc "a missing variable")
   | some cells =>
     if s.within && cells.all (fun c => c.all (Term.below s.ints)) then
-      if op = .inverse || ((deferredAt cx.p cx.md s.pc).isSome &&
-          !(op = .mulWitness && pairedAt cx.p cx.md s.pc)) then
+      if unverified cx.p cx.md s.pc op then
         .error (.refuse s.pc s!"library function {repr op}")
       else match exits s op cells with
         | some es => .ok (es.filterMap fun e => s.after (branchTargets s.pc brs) args
@@ -447,7 +447,7 @@ def State.paid (P : Cairo.Program) (paid : Option Nat) (s : State) : State :=
 /-- Results that are the lower limb of a product without an upper limb are written as the product.
 The caller then sees them in terms of its arguments. -/
 def State.results (s : State) (outs : List Cells) : List Cells :=
-  let known := remainders s.facts s.hints
+  let known := remainders s.facts (among s.hints outs.flatten)
   outs.map fun x => x.map (expand known)
 
 /-- The source is about to do what the role says. -/

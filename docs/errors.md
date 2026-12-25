@@ -13,7 +13,7 @@ code: stale-class
 | --- | --- | --- |
 | `usage` | The command line is not valid, or a file is not of the kind that the command takes. | `next` names the kind. `hc COMMAND --help` lists the arguments. |
 | `stale-class` | A class file is older than its source, and a new build does not give the same class or needs another Scarb. | Run `scarb build`, or set `HC_SCARB`. See [below](#a-class-file-that-is-older-than-its-source). |
-| `stale-traces` | The source, `Scarb.toml` or `Scarb.lock` changed after the tests ran, so the saved traces belong to another program. | Run the command with `--run`. See [Run the tests again](gas.md#run-the-tests-again-after-an-edit). |
+| `stale-traces` | The source, `Scarb.toml` or `Scarb.lock` of the package, or of one that it uses by a path, changed after the tests ran, so the saved traces belong to another program. Or the directory is a copy, and the traces in it are about the files of the original. | Run the command with `--run`. See [Run the tests again](gas.md#run-the-tests-again-after-an-edit). |
 | `missing-traces` | `hc gas` or `hc advise` found no saved test run, or one that was stopped before its last test. | Run the command in `next`, which runs the tests with Starknet Foundry. |
 | `unknown-entry-point` | The class has no entry point with this name or selector, or no saved test call has it. | Use a name from the message or from the report without `--entry`. |
 | `unknown-test` | No test has a name with the text of `--test` in it, or the project has no test. | Leave out `--test`, or give a part of a name that `snforge test` prints. |
@@ -74,12 +74,16 @@ code: stale-class
 Do not just run `scarb build` in this case. It replaces the class with one of the other compiler, which has another class
 hash than the one that you or your client declared.
 
+A class file that is in no output directory of a Scarb project has no source to compare with. The report then has the warning
+`nothing shows that FILE is your source as it is now`. That is right for a class that somebody else deployed. For your own code,
+use the file in the target directory.
+
 `--allow-stale` skips the comparison and the build. The report then has a warning, and in the JSON `source_check`
 says what is known:
 
 | Field of `source_check` | Content |
 | --- | --- |
-| `result` | `current`, or `unknown` with `--allow-stale` or for a file that is not in an output directory of a Scarb project. `hc same` warns then, if it is the new version. |
+| `result` | `current`, or `unknown` with `--allow-stale` or for a file that is not in an output directory of a Scarb project. `hc same`, `hc diff`, `hc bound` and `hc certify` warn then, the first two only for the new version. |
 | `newer` | The source files that are newer than the class |
 | `reason` | How the result is known, as text |
 

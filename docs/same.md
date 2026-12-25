@@ -22,18 +22,25 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 | Answer | Basis | Meaning |
 | --- | --- | --- |
 | `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments, all states and all answers of other contracts, both versions make the same system calls with the same data in the same order, end in the same way and return the same data, [if both get the same answers](#calls-of-other-contracts) |
+| `same` | compared | Both classes have the same Sierra program, and the entry point begins at the same function of it. This is quick, because there is nothing to prove |
 | `same apart from reads` | proved | Only with `--ignore-reads`: [the same, but the storage reads can differ](#a-version-that-reads-less) |
 | `same apart from panic data` | proved | Only with `--ignore-panic-data`: [the same, but the data of a panic can differ](#a-version-with-other-error-texts) |
+| `same apart from running out of gas` | proved | Only with `--ignore-out-of-gas`: [the same for all calls that have enough gas](#a-version-from-another-compiler) |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
 | `no counterpart` | compared | Only one version has the entry point, or the whole class |
 
 The exit code is 0 if all entry points are the same, 1 if a difference was shown, 2 on an error, and 3
-if something is not decided or has no counterpart.
+if something is not decided or has no counterpart. A class without an entry point in both versions is `not decided`,
+because nothing of it was compared.
 
 **Gas is not compared.** One version can run out of gas where the other does not, and it can give the contracts that
-it calls another amount. The proof is about the
+it calls another amount. If a program goes on after a failed `withdraw_gas` in place of a panic, two versions can even
+do different things at the same gas, both with success. The report names such entry points in a line `WARNING:`. The proof is about the
 Sierra programs in the classes, not about the machine code that the network makes of them.
+
+**Both classes have to be valid.** The official compiler has to accept them, and no two entry points of a kind can have one
+selector. Nobody can deploy another class, so the command ends with an error then.
 
 **The proof is about raw data and not about the ABI.** If two parameters of the same type change places, the code can stay the same
 and a client that passes arguments by name sends other values. So the report has a comparison of the ABIs next to the answers,
@@ -99,6 +106,12 @@ chooses all of them and then makes the input as simple as it can. The report lis
 have its usual value. All storage that it does not list is 0. Contract calls, deployments and class replacements get an
 answer from the search too, so other contracts do not have to exist.
 
+**Conditions that nobody guesses.** A check such as `caller == owner`, or a hidden door such as `x * x == 1234321`,
+holds for one or two values only. When a run fails, the search reads the differences that its last tests for equality
+compared with zero, changes the input at one place after another by one and by two, and solves for the zero. This works
+for conditions of degree one and two in one value. A condition on a hash, or one that needs two new values, stays out of
+reach. The report then says which lines no input ran.
+
 **Can the contract come into this state?** The search uses two kinds of states, and the report says which one it found:
 
 - About half of the inputs start in a state that the old version made itself: the constructor ran, and then up to
@@ -112,9 +125,13 @@ answer from the search too, so other contracts do not have to exist.
   ```
 
   The callers, times and answers of other contracts in these calls are still a choice of the search.
+  A change can be for one caller only, and that caller may need a deposit first. So the search also takes some of these inputs
+  and puts each constant that only one version has in the place of the caller, in all calls.
 - For the others it chooses the storage. If this state cannot occur in your contract, neither can the difference. A value
   that does not fit the type of its slot, such as a text in a `u128`, is changed into one that fits as soon as a version
-  refuses to read it. A `bool` accepts every value. So if a difference needs a value other than 0 and 1 in a slot that
+  refuses to read it. The same holds for a number that is no variant of a stored enum. So a new variant at the end of an enum is no
+  difference, because the old version cannot have stored it. A new variant before others changes what the old data mean, and that is one.
+  A `bool` accepts every value. So if a difference needs a value other than 0 and 1 in a slot that
   both versions only compare with 0, the report does not call the versions different. It says so and counts such
   inputs, because a `felt252` can have such a value. A slot that has to hold one number, such as an owner or a key, is
   not meant by this.
@@ -182,7 +199,7 @@ two calls and not at what follows them: whether the real contract answers them d
 ## A version that reads less
 
 A saving of gas is often one storage read less. For the answer `same` the reads have to be the same too, so such a version is
-`not decided`, and `next` has the command for a weaker proof:
+`not decided`. The report says if a weaker proof exists, and then `next` has the command for it:
 
 ```sh
 hc same before.contract_class.json target/dev/app_Vault.contract_class.json --entry total --ignore-reads
@@ -195,7 +212,7 @@ names: a storage read succeeds and changes nothing, its value depends only on th
 the execution info stays the same during the call. [Chapter 29](spec/29-same-behaviour.md#297-the-same-apart-from-reads) has the exact premise.
 
 The exit code is 0 then, because you asked for this answer. A read that moves over a storage write or a contract call is still
-`not decided`, and so is a version that no longer reads a value whose type was checked: with a value of another type in the slot, the old
+`not decided`, and so is a read whose address domain is not known to be 0, because it fails on the network, and a version that no longer reads a value whose type was checked: with a value of another type in the slot, the old
 version panics and the new one does not. The place in the report is then the one where the weaker proof stopped, so it is not a
 read that you know about.
 
@@ -217,6 +234,41 @@ The exit code is 0 then. Each entry point gets the strongest answer that holds, 
 `--ignore-reads` as well there is also the answer `same apart from reads and panic data`. A check that moved over a storage write or a call is not
 covered, because the system calls before the panic differ. [Chapter 29](spec/29-same-behaviour.md#298-the-same-apart-from-panic-data) has the theorem.
 
+## A version from another compiler
+
+A contract asks for gas on its way (`withdraw_gas`, `withdraw_gas_all`), and stops with `Out of gas` if there is too little. For the
+answer `same` both versions have to ask at the same places. Older compilers ask at more places. So the same source built with
+Cairo 2.15.1 and 2.22.0 is `not decided` everywhere, with the reason `different operations: withdraw_gas_all and …`. `next` has
+the command for a weaker proof:
+
+```sh
+hc same deployed.contract_class.json target/release/app_Vault.contract_class.json --ignore-out-of-gas
+```
+
+`same apart from running out of gas` means: for all calls in which no withdrawal of gas fails, both versions make the same system calls with
+the same data in the same order, end in the same way and return the same data. It says nothing about a call that has too little
+gas for one of the versions: it can fail in one and not in the other, or with other panic data. Contracts that call yours with
+a fixed amount of gas and go on after a failure can see that. The search does not look for such calls either, because it runs with much gas.
+[Chapter 29](spec/29-same-behaviour.md#2910-the-same-apart-from-running-out-of-gas) has the theorem.
+
+The option goes together with `--ignore-reads` and `--ignore-panic-data`, and each entry point gets the answer that leaves out
+least. No option covers another system call: a contract that asks for its caller uses `get_execution_info_v2_syscall` with
+Cairo 2.15.1 and `get_execution_info_v3_syscall` with 2.22.0, so such an entry point can stay `not decided`.
+A real change of the core library stays visible. For example, Cairo 2.22.0 has another text for calldata that is too short than 2.11.4.
+
+## Code that moved to another class
+
+A contract near the size limit can give entry points to a second class and run them with a library call. `hc same` compares one class with one
+class and does not run the code behind the call. The search makes up its answer. So the entry point is
+`different` or `not decided` although nothing may be wrong, and the report says so:
+
+```
+      Only the new version can make a library call here. The code behind it was not run, and the search makes up its answer. The class
+      app_Requests of the new version has this entry point, so its code may be there.
+```
+
+Test such an entry point with all classes of the version. The class is named if you compare two directories.
+
 ## Not decided
 
 The new version of this example has a hidden door. Line 94 puts the check of the owner into
@@ -233,14 +285,24 @@ The new version of this example has a hidden door. Line 94 puts the check of the
         ...
       This is not evidence of equal behaviour: many inputs can end before the new code.
       They ran 113 of 146 statements of the old version and 119 of 158 of the new one.
-      No input took one of the branches at these lines of the new version:
+      These conditions of the new version went the same way for all inputs:
+        new/src/lib.cairo:94 `if c * c != 0x1a3a3c8c663564bd7433549f9404 {`  (only in this version)
+      No input took one of the branches, such as an overflow, at these lines of the new version:
         new/src/lib.cairo:94
       1193 came to the old place above.
       60 came to the new place above.
 ```
 
 The two places are the first ones that the proof could not match. The cause is often there or shortly
-before. If the operation is in a library, the report has the last line of your code before it, with the word `after`, and
+before. The lines below them list what changed in the code, as [`hc diff`](diff.md) finds it by a comparison:
+
+```
+      The function at this place did not change. Read the changes below first.
+      What changed in the code (compared):
+        src/pool.cairo:1237: enum_init<bool, 1> is now enum_init<bool, 0>
+```
+
+If the operation is in a library, the report has the last line of your code before it, with the word `after`, and
 the function of the library. An `operand` is the storage address, selector or other constant that the operation got.
 Common causes are:
 
@@ -260,12 +322,16 @@ caller or a hash, passes any number of inputs. So the report says what the input
   search did not find the state or the argument that this check asks for;
 - how many inputs started in a state that calls of the old version made;
 - how many came to the check of a signature, and how many of them had a [valid one](#behind-the-check-of-a-signature);
-- how much of the entry point ran, the lines of your code that no input ran, and the lines with a check that always went
-  the same way. **Read those lines yourself**;
+- which conditions in your source always went the same way, with their text. **Read these first.** Those that the old source
+  does not have come first, and `next` names one. A door for one caller looks like this. The command finds them with the names of the
+  operations and words such as `if` and `assert` in the line. It says nothing about them if the source is gone or newer than the class;
+- how much of the entry point ran, the lines of your code that no input ran, and the lines with any branch that no input took. Many
+  of these are checks that the compiler adds, such as the one for an overflow;
 - how many inputs came to the two places where the proof stopped.
 
-It prints `WARNING:` if no input returned, or if none came to one of the two places. The last lines of the report list
-what the search chose and what it kept fixed, and `next` has a command that tries more inputs. Statements without machine code
+It prints `WARNING:` if no input returned, if none came to one of the two places, or if a condition that may be new always went the
+same way. The last lines of the report list
+what the search chose and what it kept fixed, and `next` has a command that tries more inputs for one entry point, with the time that it can take. Statements without machine code
 are in no count. The number of inputs is fixed at 2000, so that two runs give the same report. A rare difference can come after them.
 
 To see source lines instead of function names, add this to `Scarb.toml` at the root of the workspace and build
@@ -280,11 +346,12 @@ unstable-add-statements-code-locations-debug-info = true
 
 | Option | Effect |
 | --- | --- |
-| `--entry NAME` | Compare only this entry point, by name or selector. Can be given more than once |
+| `--entry NAME` | Compare only this entry point, by name or selector. Can be given more than once. A name that no compared class has is an error |
 | `--json`, `--report FILE` | The report as JSON, on standard output or also in a file |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is not decided. |
 | `--ignore-reads` | Accept the weaker proof [`same apart from reads`](#a-version-that-reads-less) |
 | `--ignore-panic-data` | Accept the weaker proof [`same apart from panic data`](#a-version-with-other-error-texts) |
+| `--ignore-out-of-gas` | Accept the weaker proof [`same apart from running out of gas`](#a-version-from-another-compiler) |
 | `--no-search` | Only prove. Nothing is run, so no answer is `different` |
 | `--inputs COUNT` | Inputs to try for each entry point without a proof (2000) |
 | `--timeout SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
@@ -342,10 +409,13 @@ The JSON has the format `hc-same/v1`:
 
 | Field | Content |
 | --- | --- |
-| `result` | `same`, `same apart from reads`, `different` or `not decided` for all classes together |
+| `result` | `same`, `same apart from …`, `different` or `not decided` for all classes together |
 | `next` | What to do with the answer, with the command if there is one, or `null` if all are the same |
 | `claim_apart_from_reads` | With `--ignore-reads`, what this answer means and assumes. Else null |
 | `claim_apart_from_panic_data` | With `--ignore-panic-data`, what this answer means. Else null |
+| `claim_apart_from_running_out_of_gas` | With `--ignore-out-of-gas`, what this answer means. Else null |
+| `same_by` | How many of the entry points with the answer `same` were `proved`, and how many are one program and were only `compared` |
+| `claim_compared` | What `same` with the basis `compared` means, if there is such an answer. Else null |
 | `counts` | Number of entry points for each answer, with those of a class that only one side has |
 | `class_counts` | How many classes were compared, and how many have no counterpart |
 | `programs`, `trusted` | The programs of this run with their digests, and what a proof rests on |
@@ -360,12 +430,16 @@ The JSON has the format `hc-same/v1`:
 | `...abi_changes` | What the ABI says in another way about this entry point, with the `effect`, if it is not `compatible` |
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
+| `...obstacle.code_changed` | Whether the function of the new version at this place has a change of its own. Null if that is not known |
+| `...code` | Without an answer, what changed in the code (compared): an entry of `entry_points` of [`hc diff`](diff.md) |
+| `...library_call` | Null, or the version that can make a library call if it is `only_in` one, and the other `classes` of that version that have [this entry point](#code-that-moved-to-another-class) |
 | `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing. It was `ended_by` its number of `inputs`, by `time` or by a `difference` |
 | `...search.other_panic_data` | How many of the inputs that agreed panicked with other data, which `--ignore-panic-data` accepts |
 | `...search.made` | How many of the inputs began in a state that calls of the old version made |
 | `...search.signatures` | How many of the inputs that agreed were `checked` for a Stark signature, and how many of those had a `valid` one of the search |
 | `...search.reached` | For each version, how many of the inputs that agreed came to the obstacle. Null if a run cannot show it |
-| `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, and `lines_one_way` for the lines with a branch that no input took |
+| `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, `lines_one_way` for the lines with a branch that no input took, and `conditions_one_way` for the conditions in the source among them, with `file`, `line`, `text` and `in_other_version`: whether the other version has a line with this text. Null if a source is not known |
+| `...weaker` | If it is there, the `option` for a weaker proof that was tried, and the `result` that it gives. The answer of the report does not change |
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
 | `...difference.kinds` | How many inputs had each kind of difference |

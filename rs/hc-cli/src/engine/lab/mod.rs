@@ -9,6 +9,7 @@
 //! `proved` is a verdict of `hc-check` or of Lean for all inputs, `measured` comes from runs of the
 //! pinned compiler's code, `estimated` from solved prices, and `reported` from the text of the programs.
 
+mod aim;
 mod fragment;
 mod mine;
 mod proof;
@@ -21,6 +22,7 @@ use std::process::{Command, ExitCode};
 use std::time::Instant;
 
 use anyhow::{Context, Result, bail, ensure};
+use num_bigint::BigInt;
 use serde_json::{Value, json};
 
 use super::certificate;
@@ -36,7 +38,9 @@ use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem;
 use crate::report::{self, Basis, Sink, say};
 use crate::scratch::Scratch;
+use crate::smt::{Answer, Solver};
 use crate::tool;
+use aim::Aim;
 use fragment::{Fragment, Sample};
 
 #[derive(Debug, clap::Args)]
@@ -68,9 +72,16 @@ pub(crate) struct Options {
     /// it gets the start of one.
     #[arg(long, value_name = "FILE", requires = "lean")]
     proof: Option<PathBuf>,
+    /// An SMT solver, such as z3. It looks for an input on which the rule is wrong.
+    ///
+    /// The command writes the question for each kind of use, and the VM runs what the solver finds. That
+    /// there is no such input is the word of the solver, and no proof.
+    #[arg(long, value_name = "NAME", conflicts_with = "mine")]
+    solver: Option<PathBuf>,
     /// Exit with 0 and not with 3 if something is unknown. The report still names it.
     ///
-    /// A rule is unknown if no run tested it.
+    /// A rule is unknown if no run came to the operation that it replaces, or if no run took one of the
+    /// branches of `find` and nothing says that none can.
     #[arg(long)]
     allow_unknown: bool,
     /// Print the full report as JSON.
@@ -300,11 +311,76 @@ struct Shape {
 /// What a kind of use does by itself.
 struct Verdict {
     notes: Notes,
-    /// The least and the most gas that a run saves.
+    /// The least and the most gas that a run saves which gets to the lines of `find`.
     saves: Option<(i64, i64)>,
+    /// All inputs, and those that get there.
+    inputs: [usize; 2],
     wrong: bool,
     dearer: bool,
     proved: bool,
+    /// Branches of the last line that no run took.
+    unseen: Vec<usize>,
+    /// What an SMT solver said.
+    solver: Asked,
+}
+
+impl Verdict {
+    /// No run took one of the branches, and neither the checker nor a solver says anything about it.
+    fn untested(&self) -> bool {
+        let covered = self.proved || matches!(self.solver, Asked::Right);
+        !self.unseen.is_empty() && !covered && !self.wrong && !self.dearer
+    }
+}
+
+/// The answer of an SMT solver about one kind of use.
+enum Asked {
+    /// The user named none.
+    Nobody,
+    /// It says that the rule is right.
+    Right,
+    /// It found this input.
+    Wrong(Vec<BigInt>),
+    /// It has no answer, or the rule has no form as a question.
+    Open(String),
+}
+
+impl Asked {
+    fn json(&self) -> Value {
+        match self {
+            Self::Nobody => Value::Null,
+            Self::Right => json!({"answer": "no input makes the rule wrong"}),
+            Self::Wrong(input) => {
+                let input: Vec<_> = input.iter().map(ToString::to_string).collect();
+                json!({"answer": "an input makes the rule wrong", "input": input})
+            }
+            Self::Open(why) => json!({"answer": null, "why": why}),
+        }
+    }
+}
+
+/// Ask the solver for an input on which the rule is wrong.
+fn asked(
+    rule: &Rule,
+    (of, types): (&Use, &Types),
+    alone: &Fragment,
+    solver: Option<&Path>,
+    scratch: &Scratch,
+) -> Result<Asked> {
+    let Some(program) = solver else { return Ok(Asked::Nobody) };
+    let question = match pattern::question(rule, of, types, &alone.arguments) {
+        Ok(question) => question,
+        Err(why) => return Ok(Asked::Open(format!("{why:#}"))),
+    };
+    let names: Vec<_> = (0..alone.arguments.len()).map(|i| format!("x{i}")).collect();
+    let solver = Solver { program, dir: scratch.path("") };
+    Ok(match solver.ask(&question, &names)? {
+        Answer::Nothing => Asked::Right,
+        Answer::Open(why) => Asked::Open(why),
+        Answer::Found(all) => {
+            let value = |name| all.get(name).cloned().context("the solver left out a number");
+            Asked::Wrong(names.iter().map(value).collect::<Result<_>>()?)
+        }
+    })
 }
 
 /// The files of a use by itself.
@@ -324,7 +400,7 @@ impl Files<'_> {
 }
 
 /// The gas of the runs on each branch, for a reader.
-fn paths(samples: &[Sample]) -> Vec<String> {
+fn paths(samples: &[&Sample]) -> Vec<String> {
     let mut by: BTreeMap<(&str, i64, i64), usize> = BTreeMap::new();
     for s in samples {
         let way = s.old.values.first().map_or("", String::as_str);
@@ -413,13 +489,21 @@ fn needs(rule: &Rule, of: &Use, files: [&Path; 2], notes: &mut Notes) -> Result<
 }
 
 /// Look at one kind of use by itself.
-fn judge(rule: &Rule, (doc, types): (&Value, &Types), of: &Use) -> Result<Verdict> {
+fn judge(
+    rule: &Rule,
+    (doc, types): (&Value, &Types),
+    of: &Use,
+    solver: Option<&Path>,
+) -> Result<Verdict> {
     let mut v = Verdict {
         notes: Notes::default(),
         saves: None,
+        inputs: [0, 0],
         wrong: false,
         dearer: false,
         proved: false,
+        unseen: vec![],
+        solver: Asked::Nobody,
     };
     let alone = match fragment::build(doc, types, of) {
         Ok(alone) => alone,
@@ -448,10 +532,16 @@ fn judge(rule: &Rule, (doc, types): (&Value, &Types), of: &Use) -> Result<Verdic
     }
     let scratch = Scratch::new(&std::env::temp_dir().canonicalize()?)?;
     let files = Files(&scratch);
+    v.solver = asked(rule, (of, types), &alone, solver, &scratch)?;
+    let aim = Aim { of, types, arguments: &alone.arguments };
+    let found = match &v.solver {
+        Asked::Wrong(input) => Some(input.clone()),
+        _ => None,
+    };
     let ran = || -> Result<_> {
         let [old, before] = files.write("old", &alone.doc, &entries)?;
         let [new, after] = files.write("new", &new, &moved)?;
-        let samples = alone.compare(types, [&old, &new])?;
+        let samples = alone.compare(&aim, [&old, &new], found)?;
         Ok(([old, new], [before, after], samples))
     };
     let (programs, [before, after], samples) = match ran() {
@@ -462,7 +552,13 @@ fn judge(rule: &Rule, (doc, types): (&Value, &Types), of: &Use) -> Result<Verdic
         }
     };
     let programs = [programs[0].as_path(), programs[1].as_path()];
+    let name = &of.steps.last().context("an empty use")?.info.name;
+    let same = samples.iter().all(|s| match (aim.walk(&s.input), alone.end(&s.old)) {
+        (Some(walk), end) => walk.end == end,
+        (None, _) => true,
+    });
     report(&mut v, &alone, types, programs, samples)?;
+    word(&mut v, solver, same);
     match certificate::improves(programs, [&before, &after])? {
         None => {
             ensure!(
@@ -474,12 +570,63 @@ fn judge(rule: &Rule, (doc, types): (&Value, &Types), of: &Use) -> Result<Verdic
         }
         Some(why) => {
             v.notes.say("refused", format!("by the checker: {why}"));
+            if !v.wrong && v.saves.is_some() {
+                unseen(&mut v, rule, name);
+            }
             if !v.wrong && !v.dearer {
                 needs(rule, of, programs, &mut v.notes)?;
             }
         }
     }
     Ok(v)
+}
+
+/// What the solver says about the rule, next to the runs. `same` says that the runs took the branches of
+/// the table from which the question is.
+fn word(v: &mut Verdict, solver: Option<&Path>, same: bool) {
+    let Some(program) = solver else { return };
+    let name = Solver { program, dir: PathBuf::new() }.name();
+    if !same {
+        v.solver = Asked::Open("its question does not describe the operations as they run".into());
+    }
+    match &v.solver {
+        Asked::Nobody => {}
+        Asked::Right => v.notes.add(
+            Basis::Reported,
+            format!(
+                "{name} says that no numbers of these types make the rule wrong. Nothing here checks \
+                 that answer, and it says nothing about gas"
+            ),
+        ),
+        Asked::Wrong(_) if v.wrong => {
+            v.notes.add(Basis::Measured, format!("{name} found an input too, and it is among these runs"));
+        }
+        Asked::Wrong(_) => {
+            let why = "its input does not show a mistake on the VM, so the question is not right";
+            v.notes.say("open", format!("no answer from {name}: {why}"));
+            v.solver = Asked::Open(why.into());
+        }
+        Asked::Open(why) => v.notes.say("open", format!("no answer from {name}: {why}")),
+    }
+}
+
+/// Say which branches of the replaced operation no run took, so that nothing tested the rule there.
+fn unseen(v: &mut Verdict, rule: &Rule, name: &str) {
+    if v.unseen.is_empty() {
+        return;
+    }
+    let all: Vec<_> = v.unseen.iter().map(ToString::to_string).collect();
+    let all = format!("branch {}", all.join(" or "));
+    let excluded = rule.takes().is_some_and(|b| !v.unseen.contains(&b));
+    let why = if matches!(v.solver, Asked::Right) {
+        "The word of the solver covers it"
+    } else if excluded {
+        "The rule says that none can, and these runs do not show that. One that does would be a \
+         counterexample"
+    } else {
+        "These runs say nothing about the rule there"
+    };
+    v.notes.say("open", format!("no run took {all} of {name}. {why}"));
 }
 
 /// What the runs show, with the smallest input that speaks against the rule.
@@ -491,18 +638,34 @@ fn report(
     samples: Vec<Sample>,
 ) -> Result<()> {
     let total = count(samples.len(), "input");
-    let saved = |s: &Sample| s.old.gas - s.new.gas;
-    let all = samples.iter().map(saved);
-    v.saves = all.clone().min().zip(all.max());
-    let ways = paths(&samples);
     let wrong = |s: &Sample| s.old.values != s.new.values;
     let dearer = |s: &Sample| s.new.gas > s.old.gas;
     let bad = samples.iter().filter(|s| wrong(s)).count();
     v.wrong = bad > 0;
     v.dearer = !v.wrong && samples.iter().any(dearer);
-    if !v.wrong {
-        v.notes.add(Basis::Measured, format!("equal results on {total}"));
-        for way in ways {
+    // The other runs end before the lines of `find`, so they do not speak for the rule.
+    let reached: Vec<&Sample> = samples.iter().filter(|s| alone.end(&s.old).is_some()).collect();
+    let ends: BTreeSet<_> = reached.iter().filter_map(|s| alone.end(&s.old)).collect();
+    v.unseen = (0..alone.branches).filter(|b| !ends.contains(b)).collect();
+    v.inputs = [samples.len(), reached.len()];
+    let saved = |s: &&Sample| s.old.gas - s.new.gas;
+    let all = reached.iter().map(saved);
+    v.saves = all.clone().min().zip(all.max());
+    if reached.is_empty() {
+        v.notes.say(
+            "not run",
+            format!(
+                "none of {total} gets past the lines of `given` to those of `find`, so no run tested the \
+                 rule. The conditions can be rare, or impossible together"
+            ),
+        );
+    } else if reached.len() < samples.len() {
+        let text = format!("{} of {total} get to the lines of `find`", reached.len());
+        v.notes.add(Basis::Measured, text);
+    }
+    if !v.wrong && !reached.is_empty() {
+        v.notes.add(Basis::Measured, format!("equal results on {}", count(reached.len(), "input")));
+        for way in paths(&reached) {
             v.notes.add(Basis::Measured, way);
         }
     }
@@ -601,8 +764,9 @@ fn gas(report: &Value) -> Result<[i64; 2]> {
     Ok([of(0)?, of(1)?])
 }
 
-/// Try all uses in one program together, alone and with the other rules.
-fn whole(text: &Rule, rule: &Contract, program: &Program) -> Result<Notes> {
+/// Try all uses in one program together, alone and with the other rules. `told` gets the progress, since each
+/// of the three steps can take minutes.
+fn whole(text: &Rule, rule: &Contract, program: &Program, told: &dyn Fn(String)) -> Result<Notes> {
     let mut notes = Notes::default();
     if program.entries.is_empty() {
         notes.say(
@@ -614,6 +778,7 @@ fn whole(text: &Rule, rule: &Contract, program: &Program) -> Result<Notes> {
     }
     let dir = std::env::temp_dir().join(format!("hc-rule-{}", std::process::id()));
     let mut store = Store::open(&dir, false)?;
+    told("step 1 of 3, the checker on all uses of this rule alone".into());
     let trial = contract::trial(&mut store, rule, &program.bytes, &program.entries, program.open)?;
     drop(store);
     let offered = trial.kept.len() + trial.refused.len();
@@ -675,7 +840,13 @@ fn whole(text: &Rule, rule: &Contract, program: &Program) -> Result<Notes> {
     } else {
         vec![*rule]
     };
+    told(format!(
+        "{} of {} accepted. Step 2 of 3, the optimizer with the other rules",
+        trial.kept.len(),
+        count(offered, "use")
+    ));
     let without = optimized(program, Some(&others), &[])?;
+    told("step 3 of 3, the optimizer with all rules".into());
     let with = optimized(program, Some(&all), &extra)?;
     let ([start, b], [_, c]) = (gas(&without)?, gas(&with)?);
     notes.add(
@@ -711,7 +882,8 @@ fn chosen(options: &Options) -> Result<Vec<Rule>> {
 const BAD: &str =
     "correct the rule with the smallest input that is wrong or dearer, or exclude it with `when`";
 const REFUSED: &str = "finish the proof. `lake env lean` with the file of --proof, in the directory of --lean, shows what is left";
-const UNTESTED: &str = "read after `not run` why nothing was tested, or name a program with a use of the rule with --on";
+const UNTESTED: &str = "read after `not run` and `open` what no run tested. A program with a use of the rule (--on), a \
+                        proof (--lean) or an SMT solver (--solver) can decide it";
 
 /// Kinds of use with their verdicts.
 #[derive(Default)]
@@ -719,7 +891,11 @@ struct Kinds {
     rows: Vec<Value>,
     /// How many ran, before and after the rewrite.
     ran: usize,
+    /// How many the checker accepts. A proof needs no run.
+    proved: usize,
     bad: bool,
+    /// No run took one of the branches, and neither the checker nor a solver excludes it.
+    unseen: bool,
     /// The least and the most that the recorded calls save, and the runs that have no answer.
     saves: (i128, i128),
     open: u64,
@@ -738,11 +914,14 @@ impl Kinds {
         rule: &Rule,
         program: (&Value, &Types),
         (shape, made): (&Shape, bool),
+        solver: Option<&Path>,
     ) -> Result<()> {
         say(format!("\n  {}", shape.lines.join("\n  ")));
-        let mut v = judge(rule, program, &shape.first.1)?;
+        let mut v = judge(rule, program, &shape.first.1, solver)?;
         self.bad |= v.wrong || v.dearer;
+        self.unseen |= v.untested();
         self.ran += usize::from(v.saves.is_some());
+        self.proved += usize::from(v.proved);
         let places = if made {
             "no program has it. It is made from the text of the rule".to_owned()
         } else {
@@ -758,14 +937,15 @@ impl Kinds {
         v.notes.print("    ");
         self.rows.push(json!({
             "lines": shape.lines, "uses": shape.uses, "programs": shape.programs.len(),
-            "runs": shape.runs, "saves": v.saves, "proved": v.proved, "wrong": v.wrong,
-            "dearer": v.dearer, "made_from_text": made, "notes": v.notes.json(),
+            "runs": shape.runs, "inputs": v.inputs[0], "reached": v.inputs[1], "saves": v.saves,
+            "proved": v.proved, "wrong": v.wrong, "dearer": v.dearer, "branches_not_run": v.unseen,
+            "solver": v.solver.json(), "made_from_text": made, "notes": v.notes.json(),
         }));
         Ok(())
     }
 
     /// Make uses for a rule that no program has a use of.
-    fn sketch(&mut self, rule: &Rule, top: usize) -> Result<()> {
+    fn sketch(&mut self, rule: &Rule, top: usize, solver: Option<&Path>) -> Result<()> {
         say("\nkinds of use, made from the text of the rule");
         let matches = |s: &pattern::Sketch| {
             let alone = fragment::build(&s.doc, &s.types, &s.of)?;
@@ -781,7 +961,7 @@ impl Kinds {
                     let lines = fragment::text(&types, &of);
                     let programs = BTreeSet::new();
                     let shape = Shape { lines, uses: 0, programs, runs: 0, first: (0, of) };
-                    self.add(rule, (&doc, &types), (&shape, true))?;
+                    self.add(rule, (&doc, &types), (&shape, true), solver)?;
                 }
             }
             Err(why) => {
@@ -849,6 +1029,13 @@ enum Trial {
     Bad,
 }
 
+fn introduce(rule: &Rule) {
+    say(format!("rule {}", rule.name));
+    for line in rule.says.lines() {
+        say(format!("  {line}"));
+    }
+}
+
 /// Try one rule. `save` gets the report after the
 /// kinds of use and after each whole program.
 fn attempt(
@@ -860,10 +1047,7 @@ fn attempt(
     let start = Instant::now();
     let told =
         |what: String| eprintln!("[{:>4} s] {}: {what}", start.elapsed().as_secs(), rule.name);
-    say(format!("rule {}", rule.name));
-    for line in rule.says.lines() {
-        say(format!("  {line}"));
-    }
+    introduce(rule);
     told(format!("looking for uses in {}", count(all.len(), "program")));
     let found = survey(rule, all);
     let uses: usize = found.programs.values().map(|p| p.0).sum();
@@ -880,27 +1064,29 @@ fn attempt(
         ));
     } else {
         told("making uses from the text".into());
-        kinds.sketch(rule, options.limit)?;
+        kinds.sketch(rule, options.limit, options.solver.as_deref())?;
     }
     for (i, shape) in found.shapes.iter().take(options.limit).enumerate() {
         told(format!("kind of use {} of {shown}", i + 1));
         let program = all[shape.first.0].read()?;
-        kinds.add(rule, (&program.doc, &program.types), (shape, false))?;
+        let program = (&program.doc, &program.types);
+        kinds.add(rule, program, (shape, false), options.solver.as_deref())?;
     }
     let recorded = kinds.recorded(runs);
     if !recorded.0.is_empty() {
         say("\nrecorded calls");
         recorded.print("  ");
     }
-    if kinds.ran == 0 {
+    if kinds.ran + kinds.proved == 0 {
         say("\nNothing was tested, so nothing speaks for this rule or against it.");
     }
-    let mut refused = false;
+    let (mut refused, mut proved) = (false, false);
     let proof = match &options.lean {
         Some(spec) => {
             told("asking Lean".into());
-            let proof = proof::prove(rule, spec, options.proof.as_deref())?;
+            let proof = proof::prove(rule, spec, options.proof.as_deref(), kinds.ran > 0)?;
             refused = proof.refused;
+            proved = proof.entry.is_some();
             say("\nproof");
             proof.notes.print("  ");
             // The checker has the equation if it accepts every kind that ran.
@@ -920,7 +1106,8 @@ fn attempt(
         "programs_with_uses": found.programs.len(),
         "functions": found.programs.values().map(|p| p.1.len()).sum::<usize>(), "runs": runs,
         "recorded_calls": found.calls, "places": places.json(), "kinds": kinds.rows,
-        "tested": kinds.ran > 0, "proof": proof, "recorded": recorded.json(),
+        "tested": kinds.ran + kinds.proved > 0,
+        "every_branch_known": kinds.ran + kinds.proved > 0 && !kinds.unseen, "proof": proof, "recorded": recorded.json(),
         "whole_programs": [], "complete": order.is_empty(),
     });
     save(&report)?;
@@ -935,11 +1122,12 @@ fn attempt(
     for (n, (&i, _)) in order.into_iter().enumerate() {
         told(format!("whole program {} of {last}, {}", n + 1, all[i].name));
         say(format!("\nprogram {}", all[i].name));
-        let notes = all[i].read().and_then(|p| whole(rule, &row, &p)).unwrap_or_else(|why| {
-            let mut notes = Notes::default();
-            notes.say("not run", format!("{why:#}"));
-            notes
-        });
+        let notes =
+            all[i].read().and_then(|p| whole(rule, &row, &p, &told)).unwrap_or_else(|why| {
+                let mut notes = Notes::default();
+                notes.say("not run", format!("{why:#}"));
+                notes
+            });
         notes.print("  ");
         if let Some(wholes) = report["whole_programs"].as_array_mut() {
             wholes.push(json!({"program": all[i].name, "notes": notes.json()}));
@@ -948,10 +1136,12 @@ fn attempt(
         save(&report)?;
     }
     told("done".into());
-    Ok(match kinds.ran {
+    Ok(match kinds.ran + kinds.proved {
         _ if kinds.bad => Trial::Bad,
         _ if refused => Trial::Refused,
         0 => Trial::Untested,
+        // An equation covers all inputs.
+        _ if kinds.unseen && !proved => Trial::Untested,
         _ => Trial::Fine,
     })
 }

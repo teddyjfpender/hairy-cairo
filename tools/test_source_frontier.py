@@ -32,8 +32,8 @@ WITNESSES = {
     "for": "fn f() -> u8 {\n    let mut s = 0;\n    for i in 0..3_u8 {\n        s += i;\n    }\n    s\n}\n",
     "snapshots": "fn f(x: @u8) -> u8 {\n    *x\n}\n",
     "moves": "#[derive(Drop)]\nstruct S {\n    a: u8,\n}\nfn f(x: u8) -> u8 {\n    x\n}\n",
-    "u256": "fn f(x: u256) -> u256 {\n    x + 1\n}\n",
-    "u512": "use core::integer::u512;\nfn f(x: u8) -> u8 {\n    x\n}\n",
+    "u256": "fn f(x: u256, y: NonZero<u256>) -> (u256, u256) {\n    core::integer::u256_safe_div_rem(x, y)\n}\n",
+    "u512": "use core::integer::u512_safe_divmod_by_u256;\nfn f(x: u8) -> u8 {\n    x\n}\n",
     "consts": "const A: u8 = 1;\nfn f() -> u8 {\n    1\n}\n",
     "modules": "mod m {\n    fn g() -> u8 {\n        1\n    }\n}\nfn f() -> u8 {\n    1\n}\n",
     "aliases": "type A = u8;\nfn f(x: A) -> u8 {\n    x\n}\n",
@@ -46,7 +46,7 @@ WITNESSES = {
     "extern": "extern fn g(x: u8) -> u8 nopanic;\nfn f(x: u8) -> u8 {\n    x\n}\n",
     "strings": "fn f(x: u8) -> u8 {\n    assert!(x != 0, \"zero\");\n    x\n}\n",
     "options": "fn f(x: Result<u8, u8>) -> u8 {\n    x.unwrap_or(1)\n}\n",
-    "integers": "use core::num::traits::Sqrt;\nfn f(x: u16) -> u8 {\n    x.sqrt()\n}\n",
+    "integers": "use core::num::traits::CheckedAdd;\nfn f(x: u8) -> Option<u8> {\n    x.checked_add(1)\n}\n",
     "bounded": "fn f(x: core::internal::bounded_int::BoundedInt<0, 3>) -> u8 {\n    1\n}\n",
     "gas": "fn f() -> u128 {\n    core::testing::get_available_gas()\n}\n",
     "boxes": "fn f(x: Box<u8>) -> u8 {\n    x.unbox()\n}\n",
@@ -68,16 +68,21 @@ TAKEN = {
     "panic": "fn f(x: u8) -> u8 {\n    if x == 0 {\n        panic(array!['zero', 1]);\n    }\n    x\n}\n",
     "felt division": "fn f(x: felt252, y: NonZero<felt252>) -> felt252 {\n    core::felt252_div(x, y)\n}\n",
     "traits": "use core::num::traits::WideMul;\nfn f(x: u8) -> u16 {\n    x.wide_mul(x)\n}\n",
+    "wide": "use core::integer::{u512, u512_safe_div_rem_by_u256};\nuse core::num::traits::{Sqrt, WideMul};\n"
+            "fn g(x: u512) -> u128 {\n    x.limb0\n}\nfn f(x: u256, n: NonZero<u256>) -> u128 {\n"
+            "    let (q, r) = u512_safe_div_rem_by_u256((x + 1_u256).wide_mul(x), n);\n"
+            "    let u256 { low, high: _ } = r;\n    g(q) / 2 + low.wide_mul(low).sqrt()\n}\n",
+    "felt division": "fn f(x: felt252, y: NonZero<felt252>) -> felt252 {\n    core::felt252_div(x, y)\n}\n",
     "ref": "fn g(ref x: u8) {\n    x += 1;\n}\nfn f(x: u8) -> u8 {\n    let mut y = x;\n    g(ref y);\n    y\n}\n",
 }
 # The first refusal of the reader, and the piece that it belongs to.
 FIRST = [
     (r"`for` in", "for"), (r"`extern`", "extern"), (r"explicit type arguments", "generics"), (r"string in double", "strings"),
-    (r"type `u256`", "u256"), (r"snapshot", "snapshots"), (r"fixed-size", "fixed-arrays"), (r"closure", "closures"),
+    (r"snapshot", "snapshots"), (r"fixed-size", "fixed-arrays"), (r"closure", "closures"),
     (r"`trait`", "traits"), (r"`const`", "consts"), (r"bytes31", "strings"), (r"Felt252Dict", "dictionaries"),
     (r"core::ec::", "curves"), (r"traits::Sqrt", "integers"), (r"u512", "u512"),
     (r"u256_inv_mod", "u256"), (r"get_available_gas", "gas"), (r"testing::set", "testing"), (r"StorageAddress", "syscalls"),
-    (r"pedersen|poseidon|HashState", "hashes"),
+    (r"pedersen|poseidon|HashState|core::keccak", "hashes"),
 ]
 
 
@@ -173,15 +178,16 @@ class Record(unittest.TestCase):
         self.assertEqual(frontier.RECORD.read_text(), frontier.encoded(RECORD))
 
     def test_no_counter(self):
-        """If the program has no gas counter and the checker accepts both halves, it has the claim in both gas modes."""
-        done, seen = frontier.general_claims(CLAIMS), 0
+        """If a program has no gas counter and the checker accepts both halves, it has the claim. The two gas modes
+        can give different Sierra, also for a program without a counter, so each mode has its own answer."""
+        done, seen = frontier.general_claims(CLAIMS), {"with-gas": 0, "without-gas": 0}
         for name, found in RECORD["programs"].items():
-            step = found["with-gas"]
-            if not step["counter"] and step.get("follows", "why") is None and step["gates"]["typed"] is None:
-                seen += 1
-                for goal in ("with-gas", "without-gas"):
+            for goal in seen:
+                step = found["with-gas"] if found[goal] == "same" else found[goal]
+                if not step.get("counter", True) and step.get("follows", "why") is None and step.get("gates", {}).get("typed", "why") is None:
+                    seen[goal] += 1
                     self.assertIn(name, done[goal], goal)
-        self.assertTrue(seen)
+        self.assertTrue(all(seen.values()), seen)
 
     def test_page(self):
         text = frontier.PAGE.read_text(encoding="utf-8")
@@ -202,8 +208,8 @@ class Record(unittest.TestCase):
     def test_missing_reason(self):
         """A record with a reason taken away is wrong."""
         for name, change, message in (
-            ("amm_swap", lambda x: x["source"].clear(), "the reader and the walk differ"),
-            ("u256_divmod", lambda x: x.update(source={}, reader=None) or x["with-gas"].update(rule={}), "no claim and no reason"),
+            ("keccak_u256", lambda x: x["source"].clear(), "the reader and the walk differ"),
+            ("storage_roundtrip", lambda x: x.update(source={}, reader=None), "no claim and no reason"),
             ("loop_sum", lambda x: x["with-gas"].update(typing={"arrays": ["drop"]}), "the typing gate accepts"),
             ("u32_math", lambda x: x["with-gas"].update(advice={"advice": ["drop"]}), "the advice is complete"),
             ("bitwise_ops", lambda x: x["with-gas"].update(rule={}), "the step to Sierra says"),
@@ -288,7 +294,7 @@ class Reader(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "the reader says"):
                 self.found(WITNESSES["for"])
             with self.assertRaisesRegex(ValueError, "the reader refuses a part without a known reason"):
-                self.found(WITNESSES["for"] + "fn g(x: u256) -> u8 {\n    1\n}\n")
+                self.found(WITNESSES["for"] + "fn g(x: [u8; 2]) -> u8 {\n    1\n}\n")
         finally:
             cairo.File.on_ExprFor = before
 
