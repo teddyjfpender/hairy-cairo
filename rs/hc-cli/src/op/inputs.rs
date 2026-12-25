@@ -111,6 +111,22 @@ fn collect(
     Ok(())
 }
 
+/// That the felt `x` is one of the numbers from `lo` up to `up`, without `up`. A negative number is a value
+/// near the prime, so the values of `-5..0` end at the prime and not at 0.
+fn within(x: &str, [lo, up]: &[BigInt; 2]) -> Option<String> {
+    if up - lo >= *P {
+        return None;
+    }
+    let end = reduce(&(up - 1)) + 1;
+    let (low, high) = (format!("{} ≤ {x}", reduce(lo)), format!("{x} < {end}"));
+    Some(match (lo.is_negative(), up.is_positive()) {
+        (true, true) => format!("({high} ∨ {low})"),
+        _ if lo.is_zero() => format!("({high})"),
+        _ if end == *P => format!("({low})"),
+        _ => format!("({low} ∧ {high})"),
+    })
+}
+
 /// The values that the output cells of a branch can have, by their types.
 #[derive(Debug, Default)]
 pub(super) struct Outputs {
@@ -172,17 +188,7 @@ impl Outputs {
                 out.push(format!("({})", all.join(" ∨ ")));
                 continue;
             }
-            // A negative number is a value near the prime.
-            let [lo, up] = &cell.range;
-            let (low, high) = (format!("{} ≤ {x}", reduce(lo)), format!("{x} < {}", reduce(up)));
-            if up - lo >= *P {
-                continue;
-            }
-            out.push(match (lo.is_negative(), up.is_positive()) {
-                (true, true) => format!("({high} ∨ {low})"),
-                _ if lo.is_zero() => format!("({high})"),
-                _ => format!("({low} ∧ {high})"),
-            });
+            out.extend(within(&x, &cell.range));
         }
         for group in self.nonzero.iter().filter(|g| !g.iter().any(|i| owed.contains(i))) {
             let all: Vec<_> = group.iter().map(|i| format!("{} = 0", value(*i))).collect();
@@ -557,4 +563,21 @@ fn pick(cell: &Cell, edges: &[BigInt], before: &Input, r: &mut Random) -> BigInt
         _ => None,
     };
     value.unwrap_or_else(|| r.within(&cell.range))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{P, within};
+
+    #[test]
+    fn a_range_of_negative_numbers_ends_at_the_prime() {
+        let of = |lo: i32, up: i32| within("x", &[lo.into(), up.into()]);
+        let near = |n: i32| (&*P - n).to_string();
+        assert_eq!(of(0, 256), Some("(x < 256)".into()));
+        assert_eq!(of(3, 9), Some("(3 ≤ x ∧ x < 9)".into()));
+        assert_eq!(of(-5, 9), Some(format!("(x < 9 ∨ {} ≤ x)", near(5))));
+        assert_eq!(of(-5, 0), Some(format!("({} ≤ x)", near(5))));
+        assert_eq!(of(-5, -2), Some(format!("({} ≤ x ∧ x < {})", near(5), near(2))));
+        assert_eq!(within("x", &[0.into(), P.clone()]), None);
+    }
 }
