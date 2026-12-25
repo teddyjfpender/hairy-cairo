@@ -18,6 +18,7 @@ mod together;
 mod tree;
 mod types;
 mod what_if;
+mod wide;
 
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
@@ -31,7 +32,6 @@ use self::suggest::{Here, Skipped, Suggestion};
 use self::together::Together;
 use self::tree::Tree;
 use self::types::Types;
-use super::Verdict;
 use super::project::{Filter, Project};
 use crate::exit::ERROR;
 use crate::problem;
@@ -168,7 +168,7 @@ fn find(
             continue;
         }
         let here = Here { library, types, tree, function };
-        let found = flow::walk(library, tree, function);
+        let found = flow::walk(library, types, tree, function);
         for (more, refused) in [here.all(&found), rules::clones(&here)] {
             good.extend(more);
             skipped.extend(refused);
@@ -259,8 +259,10 @@ fn advise(options: &Options) -> Result<(Value, u8)> {
             (gas >= options.min_saving.max(1)).then_some((one, gas))
         })
         .collect();
-    let across = across::repeated(&costs, &project, &library, &trees, &editable);
-    skipped.extend(across.into_iter().filter(|(_, gas)| *gas >= options.min_saving.max(1)));
+    let mut notes = across::repeated(&costs, &project, &library, &trees, &editable);
+    let wanted = |file: usize, node| editable[file] && !in_tests(&trees[file], node);
+    notes.extend(wide::values(&costs, &project, &library, &types, &trees, wanted));
+    skipped.extend(notes.into_iter().filter(|(_, gas)| *gas >= options.min_saving.max(1)));
     let mut good = choose(&mut costs, &project, &trees, found, options.min_saving);
     let hidden = good.len().saturating_sub(options.limit);
     good.truncate(options.limit);
@@ -298,8 +300,7 @@ fn advise(options: &Options) -> Result<(Value, u8)> {
     if let Some(directory) = &options.patches {
         advised.write(directory)?;
     }
-    let unknown = calls.iter().any(|call| call.gas.is_err()) || !project.untraced.is_empty();
-    let verdict = if unknown || calls.is_empty() { Verdict::Unknown } else { Verdict::Complete };
+    let verdict = project.verdict(&calls);
     let report = advised.report(verdict, &base, table);
     Ok((report, verdict.code(options.allow_unknown)))
 }

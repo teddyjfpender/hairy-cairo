@@ -1,15 +1,20 @@
 //! What a call can do to storage, from the source text alone.
 //!
 //! Functions are found by name only, so the effect of a call is the union of all functions with
-//! that name in all files that were read. A name that no file declares and that is not in
-//! [`PLAIN`] can do anything. The rules of this file decide what `hc advise` calls safe, so every
+//! that name in all files that were read. A name that no file declares and that is neither in
+//! [`PLAIN`] nor in [`CORE`] can do anything. The rules of this file decide what `hc advise` calls safe, so every
 //! doubt goes to the side of "can write" and "can call out".
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::tree::{Node, Tree, View};
 
-/// Functions of the core library that neither touch storage nor call a contract.
+/// Functions of the core library without generic parameters that neither touch storage nor run other
+/// code. `tools/gen_core_pure.py` finds them in the source of the core library.
+const CORE: &str = include_str!("core_pure.txt");
+
+/// More functions of the core library, checked by hand. Most are generic: what they call from the
+/// project has a name that is known, or is a closure whose lines count for the caller.
 const PLAIN: &str = " into try_into unwrap expect unwrap_or unwrap_or_default unwrap_or_else is_some \
     is_none is_ok is_err ok_or ok err unwrap_err expect_err is_some_and is_none_or and_then map \
     map_err take replace is_zero is_non_zero zero one is_one len append append_span span at get \
@@ -447,7 +452,8 @@ impl Library {
             return effect.clone();
         }
         let constructor = name.starts_with(|c: char| c.is_ascii_uppercase());
-        if constructor || listed(PLAIN, name) || !self.by_name_missing(name) {
+        let core = CORE.lines().any(|line| line == name);
+        if constructor || core || listed(PLAIN, name) || !self.by_name_missing(name) {
             return Effect::default();
         }
         Effect::anything(format!("the code of {name} is not known"))
@@ -542,7 +548,7 @@ fn system(name: &str) -> Effect {
     }
 }
 
-fn is_interface(tree: &Tree, node: Node) -> bool {
+pub(super) fn is_interface(tree: &Tree, node: Node) -> bool {
     tree.child(node, "AttributeList")
         .is_some_and(|list| tree.tokens(list).contains("starknet::interface"))
 }
