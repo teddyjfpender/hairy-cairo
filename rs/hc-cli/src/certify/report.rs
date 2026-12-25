@@ -115,7 +115,7 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
         "warnings": warnings, "refusal": null,
         "functions": unit.program.functions.len(), "statements": unit.program.statements.len(),
         "entry_points": entries, "sources": unit.sources, "sha256": digests,
-        "compiled_class_hash": unit.compiled,
+        "compiled_class_hash": if proved.is_empty() { &Value::Null } else { &unit.compiled },
         "proved": proved, "assumptions": assumed,
         "checks": checks.iter().map(|c| check(c, trusted)).collect::<Vec<_>>(),
     })
