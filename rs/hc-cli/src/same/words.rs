@@ -104,7 +104,9 @@ impl Words {
             }
         }
         let effects = runs.into_iter().flat_map(|part| list(&part["effects"]));
-        for call in list(&difference["input"]["answers"]).chain(effects).chain(first) {
+        let before = list(&difference["input"]["calls"]).flat_map(|call| list(&call["answers"]));
+        for call in list(&difference["input"]["answers"]).chain(before).chain(effects).chain(first)
+        {
             if let Some(selector) = call["selector"].as_str()
                 && let Some(name) = self.word(selector)
             {
@@ -143,6 +145,8 @@ mod tests {
             words.variable("0x99", &place),
             Some("balances[selector!(\"MINTER\"), 0x7]".into())
         );
+        let asked = json!({ "calls": [{ "answers": [{ "selector": hash("owner") }] }] });
+        assert_eq!(words.names(&json!({ "input": asked }))[hash("owner")], "owner");
         // An address of a map without a name has none, even next to the hash of a word.
         let place = json!({ "root": "0x1", "keys": ["0x7"], "offset": "0x0" });
         assert_eq!(words.variable(&hash("owner"), &place), None);

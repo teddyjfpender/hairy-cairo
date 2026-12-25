@@ -200,7 +200,7 @@ impl<'a> Calls<'a> {
             );
             let answers = step.input.answers.iter().map(|(call, answer)| {
                 json!({ "kind": call.kind, "target": hex(&call.target), "selector": hex(&call.selector),
-                    "fails": answer.fails, "data": felts(&answer.data) })
+                    "calldata": felts(&call.calldata), "fails": answer.fails, "data": felts(&answer.data) })
             });
             let mut row = json!({ "kind": call.kind, "name": call.name, "selector": hex(&call.selector),
                 "arguments": args.collect::<Vec<_>>(), "answers": answers.collect::<Vec<_>>() });

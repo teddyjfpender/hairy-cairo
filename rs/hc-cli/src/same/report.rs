@@ -115,7 +115,7 @@ fn difference(out: &mut String, value: &Value) {
     }
     shown::details(out, value);
     if made {
-        before(out, &input["calls"]);
+        before(out, value);
     } else if list(&input["storage"]).next().is_some() {
         let _ = writeln!(
             out,
@@ -125,7 +125,8 @@ fn difference(out: &mut String, value: &Value) {
 }
 
 /// The calls that bring the contract into the state of an input.
-fn before(out: &mut String, calls: &Value) {
+fn before(out: &mut String, difference: &Value) {
+    let calls = &difference["input"]["calls"];
     if list(calls).next().is_none() {
         let _ = writeln!(out, "      This is the first call of a new contract.");
         return;
@@ -146,9 +147,8 @@ fn before(out: &mut String, calls: &Value) {
         );
         for answer in list(&call["answers"]) {
             let verb = if answer["fails"] == true { "fails with" } else { "returns" };
-            let (kind, target) = (text_of(&answer["kind"]), text_of(&answer["target"]));
-            let _ =
-                writeln!(out, "           {kind} of {target} {verb} {}", felts(&answer["data"]));
+            let call = shown::effect(difference, answer);
+            let _ = writeln!(out, "           {call} {verb} {}", felts(&answer["data"]));
         }
     }
 }
@@ -460,6 +460,18 @@ mod tests {
         assert_eq!(felts(&json!(["0x1", "0x656d707479"])), "0x1 0x656d707479 ('empty')");
         assert_eq!(felts(&json!([])), "nothing");
         assert_eq!(readable("0xca11"), None);
+    }
+
+    #[test]
+    fn a_call_that_makes_the_state_names_what_it_asked() {
+        let answer = json!({ "kind": "call", "target": "0x70", "selector": "0x5", "calldata": ["0x1"],
+            "fails": false, "data": ["0x9"] });
+        let call = json!({ "name": "deposit", "arguments": [], "caller": "0xca11",
+            "block_timestamp": "0x0", "answers": [answer] });
+        let mut out = String::new();
+        before(&mut out, &json!({ "input": { "calls": [call] }, "names": { "0x5": "price" } }));
+        assert!(out.contains("1. deposit(), caller 0xca11"), "{out}");
+        assert!(out.ends_with("           call of price(0x1) at 0x70 returns 0x9\n"), "{out}");
     }
 
     #[test]
