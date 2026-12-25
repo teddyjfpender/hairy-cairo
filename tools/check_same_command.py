@@ -563,6 +563,11 @@ def check_states(tools, base, pool):
         paths = tools.pack("state", common), tools.pack("state2", edited(new, edited(more, text)))
         _, rows = tools.report(*paths, expect=FINDING)
         require(rows["sum"]["result"] == "different", f"not found: {more}")
+    # A slot that has to hold one number, as an owner or a key does, is not a flag. All other values end alike.
+    door = ("    let second = small(5);", "    if load(8) == 'a door' {\n        store(9, 1);\n    }\n    let second = small(5);")
+    paths = tools.pack("state", edited([door])), tools.pack("state2", edited([]))
+    _, rows = tools.report(*paths, expect=FINDING)
+    require(rows["sum"]["result"] == "different", "a slot with one number is taken for a flag")
     both, new = MADE
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     report, rows = tools.report(*paths, expect=FINDING)
