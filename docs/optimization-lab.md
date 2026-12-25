@@ -176,7 +176,10 @@ branch.
 
 For a goal that is true, `--proof FILE` writes a Lean file with the statement. `lake env lean FILE` in
 `spec` shows what is left. Finish the proof there and run the same command again. Lean then checks that
-the file proves the equation of the rule, without other axioms. For example, this proves that dividing
+the file proves the equation of the rule, without other axioms. Use only a file that you wrote or
+have read: a Lean file can run code, and one that is made to deceive can be accepted without a proof.
+
+For example, this proves that dividing
 by `b` and then by `c` gives the same as in the other order:
 
 ```lean
