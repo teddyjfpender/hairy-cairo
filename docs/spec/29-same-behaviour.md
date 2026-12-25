@@ -199,7 +199,8 @@ obstacle says nothing about the change**, and the report has a warning then, as 
 
 **The answer `different`** needs an input on which both runs end and show something else: the returned data
 or the panic data, the changed storage, the events, messages, calls and other changes of state in their order, or the
-storage at the time of a call. A panic undoes everything but its data. The input is made simpler and then run
+storage at the time of a call or a deployment. A class replacement runs no code of another contract. So it counts at its place among
+these effects, but the storage at that moment does not. A panic undoes everything but its data. The input is made simpler and then run
 once more, with all answers fixed, before it is reported. These runs show nothing:
 
 - a run that runs out of gas, takes more than 1,000,000 steps or stops the machine;
@@ -299,13 +300,21 @@ and `tools/check_same_command.py` with contracts. The two weaker claims can be a
 make. The proof is about all others. [`hc facts`](../facts.md) uses it for the entry points of a class.
 
 **The claim.** [`Effects.never_asks`](../../checker/HairyCairoChecker/Effects.lean): if the checker accepts a list of
-names for a function, no run of the function makes a request with the selector of a name outside of the list. This holds for all
+names for a function, no run of the function makes a request with the selector of a name outside of the list, if no name in the
+list has the same selector. This holds for all
 arguments, all hosts, all prices and budgets, for honest and dishonest provers, and also for a run that has not ended. The
 meaning of Sierra is that of 29.2, where a read is a system call like all others. `asks_sound` is the same in
 the other direction: each request comes from a listed name.
 
-**The premise.** `Named`: a system call announces itself to the host with its own selector. The compiled code
-writes this selector as a constant, and [section 02](02-trust-base.md) is about the host that reads it.
+**The premises.** There are two:
+
+- `Named`: a system call announces itself to the host with its own selector. The compiled code
+  writes this selector as a constant, and [section 02](02-trust-base.md) is about the host that reads it.
+- `other`: no name in the list has the selector of the absent name. The checker does not test this. It is false inside one family:
+  the versions of `get_execution_info` all use one selector. So if one of them is in the list, the theorem says nothing about the others.
+  The kinds that `hc facts` prints have selectors of their own in Cairo 2.22.0. `call_contract`,
+  `library_call`, `deploy`, `replace_class`, `emit_event`, `send_message_to_l1`, `storage_read`, `storage_write` and `meta_tx_v0` are nine different ones. 
+  [`check_facts_command.py`](../../tools/check_facts_command.py) reads them from compiled code.
 
 **How it is checked.** The checker gets a set of statements from a search that is not trusted. It accepts the set if the
 first statement of the function is in it, if each statement in it leads only to statements in it, and if each system call in it is in

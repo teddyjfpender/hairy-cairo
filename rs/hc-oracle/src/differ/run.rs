@@ -426,7 +426,7 @@ pub(super) fn show_effect(effect: &Effect) -> Value {
         }
         Effect::Call(call, storage) => json!({ "kind": call.kind,
             "target": hex(&call.target), "selector": hex(&call.selector),
-            "calldata": felts(&call.calldata), "storage": pairs(storage.iter()) }),
+            "calldata": felts(&call.calldata), "storage": storage.as_ref().map(|storage| pairs(storage.iter())) }),
     }
 }
 

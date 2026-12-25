@@ -17,6 +17,9 @@ It compares class files, not sources. If a source next to a class file is newer,
 the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-its-source) says how, and what
 `--allow-stale` does.
 
+**Use it only on projects whose build you would run.** If a class file is older than its source, it builds the project again, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 ## The answers
 
 | Answer | Basis | Meaning |
@@ -138,7 +141,7 @@ reach. The report then says which lines no input ran.
 
 These things count as a difference: the returned data, the panic data, the storage after the call, the events,
 the messages to L1 and the calls in their order, and the storage at the time of a call, which the called
-contract can see.
+contract can see. The storage at the time of a class replacement does not count, because no other code runs then.
 
 ### Names of storage and entry points
 
