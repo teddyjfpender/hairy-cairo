@@ -48,41 +48,51 @@ private def origins (f : Nat) (d : Option Decl) (args : List Nat) : Origin :=
   | some (.sure 0 (.fn .second) _), [_, x] => .copy (f, x)
   | _, _ => .other
 
-/-- Walk over all statements that function `f` and the functions that it calls can reach. -/
-private partial def Flow.walk (decl : Nat → Option Decl) (l : Listing) (s : Flow) : List Local → Flow
-  | [] => s
-  | (f, i) :: rest =>
-    if s.seen.contains (f, i) then s.walk decl l rest else
-    let s := { s with seen := s.seen.insert (f, i) }
+/-- Walk over all statements that function `entry` and the functions that it calls can reach. -/
+private def walk (decl : Nat → Option Decl) (l : Listing) (entry : Nat) (params : List Nat) : Flow := Id.run do
+  let mut s := ({} : Flow).bind entry .other params
+  let mut todo := [(entry, entry)]
+  repeat
+    let (f, i) :: rest := todo | break
+    todo := rest
+    if s.seen.contains (f, i) then continue
+    s := { s with seen := s.seen.insert (f, i) }
     match l.rows[i]? with
     | some (.op lib _ args branches) =>
       let d := decl lib
-      let s := match d, args with
-        -- The operands are the gas, the system pointer, the domain and the address. The execution info
-        -- hides two operands and has none left.
-        | some (.sure _ (.sole ..) _), _ :: _ :: x :: _ => { s with reads := s.reads.push (i, (f, x)) }
-        | _, _ => s
-      let s := branches.foldl (fun s b => s.bind f (origins f d args) b.2) s
-      s.walk decl l (branches.map (fun b => (f, b.1)) ++ rest)
+      -- The operands are the gas, the system pointer, the domain and the address. The execution info
+      -- hides two operands and has none left.
+      if let (some (.sure _ (.sole ..) _), _ :: _ :: x :: _) := (d, args) then
+        s := { s with reads := s.reads.push (i, (f, x)) }
+      for (to, xs) in branches do
+        s := s.bind f (origins f d args) xs
+        todo := (f, to) :: todo
     | some (.call g params args results) =>
-      let s := (params.zip args).foldl (fun s (p, x) => s.bind g (.copy (f, x)) [p]) s
-      s.bind f .other results |>.walk decl l ((g, g) :: (f, i + 1) :: rest)
-    | some (.skip to) => s.walk decl l ((f, to) :: rest)
-    | _ => s.walk decl l rest
+      for (p, x) in params.zip args do s := s.bind g (.copy (f, x)) [p]
+      s := s.bind f .other results
+      todo := (g, g) :: (f, i + 1) :: todo
+    | some (.skip to) => todo := (f, to) :: todo
+    | _ => pure ()
+  return s
 
 /-- Variables that can hold something else than 0: those with such an origin, and all copies of them. -/
-private partial def spread (bound : Array (Local × Origin)) (bad : Std.HashSet Local) : Std.HashSet Local :=
-  let next := bound.foldl (init := bad) fun bad (x, o) => match o with
-    | .zero => bad
-    | .copy y => if bad.contains y then bad.insert x else bad
-    | .other => bad.insert x
-  if next.size = bad.size then bad else spread bound next
+private def spread (bound : Array (Local × Origin)) : Std.HashSet Local := Id.run do
+  let mut bad : Std.HashSet Local := {}
+  repeat
+    let size := bad.size
+    for (x, o) in bound do
+      match o with
+      | .zero => pure ()
+      | .copy y => if bad.contains y then bad := bad.insert x
+      | .other => bad := bad.insert x
+    if bad.size == size then break
+  return bad
 
 /-- A storage read that this function can reach and whose address domain is not known to be 0. -/
 def foreignRead (decl : Nat → Option Decl) (l : Listing) (entry : Nat) (params : List Nat) : Option Nat :=
-  let s := (({} : Flow).bind entry .other params).walk decl l [(entry, entry)]
+  let s := walk decl l entry params
   if s.reads.isEmpty then none else
-  let bad := spread s.bound {}
+  let bad := spread s.bound
   let known := s.bound.foldl (init := ({} : Std.HashSet Local)) fun known b => known.insert b.1
   (s.reads.find? fun (_, x) => bad.contains x || !known.contains x).map (·.1)
 
