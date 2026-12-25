@@ -408,8 +408,10 @@ deconstruct v = do
   ds <- typesOf
   prog <- source
   ts <- maybe (failAt ("expected a product " <> tyName t)) pure (members ds t)
-  let op = if peel t /= t && not (sierraCopy ds (peel t)) then "struct_snapshot_deconstruct" else "struct_deconstruct"
-      key = (typed op (peel t),[v])
+  -- A snapshot of a snapshot is the same Sierra type.
+  let base = until (\u -> peel u == u) peel t
+      op = if base /= t && not (sierraCopy ds base) then "struct_snapshot_deconstruct" else "struct_deconstruct"
+      key = (typed op base,[v])
       splitFields = invoke (fst key) [v] ts
       reusable u = copyable prog u && droppable prog u
   -- Share repeated projections of an immutable SSA value. Keep every

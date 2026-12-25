@@ -670,7 +670,18 @@ ctor sp n ts = do
     "m31" -> arity 0 >> pure m31
     "u96" -> arity 0 >> pure u96
     _ | Just k <- intrinsicArity n -> arity k >> pure (TyCon (QualName [n]) (map GType ts))
+      | Just other <- lookup n elsewhere -> semError sp ("no type has the name " <> n <> ". " <> other)
       | otherwise -> outside sp ("unresolved type " <> n)
+  where
+    -- Names of other languages that no library of Cairo has.
+    elsewhere = concatMap (\(names, other) -> [(name, other) | name <- names])
+      [ (["string","String","str"], "A text is a ByteArray, or a felt252 if it has 31 characters at most")
+      , (["number","int","uint","integer"], "Name the size, such as u32, i64 or u256")
+      , (["float","double","f32","f64"], "Cairo has only whole numbers")
+      , (["address"], "Use starknet::ContractAddress")
+      , (["uint256"], "Use u256")
+      , (["boolean"], "Use bool")
+      ]
 
 resolveTypes :: Index -> TC Program
 resolveTypes table = do

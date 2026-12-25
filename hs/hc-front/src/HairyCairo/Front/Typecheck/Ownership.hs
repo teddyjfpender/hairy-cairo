@@ -154,7 +154,7 @@ validate tracked env abstract params body = do
           semError again ("E3001: use after move of " <> called again <> ", moved" <> line sp <> ": " <> reason)
         Just _ -> semError sp ("E3001: use after move of " <> called sp <> " in the next round of the loop: " <> reason)
         Nothing -> semError sp ("E3001: use after move of " <> called sp <> ": " <> reason)
-    failDrop sp r = semError sp ("E3002: unused value of " <> tyName (resourceType r) <> " (missing Drop)")
+    failDrop sp r = semError sp ("E3002: unused value of " <> tyName (resourceType r) <> " (missing Drop). Use the value, or add #[derive(Drop)] to its type")
     discardable ctx sp unwind r = when (verifying ctx) $
       unless (if unwind then mayUnwind r else mayDrop r) (failDrop sp r)
     dropAt ctx sp unwind v = forM_ (Map.lookup v (resources ctx)) (discardable ctx sp unwind)
@@ -290,7 +290,7 @@ validate tracked env abstract params body = do
       -- The primitive representation records the operands without the
       -- implicit borrows. Derive introduces them after monomorphisation.
       EIntrinsic op _ args | op `elem` ["eq","ne"] ->
-        call ctx sp kind [Expr (TySnapshot (exprTy e)) sp (ESnapshot e) | e <- args] after
+        call ctx sp kind (map snapshotOf args) after
       EIntrinsic _ _ args -> call ctx sp kind args after
       EConstruct _ args -> inputs ctx args after
       EEnumVariant _ _ e -> visit ctx e after
@@ -309,6 +309,7 @@ validate tracked env abstract params body = do
       EReturn e -> visit ctx e (returnTo ctx)
       ESnapshot e -> case exprKind e of
         EVar v -> borrow ctx sp v after
+        EDesnap x -> visit ctx x after
         _ -> dropUnused ctx sp (exprTy e) >> visit ctx e after
       EDesnap e -> visit ctx e after
       EPanic e -> visit ctx e empty {panicOnly = True}

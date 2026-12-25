@@ -9,12 +9,12 @@ import Data.ByteString qualified as BS
 import Data.Char (isLower)
 import Data.List (findIndex, nub)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import Data.Set qualified as Set
 import Data.Text qualified as Text
 import Data.Text.Encoding qualified as Utf8
 import HairyCairo.Front.Core
-import HairyCairo.Front.Core.Traversal (descendants)
+import HairyCairo.Front.Core.Traversal (children, descendants)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (helpers, helperName)
 import HairyCairo.Front.Parser qualified as Parser
@@ -153,6 +153,7 @@ checkBody prog base fn body = do
       App "Felt252Dict" value -> require s "Felt252DictValue" [value]
       _ -> pure ()
   mapM_ (Ownership.validateCaptures env' prog called) nested
+  mapM_ (checkCopied prog env') (e : map closureBody nested)
   checkObligations prog env'
   pure (ps, ret, e)
   where
@@ -161,6 +162,37 @@ checkBody prog base fn body = do
       let ref = S.ModRef `elem` mods
       (env', v) <- bindFresh env (S.identText i) t (ref || S.ModMut `elem` mods)
       pure (env', ps <> [Param v t ref])
+
+-- | A member behind a snapshot. Through edition 2024_07 it is a snapshot itself.
+-- Since 2025_12 it has the type that the struct declares, so it has to be Copy
+-- unless a snapshot of it is taken at once. 'checkCopied' looks at that.
+member :: Env -> Expr -> Expr -> TC Expr
+member env owner field
+  | moduleEdition (index env) (scope env) == "2025_12" = walk (exprTy owner) >>= peelField field
+  | otherwise = pure field
+  where
+    peelField x (TySnapshot inner) = walk (exprTy x) >>= \case
+      TySnapshot t -> peelField (Expr t (exprSpan x) (EDesnap x)) inner
+      _ -> pure x
+    peelField x _ = pure x
+
+-- | Refuse a member that is taken out of a snapshot and cannot be copied.
+checkCopied :: Program -> Env -> Expr -> TC ()
+checkCopied prog env = go
+  where
+    go e = case exprKind e of
+      ESnapshot x -> below x
+      EIntrinsic op _ xs | op `elem` ["eq","ne"] -> mapM_ below xs
+      EDesnap x@(Expr _ _ (EMember _ _)) -> do
+        t <- close (exprSpan e) (exprTy e)
+        _ <- Traits.selectImpl prog env (exprSpan e) "Copy" [t] `catchError` \_ -> semError (exprSpan e)
+          ("E3003: this member is behind a snapshot, and " <> tyName t
+            <> " has no Copy. Write @ in front of it to read it, or clone it")
+        go x
+      _ -> mapM_ go (children e)
+    below e = case exprKind e of
+      EDesnap x -> below x
+      _ -> go e
 
 checkObligations :: Program -> Env -> TC ()
 checkObligations prog env = obligations >>= mapM_ (\case
@@ -263,7 +295,7 @@ finish env prog (Expr ty s kind) = do
     EBreak x -> EBreak <$> traverse rec x
     EReturn x -> EReturn <$> rec x
     EAssign v x -> EAssign v <$> rec x
-    ESnapshot x -> ESnapshot <$> rec x
+    ESnapshot x -> exprKind . snapshotOf <$> rec x
     EDesnap x -> do
       a <- rec x
       pure (EDesnap a)
@@ -434,7 +466,7 @@ expression env raw = case raw of
         Nothing -> Storage.project env s x n
         Just i -> do
           checkField env s (exprTy x) n
-          pure (Expr (snd (fs !! i)) s (EMember x i))
+          member env x (Expr (snd (fs !! i)) s (EMember x i))
   -- The members of a tuple have their positions as names, as in pair.0. The
   -- name is compared as text, so 00, 0x0 and 0_u8 name no member.
   S.EBinary _ lhs S.BDot (S.ELiteral _ n) -> do
@@ -446,7 +478,7 @@ expression env raw = case raw of
       fs <- productFields env s t
       case findIndex ((== n) . fst) fs of
         Nothing -> semError s ("no member " <> n <> " in " <> tyName t)
-        Just i -> pure (Expr (snd (fs !! i)) s (EMember x i))
+        Just i -> member env x (Expr (snd (fs !! i)) s (EMember x i))
   S.EBinary _ lhs op rhs -> do
     a <- rec lhs
     b <- rec rhs
@@ -664,7 +696,7 @@ call env sp receiver path supplied = do
                       target <- freshType
                       let output = if n == "try_into" then option target else target
                       pure (intrinsic sp ("overload_" <> n) output args)
-                    Nothing -> Traits.dispatch env sp q (isJust receiver)
+                    Nothing -> Traits.dispatch env sp q (receiver >> listToMaybe args)
                       (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
   paid <- case ticket of
     Nothing -> pure invocation
