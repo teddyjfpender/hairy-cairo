@@ -23,6 +23,7 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 | --- | --- | --- |
 | `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments, all states and all answers of other contracts, both versions make the same system calls with the same data in the same order, end in the same way and return the same data, [if both get the same answers](#calls-of-other-contracts) |
 | `same apart from reads` | proved | Only with `--ignore-reads`: [the same, but the storage reads can differ](#a-version-that-reads-less) |
+| `same apart from panic data` | proved | Only with `--ignore-panic-data`: [the same, but the data of a panic can differ](#a-version-with-other-error-texts) |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
 | `no counterpart` | compared | Only one version has the entry point, or the whole class |
@@ -193,6 +194,24 @@ The exit code is 0 then, because you asked for this answer. A read that moves ov
 version panics and the new one does not. The place in the report is then the one where the weaker proof stopped, so it is not a
 read that you know about.
 
+## A version with other error texts
+
+A new text of an error is a change: `hc same` calls it `different`, and the difference is `the panic data`. The search cannot tell whether it is
+the only one. `next` has the command for a weaker proof, which can:
+
+```sh
+hc same deployed.contract_class.json target/dev/app_Token.contract_class.json --entry mint --ignore-panic-data
+```
+
+`same apart from panic data` means: both versions make the same system calls with the same data in the same order, panic for the same
+calls, and return the same data if they do not panic. If they panic, the data can differ. A panic undoes all changes of the call, so
+this matters only to somebody who reads the data: a client that looks for a text, or a contract that calls this one and goes on after the
+panic. The search ignores such a difference too, and says how many inputs had one.
+
+The exit code is 0 then. Each entry point gets the strongest answer that holds, so those with the same texts are still `same`. With
+`--ignore-reads` as well there is also the answer `same apart from reads and panic data`. A check that moved over a storage write or a call is not
+covered, because the system calls before the panic differ. [Chapter 29](spec/29-same-behaviour.md#298-the-same-apart-from-panic-data) has the theorem.
+
 ## Not decided
 
 The new version of this example has a hidden door. Line 94 puts the check of the owner into
@@ -260,6 +279,7 @@ unstable-add-statements-code-locations-debug-info = true
 | `--json`, `--report FILE` | The report as JSON, on standard output or also in a file |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is not decided. |
 | `--ignore-reads` | Accept the weaker proof [`same apart from reads`](#a-version-that-reads-less) |
+| `--ignore-panic-data` | Accept the weaker proof [`same apart from panic data`](#a-version-with-other-error-texts) |
 | `--no-search` | Only prove. Nothing is run, so no answer is `different` |
 | `--inputs COUNT` | Inputs to try for each entry point without a proof (2000) |
 | `--timeout SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
@@ -320,6 +340,7 @@ The JSON has the format `hc-same/v1`:
 | `result` | `same`, `same apart from reads`, `different` or `not decided` for all classes together |
 | `next` | What to do with the answer, with the command if there is one, or `null` if all are the same |
 | `claim_apart_from_reads` | With `--ignore-reads`, what this answer means and assumes. Else null |
+| `claim_apart_from_panic_data` | With `--ignore-panic-data`, what this answer means. Else null |
 | `counts` | Number of entry points for each answer, with those of a class that only one side has |
 | `class_counts` | How many classes were compared, and how many have no counterpart |
 | `programs`, `trusted` | The programs of this run with their digests, and what a proof rests on |
@@ -335,6 +356,7 @@ The JSON has the format `hc-same/v1`:
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
 | `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing. It was `ended_by` its number of `inputs`, by `time` or by a `difference` |
+| `...search.other_panic_data` | How many of the inputs that agreed panicked with other data, which `--ignore-panic-data` accepts |
 | `...search.made` | How many of the inputs began in a state that calls of the old version made |
 | `...search.signatures` | How many of the inputs that agreed were `checked` for a Stark signature, and how many of those had a `valid` one of the search |
 | `...search.reached` | For each version, how many of the inputs that agreed came to the obstacle. Null if a run cannot show it |

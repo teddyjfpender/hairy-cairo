@@ -146,15 +146,21 @@ def position(doc, name):
     return found[0]
 
 
-def judge(args, work, old, new, same, label, pairs=None, steady=False):
+# The weaker claims: the word that asks for one, the name of its answer, and a part of its premise.
+WEAKER = {"steady-reads": ("same apart from reads", "changes nothing"),
+          "any-panic-data": ("same apart from panic data", "the data of the panic can differ")}
+
+
+def judge(args, work, old, new, same, label, pairs=None, weaker=None):
     """One answer, whose exit code, words and evidence agree."""
-    word = "same apart from reads" if steady else "same"
+    word = WEAKER[weaker][0] if weaker else "same"
     save(work / "old.json", old)
     save(work / "new.json", new)
     pairs = pairs or [(position(old, "main"), position(new, "main"))]
     out = json.loads(run([args.checker, "sierra-same", work / "old.json", work / "new.json",
-                          *(f"{i}:{j}" for i, j in pairs), *["steady-reads"] * steady], 0 if same else 2).stdout)
-    require(("changes nothing" in out.get("premise", "")) == steady, f"{label}: the premise: {out}")
+                          *(f"{i}:{j}" for i, j in pairs), *filter(None, [weaker])], 0 if same else 2).stdout)
+    told = {name for name, (_, premise) in WEAKER.items() if premise in out.get("premise", "")}
+    require(told == set(filter(None, [weaker])), f"{label}: the premise: {out}")
     require(out["format"] == "hc-check/same/v1" and "runs out of gas" in out["exception"], f"{label}: {out}")
     for row, (i, j) in zip(out["functions"], pairs, strict=True):
         require((row["old"], row["new"]) == (i, j), f"{label}: {row}")
@@ -303,6 +309,41 @@ READ_EDITS = {
     "another field of the execution info": (False, [("get_execution_info_v2_syscall().unwrap_syscall().unbox().caller_address",
                                                      "get_execution_info_v2_syscall().unwrap_syscall().unbox().contract_address")]),
 }
+PANICS = """
+use starknet::SyscallResultTrait;
+use starknet::syscalls::storage_write_syscall;
+fn check(a: u128, b: u128) { assert(b < a, 'second'); }
+fn main(a: u128, b: u128) -> u128 {
+    assert(a < 100, 'first');
+    storage_write_syscall(0, 5.try_into().unwrap(), a.into()).unwrap_syscall();
+    check(a, b);
+    a - b
+}
+"""
+# Whether the weaker claim about panics covers the change.
+PANIC_EDITS = {
+    "another text": (True, [("'second'", "'other'")]),
+    "two other texts": (True, [("'second'", "'other'"), ("'first'", "'one'")]),
+    "more words in a panic": (True, [("assert(b < a, 'second');", "if b >= a { core::panics::panic(array!['second', b.into()]) }")]),
+    "a check that moves over a system call": (False, [("    check(a, b);
+", ""), ("    assert(a < 100, 'first');
+", "    assert(a < 100, 'first');
+    check(a, b);
+")]),
+    "another text and another border": (False, [("'second'", "'other'"), ("a < 100", "a < 101")]),
+    "another text and another result": (False, [("'second'", "'other'"), ("    a - b
+", "    b
+")]),
+    "a return in place of a panic": (False, [("    check(a, b);
+", "    if b >= a { return 0; }
+")]),
+}
+# The second variant of an ordinary result is no panic.
+ERRORS = """
+fn main(a: felt252) -> Result<felt252, felt252> { if a == 0 { Result::Err(1) } else { Result::Ok(a) } }
+"""
+ERROR_EDITS = {"another error that is returned": (False, [("Result::Err(1)", "Result::Err(2)")])}
+APART = [("steady-reads", READS, READ_EDITS), ("any-panic-data", PANICS, PANIC_EDITS), ("any-panic-data", ERRORS, ERROR_EDITS)]
 # Libfuncs of 2.22.0 that the checker leaves out.
 REFUSED = {"function_call", "coupon_call", "cheatcode"}
 
@@ -375,13 +416,14 @@ def main():
                 new = compile_(args, work, [(place, body)], source)
                 judge(args, work, old, new, same, label)
                 judge(args, work, new, old, same, label + ", backwards")
-        reads = compile_(args, work, [], READS)
-        for label, (steady, edits) in READ_EDITS.items():
-            new = compile_(args, work, edits, READS)
-            for old, new, label in ((reads, new, label), (new, reads, label + ", backwards")):
-                judge(args, work, old, new, False, label)
-                judge(args, work, old, new, steady, label + ", with steady reads", steady=True)
-        save(work / "reads.json", reads)
+        for weaker, source, edits in APART:
+            first = compile_(args, work, [], source)
+            for label, (covered, texts) in edits.items():
+                new = compile_(args, work, texts, source)
+                for old, new, label in ((first, new, label), (new, first, label + ", backwards")):
+                    judge(args, work, old, new, False, label)
+                    judge(args, work, old, new, covered, f"{label}, with {weaker}", weaker=weaker)
+        save(work / "reads.json", compile_(args, work, [], READS))
         judge(args, work, base, renumbered(base), True, "other numbers")
         forged = forgeries(args, work, base)
         run([args.checker, "sierra-same", work / "old.json", work / "new.json", "0:9999"], 3, "no function 9999")
@@ -394,11 +436,12 @@ def main():
     require(seen.pop("read") == set(READERS), "a system call that only reads was not tested")
     libs = sum(map(len, seen.values()))
     answers = [same for _, _, edits in FAMILIES for same, _ in edits.values()]
+    weaker = [covered for _, _, edits in APART for covered, _ in edits.values()]
     harmless = 2 * len(HARMLESS) + 1 + 2 * answers.count(True)
     changed = len(CHANGED) + 2 * answers.count(False)
     print(f"same behaviour: {harmless} harmless changes proved, {changed} changed programs and "
-          f"{forged - 1} forgeries not decided, {2 * sum(ok for ok, _ in READ_EDITS.values())} changes of the reads proved "
-          f"under a premise and {2 * sum(not ok for ok, _ in READ_EDITS.values())} not decided, {libs} libfuncs of {len(programs)} programs have the form that "
+          f"{forged - 1} forgeries not decided, {2 * weaker.count(True)} changes of reads and panics proved "
+          f"with a weaker claim and {2 * weaker.count(False)} not decided, {libs} libfuncs of {len(programs)} programs have the form that "
           "Cairo gives them")
 
 

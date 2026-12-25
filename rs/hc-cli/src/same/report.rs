@@ -5,7 +5,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use super::{APART, callbacks, settled, shown, signatures};
+use super::claim::{self, SAME};
+use super::{callbacks, settled, shown, signatures};
 use crate::places::setting;
 use crate::{diff, fresh, identity};
 
@@ -253,6 +254,12 @@ fn search(out: &mut String, search: &Value) {
             let _ = writeln!(out, "      {times} came to the {side} place above.");
         }
     }
+    if let Some(count) = search["other_panic_data"].as_u64().filter(|count| *count > 0) {
+        let _ = writeln!(
+            out,
+            "      {count} of them panicked in both versions with other data, which --ignore-panic-data accepts."
+        );
+    }
     for warning in search_warnings(search) {
         let _ = writeln!(out, "      WARNING: {warning}.");
     }
@@ -396,12 +403,11 @@ fn scope(out: &mut String, search: &Value) {
     );
 }
 
-/// The part of the counts about the weaker proof, if there is one.
+/// The part of the counts about the weaker proofs, if there are any.
 pub(super) fn apart(report: &Value) -> String {
-    match report["counts"][APART].as_u64() {
-        None | Some(0) => String::new(),
-        Some(count) => format!("{count} {APART} (proved), "),
-    }
+    let weaker = claim::ALL.map(claim::Scope::word).into_iter().filter(|word| *word != SAME);
+    let count = |word: &&str| report["counts"][*word].as_u64().filter(|count| *count > 0);
+    weaker.filter_map(|word| Some(format!("{} {word} (proved), ", count(&word)?))).collect()
 }
 
 pub(super) fn text(report: &Value) -> String {
@@ -452,12 +458,14 @@ pub(super) fn text(report: &Value) -> String {
         scope(&mut out, search);
     }
     let _ = writeln!(out, "{}", text_of(&report["claim"]));
-    if let Some(claim) = report["claim_apart_from_reads"].as_str() {
-        let _ = writeln!(out, "{claim}");
+    for claim in ["claim_apart_from_reads", "claim_apart_from_panic_data"] {
+        if let Some(claim) = report[claim].as_str() {
+            let _ = writeln!(out, "{claim}");
+        }
     }
     out += &callbacks::elsewhere(report);
     let _ = writeln!(out, "{}", text_of(&report["gas"]));
-    if count("same") + count(APART) > 0 {
+    if claim::ALL.iter().any(|scope| count(scope.word()) > 0) {
         let _ = writeln!(out, "What a proof rests on besides Lean:");
         for item in list(&report["trusted"]) {
             let _ = writeln!(out, "  * {}", text_of(item));

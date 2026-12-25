@@ -4,8 +4,9 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
+use super::claim::Scope;
 use super::report::{apart, class_warnings, entry_warnings, list, ranges, text_of};
-use super::{APART, callbacks, shown};
+use super::{callbacks, shown};
 use crate::summary::{code, plain, table};
 use crate::{diff, identity};
 
@@ -54,7 +55,7 @@ fn reason(row: &Value) -> String {
             format!("{} ({when}){}", shown::what(difference), kinds.unwrap_or_default())
         }
         "no counterpart" => format!("only in the {} version", text_of(&row["only_in"])),
-        APART => "proved, but the storage reads can differ".to_owned(),
+        _ if let Some(scope) = Scope::of(row) => scope.differs().to_owned(),
         _ => {
             let obstacle = &row["obstacle"];
             let new = &obstacle["new"];

@@ -169,6 +169,15 @@ READS_CHANGED = {
         ("        .unwrap_syscall()\n}", "        .unwrap_syscall();\n    array![before].span()\n}")],
         [("    let before = load(8);\n", ""), ("    array![before]", "    let before = load(8);\n    array![before]")]),
 }
+# What the weaker proof of `--ignore-panic-data` covers, and what it must not cover, in the same form.
+PANICS = {
+    "another text": ("set_limit", CHANGED["another text"][2]),
+    "another text of a helper": ("pay", [("'bad input'", "'no number'")]),
+}
+PANICS_CHANGED = {
+    "another text and another slot": ("set_limit", [*CHANGED["another text"][2], *CHANGED["another slot"][2]], "the storage at "),
+    "another text and a border": ("set_limit", [*CHANGED["another text"][2], *CHANGED["a border"][2]], "whether the call panics"),
+}
 # The old version checks the type of a value that the new one no longer reads. The search can put a value
 # there that has not this type, but the contract cannot. The first texts go into both versions.
 IMPOSSIBLE = ([("array![first.into() + second.into()].span()", "array![first.into()].span()"),
@@ -355,9 +364,8 @@ class Tools:
         report = envelope(out, "same", code, file)
         rows = [row for c in report["classes"] for row in c["entry_points"]]
         for row in rows:
-            basis = {"same": "proved", "same apart from reads": "proved", "different": "measured", "not decided": None,
-                     "no counterpart": "compared"}
-            require(row["basis"] == basis[row["result"]], f"wrong basis: {row}")
+            basis = {"different": "measured", "not decided": None, "no counterpart": "compared"}
+            require(row["basis"] == ("proved" if row["result"].startswith("same") else basis[row["result"]]), f"wrong basis: {row}")
             require(("difference" in row) == (row["result"] == "different"), f"a result without an input: {row}")
             require(("obstacle" in row) or row["result"] in ("same", "no counterpart"), f"no obstacle: {row}")
             if "search" in row:
@@ -370,6 +378,7 @@ class Tools:
                         and bool(panics) == (search["agreed"] > search["returned"]), f"panics: {search}")
                 require("caller" in search["chosen"] and search["fixed"], f"what the search chose: {search}")
                 require(0 <= search["made"] <= search["inputs"], f"states made by calls: {search}")
+                require(search["other_panic_data"] == 0 or "--ignore-panic-data" in [*args, *more], f"panic data: {search}")
                 signatures = search["signatures"]
                 require(0 <= signatures["valid"] <= signatures["checked"] <= search["agreed"], f"signatures: {search}")
             if "difference" in row:
@@ -475,6 +484,40 @@ def check_reads(tools, base, pool):
         new = tools.pack("new", edited(edits))
         _, rows = tools.report(base, new, "--entry", entry, "--ignore-reads", "--no-search", expect=UNKNOWN)
         require(rows[entry]["result"] == "not decided", f"{name}: {rows[entry]}")
+
+
+def check_panics(tools, base, pool):
+    """A new text of an error is a difference, and on request a weaker proof covers everything else."""
+    word, option = "same apart from panic data", "--ignore-panic-data"
+    for name, (entry, edits) in PANICS.items():
+        new = tools.pack("new", edited(edits))
+        report, rows = tools.report(base, new, "--entry", entry, expect=FINDING)
+        require(rows[entry]["difference"]["what"] == "the panic data" and option in report["next"], f"{name}: {report['next']}")
+        report, _ = tools.report(base, new, "--entry", entry, "--no-search", expect=UNKNOWN)
+        require(option in report["next"], f"{name}, without a search: {report['next']}")
+        report, rows = tools.report(base, new, "--entry", entry, option, expect=FINE)
+        require(report["result"] == rows[entry]["result"] == word and report["counts"][word] == 1
+                and report["counts"]["same"] == 0 and rows[entry]["obstacle"], f"{name}: {rows[entry]}")
+        summary = tools.tmp / "panics.md"
+        _, out, _ = tools.same(base, new, "--entry", entry, option, "--markdown", summary)
+        require(f"0 same (proved), 1 {word} (proved), 0 different" in out
+                and "Same apart from panic data means" in out, f"{name}:\n{out}")
+        require("proved, but the data of a panic can differ" in summary.read_text(), summary.read_text())
+    # The stronger proof keeps its name, and another option does not cover it.
+    new = tools.pack("new", edited(PANICS["another text"][1]))
+    _, rows = tools.report(base, new, option, expect=FINE)
+    require({name for name, row in rows.items() if row["result"] == word} == {"set_limit"}, f"weaker for all: {rows}")
+    tools.report(base, new, "--entry", "set_limit", "--ignore-reads", "--no-search", expect=UNKNOWN)
+    # Together the two options cover both, each entry point with the strongest claim that holds.
+    both = tools.pack("both", edited([*PANICS["another text"][1], *READS["two reads swapped"][1]]))
+    report, rows = tools.report(base, both, option, "--ignore-reads", expect=FINE)
+    require((report["result"], rows["set_limit"]["result"], rows["sum"]["result"], rows["limit"]["result"])
+            == ("same apart from reads and panic data", word, "same apart from reads", "same"), f"both options: {rows}")
+    # The search looks for the rest too.
+    for name, (entry, edits, what) in PANICS_CHANGED.items():
+        _, rows = tools.report(base, tools.pack("new", edited(edits)), "--entry", entry, option, expect=FINDING)
+        found = rows[entry]["difference"]
+        require(found["what"].startswith(what) and all("panic data" not in row["what"] for row in found["kinds"]), f"{name}: {found}")
 
 
 def check_states(tools, base, pool):
@@ -1031,7 +1074,7 @@ mkdir -p "$2/dev" && cp {new} "$2/dev/app_C.contract_class.json"
     require(log == (tools.tmp / "scarb.log").read_text(), "--allow-stale started a build")
 
 
-GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "states": check_states, "hidden": check_hidden, "signed": check_signed,
+GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_reads, "panics": check_panics, "states": check_states, "hidden": check_hidden, "signed": check_signed,
           "report": check_report, "names": check_names, "abi": check_abi, "identity": check_identity,
           "shown": check_shown, "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
 
@@ -1052,7 +1095,7 @@ def main():
             pool.submit(group, GROUPS[group], tools.part(group), base, pool)
         pool.finish()
     selection.summary(f"hc same: {len(HARMLESS)} harmless edits proved, {len(CHANGED)} changed ones shown by an input, "
-                      f"{len(READS)} the same apart from reads, and an old class file is refused")
+                      f"{len(READS)} the same apart from reads, {len(PANICS)} apart from panic data, and an old class file is refused")
 
 
 if __name__ == "__main__":

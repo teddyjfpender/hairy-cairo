@@ -2,10 +2,11 @@
 //!
 //! For each entry point the answer is `same`, which the Lean checker proves, `different`, which
 //! comes with an input on which the official runner shows it, or `not decided`. With `--ignore-reads`
-//! there is also a weaker proof, `same apart from reads`. With `--expect` the exit codes 0, 1 and 3 tell
-//! only about entry points that are not in the list.
+//! and `--ignore-panic-data` there are also weaker proofs, `same apart from …`. With `--expect` the exit
+//! codes 0, 1 and 3 tell only about entry points that are not in the list.
 
 mod callbacks;
+mod claim;
 mod class;
 mod compare;
 mod expected;
@@ -23,6 +24,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
+use self::claim::Scope;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
 use crate::report::{Basis, Sink};
@@ -35,13 +37,6 @@ const CLAIM: &str = "Same means: the two Sierra programs make the same system ca
     data in the same order, end in the same way and return the same data, for all arguments, all \
     states and all answers of other contracts, if both programs get the same ones. The proof is about \
     Sierra, not about the machine code or the ABI.";
-/// The answers of the checker, and what the weaker one means.
-const SAME: &str = "same";
-const APART: &str = "same apart from reads";
-const READS: &str = "Same apart from reads means: the same, but the two programs may read other storage, more \
-    of it or in another order, and may ask for the execution info at other times. The proof takes it that a \
-    storage read succeeds and changes nothing, that its value depends only on the address and on the other system calls \
-    before it, and that the execution info stays the same during the call.";
 const GAS: &str = "Gas is not compared. One version can run out of gas where the other does not, and it \
     can give the contracts that it calls another amount.";
 /// What a proof rests on besides Lean.
@@ -74,6 +69,10 @@ pub(crate) struct Options {
     /// info can differ. The report names what this proof assumes about them.
     #[arg(long)]
     ignore_reads: bool,
+    /// Accept a weaker proof, `same apart from panic data`: both versions panic for the same calls, but the
+    /// data can differ, for example the text of an error. The search ignores such a difference too.
+    #[arg(long)]
+    ignore_panic_data: bool,
     /// Do not run entry points that are not proved to look for a difference.
     #[arg(long)]
     no_search: bool,
@@ -114,7 +113,7 @@ impl Options {
 
 /// Does the checker prove this entry point the same, in the way that the user accepts?
 fn settled(row: &Value) -> bool {
-    row["result"] == SAME || row["result"] == APART
+    Scope::of(row).is_some()
 }
 
 /// The entry points of a report, and the classes that only one version has.
@@ -163,8 +162,8 @@ fn answer(options: &Options) -> Result<(Value, u8)> {
     value["next"] = json!(step);
     value["expected"] = json!(judged);
     let code = match open {
-        SAME | APART => 0,
         "different" => FINDING,
+        _ if claim::ALL.iter().any(|scope| open == scope.word()) => 0,
         _ if options.allow_unknown => 0,
         _ => UNKNOWN,
     };
@@ -242,8 +241,9 @@ fn report(options: &Options) -> Result<Value> {
         }
     }
     let mut counts = BTreeMap::from(
-        [SAME, APART, "different", "not decided", "no counterpart"].map(|result| (result, 0usize)),
+        ["different", "not decided", "no counterpart"].map(|result| (result, 0usize)),
     );
+    counts.extend(claim::ALL.map(|scope| (scope.word(), 0)));
     for row in rows.iter().filter_map(|row| row["entry_points"].as_array()).flatten() {
         if let Some(count) = row["result"].as_str().and_then(|result| counts.get_mut(result)) {
             *count += 1;
@@ -252,12 +252,15 @@ fn report(options: &Options) -> Result<Value> {
     let lonely = rows.iter().filter(|row| row["result"] == "no counterpart").count();
     let class_counts = json!({ "compared": rows.len() - lonely, "no counterpart": lonely });
     let tools = tools.join().map_err(|_| anyhow::anyhow!("reading the programs"))?;
-    Ok(json!({
-        "format": FORMAT, "result": overall(rows.iter()), "next": null, "claim": CLAIM,
-        "claim_apart_from_reads": options.ignore_reads.then_some(READS), "gas": GAS,
+    let mut report = json!({
+        "format": FORMAT, "result": overall(rows.iter()), "next": null, "claim": CLAIM, "gas": GAS,
         "trusted": TRUSTED, "old": old, "new": new, "classes": rows, "counts": counts,
         "class_counts": class_counts, "programs": tools,
-    }))
+    });
+    for (field, meaning) in claim::meanings(options) {
+        report[field] = json!(meaning);
+    }
+    Ok(report)
 }
 
 /// Where the ABI of a class does not fit its entry points.
@@ -283,14 +286,10 @@ fn marks(abi: &Value, row: &Value) -> Value {
 /// The answer for several rows together.
 fn overall<'a>(mut rows: impl Iterator<Item = &'a Value> + Clone) -> &'static str {
     if rows.clone().any(|row| row["result"] == "different") {
-        "different"
-    } else if rows.clone().all(|row| row["result"] == SAME) {
-        SAME
-    } else if rows.all(settled) {
-        APART
-    } else {
-        "not decided"
+        return "different";
     }
+    let all = rows.try_fold(Scope::default(), |all, row| Some(all.and(Scope::of(row)?)));
+    all.map_or("not decided", Scope::word)
 }
 
 /// A class that only one version has. Nothing of it was compared.

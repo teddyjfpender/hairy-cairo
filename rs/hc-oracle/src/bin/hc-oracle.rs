@@ -315,6 +315,9 @@ struct Differ {
     /// The same seed gives the same inputs.
     #[arg(long, default_value_t = 1)]
     seed: u64,
+    /// Two calls that panic with other data are no difference.
+    #[arg(long)]
+    ignore_panic_data: bool,
     #[arg(short, long)]
     output: PathBuf,
 }
@@ -336,6 +339,7 @@ fn class_differ(args: &Differ) -> Result<()> {
         inputs: args.inputs,
         time: std::time::Duration::from_secs(args.seconds),
         seed: args.seed,
+        quiet: args.ignore_panic_data,
     };
     // A program can make the runner panic. That is one input without an answer.
     std::panic::set_hook(Box::new(|_| {}));

@@ -43,6 +43,9 @@ fn again(options: &Options, rows: &[&Value], more: &str) -> String {
     if options.ignore_reads {
         command += " --ignore-reads";
     }
+    if options.ignore_panic_data {
+        command += " --ignore-panic-data";
+    }
     if let Some(list) = &options.expect {
         let _ = write!(command, " --expect {}", path(list));
     }
@@ -55,6 +58,18 @@ fn reads(row: &Value) -> bool {
     ["storage_read_syscall", "get_execution_info"].iter().any(|read| reason.contains(read))
 }
 
+/// The search found nothing but other data in a panic, so the rest can still be the same.
+fn only_panics(row: &Value) -> bool {
+    let difference = &row["difference"];
+    difference["what"] == "the panic data"
+        && difference["kinds"].as_array().is_none_or(|k| k.len() < 2)
+}
+
+/// The proof stopped because both versions panic with other data.
+fn panics(row: &Value) -> bool {
+    row["obstacle"]["reason"].as_str().is_some_and(|reason| reason.starts_with("both panic"))
+}
+
 /// What to do with the answers for these entry points and classes, or nothing if all are the same.
 pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
     let of = |result: &str| -> Vec<&Value> {
@@ -62,6 +77,13 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
     };
     let different = of("different");
     if !different.is_empty() {
+        if different.iter().all(|row| only_panics(row)) {
+            return Some(format!(
+                "run `{}` to learn whether the data of a panic is all that differs. If the new data are not \
+                 meant, undo the change",
+                again(options, &different, " --ignore-panic-data")
+            ));
+        }
         let chosen = |row: &&Value| row["difference"]["input"]["state"] == "chosen";
         let (chosen, made): (Vec<&Value>, Vec<&Value>) = different.into_iter().partition(chosen);
         return Some(if made.is_empty() {
@@ -85,6 +107,14 @@ pub(super) fn step(options: &Options, rows: &[&Value]) -> Option<String> {
             return Some(format!(
                 "run `{}`. It can prove versions that only read storage less often or in another order",
                 again(options, &read, " --ignore-reads")
+            ));
+        }
+        let panic: Vec<&Value> = open.iter().copied().filter(|row| panics(row)).collect();
+        if !options.ignore_panic_data && !panic.is_empty() {
+            return Some(format!(
+                "run `{}`. It can prove versions where only the data of a panic differ, such as the text of an \
+                 error",
+                again(options, &panic, " --ignore-panic-data")
             ));
         }
         let unsigned: Vec<&Value> =
@@ -155,6 +185,7 @@ mod tests {
             json: true,
             report: None,
             ignore_reads: false,
+            ignore_panic_data: false,
             no_search: false,
             inputs: 2000,
             timeout: 30,
