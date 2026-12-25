@@ -13,7 +13,7 @@ use num_bigint::{BigInt, Sign};
 use num_traits::{One, Signed, Zero};
 
 use super::harness::{Harness, is_builtin};
-use super::path::{P, reduce};
+use super::path::{Code, Linear, P, Path, Value, reduce};
 
 /// One cell of an argument.
 #[derive(Debug, Clone)]
@@ -56,7 +56,7 @@ impl Random {
         z ^ (z >> 31)
     }
 
-    fn below(&mut self, n: usize) -> usize {
+    pub(super) fn below(&mut self, n: usize) -> usize {
         usize::try_from(self.next() % (n.max(1) as u64)).unwrap_or(0)
     }
 
@@ -147,6 +147,11 @@ impl Inputs {
         })
     }
 
+    /// Cells of all arguments that are not builtins.
+    pub(super) fn width(&self) -> usize {
+        self.cells.len()
+    }
+
     fn valid(&self, input: &Input) -> bool {
         self.nonzero.iter().all(|cells| cells.iter().any(|i| !input[*i].is_zero()))
     }
@@ -206,6 +211,79 @@ impl Inputs {
                 input.push(value);
             }
             keep(input, &mut out);
+        }
+        out
+    }
+
+    /// Up to `n` inputs for ways through the code that hardly any other input takes, such as the one
+    /// behind `3 * a == b + 1000000`. The cells get their values one after the other. Where the
+    /// conditions of a path then leave one value for a cell, it mostly gets that one.
+    pub(super) fn aimed(&self, code: &Code<'_>, n: usize, random: &mut Random) -> Vec<Input> {
+        let edges: Vec<_> = self.cells.iter().map(|c| self.edges(c)).collect();
+        let mut seen = BTreeSet::new();
+        let mut out = Vec::new();
+        for _ in 0..4 * n {
+            if out.len() >= n {
+                break;
+            }
+            let mut known: Vec<Option<BigInt>> = vec![None; self.cells.len()];
+            let mut order: Vec<_> = (0..known.len()).collect();
+            let mut solved = false;
+            while !order.is_empty() {
+                let i = order.swap_remove(random.below(order.len()));
+                // An error means a loop, which this does not follow.
+                let Ok(paths) = code.ways(&self.places(&known)) else { return out };
+                let cell = &self.cells[i];
+                // The unknowns are numbered as the open cells are.
+                let unknown = known[..i].iter().filter(|v| v.is_none()).count();
+                let mut values = Vec::new();
+                if !paths.is_empty() {
+                    let open = known.iter().filter(|v| v.is_none()).count();
+                    values = conditions(&paths[random.below(paths.len())], unknown, open);
+                    values.retain_mut(|v| cell.fit(v));
+                }
+                let value = if values.is_empty() || random.below(8) == 0 {
+                    let before: Input = known.iter().flatten().cloned().collect();
+                    pick(cell, &edges[i], &before, random)
+                } else {
+                    solved = true;
+                    values.swap_remove(random.below(values.len()))
+                };
+                known[i] = Some(value);
+            }
+            let input: Input = known.into_iter().flatten().collect();
+            if solved && self.valid(&input) && seen.insert(input.clone()) {
+                out.push(input);
+            }
+        }
+        out
+    }
+
+    /// Another input with one other cell.
+    pub(super) fn near(&self, input: &Input, random: &mut Random) -> Option<Input> {
+        let mut out = input.clone();
+        let i = random.below(self.cells.len());
+        let cell = self.cells.get(i)?;
+        out[i] = pick(cell, &self.edges(cell), input, random);
+        (self.valid(&out) && out != *input).then_some(out)
+    }
+
+    /// The cells of the arguments for a walk through the code. Open ones have no value.
+    pub(super) fn places(&self, known: &[Option<BigInt>]) -> Vec<Option<Value>> {
+        let mut out = Vec::new();
+        let mut builtins = 0;
+        for a in &self.arguments {
+            match a {
+                Argument::Builtin(_) => {
+                    out.push(Some(Value::Pointer(builtins, 0)));
+                    builtins += 1;
+                }
+                Argument::Cells { first, count } => {
+                    let cells = &known[*first..first + count];
+                    let value = |v: &BigInt| Value::Felt(Linear::known(v));
+                    out.extend(cells.iter().map(|v| v.as_ref().map(value)));
+                }
+            }
         }
         out
     }
@@ -299,7 +377,45 @@ impl Inputs {
     }
 }
 
-/// A value for one cell. `before` has the cells to its left.
+impl Cell {
+    /// Brings an element of the field into the range of the cell, if it has a place there.
+    fn fit(&self, v: &mut BigInt) -> bool {
+        let [lo, up] = &self.range;
+        *v = reduce(v);
+        if *v >= *up {
+            *v -= &*P;
+        }
+        let known = self.choices.as_ref().is_none_or(|all| all.contains(v));
+        known && *lo <= *v && *v < *up
+    }
+}
+
+/// The values that a path demands of an unknown, or else those at the limits of its range checks,
+/// as far as the other values are known.
+fn conditions(path: &Path, unknown: usize, open: usize) -> Vec<BigInt> {
+    let mine = |e: &Linear| e.terms.contains_key(&unknown);
+    let mut equations = path.equations.clone();
+    let mut ranges = path.ranges.clone();
+    // The unknowns after the open cells are cells of the code. Express them by the arguments.
+    let hidden = |e: &Linear| e.terms.last_key_value().is_some_and(|(u, _)| *u >= open);
+    while let Some(i) = equations.iter().position(hidden) {
+        let Some((u, by)) = equations.swap_remove(i).solve() else { continue };
+        let others = equations.iter_mut().chain(ranges.iter_mut().map(|r| &mut r.0));
+        others.for_each(|e| e.replace(u, &by));
+    }
+    let equations = equations.iter().filter(|e| mine(e));
+    let out: Vec<_> = equations.filter_map(|e| e.preimage(&BigInt::zero())).collect();
+    if !out.is_empty() {
+        return out;
+    }
+    let limits = ranges.iter().filter(|(e, _)| mine(e)).flat_map(|(e, bits)| {
+        let limit = BigInt::one() << *bits;
+        [BigInt::zero(), -BigInt::one(), &limit - 1i32, limit].map(|v| e.preimage(&v))
+    });
+    limits.flatten().collect()
+}
+
+/// A value for one cell. `before` has cells with values.
 fn pick(cell: &Cell, edges: &[BigInt], before: &Input, r: &mut Random) -> BigInt {
     let [lo, up] = &cell.range;
     if cell.choices.is_some() {

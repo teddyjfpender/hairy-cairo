@@ -1,6 +1,6 @@
-# Rules for the tests of `hc rule` (tools/test_optimization_lab.py). Only the first is good as it
-# is. The others show what the lab says about a rule that is wrong, that is dearer, or that is
-# right and has no proof yet. None of them ships.
+# Rules for the tests of `hc rule` (tools/test_optimization_lab.py). `same-divmod` and `undone-add`
+# are good as they are. The others show what the lab says about a rule that is wrong, that is
+# dearer, or that is right and has no proof yet. None of them ships.
 
 rule same-divmod
 # A division by the same number has the same quotient and remainder.
@@ -22,7 +22,7 @@ with w = felt252_sub(z, 14)
 then 0(w)
 
 rule undone-add
-# Right: subtracting what was added gives the first number.
+# Right: subtracting what was added gives the first number. The checker has an equation for it.
 given 0(r) = u128_overflowing_add(a, b)
 find u128_overflowing_sub(r, b)
 then 0(a)

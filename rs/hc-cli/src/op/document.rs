@@ -101,6 +101,12 @@ fn page(bench: &Bench, report: &Report, lean: Option<&str>) -> String {
     }
     if let Some(lean) = lean {
         let _ = writeln!(out, "\n## Lean\n\n`{lean}` has the code, the meaning and the goal.");
+        if let Some((left, _)) = &report.left {
+            let _ = writeln!(
+                out,
+                "\nThe automatic proof does not get through. Lean says:\n\n```text\n{left}\n```"
+            );
+        }
     }
     if let Some(h) = &report.harness {
         let _ = writeln!(

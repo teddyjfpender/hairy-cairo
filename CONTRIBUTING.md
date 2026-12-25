@@ -42,7 +42,7 @@ You can also run one part yourself:
 | Rust files in `rs/` | `make rs lint-rs test-rs` |
 | Haskell files in `hs/` | `make hs test-hs` |
 | Documents | `python3 -I tools/test_docs.py`, then `make test-docs` |
-| A text or a JSON field of `hc gas`, `advise`, `bound`, `op`, `rule`, `same` or `diff` | `python3 -I tools/test_claims.py`. A new claim needs a row in [the table](docs/spec/30-claims-of-commands.md) |
+| A text or a JSON field of `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `optimize` or `verify` | `python3 -I tools/test_claims.py`. A new claim needs a row in [the table](docs/spec/30-claims-of-commands.md) |
 | The layout, a Makefile rule or a tool | `make lint-structure` |
 
 The slow test scripts have groups. `--list` shows them, and `--only` runs some of them on the tools that you built:
