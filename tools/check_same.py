@@ -325,18 +325,11 @@ PANIC_EDITS = {
     "another text": (True, [("'second'", "'other'")]),
     "two other texts": (True, [("'second'", "'other'"), ("'first'", "'one'")]),
     "more words in a panic": (True, [("assert(b < a, 'second');", "if b >= a { core::panics::panic(array!['second', b.into()]) }")]),
-    "a check that moves over a system call": (False, [("    check(a, b);
-", ""), ("    assert(a < 100, 'first');
-", "    assert(a < 100, 'first');
-    check(a, b);
-")]),
+    "a check that moves over a system call": (False, [("    check(a, b);\n", ""),
+                                                      ("'first');\n", "'first');\n    check(a, b);\n")]),
     "another text and another border": (False, [("'second'", "'other'"), ("a < 100", "a < 101")]),
-    "another text and another result": (False, [("'second'", "'other'"), ("    a - b
-", "    b
-")]),
-    "a return in place of a panic": (False, [("    check(a, b);
-", "    if b >= a { return 0; }
-")]),
+    "another text and another result": (False, [("'second'", "'other'"), ("    a - b\n", "    b\n")]),
+    "a return in place of a panic": (False, [("    check(a, b);\n", "    if b >= a { return 0; }\n")]),
 }
 # The second variant of an ordinary result is no panic.
 ERRORS = """
