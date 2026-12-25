@@ -1169,6 +1169,24 @@ def check_shown(tools, base, pool):
     require(found["names"] == {} and found["places"], f"a name from nowhere: {found}")
 
 
+def check_replaced(tools, base, pool):
+    """Nobody runs code while a class is replaced, so nobody sees the storage of that moment."""
+    replaced, stored = "    replace_class_syscall(class.try_into().expect('bad class')).unwrap_syscall();\n", "    store(6, 1);\n"
+    moved = tools.pack("moved", edited([(replaced + stored, stored + replaced)]))
+    _, rows = tools.report(base, moved, "--entry", "upgrade", expect=UNKNOWN)
+    require(rows["upgrade"]["result"] == "not decided", f"a write before the class replacement: {rows}")
+    # The replacement itself is still an effect, and a contract that is called does see the storage.
+    gone = tools.pack("gone", edited([(replaced, "    let _ = class;\n")]))
+    _, rows = tools.report(base, gone, "--entry", "upgrade", expect=FINDING)
+    kinds = [kind["what"] for kind in rows["upgrade"]["difference"]["kinds"]]
+    require("the number of events, messages and calls" in kinds, f"no class replacement: {rows}")
+    late = edited([("    store(3, (paid + amount).into());\n    call_contract", "    let answer = call_contract"),
+                   ("array![amount.into()].span())\n        .unwrap_syscall()\n",
+                    "array![amount.into()].span())\n        .unwrap_syscall();\n    store(3, (paid + amount).into());\n    answer\n")])
+    _, rows = tools.report(base, tools.pack("late", late), "--entry", "pay", expect=FINDING)
+    require(rows["pay"]["difference"]["what"] == "the storage that a called contract can see", f"a write after the call: {rows}")
+
+
 def check_callbacks(tools, base, pool):
     """An entry point that is the same can still give another result: a contract that it calls can call a changed one."""
     new, summary = tools.pack("new", edited(CHANGED["a border"][2])), tools.tmp / "callbacks.md"
@@ -1437,7 +1455,7 @@ GROUPS = {"harmless": check_harmless, "changed": check_changed, "reads": check_r
           "gas": check_gas, "moved": check_moved, "edit": check_edit,
           "valid": check_valid, "panics": check_panics, "states": check_states, "hidden": check_hidden, "signed": check_signed,
           "report": check_report, "names": check_names, "abi": check_abi, "identity": check_identity,
-          "shown": check_shown, "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
+          "shown": check_shown, "replaced": check_replaced, "callbacks": check_callbacks, "expected": check_expected, "errors": check_errors, "stale": check_stale}
 
 
 def main():

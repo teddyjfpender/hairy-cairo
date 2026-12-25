@@ -12,6 +12,9 @@ hc advise path/to/package --patches advice
 
 It never changes a file of your project. Review each patch before you apply it.
 
+**Use it only on projects whose build you would run.** With `--run` or `--measure` it builds the project and runs its tests, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 [Prepare the package](gas.md#prepare-a-package) as for `hc gas`.
 
 ## What the words mean

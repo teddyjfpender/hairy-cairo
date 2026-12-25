@@ -21,6 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _false_module  # noqa: E402
 from _common import FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 
 RULES = REPO / "conformance" / "rules"
@@ -452,7 +453,7 @@ def equations(lab: Lab, spec: Path) -> None:
     text, proof = ask("order", ORDER, "--proof", file)
     require(not proof["proved"] and "\u22a2" in text and file.exists(), text)
     rule = lab.work / "order.rules"
-    def refuse(name: str) -> str:
+    def refuse(name: str, spec: Path = spec) -> str:
         text, [report] = lab.rule(rule, "--judge", 0, "--lean", spec, "--proof", file, code=FINDING)
         require("Lean refuses the supplied proof" in text and not report["proof"]["proved"], f"{name}: {text}")
         return text
@@ -470,6 +471,14 @@ def equations(lab: Lab, spec: Path) -> None:
     # A file cannot change what the statement means.
     file.write_text("import HairyCairoSpec.Improve.Rules\n" + FORGED)
     refuse("a proof of another notation")
+    # The kernel sees only the file itself again, so it cannot use a false module.
+    module = _false_module.compiled(spec.resolve(), lab.work)
+    copy = _false_module.project(spec.resolve(), lab.work, module)
+    head, _ = started.split("theorem proof", 1)
+    goal = started[started.index("theorem proof"):].split(":= by")[0]
+    file.write_text(f"import {_false_module.NAME}\n{head}{goal}:= HcFalse.cheat.elim\nend HairyCairoSpec.Improve.Rules\n")
+    text = refuse("a false module", copy)
+    require("a proof can use only Lean itself" in text, f"another reason: {text}")
     # A proof of something else does not count.
     file.write_text(started.replace("[var 0, var 1]", "[var 1, var 0]").replace("equation_numbers\n", "sorry\n"))
     refuse("a proof of something else")

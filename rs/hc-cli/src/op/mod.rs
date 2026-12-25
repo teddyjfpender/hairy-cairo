@@ -331,6 +331,8 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     report::live(!options.json);
     let mut inputs: Vec<&Path> = options.programs.iter().map(PathBuf::as_path).collect();
     inputs.push(&options.file);
+    let proofs = options.proofs.as_deref().map(report::files).unwrap_or_default();
+    inputs.extend(proofs.iter().map(PathBuf::as_path));
     let sink = Sink {
         command: "op",
         json: options.json,

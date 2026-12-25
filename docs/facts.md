@@ -5,6 +5,9 @@ writes, calls to other contracts and classes, a replacement of the class, events
 caller stands before each of them. `hc panics` lists how an entry point can fail, with the text of the panic. Both take
 seconds, need no source, and send nothing.
 
+**Use them only on projects whose build you would run.** If a class file is older than its source, they build the project again, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 ```sh
 hc facts target/dev/vault_Vault.contract_class.json
 hc panics target/dev/vault_Vault.contract_class.json --entry withdraw

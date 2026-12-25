@@ -603,6 +603,9 @@ def check_builds(tools, _):
     shutil.copy(pair[1], tools.tmp / "more" / "till2.contract_class.json")
     report, _ = tools.report(tools.tmp / "lone", tools.tmp / "more", "--max-casm", felts - 1, expect=FINDING)
     require([row["name"] for row in report["max_casm"]["over"]] == ["till2"], f"{report['max_casm']}")
+    # `--entry` chooses what the report compares. The size is still about all classes.
+    code, out, _ = tools.command("diff", tools.tmp / "lone", tools.tmp / "more", "--max-casm", 1, "--entry", "pay")
+    require(code == FINDING and out.count("TOO LARGE: ") == 2, f"--max-casm with --entry: exit code {code}\n{out}")
     report, _ = tools.report(*pair, "--max-casm", "98%", expect=UNKNOWN, env={"HC_ORACLE": "/nowhere/hc-oracle"}.items())
     require(report["max_casm"]["unknown"] == ["till-new"], f"{report['max_casm']}")
     code, _, err = tools.command("diff", *pair, "--max-casm", "98.5%")

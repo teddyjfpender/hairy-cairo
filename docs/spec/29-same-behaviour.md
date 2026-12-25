@@ -199,7 +199,8 @@ obstacle says nothing about the change**, and the report has a warning then, as 
 
 **The answer `different`** needs an input on which both runs end and show something else: the returned data
 or the panic data, the changed storage, the events, messages, calls and other changes of state in their order, or the
-storage at the time of a call. A panic undoes everything but its data. The input is made simpler and then run
+storage at the time of a call or a deployment. A class replacement runs no code of another contract. So it counts at its place among
+these effects, but the storage at that moment does not. A panic undoes everything but its data. The input is made simpler and then run
 once more, with all answers fixed, before it is reported. These runs show nothing:
 
 - a run that runs out of gas, takes more than 1,000,000 steps or stops the machine;

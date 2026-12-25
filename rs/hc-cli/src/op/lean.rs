@@ -5,6 +5,8 @@ use std::process::Command as Process;
 
 use anyhow::{Context, Result, bail};
 
+use crate::scratch::Scratch;
+
 /// Takes a compiled proof and gives a verdict that does not depend on what the proof prints.
 const JUDGE: &str = include_str!("judge.lean");
 
@@ -28,9 +30,10 @@ impl Lean {
         self.dir.join(format!("{module}.{kind}"))
     }
 
-    fn lean(&self) -> Process {
+    /// Lean with the modules of the project and those in `dir`.
+    fn lean(&self, dir: &Path) -> Process {
         let mut lake = Process::new("lake");
-        lake.current_dir(&self.spec).env("LEAN_PATH", &self.dir).args(["env", "lean"]);
+        lake.current_dir(&self.spec).env("LEAN_PATH", dir).args(["env", "lean"]);
         lake
     }
 
@@ -39,7 +42,7 @@ impl Lean {
         std::fs::write(self.file(module, "lean"), text)?;
         let mut root = std::ffi::OsString::from("--root=");
         root.push(&self.dir);
-        let mut lean = self.lean();
+        let mut lean = self.lean(&self.dir);
         lean.arg(root).arg("-o").arg(self.file(module, "olean")).arg(self.file(module, "lean"));
         let done = lean.output().context("cannot run lake, the build tool of Lean")?;
         let out = String::from_utf8_lossy(&done.stdout).into_owned();
@@ -56,7 +59,8 @@ impl Lean {
     /// compiled module `STATEMENT` defines, or nothing if it is one.
     ///
     /// Code in the proof runs while Lean reads it, so the verdict comes from a second program. That one reads
-    /// only the constants, and the statement gets its old contents back before.
+    /// only the constants, in a new directory with the statement as it was before. It finds nothing that the
+    /// proof left in its own directory, and it refuses imports from elsewhere.
     pub(crate) fn refusal(
         &self,
         module: &str,
@@ -70,12 +74,19 @@ impl Lean {
         if !accepted {
             return Ok(Some(out));
         }
-        std::fs::write(&statement, kept)?;
-        let judge = self.file("HcJudge", "lean");
+        let court = Scratch::new(&std::env::temp_dir().canonicalize()?)?;
+        std::fs::write(court.path(&format!("{STATEMENT}.olean")), kept)?;
+        let (judge, proof) = (court.path("HcJudge.lean"), court.path("given.olean"));
         std::fs::write(&judge, JUDGE)?;
-        let mut lean = self.lean();
-        lean.arg("--run").arg(judge).args([STATEMENT, goal]);
-        let done = lean.arg(self.file(module, "olean")).arg(theorem).output()?;
+        std::fs::copy(self.file(module, "olean"), &proof)?;
+        let mut lean = self.lean(&court.path(""));
+        let done = lean
+            .arg("--run")
+            .arg(judge)
+            .args([STATEMENT, goal])
+            .arg(proof)
+            .arg(theorem)
+            .output()?;
         let said = String::from_utf8_lossy(&done.stdout).trim().to_owned();
         match done.status.code() {
             Some(0) if said == "proved" => Ok(None),

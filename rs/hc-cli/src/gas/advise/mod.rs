@@ -105,12 +105,13 @@ struct Advised<'a> {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
+    let traces = crate::report::files(&options.path.join(super::foundry::TRACES));
     let sink = Sink {
         command: "advise",
         json: options.json,
         report: options.report.as_ref(),
         markdown: None,
-        inputs: vec![&options.path],
+        inputs: std::iter::once(&options.path).chain(&traces).map(PathBuf::as_path).collect(),
     };
     sink.run(|| advise(options).map_err(super::known), report::text, |_| String::new())
         .unwrap_or_else(|error| problem::print("advise", options.json, ERROR, &error))

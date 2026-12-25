@@ -1150,6 +1150,7 @@ pub(crate) fn run(options: &Options) -> ExitCode {
     report::live(!options.json);
     let mut inputs: Vec<&Path> = options.programs.iter().map(PathBuf::as_path).collect();
     inputs.extend(options.rule.as_deref().map(Path::new));
+    inputs.extend(options.proof.iter().chain(&options.solver).map(PathBuf::as_path));
     let sink = Sink {
         command: "rule",
         json: options.json,

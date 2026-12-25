@@ -40,8 +40,20 @@ not support. A wrong option is 2 there too.
 | `--limit COUNT`, `--lines COUNT` | How much of the report to print |
 
 An option that is not in a command's `--help` does not apply to it. The files of `--report` and `--markdown` never
-replace an input. They are empty until the work is done, and after an error they have the error, so nobody can take
+replace a file that the command was given or reads as a program, a class, a rule, a proof or a saved test run. They also
+never replace an existing Cairo file, Lean file, `Scarb.toml`, `Scarb.lock` or `cairo_project.toml`, wherever it is. They are empty until the work is done, and after an error they have the error, so nobody can take
 the file of an earlier run for this one. `hc rule` writes its finished parts there on the way, with `null` as `result`. Only a wrong option leaves them as they were.
+
+## Projects from somebody else
+
+Use the commands only on projects whose build you would run. `hc certify`, `hc run`, `hc optimize`, `hc verify`, `hc build` and
+`hc upgrade-check` ask Scarb what is in a project, even if they build nothing with it. Then Scarb can start Cargo in the directory of a
+plugin that the project names by a path, and Cargo obeys the settings there, for example for the compiler that it starts. It can also write a
+`Cargo.lock` there, and Scarb a `Scarb.lock` in the project. `hc same`, `hc diff`, `hc facts`, `hc panics`, `hc bound`
+and `hc certify` can [build a project again](../errors.md#a-class-file-that-is-older-than-its-source) if a class file is older than its
+source. `hc gas --run`, `hc gas diff --run`, `hc advise --run` and `hc advise --measure` build it and run its tests. A build runs
+the plugins of the project. All these programs run with your rights, and nothing isolates them. A single Cairo file or a class file outside of a
+project starts none of them.
 
 ## Text
 

@@ -5,6 +5,7 @@
 //! that is not of the core library shows the number of the variant.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use cairo_lang_runnable_utils::builder::RunnableBuilder;
@@ -153,14 +154,14 @@ fn panic_text(values: &[Felt252]) -> String {
         && magic.to_string() == TEXT
         && let Some(text) = panic_bytes(rest)
     {
-        return format!("{text:?}");
+        return quoted(&text, '"');
     }
     let words: Vec<_> = values.iter().map(word).collect();
     words.join(", ")
 }
 
 /// A serialized `ByteArray`: the number of full words, these words, the last word and its length.
-fn panic_bytes(data: &[Felt252]) -> Option<String> {
+fn panic_bytes(data: &[Felt252]) -> Option<Vec<u8>> {
     let (count, rest) = data.split_first()?;
     let count = usize::try_from(count.to_biguint()).ok()?;
     let (words, last) = rest.split_at_checked(count)?;
@@ -168,25 +169,40 @@ fn panic_bytes(data: &[Felt252]) -> Option<String> {
     text(words, pending, len)
 }
 
-fn text(words: &[Felt252], pending: &Felt252, len: &Felt252) -> Option<String> {
+fn text(words: &[Felt252], pending: &Felt252, len: &Felt252) -> Option<Vec<u8>> {
     let len = usize::try_from(len.to_biguint()).ok().filter(|n| *n < 32)?;
     let mut bytes = Vec::new();
     for (word, len) in words.iter().map(|w| (w, 31)).chain([(pending, len)]) {
         let digits = word.to_bytes_be();
         bytes.extend_from_slice(&digits[32 - len..]);
     }
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    Some(bytes)
+}
+
+/// The literal of Cairo for these bytes. A byte that no literal can have is shown as `\xff`, too.
+fn quoted(bytes: &[u8], quote: char) -> String {
+    let mut out = String::from(quote);
+    for &byte in bytes {
+        match char::from(byte) {
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c == quote || c == '\\' => out.extend(['\\', c]),
+            c @ ' '..='~' => out.push(c),
+            _ => {
+                let _ = write!(out, "\\x{byte:02x}");
+            }
+        }
+    }
+    out.push(quote);
+    out
 }
 
 /// A felt as a short string if it looks like one.
 fn word(value: &Felt252) -> String {
     let bytes = value.to_biguint().to_bytes_be();
     let printable = bytes.iter().all(|b| (0x20..0x7f).contains(b));
-    if bytes.len() > 1 && printable {
-        format!("'{}'", String::from_utf8_lossy(&bytes))
-    } else {
-        value.to_string()
-    }
+    if bytes.len() > 1 && printable { quoted(&bytes, '\'') } else { value.to_string() }
 }
 
 /// `core::array::Array::<core::integer::u32>` becomes `Array<u32>`.
@@ -211,7 +227,6 @@ fn short(name: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Written {
     Number(BigInt),
-    Short(String),
     Text(String),
     Bool(bool),
     List(Vec<Written>),
@@ -244,10 +259,22 @@ impl Parser<'_> {
         rest.is_some()
     }
 
+    /// The text of a literal behind its first quote, with the meaning that the official compiler gives it
+    /// (`cairo-lang-syntax`, `string_value`): the same library decodes the escapes.
     fn quoted(&mut self, quote: char) -> Result<String> {
-        let (inside, rest) = self.rest.split_once(quote).context("a quote is not closed")?;
-        self.rest = rest;
-        Ok(inside.to_owned())
+        let mut escaped = false;
+        let end = self.rest.find(|c| {
+            let ends = c == quote && !escaped;
+            escaped = c == '\\' && !escaped;
+            ends
+        });
+        let (inside, rest) = self.rest.split_at(end.context("a quote is not closed")?);
+        self.rest = &rest[quote.len_utf8()..];
+        let text = unescaper::unescape(inside).map_err(|e| {
+            anyhow!("{quote}{inside}{quote} has an escape that Cairo does not have ({e}). Write \\\\ for a backslash")
+        })?;
+        ensure!(text.is_ascii(), "{quote}{inside}{quote} has a character that is not ASCII");
+        Ok(text)
     }
 
     fn items(&mut self, close: char) -> Result<Vec<Written>> {
@@ -270,7 +297,9 @@ impl Parser<'_> {
             }
         }
         if self.eat('\'') {
-            return Ok(Written::Short(self.quoted('\'')?));
+            // As in Cairo, a short string is another way to write a number.
+            let text = self.quoted('\'')?;
+            return Ok(Written::Number(BigInt::from_bytes_be(Sign::Plus, text.as_bytes())));
         }
         if self.eat('"') {
             return Ok(Written::Text(self.quoted('"')?));
@@ -288,7 +317,10 @@ impl Parser<'_> {
             Some(digits) => (Sign::Minus, digits),
             None => (Sign::Plus, digits.as_str()),
         };
-        let (radix, digits) = digits.strip_prefix("0x").map_or((10, digits), |digits| (16, digits));
+        let (radix, digits) = [("0x", 16), ("0o", 8), ("0b", 2)]
+            .into_iter()
+            .find_map(|(prefix, radix)| Some((radix, digits.strip_prefix(prefix)?)))
+            .unwrap_or((10, digits));
         let plain = digits.starts_with(|c: char| c.is_ascii_hexdigit());
         let number = plain.then(|| BigUint::parse_bytes(digits.as_bytes(), radix)).flatten();
         Ok(Written::Number(BigInt::from_biguint(sign, number.context("expected a value")?)))
@@ -494,9 +526,10 @@ impl<'a> Types<'a> {
         match (self.generic(ty)?, value) {
             ("Snapshot", _) => self.argument(self.only(ty)?, value),
             ("NonZero", _) => {
-                let zero = Written::Number(BigInt::ZERO);
-                ensure!(*value != zero, "is zero, and the type is {}", self.name(ty));
-                self.argument(self.only(ty)?, value)
+                let cells = self.argument(self.only(ty)?, value)?;
+                let zero = |cell: &Arg| matches!(cell, Arg::Value(n) if *n == Felt252::ZERO);
+                ensure!(!cells.iter().all(zero), "is zero, and the type is {}", self.name(ty));
+                Ok(cells)
             }
             ("Array", Written::List(items)) => {
                 let inner = self.only(ty)?;
@@ -509,10 +542,6 @@ impl<'a> Types<'a> {
             }
             ("Enum", _) if self.user(ty)? == "core::bool" => Err(wrong()),
             ("Struct", _) => self.structure(ty, value),
-            ("felt252", Written::Short(text)) => {
-                ensure!(text.is_ascii() && text.len() < 32, "is longer than 31 characters");
-                Ok(one(&BigInt::from_bytes_be(Sign::Plus, text.as_bytes())))
-            }
             (_, Written::Number(n)) => match self.range(ty)? {
                 Some((low, high)) if *n >= low && *n <= high => Ok(one(n)),
                 Some((low, high)) => {
@@ -723,7 +752,7 @@ impl<'a> Types<'a> {
             let words = memory.get(start..end).context("a pointer leaves the memory")?;
             let words: Option<Vec<Felt252>> = words.iter().copied().collect();
             let text = words.and_then(|words| text(&words, &cells[2], &cells[3]));
-            return Ok(format!("{:?}", text.context("a ByteArray is not valid")?));
+            return Ok(quoted(&text.context("a ByteArray is not valid")?, '"'));
         }
         let members = self.members(ty, cells, memory)?;
         if name.starts_with("core::array::Span::<") {
@@ -796,12 +825,41 @@ mod tests {
         let read = |text| Parser::parse(text).expect("a value");
         assert_eq!(read("1_000"), number(1000));
         assert_eq!(read(" -0x10 "), number(-16));
-        assert_eq!(read("'a b'"), Written::Short("a b".into()));
+        assert_eq!(read("0o17"), number(15));
+        assert_eq!(read("0b1_01"), number(5));
+        assert_eq!(read("'a b'"), number(0x61_20_62));
+        assert_eq!(read(r"'a\n'"), number(0x61_0a));
+        assert_eq!(read(r"'\''"), number(0x27));
+        assert_eq!(
+            read(r"['\\', '\x41', '\101']"),
+            Written::List([0x5c, 0x41, 0x41].map(number).into())
+        );
+        assert_eq!(read(r#""a\"\u{41}\u0042""#), Written::Text("a\"AB".into()));
         assert_eq!(read("\"x, y\""), Written::Text("x, y".into()));
         assert_eq!(read("[]"), Written::List(vec![]));
         let pair = Written::Tuple(vec![number(1), Written::Bool(true)]);
         assert_eq!(read("[(1, true),]"), Written::List(vec![pair]));
-        for bad in ["", "x", "1 2", "[1", "[1 2]", "'a", "-", "0x", "+1", "--1", "[,1]"] {
+        for bad in [
+            "",
+            "x",
+            "1 2",
+            "[1",
+            "[1 2]",
+            "'a",
+            "-",
+            "0x",
+            "+1",
+            "--1",
+            "[,1]",
+            "0b2",
+            "0o8",
+            r"'a\'",
+            r"'\q'",
+            r"'\x'",
+            "\"é\"",
+            r"'\xe9'",
+            r"'\u{110000}'",
+        ] {
             assert!(Parser::parse(bad).is_err(), "{bad:?}");
         }
     }
@@ -814,6 +872,14 @@ mod tests {
         let magic = Felt252::from_dec_str(TEXT).expect("a felt");
         let words = [magic, Felt252::ZERO, felt("no \"x\""), Felt252::from(6)];
         assert_eq!(panic_text(&words), "\"no \\\"x\\\"\"");
+        assert_eq!(panic_text(&[felt("it's \\")]), r"'it\'s \\'");
+        // What is shown is what a user can give again.
+        let bytes: Vec<u8> = (0..128).collect();
+        for quote in ['"', '\''] {
+            let shown = quoted(&bytes, quote);
+            let mut parser = Parser { rest: &shown[1..] };
+            assert_eq!(parser.quoted(quote).expect("a literal").as_bytes(), bytes);
+        }
         // Data that only starts like a text is shown as it is.
         assert!(panic_text(&words[..3]).starts_with(TEXT));
     }

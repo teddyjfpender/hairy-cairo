@@ -10,7 +10,7 @@ mod class;
 mod diff;
 mod digests;
 mod edits;
-mod foundry;
+pub(crate) mod foundry;
 mod limit;
 mod markdown;
 mod names;
@@ -116,6 +116,10 @@ pub(crate) fn run(options: &Options) -> ExitCode {
         Some(Sub::Diff(diff)) => (&diff.output, diff.packages()),
         None => (&options.output, vec![options.path.as_path()]),
     };
+    let traces: Vec<_> =
+        inputs.iter().flat_map(|path| crate::report::files(&path.join(foundry::TRACES))).collect();
+    let mut inputs = inputs;
+    inputs.extend(traces.iter().map(PathBuf::as_path));
     let sink = Sink {
         command: "gas",
         json: output.json,

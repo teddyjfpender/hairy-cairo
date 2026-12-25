@@ -164,6 +164,9 @@ impl Input {
     }
 }
 
+/// The kind of a class replacement.
+const REPLACEMENT: &str = "class replacement";
+
 /// Something that others can see, in the order in which it happens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
@@ -171,9 +174,9 @@ pub enum Effect {
     Event(Vec<Felt252>, Vec<Felt252>),
     /// A message to the address on L1.
     Message(Felt252, Vec<Felt252>),
-    /// A call, a deployment or a class replacement, with the storage that the run had changed by then.
-    /// The called contract can see it.
-    Call(Call, BTreeMap<Felt252, Felt252>),
+    /// A call or a deployment, with the storage that the run had changed by then. The called contract can see it.
+    /// A class replacement has none, because it runs no code of another contract.
+    Call(Call, Option<BTreeMap<Felt252, Felt252>>),
 }
 
 /// The hint processor of one run.
@@ -219,14 +222,16 @@ impl Host<'_> {
         *self.input.storage.entry(key).or_insert_with(|| draw.stored(&key))
     }
 
-    /// The answer to a question. Others can see one that has an `effect`, with the storage by then.
+    /// The answer to a question. Others can see one that has an `effect`. If it runs their code, they see the
+    /// storage by then, too.
     fn ask(&mut self, call: Call, effect: bool) -> Answer {
         let draw = &self.draw;
         let answer = self.input.answers.entry(call.clone()).or_insert_with(|| draw.answer(&call));
         let answer = answer.clone();
         self.asked.push(call.clone());
         if effect {
-            self.effects.push(Effect::Call(call, self.changed()));
+            let storage = (call.kind != REPLACEMENT).then(|| self.changed());
+            self.effects.push(Effect::Call(call, storage));
         }
         answer
     }
@@ -284,7 +289,7 @@ impl Host<'_> {
             "ReplaceClass" | "GetBlockHash" | "GetClassHashAt" => {
                 let target = *buffer.next_felt252()?;
                 let kind = match name.as_str() {
-                    "ReplaceClass" => "class replacement",
+                    "ReplaceClass" => REPLACEMENT,
                     "GetBlockHash" => "block hash",
                     _ => "class hash",
                 };

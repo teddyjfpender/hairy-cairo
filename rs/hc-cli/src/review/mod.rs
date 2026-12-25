@@ -121,8 +121,7 @@ fn files(options: &Options) -> Vec<PathBuf> {
         out.push(side);
     }
     for side in &options.gas {
-        let traces = std::fs::read_dir(side.join("snfoundry_trace")).into_iter().flatten();
-        out.extend(traces.flatten().map(|entry| entry.path()));
+        out.extend(crate::report::files(&side.join(gas::foundry::TRACES)));
         out.push(side.clone());
     }
     out

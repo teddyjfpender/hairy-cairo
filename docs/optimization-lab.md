@@ -205,8 +205,12 @@ branch.
 For a goal that is true, `--proof FILE` writes a Lean file with the statement. `lake env lean FILE` in
 `spec` shows what is left. Finish the proof there and run the same command again. Lean then checks that
 the file proves the equation of the rule, without other axioms. The statement is compiled apart from the file, so
-options, notations and printed text in the file cannot change what it means. Use only a file that you wrote or
-have read: a Lean file can run code, and one that is made to deceive can be accepted without a proof.
+options, notations and printed text in the file cannot change what it means. The file can import only modules of Lean and of
+`HairyCairoSpec`.
+
+**Use only a file that you wrote or have read.** A Lean file is also a program, and it runs with your rights while Lean reads it.
+Another process judges the compiled file, but this cannot prevent everything: code in the file could change the built
+`HairyCairoSpec`, Lean or `hc` itself, or go on in the background and change files later. Then a wrong proof can be accepted.
 
 For example, this proves that dividing
 by `b` and then by `c` gives the same as in the other order:

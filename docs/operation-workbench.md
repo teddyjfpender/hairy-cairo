@@ -82,7 +82,8 @@ in this run only. Three more blocks say what to test and what it is for. The bac
 
 The parameters have the names of the `in` line. `/` and `%` round down. `lo(T)` and `up(T)` are the
 limits of a type argument. There are also `min`, `max`, `abs`, `sqrt`, `bitand`, `bitor`, `bitxor`,
-`felt(x)` for `x` modulo the prime and `inverse`.
+`felt(x)` for `x` modulo the prime and `inverse`. The exception is an output of the type `felt252`: it is compared
+modulo the prime, because its cell has no more. So for `a: u128` the code `a * a` agrees with the meaning `a * a`.
 An output `_` can have any value of its type. An output `owed(e)` should be `e`, but this operation
 does not check it. A later one has to, as `u128_mul_guarantee_verify` does for
 `u128_guarantee_mul`. The proof says nothing about the value of such an output, and the report names it.
@@ -154,7 +155,8 @@ For the rest the report says that nothing is proved. The file ends with a start 
    axioms that Lean itself has. It writes the code, the meaning and `Goal` itself, so a change of these in your copy
    has no effect. The goal is compiled apart from your file, and a small program in Lean gives every
    definition and theorem of your file to Lean's kernel again. So notations, printed text or options in the file
-   cannot make a wrong proof count. The file can still run code, so read one that somebody else wrote. If a proof is missing, a warning names the files in `DIR` that
+   cannot make a wrong proof count. The file can import only modules of Lean and of `HairyCairoSpec`, because the kernel does not see
+   imported modules again. If a proof is missing, a warning names the files in `DIR` that
    belong to no operation.
 
 The limits of such a proof:
@@ -167,8 +169,10 @@ The limits of such a proof:
 - It says nothing about the value of an output that `meaning` leaves open with `_` or `owed`.
 - It assumes that range-checked cells are below `2^128`, as everywhere in this project.
 - No certificate uses it.
-- **It counts only if you wrote the file or have read it.** A Lean file is also a program. It can run code on your
-  computer, and one that is made to deceive can be called `proved` without a proof.
+- **It counts only if you wrote the file or have read it.** A Lean file is also a program, and it runs with your rights while Lean
+  reads it. `hc` gives each operation a new directory and lets another process judge the compiled file. This cannot prevent
+  everything: code in the file could change the built `HairyCairoSpec`, Lean or `hc` itself, or go on in the background and change
+  files later. Then a wrong proof can be called `proved`.
 
 ## Is it worth it
 

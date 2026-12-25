@@ -20,7 +20,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import envelope  # noqa: E402
+from _common import UPSTREAM_VERSION, envelope  # noqa: E402
+from fetch_scarb import executable as scarb_program  # noqa: E402
 
 VALUES = """
 #[derive(Copy, Drop)]
@@ -43,6 +44,8 @@ fn shape(n: u8) -> Shape {
 fn maybe(n: u32) -> Option<u32> { if n == 0 { None } else { Some(n) } }
 fn either(n: u32) -> Result<(u32, u8), felt252> { if n == 0 { Err('zero') } else { Ok((n, 1)) } }
 fn boxed(n: u32) -> Box<Point> { BoxTrait::new(Point { x: n, y: -1 }) }
+fn unit(x: NonZero<felt252>) -> felt252 { x.into() }
+fn whole(x: NonZero<u256>) -> u256 { x.into() }
 fn divide(a: u32, b: NonZero<u32>) -> (u32, u32) { DivRem::div_rem(a, b) }
 fn change(ref a: Array<u32>) -> u32 { a.append(4); a.len() }
 fn grow(ref a: u32) { a += 1; }
@@ -61,7 +64,8 @@ mod deep { pub fn zero(x: u8) -> bool { x == 0 } }
 # Function, arguments, exit code, text of the answer.
 CALLS = [
     ("number", ["7"], 0, "7"), ("number", ["-1"], 0, str(2**251 + 17 * 2**192)), ("number", ["'ab'"], 0, "24930"),
-    ("number", ["0x1F"], 0, "31"),
+    ("number", ["0x1F"], 0, "31"), ("number", ["0o17"], 0, "15"), ("number", ["0b1_01"], 0, "5"),
+    ("small", ["'a'"], 0, "97"), ("unit", ["7"], 0, "7"), ("whole", ["(0, 1)"], 0, str(2**128)),
     ("small", ["-128"], 0, "-128"), ("small", ["127"], 0, "127"),
     ("wide", [str(2**256 - 1)], 0, str(2**256 - 1)), ("wide", [str(2**128)], 0, str(2**128)),
     ("flag", ["true"], 0, "false"), ("flag", ["false"], 0, "true"),
@@ -86,13 +90,21 @@ CALLS = [
 WRONG = [
     ("small", ["128"], "from -128 to 127"), ("small", ["-129"], "from -128 to 127"),
     ("wide", [str(2**256)], "u256"), ("wide", ["-1"], "u256"), ("flag", ["1"], "does not fit the type bool"), ("flag", ["yes"], "cannot read"),
-    ("number", [str(2**252)], "felt252"), ("number", ["'" + "x" * 32 + "'"], "31"),
+    ("number", [str(2**252)], "felt252"), ("number", ["'" + "x" * 32 + "'"], "felt252"),
+    ("small", ["'abc'"], "from -128 to 127"), ("text", ["'a'"], "ByteArray"), ("unit", ["''"], "zero"), ("whole", ["(0, 0)"], "zero"),
     ("list", ["[(1, 2)]"], "bool"), ("list", ["[1]"], "(u32, bool)"), ("list", ["7"], "Array"),
     ("point", ["(1)"], "(u32, i8)"), ("divide", ["1", "0"], "zero"), ("shaped", ["1"], "cannot pass"),
     ("number", [], "takes 1 argument"), ("number", ["1", "2"], "takes 1 argument"),
     ("number", ["seven"], "cannot read"), ("missing", [], "no function has the name missing"),
     ("change", ["[1]"], "has a `ref` parameter"), ("grow", ["1"], "has a `ref` parameter"),
 ]
+
+# Literals as they stand in a program. The official compiler says what they mean, or refuses them.
+SHORT = ["''", "'a'", r"'a\n'", r"'\''", r"'\\'", r"'\"'", r"'\x41'", r"'\x7f'", r"'\0'", r"'\101'", r"'\60'", r"'\400'", r"'\u{41}'", r"'\u0041'",
+         r"'\/'", r"'\b\f\r\t\v'", "'\"'", "'x, y'", "'\t'", "'" + "x" * 31 + "'", r"'\x01" + "x" * 31 + "'"]
+TEXTS = ['""', r'"a\n"', r'"\""', r'"\\"', r'"\\n"', '"it\'s"', r'"\0"', r'"\0001"', r'"\x00\x7f"', '"' + r"\t" * 40 + '"', '"a, [b)"']
+REFUSED = [r"'\q'", r"'\x4'", r"'\xe9'", r"'\u{e9}'", "'\u00e9'", r"'\x'", r"'\u{110000}'", r"'\u41'", r"'\8'", "'" + "x" * 32 + "'",
+           r'"\q"', '"\u00e9"', r'"\xff"', r'"\u{}"']
 
 
 def require(ok: bool, message: str) -> None:
@@ -104,7 +116,7 @@ class Tests:
     def __init__(self, args: argparse.Namespace, work: Path) -> None:
         self.hc, self.work = args.hc, work
         self.env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")} | {
-            "HC_ORACLE": args.oracle, "HC_HS": args.hs, "HC_CHECK": args.checker}
+            "HC_ORACLE": args.oracle, "HC_HS": args.hs, "HC_CHECK": args.checker, "HC_SCARB": str(scarb_program(UPSTREAM_VERSION))}
 
     def call(self, *args) -> subprocess.CompletedProcess:
         return subprocess.run([self.hc, *map(str, args)], env=self.env, capture_output=True, text=True, timeout=600)
@@ -169,6 +181,54 @@ def certified(t: Tests, source: Path) -> None:
         report = json.loads((changed / "report.json").read_text())
         (changed / "report.json").write_text(json.dumps(report | {key: value}))
         t.refuse(changed, "--entry", "number", "7", text="no report of a certified program")
+
+
+def literals(t: Tests) -> None:
+    """A text in the shell means what the same text in a program means for the official compiler."""
+    functions = [f"fn s{n}() -> felt252 {{ {text} }}\n" for n, text in enumerate(SHORT)]
+    functions += [f"fn t{n}() -> ByteArray {{ {text} }}\n" for n, text in enumerate(TEXTS)]
+    source, out, echo = t.work / "literals.cairo", t.work / "literals", t.work / "echo.cairo"
+    source.write_text("".join(functions))
+    echo.write_text("fn number(x: felt252) -> felt252 { x }\nfn text(x: ByteArray) -> (ByteArray, u32) { let n = x.len(); (x, n) }\n")
+    done = t.call("certify", source, "--frontend", "upstream", "-o", out)
+    require(done.returncode == 0, f"the literals: {done.stdout}{done.stderr}")
+    for n, text in enumerate(SHORT):
+        want, found = t.run(out, "--entry", f"s{n}"), t.run(echo, "--entry", "number", text)
+        require(want["values"] == found["values"], f"{text} is {want['values']} in a program, and {found['values']} for hc run")
+    for n, text in enumerate(TEXTS):
+        want, found = t.run(out, "--entry", f"t{n}"), t.run(echo, "--entry", "text", text)
+        require(found["text"].rsplit(", ", 1)[0] == f"({want['text']}", f"{text} is {want['text']} in a program, and {found['text']} for hc run")
+        # What is shown can be given again.
+        again = t.run(echo, "--entry", "text", want["text"])
+        require(again["text"] == found["text"], f"{want['text']} is not what it shows: {again['text']}")
+    program = t.work / "refused.cairo"
+    for text in REFUSED:
+        entry, ty = ("text", "ByteArray") if text.startswith('"') else ("number", "felt252")
+        program.write_text(f"fn main() -> {ty} {{ {text} }}\n")
+        done = subprocess.run([t.env["HC_ORACLE"], "compile", program, "-o", t.work / "refused.json"], capture_output=True, text=True)
+        require(done.returncode != 0, f"the official compiler accepts {text}")
+        done = t.call("run", echo, "--entry", entry, text)
+        require(done.returncode == 2 and not done.stdout, f"hc run accepts {text}: {done.stdout}")
+
+
+def reports(t: Tests, source: Path) -> None:
+    """A report in a project is no directory of `hc certify -o`, and no report replaces a file that a run reads."""
+    project, out = t.work / "project", t.work / "kept"
+    (project / "src").mkdir(parents=True)
+    (project / "Scarb.toml").write_text('[package]\nname = "p"\nversion = "0.1.0"\nedition = "2024_07"\n\n'
+                                        '[dependencies]\n\n[lib]\n')
+    (project / "src/lib.cairo").write_text("fn twice(x: u32) -> u32 { x * 2 }\n")
+    report = project / "report.json"
+    for _ in range(2):
+        done = t.call("certify", project, "--report", report)
+        require(done.returncode == 0 and json.loads(report.read_text())["result"] == "certified", f"hc certify --report: {done}")
+    require(t.run(project, "21")["text"] == "42", "a report in the project")
+    done = t.call("certify", source, "-o", out)
+    require(done.returncode == 0, f"hc certify -o: {done.stdout}{done.stderr}")
+    for name in ("sierra.json", "casm.json", "report.json"):
+        before = (out / name).read_bytes()
+        t.refuse(out, "--entry", "number", "7", "--report", out / name, text="overlapping input or output")
+        require((out / name).read_bytes() == before, f"--report replaced {name}")
 
 
 def choices(t: Tests, source: Path) -> None:
@@ -265,6 +325,8 @@ def main() -> None:
         calls(t, source)
         calls(t, source, "--no-gas")
         certified(t, source)
+        literals(t)
+        reports(t, source)
     print(f"hc run: ok ({len(CALLS)} calls and {len(WRONG)} wrong calls, on three kinds of code)")
 
 

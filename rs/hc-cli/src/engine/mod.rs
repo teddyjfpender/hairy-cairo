@@ -193,6 +193,9 @@ pub(crate) fn run(source: &Path, dir: &Path, options: &Options, mode: Mode<'_>) 
     };
     let mut inputs = vec![source, dir];
     inputs.extend(class);
+    inputs.extend(options.pattern.iter().map(PathBuf::as_path));
+    let single = [&options.costs, &options.entry_costs, &options.ir];
+    inputs.extend(single.into_iter().flatten().map(PathBuf::as_path));
     let sink = Sink {
         command,
         json: options.json,

@@ -3,6 +3,9 @@
 A test shows what one call costs. `hc bound` gives an upper limit for all inputs, and the path
 that reaches it. It reads only the compiled contract class. It needs no test and sends nothing.
 
+**Use it only on projects whose build you would run.** If a class file is older than its source, it builds the project again, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 ```sh
 hc bound target/dev/shop_Shop.contract_class.json --entry checkout
 hc bound target/dev/shop_Shop.contract_class.json --entry checkout --max 2000000

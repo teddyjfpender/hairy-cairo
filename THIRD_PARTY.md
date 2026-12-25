@@ -38,7 +38,8 @@ Its directory `LICENSES/` has these texts. Those marked with * are written by `m
 | Haskell packages. The file lists each one with the address of its source code. | `hc-hs`, `hc-opt` | BSD and MIT licences | `LICENSES/haskell-packages.txt`* |
 | Runtime and libraries of GHC 9.6.6 | the same programs | BSD licences | `LICENSES/ghc-9.6.6.txt` |
 | Lean 4.37.1 runtime and library | `hc-check` | Apache License 2.0 | `LICENSES/lean-release.txt`*, `LICENSES/Apache-2.0.txt` |
-| mimalloc, libuv and OpenSSL, as a part of the Lean runtime | `hc-check` | MIT, and Apache License 2.0 for OpenSSL | `LICENSES/lean-4.37.1.txt` |
+| mimalloc and libuv, as a part of the Lean runtime | `hc-check` | MIT, and other permissive licences for parts of libuv | `LICENSES/lean-4.37.1.txt` |
+| [CaDiCaL](https://github.com/arminbiere/cadical), as a part of the Lean library | `hc-check` | MIT | `LICENSES/lean-release.txt`* |
 | [GNU MP](https://gmplib.org), version 6.2.1 with GHC and 6.3.0 with Lean | `hc-hs`, `hc-opt`, `hc-check` | GNU Lesser General Public License 3 or later, or GNU General Public License 2 or later | `LICENSES/LGPL-3.0.txt`, `LICENSES/GPL-3.0.txt` |
 
 GNU MP is linked statically. The source code of the programs is in this repository, at the commit in `manifest.json`.

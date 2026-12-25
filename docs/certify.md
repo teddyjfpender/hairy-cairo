@@ -16,6 +16,9 @@ hc certify target/dev/my_contract.contract_class.json
 [Install hairy-cairo](guide/install.md) first. A Scarb project also needs
 [Scarb 2.22.0](guide/install.md#build-a-scarb-project). Only Cairo 2.22.0 is supported.
 
+**Use it only on projects whose build you would run.** For a Scarb project it starts Scarb, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 This page is the reference: every option, check and field. [Certify your first
 program](guide/first-program.md) is a shorter start, and [Read a report](guide/read-a-report.md) explains
 each strength and refusal.
@@ -272,6 +275,7 @@ Each entry of `units` has these fields:
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
 | `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, the `offset` in the CASM, `accepted`, `reason` and `open_assumptions`. `accepted` is `null` if the check of calls gave no answer. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. `open_assumptions` counts, for each assumption, the places that are not closed in the functions that this entry point can reach by calls. |
+| `official_refusal` | For a contract class: why the official compiler makes no compiled class of it, or `null`. Then nobody can declare the class if the network compiles it in the same way, and the report starts with a warning. The claims are still true for the functions. |
 | `compiled_class_hash` | For a contract class: the hash that the network has for the certified code, as `blake2s` and `poseidon`. `basis` is `compared`, or `unknown` with a `reason`. Null for other inputs |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
 | `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `gas_per_site`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |

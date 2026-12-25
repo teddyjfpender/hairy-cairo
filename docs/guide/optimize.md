@@ -3,6 +3,9 @@
 `hc optimize` looks for a cheaper form of a compiled program. It keeps a change only if the checker accepts
 it. `hc verify` checks the result again, for somebody who does not trust the optimizer.
 
+**Use them only on projects whose build you would run.** For a Scarb project they start Scarb, and that [can start programs](../reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 Read this first, because the word "cheaper" has two meanings:
 
 | | Steps | Gas |

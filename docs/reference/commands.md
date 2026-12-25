@@ -62,9 +62,13 @@ It provides no proof of the source semantics.
 0 for a result, 1 for a panic or a stop, and 2 for an error. It gives no proof. The argument is
 
 * a directory from `hc certify -o`. `hc run` compares the files with the digests in `report.json` first.
-* a Cairo file or a Scarb project. `hc run` compiles it, and nothing checks the code.
+* a Cairo file or a Scarb project. `hc run` compiles it, and nothing checks the code. A project is compiled also if it has a `report.json`.
 
-Write a value as in Cairo. A struct is written as a tuple of its members in order, and `u256` as one number. The result
+**Use it only on projects whose build you would run.** For a Scarb project it starts Scarb, and that [can start programs](conventions.md#projects-from-somebody-else) that the project
+names.
+
+Write a value as in Cairo. Texts such as `'a\n'` and `"say \"hi\""` have the escapes of Cairo, and like the official compiler
+`hc run` refuses other ones and characters that are not ASCII. A short string is a number and fits each type of numbers. A struct is written as a tuple of its members in order, and `u256` as one number. The result
 of a struct has no names of members, and an enum that is not of the core library shows the number of its variant, because
 Sierra has no such names. `hc run` does not call contracts.
 

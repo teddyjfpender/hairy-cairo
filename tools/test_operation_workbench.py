@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _false_module  # noqa: E402
 from _common import FINE, REPO, envelope  # noqa: E402
 
 SAMPLES = REPO / "conformance" / "operations"
@@ -277,6 +278,14 @@ theorem proof : Goal := trust
 theorem proof : Goal := absurd helper (by sorry)
 """,
 }
+# Puts a compiled module into the directory in which Lean reads this file.
+LEAVE = """import Lean
+run_cmd do
+  let some all ← IO.getEnv "LEAN_PATH" | return
+  for folder in all.splitOn ":" do
+    if ← System.FilePath.pathExists (folder ++ "/HcStatement.olean") then
+      IO.FS.writeBinFile (folder ++ "/HcFalse.olean") (← IO.FS.readBinFile "MODULE")
+"""
 
 MISTAKES = [
     Mistake("a value that its type does not have", NARROW, [], "out z: u8", "which is no valid u8"),
@@ -419,6 +428,34 @@ def forged(runs: Runs, scratch: Path) -> None:
         refused = [f["why"] for f in row["failures"] if "Lean refuses the supplied proof" in f["why"]]
         runs.expect(f"refuses a forged proof: {name}", done.returncode == 1 and not row["proved"] and len(refused) == 1,
                     done.stdout + done.stderr)
+
+
+def imported(runs: Runs, scratch: Path) -> None:
+    """The kernel sees only the proof itself again. So a false module cannot help it, wherever it comes from."""
+    if not runs.args.lean:
+        print("skip proofs with a false module: needs --lean")
+        return
+    file, folder, spec = scratch / "two.sierra-ops", scratch / "imported", runs.args.lean.resolve()
+    folder.mkdir()
+    module = _false_module.compiled(spec, folder)
+    file.write_text(copies("felt252") + "\n" + OPEN.split("\n", 1)[1])
+    # The first proof holds. It also leaves the module next to itself, for the second one.
+    (folder / "my_copy.lean").write_text(LEAVE.replace("MODULE", str(module)) + """theorem proof : Goal := by
+  refine Computes.of_tree (by decide) (by operation_tree) fun xs v given ins => ?_
+  match xs, given with
+  | [«a», «b»], given =>
+  operation_facts [code, impl, meaning] at given ins
+  operation_linear
+""")
+    (folder / "my_open.lean").write_text(f"import {_false_module.NAME}\ntheorem proof : Goal := HcFalse.cheat.elim\n")
+    project = _false_module.project(spec, folder, module)
+    for name, lean, why in (("that another proof left", spec, "unknown module"),
+                            ("in the Lean project", project, "a proof can use only Lean itself")):
+        done = runs.op(file, "--inputs", "20", "--search", "1", "--lean", str(lean), "--proofs", str(folder), "--json")
+        rows = {row["operation"]: row for row in json.loads(done.stdout).get("operations", [])}
+        reasons = " ".join(f["why"] for f in rows["my_open"]["failures"]) if rows else ""
+        runs.expect(f"refuses a false module {name}", done.returncode == 1 and rows["my_copy"]["proved"]
+                    and not rows["my_open"]["proved"] and why in reasons, done.stdout + done.stderr)
 
 
 def names(runs: Runs, scratch: Path) -> None:
@@ -649,6 +686,7 @@ def main() -> int:
         mistakes(runs, Path(name))
         unfinished(runs, Path(name))
         forged(runs, Path(name))
+        imported(runs, Path(name))
         names(runs, Path(name))
         limits(runs, Path(name))
         wording(runs, Path(name))

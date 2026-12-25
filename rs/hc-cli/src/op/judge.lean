@@ -8,6 +8,10 @@ nothing that Lean says while it reads the file counts. This program does not run
 constants out of the compiled module, sends each to the kernel again, and asks the kernel whether the
 theorem has the type of the statement. The statement comes from a module of `hc`.
 
+The modules that the proof imports are not sent to the kernel again. So they must come from Lean itself or from
+`HairyCairoSpec`, and `hc` runs this in a directory that the proof never saw. What stays open: the file ran as a
+program before. It could have changed Lean, the built `HairyCairoSpec` or `hc`, or it can still be running.
+
 Arguments: the module and the name of the statement, the compiled proof and the name of the theorem. -/
 
 open Lean
@@ -27,11 +31,20 @@ partial def reached (env : Kernel.Environment) (start : Name) : NameSet :=
       go (seen.insert name) (more ++ rest)
   go {} [start]
 
+/-- Whether the module belongs to Lean, by the place of its file, or to `HairyCairoSpec`. -/
+def ours (library : System.FilePath) (module : Name) : IO Bool := do
+  if module.getRoot == `HairyCairoSpec then return true
+  let file ← IO.FS.realPath (← findOLean module)
+  return library.components.isPrefixOf file.components
+
 /-- Why the module does not prove the statement, or nothing. -/
-def refusal (statementModule statement : Name) (proof : System.FilePath) (theoremName : Name) :
-    IO (Option String) := do
+def refusal (library : System.FilePath) (statementModule statement : Name) (proof : System.FilePath)
+    (theoremName : Name) : IO (Option String) := do
   let (data, _) ← readModuleData proof
   if data.isModule then return "a proof must not start with `module`"
+  for used in data.imports do
+    unless used.module == statementModule || (← ours library used.module) do
+      return s!"the file imports `{used.module}`, and a proof can use only Lean itself and HairyCairoSpec"
   let imports := data.imports.push { module := statementModule }
   let env ← importModules imports {}
   let some index := env.getModuleIdxFor? statement | return s!"no statement `{statement}`"
@@ -60,8 +73,9 @@ def refusal (statementModule statement : Name) (proof : System.FilePath) (theore
 def main (args : List String) : IO UInt32 := do
   let [statementModule, statement, proof, theoremName] := args
     | IO.eprintln "wrong arguments"; return 2
-  initSearchPath (← findSysroot)
-  let why ← try refusal statementModule.toName statement.toName proof theoremName.toName
+  let root ← findSysroot
+  initSearchPath root
+  let why ← try refusal (← IO.FS.realPath (root / "lib" / "lean")) statementModule.toName statement.toName proof theoremName.toName
     catch e => pure (some (toString e))
   match why with
   | none => IO.println "proved"; return 0
