@@ -73,16 +73,19 @@ def suggested (src : ByteArray) (sierra : Json) :
 gas. Then its functions take and return no counter, and no run can stop with `Out of gas`. -/
 def counted (p : V1.Sierra) : Bool := p.types.any (·.2.generic == "GasBuiltin")
 
-/-- Checks a file against a Sierra program without a gas counter, at given amounts. The exact policy is tried
-first. A program that can panic needs the one for panic results. -/
+/-- Checks a file against a Sierra program without a gas counter, at given amounts. The exact policy is the
+stronger one and has no panics. If a function returns a panic result, the other policy comes first: a program
+that can panic then needs no second search. -/
 def acceptAt (src : ByteArray) (sierra : Json) (p : V1.Sierra) (md : Meta) : Except String (Accepted src) := do
   let (table, roles) ← suggested src sierra
-  let run := fun mode => (check p md mode src table roles).map fun ⟨v⟩ =>
-    (⟨p, md, mode, table, v⟩ : Accepted src)
+  let run := fun mode => (check p md mode src table roles).map fun ⟨b, v⟩ =>
+    ((⟨p, md, mode, table, v⟩ : Accepted src), b)
+  let first := if p.funcs.any fun f => f.rets.any (panics p) then some (run .family) else none
+  if let some (.ok (a, true)) := first then return a
   match run .deterministic with
-  | .ok a => .ok a
-  | .error exact => match run .family with
-    | .ok a => .ok a
+  | .ok a => .ok a.1
+  | .error exact => match (match first with | some r => r | none => run .family) with
+    | .ok a => .ok a.1
     | .error e =>
       -- The exact policy has no panics, so its own reason would mislead for an unknown panic result.
       let unread := (e.splitOn unreadable).length > 1

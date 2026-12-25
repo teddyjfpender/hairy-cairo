@@ -189,13 +189,16 @@ theorem variantOk_sound {w : World} {fs : List Fact} (h : Holds w fs) {s x y : T
   · exact .inr (.inr ⟨tag a, vanishes_sound h b, vanishes_sound h c⟩)
 
 /-- The arguments are shown to have the declared types. Of the types with a relation between their
-cells only the enum is accepted. -/
+cells only the enum and the divisor with two limbs are accepted. -/
 def argsOk (fs : List Fact) : List Refine.TypedFlow.Ty → List Cells → Bool
   | [], [] => true
   | .mk _ cs :: ts, v :: vs => cellsOk fs cs v && argsOk fs ts vs
   | .variant id bits :: ts, [s, x, y] :: vs =>
     cellsOk fs (Refine.TypedFlow.Ty.variant id bits).cells [s, x, y] && variantOk fs s x y &&
       argsOk fs ts vs
+  | .divisor256 id :: ts, [x, y] :: vs =>
+    cellsOk fs (Refine.TypedFlow.Ty.divisor256 id).cells [x, y] && canonical fs x && canonical fs y &&
+      atLeast fs (.sub (.add x y) (.num 1)) && argsOk fs ts vs
   | _, _ => false
 
 theorem argsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
@@ -215,6 +218,19 @@ theorem argsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
       | [s, x, y], e =>
         simp only [argsOk, Bool.and_eq_true] at e
         exact .cons ⟨cellsOk_sound h e.1.1, variantOk_sound h e.1.2⟩ (argsOk_sound h e.2)
+    | divisor256 id =>
+      match v, e with
+      | [], e | [_], e | _ :: _ :: _ :: _, e => cases e
+      | [x, y], e =>
+        simp only [argsOk, Bool.and_eq_true] at e
+        have a := (canonical_sound h e.1.1.1.2).2
+        have b := (canonical_sound h e.1.1.2).2
+        have c := atLeast_sound h e.1.2
+        simp only [Term.eval] at c
+        refine .cons ⟨cellsOk_sound h e.1.1.1.1, ?_⟩ (argsOk_sound h e.2)
+        simp only [Refine.TypedFlow.part, HairyCairoSpec.Sierra.wideValue, cellsDen, words, List.map_cons, List.map_nil,
+          List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+        omega
     | _ => cases e
 
 /-! ## Comparing one ending -/

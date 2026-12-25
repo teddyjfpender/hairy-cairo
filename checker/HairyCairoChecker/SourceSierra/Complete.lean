@@ -193,21 +193,22 @@ theorem exits_sound {s : State} {op : Impl} {args : List Cells} {es : List Exit}
     {outs : List Sierra.Value} (e : exits s op args = some es)
     (kn : Known full H w s.facts s.heap)
     (fit : (args.all fun c => c.all (Term.below s.ints)) = true)
-    (pre : (op.sem H).pre (args.map (cellsDen w)))
+    (pre : (relation full op H).pre (args.map (cellsDen w)))
     (rel : (relation full op H).rel b (args.map (cellsDen w)) outs) :
     ∃ x ∈ es, x.Of full H.heap s.ints w b outs := by
   unfold exits at e
-  unfold relation at rel
+  unfold relation at pre rel
   split at e
   · next q => subst q; exact append_sound e kn (by simpa using rel)
   next q =>
-  rw [ite_eq_right q] at rel
+  rw [ite_eq_right q] at pre rel
   split at e
   · next q =>
-    subst q
-    exact productRule_sound s.hints full H.heap s.facts s.ints args es w b outs e kn.1 fit pre rel
+    obtain ⟨sem, q⟩ := Option.isSome_iff_exists.mp q
+    simp only [q] at pre rel
+    exact (checkedRule s.hints op).2 sem q full H.heap s.facts s.ints args es w b outs e kn.1 fit pre rel
   · next q =>
-    rw [ite_eq_right q] at rel
+    simp only [Option.not_isSome_iff_eq_none.mp q] at pre rel
     obtain ⟨r, _, e⟩ := Option.bind_eq_some_iff.mp e
     exact r.2 H full H.heap s.facts s.ints args es w b outs e kn.1 fit pre rel
 
@@ -238,19 +239,18 @@ theorem invoke_steps {s : State} {op : Impl} {args : List Nat} {brs : List SBran
   case h_2 => cases e
   next es he =>
   cases e
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at plain
   simp only [Bool.and_eq_true] at ok
   have code : recorded full cx.p cx.md s.pc = some (.invoke (relation full op) args
       (branchTargets s.pc brs)) := by
-    have free : op ≠ .mulWitness → deferredAt cx.p cx.md s.pc = none := fun no => by
-      simpa [no] using plain.2
+    have free : checkedSem op = none → op ≠ .inverse ∧ deferredAt cx.p cx.md s.pc = none := fun no =>
+      ⟨by rintro rfl; exact (nomatch no), by simpa [unverified, no] using plain⟩
     unfold relation
     split
-    · next q => subst q; exact recorded_append src (free (by decide))
+    · next q => subst q; exact recorded_append src (free rfl).2
     · next q =>
       split
-      · next m => subst m; exact recorded_product src
-      · next m => exact recorded_invoke src (free m) plain.1 q
+      · next m => exact recorded_checked m src
+      · next m => exact recorded_invoke src (free m).2 (free m).1 q
   have have_ := tr.get (get_map (cellsDen w) got)
   cases run with
   | ret a => rw [code] at a; cases a
@@ -258,14 +258,7 @@ theorem invoke_steps {s : State} {op : Impl} {args : List Nat} {brs : List SBran
   | @invoke _ _ sem _ _ b vals outs t xs _ n a g pre rel br len rest =>
     rw [code] at a; cases a
     rw [have_] at g; cases g
-    have pre' : (op.sem H).pre (cells.map (cellsDen w)) := by
-      revert pre; unfold relation
-      split
-      · exact id
-      · split
-        · next m => subst m; exact id
-        · exact id
-    obtain ⟨x, mem, rfl, w', old, facts, stored, rfl⟩ := exits_sound he kn ok.2 pre' rel
+    obtain ⟨x, mem, rfl, w', old, facts, stored, rfl⟩ := exits_sound he kn ok.2 pre rel
     have scope := ok.1
     simp only [State.within, Bool.and_eq_true] at scope
     have known : Known full H w' (novel s.facts x.facts ++ s.facts) (x.stored ++ s.heap) :=
@@ -276,7 +269,7 @@ theorem invoke_steps {s : State} {op : Impl} {args : List Nat} {brs : List SBran
       simp only [State.after, br, Option.map_some]
     refine ⟨cells, x, _, w', List.mem_filterMap.mpr ⟨x, mem, same _⟩, same _, rel, old, Nat.le_add_right _ _,
       Known.append (hs := []) ⟨novel_sound fun f m =>
-        (List.mem_append.mp m).elim (uniteDivisions_sound known.1 _ _ f)
+        (List.mem_append.mp m).elim (hintFacts_sound known.1 _ _ f)
           (sharpened_sound known.1 f),
         nofun⟩ known,
       ⟨_, ?_, n, by omega, rest⟩, fun v => (SCfg.den_congr old scope.2 v).symm⟩
@@ -678,6 +671,9 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
     refine ⟨_, List.mem_map_of_mem am, w₂, ?_⟩
     have facts' : Known full H w₂ (s.back c vals args xs a).facts (s.back c vals args xs a).heap
       := by
+      suffices all : Known full H w₂ (novel s.facts (a.facts.map (Fact.subst (c.names' s vals))) ++ s.facts)
+          (s.back c vals args xs a).heap from
+        ⟨fun f m => (List.mem_append.mp m).elim (novel_sound (callFacts_sound all.1 _ _) f) (all.1 f), all.2⟩
       refine Known.append ⟨fun f m => ?_, fun h m => ?_⟩
         ⟨Holds.agree keep scope.1.1.1 kn.1,
           fun h m => Stored.agree keep (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩

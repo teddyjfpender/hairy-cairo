@@ -204,11 +204,19 @@ FLOW = {"PedersenTrait::new": ("HashState",), "PoseidonTrait::new": ("HashState"
         "eval": ("Result", ("Circuit",)), "squash": ("SquashedFelt252Dict",), "into_entries": ("Array",),
         "ArrayTrait::new": ("Array",)}
 READER_TRAITS = {"OverflowingAdd", "OverflowingSub", "OverflowingMul", "WrappingAdd", "WrappingSub", "WrappingMul",
-                 "WideMul"}
+                 "WideMul", "Sqrt"}
+# Functions of the corelib that the reader takes, by their path, with their result.
+READER_FUNCTIONS = {
+    "core::felt252_div": ("felt252",), "core::math::u256_mul_mod_n": ("u256",),
+    "core::math::u256_inv_mod": ("Option", ("NonZero", ("u256",))),
+    "core::math::u256_div_mod_n": ("Option", ("u256",)),
+    "core::integer::u512_safe_div_rem_by_u256": ("()", ("u512",), ("u256",)),
+}
+READER_IMPORTS = {*READER_FUNCTIONS, "core::integer::u512", *(f"core::num::traits::{x}" for x in READER_TRAITS)}
 READER_METHODS = {"overflowing_add", "overflowing_sub", "overflowing_mul", "wrapping_add", "wrapping_sub",
-                  "wrapping_mul", "wide_mul", "into", "try_into"}
+                  "wrapping_mul", "wide_mul", "sqrt", "into", "try_into"}
 METHOD_TRAITS = {f"{a}_{b}": f"{a.title()}{b.title()}" for a in ("overflowing", "wrapping") for b in ("add", "sub", "mul")}
-METHOD_TRAITS["wide_mul"] = "WideMul"
+METHOD_TRAITS |= {"wide_mul": "WideMul", "sqrt": "Sqrt"}
 OPTION_METHODS = {"unwrap", "expect", "unwrap_or", "is_some", "is_none"}
 
 
@@ -386,8 +394,10 @@ class File:
                 break
             dirty |= more
         kept = [parts[k] for k in range(len(parts)) if k not in dirty and not uses[k]]
-        traits = sorted({w for part in kept for w in METHOD_TRAITS if w in {t[1] for t in tokens(part)}})
-        return "".join(f"use core::num::traits::{METHOD_TRAITS[w]};\n" for w in traits) + "\n".join(kept)
+        seen = {t[1] for part in kept for t in tokens(part)}
+        imports = {f"core::num::traits::{METHOD_TRAITS[w]}" for w in seen & set(METHOD_TRAITS)}
+        imports |= {"::".join(path) for name, path in self.uses.items() if name in seen} & READER_IMPORTS
+        return "".join(f"use {x};\n" for x in sorted(imports)) + "\n".join(kept)
 
     # -- results
 
@@ -606,7 +616,7 @@ class File:
             self.import_(before + [name])
 
     def import_(self, words):
-        if words[:3] == ["core", "num", "traits"] and len(words) == 4 and words[3] in READER_TRAITS:
+        if "::".join(words) in READER_IMPORTS:
             return
         self.need(self.piece_of(words), f"`use {'::'.join(words)}`")
 
@@ -660,7 +670,7 @@ class File:
                 return
             if name in self.own or name in INTS | {"felt252", "bool", "usize", "Option", "Result"}:
                 return
-            if name == "NonZero":
+            if words in (["NonZero"], ["u256"]) or words == ["u512"] and self.uses.get("u512") == ["core", "integer", "u512"]:
                 return
             full = self.uses.get(words[0], words)
             if full is not words:
@@ -843,9 +853,7 @@ class File:
             return (suffix[1:],) if suffix else ("number",)
         m = LITERAL.match(s)
         if m:
-            if m[2] == "u256":
-                self.need("u256", "a number of type `u256`")
-            elif m[2] and m[2] not in INTS | {"felt252", "usize"}:
+            if m[2] and m[2] not in INTS | {"felt252", "usize", "u256"}:
                 self.unknown.add(f"literal {s}")
             return (m[2],) if m[2] else ("number",)
         self.unknown.add(f"literal {s}")
@@ -948,7 +956,7 @@ class File:
         if both and both[0] in self.types:
             self.need("traits", f"`{op}` on a user type")
         if both and both[0] == "felt252" and op == "/":
-            self.need("felt-division", "`/` on `felt252`")
+            self.need("integers", "`/` on `felt252`")
         return both
 
     def member(self, left, right):
@@ -961,7 +969,7 @@ class File:
         if t and t[0] in self.types and name in self.types[t[0]]:
             found = self.known(self.types[t[0]][name])
             return ("@", found) if snap else found
-        if t and t[0] == "u256":
+        if t and t[0] in ("u256", "u512"):
             return ("u128",)
         return None
 
@@ -982,7 +990,10 @@ class File:
             if name in ("is_some", "is_none"):
                 return ("bool",)
             return bare[1] if kind == "Option" and len(bare) > 1 else None
-        if name in READER_METHODS and (kind in INTS or kind in ("number", None)):
+        if name in READER_METHODS and (kind in INTS or kind in ("number", "u256", None)):
+            if name in ("wide_mul", "sqrt") and kind and kind != "number":
+                bits = int(kind[1:]) * 2 if name == "wide_mul" else max(8, int(kind[1:]) // 2)
+                return (f"{kind[0]}{bits}",)
             return (("()", bare, ("bool",)) if name.startswith("over") else bare) if kind else None
         if name in OPTION_METHODS or kind in ("Option", "Result") and METHOD_OF.get(name) == "options":
             self.need("options", f"method `{name}` of `{kind}`")
@@ -1074,8 +1085,9 @@ class File:
             self.named(words, "function")
         if words in (["assert"], ["DivRem", "div_rem"]):
             return ("()",) + tuple(found[:1] * 2) if name == "div_rem" else ("()",)
-        if words in (["felt252_div"], ["core", "felt252_div"]):
-            return ("felt252",)
+        full = "::".join(self.uses.get(name, words) if len(words) == 1 else words)
+        if words == ["felt252_div"] or full in READER_FUNCTIONS:
+            return READER_FUNCTIONS.get(full, ("felt252",))
         if words == ["panic"]:
             self.need("arrays", "`panic` with an array that is not written there")
             return None

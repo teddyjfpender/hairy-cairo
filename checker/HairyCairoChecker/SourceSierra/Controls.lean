@@ -111,19 +111,18 @@ theorem table_checked :
     (check two {} .deterministic (bytes twoText) [(0, 1), (1, 0)] []).isOk = false := by
   decide +kernel
 
-/-! ## Products -/
+/-! ## Tokens -/
 
-/-- **A product needs its verifier.** The machine relation of `u128_guarantee_mul` alone does not
-bind the two limbs, so the check refuses a token that no statement of the same function verifies. -/
-theorem unverified_refused {cx : Context} {s : State} {args : List Nat} {brs : List SBranch}
-    (deferred : (deferredAt cx.p cx.md s.pc).isSome = true)
-    (unpaired : pairedAt cx.p cx.md s.pc = false) :
-    (s.invoke cx .mulWitness args brs).isOk = false := by
+/-- **A product, a wide division and an inverse need their verifiers.** The machine relation of the library
+function alone does not bind the limbs, so the check refuses tokens that no statement of the same function
+verifies. -/
+theorem unverified_refused {cx : Context} {s : State} {op : Impl} {args : List Nat} {brs : List SBranch}
+    (tokens : (checkedSem op).isSome = true) (unpaired : pairedAt cx.p cx.md s.pc = false) :
+    (s.invoke cx op args brs).isOk = false := by
   unfold State.invoke
   split
   · rfl
-  · simp only [deferred, unpaired, Bool.and_false, Bool.not_false, Bool.and_true, Bool.or_true,
-      ite_true]
+  · simp only [unverified, tokens, unpaired, Bool.not_false, ite_true]
     split <;> rfl
 
 /-! ## Cut points -/
@@ -549,5 +548,12 @@ theorem stop_runs : ∃ H vs, Refine.Returns (recorded True stop {}) H 0 [] vs �
   · exact ⟨by decide +kernel, [1], 100, 101, rfl, by decide +kernel, fun
       | 0, _, h => by cases h; rfl
       | _ + 1, _, h => by cases h⟩
+
+/-- **A divisor with two limbs must be shown not to be zero.** The ranges of its limbs do not say it. -/
+example :
+    let limbs : List Fact := [.nonneg (.var 0), .nonneg (.sub (.num (2 ^ 128 - 1)) (.var 0)),
+      .nonneg (.var 1), .nonneg (.sub (.num (2 ^ 128 - 1)) (.var 1))]
+    argsOk (.nonneg (.sub (.add (.var 0) (.var 1)) (.num 1)) :: limbs) [.divisor256 0] [[.var 0, .var 1]] = true ∧
+      argsOk limbs [.divisor256 0] [[.var 0, .var 1]] = false := by decide +kernel
 
 end HairyCairoChecker.V1.SourceSierra.Controls
