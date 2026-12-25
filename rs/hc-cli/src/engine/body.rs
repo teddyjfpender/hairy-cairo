@@ -52,6 +52,8 @@ impl Line {
 pub(super) struct Values {
     known: BTreeMap<(String, Vec<u32>), u32>,
     pub(super) parts: BTreeMap<u32, Vec<u32>>,
+    /// Give each computation a number of its own.
+    pub(super) apart: bool,
     next: u32,
 }
 
@@ -62,6 +64,9 @@ impl Values {
     }
 
     pub(super) fn of(&mut self, what: String, args: &[u32]) -> u32 {
+        if self.apart {
+            return self.fresh();
+        }
         if let Some(&n) = self.known.get(&(what.clone(), args.to_vec())) {
             return n;
         }

@@ -41,7 +41,7 @@ COMMANDS = {
     "hc advise": ["gas/advise/*.rs"],
     "hc bound": ["gas/bound/*.rs"],
     "hc op": ["op/*.rs", "engine/lab/worth.rs"],
-    "hc rule": ["engine/lab/[!w]*.rs"],
+    "hc rule": ["engine/lab/[!w]*.rs", "smt.rs"],
     "hc same": ["same/*.rs"],
     "hc diff": ["diff/*.rs", "lines.rs"],
     "hc facts and hc panics": ["facts/*.rs"],
