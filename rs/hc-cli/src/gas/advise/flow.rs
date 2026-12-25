@@ -695,7 +695,7 @@ impl Walk<'_> {
         }
         let known = self.library.named(name).next().is_some();
         let hash = object.is_none() && ["pedersen", "poseidon_hash_span"].contains(&name);
-        if !(known || hash) || !effect.only_reads() || args.iter().any(|&(by_ref, _)| by_ref) {
+        if !(known || hash) || !effect.repeats() || args.iter().any(|&(by_ref, _)| by_ref) {
             return;
         }
         let scope = &self.function.scope;

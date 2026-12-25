@@ -290,6 +290,14 @@ fn chain(list: &Value, sources: &mut Sources) -> Chain {
     sources.intern(places)
 }
 
+/// A place in the core library for a statement of which no other file has a part. `chain` leaves these out.
+pub(super) fn library_place(class: &Value, statement: usize) -> Option<(String, u64)> {
+    let list = class.pointer(PLACES)?.get(statement.to_string())?.as_array()?;
+    let line = list.last()?.pointer("/1/start/line").and_then(Value::as_u64)? + 1;
+    let (_, file) = list.last()?[0].as_str()?.rsplit_once("/core/src/")?;
+    Some((format!("core:src/{file}"), line))
+}
+
 fn span(location: &Value) -> Span {
     let number = |path: &str| {
         let value = location.pointer(path).and_then(Value::as_u64);

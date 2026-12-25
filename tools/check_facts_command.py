@@ -347,7 +347,10 @@ def check_effects(tools, contract):
     require(not rows["checked"]["writes"][0]["conditions"][0]["own_write"], "nobody wrote the owner")
     late = {item["place"]: item["after_call"] for item in rows["late_write"]["writes"]}
     require(late == {"late": True, "total": False}, f"writes after a call: {late}")
-    code, out, _ = tools.command("facts", contract, "--allow-unknown")
+    summary = tools.tmp / "summary.md"
+    code, out, _ = tools.command("facts", contract, "--allow-unknown", "--markdown", summary)
+    require("| replaces the class by argument felt 0, only if caller == self.owner (c::c::" in summary.read_text(),
+            f"the summary does not say what the row does:\n{summary.read_text()}")
     flat = " ".join(out.split())
     for text in ("writes limit, only if caller == self.owner (c::c::", "writes late, can be after a call to another contract",
                  "only if caller == self.owner (which this call can write first)", "computed address argument felt 0",

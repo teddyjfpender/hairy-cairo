@@ -8,6 +8,10 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 
 ### Added
 
+- Fixed: `hc same` could prove two functions the same that differ, if one uses `bounded_int::trim_max` on a type
+  whose greatest value is the field prime minus one.
+- Fixed: `hc advise` could suggest leaving out the second of two equal calls that emit an event or send a message
+  to L1.
 - `hc certify` compiles a Cairo file, a Scarb library or a contract class, runs every check of the build, and
   reports what is proved, what is assumed and what is not covered. It has a JSON report and exit codes for CI.
   See [the reference](docs/certify.md). It reads a contract class itself and stops if the official code in
@@ -62,6 +66,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [explanation without Lean](docs/how-it-works.md) and a draft list of [assumptions](docs/assumptions.md).
 - An [example workflow](docs/guide/examples/certify.yml) for GitHub Actions. We have not run it on GitHub.
 
+- `hc gas diff` marks calls that end with a panic, gives them a row of their own in the Markdown table and, with
+  `--max-increase panics=LIMIT`, a limit of their own.
+- `hc bound` names a loop by its number in the function, so an edit inside of the loop keeps the name in a script. It names
+  a loop of a library by its file and its callers, says which setting adds the names of functions, and with `--compare`
+  shows the gas of one repetition in both classes.
+- `hc same` does not call versions different because of a stored value that a `bool` cannot have.
 - `hc certify` separates proofs from the Cairo source that hold only for an honest placement of memory, as the new
   claim `source-to-casm-honest`. It names the assumptions `honest_placement` and `gas_headroom`, the variables
   such as `HC_CHECK` that replaced a program, and the versions that a contract class states.
@@ -98,7 +108,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc same --ignore-panic-data` proves on request a weaker claim, `same apart from panic data`, for a change of an error text. So you
   learn whether the text is the only change. See [A version with other error texts](docs/same.md#a-version-with-other-error-texts).
 - `hc same` goes on after the first difference and lists the kinds of differences that it met, for example `only the new version
-  fails` and `the storage`. Before, new panic data could hide a change of the money.
+  fails` and `the storage`. Before, new panic data could hide a change of the money. If both versions fail, it repeats the input with
+  calls that work, so a check that is gone shows as a call that now succeeds.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 - [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule`,
   `same`, `diff`, `optimize` and `verify`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.

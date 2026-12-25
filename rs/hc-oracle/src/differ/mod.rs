@@ -36,7 +36,7 @@ use cairo_vm::Felt252;
 use serde_json::{Value, json};
 
 use self::abi::{Abi, Param};
-use self::draw::{Draw, Pool, Random, fit};
+use self::draw::{Draw, Pool, Random, fit, power};
 use self::host::{Answer, Call, Input, Kind, fields};
 pub use self::observe::{OBSERVED, observe};
 use self::parting::{Parting, parting};
@@ -141,6 +141,10 @@ struct Found {
     kinds: BTreeMap<String, usize>,
 }
 
+/// Why an input is not shown although the versions differ on it.
+const NO_TRUTH: &str = "the versions differ only with a stored value other than 0 and 1 in a slot that both only \
+                        compare with 0. A bool never has such a value, but a felt252 can";
+
 /// The weight of a difference where one of the two calls ends well, and that needs no two answers.
 const CLEAR: usize = 2;
 
@@ -201,6 +205,48 @@ impl Search<'_, '_> {
             }
             return (old, new);
         }
+    }
+
+    /// Replaces a stored value above 1 by 1 if the difference does not need it. False if it needs one in a
+    /// slot that both versions only compare with 0, as they do with a `bool`. A contract that writes
+    /// back what it read turns such a value into 1, and one that does not leaves it.
+    fn truths(&self, input: &mut Input) -> bool {
+        if input.before.is_some() {
+            return true;
+        }
+        let large =
+            |(place, value): (&Felt252, &Felt252)| (*value > Felt252::ONE).then_some(*place);
+        for place in input.storage.iter().filter_map(large).collect::<Vec<_>>() {
+            let mut other = input.clone();
+            other.storage.insert(place, Felt252::ONE);
+            if self.again(&mut other).is_some() {
+                *input = other;
+            } else if self.only_tested(input, place) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether the difference is there for all values but 0 and 1 in this place, with the same end of both
+    /// calls, as far as some very different values show. Only a `bool` and a felt that is compared with 0
+    /// pass: another type refuses one of the values, and an owner or a key has to be one number.
+    fn only_tested(&self, input: &Input, place: Felt252) -> bool {
+        let ends = |value: Felt252| {
+            let mut other = input.clone();
+            other.storage.insert(place, value);
+            let draw = self.draw(input, 0, false);
+            let (old, new) = self.both(&mut other, &draw);
+            let kept = other.storage.get(&place) == Some(&value);
+            (kept && self.differs(&other, &old, &new).is_some())
+                .then_some((old.outcome, new.outcome))
+        };
+        let Some(first) = input.storage.get(&place).and_then(|own| ends(*own)) else {
+            return false;
+        };
+        let others = [Felt252::from(2), Felt252::from(3), Felt252::from(power(64) + 5u8)];
+        let large = [Felt252::from(power(128) + 7u8), Felt252::MAX];
+        others.into_iter().chain(large).all(|value| ends(value).as_ref() == Some(&first))
     }
 
     /// The input with signatures of the search, if a run checked others. The new class counts only if the old
@@ -615,8 +661,15 @@ impl Search<'_, '_> {
         for statement in new.ran {
             fresh |= found.seen.1.insert(statement);
         }
-        if what.is_some() {
-            return what;
+        if let Some(what) = what {
+            if what == PANIC
+                && let Some((better, larger)) = self.kinder(input)
+            {
+                *found.kinds.entry(kind(&what, &old.outcome)).or_default() += 1;
+                *input = better;
+                return Some(larger);
+            }
+            return Some(what);
         }
         found.agreed += 1;
         let mut other = false;
@@ -644,7 +697,28 @@ impl Search<'_, '_> {
                 found.special.extend(self.special(input));
             }
         }
-        None
+        if !other {
+            return None;
+        }
+        let (better, larger) = self.kinder(input)?;
+        *input = better;
+        Some(larger)
+    }
+
+    /// Both versions panic, but one of them may do so only because of a call or a stored value that the
+    /// search drew. The same input with calls that work, or also with an empty storage, if only one of them
+    /// panics then.
+    fn kinder(&self, input: &Input) -> Option<(Input, String)> {
+        let mut works = input.clone();
+        works.answers.clear();
+        let mut empty = works.clone();
+        if empty.before.is_none() {
+            empty.storage.clear();
+        }
+        [works, empty].into_iter().find_map(|mut other| {
+            let what = self.again(&mut other)?;
+            (what != PANIC).then_some((other, what))
+        })
     }
 
     /// The next input to try, with the answers for it.
@@ -700,6 +774,10 @@ impl Search<'_, '_> {
             let (mut input, draw) = self.next(&mut found, runs, made);
             runs += 1;
             if self.attempt(&mut input, &draw, &mut found).is_none() {
+                continue;
+            }
+            if !self.truths(&mut input) {
+                *found.unknown.entry(NO_TRUTH.into()).or_default() += 1;
                 continue;
             }
             let joined = self.join(&mut input).is_none();

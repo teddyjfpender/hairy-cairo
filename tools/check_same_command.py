@@ -183,6 +183,10 @@ PANICS_CHANGED = {
 IMPOSSIBLE = ([("array![first.into() + second.into()].span()", "array![first.into()].span()"),
                ("    assert(second < 1000, 'second');\n", ""), ("let second", "let _second")],
               [("    let _second = small(5);\n", "")])
+# Only one version writes a flag back, so a slot with 9 becomes 1 there. No `bool` holds 9.
+FLAG = ([("    let second = small(5);", "    let _flag = load(8) != 0;\n    store(8, if _flag { 1 } else { 0 });\n"
+          "    let second = small(5);")],
+        [("    store(8, if _flag { 1 } else { 0 });\n", "")])
 # A border that shows only in a state that the contract made itself, because of the hash.
 MADE = ([(" == load(2), 'not owner');\n    store(1, value.into());",
           " == load(2) || true, 'not owner');\n    store(1, value.into());\n"
@@ -229,6 +233,25 @@ fn swap(mut data: Span<felt252>) -> Span<felt252> {
 }
 fn quote(mut data: Span<felt252>) -> Span<felt252> {
     core::panic_with_felt252(ask(*data.pop_front().expect('bad input')))
+}
+"""
+
+# Eight calls have to work before this one does. An answer that the search draws is the right one only now and then.
+PAYOUT = BASE + """
+fn payout(mut data: Span<felt252>) -> Span<felt252> {
+    let amount = number(ref data);
+    let (_, rest) = DivRem::div_rem(amount, 32);
+    assert(rest == 9, 'odd amount');
+    CHECK
+    let mut to = 8;
+    while to != 0 {
+        let words = array![to, amount.into()].span();
+        let mut answer = call_contract_syscall(0x70.try_into().unwrap(), 'pay', words).unwrap_syscall();
+        assert(number(ref answer) == 1, 'not paid');
+        to -= 1;
+    }
+    store(1, amount.into());
+    array![].span()
 }
 """
 
@@ -527,6 +550,24 @@ def check_states(tools, base, pool):
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     _, rows = tools.report(*paths, expect=UNKNOWN)
     equal_runs("a read with a check of its type", rows["sum"])
+    both, new = FLAG
+    text = edited(both)
+    paths = tools.pack("state", text), tools.pack("state2", edited(new, text))
+    _, rows = tools.report(*paths, expect=UNKNOWN)
+    equal_runs("a flag that is written back", rows["sum"])
+    why = rows["sum"]["search"]["unknown"]
+    require(any("A bool never has such a value" in reason for reason in why), f"the report hides it: {why}")
+    # A difference behind it is found, and so is one in a slot that is compared with another number.
+    for more in ([("second < 1000", "second < 900")], [("load(8) != 0", "load(8) != 9")]):
+        common = text if "second" in more[0][0] else edited(more, text)
+        paths = tools.pack("state", common), tools.pack("state2", edited(new, edited(more, text)))
+        _, rows = tools.report(*paths, expect=FINDING)
+        require(rows["sum"]["result"] == "different", f"not found: {more}")
+    # A slot that has to hold one number, as an owner or a key does, is not a flag. All other values end alike.
+    door = ("    let second = small(5);", "    if load(8) == 'a door' {\n        store(9, 1);\n    }\n    let second = small(5);")
+    paths = tools.pack("state", edited([door])), tools.pack("state2", edited([]))
+    _, rows = tools.report(*paths, expect=FINDING)
+    require(rows["sum"]["result"] == "different", "a slot with one number is taken for a flag")
     both, new = MADE
     paths = tools.pack("state", edited(both)), tools.pack("state2", edited(new, edited(both)))
     report, rows = tools.report(*paths, expect=FINDING)
@@ -822,6 +863,17 @@ def check_shown(tools, base, pool):
     for text in (out, summary.read_text()):
         require(f"only the old version fails ({kinds['only the old version fails']}x)" in text
                 and "Others can exist" in text, f"no kinds:\n{text}")
+
+    # Both versions fail at first, one of them only because of an answer that the search drew.
+    limited, free = (tools.pack(side, PAYOUT.replace("CHECK", check), None, ["payout"])
+                for side, check in (("limited", "assert(amount <= 100, 'too much');"), ("free", "")))
+    for seed in range(1, 6):
+        for option in [], ["--ignore-panic-data"]:
+            (row,) = tools.report(limited, free, "--seed", seed, *option, expect=FINDING)[1].values()
+            found = row["difference"]
+            kinds = [kind["what"] for kind in found["kinds"]]
+            require(found["what"] == "whether the call panics" and "only the old version fails" in kinds,
+                    f"seed {seed} {option}: {found}")
 
     # Without the word nobody claims a name, but the map and the key are known.
     source.write_text("struct Storage { funds: u8 }")
