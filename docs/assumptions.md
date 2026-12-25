@@ -1,6 +1,9 @@
 # Assumptions
 
-**Draft. The owner of the project has not approved this list yet.**
+The owner of the project approved the [list of `v0.1.0`](https://github.com/teddyjfpender/hairy-cairo/blob/v0.1.0/docs/assumptions.md)
+on 25 December 2026. This page has changes since then, for example the assumptions about calls of a contract, and he has
+not approved those yet. **No independent expert has reviewed either list.**
+[Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
 A proof uses some facts that it does not prove. We call them assumptions. This page names each one, says it in
 plain words, and says what breaks if it is false. The exact definitions are in the

@@ -167,6 +167,8 @@ The limits of such a proof:
 - It says nothing about the value of an output that `meaning` leaves open with `_` or `owed`.
 - It assumes that range-checked cells are below `2^128`, as everywhere in this project.
 - No certificate uses it.
+- **It counts only if you wrote the file or have read it.** A Lean file is also a program. It can run code on your
+  computer, and one that is made to deceive can be called `proved` without a proof.
 
 ## Is it worth it
 

@@ -859,6 +859,17 @@ def files(t: Tests) -> None:
     # This is known before the first program starts, so nobody waits for it.
     late = t.certify(path, "-o", out, result="error", env=t.tools(HC_HS="/usr/bin/false", HC_CHECK="/usr/bin/false"))
     require("destination already exists" in " ".join(late["reasons"]), f"an existing directory: {late['reasons']}")
+    # A report replaces no module, no manifest and no input, also if only the text of the program names it.
+    root = t.work / "modules"
+    root.mkdir()
+    texts = {"lib.cairo": "mod other;\nfn main() -> felt252 { other::one() }\n",
+             "other.cairo": "pub fn one() -> felt252 { 1 }\n", "Scarb.toml": "[package]\n"}
+    for name, text in texts.items():
+        (root / name).write_text(text)
+    for name in texts:
+        reasons = t.certify(root / "lib.cairo", "--report", root / name, result="error")["reasons"]
+        require("would replace a" in " ".join(reasons), f"--report took {name}: {reasons}")
+        require(all((root / n).read_text() == text for n, text in texts.items()), f"--report changed {name}")
     withheld = t.work / "withheld"
     t.certify(path, "--require", "source-to-casm-exact", "-o", withheld, result="not-certified")
     require(not withheld.exists(), "files of an uncertified run")
