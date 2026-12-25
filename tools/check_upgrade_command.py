@@ -1,0 +1,383 @@
+"""Test `hc upgrade-check`, which compares the storage of two versions of a contract.
+
+`upgrade_cases.py` has pairs of contracts with an expected answer for each variable. All are in one project with two
+versions, so the compiler runs twice. Then the old class writes and the new class reads on the same storage: where
+the command says `same` or `compatible`, both must read the same, and most of the other pairs must differ. So a wrong
+answer in the table does not hide a wrong answer of the command. The other groups test the facts about the classes,
+old editions, the choice of contracts, reviewed findings and errors.
+
+Run after building hc and hc-oracle. It needs the pinned Scarb (`make scarb`). `--only` is for work on one part, and
+`--list` shows the groups. The gate runs all of them.
+"""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import ERROR, FINDING, FINE, UNKNOWN, envelope  # noqa: E402
+from _groups import Selection  # noqa: E402
+from check_sierra_traces import require  # noqa: E402
+from fetch_scarb import executable  # noqa: E402
+from upgrade_cases import CASES, HEAD  # noqa: E402
+
+VERSION = "2.22.0"
+ROOT = Path(__file__).resolve().parents[1]
+TARGET = ROOT / "rs/target/release"
+CODES = {"fits": FINE, "changed": FINDING, "unknown": UNKNOWN}
+GROUPS = ["cases", "classes", "editions", "choice", "expected", "errors"]
+# The answers that promise that every old value reads as before.
+SAFE = {"same", "compatible", "new"}
+
+MANIFEST = """[package]
+name = "app"
+version = "0.1.0"
+edition = "EDITION"
+
+[dependencies]
+starknet = "2.22.0"
+
+[[target.starknet-contract]]
+"""
+
+
+def project(path: Path, source: str, edition: str = "2024_07") -> Path:
+    (path / "src").mkdir(parents=True)
+    (path / "Scarb.toml").write_text(MANIFEST.replace("EDITION", edition))
+    (path / "src/lib.cairo").write_text(source)
+    return path
+
+
+def files(path: Path) -> dict[str, bytes]:
+    """Everything but the lock file, which Scarb writes if there is none."""
+    found = (file for file in path.rglob("*") if file.is_file() and file.name != "Scarb.lock")
+    return {str(file.relative_to(path)): file.read_bytes() for file in found}
+
+
+class Test:
+    def __init__(self, scratch: Path, hc: Path, oracle: Path):
+        self.scratch, self.hc, self.oracle = scratch, str(hc.resolve()), str(oracle.resolve())
+        self.env = os.environ | {"HC_ORACLE": self.oracle, "SCARB_OFFLINE": "1"}
+        if "HC_SCARB" not in self.env:
+            self.env["HC_SCARB"] = str(executable(VERSION))
+        self.count = 0
+
+    def hc_run(self, *args, env=None) -> subprocess.CompletedProcess:
+        return subprocess.run([self.hc, "upgrade-check", *map(str, args)], capture_output=True, text=True,
+                              env=self.env | (env or {}))
+
+    def check(self, old: Path, new: Path, *args) -> dict:
+        """The JSON report, after a test that the exit code fits its result."""
+        before = [files(old), files(new)]
+        done = self.hc_run(old, new, "--json", *args)
+        require(done.returncode in CODES.values(), f"{old}: exit {done.returncode}: {done.stderr}")
+        report = json.loads(done.stdout)
+        envelope(done.stdout, "upgrade-check", done.returncode)
+        require(CODES[report["result"]] == done.returncode, f"{report['result']} with exit {done.returncode}")
+        require(report["basis"] == "compared", "the report must not say more than compared")
+        require([files(old), files(new)] == before, "the command wrote into a project")
+        self.count += 1
+        return report
+
+    def pair(self, name: str, old: str, new: str, *args, edition: str = "2024_07") -> dict:
+        root = self.scratch / name
+        return self.check(project(root / "old", old, edition), project(root / "new", new, edition), *args)
+
+
+def row(report: dict, name: str) -> dict:
+    return next(row for row in report["contracts"] if row["name"] == name)
+
+
+def findings(contract: dict, kind: str) -> dict[str, str]:
+    return {finding["name"]: finding["result"] for finding in contract["findings"] if finding["kind"] == kind}
+
+
+# Cases
+
+
+def cases(t: Test) -> str:
+    names = [case.name for case in CASES]
+    require(len(set(names)) == len(names), "two cases have one name")
+    sources = [HEAD + "".join(case.source(new) for case in CASES) for new in (False, True)]
+    report = t.pair("cases", *sources)
+    require([row["name"] for row in report["contracts"]] == sorted(names), "a contract is missing")
+    wrong = []
+    for case in CASES:
+        found = row(report, case.name)
+        got = {variable["name"]: variable["result"] for variable in found["variables"]}
+        vague = None in case.want.values()
+        good = found["result"] != "fits" if vague else got == case.want
+        # A sum that is safe needs answers that are safe, and the other way round.
+        safe = set(got.values()) <= SAFE and not found["findings"]
+        if not good or (found["result"] == "fits") != safe:
+            wrong.append(f"{case.name}: {found['result']} {got}, and not {case.want}: {found['findings']}")
+    require(not wrong, "\n".join(wrong))
+
+    # The truth: what the compiled classes read.
+    classes = [compiled(t, t.scratch / "cases" / side) for side in ("old", "new")]
+    chains = []
+    names = selectors(t, classes[0]["Equal"])
+    for case in CASES:
+        steps = [(classes[0][case.name], "put"), (classes[0][case.name], "look"), (classes[1][case.name], "look")]
+        write, old, new = ({"class": str(path), "selector": names[name], "calldata": []} for path, name in steps)
+        chains += [[write, old], [write, new]]
+    (t.scratch / "chains.json").write_text(json.dumps(chains))
+    output = t.scratch / "runs.json"
+    subprocess.run([t.oracle, "class-chain", t.scratch / "chains.json", "-o", output], check=True)
+    runs = json.loads(output.read_text())["chains"]
+    agreed = differed = 0
+    for at, case in enumerate(CASES):
+        old, new = runs[2 * at], runs[2 * at + 1]
+        require(old[0]["status"] == new[0]["status"] == "success", f"{case.name}: the old version cannot write")
+        require(old[1]["status"] == "success", f"{case.name}: the old version cannot read what it wrote")
+        equal = old[1] == new[1]
+        known = {v["name"]: v["result"] for v in row(report, case.name)["variables"]}
+        if set(known.values()) <= SAFE:
+            # A new variable alone can be the one with the value of an old one.
+            require(equal, f"FALSE SAFE {case.name}: {old[1]} reads as {new[1]}, and the report has {known}")
+        if case.agree is not None:
+            require(equal == case.agree, f"{case.name}: {old[1]} reads as {new[1]}")
+            agreed, differed = agreed + equal, differed + (not equal)
+    require(agreed >= 35 and differed >= 50, f"only {agreed} pairs agree and {differed} differ")
+    return f"{len(CASES)} pairs of contracts, {agreed} read as before and {differed} do not"
+
+
+def compiled(t: Test, path: Path) -> dict[str, Path]:
+    """The classes of a project from Scarb, which is not how the command builds them."""
+    done = subprocess.run([t.env["HC_SCARB"], "--offline", "build"], cwd=path, capture_output=True, text=True, env=t.env)
+    require(done.returncode == 0, done.stdout[-3000:])
+    classes = (path / "target/dev").glob("*.contract_class.json")
+    return {file.name.removeprefix("app_").removesuffix(".contract_class.json"): file for file in classes}
+
+
+def selectors(t: Test, file: Path) -> dict[str, str]:
+    done = subprocess.run([t.hc, "facts", file, "--json"], capture_output=True, text=True, env=t.env)
+    return {entry["name"]: entry["selector"] for entry in json.loads(done.stdout)["classes"][0]["entry_points"]}
+
+
+# Facts about the classes
+
+CONTRACT = """
+#[starknet::contract]
+pub mod Vault {
+    #[allow(unused_imports)]
+    use starknet::storage::*;
+    #[allow(unused_imports)]
+    use starknet::{ClassHash, ContractAddress, SyscallResultTrait, get_caller_address};
+    #[storage]
+    struct Storage { owner: ContractAddress, total: u128, STORAGE }
+    #[constructor]
+    fn constructor(ref self: ContractState, owner: ContractAddress) { self.owner.write(owner); FIRST }
+    #[external(v0)]
+    fn total(self: @ContractState) -> u128 { self.total.read() }
+    #[external(v0)]
+    fn add(ref self: ContractState, more: u128) { self.total.write(self.total.read() + more); }
+    ENTRIES
+    #[external(v0)]
+    fn upgrade(ref self: ContractState, next: ClassHash) {
+        assert(get_caller_address() == self.owner.read(), 'NOT_OWNER');
+        starknet::syscalls::replace_class_syscall(next).unwrap_syscall();
+    }
+}
+"""
+
+
+def vault(storage="", first="", entries="", swap=()) -> str:
+    source = CONTRACT.replace("STORAGE", storage).replace("FIRST", first).replace("ENTRIES", entries)
+    for old, new in swap:
+        require(old in source, f"nothing to replace: {old}")
+        source = source.replace(old, new)
+    return source
+
+
+GUARD = "        assert(get_caller_address() == self.owner.read(), 'NOT_OWNER');\n"
+REPLACE = "        starknet::syscalls::replace_class_syscall(next).unwrap_syscall();\n"
+FEE = "#[external(v0)] fn fee(self: @ContractState) -> u128 { self.fee.read() }"
+RAW = """#[external(v0)] fn raw(ref self: ContractState) -> felt252 {
+        starknet::syscalls::storage_read_syscall(0, 0x1234.try_into().unwrap()).unwrap_syscall()
+    }"""
+
+
+def classes(t: Test) -> str:
+    base = vault()
+    report = t.pair("equal", base, base)
+    require(report["result"] == "fits" and row(report, "Vault")["classes"]["equal"], "equal sources must fit")
+    require([way["entry_point"] for way in row(report, "Vault")["classes"]["upgrade"]["new"]] == ["upgrade"],
+            "the report must say who can start the next upgrade")
+
+    def one(name, new, kind, want, old=base):
+        report = t.pair(name, old, new)
+        found = findings(row(report, "Vault"), kind)
+        require(found == want, f"{name}: {found}, and not {want}: {row(report, 'Vault')['findings']}")
+        require((report["result"] == "fits") == (not want), f"{name}: {report['result']}")
+
+    one("more-code", vault(entries="#[external(v0)] fn twice(self: @ContractState) -> u128 { self.total.read() * 2 }"),
+        "entry", {})
+    one("removed-entry", vault(swap=[("#[external(v0)]\n    fn add", "fn add")]), "entry", {"add": "removed"})
+    one("renamed-entry", vault(swap=[("fn add(", "fn increase(")]), "entry", {"add": "removed"})
+    one("other-type", vault(swap=[("more: u128", "more: u64"), ("+ more", "+ more.into()")]), "entry", {"add": "changed"})
+    # No other class can follow the new one, or anybody can choose it.
+    one("no-upgrade", vault(swap=[(REPLACE, "        let _ = next;\n")]), "upgrade", {"": "changed"})
+    one("open-upgrade", vault(swap=[(GUARD, "")]), "upgrade", {"upgrade": "unknown"})
+    # An upgrade does not run the constructor.
+    one("only-constructor", vault("fee: u128,", "self.fee.write(5);", FEE), "unset", {"fee": "unknown"})
+    setter = "\n    #[external(v0)] fn set_fee(ref self: ContractState, fee: u128) { self.fee.write(fee); }"
+    one("with-a-setter", vault("fee: u128,", "self.fee.write(5);", FEE + setter), "unset", {})
+    # Storage that the struct does not name.
+    one("raw-address", vault(entries=RAW), "address", {"raw": "unknown"})
+    computed = RAW.replace("(ref self: ContractState)", "(ref self: ContractState, at: felt252)").replace("0x1234", "at")
+    one("computed-address", vault(entries=computed), "address", {"raw": "unknown"})
+    library = """#[external(v0)] fn other(ref self: ContractState, class: ClassHash) {
+        starknet::syscalls::library_call_syscall(class, selector!("x"), array![].span()).unwrap_syscall();
+    }"""
+    one("library-call", vault(entries=library), "code", {"other": "unknown"})
+    return "entry points, the next upgrade, hidden addresses and the constructor"
+
+
+# Old editions
+
+
+def editions(t: Test) -> str:
+    source = """
+#[starknet::contract]
+mod Old {
+    use starknet::ContractAddress;
+    #[storage]
+    struct Storage { balances: LegacyMap<ContractAddress, u256>, pairs: LegacyMap::<(u8, u8), VALUE>, }
+    #[external(v0)]
+    fn balance(self: @ContractState, who: ContractAddress) -> u256 { self.balances.read(who) }
+}
+"""
+    report = t.pair("legacy", source.replace("VALUE", "u8"), source.replace("VALUE", "bool"), edition="2023_01")
+    got = {v["name"]: v["result"] for v in row(report, "Old")["variables"]}
+    require(got == {"balances[ContractAddress]": "same", "pairs[(u8, u8)]": "changed"}, f"a legacy map: {got}")
+    new = source.replace("LegacyMap", "starknet::storage::Map").replace("VALUE", "u8")
+    new = new.replace("use starknet::ContractAddress;", "use starknet::ContractAddress; use starknet::storage::*;")
+    root = t.scratch / "edition"
+    old = project(root / "old", source.replace("VALUE", "u8"), "2023_01")
+    report = t.check(old, project(root / "new", new, "2024_07"))
+    got = {v["name"]: v["result"] for v in row(report, "Old")["variables"]}
+    require(set(got.values()) == {"same"}, f"a legacy map and a map of today: {got}")
+    # Comments, conditions and constants that look like storage to a reader of text.
+    tricky = """
+// #[storage] struct Storage { fake: u8 }
+#[starknet::contract]
+mod Old {
+    use starknet::storage::StoragePointerReadAccess;
+    const N: usize = 3;
+    #[cfg(test)]
+    #[storage]
+    struct Storage { only_in_tests: u8 }
+    #[cfg(not(test))]
+    #[storage]
+    struct Storage {
+        // y: u8, #[flat]
+        x: [u8; N], // z: u8,
+        // The compiler does not look at a condition here, so this variable is there.
+        #[cfg(test)] always: u8,
+    }
+    #[external(v0)] fn x(self: @ContractState) -> [u8; N] { self.x.read() }
+}
+"""
+    report = t.pair("tricky", tricky, tricky.replace("N: usize = 3", "N: usize = 1 + 1"))
+    got = {v["name"]: v["result"] for v in row(report, "Old")["variables"]}
+    require(got == {"x": "changed", "always": "same"}, f"comments, cfg and constants: {got}")
+    return "legacy maps, comments, cfg and constants"
+
+
+# Which contracts
+
+SMALL = "#[starknet::contract] mod NAME { #[storage] struct Storage { x: TYPE } }\n"
+
+
+def small(name: str, ty: str = "u8") -> str:
+    return SMALL.replace("NAME", name).replace("TYPE", ty)
+
+
+def choice(t: Test) -> str:
+    report = t.pair("lost", small("A") + small("B"), small("A") + small("C"))
+    got = {(row["name"], row["result"]) for row in report["contracts"]}
+    require(got == {("A", "fits"), ("B", "changed"), ("C", "fits")}, f"a lost contract: {got}")
+    old, new = t.scratch / "lost/old", t.scratch / "lost/new"
+    report = t.check(old, new, "--contract", "A")
+    require(report["result"] == "fits" and len(report["contracts"]) == 1, "--contract")
+    report = t.check(old, new, "--contract", "B=C")
+    require(report["result"] == "fits" and row(report, "C")["path"] == {"old": "app::B", "new": "app::C"}, "B=C")
+    report = t.pair("moved", small("A"), "mod inner { " + small("A", "bool") + " }")
+    require(row(report, "A")["path"]["new"] == "app::inner::A" and report["result"] == "changed", "a moved contract")
+    done = t.hc_run(old, new, "--contract", "Nobody")
+    require(done.returncode == ERROR and "app::A" in done.stderr, f"a wrong name must list the names: {done.stderr}")
+    return "lost, moved and renamed contracts"
+
+
+# Reviewed findings
+
+
+def expected(t: Test) -> str:
+    old = SMALL.replace("NAME", "A").replace("x: TYPE", "x: u8, y: u8, z: u16")
+    report = t.pair("expected", old, old.replace("y: u8, z: u16", "z: u8"))
+    require(findings(row(report, "A"), "storage") == {"y": "removed", "z": "changed"}, f"{report}")
+    old, new = t.scratch / "expected/old", t.scratch / "expected/new"
+    listed = t.scratch / "expected.txt"
+
+    def result(text):
+        listed.write_text(text)
+        return t.check(old, new, "--expect", listed)
+
+    require(result("A storage y = removed # nobody read it\n")["result"] == "changed", "z is still open")
+    both = "A storage y = removed # nobody read it\nA storage z = changed # all are below 256\n"
+    report = result(both)
+    require(report["result"] == "fits" and not report["unused_lines"], "both are reviewed")
+    require(row(report, "A")["findings"][0]["accepted"]["reason"] == "nobody read it", "the reason is in the report")
+    require(row(report, "A")["counts"]["changed"] == 1, "a reviewed change stays a change")
+    require(len(result(both + "A storage w = removed # old\n")["unused_lines"]) == 1, "a line that nothing needs")
+    require(result(both.replace("z = changed", "z = unknown"))["result"] == "changed", "another result is not reviewed")
+    for text in ("A storage y = removed", "A storage y # x", "A storage y = same # x"):
+        listed.write_text(text)
+        done = t.hc_run(old, new, "--expect", listed)
+        require(done.returncode == ERROR and "expected.txt:1" in done.stderr, f"{text}: {done.stderr}")
+    page, full = t.scratch / "page.md", t.scratch / "full.json"
+    done = t.hc_run(old, new, "--markdown", page, "--report", full)
+    require(done.returncode == FINDING and "changed" in done.stdout and "is not a proof" in done.stdout, done.stdout)
+    require("storage z" in page.read_text() and str(t.scratch) not in page.read_text(), page.read_text())
+    require(json.loads(full.read_text())["result"] == "changed", "--report")
+    return "files of --expect, Markdown and reports"
+
+
+# Errors
+
+
+def errors(t: Test) -> str:
+    good = project(t.scratch / "good", small("A"))
+    broken = project(t.scratch / "broken", small("A") + "fn f() -> u8 { 1_u16 }")
+    for pair, side in (((good, broken), "new"), ((broken, good), "old")):
+        report = t.check(*pair)
+        require(findings(row(report, "A"), "source") == {side: "unknown"}, f"a broken source: {report['contracts']}")
+    text = project(t.scratch / "syntax", "#[starknet::contract] mod A { #[storage] struct Storage { x: } }")
+    require(t.check(good, text)["result"] == "unknown", "a source with a syntax error")
+    done = t.hc_run(good, t.scratch / "nothing")
+    require(done.returncode == ERROR and "is not a Scarb project" in done.stderr, done.stderr)
+    done = t.hc_run(good, good, env={"HC_ORACLE": "/nothing/hc-oracle"})
+    require(done.returncode == ERROR and "HC_ORACLE" in done.stderr, done.stderr)
+    return "broken sources and missing programs"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("hc", type=Path, nargs="?", default=TARGET / "hc")
+    parser.add_argument("oracle", type=Path, nargs="?", default=TARGET / "hc-oracle")
+    selection = Selection(parser, GROUPS)
+    options = parser.parse_args()
+    selection.read(options.only)
+    with tempfile.TemporaryDirectory(prefix="hc-upgrade-") as scratch:
+        test = Test(Path(scratch).resolve(), options.hc, options.oracle)
+        done = [globals()[group](test) for group in GROUPS if group in selection]
+        selection.summary(f"hc upgrade-check: {test.count} reports. " + ". ".join(done))
+
+
+if __name__ == "__main__":
+    main()

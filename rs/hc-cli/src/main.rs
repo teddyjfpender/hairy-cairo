@@ -33,6 +33,7 @@ mod run;
 mod same;
 mod scratch;
 mod summary;
+mod upgrade;
 mod words;
 
 use std::collections::BTreeMap;
@@ -169,6 +170,8 @@ enum Command {
     Diff(diff::Options),
     /// Compare the behaviour of two versions of a contract.
     Same(same::Options),
+    /// Check that the storage of a new version fits what the deployed one has written.
+    UpgradeCheck(upgrade::Options),
     /// List what each entry point can do: storage, calls, events, and who may cause it.
     Facts(facts::Options),
     /// List how each entry point can fail, with the texts.
@@ -671,6 +674,7 @@ fn execute(command: Command) -> Result<(), Failure> {
         | Command::Bound(_)
         | Command::Diff(_)
         | Command::Same(_)
+        | Command::UpgradeCheck(_)
         | Command::Facts(_)
         | Command::Panics(_)
         | Command::Op(_)
@@ -794,6 +798,7 @@ fn main() -> ExitCode {
         Command::Bound(options) => return gas::bound::run(options),
         Command::Diff(options) => return diff::run(options),
         Command::Same(options) => return same::run(options),
+        Command::UpgradeCheck(options) => return upgrade::run(options),
         Command::Facts(options) => return facts::run(options, facts::View::Facts),
         Command::Panics(options) => return facts::run(options, facts::View::Panics),
         Command::Op(options) => return op::run(options),

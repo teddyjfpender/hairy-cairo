@@ -118,13 +118,7 @@ fn classes(options: &Options, view: View) -> Result<Value> {
     let mut rows = vec![];
     for (name, file) in &files {
         let source = check.file(file)?;
-        // The values of the analysis share memory, so they stay on one thread, with a stack of their own.
-        let mut row = std::thread::scope(|scope| {
-            let work = || class(name, file, &options.entry, view);
-            let thread = std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, work);
-            let thread = thread.context("starting a thread")?;
-            thread.join().unwrap_or_else(|_| bail!("the analysis of {} stopped", file.display()))
-        })?;
+        let mut row = apart(file, || class(name, file, &options.entry, view, true))?;
         row["source_check"] = source;
         rows.push(row);
     }
@@ -153,13 +147,27 @@ fn classes(options: &Options, view: View) -> Result<Value> {
     })
 }
 
+/// The values of the analysis share memory, so they stay on one thread, with a stack of their own.
+fn apart(file: &Path, work: impl FnOnce() -> Result<Value> + Send) -> Result<Value> {
+    std::thread::scope(|scope| {
+        let thread = std::thread::Builder::new().stack_size(STACK).spawn_scoped(scope, work);
+        let thread = thread.context("starting a thread")?;
+        thread.join().unwrap_or_else(|_| bail!("the analysis of {} stopped", file.display()))
+    })
+}
+
+/// The effects of all entry points of a class for another command, which does not say `proved`.
+pub(crate) fn effects(file: &Path) -> Result<Value> {
+    apart(file, || class("", file, &[], View::Facts, false))
+}
+
 /// `unknown` if a part is.
 fn summary(rows: &[Value]) -> &'static str {
     if rows.iter().any(|row| row["result"] == "unknown") { "unknown" } else { "complete" }
 }
 
 /// The report on one class.
-fn class(name: &str, file: &Path, only: &[String], view: View) -> Result<Value> {
+fn class(name: &str, file: &Path, only: &[String], view: View, prove: bool) -> Result<Value> {
     let class = Class::read(file)?;
     let abi = &class.seen["abi"];
     let labels = class.program.type_names().chain(words::common());
@@ -178,7 +186,7 @@ fn class(name: &str, file: &Path, only: &[String], view: View) -> Result<Value> 
     };
     let entries: Vec<(&Key, &usize)> = class.entries.iter().filter(wanted).collect();
     let functions: Vec<usize> = entries.iter().map(|(_, function)| **function).collect();
-    let proofs = (view == View::Facts).then(|| Proofs::ask(&class, &functions));
+    let proofs = (view == View::Facts && prove).then(|| Proofs::ask(&class, &functions));
     let checker = proofs.as_ref().and_then(|p| p.as_ref().err()).map(|error| format!("{error:#}"));
     let proofs = proofs.and_then(Result::ok);
     let mut flow = Flow::new(&class.program);

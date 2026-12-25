@@ -12,7 +12,7 @@ const SINGLE_STEPS: &str = "Single steps, for people who need more control";
 const GROUPS: [(&str, &[&str]); 4] = [
     (
         "Run a program, know what is proved, and what a change does",
-        &["run", "certify", "diff", "same", "facts", "panics"],
+        &["run", "certify", "diff", "same", "upgrade-check", "facts", "panics"],
     ),
     ("Use less gas", &["gas", "advise", "bound", "optimize", "verify"]),
     ("Work on the compiler", &["op", "rule"]),

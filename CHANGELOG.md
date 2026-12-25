@@ -40,6 +40,9 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   programs that made the report. `hc version` prints the commit.
 - `hc diff` lists what changed between two versions of a contract: the entry points that reach other code, the ABI with
   the effect on callers, and the size. It is a comparison and not a proof. See [the guide](docs/diff.md).
+- `hc upgrade-check` compares the storage that two versions of a contract declare, as the compiler reads their sources, and
+  tells for each variable whether the new version reads what the old one wrote. It also reports removed entry points and a
+  lost upgrade path. It is a comparison and not a proof. See [the guide](docs/upgrade-check.md).
 - `hc facts` lists what each entry point of a contract can do: storage, calls, class replacements, events, messages, and the
   checks of the caller before them. `hc-check` proves which kinds of system calls an entry point never makes. `hc panics` lists how it can fail. See
   [the guide](docs/facts.md).
