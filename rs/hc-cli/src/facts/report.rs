@@ -272,7 +272,11 @@ pub(super) fn facts_markdown(report: &Value) -> String {
             .map(|row| {
                 let of = |words: &[&str]| {
                     let all = lines(row).into_iter().filter(|(word, _)| words.contains(word));
-                    all.map(|(_, text)| plain(&text)).collect::<Vec<_>>().join("<br>")
+                    // A column with several kinds of rows needs their words.
+                    let one = |(word, text): (&str, String)| {
+                        if words.len() > 1 { format!("{word} {text}") } else { text }
+                    };
+                    all.map(|row| plain(&one(row))).collect::<Vec<_>>().join("<br>")
                 };
                 vec![
                     plain(&title(row)),
