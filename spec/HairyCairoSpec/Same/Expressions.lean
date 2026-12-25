@@ -111,6 +111,40 @@ theorem Ex.eval_list : ∀ es : List Ex, ((Ex.list es).eval o φ).2 = es.map (·
     (Ex.app h (.list es)).val o φ = h.run o (es.map (·.val o φ)) := by
   simp only [val, eval, eval_list]
 
+/-! ## Results without the data of a panic -/
+
+/-- The value without the data of a panic. The last result of an entry point is a panic if it has variant 1. -/
+def hushed : Val → Val
+  | .variant 1 _ => .variant 1 .nil
+  | v => v
+
+/-- The same for an expression. -/
+def Ex.hush : Ex → Ex
+  | .app (.result (.fn (.init 1 1)) 0) (.cons _ .nil) | .lit (.variant 1 _) => .lit (.variant 1 .nil)
+  | e => e
+
+/-- Apply `f` to the last one. -/
+def lastly {α : Type} (f : α → α) : List α → List α
+  | [] => []
+  | [x] => [f x]
+  | x :: y :: xs => x :: lastly f (y :: xs)
+
+theorem Ex.hush_val (e : Ex) : hushed (e.hush.val o φ) = hushed (e.val o φ) := by
+  unfold hush; split
+  · rfl
+  · rfl
+  · rfl
+
+theorem hush_vals : ∀ es : List Ex,
+    lastly hushed ((lastly Ex.hush es).map (·.val o φ)) = lastly hushed (es.map (·.val o φ))
+  | [] => rfl
+  | [e] => by simp only [lastly, List.map_cons, List.map_nil, e.hush_val]
+  | [x, y] => by simp only [lastly, List.map_cons, List.map_nil, y.hush_val]
+  | x :: y :: z :: es => by
+    have := hush_vals (y :: z :: es)
+    simp only [lastly, List.map_cons] at this ⊢
+    rw [this]
+
 /-- It is an application of `h` to these operands. -/
 def Ex.uses (h : Head) (e : Ex) : Option (List Ex) :=
   match e with

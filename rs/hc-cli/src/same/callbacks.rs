@@ -10,7 +10,7 @@ use std::fmt::Write;
 use hc_sierra::json::{GenericArg, SierraProgram, Statement, next_statement};
 use serde_json::{Value, json};
 
-use super::APART;
+use super::claim::{SAME, Scope};
 use super::report::{list, text_of};
 use crate::summary::code;
 
@@ -95,7 +95,8 @@ fn names(rows: &Value, show: impl Fn(&Value) -> String) -> String {
 /// The entry points that call out. The weaker proof is no proof that they are the same, so it is named.
 fn callers(callbacks: &Value, name: impl Fn(&str) -> String) -> String {
     names(&callbacks["callers"], |row| {
-        let weaker = if row["result"] == APART { format!(" ({APART})") } else { String::new() };
+        let weaker = Scope::of(row).map(Scope::word).filter(|word| *word != SAME);
+        let weaker = weaker.map_or_else(String::new, |word| format!(" ({word})"));
         name(text_of(&row["name"])) + &weaker
     })
 }
@@ -171,8 +172,10 @@ pub(super) fn elsewhere(report: &Value) -> String {
     }
     let noun = if count == 1 { "entry point is" } else { "entry points are" };
     let rows = list(&report["classes"]).flat_map(|class| list(&class["entry_points"]));
-    let weaker = rows.filter(|row| trusting(row)).any(|row| row["result"] == APART);
-    let weaker = if weaker { ", or the same apart from reads," } else { "" };
+    let all =
+        rows.filter(|row| trusting(row)).filter_map(Scope::of).fold(Scope::default(), Scope::and);
+    let weaker =
+        if all == Scope::default() { String::new() } else { format!(", or the {},", all.word()) };
     format!(
         "{count} {noun} the same{weaker} but can call a contract of another class. If that class changed here, \
          the results can change too.\n"
@@ -185,7 +188,7 @@ mod tests {
 
     fn row(name: &str, kind: &str, result: &str, calls_out: bool) -> Value {
         let basis = match result {
-            "same" | APART => json!("proved"),
+            "same" | "same apart from reads" => json!("proved"),
             "different" => json!("measured"),
             _ => Value::Null,
         };
@@ -230,8 +233,10 @@ mod tests {
     #[test]
     fn a_change_of_another_class_counts_too() {
         let class = |name: &str, rows: &[Value]| json!({ "name": name, "entry_points": rows });
-        let weaker =
-            [row("run", "external", APART, true), row("pay", "external", "different", false)];
+        let weaker = [
+            row("run", "external", "same apart from reads", true),
+            row("pay", "external", "different", false),
+        ];
         let weaker = json!({ "callbacks": of(&weaker, 0) });
         assert!(text(&weaker).contains("run (same apart from reads)"));
         let same = class("a", &[row("run", "external", "same", true)]);

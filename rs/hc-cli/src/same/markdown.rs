@@ -4,10 +4,11 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
-use super::report::{apart, list, text_of};
-use super::{APART, callbacks, shown};
-use crate::diff;
+use super::claim::Scope;
+use super::report::{apart, class_warnings, entry_warnings, list, ranges, text_of};
+use super::{callbacks, shown};
 use crate::summary::{code, plain, table};
+use crate::{diff, identity};
 
 /// `Contract.entry_point`, or only the contract.
 fn name(row: &Value) -> String {
@@ -50,18 +51,53 @@ fn reason(row: &Value) -> String {
             let difference = &row["difference"];
             let apart = "if two different calls of other contracts get different answers";
             let when = if shown::apart(difference) { apart } else { "on the input in the report" };
-            format!("{} ({when})", shown::what(difference))
+            let kinds = shown::kinds(difference).map(|kinds| format!(". {kinds}"));
+            format!("{} ({when}){}", shown::what(difference), kinds.unwrap_or_default())
         }
         "no counterpart" => format!("only in the {} version", text_of(&row["only_in"])),
-        APART => "proved, but the storage reads can differ".to_owned(),
+        _ if let Some(scope) = Scope::of(row) => scope.differs().to_owned(),
         _ => {
             let obstacle = &row["obstacle"];
             let new = &obstacle["new"];
             let place = new["file"].as_str().map(|file| format!(" at {file}:{}", new["line"]));
             let place = place.unwrap_or_default();
-            format!("the proof stopped{place}: {}", text_of(&obstacle["reason"]))
+            let stopped = format!("the proof stopped{place}: {}", text_of(&obstacle["reason"]));
+            stopped + &searched(&row["search"])
         }
     }
+}
+
+/// What a search without a difference did, so that nobody takes it for more.
+fn searched(search: &Value) -> String {
+    let Some(inputs) = search["inputs"].as_u64() else { return String::new() };
+    let missed = &search["statements"]["new"]["lines_not_run"];
+    let missed = if list(missed).next().is_some() {
+        format!(". No input ran {}", ranges(missed))
+    } else {
+        String::new()
+    };
+    format!(". No difference on {inputs} inputs, which is no evidence of equal behaviour{missed}")
+}
+
+/// The warnings of the full report, each one with its class or entry point.
+fn warnings(report: &Value) -> String {
+    let mut out = String::new();
+    let mut warn = |name: &str, warnings: Vec<String>| {
+        for warning in warnings {
+            let _ = writeln!(out, "- **Warning** for {}: {}.", code(name), plain(&warning));
+        }
+    };
+    for class in list(&report["classes"]) {
+        let title = text_of(&class["name"]);
+        warn(title, class_warnings(class));
+        for row in list(&class["entry_points"]) {
+            warn(&format!("{title}.{}", text_of(&row["name"])), entry_warnings(row));
+        }
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out
 }
 
 pub(super) fn markdown(report: &Value) -> String {
@@ -112,6 +148,7 @@ pub(super) fn markdown(report: &Value) -> String {
         out += &table(&head, &rows);
         out.push('\n');
     }
+    out += &warnings(report);
     for class in list(&report["classes"]) {
         if !matches!(text_of(&class["abi"]["result"]), "" | "equal") {
             let _ = writeln!(out, "#### {}\n", plain(text_of(&class["name"])));
@@ -135,6 +172,6 @@ pub(super) fn markdown(report: &Value) -> String {
     if let Some(claim) = report["claim_apart_from_reads"].as_str() {
         let _ = write!(out, " {claim}");
     }
-    let _ = writeln!(out, " {}", text_of(&report["gas"]));
-    out
+    let _ = writeln!(out, " {}\n", text_of(&report["gas"]));
+    out + &identity::files(&report["classes"]) + &identity::line(&report["programs"])
 }

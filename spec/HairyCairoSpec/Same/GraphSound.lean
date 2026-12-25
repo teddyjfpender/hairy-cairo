@@ -639,19 +639,26 @@ theorem steps (hn : nodesOk decl p q posts nodes = true) (shaped : o.Shaped decl
       · exact .regainRight glide rk ⟨trivial, stay_sound at_ st⟩ there
     · cases ok
 
+/-- A reader who does not look at the data of a panic. -/
+def Quiet (decode : List Val → Ending) : Prop :=
+  ∀ vs ws, lastly hushed vs = lastly hushed ws → decode vs = decode ws
+
 /-- **An accepted graph shows the same behaviour**, whatever the declarations do that the
-verifier does not interpret. -/
-theorem accepted {first : Nat} {f f' : Nat × List Nat}
-    (h : accepts decl p q posts nodes first f f' = true) (shaped : o.Shaped decl)
-    (decode : List Val → Ending) :
+verifier does not interpret. A `quiet` one shows it to a reader who does not look at the data of a panic. -/
+theorem accepted {first : Nat} {f f' : Nat × List Nat} {quiet : Bool}
+    (h : accepts decl p q posts nodes first f f' quiet = true) (shaped : o.Shaped decl)
+    (decode : List Val → Ending) (reader : quiet = true → Quiet decode) :
     Alike decode ⟨model o decl, p, f.1, f.2⟩ ⟨model o decl, q, f'.1, f'.2⟩ := by
   simp only [accepts, entryOk, decide_eq_true_eq] at h
   obtain ⟨⟨arity, nd, nd', fit, same⟩, hn⟩ := h
   refine Steps.alike (steps hn shaped decode) arity (c := first) ?_ fun args len => ?_
   · rintro x y ⟨d, m, φ, rfl, rfl, _⟩
     have := List.all_eq_true.mp same d m
-    simp only [decide_eq_true_eq] at this
-    rw [this]
+    unfold Deal.same at this
+    split at this
+    · refine reader ‹_› _ _ ?_
+      rw [← hush_vals d.old, of_decide_eq_true this, hush_vals]
+    · rw [of_decide_eq_true this]
   · have res : (news 0 f.2.length).map (·.val o (extend (fun _ => .nil) 0 args)) = args := news_sound len
     exact fits_sound fit ⟨[], rfl, rfl, rfl⟩ ⟨[], rfl, rfl, rfl⟩ nofun (params_sound nd res len)
       (params_sound nd' res (len.trans arity))

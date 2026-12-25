@@ -23,6 +23,7 @@ the same class. [Errors with a code](errors.md#a-class-file-that-is-older-than-i
 | --- | --- | --- |
 | `same` | proved | A checker proved in Lean 4 accepts a proof for this entry point: for all arguments, all states and all answers of other contracts, both versions make the same system calls with the same data in the same order, end in the same way and return the same data, [if both get the same answers](#calls-of-other-contracts) |
 | `same apart from reads` | proved | Only with `--ignore-reads`: [the same, but the storage reads can differ](#a-version-that-reads-less) |
+| `same apart from panic data` | proved | Only with `--ignore-panic-data`: [the same, but the data of a panic can differ](#a-version-with-other-error-texts) |
 | `different` | measured | The official Cairo runner showed other behaviour on the input in the report |
 | `not decided` | none | There is no proof, and the search found no difference. This says nothing about the behaviour |
 | `no counterpart` | compared | Only one version has the entry point, or the whole class |
@@ -86,6 +87,11 @@ entry point that does not exist, or leaves one out.
       The search chose the storage. Check that the contract can come into this state.
 ```
 
+The line `Differences that the search met, by kind` counts the kinds on all inputs, for example `only the new version fails (12x), the
+storage (3x)`. The input is about the clearest one: a difference where one call ends well comes before two
+calls that fail with other data, and a state that calls make before one that the search chose. One change can have several effects,
+and the search does not find all of them.
+
 The runs see the same arguments, storage, caller, account, block, transaction and answers of the network. The search
 chooses all of them and then makes the input as simple as it can. The report lists the caller and every field that does not
 have its usual value. All storage that it does not list is 0. Contract calls, deployments and class replacements get an
@@ -127,6 +133,28 @@ record which map and which keys the address was made of. `allowances[0x1, 0x2]` 
 two felts such as a `u256`. `+ 1` is the second felt of a value. An address without a name stays a number. To find it, compare
 from the directory of the project, or build with [the setting for source lines](#not-decided).
 
+### Behind the check of a signature
+
+No input that is made at random has a valid signature. So the search signs: it reads what the contract gives to
+`check_ecdsa_signature` of the core library, puts a key of its own into the place that the public key comes from, and signs the
+hash. Both versions check this signature as they always do.
+
+```
+      old: returns nothing, 1 event or call
+      new: panics with 0x7369676e6174757265 ('signature')
+      The search signed this call with a key of its own: private key 0x5ec4e7, public key
+        0x3924af0ca65af87200abdba798c5fde29a91d4b75e19430535cfd287fd16e10. On a network only the holder of the key in the contract can sign.
+        old: checks the signature for the hash 0xce91eb2d9adaffd1b47d33968e91e6a0f8a84440eed5278f62da43299dad6d: valid
+        new: checks the signature for the hash 0x5e79ff745164ab581147c5dbaa43f94aa953c71bad399c5d06ed128ae4443f9: NOT valid
+```
+
+In this example the new version hashes the order in another way, so signatures that users gave for the old version are lost. With the
+private key you can make a test of the input. Everybody can read this key here, so never use it for an account. Read such a difference as what the holder of a key can do, and not everybody.
+
+The search finds the key in an argument, in storage, in the signature of the transaction, in the answer of another contract, or in an earlier call.
+It cannot sign if the key is in the program, if the hash covers the signature, or for another scheme such as secp256k1. If it saw a check and could
+not sign, the report has a line `WARNING:`, and `next` asks for a test with a real signature, because more inputs do not help.
+
 ### Two versions that call another contract differently
 
 If both versions make the same call, they get the same answer. If the new version calls with other arguments, its call is
@@ -165,6 +193,24 @@ The exit code is 0 then, because you asked for this answer. A read that moves ov
 `not decided`, and so is a version that no longer reads a value whose type was checked: with a value of another type in the slot, the old
 version panics and the new one does not. The place in the report is then the one where the weaker proof stopped, so it is not a
 read that you know about.
+
+## A version with other error texts
+
+A new text of an error is a change: `hc same` calls it `different`, and the difference is `the panic data`. The search cannot tell whether it is
+the only one. `next` has the command for a weaker proof, which can:
+
+```sh
+hc same deployed.contract_class.json target/dev/app_Token.contract_class.json --entry mint --ignore-panic-data
+```
+
+`same apart from panic data` means: both versions make the same system calls with the same data in the same order, panic for the same
+calls, and return the same data if they do not panic. If they panic, the data can differ. A panic undoes all changes of the call, so
+this matters only to somebody who reads the data: a client that looks for a text, or a contract that calls this one and goes on after the
+panic. The search ignores such a difference too, and says how many inputs had one.
+
+The exit code is 0 then. Each entry point gets the strongest answer that holds, so those with the same texts are still `same`. With
+`--ignore-reads` as well there is also the answer `same apart from reads and panic data`. A check that moved over a storage write or a call is not
+covered, because the system calls before the panic differ. [Chapter 29](spec/29-same-behaviour.md#298-the-same-apart-from-panic-data) has the theorem.
 
 ## Not decided
 
@@ -208,6 +254,7 @@ caller or a hash, passes any number of inputs. So the report says what the input
 - how many calls returned, and the most frequent panics of the others. If nearly all fail with the same message, the
   search did not find the state or the argument that this check asks for;
 - how many inputs started in a state that calls of the old version made;
+- how many came to the check of a signature, and how many of them had a [valid one](#behind-the-check-of-a-signature);
 - how much of the entry point ran, the lines of your code that no input ran, and the lines with a check that always went
   the same way. **Read those lines yourself**;
 - how many inputs came to the two places where the proof stopped.
@@ -232,6 +279,7 @@ unstable-add-statements-code-locations-debug-info = true
 | `--json`, `--report FILE` | The report as JSON, on standard output or also in a file |
 | `--allow-unknown` | Exit code 0 instead of 3. The report still names what is not decided. |
 | `--ignore-reads` | Accept the weaker proof [`same apart from reads`](#a-version-that-reads-less) |
+| `--ignore-panic-data` | Accept the weaker proof [`same apart from panic data`](#a-version-with-other-error-texts) |
 | `--no-search` | Only prove. Nothing is run, so no answer is `different` |
 | `--inputs COUNT` | Inputs to try for each entry point without a proof (2000) |
 | `--timeout SECONDS` | Time for each entry point, once for the proof and once for the search (30) |
@@ -251,7 +299,8 @@ hc same main/target/release pr/target/release --report same.json --markdown same
 ```
 
 Exit code 1 means a shown difference. Exit code 3 needs a reader. The Markdown file has a table with every entry
-point that is not `same`. If the command ends with an error, both files have the error.
+point that is not `same`, the lines that no input of the search ran, each warning of the report, and the class hashes, digests and programs
+that the answer is about. The inputs of the differences are only in the report. If the command ends with an error, both files have the error.
 
 **To get the same report from each run**, let the number of inputs end the search and not the time, for example with
 `--inputs 300 --timeout 600`. A busy computer tries fewer inputs in the same time. The report says when the time ended
@@ -291,6 +340,7 @@ The JSON has the format `hc-same/v1`:
 | `result` | `same`, `same apart from reads`, `different` or `not decided` for all classes together |
 | `next` | What to do with the answer, with the command if there is one, or `null` if all are the same |
 | `claim_apart_from_reads` | With `--ignore-reads`, what this answer means and assumes. Else null |
+| `claim_apart_from_panic_data` | With `--ignore-panic-data`, what this answer means. Else null |
 | `counts` | Number of entry points for each answer, with those of a class that only one side has |
 | `class_counts` | How many classes were compared, and how many have no counterpart |
 | `programs`, `trusted` | The programs of this run with their digests, and what a proof rests on |
@@ -306,14 +356,18 @@ The JSON has the format `hc-same/v1`:
 | `...false_name` | A name that the class file gives the entry point although its hash is another selector, or null |
 | `...obstacle` | The `reason`, and for each version `statement`, `function`, `file` and `line`. The line belongs to the statement `line_statement`. `operands` has a different constant of each version, or null |
 | `...search` | `inputs` that were tried, how many `agreed`, how many of those `returned`, the most frequent `panics`, and in `unknown` why others showed nothing. It was `ended_by` its number of `inputs`, by `time` or by a `difference` |
+| `...search.other_panic_data` | How many of the inputs that agreed panicked with other data, which `--ignore-panic-data` accepts |
 | `...search.made` | How many of the inputs began in a state that calls of the old version made |
+| `...search.signatures` | How many of the inputs that agreed were `checked` for a Stark signature, and how many of those had a `valid` one of the search |
 | `...search.reached` | For each version, how many of the inputs that agreed came to the obstacle. Null if a run cannot show it |
 | `...search.statements` | For each version, how many statements any input `ran`, of `all` that the entry point can reach, `lines_not_run`, and `lines_one_way` for the lines with a branch that no input took |
 | `...search.chosen`, `fixed` | What the inputs varied, and what they did not |
 | `...difference` | `what` differs, the whole `input`, and what the `old` and the `new` version did |
+| `...difference.kinds` | How many inputs had each kind of difference |
 | `...difference.first` | Null, or the first event, message or call of the `old` and the `new` version that differs. If one of them panics, only calls count. `other_answers` says whether the two calls got different answers and the difference needs that. It is null if they are not two calls |
 | `...difference.names` | Names of storage addresses and selectors in this difference. Each one has the right hash |
 | `...difference.places` | For addresses in maps: the `root` of the map, the felts of the `keys`, and the `offset` in the value |
+| `...difference.signatures` | For `old` and `new`, the Stark signatures that the run checked: `hash`, `public_key`, `r`, `s`, whether the search `signed` this hash, and its `private_key` or null |
 | `...difference.input.state` | `made by calls`, `new contract`, or `chosen` by the search |
 | `...difference.input.calls` | The calls that make the state, with `name`, `arguments`, `caller`, `block_timestamp` and `answers` of other contracts |
 

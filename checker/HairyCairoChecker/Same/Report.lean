@@ -56,15 +56,33 @@ private def statements (path : List Nat) : Json :=
   .arr <| (path.foldl (init := #[]) fun out n => if out.back? == some n then out else out.push n).map
     fun n : Nat => (n : Json)
 
+/-- The name of the answer. One that leaves something out has another name, because it says less. -/
+def Scope.word (s : Scope) : String :=
+  let steady := s.reads matches .steady
+  match steady, s.quiet with
+  | false, false => "same"
+  | true, false => "same apart from reads"
+  | false, true => "same apart from panic data"
+  | true, true => "same apart from reads and panic data"
+
+/-- What the reader has to know about an answer that leaves something out. -/
+def Scope.premise (s : Scope) : Option String :=
+  let steady := if s.reads matches .steady then
+    ["The proof takes it that a storage read succeeds and changes nothing, that its answer depends only on the \
+      address and on the other system calls before it, and that the execution info is the same during the whole \
+      call. The two programs may read other places, and in another order."] else []
+  let quiet := if s.quiet then
+    ["If a call panics, both programs panic after the same system calls, but the data of the panic can differ. A \
+      contract that calls this one can read these data."] else []
+  match steady ++ quiet with
+  | [] => none
+  | parts => some (" ".intercalate parts)
+
 /-- Compare the functions at these positions, and tell whether all are the same. With `full` an
-obstacle comes with the values that both programs hold there. An answer with steady reads has another
-name, because it says less. -/
-def report (reads : Reads) (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) :
+obstacle comes with the values that both programs hold there. -/
+def report (scope : Scope) (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bool := false) :
     Except String (Bool × Json) := do
-  let x ← ready reads p q
-  let word := match reads with
-    | .calls => "same"
-    | .steady => "same apart from reads"
+  let x ← ready scope p q
   let mut fs := #[]
   for (i, j) in pairs do
     let some f := p.funcs[i]? | throw s!"OBL-SAME: the first program has no function {i}"
@@ -76,7 +94,7 @@ def report (reads : Reads) (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bo
     let ids := [("old", Json.num i), ("new", Json.num j)]
     match a.2 with
     | .same .. =>
-      rows := rows.push <| Json.mkObj <| ids ++ [("result", .str word), ("evidence", .str "proved")]
+      rows := rows.push <| Json.mkObj <| ids ++ [("result", .str scope.word), ("evidence", .str "proved")]
     | .undecided why =>
       all := false
       rows := rows.push <| Json.mkObj <| ids ++ [("result", .str "not decided"), ("obstacle",
@@ -88,12 +106,7 @@ def report (reads : Reads) (p q : Sierra) (pairs : List (Nat × Nat)) (full : Bo
             | none => []) ++ match why.state with
             | some s => if full then [("state", explain x.merged.name s)] else []
             | none => [])]
-  let premise := match reads with
-    | .calls => []
-    | .steady => [("premise", Json.str "The proof takes it that a storage read succeeds and changes nothing, \
-      that its answer depends only on the address and on the other system calls before it, and that the \
-      execution info is the same during the whole call. The two programs may read other places, and in \
-      another order.")]
+  let premise := (scope.premise.map fun text => ("premise", Json.str text)).toList
   return (all, Json.mkObj <| [("format", .str "hc-check/same/v1"),
     ("exception", .str "Both programs were compared without gas. A run that runs out of gas in one \
       program need not do so in the other.")] ++ premise ++

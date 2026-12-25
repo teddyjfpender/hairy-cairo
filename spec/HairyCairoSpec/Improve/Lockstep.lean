@@ -514,16 +514,16 @@ theorem Steps.flip {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat �
 
 /-- The suspended callers that both programs have, with the nodes where they resume. `R` is what the
 running activation can return to them. -/
-inductive Under (S : Paired V) (A : Arrow V → Nat → Nat → Prop) (T : Yields V) :
+inductive Under (decode : List V → Ending) (S : Paired V) (A : Arrow V → Nat → Nat → Prop) (T : Yields V) :
     (List V → List V → Prop) → List Nat → List (Frame V) → List (Frame V) → Prop
-  /-- None. Entry points return the same. -/
-  | nil {R} : (∀ x y, R x y → x = y) → Under S A T R [] [] []
+  /-- None. Entry points end in the same way. -/
+  | nil {R} : (∀ x y, R x y → decode x = decode y) → Under decode S A T R [] [] []
   /-- One caller, with the calls that only one side has opened below it. -/
   | cons {R R' m ms f f' l l' r r'} : (∀ outs outs', R outs outs' →
       (outs.length = f.results.length ↔ outs'.length = f'.results.length) ∧
         (outs.length = f.results.length → ∃ m', A .free m m' ∧ (∀ x y, T m' x y → R' x y) ∧
           S m' f.pc (f.saved.setAll f.results outs) l f'.pc (f'.saved.setAll f'.results outs') l' r r')) →
-      Under S A T R' ms r r' → Under S A T R (m :: ms) (f :: l) (f' :: l')
+      Under decode S A T R' ms r r' → Under decode S A T R (m :: ms) (f :: l) (f' :: l')
 
 /-! ## The induction -/
 
@@ -576,7 +576,7 @@ theorem simulate (st : Steps M decode P Q S A T rank rank')
       A W Rel) :
     ∀ (len c : Nat) (ms : List Nat) (i : Nat) (e : Refine.Env V) (k : List (Frame V)) (j : Nat)
       (e' : Refine.Env V) (k' r r' : List (Frame V)) (wd wf : Wallet) (R : List V → List V → Prop),
-      S c i e k j e' k' r r' → Under S A T R ms r r' → (∀ x y, T c x y → R x y) → W c ms wd wf →
+      S c i e k j e' k' r r' → Under decode S A T R ms r r' → (∀ x y, T c x y → R x y) → W c ms wd wf →
       ∀ (y : Seen) (t : State V),
       (values M decode ⟨hon, fd⟩ host pd P).Steps len ⟨i, e, k, wd⟩ y.1 t →
       (∀ o, y.2 = some o → (values M decode ⟨hon, fd⟩ host pd P).final t o) →
@@ -634,10 +634,9 @@ theorem simulate (st : Steps M decode P Q S A T rank rank')
            simp only at none
            subst none
            cases under with | nil same => ?_
-           cases same _ _ (gives _ _ yields)
            refine ⟨([], some _), ⟨0, _, .refl _, ?_⟩, h.stop ar rel⟩
            rintro _ ⟨⟩
-           exact ⟨_, _, rowQ, get', rfl, rfl⟩)
+           exact ⟨_, _, rowQ, get', rfl, congrArg (Outcome.mk · _) (same _ _ (gives _ _ yields))⟩)
     | @cons len _ m u es _ a run => ?_
   case op.cons =>
     cases a with

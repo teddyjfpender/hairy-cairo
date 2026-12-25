@@ -114,7 +114,11 @@ pub(super) fn diff(report: &Value) -> String {
         ));
     }
     rows.sort_by_key(|(order, _)| *order);
-    let rows: Vec<Vec<String>> = rows.into_iter().map(|(_, cells)| cells).collect();
+    let saved = report["saved_report"] == true;
+    // A saved report has no causes.
+    let columns = if saved { 5 } else { 6 };
+    let rows: Vec<Vec<String>> =
+        rows.into_iter().map(|(_, cells)| cells.into_iter().take(columns).collect()).collect();
     let over = usize::try_from(int(&report["calls_over_limit"])).unwrap_or(0);
     let mut out = format!(
         "### Gas: {}, {}\n\n",
@@ -131,7 +135,7 @@ pub(super) fn diff(report: &Value) -> String {
     );
     if !rows.is_empty() {
         let head = ["Entry point", "Calls changed", "Largest change", "", "Limit", "Largest cause"];
-        out += &table(&head, &rows);
+        out += &table(&head[..columns], &rows);
         out.push('\n');
     }
     if same > 0 && !rows.is_empty() {
@@ -141,7 +145,7 @@ pub(super) fn diff(report: &Value) -> String {
     if moved != [0, 0] {
         let _ = writeln!(out, "Not compared: {} new and {} removed calls.\n", moved[0], moved[1]);
     }
-    if report["saved_report"] == true {
+    if saved {
         let _ = writeln!(out, "{SAVED}.\n");
     }
     let [old, new] = ["old", "new"].map(|side| profiles(&report["profiles"][side]));
