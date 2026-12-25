@@ -52,7 +52,7 @@ pub struct Request {
 pub struct Answer {
     /// The full name of the function.
     pub function: String,
-    /// `returned`, `panicked` or `stopped`.
+    /// `returned`, `panicked` or `stopped`, or `usage` for a wrong function or value.
     pub result: &'static str,
     /// The result, the panic or the error of the VM, for people.
     pub text: String,
@@ -67,10 +67,26 @@ pub struct Answer {
 /// before and after the call.
 pub fn call(program: &Program, casm: &CasmProgram, request: &Request) -> Result<Answer> {
     let types = Types::new(program)?;
-    let function = types.choose(request.entry.as_deref())?;
-    let name = function.id.to_string();
-    let ty = types.result(function)?;
-    let args = types.arguments(function, &request.args)?;
+    let mut answer = Answer {
+        function: String::new(),
+        result: "usage",
+        text: String::new(),
+        values: Vec::new(),
+        steps: None,
+        gas: None,
+    };
+    let chosen = types.choose(request.entry.as_deref()).and_then(|function| {
+        let (ty, args) = (types.result(function)?, types.arguments(function, &request.args)?);
+        Ok((function, ty, args))
+    });
+    let (function, ty, args) = match chosen {
+        Ok(chosen) => chosen,
+        Err(why) => {
+            answer.text = format!("{why:#}");
+            return Ok(answer);
+        }
+    };
+    answer.function = function.id.to_string();
     let config = request.gas.map(|_| MetadataComputationConfig::default());
     let runner = SierraCasmRunner::new(program.clone(), config, OrderedHashMap::default(), None)?;
     let limits = Limits { gas: request.gas, steps: request.max_steps };
@@ -79,18 +95,14 @@ pub fn call(program: &Program, casm: &CasmProgram, request: &Request) -> Result<
         Ok((processor, prepared, _)) => (processor, prepared),
         Err(e) if format!("{e:#}").contains("Not enough gas to call") => {
             let need = runner.initial_required_gas(function).unwrap_or_default();
-            bail!("{name} needs at least {need} gas before it starts. Use --available-gas")
+            let name = &answer.function;
+            answer.text =
+                format!("{name} needs at least {need} gas before it starts. Use --available-gas");
+            return Ok(answer);
         }
         Err(e) => return Err(e),
     };
-    let mut answer = Answer {
-        function: name,
-        result: "stopped",
-        text: String::new(),
-        values: Vec::new(),
-        steps: None,
-        gas: None,
-    };
+    answer.result = "stopped";
     let result = match finish(&runner, function, processor, prepared) {
         Ended::Returned(result) => result,
         Ended::VmError(why) => {

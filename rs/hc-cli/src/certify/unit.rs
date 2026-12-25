@@ -19,7 +19,7 @@ use crate::class::{Decoded, abi, decode, points, position as place_of};
 use crate::names::{false_name, from_debug, interface, normal};
 use crate::process::tool;
 use crate::project::{Snapshot, Workspace};
-use crate::run::Code;
+use crate::run::Compiled;
 use crate::scratch::Scratch;
 use crate::{Failure, FrontInput, Frontend, Reading, Rejected, canonical, lir, oracle};
 
@@ -113,10 +113,10 @@ impl Unit {
     }
 
     /// What a runner needs.
-    pub(super) fn code(self) -> Result<Code> {
+    pub(super) fn code(self) -> Result<Compiled> {
         let bytes = |name| self.bytes(name).map(<[u8]>::to_vec).context("a file is missing");
         let (sierra, casm) = (bytes(SIERRA)?, bytes(CASM)?);
-        Ok(Code { name: self.name, metered: self.metered, sierra, casm })
+        Ok(Compiled { name: self.name, metered: self.metered, sierra, casm })
     }
 
     pub(super) fn path(&self, name: &str) -> PathBuf {

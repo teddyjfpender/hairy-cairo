@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use crate::exit::{ERROR, FINDING, UNKNOWN};
@@ -151,9 +151,17 @@ pub(crate) fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
         }
     }
     if found.is_empty() {
-        bail!("{} has no files *{SUFFIX}. Run scarb build first", directory.display());
+        let reason = format!("{} has no files *{SUFFIX}", directory.display());
+        let next = "run `scarb build`, and give the directory target/dev";
+        return Err(Problem::new(Code::Usage, reason, next).into());
     }
     Ok(found)
+}
+
+/// A file cannot be compared with a directory.
+pub(crate) fn mixed() -> Problem {
+    let reason = "one of the two is a directory, and the other is not";
+    Problem::new(Code::Usage, reason, "give two class files or two directories")
 }
 
 fn report(options: &Options) -> Result<Value> {
@@ -173,7 +181,7 @@ fn report(options: &Options) -> Result<Value> {
             });
         }
     } else if old.is_dir() || new.is_dir() {
-        bail!("give two class files or two directories");
+        return Err(mixed().into());
     } else {
         let name = new.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let name = name.strip_suffix(SUFFIX).unwrap_or(&name);

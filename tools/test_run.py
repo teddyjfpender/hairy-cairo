@@ -155,7 +155,7 @@ def certified(t: Tests, source: Path) -> None:
             and "certified code" in lines[-1] and "proves nothing" in lines[-1], f"the text: {done.stdout}")
     done = t.call("run", source, "--entry", "say", "3")
     require("Nothing checked the code" in done.stdout, f"a run without checks: {done.stdout}")
-    t.refuse(out / "casm.json", "--entry", "number", "7", text="Give the directory")
+    t.refuse(out / "casm.json", "--entry", "number", "7", text="the directory of hc certify -o")
     t.refuse(out, "--no-gas", "--entry", "number", "7", text="for a source")
     t.refuse(out, "--edition", "2025_12", "--entry", "number", "7", text="for a source")
     for name in ("casm.json", "sierra.json"):
@@ -217,7 +217,12 @@ def choices(t: Tests, source: Path) -> None:
     empty = t.work / "empty.cairo"
     empty.write_text("fn f<T, +Drop<T>>(x: T) {}\n")
     t.refuse(empty, text="There is nothing to compile")
-    require(t.error(source, "--entry", "missing")["code"] == "other", "an unknown function")
+    # A wrong argument has one code and a next step, wherever it is found.
+    for args in ((source, "--entry", "missing"), (source, "--entry", "small", "128"), (source, "--entry", "number"),
+                 (source, "--available-gas", "1", "--entry", "number", "7"), (source, "-p", "absent", "--entry", "number", "7"),
+                 (t.work / "answer.json",), (t.work,)):
+        answer = t.error(*args)
+        require(answer["code"] == "usage" and answer["next"], f"{args}: {answer}")
     # An option after the path or after the values is an option, and no value of the function.
     for args in (("--entries", "x"), ("--entry", "small", "-1", "--entries", "x")):
         answer = t.error(source, *args)

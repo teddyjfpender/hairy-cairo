@@ -641,7 +641,8 @@ def check_errors(tools, base):
         code, out, err = tools.command("diff", *args)
         require(code == ERROR and err and not out, f"exit code {code} for {args}: {out}{err}")
         require(base.read_bytes() == kept, f"{args} replaced an input")
-        tools.failed("diff", *args, code="usage" if args == [base] else
+        wrong = args == [base] or empty in args or args[-1] in broken[:2]
+        tools.failed("diff", *args, code="usage" if wrong else
                      "unknown-entry-point" if "absent" in args else "other")
 
 

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 use self::checks::{Check, Checker, Session, Status};
@@ -31,9 +31,9 @@ use crate::engine::store::Store;
 use crate::exit::{ERROR, FINDING};
 use crate::fresh;
 use crate::identity;
-use crate::problem;
+use crate::problem::{self, Code, Problem};
 use crate::project::Selection;
-use crate::run::{Code, refused};
+use crate::run::{Compiled, no_contracts, refused};
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -131,13 +131,18 @@ impl Input {
     }
 
     fn read(path: &Path) -> Result<Self> {
+        let wrong = |what: &str| {
+            let next =
+                "give a .cairo file, the directory of a Scarb project or a *.contract_class.json";
+            Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
+        };
         let meta = path.metadata().with_context(|| format!("opening {}", path.display()))?;
         if meta.is_dir() {
             let manifest = path.join("Scarb.toml");
             if manifest.is_file() {
                 return Ok(Self::Project(manifest));
             }
-            bail!("{} has no Scarb.toml. Give a .cairo file or a Scarb project", path.display());
+            return Err(wrong("has no Scarb.toml").into());
         }
         if path.file_name().is_some_and(|name| name == "Scarb.toml") {
             return Ok(Self::Project(path.to_path_buf()));
@@ -145,16 +150,10 @@ impl Input {
         match path.extension().and_then(|x| x.to_str()) {
             Some("cairo") => return Ok(Self::File),
             Some("json") => {}
-            _ => bail!("expected a .cairo file, a Scarb project or a .contract_class.json file"),
+            _ => return Err(wrong("has no name that ends with .cairo or .json").into()),
         }
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class: Value = serde_json::from_slice(&bytes).context("the input is not valid JSON")?;
-        if class.get("bytecode").is_some() {
-            bail!("this is a compiled class. Give the .contract_class.json file from Scarb");
-        }
-        if !crate::class::is_class(&class) {
-            bail!("this JSON file is not a contract class");
-        }
+        let class = crate::class::parse(path, &bytes)?;
         Ok(Self::Class(bytes, Box::new(class)))
     }
 }
@@ -166,12 +165,12 @@ enum Outcome {
 }
 
 fn edition_fits(edition: Option<&str>, input: &Input) -> Result<()> {
-    ensure!(
-        edition.is_none() || matches!(input, Input::File),
-        "--edition is for a single .cairo file. A Scarb project names its edition in Scarb.toml, and \
-         a class has none"
-    );
-    Ok(())
+    if edition.is_none() || matches!(input, Input::File) {
+        return Ok(());
+    }
+    let reason = "--edition is for a single .cairo file. A Scarb project names its edition in \
+                  Scarb.toml, and a class has none";
+    Err(Problem::new(Code::Usage, reason, "remove --edition").into())
 }
 
 /// Compile every program of a source without any check, for `hc run`.
@@ -180,7 +179,7 @@ pub(crate) fn compile_only(
     package: Option<&str>,
     gas: bool,
     edition: Option<&str>,
-) -> Result<Vec<Code>> {
+) -> Result<Vec<Compiled>> {
     let input = Input::read(path)?;
     edition_fits(edition, &input)?;
     let unit = |built: Result<Unit, Stop>| match built {
@@ -216,7 +215,7 @@ pub(crate) fn compile_only(
             });
             built.collect()
         }
-        Input::Class(..) => bail!("hc run does not call contracts"),
+        Input::Class(..) => Err(no_contracts().into()),
     }
 }
 
@@ -226,10 +225,10 @@ pub(crate) fn compile_only(
 /// last one has ended. So a program that runs for one target cannot choose the text of another.
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
     edition_fits(options.edition.as_deref(), input)?;
-    ensure!(
-        options.casm.is_none() || matches!(input, Input::Class(..)),
-        "--casm needs a contract class. Give the .contract_class.json file from Scarb"
-    );
+    if options.casm.is_some() && !matches!(input, Input::Class(..)) {
+        let next = "give the *.contract_class.json that Scarb writes into target/dev";
+        return Err(Problem::new(Code::Usage, "--casm needs a contract class", next).into());
+    }
     let name = options.path.display().to_string();
     let workspace;
     let mut programs = Vec::new();
@@ -253,7 +252,8 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
             }
         }
         Input::Class(..) if options.no_gas => {
-            bail!("a contract class always has a gas counter. Remove --no-gas");
+            let reason = "a contract class always has a gas counter";
+            return Err(Problem::new(Code::Usage, reason, "remove --no-gas").into());
         }
         Input::Class(..) => {}
     }

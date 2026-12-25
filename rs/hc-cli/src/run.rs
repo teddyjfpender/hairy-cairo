@@ -13,9 +13,10 @@ use hc_core::sha256_hex;
 use serde_json::Value;
 
 use crate::exit::{ERROR, FINDING};
+use crate::problem::{self, Code, Problem};
 use crate::report::Sink;
 use crate::scratch::Scratch;
-use crate::{EDITIONS, certify, oracle, problem, process};
+use crate::{EDITIONS, certify, oracle, process};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-run/v1";
@@ -53,7 +54,7 @@ pub(crate) struct Options {
 }
 
 /// A program that is ready to run.
-pub(crate) struct Code {
+pub(crate) struct Compiled {
     pub(crate) name: String,
     pub(crate) metered: bool,
     pub(crate) sierra: Vec<u8>,
@@ -61,7 +62,7 @@ pub(crate) struct Code {
 }
 
 /// Read the files of a certified run, and compare them with its report.
-fn kept(dir: &Path) -> Result<Vec<Code>> {
+fn kept(dir: &Path) -> Result<Vec<Compiled>> {
     let report = fs::read(dir.join("report.json"))
         .with_context(|| format!("{} is not a directory from hc certify -o", dir.display()))?;
     let report: Value = serde_json::from_slice(&report).context("report.json is not valid")?;
@@ -71,7 +72,7 @@ fn kept(dir: &Path) -> Result<Vec<Code>> {
         dir.display()
     );
     let units = report["units"].as_array().context("the report has no programs")?;
-    let read = |n: usize, unit: &Value| -> Result<Code> {
+    let read = |n: usize, unit: &Value| -> Result<Compiled> {
         let prefix = if units.len() == 1 { String::new() } else { format!("{n}.") };
         let file = |name: &str| -> Result<Vec<u8>> {
             let path = dir.join(format!("{prefix}{name}"));
@@ -83,7 +84,7 @@ fn kept(dir: &Path) -> Result<Vec<Code>> {
             );
             Ok(bytes)
         };
-        Ok(Code {
+        Ok(Compiled {
             name: unit["name"].as_str().context("a program has no name")?.to_owned(),
             metered: unit["metered"].as_bool().context("a program has no gas mode")?,
             sierra: file("sierra.json")?,
@@ -93,27 +94,47 @@ fn kept(dir: &Path) -> Result<Vec<Code>> {
     units.iter().enumerate().map(|(n, unit)| read(n, unit)).collect()
 }
 
+/// The error for a contract class, or another JSON file.
+pub(crate) fn no_contracts() -> Problem {
+    Problem::new(
+        Code::Usage,
+        "hc run takes no single JSON file, and it does not call contracts",
+        "give a .cairo file, a Scarb project or the directory of hc certify -o",
+    )
+}
+
 /// The error for a program that does not compile. If only our front end does not know a part of it,
 /// the answer is unknown, with exit code 3.
 pub(crate) fn refused(reason: String, next: Option<String>, unsupported: bool) -> anyhow::Error {
-    let code = if unsupported { problem::Code::Unsupported } else { problem::Code::BuildFailed };
-    problem::Problem { code, reason, next }.into()
+    let code = if unsupported { Code::Unsupported } else { Code::BuildFailed };
+    Problem { code, reason, next }.into()
 }
 
-fn choose(mut codes: Vec<Code>, wanted: Option<&str>) -> Result<Code> {
+fn choose(mut codes: Vec<Compiled>, wanted: Option<&str>) -> Result<Compiled> {
     if let Some(wanted) = wanted {
-        let fits = |code: &Code| code.name == wanted || code.name.split('.').next() == Some(wanted);
-        ensure!(codes.iter().any(fits), "no program has the name {wanted}");
+        let fits =
+            |code: &Compiled| code.name == wanted || code.name.split('.').next() == Some(wanted);
+        if !codes.iter().any(fits) {
+            let names: Vec<_> = codes.iter().map(|code| code.name.as_str()).collect();
+            let next = format!("give one of these names to -p: {}", names.join(", "));
+            return Err(Problem::new(
+                Code::Usage,
+                format!("no program has the name {wanted}"),
+                next,
+            )
+            .into());
+        }
         codes.retain(fits);
     }
     let names: Vec<_> = codes.iter().map(|code| code.name.clone()).collect();
-    match <[Code; 1]>::try_from(codes) {
-        Ok([code]) => Ok(code),
-        Err(_) => bail!("choose one program with -p: {}", names.join(", ")),
+    if let Ok([code]) = <[Compiled; 1]>::try_from(codes) {
+        return Ok(code);
     }
+    let next = format!("choose one with -p: {}", names.join(", "));
+    Err(Problem::new(Code::Usage, "there is more than one program", next).into())
 }
 
-fn answer(options: &Options, code: &Code) -> Result<Value> {
+fn answer(options: &Options, code: &Compiled) -> Result<Value> {
     let work = Scratch::new(&std::env::temp_dir())?;
     let [sierra, casm, out] = ["sierra.json", "casm.json", "answer.json"].map(|n| work.path(n));
     fs::write(&sierra, &code.sierra)?;
@@ -124,7 +145,14 @@ fn answer(options: &Options, code: &Code) -> Result<Value> {
         command.args(["--entry", entry]);
     }
     if !code.metered {
-        ensure!(options.available_gas.is_none(), "the program has no gas counter");
+        if options.available_gas.is_some() {
+            return Err(Problem::new(
+                Code::Usage,
+                "the program has no gas counter",
+                "remove --available-gas",
+            )
+            .into());
+        }
         command.arg("--no-gas");
     } else if let Some(gas) = options.available_gas {
         command.args(["--available-gas", &gas.to_string()]);
@@ -142,7 +170,16 @@ fn answer(options: &Options, code: &Code) -> Result<Value> {
         let message = String::from_utf8_lossy(&done.stderr);
         bail!("{}", message.trim().trim_start_matches("Error: "));
     }
-    serde_json::from_slice(&fs::read(out)?).context("invalid answer from hc-oracle")
+    let answer: Value =
+        serde_json::from_slice(&fs::read(out)?).context("invalid answer from hc-oracle")?;
+    if answer["result"] == "usage" {
+        let next = "choose the function with --entry, and write each value as in Cairo, such as 7, \
+                    true, 'abc' or '[1, 2]'";
+        return Err(
+            Problem::new(Code::Usage, answer["text"].as_str().unwrap_or_default(), next).into()
+        );
+    }
+    Ok(answer)
 }
 
 /// What to do after a call without a result.
@@ -182,18 +219,20 @@ fn text(answer: &Value, options: &Options) -> String {
 }
 
 fn execute(options: &Options) -> Result<(Value, u8)> {
-    ensure!(
-        options.path.is_dir() || options.path.extension().is_none_or(|x| x != "json"),
-        "hc run takes no single JSON file. Give the directory from hc certify -o, a .cairo file or a \
-         Scarb project. It does not call contracts"
-    );
+    if !options.path.is_dir() && options.path.extension().is_some_and(|x| x == "json") {
+        return Err(no_contracts().into());
+    }
     let certified = options.path.join("report.json").is_file();
     let codes = if certified {
-        ensure!(
-            !options.no_gas && options.edition.is_none(),
-            "--no-gas and --edition are for a source. {} has compiled code",
-            options.path.display()
-        );
+        if options.no_gas || options.edition.is_some() {
+            let reason = format!("{} has compiled code", options.path.display());
+            return Err(Problem::new(
+                Code::Usage,
+                reason,
+                "remove --no-gas and --edition, which are for a source",
+            )
+            .into());
+        }
         kept(&options.path)?
     } else {
         let (package, edition) = (options.package.as_deref(), options.edition.as_deref());

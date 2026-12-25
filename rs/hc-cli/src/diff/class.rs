@@ -46,19 +46,14 @@ pub(super) struct Class {
 
 impl Class {
     pub(super) fn read(path: &Path) -> Result<Self> {
-        Self::decode(path).with_context(|| format!("reading {}", path.display()))
+        let reading = || format!("reading {}", path.display());
+        let bytes = std::fs::read(path).with_context(reading)?;
+        let class = crate::class::parse(path, &bytes)?;
+        Self::decode(path, &bytes, class).with_context(reading)
     }
 
-    fn decode(path: &Path) -> Result<Self> {
-        let bytes = std::fs::read(path)?;
-        let mut class: Value = serde_json::from_slice(&bytes).context("this is not valid JSON")?;
+    fn decode(path: &Path, bytes: &[u8], mut class: Value) -> Result<Self> {
         let words = &class["sierra_program"];
-        if !words.is_array() || !class["entry_points_by_type"].is_object() {
-            bail!(
-                "this is not a Sierra class. Scarb writes them as *.contract_class.json, and not as \
-                 *.compiled_contract_class.json"
-            );
-        }
         let versions = hc_sierra::class_versions(words).map_err(|e| anyhow!(e))?;
         let sierra = hc_sierra::class_sierra(words).map_err(|e| anyhow!(e))?;
         let sierra = hc_sierra::parse_json(&serde_json::to_vec(&sierra)?)?;
@@ -87,8 +82,8 @@ impl Class {
         }
         let places = Places::of(&class);
         // The comparison does not need the hash, so it goes on without the official library.
-        let identity = identity::class(path, &bytes).unwrap_or_else(|error| {
-            json!({ "class_hash": null, "file_sha256": sha256_hex(&bytes), "reason": format!("{error:#}") })
+        let identity = identity::class(path, bytes).unwrap_or_else(|error| {
+            json!({ "class_hash": null, "file_sha256": sha256_hex(bytes), "reason": format!("{error:#}") })
         });
         let seen = PROGRAM.iter().map(|key| ((*key).to_owned(), class[*key].take())).collect();
         Ok(Self {

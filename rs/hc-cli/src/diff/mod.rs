@@ -126,7 +126,7 @@ fn report(options: &Options) -> Result<Value> {
     } else if let Some(gone) = [old, new].into_iter().find(|path| !path.exists()) {
         bail!("{} does not exist", gone.display());
     } else if old.is_dir() || new.is_dir() {
-        bail!("give two class files or two directories");
+        return Err(same::mixed().into());
     } else {
         let name = new.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         let name = name.strip_suffix(same::SUFFIX).unwrap_or(&name);
