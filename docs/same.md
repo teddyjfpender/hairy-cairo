@@ -149,7 +149,7 @@ hash. Both versions check this signature as they always do.
 ```
 
 In this example the new version hashes the order in another way, so signatures that users gave for the old version are lost. With the
-private key you can make a test of the input. Read such a difference as what the holder of a key can do, and not everybody.
+private key you can make a test of the input. Everybody can read this key here, so never use it for an account. Read such a difference as what the holder of a key can do, and not everybody.
 
 The search finds the key in an argument, in storage, in the signature of the transaction, in the answer of another contract, or in an earlier call.
 It cannot sign if the key is in the program, if the hash covers the signature, or for another scheme such as secp256k1. If it saw a check and could
