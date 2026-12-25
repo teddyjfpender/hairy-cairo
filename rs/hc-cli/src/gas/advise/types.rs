@@ -1,7 +1,8 @@
 //! Declared types, by name. A name with two different declarations is not known.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
+use super::effects::is_interface;
 use super::tree::{Node, Tree};
 
 /// A struct of the project.
@@ -14,11 +15,20 @@ pub(super) struct Struct {
     pub(super) generic: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Enum {
+    derives: Vec<String>,
+    /// Types of the variants that have one.
+    variants: Vec<String>,
+    generic: bool,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Types {
     pub(super) structs: HashMap<String, Option<Struct>>,
-    /// Enums with `Copy`.
-    enums: HashMap<String, Option<bool>>,
+    enums: HashMap<String, Option<Enum>>,
+    /// Structs that the compiler makes for an interface. They hold one address or class hash.
+    dispatchers: HashSet<String>,
     /// Types of storage variables.
     storage: HashMap<String, Option<String>>,
 }
@@ -89,6 +99,20 @@ fn members(tree: &Tree, node: Node) -> Vec<(String, String)> {
         .collect()
 }
 
+fn variants(tree: &Tree, node: Node) -> Vec<String> {
+    let Some(list) = tree.child(node, "VariantList") else { return Vec::new() };
+    tree.children(list)
+        .iter()
+        .filter_map(|&variant| {
+            Some(tree.tokens(*tree.children(tree.child(variant, "TypeClause")?).last()?))
+        })
+        .collect()
+}
+
+fn has(derives: &[String], name: &str) -> bool {
+    derives.iter().any(|derive| last(derive) == name)
+}
+
 fn add<T: PartialEq>(map: &mut HashMap<String, Option<T>>, name: String, value: T) {
     match map.entry(name) {
         std::collections::hash_map::Entry::Occupied(mut entry) => {
@@ -107,11 +131,21 @@ impl Types {
         let mut types = Self::default();
         for (file, tree) in trees.iter().enumerate() {
             for node in 0..tree.len() {
-                if !matches!(tree.kind(node), "ItemStruct" | "ItemEnum") {
+                if !matches!(tree.kind(node), "ItemStruct" | "ItemEnum" | "ItemTrait") {
                     continue;
                 }
                 let Some(name) = tree.child(node, "TerminalIdentifier") else { continue };
                 let name = tree.text(name).to_owned();
+                if tree.is(node, "ItemTrait") {
+                    if is_interface(tree, node) {
+                        let forms = ["", "Library", "Safe", "SafeLibrary"];
+                        types
+                            .dispatchers
+                            .extend(forms.map(|form| format!("{name}{form}Dispatcher")));
+                    }
+                    continue;
+                }
+                let generic = tree.child(node, "WrappedGenericParamList").is_some();
                 let derives = derives(tree, node);
                 let attributes = tree.child(node, "AttributeList");
                 if attributes.is_some_and(|list| tree.tokens(list).contains("#[storage]")) {
@@ -119,9 +153,9 @@ impl Types {
                         add(&mut types.storage, name, ty);
                     }
                 } else if tree.is(node, "ItemEnum") {
-                    add(&mut types.enums, name, derives.iter().any(|name| name == "Copy"));
+                    let variants = variants(tree, node);
+                    add(&mut types.enums, name, Enum { derives, variants, generic });
                 } else {
-                    let generic = tree.child(node, "WrappedGenericParamList").is_some();
                     let members = members(tree, node);
                     add(&mut types.structs, name, Struct { file, node, derives, members, generic });
                 }
@@ -146,11 +180,58 @@ impl Types {
             "Option" | "Box" | "NonZero" => args.iter().all(|arg| self.is_copy(arg)),
             _ if !args.is_empty() => false,
             _ => {
-                let known = self.structs.get(name).and_then(Option::as_ref);
-                known.is_some_and(|known| known.derives.iter().any(|name| name == "Copy"))
-                    || self.enums.get(name) == Some(&Some(true))
+                let one = self.structs.get(name).and_then(Option::as_ref);
+                let other = self.enums.get(name).and_then(Option::as_ref);
+                one.is_some_and(|known| has(&known.derives, "Copy"))
+                    || other.is_some_and(|known| has(&known.derives, "Copy"))
+                    || self.dispatchers.contains(name)
             }
         }
+    }
+
+    /// A value of this type comes back from storage as it was written. Not so for a type with its
+    /// own `StorePacking` or `Store`: it can round a value, or leave a part of it out.
+    pub(super) fn is_exact(&self, ty: &str) -> bool {
+        self.exact(ty, &mut Vec::new())
+    }
+
+    fn exact(&self, ty: &str, open: &mut Vec<String>) -> bool {
+        if let Some(tuple) = ty.strip_prefix('(').and_then(|ty| ty.strip_suffix(')')) {
+            return split(tuple).iter().all(|part| self.exact(part, open));
+        }
+        if let Some(array) = ty.strip_prefix('[').and_then(|ty| ty.strip_suffix(']')) {
+            return array.rsplit_once(';').is_some_and(|(part, _)| self.exact(part, open));
+        }
+        let (name, args) = generic(ty);
+        // A type of the project comes first, also if it has the name of a core type.
+        let parts: Vec<&str> = match (self.structs.get(name), self.enums.get(name)) {
+            (None, None) => {
+                return match name {
+                    "felt252" | "u256" | "ContractAddress" | "ClassHash" | "EthAddress"
+                    | "StorageAddress" | "bytes31" | "ByteArray" | "i8" | "i16" | "i32" | "i64"
+                    | "i128" => true,
+                    "Option" | "Result" | "NonZero" => {
+                        !args.is_empty() && args.iter().all(|arg| self.exact(arg, open))
+                    }
+                    _ => bits(name).is_some() || self.dispatchers.contains(name),
+                };
+            }
+            (Some(Some(one)), None) if !one.generic && has(&one.derives, "Store") => {
+                one.members.iter().map(|(_, ty)| ty.as_str()).collect()
+            }
+            (None, Some(Some(one))) if !one.generic && has(&one.derives, "Store") => {
+                one.variants.iter().map(String::as_str).collect()
+            }
+            _ => return false,
+        };
+        // A stored type cannot contain itself, so this only ends a walk through wrong code.
+        if open.iter().any(|outer| outer == name) {
+            return false;
+        }
+        open.push(name.to_owned());
+        let exact = parts.iter().all(|part| self.exact(part, open));
+        open.pop();
+        exact
     }
 
     /// The type of a member of a struct without generic parameters.
@@ -198,6 +279,45 @@ mod tests {
         assert!(types.is_copy("(u8,Option<starknet::ContractAddress>)"));
         for ty in ["ByteArray", "Array<u8>", "(u8,Array<u8>)", "Unheard"] {
             assert!(!types.is_copy(ty), "{ty}");
+        }
+    }
+
+    #[test]
+    fn only_a_derived_form_is_exact() {
+        let mut types = Types::default();
+        let one = |derives: &[&str], members: &[(&str, &str)]| {
+            Some(Struct {
+                file: 0,
+                node: 0,
+                derives: derives.iter().map(|&name| name.to_owned()).collect(),
+                members: members.iter().map(|&(a, b)| (a.to_owned(), b.to_owned())).collect(),
+                generic: false,
+            })
+        };
+        let derived = ["Copy", "starknet::Store"];
+        for (name, declared) in [
+            ("Plain", one(&derived, &[("a", "u8"), ("b", "Option<(u256,starknet::EthAddress)>")])),
+            ("Packed", one(&["Copy"], &[("a", "u8")])),
+            ("Holds", one(&derived, &[("a", "Packed")])),
+            ("Loop", one(&derived, &[("a", "Loop")])),
+            ("Twice", None),
+            // The project has a type with the name of a core type.
+            ("EthAddress", one(&derived, &[("a", "felt252")])),
+        ] {
+            types.structs.insert(name.into(), declared);
+        }
+        let kind = |variants: &[&str]| {
+            let variants = variants.iter().map(|&ty| ty.to_owned()).collect();
+            Some(Enum { derives: vec!["starknet::Store".into()], variants, generic: false })
+        };
+        types.enums.insert("State".into(), kind(&["()", "u64"]));
+        types.enums.insert("Wide".into(), kind(&["Packed"]));
+        types.dispatchers.insert("IAskDispatcher".into());
+        for ty in ["bool", "u256", "(felt252,Plain)", "[u8;4]", "State", "IAskDispatcher", "()"] {
+            assert!(types.is_exact(ty), "{ty}");
+        }
+        for ty in ["Packed", "Holds", "Loop", "Twice", "Wide", "Unheard", "Option<Packed>"] {
+            assert!(!types.is_exact(ty), "{ty}");
         }
     }
 }

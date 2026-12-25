@@ -37,7 +37,34 @@ pub trait IShop<T> {
     fn trap_product(self: @T, amount: u256, days: u32) -> u256;
     fn trap_neighbours(self: @T) -> u64;
     fn trap_two_functions(self: @T, user: ContractAddress) -> u128;
+    fn good_both_ways(self: @T, amount: u128) -> u128;
+    fn good_nested_ways(self: @T, amount: u128) -> u128;
+    fn good_two_reads(self: @T) -> u128;
+    fn good_core(self: @T, amount: u256) -> u256;
+    fn good_after_condition(self: @T, amount: u128) -> u128;
+    fn trap_ways(ref self: T, amount: u128) -> u128;
+    fn trap_early_end(ref self: T, amount: u128) -> u128;
+    fn trap_packed(ref self: T, value: u128) -> u128;
+    fn trap_raw_read(ref self: T) -> u128;
+    fn wide_values(ref self: T, amount: u256) -> u256;
+    fn small_values(ref self: T, amount: u128) -> u128;
     fn poke(ref self: T);
+}
+
+/// A price without its last digit. A value that is read can differ from the one that was written.
+#[derive(Copy, Drop)]
+struct Price {
+    value: u128,
+}
+
+impl PricePacking of starknet::storage_access::StorePacking<Price, u128> {
+    fn pack(value: Price) -> u128 {
+        value.value / 10
+    }
+
+    fn unpack(value: u128) -> Price {
+        Price { value: value * 10 }
+    }
 }
 
 #[starknet::contract]
@@ -47,7 +74,8 @@ mod Shop {
         StoragePointerReadAccess, StoragePointerWriteAccess,
     };
     use starknet::{ContractAddress, get_block_timestamp, get_caller_address, get_contract_address};
-    use super::{IShopDispatcher, IShopDispatcherTrait};
+    use core::num::traits::WideMul;
+    use super::{IShopDispatcher, IShopDispatcherTrait, Price};
 
     #[storage]
     struct Storage {
@@ -60,6 +88,11 @@ mod Shop {
         flags: Map<u32, Flags>,
         opens_at: u64,
         closes_at: u64,
+        price: Price,
+        wide_sum: u256,
+        wide_shares: Map<ContractAddress, u256>,
+        small_sum: u128,
+        small_shares: Map<ContractAddress, u128>,
     }
 
     #[derive(Copy, Drop, starknet::Store)]
@@ -271,6 +304,94 @@ mod Shop {
             self.balances.read(user) + self.half(user)
         }
 
+        fn good_both_ways(self: @ContractState, amount: u128) -> u128 {
+            let part = if amount > 5 {
+                self.total.read() / 2
+            } else {
+                self.fee.read() + self.total.read()
+            };
+            part + self.total.read()
+        }
+
+        fn good_nested_ways(self: @ContractState, amount: u128) -> u128 {
+            let part = match amount {
+                0 => self.total.read(),
+                _ => if amount > 5 {
+                    let half = self.total.read() / 2;
+                    half + self.total.read()
+                } else {
+                    self.total.read() + 1
+                },
+            };
+            part + self.total.read()
+        }
+
+        fn good_two_reads(self: @ContractState) -> u128 {
+            let sum = self.total.read() + self.fee.read();
+            sum + self.total.read() * self.fee.read()
+        }
+
+        fn good_core(self: @ContractState, amount: u256) -> u256 {
+            let total: u256 = self.total.read().into();
+            let (share, _) = core::integer::u512_safe_div_rem_by_u256(amount.wide_mul(total), 7);
+            share.try_into().unwrap() + self.total.read().into()
+        }
+
+        fn good_after_condition(self: @ContractState, amount: u128) -> u128 {
+            let large = amount > 5 && self.total.read() > 3;
+            let first = self.total.read();
+            if large {
+                return first;
+            }
+            first + self.total.read()
+        }
+
+        fn trap_ways(ref self: ContractState, amount: u128) -> u128 {
+            let part = if amount > 5 {
+                self.bump();
+                self.total.read()
+            } else {
+                self.total.read() + 1
+            };
+            part + self.total.read()
+        }
+
+        fn trap_early_end(ref self: ContractState, amount: u128) -> u128 {
+            let part = if amount > 5 {
+                self.total.read()
+            } else {
+                return amount;
+            };
+            part + self.total.read()
+        }
+
+        fn trap_packed(ref self: ContractState, value: u128) -> u128 {
+            self.price.write(Price { value });
+            let first = self.price.read().value;
+            first + self.price.read().value
+        }
+
+        fn trap_raw_read(ref self: ContractState) -> u128 {
+            let before = raw_total();
+            self.total.write(9);
+            before + raw_total()
+        }
+
+        // The next two differ only in the types, so the gas between them is what a `u128` saves.
+        fn wide_values(ref self: ContractState, amount: u256) -> u256 {
+            let user = get_caller_address();
+            self.wide_shares.write(user, self.wide_shares.read(user) + amount);
+            self.wide_sum.write(self.wide_sum.read() + amount);
+            amount
+        }
+
+        fn small_values(ref self: ContractState, amount: u128) -> u128 {
+            let user = get_caller_address();
+            self.small_shares.write(user, self.small_shares.read(user) + amount);
+            self.small_sum.write(self.small_sum.read() + amount);
+            amount
+        }
+
         fn poke(ref self: ContractState) {
             self.bump();
         }
@@ -305,6 +426,11 @@ mod Shop {
             }
         }
         count
+    }
+
+    fn raw_total() -> u128 {
+        let address = selector!("total").try_into().unwrap();
+        starknet::syscalls::storage_read_syscall(0, address).unwrap().try_into().unwrap()
     }
 
     fn raw_write(name: felt252, value: felt252) {
