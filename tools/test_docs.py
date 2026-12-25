@@ -143,7 +143,9 @@ def table() -> str:
     record = json.loads(RECORD.read_text())
     rows = [("Test programs, with a gas counter", record["with-gas"]),
             ("The same programs, without a gas counter", record["without-gas"]),
-            ("Starknet example contracts", record["classes"])]
+            ("Starknet example contracts", record["classes"]),
+            ("The test programs with a gas counter and `--frontend upstream`", record["official-front-end"]),
+            ("Small programs that need `--frontend upstream`", record["official-only"])]
     out = ["| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | "
            "Source to CASM: same results in every accepted run that returns | "
            "Source to CASM: same results, **only for an honest placement of memory** | "
@@ -152,7 +154,9 @@ def table() -> str:
     for title, group in rows:
         has = Counter(claim for row in group.values() for claim in row["claims"])
         proofs = Counter(kind(row) for row in group.values() if any(c.startswith("source-to-casm") for c in row["claims"]))
-        source = " | ".join("-" * len(SOURCE)) if group is record["classes"] else " | ".join(str(proofs[k]) for k in SOURCE)
+        # A class has no source, and nothing compares the official front end with the source.
+        own = group in (record["with-gas"], record["without-gas"])
+        source = " | ".join(str(proofs[k]) for k in SOURCE) if own else " | ".join("-" * len(SOURCE))
         out.append(f"| {title} | {len(group)} | {has['sierra-to-casm']} | {has['typed-family']} | {source} |")
     refused = [text for _, group in rows for row in group.values() if (text := row.get("compiler"))]
     if not all("is unavailable with gas disabled" in text for text in refused):
@@ -164,6 +168,8 @@ def table() -> str:
     covered = [sum(answer == "accepted" for answer in answers) for answers in calls]
     note += (f" In the example contracts, whole calls are covered for {sum(covered)} of {sum(map(len, calls))} entry points:"
              f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}.")
+    note += (" With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the"
+             " source.")
     out += ["", note]
     return "\n".join(out)
 
@@ -238,10 +244,11 @@ def words() -> None:
     if len(reasons) < 10:
         fail("tools/test_docs.py", "cannot read the known refusals from claims.rs")
     record = json.loads(RECORD.read_text())
-    for group in ("with-gas", "without-gas", "classes"):
-        for row in record[group].values():
+    for group in (value for value in record.values() if isinstance(value, dict)):
+        for row in group.values():
             calls = [answer for answer in row.get("entry_points", {}).values() if answer != "accepted"]
-            for text in [*row["refused"].values(), *calls, *([row["compiler"]] if "compiler" in row else [])]:
+            compiler = [row[key] for key in ("compiler", "native") if key in row]
+            for text in [*row["refused"].values(), *calls, *compiler]:
                 reasons.update(text.removeprefix("OBL-SEMANTIC: ").split(" / "))
     listed = subprocess.run(["git", "ls-files", "checker", "rs/hc-cli/src", "hs"], cwd=REPO, capture_output=True,
                             text=True, check=True).stdout.splitlines()

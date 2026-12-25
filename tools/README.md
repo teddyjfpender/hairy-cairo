@@ -21,7 +21,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. It also gives the check of contract classes files that do not belong together |
-| `certify_coverage.py` | `make conform`: run `hc certify` on the corpus and on the pinned Starknet classes, and compare the claims and refusals with `conformance/certify-coverage.json`. `--write` replaces the file |
+| `certify_coverage.py` | `make conform`: run `hc certify` on the corpus, on the pinned Starknet classes and on `conformance/official`, and compare the claims and refusals with `conformance/certify-coverage.json`. `--write` replaces the file |
 | `test_docs.py` | `make lint-structure`: check every link, the coverage table of the README and that the guide explains every word of a report. `make conform` and `make test-docs`: run the commands of the guide and compare what they print. `--write` replaces the table and the output |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
 | `test_budgets.py` | exercise transition search and reject losses of individual gas or outcome matches |
