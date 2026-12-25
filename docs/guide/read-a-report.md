@@ -84,6 +84,19 @@ The line `Also assumes:` under a claim names an assumption that only this claim 
 We wrote both. Tests compare the model with the official compiler on examples. Nothing compares them for your
 program.
 
+## What the proofs assume
+
+Each name in this list has a row in [Assumptions](../assumptions.md). `(6x)` counts the operations that need it, and
+`In:` names the most frequent ones. The checker makes this list, and `hc` only shows it.
+
+- `Closed: the checker proves it for all of these places` means that the program itself makes sure of it. You can leave
+  this assumption out of your own list.
+- Otherwise somebody has to accept the assumption: read its row, and decide who is responsible.
+
+For a contract class, each entry point also says which assumptions it can reach. Start with the entry points that you
+review. With `--report FILE` or `--json` you get the function and the lines of [every
+place](../certify.md#the-places-of-the-assumptions). Names and lines come from debug data that nobody checks.
+
 ## Files, versions and replaced programs
 
 For a contract class, the lines `Class hash:` and `File sha256:` say which class the report is about. The last lines of every

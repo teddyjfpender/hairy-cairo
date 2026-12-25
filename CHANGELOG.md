@@ -12,6 +12,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   reports what is proved, what is assumed and what is not covered. It has a JSON report and exit codes for CI.
   See [the reference](docs/certify.md). It reads a contract class itself and stops if the official code in
   `hc-oracle` reads another program.
+- `hc certify` says where each assumption of a proof comes from: the operations, and in JSON the functions and lines. It
+  says which ones the checker proves to be closed inside the program, and what each entry point can reach.
 - `hc certify` can prove some programs from the Cairo source to CASM, with the exact words of a panic. The checker reads
   the source. It does not have to know the file.
 - `hc optimize --contract` rewrites the Sierra of a contract so that it never costs more gas, up to the point

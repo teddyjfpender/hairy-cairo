@@ -9,6 +9,7 @@ mod claims;
 mod compiled;
 mod names;
 mod place;
+mod premises;
 mod report;
 mod tree;
 mod unit;

@@ -1,6 +1,7 @@
 //! The report as JSON, and the text for people. The text is made only from the JSON, so it cannot
 //! say more. `docs/certify.md` describes the fields.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use serde_json::{Value, json};
@@ -16,6 +17,11 @@ use crate::identity;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 pub(super) const FORMAT: &str = "hc-certify/v1";
+
+/// Operations in the text for one assumption. The JSON has them all.
+const OPERATIONS: usize = 6;
+/// The text has the functions and lines of an assumption with at most so many places.
+const PLACES: usize = 3;
 
 fn place(place: Option<&Place>) -> Value {
     place.map_or(Value::Null, Place::json)
@@ -72,7 +78,8 @@ fn special(check: &Check) -> Vec<&'static str> {
         .collect()
 }
 
-fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
+/// The assumptions with their places. An entry point gets those that it can reach.
+fn assumed(unit: &Unit, checks: &[Check], entries: &mut [Value]) -> Vec<Value> {
     let receipt = |id: &str| {
         let row = checks.iter().find(|c| c.id == id && c.status == Status::Accepted);
         row.and_then(|c| c.receipt.as_ref())
@@ -84,27 +91,31 @@ fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
         checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special).collect();
     rows.extend(own.into_iter().map(claims::special));
     rows.extend(receipt("contract-class").map(adapters::premises).into_iter().flatten());
-    rows.iter().map(claims::Assumption::json).collect()
+    let mut rows: Vec<Value> = rows.iter().map(claims::Assumption::json).collect();
+    if let Some(premises) = &unit.premises {
+        premises.add(unit, &mut rows, entries);
+    }
+    rows
 }
 
 /// `trusted` is false when one answer cannot be trusted or a needed one is absent. Then no answer
 /// of this run counts.
 pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
-    let (proved, assumed) = if trusted {
-        (proved(unit, checks), assumed(unit, checks))
-    } else {
-        (Vec::new(), Vec::new())
-    };
     let digests: serde_json::Map<String, Value> =
         unit.files().keys().map(|name| ((*name).to_owned(), unit.digest(name))).collect();
-    let entries: Vec<Value> = unit
+    let mut entries: Vec<Value> = unit
         .entries
         .iter()
         .map(|e| {
             json!({"kind": e.kind, "selector": e.selector, "name": e.name,
-                   "false_name": e.false_name})
+                   "false_name": e.false_name, "open_assumptions": null})
         })
         .collect();
+    let (proved, assumed) = if trusted {
+        (proved(unit, checks), assumed(unit, checks, &mut entries))
+    } else {
+        (Vec::new(), Vec::new())
+    };
     json!({
         "name": unit.name, "metered": unit.metered, "refusal": null,
         "functions": unit.program.functions.len(), "statements": unit.program.statements.len(),
@@ -300,15 +311,7 @@ fn unit_text(out: &mut String, unit: &Value) {
         }
         paragraph(out, "      Limits: ", 6, string(row, "limits"));
     }
-    if !list(unit, "assumptions").is_empty() {
-        out.push_str("\n  What the proofs assume\n");
-    }
-    for row in list(unit, "assumptions") {
-        let count = row["count"].as_u64().map_or(String::new(), |n| format!(" ({n}x)"));
-        let external = if row["external"] == true { ", external" } else { "" };
-        let name = string(row, "name");
-        paragraph(out, "  * ", 4, &format!("{name}{count}{external}: {}", string(row, "text")));
-    }
+    assumptions(out, unit);
     out.push_str("\n  Checks\n");
     for row in list(unit, "checks") {
         paragraph(out, &format!("  {:<17}", string(row, "status")), 0, string(row, "id"));
@@ -317,6 +320,27 @@ fn unit_text(out: &mut String, unit: &Value) {
         }
         explained(out, row);
     }
+    entry_points(out, unit);
+}
+
+fn assumptions(out: &mut String, unit: &Value) {
+    if !list(unit, "assumptions").is_empty() {
+        out.push_str("\n  What the proofs assume\n");
+    }
+    let mut short = false;
+    for row in list(unit, "assumptions") {
+        let count = row["count"].as_u64().map_or(String::new(), |n| format!(" ({n}x)"));
+        let external = if row["external"] == true { ", external" } else { "" };
+        let name = string(row, "name");
+        paragraph(out, "  * ", 4, &format!("{name}{count}{external}: {}", string(row, "text")));
+        short |= located(out, row);
+    }
+    if short {
+        paragraph(out, "  ", 2, "The JSON report has the function of every place, and its lines if the program has them.");
+    }
+}
+
+fn entry_points(out: &mut String, unit: &Value) {
     let points = list(unit, "entry_points");
     if !points.is_empty() {
         let _ = writeln!(out, "\n  Entry points of the class ({})", points.len());
@@ -327,11 +351,63 @@ fn unit_text(out: &mut String, unit: &Value) {
         // Without a name that fits the selector, the selector is all that is known.
         let name = row["name"].as_str().map_or_else(|| "(no name)".to_owned(), clean);
         let _ = writeln!(out, "  {kind:<11} {name}\n    selector {selector}");
+        if let Some(open) = row["open_assumptions"].as_object() {
+            let rows = open.iter().map(|(name, count)| format!("{} {count}x", clean(name)));
+            let rows: Vec<String> = rows.collect();
+            let text =
+                if rows.is_empty() { "none of the counted ones".into() } else { rows.join(", ") };
+            paragraph(out, "    can reach the assumptions ", 6, &text);
+        }
         if let Some(name) = row["false_name"].as_str() {
             let text = format!("the class calls it {name}, but that name has another selector.");
             paragraph(out, "    WARNING: ", 4, &text);
         }
     }
+}
+
+/// Which operations have an assumption, and whether somebody still has to see to it. True if the text
+/// leaves out functions and lines.
+fn located(out: &mut String, row: &Value) -> bool {
+    let number = |value: &Value, key: &str| value[key].as_u64().unwrap_or(0);
+    let (closed, open) = (number(row, "closed"), number(row, "count") - number(row, "closed"));
+    if closed > 0 {
+        let text = if open == 0 {
+            "the checker proves it for all of these places, so nobody has to check it.".to_owned()
+        } else {
+            format!("the checker proves it for {closed} of these places. {open} stay open.")
+        };
+        paragraph(out, "    Closed: ", 6, &text);
+    }
+    let left = |place: &Value| number(place, "count") - number(place, "closed");
+    let places: Vec<_> = list(row, "places").iter().filter(|place| left(place) > 0).collect();
+    if places.len() <= PLACES {
+        for place in places {
+            let (operation, count) = (clean(string(place, "operation")), left(place));
+            let function = place["function"].as_str().map_or(String::new(), |f| format!(", {f}"));
+            let lines = numbers(place["lines"].as_array().into_iter().flatten());
+            let line = place["file"].as_str().map_or(String::new(), |f| format!(", {f}:{lines}"));
+            paragraph(out, "    In: ", 6, &format!("{operation} {count}x{function}{line}"));
+        }
+        return false;
+    }
+    let mut operations: BTreeMap<&str, u64> = BTreeMap::new();
+    for place in places {
+        *operations.entry(string(place, "operation")).or_default() += left(place);
+    }
+    let mut rows: Vec<_> = operations.into_iter().collect();
+    rows.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    let shown = rows.iter().take(OPERATIONS).map(|(name, n)| format!("{} {n}x", clean(name)));
+    let mut text = shown.collect::<Vec<_>>().join(", ");
+    if let more @ 1.. = rows.len().saturating_sub(OPERATIONS) {
+        let _ = write!(text, " and {more} other operations");
+    }
+    paragraph(out, "    In: ", 6, &text);
+    true
+}
+
+/// Numbers in a list.
+fn numbers<'a>(rows: impl Iterator<Item = &'a Value>) -> String {
+    rows.map(Value::to_string).collect::<Vec<_>>().join(", ")
 }
 
 /// The hash that the network has for the code. A reader compares it there.

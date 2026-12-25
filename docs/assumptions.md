@@ -78,7 +78,7 @@ enables none.
 | `external_dictionary` | `arena.validated` | Each dictionary keeps its own list of accesses. The caller must check the table of all dictionaries after the run. This one also covers the two rows above. | **A read can return a value from another dictionary.** We have an accepted run in which a new dictionary returns 42 where the source gives 0. |
 | `runtime_return` | `starknet_os.program_tail` | The word after the program is a return instruction | The program could continue in unknown code |
 | `runtime_table` | `runtime.builtin_costs` | The runner supplies the table of builtin prices, and each price is small | The gas charge for builtins could be wrong |
-| `deferred`, `external_boxed_guarantee` | `host.returned_block` | Whoever receives a block of words from this program checks the range of each word | The receiver could use a word that is too large. Inside one program, the checker follows this itself. |
+| `deferred`, `external_boxed_guarantee` | `host.returned_block` | Whoever receives a block of words from this program checks the range of each word | The receiver could use a word that is too large. Inside one program, the checker follows this itself, and the report says `Closed` for these places. |
 | `comparison_token` | none | The result of a certain comparison is used only as that operation requires | A later step could rely on a comparison that proves less than it seems |
 | `external_empty_enum` | none | Nobody passes a value of a type that has no values | Code that should never run could run |
 | `external_debug` | none | Debug output is valid | Printed text could be wrong |
