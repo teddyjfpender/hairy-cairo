@@ -396,6 +396,13 @@ def check_compare(t: Tests, root: Path) -> None:
             require(row["old"] == found["fixed_while"]["old"], f"{name}: {row}")
         else:
             require(row["change"] == 0 and row["old"] == limit, f"{name}: {row}")
+    # In the other direction, that entry point is gone.
+    gone = {row["entry"]: row for row in t.json(old, "--compare", path, "--allow-unknown")["compared"]["entries"]}
+    row = gone["open_count"]
+    require(set(gone) == set(points) and row["new"] is row["change"] is row["new_parameters"] is None
+            and row["old"] and row["old_parameters"], f"an entry point that is gone: {row}")
+    t.run(old, "--compare", path, "--allow-unknown", code=FINE, says="open_count, only in the old class")
+    require("open_count" not in t.run(old, "--compare", path, "--entry", "fixed_read", code=FINE), "--entry")
     text = t.run(path, "--compare", old, "--entry", "fixed_read", code=FINE, says="old           new")
     require("fixed_while" not in text and "dearest path" not in text, text)
     t.run(path, "--entry", "fixed_read", "--compare", old, "--max", "1", code=FINDING)
