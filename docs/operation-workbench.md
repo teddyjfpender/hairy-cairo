@@ -92,7 +92,7 @@ does not check it. A later one has to, as `u128_mul_guarantee_verify` does for
 | Line | Basis | Meaning |
 |---|---|---|
 | `backends` | compared | Two independent compilers emit the same words and hints. |
-| `signature` | compared | The declared places of the outputs and the `ap` changes match the code. The line counts those that it does not compare, such as an output that is a parameter. |
+| `signature` | compared | The declared places of the outputs and the `ap` changes match the code. A number after `ap` is compared with the change on each path. The line counts those that it does not compare, such as an output that is a parameter. |
 | `price` | compared | The price of each branch has the steps and range checks of its dearest path. Too low and too high both fail. The line names what it does not compare, such as other builtins. |
 | `runs` | measured | Honest runs on cairo-vm give the results of `meaning`. Inputs are the limits of the types, values near the constants of the code, related values and random ones. `--seed` changes them. |
 | `dishonest` | measured | A search for memory that passes all assertions and range checks with a wrong result. The basis is `unknown` if the search could not run. The exit code is still 0. |
@@ -134,9 +134,10 @@ memory that satisfies the assertions, the code leaves by one of its branches wit
 at most the declared steps and range checks, and outputs that `meaning` allows if the range-checked cells are below
 `2^128`. [Operation.lean](../spec/HairyCairoSpec/Refine/Operation.lean) defines this.
 
-`--lean spec` lets Lean check the goal and try a proof. It succeeds alone when the code has no
-products of unknown cells. Of the 64 shipped specialisations in
-[official.sierra-ops](../conformance/operations/official.sierra-ops), it proves 36.
+`--lean spec` lets Lean check the goal and try a proof. It succeeds alone for most code without
+products of unknown cells, also if a path has many sums with a carry
+(`operation_linear` takes the reductions modulo the prime one by one). Of the 64 shipped specialisations in
+[official.sierra-ops](../conformance/operations/official.sierra-ops), it proves 44.
 
 For the rest the report says that nothing is proved. The file ends with a start for a proof by hand, and
 `left_to_prove` in `report.json` has every goal that is left. To finish one:
@@ -144,9 +145,10 @@ For the rest the report says that nothing is proved. The file ends with a start 
 1. Copy `NAME.lean` from the output directory to a directory of your own. Keep the name.
 2. Run `cd spec && lake env lean FILE`. Lean shows the open goals with the lines of your file. Each is about
    numbers: what the assertions of one path say, and what the meaning wants.
-3. Replace the open steps until Lean says nothing.
+3. Take the start of the proof out of its comment and replace the open steps until Lean says nothing.
 4. Run `hc op` again with `--proofs DIR`. It checks the proof against the code of today and against the
-   axioms that Lean itself has. If a proof is missing, a warning names the files in `DIR` that
+   axioms that Lean itself has. It writes the code, the meaning and `Goal` itself, so a change of these in your copy
+   has no effect. If a proof is missing, a warning names the files in `DIR` that
    belong to no operation.
 
 The limits of such a proof:
@@ -172,9 +174,11 @@ replaces u256_less
 
 `hc op FILE --on DIR` looks for places in contracts where all of these lines run on the same values. The
 first line has to run before the others. A place does not count if other code needs a result that the
-new operation does not give. Every operand of the new operation needs its name in one of the lines.
+new operation does not give, or if an operand there may have values that do not fit its type in the new
+operation. The report counts these places. Every operand of the new operation needs its name in one of the lines.
 `0(q, r) = u128_safe_divmod(a, b)` gives names to the results of branch 0, for later lines
-or because the operation gives them too. Lines have the form of [a rewrite rule](optimization-lab.md), so
+or because the operation gives them too. If both branches go on with a result, no branch is known, and
+`either(low) = u128_overflowing_add(al, bl)` names the result of whichever ran. Lines have the form of [a rewrite rule](optimization-lab.md), so
 `downcast<A, B>(x)` fits all types. `DIR` has the same files as for `hc rule --on`:
 `input.sierra.json`, and `visits.json` with the runs of each statement in recorded calls.
 
