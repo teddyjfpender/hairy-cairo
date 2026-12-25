@@ -42,6 +42,11 @@ const COMMON: &str = "\
 #[derive(Debug, Default)]
 pub(crate) struct Words(BTreeMap<BigUint, String>);
 
+/// Words that a class may use although nothing about it says so.
+pub(crate) fn common<'a>() -> impl Iterator<Item = &'a str> {
+    COMMON.split_whitespace()
+}
+
 /// The identifiers in a text.
 fn identifiers(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
@@ -78,7 +83,7 @@ impl Words {
         let labels: Vec<&str> = labels.collect();
         let texts: Vec<String> =
             files.iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
-        let mut words: BTreeSet<&str> = COMMON.split_whitespace().collect();
+        let mut words = BTreeSet::new();
         for abi in abis {
             named(abi, &mut words);
         }
