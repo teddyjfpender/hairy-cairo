@@ -166,16 +166,17 @@ Put the new Sierra into a class with the same interface. This is the file that y
 ```sh
 hc-oracle class-repack target/dev/vault_Vault.contract_class.json cheaper/program.sierra.json \
   --pass-gas --compute -o cheaper.contract_class.json
-hc certify cheaper.contract_class.json | head -n 2
+hc certify cheaper.contract_class.json --original target/dev/vault_Vault.contract_class.json | head -n 2
 ```
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm
+  Claims: sierra-to-casm, optimized-to-original
 ```
 
-`hc certify` checks the step from the new Sierra to CASM. It does not know the old program. `hc verify` compares
-the two Sierra programs. You need both.
+The claim `sierra-to-casm` is about the new class alone. `optimized-to-original` compares its CASM with the Sierra of
+the class that you built, in one theorem. Its meaning is the promise [below](#what-the-promise-says), for the code
+that the network runs. `hc verify` compares only the two Sierra programs. It also checks each step of the optimizer.
 
 ### What to expect
 
@@ -205,8 +206,8 @@ Other limits:
 
 * The new class has another class hash. For the network it is another contract, with other limits for the gas
   that a call needs.
-* The promise is about the meaning of the Sierra. The step from there to CASM is a separate proof, and no theorem
-  connects the two yet.
+* `hc verify` gives the promise for the meaning of the Sierra. For the CASM, use `hc certify` with `--original`. That
+  claim has [more assumptions](../assumptions.md#original).
 * The option `--allow-dearer` turns the comparison off. Then there is no such promise.
 * It takes the prices of the official compiler as given.
 * It assumes that a contract that you call with more gas answers the same and gives the extra gas back. A

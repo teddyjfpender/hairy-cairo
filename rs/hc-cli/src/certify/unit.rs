@@ -28,6 +28,10 @@ pub(super) const COSTS: &str = "costs.json";
 pub(super) const LIR: &str = "lir.json";
 pub(super) const LIR_CERT: &str = "lir-cert.json";
 pub(super) const CLASS: &str = "input.contract_class.json";
+pub(super) const ORIGINAL: &str = "original.contract_class.json";
+pub(super) const ORIGINAL_SIERRA: &str = "original.sierra.json";
+pub(super) const ORIGINAL_COSTS: &str = "original.costs.json";
+pub(super) const SIGNATURES: &str = "signatures.json";
 
 /// Why a program was not compiled.
 #[derive(Debug)]
@@ -110,22 +114,39 @@ impl Unit {
         if self.files.contains_key(COSTS) {
             return Ok(());
         }
+        self.price(SIERRA, COSTS, self.budgets.clone().as_ref())
+    }
+
+    fn price(
+        &mut self,
+        sierra: &str,
+        costs: &'static str,
+        budgets: Option<&BTreeMap<usize, i64>>,
+    ) -> Result<()> {
         let mut command = Command::new(oracle());
-        command.arg("gas-costs").arg(self.path(SIERRA)).arg("-o").arg(self.path(COSTS));
-        if let Some(budgets) = &self.budgets {
+        command.arg("gas-costs").arg(self.path(sierra)).arg("-o").arg(self.path(costs));
+        if let Some(budgets) = budgets {
             let file = self.path("budgets.json");
             fs::write(&file, serde_json::to_vec(budgets)?)?;
             command.arg("--entry-costs").arg(file);
         }
         tool(&mut command, "hc-oracle (set HC_ORACLE)")?;
-        let bytes = fs::read(self.path(COSTS)).context("hc-oracle wrote no gas costs")?;
+        let bytes = fs::read(self.path(costs)).context("hc-oracle wrote no gas costs")?;
         let table: Value = serde_json::from_slice(&bytes).context("invalid gas costs")?;
         ensure!(
-            table["upstream"] == TARGET.upstream() && table["sierra_sha256"] == self.digest(SIERRA),
+            table["upstream"] == TARGET.upstream() && table["sierra_sha256"] == self.digest(sierra),
             "the gas costs from hc-oracle belong to another program or Cairo version"
         );
-        self.files.insert(COSTS, bytes);
+        self.files.insert(costs, bytes);
         Ok(())
+    }
+
+    /// Stage the class to compare with. Its Sierra needs a price table, but no CASM.
+    pub(super) fn original(&mut self, bytes: Vec<u8>, class: &Value) -> Result<()> {
+        let (sierra, _, budgets) = agreed(&self.work, ORIGINAL, "original", &bytes, class)?;
+        self.put(ORIGINAL, bytes)?;
+        self.put(ORIGINAL_SIERRA, serde_json::to_vec(&sierra).context("encoding Sierra")?)?;
+        self.price(ORIGINAL_SIERRA, ORIGINAL_COSTS, Some(&budgets))
     }
 
     /// Compile Sierra to CASM and stage every file.
@@ -463,7 +484,7 @@ const ENTRY_POINT_COST: i64 = 10_000;
 
 /// Read the Sierra and the entry points of a class without `hc-oracle`. The keys of the map are
 /// the first statements of the functions that the entry points name.
-fn decode(class: &Value) -> Result<(Value, SierraProgram, BTreeMap<usize, i64>)> {
+fn decode(class: &Value) -> Result<Decoded> {
     let sierra = hc_sierra::class_sierra(&class["sierra_program"]).map_err(anyhow::Error::msg)?;
     let program = hc_sierra::parse_json(&serde_json::to_vec(&sierra)?)?;
     let mut budgets = BTreeMap::new();
@@ -476,13 +497,18 @@ fn decode(class: &Value) -> Result<(Value, SierraProgram, BTreeMap<usize, i64>)>
     Ok((sierra, program, budgets))
 }
 
-/// Compile the Sierra of a contract class. The Cairo source is not part of a class.
-///
-/// Two programs read the class. The checks get what this one read, and `hc-oracle` must agree.
-pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, Stop> {
-    let work = Scratch::new(&std::env::temp_dir())?;
-    let (input, out) = (work.path(CLASS), work.path("class"));
-    fs::write(&input, &bytes).context("staging the class")?;
+type Decoded = (Value, SierraProgram, BTreeMap<usize, i64>);
+
+/// Two programs read a class. The checks get what this one read, and `hc-oracle` must agree.
+fn agreed(
+    work: &Scratch,
+    name: &str,
+    folder: &str,
+    bytes: &[u8],
+    class: &Value,
+) -> Result<Decoded> {
+    let (input, out) = (work.path(name), work.path(folder));
+    fs::write(&input, bytes).context("staging the class")?;
     let mut command = Command::new(oracle());
     command.arg("class-inputs").arg(&input).arg("-o").arg(&out);
     tool(&mut command, "hc-oracle (set HC_ORACLE)")
@@ -494,12 +520,17 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
     let budgets = fs::read_to_string(out.join("input.entries.json"))
         .context("hc-oracle wrote no entry points")?;
     let budgets = hc_core::entry::parse(&budgets).map_err(anyhow::Error::msg)?;
-    if other != sierra || budgets != entry_costs {
-        return Err(anyhow::anyhow!(
-            "hc-oracle gave another Sierra program or other entry points than the class has"
-        )
-        .into());
-    }
+    ensure!(
+        other == sierra && budgets == entry_costs,
+        "hc-oracle gave another Sierra program or other entry points than the class has"
+    );
+    Ok((sierra, program, budgets))
+}
+
+/// Compile the Sierra of a contract class. The Cairo source is not part of a class.
+pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, Stop> {
+    let work = Scratch::new(&std::env::temp_dir())?;
+    let (sierra, program, budgets) = agreed(&work, CLASS, "class", &bytes, class)?;
     let mut unit = Unit {
         name: path.display().to_string(),
         metered: true,

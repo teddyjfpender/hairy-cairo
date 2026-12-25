@@ -32,6 +32,7 @@ A claim is one fact that a check has proved.
 | `source-to-casm-exact` | The same, with exact results |
 | `source-to-casm-honest` | The CASM follows the Cairo source, but **only in runs with an [honest placement of memory](#honest-placement)**. It is not a form of the two claims above, and `--require source-to-casm` does not accept it. |
 | `contract-class` | Every entry point of a contract class is accepted against a model of a Starknet call |
+| `optimized-to-original` | The machine code of an optimized contract does what the **original** Sierra does, and never costs more gas, **up to where the original runs out of gas**. You get it only with `--original`. |
 
 This build has no check that can give `contract-class`.
 
@@ -59,6 +60,7 @@ The word in brackets after a claim is its strength.
 
 | Strength | Meaning | Good enough for |
 | --- | --- | --- |
+| `same calls and result, never dearer, until out of gas` | For `optimized-to-original`: the same calls to Starknet, the same result, and at each of these places at least as much gas left. All of this ends where the original runs out of gas. | Replacing a contract by its optimized form, if nobody relies on a call that fails for lack of gas |
 | `conditional` | It holds for each run that returns and meets the assumptions, with the open case about types | Trusting the step to machine code |
 | `safe-typed-returns` | Values keep their types. Nothing about how many results there are. | Ruling out the open case |
 | `exact-up-to-allocation` | All possible results are known. Only addresses of new memory can differ. The contents of panic data can be left out. | Most programs that use panics, loops or arrays |
@@ -131,6 +133,8 @@ Without this step the program is not certified.
 
 | Text | Why | What to do |
 | --- | --- | --- |
+| `OBL-IMPROVE` | Only with `--original`. The checker did not find that the new contract never costs more than the original. | Give the class that you optimized as the original. If you did, keep the original contract. |
+| `OBL-JOIN` | Only with `--original`. The checker cannot compare this CASM with the original Sierra. | Check that both classes belong together. If they do, use `hc verify` on the Sierra. |
 | `OBL-COMPLETE` | The compiler has no proof rule for one or more operations. The report lists the first ones. | Avoid the operation, or wait for a rule |
 | `OBL-GLUE-*`, `OBL-LF-*`, `OBL-CERT-SHAPE`, `OBL-SOUND` | The CASM or the certificate does not fit the Sierra | This is a fault in our compiler. The checker caught it. Please report it, with the program. |
 | `OBL-META-*`, `OBL-ENTRY` | The amounts of gas do not fit the program or the table of costs | The same. If you gave your own table of costs, make it again from this exact Sierra. |

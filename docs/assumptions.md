@@ -57,6 +57,21 @@ another file, target or setting than the one you mean. The report names the targ
 The report also has facts that no proof covers and no claim uses. Places in the source come from the front end. The
 names of the entry points of a class come from its debug information.
 
+## <a id="original"></a>Only for a comparison with the original
+
+These belong to the claim `optimized-to-original`, which you get with `hc certify NEW --original OLD`. The first three are
+always there, and the others only if the program needs them.
+
+| Name | In plain words | If it is false |
+| --- | --- | --- |
+| `same_network` | Both contracts get the same answers to the same calls to Starknet. A contract that is called with more gas answers the same and gives the extra gas back. A system call never gives back more gas than it got. | The new contract can behave in another way or cost more, for example if it calls a contract that reads its own gas |
+| `typed_caller` | The arguments are values of their declared types, also in the memory that they point to, and the caller gives less than 2^127 gas. The runner supplies the correct table of builtin prices. | The claim says nothing about that call |
+| `operation_types` | The table of the types of all operations, from `hc-oracle`, is correct. The checker compares it with the program where it can. | The claim can read a value as another type than it has |
+| `open_types` | At the counted statements the checker has no rule for the type of a result, and assumes that the value has its declared type. Examples are the length of an array, which must be below 2^32, and the data that Starknet returns about the current call. | The claim says nothing about a run that reaches a wrong value |
+| `range_bounds` | The checker could not follow the range check pointer through this program, so it assumes that each checked cell is below 2^128 | Integers could overflow without notice |
+| `curve_points` | The builtin for elliptic curves returns points of the curve | The claim says nothing about a run with a wrong point |
+| `dictionary_refund` | The gas that comes back when a dictionary is closed depends only on the operands of that operation | The two contracts can get different amounts back |
+
 ## Opt-in
 
 A program without the feature does not depend on the assumption. If your program uses it, the claim

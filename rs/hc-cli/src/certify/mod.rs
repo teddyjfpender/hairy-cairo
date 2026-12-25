@@ -7,6 +7,7 @@ mod adapters;
 mod checks;
 mod claims;
 mod names;
+mod original;
 mod place;
 mod report;
 mod tree;
@@ -36,6 +37,10 @@ pub(crate) struct Options {
     /// Fail with exit code 1 when a claim is not reached. Repeat it, or separate names by commas.
     #[arg(long, value_enum, value_delimiter = ',', value_name = "CLAIM")]
     require: Vec<Claim>,
+    /// Also compare the CASM of a contract class with the Sierra of this class, from before it was
+    /// optimized. This asks for the claim optimized-to-original.
+    #[arg(long, value_name = "CLASS")]
+    original: Option<PathBuf>,
     /// Refuse a program whose proof uses an assumption named `external_*`.
     #[arg(long)]
     reject_external: bool,
@@ -132,6 +137,34 @@ impl Input {
     }
 }
 
+impl Options {
+    /// The claims that this run must reach.
+    fn required(&self) -> Vec<Claim> {
+        let mut claims = self.require.clone();
+        if self.original.is_some() && !claims.contains(&Claim::OptimizedToOriginal) {
+            claims.push(Claim::OptimizedToOriginal);
+        }
+        claims
+    }
+
+    /// The class to compare with, if there is one.
+    fn compared(&self, input: &Input) -> Result<Option<(Vec<u8>, Box<Value>)>> {
+        let Some(path) = &self.original else {
+            if self.require.contains(&Claim::OptimizedToOriginal) {
+                bail!("the claim optimized-to-original compares two classes. Add --original CLASS");
+            }
+            return Ok(None);
+        };
+        if !matches!(input, Input::Class(..)) {
+            bail!("--original compares two contract classes. The input is a {}", input.kind());
+        }
+        match Input::read(path).context("reading the class of --original")? {
+            Input::Class(bytes, class) => Ok(Some((bytes, class))),
+            other => bail!("--original needs a contract class, and this is a {}", other.kind()),
+        }
+    }
+}
+
 /// One program: what the compiler refused, or the compiled files with the answers of the checks.
 enum Outcome {
     Refused(String, Box<Refusal>),
@@ -139,6 +172,7 @@ enum Outcome {
 }
 
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
+    let (compared, required) = (options.compared(input)?, options.required());
     let checker = Checker::find();
     let mut rows = Vec::new();
     let mut add = |name: &str, built: Result<Unit, Stop>| -> Result<()> {
@@ -150,8 +184,10 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
             }
             Err(Stop::Error(e)) => return Err(e),
         };
-        let checks =
-            Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
+        if let Some((bytes, class)) = &compared {
+            unit.original(bytes.clone(), class).context("the class of --original")?;
+        }
+        let checks = Session { unit: &mut unit, checker: &checker, required: &required }.run();
         unit.unchanged()?;
         rows.push(Outcome::Checked(Box::new(unit), checks));
         Ok(())
@@ -278,7 +314,7 @@ fn summarize(options: &Options, rows: &[Outcome]) -> Summary {
             }
             Outcome::Checked(unit, checks) => {
                 let (one, why) =
-                    judge(&unit.name, checks, &options.require, options.reject_external);
+                    judge(&unit.name, checks, &options.required(), options.reject_external);
                 (one, why, granted(checks))
             }
         };
@@ -319,12 +355,13 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     let gaps = if checked { report::gaps(claims, class) } else { Vec::new() };
     json!({
         "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
-        "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null},
+        "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
+                  "original": options.original.as_ref().map(|path| path.display().to_string())},
         "overrides": overrides(kind),
         "result": summary.verdict.name(), "exit_code": summary.verdict.code(),
         "reasons": summary.reasons,
         "claims": claims.iter().map(|c| c.name()).collect::<Vec<_>>(),
-        "required": options.require.iter().map(|c| {
+        "required": options.required().iter().map(|c| {
             json!({"claim": c.name(), "reached": claims.contains(c)})
         }).collect::<Vec<_>>(),
         "reject_external": options.reject_external,
@@ -353,7 +390,8 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
         keep(dir, rows, report).with_context(|| format!("writing {}", dir.display()))?;
     }
     if let Some(path) = &options.report {
-        let inputs = if options.path.is_file() { vec![options.path.clone()] } else { Vec::new() };
+        let files = [Some(&options.path), options.original.as_ref()].into_iter().flatten();
+        let inputs = files.filter(|path| path.is_file()).cloned().collect::<Vec<_>>();
         let root = options.path.is_dir().then_some(options.path.as_path());
         let files = vec![(path.clone(), format!("{report}\n").into_bytes())];
         crate::output::write(&inputs, files, root).context("writing the report")?;

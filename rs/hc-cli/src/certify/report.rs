@@ -9,6 +9,7 @@ use super::adapters;
 use super::checks::{Check, Status};
 use super::claims::{self, Claim};
 use super::names;
+use super::original;
 use super::place::Place;
 use super::unit::{CLASS, Refusal, TARGET, Unit};
 
@@ -47,7 +48,7 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
         .map(|(check, grant)| {
             let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
             let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
-            let premises = special(check);
+            let premises: Vec<String> = special(check).into_iter().map(|a| a.name).collect();
             json!({
                 "premises": premises, "functions": source.map(|(functions, _)| functions),
                 "parts": source.map(|(_, parts)| parts),
@@ -61,12 +62,15 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
 }
 
 /// The premises that belong to the claim of this check and not to the others.
-fn special(check: &Check) -> Vec<&'static str> {
+fn special(check: &Check) -> Vec<claims::Assumption> {
+    if check.id == original::ID {
+        return check.receipt.as_ref().map(original::premises).unwrap_or_default();
+    }
     let honest = check.grant.is_some_and(|g| g.claims.contains(&Claim::SourceToCasmHonest));
     let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
     [(honest, claims::PLACEMENT), (room, claims::HEADROOM)]
         .into_iter()
-        .filter_map(|(needed, name)| needed.then_some(name))
+        .filter_map(|(needed, name)| needed.then(|| claims::special(name, None)))
         .collect()
 }
 
@@ -78,9 +82,14 @@ fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
     let Some(base) = receipt("sierra-casm-complete") else { return Vec::new() };
     let mut rows =
         claims::assumptions(&base["proof_scopes"], unit.metered, unit.bytes(CLASS).is_some());
-    let own: std::collections::BTreeSet<_> =
-        checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special).collect();
-    rows.extend(own.into_iter().map(claims::special));
+    // Two checks can share a premise.
+    let own: std::collections::BTreeMap<_, _> = checks
+        .iter()
+        .filter(|c| c.status == Status::Accepted)
+        .flat_map(special)
+        .map(|a| (a.name.clone(), a))
+        .collect();
+    rows.extend(own.into_values());
     rows.extend(receipt("contract-class").map(adapters::premises).into_iter().flatten());
     rows.iter().map(claims::Assumption::json).collect()
 }
@@ -346,6 +355,9 @@ pub(super) fn text(report: &Value) -> String {
     }
     let input = &report["input"];
     let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
+    if let Some(original) = input["original"].as_str() {
+        let _ = write!(out, "\n  Original: {}", clean(original));
+    }
     let cairo = TARGET.version();
     if let Some(versions) = input["versions"].as_object() {
         let [sierra, compiler] =

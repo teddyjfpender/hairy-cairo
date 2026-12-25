@@ -75,6 +75,10 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
 | `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
 | `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
+| `optimized-to-original` | Only with `--original`. The CASM of an optimized contract makes the same calls to Starknet as the **original Sierra** and returns the same result, and it always has at least as much gas left, up to where the original runs out of gas | **Anything after the original has run out of gas.** Also nothing about the use of builtins, the fee, the ABI or the Cairo source |
+
+`optimized-to-original` is about two programs, and all other claims are about one. No other claim follows from it, and it
+follows from none of them. It has one strength, `same calls and result, never dearer, until out of gas`.
 
 The claims about the source have these strengths:
 
@@ -115,6 +119,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-sierra` | one source file | `source-to-sierra` |
 | `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
 | `contract-class` | contract classes | `contract-class` |
+| `optimized-casm` | contract classes, with `--original` | `optimized-to-original` |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
 `not run`, `failed` or `untrusted answer`.
@@ -123,9 +128,31 @@ Each check has one of these states: `accepted`, `refused`, `not applicable`, `no
 a separate program, which switches on when a program named `hc-class-check` is next to `hc`, or when
 `HC_CLASS_CHECK` names one.
 
-The command does not run `sierra-casm-funded` or the optimizer. It also does not compare an optimized contract
-with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
-`hc certify` to check its step from Sierra to CASM.
+The command does not run `sierra-casm-funded` or the optimizer.
+
+## Compare an optimized contract with the original
+
+Give the new class, and the class from before the optimizer:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc certify cheaper.contract_class.json --original my_contract.contract_class.json
+```
+
+Choose the original yourself. The claim is about that file, so a wrong original makes it worthless. The run fails if
+`optimized-to-original` is not reached. [The guide](guide/optimize.md#contracts-and-never-dearer) has a complete example.
+
+`hc` compares the entry points of the two classes: each selector must have the same kind and the same function. Then
+`hc-check optimized-casm` compares the new CASM with the original Sierra. Its receipt has the digests of the original and
+the new Sierra, of both tables of gas costs, of the CASM, its certificate, and the types of the operations. The two tables
+must give each operation of the original the same price.
+
+**The claim stops where the original runs out of gas.** There the original cannot pay for its next part, or a
+contract that it calls reports `Out of gas`. After that place the new contract can succeed where the original fails,
+make other calls, or use more gas.
+
+The claim has [assumptions of its own](assumptions.md#original). One has a number: at `open_types` statements
+the checker has no rule for the type of a result. The field `types` of the receipt lists them by operation.
 
 ## Use it in CI
 
@@ -141,6 +168,7 @@ hc certify . --require typed-family --report certify.json
 | Option | Effect |
 | --- | --- |
 | `--require CLAIM` | Fail when the claim is not reached. Repeat it, or separate names by commas. |
+| `--original CLASS` | Compare the contract class with this one, from before it was optimized. This also requires the claim `optimized-to-original`. |
 | `--reject-external` | Fail when the proof uses an assumption named `external_*`, such as the replies of system calls. |
 | `--no-gas` | Compile without a gas counter. This is another program. More checks can accept it. |
 | `--json` | Print the report as JSON. |
@@ -165,7 +193,7 @@ are `null`.
 | Field | Content |
 | --- | --- |
 | `format`, `hc`, `cairo` | The version of this format, of `hc` and of Cairo |
-| `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. |
+| `input` | `path`, `kind` and `original`, which is the path of `--original` or `null`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. |
 | `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
@@ -213,6 +241,8 @@ These limits remain:
   error. The checker sees only the Sierra that `hc` read, so its receipt has the digest of that Sierra and not of
   the class. The report has both digests, and names this assumption `class`.
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.
+* The receipt of `optimized-casm` has the digests of the Sierra programs, and not of the classes. `hc` read them from the
+  two classes, whose digests are in the report. It does not compare the ABI, which is a description for callers.
 * The answer of the check for contract classes has no digests. `hc certify` compares its entry points
   and its number of statements with the class.
 * The report lists the assumptions of the proof by name. [Assumptions](assumptions.md) explains each

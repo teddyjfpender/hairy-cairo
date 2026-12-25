@@ -12,8 +12,9 @@ use serde_json::{Value, json};
 use super::adapters;
 use super::claims::{self, Claim, Grant};
 use super::names;
+use super::original;
 use super::place::{Place, numbers};
-use super::unit::{CASM, CERT, COSTS, GAS, LIR, LIR_CERT, SIERRA, SOURCE, TARGET, Unit};
+use super::unit::{CASM, CERT, COSTS, GAS, LIR, LIR_CERT, ORIGINAL, SIERRA, SOURCE, TARGET, Unit};
 use crate::{canonical, checked, lir, process, tool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -249,6 +250,9 @@ impl Session<'_> {
         rows.extend(self.values(&backend));
         if !self.unit.entries.is_empty() {
             rows.push(adapters::contract_class(self.unit));
+            if self.unit.bytes(ORIGINAL).is_some() {
+                rows.push(original::check(self));
+            }
             return rows;
         }
         let paired = names::check(self);
@@ -658,7 +662,7 @@ impl Session<'_> {
 
 /// Copy the names of theorems from a receipt. `hc` does not depend on the modules of the checker, so
 /// it shows these names and does not compare them. The format and the other fields fix the claim.
-fn named(verdict: &Value, keys: &[&str], mut fields: Value) -> Result<Value> {
+pub(super) fn named(verdict: &Value, keys: &[&str], mut fields: Value) -> Result<Value> {
     for key in keys {
         let name = verdict[key].as_str().unwrap_or_default();
         ensure!(
