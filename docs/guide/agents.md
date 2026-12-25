@@ -23,6 +23,8 @@ file and read the text. It has the next step after `next:`, if there is one, and
 hc gas path/to/package --lines 0 --report gas.json
 ```
 
+`hc gas diff OLD NEW --lines 0` prints one line for each entry point: how many calls changed, with the smallest and the largest change.
+
 `hc gas`, `hc gas diff`, `hc advise`, `hc bound`, `hc same`, `hc diff`, `hc facts` and `hc panics` have
 `--report`.
 
