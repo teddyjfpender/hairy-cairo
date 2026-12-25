@@ -94,6 +94,7 @@ def stand_in(plan_file: str, args: list[str]) -> int:
     elif mode.startswith("premise "):
         # A list of premises that agrees with the counts, but not with the program or with itself.
         value = json.loads(output)
+        require(value["premises"], "the program has no premises")
         if mode == "premise outside":
             value["premises"][0][0] = 10**9
         elif mode == "premise renamed":

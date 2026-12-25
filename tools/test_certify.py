@@ -182,7 +182,8 @@ def forgeries(tests: dict[str, Tests], path: Path, flags: list[str]) -> None:
 def untrusted(t, path, flags, name, mode, checker) -> None:
     try:
         report = t.certify(path, *flags, result="error", env=t.tools(HC_CHECK=checker))
-        require(row(report, name)["status"] == "untrusted answer", "wrong status")
+        found = row(report, name)
+        require(found["status"] == "untrusted answer", f"wrong status: {found['status']}: {found['reason']}")
     except ValueError as e:
         raise ValueError(f"{name} with {mode}: {e}") from e
 
@@ -1101,8 +1102,9 @@ TEXTS = {FIELD: "fn main(x: felt252, y: felt252) -> felt252 {\n    if x == 0 { y
               "fn main(x: u32, y: u32) -> (u32, bool) { x.overflowing_add(y) }\n"}
 # Programs with their flags, and the checks whose answers are changed. A program without a directory is one of TEXTS.
 FORGED = [
-    ((FIELD,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic", "source-check-metered"]),
-    ((LOOP,), ["sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
+    ((FIELD,), ["lir-sierra", "sierra-casm-semantic", "source-check-metered"]),
+    # The complete check lists premises, so its program needs some.
+    ((LOOP,), ["sierra-casm-complete", "sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
     ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
     ((FIELD, "--no-gas"), ["sierra-casm-typed", "source-names", "source-prove"]),
     ((ADD, "--no-gas"), ["source-check-open"]),
