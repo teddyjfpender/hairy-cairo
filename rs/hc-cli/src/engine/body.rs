@@ -420,7 +420,11 @@ pub(super) fn moves(name: &str) -> bool {
 pub(super) fn pure(name: &str) -> bool {
     matches!(
         name,
-        "bool_to_felt252"
+        "bool_and_impl"
+            | "bool_not_impl"
+            | "bool_or_impl"
+            | "bool_to_felt252"
+            | "bool_xor_impl"
             | "class_hash_const"
             | "const_as_immediate"
             | "contract_address_const"
