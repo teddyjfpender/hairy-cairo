@@ -475,7 +475,7 @@ private theorem operands_ok (left : J.Supplied D R F arrived performed) {i lib :
     split at ready
     · rename_i k ss' impl same
       cases same
-      have split : k ≠ .wordWitness := by rintro rfl; simp [Infer.ready] at ready
+      have split : k ≠ .wordWitness := by rintro rfl; simp [Infer.ready, Infer.readyRare] at ready
       exact (raw_strict (R := R) (b := 0) (outs := []) raw impl split).1.mpr (Infer.ready_sound ready good left.costs)
     · cases ready
 
@@ -515,7 +515,7 @@ private theorem results_ok (whole : Infer.Whole R) (left : J.Supplied D R F arri
       simp only [Join.answers, sig, known, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
         exists_eq_left'] at answer
       obtain ⟨op, impl, answer⟩ := answer
-      have split : op ≠ .wordWitness := by rintro rfl; simp [Infer.infer] at answer
+      have split : op ≠ .wordWitness := by rintro rfl; simp [Infer.infer, Infer.inferRare] at answer
       have strict := raw_strict (R := R) (b := b) (ins := ins) (outs := outs) raw impl split
       obtain ⟨vs, at_, fine⟩ := Infer.infer_sound (F := F) whole answer good (strict.1.mp pre) (strict.2 rel)
         (raw_stored raw rel) (left.builtins i b ins outs lib op did named impl) left.curve

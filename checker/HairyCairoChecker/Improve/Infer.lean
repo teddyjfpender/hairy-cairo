@@ -110,6 +110,19 @@ def kept : Ty → Ty → Ty
 /-- Each type fits the elements of an array of the first one. -/
 def uniform (t : Ty) (ts : List Ty) : Bool := ts.all fun s => s.size == t.size && s.le t
 
+/-- The rules of `infer` for operations that few programs use. They are apart to keep each case split small. -/
+def inferRare : Impl → List Ty → Option (List (List Ty))
+  | .feltDiv, [_, _] | .u96Verify, [_, _] | .u96All _, [_, _] | .u96Single, [_] => some [[cell]]
+  | .u96Peel n, [_] => some [[.any (2 * (n - 1))], [cell]]
+  | .byteReverse, [_, _] => some [[cell, limb]]
+  | .tupleFromSpan n, [.array t] =>
+    if n = n / t.size * t.size ∧ n < 2 ^ 64 then some [[.box (.struct (.replicate (n / t.size) t))], []] else none
+  | .circuitModulus, [a] => some [[a], []]
+  | .circuitInit _, [_] => some [[cell, .any 2]]
+  | .circuitInput, [_, _] => some [[cell], [.any 2]]
+  | .circuitDesc _ _, [] => some [[.any 4]]
+  | _, _ => none
+
 /-- **The types of the results on each branch**, from the types of the operands. `stored` says that the
 element of an append is in memory (`V1.recordedStrict`). -/
 def infer (stored : Bool) : Impl → List Ty → Option (List (List Ty))
@@ -207,7 +220,7 @@ def infer (stored : Bool) : Impl → List Ty → Option (List (List Ty))
   | .builtin .pedersen, [_, _, _] => some [[cell, cell]]
   | .builtin .poseidon, [_, _, _, _] => some [[cell, cell, cell, cell]]
   | .syscallFrame op, _ => some [cell :: cell :: op.outputs.map .any, [cell, cell, .any 2]]
-  | _, _ => none
+  | i, ss => inferRare i ss
 
 /-- **The builtin for the curve gives points of the curve**, if it gets two of them. The builtin fails where
 a sum has no such point, so a function that says what its records hold can have this property. -/
@@ -600,6 +613,39 @@ theorem members_sound (total : ∀ a, (R.heap a).isSome) {t : Ty} : ∀ {ts : Li
       obtain ⟨u, c, good⟩ := members_sound total all.2 rest gs j (Nat.lt_of_succ_lt_succ lt)
       exact ⟨u, by rw [Nat.succ_mul, Nat.add_comm, ← shift]; exact c, good⟩
 
+/-- The first elements of an array are a tuple in memory. -/
+theorem elements_sound {t : Ty} : ∀ (m : Nat) {a : Felt},
+    (∀ j < m, ∃ w, At R.heap (a + Felt.ofNat' (j * t.size)) w ∧ t.Good R w) →
+    ∃ w, At R.heap a w ∧ Ty.GoodAll R (.replicate m t) w
+  | 0, _, _ => ⟨[], trivial, rfl⟩
+  | m + 1, a, items => by
+    obtain ⟨v, here, g⟩ := items 0 (by omega)
+    rw [Nat.zero_mul, shift_zero] at here
+    obtain ⟨w, rest, gs⟩ := elements_sound m (a := a + Felt.ofNat' t.size) fun j lt => by
+      obtain ⟨u, cells, good⟩ := items (j + 1) (by omega)
+      exact ⟨u, by rw [shift]; rw [Nat.succ_mul, Nat.add_comm] at cells; exact cells, good⟩
+    exact ⟨v ++ w, At.append.mpr ⟨here, by rw [g.length]; exact rest⟩, v, w, rfl, g, gs⟩
+
+/-- An array with the length of the tuple has all members of the tuple. A longer array has them too. -/
+theorem tuple_sound {t : Ty} {a b : Felt} {n : Nat} (good : (Ty.array t).Good R [a, b]) (whole : n = n / t.size * t.size)
+    (small : n < 2 ^ 64) (len : b - a = Felt.ofNat' n) :
+    (Ty.box (.struct (.replicate (n / t.size) t))).Good R [a] := by
+  obtain ⟨_, k, e, items⟩ := good
+  cases e
+  rw [add_sub_left] at len
+  have enough : n / t.size ≤ k := by
+    refine Nat.le_of_not_lt fun lt => ?_
+    have less := Nat.mul_le_mul_right t.size (Nat.succ_le_of_lt lt)
+    have pos : 0 < t.size := Nat.pos_of_ne_zero fun zero => by rw [zero, Nat.div_zero] at lt; omega
+    rw [Nat.succ_mul, ← whole] at less
+    have same := congrArg Fin.val len
+    have big : 2 ^ 64 < PRIME := by rw [PRIME_eq]; decide
+    simp only [Felt.val_ofNat'] at same
+    rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at same
+    omega
+  obtain ⟨w, cells, all⟩ := elements_sound (n / t.size) fun j lt => items j (by omega)
+  exact ⟨a, w, rfl, cells, all⟩
+
 /-! ## Soundness -/
 
 private theorem at_zero {ts : List Ty} {tss : List (List Ty)} {outs : List Value} (h : Ty.Goods R ts outs) :
@@ -649,6 +695,50 @@ private theorem divided {a b c' : Ty} {N D : Nat} {p x y q r : Felt}
 
 private theorem first_good {a : Ty} {as : List Ty} {v : Value} {vs : List Value} (h : Ty.Goods R (a :: as) (v :: vs)) :
     a.Good R v ∧ Ty.Goods R as vs := h
+
+open HairyCairoChecker.Gas.Pointers in
+/-- The results of an operation with a rule in `inferRare` have the types that it gives. -/
+theorem inferRare_sound {i : Impl} {ss : List Ty} {tss : List (List Ty)} {F : AirFns} {b : Nat}
+    {ins outs : List Value} (h : inferRare i ss = some tss) (good : Ty.Goods R ss ins)
+    (pre : ((strictSem i) R).pre ins) (rel : ((strictSem i) R).rel b ins outs)
+    (post : V1.Provenance.Post i F R.heap b ins outs) :
+    ∃ ts, tss[b]? = some ts ∧ Ty.Goods R ts outs := by
+  unfold inferRare at h
+  split at h
+  · cases h; obtain ⟨rfl, _, _, _, -, rfl, -⟩ := rel; exact at_zero ⟨rfl, trivial⟩
+  · cases h; obtain ⟨rfl, _, _, -, rfl, -⟩ := rel; exact at_zero ⟨rfl, trivial⟩
+  · cases h; obtain ⟨rfl, _, _, -, rfl, -⟩ := rel; exact at_zero ⟨rfl, trivial⟩
+  · cases h; obtain ⟨rfl, _, _, -, rfl⟩ := rel; exact at_zero ⟨rfl, trivial⟩
+  · cases h
+    obtain ⟨xs, ys, _, _, -, lx, ly, ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩⟩ := rel
+    · exact at_zero ⟨(by rw [List.length_append]; omega : (xs ++ ys).length = _), trivial⟩
+    · exact at_one ⟨rfl, trivial⟩
+  · cases h
+    obtain ⟨p, x, rfl, small⟩ := pre
+    have contract : Sierra.ByteReverseContract R.heap p := fun i lt => by
+      have := post .bitwise 0 (by simp [V1.Provenance.needs]) p rfl i (by simpa [V1.Provenance.step] using lt)
+      rw [Nat.mul_comm] at this
+      exact this
+    obtain ⟨rfl, v, rfl, lt, -⟩ := Sierra.byteReverse_result small contract rel
+    exact at_zero ⟨rfl, good_nat lt, trivial⟩
+  · split at h
+    · rename_i c
+      cases h
+      obtain ⟨a, b, rfl, ⟨rfl, len, rfl⟩ | ⟨rfl, -, rfl⟩⟩ := rel
+      · exact at_zero ⟨tuple_sound good.1 c.1 c.2 len, trivial⟩
+      · exact at_one trivial
+    · cases h
+  · cases h
+    obtain ⟨v, rfl, -, ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩⟩ := rel
+    · exact at_zero good
+    · exact at_one trivial
+  · cases h; obtain ⟨rfl, _, -, rfl⟩ := rel; exact at_zero ⟨rfl, rfl, trivial⟩
+  · cases h
+    obtain ⟨_, _, _, -, -, -, ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩⟩ := rel
+    · exact at_zero ⟨rfl, trivial⟩
+    · exact at_one ⟨rfl, trivial⟩
+  · cases h; obtain ⟨rfl, -, _, rfl, -⟩ := rel; exact at_zero ⟨rfl, trivial⟩
+  · cases h
 
 open HairyCairoChecker.Gas.Pointers in
 set_option maxHeartbeats 1000000 in
@@ -1110,7 +1200,7 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
     · rename_i zero
       rw [ite_eq_right zero] at len
       exact at_one ⟨rfl, rfl, any_sound len⟩
-  · cases h
+  · exact inferRare_sound h good pre rel post
 
 /-! ## Preconditions -/
 
@@ -1136,6 +1226,20 @@ def limbs : Ty → Bool
 def quads : Ty → Bool
   | .struct ts => ts.length == 4 && ts.all (under · (2 ^ 128))
   | _ => false
+
+/-- The rules of `ready` for the operations of `inferRare`. -/
+def readyRare : Impl → List Ty → Bool
+  | .u96Verify, [a, b] => a.size == 1 && b.size == 1
+  | .u96Single, [a] | .tupleFromSpan _, [a] => a.size == 2
+  | .circuitInit _, [a] => a.size == 1
+  | .circuitDesc _ _, [] => true
+  | .feltDiv, [a, .nonzero b] => a.size == 1 && b.size == 1
+  | .u96Peel n, [a] => a.size == 2 * n
+  | .u96All n, [p, a] => p.size == 1 && a.size == 2 * n
+  | .byteReverse, [p, a] => p.size == 1 && under a (2 ^ 128)
+  | .circuitModulus, [a] => a.size == 4
+  | .circuitInput, [a, b] => a.size == 2 && b.size == 4
+  | _, _ => false
 
 /-- **The types of the operands imply the precondition of raw Sierra.** -/
 def ready : Impl → List Ty → Bool
@@ -1200,7 +1304,7 @@ def ready : Impl → List Ty → Bool
   | .spanFromTuple _, [a] => a.size == 1
   | .builtin op, p :: as => p.size == 1 && as.length == op.inputs && as.all (·.size == 1)
   | .syscallFrame op, g :: s :: as => g.size == 1 && s.size == 1 && as.map Ty.size == op.inputs
-  | _, _ => false
+  | i, ss => readyRare i ss
 
 private theorem one {a : Ty} {ins : List Value} (h : Ty.Goods R [a] ins) : ∃ v, ins = [v] ∧ a.Good R v := by
   match ins, h with
@@ -1352,13 +1456,47 @@ private theorem sizes_of : ∀ {as : List Ty} {vs : List Value}, Ty.Goods R as v
   | a :: as, v :: vs, h => by simp [h.1.length, sizes_of h.2]
 
 open HairyCairoChecker.Gas.Pointers in
+/-- Operands that `readyRare` accepts satisfy the precondition. -/
+theorem readyRare_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : readyRare i ss = true)
+    (good : Ty.Goods R ss ins) : ((strictSem i) R).pre ins := by
+  unfold readyRare at h
+  split at h <;> try simp only [Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
+  all_goals first
+    | (match ins, good with | [], _ => exact rfl)
+    | (obtain ⟨v, rfl, g⟩ := one good; obtain ⟨x, rfl⟩ := single g h; exact ⟨x, rfl⟩)
+    | (obtain ⟨v, rfl, g⟩ := one good; obtain ⟨x, y, rfl⟩ := double g h; exact ⟨x, y, rfl⟩)
+    | (obtain ⟨v, rfl, g⟩ := one good; exact ⟨v, rfl, g.length.trans h⟩)
+    | (obtain ⟨v, w, rfl, g, g'⟩ := two good
+       obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl⟩ := single g' h.2; exact ⟨x, y, rfl⟩)
+    | skip
+  · obtain ⟨v, w, rfl, g, g'⟩ := two good
+    obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl⟩ := single g'.1 h.2
+    obtain ⟨c, mem, ne⟩ := g'.2
+    cases List.mem_singleton.mp mem
+    exact ⟨x, y, rfl, ne⟩
+  · rename_i n _
+    obtain ⟨v, rfl, g⟩ := one good
+    have len := g.length.trans h
+    exact ⟨v.take n, v.drop n, by rw [List.take_append_drop], by rw [List.length_take]; omega,
+      by rw [List.length_drop]; omega⟩
+  · obtain ⟨v, w, rfl, g, g'⟩ := two good
+    obtain ⟨r, rfl⟩ := single g h.1
+    exact ⟨r, w, rfl, g'.length.trans h.2⟩
+  · obtain ⟨v, w, rfl, g, g'⟩ := two good
+    obtain ⟨p, rfl⟩ := single g h.1; obtain ⟨x, rfl, small⟩ := number g' h.2
+    exact ⟨p, x, rfl, small⟩
+  · obtain ⟨v, w, rfl, g, g'⟩ := two good
+    obtain ⟨p, q, rfl⟩ := double g h.1
+    exact ⟨p, q, w, rfl, g'.length.trans h.2⟩
+
+open HairyCairoChecker.Gas.Pointers in
 attribute [local irreducible] Sierra.Curve.On in
 set_option maxHeartbeats 1000000 in
 /-- **Operands of these types satisfy the precondition.** -/
 theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss = true) (good : Ty.Goods R ss ins)
     (costs : Trust.BuiltinCosts R) : ((strictSem i) R).pre ins := by
   unfold ready at h
-  split at h <;> try simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, Bool.false_eq_true] at h
+  split at h <;> try simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at h
   all_goals first
     | exact trivial
     | (obtain ⟨v, rfl, -⟩ := one good; exact ⟨v, rfl⟩)
@@ -1557,6 +1695,7 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
       obtain ⟨x, rfl⟩ := single good.1 h.1.1
       obtain ⟨y, rfl⟩ := single good.2.1 h.1.2
       exact ⟨x, y, vs, rfl, (sizes_of good.2.2).trans h.2⟩
+  · exact readyRare_sound h good
 
 end Infer
 

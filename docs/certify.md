@@ -152,7 +152,7 @@ contract that it calls reports `Out of gas`. After that place the new contract c
 make other calls, or use more gas.
 
 The claim has [assumptions of its own](assumptions.md#original). One has a number: at `open_types` statements
-the checker has no rule for the type of a result. The field `types` of the receipt lists them by operation.
+the checker has no rule for the type of a result or for its operands. The field `types` of the receipt lists them by operation.
 
 ## Use it in CI
 

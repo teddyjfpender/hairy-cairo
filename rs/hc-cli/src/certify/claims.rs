@@ -363,8 +363,9 @@ pub(super) fn special(name: &str, count: Option<u64>) -> Assumption {
         }
         "open_types" => {
             "Only for the claim optimized-to-original. At these statements the checker has no rule \
-             for the type of a result, and the claim assumes that the value has its declared type. \
-             The field `types` in the answer of the check lists the operations. An example is the \
+             for the type of a result, or for the operands that the operation allows. The claim \
+             assumes that the result has its declared type and that the operands are allowed. The \
+             field `types` in the answer of the check lists the operations. An example is the \
              length of an array, which is assumed to be below 2^32."
         }
         "range_bounds" => {

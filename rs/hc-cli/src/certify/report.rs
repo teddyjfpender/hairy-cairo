@@ -70,7 +70,8 @@ fn special(check: &Check) -> Vec<claims::Assumption> {
     let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
     [(honest, claims::PLACEMENT), (room, claims::HEADROOM)]
         .into_iter()
-        .filter_map(|(needed, name)| needed.then(|| claims::special(name, None)))
+        .filter(|(needed, _)| *needed)
+        .map(|(_, name)| claims::special(name, None))
         .collect()
 }
 
