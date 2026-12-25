@@ -2,7 +2,7 @@
 //! prices of one Starknet version, and which functions are recursive.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -161,6 +161,17 @@ impl Program {
             Role::Call(entry) => self.by_entry.get(&entry).copied(),
             _ => None,
         }
+    }
+
+    /// A function and everything that it can call.
+    pub(super) fn reached(&self, function: usize) -> BTreeSet<usize> {
+        let (mut open, mut seen) = (vec![function], BTreeSet::new());
+        while let Some(index) = open.pop() {
+            if seen.insert(index) {
+                open.extend(self.functions[index].order.iter().filter_map(|&at| self.callee(at)));
+            }
+        }
+        seen
     }
 
     /// Whether a call of a function can reach something that `count` has to count: a repetition, or a

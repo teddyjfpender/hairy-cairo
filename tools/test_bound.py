@@ -175,7 +175,10 @@ class Tests:
     def json(self, *args: object, code: int = FINE, **env: str) -> dict:
         file = self.path("report.json")
         printed = self.run(*args, "--json", "--report", file, code=code, **env)
-        return envelope(printed, "bound", code, file)
+        report = envelope(printed, "bound", code, file)
+        for each in (each for row in report["entries"] for each in row["counted"]):
+            require(each["gas"] == each["count"] * each["gas_each"], f"a row with two prices: {each}")
+        return report
 
     def failed(self, *args: object, code: str, says: str) -> None:
         """An error with `--json` is JSON too, with a code and a next step."""
@@ -273,6 +276,9 @@ def check_foundry(t: Tests, root: Path, report: str) -> None:
             require(found["proof"]["receipt"]["model"] == "sierra", "model")
         else:
             require(found["proof"]["status"] == "refused", "a loop with a dictionary was proved")
+            at = found["proof"]["refused_at"]
+            require(f"statement {at['statement']}:" in found["proof"]["reason"] and "lib.cairo:" in at["place"]
+                    and at["function"] and 0 < len(at["entries"]) < len(found["entries"]), f"no place: {at}")
             basis = {part["basis"] for row in found["entries"] for part in row["parts"]}
             require("proved" not in basis, "a refused class has a proved number")
     tests: dict[str, dict[str, tuple[int, int]]] = {}
@@ -407,6 +413,20 @@ def check_compare(t: Tests, root: Path) -> None:
     print("test_bound: limits of two classes are compared by entry point")
 
 
+def check_one_line(t: Tests, root: Path) -> None:
+    """Loops at one source line share a name, and each price has a row of its own."""
+    data = json.loads((root / LIMITS).read_text())
+    places = data["sierra_program_debug_info"]["annotations"]["github.com/software-mansion/cairo-coverage"]
+    for row in places["statements_code_locations"].values():
+        row[:] = [[row[0][0], {"start": {"line": 7, "col": 0}, "end": {"line": 7, "col": 1}}, *row[0][2:]]]
+    path = t.path("one-line.contract_class.json")
+    path.write_text(json.dumps(data))
+    [row] = t.json(path, "--entry", "fixed_nested", "--no-check", "--allow-unknown")["entries"]
+    names, prices = {each["name"] for each in row["counted"]}, [each["gas_each"] for each in row["counted"]]
+    require(len(names) == 1 and len(set(prices)) == len(prices) > 1, f"rows of one name: {row['counted']}")
+    print("test_bound: two loops at one line have a row for each price")
+
+
 def check_prices(t: Tests) -> None:
     """A package with a saved test run says which prices that run has."""
     base = REPO / "conformance/gas"
@@ -507,6 +527,7 @@ GROUPS = {
     "random-counts": lambda t, root, saved, calls, pool: check_random(t, root / COUNTS, calls),
     "command": lambda t, root, saved, calls, pool: check_command(t, root),
     "compare": lambda t, root, saved, calls, pool: check_compare(t, root),
+    "one-line": lambda t, root, saved, calls, pool: check_one_line(t, root),
     "prices": lambda t, root, saved, calls, pool: check_prices(t),
     "damage": lambda t, root, saved, calls, pool: check_damage(t, root),
     "forged": lambda t, root, saved, calls, pool: check_forged(t, root, pool),
