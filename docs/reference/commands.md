@@ -68,8 +68,14 @@ Write a value as in Cairo. A struct is written as a tuple of its members in orde
 of a struct has no names of members, and an enum that is not of the core library shows the number of its variant, because
 Sierra has no such names. `hc run` does not call contracts.
 
+After a panic, the line `raised in` names the first function outside the core library that the panic left, and its
+callers. The compiler puts small functions into their callers, so the fault can also be in a function that this one
+calls. The names come from a second run of the same call. An error value that reads as a text is shown as a number and
+as that text.
+
 `hc run` follows the [conventions](conventions.md) of the commands with a report. In its JSON, `result` is `returned`,
-`panicked` or `stopped`. `text` is the result or the panic, `values` has its cells, and `gas` is `null` if the function has
+`panicked` or `stopped`. `text` is the result or the panic, `raised` lists the functions that
+a panic left, the inner one first, `values` has its cells, and `gas` is `null` if the function has
 no gas counter. `certified` is `true` if the code came from a directory of `hc certify -o`. With `--json`, what the program
 prints goes to standard error.
 

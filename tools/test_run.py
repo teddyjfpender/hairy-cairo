@@ -73,7 +73,7 @@ CALLS = [
     ("shape", ["0"], 0, "Shape variant 0"), ("shape", ["1"], 0, "Shape variant 1(7)"),
     ("shape", ["2"], 0, "Shape variant 2(8, 9)"),
     ("maybe", ["0"], 0, "None"), ("maybe", ["3"], 0, "Some(3)"),
-    ("either", ["0"], 0, "Err(2053468783)"), ("either", ["5"], 0, "Ok(5, 1)"),
+    ("either", ["0"], 0, "Err(2053468783, as text 'zero')"), ("either", ["5"], 0, "Ok(5, 1)"),
     ("boxed", ["6"], 0, "Point(6, -1)"), ("divide", ["17", "5"], 0, "(3, 2)"),
     ("changed", ["[1, 2, 3]"], 0, "([1, 2, 3, 4], 4)"), ("nothing", [], 0, "()"), ("checked", ["1"], 0, "()"),
     ("single", ["1"], 0, "(1,)"),
@@ -186,7 +186,23 @@ def choices(t: Tests, source: Path) -> None:
     t.refuse(one, "21", "--report", one, text="one.cairo")
     require("double" in one.read_text(), "--report replaced the program")
     done = t.call("run", source, "--entry", "fail")
-    require(done.returncode == 1 and "\nnext: look for this text in your source" in done.stdout, f"a panic: {done}")
+    require(done.returncode == 1 and "\nnext: look for this text in " in done.stdout, f"a panic: {done}")
+    # The place of a panic, through calls that the compiler keeps.
+    deep = t.work / "deep.cairo"
+    deep.write_text("#[inline(never)]\nfn take(xs: Array<u32>, at: u32) -> u32 { *xs[at] }\n"
+                    "#[inline(never)]\nfn poor(x: u32) -> u32 { assert(x > 9, 'too poor'); x }\n"
+                    "#[inline(never)]\nfn middle(x: u32) -> u32 { if x > 5 { take(array![1], x) } else { poor(x) } }\n"
+                    "fn main(x: u32) -> u32 { middle(x) + 1 }\n")
+    for options in ((), ("--no-gas",)):
+        for arg, name, text in (("1", "poor", "look for this text"), ("6", "take", "core library")):
+            answer = t.run(deep, *options, "--entry", "main", arg, code=1)
+            own = [f for f in answer["raised"] if not f.startswith("core::")]
+            require(own == [f"deep::deep::{f}" for f in (name, "middle", "main")], f"the place of a panic: {answer}")
+            require(f"deep::deep::{name}" in answer["next"] and text in answer["next"], f"the next step: {answer}")
+    done = t.call("run", deep, "--entry", "main", "1")
+    require("\n  raised in deep::deep::poor, called by deep::deep::middle, called by deep::deep::main\n" in done.stdout,
+            f"the place in the text: {done.stdout}")
+    require(t.run(deep, "--entry", "poor", "10")["raised"] == [], "a result has no place of a panic")
     both = t.work / "both.cairo"
     both.write_text("fn helper(x: u32) -> u32 { x }\nfn main() -> u32 { helper(3) }\n")
     require(t.run(both)["function"].endswith("::main"), "main is the default")
@@ -210,7 +226,7 @@ def choices(t: Tests, source: Path) -> None:
     require(answer["code"] == "build-failed" and "official compiler" in answer["next"], f"a refused program: {answer}")
     # A part of Cairo that our front end does not know is no fault of the program.
     unknown = t.work / "unknown.cairo"
-    unknown.write_text('fn main() { println!("{:?}", (1_u8, 2_u8)); }\n')
+    unknown.write_text('fn main() { assert_eq!(1_u8, 1_u8); }\n')
     done = t.call("run", unknown)
     require(done.returncode == 3 and done.stderr.startswith("unknown: ") and "code: unsupported" in done.stderr
             and "can still be right" in done.stderr, f"an unsupported program: {done}")
