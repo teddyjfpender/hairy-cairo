@@ -134,6 +134,18 @@ class Quick(unittest.TestCase):
                     self.assertLessEqual(set(chosen.split(",")), groups[script])
         self.assertLessEqual(set(quick.SECONDS), set(KNOWN))
 
+    def test_the_makefile_gives_each_variable(self):
+        rule = MAKEFILE.split("\nquick: ")[1].split("\n\n")[0]
+        given = dict.fromkeys(re.findall(r"--set '(\w+)=", rule), "x")
+        for _, scripts in quick.RULES:
+            for name in scripts.split():
+                quick.expand(KNOWN[name.partition(":")[0]], given)
+        for name in quick.SECONDS:
+            quick.expand(KNOWN[name], given)
+
+    def test_files_with_unit_tests_only(self):
+        self.assertEqual(quick.plan(["rs/hc-conform/src/main.rs", "rs/hc-cli/src/gas/mod.rs"], KNOWN, VALUES)[3], ["rs/hc-conform/src/main.rs"])
+
     def test_no_group_is_forgotten(self):
         # A merge can bring a new test without its name in GROUPS. Then nothing would call it.
         for path in (REPO / "tools").glob("*.py"):
@@ -159,7 +171,7 @@ class Quick(unittest.TestCase):
         self.assertLessEqual({"conform", "test-assurance", "test-lean", "lint-structure"}, set(quick.left_out(MAKEFILE, set())))
 
     def test_builds_come_before_their_tests(self):
-        steps, unknown, _ = quick.plan(["rs/hc-cli/src/same/mod.rs", "checker/HairyCairoChecker/Same/Build.lean", "nothing.xyz"], KNOWN, VALUES)
+        steps, unknown, _, _ = quick.plan(["rs/hc-cli/src/same/mod.rs", "checker/HairyCairoChecker/Same/Build.lean", "nothing.xyz"], KNOWN, VALUES)
         order = [step.name for step in steps]
         self.assertEqual(unknown, ["nothing.xyz"])
         for step in steps:
@@ -192,7 +204,7 @@ class Quick(unittest.TestCase):
             steps = [quick.Step("make rs", ["false"]), quick.Step("uses rs", ["touch", str(marks[1])], {"rs"}),
                      quick.Step("other", ["touch", str(marks[0])])]
             old = quick.plan, quick.changed, quick.LOGS, quick.REPO, sys.argv
-            quick.plan, quick.changed = lambda *_: (steps, [], []), lambda _: ("main", ["a"])
+            quick.plan, quick.changed = lambda *_: (steps, [], [], []), lambda _: ("main", ["a"])
             quick.LOGS, sys.argv = quick.REPO / "build/quick-test", ["quick.py"]
             try:
                 with contextlib.redirect_stdout(io.StringIO()) as out:

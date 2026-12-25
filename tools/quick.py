@@ -46,6 +46,9 @@ RULES = [
     (f"{CLI}/names.rs {CLI}/class.rs", "check_same_command.py:names,identity"),
     (f"{CLI}/diff/* {CLI}/lines.rs", "check_diff_command.py"),
     (f"{CLI}/fresh.rs", "check_same_command.py:stale"),
+    (f"{CLI}/op/* conformance/operations/*", "test_operation_workbench.py"),
+    (f"{CLI}/engine/lab/* {CLI}/engine/pattern/* conformance/rules/* {SPEC}/Improve/Rules.lean {SPEC}/Improve/Equations.lean",
+     "test_optimization_lab.py"),
     (f"{CLI}/gas/*", "test_gas.py"),
     (f"{CLI}/gas/advise/*", "test_advise.py"),
     (f"{CLI}/gas/bound/* {CLI}/gas/class.rs {CLI}/gas/prices.* conformance/bound/*", "test_bound.py"),
@@ -66,7 +69,7 @@ RULES = [
 # Seconds for a whole run with HC_CHECK_JOBS=4, measured on 24 December 2026 on a Mac with 18 cores and much other work
 # (a load of 90 to 160). They only give the order. A changed script without a time does not run, because it could take hours.
 SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py": 2, "test_package.py": 1, "test_install.py": 4,
-           "test_lean_policy.py": 1, "test_docs.py": 1, "run_checker_tests.py": 13, "check_class_files.py": 25,
+           "test_lean_policy.py": 1, "test_docs.py": 1, "test_claims.py": 2, "run_checker_tests.py": 13, "check_class_files.py": 25,
            "test_docs.py --run": 32, "test_advise.py": 37, "test_gas.py": 43, "check_same.py": 115,
            "check_same_command.py": 156, "check_improvement.py": 173, "test_bound.py": 207, "test_certify.py": 366}
 # A changed script that takes longer does not run either.
@@ -175,8 +178,9 @@ def script(name: str, groups: set[str], known: dict[str, str], values: dict[str,
     return Step(name, words + (["--only", ",".join(chosen)] if chosen else []), needs, chosen or None)
 
 
-def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tuple[list[Step], list[str], list[str]]:
-    """The steps in order, the files that no test here knows, and the changed scripts that have no time."""
+def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tuple[list[Step], list[str], list[str], list[str]]:
+    """The steps in order, the files that no test here knows, the changed scripts that do not run, and the files that
+    only the unit tests of their package know."""
     wanted: dict[str, set[str] | None] = {}
 
     def want(name: str, groups: str = "") -> None:
@@ -184,7 +188,7 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
         before = wanted.get(name, set())
         wanted[name] = None if not groups or before is None else before | set(groups.split(","))
 
-    unknown, untimed = [], []
+    unknown, untimed, units = [], [], []
     tests: list[Step] = []
     for file in files:
         found = False
@@ -206,6 +210,8 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
             if file in pages():
                 want("test_docs.py --run", file)
         if match := re.match(r"rs/(hc-\w+)/", file):
+            if not found:
+                units.append(file)
             found = True
             tests += [Step(f"cargo clippy {match[1]}", ["cargo", "clippy", "--offline", "--locked", "-p", match[1], "--all-targets",
                                                        "--", "-D", "warnings"], cwd=REPO / "rs"),
@@ -215,6 +221,8 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
             found = True
             tests += [Step("make lint-rs", ["make", "lint-rs"]), Step("make test-rs", ["make", "test-rs"], {"rs", "check-corelib"})]
         if match := re.match(r"hs/(hc-\w+)/", file):
+            if not found:
+                units.append(file)
             found = True
             tests.append(Step(f"cabal test {match[1]}", ["env", *values.get("HS_ENV", "").split(), f"HC_CHECK={REPO / values['HC_CHECK']}",
                                                           "cabal", "test", "--offline", match[1]],
@@ -224,7 +232,7 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
         if not found and not fits(file, "Makefile .gitignore LICENSE* THIRD_PARTY.md"):
             unknown.append(file)
 
-    lint = [script(name, set(), known, values) for name in ("lint_structure.py", "test_docs.py")]
+    lint = [script(name, set(), known, values) for name in ("lint_structure.py", "test_docs.py", "test_claims.py")]
     if any(fits(file, "rs/*.rs") for file in files):
         lint.append(Step("cargo fmt --check", ["cargo", "fmt", "--all", "--", "--check"], cwd=REPO / "rs"))
     for name, groups in wanted.items():
@@ -242,7 +250,7 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
         if step.name == "make corpus" and not any(fits(file, CORPUS_SOURCES) for file in files):
             step.command = ["sh", "-c", "python3 -I tools/release_corpus.py --verify-only || make corpus"]
             step.note = ", or only its digests if it exists"
-    return [*lint, *builds, *tests], unknown, sorted(set(untimed))
+    return [*lint, *builds, *tests], unknown, sorted(set(untimed)), units
 
 
 def pages() -> set[str]:
@@ -287,7 +295,7 @@ def main() -> int:
     if not files:
         print(f"make quick: no file differs from {base}, so there is nothing to test")
         return 0
-    steps, unknown, untimed = plan(files, known, values)
+    steps, unknown, untimed, units = plan(files, known, values)
     print(f"{len(files)} files differ from {base}. {len(steps)} steps, {os.environ['HC_CHECK_JOBS']} programs at the same time:")
     for step in steps:
         print(f"  {step.title()}")
@@ -310,6 +318,7 @@ def main() -> int:
     show("Not run after a failure", skipped)
     show("Only some groups", [step.title() for step in steps if step.groups and results.get(step.name)])
     show("No quick test knows these files", unknown)
+    show("Only the unit tests of their package know these files", units)
     show("Changed scripts that take long. Run them yourself", untimed)
     left = left_out(makefile, whole)
     LOGS.mkdir(parents=True, exist_ok=True)
