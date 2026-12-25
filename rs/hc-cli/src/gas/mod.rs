@@ -106,6 +106,11 @@ pub(crate) fn largest_class() -> Result<(String, u64)> {
     Ok((newest.starknet, newest.max_class_felts))
 }
 
+/// A value of `--max-increase` for another command that hands it on.
+pub(crate) fn increase(text: &str) -> Result<String, String> {
+    limit::limit(text).map(|_| text.to_owned())
+}
+
 pub(crate) fn run(options: &Options) -> ExitCode {
     let (output, inputs) = match &options.command {
         Some(Sub::Diff(diff)) => (&diff.output, diff.packages()),

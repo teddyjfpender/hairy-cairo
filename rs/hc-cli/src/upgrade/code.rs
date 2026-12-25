@@ -120,7 +120,7 @@ impl Printer<'_> {
 }
 
 /// The fingerprint of an entry point. `None` if the class has no such entry point.
-pub(super) fn entry(class: &Class, kind: &str, selector: &str) -> Option<String> {
+pub(crate) fn entry(class: &Class, kind: &str, selector: &str) -> Option<String> {
     let same = |key: &&Key| key.kind == kind && key.selector == selector;
     let first = class.entries[class.entries.keys().find(same)?];
     let mut printer = Printer {

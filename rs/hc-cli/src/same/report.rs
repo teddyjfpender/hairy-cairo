@@ -438,7 +438,7 @@ fn class(out: &mut String, class: &Value) {
 }
 
 /// What does not fit together in the files of two classes.
-pub(super) fn class_warnings(class: &Value) -> Vec<String> {
+pub(crate) fn class_warnings(class: &Value) -> Vec<String> {
     // The old version is often a copy that was kept, so only the new one should be the source.
     let check = |side: &str| (text_of(&class[side]).to_owned(), &class["source_check"][side]);
     let ((old, old_check), (new, new_check)) = (check("old"), check("new"));

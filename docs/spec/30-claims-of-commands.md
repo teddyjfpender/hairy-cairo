@@ -1,7 +1,7 @@
 # 30. What each command claims
 
 This chapter lists each text, word and JSON field of `hc gas`, `hc advise`, `hc bound`, `hc op`, `hc rule`,
-`hc same`, `hc diff`, `hc facts`, `hc panics`, `hc optimize`, `hc verify` and `hc run` that states a proof, a limit, a measurement or a
+`hc same`, `hc diff`, `hc review`, `hc facts`, `hc panics`, `hc optimize`, `hc verify` and `hc run` that states a proof, a limit, a measurement or a
 saving. It says what is behind it, and what it does not say. `hc certify` has the same in [Read a report](../guide/read-a-report.md).
 
 The list comes from the source code. `tools/test_claims.py` is a part of `make lint`. It reads the texts in the code
@@ -378,11 +378,39 @@ proved. The report has a line for each of these.
 | `correct the new version, or write a migration. Then accept each reviewed finding with a reason in the file of --accept`, `read the source at each unknown line. Then accept each reviewed finding with a reason in the file of --accept` | - | The result chooses this text. It is advice and no result. | That a migration is possible |
 | `the old version writes at the address of … without a variable, so it does not read as 0`, `the old version writes at new cells of … without a variable, so they do not read as 0`, `the old version …. Did it write where … is now?`, `writes at an address that it computes`, `runs code that this command does not know` | unknown | `upgrade/interface.rs earlier`: a write of the old class can be in a cell that only the new version has in a variable, or in an entry of a map, also if its code did not change. Exit code 3 | That it did write there |
 | `the old version has no contract at all, so there is nothing to compare` | unknown | `upgrade/mod.rs alone` | - |
-| `trusted_plugins`, `note: … did not run. The answer rests on your word that it adds no storage` | - | `--trust-plugin` names a build plugin that the project has. It is off by default. | That the plugin adds no storage. Only the user says so. |
-| `cairo`, `asked_cairo`, `note: the … source asks for Cairo …, and the command read it with Cairo …` | reported | The `cairo-version` in a manifest, as Scarb gives it | That the other compiler has the same layout for every type |
+| `trusted_plugins`, `… did not run. The answer rests on your word that it adds no storage` | - | `--trust-plugin` names a build plugin that the project has. It is off by default. | That the plugin adds no storage. Only the user says so. |
+| `cairo`, `asked_cairo`, `the … source asks for Cairo …, and the command read it with Cairo …` | reported | The `cairo-version` in a manifest, as Scarb gives it | That the other compiler has the same layout for every type |
 | `the same for:` | unknown | Contracts with the same findings and without an answer about their storage | - |
 | `change both sources so that Cairo 2.22.0 compiles them without foreign build plugins, and leave the storage as it is. Choose other contracts with --only or --package` | - | The next step if a source has no answer. It is advice and no result. | That the changed source is still the deployed one |
 | `New contracts, with nothing to compare:` | - | Only the new version has the contract | - |
+
+## `hc review`
+
+It adds no answer of its own. Each line keeps the word of the command that gave it, and the table of that command says what is
+behind it.
+
+| Text | Basis | What is behind it | What it does not say |
+| --- | --- | --- | --- |
+| `Each line says how it is known. Only a line with the word proved is a proof, with the assumptions in the report of its part. No line says that the new version is right.`, `claim` | - | `review/lines.rs facts` and `all` give each line one word. `proved` is there only if `hc same` has it for the entry point. | That the assumptions hold |
+| `Join all comparisons of two versions in one page for a pull request.` | - | `hc same`, `hc diff`, `hc upgrade-check` and `hc gas diff`, `review/mod.rs parts`. `hc facts` is not there. | That these are all things that can change |
+| `finding`, `failed`, `unknown`, `clear`, `weight` | - | `review/mod.rs total`: the worst answer that nobody accepted. A word that is not known here is `unknown`, `review/lines.rs FINDINGS` | With `clear`: that a part that was left out has a good answer |
+| `Nothing is open.` | - | No part has an answer that needs a reader, or `--accept` has a line for each one | That the new version is right |
+| `Open answers by the way in which they are known. ….`, `open_by_basis` | - | The number of open answers for each word, `review/mod.rs review`. No text adds them up. | - |
+| `Left out and not known: ….`, `state`, `not run`, `left out`, `there was nothing to compare` | unknown | `review/part.rs State`. A part without a report has a line with the reason, unless the user left it out. | - |
+| `hc … ended with … and without a whole report…`, `there are no built classes in …` | unknown | `review/part.rs read`: the exit code, the format and the result of the report have to fit. Exit code 2 | What the part would have said |
+| `same`, `equal`, `entry points`, `code of the entry points`, `equal ABI: …` | compared | The answers of `hc same` and `hc diff`. An entry point that is `same` by proof has a line with `proved`. | See the tables of these commands |
+| `different` | measured | The answer of `hc same`, with an input in its report | That the difference is a fault |
+| `not decided` | unknown | The answer of `hc same`. Exit code 3 | That the versions differ, or that they do not |
+| `no counterpart`, `breaking`, `changed`, `removed` | compared | Answers of `hc same`, `hc diff` and `hc upgrade-check`. For the way to the next upgrade, `changed` is `estimated`, `review/lines.rs storage_basis` | That the change is a fault |
+| `the largest class is … with … felts of CASM. Starknet takes …`, `the largest class is … with … felts of CASM, and before …. Starknet takes …`, `too large`, `casm_limit` | reported | The machine code of the official compiler 2.22.0, and the limit of the Starknet version in the report of `hc diff` | That a network uses this compiler |
+| `cheaper`, `dearer`, `with the old gas`, `over the limit`, `…: … is … now. The limit is …`, `limit`, `limit_of_panics`, `over_limit`, `saved_report` | measured | The totals of `hc gas diff`. With a saved report of the old version the basis is `compared`, `review/lines.rs gas_basis` | What other calls cost |
+| `it failed in the old version, so nothing was compared`, `test failed` | - | The tests that Starknet Foundry reports as failed. In the new version it is a finding, and in the old one `unknown`. | Why the test fails |
+| `the contract keeps this type in storage, and its parts changed. Nobody compared the storage` | unknown | The types of `hc diff`, if there is no report about the storage | That old values do not fit |
+| `hc … answers …, and this page has no line for it. Read the report of this part` | unknown | `review/lines.rs strange`: the exit code of a command says that something is open, and the page does not know its form | - |
+| `accepted`, `### Accepted answers`, `Accepted by --accept: ….`, `…: …, accepted: …`, `expected`, `unused_lines`, `no answer needs line … of …`, `line … of … is about another answer of this name. Review it again` | - | A line in the file of `--accept` names the answer, its result and its mark, `upgrade/expected.rs accept`. The answer stays on the page. | That the reason in the file is true |
+| `mark`, `accept_line`, `If you have reviewed an answer, put its line with a reason into the file of --accept:`, `Lines for the file of --accept`, `and … more, in accept_line of --json` | - | The first 12 hexadecimal digits of a SHA-256 hash of the answer and of what it rests on: for the behaviour all Sierra that the entry point reaches in both versions, `upgrade/code.rs entry`, and for the interface the ABI types, `upgrade/interface.rs form` | That another search cannot find another difference in the same code |
+| `correct the new version, or make sure that each change is wanted. …`, `read the source at each unknown line. …`, `Then put the line of each reviewed answer with a reason into the file of --accept`, `remove the lines of --accept that fit no answer` | - | The result chooses this text. It is advice and no result. | - |
+| `Inputs to try for each entry point that is not proved.`, `Time limit for each entry point, once for the proof and once for the search.`, `New version, of the same kind.`, `Fail with exit code 1 if a call costs more than this above the old version: 1% or 5000. Give it again for an entry point with a limit of its own: Token.transfer=20%, or for the calls that end with a panic in both versions: panics=20%.`, `Also compare the gas: a file of hc gas --report for the old version, or its package directory, and the package directory of the new version. Both directories need their saved traces.` | - | Options for the commands, handed on as they are | - |
 
 ## `hc facts` and `hc panics`
 
@@ -453,13 +481,14 @@ The result, the steps and the gas are measured: they come from one run in the of
 These fields name things, or stand around the fields of the tables. `basis` has a word or a sentence from the tables, and
 `result` an answer that [the conventions](../reference/conventions.md) explain.
 
-`basis`, `branches`, `cairo`, `calls`, `candidate`, `candidates`, `check`, `checks`, `class`, `classes`, `compiler`,
-`contract`, `edit`, `entries`, `entry`, `entry_points`, `error`, `exit_code`, `felts`, `file`, `format`, `function`,
-`functions`, `interfaces`, `item`, `kind`, `kinds`, `label`, `last`, `left_out`, `line`, `line_statement`, `lines`,
-`name`, `new`, `next`, `number`, `numbers`, `old`, `only_new`, `only_old`, `operands`, `operation`, `operations`,
-`package`, `parts`, `patch`, `patch_directory`, `patch_file`, `profiles`, `program`, `programs`, `reason`, `reports`,
-`result`, `rule`, `selector`, `sierra`, `statement`, `statements`, `status`, `steady_names`, `suggestions`, `test`,
-`tests`, `text`, `title`, `together`, `warnings`, `what`, `why`.
+`basis`, `branches`, `cairo`, `calls`, `candidate`, `candidates`, `check`, `checks`, `class`, `classes`, `command`,
+`command_line`, `compiler`, `contract`, `edit`, `entries`, `entry`, `entry_points`, `error`, `exit_code`, `felts`,
+`file`, `findings`, `format`, `function`, `functions`, `interfaces`, `item`, `kind`, `kinds`, `label`, `last`,
+`left_out`, `line`, `line_statement`, `lines`, `markdown`, `name`, `new`, `next`, `notes`, `number`, `numbers`, `old`,
+`only_new`, `only_old`, `operands`, `operation`, `operations`, `package`, `part`, `parts`, `patch`, `patch_directory`,
+`patch_file`, `path`, `profiles`, `program`, `programs`, `reason`, `reports`, `result`, `rule`, `selector`, `sierra`,
+`statement`, `statements`, `status`, `steady_names`, `suggestions`, `test`, `tests`, `text`, `title`, `together`,
+`warnings`, `what`, `why`.
 
 The next ones are in no report of the command that writes them. `hc op` sends them to the official runner,
 `hc gas --run` saves them next to the traces, and `hc rule` and `hc optimize` write them into programs and into the
@@ -486,6 +515,7 @@ files for the checker. `hc same` keeps the answers of the runner in `facts`:
 | `hc rule` | For each rule a run came to the operation that it replaces, and no run speaks against it | A run has another result or more gas, or Lean refuses a proof by hand | No run came to the operation that a rule replaces, or no run took a branch of `find` and nothing covers it |
 | `hc diff` | Every entry point and the ABI are equal, or only names changed | An entry point or the ABI changed | An ABI cannot be read, and there is no other change |
 | `hc upgrade-check` | Every old value is read as before, as far as the types say it, and no other finding is open | A variable is changed or removed, an entry point is gone, or no later upgrade is possible | The types do not decide it, or a source has no answer from the compiler |
+| `hc review` | No part has an answer that needs a reader, or `--accept` has a line for each one. Parts that were left out do not count. | Something is different, breaking, changed, removed, too large or over its limit, or a test fails | Something is not decided, or a part had nothing to read. A part without a report has 2, also with `--allow-unknown`. |
 | `hc facts` | Every address and every operation is known. It is no judgement about the effects. | - | An address is computed, the code of another class runs, or an operation is not known |
 | `hc panics` | The panics of every entry point are listed | - | The result of an entry point has another form than the compiler gives it |
 | `hc optimize` | A bundle was written, with or without a change | `hc-check` refuses the CASM of the original, or `--require-rewrite`, `--require-complete` or `--reject-external` is not met | Our front end does not support the source, or the class is from before Sierra 1.5 |

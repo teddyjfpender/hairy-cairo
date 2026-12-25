@@ -3,12 +3,12 @@
 //! The layouts come from the source of both versions, as the pinned compiler reads it. The classes that the
 //! same compiler makes of them show addresses that no variable has, and who can replace the class.
 
-mod code;
-mod expected;
+pub(crate) mod code;
+pub(crate) mod expected;
 mod fit;
-mod interface;
+pub(crate) mod interface;
 mod layout;
-mod report;
+pub(crate) mod report;
 mod side;
 mod slots;
 mod space;
@@ -23,7 +23,7 @@ use anyhow::Result;
 use hc_core::sha256_hex;
 use serde_json::{Value, json};
 
-use self::expected::{Expected, MARK};
+use self::expected::{Expected, MARK, RESULTS};
 use self::side::{Contract, Side};
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
@@ -149,7 +149,8 @@ fn pairs<'a>(
 }
 
 fn check(options: &Options) -> Result<Value> {
-    let expected = options.accept.as_deref().map(Expected::read).transpose()?;
+    let expected =
+        options.accept.as_deref().map(|path| Expected::read(path, &RESULTS)).transpose()?;
     let read = |path: &PathBuf| {
         Side::read(path, &options.package, &options.profile, &options.trust_plugin)
     };
@@ -228,7 +229,7 @@ fn next(result: &str, broken: bool) -> Option<&'static str> {
 }
 
 /// The first digits of a hash of all these parts.
-fn mark(parts: &[&str]) -> String {
+pub(crate) fn mark(parts: &[&str]) -> String {
     sha256_hex(json!(parts).to_string().as_bytes())[..MARK].to_owned()
 }
 

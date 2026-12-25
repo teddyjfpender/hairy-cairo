@@ -12,6 +12,8 @@ use serde_json::{Value, json};
 
 /// The length of a mark in hexadecimal digits.
 pub(super) const MARK: usize = 12;
+/// The answers of `hc upgrade-check` that a line can accept.
+pub(crate) const RESULTS: [&str; 3] = ["changed", "removed", "unknown"];
 
 #[derive(Debug, PartialEq, Eq)]
 struct Line {
@@ -25,12 +27,12 @@ struct Line {
 }
 
 #[derive(Debug)]
-pub(super) struct Expected {
-    pub(super) file: String,
+pub(crate) struct Expected {
+    pub(crate) file: String,
     lines: Vec<Line>,
 }
 
-fn line(number: usize, text: &str) -> Result<Option<Line>> {
+fn line(number: usize, text: &str, results: &[&str]) -> Result<Option<Line>> {
     let (text, reason) = text.split_once('#').unwrap_or((text, ""));
     let (text, reason) = (text.trim(), reason.trim());
     if text.is_empty() {
@@ -41,12 +43,9 @@ fn line(number: usize, text: &str) -> Result<Option<Line>> {
     let mut words = what.trim().splitn(3, char::is_whitespace);
     let (Some(contract), Some(kind)) = (words.next(), words.next()) else { anyhow::bail!(form) };
     let (result, mark) =
-        result.trim().split_once(char::is_whitespace).unwrap_or((result.trim(), ""));
-    let mark = mark.trim();
-    ensure!(
-        ["changed", "removed", "unknown"].contains(&result),
-        "`{result}` is no result that needs a review: {form}"
-    );
+        result.trim().rsplit_once(char::is_whitespace).unwrap_or((result.trim(), ""));
+    let result = result.trim();
+    ensure!(results.contains(&result), "`{result}` is no result that needs a review: {form}");
     ensure!(
         kind != "source",
         "a source without an answer cannot be accepted, because nothing was compared. Correct it, or choose other \
@@ -69,18 +68,19 @@ fn line(number: usize, text: &str) -> Result<Option<Line>> {
 }
 
 impl Expected {
-    pub(super) fn read(path: &Path) -> Result<Self> {
+    /// `results` are the answers that a line of this command can accept.
+    pub(crate) fn read(path: &Path, results: &[&str]) -> Result<Self> {
         let text =
             std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
         let lines = text.lines().enumerate().filter_map(|(at, text)| {
             let place = || format!("{}:{}", path.display(), at + 1);
-            line(at + 1, text).with_context(place).transpose()
+            line(at + 1, text, results).with_context(place).transpose()
         });
         Ok(Self { file: path.display().to_string(), lines: lines.collect::<Result<_>>()? })
     }
 
     /// Mark the findings that a line names. The answer has the lines that no finding needs.
-    pub(super) fn accept(&self, contracts: &mut [Value]) -> Vec<Value> {
+    pub(crate) fn accept(&self, contracts: &mut [Value]) -> Vec<Value> {
         let mut used = vec![false; self.lines.len()];
         // Lines for a finding that has another mark now, so somebody has to read it again.
         let mut old = vec![false; self.lines.len()];
@@ -112,7 +112,7 @@ mod tests {
 
     #[test]
     fn a_line_needs_a_result_and_a_reason() {
-        let read = |text| line(1, text);
+        let read = |text| line(1, text, &RESULTS);
         assert!(read("").expect("empty").is_none());
         assert!(read("  # only a comment").expect("a comment").is_none());
         let one =
@@ -139,7 +139,8 @@ mod tests {
     #[test]
     fn a_line_accepts_one_finding_only() {
         let text = "Vault storage x = removed aaaaaaaaaaaa # moved\nVault storage y = changed aaaaaaaaaaaa # no\n";
-        let lines = text.lines().map(|text| line(1, text).expect("a line").expect("a line"));
+        let lines =
+            text.lines().map(|text| line(1, text, &RESULTS).expect("a line").expect("a line"));
         let list = Expected { file: String::new(), lines: lines.collect() };
         let row = |name: &str, result: &str, mark: &str| json!({ "kind": "storage", "name": name, "result": result, "mark": mark, "accepted": null });
         let (a, b) = ("aaaaaaaaaaaa", "bbbbbbbbbbbb");

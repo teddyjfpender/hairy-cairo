@@ -12,10 +12,10 @@ mod compare;
 mod conditions;
 mod expected;
 mod low_gas;
-mod markdown;
+pub(crate) mod markdown;
 mod moved;
 mod next;
-mod report;
+pub(crate) mod report;
 mod shown;
 mod signatures;
 mod words;
@@ -123,7 +123,7 @@ impl Options {
 }
 
 /// Does the checker prove this entry point the same, in the way that the user accepts?
-fn settled(row: &Value) -> bool {
+pub(crate) fn settled(row: &Value) -> bool {
     Scope::of(row).is_some()
 }
 
@@ -329,7 +329,7 @@ fn marks(abi: &Value, row: &Value) -> Value {
 
 /// A class that is in both versions and has no entry point in either of them, in the report or in the list
 /// of `--expect`.
-fn is_empty(row: &Value) -> bool {
+pub(crate) fn is_empty(row: &Value) -> bool {
     let entries = row["entry_points"].as_array();
     row["result"] == "not decided" && entries.map_or(row["name"].is_null(), Vec::is_empty)
 }

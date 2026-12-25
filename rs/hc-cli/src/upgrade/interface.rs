@@ -126,6 +126,31 @@ fn restricts(condition: &Value) -> bool {
     !tests.is_empty() && tests.iter().all(one)
 }
 
+/// The parts of an ABI that an item with this name leads to.
+pub(crate) fn form(abi: &Value, name: &str) -> String {
+    let items = || list(abi);
+    let mut rest: Vec<&Value> =
+        items().chain(items().flat_map(|item| list(&item["items"]))).collect();
+    let quoted = format!("\"{name}\"");
+    let mut out = quoted.clone();
+    loop {
+        let named = |item: &&Value| {
+            out.contains(&format!("\"{}\"", text(&item["name"])))
+                || item["type"] != "function" && out.contains(text(&item["name"]))
+                // The name of an event is that of a variant in another event.
+                || item["type"] == "event" && item.to_string().contains(&quoted)
+        };
+        let (found, others): (Vec<&Value>, Vec<&Value>) = rest.into_iter().partition(named);
+        if found.is_empty() {
+            return out;
+        }
+        for item in &found {
+            out += &item.to_string();
+        }
+        rest = others;
+    }
+}
+
 impl Class {
     fn read(contract: &Contract, variables: &[Variable]) -> Result<Option<Self>> {
         let Some(path) = contract.class() else { return Ok(None) };
@@ -150,29 +175,8 @@ impl Class {
         code::entry(&self.program, kind, selector).unwrap_or_else(|| "no code".into())
     }
 
-    /// The parts of the ABI that an item with this name leads to.
     fn form(&self, name: &str) -> String {
-        let items = || list(&self.abi);
-        let mut rest: Vec<&Value> =
-            items().chain(items().flat_map(|item| list(&item["items"]))).collect();
-        let quoted = format!("\"{name}\"");
-        let mut out = quoted.clone();
-        loop {
-            let named = |item: &&Value| {
-                out.contains(&format!("\"{}\"", text(&item["name"])))
-                    || item["type"] != "function" && out.contains(text(&item["name"]))
-                    // The name of an event is that of a variant in another event.
-                    || item["type"] == "event" && item.to_string().contains(&quoted)
-            };
-            let (found, others): (Vec<&Value>, Vec<&Value>) = rest.into_iter().partition(named);
-            if found.is_empty() {
-                return out;
-            }
-            for item in &found {
-                out += &item.to_string();
-            }
-            rest = others;
-        }
+        form(&self.abi, name)
     }
 
     /// Who can replace the class, with the checks of the caller.

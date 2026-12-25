@@ -20,6 +20,7 @@ user to a command.
 | [Check the storage of an upgrade](upgrade-check.md) | Compare the declared storage of the deployed and the new version |
 | [See what changed between two versions](diff.md) | List changed entry points, ABI changes and the size before an upgrade |
 | [Compare two versions of a contract](same.md) | Know which entry points behave the same after a change |
+| [Review a pull request with one page](guide/review-a-pull-request.md) | Get the behaviour, the interface, the storage and the gas of a new version together |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
 | [Use hc from a script or a coding agent](guide/agents.md) | Act on each answer, and repeat no more than it says |
 | [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |

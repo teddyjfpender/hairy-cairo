@@ -203,6 +203,22 @@ fn contract(out: &mut String, row: &Value, others: &[&str]) {
     out.push('\n');
 }
 
+/// What the answer rests on besides the two sources.
+pub(crate) fn notes(report: &Value) -> Vec<String> {
+    let trusted = list(&report["trusted_plugins"]).map(text_of);
+    let trusted = trusted.map(|name| {
+        format!("{name} did not run. The answer rests on your word that it adds no storage")
+    });
+    let sides = ["old", "new"].into_iter().filter_map(|side| {
+        let asked = report["asked_cairo"][side].as_str()?;
+        Some(format!(
+            "the {side} source asks for Cairo {asked}, and the command read it with Cairo {}",
+            text_of(&report["cairo"])
+        ))
+    });
+    trusted.chain(sides).collect()
+}
+
 pub(super) fn text(report: &Value) -> String {
     let mut out = String::new();
     let silent = |row: &Value| list(&row["findings"]).next().is_none();
@@ -258,20 +274,8 @@ pub(super) fn text(report: &Value) -> String {
         };
     }
     lines(&mut out, report);
-    for name in list(&report["trusted_plugins"]).map(text_of) {
-        let note = format!(
-            "note: {name} did not run. The answer rests on your word that it adds no storage"
-        );
-        wrapped(&mut out, "", 0, &note);
-    }
-    for side in ["old", "new"] {
-        if let Some(asked) = report["asked_cairo"][side].as_str() {
-            let note = format!(
-                "note: the {side} source asks for Cairo {asked}, and the command read it with Cairo {}",
-                text_of(&report["cairo"])
-            );
-            wrapped(&mut out, "", 0, &note);
-        }
+    for note in notes(report) {
+        wrapped(&mut out, "", 0, &format!("note: {note}"));
     }
     let _ = writeln!(out, "result: {}", text_of(&report["result"]));
     wrapped(&mut out, "", 0, text_of(&report["claim"]));

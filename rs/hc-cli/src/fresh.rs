@@ -41,6 +41,12 @@ pub(crate) struct Stale {
     allow_stale: bool,
 }
 
+impl Stale {
+    pub(crate) const fn allowed(&self) -> bool {
+        self.allow_stale
+    }
+}
+
 /// Where Scarb wrote a file: `<output>/<profile>/<name>`. The output directory is `target` next to the
 /// manifest, or one below it that the user chose, for example with `SCARB_TARGET_DIR`. Scarb leaves a tag
 /// there. A copy in another directory was made on purpose, for example to compare with it, so nobody

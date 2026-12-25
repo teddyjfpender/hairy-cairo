@@ -67,6 +67,9 @@ Some rules that keep the answer honest:
 
 ## Check what a pull request changes
 
+[`hc review`](review-a-pull-request.md) puts the answers of the next commands on one page, with one exit code and one file of
+reviewed changes. Use the single commands if you want a job for each question.
+
 [`hc same`](../same.md) compares the behaviour of two builds, and [`hc gas diff`](../gas.md) the gas of the tests.
 Check out the old version next to the new one, build both with the profile that you declare, and compare:
 

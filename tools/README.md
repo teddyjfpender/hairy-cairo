@@ -31,6 +31,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `test_gas.py` | `make conform`: run [`hc gas`](../docs/gas.md) on saved Starknet Foundry traces, compare the sums, and check that damaged traces and reports give the documented exit codes |
 | `test_advise.py` | `make conform`: run [`hc advise`](../docs/advise.md) on saved traces, compare every patch and estimate with a recorded measurement, and check the places where an edit would be wrong |
 | `test_bound.py` | `make conform`: compare the limits of [`hc bound`](../docs/bound.md) with calls that Starknet Foundry measured and with random calls on the Cairo runner, and check that `hc-check gas-limit` refuses limits that are too low. With class files it gives random calls to those |
+| `check_review_command.py` | `make conform`: plant changes in a small project, and check that [`hc review`](../docs/guide/review-a-pull-request.md) shows each one with the right strength. A part that fails, an old class file and an accepted answer with new code must not look good |
 | `gen_bound_fixture.py` | needs Starknet Foundry: write the classes and the gas report for `test_bound.py` |
 | `gen_advice_fixture.py` | needs Starknet Foundry: write the saved traces and measurements for `test_advise.py` |
 | `gen_core_pure.py` | write the list of core functions that cannot reach storage, for `hc advise`; `--check` compares |
