@@ -88,6 +88,15 @@ The line `Also assumes:` under a claim names an assumption that only this claim 
 We wrote both. Tests compare the model with the official compiler on examples. Nothing compares them for your
 program.
 
+## Front end
+
+A *front end* turns Cairo into Sierra. `hc` has its own one. The line `Front end: official Cairo 2.22.0` says that you chose
+the official one with `--frontend upstream`. Then every claim starts at Sierra. Nothing compares that Sierra with your source.
+The report still has the digests of your source files, but they only say which files the front end was given.
+
+If our front end refuses a program, `hc` asks the official one too. If that one accepts it, the report prints the command
+for it. The result stays `NOT CERTIFIED` until you run that command yourself.
+
 ## Versions and replaced programs
 
 For a contract class, the line `Versions:` repeats the versions of Sierra and of the compiler that the class names.
@@ -120,14 +129,18 @@ These stop the run. There is no CASM and no claim.
 
 | Text | Why | What to do |
 | --- | --- | --- |
-| `FE-SYN-*` | The text is not valid Cairo, or a module file is missing (`FE-SYN-6`) | Correct the place that the report names |
-| `FE-SEM-1` | A name, type or ownership rule is broken | Correct the program. If the official compiler accepts it, report a fault in ours. |
-| `FE-SEM-0: no non-generic free function` | There is nothing to compile: the program is empty, or it has only types, traits or generic functions. The compiler compiles a generic function only where another function calls it. | Add a function without generic parameters that calls your code with concrete types |
-| `FE-SEM-0`, `FE-LOW-0` | Our compiler does not support this part of Cairo yet | Write it in another way, or build with Scarb and check a contract class |
+| `FE-SYN-*` | The text is not valid Cairo | Correct the place that the report names |
+| `FE-SYN-6: the file ... does not exist` | A line such as `mod helper;` asks for a file that is not there. Often the command got a file that is not the first one of the program. | Give the first file, which is often `src/lib.cairo`, or the directory of the Scarb project |
+| `FE-SEM-1` | A name, type or ownership rule is broken | Correct the program. If the report says that the official compiler accepts it, please report a gap in ours. |
+| `FE-SEM-1: unused variable`, `unused import` | The official compiler only warns about this. Our front end stops at a warning. | Remove it, or put `_` before the name of the variable |
+| `FE-SEM-0: no non-generic free function`, `the program has no function without generic parameters` | There is nothing to compile: the program is empty, or it has only types, traits, methods or generic functions. The compiler compiles those only where another function calls them. | Add a function without generic parameters that calls your code with concrete types |
+| `unresolved call core::debug::print_byte_array_as_string` | The program uses `print!` or `println!`, which our front end does not support yet | Remove it, or use the [official front end](first-program.md#programs-that-print) |
+| `FE-SEM-0`, `FE-LOW-0` | Our front end does not support this part of Cairo yet | Use the command that the report prints, or write it in another way |
+| `error[E...]` | A message of the official compiler, after `--frontend upstream` | Correct the program. The complete messages are above the report. |
 | `FE-LOW-1` | Our compiler accepted the types and then could not go on | This is most often a fault in our compiler. Please report it, with the program. |
 | `extern types and functions outside core` | The program declares an `extern` function, which Cairo reserves for its core library | Use the public function of the core library |
-| `OBL-PROJECT-PLUGIN` | The Scarb target needs a plugin, for example a Starknet contract | [Build it and check the class file](certify-a-contract.md) |
-| `OBL-PROJECT-TARGET` | The Scarb target is not a library, for example an executable | Move the code to a `[lib]` target, or choose another package with `-p` |
+| `OBL-PROJECT-PLUGIN` | The Scarb target needs a plugin. The text ends with its name. With `starknet` it is most often a contract. | [Build it and check the class file](certify-a-contract.md) |
+| `OBL-PROJECT-TARGET` | The Scarb target is neither a library nor an executable | Move the code to a `[lib]` target, or choose another package with `-p` |
 
 ### The step from Sierra to CASM was refused
 

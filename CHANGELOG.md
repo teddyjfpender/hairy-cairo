@@ -38,6 +38,16 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   assumes about Starknet, such as `class_replies`. The checker has the new command `hc-check contract-class`.
 - The report of `hc optimize --contract` names the entry points that it did not compare, in `not_compared`.
 - `hc-hs` reads, moves and assigns the members of a tuple, as in `q.0`.
+- `hc certify --frontend upstream` compiles with the official Cairo 2.22.0 front end, for programs that ours does not support,
+  such as a program with `println!`. The claims then start at Sierra, and none is about the source. Our front end stays the
+  default. If it refuses a program that the official one accepts, `hc certify` and `hc optimize` print the command to use.
+  The JSON report has the new fields `frontend` and `suggestion`. See
+  [the reference](docs/certify.md#the-official-front-end).
+- `hc certify` accepts executables of Scarb, such as a new project from `scarb new`. The function that Scarb adds around an
+  executable is not covered, and the report says so.
+- `hc optimize --frontend upstream` accepts a Scarb project, a file with modules, and a program with warnings.
+- After a refusal, the report says what the official compiler thinks of the same program. It has clearer texts for a missing
+  module file, an unused variable, a contract given as source, a project without a function and a missing dependency.
 
 ### Changed
 

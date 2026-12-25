@@ -63,7 +63,7 @@ library is compared with a pinned SHA-256 digest.
 | `hc-check` | The checker written in Lean. It decides whether a certificate is accepted. |
 | `hc-hs` | The Haskell compiler. `hc` starts it to read Cairo source and to compile a second time. |
 | `hc-opt` | The rules of the optimizer for off-chain programs. `hc` starts it. |
-| `hc-oracle` | The official Cairo 2.22.0 compiler in a small wrapper. It also computes gas costs. |
+| `hc-oracle` | The official Cairo 2.22.0 compiler in a small wrapper. It computes gas costs, and compiles Cairo source when you ask for it. |
 | `o2-run` | Runs a compiled program in the Cairo VM and prints the steps. |
 
 `hc` looks for the other programs in its own directory, so keep them together.
@@ -113,7 +113,7 @@ The other commands do not use Scarb.
 | `corelib verification failed` | A cached file is damaged. Move `~/.cache/hairy-cairo` aside and try again. |
 | `this step failed with exit code ...` | The real error is above this line. The message names the command and directory, so you can run it alone. |
 | `cannot run hc-hs ...`, `cannot run hc-check ...` | The programs were separated. Use the directory that `make install` printed. |
-| `expected Scarb and Cairo 2.22.0 ...` | `hc build` or `hc certify` found another Scarb. See [Build a Scarb project](#build-a-scarb-project). |
+| `expected Scarb and Cairo 2.22.0 ...` | `hc build` or `hc certify` found another Scarb. The message names it. See [Build a Scarb project](#build-a-scarb-project). |
 | `HC_... are set in your shell` | These variables replace the installed programs. Remove them with `unset`. |
 
 ## Remove it

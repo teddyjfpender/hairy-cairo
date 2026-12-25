@@ -47,9 +47,6 @@ CERTIFIED: Sierra to CASM
 ...
   What the proofs assume
 ...
-  * range_check (2x): Every cell of the range check builtin holds a number below 2^128, and
-    the program gets the right part of that memory.
-...
 What this report does not cover
   * One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and
     no theorem joins them.
@@ -57,7 +54,8 @@ What this report does not cover
 ...
 ```
 
-`hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
+`hc certify` also takes a Scarb project or a contract class. A program with `println!` needs [one more
+option](docs/guide/first-program.md#programs-that-print). [Continue here](docs/guide/first-program.md).
 
 ## What a certificate means
 

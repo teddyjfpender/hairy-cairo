@@ -37,7 +37,7 @@ o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --av
 | Rust `hc` option | What happens |
 | --- | --- |
 | `--frontend native` (default) | Compile with `hc-hs`, independently of the upstream compiler. |
-| `--frontend upstream` | Compile with the pinned official compiler. |
+| `--frontend upstream` | Compile with the pinned official compiler. `optimize` and `verify` accept warnings and a Scarb project with one target. `compile-cairo` takes one file, and stops at a warning. |
 | `--frontend compare` | Run both. Emit the native bytes only if the Sierra documents agree after renumbering concrete declarations. |
 
 For example, to require agreement on the program above, run
@@ -52,7 +52,7 @@ variables, all statement operands and targets, function entries and signatures.
 A difference reports `OBL-FRONTEND` and withholds all output. Both front
 ends must accept the same source. Use an unchanged source tree during the
 build. The policy applies to `compile-cairo`, `optimize` and `verify`. Request
-it again when replaying a bundle. Gas costs and receipts bind to the native
+it again when replaying a bundle. [`hc certify`](../certify.md#the-official-front-end) has `native` and `upstream`. Gas costs and receipts bind to the native
 Sierra bytes. Agreement with the pinned compiler is a compatibility check.
 It provides no proof of the source semantics.
 

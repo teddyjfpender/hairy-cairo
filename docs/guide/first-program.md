@@ -1,6 +1,7 @@
 # Certify your first program
 
-In this page you compile a small program, read what is proved about it, run it, and see a refusal.
+In this page you compile a small program, read what is proved about it, run it, see a refusal, and check a
+program that prints.
 It takes about five minutes after [the installation](install.md) or [the download](download.md).
 
 Run the commands from the root of the hairy-cairo checkout or of the unpacked download:
@@ -125,10 +126,76 @@ NOT CERTIFIED
 Program: wrong.cairo
   Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
       at wrong.cairo:2:5
-      Correct the program at this place. If the official compiler accepts it, the fault is
-      in this compiler.
+      Correct the program. The official Cairo 2.22.0 compiler refuses it too: error[E2042]:
+      Unexpected return type. Expected: "u32", found: "felt252". (at wrong.cairo:2:5)
 exit code 1
 ```
+
+The report names the place, the reason, and what the official compiler says about the same program.
+
+<a id="programs-that-print"></a>
+## Check a program that prints
+
+`hc certify` uses a front end of our own to turn Cairo into Sierra. It does not support all of Cairo yet, and `println!` is
+the first thing that most people miss. Save this program as `hello.cairo`:
+
+```cairo file=hello.cairo
+fn main() {
+    println!("Hello, world!");
+}
+```
+
+```sh
+hc certify hello.cairo; echo "exit code $?"
+```
+
+```text
+NOT CERTIFIED
+  hello.cairo: refused at Cairo to Sierra
+  The front end of hairy-cairo cannot compile this program, but the official Cairo 2.22.0
+  front end can, with claims from Sierra to CASM and none about the source:
+    hc certify hello.cairo --frontend upstream
+  Input: hello.cairo (cairo file), Cairo 2.22.0
+
+Program: hello.cairo
+  Refused at Cairo to Sierra: FE-SEM-0: unresolved call
+      core::debug::print_byte_array_as_string on (@core::byte_array::ByteArray)
+      at hello.cairo:2:5
+      The front end of hairy-cairo does not support print! and println! yet.
+exit code 1
+```
+
+So the official Cairo compiler accepts the program, and the indented line is the command to use. `hc` never does this
+without the option, because you get less with it:
+
+```sh
+hc certify hello.cairo --frontend upstream -o hello
+```
+
+```text
+CERTIFIED: Sierra to CASM
+  Claims: sierra-to-casm
+  The Cairo source is NOT covered.
+  Input: hello.cairo (cairo file), Cairo 2.22.0
+  Front end: official Cairo 2.22.0, in hc-oracle. It is not checked.
+...
+```
+
+The official compiler made the Sierra, and everything after that is compiled and checked as before. So **nothing is proved
+about your Cairo source**, and no option can change that for this command. The Sierra is the one that you trust with
+Scarb too. Run it:
+
+```sh
+o2-run run hello/sierra.json --available-gas 100000 2>&1 | head -n 1
+```
+
+```text
+Hello, world!
+```
+
+The report also names the assumption `external_debug`: the checker does not look at what a program prints.
+
+A new project from `scarb new` prints too, so it needs the same option: `hc certify . --frontend upstream` in its directory.
 
 ## Ask for a stronger claim
 

@@ -10,6 +10,9 @@ hc certify path/to/scarb/project
 hc certify target/dev/my_contract.contract_class.json
 ```
 
+`hc` uses its own front end for Cairo source. It does not support every program, for example none with `println!`. For
+[such a program](#the-official-front-end) there is the option `--frontend upstream`.
+
 [Install hairy-cairo](guide/install.md) first. A Scarb project also needs
 [Scarb 2.22.0](guide/install.md#build-a-scarb-project). Only Cairo 2.22.0 is supported.
 
@@ -139,6 +142,31 @@ The command does not run `sierra-casm-funded` or the optimizer. It also does not
 with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
 `hc certify` to check its step from Sierra to CASM.
 
+## The official front end
+
+A front end turns Cairo source into Sierra. The one of hairy-cairo, `hc-hs`, is the default. It refuses programs that use
+a part of Cairo which it does not know, such as `println!`, and programs with a warning.
+
+After such a refusal, `hc` gives the same files to the official Cairo 2.22.0 front end in `hc-oracle`. If that one accepts
+them, the report has the exact command to use it. If it refuses them too, the report shows its first error. The result is
+`NOT CERTIFIED` in both cases: `hc` never changes the front end alone.
+
+<!-- not run: it names a file of yours -->
+```sh
+hc certify program.cairo --frontend upstream
+```
+
+With this option:
+
+* Every claim starts at Sierra. **No claim is about the Cairo source**, and none is about the lowered form. The checks
+  for these claims do not run. `--require` with such a claim is an error.
+* The official front end gets the text that `hc` read. It opens no file except the core library.
+* Warnings do not stop it. They are printed as text before the report.
+* Everything after the Sierra is the same as for our front end: both of our compilers, the certificate and the checker.
+
+Without a Scarb project, a file is compiled for the edition `2023_01`, like with the official `cairo-run`. In a project, the
+edition, the version, the dependencies and the features come from Scarb.
+
 ## Use it in CI
 
 Name the claims that you need. The exit code is 1 when one of them is not reached:
@@ -154,6 +182,7 @@ hc certify . --require typed-family --report certify.json
 | --- | --- |
 | `--require CLAIM` | Fail when the claim is not reached. Repeat it, or separate names by commas. |
 | `--reject-external` | Fail when the proof uses an assumption named `external_*`, such as the replies of system calls. |
+| `--frontend FRONTEND` | `native`, which is the default, or `upstream` for the [official front end](#the-official-front-end). Not for a class. |
 | `--no-gas` | Compile without a gas counter. This is another program. More checks can accept it. |
 | `--json` | Print the report as JSON. |
 | `--report FILE` | Also write the JSON report to a file. |
@@ -162,8 +191,11 @@ hc certify . --require typed-family --report certify.json
 | `-p PACKAGE`, `--profile NAME` | Choose packages and the profile of a Scarb project. |
 
 A Scarb project can have several targets. All of them must be certified, and the claims of the report
-are the ones that every target has. Only library targets without compiler plugins are supported. To
+are the ones that every target has. Libraries and executables are supported, without any other compiler plugin. To
 check a Starknet contract, build it with Scarb and give the class file to this command.
+
+For an executable, the report covers the functions of your source. Scarb adds a function around each one that has the
+attribute `#[executable]`. That function is **not** part of the program that is checked.
 
 A failed extra check does not change the result unless you require its claim. The report still shows
 it as `failed`.
@@ -179,8 +211,10 @@ are `null`.
 | `format`, `hc`, `cairo` | The version of this format, of `hc` and of Cairo |
 | `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. |
 | `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
+| `frontend` | `native` or `upstream`. `null` for a class. |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
+| `suggestion` | `null`, or a `text` and a `command`. It is there if our front end refused a program and the official one accepts it. |
 | `claims` | The claims that every program in the input has |
 | `required` | Each required `claim`, and whether it was `reached` |
 | `reject_external` | Whether that option was used |
