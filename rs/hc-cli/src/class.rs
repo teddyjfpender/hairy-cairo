@@ -11,6 +11,7 @@ use anyhow::{Context, Result, ensure};
 use hc_sierra::SierraProgram;
 use serde_json::Value;
 
+use crate::problem::{Code, Problem};
 use crate::{oracle, process};
 
 /// The gas that Starknet takes before it calls an entry point.
@@ -19,6 +20,23 @@ const ENTRY_POINT_COST: i64 = 10_000;
 /// Whether this JSON value is a Sierra class, as Scarb and the network write it.
 pub(crate) fn is_class(value: &Value) -> bool {
     value["sierra_program"].is_array() && value["entry_points_by_type"].is_object()
+}
+
+/// The class in the file `path` with these bytes. Every command that takes a class refuses another
+/// file with the same words.
+pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
+    let wrong = |what: &str| {
+        let next = "give the *.contract_class.json that Scarb writes into target/dev";
+        Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
+    };
+    match serde_json::from_slice::<Value>(bytes) {
+        Ok(class) if is_class(&class) => Ok(class),
+        Ok(other) if other["bytecode"].is_array() => {
+            Err(wrong("is a compiled class, without the Sierra program"))
+        }
+        Ok(_) => Err(wrong("is not a contract class")),
+        Err(error) => Err(wrong(&format!("is not a contract class: {error}"))),
+    }
 }
 
 /// The ABI. A class file has it as JSON, and the network gives the text of that JSON.

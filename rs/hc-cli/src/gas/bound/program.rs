@@ -15,7 +15,7 @@ use super::super::class::{Class, Role, Unsupported};
 use super::super::prices::{Prices, Syscall, syscall_name};
 use super::super::source::{NOWHERE, Sources};
 use crate::names::from_debug;
-use crate::{process, scratch::Scratch};
+use crate::{class, identity, process, scratch::Scratch};
 
 /// The files that `hc-check` reads.
 pub(super) const SIERRA: &str = "class/input.sierra.json";
@@ -73,13 +73,7 @@ fn tool(command: &mut Command) -> Result<()> {
 impl Program {
     pub(super) fn read(path: &Path, prices: Prices) -> Result<Self> {
         let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let json: Value = serde_json::from_slice(&bytes)
-            .with_context(|| format!("{} is not a contract class", path.display()))?;
-        ensure!(
-            json["sierra_program"].is_array() && json["entry_points_by_type"].is_object(),
-            "{} is not a contract class. Give the file target/dev/*.contract_class.json",
-            path.display()
-        );
+        let json = class::parse(path, &bytes)?;
         // The checks must read the same bytes, even if a build changes the file now.
         let work = Scratch::new(&std::env::temp_dir())?;
         let copy = work.path("input.contract_class.json");
@@ -89,6 +83,7 @@ impl Program {
         let mut sources =
             Sources::new(package.or(root.parent()).context("missing directory")?.to_path_buf());
         let (mut class, rows) = Class::load(&copy, &json, &mut sources)?;
+        class.hash = identity::hash(&copy, &bytes)?;
         sources.find_attributes();
         // A withdrawal multiplies the solved counts by the prices of the network.
         for (token, price) in class.tokens.iter().zip(&mut class.prices) {

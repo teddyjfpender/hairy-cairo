@@ -119,6 +119,17 @@ fn trap_ways() {
 }
 
 #[test]
+fn members() {
+    let shop = deploy();
+    assert_eq!(shop.trap_whole(), 0);
+    assert!(!shop.good_member());
+    assert!(shop.good_member());
+    assert_eq!(shop.trap_whole(), 6);
+    assert!(shop.trap_member(2));
+    assert_eq!(shop.good_direct_member(2), 3);
+}
+
+#[test]
 fn width() {
     let shop = deploy();
     assert_eq!(shop.wide_values(7), 7);

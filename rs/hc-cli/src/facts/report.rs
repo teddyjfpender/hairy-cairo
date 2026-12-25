@@ -158,7 +158,10 @@ fn lines(row: &Value) -> Vec<(&'static str, String)> {
         out.push(("calls", sentence(&call(item), item)));
     }
     for item in list(&row["replaces_class"]) {
-        out.push(("replaces", sentence(&format!("the class by {}", text(&item["class"])), item)));
+        let open =
+            if callers(item).is_empty() { ", without a known check of the caller" } else { "" };
+        let what = format!("the class by {}{open}", text(&item["class"]));
+        out.push(("replaces", sentence(&what, item)));
     }
     for item in list(&row["events"]) {
         let name = item["event"].as_str().unwrap_or("an event with a computed name");

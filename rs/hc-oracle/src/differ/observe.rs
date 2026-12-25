@@ -1,16 +1,19 @@
 //! What one contract class does in many runs, for the test of a tool that says what it can do.
 
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use cairo_vm::Felt252;
 use serde_json::{Value, json};
 
 use super::draw::{Pool, Random};
-use super::host::{Effect, Host};
-use super::{Form, Limits, Outcome, Search, Side, felts, hex};
+use super::host::Effect;
+use super::run::{Outcome, Run, Side, felts, hex};
+use super::state::{Calls, Maker};
+use super::{Form, Limits, Search};
 
 /// Format of the report.
 pub const OBSERVED: &str = "hc-test/class-observe/v1";
@@ -20,8 +23,9 @@ const MOST: usize = 500;
 /// What the runs did, also those that failed in the end.
 #[derive(Debug, Default)]
 pub(super) struct Log {
-    reads: BTreeSet<Felt252>,
-    writes: BTreeSet<Felt252>,
+    /// Addresses, with the map and the keys if a hash made them.
+    reads: BTreeMap<Felt252, Value>,
+    writes: BTreeMap<Felt252, Value>,
     /// Kind, target and selector.
     calls: BTreeSet<(&'static str, Felt252, Felt252)>,
     events: BTreeSet<Vec<Felt252>>,
@@ -36,10 +40,16 @@ fn note<T: Ord>(set: &mut BTreeSet<T>, item: T) {
 }
 
 impl Log {
-    pub(super) fn add(&mut self, host: &Host<'_>) {
-        host.asked.iter().for_each(|key| note(&mut self.reads, *key));
-        host.written.keys().for_each(|key| note(&mut self.writes, *key));
-        for effect in &host.effects {
+    pub(super) fn add(&mut self, run: &Run) {
+        for (places, addresses) in [(&mut self.reads, &run.reads), (&mut self.writes, &run.writes)]
+        {
+            for at in addresses {
+                if places.len() < MOST && !places.contains_key(at) {
+                    places.insert(*at, run.hashes.places(std::iter::once(at))[hex(at)].clone());
+                }
+            }
+        }
+        for effect in &run.effects {
             match effect {
                 Effect::Event(keys, _) => note(&mut self.events, keys.clone()),
                 Effect::Message(to, _) => note(&mut self.messages, *to),
@@ -48,21 +58,22 @@ impl Log {
                 }
             }
         }
-    }
-
-    pub(super) fn end(&mut self, outcome: &Outcome) {
-        if let Outcome::Panicked(data) = outcome {
+        if let Outcome::Panicked(data) = &run.outcome {
             note(&mut self.panics, data.clone());
         }
     }
 
     fn report(&self) -> Value {
-        let all = |set: &BTreeSet<Felt252>| set.iter().map(hex).collect::<Vec<_>>();
+        let places = |all: &BTreeMap<Felt252, Value>| {
+            let row = |(at, place)| json!({ "address": hex(at), "place": place });
+            all.iter().map(row).collect::<Vec<_>>()
+        };
         let calls = self.calls.iter().map(|(kind, target, selector)| {
             json!({ "kind": kind, "target": hex(target), "selector": hex(selector) })
         });
         json!({
-            "reads": all(&self.reads), "writes": all(&self.writes), "messages": all(&self.messages),
+            "reads": places(&self.reads), "writes": places(&self.writes),
+            "messages": self.messages.iter().map(hex).collect::<Vec<_>>(),
             "calls": calls.collect::<Vec<_>>(),
             "events": self.events.iter().map(|keys| felts(keys)).collect::<Vec<_>>(),
             "panics": self.panics.iter().map(|data| felts(data)).collect::<Vec<_>>(),
@@ -73,29 +84,33 @@ impl Log {
 /// Run every entry point of a class on many inputs, and list what the runs did.
 pub fn observe(class: &[u8], limits: Limits) -> Result<Value> {
     let side = Side::read(class)?;
+    let calls = Calls::of(&side);
     let mut rows = Vec::new();
     for (kind, selector) in side.entries.keys() {
-        let entry = || side.entry(kind, selector).context("an entry point that is not there");
-        let mut old = entry()?;
-        old.log = Some(RefCell::default());
-        let constants = old.reach.constants.iter().copied().collect();
+        let log = Rc::new(RefCell::new(Log::default()));
+        let mut old = side.entry(kind, selector)?;
+        old.log = Some(Rc::clone(&log));
         let mut forms = Vec::new();
         if let Some((_, params)) = side.abi.function(selector) {
             forms.push(Form { from: "the ABI", params: Some((&side.abi, params.clone())) });
         }
         forms.push(Form { from: "no ABI", params: None });
-        let mut search = Search {
+        let constants = old.reach.constants.iter().copied().collect();
+        let maker = Maker::new(&calls, kind, &old.reach.constants, &[]);
+        let search = Search {
             old,
-            new: entry()?,
+            new: side.entry(kind, selector)?,
             kind,
             selector: *selector,
             near: (None, None),
             forms,
             pool: Arc::new(Pool { constants, changed: vec![] }),
             random: Random(limits.seed),
+            calls: &calls,
+            maker,
         };
-        let searched = search.search(limits);
-        let mut row = search.old.log.take().unwrap_or_default().into_inner().report();
+        let searched = search.run(limits);
+        let mut row = log.borrow().report();
         row["kind"] = json!(kind);
         row["selector"] = json!(hex(selector));
         row["inputs"] = searched["inputs"].clone();

@@ -253,7 +253,13 @@ mod tests {
         let (name, params) = abi.function(&selector("f")).expect("the function f");
         assert_eq!((name.as_str(), params[0].name.as_str()), ("f", "p"));
         assert_eq!(abi.simplest(&params[0].ty), vec![Felt252::ZERO; 4]);
-        let draw = Draw { seed: 1, wild: true, used: vec![], pool: std::sync::Arc::default() };
+        let draw = Draw {
+            seed: 1,
+            storage: true,
+            answers: true,
+            used: vec![],
+            pool: std::sync::Arc::default(),
+        };
         let mut random = Random(7);
         let mut variants = [0, 0];
         for _ in 0..200 {

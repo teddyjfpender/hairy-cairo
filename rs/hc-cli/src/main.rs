@@ -700,12 +700,15 @@ fn usage(error: &clap::Error) -> ExitCode {
         error.exit();
     }
     let command = arguments.first().map(|name| name.to_string_lossy()).unwrap_or_default();
+    // `hc gas diff` has arguments of its own.
+    let part = arguments.get(1).filter(|word| command == "gas" && *word == "diff");
+    let page = part.map_or_else(|| command.to_string(), |_| format!("{command} diff"));
     let text = error.to_string();
     // The names of missing arguments follow on lines of their own.
     let reason: Vec<&str> =
         text.lines().take_while(|line| !line.is_empty()).map(str::trim).collect();
     let reason = reason.join(" ").trim_start_matches("error: ").to_owned();
-    let next = format!("`hc {command} --help` lists the arguments");
+    let next = format!("`hc {page} --help` lists the arguments");
     let problem = Problem::new(Code::Usage, reason, next);
     problem::print(&command, true, exit::ERROR, &problem.into())
 }

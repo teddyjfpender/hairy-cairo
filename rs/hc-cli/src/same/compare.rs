@@ -1,6 +1,6 @@
 //! The proof and the search for all entry points of two classes.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::process::Command;
@@ -11,8 +11,9 @@ use std::time::Duration;
 use anyhow::{Context, Result, anyhow, bail};
 use serde_json::{Value, json};
 
-use super::Options;
 use super::class::{Class, Key};
+use super::words::Words;
+use super::{APART, Options, SAME, settled};
 use crate::{names, process, report::Basis, scratch::Scratch, tool};
 
 /// What the checker prints and what the search writes.
@@ -88,11 +89,12 @@ fn parts<T: Clone>(list: &[T], jobs: usize) -> Vec<Vec<T>> {
 /// What the checker said about some pairs: an answer for each in their order, or why it gave none.
 type Proofs = std::result::Result<Vec<Value>, String>;
 
-/// Ask the checker about these pairs.
-fn prove(old: &Class, new: &Class, pairs: &[Pair], seconds: u64) -> Result<Proofs> {
+/// Ask the checker about these pairs. `steady` asks for the weaker claim that leaves out the reads.
+fn prove(old: &Class, new: &Class, pairs: &[Pair], steady: bool, seconds: u64) -> Result<Proofs> {
     let mut command = Command::new(tool("HC_CHECK", "hc-check"));
     command.arg("sierra-same").arg(&old.sierra).arg(&new.sierra);
     command.args(pairs.iter().map(|pair| format!("{}:{}", pair.old, pair.new)));
+    command.args(steady.then_some("steady-reads"));
     let limit = START + seconds * u64::try_from(pairs.len())?;
     let run = match process::bounded(&mut command, Duration::from_secs(limit)) {
         Ok(run) => run,
@@ -197,11 +199,18 @@ fn lost<T>(_: T) -> anyhow::Error {
     anyhow!("a worker stopped")
 }
 
-/// The answers of the checker for all pairs.
-fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result<Answers> {
+/// The answers of the checker for these pairs, about the claim `same` or, with `steady`, the weaker one.
+fn proofs(
+    old: &Class,
+    new: &Class,
+    pairs: &[Pair],
+    steady: bool,
+    options: &Options,
+) -> Result<Answers> {
+    let claim = if steady { APART } else { SAME };
     let answers = Mutex::new(Answers::new());
     share(options.jobs(), parts(pairs, options.jobs()), |batch| {
-        let found = prove(old, new, &batch, options.timeout)?;
+        let found = prove(old, new, &batch, steady, options.timeout)?;
         if found.is_err() && batch.len() > 1 {
             return Ok(parts(&batch, 2));
         }
@@ -219,9 +228,9 @@ fn proofs(old: &Class, new: &Class, pairs: &[Pair], options: &Options) -> Result
             }
         };
         for (pair, row) in batch.into_iter().zip(rows) {
-            let proved = row["result"] == "same" && row["evidence"] == "proved";
+            let proved = row["result"] == claim && row["evidence"] == "proved";
             let row = if proved {
-                json!({ "result": "same", "basis": Basis::Proved.word() })
+                json!({ "result": claim, "basis": Basis::Proved.word() })
             } else {
                 undecided(old, new, &row)
             };
@@ -243,7 +252,7 @@ fn differences(
 ) -> Result<()> {
     let mut open = Vec::new();
     for pair in pairs {
-        let Some(row) = answers.get(&pair.key).filter(|row| row["result"] != "same") else {
+        let Some(row) = answers.get(&pair.key).filter(|row| !settled(row)) else {
             continue;
         };
         let Key { kind, selector } = &pair.key;
@@ -268,12 +277,19 @@ fn differences(
             None => Ok(vec![]),
         }
     })?;
-    for (key, mut row) in found.into_inner().map_err(lost)? {
+    let found = found.into_inner().map_err(lost)?;
+    let words = if found.iter().any(|(_, row)| !row["difference"].is_null()) {
+        Words::of([old, new])
+    } else {
+        Words::default()
+    };
+    for (key, mut row) in found {
         let Some(answer) = answers.get_mut(&key) else { continue };
         let difference = row["difference"].take();
         answer["search"] = json!({
             "basis": Basis::Measured.word(), "runner": row["facts"]["runner"], "seed": options.seed,
             "inputs": row["inputs"], "agreed": row["agreed"], "returned": row["returned"],
+            "made": row["made"],
             "panics": row["panics"], "unknown": row["unknown"], "reached": row["reached"],
             "statements": { "old": coverage(old, &row["statements"]["old"]),
                 "new": coverage(new, &row["statements"]["new"]) },
@@ -284,9 +300,16 @@ fn differences(
             answer["result"] = json!("different");
             answer["basis"] = json!(Basis::Measured.word());
             answer["difference"] = difference;
+            answer["difference"]["names"] = words.names(&answer["difference"]);
         }
     }
     Ok(())
+}
+
+/// External entry points that the user did not ask for. No answer says anything about them.
+pub(super) fn left_out(old: &Class, new: &Class, options: &Options) -> usize {
+    let keys: BTreeSet<&Key> = old.entries.keys().chain(new.entries.keys()).collect();
+    keys.into_iter().filter(|key| key.kind == "external" && !wanted(key, options)).count()
 }
 
 /// The rows of the report for two classes, in the order of kind and name.
@@ -305,7 +328,22 @@ pub(super) fn entry_points(
         Some(Pair { key: key.clone(), old, new })
     };
     let pairs: Vec<Pair> = keys.iter().filter_map(pair).collect();
-    let mut answers = proofs(old, new, &pairs, options)?;
+    let mut answers = proofs(old, new, &pairs, false, options)?;
+    if options.ignore_reads {
+        let open = |pair: &&Pair| answers.get(&pair.key).is_some_and(|row| !settled(row));
+        let open: Vec<Pair> = pairs.iter().filter(open).cloned().collect();
+        // With the weaker proof, `obstacle` is what stopped the stronger one. Without a proof it is what
+        // stopped the weaker one, because the user knows about the reads.
+        for (key, row) in proofs(old, new, &open, true, options)? {
+            let Some(answer) = answers.get_mut(&key) else { continue };
+            if settled(&row) {
+                answer["result"] = row["result"].clone();
+                answer["basis"] = row["basis"].clone();
+            } else {
+                *answer = row;
+            }
+        }
+    }
     if !options.no_search {
         differences(old, new, &pairs, scratch, options, &mut answers)?;
     }
@@ -367,6 +405,7 @@ fn label(row: &mut Value, new: &Class, old: &Class, key: &Key) {
     row["kind"] = json!(key.kind);
     row["selector"] = json!(key.selector);
     row["name"] = json!(name(new, old, key));
+    row["calls_out"] = json!(new.calls_out(key) || old.calls_out(key));
     // Somebody who reads the class file sees this name.
     row["false_name"] = json!(new.false_name(key).or_else(|| old.false_name(key)));
 }

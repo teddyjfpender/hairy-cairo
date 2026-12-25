@@ -6,7 +6,8 @@ import HairyCairoChecker.Same.Renumber
 `Prepared.accepts` checks a set of statements that has the first statement of a function and everything that it can
 lead to. The set comes from `search`, which is not trusted. `asks_sound` and `never_asks` say what an accepted
 set means: each request of each run comes from a system call in the set. They are about the Sierra program as it was
-read, on values, with the declarations as `Same/Meaning.lean` describes them. They say nothing about CASM, and
+read, on values, with the declarations as `Same/Meaning.lean` describes them, where a read is a system call like
+all others (`Reads.calls`). They say nothing about CASM, and
 nothing about what another contract does when it is called.
 
 A function that can reach a libfunc without a meaning is refused. In the model a run would stop there, and nothing
@@ -33,9 +34,9 @@ structure Prepared (p : Sierra) where
   /-- They are right. -/
   right : merge p p = .ok merged
   /-- What each of them does. -/
-  table : Array (Option HairyCairoSpec.Same.Decl) := merged.table.terms.map describe
+  table : Array (Option HairyCairoSpec.Same.Decl) := merged.table.terms.map (describe .calls)
   /-- It is that. -/
-  tabled : table = merged.table.terms.map describe := by rfl
+  tabled : table = merged.table.terms.map (describe .calls) := by rfl
   /-- The statements. -/
   code : Listing := Matching.listing p
   /-- They are those of the program. -/
@@ -53,7 +54,7 @@ variable {p : Sierra}
 def Prepared.does (x : Prepared p) (lib : Nat) : Option HairyCairoSpec.Same.Decl :=
   (x.table[x.merged.lib x.merged.old lib]?).join
 
-theorem Prepared.does_eq (x : Prepared p) (lib : Nat) : x.does lib = spelled p lib >>= describe := by
+theorem Prepared.does_eq (x : Prepared p) (lib : Nat) : x.does lib = spelled p lib >>= describe .calls := by
   rw [(merge_sound x.right lib).1]
   simp only [does, x.tabled, Array.getElem?_map, Merged.name]
   cases x.merged.table.terms[x.merged.lib x.merged.old lib]? <;> rfl
@@ -78,14 +79,14 @@ def Prepared.accepts (x : Prepared p) (f : SFunc) (inside : Array Bool) (names :
     (List.range x.code.rows.size).all fun i => inside[i]? != some true || (x.code.rows[i]?).all (x.fine names)
 
 private theorem asks_syscall {w : World} {name : Nat → Option Term} {lib request reply}
-    (h : w.model name lib = some (.ask request reply)) :
-    ∃ t widths, name lib = some t ∧ describe t = some (.syscall widths) ∧ request = w.request t := by
+    (h : w.model .calls name lib = some (.ask request reply)) :
+    ∃ t widths, name lib = some t ∧ describe .calls t = some (.syscall widths) ∧ request = w.request t := by
   unfold World.model HairyCairoSpec.Same.model at h
   cases ht : name lib with
   | none => simp [ht] at h
   | some t =>
     simp only [ht, Option.bind_eq_bind, Option.bind_some, classify] at h
-    cases hd : describe t with
+    cases hd : describe .calls t with
     | none => simp [hd] at h
     | some d =>
       cases d with
@@ -95,7 +96,7 @@ private theorem asks_syscall {w : World} {name : Nat → Option Term} {lib reque
           HairyCairoSpec.Improve.Act.ask.injEq] at h
         rw [← h.1]
         simp only [World.through, ht, Option.getD_some]
-      | sure k f => cases f <;> simp [hd, numbered] at h
+      | sure k f h' => cases f <;> simp [hd, numbered] at h
       | _ => simp [hd, numbered] at h
 
 /-- **Every request comes from a listed system call.** For all arguments and hosts, at all prices and budgets, for honest and
@@ -104,7 +105,7 @@ system call in `names`. -/
 theorem asks_sound (x : Prepared p) {f : SFunc} {inside : Array Bool} {names : List String}
     (ok : x.accepts f inside names = true) {w : World} {selector : String → Felt} (named : Named w selector)
     {decode : List Val → Ending} {m : Mode} {host price args gas seen}
-    (run : Shows ((entry w p f).lts decode m host price) ((entry w p f).init args gas) seen)
+    (run : Shows ((entry .calls w p f).lts decode m host price) ((entry .calls w p f).init args gas) seen)
     {q : Request} {r : Reply} (asks : .ask q r ∈ seen.1) : ∃ g ∈ names, q.selector = selector g := by
   simp only [Prepared.accepts, Bool.and_eq_true, beq_iff_eq, x.codes] at ok
   obtain ⟨⟨start, shut⟩, fine⟩ := ok
@@ -131,7 +132,7 @@ theorem never_asks (x : Prepared p) {f : SFunc} {inside : Array Bool} {names : L
     (ok : x.accepts f inside names = true) {w : World} {selector : String → Felt} (named : Named w selector)
     {absent : String} (other : ∀ g ∈ names, selector g ≠ selector absent)
     {decode : List Val → Ending} {m : Mode} {host price args gas seen}
-    (run : Shows ((entry w p f).lts decode m host price) ((entry w p f).init args gas) seen)
+    (run : Shows ((entry .calls w p f).lts decode m host price) ((entry .calls w p f).init args gas) seen)
     {q : Request} {r : Reply} (asks : .ask q r ∈ seen.1) : q.selector ≠ selector absent := by
   obtain ⟨g, hg, eq⟩ := asks_sound x ok named run asks
   exact eq ▸ other g hg
@@ -169,7 +170,7 @@ def report (p : Sierra) (functions : List Nat) : Except String (Bool × Json) :=
   let mut all := true
   let mut rows := #[]
   for k in functions do
-    let some f := p.funcs[k]? | throw s!"OBL-EFFECTS: the program has no function {k}"
+    let some f := p.funcs[k]? | throw s!"the program has no function {k}"
     let inside := search x.code f.entry
     let (names, stop) := x.found inside
     if x.accepts f inside names then

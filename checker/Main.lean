@@ -56,11 +56,13 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check sierra-same <old.sierra.json> <new.sierra.json> <i>:<j>...`: compare function `i` of the
   first program with function `j` of the second one. `same` is proved (`Same.same_sound`): the same
   system calls, replies, ending and data, apart from gas. The exit code is 0 if all are the same, 2
-  if one is not decided and 3 on an error.
+  if one is not decided and 3 on an error. With the word `steady-reads` after the pairs, storage reads
+  and questions for the execution info are no part of the comparison, under a premise that the answer
+  names. The answer is `same apart from reads` then.
 * `hc-check sierra-effects <program.sierra.json> <i>...`: the system calls that function `i` can make. That it makes no
   other one is proved (`Effects.never_asks`). The exit code is 0 if all functions have an answer, 2 if one has
   none and 3 on an error.
-* `hc-check sierra-declarations <program.sierra.json>`: what `sierra-same` takes each libfunc to do.
+* `hc-check sierra-declarations <program.sierra.json> [steady-reads]`: what `sierra-same` takes each libfunc to do.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -1100,14 +1102,15 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
 private def checkSame (old new : String) (pairs : List String) : IO UInt32 := do
   try
     let full := pairs.contains "explain"
-    let some pairs := (pairs.filter (· != "explain")).mapM fun s => match (s.splitOn ":").map String.toNat? with
+    let reads : Same.Reads := if pairs.contains "steady-reads" then .steady else .calls
+    let some pairs := (pairs.filter fun s => s != "explain" && s != "steady-reads").mapM fun s => match (s.splitOn ":").map String.toNat? with
         | [some i, some j] => some (i, j)
         | _ => none
       | throw (IO.userError "expected pairs of positions such as 3:4")
     let oj ← readJson old
     let nj ← readJson new
     let result : Except String (Bool × Json) := do
-      Same.report (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs full
+      Same.report reads (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs full
     match result with
     | .ok (all, j) => IO.println j.compress; return if all then 0 else 2
     | .error reason => IO.eprintln reason; return 3
@@ -1286,9 +1289,9 @@ def main (args : List String) : IO UInt32 := do
         | hc-check optimization <cert> [--costs <source-costs> <result-costs>] \
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
         | hc-check sierra-meanings <sierra> \
-        | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... \
+        | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... [explain] [steady-reads] \
         | hc-check sierra-effects <sierra> <position>... \
-        | hc-check sierra-declarations <sierra> \
+        | hc-check sierra-declarations <sierra> [steady-reads] \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
@@ -1388,8 +1391,9 @@ def main (args : List String) : IO UInt32 := do
     | ["sierra-meanings", sierra] => showMeanings sierra
     | "sierra-same" :: old :: new :: pairs => checkSame old new pairs
     | "sierra-effects" :: program :: functions => checkEffects program functions
-    | ["sierra-declarations", path] =>
-      IO.println (Same.declarations (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
+    | "sierra-declarations" :: path :: words =>
+      let reads : Same.Reads := if words = ["steady-reads"] then .steady else .calls
+      IO.println (Same.declarations reads (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
       return 0
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>

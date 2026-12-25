@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 
 use crate::problem::{Code, Problem};
 use crate::scratch::Scratch;
-use crate::{process, tool};
+use crate::{process, process::word, tool};
 
 /// A build that takes longer is a fault.
 const PATIENCE: Duration = Duration::from_secs(1800);
@@ -38,11 +38,15 @@ pub(crate) struct Stale {
     allow_stale: bool,
 }
 
-/// Where Scarb wrote a file: `<root>/target/<profile>/<name>`. A copy in another directory was made on
-/// purpose, for example to compare with it, so nobody expects the source as it is now in it.
+/// Where Scarb wrote a file: `<output>/<profile>/<name>`. The output directory is `target` next to the
+/// manifest, or one below it that the user chose, for example with `SCARB_TARGET_DIR`. Scarb leaves a tag
+/// there. A copy in another directory was made on purpose, for example to compare with it, so nobody
+/// expects the source as it is now in it.
 struct Place {
     root: PathBuf,
     output: PathBuf,
+    /// The directory is `target`. Another one with a tag can also be a copy of the whole directory.
+    usual: bool,
     profile: String,
     name: PathBuf,
     /// Only a build for tests makes this file.
@@ -54,16 +58,43 @@ impl Place {
         let file = file.canonicalize().ok()?;
         let directory = file.parent()?;
         let output = directory.parent()?;
-        let root = output.parent()?;
-        let made = output.file_name() == Some(OsStr::new("target"));
-        (made && root.join("Scarb.toml").is_file()).then(|| Self {
+        let project = |root: &&Path| root.join("Scarb.toml").is_file();
+        let usual = output.file_name() == Some(OsStr::new("target"));
+        let root = match output.parent().filter(|_| usual).filter(project) {
+            Some(root) => root,
+            None if tagged(output) => output.ancestors().skip(1).find(project)?,
+            None => return None,
+        };
+        Some(Self {
             root: root.to_path_buf(),
             output: output.to_path_buf(),
+            usual,
             profile: directory.file_name().and_then(OsStr::to_str).unwrap_or("dev").to_owned(),
             name: file.file_name().map(PathBuf::from).unwrap_or_default(),
             test: file.file_name().is_some_and(|name| name.to_string_lossy().contains(".test.")),
         })
     }
+
+    /// The command that makes this file again. Without the profile and the directory, Scarb would write
+    /// another file, and this one would stay old.
+    fn build(&self) -> String {
+        let mut command = String::new();
+        if !self.usual {
+            let output = self.output.display().to_string();
+            command = format!("SCARB_TARGET_DIR={} ", word(&output));
+        }
+        command += "scarb ";
+        if self.profile != "dev" {
+            command = format!("{command}--profile {} ", word(&self.profile));
+        }
+        command + if self.test { "build --test" } else { "build" }
+    }
+}
+
+/// Did Scarb make this directory for its output?
+fn tagged(output: &Path) -> bool {
+    fs::read_to_string(output.join("CACHEDIR.TAG"))
+        .is_ok_and(|tag| tag.contains("created by scarb"))
 }
 
 fn changed(path: &Path) -> Option<SystemTime> {
@@ -203,12 +234,24 @@ impl Check {
     /// Refuse a file that no longer belongs to its source. The answer is for the report: whether the
     /// file is `current` or that is `unknown`, how that is known, and which source files are newer.
     pub(crate) fn file(&mut self, file: &Path) -> Result<Value> {
-        let Some(place) = Place::of(file) else {
-            return Ok(json!({
-                "result": "unknown", "newer": [],
-                "reason": "the file is not in the target directory of a Scarb project",
-            }));
-        };
+        Place::of(file).map_or_else(
+            || Ok(unknown("the file is not in the target directory of a Scarb project")),
+            |place| self.compare(file, &place),
+        )
+    }
+
+    /// The same for the old version in a comparison. It is not refused if it can be a copy that was kept
+    /// for this.
+    pub(crate) fn old(&mut self, file: &Path) -> Result<Value> {
+        match Place::of(file) {
+            Some(place) if !place.usual => Ok(unknown(
+                "the directory of the file is not named target, so the file can be a copy that was kept",
+            )),
+            _ => self.file(file),
+        }
+    }
+
+    fn compare(&mut self, file: &Path, place: &Place) -> Result<Value> {
         let since = changed(file).with_context(|| format!("reading {}", file.display()))?;
         let newer: Vec<String> = newer(&place.root, &place.output, since)
             .iter()
@@ -229,9 +272,9 @@ impl Check {
         let made = match self.builds.entry((place.root.clone(), place.profile.clone(), place.test))
         {
             Entry::Occupied(made) => made.into_mut(),
-            Entry::Vacant(free) => free.insert(Build::new(&place)?),
+            Entry::Vacant(free) => free.insert(Build::new(place)?),
         };
-        let Some(why) = made.differs(&place, &bytes) else {
+        let Some(why) = made.differs(place, &bytes) else {
             return Ok(json!({
                 "result": "current", "newer": newer,
                 "reason": "scarb build makes the same class of the source as it is now",
@@ -246,11 +289,26 @@ impl Check {
         let next = format!(
             "run `{}` in {} and then this command again. To use the old file on purpose, \
              add --allow-stale",
-            if place.test { "scarb build --test" } else { "scarb build" },
+            place.build(),
             place.root.display()
         );
         Err(Problem::new(Code::StaleClass, reason, next).into())
     }
+}
+
+/// Nothing connects the file with a source.
+fn unknown(reason: &str) -> Value {
+    json!({ "result": "unknown", "newer": [], "reason": reason })
+}
+
+/// The line for a text report about a file that should be the source as it is now, if nothing shows that
+/// it is.
+pub(crate) fn unproved(file: &str, check: &Value) -> Option<String> {
+    let reason = check["reason"].as_str()?;
+    warning(file, check).or_else(|| {
+        (check["result"] == "unknown")
+            .then(|| format!("nothing shows that {file} is your source as it is now: {reason}"))
+    })
 }
 
 /// The line for a text report about a file that `--allow-stale` let through.
@@ -322,10 +380,49 @@ mod tests {
         let loose = scratch.path("loose/a/b/x.contract_class.json");
         let check = Check::new(&Stale::default()).file(&loose)?;
         assert_eq!(check["result"], "unknown");
+        // The next step makes the file again that was read, and not one of another profile.
+        for (file, command) in [
+            ("dev/app_C.contract_class.json", "scarb build"),
+            ("release/app_C.contract_class.json", "scarb --profile release build"),
+            ("dev/app_C.test.contract_class.json", "scarb build --test"),
+        ] {
+            let file = root.join("target").join(file);
+            write(&file, "{}", 60)?;
+            assert_eq!(Place::of(&file).context("the place")?.build(), command);
+        }
         // Neither has a copy that was kept to compare with.
         let kept = root.join("before/dev/app_C.contract_class.json");
         write(&kept, "{}", 60)?;
         assert_eq!(Check::new(&Stale::default()).file(&kept)?["result"], "unknown");
+        Ok(())
+    }
+
+    #[test]
+    fn a_chosen_output_directory_belongs_to_its_project() -> Result<()> {
+        let scratch = Scratch::new(&std::env::temp_dir())?;
+        let root = scratch.path("app");
+        write(&root.join("Scarb.toml"), "[package]\n", 90)?;
+        write(&root.join("src/lib.cairo"), "", 30)?;
+        for output in ["out", "build/cairo"] {
+            let class = root.join(output).join("dev/app_C.contract_class.json");
+            write(&class, "{}", 60)?;
+            // Without the tag of Scarb it is a copy.
+            assert!(Place::of(&class).is_none());
+            let tag = "# This file is a cache directory tag created by scarb.\n";
+            write(&root.join(output).join("CACHEDIR.TAG"), tag, 60)?;
+            let place = Place::of(&class).context("the place")?;
+            assert_eq!(place.root, root.canonicalize()?);
+            assert_eq!((place.usual, place.profile.as_str()), (false, "dev"));
+            let output = place.output.display();
+            assert_eq!(place.build(), format!("SCARB_TARGET_DIR={output} scarb build"));
+            let built = changed(&class).context("a time")?;
+            assert_eq!(newer(&place.root, &place.output, built).len(), 1);
+            // The old version of a comparison can be a copy of the whole directory.
+            let old = Check::new(&Stale::default()).old(&class)?;
+            assert_eq!((&old["result"], &old["newer"]), (&json!("unknown"), &json!([])));
+            assert!(unproved("x.json", &old).is_some());
+            assert!(warning("x.json", &old).is_none());
+        }
         Ok(())
     }
 

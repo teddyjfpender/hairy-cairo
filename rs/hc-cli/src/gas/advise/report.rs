@@ -136,14 +136,18 @@ impl Advised<'_> {
         if verdict == Verdict::Finding {
             return Some(crate::gas::report::FAILED.into());
         }
-        let apply = "run the tests, compare with `hc gas diff`, and ask again";
+        // A new build and test run replace the class and the traces, so without a copy nothing is left to compare.
+        // The tests alone do not renew the class file.
+        let keep = "keep a copy of the project";
+        let apply = "run `scarb build` and the tests, compare the gas with `hc gas diff` and the behaviour of the class files \
+                     with `hc same --ignore-reads`, and ask again";
         if self.together.is_some() {
             Some(self.patches.as_ref().map_or_else(
-                || format!("write the patches with --patches DIR, apply DIR/{TOGETHER} with `git apply`, {apply}"),
-                |directory| format!("apply {} with `git apply`, {apply}", directory.join(TOGETHER).display()),
+                || format!("{keep}, write the patches with --patches DIR, apply DIR/{TOGETHER} with `git apply`, {apply}"),
+                |directory| format!("{keep}, apply {} with `git apply`, {apply}", directory.join(TOGETHER).display()),
             ))
         } else if self.good.iter().any(|one| one.suggestion.safety != Safety::Layout) {
-            Some(format!("apply the `patch` of the suggestion with `git apply`, {apply}"))
+            Some(format!("{keep}, apply the `patch` of the suggestion with `git apply`, {apply}"))
         } else if !self.good.is_empty() {
             Some("use the patch only if no deployed contract has data in the old layout".into())
         } else if !self.skipped.is_empty() {
@@ -227,13 +231,15 @@ impl Advised<'_> {
             "format": FORMAT, "result": verdict.name(), "basis": basis(),
             "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
             "profiles": self.project.profiles(),
+            "classes": crate::gas::report::classes(self.project, self.costs.calls),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
             "next": self.next(verdict), "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
             "failed_tests": crate::gas::report::failed_tests(self.project),
-            "untraced": crate::gas::report::untraced(self.project), "warnings": self.project.warnings,
+            "untraced": crate::gas::report::untraced(self.project),
+            "fuzz_tests": self.project.fuzzed, "warnings": self.project.warnings,
         })
     }
 
@@ -470,6 +476,9 @@ pub(super) fn text(report: &Value) -> String {
     }
     for row in list(&report["untraced"]) {
         let _ = writeln!(out, "unknown: test {}: {}", word(&row["test"]), word(&row["reason"]));
+    }
+    if let Some(line) = crate::gas::report::not_measured(report) {
+        let _ = writeln!(out, "{line}");
     }
     for file in list(&report["broken_files"]) {
         let _ = writeln!(out, "unknown: {}: the parser reports an error", word(file));

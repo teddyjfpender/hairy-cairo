@@ -162,7 +162,8 @@ fn summary(rows: &[Value]) -> &'static str {
 fn class(name: &str, file: &Path, only: &[String], view: View) -> Result<Value> {
     let class = Class::read(file)?;
     let abi = &class.seen["abi"];
-    let words = Words::of(abi, class.program.type_names(), &fresh::sources(file));
+    let words =
+        Words::of([abi], class.program.type_names(), &fresh::sources(file).into_iter().collect());
     let known = names::interface(abi);
     let titled = |(key, function): (&Key, &usize)| {
         let title = known.get(&key.selector).cloned();

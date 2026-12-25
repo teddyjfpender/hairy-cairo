@@ -386,7 +386,7 @@ mod tests {
 
     fn words() -> Words {
         let abi = json!([{ "name": "shares" }, { "name": "owner" }, { "name": "limit" }]);
-        Words::of(&abi, std::iter::empty(), &[])
+        Words::of([&abi], std::iter::empty(), &BTreeSet::new())
     }
 
     fn hash(name: &str) -> Val {

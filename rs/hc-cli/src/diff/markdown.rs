@@ -38,7 +38,12 @@ fn class(out: &mut String, class: &Value) {
         *out += &table(&["Entry points", "Sierra", "What"], &rows);
         out.push('\n');
     }
-    let abi = &class["abi"];
+    abi(out, &class["abi"]);
+    let _ = writeln!(out, "{}.\n", plain(&size(&class["size"])));
+}
+
+/// What changed in an ABI.
+pub(crate) fn abi(out: &mut String, abi: &Value) {
     match text_of(&abi["result"]) {
         "changed" => {
             let _ = writeln!(out, "ABI, for users of the old one: {}.\n", effects(abi));
@@ -72,7 +77,6 @@ fn class(out: &mut String, class: &Value) {
         *out += &table(&["ABI", "For old users", "What"], &rows);
         out.push('\n');
     }
-    let _ = writeln!(out, "{}.\n", plain(&size(&class["size"])));
 }
 
 pub(super) fn markdown(report: &Value) -> String {

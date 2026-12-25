@@ -23,14 +23,20 @@ pub(crate) enum Code {
     StaleClass,
     /// The source changed after the tests ran, so their traces belong to another program.
     StaleTraces,
+    /// No test run is saved, or the saved one is not whole.
+    MissingTraces,
     /// The class has no entry point with this name.
     UnknownEntryPoint,
+    /// No test has a name with this text in it.
+    UnknownTest,
     /// The report has no parameter with this name.
     UnknownParameter,
     /// A bundle was made from another source or with other options.
     OtherInput,
     /// The project of the user does not build.
     BuildFailed,
+    /// Starknet Foundry ran no test, or stopped before the last one, and the source is not to blame.
+    FoundryFailed,
     /// A check of `hc certify` crashed, ran out of time, or gave an answer that does not fit.
     CheckFailed,
     /// A program that this command starts is not there.
@@ -49,10 +55,13 @@ impl Code {
             Self::Usage => "usage",
             Self::StaleClass => "stale-class",
             Self::StaleTraces => "stale-traces",
+            Self::MissingTraces => "missing-traces",
             Self::UnknownEntryPoint => "unknown-entry-point",
+            Self::UnknownTest => "unknown-test",
             Self::UnknownParameter => "unknown-parameter",
             Self::OtherInput => "other-input",
             Self::BuildFailed => "build-failed",
+            Self::FoundryFailed => "foundry-failed",
             Self::CheckFailed => "check-failed",
             Self::MissingProgram => "missing-program",
             Self::Refused => "refused",
@@ -87,12 +96,26 @@ impl std::error::Error for Problem {}
 /// The context that says that a program could not be started begins like this.
 const START: &str = "cannot run ";
 const INSTALL: &str = "install all programs of hairy-cairo in one directory with `make install`";
+/// Programs of others, by the variable in the message, with the step that gets them.
+const OTHERS: [(&str, &str); 2] = [
+    (
+        "SNFORGE",
+        "install Starknet Foundry 0.53.0 or newer, or set SNFORGE to the path of its snforge",
+    ),
+    ("HC_SCARB", "install Scarb, or set HC_SCARB to the path of scarb"),
+];
+
+/// How to get the program that this message says is not there.
+fn install(message: &str) -> &'static str {
+    let other = OTHERS.iter().find(|(name, _)| message.contains(&format!("(set {name})")));
+    other.map_or(INSTALL, |(_, step)| step)
+}
 
 /// The code and the next step for a failed check of `hc certify`, of which only the text is left.
 pub(crate) fn check(reasons: &[String]) -> (Code, &'static str) {
     let has = |text: &str| reasons.iter().any(|reason| reason.contains(text));
-    if has(START) {
-        (Code::MissingProgram, INSTALL)
+    if let Some(reason) = reasons.iter().find(|reason| reason.contains(START)) {
+        (Code::MissingProgram, install(reason))
     } else if has(process::LATE) {
         (Code::CheckFailed, "give more time with --timeout SECONDS")
     } else {
@@ -110,8 +133,9 @@ pub(crate) fn code(error: &Error) -> (Code, Option<String>) {
     }
     let missing = error.downcast_ref::<std::io::Error>().map(std::io::Error::kind)
         == Some(ErrorKind::NotFound);
-    if missing && error.chain().any(|cause| cause.to_string().starts_with(START)) {
-        return (Code::MissingProgram, Some(INSTALL.into()));
+    let program = error.chain().map(ToString::to_string).find(|cause| cause.starts_with(START));
+    if let Some(program) = program.filter(|_| missing) {
+        return (Code::MissingProgram, Some(install(&program).into()));
     }
     (Code::Other, None)
 }
@@ -194,7 +218,15 @@ mod tests {
     fn a_program_that_is_not_there_is_not_a_missing_file() {
         let gone = || Err::<(), _>(std::io::Error::from(ErrorKind::NotFound));
         let program = gone().context("cannot run hc-check (set HC_CHECK)").expect_err("gone");
-        assert_eq!(code(&program).0, Code::MissingProgram);
+        assert_eq!(code(&program), (Code::MissingProgram, Some(INSTALL.into())));
+        // Our own installation has no Foundry.
+        let program = gone().context("cannot run snforge (set SNFORGE)").expect_err("gone");
+        let (word, next) = code(&program);
+        assert!(
+            word == Code::MissingProgram && next.is_some_and(|n| n.contains("Starknet Foundry"))
+        );
+        let reasons = ["cannot run /x/scarb (set HC_SCARB): no such file".to_owned()];
+        assert!(check(&reasons).1.contains("install Scarb"));
         let file = gone().context("reading a.json").expect_err("gone");
         assert_eq!(code(&file).0, Code::Other);
     }

@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::names;
 
 /// The largest distance between the first felt of a value in storage and another one.
-const WIDTH: u32 = 255;
+pub(crate) const WIDTH: u32 = 255;
 /// Longer words are data and no names.
 const LONGEST: usize = 256;
 
@@ -46,16 +46,18 @@ impl Words {
     }
 
     /// The words of an ABI, of names in the debug data, and of source files on this computer.
-    pub(crate) fn of<'a>(
-        abi: &Value,
+    pub(crate) fn of<'a, const N: usize>(
+        abis: [&Value; N],
         labels: impl Iterator<Item = &'a str>,
-        files: &[PathBuf],
+        files: &BTreeSet<PathBuf>,
     ) -> Self {
         let labels: Vec<&str> = labels.collect();
         let texts: Vec<String> =
             files.iter().filter_map(|file| std::fs::read_to_string(file).ok()).collect();
         let mut words = BTreeSet::new();
-        named(abi, &mut words);
+        for abi in abis {
+            named(abi, &mut words);
+        }
         words.extend(labels.iter().flat_map(|label| identifiers(label)));
         words.extend(texts.iter().flat_map(|text| identifiers(text)));
         Self::new(words)
@@ -84,7 +86,7 @@ mod tests {
     fn only_a_word_with_the_right_hash_is_a_name() {
         let abi =
             json!([{ "type": "struct", "name": "a::Entry", "members": [{ "name": "owner" }] }]);
-        let words = Words::of(&abi, ["a::b::<c>::total_2"].into_iter(), &[]);
+        let words = Words::of([&abi], ["a::b::<c>::total_2"].into_iter(), &BTreeSet::new());
         let hash = |name: &str| {
             let hash = names::selector(name);
             BigUint::parse_bytes(&hash.as_bytes()[2..], 16).expect("a hash")
