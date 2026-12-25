@@ -286,7 +286,7 @@ impl Here<'_> {
     }
 
     /// The new form needs other traits in scope.
-    fn imports(&self, forms: &[Form]) -> Option<Edit> {
+    pub(super) fn imports(&self, forms: &[Form]) -> Option<Edit> {
         let mut needed = BTreeSet::new();
         for form in forms {
             match form {

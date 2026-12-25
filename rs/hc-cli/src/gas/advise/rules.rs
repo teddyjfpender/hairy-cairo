@@ -386,7 +386,7 @@ fn layout(types: &Types, found: &Struct) -> Option<Layout> {
 }
 
 /// Slots of a type that `derive(starknet::Store)` lays out.
-fn size(types: &Types, ty: &str, depth: usize) -> Option<i64> {
+pub(super) fn size(types: &Types, ty: &str, depth: usize) -> Option<i64> {
     let name = ty.rsplit("::").next().unwrap_or(ty);
     match name {
         "felt252" | "ContractAddress" | "ClassHash" | "EthAddress" | "bytes31" => return Some(1),
@@ -400,7 +400,7 @@ fn size(types: &Types, ty: &str, depth: usize) -> Option<i64> {
     members.try_fold(0, |sum, size| Some(sum + size?)).filter(|_| derived)
 }
 
-fn is_store(derive: &str) -> bool {
+pub(super) fn is_store(derive: &str) -> bool {
     matches!(derive, "Store" | "starknet::Store" | "starknet::storage_access::Store")
 }
 

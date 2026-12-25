@@ -40,6 +40,8 @@ SUGGESTED = sorted([
     ("repeated-read", "good_two_reads"), ("repeated-read", "good_core"),
     ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
     ("repeated-address", "wide_values"), ("repeated-address", "small_values"),
+    ("unused-members", "good_order"), ("unused-members", "good_member"),
+    ("unused-members", "good_direct_member"),
 ])
 
 # The text of the line that must be refused, and the reason.

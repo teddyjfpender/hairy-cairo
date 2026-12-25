@@ -33,7 +33,9 @@ The comparison after `measured` is with whole tests. A test that calls functions
 its own code saves gas there too, which the estimate does not have. A fuzz test has no single gas number, so it only
 counts as passed or failed. In published projects, estimates
 for storage and system calls were near the measurement. Estimates for `repeated-address` were up to
-a third too low, because the edit also saves the work around the hash.
+a third too low, because the edit also saves the work around the hash. It can be too high as well: for two calls of a function
+that reads and then writes a whole struct in a map, 8 500 gas were estimated and 6 240 measured. Use `--measure` before
+you repeat a number.
 
 `--measure` builds the project and runs all its tests once for each suggestion shown, and once for all
 together. Use `--test` and `--limit` for a large project. With `--run` or `--measure`, `--test` also says which tests
@@ -66,7 +68,9 @@ hc same old.contract_class.json target/dev/shop_Shop.contract_class.json
 ```
 
 It proves that an entry point is the same, or runs both versions with many inputs to find a difference. A patch that
-removes a read can end in `not decided`, which says nothing about the behaviour.
+removes a read can end in `not decided`, which says nothing about the behaviour. With `--ignore-reads` the command
+can prove [a weaker claim](same.md#a-version-that-reads-less) for `repeated-read`, `read-in-loop` and `repeated-info`. A
+patch for `unused-members` stays `not decided`, because the old code also checks the members that it does not use.
 
 ## What it finds
 
@@ -74,6 +78,7 @@ removes a read can end in `not decided`, which says nothing about the behaviour.
 | --- | --- | --- | --- |
 | `repeated-read` | Use the value that was read or written before | Nothing in between can change it | A write to a variable with the same name, a call of another contract, or code that is not known comes in between. The value cannot be copied. It was written, and its type has its own form in storage. |
 | `read-in-loop` | Read before the loop | Nothing in the loop can change it. A loop that runs zero times pays for one read more. | As above, for the whole loop |
+| `unused-members` | Read only the members of a stored struct that the function uses | The other members hold values of their types, as the code of the contract writes them. If one does not, only the old code panics. | The function uses the whole struct, for example as an argument, or the type has its own form in storage |
 | `repeated-call` | Keep the result of a function that only reads | As for `repeated-read`, for all that the function reads | The function can write or call another contract |
 | `repeated-address` | Keep the storage path of a map entry | The key does not change | A variable in the key gets a new value |
 | `repeated-info` | Ask for the caller, the block or the time once | Always, within one call | |
