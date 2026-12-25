@@ -17,6 +17,8 @@ Both commands read what Foundry saves. They run no tests of their own and never 
 ## Prepare a package
 
 1. [Install hairy-cairo](guide/install.md). You also need Starknet Foundry 0.53.0 or newer.
+   A new Foundry refuses an old Scarb. For example, Foundry 0.62.1 needs Scarb 2.13.1. For a project with an older Scarb, take
+   an older Foundry and set `SNFORGE` to its program. Foundry 0.55.0 takes Scarb 2.11.4 with the package `snforge_std_deprecated`.
 2. Let the compiler write source places into the test classes. Add this to `Scarb.toml`, at the
    root of the workspace:
 
@@ -146,7 +148,8 @@ too, because a user pays for a call that fails. `--max-increase panics=20%` give
 panic in both versions.
 
 `--report gas.json --markdown gas.md` writes the JSON report and a short table for the pull request next to the
-text. If the command ends with an error, both files have the error.
+text. If the command ends with an error, both files have the error. A test that fails has no gas, so the table cannot show it. Its
+name is above the table, and the title counts it.
 
 The two versions must be two directories. Calls are matched by test, contract, entry point and
 position. New and removed calls are listed and not compared. If a test makes another number of
