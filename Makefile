@@ -334,9 +334,10 @@ check-operations: rs hs lean
 	$(PYTHON) tools/test_operation_workbench.py --hc $(HC) --hc-hs "$(HC_HS)" --hc-oracle $(HC_ORACLE) \
 	  --lean spec $(OPERATION_ARGS)
 
-## check-rules: the optimization lab `hc rule` on a good, a wrong, a dearer and two unproved rules
+## check-rules: the optimization lab `hc rule` on good, wrong, dearer and unproved rules, and Lean's proofs of some
 check-rules: rs lean
-	$(PYTHON) tools/test_optimization_lab.py --hc $(HC) --hc-oracle $(HC_ORACLE) --hc-check $(HC_CHECK)
+	$(PYTHON) tools/test_optimization_lab.py --hc $(HC) --hc-oracle $(HC_ORACLE) --hc-check $(HC_CHECK) \
+	  --lean spec
 
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
@@ -362,6 +363,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/test_gas.py $(HC_ORACLE) $(HC)
 	$(PYTHON) tools/test_advise.py $(HC_ORACLE) $(HC)
+	$(PYTHON) tools/gen_core_pure.py $(HC_ORACLE) --check
 	$(PYTHON) tools/test_bound.py $(HC_ORACLE) $(HC) $(HC_CHECK)
 	$(PYTHON) tools/check_lir.py --hs $(HC_HS) --checker $(HC_CHECK) --oracle $(HC_ORACLE) --target-cairo 2.22.0 --suite corpus
 	$(PYTHON) tools/check_lir_chain.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --report $(SCRATCH)/lir-chain.json

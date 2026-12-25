@@ -93,6 +93,13 @@ fn kept(dir: &Path) -> Result<Vec<Code>> {
     units.iter().enumerate().map(|(n, unit)| read(n, unit)).collect()
 }
 
+/// The error for a program that does not compile. If only our front end does not know a part of it,
+/// the answer is unknown, with exit code 3.
+pub(crate) fn refused(reason: String, next: Option<String>, unsupported: bool) -> anyhow::Error {
+    let code = if unsupported { problem::Code::Unsupported } else { problem::Code::BuildFailed };
+    problem::Problem { code, reason, next }.into()
+}
+
 fn choose(mut codes: Vec<Code>, wanted: Option<&str>) -> Result<Code> {
     if let Some(wanted) = wanted {
         let fits = |code: &Code| code.name == wanted || code.name.split('.').next() == Some(wanted);

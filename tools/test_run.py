@@ -208,6 +208,15 @@ def choices(t: Tests, source: Path) -> None:
     t.refuse(broken, text=f"{broken}:1:20")
     answer = t.error(broken)
     require(answer["code"] == "build-failed" and "official compiler" in answer["next"], f"a refused program: {answer}")
+    # A part of Cairo that our front end does not know is no fault of the program.
+    unknown = t.work / "unknown.cairo"
+    unknown.write_text('fn main() { println!("{:?}", (1_u8, 2_u8)); }\n')
+    done = t.call("run", unknown)
+    require(done.returncode == 3 and done.stderr.startswith("unknown: ") and "code: unsupported" in done.stderr
+            and "can still be right" in done.stderr, f"an unsupported program: {done}")
+    empty = t.work / "empty.cairo"
+    empty.write_text("fn f<T, +Drop<T>>(x: T) {}\n")
+    t.refuse(empty, text="There is nothing to compile")
     require(t.error(source, "--entry", "missing")["code"] == "other", "an unknown function")
     # An option after the path or after the values is an option, and no value of the function.
     for args in (("--entries", "x"), ("--entry", "small", "-1", "--entries", "x")):

@@ -1,5 +1,6 @@
 import HairyCairoSpec.Improve.Alike
 import HairyCairoSpec.Improve.Laws
+import HairyCairoSpec.Improve.Rules
 
 /-!
 # Test data for the improvement checker
@@ -53,7 +54,7 @@ private def graph (gain : Lead) : Array Node := #[
   node 4 4 [2, 3] [2, 3] .ret []]
 
 private def verdict (new : Listing) (k r k' r' : Nat) (gain : Int) : Bool :=
-  accepts decl (program 2 false) new (tariff k r) (tariff k' r') Laws.library #[] (graph [gain]) 8 [0]
+  accepts [] decl (program 2 false) new (tariff k r) (tariff k' r') Laws.library #[] (graph [gain]) 8 [0]
 
 /-- A withdrawal that takes 30 less, and a refund that returns 30 less. -/
 theorem cheaper : verdict (program 2 false) 100 40 70 10 30 = true := by decide +kernel
@@ -66,7 +67,7 @@ theorem reserve_raised : verdict (program 2 false) 100 40 70 10 31 = false := by
 /-- The withdrawal pays for one use of a builtin fewer, and the refund returns `back` fewer. The
 graph claims `lead` uses in between. -/
 private def fewer (back : Nat) (lead : Int) : Bool :=
-  accepts decl (program 2 false) (program 2 false)
+  accepts [] decl (program 2 false) (program 2 false)
     { tariff 100 40 with tokens := fun i => if i = 1 then [] else [2] }
     { tariff 100 40 with tokens := fun i => if i = 0 then [1] else if i = 2 then [2 - back] else [] }
     Laws.library #[] (graph [0, lead]) 8 [0]
@@ -97,7 +98,7 @@ private def refunding : Listing where
 
 /-- The second refund gives 10 back. The graph claims `gain` after it and `earlier` before. -/
 private def refunded (withdraw : Nat) (earlier gain : Int) : Bool :=
-  accepts decl (program 2 false) refunding (tariff 100 40)
+  accepts [] decl (program 2 false) refunding (tariff 100 40)
     ⟨fun i => if i = 3 then 10 else (tariff withdraw 40).amount i, fun _ => []⟩ Laws.library #[]
     #[node 0 0 [0, 1] [0, 1] (.op [1, 5]) [],
       node 1 1 [2, 3] [2, 3] (.op [2]) [earlier],
@@ -161,7 +162,7 @@ private def small (rows : Array Row) : Listing where
 
 /-- The program `old` and one that returns its parameters. -/
 private def alone (old : Array Row) (graph : Array Node) (results : List Nat := [0, 1]) : Bool :=
-  accepts shapes (small old) (small #[.ret results]) .none .none #[] #[] graph 8 [0]
+  accepts [] shapes (small old) (small #[.ret results]) .none .none #[] #[] graph 8 [0]
 
 /-- Variables of the function itself, with the numbers of their values. -/
 private def own (xs : List (Nat × Nat)) : Places := xs.map fun x => ((0, x.1), x.2)
@@ -228,7 +229,7 @@ theorem refund_false : alone #[.op 6 0 [0] [(1, [2])], .ret [2, 1]] #[
 /-- Both programs copy a parameter and run library `first`. The old one then runs `second` on the copy.
 The graph claims that the results are equal. -/
 private def twice (first second : Nat) : Bool :=
-  accepts shapes
+  accepts [] shapes
     (small #[.op 10 0 [0] [(1, [2, 3])], .op first 1 [2] [(2, [4])], .op second 2 [3] [(3, [5])], .ret [4, 5]])
     (small #[.op 10 0 [0] [(1, [2, 3])], .op first 1 [2] [(2, [4])], .ret [4, 4]]) .none .none #[] #[] #[
       ⟨0, 0, own [(0, 0), (1, 1)], own [(0, 0), (1, 1)], [], [], [], [], .op [1], [], [], 1, 0⟩,
@@ -241,5 +242,42 @@ private def twice (first second : Nat) : Bool :=
 theorem result_again : twice 6 6 = true := by decide +kernel
 /-- Those of another libfunc do not. -/
 theorem result_of_other : twice 6 11 = false := by decide +kernel
+
+/-! ## Equations -/
+
+private def words : Nat → Option Decl
+  | 0 => some (.known .dup)
+  | 1 => some (.known .subOver)
+  | 2 => some (.known .addOver)
+  | _ => none
+
+/-- `a - b` for the parameters `a` and `b`, with copies of both, and then `rest`. The other branch
+returns. -/
+private def borrow (rest : Array Row) : Listing where
+  funcs := #[(0, [0, 1, 2])]
+  rows := #[.op 0 0 [1] [(1, [1, 3])], .op 0 0 [2] [(2, [2, 4])],
+    .op 1 0 [0, 1, 2] [(4, [5, 6]), (3, [5, 6])], .ret [5, 6]] ++ rest
+
+/-- The old program adds variable `x` to the difference. The new one returns a copy of variable `y`. -/
+private def back (eqs : List Equation) (x y : Nat) : Bool :=
+  let both (ps : Places) (src : Nat) (tag : Tag) : Node := ⟨src, src, ps, ps, [], [], [], [], tag, [], [], 1, 0⟩
+  accepts eqs words (borrow #[.op 2 0 [5, 6, x] [(5, [7, 8]), (6, [7, 8])], .ret [7, 8], .ret [7, 6]])
+    (borrow #[.ret [5, y]]) .none .none #[] #[] #[
+      both (own [(0, 0), (1, 1), (2, 2)]) 0 (.op [1]),
+      both (own [(0, 0), (1, 1), (3, 1), (2, 2)]) 1 (.op [2]),
+      both (own [(0, 0), (1, 1), (3, 1), (2, 2), (4, 2)]) 2 (.op [4, 3]),
+      both (own [(5, 0), (6, 1)]) 3 .ret,
+      ⟨4, 4, own [(5, 0), (6, 3), (3, 1), (4, 2)], own [(5, 0), (3, 1), (4, 2)], [], [], [],
+        [(3, Rules.res .subOver 0 1 0 [.cls 1, .cls 2])], .left 5, [], [], 1, 0⟩,
+      ⟨5, 4, own [(7, 0), (8, 1)], own [(5, 0), (y, 1)], [], [], [], [], .ret, [], [], 0, 0⟩] 8 [0]
+
+/-- `(a - b) + b` is `a`, and the addition does not overflow. -/
+theorem add_back : back Rules.library 4 3 = true := by decide +kernel
+/-- Only the equation says so. -/
+theorem add_back_alone : back [] 4 3 = false := by decide +kernel
+/-- `(a - b) + b` is not `b`. -/
+theorem add_back_other : back Rules.library 4 4 = false := by decide +kernel
+/-- `(a - b) + a` is not `a`. -/
+theorem add_back_wrong : back Rules.library 3 3 = false := by decide +kernel
 
 end HairyCairoSpec.Improve.Controls

@@ -45,6 +45,18 @@ pub(super) struct Refusal {
     pub(super) help: Option<Cow<'static, str>>,
 }
 
+impl Refusal {
+    /// Whether the front end does not know a part of Cairo. This says nothing about the program.
+    pub(super) fn unsupported(&self) -> bool {
+        ["FE-SEM-0: ", "FE-LOW-0: "].iter().any(|code| {
+            self.reason.strip_prefix(code).is_some_and(|text| !text.starts_with(NOTHING))
+        })
+    }
+}
+
+/// What the front end says about a program without a function to start from.
+const NOTHING: &str = "no non-generic free function";
+
 /// What the front end says about a program that it accepts.
 pub(super) struct Warning {
     pub(super) text: String,
@@ -276,7 +288,7 @@ fn message<'a>(message: &'a str, typed: &Path) -> Option<(&'a str, &'a str, Opti
 /// Read a refusal, and say what the user can do.
 fn diagnostic(output: &str, typed: &Path) -> Option<Refusal> {
     let (code, text, place) = message(output, typed)?;
-    let help = if text.starts_with("no non-generic free function") {
+    let help = if text.starts_with(NOTHING) {
         "There is nothing to compile. The compiler starts from functions without generic \
          parameters, and compiles a generic function only where such a function calls it. Add a \
          function that calls your code with concrete types."

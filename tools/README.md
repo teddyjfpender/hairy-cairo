@@ -31,6 +31,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `test_bound.py` | `make conform`: compare the limits of [`hc bound`](../docs/bound.md) with calls that Starknet Foundry measured and with random calls on the Cairo runner, and check that `hc-check gas-limit` refuses limits that are too low. With class files it gives random calls to those |
 | `gen_bound_fixture.py` | needs Starknet Foundry: write the classes and the gas report for `test_bound.py` |
 | `gen_advice_fixture.py` | needs Starknet Foundry: write the saved traces and measurements for `test_advise.py` |
+| `gen_core_pure.py` | write the list of core functions that cannot reach storage, for `hc advise`; `--check` compares |
 | `gen_gas_fixture.py` | needs Starknet Foundry: write the saved traces for `test_gas.py` |
 | `gen_gas_prices.py` | needs a network: write the Starknet price tables of `hc gas` from the published blockifier crates; `--check` compares |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |

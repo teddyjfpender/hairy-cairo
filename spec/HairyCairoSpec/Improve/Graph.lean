@@ -1,7 +1,7 @@
 import HairyCairoSpec.Improve.Lead
 import HairyCairoSpec.Improve.Line
 import HairyCairoSpec.Improve.Reserve
-import HairyCairoSpec.Improve.Shapes
+import HairyCairoSpec.Improve.Equations
 
 /-!
 # The checker for improvements
@@ -191,15 +191,16 @@ structure Alone where
   /-- The open calls afterwards. -/
   held : Opened
 
-/-- The silent move of `p` at statement `i`. New classes start at `fresh`. -/
-def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (ps : Places)
+/-- The silent move of `p` at statement `i`, perhaps by one of the equations. New classes start at
+`fresh`. -/
+def alone (eqs : List Equation) (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (ps : Places)
     (names : Names) (facts : Facts) (fresh : Nat) : Option Alone :=
   match p.rows[i]? with
   | some (.skip t) => some ⟨t, ps, [], [], held⟩
   | some (.op lib _ args brs) => do
     let d ← decl lib
     let cs ← ps.reads args
-    let (b, rs, new, more) ← d.move lib cs names facts fresh (brs.map (·.2.length))
+    let (b, rs, new, more) ← d.moves eqs lib cs names facts fresh (brs.map (·.2.length))
     let (t, xs) ← brs[b]?
     if rs.length = xs.length ∧ xs.Nodup then some ⟨t, ps.bind args xs rs, new, more, held⟩ else none
   | some (.call entry params args xs) =>
@@ -340,7 +341,7 @@ def Decl.pays (k k' r : Lead) (b : Nat) (r' : Lead) : Decl → Bool
 
 section Check
 
-variable (decl : Nat → Option Decl) (p q : Listing) (t t' : Tariff) (laws : Array Law)
+variable (eqs : List Equation) (decl : Nat → Option Decl) (p q : Listing) (t t' : Tariff) (laws : Array Law)
   (swaps : Array Swap) (nodes : Array Node)
 
 /-- The operations that the explorer may use. -/
@@ -465,12 +466,12 @@ def Node.ok (n : Node) : Bool :=
     | some (.ret args), some (.ret args') => (n.old.reads args).isSome ∧
         n.new.reads args' = n.old.reads args ∧ n.held = [] ∧ n.held' = [] ∧ n.exit.le n.here
     | _, _ => false
-  | .left next => match alone decl p n.src n.held n.old n.names n.facts n.fresh, nodes[next]? with
+  | .left next => match alone eqs decl p n.src n.held n.old n.names n.facts n.fresh, nodes[next]? with
     | some a, some m => m.src = a.to ∧ m.tgt = n.tgt ∧ m.rank < n.rank ∧ m.here.le n.here ∧
         n.exit.le m.exit ∧ m.fits a.places n.new a.held n.held' (a.facts ++ n.facts)
           (a.names ++ n.names)
     | _, _ => false
-  | .right next => match alone decl q n.tgt n.held' n.new n.names n.facts n.fresh, nodes[next]? with
+  | .right next => match alone eqs decl q n.tgt n.held' n.new n.names n.facts n.fresh, nodes[next]? with
     | some a, some m => m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧ m.here.le n.here ∧
         n.exit.le m.exit ∧ m.fits n.old a.places n.held a.held (a.facts ++ n.facts)
           (a.names ++ n.names)
@@ -502,7 +503,7 @@ def entriesOk (entries : List Nat) : Bool :=
 /-- **The checker.** `fuel` bounds the explored paths of replaced functions. -/
 def accepts (fuel : Nat) (entries : List Nat) : Bool :=
   entriesOk p q nodes entries ∧ swaps.all (Swap.ok decl p q laws fuel) ∧
-    nodes.all (Node.ok decl p q t t' laws swaps nodes)
+    nodes.all (Node.ok eqs decl p q t t' laws swaps nodes)
 
 end Check
 

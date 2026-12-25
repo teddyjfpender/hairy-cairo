@@ -33,7 +33,7 @@ use crate::fresh;
 use crate::identity;
 use crate::problem;
 use crate::project::Selection;
-use crate::run::Code;
+use crate::run::{Code, refused};
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
@@ -197,8 +197,8 @@ pub(crate) fn compile_only(
             let place = why.place.as_ref().map(Place::json).unwrap_or_default();
             let at = report::location(&place).map_or(String::new(), |at| format!(" {at}"));
             let reason = format!("refused at {}: {}{at}", why.stage, why.reason);
-            let next = why.help.map(std::borrow::Cow::into_owned);
-            Err(problem::Problem { code: problem::Code::BuildFailed, reason, next }.into())
+            let unsupported = why.unsupported();
+            Err(refused(reason, why.help.map(std::borrow::Cow::into_owned), unsupported))
         }
     };
     match &input {
