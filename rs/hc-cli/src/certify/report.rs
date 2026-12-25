@@ -109,6 +109,7 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
         "name": unit.name, "metered": unit.metered, "refusal": null,
         "functions": unit.program.functions.len(), "statements": unit.program.statements.len(),
         "entry_points": entries, "sources": unit.sources, "sha256": digests,
+        "compiled_class_hash": unit.compiled,
         "proved": proved, "assumptions": assumed,
         "checks": checks.iter().map(|c| check(c, trusted)).collect::<Vec<_>>(),
     })
@@ -118,13 +119,19 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
 pub(super) fn refused(name: &str, why: &Refusal) -> Value {
     json!({
         "name": name, "metered": null, "refusal": refusal(why), "functions": null,
-        "statements": null, "entry_points": [], "sources": {}, "sha256": {}, "proved": [],
+        "statements": null, "entry_points": [], "sources": {}, "sha256": {},
+        "compiled_class_hash": null, "proved": [],
         "assumptions": [], "checks": [],
     })
 }
 
-/// What nobody should read into the report.
-pub(super) fn gaps(reached: &[Claim], class: bool, compared: bool) -> Vec<&'static str> {
+/// What nobody should read into the report. `known` says that the report has the compiled class hash.
+pub(super) fn gaps(
+    reached: &[Claim],
+    class: bool,
+    compared: bool,
+    known: bool,
+) -> Vec<&'static str> {
     let mut rows = Vec::new();
     if !reached.iter().any(|claim| claim.covers_source()) {
         rows.push(if class {
@@ -159,6 +166,9 @@ pub(super) fn gaps(reached: &[Claim], class: bool, compared: bool) -> Vec<&'stat
     rows.push(if compared {
         "The hints of the compiled class. They cannot make a false run valid, but a class with other \
          hints can fail to run."
+    } else if class && known {
+        "The network. If it has the compiled class hash above for this class hash, it has the code \
+         that was checked here. This command does not ask it."
     } else if class {
         "The compiled class of Scarb or the network. To compare it with the code that was checked \
          here, give it with --casm."
@@ -324,6 +334,18 @@ fn unit_text(out: &mut String, unit: &Value) {
     }
 }
 
+/// The hash that the network has for the code. A reader compares it there.
+fn compiled(out: &mut String, hash: &Value) {
+    if let Some(reason) = hash["reason"].as_str() {
+        paragraph(out, "  Compiled class hash: ", 4, &format!("not known. {reason}"));
+    } else if hash.is_object() {
+        out.push_str("  Compiled class hash of the certified code\n");
+        for (kind, since) in [("blake2s", "since Starknet 0.14.1"), ("poseidon", "before that")] {
+            let _ = writeln!(out, "    {} ({since})", clean(string(hash, kind)));
+        }
+    }
+}
+
 /// Whether every program has one proof from its Cairo source to CASM.
 fn to_casm(report: &Value) -> bool {
     let claims = list(report, "claims").iter().filter_map(Value::as_str);
@@ -397,6 +419,9 @@ pub(super) fn text(report: &Value) -> String {
         let hash = identity["class_hash"].as_str().unwrap_or("not known without an ABI");
         let _ = writeln!(out, "  Class hash: {}", clean(hash));
         let _ = writeln!(out, "  File sha256: {}", clean(string(identity, "file_sha256")));
+        for unit in list(report, "units") {
+            compiled(&mut out, &unit["compiled_class_hash"]);
+        }
     }
     for row in list(report, "overrides") {
         let text = format!("{}={}", string(row, "name"), string(row, "value"));

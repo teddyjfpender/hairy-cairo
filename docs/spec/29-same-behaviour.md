@@ -251,3 +251,24 @@ than 0, which stops the transaction. Runs with such a read are left out, like al
 A read cannot move over a storage write or another call, even if the addresses differ, because the proof knows nothing about
 what a call changes. The kernel tests in `Same/Controls.lean` refuse this, and also a read of another address and
 a read with another system pointer.
+
+## 29.8 The same apart from panic data
+
+A new text of an error ends the proof of 29.1 for its function, although nothing else may have changed. With the word
+`any-panic-data` after the pairs `hc-check sierra-same` proves a weaker claim with the name `same apart from panic data`.
+
+**The claim.** `same_sound` speaks about a reader of the results, `decode`. The claim of 29.1 holds for every reader. This one holds for every
+reader who is `Quiet` ([`Same/GraphSound.lean`](../../spec/HairyCairoSpec/Same/GraphSound.lean)): he cannot tell two lists of results apart
+whose last members both have variant 1 and differ only in what is in it. So the system calls, their data and answers, the
+fact that a call panics, and the data of a call that returns are the same as in 29.1. It has no premise that 29.1 does not have.
+
+**When variant 1 is a panic.** The checker asks that the last result of both functions has the form of a panic result: an enum whose second
+variant is a struct with an empty struct and an `Array<felt252>`. Starknet asks this of every entry point. A function
+that returns another enum, for example a `Result`, is not decided if its errors differ.
+
+**What it leaves out.** Which data a panic has. A contract that calls this one can read them, and `Quiet` says nothing about it.
+
+**The check.** The graph and its nodes are those of 29.3. Only the last comparison is weaker (`Deal.same` in
+[`Same/Graph.lean`](../../spec/HairyCairoSpec/Same/Graph.lean)). The kernel tests in `Same/Controls.lean` accept two panics with other data,
+and refuse other data of a call that returns, and a panic in place of a return. `tools/check_same.py` does the same with compiled programs,
+and `tools/check_same_command.py` with contracts. The two weaker claims can be asked for together.

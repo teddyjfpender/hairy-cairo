@@ -12,7 +12,7 @@ code: stale-class
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `usage` | The command line is not valid, or a file is not of the kind that the command takes. | `next` names the kind. `hc COMMAND --help` lists the arguments. |
-| `stale-class` | A class file is older than its source, and a new build does not give the same class. | Run `scarb build`. See [below](#a-class-file-that-is-older-than-its-source). |
+| `stale-class` | A class file is older than its source, and a new build does not give the same class or needs another Scarb. | Run `scarb build`, or set `HC_SCARB`. See [below](#a-class-file-that-is-older-than-its-source). |
 | `stale-traces` | The source, `Scarb.toml` or `Scarb.lock` changed after the tests ran, so the saved traces belong to another program. | Run the command with `--run`. See [Run the tests again](gas.md#run-the-tests-again-after-an-edit). |
 | `missing-traces` | `hc gas` or `hc advise` found no saved test run, or one that was stopped before its last test. | Run the command in `next`, which runs the tests with Starknet Foundry. |
 | `unknown-entry-point` | The class has no entry point with this name or selector, or no saved test call has it. | Use a name from the message or from the report without `--entry`. |
@@ -58,8 +58,21 @@ So if a class file is in the directory `target` of a Scarb project, or in anothe
 the project (`SCARB_TARGET_DIR`, `--target-dir`), these commands look for `.cairo` files and manifests that are newer. They look in the project, and in packages that its manifests name with `path`. A newer
 file alone says little: a checkout also sets new times. If there is one, `scarb --offline build` runs with a private
 target directory, and the command goes on if the result is the same class. This takes as long as a build
-without a cache, and changes nothing in your project. Like each build, it runs the build plugins of the project. A copy
-in another directory is not compared, so you can keep an old version next to the project.
+without a cache, and leaves nothing in your project: `Scarb.lock` is put back as it was. Like each build, it runs the
+build plugins of the project, so a line on the error output says that it starts. A copy in another directory is not
+compared, so you can keep an old version next to the project.
+
+A class names the version of its compiler. If `scarb` in your project has another Cairo version than the class, a new
+build would give another class of any source. Then nothing is built, and the error names both versions:
+
+```
+error: target/dev/app_Vault.contract_class.json is older than src/lib.cairo, and a new build cannot show whether it is still the class of your source: the class names Cairo 2.22.0, and `scarb` has Cairo 2.18.0
+next: set HC_SCARB to the program of a Scarb with Cairo 2.22.0 and run this command again. If your source is for Cairo 2.18.0 now, run `scarb build` in /work/app first. To use the old file on purpose, add --allow-stale
+code: stale-class
+```
+
+Do not just run `scarb build` in this case. It replaces the class with one of the other compiler, which has another class
+hash than the one that you or your client declared.
 
 `--allow-stale` skips the comparison and the build. The report then has a warning, and in the JSON `source_check`
 says what is known:

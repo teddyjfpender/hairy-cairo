@@ -28,7 +28,8 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   transaction, and tries constants that only one version has.
 - `hc verify --class` compares the class that you will declare with the verified program and with the original class.
   `hc optimize --contract` and `hc verify --contract` take a contract class directly, without `hc-oracle class-inputs`.
-- `hc certify --casm` compares a compiled class from Scarb or the network with the code that was certified.
+- `hc certify` prints the compiled class hash of the certified code, which you can compare with the network. `--casm`
+  compares a compiled class from Scarb or a node with this code, and refuses a class with another hash.
 - The reports of `hc certify` and `hc same` have the class hash and the digest of each class, and the digests of the
   programs that made the report. `hc version` prints the commit.
 - `hc diff` lists what changed between two versions of a contract: the entry points that reach other code, the ABI with
@@ -81,6 +82,12 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
 - `hc same` names the storage variable, the keys of a map and the entry points in a difference, if the hash of the name fits.
   It shows the first call, event or message that differs. See
   [Names of storage and entry points](docs/same.md#names-of-storage-and-entry-points).
+- The search of `hc same` runs the code behind the check of a Stark signature. It signs with a key of its own, and the report
+  says so. See [Behind the check of a signature](docs/same.md#behind-the-check-of-a-signature).
+- `hc same --ignore-panic-data` proves on request a weaker claim, `same apart from panic data`, for a change of an error text. So you
+  learn whether the text is the only change. See [A version with other error texts](docs/same.md#a-version-with-other-error-texts).
+- `hc same` goes on after the first difference and lists the kinds of differences that it met, for example `only the new version
+  fails` and `the storage`. Before, new panic data could hide a change of the money.
 - `hc bound` has a second name for each parameter that stays the same when lines move, and `conditional` in the JSON.
 - [What stands behind each claim](docs/spec/30-claims-of-commands.md) of `hc gas`, `advise`, `bound`, `op`, `rule`,
   `same`, `diff`, `optimize` and `verify`. A test fails if one of them prints a claim or writes a JSON field that the page does not explain.
@@ -130,7 +137,13 @@ Everything here is experimental. It supports Cairo 2.22.0, and only macOS on App
   [Contributing](CONTRIBUTING.md).
 - An error about a missing tool or core library names what is missing.
 - `hc same`, `hc bound` and `hc certify` refuse a class file if its source changed after the build. Before, they gave an
-  answer about the old code without a warning. `--allow-stale` accepts it.
+  answer about the old code without a warning. `--allow-stale` accepts it. If `scarb` has another Cairo version than the
+  class, the error names both and not a change of the source. The build for the comparison leaves `Scarb.lock` as it was.
+- The Markdown summary of `hc same` has the class hashes, the digests, the programs, every warning of the report and the lines that no
+  input ran. The summary of `hc diff` has the class hashes and digests. Before, a summary could look better than the report.
+- `hc same` proves a harmless change after several hashes, and names the changed line of a harmful one there. Before, it stopped at the
+  check of a signature in both cases.
+- The input of a difference in `hc same` lists only answers of other contracts that one of the versions asked for.
 - `hc bound` no longer says `for all inputs` about a limit that depends on a value of `--set`. A limit with loops, events
   or calls of other contracts is called `estimated`, and the limits say `if the call returns`.
 - `hc advise --measure` no longer adds estimated storage gas to the line `measured`, and gives `tests fail` if a fuzz test
