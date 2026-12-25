@@ -222,7 +222,7 @@ point you have only the evidence that `hc verify` prints.
 If your package has tests with Starknet Foundry, run them with the new class. This is the only number here that is
 measured and not a limit or an estimate:
 
-<!-- needs: hc gas diff --replace -->
+<!-- not run: it names a file of yours -->
 ```sh
 hc gas diff path/to/package --run --replace Vault=cheaper.contract_class.json
 ```

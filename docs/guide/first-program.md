@@ -180,8 +180,8 @@ Program: wrong.cairo, edition 2023_01
   Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
       at wrong.cairo:2:5
       Look at this place first. If it is right, the fault can also be in the front end of
-      hc, which does not know all of Cairo. The official compiler decides: hc-oracle
-      compile wrong.cairo --edition 2023_01 -o wrong.sierra.json
+      hc, which does not know all of Cairo. The official compiler decides: hc-oracle compile
+      wrong.cairo --edition 2023_01 -o wrong.sierra.json
 ...
 exit code 1
 ```
