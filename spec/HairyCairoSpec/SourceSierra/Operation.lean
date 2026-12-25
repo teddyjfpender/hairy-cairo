@@ -80,6 +80,16 @@ def equalAll (fs : List Fact) : List SV → List SV → Option Test
   | _, _ => none
 end
 
+/-- Is the value the zero of its type? -/
+def zeroTest (fs : List Fact) (v : SV) : Option Test :=
+  if SV.notZero fs v then some .no else match v with
+    | .felt t => some (isZero fs t)
+    | .int _ t => some (equal fs t (.num 0))
+    | .tup [.int _ a, .int _ b] => some (match equal fs a (.num 0) with
+      | .yes => equal fs b (.num 0)
+      | r => r)
+    | _ => none
+
 variable {w : World} {fs : List Fact} (h : Holds w fs)
 
 include h
@@ -115,6 +125,32 @@ theorem isZero_sound (t : Term) : (isZero fs t).Holds (Felt.ofInt (t.eval w) = 0
   split
   · next q => exact apart_sound h q
   · trivial
+
+theorem zeroTest_sound {v : SV} {r : Test} (e : zeroTest fs v = some r) :
+    r.Holds ((v.den w).zero = true) := by
+  unfold zeroTest at e; split at e
+  · next no => cases e; simp only [Test.Holds, SV.notZero_sound h no, Bool.false_eq_true, not_false_eq_true]
+  split at e <;> cases e
+  · next t _ => simpa only [SV.den, Val.zero, decide_eq_true_eq] using isZero_sound h t
+  · next t _ =>
+    simpa only [SV.den, Val.zero, decide_eq_true_eq, Term.eval] using equal_sound h t (.num 0)
+  · next a _ b _ =>
+    have x := equal_sound h a (.num 0)
+    have y := equal_sound h b (.num 0)
+    simp only [Term.eval] at x y
+    simp only [SV.den, SV.dens, Val.zero, Val.zeros, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq]
+    split
+    · next q =>
+      rw [q] at x
+      simp only [Test.Holds] at x
+      simpa only [x, true_and] using y
+    · next r q _ =>
+      revert x
+      generalize equal fs a (.num 0) = r at *
+      cases r with
+      | yes => exact absurd rfl ‹_›
+      | no => exact fun x c => x c.1
+      | ask => exact fun _ => trivial
 
 omit h
 
@@ -199,6 +235,10 @@ theorem message_eval (s : String) : words w [message s] = [short s] := by
   exact Fin.ext (by
     rw [Felt.val_ofInt_of_nonneg (Int.natCast_nonneg _) (by exact_mod_cast (short s).isLt)]
     exact Int.toNat_natCast _)
+
+/-- The value of a constant. -/
+def constant? (t : Term) : Option Int :=
+  match t.toPoly with | .num k => some k | _ => none
 
 /-- Continues after a test. -/
 def Test.pick (t : Test) (yes no : SReply) : SReply :=
@@ -355,10 +395,6 @@ theorem overflowingReply_of (h : Holds w fs) {hints : List Division} {t : IntTy}
     fun q => outer (has_false (.inr q))
   have e : t.wrap (r.eval w) = r.eval w := wrap_eq (k := 0) q (by simp)
   simp only [SReply.Of, e, q, Bool.not_true]; rfl
-
-/-- The constant that a term is. -/
-def constant? (t : Term) : Option Int :=
-  match t.toPoly with | .num k => some k | _ => none
 
 /-- Are these the quotient and the remainder of `a` by `b`, rounded to zero? The remainder has the
 sign of `a` and is smaller than `b` in size. -/
@@ -519,6 +555,41 @@ theorem dividedReply_of (h : Holds w fs) {hints : List Division} {t : IntTy} {a 
     · simp only [SReply.Of, has_false (.inr i), Bool.false_eq_true, ite_false, message_eval]
   · trivial
 
+/-! ## Division in the field -/
+
+/-- Terms that may be the quotient in the field: those that Sierra computed, and the one of two
+constants. Untrusted. -/
+def quotients (hints : List Division) (a b : Term) : List Term :=
+  let known := match constant? a, constant? b with
+    | some x, some y => (Felt.div? (Felt.ofInt x) (Felt.ofInt y)).toList.map fun q => .num (q.val : Nat)
+    | _, _ => []
+  hints.map (·.quot) ++ known
+
+/-- `felt252_div`. The divisor is not zero, so an accepted quotient is the only one. -/
+def quotientReply (fs : List Fact) (hints : List Division) (a b : Term) : SReply :=
+  if apart fs b then
+    match (quotients hints a b).find? fun q => sameResidue fs (.sub (.mul q b) a) with
+    | some q => .value (.felt q)
+    | none => .refuse "no quotient is known"
+  else .refuse "a divisor that may be zero"
+
+theorem quotientReply_of (h : Holds w fs) (hints : List Division) (a b : Term) :
+    (quotientReply fs hints a b).Of w
+      (Cairo.quotient (Felt.ofInt (a.eval w)) (Felt.ofInt (b.eval w))) := by
+  unfold quotientReply Cairo.quotient; split
+  · next no =>
+    split
+    · next q e =>
+      have found := List.find?_some e
+      have e := sameResidue_sound h found
+      simp only [Term.eval] at e
+      have e := ofInt_eq_iff.mpr e
+      rw [ofInt_mul] at e
+      rw [(Refine.CairoPrime.div_iff (apart_sound h no)).mp e]
+      rfl
+    · trivial
+  · trivial
+
 /-! ## Felts that hold an integer -/
 
 /-- Integers that can have the residue of `x`: itself, one prime away, and those that a fact of the
@@ -630,6 +701,7 @@ def SV.row (fs : List Fact) (hints : List Division) : Prim → List SV → SRepl
   | .cmp .ge _, [.int _ a, .int _ b] =>
       (sign fs (.sub a b)).pick (.value (.bool true)) (.value (.bool false))
   | .feltAr o, [.felt a, .felt b] => .value (.felt (arTerm o a b))
+  | .feltDiv, [.felt a, .felt b] => quotientReply fs hints a b
   | .feltNeg, [.felt a] => .value (.felt (.sub (.num 0) a))
   | .eq _, [a, b] => match equalValues fs a b with
       | some t => t.pick (.value (.bool true)) (.value (.bool false))
@@ -642,8 +714,9 @@ def SV.row (fs : List Fact) (hints : List Division) : Prim → List SV → SRepl
   | .toFelt _, [.int _ x] => .value (.felt x)
   | .boolToFelt, [.enm k _] => .value (.felt (.num (if k = 0 then 0 else 1)))
   | .ofFelt t, [.felt x] => ofFeltReply fs t x
-  | .toNonZero t, [.int _ x] =>
-      (equal fs x (.num 0)).pick (.value .none_) (.value (.some_ (.int t x)))
+  | .toNonZero _, [v] => match zeroTest fs v with
+      | some t => t.pick (.value .none_) (.value (.some_ v))
+      | none => .refuse "this test for zero"
   | .ofNonZero _, [v] => .value v
   | .expect _, [.enm 0 v, .felt _] => .value v
   | .expect _, [.enm _ _, .felt e] => .panic [e]
@@ -699,30 +772,34 @@ theorem SV.row_of (h : Holds w fs) (hints : List Division) (p : Prim) (vs : List
       simp only [SReply.Of, bool_den, Cmp.eval, Reply.value.injEq] <;>
       congr 1 <;> first | exact decide_eq_true (by omega) | exact decide_eq_false (by omega)
   case h_13 => simp only [SReply.Of, den, arTerm_felt]
-  case h_14 => simp only [SReply.Of, den, Term.eval, ofInt_sub]; rfl
-  case h_15 a b =>
+  case h_14 a b => exact quotientReply_of h hints a b
+  case h_15 => simp only [SReply.Of, den, Term.eval, ofInt_sub]; rfl
+  case h_16 a b =>
     split
     · next e =>
       refine Test.pick_of (equalValues_sound h e) (fun e => ?_) fun e => ?_ <;>
         simp only [SReply.Of, bool_den, e, decide_true, decide_false]
     · trivial
-  case h_19 =>
+  case h_20 =>
     refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
     · simp only [SReply.Of, q, ite_true, den]
     · simp only [SReply.Of, has_false (.inl q), Bool.false_eq_true, ite_false]; rfl
     · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
-  case h_21 k _ => simp only [SReply.Of, den, Term.eval]; split <;> rfl
-  case h_22 t x => exact ofFeltReply_of h t x
-  case h_23 =>
-    refine Test.pick_of (equal_sound h _ _) (fun e => ?_) fun e => ?_ <;>
-      simp only [Term.eval] at e <;> simp only [SReply.Of, e, ite_true, ite_false] <;> rfl
-  case h_29 => split <;> rfl
-  case h_31 =>
+  case h_22 k _ => simp only [SReply.Of, den, Term.eval]; split <;> rfl
+  case h_23 t x => exact ofFeltReply_of h t x
+  case h_24 =>
+    split
+    · next e =>
+      refine Test.pick_of (zeroTest_sound h e) (fun e => ?_) fun e => ?_ <;>
+        simp only [SReply.Of, e] <;> rfl
+    · trivial
+  case h_30 => split <;> rfl
+  case h_32 =>
     split
     · next e => simp only [SV.dens_get e]; rfl
     · trivial
-  case h_34 => simp only [SReply.Of, den, dens_eq, List.map_append, List.map_cons, List.map_nil]
-  case h_35 =>
+  case h_35 => simp only [SReply.Of, den, dens_eq, List.map_append, List.map_cons, List.map_nil]
+  case h_36 =>
     split
     · next e => simp only [feltTerms_sound e]; rfl
     · trivial

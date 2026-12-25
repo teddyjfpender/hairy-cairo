@@ -1004,6 +1004,10 @@ def check_errors(tools, base, pool):
         for args in (("same", base, tools.tmp / name), ("bound", tools.tmp / name), ("certify", tools.tmp / name)):
             report = tools.failed(*args, code="usage")
             require(says in str(report) and "*.contract_class.json" in report["next"], f"{args}: {report}")
+    # A class that is not built yet.
+    for args in (("same", base, tools.tmp / "absent"), ("bound", tools.tmp / "absent")):
+        report = tools.failed(*args, code="other")
+        require("absent" in report["reason"] and "scarb build" in report["next"], f"{args}: {report}")
     for args in ([base], [base, base, "--timeout", "0"], [base, tools.tmp / "absent"], [base, empty], [empty, empty],
                  [base, base, "--entry", "absent"]):
         code, out, err = tools.same(*args)

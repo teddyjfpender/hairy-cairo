@@ -280,9 +280,10 @@ Four things stay with the reader of a claim.
 - The words of a panic are compared in `Whole.exactWords` and `WholeMetered.wordsSoundOnly`. That compiled code writes
   them to memory is proved from the decided check `appendsPlaced`, and no claim assumes it. `Whole.upToPanicData` and
   `WholeMetered.soundOnly` hide the words. For a claim about Sierra alone, the words hold for runs that record their appends.
-- `Whole.exact`, `Whole.exactWords` and `Whole.upToPanicData` are about honest placements only (`Abi.honestly`). They say
-  nothing about a packed image, which a verifier accepts too. The two claims of `WholeMetered` hold at every placement.
-- With a gas counter no claim says when a run is out of gas, or that a run exists. A user panic with the
+- Every claim down to CASM holds for every accepted run at every placement (`anywhere`). `EveryRun` and `WholeMetered` do not
+  say that a run exists. `Whole` does, at honest placements only (`Abi.honestly`).
+- With a gas counter no claim says that a run exists. A run is out of gas only below a bound that charges each gas site
+  the greatest withdrawal of the program (24.5). A user panic with the
   word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
   says that a run ends.
 
@@ -514,6 +515,20 @@ These claims are also indexed by the gas cost table. The table fixes the
 gas amounts of the source program, so the reader of a claim must supply
 it, as for `hc-check --costs`. The amounts themselves are computed by the
 checked solver (`Priced`). An artifact cannot propose them.
+
+Claims about linked contracts take a host as an argument. [Chapter 26](26-starknet-host.md) defines
+one that follows the test host of the 2.22.0 runner. It adds no axiom or contract, but it is a
+definition that a reader must accept: a claim about it says nothing about a sequencer that behaves
+differently (section 26.6).
+
+`Starknet.Certified.sound` relates accepted runs of a contract class to its Sierra program. Its
+platform states field addresses, `air.range_check` and `starknet_os.program_tail` as rules. If the class
+uses them, it also states the segment contracts `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`
+and `air.range_check96` for each entry point, and the price table. The table rule names the exact prices of
+the 2.22.0 runner. This is more than `runtime.builtin_costs`, which only bounds them. The theorem takes the
+host contract `starknet cap` as a premise (section 26.8). The receipt of `hc-check contract-class` names these
+premises for each entry point, and `hc certify` repeats them in its report. The opt-in policies keep their
+defaults, and no release gate reads this theorem.
 
 The end-to-end platform `direct` states clause (1) again as
 [`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by

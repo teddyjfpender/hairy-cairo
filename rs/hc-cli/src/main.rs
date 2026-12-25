@@ -5,6 +5,7 @@
 //! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error. The
 //! commands for users have the codes of `exit`.
 
+mod calls;
 mod certify;
 mod checked;
 mod class;

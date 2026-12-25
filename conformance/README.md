@@ -41,6 +41,9 @@ Everything hairy-cairo emits is compared against something it does not control.
   memory contracts on its run on the Cairo VM (`tools/check_vm_contracts.py`).
 * `certify-coverage.json` pins, for each corpus program with and without gas and each pinned Starknet class,
   the claims and refusals of `hc certify` (`tools/certify_coverage.py`). The README table comes from it.
+* `source-frontier.json` lists, for the corpus programs, the guide examples and the pinned Starknet classes, everything
+  that we know to be missing from Cairo source to CASM (`tools/source_frontier.py`). It is
+  [a plan](../docs/spec/source-frontier.md) and not evidence.
 * `dictionary-runs.json` pins, for each 2.22.0 corpus program with a dictionary and each route, the
   recorded run behind upstream's executable wrapper that meets every premise of the dictionary
   theorem (`tools/check_dictionary_runs.py`).

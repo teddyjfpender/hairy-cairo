@@ -54,6 +54,14 @@ theorem overlap_unprovable {K : Type} {rel : Felt → Nat → Nat → Prop} {fin
   have word := (acc.loaded 0 (by decide)).symm.trans acc.ret
   exact absurd (Option.some.inj word) (by decide)
 
+/-- **A verifier accepts more than the honest placements.** Here the range checks start 20 cells after the frame.
+The memory of the Cairo VM has no gaps either, so a claim about honest placements alone says nothing about it. -/
+theorem packed_legal : (Layout.mk 10 20 3 0).Ok 2 ∧ ¬ (Layout.mk 10 20 3 0).Honest 2 1 40 := by
+  refine ⟨⟨by decide, by decide, by decide⟩, fun h => ?_⟩
+  have := h.stackChecks
+  simp only [room] at this
+  omega
+
 /-- **`SoundOnly` does not promise a run.** A program that jumps to itself for ever satisfies it and
 fails the full claim. -/
 theorem idle_sound {fine : Option (List Felt) → Prop} :

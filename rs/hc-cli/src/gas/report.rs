@@ -2,11 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use anyhow::Context;
+use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 
+use super::advise::tree::{self, Function};
 use super::prices::Prices;
 use super::project::{Call, Filter, Project};
 use super::source::Place;
@@ -15,6 +16,9 @@ use super::{Made, Verdict};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 pub(super) const FORMAT: &str = "hc-gas/v1";
+
+/// Functions in the text for each entry point. The rest is in the JSON report.
+const FUNCTIONS: usize = 12;
 
 /// Gas of one source line.
 #[derive(Clone, Debug, Default)]
@@ -55,6 +59,67 @@ fn by_line(project: &Project, calls: &[&Gas]) -> Vec<(Option<Place>, Line)> {
     let mut rows: Vec<_> = lines.into_iter().collect();
     rows.sort_by_key(|(place, line)| (-line.kinds.values().sum::<i64>(), *place));
     rows
+}
+
+/// The functions of the source files that have gas.
+struct Functions(Vec<Vec<Function>>);
+
+impl Functions {
+    /// A file that is gone has none.
+    fn read(project: &Project, calls: &[Call]) -> Result<Self> {
+        let chains = calls.iter().filter_map(|call| call.gas.as_ref().ok()).flat_map(Gas::keys);
+        let used: BTreeSet<usize> = chains
+            .flat_map(|&(chain, _)| project.sources.chain(chain))
+            .map(|place| place.file as usize)
+            .collect();
+        let files = &project.sources.files;
+        let used: Vec<usize> = used.into_iter().filter(|&at| files[at].path.is_file()).collect();
+        let mut out: Vec<Vec<Function>> = files.iter().map(|_| Vec::new()).collect();
+        if !used.is_empty() {
+            let paths: Vec<PathBuf> = used.iter().map(|&at| files[at].path.clone()).collect();
+            for (at, functions) in used.into_iter().zip(tree::functions(&paths)?) {
+                out[at] = functions;
+            }
+        }
+        Ok(Self(out))
+    }
+
+    /// The function around a line, as its file and its number in the file.
+    fn of(&self, place: Place) -> Option<(u32, usize)> {
+        let line = place.line as usize;
+        let around = |one: &Function| one.lines.0 <= line && line <= one.lines.1;
+        self.0[place.file as usize].iter().rposition(around).map(|at| (place.file, at))
+    }
+
+    /// Gas of each function: of its own lines, and with all that it calls. The dearest is the first.
+    fn rows(&self, project: &Project, calls: &[&Gas]) -> Vec<Value> {
+        let mut sums: BTreeMap<(u32, usize), (i64, i64)> = BTreeMap::new();
+        for (&(chain, kind), &amount) in calls.iter().copied().flatten() {
+            if kind == Kind::NotRun {
+                continue;
+            }
+            let places = project.sources.chain(chain);
+            let shown = project.sources.shown(chain).and_then(|at| self.of(places[at]));
+            if let Some(function) = shown {
+                sums.entry(function).or_default().0 += amount;
+            }
+            // A function that calls itself has this gas once.
+            for function in places.iter().filter_map(|&at| self.of(at)).collect::<BTreeSet<_>>() {
+                sums.entry(function).or_default().1 += amount;
+            }
+        }
+        let mut rows: Vec<_> = sums.into_iter().collect();
+        rows.sort_by_key(|&(function, (own, all))| (-all, -own, function));
+        rows.into_iter()
+            .map(|((file, at), (own, all))| {
+                let function = &self.0[file as usize][at];
+                json!({
+                    "function": function.name, "file": project.sources.files[file as usize].name,
+                    "line": function.lines.0, "own": own, "inclusive": all,
+                })
+            })
+            .collect()
+    }
 }
 
 /// Source text of a line, for reading only.
@@ -150,6 +215,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     filter.require_used(&project)?;
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
+    let functions = Functions::read(&project, &calls)?;
     let mut entries: BTreeMap<String, Vec<&Call>> = BTreeMap::new();
     for call in &calls {
         entries.entry(call.key.entry()).or_default().push(call);
@@ -159,6 +225,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
         .iter()
         .map(|(name, calls)| {
             let (known, failed) = summed(calls);
+            let by_function = functions.rows(&project, &known);
             let lines: Vec<Value> = by_line(&project, &known)
                 .into_iter()
                 .map(|(place, row)| line(&project, &mut texts, place, &row))
@@ -167,6 +234,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
                 "entry": name, "measured_calls": known.len(),
                 "of_failed_calls": failed && !known.is_empty(), "gas": kinds(&sum(known)),
                 "calls": calls.iter().map(|c| call(c)).collect::<Vec<_>>(), "lines": lines,
+                "functions": by_function,
             })
         })
         .collect();
@@ -340,6 +408,24 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
             format!("{} to {}", number(least), number(most))
         };
         let _ = writeln!(out, "  not in it: calls that end with a panic, {range} gas");
+    }
+    let functions = list(row, "functions");
+    if functions.len() > 1 {
+        let _ = writeln!(out, "  {:>12} {:>13}  function", "gas", "with calls");
+        for one in functions.iter().take(limit.min(FUNCTIONS)) {
+            let _ = writeln!(
+                out,
+                "  {:>12} {:>13}  {}  {}",
+                mean(&one["own"]),
+                mean(&one["inclusive"]),
+                one["function"].as_str().unwrap_or("?"),
+                place(one)
+            );
+        }
+        if functions.len() > limit.min(FUNCTIONS) {
+            let more = functions.len() - limit.min(FUNCTIONS);
+            let _ = writeln!(out, "  ... {more} more functions (--json)");
+        }
     }
     let lines = list(row, "lines");
     let _ = writeln!(out, "  {:>12} {:>13} {:>12}  line", "gas", "with calls", "not run");

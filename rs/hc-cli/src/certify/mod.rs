@@ -4,11 +4,13 @@
 //! in every byte.
 
 mod adapters;
+mod calls;
 mod checks;
 mod claims;
 mod compiled;
 mod names;
 mod place;
+mod premises;
 mod report;
 mod tree;
 mod unit;
@@ -87,14 +89,12 @@ enum Input {
 
 /// The variables that replace a program or a library that this command uses, with the kinds of input
 /// for which it reads them. A reader of the report has to know that they were set.
-const OVERRIDES: [(&str, &[&str]); 7] = [
+const OVERRIDES: [(&str, &[&str]); 5] = [
     ("HC_CHECK", &["cairo file", "scarb project", "contract class"]),
     ("HC_HS", &["cairo file", "scarb project", "contract class"]),
     ("HC_ORACLE", &["cairo file", "scarb project", "contract class"]),
     ("HC_CORELIB", &["cairo file", "scarb project"]),
     ("HC_SCARB", &["scarb project"]),
-    ("HC_CLASS_CHECK", &["contract class"]),
-    ("HC_HOST_RUN", &["contract class"]),
 ];
 
 fn overrides(kind: &str) -> Vec<Value> {
@@ -152,8 +152,7 @@ impl Input {
             Some("json") => {}
             _ => return Err(wrong("has no name that ends with .cairo or .json").into()),
         }
-        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class = crate::class::parse(path, &bytes)?;
+        let (bytes, class) = crate::class::load(path)?;
         Ok(Self::Class(bytes, Box::new(class)))
     }
 }

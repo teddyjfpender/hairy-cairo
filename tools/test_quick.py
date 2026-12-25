@@ -188,7 +188,7 @@ class Quick(unittest.TestCase):
             self.assertEqual(corpus.command == ["make", "corpus"], again, file)
 
     def test_groups_add_up(self):
-        self.assertIn("test_certify.py --only class,source", names(["rs/hc-cli/src/certify/adapters.rs"]))
+        self.assertIn("test_certify.py --only class,source", names(["rs/hc-cli/src/certify/adapters.rs", "rs/hc-cli/src/certify/calls.rs"]))
         self.assertIn("test_bound.py --only command,forged", names(["checker/HairyCairoChecker/Gas/Any.lean"]))
         self.assertIn("check_diff_command.py", names(["rs/hc-cli/src/diff/pairs.rs"]))
         # One file needs the whole script, so all of it runs.
