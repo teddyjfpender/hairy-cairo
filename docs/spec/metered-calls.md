@@ -195,6 +195,37 @@ deployment, network gas schedule and application intent remain outside
 these claims. [ADR 0074](../adr/0074-checked-class-claims.md) explains
 the acceptance boundary.
 
+### Pair a counter with a Boolean policy
+
+The separate [callback theorem](../../tools/MeteredCounterPolicyProgress.lean)
+checks the original decrease entry with either of two fixed 70-word
+policies. `MeteredCounter.Callback.exact_funded` gives both directions of
+the claim. `Ready` suffices to construct a pair. Every accepted pair has
+the predicted parent and child receipts and leaves the policy world
+unchanged. The caller supplies distinct contract addresses, representable
+worlds, a u128 counter and amount, enough steps for both frames, and an
+initial u64 budget of at least 129,400. The child receives the initial
+budget less 119,400 and spends 1,570 in 16 steps.
+
+The successful policy permits a debit only when the amount fits the
+balance. At 130,870 through 131,869 gas a fitting debit reaches the
+event, fails and rolls back the write. At 131,870 the event and debit
+commit together. A denial, underflow or insufficient gas preserves the
+original world. Parent gas includes the child charge. Report the
+child's steps separately. Reproduce with the prepared VM and Scarb 2.22.0.
+
+```sh
+python3 -I tools/test_metered_policy.py --vm-root "$VM_ROOT" \
+  --oracle "$PWD/rs/target/release/hc-oracle" \
+  --runner "$PWD/build/runners/release/o2-run" --scarb "$(command -v scarb)"
+```
+
+The driver also checks a panicking and a non-Boolean policy as controls.
+The joint proof does not attach either one to the Boolean theorem. A
+lower budget can stop the parent before a child enters. Such calls in a
+nonempty registry are outside this paired profile. The original empty
+registry class claim is unchanged.
+
 ### Exercise late counter failures
 
 The differential suite runs a second 19-call history on the original
