@@ -589,3 +589,69 @@ selected continuation suffice. `MeteredRead.no_family` uses gas 9,480
 and an empty heap to disprove totality in every context for that input.
 Neither result grants a class-wide counter claim or assumes a storage
 handler. See [ADR 0076](../adr/0076-metered-results.md).
+
+## Paid counter getter
+
+Use the original counter and a fresh compiler result. This check runs
+in the Hairy-Cairo Lean package. It needs no external VM checkout.
+
+```sh
+unset HC_CLASS_CHECK
+Q="$DATA/new_syntax_test_contract__counter_contract"
+out=$(mktemp -d)
+hc certify "$Q.contract_class.json" --casm "$Q.compiled_contract_class.json" \
+  --require sierra-to-casm --json -o "$out/counter"
+(cd checker && lake env lean -j1 --run ../tools/MeteredGetterControls.lean "$out/counter")
+```
+
+The `hc certify` command binds the supplied compiled
+class and verifies complete lowering. Both all-functions checks still
+refuse. The [Lean client](../../tools/MeteredGetterControls.lean) checks
+the paid getter on those same artifacts. The [test driver](../../tools/test_paid_getter.py) runs this check in
+`make test-contract-coverage` and audits the theorem assumptions. It
+grants no additional CLI claim.
+
+Use [`MeteredRead.verify`](../../checker/HairyCairoChecker/SierraCasm/MeteredGetterCheck.lean)
+to check the getter declarations, the selected statements, the complete
+certificate and placement of the array append. Let `B` be a budget from
+19,480 through 2^64 − 1 before charging 10,000. Supply empty calldata and
+a storage view indexed by contract address and key. The value `v` at
+`state owner MeteredRead.slot` must fit a u128.
+
+The [`Paid` premise](../../checker/HairyCairoChecker/SierraCasm/MeteredStorage.lean)
+requires a real request at the System pointer. Every matching request
+must have these seven cells, in order.
+
+| Selector | Gas in | Domain | Key | Gas out | Failure flag | Value |
+| --- | --- | --- | --- | --- | --- | --- |
+| StorageRead | B − 14,480 | 0 | `slot` | B − 19,480 | 0 | v |
+
+A field pointer can represent two natural addresses. For pointer 1
+they are 1 and 1 + PRIME. The proof enumerates every legal address,
+including the limit on the instruction offset. The test proves that
+conflicting records really would allow both 7 and 8 in the syscall
+relation. `Paid` rejects them, and also rejects an empty heap.
+`Paid.of_handler` can use an existing System contract together with
+positive placement and the specified effect. The address and storage
+view are external inputs. The request contains no owner field.
+
+* `Verified.sierra` proves progress on every permitted execution and
+  both directions of the typed return relation. For each pointer `p`
+  the raw return is `[[rc+2],[B−17840],[sys+7],[0,p,p+1]]`. Pointers
+  use field arithmetic. `Verified.realizable` constructs a context and
+  two distinct typed returns for every admissible budget and word.
+* Given a returning `Automatic.Run` on the same memory,
+  `Verified.placed` proves that the cell at the chosen pointer contains
+  `v`. With ordered endpoints, `Verified.public_iff` proves exactly
+  one decoded result, a success with the single word `v` and those gas
+  and pointer values.
+* [`Verified.run`](../../checker/HairyCairoChecker/SierraCasm/MeteredGetterRun.lean)
+  checks the actual machine steps, the final RET, both the finite
+  and total-memory records and the output bounds. A zero read beyond
+  the image would agree with total memory's default zero. This client
+  requires the cell in the image. The test checks six executions of
+  28 steps, including limits on the budget and word.
+
+No general CASM termination, allocator ownership, other branch,
+source equivalence or deployment follows. The separate segmented VM
+getter proof checks its own execution and storage model.

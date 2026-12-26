@@ -58,7 +58,8 @@ private theorem cells {before mem : Memory} (ext : before.Le mem)
   | nil => trivial
   | cons x xs ih => exact ⟨ext _ _ bound.1,ih bound.2⟩
 
-private theorem unwrap {p : Felt} (le : p.val ≤ (p+1).val) : p.val + 1 = (p+1).val := by
+/-- An ordered one-cell field span is also one cell in natural memory. -/
+theorem unwrap {p : Felt} (le : p.val ≤ (p+1).val) : p.val + 1 = (p+1).val := by
   rw [Felt.val_add, show (1 : Felt).val = 1 by decide] at le ⊢
   by_cases good : p.val + 1 < PRIME
   · exact (Nat.mod_eq_of_lt good).symm

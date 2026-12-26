@@ -114,6 +114,14 @@ trust policy. The external assumptions also prevent `--reject-external` acceptan
 | `representable_call` | Addresses and keys fit 251 bits, storage values fit the field, budgets and calldata lengths fit 64 bits. | The theorem gives no execution outside that range. |
 | `counter_read_domain` | The selected getter receives empty calldata, at least 19,480 gas and a stored u128. | The funded read theorem says nothing about that call. |
 
+The separate Lean [paid getter](spec/metered-calls.md#paid-counter-getter)
+requires `MeteredRead.Paid`. This is an explicit premise on the actual
+storage record and the caller's external storage view. It requires a
+matching request and an exact response for every matching System address.
+The owner comes from the execution context, outside the record. Supplying
+another state with the same word at that slot cannot authenticate its
+owner. No compiler or VM gate assumes this premise by default.
+
 ## Honest runs only
 
 These describe how the official VM gives out memory. A proof shows one memory, and nothing in it says who

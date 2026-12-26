@@ -91,4 +91,59 @@ def arrayProperties (p : Sierra) (n : Nat) : Option (List Bool) := do
   guard (4 ≤ n && n ≤ 10 && n != 8 && declared p)
   return [true,true,n == 5 || n == 6 || n == 7,false]
 
+-- Declarations used on the funded empty-calldata path of the separate
+-- counter. Keep this path-specific recognition out of the all-functions
+-- analysis above.
+private def getterTypes : List (Nat × String × List Arg) :=
+  [(0,"RangeCheck",[]), (8,"felt252",[]), (11,"StorageBaseAddress",[]), (18,"u128",[]),
+   (31,"Struct",[.tag [2208749170,1797821712,129214108,2539384922,764199911,1378060934,2080739472,23743629]]),
+   (32,"Array",[.ty 8]), (33,"Struct",[tuple,.ty 31,.ty 32]), (35,"Snapshot",[.ty 32]),
+   (36,"Struct",[.tag [3300335458,1649952866,1586379173,11667290,4275777335,629657412,779741659,29027239],.ty 35]),
+   (37,"Struct",[tuple,.ty 36]), (38,"Const",[.ty 39,.value 0]), (39,"u32",[]),
+   (40,"StorageAddress",[]),
+   (41,"Struct",[.tag [2843127536,1201337803,3345126991,3644968720,88077036,1395244502,3188110924,33385695],.ty 11]),
+   (42,"System",[]),
+   (43,"Enum",[.tag [2427169254,4171638567,3196828207,1198346347,11934289,1525052596,1102648067,10039750],
+               .ty 37,.ty 33]), (45,"GasBuiltin",[])]
+
+private def getterProps (i : Nat) : List Bool :=
+  if i == 38 then [false,false,false,false]
+  else if [0,42,45].contains i then [true,false,false,false]
+  else [true,true,![32,33,43].contains i,i == 31]
+
+private def getterOps (key : Int) : List (Nat × String × List Arg) :=
+  [(0,"revoke_ap_tracking",[]), (1,"withdraw_gas",[]), (2,"branch_align",[]),
+   (3,"struct_deconstruct",[.ty 36]), (4,"array_snapshot_pop_front",[.ty 8]),
+   (5,"drop",[.ty 35]), (9,"store_temp",[.ty 0]), (10,"store_temp",[.ty 45]),
+   (11,"store_temp",[.ty 42]), (12,"store_temp",[.ty 43]), (13,"storage_base_address_const",[.value key]),
+   (14,"struct_construct",[.ty 41]), (15,"snapshot_take",[.ty 41]), (16,"drop",[.ty 41]),
+   (17,"struct_deconstruct",[.ty 41]), (18,"rename",[.ty 11]), (19,"storage_address_from_base",[]),
+   (20,"const_as_immediate",[.ty 38]), (21,"store_temp",[.ty 39]), (22,"store_temp",[.ty 40]),
+   (23,"storage_read_syscall",[]), (24,"store_temp",[.ty 8]), (25,"u128s_from_felt252",[]),
+   (26,"redeposit_gas",[]), (27,"u128_to_felt252",[]), (28,"array_new",[.ty 8]),
+   (29,"array_append",[.ty 8]), (30,"snapshot_take",[.ty 32]), (31,"drop",[.ty 32]),
+   (32,"struct_construct",[.ty 36]), (33,"struct_construct",[.ty 37]), (34,"enum_init",[.ty 43,.value 0])]
+
+private def getterSites : List (Nat × Nat) :=
+  [(0,0),(1,1),(2,2),(3,3),(4,4),(15,2),(16,5),(17,13),(18,14),(19,15),(20,16),(21,17),
+   (22,18),(23,19),(24,20),(25,21),(26,22),(27,23),(28,2),(29,24),(30,25),(31,2),(32,10),
+   (33,26),(34,27),(35,28),(36,29),(37,30),(38,31),(39,32),(40,33),(41,34),(42,9),(43,10),
+   (44,11),(45,12)]
+
+/-- Nominal input, result and intermediate types and libfunc identities
+on the paid getter path. No check of the other 15 functions is implied. -/
+def getter (p : Sierra) (key : Int) : Bool :=
+  p.types.map Prod.fst == List.range 46 && p.libfuncs.map Prod.fst == List.range 121 &&
+  p.declared.map Prod.fst == List.range 46 && p.funcs.map SFunc.id == List.range 16 &&
+  p.funcs.head?.any (fun f => f.entry == 0 && f.params == [(0,0),(1,45),(2,42),(3,36)] &&
+    f.rets == [0,45,42,43]) &&
+  (getterTypes.all fun (i,d) => (p.types.lookup i).bind (fun x => row (i,x)) == some d &&
+    p.declared.lookup i == some (getterProps i)) &&
+  getterTypes.map (p.typeSize ·.1) == [some 1,some 1,some 1,some 1,some 0,some 2,some 2,
+    some 2,some 2,some 2,none,some 1,some 1,some 1,some 1,some 3,some 1] &&
+  ((getterOps key).all fun (i,d) => (p.libfuncs.lookup i).bind (fun x => row (i,x)) == some d) &&
+  getterSites.all fun (i,id) => match p.stmts[i]? with
+    | some (.invoke seen _ _) => seen == id
+    | _ => false
+
 end HairyCairoChecker.V1.MeteredLayout
