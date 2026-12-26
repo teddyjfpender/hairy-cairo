@@ -1,0 +1,83 @@
+# Proving a delegated Payment
+
+[The allowance example](../docs/guide/examples/allowance/src/lib.cairo) lets a designated address spend a grant. The class writes both balances and emits `PaymentSent` before checking the allowance. To check a late denial, a consumer needs to see the attempted credit, the attempted event and the exact state left after rollback.
+
+## Run an offline check
+
+Use this repository's pinned Scarb 2.22.0 and release `hc-oracle`, and the matching [metered VM source](../docs/spec/metered-calls.md). Set `VM_ROOT` to that prepared VM checkout. The compiler reader rebuilds the CASM projection from the supplied Sierra and checks the byte hashes of both files against [the reviewed pair](../conformance/allowance-vm.json). The proof driver uses a fresh private Lean directory. From the Hairy-Cairo root, with the dependencies cached, run the following.
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/src"
+cp docs/guide/examples/allowance/Scarb.toml "$work/"
+cp docs/guide/examples/allowance/src/lib.cairo "$work/src/"
+(cd "$work" && scarb --offline build)
+base="$work/target/dev/allowance_Payment"
+cat >"$work/request.json" <<'JSON'
+{
+  "entry": "transfer_from",
+  "caller": "33",
+  "address": "77",
+  "amount": "5",
+  "budget": "145500",
+  "step_limit": 176,
+  "cells": [
+    ["1609748827557858643220556137913467239481017002753450207192192589881013201790", "100"],
+    ["1273202716184110461309950588744971371786343523615484140556571829139478425878", "4"],
+    ["768139312953206009183092385431564846054673785046734057712532480226259221964", "33"]
+  ],
+  "events": []
+}
+JSON
+python3 -I -B tools/test_metered_payment.py \
+  --class "$base.contract_class.json" --casm "$base.compiled_contract_class.json" \
+  --oracle rs/target/release/hc-oracle --vm-root "$VM_ROOT" \
+  --payment-case "$work/request.json" --controls --json >"$work/report.json"
+```
+
+A successful check returns zero and emits one JSON object. Treat any nonzero exit as an unsupported or failed check. A verified panic is a successful check with `payment_case.outcome == "panic"`. In this example, the address is authorized but the grant is only 4. The eight attempted requests include a payer debit of 5, a recipient credit of 5 and an event. The caller sees the original payer balance of 100, recipient balance of 0, unchanged grant of 4 and the original event log. The returned reason is `allowance`.
+
+```sh
+python3 -I - "$work/report.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    report = json.load(f)
+assert report["artifact_status"] == "pinned"
+assert report["funded_progress"]["status"] == "proved_for_typed_funded_calls"
+call = report["payment_case"]
+assert call["typed_frame_accepted"] and call["closed_frame_accepted"]
+assert call["outcome"] == "panic" and call["reason"] == "allowance"
+assert call["tentative"]["payer"] == "95" and call["tentative"]["recipient"] == "5"
+assert call["attempted"][-1]["op"] == "EmitEvent"
+assert call["after"] == call["before"] and call["rolled_back"]
+PY
+```
+
+Omit `--payment-case` to request the proof and pinned history alone. Omit `--controls` to skip mutation tests. A consumer already using [the paired runner](check_contract_vm.py) can call `test_metered_payment.prove(args, lean, env, work)` after `prepare` and `build_abi`. Supply `args.source`, `args.casm` and `args.oracle` as paths and optionally `args.payment_case` and `args.controls`. Keep the prepared directory private to one invocation.
+
+## Public data
+
+Use canonical unsigned decimal strings for addresses, amounts, keys, field words and gas. Only `step_limit` is a JSON integer. The four layout key names are available in `bindings.layout` as `spender`, `payer`, `recipient` and `remaining`. In the state view `grant` names the remaining allowance. The top-level `payment_case.remaining` is remaining **gas**.
+
+* The common fields are `entry`, `caller`, `address`, `budget`, `step_limit`, `cells` and `events`. The caller is the immediate caller. All addresses and storage keys are below 2^251. Gas is below 2^64.
+* Each cell is a pair of key and value. The first binding for each key is visible, and missing keys read zero. Earlier bindings, unrelated cells and the prior event log are retained. Each event is a pair of arrays of keys and data. Values and event words are canonical felts.
+* A `transfer_from` adds `amount`, a u128. The visible spender must be an address, and both balances and the grant must be u128. Require at least 145500 gas and a step limit of 176 for this construction.
+* A `constructor` adds `spender`, `payer` and `grant` in place of `amount`. The spender is an address. Payer and grant are u128. Allow at least 52620 gas and 73 steps. Only those three storage keys are written. A nonempty prior recipient balance is preserved.
+* Each case binds its exact file bytes via `input_sha256`. The case exposes the full ordered `attempted` journal and all three snapshots, `before`, `tentative` and `after`. A parent can still roll back a successful child. The visible result here is at the local call boundary.
+
+## What Lean proves
+
+[The accepted-witness theorem](MeteredPayment.lean) handles every accepted execution of the exact transfer entry with one calldata felt. Even on arbitrary sparse storage and untrusted hints, success forces a typed argument, the immediate caller check, debit of the grant, payment conservation, one payment event, frame preservation and an empty return. The existing `Spending` monitor follows from these equations. Failed calls roll back. `paired` covers enclosing failure under the VM's actual paired-call relation.
+
+[Funded progress](MeteredPaymentProgress.lean) constructs an explicit, independently checked witness from the class and public inputs for every supported constructor and transfer. The static reader checks [the program and all six trajectories](MeteredPaymentFrame.lean). [The CPU proof](MeteredPaymentCPU.lean) instantiates dynamic operands with [field equations](MeteredPaymentCalculation.lean). The same store must pass [public IO](MeteredPaymentIO.lean), [range checks](MeteredPaymentRange.lean), [site alignment](MeteredPaymentVisits.lean) and [host packet checks](MeteredPaymentRecords.lean). No successful trace is a hypothesis of this construction.
+
+| Constructed path | CPU steps | Requests | Net gas spent |
+| --- | ---: | ---: | ---: |
+| Constructor | 73 | 3 | 52620 |
+| Transfer succeeds | 176 | 9 | 145490 |
+| Wrong spender | 70 | 2 | 114500 |
+| Payer underflows | 105 | 4 | 67470 |
+| Recipient overflows | 128 | 6 | 134500 |
+| Allowance too small | 163 | 8 | 140500 |
+
+The transfer profile uses a uniform minimum budget of 145500. A successful call receives 10 back. Costs refer to the testing runner. The proof says an accepted witness **exists** at the stated input bounds. It does not establish uniqueness of all possible executions, behavior below these bounds, universal progress for the other entry, source-level compiler correctness, deployment identity or transaction-level fees and nonces. File hashing, projection generation, the pinned oracle, the Lean toolchain and the JSON driver remain part of the consumer's trust boundary. Only the named Lean theorems and their audited assumptions carry proof status.

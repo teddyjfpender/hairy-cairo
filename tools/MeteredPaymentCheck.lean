@@ -1,4 +1,4 @@
-import MeteredPayment
+import MeteredPaymentCase
 
 /-! Command-line reader for the static Payment proof. The Python adapter pins
 the bytes and rederives dispatch and signatures independently. This module
@@ -29,14 +29,12 @@ structure Projection where
   sites : List SiteRow
   slots : List String
   controls : Bool
+  payment_case : Option Example.Submitted
   deriving FromJson
 
-private def value (s : String) : Except String Nat := do
-  let some n := s.toNat? | throw "expected a field word"
-  unless toString n == s && n < feltModulus do throw "noncanonical field word"
-  return n
+open MeteredPayment.Example (value)
 
-private def decode (p : Projection) : Except String Class := do
+private def decode (p : Projection) : Except String (Class × Progress.Table) := do
   let words ← p.words.mapM value
   let table ← p.dispatch.mapM fun row => do
     let kind ← match row.kind with
@@ -54,7 +52,7 @@ private def decode (p : Projection) : Except String Class := do
   unless slots == [layout.payer,layout.recipient,layout.grant,layout.spender,layout.topic] do
     throw "selector layout differs from Payment"
   unless decide (transfer ∈ entries) do throw "missing typed transfer_from entry"
-  return ⟨words.map Felt.ofNat,entries,sites⟩
+  return (⟨words.map Felt.ofNat,entries,sites⟩,table)
 
 /-- These corruptions reach the structural proof after bypassing the file
 pin. Each removes evidence needed by a different part of the theorem. -/
@@ -67,10 +65,23 @@ private def controls (q : Class) : Except String Nat := do
   return mutants.length
 
 private def verify (p : Projection) : Except String Json := do
-  let cls ← decode p
+  let (cls,table) ← decode p
   unless recognized cls do throw "payment success-path obligations not proved"
+  unless Progress.target table cls do throw "funded payment construction unavailable"
   let n ← if p.controls then controls cls else pure 0
+  let pc ← if p.controls then Example.controls table cls else pure 0
+  let applied ← match p.payment_case with
+    | none => pure Json.null
+    | some input => Example.report table cls input
+  let routes := Progress.paths.map fun path => Json.mkObj [
+    ("name",toJson (match path with
+      | .init => "constructor" | .success => "success" | .wrong => "wrong_spender"
+      | .funds => "insufficient_balance" | .overflow => "overflow" | .allowance => "allowance")),
+    ("steps",toJson path.steps),("used",toJson path.used),("spent",toJson path.cost),
+    ("requests",toJson path.count),("return_words",toJson (path.error.map toString))]
   return Json.mkObj [
+    ("funded",toJson true),("constructor",toJson (toString Progress.constructorEntry.selector)),
+    ("paths",toJson routes),("progress_controls",toJson pc),("payment_case",applied),
     ("status",toJson "recognized"),("words",toJson cls.code.size),
     ("entries",toJson cls.entries.length),("sites",toJson cls.sites.length),
     ("selector",toJson (toString transfer.selector)),("offset",toJson transfer.offset),
