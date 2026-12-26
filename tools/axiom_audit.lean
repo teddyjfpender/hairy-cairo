@@ -213,3 +213,12 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.chooseOrNone
 #print axioms HairyCairoChecker.V1.Starknet.ClassControls.wrong_hash
 #print axioms HairyCairoChecker.V1.Starknet.ClassControls.lookalike_refused
+#print axioms HairyCairoSpec.Trust.OsChain.call_segment
+#print axioms HairyCairoSpec.Trust.OsSegmentChain.call_segment
+#print axioms HairyCairoChecker.V1.Starknet.rules_of_chain
+#print axioms HairyCairoChecker.V1.Starknet.Certified.sound_in_chain
+#print axioms HairyCairoChecker.V1.Starknet.OsControls.range_needed
+#print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_needed
+#print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_misaligned
+#print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_needs_range
+#print axioms HairyCairoChecker.V1.Starknet.OsControls.block_rules
