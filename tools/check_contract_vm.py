@@ -220,6 +220,8 @@ def cases(args, root, work):
         entry = plan(code, selectors, calls, source, inputs)
         if name == ACCOUNT:
             entry["calls"][1]["step_limit"] = 4159
+        if name == COUNTER:
+            entry["reject_missing_first"] = True
         if name == MINIMAL:
             for row in entry["calls"]:
                 row["require_minimal_proof"] = True
@@ -326,9 +328,10 @@ def exercise(args, root, work, lean, env):
 
 
 def build_abi(lean, env, work):
-    subprocess.run([lean, "-DwarningAsError=true", "-DautoImplicit=false", "-o",
-                    work / "MeteredABI.olean", "MeteredABI.lean"], cwd=BRIDGE.parent,
-                   env=env, check=True, timeout=300, stdout=sys.stderr)
+    for module in ("MeteredABI", "MeteredTrace", "MeteredResult", "MeteredHistory"):
+        subprocess.run([lean, "-s65536", "-DwarningAsError=true", "-DautoImplicit=false", "-o",
+                        work / f"{module}.olean", f"{module}.lean"], cwd=BRIDGE.parent,
+                       env=env, check=True, timeout=300, stdout=sys.stderr)
     for module in ("CallABI", "CallJournal", "Spending"):
         src = Path(f"HairyCairoSpec/Host/{module}.lean")
         target = work / src.with_suffix(".olean")
