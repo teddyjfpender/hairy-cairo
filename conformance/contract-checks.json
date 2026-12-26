@@ -1,0 +1,1494 @@
+{
+ "checks": {
+  "account__account": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 9,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 3,
+     "external": true,
+     "name": "external_air",
+     "text": "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+    },
+    {
+     "count": 1,
+     "external": true,
+     "name": "external_random",
+     "text": "The runner chooses the start point of elliptic curve sums correctly."
+    },
+    {
+     "count": 6,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 30,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 17,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 7,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "39addd646828a8a5068fd4274df73de9ab0f572f853db2b050796746a06d0159",
+    "cert.json": "d1cb44720d2f615f9492972eeb35238fcf290224c934a1fd46f9797fbe67feaa",
+    "costs.json": "576816adbcf930f5e530059a530a49c115a40bc31c5ac34bac166d2153147c50",
+    "gas.json": "f3dcc4b336e6da680dd992ab4203eaeb02bfa75d3b3d0516c7daf291d788abe2",
+    "input.contract_class.json": "5370dc9d98f3a8afed87d9d2ae4b0e9677596208fcb23470a2e7a74ea1fb435e",
+    "sierra.json": "5a6512841053ff9e18bf4302a69ffd227b9b9bbdae1c07867f4968d4817fb87b"
+   },
+   "source": "no source supplied"
+  },
+  "circuit_contract__circuit_contract": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 3,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 2,
+     "external": true,
+     "name": "external_circuit",
+     "text": "The builtins for modular arithmetic compute correct results."
+    },
+    {
+     "count": 1,
+     "external": true,
+     "name": "external_rc96",
+     "text": "The range check for 96-bit numbers is valid."
+    },
+    {
+     "count": 2,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 1,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 1,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "40cd038a5387f138fdb4596f30608fff4aabd49fdf95b2d5ebc6cc4d103e2a74",
+    "cert.json": "5941c18976cfdffd936b55e80715edfa0546032f1349f77a5ebce00907c9d2a9",
+    "costs.json": "1d10a1bb0da119d9b08eff9ed4fb04269f93b4126c43fd8b8920cd3c486b98aa",
+    "gas.json": "fbad7c386d0fa69e7f5185dd509c940c4ae9e50d3f131a833b0c2d92db1d6695",
+    "input.contract_class.json": "264adf56328f1cc16e1414432754a15e948a5bce7a8aa38421bb36ef17e699b9",
+    "sierra.json": "a75859642e5e3f86a10e8e869af882b854f44570f05f63173a9b05e1f6cafadd"
+   },
+   "source": "no source supplied"
+  },
+  "erc20__erc_20": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 19,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 16,
+     "external": true,
+     "name": "external_air",
+     "text": "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+    },
+    {
+     "count": 28,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 121,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 61,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 65,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "df956d4fb485b6b6ee838ae26a66f1a9ccc286b5646523467318cbf83dffd502",
+    "cert.json": "c410ad5795ae9765a8a5095bd72f088abcc05691e1d634f8b22d78c4d1654a37",
+    "costs.json": "9e4668f80b29ffafa3ba4e807eda91684d7f92efe5ed8c517a0b51e8adb2c956",
+    "gas.json": "a0e40f27c47ba9e08cf1c888cfa397ddd6a834f76798c7973baae19d5b007896",
+    "input.contract_class.json": "a9658d25702f69d798cdd24fa25d5818f24fdebf567f38f796c889cb9d9fcaad",
+    "sierra.json": "b735003eda96fd89b34db25a43235499d84c628b5e4a1ec54a9e2cd077326baf"
+   },
+   "source": "no source supplied"
+  },
+  "hello_starknet__hello_starknet": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 3,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 3,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 7,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 6,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "a489195221eb58242d7e1e07e0d28c0636a05d47a3af8ac363a3a12631a21775",
+    "cert.json": "fda6407fd5833b0617f1a001b3cb164f14938d7d2d5d03aaa70fb124d8245b73",
+    "costs.json": "6cd9b176e6d6507aa115341dd302fc09bdf05e184313489bdb6520223bbca94b",
+    "gas.json": "d4696831927b621a3f394d7adb4f70d9f4afa8ce735a56866bb1f675a90adf20",
+    "input.contract_class.json": "f1e878f0ee15b7d09a48b48faae2da6445f2c375444ba3ef46c7cc11b54c1932",
+    "sierra.json": "67a1d5df1864bbd8a63c62edb3fc0b26b34845e5990c9d5f36189e62b2ea2b22"
+   },
+   "source": "no source supplied"
+  },
+  "libfuncs_coverage__libfuncs_coverage": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 91,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 16,
+     "external": false,
+     "name": "deferred",
+     "text": "A later part of the program or its caller finishes a check."
+    },
+    {
+     "count": 30,
+     "external": true,
+     "name": "external_air",
+     "text": "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+    },
+    {
+     "count": 3,
+     "external": true,
+     "name": "external_arena",
+     "text": "The table that lists all dictionaries is valid."
+    },
+    {
+     "count": 2,
+     "external": true,
+     "name": "external_circuit",
+     "text": "The builtins for modular arithmetic compute correct results."
+    },
+    {
+     "count": 6,
+     "external": true,
+     "name": "external_dictionary",
+     "text": "Each dictionary keeps its own list of accesses, and the caller checks the table of all dictionaries after the run. Without that check, a read can return a value from another dictionary: we have an accepted run in which a new dictionary returns 42 where the source gives 0."
+    },
+    {
+     "count": 1,
+     "external": true,
+     "name": "external_random",
+     "text": "The runner chooses the start point of elliptic curve sums correctly."
+    },
+    {
+     "count": 2,
+     "external": true,
+     "name": "external_rc96",
+     "text": "The range check for 96-bit numbers is valid."
+    },
+    {
+     "count": 3,
+     "external": true,
+     "name": "external_squash",
+     "text": "The runner supplies valid data when a dictionary is closed."
+    },
+    {
+     "count": 33,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 299,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 237,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 138,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    },
+    {
+     "count": 1,
+     "external": false,
+     "name": "runtime_table",
+     "text": "The runner supplies the correct table of builtin prices."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "4e29ce2b7c5efabaa780b124255bff66836b684fc6e1d5e1e4eab26064ef1063",
+    "cert.json": "f3be185b2de2b8d6294e1019db944cbcfa869ae92a5e828061af6772fc807db2",
+    "costs.json": "e0a1704f442c1d0e8e6a20dc2461bb8c7d8651053c0d824109708cdf085826bd",
+    "gas.json": "4590d571315260ae34e930281213e42b33b531d4170075788d1922f5ffc8b750",
+    "input.contract_class.json": "a72b61a86e1ea940c11bd0f910f92ebcaf9f1ac6a858e8986ef5a95bbfe2a367",
+    "sierra.json": "89d29ef06579bf518d70b8754a144d56a08107b868fd0d3fc91a6af4b9c8dd56"
+   },
+   "source": "no source supplied"
+  },
+  "max_entrypoint__max_entrypoint_contract": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 4,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 9,
+     "external": true,
+     "name": "external_air",
+     "text": "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+    },
+    {
+     "count": 2,
+     "external": true,
+     "name": "external_circuit",
+     "text": "The builtins for modular arithmetic compute correct results."
+    },
+    {
+     "count": 1,
+     "external": true,
+     "name": "external_random",
+     "text": "The runner chooses the start point of elliptic curve sums correctly."
+    },
+    {
+     "count": 2,
+     "external": true,
+     "name": "external_rc96",
+     "text": "The range check for 96-bit numbers is valid."
+    },
+    {
+     "count": 7,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 12,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 7,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "0590227912e8744ab31b0b4bab5621abc16b2fd16642766d55caade6b194d328",
+    "cert.json": "1f4c92d58fe06302da9aea28a9837c5db0321e0e4886c4e7204016b1258d7134",
+    "costs.json": "f1155242c3e0f5b103a73f37bc5c7cf6ddd8603517feedb0c57b6ab16501adef",
+    "gas.json": "ada56012826a182ef7a3febf905b94ac55490faae43cf95e310caf259901fb58",
+    "input.contract_class.json": "3eee4a9063e86344c4da16a8ad63b0974ba0444230b14122d42cf80d7a0d80ca",
+    "sierra.json": "f599d015aeb28a5606ee94e3e33dadc3f6ce35459d6ef3869c3f4a62d4d8b25e"
+   },
+   "source": "no source supplied"
+  },
+  "minimal_contract__minimal_contract": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 2,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 2,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 1,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "0bda6405ae07c04dc6adba8fe45da5059baf751eaa2af78251ebed7a257ccc50",
+    "cert.json": "ab10da27eedc40ccaca9b4ecb46da0d4cb63b81120b64307267a324a2815e6d4",
+    "costs.json": "2f0918356ebf3f8e37ffa16b7ee506c612c4d3d67da333655f807ebaa0e41a68",
+    "gas.json": "db0f559aa7d5794529b84111fa4055b9d41a891bafea0b7ae858218a4dfad443",
+    "input.contract_class.json": "c3abdfa3b87b8a7dc41f697b18812ecb70869264a6305c031969c6bba17ed132",
+    "sierra.json": "e4c8e3464bf38e7941172615498d79a9c84c0e4070c53568c5fe5ee4596c95e9"
+   },
+   "source": "no source supplied"
+  },
+  "mintable__mintable_erc20_ownable": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 25,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 18,
+     "external": true,
+     "name": "external_air",
+     "text": "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+    },
+    {
+     "count": 40,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 156,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 79,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 78,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "647803373a3f8726f3dda696010dc2ed5c8d122fce6b94be05064e9b4b4350cf",
+    "cert.json": "73a420bc00aa2cd6832bdc49ab42950b691901dfd95d159f46e5671a86fcf987",
+    "costs.json": "98fab64faa436700d32d9dac677b30db26763191cecda9057dfa007fbe20f894",
+    "gas.json": "ed88a306871b1dd6c80fc437a7ebc32ff1f7c66385d091777977ce1129bacc7d",
+    "input.contract_class.json": "7171a1da6f094677bf6232a662093ef4377caaac46fb991a1a35f520a87da64e",
+    "sierra.json": "7f773ab452210ea49f712f6e62b48dbf980c039124280cd6ed977091a936e009"
+   },
+   "source": "no source supplied"
+  },
+  "multi_component__contract_with_4_components": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 26,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 18,
+     "external": true,
+     "name": "external_air",
+     "text": "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+    },
+    {
+     "count": 45,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 168,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 83,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 78,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "2e73036c9ef9d7bd90bb1a0eef81909c05741d8c8679c54eba301b223fdc6e05",
+    "cert.json": "aab9876479e06b4cfde4915fd4facd04a4db8351d7f0062b2fe25a0d09b45a35",
+    "costs.json": "434e65ce3f63549519fc743d49e5c0fabc3cc6dd39ec3d30957f968a881753a6",
+    "gas.json": "677a5b211acba448288f3652ee2136b94d1531764f3a3c88b351ec0602fead0c",
+    "input.contract_class.json": "907d020e93871d5b79e3f8e1d2b2c21229b49154a36ed68f5444c9cb8328ab30",
+    "sierra.json": "30e5b51cf1d6b79250247a8b8c204b5d41b60458f498c98e01f47602152b36ef"
+   },
+   "source": "no source supplied"
+  },
+  "new_syntax_test_contract__counter_contract": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 10,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 11,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 27,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 14,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "047f7e5487f6b8e1c8bc16c9e72864ddd037604c288bdbc9411eb2db754966da",
+    "cert.json": "9f941837670a7ba244a3b5a679ca296d6eb1b014f7bff3af45fe4d4739b542e9",
+    "costs.json": "ef9107503b20443df30d99fb7585656ef7c5c85ce6cc9577a415e79c354c6438",
+    "gas.json": "9382ab1a76d2eb65e3f4bc74af5969ccb2f0884d694b8413f0616045ed44c35d",
+    "input.contract_class.json": "858016a316ffb5b897db839b1b2b58d8accac36e0314682fd4c80ffb7b2db02d",
+    "sierra.json": "adba4fe9293930df793b5b76956396f97cf2d76d712edc2835d587950d016c58"
+   },
+   "source": "no source supplied"
+  },
+  "ownable_erc20__ownable_erc20_contract": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 21,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 16,
+     "external": true,
+     "name": "external_air",
+     "text": "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+    },
+    {
+     "count": 33,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 130,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 67,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 67,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "400e63ad875e91b129a3600a2fef177cec734664fab8f884743b88d8d1272f09",
+    "cert.json": "00554d21033b27d0afb3cd45b64dc922b763b6889661b2354bb02ff5f5e5261d",
+    "costs.json": "5f0a959b18aa7951f9fda630939b0b693ea18dca116aff555ac6ace0cda7fd61",
+    "gas.json": "94fd9c43cd122b4fc3dbaf1ca4552f3f98ff00fd5c657b34aecce7754b34d869",
+    "input.contract_class.json": "a954d023070f7c0612962d7672f63a9b50c3abb02393069d2a7c96843231d5e0",
+    "sierra.json": "d5575ec79a5e1b8efe8b0c9b55ca9de3f576689fe3f01180aa5bed3b5721919d"
+   },
+   "source": "no source supplied"
+  },
+  "proxy__proxy": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 2,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 7,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 10,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 8,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "5aabcde055d9340a3b75d23d8a52e1f3ebf332e8ad8e8044852dcf8da83afe02",
+    "cert.json": "d6e78f65a9bce7509b07026816cf789b55508b1759213f26c43f3c195236d206",
+    "costs.json": "bba81bc849a7e50068f31d04e609dd718082eedafae876e945ecdfcde31bf2b7",
+    "gas.json": "2a4db980c76432a1442ee72e6c5ab67915170abf4da8ae09dc2c80e399cdecb2",
+    "input.contract_class.json": "69a5f7c3ece9db0919643b6fb49659c75f52453e817ac10c38b19be61d1745c8",
+    "sierra.json": "2bc8216ab0a6dbab30110e428d9b97bb54bc50f3f9f03a6b8b81fefb52e2bb9b"
+   },
+   "source": "no source supplied"
+  },
+  "test_contract__test_contract": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 12,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 1,
+     "external": true,
+     "name": "external_arena",
+     "text": "The table that lists all dictionaries is valid."
+    },
+    {
+     "count": 1,
+     "external": true,
+     "name": "external_squash",
+     "text": "The runner supplies valid data when a dictionary is closed."
+    },
+    {
+     "count": 5,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 37,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 14,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "c683d948afe65ddd780147d686e4cf8d8b3934b93155179059735ecc30c55d96",
+    "cert.json": "aa8571b341db3efa92c3c18b179088ac7c9252ad42f5479234fb66d525c1201d",
+    "costs.json": "1c9c96a7b2f777e265f3bfea1b7f3f68a32ed798d25928d2affd889c4bcdd46d",
+    "gas.json": "11dbf3d379da3fdc58410c15d746fa2ec8effbf817f4935a32b6c8372037c9bd",
+    "input.contract_class.json": "4fc0cd74e127b4c5a5a94212f7bdde0d64dcaeeb530650152bbc1e8e723f5bf4",
+    "sierra.json": "104fb224f87dd12f60068ee8b81b8319dde6bb3732a38e3fca711f45d7d1c841"
+   },
+   "source": "no source supplied"
+  },
+  "token_bridge__token_bridge": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 19,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 21,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 60,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 23,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "2ef124999f93b7d1d6e453a35fab75d91ad87e8314a4dc8d524a7379f4d8e4ed",
+    "cert.json": "f48fca0e551f9e0571d1c62822915a2a74739356ce58fd2933e9e9ef4960d498",
+    "costs.json": "5dfbba279be2e4522cd3b5cbb4659c5c8cc1987d3f3736318986eebae9b70ae4",
+    "gas.json": "85224ff8281ed95d40499a7c1a63fe4acb5176231c5dbe507540f07ae901786e",
+    "input.contract_class.json": "4a18ff314a23fabdedb0444617d98c0d9b5a95cef0270eea5c9bea530f16fb7b",
+    "sierra.json": "d47605ac02fe93972770fb328868c347de683cb3d884f7e58c524778f7ec8a6e"
+   },
+   "source": "no source supplied"
+  },
+  "upgradable_counter__counter_contract": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 12,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 14,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 30,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 16,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "ce8891ab1fff649f4fa8780c3521ca9904d0852b3e79e6e09ecd3ba3fcea3c7c",
+    "cert.json": "c2bf701bcc44d79100acfb0de9a3c8b1fe4cf5147cf17b6bece6998dd5183ed4",
+    "costs.json": "24478834d3d7bf92391ee6adfd96660c6fcaf35c5b294cbd915f68979d178684",
+    "gas.json": "3be132fe0790fc6a4449d512bf9d17e6bc90742bb6b1f2b88fc30079a00ee09b",
+    "input.contract_class.json": "1a63c34d06ffd82d764e5afba9f1a7fe2361aecee9c4fd2da05ba527711a7e58",
+    "sierra.json": "f77d648fea6df58ce5d318c48fcf71cccaacb323c8a9cfc429184376575c0708"
+   },
+   "source": "no source supplied"
+  },
+  "with_erc20__erc20_contract": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 19,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 16,
+     "external": true,
+     "name": "external_air",
+     "text": "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
+    },
+    {
+     "count": 28,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 121,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 61,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    },
+    {
+     "count": 65,
+     "external": false,
+     "name": "runtime_return",
+     "text": "The runner continues correctly after the function returns."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "242e6b5ee79430474b69b48e8622dc5b98b115fafcfd6be235af33f62e74905b",
+    "cert.json": "e530e5e52474ad117e69decc1b7ea3554ce1ff49dfd4150a1c074d237a03149e",
+    "costs.json": "70aa0ed35e744a24c6ee688f5540f97dfba5ce68268721f871022f4690b384be",
+    "gas.json": "1f17ab66412b2e5886e7fae79bb5947b128f0cf57a7fd1624ff3b849bf6ba22c",
+    "input.contract_class.json": "ad29052fd38c7053c7789f9b9052043bb6bc051cf734d09cdff624fad2b2d3bc",
+    "sierra.json": "1f211c3615fcbd604422aafffac6f88bcf0034a7d1ffd57983e53aa9c6a92f32"
+   },
+   "source": "no source supplied"
+  },
+  "with_ownable__ownable_balance": {
+   "assumptions": [
+    {
+     "count": null,
+     "external": false,
+     "name": "run",
+     "text": "The Cairo VM runs exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "checker",
+     "text": "The program hc-check does what its Lean source says. Its rules are proved in Lean. Its binary, the Lean compiler and your computer are not."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "class",
+     "text": "hc reads the Sierra program and the entry points from the class file correctly. hc-oracle reads the file too, and this run stops if the two differ. The checker sees only the result."
+    },
+    {
+     "count": null,
+     "external": false,
+     "name": "costs",
+     "text": "The gas costs from hc-oracle are correct. It contains the official Cairo compiler."
+    },
+    {
+     "count": 6,
+     "external": false,
+     "name": "allocation",
+     "text": "New memory never overlaps memory that is in use."
+    },
+    {
+     "count": 10,
+     "external": true,
+     "name": "external_system",
+     "text": "Starknet gives valid replies to system calls. Their effects are not checked."
+    },
+    {
+     "count": 20,
+     "external": false,
+     "name": "gas_metadata",
+     "text": "The gas charges agree with the declared gas model. With two or more dictionaries, the official runner breaks one rule of this model in some runs, and the gas counter can then be too high."
+    },
+    {
+     "count": 13,
+     "external": false,
+     "name": "range_check",
+     "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
+    }
+   ],
+   "class_checks": {
+    "contract-class": {
+     "reason": "this build has no check for contract classes",
+     "status": "not available"
+    },
+    "sierra-casm-outcomes": {
+     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+     "status": "refused"
+    },
+    "sierra-casm-typed": {
+     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "status": "refused"
+    }
+   },
+   "deployment": "unproved",
+   "named_properties": [],
+   "sha256": {
+    "casm.json": "1525c26b09401e9784d1338995f031888b8dbcaa182d6773c1ee5d6208b59be4",
+    "cert.json": "969284e0e9008a4a033c9c0dd05669b62529f5f13a1145ebd5ee7546cfbf9ea2",
+    "costs.json": "51efa1193cc6d05fad77e97047bd8fca5c16f2fce6096a38cd882eea1ea79862",
+    "gas.json": "32f76baab52080c36eebf268db907550d04f9f275b95798771cd451f95880653",
+    "input.contract_class.json": "0fa12281b34cab8a02551983732396f1405da3b1d8327905a52570ad86a53f10",
+    "sierra.json": "badcc71d524239ec8059f38d469e6dab850a23b28be78d77d8c877b5dc9bc908"
+   },
+   "source": "no source supplied"
+  }
+ },
+ "inventory_sha256": "f28f386c8947316fe04b93aa9fedf74943667ef8393f1c45f689c1b0238755f7"
+}

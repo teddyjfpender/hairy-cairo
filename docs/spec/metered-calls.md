@@ -13,6 +13,26 @@ pointer or an unsupported builtin. Calldata is a structure around a snapshot of 
 array. Success and panic carry different nested structures. Decoding either payload
 requires memory evidence. Treating both pointers as unconstrained integers would lose it.
 
+## What the required claim returned
+
+The [actual CLI report](../../conformance/contract-checks.json) records the checks,
+assumptions and six proof-input digests for each metered class. Its inventory
+digest identifies the exact 116 entry points. Each request included the original
+compiled class. All 17 passed the bytecode, structured hint, segmentation,
+version and entry checks and retained conditional lowering. The results of the
+stronger requests were identical across these classes.
+
+| Requested result | Accepted classes | First obstacle |
+| --- | ---: | --- |
+| Typed Sierra-to-CASM | 0/17 | `OBL-AUTO-TYPE` at statement 0 |
+| Outcome Sierra-to-CASM | 0/17 | `OBL-AUTO-OUTCOME` at statement 0 |
+| Whole contract | 0/17 | No whole-class prover installed in this build |
+
+There are zero whole-call proofs across the 116 entries. The first wrapper in
+13 classes has a system pointer outside the scalar registry. Two first encounter
+Pedersen, one EcOp and one RangeCheck96. These observations locate the first
+unsupported implicit. They do not enumerate all the missing rules.
+
 ## Reproduce
 
 With the [normal build prerequisites](../../README.md) and pinned dependencies ready,
@@ -173,7 +193,7 @@ Unexpected effects, mismatches and missing cases fail the run.
 | [ClassRun.denied](../../tools/contract_vm.lean) | A checked transfer witness passing the spending monitor with a wrong caller or insufficient allowance has a panic tag in the checked store and rolls back the whole frame. | The statement, layout and amount are supplied by the driver. Each execution needs its own witness. |
 | [Issuance.verified](../../spec/HairyCairoSpec/Host/Issuance.lean) | The executable ledger maintains bounded supply over arbitrary finite histories, accounts for mint and burn, enforces allowance and rolls back faults. | This is an abstract token. The [broken spender](../../tools/check_contract_laws.lean) is a second executable ledger and is rejected by the property. |
 
-The 17-class differential profile caps execution at 4,096 instructions and return spans at 4,096
+The local differential profile caps execution at 4,096 instructions and return spans at 4,096
 words. Only the range-check builtin can be used. Other builtin pointers must pass
 through unchanged without memory accesses. Supported hints are segment allocation,
 integer comparison, split, division with remainder and the listed system calls.
