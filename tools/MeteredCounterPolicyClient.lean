@@ -1,4 +1,5 @@
 import MeteredCounterPolicyControl
+import MeteredCounterPolicyProgress
 import Lean.Data.Json
 
 /-! Check proposed paired receipts and export comparable public
@@ -69,7 +70,7 @@ private def controls (j : Job) (run : Callback.Execution) (allow : Bool) : IO Un
   reject (verify {j with childLimit := c.steps-1} allow run) "short child cap"
   reject (yes {run with policyAfter := j.before}) "child publication"
   reject (yes {run with child := changeCell run.child ⟨0,69⟩ (word 0)}) "unexecuted code"
-  reject (yes {run with main := changeCell run.main ⟨35,0⟩ (word (!allow).toNat)}) "host reply"
+  reject (yes {run with main := changeCell run.main ⟨33,1⟩ (word (!allow).toNat)}) "host reply"
   reject (yes {run with callback := {c with remaining := c.remaining+1}}) "child refund"
   let child := j.callee (Policy.policy allow) Policy.method run
   let parent := j.parent run

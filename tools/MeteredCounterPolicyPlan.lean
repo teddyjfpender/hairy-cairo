@@ -2,7 +2,8 @@ import MeteredCounterPolicyPair
 
 /-! Construct finite assigned traces for both independently checked
 frames. These candidate registers, cells and hints are never premises
-of the soundness proof. Segment 35 holds the actual call reply. -/
+of the soundness proof. The caller uses disjoint private
+spans 33:0..1 and 33:1..2 for an event key and a one-word reply. -/
 open CairoVM CairoVM.Contracts CairoVM.Contracts.Metered
 open CairoVM.Execution.Base MeteredTrace
 
@@ -17,11 +18,11 @@ def invokeChild (target fee left raw : Nat) : Route.Piece :=
   let hi := target / width
   let lo := target % width
   { stack := [word hi,word lo,word (hi*width),word ((2^128-width)+lo),word 1,ptr 4 0,
-      word fee,word delegatedSelector,word (ascii "CallContract"),word 0,ptr 35 0,ptr 35 1,
+      word fee,word delegatedSelector,word (ascii "CallContract"),word 0,ptr 33 1,ptr 33 2,
       word 1,word raw]
     checks := [hi,lo,(2^128-width)+lo]
     sys := [word (ascii "CallContract"),word fee,word target,word delegatedSelector,
-      ptr 4 0,ptr 4 0,word left,word 0,ptr 35 0,ptr 35 1]
+      ptr 4 0,ptr 4 0,word left,word 0,ptr 33 1,ptr 33 2]
     path := [reg 811 27 21,reg 813 28 21,reg 814 29 21,reg 815 30 21,reg 816 31 21,reg 818 31 21,
       reg 819 31 21,reg 821 32 21,reg 822 33 21,reg 824 34 21,reg 826 35 21,reg 827 35 21,
       reg 828 35 21,reg 829 35 21,reg 830 35 21,reg 831 35 21,reg 832 35 21,reg 833 36 21,
@@ -51,7 +52,7 @@ def allowed (left value : Nat) : Route.Piece :=
     path := [reg 851 40 21,reg 852 41 21,reg 854 42 21,reg 856 43 21,reg 858 44 21,reg 859 45 21,
       reg 871 45 21,reg 873 46 21,reg 875 47 21,reg 877 48 21,reg 878 48 21,reg 879 48 21,
       reg 880 48 21,reg 881 48 21,reg 882 49 21,reg 884 49 21,reg 885 50 21,reg 907 51 21,
-      reg 908 51 21,reg 909 52 21] }
+      reg 908 51 21] }
 
 def underflow (amount value fee : Nat) : Route :=
   let shifted := (value+2^128)-amount
@@ -60,7 +61,7 @@ def underflow (amount value fee : Nat) : Route :=
       ptr 32 0,ptr 32 0,ptr 32 1] ++ Update.returns 7 fee 24 1).toArray
     checks := #[shifted]
     sys := #[]
-    path := [reg 911 53 21,reg 913 54 21,reg 914 54 21,reg 1049 54 21,reg 1051 66 21,reg 1157 68 68,
+    path := [reg 909 52 21,reg 911 53 21,reg 913 54 21,reg 914 54 21,reg 1049 54 21,reg 1051 66 21,reg 1157 68 68,
       reg 1159 69 68,reg 1145 71 71,reg 1147 72 71,reg 1148 72 71,reg 1149 73 71,reg 1151 74 71,
       reg 1161 74 68,reg 1053 74 21,reg 1055 75 21,reg 1056 76 21,reg 1058 77 21,reg 1060 78 21,
       reg 1061 79 21,reg 1062 80 21] ++ Update.decrease.finalPanic }
@@ -69,7 +70,7 @@ def write (value g : Nat) : Route.Piece :=
   { stack := [word 1,word value,word g,word 0,word key,word (ascii "StorageWrite")]
     checks := [value]
     sys := [word (ascii "StorageWrite"),word g,word 0,word key,word value]
-    path := [reg 916 53 21,reg 917 53 21,reg 918 54 21,reg 920 55 21,reg 922 56 21,reg 924 57 21,
+    path := [reg 909 52 21,reg 916 53 21,reg 917 53 21,reg 918 54 21,reg 920 55 21,reg 922 56 21,reg 924 57 21,
       reg 925 57 21,reg 926 57 21,reg 927 57 21,reg 928 57 21,reg 929 57 21] }
 
 def emit (amount g : Nat) : Route.Piece :=
@@ -113,15 +114,18 @@ def debit (amount old left : Nat) : Route :=
     if left < 9900 then failedWrite fee
     else (emit amount (fee-5000)).before
       {(if left < 10900 then failedEvent (fee-5000) else finish (fee-5000))
-        with keys := #[decreasedKey], data := #[amount]}
+        with data := #[amount]}
+
+/-- The host reply and the optional event occupy disjoint private cells.
+Do not assume any arrangement of a third-party witness. -/
+def prefixPlan (amount target g left raw : Nat) (t : Route) : Route :=
+  (Update.decrease.start amount g).before <|
+    (Update.decrease.paid target (g-5000)).before <|
+    (invokeChild target (g-5000) left raw).before {t with keys := #[decreasedKey,raw]}
 
 def main (j : Job) (left raw : Nat) : Route :=
-  let g := j.budget-63400
-  let target := j.before.get ownerKey
   let old := j.before.get key
-  (Update.decrease.start j.amount g).before <|
-    (Update.decrease.paid target (g-5000)).before <|
-    (invokeChild target (g-5000) left raw).before <|
+  prefixPlan j.amount (j.before.get ownerKey) (j.budget-63400) left raw <|
     if raw = 0 then denied left else (allowed left old).before (debit j.amount old left)
 
 def child (g bit : Nat) : Route :=
@@ -133,14 +137,14 @@ def child (g bit : Nat) : Route :=
       reg 28 11 7,reg 30 12 7,reg 31 12 7,reg 33 13 7,reg 35 14 7,reg 36 15 7,
       reg 38 16 7,reg 39 17 7,reg 41 18 7,exitReg 18] }
 
-/-- Separate code and reply cells for a child and its caller. -/
-def witness (q : Request) (e : Entry) (r : Receipt) (t : Route) (reply : Array Nat := #[]) : Witness :=
-  let memory := fun seg =>
-    if seg = 0 then ((image q.cls).toList.map Value.felt ++ [ptr 6 0]).toArray
-    else if seg = 35 then reply.map word
-    else t.memory q r seg
+/-- The child uses its own code segment. -/
+def memory (q : Request) (r : Receipt) (t : Route) (seg : Int) : Array Value :=
+  if seg = 0 then ((image q.cls).toList.map Value.felt ++ [ptr 6 0]).toArray
+  else t.memory q r seg
+
+def witness (q : Request) (e : Entry) (r : Receipt) (t : Route) : Witness :=
   let f : Trace.Fixture := ⟨⟨"starknet",by decide⟩,#[Port.rc.name],.base,⟨0,0⟩,
-    image q.cls,initial e,t.path.toArray,Segments.cells memory (35::Route.ids),
+    image q.cls,initial e,t.path.toArray,Segments.cells (memory q r t) Route.ids,
     inputs q e,#[],.executed⟩
   let w : Witness := ⟨f,⟨32,0⟩,⟨32,r.outcome.words.length⟩⟩
   {w with fixture := {f with publicOutput := outputs e r w}}
@@ -155,7 +159,7 @@ def proposal (j : Job) (allow : Bool) : Execution :=
   let child := Policy.response allow j.policyBefore a.budget
   let r := expected j.before j.amount j.budget allow
   ⟨r,child,j.policyBefore,
-   Plan.witness q external228 r (Plan.main j child.remaining allow.toNat) #[allow.toNat],
+   (Plan.main j child.remaining allow.toNat).fixture q external228 r,
    Plan.witness a Policy.method child (Plan.child a.gas allow.toNat)⟩
 
 end MeteredCounter.Callback

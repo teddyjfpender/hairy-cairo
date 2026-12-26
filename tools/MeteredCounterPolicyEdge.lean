@@ -15,7 +15,7 @@ variable {r : Receipt} {ops : List Op} {vs : List Nat}
 def outgoing (g target left tag : Nat) (vs : List Nat) :=
   Op.invoke g target delegatedSelector [] left tag vs
 
-private theorem decode (h : CallAt m g target) :
+theorem decodeCall (h : CallAt m g target) :
     record m ctx 7 = do
       let args ← span m 3 11
       let left ← scalar m ⟨3,13⟩
@@ -48,7 +48,7 @@ theorem responseAt (h : CallAt m g target) (ordinary : ctx.emptyDeployments = fa
     ∃ a b, m.read ⟨3,15⟩ = some (.relocatable a) ∧
       m.read ⟨3,16⟩ = some (.relocatable b) ∧ Buffer m a b vs := by
   obtain ⟨op,seen,rest⟩ := j.next h.kind
-  rw [decode h] at seen
+  rw [decodeCall h] at seen
   obtain ⟨args,spanOk,seen⟩ := Option.bind_eq_some_iff.mp seen
   obtain ⟨l,fuel,seen⟩ := Option.bind_eq_some_iff.mp seen
   obtain ⟨p,flag,seen⟩ := Option.bind_eq_some_iff.mp seen
@@ -68,5 +68,6 @@ theorem responseAt (h : CallAt m g target) (ordinary : ctx.emptyDeployments = fa
     exact ⟨rest,limits.2.2.1,wordScalar fuel,wordScalar flag,Buffer.of_span cells⟩
   · contradiction
 
+#print axioms decodeCall
 #print axioms responseAt
 end MeteredCounter.Callback

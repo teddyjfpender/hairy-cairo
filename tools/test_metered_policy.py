@@ -22,7 +22,9 @@ SELECTOR = 111544887057963339087585932406486273909854462006621624506100316242821
 MODULES = counter.MODULES[:counter.MODULES.index("MeteredCounterDecreaseProgress")+1] + tuple(
     f"MeteredCounterPolicy{x}" for x in (
         "", "Stored", "Edge", "Balance", "Emit", "Reply", "Exit", "Underflow", "Abort",
-        "Result", "Subtract", "Event", "Core", "Pair", "Plan", "Failure", "Control"))
+        "Result", "Subtract", "Event", "Core", "Pair", "Plan", "Failure", "Control",
+        "Stage", "Frame", "Host", "Journal", "Child", "LinkedWalk", "DeniedWalk", "ShortWalk",
+        "DebitWalk", "EndWalk", "CPU", "Progress"))
 TYPES = {"allow": ("bool", "true"), "deny": ("bool", "false"),
          "malformed": ("felt252", "2"), "blocked": ("bool", "core::panic_with_felt252('blocked')")}
 
@@ -103,8 +105,9 @@ def receipt(call, calldata, budget, frame):
 
 
 def reference(args, directory, inputs, root, stock, name, child, cases):
-    # The first case is never sent to the paired checker. The outer testing
-    # host refuses it before there is an executed child.
+    # Probe the last budget at which this host validates a destination
+    # but has no executed child. The Lean client rejects a paired receipt
+    # for this budget. No theorem about that standalone panic is inferred.
     calls = []
     for v, amount, gas in [(7, 2, 129399), *cases]:
         calls += [counter.request("constructor", [v, 42]),
@@ -124,8 +127,13 @@ def reference(args, directory, inputs, root, stock, name, child, cases):
     same(len(rows), len(calls), "number of calls")
     same(report["frame_resources"]["format"], "o2-frame-resources/v1", "resource format")
     resources = report["frame_resources"]["stock"]
-    same([r["status"] for r in resources if r["call_index"] == 1], ["panic", "not_entered"],
-         name + " pre-admission refusal")
+    low = [r for r in resources if r["call_index"] == 1]
+    same([r["status"] for r in low], ["panic", "not_entered"], name + " pre-admission refusal")
+    same((low[1]["inclusive"], low[1]["exclusive"]), (None, None), name + " no child frame")
+    reason = [str(int.from_bytes(b"Syscall out of gas", "big"))]
+    same(rows[1]["values"], reason, name + " pre-admission panic")
+    same(rows[1]["effects"][1], ["CallContract", "60999", "42", str(SELECTOR), [],
+                                  "60999", "1", reason, None], name + " pre-admission call")
     same(rows[2]["values"], ["7"], name + " pre-admission readback")
     for i, (old, amount, budget) in enumerate(cases, 1):
         idx = i*3+1

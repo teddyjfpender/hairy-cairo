@@ -28,7 +28,7 @@ def malformed (j : Job) (cls : Class) : Execution :=
     | .invoke g t s xs l tag _ => Op.invoke g t s xs l tag [2]
     | other => other
   let r := {canonical with ops}
-  ⟨r,c,j.policyBefore,Plan.witness q external228 r (Plan.main j c.remaining 2) #[2],
+  ⟨r,c,j.policyBefore,(Plan.main j c.remaining 2).fixture q external228 r,
    child j cls c (Plan.child (a-10000) 2)⟩
 
 private def blockedChild (g : Nat) : Route :=
