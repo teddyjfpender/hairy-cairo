@@ -44,16 +44,36 @@ def call (op : SystemCall) : SRule (syscallFrame op).atRun :=
 def storageOps : List SystemCall :=
   [⟨"StorageRead", [1, 1], [1]⟩, ⟨"StorageWrite", [1, 1, 1], []⟩]
 
-/-- External host condition. Every matching storage frame in this heap
-returns at most its input counter, including on the error branch. -/
-def StorageGas (H : RunContext) : Prop :=
-  ∀ op ∈ storageOps, ∀ a g args r, op.InputAt H.heap a g args →
-    op.OutputAt H.heap a r → r.gas.val ≤ g.val
+/-- A host obligation for one operation with these specific operands.
+The System pointer selects the request. Cover every address admitted by
+the field-pointer relation, including an address reached by wraparound. -/
+def StorageReply (sem : ExecSem) (vs : List Value) (H : RunContext) : Prop :=
+  ∀ op ∈ storageOps, sem = (syscallFrame op).atRun →
+    ∀ g ptr args, vs = [g] :: [ptr] :: args → ∀ a r,
+      op.Address ptr a → op.InputAt H.heap a g args → op.OutputAt H.heap a r →
+      r.gas.val ≤ g.val
+
+/-- All storage operations reachable from this entry and its actual input.
+Both success and error replies must respect the gas counter. An occurrence
+of a selector in unrelated data or program code is insufficient. -/
+def StorageGas (P : Nat → Option PStmt) (H : RunContext) (i : Nat) (V : Env Value) : Prop :=
+  ∀ op ∈ storageOps, ∀ ⦃j W args brs g ptr xs⦄, Prefix P H i V j W →
+    P j = some (.invoke (syscallFrame op).atRun args brs) →
+    W.get args = some ([g] :: [ptr] :: xs) → ∀ a r,
+    op.Address ptr a → op.InputAt H.heap a g xs → op.OutputAt H.heap a r →
+    r.gas.val ≤ g.val
+
+/-- Apply the condition at the reachable invocation given to a local rule. -/
+theorem StorageGas.onPrefixes {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
+    (h : StorageGas P H i V) : OnPrefixes StorageReply P H i V := by
+  intro j W sem args brs vs path code values op supported same g ptr xs operands
+  subst sem vs
+  exact h op supported path code values
 
 /-- With an explicit storage-gas condition, slack survives a storage syscall.
 No other syscall is allowed to use this rule. -/
 def storageCall (op : SystemCall) (supported : op ∈ storageOps) (a : Nat) :
-    RuleUnder StorageGas (syscallFrame op).atRun where
+    RuleUnder StorageReply (syscallFrame op).atRun where
   inputs := .gas a :: .cells 1 :: op.inputs.map .cells
   outputs := [.gas a :: .cells 1 :: op.outputs.map .cells, [.gas a, .cells 1, .cells 2]]
   valid n small vs H law h := by
@@ -63,9 +83,9 @@ def storageCall (op : SystemCall) (supported : op ∈ storageOps) (a : Nat) :
     refine ⟨pre, ?_⟩
     intro b ys rel
     obtain ⟨ts, hb, typed⟩ := post b ys rel
-    obtain ⟨_, _, args, place, reply, eq, _, req, ans, rfl, rfl⟩ := rel
+    obtain ⟨_, ptr, args, place, reply, eq, address, req, ans, rfl, rfl⟩ := rel
     cases eq
-    have kept := law op supported place g args reply req ans
+    have kept := law op supported rfl g ptr args rfl place reply address req ans
     have gas : Shape.Valid n (.gas a) [reply.gas] := ⟨_, rfl, by omega⟩
     by_cases flag : reply.flag = 0
     · simp [call, counted, SystemCall.Reply.branch, flag] at hb

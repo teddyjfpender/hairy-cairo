@@ -129,7 +129,7 @@ pub(super) const SAFE: Grant = Grant {
 pub(super) const STORAGE_SAFE: Grant = Grant {
     claims: &[Claim::StorageSafe],
     strength: "safe-typed-returns",
-    proved: "For every admissible input of every function, if each matching storage reply respects \
+    proved: "For every admissible input of every function, if each reachable storage call respects \
              external_storage_gas, no invocation is ill-typed and all returns fit the checked shapes.",
     limits: "Some shapes check only cell counts. This gives no storage contents, termination, \
              uniqueness, source claim or proof of correct dispatch by a host.",
@@ -338,8 +338,9 @@ pub(super) fn special(name: &str) -> Assumption {
              about such a run. Claims that do not list this assumption cover it."
         }
         STORAGE_GAS => {
-            "Only for storage-safe. In every matching StorageRead or StorageWrite frame of the \
-             run heap the reply gas is at most the request gas, also on failure."
+            "Only for storage-safe. For every StorageRead or StorageWrite reachable on any \
+             Sierra prefix from this entry and input, every matching reply at its System \
+             pointer returns at most the request gas, including on failure."
         }
         HEADROOM => {
             "Only for the claim source-to-casm. When a function starts, its gas counter plus the \

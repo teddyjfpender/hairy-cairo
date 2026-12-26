@@ -5,8 +5,9 @@ import HairyCairoSpec.Refine.AutomaticSafeCalls
 /-! # Safe typed returns for complete certificates
 
 This mode applies the relational contract of `AutomaticSafe` to every declared
-function. For every admissible input, in every context, no invocation is ill-typed
-and every return has the declared shapes. It is weaker than both modes of
+function. For every admissible input in a context meeting the requested
+conditions, no invocation is ill-typed and every return has the declared
+shapes. It is weaker than both modes of
 `Semantic`: it does not show that a return exists or that it is unique, and a
 shape records only the number of cells of an array, a box or a dictionary.
 
@@ -248,14 +249,26 @@ private def moves : (op : Impl) → List Shape → List (SRule op.sem)
 
 variable {p : Sierra} {md : Meta} {i : Nat} {T : Refine.Env Shape}
 
-/-- The standard check makes no host assumption. Only the storage policy
-may use gas monotonicity on matching storage frames. -/
-def condition : Bool → RunContext → Prop
-  | false => fun _ => True
+/-- A local rule can rely on this condition at its actual operands. -/
+def policy : Bool → Condition
+  | false => fun _ _ _ => True
+  | true => StorageReply
+
+/-- The standard check makes no host assumption. The storage policy
+requires every reachable storage reply to return at most the request gas. -/
+def condition : Bool → (Nat → Option PStmt) → RunContext → Nat → Refine.Env Sierra.Value → Prop
+  | false => fun _ _ _ _ => True
   | true => StorageGas
 
+private theorem onPrefixes {storage : Bool} {P : Nat → Option PStmt} {H : RunContext}
+    {i : Nat} {V : Refine.Env Sierra.Value} (law : condition storage P H i V) :
+    OnPrefixes (policy storage) P H i V := by
+  cases storage with
+  | false => exact .unconditional
+  | true => exact StorageGas.onPrefixes law
+
 private def hostRules : (storage : Bool) → (op : Impl) → List Shape →
-    List (RuleUnder (condition storage) op.sem)
+    List (RuleUnder (policy storage) op.sem)
   | true, .syscallFrame op, .gas a :: _ =>
     if h : op ∈ storageOps then [storageCall op h a] else []
   | _, _, _ => []
@@ -266,13 +279,13 @@ private structure Use (storage : Bool) (P : Nat → Option PStmt) (i : Nat) (T :
   args : List Nat
   brs : List (Nat × List Nat)
   operands : List Shape
-  rule : RuleUnder (condition storage) sem
+  rule : RuleUnder (policy storage) sem
   code : P i = some (.invoke sem args brs)
   get : T.get args = some operands
   fits : subs operands rule.inputs
 
-private def first (storage : Bool) {sem : ExecSem} (ss : List Shape) : List (RuleUnder (condition storage) sem) →
-    Option {r : RuleUnder (condition storage) sem // subs ss r.inputs}
+private def first (storage : Bool) {sem : ExecSem} (ss : List Shape) : List (RuleUnder (policy storage) sem) →
+    Option {r : RuleUnder (policy storage) sem // subs ss r.inputs}
   | [] => none
   | r :: rs => if h : subs ss r.inputs then some ⟨r, h⟩ else first storage ss rs
 
@@ -283,17 +296,17 @@ private def useAt (storage : Bool) (p : Sierra) (md : Meta) (i : Nat) (T : Refin
   match hg : T.get actual with
   | none => reject i s!"undefined operand of {d.generic}"
   | some ss =>
-    let own := fun (rs : List (RuleUnder (condition storage) op.sem)) =>
+    let own := fun (rs : List (RuleUnder (policy storage) op.sem)) =>
       if h : op ≠ .inverse ∧ deferredAt p md i = none then
         (first storage ss rs).map fun ⟨r, fits⟩ =>
           (⟨_, _, _, ss, r, Automatic.ordinary src h.2 h.1, hg, fits⟩ : Use storage (strictMeaning p md) i T)
       else none
-    let liftRule := fun r : SRule op.sem => r.under (condition storage)
+    let liftRule := fun r : SRule op.sem => r.under (policy storage)
     match own (hostRules storage op ss ++ (rules p d op ss).map liftRule) with
     | some u => .ok u
     | none =>
       let typed : Except String (Use storage (strictMeaning p md) i T) := Automatic.applyStep d src fun step code =>
-        if fits : subs ss (ofStep step).inputs then .ok ⟨_, _, _, ss, (ofStep step).under (condition storage), code, hg, fits⟩
+        if fits : subs ss (ofStep step).inputs then .ok ⟨_, _, _, ss, (ofStep step).under (policy storage), code, hg, fits⟩
         else reject i s!"incorrect inputs for {d.generic}"
       match typed, own ((moves op ss).map liftRule) with
       | .ok u, _ => .ok u
@@ -341,7 +354,7 @@ private def spare : List Shape → List Shape → Nat
   | _, _ => 0
 
 private def localAt (storage : Bool) (p : Sierra) (md : Meta) (tab : Table) (i : Nat) (f : Fun) (T : Refine.Env Shape) :
-    Except String (PLift (Local (strictMeaning p md) tab i f T (condition storage))) :=
+    Except String (PLift (Local (strictMeaning p md) tab i f T (policy storage))) :=
   match hs : p.stmts[i]? with
   | none => reject i "missing statement"
   | some (.ret args) =>
@@ -375,7 +388,7 @@ private def localAt (storage : Bool) (p : Sierra) (md : Meta) (tab : Table) (i :
         | _, _ => reject i "undefined call operand or callee"
 
 private def rowsBelow (storage : Bool) (p : Sierra) (md : Meta) (tab : Table) : (n : Nat) →
-    Except String (PLift (∀ i < n, ∀ f T, tab i = some (f, T) → Local (strictMeaning p md) tab i f T (condition storage)))
+    Except String (PLift (∀ i < n, ∀ f T, tab i = some (f, T) → Local (strictMeaning p md) tab i f T (policy storage)))
   | 0 => .ok ⟨by intro i h; cases h⟩
   | n + 1 => do
     let ⟨before⟩ ← rowsBelow storage p md tab n
@@ -393,7 +406,7 @@ private def rowsBelow (storage : Bool) (p : Sierra) (md : Meta) (tab : Table) : 
 
 /-- Check every row of a proposed table. -/
 private def consistent (storage : Bool) (p : Sierra) (md : Meta) (tab : Array (Option (Fun × Refine.Env Shape))) :
-    Except String (PLift (Consistent (strictMeaning p md) (look tab) (condition storage))) := do
+    Except String (PLift (Consistent (strictMeaning p md) (look tab) (policy storage))) := do
   let ⟨all⟩ ← rowsBelow storage p md (look tab) tab.size
   return ⟨fun i f T e => all i (by
     unfold look at e
@@ -532,9 +545,12 @@ private def search (storage : Bool) (p : Sierra) (md : Meta) (assumed : Assumed)
     | .ok (found, _, false) => .ok found
     | .ok (_, credits, true) => search storage p md assumed survey fuel credits
 
-/-- The proposed table. It has no standing before `confirm` accepts it. -/
-def propose (storage : Bool) (p : Sierra) (md : Meta) : Except String Rows :=
+/-- The proposed table. It has no standing before `confirmUnder` accepts it. -/
+def proposeUnder (storage : Bool) (p : Sierra) (md : Meta) : Except String Rows :=
   (search storage p md (fun _ _ => none) false 256 []).map (·.rows)
+
+/-- Propose a table without external gas assumptions. -/
+abbrev propose := proposeUnder false
 
 /-- Diagnostic only: every refusal, when some operations have assumed results. The
 paths behind a refusal are not visited. This proves nothing about the program. -/
@@ -623,17 +639,20 @@ private def entries (p : Sierra) (md : Meta) (tab : Table) : (fs : List SFunc) �
       · exact tail g h⟩
 
 /-- Check a table from any source, and every declared entry against it. -/
-def confirm (storage : Bool) (p : Sierra) (md : Meta) (rows : Rows) : Except String (PLift
-    (Consistent (strictMeaning p md) (look rows) (condition storage) ∧ ∀ f ∈ p.funcs, Entry p md (look rows) f)) := do
+def confirmUnder (storage : Bool) (p : Sierra) (md : Meta) (rows : Rows) : Except String (PLift
+    (Consistent (strictMeaning p md) (look rows) (policy storage) ∧ ∀ f ∈ p.funcs, Entry p md (look rows) f)) := do
   let ⟨good⟩ ← consistent storage p md rows
   let ⟨all⟩ ← entries p md (look rows) p.funcs
   return ⟨good, all⟩
+
+/-- Check a table without external gas assumptions. -/
+abbrev confirm := confirmUnder false
 
 /-- Evidence for the whole program. -/
 private structure Evidence (storage : Bool) (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report) : Prop where
   complete : checkComplete p c cert md = .ok r
   nonempty : p.funcs ≠ []
-  typed : ∃ tab, Consistent (strictMeaning p md) tab (condition storage) ∧ ∀ f ∈ p.funcs, Entry p md tab f
+  typed : ∃ tab, Consistent (strictMeaning p md) tab (policy storage) ∧ ∀ f ∈ p.funcs, Entry p md tab f
 
 private def validate (storage : Bool) (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) :
     Except String {r // Evidence storage p c cert md r} := do
@@ -645,8 +664,8 @@ private def validate (storage : Bool) (p : Sierra) (c : Casm) (cert : Cert) (md 
     if let some (n, d) := p.types.find? fun t =>
         (Automatic.properties p t.1).isSome && !Automatic.propertiesMatch p t.1 then
       throw s!"OBL-AUTO-SAFE: inconsistent properties for {d.generic} at {n}"
-    let rows ← propose storage p md
-    let ⟨typed⟩ ← confirm storage p md rows
+    let rows ← proposeUnder storage p md
+    let ⟨typed⟩ ← confirmUnder storage p md rows
     return ⟨r, complete, fun he => h (by simp [he]), look rows, typed⟩
 
 /-- Require a complete backend proof and safe typed returns of every function. -/
@@ -682,7 +701,7 @@ theorem nonvacuous (h : checkUnder storage p c cert md = .ok r) :
 It claims neither that a return exists nor that it is unique. -/
 theorem soundUnder (h : checkUnder storage p c cert md = .ok r) (hf : f ∈ p.funcs) (ha : Admissible p f args) :
     p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length) ∧
-    ∀ H, condition storage H →
+    ∀ H, condition storage (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map (·.1)) args) →
       ¬ IllTyped (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map (·.1)) args) ∧
       ∀ vs, Returns (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs →
         Declared p f vs := by
@@ -690,14 +709,14 @@ theorem soundUnder (h : checkUnder storage p c cert md = .ok r) (hf : f ∈ p.fu
   obtain ⟨ins, g, hi, ho, live, u, size, he, hp, pre, enter⟩ := (all f hf).shapes
   obtain ⟨ins', hi', typed⟩ := ha
   cases Option.some.inj (hi.symm.trans hi')
-  have safe : ∀ H, condition storage H →
+  have safe : ∀ H, condition storage (strictMeaning p md) H g.entry (Refine.Env.ofList g.params args) →
       ¬ IllTyped (strictMeaning p md) H g.entry (Refine.Env.ofList g.params args) ∧
       ∀ vs, Returns (strictMeaning p md) H g.entry (Refine.Env.ofList g.params args) vs →
         All (limit - 1) g.outs vs := by
     obtain ⟨U, there, w⟩ := enter
     have fits := (env (prepaid_valid pre typed) g.params).below w
-    exact fun _ law => ⟨fun bad => ok.safe law bad (by decide) there fits,
-      fun _ r => ok.returns law r (by decide) there fits⟩
+    exact fun _ law => ⟨fun bad => ok.safe (onPrefixes law) bad (by decide) there fits,
+      fun _ r => ok.returns (onPrefixes law) r (by decide) there fits⟩
   rw [he, hp] at safe
   refine ⟨?_, fun H law => ⟨(safe H law).1, fun vs ret => ⟨_, ho, (safe H law).2 vs ret⟩⟩⟩
   rw [size]
@@ -711,10 +730,11 @@ theorem soundUnder (h : checkUnder storage p c cert md = .ok r) (hf : f ∈ p.fu
 
 variable {mem : Memory} {base : Nat} {s₀ t : Registers}
 
-/-- Every machine run that meets the ordinary assumptions ends with a typed return
-of the Sierra program on the stack. -/
+/-- Under the selected host condition, every machine run meeting the
+ordinary assumptions ends with a typed Sierra return on the stack. -/
 theorem machineUnder (h : checkUnder storage p c cert md = .ok r) (ha : Admissible p f args)
-    (law : condition storage ⟨mem, base + c.bytecode.toList.length⟩)
+    (law : condition storage (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩
+      f.entry (Refine.Env.ofList (f.params.map (·.1)) args))
     (run : Automatic.Run p c cert md r f args mem base s₀ t) :
     ∃ vs, Returns (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
       (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧ Declared p f vs ∧

@@ -101,17 +101,22 @@ offset and builtin lists. It rejects repeated selectors within a kind.
 It does not compare hints or segment lengths.
 
 The result uses `AutomaticSafe.soundUnder` and `AutomaticSafe.machineUnder`.
-Every function has at least one admissible input. For all admissible inputs,
-no Sierra invocation is ill-typed, and every return has the checked shapes.
+Every function has at least one admissible input. For any such input and a
+heap meeting the gas condition below, no Sierra invocation is ill-typed and
+every return has the checked shapes. Admissibility alone gives no execution.
 An admissible input has the parameter shapes in `AutomaticSafe.Admissible`,
 including an initial gas counter at most 2^127. Some shapes, including System
 and array pointers, check cell count only. The check leaves pointed-to data
 and the meaning of storage open.
 
-* The extra premise `external_storage_gas` requires every matching
-  StorageRead or StorageWrite frame in the heap to return at most the
-  incoming gas. This includes error replies. A log of selected calls alone
-  cannot establish the premise.
+* To discharge `external_storage_gas`, start at the function entry with the
+  actual arguments. Follow every finite Sierra prefix, including calls into
+  helpers and continuations after they return. At each StorageRead and
+  StorageWrite, use the gas, System pointer and arguments at that invocation.
+  For every address allowed by `SystemCall.Address`, every matching reply
+  must return at most the request gas, including on failure. This covers
+  field-pointer wraparound. A selector literal elsewhere in code imposes no
+  condition by itself. A single host log may omit permitted paths.
 * The CASM result assumes `Automatic.Run` for the same memory, code, entry,
   arguments, call frame and terminating trace, including the range-check
   records, address bounds and builtin conditions of the backend receipt.
@@ -123,10 +128,19 @@ and the meaning of storage open.
 
 The `storage-safe` group of `tools/test_certify.py` builds the
 [storage example](../../tools/test_storage_layout.py). Its constructor and
-`read_size` are checked together with six helpers. With the extra rule disabled
+`read_size` are checked together with six helpers. Without the extra rule
 the same program loses its gas bound at statement 121. The test also tries
 a changed type, cost, entry offset, duplicated selector and missing
 intermediate certificate output.
+
+[The Lean example](../../tools/check_storage_gas.lean) establishes the
+condition for the helper at statement 203 on a concrete heap. Its two
+StorageRead replies reduce gas from 50000 to 49000 to 48000. After
+`redeposit_gas`, `machineUnder` gives a typed return with 50080 gas and the
+two stored limbs 4 and 1 on the stack. Changing the second reply to 49001
+and updating the stack still gives a valid CASM trace. Lean proves that this
+second heap violates the condition. These examples concern one helper with
+specific arguments and supplied storage contents.
 
 ### Compare the compiled class
 

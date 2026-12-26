@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.AutomaticRelational
+import HairyCairoSpec.Refine.Prefix
 
 /-! # Safe typing of whole programs
 
@@ -319,19 +320,39 @@ structure SRule (sem : ExecSem) where
   valid : ∀ n, n < limit → ∀ vs H, All n inputs vs → (sem H).pre vs ∧
     ∀ b ys, (sem H).rel b vs ys → ∃ ts, outputs[b]? = some ts ∧ All n ts ys
 
-/-- The rule at one statement can depend on an explicit property of the run
-context. It never changes the precondition or the outcomes of an instruction. -/
-structure RuleUnder (K : RunContext → Prop) (sem : ExecSem) where
+/-- A local condition on a particular instruction, its actual inputs and the
+execution context. No return or well-typed invocation is assumed. -/
+abbrev Condition := ExecSem → List Value → RunContext → Prop
+
+/-- The condition must hold at every invocation reached by any finite
+execution prefix, including inside a callee and after any of its returns. -/
+def OnPrefixes (K : Condition) (P : Nat → Option PStmt) (H : RunContext)
+    (i : Nat) (V : Env Value) : Prop :=
+  ∀ ⦃j W sem args brs vals⦄, Prefix P H i V j W → P j = some (.invoke sem args brs) →
+    W.get args = some vals → K sem vals H
+
+theorem OnPrefixes.after {P : Nat → Option PStmt} {H : RunContext} {K : Condition}
+    {i j : Nat} {V W : Env Value} (h : OnPrefixes K P H i V) (path : Prefix P H i V j W) :
+    OnPrefixes K P H j W :=
+  fun _ _ _ _ _ _ rest => h (path.trans rest)
+
+theorem OnPrefixes.unconditional {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value} :
+    OnPrefixes (fun _ _ _ => True) P H i V :=
+  fun _ _ _ _ _ _ _ _ _ => trivial
+
+/-- A rule can require a condition at its own invocation. It never
+changes the precondition or the outcomes of the instruction. -/
+structure RuleUnder (K : Condition) (sem : ExecSem) where
   /-- Operand shapes. -/
   inputs : List Shape
   /-- Result shapes on each branch. -/
   outputs : List (List Shape)
   /-- Every permitted outcome in every context meeting the stated condition. -/
-  valid : ∀ n, n < limit → ∀ vs H, K H → All n inputs vs → (sem H).pre vs ∧
+  valid : ∀ n, n < limit → ∀ vs H, K sem vs H → All n inputs vs → (sem H).pre vs ∧
     ∀ b ys, (sem H).rel b vs ys → ∃ ts, outputs[b]? = some ts ∧ All n ts ys
 
 /-- Unconditional rules require no context evidence. -/
-def SRule.under {sem : ExecSem} (r : SRule sem) (K : RunContext → Prop) : RuleUnder K sem :=
+def SRule.under {sem : ExecSem} (r : SRule sem) (K : Condition) : RuleUnder K sem :=
   ⟨r.inputs, r.outputs, fun n hn vs H _ => r.valid n hn vs H⟩
 
 /-- One declared function. -/
@@ -432,7 +453,7 @@ def Next (tab : Table) (i : Nat) (f : Fun) (T : Env Shape) : Prop :=
 
 /-- One statement of `f` agrees with the table. -/
 inductive Local (P : Nat → Option PStmt) (tab : Table) (i : Nat) (f : Fun) (T : Env Shape)
-    (K : RunContext → Prop := fun _ => True) : Prop
+    (K : Condition := fun _ _ _ => True) : Prop
   /-- The returned values have the declared shapes. -/
   | ret {args : List Nat} {ss : List Shape} : P i = some (.ret args) → T.get args = some ss →
       subs ss f.outs → Local P tab i f T K
@@ -449,13 +470,13 @@ inductive Local (P : Nat → Option PStmt) (tab : Table) (i : Nat) (f : Fun) (T 
 
 /-- Every statement in the table agrees with it. -/
 def Consistent (P : Nat → Option PStmt) (tab : Table)
-    (K : RunContext → Prop := fun _ => True) : Prop :=
+    (K : Condition := fun _ _ _ => True) : Prop :=
   ∀ i f T, tab i = some (f,T) → Local P tab i f T K
 
-variable {K : RunContext → Prop} {P : Nat → Option PStmt} {H : RunContext} {tab : Table} {i : Nat} {f : Fun}
+variable {K : Condition} {P : Nat → Option PStmt} {H : RunContext} {tab : Table} {i : Nat} {f : Fun}
 
 /-- Every return of a checked program has the declared shapes. -/
-theorem Consistent.returns (ok : Consistent P tab K) (law : K H) (r : Returns P H i V vs) :
+theorem Consistent.returns (ok : Consistent P tab K) (law : OnPrefixes K P H i V) (r : Returns P H i V vs) :
     ∀ {n f T}, n < limit → tab i = some (f,T) → Fits n T V → All n f.outs vs := by
   induction r with
   | ret hp hv =>
@@ -465,30 +486,32 @@ theorem Consistent.returns (ok : Consistent P tab K) (law : K H) (r : Returns P 
       cases Option.some.inj (hp.symm.trans hp')
       exact subs_valid sub (fits.get ht hv)
     | invoke _ hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
-  | invoke hp hv _ rel br _ _ ih =>
+  | invoke hp hv pre rel br len _ ih =>
     intro n f T small at' fits
     cases ok _ _ _ at' with
     | invoke r hp' ht sub next =>
       cases Option.some.inj (hp.symm.trans hp')
-      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ law (subs_valid sub (fits.get ht hv))).2 _ _ rel
+      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ (law .here hp hv) (subs_valid sub (fits.get ht hv))).2 _ _ rel
       obtain ⟨U, there, w⟩ := next _ _ hb _ _ br
-      exact ih small there (((fits.drop _).setAll _ typed).below w)
+      exact ih (law.after (.step hp hv pre rel br len)) small there
+        (((fits.drop _).setAll _ typed).below w)
     | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
-  | call hp hv _ _ _ callee resume =>
+  | call hp hv returned len _ callee resume =>
     intro n f T small at' fits
     cases ok _ _ _ at' with
     | call d hp' ht pass keep lifts enter next =>
       cases Option.some.inj (hp.symm.trans hp')
       have typed := fits.get ht hv
       obtain ⟨U, there, w⟩ := enter
-      have outs := callee (n := _ - d) (by omega) there ((env (passed_valid pass typed) _).below w)
+      have outs := callee (law.after (.callIn hp hv .here)) (n := _ - d) (by omega) there
+        ((env (passed_valid pass typed) _).below w)
       obtain ⟨W, after, w'⟩ := next
-      exact resume small after
+      exact resume (law.after (.callRet hp hv returned len .here)) small after
         (((fits.drop _).setAll _ (lift_valid (keeps_le keep typed) lifts outs)).below w')
     | ret hp' | invoke _ hp' => cases Option.some.inj (hp.symm.trans hp')
 
 /-- No execution of a checked program reaches an ill-typed invocation. -/
-theorem Consistent.safe (ok : Consistent P tab K) (law : K H) (bad : IllTyped P H i V) :
+theorem Consistent.safe (ok : Consistent P tab K) (law : OnPrefixes K P H i V) (bad : IllTyped P H i V) :
     ∀ {n f T}, n < limit → tab i = some (f,T) → ¬ Fits n T V := by
   induction bad with
   | here hp hv no =>
@@ -496,16 +519,17 @@ theorem Consistent.safe (ok : Consistent P tab K) (law : K H) (bad : IllTyped P 
     cases ok _ _ _ at' with
     | invoke r hp' ht sub _ =>
       cases Option.some.inj (hp.symm.trans hp')
-      exact no (r.valid n small _ _ law (subs_valid sub (fits.get ht hv))).1
+      exact no (r.valid n small _ _ (law .here hp hv) (subs_valid sub (fits.get ht hv))).1
     | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
-  | invoke hp hv _ rel br _ _ ih =>
+  | invoke hp hv pre rel br len _ ih =>
     intro n f T small at' fits
     cases ok _ _ _ at' with
     | invoke r hp' ht sub next =>
       cases Option.some.inj (hp.symm.trans hp')
-      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ law (subs_valid sub (fits.get ht hv))).2 _ _ rel
+      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ (law .here hp hv) (subs_valid sub (fits.get ht hv))).2 _ _ rel
       obtain ⟨U, there, w⟩ := next _ _ hb _ _ br
-      exact ih small there (((fits.drop _).setAll _ typed).below w)
+      exact ih (law.after (.step hp hv pre rel br len)) small there
+        (((fits.drop _).setAll _ typed).below w)
     | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
   | callIn hp hv _ ih =>
     intro n f T small at' fits
@@ -513,19 +537,20 @@ theorem Consistent.safe (ok : Consistent P tab K) (law : K H) (bad : IllTyped P 
     | call d hp' ht pass _ _ enter _ =>
       cases Option.some.inj (hp.symm.trans hp')
       obtain ⟨U, there, w⟩ := enter
-      exact ih (n := n - d) (by omega) there ((env (passed_valid pass (fits.get ht hv)) _).below w)
+      exact ih (law.after (.callIn hp hv .here)) (n := n - d) (by omega) there
+        ((env (passed_valid pass (fits.get ht hv)) _).below w)
     | ret hp' | invoke _ hp' => cases Option.some.inj (hp.symm.trans hp')
-  | callRet hp hv ret _ _ ih =>
+  | callRet hp hv ret len _ ih =>
     intro n f T small at' fits
     cases ok _ _ _ at' with
     | call d hp' ht pass keep lifts enter next =>
       cases Option.some.inj (hp.symm.trans hp')
       have typed := fits.get ht hv
       obtain ⟨U, there, w⟩ := enter
-      have outs := ok.returns law ret (n := n - d) (by omega) there
+      have outs := ok.returns (law.after (.callIn hp hv .here)) ret (n := n - d) (by omega) there
         ((env (passed_valid pass typed) _).below w)
       obtain ⟨W, after, w'⟩ := next
-      exact ih small after
+      exact ih (law.after (.callRet hp hv ret len .here)) small after
         (((fits.drop _).setAll _ (lift_valid (keeps_le keep typed) lifts outs)).below w')
     | ret hp' | invoke _ hp' => cases Option.some.inj (hp.symm.trans hp')
 
@@ -536,6 +561,7 @@ theorem Consistent.sound (ok : Consistent P tab) (small : n < limit)
     SafeTypedReturns P f.entry (Env.ofList f.params vs) (All n f.outs) := by
   obtain ⟨U, there, w⟩ := enter
   have fits := (env typed f.params).below w
-  exact fun H => ⟨fun bad => ok.safe trivial bad small there fits, fun _ r => ok.returns trivial r small there fits⟩
+  exact fun H => ⟨fun bad => ok.safe .unconditional bad small there fits,
+    fun _ r => ok.returns .unconditional r small there fits⟩
 
 end HairyCairoSpec.Refine.TypedFlow.Safe
