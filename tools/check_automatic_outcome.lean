@@ -62,6 +62,7 @@ private def sample (p : V1.Sierra) (md : Meta) (f : SFunc) (args : List Value)
         v == r.toList.map (fun q => [q]) ++ [1 :: List.replicate pad 0 ++ [ptr,ptr+1]]) "error layout"
     | .payload => require (v == [[ptr,ptr+1]]) "payload layout"
     | .panic .. => throw (IO.userError "panic value outside a book")
+    | .emptySpan .. => throw (IO.userError "unexpected metered wrapper")
 
 private def value (n : Nat) : Json :=
   let limbs := (List.range 8).map fun i => n / 2^(32*i) % 2^32

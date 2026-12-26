@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.AutomaticBook
 import HairyCairoChecker.SierraCasm.Recorded
+import HairyCairoChecker.SierraCasm.MeteredReturn
 
 /-! # Certified arithmetic outcomes
 
@@ -602,6 +603,7 @@ private def expand (p : Sierra) (md : Meta) (l : Layout)
     match hg : goal with
     | .payload => reject i "unexpected raw tuple"
     | .panicking .. => reject i "panic value outside a book"
+    | .contract => reject i "contract return needs its checked wrapper"
     | .ordinary ts =>
       if ht : T.get args = some ts ∧ ts.all Ty.readable then
         return (hg.symm ▸ TypedFlow.Flow.retOrdinary (strictRet (md := md) hs) ht.1 ht.2, budget.spend)
@@ -709,7 +711,12 @@ private def layout (p : Sierra) : Option Layout :=
 A program with a call cycle or several allocation sites uses the book of
 `AutomaticBook`. Every other program keeps its terminal allocation layout. -/
 def post (p : Sierra) (f : SFunc) : Option Post :=
-  if AutomaticBook.wanted p then AutomaticBook.post p f
+  if MeteredLayout.declared p then
+    match f.entry, f.params, f.rets with
+    | 0, [(0,0),(1,13),(2,8),(3,6)], [0,13,8,10] => some .contract
+    | 38, [], [9] | 42, [], [9] | 46, [(0,11)], [9] => some .payload
+    | _, _, _ => none
+  else if AutomaticBook.wanted p then AutomaticBook.post p f
   else do signature p (← layout p) f
 
 /-- The word of a panic, as a function of the arguments. -/
@@ -736,14 +743,52 @@ private structure Analysis (p : Sierra) (md : Meta) (f : SFunc) where
   /-- Absent for a program that uses the book: its proof does not follow the words. -/
   words : Option (Words p md f ins run)
 
+-- Every dependent component comes from the original Sierra declaration.
+-- A match on an entry position alone never selects a proof.
+private def exactEntry {p : Sierra} {md : Meta} (f : SFunc) (start : Nat) (ids : List Nat)
+    (inputs : List Ty) (goal : Post) (run : List Sierra.Value → Outcome)
+    (valid : ∀ args, Typed inputs args → goal.Admit (run args) ∧ ∀ H,
+      TypedFlow.Family (strictMeaning p md) H start (Refine.Env.ofList ids args) (run args)) :
+    Except String (Analysis p md f) := do
+  let params := f.params.map Prod.fst
+  if h : f.entry = start ∧ params = ids ∧ Automatic.inputDomains p f = some inputs ∧
+      post p f = some goal then
+    match hs : p.sizesOf (f.params.map Prod.snd) with
+    | .ok sizes =>
+      if eq : sizes = inputs.map (·.cells.length) then
+        return ⟨inputs,goal,h.2.2.1,h.2.2.2,eq ▸ hs,run,by
+          obtain ⟨rfl,rfl,_⟩ := h
+          exact valid,none⟩
+      else reject f.entry "metered parameter sizes"
+    | _ => reject f.entry "metered signature sizes"
+  else reject f.entry "metered signature"
+
+private def analyseMetered {p : Sierra} {md : Meta}
+    (m : MeteredWrapper.Matches (strictMeaning p md)) (f : SFunc) : Except String (Analysis p md f) :=
+  match f.entry with
+  | 0 => exactEntry f 0 [0,1,2,3] MeteredLayout.inputs .contract MeteredWrapper.evaluate
+      (MeteredWrapper.checked m)
+  | 38 => exactEntry f 38 [] [] .payload (fun _ => .payload) fun _ typed => by
+      cases typed
+      exact ⟨trivial,fun _ => (MeteredWrapper.longPayload m).family⟩
+  | 42 => exactEntry f 42 [] [] .payload (fun _ => .payload) fun _ typed => by
+      cases typed
+      exact ⟨trivial,fun _ => (MeteredWrapper.gasPayload m).family⟩
+  | 46 => exactEntry f 46 [0] [scalar .field] .payload (fun _ => .payload) fun _ typed => by
+      obtain ⟨x,_,rfl,_,empty⟩ := takeCell typed
+      cases empty
+      exact ⟨trivial,fun _ => (MeteredWrapper.maker m).family (v := x) rfl⟩
+  | _ => reject f.entry "undeclared metered function"
+
 private def analyseBook (p : Sierra) (md : Meta) (book : AutomaticBook.Program p md)
-    (use : AutomaticBook.wanted p = true) (f : SFunc) : Except String (Analysis p md f) := do
+    (regular : MeteredLayout.declared p ≠ true) (use : AutomaticBook.wanted p = true)
+    (f : SFunc) : Except String (Analysis p md f) := do
   match hi : Automatic.inputDomains p f, ho : AutomaticBook.post p f,
       hs : p.sizesOf (f.params.map Prod.snd) with
   | some ins, some goal, .ok sizes =>
     if h : sizes = ins.map (·.cells.length) then
       let ⟨run,valid⟩ ← book.entry f ins goal
-      return ⟨ins,goal,hi,by simp [post,use,ho],h ▸ hs,run,valid,none⟩
+      return ⟨ins,goal,hi,by simp [post,regular,use,ho],h ▸ hs,run,valid,none⟩
     else reject f.entry "parameter layout mismatch"
   | _, _, _ => reject f.entry "unsupported signature"
 
@@ -755,15 +800,19 @@ private def analyseBook (p : Sierra) (md : Meta) (book : AutomaticBook.Program p
 -- same declared result. Without `wide` the named policy decides alone.
 private def analyse (p : Sierra) (md : Meta) (wide : Bool) :
     (f : SFunc) → Except String (Analysis p md f) :=
-  if use : AutomaticBook.wanted p = true then
+  if regular : MeteredLayout.declared p then
+    match MeteredWrapper.inspect p md with
+    | .ok m => analyseMetered m.down
+    | .error e => fun f => reject f.entry e
+  else if use : AutomaticBook.wanted p = true then
     match AutomaticBook.compile p md with
-    | .ok book => analyseBook p md book use
+    | .ok book => analyseBook p md book regular use
     | .error e => fun _ => .error e
   else match hl : layout p with
     | some l =>
       let entry := fun (m : Layout) (f : SFunc) (same : signature p l f = signature p m f) => do
         let a ← analyseIn p md m f
-        return (⟨a.ins,a.goal,a.params,by simp [post,use,hl,same,a.rets],a.sizes,
+        return (⟨a.ins,a.goal,a.params,by simp [post,regular,use,hl,same,a.rets],a.sizes,
           fun args => a.flow.run (Refine.Env.ofList (f.params.map Prod.fst) args),
           fun _ typed => a.flow.valid _ (typed.env _),
           some ⟨a.flow.sites, fun args => a.flow.says (Refine.Env.ofList (f.params.map Prod.fst) args),

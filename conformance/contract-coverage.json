@@ -1018,11 +1018,11 @@
   },
   "minimal_contract__minimal_contract": {
    "class_refusals": {
-    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
-    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: allocated return span has no unique raw pointer"
    },
    "default_class_claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "typed-family"
    ],
    "entries": [
     {

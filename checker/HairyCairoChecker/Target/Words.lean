@@ -45,6 +45,7 @@ results, and the gas counter is read from them. -/
 def spoken (p : V1.Sierra) (mode : Semantic.Mode) : Look (Input p) EndToEnd.Outcome := fun i m cells =>
   match readout p mode i cells, cells.bind (lastWords m) with
   | .outcome (.success vs), _ => ⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩
+  | .outcome (.emptySpan _ gas _), _ => ⟨.returned [], gas.val⟩
   | .outcome (.panic vs _ _), some ws => ⟨.panicked ws, gasLeft p i.f vs⟩
   | .outcome _, some ws => ⟨.panicked ws, 0⟩
   | _, _ => ⟨.malformed, 0⟩
@@ -52,6 +53,7 @@ def spoken (p : V1.Sierra) (mode : Semantic.Mode) : Look (Input p) EndToEnd.Outc
 /-- The same outcome, if the only word of a panic is `word`. -/
 def told (p : V1.Sierra) (mode : Semantic.Mode) (i : Input p) (word : Felt) : Seen → EndToEnd.Outcome
   | .outcome (.success vs) => ⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩
+  | .outcome (.emptySpan _ gas _) => ⟨.returned [], gas.val⟩
   | .outcome (.panic vs _ _) => ⟨.panicked [word], gasLeft p i.f vs⟩
   | .outcome _ => ⟨.panicked [word], 0⟩
   | _ => ⟨.malformed, 0⟩
@@ -71,6 +73,7 @@ theorem spoken_told {o : TypedFlow.Outcome} {word x : Felt} (allowed : Typing.Al
   rw [readout_render allowed x shape]
   cases o with
   | success vs => rfl
+  | emptySpan => rfl
   | payload =>
     obtain ⟨y, same, own⟩ := speaks
     have : x = y := (List.cons.inj (congrArg List.flatten same)).1

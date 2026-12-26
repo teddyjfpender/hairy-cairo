@@ -193,7 +193,10 @@ theorem rcAir (h : Accepts (abi p) A i l e m n z)
 /-- The declared range-check parameters are decoded as range-check pointers. Checked, because
 `Input.placed` reads the declaration and `Admissible` the decoded type. -/
 def entersOk (p : V1.Sierra) (f : SFunc) : Bool :=
-  (f.params.map Prod.snd).all fun t => !isRc p t || Automatic.domain p t == some (scalar .rc)
+  let tys := f.params.map Prod.snd
+  (tys.all fun t => !isRc p t || Automatic.domain p t == some (scalar .rc)) &&
+    (Automatic.inputDomains p f).all fun ins =>
+      (tys.zip ins).all fun (n,t) => !isRc p n || t == scalar .rc
 
 /-- Put the segment base into every range-check argument. -/
 def place (p : V1.Sierra) (rc : Nat) (tys : List Nat) (vs : List Sierra.Value) :
@@ -207,9 +210,8 @@ theorem Input.exists {f : SFunc} (hf : f ∈ p.funcs) (ok : entersOk p f = true)
     ∃ i : Input p, i.f = f ∧ i.rc = rc ∧ i.args = place p rc (f.params.map Prod.snd) vs := by
   obtain ⟨ins, decoded, good⟩ := typed
   have keep : ∀ {tys : List Nat} {ins : List Ty} {vs : List Sierra.Value},
-      (tys.all fun t => !isRc p t || Automatic.domain p t == some (scalar .rc)) = true →
-      (tys.mapM fun n => Automatic.domain p n <|>
-        (Automatic.orderedRange p n).map (.orderedRange n ·)) = some ins →
+      ((tys.zip ins).all fun (n,t) => !isRc p n || t == scalar .rc) = true →
+      ins.length = tys.length →
       Typed ins vs → Typed ins (place p rc tys vs) ∧
         ∀ (k : Nat) (t : Nat), tys[k]? = some t → isRc p t = true →
           (place p rc tys vs)[k]? = some [Felt.ofNat' rc] := by
@@ -217,24 +219,23 @@ theorem Input.exists {f : SFunc} (hf : f ∈ p.funcs) (ok : entersOk p f = true)
     induction tys with
     | nil =>
       intro ins vs _ h good
-      cases h
+      cases ins <;> cases h
       cases good
       exact ⟨.nil, fun k t h => by simp at h⟩
     | cons ty tys ih =>
       intro ins vs all h good
-      simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-        Option.some.injEq] at h
-      obtain ⟨t, ht, ts, rest, rfl⟩ := h
-      simp only [List.all_cons, Bool.and_eq_true] at all
+      obtain _ | ⟨t, ts⟩ := ins
+      · cases h
+      have rest : ts.length = tys.length := Nat.succ.inj h
+      simp only [List.zip_cons_cons, List.all_cons, Bool.and_eq_true] at all
       cases good with
       | cons one more =>
         obtain ⟨typed, cells⟩ := ih all.2 rest more
         constructor
         · refine .cons ?_ typed
           by_cases rc : isRc p ty = true
-          · have dom : Automatic.domain p ty = some (scalar .rc) := by simpa [rc] using all.1
-            rw [dom] at ht
-            cases ht
+          · have dom : t = scalar .rc := by simpa [rc] using all.1
+            subst t
             simp only [rc, ite_true]
             exact .cons trivial .nil
           · simpa [rc] using one
@@ -245,7 +246,10 @@ theorem Input.exists {f : SFunc} (hf : f ∈ p.funcs) (ok : entersOk p f = true)
             subst at_
             simp [place, rc]
           | succ k => exact cells k u (by simpa using at_) rc
-  obtain ⟨typed, cells⟩ := keep ok decoded good
+  unfold entersOk at ok
+  have boundTypes := (Bool.and_eq_true_iff.mp ok).2
+  rw [decoded] at boundTypes
+  obtain ⟨typed, cells⟩ := keep boundTypes (Automatic.inputDomains_length decoded) good
   exact ⟨⟨f, hf, _, ⟨ins, decoded, typed⟩, rc, bound, cells⟩, rfl, rfl, rfl⟩
 
 end HairyCairoChecker.V1.Target

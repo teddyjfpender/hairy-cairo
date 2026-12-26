@@ -2,7 +2,8 @@
  "claims": [
   "contract-class",
   "contract-entry",
-  "sierra-to-casm"
+  "sierra-to-casm",
+  "typed-family"
  ],
  "compiled_sha256": "44725bdf65235bd17f768cfe049e387aee181935232b8dce45e00c8575dabd98",
  "name": "minimal_contract__minimal_contract",
@@ -96,7 +97,7 @@
   "contract-class": "accepted",
   "contract-entry": "accepted",
   "sierra-casm-complete": "accepted",
-  "sierra-casm-outcomes": "refused",
+  "sierra-casm-outcomes": "accepted",
   "sierra-casm-typed": "refused"
  }
 }

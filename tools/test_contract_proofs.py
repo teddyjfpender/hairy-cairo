@@ -44,10 +44,12 @@ class ScopedProofs(unittest.TestCase):
             self.assertEqual(record["statuses"]["contract-entry"], "accepted")
             self.assertEqual(record["statuses"]["contract-class"], "accepted" if name == MINIMAL else "refused")
             self.assertEqual(set(record["claims"]), {"sierra-to-casm", "contract-entry"} |
-                             ({"contract-class"} if name == MINIMAL else set()))
+                             ({"contract-class", "typed-family"} if name == MINIMAL else set()))
             self.assertEqual(receipt["together"] == "", name == MINIMAL)
             for kind in REQUIRED[:2]:
-                self.assertEqual(record["statuses"][kind], "refused")
+                expected = "accepted" if (kind == "sierra-casm-outcomes" and name == MINIMAL) else "refused"
+                self.assertEqual(record["statuses"][kind], expected)
+                self.assertEqual(self.base["checks"][name]["class_checks"][kind]["status"], expected)
             [proved] = [r for r in receipt["entries"] if not r["reason"]]
             self.assertEqual(proved["kind"] + ":" + proved["selector"], record["selected"])
             theorems = receipt["proof"]["theorems"]
@@ -76,7 +78,7 @@ class ScopedProofs(unittest.TestCase):
         self.assertEqual(coverage(self.inventory, self.base["checks"])["scoped_vm_entry_theorems"], 0)
         totals = coverage(self.inventory, self.combined())
         self.assertEqual(totals, {"classes": 17, "entries": 116, "scoped_vm_entry_theorems": 2,
-                                  "contract-class": 1, "sierra-casm-typed": 0, "sierra-casm-outcomes": 0,
+                                  "contract-class": 1, "sierra-casm-typed": 0, "sierra-casm-outcomes": 1,
                                   "all_three_classes": 0, "entries_in_those_classes": 0,
                                   "source_classes": 0, "deployed_classes": 0, "named_properties": 0})
 

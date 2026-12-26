@@ -272,7 +272,7 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
     have same_ := results_covered (p := p) (mode := .family) (f := i.f) (fun _ => by
       rw [post]; nofun) vs
     cases goal with
-    | payload => cases plain
+    | payload | contract => cases plain
     | ordinary data =>
       have zero : selector p .family i.f vs = 0 := by
         simp only [selector, valueSize, wrapped, post, ite_self, Option.isSome_none, Bool.false_eq_true,
@@ -289,7 +289,7 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
       simp only [Bool.and_eq_true, beq_iff_eq] at plain
       obtain ⟨⟨last, core⟩, dry⟩ := plain
       cases seen with
-      | payload => exact allows.elim
+      | payload | emptySpan => exact allows.elim
       | panic => exact allows.elim
       | success us =>
         cases show us = vs from same
@@ -315,7 +315,7 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
       simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at plain
       obtain ⟨⟨last, core⟩, dry⟩ := plain
       cases seen with
-      | payload => exact allows.elim
+      | payload | emptySpan => exact allows.elim
       | failure => exact allows.elim
       | success us =>
         cases show us = vs from same
@@ -426,7 +426,7 @@ theorem spoken_withWords {i : Input p} {m : Memory} {cells ws : List Felt}
   cases seen with
   | outcome o =>
     cases o with
-    | success => rfl
+    | success | emptySpan => rfl
     | payload => rw [h _ rfl]; rfl
     | failure => rw [h _ rfl]; rfl
     | panic => rw [h _ rfl]; rfl

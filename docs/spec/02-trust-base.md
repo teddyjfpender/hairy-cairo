@@ -92,7 +92,9 @@ deterministic, so the default gate lists the program as incomplete typing.
 **What `typed-family` guarantees.** For each declared function and each
 admissible input: the selected branch, all ordinary values, the enum
 selector, the padding and the range-check pointer are unique. Only the
-address of the terminal panic allocation is free.
+address of the terminal allocation is free. For the
+[metered empty-return wrapper](metered-calls.md#exact-metered-return-family)
+this can be an empty success span or the one-word panic span.
 
 **What it does not guarantee.** It is not raw determinism. It says nothing
 about the contents of the panic array, a panic reason, a fresh or

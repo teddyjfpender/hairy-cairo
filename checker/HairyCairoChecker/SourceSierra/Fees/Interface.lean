@@ -80,7 +80,7 @@ private theorem place {p : V1.Sierra} {f : SFunc} (shape : layout p f)
   have first := I.placed 0 (typeAt p 10) (by rw [same,ps]; rfl) range
   have size : I.args.length = 6 := by
     obtain ⟨ins, dom, types⟩ := I.typed
-    rw [types.length, Refine.mapM_length dom, same, ps]; rfl
+    rw [types.length, Automatic.inputDomains_length dom, same, ps]; rfl
   rw [base] at first
   rw [same,ps] at args
   generalize I.args = vals at args first size ⊢
