@@ -1,11 +1,10 @@
-import HairyCairoChecker.SourceSierra.Transfer.Report
+import HairyCairoChecker.SourceSierra.Transfer.Observation
 
 /-!
 # Checks on the transfer statement
 
-The samples use a proved run of each branch, not just evaluation of the
-formula for its expected answer. The final control excludes reversed priority
-for every input where both operations would fail.
+The samples use a proved run of each branch. Further controls exclude
+reversed priority and a trailing panic cell on the recorded observations.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra.Transfer
@@ -44,5 +43,26 @@ theorem wrong_order {rc : Fin (2^63)} {x y z : Word} {f : SFunc}
   have eq := proof.only entry run read
   simp only [outcome, short, ite_true] at eq
   exact absurd eq (by decide +kernel)
+
+/-- The same complete data on the source and recorded Sierra sides, for
+every input of the checked file. -/
+theorem public_agreement {j receipt : Lean.Json} (ok : accept src j = .ok receipt)
+    (parsed : V1.Sierra.parse j = .ok p) (base : Fin (2^63))
+    (r : CairoTransfer128.Request) (answer : CairoTransfer128.Observation) :
+    SourceView src base r answer ↔ SierraView p base r answer := by
+  obtain ⟨left,right⟩ := accept_public ok parsed base
+  exact left.agree right r answer
+
+/-- Both operations would fail. Neither a credit panic nor a surplus array
+element can replace the single debit word. -/
+theorem public_overlap {j receipt : Lean.Json} (ok : accept src j = .ok receipt)
+    (parsed : V1.Sierra.parse j = .ok p) :
+    let r : CairoTransfer128.Request := ⟨0,⟨2^128-1,by decide⟩,1⟩
+    SourceView src 0 r (.panicked [CairoTransfer128.debit]) ∧
+    SierraView p 0 r (.panicked [CairoTransfer128.debit]) ∧
+    ¬SierraView p 0 r (.panicked [CairoTransfer128.credit]) ∧
+    ¬SierraView p 0 r (.panicked [CairoTransfer128.debit,0]) := by
+  obtain ⟨left,right⟩ := accept_public ok parsed 0
+  exact ⟨left.examples.2.2.2.1,right.examples.2.2.2⟩
 
 end HairyCairoChecker.V1.SourceSierra.Transfer

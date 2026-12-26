@@ -77,7 +77,11 @@ fn expected(unit: &Unit, module: &str, verdict: &Value) -> Result<Value> {
 fn agrees(unit: &Unit, pairs: &[(&str, usize)], check: &Check) -> bool {
     let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
     match check.id {
-        "source-sierra" | "source-sierra-transfer" | "source-casm" => {
+        "source-sierra"
+        | "source-sierra-transfer"
+        | "source-sierra-split"
+        | "source-sierra-surcharge"
+        | "source-casm" => {
             let rows: Vec<_> = pairs.iter().enumerate().map(|(j, (_, k))| json!([j, k])).collect();
             receipt["table"] == Value::Array(rows)
         }

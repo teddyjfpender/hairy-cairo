@@ -48,7 +48,8 @@ structure Exact (src : ByteArray) (p : V1.Sierra) : Prop where
 
 variable {p : V1.Sierra} {src : ByteArray} {f : SFunc}
 
-private theorem unique {heap : Sierra.Heap} {vs : List Sierra.Value} {a b : EndToEnd.Outcome}
+/-- With the complete panic words, reading a returning run is unambiguous. -/
+theorem reads_unique {heap : Sierra.Heap} {vs : List Sierra.Value} {a b : EndToEnd.Outcome}
     (ha : Reads True p .family f heap vs a) (hb : Reads True p .family f heap vs b) : a = b := by
   cases ha with
   | returned zero =>
@@ -116,7 +117,7 @@ theorem Exact.only (verified : Exact src p) {rc : Fin (2^63)} {x y z : Word}
   have same := Option.some.inj (atZero.symm.trans entry)
   subst g
   obtain ⟨_,_,_,_,_,_,_,agree⟩ := all rc x y z
-  exact unique read (agree _ _ run)
+  exact reads_unique read (agree _ _ run)
 
 /-- Strengthen the checked source relation without a CASM artifact or placement. -/
 theorem exact_result (valid : Validated p {} .family src [(0,0)]) (file : File src)
@@ -130,7 +131,7 @@ theorem exact_result (valid : Validated p {} .family src [(0,0)]) (file : File s
   rw [same, args, shape.1, shape.2.1] at shows
   obtain ⟨H,vs,run,reading⟩ := possible ok shape rc x y z
   obtain ⟨_,o,atSource,agrees⟩ := shows H vs run
-  obtain rfl := unique agrees reading
+  obtain rfl := reads_unique agrees reading
   refine ⟨j,calls,base,same,args,atSource,⟨H,vs,run⟩,?_⟩
   intro heap values actual
   obtain ⟨_,other,exhibits,reads⟩ := shows heap values actual

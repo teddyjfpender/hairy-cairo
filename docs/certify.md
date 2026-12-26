@@ -118,6 +118,8 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
 | `source-sierra-transfer` | one source file without gas, only on explicit request | `source-to-sierra-transfer` |
+| `source-sierra-split` | one source file without gas, only on explicit request | `source-to-sierra-split` |
+| `source-sierra-surcharge` | one source file without gas, only on explicit request | `source-to-sierra-surcharge` |
 | `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
 | `contract-class` | contract classes | `contract-class` |
 
@@ -200,6 +202,95 @@ and covers every recorded run that returns. It requires this unmetered instructi
 sequence, including the panic helpers. A different lowering can keep the ordinary
 `source-to-sierra` claim and fail this check. No CASM claim changes.
 See the [precise statement](spec/24-source-to-sierra.md#2422-the-transfer-claim).
+
+### Check the Sierra file from Scarb
+
+With the same function in a gas-disabled Scarb 2.22.0 library named
+`send128`, run `scarb --offline build`. From the package directory run
+`hc-check source-sierra-transfer src/lib.cairo target/dev/send128.sierra.json --no-gas --json`.
+Keep the original IDs and debug information. The checker accepts the
+three empty debug lists emitted by this Scarb version.
+
+Compare `sierra_sha256` with the SHA-256 of that exact file. The receipt
+from `hc certify` can have a different digest because the two compilers
+number declarations differently. Each check proves the outcomes on its
+own Sierra input. A successful comparison with `sierra-same` alone gives
+no such result about the memory of an append.
+
+### Use the result from Lean
+
+Import `HairyCairoChecker.SourceSierra.Transfer.Observation`. In the
+`HairyCairoChecker.V1.SourceSierra.Transfer` namespace,
+`accept_public` takes a successful acceptance, the original parse
+equality and the range-check base. It gives the public contract twice,
+once for the Cairo source and once for the recorded Sierra returns.
+[The contract](../checker/HairyCairoChecker/SourceSierra/Transfer/Public.lean)
+uses only `Init`. A VM client on another Lean version can check the
+same statement in its own environment. See [what to compare](spec/24-source-to-sierra.md#2423-public-transfer-observations).
+
+## Check a split fee or a surcharge
+
+An amount of 30 with a fee of 4 can mean two different payments.
+If the payer spends 30, the recipient gets 26. If the payer spends
+34, the recipient gets 30. Both credit 4 to the collector.
+
+Save the first policy as `split128.cairo`.
+
+```cairo file=split128.cairo
+pub fn main(payer: u128, recipient: u128, collector: u128, amount: u128, fee: u128) -> (u128, u128, u128) {
+    let remaining = payer - amount;
+    let net = amount - fee;
+    (remaining, recipient + net, collector + fee)
+}
+```
+
+Save the second as `surcharge128.cairo`.
+
+```cairo file=surcharge128.cairo
+pub fn main(payer: u128, recipient: u128, collector: u128, amount: u128, fee: u128) -> (u128, u128, u128) {
+    let gross = amount + fee;
+    (payer - gross, recipient + amount, collector + fee)
+}
+```
+
+Ask for exactly the policy you intend. Replay the check independently
+on the original source and either compiler's original unmetered Sierra.
+
+```sh
+build/bin/hc certify split128.cairo --no-gas --require source-to-sierra-split -o split --json > split.json
+build/bin/hc certify surcharge128.cairo --no-gas --require source-to-sierra-surcharge -o surcharge --json > surcharge.json
+python3 - <<'PYTHON'
+import json, subprocess
+for name in ('split', 'surcharge'):
+    with open(name + '.json') as f:
+        checks = json.load(f)['units'][0]['checks']
+    command = 'source-sierra-' + name
+    receipt = json.loads(subprocess.check_output([
+        'build/bin/hc-check', command, name + '128.cairo', name + '/sierra.json', '--no-gas', '--json']))
+    assert receipt == next(c['receipt'] for c in checks if c['id'] == command)
+    assert receipt['claim'] == 'HairyCairoChecker.V1.SourceSierra.Fees.Exact'
+    print(receipt['policy'], *receipt['operations'])
+PYTHON
+```
+
+```text
+recorded-split-fee payer-amount amount-fee recipient+net collector+fee
+recorded-surcharge-fee amount+fee payer-gross recipient+amount collector+fee
+```
+
+For a Scarb build use `build/bin/hc-check source-sierra-split src/lib.cairo target/dev/split128.sierra.json --no-gas --json`
+or `source-sierra-surcharge` with the matching inputs. Compare the
+receipt's `source_sha256` and `sierra_sha256` with the two files you
+supplied. The adapter checks the suffix `.V1.SourceSierra.Fees.Exact`.
+The example also pins the full theorem name. Local names may differ. The arithmetic, operand order and
+tuple order must match the chosen example.
+
+A caller sees three balances in argument order or the exact single
+panic word of the first failure. A recorded Sierra return also gives
+the number of attempted operations through its range-check pointer.
+The source result alone can hide that distinction. Both claims stop
+at Sierra and cover runs that record their array writes. See the
+[Lean client and limits](spec/24-source-to-sierra.md#2424-fee-policies).
 
 ## Use it in CI
 

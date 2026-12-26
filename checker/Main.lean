@@ -48,6 +48,9 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check source-sierra-transfer <program.cairo> <program.sierra.json> --no-gas --json`: checks
   the debit-first u128 transfer with exact panic words on runs that record array appends
   (`HairyCairoChecker/SourceSierra/Transfer/Claim.lean`).
+* `hc-check source-sierra-split` and `hc-check source-sierra-surcharge` with the same arguments:
+  check five-input fees, their panic words and range-check stop on recorded runs
+  (`HairyCairoChecker/SourceSierra/Fees/Claim.lean`).
 * `hc-check source-casm <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json>
   --no-gas --json`: the same down to the CASM, but only for runs at an honest placement of memory. This holds
   for its policies `exact`, `exact-words` and `panic-results` (`HairyCairoChecker/SourceSierra/Whole.lean`).
@@ -453,17 +456,15 @@ private def checkNames (source sierra : String) (home : Option String) : IO UInt
 
 /-- Checks a Cairo file against a Sierra program. One with a gas counter needs its costs. -/
 private def checkSourceSierra (source sierra : String) (costs : Option String)
-    (transfer : Bool := false) : IO UInt32 := do
+    (unmetered : ByteArray → Json → Except String Json :=
+      fun src j => (V1.SourceSierra.accept src j).map (·.json)) : IO UInt32 := do
   let src ← IO.FS.readBinFile source
   let (bytes, sierra) ← captureJson sierra
   let digests := [("source_sha256", Json.str (Sha256.hexDigest src)),
     ("sierra_sha256", Json.str (Sha256.hexDigest bytes))]
   let costs ← costs.mapM readJson
   let result : Except String Json := match costs with
-    | none => if transfer then do
-        checkVersion sierra
-        V1.SourceSierra.Transfer.accept src sierra
-      else (V1.SourceSierra.accept src sierra).map (·.json)
+    | none => unmetered src sierra
     | some k => do
       V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) (Sha256.hexDigest bytes)
   match result with
@@ -1296,6 +1297,8 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> \
         | hc-check source-names <source> <sierra> [--module <path>] --json \
         | hc-check source-sierra-transfer <source> <sierra> --no-gas --json \
+        | hc-check source-sierra-split <source> <sierra> --no-gas --json \
+        | hc-check source-sierra-surcharge <source> <sierra> --no-gas --json \
         | hc-check source-sierra <source> <sierra> (--no-gas | --costs <costs>) --json \
         | hc-check source-casm <source> <sierra> <casm> <cert> <costs> [--no-gas] --json \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
@@ -1362,7 +1365,12 @@ def main (args : List String) : IO UInt32 := do
       checkExecution s c t w none none true (some (← readJson file))
     | ["source-names", file, s, "--json"] => checkNames file s none
     | ["source-names", file, s, "--module", m, "--json"] => checkNames file s (some m)
-    | ["source-sierra-transfer", file, s, "--no-gas", "--json"] => checkSourceSierra file s none true
+    | ["source-sierra-transfer", file, s, "--no-gas", "--json"] =>
+      checkSourceSierra file s none V1.SourceSierra.Transfer.accept
+    | ["source-sierra-split", file, s, "--no-gas", "--json"] =>
+      checkSourceSierra file s none (V1.SourceSierra.Fees.accept .split)
+    | ["source-sierra-surcharge", file, s, "--no-gas", "--json"] =>
+      checkSourceSierra file s none (V1.SourceSierra.Fees.accept .surcharge)
     | ["source-sierra", file, s, "--no-gas", "--json"] => checkSourceSierra file s none
     | ["source-sierra", file, s, "--costs", k, "--json"] => checkSourceSierra file s (some k)
     | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm false file s c t k
