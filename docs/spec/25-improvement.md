@@ -383,15 +383,18 @@ host and the ending, each with its gas.
   program, or a run of the old one that lacks gas (`Lacked`). `rising_iff` says that no larger class has this theorem
   for all pairs of levels. It is about the definition `Cheaper` and not about pairs that the checker accepts.
 - `GasBlind` properties do not depend on gas. `Cheaper.carry_blind` has no exception and no premise about the host. The
-  property must hold on all paths of the old program, with every gas test open (`Level.free`), since `Upto` says nothing
-  after the old program lacks gas, and `Same` does.
+  property must hold on all paths of the old program, whatever each gas test says, and whatever Starknet would answer to
+  the same request at another gas level (`Level.free`). `Upto` says nothing after the old program lacks gas, and `Same`
+  does. `CarryControls.other_answers` has a property that holds only for the answers at the gas of the old program, and it
+  does not carry.
 
-`Cheaper.invariant` lifts the second form to finite histories of calls, one after another. The caller of the theorem says how
-a call changes the world. That model is not checked against Starknet.
+`Cheaper.invariant` lifts the second form to finite histories of calls, one after another. The user of the theorem says how
+a call changes the world (`next`) and which calls are possible (`calls`). Nothing compares these with Starknet.
 
 `Improve/Carry.lean` of the checker has the same for each pair with `Optimized.Valid`. `joined_run` gives the run of the new
 program on contents, `Optimized.Valid.carry` and the others its properties, and `accept_reads` says from which files the
-meaning of the original comes. The kernel does not evaluate `accept`, so these theorems have no example with
+meaning of the original comes. All of this is about Sierra functions. That a selector leads to the same function in both classes is
+checked by `hc certify --original` and not in Lean. The kernel does not evaluate `accept`, so these theorems have no example with
 concrete CASM. The example in `Improve/CarryControls.lean` is on contents.
 
 ### The receipt

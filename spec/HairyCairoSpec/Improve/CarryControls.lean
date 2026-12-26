@@ -5,9 +5,9 @@ import HairyCairoSpec.Improve.Reach
 import HairyCairoSpec.Improve.Rules
 
 /-!
-# An example of carried properties, and three that do not carry
+# An example of carried properties, and four that do not carry
 
-The contract is a switch. Its entry point `close` withdraws gas, writes 1 to the address 9 of the storage, and
+The contract is a switch, written by hand as a small model and not compiled. Its entry point `close` withdraws gas, writes 1 to the address 9 of the storage, and
 returns. If the write fails it panics with 1, and without gas for the start it panics with 2. The old program computes a constant
 that it never uses. The new one does not, and it withdraws 70 in place of 100.
 
@@ -18,7 +18,8 @@ Three properties are proved about the old program alone. `Cheaper.carry` and the
 * `stays_closed`: once the storage holds 1, it does after every history of calls.
 
 The last part has true properties of the old program that are false for the new one: an exact amount of gas, the
-exact gas of a request, and a property that ends where the old program lacks gas.
+exact gas of a request, a property that ends where the old program lacks gas, and a property that holds only for
+the answers that the host gives at the gas of the old program.
 -/
 
 namespace HairyCairoSpec.Improve.CarryControls
@@ -155,7 +156,8 @@ theorem lossless : Lossless starved host := by
     exact .inr ⟨by simp [host, poor, rich], by simp only [host, poor, rich, ite_false]; omega⟩
 
 /-- A call with this much gas after the entry charge. -/
-def call (gas : Nat) : {i // (fun _ : Input Val => True) i} := ⟨⟨0, [.token, .token], gas, host⟩, trivial⟩
+def call (gas : Nat) (host : EndToEnd.Env Request Reply := host) : {i // (fun _ : Input Val => True) i} :=
+  ⟨⟨0, [.token, .token], gas, host⟩, trivial⟩
 
 /-- An operation that leaves the prover no choice and pays nothing back. -/
 private def Plain : Act Val → Prop
@@ -196,7 +198,8 @@ private theorem forced_all {w : Bool} {h : EndToEnd.Env Request Reply} {price : 
   | cons a _ ih => exact .cons (forced a) ih
 
 private theorem only_run {price : Nat → Nat} {p : Listing} (one : p.funcs = #[(0, [0, 1])]) {gas : Nat} {x : Seen}
-    {y : Shown} (shown : (level meaning decode (fun _ => True) price).runs p (call gas) x)
+    {y : Shown} {host : EndToEnd.Env Request Reply}
+    (shown : (level meaning decode (fun _ => True) price).runs p (call gas host) x)
     (runs : Simulation.runNext (next meaning decode host price p) 9
       ⟨0, .ofList [0, 1] [.token, .token], [], ⟨gas, []⟩⟩ = some y) :
     (∃ rest, y.1 = x.1 ++ rest) ∧ ∀ o, x.2 = some o → (x.1, o) = y := by
@@ -391,5 +394,31 @@ theorem beyond_lack : (∀ x, old.real.possible before (call 80) x → (observed
       simp only [content, List.length_map, none, List.length_nil] at this
       exact List.length_eq_zero_iff.mp this.symm
     · cases old_shows.mp h; decide +kernel
+
+/-- A host that writes only for a request with at most 900 gas. -/
+def moody : EndToEnd.Env Request Reply := fun _ q => ⟨q.gas, if q.gas ≤ 900 then .done [] else .failed [7]⟩
+
+/-- No request of the call fails. -/
+def NoFailure (x : Observation) : Prop := ∀ e ∈ x.1, e.response.answer = .done []
+
+/-- **Other answers at another gas level.** With 1000 gas and the host `moody`, the old program asks with 900 gas and no
+request fails, nor does one if its gas test fails (statement 7). The property is `GasBlind`. The new program asks with 930 gas, and
+its request fails. So `Cheaper.carry_blind` asks for the property also at the answers that the host gives to the same request at
+another gas level. -/
+theorem other_answers : GasBlind NoFailure ∧
+    (∀ x, old.real.possible before (call 1000 moody) x → NoFailure (observed x)) ∧
+    (∃ x, Simulation.runNext (next meaning decode moody ((charge 100).price fun _ => 0) before) 9
+      ⟨7, .ofList [2, 3] [.token, .token], [], ⟨1000, []⟩⟩ = some x ∧ NoFailure (observed x)) ∧
+    ∃ y, new.real.possible after (call 1000 moody) y ∧ ¬ NoFailure (observed y) := by
+  refine ⟨gasBlind_exchanges fun _ _ answer => answer = .done [], fun x h => ?_,
+    ⟨([], ⟨.panicked [2], 1000⟩), by decide +kernel, nofun⟩, ?_⟩
+  · have ran := (only_run rfl ((Level.finished _).mp h)
+      (y := ([.ask ⟨1, 900, [[0], [9], [1]]⟩ ⟨900, .done []⟩], ⟨.returned [], 900⟩)) (by decide +kernel)).2 _ rfl
+    rcases x with ⟨t, o⟩
+    cases ran
+    unfold NoFailure; decide +kernel
+  · refine ⟨([.ask ⟨1, 930, [[0], [9], [1]]⟩ ⟨930, .failed [7]⟩], ⟨.panicked [1], 930⟩),
+      new.real.honest_possible (run_sound meaning decode _ (fuel := 9) ⟨_, rfl, rfl, rfl⟩ (by decide +kernel)), ?_⟩
+    unfold NoFailure; decide +kernel
 
 end HairyCairoSpec.Improve.CarryControls

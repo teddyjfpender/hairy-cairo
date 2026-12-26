@@ -13,7 +13,7 @@ proves anything again after an optimization.
 | --- | --- | --- |
 | `Optimized.Valid.carry` | `Rising`: more gas cannot make them false | where the original lacks gas |
 | `Optimized.Valid.carry_funded` | the same | everywhere, if the original never lacks gas on these inputs |
-| `Optimized.Valid.carry_blind` | `GasBlind`: gas does not matter | everywhere, if proved on all paths of the original |
+| `Optimized.Valid.carry_blind` | `GasBlind`: gas does not matter | everywhere, if proved on all paths of the original (`Level.free`) |
 | `Optimized.Valid.known_calls` | no other kind of system call than the original has | everywhere |
 | `Optimized.Valid.invariant` | what each call of the original keeps, without gas | every finite history of calls |
 
@@ -21,6 +21,10 @@ proves anything again after an optimization.
 its libfuncs, the prices of the comparison and the table of builtin prices of the run. `accept_reads` says where these
 come from. It is not the raw meaning of Sierra on memory cells (`Starknet.source`). A property that somebody proved
 there needs its own link to `Join.original` first.
+
+A run that the claim covers is an accepted run of a compared function that ends and meets the premises of
+`Join.EveryRun`. These theorems are about functions. That a selector leads to the same function in both classes is
+checked by `hc certify --original` and not here.
 -/
 
 namespace HairyCairoChecker.Improve
@@ -30,7 +34,8 @@ open HairyCairoSpec HairyCairoSpec.Improve HairyCairoSpec.EndToEnd HairyCairoSpe
 open HairyCairoSpec.Trust (AirFns)
 
 /-- A property of one finished call. It may use what the hash builtins compute, the memory of the run, how
-results are read, and the input with its host. -/
+results are read, and the input with its host. The theorems do not tell a proof about the original that arguments or
+replies have their types. If the proof needs that, it has to be a condition inside the property. -/
 abbrev Property := AirFns → RunContext → (List Val → Ending) → Input Val → Observation → Prop
 
 variable {x : Optimized} {old new : Sierra} {c : Casm} {cert : Cert}
@@ -75,8 +80,8 @@ theorem Optimized.Valid.carry_funded (h : x.Valid old new c cert) {φ : Property
     (rising F R decode i) (funded F R refund decode i sane good) (proved F R refund decode i sane good) run
 
 /-- **A property without gas holds for every covered call of the optimized CASM, also where the original runs out of
-gas.** It has to hold on all paths of the original, whatever each gas test says (`Level.free`). The premise
-`Lossless` is not needed. -/
+gas.** It has to hold on all paths of the original, whatever each gas test says, and whatever Starknet would answer to
+the same request at another gas level (`Level.free`). The premise `Lossless` is not needed. -/
 theorem Optimized.Valid.carry_blind (h : x.Valid old new c cert) {φ : Property}
     (blind : ∀ F R decode i, GasBlind (φ F R decode i))
     (proved : ∀ F R refund decode i, Sane F R → ∀ y : Shown,
@@ -88,13 +93,17 @@ theorem Optimized.Valid.carry_blind (h : x.Valid old new c cert) {φ : Property}
 
 /-! ## An example for every contract -/
 
-/-- The selectors of the system calls that stand in the original program. -/
+/-- The selectors of the system calls that stand anywhere in the original program. The rows are those of the original. What
+a libfunc id means is read from the new program, and `Pair.read` checks that the declarations of the original are the
+same there. -/
 def Optimized.selectors (x : Optimized) : List Felt := x.join.pair.old.listing.rows.toList.filterMap fun
   | .op lib .. => (x.join.call lib).map fun op => Felt.ofInt op.selector
   | _ => none
 
-/-- **The optimized CASM makes no kind of system call that does not stand in the original Sierra.** So a contract whose
-original has no `replace_class` still cannot replace its class. This is `carry_blind` for one property. Its proof looks at
+/-- **The optimized CASM makes no kind of system call that does not stand in the original Sierra.** So if the
+original has neither `replace_class` nor `library_call`, the optimized contract cannot replace its class either. The
+original is the whole program here, and not the function that was called. Calls made by library code or by other
+contracts are not in the list. This is `carry_blind` for one property. Its proof looks at
 the original only, and it holds for all accepted pairs. -/
 theorem Optimized.Valid.known_calls (h : x.Valid old new c cert) :
     x.join.EveryRun x.types c cert x.report fun _ _ _ _ _ y =>
@@ -144,7 +153,10 @@ theorem Optimized.Valid.covers (h : x.Valid old new c cert) :
 
 /-- **An invariant of the original is one of the optimized contract**, for every finite history of calls. `next` says how a
 call changes the world, and it may not depend on gas. `calls` says which calls a world allows, with the answers of its
-host. Each call of the original has to keep the invariant on all paths, whatever each gas test says. -/
+host. Both are the user's, and nothing compares them with Starknet. A history has finished calls, one after another. A
+call that comes in during another one is part of the replies, so `next` has to account for it. Each call of the original
+has to keep the invariant on all paths, whatever each gas test says, and whatever Starknet would answer to the same
+request at another gas level. -/
 theorem Optimized.Valid.invariant (h : x.Valid old new c cert) {W : Type} {calls : W → Call → Prop}
     {next : W → Call → Observation → W} (blind : ∀ w i y z, content y = content z → next w i y = next w i z)
     {Inv : W → Prop} (proved : ∀ w (i : Call), Inv w → calls w i → Sane i.air i.memory → ∀ y : Shown,

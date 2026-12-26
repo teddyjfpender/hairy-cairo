@@ -15,10 +15,12 @@ exchanges with the host. There are two classes.
   `AtLeast` is enough (`rising_iff`). An exact amount of gas is not in it. The property carries up to
   where the old program lacks gas.
 * `GasBlind`: gas does not matter at all. If the property holds on all paths of the old program, whatever each gas
-  test says, it carries to every call without an exception.
+  test says, and whatever the host would answer to the same request at another gas level, it carries to every call
+  without an exception.
 
 `Cheaper.invariant` lifts the second form to finite histories of calls. How calls change the world is
-a parameter there. A call that comes in while another one runs is part of the replies of the host.
+a parameter there. A call that comes in while another one runs is part of the replies of the host, so `next` has to
+account for what it changes.
 -/
 
 namespace HairyCairoSpec.Improve
@@ -159,8 +161,9 @@ theorem Cheaper.carry_funded (h : Cheaper σ ok S T a b) {i : I} (premise : ok i
   (h.carry premise rising proved run).elim id fun ⟨_, old, no, _⟩ => (no (funded _ old)).elim
 
 /-- **A property without gas carries to every finished call, also where the old program runs out of gas.** For this it
-has to hold on all paths of the old program, whatever each gas test says (`Level.free`). Nothing is
-asked of the host. -/
+has to hold on all paths of the old program, whatever each gas test says, and whatever the host would answer to the
+same request at another gas level (`Level.free`). Then nothing is asked of the host. A property that holds only for
+the answers at the gas of the old program may not carry (`CarryControls.other_answers`). -/
 theorem Cheaper.carry_blind (h : Cheaper σ ok S T a b) {i : I} {φ : Observation → Prop} (blind : GasBlind φ)
     (proved : ∀ x : Shown, S.free a i (x.1, some x.2) → φ (observed x)) {y : Shown}
     (run : T.real.possible b i y) : φ (observed y) := by
@@ -227,7 +230,8 @@ theorem Leads.keeps {W : Type} {run : I → Shown → Prop} {calls : W → I →
   | step may shown _ ih => exact ih (each _ _ _ start may shown)
 
 /-- **An invariant of the old program is one of the new program**, for every finite history of calls. Each call of the
-old program has to keep it on all paths, whatever each gas test says. The new world may not depend on gas. -/
+old program has to keep it on all paths, whatever each gas test says, and whatever the host would answer to the same
+request at another gas level. The new world may not depend on gas. -/
 theorem Cheaper.invariant (h : Cheaper σ ok S T a b) {W : Type} {calls : W → I → Prop}
     {next : W → I → Observation → W} (blind : ∀ w i x y, content x = content y → next w i x = next w i y)
     {Inv : W → Prop} (proved : ∀ w i (x : Shown), Inv w → calls w i → S.free a i (x.1, some x.2) →
