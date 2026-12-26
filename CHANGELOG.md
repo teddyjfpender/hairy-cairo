@@ -11,6 +11,8 @@ Nothing here is published yet.
 - `hc certify NEW --original OLD` compares the CASM of an optimized contract with the Sierra of the contract from before.
   The claim `optimized-to-original` says: the same calls to Starknet and the same result, with at least as much gas left,
   up to where the original runs out of gas. It has [assumptions of its own](docs/assumptions.md#original).
+- If you proved a property of a contract in Lean, theorems now say when it also holds for the output of
+  `hc optimize --contract`. See [Keep a property that you proved](docs/guide/optimize.md#keep-a-property-that-you-proved).
 - `hc certify` says where each assumption of a proof comes from: the operations, and in JSON the functions and lines. It
   says which ones the checker proves to be closed inside the program, and what each entry point can reach.
 - `hc run` runs a function of a certified program, of a Cairo file or of a Scarb library in the official Cairo VM. It

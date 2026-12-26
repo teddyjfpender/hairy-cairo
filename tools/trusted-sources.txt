@@ -167,8 +167,10 @@ spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic C
 # Improve/Equations lets an operation have the outcome that earlier operations fix, and Improve/Rules has
 # the equations, each with its proof. An equation that does not hold cannot be written down.
 # Improve/Alike states when two programs do the same without regard to gas.
+# Improve/Carry says which properties of the old program an improvement keeps. To review: Rising, GasBlind and Lacked.
+# Improve/CarryControls has an example contract, and properties that do not carry.
 # Improve/Reach says that a run stays in a closed set of statements, for the system calls that it can make.
-spec/HairyCairoSpec/Improve Alike Cells Controls Equations Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Reach Region Relation Reserve Rules Shapes Types Values
+spec/HairyCairoSpec/Improve Alike Carry CarryControls Cells Controls Equations Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Reach Region Relation Reserve Rules Shapes Types Values
 # Same/Functions gives the value-level meaning of Sierra for hc same, and Same/Graph is its checker. The
 # rest is proof, and Controls is test data.
 spec/HairyCairoSpec/Same Controls Expressions Functions Funded Graph GraphSound
@@ -258,11 +260,13 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # To review: Honest, others and Joined. Improve/JoinCases and JoinRun are proof.
 # Improve/Infer types the results of raw operations and Improve/Account bounds the gas counter. Both are proof.
 # Improve/JoinTyped states JoinedTyped, which is Joined with fewer premises. To review: tyOf, Supplied,
-# Hosted, Replaces and JoinedTyped, and Ty.Good in the specification. Arrived and Performed in SierraCasm/Performed
+# Hosted, EveryRun, Replaces and JoinedTyped, and Ty.Good in the specification. Arrived and Performed in SierraCasm/Performed
 # say what the machine run does.
 # Improve/Optimized runs the checks of JoinedTyped on two programs for the receipt of hc-check optimized-casm.
 # To review: Optimized.Valid, and toJson, whose list of open types no theorem covers.
-checker/HairyCairoChecker/Improve Account Build Cover Infer Join JoinCases JoinRun JoinTyped Optimized Read Run Verdict
+# Improve/Carry gives properties of the original to every run of the optimized CASM. To review: Join.original in
+# Improve/JoinTyped, and Covers. No receipt names these theorems.
+checker/HairyCairoChecker/Improve Account Build Carry Cover Infer Join JoinCases JoinRun JoinTyped Optimized Read Run Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
 # premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
 # graphs and are not trusted. Same/Report writes the answer.

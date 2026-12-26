@@ -899,9 +899,14 @@ structure Join.Hosted (J : Join) (R : RunContext) (refund : Nat → List Val →
   (`starknet_os.syscall_io`, `starknet_os.syscall_gas`). -/
   host : EndToEnd.Follows e [] (asks (J.marks R.heap L))
 
-/-- **The CASM `c` does what the old Sierra program does, for no more gas**, in every accepted run from an entry
-point, up to where the old program lacks gas. This is the conclusion of `JoinedTyped` for one pair of programs. -/
-def Join.Replaces (J : Join) (D : Std.HashMap Nat Ty) (c : Casm) (cert : Cert) (k : V1.Report) : Prop :=
+/-- What a run of one entry point can show, for a meaning `F` of the hash builtins, the memory `R` of the run, what
+squashes pay back, how results are read, and the call. -/
+abbrev Join.Showing := AirFns → RunContext → (Nat → List Val → Nat) → (List Val → Ending) → Input Val → Shown → Prop
+
+/-- **Every accepted run of the CASM `c` from an entry point shows something in `Q`.** The premises are those of
+`JoinedTyped` about one run. What it shows are the raw invocations `L` that it performs, read as `Join.marks`, and
+the cells that it returns. -/
+def Join.EveryRun (J : Join) (D : Std.HashMap Nat Ty) (c : Casm) (cert : Cert) (k : V1.Report) (Q : Join.Showing) : Prop :=
   ∀ (f : SFunc) (entry j : Nat) (ss ts : List Shape) (us : List Ty) (args : List Value),
     (f, some entry) ∈ J.code.funcs.zip cert.entries →
     J.pair.new.listing.funcs[j]? = some (f.entry, f.params.map (·.1)) →
@@ -925,12 +930,43 @@ def Join.Replaces (J : Join) (D : Std.HashMap Nat Ty) (c : Casm) (cert : Cert) (
     ∃ vs L, V1.Host.Traced J.program Join.all R f.entry V vs L ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧
       (∀ x ∈ L, Performed J.code c cert J.md k mem enabled base s x.1 x.2.1 x.2.2.1 x.2.2.2) ∧
-      ∀ (refund : Nat → List Val → Nat) (e : EndToEnd.Env Request Reply) (σ : Starved)
-        (decode : List Val → Ending), J.Hosted R refund e L → Lossless σ e →
-        ∃ x, (level (model (J.others F R refund) J.pair.decl) decode Join.Every
-            (J.pair.old.tariff.price (Join.pricesOf R))).runs J.pair.old.listing
-              ⟨Join.input ss j args e, trivial⟩ x ∧
-          Upto σ x (J.marks R.heap L, some ⟨decode (readings ts vs), gasIn ts vs⟩)
+      ∀ (refund : Nat → List Val → Nat) (e : EndToEnd.Env Request Reply) (decode : List Val → Ending),
+        J.Hosted R refund e L →
+        Q F R refund decode (Join.input ss j args e) (J.marks R.heap L, ⟨decode (readings ts vs), gasIn ts vs⟩)
+
+theorem Join.EveryRun.mono {J : Join} {D : Std.HashMap Nat Ty} {c : Casm} {cert : Cert} {k : V1.Report}
+    {Q Q' : Join.Showing} (h : J.EveryRun D c cert k Q)
+    (sub : ∀ F R refund decode i y, Q F R refund decode i y → Q' F R refund decode i y) : J.EveryRun D c cert k Q' := by
+  intro f entry j ss ts us args a b c' d e g mem base s t N enabled live R V h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 F h15
+  obtain ⟨vs, L, traced, out, done, all⟩ :=
+    h f entry j ss ts us args a b c' d e g mem base s t N enabled h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 F h15
+  exact ⟨vs, L, traced, out, done, fun refund e decode hosted => sub _ _ _ _ _ _ (all refund e decode hosted)⟩
+
+/-- The old program on contents, in the memory `R` of a run. -/
+abbrev Join.original (J : Join) (F : AirFns) (R : RunContext) (refund : Nat → List Val → Nat)
+    (decode : List Val → Ending) : Level HairyCairoSpec.Simulation.Listing {i // Join.Every i} :=
+  level (model (J.others F R refund) J.pair.decl) decode Join.Every (J.pair.old.tariff.price (Join.pricesOf R))
+
+/-- The new program on contents, in the memory `R` of a run. -/
+abbrev Join.optimized (J : Join) (F : AirFns) (R : RunContext) (refund : Nat → List Val → Nat)
+    (decode : List Val → Ending) : Level HairyCairoSpec.Simulation.Listing {i // Join.Every i} :=
+  level (model (J.others F R refund) J.pair.decl) decode Join.Every (J.pair.new.tariff.price (Join.pricesOf R))
+
+/-- **The CASM `c` does what the old Sierra program does, for no more gas**, in every accepted run from an entry
+point, up to where the old program lacks gas. This is the conclusion of `JoinedTyped` for one pair of programs. -/
+def Join.Replaces (J : Join) (D : Std.HashMap Nat Ty) (c : Casm) (cert : Cert) (k : V1.Report) : Prop :=
+  J.EveryRun D c cert k fun F R refund decode i y => ∀ σ : Starved, Lossless σ i.host →
+    ∃ x, (J.original F R refund decode).runs J.pair.old.listing ⟨i, trivial⟩ x ∧ Upto σ x (y.1, some y.2)
+
+/-- What a run brings with it: memory is total and indexed by field elements, the curve builtin gives points of the curve,
+and the runner gave a table of small prices. -/
+structure Sane (F : AirFns) (R : RunContext) : Prop where
+  /-- Memory. -/
+  whole : Infer.Whole R
+  /-- The curve builtin. -/
+  curve : Infer.Curved F
+  /-- The prices. -/
+  costs : HairyCairoSpec.Trust.BuiltinCosts R
 
 /-- **`Joined` without the alternative of an ill-typed run and without a premise about all types.**
 
@@ -946,10 +982,13 @@ def JoinedTyped : Prop :=
     V1.check J.code c cert J.md = .ok k → cert.complete = true →
     J.Replaces D c cert k
 
-/-- **The CASM of an accepted new program does what the old Sierra program does, for no more gas**, and it
-never applies an operation to operands outside its precondition. -/
-theorem joined_typed : JoinedTyped := by
-  intro J D r c cert k improved ok shapes known checked_ complete f entry j ss ts us args member named
+/-- **Every accepted run of the CASM is a run of the new program on contents**, and it never applies an operation to
+operands outside its precondition. -/
+theorem joined_run {J : Join} {D : Std.HashMap Nat Ty} {c : Casm} {cert : Cert} {k : V1.Report} (ok : J.ok = true)
+    (known : J.typable D = true) (checked_ : V1.check J.code c cert J.md = .ok k)
+    (complete : cert.complete = true) : J.EveryRun D c cert k fun F R refund decode i y => Sane F R ∧
+      (J.optimized F R refund decode).real.possible J.pair.new.listing ⟨i, trivial⟩ y := by
+  intro f entry j ss ts us args member named
     takes gives types sizes mem base s t N enabled live R V good given loaded small total field pc ap params run
     final fp bound ranged F left
   have rc := ranged.elim (fun ⟨segment, steps, air, tail⟩ => V1.check_rc checked_ complete segment member loaded
@@ -975,15 +1014,21 @@ theorem joined_typed : JoinedTyped := by
     obtain ⟨fine, -⟩ := run_fine well known whole left V1.brought traced at_ inside kept one
       (B := 2 ^ 128 - 1) (by decide) meter
     have plain := traced_plain V1.brought traced
-    refine ⟨vs, L, plain, out, fun x mem => (fine x mem).1, fun refund e σ decode hosted lossless => ?_⟩
+    refine ⟨vs, L, plain, out, fun x mem => (fine x mem).1, fun refund e decode hosted => ?_⟩
     have honest : J.Honest R F refund e L :=
       ⟨fun x mem => (fine x mem).2, fun x mem lib op named impl =>
         left.builtins _ _ _ _ lib op (fine x mem).1 named impl, left.costs, hosted.refunds, hosted.host⟩
     have new := J.lifts ok R F refund e f j ss ts args vs L decode mem_ named takes gives
       fit field plain honest
-    exact (improves_sound improved (J.others_shaped F R refund) (Join.pricesOf R) decode Join.Every
-      σ).1.reflect _ lossless _ new
+    exact ⟨⟨whole, left.curve, left.costs⟩, (Level.finished _).mpr new⟩
   · exact (never_broken well known whole left V1.brought bad at_ kept one (B := 2 ^ 128 - 1) (by decide) meter).elim
+
+/-- **The CASM of an accepted new program does what the old Sierra program does, for no more gas.** -/
+theorem joined_typed : JoinedTyped := by
+  intro J D r c cert k improved ok _ known checked complete
+  refine (joined_run ok known checked complete).mono fun F R refund decode i y new σ lossless => ?_
+  exact (improves_sound improved (J.others_shaped F R refund) (Join.pricesOf R) decode Join.Every
+    σ).1.reflect ⟨i, trivial⟩ lossless _ ((Level.finished _).mp new.2)
 
 /-! ## Arguments of an entry point -/
 

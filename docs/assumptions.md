@@ -123,6 +123,11 @@ always there, and the others only if the program needs them.
 | `curve_points` | The builtin for elliptic curves returns points of the curve | The claim says nothing about a run with a wrong point |
 | `dictionary_refund` | The gas that comes back when a dictionary is closed depends only on the operands of that operation | The two contracts can get different amounts back |
 
+A [property that you proved about the original](guide/optimize.md#keep-a-property-that-you-proved) needs the same
+assumptions when it carries to the optimized contract. There is one exception, for a property without gas. If you proved it
+whatever each gas test says, and whatever Starknet would answer to the same request at another gas level, it does not
+need the part of `same_network` about a contract that is called with more gas.
+
 ## Opt-in
 
 A program without the feature does not depend on the assumption. If your program uses it, the claim
