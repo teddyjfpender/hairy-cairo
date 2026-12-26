@@ -13,6 +13,7 @@ use std::{
 
 mod host;
 mod registry;
+mod resources;
 mod scenario;
 use cairo_vm::vm::runners::cairo_runner::ExecutionResources;
 use registry::{Registry, Transaction};
@@ -141,6 +142,7 @@ struct Outcome {
     gas_left: usize,
     failed: bool,
     resources: ExecutionResources,
+    frame: Option<resources::Frame>,
 }
 
 struct Entry {
@@ -285,6 +287,7 @@ impl Contract {
             depth,
             active,
             effects: vec![],
+            children: vec![],
         };
         let run = casm_run::run_function(
             ctx.bytecode.iter(),
@@ -307,13 +310,9 @@ impl Contract {
             + 1;
         let mut used = run.used_resources;
         used.n_steps = stop - start;
+        let local = transaction.measure.then(|| used.clone());
         used += &hp.inner.syscalls_used_resources.basic_resources;
-        let builtins: BTreeMap<_, _> = used
-            .builtin_instance_counter
-            .iter()
-            .filter(|(_, v)| **v != 0)
-            .map(|(name, n)| (name.to_string(), *n))
-            .collect();
+        let builtins = resources::builtins(&used);
         let types = self
             .builder
             .generic_id_and_size_from_concrete(&f.signature.ret_types);
@@ -398,6 +397,17 @@ impl Contract {
             values,
             gas_left: left,
             failed: status == "panic",
+            frame: local
+                .map(|exclusive| {
+                    resources::Frame::entered(
+                        step,
+                        status == "panic",
+                        exclusive,
+                        &used,
+                        hp.children,
+                    )
+                })
+                .transpose()?,
             resources: used,
         })
     }
@@ -424,6 +434,10 @@ pub(super) fn run(
         &scenario,
         &fixture,
     )?;
+    let measure = resources::enabled(&fixture)?;
+    let paired = contracts.image.is_some();
+    let mut stock_frames = vec![];
+    let mut candidate_frames = vec![];
     let mut base = StarknetState::default();
     let mut other = StarknetState::default();
     let mut rows = vec![];
@@ -441,7 +455,12 @@ pub(super) fn run(
             "calls[{index}].address required by registry"
         );
         let mut old = contracts
-            .execute(&request, &mut base, false)
+            .execute(
+                &request,
+                &mut base,
+                false,
+                measure.then_some((index, &mut stock_frames)),
+            )
             .with_context(label)?;
         let profile = old
             .as_object_mut()
@@ -450,9 +469,14 @@ pub(super) fn run(
         let visits = old
             .as_object_mut()
             .and_then(|o| o.remove("statement_visits"));
-        if contracts.image.is_some() {
+        if paired {
             let mut new = contracts
-                .execute(&request, &mut other, true)
+                .execute(
+                    &request,
+                    &mut other,
+                    true,
+                    measure.then_some((index, &mut candidate_frames)),
+                )
                 .with_context(label)?;
             if separate {
                 if fixture["include_effects"] != true {
@@ -513,6 +537,13 @@ pub(super) fn run(
     }
     ensure!(!rows.is_empty(), "no calls");
     let mut report = json!({"stock_words":contracts.root.words,"candidate_words":contracts.image.map(|i|i.words),"calls":rows});
+    if measure {
+        report["frame_resources"] = json!({
+            "format": "o2-frame-resources/v1",
+            "stock": stock_frames,
+            "candidate": paired.then_some(candidate_frames)
+        });
+    }
     if let Some(bindings) = contracts.report {
         report["registry"] = bindings;
     }

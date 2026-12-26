@@ -113,10 +113,12 @@ class Class:
     decoded: Path
     selectors: dict
 
-    def run(self, runner, calls, *, candidate=None, reject=(), **options):
+    def run(self, runner, calls, *, candidate=None, separate=False, reject=(), **options):
         scenario = self.decoded / "scenario.json"
         scenario.write_text(json.dumps(dict(calls=calls, **options)))
         flags = ["--casm", candidate] if candidate else []
+        if separate:
+            flags.append("--separate")
         out = command(runner, "contract", self.decoded / "input.sierra.json", "--class", self.file,
                       "--stock", self.stock, "--entry-costs", self.decoded / "input.entries.json",
                       "--scenario", scenario, *flags, reject=reject)
@@ -189,9 +191,100 @@ def word(text):
     return str(int.from_bytes(text.encode(), "big"))
 
 
+def reconcile(rows, records, side=None):
+    """Cross-check the side table against the unchanged effect tree and original totals."""
+    pending = iter(records)
+    by_path = {}
+
+    def visit(index, path, frame, address, selector, parent_committed):
+        at = (index, tuple(path))
+        row = next(pending, None)
+        require(row and (row["call_index"], row["path"], row["address"], row["selector"]) ==
+                (index, path, address, selector), f"missing or misplaced frame at {at}")
+        by_path[at] = row
+        if frame is None:
+            require(row["status"] == "not_entered" and row["committed"] is False and
+                    row["inclusive"] is row["exclusive"] is None, "unentered call has measurements")
+            return None
+        committed = parent_committed and frame["status"] == "success"
+        require(row["committed"] is committed and row["status"] == frame["status"], "wrong rollback scope")
+        total = deepcopy(row["exclusive"])
+        require(total["steps"] > 0 and total["memory_holes"] >= 0 and
+                all(n > 0 for n in total["builtins"].values()), "invalid local counters")
+        if "reference_pcs" in frame and side != 1:
+            require(sum(frame["reference_pcs"].values()) == total["steps"], "wrong direct PC count")
+        children = [entry for entry in frame["effects"] if entry[0] == "CallContract"]
+        for i, child in enumerate(children):
+            usage = visit(index, [*path, i], child[8], child[2], child[3], committed)
+            if usage is None:
+                continue
+            for metric in ("steps", "memory_holes"):
+                total[metric] += usage[metric]
+            for key, n in usage["builtins"].items():
+                total["builtins"][key] = total["builtins"].get(key, 0) + n
+        require(row["inclusive"] == total, f"resource split disagrees at {at}")
+        return total
+
+    for index, call in enumerate(rows):
+        context = call["execution_context"]
+        total = visit(index, [], call, context["contract_address"],
+                      context["entry_point_selector"], call["committed"])
+        for metric in ("steps", "memory_holes", "builtins"):
+            count = call[metric]
+            require(total[metric] == (count[side] if isinstance(count, list) else count),
+                    f"top-level total differs at {index}: {metric}")
+    require(next(pending, None) is None, "extra resource records")
+    return by_path
+
+
+def measured(invoke, *args, **options):
+    baseline = invoke(*args, **options)
+    report = invoke(*args, include_frame_resources=True, **options)
+    resources = report.pop("frame_resources")
+    require(json.dumps(report) == json.dumps(baseline), "measuring changed the original report")
+    require(resources["format"] == "o2-frame-resources/v1", "resource schema")
+    paired = "candidate" in options
+    separate = options.get("separate")
+    rows = report["calls"]
+    stock = reconcile(rows, resources["stock"], 0 if paired and not separate else None)
+    if not paired:
+        require(resources["candidate"] is None, "invented candidate resources")
+    elif separate:
+        reconcile(report["candidate_calls"], resources["candidate"])
+    else:
+        reconcile(rows, resources["candidate"], 1)
+    return stock, resources["candidate"]
+
+
+def siblings(args, root, token):
+    src = """
+#[feature("corelib-internal-use")]
+use core::starknet::{SyscallResultTrait, syscalls::call_contract_syscall};
+
+fn pair(mut data: Span<felt252>) -> Span<felt252> {
+    core::gas::withdraw_gas().expect('Out of gas');
+    let target = (*data.pop_front().unwrap()).try_into().unwrap();
+    let method = *data.pop_front().unwrap();
+    call_contract_syscall(target, method, data).unwrap_syscall();
+    call_contract_syscall(target, method, array![].span()).unwrap_syscall()
+}
+"""
+    caller = build(args.oracle, root, "siblings", src, {"external": ["pair"]})
+    binding = dict(format="o2-registry/v1", root=identity(caller, 77),
+                   contracts=[dict(identity(token, 777), stock="../child.stock.json",
+                                   **{"class": "../child.class.json"})])
+    touch = token.selectors["touch"]
+    calls = [dict(name="pair", address=77, caller=11, calldata=[777, touch, 7],
+                  expect=[7, 77, 777, touch, 0])]
+    rows, _ = measured(caller.run, args.runner, calls, registry=binding, include_effects=True)
+    require(rows[0, (0,)]["exclusive"]["steps"] > rows[0, (1,)]["exclusive"]["steps"],
+            "write and read of the same target lost their distinct work or sibling order")
+
+
 def nested(args, root):
     route = build(args.oracle, root, "route", ROUTE, {"external": ["invoke"]})
     token = build(args.oracle, root, "child", CHILD, {"external": ["touch"]})
+    siblings(args, root, token)
     invoke, touch = route.selectors["invoke"], token.selectors["touch"]
     registry = dict(format="o2-registry/v1", root=identity(route, 77),
                     contracts=[dict(identity(token, 777), stock="../child.stock.json",
@@ -265,6 +358,24 @@ def nested(args, root):
     failure = run([low, direct(0)])["calls"][0]["effects"][0]
     require(failure[1] == failure[5] == "60999" and failure[6:] == ["1", [word("Syscall out of gas")], None],
             "out-of-gas call entered the child")
+
+    # A caught panic, an outer rollback and an isolated probe all retain attempted work.
+    stock, _ = measured(run, calls)
+    require(stock[2, ()]["committed"] and stock[2, (0,)]["status"] == "panic"
+            and stock[4, (0,)]["status"] == "success" and not stock[4, (0,)]["committed"]
+            and not stock[6, (0,)]["committed"], "rolled-back work or child status missing")
+    charge, _ = measured(run, [low, direct(0)])
+    require(charge[0, (0,)]["status"] == "not_entered", "missing skipped child")
+    back = via(777, touch, 0, 9, address=77, method=invoke, profile=True)
+    sample = [*calls, back]
+    measured_stock, measured_candidate = measured(run, sample, paired, candidate=candidate)
+    require(measured_stock[len(calls), (0, 0)]["address"] == "777", "missing reentry")
+    paired_stock, paired_candidate = measured(run, sample, paired, candidate=candidate, separate=True)
+    require((measured_stock, measured_candidate) == (paired_stock, paired_candidate),
+            "paired and independent resource reports differ")
+    require(run(calls, include_frame_resources=False) == report, "false must preserve the default report")
+    run([first], include_frame_resources=1, reject=("include_frame_resources must be boolean",))
+    route.run(args.runner, [first], include_frame_resources=True, reject=("requires a registry",))
 
     missing = ("unbound contract address 777", f"selector {touch}")
     route.run(args.runner, [first], reject=missing)

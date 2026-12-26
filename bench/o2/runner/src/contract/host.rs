@@ -134,6 +134,7 @@ pub(super) struct Trace<'a, 'call> {
     pub active: Felt,
     pub inner: CairoHintProcessor<'a>,
     pub effects: Vec<Value>,
+    pub children: Vec<resources::Frame>,
 }
 
 fn span(vm: &VirtualMachine, p: Relocatable) -> Result<Vec<String>, HintError> {
