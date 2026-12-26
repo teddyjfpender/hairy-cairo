@@ -308,6 +308,15 @@ private def divides (pc : Nat) : Bool := match x.old.listing.rows[pc]? with
     | _ => false
   | _ => false
 
+/-- One step of a line outside calls. Products with their check and decided branches are left to
+other moves, which keep more of what is known. -/
+private def advance (ps : Listing) (cap : Caps) (l : Line) : Option Line := do
+  match ps.rows[l.pc]? with
+  | some (.op lib _ _ [_]) => if (x.decl lib) matches some (.known .mulClaim) then none
+  | some (.op ..) => none
+  | _ => pure ()
+  l.step (known x.decl) ps cap
+
 /-- Lines of both programs from node `n` with the same outcome: their lengths, the places where
 they end and what is known there. A line of the old program ends after a division or at once, and
 the longest one is taken, so that the new program may merge two divisions. -/
@@ -318,7 +327,7 @@ private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
     let mut out := []
     let mut l := start
     for k in [1:span] do
-      let some next := l.step (known x.decl) x.old.listing caps | break
+      let some next := advance x x.old.listing caps l | break
       if k == 1 || divides x l.pc then out := (k, next) :: out
       l := next
       if !divides x n.src then break
@@ -330,14 +339,25 @@ private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
     if made.isEmpty then none
     let mut l' : Line := ⟨n.tgt, n.new.vars n.names, []⟩
     for k' in [1:reach] do
-      l' ← l'.step (known x.decl) x.new.listing caps
+      l' ← advance x x.new.listing caps l'
       if made.all (fun s => l'.env.any (·.2 == s)) && sameNeeds l.needs l'.needs then
         return (k, k', l.pc, l'.pc, landing n l.env l'.env)
     none
 
+/-- The new program is about to make a call on the same values, so the two calls belong together. -/
+private def awaits (n : Node) : Bool := Option.isSome do
+  let some (.call _ _ args _) := x.old.listing.rows[n.src]? | none
+  let vs ← (n.old.vars n.names).get args
+  let mut l : Line := ⟨n.tgt, n.new.vars n.names, []⟩
+  for _ in [1:reach] do
+    if let some (.call _ _ args' _) := x.new.listing.rows[l.pc]? then
+      return ← if l.env.get args' == some vs then some () else none
+    l ← l.step (known x.decl) x.new.listing n.facts.caps
+  none
+
 /-- A call of the old program whose branches and results the known values decide, up to its return,
-against a few statements of the new program. Constants need no counterpart yet: both programs may
-use the same constant later. -/
+against a few statements of the new program. Each result is a constant or was there before.
+Constants need no counterpart yet: both programs may use the same constant later. -/
 private def answers (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
   let caps := n.facts.caps
   let start : Line := ⟨n.src, n.old.vars n.names, []⟩
@@ -351,11 +371,13 @@ private def answers (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
   let l := w.line
   let made := l.env.filterMap fun v => match v.2 with
     | .param _ => none
-    | s => if (fixed s).isSome || start.env.any (·.2 == s) then none else some s
+    | s => if start.env.any (·.2 == s) then none else some s
+  -- Other calls are paired with their body, which says more about the charges.
+  if made.isEmpty || made.any (fun s => (fixed s).isNone) then none
   let mut l' : Line := ⟨n.tgt, n.new.vars n.names, []⟩
   for k' in [1:reach] do
     l' ← l'.step (known x.decl) x.new.listing caps
-    if l'.pc != n.tgt && made.all (fun s => l'.env.any (·.2 == s)) && sameNeeds l.needs l'.needs then
+    if l'.pc != n.tgt && sameNeeds l.needs l'.needs then
       return (k, k', l.pc, l'.pc, landing n l.env l'.env)
   none
 
@@ -458,7 +480,7 @@ private def step (apart : Bool) (partner : Std.HashMap Nat Nat) (i : Nat) : M Un
   let opens : Option Row → Bool | some (.call ..) => true | _ => false
   -- Prefer moves that compute nothing, so that both sides meet at the same operations.
   if light x row then if ← moveOld then return
-  if opens row && !opens row' then
+  if opens row && !opens row' && !awaits x n then
     if let some (k, k', pc, pc', know) := answers x n then
       settle (.line k k' (← arrive ⟨root, pc, pc', held, held'⟩ know))
       return
