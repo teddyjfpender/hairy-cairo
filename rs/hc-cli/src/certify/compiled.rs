@@ -3,18 +3,20 @@
 //! The network runs a compiled class. A claim about the CASM that `hc` made covers such a file only if
 //! both have the same words, and if each selector starts the same function with the same builtins.
 
+mod object;
+
 use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
 use hc_core::sha256_hex;
-use num_bigint::{BigInt, BigUint};
+use num_bigint::BigInt;
 use num_traits::Zero;
 use serde_json::{Value, json};
 
 use super::checks::{Check, Status};
 use super::unit::{CASM, Unit};
-use crate::names::normal;
+use crate::class::ENTRY_KINDS;
 use crate::problem::{Code, Problem};
 
 pub(super) const ID: &str = "compiled-class";
@@ -36,20 +38,52 @@ fn prime() -> BigInt {
     (BigInt::from(1) << 251) + (BigInt::from(17) << 192) + 1
 }
 
-/// A word in the range of the field.
-fn word(value: &Value) -> Option<BigInt> {
-    let text = value.as_str()?;
-    let number: BigInt = match text.strip_prefix("0x") {
-        Some(hex) => BigUint::parse_bytes(hex.as_bytes(), 16)?.into(),
-        None => text.parse().ok()?,
-    };
+/// The checked compiler artifact contains signed decimal immediates. Its encoding
+/// of -1, for example, corresponds to a field word of p - 1 in a compiled class.
+fn internal(value: &Value) -> Option<BigInt> {
+    let number: BigInt = value.as_str()?.parse().ok()?;
     let rest = number % prime();
     Some(if rest < BigInt::zero() { rest + prime() } else { rest })
 }
 
-fn words(class: &Value) -> Result<Vec<BigInt>> {
-    let list = class["bytecode"].as_array().context("no bytecode")?;
-    list.iter().map(word).collect::<Option<_>>().context("a word of the bytecode is not a number")
+/// Class fields use unsigned 0x strings. Check the digits before parsing because
+/// `BigInt` also permits a sign and underscores. Leading zeroes do not affect the value.
+fn hexadecimal(text: &str) -> Option<BigInt> {
+    let hex = text.strip_prefix("0x")?;
+    if hex.is_empty() || !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let digits = hex.trim_start_matches('0');
+    if digits.is_empty() {
+        return Some(BigInt::zero());
+    }
+    // Neither the prime nor a field word has more than 252 significant bits.
+    if digits.len() > 63 {
+        return None;
+    }
+    BigInt::parse_bytes(digits.as_bytes(), 16)
+}
+
+fn field(text: &str) -> Option<BigInt> {
+    hexadecimal(text).filter(|n| n < &prime())
+}
+
+fn supplied(class: &Value) -> Result<Vec<BigInt>> {
+    ensure!(
+        class["prime"].as_str().and_then(hexadecimal) == Some(prime()),
+        "expected prime {:#x}",
+        prime()
+    );
+    let words = class["bytecode"].as_array().context("no bytecode")?;
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, value)| {
+            value.as_str().and_then(field).with_context(|| {
+                format!("bytecode[{i}] must be a 0x hexadecimal string below the field prime")
+            })
+        })
+        .collect()
 }
 
 /// Kind, selector, first word and builtins of an entry point.
@@ -62,12 +96,9 @@ fn unique(
     kind: &'static str,
     selector: &str,
 ) -> Result<String> {
-    let digits = selector.strip_prefix("0x").context("expected a hexadecimal selector")?;
-    ensure!(
-        !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_hexdigit()),
-        "invalid selector"
-    );
-    let key = normal(selector);
+    let number =
+        field(selector).context("expected a 0x hexadecimal selector below the field prime")?;
+    let key = format!("{number:#x}");
     ensure!(seen.insert((kind, key.clone())), "repeated {kind} selector {key}");
     Ok(key)
 }
@@ -75,13 +106,35 @@ fn unique(
 fn given(class: &Value) -> Result<BTreeSet<Point>> {
     let mut rows = BTreeSet::new();
     let mut seen = BTreeSet::new();
-    for (kind, point) in crate::class::points(class)? {
-        let selector = point["selector"].as_str().context("an entry point has no selector")?;
-        let offset = point["offset"].as_u64().context("an entry point has no offset")?;
-        let builtins = point["builtins"].as_array().context("an entry point has no builtins")?;
-        let builtins = builtins.iter().map(|name| name.as_str().map(str::to_owned));
-        let builtins = builtins.collect::<Option<_>>().context("a builtin has no name")?;
-        rows.insert((kind, unique(&mut seen, kind, selector)?, offset, builtins));
+    let table =
+        class["entry_points_by_type"].as_object().context("missing entry_points_by_type")?;
+    for name in table.keys() {
+        ensure!(
+            ENTRY_KINDS.iter().any(|(key, _)| name == key),
+            "unknown entry_points_by_type key {name:?}"
+        );
+    }
+    for (key, kind) in ENTRY_KINDS {
+        let entries = table
+            .get(key)
+            .and_then(Value::as_array)
+            .with_context(|| format!("expected a list at entry_points_by_type.{key}"))?;
+        for (i, point) in entries.iter().enumerate() {
+            let at = format!("entry_points_by_type.{key}[{i}]");
+            let selector =
+                point["selector"].as_str().with_context(|| format!("missing {at}.selector"))?;
+            let selector =
+                unique(&mut seen, kind, selector).with_context(|| format!("{at}.selector"))?;
+            let offset =
+                point["offset"].as_u64().with_context(|| format!("invalid {at}.offset"))?;
+            let builtins =
+                point["builtins"].as_array().with_context(|| format!("missing {at}.builtins"))?;
+            let builtins = builtins.iter().map(|name| name.as_str().map(str::to_owned));
+            let builtins = builtins
+                .collect::<Option<_>>()
+                .with_context(|| format!("invalid {at}.builtins"))?;
+            rows.insert((kind, selector, offset, builtins));
+        }
     }
     Ok(rows)
 }
@@ -110,7 +163,14 @@ fn certified(unit: &Unit) -> Result<BTreeSet<Point>> {
 /// What differs first, or nothing.
 fn difference(unit: &Unit, class: &Value) -> Result<Option<String>> {
     let own: Value = serde_json::from_slice(unit.bytes(CASM).context("missing CASM")?)?;
-    let (own, other) = (words(&own)?, words(class)?);
+    let own = own["bytecode"]
+        .as_array()
+        .context("missing certified bytecode")?
+        .iter()
+        .map(internal)
+        .collect::<Option<Vec<_>>>()
+        .context("invalid certified bytecode")?;
+    let other = supplied(class)?;
     let first = own.iter().zip(&other).position(|(a, b)| a != b);
     if let Some(at) = first {
         return Ok(Some(format!(
@@ -122,7 +182,7 @@ fn difference(unit: &Unit, class: &Value) -> Result<Option<String>> {
         let (own, other) = (own.len(), other.len());
         return Ok(Some(format!("it has {other} words, and the certified code has {own}")));
     }
-    let (own, other) = (certified(unit)?, given(class)?);
+    let (other, own) = (given(class)?, certified(unit)?);
     let show = |(kind, selector, start, builtins): &Point| {
         format!("{kind} {selector} at word {start} with builtins [{}]", builtins.join(", "))
     };
@@ -136,7 +196,7 @@ fn difference(unit: &Unit, class: &Value) -> Result<Option<String>> {
 pub(super) fn check(unit: &Unit, path: &Path) -> Result<Check> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     let check = Check::new(ID, &[]);
-    let found = serde_json::from_slice(&bytes)
+    let found = object::parse(&bytes)
         .map_err(anyhow::Error::from)
         .and_then(|class: Value| difference(unit, &class));
     let found = found.map_err(|error| {
@@ -173,12 +233,40 @@ mod tests {
     }
 
     #[test]
-    fn words_are_numbers_in_the_field() {
-        let minus = json!("-1");
-        let last = json!("0x800000000000011000000000000000000000000000000000000000000000000");
-        assert_eq!(word(&minus), word(&last));
-        assert_eq!(word(&json!("0x10")), word(&json!("16")));
-        assert_eq!(word(&json!("0x-1")), None);
-        assert_eq!(word(&json!(1)), None);
+    fn every_dispatch_kind_must_be_compared() {
+        let mut class = json!({
+            "entry_points_by_type": { "EXTERNAL": [], "L1_HANDLER": [], "CONSTRUCTOR": [] }
+        });
+        assert!(given(&class).is_ok());
+        class["entry_points_by_type"]["UNRECOGNIZED"] = json!([]);
+        assert!(given(&class).unwrap_err().to_string().contains("UNRECOGNIZED"));
+    }
+
+    #[test]
+    fn only_the_checked_artifact_uses_signed_immediates() {
+        let last = format!("{:#x}", prime() - 1);
+        assert_eq!(internal(&json!("-1")), field(&last));
+        assert_eq!(internal(&json!("16")), field("0x0010"));
+        assert_eq!(field("0x0"), Some(BigInt::from(0)));
+        assert_eq!(field("0x00AF"), Some(BigInt::from(175)));
+        for bad in ["16", "-1", "0x-1", "0x+1", "0x", "0x1_0", "0X1", " 0x1", "0x0x1"] {
+            assert_eq!(field(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn external_words_and_selectors_must_be_in_range() {
+        let p = format!("{:#x}", prime());
+        for word in [json!(p), json!(format!("{:#x}", prime() + 7)), json!(7), json!(7.0)] {
+            let class = json!({"prime":p,"bytecode":["0x0",word]});
+            assert!(supplied(&class).unwrap_err().to_string().contains("bytecode[1]"));
+        }
+        let mut seen = BTreeSet::new();
+        assert!(unique(&mut seen, "external", &p).is_err());
+        assert!(unique(&mut seen, "external", &format!("{:#x}", prime() - 1)).is_ok());
+        for header in [json!(null), json!("0x0"), json!(prime().to_string()), json!(42)] {
+            let class = json!({"prime":header,"bytecode":["0x0"]});
+            assert!(supplied(&class).unwrap_err().to_string().contains("prime"));
+        }
     }
 }

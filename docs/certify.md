@@ -134,6 +134,14 @@ same code, give that file with `--casm`. The command compares the bytecode and, 
 the first word and the builtins. This is a comparison and not a proof. Hints are not compared: the claims hold for any
 hints, but a class with other hints can fail to run.
 
+Use the compiled class as Scarb writes it. Its `prime` must be the Cairo field prime.
+Words and selectors are unsigned `0x` strings below that prime. Uppercase hex digits and leading
+zeros are fine. Offsets must be unsigned JSON integers. Signed decimal words belong to the compiler's
+own intermediate file.
+The comparison refuses repeated JSON keys, unknown kinds of entry point, and repeated selectors
+within one kind. Violating one of these input rules gives exit code 2. Different code in a valid
+file gives exit code 1.
+
 ## Use it in CI
 
 Name the claims that you need. The exit code is 1 when one of them is not reached:

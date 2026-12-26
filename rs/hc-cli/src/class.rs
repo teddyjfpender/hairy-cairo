@@ -58,12 +58,14 @@ pub(crate) struct Decoded {
     pub(crate) files: [PathBuf; 2],
 }
 
+/// JSON entry table names and the corresponding report labels.
+pub(crate) const ENTRY_KINDS: [(&str, &str); 3] =
+    [("EXTERNAL", "external"), ("L1_HANDLER", "l1-handler"), ("CONSTRUCTOR", "constructor")];
+
 /// The rows of the three lists of entry points, with their kinds.
 pub(crate) fn points(class: &Value) -> Result<Vec<(&'static str, &Value)>> {
     let mut rows = Vec::new();
-    for (key, kind) in
-        [("EXTERNAL", "external"), ("L1_HANDLER", "l1-handler"), ("CONSTRUCTOR", "constructor")]
-    {
+    for (key, kind) in ENTRY_KINDS {
         let points = class["entry_points_by_type"][key].as_array();
         let points = points.with_context(|| format!("the class has no list {key}"))?;
         rows.extend(points.iter().map(|point| (kind, point)));
