@@ -8,9 +8,8 @@ licences, the system libraries that the programs need, and that no path of the b
 The second part runs the commands of docs/guide/download.md, and the pages of the guide in between, in
 one shell with an empty HOME and only the PATH of the system. On macOS the shell also cannot
 read the real home directory, Homebrew or /usr/local. A first run has no network. It takes each page up
-to the first command that needs Scarb, and must leave no file
-of ours in HOME. A second run has the network and takes
-the complete pages that need Scarb. `--offline` leaves it out.
+to the first command that needs Scarb, and must leave no file of ours in HOME. A second run has the
+network and takes the complete pages that need Scarb. `--offline` leaves it out.
 """
 
 from __future__ import annotations

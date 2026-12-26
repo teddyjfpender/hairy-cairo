@@ -19,7 +19,7 @@ hairy-cairo is experimental. [The README](../../README.md#what-hairy-cairo-is-an
 
 ## Get it
 
-The archive has about 80 MB. Unpacked, it needs about 250 MB.
+The archive has about 53 MB. Unpacked, it needs about 175 MB.
 
 <!-- not run: it needs a published release -->
 ```sh
@@ -83,6 +83,9 @@ Scarb 2.22.0 to `~/.cache/hairy-cairo` and compare it with a pinned digest.
 | `manifest.json` | The commit, the versions of the tools and the pinned inputs |
 | `SHA256SUMS` | The digest of each file |
 | `LICENSE`, `THIRD_PARTY.md`, `LICENSES/` | The licence of hairy-cairo and of each part from other projects |
+
+The pages of the guide are not in it. If a message names a page such as `docs/guide/read-a-report.md`, read it on GitHub. The
+`README.md` of the directory has the address for your version.
 
 A few strings in `hc-check` name directories of the machine that built the Lean release, because parts of that
 release are linked into the program. `manifest.json` lists them. Nothing else names a directory of a build machine.

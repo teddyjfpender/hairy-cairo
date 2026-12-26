@@ -3,7 +3,7 @@
 This page lists every command of `hc`, what its answer rests on, which test guards it, and what is still open. It is for people
 who decide whether to rely on a command, and for people who choose what to work on next.
 
-**All commands are experimental.** Nobody outside the project has audited them, nothing is released, and no receipt is
+**All commands are experimental.** Nobody outside the project has audited them, and no receipt is
 production-ready (`production: false`). A state on this page is about the command and not about your program.
 
 | State | Meaning |
