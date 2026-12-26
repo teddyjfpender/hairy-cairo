@@ -29,7 +29,7 @@ MODULES = ("MeteredPaymentEquation", "MeteredPaymentFlow", "MeteredPaymentFacts"
 PROGRESS = tuple("MeteredPayment" + name for name in (
     "Values", "Calculation", "Step", "CPU", "Routes", "Template", "Memory", "Range",
     "Receipt", "IO", "Reply", "Records", "Visits", "Frame", "Progress", "Case",
-    "EntryFacts", "Constructor", "Balances", "Ledger", "History"))
+    "EntryFacts", "Constructor", "Balances", "Ledger", "History", "Lifecycle"))
 FUNDED = ("constructor_progress", "transfer_progress", "getter_progress")
 OTHER_LAWS = ("constructor_all", "balances_all")
 THEOREMS = ("success", "monitor", "denied", "all_witnesses", "paired", "successive")
@@ -74,7 +74,7 @@ def build_payment(lean, env, work):
     return (collect("MeteredPayment.", THEOREMS), collect("MeteredPayment.Progress.", FUNDED),
             collect("MeteredPayment.Entries.", OTHER_LAWS),
             collect("MeteredPayment.History.", ("Settled.bounds", "all_histories", "preserved",
-                                                "healthy_after", "funded_history")))
+                                                "healthy_after", "funded_history", "lifecycle")))
 
 
 def payment_case(raw):
@@ -181,6 +181,7 @@ def prove(args, lean, env, work):
         same(checked["entry_controls"], 4 if projected["controls"] else 0, "missing entry control")
         same(checked["progress_controls"], 9 if projected["controls"] else 0, "missing funded control")
         same(checked["history_controls"], 5 if projected["controls"] else 0, "missing history control")
+        same(checked["lifecycle_controls"], 7 if projected["controls"] else 0, "missing lifecycle control")
         result = checked["payment_case"]
         if case is not None:
             for key in ("caller", "address", "budget", "step_limit", "entry", "calldata"):
@@ -227,7 +228,12 @@ def prove(args, lean, env, work):
             "scope": "One class, typed table and owner, ordered transfer_from calls only",
             "settlement": "Every MeteredHistory.run success with one calldata felt per call",
             "progress": "Existence under the funded transfer profile with a common healthy start",
-            "published": "Prior events followed by one PaymentSent per success in order"},
+            "published": "Prior events followed by one PaymentSent per success in order",
+            "lifecycle": {
+                "scope": "Empty storage and events, constructor, any finite transfers, then balances",
+                "assumptions": "One owner and typed dispatch, funded bounds for each call",
+                "readback": ["initial payer - committed", "committed", "initial grant - committed"],
+                "control_calls": checked["lifecycle_controls"]}},
         "entry_laws": {
             "status": "proved_for_accepted_witnesses",
             "theorems": list(entry_laws), "axioms": entry_laws,
