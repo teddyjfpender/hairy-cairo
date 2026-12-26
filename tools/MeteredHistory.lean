@@ -15,6 +15,7 @@ structure Input where
   args : Array Felt
   budget : Nat
   limit : Nat
+  emptyDeployments : Bool := false
 
 structure Action where
   input : Input
@@ -24,10 +25,17 @@ structure Action where
 
 def fromEvidence (a : Evidence) : Action :=
   let q := a.request
-  ⟨⟨q.ctx.caller,q.kind,q.ctx.selector,q.args,q.budget,q.stepLimit⟩,a.entry,a.result,a.witness⟩
+  ⟨⟨q.ctx.caller,q.kind,q.ctx.selector,q.args,q.budget,q.stepLimit,q.ctx.emptyDeployments⟩,a.entry,a.result,a.witness⟩
 
 def Input.request (i : Input) (cls : Class) (owner : Nat) (s : World) : Request :=
-  ⟨.cairoTesting222,cls,i.kind,⟨i.caller,owner,i.selector⟩,i.args,i.budget,s,i.limit⟩
+  ⟨.cairoTesting222,cls,i.kind,⟨i.caller,owner,i.selector,i.emptyDeployments⟩,i.args,i.budget,s,i.limit⟩
+
+/-- Reconstruction preserves the chosen deployment map as well as every
+other part of the original request when replayed at its actual starting state. -/
+theorem fromEvidence_request (a : Evidence) :
+    (fromEvidence a).input.request a.request.cls a.request.ctx.address a.request.before = a.request := by
+  rcases a with ⟨⟨⟨⟩,cls,kind,ctx,args,gas,initial,limit⟩,entry,result,witness⟩
+  rfl
 
 abbrev Table := List (Entry × MeteredABI.Signature)
 
@@ -65,7 +73,8 @@ private theorem writes {ops : List Op} (ok : replay s ops = some t) :
       simpa [write] using ih (s := {s with cells := (k,v)::s.cells}) ok
     | emit g keys data =>
       simpa [write] using ih (s := {s with events := s.events ++ [(keys,data)]}) ok
-    | info | invoke | libraryMiss | storageFailure => simpa [write] using ih (s := s) ok
+    | info | invoke | libraryMiss | storageFailure | eventFailure | contractMiss =>
+      simpa [write] using ih (s := s) ok
 
 theorem sound (ok : one cls table owner s a) :
     (∃ sig, (a.entry,sig) ∈ table ∧ MeteredABI.Matches sig a.entry) ∧
@@ -191,7 +200,7 @@ structure Paid where
 
 def Paid.action (owner : Nat) (s : World) (i : Paid) : Action :=
   let q := Minimal.request i.caller owner s i.data i.budget
-  ⟨⟨i.caller,.external,Minimal.entry.selector,i.data,i.budget,4096⟩,Minimal.entry,
+  ⟨⟨i.caller,.external,Minimal.entry.selector,i.data,i.budget,4096,false⟩,Minimal.entry,
     MeteredABI.expected q,MeteredABI.constructed q⟩
 
 theorem minimal (typed : MeteredABI.validate table) (entries : table.map Prod.fst = [Minimal.entry])
@@ -211,6 +220,7 @@ theorem minimal (typed : MeteredABI.validate table) (entries : table.map Prod.fs
     rw [List.map_cons,run,if_pos step]
     exact ih
 
+#print axioms fromEvidence_request
 #print axioms sound
 #print axioms reached
 #print axioms settlement

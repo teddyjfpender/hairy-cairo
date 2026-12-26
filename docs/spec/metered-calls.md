@@ -52,9 +52,10 @@ reported refusal passes this regression test. The last command requires typed, o
 whole-class acceptance on every class. **It should fail today.** Even a green result would
 leave the separate source, deployment and application obligations.
 
-The middle command consumes the interface from [Cairo VM Lean #235](https://github.com/starknet-innovation/cairo-vm-lean/pull/235)
-and failed storage requests from [#238](https://github.com/starknet-innovation/cairo-vm-lean/pull/238).
-Use [the tested VM revision](https://github.com/starknet-innovation/cairo-vm-lean/commit/476aef720e958770ad52decc80134d40c7382894)
+The middle command consumes the interface from [Cairo VM Lean #235](https://github.com/starknet-innovation/cairo-vm-lean/pull/235),
+ failed storage requests from [#238](https://github.com/starknet-innovation/cairo-vm-lean/pull/238) and
+failed events and the explicit deployment policy from [#243](https://github.com/starknet-innovation/cairo-vm-lean/pull/243).
+Use [the tested VM revision](https://github.com/starknet-innovation/cairo-vm-lean/commit/b593422b1ea40b77bf76edc5851f33b8a2499483)
 or a checkout with the same source closure.
 It needs the pinned Scarb archive and executable from `make setup` and the external VM checkout with the pinned packages, upstream
 formal proofs and Lean toolchain prepared as for `make test-cairo-vm-lean`. It rebuilds
@@ -155,6 +156,23 @@ checks, with no proved compiler refinement between them. The source,
 deployment, network gas schedule and application intent remain outside
 these claims. [ADR 0074](../adr/0074-checked-class-claims.md) explains
 the acceptance boundary.
+
+### Exercise late counter failures
+
+The differential suite runs a second 19-call history on the original
+counter. The driver selects `--empty-deployments` for the Rust runner and
+`"empty_deployments": true` once at the root of the Lean plan. Every request
+in that history carries this assumption. A paired call with a live peer
+cannot use it. Without the option an unbound child is an error.
+
+The constructor sets the value to 7 and the owner to 42. A decrease by
+one meets a missing target with 0, 60,999, 61,000 or more gas at the call.
+The suite checks the charge, exact failure words, absent child and fresh
+readback. An increase by one reaches the event with 0 or 999 gas after a
+tentative write of 8. Each failing call leaves 7 visible. At 1,000 gas the
+event succeeds and the next read sees 8. These extra probes exercise
+specific VM traces outside the selector counts. They make no assertion
+about an actual deployment or other inputs.
 
 ## Try another class
 

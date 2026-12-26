@@ -128,18 +128,20 @@ theorem silent {s : World} {caller owner : Nat} (ok : accepts table q e r w = tr
 or class name is insufficient to instantiate the original minimal program. -/
 def minimalTarget (q : Request) (e : Entry) :=
   decide (q.cls.code = Minimal.code ∧ q.cls.entries = [Minimal.entry] ∧
-    e = Minimal.entry ∧ q.kind = .external ∧ q.ctx.selector = Minimal.entry.selector ∧ q.stepLimit = 4096) &&
+    e = Minimal.entry ∧ q.kind = .external ∧ q.ctx.selector = Minimal.entry.selector ∧
+    q.stepLimit = 4096 ∧ q.ctx.emptyDeployments = false) &&
   q.cls.sites.isEmpty
 
 theorem minimal_eq (target : minimalTarget q e) :
     q = Minimal.request q.ctx.caller q.ctx.address q.before q.args q.budget ∧
     e = Minimal.entry := by
   simp only [minimalTarget,Bool.and_eq_true,decide_eq_true_eq,List.isEmpty_iff] at target
-  rcases q with ⟨⟨⟩,⟨code,entries,sites⟩,kind,⟨caller,owner,sel⟩,args,budget,pre,limit⟩
+  rcases q with ⟨⟨⟩,⟨code,entries,sites⟩,kind,⟨caller,owner,sel,emptyDeployments⟩,args,budget,pre,limit⟩
   change (code = Minimal.code ∧ entries = [Minimal.entry] ∧ e = Minimal.entry ∧
-    kind = .external ∧ sel = Minimal.entry.selector ∧ limit = 4096) ∧ sites = [] at target
-  rcases target with ⟨⟨image,dispatch,selected,externalKind,selector,maxSteps⟩,empty⟩
-  subst code entries e kind sel sites limit
+    kind = .external ∧ sel = Minimal.entry.selector ∧ limit = 4096 ∧
+    emptyDeployments = false) ∧ sites = [] at target
+  rcases target with ⟨⟨image,dispatch,selected,externalKind,selector,maxSteps,registry⟩,empty⟩
+  subst code entries e kind sel sites limit emptyDeployments
   exact ⟨rfl,rfl⟩
 
 def expected (q : Request) := Minimal.receipt q.gas q.before (decide (q.args.size ≠ 0))
