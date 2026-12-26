@@ -897,6 +897,23 @@ theorem Accepts.of_typed {I : Type} {e : Entry I} {b : Artifact} {i : I} {n : Na
   rw [r.start, r.stop, r.halt] at run
   exact ⟨total, cells, run, stop, rule⟩
 
+/-- **A certificate speaks about these runs too.** If `Correct` holds, then the result that such a run shows is a
+settled behaviour of the source, at an allowed cost. `e.index i` must be a function of the artifact. -/
+theorem Correct.named {I P : Type} {e : Entry I} {A : Interface I Request Reply}
+    {rel : I → Usage Counter → Usage Counter → Prop} {fine : Outcome → Prop}
+    {c : Component P I Request Reply Outcome} {src : Meter c (Usage Counter)} {a : P} {b : Artifact}
+    (correct : Correct A rel fine src (direct e) a b) {i : I} {n : Nat} {t : Registers}
+    {on : OpcodeExtension → Bool} {β : Bases} {m : Store} {target : Pointer} {s u : State}
+    {tr : Trace Request Reply} {o : Outcome} {k : Usage Counter}
+    (fits : (direct e).fits b i l) (known : (direct e).refuses b i = none)
+    (r : Realizes on mem n (e.start b i l) t l.halt β m target s u)
+    (apart : ∀ p c, m p = some c → p.flat β = l.halt → p = target) (total : ∀ a, (mem a).isSome)
+    (cells : ∀ c ∈ (direct e).cells b i l, mem c.1 = some c.2)
+    (rule : RangeRule mem (e.pointer i) (e.start b i l) t)
+    (shown : (direct e).read b i l mem n t = (tr, o, k)) (conforms : A.Conforms i [] tr) :
+    fine o ∧ ∃ j, src.cost a i tr o j ∧ rel i k j :=
+  correct.sound conforms fits (.ran known (.of_typed r apart total cells rule) shown)
+
 end Run
 
 end HairyCairoSpec.EndToEnd

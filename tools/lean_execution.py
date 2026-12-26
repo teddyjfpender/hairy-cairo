@@ -24,17 +24,17 @@ TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 from ocaml_execution import Execution, PRIME, RET, envelope, require  # noqa: E402
 
-# Source closure from starknet-innovation/cairo-vm-lean at 3872c12d.
+# Source closure from starknet-innovation/cairo-vm-lean at 6e3a4604.
 # Other revisions must use the exact same files and dependency pins.
 ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Memory.Relocation")
-SOURCE_SHA256 = "44b7b18c34ddd721eb766b9e249a7ada4724a658920ec0bf240a851abfccaa9f"
+SOURCE_SHA256 = "6193ef0efb6c31a1d8d1e564ce4fda543649095713af9df0ad94101306d13293"
 VERIFICATION = "d0dd8279612a248cbc6bf6d286030bf0bb2a37ff"
 BRIDGE = TOOLS / "cairo_vm_lean.lean"
 # Contract-qualification engine (issue #44). It also needs the builtin
 # dispatch step, so its closure (same revision, more files) has its own pin.
 CONTRACTS_BRIDGE = TOOLS / "cairo_vm_lean_contracts.lean"
 CONTRACTS_ROOTS = ("CairoVM.Execution.Dispatch", "CairoVM.Runner.Execute")
-CONTRACTS_SOURCE_SHA256 = "ea2dfbcb0dc330b8c843e0eb85b7ede2a36ee7d83520374d89c471afcea6bf03"
+CONTRACTS_SOURCE_SHA256 = "cbfd21ba92a5a8cbafd4b61ff9231746164e9941f9b6e4a42ad9cb74d9b89f61"
 
 
 def sources(root, roots=ROOTS):

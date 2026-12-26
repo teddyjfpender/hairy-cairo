@@ -294,7 +294,7 @@ theorem base_flat (fits : Fits β) {p : ExecutionProfile} {s t : MachineState St
   exact lift fits cover word valid enc ops (.inl rule) (by rw [ext]; exact res_flat rule)
     (by unfold Casm.extensionHolds; rw [ext]; trivial) after asserts fp ap pc
 
-private theorem regular_valid {r t : CairoVM.Registers} {i : DecodedInstruction} {o : Operands}
+theorem regular_valid {r t : CairoVM.Registers} {i : DecodedInstruction} {o : Operands}
     {res : Option Value} (before : RegistersValid r) (pcs : i.pcUpdate = .regular)
     (aps : i.apUpdate = .regular ∨ i.apUpdate = .add1) (fps : i.fpUpdate = .regular)
     (fp : FpRule r i o.dst t.fp) (ap : ApRule r i res t.ap) (pc : PcRule r i o res t.pc) :
@@ -393,7 +393,7 @@ theorem Frame.mono {small big : MemoryView} {s t : CairoVM.Registers} {x : Nat} 
   | call low saved flat => exact .call low (le saved) flat
   | ret d saved back flat offset => exact .ret d (le saved) (le back) flat offset
 
-theorem dispatch_extends {p : ExecutionProfile} {s t : MachineState Store} (step : Dispatch.Transition p s t) :
+theorem dispatch_extends {p : ExecutionProfile} {s t : MachineState Store} (step : Dispatch.LegacyTransition p s t) :
     t.memory.read.Extends s.memory.read := by
   obtain ⟨i, -, -, rule⟩ := step
   cases tag : i.opcodeExtension <;> rw [tag] at rule
@@ -407,7 +407,7 @@ theorem dispatch_extends {p : ExecutionProfile} {s t : MachineState Store} (step
 /-- **Every step of the dispatcher is a step of `Casm`** on every flat memory that covers the store after it. The
 program counter and the allocation pointer always agree. `Frame` describes the frame pointer. -/
 theorem step_flat (fits : Fits β) {p : ExecutionProfile} {s t : MachineState Store} {mem : Casm.Memory}
-    (step : Dispatch.Transition p s t) (cover : Covers β t.memory.read mem) :
+    (step : Dispatch.LegacyTransition p s t) (cover : Covers β t.memory.read mem) :
     ∃ x, Casm.Step mem (regs β s.regs) ⟨loc β t.regs.pc, loc β t.regs.apAddr, x⟩ ∧
       Frame β t.memory.read s.regs t.regs x := by
   have le := dispatch_extends step
@@ -438,7 +438,7 @@ theorem Frame.agrees (fits : Fits β) {m : Store} {s t : CairoVM.Registers} {x :
 /-- **The machines agree wherever cairo-vm-lean has a step** and a `ret` stays in the execution segment: its
 successor is the one and only successor in `Casm`. -/
 theorem step_iff (fits : Fits β) {p : ExecutionProfile} {s t : MachineState Store} {mem : Casm.Memory}
-    (step : Dispatch.Transition p s t) (cover : Covers β t.memory.read mem)
+    (step : Dispatch.LegacyTransition p s t) (cover : Covers β t.memory.read mem)
     (home : Returns t.memory.read s.regs t.regs) (u : Casm.Registers) :
     Casm.Step mem (regs β s.regs) u ↔ u = regs β t.regs := by
   obtain ⟨x, flat, frame⟩ := step_flat fits step cover

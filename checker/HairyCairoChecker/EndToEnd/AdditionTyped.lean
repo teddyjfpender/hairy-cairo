@@ -44,4 +44,18 @@ theorem typedRuns (v : AddTranslation.Verified version bits bytes p c cert) (ext
   rw [offset, code]
   exact kinds_flow bits v.legal.1
 
+/-- **What the certificate says holds for every named run.** A run of typed cells at this placement, on a memory
+with the public cells and the range rule, takes at most nine steps and shows the sum and the flag. Chapter 23 gives
+such runs from cairo-vm-lean. -/
+theorem namedRuns (v : AddTranslation.Verified version bits bytes p c cert) (extra : Extra p v.f v.r)
+    (i : Input bits) {l : Placement} (legal : l.Legal c.bytecode.toList.length 3 6) {mem : Memory} {n : Nat}
+    {t : Registers} {on : OpcodeExtension → Bool} {β : Segmented.Bases} {m : Segmented.Store}
+    {target : Segmented.Pointer} {s u : Segmented.State}
+    (r : Segmented.Realizes on mem n ((entry bits).start (artifact c cert) i l) t l.halt β m target s u)
+    (apart : ∀ p c, m p = some c → p.flat β = l.halt → p = target) (total : ∀ a, (mem a).isSome)
+    (cells : ∀ x ∈ (direct (entry bits)).cells (artifact c cert) i l, mem x.1 = some x.2)
+    (rule : RangeRule mem ((entry bits).pointer i) ((entry bits).start (artifact c cert) i l) t) :
+    n ≤ 9 ∧ (stackRef 3).eval mem t = some ((Felt.ofNat' l.cursor + 1) :: data bits i) :=
+  (runs v extra i legal).2 mem n t (.of_typed r apart total cells rule)
+
 end HairyCairoChecker.EndToEnd.Addition

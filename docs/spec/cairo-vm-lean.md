@@ -2,7 +2,7 @@
 
 `make test-cairo-vm-lean` runs the same compiled program words in a
 second Lean implementation of the Cairo machine. It requires a prepared
-[cairo-vm-lean checkout](https://github.com/starknet-innovation/cairo-vm-lean/tree/3872c12d1f53dc989317445f3b208240f1d177c3).
+[cairo-vm-lean checkout](https://github.com/starknet-innovation/cairo-vm-lean/tree/6e3a4604757234ed53ad84ee7d5eb6f18424cdd1).
 It can run alone. With the OCaml VM it also compares every register triple
 and populated memory cell between the two external VMs for plain executions.
 The range-check suite uses the external Lean VM and the local Lean checker.
