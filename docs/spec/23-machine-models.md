@@ -280,7 +280,8 @@ satisfies it.
 
 `Casm.Segmented` is a small file of the main build. It has pointers, cells that are a number or a pointer, and
 `Typed`: sixteen conditions on a step from `s` to `t`. They look at the kind of each cell, the segment of each pointer
-and the width of each register. No condition compares two numbers, except that a jump that is not taken needs a 0.
+and the width of each register. No condition compares the numbers in two cells. Two look at one number: a jump that is
+not taken needs a 0, and `frame` names the frame to which a `ret` goes.
 That the instruction *holds* is left to `Casm.Step`.
 
 **One step** (`step_exact`). Let all cells be assigned, as in the memory at the end of a run, let the placement satisfy
