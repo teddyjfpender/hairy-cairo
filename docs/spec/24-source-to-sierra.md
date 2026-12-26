@@ -205,13 +205,16 @@ of `hc certify` and the sparse IDs in [a Scarb build](../certify.md#check-the-si
 
 [Declarations](../../checker/HairyCairoChecker/SourceSierra/Transfer/Declarations.lean)
 checks the version and accepts either no `debug_info` or the three empty
-Scarb lists. Each reference must agree with its declaration, including
-the debug name. Type, libfunc and function IDs must be unique within
-their own namespaces. The transfer profile fixes the declaration order,
+Scarb lists. Each type, libfunc and function reference must agree with its
+declaration, including the debug name. IDs must be unique within each
+namespace. The transfer profile fixes the declaration order,
 generic arguments, type properties and helper signatures. Even two
 `store_temp` instructions with the same cell behaviour must refer to the
-right types at their respective sites. This is specific to the lowering
-above. It does not provide a general renaming theorem.
+right types at their respective sites. In this listing an edge to the
+next statement must use `Fallthrough`. The explicit `Statement` target
+would give the same next PC to the modeled relation but is rejected by
+the compiler. This check is specific to the lowering above. It does not
+provide a general renaming theorem.
 
 The kernel checks these theorems. The compiled checker evaluates acceptance
 for the supplied files, including the corelib panic type check. The two digests

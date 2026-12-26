@@ -66,6 +66,8 @@ def inspect (src : ByteArray) (sierra : Json) : Except String (PLift (Original s
         unless table == [(0,0)] do throw "expected the sole source entry at Sierra function zero"
         let ⟨proof⟩ ← verify src p roles
         return ⟨version, p, parsed, ids, proof⟩
+      else if !fallthrough p then
+        .error "OBL-SIERRA-FORMAT: expected Fallthrough for the next transfer statement"
       else .error "OBL-SIERRA-FORMAT: expected the transfer declarations with unique, resolved IDs"
 
 /-- Apply the result to a consumer's own reading of the same JSON. -/

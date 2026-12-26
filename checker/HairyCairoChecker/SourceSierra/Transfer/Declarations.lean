@@ -112,6 +112,14 @@ private def calls (p : V1.Sierra) : Bool :=
     | (some i,.invoke id _ _) => (p.libfuncs[i]?).any fun d => d.1 == id
     | _ => false
 
+/-- These unmetered listings always reach the adjacent statement by
+fallthrough. An explicit destination at the same index would be erased
+by `branchTargets`, yet the upstream compiler rejects that wire form. -/
+def fallthrough (p : V1.Sierra) : Bool :=
+  p.stmts.toList.zipIdx.all fun
+    | (.invoke _ _ branches,i) => branches.all fun b => b.target != some (i+1)
+    | (.ret _,_) => true
+
 -- The properties are storable, droppable, duplicatable and zero-sized,
 -- in the same order as typeProperties. No properties are silently inferred.
 private def properties (p : V1.Sierra) : List (Nat × List Bool) :=
@@ -125,7 +133,7 @@ private def properties (p : V1.Sierra) : List (Nat × List Bool) :=
 references of this transfer. The main signature is checked in `layout`. -/
 def Resolved (p : V1.Sierra) : Prop :=
   (p.types.map Prod.fst).Nodup ∧ (p.libfuncs.map Prod.fst).Nodup ∧
-  (p.funcs.map SFunc.id).Nodup ∧ p.declared = properties p ∧
+  (p.funcs.map SFunc.id).Nodup ∧ p.declared = properties p ∧ fallthrough p = true ∧
   declarations p types p.types = true ∧
   declarations p operations p.libfuncs = true ∧ functionTable p = true ∧ calls p = true
 

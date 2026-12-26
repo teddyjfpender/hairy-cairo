@@ -508,6 +508,25 @@ def public_function(t: Tests) -> None:
     require(digests[1][1] != digests[2][1], "changed body kept the old code")
 
 
+def transfer_fallthrough(t: Tests, source: Path, image: Path) -> None:
+    """A Statement target at the next PC cannot replace Fallthrough in this lowering."""
+    data = json.loads(image.read_bytes())
+    branch = data["statements"][1]["Invocation"]["branches"][0]
+    require(branch["target"] == "Fallthrough", "expected the normal subtraction branch")
+    branch["target"] = {"Statement": 2}
+    changed = program(t.work, "explicit-next.json", json.dumps(data))
+    done = subprocess.run([t.args.checker, "source-sierra-transfer", source, changed, "--no-gas", "--json"],
+                          capture_output=True)
+    answer = json.loads(done.stdout)
+    require(done.returncode == 1 and answer["result"] == "refused" and "Fallthrough" in answer["reason"]
+            and answer["sierra_sha256"] == hashlib.sha256(changed.read_bytes()).hexdigest(),
+            f"expected refusal on an explicit next target: {answer}")
+    actual = subprocess.run([t.args.oracle, "run", changed, "--no-gas", "--arg", "9", "--arg", "7",
+                             "--arg", "3"], capture_output=True)
+    require(actual.returncode == 1 and b"branch #0 target mismatch" in actual.stderr,
+            "upstream accepted an explicit next target")
+
+
 def sparse_transfer(t: Tests, project: Path, receipt: dict) -> None:
     """Check Scarb's actual bytes and IDs without first passing them through hc."""
     subprocess.run([scarb_program(UPSTREAM_VERSION), "--offline", "build"], cwd=project, check=True,
@@ -532,6 +551,7 @@ def sparse_transfer(t: Tests, project: Path, receipt: dict) -> None:
                     f"accepted or rebound {file}: {actual}")
 
     check(image, True)
+    transfer_fallthrough(t, source, image)
     require(raw == image.read_bytes(), "rewrote the original Scarb input")
     bare = dict(original)
     del bare["debug_info"]
@@ -636,6 +656,7 @@ def transfer(t: Tests) -> None:
                     f"accepted a substitution of {src} or {image}")
 
     replay(source, sierra, True)
+    transfer_fallthrough(t, source, sierra)
 
     # Also check the pinned Scarb 2.22.0 package of issue 96, including its exact compiler output.
     project = t.work / "transfer-project"
