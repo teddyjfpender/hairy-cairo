@@ -167,8 +167,8 @@ pub(super) fn gaps(reached: &[Claim], class: bool, compared: bool) -> Vec<&'stat
         );
     }
     rows.push(if compared {
-        "The hints of the compiled class. They cannot make a false run valid, but a class with other \
-         hints can fail to run."
+        "The runtime behavior of the hints of the compiled class. The compiled-class receipt lists \
+         the fields compared. Matching structured hints alone cannot prove execution succeeds."
     } else if class {
         "The compiled class of Scarb or the network. To compare it with the code that was checked \
          here, give it with --casm."

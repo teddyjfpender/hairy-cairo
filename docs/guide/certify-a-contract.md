@@ -7,6 +7,8 @@ What you get: a proof that the compiled code follows the Sierra that `hc` reads 
 for the reading. A second program reads the class too, and a difference is an error. What you do not get: a proof
 about the Cairo source of the contract, about a whole transaction, or that the contract is safe to deploy.
 
+See [metered call evidence](../spec/metered-calls.md) for the required whole-class check, exact scope and replay commands.
+
 ## Prepare
 
 Run these commands from the root of the hairy-cairo checkout. The last one downloads Scarb 2.22.0 on the
