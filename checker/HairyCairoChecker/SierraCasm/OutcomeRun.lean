@@ -17,6 +17,7 @@ open HairyCairoSpec.Refine.TypedFlow
 def payload (image : Array Felt) (t : Registers) (ptr : Felt) (o : Outcome) (word : Option Felt) : Prop :=
   match o with
   | .success _ => word = none
+  | .emptySpan .. => word = none ∧ t.ap ≤ ptr.val ∧ ptr.val ≤ image.size
   | _ => t.ap ≤ ptr.val ∧ ptr.val + 1 < PRIME ∧ ptr.val < image.size ∧ image[ptr.val]? = word
 
 instance (image : Array Felt) (t : Registers) (ptr : Felt) (o : Outcome) (word : Option Felt) :
@@ -120,6 +121,16 @@ theorem unambiguous {post : Post} {a b : Outcome} {x y : Felt}
       obtain ⟨hr,rfl⟩ := (show r.isSome = rc ∧ pad = data.cells.length - 2 from left)
       obtain ⟨hr',rfl⟩ := (show r'.isSome = rc ∧ pad' = data.cells.length - 2 from right)
       cases r <;> cases r' <;> simp_all [Outcome.render]
+  | contract =>
+    cases a <;> cases b <;> try contradiction
+    · obtain ⟨_,_,_,rfl,_,rfl,rfl⟩ := left
+      obtain ⟨_,_,_,rfl,_,rfl,rfl⟩ := right
+      simp_all [Outcome.render, errorCells]
+    · obtain ⟨_,_,_,rfl,_,rfl,rfl⟩ := left
+      simp [Outcome.render, errorCells, PRIME_eq] at eq
+    · obtain ⟨_,_,_,rfl,_,rfl,rfl⟩ := right
+      simp [Outcome.render, errorCells, PRIME_eq] at eq
+    · simp_all [Outcome.render]
   | panicking ts r =>
     cases r with
     | none =>

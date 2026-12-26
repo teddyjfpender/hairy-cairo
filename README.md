@@ -93,7 +93,7 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Test programs, with a gas counter | 100 | 100 | 39 | 2 | 0 | 5 | 10 |
 | The same programs, without a gas counter | 100 | 99 | 34 | 0 | 10 | 0 | 0 |
-| Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
+| Starknet example contracts | 17 | 17 | 1 | - | - | - | - |
 
 All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one.
 <!-- end of coverage -->

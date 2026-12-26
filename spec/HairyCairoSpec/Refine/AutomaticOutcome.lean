@@ -8,7 +8,8 @@ import HairyCairoSpec.Sierra.Libfuncs.Array
 The Sierra address of an empty array is arbitrary. A one-cell append fixes
 the second pointer by field addition. Neither memory contents nor freshness
 are part of those value relations. A family records all raw returns, even
-at the last field element. Its successful branch has no free pointer.
+at the last field element. A metered wrapper may also return an empty
+span at a free pointer on success.
 -/
 
 namespace HairyCairoSpec.Refine.TypedFlow
@@ -33,6 +34,8 @@ inductive Outcome where
   /-- Ordinary leading values, such as the remaining gas, and then a panic value
   whose array has the given size in cells. -/
   | panic (values : List Value) (padding : Option Nat) (size : Felt)
+  /-- A metered success with empty returned calldata. The two pointers coincide. -/
+  | emptySpan (rc gas system : Felt)
   deriving DecidableEq
 
 /-- Raw Sierra return for any choice of allocation pointer. -/
@@ -41,6 +44,7 @@ def Outcome.render (p : Felt) : Outcome → List Value
   | .payload => [[p,p+1]]
   | .failure rc n => rc.toList.map (fun x => [x]) ++ [1 :: (List.replicate n 0 ++ [p,p+1])]
   | .panic values pad size => values ++ [errorCells pad p (p+size)]
+  | .emptySpan rc gas system => [[rc],[gas],[system],[0,p,p]]
 
 /-- Return signatures are separate from ordinary, admissible parameter types. -/
 inductive Post where
@@ -53,6 +57,8 @@ inductive Post where
   /-- Ordinary leading results of any types, then a panic value: the raw tuple, or
   an enum with its identity and success data. -/
   | panicking (types : List Ty) (result : Option (Nat × Ty))
+  /-- RangeCheck, GasBuiltin, System and a panic result with a returned felt span. -/
+  | contract
   deriving DecidableEq
 
 /-- Ordinary result types for a successful return. -/
@@ -67,6 +73,9 @@ def Post.Admit : Post → Outcome → Prop
   | .result _ t rc, .failure r n => r.isSome = rc ∧ n = t.cells.length - 2
   | .panicking ts (some (id,t)), .success vs => Typed (ts ++ [successTy id t]) vs
   | .panicking ts r, .panic vs pad _ => Typed ts vs ∧ pad = r.map fun x => x.2.cells.length - 2
+  | .contract, .emptySpan _ gas _ => gas.val < 2^64
+  | .contract, .panic vs pad size =>
+    ∃ rc gas sys : Felt, vs = [[rc],[gas],[sys]] ∧ gas.val < 2^64 ∧ pad = some 0 ∧ size = 1
   | _, _ => False
 
 /-- Number of distinct Sierra return variables. -/
@@ -74,6 +83,7 @@ def Post.arity : Post → Nat
   | .ordinary ts => ts.length
   | .result _ _ true => 2
   | .panicking ts _ => ts.length + 1
+  | .contract => 4
   | _ => 1
 
 theorem Post.Admit.length {goal : Post} {out : Outcome} (h : goal.Admit out) (p : Felt) :
@@ -93,7 +103,14 @@ theorem Post.Admit.length {goal : Post} {out : Outcome} (h : goal.Admit out) (p 
     | failure r n =>
       obtain ⟨rfl, _⟩ := (show r.isSome = b ∧ n = t.cells.length - 2 from h)
       cases r <;> rfl
-    | panic => contradiction
+    | panic | emptySpan => contradiction
+  | contract =>
+    cases out with
+    | emptySpan => rfl
+    | panic vs pad size =>
+      obtain ⟨_,_,_,rfl,_,_,_⟩ := h
+      rfl
+    | _ => contradiction
   | panicking ts r =>
     cases out with
     | success vs =>
@@ -229,9 +246,11 @@ theorem Family.choose {sem : ExecSem} {brs : List (Nat × List Nat)}
 def Bind (P : Nat → Option PStmt) (i : Nat) (s : LibfuncSem) (args : List Nat) (x : Nat) :=
   P i = some (.invoke (fun _ => s) args [(i+1,[x])])
 
-private theorem allocate {x : Nat} (hp : Bind P i arrayNew [] x)
-    (body : ∀ p, Total P H (i+1) ((V.drop []).set x [p,p]) [[p,p+1]]) :
-    Family P H i V .payload := by
+/-- Allocate one terminal span. Every pointer is possible, and all remaining
+instructions are deterministic once that pointer has been fixed. -/
+theorem Family.allocate {x : Nat} (hp : Bind P i arrayNew [] x)
+    (body : ∀ p, Total P H (i+1) ((V.drop []).set x [p,p]) (out.render p)) :
+    Family P H i V out := by
   unfold Bind at hp
   constructor
   · refine .invoke (vals := []) hp rfl rfl ⟨0,[[0,0]],rfl,rfl,0,rfl⟩ ?_ ?_
@@ -301,7 +320,7 @@ theorem MakePayload.after {a b c d e : Nat} {v : Felt}
 theorem MakePayload.family {a b c d e : Nat} {v : Felt}
     (m : MakePayload P i a b c d e) (hv : V.find? a = some [v]) :
     Family P H i V .payload :=
-  allocate m.alloc (m.after hv)
+  Family.allocate m.alloc (m.after hv)
 
 /-! ## The word of a panic
 
@@ -314,7 +333,7 @@ abbrev Placed (append : Nat → Bool) (P : Nat → Option PStmt) : Nat → Optio
 
 /-- The values `vs` render the outcome, and a panic has the word `w` at the pointer they contain. -/
 def Outcome.Speaks (heap : Heap) (vs : List Value) (w : Felt) : Outcome → Prop
-  | .success _ => True
+  | .success _ | .emptySpan .. => True
   | .panic front pad size => size = 1 ∧ ∃ p, vs = (Outcome.panic front pad size).render p ∧ heap p.val = some w
   | out => ∃ p, vs = out.render p ∧ heap p.val = some w
 

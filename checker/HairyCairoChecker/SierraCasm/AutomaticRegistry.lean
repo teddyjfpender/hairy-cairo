@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.Closed
+import HairyCairoChecker.SierraCasm.MeteredLayout
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticVariant
 import HairyCairoSpec.Refine.AutomaticSigned
@@ -466,6 +467,7 @@ def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
   if d.generic == "Uninitialized" then
     discard <| slotType p n
     return [false,true,false,false]
+  if let some flags := MeteredLayout.arrayProperties p n then return flags
   -- A snapshot can always be copied and dropped, whatever the snapshotted value.
   if d.generic == "Snapshot" then
     let t ← domain p n

@@ -96,7 +96,7 @@ theorem Link.only {p : Sierra} {src : ByteArray} {table : List (Nat × Nat)} (L 
   have long : ∀ N : Link p src table, (N.place j).args.length =
       ((N.place j).f.params.map Prod.snd).length := fun N => by
     obtain ⟨ins, dom, typed⟩ := (N.place j).typed
-    have := Refine.mapM_length dom
+    have := Automatic.inputDomains_length dom
     rw [typed.length, this, List.length_map]
   have la := long L
   have eq := (L.args j).trans (M.args j).symm

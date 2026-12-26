@@ -31,15 +31,25 @@ def checked_record(name, report, files):
     require(report["result"] == "certified" and report["exit_code"] == 0
             and report["production"] is False and report["source_covered"] is False, "scope")
     whole = name == MINIMAL
+    outcomes = name == MINIMAL
     grants = ["contract-entry", "sierra-to-casm"] + (["contract-class"] if whole else [])
+    if outcomes:
+        grants.append("typed-family")
     require(sorted(report["claims"]) == sorted(grants), "changed proof scope")
     [unit] = report["units"]
     checks = {c["id"]: c for c in unit["checks"]}
     statuses = {k: c["status"] for k, c in checks.items()}
     required = {"compiled-class": "accepted", "sierra-casm-complete": "accepted",
-                "sierra-casm-typed": "refused", "sierra-casm-outcomes": "refused",
+                "sierra-casm-typed": "refused", "sierra-casm-outcomes": "accepted" if outcomes else "refused",
                 "contract-class": "accepted" if whole else "refused", "contract-entry": "accepted"}
     require(required.items() <= statuses.items(), f"incorrect checks: {statuses}")
+    if outcomes:
+        outcome = checks["sierra-casm-outcomes"]["receipt"]
+        scope = {"scope": "all-functions-outcomes", "functions": 4, "statements": 52,
+                 "sierra": "total-exact-return-family", "casm": "conditional-on-Automatic.Run",
+                 "panic_contents": "not-modeled", "theorem": "HairyCairoChecker.V1.AutomaticOutcome.check_sound"}
+        require(scope.items() <= outcome.items(), "changed metered outcome scope")
+        same(checks["sierra-casm-complete"]["receipt"], outcome["backend"], "unbound outcome check")
     pins = decode(PAIRS.read_bytes())[UPSTREAM_VERSION][name]
     image = checks["compiled-class"]["receipt"]
     require({"hints", "entry points", "bytecode", "segment lengths", "compiler version"}
@@ -54,7 +64,8 @@ def checked_record(name, report, files):
             and receipt["vm_source_sha256"] == VM_PIN and receipt["sha256"] == expected, "class proof")
     require(receipt["scope"] == "compiled-vm" and
             receipt["theorem"] == ("CheckedClass.whole" if whole else None), "wrong class scope")
-    require(any("typed Sierra outcomes" in line for line in report["not_covered"]), "missing scope limit")
+    require(any("typed Sierra outcomes" in line for line in report["not_covered"]) == (not outcomes),
+            "scope must reflect the separate Sierra outcome check")
     require(one["format"] == "hc-entry-check/v1" and one["entry"] == TARGETS[name]
             and one["sha256"] == expected and one["image_sha256"] == pins["compiled_sha256"],
             "entry receipt")
@@ -112,6 +123,17 @@ def controls(args, files, tmp):
         raise Rejected("accepted incomplete or unexpected axioms")
 
 
+def outcome_controls(args, files, folder):
+    """Check both return paths and the getter obstruction on the original inputs."""
+    pins = decode(PAIRS.read_bytes())[UPSTREAM_VERSION]
+    counter, _ = pair(fixture_root(UPSTREAM_VERSION), COUNTER, pins[COUNTER])
+    inputs = folder / "getter"
+    subprocess.run([args.oracle, "class-inputs", counter, "-o", inputs], check=True)
+    subprocess.run(["lake", "env", "lean", "-j1", "-DwarningAsError=true", "--run",
+                    "../tools/MeteredOutcomeControls.lean", files, inputs / "input.sierra.json"],
+                   cwd=REPO / "checker", check=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hc", "hs", "checker"):
@@ -129,7 +151,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="hc-metered-claim-") as directory:
         folder = Path(directory)
         files = folder / "proof"
-        grants = "contract-entry" if args.counter else "contract-class,contract-entry"
+        grants = "contract-entry" if args.counter else "contract-class,contract-entry,typed-family"
         run = subprocess.run([args.hc, "certify", cls, "--casm", image, "--entry", TARGETS[name],
                               "--require", grants, "--timeout", "1200", "--json", "-o", files],
                              env=env, capture_output=True, timeout=1300)
@@ -141,6 +163,8 @@ def main():
         require(run.returncode == 0, f"{name}: {report['reasons']}, {reasons}, {run.stderr[-300:]}")
         result = checked_record(name, report, files)
         controls(args, files, folder)
+        if name == MINIMAL:
+            outcome_controls(args, files, folder)
         if args.write:
             record.write_text(json.dumps(result, sort_keys=True, indent=1) + "\n")
         else:

@@ -62,7 +62,25 @@ private def routes {P : Nat → Option PStmt} {M : Measure} (go : Nat → Visit 
 
 /-- Semantic parameter domains in declaration order. -/
 def inputDomains (p : Sierra) (f : SFunc) :=
-  (f.params.map (·.2)).mapM fun n => domain p n <|> (orderedRange p n).map (.orderedRange n ·)
+  ((f.params.map (·.2)).mapM fun n => domain p n <|> (orderedRange p n).map (.orderedRange n ·)) <|>
+    MeteredLayout.parameters p f
+
+/-- The special metered wrapper still has one value per declared input. -/
+theorem inputDomains_length {p : Sierra} {f : SFunc} {ts : List Ty}
+    (h : inputDomains p f = some ts) : ts.length = (f.params.map Prod.snd).length := by
+  unfold inputDomains at h
+  cases plain : (f.params.map Prod.snd).mapM
+      (fun n => domain p n <|> (orderedRange p n).map (.orderedRange n ·)) with
+  | some data =>
+    rw [plain] at h
+    cases h
+    exact mapM_length plain
+  | none =>
+    rw [plain] at h
+    change MeteredLayout.parameters p f = some ts at h
+    simp [MeteredLayout.parameters,guard,Option.bind_eq_some_iff] at h
+    rw [h.1.2.1,←h.2]
+    rfl
 
 /-- Semantic result domains in declaration order. -/
 def outputDomains (p : Sierra) (f : SFunc) := f.rets.mapM (resultDomain p)
@@ -314,7 +332,10 @@ private def analyse (p : Sierra) (md : Meta) (f : SFunc) : Except String (Analys
         return ⟨ins, outs, hi, ho, he ▸ hs, runner⟩
       else reject f.entry "parameter layout mismatch"
     | .error _ => reject f.entry "unknown size"
-  | _, _ => reject f.entry "unsupported parameter or return type"
+  | _, _ =>
+    if MeteredLayout.declared p then
+      reject f.entry "allocated return span has no unique raw pointer"
+    else reject f.entry "unsupported parameter or return type"
 
 /-- Logical input domain, including per-cell bounds, recovered from the function's signature. -/
 def Admissible (p : Sierra) (f : SFunc) (args : List Sierra.Value) : Prop :=

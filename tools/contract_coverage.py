@@ -161,6 +161,10 @@ def measure(args):
         for check, reason in static["class_refusals"].items():
             require(observed["class_checks"][check] == {"status": "refused", "reason": reason},
                     f"{name}: update default refusal for {check}")
+        if "typed-family" in static["default_class_claims"]:
+            require(any(observed["class_checks"].get(check, {}).get("status") == "accepted"
+                        for check in ("sierra-casm-outcomes", "sierra-casm-typed")),
+                    f"{name}: lost the separate typed-family check")
         return static, observed
 
     classes, evidence = {}, {}

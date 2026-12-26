@@ -7,11 +7,9 @@ types, input and result layouts, CASM offset and builtins. The hashes identify t
 files in [the pinned class pairs](class-binding-fixtures.json).
 
 The default class certificate establishes conditional Sierra-to-CASM lowering.
-Every class in this inventory still has a typed and an outcome refusal. Each first
-wrapper has an implicit parameter outside the scalar registry, including the system
-pointer or an unsupported builtin. Calldata is a structure around a snapshot of a felt
-array. Success and panic carry different nested structures. Decoding either payload
-requires memory evidence. Treating both pointers as unconstrained integers would lose it.
+All 17 classes refuse unique raw returns. The [minimal class](#exact-metered-return-family)
+also passes a separate outcome check. It covers the empty return span and the
+one-cell panic span. Decoding the word of that panic requires memory evidence.
 
 ## What the required claim returned
 
@@ -19,19 +17,18 @@ The [default CLI report](../../conformance/contract-checks.json) records the che
 assumptions and six proof-input digests for each metered class. Its inventory
 digest identifies the exact 116 entry points. Each request included the original
 compiled class. All 17 passed the bytecode, structured hint, segmentation,
-version and entry checks and retained conditional lowering. The results of the
-stronger requests were identical across these classes.
+version and entry checks and retained conditional lowering.
 
 | Requested result | Accepted classes | First obstacle |
 | --- | ---: | --- |
 | Typed Sierra-to-CASM | 0/17 | `OBL-AUTO-TYPE` at statement 0 |
-| Outcome Sierra-to-CASM | 0/17 | `OBL-AUTO-OUTCOME` at statement 0 |
+| Outcome Sierra-to-CASM | 1/17 | The other 16 refuse `OBL-AUTO-OUTCOME` at statement 0 |
 | Whole contract | 0/17 | No whole-class prover installed in this build |
 
 Without a class prover, the CLI grants zero whole-call proofs across the 116 entries. The first wrapper in
-13 classes has a system pointer outside the scalar registry. Two first encounter
+13 classes has a System pointer outside the inventory's scalar list. Two first encounter
 Pedersen, one EcOp and one RangeCheck96. These observations locate the first
-unsupported implicit. They do not enumerate all the missing rules.
+non-scalar implicit. They do not determine the compiler verdict.
 
 ## Reproduce
 
@@ -156,8 +153,8 @@ class literal and audits the exported theorems. A wrapper signature
 check (`CheckedClass.typed`) concerns the dispatch ABI. The baseline
 lowering check still permits an ill-typed Sierra operation. The external reader,
 build and testing-model assumptions are [explicit](../assumptions.md#metered-call-prover).
-`--reject-external` refuses these claims. Neither path adds a Sierra
-`typed` or `typed-family` result. Lowering and VM execution are separate
+`--reject-external` refuses these claims. Only a separate Sierra check
+can add a `typed` or `typed-family` result. Lowering and VM execution are separate
 checks, with no proved compiler refinement between them. The source,
 deployment, network gas schedule and application intent remain outside
 these claims. [ADR 0074](../adr/0074-checked-class-claims.md) explains
@@ -543,3 +540,76 @@ OpenZeppelin token or multi-contract application to its named law remain open.
 
 See [the class binding checks](class-binding.md), [the decision](../adr/0073-metered-call-evidence.md)
 and [#102](https://github.com/teddyjfpender/hairy-cairo/issues/102).
+
+## Exact metered return family
+
+Require `typed-family` on the original minimal class without a VM prover.
+Use the same `DATA` and tools as above. The checks need the 2.22.0 gas
+metadata. The last command uses the checker package's prepared Lean build.
+
+```sh
+P="$DATA/minimal_contract__minimal_contract"
+Q="$DATA/new_syntax_test_contract__counter_contract"
+unset HC_CLASS_CHECK
+out=$(mktemp -d)
+hc certify "$P.contract_class.json" --casm "$P.compiled_contract_class.json" \
+  --require typed-family --json -o "$out/minimal"
+hc-oracle class-inputs "$Q.contract_class.json" -o "$out/counter"
+(cd checker && lake env lean -j1 --run ../tools/MeteredOutcomeControls.lean \
+  "$out/minimal" "$out/counter/input.sierra.json")
+```
+
+Look for `sierra-casm-outcomes: accepted` and `sierra-casm-typed: refused`.
+The [checker](../../checker/HairyCairoChecker/SierraCasm/MeteredWrapper.lean)
+matches all 52 statements, including the gas-failure branch, and the
+[declarations](../../checker/HairyCairoChecker/SierraCasm/MeteredLayout.lean)
+of the wrapper and three helpers. The result applies to every admissible
+input and every Sierra context. CASM refinement requires `Automatic.Run`.
+
+Take the actual argument cells `[[rc],[g],[sys],[lo,hi]]`. Here `g` is
+the gas after paying the 10,000 call charge, with `g + 10000 < 2^64`.
+The wrapper compares calldata endpoints and never reads a calldata word.
+The [return proof](../../checker/HairyCairoChecker/SierraCasm/MeteredReturn.lean)
+gives exactly these raw Sierra results as `p` ranges over the field.
+
+| Input | Range check | Gas | System | Result cells |
+| --- | --- | --- | --- | --- |
+| `lo = hi` | `rc + 1` | `g + 8630` | `sys` | `[0,p,p]` |
+| `lo ≠ hi` | `rc + 1` | `g` | `sys` | `[1,p,p+1]` |
+
+For instance, with zero gas after charging, empty calldata returns 8,630
+gas. With an extra word it returns zero gas and a one-cell panic span.
+Each helper returns `[p,p+1]`. Arithmetic on the addresses is field
+arithmetic. The result alone implies neither valid allocation bounds nor
+the panic contents. `MeteredWrapper.distinct` proves that at the very same
+input and in the very same context the allocating helper admits two
+different raw results. Requiring `typed` remains an error.
+
+For an application that reads the result, use the separate
+[`MeteredWrapper.public_iff`](../../checker/HairyCairoChecker/SierraCasm/MeteredSpan.lean)
+theorem. Supply the complete outcome check, the checked wrapper match and
+frame sizes, a fixed end-pointer append at statement 47, and an actual
+`Automatic.Run` with admissible gas. The input span must fit without
+wrapping in a prior heap whose assignments the run preserves. Require
+six return cells with ordered span endpoints. Neither their contents
+nor the result tag is assumed. The output is unique after reading the
+span. Empty calldata returns an empty list. Extra calldata returns the
+one word `Input too long for arguments` read at the panic pointer.
+[The placement proof](../../checker/HairyCairoChecker/SierraCasm/MeteredPayload.lean)
+uses the checked CASM append. It does not infer ownership or freshness.
+
+The [controls](../../tools/MeteredOutcomeControls.lean) construct four
+`Automatic.machineRun` witnesses on the original code. They use two
+allocation addresses and both branches, taking 13 or 20 steps before
+the final return. A short trace, altered System result or wrong panic
+word fails. The test also changes a dead branch, costs and types.
+
+For the counter getter, [`MeteredRead.read_iff`](../../checker/HairyCairoChecker/SierraCasm/MeteredRead.lean)
+gives a different result. With empty calldata and at least 4,480 gas
+after charging, a return requires the System record at statement 27
+with the actual pointer, selector, remaining gas, domain zero and counter
+key. Conversely, that request, its matching reply and a return on the
+selected continuation suffice. `MeteredRead.no_family` uses gas 9,480
+and an empty heap to disprove totality in every context for that input.
+Neither result grants a class-wide counter claim or assumes a storage
+handler. See [ADR 0076](../adr/0076-metered-results.md).

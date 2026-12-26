@@ -266,7 +266,7 @@ theorem Batch.owned {rows : List Claim} (b : Batch p c cert md r mode rows) :
   obtain ⟨ha,_,_,_,_,_,o,ptr,_,exactness,_,out⟩ := trace.live
   obtain ⟨ins,params,typed⟩ := ha
   have n := congrArg List.length typed.sizes
-  have k := mapM_length params
+  have k := Automatic.inputDomains_length params
   simp only [List.length_map] at n k
   obtain ⟨ok,full⟩ := checkComplete_ok b.accepted.complete.1
   exact ⟨(exactness H).1,Linear.at_entry (check_linear ok full) member (by omega)
