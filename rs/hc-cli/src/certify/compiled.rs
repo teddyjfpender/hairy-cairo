@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use hc_core::sha256_hex;
 use num_bigint::{BigInt, BigUint};
 use num_traits::Zero;
@@ -55,21 +55,40 @@ fn words(class: &Value) -> Result<Vec<BigInt>> {
 /// Kind, selector, first word and builtins of an entry point.
 type Point = (&'static str, String, u64, Vec<String>);
 
+/// A matching set of points is meaningful only if each selector occurs once per kind.
+/// Check both inputs before collecting rows, including aliases with leading zeros.
+fn unique(
+    seen: &mut BTreeSet<(&'static str, String)>,
+    kind: &'static str,
+    selector: &str,
+) -> Result<String> {
+    let digits = selector.strip_prefix("0x").context("expected a hexadecimal selector")?;
+    ensure!(
+        !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_hexdigit()),
+        "invalid selector"
+    );
+    let key = normal(selector);
+    ensure!(seen.insert((kind, key.clone())), "repeated {kind} selector {key}");
+    Ok(key)
+}
+
 fn given(class: &Value) -> Result<BTreeSet<Point>> {
     let mut rows = BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for (kind, point) in crate::class::points(class)? {
         let selector = point["selector"].as_str().context("an entry point has no selector")?;
         let offset = point["offset"].as_u64().context("an entry point has no offset")?;
         let builtins = point["builtins"].as_array().context("an entry point has no builtins")?;
         let builtins = builtins.iter().map(|name| name.as_str().map(str::to_owned));
         let builtins = builtins.collect::<Option<_>>().context("a builtin has no name")?;
-        rows.insert((kind, normal(selector), offset, builtins));
+        rows.insert((kind, unique(&mut seen, kind, selector)?, offset, builtins));
     }
     Ok(rows)
 }
 
 /// The same list from the program and the code that the checks accepted.
 fn certified(unit: &Unit) -> Result<BTreeSet<Point>> {
+    let mut seen = BTreeSet::new();
     let point = |entry: &super::unit::Entry| {
         let function = unit.program.functions.get(entry.function).context("missing function")?;
         let start = unit.starts.get(entry.function).context("missing code")?;
@@ -78,7 +97,12 @@ fn certified(unit: &Unit) -> Result<BTreeSet<Point>> {
             BUILTINS.iter().find(|(sierra, _)| sierra == name).map(|(_, casm)| (*casm).to_owned())
         };
         let builtins = function.param_types.iter().filter_map(builtin).collect();
-        Ok((entry.kind, normal(&entry.selector), u64::try_from(*start)?, builtins))
+        Ok((
+            entry.kind,
+            unique(&mut seen, entry.kind, &entry.selector)?,
+            u64::try_from(*start)?,
+            builtins,
+        ))
     };
     unit.entries.iter().map(point).collect()
 }
@@ -138,6 +162,15 @@ pub(super) fn check(unit: &Unit, path: &Path) -> Result<Check> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dispatch_requires_unique_selectors_within_a_kind() {
+        let mut seen = BTreeSet::new();
+        assert_eq!(unique(&mut seen, "external", "0x000A").unwrap(), "0xa");
+        assert!(unique(&mut seen, "external", "0xa").is_err());
+        assert!(unique(&mut seen, "l1-handler", "0xa").is_ok());
+        assert!(unique(&mut seen, "l1-handler", "0x0x1").is_err());
+    }
 
     #[test]
     fn words_are_numbers_in_the_field() {
