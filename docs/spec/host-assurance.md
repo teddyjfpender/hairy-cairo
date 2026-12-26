@@ -164,6 +164,16 @@ deposit rounding, fee growth or price rounding must fail the designated
 replay check. A timeout, unrelated compilation failure or different error
 does not count.
 
+## Ownership before pool initialization
+
+Run `python3 -I tools/test_ekubo_owner.py` for a separate handover in the
+bounded reference. The constructor installs an owner. Only that owner can
+transfer ownership. The former owner and another caller both get
+`OWNER_ONLY` and emit no event. The new owner can also transfer to zero.
+The live paired command above checks each owner read, write, return value
+and event against both programs. This extra scenario leaves the recorded
+trading workload unchanged. Malformed owner calldata is outside the model.
+
 ## Remaining boundary
 
 The runner measures one Core class at Ekubo revision `195e0c0`. It seeds

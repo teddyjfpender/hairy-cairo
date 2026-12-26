@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "bench" / "contracts"))
 from host_ekubo import expand, number, reference, require  # noqa: E402
 from workloads import WORKLOADS  # noqa: E402
+from test_ekubo_owner import challenge, check_slots  # noqa: E402
 
 VERSION = "0.35.0"
 SEED = 130
@@ -340,6 +341,10 @@ def main():
             require(corpus is None or generated == corpus, "Quint recording changed")
             corpus = generated
         coverage(corpus)
+        calls, expected = challenge()
+        if args.runner:
+            commands = scenario(calls, expected)
+            check_slots(check_vm(run_pair(args, work, commands, 0), commands, expected, 0))
         fresh = replay(args, work, corpus, vm)
         if args.record:
             save(args.record, "quint.json", corpus, ["host", "ekubo"])
