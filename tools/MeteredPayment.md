@@ -113,3 +113,11 @@ example (cls : Class) (table : MeteredHistory.Table) (owner : Nat)
 `actions` builds all witnesses and receipts. The independent host calculation `closing` predicts the final state, and `charges` predicts which calls succeed. `funded_history` proves that the constructed history is accepted, agrees with these predictions and preserves `Healthy`. This is a single-owner transfer history. It excludes interleaved constructors, getters, and parent or nested calls.
 
 The report's `history_laws` lists the audited theorems. With `--controls`, a five-call example starts with grant 10 and an existing payment event. Two equal payments of 5 succeed, separated by a wrong-caller denial and an allowance denial. A final zero transfer succeeds. The control checks the ordered credits and event log, then requires rejection when replaying the suffix against the original state.
+
+## Constructor to final balance
+
+Import [`MeteredPaymentLifecycle`](MeteredPaymentLifecycle.lean) to join all three entries at one contract address. Use `Account.valid` for the public bookend checks and `Bill.valid` for each intervening transfer. The constructor starts with an empty world. It receives a 251-bit spender, a u128 payer balance and a u128 grant. Its caller and the final reader are independent 251-bit addresses, and all calls use the funded gas and step bounds above. The list may be empty.
+
+For the sum `n` of the authorized payments predicted by the host model, `lifecycle` proves a **single** `MeteredHistory.run` succeeds from construction through the final query. Readback is exactly `[payer - n, n, grant - n]`. The event sequence consists only of those payments. The query leaves that world unchanged. No initial receipt, intermediate state, trace or private memory is required. The constructor denotes an invocation on empty storage in the testing host. Address derivation, deployment and transaction execution are outside this result.
+
+The `history_laws.lifecycle` control runs the constructor with maximum u128 payer and grant, pays all but one, denies a different caller, denies an overdraw, pays the final unit, sends zero and reads the balances. A forged readback showing one unit of remaining grant must be rejected.

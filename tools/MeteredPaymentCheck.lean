@@ -1,5 +1,5 @@
 import MeteredPaymentCase
-import MeteredPaymentHistory
+import MeteredPaymentLifecycle
 import MeteredPaymentConstructor
 import MeteredPaymentBalances
 
@@ -84,6 +84,7 @@ private def verify (p : Projection) : Except String Json := do
   let n ← if p.controls then controls cls else pure 0
   let pc ← if p.controls then Example.controls table cls else pure 0
   let history ← if p.controls then MeteredPayment.History.controls table cls else pure 0
+  let complete ← if p.controls then MeteredPayment.History.lifecycleControls table cls else pure 0
   let applied ← match p.payment_case with
     | none => pure Json.null
     | some input => Example.report table cls input
@@ -95,7 +96,8 @@ private def verify (p : Projection) : Except String Json := do
     ("requests",toJson path.count),
     ("return_words",if path = .balances then Json.null else toJson (path.error.map toString))]
   return Json.mkObj [
-    ("history_controls",toJson history),("entry_laws",toJson true),("entry_controls",toJson laws),
+    ("history_controls",toJson history),("lifecycle_controls",toJson complete),
+    ("entry_laws",toJson true),("entry_controls",toJson laws),
     ("getter",toJson (toString Entries.getter.selector)),
     ("funded",toJson true),("constructor",toJson (toString Progress.constructorEntry.selector)),
     ("paths",toJson routes),("progress_controls",toJson pc),("payment_case",applied),
