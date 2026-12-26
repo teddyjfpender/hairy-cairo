@@ -29,7 +29,7 @@ MODULES = ("MeteredPaymentEquation", "MeteredPaymentFlow", "MeteredPaymentFacts"
 PROGRESS = tuple("MeteredPayment" + name for name in (
     "Values", "Calculation", "Step", "CPU", "Routes", "Template", "Memory", "Range",
     "Receipt", "IO", "Reply", "Records", "Visits", "Frame", "Progress", "Case",
-    "EntryFacts", "Constructor", "Balances"))
+    "EntryFacts", "Constructor", "Balances", "Ledger", "History"))
 FUNDED = ("constructor_progress", "transfer_progress", "getter_progress")
 OTHER_LAWS = ("constructor_all", "balances_all")
 THEOREMS = ("success", "monitor", "denied", "all_witnesses", "paired", "successive")
@@ -72,7 +72,9 @@ def build_payment(lean, env, work):
             result[prefix + name] = audited[prefix + name]
         return result
     return (collect("MeteredPayment.", THEOREMS), collect("MeteredPayment.Progress.", FUNDED),
-            collect("MeteredPayment.Entries.", OTHER_LAWS))
+            collect("MeteredPayment.Entries.", OTHER_LAWS),
+            collect("MeteredPayment.History.", ("Settled.bounds", "all_histories", "preserved",
+                                                "healthy_after", "funded_history")))
 
 
 def payment_case(raw):
@@ -163,7 +165,7 @@ def prove(args, lean, env, work):
         projected["payment_case"] = case
         job = folder / "public.json"
         job.write_bytes(canonical(projected))
-        audited, funded, entry_laws = build_payment(lean, env, work)
+        audited, funded, entry_laws, history = build_payment(lean, env, work)
         checked = decode(lean_run([lean, *FLAGS, "--run", DRIVER, job], env, work))
         same(checked["status"], "recognized", "payment obligation check failed")
         same(checked["selector"], plan["calls"][1]["selector"], "incorrect selected entry")
@@ -178,6 +180,7 @@ def prove(args, lean, env, work):
         same(checked["entry_laws"], True, "constructor and getter obligations missing")
         same(checked["entry_controls"], 4 if projected["controls"] else 0, "missing entry control")
         same(checked["progress_controls"], 9 if projected["controls"] else 0, "missing funded control")
+        same(checked["history_controls"], 5 if projected["controls"] else 0, "missing history control")
         result = checked["payment_case"]
         if case is not None:
             for key in ("caller", "address", "budget", "step_limit", "entry", "calldata"):
@@ -218,6 +221,13 @@ def prove(args, lean, env, work):
         "controls": {"rejected_code_changes": checked["rejected_mutations"],
                      "constructed_cases": checked["progress_controls"],
                      "rejected_entry_changes": checked["entry_controls"]},
+        "history_laws": {
+            "status": "proved_for_finite_transfer_histories",
+            "theorems": list(history), "axioms": history, "control_calls": checked["history_controls"],
+            "scope": "One class, typed table and owner, ordered transfer_from calls only",
+            "settlement": "Every MeteredHistory.run success with one calldata felt per call",
+            "progress": "Existence under the funded transfer profile with a common healthy start",
+            "published": "Prior events followed by one PaymentSent per success in order"},
         "entry_laws": {
             "status": "proved_for_accepted_witnesses",
             "theorems": list(entry_laws), "axioms": entry_laws,
