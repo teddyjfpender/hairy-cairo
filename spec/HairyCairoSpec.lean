@@ -11,6 +11,7 @@ Lean core only; the checker (`checker/`) depends on it and on nothing else in th
 -/
 import HairyCairoSpec.Sierra.Program
 import HairyCairoSpec.Trust.Contracts
+import HairyCairoSpec.Trust.OsChain
 import HairyCairoSpec.Trust.Host
 import HairyCairoSpec.Trust.Model
 import HairyCairoSpec.Trust.Qualify

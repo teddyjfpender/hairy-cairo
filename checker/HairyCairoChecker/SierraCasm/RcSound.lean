@@ -33,9 +33,10 @@ pointer `P` and (b) ties the pointer `f` returns in its `RangeCheck` slot to the
 (the runner's final builtin-pointer check). *Contract entry point*: the Starknet OS calls `f` with a
 pointer in the middle of the segment. The AIR alone does not cover this. It needs the OS to check
 that each returned pointer did not move backwards, by range checks that do not themselves depend on
-contract code, and to tie the last pointer to `stop_ptr`: `docs/spec/02-trust-base.md`
-("Contract entry points receive a mid-segment pointer") lists the conditions, **pending human
-review**. Instantiating `RcAir` for a function the program itself calls, or for a run whose returned
+contract code, and to tie the last pointer to `stop_ptr`. `Trust.OsChain` states these conditions, and
+`Starknet.rcAir_of_chain` proves `RcAir` for every call from them. The conditions themselves are not proved
+for the deployed OS and are **pending human review** (`docs/spec/02-trust-base.md`, "Contract entry points
+receive a mid-segment pointer"). Instantiating `RcAir` for a function the program itself calls, or for a run whose returned
 pointer has neither binding, is outside this assumption. `check_rc` itself is stated for every
 function entry; only these instantiations are justified.
 
@@ -70,8 +71,8 @@ range-check pointer at the ABI cells `rcAbi p f`, its parameter cell holds a poi
 `Q < 2^64`, and every cell of `[P, Q)` is below `2^128`. The AIR justifies this only for a function
 the runner, bootloader or Starknet OS calls: either `P` is the segment base and `Q` is bound to the
 public `stop_ptr`, or the OS checks `P ≤ Q` and chains `Q` to `stop_ptr` (the module docstring).
-The second case, a contract entry point, is **pending human review**: the conditions on the OS are
-argued informally in `docs/spec/02-trust-base.md` and no theorem states them.
+The second case, a contract entry point, follows from the conditions O1 to O6 of `Trust.OsChain` on the OS
+(`Starknet.rcAir_of_chain`). They are hypotheses, not proved for the deployed OS, and **pending human review**.
 Any other instantiation is not covered. -/
 def RcAir (p : Sierra) (f : SFunc) (mem : Memory) (s₀ t : Registers) : Prop :=
   ∀ cell q, rcAbi p f = some (cell, q) → ∃ P : Felt, cell.read mem s₀ = some P ∧ P.val < 2 ^ 64 ∧

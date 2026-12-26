@@ -38,7 +38,7 @@ Programs with these common features also depend on:
 | `gas_headroom` | The claim `source-to-casm` of a program with a gas counter | When a function starts, its gas counter plus the headroom that the report lists for it is below 2^64 | The gas counter could overflow, and the claim says nothing about that call |
 | `class` | Contract classes | `hc` reads the Sierra program and the entry points from the class file correctly. `hc-oracle` reads the file too, and a difference is an error. | The proof is about another Sierra program than the one in your class |
 | `gas_metadata` | Programs with a gas counter | The charges agree with the gas model. System calls and dictionaries add two rules, which are listed below. | The gas counter could show a wrong amount |
-| `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on the Starknet operating system, and nobody has reviewed that part yet. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
+| `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on [six conditions on the Starknet operating system](#builtins-across-calls), which are not proved and not reviewed. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
 
 ### Calls of a contract
 
@@ -53,12 +53,34 @@ as a premise of the theorem, so none of them is hidden, and none of them is prov
 | `class_addresses` | Every address is a number of the field | The same |
 | `class_replies` | Each reply of Starknet fits its system call. It has the right number of values and returns no more gas than the call gave, and the execution information is that of the call. | A contract could read a caller, an amount of gas or a result that no call can give |
 | `starknet_os.program_tail` | The word after the code is a return instruction | The program could continue in unknown code |
-| `air.range_check` | Each cell of the range check builtin holds a number below 2^128, in the part of its memory that the call uses. The Starknet operating system joins the parts of all calls. **We have only an informal argument for that, and nobody has reviewed it.** | Integers could overflow without notice |
-| `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96` | The builtin computes the right results in the part of its memory that the call uses. The argument for the parts is the same one. | A prover could choose a hash, and so the address of an entry in storage |
+| `air.range_check` | Each cell of the range check builtin holds a number below 2^128, in the part of its memory that the call uses. The Starknet operating system joins the parts of all calls. That the part of each call is right follows from [six conditions on it](#builtins-across-calls). **The conditions are not proved and not reviewed.** | Integers could overflow without notice |
+| `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96` | The builtin computes the right results in the part of its memory that the call uses. That needs [conditions on the Starknet operating system](#builtins-across-calls) too, and they are not proved either. | A prover could choose a hash, and so the address of an entry in storage |
 | `class_prices` | The table of builtin prices has exactly the prices of the official runner 2.22.0 | The proof does not apply. Other prices need another proof. |
 
 The model of a call is our text too, like the other definitions above. The tests compare it with the official test
 runner on examples. Nobody has compared it with a sequencer or with the Starknet operating system.
+
+#### <a id="builtins-across-calls"></a>Builtins across calls
+
+All calls of a block share the memory of a builtin. The proof system says something about the whole of it, and each
+call gets a part. A theorem in Lean proves that the part of **every** call is right, if the operating system (OS) of
+Starknet does the following. **We assume these six conditions. They come from reading source code of the OS. Nobody
+has proved them for the OS that runs on Starknet, and no independent expert has reviewed them.**
+
+| | In plain words | If it is false |
+| --- | --- | --- |
+| O1 | The OS starts at the beginning of the memory of the builtin. Where it stops is public, and it did not go backwards. | Nobody checked some of the cells |
+| O2 | The OS writes and reads the pointers in the same cells as the compiled contract | The theorem is about another pointer than the one that the OS checked |
+| O3 | After each call the OS checks how far the pointer moved. For a hash, it must be a whole number of hashes. | A contract could move the pointer back, and the next call could use cells with wrong values |
+| O4 | Between calls the OS hands the pointer on. For hashes and bit operations it may use whole instances itself. | A call could get a pointer to cells that nobody checked |
+| O5 | The OS keeps the numbers of its checks in a part of the range checks that contracts cannot reach. In that part it only moves forward. | A contract could influence the check of its own pointer |
+| O6 | The OS checks the size of the part of the contracts with a cell that is certainly checked | The checks could rest on themselves |
+
+The theorem also needs fewer than 2^64 calls in one run. For each condition there is an example in which only this one is
+false and a call gets a bad part. [The trust base](spec/02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer) has
+the exact statements, the differences between the builtins and what is still open. One open point is an OS that runs inside a
+bootloader, where O1 needs more. We do not count the builtins for modular arithmetic (`air.add_mod` and `air.mul_mod`) as
+covered here. The claims about calls of a contract refuse circuits.
 
 ### The official front end
 

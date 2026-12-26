@@ -27,7 +27,7 @@ for the use in the last column.
 | The programs that `hc` starts do not change `hc`, each other or its private files | Every command that starts another program |
 | With `HC_CORELIB`, the files of that directory count as the core library | Claims about the source, if the variable is set |
 | `class_start`, `class_addresses`, `class_replies`, `class_prices` | `--require finished-calls` and `finished-calls-listed` |
-| `starknet_os.program_tail`, `air.range_check`, `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op` and `air.range_check96`, now for the part of the memory that one call uses. **The argument that Starknet joins these parts correctly is informal.** | The same |
+| `starknet_os.program_tail`, `air.range_check`, `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op` and `air.range_check96`, now for the part of the memory that one call uses. **That Starknet joins these parts correctly follows from the conditions O1 to O6 on its operating system, which are not proved** ([chapter 2](spec/02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer)). | The same |
 | Our model of a call, which was compared only with the official test runner | The same |
 | `same_network`, `typed_caller`, `field_addresses`, `operation_types`, `open_types`, `range_bounds`, `curve_points` and `dictionary_refund` ([explained](assumptions.md#original)) | `hc certify NEW --original OLD` |
 | `external_storage_gas`: a storage call returns no more gas than it got | `--require storage-safe` |

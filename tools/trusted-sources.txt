@@ -204,7 +204,10 @@ spec/HairyCairoSpec/Source/Core Program Int IntProgram IntReader
 # in CutPoint, which say what the beginning of a run is. The claim of docs/spec/24-source-to-sierra.md
 # mentions no other definition. The rest are proof tools.
 spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Reply Search Shape Symbolic Term WideOperation
-spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model Qualify
+# OsChain states the conditions O1-O6 on the Starknet OS for shared builtin segments (OsChain, OsSegmentChain and
+# the data types OsCall, OsRange and OsSegment, to be reviewed) and proves the rule of each call from
+# them. They are hypotheses, NOT proved for the deployed OS. See docs/spec/02-trust-base.md.
+spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model OsChain Qualify
 spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 # Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
 # (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
@@ -298,6 +301,8 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 #     range-check segment base and Q is tied to the public stop_ptr, or (b) a
 #     contract entry point with a mid-segment P, when the OS meets the
 #     conditions O1-O6 of docs/spec/02-trust-base.md (PENDING HUMAN REVIEW).
+#     Trust.OsChain states them and Starknet.rcAir_of_chain proves RcAir from
+#     them. They are not proved for the deployed OS.
 #     Any other instantiation is not covered by the AIR and not by this
 #     assumption.
 #  2. Run length N < 2^64 steps (check_rc hN). Justification: the proved trace
@@ -359,8 +364,9 @@ checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks Addr
 # hash of its name. See docs/spec/26-starknet-host.md, section 26.8. The receipt of
 # hc-check finished-calls reads Certified.within through Report (definitions Sound, Enters, Covers and the names in
 # premises, to be reviewed). No release gate reads it, so the opt-in policies keep their defaults. ClassControls is
-# test data.
-checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Report Sound Tail Thread Typing Witness
+# test data. OsCalls derives the builtin rules of the platform from Trust.OsChain and Trust.OsSegmentChain (definitions
+# rangePorts, kindPorts, callOf and Is, to be reviewed). OsControls is test data. No receipt reads either.
+checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given OsCalls OsControls Report Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.
