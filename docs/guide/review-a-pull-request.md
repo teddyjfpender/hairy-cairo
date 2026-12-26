@@ -111,7 +111,7 @@ One file is enough for all parts. A line cannot hide a new answer, because the n
 - **Interface:** of the change and of the types that it uses.
 - **Storage:** [of the variable or the code](../upgrade-check.md#accept-what-you-have-reviewed). A file for `hc upgrade-check --accept`
   works here too.
-- **Gas:** of the test, the call, both totals and the limit.
+- **Gas:** of the test, the call, both totals and the limit. For calls that are gone, of the test, the calls and their old totals.
 
 If one of these changes, the answer is open again and has another number, and the page names the old line. The page also
 shows what was accepted, with the reasons. There is no line for a part that failed, a test that fails or a source that
@@ -144,7 +144,8 @@ hc review old new --gas base.json new --max-increase 1%
 
 In place of `base.json` you can give the directory `old` with its traces. Without `--max-increase`, the page shows how many calls
 are dearer, and none is a finding. If a call is only in one version, for example because a test is gone, a note on the page says
-so. It is no finding, so read these notes.
+so. With `--max-increase`, a call that only the old version has is also an open answer, `unknown`, because no limit can hold for
+it. You can accept it. A call that only the new version has stays a note.
 
 ## In CI
 

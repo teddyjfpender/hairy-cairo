@@ -308,7 +308,7 @@ fn gas_basis(report: &Value) -> &'static str {
     if report["saved_report"] == false { "measured" } else { "compared" }
 }
 
-fn gas(part: &Part, rows: &mut Rows) {
+fn gas(part: &Part, limited: bool, rows: &mut Rows) {
     let known = gas_basis(&part.report);
     for entry in list(&part.report["entries"]) {
         let full = text(&entry["entry"]);
@@ -354,6 +354,9 @@ fn gas(part: &Part, rows: &mut Rows) {
         }
         rows.push(row(contract, &Value::Null, &lines));
     }
+    if limited {
+        lost_calls(part, rows);
+    }
     let mut lines = vec![];
     let mut test = |name: &str, result, basis, text: String| {
         lines.push(
@@ -378,6 +381,34 @@ fn gas(part: &Part, rows: &mut Rows) {
         test(text(&lost["test"]), "unknown", "unknown", text(&lost["reason"]).to_owned());
     }
     rows.push(row("-", &Value::Null, &lines));
+}
+
+/// Calls that only the old version has. Without a line, a test that is gone takes its limit with it.
+fn lost_calls(part: &Part, rows: &mut Rows) {
+    let mut tests: BTreeMap<(&str, &str), Vec<String>> = BTreeMap::new();
+    // A test that fails has a line of its own.
+    for call in list(&part.report["removed_calls"]).filter(|call| call["test_failed"] != true) {
+        let gas = format!("call {} with {} gas", call["number"], call["total"]);
+        tests.entry((text(&call["entry"]), text(&call["test"]))).or_default().push(gas);
+    }
+    for ((full, test), calls) in tests {
+        let (contract, name) = full.rsplit_once('.').unwrap_or(("-", full));
+        let why = format!(
+            "{} only in the old version, so nothing compared the gas. The test: {test}: {}",
+            plural(calls.len() as u64, "call is", "calls are"),
+            calls.join(", ")
+        );
+        let mark = Some(mark(contract, "gas", name, "unknown", &why));
+        let line = Line {
+            kind: "gas",
+            name: name.into(),
+            result: "unknown",
+            basis: "unknown",
+            text: why,
+            mark,
+        };
+        rows.push(row(contract, &Value::Null, &[line.json(part, contract)]));
+    }
 }
 
 /// A part that says no or unknown, and this page does not see why.
@@ -434,8 +465,8 @@ fn covers(rows: &[Value], code: &Value) -> bool {
     }
 }
 
-/// All answers that need a reader, by part and contract.
-pub(super) fn all(parts: &[Part]) -> Result<Vec<Value>> {
+/// All answers that need a reader, by part and contract. `limited`: the user gave a limit for the gas.
+pub(super) fn all(parts: &[Part], limited: bool) -> Result<Vec<Value>> {
     let storage_known =
         parts.iter().any(|p| p.command == "upgrade-check" && p.state == State::Complete);
     let mut out = vec![];
@@ -449,7 +480,7 @@ pub(super) fn all(parts: &[Part]) -> Result<Vec<Value>> {
             "same" => behaviour(part, &mut rows)?,
             "diff" => interfaces(part, storage_known, &mut rows)?,
             "upgrade-check" => storage(part, &mut rows),
-            _ => gas(part, &mut rows),
+            _ => gas(part, limited, &mut rows),
         }
         if !covers(&rows, &part.report["exit_code"]) {
             rows.push(row("-", &Value::Null, &[strange(part, "-")]));

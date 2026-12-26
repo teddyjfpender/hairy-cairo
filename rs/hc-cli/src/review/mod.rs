@@ -259,7 +259,7 @@ fn review(options: &Options) -> Result<Value> {
     let accept = options.accept.as_deref();
     let expected = accept.map(|path| Expected::read(path, &lines::RESULTS)).transpose()?;
     let parts = parts(options)?;
-    let mut rows = lines::all(&parts)?;
+    let mut rows = lines::all(&parts, !options.max_increase.is_empty())?;
     let unused = expected.as_ref().map(|expected| expected.accept(&mut rows));
     let lines: Vec<Value> = rows
         .iter_mut()

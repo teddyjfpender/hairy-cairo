@@ -363,6 +363,18 @@ def gas(t: Test) -> None:
         notes = [note for part in report["parts"] for note in part["notes"] if said in note]
         require(len(notes) == 1 and notes[0].startswith("1 call is ") and "large_fee" in notes[0], f"a test that is gone: {notes}")
         require(said in report["page"], "the page does not have the note")
+    # A limit asks about each call, so then a call that is gone is an open answer.
+    limit = ("--max-increase", "100%")
+    report = t.review(t.old, t.old, "--gas", old, new, *limit, code=UNKNOWN)
+    gone = opened(report)
+    require([(line["part"], line["name"], line["result"]) for line in gone] == [("gas", "fee", "unknown")]
+            and "::large_fee: call " in gone[0]["text"], f"a call that is gone: {gone}")
+    require("Nothing is open" not in report["page"], "the page hides a call that is gone")
+    file.write_text(f"{gone[0]['accept_line']} # the test was wrong\n")
+    report = t.review(t.old, t.old, "--gas", old, new, *limit, "--accept", file, code=FINE)
+    require("Nothing is open. Accepted by --accept: 1." in report["page"], report["page"][:500])
+    # A new call has no old gas, and that is no answer to wait for.
+    t.review(t.old, t.old, "--gas", new, old, *limit, code=FINE)
     trace.write_bytes(kept[0])
     listed.write_text(kept[1])
     require("so nothing compared the gas" not in t.review(t.old, t.old, "--gas", old, new, code=FINE)["page"], "all tests are there")
