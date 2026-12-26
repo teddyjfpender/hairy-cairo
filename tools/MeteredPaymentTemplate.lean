@@ -30,6 +30,15 @@ private def createStack : List Cell :=
    g 47620,k 0,k layout.grant,put,k 0,g 52620,a 32 0,
    a 2 6,g 52620,a 3 21,k 0,a 32 0,a 32 0]
 
+private def getterStack : List Cell :=
+  [a 2 0,g 10000,a 3 0,a 4 0,a 4 0,a 1 0,a 5 0,k 1,
+   g 38920,k 0,a 2 1,g 38920,a 3 0,a 1 7,a 0 148,
+   k 0,k layout.payer,get,k 0,v .payer,k 1,g 43920,
+   k 0,k layout.recipient,get,k 0,v .recipient,k 1,g 48920,
+   k 0,k layout.grant,get,k 0,v .grant,k 1] ++ List.replicate 12 (k 0) ++
+  [g 53920,a 2 4,g 52300,a 3 21,k 0,v .payer,v .recipient,v .grant,a 36 0,
+   a 2 4,g 52300,a 3 21,k 0,a 36 0,a 36 3]
+
 private def payStack : List Cell :=
   [a 2 0,g 10000,a 3 0,a 4 0,a 4 1,a 1 0,a 5 0,k 1,
    g 108500,k 1,v .amount,k 1,a 4 1,a 4 1,k 0,a 2 2,g 108500,a 3 0,v .amount,
@@ -52,6 +61,7 @@ private def panicStack (p : Path) (inner outer : Nat) : List Cell :=
 
 def Path.stack : Path → List Cell
   | .init => createStack
+  | .balances => getterStack
   | .success => payStack
   | .wrong => payStack.take 37 ++ List.replicate 62 (k 0) ++ panicStack .wrong 964 1276
   | .funds => payStack.take 51 ++ [k 0,v .debit,v .lowDebit] ++ List.replicate 41 (k 0) ++
@@ -62,6 +72,7 @@ def Path.stack : Path → List Cell
     panicStack .allowance 803 1256
 
 def Path.rangeTerms : Path → List Term
+  | .balances => [.spent 38920,.payer,.recipient,.grant]
   | .init => [.spent 37620,.high,.low,.biased,.payer,.grant]
   | .wrong => [.spent 108500,.amount,.high,.low,.biased]
   | .funds => [.spent 108500,.amount,.high,.low,.biased,.grant,.payer,.lowDebit]
@@ -80,6 +91,8 @@ private def load (key : Nat) (n : Nat) (t : Term) :=
   [get,g n,k 0,k key,g (n+5000),k 0,v t]
 
 def Path.system : Path → List Cell
+  | .balances => load layout.payer 38920 .payer ++ load layout.recipient 43920 .recipient ++
+    load layout.grant 48920 .grant
   | .init => write layout.spender 37620 .spender ++ write layout.payer 42620 .payer ++
     write layout.grant 47620 .grant
   | p => ([info,g 108500,g 109500,k 0,a 32 0] ++
@@ -93,9 +106,11 @@ def Path.payload (p : Path) (s : Int) : List Cell :=
   if s = 1 then p.stack
   else if s = 2 then p.range
   else if s = 3 then p.system
+  else if s = 4 ∧ p = .balances then []
   else if s = 4 then if p = .init then [v .spender,v .payer,v .grant] else [v .amount]
   else if s = 6 then Profile.cairoTesting222.costs.toList.map k
-  else if s = 32 ∧ p ≠ .init then [v .caller,v .owner,k transfer.selector]
+  else if s = 36 ∧ p = .balances then [v .payer,v .recipient,v .grant]
+  else if s = 32 ∧ p ≠ .init ∧ p ≠ .balances then [v .caller,v .owner,k transfer.selector]
   else if s = 33 ∧ (p = .success ∨ p = .allowance) then [k layout.topic]
   else if s = 34 ∧ (p = .success ∨ p = .allowance) then [v .amount]
   else if s = p.start then p.error.map k

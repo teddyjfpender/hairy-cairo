@@ -19,6 +19,11 @@ structure Creates (m : Store) (x : Data) (ctx : Context) : Prop where
   payer : record m ctx 7 = some (.write (x.budget-42620) layout.payer x.payer)
   grant : record m ctx 14 = some (.write (x.budget-47620) layout.grant x.grant)
 
+structure Readings (m : Store) (x : Data) (ctx : Context) : Prop where
+  payer : record m ctx 0 = some (.read (x.budget-38920) layout.payer x.payer)
+  recipient : record m ctx 7 = some (.read (x.budget-43920) layout.recipient x.recipient)
+  grant : record m ctx 14 = some (.read (x.budget-48920) layout.grant x.grant)
+
 structure Replies (p : Path) (m : Store) (x : Data) (ctx : Context) : Prop where
   context : record m ctx 0 = some (.info (x.budget-108500) x.caller x.address transfer.selector)
   spender : record m ctx 5 = some (.read (x.budget-109500) layout.spender x.spender)
@@ -55,7 +60,29 @@ theorem creates {ctx : Context} (ok : Ready .init x) (view : m.read = read (tape
     rw [view,Nat.sub_sub]
     exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
-theorem replies (ok : Ready p x) (entered : p ≠ .init) (view : m.read = read (tape p cls) x) :
+theorem readings {ctx : Context} (ok : Ready .balances x)
+    (view : m.read = read (tape .balances cls) x) : Readings m x ctx := by
+  have paid : 53920 ≤ x.budget := ok.paid
+  have gas := ok.budget
+  constructor
+  · apply storage (i := 0) (write := false) (key := layout.payer) (gas := x.budget-38920)
+      (value := x.payer) (by omega) (by omega) (by decide) (ok.payer.trans (by decide))
+    unfold storagePacket
+    rw [view,Nat.sub_sub]
+    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  · apply storage (i := 7) (write := false) (key := layout.recipient) (gas := x.budget-43920)
+      (value := x.recipient) (by omega) (by omega) (by decide) (ok.recipient.trans (by decide))
+    unfold storagePacket
+    rw [view,Nat.sub_sub]
+    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  · apply storage (i := 14) (write := false) (key := layout.grant) (gas := x.budget-48920)
+      (value := x.grant) (by omega) (by omega) (by decide) (ok.grant.trans (by decide))
+    unfold storagePacket
+    rw [view,Nat.sub_sub]
+    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+theorem replies (ok : Ready p x) (entered : p ≠ .init) (sent : p ≠ .balances)
+    (view : m.read = read (tape p cls) x) :
     Replies p m x (p.ctx x) := by
   have paid : 145500 ≤ x.budget := by
     have h := ok.paid
@@ -136,5 +163,6 @@ theorem replies (ok : Ready p x) (entered : p ≠ .init) (view : m.read = read (
     exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
 #print axioms creates
+#print axioms readings
 #print axioms replies
 end MeteredPayment.Progress

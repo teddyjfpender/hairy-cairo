@@ -16,29 +16,40 @@ def constructorEntry : Entry :=
   ⟨.constructor,1159040026212278395030414237414753050475174923702621880048416706425641521556,
     183,[.rc]⟩
 
+def getterEntry : Entry :=
+  ⟨.external,1065622543624526936256554561967983185612257046533136611876836524258158810564,
+    116,[.rc]⟩
+
 def Path.entry : Path → Entry
   | .init => constructorEntry
+  | .balances => getterEntry
   | _ => transfer
 
 def Path.error : Path → List Nat
-  | .init | .success => []
+  | .init | .balances | .success => []
   | .wrong => [ascii "wrong spender"]
   | .funds => [ascii "u128_sub Overflow"]
   | .overflow => [ascii "u128_add Overflow"]
   | .allowance => [ascii "allowance"]
 
+def Path.returned (p : Path) (x : Data) : List Nat :=
+  if p = .balances then [x.payer,x.recipient,x.grant] else p.error
+
 def Path.start : Path → Int
   | .init => 32
+  | .balances => 36
   | .allowance | .success => 35
   | _ => 33
 
 def Path.height : Path → Nat
   | .init => 51
+  | .balances => 62
   | .success => 120
   | _ => 119
 
 def Path.used : Path → Nat
   | .init => 6
+  | .balances => 4
   | .wrong => 5
   | .funds => 8
   | .overflow => 10
@@ -46,7 +57,7 @@ def Path.used : Path → Nat
   | .success => 13
 
 def Path.stop : Path → Nat
-  | .init => 21
+  | .init | .balances => 21
   | .wrong => 12
   | .funds => 26
   | .overflow => 40
@@ -55,6 +66,7 @@ def Path.stop : Path → Nat
 
 def Path.cost : Path → Nat
   | .init => 52620
+  | .balances => 52300
   | .wrong => 114500
   | .funds => 67470
   | .overflow => 134500
@@ -62,6 +74,18 @@ def Path.cost : Path → Nat
   | .success => 145490
 
 private abbrev Rows := List (Nat × Nat × Nat)
+
+private def balanceRows : Rows :=
+  [(123,8,7), (125,9,7), (126,9,7), (127,10,7), (129,10,7), (142,10,7), (144,11,7), (145,12,7),
+   (146,13,7), (1020,15,15), (1022,16,15), (1024,17,15), (1026,18,15), (1027,18,15), (1028,18,15),
+   (1029,18,15), (1030,18,15), (1031,19,15), (1033,19,15), (1034,20,15), (1056,21,15), (1057,21,15),
+   (1058,22,15), (1060,23,15), (1062,24,15), (1064,25,15), (1065,25,15), (1066,25,15), (1067,25,15),
+   (1068,25,15), (1069,26,15), (1071,26,15), (1072,27,15), (1094,28,15), (1095,28,15), (1096,29,15),
+   (1098,30,15), (1100,31,15), (1102,32,15), (1103,32,15), (1104,32,15), (1105,32,15), (1106,32,15),
+   (1107,33,15), (1109,33,15), (1110,34,15), (1132,35,15), (1133,35,15), (1135,47,15), (1136,48,15),
+   (1138,49,15), (1140,50,15), (1142,51,15), (1144,52,15), (1145,53,15), (1146,54,15), (1147,55,15),
+   (148,55,7), (150,55,7), (152,56,7), (153,56,7), (154,56,7), (155,56,7), (156,57,7), (157,58,7),
+   (158,59,7), (160,60,7), (161,61,7), (163,62,7)]
 
 private def create : Rows :=
   [(190,8,7), (192,9,7), (193,9,7), (194,10,7), (198,10,7), (199,11,7), (213,12,7), (215,13,7),
@@ -127,6 +151,7 @@ private def allowanceExit : Rows :=
 
 private def Path.route : Path → Rows
   | .init => create
+  | .balances => balanceRows
   | .wrong => pay.take 44 ++ wrongExit ++ panicExit
   | .funds => pay.take 72 ++ fundsExit ++ panicExit
   | .overflow => pay.take 99 ++ overflowExit ++ panicExit
@@ -138,6 +163,7 @@ def Path.rows (p : Path) : List Registers :=
 
 def Path.steps : Path → Nat
   | .init => 73
+  | .balances => 70
   | .wrong => 70
   | .funds => 105
   | .overflow => 128

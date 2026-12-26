@@ -3,7 +3,7 @@ import MeteredPaymentVisits
 
 /-! The same memory and trajectory discharge the CPU, builtin, public-IO
 and host checks. Class obligations are input independent. Constructor and
-all five transfer paths are checked before selecting a single call. -/
+getter and all five transfer paths are checked before selecting a single call. -/
 open CairoVM CairoVM.Contracts CairoVM.Contracts.Metered
 open CairoVM.Trace CairoVM.Execution.Base MeteredTrace MeteredPrice
 open HairyCairoSpec.Host.Payment
@@ -21,7 +21,7 @@ def Dispatch (p : Path) (cls : Class) : Bool :=
 def confirms (cls : Class) (p : Path) :=
   Dispatch p cls && fits p cls && decide (sightings cls p = p.places) && cpu p cls
 
-def paths : List Path := [.init,.success,.wrong,.funds,.overflow,.allowance]
+def paths : List Path := [.init,.success,.wrong,.funds,.overflow,.allowance,.balances]
 
 def supported (cls : Class) := paths.all (confirms cls)
 
@@ -42,16 +42,28 @@ theorem admission_ok (ok : Ready p x) (dispatch : Dispatch p cls)
   simp only [Request.valid,Bool.and_eq_true,decide_eq_true_eq,ports]
   exact ⟨⟨⟨⟨⟨⟨⟨⟨ok.caller,ok.owner⟩,selector⟩,offset⟩,by simp⟩,rfl⟩,ok.budget⟩,sites⟩,valid⟩
 
-private theorem payload (ok : m.read = read (tape p cls) x) :
-    words m p.start 0 p.error.length = some p.error := by
-  cases p <;> simp only [Path.error,List.length_nil,List.length_cons,words,scalar,Nat.zero_add,ok]
-  all_goals rfl
+private theorem payload (ready : Ready p x) (view : m.read = read (tape p cls) x) :
+    words m p.start 0 (p.returned x).length = some (p.returned x) := by
+  by_cases h : p = .balances
+  · subst p
+    have a : scalar m ⟨36,0⟩ = some x.payer :=
+      numeric (by rw [view]; rfl) (ready.payer.trans (by decide))
+    have b : scalar m ⟨36,1⟩ = some x.recipient :=
+      numeric (by rw [view]; rfl) (ready.recipient.trans (by decide))
+    have c : scalar m ⟨36,2⟩ = some x.grant :=
+      numeric (by rw [view]; rfl) (ready.grant.trans (by decide))
+    change words m 36 0 3 = some [x.payer,x.recipient,x.grant]
+    simp [words,a,b,c]
+  · rw [Path.returned,if_neg h]
+    cases p <;> first | contradiction | skip
+    all_goals simp only [Path.error,List.length_nil,List.length_cons,words,scalar,Nat.zero_add,view]
+    all_goals rfl
 
 theorem boundary_ok (ok : Ready p x) (view : m.read = read (tape p cls) x)
     (found : sightings cls p = p.places) :
     boundary q r w m := by
   simp only [boundary,within,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq,stop]
-  refine ⟨⟨⟨?_,?_⟩,payload view⟩,?_⟩
+  refine ⟨⟨⟨?_,?_⟩,payload ok view⟩,?_⟩
   · rintro ⟨⟨seg,i⟩,v⟩ mem hs
     change seg = 6 at hs
     subst seg

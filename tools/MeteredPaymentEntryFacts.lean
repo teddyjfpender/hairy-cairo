@@ -11,9 +11,7 @@ namespace MeteredPayment.Entries
 set_option maxRecDepth 4096
 set_option maxHeartbeats 600000
 
-def getter : Entry :=
-  ⟨.external,1065622543624526936256554561967983185612257046533136611876836524258158810564,
-   116,[.rc]⟩
+abbrev getter := getterEntry
 
 def createArgs : List Fact :=
   [.load 10 3 0,.plus 16 3 1,.load 19 16 0,.plus 21 16 1,.load 24 21 0,

@@ -15,7 +15,7 @@ variable {p : Path} {x : Data}
 
 /-- These facts depend only on the input cases. -/
 def Path.Law (x : Data) : Path → Prop
-  | .init => True
+  | .init | .balances => True
   | .wrong => x.caller ≠ x.spender
   | .funds => x.caller = x.spender ∧ x.payer < x.amount
   | .overflow => x.caller = x.spender ∧ x.amount ≤ x.payer ∧ B ≤ x.recipient+x.amount
@@ -25,7 +25,8 @@ def Path.Law (x : Data) : Path → Prop
     x.amount ≤ x.grant
 
 theorem Ready.law (h : Ready p x) : p.Law x := by
-  rcases h.branch with rfl | rfl
+  rcases h.branch with rfl | rfl | rfl
+  · trivial
   · trivial
   unfold Path.select
   split_ifs <;> simp only [Path.Law] <;> first | assumption | omega

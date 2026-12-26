@@ -40,7 +40,7 @@ private theorem jnz {r : Registers} {i : DecodedInstruction} (d v a b : Value)
 private def boundJump (p : Path) (r : Registers) (i : DecodedInstruction)
     (a b : Value) (t : Registers) :
     Test (Finishes p r i (.sym .gap) (.fixed a) (.fixed b) t) := do
-  let ⟨entered⟩ ← ensure (p ≠ .init)
+  let ⟨entered⟩ ← ensure (p ≠ .init ∧ p ≠ .balances)
   let ⟨shape⟩ ← ensure (i.opcode = .nop ∧ i.fpUpdate = .regular ∧ i.pcUpdate = .jnz)
   let v := if p = .wrong then word 1 else word 0
   let ⟨jump⟩ ← ensure ((finish r i ⟨v,a,b⟩).toOption = some t)
