@@ -61,8 +61,9 @@ the commit that announces the download, and give the version to the change list 
 
 1. Choose the commit. Its complete `make check` must have ended with exit code 0. Keep the log, with the
    commit in its first line.
-2. Move the entries of [CHANGELOG.md](../CHANGELOG.md) from *Unreleased* to the version.
-3. Finish [the release notes](release-notes.md).
+2. [CHANGELOG.md](../CHANGELOG.md) must have the version as its first heading, because the `README.md` of the archive takes its
+   title from there. For v0.2.0 this is done. Add what was merged later.
+3. Review [the release notes](release-notes.md). The commit and the digest stay open until the archive exists.
 4. In a clean checkout of the commit, on a Mac with Apple silicon, run `make dist`. It must end with exit code 0.
 5. Write down the three lines that it prints: commit, size and SHA-256.
 
@@ -83,10 +84,10 @@ the commit that announces the download, and give the version to the change list 
    same version of macOS.
 2. Linux: `tools/dist_linux.sh` should build and test an archive in containers. **Nobody has run it.** Do not
    publish a Linux archive before it has passed, and before somebody has tried the archive on a real system.
-3. Update the pages that say there is no download: [README](../README.md), [Download](guide/download.md),
-   [Install](guide/install.md) and [CI](guide/ci.md). In `tools/test_docs.py`, the reason `it needs a published release` can stay,
-   because the addresses only work after publishing.
-4. If step 3 made a new commit, build the archive again from it, because its `README.md` links to the commit.
+3. [README](../README.md), [Download](guide/download.md), [Install](guide/install.md) and [CI](guide/ci.md) already speak of
+   a published download. Their addresses only work after publishing, so do it soon after these pages are on `main`.
+4. When the owner has approved the new assumptions, write it in the first lines of [Assumptions](assumptions.md), with the date.
+5. If step 4 or a review made a new commit, build the archive again from it, because its `README.md` links to the commit.
 
 ## Publish
 

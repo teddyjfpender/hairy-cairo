@@ -2,9 +2,12 @@
 
 This file lists what changed for people who use hairy-cairo.
 
-## Unreleased
+## v0.2.0
 
-Nothing here is published yet.
+The first version with a [download](docs/guide/download.md), for macOS on Apple silicon. v0.1.0 was source code only.
+
+Everything here is still experimental. Nobody has audited it, and no independent expert has reviewed
+[the assumptions](docs/assumptions.md).
 
 ### Added
 
@@ -35,8 +38,8 @@ Nothing here is published yet.
   [the guide](docs/facts.md).
 - `hc rule` aims inputs at each branch of the replaced operation, says which ones no run took, and asks an SMT solver
   that you have with [`--solver`](docs/optimization-lab.md#ask-a-solver).
-- `make dist` builds an archive with all programs and the core library, for people who do not want to build. Nothing is
-  published yet. See [Download](docs/guide/download.md).
+- There is a download with all programs and the core library, for people who do not want to build. `make dist` builds and tests
+  it. See [Download](docs/guide/download.md).
 - `hc-oracle` finds a core library in `lib/` next to the directory of the programs, before it looks in the cache.
 - `hc gas diff` marks calls that end with a panic, gives them a row of their own in the Markdown table and, with
   `--max-increase panics=LIMIT`, a limit of their own.
