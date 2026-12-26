@@ -57,6 +57,17 @@ class Release(TestCase):
         self.assertRegex(name, r"^(Unreleased|v\d+\.\d+\.\d+)$")
 
 
+class Home(TestCase):
+    def test_only_the_cache_of_the_system_python_is_left_out(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            for name in (check_dist.APPLE + "/a.pyc", ".cache/hairy-cairo/b", "Library/Caches/c"):
+                (home / name).parent.mkdir(parents=True, exist_ok=True)
+                (home / name).touch()
+            (home / ".empty").mkdir()
+            self.assertEqual(check_dist.files_in(home), [".cache/hairy-cairo/b", ".empty", "Library/Caches/c"])
+
+
 class Licences(TestCase):
     def test_expressions(self):
         for text in ("MIT", "MIT/Apache-2.0", "MIT OR GPL-3.0-only", "(MIT OR Apache-2.0) AND Unicode-3.0"):
