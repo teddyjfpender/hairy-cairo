@@ -9,6 +9,8 @@ is outside the suite.
 For the [repriced Sierra comparison](REPRICE.md), [prediction-market order
 book](CLOB.md) and [Falcon-512 accounts](FALCON.md), see the separate
 measurements and assumptions for each.
+[Chapter 25](../../docs/spec/25-improvement.md#entry-points) has the claim `optimized-to-original` for each entry point.
+[original.py](original.py) makes [its record](original.json).
 
 ## Checked execution with the original charges
 

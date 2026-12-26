@@ -3,6 +3,7 @@
 //! The option `--original` names a class that the user trusts. The claim joins two results of the
 //! checker, so it has a check, a strength and premises of its own.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
@@ -10,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::checks::{Check, Session, Status, ask, named};
 use super::claims::{self, Assumption};
+use super::premises::{Site, sites};
 use super::unit::{
     CASM, CERT, CLASS, COSTS, ORIGINAL, ORIGINAL_COSTS, ORIGINAL_SIERRA, SIERRA, SIGNATURES,
     TARGET, Unit,
@@ -17,6 +19,8 @@ use super::unit::{
 use crate::{oracle, process};
 
 pub(super) const ID: &str = "optimized-casm";
+/// The premise about statements without a rule for their types.
+const OPEN: &str = "open_types";
 
 /// The types of the operations of the new program. `hc-oracle` prints them.
 fn signatures(unit: &mut Unit) -> Result<()> {
@@ -77,10 +81,16 @@ pub(super) fn check(session: &mut Session<'_>) -> Check {
     }
     let answer = ask(command.arg("--json"));
     check.judge(unit, answer, |verdict| {
-        let types = verdict["types"].as_object().context("the receipt has no list of types")?;
+        let types = &verdict["types"];
+        let places = sites(&verdict["places"], &unit.program)?;
+        let mut counts: BTreeMap<&str, u64> = BTreeMap::new();
+        for (_, what) in &places {
+            *counts.entry(what).or_default() += 1;
+        }
+        ensure!(*types == json!(counts), "the open types do not agree with their places");
         ensure!(
-            types.values().all(|n| n.as_u64().is_some_and(|n| n > 0)),
-            "the receipt has a wrong number of open types"
+            places.iter().collect::<BTreeSet<_>>().len() == places.len(),
+            "the receipt names an open type twice"
         );
         ensure!(verdict["range_segment"].is_boolean(), "the receipt does not say how ranges hold");
         let budgets = unit.budgets.as_ref().context("missing entry points")?;
@@ -97,7 +107,7 @@ pub(super) fn check(session: &mut Session<'_>) -> Check {
             "claim": "the CASM does what the original Sierra does and never costs more, up to \
                       where the original runs out of gas",
             "until": "the original program runs out of gas", "builtin_use": "not compared",
-            "entries": entries, "types": types,
+            "entries": entries, "types": types, "places": places,
             "range_segment": verdict["range_segment"],
             "curve": uses(unit, "ec_state_add_mul"), "squashes": uses(unit, "felt252_dict_squash"),
             "original_sierra_sha256": unit.digest(ORIGINAL_SIERRA),
@@ -110,40 +120,46 @@ pub(super) fn check(session: &mut Session<'_>) -> Check {
     })
 }
 
-/// Open types by operation, the most frequent first. The receipt lists all of them. It knows no functions, so
-/// the report cannot say which entry point reaches them.
+/// The statements with an open type. One statement can have several.
+pub(super) fn places(unit: &Unit, receipt: &Value) -> Vec<Site> {
+    let rows = sites(&receipt["places"], &unit.program).unwrap_or_default();
+    let at: BTreeSet<usize> = rows.into_iter().map(|(at, _)| at).collect();
+    at.into_iter().map(|at| (at, OPEN.to_owned())).collect()
+}
+
+/// Open types by operation, the most frequent first. The receipt lists all of them.
 fn open_types(receipt: &Value) -> Option<String> {
     const SHOWN: usize = 6;
     let types = receipt["types"].as_object()?;
     let mut rows: Vec<_> = types.iter().filter_map(|(name, n)| Some((n.as_u64()?, name))).collect();
     rows.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
-    let total: u64 = rows.iter().map(|(n, _)| n).sum();
     let shown: Vec<_> = rows.iter().take(SHOWN).map(|(n, name)| format!("{name} {n}x")).collect();
     let more = match rows.len().saturating_sub(SHOWN) {
         0 => String::new(),
         n => format!(" and {n} more"),
     };
-    (total > 0)
-        .then(|| format!(" Number of these statements here: {total} ({}{more}).", shown.join(", ")))
+    (!rows.is_empty()).then(|| format!(" Open here: {}{more}.", shown.join(", ")))
 }
 
 /// The premises of this claim only. Each one has a reason in the receipt, or always holds a place.
 pub(super) fn premises(receipt: &Value) -> Vec<Assumption> {
     let open = open_types(receipt);
+    let rows = receipt["places"].as_array().into_iter().flatten();
+    let statements = rows.filter_map(|row| row[0].as_u64()).collect::<BTreeSet<_>>().len() as u64;
     [
         ("same_network", true),
         ("typed_caller", true),
         ("operation_types", true),
-        ("open_types", open.is_some()),
+        (OPEN, open.is_some()),
         ("range_bounds", receipt["range_segment"] != true),
         ("curve_points", receipt["curve"] == true),
         ("dictionary_refund", receipt["squashes"] == true),
     ]
     .into_iter()
     .filter(|(_, needed)| *needed)
-    .map(|(name, _)| {
-        let more = open.as_deref().filter(|_| name == "open_types");
-        claims::special(name, more.unwrap_or_default())
+    .map(|(name, _)| match open.as_deref() {
+        Some(open) if name == OPEN => claims::special(name, open).counted(statements),
+        _ => claims::special(name, ""),
     })
     .collect()
 }

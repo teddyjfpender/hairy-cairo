@@ -89,14 +89,14 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 
 ## Coverage
 
-<!-- coverage: made from conformance/certify-coverage.json by tools/test_docs.py --write -->
+<!-- coverage: made from conformance/certify-coverage.json and bench/contracts/original.json by tools/test_docs.py --write -->
 | Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Source to CASM: same results in every accepted run that returns | Source to CASM: the same, but the proof does not show that a run exists | Source to CASM: the same if the run starts with enough gas | Source to CASM: only for this exact file |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Test programs, compiled with gas (the default) | 100 | 100 | 39 | 14 | 8 | 7 | 7 |
 | The same programs, compiled without gas | 100 | 99 | 34 | 11 | 9 | 0 | 0 |
 | Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
 
-All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, because the program asks for its gas. In the example contracts, calls that end are covered for 99 of 116 entry points, under the [assumptions about Starknet](docs/assumptions.md#calls-of-a-contract) and only with `--require finished-calls-listed`: all of them in 11 contracts, and none in 4. The claim `contract-class`, which needs a prover of its own, holds for 0 of these contracts. With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source: 100 of 100 test programs with gas are certified, and 12 of 12 small programs, of which our own front end compiles 12.
+All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, because the program asks for its gas. In the example contracts, calls that end are covered for 99 of 116 entry points, under the [assumptions about Starknet](docs/assumptions.md#calls-of-a-contract) and only with `--require finished-calls-listed`: all of them in 11 contracts, and none in 4. The claim `contract-class`, which needs a prover of its own, holds for 0 of these contracts. With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source: 100 of 100 test programs with gas are certified, and 12 of 12 small programs, of which our own front end compiles 12. `hc certify NEW --original OLD` compares an optimized contract with the original. 29 of 29 classes have the claim `optimized-to-original`: 12 public ones and 17 examples, with 522 entry points. All of them need [assumptions about Starknet and the caller](docs/assumptions.md#original). 221 need no assumption about types inside the contract.
 <!-- end of coverage -->
 
 We chose these programs, so they say little about yours. The last four columns are different claims, so do not add them up.

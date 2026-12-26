@@ -1,0 +1,4538 @@
+{
+ "cairo": "2.22.0",
+ "classes": {
+  "account": {
+   "accepted": true,
+   "check_seconds": 0.1,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external __execute__": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external __validate__": {
+     "curve": true,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external __validate_declare__": {
+     "curve": true,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external __validate_deploy__": {
+     "curve": true,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 7,
+   "original_sha256": "5370dc9d98f3a8afed87d9d2ae4b0e9677596208fcb23470a2e7a74ea1fb435e",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types",
+    "curve_points"
+   ],
+   "seconds": 0.8,
+   "sierra_sha256": "5a6512841053ff9e18bf4302a69ffd227b9b9bbdae1c07867f4968d4817fb87b",
+   "statements": 1226,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "circuit_contract": {
+   "accepted": true,
+   "check_seconds": 0.0,
+   "entries": {
+    "external circuit_builtins": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "circuit_failure_guarantee_verify: MulMod": 1,
+      "circuit_failure_guarantee_verify: RangeCheck96": 1,
+      "circuit_failure_guarantee_verify: U96LimbsLtGuarantee": 1,
+      "circuit_failure_guarantee_verify: operands": 1,
+      "eval_circuit: AddMod": 1,
+      "eval_circuit: CircuitFailureGuarantee": 1,
+      "eval_circuit: CircuitOutputs": 1,
+      "eval_circuit: CircuitPartialOutputs": 1,
+      "eval_circuit: MulMod": 1,
+      "eval_circuit: operands": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 2,
+   "original_sha256": "264adf56328f1cc16e1414432754a15e948a5bce7a8aa38421bb36ef17e699b9",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 0.4,
+   "sierra_sha256": "a75859642e5e3f86a10e8e869af882b854f44570f05f63173a9b05e1f6cafadd",
+   "statements": 208,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "death-mountain-renderer": {
+   "accepted": true,
+   "check_seconds": 1.9,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balanceOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external getApproved": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_approved": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external isApprovedForAll": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_approved_for_all": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external mint": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external name": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external ownerOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external owner_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external safeTransferFrom": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external safe_transfer_from": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external setApprovalForAll": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_approval_for_all": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external symbol": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external token_uri": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3
+     }
+    },
+    "external transferFrom": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": false,
+   "open": 16,
+   "original_sha256": "9da644dc35fb865a41084689dfa322a8631b99ee3e447c236b8cf66a6beb21ac",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 9.0,
+   "sierra_sha256": "df8c980bf34de61deb5945fe769c83f01ed74fe17cc724191ca2b5a389cbfed3",
+   "statements": 10944,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "ekubo": {
+   "accepted": true,
+   "check_seconds": 16.4,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external accumulate_as_fees": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external clear_core_protocol_fee": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external collect_fees": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external forward": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 4,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_call_points": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_core_protocol_fee": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_locker_delta": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_locker_state": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_pool_fees_per_liquidity": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_pool_fees_per_liquidity_inside": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_pool_liquidity": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_pool_price": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_pool_tick_fees_outside": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_pool_tick_liquidity_delta": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_pool_tick_liquidity_net": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_position": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_position_with_fees": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_primary_interface_id": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_protocol_fees_collected": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_saved_balance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external initialize_pool": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external load": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external lock": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 4,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external maybe_initialize_pool": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external next_initialized_tick": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pay": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external prev_initialized_tick": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external replace_class_hash": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external save": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_call_points": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external swap": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external update_position": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external withdraw": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external withdraw_all_protocol_fees": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external withdraw_protocol_fees": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": false,
+   "open": 26,
+   "original_sha256": "abcbb97179466f594f2d7675148331fb32fd79266e3fd5107b39f9e801471a27",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 67.3,
+   "sierra_sha256": "34d0ec421e92850b5a13dd7801b75248bc98840de1cc570662c7fe6a726babfe",
+   "statements": 38159,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "erc20": {
+   "accepted": true,
+   "check_seconds": 0.3,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external allowance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decrease_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_decimals": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_symbol": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_total_supply": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 5,
+   "original_sha256": "a9658d25702f69d798cdd24fa25d5818f24fdebf567f38f796c889cb9d9fcaad",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 1.9,
+   "sierra_sha256": "88e987ed7565adb553ea7ff98150f6cfb28eb737fb7fc526c2dbaad59c0ee3f1",
+   "statements": 3220,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "golden-token": {
+   "accepted": true,
+   "check_seconds": 8.4,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external airdrop_tokens": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balanceOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external delegate": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external delegate_by_sig": {
+     "curve": false,
+     "open": 7,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external delegates": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external delete_default_royalty": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external getApproved": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_approved": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_past_total_supply": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_past_votes": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_votes": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external isApprovedForAll": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_approved_for_all": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external name": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external nonces": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external ownerOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external owner_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external renounceOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external renounce_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external reset_token_royalty": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external royalty_info": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external safeTransferFrom": {
+     "curve": false,
+     "open": 7,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external safe_transfer_from": {
+     "curve": false,
+     "open": 7,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external setApprovalForAll": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_approval_for_all": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_default_royalty": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_token_royalty": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external supports_interface": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external symbol": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external token_uri": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5
+     }
+    },
+    "external transferFrom": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external transferOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": false,
+   "open": 37,
+   "original_sha256": "248b3199a8a7d308e3f455a2640f19a397996a31398df4a8f861133f826ebbf3",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 36.5,
+   "sierra_sha256": "38d0f1ea06f724c9c66dcd9b7e0db4b250649a5ebb5f1bcbed2351a3c9f93066",
+   "statements": 23967,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "hello_starknet": {
+   "accepted": true,
+   "check_seconds": 0.0,
+   "entries": {
+    "external get_balance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_balance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    }
+   },
+   "example": true,
+   "open": 0,
+   "original_sha256": "f1e878f0ee15b7d09a48b48faae2da6445f2c375444ba3ef46c7cc11b54c1932",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types"
+   ],
+   "seconds": 0.4,
+   "sierra_sha256": "67a1d5df1864bbd8a63c62edb3fc0b26b34845e5990c9d5f36189e62b2ea2b22",
+   "statements": 260,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "libfuncs_coverage": {
+   "accepted": true,
+   "check_seconds": 2.5,
+   "entries": {
+    "external entry_point": {
+     "curve": true,
+     "open": 360,
+     "squash": true,
+     "types": {
+      "array_len: u32": 8,
+      "array_snapshot_multi_pop_back: Box": 2,
+      "array_snapshot_multi_pop_back: RangeCheck": 2,
+      "array_snapshot_multi_pop_back: Snapshot": 2,
+      "array_snapshot_multi_pop_back: operands": 2,
+      "array_snapshot_multi_pop_front: Box": 4,
+      "array_snapshot_multi_pop_front: RangeCheck": 4,
+      "array_snapshot_multi_pop_front: Snapshot": 4,
+      "array_snapshot_multi_pop_front: operands": 4,
+      "blake2s_compress: Box": 1,
+      "blake2s_compress: operands": 1,
+      "blake2s_finalize: Box": 1,
+      "blake2s_finalize: operands": 1,
+      "call_contract_syscall: GasBuiltin": 1,
+      "circuit_failure_guarantee_verify: MulMod": 1,
+      "circuit_failure_guarantee_verify: RangeCheck96": 1,
+      "circuit_failure_guarantee_verify: U96LimbsLtGuarantee": 1,
+      "circuit_failure_guarantee_verify: operands": 1,
+      "deploy_syscall: GasBuiltin": 1,
+      "emit_event_syscall: GasBuiltin": 1,
+      "enum_match_v2: Box": 1,
+      "enum_match_v2: operands": 1,
+      "eval_circuit: AddMod": 1,
+      "eval_circuit: CircuitFailureGuarantee": 1,
+      "eval_circuit: CircuitOutputs": 1,
+      "eval_circuit: CircuitPartialOutputs": 1,
+      "eval_circuit: MulMod": 1,
+      "eval_circuit: operands": 1,
+      "felt252_dict_entry_finalize: Felt252Dict": 3,
+      "felt252_dict_entry_finalize: operands": 3,
+      "felt252_dict_entry_get: Felt252DictEntry": 3,
+      "felt252_dict_entry_get: Nullable": 1,
+      "felt252_dict_entry_get: felt252": 1,
+      "felt252_dict_entry_get: operands": 3,
+      "felt252_dict_entry_get: u128": 1,
+      "felt252_dict_new: Felt252Dict": 3,
+      "felt252_dict_new: SegmentArena": 3,
+      "felt252_dict_new: operands": 3,
+      "felt252_dict_squash: GasBuiltin": 3,
+      "felt252_dict_squash: RangeCheck": 3,
+      "felt252_dict_squash: SegmentArena": 3,
+      "felt252_dict_squash: SquashedFelt252Dict": 3,
+      "felt252_dict_squash: operands": 3,
+      "get_block_hash_syscall: GasBuiltin": 1,
+      "get_circuit_output: Struct": 1,
+      "get_circuit_output: U96LimbsLtGuarantee": 1,
+      "get_circuit_output: operands": 1,
+      "get_class_hash_at_syscall: GasBuiltin": 1,
+      "get_execution_info_syscall: Box": 1,
+      "get_execution_info_syscall: GasBuiltin": 1,
+      "get_execution_info_v2_syscall: Box": 1,
+      "get_execution_info_v2_syscall: GasBuiltin": 1,
+      "get_execution_info_v3_syscall: Box": 1,
+      "get_execution_info_v3_syscall: GasBuiltin": 1,
+      "keccak_syscall: GasBuiltin": 1,
+      "keccak_syscall: Struct": 1,
+      "library_call_syscall: GasBuiltin": 1,
+      "meta_tx_v0_syscall: GasBuiltin": 1,
+      "redeposit_gas: GasBuiltin": 287,
+      "replace_class_syscall: GasBuiltin": 1,
+      "secp256k1_add_syscall: GasBuiltin": 1,
+      "secp256k1_get_point_from_x_syscall: Enum": 1,
+      "secp256k1_get_point_from_x_syscall: GasBuiltin": 1,
+      "secp256k1_get_xy_syscall: GasBuiltin": 1,
+      "secp256k1_get_xy_syscall: Struct": 1,
+      "secp256k1_mul_syscall: GasBuiltin": 2,
+      "secp256k1_new_syscall: Enum": 1,
+      "secp256k1_new_syscall: GasBuiltin": 1,
+      "secp256r1_add_syscall: GasBuiltin": 1,
+      "secp256r1_get_point_from_x_syscall: Enum": 1,
+      "secp256r1_get_point_from_x_syscall: GasBuiltin": 1,
+      "secp256r1_get_xy_syscall: GasBuiltin": 1,
+      "secp256r1_get_xy_syscall: Struct": 1,
+      "secp256r1_mul_syscall: GasBuiltin": 2,
+      "secp256r1_new_syscall: Enum": 1,
+      "secp256r1_new_syscall: GasBuiltin": 1,
+      "send_message_to_l1_syscall: GasBuiltin": 1,
+      "sha256_process_block_syscall: GasBuiltin": 1,
+      "sha256_state_handle_digest: Box": 1,
+      "sha512_process_block_syscall: GasBuiltin": 1,
+      "sha512_state_handle_digest: Box": 1,
+      "squashed_felt252_dict_entries: Array": 3,
+      "storage_read_syscall: GasBuiltin": 1,
+      "storage_write_syscall: GasBuiltin": 5,
+      "struct_boxed_deconstruct: Box": 1,
+      "struct_boxed_deconstruct: operands": 1,
+      "u256_guarantee_inv_mod_n: NonZero": 2,
+      "u256_guarantee_inv_mod_n: RangeCheck": 2,
+      "u256_guarantee_inv_mod_n: U128MulGuarantee": 2,
+      "u256_guarantee_inv_mod_n: operands": 2
+     }
+    }
+   },
+   "example": true,
+   "open": 360,
+   "original_sha256": "a72b61a86e1ea940c11bd0f910f92ebcaf9f1ac6a858e8986ef5a95bbfe2a367",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types",
+    "curve_points",
+    "dictionary_refund"
+   ],
+   "seconds": 7.3,
+   "sierra_sha256": "0382874e7eaf0691a7b5403516b28f45ee74d020d913dda731336f81f939d48a",
+   "statements": 12435,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "max_entrypoint": {
+   "accepted": true,
+   "check_seconds": 0.1,
+   "entries": {
+    "external maximal": {
+     "curve": true,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_snapshot_multi_pop_front: Box": 1,
+      "array_snapshot_multi_pop_front: RangeCheck": 1,
+      "array_snapshot_multi_pop_front: Snapshot": 1,
+      "array_snapshot_multi_pop_front: operands": 1,
+      "blake2s_compress: Box": 1,
+      "blake2s_compress: operands": 1,
+      "blake2s_finalize: Box": 1,
+      "blake2s_finalize: operands": 1,
+      "circuit_failure_guarantee_verify: MulMod": 1,
+      "circuit_failure_guarantee_verify: RangeCheck96": 1,
+      "circuit_failure_guarantee_verify: U96LimbsLtGuarantee": 1,
+      "circuit_failure_guarantee_verify: operands": 1,
+      "eval_circuit: AddMod": 1,
+      "eval_circuit: CircuitFailureGuarantee": 1,
+      "eval_circuit: CircuitOutputs": 1,
+      "eval_circuit: CircuitPartialOutputs": 1,
+      "eval_circuit: MulMod": 1,
+      "eval_circuit: operands": 1,
+      "get_circuit_output: Struct": 1,
+      "get_circuit_output: U96LimbsLtGuarantee": 1,
+      "get_circuit_output: operands": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 6,
+   "original_sha256": "3eee4a9063e86344c4da16a8ad63b0974ba0444230b14122d42cf80d7a0d80ca",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types",
+    "curve_points"
+   ],
+   "seconds": 0.6,
+   "sierra_sha256": "f599d015aeb28a5606ee94e3e33dadc3f6ce35459d6ef3869c3f4a62d4d8b25e",
+   "statements": 814,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "minimal_contract": {
+   "accepted": true,
+   "check_seconds": 0.0,
+   "entries": {
+    "external empty": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    }
+   },
+   "example": true,
+   "open": 0,
+   "original_sha256": "c3abdfa3b87b8a7dc41f697b18812ecb70869264a6305c031969c6bba17ed132",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types"
+   ],
+   "seconds": 0.3,
+   "sierra_sha256": "e4c8e3464bf38e7941172615498d79a9c84c0e4070c53568c5fe5ee4596c95e9",
+   "statements": 52,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "mintable": {
+   "accepted": true,
+   "check_seconds": 0.5,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external allowance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decrease_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_decimals": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_symbol": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_total_supply": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_total_supply_plus_1": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external mint": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external transfer": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 7,
+   "original_sha256": "7171a1da6f094677bf6232a662093ef4377caaac46fb991a1a35f520a87da64e",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 2.7,
+   "sierra_sha256": "a908080fc12ad61388ae6de8ed89686828857f0ff13c5529e4783205e00ee178",
+   "statements": 4398,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "multi_component": {
+   "accepted": true,
+   "check_seconds": 0.5,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external allowance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decrease_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_decimals": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_symbol": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_total_supply": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_total_supply_plus_1": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external mint": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external transfer": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external upgrade": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 8,
+   "original_sha256": "907d020e93871d5b79e3f8e1d2b2c21229b49154a36ed68f5444c9cb8328ab30",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 3.4,
+   "sierra_sha256": "abe35b2b804480bf00c9215179f124e7bb93cb50e1a73fbfe6178050e9f5c913",
+   "statements": 4787,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "new_syntax_test_contract": {
+   "accepted": true,
+   "check_seconds": 0.1,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decrease_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    }
+   },
+   "example": true,
+   "open": 0,
+   "original_sha256": "858016a316ffb5b897db839b1b2b58d8accac36e0314682fd4c80ffb7b2db02d",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types"
+   ],
+   "seconds": 0.6,
+   "sierra_sha256": "adba4fe9293930df793b5b76956396f97cf2d76d712edc2835d587950d016c58",
+   "statements": 831,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "number-guess": {
+   "accepted": true,
+   "check_seconds": 8.2,
+   "entries": {
+    "external best_score": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external completed_objective": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external create_objective": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external create_settings": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external game_details": {
+     "curve": false,
+     "open": 20,
+     "squash": false,
+     "types": {
+      "array_len: u32": 20
+     }
+    },
+    "external game_details_batch": {
+     "curve": false,
+     "open": 23,
+     "squash": false,
+     "types": {
+      "array_len: u32": 23
+     }
+    },
+    "external game_over": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external game_over_batch": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3
+     }
+    },
+    "external game_status": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external games_played": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external games_won": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_max_attempts": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_range": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external guess": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external guess_count": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external initializer": {
+     "curve": false,
+     "open": 25,
+     "squash": false,
+     "types": {
+      "array_len: u32": 17,
+      "get_execution_info_v3_syscall: Box": 8
+     }
+    },
+    "external mint_game": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 4,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external mint_game_batch": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 7,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external new_game": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external objective_exists": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external objective_exists_batch": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external objectives_address": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external objectives_count": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external objectives_details": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 6
+     }
+    },
+    "external objectives_details_batch": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 8
+     }
+    },
+    "external perfect_games": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external score": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external score_batch": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3
+     }
+    },
+    "external settings_address": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external settings_count": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external settings_details": {
+     "curve": false,
+     "open": 10,
+     "squash": false,
+     "types": {
+      "array_len: u32": 10
+     }
+    },
+    "external settings_details_batch": {
+     "curve": false,
+     "open": 12,
+     "squash": false,
+     "types": {
+      "array_len: u32": 12
+     }
+    },
+    "external settings_exist": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external settings_exist_batch": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external supports_interface": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external token_address": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external token_description": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external token_description_batch": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 4
+     }
+    },
+    "external token_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external token_name_batch": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 4
+     }
+    }
+   },
+   "example": false,
+   "open": 103,
+   "original_sha256": "5ee0a587974edd451dfdc89f9d32a5a407fdda369b24fd17593dd7feaa27e586",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 39.4,
+   "sierra_sha256": "2f0c9c9d4f51a969976476acba7d4ef0ee7d834f86ac776a85252f95cc1657ac",
+   "statements": 30054,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "openzeppelin": {
+   "accepted": true,
+   "check_seconds": 0.8,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external allowance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balanceOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decimals": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external name": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external renounceOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external renounce_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external symbol": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external totalSupply": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external total_supply": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external transfer": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transferFrom": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transferOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external upgrade": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": false,
+   "open": 11,
+   "original_sha256": "8730b182002e2960a25a62d00d511cea9864c81ddb86cb37e30479446b690a39",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 7.7,
+   "sierra_sha256": "6bd8f8288cb3dd4aff6053dd621169e9292fad407ffc17fc165fc480ad36b237",
+   "statements": 6091,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "openzeppelin-account": {
+   "accepted": true,
+   "check_seconds": 0.6,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external __execute__": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external __validate__": {
+     "curve": true,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external __validate_declare__": {
+     "curve": true,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external __validate_deploy__": {
+     "curve": true,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external execute_from_outside_v2": {
+     "curve": false,
+     "open": 9,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external getPublicKey": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_public_key": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external isValidSignature": {
+     "curve": true,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external is_valid_outside_execution_nonce": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_valid_signature": {
+     "curve": true,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external setPublicKey": {
+     "curve": true,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external set_public_key": {
+     "curve": true,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external supports_interface": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external upgrade": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    }
+   },
+   "example": false,
+   "open": 22,
+   "original_sha256": "88e0c75e5d19b3cca2af1fcde690b3c9a6dc5bbade34061fe1fb162ea2de07ba",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types",
+    "curve_points"
+   ],
+   "seconds": 2.8,
+   "sierra_sha256": "7316060023e905b6e8bcd86f5ad066a36063686dc489f546f2f7d2ad331d8cbd",
+   "statements": 4877,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "openzeppelin-erc721": {
+   "accepted": true,
+   "check_seconds": 1.4,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balanceOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external getApproved": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_approved": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external isApprovedForAll": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_approved_for_all": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external name": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external ownerOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external owner_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external renounceOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external renounce_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external safeTransferFrom": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external safe_transfer_from": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external setApprovalForAll": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_approval_for_all": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external supports_interface": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external symbol": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external tokenURI": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external token_uri": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external transferFrom": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transferOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external upgrade": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": false,
+   "open": 22,
+   "original_sha256": "cdb810552f0a9e43864059efac82d16414faf15107bb606ca4855c81e76748ca",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 7.9,
+   "sierra_sha256": "825c2ee449ec60f28ef7baf4f9cbb276f16335ac344d8268aa382a798c9e459e",
+   "statements": 9651,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "openzeppelin-multisig": {
+   "accepted": true,
+   "check_seconds": 1.0,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external add_signers": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external change_quorum": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external confirm_transaction": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external execute_transaction": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external execute_transaction_batch": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_quorum": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_signers": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external get_submitted_block": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_transaction_confirmations": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_transaction_state": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external hash_transaction": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external hash_transaction_batch": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3
+     }
+    },
+    "external is_confirmed": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_confirmed_by": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_executed": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_signer": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external remove_signers": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external replace_signer": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external revoke_confirmation": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external submit_transaction": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external submit_transaction_batch": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    }
+   },
+   "example": false,
+   "open": 22,
+   "original_sha256": "0d35bbb8c364c9bff60b2c3609643626b0227dd826f41c7b039a4d6f64d38256",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 4.9,
+   "sierra_sha256": "ed1ad3d8a5e5faa6c14679a7836f80e90374e2137c2470f28d2d57071205fe9b",
+   "statements": 7910,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "ownable_erc20": {
+   "accepted": true,
+   "check_seconds": 0.4,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external allowance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decrease_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_decimals": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_symbol": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_total_supply": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external transfer": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 6,
+   "original_sha256": "a954d023070f7c0612962d7672f63a9b50c3abb02393069d2a7c96843231d5e0",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 2.2,
+   "sierra_sha256": "194b08bfa24a1914176f9b0b6591d18dd3dc81d2cae1e9f8ebfdd3b7d6dd3ec7",
+   "statements": 3579,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "prediction-market-clob": {
+   "accepted": true,
+   "check_seconds": 23.4,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external acceptOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external accept_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external all_orders_of_owner": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external all_tokens_of_owner": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balanceOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external base_uri": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external cancel": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external check_authorized": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external claim": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external collect": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external contract_uri": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external default_provider": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external delist": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external encode_book_key": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external getApproved": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_approved": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_book_key": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_currency_delta": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_current_hook": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_depth": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_highest": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_hook": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_lock": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_lock_data": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_order": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external isApprovedForAll": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_approved_for_all": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_empty": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_opened": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external is_whitelisted": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external lock": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 4,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external make": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external max_less_than": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external name": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external open": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external ownerOf": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external owner_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pendingOwner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pending_owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external renounceOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external renounce_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external reserves_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external safeTransferFrom": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external safe_transfer_from": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external setApprovalForAll": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_approval_for_all": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_default_provider": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external settle": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external supports_interface": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external symbol": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external take": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external tokenURI": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external token_by_index": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external token_of_owner_by_index": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external token_owed": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external token_uri": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2
+     }
+    },
+    "external total_supply": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external transferFrom": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transferOwnership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external whitelist": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external withdraw": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": false,
+   "open": 60,
+   "original_sha256": "4c4e58a31135055be1295ce434f7f6ccd860cdc8b90cda8e57435da17505f7c2",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 76.4,
+   "sierra_sha256": "1cd521a5e6bde7471916c167148347f2640916bf1e72a176c1ebd949601f3c4e",
+   "statements": 51207,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "prediction-market-controller": {
+   "accepted": true,
+   "check_seconds": 5.7,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external cancel": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external claim": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external from_price": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_depth": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_highest_price": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_order": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external limit": {
+     "curve": false,
+     "open": 10,
+     "squash": false,
+     "types": {
+      "array_len: u32": 7,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external lock_acquired": {
+     "curve": false,
+     "open": 22,
+     "squash": false,
+     "types": {
+      "array_len: u32": 17,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external make": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external open": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external spend": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external take": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external to_price": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    }
+   },
+   "example": false,
+   "open": 68,
+   "original_sha256": "7bac9a6d582aebcce8fc2d1cf12bcef4d93a23c1cbaa1a67cbe1bb707741ef4f",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 19.6,
+   "sierra_sha256": "c5aaa15fd14aa9592f1be571713bc80108222e62d94a4ec22d0c099c3b3de64f",
+   "statements": 24158,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "proxy": {
+   "accepted": true,
+   "check_seconds": 0.0,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decrease_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    }
+   },
+   "example": true,
+   "open": 0,
+   "original_sha256": "69a5f7c3ece9db0919643b6fb49659c75f52453e817ac10c38b19be61d1745c8",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types"
+   ],
+   "seconds": 0.4,
+   "sierra_sha256": "2bc8216ab0a6dbab30110e428d9b97bb54bc50f3f9f03a6b8b81fefb52e2bb9b",
+   "statements": 309,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "test_contract": {
+   "accepted": true,
+   "check_seconds": 0.1,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "redeposit_gas: GasBuiltin": 1,
+      "storage_write_syscall: GasBuiltin": 1
+     }
+    },
+    "external another_function": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "redeposit_gas: GasBuiltin": 5
+     }
+    },
+    "external call_foo": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "call_contract_syscall: GasBuiltin": 1,
+      "redeposit_gas: GasBuiltin": 7
+     }
+    },
+    "external fixed_sized_array_usage": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "redeposit_gas: GasBuiltin": 6
+     }
+    },
+    "external libcall_foo": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "library_call_syscall: GasBuiltin": 1,
+      "redeposit_gas: GasBuiltin": 5
+     }
+    },
+    "external ret_3": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "redeposit_gas: GasBuiltin": 1
+     }
+    },
+    "external segment_arena_builtin": {
+     "curve": false,
+     "open": 3,
+     "squash": true,
+     "types": {
+      "felt252_dict_new: Felt252Dict": 1,
+      "felt252_dict_new: SegmentArena": 1,
+      "felt252_dict_new: operands": 1,
+      "felt252_dict_squash: GasBuiltin": 1,
+      "felt252_dict_squash: RangeCheck": 1,
+      "felt252_dict_squash: SegmentArena": 1,
+      "felt252_dict_squash: SquashedFelt252Dict": 1,
+      "felt252_dict_squash: operands": 1,
+      "redeposit_gas: GasBuiltin": 1
+     }
+    },
+    "external test": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "redeposit_gas: GasBuiltin": 1,
+      "storage_read_syscall: GasBuiltin": 1,
+      "storage_write_syscall: GasBuiltin": 1
+     }
+    },
+    "l1-handler l1_handle": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "redeposit_gas: GasBuiltin": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 35,
+   "original_sha256": "4fc0cd74e127b4c5a5a94212f7bdde0d64dcaeeb530650152bbc1e8e723f5bf4",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types",
+    "dictionary_refund"
+   ],
+   "seconds": 0.6,
+   "sierra_sha256": "104fb224f87dd12f60068ee8b81b8319dde6bb3732a38e3fca711f45d7d1c841",
+   "statements": 888,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "token_bridge": {
+   "accepted": true,
+   "check_seconds": 0.2,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_identity": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_version": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external initiate_withdraw": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_l1_bridge": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_l2_token": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "l1-handler handle_deposit": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    }
+   },
+   "example": true,
+   "open": 3,
+   "original_sha256": "4a18ff314a23fabdedb0444617d98c0d9b5a95cef0270eea5c9bea530f16fb7b",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 1.0,
+   "sierra_sha256": "d47605ac02fe93972770fb328868c347de683cb3d884f7e58c524778f7ec8a6e",
+   "statements": 1901,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "upgradable_counter": {
+   "accepted": true,
+   "check_seconds": 0.1,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decrease_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_counter": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external upgrade": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 1,
+   "original_sha256": "1a63c34d06ffd82d764e5afba9f1a7fe2361aecee9c4fd2da05ba527711a7e58",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 0.7,
+   "sierra_sha256": "f77d648fea6df58ce5d318c48fcf71cccaacb323c8a9cfc429184376575c0708",
+   "statements": 1023,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "vesu": {
+   "accepted": true,
+   "check_seconds": 24.3,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external accept_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external asset_config": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external asset_config_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external calculate_collateral": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external calculate_collateral_shares": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external calculate_collateral_shares_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external calculate_collateral_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external calculate_debt": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external calculate_nominal_debt": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external calculate_pool_id": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external check_collateralization": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external check_collateralization_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external claim_fee_shares": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external context": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external context_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external create_pool": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 7
+     }
+    },
+    "external creator_nonce": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external deconstruct_collateral_amount": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external deconstruct_collateral_amount_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external deconstruct_debt_amount": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external deconstruct_debt_amount_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external delegation": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external donate_to_reserve": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external extension": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external flash_loan": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external liquidate_position": {
+     "curve": false,
+     "open": 12,
+     "squash": false,
+     "types": {
+      "array_len: u32": 4,
+      "get_execution_info_v3_syscall: Box": 8
+     }
+    },
+    "external ltv_config": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external migrate_position": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external modify_delegation": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external modify_position": {
+     "curve": false,
+     "open": 14,
+     "squash": false,
+     "types": {
+      "array_len: u32": 4,
+      "get_execution_info_v3_syscall: Box": 10
+     }
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pending_owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external position": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external position_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external rate_accumulator": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external rate_accumulator_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external renounce_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external retrieve_from_reserve": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external set_asset_config": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external set_asset_parameter": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external set_extension": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_extension_whitelist": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_ltv_config": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_migrator": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external singleton_v1": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_position": {
+     "curve": false,
+     "open": 12,
+     "squash": false,
+     "types": {
+      "array_len: u32": 5,
+      "get_execution_info_v3_syscall: Box": 7
+     }
+    },
+    "external upgrade": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external upgrade_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external utilization": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external utilization_unsafe": {
+     "curve": false,
+     "open": 3,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external whitelisted_extension": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    }
+   },
+   "example": false,
+   "open": 55,
+   "original_sha256": "28eb0c80f4736bf48a2e77c766a432ec9b5b84d199c3f4165e930f2b56b8dcf0",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 168.0,
+   "sierra_sha256": "17d28829bd77ec32486f1f4b6e974e7c5d455dc5455c21b195ad40a2e894fa6e",
+   "statements": 58324,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "vesu-v2": {
+   "accepted": true,
+   "check_seconds": 16.0,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external accept_curator_ownership": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external accept_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external add_asset": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external asset_config": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external calculate_collateral": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external calculate_collateral_shares": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external calculate_debt": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external calculate_nominal_debt": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external check_collateralization": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external check_invariants": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 7
+     }
+    },
+    "external claim_fees": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 7
+     }
+    },
+    "external context": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external curator": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external deconstruct_collateral_amount": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external deconstruct_debt_amount": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external delegation": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external donate_to_reserve": {
+     "curve": false,
+     "open": 10,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 9
+     }
+    },
+    "external fee_recipient": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external flash_loan": {
+     "curve": false,
+     "open": 8,
+     "squash": false,
+     "types": {
+      "array_len: u32": 3,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external get_fees": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external interest_rate": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external interest_rate_config": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1
+     }
+    },
+    "external is_paused": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external liquidate_position": {
+     "curve": false,
+     "open": 12,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 11
+     }
+    },
+    "external modify_delegation": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external modify_position": {
+     "curve": false,
+     "open": 11,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 10
+     }
+    },
+    "external nominate_curator": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external oracle": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pair_config": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pairs": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pause": {
+     "curve": false,
+     "open": 5,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 4
+     }
+    },
+    "external pausing_agent": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pending_curator": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pending_owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external pool_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external position": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external price": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external rate_accumulator": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    },
+    "external renounce_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_asset_parameter": {
+     "curve": false,
+     "open": 7,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 6
+     }
+    },
+    "external set_fee_recipient": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_interest_rate_parameter": {
+     "curve": false,
+     "open": 7,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 6
+     }
+    },
+    "external set_oracle": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_pair_config": {
+     "curve": false,
+     "open": 7,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 6
+     }
+    },
+    "external set_pair_parameter": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external set_pausing_agent": {
+     "curve": false,
+     "open": 2,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external unpause": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 3
+     }
+    },
+    "external upgrade": {
+     "curve": false,
+     "open": 4,
+     "squash": false,
+     "types": {
+      "array_len: u32": 2,
+      "get_execution_info_v3_syscall: Box": 2
+     }
+    },
+    "external upgrade_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external utilization": {
+     "curve": false,
+     "open": 6,
+     "squash": false,
+     "types": {
+      "array_len: u32": 1,
+      "get_execution_info_v3_syscall: Box": 5
+     }
+    }
+   },
+   "example": false,
+   "open": 51,
+   "original_sha256": "7286aa0b1ab983820cbebd9d7c9a9c833380c0bf8dcb6fee1afeaf17059f6637",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 103.2,
+   "sierra_sha256": "4de45de5ac2494e65b949c242369506f5f0bac5bcf9e3c8c4ed05e8891dca945",
+   "statements": 48720,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "with_erc20": {
+   "accepted": true,
+   "check_seconds": 0.3,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external allowance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external approve": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external balance_of": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external decrease_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external get_decimals": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_name": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_symbol": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_total_supply": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external increase_allowance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_from": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 5,
+   "original_sha256": "ad29052fd38c7053c7789f9b9052043bb6bc051cf734d09cdff624fad2b2d3bc",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 1.8,
+   "sierra_sha256": "1d3fe5facaf98b6872e5637d4058a72dedd3f813e11b860d96e09bce3b211b78",
+   "statements": 3235,
+   "strength": "same calls and result, never dearer, until out of gas"
+  },
+  "with_ownable": {
+   "accepted": true,
+   "check_seconds": 0.1,
+   "entries": {
+    "constructor constructor": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external get_balance": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external owner": {
+     "curve": false,
+     "open": 0,
+     "squash": false,
+     "types": {}
+    },
+    "external set_balance": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    },
+    "external transfer_ownership": {
+     "curve": false,
+     "open": 1,
+     "squash": false,
+     "types": {
+      "get_execution_info_v3_syscall: Box": 1
+     }
+    }
+   },
+   "example": true,
+   "open": 2,
+   "original_sha256": "0fa12281b34cab8a02551983732396f1405da3b1d8327905a52570ad86a53f10",
+   "premises": [
+    "same_network",
+    "typed_caller",
+    "operation_types",
+    "open_types"
+   ],
+   "seconds": 0.6,
+   "sierra_sha256": "badcc71d524239ec8059f38d469e6dab850a23b28be78d77d8c877b5dc9bc908",
+   "statements": 699,
+   "strength": "same calls and result, never dearer, until out of gas"
+  }
+ },
+ "format": "hc-bench/optimized-to-original/v1"
+}

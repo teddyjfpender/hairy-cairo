@@ -16,6 +16,7 @@ from falcon import INTEGRATION, PINS, VALID  # noqa: E402
 from clob_cases import workloads as order_books  # noqa: E402
 from workloads import step, text  # noqa: E402
 from budgets import plan  # noqa: E402
+import original  # noqa: E402
 
 # The default rules of `hc optimize --contract` for Sierra, in their order.
 RULES = ("products", "narrow", "divisions", "share", "reuse", "joins", "refund")
@@ -43,6 +44,22 @@ def rc(call):
 
 def totals(rows, key):
     return tuple(map(sum, zip(*(rc(r) if key == "rc" else r[key] for r in rows), strict=True)))
+
+
+class Original(unittest.TestCase):
+    """The record of original.py, and the table in chapter 25 that comes from it."""
+    def test_record(self):
+        data = read(original.RECORD)
+        self.assertEqual((data["format"], data["cairo"]), (original.FORMAT, replay.TARGET))
+        self.assertIn(original.table(data), (HERE.parents[1] / "docs/spec/25-improvement.md").read_text())
+        for row in data["classes"].values():
+            self.assertTrue(row["accepted"])
+            self.assertEqual(row["open"] > 0, "open_types" in row["premises"])
+            entries = row["entries"].values()
+            # One statement can leave several types open.
+            self.assertTrue(all(0 <= e["open"] <= min(row["open"], sum(e["types"].values())) for e in entries))
+            self.assertEqual("curve_points" in row["premises"], any(e["curve"] for e in entries))
+            self.assertEqual("dictionary_refund" in row["premises"], any(e["squash"] for e in entries))
 
 
 class Reports(unittest.TestCase):

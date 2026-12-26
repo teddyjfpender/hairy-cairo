@@ -528,6 +528,11 @@ impl Assumption {
         Self::fixed(name, "Named by the check for contract classes.")
     }
 
+    /// The number of statements that the premise is about.
+    pub(super) fn counted(self, count: u64) -> Self {
+        Self { count: Some(count), ..self }
+    }
+
     fn fixed(name: &str, text: &str) -> Self {
         Self { name: name.to_owned(), count: None, text: text.to_owned() }
     }

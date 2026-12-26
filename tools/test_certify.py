@@ -15,6 +15,7 @@ patterns such as `forged-*` and the areas that `--list` shows. The gate runs all
 from __future__ import annotations
 
 import argparse
+import collections
 import hashlib
 import itertools
 import json
@@ -2029,9 +2030,14 @@ def against_original(t: Tests, class_file: Path) -> None:
     require(not any("same_network" in p["premises"] for p in unit["proved"] if p["claim"] != OWN), "mixed premises")
     texts = {a["name"]: a["text"] for a in unit["assumptions"]}
     require(all(OWN in texts[name] for name in own[0]["premises"]), f"the texts of the premises: {texts}")
-    total = sum(receipt["types"].values())
-    require(("open_types" in texts) == (total > 0) and f"statements here: {total} (" in texts.get("open_types", "statements here: 0 ("),
-            f"the number of open types: {texts.get('open_types')}")
+    at = {place for place, _ in receipt["places"]}
+    found = [a for a in unit["assumptions"] if a["name"] == "open_types"]
+    require(at and collections.Counter(what for _, what in receipt["places"]) == receipt["types"], "open types and their places")
+    require(len(found) == 1 and found[0]["count"] == len(at) and found[0]["closed"] == 0
+            and sorted(n for place in found[0]["places"] for n in place["statements"]) == sorted(at), f"the places: {found}")
+    require(all(f"{what} {count}x" in texts["open_types"] for what, count in receipt["types"].items()), "open types in the text")
+    reach = [point["open_assumptions"].get("open_types", 0) for point in unit["entry_points"]]
+    require(0 in reach and 0 < max(reach) <= len(at), f"the open types of each entry point: {reach}")
     digests = {"original_sierra_sha256": "original.sierra.json", "original_costs_sha256": "original.costs.json",
                "sierra_sha256": "sierra.json", "costs_sha256": "costs.json", "casm_sha256": "casm.json",
                "certificate_sha256": "cert.json", "signatures_sha256": "signatures.json"}
@@ -2070,11 +2076,11 @@ def against_original(t: Tests, class_file: Path) -> None:
         t.later(refused, f"another type in the {name}", new, old, "OBL-IMPROVE: a type declaration changed")
 
     # Honest answers about other files, and old receipts.
-    def lies(name: str, mode: str) -> None:
+    def lies(name: str, mode: str, reason: str = "does not match") -> None:
         try:
             env = t.tools(HC_CHECK=t.fake(t.args.checker, optimized_casm=mode))
             check = row(t.certify(pair.new, "--original", pair.old, result="error", env=env), "optimized-casm")
-            require(check["status"] == "untrusted answer" and "does not match" in check["reason"], f"{check['status']}: {check['reason']}")
+            require(check["status"] == "untrusted answer" and reason in check["reason"], f"{check['status']}: {check['reason']}")
         except ValueError as e:
             raise ValueError(f"{name}: {e}") from e
 
@@ -2084,6 +2090,14 @@ def against_original(t: Tests, class_file: Path) -> None:
     same = json.dumps(receipt, separators=(",", ":"), sort_keys=True)
     reverse = same.replace(receipt["sierra_sha256"], receipt["original_sierra_sha256"])
     t.later(lies, "a receipt for the original alone", f"print {reverse}")
+    first, second = next((x, y) for x in receipt["places"] for y in receipt["places"] if x[1] == y[1] and x[0] < y[0])
+    for name, change, reason in (
+            ("a hidden place", {"places": receipt["places"][1:]}, "do not agree with their places"),
+            ("no open types", {"types": {}}, "do not agree with their places"),
+            ("a place twice", {"places": [second if x == first else x for x in receipt["places"]]}, "an open type twice"),
+            ("a place outside the program", {"places": [[10**6, what] for _, what in receipt["places"]]}, "without a statement"),
+            ("no places", {"places": None}, "no list of premises")):
+        t.later(lies, name, f"print {json.dumps(receipt | change, separators=(',', ':'), sort_keys=True)}", reason)
     # The same change of a price in both tables keeps the comparison, but the CASM charges the old price.
     dear = [pair.folder / f"dear.{name}" for name in ("original.costs.json", "costs.json")]
     for path in dear:

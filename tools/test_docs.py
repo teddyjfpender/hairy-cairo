@@ -44,6 +44,7 @@ from _common import REPO, UPSTREAM_VERSION  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
 
 RECORD = REPO / "conformance/certify-coverage.json"
+ORIGINAL = REPO / "bench/contracts/original.json"
 README_LINES = 120
 GUIDE = ["README.md", "docs/certify.md", *sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/guide").glob("*.md"))]
 REFERENCE = sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/reference").glob("*.md"))
@@ -184,8 +185,20 @@ def table() -> str:
     note += (" With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the"
              f" source: {good[0]} of {len(big)} test programs with gas are certified, and {good[1]} of {len(small)} small"
              f" programs, of which our own front end compiles {sum(row['native'] is None for row in small)}.")
-    out += ["", note]
+    out += ["", f"{note} {compared()}"]
     return "\n".join(out)
+
+
+def compared() -> str:
+    """Optimized contracts against their originals, from the record of bench/contracts/original.py."""
+    rows = json.loads(ORIGINAL.read_text())["classes"].values()
+    entries = [entry for row in rows if row["accepted"] for entry in row["entries"].values()]
+    examples = sum(row["example"] for row in rows)
+    return (f"`hc certify NEW --original OLD` compares an optimized contract with the original. {sum(r['accepted'] for r in rows)}"
+            f" of {len(rows)} classes have the claim `optimized-to-original`: {len(rows) - examples} public ones and"
+            f" {examples} examples, with {len(entries)} entry points. All of them need"
+            f" [assumptions about Starknet and the caller](docs/assumptions.md#original)."
+            f" {sum(not entry['types'] for entry in entries)} need no assumption about types inside the contract.")
 
 
 def coverage(write: bool) -> None:
@@ -199,8 +212,8 @@ def coverage(write: bool) -> None:
             parts[2] = table()
             (REPO / "README.md").write_text("".join(parts), encoding="utf-8")
         else:
-            fail("README.md", "the coverage table is not the one that conformance/certify-coverage.json gives. "
-                 "Run tools/test_docs.py --write")
+            fail("README.md", "the coverage table is not the one that conformance/certify-coverage.json and "
+                 "bench/contracts/original.json give. Run tools/test_docs.py --write")
     if len(text.splitlines()) > README_LINES:
         fail("README.md", f"{len(text.splitlines())} lines, the limit is {README_LINES}")
     for page in USER_PAGES:

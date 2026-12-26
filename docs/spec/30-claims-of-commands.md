@@ -480,6 +480,13 @@ The result, the steps and the gas are measured: they come from one run in the of
 | `… has Sierra … from Cairo …. The network compiles a class before Sierra ….… with other settings than the ones that are checked here`, `--report cannot be a file in the bundle …`, `the comparison of gas needs --entry-costs with the price of each entry point`, `has no checker of its own, so it cannot be used with --allow-dearer`, `unknown rule …, expected none or some of …`, `none excludes other rules`, `nothing new`, `their order differs`, `… … differs`, `o2-casm/v0 cannot represent`, `verify` | - | Parts of error messages, and the name of the command in them | - |
 | `sierra-casm-complete`, `u128_mul_guarantee_verify`, `u128_guarantee_mul`, `u128_safe_divmod`, `u256_safe_divmod`, `limit` | - | The names of a mode of `hc-check`, of operations, and of a field that `hc-hs` writes for a loop. They are not printed. | - |
 
+None of these texts is about the CASM of the new program. That is the claim `optimized-to-original` of
+`hc certify NEW --original OLD`. Its basis is `proved`, by `HairyCairoChecker.Improve.Optimized.Valid.sound` through
+`hc-check optimized-casm`, under [assumptions of its own](../assumptions.md#original). In its report, the number behind `open_types`
+under an entry point is counted from the calls in the Sierra program, and no theorem covers it. [Chapter
+25](25-improvement.md#entry-points) has the count for real classes, and [what is missing for a deployed
+contract](25-improvement.md#what-is-missing-for-a-deployed-contract).
+
 ## Fields without a claim
 
 These fields name things, or stand around the fields of the tables. `basis` has a word or a sentence from the tables, and
