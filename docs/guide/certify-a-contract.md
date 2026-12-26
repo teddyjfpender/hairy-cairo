@@ -6,7 +6,8 @@ writes for each contract. This page builds a small counter contract and checks i
 What you get: a proof that the compiled code follows the Sierra that `hc` reads from the class. For many entry points
 you can also ask for a proof about each call that ends, with the calldata, the system calls, the gas and the result. It
 does not say that a call ends, and it takes the replies of Starknet as given. You trust `hc` for the reading. A second
-program reads the class too, and a difference is an error. What you do not get: a proof about the Cairo source of the contract, about a whole transaction, or that the contract is safe to deploy.
+program reads the class too, and a difference is an error. What you do not get: a proof about the Cairo source
+of the contract, about a whole transaction, or that the contract is safe to deploy.
 
 See [metered call evidence](../spec/metered-calls.md) for the required whole-class check, exact scope and replay commands.
 
