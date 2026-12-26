@@ -6,7 +6,7 @@ with both backends. tools/check_contract_class.lean then runs `Starknet.certify`
 the class and refuse every changed one. It also replays finished runs of the testing host of
 cairo-lang-runner 2.22.0, so that the premises of the theorem are met at frames with gas.
 
-With `--class` the tool prints what `hc-check contract-class` says about each entry point of contract class
+With `--class` the tool prints what `hc-check finished-calls` says about each entry point of contract class
 artifacts instead. A refusal is then a result and not an error. `--scenario` also replays finished runs of a class, and says
 for which entry points a run was shown. `--erc20` does this for the pinned OpenZeppelin ERC20 class and
 compares with conformance/contract-class/erc20.json: which entry points are accepted, why the others
@@ -283,14 +283,14 @@ def token(args, work):
 
 
 def survey(jobs):
-    """What `hc-check contract-class` says about every entry point of each class, in the order of the jobs."""
+    """What `hc-check finished-calls` says about every entry point of each class, in the order of the jobs."""
     def one(job):
         files = [job[k] for k in ("sierra", "casm", "cert", "costs")]
         with tempfile.TemporaryDirectory() as folder:
             entries = put(Path(folder) / "entries.json", {k: job[k] for k in ("external", "constructor")})
-            done = subprocess.run([os.environ["HC_CHECK"], "contract-class", *files, entries, "--json"],
+            done = subprocess.run([os.environ["HC_CHECK"], "finished-calls", *files, entries, "--json"],
                                   text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        require(done.returncode in (0, 1) and not done.stderr, f"hc-check contract-class failed: {done.stderr[-800:]}")
+        require(done.returncode in (0, 1) and not done.stderr, f"hc-check finished-calls failed: {done.stderr[-800:]}")
         answer = json.loads(done.stdout)
         require((answer["result"] == "accepted") == (done.returncode == 0), "the exit code does not fit the answer")
         if not answer["entries"]:
