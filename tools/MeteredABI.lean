@@ -122,6 +122,28 @@ theorem silent {s : World} {caller owner : Nat} (ok : accepts table q e r w = tr
   have next := portable closed empty caller owner s valid
   exact Bool.and_eq_true_iff.mpr ⟨header,(Bool.and_eq_true_iff.mp next).2⟩
 
+
+namespace Controls
+private def selected : Entry := ⟨.external,3,0,[.pedersen,.rc]⟩
+private def parameters := [scalarType "Pedersen",scalarType "RangeCheck",
+  scalarType "GasBuiltin",scalarType "System"]
+private def good : Signature := ⟨parameters ++ [calldata],parameters ++ [panicResult]⟩
+
+-- Identity, child count and argument order are semantic, even when
+-- removing these checks leaves the number of VM stack words unchanged.
+example : validate [(selected,good)] = true := by decide
+example : validate [(selected,good),(selected,good)] = false := by decide
+example : validate [({selected with ports := [.rc,.pedersen]},good)] = false := by decide
+example : validate [(selected,{good with parameters := parameters ++ [arrayFelt]})] = false := by
+  decide
+example : validate [(selected,{good with returns := parameters ++
+    [⟨"Enum",[],2⟩ :: panicResult.drop 1]})] = false := by decide
+example : validate [(selected,{good with returns := parameters ++
+    [panicResult.take 1 ++ [⟨"Struct",tuple,2⟩] ++ panicResult.drop 2]})] = false := by decide
+example : validate [(selected,{good with returns := parameters ++ [calldata]})] = false := by
+  decide
+end Controls
+
 #print axioms signature
 #print axioms typed_outcome
 #print axioms progress

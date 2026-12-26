@@ -32,7 +32,9 @@ the wrong result at the edge of the field, as in [#74](https://github.com/teddyj
 
 ## Consequences
 
-The typed and outcome refusals remain visible. The application law and the trace checks can
+The VM's typed wrapper statement checks nominal type trees, validated builtin ports
+and the observed success or panic payload. The separate compiler checks must still
+relate each body to its Sierra semantics. Their typed and outcome refusals remain visible. The application law and the trace checks can
 be used separately. The unproved step is to construct a preservation and progress proof for
 each wrapper and its host from the bound class pair. No test, layout match or accepted
 external adapter substitutes for this step. See the [replay guide](../spec/metered-calls.md).

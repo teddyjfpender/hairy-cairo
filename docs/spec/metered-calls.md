@@ -52,7 +52,9 @@ reported refusal passes this regression test. The last command requires typed, o
 whole-class acceptance on every class. **It should fail today.** Even a green result would
 leave the separate source, deployment and application obligations.
 
-The middle command needs the pinned Scarb archive and executable from `make setup` and the external VM checkout with the pinned packages, upstream
+The middle command consumes [Cairo VM Lean #235](https://github.com/starknet-innovation/cairo-vm-lean/pull/235).
+Use its branch `task/CVM-219` and the exact source closure specified below.
+It needs the pinned Scarb archive and executable from `make setup` and the external VM checkout with the pinned packages, upstream
 formal proofs and Lean toolchain prepared as for `make test-cairo-vm-lean`. It rebuilds
 the selected dependency closure and the shared ABI and journal modules into a temporary
 directory using the VM's own toolchain. The VM source pin in
@@ -172,8 +174,9 @@ and an event costs 1,000 under this test schedule. The payment example also uses
 `GetExecutionInfo` at cost 1,000. Only the caller, contract address and selector
 are supplied by the Lean host. The wrapper may redeposit gas.
 
-Every selector gets a call with 32 zero words and a budget of 10,000. This exercises a
-failure path only. There are also two minimal calls and ten counter calls. After
+Every selector gets two calls with 32 zero words, at budgets of 10,000 and 2^40.
+All 232 calls panic. These are dispatch and refusal probes. The second budget
+allows the CPU to reach loads that would otherwise be dormant. There are also two minimal calls and ten counter calls. After
 `constructor(7,42)` the counter reads 7. Increasing it by 5 must read the same cell, write
 12 and emit the event with data 5. Overflow, missing input, an out-of-range u128 and
 an exhausted budget must panic. The next reads must still return 12. The comparison
@@ -181,11 +184,39 @@ checks the status, every result word, ordered attempted effects, remaining gas, 
 and range checks. It also checks independently specified results and panic messages.
 Unexpected effects, mismatches and missing cases fail the run.
 
+## Cost and signature controls
+
+The testing runner uses the seven prices 4,050, 583, 4,085, 491, 230, 604 and 3,334,
+in Sierra token offset order. The VM binds the footer and the full cost segment to
+the selected image. The comparison also rechecks the original trace with an actually
+read price zeroed and checks that assigning an eighth cell fails.
+
+| Original wrapper | Arguments | Last out-of-gas budget | First budget past the check | Result at threshold and one higher |
+| --- | --- | ---: | ---: | --- |
+| Circuit | Empty | 25,573 | 25,574 | Success, 0 then 1 gas |
+| Circuit | One word | — | 25,574 | Input too long, 0 then 1 gas |
+| Maximal entry point | 32 zero words | 87,154 | 87,155 | Invalid input, 0 then 1 gas |
+
+The nine boundary calls bring the original-class total to 253 calls and 8,549
+instructions. The allowance pair and vault add 27 outer calls and four children,
+for 284 frames and 11,530 instructions overall. The separate user case is excluded.
+The empty registry rejects a library lookup with `CLASS_HASH_NOT_DECLARED`.
+It does not supply a library implementation.
+
+[MeteredABI](../../tools/MeteredABI.lean) matches the ordered implicit arguments,
+the nominal span including its snapshot and the exact success and panic type trees.
+The reader supplies the trees, dispatch table and system-site projection.
+A frame can pass only if its compiled table agrees with that typed dispatch and the
+VM checks the same image, calldata, recorded effects, return cells and builtin stops.
+The testing runner and the protocol cost schedule have separate scopes.
+
 ## Theorems and obligations
 
 | Evidence | Exactly what follows | Remaining premise or exclusion |
 | --- | --- | --- |
 | [CallABI.decode_iff](../../spec/HairyCairoSpec/Host/CallABI.lean) | The tag is 0 or 1. A bounded, single-segment span contains precisely the reported words. | Matching a specific Sierra type to this ABI is a separate proof. |
+| [MeteredABI.typed_outcome](../../tools/MeteredABI.lean) | Each accepted frame has the expected wrapper signature and a VM execution with exact calldata, builtin validation, typed output and settlement. | This checks a supplied signature and execution. Proving each Sierra body refines the class and terminates on every allowed input is separate. |
+| [MeteredABI.progress and silent](../../tools/MeteredABI.lean) | A local decreasing execution invariant gives a checked call. A silent witness works for every admitted context and prestate at fixed gas and input. | A per-program proof must supply the invariant, including host exits. |
 | [ClassRun.accepted](../../tools/contract_vm.lean) | A successful extended check has a Cairo VM Lean accepted store containing the exact tag, pointers, payload, remaining gas and journal. | This is conditional on the chosen VM statement, initial state and frame. The driver supplies them. |
 | [CallJournal.readback and rollback](../../spec/HairyCairoSpec/Host/CallJournal.lean) | The specified read, increment, write and publication give the new value, exact event and unchanged other cells. A panic preserves the original state. | The counter must produce that journal. The probes establish individual examples only. |
 | [CallJournal.nested_rollback and nested_commit](../../spec/HairyCairoSpec/Host/CallJournal.lean) | Failure of either frame preserves child storage and publications. Success of both commits exactly the replayed child journal. | Separate owners, no reentry. The driver must dispatch correctly and bind both frames. |
@@ -194,12 +225,14 @@ Unexpected effects, mismatches and missing cases fail the run.
 | [Issuance.verified](../../spec/HairyCairoSpec/Host/Issuance.lean) | The executable ledger maintains bounded supply over arbitrary finite histories, accounts for mint and burn, enforces allowance and rolls back faults. | This is an abstract token. The [broken spender](../../tools/check_contract_laws.lean) is a second executable ledger and is rejected by the property. |
 
 The local differential profile caps execution at 4,096 instructions and return spans at 4,096
-words. Only the range-check builtin can be used. Other builtin pointers must pass
-through unchanged without memory accesses. Supported hints are segment allocation,
-integer comparison, split, division with remainder and the listed system calls.
+words. Cairo VM Lean provides bindings for range check, Pedersen, bitwise, EC operation,
+Poseidon, range check 96, add mod, mul mod and segment arena. These validate the used
+cells and stop pointers under their respective builtin contracts. A binding alone does
+not make every hint executable. Supported hints include segment allocation, integer
+comparison, split, division with remainder, circuit evaluation and the listed system calls.
 The runner refuses other operations. No deployment or protocol version is attested.
 These runs do not check a Blockifier transaction, fees, nonces, general nested calls,
-library calls, class replacement, callbacks, or L1 message delivery. The optional SDK checks above have separate scope. The source and
+successful library calls, class replacement, callbacks, or L1 message delivery. The optional SDK checks above have separate scope. The source and
 dependency chain, universal execution and resource bounds, and a binding of an
 OpenZeppelin token or multi-contract application to its named law remain open.
 
