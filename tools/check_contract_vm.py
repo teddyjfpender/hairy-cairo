@@ -20,13 +20,17 @@ from check_class_binding import REPO, Rejected, abi_selectors, decode, fixture_r
 from contract_coverage import COUNTS, PAIRS, pair, table  # noqa: E402
 from lean_execution import prepare  # noqa: E402
 
-ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Trace.Soundness", "CairoVM.Builtins.RangeCheck")
-VM_PIN = "4809eaf304c78b0c96dd155d9dc1192a923bb2239a37240d6959decb16167a50"
+ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Contracts.MeteredProgress", "CairoVM.Builtins.Modulo.Fill")
+VM_PIN = "483f5b34c1a8917ded41c73527ed3b380ad6b5b6126f6d4f18a85160fc3f098b"
 BRIDGE = Path(__file__).with_name("contract_vm.lean")
 RECORD = REPO / "conformance/contract-vm.json"
 MINIMAL = "minimal_contract__minimal_contract"
 COUNTER = "new_syntax_test_contract__counter_contract"
+CIRCUIT = "circuit_contract__circuit_contract"
+MAXIMAL = "max_entrypoint__max_entrypoint_contract"
 GAS = 1 << 40
+# Independently bracketed by the linked Cairo 2.22.0 testing runner.
+THRESHOLDS = {"circuit_builtins": (25574, {4, 5}), "maximal": (87155, set(range(7)))}
 
 
 def request(name, args=(), expected=(), gas=GAS):
@@ -38,7 +42,15 @@ def request(name, args=(), expected=(), gas=GAS):
     return item
 
 
+def boundaries(name, calldata):
+    threshold, _ = THRESHOLDS[name]
+    return [request(name, calldata, None if calldata or gas < threshold else [], gas)
+            for gas in (threshold - 1, threshold, threshold + 1)]
+
+
 PLANS = {
+    CIRCUIT: boundaries("circuit_builtins", [1]) + boundaries("circuit_builtins", []),
+    MAXIMAL: boundaries("maximal", [0]*32),
     MINIMAL: [request("empty"), request("empty", [1], None)],
     COUNTER: [
         request("constructor", [7, 42]), request("get_counter", expected=[7]),
@@ -58,7 +70,42 @@ def normalise(item):
     return item
 
 
-def plan(casm, selectors, calls):
+def signatures(cls, inputs):
+    """Preserve the exact Sierra generic names, nominal IDs and type argument order."""
+    sierra = decode((inputs / "input.sierra.json").read_bytes())
+    decls = {t["id"]["id"]: t["long_id"] for t in sierra["type_declarations"]}
+    require(len(decls) == len(sierra["type_declarations"]), "duplicate type ID")
+    costs = decode((inputs / "input.entries.json").read_bytes())
+
+    def tree(t, depth=12):
+        require(depth > 0, "cyclic or excessively deep wrapper type")
+        d = decls[t["id"]]
+        args = d["generic_args"]
+        identity = []
+        if args and set(args[0]) == {"UserType"}:
+            identity = args[0]["UserType"]["id"]
+            require(identity, "missing user type ID")
+            args = args[1:]
+        require(all(set(a) == {"Type"} for a in args), "unsupported wrapper type argument")
+        tokens = [{"generic": d["generic_id"], "identity": identity, "children": len(args)}]
+        for arg in args:
+            tokens.extend(tree(arg["Type"], depth-1))
+        return tokens
+
+    result = {}
+    for kind, rows in cls["entry_points_by_type"].items():
+        for row in rows:
+            f = sierra["funcs"][row["function_idx"]]
+            params = f["signature"]["param_types"]
+            returns = f["signature"]["ret_types"]
+            require([p["ty"] for p in f["params"]] == params and params[:-1] == returns[:-1],
+                    "inconsistent wrapper parameters or implicit outputs")
+            require(costs.get(str(f["entry_point"])) == 10000, "unexpected wrapper precharge")
+            result[kind, row["selector"]] = dict(parameters=list(map(tree, params)), returns=list(map(tree, returns)))
+    return result
+
+
+def plan(casm, selectors, calls, source, inputs):
     hints = []
     for pc, items in casm["hints"]:
         for item in items:
@@ -72,16 +119,21 @@ def plan(casm, selectors, calls):
                 else:
                     args = {"base": op["Deref"], "add": "0"}
             hints.append([pc, {"kind": kind, **args}])
-    methods = {}
+    methods, dispatch = {}, []
+    layouts = signatures(source, inputs)
+    require(layouts.keys() == selectors.keys(), "Sierra and ABI selector mismatch")
     for kind, rows in casm["entry_points_by_type"].items():
         for entry in rows:
             name = selectors[kind, entry["selector"]]
             require(name not in methods, "duplicate entry")
             methods[name] = {k: entry[k] for k in ("offset", "builtins")}
+            methods[name]["kind"] = kind
             methods[name]["selector"] = str(int(entry["selector"], 16))
+            dispatch.append(dict(methods[name], signature=layouts[kind, entry["selector"]]))
     require({q["name"] for q in calls} == methods.keys(), "missing entry in VM plan")
     return {"words": [str(int(w, 16)) for w in casm["bytecode"]], "hints": hints,
-            "calls": [dict(row, controls=i == 0, **methods[row["name"]]) for i, row in enumerate(calls)]}
+            "dispatch": dispatch,
+            "calls": [dict(row, controls=True, **methods[row["name"]]) for row in calls]}
 
 
 def text_word(text):
@@ -103,7 +155,18 @@ def compare(calls, reference, replay, *, fixture_rules=True):
         same(vm["range_check"], rust["builtins"].get("range_check_builtin", 0), f"{where} range checks")
         if not fixture_rules:
             continue
-        if q.get("status") == "panic" and q["name"] == "increase_counter":
+        if q["name"] in THRESHOLDS and q["gas"] not in (10000, GAS):
+            bound, slots = THRESHOLDS[q["name"]]
+            same(sorted(set(vm["cost_loads"])), sorted(slots), f"{where} wrong price slots")
+            before = q["gas"] < bound
+            expected = ([text_word("Out of gas")] if before else
+                        [text_word("Input too long for arguments")] if q["calldata"] else [])
+            same(vm["values"], expected, f"{where} boundary payload")
+            same(vm["gas_counter"], q["gas"] - (10000 if before else bound), f"{where} gas threshold")
+        if q["name"] in ("decrease_counter", "get_counter", "increase_counter") and any(
+                x[0] == "LibraryCall" for x in rust["effects"]):
+            same(vm["values"], [text_word("CLASS_HASH_NOT_DECLARED")], f"{where} library refusal")
+        if q.get("status") == "panic" and q["name"] == "increase_counter" and len(q["calldata"]) < 2:
             reason = ("Out of gas" if q["gas"] == 10000 else
                       "u128_add Overflow" if q["calldata"] == [str(2**128-1)] else
                       "Failed to deserialize param #1")
@@ -122,7 +185,7 @@ def compare(calls, reference, replay, *, fixture_rules=True):
 
 
 def cases(args, root, work):
-    """Probe every entry with zero gas after precharge. Also run success and failure sequences."""
+    """Probe each entry at two budgets. Also run boundary cases and stateful histories."""
     pins = decode(PAIRS.read_bytes())[UPSTREAM_VERSION]
     count = 0
     for name, pin in sorted(pins.items()):
@@ -139,13 +202,18 @@ def cases(args, root, work):
         # Python hints are a historical rendering. Neither interpreter runs them.
         require(decode(stock.read_bytes()) == {k: v for k, v in code.items() if k != "pythonic_hints"},
                 f"{name} disagrees with the pinned runner image")
-        probes = [request(method, [0]*32, None, 10000) for method in sorted(selectors.values())]
+        probes = [request(method, [0]*32, None, budget)
+                  for budget in (10000, GAS) for method in sorted(selectors.values())]
         count += len(probes)
         calls = PLANS.get(name, []) + probes
         local = directory / "plan.json"
-        local.write_text(json.dumps(plan(code, selectors, calls)))
+        entry = plan(code, selectors, calls, source, inputs)
+        if name in (CIRCUIT, MAXIMAL):
+            for row in entry["calls"][:len(PLANS[name])]:
+                row["prices"] = True
+        local.write_text(json.dumps(entry))
         yield name, calls, local, original, inputs, stock
-    require((len(pins), count) == COUNTS, "changed VM denominator")
+    require((len(pins), count) == (COUNTS[0], 2*COUNTS[1]), "changed VM denominator")
 
 
 def allowance_cases(args, work):
@@ -154,7 +222,9 @@ def allowance_cases(args, work):
         require(table(source).keys() == table(code).keys(), "mismatched Scarb dispatch")
         methods = abi_selectors(args.oracle, directory, source["abi"])
         calls = allowance_scenario.scenario(request)
-        entry = plan(code, methods, calls)
+        inputs, stock = directory / "decoded", directory / "stock.json"
+        run(args.oracle, "class-inputs", original, "-o", inputs)
+        entry = plan(code, methods, calls, source, inputs)
         layout = allowance_scenario.layout(args.oracle, directory)
         for call in entry["calls"]:
             call["controls"] = True
@@ -162,8 +232,6 @@ def allowance_cases(args, work):
                 call["spending"] = layout
         local = directory / "plan.json"
         local.write_text(json.dumps(entry))
-        inputs, stock = directory / "decoded", directory / "stock.json"
-        run(args.oracle, "class-inputs", original, "-o", inputs)
         run(args.oracle, "class-casm", original, "-o", stock)
         same(code, decode(stock.read_bytes()), "Scarb supplied a different compiled class")
         yield name, calls, local, original, inputs, image
@@ -202,12 +270,16 @@ def evidence(jobs, lines, get_rust):
         if name == COUNTER:
             negative(calls, rust, vm)
         methods = {q["name"]: q for q in decode(local.read_bytes())["calls"]}
+        for budget in (10000, GAS):
+            group = [q["name"] for q in calls[len(PLANS.get(name, [])):] if q["gas"] == budget]
+            require(sorted(group) == sorted(methods), f"{name} missing or duplicate selector at {budget}")
         rows = [dict(obs, name=q["name"], gas=q["gas"], calldata=q["calldata"],
+                     kind=methods[q["name"]]["kind"], selector=methods[q["name"]]["selector"],
                      offset=methods[q["name"]]["offset"]) for q, obs in zip(calls, vm, strict=True)]
         record[name] = {"class_sha256": sha256_file(original), "observations": rows}
         print(f"{name} — {len(vm)} matched calls, {sum(r['steps'] for r in vm)} checked class instructions")
     probes = sum(len(d["observations"]) for d in record.values()) - sum(map(len, PLANS.values()))
-    require((len(record), probes) == COUNTS, "missing differential calls")
+    require((len(record), probes) == (COUNTS[0], 2*COUNTS[1]), "missing differential calls")
     return {"format": "hc-metered-call-tests/v1", "vm_source_sha256": VM_PIN,
             "cairo": UPSTREAM_VERSION, "class_pins_sha256": sha256_file(PAIRS), "classes": record}
 
@@ -237,6 +309,9 @@ def exercise(args, root, work, lean, env):
 
 
 def build_abi(lean, env, work):
+    subprocess.run([lean, "-DwarningAsError=true", "-DautoImplicit=false", "-o",
+                    work / "MeteredABI.olean", "MeteredABI.lean"], cwd=BRIDGE.parent,
+                   env=env, check=True, timeout=300, stdout=sys.stderr)
     for module in ("CallABI", "CallJournal", "Spending"):
         src = Path(f"HairyCairoSpec/Host/{module}.lean")
         target = work / src.with_suffix(".olean")

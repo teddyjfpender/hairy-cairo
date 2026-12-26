@@ -63,7 +63,7 @@ def setup(oracle, directory, source, image, calls):
     run(oracle, "class-casm", source, "-o", stock)
     same(decode(stock.read_bytes()), {k: v for k, v in second.items() if k != "pythonic_hints"},
          "compiled class differs from metered compiler output")
-    entry = plan(second, names, calls)
+    entry = plan(second, names, calls, first, inputs)
     local = directory / "plan.json"
     local.write_text(json.dumps(entry))
     return local, source, inputs, stock
