@@ -254,6 +254,9 @@ impl Session<'_> {
         let paired = names::check(self);
         let mut sources = self.sources(&backend);
         sources.push(adapters::source_sierra(self));
+        if self.required.contains(&Claim::SourceToSierraTransfer) {
+            sources.push(adapters::source_sierra_transfer(self));
+        }
         sources.push(adapters::source_casm(self));
         let bound: Vec<Check> =
             sources.into_iter().map(|row| names::bound(self.unit, &paired, row)).collect();
@@ -694,7 +697,7 @@ impl Session<'_> {
 
 /// Copy the names of theorems from a receipt. `hc` does not depend on the modules of the checker, so
 /// it shows these names and does not compare them. The format and the other fields fix the claim.
-fn named(verdict: &Value, keys: &[&str], mut fields: Value) -> Result<Value> {
+pub(super) fn named(verdict: &Value, keys: &[&str], mut fields: Value) -> Result<Value> {
     for key in keys {
         let name = verdict[key].as_str().unwrap_or_default();
         ensure!(

@@ -1,6 +1,6 @@
 //! Checks with receipts in a format of their own.
 //!
-//! `source-sierra` and `source-casm` are commands of `hc-check` that read the Cairo source. The
+//! The source commands of `hc-check` read the Cairo source and Sierra together. The
 //! check for contract classes is a separate program that this repository does not have yet: the
 //! file named by `HC_CLASS_CHECK`, or `hc-class-check` next to `hc`. A `.py` file runs with
 //! `python3 -I`.
@@ -53,6 +53,42 @@ pub(super) fn source_sierra(session: &mut Session<'_>) -> Check {
     finish(unit, check, &mut command, &digests, TO_SIERRA)
 }
 
+/// This one theorem has a fixed function table, outcome policy and two exact payloads.
+/// Reconstruct the whole receipt, including the two byte identities, before granting it.
+pub(super) fn source_sierra_transfer(session: &Session<'_>) -> Check {
+    let check = Check::new("source-sierra-transfer", claims::TRANSFER.claims);
+    if session.unit.metered {
+        return check.says(Status::NotApplicable, "this u128 transfer check requires --no-gas");
+    }
+    if let Some((status, why)) = blocked(session, check.id) {
+        return check.says(status, why);
+    }
+    let unit = &*session.unit;
+    let mut command = session.checker.run(check.id);
+    command.arg(unit.path(SOURCE)).arg(unit.path(SIERRA)).arg("--no-gas");
+    let digests = json!({
+        "source_sha256": unit.digest(SOURCE), "sierra_sha256": unit.digest(SIERRA),
+    });
+    let answer = answer(&mut command, &digests);
+    check.judge(unit, answer, |verdict| {
+        ensure!(
+            verdict["claim"]
+                .as_str()
+                .is_some_and(|name| name.ends_with(".V1.SourceSierra.Transfer.Exact")),
+            "the answer names a different source theorem"
+        );
+        let mut expected = json!({
+            "result": "accepted", "table": [[0, 0]], "policy": claims::TRANSFER.strength,
+            "runs": "a recorded run exists for every input and all recorded returns agree",
+            "debit_first": true,
+            "debit_panic": [BigUint::from_bytes_be(b"u128_sub Overflow").to_string()],
+            "credit_panic": [BigUint::from_bytes_be(b"u128_add Overflow").to_string()],
+        });
+        merge(&mut expected, digests);
+        Ok((claims::TRANSFER, super::checks::named(verdict, &["claim"], expected)?))
+    })
+}
+
 pub(super) fn source_casm(session: &mut Session<'_>) -> Check {
     let check = Check::new("source-casm", claims::SOURCE_CASM);
     if let Some((status, why)) = blocked(session, check.id) {
@@ -101,7 +137,11 @@ fn finish(
     digests: &Value,
     rows: &[Row],
 ) -> Check {
-    let answer = match process::output(command.arg("--json")) {
+    check.judge(unit, answer(command, digests), |verdict| bind(unit, verdict, digests, rows))
+}
+
+fn answer(command: &mut Command, digests: &Value) -> Answer {
+    match process::output(command.arg("--json")) {
         Ok(output) if output.status.code() == Some(1) && !output.stdout.is_empty() => {
             match refused(&output.stdout, &output.stderr, digests) {
                 Ok(reason) => Answer::Refused(reason),
@@ -110,8 +150,7 @@ fn finish(
         }
         Ok(output) => read(output),
         Err(e) => Answer::Failed(e.to_string()),
-    };
-    check.judge(unit, answer, |verdict| bind(unit, verdict, digests, rows))
+    }
 }
 
 fn refused(stdout: &[u8], stderr: &[u8], digests: &Value) -> Result<String> {

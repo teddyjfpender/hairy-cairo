@@ -456,7 +456,8 @@ def capabilities(t: Tests) -> None:
     require(result["cairo"] == [UPSTREAM_VERSION] and result["error_format"] == "hc-error/v1", "targets")
     require(result["certify"]["format"] == "hc-certify/v1", "certificate format")
     require("certify.casm" in result["certify"]["capabilities"], "compiled class comparison")
-    require({"typed", "source-to-sierra", "sierra-to-casm"} <= set(result["certify"]["claims"]), "claims")
+    require({"typed", "source-to-sierra", "source-to-sierra-transfer", "sierra-to-casm"}
+            <= set(result["certify"]["claims"]), "claims")
     text = subprocess.check_output([t.args.hc, "version"], text=True)
     require(f"commit {result['commit'] or 'unknown'}" in text, "version without known revision")
 
@@ -505,6 +506,94 @@ def public_function(t: Tests) -> None:
         digests.append((digest, unit["sha256"]["casm.json"]))
     require(len({d for d, _ in digests}) == 3, "erased visibility")
     require(digests[1][1] != digests[2][1], "changed body kept the old code")
+
+
+def transfer(t: Tests) -> None:
+    """A recorded transfer proof has its own check. Its substitutions must never authorize it."""
+    path = t.work / TRANSFER
+    claim, name = "source-to-sierra-transfer", "source-sierra-transfer"
+    kept = t.work / "checked-transfer"
+    ordinary = t.certify(path, "--no-gas", result="certified")
+    require(not any(c["id"] == name for c in ordinary["units"][0]["checks"]), "transfer was not opt-in")
+    flags = ["--no-gas", "--reject-external", "--require", claim]
+    result = t.certify(path, *flags, "-o", kept, result="certified")
+    require(set(result["claims"]) == set(ordinary["claims"]) | {claim}, "changed ordinary results")
+    for check in ("source-sierra", "source-casm", "sierra-casm-outcomes"):
+        require(row(result, check) == row(ordinary, check), f"unexpected change to {check}")
+    require(row(result, "source-sierra")["receipt"]["policy"] == "panic-results"
+            and row(result, "sierra-casm-outcomes")["receipt"]["panic_contents"] == "not-modeled",
+            "incorrect strengthening")
+    source, sierra = kept / "program.cairo", kept / "sierra.json"
+    receipt = row(result, name)["receipt"]
+    debit = [str(int.from_bytes(b"u128_sub Overflow", "big"))]
+    credit = [str(int.from_bytes(b"u128_add Overflow", "big"))]
+    require(receipt["policy"] == "recorded-transfer-words" and receipt["table"] == [[0, 0]]
+            and receipt["debit_first"] is True and receipt["debit_panic"] == debit
+            and receipt["credit_panic"] == credit and receipt["claim"] == PREFIX + "Transfer.Exact",
+            "wrong transfer receipt")
+    require(receipt["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+            and receipt["sierra_sha256"] == hashlib.sha256(sierra.read_bytes()).hexdigest(),
+            "transfer receipt identifies other files")
+    proved = [p for p in result["units"][0]["proved"] if p["claim"] == claim]
+    require(len(proved) == 1 and proved[0]["functions"] == ["send128::send128::main"]
+            and proved[0]["premises"] == [] and proved[0]["checked_by"] == name,
+            "wrong entry or placement requirement")
+
+    # The same four cases as Transfer.Exact.examples. The official VM is a differential check only.
+    limit = 2**128 - 1
+    for args, status, output in [((9, 7, 3), "success", ["6", "10"]), ((2, 7, 3), "panic", debit),
+                                 ((1, limit, 1), "panic", credit), ((0, limit, 1), "panic", debit)]:
+        params = [part for arg in args for part in ["--arg", str(arg)]]
+        run = json.loads(subprocess.check_output([t.args.oracle, "run", sierra, "--no-gas", *params]))
+        require((run["status"], run["values"]) == (status, output), f"upstream disagrees on {args}")
+
+    def replay(src, image, accept=False):
+        done = subprocess.run([t.args.checker, name, src, image, "--no-gas", "--json"], capture_output=True)
+        if accept:
+            require(done.returncode == 0 and json.loads(done.stdout) == receipt, "cannot replay receipt")
+        else:
+            require(done.returncode == 1 and json.loads(done.stdout)["result"] == "refused",
+                    f"accepted a substitution of {src} or {image}")
+
+    replay(source, sierra, True)
+
+    # Also check the pinned Scarb 2.22.0 package of issue 96, including its exact compiler output.
+    project = t.work / "transfer-project"
+    program(project, "Scarb.toml", PACKAGE.format("send128").replace(
+        "sierra = true", "\n[cairo]\nenable-gas = false"))
+    program(project, "src/lib.cairo", path.read_text())
+    stock = t.certify(project, *flags, result="certified", env=t.tools(HC_SCARB=str(scarb_program(UPSTREAM_VERSION))))
+    bound = row(stock, name)["receipt"]
+    require(bound["source_sha256"] == receipt["source_sha256"] and bound["sierra_sha256"] ==
+            "3eee9f8ce11e04d48f65ddeaf8463f09daf63bf2cc67e8e3ae3ff351066c6ac7",
+            "different Scarb transfer program")
+
+    reverse = program(t.work, "reversed.cairo", path.read_text().replace(
+        "(payer - amount, payee + amount)", "let next = payee + amount; (payer - amount, next)"))
+    replay(reverse, sierra)
+    reversed_pair = t.certify(reverse, *flags, result="not-certified")
+    require("source-to-sierra" in reversed_pair["claims"] and claim not in reversed_pair["claims"],
+            "a checked credit-first program should retain only the ordinary source-to-Sierra claim")
+    metered = t.certify(path, "--require", claim, result="not-certified")
+    require(row(metered, name)["status"] == "not applicable", "accepted a metered transfer")
+    for change in ("debit", "credit", "swap", "operand", "entry", "name", "version"):
+        image = json.loads(sierra.read_bytes())
+        if change in ("debit", "credit"):
+            index = 3 if change == "debit" else 4
+            image["type_declarations"][index]["long_id"]["generic_args"][1]["Value"][1][0] ^= 1
+        elif change == "swap":
+            funcs = image["libfunc_declarations"]
+            a, b = [funcs[i]["long_id"]["generic_args"][0]["UserFunc"] for i in (10, 12)]
+            a["id"], b["id"] = b["id"], a["id"]
+        elif change == "operand":
+            image["statements"][1]["Invocation"]["args"][1]["id"] = 2
+        elif change == "entry":
+            image["funcs"][0]["entry_point"] = 19
+        elif change == "name":
+            image["funcs"][0]["id"]["debug_name"] = "another::function"
+        else:
+            image["version"] = 2
+        replay(source, program(t.work, f"transfer-{change}.json", json.dumps(image)))
 
 
 def source_adapters(t: Tests) -> None:
@@ -915,12 +1004,17 @@ def real_adapters(t: Tests) -> None:
         print(f"real class adapter: {check['status']}: {check['reason']}")
 
 
-FIELD, ADD = "field.cairo", "add.cairo"
+FIELD, ADD, TRANSFER = "field.cairo", "add.cairo", "send128.cairo"
 TEXTS = {FIELD: "fn main(x: felt252, y: felt252) -> felt252 {\n    if x == 0 { y * y } else { x - y }\n}\n",
          ADD: "use core::num::traits::OverflowingAdd;\n"
               "fn main(x: u32, y: u32) -> (u32, bool) { x.overflowing_add(y) }\n"}
+TEXTS[TRANSFER] = """fn main(payer: u128, payee: u128, amount: u128) -> (u128, u128) {
+    (payer - amount, payee + amount)
+}
+"""
 # Programs with their flags, and the checks whose answers are changed. A program without a directory is one of TEXTS.
 FORGED = [
+    ((TRANSFER, "--no-gas", "--require", "source-to-sierra-transfer"), ["source-sierra-transfer"]),
     ((FIELD,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic", "source-check-metered"]),
     ((LOOP,), ["sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
     ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
@@ -933,7 +1027,7 @@ FORGED = [
 GROUPS = {
     "refusals": refusals, "places": places, "projects": projects, "lying-projects": lying_projects,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
-    "storage-safe": storage_safe, "capabilities": capabilities, "public-function": public_function,
+    "storage-safe": storage_safe, "capabilities": capabilities, "public-function": public_function, "transfer": transfer,
     "source-adapters": source_adapters, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "both-claims": both_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
     "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
@@ -944,7 +1038,7 @@ GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
 AREAS = {
     "report": ["capabilities", "refusals", "places", "files", "usage", "overrides", "stored-files", "both-claims"],
     "input": ["refusals", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
-    "source": ["public-function", "source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
+    "source": ["transfer", "public-function", "source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
     "class": ["storage-safe", "usage", "overrides", "class-*"],
 }
