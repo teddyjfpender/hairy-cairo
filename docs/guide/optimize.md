@@ -345,11 +345,25 @@ These do **not** carry:
 invariant. It also has four true statements about the original that are false for the optimized one. **It is a small
 model that we wrote by hand, and not compiled CASM.**
 
+[A real token](../../checker/HairyCairoChecker/Improve/Erc20.lean) has one property of `transfer`, proved once and concluded
+for the CASM of the original and of the optimized class: only the balances of the caller and the recipient can be written, and if the
+call returns, the caller had the amount, and the new balance of each of them was written. To check it again, run
+
+```
+make test-property
+```
+
+Use this file as a pattern for your own entry point, if it has no loop. `tools/write_excerpt.lean` writes the statements of
+an entry point as a Lean literal, and `Paths.explore` lists its paths. The kernel checks your property on the literal.
+`Join.reads` compares the literal with your class. That check and the one of the two classes run as Lean code outside the kernel.
+
 **What you have to bring.** Four things are your part:
 
 * Your property must be about the meaning of the original that the theorem uses (`Join.original`): Sierra on contents and
-  not on memory cells. A proof about another model of Cairo, about raw Sierra or about the CASM of the original first needs
-  a link to it. If your proof needs arguments or replies of their declared types, make that a condition inside the property.
+  not on memory cells. A proof about another model of Cairo or about raw Sierra first needs a link to it. A proof about
+  **all accepted runs of the CASM of the original** is enough only if each path of the original has such a run. That can fail if there
+  are gas tests. It is proved for small programs without gas tests and system calls
+  ([`Improve/Realized.lean`](../../checker/HairyCairoChecker/Improve/Realized.lean)), and for no entry point of a contract. If your proof needs arguments or replies of their declared types, make that a condition inside the property.
 * Lean's kernel does not run the check of the two classes. `hc-check` does, and prints a receipt. In your Lean project
   the accepted pair (`Optimized.Valid`) is a premise.
 * All [assumptions of the comparison](../assumptions.md#original) stay.
