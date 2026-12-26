@@ -12,7 +12,7 @@ use crate::exit::{FINDING, No, UNKNOWN};
 use crate::process;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
-const FORMAT: &str = "hc-error/v1";
+pub(crate) const FORMAT: &str = "hc-error/v1";
 
 /// What went wrong, in one word for programs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

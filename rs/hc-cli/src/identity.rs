@@ -36,33 +36,75 @@ pub(crate) fn class(path: &Path, bytes: &[u8]) -> Result<Value> {
     Ok(json!({ "class_hash": hash, "file_sha256": sha256_hex(bytes) }))
 }
 
-/// The file that the system starts for this command.
+/// Reject directories and skip non-executable files when searching PATH.
+fn executable(path: &Path) -> bool {
+    let Ok(metadata) = path.metadata() else { return false };
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o111 == 0 {
+            return false;
+        }
+    }
+    metadata.is_file()
+}
+
 fn program(command: PathBuf) -> Option<PathBuf> {
     if command.components().count() > 1 {
-        return Some(command);
+        return executable(&command).then_some(command);
     }
     let paths = std::env::var_os("PATH")?;
-    std::env::split_paths(&paths).map(|dir| dir.join(&command)).find(|path| path.is_file())
+    std::env::split_paths(&paths).map(|dir| dir.join(&command)).find(|path| executable(path))
+}
+
+/// Use the same resolution as execution. A diagnostic inventory additionally covers the runner,
+/// which takes no part in `certify` and must not appear among the programs making its report.
+fn inventory(diagnostic: bool) -> Value {
+    let mut files = vec![
+        ("hc", std::env::current_exe().ok()),
+        ("hc-check", program(tool("HC_CHECK", "hc-check"))),
+        ("hc-oracle", program(oracle())),
+    ];
+    if diagnostic {
+        files.push(("o2-run", program(tool("O2_RUN", "o2-run"))));
+    }
+    let mut programs: Vec<Value> = files
+        .into_iter()
+        .map(|(name, path)| {
+            let bytes = path.as_ref().and_then(|p| std::fs::read(p).ok());
+            let sha256 = bytes.as_deref().map(sha256_hex);
+            let mut row = json!({ "name": name, "sha256": sha256 });
+            if diagnostic {
+                row["available"] = json!(path.is_some());
+                row["path"] = json!(path.as_deref().and_then(Path::to_str));
+            }
+            row
+        })
+        .collect();
+    programs[0]["version"] = json!(env!("CARGO_PKG_VERSION"));
+    programs[0]["commit"] = json!(COMMIT);
+    Value::Array(programs)
 }
 
 /// Digests of the programs behind a report, which another thread computes. They are large.
 pub(crate) fn tools() -> JoinHandle<Value> {
-    std::thread::spawn(|| {
-        let files = [
-            ("hc", std::env::current_exe().ok()),
-            ("hc-check", program(tool("HC_CHECK", "hc-check"))),
-            ("hc-oracle", program(oracle())),
-        ];
-        let digest = |path: Option<PathBuf>| Some(sha256_hex(&std::fs::read(path?).ok()?));
-        let mut programs: Vec<Value> = files
-            .into_iter()
-            .map(|(name, path)| json!({ "name": name, "sha256": digest(path) }))
-            .collect();
-        // Only this program knows its commit. The digests of the others say what ran.
-        programs[0]["version"] = json!(env!("CARGO_PKG_VERSION"));
-        programs[0]["commit"] = json!(COMMIT);
-        Value::Array(programs)
-    })
+    std::thread::spawn(|| inventory(false))
+}
+
+/// The CLI can attempt a check even when local tools are missing. Discovery issues no receipt.
+pub(crate) fn version(include_tools: bool) -> Value {
+    let mut result = json!({
+        "format": "hc-version/v1",
+        "version": env!("CARGO_PKG_VERSION"),
+        "commit": COMMIT,
+        "cairo": [hc_core::CairoTarget::DEFAULT.version()],
+        "certify": crate::certify::capabilities(),
+        "error_format": crate::problem::FORMAT,
+    });
+    if include_tools {
+        result["programs"] = inventory(true);
+    }
+    result
 }
 
 /// The lines about the programs for a reader.

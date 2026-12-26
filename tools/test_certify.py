@@ -443,6 +443,45 @@ def files(t: Tests) -> None:
         require(("The Cairo source is NOT covered." in text) != covered, f"{file}: the line about the source")
 
 
+def capabilities(t: Tests) -> None:
+    """Inventory never invokes an override, and hashes the same programs as a fresh report."""
+    def read(env, tools=True):
+        cmd = [t.args.hc, "version", "--json"]
+        return json.loads(subprocess.check_output(cmd + (["--tools"] if tools else []), env=env))
+
+    env = t.tools()
+    result = read(env, tools=False)
+    require(result["format"] == "hc-version/v1" and "programs" not in result, "version without inventory")
+    require(result["cairo"] == [UPSTREAM_VERSION] and result["error_format"] == "hc-error/v1", "targets")
+    require(result["certify"]["format"] == "hc-certify/v1", "certificate format")
+    require("certify.casm" in result["certify"]["capabilities"], "compiled class comparison")
+    require({"typed", "source-to-sierra", "sierra-to-casm"} <= set(result["certify"]["claims"]), "claims")
+    text = subprocess.check_output([t.args.hc, "version"], text=True)
+    require(f"commit {result['commit'] or 'unknown'}" in text, "version without known revision")
+
+    missing = str(t.work / "absent-checker")
+    programs = read(t.tools(HC_CHECK=missing, HC_ORACLE=missing, O2_RUN=missing))["programs"]
+    require({p["name"] for p in programs} == {"hc", "hc-check", "hc-oracle", "o2-run"}, "tool list")
+    for p in programs:
+        if p["name"] != "hc":
+            require(not p["available"] and p["sha256"] is None and p["path"] is None, "missing tool")
+
+    checker = t.fake(t.args.checker)
+    runner = program(t.work, "inventory-runner", "#!/bin/sh\nexit 2\n")
+    runner.chmod(0o755)
+    env = t.tools(HC_CHECK=checker, O2_RUN=str(runner))
+    rows = {p["name"]: p for p in read(env)["programs"]}
+    require(rows["hc-check"]["path"] == checker and rows["o2-run"]["path"] == str(runner), "override")
+    for p in rows.values():
+        require(p["available"] and p["sha256"] == hashlib.sha256(Path(p["path"]).read_bytes()).hexdigest(),
+                f"tool digest for {p['name']}")
+    path = program(t.work, "inventory.cairo", "fn main(x: felt252) -> felt252 { x + x }\n")
+    fresh = t.certify(path, "--no-gas", "--require", "typed", result="certified", env=env)
+    require({p["name"] for p in fresh["programs"]} == set(rows) - {"o2-run"}, "runner in certification")
+    for p in fresh["programs"]:
+        require(p["sha256"] == rows[p["name"]]["sha256"], f"inventory disagrees with {p}")
+
+
 def public_function(t: Tests) -> None:
     """The source claim names the checked item and binds even tokens erased in the core program."""
     digests = []
@@ -893,7 +932,7 @@ FORGED = [
 GROUPS = {
     "refusals": refusals, "places": places, "projects": projects, "lying-projects": lying_projects,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
-    "public-function": public_function,
+    "capabilities": capabilities, "public-function": public_function,
     "source-adapters": source_adapters, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "both-claims": both_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
     "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
@@ -902,7 +941,7 @@ GROUPS = {
 # The answers of one check. `forgeries` runs them, because several checks share an honest run.
 GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
 AREAS = {
-    "report": ["refusals", "places", "files", "usage", "overrides", "stored-files", "both-claims"],
+    "report": ["capabilities", "refusals", "places", "files", "usage", "overrides", "stored-files", "both-claims"],
     "input": ["refusals", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
     "source": ["public-function", "source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
