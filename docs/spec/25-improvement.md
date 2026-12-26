@@ -371,7 +371,8 @@ Still open:
   system call returns behind a box;
 - the gas counter of programs that squash dictionaries;
 - the use of builtins, about which the theorem says nothing;
-- runs that the reference prover can make: `Joined` starts from an accepted run and does not give one;
+- runs that the reference prover can make, outside the class `Repeats` (see *From a proof about the CASM of the original*):
+  `Joined` starts from an accepted run and does not give one;
 - the check of the range-check segment for programs with the old operation `enum_match` on three or more variants. Its
   code jumps by a number from memory, and the check reads only the code, so it does not know where the run goes on. It
   also refuses an `enum_match` on a type without variants. Current compilers write `enum_match_v2`, which it follows.
@@ -397,8 +398,66 @@ a call changes the world (`next`) and which calls are possible (`calls`). Nothin
 `Improve/Carry.lean` of the checker has the same for each pair with `Optimized.Valid`. `joined_run` gives the run of the new
 program on contents, `Optimized.Valid.carry` and the others its properties, and `accept_reads` says from which files the
 meaning of the original comes. All of this is about Sierra functions. That a selector leads to the same function in both classes is
-checked by `hc certify --original` and not in Lean. The kernel does not evaluate `accept`, so these theorems have no example with
-concrete CASM. The example in `Improve/CarryControls.lean` is on contents.
+checked by `hc certify --original` and not in Lean. The kernel does not evaluate `accept`. The example in
+`Improve/CarryControls.lean` is on contents, and the next one is about compiled classes.
+
+### A property of a real token
+
+`Improve/Erc20.lean` has a property of `transfer` of the class `erc20__erc_20` in the Cairo 2.22.0 release. `hc optimize
+--contract` changes the statements that `transfer` reaches. `Transferred` says: the call writes nothing but the two balances
+of the caller and the recipient, also if it panics later. If it returns, neither of them is zero, the amount is at most
+the balance of the caller, the new balance of the recipient stays below 2^256, and the requests are the ten that are
+listed, with both new balances. The last one is an event, and its data are not part of the statement.
+
+| Part | Who checks it |
+| --- | --- |
+| All paths of a literal copy of the statements have the property (`transfer_checked`) | Lean's kernel, by evaluation |
+| So has every path of each original with these statements (`transfer_paths`) | Lean's kernel, a general proof |
+| `accept` accepts the pair, and the copy is that of this class (`Join.reads`) | Lean code that runs on the files, not the kernel. `make test-property` runs it in the interpreter |
+| The two classes have the same selectors | `hc certify --original` |
+
+`transfer_both` gives the property for the CASM of the original, by joining the original with itself, and for that of the
+optimized class, from the one proof. If the recipient is the caller, the two balances are the same cell, and the statement says only which
+requests are made in which order. It says nothing about calls that do not end, about gas, or about the host.
+
+`Paths.explore_sound` is the general tool: a finite list has all paths of an entry point without loops, with the conditions of
+each branch. `make test-property` also has a token that subtracts the wrong way round. It is refused as a successor, its
+statements are not those of the copy, and the check of its paths fails (`swapped_refused`).
+
+### From a proof about the CASM of the original
+
+A property that was proved about all accepted runs of the CASM of the original says nothing about a Sierra path without such
+a run. `Improve/Realized.lean` states what is missing. `Join.Realized` says of one content that some accepted run shows it however
+one reads the run, and `realized_iff` that this is the same as: each property of all accepted runs holds for it.
+
+- `Optimized.Valid.from_casm`: each property of all accepted runs of the CASM of the original is one of the optimized CASM, on
+  one condition. Take any accepted run of the optimized CASM and any reading of it (`Join.Reading`). The original must realize each
+  of its paths for the same call that shows the same, where a path may ignore what the gas tests say. So the arguments fit
+  their types, and the replies are those of a real run.
+- `Join.Realized.fits`: only arguments that fit the declared types are realized. So a condition about all inputs would be false
+  for each original with a path from other arguments, and a theorem with that condition would say nothing about it.
+- `Join.Realized.needed`: if all properties carry, then the original realizes all that the optimized CASM realizes. So the
+  condition cannot be dropped. The two conditions are not literally the same: the first one is about contents that some
+  reading of a run shows, and the second one about contents that a run shows in each reading.
+- **Without the condition the transfer fails.** `Improve/RealizedControls.lean` has a model with two gas tests, of 100 and then 150.
+  No run passes the second one after it failed the first, at any amount of gas. The accepted improvement
+  charges 90 there, and with 95 it returns a value that the original never returns. This is about Sierra values. No CASM was
+  compiled for it.
+- `Repeats.realized` proves for a class of programs that each path from arguments that fit is realized, with the runs of the reference
+  prover ([chapter 21](21-target-progress.md)). `Repeats.premise` derives the condition of `from_casm` from it, and
+  `Optimized.Valid.from_original` then has no premise about paths. The way in which the property reads the results must
+  not look at cells that a prover chooses (`Reads`).
+
+The class `Repeats` has only decidable checks and one consequence of the typing gate. The reference prover has a plan
+for every statement. Each function takes numbers, field elements, a range-check pointer or a gas counter. There is no gas test,
+no system call, no dictionary, no builtin but range checks, and no open type. Two runs of the original on the same
+arguments end alike (`Grips.runs_agree`): no branch depends on a value that a prover chooses. **No entry point of a contract is in
+this class**, because each of them withdraws gas and most call the system. For a contract, `from_casm` is a theorem with an open condition: we have
+proved the condition for no contract. Prove the property about the Sierra of the original instead, as for the token above.
+
+`Improve/Repeat.lean` runs these checks on files, and `Accepted.carries` is the theorem for them. `make test-property`
+compiles a small program without a gas counter, lets `hc optimize --contract` rewrite it, and gets the theorem for that pair. This
+shows that the class is not empty. It does not measure how many programs are in it.
 
 ### The receipt
 

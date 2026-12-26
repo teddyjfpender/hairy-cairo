@@ -70,10 +70,10 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help quick install doctor dist need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage \
-        test-target test-source-sierra source-report source-frontier obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-target test-property test-source-sierra source-report source-frontier obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-property test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -480,6 +480,8 @@ conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(s
 	$(PYTHON) tools/check_upgrade_command.py $(HC) $(HC_ORACLE)
 	$(PYTHON) tools/check_review_command.py $(HC) $(HC_ORACLE) $(HC_CHECK)
 	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
+	$(PYTHON) tools/check_property.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_realized.py $(HC) $(HC_ORACLE)
 	$(PYTHON) tools/check_runner_scenarios.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
 	  $(HC_OPT) --report $(SCRATCH)/optimized.json
@@ -559,6 +561,13 @@ test-target: conform
 	  --rust $(abspath $(HC)) --hs "$(HC_HS)" --json $(SCRATCH)/target.json $(TARGET_ARGS)
 	$(PYTHON) tools/check_matching.py --suite chain --hs "$(HC_HS)" --rust $(abspath $(HC)) \
 	  --oracle $(abspath $(HC_ORACLE)) $(CHAIN_ARGS)
+
+## test-property: a property of a real token that is proved once, for the CASM of the original and of the
+## optimized class (docs/spec/25-improvement.md). A token with a wrong check must fail. Then a program for which each
+## property of the CASM of the original carries. Part of conform.
+test-property: rs hs lean check-corelib
+	$(PYTHON) tools/check_property.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_realized.py $(HC) $(HC_ORACLE)
 
 ## test-source-sierra: source bytes against Sierra from both front ends, and down to CASM
 ## (docs/spec/24-source-to-sierra.md). Add SOURCE_SIERRA_ARGS=--update after a review.

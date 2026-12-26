@@ -40,7 +40,8 @@ abbrev Property := AirFns → RunContext → (List Val → Ending) → Input Val
 
 variable {x : Optimized} {old new : Sierra} {c : Casm} {cert : Cert}
 
-private theorem Optimized.Valid.cheaper (h : x.Valid old new c cert) (σ : Starved) (F : AirFns) (R : RunContext)
+/-- The optimized program is cheaper than the original, in the memory of each run. -/
+theorem Optimized.Valid.cheaper (h : x.Valid old new c cert) (σ : Starved) (F : AirFns) (R : RunContext)
     (refund : Nat → List Val → Nat) (decode : List Val → Ending) :
     Cheaper σ (fun i => Lossless σ i.1.host) (x.join.original F R refund decode) (x.join.optimized F R refund decode)
       x.join.pair.old.listing x.join.pair.new.listing :=

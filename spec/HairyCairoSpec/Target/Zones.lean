@@ -123,6 +123,13 @@ structure Advice.Written (a : Advice) (m : Memory) (ap cur : Nat) : Prop where
   /-- Arrays are far from the other regions. -/
   high : a.heap.2 = [] ∨ 2 ^ 32 ≤ a.heap.1 ∧ a.heap.1 + a.heap.2.length < 2 ^ 64
 
+/-- The two memories agree outside the stack with its arrays and the range-check segment. -/
+def Quiet (F₀ rc : Nat) (m m' : Memory) : Prop :=
+  ∀ b, b < F₀ ∨ F₀ + room ≤ b → b < rc ∨ rc + room ≤ b → m' b = m b
+
+theorem Quiet.trans {F₀ rc : Nat} {m m' m'' : Memory} (h : Quiet F₀ rc m m') (g : Quiet F₀ rc m' m'') :
+    Quiet F₀ rc m m'' := fun b x y => (g b x y).trans (h b x y)
+
 variable {F₀ rc ap cur : Nat} {m : Memory} {a : Advice}
 
 /-- **The plan's writes succeed and keep the invariant.** `d` is the growth of `ap`. -/
@@ -134,7 +141,8 @@ theorem Free.write (z : Zones F₀ rc) (free : Free F₀ rc m ap cur)
       (∀ t, ap + a.stack.length ≤ t → Free F₀ rc m' t (cur + a.checks.length)) ∧
       (∀ e n, Tail F₀ m ap e n → (a.heap.2 = [] ∨ a.heap.1 + a.heap.2.length ≤ e) →
         Tail F₀ m' ap e n) ∧
-      (a.heap.2 = [] → ap < F₀ + depth → ∀ j, j < width → m' (heapAt ap + j) = none) := by
+      (a.heap.2 = [] → ap < F₀ + depth → ∀ j, j < width → m' (heapAt ap + j) = none) ∧
+      Quiet F₀ rc m m' := by
   have ⟨apart, lo, hi⟩ := z
   have := free.low
   have := free.start
@@ -168,7 +176,7 @@ theorem Free.write (z : Zones F₀ rc) (free : Free F₀ rc m ap cur)
     fun k x h => (List.getElem?_eq_some_iff.mp h).1
   simp only [heapAt, width] at place
   refine ⟨m₃, ?_, ⟨fun k x h => ?_, fun k x h => ?_, s₃, ?_⟩, fun t ht => ?_, fun e n h after => ?_,
-    fun nil inside j hj => ?_⟩
+    fun nil inside j hj => ?_, fun b h1 h2 => ?_⟩
   · simp only [Advice.writes, writeAll_append, w₁, w₂, w₃, Option.bind_some]
   · have := bound k x h
     rw [k₃ _ (by omega), k₂ _ (by omega)]
@@ -217,6 +225,10 @@ theorem Free.write (z : Zones F₀ rc) (free : Free F₀ rc m ap cur)
     simp only [heapAt, width] at own hj ⊢
     rw [keep _ (by omega) (by omega) (.inl (by simp [nil]))]
     exact own
+  · simp only [room] at h1 h2
+    rcases place with h | ⟨w, p1, p2, p3, p4, p5⟩
+    · exact keep b (by omega) (by omega) (.inl h)
+    · exact keep b (by omega) (by omega) (.inr (by omega))
 
 theorem Tail.later {t e n : Nat} (h : Tail F₀ m ap e n) (le : ap ≤ t) : Tail F₀ m t e n := by
   obtain ⟨⟨a, h1, h2, h3⟩, h⟩ := h
