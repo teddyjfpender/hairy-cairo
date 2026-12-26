@@ -1,6 +1,7 @@
 import CairoVM.Execution.Deduction
 import MeteredHistory
 import MeteredResult
+import MeteredSierra
 import CairoVM.Builtins.Modulo.Fill
 import Lean.Data.Json
 import HairyCairoSpec.Host.Spending
@@ -178,9 +179,21 @@ private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
     return {s with mem := m, fresh := s.fresh+1, cursor := s.cursor+5,
                    effects := s.effects.push (toJson effect)}
   if tag == ascii "StorageRead" || tag == ascii "StorageWrite" then
-    unless (← atCell 2) == 0 && gas ≥ 5000 do throw "storage domain or syscall gas"
+    unless (← atCell 2) == 0 do throw "unsupported storage domain"
     let key ← atCell 3
     unless key < 2^251 do throw "invalid storage address"
+    if gas < 5000 then
+      let read := tag == ascii "StorageRead"
+      let name := if read then "StorageRead" else "StorageWrite"
+      let reply := s.cursor + (if read then 4 else 5)
+      let error := ascii "Syscall out of gas"
+      let cells := block 3 reply #[val gas,val 1,ptr s.fresh 0,ptr s.fresh 1]
+      let m ← load s.mem (cells ++ block s.fresh 0 #[val error])
+      let mut fields := #[toJson name,toJson (toString gas),toJson "0",toJson (toString key)]
+      if !read then fields := fields.push (toJson (toString (← atCell 4)))
+      let effect := Json.arr (fields ++ #[toJson (toString gas),toJson "1",toJson [toString error]])
+      return {s with mem := m, cursor := reply+4, fresh := s.fresh+1,
+                     effects := s.effects.push effect}
     if tag == ascii "StorageRead" then
       let n := (s.storage.lookup key).getD 0
       row := #[toJson "StorageRead",toJson (toString gas),toJson "0",toJson (toString key)]
@@ -305,15 +318,26 @@ def journal (m : Store) (ctx : Context) (stop : Nat) : Check (List CallJournal.O
       cursor := cursor + 8
     else
       let key ← get 3
-      unless gas ≥ 5000 && (← get 2) == 0 && key < 2^251 do throw "storage request"
-      if kind == ascii "StorageRead" then
+      unless (← get 2) == 0 && key < 2^251 do throw "storage request"
+      if gas < 5000 then
+        let read := kind == ascii "StorageRead"
+        unless read || kind == ascii "StorageWrite" do throw "unknown storage request"
+        let attempt ← if read then pure none else some <$> get 4
+        let reply := if read then 4 else 5
+        unless (← get reply) == gas && (← get (reply+1)) == 1 &&
+            (← span m 3 (cursor+reply+2)) == [ascii "Syscall out of gas"] do
+          throw "invalid storage syscall failure"
+        ops := CallJournal.Op.storageFailure gas key attempt :: ops
+        cursor := cursor + reply + 4
+      else if kind == ascii "StorageRead" then
         unless (← get 4) == gas-5000 && (← get 5) == 0 do throw "read response"
         ops := CallJournal.Op.read gas key (← get 6) :: ops
+        cursor := cursor + 7
       else
         unless kind == ascii "StorageWrite" && (← get 5) == gas-5000 && (← get 6) == 0 do
           throw "write response"
         ops := CallJournal.Op.write gas key (← get 4) :: ops
-      cursor := cursor + 7
+        cursor := cursor + 7
     if cursor > stop then throw "truncated syscall"
   unless cursor == stop do throw "wrong syscall length"
   return ops.reverse
@@ -335,6 +359,7 @@ def op : CallJournal.Op → Metered.Op
   | .info g c a s => .info g c a s
   | .emit g ks ds => .emit g ks ds
   | .libraryMiss g h s args => .libraryMiss g h s args
+  | .storageFailure g k v => .storageFailure g k v
   | .invoke g a s args left tag data => .invoke g a s args left tag data
 
 /-- Translation preserves the full ordered journal. In particular this
@@ -345,7 +370,7 @@ theorem replay (s : CallJournal.World) (xs : List CallJournal.Op) :
   | nil => rfl
   | cons x xs ih =>
     cases x with
-    | info | invoke | libraryMiss => exact ih s
+    | info | invoke | libraryMiss | storageFailure => exact ih s
     | read g k v =>
       simp only [List.map_cons,op,Metered.replay,CallJournal.replay]
       change (if CallJournal.get s k = v then _ else _) = _
@@ -454,6 +479,41 @@ private def program (j : Json) : Check Program := do
       let delta ← decimal (← h.getObjValAs? String "add")
       sites := sites.push (⟨pc,reg == "FP",← base.getObjValAs? Int "offset",delta⟩ : Metered.Site)
   return ⟨table,⟨code.map Felt.ofNat,entries,sites.toList⟩,hints⟩
+
+/-- Read every entry from the typed dispatch. Neither caller data nor a
+candidate execution enters the price proof. Damage each arm separately. -/
+def initialGas (j : Json) : Check Json := do
+  let p ← program j
+  let rows ← j.getObjValAs? (List Json) "dispatch"
+  let quotes ← rows.mapM fun row => do
+    pure (← entry row, ← row.getObjValAs? MeteredSierra.Quote "quote")
+  unless MeteredSierra.approves p.cls quotes do throw "unsupported withdrawal, exit or Sierra charge"
+  if MeteredSierra.approves p.cls quotes.tail then throw "accepted missing withdrawal row"
+  -- Preserve the comparison but change the shared panic word.
+  let badWord := Felt.ofNat MeteredExit.errorWord
+  let corrupted := {p.cls with code := p.cls.code.map fun w =>
+    if w == badWord then 0 else w}
+  let mut results := #[]
+  for e in p.cls.entries, row in rows do
+    let some g := MeteredGuard.recognize p.cls e
+      | throw s!"unsupported initial gas instructions at {e.offset}"
+    let cost ← row.getObjValAs? MeteredSierra.Quote "quote"
+    let stmt ← row.getObjValAs? Nat "withdrawal"
+    unless MeteredSierra.matchesGate cost g do throw s!"Sierra charge mismatch at {stmt}"
+    if MeteredSierra.matchesGate {cost with base := cost.base+1} g then
+      throw s!"changed Sierra charge passed at {stmt}"
+    unless MeteredGuard.recognize corrupted e == some g do throw "change reached the comparison"
+    if MeteredExit.validates corrupted e g then throw "changed gas panic data passed"
+    for i in [g.pc+1,g.pc+2,g.pc+(if g.fromTable then 8 else 7)] do
+      unless i < p.cls.code.size do throw "gas instruction outside class"
+      let altered := {p.cls with code := p.cls.code.set! i (Felt.ofNat 0)}
+      if (MeteredGuard.recognize altered e).isSome then
+        throw s!"changed gas instruction at {i} passed"
+    results := results.push (Json.mkObj [("offset",toJson e.offset),
+      ("selector",toJson (toString e.selector)),("cost",toJson g.cost),
+      ("statement",toJson stmt),("constant",toJson cost.base),("tokens",toJson cost.counts),
+      ("branch_pc",toJson g.pc),("flag_slot",toJson g.slot),("uses_prices",toJson g.fromTable)])
+  return .arr results
 
 /-- Read the actual op1 address, including aliased cost pointers. -/
 private def costLoads (m : Store) (rs : List Registers) : List Nat :=
@@ -570,6 +630,15 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
   else
     unless (observed.ops.filter Metered.Op.edge).isEmpty do throw "missing child witness"
   unless MeteredABI.accepts p.table request e observed witness do throw "typed metered frame rejected"
+  if (q.getObjVal? "check_gas_branch").toOption == some (.bool true) then
+    let some g := MeteredGuard.recognize p.cls e | throw "missing initial gas proof"
+    let flag ← scalar s.mem ⟨1,g.slot⟩
+    let delta ← scalar s.mem ⟨2,0⟩
+    let low := decide (request.gas < g.cost)
+    unless (flag == 0) == low &&
+        delta + g.cost == request.gas + (if low then 2^128 else 0) &&
+        rows.any (fun t => t.pc == ⟨0,g.target request.gas⟩) do
+      throw "first gas decision differs from the immutable execution"
   if (q.getObjVal? "require_minimal_proof").toOption == some (.bool true) then
     unless MeteredABI.minimalTarget request e do throw "minimal theorem target differs"
     unless request.valid e && request.args.size < 2^64 do throw "minimal request outside theorem"
@@ -688,8 +757,11 @@ def run (j : Json) : Check Json := do
 end ClassRun
 
 def main (args : List String) : IO Unit := do
-  if args.isEmpty then throw (IO.userError "expected a metered call plan")
-  for file in args do
+  let (run,files) := match args with
+    | "--initial-gas" :: rest => (ClassRun.initialGas,rest)
+    | _ => (ClassRun.run,args)
+  if files.isEmpty then throw (IO.userError "expected a metered call plan")
+  for file in files do
     let input ← IO.FS.readFile file
-    let results ← IO.ofExcept ((Json.parse input >>= ClassRun.run).mapError fun e => s!"{file}: {e}")
+    let results ← IO.ofExcept ((Json.parse input >>= run).mapError fun e => s!"{file}: {e}")
     IO.println results.compress
