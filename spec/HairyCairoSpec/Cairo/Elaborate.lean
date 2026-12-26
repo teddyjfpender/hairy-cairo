@@ -1015,7 +1015,7 @@ def imports (u : SourceUnit) : M (List String) := do
 name of the type before that of the trait. -/
 def declared : ItemS → List String
   | .struct as x _ _ | .enum as x _ _ => x :: (as.flatMap (·.args)).map (x ++ ·)
-  | .fn _ x _ _ _ _ => [x]
+  | .fn _ _ x _ _ _ _ => [x]
   | .use .. | .useMany .. => []
 
 /-- The declarations of a file. -/
@@ -1039,8 +1039,9 @@ def globals (u : SourceUnit) : M Globals := do
   for d in types do
     if d.eq then for m in d.members do
       unless ← comparable g 60 m.2 do invalid s!"`derive(PartialEq)` on `{d.name}`"
+  -- All bodies are in this one module. Visibility only affects callers outside it.
   let fns ← u.filterMapM fun
-    | .fn as x ps _ out _ => do
+    | .fn _ as x ps _ out _ => do
         nameable x
         for a in as do
           unless a.name = "inline" do unsupported s!"attribute `{a.name}`"
@@ -1058,7 +1059,7 @@ def globals (u : SourceUnit) : M Globals := do
 call cycle (`cairo-lang-lowering/src/inline/mod.rs:43`). -/
 def program (u : SourceUnit) (fuel : Nat) : Except Refusal Program := do
   let (g, _) ← (globals u).run {}
-  let bodies := u.filterMap fun | .fn as _ _ _ _ b => some (as, b) | _ => none
+  let bodies := u.filterMap fun | .fn _ as _ _ _ _ b => some (as, b) | _ => none
   let ds ← (g.fns.zip bodies).mapM fun (d, _, b) => function g d b fuel
   let P := ds.zipIdx.map fun (d, k) => { d with site := Program.cyclic ds k }
   for (d, as, _) in P.zip bodies do

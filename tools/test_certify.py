@@ -14,6 +14,7 @@ patterns such as `forged-*` and the areas that `--list` shows. The gate runs all
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import json
 import os
@@ -442,6 +443,30 @@ def files(t: Tests) -> None:
         require(("The Cairo source is NOT covered." in text) != covered, f"{file}: the line about the source")
 
 
+def public_function(t: Tests) -> None:
+    """The source claim names the checked item and binds even tokens erased in the core program."""
+    digests = []
+    for visibility, expr in [("", "x + x"), ("pub ", "x + x"), ("pub ", "x + 1")]:
+        body = f"{visibility}fn main(x: felt252) -> felt252 {{ {expr} }}\n"
+        path = program(t.work, "exported/main.cairo", body)
+        report = t.certify(path, "--no-gas", "--require", "typed,source-to-sierra,source-to-casm-honest",
+                           result="certified")
+        unit = report["units"][0]
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        require(unit["sha256"]["program.cairo"] == digest, "substituted source")
+        for name in ["source-sierra", "source-casm"]:
+            receipt = row(report, name)["receipt"]
+            require(receipt["source_sha256"] == digest, f"{name} has a stale digest")
+            proved = [p["functions"] for p in unit["proved"] if p["checked_by"] == name]
+            require(proved == [["main::main::main"]], f"{name} checked {proved}")
+        proved = {p["checked_by"]: p for p in unit["proved"]}
+        require(proved["source-casm"]["premises"] == ["honest_placement"], "forgot the placement premise")
+        require(proved["source-prove"]["claim"] == "source-to-casm-exact", "lost the independent exact proof")
+        digests.append((digest, unit["sha256"]["casm.json"]))
+    require(len({d for d, _ in digests}) == 3, "erased visibility")
+    require(digests[1][1] != digests[2][1], "changed body kept the old code")
+
+
 def source_adapters(t: Tests) -> None:
     """The two commands that read the source: real answers, then answers of a stand-in."""
     path = program(t.work, "adapter.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
@@ -868,6 +893,7 @@ FORGED = [
 GROUPS = {
     "refusals": refusals, "places": places, "projects": projects, "lying-projects": lying_projects,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
+    "public-function": public_function,
     "source-adapters": source_adapters, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "both-claims": both_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
     "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
@@ -878,7 +904,7 @@ GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
 AREAS = {
     "report": ["refusals", "places", "files", "usage", "overrides", "stored-files", "both-claims"],
     "input": ["refusals", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
-    "source": ["source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
+    "source": ["public-function", "source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
     "class": ["usage", "overrides", "class-*"],
 }

@@ -267,6 +267,13 @@ abbrev f8 (body : String) : String := "fn f(x: u8) -> u8 { " ++ body ++ " }"
 
 /-- The control program itself is read. -/
 example : refusal (f8 "x") = none := by decide +kernel
+example : refusal ("pub " ++ f8 "x") = none := by decide +kernel
+example : refusal ("pub(crate) " ++ f8 "x") = some (.unsupported "scoped visibility") := by
+  decide +kernel
+example : refusal ("#[extra] pub " ++ f8 "x") = some (.unsupported "attribute `extra`") := by
+  decide +kernel
+example : refusal ("pub " ++ f8 "x" ++ f8 "x") = some (.invalid "a name declared twice") := by
+  decide +kernel
 
 /-! Text outside the fragment is refused by name. -/
 

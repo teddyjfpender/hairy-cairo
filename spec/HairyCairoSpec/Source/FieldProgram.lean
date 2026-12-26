@@ -176,6 +176,8 @@ private def program (fuel : Nat) : Parser Functions := do
     if (← get).isEmpty then break
     if ← eat "#" then
       for tok in ["[","inline","(","never",")","]"] do expect tok
+    -- Top-level visibility is immaterial to calls inside this single file.
+    discard <| eat "pub"
     expect "fn"
     let id ← name
     if (fs.lookup id).isSome then throw s!"duplicate function {id}"
