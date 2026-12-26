@@ -29,13 +29,13 @@ structure Reads (J : Join) (P : Excerpt) : Prop where
     (l.plain = false → J.takes id = some l.takes) ∧ ∀ b ts, l.gives[b]? = some ts → J.gives id b = some ts
 
 mutual
-private theorem shape_eq : ∀ {s t : Shape}, s.beq t = true → s = t
+theorem shape_eq : ∀ {s t : Shape}, s.beq t = true → s = t
   | .word _, t, h | .cells _, t, h | .array _, t, h | .box _, t, h | .blank _, t, h | .due, t, h | .system, t, h
   | .gas, t, h | .prices, t, h => by cases t <;> simp_all [Shape.beq]
   | .struct _, t, h | .enum _, t, h => by
     cases t <;> simp only [Shape.beq, Bool.false_eq_true] at h
     rw [shapes_eq h]
-private theorem shapes_eq : ∀ {ss ts : List Shape}, Shape.beqs ss ts = true → ss = ts
+theorem shapes_eq : ∀ {ss ts : List Shape}, Shape.beqs ss ts = true → ss = ts
   | [], [], _ => rfl
   | s :: ss, t :: ts, h => by
     simp only [Shape.beqs, Bool.and_eq_true] at h

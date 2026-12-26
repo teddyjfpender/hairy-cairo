@@ -26,6 +26,8 @@ import HairyCairoChecker.Improve.Optimized
 import HairyCairoChecker.Improve.Carry
 import HairyCairoChecker.Improve.Paths
 import HairyCairoChecker.Improve.PathsSound
+import HairyCairoChecker.Improve.Realized
+import HairyCairoChecker.Improve.Repeat
 import HairyCairoChecker.Improve.Excerpt
 import HairyCairoChecker.Improve.Erc20Code
 import HairyCairoChecker.Improve.Erc20

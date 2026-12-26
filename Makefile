@@ -481,6 +481,7 @@ conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(s
 	$(PYTHON) tools/check_review_command.py $(HC) $(HC_ORACLE) $(HC_CHECK)
 	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_property.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_realized.py $(HC) $(HC_ORACLE)
 	$(PYTHON) tools/check_runner_scenarios.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
 	  $(HC_OPT) --report $(SCRATCH)/optimized.json
@@ -562,9 +563,11 @@ test-target: conform
 	  --oracle $(abspath $(HC_ORACLE)) $(CHAIN_ARGS)
 
 ## test-property: a property of a real token that is proved once, for the CASM of the original and of the
-## optimized class (docs/spec/25-improvement.md). A token with a wrong check must fail. Part of conform.
+## optimized class (docs/spec/25-improvement.md). A token with a wrong check must fail. Then a program for which each
+## property of the CASM of the original carries. Part of conform.
 test-property: rs hs lean check-corelib
 	$(PYTHON) tools/check_property.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_realized.py $(HC) $(HC_ORACLE)
 
 ## test-source-sierra: source bytes against Sierra from both front ends, and down to CASM
 ## (docs/spec/24-source-to-sierra.md). Add SOURCE_SIERRA_ARGS=--update after a review.

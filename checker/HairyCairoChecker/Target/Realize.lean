@@ -591,13 +591,17 @@ theorem planned_start (h : Contained p A) (ok : planned p A = true)
     · exact initial_checks honest h1 h2
     · omega
 
-/-- **The reference prover completes** at every input, honest placement and entry, and what it shows
-is a return of the Sierra call. -/
-theorem planned_completes (h : Contained p A) (ok : planned p A = true) {render : Felt → List Sierra.Value}
-    (a : Answers p A.md i render) (view : View (Input p) O)
+/-- **The run of the reference prover**, at every input, honest placement and entry. The verifier accepts its
+memory, the pointer that it returns is the end of the used range checks, and it returns the cells of a Sierra
+answer. It writes to the stack, its arrays and the range-check segment only. -/
+theorem planned_run (h : Contained p A) (ok : planned p A = true) {render : Felt → List Sierra.Value}
+    (a : Answers p A.md i render)
     (honest : l.Honest A.casm.bytecode.toList.length i.args.flatten.length i.rc)
     (entry : (abi p).entry A i e) :
-    ∃ o, Completes (abi p) view (prover p) A i l e o := by
+    ∃ n σ x, Plays (prover p A l.base) l.fin n ((abi p).begin A i l e) σ ∧
+      Accepts (abi p) A i l e σ.mem n σ.reg ∧ Tight σ.mem σ.reg ((abi p).base i) ((abi p).slot i) ∧
+      result (abi p) i σ.mem σ.reg = some (render x).flatten ∧
+      Quiet l.fp i.rc (initial A.casm.bytecode.toList i.args.flatten l) σ.mem := by
   have w := planned_world h ok honest
   obtain ⟨f, start⟩ := planned_start h ok a.sizes honest entry
   have checks := ok
@@ -674,7 +678,7 @@ theorem planned_completes (h : Contained p A) (ok : planned p A = true) {render 
   obtain ⟨x, rfl⟩ := (a.exact _ _).mp c.returns
   have width : (abi p).width i = (render x).flatten.length := by
     rw [List.length_flatten, a.shape x]; rfl
-  refine ⟨_, n + 1, _, (render x).flatten, plays, acc, fun q hq => ?_, ?_, rfl⟩
+  refine ⟨n + 1, _, x, plays, acc, fun q hq => ?_, ?_, c.still⟩
   · obtain ⟨Q, own, value⟩ := pointer q hq
     refine ⟨Q, own, by rw [value]; exact low, fun lt => ?_, fun a h1 h2 => c.free.checks a (value ▸ h1) h2⟩
     have lt : i.rc < Q.val := lt
@@ -682,6 +686,16 @@ theorem planned_completes (h : Contained p A) (ok : planned p A = true) {render 
     exact Option.isSome_iff_exists.mpr ⟨x, hx⟩
   · rw [result, width]
     exact (stackRef_eval_ap (s := t) (t := ⟨l.fin, t.ap, l.old⟩) rfl _).trans c.stack
+
+/-- **The reference prover completes** at every input, honest placement and entry, and what it shows
+is a return of the Sierra call. -/
+theorem planned_completes (h : Contained p A) (ok : planned p A = true) {render : Felt → List Sierra.Value}
+    (a : Answers p A.md i render) (view : View (Input p) O)
+    (honest : l.Honest A.casm.bytecode.toList.length i.args.flatten.length i.rc)
+    (entry : (abi p).entry A i e) :
+    ∃ o, Completes (abi p) view (prover p) A i l e o := by
+  obtain ⟨n, σ, x, plays, acc, tight, shown, -⟩ := planned_run h ok a honest entry
+  exact ⟨_, n, σ, _, plays, acc, tight, shown, rfl⟩
 
 /-- Every input of the class has an honest placement. -/
 theorem planned_placed (ok : planned p A = true) (a : p.sizesOf (i.f.params.map Prod.snd) = .ok (i.args.map List.length)) :

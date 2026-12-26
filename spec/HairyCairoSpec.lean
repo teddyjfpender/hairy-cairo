@@ -247,7 +247,9 @@ import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
 import HairyCairoSpec.Improve.Types
 import HairyCairoSpec.Improve.Reach
+import HairyCairoSpec.Improve.RealizedControls
 import HairyCairoSpec.Improve.Rules
+import HairyCairoSpec.Improve.Sure
 import HairyCairoSpec.Starknet.Host
 import HairyCairoSpec.Starknet.Laws
 import HairyCairoSpec.Starknet.Exec

@@ -192,7 +192,7 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
       At A Q base F₀ rc m' v t ((V.drop args).setAll xs outs) F e cur' f' ∧
       n + Q.weight t ≤ Q.weight i ∧ v.ap + Q.weight t ≤ u.ap + Q.weight i ∧
       cur' + Q.weight t ≤ cur + Q.weight i ∧ f'.ret = f.ret ∧ f'.apRet = f.apRet ∧
-      (Q.car.car e = none → cur' = cur) := by
+      (Q.car.car e = none → cur' = cur) ∧ Quiet F₀ rc m m' := by
   obtain ⟨hi, hpc, hfp, hapLe, ⟨E, hE, hag⟩, hfrm, hoff, howner, hsame, hptr, hknown, hlink, hload,
     hfree, hopen, hclaim⟩ := at_
   have big := PRIME_eq
@@ -255,7 +255,7 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
       rw [h1]
       have := t.skip (k := 0) (r := a.heap.2.length) (by omega)
       simpa using this
-  obtain ⟨m', written, cells, hfree', hkeep, hnew'⟩ := hfree.write (a := a) w.zones (by omega) (by omega) fits.small tail
+  obtain ⟨m', written, cells, hfree', hkeep, hnew', still⟩ := hfree.write (a := a) w.zones (by omega) (by omega) fits.small tail
   have le : m.Le m' := writeAll_le written
   have evals' := refs_mono le hevals
   have hcode' := loaded_mono le hcode
@@ -480,7 +480,7 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
     off := ?_, owner := hown.trans howner, same := hsome.trans hsame, ptr := ?_, known := ?_
     link := ?_, loaded := hload', free := hfree' _ (by omega), opened := ?_
     claimed := site.claims H V vals b outs t' xs hvals hbrs hrel' outsLen hclaim }, by omega, by omega, by omega,
-    hret', hapr', cur_eq⟩
+    hret', hapr', cur_eq, still⟩
   · intro x hx
     rcases hoffs with h | ⟨a₀, e, ha₀, he, h⟩
     · rw [h] at hx; cases hx
@@ -553,6 +553,8 @@ structure Comes (A : Annot) (S : Nat → Option PStmt) (Q : Script) (base fin F�
   /-- The returned pointer is the end of the used range checks. -/
   slot : ∀ cell k, Q.car.car e = some (cell, k) → ∃ (q : Nat) (r : Felt), Q.car.slot e = some q ∧
     CellRef.read m' t ⟨.ap, -(q : Int)⟩ = some r ∧ r.val = cur'
+  /-- Nothing is written elsewhere. -/
+  still : Quiet F₀ rc m m'
 
 /-- **Progress.** From a state that matches a Sierra state with only good computations, the
 prover's run comes home within the weight. -/
@@ -594,7 +596,7 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
         apLe := hapLe, deep := by omega, free := hfree, more := by omega, returns := .ret hst hvs
         shape := by rw [evalRefs_shape hev, hsz], stack := stackRef_flatten_eval hstack hev
         off := fun d hd => hoff d (hapr d hd), known := fun a ha => ?_, none_ := fun _ => rfl
-        slot := fun cell k hce => ?_ }⟩
+        slot := fun cell k hce => ?_, still := fun _ _ _ => rfl }⟩
       · rw [howner, ha] at hretall
         simp only [Option.all_some, beq_iff_eq] at hretall
         exact hknown a hretall
@@ -632,7 +634,7 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
       | invoke sem args' brs' =>
         obtain ⟨sem₁, h, _⟩ := hsite
         rw [hst] at h; cases h
-        obtain ⟨m₁, v, n₁, b, outs, t, xs, cur₁, f₁, plays, hb, hrel, hlen, next, st, sa, sc, hret, hapr, hn⟩ :=
+        obtain ⟨m₁, v, n₁, b, outs, t, xs, cur₁, f₁, plays, hb, hrel, hlen, next, st, sa, sc, hret, hapr, hn, still⟩ :=
           w.invoke at_ stmt hst hvals hpre deep more
         obtain ⟨m₂, z, n₂, cur₂, vs, home⟩ := ih b outs t xs hrel hb next (by omega) (by omega)
         exact ⟨m₂, z, n₁ + n₂, cur₂, vs, {
@@ -642,7 +644,8 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
           returns := .invoke hst hvals hpre hrel hb hlen home.returns
           shape := by rw [home.shape, hret], stack := home.stack
           off := fun a ha => home.off a (by rw [hapr, ha]), known := home.known
-          none_ := fun h => (home.none_ h).trans (hn h), slot := home.slot }⟩
+          none_ := fun h => (home.none_ h).trans (hn h), slot := home.slot
+          still := still.trans home.still }⟩
   | @call i entry V ps args xs vals hst hvals _ hlens _ ihc ihk =>
     intro m u F e cur f at_ deep more
     have hsite := w.sites i at_.lt
@@ -679,7 +682,7 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
     have rr : room = 2 ^ 60 := rfl
     -- Write the link cells.
     let a : Advice := { stack := [Felt.ofNat' u.fp, Felt.ofNat' (u.pc + 2)] }
-    obtain ⟨m₀, written, cells, hfree₀, -, -⟩ := hfree.write (a := a) w.zones (by simp [a]; omega)
+    obtain ⟨m₀, written, cells, hfree₀, -, -, still⟩ := hfree.write (a := a) w.zones (by simp [a]; omega)
       (by simp [a]; omega) (by simp [a]) (.inl rfl)
     have le₀ : m.Le m₀ := writeAll_le written
     have c0 : m₀ u.ap = some (Felt.ofNat' u.fp) := cells.stack 0 _ rfl
@@ -846,7 +849,8 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
       returns := .call hst hvals home.returns retLen back.returns
       shape := by rw [back.shape, hret'], stack := back.stack
       off := fun x hx => back.off x (by rw [hapr', hx]), known := back.known
-      none_ := fun h => (back.none_ h).trans ?_, slot := back.slot }⟩
+      none_ := fun h => (back.none_ h).trans ?_, slot := back.slot
+      still := (still.trans home.still).trans back.still }⟩
     -- A caller without a pointer cannot give one to the callee.
     refine home.none_ ?_
     rw [h] at hsame
