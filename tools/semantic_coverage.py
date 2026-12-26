@@ -13,7 +13,7 @@ import re
 # receipts, is reviewed separately from statement coverage. A rewritten
 # artifact can keep all counts while changing the program's meaning.
 NATIVE_ARTIFACTS = {
-    "2.22.0": "ecb431298f7b472dc16f2f35e3d92bc0f4a3c7ef0f0ce3c59ef5aa9ff5a90c2b",
+    "2.22.0": "857dc1fb892a5fa0fe8b46c61e6f06aef1026028dba33a44cc0305436d517d4a",
 }
 NATIVE_SCOPE = {"2.22.0": (649, 26907)}
 NATIVE_OBLIGATIONS = {

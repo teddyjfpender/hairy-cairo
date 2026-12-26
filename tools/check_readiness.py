@@ -22,7 +22,7 @@ from _common import sha256_file, UPSTREAM_VERSION  # noqa: E402
 import check_budgets  # noqa: E402
 from release_corpus import PROFILE  # noqa: E402
 from check_native import CORPUS, ROOT, LOOPS, MODES, canonical, check_floor  # noqa: E402
-from check_optimized import QUICK  # noqa: E402
+from check_optimized import QUICK, renumbered  # noqa: E402
 import gas  # noqa: E402
 import proof_gaps  # noqa: E402
 import native_evidence  # noqa: E402
@@ -152,7 +152,8 @@ def native_case(row, source, reference, work, mode, target=UPSTREAM_VERSION):
     return {"status": "pass", "scope": scope, "missing": missing, "sierra_match": same,
             "byte_match": exact, "first_differences": diff, "evidence": evidence,
             "source_sha256": row["source_sha256"], "native_sha256": row["native_sha256"],
-            "reference_sha256": row["reference_sha256"], "certificate_sha256": row["certificate_sha256"],
+            "reference_sha256": row["reference_sha256"], "reference_renumbered_sha256": renumbered(upstream),
+            "certificate_sha256": row["certificate_sha256"],
             "samples": len(row["samples"]), "same_resources": all(s["same_resources"] for s in row["samples"])}
 
 
@@ -164,8 +165,11 @@ def optimized_cases(rows, programs):
         side, name = key.split("/")
         program = programs[("o1/" if name in LOOPS else "corpus/") + name]["unmetered"]
         require(row["format"] == "hc-offchain/v1" and row["gas"] is False, f"{key}: wrong bundle mode")
-        digest = program["native_sha256" if side == "native" else "reference_sha256"]
-        require(row["sierra_sha256"] == digest, f"{key}: replay references different Sierra")
+        if side == "native":
+            same = row["sierra_sha256"] == program["native_sha256"]
+        else:
+            same = row["renumbered_sha256"] == program["reference_renumbered_sha256"]
+        require(same, f"{key}: replay references different Sierra")
         if side == "native":
             require(row["lowering"]["base"] == program["scope"], f"{key}: inconsistent lowering scope")
         require("base" in row["lowering"] and set(row["lowering"].values()) <= {"partial", "complete"},

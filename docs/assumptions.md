@@ -1,8 +1,8 @@
 # Assumptions
 
 The owner of the project approved the [list of `v0.1.0`](https://github.com/teddyjfpender/hairy-cairo/blob/v0.1.0/docs/assumptions.md)
-on 25 December 2026. This page has changes since then, for example the assumptions about calls of a contract, and the
-owner has not approved those yet. **No independent expert has reviewed either list.**
+on 25 December 2026. The owner approved this list for `v0.2.0` on 26 December
+2026. **No independent expert has reviewed either list.**
 [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
 A proof uses some facts that it does not prove. We call them assumptions. This page names each one, says it in
@@ -53,7 +53,7 @@ as a premise of the theorem, so none of them is hidden, and none of them is prov
 | `class_addresses` | Every address is a number of the field | The same |
 | `class_replies` | Each reply of Starknet fits its system call. It has the right number of values and returns no more gas than the call gave, and the execution information is that of the call. | A contract could read a caller, an amount of gas or a result that no call can give |
 | `starknet_os.program_tail` | The word after the code is a return instruction | The program could continue in unknown code |
-| `air.range_check` | Each cell of the range check builtin holds a number below 2^128, in the part of its memory that the call uses. The Starknet operating system joins the parts of all calls. That the part of each call is right follows from [six conditions on it](#builtins-across-calls). **The conditions are not proved and not reviewed.** | Integers could overflow without notice |
+| `air.range_check` | Each cell of the range check builtin holds a number below 2^128, in the part of its memory that the call uses. The Starknet operating system joins the parts of all calls. That the part of each call is right follows from [six conditions on it](#builtins-across-calls). **The conditions are not proved and not reviewed.** [Issue 111](https://github.com/teddyjfpender/hairy-cairo/issues/111) says what is missing. | Integers could overflow without notice |
 | `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96` | The builtin computes the right results in the part of its memory that the call uses. That needs [conditions on the Starknet operating system](#builtins-across-calls) too, and they are not proved either. | A prover could choose a hash, and so the address of an entry in storage |
 | `class_prices` | The table of builtin prices has exactly the prices of the official runner 2.22.0 | The proof does not apply. Other prices need another proof. |
 

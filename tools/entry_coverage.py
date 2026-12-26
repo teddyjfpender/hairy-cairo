@@ -20,9 +20,11 @@ from typed_image import Deterministic
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
 # The last change of the 2.22.0 values removed `sint_ops`, which is now proved from its
 # source. With its receipts the batches are the previous ones.
+# The native values here also bind the hashes of the lowered file and its certificate. So they change when only
+# source positions in our own library change.
 PINS = {
     "2.22.0": {"reference": "a22606c3f5f84218ccb21b8332a98b8bac3e43078f74e306c34b32e985070c2d",
-               "native": "d1dfa766503962eaa22cf548f7f8aaedc56a485890f27466c58b0fbd82a0c9a1"},
+               "native": "ebb1e3550661174c825d81566c3ce5d61aefd0b84c773d58e150bcb8cbb7fd6a"},
 }
 
 
@@ -30,7 +32,7 @@ PINS = {
 CONSTRUCTED = {
     "2.22.0": {
         "reference": "0db3e002e0465be3491a0a92b5015e37793269ff0454716f687483516dca85d2",
-        "native": "04335fc265d88e049d3924fa1581c0e37eb821807645ef6f1f87721409ee81d0"
+        "native": "371eaba85d6635f4550e10389463f1752e318d3d7e55e3a7276c478393a47f28"
     }
 }
 
