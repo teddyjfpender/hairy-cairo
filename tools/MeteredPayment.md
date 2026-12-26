@@ -85,3 +85,31 @@ The [constructor law](MeteredPaymentConstructor.lean) quantifies over every acce
 | Allowance too small | 163 | 8 | 140500 |
 
 The transfer profile uses a uniform minimum budget of 145500. A successful call receives 10 back. Costs refer to the testing runner. The proof says an accepted witness **exists** at the stated input bounds. It does not establish uniqueness of all possible executions, behavior below these bounds, source-level compiler correctness, deployment identity or transaction-level fees and nonces. File hashing, projection generation, the pinned oracle, the Lean toolchain and the JSON driver remain part of the consumer's trust boundary. Only the named Lean theorems and their audited assumptions carry proof status.
+
+
+## Multiple delegated transfers
+
+Use [`MeteredPayment.History.all_histories`](MeteredPaymentLedger.lean) to audit another producer's typed execution. The premises name a recognized class, the transfer entry with one input felt at each row and a successful `MeteredHistory.run` on the rows, all at one owner and dispatch table. A successful **history check** can include reverted **calls**. `credited` reads the caller and requested amount at each non-reverted row, preserving order, duplicates and zero amounts.
+
+For any such finite history, each credited caller equals the **initial** spender. The payer and allowance drop by the sum of those credits. The recipient rises by exactly the same amount. Other storage keys are unchanged, and the event log consists of the original prefix followed by one `PaymentSent` for each credit. `Settled.bounds` gives conservation, both spending caps and the exact event count. No funded-input premise or prior acceptance by the spending monitor is needed for this audit. If the initial world also satisfies `Healthy`, then `healthy_after` preserves that invariant across every accepted transfer history and prefix.
+
+To construct a history from public data, import [`MeteredPaymentHistory`](MeteredPaymentHistory.lean) after preparing the same module set. Provide the `target` and `recognized` checks on the supplied class and table. `Healthy` requires typed visible values and valid sparse key/value pairs. `Bill.valid` requires the funded transfer bounds above on each caller, amount, gas budget and step limit.
+
+```lean
+open CairoVM CairoVM.Contracts CairoVM.Contracts.Metered MeteredHistory
+open MeteredPayment MeteredPayment.Progress MeteredPayment.History
+
+example (cls : Class) (table : MeteredHistory.Table) (owner : Nat)
+    (s : World) (bills : List Bill)
+    (compiled : target table cls) (law : recognized cls)
+    (addr : owner < 2^251) (init : Healthy s)
+    (ok : ∀ b ∈ bills, b.valid) :
+    run cls table owner s (actions cls owner s bills) = some (closing s bills) ∧
+    Settled s (closing s bills) (charges s bills) := by
+  obtain ⟨accepted,_,_,settled⟩ := funded_history compiled law addr init bills ok
+  exact ⟨accepted,settled⟩
+```
+
+`actions` builds all witnesses and receipts. The independent host calculation `closing` predicts the final state, and `charges` predicts which calls succeed. `funded_history` proves that the constructed history is accepted, agrees with these predictions and preserves `Healthy`. This is a single-owner transfer history. It excludes interleaved constructors, getters, and parent or nested calls.
+
+The report's `history_laws` lists the audited theorems. With `--controls`, a five-call example starts with grant 10 and an existing payment event. Two equal payments of 5 succeed, separated by a wrong-caller denial and an allowance denial. A final zero transfer succeeds. The control checks the ordered credits and event log, then requires rejection when replaying the suffix against the original state.
