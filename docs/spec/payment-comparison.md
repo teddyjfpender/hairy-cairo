@@ -50,6 +50,26 @@ Read `spending_ok` on the transfer observations to see the independent monitor.
 Agreement can include an incorrect transfer. The output grants no universal claims.
 It excludes transaction fees, deployed code identity and source-level equivalence.
 
+## Check a theorem while comparing releases
+
+Add `--proof-output proofs.json` with a new output path. The driver uses the
+same freshly compiled VM for both requests. It runs the accepted-transfer
+proof once on the exact supported class and compiled image. The separate
+`hc-payment-proofs/v1` document binds the output bytes of the execution report
+and lists the result for each pair in order. Read the status of **each** pair.
+
+* `proved_for_accepted_transfers` covers every accepted witness for that
+  transfer entry in the stated domain, including rollback on a panic. Check
+  the premises and limits in the result before using it.
+* `unsupported_artifact` carries no theorems. The history is still available,
+  so the altered guard can produce a counterexample. A zero process status
+  alone does not establish a proof.
+
+A failed proof attempt on the recognized image stops the comparison. A
+different image cannot inherit the original proof through a shared ABI,
+contract name or matching execution. The execution report itself continues
+to carry no universal claims.
+
 ## Consume a shared case
 
 To use a `starknet-verification-case/v1` Payment bundle from another checkout,

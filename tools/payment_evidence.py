@@ -13,7 +13,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
-from allowance_scenario import layout  # noqa: E402
+from allowance_scenario import RECORD, layout  # noqa: E402
 from check_class_binding import canonical, decode, digest, require, same  # noqa: E402
 from check_contract_case import integer, setup  # noqa: E402
 from check_contract_vm import (BRIDGE, GAS, ROOTS, VM_PIN, build_abi, compare, prepare,  # noqa: E402
@@ -105,6 +105,38 @@ def receipt(args, calls, job, vm):
             "dispatch": plan["dispatch"], "layout": slots, "calls": rows}
 
 
+def proof_subject(execution):
+    return {k: execution[k] for k in ("class_sha256", "casm_sha256")}
+
+
+def prove_pairs(args, work, lean, env, jobs, results):
+    """Only instantiate the checked theorem on the exact supported pair.
+
+    Unknown bytecode still has useful history results. A proof tool failure
+    on a known pair is an error and cannot turn into a successful check.
+    """
+    import test_metered_payment as theorem
+
+    expected = proof_subject(decode(RECORD.read_bytes())["variants"]["reference"])
+    proved = None
+    rows = []
+    for job, result in zip(jobs, results, strict=True):
+        subject = proof_subject(result)
+        if subject != expected:
+            rows.append(dict(subject, status="unsupported_artifact", theorems=[]))
+            continue
+        if proved is None:
+            _, source, _, casm, _ = job
+            inputs = argparse.Namespace(source=source, casm=casm, oracle=args.oracle, controls=True)
+            proved = theorem.prove(inputs, lean, env, work)
+            same(proof_subject(proved), subject, "theorem subject changed")
+            same(proved["vm_source_sha256"], VM_PIN, "different proof VM")
+            same(proved["oracle_sha256"], sha256_file(args.oracle), "different proof compiler")
+            same(proved["status"], "proved_for_accepted_transfers", "unproved Payment subject")
+        rows.append(proved)
+    return rows
+
+
 def exercise(args, work, pairs, doc):
     calls = history(doc)
     fingerprints = [[sha256_file(x) for x in pair] for pair in pairs]
@@ -117,13 +149,15 @@ def exercise(args, work, pairs, doc):
     require(replay.returncode == 0, replay.stdout[-1500:])
     results = [receipt(args, calls, job, decode(line))
                for job, line in zip(jobs, replay.stdout.splitlines(), strict=True)]
+    proofs = prove_pairs(args, work, lean, env, jobs, results) if args.proof_output else None
     same([[r["class_sha256"], r["casm_sha256"]] for r in results], fingerprints,
          "input changed during capture")
     same([[sha256_file(x) for x in pair] for pair in pairs], fingerprints, "input changed during replay")
-    return {"format": FORMAT, "scope": "finite history", "cairo": UPSTREAM_VERSION,
-            "vm_source_sha256": VM_PIN, "bridge_sha256": sha256_file(BRIDGE),
-            "runner_sha256": sha256_file(args.runner), "oracle_sha256": sha256_file(args.oracle),
-            "history": doc, "executions": results, "claims": [], "deployment_covered": False}
+    report = {"format": FORMAT, "scope": "finite history", "cairo": UPSTREAM_VERSION,
+              "vm_source_sha256": VM_PIN, "bridge_sha256": sha256_file(BRIDGE),
+              "runner_sha256": sha256_file(args.runner), "oracle_sha256": sha256_file(args.oracle),
+              "history": doc, "executions": results, "claims": [], "deployment_covered": False}
+    return report, proofs
 
 
 def replay_matches(actual, recorded):
@@ -145,6 +179,7 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--pair", type=Path, nargs=2, action="append", required=True, metavar=("CLASS", "CASM"))
     parser.add_argument("--history", type=Path, help="JSON constructor and transfers")
+    parser.add_argument("--proof-output", type=Path, help="also attempt the accepted-transfer proof for each pair")
     parser.add_argument("--check", type=Path, help="repeat the comparison with a pinned prior report")
     parser.add_argument("--expect-sha256", help="independently saved SHA-256 of the canonical report")
     args = parser.parse_args()
@@ -159,10 +194,15 @@ def main():
             require(type(prior) is dict and prior.get("format") == FORMAT, "unexpected report format")
         doc = decode(args.history.read_bytes()) if args.history else prior["history"] if prior else DEFAULT
         with tempfile.TemporaryDirectory(prefix="hc-payment-") as scratch:
-            result = exercise(args, Path(scratch), args.pair, doc)
+            result, proofs = exercise(args, Path(scratch), args.pair, doc)
         if prior is not None:
             replay_matches(result, prior)
-        sys.stdout.buffer.write(canonical(result) + b"\n")
+        data = canonical(result) + b"\n"
+        if args.proof_output:
+            proof = dict(format="hc-payment-proofs/v1", execution_sha256=digest(data), pairs=proofs)
+            with args.proof_output.open("xb") as stream:
+                stream.write(canonical(proof) + b"\n")
+        sys.stdout.buffer.write(data)
     except (OSError, subprocess.SubprocessError, AttributeError, TypeError, IndexError,
             ValueError, KeyError, RecursionError, OverflowError) as error:
         sys.exit(f"Payment comparison unavailable: {error}")

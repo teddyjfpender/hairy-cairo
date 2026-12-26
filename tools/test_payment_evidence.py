@@ -57,6 +57,18 @@ class PaymentTest(unittest.TestCase):
             with self.assertRaises(Rejected):
                 payment.check_abi(bad)
 
+    def test_unsupported_subject_never_inherits_another_proof(self):
+        reference = decode(payment.RECORD.read_bytes())["variants"]["reference"]
+        subject = payment.proof_subject(reference)
+        for changed in subject:
+            other = dict(subject, **{changed: "0"*64})
+            rows = payment.prove_pairs(None, None, None, None, [None], [other])
+            self.assertEqual(rows, [dict(other, status="unsupported_artifact", theorems=[])])
+
+    def test_proof_pair_count(self):
+        with self.assertRaises(ValueError):
+            payment.prove_pairs(None, None, None, None, [], [{}])
+
 
 if __name__ == "__main__":
     unittest.main()
