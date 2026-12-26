@@ -3,7 +3,10 @@
 Only the compiled class fields and nominal type trees become Lean literals.
 Caller-provided method names, filenames and free-form text never enter Lean.
 """
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from graphlib import TopologicalSorter
 from pathlib import Path
+import os
 import re
 import subprocess
 import sys
@@ -120,6 +123,10 @@ def audit(lines, names):
     return report
 
 
+def imports(src):
+    return re.findall(r"^import (Metered\w+)$", src.decode(), re.M)
+
+
 def dependencies(counter):
     """Collect only the trusted bridge modules needed for this class."""
     files = {}
@@ -128,7 +135,7 @@ def dependencies(counter):
         if module in files:
             return
         src = (TOOLS / f"{module}.lean").read_bytes()
-        for dep in re.findall(r"^import (Metered\w+)$", src.decode(), re.M):
+        for dep in imports(src):
             visit(dep)
         files[module] = src
 
@@ -153,9 +160,31 @@ def compile_module(lean, env, work, name, data):
     return result.stdout
 
 
+def compile_closure(lean, env, work, files):
+    """Build independent proof branches once, each in its own Lean process.
+
+    The pinned bytes govern both the dependency graph and what Lean reads.
+    No generated consumer runs until every process has succeeded.
+    """
+    graph = {name: imports(data) for name, data in files.items()}
+    require(all(dep in files for deps in graph.values() for dep in deps), "missing proof source")
+    order = TopologicalSorter(graph)
+    order.prepare()
+    jobs = int(os.environ.get("HC_CHECK_JOBS") or 2)
+    require(jobs > 0, "HC_CHECK_JOBS must be positive")
+    active = {}
+    with ThreadPoolExecutor(max_workers=min(jobs, 3)) as pool:
+        while order.is_active():
+            for module in order.get_ready():
+                future = pool.submit(compile_module, lean, env, work, module, files[module])
+                active[future] = module
+            for finished in wait(active, return_when=FIRST_COMPLETED).done:
+                finished.result()
+                order.done(active.pop(finished))
+
+
 def check(lean, env, work, plan, index, counter, files):
-    for module, src in files.items():
-        compile_module(lean, env, work, module, src)
+    compile_closure(lean, env, work, files)
     text, names = render(plan, index, counter)
     files["CheckedClass"] = text.encode()
     lines = compile_module(lean, env, work, "CheckedClass", text.encode())

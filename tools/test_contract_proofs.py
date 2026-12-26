@@ -6,6 +6,7 @@ from copy import deepcopy
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import metered_instance as instance  # noqa: E402
@@ -13,6 +14,31 @@ from _common import REPO, sha256_file  # noqa: E402
 from check_class_binding import Rejected, canonical, decode, digest  # noqa: E402
 from check_contract_vm import COUNTER, MINIMAL, VM_PIN  # noqa: E402
 from contract_coverage import RECORD, REQUIRED, coverage  # noqa: E402
+
+
+class PrivateBuild(unittest.TestCase):
+    def test_closure_orders_dependencies_and_fails_closed(self):
+        files = {"MeteredConsumer": b"import MeteredLeft\nimport MeteredRight\n",
+                 "MeteredLeft": b"import MeteredBase\n", "MeteredRight": b"import MeteredBase\n",
+                 "MeteredBase": b""}
+        done = []
+
+        def record(lean, env, work, name, source):
+            self.assertIs(source, files[name])
+            self.assertTrue(set(instance.imports(source)) <= set(done))
+            done.append(name)
+
+        with patch.object(instance, "compile_module", side_effect=record):
+            with self.assertRaises(Rejected):
+                instance.compile_closure(None, {}, None, {"MeteredLeft": files["MeteredLeft"]})
+            self.assertEqual(done, [])
+            instance.compile_closure(None, {}, None, files)
+        self.assertEqual((done[0], done[-1]), ("MeteredBase", "MeteredConsumer"))
+        self.assertCountEqual(done, files.keys())
+        with patch.object(instance, "compile_module", side_effect=Rejected("broken source")) as broken:
+            with self.assertRaisesRegex(Rejected, "broken source"):
+                instance.compile_closure(None, {}, None, files)
+        self.assertEqual(broken.call_count, 1)
 
 
 class ScopedProofs(unittest.TestCase):
