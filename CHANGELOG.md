@@ -2,9 +2,12 @@
 
 This file lists what changed for people who use hairy-cairo.
 
-## Unreleased
+## v0.2.0
 
-Nothing here is published yet.
+The first version with a [download](docs/guide/download.md), for macOS on Apple silicon. v0.1.0 was source code only.
+
+Everything here is still experimental. Nobody has audited it, and no independent expert has reviewed
+[the assumptions](docs/assumptions.md).
 
 ### Added
 
@@ -45,8 +48,8 @@ Nothing here is published yet.
   [the guide](docs/facts.md).
 - `hc rule` aims inputs at each branch of the replaced operation, says which ones no run took, and asks an SMT solver
   that you have with [`--solver`](docs/optimization-lab.md#ask-a-solver).
-- `make dist` builds an archive with all programs and the core library, for people who do not want to build. Nothing is
-  published yet. See [Download](docs/guide/download.md).
+- There is a download with all programs and the core library, for people who do not want to build. `make dist` builds and tests
+  it. See [Download](docs/guide/download.md).
 - `hc-oracle` finds a core library in `lib/` next to the directory of the programs, before it looks in the cache.
 - `hc gas diff` marks calls that end with a panic, gives them a row of their own in the Markdown table and, with
   `--max-increase panics=LIMIT`, a limit of their own.
@@ -70,9 +73,11 @@ Nothing here is published yet.
   `source-to-sierra-split` and `source-to-sierra-surcharge` do the same for a payment with a fee, which either comes out of
   the amount or is paid on top. Each covers only this form of program, ends at Sierra, and says nothing about CASM. `hc-check` also
   takes the original Sierra file from Scarb. See [the reference](docs/certify.md#check-the-panic-words-of-a-transfer).
-- `hc certify CLASS --casm FILE --require storage-safe` checks the types of all values inside a contract. It needs the
-  new assumption `external_storage_gas`: a storage call never returns more gas than it got. It does not say that a call ends or
-  what the storage holds. See [Check intermediate types](docs/guide/certify-a-contract.md#check-intermediate-types).
+- `hc certify CLASS --casm FILE --require storage-safe` checks the shapes of the intermediate values and results of
+  every function in a contract. For some types, such as arrays and the system pointer, it checks only the number of
+  cells. It refuses many contracts: of the four in `docs/guide/examples` it accepts only `counter`. It needs the new
+  assumption `external_storage_gas`: a storage call never returns more gas than it got. It does not say that a call ends
+  or what the storage holds. See [Check intermediate types](docs/guide/certify-a-contract.md#check-intermediate-types).
 - `hc version --json` lists the claims and report formats of the program, and `--tools` finds the other programs with their digests.
   `hc-check capabilities --json` lists the checks for recorded Sierra runs in the installed checker, so a script notices an old one. See
   [Identify the installed tools](docs/reference/commands.md#identify-the-installed-tools).
@@ -83,7 +88,7 @@ Nothing here is published yet.
 - From a checkout only:
   - `make test-contract-coverage` records for every entry point of the example contracts what is missing for a proof of a whole
     call, and `make require-contract-proofs` fails until nothing is missing. **It fails today.**
-  - With a checkout of Cairo VM Lean, `make test-contract-vm` compares recorded calls in two
+  - With a checkout of Cairo VM Lean, whose repository is not public, `make test-contract-vm` compares recorded calls in two
     virtual machines. These are comparisons, and grant no claim. For one small contract, Lean files prove the exact result of
     every accepted run of its entry point. See [Metered contract evidence](docs/spec/metered-calls.md).
   - `o2-run contract` can bind the address of a called contract to a class, so that nested calls and their rollback run for
@@ -146,8 +151,8 @@ Nothing here is published yet.
   in the new field `official_class` whether the segment lengths were compared.
 - `hc certify --casm` reads the compiled class strictly: a repeated JSON key or selector, an unknown kind of entry point, another prime, or a
   number that is negative or too large is an error with exit code 2.
-- Commands that read a contract class refuse one with an unknown kind of entry point, or without one of the three lists.
-  Before, they ignored the unknown entry points and did not say so.
+- Commands that check, compare or change a contract class refuse one with an unknown kind of entry point, or without one
+  of the three lists. Before, they ignored the unknown entry points and did not say so.
 - A warning such as an unused variable no longer stops `hc certify`, `hc optimize` and `hc verify`. The report or the
   standard error lists it. `hc compile-cairo` and `hc-oracle compile` still refuse it, and have the new option
   `--allow-warnings`.

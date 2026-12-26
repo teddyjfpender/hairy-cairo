@@ -63,6 +63,4 @@ production-ready (`production: false`). A state on this page is about the comman
 
 ## Not a command yet
 
-- **One proof for an optimized contract.** Lean has a theorem that joins the optimizer with the compiled code, but in another
-  branch. The comparison of the optimizer has learned more operations since then, and the theorem needs a case for each one.
-- **A download.** `make dist` builds an archive, and nothing is published. See [Download](../guide/download.md).
+- **A download for Linux or Intel.** There is one only for [macOS on Apple silicon](../guide/download.md).

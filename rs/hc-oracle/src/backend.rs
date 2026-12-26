@@ -27,14 +27,25 @@ use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use num_bigint::BigInt;
 
 /// Read a class for its program and entry points. The network gives the ABI as text, which the official
-/// type does not take, so the result has no ABI.
+/// type does not take, so the result has no ABI. That type also ignores an unknown kind of entry point.
 pub(crate) fn read_class(source: &[u8]) -> Result<ContractClass> {
     let mut class: serde_json::Value =
         serde_json::from_slice(source).context("not a contract class")?;
+    known_kinds(&class)?;
     if let Some(abi) = class.get_mut("abi") {
         abi.take();
     }
     serde_json::from_value(class).context("not a contract class")
+}
+
+/// Refuse a class with a list of entry points that Starknet does not know. Nobody would hear that they are left out.
+fn known_kinds(class: &serde_json::Value) -> Result<()> {
+    let table = class["entry_points_by_type"].as_object();
+    let known = |name: &str| ["EXTERNAL", "L1_HANDLER", "CONSTRUCTOR"].contains(&name);
+    if let Some(name) = table.and_then(|table| table.keys().find(|name| !known(name))) {
+        bail!("entry_points_by_type has the unknown kind {name:?}");
+    }
+    Ok(())
 }
 
 /// Compile one serialized Starknet Sierra class with this oracle's pinned wrapper.
@@ -161,6 +172,7 @@ fn takes_gas(program: &Program, before: &Function, after: &Function) -> bool {
 /// Apart from `allowed`, everything about the original functions stays fixed.
 pub fn repack_class(source: &[u8], program: &Program, allowed: Additions) -> Result<Vec<u8>> {
     let Additions { pass_gas, compute } = allowed;
+    known_kinds(&serde_json::from_slice(source)?)?;
     let original: ContractClass = serde_json::from_slice(source)?;
     let old = original.extract_sierra_program(false)?;
     ensure!(

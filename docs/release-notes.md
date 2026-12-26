@@ -1,16 +1,17 @@
 # Release notes
 
-**Draft for the first release. A person has to review it before it is published.** Text in angle brackets is still open.
+**Draft for v0.2.0. A person has to review it before it is published.** Text in angle brackets is still open.
 
 ---
 
-## hairy-cairo \<version\>
+## hairy-cairo v0.2.0
 
-This is the first release that you can download. hairy-cairo compiles Cairo 2.22.0 programs and gives a proof
-about each result. One command, `hc certify`, tells you what is proved about your compiled program, what
+This is the first release that you can download. v0.1.0 was source code only. hairy-cairo compiles
+Cairo 2.22.0 programs and gives a proof about each result. One command, `hc certify`, tells you what is proved about your compiled program, what
 the proof assumes, and what it does not cover.
 
-**It is experimental. Nobody has audited it, and no result is meant for production.**
+**It is experimental. Nobody has audited it, and no result is meant for production.** No independent expert has reviewed
+the [assumptions](assumptions.md) behind the proofs. [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
 ### Get it
 
@@ -36,6 +37,11 @@ For macOS on Apple silicon. You need no Rust, Haskell or Lean:
   points that the checker accepts, with the system calls, the gas and the result, from Sierra to CASM. It does not say
   that a call ends, and it assumes that Starknet replies as documented.
 - **Prove some programs from the Cairo source.** This works for a small part of all programs today.
+- **Prove a payment.** For two simple forms of a `u128` payment with a fee and for a plain transfer, `hc certify` proves the exact
+  balances or the exact error, on request. This proof ends at Sierra.
+- **Compare two versions of a contract.** `hc same` looks for a difference in behaviour, `hc diff` lists what changed,
+  `hc upgrade-check` compares the storage, and `hc facts` lists what each entry point can do. Each report says what is proved and what is
+  only compared or estimated.
 - **Optimize.** `hc optimize` lowers the steps of programs that you prove off-chain. With `--contract` it rewrites the Sierra
   of a contract, and a check says that it never costs more gas, up to the point where the old program runs out of gas.
 
@@ -45,14 +51,16 @@ For macOS on Apple silicon. You need no Rust, Haskell or Lean:
 - For most programs, the proof starts at Sierra and does not cover the Cairo source.
 - Some accepted proofs use facts about the prover and about Starknet that are not proved. The report names them, and
   [the list of assumptions](assumptions.md) explains them.
-- L1 handlers are not covered, and many entry points of larger contracts are refused.
+- No contract has a proof that every call ends with the right result. L1 handlers are not covered, and
+  many entry points of larger contracts are refused.
 - Most optimized contracts saved nothing or very little in our tests. Measure your own calls.
 
 [The README](../README.md#coverage) has the measured coverage, and [the changes](../CHANGELOG.md) list everything else.
 
 ### Known limits of the download
 
-- Tested on macOS 27.3 with Apple silicon only. There is no archive for Linux, Intel or Windows.
+- Tested on macOS 27.3 with Apple silicon only. It may not start on an older macOS.
+  There is no archive for Linux, Intel or Windows.
 - The programs are not signed with an Apple developer account, and the archive is not signed. Unpack it with `tar` in the
   terminal, not in the Finder.
 - The programs contain parts of other projects. `THIRD_PARTY.md` and `LICENSES/` in the archive name them and

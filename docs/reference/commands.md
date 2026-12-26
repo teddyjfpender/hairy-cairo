@@ -91,7 +91,7 @@ Sierra has no such names. `hc run` does not call contracts.
 
 After a panic, the line `raised in` names the first function outside the core library that the panic left, and its
 callers. The compiler puts small functions into their callers, so the fault can also be in a function that this one
-calls. The names come from a second run of the same call. An error value that reads as a text is shown as a number and
+calls. The names come from a second run of the same call, which prints nothing. An error value that reads as a text is shown as a number and
 as that text.
 
 `hc run` follows the [conventions](conventions.md) of the commands with a report. In its JSON, `result` is `returned`,

@@ -141,6 +141,17 @@ def check_declared(tools, old):
         edit(value)
         done = tools.run(*verify, "--class", tools.save("bad.contract_class.json", value), expect=FINDING)
         require(reason in done.stderr and not done.stdout, f"expected `{reason}`: {done.stderr}{done.stdout}")
+    # An entry point of an unknown kind would not be looked at, so no command works on such a class.
+    value = copy.deepcopy(before)
+    value["entry_points_by_type"]["VIEW"] = [value["entry_points_by_type"]["EXTERNAL"].pop()]
+    view, out = tools.save("view.contract_class.json", value), tools.tmp / "view"
+    optimize = [hc, "optimize", view, "--contract", "-o", out]
+    against = [hc, "verify", bundle, "--against", view, "--contract"]
+    repack = [tools.args.oracle, "class-repack", view, bundle / "program.sierra.json", "--pass-gas", "--compute", "-o", out]
+    lower = [tools.args.oracle, "class-casm", view, "-o", out]
+    for command, code in ((optimize, ERROR), (against, ERROR), (repack, 1), (lower, 1)):
+        done = tools.run(*command, expect=code)
+        require('unknown kind "VIEW"' in done.stderr and not out.exists(), f"an unknown kind of entry point: {done}")
     # The ABI counts as a value, and the network gives it as text.
     text = {**good, "abi": json.dumps(good["abi"])}
     tools.run(*verify, "--class", tools.save("text.contract_class.json", text))

@@ -154,19 +154,26 @@ pub(super) fn read(output: Output) -> Answer {
     Answer::Failed(format!("{} {error}", output.status).trim().to_owned())
 }
 
-/// The reason in a refusal: one line of text, or one JSON object. Anything else is no refusal.
+/// The reason in a refusal: one JSON object, or one line of text for each statement that is refused.
+/// Anything else is no refusal.
 fn refusal(stdout: &[u8], error: &str) -> Option<String> {
-    let [line] = error.lines().collect::<Vec<_>>()[..] else { return None };
-    if !stdout.is_empty() || error.contains("PANIC") {
+    let mut lines = error.lines();
+    let line = lines.next()?;
+    let others: Vec<_> = lines.collect();
+    if !others.iter().all(|other| other.starts_with("OBL-"))
+        || !stdout.is_empty()
+        || error.contains("PANIC")
+    {
         return None;
     }
     if line.starts_with('{') {
-        let verdict: Value = serde_json::from_str(line).ok()?;
+        let verdict: Value = serde_json::from_str(error).ok()?;
         let reason = verdict["obligation"].as_str().filter(|_| verdict["scope"] == "refused");
         return reason.map(str::to_owned);
     }
     let text = line.split_once("rejected: ").map(|(_, reason)| reason);
-    text.or_else(|| line.starts_with("OBL-").then_some(line)).map(str::to_owned)
+    let first = text.or_else(|| line.starts_with("OBL-").then_some(line))?;
+    Some([&[first], &others[..]].concat().join("; "))
 }
 
 /// The checker, with the list of commands that it prints without arguments.
@@ -760,6 +767,9 @@ mod tests {
         let text = |stdout: &str, error: &str| refusal(stdout.as_bytes(), error);
         assert_eq!(text("", "t.json: rejected: OBL-X: no").as_deref(), Some("OBL-X: no"));
         assert_eq!(text("", "OBL-X: no").as_deref(), Some("OBL-X: no"));
+        // The check of intermediate types names each statement that it refuses.
+        let several = "t.json: rejected: OBL-X: no\nOBL-X: statement 7: no";
+        assert_eq!(text("", several).as_deref(), Some("OBL-X: no; OBL-X: statement 7: no"));
         let json = r#"{"scope":"refused","obligation":"no"}"#;
         assert_eq!(text("", json).as_deref(), Some("no"));
         for (stdout, error) in [
@@ -767,6 +777,10 @@ mod tests {
             ("", "Segmentation fault"),
             ("", "PANIC at f: rejected: x"),
             ("", "rejected: a\nrejected: b"),
+            ("", "rejected: OBL-X: no\nSegmentation fault"),
+            ("", "rejected: OBL-X: no\nOBL-X: PANIC at f"),
+            ("", "Segmentation fault\nOBL-X: no"),
+            ("", "{\"scope\":\"refused\",\"obligation\":\"no\"}\nOBL-X: no"),
             ("extra", "rejected: a"),
             (json, ""),
             ("", r#"{"scope":"refused"}"#),
