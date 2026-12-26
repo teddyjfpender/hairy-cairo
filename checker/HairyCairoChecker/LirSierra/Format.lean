@@ -69,14 +69,18 @@ private def idField (j : Json) : Except String Nat := do
   unless n < 2^64 && (label == .null || label.getStr?.isOk) do throw "LIR: invalid Sierra ID"
   return n
 
-private def sierraArg (j : Json) : Except String Arg := do
+private def sierraArg (allowStripped : Bool) (j : Json) : Except String Arg := do
   let [(tag,v)] := (← j.getObj?).toList | throw "LIR: ambiguous generic argument"
   match tag with
   | "Type" => return .ty (← idField v)
   | "UserFunc" => return .fn (← idField v)
   | "UserType" =>
     certFields v "Sierra user type" ["id","debug_name"]
-    let _ ← v.getObjValAs? String "debug_name"
+    -- The class decoder retains the numeric ID and sets erased debug names to null.
+    -- Keep the native LIR format strict and never synthesize a nominal type here.
+    let label ← v.getObjVal? "debug_name"
+    unless (allowStripped && label == .null) || label.getStr?.isOk do
+      throw "LIR: invalid user type label"
     return .user (← magnitudeOfJson (← v.getObjVal? "id"))
   | "Value" => return .val (← bigIntOfJson v)
   | _ => throw "LIR: unknown Sierra argument"
@@ -86,7 +90,7 @@ private def declaration (j : Json) (id typeCount functionCount : Nat) : Except S
   let d ← j.getObjVal? "long_id"
   certFields d "Sierra long ID" ["generic_id","generic_args"]
   let name ← d.getObjValAs? String "generic_id"
-  let args ← (← getList d "generic_args").mapM sierraArg
+  let args ← (← getList d "generic_args").mapM (sierraArg false)
   for arg in args do
     match arg with
     | .ty t => unless t < typeCount do throw "LIR: unresolved type"
@@ -310,7 +314,7 @@ def typedShape (target : Json) : Except String Unit := do
           certFields a "libfunc argument" ["Libfunc"]
           let _ ← idField l
         else
-          let _ ← sierraArg a
+          let _ ← sierraArg true a
   for row in ← getList target "statements" do rowShape row false
   for f in ← getList target "funcs" do functionShape f false
 

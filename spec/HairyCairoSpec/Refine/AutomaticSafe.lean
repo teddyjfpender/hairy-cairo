@@ -319,6 +319,21 @@ structure SRule (sem : ExecSem) where
   valid : ∀ n, n < limit → ∀ vs H, All n inputs vs → (sem H).pre vs ∧
     ∀ b ys, (sem H).rel b vs ys → ∃ ts, outputs[b]? = some ts ∧ All n ts ys
 
+/-- The rule at one statement can depend on an explicit property of the run
+context. It never changes the precondition or the outcomes of an instruction. -/
+structure RuleUnder (K : RunContext → Prop) (sem : ExecSem) where
+  /-- Operand shapes. -/
+  inputs : List Shape
+  /-- Result shapes on each branch. -/
+  outputs : List (List Shape)
+  /-- Every permitted outcome in every context meeting the stated condition. -/
+  valid : ∀ n, n < limit → ∀ vs H, K H → All n inputs vs → (sem H).pre vs ∧
+    ∀ b ys, (sem H).rel b vs ys → ∃ ts, outputs[b]? = some ts ∧ All n ts ys
+
+/-- Unconditional rules require no context evidence. -/
+def SRule.under {sem : ExecSem} (r : SRule sem) (K : RunContext → Prop) : RuleUnder K sem :=
+  ⟨r.inputs, r.outputs, fun n hn vs H _ => r.valid n hn vs H⟩
+
 /-- One declared function. -/
 structure Fun where
   /-- Entry statement. -/
@@ -416,29 +431,31 @@ def Next (tab : Table) (i : Nat) (f : Fun) (T : Env Shape) : Prop :=
   ∃ U, tab i = some (f,U) ∧ below U T
 
 /-- One statement of `f` agrees with the table. -/
-inductive Local (P : Nat → Option PStmt) (tab : Table) (i : Nat) (f : Fun) (T : Env Shape) : Prop
+inductive Local (P : Nat → Option PStmt) (tab : Table) (i : Nat) (f : Fun) (T : Env Shape)
+    (K : RunContext → Prop := fun _ => True) : Prop
   /-- The returned values have the declared shapes. -/
   | ret {args : List Nat} {ss : List Shape} : P i = some (.ret args) → T.get args = some ss →
-      subs ss f.outs → Local P tab i f T
+      subs ss f.outs → Local P tab i f T K
   /-- The operands meet a rule, and each of its branches agrees with the table. -/
   | invoke {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)} {ss : List Shape}
-      (r : SRule sem) : P i = some (.invoke sem args brs) → T.get args = some ss → subs ss r.inputs →
+      (r : RuleUnder K sem) : P i = some (.invoke sem args brs) → T.get args = some ss → subs ss r.inputs →
       (∀ (b : Nat) ts, r.outputs[b]? = some ts → ∀ t xs, brs[b]? = some (t,xs) →
-        Next tab t f ((T.drop args).setAll xs ts)) → Local P tab i f T
+        Next tab t f ((T.drop args).setAll xs ts)) → Local P tab i f T K
   /-- The callee is entered with its declared shapes, and its results are used with theirs. -/
   | call {g : Fun} {args xs : List Nat} {ss : List Shape} (d : Nat) :
       P i = some (.call g.entry g.params args xs) → T.get args = some ss → passed d ss g.ins →
       keeps d ss → g.outs.all liftable → Next tab g.entry g (Env.ofList g.params g.ins) →
-      Next tab (i+1) f ((T.drop args).setAll xs (g.outs.map (lift d))) → Local P tab i f T
+      Next tab (i+1) f ((T.drop args).setAll xs (g.outs.map (lift d))) → Local P tab i f T K
 
 /-- Every statement in the table agrees with it. -/
-def Consistent (P : Nat → Option PStmt) (tab : Table) : Prop :=
-  ∀ i f T, tab i = some (f,T) → Local P tab i f T
+def Consistent (P : Nat → Option PStmt) (tab : Table)
+    (K : RunContext → Prop := fun _ => True) : Prop :=
+  ∀ i f T, tab i = some (f,T) → Local P tab i f T K
 
-variable {P : Nat → Option PStmt} {H : RunContext} {tab : Table} {i : Nat} {f : Fun}
+variable {K : RunContext → Prop} {P : Nat → Option PStmt} {H : RunContext} {tab : Table} {i : Nat} {f : Fun}
 
 /-- Every return of a checked program has the declared shapes. -/
-theorem Consistent.returns (ok : Consistent P tab) (r : Returns P H i V vs) :
+theorem Consistent.returns (ok : Consistent P tab K) (law : K H) (r : Returns P H i V vs) :
     ∀ {n f T}, n < limit → tab i = some (f,T) → Fits n T V → All n f.outs vs := by
   induction r with
   | ret hp hv =>
@@ -453,7 +470,7 @@ theorem Consistent.returns (ok : Consistent P tab) (r : Returns P H i V vs) :
     cases ok _ _ _ at' with
     | invoke r hp' ht sub next =>
       cases Option.some.inj (hp.symm.trans hp')
-      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ (subs_valid sub (fits.get ht hv))).2 _ _ rel
+      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ law (subs_valid sub (fits.get ht hv))).2 _ _ rel
       obtain ⟨U, there, w⟩ := next _ _ hb _ _ br
       exact ih small there (((fits.drop _).setAll _ typed).below w)
     | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
@@ -471,7 +488,7 @@ theorem Consistent.returns (ok : Consistent P tab) (r : Returns P H i V vs) :
     | ret hp' | invoke _ hp' => cases Option.some.inj (hp.symm.trans hp')
 
 /-- No execution of a checked program reaches an ill-typed invocation. -/
-theorem Consistent.safe (ok : Consistent P tab) (bad : IllTyped P H i V) :
+theorem Consistent.safe (ok : Consistent P tab K) (law : K H) (bad : IllTyped P H i V) :
     ∀ {n f T}, n < limit → tab i = some (f,T) → ¬ Fits n T V := by
   induction bad with
   | here hp hv no =>
@@ -479,14 +496,14 @@ theorem Consistent.safe (ok : Consistent P tab) (bad : IllTyped P H i V) :
     cases ok _ _ _ at' with
     | invoke r hp' ht sub _ =>
       cases Option.some.inj (hp.symm.trans hp')
-      exact no (r.valid n small _ _ (subs_valid sub (fits.get ht hv))).1
+      exact no (r.valid n small _ _ law (subs_valid sub (fits.get ht hv))).1
     | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
   | invoke hp hv _ rel br _ _ ih =>
     intro n f T small at' fits
     cases ok _ _ _ at' with
     | invoke r hp' ht sub next =>
       cases Option.some.inj (hp.symm.trans hp')
-      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ (subs_valid sub (fits.get ht hv))).2 _ _ rel
+      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ law (subs_valid sub (fits.get ht hv))).2 _ _ rel
       obtain ⟨U, there, w⟩ := next _ _ hb _ _ br
       exact ih small there (((fits.drop _).setAll _ typed).below w)
     | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
@@ -505,7 +522,7 @@ theorem Consistent.safe (ok : Consistent P tab) (bad : IllTyped P H i V) :
       cases Option.some.inj (hp.symm.trans hp')
       have typed := fits.get ht hv
       obtain ⟨U, there, w⟩ := enter
-      have outs := ok.returns ret (n := n - d) (by omega) there
+      have outs := ok.returns law ret (n := n - d) (by omega) there
         ((env (passed_valid pass typed) _).below w)
       obtain ⟨W, after, w'⟩ := next
       exact ih small after
@@ -519,6 +536,6 @@ theorem Consistent.sound (ok : Consistent P tab) (small : n < limit)
     SafeTypedReturns P f.entry (Env.ofList f.params vs) (All n f.outs) := by
   obtain ⟨U, there, w⟩ := enter
   have fits := (env typed f.params).below w
-  exact fun H => ⟨fun bad => ok.safe bad small there fits, fun _ r => ok.returns r small there fits⟩
+  exact fun H => ⟨fun bad => ok.safe trivial bad small there fits, fun _ r => ok.returns trivial r small there fits⟩
 
 end HairyCairoSpec.Refine.TypedFlow.Safe

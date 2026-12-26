@@ -7,9 +7,9 @@ import HairyCairoSpec.Sierra.Libfuncs.Guarantee
 
 /-! # Safe rules for system calls, storage addresses, curves and guarantees
 
-As in `AutomaticSafeRules`, each rule holds in every heap and for every permitted
-outcome, with no premise about a builtin or a handler. So the answer of a system call
-is a number of cells: the relation does not bound its gas or its data. -/
+The unconditional syscall rule checks cell counts. A separate storage rule
+requires an explicit gas bound for replies, on both branches. Neither rule
+assumes the contents of storage. -/
 
 namespace HairyCairoSpec.Refine.TypedFlow.Safe
 
@@ -39,6 +39,50 @@ def call (op : SystemCall) : SRule (syscallFrame op).atRun :=
     simp only [SystemCall.results, List.map_cons, List.length_cons, List.length_nil, len,
       SystemCall.widths, SystemCall.Reply.branch]
     split <;> rfl
+
+/-- The two storage frames in the Starknet ABI. -/
+def storageOps : List SystemCall :=
+  [⟨"StorageRead", [1, 1], [1]⟩, ⟨"StorageWrite", [1, 1, 1], []⟩]
+
+/-- External host condition. Every matching storage frame in this heap
+returns at most its input counter, including on the error branch. -/
+def StorageGas (H : RunContext) : Prop :=
+  ∀ op ∈ storageOps, ∀ a g args r, op.InputAt H.heap a g args →
+    op.OutputAt H.heap a r → r.gas.val ≤ g.val
+
+/-- With an explicit storage-gas condition, slack survives a storage syscall.
+No other syscall is allowed to use this rule. -/
+def storageCall (op : SystemCall) (supported : op ∈ storageOps) (a : Nat) :
+    RuleUnder StorageGas (syscallFrame op).atRun where
+  inputs := .gas a :: .cells 1 :: op.inputs.map .cells
+  outputs := [.gas a :: .cells 1 :: op.outputs.map .cells, [.gas a, .cells 1, .cells 2]]
+  valid n small vs H law h := by
+    cases h with | cons hg hs =>
+    obtain ⟨g, rfl, bound⟩ := hg
+    obtain ⟨pre, post⟩ := (call op).valid n small _ H (.cons (show [g].length = 1 from rfl) hs)
+    refine ⟨pre, ?_⟩
+    intro b ys rel
+    obtain ⟨ts, hb, typed⟩ := post b ys rel
+    obtain ⟨_, _, args, place, reply, eq, _, req, ans, rfl, rfl⟩ := rel
+    cases eq
+    have kept := law op supported place g args reply req ans
+    have gas : Shape.Valid n (.gas a) [reply.gas] := ⟨_, rfl, by omega⟩
+    by_cases flag : reply.flag = 0
+    · simp [call, counted, SystemCall.Reply.branch, flag] at hb
+      subst ts
+      cases typed with | cons _ tail => exact ⟨_, by simp [SystemCall.Reply.branch, flag], .cons gas tail⟩
+    · simp [call, counted, SystemCall.Reply.branch, flag] at hb
+      subst ts
+      cases typed with | cons _ tail => exact ⟨_, by simp [SystemCall.Reply.branch, flag], .cons gas tail⟩
+
+/-- A base plus a field offset is one cell. No address bound is inferred. -/
+def addressOffset : SRule (fun _ => felt252BinOp (· + ·)) :=
+  counted _ [1, 1] [[1]] fun _ _ h => by
+    obtain ⟨v, _, rfl, hv, rest⟩ := lengths_cons h
+    obtain ⟨w, rfl, hw⟩ := lengths_one rest
+    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hv
+    obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hw
+    exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, rfl⟩; rfl⟩
 
 /-- `storage_base_address_from_felt252`. -/
 def storageBase : SRule (fun _ => Sierra.storageBase) := counted _ [1, 1] [[1, 1]] fun _ _ h => by

@@ -180,6 +180,11 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         if let Some(path) = &options.casm {
             checks.push(compiled::check(&unit, path)?);
         }
+        if options.require.contains(&Claim::StorageSafe) {
+            let session =
+                Session { unit: &mut unit, checker: &checker, required: &options.require };
+            checks.push(session.storage_safe(&checks, options.reject_external));
+        }
         unit.unchanged()?;
         rows.push(Outcome::Checked(Box::new(unit), checks));
         Ok(())

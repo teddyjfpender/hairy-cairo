@@ -81,7 +81,52 @@ exit code 1
 | What about storage, events and calls to other contracts? | The proof takes the replies of Starknet as given. The report lists this as `external_system`. |
 | Is a whole call covered, with its calldata and result? | No. That is the claim `contract-class`. This build has no check for it. |
 | Is the Cairo source covered? | No. A class does not contain it. |
-| Can I get `typed` for a contract? | Not today. These checks need names that a class does not have. They refuse with `OBL-SIERRA-FORMAT`. |
+| Can I get `typed` for a contract? | The deterministic check needs supported parameter and result shapes. A separate conditional check may establish safety. |
+
+### Check intermediate types
+
+Run `hc certify "$CLASS" --casm "$COMPILED" --require storage-safe --json` on
+the original metered pair. This claim is off by default and conflicts with
+`--reject-external`. A class can omit debug names. The checker retains
+numeric identifiers and checks type arguments and every reachable table row
+for every function, including helper functions. Unsupported layouts or
+operations can still block the check.
+
+Look for `sierra-casm-storage-safe` and the `hc-check/storage-safe/v1` receipt.
+Its `entries` list contains every function ID and entry statement. In
+`units[].entry_points`, match the selector and kind to that pair. Check the
+class digest in `sha256`, the compiled file digest in `compiled-class` and the
+five digests in `backend`. The comparison covers the bytecode and selector,
+offset and builtin lists. It rejects repeated selectors within a kind.
+It does not compare hints or segment lengths.
+
+The result uses `AutomaticSafe.soundUnder` and `AutomaticSafe.machineUnder`.
+Every function has at least one admissible input. For all admissible inputs,
+no Sierra invocation is ill-typed, and every return has the checked shapes.
+An admissible input has the parameter shapes in `AutomaticSafe.Admissible`,
+including an initial gas counter at most 2^127. Some shapes, including System
+and array pointers, check cell count only. The check leaves pointed-to data
+and the meaning of storage open.
+
+* The extra premise `external_storage_gas` requires every matching
+  StorageRead or StorageWrite frame in the heap to return at most the
+  incoming gas. This includes error replies. A log of selected calls alone
+  cannot establish the premise.
+* The CASM result assumes `Automatic.Run` for the same memory, code, entry,
+  arguments, call frame and terminating trace, including the range-check
+  records, address bounds and builtin conditions of the backend receipt.
+  The checker compares metered metadata against its local charge solution.
+  The ordinary allocation and external system conditions still apply.
+* There is no claim that execution starts, terminates, is unique up to
+  allocation or follows a source program. A successful comparison leaves
+  network identity and the host's dispatch behavior open.
+
+The `storage-safe` group of `tools/test_certify.py` builds the
+[storage example](../../tools/test_storage_layout.py). Its constructor and
+`read_size` are checked together with six helpers. With the extra rule disabled
+the same program loses its gas bound at statement 121. The test also tries
+a changed type, cost, entry offset, duplicated selector and missing
+intermediate certificate output.
 
 ### Compare the compiled class
 

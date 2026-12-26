@@ -718,6 +718,8 @@ inductive Analysis where
   | funded
   /-- Safety and typed returns, without existence or uniqueness. -/
   | safe
+  /-- Safe returns with an explicit storage-gas condition, without a source claim. -/
+  | storageSafe
   /-- Diagnose specialization coverage for the standalone proofs. -/
   | operations
   /-- Measure the executable range-check plan. Discharges nothing. -/
@@ -788,7 +790,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let actions ← Gas.amountRows p (fun _ => pure 0)
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
-    if analysis == .semantic || analysis == .funded || analysis == .safe then
+    if analysis == .semantic || analysis == .funded || analysis == .safe || analysis == .storageSafe then
       let original : PLift (p = parsed) ← if stock : (compact || arithmetic) = true then
         throw "OBL-SEMANTIC-PROFILE: expected stock code"
       else pure ⟨ite_eq_right stock⟩
@@ -796,6 +798,37 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         throw "OBL-META-SOLVE: semantic certification requires metered metadata and costs"
       V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
       (executionLayout cj c true t.codeSize).mapError fun e => s!"OBL-AUTO-CASM: {e}"
+      let safeReport := fun (fields : List (String × Json)) => do
+        if trials.isSome then throw "OBL-AUTO-SAFE: unexpected trial batch"
+        let storage := analysis == .storageSafe
+        let r ← (V1.AutomaticSafe.checkUnder storage p c t md).mapError fun first =>
+          if analysis != .storageSafe then first else
+          let others := (V1.AutomaticSafe.refusals p md (fun _ _ => none) storage).filter (· != first)
+          String.intercalate "\n" (first :: others.take 15)
+        unless t.complete && r.kernel && r.uncertified.isEmpty do
+          throw "OBL-COMPLETE: safe typing receipt requires complete kernel acceptance"
+        return (Json.mkObj (fields ++ [
+          ("format", .str (if storage then "hc-check/storage-safe/v1" else "hc-check/safe-typing/v1")),
+          ("upstream", .str t.upstream.marker),
+          ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
+          ("scope", .str "all-functions"), ("functions", .num p.funcs.length),
+          ("statements", .num p.stmts.size), ("exactness", .str V1.AutomaticSafe.label),
+          ("return_exists", .bool false), ("return_unique", .bool false),
+          ("opaque_types", .str "cell-count-only"),
+          ("theorem", .str (toString (if storage then ``V1.AutomaticSafe.soundUnder else ``V1.AutomaticSafe.sound))),
+          ("casm_theorem", .str (toString (if storage then ``V1.AutomaticSafe.machineUnder else ``V1.AutomaticSafe.machine))),
+          ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
+          ("source_preservation", .bool false), ("production", .bool false)])).compress
+      if analysis == .storageSafe then
+        -- The safety and machine theorems use checkComplete directly. No Release
+        -- witness, lowering claim, or assumption about names is needed for them.
+        unless c.upstream.isNone && placement.isNone do
+          throw "OBL-AUTO-SAFE: expected native CASM without LIR"
+        return ← safeReport [("route", .str "native-sierra"),
+          ("requires", .str "external_storage_gas"),
+          ("condition", .str (toString ``HairyCairoSpec.Refine.TypedFlow.Safe.StorageGas)),
+          ("entries", .arr (p.funcs.toArray.map fun f => Json.mkObj
+            [("id", .num f.id), ("statement", .num f.entry)]))]
       let issue := fun (release : Source.ProgramProof.Release t.upstream p c)
           (fields : List (String × Json)) => do
         if analysis == .funded then
@@ -820,22 +853,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             ("budget", .str "HairyCairoChecker.V1.Funded.Checked.funded"),
             ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
             ("source_preservation", .bool false), ("production", .bool false)])).compress
-        if analysis == .safe then
-          if trials.isSome then throw "OBL-AUTO-SAFE: unexpected trial batch"
-          let r ← V1.AutomaticSafe.check p c t md
-          unless t.complete && r.kernel && r.uncertified.isEmpty do
-            throw "OBL-COMPLETE: safe typing receipt requires complete kernel acceptance"
-          return (Json.mkObj (fields ++ [
-            ("format", .str "hc-check/safe-typing/v1"), ("upstream", .str t.upstream.marker),
-            ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
-            ("scope", .str "all-functions"), ("functions", .num p.funcs.length),
-            ("statements", .num p.stmts.size), ("exactness", .str V1.AutomaticSafe.label),
-            ("return_exists", .bool false), ("return_unique", .bool false),
-            ("opaque_types", .str "cell-count-only"),
-            ("theorem", .str (toString ``V1.AutomaticSafe.sound)),
-            ("casm_theorem", .str (toString ``V1.AutomaticSafe.machine)),
-            ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
-            ("source_preservation", .bool false), ("production", .bool false)])).compress
+        if analysis == .safe then return ← safeReport fields
         let program := p
         let ⟨(mode,r),accepted⟩ ← V1.Semantic.check program c t md
         unless t.complete && r.kernel && r.uncertified.isEmpty do
@@ -1216,7 +1234,7 @@ private def checkGasLimit (sierra costs limits : String) : IO UInt32 := do
   let (kb, kj) ← captureJson costs
   let (qb, qj) ← captureJson limits
   let result := do
-    -- A class has no debug names, which `checkVersion` asks for.
+    -- Gas limits require the version tag and the tables consumed by Gas.Limit.
     unless (← sj.getObjValAs? Nat "version") == 1 do throw "OBL-GAS-LIMIT: expected Sierra JSON v1"
     Gas.Limit.receipt sj kj qj (Sha256.hexDigest sb) (Sha256.hexDigest kb) (Sha256.hexDigest qb)
   match result with
@@ -1276,6 +1294,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-declarations <sierra> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
+        | hc-check sierra-casm-storage-safe <sierra> <casm> <cert> --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-outcomes <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
@@ -1381,6 +1400,7 @@ def main (args : List String) : IO UInt32 := do
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | "sierra-casm-funded" :: s :: c :: t :: rest
+    | "sierra-casm-storage-safe" :: s :: c :: t :: rest
     | "sierra-casm-safe" :: s :: c :: t :: rest
     | "sierra-casm-semantic" :: s :: c :: t :: rest =>
       let (placed,options) := match rest with
@@ -1393,6 +1413,7 @@ def main (args : List String) : IO UInt32 := do
         | throw (IO.userError "expected [--lir lir cert] [--runs batch] --meta meta --costs costs --json")
       let policy := match args.head? with
         | some "sierra-casm-funded" => Analysis.funded
+        | some "sierra-casm-storage-safe" => Analysis.storageSafe
         | some "sierra-casm-safe" => Analysis.safe
         | _ => Analysis.semantic
       match ← checkV1 s c t (some m) (some k) false true true false false policy placed runs with

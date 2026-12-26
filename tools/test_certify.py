@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
 from _stand_in import altered, require  # noqa: E402
+from _storage_safe import storage_safe  # noqa: E402
 from check_class_binding import fixture_root  # noqa: E402
 from fetch_scarb import executable as scarb_program  # noqa: E402
 
@@ -932,7 +933,7 @@ FORGED = [
 GROUPS = {
     "refusals": refusals, "places": places, "projects": projects, "lying-projects": lying_projects,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
-    "capabilities": capabilities, "public-function": public_function,
+    "storage-safe": storage_safe, "capabilities": capabilities, "public-function": public_function,
     "source-adapters": source_adapters, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "both-claims": both_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
     "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
@@ -945,7 +946,7 @@ AREAS = {
     "input": ["refusals", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
     "source": ["public-function", "source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
-    "class": ["usage", "overrides", "class-*"],
+    "class": ["storage-safe", "usage", "overrides", "class-*"],
 }
 
 

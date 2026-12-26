@@ -66,7 +66,8 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
 fn special(check: &Check) -> Vec<&'static str> {
     let honest = check.grant.is_some_and(|g| g.claims.contains(&Claim::SourceToCasmHonest));
     let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
-    [(honest, claims::PLACEMENT), (room, claims::HEADROOM)]
+    let storage = check.grant.is_some_and(|g| g.claims.contains(&Claim::StorageSafe));
+    [(honest, claims::PLACEMENT), (room, claims::HEADROOM), (storage, claims::STORAGE_GAS)]
         .into_iter()
         .filter_map(|(needed, name)| needed.then_some(name))
         .collect()
@@ -97,12 +98,20 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
     };
     let digests: serde_json::Map<String, Value> =
         unit.files().keys().map(|name| ((*name).to_owned(), unit.digest(name))).collect();
+    let storage = trusted && checks.iter().any(|c| special(c).contains(&claims::STORAGE_GAS));
     let entries: Vec<Value> = unit
         .entries
         .iter()
         .map(|e| {
-            json!({"kind": e.kind, "selector": e.selector, "name": e.name,
-                   "false_name": e.false_name})
+            let mut value = json!({"kind": e.kind, "selector": e.selector, "name": e.name,
+                                  "false_name": e.false_name});
+            if storage {
+                let f = &unit.program.functions[e.function];
+                value["function_id"] = json!(f.id.0);
+                value["statement"] = json!(f.entry);
+                value["claim"] = json!(Claim::StorageSafe.name());
+            }
+            value
         })
         .collect();
     json!({

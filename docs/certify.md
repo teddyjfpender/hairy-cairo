@@ -69,6 +69,7 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler | That this form matches the source |
 | `typed` | Each Sierra function has exactly one result for each admissible input, and no value has the wrong type | That a run of the CASM exists |
 | `typed-family` | The same, but addresses of new memory can differ. `typed` includes it. | Which addresses are used |
+| `storage-safe` | Intermediate and return shapes for a paired class under `external_storage_gas` | Termination, uniqueness, or storage contents |
 | `safe-typing` | Every value has the type that the Sierra program declares | That a result exists, or that there is only one |
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
@@ -106,6 +107,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `sierra-casm-complete` | every program | `sierra-to-casm` |
 | `lir-sierra` | Cairo source | `lowered-to-sierra` |
 | `sierra-casm-semantic` | Cairo source with gas | `typed` or `typed-family` |
+| `sierra-casm-storage-safe` | Metered class and matching `--casm`, only on explicit request | `storage-safe` |
 | `sierra-casm-safe` | Cairo source with gas, if the check above refuses | `safe-typing` |
 | `sierra-casm-typed` | programs without gas, and contract classes | `typed` |
 | `sierra-casm-outcomes` | the same, if the check above refuses | `typed-family` |
