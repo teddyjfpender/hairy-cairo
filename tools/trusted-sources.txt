@@ -266,8 +266,8 @@ checker/HairyCairoChecker/Improve Account Build Cover Infer Join JoinCases JoinR
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
 # premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
 # graphs and are not trusted. Same/Report writes the answer.
-# To review: Same/Domain refuses a program with a storage read whose address domain is not known to be 0. No theorem
-# says that its walk finds every read.
+# Same/Domain only refuses programs. No theorem is about it, so --ignore-reads trusts its walk for the part of the
+# premise Reads.steady that the address domain of each read is 0.
 checker/HairyCairoChecker/Same Build Domain Join Meaning Renumber Report Twin Verdict
 # Effects says which system calls a function never makes. It trusts Same/Meaning, and its premise Named (a system
 # call announces itself with its own selector) is an argument of the theorems. Its search is not trusted.

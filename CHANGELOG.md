@@ -165,6 +165,7 @@ Nothing here is published yet.
 - `hc op` and `hc rule` could accept a Lean proof that rests on an imported module with an unchecked proof. Now a proof can
   import only modules of Lean and of `HairyCairoSpec`, and each operation has a directory of its own. A proof file is still a
   program that runs with your rights, and [the page](docs/operation-workbench.md#the-lean-goal) says what the check cannot prevent.
+- `hc op -o` refuses the directory of `--proofs`, because it would write over the proofs.
 - `hc run` reads and shows texts with the escapes of Cairo, as the official compiler does. Before, `'a\n'` was another
   number. It also reads `0o` and `0b` numbers, and refuses a zero for each type `NonZero`.
 - `hc run` compiles a Scarb project also if the project has a file `report.json`.
