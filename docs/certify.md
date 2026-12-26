@@ -220,7 +220,8 @@ file gives exit code 1.
 ## Check the panic words of a transfer
 
 If a customer has too little money and the recipient is full, which error does the caller see?
-Save this example as `send128.cairo`. Run the following commands from a built checkout.
+Save this example as `send128.cairo`. Run the following commands from the root of a built checkout or of the
+unpacked [download](guide/download.md).
 
 ```cairo file=send128.cairo
 fn main(payer: u128, payee: u128, amount: u128) -> (u128, u128) {
@@ -229,8 +230,9 @@ fn main(payer: u128, payee: u128, amount: u128) -> (u128, u128) {
 ```
 
 ```sh
-build/bin/hc certify send128.cairo --no-gas --require source-to-sierra-transfer -o transfer --json > report.json
-build/bin/hc-check source-sierra-transfer transfer/program.cairo transfer/sierra.json --no-gas --json > words.json
+export PATH="$PWD/build/bin:$PATH"
+hc certify send128.cairo --no-gas --require source-to-sierra-transfer -o transfer --json > report.json
+hc-check source-sierra-transfer transfer/program.cairo transfer/sierra.json --no-gas --json > words.json
 python3 - <<'PYTHON'
 import json
 with open('words.json') as f:
@@ -327,8 +329,8 @@ Ask for exactly the policy you intend. Replay the check independently
 on the original source and either compiler's original unmetered Sierra.
 
 ```sh
-build/bin/hc certify split128.cairo --no-gas --require source-to-sierra-split -o split --json > split.json
-build/bin/hc certify surcharge128.cairo --no-gas --require source-to-sierra-surcharge -o surcharge --json > surcharge.json
+hc certify split128.cairo --no-gas --require source-to-sierra-split -o split --json > split.json
+hc certify surcharge128.cairo --no-gas --require source-to-sierra-surcharge -o surcharge --json > surcharge.json
 python3 - <<'PYTHON'
 import json, subprocess
 for name in ('split', 'surcharge'):
@@ -336,7 +338,7 @@ for name in ('split', 'surcharge'):
         checks = json.load(f)['units'][0]['checks']
     command = 'source-sierra-' + name
     receipt = json.loads(subprocess.check_output([
-        'build/bin/hc-check', command, name + '128.cairo', name + '/sierra.json', '--no-gas', '--json']))
+        'hc-check', command, name + '128.cairo', name + '/sierra.json', '--no-gas', '--json']))
     assert receipt == next(c['receipt'] for c in checks if c['id'] == command)
     assert receipt['claim'] == 'HairyCairoChecker.V1.SourceSierra.Fees.Exact'
     print(receipt['policy'], *receipt['operations'])
@@ -348,7 +350,7 @@ recorded-split-fee payer-amount amount-fee recipient+net collector+fee
 recorded-surcharge-fee amount+fee payer-gross recipient+amount collector+fee
 ```
 
-For a Scarb build use `build/bin/hc-check source-sierra-split src/lib.cairo target/dev/split128.sierra.json --no-gas --json`
+For a Scarb build use `hc-check source-sierra-split src/lib.cairo target/dev/split128.sierra.json --no-gas --json`
 or `source-sierra-surcharge` with the matching inputs. Compare the
 receipt's `source_sha256` and `sierra_sha256` with the two files you
 supplied. The adapter checks the suffix `.V1.SourceSierra.Fees.Exact`.

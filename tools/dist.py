@@ -42,10 +42,11 @@ MACHINES = {"aarch64": "arm64", "amd64": "x86_64"}
 # separator. The path ends at the first byte that is no printable ASCII, or at a quote.
 MACHINE_PATH = re.compile(rb"/(?:Users|home|root|(?:private/)?(?:tmp|var/folders|var/tmp)|opt|nix)/[!#-&(-~]+")
 
-README = """# hairy-cairo {version}
+README = """# hairy-cairo {release}
 
 hairy-cairo compiles Cairo programs and gives a proof about each result. This directory has the programs for
 {system} on {machine}, built from commit {commit}.
+`hc version` prints this commit, and the package version {version}, which is the same in all releases so far.
 
 Add the programs to your PATH and check a file:
 
@@ -73,6 +74,11 @@ def name() -> str:
     """The file name has no version, so that the address of the latest release stays the same."""
     machine = platform.machine().lower()
     return f"{DIR}-{SYSTEMS[platform.system()]}-{MACHINES.get(machine, machine)}.tar.gz"
+
+
+def release_name(changes: str) -> str:
+    """The first heading of CHANGELOG.md: the version of the release, or `Unreleased` before it has one."""
+    return re.search(r"^## (.+)$", changes, re.M)[1]
 
 
 def private_paths(data: bytes, own: tuple[bytes, ...] = ()) -> list[str]:
@@ -136,8 +142,9 @@ def stage(root: Path, programs: dict[str, Path], commit: str) -> dict:
 
     version = install.pinned("rs/Cargo.toml", r'^version = "([^"]+)"')
     (root / "README.md").write_text(README.format(
-        version=version, commit=commit, cairo=UPSTREAM_VERSION, system=platform.system().replace("Darwin", "macOS"),
-        machine=platform.machine()), encoding="utf-8")
+        release=release_name((REPO / "CHANGELOG.md").read_text(encoding="utf-8")), version=version, commit=commit,
+        cairo=UPSTREAM_VERSION, system=platform.system().replace("Darwin", "macOS"), machine=platform.machine()),
+        encoding="utf-8")
 
     # The runtime of Lean and its OpenSSL are linked as the Lean project has built them, so they still
     # name directories of that build. Accept a path only if the same bytes are in these libraries.

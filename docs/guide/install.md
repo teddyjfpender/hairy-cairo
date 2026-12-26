@@ -77,7 +77,8 @@ After an upgrade, run the checker from the same directory as `hc`.
 An older checker may lack a command that the compiler offers.
 
 ```sh
-build/bin/hc-check capabilities --json
+export PATH="$PWD/build/bin:$PATH"
+hc-check capabilities --json
 ```
 
 ```text
