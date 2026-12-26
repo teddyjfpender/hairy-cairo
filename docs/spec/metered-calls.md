@@ -264,6 +264,29 @@ fails. At 18,879 the constructor attempts a write with 4,999 gas. At
 18,880 it commits. The two failed storage responses have different record
 lengths and publish no effects. See [VM issue #237](https://github.com/starknet-innovation/cairo-vm-lean/issues/237).
 
+## A funded continuation that still needs a host proof
+
+In the original upgradable counter, `upgrade` starts at Sierra statement
+245, withdraws at 246 and starts at CASM offset 344. Its initial budget
+threshold is 74,010. A fresh default testing state has caller zero and no
+owner stored, so the owner check passes. The call can then reach
+`ReplaceClass`. The [eight reference cases](../../tools/check_metered_upgrade.py)
+run with `hc-oracle class-run` as part of `make test-contract-coverage`.
+The testing runner declares the original class under `0x68632d626f756e64`.
+
+| Argument | Budget | Official result | Gas consumed |
+| --- | ---: | --- | ---: |
+| Unknown class 0 | 96,010 | Panic | 85,010 |
+| Declared class | 96,009 | Panic | 91,010 |
+| Declared class | 96,010 | Success | 96,000 |
+
+The effective charge on success is ten below the observed minimum budget.
+The official reference cases are excluded from joint coverage. With
+argument zero the effect recorder and Lean adapter both refuse the
+replacement syscall. Their host model needs a public registry, account
+class mapping and a rule for rolling back changes after a later panic.
+See [Cairo VM Lean #239](https://github.com/starknet-innovation/cairo-vm-lean/issues/239).
+
 ## One proved program instance
 
 `MeteredABI.minimal_progress` in the [bridge](../../tools/MeteredABI.lean)

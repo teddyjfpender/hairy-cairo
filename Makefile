@@ -313,6 +313,7 @@ test-contract-coverage: rs hs lean
 	$(PYTHON) tools/test_contract_applications.py
 	$(PYTHON) tools/test_contract_case.py
 	$(PYTHON) tools/test_metered_gas.py
+	$(PYTHON) tools/check_metered_upgrade.py $(HC_ORACLE)
 	mkdir -p $(SCRATCH)
 	$(CONTRACT_GATE) --report $(SCRATCH)/contract-checks.json
 
