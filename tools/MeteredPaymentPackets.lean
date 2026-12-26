@@ -66,30 +66,32 @@ theorem infoPacket (p : Ports m a) (facts : All m compareCaller)
 
 variable {cursor kind key tag data location value : Nat}
 
-private theorem storageFields {write : Bool} (p : Ports m a)
-    (facts : All m (storage write cursor kind key tag data location))
+variable {base : Nat}
+
+private theorem storageFields {write : Bool} (address : slot m base = ptr 3 0)
+    (facts : All m (storageAt base write cursor kind key tag data location))
     (loc : location < feltModulus) (small : value < feltModulus) (eq : slot m data = word value) :
     scalar m ⟨3,cursor⟩ = some (ascii (if write then "StorageWrite" else "StorageRead")) ∧
     scalar m ⟨3,cursor+3⟩ = some location ∧
     scalar m ⟨3,cursor + if write then 6 else 5⟩ = some 0 ∧
     scalar m ⟨3,cursor + if write then 4 else 6⟩ = some value := by
-  simp only [storage,head,Fact.Holds] at facts
+  simp only [storageAt,head,Fact.Holds] at facts
   obtain ⟨cmd,k,idx,b,zero,t,d,_⟩ := facts
-  rw [p.system,cmd] at k
-  rw [p.system,idx] at b
-  rw [p.system,zero] at t
-  rw [p.system,eq] at d
+  rw [address,cmd] at k
+  rw [address,idx] at b
+  rw [address,zero] at t
+  rw [address,eq] at d
   simp only [Fetch,ptr,Nat.zero_add] at k b t d
   exact ⟨scalarOf k (by cases write <;> decide),scalarOf b loc,
     scalarOf t (by decide),scalarOf d small⟩
 
 /-- CPU's zero tag selects the successful branch of the storage decoder. -/
-theorem readPacket (p : Ports m a)
-    (facts : All m (storage false cursor kind key tag data location))
+theorem readAt (address : slot m base = ptr 3 0)
+    (facts : All m (storageAt base false cursor kind key tag data location))
     (loc : location < feltModulus) (small : value < feltModulus) (eq : slot m data = word value)
     (h : record m ctx cursor = some op) :
     ∃ g, op = .read g location value := by
-  obtain ⟨hk,hb,ht,hd⟩ := storageFields p facts loc small eq
+  obtain ⟨hk,hb,ht,hd⟩ := storageFields address facts loc small eq
   simp only [Bool.false_eq_true,↓reduceIte] at hk ht hd
   simp [record,hk,hb,ht,hd,ascii,Option.bind_eq_some_iff] at h
   obtain ⟨g,_,_,_,_,reply⟩ := h
@@ -98,12 +100,12 @@ theorem readPacket (p : Ports m a)
   · simp [Option.bind_eq_some_iff] at reply
     exact ⟨g,reply.2.symm⟩
 
-theorem writePacket (p : Ports m a)
-    (facts : All m (storage true cursor kind key tag data location))
+theorem writeAt (address : slot m base = ptr 3 0)
+    (facts : All m (storageAt base true cursor kind key tag data location))
     (loc : location < feltModulus) (small : value < feltModulus) (eq : slot m data = word value)
     (h : record m ctx cursor = some op) :
     ∃ g, op = .write g location value := by
-  obtain ⟨hk,hb,ht,hd⟩ := storageFields p facts loc small eq
+  obtain ⟨hk,hb,ht,hd⟩ := storageFields address facts loc small eq
   simp only [↓reduceIte] at hk ht hd
   simp [record,hk,hb,ht,hd,ascii,Option.bind_eq_some_iff] at h
   obtain ⟨g,_,_,_,_,reply⟩ := h
@@ -111,6 +113,20 @@ theorem writePacket (p : Ports m a)
   · simp [Option.bind_eq_some_iff,storageError,ht] at reply
   · simp [Option.bind_eq_some_iff] at reply
     exact ⟨g,reply.2.symm⟩
+
+theorem readPacket (p : Ports m a)
+    (facts : All m (storage false cursor kind key tag data location))
+    (loc : location < feltModulus) (small : value < feltModulus) (eq : slot m data = word value)
+    (h : record m ctx cursor = some op) :
+    ∃ g, op = .read g location value :=
+  readAt p.system facts loc small eq h
+
+theorem writePacket (p : Ports m a)
+    (facts : All m (storage true cursor kind key tag data location))
+    (loc : location < feltModulus) (small : value < feltModulus) (eq : slot m data = word value)
+    (h : record m ctx cursor = some op) :
+    ∃ g, op = .write g location value :=
+  writeAt p.system facts loc small eq h
 
 /-- A span of precisely one assigned felt. Allocation is entirely untrusted. -/
 private theorem singleton {x y : Value} (base : m.read ⟨3,i⟩ = some x)

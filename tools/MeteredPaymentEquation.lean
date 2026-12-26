@@ -28,6 +28,7 @@ inductive Fact where
   | load (d x n : Nat)
   | sum (d x y : Nat)
   | plus (d x c : Nat)
+  | scale (d x c : Nat)
   deriving DecidableEq, Repr
 
 def Fact.Holds (m : Store) : Fact → Prop
@@ -36,6 +37,7 @@ def Fact.Holds (m : Store) : Fact → Prop
   | .load d x n => Fetch m (slot m x) n (slot m d)
   | .sum d x y => ValueSum (slot m x) (slot m y) (slot m d)
   | .plus d x k => ValueSum (slot m x) (word k) (slot m d)
+  | .scale d x k => ∃ a : Felt, slot m x = .felt a ∧ slot m d = .felt (a * Felt.ofNat k)
 
 def All (m : Store) (fs : List Fact) := ∀ e ∈ fs, e.Holds m
 
@@ -117,8 +119,29 @@ structure Assertion (q : Class) (pc ap fp : Nat) where
   fact : Fact
   forced : ∀ {m last}, Program m (code q) → At m last pc ap fp → fact.Holds m
 
-/-- Extract only copies and sums. A multiplication still contributes its full
-VM step and register update, but no arithmetic equation is used from it. -/
+/-- Capture the immutable multiplier used for the address decomposition. -/
+def scaled (q : Class) (pc ap fp : Nat) : Option (Assertion q pc ap fp) := do
+  let i := opcode (code q) pc
+  let r := reg pc ap fp
+  let d := ((registerAddress r i.dstRegister).offset + i.off0).toNat
+  let x := ((registerAddress r i.op0Register).offset + i.off1).toNat
+  let ⟨win⟩ ← window (code q) pc ap fp d x
+  let ⟨op⟩ ← ensure (i.opcode = .assertEq ∧ i.res = .mul)
+  let ⟨src⟩ ← ensure (source r i = some (.cell ⟨0,pc+1⟩))
+  let k := nextWord q pc
+  let ⟨atK⟩ ← imm q (pc+1) k
+  return ⟨.scale d x k,by
+    rintro m last prog ⟨_,walk⟩
+    obtain ⟨u,v,y,a,b,_,_,hu,hv,atRight,cell,res,check,_⟩ := takeStep prog walk d x win
+    have coeff : y = word k := fixed (reads src atRight cell) (atK prog)
+    dsimp only [i] at op
+    simp only [Asserts,op.1] at check
+    simp only [ResultRule,op.2] at res
+    obtain ⟨z,t,rfl,rfl,eq⟩ := res
+    have fixedK : t = Felt.ofNat k := Value.felt.inj coeff
+    exact ⟨z,slot_eq hv,(slot_eq hu).trans (fixedK ▸ Option.some.inj (check.symm.trans eq))⟩⟩
+
+/-- Extract the copies, sums and indirect loads used by the wrapper and body. -/
 def asserted (q : Class) (pc ap fp : Nat) : Option (Assertion q pc ap fp) := do
   let i := opcode (code q) pc
   let r := reg pc ap fp

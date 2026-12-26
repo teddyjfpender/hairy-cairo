@@ -112,10 +112,7 @@ private def eqStep (next : Reader q t) : Reader q t := fun pc ap f ks fs => do
   let ⟨move⟩ ← assertion q pc ap f i.size inc
   let pc' := pc+i.size
   let ap' := ap+inc.toNat
-  if i.res == .mul then
-    let ⟨more⟩ ← next pc' ap' f ks fs
-    return ⟨fun prog zero saved seen here => more prog zero saved seen (move prog here)⟩
-  let row ← asserted q pc ap f
+  let row ← if i.res == .mul then scaled q pc ap f else asserted q pc ap f
   if dead : row.fact = .plus (f-1) (f-1) 1 then
     return ⟨by
       intro m last prog _ _ _ here
