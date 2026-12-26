@@ -423,8 +423,19 @@ pub(super) fn run(
     casm: Option<PathBuf>,
     compact_products: bool,
     separate: bool,
+    empty_deployments: bool,
 ) -> Result<()> {
     let fixture = read(&scenario)?;
+    if empty_deployments {
+        ensure!(
+            fixture.get("registry").is_none(),
+            "--empty-deployments conflicts with registry"
+        );
+        ensure!(
+            fixture["include_effects"] == true,
+            "--empty-deployments requires include_effects"
+        );
+    }
     let contracts = Registry::load(
         &path,
         &class,
@@ -459,6 +470,7 @@ pub(super) fn run(
                 &request,
                 &mut base,
                 false,
+                empty_deployments,
                 measure.then_some((index, &mut stock_frames)),
             )
             .with_context(label)?;
@@ -475,6 +487,7 @@ pub(super) fn run(
                     &request,
                     &mut other,
                     true,
+                    empty_deployments,
                     measure.then_some((index, &mut candidate_frames)),
                 )
                 .with_context(label)?;
@@ -543,6 +556,9 @@ pub(super) fn run(
             "stock": stock_frames,
             "candidate": paired.then_some(candidate_frames)
         });
+    }
+    if empty_deployments {
+        report["empty_deployments"] = json!(true);
     }
     if let Some(bindings) = contracts.report {
         report["registry"] = bindings;
