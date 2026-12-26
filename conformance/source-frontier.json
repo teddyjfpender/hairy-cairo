@@ -595,6 +595,19 @@
   }
  },
  "examples": {
+  "allowance": {
+   "reader": "unsupported \"`::` where `]` was expected\"",
+   "ref-and-values": ["constructor", "transfer_from"],
+   "source": {
+    "contracts": ["`derive(starknet::Event)`", "`use starknet::storage::StoragePointerReadAccess`", "`use starknet::storage::StoragePointerWriteAccess`", "a contract module", "attribute `abi`", "attribute `constructor`", "attribute `event`", "attribute `starknet::contract`", "attribute `starknet::interface`", "attribute `storage`", "method `emit` of `ContractState`", "method `read`", "method `write`", "type `ContractState`"],
+    "generics": ["a generic declaration"],
+    "modules": ["`mod` declaration"],
+    "moves": ["a type without `Copy` and `Drop`"],
+    "snapshots": ["a snapshot type"],
+    "syscalls": ["`use starknet::ContractAddress`", "`use starknet::get_caller_address`", "function `get_caller_address`", "type `ContractAddress`"],
+    "traits": ["`impl` declaration", "`trait` declaration"]
+   }
+  },
   "counter": {
    "reader": "unsupported \"`::` where `]` was expected\"",
    "ref-and-values": ["increase"],
@@ -635,6 +648,21 @@
     "rule": {},
     "signature": [],
     "typing": {}
+   }
+  },
+  "payment-vault": {
+   "reader": "unsupported \"string in double quotes\"",
+   "ref-and-values": ["pay"],
+   "source": {
+    "arrays": ["`array!` outside `panic`", "method `span` of `Array`"],
+    "contracts": ["`use starknet::storage::StoragePointerReadAccess`", "`use starknet::storage::StoragePointerWriteAccess`", "a contract module", "attribute `abi`", "attribute `starknet::contract`", "attribute `starknet::interface`", "attribute `storage`", "method `read`", "method `write`", "type `ContractState`"],
+    "generics": ["a generic declaration"],
+    "modules": ["`mod` declaration"],
+    "moves": ["a type without `Copy` and `Drop`"],
+    "snapshots": ["a snapshot type"],
+    "strings": ["a string in double quotes"],
+    "syscalls": ["`use starknet::syscalls::call_contract_syscall`", "function `call_contract_syscall`", "macro `selector!`", "type `ContractAddress`"],
+    "traits": ["`impl` declaration", "`trait` declaration"]
    }
   },
   "vault": {

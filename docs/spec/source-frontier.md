@@ -252,14 +252,16 @@ finishes a program alone, that is the plain greedy step. "Finishes alone" counts
 
 The [examples of the guide](../guide/first-program.md) and the sources of the 17 pinned Starknet classes. The sources are not
 copied into this repository. They are in the crate `cairo-lang-starknet` that `Cargo.lock` pins, and the components
-that a contract names are part of it. For the classes, the later steps look at the pinned Sierra. We did not compile the two
-contract examples, `counter` and `vault`, so only their source counts.
+that a contract names are part of it. For the classes, the later steps look at the pinned Sierra. We did not compile the four
+contract examples, `allowance`, `counter`, `payment-vault` and `vault`, so only their source counts.
 
 <!-- frontier: real code -->
 | File | What it needs |
 | --- | --- |
+| `allowance` | `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
 | `counter` | `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `traits` |
 | `library` | `charged` |
+| `payment-vault` | `arrays`, `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `strings`, `syscalls`, `traits` |
 | `vault` | `contracts`, `generics`, `modules`, `moves`, `ref-and-values`, `snapshots`, `syscalls`, `traits` |
 | `account` | `array-arguments`, `arrays`, `boxes`, `contracts`, `curves`, `defaults`, `modules`, `moves`, `patterns`, `ref-and-values`, `snapshots`, `syscalls`, `token-costs`, `traits` |
 | `circuit_contract` | `array-arguments`, `arrays`, `circuits`, `contracts`, `fixed-arrays`, `generics`, `modules`, `moves`, `strings`, `token-costs` |
