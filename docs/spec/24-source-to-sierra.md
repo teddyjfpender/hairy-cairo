@@ -230,6 +230,35 @@ Let M = 2^128 − 1.
 | 1 | M | 1 | `u128_add Overflow` |
 | 0 | M | 1 | `u128_sub Overflow` |
 
+### 24.2.3 Public transfer observations
+
+[Public](../../checker/HairyCairoChecker/SourceSierra/Transfer/Public.lean) defines
+`CairoTransfer128.Meets`. For each triple of bounded natural numbers
+and **every** observation, the relation holds exactly when that observation
+is the specified result. The return and panic alternatives retain all
+natural cells. A wrong word, truncated list or extra zero cannot match.
+`Meets.unique` gives existence and uniqueness. `Meets.balances` gives
+the unsigned bounds and conservation on success. `Meets.panic` gives
+the two failure conditions and their exact payloads.
+
+[Observation](../../checker/HairyCairoChecker/SourceSierra/Transfer/Observation.lean)
+proves this for `SourceView` and `SierraView` separately. Neither relation
+tests for the expected arithmetic result. `Exact.source_observed` proves
+that the projection is defined on every result of the source call.
+`Exact.readable` obtains the corresponding reading from each recorded
+return. `accept_public` binds the two contracts to the checked source
+bytes and the actual program parsed from the supplied JSON.
+`public_overlap` in [Controls](../../checker/HairyCairoChecker/SourceSierra/Transfer/Controls.lean)
+checks that neither the credit word nor a two-word panic can stand in for
+the debit word when both operations would fail.
+
+To compare with an independent Lean project, compare the exact source
+bytes of `Public.lean`. Then check each projection with that project's
+own toolchain and trusted dependencies. The comparison covers only the
+status and data. It does not compare gas, heap addresses, steps or other
+machine state. It supplies no theorem about an unrecorded append and no
+refinement between different Lean environments.
+
 ## 24.3 How the check works
 
 The checker executes the Sierra function and the source function side by side on symbolic arguments. A

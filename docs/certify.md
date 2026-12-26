@@ -215,6 +215,17 @@ number declarations differently. Each check proves the outcomes on its
 own Sierra input. A successful comparison with `sierra-same` alone gives
 no such result about the memory of an append.
 
+### Use the result from Lean
+
+Import `HairyCairoChecker.SourceSierra.Transfer.Observation`. In the
+`HairyCairoChecker.V1.SourceSierra.Transfer` namespace,
+`accept_public` takes a successful acceptance, the original parse
+equality and the range-check base. It gives the public contract twice,
+once for the Cairo source and once for the recorded Sierra returns.
+[The contract](../checker/HairyCairoChecker/SourceSierra/Transfer/Public.lean)
+uses only `Init`. A VM client on another Lean version can check the
+same statement in its own environment. See [what to compare](spec/24-source-to-sierra.md#2423-public-transfer-observations).
+
 ## Use it in CI
 
 Name the claims that you need. The exit code is 1 when one of them is not reached:
