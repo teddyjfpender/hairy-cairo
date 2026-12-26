@@ -168,6 +168,7 @@ test-rs: rs check-corelib
 	cd rs && $(CARGO) test $(CARGO_OFFLINE) --locked --workspace
 
 test-runners: rs runners
+	$(PYTHON) tools/test_storage_layout.py --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
