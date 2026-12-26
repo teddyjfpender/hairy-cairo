@@ -1,4 +1,5 @@
 import HairyCairoChecker
+import HairyCairoChecker.SierraCasm.ExecutionTrace
 
 /-! `hc-check`: exit 0 iff every certificate is accepted.
 
@@ -376,23 +377,23 @@ private def readExecution (j : Json) (sh ch th : String) :
   if args.isEmpty then throw "OBL-AUTO-RUN: expected open arguments"
   return (image, steps, some (← j.getObjValAs? Nat "function_id"), ← args.mapM (·.mapM readWord))
 
--- Relocated execution witnesses require nonnegative words. Metered templates
--- additionally compare exact signed immediates (including relative calls).
+-- A signed immediate stays signed in the backend input. The relocated
+-- memory contains its canonical field value. Opcodes stay nonnegative.
 -- Instruction boundaries are checked even when a path skips the instruction.
 private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false)
     (codeSize : Nat := c.bytecode.size) : Except String Unit := do
   unless 0 < c.bytecode.size && c.bytecode.size ≤ 65533 do throw "invalid code length"
-  for raw in ← V1.getList j "bytecode", n in c.bytecode do
+  for raw in ← V1.getList j "bytecode", n in c.bytecode, k in [:c.bytecode.size] do
     unless raw == .str (toString n) && n < HairyCairoSpec.PRIME &&
         (0 ≤ n || (signedImmediates && -(HairyCairoSpec.PRIME : Int) < n)) do
-      throw "noncanonical word"
+      throw s!"noncanonical word at pc {k}: {raw.compress}"
   let mut pc := 0
   for row in ← V1.getList j "instructions" do
     V1.certFields row "CASM instruction" ["pc","size","hints"] ["text"]
     if let .ok s := row.getObjVal? "text" then
       let _ ← s.getStr?
     let some w := c.bytecode[pc]? | throw "instruction outside code"
-    if w < 0 then throw "negative opcode"
+    if w < 0 then throw s!"negative opcode at pc {pc}: {w}"
     let some i := HairyCairoSpec.Casm.decode w.toNat | throw "invalid instruction"
     unless (← row.getObjValAs? Nat "pc") == pc && (← row.getObjValAs? Nat "size") == i.size do
       throw "instruction boundaries differ"
@@ -658,7 +659,8 @@ private def checkExecution (sierra casm cert execution : String)
     checkVersion sj
     V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
     let c ← V1.Casm.parse cj
-    (executionLayout cj c).mapError fun e => s!"OBL-AUTO-CASM: {e}"
+    let opened := input.isNone && (wj.getObjValAs? String "format").toOption == some "hc-execution/open/v1"
+    (executionLayout cj c opened).mapError fun e => s!"OBL-AUTO-CASM: {e}"
     let t ← V1.Cert.parse tj
     let (image, steps, fid, args) ← readExecution wj sh (Sha256.hexDigest cb) (Sha256.hexDigest tb)
     if input.isSome && fid.isSome then throw "OBL-SRC-SCOPE: expected a closed execution"
@@ -667,6 +669,14 @@ private def checkExecution (sierra casm cert execution : String)
     unless image[0]? == some 0 && image[offset+1]? == sentinel &&
         sentinel.any (fun a => if fid.isSome then offset + 2 ≤ a.val && a.val ≤ image.size
           else a.val == image.size) do throw "OBL-AUTO-RUN: noncanonical relocated image"
+    -- Explain a signed load mismatch before the general load test. The
+    -- typed checker below still verifies every word against the original CASM.
+    if fid.isSome then
+      for n in c.bytecode, k in [:c.bytecode.size] do
+        if n < 0 then
+          let expected := HairyCairoSpec.Felt.ofInt n
+          unless image[1+k]? == some expected do
+            throw s!"OBL-AUTO-RUN: pc {k-1}, signed immediate {n} at word {k}, expected {expected.val} at address {1+k}"
     let (p, extra) ← match lir with
       | none => pure (← V1.Sierra.parse sj, [])
       | some ((lb,lj),(kb,kj)) => do

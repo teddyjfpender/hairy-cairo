@@ -782,8 +782,16 @@ additional fields. The verifier rejects unexpected or missing fields.
 | `function_id`, open | Natural number selecting exactly one certified function |
 | `args`, open | Nonempty array of arguments, each an array of canonical decimal field-element strings |
 
-The CASM file contains 1 to 65,533 canonical nonnegative field words,
-with the exact partition into decoded instructions, even in skipped code.
+The CASM file contains 1 to 65,533 canonical decimal strings. The
+instruction sizes must partition all words, even in skipped code. Opcodes
+must be nonnegative. Closed execution also requires nonnegative immediates.
+For open execution the checker accepts signed immediates strictly between
+`-P` and `P`, where `P` is the Cairo field prime. The backend checks the
+original signed integers and the digest covers the original bytes. In the
+relocated memory an immediate `n < 0` occupies one cell with value `P + n`.
+[The signed word theorem](../../checker/HairyCairoChecker/SierraCasm/ExecutionTrace.lean)
+shows that this cell must be present in the supplied image.
+
 Address zero contains zero. Code starts at one. The flattened arguments
 follow the code in parameter order. The following two cells hold the saved
 frame and return pointers. Both equal the final AP. The initial PC is one
