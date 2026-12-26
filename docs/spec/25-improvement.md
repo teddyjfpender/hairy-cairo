@@ -430,24 +430,30 @@ A property that was proved about all accepted runs of the CASM of the original s
 a run. `Improve/Realized.lean` states what is missing. `Join.Realized` says of one content that some accepted run shows it however
 one reads the run, and `realized_iff` that this is the same as: each property of all accepted runs holds for it.
 
-- `Optimized.Valid.from_casm`: if each path of the original is realized, whatever the gas tests say, then each property of all
-  accepted runs of the CASM of the original is one of the optimized CASM.
+- `Optimized.Valid.from_casm`: each property of all accepted runs of the CASM of the original is one of the optimized CASM, on
+  one condition. Take any accepted run of the optimized CASM and any reading of it (`Join.Reading`). The original must realize each
+  of its paths for the same call that shows the same, where a path may ignore what the gas tests say. So the arguments fit
+  their types, and the replies are those of a real run.
+- `Join.Realized.fits`: only arguments that fit the declared types are realized. So a condition about all inputs would be false
+  for each original with a path from other arguments, and a theorem with that condition would say nothing about it.
 - `Join.Realized.needed`: if all properties carry, then the original realizes all that the optimized CASM realizes. So the
-  condition cannot be dropped. The two conditions are not literally the same: the first one is about all paths, and
-  the second one about contents that the optimized CASM realizes.
+  condition cannot be dropped. The two conditions are not literally the same: the first one is about contents that some
+  reading of a run shows, and the second one about contents that a run shows in each reading.
 - **Without the condition the transfer fails.** `Improve/RealizedControls.lean` has a model with two gas tests, of 100 and then 150.
   No run passes the second one after it failed the first, at any amount of gas. The accepted improvement
   charges 90 there, and with 95 it returns a value that the original never returns. This is about Sierra values. No CASM was
   compiled for it.
-- `Repeats.realized` proves the condition for a class of programs, with the runs of the reference prover ([chapter 21](21-target-progress.md)),
-  and `Optimized.Valid.from_original` then has no premise about paths. The way in which the property reads the results must
+- `Repeats.realized` proves for a class of programs that each path from arguments that fit is realized, with the runs of the reference
+  prover ([chapter 21](21-target-progress.md)). `Repeats.premise` derives the condition of `from_casm` from it, and
+  `Optimized.Valid.from_original` then has no premise about paths. The way in which the property reads the results must
   not look at cells that a prover chooses (`Reads`).
 
 The class `Repeats` has only decidable checks and one consequence of the typing gate. The reference prover has a plan
 for every statement. Each function takes numbers, field elements, a range-check pointer or a gas counter. There is no gas test,
 no system call, no dictionary, no builtin but range checks, and no open type. Two runs of the original on the same
 arguments end alike (`Grips.runs_agree`): no branch depends on a value that a prover chooses. **No entry point of a contract is in
-this class**, because each of them withdraws gas and most call the system.
+this class**, because each of them withdraws gas and most call the system. For a contract, `from_casm` is a theorem with an open condition: we have
+proved the condition for no contract. Prove the property about the Sierra of the original instead, as for the token above.
 
 `Improve/Repeat.lean` runs these checks on files, and `Accepted.carries` is the theorem for them. `make test-property`
 compiles a small program without a gas counter, lets `hc optimize --contract` rewrite it, and gets the theorem for that pair. This

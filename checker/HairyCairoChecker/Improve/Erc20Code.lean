@@ -2,7 +2,7 @@ import HairyCairoChecker.Improve.PathsSound
 
 /-! # The statements of `transfer` of an ERC-20 token
 
-This file is generated: `python3 tools/check_property.py --write` makes it from the class
+This file is generated: `python3 -I tools/check_property.py ... --write` makes it from the class
 `erc20__erc_20.contract_class.json` of the Cairo 2.22.0 release. `make test-property` compares it with that class.
 -/
 

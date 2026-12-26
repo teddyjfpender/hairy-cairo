@@ -361,9 +361,10 @@ an entry point as a Lean literal, and `Paths.explore` lists its paths. The kerne
 
 * Your property must be about the meaning of the original that the theorem uses (`Join.original`): Sierra on contents and
   not on memory cells. A proof about another model of Cairo or about raw Sierra first needs a link to it. A proof about
-  **all accepted runs of the CASM of the original** is enough only if each path of the original has such a run. That can fail if there
-  are gas tests. It is proved for small programs without gas tests and system calls
-  ([`Improve/Realized.lean`](../../checker/HairyCairoChecker/Improve/Realized.lean)), and for no entry point of a contract. If your proof needs arguments or replies of their declared types, make that a condition inside the property.
+  **all accepted runs of the CASM of the original** is enough only if the original has such a run for each of its paths that shows
+  the same as an accepted run of the optimized CASM (`Optimized.Valid.from_casm`). That can fail if there are gas tests. It is proved for small programs without
+  gas tests and system calls ([`Improve/Realized.lean`](../../checker/HairyCairoChecker/Improve/Realized.lean)), and for no entry point of a
+  contract. So for a contract, prove the property about the Sierra. If your proof needs arguments or replies of their declared types, make that a condition inside the property.
 * Lean's kernel does not run the check of the two classes. `hc-check` does, and prints a receipt. In your Lean project
   the accepted pair (`Optimized.Valid`) is a premise.
 * All [assumptions of the comparison](../assumptions.md#original) stay.

@@ -13,12 +13,15 @@ needed: each relevant Sierra path has an accepted run.
 * `Join.Realized` is the exact statement for one path: some accepted run of the CASM shows this content however one reads
   the run. Equivalently (`Join.Realized.tells`), what holds for all accepted runs holds for this content.
 * `Optimized.Valid.from_casm` turns a property of all accepted runs of the original CASM into one of the optimized
-  CASM, if the paths of the original are realized. `Join.Realized.needed` shows that nothing weaker works: a content that
-  the optimized CASM must show and that the original does not realize gives a property that does not transfer.
+  CASM. It asks that the original realizes those of its paths that show the same as some accepted run of the optimized
+  CASM (`Join.Reading`), and says nothing about arguments or replies that no run can have. `Join.Realized.needed` shows that
+  a condition is needed: a content that the optimized CASM realizes and the original does not gives a property that does
+  not transfer. For a contract nobody has proved the condition here.
 * `Repeats.realized` proves that all paths are realized for a class of programs, with the run of the reference prover
   (`Target.planned_run`). The checks of the class are decidable. It has no gas test, no system call, no dictionary and
   no hash builtin, so **no contract entry point is in it**.
-* `Optimized.Valid.from_original` puts both together.
+* `Repeats.premise` gives the condition of `from_casm` for these programs, and `Optimized.Valid.from_original` puts both
+  together.
 -/
 
 namespace HairyCairoChecker.Improve
@@ -65,7 +68,7 @@ theorem Join.realized_iff {j : Nat} {args : List Val} {w : Content} : J.Realized
     ∀ ψ : Told, J.EveryRun D c cert k (Tells dec ψ) → ψ j args w :=
   ⟨fun real _ all => real.tells all, fun h all => h _ all ⟨rfl, rfl, rfl⟩⟩
 
-/-- **Nothing weaker works.** If each property of all accepted runs of `c` is one of all accepted runs of `c'`, then `c`
+/-- **The condition is needed.** If each property of all accepted runs of `c` is one of all accepted runs of `c'`, then `c`
 realizes all that `c'` realizes. -/
 theorem Join.Realized.needed {J' : Join} {D' : Std.HashMap Nat Ty} {c' : Casm} {cert' : Cert} {k' : V1.Report}
     (transfer : ∀ ψ : Told, J.EveryRun D c cert k (Tells dec ψ) → J'.EveryRun D' c' cert' k' (Tells dec ψ))
@@ -74,19 +77,150 @@ theorem Join.Realized.needed {J' : Join} {D' : Std.HashMap Nat Ty} {c' : Casm} {
 
 variable {x : Optimized} {old new : Sierra}
 
+/-- **One accepted run of the CASM `c` from an entry point, and one way to read it** with `dec`. The fields are the premises of
+`Join.EveryRun` about one run, a trace of it, and a host that gives its replies. -/
+structure Join.Reading (J : Join) (D : Std.HashMap Nat Ty) (c : Casm) (cert : Cert) (k : V1.Report)
+    (dec : List Val → Ending) where
+  /-- The function. -/
+  f : V1.SFunc
+  /-- Its first word in the CASM. -/
+  start : Nat
+  /-- The position of the entry point. -/
+  j : Nat
+  /-- The shapes of the parameters. -/
+  ss : List Shape
+  /-- The shapes of the results. -/
+  ts : List Shape
+  /-- The types of the parameters. -/
+  us : List Ty
+  /-- The cells of the arguments. -/
+  args : List Value
+  /-- The memory. -/
+  mem : Memory
+  /-- Where the code is. -/
+  base : Nat
+  /-- The first registers. -/
+  s : Registers
+  /-- The last registers. -/
+  t : Registers
+  /-- The number of steps. -/
+  steps : Nat
+  /-- Are the range checks of the segment known? -/
+  enabled : Bool
+  /-- What the hash builtins compute. -/
+  F : AirFns
+  /-- The cells of the results. -/
+  vs : List Value
+  /-- The invocations. -/
+  L : List Join.Entry
+  /-- What squashes pay back. -/
+  refund : Nat → List Val → Nat
+  /-- The host. -/
+  host : EndToEnd.Env Request Reply
+  /-- The function has this first word. -/
+  member : (f, some start) ∈ J.code.funcs.zip cert.entries
+  /-- It is the entry point `j`. -/
+  named : J.pair.new.listing.funcs[j]? = some (f.entry, f.params.map (·.1))
+  /-- `ss` belongs to the parameters. -/
+  takes : J.shapesOf (f.params.map (·.2)) = some ss
+  /-- `ts` belongs to the results. -/
+  gives : J.shapesOf f.rets = some ts
+  /-- `us` belongs to the parameters. -/
+  types : J.tys D (f.params.map (·.2)) = some us
+  /-- The arguments have as many cells as their types. -/
+  sizes : J.code.sizesOf (f.params.map (·.2)) = .ok (args.map List.length)
+  /-- The arguments are values of their types, with what their pointers lead to. -/
+  good : Ty.Goods ⟨mem, base + c.bytecode.toList.length⟩ us args
+  /-- The caller gives less than `2^127` gas. -/
+  given : gasIn ss args < 2 ^ 127
+  /-- The code is in the memory. -/
+  loaded : Loaded mem base c.bytecode.toList
+  /-- The code is at a low address. -/
+  small : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64
+  /-- Every cell has a value. -/
+  total : ∀ a, (mem a).isSome
+  /-- Addresses are field elements. -/
+  field : FieldMemory (RunContext.heap ⟨mem, base + c.bytecode.toList.length⟩)
+  /-- The run starts at the function. -/
+  pc : s.pc = base + start
+  /-- It starts with an empty frame. -/
+  ap : s.ap = s.fp
+  /-- The arguments are below the frame. -/
+  params : RefExpr.eval mem s (paramCells args.flatten.length) = some args.flatten
+  /-- The steps. -/
+  run : RunS mem ((V1.annotOf J.code c cert J.md k.envs).Live mem enabled base s.fp) steps s t
+  /-- The run returns to its caller. -/
+  final : (V1.annotOf J.code c cert J.md k.envs).RetPc base t.pc
+  /-- With the frame of the caller. -/
+  fp : t.fp = s.fp
+  /-- The stack stays low. -/
+  bound : ∀ m u, RunS mem ((V1.annotOf J.code c cert J.md k.envs).Live mem enabled base s.fp) m s u → u.ap < 2 ^ 64
+  /-- The range checks hold. -/
+  ranged : Ranged J.code c cert J.md k f mem base enabled s t steps
+  /-- What the run has to supply about types, builtins and prices. -/
+  supplied : J.Supplied D ⟨mem, base + c.bytecode.toList.length⟩ F
+    (V1.Arrived J.code c cert J.md k mem enabled base s) (V1.Performed J.code c cert J.md k mem enabled base s)
+  /-- `vs` and `L` are a trace of the Sierra program in this memory. -/
+  traced : V1.Host.Traced J.program Join.all ⟨mem, base + c.bytecode.toList.length⟩ f.entry
+    (Refine.Env.ofList (f.params.map (·.1)) args) vs L
+  /-- The run returns `vs`. -/
+  out : (stackRef vs.flatten.length).eval mem t = some vs.flatten
+  /-- The replies are those of `host`. -/
+  hosted : J.Hosted ⟨mem, base + c.bytecode.toList.length⟩ refund host L
+
+/-- The memory of the run, with the place of the table of prices. -/
+abbrev Join.Reading.memory (r : J.Reading D c cert k dec) : RunContext := ⟨r.mem, r.base + c.bytecode.toList.length⟩
+
+/-- The call: the entry point, the contents of the arguments, the gas and the host. -/
+abbrev Join.Reading.input (r : J.Reading D c cert k dec) : Improve.Input Val := Join.input r.ss r.j r.args r.host
+
+/-- What the run shows. -/
+abbrev Join.Reading.shown (r : J.Reading D c cert k dec) : Shown :=
+  (J.marks r.memory.heap r.L, ⟨dec (readings r.ts r.vs), gasIn r.ts r.vs⟩)
+
 /-- **A property of all accepted runs of the original CASM holds for all accepted runs of the optimized CASM**, if the
 original CASM realizes what the paths of the original Sierra show. `J`, `D`, `c`, `cert` and `k` are those of the original,
-compiled and checked by itself. The paths are all paths, whatever each gas test says (`Level.free`). -/
+compiled and checked by itself. The premise is only about calls `r` that an accepted run of the optimized CASM makes, so
+the arguments and the replies are those of a real run, and only about paths of the original that show the same as `r`. A
+premise about all inputs would be false for most programs: see `Join.Realized.fits`. The paths may ignore what each gas
+test says (`Level.free`). -/
 theorem Optimized.Valid.from_casm {c' : Casm} {cert' : Cert} (h : x.Valid old new c' cert') {ψ : Told}
-    (realized : ∀ F R refund i, Sane F R → ∀ y : Shown,
-      (x.join.original F R refund dec).free x.join.pair.old.listing ⟨i, trivial⟩ (y.1, some y.2) →
-        J.Realized D c cert k dec i.entry i.args (content (observed y)))
+    (realized : ∀ r : x.join.Reading x.types c' cert' x.report dec, Sane r.F r.memory → ∀ y : Shown,
+      content (observed y) = content (observed r.shown) →
+      (x.join.original r.F r.memory r.refund dec).free x.join.pair.old.listing ⟨r.input, trivial⟩ (y.1, some y.2) →
+        J.Realized D c cert k dec r.j (readings r.ss r.args) (content (observed y)))
     (told : J.EveryRun D c cert k (Tells dec ψ)) :
     x.join.EveryRun x.types c' cert' x.report (Tells dec ψ) := by
-  have covers := h.carry_blind (φ := fun F R decode i z => decode = dec → ψ i.entry i.args (content z))
-    (fun F R decode i y z same has eq => same ▸ has eq)
-    fun F R refund decode i sane y path eq => (realized F R refund i sane y (eq ▸ path)).tells told
-  exact covers
+  intro f entry j ss ts us args a b takes d types g mem base s t N enabled live R V h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 F h15
+  obtain ⟨vs, L, traced, out, done, all⟩ := h.covers f entry j ss ts us args a b takes d types g mem base s t N enabled
+    h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 F h15
+  refine ⟨vs, L, traced, out, done, fun refund host decode hosted eq => ?_⟩
+  subst eq
+  obtain ⟨sane, run⟩ := all refund host decode hosted
+  let r : x.join.Reading x.types c' cert' x.report decode :=
+    ⟨f, entry, j, ss, ts, us, args, mem, base, s, t, N, enabled, F, vs, L, refund, host, a, b, takes, d, types, g,
+      h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, traced, out, hosted⟩
+  -- The path of the original with the same content.
+  obtain ⟨⟨m, o⟩, path, same⟩ := (h.cheaper (fun _ => false) F R refund decode).path run
+  obtain ⟨o, rfl⟩ := same.finished rfl
+  have eq := same.content_eq rfl rfl
+  have has := (realized r sane (m, o) eq path).tells told
+  rw [show content (observed (m, o)) = _ from eq] at has
+  exact has
+
+/-- **Only arguments that fit are realized.** So a premise that asks for `Join.Realized` at all inputs, also ill-typed ones,
+is false as soon as the original has one path from arguments that no run can have. -/
+theorem Join.Realized.fits {x₀ : Optimized} {old₀ new₀ : Sierra} (valid : x₀.Valid old₀ new₀ c cert) {j : Nat}
+    {args : List Val} {w : Content} (real : x₀.join.Realized x₀.types c cert x₀.report dec j args w) :
+    ∃ f ∈ x₀.join.code.funcs, ∃ ss vs, x₀.join.pair.new.listing.funcs[j]? = some (f.entry, f.params.map (·.1)) ∧
+      x₀.join.shapesOf (f.params.map (·.2)) = some ss ∧ AllFit ss vs ∧ args = readings ss vs := by
+  refine Classical.byContradiction fun no => real ?_
+  intro f entry j' ss ts us vals a b takes d types g mem base s t N enabled live R V h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 F h15
+  obtain ⟨vs, L, traced, out, done, -⟩ := valid.covers f entry j' ss ts us vals a b takes d types g mem base s t N
+    enabled h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 F h15
+  refine ⟨vs, L, traced, out, done, fun refund host decode hosted _ same => no ?_⟩
+  obtain ⟨rfl, rfl, -⟩ := same
+  exact ⟨f, (List.of_mem_zip a).1, ss, vals, b, takes, goods_fit types takes h1, rfl⟩
 
 /-! ## The memory of the reference prover, indexed by field elements -/
 
@@ -592,34 +726,35 @@ theorem Repeats.realized {x₀ : Optimized} {T : Grips} {old₀ new₀ : Sierra}
   simp only [content, observed, m₁, still_asks h.still]
   exact congrArg _ ending.symm
 
-/-- **From the CASM of the original to that of the optimized program.** The original is in the class `Repeats`, and `dec` reads
-nothing that a prover chooses. Then a property that was proved about all accepted runs of the original CASM holds for all
-accepted runs of the optimized CASM. No premise about Sierra paths is left. -/
-theorem Optimized.Valid.from_original {c' : Casm} {cert' : Cert} (h : x.Valid old new c' cert') {x₀ : Optimized} {T : Grips}
-    {old₀ new₀ : Sierra} (valid : x₀.Valid old₀ new₀ c cert) (own : Repeats x x₀ c cert T) (reads : Reads x₀.join T dec)
-    {ψ : Told} (told : x₀.join.EveryRun x₀.types c cert x₀.report (Tells dec ψ)) :
-    x.join.EveryRun x.types c' cert' x.report (Tells dec ψ) := by
-  intro f entry j ss ts us args a b takes d types g mem base s t N enabled live R V h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 F h15
-  obtain ⟨vs, L, traced, out, done, all⟩ := h.covers f entry j ss ts us args a b takes d types g mem base s t N enabled
-    h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 F h15
-  refine ⟨vs, L, traced, out, done, fun refund env decode hosted eq => ?_⟩
-  subst eq
-  obtain ⟨-, run⟩ := all refund env decode hosted
-  refine (h.cheaper (fun _ => false) F R refund decode).carry_blind (φ := fun z => ψ j (readings ss args) (content z))
-    (fun y z same has => by simpa only [same] using has) (fun y path => ?_) run
+/-- **The premise of `Optimized.Valid.from_casm` holds for each pair in the class.** -/
+theorem Repeats.premise {c' : Casm} {cert' : Cert} {x₀ : Optimized} {T : Grips} {old₀ new₀ : Sierra}
+    (own : Repeats x x₀ c cert T) (valid : x₀.Valid old₀ new₀ c cert) (reads : Reads x₀.join T dec)
+    (r : x.join.Reading x.types c' cert' x.report dec) {y : Shown}
+    (path : (x.join.original r.F r.memory r.refund dec).free x.join.pair.old.listing ⟨r.input, trivial⟩ (y.1, some y.2)) :
+    x₀.join.Realized x₀.types c cert x₀.report dec r.j (readings r.ss r.args) (content (observed y)) := by
   -- The same entry point of the original.
   have link := own.same
   simp only [Join.repeats, Bool.and_eq_true] at link
-  have lt := (Array.getElem?_eq_some_iff.mp b).1
-  have here := List.all_eq_true.mp (List.all_eq_true.mp link.2 j (List.mem_range.mpr lt)) f (List.of_mem_zip a).1
-  simp only [b, bne_self_eq_false, Bool.false_or, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at here
+  have lt := (Array.getElem?_eq_some_iff.mp r.named).1
+  have here := List.all_eq_true.mp (List.all_eq_true.mp link.2 r.j (List.mem_range.mpr lt)) r.f (List.of_mem_zip r.member).1
+  simp only [r.named, bne_self_eq_false, Bool.false_or, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at here
   obtain ⟨f₀, member, named, shapes⟩ := here
-  rw [takes] at shapes
+  rw [r.takes] at shapes
   split at shapes
   · rename_i ss' left takes₀
     cases left
     cases Paths.shapes_eq shapes
-    exact (own.realized valid reads member named takes₀ (goods_fit types takes h1) rfl rfl path).tells told
+    exact own.realized valid reads member named takes₀ (goods_fit r.types r.takes r.good) rfl rfl path
   · cases shapes
+
+/-- **From the CASM of the original to that of the optimized program.** The original is in the class `Repeats`, and `dec` reads
+nothing that a prover chooses. Then a property that was proved about all accepted runs of the original CASM holds for all
+accepted runs of the optimized CASM. No premise about Sierra paths is left: this is `Optimized.Valid.from_casm` with its
+premise proved. -/
+theorem Optimized.Valid.from_original {c' : Casm} {cert' : Cert} (h : x.Valid old new c' cert') {x₀ : Optimized} {T : Grips}
+    {old₀ new₀ : Sierra} (valid : x₀.Valid old₀ new₀ c cert) (own : Repeats x x₀ c cert T) (reads : Reads x₀.join T dec)
+    {ψ : Told} (told : x₀.join.EveryRun x₀.types c cert x₀.report (Tells dec ψ)) :
+    x.join.EveryRun x.types c' cert' x.report (Tells dec ψ) :=
+  h.from_casm (fun r _ _ _ path => own.premise valid reads r path) told
 
 end HairyCairoChecker.Improve
