@@ -12,6 +12,8 @@ use std::{
 };
 
 mod host;
+mod scenario;
+use scenario::Request;
 
 fn selector(s: &str) -> Felt {
     let mut bytes = Keccak256::digest(s.as_bytes());
@@ -36,14 +38,6 @@ fn felt(v: &Value) -> Result<Felt> {
         Felt::from_dec_str(s)
     }
     .map_err(|_| anyhow!("bad felt {s}"))
-}
-
-fn cells(v: &Value) -> Result<Vec<Felt>> {
-    v.as_array()
-        .context("expected calldata list")?
-        .iter()
-        .map(felt)
-        .collect()
 }
 
 fn number(v: &Value) -> Result<usize> {
@@ -226,27 +220,20 @@ impl Contract {
 
     fn call(
         &self,
-        step: &Value,
+        step: &Request,
         prior: &mut StarknetState,
         image: Option<&Image>,
     ) -> Result<Value> {
-        let name = step["name"].as_str().context("missing name")?;
+        let name = &step.name;
         let index = *self
             .by_selector
             .get(&selector(name))
             .with_context(|| format!("no entry {name}"))?;
         let f = &self.builder.sierra_program().funcs[index];
         let args = vec![Arg::Array(
-            cells(&step["calldata"])?
-                .into_iter()
-                .map(Arg::Value)
-                .collect(),
+            step.calldata.iter().copied().map(Arg::Value).collect(),
         )];
-        let budget = step
-            .get("gas")
-            .map(number)
-            .transpose()?
-            .unwrap_or(1usize << 40);
+        let budget = step.budget;
         let (mut hp, mut ctx) =
             self.runner
                 .prepare_starknet_context(f, args, Some(budget), prior.clone())?;
@@ -315,27 +302,11 @@ impl Contract {
             .context("missing return cell")?;
         let left = usize::try_from(gas.context("missing gas")?.to_biguint())?;
         let consumed = budget.checked_sub(left).context("invalid gas refund")?;
-        if let Some(expected) = step.get("expect") {
-            ensure!(
-                cells(expected)? == values,
-                "unexpected {status} data {:?}",
-                values
-            );
+        if let Some(expected) = &step.expect {
+            ensure!(*expected == values, "unexpected {status} data {:?}", values);
         }
-        if step["probe_status"] == true {
-            ensure!(
-                step.get("expect").is_none(),
-                "cannot assert a probe outcome"
-            );
-        } else {
-            ensure!(
-                status
-                    == step
-                        .get("status")
-                        .and_then(Value::as_str)
-                        .unwrap_or("success"),
-                "{name} returned {status}: {values:?}"
-            );
+        if let Some(expected) = &step.status {
+            ensure!(status == expected, "{name} returned {status}: {values:?}");
         }
         let syscalls: BTreeMap<_, _> = hp.inner.syscalls_used_resources.syscalls.iter().collect();
         ensure!(
@@ -344,12 +315,7 @@ impl Contract {
         );
         // A budget probe runs from exactly the pre-call state. Its writes,
         // including fixture seed data, must never affect the next probe or call.
-        let isolated = step["probe_only"] == true;
-        ensure!(
-            !isolated || (step["probe_status"] == true && step.get("gas").is_some()),
-            "isolated probes require an explicit budget and probe_status"
-        );
-        if status == "success" && !isolated {
+        if status == "success" && !step.isolated {
             *prior = hp.inner.starknet_state;
         }
         let effects = Value::Array(hp.effects);
@@ -357,7 +323,7 @@ impl Contract {
             "values":values.iter().map(ToString::to_string).collect::<Vec<_>>(),
             "gas_consumed":consumed,"gas_counter":left,"builtins":builtins,"syscalls":syscalls,
             "effects_keccak":digest(&effects)?,"steps":used.n_steps,"memory_holes":used.n_memory_holes});
-        if step["profile"] == true && image.is_none() {
+        if step.profile && image.is_none() {
             let mut counts: BTreeMap<usize, usize> = BTreeMap::new();
             for item in &run.relocated_trace[start..stop] {
                 let pc = item
@@ -414,14 +380,19 @@ pub(super) fn run(
         .enumerate()
     {
         let label = || format!("call {index} {}", step["name"]);
-        let mut old = c.call(step, &mut base, None).with_context(label)?;
+        let request = Request::parse(step, index).with_context(label)?;
+        let mut old = c.call(&request, &mut base, None).with_context(label)?;
         let profile = old
             .as_object_mut()
             .context("invalid result")?
             .remove("reference_pcs");
-        let visits = old.as_object_mut().and_then(|o| o.remove("statement_visits"));
+        let visits = old
+            .as_object_mut()
+            .and_then(|o| o.remove("statement_visits"));
         if let Some(img) = &image {
-            let mut new = c.call(step, &mut other, Some(img)).with_context(label)?;
+            let mut new = c
+                .call(&request, &mut other, Some(img))
+                .with_context(label)?;
             if separate {
                 candidates.push(new);
                 rows.push(old);
@@ -516,12 +487,12 @@ pub(super) fn token_layout() -> Result<()> {
     for a in [11, 22] {
         keys.insert(
             format!("balance_{a}"),
-            host::storage_key(&json!(["ERC20_balances", a]))?.to_string(),
+            host::storage_key(&json!(["ERC20_balances", a]), "ERC20_balances")?.to_string(),
         );
     }
     keys.insert(
         "allowance".to_owned(),
-        host::storage_key(&json!(["ERC20_allowances", 11, 33]))?.to_string(),
+        host::storage_key(&json!(["ERC20_allowances", 11, 33]), "ERC20_allowances")?.to_string(),
     );
     println!("{}", serde_json::to_string(&keys)?);
     Ok(())

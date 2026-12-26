@@ -62,7 +62,7 @@ fn setup(p: &mut CairoHintProcessor<'_>, name: &str, values: &[Felt]) -> Result<
     Ok(())
 }
 
-pub(super) fn storage_key(key: &Value) -> Result<Felt> {
+pub(super) fn storage_key(key: &Value, at: &str) -> Result<Felt> {
     let bound = (BigUint::from(1u32) << 251usize) - BigUint::from(256u32);
     // Some user-defined storage maps use a Poseidon sequence instead of
     // the default Pedersen chain. Compute the base before the field offset.
@@ -70,8 +70,8 @@ pub(super) fn storage_key(key: &Value) -> Result<Felt> {
         let path = items.as_array().context("expected Poseidon storage path")?;
         let (first, tail) = path.split_first().context("empty Poseidon path")?;
         let mut values = vec![selector(first.as_str().context("expected storage base")?)];
-        for part in tail {
-            values.push(felt(part)?);
+        for (i, part) in tail.iter().enumerate() {
+            values.push(scenario::word(part, &format!("{at}.poseidon[{}]", i + 1))?);
         }
         let offset = key.get("offset").map(number).transpose()?.unwrap_or(0);
         ensure!(offset < 256, "storage offset out of range");
@@ -81,65 +81,45 @@ pub(super) fn storage_key(key: &Value) -> Result<Felt> {
     // A map path is [base name, k0, ...]. Consecutive Pedersen hashes
     // are reduced to a StorageBaseAddress only at the end of the path.
     let Some(path) = key.as_array() else {
-        return felt(key);
+        return scenario::word(key, at);
     };
     let mut v = selector(
         path.first()
             .and_then(Value::as_str)
             .context("expected map name")?,
     );
-    for k in &path[1..] {
-        v = Pedersen::hash(&v, &felt(k)?);
+    for (i, k) in path.iter().enumerate().skip(1) {
+        v = Pedersen::hash(&v, &scenario::word(k, &format!("{at}[{i}]"))?);
     }
     Ok(Felt::from_bytes_be_slice(
         &(v.to_biguint() % bound).to_bytes_be(),
     ))
 }
 
-pub(super) fn prepare(p: &mut CairoHintProcessor<'_>, step: &Value) -> Result<()> {
-    for (field, command) in [
-        ("address", "set_contract_address"),
-        ("caller", "set_caller_address"),
-        ("timestamp", "set_block_timestamp"),
-        ("block", "set_block_number"),
+pub(super) fn prepare(p: &mut CairoHintProcessor<'_>, step: &Request) -> Result<()> {
+    for (command, value) in [
+        ("set_contract_address", step.address),
+        ("set_caller_address", step.caller),
+        ("set_block_timestamp", step.timestamp),
+        ("set_block_number", step.block),
+        ("set_transaction_hash", step.transaction_hash),
     ] {
-        let value = step.get(field).map(felt).transpose()?.unwrap_or(Felt::ZERO);
         setup(p, command, &[value])?;
     }
-    // Explicit transaction fields are injected outside the measurement.
-    // Never carry a previous call's signature or hash into another call.
-    setup(
-        p,
-        "set_transaction_hash",
-        &[step
-            .get("transaction_hash")
-            .map(felt)
-            .transpose()?
-            .unwrap_or(Felt::ZERO)],
-    )?;
-    let signature = step
-        .get("signature")
-        .map(cells)
-        .transpose()?
-        .unwrap_or_default();
-    setup(p, "set_signature", &signature)?;
-    if let Some(seed) = step.get("seed") {
-        for pair in seed.as_array().context("expected storage pairs")? {
-            let [key, v] = pair.as_array().context("expected key, value")?.as_slice() else {
-                bail!("expected key, value")
-            };
-            setup(
-                p,
-                "StorageWrite",
-                &[
-                    Felt::from_bytes_be_slice(b"StorageWrite"),
-                    Felt::from(1u64 << 40),
-                    Felt::ZERO,
-                    storage_key(key)?,
-                    felt(v)?,
-                ],
-            )?;
-        }
+    // Never carry a previous call's transaction fields into another call.
+    setup(p, "set_signature", &step.signature)?;
+    for (key, v) in &step.seed {
+        setup(
+            p,
+            "StorageWrite",
+            &[
+                Felt::from_bytes_be_slice(b"StorageWrite"),
+                Felt::from(1u64 << 40),
+                Felt::ZERO,
+                *key,
+                *v,
+            ],
+        )?;
     }
     p.syscalls_used_resources = Default::default();
     p.run_resources = RunResources::new(2_000_000);

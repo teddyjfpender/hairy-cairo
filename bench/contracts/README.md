@@ -50,6 +50,8 @@ Ekubo accounts for 84% of baseline steps. The earlier
 [v2 layout run](layout.json) used 299,781 steps on the same calls,
 with 187 improvements, 94 ties and the original multiplication verifier.
 
+For individual calls and full-width calldata see the [scenario guide](SCENARIOS.md).
+
 ## Reproduce
 
 Use the pinned versions and build instructions in those suites. Run the
