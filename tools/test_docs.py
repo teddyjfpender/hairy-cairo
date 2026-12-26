@@ -194,9 +194,13 @@ def compared() -> str:
     rows = json.loads(ORIGINAL.read_text())["classes"].values()
     entries = [entry for row in rows if row["accepted"] for entry in row["entries"].values()]
     examples = sum(row["example"] for row in rows)
+    same = sum(row["accepted"] and not row["changed"] for row in rows)
+    changed = sum(entry["changed"] for entry in entries)
     return (f"`hc certify NEW --original OLD` compares an optimized contract with the original. {sum(r['accepted'] for r in rows)}"
             f" of {len(rows)} classes have the claim `optimized-to-original`: {len(rows) - examples} public ones and"
-            f" {examples} examples, with {len(entries)} entry points. All of them need"
+            f" {examples} examples, with {len(entries)} entry points. In {same} of these classes the optimizer changed"
+            f" nothing, so the claim compares equal programs there. {changed} of the entry points can reach code that it"
+            f" changed. All of the entry points need"
             f" [assumptions about Starknet and the caller](docs/assumptions.md#original)."
             f" {sum(not entry['types'] for entry in entries)} need no assumption about types inside the contract.")
 

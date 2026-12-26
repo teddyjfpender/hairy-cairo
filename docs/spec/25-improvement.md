@@ -439,8 +439,9 @@ premise; the theorem gives the others. The gas account accepts each program that
 
 ### Measurement
 
-For the 12 recorded public classes and the 17 example classes, each optimized by `hc optimize --contract`, we
-checked the premises that do not depend on a run. All 29 pass: `improves` accepts the pair, `Join.ok` accepts
+We gave the 12 recorded public classes and the 17 example classes to `hc optimize --contract`. It changed 18 of
+them. For the other 11 the new program is the original, so the comparison says nothing about the optimizer there
+([list](#entry-points)). For all 29 we checked the premises that do not depend on a run. All 29 pass: `improves` accepts the pair, `Join.ok` accepts
 every statement, and the CASM checker accepts the new program with a complete certificate. The check of the
 range-check segment passes for all 29 too. The example classes are the ones that the Cairo 2.22.0 release contains. When
 the same contracts were compiled with the older operation `enum_match`, seven of them did not pass it.
@@ -452,8 +453,8 @@ run was checked for these classes.
 
 The column Types is about `JoinedTyped`. It counts the statements for which `Supplied.results` or
 `Supplied.operands` says something. These are 940 of the 297,356 statements that apply an operation, and 493 of
-265,226 in the public classes. Four classes have none. All 29 have types that the theorem can read
-(`Join.typable`), and the gas account covers all but `libfuncs_coverage` and `test_contract`, which squash
+265,226 in the public classes. Four classes have none, and the optimizer changed none of the four. All 29
+have types that the theorem can read (`Join.typable`), and the gas account covers all but `libfuncs_coverage` and `test_contract`, which squash
 dictionaries. The operations are:
 
 | Operation | Public classes | Examples | Premise |
@@ -498,49 +499,58 @@ dictionaries. The operations are:
 ### Entry points
 
 `bench/contracts/original.py` asks for the claim as a user does: it optimizes the class file, packs the new class, and runs
-`hc certify NEW --original OLD`. [The record](../../bench/contracts/original.json) has each entry point by name, with the
+`hc certify NEW --original OLD`. *Changed code* counts the entry points that can reach a function which the optimizer changed.
+*Same class* means that it changed nothing. [The record](../../bench/contracts/original.json) has each entry point by name, with the
 operations that leave a type open.
 
-| Class | Entry points | With the claim | No open type | Reply | Length | Both | Other | Other premises of the class | Seconds |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
-| death-mountain-renderer | 20 | 20 | 9 | 5 | 4 | 2 | 0 | - | 2 |
-| ekubo | 38 | 38 | 21 | 15 | 0 | 2 | 0 | - | 16 |
-| golden-token | 38 | 38 | 13 | 11 | 5 | 9 | 0 | - | 8 |
-| number-guess | 40 | 40 | 20 | 0 | 17 | 3 | 0 | - | 8 |
-| openzeppelin | 19 | 19 | 7 | 9 | 3 | 0 | 0 | - | < 1 |
-| openzeppelin-account | 15 | 15 | 5 | 1 | 2 | 7 | 0 | `curve_points` | < 1 |
-| openzeppelin-erc721 | 27 | 27 | 10 | 10 | 5 | 2 | 0 | - | 1 |
-| openzeppelin-multisig | 22 | 22 | 9 | 6 | 3 | 4 | 0 | - | 1 |
-| prediction-market-clob | 67 | 67 | 33 | 17 | 9 | 8 | 0 | - | 23 |
-| prediction-market-controller | 14 | 14 | 6 | 0 | 0 | 8 | 0 | - | 6 |
-| vesu | 53 | 53 | 11 | 6 | 2 | 34 | 0 | - | 24 |
-| vesu-v2 | 53 | 53 | 14 | 4 | 4 | 31 | 0 | - | 16 |
-| account | 5 | 5 | 1 | 0 | 0 | 4 | 0 | `curve_points` | < 1 |
-| circuit_contract | 1 | 1 | 0 | 0 | 0 | 0 | 1 | - | < 1 |
-| erc20 | 12 | 12 | 7 | 5 | 0 | 0 | 0 | - | < 1 |
-| hello_starknet | 2 | 2 | 2 | 0 | 0 | 0 | 0 | - | < 1 |
-| libfuncs_coverage | 1 | 1 | 0 | 0 | 0 | 0 | 1 | `curve_points`, `dictionary_refund` | 2 |
-| max_entrypoint | 1 | 1 | 0 | 0 | 0 | 0 | 1 | `curve_points` | < 1 |
-| minimal_contract | 1 | 1 | 1 | 0 | 0 | 0 | 0 | - | < 1 |
-| mintable | 16 | 16 | 9 | 7 | 0 | 0 | 0 | - | < 1 |
-| multi_component | 17 | 17 | 9 | 8 | 0 | 0 | 0 | - | < 1 |
-| new_syntax_test_contract | 4 | 4 | 4 | 0 | 0 | 0 | 0 | - | < 1 |
-| ownable_erc20 | 14 | 14 | 8 | 6 | 0 | 0 | 0 | - | < 1 |
-| proxy | 4 | 4 | 4 | 0 | 0 | 0 | 0 | - | < 1 |
-| test_contract | 9 | 9 | 0 | 0 | 0 | 0 | 9 | `dictionary_refund` | < 1 |
-| token_bridge | 7 | 7 | 4 | 3 | 0 | 0 | 0 | - | < 1 |
-| upgradable_counter | 5 | 5 | 4 | 1 | 0 | 0 | 0 | - | < 1 |
-| with_erc20 | 12 | 12 | 7 | 5 | 0 | 0 | 0 | - | < 1 |
-| with_ownable | 5 | 5 | 3 | 2 | 0 | 0 | 0 | - | < 1 |
-| **public** | 406 | 406 | 158 | 84 | 54 | 110 | 0 |  |  |
-| **examples** | 116 | 116 | 63 | 37 | 0 | 4 | 12 |  |  |
+| Class | Entry points | With the claim | Changed code | No open type | Reply | Length | Both | Other | Other premises of the class | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| death-mountain-renderer | 20 | 20 | 10 | 9 | 5 | 4 | 2 | 0 | - | 2 |
+| ekubo | 38 | 38 | 29 | 21 | 15 | 0 | 2 | 0 | - | 11 |
+| golden-token | 38 | 38 | 21 | 13 | 11 | 5 | 9 | 0 | - | 6 |
+| number-guess | 40 | 40 | 23 | 20 | 0 | 17 | 3 | 0 | - | 7 |
+| openzeppelin | 19 | 19 | 9 | 7 | 9 | 3 | 0 | 0 | - | < 1 |
+| openzeppelin-account | 15 | 15 | 9 | 5 | 1 | 2 | 7 | 0 | `curve_points` | < 1 |
+| openzeppelin-erc721 | 27 | 27 | 16 | 10 | 10 | 5 | 2 | 0 | - | 1 |
+| openzeppelin-multisig | 22 | 22 | 18 | 9 | 6 | 3 | 4 | 0 | - | 1 |
+| prediction-market-clob | 67 | 67 | 42 | 33 | 17 | 9 | 8 | 0 | - | 22 |
+| prediction-market-controller | 14 | 14 | 5 | 6 | 0 | 0 | 8 | 0 | - | 7 |
+| vesu | 53 | 53 | 43 | 11 | 6 | 2 | 34 | 0 | - | 28 |
+| vesu-v2 | 53 | 53 | 42 | 14 | 4 | 4 | 31 | 0 | - | 19 |
+| account | 5 | 5 | same class | 1 | 0 | 0 | 4 | 0 | `curve_points` | < 1 |
+| circuit_contract | 1 | 1 | same class | 0 | 0 | 0 | 0 | 1 | - | < 1 |
+| erc20 | 12 | 12 | 4 | 7 | 5 | 0 | 0 | 0 | - | < 1 |
+| hello_starknet | 2 | 2 | same class | 2 | 0 | 0 | 0 | 0 | - | < 1 |
+| libfuncs_coverage | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 1 | `curve_points`, `dictionary_refund` | 3 |
+| max_entrypoint | 1 | 1 | same class | 0 | 0 | 0 | 0 | 1 | `curve_points` | < 1 |
+| minimal_contract | 1 | 1 | same class | 1 | 0 | 0 | 0 | 0 | - | < 1 |
+| mintable | 16 | 16 | 6 | 9 | 7 | 0 | 0 | 0 | - | < 1 |
+| multi_component | 17 | 17 | 6 | 9 | 8 | 0 | 0 | 0 | - | < 1 |
+| new_syntax_test_contract | 4 | 4 | same class | 4 | 0 | 0 | 0 | 0 | - | < 1 |
+| ownable_erc20 | 14 | 14 | 4 | 8 | 6 | 0 | 0 | 0 | - | < 1 |
+| proxy | 4 | 4 | same class | 4 | 0 | 0 | 0 | 0 | - | < 1 |
+| test_contract | 9 | 9 | same class | 0 | 0 | 0 | 0 | 9 | `dictionary_refund` | < 1 |
+| token_bridge | 7 | 7 | same class | 4 | 3 | 0 | 0 | 0 | - | < 1 |
+| upgradable_counter | 5 | 5 | same class | 4 | 1 | 0 | 0 | 0 | - | < 1 |
+| with_erc20 | 12 | 12 | 4 | 7 | 5 | 0 | 0 | 0 | - | < 1 |
+| with_ownable | 5 | 5 | same class | 3 | 2 | 0 | 0 | 0 | - | < 1 |
+| **public** | 406 | 406 | 267 | 158 | 84 | 54 | 110 | 0 |  |  |
+| **examples** | 116 | 116 | 25 | 63 | 37 | 0 | 4 | 12 |  |  |
+
+**Only 292 of the 522 entry points are evidence about changed code**: 267 of 406 in the public classes and 25 of 116 in the
+examples. For the others the claim holds too, but it compares equal code. This is **counted**, by comparing the
+code of each function that the entry point can reach by calls. Names of variables and the place in the program do not count. The
+optimizer changed nothing in 11 classes with 44 entry points: `account`, `circuit_contract`,
+`hello_starknet`, `max_entrypoint`, `minimal_contract`, `new_syntax_test_contract`, `proxy`, `test_contract`,
+`token_bridge`, `upgradable_counter`, `with_ownable`.
 
 All 522 entry points have the claim `optimized-to-original`, with its one strength, `same calls and result, never dearer,
 until out of gas`. This is **proved** by `Optimized.Valid.sound`, under the premises. No entry point was refused. The columns say which
 premises about types a call can need, and they are **counted**: a statement counts for an entry point if it is in a
 function that the entry point can reach by calls. No theorem covers the count.
 
-- **No open type** (221): only the premises that every use of the claim has, on Starknet, the caller, builtins and prices.
+- **No open type** (221, and 65 of them can reach changed code): only the premises that every use of the claim has,
+  on Starknet, the caller, builtins and prices.
 - **Reply** (121): what the box of `get_execution_info_v3_syscall` points to has its declared types.
 - **Length** (54): the length of an array is below `2^32`, at `array_len`.
 - **Both** (114): the last two.
@@ -555,7 +565,7 @@ follows from the program:
   each array would have to come from the arguments, from the replies and from the number of appends in the run.
 
 The last column is the time of `hc-check optimized-casm` alone, **measured** once for each class on a machine that did other work. The whole
-command also compiles twice and runs the other checks. It took from less than a second to 168 seconds.
+command also compiles twice and runs the other checks. It took from less than a second to 161 seconds.
 
 ### What is missing for a deployed contract
 

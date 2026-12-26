@@ -15,7 +15,7 @@ Everything here is still experimental. Nobody has audited it, and no independent
   The claim `optimized-to-original` says: the same calls to Starknet and the same result, with at least as much gas left,
   up to where the original runs out of gas. It has [assumptions of its own](docs/assumptions.md#original). For each entry
   point the report counts the statements at which the claim assumes a type. [Measured](docs/spec/25-improvement.md#entry-points)
-  on public and example contracts.
+  on public and example contracts, which also shows where the optimizer changed nothing.
 - If you proved a property of a contract in Lean, theorems now say when it also holds for the output of
   `hc optimize --contract`. See [Keep a property that you proved](docs/guide/optimize.md#keep-a-property-that-you-proved).
 - `hc certify` says where each assumption of a proof comes from: the operations, and in JSON the functions and lines. It
