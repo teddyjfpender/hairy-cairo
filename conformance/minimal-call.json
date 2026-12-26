@@ -1,0 +1,48 @@
+{
+ "address": 77,
+ "cairo": "2.22.0",
+ "case_sha256": "fd447caf7f12fb603b4a4ffbf77727cf243010e2606ab9f4b8c457e35cd5cbaa",
+ "casm_sha256": "44725bdf65235bd17f768cfe049e387aee181935232b8dce45e00c8575dabd98",
+ "claims": [],
+ "class_sha256": "c3abdfa3b87b8a7dc41f697b18812ecb70869264a6305c031969c6bba17ed132",
+ "deployment_covered": false,
+ "format": "hc-contract-example/v1",
+ "observations": [
+  {
+   "calldata": [],
+   "caller": 9,
+   "effects": [],
+   "gas": 1099511627776,
+   "gas_counter": 1099511626406,
+   "name": "empty",
+   "offset": 0,
+   "range_check": 1,
+   "selector": "897996351988525345911209183515463810119922780555599036345162296432233537152",
+   "status": "success",
+   "steps": 14,
+   "values": []
+  },
+  {
+   "calldata": [
+    "1"
+   ],
+   "caller": 9,
+   "effects": [],
+   "gas": 1099511627776,
+   "gas_counter": 1099511617776,
+   "name": "empty",
+   "offset": 0,
+   "range_check": 1,
+   "selector": "897996351988525345911209183515463810119922780555599036345162296432233537152",
+   "status": "panic",
+   "steps": 21,
+   "values": [
+    "7733229381460288120802334208475838166080759535023995805565484692595"
+   ]
+  }
+ ],
+ "property": "empty.takes_no_arguments",
+ "scope": "finite history",
+ "source_covered": false,
+ "vm_source_sha256": "4809eaf304c78b0c96dd155d9dc1192a923bb2239a37240d6959decb16167a50"
+}

@@ -71,6 +71,8 @@ example : ¬ Protects 10 1 10 callback := by
 #print axioms CallABI.decode_iff
 #print axioms CallABI.relocate
 #print axioms CallJournal.rollback
+#print axioms CallJournal.nested_rollback
+#print axioms CallJournal.nested_commit
 #print axioms CallJournal.readback
 #print axioms CallJournal.reject_read
 #print axioms Spending.denied

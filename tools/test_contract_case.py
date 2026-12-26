@@ -22,6 +22,18 @@ class ContractTest(unittest.TestCase):
             path.write_text(label)
             self.data[label] = sha256_file(path)
 
+    def test_example(self):
+        original = REPO / "docs/guide/examples/minimal-case.json"
+        data = decode(original.read_bytes())
+        report = decode((REPO / "conformance/minimal-call.json").read_bytes())
+        self.assertEqual(report["claims"], [])
+        self.assertEqual(report["case_sha256"], sha256_file(original))
+        for key in ("class_sha256", "casm_sha256", "address", "property"):
+            self.assertEqual(report[key], data[key])
+        for row, q in zip(report["observations"], data["calls"], strict=True):
+            for k, value in q.items():
+                self.assertEqual(row["gas_counter" if k == "gas_left" else k], value)
+
     def test_exact_inputs(self):
         for f in self.files:
             original = f.read_bytes()

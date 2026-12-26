@@ -63,7 +63,7 @@ strings for felt words. An empty effects array forbids even a provisional write.
 For the full syscall representations see the [recorded calls](../../conformance/contract-vm.json).
 Unknown fields and malformed numbers are rejected. A changed dispatch, incorrect
 expectation or disagreement fails the command. A successful report covers just
-this history and has an empty claim list.
+this history and has an empty claim list. See the [minimal receipt](../../conformance/minimal-call.json).
 
 ## Delegated payment control
 
@@ -87,6 +87,35 @@ names by the Sierra assembler. Neither decision uses the variant name. The test
 requires both VMs to agree on both programs and both decisions to identify the
 overdraw. It also checks the exact panic words. See the [joint observations](../../conformance/allowance-vm.json) for each program.
 The monitor alone allows any panic with rollback. It cannot establish that a permitted transfer succeeds.
+
+## Caught child failure and failed parent
+
+The same test pairs the original payment class with a [separate vault](../guide/examples/payment-vault/src/lib.cairo).
+It reuses the addresses, registry pins and call builder of the [larger vault scenario](../../bench/contracts/vault_scenario.py).
+These two small contracts can be compiled offline with the pinned Scarb distribution.
+Each account starts with empty storage. The constructor makes the vault the authorized spender.
+
+| Amount | Child | Parent | Attempts after call | Balances and remaining allowance |
+| ---: | --- | --- | ---: | --- |
+| 5 | Success | Returns true | 1 | 95, 5, 15 |
+| 16 | Panics after two writes and an event | Catches the panic and returns false | 2 | 95, 5, 15 |
+| 2 | Success | Panics after the child returns | 2 | 95, 5, 15 |
+| 15 | Success | Returns true | 3 | 80, 20, 0 |
+
+The driver checks 13 outer calls and four child frames. A child runs the bound
+image in a fresh VM under the vault's address as caller. The local testing host
+passes the syscall budget less 51,000 to the child, which pays its own 10,000
+entry charge. A child panic adds `ENTRYPOINT_FAILED` to the response seen by the
+vault. The final parent journal is read back from the checked VM store. The
+comparison checks ordered effects and **exclusive** steps and range checks in
+both frames to avoid double counting. See [the paired observations](../../conformance/vault-vm.json).
+
+This profile supports one immediate call to a distinct class with a fixed external
+selector. Recursive calls, insufficient budget to enter the child and unbound
+requests stop the run. The child and parent each have their own publication list.
+The local settlement theorems apply after the two frame checks. This does not prove
+an arbitrary class registry, transaction semantics or a global ordering across
+reentrant frames.
 
 ## Cross-repository application checks
 
@@ -139,6 +168,7 @@ Unexpected effects, mismatches and missing cases fail the run.
 | [CallABI.decode_iff](../../spec/HairyCairoSpec/Host/CallABI.lean) | The tag is 0 or 1. A bounded, single-segment span contains precisely the reported words. | Matching a specific Sierra type to this ABI is a separate proof. |
 | [ClassRun.accepted](../../tools/contract_vm.lean) | A successful extended check has a Cairo VM Lean accepted store containing the exact tag, pointers, payload, remaining gas and journal. | This is conditional on the chosen VM statement, initial state and frame. The driver supplies them. |
 | [CallJournal.readback and rollback](../../spec/HairyCairoSpec/Host/CallJournal.lean) | The specified read, increment, write and publication give the new value, exact event and unchanged other cells. A panic preserves the original state. | The counter must produce that journal. The probes establish individual examples only. |
+| [CallJournal.nested_rollback and nested_commit](../../spec/HairyCairoSpec/Host/CallJournal.lean) | Failure of either frame preserves child storage and publications. Success of both commits exactly the replayed child journal. | Separate owners, no reentry. The driver must dispatch correctly and bind both frames. |
 | [Contract.Verified](../../spec/HairyCairoSpec/Host/Contract.lean) | Progress and preservation give finite histories for arbitrary request lists. The local V1 call tree preserves the budget and rolls back a failed frame. `untouched` preserves every cell outside the write set, including across callbacks. | Compiler composition needs both preservation proofs. V1 has a finite script and a local gas schedule. |
 | [ClassRun.denied](../../tools/contract_vm.lean) | A checked transfer witness passing the spending monitor with a wrong caller or insufficient allowance has a panic tag in the checked store and rolls back the whole frame. | The statement, layout and amount are supplied by the driver. Each execution needs its own witness. |
 | [Issuance.verified](../../spec/HairyCairoSpec/Host/Issuance.lean) | The executable ledger maintains bounded supply over arbitrary finite histories, accounts for mint and burn, enforces allowance and rolls back faults. | This is an abstract token. The [broken spender](../../tools/check_contract_laws.lean) is a second executable ledger and is rejected by the property. |

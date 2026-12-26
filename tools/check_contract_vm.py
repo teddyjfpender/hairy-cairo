@@ -14,6 +14,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import allowance_scenario  # noqa: E402
+import vault_pair  # noqa: E402
 from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_class_binding import REPO, Rejected, abi_selectors, decode, fixture_root, require, run, same  # noqa: E402
 from contract_coverage import COUNTS, PAIRS, pair, table  # noqa: E402
@@ -214,11 +215,13 @@ def evidence(jobs, lines, get_rust):
 def exercise(args, root, work, lean, env):
     jobs = list(cases(args, root, work))
     apps = list(allowance_cases(args, work))
-    paths = [j[2] for j in apps + jobs]
+    pair_plan = vault_pair.build(args, work, apps[0], plan, GAS)
+    paths = [pair_plan] + [j[2] for j in apps + jobs]
     replay = subprocess.run([lean, "-DwarningAsError=true", "-DautoImplicit=false", "--run", BRIDGE, *paths],
                             env=env, text=True, stdout=subprocess.PIPE, timeout=1800)
     require(replay.returncode == 0, replay.stdout[-2000:])
-    lines = replay.stdout.splitlines()
+    paired, *lines = replay.stdout.splitlines()
+    settlements = vault_pair.evidence(pair_plan, vault_pair.rust(args, pair_plan.parent), paired, VM_PIN)
 
     def rust(*job):
         return reference(args, *job)
@@ -226,6 +229,7 @@ def exercise(args, root, work, lean, env):
     results = allowance_scenario.record(apps, lines[:len(apps)], rust, compare, VM_PIN)
     record = evidence(jobs, lines[len(apps):], rust)
     allowance_scenario.verify(results, args.write)
+    vault_pair.verify(settlements, args.write)
     if args.write:
         RECORD.write_text(json.dumps(record, sort_keys=True, indent=1) + "\n")
     else:

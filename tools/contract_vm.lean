@@ -80,7 +80,17 @@ structure Context where
 private def contextCells (ctx : Context) (seg : Int) : Array Trace.Binding :=
   block seg 2 #[val ctx.caller,val ctx.address,val ctx.selector]
 
+/-- One edge to a distinct account. Only the driver constructs this function.
+It calls the same checked interpreter with a fresh store, the caller's address,
+the requested calldata and the actual residual budget. -/
+structure Peer where
+  address : Nat
+  selector : Nat
+  invoke : Nat → List Nat → Check (CallJournal.World × CallABI.Outcome × Nat × Json)
+
 structure Host where
+  peer : Option Peer := none
+  child : Option (CallJournal.World × CallJournal.Op) := none
   context : Context
   mem : Store
   storage : Cells
@@ -99,6 +109,25 @@ private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
   let mut out := #[]
   let mut row := #[]
   let mut start := 0
+  if tag == ascii "CallContract" then
+    let some peer := s.peer | throw "unbound or recursive child"
+    let address ← atCell 2
+    let selector ← atCell 3
+    unless gas ≥ 61000 && s.child.isNone && address == peer.address &&
+        address != s.context.address && selector == peer.selector do throw "call outside peer profile"
+    let args ← span s.mem 3 (s.cursor+4)
+    -- The child is precharged 10,000 by its own wrapper. Charge it only once.
+    let (world,outcome,left,report) ← peer.invoke (gas-51000) args
+    let data := outcome.words ++ (if outcome.panic then [ascii "ENTRYPOINT_FAILED"] else [])
+    let failed := CallABI.tag outcome.panic
+    let reply := block 3 (s.cursor+6) #[val left,val failed,ptr s.fresh 0,ptr s.fresh data.length]
+    let m ← load s.mem (reply ++ block s.fresh 0 (data.toArray.map val))
+    let op := CallJournal.Op.invoke gas address selector args left failed data
+    let effect := Json.arr #[.str "CallContract",.str (toString gas),.str (toString address),
+      .str (toString selector),toJson (args.map toString),.str (toString left),.str (toString failed),
+      toJson (data.map toString),report]
+    return {s with mem := m, fresh := s.fresh+1, cursor := s.cursor+10,
+                   child := some (world,op), effects := s.effects.push effect}
   if tag == ascii "GetExecutionInfo" then
     unless gas ≥ 1000 do throw "execution info gas"
     -- Only the call context is supported. A request for the block or
@@ -171,7 +200,18 @@ def journal (m : Store) (ctx : Context) (stop : Nat) : Check (List CallJournal.O
     let get := fun i => scalar m ⟨3,base+i⟩
     let kind ← get 0
     let gas ← get 1
-    if kind == ascii "GetExecutionInfo" then
+    if kind == ascii "CallContract" then
+      let target ← get 2
+      let selector ← get 3
+      let args ← span m 3 (cursor+4)
+      let left ← get 6
+      let tag ← get 7
+      let words ← span m 3 (cursor+8)
+      unless target != ctx.address && gas ≥ 61000 && left ≤ gas-51000 && tag ≤ 1 do
+        throw "invalid child response"
+      ops := CallJournal.Op.invoke gas target selector args left tag words :: ops
+      cursor := cursor+10
+    else if kind == ascii "GetExecutionInfo" then
       unless gas ≥ 1000 && (← get 2) == gas-1000 && (← get 3) == 0 do throw "info response"
       let p ← pointer m ⟨3,cursor+4⟩
       unless p.offset == 0 && p.segment ≥ 32 &&
@@ -289,7 +329,8 @@ private def monitor (q : Json) (args : Array Nat) (a : Frame) (o : CallABI.Outco
   return []
 
 private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : CallJournal.World)
-    (q : Json) : Check (CallJournal.World × Json) := do
+    (q : Json) (peer : Option Peer := none) :
+    Check (CallJournal.World × CallABI.Outcome × Nat × Json × Option CallJournal.World) := do
   let budget ← q.getObjValAs? Nat "gas"
   let entry ← q.getObjValAs? Nat "offset"
   let args ← (← q.getObjValAs? (Array String) "calldata").mapM decimal
@@ -313,7 +354,7 @@ private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : Call
   let selector ← decimal (← q.getObjValAs? String "selector")
   unless address < 2^251 && caller < 2^251 && selector < 2^250 do throw "context outside profile"
   let context := Context.mk caller address selector
-  let mut s : Host := {mem := m, storage := prior.cells, context := context}
+  let mut s : Host := {mem := m, storage := prior.cells, context := context, peer := peer}
   let mut r := initial
   let mut rows := #[]
   for _ in [:4096] do
@@ -351,6 +392,8 @@ private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : Call
   let witness : Trace.Fixture := ⟨statement.layout,#[⟨"range_check",by decide⟩],.base,
     statement.programBase,image,initial,rows,cells,input,output,.executed⟩
   let ops ← journal s.mem context s.cursor
+  let invoked := ops.filter fun op => match op with | .invoke .. => true | _ => false
+  unless decide (invoked = (s.child.map Prod.snd).toList) do throw "child and immutable journal disagree"
   let some after := CallJournal.close prior ops outcome | throw "inconsistent read"
   let frame : Frame := ⟨context,prior,after,ops,s.cursor,left⟩
   unless after.cells == (if tag == 0 then s.storage else prior.cells) do throw "wrong storage"
@@ -368,11 +411,48 @@ private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : Call
       if effects {frame with context := changed} base outcome s.mem then throw "changed caller passed"
     if effects {frame with remaining := left+1} base outcome s.mem then throw "changed gas passed"
   let app ← monitor q args frame outcome
-  return (after, Json.mkObj (app ++ [("status",toJson (if tag == 0 then "success" else "panic")),
+  return (after,outcome,left,Json.mkObj (app ++ [("status",toJson (if tag == 0 then "success" else "panic")),
     ("values",toJson data),("gas_counter",toJson left),("effects",toJson s.effects),
-    ("steps",toJson rows.size),("range_check",toJson rc.offset)]))
+    ("steps",toJson rows.size),("range_check",toJson rc.offset)]),s.child.map Prod.fst)
+
+private def paired (j peer : Json) : Check Json := do
+  let root ← j.getObjValAs? Nat "address"
+  let asset ← peer.getObjValAs? Nat "address"
+  unless root != asset && root < 2^251 && asset < 2^251 do throw "invalid peer"
+  let template ← peer.getObjVal? "external"
+  let selector ← decimal (← template.getObjValAs? String "selector")
+  let program := fun (image : Json) => do
+    let words ← ((← image.getObjValAs? (Array String) "words").mapM decimal)
+    unless words.size > 0 && words.size ≤ 65536 do throw "invalid paired image"
+    return (words.map Felt.ofNat, ← image.getObjValAs? (Array (Nat × Json)) "hints")
+  let (code,hints) ← program j
+  let (token,tokenHints) ← program peer
+  let mut caller : CallJournal.World := ⟨[],[]⟩
+  let mut callee : CallJournal.World := ⟨[],[]⟩
+  let mut rows := #[]
+  for q in (← j.getObjValAs? (Array Json) "calls") do
+    let dest ← q.getObjValAs? Nat "address"
+    if dest == asset then
+      let (next,_,_,row,_) ← call token tokenHints callee q
+      callee := next
+      rows := rows.push row
+    else
+      unless dest == root do throw "unbound top level address"
+      let prior := callee
+      let invoke := fun (gas : Nat) (args : List Nat) => do
+        let request := (((template.setObjVal! "caller" (toJson root)).setObjVal! "address" (toJson asset)).setObjVal!
+          "calldata" (toJson (args.map toString))).setObjVal! "gas" (toJson gas)
+        let (next,o,left,row,_) ← call token tokenHints prior request
+        return (next,o,left,row)
+      let (next,o,_,row,child) ← call code hints caller q (some ⟨asset,selector,invoke⟩)
+      caller := next
+      callee := CallJournal.settle prior (child.getD prior) o
+      rows := rows.push row
+  unless rows.size > 0 do throw "empty paired history"
+  return .arr rows
 
 def run (j : Json) : Check Json := do
+  if let .ok peer := j.getObjVal? "peer" then return ← paired j peer
   let code ← (← j.getObjValAs? (Array String) "words").mapM decimal
   let hints ← j.getObjValAs? (Array (Nat × Json)) "hints"
   let calls ← j.getObjValAs? (Array Json) "calls"
@@ -380,7 +460,7 @@ def run (j : Json) : Check Json := do
   let mut world : CallJournal.World := ⟨[],[]⟩
   let mut results := #[]
   for q in calls do
-    let (next,row) ← (call (code.map Felt.ofNat) hints world q).mapError fun e =>
+    let (next,_,_,row,_) ← (call (code.map Felt.ofNat) hints world q).mapError fun e =>
       s!"call {results.size} {e}"
     world := next
     results := results.push row
