@@ -226,8 +226,16 @@ CERTIFIED: Sierra to CASM
 point you have the evidence that `hc verify` prints, and the claim `optimized-to-original`.
 
 The claim `sierra-to-casm` is about the new class alone. `optimized-to-original` compares its CASM with the Sierra of
-the class that you built, in one theorem. Its meaning is the promise [below](#what-the-promise-says), for the code
-that the network runs. `hc verify` compares only the two Sierra programs. It also checks each step of the optimizer.
+the class that you built, in one theorem. Its meaning is the promise [below](#what-the-promise-says), for the machine
+code. `hc verify` compares only the two Sierra programs. It also checks each step of the optimizer.
+
+The report lists the entry points at the end. `open_types 3x` under one of them means: it can reach three statements
+at which the claim [assumes a type](../assumptions.md#original). Typical ones are the length of an array and the data about the
+current call. In [our measurement](../spec/25-improvement.md#entry-points) no public class had another kind.
+
+**The claim is about your two files, and not about a contract at an address.** Before you replace a contract, compare the
+[compiled class hash](certify-a-contract.md#compare-the-compiled-class) in the report with the one on the network. [What is
+missing](../spec/25-improvement.md#what-is-missing-for-a-deployed-contract) lists what the claim leaves open even then.
 
 If your package has tests with Starknet Foundry, run them with the new class. This is the only number here that is
 measured and not a limit or an estimate:

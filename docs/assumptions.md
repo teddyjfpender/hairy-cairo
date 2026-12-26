@@ -104,10 +104,15 @@ always there, and the others only if the program needs them.
 | `same_network` | Both contracts get the same answers to the same calls to Starknet. A contract that is called with more gas answers the same and gives the extra gas back. A system call never gives back more gas than it got. | The new contract can behave in another way or cost more, for example if it calls a contract that reads its own gas |
 | `typed_caller` | The arguments are values of their declared types, also in the memory that they point to, and the caller gives less than 2^127 gas. The runner supplies the correct table of builtin prices. | The claim says nothing about that call |
 | `operation_types` | The table of the types of all operations, from `hc-oracle`, is correct. The checker compares it with the program where it can. | The claim can read a value as another type than it has |
-| `open_types` | At the counted statements the checker has no rule for the type of a result, or for the operands that the operation allows. It assumes that the result has its declared type and that the operands are allowed. Examples are the length of an array, which must be below 2^32, and the data that Starknet returns about the current call. | The claim says nothing about a run that reaches another value |
+| `open_types` | At the counted statements the checker has no rule for the type of a result, or for the operands that the operation allows. It assumes that the result has its declared type and that the operands are allowed. In most contracts there are two kinds: the length of an array, which must be below 2^32, and the data that Starknet returns about the current call. The report counts these statements for each entry point. | The claim says nothing about a run that reaches another value |
 | `range_bounds` | The checker could not follow the range check pointer through this program, so it assumes that each checked cell is below 2^128 | Integers could overflow without notice |
 | `curve_points` | The builtin for elliptic curves returns points of the curve | The claim says nothing about a run with a wrong point |
 | `dictionary_refund` | The gas that comes back when a dictionary is closed depends only on the operands of that operation | The two contracts can get different amounts back |
+
+An entry point that can reach no statement of `open_types` needs none of these assumptions about types inside the
+contract. [The measurement](spec/25-improvement.md#entry-points) lists this for the entry points of real classes. Even with all
+assumptions, the claim is about two class files and one call. [What is missing for a deployed
+contract](spec/25-improvement.md#what-is-missing-for-a-deployed-contract) lists the rest.
 
 ## Opt-in
 

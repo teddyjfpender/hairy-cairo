@@ -371,7 +371,9 @@ Still open:
 - the gas counter of programs that squash dictionaries;
 - the use of builtins, about which the theorem says nothing;
 - runs that the reference prover can make: `Joined` starts from an accepted run and does not give one;
-- the check of the range-check segment, which refuses some `enum_match` (see the measurement).
+- the check of the range-check segment for programs with the old operation `enum_match` on three or more variants. Its
+  code jumps by a number from memory, and the check reads only the code, so it does not know where the run goes on. It
+  also refuses an `enum_match` on a type without variants. Current compilers write `enum_match_v2`, which it follows.
 
 ### The receipt
 
@@ -383,13 +385,14 @@ function on both sides, and the two cost tables give every operation of the orig
 is not part of the theorem. It refuses a table that makes only one side dearer.
 
 The receipt has the digest of each of the seven files. Its field `until` says that the claim ends where the original
-runs out of gas. `types` counts the statements for which `Supplied.results` or `Supplied.operands` says something, by
-operation. No theorem covers this count, which is a guide to the premises. `range_segment` says which form of `Ranged`
+runs out of gas. `places` lists the statements for which `Supplied.results` or `Supplied.operands` says something, and
+`types` counts them by operation. No theorem covers this list, which is a guide to the premises. `range_segment` says which form of `Ranged`
 is needed, `curve` and `squashes` whether `Supplied.curve` and `Hosted.refunds` are about this program, and `builtin_use` that
 the use of builtins is not compared.
 
 `hc certify NEW --original OLD` makes the claim `optimized-to-original` from it. The receipt knows functions and no
 selectors, so `hc` compares the entry points of the two classes itself, and it builds the expected receipt from the files.
+For each entry point the report counts the places in the functions that it can reach by calls (`open_assumptions`).
 `tools/test_certify.py` tries another original, another new program, exchanged entry points, changed prices, and
 receipts of other pairs.
 
@@ -414,8 +417,8 @@ premise; the theorem gives the others. The gas account accepts each program that
 For the 12 recorded public classes and the 17 example classes, each optimized by `hc optimize --contract`, we
 checked the premises that do not depend on a run. All 29 pass: `improves` accepts the pair, `Join.ok` accepts
 every statement, and the CASM checker accepts the new program with a complete certificate. The check of the
-range-check segment passes for 22. In three of the other seven we looked for the cause: the check does not follow
-the code of some `enum_match`. Those seven need the second form of `Ranged`.
+range-check segment passes for all 29 too. The example classes are the ones that the Cairo 2.22.0 release contains. When
+the same contracts were compiled with the older operation `enum_match`, seven of them did not pass it.
 
 The other columns count statements of the new program and say which premises about a run a class needs:
 `Honest.builtins` for the listed records, `Honest.host` for system calls, `Honest.refunds` for squashes, and
@@ -423,7 +426,7 @@ The other columns count statements of the new program and say which premises abo
 run was checked for these classes.
 
 The column Types is about `JoinedTyped`. It counts the statements for which `Supplied.results` or
-`Supplied.operands` says something. These are 952 of the 297,726 statements that apply an operation, and 493 of
+`Supplied.operands` says something. These are 940 of the 297,356 statements that apply an operation, and 493 of
 265,226 in the public classes. Four classes have none. All 29 have types that the theorem can read
 (`Join.typable`), and the gas account covers all but `libfuncs_coverage` and `test_contract`, which squash
 dictionaries. The operations are:
@@ -432,7 +435,7 @@ dictionaries. The operations are:
 | --- | --- | --- | --- |
 | `get_execution_info_v3_syscall` | 253 | 41 | what the returned box points to |
 | `array_len` | 240 | 12 | the length is below `2^32` |
-| `redeposit_gas` in a program that squashes | 0 | 327 | the counter |
+| `redeposit_gas` in a program that squashes | 0 | 315 | the counter |
 | others, most of them in `libfuncs_coverage` | 0 | 79 | see `tools/check_join.py --measure` |
 
 | Class | Entry points | Statements | Interpreted | Uninterpreted | Gas | System calls | Squashes | Types | Builtin records | Segment |
@@ -449,20 +452,101 @@ dictionaries. The operations are:
 | prediction-market-controller | 14 | 24,158 | 18,349 | 782 | 821 | 90 | 0 | 68 | bitwise | yes |
 | vesu | 53 | 58,324 | 46,091 | 1,928 | 2,059 | 177 | 0 | 55 | bitwise, pedersen, poseidon | yes |
 | vesu-v2 | 53 | 48,720 | 37,851 | 1,213 | 1,759 | 179 | 0 | 51 | bitwise, pedersen | yes |
-| account | 5 | 1,226 | 832 | 84 | 30 | 6 | 0 | 7 | ec op | yes |
-| circuit_contract | 1 | 225 | 144 | 30 | 2 | 0 | 0 | 2 | add mod, mul mod, range check96 | yes |
-| erc20 | 12 | 3,228 | 2,353 | 154 | 121 | 28 | 0 | 5 | pedersen | yes |
-| hello_starknet | 2 | 260 | 178 | 10 | 7 | 3 | 0 | 0 | - | yes |
-| libfuncs_coverage | 1 | 12,727 | 8,766 | 919 | 311 | 33 | 3 | 372 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | no |
-| max_entrypoint | 1 | 848 | 616 | 79 | 7 | 0 | 0 | 6 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
+| account | 5 | 1,226 | 844 | 72 | 30 | 6 | 0 | 7 | ec op | yes |
+| circuit_contract | 1 | 208 | 141 | 25 | 2 | 0 | 0 | 2 | add mod, mul mod, range check96 | yes |
+| erc20 | 12 | 3,220 | 2,368 | 131 | 121 | 28 | 0 | 5 | pedersen | yes |
+| hello_starknet | 2 | 260 | 179 | 9 | 7 | 3 | 0 | 0 | - | yes |
+| libfuncs_coverage | 1 | 12,435 | 8,720 | 728 | 299 | 33 | 3 | 360 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
+| max_entrypoint | 1 | 814 | 611 | 68 | 7 | 0 | 0 | 6 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
 | minimal_contract | 1 | 52 | 32 | 4 | 2 | 0 | 0 | 0 | - | yes |
-| mintable | 16 | 4,407 | 3,214 | 220 | 156 | 40 | 0 | 7 | pedersen | no |
-| multi_component | 17 | 4,855 | 3,524 | 268 | 168 | 46 | 0 | 8 | pedersen | no |
-| new_syntax_test_contract | 4 | 831 | 578 | 43 | 27 | 11 | 0 | 0 | - | no |
-| ownable_erc20 | 14 | 3,587 | 2,602 | 174 | 130 | 33 | 0 | 6 | pedersen | no |
+| mintable | 16 | 4,398 | 3,248 | 177 | 156 | 40 | 0 | 7 | pedersen | yes |
+| multi_component | 17 | 4,787 | 3,525 | 198 | 168 | 45 | 0 | 8 | pedersen | yes |
+| new_syntax_test_contract | 4 | 831 | 585 | 36 | 27 | 11 | 0 | 0 | - | yes |
+| ownable_erc20 | 14 | 3,579 | 2,624 | 144 | 130 | 33 | 0 | 6 | pedersen | yes |
 | proxy | 4 | 309 | 213 | 6 | 10 | 7 | 0 | 0 | - | yes |
 | test_contract | 9 | 888 | 580 | 69 | 37 | 5 | 1 | 35 | - | yes |
-| token_bridge | 7 | 1,891 | 1,344 | 122 | 58 | 21 | 0 | 3 | - | no |
-| upgradable_counter | 5 | 1,023 | 713 | 64 | 30 | 14 | 0 | 1 | - | no |
-| with_erc20 | 12 | 3,243 | 2,362 | 160 | 121 | 28 | 0 | 5 | pedersen | yes |
-| with_ownable | 5 | 699 | 491 | 26 | 20 | 10 | 0 | 2 | - | yes |
+| token_bridge | 7 | 1,901 | 1,356 | 114 | 60 | 21 | 0 | 3 | - | yes |
+| upgradable_counter | 5 | 1,023 | 725 | 52 | 30 | 14 | 0 | 1 | - | yes |
+| with_erc20 | 12 | 3,235 | 2,380 | 134 | 121 | 28 | 0 | 5 | pedersen | yes |
+| with_ownable | 5 | 699 | 493 | 24 | 20 | 10 | 0 | 2 | - | yes |
+
+### Entry points
+
+`bench/contracts/original.py` asks for the claim as a user does: it optimizes the class file, packs the new class, and runs
+`hc certify NEW --original OLD`. [The record](../../bench/contracts/original.json) has each entry point by name, with the
+operations that leave a type open.
+
+| Class | Entry points | With the claim | No open type | Reply | Length | Both | Other | Other premises of the class | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| death-mountain-renderer | 20 | 20 | 9 | 5 | 4 | 2 | 0 | - | 2 |
+| ekubo | 38 | 38 | 21 | 15 | 0 | 2 | 0 | - | 16 |
+| golden-token | 38 | 38 | 13 | 11 | 5 | 9 | 0 | - | 8 |
+| number-guess | 40 | 40 | 20 | 0 | 17 | 3 | 0 | - | 8 |
+| openzeppelin | 19 | 19 | 7 | 9 | 3 | 0 | 0 | - | < 1 |
+| openzeppelin-account | 15 | 15 | 5 | 1 | 2 | 7 | 0 | `curve_points` | < 1 |
+| openzeppelin-erc721 | 27 | 27 | 10 | 10 | 5 | 2 | 0 | - | 1 |
+| openzeppelin-multisig | 22 | 22 | 9 | 6 | 3 | 4 | 0 | - | 1 |
+| prediction-market-clob | 67 | 67 | 33 | 17 | 9 | 8 | 0 | - | 23 |
+| prediction-market-controller | 14 | 14 | 6 | 0 | 0 | 8 | 0 | - | 6 |
+| vesu | 53 | 53 | 11 | 6 | 2 | 34 | 0 | - | 24 |
+| vesu-v2 | 53 | 53 | 14 | 4 | 4 | 31 | 0 | - | 16 |
+| account | 5 | 5 | 1 | 0 | 0 | 4 | 0 | `curve_points` | < 1 |
+| circuit_contract | 1 | 1 | 0 | 0 | 0 | 0 | 1 | - | < 1 |
+| erc20 | 12 | 12 | 7 | 5 | 0 | 0 | 0 | - | < 1 |
+| hello_starknet | 2 | 2 | 2 | 0 | 0 | 0 | 0 | - | < 1 |
+| libfuncs_coverage | 1 | 1 | 0 | 0 | 0 | 0 | 1 | `curve_points`, `dictionary_refund` | 2 |
+| max_entrypoint | 1 | 1 | 0 | 0 | 0 | 0 | 1 | `curve_points` | < 1 |
+| minimal_contract | 1 | 1 | 1 | 0 | 0 | 0 | 0 | - | < 1 |
+| mintable | 16 | 16 | 9 | 7 | 0 | 0 | 0 | - | < 1 |
+| multi_component | 17 | 17 | 9 | 8 | 0 | 0 | 0 | - | < 1 |
+| new_syntax_test_contract | 4 | 4 | 4 | 0 | 0 | 0 | 0 | - | < 1 |
+| ownable_erc20 | 14 | 14 | 8 | 6 | 0 | 0 | 0 | - | < 1 |
+| proxy | 4 | 4 | 4 | 0 | 0 | 0 | 0 | - | < 1 |
+| test_contract | 9 | 9 | 0 | 0 | 0 | 0 | 9 | `dictionary_refund` | < 1 |
+| token_bridge | 7 | 7 | 4 | 3 | 0 | 0 | 0 | - | < 1 |
+| upgradable_counter | 5 | 5 | 4 | 1 | 0 | 0 | 0 | - | < 1 |
+| with_erc20 | 12 | 12 | 7 | 5 | 0 | 0 | 0 | - | < 1 |
+| with_ownable | 5 | 5 | 3 | 2 | 0 | 0 | 0 | - | < 1 |
+| **public** | 406 | 406 | 158 | 84 | 54 | 110 | 0 |  |  |
+| **examples** | 116 | 116 | 63 | 37 | 0 | 4 | 12 |  |  |
+
+All 522 entry points have the claim `optimized-to-original`, with its one strength, `same calls and result, never dearer,
+until out of gas`. This is **proved** by `Optimized.Valid.sound`, under the premises. No entry point was refused. The columns say which
+premises about types a call can need, and they are **counted**: a statement counts for an entry point if it is in a
+function that the entry point can reach by calls. No theorem covers the count.
+
+- **No open type** (221): only the premises that every use of the claim has, on Starknet, the caller, builtins and prices.
+- **Reply** (121): what the box of `get_execution_info_v3_syscall` points to has its declared types.
+- **Length** (54): the length of an array is below `2^32`, at `array_len`.
+- **Both** (114): the last two.
+- **Other** (12): operations in four example classes, namely dictionaries, circuits, Blake, and the gas counter of a program that
+  closes a dictionary. No public class has one.
+
+So two operations stand behind all open types of the public classes. We did not prove rules for them, because neither
+follows from the program:
+
+- Starknet writes the data behind the box. A rule for it would be a premise about Starknet with another name.
+- An array is a pair of pointers. An accepted run bounds them by the size of the memory, which can be more than `2^32`. A bound on
+  each array would have to come from the arguments, from the replies and from the number of appends in the run.
+
+The last column is the time of `hc-check optimized-casm` alone, **measured** once for each class on a machine that did other work. The whole
+command also compiles twice and runs the other checks. It took from less than a second to 168 seconds.
+
+### What is missing for a deployed contract
+
+The claim is about two class files and one call. A statement about a contract on the network needs more:
+
+1. **The code on the network.** The network compiles the new class itself. The report has the compiled class hash of the certified
+   code. Somebody has to compare it with the one on the network, and the original with the class at the address. This is a
+   comparison and no theorem.
+2. **Starknet around the call.** The operating system of Starknet starts the entry point, supplies the arguments, the builtins and the
+   prices, and answers the system calls. The premises `same_network` and `typed_caller` say that it does so correctly. Nothing here proves it,
+   and nothing proves that the two contracts see the same state.
+3. **More than one call.** No theorem joins calls to a history of transactions, in which each contract reads what it wrote before. A
+   replaced contract also has another class hash, which others can see.
+4. **Calls that lack gas.** The claim ends where the original runs out of gas.
+5. **That a call ends.** The claim is about runs that the verifier accepts, and does not give one.
+6. **The fee.** The claim is about the gas counter. It does not compare the use of builtins, steps or data.
+7. **The source.** It starts at the Sierra of the original. That this Sierra does what its Cairo source says is another question.
+8. **The check itself.** The theorem is about the Lean definitions. You trust the compiled `hc-check`, and the table of types and
+   prices from `hc-oracle`.
