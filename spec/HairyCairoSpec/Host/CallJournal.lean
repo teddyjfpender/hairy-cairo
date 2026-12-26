@@ -14,6 +14,8 @@ abbrev Storage := List (Nat × Nat)
 
 /-- A single call can read, write and publish. Each request carries its initial gas. -/
 inductive Op where
+  /-- The immediate caller, storage owner and selector as read from the VM. -/
+  | info (gas caller address selector : Nat)
   /-- The claimed reply must match storage at this point. -/
   | read (gas key value : Nat)
   /-- Tentative write. -/
@@ -36,6 +38,7 @@ def get (w : World) (key : Nat) : Nat := (w.cells.lookup key).getD 0
 /-- Execute the attempted operations, rejecting an inconsistent read. -/
 def replay (w : World) : List Op → Option World
   | [] => some w
+  | .info .. :: rest => replay w rest
   | .read _ k v :: rest => if get w k = v then replay w rest else none
   | .write _ k v :: rest => replay {w with cells := (k,v) :: w.cells} rest
   | .emit _ ks ds :: rest => replay {w with events := w.events ++ [(ks,ds)]} rest

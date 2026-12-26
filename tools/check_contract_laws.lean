@@ -2,6 +2,7 @@ import HairyCairoSpec.Host.Contract
 import HairyCairoSpec.Host.Issuance
 import HairyCairoSpec.Host.CallABI
 import HairyCairoSpec.Host.CallJournal
+import HairyCairoSpec.Host.Spending
 
 /-! Negative controls use the same specification and a different implementation.
 A compiler could faithfully preserve the behaviour of either program. -/
@@ -72,4 +73,7 @@ example : ¬ Protects 10 1 10 callback := by
 #print axioms CallJournal.rollback
 #print axioms CallJournal.readback
 #print axioms CallJournal.reject_read
+#print axioms Spending.denied
+#print axioms Spending.settled
+#print axioms Spending.frame
 end Controls
