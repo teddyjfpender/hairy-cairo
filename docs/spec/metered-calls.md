@@ -111,11 +111,17 @@ hc certify "$P.contract_class.json" --casm "$P.compiled_contract_class.json" \
   --require contract-entry --entry "$S" --timeout 1200 --json
 ```
 
-This requests `get_counter` with empty calldata, a budget of at least
-19,480 and a u128 counter value. For those inputs a receipt exists exactly
-when the limit is at least 28 steps and the receipt returns the starting
-value, charges 17,840, uses two range checks and one storage read, and
-leaves the world unchanged. The class still refuses. No permission to
+This requests `get_counter` with empty calldata, a u128 counter value and
+any representable budget. There is no admission below 10,000. Otherwise the
+unique receipt exists exactly when its step count fits the limit.
+
+| Budget | Steps | Result | Gas charged |
+| --- | ---: | --- | ---: |
+| 10,000–14,479 | 20 | Out of gas before the read | 10,000 |
+| 14,480–19,479 | 22 | Syscall out of gas at the read | 14,480 |
+| 19,480 and above | 28 | Initial value, one read and two range checks | 17,840 |
+
+Every receipt leaves the world unchanged. The class still refuses. No permission to
 initialize or update storage follows from a getter proof. Run
 `make test-metered-getter HC_CAIRO_VM_LEAN="$VM_ROOT"` to reproduce
 the [entry record](../../conformance/contract-getter.json).

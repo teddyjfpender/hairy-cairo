@@ -15,7 +15,7 @@ TOOLS = Path(__file__).resolve().parent
 # SHA-256 of the canonical JSON map of imported HC module names to file
 # SHA-256s. The generated program varies with the active compiler inputs.
 MINIMAL_PIN = "0c3efc2397d43b2522e42601f486091a84811a357c2afb925aca8ebc211d6640"
-COUNTER_PIN = "73cfcdc154e5e44388c7812149b1f97469427dabceb89a804e92f9588c54390d"
+COUNTER_PIN = "9ed9eb07a0934ce1e775dc5f5a49c660c5db49d703b14dde47521a3564cf4f2d"
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 GETTER_KEY = 223925651276572801467025322450506123433664924558092583619131301620304795732
 
@@ -61,22 +61,22 @@ theorem whole : MeteredClass.Single compiled table target ∧ MeteredClass.Histo
 COUNTER = """
 theorem getter (caller owner : Nat) (s : World) (budget limit : Nat) (r : Receipt)
     (callerFits : caller < 2^251) (addr : owner < 2^251) (store : MeteredClass.Representable s)
-    (gas : budget < 2^64) (paid : 19480 ≤ budget) (fits : s.get SLOT < 2^128) :
+    (gas : budget < 2^64) (fits : s.get SLOT < 2^128) :
     (∃ w, MeteredABI.accepts table
       (MeteredClass.call compiled target caller owner s #[] budget limit) target r w) ↔
-    28 ≤ limit ∧ r = ⟨⟨false,[s.get SLOT]⟩,budget-17840,
-      [.read (budget-14480) SLOT (s.get SLOT)],s,28,[2]⟩ := by
+    10000 ≤ budget ∧ (MeteredCounter.getterResult s budget).steps ≤ limit ∧
+      r = MeteredCounter.getterResult s budget := by
   have valid : (MeteredCounter.request caller owner s budget).valid MeteredCounter.entry :=
     (MeteredCounter.valid_iff ..).mpr ⟨callerFits,addr,gas,store⟩
   rw [identical,selected]
-  exact MeteredCounter.exact_get typed rows valid paid fits limit
+  exact MeteredCounter.exact_getter typed rows valid fits limit
 """.replace("SLOT", str(GETTER_KEY))
 
 
 def render(plan, index, counter):
     src = ["import MeteredClass"]
     if counter:
-        src.append("import MeteredCounter")
+        src.append("import MeteredCounterGetter")
     src.extend(["open CairoVM CairoVM.Contracts CairoVM.Contracts.Metered",
                 "namespace CheckedClass", "set_option maxRecDepth 8192",
                 "set_option maxHeartbeats 2000000"])
@@ -134,7 +134,7 @@ def dependencies(counter):
 
     visit("MeteredClass")
     if counter:
-        visit("MeteredCounter")
+        visit("MeteredCounterGetter")
     expected = COUNTER_PIN if counter else MINIMAL_PIN
     calculated = digest(canonical({name: digest(data) for name, data in files.items()}))
     require(calculated == expected, "unexpected metered proof source closure: " + calculated)

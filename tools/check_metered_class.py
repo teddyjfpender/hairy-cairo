@@ -34,11 +34,13 @@ MINIMAL = {
 }
 GETTER = {
     "theorem": "CheckedClass.getter",
-    "domain": STORE + ", empty calldata, budget >= 19480, u128 slot value, any step limit",
+    "domain": STORE + ", empty calldata, u128 slot value, any step limit",
     "premises": ["representable_call", "counter_read_domain"],
     "storage_key": str(instance.GETTER_KEY),
-    "result": "Exact receipt iff limit >= 28. Returns the initial counter with one read, two "
-              "range checks, cost 17840 and unchanged world.",
+    "result": "No admission below 10000. Exact receipt iff admitted and within the step limit. "
+              "Below 14480, Out of gas in 20 steps without a syscall. Below 19480, "
+              "Syscall out of gas in 22 steps at the failed read. Otherwise the initial counter "
+              "in 28 steps, one read, two range checks, cost 17840. World unchanged in all cases.",
 }
 
 
@@ -97,7 +99,7 @@ def check(args, work):
     profile = identify(inputs["source"])
     counter = profile == vm.COUNTER
     if counter:
-        require((instance.TOOLS / "MeteredCounter.lean").is_file(), "counter proof module unavailable")
+        require((instance.TOOLS / "MeteredCounterGetter.lean").is_file(), "counter proof module unavailable")
     modules = instance.dependencies(counter)
     root = os.environ.get("HC_CAIRO_VM_LEAN")
     require(root, "set HC_CAIRO_VM_LEAN to a prepared checkout")
