@@ -287,6 +287,19 @@ Four things stay with the reader of a claim.
   word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
   says that a run ends.
 
+**Entry points of contracts.** `hc-check contract-source` ([section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts))
+adds trusted text. No human has reviewed it yet, and no release count uses it.
+
+| File | Definitions |
+| --- | --- |
+| [Contract/Action.lean](../../spec/HairyCairoSpec/Contract/Action.lean) | `Kind`, `Arg`, `Act`, `Final` and `Act.Shows`: the system calls of an entry point, and how it ends |
+| [Contract/Surface.lean](../../spec/HairyCairoSpec/Contract/Surface.lean), [Reader.lean](../../spec/HairyCairoSpec/Contract/Reader.lean) | The tokens of a tree, and `readContract` |
+| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, events, dispatcher calls and selectors. That it agrees with the plugin is tested, not proved |
+| [Contract/Entry.lean](../../spec/HairyCairoSpec/Contract/Entry.lean), [Claim.lean](../../checker/HairyCairoChecker/Contract/Claim.lean) | `Runs` and `Follows`, the claim |
+
+The selectors and addresses come from the compiled Keccak function of the checker, as for the class theorem. The premises about Starknet are
+those of [chapter 26](26-starknet-host.md), and none is new.
+
 ## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and

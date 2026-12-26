@@ -211,6 +211,11 @@ spec/HairyCairoSpec/Source/Core Program Int IntProgram IntReader
 # in CutPoint, which say what the beginning of a run is. The claim of docs/spec/24-source-to-sierra.md
 # mentions no other definition. The rest are proof tools.
 spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Reply Search Shape Symbolic Term WideOperation
+# Contract says what an entry point of a Starknet contract means, from the bytes of a Cairo file. To review: every
+# definition in Action except run and Host (Kind, Arg, Act, Final, Shows and what they use), all of Surface and
+# Elaborate, readContract in Reader and Runs in Entry. Elaborate writes again what the Starknet plugin of the compiler
+# generates, and that it does so correctly is tested, not proved. The parser is NOT trusted.
+spec/HairyCairoSpec/Contract Action Elaborate Entry Parser Reader Surface
 # OsChain states the conditions O1-O6 on the Starknet OS for shared builtin segments (OsChain, OsSegmentChain and
 # the data types OsCall, OsRange and OsSegment, to be reviewed) and proves the rule of each call from
 # them. They are hypotheses, NOT proved for the deployed OS. See docs/spec/02-trust-base.md.
@@ -341,6 +346,9 @@ checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qua
 # The other definitions are the checker and its proof, appendsPlaced too. Gaps only reports. The table of functions is
 # part of the claim, and debug names only propose it. Nothing here is assumed.
 checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Gaps Purse Recorded Report Rule Solve Stops Table Whole WholeMetered WideRule Widen
+# Contract compares entry points in Cairo with a compiled class. To review: Follows in Claim, with Enters of
+# Starknet/Report. The rest is a search and its proof, and the report. Nothing here is assumed beyond the premises of Starknet.
+checker/HairyCairoChecker/Contract Claim Report Source Walk WalkSound
 # Exact transfer receipt. Review Exact in Claim, argument and cell readers in
 # Interface, the recorded append relation from Recorded and the report in Report.
 # Declarations checks references on the actual IDs without renumbering.

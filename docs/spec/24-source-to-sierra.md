@@ -61,6 +61,7 @@ accepted runs of the machine. Read the following with it.
 | [`Entry`](../../checker/HairyCairoChecker/SourceSierra/Entry.lean), [`Check`](../../checker/HairyCairoChecker/SourceSierra/Check.lean), [`Report`](../../checker/HairyCairoChecker/SourceSierra/Report.lean) | Endings at an entry, the checker, `check_sound`, and the command |
 | [`EndToEnd`](../../checker/HairyCairoChecker/SourceSierra/EndToEnd.lean), [`Whole`](../../checker/HairyCairoChecker/SourceSierra/Whole.lean), [`WholeMetered`](../../checker/HairyCairoChecker/SourceSierra/WholeMetered.lean) | Composition with the CASM passes, and the commands for it |
 | [`Controls`](../../checker/HairyCairoChecker/SourceSierra/Controls.lean) | Checks by the kernel, wrong programs, and a run that panics |
+| [`Contract/`](../../spec/HairyCairoSpec/Contract) in the specification and [in the checker](../../checker/HairyCairoChecker/Contract) | Entry points of contracts (24.8) |
 
 ## 24.2 The claim
 
@@ -619,3 +620,124 @@ claim is false for a wrong program, not only that the checker refuses it.
 
 The kernel cannot run the check for panic results: the type is found by a Keccak hash whose loops do not
 reduce there.
+
+## 24.8 Entry points of contracts
+
+The checker above compares functions. An entry point of a contract is more: the compiler generates a wrapper that reads
+the calldata, storage access, events and calls through dispatchers, and the code talks to Starknet. `hc-check
+contract-source` compares the entry points of a contract **as they are written in Cairo** with the compiled class.
+
+```sh
+hc-check contract-source counter.cairo sierra.json casm.json cert.json costs.json class-entries.json --json
+hc-check contract-source ... --contract NAME --json    # if the file has several contracts
+make test-contract-source                              # 24.8.4
+```
+
+It reads no output of the compiler about the source. Our reader derives the wrapper, the storage addresses, the
+selectors and the layouts of events from the bytes of the file, and refuses what it does not know. The class is the
+thing that is checked. No contract is known by name.
+
+### 24.8.1 What had stopped the checker
+
+These are the reasons that `counter_contract` of the pinned file `new_syntax_test_contract.cairo` was outside the checker
+of 24.2.
+
+| Part of the contract | What was missing | Now |
+| --- | --- | --- |
+| `#[starknet::contract] mod`, interface traits, `impl` with `#[abi(embed_v0)]`, `component!` | The reader for programs has no modules, traits, impls or attributes | [`Surface`](../../spec/HairyCairoSpec/Contract/Surface.lean), [`Parser`](../../spec/HairyCairoSpec/Contract/Parser.lean). The parser is not trusted: its tree must have the tokens of the file |
+| `struct Storage`, `self.x.read()`, `self.x.write(v)` | Generated types and traits. The address is `starknet_keccak` of the name | An address and a typed conversion ([`Elaborate`](../../spec/HairyCairoSpec/Contract/Elaborate.lean)). `counter: u128` is one cell that is checked at a read. A substorage is not opened, and only code that uses it is refused |
+| `__wrapper__*` | Only in the output of the compiler | Written from the signature: read each parameter, refuse calldata that is left, withdraw gas, call the body, write the result |
+| Calldata | A list of unknown length. Array arguments are refused in 24.7 | A list as a variable. A path knows only the cells that the code took ([`Source`](../../checker/HairyCairoChecker/Contract/Source.lean)) |
+| `storage_read`, `storage_write`, `emit_event`, `call_contract` | No meaning in the source evaluator, no rule in the table | A request to a host and its reply, in the shape of [chapter 26](26-starknet-host.md) ([`Action`](../../spec/HairyCairoSpec/Contract/Action.lean)) |
+| Failures: `'Failed to deserialize param #1'`, `'Input too long for arguments'`, the revert data of a system call, an overflow | Panic data as an array that can come from the host | Compared as contents of memory, word by word |
+| `withdraw_gas` of the wrapper | The amount is not in the source | A parameter `price` of the claim. The checker reads it from the class and prints it |
+
+### 24.8.2 The claim
+
+The statements to review are `Act.Shows` in [`Action`](../../spec/HairyCairoSpec/Contract/Action.lean), `Contract.Runs` in
+[`Entry`](../../spec/HairyCairoSpec/Contract/Entry.lean) and `Follows` in
+[`Claim`](../../checker/HairyCairoChecker/Contract/Claim.lean). An entry point is **covered** if its row says `accepted`. Then:
+
+- Take any frame that enters the class at this selector: any caller, transaction, contract address, calldata and gas. Take any
+  accepted run of the CASM for it, in any memory and at any placement, whose replies keep the contract of the host in chapter 26.
+- **With at least `10000 + price` gas**, the run makes the system calls that the source makes, in the same order and with the
+  same arguments. It ends with the same returned data, or with the same panic data. What the source does may
+  depend on the replies, and it is compared for every reply, also for failures.
+- **With less gas** it makes no system call and panics with `'Out of gas'`. Below the entry charge of 10000 the call is
+  turned away.
+
+`compare_sound` proves this for the Sierra code from an accepted comparison, and `follows` puts it behind the class theorem
+of chapter 26, so the claim **does compose down to CASM**. A row `sierra-only` means that chapter 26 does not cover the entry point,
+and then only the Sierra part holds. The premises are those of
+[chapter 26](26-starknet-host.md) and [the assumptions about Starknet](../assumptions.md#calls-of-a-contract). There is no new one. The
+trusted reading of Cairo gets larger: what the Starknet plugin generates is now written in `Elaborate`. The compiled
+checker computes Keccak, as before.
+
+`Performs` of chapter 26 now also says that the loader gives the cells that the function declares. Without it,
+the Sierra side could start with another number of builtins than the entry point has.
+
+**Not in the claim:**
+
+- That a run exists or ends. Only finished runs are compared.
+- The amount of gas in a request and the gas that is left. A system call that runs out of gas is a failure in the reply.
+- That `price` is a good one. A class that withdraws an absurd amount is accepted and always runs out of gas, so read
+  `price` in the report.
+- Entry points of components, and L1 handlers. `not_in_source` lists the external entry points and constructors of the class
+  that the source does not show. `scope` is `every-entry-point` only if there is none and every row is accepted.
+- That the contract is correct. This compares two texts and proves no property of an application.
+- That upstream's compiler gives the same code as `hc`. `contract-source` speaks about the CASM file that it gets.
+
+`hc certify` does not know this check yet, and no release count uses it.
+
+### 24.8.3 How it works
+
+`walk` follows every path of the Sierra code of the entry point through all functions that it calls, on symbolic cells, with the rules of
+24.3. It moves the source next to it. When the code makes a system call, the source must make the same one with
+arguments that are equal under the facts of the path. The reply gives new variables to both sides. At a return the data in
+memory must be the data of the source. There are no cut points, so an entry point with a loop or a recursion is refused.
+The search is not trusted: `walk_sound` proves that an accepted walk covers every execution.
+
+The fragment is small. Storage variables, parameters, event members and results can be `felt252`, `bool`, unsigned integers,
+addresses and dispatchers. Pure code between the system calls is the language of [chapter 20](20-cairo-source-semantics.md).
+Outside are maps, `get_caller_address` and all other execution information, arrays in calldata, system calls inside `match`
+or a loop, structs in storage, constants, generic code and `use ... as`.
+
+### 24.8.4 Measurements
+
+`make test-contract-source` runs [`check_contract_source.py`](../../tools/check_contract_source.py). On 26 December 2026:
+
+**Coverage** ([`coverage.json`](../../conformance/contract-source/coverage.json) has every entry point with its reason). The classes are
+the 17 pinned ones of `cairo-lang-starknet` 2.22.0, and the sources are the files from which upstream made them.
+
+| Contract | Entry points | Accepted down to CASM | What stops the others |
+| --- | ---: | ---: | --- |
+| `new_syntax_test_contract`: `counter_contract` | 4 | **4**: `constructor`, `increase_counter`, `decrease_counter`, `get_counter` | |
+| `hello_starknet` | 2 | 2: `increase_balance`, `get_balance` | |
+| `minimal_contract` | 1 | 1: `empty` | |
+| `erc20` | 12 | 4: `get_name`, `get_symbol`, `get_decimals`, `get_total_supply` | Maps, `get_caller_address`, `is_zero` |
+| 13 others | 97 | 0 | The reader refuses 12 files, and every entry point of `storage_accesses` |
+| All | 116 | **11** | |
+
+So two contracts with state are covered completely, and 105 entry points are not covered.
+
+**Changed contracts.** The tool makes 15 changes to [`counter.cairo`](../../conformance/contract-source/counter.cairo), among them swapped
+operands, another storage address, a write left out, a write before a panic and two writes in the other order. The compiler builds
+each one. The original source with the changed class is refused, and the changed source with the original class, both
+at the changed entry points and only there. The changed source with its own class is accepted.
+The compiler cannot make a wrong wrapper, so [`wrapper.cairo`](../../conformance/contract-source/wrapper.cairo) is one written by
+hand. It is accepted for the constructor. It is refused if it accepts calldata that is too long, does not check the
+parameter, has another panic text or address, or returns a word: 7 changes.
+
+**Runs.** The testing host of cairo-lang-runner runs sequences of calls on one state, with much gas and at `10000 + price`
+and one below. The evaluator of the source (`Act.run`) makes the same calls on a storage of its own. Every system call, reply
+and result is compared. This is a comparison of concrete calls and no proof.
+
+| Contract | Calls | That return | System calls |
+| --- | ---: | ---: | ---: |
+| `counter.cairo`, ours | 76 | 33 | 65 |
+| `counter_contract` | 24 | 8 | 23 |
+| `hello_starknet` | 12 | 8 | 14 |
+
+In the runs of `decrease_counter` the other contract does not exist, so the call fails and the entry point panics. That it
+subtracts after a good reply is covered by the claim, but no run here shows it. The same subtraction runs in `take` of
+`counter.cairo`.

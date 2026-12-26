@@ -2,6 +2,15 @@
 
 This file lists what changed for people who use hairy-cairo.
 
+## Next version
+
+### Added
+
+- `hc-check contract-source` compares the entry points of a contract, as you write them in Cairo, with its compiled class: the
+  same calls to Starknet and the same result, for all calldata, callers and replies. The fragment is small, without maps and
+  without `get_caller_address`. See [what it covers](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts).
+  `hc certify` does not use it yet.
+
 ## v0.2.0
 
 The first version with a [download](docs/guide/download.md), for macOS on Apple silicon. v0.1.0 was source code only.

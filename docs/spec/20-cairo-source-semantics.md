@@ -5,7 +5,7 @@ language, one evaluator, the relation that says what a program may show, and a r
 the bytes of a file to the core. `meaning` is the source semantics of those bytes. Every accepted
 file with an admitted input satisfies `Source.Defined`, by one theorem for all files (20.5). The
 reader is **specification**: that it agrees with the upstream compiler is tested, not proved (20.7).
-No release count changes. [Chapter 17](17-source-assurance.md) defines the contract,
+Since 26 December 2026 it also reads entry points of Starknet contracts (20.10). No release count changes. [Chapter 17](17-source-assurance.md) defines the contract,
 and issue 46 tracks the end-to-end theorem.
 
 ## 20.1 What is defined
@@ -537,3 +537,22 @@ took 5.5 minutes on a loaded machine and is meant for such a gate.
 - `Drop` and `Destruct` code, moves, generics, closures, dictionaries, `for`, fixed-size arrays,
   indexing, system calls, circuits, and the explicit `withdraw_gas`.
 - `assert!` and `panic!` with formatted text.
+
+## 20.10 Entry points of contracts
+
+The evaluator above has no system calls, and this did not change. [`Contract/`](../../spec/HairyCairoSpec/Contract) puts a
+second layer on it: an entry point is an `Act`, with pure expressions of this chapter and requests to a host between them.
+
+| Definition or theorem | Statement |
+| --- | --- |
+| `Act.Shows` | The traces of requests and replies that an entry point can have for some calldata, and how each ends |
+| `readContract` | From the bytes of a file to the entry points of one contract. What the Starknet plugin generates is derived here: the wrapper, storage addresses and conversions, events and dispatcher calls. **Trusted specification** |
+| `readContract_sound` | An accepted contract comes from a tree whose tokens are those of the file. The parser is not trusted |
+| `Act.Shows.twin` | The source fixes everything but the replies: two runs make the same requests until a reply differs |
+| `Act.run_shows` | A run of the executable `Act.run` against any host is one that `Act.Shows` allows |
+
+A system call that reports a failure gives a panic with its revert data. Gas is not modelled: a request and a reply can have any amount, and
+the claim about compiled code treats the withdrawal of the wrapper separately. That the reader derives what the plugin
+generates is tested, not proved: by the comparison with compiled classes, which would refuse another wrapper, and by runs of the official
+runner. The fragment, the claim, the coverage of 11 of 116 entry points and the runs are in
+[section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts).

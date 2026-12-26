@@ -189,3 +189,4 @@ import HairyCairoChecker.Starknet.ClassControls
 import HairyCairoChecker.Starknet.OsControls
 import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.Report
+import HairyCairoChecker.Contract.Report
