@@ -207,14 +207,28 @@ result oracle.
 | Empty calldata | Success, no return words | Budget − 1,370 | 14 |
 | Any nonempty calldata | Panic with `Input too long for arguments` | Budget − 10,000 | 21 |
 
-For **every** accepted witness the checked journal is empty and the entire
-world is unchanged. The precise status, gas and step results above are for
-the constructed witness. Uniqueness for arbitrary private memories remains
-a separate obligation. The proof does not establish source refinement or
-deployment identity. The driver requires this exact theorem target on the
-minimal fixture, checks the constructed witness and compares its receipt
-with the independently produced one. Modified code, offset or dispatch
-must fail target matching. The release denominator does not change.
+[MeteredResult.unique](../../tools/MeteredResult.lean) proves the entire
+receipt above for **every** accepted private witness. Exactly one range-check
+cell is used, the journal is empty and the world is unchanged. The proof
+recovers the operand and control-flow constraints from each instruction
+using [MeteredTrace](../../tools/MeteredTrace.lean). A false gas comparison
+would put a value of at least 2^128 in a 128-bit range-check cell. The
+calldata pointers force the second branch. The panic path must write the
+error word at the returned address and the result span must have length
+one. The witness may choose a different valid allocation.
+
+`MeteredResult.possible_iff` combines existence with uniqueness. Fix the
+matched target, validated signature table and a well-formed request in the
+domain above. For **any** public step limit and proposed receipt, a typed
+witness exists exactly when the budget covers the precharge, the exact step
+count fits and the receipt equals the public specification. A limit of 13
+cannot certify the empty call. A limit of 20 cannot certify the panic.
+
+The driver checks the theorem target, constructed witness, independently
+produced receipt and exact limit. Controls change the image, offset, dispatch,
+precharge, reported gas and limit. This is a VM theorem for one original
+entry. Source refinement, body-level Sierra compilation and deployment
+identity remain separate. The release denominator does not change.
 
 ## What holds across a history
 

@@ -328,8 +328,8 @@ def exercise(args, root, work, lean, env):
 
 
 def build_abi(lean, env, work):
-    for module in ("MeteredABI", "MeteredHistory"):
-        subprocess.run([lean, "-DwarningAsError=true", "-DautoImplicit=false", "-o",
+    for module in ("MeteredABI", "MeteredTrace", "MeteredResult", "MeteredHistory"):
+        subprocess.run([lean, "-s65536", "-DwarningAsError=true", "-DautoImplicit=false", "-o",
                         work / f"{module}.olean", f"{module}.lean"], cwd=BRIDGE.parent,
                        env=env, check=True, timeout=300, stdout=sys.stderr)
     for module in ("CallABI", "CallJournal", "Spending"):

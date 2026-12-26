@@ -131,7 +131,7 @@ def minimalTarget (q : Request) (e : Entry) :=
     e = Minimal.entry ∧ q.kind = .external ∧ q.ctx.selector = Minimal.entry.selector ∧ q.stepLimit = 4096) &&
   q.cls.sites.isEmpty
 
-private theorem minimal_eq (target : minimalTarget q e) :
+theorem minimal_eq (target : minimalTarget q e) :
     q = Minimal.request q.ctx.caller q.ctx.address q.before q.args q.budget ∧
     e = Minimal.entry := by
   simp only [minimalTarget,Bool.and_eq_true,decide_eq_true_eq,List.isEmpty_iff] at target
@@ -167,6 +167,7 @@ theorem minimal_progress (target : minimalTarget q e)
   obtain ⟨silent,same,_,_⟩ := pureFrame (Bool.and_eq_true_iff.mp ok).2 pureCode
   exact ⟨silent,same⟩
 
+#print axioms minimal_eq
 #print axioms minimal_progress
 
 namespace Controls

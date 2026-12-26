@@ -1,5 +1,6 @@
 import CairoVM.Execution.Deduction
 import MeteredHistory
+import MeteredResult
 import CairoVM.Builtins.Modulo.Fill
 import Lean.Data.Json
 import HairyCairoSpec.Host.Spending
@@ -571,6 +572,14 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
   unless MeteredABI.accepts p.table request e observed witness do throw "typed metered frame rejected"
   if (q.getObjVal? "require_minimal_proof").toOption == some (.bool true) then
     unless MeteredABI.minimalTarget request e do throw "minimal theorem target differs"
+    unless request.valid e && request.args.size < 2^64 do throw "minimal request outside theorem"
+    unless MeteredResult.possible request request.stepLimit observed &&
+        MeteredResult.possible request observed.steps observed do
+      throw "receipt outside the proved metered specification"
+    if MeteredResult.possible request (observed.steps-1) observed ||
+        MeteredResult.possible request request.stepLimit {observed with remaining := left+1} ||
+        MeteredResult.possible {request with budget := 9999} request.stepLimit observed then
+      throw "incorrect step limit, gas or precharge accepted"
     let proved := MeteredABI.expected request
     let canonical := MeteredABI.constructed request
     unless MeteredABI.accepts p.table request e proved canonical &&
