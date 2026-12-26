@@ -566,6 +566,11 @@ fn identified(out: &mut String, report: &Value) {
     let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
     if let Some(original) = input["original"].as_str() {
         let _ = write!(out, "\n  Original: {}", clean(original));
+        let versions = &input["original_versions"];
+        if versions.is_object() {
+            let [sierra, compiler] = ["sierra", "compiler"].map(|key| clean(string(versions, key)));
+            let _ = write!(out, " (it names Sierra {sierra} and compiler {compiler})");
+        }
     }
     let cairo = TARGET.version();
     if let Some(versions) = input["versions"].as_object() {

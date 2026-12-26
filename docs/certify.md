@@ -381,6 +381,9 @@ hc certify cheaper.contract_class.json --original my_contract.contract_class.jso
 Choose the original yourself. The claim is about that file, so a wrong original makes it worthless. The run fails if
 `optimized-to-original` is not reached. [The guide](guide/optimize.md#contracts-and-never-dearer) has a complete example.
 
+The original must have Sierra 1.5 or later. The network compiles an older class with other settings, so its gas is not the
+one that is compared here, and `hc` refuses the claim. The report shows the versions that the original names.
+
 `hc` compares the entry points of the two classes: each selector must have the same kind and the same function. Then
 `hc-check optimized-casm` compares the new CASM with the original Sierra. Its receipt has the digests of the original and
 the new Sierra, of both tables of gas costs, of the CASM, its certificate, and the types of the operations. The two tables
@@ -466,7 +469,7 @@ are `null`.
 | Field | Content |
 | --- | --- |
 | `format`, `hc`, `cairo` | The version of this format, of `hc` and of Cairo |
-| `input` | `path`, `kind` and `original`, which is the path of `--original` or `null`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. `identity` has the `class_hash` and the `file_sha256` of the class. `source_check` says [whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source). |
+| `input` | `path`, `kind` and `original`, which is the path of `--original` or `null`. `original_versions` has the versions that the original names. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. `identity` has the `class_hash` and the `file_sha256` of the class. `source_check` says [whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source). |
 | `programs` | The programs `hc`, `hc-check` and `hc-oracle` of this run, each with its `sha256`, and the `commit` of `hc` if the build knew it |
 | `overrides` | The variables such as `HC_CHECK` or `HC_HOST_RUN` that replaced a program or the core library in this run, each with `name` and `value` |
 | `frontend` | `native` or `upstream`. `null` for a class. |

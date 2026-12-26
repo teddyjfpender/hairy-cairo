@@ -12,7 +12,7 @@ use hc_sierra::SierraProgram;
 use serde_json::{Value, json};
 
 use super::store::Store;
-use crate::class::{Decoded, abi, decode, is_class, parse, points, position};
+use crate::class::{Decoded, OLDEST, abi, decode, is_class, outdated, parse, points, position};
 use crate::problem::{Code, Problem};
 use crate::report::Basis;
 use crate::{identity, names};
@@ -33,19 +33,9 @@ fn read(store: &Store, path: &Path, bytes: &[u8], name: &str) -> Result<Option<O
     Ok(Some(Original { class, decoded }))
 }
 
-/// The first Sierra version that the network compiles with the settings of the current one, which are
-/// the ones that the checks here know. Before 1.4 the charges come from another solver, and before
-/// 1.5 the code has no segments. `hc-oracle class-repack` has the same limit.
-const OLDEST: [u64; 2] = [1, 5];
-
 /// Refuse an old class before the work, and not when it is packed again.
 fn supported(class: &Value, path: &Path) -> Result<()> {
-    let [sierra, cairo] =
-        hc_sierra::class_versions(&class["sierra_program"]).map_err(anyhow::Error::msg)?;
-    let numbers: Vec<u64> = sierra.split('.').filter_map(|part| part.parse().ok()).collect();
-    if numbers.get(..2).is_some_and(|version| version >= OLDEST.as_slice()) {
-        return Ok(());
-    }
+    let Some([sierra, cairo]) = outdated(class)? else { return Ok(()) };
     let reason = format!(
         "{} has Sierra {sierra} from Cairo {cairo}. The network compiles a class before Sierra {}.{} \
          with other settings than the ones that are checked here",

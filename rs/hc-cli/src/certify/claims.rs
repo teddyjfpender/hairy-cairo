@@ -611,6 +611,10 @@ pub(super) fn special(name: &str, more: &str) -> Assumption {
              types, also in the memory that they point to, and the caller gives less than 2^127 gas. \
              The runner supplies the correct table of builtin prices."
         }
+        "field_addresses" => {
+            "Only for the claim optimized-to-original. Every address in the memory of the run is a \
+             number of the field."
+        }
         "operation_types" => {
             "Only for the claim optimized-to-original. The table of the types of all operations, from \
              hc-oracle, is correct. The checker compares it with the program where it can."

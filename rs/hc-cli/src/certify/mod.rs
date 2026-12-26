@@ -137,10 +137,7 @@ impl Input {
     /// The versions that a class names. Nothing else depends on them.
     fn versions(&self) -> Value {
         let Self::Class(_, class) = self else { return Value::Null };
-        match hc_sierra::class_versions(&class["sierra_program"]) {
-            Ok([sierra, compiler]) => json!({"sierra": sierra, "compiler": compiler}),
-            Err(_) => Value::Null,
-        }
+        versions(class)
     }
 
     /// The class hash and the digest of a class file.
@@ -176,6 +173,23 @@ impl Input {
         let (bytes, class) = crate::class::load(path)?;
         Ok(Self::Class(bytes, Box::new(class)))
     }
+}
+
+fn versions(class: &Value) -> Value {
+    match hc_sierra::class_versions(&class["sierra_program"]) {
+        Ok([sierra, compiler]) => json!({"sierra": sierra, "compiler": compiler}),
+        Err(_) => Value::Null,
+    }
+}
+
+/// The versions that the class of `--original` names, from the bytes that were compared.
+fn original_versions(rows: &[Outcome]) -> Value {
+    let bytes = rows.iter().find_map(|row| match row {
+        Outcome::Checked(unit, ..) => unit.bytes(unit::ORIGINAL),
+        Outcome::Refused(..) => None,
+    });
+    let class = bytes.and_then(|bytes| serde_json::from_slice(bytes).ok());
+    class.as_ref().map_or(Value::Null, versions)
 }
 
 /// What to do if a file is no contract class.
@@ -774,7 +788,7 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
         "format": FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
                   "original": options.original.as_ref().map(|path| path.display().to_string()),
-                  "source_check": null},
+                  "original_versions": original_versions(rows), "source_check": null},
         "code": code, "next": next,
         "frontend": matches!(kind, "cairo file" | "scarb project").then(|| front.name()),
         "suggestion": suggestion,

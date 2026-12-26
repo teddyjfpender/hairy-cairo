@@ -29,7 +29,7 @@ for the use in the last column.
 | `class_start`, `class_addresses`, `class_replies`, `class_prices` | `--require finished-calls` and `finished-calls-listed` |
 | `starknet_os.program_tail`, `air.range_check`, `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op` and `air.range_check96`, now for the part of the memory that one call uses. **The argument that Starknet joins these parts correctly is informal.** | The same |
 | Our model of a call, which was compared only with the official test runner | The same |
-| `same_network`, `typed_caller`, `operation_types`, `open_types`, `range_bounds`, `curve_points` and `dictionary_refund` ([their meaning](assumptions.md#original)) | `hc certify --original` |
+| `same_network`, `typed_caller`, `field_addresses`, `operation_types`, `open_types`, `range_bounds`, `curve_points` and `dictionary_refund` ([their meaning](assumptions.md#original)) | `hc certify --original` |
 | `external_storage_gas`: a storage call returns no more gas than it got | `--require storage-safe` |
 | `recorded-transfer-words`: only Sierra runs that store each appended element are covered | `--require source-to-sierra-transfer`, `source-to-sierra-split` and `source-to-sierra-surcharge` |
 | `Effects.Named`: a system call announces itself with its own selector ([chapter 2](spec/02-trust-base.md)) | The lines `never ... (proved)` of `hc facts` |

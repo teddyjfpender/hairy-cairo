@@ -16,7 +16,7 @@ use super::unit::{
     CASM, CERT, CLASS, COSTS, ORIGINAL, ORIGINAL_COSTS, ORIGINAL_SIERRA, SIERRA, SIGNATURES,
     TARGET, Unit,
 };
-use crate::{oracle, process};
+use crate::{class, oracle, process};
 
 pub(super) const ID: &str = "optimized-casm";
 /// The premise about statements without a rule for their types.
@@ -45,6 +45,19 @@ fn same_entries(unit: &Unit) -> Result<bool> {
     Ok(read(ORIGINAL)? == read(CLASS)?)
 }
 
+/// Why the claim cannot be about this original. The comparison uses the charges of the current version, and
+/// the network gives an old class others.
+fn outdated(unit: &Unit) -> Result<Option<String>> {
+    let original = serde_json::from_slice(unit.bytes(ORIGINAL).context("missing class")?)?;
+    Ok(class::outdated(&original)?.map(|[sierra, cairo]| {
+        let [major, minor] = class::OLDEST;
+        format!(
+            "the original has Sierra {sierra} from Cairo {cairo}. The network compiles a class before \
+             Sierra {major}.{minor} with other settings than the ones that are checked here"
+        )
+    }))
+}
+
 /// Whether a statement of the new program uses this operation.
 fn uses(unit: &Unit, generic: &str) -> bool {
     let program = &unit.program;
@@ -60,6 +73,11 @@ pub(super) fn check(session: &mut Session<'_>) -> Check {
     let check = Check::new(ID, claims::OPTIMIZED.claims);
     if let Some((status, why)) = session.checker.missing(ID) {
         return check.says(status, why);
+    }
+    match outdated(session.unit) {
+        Ok(None) => {}
+        Ok(Some(why)) => return check.says(Status::Refused, why),
+        Err(e) => return check.says(Status::Failed, format!("{e:#}")),
     }
     match same_entries(session.unit) {
         Ok(true) => {}
@@ -149,6 +167,7 @@ pub(super) fn premises(receipt: &Value) -> Vec<Assumption> {
     [
         ("same_network", true),
         ("typed_caller", true),
+        ("field_addresses", true),
         ("operation_types", true),
         (OPEN, open.is_some()),
         ("range_bounds", receipt["range_segment"] != true),

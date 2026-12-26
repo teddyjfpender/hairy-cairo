@@ -23,6 +23,20 @@ pub(crate) fn is_class(value: &Value) -> bool {
     value["sierra_program"].is_array() && value["entry_points_by_type"].is_object()
 }
 
+/// The first Sierra version that the network compiles with the settings of the current one, which are
+/// the ones that the checks here know. Before 1.4 the charges come from another solver, and before
+/// 1.5 the code has no segments. `hc-oracle class-repack` has the same limit.
+pub(crate) const OLDEST: [u64; 2] = [1, 5];
+
+/// The versions of Sierra and Cairo that a class names, if the network compiles it with other settings.
+pub(crate) fn outdated(class: &Value) -> Result<Option<[String; 2]>> {
+    let versions =
+        hc_sierra::class_versions(&class["sierra_program"]).map_err(anyhow::Error::msg)?;
+    let numbers: Vec<u64> = versions[0].split('.').filter_map(|part| part.parse().ok()).collect();
+    let current = numbers.get(..2).is_some_and(|version| version >= OLDEST.as_slice());
+    Ok((!current).then_some(versions))
+}
+
 /// The bytes of a class file, and the class in it.
 pub(crate) fn load(path: &Path) -> Result<(Vec<u8>, Value)> {
     let bytes = std::fs::read(path).map_err(|error| {
@@ -199,6 +213,18 @@ mod tests {
         ] {
             assert!(class(change).is_err_and(|why| why.contains("has no list EXTERNAL")));
         }
+    }
+
+    #[test]
+    fn a_class_before_sierra_1_5_is_outdated() {
+        let of = |minor: u32| {
+            let words: Vec<String> =
+                [1, minor, 0, 2, 6, 0].iter().map(|n| format!("{n:#x}")).collect();
+            outdated(&serde_json::json!({ "sierra_program": words })).expect("six numbers")
+        };
+        assert_eq!(of(4), Some(["1.4.0".to_owned(), "2.6.0".to_owned()]));
+        assert_eq!((of(5), of(10)), (None, None));
+        assert!(outdated(&serde_json::json!({ "sierra_program": ["0x1"] })).is_err());
     }
 
     #[test]
