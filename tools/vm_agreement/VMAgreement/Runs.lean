@@ -24,12 +24,16 @@ variable {β : Bases}
 
 /-! ## Rules that take steps of the dispatcher -/
 
-/-- Each step of `rule` is a step of the dispatcher after some writes. -/
+/-- Each step of `rule` is a step of the dispatcher after some writes. `Dispatch.LegacyTransition` is the
+dispatcher of cairo-vm 3.2.0, which executes every instruction that it decodes. -/
 def Follows (rule : CpuTransition Store) : Prop :=
   ∀ ⦃p s t⦄, rule p s t → ∃ u : MachineState Store, u.regs = s.regs ∧
-    u.memory.read.Extends s.memory.read ∧ Dispatch.Transition p u t
+    u.memory.read.Extends s.memory.read ∧ Dispatch.LegacyTransition p u t
 
-theorem follows_dispatch : Follows Dispatch.Transition := fun _ _ _ h => ⟨_, rfl, .refl _, h⟩
+theorem follows_legacy : Follows Dispatch.LegacyTransition := fun _ _ _ h => ⟨_, rfl, .refl _, h⟩
+
+/-- The dispatcher for cairo-vm 4.0.0 takes fewer steps, and all of them are steps of the older one. -/
+theorem follows_dispatch : Follows Dispatch.Transition := fun _ _ _ h => ⟨_, rfl, .refl _, h.2⟩
 
 theorem follows_deduction : Follows Deduction.Transition := by
   intro p s t h
@@ -54,7 +58,7 @@ theorem follows_registered (bindings : MachineState Store → List CairoVM.Built
     Follows (Dispatch.RegisteredTransition bindings) := by
   rintro p s t ⟨w, u, -, given, step⟩
   obtain ⟨same, le, -⟩ := CairoVM.Hints.supply_sound given
-  exact ⟨u, same, le, step⟩
+  exact ⟨u, same, le, step.2⟩
 
 theorem step_extends {rule : CpuTransition Store} (follows : Follows rule) {p : ExecutionProfile}
     {s t : MachineState Store} (step : rule p s t) : t.memory.read.Extends s.memory.read :=

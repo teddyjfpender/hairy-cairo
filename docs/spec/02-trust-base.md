@@ -554,7 +554,7 @@ Such a claim also needs a premise about the machine ([chapter 19](19-end-to-end.
 on both sides and no theorem of `Air/Bridge` can find it. Only `Step.cpu`, the original instruction set, is
 written separately. The optional `make test-vm-agreement` ([chapter 23](23-machine-models.md)) compares
 all of them with definitions from other projects. It also proves that every step of cairo-vm-lean is a step of
-`Casm.Step`, except that `fp` can differ after a `ret`. The converse is false, so `Casm.Step` allows more. No gate depends on it.
+`Casm.Step`, except that `fp` can differ after a `ret`. The converse needs more conditions (23.5), so `Casm.Step` allows more. No gate depends on it.
 
 The same optional build proves that an accepted row of the S-two components for packed arithmetic and Blake2s is
 a step of `Air.Step` ([23.6](23-machine-models.md#236-airstepext-and-the-s-two-rows)). For these instructions the

@@ -131,17 +131,20 @@ private theorem immediate (load : Loaded mem base ws) {i : Instruction} {s : Reg
     · cases hv
   · cases h
 
-/-- One instruction of checked code leads to a checked state, whatever memory holds. -/
-theorem forward_step (load : Loaded mem base ws) (long : b.size ≤ ws.length)
+/-- One instruction of checked code leads to one of its static successors, which is checked too,
+whatever memory holds. -/
+theorem forward_next (load : Loaded mem base ws) (long : b.size ≤ ws.length)
     (code : base + ws.length < PRIME) (frame : fp + b.room < PRIME) {n o d : Nat} {t : Registers}
     (h : forward b ws (n + 1) o d = true) (more : ws[o]? ≠ retInstr.words[0]?)
     (st : Step mem ⟨base + o, fp + d, fp⟩ t) :
-    ∃ o' d', t = ⟨base + o', fp + d', fp⟩ ∧ forward b ws n o' d' = true := by
+    ∃ i os o' d', instrAt ws o = some i ∧ apAfter ws i o d = some d' ∧ offsetsAfter ws i o = some os ∧
+      o' ∈ os ∧ t = ⟨base + o', fp + d', fp⟩ ∧ forward b ws n o' d' = true := by
   simp only [forward, Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨lt, -⟩, h⟩ := h
   cases st with
   | @mk w i op _ _ _ fetch dec _ _ _ _ _ op1Addr op1Val resDef _ pc ap hfp =>
-  rw [fetched load fetch dec (by omega)] at h
+  have at_ := fetched load fetch dec (by omega)
+  rw [at_] at h
   simp only [more, ite_false, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
   obtain ⟨⟨stone, -⟩, ⟨⟨-, plain⟩, h⟩⟩ := h
   split at h
@@ -187,10 +190,10 @@ theorem forward_step (load : Loaded mem base ws) (long : b.size ≤ ws.length)
     obtain ⟨_, _, lt', _⟩ := forward_here (good _ m)
     rw [immediate load rfl hv op1Addr op1Val (by omega), Nat.mod_eq_of_lt (by omega)]
     omega
-  have finish : ∀ o' ∈ os, t.pc = base + o' →
-      ∃ o' d', t = ⟨base + o', fp + d', fp⟩ ∧ forward b ws n o' d' = true := by
-    intro o' m e
-    refine ⟨o', d', ?_, good o' m⟩
+  refine ⟨i, os, ?_⟩
+  suffices finish : ∃ o' ∈ os, t.pc = base + o' by
+    obtain ⟨o', m, e⟩ := finish
+    refine ⟨o', d', at_, hd, ho, m, ?_, good o' m⟩
     cases t
     simp only at e ap' fp'
     rw [e, ap', fp']
@@ -198,21 +201,30 @@ theorem forward_step (load : Loaded mem base ws) (long : b.size ≤ ws.length)
   split at ho <;> rename_i e
   · cases ho
     simp only [nextPc, e, Option.some.injEq] at pc
-    exact finish _ List.mem_cons_self (by omega)
+    exact ⟨_, List.mem_cons_self, by omega⟩
   · cases ho
   · split at ho
     · rename_i r
       obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp ho
       simp only [vmRes, stone, r, computeRes] at resDef
       simp only [nextPc, e, resDef, Option.some.injEq] at pc
-      exact finish _ List.mem_cons_self (pc.symm.trans (jump v hv List.mem_cons_self))
+      exact ⟨_, List.mem_cons_self, pc.symm.trans (jump v hv List.mem_cons_self)⟩
     · cases ho
   · obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp ho
     simp only [nextPc, e, Option.some.injEq] at pc
     split at pc
-    · exact finish _ List.mem_cons_self (by omega)
-    · exact finish _ (List.mem_cons_of_mem _ List.mem_cons_self)
-        (pc.symm.trans (jump v hv (List.mem_cons_of_mem _ List.mem_cons_self)))
+    · exact ⟨_, List.mem_cons_self, by omega⟩
+    · exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self,
+        pc.symm.trans (jump v hv (List.mem_cons_of_mem _ List.mem_cons_self))⟩
+
+/-- One instruction of checked code leads to a checked state. -/
+theorem forward_step (load : Loaded mem base ws) (long : b.size ≤ ws.length)
+    (code : base + ws.length < PRIME) (frame : fp + b.room < PRIME) {n o d : Nat} {t : Registers}
+    (h : forward b ws (n + 1) o d = true) (more : ws[o]? ≠ retInstr.words[0]?)
+    (st : Step mem ⟨base + o, fp + d, fp⟩ t) :
+    ∃ o' d', t = ⟨base + o', fp + d', fp⟩ ∧ forward b ws n o' d' = true :=
+  let ⟨_, _, o', d', _, _, _, _, eq, good⟩ := forward_next load long code frame h more st
+  ⟨o', d', eq, good⟩
 
 /-- Being inside means not being at a `ret`. -/
 theorem forward_inside {n o d : Nat} (h : forward b ws n o d = true) :

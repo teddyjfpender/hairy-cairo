@@ -32,6 +32,7 @@ import HairyCairoChecker.Improve.Excerpt
 import HairyCairoChecker.Improve.Erc20Code
 import HairyCairoChecker.Improve.Erc20
 import HairyCairoChecker.EndToEnd.AdditionControls
+import HairyCairoChecker.EndToEnd.AdditionTyped
 import HairyCairoChecker.EndToEnd.FieldControls
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenFamily
