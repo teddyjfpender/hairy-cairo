@@ -225,9 +225,9 @@ impl Contract {
         image: Option<&Image>,
     ) -> Result<Value> {
         let name = &step.name;
-        let index = *self
+        let (&active, &index) = self
             .by_selector
-            .get(&selector(name))
+            .get_key_value(&selector(name))
             .with_context(|| format!("no entry {name}"))?;
         let f = &self.builder.sierra_program().funcs[index];
         let args = vec![Arg::Array(
@@ -243,6 +243,8 @@ impl Contract {
         }
         let mut hp = host::Trace {
             inner: hp,
+            request: step,
+            active,
             effects: vec![],
         };
         let run = casm_run::run_function(
@@ -343,6 +345,7 @@ impl Contract {
             result["statement_visits"] = json!(visits);
         }
         result["effects"] = effects;
+        result["execution_context"] = step.execution_context(active);
         Ok(result)
     }
 }
@@ -394,6 +397,13 @@ pub(super) fn run(
                 .call(&request, &mut other, Some(img))
                 .with_context(label)?;
             if separate {
+                if fixture["include_effects"] != true {
+                    for row in [&mut old, &mut new] {
+                        row.as_object_mut()
+                            .context("invalid result")?
+                            .remove("execution_context");
+                    }
+                }
                 candidates.push(new);
                 rows.push(old);
                 continue;
@@ -433,9 +443,9 @@ pub(super) fn run(
             );
         }
         if fixture["include_effects"] != true {
-            old.as_object_mut()
-                .context("invalid result")?
-                .remove("effects");
+            let row = old.as_object_mut().context("invalid result")?;
+            row.remove("effects");
+            row.remove("execution_context");
         }
         if let Some(counts) = profile {
             old["reference_pcs"] = counts;

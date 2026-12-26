@@ -141,15 +141,28 @@ def run_pair(args, work, commands, original):
     observed = json.loads(invoke(*check_inputs(args), "--scenario", path))
     for key in ("stock_words", "candidate_words"):
         require(observed[key] == PIN[key], f"different {key}")
+    entries = json.loads(args.class_file.read_bytes())["entry_points_by_type"]
+    funcs = json.loads((args.decoded / "ekubo_Core.sierra.json").read_bytes())["funcs"]
+    dispatch = {(funcs[row["function_idx"]]["entry_point"], str(int(row["selector"], 0)))
+                for group in entries.values() for row in group}
     rows = observed["calls"]
     require(len(rows) == len(commands["calls"]), "missing VM call")
     for i, row in enumerate(rows):
         require(row["gas_counter"] + row["gas_consumed"] == commands["calls"][i].get("gas", BUDGET),
                 "gas accounting")
         require(Counter(effect[0] for effect in row["effects"]) == row["syscalls"], "syscall coverage")
+        call = commands["calls"][i]
+        context = row["execution_context"]
+        require((row["statement"], context["entry_point_selector"]) in dispatch,
+                f"unknown dispatch at {i}")
+        require(context == dict(format="o2-execution-context/v1",
+                                entry_point_selector=context["entry_point_selector"],
+                                contract_address=str(call["address"]), caller_address=str(call["caller"]),
+                                block_number="0", block_timestamp="0", transaction_hash="0", signature=[]),
+                f"execution context changed at {i}")
         if i < original:
             baseline = {k: v for k, v in PIN["calls"][i].items() if k != "case"}
-            require({k: v for k, v in row.items() if k != "effects"} == baseline,
+            require({k: v for k, v in row.items() if k not in ("effects", "execution_context")} == baseline,
                     f"pinned measurement changed at {i}")
     return compact(rows, commands)
 

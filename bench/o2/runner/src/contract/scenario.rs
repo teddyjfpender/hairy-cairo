@@ -63,6 +63,19 @@ pub(super) struct Request {
 }
 
 impl Request {
+    pub fn execution_context(&self, active: Felt) -> Value {
+        json!({
+            "format": "o2-execution-context/v1",
+            "contract_address": self.address.to_string(),
+            "caller_address": self.caller.to_string(),
+            "entry_point_selector": active.to_string(),
+            "block_number": self.block.to_string(),
+            "block_timestamp": self.timestamp.to_string(),
+            "transaction_hash": self.transaction_hash.to_string(),
+            "signature": self.signature.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        })
+    }
+
     pub fn parse(step: &Value, index: usize) -> Result<Self> {
         let path = format!("calls[{index}]");
         let field = |key: &str| -> Result<Felt> {

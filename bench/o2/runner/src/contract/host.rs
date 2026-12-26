@@ -126,7 +126,9 @@ pub(super) fn prepare(p: &mut CairoHintProcessor<'_>, step: &Request) -> Result<
     Ok(())
 }
 
-pub(super) struct Trace<'a> {
+pub(super) struct Trace<'a, 'call> {
+    pub request: &'call Request,
+    pub active: Felt,
     pub inner: CairoHintProcessor<'a>,
     pub effects: Vec<Value>,
 }
@@ -141,7 +143,49 @@ fn span(vm: &VirtualMachine, p: Relocatable) -> Result<Vec<String>, HintError> {
         .collect())
 }
 
-impl HintProcessorLogic for Trace<'_> {
+impl Trace<'_, '_> {
+    // cairo-lang-runner 2.22.0 has no setter for the selector. Its
+    // get_execution_info creates a fresh segment and leaves this cell at
+    // zero. Complete that response inside the same hint, before the VM can
+    // observe it. Never replace a cell in a previously allocated segment.
+    fn bind_context(
+        &self,
+        vm: &mut VirtualMachine,
+        syscall: Relocatable,
+        next_segment: usize,
+    ) -> Result<(), HintError> {
+        let info = vm.get_relocatable((syscall + 4usize)?)?;
+        let block = vm.get_relocatable(info)?;
+        let tx = vm.get_relocatable((info + 1usize)?)?;
+        let selector_cell = (info + 4usize)?;
+        let request = self.request;
+        if usize::try_from(info.segment_index).ok() != Some(next_segment)
+            || info.segment_index != block.segment_index
+            || info.segment_index != tx.segment_index
+            || *vm.get_integer((info + 2usize)?)? != request.caller
+            || *vm.get_integer((info + 3usize)?)? != request.address
+            || *vm.get_integer(selector_cell)? != Felt::ZERO
+            || *vm.get_integer(block)? != request.block
+            || *vm.get_integer((block + 1usize)?)? != request.timestamp
+            || *vm.get_integer((tx + 5usize)?)? != request.transaction_hash
+            || span(vm, (tx + 3usize)?)?
+                != request
+                    .signature
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+        {
+            return Err(HintError::CustomHint(
+                "unexpected GetExecutionInfo context".into(),
+            ));
+        }
+        vm.delete_unaccessed(selector_cell)?;
+        vm.insert_value(selector_cell, self.active)?;
+        Ok(())
+    }
+}
+
+impl HintProcessorLogic for Trace<'_, '_> {
     fn execute_hint(
         &mut self,
         vm: &mut VirtualMachine,
@@ -159,6 +203,7 @@ impl HintProcessorLogic for Trace<'_> {
             }
             _ => None,
         };
+        let next_segment = vm.segments.num_segments();
         self.inner.execute_hint(vm, scopes, data)?;
         if let Some(p) = syscall {
             let raw = vm.get_integer(p)?.to_bytes_be();
@@ -236,6 +281,9 @@ impl HintProcessorLogic for Trace<'_> {
                     .ok_or_else(|| HintError::CustomHint("invalid syscall effect".into()))?
                     .push(json!(data));
             }
+            if name == "GetExecutionInfo" && !failed {
+                self.bind_context(vm, p, next_segment)?;
+            }
             self.effects.push(effect);
         }
         Ok(())
@@ -255,7 +303,7 @@ impl HintProcessorLogic for Trace<'_> {
     }
 }
 
-impl ResourceTracker for Trace<'_> {
+impl ResourceTracker for Trace<'_, '_> {
     fn consumed(&self) -> bool {
         self.inner.consumed()
     }

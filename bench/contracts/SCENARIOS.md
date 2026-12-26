@@ -45,3 +45,33 @@ A call with `"probe_status":true` observes either result and must omit
 `expect`. A successful call normally commits its storage changes. A panic
 rolls them back. To discard even a successful probe, set `"probe_only":true`
 with `"probe_status":true` and an explicit integer `gas` budget.
+
+## Check the execution context
+
+Set `"include_effects":true` to obtain each call's ordered `effects` array
+and its `execution_context` object. The object has format
+`o2-execution-context/v1`. It applies to the whole call, including any
+`GetExecutionInfo` requests. Read the four-element successful syscall row
+as name, input gas, remaining gas and status. The `effects_keccak` digest
+covers only the array. Check the context separately.
+
+| Output | Source |
+| --- | --- |
+| `entry_point_selector` | Selector of the dispatched class row, including constructors |
+| `contract_address`, `caller_address` | `address`, `caller` |
+| `block_number`, `block_timestamp` | `block`, `timestamp` |
+| `transaction_hash`, `signature` | `transaction_hash`, `signature` |
+
+The output uses decimal strings, with an array of strings for the signature.
+Omitted fixture values default to zero or an empty signature on each call.
+Other block and transaction fields use the testing VM's zero or empty defaults.
+The caller and transaction data are fixture inputs. This harness does no
+signature or account validation.
+
+The pinned test host leaves the selector at zero. Within each successful
+`GetExecutionInfo` hint the runner checks the returned fields against the call,
+then fills the selector cell in the newly allocated response before any VM
+instruction can use it. It refuses an unexpected layout, a nonzero placeholder
+or a cell already accessed by the VM. Stock and candidate use the same rule.
+The [live regression](../../tools/check_runner_scenarios.py) checks the values
+read by both programs across successive dispatches and a panic.
