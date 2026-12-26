@@ -200,15 +200,21 @@ impl Registry {
         step: &Request,
         prior: &mut StarknetState,
         candidate: bool,
+        frames: Option<(usize, &mut Vec<Value>)>,
     ) -> Result<Value> {
         let tx = Transaction {
             registry: self,
             candidate,
             remaining: Cell::new(MAX_FRAMES),
+            measure: frames.is_some(),
         };
         let mut outcome = tx.call(step, prior, 0)?;
         if self.report.is_some() {
             outcome.report["committed"] = json!(!outcome.failed && !step.isolated);
+        }
+        if let Some((index, rows)) = frames {
+            let root = outcome.frame.context("missing frame resources")?;
+            root.append(index, &mut Vec::new(), !step.isolated, rows);
         }
         Ok(outcome.report)
     }
@@ -217,6 +223,7 @@ impl Registry {
 pub(super) struct Transaction<'a> {
     registry: &'a Registry,
     pub(super) candidate: bool,
+    pub(super) measure: bool,
     remaining: Cell<usize>,
 }
 

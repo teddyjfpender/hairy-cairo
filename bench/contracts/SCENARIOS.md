@@ -141,6 +141,44 @@ The outer step, builtin and memory-hole counts include descendant frames.
 PC profiles and syscall counts remain local to each frame. The gas model
 follows the pinned testing host. It has no fee or sequencer claim.
 
+### Measure each frame
+
+In a registry scenario set `"include_frame_resources": true` at the top
+level, next to `"include_effects": true`. Run the same `o2-run contract`
+command. The extra `frame_resources` object has format
+`o2-frame-resources/v1`. Its `stock` array contains one row per attempted
+frame. With `--casm`, `candidate` is another array for that execution.
+Otherwise `candidate` is `null`. This also works with `--separate`.
+
+| Field | Meaning |
+| --- | --- |
+| `call_index` | Zero-based position in the scenario's top-level calls |
+| `path` | Empty at the root. Append the zero-based index among the parent's `CallContract` effects, counting attempts with no child |
+| `address`, `selector` | Requested target and method as decimal strings |
+| `status` | `success`, `panic` or `not_entered` |
+| `committed` | True only when this invocation and every ancestor succeeded and the root committed |
+| `exclusive` | Work in this frame's own VM |
+| `inclusive` | Exclusive work plus inclusive work of all entered children, whatever the outcome |
+
+Rows follow call order, parent before children. The first child of the
+second child has path `[1,0]`. This identifies reentry and repeated calls
+to the same address. For a call that ran out of gas before entering a
+child, both sets of counters are `null`. A failed execution that entered
+the VM has measured counters even though it did not commit.
+
+Each set of counters gives `steps` inside the entry call, `builtins` as
+instance counts by name and `memory_holes`. A missing builtin means zero.
+The step count excludes the entry wrapper, as in the original root report.
+Memory holes come from the VM's execution resources for the full frame,
+including its wrapper. They are added across separate VMs and do not
+measure peak memory. Candidate counts are recorded before any
+`--compact-products` normalization of the root report.
+
+The [scenario tests](../../tools/check_runner_scenarios.py) reconcile
+each sum, including caught panics and outer rollbacks. These optional
+measurements stay outside effects and their digests. They change no gas
+charge or comparison and do not prove a CPU trace.
+
 ### Run the vault example
 
 Use the release `ERC4626Mock` and `ERC20Upgradeable` classes from

@@ -1,4 +1,4 @@
-"""Bind direct Starknet storage and selected address map cells to one fresh Scarb build.
+"""Bind direct Starknet storage and selected map cells to one fresh Scarb build.
 
 Scarb supplies the concrete types and storage trait expansion. The trusted Cairo oracle
 resolves the default field selectors and map paths. Optional stock VM observations
@@ -24,7 +24,13 @@ from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from fetch_scarb import install  # noqa: E402
 from storage_observations import TYPES, compare, decimal, prepare, require  # noqa: E402
 
-MAPS = {"Map<ContractAddress,u256>": 1, "Map<(ContractAddress,ContractAddress),u256>": 2}
+MAPS = {
+    "Map<ContractAddress,u256>": (["ContractAddress"], "u256"),
+    "Map<(ContractAddress,ContractAddress),u256>": (["ContractAddress", "ContractAddress"], "u256"),
+    "Map<u32,felt252>": (["u32"], "felt252"),
+    "Map<felt252,bool>": (["felt252"], "bool"),
+    "Map<felt252,u32>": (["felt252"], "u32"),
+}
 IDENT = r"[a-zA-Z_][a-zA-Z0-9_]{0,134}"
 
 
@@ -48,8 +54,10 @@ def decode(data):
     return json.loads(data, object_pairs_hook=unique, parse_float=reject, parse_constant=reject)
 
 
-def run(work, binary, *args):
+def run(work, binary, *args, with_cache=False):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("SCARB", "CAIRO_", "HC_"))}
+    if with_cache and "SCARB_CACHE" in os.environ:
+        env["SCARB_CACHE"] = str(Path(os.environ["SCARB_CACHE"]).resolve())
     result = subprocess.run([binary, *args], cwd=work, capture_output=True, env=env, timeout=90)
     if result.returncode:
         reason = (result.stderr or result.stdout).decode(errors="replace").strip()
@@ -162,8 +170,9 @@ def expansion(generated, fields):
 def layout(work, oracle, module, fields, bindings):
     records, slots, occupied = [], {}, set()
 
-    def derive(name, *keys):
-        value = run(work, oracle, "storage-base", name, *keys).decode().strip()
+    def derive(name, *keys, key_type="ContractAddress"):
+        options = [] if key_type == "ContractAddress" else ["--key-type", key_type]
+        value = run(work, oracle, "storage-base", name, *options, *keys).decode().strip()
         return int(decimal(value, 2**251 - 256 if keys else 2**250))
 
     def add(path, typ, base, keys):
@@ -176,16 +185,19 @@ def layout(work, oracle, module, fields, bindings):
 
     for name, typ in fields.items():
         selector = derive(name)
+        key_types, value_type = MAPS.get(typ, ([], typ))
         records.append(dict(name=name, path=f"{module}.Storage.{name}", type=typ,
-                            base_key=str(selector), key_types=["ContractAddress"] * MAPS.get(typ, 0),
-                            width=2 if typ == "u256" or typ in MAPS else 1))
+                            base_key=str(selector), key_types=key_types,
+                            width=2 if value_type == "u256" else 1))
         if typ not in MAPS:
             add(name, typ, selector, [])
     for path in sorted(bindings):
         name, *keys = path.split(":")
-        require(name in fields and MAPS.get(fields[name]) == len(keys), f"invalid map path {path}")
-        keys = [decimal(key, 2**251) for key in keys]
-        add(path, "u256", derive(name, *keys), keys)
+        require(fields.get(name) in MAPS, f"invalid map path {path}")
+        key_types, value_type = MAPS[fields[name]]
+        require(len(keys) == len(key_types), f"invalid map path {path}")
+        keys = [decimal(key, TYPES[typ]) for key, typ in zip(keys, key_types, strict=True)]
+        add(path, value_type, derive(name, *keys, key_type=key_types[0]), keys)
     return records, slots
 
 
@@ -264,16 +276,22 @@ def main():
     parser.add_argument("manifest", type=Path)
     parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
     parser.add_argument("--runner", type=Path, default=ROOT / "build/runners/release/o2-run")
+    parser.add_argument("--profile", choices=["oz-multisig"], help="pinned OpenZeppelin 4.0.1 registry and calls")
     parser.add_argument("--class", dest="cls", type=Path, help="require the same bytes as this Sierra class")
     parser.add_argument("--casm", type=Path, help="require the same bytes as this compiled class")
-    parser.add_argument("--key", action="append", default=[], help="resolve MAP:ADDRESS or MAP:OWNER:SPENDER")
+    parser.add_argument("--key", action="append", default=[], help="resolve MAP:KEY or MAP:OWNER:SPENDER")
     parser.add_argument("--calls", type=Path, help="compare expected storage effects to a fresh stock run")
     parser.add_argument("--check", type=Path, help="require the entire fresh record to match a previous export")
     args = parser.parse_args()
     args.oracle, args.runner = args.oracle.resolve(), args.runner.resolve()
     require(bool(args.cls) == bool(args.casm), "supply --class and --casm together")
+    exporter = export
+    if args.profile == "oz-multisig":
+        require(not args.key and not args.calls, "oz-multisig has fixed keys and calls")
+        from oz_multisig import export_registry
+        exporter = export_registry
     with TemporaryDirectory() as folder:
-        record = encode(export(args, Path(folder).resolve()))
+        record = encode(exporter(args, Path(folder).resolve()))
     if args.check:
         require(record == encode(decode(args.check.read_bytes())), "layout record differs from this build")
     print(record.decode())

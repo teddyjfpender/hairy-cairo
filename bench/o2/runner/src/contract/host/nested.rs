@@ -35,6 +35,9 @@ impl Trace<'_, '_> {
                 self.transaction
                     .call(&request, &mut self.inner.starknet_state, self.depth + 1)?;
             self.inner.syscalls_used_resources.basic_resources += &outcome.resources;
+            if let Some(frame) = outcome.frame {
+                self.children.push(frame);
+            }
             if outcome.failed {
                 // The child's panic payload excludes the marker observed by
                 // its caller. A failed invocation never commits its world.
@@ -64,6 +67,10 @@ impl Trace<'_, '_> {
         } else {
             // Missing bindings are fixture errors even in a budget probe.
             self.transaction.target(address, selector, self.depth + 1)?;
+            if self.transaction.measure {
+                self.children
+                    .push(resources::Frame::skipped(address, selector));
+            }
             (
                 gas,
                 1,

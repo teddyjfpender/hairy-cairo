@@ -71,3 +71,5 @@ except to mark them superseded. What older ADRs say about Cairo 2.19.6 is histor
 | [0064](0064-storage-gas.md) | Conditional safety for metered storage calls | Proposed |
 | [0065](0065-storage-layout.md) | Check named storage against one class and observed cells | Proposed |
 | [0066](0066-bound-contract-calls.md) | Bind each local contract call to its own class | Proposed |
+| [0067](0067-signer-registry.md) | Check a fixed signer registry against a release and stock calls | Proposed |
+| [0068](0068-nested-resources.md) | Measure each contract frame without changing its effects | Proposed |
