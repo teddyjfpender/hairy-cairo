@@ -266,7 +266,11 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # To review: Optimized.Valid, and toJson, whose list of open types no theorem covers.
 # Improve/Carry gives properties of the original to every run of the optimized CASM. To review: Join.original in
 # Improve/JoinTyped, and Covers. No receipt names these theorems.
-checker/HairyCairoChecker/Improve Account Build Carry Cover Infer Join JoinCases JoinRun JoinTyped Optimized Read Run Verdict
+# Improve/Paths lists the paths of an entry point of a literal copy of rows (Excerpt), and PathsSound proves that
+# no run is outside the list. To review: Path.Is and OnCalldata. Improve/Excerpt reads such a copy and is not trusted:
+# Join.reads compares the copy with the files.
+# Improve/Erc20 proves a property of `transfer` of a real token. To review: Transferred and Transfer. Improve/Erc20Code is the copy.
+checker/HairyCairoChecker/Improve Account Build Carry Cover Erc20 Erc20Code Excerpt Infer Join JoinCases JoinRun JoinTyped Optimized Paths PathsSound Read Run Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
 # premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
 # graphs and are not trusted. Same/Report writes the answer.
