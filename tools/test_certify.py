@@ -1136,6 +1136,16 @@ def class_adapter(t: Tests, class_file: Path) -> None:
                   {k: v for k, v in good.items() if k != "ok"}, {**good, "entries": [{**entries[0], "reason": None}]}):
         t.later(t.certify, class_file, result="error", env=played(value))
     t.later(t.certify, class_file, result="error", env=played(good, code=1))
+    external = {**good, "always": ["external_class_test"],
+                "entries": [{**entries[0], "premises": ["external_entry_test"]}, *entries[1:]]}
+    t.certify(class_file, *wanted, result="certified", env=played(external))
+    denied = t.certify(class_file, *wanted, "--reject-external", result="not-certified", env=played(external))
+    for name in ("external_class_test", "external_entry_test"):
+        require(any(reason.endswith("assumption " + name) for reason in denied["reasons"]), f"missed {name}")
+    t.later(t.certify, class_file, *wanted, result="error", env=played({**good, "always": [" external_class_test"]}))
+    note = t.certify(class_file, *wanted, result="error", env=played(good, extra="warning: partial result"))
+    require("contract-class" not in note["claims"] and row(note, "contract-class")["status"] == "untrusted answer",
+            "accepted a class verdict alongside a warning")
     for env in (played(good, code=3), played(good, extra="PANIC at x")):
         t.later(t.certify, class_file, *wanted, result="error", env=env)
 

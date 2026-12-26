@@ -396,6 +396,9 @@ These limits remain:
   Legacy accepted receipts are rejected. The prover receives `--class`, `--sierra`, `--casm`,
   `--certificate`, `--gas` and `--costs`. Its `sha256` map uses the six corresponding report
   filenames. It must set `charged` to true, provide a list of global assumptions in `always`
-  and a list of `premises` for each entry. Every premise must have a nonempty name.
+  and a list of `premises` for each entry. Each name must be nonempty with no
+  leading or trailing whitespace. `--reject-external` checks both lists as well as the
+  Sierra proof scopes. Acceptance requires a successful exit and no non-whitespace
+  output on standard error.
 * The report lists the assumptions of the proof by name. [Assumptions](assumptions.md) explains each
   one. The [trust base](spec/02-trust-base.md#runtime-and-host-contracts) has the exact definitions.

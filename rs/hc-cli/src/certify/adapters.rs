@@ -280,6 +280,9 @@ pub(super) fn contract_class(unit: &Unit) -> Check {
     }
     match class_answer(unit, &output.stdout) {
         Err(e) => check.says(Status::Untrusted, format!("{e:#}")),
+        Ok((_, None)) if !error.trim().is_empty() => {
+            check.says(Status::Untrusted, "the class check accepted but also wrote to stderr")
+        }
         Ok((verdict, None)) if output.status.success() => check.accepts(claims::CLASS, verdict),
         Ok((_, None)) => {
             check.says(Status::Untrusted, "the check accepted the class but ended with an error")
@@ -332,7 +335,8 @@ fn class_answer(unit: &Unit, stdout: &[u8]) -> Result<(Value, Option<String>)> {
     );
     let valid = |value: &Value| {
         value.as_array().is_some_and(|xs| {
-            xs.iter().all(|x| x.as_str().is_some_and(|name| !name.trim().is_empty()))
+            xs.iter()
+                .all(|x| x.as_str().is_some_and(|name| !name.is_empty() && name == name.trim()))
         })
     };
     ensure!(valid(&verdict["always"]), "malformed class premises");
@@ -398,10 +402,12 @@ fn accepted(rows: &[Value]) -> usize {
 }
 
 /// The premises that the class check names. They are strings of that check.
-pub(super) fn premises(receipt: &Value) -> Vec<Assumption> {
+pub(super) fn premise_names(receipt: &Value) -> std::collections::BTreeSet<&str> {
     let entries = receipt["entries"].as_array().into_iter().flatten();
     let lists = entries.map(|row| &row["premises"]).chain([&receipt["always"]]);
-    let names: std::collections::BTreeSet<&str> =
-        lists.filter_map(Value::as_array).flatten().filter_map(Value::as_str).collect();
-    names.into_iter().map(Assumption::premise).collect()
+    lists.filter_map(Value::as_array).flatten().filter_map(Value::as_str).collect()
+}
+
+pub(super) fn premises(receipt: &Value) -> Vec<Assumption> {
+    premise_names(receipt).into_iter().map(Assumption::premise).collect()
 }
