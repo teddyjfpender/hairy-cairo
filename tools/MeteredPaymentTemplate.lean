@@ -61,18 +61,17 @@ def Path.stack : Path → List Cell
   | .allowance => payStack.take 84 ++ [k 0,v .remainder,v .lowGrant] ++ List.replicate 12 (k 0) ++
     panicStack .allowance 803 1256
 
-def Path.range : Path → List Cell
-  | .init => [g 37620,v .high,v .low,v .biased,v .payer,v .grant]
-  | p =>
-    let start := [g 108500,v .amount,v .high,v .low,v .biased]
-    let middle := start ++ [v .grant,v .payer]
-    let last := middle ++ [v .debit,v .recipient]
-    match p with
-    | .wrong => start
-    | .funds => middle ++ [v .lowDebit]
-    | .overflow => last ++ [v .lowCredit]
-    | .allowance => last ++ [v .credit,v .lowGrant]
-    | _ => last ++ [v .credit,v .remainder,v .remainder,v .remainder]
+def Path.rangeTerms : Path → List Term
+  | .init => [.spent 37620,.high,.low,.biased,.payer,.grant]
+  | .wrong => [.spent 108500,.amount,.high,.low,.biased]
+  | .funds => [.spent 108500,.amount,.high,.low,.biased,.grant,.payer,.lowDebit]
+  | .overflow => [.spent 108500,.amount,.high,.low,.biased,.grant,.payer,.debit,.recipient,.lowCredit]
+  | .allowance => [.spent 108500,.amount,.high,.low,.biased,.grant,.payer,.debit,.recipient,
+    .credit,.lowGrant]
+  | .success => [.spent 108500,.amount,.high,.low,.biased,.grant,.payer,.debit,.recipient,
+    .credit,.remainder,.remainder,.remainder]
+
+def Path.range (p : Path) : List Cell := p.rangeTerms.map Cell.sym
 
 private def write (key : Nat) (n : Nat) (t : Term) :=
   [put,g n,k 0,k key,v t,g (n+5000),k 0]
