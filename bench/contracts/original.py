@@ -5,6 +5,9 @@ A row has the premises of the claim for the class, and for each entry point the 
 for which the checker has no rule (`open_types`). The report gives their number. This script walks the calls of the
 Sierra program itself to name the operations, and requires the same number.
 
+`changed` says whether the optimizer changed the class, and for an entry point whether it changed a function that the
+entry point can reach. Without a change, the claim compares a program with itself and says nothing about the optimizer.
+
     python3 -I bench/contracts/original.py --work DIR --examples --class NAME=FILE ... --write
     python3 -I bench/contracts/original.py --table
 
@@ -48,6 +51,39 @@ def run(*command, ok=(0,)) -> tuple[str, float]:
     if done.returncode not in ok:
         raise SystemExit(f"{' '.join(map(str, command))}: exit code {done.returncode}\n{done.stderr[-2000:]}{done.stdout[:2000]}")
     return done.stdout, round(time.monotonic() - start, 1)
+
+
+def bodies(program) -> dict[int, tuple]:
+    """The code of each function. Variables are numbered by their first use and jumps are relative, so that a function
+    which only moved, or got other names, stays the same."""
+    rows = program["statements"]
+    starts = sorted(f["entry_point"] for f in program["funcs"]) + [len(rows)]
+    end = dict(zip(starts, starts[1:]))
+    out = {}
+    for f in program["funcs"]:
+        start, names = f["entry_point"], {}
+
+        def seen(ids):
+            return tuple(names.setdefault(x["id"], len(names)) for x in ids)
+
+        code = [seen(p["id"] for p in f["params"])]
+        for statement in rows[start:end[start]]:
+            if call := statement.get("Invocation"):
+                code.append((call["libfunc_id"]["id"], seen(call["args"]), tuple(
+                    (None if b["target"] == "Fallthrough" else b["target"]["Statement"] - start, seen(b["results"]))
+                    for b in call["branches"])))
+            else:
+                code.append(seen(statement["Return"]))
+        types = [tuple(t["id"] for t in f["signature"][key]) for key in ("param_types", "ret_types")]
+        out[f["id"]["id"]] = (types, code)
+    return out
+
+
+def rewritten(old, new) -> set[int]:
+    """The entries of the functions of `new` that `old` does not have in the same form. The checker accepts only programs
+    in which the declarations of the old one keep their ids."""
+    before, after = bodies(old), bodies(new)
+    return {f["entry_point"] for f in new["funcs"] if before.get(f["id"]["id"]) != after[f["id"]["id"]]}
 
 
 def reach(program) -> dict[int, tuple[set[int], set[str]]]:
@@ -98,6 +134,10 @@ def measure(args, name: str, old: Path) -> dict:
         raise SystemExit(f"{name}: hc-check gave another receipt the second time")
     proved, = [p for p in unit["proved"] if p["claim"] == CLAIM]
     program = json.loads((kept / "sierra.json").read_text())
+    changed = receipt["original_sierra_sha256"] != receipt["sierra_sha256"]
+    fresh = rewritten(json.loads((kept / "original.sierra.json").read_text()), program)
+    if fresh and not changed:
+        raise SystemExit(f"{name}: a function differs, but both programs are the same")
     found, places = reach(program), {}
     for at, what in receipt["places"]:
         places.setdefault(at, []).append(what)
@@ -110,10 +150,11 @@ def measure(args, name: str, old: Path) -> dict:
         key = f"{point['kind']} {point['name'] or point['selector']}"
         if key in entries:
             raise SystemExit(f"{name}: two entry points {key}")
-        entries[key] = {"open": len(open_), "types": Counter(what for at in open_ for what in places[at]),
+        entries[key] = {"changed": bool(fresh & inside), "open": len(open_), "types": Counter(what for at in open_ for what in places[at]),
                         "curve": "ec_state_add_mul" in operations, "squash": "felt252_dict_squash" in operations}
     print(name, seconds, alone, flush=True)
     return row | {"check_seconds": alone, "strength": proved["strength"], "premises": proved["premises"],
+                  "changed": changed, "original_sierra_sha256": receipt["original_sierra_sha256"],
                   "sierra_sha256": receipt["sierra_sha256"], "statements": unit["statements"], "open": len(places),
                   "entries": entries}
 
@@ -136,22 +177,29 @@ def counts(record: dict, examples: bool) -> Counter:
     return Counter(kind(entry) for row in rows for entry in row["entries"].values())
 
 
+def changes(record: dict, examples: bool) -> tuple[int, int]:
+    """The classes that the optimizer changed, and the entry points that can reach changed code."""
+    rows = [row for row in record["classes"].values() if row["example"] == examples and row["accepted"]]
+    return sum(row["changed"] for row in rows), sum(e["changed"] for row in rows for e in row["entries"].values())
+
+
 def table(record: dict) -> str:
-    lines = ["| Class | Entry points | With the claim | No open type | Reply | Length | Both | Other | "
-             "Other premises of the class | Seconds |", "| --- |" + " ---: |" * 7 + " --- | ---: |"]
+    lines = ["| Class | Entry points | With the claim | Changed code | No open type | Reply | Length | Both | Other | "
+             "Other premises of the class | Seconds |", "| --- |" + " ---: |" * 8 + " --- | ---: |"]
     for name, row in sorted(record["classes"].items(), key=lambda item: (item[1]["example"], item[0])):
         if not row["accepted"]:
             lines.append(f"| {name} | refused: {row['reason']} |")
             continue
         found = Counter(kind(entry) for entry in row["entries"].values())
         extra = [f"`{p}`" for p in row["premises"] if p in ("range_bounds", "curve_points", "dictionary_refund")]
-        cells = [name, len(row["entries"]), len(row["entries"]), *(found[k] for k in KINDS), ", ".join(extra) or "-",
+        code = sum(entry["changed"] for entry in row["entries"].values()) if row["changed"] else "same class"
+        cells = [name, len(row["entries"]), len(row["entries"]), code, *(found[k] for k in KINDS), ", ".join(extra) or "-",
                  f"{row['check_seconds']:.0f}" if row["check_seconds"] >= 1 else "< 1"]
         lines.append("| " + " | ".join(map(str, cells)) + " |")
     for title, examples in (("**public**", False), ("**examples**", True)):
         found = counts(record, examples)
-        total = sum(found.values())
-        lines.append("| " + " | ".join(map(str, [title, total, total, *(found[k] for k in KINDS), "", ""])) + " |")
+        total, code = sum(found.values()), changes(record, examples)[1]
+        lines.append("| " + " | ".join(map(str, [title, total, total, code, *(found[k] for k in KINDS), "", ""])) + " |")
     return "\n".join(lines)
 
 

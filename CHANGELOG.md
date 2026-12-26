@@ -12,7 +12,7 @@ Nothing here is published yet.
   The claim `optimized-to-original` says: the same calls to Starknet and the same result, with at least as much gas left,
   up to where the original runs out of gas. It has [assumptions of its own](docs/assumptions.md#original). For each entry
   point the report counts the statements at which the claim assumes a type. [Measured](docs/spec/25-improvement.md#entry-points)
-  on public and example contracts.
+  on public and example contracts, which also shows where the optimizer changed nothing.
 - `hc certify` says where each assumption of a proof comes from: the operations, and in JSON the functions and lines. It
   says which ones the checker proves to be closed inside the program, and what each entry point can reach.
 - `hc run` runs a function of a certified program, of a Cairo file or of a Scarb library in the official Cairo VM. It
