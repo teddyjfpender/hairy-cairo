@@ -8,6 +8,7 @@
 -- > hc-opt rules
 -- > hc-opt offer RULE <sierra> [<casm>] [options]
 -- > hc-opt make  RULE <sierra> [<casm>] [--sites <json>] [options]
+-- > hc-opt known-calls <sierra> -o <sierra>
 --
 -- Options: @--plan <json file>@ (the plan of @hc-check plan-fold@ or @plan-product@),
 -- @--no-gas@ or @--allow-metered@ (Sierra rules), @--v1 <certificate>@ (o2 only: carries a
@@ -37,6 +38,7 @@ import qualified Data.Set as Set
 import qualified Data.Text as T
 import Data.Text.Encoding (encodeUtf8)
 import HairyCairo.Opt.Certificate (certificateJson)
+import HairyCairo.Opt.Known (Folded (..), knownCalls)
 import HairyCairo.Opt.Loop (EntryMode (..), LoopOutcome (..))
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Certificate (o2CertificateJson, remapV1)
@@ -365,6 +367,12 @@ compactMake i _ = do
 main :: IO ()
 main = getArgs >>= \case
   ["rules"] -> say (object [Key.fromString (ruleName r) .= ruleAbout r | r <- rules])
+  ["known-calls", sierra, "-o", out] -> do
+    program <- BS.readFile sierra >>= either (stop 2) pure . decodeProgram
+    (new, folds) <- either (stop 2) pure (knownCalls program)
+    BS.writeFile out (encodeProgram new)
+    let shown (Folded i (FunctionId f) (FunctionId g)) = object ["statement" .= i, "caller" .= f, "callee" .= g]
+    say (object ["format" .= String "hc-known-calls/v1", "calls" .= map shown folds])
   verb : name : rest | verb `elem` ["offer", "make"], Just r <- find name -> do
     (files, flags) <- either (stop 2) pure (split rest)
     let known = ["--sites", "--plan", "--v1", "--no-gas", "--allow-metered", "--allow-growth"]
@@ -399,7 +407,7 @@ main = getArgs >>= \case
       | otherwise = go rest (o : fs) os
 
 usage :: String
-usage = "usage: hc-opt rules | hc-opt (offer|make) RULE <sierra> [<casm>] [--sites <json>] [--plan <file>] [--no-gas|--allow-metered] [--v1 <file>] [--allow-growth]"
+usage = "usage: hc-opt rules | hc-opt known-calls <sierra> -o <sierra> | hc-opt (offer|make) RULE <sierra> [<casm>] [--sites <json>] [--plan <file>] [--no-gas|--allow-metered] [--v1 <file>] [--allow-growth]"
 
 stop :: Int -> String -> IO a
 stop n msg = hPutStrLn stderr ("hc-opt: " <> msg) >> exitWith (ExitFailure n)

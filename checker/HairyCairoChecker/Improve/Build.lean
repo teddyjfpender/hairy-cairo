@@ -256,6 +256,7 @@ private def fixed : Sv → Option Val
   | .word (.lit n) => some (.word n)
   | .cons a b => do return .cons (← fixed a) (← fixed b)
   | .nil => some .nil
+  | .variant i a => do return .variant i (← fixed a)
   | _ => none
 
 /-- What is known after two lines. Each value is a class. -/
@@ -333,6 +334,30 @@ private def lines (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
       if made.all (fun s => l'.env.any (·.2 == s)) && sameNeeds l.needs l'.needs then
         return (k, k', l.pc, l'.pc, landing n l.env l'.env)
     none
+
+/-- A call of the old program whose branches and results the known values decide, up to its return,
+against a few statements of the new program. Constants need no counterpart yet: both programs may
+use the same constant later. -/
+private def answers (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
+  let caps := n.facts.caps
+  let start : Line := ⟨n.src, n.old.vars n.names, []⟩
+  let mut w : Walk := ⟨start, []⟩
+  let mut k := 0
+  repeat
+    if k ≥ 512 then none
+    w ← w.step (known x.decl) x.old.listing caps
+    k := k + 1
+    if w.callers.isEmpty then break
+  let l := w.line
+  let made := l.env.filterMap fun v => match v.2 with
+    | .param _ => none
+    | s => if (fixed s).isSome || start.env.any (·.2 == s) then none else some s
+  let mut l' : Line := ⟨n.tgt, n.new.vars n.names, []⟩
+  for k' in [1:reach] do
+    l' ← l'.step (known x.decl) x.new.listing caps
+    if l'.pc != n.tgt && made.all (fun s => l'.env.any (·.2 == s)) && sameNeeds l.needs l'.needs then
+      return (k, k', l.pc, l'.pc, landing n l.env l'.env)
+  none
 
 /-- A move that computes nothing. -/
 private def light : Option Row → Bool
@@ -433,6 +458,10 @@ private def step (apart : Bool) (partner : Std.HashMap Nat Nat) (i : Nat) : M Un
   let opens : Option Row → Bool | some (.call ..) => true | _ => false
   -- Prefer moves that compute nothing, so that both sides meet at the same operations.
   if light x row then if ← moveOld then return
+  if opens row && !opens row' then
+    if let some (k, k', pc, pc', know) := answers x n then
+      settle (.line k k' (← arrive ⟨root, pc, pc', held, held'⟩ know))
+      return
   if light x row' then if ← moveNew then return
   let line : M Bool := do
     let some (k, k', pc, pc', know) := lines x n | return false

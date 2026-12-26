@@ -280,4 +280,39 @@ theorem add_back_other : back Rules.library 4 4 = false := by decide +kernel
 /-- `(a - b) + a` is not `a`. -/
 theorem add_back_wrong : back Rules.library 3 3 = false := by decide +kernel
 
+/-! ## A call on constants -/
+
+private def sums : Nat → Option Decl
+  | 0 => some (.known (.const (.word 3)))
+  | 1 => some (.known (.const (.word 4)))
+  | 2 => some (.known .mulClaim)
+  | 3 => some (.known .mulCheck)
+  | 4 => some (.known .isZero)
+  | 5 => some (.known (.const (.word 12)))
+  | 6 => some (.known (.const (.word 13)))
+  | 7 => some (.known (.const (.word 0)))
+  | 8 => some (.known .keep)
+  | _ => none
+
+/-- The old program calls a function that computes `3 * 4` and returns the low half of the product if the high half is zero,
+else the high half. Library `check` looks at the claim. The new program has the constant of library `value`. -/
+private def product (check value : Nat) : Bool :=
+  let ends (src tgt : Nat) (old new : Places) (tag : Tag) : Node :=
+    ⟨src, tgt, old, new, [], [], [], [], tag, [], [], 0, 0⟩
+  accepts [] sums { funcs := #[(0, [0])], rows := #[.call 2 [0] [0] [1, 2], .ret [1, 2],
+      .op 0 0 [] [(3, [1])], .op 1 0 [] [(4, [2])], .op 2 0 [1, 2] [(5, [3, 4, 5])], .op check 0 [0, 5] [(6, [6])],
+      .op 4 0 [3] [(7, []), (8, [7])], .ret [6, 4], .ret [6, 7]] }
+    { funcs := #[(0, [0])], rows := #[.op value 0 [] [(1, [2])], .ret [0, 2]] } .none .none #[] #[]
+    #[ends 0 0 (own [(0, 0)]) (own [(0, 0)]) (.line 6 1 1),
+      ends 1 1 (own [(1, 0), (2, 1)]) (own [(0, 0), (2, 1)]) .ret] 8 [0]
+
+/-- The product is 12. -/
+theorem call_known : product 3 5 = true := by decide +kernel
+/-- It is not 13. -/
+theorem call_wrong : product 3 6 = false := by decide +kernel
+/-- The other branch would give 0. -/
+theorem call_other_branch : product 3 7 = false := by decide +kernel
+/-- Without the check of its claim the call has no known result. -/
+theorem call_unchecked : product 8 5 = false := by decide +kernel
+
 end HairyCairoSpec.Improve.Controls

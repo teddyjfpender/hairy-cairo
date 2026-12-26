@@ -188,6 +188,72 @@ theorem Tm.tidy_eval : ∀ t : Tm, (t.tidy cap).eval ρ = t.eval ρ
 
 end Tidy
 
+/-- The value of a term without classes. -/
+def Tm.value : Tm → Option Nat
+  | .lit n => some n
+  | .add a b => do return (← a.value) + (← b.value)
+  | .sub a b => do return (← a.value) - (← b.value)
+  | .mul a b => do return (← a.value) * (← b.value)
+  | .div a b => do return (← a.value) / (← b.value)
+  | .mod a b => do return (← a.value) % (← b.value)
+  | .and a b => do return (← a.value) &&& (← b.value)
+  | .xor a b => do return (← a.value) ^^^ (← b.value)
+  | .or a b => do return (← a.value) ||| (← b.value)
+  | .limb .. | .raw _ => none
+
+theorem Tm.value_eval (ρ : Actuals) : ∀ {t : Tm} {n : Nat}, t.value = some n → t.eval ρ = n
+  | .lit _, _, h => by cases h; rfl
+  | .add a b, _, h | .sub a b, _, h | .mul a b, _, h | .div a b, _, h | .mod a b, _, h
+  | .and a b, _, h | .xor a b, _, h | .or a b, _, h => by
+    simp only [value, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨x, hx, y, hy, h⟩ := h
+    cases h; simp only [eval, value_eval ρ hx, value_eval ρ hy]
+  | .limb .., _, h | .raw _, _, h => by cases h
+
+/-- A value whose terms without classes are numbers. -/
+def Sv.compute : Sv → Sv
+  | .word t => match t.value with
+    | some n => .word (.lit n)
+    | none => .word t
+  | .cons x y => .cons x.compute y.compute
+  | .variant i x => .variant i x.compute
+  | s => s
+
+theorem Sv.compute_eval (ρ : Actuals) : ∀ s : Sv, s.compute.eval ρ = s.eval ρ
+  | .word t => by
+    simp only [compute]; split
+    · rename_i h; simp only [eval, Tm.eval, Tm.value_eval ρ h]
+    · rfl
+  | .cons x y => by simp only [compute, eval, compute_eval ρ x, compute_eval ρ y]
+  | .variant i x => by simp only [compute, eval, compute_eval ρ x]
+  | .param _ | .nil | .due .. => rfl
+
+theorem Sv.map_compute (ρ : Actuals) (xs : List Sv) :
+    (xs.map Sv.compute).map (·.eval ρ) = xs.map (·.eval ρ) := by
+  simp [Function.comp_def, compute_eval]
+
+/-- Whether `x < y`, if both are numbers or the bounds tell. -/
+def Tm.less (cap : Caps) (x y : Tm) : Option Bool :=
+  match y.value with
+  | none => none
+  | some n => match x.value with
+    | some m => some (m < n)
+    | none => if x.under cap n then some true else none
+
+theorem Tm.less_sound {ρ : Actuals} {cap : Caps} (h : cap.Hold ρ) {x y : Tm} {b : Bool}
+    (e : x.less cap y = some b) : b = decide (x.eval ρ < y.eval ρ) := by
+  unfold less at e
+  split at e
+  · cases e
+  · rename_i n hy
+    rw [value_eval ρ hy]
+    split at e
+    · rename_i m hx
+      rw [value_eval ρ hx]; cases e; rfl
+    · split at e
+      · rename_i u; cases e; exact (decide_eq_true (under_sound h u)).symm
+      · cases e
+
 /-! ## Operations -/
 
 /-- A type that a value has to have, or the program is stuck. -/
@@ -380,6 +446,35 @@ theorem Op.line_run {op : Op} {xs outs : List Sv} {n : List Need} (e : op.line c
 
 end Ops
 
+/-- The branch that an operation takes and its results, if the terms decide the branch. -/
+def Op.choice (cap : Caps) (op : Op) (xs : List Sv) : Option (Nat × List Sv) :=
+  match op.sym xs with
+  | some (.go b outs) => some (b, outs)
+  | some (.fork x y yes no) => (x.less cap y).map fun t => if t then yes else no
+  | _ => none
+
+theorem Op.choice_run {ρ : Actuals} {cap : Caps} (h : cap.Hold ρ) {op : Op} {xs outs : List Sv}
+    {b : Nat} (e : op.choice cap xs = some (b, outs)) :
+    op.run (xs.map (·.eval ρ)) = some (b, outs.map (·.eval ρ)) ∧
+      op.act = .pure (fun vs b outs => op.run vs = some (b, outs)) op.run id := by
+  unfold choice at e
+  split at e
+  · rename_i hs
+    cases e
+    exact ⟨Op.sym_run ρ hs, Op.sym_accept hs⟩
+  · rename_i x y yes no hs
+    obtain ⟨t, ht, e⟩ := Option.map_eq_some_iff.mp e
+    refine ⟨?_, Op.sym_accept hs⟩
+    rw [Op.sym_run ρ hs]
+    have := Tm.less_sound h ht
+    subst this
+    by_cases c : x.eval ρ < y.eval ρ
+    · simp only [c, decide_true, ite_true] at e
+      subst e; simp only [Out.eval, c, ite_true]
+    · simp only [c, decide_false, Bool.false_eq_true, ite_false] at e
+      subst e; simp only [Out.eval, c, ite_false]
+  · cases e
+
 /-- These operations leave the prover no choice. -/
 theorem Op.line_act {cap : Caps} {op : Op} {xs outs : List Sv} {n : List Need}
     (e : op.line cap xs = some (n, outs)) :
@@ -512,18 +607,67 @@ def Line.step (cap : Caps) (l : Line) : Option Line :=
           return ⟨to, env, ns ++ l.needs⟩
         else none
       | _ => none
+    | some .mulClaim, some [.word a, .word b] =>
+      match xs, p.rows[t]? with
+      | [h, o, g], some (.op _ _ [c, _] _) =>
+        if a.under cap wordBound ∧ b.under cap wordBound ∧ c ≠ h ∧ c ≠ o ∧ c ≠ g then do
+          let rc ← (l.env.drop args).find? c
+          let (to, env) ← settle ops p c g rc 1 t ((l.env.drop args).setAll [h, o, g]
+            [(Sv.word (.div (.mul a b) .bound)).compute, (Sv.word (.mod (.mul a b) .bound)).compute,
+              .due a b])
+          return ⟨to, env, l.needs⟩
+        else none
+      | _, _ => none
     | some op, some vs => do
       let (ns, outs) ← op.line cap vs
       if outs.length = xs.length then
-        return ⟨t, (l.env.drop args).setAll xs outs, ns ++ l.needs⟩
+        return ⟨t, (l.env.drop args).setAll xs (outs.map Sv.compute), ns ++ l.needs⟩
+      else none
+    | _, _ => none
+  | some (.op lib _ args brs) => match ops lib, l.env.get args with
+    | some op, some vs => do
+      let (b, outs) ← op.choice cap vs
+      let (t, xs) ← brs[b]?
+      if outs.length = xs.length then
+        return ⟨t, (l.env.drop args).setAll xs (outs.map Sv.compute), l.needs⟩
       else none
     | _, _ => none
   | _ => none
 
+/-- A caller that waits: where it goes on, its variables, and where the results go. -/
+abbrev Waiting := Nat × Vars × List Nat
+
+/-- A line inside the calls that it made. -/
+structure Walk where
+  /-- The running function. -/
+  line : Line
+  /-- Its callers since the start of the line, the last one first. -/
+  callers : List Waiting
+
+/-- One statement, a call or a return to a caller of the line. -/
+def Walk.step (cap : Caps) (l : Walk) : Option Walk :=
+  match p.rows[l.line.pc]? with
+  | some (.call entry ps args xs) => match l.line.env.get args with
+    | some vs => if vs.length = ps.length then
+        some ⟨⟨entry, .ofList ps vs, l.line.needs⟩, (l.line.pc + 1, l.line.env.drop args, xs) :: l.callers⟩
+      else none
+    | none => none
+  | some (.ret args) => match l.line.env.get args, l.callers with
+    | some vs, (pc, saved, xs) :: k => if vs.length = xs.length then
+        some ⟨⟨pc, saved.setAll xs vs, l.line.needs⟩, k⟩ else none
+    | _, _ => none
+  | _ => (l.line.step ops p cap).map (⟨·, l.callers⟩)
+
 /-- `n` statements. -/
-def Line.run (cap : Caps) : Nat → Line → Option Line
+def Walk.run (cap : Caps) : Nat → Walk → Option Walk
   | 0, l => some l
-  | n + 1, l => (l.step ops p cap).bind (Line.run cap n)
+  | n + 1, l => (l.step ops p cap).bind (Walk.run cap n)
+
+/-- `n` statements of one function, and of the functions that it calls and that have returned. -/
+def Line.run (cap : Caps) (n : Nat) (l : Line) : Option Line :=
+  match Walk.run ops p cap n ⟨l, []⟩ with
+  | some ⟨l, []⟩ => some l
+  | _ => none
 
 /-! ## Soundness -/
 
@@ -778,9 +922,15 @@ theorem Line.step_needs {cap : Caps} {l l' : Line} (h : l.step ops p cap = some 
   · obtain ⟨_, _, _, _, _, _, h⟩ := h
     cases h; exact fun d => List.mem_append_right _
   · obtain ⟨_, _, _, _, h⟩ := h; cases h
+  · obtain ⟨_, _, _, _, h⟩ := h
+    cases h; exact fun _ => id
   · obtain ⟨_, _, h⟩ := h
     split at h
     · cases h; exact fun d => List.mem_append_right _
+    · cases h
+  · obtain ⟨_, _, _, _, h⟩ := h
+    split at h
+    · cases h; exact fun _ => id
     · cases h
 
 /-- What one statement does: it is stuck if a new need is not met, else it goes where it says. -/
@@ -921,7 +1071,85 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
             | call row' | ret row' | skip row' => cases row.symm.trans row'
         · cases h
       · cases h
-    · rename_i op vs _ hop get
+    · -- a product claim and its check
+      rename_i a b hop get
+      split at h
+      · rename_i hh o g lib' site' c g' brs' row'
+        split at h
+        · rename_i cond
+          obtain ⟨ua, ub, ch, co, cg⟩ := cond
+          simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+          obtain ⟨rc, hrc, ⟨to, env⟩, hs, h⟩ := h
+          cases h
+          have la := Tm.under_sound hc ua
+          have lb := Tm.under_sound hc ub
+          have get' := rep.get get
+          simp only [List.map_cons, List.map_nil, Sv.eval] at get'
+          refine ⟨stay, ?_⟩
+          rw [ite_eq_left met]
+          have base := (rep.drop args).set [hh, o, g]
+            [(Sv.word (.div (.mul a b) .bound)).compute, (Sv.word (.mod (.mul a b) .bound)).compute,
+              .due a b]
+          simp only [List.map_cons, List.map_nil, Sv.compute_eval, Sv.eval, Tm.eval] at base
+          have fc (x y z : Val) : ((e.drop args).setAll [hh, o, g] [x, y, z]).find? c = some (rc.eval ρ) := by
+            rw [find_setAll_not (by simp [ch, co, cg])]; exact rep.drop args c rc hrc
+          have fg (x y z : Val) : ((e.drop args).setAll [hh, o, g] [x, y, z]).find? g = some z := by
+            simp [Refine.Env.setAll, Refine.Env.find?_set]
+          have good : a.eval ρ * b.eval ρ = a.eval ρ * b.eval ρ / wordBound * wordBound +
+              a.eval ρ * b.eval ρ % wordBound ∧ a.eval ρ * b.eval ρ % wordBound < wordBound :=
+            ⟨(Nat.div_add_mod' _ _).symm, Nat.mod_lt _ (by decide)⟩
+          have right {hi lo : Nat} (cl : a.eval ρ * b.eval ρ = hi * wordBound + lo ∧ lo < wordBound) :
+              Rep ρ ((l.env.drop args).setAll [hh, o, g]
+                [(Sv.word (.div (.mul a b) .bound)).compute, (Sv.word (.mod (.mul a b) .bound)).compute,
+                  .due a b])
+                ((e.drop args).setAll [hh, o, g] [.word hi, .word lo, .due (a.eval ρ) (b.eval ρ) hi lo]) := by
+            have : hi = a.eval ρ * b.eval ρ / wordBound ∧ lo = a.eval ρ * b.eval ρ % wordBound := by
+              generalize a.eval ρ * b.eval ρ = z at cl ⊢; unfold wordBound at *; omega
+            rw [this.1, this.2]; exact base
+          have ends {hi lo : Nat} := settle_sound (m := m) (host := host) (price := price)
+            (decode := decode) (live := live) (E := E) known (a := c) (g := g) (rc := rc) cg
+            (x := a.eval ρ) (y := b.eval ρ) (hi := hi) (lo := lo) (k := k) (w := w) hs
+            (fc _ _ _) (fg (.word hi) (.word lo) _) right
+          have first (hon : m.honest = true) : (values M decode m host price p).step ⟨l.pc, e, k, w⟩ []
+              ⟨t, (e.drop args).setAll [hh, o, g] [.word (a.eval ρ * b.eval ρ / wordBound),
+                .word (a.eval ρ * b.eval ρ % wordBound), .due (a.eval ρ) (b.eval ρ)
+                  (a.eval ρ * b.eval ρ / wordBound) (a.eval ρ * b.eval ρ % wordBound)], k, w⟩ := by
+            refine .op (b := 0) row (known _ _ hop) get' (.pure ?_) rfl rfl
+            rw [ite_eq_left hon]
+            exact ite_eq_left ⟨la, lb⟩
+          have any (es u) (st : (values M decode m host price p).step ⟨l.pc, e, k, w⟩ es u) :
+              es = [] ∧ ∃ hi lo, u = ⟨t, (e.drop args).setAll [hh, o, g]
+                  [.word hi, .word lo, .due (a.eval ρ) (b.eval ρ) hi lo], k, w⟩ ∧
+                (m.honest = true → a.eval ρ * b.eval ρ = hi * wordBound + lo ∧ lo < wordBound) := by
+            cases st with
+            | op row' hact get2 does br len =>
+              cases Option.some.inj (row.symm.trans row')
+              cases Option.some.inj ((known _ _ hop).symm.trans hact)
+              cases Option.some.inj (get'.symm.trans get2)
+              cases does with
+              | pure hh =>
+                split at hh
+                · simp only [Op.run, la, lb, and_self, ite_true] at hh
+                  cases hh; cases br
+                  exact ⟨rfl, _, _, rfl, fun _ => good⟩
+                · rename_i dis
+                  simp only [Op.accept] at hh
+                  obtain ⟨_, _, x, y, eq, _, _, rfl, rfl⟩ := hh
+                  cases eq; cases br
+                  exact ⟨rfl, _, _, rfl, fun hon => absurd hon dis⟩
+            | call row' | ret row' | skip row' => cases row.symm.trans row'
+          constructor
+          · intro next
+            refine .move (stay) (fun hl => ⟨_, _, first (honest hl)⟩) (fun _ _ st => (any _ _ st).1) ?_
+            intro _ _ st
+            obtain ⟨_, hi, lo, rfl, claim⟩ := any _ _ st
+            exact ends.1 (fun hl => claim (honest hl)) next
+          · intro hon
+            obtain ⟨n, e', r', run⟩ := ends.2 good
+            exact ⟨n + 1, e', r', by simpa using Lts.Steps.cons (first hon) run⟩
+        · cases h
+      · cases h
+    · rename_i op vs _ _ hop get
       simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
       obtain ⟨⟨ns, outs⟩, hl, h⟩ := h
       split at h
@@ -939,7 +1167,8 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
         · rename_i ok
           rw [ite_eq_left ok] at ran
           have one := go _ _ _ _ ran rfl (by simpa using width)
-          have next' := (rep.drop args).set xs outs
+          have next' := (rep.drop args).set xs (outs.map Sv.compute)
+          rw [Sv.map_compute] at next'
           refine ⟨fun next => .one one (fun e u a => ?_) (next _ next'), fun _ => ⟨1, _, next', .one one⟩⟩
           obtain ⟨_, _, _, _, r1, r2, h, h'⟩ := only _ _ a
           cases ran.symm.trans r1; cases r2; exact ⟨h, h'⟩
@@ -950,58 +1179,201 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
           cases ran.symm.trans r1
       · cases h
     · cases h
+  · -- an operation whose branch the terms decide
+    rename_i lib site args brs _ row
+    split at h
+    · rename_i op vs hop get
+      simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+      obtain ⟨⟨b, outs⟩, hl, ⟨t, xs⟩, br, h⟩ := h
+      split at h
+      · rename_i width
+        cases h
+        obtain ⟨ran, act⟩ := Op.choice_run hc hl
+        obtain ⟨go, only⟩ := op_moves (decode := decode) (m := m) (host := host) (price := price) (k := k)
+          (w := w) row (known _ _ hop) act (rep.get get)
+        refine ⟨fun o fin => (by obtain ⟨_, _, no, _⟩ := fin; cases row.symm.trans no), ?_⟩
+        rw [ite_eq_left met]
+        have one := go _ _ _ _ ran br (by simpa using width)
+        have next' := (rep.drop args).set xs (outs.map Sv.compute)
+        rw [Sv.map_compute] at next'
+        refine ⟨fun next => .one one (fun e u a => ?_) (next _ next'), fun _ => ⟨1, _, next', .one one⟩⟩
+        obtain ⟨_, _, _, _, r1, r2, h, h'⟩ := only _ _ a
+        cases ran.symm.trans r1; cases br.symm.trans r2; exact ⟨h, h'⟩
+      · cases h
+    · cases h
   · cases h
 
-/-- **A straight line does what its terms say.** -/
+/-- The waiting activations have the values that the terms say. -/
+def Stand (ρ : Actuals) : List Waiting → List (Frame Val) → Prop
+  | [], [] => True
+  | a :: as, f :: fs => (f.pc = a.1 ∧ f.results = a.2.2 ∧ Rep ρ a.2.1 f.saved) ∧ Stand ρ as fs
+  | _, _ => False
+
+theorem Rep.ofList {ρ : Actuals} (ps : List Nat) (as : List Sv) :
+    Rep ρ (.ofList ps as) (.ofList ps (as.map (·.eval ρ))) :=
+  Rep.set (env := []) (e := []) nofun ps as
+
+theorem Walk.step_needs {cap : Caps} {l l' : Walk} (h : l.step ops p cap = some l') :
+    ∀ d ∈ l.line.needs, d ∈ l'.line.needs := by
+  unfold step at h
+  split at h
+  · split at h
+    · split at h
+      · cases h; exact fun _ => id
+      · cases h
+    · cases h
+  · split at h
+    · split at h
+      · cases h; exact fun _ => id
+      · cases h
+    · cases h
+  · obtain ⟨_, hl, rfl⟩ := Option.map_eq_some_iff.mp h
+    exact Line.step_needs hl
+
+/-- What one statement of a walk does. -/
+theorem Walk.step_sound (known : ∀ lib op, ops lib = some op → M lib = some op.act) {ρ : Actuals}
+    {cap : Caps} (hc : cap.Hold ρ) {l l' : Walk} (h : l.step ops p cap = some l')
+    {e : Refine.Env Val} (rep : Rep ρ l.line.env e) (met : ∀ d ∈ l.line.needs, d.met ρ = true)
+    {fs k : List (Frame Val)} (stand : Stand ρ l.callers fs) {w : Wallet}
+    (honest : live = true → m.honest = true) :
+    (∀ o, ¬ (values M decode m host price p).final ⟨l.line.pc, e, fs ++ k, w⟩ o) ∧
+    if ∀ d ∈ l'.line.needs, d.met ρ = true then
+      ((∀ e' fs', Rep ρ l'.line.env e' → Stand ρ l'.callers fs' →
+          Span (values M decode m host price p) live E ⟨l'.line.pc, e', fs' ++ k, w⟩) →
+        Span (values M decode m host price p) live E ⟨l.line.pc, e, fs ++ k, w⟩) ∧
+      (m.honest = true → ∃ n e' fs', Rep ρ l'.line.env e' ∧ Stand ρ l'.callers fs' ∧
+        (values M decode m host price p).Steps n ⟨l.line.pc, e, fs ++ k, w⟩ []
+          ⟨l'.line.pc, e', fs' ++ k, w⟩)
+    else ∀ es t, ¬ (values M decode m host price p).step ⟨l.line.pc, e, fs ++ k, w⟩ es t := by
+  unfold step at h
+  split at h
+  · -- a call
+    rename_i entry ps args xs row
+    split at h
+    · rename_i vs get
+      split at h
+      · rename_i len
+        cases h
+        have get' := rep.get get
+        refine ⟨fun o fin => (by obtain ⟨_, _, no, _⟩ := fin; cases row.symm.trans no), ?_⟩
+        rw [ite_eq_left met]
+        have one : (values M decode m host price p).step ⟨l.line.pc, e, fs ++ k, w⟩ []
+            ⟨entry, .ofList ps (vs.map (·.eval ρ)), ⟨l.line.pc + 1, e.drop args, xs⟩ :: (fs ++ k), w⟩ :=
+          .call row get' (by simpa using len)
+        have st : Stand ρ ((l.line.pc + 1, l.line.env.drop args, xs) :: l.callers)
+            (⟨l.line.pc + 1, e.drop args, xs⟩ :: fs) := ⟨⟨rfl, rfl, rep.drop args⟩, stand⟩
+        refine ⟨fun next => .one one (fun e u a => ?_) (next _ _ (.ofList ps vs) st),
+          fun _ => ⟨1, _, _, .ofList ps vs, st, .one one⟩⟩
+        cases a with
+        | call row' get2 _ =>
+          cases Option.some.inj (row.symm.trans row')
+          cases Option.some.inj (get'.symm.trans get2)
+          exact ⟨rfl, rfl⟩
+        | op row' | ret row' | skip row' => cases row.symm.trans row'
+      · cases h
+    · cases h
+  · -- a return
+    rename_i args row
+    split at h
+    · rename_i vs pc saved xs as get eq
+      split at h
+      · rename_i len
+        cases h
+        rw [eq] at stand
+        cases fs with
+        | nil => exact stand.elim
+        | cons f fs =>
+          obtain ⟨⟨rfl, rfl, rf⟩, stand⟩ := stand
+          have get' := rep.get get
+          refine ⟨fun o fin => (by obtain ⟨_, _, _, _, no, _⟩ := fin; cases no), ?_⟩
+          rw [ite_eq_left met]
+          have one : (values M decode m host price p).step ⟨l.line.pc, e, (f :: fs) ++ k, w⟩ []
+              ⟨f.pc, f.saved.setAll f.results (vs.map (·.eval ρ)), fs ++ k, w⟩ :=
+            .ret row get' rfl (by simpa using len)
+          refine ⟨fun next => .one one (fun e u a => ?_) (next _ _ (rf.set _ _) stand),
+            fun _ => ⟨1, _, _, rf.set _ _, stand, .one one⟩⟩
+          cases a with
+          | ret row' get2 top _ =>
+            cases Option.some.inj (row.symm.trans row')
+            cases Option.some.inj (get'.symm.trans get2)
+            cases top
+            exact ⟨rfl, rfl⟩
+          | op row' | call row' | skip row' => cases row.symm.trans row'
+      · cases h
+    · cases h
+  · obtain ⟨l1, hl, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨stay, this⟩ := Line.step_sound (m := m) (host := host) (price := price)
+      (decode := decode) (live := live) (E := E) known hc hl rep met (k := fs ++ k) (w := w) honest
+    refine ⟨stay, ?_⟩
+    split at this
+    · rename_i ok
+      rw [ite_eq_left ok]
+      refine ⟨fun next => this.1 fun e' r => next e' fs r stand, fun hon => ?_⟩
+      obtain ⟨n, e', r, run⟩ := this.2 hon
+      exact ⟨n, e', fs, r, stand, run⟩
+    · rename_i bad
+      rw [ite_eq_right bad]; exact this
+
+/-- **A straight line does what its terms say**, also through calls that return and branches that
+the terms decide. -/
 theorem Line.crosses (known : ∀ lib op, ops lib = some op → M lib = some op.act) {ρ : Actuals}
     {cap : Caps} (hc : cap.Hold ρ) {n pc : Nat} {env : Vars} {l : Line}
     (h : Line.run ops p cap n ⟨pc, env, []⟩ = some l) (ne : pc ≠ l.pc) {e : Refine.Env Val}
     (rep : Rep ρ env e) :
     Crosses M decode p pc e (decide (∀ d ∈ l.needs, d.met ρ = true)) l.pc (Rep ρ l.env) := by
-  have main : ∀ (n : Nat) (s : Line), Line.run ops p cap n s = some l →
-      (∀ d ∈ s.needs, d.met ρ = true) → ∀ e, Rep ρ s.env e →
+  have h : Walk.run ops p cap n ⟨⟨pc, env, []⟩, []⟩ = some ⟨l, []⟩ := by
+    unfold Line.run at h
+    split at h
+    · cases h; assumption
+    · cases h
+  have main : ∀ (n : Nat) (s : Walk), Walk.run ops p cap n s = some ⟨l, []⟩ →
+      (∀ d ∈ s.line.needs, d.met ρ = true) → ∀ e fs, Rep ρ s.line.env e → Stand ρ s.callers fs →
       ∀ (m : Mode) (host : EndToEnd.Env Request Reply) (price : Nat → Nat) (k : List (Frame Val))
         (w : Wallet), Span (values M decode m host price p)
           (m.honest && decide (∀ d ∈ l.needs, d.met ρ = true))
           (fun t => decide (∀ d ∈ l.needs, d.met ρ = true) = true ∧ t.pc = l.pc ∧ t.stack = k ∧
-            t.wallet = w ∧ Rep ρ l.env t.env) ⟨s.pc, e, k, w⟩ ∧
+            t.wallet = w ∧ Rep ρ l.env t.env) ⟨s.line.pc, e, fs ++ k, w⟩ ∧
         (decide (∀ d ∈ l.needs, d.met ρ = true) = false → m.honest = true → ∃ n t,
-          (values M decode m host price p).Steps n ⟨s.pc, e, k, w⟩ [] t ∧
+          (values M decode m host price p).Steps n ⟨s.line.pc, e, fs ++ k, w⟩ [] t ∧
             (values M decode m host price p).Stuck t) := by
     intro n
     induction n with
     | zero =>
-      intro s h met e rep m host price k w
+      intro s h met e fs rep stand m host price k w
       cases h
-      exact ⟨.here ⟨by simpa using met, rfl, rfl, rfl, rep⟩, fun no => (of_decide_eq_false no met).elim⟩
+      cases fs with
+      | cons => exact stand.elim
+      | nil =>
+        exact ⟨.here ⟨by simpa using met, rfl, rfl, rfl, rep⟩, fun no => (of_decide_eq_false no met).elim⟩
     | succ n ih =>
-      intro s h met e rep m host price k w
+      intro s h met e fs rep stand m host price k w
       obtain ⟨s1, h1, h2⟩ := Option.bind_eq_some_iff.mp h
-      have sub : ∀ (n : Nat) (a : Line), Line.run ops p cap n a = some l → ∀ d ∈ a.needs, d ∈ l.needs := by
+      have sub : ∀ (n : Nat) (a : Walk), Walk.run ops p cap n a = some ⟨l, []⟩ →
+          ∀ d ∈ a.line.needs, d ∈ l.needs := by
         intro n
         induction n with
         | zero => intro a h d; cases h; exact id
         | succ n ih =>
           intro a h d md
           obtain ⟨b, hb, h⟩ := Option.bind_eq_some_iff.mp h
-          exact ih b h d (Line.step_needs hb d md)
-      obtain ⟨stay, this⟩ := Line.step_sound (m := m) (host := host) (price := price)
+          exact ih b h d (Walk.step_needs hb d md)
+      obtain ⟨stay, this⟩ := Walk.step_sound (m := m) (host := host) (price := price)
         (decode := decode) (live := m.honest && decide (∀ d ∈ l.needs, d.met ρ = true))
         (E := fun t => decide (∀ d ∈ l.needs, d.met ρ = true) = true ∧ t.pc = l.pc ∧ t.stack = k ∧
-            t.wallet = w ∧ Rep ρ l.env t.env) known hc h1 rep met (k := k) (w := w)
+            t.wallet = w ∧ Rep ρ l.env t.env) known hc h1 rep met (k := k) stand (w := w)
         (fun h => (Bool.and_eq_true_iff.mp h).1)
       split at this
       · rename_i met1
-        refine ⟨this.1 fun e' r => (ih s1 h2 met1 e' r m host price k w).1, fun no hon => ?_⟩
-        obtain ⟨n1, e', r, run⟩ := this.2 hon
-        obtain ⟨n2, t, run', bad⟩ := (ih s1 h2 met1 e' r m host price k w).2 no hon
+        refine ⟨this.1 fun e' fs' r st => (ih s1 h2 met1 e' fs' r st m host price k w).1, fun no hon => ?_⟩
+        obtain ⟨n1, e', fs', r, st, run⟩ := this.2 hon
+        obtain ⟨n2, t, run', bad⟩ := (ih s1 h2 met1 e' fs' r st m host price k w).2 no hon
         exact ⟨n1 + n2, t, by simpa using run.trans run', bad⟩
       · rename_i bad
         have no : decide (∀ d ∈ l.needs, d.met ρ = true) = false :=
           decide_eq_false fun f => bad fun d md => f d (sub _ _ h2 d md)
         exact ⟨.move stay (by simp [no]) (fun _ _ a => (this _ _ a).elim) fun _ _ a => (this _ _ a).elim,
           fun _ _ => ⟨0, _, .refl _, stay, this⟩⟩
-  have all := main n ⟨pc, env, []⟩ h nofun e rep
+  have all := main n ⟨⟨pc, env, []⟩, []⟩ h nofun e [] rep trivial
   exact ⟨ne, fun m host price k w => (all m host price k w).1,
     fun no m host price k w => (all m host price k w).2 no⟩
 

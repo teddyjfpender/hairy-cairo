@@ -21,6 +21,7 @@ library
     HairyCairo.Opt.Cost
     HairyCairo.Opt.Rules
     HairyCairo.Opt.Source
+    HairyCairo.Opt.Known
     HairyCairo.Opt.Loop
     HairyCairo.Opt.O2.Algebra
     HairyCairo.Opt.O2.Casm
