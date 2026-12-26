@@ -186,12 +186,14 @@ exec {shlex.quote(str(args.check))} "$@"
             require(answer["reason"] and code in (None, answer["code"]), f"{more}: {answer}")
 
         # A source that the front end refuses or does not support is no verdict about the bundle.
+        # The file has to exist, because hc looks for a wrong path before it starts the front end.
         (work / "program.cairo").write_text("fn main() {}\n")
         for code, status, result in ((1, 2, "error"), (3, 3, "unknown")):
             front = proxy(work / f"front{code}", f"sys.exit({code})\n")
             told = [args.hc, "verify", "--json", good, "--against", work / "program.cairo", "--no-gas"]
             answer = json.loads(run(*told, env=offline | {"HC_HS": str(front)}, status=status).stdout)
             require((answer["result"], answer["exit_code"]) == (result, status), str(answer))
+            require("opening " not in answer["reason"], f"the front end did not run: {answer}")
             count += 1
 
         # A file that the manifest does not list, and a bundle that is not there.
