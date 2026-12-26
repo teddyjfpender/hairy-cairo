@@ -63,6 +63,7 @@ Use canonical unsigned decimal strings for addresses, amounts, keys, field words
 * Each cell is a pair of key and value. The first binding for each key is visible, and missing keys read zero. Earlier bindings, unrelated cells and the prior event log are retained. Each event is a pair of arrays of keys and data. Values and event words are canonical felts.
 * A `transfer_from` adds `amount`, a u128. The visible spender must be an address, and both balances and the grant must be u128. Require at least 145500 gas and a step limit of 176 for this construction.
 * A `constructor` adds `spender`, `payer` and `grant` in place of `amount`. The spender is an address. Payer and grant are u128. Allow at least 52620 gas and 73 steps. Only those three storage keys are written. A nonempty prior recipient balance is preserved.
+* A `balances` query uses only the common fields. Supply the same typed storage as for `transfer_from`, at least 53920 gas and a step limit of 70. Its three output words are payer, recipient and grant.
 * Each case binds its exact file bytes via `input_sha256`. The case exposes the full ordered `attempted` journal and all three snapshots, `before`, `tentative` and `after`. A parent can still roll back a successful child. The visible result here is at the local call boundary.
 
 ## What Lean proves
@@ -71,15 +72,16 @@ Use canonical unsigned decimal strings for addresses, amounts, keys, field words
 
 The [constructor law](MeteredPaymentConstructor.lean) quantifies over every accepted execution with three input felts. Success entails a valid 251-bit address, two u128 inputs, exactly the three designated writes and an empty payload. The [balances law](MeteredPaymentBalances.lean) proves state preservation even on failure. Every successful read returns the latest payer, recipient and grant in exactly that order. Both laws bind the statements to the same class through [the entry reader](MeteredPaymentEntryFacts.lean), including the immutable multiplier in the address split. Inspect `entry_laws` for the theorem names and selectors.
 
-[Funded progress](MeteredPaymentProgress.lean) constructs an explicit, independently checked witness from the class and public inputs for every supported constructor and transfer. The static reader checks [the program and all six trajectories](MeteredPaymentFrame.lean). [The CPU proof](MeteredPaymentCPU.lean) instantiates dynamic operands with [field equations](MeteredPaymentCalculation.lean). The same store must pass [public IO](MeteredPaymentIO.lean), [range checks](MeteredPaymentRange.lean), [site alignment](MeteredPaymentVisits.lean) and [host packet checks](MeteredPaymentRecords.lean). No successful trace is a hypothesis of this construction.
+[Funded progress](MeteredPaymentProgress.lean) constructs an explicit, independently checked witness from the class and public inputs for all three entries within their stated domains. The static reader checks [the program and all seven trajectories](MeteredPaymentFrame.lean). [The CPU proof](MeteredPaymentCPU.lean) instantiates dynamic operands with [field equations](MeteredPaymentCalculation.lean). The same store must pass [public IO](MeteredPaymentIO.lean), [range checks](MeteredPaymentRange.lean), [site alignment](MeteredPaymentVisits.lean) and [host packet checks](MeteredPaymentRecords.lean). No successful trace is a hypothesis of this construction.
 
 | Constructed path | CPU steps | Requests | Net gas spent |
 | --- | ---: | ---: | ---: |
 | Constructor | 73 | 3 | 52620 |
+| Balances | 70 | 3 | 52300 |
 | Transfer succeeds | 176 | 9 | 145490 |
 | Wrong spender | 70 | 2 | 114500 |
 | Payer underflows | 105 | 4 | 67470 |
 | Recipient overflows | 128 | 6 | 134500 |
 | Allowance too small | 163 | 8 | 140500 |
 
-The transfer profile uses a uniform minimum budget of 145500. A successful call receives 10 back. Costs refer to the testing runner. The proof says an accepted witness **exists** at the stated input bounds. It does not establish uniqueness of all possible executions, behavior below these bounds, universal progress for the other entry, source-level compiler correctness, deployment identity or transaction-level fees and nonces. File hashing, projection generation, the pinned oracle, the Lean toolchain and the JSON driver remain part of the consumer's trust boundary. Only the named Lean theorems and their audited assumptions carry proof status.
+The transfer profile uses a uniform minimum budget of 145500. A successful call receives 10 back. Costs refer to the testing runner. The proof says an accepted witness **exists** at the stated input bounds. It does not establish uniqueness of all possible executions, behavior below these bounds, source-level compiler correctness, deployment identity or transaction-level fees and nonces. File hashing, projection generation, the pinned oracle, the Lean toolchain and the JSON driver remain part of the consumer's trust boundary. Only the named Lean theorems and their audited assumptions carry proof status.

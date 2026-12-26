@@ -17,11 +17,11 @@ def Path.ctx (p : Path) (x : Data) : Context := ⟨x.caller,x.address,p.entry.se
 
 def request (p : Path) (cls : Class) (s : World) (x : Data) (limit : Nat) : Request :=
   let args := if p = .init then #[Felt.ofNat x.spender,Felt.ofNat x.payer,Felt.ofNat x.grant]
-    else #[Felt.ofNat x.amount]
+    else if p = .balances then #[] else #[Felt.ofNat x.amount]
   ⟨.cairoTesting222,cls,p.entry.kind,p.ctx x,args,x.budget,s,limit⟩
 
 def Path.count : Path → Nat
-  | .init => 3
+  | .init | .balances => 3
   | .wrong => 2
   | .funds => 4
   | .overflow => 6
@@ -33,6 +33,9 @@ def Path.ops (p : Path) (x : Data) : List Op :=
   if p = .init then
     [.write (gas 37620) layout.spender x.spender,.write (gas 42620) layout.payer x.payer,
      .write (gas 47620) layout.grant x.grant]
+  else if p = .balances then
+    [.read (gas 38920) layout.payer x.payer,.read (gas 43920) layout.recipient x.recipient,
+      .read (gas 48920) layout.grant x.grant]
   else
     ([.info (gas 108500) x.caller x.address transfer.selector,
       .read (gas 109500) layout.spender x.spender,.read (gas 114500) layout.grant x.grant,
@@ -51,13 +54,13 @@ def Path.after (s : World) (x : Data) : Path → World
   | _ => s
 
 def receipt (p : Path) (s : World) (x : Data) : Receipt :=
-  ⟨⟨!p.error.isEmpty,p.error⟩,x.budget-p.cost,p.ops x,p.after s x,p.steps,[p.used]⟩
+  ⟨⟨!p.error.isEmpty,p.returned x⟩,x.budget-p.cost,p.ops x,p.after s x,p.steps,[p.used]⟩
 
 def witness (p : Path) (cls : Class) (s : World) (x : Data) (limit : Nat) : Witness :=
   let q := request p cls s x limit
   let raw : Fixture := ⟨⟨"starknet",by decide⟩,#[Port.rc.name],.base,⟨0,0⟩,image cls,
     initial p.entry,p.rows.toArray,cells p cls x,inputs q p.entry,#[],.executed⟩
-  let w : Witness := ⟨raw,⟨p.start,0⟩,⟨p.start,p.error.length⟩⟩
+  let w : Witness := ⟨raw,⟨p.start,0⟩,⟨p.start,(p.returned x).length⟩⟩
   {w with fixture := {raw with publicOutput := outputs p.entry (receipt p s x) w}}
 
 /-- Exact pre-state cells exposed to the body. The constructor never reads. -/
@@ -75,7 +78,7 @@ theorem closed {p : Path} {s : World} {x : Data} (reads : Loaded p s x) :
     simp [World.get,List.lookup,separate,← recipient]
   cases p <;>
     simp [close,Path.ops,Path.count,List.take,replay,receipt,settle,Path.error,
-      Path.after,spender,grant,payer,later]
+      Path.after,spender,grant,payer,recipient,later]
 
 theorem stop (p : Path) (s : World) (x : Data) : (receipt p s x).stop = p.stop :=
   by cases p <;> rfl

@@ -1,7 +1,7 @@
 """Prove the pinned Payment transfer law on every accepted VM witness.
 
 The static proof runs without private cells or traces. A constructive proof
-covers sufficiently funded typed transfers and constructor calls. A separate
+covers sufficiently funded typed Payment calls. A separate
 replay exercises accepted histories. See tools/MeteredPayment.md for scope.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ PROGRESS = tuple("MeteredPayment" + name for name in (
     "Values", "Calculation", "Step", "CPU", "Routes", "Template", "Memory", "Range",
     "Receipt", "IO", "Reply", "Records", "Visits", "Frame", "Progress", "Case",
     "EntryFacts", "Constructor", "Balances"))
-FUNDED = ("constructor_progress", "transfer_progress")
+FUNDED = ("constructor_progress", "transfer_progress", "getter_progress")
 OTHER_LAWS = ("constructor_all", "balances_all")
 THEOREMS = ("success", "monitor", "denied", "all_witnesses", "paired", "successive")
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
@@ -81,8 +81,10 @@ def payment_case(raw):
     require(type(data) is dict, "expected a payment case object")
     common = {"entry", "caller", "address", "budget", "step_limit", "cells", "events"}
     entry = data.get("entry")
-    require(entry in ("constructor", "transfer_from"), "expected constructor or transfer_from")
-    names = ("spender", "payer", "grant") if entry == "constructor" else ("amount",)
+    domains = {"constructor": (("spender", "payer", "grant"), 52620, 73),
+               "transfer_from": (("amount",), 145500, 176), "balances": ((), 53920, 70)}
+    require(type(entry) is str and entry in domains, "expected constructor, transfer_from or balances")
+    names, minimum, steps = domains[entry]
     require(set(data) == common | set(names), "unexpected or missing payment case fields")
 
     def natural(s, label, bound):
@@ -93,7 +95,6 @@ def payment_case(raw):
     for name in ("caller", "address", *names):
         bits = 251 if name in ("caller", "address", "spender") else 128
         natural(data[name], name, 2**bits)
-    minimum, steps = (52620, 73) if entry == "constructor" else (145500, 176)
     require(natural(data["budget"], "budget", 2**64) >= minimum, "outside funded gas profile")
     require(type(data["step_limit"]) is int and data["step_limit"] >= steps,
             "unsupported payment step limit")
@@ -168,9 +169,15 @@ def prove(args, lean, env, work):
         same(checked["selector"], plan["calls"][1]["selector"], "incorrect selected entry")
         same(checked["rejected_mutations"], 5 if projected["controls"] else 0, "missing control")
         same(checked["funded"], True, "missing funded progress")
+        same(checked["getter"], plan["calls"][2]["selector"], "incorrect balances entry")
+        same([p["name"] for p in checked["paths"]],
+             ["constructor", "success", "wrong_spender", "insufficient_balance", "overflow",
+              "allowance", "balances"], "missing funded path")
+        same(checked["paths"][-1], {"name": "balances", "steps": 70, "used": 4, "spent": 52300,
+                                   "requests": 3, "return_words": None}, "incorrect balances path")
         same(checked["entry_laws"], True, "constructor and getter obligations missing")
         same(checked["entry_controls"], 4 if projected["controls"] else 0, "missing entry control")
-        same(checked["progress_controls"], 8 if projected["controls"] else 0, "missing funded control")
+        same(checked["progress_controls"], 9 if projected["controls"] else 0, "missing funded control")
         result = checked["payment_case"]
         if case is not None:
             for key in ("caller", "address", "budget", "step_limit", "entry", "calldata"):
@@ -232,6 +239,9 @@ def prove(args, lean, env, work):
             "transfer_from": {"argument": "one u128", "minimum_budget": 145500,
                               "minimum_step_limit": 176,
                               "prestate": "spender < 2^251 and payer, recipient and grant < 2^128"},
+            "balances": {"selector": checked["getter"], "offset": 116, "argument": "empty",
+                         "minimum_budget": 53920, "minimum_step_limit": 70,
+                         "prestate": "spender < 2^251 and payer, recipient and grant < 2^128"},
             "paths": checked["paths"], "all_witnesses_unique": False},
         "reachability": reached, "totality_proved": False, "whole_class_proved": False,
         "source_correctness_proved": False, "deployment_covered": False,
@@ -244,7 +254,7 @@ def main():
     for flag in ("casm", "vm-root", "oracle"):
         parser.add_argument("--" + flag, type=Path, required=True)
     parser.add_argument("--payment-case", type=Path, metavar="FILE",
-                        help="check a funded transfer or constructor JSON case (tools/MeteredPayment.md)")
+                        help="check a funded call from JSON (tools/MeteredPayment.md)")
     parser.add_argument("--controls", action="store_true",
                         help="challenge class, funded cases, inputs and receipts")
     parser.add_argument("--json", action="store_true")
@@ -269,7 +279,7 @@ def main():
     else:
         print(report["scope"])
         print("Proved authorization, allowance debit, conservation, publication, frame and rollback.")
-        print("Proved funded typed constructor and transfer progress.")
+        print("Proved funded typed progress on all three entries.")
         print("Unrestricted totality, compiler correctness and deployment remain outside scope.")
         if report["payment_case"] is not None:
             print(json.dumps(report["payment_case"], indent=2))

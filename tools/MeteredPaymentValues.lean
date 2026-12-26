@@ -13,7 +13,7 @@ set_option maxHeartbeats 800000
 
 
 inductive Path where
-  | init | success | wrong | funds | overflow | allowance
+  | init | balances | success | wrong | funds | overflow | allowance
   deriving DecidableEq, Repr
 
 /-- The construction uses the full ABI ranges and permits zero amounts. -/
@@ -29,6 +29,7 @@ structure Data where
 
 def Path.prepay : Path → Nat
   | .init => 52620
+  | .balances => 53920
   | _ => 145500
 
 def Path.select (x : Data) : Path :=
@@ -48,7 +49,7 @@ structure Ready (p : Path) (x : Data) : Prop where
   amount : x.amount < B
   budget : x.budget < 2^64
   paid : p.prepay ≤ x.budget
-  branch : p = .init ∨ p = Path.select x
+  branch : p = .init ∨ p = .balances ∨ p = Path.select x
 
 abbrev limb := 2^123
 abbrev bias := 2^128 - 2^123
@@ -97,7 +98,7 @@ theorem diff_nat {a b : Nat} (h : b ≤ a) : diff a b = Felt.ofNat (a-b) := by
   apply inject
   simp only [diff,Felt.toZMod_sub,Felt.toZMod_ofNat,Nat.cast_sub h]
 
-theorem gap_zero {p : Path} (x : Data) (ready : Ready p x) (entered : p ≠ .init) : diff x.caller x.spender = 0 ↔ p ≠ .wrong := by
+theorem gap_zero {p : Path} (x : Data) (ready : Ready p x) (entered : p ≠ .init ∧ p ≠ .balances) : diff x.caller x.spender = 0 ↔ p ≠ .wrong := by
   have ca : x.caller < feltModulus := ready.caller.trans (by decide)
   have sp : x.spender < feltModulus := ready.spender.trans (by decide)
   have eq : diff x.caller x.spender = 0 ↔ x.caller = x.spender := by
@@ -106,7 +107,9 @@ theorem gap_zero {p : Path} (x : Data) (ready : Ready p x) (entered : p ≠ .ini
     change Felt.ofNat _ = Felt.ofNat _ ↔ _
     simp [Fin.ext_iff,Felt.ofNat,Nat.mod_eq_of_lt ca,Nat.mod_eq_of_lt sp]
   rw [eq]
-  rcases ready.branch with hp | hp
+  obtain ⟨notInit,notView⟩ := entered
+  rcases ready.branch with hp | hp | hp
+  · contradiction
   · contradiction
   · rw [hp]
     unfold Path.select
@@ -141,7 +144,8 @@ theorem splitExact (x : Data) :
   rw [Nat.mul_comm,Nat.div_add_mod]
 
 theorem overflowed {x : Data} (ready : Ready .overflow x) : B ≤ x.recipient + x.amount := by
-  obtain (_ | e) := ready.branch
+  obtain (_ | _ | e) := ready.branch
+  · contradiction
   · contradiction
   unfold Path.select at e
   split_ifs at e

@@ -48,6 +48,9 @@ def build (cls : Class) (c : Call) (p : Path) (x : Data) : Evidence :=
 def pay (cls : Class) (c : Call) (amount : Nat) :=
   build cls c (Path.select (c.read amount)) (c.read amount)
 
+def balances (cls : Class) (c : Call) :=
+  build cls c .balances (c.read 0)
+
 def createPayment (cls : Class) (c : Call) (spender payer grant : Nat) :=
   build cls c .init (c.initial spender payer grant)
 
@@ -85,7 +88,23 @@ theorem constructor_progress (compiled : target table cls) (funded : c.funded 52
       by change 0 < B; decide,budget,paid,.inl rfl⟩
   exact ⟨constructed compiled ready (.inl rfl) valid limit,rfl,rfl,rfl,rfl,rfl,rfl⟩
 
-theorem transfer_path (x : Data) : Path.select x ≠ .init := by
+/-- A funded getter has a concrete execution returning the three latest
+values, including implicit zeroes. It does not write any storage or events. -/
+theorem getter_progress (compiled : target table cls) (funded : c.funded 53920 70)
+    (valid : typed c.before) :
+    let ev := balances cls c
+    accepted table ev ∧ ev.entry = getterEntry ∧ ev.request.args = #[] ∧
+    ev.result.outcome = ⟨false,[c.before.get layout.payer,c.before.get layout.recipient,
+      c.before.get layout.grant]⟩ ∧ ev.result.steps = 70 ∧
+    ev.result.remaining = c.budget - 52300 ∧ ev.result.after = c.before := by
+  simp only [Call.funded,typed,Bool.and_eq_true,decide_eq_true_eq] at funded valid
+  obtain ⟨⟨⟨⟨⟨who,owner⟩,paid⟩,budget⟩,limit⟩,cells⟩ := funded
+  obtain ⟨⟨⟨ad,py⟩,r⟩,g⟩ := valid
+  have ready : Ready .balances (c.read 0) :=
+    ⟨who,owner,ad,py,r,g,by change 0 < B; decide,budget,paid,.inr (.inl rfl)⟩
+  exact ⟨constructed compiled ready (.inr ⟨rfl,rfl,rfl,rfl⟩) cells limit,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+theorem transfer_path (x : Data) : Path.select x ≠ .init ∧ Path.select x ≠ .balances := by
   unfold Path.select
   split_ifs <;> decide
 
@@ -108,20 +127,21 @@ theorem funded_execution (compiled : target table cls) (funded : c.funded 145500
   obtain ⟨⟨⟨ad,py⟩,r⟩,g⟩ := valid
   let x := c.read amount
   let p := Path.select x
-  have external : p ≠ .init := transfer_path x
-  have common (t : Path) (h : t ≠ .init) : t.entry = transfer ∧ t.prepay = 145500 := by
+  obtain ⟨external,sent⟩ : p ≠ .init ∧ p ≠ .balances := transfer_path x
+  have common (t : Path) (h : t ≠ .init) (sent : t ≠ .balances) : t.entry = transfer ∧ t.prepay = 145500 := by
     cases t <;> first | contradiction | exact ⟨rfl,rfl⟩
   have enough : p.prepay ≤ x.budget := by
-    rw [(common p external).2]
+    rw [(common p external sent).2]
     exact paid
   have steps : p.steps ≤ c.stepLimit := by
     apply Nat.le_trans _ limit
     cases p <;> decide
-  have ready : Ready p x := ⟨who,owner,ad,py,r,g,size,budget,enough,.inr rfl⟩
+  have ready : Ready p x := ⟨who,owner,ad,py,r,g,size,budget,enough,.inr (.inr rfl)⟩
   refine ⟨constructed compiled ready (.inr ⟨rfl,rfl,rfl,rfl⟩) cells steps,?_,?_⟩
-  · exact (common p external).1
+  · exact (common p external sent).1
   · change (request p cls c.before x c.stepLimit).args = _
-    simp [request,external,x,Call.read]
+    simp [request,external,sent]
+    rfl
 
 /-- For every adequately funded typed input this explicit witness passes both
 the typed and closed frame checks. The open-world soundness theorem additionally
@@ -145,12 +165,13 @@ theorem transfer_progress (compiled : target table cls) (funded : c.funded 14550
     exact ⟨rfl,rfl,rfl,decision_iff.mpr ⟨legal,rfl⟩⟩
   · rename_i bad
     have refused := mt (allowed (amount := amount) funded valid).mp bad
-    have entered := transfer_path (c.read amount)
+    obtain ⟨entered,sent⟩ := transfer_path (c.read amount)
     unfold pay
     generalize Path.select (c.read amount) = path at *
     cases path <;> first | contradiction | exact ⟨rfl,rfl,rfl⟩
 
 #print axioms constructor_progress
+#print axioms getter_progress
 #print axioms transfer_path
 #print axioms allowed
 #print axioms funded_execution

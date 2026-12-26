@@ -12,7 +12,7 @@ set_option maxRecDepth 4096
 set_option maxHeartbeats 800000
 
 
-def ids : List Int := [0,1,2,3,4,6,32,33,34,35]
+def ids : List Int := [0,1,2,3,4,6,32,33,34,35,36]
 
 def cells (p : Path) (cls : Class) (x : Data) : Array Binding :=
   (ids.flatMap fun s => (block s (base s) ((p.segment cls s).map (Cell.eval x))).toList).toArray

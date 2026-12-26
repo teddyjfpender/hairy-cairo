@@ -87,10 +87,11 @@ private def verify (p : Projection) : Except String Json := do
     | some input => Example.report table cls input
   let routes := Progress.paths.map fun path => Json.mkObj [
     ("name",toJson (match path with
-      | .init => "constructor" | .success => "success" | .wrong => "wrong_spender"
+      | .init => "constructor" | .balances => "balances" | .success => "success" | .wrong => "wrong_spender"
       | .funds => "insufficient_balance" | .overflow => "overflow" | .allowance => "allowance")),
     ("steps",toJson path.steps),("used",toJson path.used),("spent",toJson path.cost),
-    ("requests",toJson path.count),("return_words",toJson (path.error.map toString))]
+    ("requests",toJson path.count),
+    ("return_words",if path = .balances then Json.null else toJson (path.error.map toString))]
   return Json.mkObj [
     ("entry_laws",toJson true),("entry_controls",toJson laws),
     ("getter",toJson (toString Entries.getter.selector)),
