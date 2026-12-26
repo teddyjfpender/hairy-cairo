@@ -555,6 +555,24 @@ private def supply (m : Store) (e : Metered.Entry) (r : Registers) : Check Store
     next ← (spec.applyDeduction next row col).mapError fun err => reprStr err
   return next
 
+/-- Export the same immutable store and registers used by the checked frame.
+Felt words are decimal strings. Pointers have two integral coordinates. -/
+private def snapshot (trace : Trace.Fixture) (before after : CallJournal.World) : Json :=
+  let addr := fun (a : Address) => toJson (a.segment,a.offset)
+  let reg := fun (r : Registers) => Json.arr #[addr r.pc, toJson r.ap, toJson r.fp]
+  let binding := fun (b : Trace.Binding) =>
+    Json.arr #[addr b.address, match b.value with
+      | .felt x => toJson (toString x.val)
+      | .relocatable a => addr a]
+  let state := fun (w : CallJournal.World) =>
+    Json.mkObj [("cells",toJson (w.cells.map fun (k,v) => (toString k,toString v))),
+                ("events",toJson (w.events.map fun (ks,vs) => (ks.map toString,vs.map toString)))]
+  Json.mkObj [("registers",.arr (#[reg trace.initial] ++ trace.successors.map reg)),
+              ("memory",.arr (trace.memory.map binding)),
+              ("public_input",.arr (trace.publicInput.map binding)),
+              ("public_output",.arr (trace.publicOutput.map binding)),
+              ("before",state before),("after",state after)]
+
 private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Option Peer := none) :
     Check (CallJournal.World × CallABI.Outcome × Nat × Json × Option CallJournal.World ×
       Metered.Evidence) := do
@@ -694,7 +712,9 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
     priceControls (Metered.statement request e observed witness) witness s.mem loads
   let extra := if (q.getObjVal? "prices").toOption == some (.bool true) then
     [("cost_loads",toJson loads)] else []
-  return (after,outcome,left,Json.mkObj (app ++ extra ++ [("status",toJson (if tag == 0 then "success" else "panic")),
+  let audit := if (q.getObjVal? "include_trace").toOption == some (.bool true) then
+    [("trace", snapshot witness.fixture prior after)] else []
+  return (after,outcome,left,Json.mkObj (app ++ extra ++ audit ++ [("status",toJson (if tag == 0 then "success" else "panic")),
     ("values",toJson data),("gas_counter",toJson left),("effects",toJson s.effects),
     ("steps",toJson rows.size),("range_check",toJson rc.offset)]),s.child.map Prod.fst,evidence)
 
