@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
+use cairo_lang_casm::hints::{CoreHint, CoreHintBase, Hint};
 use cairo_lang_runnable_utils::builder::RunnableBuilder;
 use cairo_lang_runner::casm_run::run_function;
 use cairo_lang_runner::{
@@ -664,14 +665,22 @@ impl<'a> Types<'a> {
     }
 
     /// The functions that a panic left, the inner one first. The program runs once more for that. Cairo
-    /// cannot catch a panic, so every function that returns one passes it on.
+    /// cannot catch a panic, so every function that returns one passes it on. This run prints nothing,
+    /// because the first one has printed everything.
     fn raised(
         &self,
         mut processor: CairoHintProcessor<'_>,
-        prepared: PreparedStarknetContext,
+        mut prepared: PreparedStarknetContext,
         header: usize,
         gas: Option<usize>,
     ) -> Result<Vec<String>> {
+        let prints = |code: &String| {
+            let hint = processor.string_to_hint.get(code);
+            matches!(hint, Some(Hint::Core(CoreHintBase::Core(CoreHint::DebugPrint { .. }))))
+        };
+        for hints in prepared.hints_dict.values_mut() {
+            hints.retain(|hint| !prints(&hint.code));
+        }
         let length = prepared.bytecode.len();
         let run = run_function(
             prepared.bytecode.iter(),

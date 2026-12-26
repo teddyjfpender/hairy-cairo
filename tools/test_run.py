@@ -269,6 +269,15 @@ def choices(t: Tests, source: Path) -> None:
     require("\n  raised in deep::deep::poor, called by deep::deep::middle, called by deep::deep::main\n" in done.stdout,
             f"the place in the text: {done.stdout}")
     require(t.run(deep, "--entry", "poor", "10")["raised"] == [], "a result has no place of a panic")
+    # That place comes from a second run, which must not print again.
+    loud = t.work / "loud.cairo"
+    loud.write_text('fn main(x: u8) { println!("once"); assert!(x < 3, "bad"); }\n')
+    for options in ((), ("--no-gas",)):
+        for arg, code in (("1", 0), ("5", 1)):
+            done = t.call("run", loud, *options, arg)
+            require(done.returncode == code and done.stdout.count("once") == 1, f"what a program prints: {done}")
+            done = t.call("run", loud, *options, "--json", arg)
+            require(done.returncode == code and done.stderr.count("once") == 1, f"what a program prints with --json: {done}")
     both = t.work / "both.cairo"
     both.write_text("fn helper(x: u32) -> u32 { x }\nfn main() -> u32 { helper(3) }\n")
     require(t.run(both)["function"].endswith("::main"), "main is the default")
