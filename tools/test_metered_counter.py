@@ -1,8 +1,8 @@
-"""Rebuild the exact counter proof and compare getter receipts with Cairo 2.22.0.
+"""Rebuild the exact counter proof and compare getter and constructor receipts with Cairo 2.22.0.
 
 Run from the Hairy Cairo root with pinned cairo-vm-lean and the same oracle
-and O2 runner as make test-contract-vm. The constructor provides fixture
-storage. This test does not grant a proof for the constructor.
+and O2 runner as make test-contract-vm. Check every constructor path and
+read the counter back after success or rollback.
 """
 from pathlib import Path
 import argparse
@@ -24,6 +24,13 @@ MODULES = (
     "MeteredCounterPath", "MeteredCounter", "MeteredCounterFailure", "MeteredCounterRefusal",
     "MeteredCounterMemory", "MeteredCounterRoute", "MeteredCounterPathRules", "MeteredCounterIO",
     "MeteredCounterRefusalPlan", "MeteredCounterRefusalPath", "MeteredCounterGetter",
+    "MeteredCounterLedger", "MeteredCounterFrame", "MeteredCounterWrite", "MeteredCounterAddress",
+    "MeteredCounterMethod", "MeteredCounterPointer", "MeteredCounterU128", "MeteredCounterArg",
+    "MeteredCounterAddressPath", "MeteredCounterDenied", "MeteredCounterConstructorInput",
+    "MeteredCounterConstructorResult", "MeteredCounterConstructorSound", "MeteredCounterSlice",
+    "MeteredCounterConstructorPlan", "MeteredCounterConstructorWalk", "MeteredCounterConstructorExit",
+    "MeteredCounterWithdrawal", "MeteredCounterEarly", "MeteredCounterConstructorJournal",
+    "MeteredCounterConstructorProgress",
 )
 VALUES = (0, 7, 2**128 - 1)
 BUDGETS = (10000, 14479, 14480, 19479, 19480, GAS)
@@ -71,6 +78,22 @@ def observe(args, work, original, code):
     return expected
 
 
+def constructors(args, work, original):
+    expected = []
+    for n, a in ((0, 0), (7, 42), (2**128 - 1, 2**251 - 1)):
+        for gas in (10000, 25749, 25750, 30749, 30750, 35749, 35750, GAS):
+            calls = [request("constructor", [n, a], None if gas < 35750 else [], gas),
+                     request("get_counter", expected=[0 if gas < 35750 else n])]
+            row, readback = reference(args, calls, work / "constructor.json", original,
+                                      work / "decoded", work / "stock.json")
+            same(row["status"], "panic" if gas < 35750 else "success", "constructor status")
+            same(readback["status"], "success", "constructor readback")
+            expected.append(dict(gas=gas, values=row["values"], left=row["gas_counter"], steps=row["steps"],
+                                 range=[row["builtins"]["range_check_builtin"]], effects=row["effects"],
+                                 panic=row["status"] == "panic", readback=readback["values"]))
+    return expected
+
+
 def client(lean, env, filename="MeteredCounterBudgetClient.lean"):
     cmd = [lean, "-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false"]
     result = subprocess.run(cmd + ["--run", filename], check=True, env=env,
@@ -94,6 +117,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="hc-counter-") as tmp:
         work = Path(tmp)
         expected = observe(args, work, original, code)
+        constructed = constructors(args, work, original)
         lean, env = prepare(args.vm_root.resolve(), work, ROOTS, VM_PIN)
         for name in MODULES:
             subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false",
@@ -103,7 +127,9 @@ def main():
         successes = [{k: v for k, v in row.items() if k not in {"panic", "records"}}
                      for row in expected if not row["panic"]]
         same(client(lean, env, "MeteredCounterClient.lean"), successes, "funded adversarial controls")
-    print(f"{NAME} exact typed getter theorem, {len(expected)} runner comparisons and negative controls passed")
+        same(client(lean, env, "MeteredCounterConstructorClient.lean"), constructed, "constructor receipts")
+    print(f"{NAME} exact typed getter and constructor, {len(expected) + len(constructed)} runner"
+          " comparisons and negative controls passed")
 
 
 if __name__ == "__main__":
