@@ -252,8 +252,11 @@ impl Session<'_> {
         }
         rows.extend(self.values(&backend));
         if self.unit.bytes(CLASS).is_some() {
-            // Two kinds of evidence about calls. Neither gives the claim of the other.
-            rows.push(calls::check(self));
+            // Two kinds of evidence about calls. Neither gives the claim of the other. The first one runs only
+            // on request, because its premises would join the assumptions of every report about a class.
+            if self.required.iter().any(|claim| claims::FINISHED.claims.contains(claim)) {
+                rows.push(calls::check(self));
+            }
             if !self.unit.entries.is_empty() {
                 rows.push(adapters::contract_class(self.unit));
             }

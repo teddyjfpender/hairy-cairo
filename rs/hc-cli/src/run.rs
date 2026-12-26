@@ -61,11 +61,12 @@ pub(crate) struct Compiled {
     pub(crate) casm: Vec<u8>,
 }
 
-/// Read the files of a certified run, and compare them with its report.
+/// Read the files of a certified run, and compare them with its report. Nothing here checks who wrote the report,
+/// so the directory itself is trusted.
 fn kept(dir: &Path) -> Result<Vec<Compiled>> {
     let report = fs::read(dir.join("report.json"))
         .with_context(|| format!("{} is not a directory from hc certify -o", dir.display()))?;
-    let report: Value = serde_json::from_slice(&report).context("report.json is not valid")?;
+    let report: Value = crate::unique_json::parse(&report).context("report.json is not valid")?;
     ensure!(
         report["format"] == certify::FORMAT && report["result"] == "certified",
         "{} has no report of a certified program",

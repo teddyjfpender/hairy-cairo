@@ -403,18 +403,7 @@ fn class(out: &mut String, class: &Value, limit: usize, last: &str) {
     }
 }
 
-/// The report without control characters in names. They could change what a terminal shows.
-fn printable(value: &Value) -> Value {
-    match value {
-        Value::String(text) => text.replace(char::is_control, " ").into(),
-        Value::Array(rows) => rows.iter().map(printable).collect(),
-        Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), printable(v))).collect(),
-        other => other.clone(),
-    }
-}
-
 pub(super) fn text(report: &Value, limit: usize) -> String {
-    let report = &printable(report);
     let mut out = String::new();
     // Classes without a change share one line, so that a reader finds the others.
     let quiet = |row: &&Value| {

@@ -80,6 +80,8 @@ impl Claim {
 }
 
 pub(super) const STORAGE_GAS: &str = "external_storage_gas";
+/// The premise of `source-to-casm-honest`.
+pub(super) const PLACEMENT: &str = "honest_placement";
 /// The premise of the claims that have a headroom.
 pub(super) const HEADROOM: &str = "gas_headroom";
 
@@ -283,6 +285,47 @@ pub(super) const CASM_PANIC: Grant = Grant {
              Cairo in this checker.",
 };
 
+/// The weaker claim about honest placements, as a row of its own. Every row that has it is stronger, so the text
+/// is true for each of them. Other programs read this row by its claim and its premise.
+pub(super) const HONEST_EXACT: Grant = Grant {
+    claims: &[Claim::SourceToCasmHonest],
+    strength: "exact, honest placement",
+    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
+             same results as the functions of the source.",
+    limits: "It does NOT cover every run that a verifier accepts. The claim source-to-casm in this report \
+             does. The assumption `honest_placement` below says which runs are covered here. The meaning \
+             of the source is the model of Cairo in this checker.",
+};
+
+pub(super) const HONEST_WORDS: Grant = Grant {
+    strength: "exact-words, honest placement",
+    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
+             same results as the functions of the source. If one panics, the other one panics with \
+             the same words.",
+    ..HONEST_EXACT
+};
+
+pub(super) const HONEST_PANIC: Grant = Grant {
+    strength: "panic-results, honest placement",
+    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
+             same results as the functions of the source. If one panics, the other one panics.",
+    limits: "The panic data is not compared. It does NOT cover every run that a verifier accepts. The \
+             claim source-to-casm in this report does. The assumption `honest_placement` below says \
+             which runs are covered here. The meaning of the source is the model of Cairo in this checker.",
+    ..HONEST_EXACT
+};
+
+/// The row about honest placements that belongs to a stronger grant.
+pub(super) fn honest(grant: &Grant) -> Option<Grant> {
+    if !grant.claims.contains(&Claim::SourceToCasmHonest) {
+        return None;
+    }
+    [(CASM_EXACT, HONEST_EXACT), (CASM_WORDS, HONEST_WORDS), (CASM_PANIC, HONEST_PANIC)]
+        .into_iter()
+        .find(|(whole, _)| whole.strength == grant.strength)
+        .map(|(_, honest)| honest)
+}
+
 /// The same about every accepted run, without a run (`EveryRun` in the Lean source).
 pub(super) const CASM_EXACT_OPEN: Grant = Grant {
     claims: &[Claim::SourceToCasm],
@@ -381,58 +424,67 @@ pub(super) const LISTED: Grant = Grant {
     ..FINISHED
 };
 
-/// The premises that the check of a class can name, in its order. The ones with a dot are contracts of the
+/// The premises that the check `finished-calls` can name, in its order. The ones with a dot are contracts of the
 /// trust base. The first four belong to every entry point.
 pub(super) const PREMISES: [(&str, &str); 13] = [
     (
         "class_start",
-        "Only for the claims about calls. Starknet starts the entry point with the code, the \
+        "Only for finished-calls and finished-calls-listed. Starknet starts the entry point with the code, the \
          arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an \
          unknown selector. For each step of the run there is room for 65536 cells below the address \
          2^64.",
     ),
-    ("class_addresses", "Only for the claims about calls. Every address is a number of the field."),
+    (
+        "class_addresses",
+        "Only for finished-calls and finished-calls-listed. Every address is a number of the field.",
+    ),
     (
         "class_replies",
-        "Only for the claims about calls. Each reply of Starknet fits its system call: it has the \
+        "Only for finished-calls and finished-calls-listed. Each reply of Starknet fits its system call: it has the \
          right number of values, it returns no more gas than the call gave, and the execution \
          information is that of the call.",
     ),
     (
         "starknet_os.program_tail",
-        "Only for the claims about calls. The word after the code is a return instruction.",
+        "Only for finished-calls and finished-calls-listed. The word after the code is a return instruction.",
     ),
     (
         "air.range_check",
-        "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in \
+        "Only for finished-calls and finished-calls-listed. The range check builtin holds only numbers below 2^128 in \
          the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody \
          has reviewed our argument for that yet.",
     ),
-    ("air.pedersen", "Only for the claims about calls. The Pedersen builtin computes that hash."),
-    ("air.poseidon", "Only for the claims about calls. The Poseidon builtin computes that hash."),
+    (
+        "air.pedersen",
+        "Only for finished-calls and finished-calls-listed. The Pedersen builtin computes that hash.",
+    ),
+    (
+        "air.poseidon",
+        "Only for finished-calls and finished-calls-listed. The Poseidon builtin computes that hash.",
+    ),
     (
         "air.bitwise",
-        "Only for the claims about calls. The bitwise builtin computes correct results.",
+        "Only for finished-calls and finished-calls-listed. The bitwise builtin computes correct results.",
     ),
     (
         "air.ec_op",
-        "Only for the claims about calls. The elliptic curve builtin computes correct results.",
+        "Only for finished-calls and finished-calls-listed. The elliptic curve builtin computes correct results.",
     ),
     (
         "air.range_check96",
-        "Only for the claims about calls. The range check for 96-bit numbers is valid.",
+        "Only for finished-calls and finished-calls-listed. The range check for 96-bit numbers is valid.",
     ),
     (
         "air.add_mod",
-        "Only for the claims about calls. The builtin for modular addition is correct.",
+        "Only for finished-calls and finished-calls-listed. The builtin for modular addition is correct.",
     ),
     (
         "air.mul_mod",
-        "Only for the claims about calls. The builtin for modular multiplication is correct.",
+        "Only for finished-calls and finished-calls-listed. The builtin for modular multiplication is correct.",
     ),
     (
         "class_prices",
-        "Only for the claims about calls. The table of builtin prices has exactly the prices of the \
+        "Only for finished-calls and finished-calls-listed. The table of builtin prices has exactly the prices of the \
          official runner 2.22.0. With other prices this proof does not apply.",
     ),
 ];
@@ -509,6 +561,13 @@ fn scope(name: &str) -> &'static str {
 /// A premise that only one claim of the report has.
 pub(super) fn special(name: &str) -> Assumption {
     let text = match name {
+        PLACEMENT => {
+            "Only for the claim source-to-casm-honest. The code, the stack and the memory of the \
+             range check builtin do not overlap, and the last two have room for 2^60 cells each. \
+             The official runner starts like this, but it packs the memory closer together before \
+             a proof. A verifier accepts that and other placements, and this claim says nothing \
+             about such a run. Claims that do not list this assumption cover it."
+        }
         STORAGE_GAS => {
             "Only for storage-safe. For every StorageRead or StorageWrite reachable on any \
              Sierra prefix from this entry and input, every matching reply at its System \

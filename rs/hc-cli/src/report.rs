@@ -38,6 +38,24 @@ impl Basis {
     }
 }
 
+/// Text without control characters. A name from a file could change with them what a terminal shows.
+/// `lines` keeps the ends of lines and tabs, for a text that has several lines of its own.
+pub(crate) fn printable(text: &str, lines: bool) -> String {
+    text.replace(|c: char| c.is_control() && !(lines && matches!(c, '\n' | '\t')), " ")
+}
+
+/// The report with every text and every key like that.
+fn readable(value: &Value, lines: bool) -> Value {
+    match value {
+        Value::String(text) => printable(text, lines).into(),
+        Value::Array(rows) => rows.iter().map(|row| readable(row, lines)).collect(),
+        Value::Object(map) => {
+            map.iter().map(|(k, v)| (printable(k, lines), readable(v, lines))).collect()
+        }
+        other => other.clone(),
+    }
+}
+
 /// Where a report goes: standard output, and the files of `--report` and `--markdown`. One run gives
 /// all of them, so they cannot disagree.
 pub(crate) struct Sink<'a> {
@@ -73,8 +91,11 @@ impl Sink<'_> {
         let data = if self.json {
             data
         } else {
-            let next = report["next"].as_str().map(|next| format!("next: {next}\n"));
-            text(&report) + &next.unwrap_or_default()
+            // Names in the report come from files that anybody can write. In other reports than that of
+            // `hc advise`, which has patches, a line break in a name could make a line of its own.
+            let shown = readable(&report, self.command == "advise");
+            let next = shown["next"].as_str().map(|next| format!("next: {next}\n"));
+            text(&shown) + &next.unwrap_or_default()
         };
         show(&data).context("writing the report")?;
         Ok(ExitCode::from(code))
@@ -129,5 +150,19 @@ pub(crate) fn show(text: &str) -> std::io::Result<()> {
     match std::io::stdout().lock().write_all(text.as_bytes()) {
         Err(error) if error.kind() == ErrorKind::BrokenPipe => Ok(()),
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_cannot_write_to_the_terminal() {
+        let report = json!({ "rows": [{ "a\u{1b}[2K": "b\u{1b}[1A\nNothing can fail.\r\u{9b}2K", "n": 1 }] });
+        let shown = json!({ "rows": [{ "a [2K": "b [1A Nothing can fail.  2K", "n": 1 }] });
+        assert_eq!(readable(&report, false), shown);
+        let patch = json!({ "patch": "-a\n+\tb\u{1b}\n" });
+        assert_eq!(readable(&patch, true)["patch"], "-a\n+\tb \n");
     }
 }

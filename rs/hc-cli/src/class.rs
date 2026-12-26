@@ -42,13 +42,10 @@ pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
         Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
     };
     match crate::unique_json::parse(bytes) {
-        Ok(class) if is_class(&class) => match twice(&class) {
-            Some(selector) => Err(Problem::new(
+        Ok(class) if is_class(&class) => match kinds(&class).or_else(|| twice(&class)) {
+            Some(why) => Err(Problem::new(
                 Code::Usage,
-                format!(
-                    "{}: two entry points have the selector {selector}, and Starknet refuses such a class",
-                    path.display()
-                ),
+                format!("{}: {why}", path.display()),
                 "build the class again",
             )),
             None => Ok(class),
@@ -64,14 +61,30 @@ pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
     }
 }
 
-/// A selector that two entry points of one kind have. Which of them would run is not defined.
+/// A list of entry points that is not there, or that Starknet does not know. A command would read the class
+/// without these entry points and not say so.
+fn kinds(class: &Value) -> Option<String> {
+    let table = class["entry_points_by_type"].as_object()?;
+    let known = |name: &str| ENTRY_KINDS.iter().any(|(key, _)| *key == name);
+    if let Some(name) = table.keys().find(|name| !known(name)) {
+        return Some(format!("entry_points_by_type has the unknown kind {name:?}"));
+    }
+    let missing = |key: &str| !table.get(key).is_some_and(Value::is_array);
+    let (key, _) = ENTRY_KINDS.iter().find(|(key, _)| missing(key))?;
+    Some(format!("entry_points_by_type has no list {key}"))
+}
+
+/// Two entry points of one kind with the same selector. Which of them would run is not defined.
 fn twice(class: &Value) -> Option<String> {
     let lists = class["entry_points_by_type"].as_object()?.values().filter_map(Value::as_array);
     lists.into_iter().find_map(|points| {
         let mut seen = BTreeSet::new();
         let mut selectors =
             points.iter().filter_map(|point| point["selector"].as_str()).map(normal);
-        selectors.find(|selector| !seen.insert(selector.clone()))
+        let selector = selectors.find(|selector| !seen.insert(selector.clone()))?;
+        Some(format!(
+            "two entry points have the selector {selector}, and Starknet refuses such a class"
+        ))
     })
 }
 
@@ -158,13 +171,34 @@ mod tests {
         let class = |kind: &str, other: &str| {
             let point =
                 |selector: &str| serde_json::json!({ "selector": selector, "function_idx": 0 });
-            let lists = serde_json::json!({ "EXTERNAL": [point("0x5"), point("0x7")], kind: [point("0x5"), point(other)] });
+            let mut lists = serde_json::json!({ "EXTERNAL": [point("0x5"), point("0x7")], "L1_HANDLER": [], "CONSTRUCTOR": [] });
+            lists[kind] = serde_json::json!([point("0x5"), point(other)]);
             let class = serde_json::json!({ "sierra_program": [], "entry_points_by_type": lists });
             parse(Path::new("a.json"), class.to_string().as_bytes())
         };
         // Another spelling is the same selector. Another kind of entry point can have it too.
         assert!(class("EXTERNAL", "0x05").is_err_and(|e| e.reason.contains("the selector 0x5")));
         assert!(class("L1_HANDLER", "0x8").is_ok());
+    }
+
+    #[test]
+    fn a_class_has_the_three_kinds_of_entry_points_and_no_other() {
+        let class = |change: fn(&mut Value)| {
+            let mut lists =
+                serde_json::json!({ "EXTERNAL": [], "L1_HANDLER": [], "CONSTRUCTOR": [] });
+            change(&mut lists);
+            let class = serde_json::json!({ "sierra_program": [], "entry_points_by_type": lists });
+            parse(Path::new("a.json"), class.to_string().as_bytes()).map_err(|e| e.reason)
+        };
+        assert!(class(|_| ()).is_ok());
+        let other = class(|lists| lists["VIEW"] = serde_json::json!([]));
+        assert!(other.is_err_and(|why| why.contains("the unknown kind \"VIEW\"")));
+        for change in [
+            |lists: &mut Value| *lists = serde_json::json!({}),
+            |lists: &mut Value| lists["EXTERNAL"] = Value::Null,
+        ] {
+            assert!(class(change).is_err_and(|why| why.contains("has no list EXTERNAL")));
+        }
     }
 
     #[test]

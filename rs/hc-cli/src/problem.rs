@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 
 use crate::exit::{FINDING, No, UNKNOWN};
 use crate::process;
+use crate::report::printable;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 pub(crate) const FORMAT: &str = "hc-error/v1";
@@ -184,9 +185,11 @@ pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> Ex
         }
     }
     // A single step has 1 for every error.
-    eprintln!("{}: {error:#}", if exit == FINDING && !no { "error" } else { word(exit) });
+    // A reason can quote a file or another program, and it can have several lines.
+    let reason = printable(&format!("{error:#}"), true);
+    eprintln!("{}: {reason}", if exit == FINDING && !no { "error" } else { word(exit) });
     if let Some(next) = next {
-        eprintln!("next: {next}");
+        eprintln!("next: {}", printable(&next, true));
     }
     if !matches!(code, Code::Other | Code::Refused) {
         eprintln!("code: {}", code.name());
