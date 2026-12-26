@@ -10,6 +10,18 @@ from contract_coverage import COUNTS, PAIRS
 RECORD = REPO / "conformance/contract-initial-gas.json"
 CHARGE = 10000
 OUT_OF_GAS = [str(int.from_bytes(b"Out of gas", "big"))]
+SYSCALL_OUT_OF_GAS = [str(int.from_bytes(b"Syscall out of gas", "big"))]
+
+
+def later_gas_panics(entries):
+    """Count exact panic payloads after a funded first withdrawal."""
+    withdrawal = syscall = 0
+    for entry in entries:
+        obs = entry["at"]
+        if obs["status"] == "panic":
+            withdrawal += obs["values"] == OUT_OF_GAS
+            syscall += obs["values"] == SYSCALL_OUT_OF_GAS
+    return withdrawal, syscall
 
 
 def withdrawal_plan(oracle, job):
@@ -97,7 +109,7 @@ def boundary_plan(job, gates):
 
 def report(jobs, recognized, replays, compare, reference, vm_pin):
     record = {}
-    total = dynamic = probes = steps = later_oom = 0
+    total = dynamic = probes = steps = 0
     for job, gates, line in zip(jobs, recognized, replays, strict=True):
         name, calls, path, original, inputs, stock = job
         vm = decode(line.encode())
@@ -119,9 +131,6 @@ def report(jobs, recognized, replays, compare, reference, vm_pin):
                 if tag == "below":
                     same((obs["status"], obs["values"], obs["gas_counter"], obs["effects"]),
                          ("panic", OUT_OF_GAS, budget-CHARGE, []), f"{name} initial withdrawal")
-                elif obs["values"] == OUT_OF_GAS:
-                    # A later withdrawal can fail after the first one succeeds.
-                    later_oom += 1
                 row[tag] = {k: obs[k] for k in ("steps", "gas_counter", "status", "values", "range_check")}
                 row[tag]["effects"] = len(obs["effects"])
                 idx += 1
@@ -134,8 +143,9 @@ def report(jobs, recognized, replays, compare, reference, vm_pin):
         record[name] = dict(class_sha256=sha256_file(original), runner_image_sha256=sha256_file(stock),
                             gas_metadata_sha256=sha256_file(inputs / "withdrawals.json"), entries=results)
     same((len(record), total, dynamic, probes), (*COUNTS, 48, 225), "initial gas coverage")
+    withdrawal, syscall = later_gas_panics(row for cls in record.values() for row in cls["entries"])
     print(f"initial gas — {total} entries, {dynamic} computed costs, {probes} matched calls, "
-          f"{steps} steps, {later_oom} later gas failures")
+          f"{steps} steps. Later panics with Out of gas = {withdrawal}, Syscall out of gas = {syscall}")
     return dict(format="hc-initial-gas/v1", vm_source_sha256=vm_pin, cairo=UPSTREAM_VERSION,
                 class_pins_sha256=sha256_file(PAIRS), precharge=CHARGE,
                 first_decisions=total, boundary_calls=probes, class_steps=steps, classes=record)
@@ -170,19 +180,18 @@ def proxy_boundaries(args, jobs, run, compare, reference):
     [line] = run([target])
     vm = decode(line.encode())
     compare(calls, reference(args, calls, target, original, inputs, stock), vm, fixture_rules=False)
-    error = [str(int.from_bytes(b"Syscall out of gas", "big"))]
     for (name, budget, count, left, ops), obs in zip(cases, vm, strict=True):
         where = f"proxy {name} gas {budget}"
         same((obs["steps"], obs["gas_counter"]), (count, left), where)
         same([row[0] for row in obs["effects"]], ops, where)
         if obs["status"] == "panic":
-            same(obs["values"], error if ops else OUT_OF_GAS, where)
+            same(obs["values"], SYSCALL_OUT_OF_GAS if ops else OUT_OF_GAS, where)
         if ops:
             effect = obs["effects"][0]
             gas = budget - (13880 if effect[0] == "StorageWrite" else 24230)
             same(int(effect[1]), gas, where)
             if gas < 5000:
-                same(effect[-3:], [str(gas), "1", error], where)
+                same(effect[-3:], [str(gas), "1", SYSCALL_OUT_OF_GAS], where)
             elif effect[0] == "StorageWrite":
                 same(effect[-3:], ["9", str(gas-5000), "0"], where)
             else:
