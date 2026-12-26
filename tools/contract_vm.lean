@@ -1,15 +1,15 @@
 import CairoVM.Execution.Deduction
-import CairoVM.Trace.Soundness
-import CairoVM.Builtins.RangeCheck
+import MeteredABI
+import CairoVM.Builtins.Modulo.Fill
 import Lean.Data.Json
 import HairyCairoSpec.Host.Spending
 
 /-! Differential execution for original metered classes. Only this tool imports
 the independent VM. Hints propose cells. Check the completed immutable trace,
-including code and range-check stop pointer, a second time before reporting.
+including dispatch, syscall sites and builtin stop pointers, a second time before reporting.
 This process supplies concrete observations, never a contract-class grant. -/
 
-open CairoVM Lean
+open CairoVM CairoVM.Contracts Lean
 namespace ClassRun
 
 abbrev Check := Except String
@@ -66,9 +66,34 @@ private def stack (r : Registers) (j : Json) : Check Address := do
   unless 0 ≤ n && n < 65536 do throw "stack offset"
   return ⟨1,n.toNat⟩
 
+private def immediate (j : Json) : Check Int := do
+  let s ← j.getObjValAs? String "Immediate"
+  let some n := s.toInt? | throw "expected integer"
+  unless toString n == s && n.natAbs < feltModulus do throw "noncanonical constant"
+  return n
+
+private def operand (m : Store) (r : Registers) (j : Json) : Check Value := do
+  if (j.getObjVal? "Immediate").isOk then
+    return val ((← immediate j) % (feltModulus : Int)).toNat
+  if let .ok op := j.getObjVal? "BinOp" then
+    let a ← read m (← stack r (← op.getObjVal? "a"))
+    let b ← op.getObjVal? "b"
+    let v ← if (b.getObjVal? "Immediate").isOk then do
+      pure (val ((← immediate b) % (feltModulus : Int)).toNat)
+    else read m (← stack r (← b.getObjVal? "Deref"))
+    match ← op.getObjValAs? String "op" with
+    | "Add" => return ← (a.add v).mapError fun err => reprStr err
+    | "Mul" => return ← (a.mul v).mapError fun err => reprStr err
+    | _ => throw "unsupported hint operand"
+  read m (← stack r (← j.getObjVal? "Deref"))
+
 private def arg (m : Store) (r : Registers) (j : Json) : Check Nat := do
-  if let .ok n := j.getObjValAs? String "Immediate" then return ← decimal n
-  scalar m (← stack r (← j.getObjVal? "Deref"))
+  let .felt n ← operand m r j | throw "expected field operand"
+  return n.val
+
+private def addressArg (m : Store) (r : Registers) (j : Json) : Check Address := do
+  let .relocatable a ← operand m r j | throw "expected address operand"
+  return a
 
 private def ascii (s : String) : Nat := s.toList.foldl (fun n c => n*256 + c.toNat) 0
 
@@ -86,11 +111,11 @@ the requested calldata and the actual residual budget. -/
 structure Peer where
   address : Nat
   selector : Nat
-  invoke : Nat → List Nat → Check (CallJournal.World × CallABI.Outcome × Nat × Json)
+  invoke : Nat → List Nat → Check (CallJournal.World × CallABI.Outcome × Nat × Json × Metered.Evidence)
 
 structure Host where
   peer : Option Peer := none
-  child : Option (CallJournal.World × CallJournal.Op) := none
+  child : Option (CallJournal.World × CallJournal.Op × Metered.Evidence) := none
   context : Context
   mem : Store
   storage : Cells
@@ -109,6 +134,20 @@ private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
   let mut out := #[]
   let mut row := #[]
   let mut start := 0
+  if tag == ascii "LibraryCall" then
+    -- The pinned runner receives an empty class-hash registry. This path
+    -- cannot witness a successful delegate call to a deployed library.
+    let hash ← atCell 2
+    let sel ← atCell 3
+    let args ← span s.mem 3 (s.cursor+4)
+    let reason := if gas < 61000 then "Syscall out of gas" else "CLASS_HASH_NOT_DECLARED"
+    let left := if gas < 61000 then gas else gas-61000
+    let reply := block 3 (s.cursor+6) #[val left,val 1,ptr s.fresh 0,ptr s.fresh 1]
+    let m ← load s.mem (reply ++ block s.fresh 0 #[val (ascii reason)])
+    let effect := Json.arr #[.str "LibraryCall",.str (toString gas),.str (toString hash),
+      .str (toString sel),toJson (args.map toString),.str (toString left),.str "1",
+      toJson [toString (ascii reason)]]
+    return {s with mem := m, fresh := s.fresh+1, cursor := s.cursor+10, effects := s.effects.push effect}
   if tag == ascii "CallContract" then
     let some peer := s.peer | throw "unbound or recursive child"
     let address ← atCell 2
@@ -117,7 +156,7 @@ private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
         address != s.context.address && selector == peer.selector do throw "call outside peer profile"
     let args ← span s.mem 3 (s.cursor+4)
     -- The child is precharged 10,000 by its own wrapper. Charge it only once.
-    let (world,outcome,left,report) ← peer.invoke (gas-51000) args
+    let (world,outcome,left,report,evidence) ← peer.invoke (gas-51000) args
     let data := outcome.words ++ (if outcome.panic then [ascii "ENTRYPOINT_FAILED"] else [])
     let failed := CallABI.tag outcome.panic
     let reply := block 3 (s.cursor+6) #[val left,val failed,ptr s.fresh 0,ptr s.fresh data.length]
@@ -127,7 +166,7 @@ private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
       .str (toString selector),toJson (args.map toString),.str (toString left),.str (toString failed),
       toJson (data.map toString),report]
     return {s with mem := m, fresh := s.fresh+1, cursor := s.cursor+10,
-                   child := some (world,op), effects := s.effects.push effect}
+                   child := some (world,op,evidence), effects := s.effects.push effect}
   if tag == ascii "GetExecutionInfo" then
     unless gas ≥ 1000 do throw "execution info gas"
     -- Only the call context is supported. A request for the block or
@@ -172,6 +211,34 @@ private def hint (s : Host) (r : Registers) (j : Json) : Check Host := do
   let get := fun k => do arg s.mem r (← j.getObjVal? k)
   if kind == "AllocSegment" then
     return {s with mem := ← put s.mem (← loc "dst") (ptr s.fresh 0), fresh := s.fresh + 1}
+  let addr := fun k => do addressArg s.mem r (← j.getObjVal? k)
+  if kind == "TestLessThanOrEqualAddress" then
+    let a ← addr "lhs"
+    let b ← addr "rhs"
+    unless a.segment == b.segment do throw "unrelated addresses"
+    return {s with mem := ← put s.mem (← loc "dst") (val (if a.offset ≤ b.offset then 1 else 0))}
+  if kind == "SquareRoot" then
+    return {s with mem := ← put s.mem (← loc "dst") (val (← get "value").sqrt)}
+  if kind == "WideMul128" then
+    let p := (← get "lhs") * (← get "rhs")
+    let m ← put s.mem (← loc "high") (val (p / 2^128))
+    return {s with mem := ← put m (← loc "low") (val (p % 2^128))}
+  if kind == "EvalCircuit" then
+    let na ← get "n_add_mods"
+    let nm ← get "n_mul_mods"
+    let a ← addr "add_mod_builtin"
+    let b ← addr "mul_mod_builtin"
+    unless a.segment == 13 && b.segment == 14 && na+nm ≤ 4096 && nm > 0 do
+      throw "unsupported circuit dimensions"
+    let mut m ← put s.mem ⟨b.segment,b.offset+6⟩ (val nm)
+    if na > 0 then
+      for i in [:5] do
+        m ← put m ⟨a.segment,a.offset+i⟩ (← read m ⟨b.segment,b.offset+i⟩)
+      m ← put m ⟨a.segment,a.offset+6⟩ (val na)
+    let add := if na > 0 then some (Builtin.Modulo.FillRequest.mk a na) else none
+    let mem ← (Builtin.Modulo.fillMemory m add (some ⟨b,nm⟩)).mapError fun err =>
+      s!"circuit proposal refused {repr err}"
+    return {s with mem := mem}
   if kind == "LinearSplit" then
     let v ← get "value"
     let divisor ← get "scalar"
@@ -200,7 +267,17 @@ def journal (m : Store) (ctx : Context) (stop : Nat) : Check (List CallJournal.O
     let get := fun i => scalar m ⟨3,base+i⟩
     let kind ← get 0
     let gas ← get 1
-    if kind == ascii "CallContract" then
+    if kind == ascii "LibraryCall" then
+      let hash ← get 2
+      let sel ← get 3
+      let args ← span m 3 (cursor+4)
+      let left := if gas < 61000 then gas else gas-61000
+      let reason := if gas < 61000 then "Syscall out of gas" else "CLASS_HASH_NOT_DECLARED"
+      unless (← get 6) == left && (← get 7) == 1 &&
+        (← span m 3 (cursor+8)) == [ascii reason] do throw "invalid library refusal"
+      ops := CallJournal.Op.libraryMiss gas hash sel args :: ops
+      cursor := cursor+10
+    else if kind == ascii "CallContract" then
       let target ← get 2
       let selector ← get 3
       let args ← span m 3 (cursor+4)
@@ -249,52 +326,63 @@ structure Frame where
   stop : Nat
   remaining : Nat
 
-def effects (a : Frame) (base : Nat) (o : CallABI.Outcome) (m : Store) : Bool :=
-  decide (a.remaining < feltModulus) &&
-  m.read ⟨1,base+1⟩ == some (val a.remaining) &&
-  m.read ⟨1,base+2⟩ == some (ptr 3 a.stop) &&
-  decide ((journal m a.context a.stop).toOption = some a.ops) &&
-  decide (CallJournal.close a.before a.ops o = some a.after)
+def world (w : CallJournal.World) : Metered.World := ⟨w.cells,w.events⟩
+def outcome (o : CallABI.Outcome) : Metered.Outcome := ⟨o.panic,o.words⟩
+def op : CallJournal.Op → Metered.Op
+  | .read g k v => .read g k v
+  | .write g k v => .write g k v
+  | .info g c a s => .info g c a s
+  | .emit g ks ds => .emit g ks ds
+  | .libraryMiss g h s args => .libraryMiss g h s args
+  | .invoke g a s args left tag data => .invoke g a s args left tag data
 
-/-- Pin the tag, both pointers and every returned cell in the very store
-which satisfies the Cairo VM Lean CPU and builtin checks. -/
-def boundary (a : Frame) (base : Nat) (lo hi : Address) (k : Nat) (o : CallABI.Outcome)
-    (m : Store) : Bool :=
-  effects a base o m && decide (k < feltModulus) &&
-  m.read ⟨1,base+3⟩ == some (val k) &&
-  m.read ⟨1,base+4⟩ == some (.relocatable lo) &&
-  m.read ⟨1,base+5⟩ == some (.relocatable hi) &&
-  decide (payload m k lo hi = some o)
+/-- Translation preserves the full ordered journal. In particular this
+does not follow merely from equal post-state storage. -/
+theorem replay (s : CallJournal.World) (xs : List CallJournal.Op) :
+    Metered.replay (world s) (xs.map op) = (CallJournal.replay s xs).map world := by
+  induction xs generalizing s with
+  | nil => rfl
+  | cons x xs ih =>
+    cases x with
+    | info | invoke | libraryMiss => exact ih s
+    | read g k v =>
+      simp only [List.map_cons,op,Metered.replay,CallJournal.replay]
+      change (if CallJournal.get s k = v then _ else _) = _
+      split <;> simp_all
+    | write g k v => exact ih {s with cells := (k,v)::s.cells}
+    | emit g ks ds => exact ih {s with events := s.events ++ [(ks,ds)]}
 
-/-- The caller cannot pick a different part of the execution stack as the result. -/
-def check (c : Trace.Statement) (f : Trace.Fixture) (a : Frame) (base : Nat) (lo hi : Address)
-    (k : Nat) (o : CallABI.Outcome) : Bool :=
-  decide (c.final.ap = base + 6) && Trace.checkWith (boundary a base lo hi k o) c f
+theorem settlement (s : CallJournal.World) (xs : List CallJournal.Op) (o : CallABI.Outcome) :
+    Metered.close (world s) (xs.map op) (outcome o) =
+      (CallJournal.close s xs o).map world := by
+  unfold Metered.close CallJournal.close
+  rw [replay]
+  cases h : CallJournal.replay s xs with
+  | none => rfl
+  | some t => cases ho : o.panic <;> simp [Metered.settle,outcome,ho]
 
-/-- No honesty assumption on the hint outputs. The semantic host and the
-choice of public statement still require separate justification. -/
-theorem accepted {c : Trace.Statement} {f : Trace.Fixture} {lo hi : Address}
-    {a : Frame} {base k : Nat} {o : CallABI.Outcome}
-    (ok : check c f a base lo hi k o = true) :
-    c.final.ap = base + 6 ∧ ∃ m, Trace.Accepted c f m ∧
-      m.read ⟨1,base+1⟩ = some (val a.remaining) ∧
-      m.read ⟨1,base+2⟩ = some (ptr 3 a.stop) ∧
-      (journal m a.context a.stop).toOption = some a.ops ∧
-      CallJournal.close a.before a.ops o = some a.after ∧
-      m.read ⟨1,base+3⟩ = some (val (CallABI.tag o.panic)) ∧
-      m.read ⟨1,base+4⟩ = some (.relocatable lo) ∧
-      m.read ⟨1,base+5⟩ = some (.relocatable hi) ∧
-      lo.segment = hi.segment ∧ lo.offset + o.words.length = hi.offset ∧
-      CallABI.Contents (view m lo.segment) lo.offset o.words := by
-  obtain ⟨pos,runOk⟩ := Bool.and_eq_true_iff.mp ok
-  refine ⟨of_decide_eq_true pos,?_⟩
-  obtain ⟨m,run,h⟩ := Trace.checkWith_sound runOk
-  simp only [boundary,effects,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨host,_⟩,tag⟩,first⟩,last⟩,contents⟩ := h
-  obtain ⟨⟨⟨⟨_,gas⟩,sys⟩,record⟩,commit⟩ := host
-  obtain ⟨same,size,_,kind,cells⟩ := CallABI.decode_iff.mp contents
-  subst k
-  exact ⟨m,run,gas,sys,record,commit,tag,first,last,same,size,cells⟩
+def receipt (a : Frame) (o : CallABI.Outcome) (steps : Nat) (used : List Nat) : Metered.Receipt :=
+  ⟨outcome o,a.remaining,a.ops.map op,world a.after,steps,used⟩
+
+/-- Every witness passing the metered upstream frame check has an actual
+VM store and the same local storage and event transition. An invoke row
+is separately closed by the upstream pair checker. -/
+theorem accepted {q : Metered.Request} {e : Metered.Entry} {w : Metered.Witness}
+    {a : Frame} {o : CallABI.Outcome} {n : Nat} {used : List Nat}
+    (pre : q.before = world a.before)
+    (ok : Metered.frame q e (receipt a o n used) w = true) :
+    CallJournal.close a.before a.ops o = some a.after ∧
+    ∃ m, Metered.Certified q e (receipt a o n used) w m := by
+  obtain ⟨m,c⟩ := Metered.frame_sound ok
+  have h := c.applied
+  rw [pre] at h
+  change Metered.close (world a.before) (a.ops.map op) (outcome o) = some (world a.after) at h
+  rw [settlement] at h
+  obtain ⟨t,closed,eq⟩ := Option.map_eq_some_iff.mp h
+  have inj : Function.Injective world := by
+    rintro ⟨_,_⟩ ⟨_,_⟩ same
+    simpa [world] using same
+  exact ⟨(inj eq) ▸ closed,m,c⟩
 
 /-- A second decision, independent of successful compilation or trace checking.
 The caller supplies the layout and the transfer amount for this trace. -/
@@ -303,17 +391,22 @@ def spend (l : Spending.Layout) (a : Frame) (amount : Nat) (o : CallABI.Outcome)
 
 /-- Any accepted witness that passes the spending monitor for a denied call
 contains the panic tag in its checked store and rolls back every effect. -/
-theorem denied {c : Trace.Statement} {f : Trace.Fixture} {lo hi : Address}
-    {a : Frame} {base k : Nat} {o : CallABI.Outcome} {l : Spending.Layout} {n : Nat}
-    (ok : check c f a base lo hi k o = true) (law : spend l a n o = true)
-    (bad : a.context.caller ≠ CallJournal.get a.before l.spender ∨ CallJournal.get a.before l.grant < n) :
-    a.after = a.before ∧ o.panic = true ∧ ∃ m, Trace.Accepted c f m ∧
-      m.read ⟨1,base+3⟩ = some (val 1) ∧
-      (journal m a.context a.stop).toOption = some a.ops := by
-  obtain ⟨_,m,run,_,_,record,_,tag,_⟩ := accepted ok
+theorem denied {q : Metered.Request} {e : Metered.Entry} {w : Metered.Witness}
+    {a : Frame} {o : CallABI.Outcome} {l : Spending.Layout} {amount n : Nat} {used : List Nat}
+    (pre : q.before = world a.before) (caller : q.ctx.caller = a.context.caller)
+    (ok : Metered.frame q e (receipt a o n used) w = true)
+    (law : spend l a amount o = true) (argument : q.args.toList.map Fin.val = [amount])
+    (bad : q.ctx.caller ≠ CallJournal.get a.before l.spender ∨ CallJournal.get a.before l.grant < amount) :
+    a.after = a.before ∧ o.panic = true ∧ q.args.toList.map Fin.val = [amount] ∧
+    ∃ m, Metered.Certified q e (receipt a o n used) w m ∧
+      m.read ⟨1,w.fixture.final.ap-3⟩ = some (val 1) := by
+  obtain ⟨_,m,c⟩ := accepted pre ok
+  rw [caller] at bad
   obtain ⟨panic,rolled⟩ := Spending.denied law bad
+  have tag := c.tag
+  change _ = some (val o.panic.toNat) at tag
   rw [panic] at tag
-  exact ⟨rolled,panic,m,run,tag,record⟩
+  exact ⟨rolled,panic,argument,m,c,tag⟩
 
 private def monitor (q : Json) (args : Array Nat) (a : Frame) (o : CallABI.Outcome) :
     Check (List (String × Json)) := do
@@ -328,52 +421,119 @@ private def monitor (q : Json) (args : Array Nat) (a : Frame) (o : CallABI.Outco
     return [("spending_ok",toJson (spend ⟨p,r,g,s,e⟩ a n o))]
   return []
 
-private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : CallJournal.World)
-    (q : Json) (peer : Option Peer := none) :
-    Check (CallJournal.World × CallABI.Outcome × Nat × Json × Option CallJournal.World) := do
+private def entry (q : Json) : Check Metered.Entry := do
+  let kind ← match ← q.getObjValAs? String "kind" with
+    | "EXTERNAL" => pure Metered.Kind.external
+    | "CONSTRUCTOR" => pure Metered.Kind.constructor
+    | "L1_HANDLER" => pure Metered.Kind.l1Handler
+    | _ => throw "unsupported entry kind"
+  let ports ← (← q.getObjValAs? (List String) "builtins").mapM Metered.parsePort
+  return ⟨kind,← decimal (← q.getObjValAs? String "selector"),← q.getObjValAs? Nat "offset",ports⟩
+
+structure Program where
+  table : List (Metered.Entry × MeteredABI.Signature)
+  cls : Metered.Class
+  hints : Array (Nat × Json)
+
+private def program (j : Json) : Check Program := do
+  let code ← (← j.getObjValAs? (Array String) "words").mapM decimal
+  unless code.size > 0 && code.size ≤ 65536 do throw "invalid image size"
+  let hints ← j.getObjValAs? (Array (Nat × Json)) "hints"
+  let table ← (← j.getObjValAs? (List Json) "dispatch").mapM fun row => do
+    pure (← entry row, ← row.getObjValAs? MeteredABI.Signature "signature")
+  unless MeteredABI.validate table do throw "duplicate selector or unsupported wrapper signature"
+  let entries := table.map Prod.fst
+  let mut sites := #[]
+  for (pc,h) in hints do
+    unless pc < code.size do throw "hint outside image"
+    if (← h.getObjValAs? String "kind") == "SystemCall" then
+      let base ← h.getObjVal? "base"
+      let reg ← base.getObjValAs? String "register"
+      unless reg == "FP" || reg == "AP" do throw "bad syscall register"
+      let delta ← decimal (← h.getObjValAs? String "add")
+      sites := sites.push (⟨pc,reg == "FP",← base.getObjValAs? Int "offset",delta⟩ : Metered.Site)
+  return ⟨table,⟨code.map Felt.ofNat,entries,sites.toList⟩,hints⟩
+
+/-- Read the actual op1 address, including aliased cost pointers. -/
+private def costLoads (m : Store) (rs : List Registers) : List Nat :=
+  rs.filterMap fun r => do
+    let i ← (Execution.Base.fetch m r).toOption
+    let a ← (Execution.Base.op0Address r i).toOption
+    let b ← (Execution.Base.op1Address r i a (m.read a)).toOption
+    guard (b.segment == 6)
+    return b.offset
+
+/-- Corrupt an actually dereferenced slot. Replay CPU edges against the
+mutant store without relying on an input hash or the table equality test. -/
+private def priceControls (statement : Trace.Statement) (w : Metered.Witness)
+    (m : Store) (loads : List Nat) : Check Unit := do
+  unless loads.any (· != 0) do throw "did not load a non-Pedersen price"
+  let bad ← put m ⟨6,7⟩ (val 0)
+  if Metered.within .cairoTesting222 6 bad then throw "accepted unallocated eighth price"
+  for i in loads.eraseDups do
+    unless (← scalar m ⟨6,i⟩) > 0 do throw "loaded price was zero"
+    let modified := m.bindings.map fun (a,v) =>
+      (a, if a == ⟨6,i⟩ then val 0 else v)
+    let changed ← (Store.empty.writeMany modified).mapError fun err => reprStr err
+    if Trace.checkSteps statement changed statement.initial w.fixture.successors.toList then
+      throw s!"CPU still accepted zero price at slot {i}"
+
+/-- Propose output cells only for the builtin row that this instruction
+reads. The immutable proof independently validates all completed rows. -/
+private def supply (m : Store) (e : Metered.Entry) (r : Registers) : Check Store := do
+  let .ok i := Execution.Base.fetch m r | return m
+  let .ok a := Execution.Base.op0Address r i | return m
+  let .ok b := Execution.Base.op1Address r i a (m.read a) | return m
+  if (m.read b).isSome then return m
+  let some port := e.ports.find? (fun p => b.segment == p.seg) | return m
+  unless [.pedersen,.bitwise,.ecOp,.poseidon].contains port do return m
+  let spec := port.binding 65536 0
+  let row := b.offset / spec.contract.width
+  let mut next := m
+  for col in List.finRange spec.contract.width do
+    next ← (spec.applyDeduction next row col).mapError fun err => reprStr err
+  return next
+
+private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Option Peer := none) :
+    Check (CallJournal.World × CallABI.Outcome × Nat × Json × Option CallJournal.World ×
+      Metered.Evidence) := do
   let budget ← q.getObjValAs? Nat "gas"
-  let entry ← q.getObjValAs? Nat "offset"
+  let e ← entry q
   let args ← (← q.getObjValAs? (Array String) "calldata").mapM decimal
-  unless budget ≥ 10000 && budget ≤ 2^63 && entry < code.size do throw "bad call"
-  let names ← q.getObjValAs? (Array String) "builtins"
-  unless names.size ≤ 10 && names.contains "range_check" && decide names.toList.Nodup do
-    throw "missing or repeated range check"
-  -- The compiler may fetch the builtin costs by calling the runner's appended ret.
-  -- An unused builtin may only pass its original pointer straight through.
-  let rcIndex := names.idxOf "range_check"
-  let pointers := names.mapIdx fun i name =>
-    if name == "range_check" then ptr 2 0 else ptr (Int.ofNat (8+i)) (if name == "segment_arena" then 3 else 0)
-  let input := block 1 0 (pointers ++ #[val (budget-10000),ptr 3 0,ptr 4 0,ptr 4 args.size,
-    ptr 1 0,ptr 5 0]) ++ block 4 0 (args.map val) ++ block 0 (code.size+1) #[ptr 6 0] ++
-    block 6 0 (#[4050,583,4085,491,230,604,3334].map val)
-  let image := code.push (Felt.ofNat 0x208b7fff7fff7ffe)
-  let m ← load Store.empty (block 0 0 (image.map Value.felt) ++ input)
-  let initial : Registers := ⟨⟨0,entry⟩,names.size+6,names.size+6⟩
   let caller ← q.getObjValAs? Nat "caller"
   let address ← q.getObjValAs? Nat "address"
-  let selector ← decimal (← q.getObjValAs? String "selector")
-  unless address < 2^251 && caller < 2^251 && selector < 2^250 do throw "context outside profile"
-  let context := Context.mk caller address selector
+  let context := Context.mk caller address e.selector
+  let request : Metered.Request := ⟨.cairoTesting222,p.cls,e.kind,⟨caller,address,e.selector⟩,
+    args.map Felt.ofNat,budget,world prior⟩
+  match Metered.admitCall request with
+  | .unsupported => throw "unsupported class dispatch, arguments or gas"
+  | .belowPrecharge => throw "budget below wrapper precharge, no CASM call"
+  | .enter selected _ => unless decide (selected = e) do throw "entry metadata differs from image"
+  let image := Metered.image p.cls
+  let input := Metered.inputs request e
+  let m ← load Store.empty (block 0 0 (image.map Value.felt) ++ input)
+  let initial := Metered.initial e
   let mut s : Host := {mem := m, storage := prior.cells, context := context, peer := peer}
   let mut r := initial
   let mut rows := #[]
   for _ in [:4096] do
     if r.pc.segment != 0 then break
-    for (pc,h) in hints do
+    for (pc,h) in p.hints do
       if pc == r.pc.offset then s ← hint s r h
-    let n ← (Execution.Deduction.step .base ⟨r,s.mem⟩).mapError fun e => s!"pc {r.pc.offset}: {repr e}"
+    let proposed ← supply s.mem e r
+    let n ← (Execution.Deduction.step .base ⟨r,proposed⟩).mapError fun e => s!"pc {r.pc.offset}: {repr e}"
     r := n.regs
     s := {s with mem := n.memory}
     rows := rows.push r
-  unless r.pc == ⟨5,0⟩ && r.fp == 0 && r.ap ≥ 2*names.size + 11 && r.ap < 65536 do throw "return frame"
-  let first := r.ap - 5 - names.size
+  unless r.pc == ⟨5,0⟩ && r.fp == 0 && r.ap ≥ 2*e.ports.length + 11 && r.ap < 65536 do
+    throw "return frame"
+  let first := r.ap - 5 - e.ports.length
   let base := r.ap - 6
-  for i in [:names.size] do
-    if i != rcIndex then
-      unless (← read s.mem ⟨1,first+i⟩) == (pointers[i]?).getD (val 0) do throw "other builtin used"
-  unless s.mem.bindings.all (fun b => b.1.segment < 8 || b.1.segment ≥ 32) do
-    throw "unsupported builtin memory"
-  let rc ← pointer s.mem ⟨1,first+rcIndex⟩
+  let used ← e.ports.zipIdx.mapM fun (port,i) => do
+    let stop ← pointer s.mem ⟨1,first+i⟩
+    unless stop.segment == port.seg do throw s!"invalid {port.name.val} stop"
+    return stop.offset
+  let rc ← pointer s.mem ⟨1,first+e.ports.idxOf .rc⟩
   let left ← scalar s.mem ⟨1,base+1⟩
   let tag ← scalar s.mem ⟨1,base+3⟩
   unless tag ≤ 1 && left ≤ budget && rc.segment == 2 && rc.offset < 65536 &&
@@ -382,38 +542,63 @@ private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : Call
   let stop ← pointer s.mem ⟨1,base+5⟩
   let some outcome := payload s.mem tag start stop | throw "bad result payload"
   let data := outcome.words.map toString
-  let result ← (Array.range (names.size+5)).mapM fun i => read s.mem ⟨1,first+i⟩
-  let words := outcome.words.toArray
-  let output := block 1 first result ++ block start.segment start.offset (words.map val)
-  let rule := Builtin.RangeCheck.binding .standard ⟨2,rc.offset,rc.offset,some ⟨1,first+rcIndex⟩⟩
-  let statement : Trace.Statement := ⟨⟨0,0⟩,image,input,output,initial,r,⟨"starknet",by decide⟩,
-    [(⟨"range_check",by decide⟩,rule)]⟩
   let cells := s.mem.bindings.toArray.map fun (a,v) => (⟨a,v⟩ : Trace.Binding)
-  let witness : Trace.Fixture := ⟨statement.layout,#[⟨"range_check",by decide⟩],.base,
-    statement.programBase,image,initial,rows,cells,input,output,.executed⟩
+  let raw : Trace.Fixture := ⟨⟨"starknet",by decide⟩,(e.ports.map Metered.Port.name).toArray,.base,
+    ⟨0,0⟩,image,initial,rows,cells,input,#[],.executed⟩
   let ops ← journal s.mem context s.cursor
   let invoked := ops.filter fun op => match op with | .invoke .. => true | _ => false
-  unless decide (invoked = (s.child.map Prod.snd).toList) do throw "child and immutable journal disagree"
+  unless decide (invoked = (s.child.map (·.2.1)).toList) do throw "child and immutable journal disagree"
   let some after := CallJournal.close prior ops outcome | throw "inconsistent read"
   let frame : Frame := ⟨context,prior,after,ops,s.cursor,left⟩
   unless after.cells == (if tag == 0 then s.storage else prior.cells) do throw "wrong storage"
-  unless check statement witness frame base start stop tag outcome do
-    throw "Cairo VM Lean rejected trace, range check or payload"
+  let observed := receipt frame outcome rows.size used
+  let output := Metered.outputs e observed ⟨raw,start,stop⟩
+  let witness : Metered.Witness := ⟨{raw with publicOutput := output},start,stop⟩
+  let evidence : Metered.Evidence := ⟨request,e,observed,witness⟩
+  if let some (child,_,proof) := s.child then
+    let published := Metered.settle proof.request.before (world child) observed.outcome
+    unless Metered.pair evidence proof published do throw "linked frame or settlement rejected"
+    if Metered.pair evidence {proof with result := {proof.result with remaining := proof.result.remaining+1}}
+        published then throw "forged child gas passed"
+  else
+    unless (observed.ops.filter Metered.Op.edge).isEmpty do throw "missing child witness"
+  unless MeteredABI.accepts p.table request e observed witness do throw "typed metered frame rejected"
   if (q.getObjVal? "controls").toOption == some (.bool true) then
-    let bad := {witness with successors := rows.pop}
-    if Trace.check statement bad then throw "truncated trace passed"
-    let wrong := {outcome with panic := !outcome.panic}
-    if boundary frame base start stop tag wrong s.mem then throw "changed panic tag passed"
-    if !ops.isEmpty && effects {frame with ops := ops.drop 1} base outcome s.mem then
+    let verify := Metered.frame request e
+    let bad := {witness with fixture := {witness.fixture with successors := rows.pop}}
+    if verify observed bad then throw "truncated trace passed"
+    if verify {observed with outcome := {observed.outcome with panic := !outcome.panic}} witness then
+      throw "changed panic tag passed"
+    if verify {observed with remaining := left+1} witness then throw "changed gas passed"
+    if verify observed {witness with hi := ⟨stop.segment,stop.offset+1⟩} then throw "changed span passed"
+    if Metered.frame {request with ctx := {request.ctx with selector := e.selector+1}} e observed witness then
+      throw "changed selector passed"
+    if verify {observed with after := {observed.after with events := ([],[])::observed.after.events}} witness then
+      throw "changed committed events passed"
+    if !ops.isEmpty && verify {observed with ops := observed.ops.drop 1} witness then
       throw "dropped effect passed"
-    if ops.any (fun op => match op with | .info .. => true | _ => false) then
-      let changed := {context with caller := caller + 1}
-      if effects {frame with context := changed} base outcome s.mem then throw "changed caller passed"
-    if effects {frame with remaining := left+1} base outcome s.mem then throw "changed gas passed"
+    let altered := observed.ops.map fun x => match x with
+      | .emit g ks ds => Metered.Op.emit g ks (0::ds)
+      | _ => x
+    if decide (altered ≠ observed.ops) then
+      let some wrong := Metered.close request.before altered observed.outcome | throw "event control"
+      if verify {observed with ops := altered,after := wrong} witness then throw "changed event data passed"
+    if outcome.panic then
+      let some pending := Metered.replay request.before observed.ops | throw "missing provisional state"
+      if decide (pending ≠ observed.after) && verify {observed with after := pending} witness then
+        throw "failed frame committed"
+    if ops.any (fun x => match x with | .info .. => true | _ => false) then
+      if Metered.frame {request with ctx := {request.ctx with caller := caller+1}} e observed witness then
+        throw "changed caller passed"
   let app ← monitor q args frame outcome
-  return (after,outcome,left,Json.mkObj (app ++ [("status",toJson (if tag == 0 then "success" else "panic")),
+  let loads := costLoads s.mem (initial :: rows.toList).dropLast
+  if (q.getObjVal? "prices").toOption == some (.bool true) then
+    priceControls (Metered.statement request e observed witness) witness s.mem loads
+  let extra := if (q.getObjVal? "prices").toOption == some (.bool true) then
+    [("cost_loads",toJson loads)] else []
+  return (after,outcome,left,Json.mkObj (app ++ extra ++ [("status",toJson (if tag == 0 then "success" else "panic")),
     ("values",toJson data),("gas_counter",toJson left),("effects",toJson s.effects),
-    ("steps",toJson rows.size),("range_check",toJson rc.offset)]),s.child.map Prod.fst)
+    ("steps",toJson rows.size),("range_check",toJson rc.offset)]),s.child.map Prod.fst,evidence)
 
 private def paired (j peer : Json) : Check Json := do
   let root ← j.getObjValAs? Nat "address"
@@ -421,19 +606,15 @@ private def paired (j peer : Json) : Check Json := do
   unless root != asset && root < 2^251 && asset < 2^251 do throw "invalid peer"
   let template ← peer.getObjVal? "external"
   let selector ← decimal (← template.getObjValAs? String "selector")
-  let program := fun (image : Json) => do
-    let words ← ((← image.getObjValAs? (Array String) "words").mapM decimal)
-    unless words.size > 0 && words.size ≤ 65536 do throw "invalid paired image"
-    return (words.map Felt.ofNat, ← image.getObjValAs? (Array (Nat × Json)) "hints")
-  let (code,hints) ← program j
-  let (token,tokenHints) ← program peer
+  let vault ← program j
+  let token ← program peer
   let mut caller : CallJournal.World := ⟨[],[]⟩
   let mut callee : CallJournal.World := ⟨[],[]⟩
   let mut rows := #[]
   for q in (← j.getObjValAs? (Array Json) "calls") do
     let dest ← q.getObjValAs? Nat "address"
     if dest == asset then
-      let (next,_,_,row,_) ← call token tokenHints callee q
+      let (next,_,_,row,_,_) ← call token callee q
       callee := next
       rows := rows.push row
     else
@@ -442,9 +623,9 @@ private def paired (j peer : Json) : Check Json := do
       let invoke := fun (gas : Nat) (args : List Nat) => do
         let request := (((template.setObjVal! "caller" (toJson root)).setObjVal! "address" (toJson asset)).setObjVal!
           "calldata" (toJson (args.map toString))).setObjVal! "gas" (toJson gas)
-        let (next,o,left,row,_) ← call token tokenHints prior request
-        return (next,o,left,row)
-      let (next,o,_,row,child) ← call code hints caller q (some ⟨asset,selector,invoke⟩)
+        let (next,o,left,row,_,proof) ← call token prior request
+        return (next,o,left,row,proof)
+      let (next,o,_,row,child,_) ← call vault caller q (some ⟨asset,selector,invoke⟩)
       caller := next
       callee := CallJournal.settle prior (child.getD prior) o
       rows := rows.push row
@@ -453,14 +634,13 @@ private def paired (j peer : Json) : Check Json := do
 
 def run (j : Json) : Check Json := do
   if let .ok peer := j.getObjVal? "peer" then return ← paired j peer
-  let code ← (← j.getObjValAs? (Array String) "words").mapM decimal
-  let hints ← j.getObjValAs? (Array (Nat × Json)) "hints"
+  let p ← program j
   let calls ← j.getObjValAs? (Array Json) "calls"
-  unless calls.size > 0 && code.size ≤ 65536 do throw "empty plan or oversized program"
+  unless calls.size > 0 do throw "empty plan"
   let mut world : CallJournal.World := ⟨[],[]⟩
   let mut results := #[]
   for q in calls do
-    let (next,_,_,row,_) ← (call (code.map Felt.ofNat) hints world q).mapError fun e =>
+    let (next,_,_,row,_,_) ← (call p world q).mapError fun e =>
       s!"call {results.size} {e}"
     world := next
     results := results.push row

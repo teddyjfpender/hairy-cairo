@@ -42,8 +42,8 @@ def history(gas):
 def merge(vault, asset, calls):
     data = {}
     for q in vault["calls"] + asset["calls"]:
-        data[q["name"]] = {k: q[k] for k in ("selector", "offset", "builtins", "spending") if k in q}
-    peer = {"words": asset["words"], "hints": asset["hints"], "address": ASSET,
+        data[q["name"]] = {k: q[k] for k in ("selector", "offset", "builtins", "kind", "spending") if k in q}
+    peer = {"dispatch": asset["dispatch"], "words": asset["words"], "hints": asset["hints"], "address": ASSET,
             "external": dict(data["transfer_from"], controls=True)}
     return dict(vault, address=VAULT, peer=peer,
                 calls=[dict(q, controls=True, **data[q["name"]]) for q in calls])
@@ -72,7 +72,7 @@ def build(args, work, asset, plan, gas):
     calls = history(gas)
     fixture = dict(registry=registry, include_effects=True, include_frame_resources=True, calls=calls)
     (directory / "scenario.json").write_text(json.dumps(fixture))
-    main = plan(code, methods, [q for q in calls if q["address"] == VAULT])
+    main = plan(code, methods, [q for q in calls if q["address"] == VAULT], source, directory / "decoded")
     local = directory / "plan.json"
     local.write_text(json.dumps(merge(main, decode(path.read_bytes()), calls)))
     return local
