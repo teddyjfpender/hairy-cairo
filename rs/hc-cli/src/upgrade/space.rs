@@ -109,7 +109,7 @@ pub(super) fn clash(a: &Slot, b: &Slot) -> bool {
 
 /// A place in storage that an entry point reads or writes.
 pub(super) struct Access {
-    root: BigUint,
+    pub(super) root: BigUint,
     path: Vec<Step>,
     /// The cells after the address, apart from the parts of a text. `None`: any.
     cells: Option<BTreeSet<u64>>,
@@ -178,6 +178,12 @@ impl Space {
         self.0.values().flatten().map(Slot::print).collect::<Vec<_>>().join("\n")
     }
 
+    /// Whether an address is the one of a variable, or one of the cells after it.
+    pub(super) fn is_near(&self, address: &BigUint) -> bool {
+        let near = self.0.range(..=address).next_back();
+        near.is_some_and(|(root, _)| address - root < BigUint::from(WIDTH))
+    }
+
     /// Whether the variables explain an access.
     pub(super) fn owner(&self, access: &Access) -> Owner {
         let near = self.0.range(..=&access.root).next_back();
@@ -233,6 +239,11 @@ impl Grown<'_> {
     /// No variable of the old version is here at all.
     pub(super) fn is_new(&self) -> bool {
         self.from == 0
+    }
+
+    /// Whether its address is a hash of the one of the variable with a key or a name.
+    pub(super) fn is_inside(&self) -> bool {
+        !self.path.is_empty()
     }
 
     /// Whether an access can be to one of these cells.
@@ -316,6 +327,9 @@ mod tests {
         assert_eq!(hits("0x2000", &["300"], json!([1])), 0);
         assert_eq!(hits("0x3000", &[], json!([0])), 1);
         assert!(new.grown(&new).is_empty());
+        assert_eq!(grown.iter().filter(|one| one.is_inside()).count(), 1);
+        let near = |address: u32| new.is_near(&address.into());
+        assert!(near(0x3000) && near(0x30ff) && !near(0x3100) && !near(0xfff));
     }
 
     #[test]

@@ -5,7 +5,9 @@
 
 mod code;
 mod errors;
+mod known;
 mod project;
+mod shape;
 mod stored;
 mod variables;
 
@@ -97,7 +99,7 @@ pub fn layouts(project: &Path, output: &Path) -> Result<()> {
         }
         rows.push(row);
     }
-    let known: Vec<String> = all.iter().map(path).collect();
+    let known = known::contracts(&db, &project.inputs());
     let answer = json!({
         "format": STORAGE_FORMAT, "cairo": crate::UPSTREAM_VERSION, "contracts": rows, "known": known,
         "problem": problem,

@@ -153,6 +153,84 @@ ONE = "#[starknet::interface] trait IOne<T> { fn f(self: @T); }"
 DROP = "#[derive(Drop, Serde, starknet::Store)]\n"
 KEY_ENUM = "#[derive(Copy, Drop, Hash)] enum K { VARIANTS }"
 
+# A list with a store of its own for any element, as some contracts have it.
+LIST = """
+impl ListStore<T, +starknet::Store<T>, +Drop<T>> of starknet::Store<Array<T>> {
+    fn read(address_domain: u32, base: starknet::storage_access::StorageBaseAddress) -> starknet::SyscallResult<Array<T>> {
+        Self::read_at_offset(address_domain, base, 0)
+    }
+    fn write(address_domain: u32, base: starknet::storage_access::StorageBaseAddress, value: Array<T>) -> starknet::SyscallResult<()> {
+        Self::write_at_offset(address_domain, base, 0, value)
+    }
+    fn read_at_offset(address_domain: u32, base: starknet::storage_access::StorageBaseAddress, offset: u8) -> starknet::SyscallResult<Array<T>> {
+        let count = starknet::Store::<u8>::read_at_offset(address_domain, base, offset)?;
+        let mut out: Array<T> = array![];
+        let mut at = offset + 1;
+        for _ in 0..count {
+            out.append(starknet::Store::<T>::read_at_offset(address_domain, base, at).unwrap());
+            at += starknet::Store::<T>::size();
+        }
+        Ok(out)
+    }
+    fn write_at_offset(address_domain: u32, base: starknet::storage_access::StorageBaseAddress, offset: u8, value: Array<T>) -> starknet::SyscallResult<()> {
+        starknet::Store::<u8>::write_at_offset(address_domain, base, offset, value.len().try_into().unwrap())?;
+        let mut at = offset + 1;
+        for one in value {
+            starknet::Store::<T>::write_at_offset(address_domain, base, at, one).unwrap();
+            at += starknet::Store::<T>::size();
+        }
+        Ok(())
+    }
+    fn size() -> u8 { 255 }
+}
+"""
+LIST_AB, LIST_BA, LIST_AC = (STORE + f"struct S {{ {x}: u8, {y}: u8 }}" + LIST for x, y in ("ab", "ba", "ac"))
+# A packed value with other members inside of an `Array` or a `Box`. The code is equal, and the names are not.
+WRAPPED = """
+#[derive(Copy, Drop, Serde)] struct S { M0: u8, M1: u8 }
+#[derive(Drop)] struct P { l: TYPE }
+impl Packing of starknet::storage_access::StorePacking<P, felt252> {
+    fn pack(value: P) -> felt252 { let S { M0, M1 } = OPEN; M0.into() + M1.into() * 0x100 }
+    fn unpack(value: felt252) -> P {
+        let value: u256 = value.into();
+        let one = S { M0: (value % 0x100).try_into().unwrap(), M1: (value / 0x100).try_into().unwrap() };
+        P { l: MAKE }
+    }
+}
+"""
+
+
+def wrapped(name, ty, opened, make, look):
+    code = WRAPPED.replace("TYPE", ty).replace("OPEN", opened).replace("MAKE", make)
+    old, new = (code.replace("M0", x).replace("M1", y) for x, y in ("ab", "ba"))
+    value = make.replace("one", "S { a: 1, b: 2 }")
+    return Case(name, (old, "p: P,"), (new, "p: P,"), {"p": UNKNOWN}, put(p=f"P {{ l: {value} }}"), out(look), agree=False)
+
+
+# A type inside of itself. The shape of such a type has to come to an end.
+TREE = """
+#[derive(Drop)] struct Tree { value: u8, below: Array<Tree> }
+impl Packing of starknet::storage_access::StorePacking<Tree, u8> {
+    fn pack(value: Tree) -> u8 { value.value }
+    fn unpack(value: u8) -> Tree { Tree { value, below: array![] } }
+}
+"""
+
+# Nobody can make a value of an enum without variants, so it has no cell.
+ALLOW = "#[allow(starknet::store_no_default_variant)]\n"
+NEVER = ALLOW + "#[derive(Copy, Drop, Serde, starknet::Store)] enum N { VARIANTS }\n"
+MAYBE = "#[derive(Copy, Drop, Serde, starknet::Store)] struct S { o: Option<N>, b: u8 }"
+EITHER = (ALLOW + "#[derive(Copy, Drop, Serde, starknet::Store)] enum E { #[default] X, Y: N }\n"
+          + MAYBE.replace("Option<N>", "E"))
+
+
+def never(name, more, want, agree, rest=MAYBE, before="", value="None", change=("", "")):
+    types = [NEVER.replace("VARIANTS", v) + rest.replace(*change) if at else NEVER.replace("VARIANTS", v) + rest
+             for at, v in enumerate((before, more))]
+    return Case(name, (types[0], "s: S,"), (types[1], "s: S,"), {"s": want}, put(s=f"S {{ o: {value}, b: 9 }}"),
+                out("self.s.read().b"), agree=agree)
+
+
 NODE = "#[starknet::storage_node] struct N { NODE }"
 
 
@@ -324,6 +402,39 @@ CASES = [
           types=(HELPER.replace("SHIFT", "0x100"), HELPER.replace("SHIFT", "0x1000")), agree=False),
     plain("PackedHelperEqual", "P", "P", SAME, "P { a: 1, b: 2 }", types=(HELPER.replace("SHIFT", "0x100"),) * 2,
           agree=True),
+    # The type inside of an `Array` or a `Box` has names too, and its code has none.
+    Case("ListEqual", (LIST_AB, "l: Array<S>,"), (LIST_AB, "l: Array<S>,"), {"l": SAME},
+         "self.l.write(array![S { a: 1, b: 2 }]);", out("*self.l.read().at(0).a"), agree=True),
+    Case("ListMembersSwapped", (LIST_AB, "l: Array<S>,"), (LIST_BA, "l: Array<S>,"), {"l": UNKNOWN},
+         "self.l.write(array![S { a: 1, b: 2 }]);", out("*self.l.read().at(0).a"), agree=False),
+    Case("ListMemberRenamed", (LIST_AB, "l: Array<S>,"), (LIST_AC, "l: Array<S>,"), {"l": UNKNOWN},
+         "self.l.write(array![S { a: 1, b: 2 }]);", out("*self.l.read().at(0).a")),
+    Case("ListVariantsSwapped", (STORE + "enum E { A, B }" + LIST, "l: Array<E>,"),
+         (STORE + "enum E { B, A }" + LIST, "l: Array<E>,"), {"l": UNKNOWN}, "self.l.write(array![E::A]);",
+         "out.append(match *self.l.read().at(0) { E::A => 'A', E::B => 'B' });", agree=False),
+    Case("ListInAMap", (LIST_AB, "l: Map<u8, Array<S>>,"), (LIST_BA, "l: Map<u8, Array<S>>,"), {"l[u8]": UNKNOWN},
+         "self.l.entry(1).write(array![S { a: 1, b: 2 }]);", out("*self.l.entry(1).read().at(0).a"), agree=False),
+    wrapped("PackedList", "Array<S>", "*value.l.at(0)", "array![one]", "*self.p.read().l.at(0).a"),
+    wrapped("PackedBox", "Box<S>", "value.l.unbox()", "BoxTrait::new(one)", "self.p.read().l.unbox().a"),
+    Case("PackedTree", (TREE, "t: Tree,"), (TREE, "t: Tree,"), {"t": SAME},
+         "self.t.write(Tree { value: 5, below: array![] });", out("self.t.read().value"), agree=True),
+    Case("PackedTreeSwapped", (TREE, "t: Tree,"), (TREE.replace("value: u8, below: Array<Tree>", "below: Array<Tree>, value: u8"),
+         "t: Tree,"), {"t": UNKNOWN}, "self.t.write(Tree { value: 5, below: array![] });", out("self.t.read().value")),
+
+    # An enum without variants.
+    never("NeverEqual", "", SAME, True),
+    never("NeverGetsVariants", "#[default] A, B", CHANGED, False),
+    never("NeverInAVariant", "#[default] A", CHANGED, False, rest=EITHER, value="E::X"),
+    never("NeverAndANewMember", "", FITS, True, change=("b: u8", "b: u8, c: u8")),
+    never("NeverAsAMember", "", CHANGED, False, change=("b: u8", "b: u8, c: N")),
+    Case("NeverInAMap", (NEVER.replace("VARIANTS", ""), "m: Map<u8, (Option<N>, u8)>,"),
+         (NEVER.replace("VARIANTS", "#[default] A, B"), "m: Map<u8, (Option<N>, u8)>,"), {"m[u8]": CHANGED},
+         "self.m.entry(1).write((None, 9));", "let (_, b) = self.m.entry(1).read(); " + out("b"), agree=False),
+    # No value of `I` can be there, and the member after `n` is at the same place in both versions.
+    Case("NeverNextToAMember", *((NEVER.replace("VARIANTS", "") + STORE.replace("PartialEq, ", "")
+         + "struct I { a: u8, n: N, b: u8 }", "m: Option<I>, y: u8,"),) * 2, {"m": SAME, "y": SAME},
+         "self.m.write(None); self.y.write(3);", out("self.m.read().is_none()", "self.y.read()"), agree=True),
+
     # A dispatcher is a struct around an address, with a store of the core library.
     plain("Alias", "Amount", "Amount", CHANGED, "500", types=("type Amount = u16;", "type Amount = u8;"), agree=False),
     plain("Constant", "[u8; N]", "[u8; N]", CHANGED, "[1, 2]", types=("const N: usize = 2;", "const N: usize = 1;"),

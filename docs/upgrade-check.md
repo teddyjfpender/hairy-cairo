@@ -49,7 +49,9 @@ something is changed or removed, and otherwise `unknown`. The exit code is 0, 1 
 - what older versions left at an address. If version 1 had a variable that version 2 removed, version 3 can find its
   values there. Compare with all versions that were deployed;
 - what other builds look like. It reads the contracts that Scarb builds with the default features. If you deploy a build with
-  other features, the storage can be another one.
+  other features, the storage can be another one;
+- that each stored value belongs to its type. If the old version wrote into the cells of a variable with a system call, a value
+  there can be outside of the type. No finding says so, and `same` and `compatible` are only about values of the type.
 
 ## What it looks at
 
@@ -60,7 +62,7 @@ something is changed or removed, and otherwise `unknown`. The exit code is 0, 1 
   which one is read in its place. A new name at the same place is `unknown`: it can be only a name, or another field.
 - **Enums** are stored as numbers, which depend on the order of the variants and on `#[default]`. Without a default the first one
   is 1. With one, the default is 0, and only the variants in front of it move up. So a `#[default]` that somebody adds can
-  give stored values another meaning.
+  give stored values another meaning. An enum without variants has no cell, so its first variant moves what comes after it.
 - **New members and new variables** read cells that nobody wrote. This fails for an enum without a variant with the number 0, and for `NonZero`:
   the answer is `changed`. For a type with a packing of its own it is `unknown`, because only its code knows what an empty cell means.
 - **Maps.** The keys are a part of the address. `Map<(A, B), V>` and `Map<A, Map<B, V>>` have the same addresses.
@@ -68,7 +70,8 @@ something is changed or removed, and otherwise `unknown`. The exit code is 0, 1 
   So a new `votes: u64` next to a component with `votes: Vec<…>` reads the length, and the answer is `unknown`.
 - **Storage nodes** have one row for each member.
 - **Packing.** For a type with a `StorePacking` or a `Store` of its own, the layout is what its code does. The command compares
-  this code after compilation. If it is not equal, the answer is `unknown`, or `changed` if the cells cannot fit.
+  this code after compilation, and the names of all members and variants in the type, also inside of an `Array` or a `Box`.
+  If one of them is not equal, the answer is `unknown`, or `changed` if the cells cannot fit.
 
 If the two classes have the same class hash, a variable is `same` where the layout alone would leave it `unknown`.
 
@@ -80,7 +83,7 @@ The command also compiles both contracts and compares the classes. These lines a
 | --- | --- |
 | `entry` | An entry point is gone, or a caller has to send or read other data. A function with a new name has another selector, so for a caller it is gone. This is the comparison of [`hc diff`](diff.md#abi) |
 | `event` | The form of an event changed |
-| `upgrade` | No entry point of the new version can replace the class, so this upgrade is the last one. Or an entry point replaces it, and no check of the caller is known, also if it was so before. A check compares the caller with storage, a constant or the contract. `caller != 0` is none, and neither is a comparison with an argument, or with storage that the same call can write first. The report lists the checks for the next upgrade as [`hc facts`](facts.md) finds them |
+| `upgrade` | No entry point of the new version can replace the class, so this upgrade is the last one. Or an entry point replaces it, and no check of the caller is known, also if it was so before. A check compares the caller with storage, a constant or the contract. `caller != 0` is none, and neither is a comparison with an argument, or with storage that the same call can write first. A list of callers that are not allowed is none too, because it lets everybody else through. The line is also here if the check needs a new variable: it is 0 after the upgrade, so somebody has to be able to set it. The report lists the checks for the next upgrade as [`hc facts`](facts.md) finds them |
 | `unset` | Only the constructor sets a new variable, and an upgrade does not run the constructor |
 | `address` | The code uses an address that is computed or that no variable has, or a cell behind the end of a value, also in an entry of a map |
 | `code` | The code runs another class with a library call, which can use the storage in any way |
@@ -88,11 +91,15 @@ The command also compiles both contracts and compares the classes. These lines a
 
 These rest on an analysis without a proof, as in `hc facts`. For `address` and `code`, an entry point that reaches the same
 Sierra in both versions is no finding, because it uses this storage as before. But if there are new variables, or longer
-ones, its old writes can already be in their new cells. Then it is a finding too.
+ones, its old writes can already be in their new cells. Then it is a finding too. An old write to a constant address that no
+variable has is a finding if there are new entries of maps or vectors, or new members of nodes: the constant can be the hash
+of one of them.
 
 A contract that only one version has is `new` or removed. If the compiler refuses the other version, the answer is
 `unknown`, because the contract can be in the part that it cannot read. It is `unknown` too if the old version has no
-contract at all, or has this contract and Scarb does not build it there.
+contract at all, or has this contract and Scarb does not build it there. The command looks for it in all packages that the
+old targets use, and also behind a `cfg` such as a feature that is off. If only the name is the same, or if the
+contract is in a package that no old target uses, the answer is `unknown` too, and you can accept it.
 
 ## Accept what you have reviewed
 

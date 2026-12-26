@@ -283,9 +283,25 @@ fn alone(old: &Side, new: &Side, a: Option<&Contract>, b: Option<&Contract>) -> 
         // A plugin can write a contract too.
         return vec![no_answer("old", &needs("old", &old.plugins))];
     }
-    if b.is_some_and(|b| old.known.contains(&b.path)) {
-        let why = "the old source has this contract too, and Scarb does not build it there. So nothing was compared";
+    if b.is_some_and(|b| old.knows(&b.path)) {
+        let why = "the old source has this contract too, or a module for it, and Scarb does not build it there. So \
+                   nothing was compared";
         return vec![no_answer("old", why)];
+    }
+    if let Some(package) = b.and_then(|b| old.unread(&b.path)) {
+        let why = format!(
+            "the old project has the package {package} too, and no selected target uses it, so nobody has read it. Does \
+             it have this contract?"
+        );
+        return vec![finding("contract", "", "unknown", &why, "")];
+    }
+    let others = b.map(|b| old.unbuilt(b.name())).unwrap_or_default();
+    if !others.is_empty() {
+        let why = format!(
+            "the old source has a contract with this name in {}, and Scarb does not build it there. Is this the same one?",
+            others.join(" and ")
+        );
+        return vec![finding("contract", "", "unknown", &why, "")];
     }
     if old.contracts.is_empty() {
         let why = "the old version has no contract at all, so there is nothing to compare";

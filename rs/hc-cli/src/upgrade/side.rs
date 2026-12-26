@@ -78,7 +78,8 @@ struct Answer {
     contracts: Vec<Contract>,
     /// The first errors of the compiler. With an error, a contract can be missing in the list.
     problem: Option<String>,
-    /// The paths of all contracts that the compiler sees, also of those that the unit does not build.
+    /// The paths of all contracts in the source, also of those that the unit does not build. `a::*` stands for a module
+    /// that the compiler does not read.
     known: Vec<String>,
 }
 
@@ -92,8 +93,10 @@ pub(super) struct Side {
     pub(super) trusted: BTreeSet<String>,
     /// The other build plugins that this side has.
     pub(super) plugins: BTreeSet<String>,
-    /// All contracts in the source, also those that no selected target builds.
-    pub(super) known: BTreeSet<String>,
+    /// All contracts in the source, also those that no selected target builds, as in the answer of hc-oracle.
+    known: BTreeSet<String>,
+    /// Packages of the project that no selected target uses. Nobody has read them.
+    unread: BTreeSet<String>,
     /// Another version of Cairo that the manifest asks for.
     pub(super) asked: Option<String>,
     /// The classes are here as long as this lives.
@@ -180,10 +183,30 @@ impl Side {
             trusted,
             plugins: foreign,
             known: known_paths,
+            unread: workspace.unread()?,
             contracts,
             problem: refused,
             _scratch: kept,
         })
+    }
+
+    /// Whether the source has or can have a contract with this path.
+    pub(super) fn knows(&self, path: &str) -> bool {
+        self.known.iter().any(|one| match one.strip_suffix('*') {
+            Some(start) => path.starts_with(start),
+            None => one == path,
+        })
+    }
+
+    /// The contracts with this name that the source has and no selected target builds.
+    pub(super) fn unbuilt(&self, name: &str) -> Vec<&str> {
+        let known = self.known.iter().filter(|path| !self.contracts.contains_key(*path));
+        known.filter(|path| path.rsplit("::").next() == Some(name)).map(String::as_str).collect()
+    }
+
+    /// The package of this path, if nobody has read it.
+    pub(super) fn unread(&self, path: &str) -> Option<&str> {
+        self.unread.get(path.split("::").next()?).map(String::as_str)
     }
 
     /// A place in the source from the root of the project.

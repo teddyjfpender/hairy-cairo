@@ -84,16 +84,9 @@ struct Class {
     space: Space,
 }
 
-/// Whether a condition on the caller lets only some callers through. Each alternative in it has to do so.
-///
-/// `hc facts` names a condition with the caller in it. Here it has to compare with something that the contract has: its
-/// storage, a constant or itself. `caller != 0` holds for everybody, and a caller can choose an argument.
-fn restricts(condition: &Value) -> bool {
+/// The alternatives of a condition.
+fn tests(condition: &Value) -> Vec<String> {
     const RELATIONS: [&str; 5] = [" == ", " != ", " passes a check", " < ", " >= "];
-    // The entry point can have written the value with which it compares.
-    if condition["caller"] != true || condition["own_write"] == true {
-        return false;
-    }
     let mut tests: Vec<String> = vec![];
     for part in text(&condition["text"]).split(" or ") {
         // A value in a test can have alternatives too.
@@ -104,6 +97,43 @@ fn restricts(condition: &Value) -> bool {
             _ => tests.push(part.to_owned()),
         }
     }
+    tests
+}
+
+/// Whether this is a value in storage and nothing that is computed from one. Its keys can be anything.
+fn is_place(side: &str) -> bool {
+    let mut depth = 0;
+    let outside = side.chars().filter(|c| {
+        depth += i32::from(*c == '[');
+        let out = depth == 0;
+        depth -= i32::from(*c == ']');
+        out
+    });
+    // An address without a known name is `slot 0x..`.
+    let outside: String = outside.collect();
+    let name = outside.strip_prefix("self.").map(|name| name.strip_prefix("slot ").unwrap_or(name));
+    name.is_some_and(|name| !name.contains(' '))
+}
+
+/// Whether a test has this place in storage, and not only one whose name starts in the same way.
+fn names(test: &str, place: &str) -> bool {
+    let place = format!("self.{place}");
+    let ends = |c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '['));
+    test.match_indices(&place)
+        .any(|(at, _)| test[at + place.len()..].chars().next().is_none_or(ends))
+}
+
+/// Whether a condition on the caller lets only some callers through. Each alternative in it has to do so.
+///
+/// `hc facts` names a condition with the caller in it. Here it has to compare with something that the contract has: its
+/// storage, a constant or itself. `caller != 0` holds for everybody, and a caller can choose an argument. A list of
+/// callers that are not allowed lets everybody else through: `self.bans[caller] == 0`, or `caller != self.banned`.
+fn restricts(condition: &Value) -> bool {
+    // The entry point can have written the value with which it compares.
+    if condition["caller"] != true || condition["own_write"] == true {
+        return false;
+    }
+    let tests = tests(condition);
     let stored = |side: &str| side.contains("self.") || side.contains("storage");
     let constant = |side: &str| {
         side.starts_with(|c: char| c.is_ascii_digit() || c == '\'')
@@ -117,10 +147,18 @@ fn restricts(condition: &Value) -> bool {
                 let mixed = side.starts_with('<') && !side.contains("arguments");
                 ["caller", "account"].contains(&side) || mixed
             };
+            // A value that nobody wrote is 0, so then a comparison with 0 holds.
+            let empty = |a: &str, b: &str| a == "0" && stored(b);
             [a, b].into_iter().all(|side| known(side) || caller(side))
                 && [a, b].into_iter().any(known)
+                && !empty(a, b)
+                && !empty(b, a)
         }
-        (None, Some((a, b))) => stored(a) || stored(b),
+        (None, Some((a, b))) => {
+            let place = |side: &str| side.split(" or ").all(is_place);
+            let set = |a: &str, b: &str| a == "0" && (place(b) || b.starts_with('<') && stored(b));
+            set(a, b) || set(b, a)
+        }
         (None, None) => test.ends_with(" passes a check") && stored(test),
     };
     !tests.is_empty() && tests.iter().all(one)
@@ -202,6 +240,32 @@ impl Class {
         out
     }
 
+    /// The new variables without which nobody passes the checks of the caller in an entry point that replaces the class.
+    /// They are 0 after the upgrade.
+    fn locks(&self, old: &Self, kind: &Value, selector: &Value) -> BTreeSet<String> {
+        let grown = self.space.grown(&old.space);
+        let mut entries =
+            self.entries().filter(|e| e["kind"] == *kind && e["selector"] == *selector);
+        let Some(entry) = entries.next() else { return BTreeSet::new() };
+        // By the words that a condition has for this place.
+        let mut read: BTreeMap<&str, &str> = BTreeMap::new();
+        for place in list(&entry["reads"]) {
+            let Some(access) = Access::read(place) else { continue };
+            let found = grown.iter().find(|one| one.is_new() && one.meets(&access));
+            read.extend(found.map(|one| (text(&place["place"]), one.slot.title.as_str())));
+        }
+        let new = |test: &String| {
+            let vague = test.contains('<') && test.contains("storage") && !read.is_empty();
+            vague || read.keys().any(|place| names(test, place))
+        };
+        let locked = |site: &Value| {
+            let mut known = list(&site["conditions"]).filter(|c| restricts(c));
+            known.any(|c| tests(c).iter().all(new))
+        };
+        let all = list(&entry["replaces_class"]).all(locked);
+        read.into_values().filter(|_| all).map(str::to_owned).collect()
+    }
+
     /// What each entry point does that the storage struct does not show, by kind, entry point and selector.
     fn hidden(&self) -> Hidden {
         let words = &self.words;
@@ -264,16 +328,22 @@ fn earlier(
         return;
     }
     let names = grown.iter().copied().collect::<Vec<_>>().join(", ");
+    let inside: BTreeSet<&str> =
+        cells.iter().filter(|one| one.is_inside()).map(|one| one.slot.title.as_str()).collect();
+    let inside = inside.into_iter().collect::<Vec<_>>().join(", ");
     for entry in old.entries() {
         let name = text(&entry["name"]);
         let about = || about(old, new, text(&entry["kind"]), text(&entry["selector"]));
         let mut hits = BTreeSet::new();
         let mut computed = false;
+        let mut constant = false;
         for place in list(&entry["writes"]) {
             let Some(access) = Access::read(place) else {
                 computed = true;
                 continue;
             };
+            // Somebody can have computed the hash of a variable and a key before, so it looks like any other number.
+            constant |= !old.space.is_near(&access.root) && !new.space.is_near(&access.root);
             let found = cells.iter().filter(|one| one.meets(&access));
             hits.extend(found.map(|one| (one.slot.title.as_str(), one.is_new())));
         }
@@ -295,11 +365,13 @@ fn earlier(
             continue;
         }
         let foreign = list(&entry["unknown"]).any(|row| row["computed_address"] != true);
-        let both = [
-            (computed, "address", "writes at an address that it computes"),
-            (foreign, "code", "runs code that this command does not know"),
+        let constant = constant && !inside.is_empty();
+        let all = [
+            (computed, "address", "writes at an address that it computes", &names),
+            (constant, "address", "writes at a constant address that no variable has", &inside),
+            (foreign, "code", "runs code that this command does not know", &names),
         ];
-        for (_, kind, what) in both.into_iter().filter(|(found, ..)| *found) {
+        for (_, kind, what, names) in all.into_iter().filter(|(found, ..)| *found) {
             let why = format!("the old version {what}. Did it write where {names} is now?");
             findings.push(finding(kind, name, "unknown", &why, &about()));
         }
@@ -436,6 +508,17 @@ fn way(old: &Class, new: &Class, findings: &mut Vec<Value>) -> Value {
             let why = "it replaces the class, and no check of the caller is known for it";
             findings.push(finding("upgrade", text(name), "unknown", why, &code(row)));
         }
+        let locks = new.locks(old, &row["kind"], &row["selector"]);
+        if !locks.is_empty() {
+            let names = locks.into_iter().collect::<Vec<_>>().join(", ");
+            let why = format!(
+                "its check of the caller needs {names}, which is new and reads as 0 after this upgrade. If nobody can \
+                 set it, this upgrade is the last one"
+            );
+            let about: Vec<String> = new.entries().map(code).collect();
+            let about = about.join(" ") + &new.space.print();
+            findings.push(finding("upgrade", text(name), "unknown", &why, &about));
+        }
     }
     json!({ "old": olds, "new": news, "basis": Basis::Estimated.word() })
 }
@@ -507,6 +590,10 @@ mod tests {
             "caller == 0x123",
             "caller == this contract",
             "<caller, storage> == 1",
+            "<caller, storage> != 0",
+            "self.slot 0x12ab['ADMIN'][caller] != 0",
+            "self.roles[caller] == 2",
+            "0 != self.members[a - 1][caller]",
         ] {
             assert!(check(good, false), "{good}");
             assert!(!check(good, true), "{good}");
@@ -523,10 +610,27 @@ mod tests {
             "self.nonces[caller] == caller_nonce",
             "caller passes a check",
             "caller == caller",
+            "self.bans[caller] == 0",
+            "self.slot 0x12ab[caller] == 0",
+            "0 == self.bans[caller]",
+            "<caller, storage> == 0",
+            "self.level[caller] != 1",
+            "caller != self.banned",
+            "1 - self.bans[caller] != 0",
+            "self.roles[caller] != 0 or self.bans[caller] == 0",
         ] {
             assert!(!check(bad, false), "{bad}");
         }
         assert!(!restricts(&json!({ "text": "self.a == 1", "caller": false })));
+    }
+
+    #[test]
+    fn a_test_names_a_place_and_no_longer_one() {
+        assert!(names("caller == self.admin", "admin"));
+        assert!(names("self.roles['A'][caller] != 0", "roles['A'][caller]"));
+        assert!(!names("caller == self.admins", "admin"));
+        assert!(!names("self.roles[caller] != 0", "roles"));
+        assert!(!names("caller == admin", "admin"));
     }
 
     #[test]

@@ -164,6 +164,8 @@ impl Layout {
             Kind::Struct { members, .. } => members
                 .iter()
                 .try_fold(Cells::default(), |sum, member| Some(sum.plus(&member.layout.cells()?))),
+            // There is no value of it, so the derived code gives it no cell.
+            Kind::Enum { variants } if variants.is_empty() => Some(Cells::default()),
             Kind::Enum { variants } => {
                 let sizes = variants.iter().map(|variant| variant.layout.cells());
                 let sizes = sizes.collect::<Option<Vec<_>>>()?;
@@ -258,5 +260,9 @@ mod tests {
         let layout: Layout = serde_json::from_str(text).expect("a layout");
         assert_eq!(layout.cells(), Some(Cells::new(3)));
         assert_eq!(layout.reads_empty(), Some(false));
+        let never: Layout =
+            serde_json::from_str(r#"{"kind":"enum","type":"N","variants":[]}"#).expect("a layout");
+        assert_eq!(never.cells(), Some(Cells::default()));
+        assert_eq!(never.reads_empty(), Some(false));
     }
 }
