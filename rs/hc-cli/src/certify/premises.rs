@@ -18,14 +18,15 @@ use crate::names::plain;
 const FORMAT: &str = "hc-check/sierra-casm-places/v1";
 
 /// A premise at a statement. The checker lists it once more for each use.
-type Site = (usize, String);
+pub(super) type Site = (usize, String);
 
 pub(super) struct Premises {
     all: Vec<Site>,
     closed: BTreeSet<Site>,
 }
 
-fn sites(value: &Value, program: &SierraProgram) -> Result<Vec<Site>> {
+/// Pairs of a statement and a word, as the checker writes them.
+pub(super) fn sites(value: &Value, program: &SierraProgram) -> Result<Vec<Site>> {
     let row = |row: &Value| {
         let at = usize::try_from(row[0].as_u64()?).ok()?;
         (at < program.statements.len()).then_some(())?;
@@ -60,15 +61,23 @@ impl Premises {
         Ok(Self { all, closed: set })
     }
 
-    /// Add the places to the assumptions, and to each entry point what it can reach.
-    pub(super) fn add(&self, unit: &Unit, assumptions: &mut [Value], entries: &mut [Value]) {
+    /// Add the places to the assumptions, and to each entry point what it can reach. `more` has the places
+    /// of premises that another check found. None of them is closed.
+    pub(super) fn add(
+        &self,
+        unit: &Unit,
+        more: &[Site],
+        assumptions: &mut [Value],
+        entries: &mut [Value],
+    ) {
+        let all = || self.all.iter().chain(more);
         let calls = Calls::of(&unit.program);
         let class: Value =
             unit.bytes(CLASS).and_then(|b| serde_json::from_slice(b).ok()).unwrap_or_default();
         let book = Book { unit, calls: &calls, lines: Places::of(&class), labels: labels(&class) };
         for row in assumptions {
             let name = row["name"].as_str().unwrap_or_default().to_owned();
-            let own: Vec<&Site> = self.all.iter().filter(|site| site.1 == name).collect();
+            let own: Vec<&Site> = all().filter(|site| site.1 == name).collect();
             if !own.is_empty() {
                 let closed = own.iter().filter(|site| self.closed.contains(site)).count();
                 row["closed"] = json!(closed);
@@ -79,7 +88,7 @@ impl Premises {
             let reached = calls.reached(entry.function);
             let inside: BTreeSet<_> = reached.iter().flat_map(|at| &calls.bodies[*at]).collect();
             let mut open: BTreeMap<&str, u64> = BTreeMap::new();
-            for site in self.all.iter().filter(|site| !self.closed.contains(site)) {
+            for site in all().filter(|site| !self.closed.contains(site)) {
                 if inside.contains(&site.0) {
                     *open.entry(&site.1).or_default() += 1;
                 }

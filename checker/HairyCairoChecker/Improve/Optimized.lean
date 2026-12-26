@@ -23,15 +23,16 @@ open HairyCairoSpec.Improve (Ty)
 def Join.unsettled (J : Join) (D : Std.HashMap Nat Ty) (banked : Bool) (lib site b k : Nat) : Bool :=
   !J.settled D lib site b k && !(banked && J.counted D lib b k)
 
-/-- The statements for which `Join.Supplied.results` or `Join.Supplied.operands` says something, by operation:
-the types of the results that no rule covers, and `operands` if the types do not imply the precondition. The key
-`none` counts the other statements. -/
-def Join.left (J : Join) (D : Std.HashMap Nat Ty) : List (String × Nat) := Id.run do
+/-- The statements for which `Join.Supplied.results` or `Join.Supplied.operands` says something, in order, and what
+it is about: the types of the results that no rule covers, and `operands` if the types do not imply the precondition.
+Also the number of the other statements that apply an operation. -/
+def Join.openSites (J : Join) (D : Std.HashMap Nat Ty) : Array (Nat × String) × Nat := Id.run do
   let banked := J.banked
   let typing := J.typing
   let rows := J.pair.new.listing.rows
   let name (table : List (Nat × V1.Decl)) (x : Nat) := ((table.lookup x).map (·.generic)).getD "?"
-  let mut out : Std.HashMap String Nat := {}
+  let mut out : Array (Nat × String) := #[]
+  let mut others := 0
   -- Many statements share a libfunc and its implementation.
   let mut seen : Std.HashMap (Nat × String) (List String) := {}
   for i in [0:rows.size] do
@@ -49,8 +50,18 @@ def Join.left (J : Join) (D : Std.HashMap Nat Ty) : List (String × Nat) := Id.r
                 unless found.contains what do found := what :: found
           if J.prepared D lib site then found else s!"{generic}: operands" :: found
       seen := seen.insert key found
-      for what in if found.isEmpty then ["none"] else found do out := out.insert what (out.getD what 0 + 1)
-  return out.toList
+      if found.isEmpty then others := others + 1
+      out := found.foldl (fun out what => out.push (i, what)) out
+  return (out, others)
+
+/-- The places counted by what they are about. -/
+def openCounts (sites : Array (Nat × String)) : List (String × Nat) :=
+  (sites.foldl (fun out (_, what) => out.insert what (out.getD what 0 + 1)) (∅ : Std.HashMap String Nat)).toList
+
+/-- `Join.openSites` counted by operation. The key `none` counts the other statements. -/
+def Join.left (J : Join) (D : Std.HashMap Nat Ty) : List (String × Nat) :=
+  let (sites, others) := J.openSites D
+  (if others == 0 then [] else [("none", others)]) ++ openCounts sites
 
 /-! ## The check -/
 
@@ -155,16 +166,19 @@ def accept (old new : Sierra) (k k' : Gas.Costs) (digest digest' : String) (sign
 def Optimized.claim : String :=
   "the CASM does what the original Sierra does and never costs more, up to where the original runs out of gas"
 
-/-- The fields of the receipt that do not name a file. `types` are the statements whose types stay a premise. -/
+/-- The fields of the receipt that do not name a file. `types` counts the statements whose
+types stay a premise, and `places` lists them. -/
 def Optimized.toJson (x : Optimized) : Json :=
   let J := x.join
-  let left := (J.left x.types).filter (·.1 != "none") |>.mergeSort fun a b => a.1 ≤ b.1
+  let sites := (J.openSites x.types).1
+  let left := (openCounts sites).mergeSort fun a b => a.1 ≤ b.1
   let uses (p : Impl → Bool) := (List.range J.code.stmts.size).any fun i =>
     ((J.libAt i).bind (J.impl · i)).any p
   .mkObj [("claim", claim), ("semantics", "CASM against value-level Sierra"),
     ("until", "the original program runs out of gas"), ("entries", Lean.toJson x.summary.entries),
     ("theorem", toString ``Optimized.Valid.sound), ("premises", toString ``Join.Supplied),
     ("types", .mkObj (left.map fun (what, n) => (what, Lean.toJson n))),
+    ("places", .arr (sites.map fun (i, what) => .arr #[Lean.toJson i, .str what])),
     ("range_segment", .bool x.report.rcSegment),
     ("curve", .bool (uses (· == .ecAddMul))), ("squashes", .bool (uses (· == .dictSquash))),
     ("builtin_use", "not compared")]

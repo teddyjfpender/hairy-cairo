@@ -107,7 +107,8 @@ fn assumed(unit: &Unit, checks: &[Check], entries: &mut [Value]) -> Vec<Value> {
     rows.extend(own.filter(|a| seen.insert(a.name.clone())));
     let mut rows: Vec<Value> = rows.iter().map(claims::Assumption::json).collect();
     if let Some(premises) = &unit.premises {
-        premises.add(unit, &mut rows, entries);
+        let more = receipt(original::ID).map(|r| original::places(unit, r)).unwrap_or_default();
+        premises.add(unit, &more, &mut rows, entries);
     }
     rows
 }

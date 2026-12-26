@@ -202,9 +202,10 @@ must give each operation of the original the same price.
 contract that it calls reports `Out of gas`. After that place the new contract can succeed where the original fails,
 make other calls, or use more gas.
 
-The claim has [assumptions of its own](assumptions.md#original). One has a number in its text: at the statements of
-`open_types` the checker has no rule for the type of a result or for its operands. The field `types` of the receipt
-lists them by operation.
+The claim has [assumptions of its own](assumptions.md#original). One of them has places: at the statements of
+`open_types` the checker has no rule for the type of a result or for its operands. The report names the operations and
+functions. It also counts, for each entry point, how many of these statements it can reach. An entry point with none
+needs no assumption about types inside the contract.
 
 ## The official front end
 
