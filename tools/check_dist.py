@@ -115,7 +115,7 @@ def commands(page: str, network: bool) -> list:
 
 def person(archive: Path, network: bool) -> int:
     """Install, use and remove the archive in one shell. Return the number of blocks."""
-    pages = {page: found for page in docs.GUIDE if page.startswith("docs/guide/") and page != PAGE
+    pages = {page: found for page in docs.GUIDE if page.startswith("docs/") and page != PAGE
              and (found := commands(page, network)) and (not network or len(found) > len(commands(page, False)))}
     if not {"docs/guide/optimize.md", *([] if network else ["docs/guide/first-program.md"])} <= set(pages):
         raise ValueError("the test does not reach the pages to certify and to optimize a program")

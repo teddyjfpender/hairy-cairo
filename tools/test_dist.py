@@ -48,6 +48,15 @@ class Paths(TestCase):
         self.assertIn(f"--remap-path-prefix={dist.REPO}=/hairy-cairo", flags)
 
 
+class Release(TestCase):
+    def test_the_first_heading_names_the_release(self):
+        self.assertEqual(dist.release_name("# Changes\n\n## v0.2.0\n\n### Added\n\n## v0.1.0\n"), "v0.2.0")
+
+    def test_the_changes_have_a_heading(self):
+        name = dist.release_name((dist.REPO / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.assertRegex(name, r"^(Unreleased|v\d+\.\d+\.\d+)$")
+
+
 class Licences(TestCase):
     def test_expressions(self):
         for text in ("MIT", "MIT/Apache-2.0", "MIT OR GPL-3.0-only", "(MIT OR Apache-2.0) AND Unicode-3.0"):
