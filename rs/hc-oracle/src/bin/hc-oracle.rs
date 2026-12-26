@@ -63,6 +63,13 @@ enum Command {
     },
     /// Print the hash by which Starknet knows a Sierra class, or `none` for a class without an ABI.
     ClassHash { source: PathBuf },
+    /// Resolve the selector or one concrete built-in address map path for the storage layout tool.
+    #[command(hide = true)]
+    StorageBase {
+        name: String,
+        #[arg(num_args = 0..=2)]
+        keys: Vec<String>,
+    },
     /// Make a contract class from a Sierra program, for tests of tools that read classes.
     ClassPack(Pack),
     /// Run entry points of two contract classes on the same inputs, and look for a difference.
@@ -485,6 +492,25 @@ fn write_gas_meta(input: &Path, output: &Path, costs: Option<&Path>) -> Result<(
     write(output, &(hc_core::to_canonical(&meta)? + "\n"))
 }
 
+// Same default path as Core's starknet::storage::Map. Custom Store and Hash
+// implementations are out of scope. Only the final address is reduced.
+fn storage_base(name: &str, keys: &[String]) -> Result<()> {
+    use cairo_lang_starknet_classes::keccak::starknet_keccak;
+    use cairo_vm::Felt252;
+    use num_bigint::BigUint;
+    use starknet_types_core::hash::{Pedersen, StarkHash};
+
+    let address_bound = BigUint::from(1u32) << 251usize;
+    let mut value = Felt252::from(starknet_keccak(name.as_bytes()));
+    for key in keys {
+        let address = key.parse::<BigUint>().context("expected a decimal ContractAddress")?;
+        ensure!(address < address_bound, "map key outside ContractAddress");
+        value = Pedersen::hash(&value, &Felt252::from(address));
+    }
+    println!("{}", value.to_biguint() % (address_bound - 256u32));
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas } => {
@@ -507,6 +533,7 @@ fn main() -> Result<()> {
             let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
             println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
         }
+        Command::StorageBase { name, keys } => storage_base(&name, &keys)?,
         Command::ClassPack(args) => class_pack(&args)?,
         Command::ClassDiffer(args) => class_differ(&args)?,
         Command::ClassRepack(args) => repack(&args)?,

@@ -20,7 +20,7 @@ namespace HairyCairoSpec.Cairo
 
 /-- The functions of a file, in order. An entry is a position in this list. -/
 def SourceUnit.names (u : SourceUnit) : List String :=
-  u.filterMap fun | .fn _ x _ _ _ _ => some x | _ => none
+  u.filterMap fun | .fn _ _ x _ _ _ _ => some x | _ => none
 
 /-- Reads a file: its function names and its core program. -/
 def readFile (src : ByteArray) : Except Refusal (List String × Program) := do

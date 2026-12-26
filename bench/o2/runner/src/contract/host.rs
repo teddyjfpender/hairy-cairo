@@ -1,6 +1,7 @@
 //! The upstream testing host owns state. Setup runs in a separate VM before
 //! measurement. On the measured path record the actual syscall requests.
 use super::*;
+mod nested;
 use cairo_lang_casm::hints::StarknetHint;
 use cairo_lang_casm::operand::Register;
 use cairo_lang_runner::CairoHintProcessor;
@@ -62,7 +63,7 @@ fn setup(p: &mut CairoHintProcessor<'_>, name: &str, values: &[Felt]) -> Result<
     Ok(())
 }
 
-pub(super) fn storage_key(key: &Value) -> Result<Felt> {
+pub(super) fn storage_key(key: &Value, at: &str) -> Result<Felt> {
     let bound = (BigUint::from(1u32) << 251usize) - BigUint::from(256u32);
     // Some user-defined storage maps use a Poseidon sequence instead of
     // the default Pedersen chain. Compute the base before the field offset.
@@ -70,8 +71,8 @@ pub(super) fn storage_key(key: &Value) -> Result<Felt> {
         let path = items.as_array().context("expected Poseidon storage path")?;
         let (first, tail) = path.split_first().context("empty Poseidon path")?;
         let mut values = vec![selector(first.as_str().context("expected storage base")?)];
-        for part in tail {
-            values.push(felt(part)?);
+        for (i, part) in tail.iter().enumerate() {
+            values.push(scenario::word(part, &format!("{at}.poseidon[{}]", i + 1))?);
         }
         let offset = key.get("offset").map(number).transpose()?.unwrap_or(0);
         ensure!(offset < 256, "storage offset out of range");
@@ -81,72 +82,56 @@ pub(super) fn storage_key(key: &Value) -> Result<Felt> {
     // A map path is [base name, k0, ...]. Consecutive Pedersen hashes
     // are reduced to a StorageBaseAddress only at the end of the path.
     let Some(path) = key.as_array() else {
-        return felt(key);
+        return scenario::word(key, at);
     };
     let mut v = selector(
         path.first()
             .and_then(Value::as_str)
             .context("expected map name")?,
     );
-    for k in &path[1..] {
-        v = Pedersen::hash(&v, &felt(k)?);
+    for (i, k) in path.iter().enumerate().skip(1) {
+        v = Pedersen::hash(&v, &scenario::word(k, &format!("{at}[{i}]"))?);
     }
     Ok(Felt::from_bytes_be_slice(
         &(v.to_biguint() % bound).to_bytes_be(),
     ))
 }
 
-pub(super) fn prepare(p: &mut CairoHintProcessor<'_>, step: &Value) -> Result<()> {
-    for (field, command) in [
-        ("address", "set_contract_address"),
-        ("caller", "set_caller_address"),
-        ("timestamp", "set_block_timestamp"),
-        ("block", "set_block_number"),
+pub(super) fn prepare(p: &mut CairoHintProcessor<'_>, step: &Request) -> Result<()> {
+    for (command, value) in [
+        ("set_contract_address", step.address),
+        ("set_caller_address", step.caller),
+        ("set_block_timestamp", step.timestamp),
+        ("set_block_number", step.block),
+        ("set_transaction_hash", step.transaction_hash),
     ] {
-        let value = step.get(field).map(felt).transpose()?.unwrap_or(Felt::ZERO);
         setup(p, command, &[value])?;
     }
-    // Explicit transaction fields are injected outside the measurement.
-    // Never carry a previous call's signature or hash into another call.
-    setup(
-        p,
-        "set_transaction_hash",
-        &[step
-            .get("transaction_hash")
-            .map(felt)
-            .transpose()?
-            .unwrap_or(Felt::ZERO)],
-    )?;
-    let signature = step
-        .get("signature")
-        .map(cells)
-        .transpose()?
-        .unwrap_or_default();
-    setup(p, "set_signature", &signature)?;
-    if let Some(seed) = step.get("seed") {
-        for pair in seed.as_array().context("expected storage pairs")? {
-            let [key, v] = pair.as_array().context("expected key, value")?.as_slice() else {
-                bail!("expected key, value")
-            };
-            setup(
-                p,
-                "StorageWrite",
-                &[
-                    Felt::from_bytes_be_slice(b"StorageWrite"),
-                    Felt::from(1u64 << 40),
-                    Felt::ZERO,
-                    storage_key(key)?,
-                    felt(v)?,
-                ],
-            )?;
-        }
+    // Never carry a previous call's transaction fields into another call.
+    setup(p, "set_signature", &step.signature)?;
+    for (key, v) in &step.seed {
+        setup(
+            p,
+            "StorageWrite",
+            &[
+                Felt::from_bytes_be_slice(b"StorageWrite"),
+                Felt::from(1u64 << 40),
+                Felt::ZERO,
+                *key,
+                *v,
+            ],
+        )?;
     }
     p.syscalls_used_resources = Default::default();
     p.run_resources = RunResources::new(2_000_000);
     Ok(())
 }
 
-pub(super) struct Trace<'a> {
+pub(super) struct Trace<'a, 'call> {
+    pub request: &'call Request,
+    pub transaction: &'call Transaction<'call>,
+    pub depth: usize,
+    pub active: Felt,
     pub inner: CairoHintProcessor<'a>,
     pub effects: Vec<Value>,
 }
@@ -161,7 +146,49 @@ fn span(vm: &VirtualMachine, p: Relocatable) -> Result<Vec<String>, HintError> {
         .collect())
 }
 
-impl HintProcessorLogic for Trace<'_> {
+impl Trace<'_, '_> {
+    // cairo-lang-runner 2.22.0 has no setter for the selector. Its
+    // get_execution_info creates a fresh segment and leaves this cell at
+    // zero. Complete that response inside the same hint, before the VM can
+    // observe it. Never replace a cell in a previously allocated segment.
+    fn bind_context(
+        &self,
+        vm: &mut VirtualMachine,
+        syscall: Relocatable,
+        next_segment: usize,
+    ) -> Result<(), HintError> {
+        let info = vm.get_relocatable((syscall + 4usize)?)?;
+        let block = vm.get_relocatable(info)?;
+        let tx = vm.get_relocatable((info + 1usize)?)?;
+        let selector_cell = (info + 4usize)?;
+        let request = self.request;
+        if usize::try_from(info.segment_index).ok() != Some(next_segment)
+            || info.segment_index != block.segment_index
+            || info.segment_index != tx.segment_index
+            || *vm.get_integer((info + 2usize)?)? != request.caller
+            || *vm.get_integer((info + 3usize)?)? != request.address
+            || *vm.get_integer(selector_cell)? != Felt::ZERO
+            || *vm.get_integer(block)? != request.block
+            || *vm.get_integer((block + 1usize)?)? != request.timestamp
+            || *vm.get_integer((tx + 5usize)?)? != request.transaction_hash
+            || span(vm, (tx + 3usize)?)?
+                != request
+                    .signature
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+        {
+            return Err(HintError::CustomHint(
+                "unexpected GetExecutionInfo context".into(),
+            ));
+        }
+        vm.delete_unaccessed(selector_cell)?;
+        vm.insert_value(selector_cell, self.active)?;
+        Ok(())
+    }
+}
+
+impl HintProcessorLogic for Trace<'_, '_> {
     fn execute_hint(
         &mut self,
         vm: &mut VirtualMachine,
@@ -179,15 +206,10 @@ impl HintProcessorLogic for Trace<'_> {
             }
             _ => None,
         };
-        self.inner.execute_hint(vm, scopes, data)?;
         if let Some(p) = syscall {
             let raw = vm.get_integer(p)?.to_bytes_be();
             let name = String::from_utf8_lossy(&raw);
             let name = name.trim_start_matches('\0');
-            let integer = |i: usize| -> Result<String, HintError> {
-                Ok(vm.get_integer((p + i)?)?.to_string())
-            };
-            let gas = integer(1)?;
             // In the failure arm Cairo returns a span of revert data. In
             // particular StorageRead no longer has a felt at response[2].
             let tag = match name {
@@ -195,12 +217,23 @@ impl HintProcessorLogic for Trace<'_> {
                 "StorageWrite" | "SendMessageToL1" => 6,
                 "EmitEvent" => 7,
                 "GetExecutionInfo" => 3,
+                "CallContract" => {
+                    return self.call_contract(vm, p).map_err(|err| {
+                        HintError::CustomHint(format!("CallContract: {err:#}").into_boxed_str())
+                    });
+                }
                 _ => {
                     return Err(HintError::CustomHint(
                         format!("unrecorded syscall {name}").into_boxed_str(),
                     ));
                 }
             };
+            let next_segment = vm.segments.num_segments();
+            self.inner.execute_hint(vm, scopes, data)?;
+            let integer = |i: usize| -> Result<String, HintError> {
+                Ok(vm.get_integer((p + i)?)?.to_string())
+            };
+            let gas = integer(1)?;
             let failed = match integer(tag)?.as_str() {
                 "0" => false,
                 "1" => true,
@@ -256,7 +289,12 @@ impl HintProcessorLogic for Trace<'_> {
                     .ok_or_else(|| HintError::CustomHint("invalid syscall effect".into()))?
                     .push(json!(data));
             }
+            if name == "GetExecutionInfo" && !failed {
+                self.bind_context(vm, p, next_segment)?;
+            }
             self.effects.push(effect);
+        } else {
+            self.inner.execute_hint(vm, scopes, data)?;
         }
         Ok(())
     }
@@ -275,7 +313,7 @@ impl HintProcessorLogic for Trace<'_> {
     }
 }
 
-impl ResourceTracker for Trace<'_> {
+impl ResourceTracker for Trace<'_, '_> {
     fn consumed(&self) -> bool {
         self.inner.consumed()
     }

@@ -292,6 +292,20 @@ that make the order of inference irrelevant, and it calls everything else `unsup
 | 4335 | A variant without its value | The declared payload is written `()`, else `invalid`. So `Some`, `Ok` and `Err` always need a value |
 | 4684 | The block of `let .. else` | Outside the fragment |
 
+A top-level free function may start with `fn` or `pub fn`. Its tree retains the
+visibility token. All calls in this fragment resolve within one file, so exporting
+an item leaves lookup, uniqueness and the core program unchanged. The reader
+rejects scoped visibility and visibility on other declarations. The ordinary
+attribute restrictions apply to both forms.
+
+For a file named `main.cairo` containing only
+`pub fn main(x: felt252) -> felt252 { x + x }`, run
+`hc certify main.cairo --no-gas --require source-to-sierra,source-to-casm-honest --json`.
+The source checks cover the functions in the unit, including private helpers.
+Select the qualified name `main::main::main` in the relevant `proved[].functions`
+and compare the receipt's `source_sha256` with the original bytes, including
+`pub`. The second claim assumes honest placement of memory.
+
 The fragment has functions, `struct` and `enum` with `Copy` and `Drop`, `ref` and `mut`,
 `let` with patterns, `if`, `if let`, `match`, `while`, `loop`, `?`, all operators of
 20.4, conversions, `assert` and `panic(array![..])`. A type without both `Copy` and `Drop` is

@@ -146,7 +146,7 @@ def check(condition, reason):
 @dataclass
 class Pool:
     price: int = 0
-    owner: int = 0
+    owner: int | None = None
     locked: bool = False
     positions: dict = field(default_factory=dict)
     debts: list = field(default_factory=lambda: [0, 0])
@@ -240,12 +240,17 @@ class Pool:
 
     def apply(self, name, data, caller):
         if name == "constructor":
-            require(self.owner == 0 and data == [42], "constructor")
+            require(self.owner is None and data == [42], "constructor")
             self.owner = data[0]
             return []
         if name == "transfer_ownership":
+            require(len(data) == 1 and data[0] < 2**251, "expected one new owner address")
+            require(type(caller) is int and 0 <= caller < 2**251, "invalid caller address")
             check(caller == self.owner, "OWNER_ONLY")
+            self.owner = data[0]
+            return []
         if name == "get_owner":
+            require(self.owner is not None and not data, "unexpected owner query")
             return [self.owner]
         if name == "initialize_pool":
             x, y, _, spacing, _, tick, _ = data
@@ -296,6 +301,9 @@ class Pool:
         raise ValueError(f"unsupported entry {name}")
 
     def event(self, name, data, caller, values):
+        if name == "transfer_ownership":
+            # A successful call proved the caller was the previous owner.
+            return [[EVENT["constructor"], [caller, self.owner]]]
         if name not in EVENT:
             return []
         if name == "constructor":
@@ -394,7 +402,7 @@ def reference(calls):
         if "seed" in call:
             require(not pool.locked and call["seed"] == SEED, f"{label} unexpected seed")
             pool.locked = True
-        prior = pool.book()
+        prior = pool.owner, pool.book()
         try:
             if "gas" in call:
                 # A fixture-level expectation at these two budgets. The host
@@ -405,7 +413,7 @@ def reference(calls):
             events = pool.event(name, data, caller, values)
             status = "success"
         except Panic as e:
-            require(pool.book() == prior, f"{label} failed to roll back")
+            require((pool.owner, pool.book()) == prior, f"{label} failed to roll back")
             values = [int.from_bytes(str(e).encode("ascii"), "big")]
             events = []
             status = "panic"

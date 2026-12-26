@@ -31,6 +31,13 @@ use crate::identity;
 use crate::problem::{self, Code, Problem};
 use crate::project::Selection;
 
+/// Use the same list as `--require`, including claims only available on some inputs.
+pub(crate) fn capabilities() -> Value {
+    use clap::ValueEnum;
+    let names: Vec<_> = Claim::value_variants().iter().map(|c| c.name()).collect();
+    json!({"format": report::FORMAT, "capabilities": ["certify.casm"], "claims": names})
+}
+
 #[derive(Debug, clap::Args)]
 pub(crate) struct Options {
     /// A .cairo file, a Scarb project (its directory or Scarb.toml), or a contract class in JSON.
@@ -172,6 +179,11 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
             Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
         if let Some(path) = &options.casm {
             checks.push(compiled::check(&unit, path)?);
+        }
+        if options.require.contains(&Claim::StorageSafe) {
+            let session =
+                Session { unit: &mut unit, checker: &checker, required: &options.require };
+            checks.push(session.storage_safe(&checks, options.reject_external));
         }
         unit.unchanged()?;
         rows.push(Outcome::Checked(Box::new(unit), checks));

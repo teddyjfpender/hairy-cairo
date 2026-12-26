@@ -25,6 +25,7 @@ A claim is one fact that a check has proved.
 | `sierra-to-casm` | If the CASM returns, its result is one that the Sierra allows. One other case stays open: the Sierra reaches an operation with a value of the wrong type. Every certified program has this claim. |
 | `typed-family` | That other case cannot happen for [admissible inputs](#admissible-inputs). The possible results of each function are known exactly, and they differ only in the addresses of new memory. |
 | `typed` | The same, and there is exactly one result. It includes `typed-family`. |
+| `storage-safe` | All invocations and returns satisfy the checked shapes under `external_storage_gas`. Some shapes give cell counts only. [Check the conditions](certify-a-contract.md#check-intermediate-types). |
 | `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
 | `source-to-sierra` | The Sierra follows the Cairo source. The line `Runs:` says if this includes that every run stops, or only speaks about runs that end. |

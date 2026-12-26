@@ -193,6 +193,30 @@ def check_compiled(tools, path):
         report, check = answer(tools.save("bad.casm.json", value), 1)
         require(report["result"] == "not-certified" and check["status"] == "refused", f"`{reason}`: {report['result']}")
         require(reason in check["reason"] and reason in " ".join(report["reasons"]), f"expected `{reason}`: {check['reason']}")
+    # A different spelling of a field element is allowed, a different integer is not.
+    first = int(good["bytecode"][0], 16)
+    prime = int(good["prime"], 16)
+
+    def replace_first(word):
+        return json.dumps({**good, "bytecode": [word, *good["bytecode"][1:]]})
+
+    other = tools.tmp / "malformed.casm.json"
+    other.write_text(replace_first(f"0x00{first:X}"))
+    answer(other, 0)
+    original = json.dumps(good)
+    external = json.dumps(point(good))
+    duplicate = external.replace('"offset":', r'"o\u0066fset": 91, "offset":', 1)
+    malformed = [
+        ("bytecode[0]", replace_first(hex(first + prime))),
+        ("bytecode[0]", replace_first(str(first - prime))),
+        ("prime", json.dumps({**good, "prime": "0x5"})),
+        ("duplicate JSON key at bytecode", '{"bytecode":["0x0"],' + original[1:]),
+        ("entry_points_by_type.EXTERNAL[0].offset", original.replace(external, duplicate, 1)),
+    ]
+    for reason, text in malformed:
+        other.write_text(text)
+        error = json.loads(tools.run(*certify, other, expect=ERROR).stdout)
+        require(error["code"] == "usage" and reason in error["reasons"][0] and not error["claims"], f"{error}")
     # The hints do not decide.
     answer(tools.save("hints.casm.json", {**good, "hints": []}), 0)
     # Another kind of file gives no answer at all.
@@ -209,7 +233,7 @@ def check_compiled(tools, path):
     names = [p["name"] for p in report["programs"] if p["sha256"]]
     require(names == ["hc", "hc-check", "hc-oracle"], f"programs without a digest: {report['programs']}")
     require({e["name"] for e in report["units"][0]["entry_points"]} == {"quote", "pay"}, "names of entry points")
-    return len(edits)
+    return len(edits) + len(malformed)
 
 
 def check_names(tools, path):

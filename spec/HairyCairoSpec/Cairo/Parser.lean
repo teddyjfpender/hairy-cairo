@@ -326,6 +326,10 @@ def parameter (n : Nat) : P Param := do
 /-- One declaration. -/
 def item (n : Nat) : P ItemS := do
   let attrs ← attributes n
+  let exported ← eat "pub"
+  if exported then
+    if (← peek) = "(" then unsupported "scoped visibility"
+    unless (← peek) = "fn" do unsupported "visibility outside a free function"
   match ← peek with
   | "use" =>
       skip
@@ -362,7 +366,7 @@ def item (n : Nat) : P ItemS := do
       let (ps, trail) ← list ")" (parameter n) n
       let out ← if ← eat "->" then some <$> type n else pure none
       if (← peek) = "implicits" ∨ (← peek) = "nopanic" then unsupported s!"`{← peek}`"
-      return .fn attrs x ps trail out (← body n)
+      return .fn exported attrs x ps trail out (← body n)
   | other => unsupported s!"`{other}` declaration"
 
 /-- Declarations up to the end of the file. -/

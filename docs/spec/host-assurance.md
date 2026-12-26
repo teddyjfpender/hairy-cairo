@@ -57,6 +57,46 @@ and prints their hashes after all semantic checks pass. It skips comparison
 with the old projections. Review the model, trace differences and coverage
 before updating the files and their bindings in the driver.
 
+### Check the current product bundle
+
+For just the Core class, start with the Scarb dev files
+`ekubo_Core.contract_class.json` and `ekubo_Core.compiled_contract_class.json`
+in `$CLASSES`. Use the versions in the pinned Ekubo inputs above. Use a
+fresh working directory `$OUT` and the binaries from `make rs hs lean runners`.
+
+```sh
+export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
+C="$CLASSES/ekubo_Core.contract_class.json"
+S="$OUT/decoded/ekubo_Core.sierra.json"
+E="$OUT/decoded/ekubo_Core.entries.json"
+rs/target/release/hc-backend-bench --starknet --parity-only --export "$OUT/decoded" "$C"
+rs/target/release/hc-oracle gas-costs "$S" --entry-costs "$E" -o "$OUT/costs.json"
+rs/target/release/hc optimize --json "$S" -o "$OUT/bundle" --sierra --preserve-gas \
+  --costs "$OUT/costs.json" --entry-costs "$E" --compact-products
+rs/target/release/hc verify --json "$OUT/bundle" --against "$S" --sierra --preserve-gas \
+  --costs "$OUT/costs.json" --entry-costs "$E" --compact-products
+python3 -I tools/check_host.py --runner build/runners/release/o2-run \
+  --decoded "$OUT/decoded" --class-file "$C" --bundle "$OUT/bundle"
+```
+
+The optimizer now writes a different manifest with the checked steps and
+an optimization certificate. The driver keeps the original manifest and
+VM recording pinned. For the [current manifest](../../conformance/host/ekubo-live.json)
+it checks the exact file set and all member digests. It also binds the
+source class and the stock class. The two accepted stock digests are the
+benchmark export and the same bytes with the final newline that
+`hc-oracle class-casm` writes. The emitted CASM must match the original
+benchmark digest in both cases.
+
+Live runs require the current runner. The driver checks complete paired rows
+including execution context against the reviewed digests for the owner and
+trade scenarios. It separately compares the trade rows without that new field
+to the historical digest, and checks every recorded receipt and slot. The
+output reports the actual manifest and the new observation digests. The
+manifest and class checks, compiler replay and local VM runs provide
+separate evidence.
+
 ## Recorded checks
 
 The seed 130 gate uses the TypeScript backend of Quint 0.35.0. It runs
@@ -71,7 +111,7 @@ It checks coverage before evaluating the calls.
 | [Ekubo Core](../../conformance/host/ekubo.qnt) | 180 existing calls and 318 generated calls across 12 additional histories |
 | [Paired VM recording](../../conformance/host/vm.json) | 2,184 storage reads, 928 attempted writes, 162 events and 178 execution-context requests |
 | Outcomes | 22 successful swaps and 44 expected panics, including 12 low-budget attempts |
-| Negative controls | 267 Lean observation mutations, four VM observation mutations and eight optional Lean source mutations |
+| Negative controls | 267 Lean observation mutations, five VM observation mutations and eight optional Lean source mutations |
 
 The [driver](../../tools/check_host.py) checks the ordinary
 [benchmark expectations](../../bench/contracts/ekubo_cases.py) against
@@ -164,24 +204,35 @@ deposit rounding, fee growth or price rounding must fail the designated
 replay check. A timeout, unrelated compilation failure or different error
 does not count.
 
+## Ownership before pool initialization
+
+Run `python3 -I tools/test_ekubo_owner.py` for a separate handover in the
+bounded reference. The constructor installs an owner. Only that owner can
+transfer ownership. The former owner and another caller both get
+`OWNER_ONLY` and emit no event. The new owner can also transfer to zero.
+The live paired command above checks each owner read, write, return value
+and event against both programs. This extra scenario leaves the recorded
+trading workload unchanged. Malformed owner calldata is outside the model.
+
 ## Remaining boundary
 
 The runner measures one Core class at Ekubo revision `195e0c0`. It seeds
 a lock and saved balances in a local test environment. It does not execute
 an external locker, ERC20 transfers, protocol settlement or a deployment.
 The model supports one trade per generated pool, known price ranges, a
-fixed fee and the tested ABI fragment. Live nested calls, independent VM
-execution of these Starknet syscalls, the other classes and arbitrary
-surrounding contracts remain open.
+fixed fee and the tested ABI fragment. This challenge excludes nested
+calls, the other classes and arbitrary surrounding contracts. It runs
+both programs in the same VM implementation.
 
 The host consumes finite observed scripts. Guest control flow and guest
 charges are inputs. The adapter reconstructs gas reservations between
 measured counters, checks each supported host cost and settles the remaining
 guest charge. This does not establish the cost of every instruction or
-the minimal safe budget. Execution-info measurements expose the request
-and gas but omit the returned structure. Exact class identity here binds
-a local artifact pair, with the source class tagged by its Sierra program
-and entry table. No proof connects this tag to an on-chain deployment.
+the minimal safe budget. The historical execution-info measurements expose
+the request and gas. Current live runs also check selected frame fields,
+including the dispatched selector. They do not establish caller authenticity.
+The class checks concern local artifacts. Linking them to an on-chain
+deployment requires separate evidence.
 Seeded simulation provides bounded evidence. Exhaustive model checking,
 compiler-wide semantic refinement and artifact certification are separate
 obligations.

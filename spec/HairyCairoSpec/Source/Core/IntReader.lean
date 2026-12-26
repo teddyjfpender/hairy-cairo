@@ -528,6 +528,8 @@ private def unit (fuel : Nat) : Parser Program := do
     if (← get).isEmpty then break
     if ← eat "#" then
       for tok in ["[", "inline", "(", "never", ")", "]"] do expect tok
+    -- Top-level visibility is immaterial to calls inside this single file.
+    discard <| eat "pub"
     expect "fn"
     let id ← name
     if ds.any (·.1 == id) then throw s!"duplicate function {id}"

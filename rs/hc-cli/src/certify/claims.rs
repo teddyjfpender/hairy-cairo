@@ -15,6 +15,8 @@ pub(crate) enum Claim {
     TypedFamily,
     /// Values keep their declared types.
     SafeTyping,
+    /// No ill-typed invocation, assuming storage replies do not increase gas. Requires --casm.
+    StorageSafe,
     /// The Sierra follows the Cairo source.
     SourceToSierra,
     /// The CASM follows the Cairo source, but only in runs with an honest placement of memory.
@@ -35,6 +37,7 @@ impl Claim {
             Self::Typed => "typed",
             Self::TypedFamily => "typed-family",
             Self::SafeTyping => "safe-typing",
+            Self::StorageSafe => "storage-safe",
             Self::SourceToSierra => "source-to-sierra",
             Self::SourceToCasmHonest => "source-to-casm-honest",
             Self::SourceToCasm => "source-to-casm",
@@ -56,6 +59,7 @@ impl Claim {
 
 /// The premise of `source-to-casm-honest`, and the one of the claims that have a headroom.
 pub(super) const PLACEMENT: &str = "honest_placement";
+pub(super) const STORAGE_GAS: &str = "external_storage_gas";
 pub(super) const HEADROOM: &str = "gas_headroom";
 
 /// What the check `source-casm` can give.
@@ -120,6 +124,15 @@ pub(super) const SAFE: Grant = Grant {
              every result has the declared type.",
     limits: "It does not say that a result exists or that there is only one. Some types are \
              checked only for their size.",
+};
+
+pub(super) const STORAGE_SAFE: Grant = Grant {
+    claims: &[Claim::StorageSafe],
+    strength: "safe-typed-returns",
+    proved: "For every admissible input of every function, if each reachable storage call respects \
+             external_storage_gas, no invocation is ill-typed and all returns fit the checked shapes.",
+    limits: "Some shapes check only cell counts. This gives no storage contents, termination, \
+             uniqueness, source claim or proof of correct dispatch by a host.",
 };
 
 pub(super) const SOURCE_METERED: Grant = Grant {
@@ -323,6 +336,11 @@ pub(super) fn special(name: &str) -> Assumption {
              The official runner starts like this, but it packs the memory closer together before \
              a proof. A verifier accepts that and other placements, and the claim says nothing \
              about such a run. Claims that do not list this assumption cover it."
+        }
+        STORAGE_GAS => {
+            "Only for storage-safe. For every StorageRead or StorageWrite reachable on any \
+             Sierra prefix from this entry and input, every matching reply at its System \
+             pointer returns at most the request gas, including on failure."
         }
         HEADROOM => {
             "Only for the claim source-to-casm. When a function starts, its gas counter plus the \

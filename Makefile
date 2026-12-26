@@ -168,6 +168,7 @@ test-rs: rs check-corelib
 	cd rs && $(CARGO) test $(CARGO_OFFLINE) --locked --workspace
 
 test-runners: rs runners
+	$(PYTHON) tools/test_storage_layout.py --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
@@ -212,6 +213,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/check_array_contents.py --oracle $(HC_ORACLE) --corpus $(CORPUS)
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_trust_policy.lean
 	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) --oracle $(HC_ORACLE)
+	$(PYTHON) tools/check_open_trace.py "$(HC_HS)" $(HC_CHECK) $(HC) $(HC_ORACLE)
 	$(PYTHON) tools/check_end_to_end.py $(HC_ORACLE)
 	$(PYTHON) tools/check_air_coverage.py $(HC_ORACLE) $(CORPUS)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
@@ -423,6 +425,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_class_files.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_diff_command.py $(HC) $(HC_ORACLE)
 	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
+	$(PYTHON) tools/check_runner_scenarios.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
 	  $(HC_OPT) --report $(SCRATCH)/optimized.json
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \

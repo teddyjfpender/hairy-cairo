@@ -444,6 +444,42 @@ impl Session<'_> {
         })
     }
 
+    /// Only by explicit request, after bytecode, entry points and the backend agree.
+    pub(super) fn storage_safe(&self, rows: &[Check], reject_external: bool) -> Check {
+        let check = Check::new("sierra-casm-storage-safe", claims::STORAGE_SAFE.claims);
+        if reject_external {
+            return check.says(Status::Refused, "--reject-external refuses external_storage_gas");
+        }
+        if !self.unit.metered
+            || self.unit.entries.is_empty()
+            || !rows.iter().any(|c| c.id == super::compiled::ID && c.status == Status::Accepted)
+        {
+            return check
+                .says(Status::Refused, "storage-safe requires a matching class and --casm");
+        }
+        let Some(backend) =
+            rows.iter().find(|c| c.id == "sierra-casm-complete").and_then(|c| c.receipt.as_ref())
+        else {
+            return check.says(Status::NotRun, "missing backend certificate");
+        };
+        let functions = &self.unit.program.functions;
+        let entries: Vec<_> =
+            functions.iter().map(|f| json!({"id": f.id.0, "statement": f.entry})).collect();
+        self.value_check(check, |verdict| {
+            let receipt = json!({
+                "format": "hc-check/storage-safe/v1", "upstream": TARGET.upstream(),
+                "scope": "all-functions", "functions": functions.len(), "entries": entries,
+                "statements": self.unit.program.statements.len(), "route": "native-sierra",
+                "requires": claims::STORAGE_GAS, "exactness": claims::STORAGE_SAFE.strength,
+                "casm": "conditional-on-Automatic.Run", "backend": backend,
+                "return_exists": false, "return_unique": false, "opaque_types": "cell-count-only",
+                "machine_existence": false, "source_preservation": false, "production": false,
+            });
+            let receipt = named(verdict, &["theorem", "casm_theorem", "condition"], receipt)?;
+            Ok((claims::STORAGE_SAFE, receipt))
+        })
+    }
+
     /// The checks that go from the Cairo source to CASM in one step.
     fn sources(&self, backend: &Value) -> Vec<Check> {
         let ids: &[&'static str] = if self.unit.metered {
