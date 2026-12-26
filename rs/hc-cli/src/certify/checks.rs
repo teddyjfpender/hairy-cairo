@@ -349,6 +349,7 @@ impl Session<'_> {
             if !done
                 || self.required.contains(&Claim::SafeTyping)
                 || self.required.contains(&Claim::ContractClass)
+                || self.required.contains(&Claim::ContractEntry)
             {
                 rows.push(step(self, backend));
             }

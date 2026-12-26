@@ -35,9 +35,11 @@ A claim is one fact that a check has proved.
 | `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
 | `source-to-casm-exact` | The same, with exact results |
 | `source-to-casm-honest` | The CASM follows the Cairo source, but **only in runs with an [honest placement of memory](#honest-placement)**. It is not a form of the two claims above, and `--require source-to-casm` does not accept it. |
+| `contract-entry` | The selected metered call in the stated domain of the entry proof |
 | `contract-class` | Every entry point of a contract class is accepted against a model of a Starknet call |
 
-This build has no check that can give `contract-class`.
+Both call claims require a [separate class prover](../spec/metered-calls.md#require-a-call-proof).
+A proof of one entry can coexist with a refusal for the class.
 
 <a id="admissible-inputs"></a>An *admissible input* is a list of arguments that fit the parameter types of the
 function. For example, an argument for a `u8` is a number below 256. The claims say nothing about other

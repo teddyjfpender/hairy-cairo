@@ -1,0 +1,102 @@
+{
+ "claims": [
+  "contract-class",
+  "contract-entry",
+  "sierra-to-casm"
+ ],
+ "compiled_sha256": "44725bdf65235bd17f768cfe049e387aee181935232b8dce45e00c8575dabd98",
+ "name": "minimal_contract__minimal_contract",
+ "receipt": {
+  "always": [
+   "external_metered_reader",
+   "external_vm_build",
+   "external_cairo_testing_222"
+  ],
+  "charged": true,
+  "entries": [
+   {
+    "claim": "contract-entry",
+    "domain": "caller, address and keys < 2^251, values < p, budget < 2^64, calldata length < 2^64, any step limit",
+    "function_id": 0,
+    "kind": "external",
+    "name": "empty",
+    "offset": 0,
+    "premises": [
+     "representable_call"
+    ],
+    "reason": "",
+    "result": "Exact receipt iff funded (10000) and within limit. Empty calldata returns [] in 14 steps costing 1370. Otherwise panic tooLong in 21 steps costing 10000. One range check, no operations, unchanged world.",
+    "selector": "0x1fc3f77ebc090777f567969ad9823cf6334ab888acb385ca72668ec5adbde80",
+    "statement": 0,
+    "theorem": "CheckedClass.calls"
+   }
+  ],
+  "format": "hc-class-check/v2",
+  "history": {
+   "domain": "All funded representable call lists with limit 4096, and any accepted history",
+   "result": "Constructive runs for the former, world preservation for both.",
+   "theorem": "CheckedClass.history"
+  },
+  "ok": true,
+  "profile": "hc-metered-class/v1",
+  "proof": {
+   "source_sha256": {
+    "CheckedClass.lean": "d4bbf060563d08f7bf3b9d5ec7558aac442d7407d81dbfb69c8fcd443eacde2e",
+    "MeteredABI.lean": "121fe9b857ce66c5cc81d750764c7ee19696854adb84122936e2ac69b908b441",
+    "MeteredClass.lean": "76517d07cb9a9264e88b29cbb3b4975685579315dbdce8e1645fc2efdf3f6ee0",
+    "MeteredHistory.lean": "c367d879d4334f979b4647a2dabb0b6830785c65cc08ed3e0e3d3ca21a76a496",
+    "MeteredResult.lean": "f5c8b26119983efcd71d6600170b546b2473d374d6b0f476b59553ff6f6b0c52",
+    "MeteredTrace.lean": "85787a7c87f4dbada121730aa9dc7d4ccb8c6121c4dedb0ebbf5e80fac2118de"
+   },
+   "theorems": {
+    "CheckedClass.calls": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.history": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.identical": [
+     "propext"
+    ],
+    "CheckedClass.rows": [
+     "propext"
+    ],
+    "CheckedClass.selected": [],
+    "CheckedClass.typed": [],
+    "CheckedClass.whole": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ]
+   }
+  },
+  "scope": "compiled-vm",
+  "sha256": {
+   "casm.json": "0bda6405ae07c04dc6adba8fe45da5059baf751eaa2af78251ebed7a257ccc50",
+   "cert.json": "ab10da27eedc40ccaca9b4ecb46da0d4cb63b81120b64307267a324a2815e6d4",
+   "costs.json": "2f0918356ebf3f8e37ffa16b7ee506c612c4d3d67da333655f807ebaa0e41a68",
+   "gas.json": "db0f559aa7d5794529b84111fa4055b9d41a891bafea0b7ae858218a4dfad443",
+   "input.contract_class.json": "c3abdfa3b87b8a7dc41f697b18812ecb70869264a6305c031969c6bba17ed132",
+   "sierra.json": "e4c8e3464bf38e7941172615498d79a9c84c0e4070c53568c5fe5ee4596c95e9"
+  },
+  "statements": 52,
+  "theorem": "CheckedClass.whole",
+  "together": "",
+  "vm_source_sha256": "bd89e6d230df429a16554aa01887b535e6161b22e2aca928135fa5b024f605b5",
+  "words": 66,
+  "wrapper_sha256": "be45c6417a43c2c19437488448cf35e3cc18d88a6075405cc1e0ff0d89c55753"
+ },
+ "selected": "external:0x1fc3f77ebc090777f567969ad9823cf6334ab888acb385ca72668ec5adbde80",
+ "statuses": {
+  "compiled-class": "accepted",
+  "contract-class": "accepted",
+  "contract-entry": "accepted",
+  "sierra-casm-complete": "accepted",
+  "sierra-casm-outcomes": "refused",
+  "sierra-casm-typed": "refused"
+ }
+}

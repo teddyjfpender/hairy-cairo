@@ -81,7 +81,7 @@ exit code 1
 | Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. [Compare the two](#compare-the-compiled-class) with `--casm`. |
 | Which class is the report about? | The class hash and the digest of the file are at the top, and the digests of the programs that made the report are at the end. |
 | What about storage, events and calls to other contracts? | The proof takes the replies of Starknet as given. The report lists this as `external_system`. |
-| Is a whole call covered, with its calldata and result? | No. That is the claim `contract-class`. This build has no check for it. |
+| Is a whole call covered, with its calldata and result? | Only with the [opt-in metered prover](../spec/metered-calls.md#require-a-call-proof). Require `contract-entry` for one method or `contract-class` for all entries together. |
 | Is the Cairo source covered? | No. A class does not contain it. |
 | Can I get `typed` for a contract? | The deterministic check needs supported parameter and result shapes. A separate conditional check may establish safety. |
 

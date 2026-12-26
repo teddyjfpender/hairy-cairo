@@ -1,0 +1,101 @@
+"""Check the consistency of the recorded opt-in proofs, without granting any live claim.
+
+test_metered_class.py runs the separate cold-build check on each original pair.
+"""
+from copy import deepcopy
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import metered_instance as instance  # noqa: E402
+from _common import REPO, sha256_file  # noqa: E402
+from check_class_binding import Rejected, canonical, decode, digest  # noqa: E402
+from check_contract_vm import COUNTER, MINIMAL, VM_PIN  # noqa: E402
+from contract_coverage import RECORD, REQUIRED, coverage  # noqa: E402
+
+
+class ScopedProofs(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.inventory = decode(RECORD.read_bytes())
+        records = REPO / "conformance"
+        cls.base = decode((records / "contract-checks.json").read_bytes())
+        cls.stages = {name: decode((records / f"contract-{tag}.json").read_bytes())
+                      for name, tag in ((MINIMAL, "minimal"), (COUNTER, "getter"))}
+
+    def combined(self):
+        """Use each opt-in record on its exact class, never on other entries."""
+        evidence = deepcopy(self.base["checks"])
+        for name, record in self.stages.items():
+            facts = evidence[name]
+            facts["class_receipt"] = deepcopy(record["receipt"])
+            facts["class_checks"]["contract-class"]["status"] = record["statuses"]["contract-class"]
+        return evidence
+
+    def test_provenance(self):
+        self.assertEqual(self.base["inventory_sha256"], sha256_file(RECORD))
+        for name, record in self.stages.items():
+            receipt = record["receipt"]
+            self.assertEqual(record["name"], name)
+            self.assertEqual(receipt["vm_source_sha256"], VM_PIN)
+            self.assertEqual(record["compiled_sha256"], self.inventory["classes"][name]["identity"]["compiled_sha256"])
+            self.assertEqual(receipt["sha256"], self.base["checks"][name]["sha256"])
+            self.assertEqual(record["statuses"]["contract-entry"], "accepted")
+            self.assertEqual(record["statuses"]["contract-class"], "accepted" if name == MINIMAL else "refused")
+            self.assertEqual(set(record["claims"]), {"sierra-to-casm", "contract-entry"} |
+                             ({"contract-class"} if name == MINIMAL else set()))
+            self.assertEqual(receipt["together"] == "", name == MINIMAL)
+            for kind in REQUIRED[:2]:
+                self.assertEqual(record["statuses"][kind], "refused")
+            [proved] = [r for r in receipt["entries"] if not r["reason"]]
+            self.assertEqual(proved["kind"] + ":" + proved["selector"], record["selected"])
+            theorems = receipt["proof"]["theorems"]
+            for axioms in theorems.values():
+                self.assertLessEqual(set(axioms), instance.AXIOMS)
+            self.assertIn(proved["theorem"], theorems)
+            if name == MINIMAL:
+                self.assertIn(receipt["theorem"], theorems)
+                self.assertIn(receipt["history"]["theorem"], theorems)
+            sources = receipt["proof"]["source_sha256"]
+            files = {k.removesuffix(".lean"): v for k, v in sources.items() if k != "CheckedClass.lean"}
+            pin = instance.COUNTER_PIN if name == COUNTER else instance.MINIMAL_PIN
+            self.assertEqual(digest(canonical(files)), pin)
+            # Check all sources when installed. This record-only test can
+            # read the counter profile on the base branch before its own
+            # modules have landed, never with a partial installation.
+            counter = [instance.TOOLS / f"{k}.lean" for k in files if k.startswith("MeteredCounter")]
+            if any(path.exists() for path in counter):
+                self.assertTrue(all(path.is_file() for path in counter))
+            for module, expected in files.items():
+                path = instance.TOOLS / f"{module}.lean"
+                if path not in counter or path.exists():
+                    self.assertEqual(sha256_file(path), expected)
+
+    def test_separate_counts(self):
+        self.assertEqual(coverage(self.inventory, self.base["checks"])["scoped_vm_entry_theorems"], 0)
+        totals = coverage(self.inventory, self.combined())
+        self.assertEqual(totals, {"classes": 17, "entries": 116, "scoped_vm_entry_theorems": 2,
+                                  "contract-class": 1, "sierra-casm-typed": 0, "sierra-casm-outcomes": 0,
+                                  "all_three_classes": 0, "entries_in_those_classes": 0,
+                                  "source_classes": 0, "deployed_classes": 0, "named_properties": 0})
+
+    def test_no_stale_or_duplicate_entry_credit(self):
+        for change in ("inputs", "method", "repeat", "theorem"):
+            facts = self.combined()
+            receipt = facts[MINIMAL]["class_receipt"]
+            entry = receipt["entries"][0]
+            if change == "inputs":
+                receipt["sha256"] = facts[COUNTER]["sha256"]
+            elif change == "method":
+                entry["offset"] += 1
+            elif change == "repeat":
+                receipt["entries"].append(entry)
+            else:
+                entry["theorem"] = "unproved"
+            with self.assertRaises(Rejected):
+                coverage(self.inventory, facts)
+
+
+if __name__ == "__main__":
+    unittest.main()

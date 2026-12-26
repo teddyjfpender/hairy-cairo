@@ -55,6 +55,9 @@ pub(crate) struct Options {
     /// Another bytecode or entry point gives exit code 1. For a contract class only.
     #[arg(long, value_name = "FILE")]
     casm: Option<PathBuf>,
+    /// Select exactly one method for --require contract-entry. Use e.g. external:0x123.
+    #[arg(long, value_name = "KIND:0xSELECTOR", value_parser = adapters::entry_target)]
+    entry: Option<String>,
     /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
@@ -86,13 +89,14 @@ enum Input {
 
 /// The variables that replace a program or a library that this command uses, with the kinds of input
 /// for which it reads them. A reader of the report has to know that they were set.
-const OVERRIDES: [(&str, &[&str]); 7] = [
+const OVERRIDES: [(&str, &[&str]); 8] = [
     ("HC_CHECK", &["cairo file", "scarb project", "contract class"]),
     ("HC_HS", &["cairo file", "scarb project", "contract class"]),
     ("HC_ORACLE", &["cairo file", "scarb project", "contract class"]),
     ("HC_CORELIB", &["cairo file", "scarb project"]),
     ("HC_SCARB", &["scarb project"]),
     ("HC_CLASS_CHECK", &["contract class"]),
+    ("HC_CAIRO_VM_LEAN", &["contract class"]),
     ("HC_HOST_RUN", &["contract class"]),
 ];
 
@@ -164,6 +168,16 @@ enum Outcome {
 }
 
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
+    let selected = options.require.contains(&Claim::ContractEntry);
+    if selected != options.entry.is_some() || (selected && options.casm.is_none()) {
+        let next = "use --require contract-entry --entry external:0x... --casm IMAGE";
+        return Err(Problem::new(
+            Code::Usage,
+            "an entry claim needs a selector and an image",
+            next,
+        )
+        .into());
+    }
     let checker = Checker::find();
     let mut rows = Vec::new();
     let mut add = |name: &str, built: Result<Unit, Stop>| -> Result<()> {
@@ -178,7 +192,8 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         let mut checks =
             Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
         if let Some(path) = &options.casm {
-            let full = options.require.contains(&Claim::ContractClass)
+            let full = selected
+                || options.require.contains(&Claim::ContractClass)
                 || checks.iter().any(|c| c.id == "contract-class" && c.status == Status::Accepted);
             let image = compiled::check(&unit, path, full)?;
             if image.status == Status::Refused
@@ -188,6 +203,9 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
             {
                 *row = Check::new(row.id, row.offers)
                     .says(Status::Refused, "the supplied image does not match the checked class");
+            }
+            if let Some(target) = &options.entry {
+                checks.push(adapters::contract_entry(&checks, target, &image));
             }
             checks.push(image);
         }
@@ -305,7 +323,7 @@ fn judge(
         let mut names: std::collections::BTreeSet<_> =
             scopes.into_iter().flat_map(serde_json::Map::keys).map(String::as_str).collect();
         for check in checks {
-            if check.id == "contract-class"
+            if matches!(check.id, "contract-class" | "contract-entry")
                 && check.status == Status::Accepted
                 && let Some(receipt) = &check.receipt
             {
@@ -424,7 +442,11 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
         "reasons": summary.reasons,
         "claims": claims.iter().map(|c| c.name()).collect::<Vec<_>>(),
         "required": options.require.iter().map(|c| {
-            json!({"claim": c.name(), "reached": claims.contains(c)})
+            let mut wanted = json!({"claim": c.name(), "reached": claims.contains(c)});
+            if *c == Claim::ContractEntry {
+                wanted["entry"] = json!(options.entry);
+            }
+            wanted
         }).collect::<Vec<_>>(),
         "reject_external": options.reject_external,
         "source_covered": claims.iter().any(|claim| claim.covers_source()),

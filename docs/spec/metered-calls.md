@@ -15,7 +15,7 @@ requires memory evidence. Treating both pointers as unconstrained integers would
 
 ## What the required claim returned
 
-The [actual CLI report](../../conformance/contract-checks.json) records the checks,
+The [default CLI report](../../conformance/contract-checks.json) records the checks,
 assumptions and six proof-input digests for each metered class. Its inventory
 digest identifies the exact 116 entry points. Each request included the original
 compiled class. All 17 passed the bytecode, structured hint, segmentation,
@@ -28,7 +28,7 @@ stronger requests were identical across these classes.
 | Outcome Sierra-to-CASM | 0/17 | `OBL-AUTO-OUTCOME` at statement 0 |
 | Whole contract | 0/17 | No whole-class prover installed in this build |
 
-The CLI grants zero whole-call proofs across the 116 entries. The first wrapper in
+Without a class prover, the CLI grants zero whole-call proofs across the 116 entries. The first wrapper in
 13 classes has a system pointer outside the scalar registry. Two first encounter
 Pedersen, one EcOp and one RangeCheck96. These observations locate the first
 unsupported implicit. They do not enumerate all the missing rules.
@@ -64,6 +64,97 @@ directory using the VM's own toolchain. The VM source pin in
 toolchain and Lake metadata. The comparison never grants a certification claim.
 `make conform` runs the coverage gate by default. Setting `HC_CAIRO_VM_LEAN`
 also runs the differential suite.
+
+## Require a call proof
+
+Use the original class and compiled class from the 2.22.0
+`cairo-lang-starknet` crate and the prepared VM checkout described above.
+Set `HC_ROOT` to the Hairy-Cairo checkout, `DATA` to the crate's `test_data`
+directory, and put this build of `hc`, `hc-oracle`, `hc-hs` and `hc-check`
+together on your path. The first run can take several minutes.
+
+```sh
+export HC_CLASS_CHECK="$HC_ROOT/tools/check_metered_class.py"
+export HC_CAIRO_VM_LEAN="$VM_ROOT"
+P="$DATA/minimal_contract__minimal_contract"
+hc certify "$P.contract_class.json" --casm "$P.compiled_contract_class.json" \
+  --require contract-class --timeout 1200 --json
+```
+
+This opt-in request requires the whole class. Keep `--casm` to bind a
+supplied artifact. Omitting it checks only the generated image. The sole
+entry is `empty`.
+[The instantiated call theorem](../../tools/MeteredClass.lean) covers
+every representable caller, address, storage state, budget and calldata
+array under the Cairo 2.22.0 testing schedule. It characterizes the exact
+receipt at **any** step limit, including nonexistence under the precharge.
+[The history theorem](../../tools/MeteredHistory.lean) gives runs for
+every finite list of funded calls at limit 4096 and world preservation
+for any accepted history. Neither a trace nor honest hint execution is
+a premise. Run `make test-metered-class HC_CAIRO_VM_LEAN="$VM_ROOT"` to
+compare a fresh check against the [record](../../conformance/contract-minimal.json)
+and exercise the six input mutations.
+
+For a single method, use the dispatch kind and canonical lowercase hex
+selector, even when the debug name seems unique. Supply the compiled class.
+The following command requires the [counter proof](https://github.com/teddyjfpender/hairy-cairo/pull/112)
+in the same checkout. The reviewed [counter modules](https://github.com/teddyjfpender/hairy-cairo/commit/3b3b354eabe14e9be92d2d2bbb5bd943961aaa8e)
+and shared HC sources are pinned by their aggregate SHA-256 in
+[metered_instance.py](../../tools/metered_instance.py). A changed or
+missing dependency refuses the claim.
+
+```sh
+P="$DATA/new_syntax_test_contract__counter_contract"
+S=external:0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca
+hc certify "$P.contract_class.json" --casm "$P.compiled_contract_class.json" \
+  --require contract-entry --entry "$S" --timeout 1200 --json
+```
+
+This requests `get_counter` with empty calldata, a budget of at least
+19,480 and a u128 counter value. For those inputs a receipt exists exactly
+when the limit is at least 28 steps and the receipt returns the starting
+value, charges 17,840, uses two range checks and one storage read, and
+leaves the world unchanged. The class still refuses. No permission to
+initialize or update storage follows from a getter proof. Run
+`make test-metered-getter HC_CAIRO_VM_LEAN="$VM_ROOT"` to reproduce
+the [entry record](../../conformance/contract-getter.json).
+
+Check exit zero, `required[].reached` and the matching check under
+`units[0].checks`. The `contract-entry` receipt uses `hc-entry-check/v1`.
+Its sole `entries` row names the function ID, statement, offset, theorem,
+input domain and premises. The image digest is `image_sha256`. The
+`contract-class` receipt retains the other rows, the six input digests,
+the history decision, the VM source pin and the Lean source digests and
+assumption lists under `proof`. A partial result has a nonempty
+`together` or an uncovered row. A top-level adapter `ok` alone is never
+a class claim.
+
+The recorded opt-in examples together cover two scoped entry theorems
+out of 116. Only the minimal class has the joint model theorem. Neither
+example changes the compiler counts. No class has all three required
+checks. No source, deployment or named application property is counted.
+`tools/test_contract_proofs.py` checks the recorded scope and denominators.
+Use `make require-contract-proofs` with both environment variables above
+to measure the full inventory afresh. Read the `coverage` section of
+`contract-checks.json` even when that command exits nonzero. The field
+`scoped_vm_entry_theorems` counts individually named domains in bound
+receipts. `all_three_classes` requires typed, outcomes and class-model
+acceptance for the same class. `entries_in_those_classes` counts only the
+entries of such classes.
+
+The adapter rebuilds the pinned VM source closure in a private directory
+and checks an instance against every bytecode word, dispatch row, nominal
+wrapper signature and normalized system site. Lean checks the exact
+class literal and audits the exported theorems. A wrapper signature
+check (`CheckedClass.typed`) concerns the dispatch ABI. The baseline
+lowering check still permits an ill-typed Sierra operation. The external reader,
+build and testing-model assumptions are [explicit](../assumptions.md#metered-call-prover).
+`--reject-external` refuses these claims. Neither path adds a Sierra
+`typed` or `typed-family` result. Lowering and VM execution are separate
+checks, with no proved compiler refinement between them. The source,
+deployment, network gas schedule and application intent remain outside
+these claims. [ADR 0074](../adr/0074-checked-class-claims.md) explains
+the acceptance boundary.
 
 ## Try another class
 

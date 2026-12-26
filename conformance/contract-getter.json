@@ -1,0 +1,129 @@
+{
+ "claims": [
+  "contract-entry",
+  "sierra-to-casm"
+ ],
+ "compiled_sha256": "32eb3a92eb9898de4155f36ce9a49a7da5b168820b2f67de5525ac2de0203949",
+ "name": "new_syntax_test_contract__counter_contract",
+ "receipt": {
+  "always": [
+   "external_metered_reader",
+   "external_vm_build",
+   "external_cairo_testing_222"
+  ],
+  "charged": true,
+  "entries": [
+   {
+    "function_id": 2,
+    "kind": "external",
+    "name": "decrease_counter",
+    "offset": 228,
+    "premises": [],
+    "reason": "no entry theorem",
+    "selector": "0x1eba36d511298a2737ab793eaa7ae3ddc25a8b1cbbf2d7b38c0137d7c273e99",
+    "statement": 159
+   },
+   {
+    "function_id": 1,
+    "kind": "external",
+    "name": "increase_counter",
+    "offset": 112,
+    "premises": [],
+    "reason": "no entry theorem",
+    "selector": "0x245f9bea6574169db91599999bf914dd43aebc1e0544bdc96c9f401a52b8768",
+    "statement": 75
+   },
+   {
+    "claim": "contract-entry",
+    "domain": "caller, address and keys < 2^251, values < p, budget < 2^64, empty calldata, budget >= 19480, u128 slot value, any step limit",
+    "function_id": 0,
+    "kind": "external",
+    "name": "get_counter",
+    "offset": 0,
+    "premises": [
+     "representable_call",
+     "counter_read_domain"
+    ],
+    "reason": "",
+    "result": "Exact receipt iff limit >= 28. Returns the initial counter with one read, two range checks, cost 17840 and unchanged world.",
+    "selector": "0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca",
+    "statement": 0,
+    "storage_key": "223925651276572801467025322450506123433664924558092583619131301620304795732",
+    "theorem": "CheckedClass.getter"
+   },
+   {
+    "function_id": 3,
+    "kind": "constructor",
+    "name": "constructor",
+    "offset": 344,
+    "premises": [],
+    "reason": "no entry theorem",
+    "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+    "statement": 243
+   }
+  ],
+  "format": "hc-class-check/v2",
+  "history": {},
+  "ok": true,
+  "profile": "hc-metered-class/v1",
+  "proof": {
+   "source_sha256": {
+    "CheckedClass.lean": "b8c4955c7eec89823dcf242d811e8a911dbac879a8167e8e29982f8d05036cc1",
+    "MeteredABI.lean": "121fe9b857ce66c5cc81d750764c7ee19696854adb84122936e2ac69b908b441",
+    "MeteredClass.lean": "76517d07cb9a9264e88b29cbb3b4975685579315dbdce8e1645fc2efdf3f6ee0",
+    "MeteredCounter.lean": "77aa9033a972cbc9c960d7ca193fd4868ea46ed24b8031a049436b21257f2846",
+    "MeteredCounterHost.lean": "b6e736dce5ed920a6762209d90316553df142b2193fec19f49e7c8295cdbdd2b",
+    "MeteredCounterImage.lean": "d05391b7075856f62fb29b0533f5025a3e8b8b8bd3ce027971e5117a16aac375",
+    "MeteredCounterPath.lean": "1becef0ef33edd5c73f08a5fbc840f52ff80c23a7d8c7c9b4854682bfdc6bede",
+    "MeteredCounterRange.lean": "cf37564e8fbb1f1bdd81e6f4472beeefd70e3e6814fac1b5c2acb39aa3a67e21",
+    "MeteredCounterRead.lean": "c4b38600d87858301e2d531ac8eaa509c81884e33ff94a5b7a55125f9132ff23",
+    "MeteredCounterSound.lean": "2222b84a3a48794093e68700daadb050da15a2b8dc06b923858db6054e06d2de",
+    "MeteredCounterState.lean": "a67a12da109f74cd3baca4654126398443d5667b1dd11a7af4e9d9c75cd6a09b",
+    "MeteredCounterSteps.lean": "9b9ea87bc80693f935174aa1c4ebb5c56516118ded6ad48f21d970c3db0ed165",
+    "MeteredCounterWitness.lean": "01bf3ab9d58310c21216d736aece2ecedb85fb93eaebcbd310cc5fbde7097c38",
+    "MeteredHistory.lean": "c367d879d4334f979b4647a2dabb0b6830785c65cc08ed3e0e3d3ca21a76a496",
+    "MeteredResult.lean": "f5c8b26119983efcd71d6600170b546b2473d374d6b0f476b59553ff6f6b0c52",
+    "MeteredTrace.lean": "85787a7c87f4dbada121730aa9dc7d4ccb8c6121c4dedb0ebbf5e80fac2118de"
+   },
+   "theorems": {
+    "CheckedClass.getter": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.identical": [
+     "propext"
+    ],
+    "CheckedClass.rows": [
+     "propext"
+    ],
+    "CheckedClass.selected": [],
+    "CheckedClass.typed": []
+   }
+  },
+  "scope": "compiled-vm",
+  "sha256": {
+   "casm.json": "047f7e5487f6b8e1c8bc16c9e72864ddd037604c288bdbc9411eb2db754966da",
+   "cert.json": "9f941837670a7ba244a3b5a679ca296d6eb1b014f7bff3af45fe4d4739b542e9",
+   "costs.json": "ef9107503b20443df30d99fb7585656ef7c5c85ce6cc9577a415e79c354c6438",
+   "gas.json": "9382ab1a76d2eb65e3f4bc74af5969ccb2f0884d694b8413f0616045ed44c35d",
+   "input.contract_class.json": "858016a316ffb5b897db839b1b2b58d8accac36e0314682fd4c80ffb7b2db02d",
+   "sierra.json": "adba4fe9293930df793b5b76956396f97cf2d76d712edc2835d587950d016c58"
+  },
+  "statements": 831,
+  "theorem": null,
+  "together": "no counter history theorem",
+  "vm_source_sha256": "bd89e6d230df429a16554aa01887b535e6161b22e2aca928135fa5b024f605b5",
+  "words": 1172,
+  "wrapper_sha256": "1fdc153a288e36668c80397f1f32e9e5fa6f9187c397ad7ca5da6cf7c253558a"
+ },
+ "selected": "external:0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca",
+ "statuses": {
+  "compiled-class": "accepted",
+  "contract-class": "refused",
+  "contract-entry": "accepted",
+  "sierra-casm-complete": "accepted",
+  "sierra-casm-outcomes": "refused",
+  "sierra-casm-typed": "refused"
+ }
+}
