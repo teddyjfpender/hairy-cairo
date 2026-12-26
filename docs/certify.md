@@ -76,6 +76,7 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
 | `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
+| `contract-entry` | One selected metered entry under its stated assumptions and input restrictions | Other selectors or the history of the class |
 | `contract-class` | The checker accepts every entry point of a contract class against its model of a Starknet call | Anything about the Cairo source |
 
 The claims about the source have these strengths:
@@ -121,14 +122,26 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-sierra-split` | one source file without gas, only on explicit request | `source-to-sierra-split` |
 | `source-sierra-surcharge` | one source file without gas, only on explicit request | `source-to-sierra-surcharge` |
 | `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
+| `contract-entry` | contract classes, on request with `--entry` and `--casm` | `contract-entry` |
 | `contract-class` | contract classes | `contract-class` |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
 `not run`, `failed` or `untrusted answer`.
 
-`not available` means that this build has no such check. Today that holds only for `contract-class`. It is
+`not available` means that this build has no such check. For class and entry proofs there is
 a separate program, which switches on when a program named `hc-class-check` is next to `hc`, or when
-`HC_CLASS_CHECK` names one.
+`HC_CLASS_CHECK` names one. See [the opt-in metered prover](spec/metered-calls.md#require-a-call-proof).
+
+Use `--require contract-entry --entry KIND:0xSELECTOR --casm FILE` for one method.
+Give `external`, `constructor` or `l1-handler` and a lowercase hex selector without leading
+zeroes. Check the theorem and domain under `checks[id=contract-entry].receipt.entries[0]`.
+The class prover must explicitly offer this claim on a row with an empty refusal reason,
+`claim` equal to `contract-entry`, and nonempty `theorem` and `domain` strings.
+A missing or refused row cannot grant the entry. A partial proof may accept a method
+while refusing `contract-class`. The other rows and history verdict remain visible.
+The metered adapter reports `scope: compiled-vm`. A VM call theorem does
+not add either typed Sierra claim. Check `sierra-casm-typed` and
+`sierra-casm-outcomes` separately for those compiler obligations.
 
 The command does not run `sierra-casm-funded` or the optimizer. It also does not compare an optimized contract
 with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
@@ -137,10 +150,10 @@ with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) d
 A certificate is about the CASM that `hc` makes. To learn whether the compiled class of Scarb or of the network is the
 same code, give that file with `--casm`. The command compares the bytecode and, for each entry point, the selector,
 the first word and the builtins. The ordinary lowering comparison leaves hints and segment lengths unchecked.
-When you require `contract-class` or a class prover supplies it, `--casm` additionally compares
+When you require `contract-entry` or `contract-class`, or a class prover supplies it, `--casm` additionally compares
 the entire metered image from `hc-oracle class-casm`, including structured hints, segment
 lengths and compiler version. Only the legacy `pythonic_hints` rendering is ignored. This
-profile never executes Python hints. A changed image cannot carry the whole-class claim.
+profile never executes Python hints. A changed image cannot carry either call claim.
 See [metered call evidence](spec/metered-calls.md) for replay and current limitations.
 
 Use the compiled class as Scarb writes it. Its `prime` must be the Cairo field prime.

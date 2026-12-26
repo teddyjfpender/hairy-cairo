@@ -104,11 +104,14 @@ def inspect(args, cls, casm, rows):
     env.update(HC_ORACLE=str(args.oracle), HC_HS=str(args.hs), HC_CHECK=str(args.checker))
     if args.class_check:
         env["HC_CLASS_CHECK"] = str(args.class_check)
-        if os.getenv("HC_HOST_RUN"):
-            env["HC_HOST_RUN"] = os.environ["HC_HOST_RUN"]
+        for variable in ("HC_HOST_RUN", "HC_CAIRO_VM_LEAN"):
+            if os.getenv(variable):
+                env[variable] = os.environ[variable]
     # Run the real required-claim command even on a build with no class prover.
-    result = subprocess.run([args.hc, "certify", cls, "--casm", casm, "--require", "contract-class",
-                             "--json"], env=env, capture_output=True, timeout=600)
+    command = [args.hc, "certify", cls, "--casm", casm, "--require", "contract-class", "--json"]
+    if args.class_check:
+        command.extend(["--timeout", "1200"])
+    result = subprocess.run(command, env=env, capture_output=True, timeout=1300 if args.class_check else 600)
     require(result.returncode in (0, 1), f"{cls.name} {result.stderr[-500:]} {result.stdout[-500:]}")
     report = decode(result.stdout)
     [unit] = report["units"]
@@ -131,8 +134,14 @@ def inspect(args, cls, casm, rows):
     require(contract == (result.returncode == 0) == ("contract-class" in report["claims"]),
             "required claim was silently downgraded")
     require(report["source_covered"] is False, "a raw class does not cover source")
-    return {"class_checks": evidence, "source": "no source supplied", "deployment": "unproved",
-            "named_properties": [], "assumptions": unit["assumptions"], "sha256": unit["sha256"]}
+    record = {"class_checks": evidence, "source": "no source supplied", "deployment": "unproved",
+              "named_properties": [], "assumptions": unit["assumptions"], "sha256": unit["sha256"]}
+    # Keep the fresh, bound class verdict, including its separate per-entry
+    # scopes. This invocation required only contract-class. Do not infer
+    # contract-entry or typed Sierra claims from the number of named rows.
+    if args.class_check:
+        record["class_receipt"] = checks["contract-class"]["receipt"]
+    return record
 
 
 def measure(args):
@@ -165,6 +174,44 @@ def measure(args):
     return {"format": FORMAT, "cairo": UPSTREAM_VERSION, "classes": classes}, evidence
 
 
+REQUIRED = ("sierra-casm-typed", "sierra-casm-outcomes", "contract-class")
+
+
+def coverage(inventory, observed):
+    """Count actual class statuses. Entry rows label a narrower, named domain.
+
+    A row in an external receipt need not be an independently requested CLI
+    claim. Neither these rows nor an accepted VM theorem repair compiler gaps.
+    """
+    results = Counter()
+    for name, facts in observed.items():
+        checks = facts["class_checks"]
+        accepted = {k for k in REQUIRED if checks.get(k, {}).get("status") == "accepted"}
+        results.update(accepted)
+        rows = inventory["classes"][name]["entries"]
+        if set(REQUIRED) <= accepted:
+            results["all_three_classes"] += 1
+            results["entries_in_those_classes"] += len(rows)
+        receipt = facts.get("class_receipt") or {}
+        if (receipt.get("ok") is not True or receipt.get("profile") != "hc-metered-class/v1"
+                or receipt.get("scope") != "compiled-vm"):
+            continue
+        require(receipt["sha256"] == facts["sha256"], "wrong metered proof inputs")
+        methods = {(e["kind"], e["selector"]): e for e in rows}
+        for entry in receipt["entries"]:
+            target = methods.pop((entry["kind"], entry["selector"]), None)
+            require(target and all(entry[k] == target[k] for k in ("function_id", "statement", "offset")),
+                    "wrong metered proof entry")
+            if entry["reason"]:
+                continue
+            require(entry["claim"] == "contract-entry" and entry["domain"] and
+                    entry["theorem"] in receipt["proof"]["theorems"], "missing call theorem")
+            results["scoped_vm_entry_theorems"] += 1
+    metrics = (*REQUIRED, "all_three_classes", "entries_in_those_classes", "scoped_vm_entry_theorems")
+    return {"classes": COUNTS[0], "entries": COUNTS[1], **{k: results[k] for k in metrics},
+            "source_classes": 0, "deployed_classes": 0, "named_properties": 0}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("oracle", type=Path)
@@ -191,18 +238,19 @@ def main():
     print("17 metered classes, 116 ABI/Sierra/CASM dispatch bindings")
     if args.inventory_only:
         return
+    totals = coverage(record, observed)
     if args.report:
-        args.report.write_text(json.dumps({"inventory_sha256": sha256_file(RECORD), "checks": observed},
-                                          indent=1, sort_keys=True) + "\n")
-    results = Counter()
-    for c in observed.values():
-        for name, check in c["class_checks"].items():
-            if check["status"] == "accepted":
-                results[name] += 1
-    names = ("sierra-casm-typed", "sierra-casm-outcomes", "contract-class")
-    print("Classes with accepted checks", {k: results[k] for k in names})
+        report = {"inventory_sha256": sha256_file(RECORD), "checks": observed}
+        if args.class_check:
+            report["coverage"] = totals
+        args.report.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+    print("Classes with accepted checks", {k: totals[k] for k in REQUIRED})
+    if args.class_check:
+        print(f"Scoped VM entry theorems {totals['scoped_vm_entry_theorems']}/{COUNTS[1]}. "
+              f"All three checks {totals['all_three_classes']}/{COUNTS[0]} classes "
+              f"({totals['entries_in_those_classes']}/{COUNTS[1]} entries in those classes).")
     if args.require_complete:
-        gaps = {k: COUNTS[0]-results[k] for k in names if results[k] != COUNTS[0]}
+        gaps = {k: COUNTS[0]-totals[k] for k in REQUIRED if totals[k] != COUNTS[0]}
         require(not gaps, f"still missing proofs on these classes {gaps}")
 
 

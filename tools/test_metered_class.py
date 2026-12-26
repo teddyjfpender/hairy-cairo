@@ -1,0 +1,146 @@
+"""Run a real required claim on an original pair and check its narrowly scoped record.
+
+The optional --counter target requires the separate MeteredCounter proof.
+Refusals, observations, cached proofs and ordinary lowering cannot pass.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_metered_class as adapter  # noqa: E402
+import metered_instance as instance  # noqa: E402
+from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
+from check_class_binding import Rejected, decode, digest, fixture_root, require, same  # noqa: E402
+from check_contract_vm import COUNTER, MINIMAL, VM_PIN  # noqa: E402
+from contract_coverage import PAIRS, pair  # noqa: E402
+
+
+TARGETS = {
+    MINIMAL: "external:0x1fc3f77ebc090777f567969ad9823cf6334ab888acb385ca72668ec5adbde80",
+    COUNTER: "external:0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca",
+}
+
+
+def checked_record(name, report, files):
+    """Assert both the positive call theorem and the negative coverage boundaries."""
+    require(report["result"] == "certified" and report["exit_code"] == 0
+            and report["production"] is False and report["source_covered"] is False, "scope")
+    whole = name == MINIMAL
+    grants = ["contract-entry", "sierra-to-casm"] + (["contract-class"] if whole else [])
+    require(sorted(report["claims"]) == sorted(grants), "changed proof scope")
+    [unit] = report["units"]
+    checks = {c["id"]: c for c in unit["checks"]}
+    statuses = {k: c["status"] for k, c in checks.items()}
+    required = {"compiled-class": "accepted", "sierra-casm-complete": "accepted",
+                "sierra-casm-typed": "refused", "sierra-casm-outcomes": "refused",
+                "contract-class": "accepted" if whole else "refused", "contract-entry": "accepted"}
+    require(required.items() <= statuses.items(), f"incorrect checks: {statuses}")
+    pins = decode(PAIRS.read_bytes())[UPSTREAM_VERSION][name]
+    image = checks["compiled-class"]["receipt"]
+    require({"hints", "entry points", "bytecode", "segment lengths", "compiler version"}
+            <= set(image["equal"]) and image["file_sha256"] == pins["compiled_sha256"], "wrong image")
+    expected = {k: sha256_file(files / k) for k in adapter.FILES.values()}
+    same(expected, unit["sha256"], "saved inputs")
+    require(expected["input.contract_class.json"] == pins["original_sha256"], "wrong original")
+    receipt = checks["contract-class"]["receipt"]
+    one = checks["contract-entry"]["receipt"]
+    require(receipt["format"] == "hc-class-check/v2" and receipt["profile"] == adapter.PROFILE
+            and receipt["ok"] is True and receipt["charged"] is True
+            and receipt["vm_source_sha256"] == VM_PIN and receipt["sha256"] == expected, "class proof")
+    require(receipt["scope"] == "compiled-vm" and
+            receipt["theorem"] == ("CheckedClass.whole" if whole else None), "wrong class scope")
+    require(any("typed Sierra outcomes" in line for line in report["not_covered"]), "missing scope limit")
+    require(one["format"] == "hc-entry-check/v1" and one["entry"] == TARGETS[name]
+            and one["sha256"] == expected and one["image_sha256"] == pins["compiled_sha256"],
+            "entry receipt")
+    require(len(receipt["entries"]) == (1 if whole else 4), "incomplete dispatch")
+    [proved] = [row for row in receipt["entries"] if row["reason"] == ""]
+    same(one["entries"], [proved], "unrelated proof")
+    require(proved["name"] == ("empty" if whole else "get_counter")
+            and proved["kind"] + ":" + proved["selector"] == TARGETS[name] and proved["offset"] == 0
+            and proved["domain"] and proved["claim"] == "contract-entry", "changed target")
+    premises = set(receipt["always"] + proved["premises"])
+    require(set(adapter.ALWAYS) <= premises <= {r["name"] for r in unit["assumptions"]}, "omitted assumption")
+    names = ["identical", "selected", "typed", "rows"] + (["calls", "history", "whole"] if whole else ["getter"])
+    audited = receipt["proof"]["theorems"]
+    require(set(audited) == {"CheckedClass." + k for k in names} and
+            all(set(a) <= instance.AXIOMS for a in audited.values()), "axiom audit")
+    require(one["theorem"] == proved["theorem"] == ("CheckedClass.calls" if whole else "CheckedClass.getter"),
+            "wrong entry proof")
+    require((receipt["together"] == "") == whole and
+            (receipt["history"].get("theorem") == "CheckedClass.history") == whole, "history")
+    return {"name": name, "statuses": required, "claims": sorted(grants),
+            "compiled_sha256": pins["compiled_sha256"], "selected": TARGETS[name], "receipt": receipt}
+
+
+def controls(args, files, tmp):
+    """Mutate the evidence before Lean. This must fail before any expensive rebuild."""
+    data = {k: (files / f).read_bytes() for k, f in adapter.FILES.items()}
+    for role, content in data.items():
+        source = decode(content)
+        altered = json.dumps({**source, "unbound": True}).encode()
+        folder = tmp / role
+        folder.mkdir()
+        try:
+            if role == "source":
+                adapter.identify(altered)
+            else:
+                adapter.project(args, folder, dict(data, **{role: altered}))
+        except Rejected as e:
+            require(str(e).startswith(("class projection mismatch", "no metered theorem")), str(e))
+        else:
+            raise Rejected(f"accepted changed {role}")
+    for output in ("", "'T' depends on axioms: [unreviewed]", "'U' does not depend on any axioms"):
+        try:
+            instance.audit(output, ["T"])
+        except Rejected:
+            continue
+        raise Rejected("accepted incomplete or unexpected axioms")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("oracle", "hc", "hs", "checker"):
+        parser.add_argument(name, type=lambda p: Path(p).resolve(strict=True))
+    parser.add_argument("--counter", action="store_true", help="require get_counter on the original stateful class")
+    parser.add_argument("--report", type=Path, help="retain the complete live hc report")
+    parser.add_argument("--write", action="store_true", help="record this fresh gate after review")
+    args = parser.parse_args()
+    name = COUNTER if args.counter else MINIMAL
+    record = REPO / "conformance" / ("contract-getter.json" if args.counter else "contract-minimal.json")
+    cls, image = pair(fixture_root(UPSTREAM_VERSION), name, decode(PAIRS.read_bytes())[UPSTREAM_VERSION][name])
+    env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+    env.update(HC_CLASS_CHECK=str(Path(adapter.__file__).resolve()), HC_ORACLE=str(args.oracle),
+               HC_CHECK=str(args.checker), HC_HS=str(args.hs), HC_CAIRO_VM_LEAN=os.environ["HC_CAIRO_VM_LEAN"])
+    with tempfile.TemporaryDirectory(prefix="hc-metered-claim-") as directory:
+        folder = Path(directory)
+        files = folder / "proof"
+        grants = "contract-entry" if args.counter else "contract-class,contract-entry"
+        run = subprocess.run([args.hc, "certify", cls, "--casm", image, "--entry", TARGETS[name],
+                              "--require", grants, "--timeout", "1200", "--json", "-o", files],
+                             env=env, capture_output=True, timeout=1300)
+        if args.report:
+            with args.report.open("xb") as output:
+                output.write(run.stdout)
+        report = decode(run.stdout)
+        reasons = [c["reason"] for u in report["units"] for c in u["checks"] if c["id"] == "contract-class"]
+        require(run.returncode == 0, f"{name}: {report['reasons']}, {reasons}, {run.stderr[-300:]}")
+        result = checked_record(name, report, files)
+        controls(args, files, folder)
+        if args.write:
+            record.write_text(json.dumps(result, sort_keys=True, indent=1) + "\n")
+        else:
+            same(decode(record.read_bytes()), result, "metered proof changed, review with --write")
+        print(name, result["claims"], "and six input controls passed")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as exc:
+        sys.exit(f"[METERED-CLASS] {exc}")

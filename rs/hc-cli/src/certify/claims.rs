@@ -33,6 +33,8 @@ pub(crate) enum Claim {
     SourceToCasmExact,
     /// Every entry point of a contract class is accepted.
     ContractClass,
+    /// A single class entry under its stated premises. Requires --entry and --casm.
+    ContractEntry,
 }
 
 impl Claim {
@@ -52,6 +54,7 @@ impl Claim {
             Self::SourceToCasm => "source-to-casm",
             Self::SourceToCasmExact => "source-to-casm-exact",
             Self::ContractClass => "contract-class",
+            Self::ContractEntry => "contract-entry",
         }
     }
 
@@ -300,14 +303,23 @@ pub(super) const CASM_SOUND: Grant = Grant {
     ..CASM_SOUND_WORDS
 };
 
+pub(super) const ENTRY: Grant = Grant {
+    claims: &[Claim::ContractEntry],
+    strength: "conditional",
+    proved: "The external checker accepts the selected call on the supplied image in its stated domain.",
+    limits: "Read the entry receipt for its theorem, input restrictions and assumptions. The external \
+             checker and the model of network replies are trusted. This claim does not establish \
+             typed Sierra refinement, other entries, histories, source or deployment identity.",
+};
+
 pub(super) const CLASS: Grant = Grant {
     claims: &[Claim::ContractClass],
     strength: "conditional",
     proved: "The checker accepts every entry point of the class, alone and together, against its \
              model of a Starknet call.",
-    limits: "The claim starts at Sierra, so it does not cover the Cairo source. The replies of the \
-             network are an assumption. The external class checker is trusted. Its input \
-             digests and dispatch table are checked. Deployment identity is separate.",
+    limits: "This call-model claim is separate from typed Sierra refinement. The external class \
+             checker and its model of network replies are trusted. Its input digests and dispatch \
+             table are checked. Source and deployment identity are separate.",
 };
 
 /// An assumption with its name in the trust base, a count of the places that use it, and its text.

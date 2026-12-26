@@ -49,7 +49,10 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
         .map(|(check, grant)| {
             let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
             let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
-            let premises = special(check);
+            let mut premises: Vec<&str> = special(check);
+            if matches!(check.id, "contract-class" | "contract-entry") {
+                premises.extend(adapters::premise_names(receipt));
+            }
             json!({
                 "premises": premises, "functions": source.map(|(functions, _)| functions),
                 "parts": source.map(|(_, parts)| parts),
@@ -84,7 +87,8 @@ fn assumed(unit: &Unit, checks: &[Check]) -> Vec<Value> {
     let own: std::collections::BTreeSet<_> =
         checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special).collect();
     rows.extend(own.into_iter().map(claims::special));
-    rows.extend(receipt("contract-class").map(adapters::premises).into_iter().flatten());
+    let call = receipt("contract-class").or_else(|| receipt("contract-entry"));
+    rows.extend(call.map(adapters::premises).into_iter().flatten());
     rows.iter().map(claims::Assumption::json).collect()
 }
 
@@ -157,7 +161,18 @@ pub(super) fn gaps(reached: &[Claim], class: bool, compared: bool) -> Vec<&'stat
         );
     }
     if class && !reached.contains(&Claim::ContractClass) {
-        rows.push("The rules of a Starknet call. The claims are about functions, not about calls.");
+        rows.push(if reached.contains(&Claim::ContractEntry) {
+            "Other entries, calls outside the selected domain, and whole-class histories."
+        } else {
+            "The rules of a Starknet call. The claims are about functions, not about calls."
+        });
+    }
+    if class
+        && (reached.contains(&Claim::ContractClass) || reached.contains(&Claim::ContractEntry))
+        && !reached.contains(&Claim::Typed)
+        && !reached.contains(&Claim::TypedFamily)
+    {
+        rows.push("The call theorem does not establish typed Sierra outcomes. Lowering alone allows an ill-typed Sierra operation.");
     }
     rows.push("Whether the program does what you want. This is not an audit.");
     if !class {

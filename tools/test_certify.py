@@ -1100,9 +1100,52 @@ def class_adapter(t: Tests, class_file: Path) -> None:
     bound = t.certify(class_file, *wanted, "--casm", compiled, result="certified", env=played(good))
     same = row(bound, "compiled-class")["receipt"]
     require({"hints", "segment lengths"} <= set(same["equal"]), "incomplete whole-call comparison")
+    # A partial result offers a separate, explicitly scoped entry proof.
+    selected = {**entries[0], "claim": "contract-entry", "theorem": "T.call", "domain": "paid"}
+    target = f"{selected['kind']}:{hex(int(selected['selector']))}"
+    selection = ["--require", "contract-entry", "--entry", target]
+    only = [*selection, "--casm", compiled]
+    partial = {**good, "entries": [selected], "together": "no history"}
+    entry = t.certify(class_file, *only, result="certified", env=played(partial))
+    receipt = row(entry, "contract-entry")["receipt"]
+    require(entry["required"] == [{"claim": "contract-entry", "reached": True, "entry": target}],
+            "entry selector missing from required claims")
+    [proof] = [g for g in entry["units"][0]["proved"] if g["claim"] == "contract-entry"]
+    require(proof["theorem"] == selected["theorem"] and set(proof["premises"]) == {"p", "q"},
+            "missing method theorem or premise in proof summary")
+    require("contract-entry" in entry["claims"] and "contract-class" not in entry["claims"]
+            and row(entry, "contract-class")["status"] == "refused", "partial proof granted the class")
+    require(receipt["sha256"] == hashes and receipt["entries"] == [selected] and receipt["entry"] == target
+            and receipt["image_sha256"] == same["file_sha256"], "entry not bound to class and image")
+    require({"p", "q"} <= {a["name"] for a in entry["units"][0]["assumptions"]}, "entry premises")
+    for change in ({"always": ["external_test"]}, {"entries": [dict(selected, premises=["external_test"])]}):
+        denied = t.certify(class_file, *only, "--reject-external", result="not-certified",
+                           env=played({**partial, **change}))
+        require(any(r.endswith("assumption external_test") for r in denied["reasons"]), "entry policy")
+    for changed in (good, dict(partial, ok=False, reason="no"), dict(partial, entries=[]),
+                    *(dict(partial, entries=[dict(selected, **update)])
+                      for update in ({"reason": "no"}, {"domain": ""}, {"theorem": " "}, {"claim": "other"}))):
+        t.later(t.certify, class_file, *only, result="not-certified", env=played(changed))
+    for env in (played(partial, 1), played(partial, extra="warning"), played(dict(partial, sha256={})),
+                played(dict(partial, entries=[selected, selected]))):
+        t.later(t.certify, class_file, *only, result="error", env=env)
+    other = "constructor" if selected["kind"] == "external" else "external"
+    for unknown in (f"{other}:{hex(int(selected['selector']))}", f"{selected['kind']}:0x0"):
+        t.later(t.certify, class_file, "--require", "contract-entry", "--entry", unknown,
+                "--casm", compiled, result="not-certified", env=played(partial))
+    for args in (selection, ["--entry", target], ["--require", "contract-entry", "--casm", compiled]):
+        t.later(t.certify, class_file, *args, result="error", env=played(partial))
+    twice = subprocess.run([t.args.hc, "certify", class_file, *only, "--entry", target], capture_output=True)
+    require(twice.returncode == 2, "more than one selector")
+    for invalid in ("get", "export:0x1", "external:1", "external:0xaB", "external:0x01",
+                    "external:0x", "external:" + hex(2**251 + 17*2**192 + 1)):
+        done = subprocess.run([t.args.hc, "certify", class_file, "--entry", invalid],
+                              capture_output=True, env=t.tools())
+        require(done.returncode == 2, f"ambiguous selector {invalid}")
     body = json.loads(compiled.read_bytes())
     for k, v in (("hints", []), ("bytecode_segment_lengths", len(body["bytecode"]))):
         altered = program(t.work, f"altered-{k}.json", json.dumps({**body, k: v}))
+        t.later(t.certify, class_file, *selection, "--casm", altered, result="not-certified", env=played(partial))
         gap = t.certify(class_file, *wanted, "--casm", altered, result="not-certified", env=played(good))
         require("contract-class" not in gap["claims"] and row(gap, "compiled-class")["status"] == "refused",
                 f"propagated whole-call claim after changing {k}")
