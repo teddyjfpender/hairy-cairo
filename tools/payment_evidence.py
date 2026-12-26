@@ -1,7 +1,7 @@
 """Compare an original metered Payment class with its Rust and Lean executions.
 
-This driver reports observations. A successful invocation can include a
-counterexample. It never grants a required compiler or application claim.
+This driver reports observations and optional independent class proofs.
+A successful invocation can include a counterexample on a different pair.
 """
 from __future__ import annotations
 
@@ -136,6 +136,12 @@ def prove_pairs(args, work, lean, env, jobs, results):
             same(proved["status"], "proved_for_accepted_transfers", "unproved Payment subject")
             projected = theorem.projection(decode(path.read_bytes()), slots, False)
             proved["class_profile"] = aggregate.verify_class(lean, env, work, projected)
+            if args.kernel_proof:
+                from test_metered_payment_kernel import verify_kernel
+                closed = verify_kernel(lean, env, work)
+                same(closed["theorem"], "MeteredPayment.Original.closed", "wrong class theorem")
+                same(closed["conditional_on_static_checks"], False, "undischarged static checks")
+                proved["kernel_proof"] = closed
         rows.append(proved)
     return rows
 
@@ -183,9 +189,13 @@ def main():
     parser.add_argument("--pair", type=Path, nargs=2, action="append", required=True, metavar=("CLASS", "CASM"))
     parser.add_argument("--history", type=Path, help="JSON constructor and transfers")
     parser.add_argument("--proof-output", type=Path, help="also attempt the accepted-transfer proof for each pair")
+    parser.add_argument("--kernel-proof", action="store_true",
+                        help="also discharge the original class's static checks in the Lean kernel")
     parser.add_argument("--check", type=Path, help="repeat the comparison with a pinned prior report")
     parser.add_argument("--expect-sha256", help="independently saved SHA-256 of the canonical report")
     args = parser.parse_args()
+    if args.kernel_proof and not args.proof_output:
+        parser.error("--kernel-proof needs --proof-output")
     try:
         require(1 <= len(args.pair) <= 2, "give one or two class pairs")
         require((args.check is None) == (args.expect_sha256 is None), "--check needs --expect-sha256")
