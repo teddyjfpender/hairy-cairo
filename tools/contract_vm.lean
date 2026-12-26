@@ -1,5 +1,5 @@
 import CairoVM.Execution.Deduction
-import MeteredABI
+import MeteredHistory
 import CairoVM.Builtins.Modulo.Fill
 import Lean.Data.Json
 import HairyCairoSpec.Host.Spending
@@ -656,14 +656,24 @@ def run (j : Json) : Check Json := do
   if let .ok peer := j.getObjVal? "peer" then return ← paired j peer
   let p ← program j
   let calls ← j.getObjValAs? (Array Json) "calls"
-  unless calls.size > 0 do throw "empty plan"
-  let mut world : CallJournal.World := ⟨[],[]⟩
+  let some first := calls[0]? | throw "empty plan"
+  let owner ← first.getObjValAs? Nat "address"
+  let mut state : CallJournal.World := ⟨[],[]⟩
+  let mut actions := #[]
   let mut results := #[]
   for q in calls do
-    let (next,_,_,row,_,_) ← (call p world q).mapError fun e =>
+    let (next,_,_,row,_,evidence) ← (call p state q).mapError fun e =>
       s!"call {results.size} {e}"
-    world := next
+    unless owner == evidence.request.ctx.address do throw "single-owner history changed address"
+    actions := actions.push (MeteredHistory.fromEvidence evidence)
+    state := next
     results := results.push row
+  let replay := MeteredHistory.run p.cls p.table owner ⟨[],[]⟩
+  unless decide (replay actions.toList = some (world state)) do
+    throw "typed history did not reproduce final storage and publications"
+  if (j.getObjVal? "reject_missing_first").toOption == some (.bool true) then
+    unless (replay (actions.toList.drop 1)).isNone do
+      throw "counter readback passed without its constructor"
   return .arr results
 
 end ClassRun

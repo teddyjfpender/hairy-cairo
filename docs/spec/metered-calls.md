@@ -216,6 +216,36 @@ minimal fixture, checks the constructed witness and compares its receipt
 with the independently produced one. Modified code, offset or dispatch
 must fail target matching. The release denominator does not change.
 
+## What holds across a history
+
+[MeteredHistory](../../tools/MeteredHistory.lean) rechecks the single-owner
+case as one sequence. The class, typed dispatch, address and initial state are
+fixed once. Each action supplies its caller, input, entry and witness. It cannot
+supply an independent prestate. The interpreter threads the actual checked
+post-state into the next VM statement. This also applies after a failed call.
+
+* `atIndex` identifies the checked prefix ending immediately before an action.
+  `reached` recovers a typed VM certificate and excludes unresolved child edges.
+* `settlement` proves that writes from successful calls appear newest first in
+  storage. Events from successful calls follow their original order. A failed
+  frame contributes neither, including when it attempted both.
+* `readback` proves that every key reads its last committed value, falling back
+  to the starting world if all writes to that key failed or there were none.
+* `preserves` reduces a state invariant to initialization and preservation by
+  successful actions. The VM discharges the panic case. For an authenticated
+  empty system-site list, `inert` proves unchanged state across every accepted
+  history, including histories with noncanonical private witnesses.
+* `minimal` constructs an accepted history for any finite list of funded,
+  representable calls to the exact minimal class at the default step limit,
+  provided the typed dispatch matches. Starting storage and events are arbitrary
+  within the VM profile and the whole world is unchanged.
+
+The counter regression drops the constructor and keeps the original readback
+witnesses. Acceptance in that case would indicate a broken link between frames.
+The vault has two owners and continues to use the separate checked child rule.
+The general history implication needs each call to check. It does not promise
+an execution for every possible input to each of the other wrappers.
+
 ## Cost and signature controls
 
 The testing runner uses the seven prices 4,050, 583, 4,085, 491, 230, 604 and 3,334,
