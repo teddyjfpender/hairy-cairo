@@ -43,6 +43,12 @@ not know their names, so `hc-check` compares the names of the source with those 
 `total.cairo`. If `hc` got this wrong, the claim would be about another file, or a front end could present functions
 of another module as those of your file.
 
+For [the transfer check](certify.md#check-the-panic-words-of-a-transfer),
+`recorded-transfer-words` describes Sierra runs that store each appended element
+at the array's end pointer. Such a run exists for every u128 triple. The theorem
+compares all recorded returns with the source. It says nothing about the contents
+of memory in a Sierra run that omits such a write. It uses no CASM placement.
+
 The front end `hc-hs` does not have to be trusted for the file or for the names. `hc` reads the file itself and gives
 its bytes to the checker. A claim about the source is possible only if the program is this one file and the core
 library. `hc` finds the files of a program from its text, by the lines `mod NAME;`, and `hc-check` refuses a file that

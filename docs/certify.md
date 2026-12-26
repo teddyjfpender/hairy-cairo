@@ -72,6 +72,7 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `storage-safe` | Intermediate and return shapes for a paired class under `external_storage_gas` | Termination, uniqueness, or storage contents |
 | `safe-typing` | Every value has the type that the Sierra program declares | That a result exists, or that there is only one |
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
+| `source-to-sierra-transfer` | A u128 transfer pays or panics with the exact debit or credit word | Other programs, memory that omits an append, or anything about CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
 | `source-to-casm-honest` | The CASM follows the Cairo source in runs with an honest placement of memory (assumption `honest_placement`) | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
@@ -87,6 +88,7 @@ The claims about the source have these strengths:
 | `exact, honest placement` | A run exists for each input and the results are the same, but only for an honest placement of memory. |
 | `exact-words, honest placement` | The same, for a program that can panic. The words of the panic are the same too. |
 | `panic-results, honest placement` | The same, but the data of a panic is not compared. |
+| `recorded-transfer-words` | Every u128 triple has a Sierra run that records each array append. Every recorded run that returns gives the source result, including the word of a panic. |
 | `panic-results` | From source to Sierra: the results are the same, but the data of a panic is not compared. |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. From there on the claim does not say if the gas was really too low. |
 | `sound-only` | The same, but any panic can stand there, with any words. |
@@ -115,6 +117,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
+| `source-sierra-transfer` | one source file without gas, only on explicit request | `source-to-sierra-transfer` |
 | `source-casm` | one source file | `source-to-casm` with gas, `source-to-casm-honest` without |
 | `contract-class` | contract classes | `contract-class` |
 
@@ -141,6 +144,62 @@ own intermediate file.
 The comparison refuses repeated JSON keys, unknown kinds of entry point, and repeated selectors
 within one kind. Violating one of these input rules gives exit code 2. Different code in a valid
 file gives exit code 1.
+
+## Check the panic words of a transfer
+
+If a customer has too little money and the recipient is full, which error does the caller see?
+Save this example as `send128.cairo`. Run the following commands from a built checkout.
+
+```cairo file=send128.cairo
+fn main(payer: u128, payee: u128, amount: u128) -> (u128, u128) {
+    (payer - amount, payee + amount)
+}
+```
+
+```sh
+build/bin/hc certify send128.cairo --no-gas --require source-to-sierra-transfer -o transfer --json > report.json
+build/bin/hc-check source-sierra-transfer transfer/program.cairo transfer/sierra.json --no-gas --json > words.json
+python3 - <<'PYTHON'
+import json
+with open('words.json') as f:
+    receipt = json.load(f)
+with open('report.json') as f:
+    report = json.load(f)
+checks = report['units'][0]['checks']
+assert report['result'] == 'certified'
+assert receipt['claim'] == 'HairyCairoChecker.V1.SourceSierra.Transfer.Exact'
+assert receipt == next(c['receipt'] for c in checks if c['id'] == 'source-sierra-transfer')
+print(receipt['policy'])
+print(receipt['debit_panic'][0])
+print(receipt['credit_panic'][0])
+PYTHON
+```
+
+```text
+recorded-transfer-words
+39878429859763533771555484554338820190071
+39878429859757942499084499860145094553463
+```
+
+The second command works with just your source and Sierra, before choosing any CASM.
+It prints the digests, the function table and a receipt with policy `recorded-transfer-words`.
+The full report includes the same receipt in the `source-sierra-transfer` row. It covers
+each input from zero through 2^128 − 1.
+
+* If the amount exceeds the payer's balance, the only panic word is `u128_sub Overflow`.
+  This wins even when the other operation would also fail.
+* Otherwise, if the recipient's new balance reaches 2^128, the only word is `u128_add Overflow`.
+* Otherwise, the function returns the two new balances.
+
+The receipt gives each word as a decimal felt in `debit_panic` or `credit_panic`.
+The example also pins the full theorem name. The adapter checks the
+`.V1.SourceSierra.Transfer.Exact` suffix, the fixed fields and the file digests.
+A recorded run writes each appended word to its array. The ordinary Sierra relation
+leaves that memory unspecified. The proof constructs a recorded run for every input
+and covers every recorded run that returns. It requires this unmetered instruction
+sequence, including the panic helpers. A different lowering can keep the ordinary
+`source-to-sierra` claim and fail this check. No CASM claim changes.
+See the [precise statement](spec/24-source-to-sierra.md#2422-the-transfer-claim).
 
 ## Use it in CI
 

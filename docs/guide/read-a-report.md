@@ -29,6 +29,7 @@ A claim is one fact that a check has proved.
 | `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
 | `source-to-sierra` | The Sierra follows the Cairo source. The line `Runs:` says if this includes that every run stops, or only speaks about runs that end. |
+| `source-to-sierra-transfer` | A [u128 transfer](../certify.md#check-the-panic-words-of-a-transfer) returns both new balances or one exact panic word. The debit check comes first. This proof ends at Sierra. |
 | `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
 | `source-to-casm-exact` | The same, with exact results |
 | `source-to-casm-honest` | The CASM follows the Cairo source, but **only in runs with an [honest placement of memory](#honest-placement)**. It is not a form of the two claims above, and `--require source-to-casm` does not accept it. |
@@ -70,6 +71,7 @@ The word in brackets after a claim is its strength.
 | `exact, honest placement` | A run exists for each input, and every run gives the result of the source, but only for an [honest placement of memory](#honest-placement) | Tests with an honest runner. **Not** enough for a run that somebody else proves. |
 | `exact-words, honest placement` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
 | `panic-results, honest placement` | The same, but if one panics, the other one panics, and the panic data is not compared | The same, if nobody reads the panic data |
+| `recorded-transfer-words` | A Sierra run that records each array append in memory exists for every input. Every such run that returns shows the exact success data or panic word. | The unmetered u128 transfer only |
 | `panic-results` | For `source-to-sierra`: the same results as the source. If one panics, the other one panics, but the panic data is not compared. | Programs whose callers do not read panic data |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the source reaches a place that asks for gas. | Trusting a result, and the words of a panic except `Out of gas` |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |

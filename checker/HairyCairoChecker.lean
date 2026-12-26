@@ -160,6 +160,7 @@ import HairyCairoChecker.Target.Pass
 import HairyCairoChecker.Target.Realize
 import HairyCairoChecker.Target.Replay
 import HairyCairoChecker.SourceSierra.Controls
+import HairyCairoChecker.SourceSierra.Transfer.Controls
 import HairyCairoChecker.Source.Pairing
 import HairyCairoChecker.SourceSierra.Whole
 import HairyCairoChecker.SourceSierra.WholeMetered

@@ -19,6 +19,8 @@ pub(crate) enum Claim {
     StorageSafe,
     /// The Sierra follows the Cairo source.
     SourceToSierra,
+    /// Exact debit-first u128 results on Sierra runs that record array appends. Requires --no-gas.
+    SourceToSierraTransfer,
     /// The CASM follows the Cairo source, but only in runs with an honest placement of memory.
     SourceToCasmHonest,
     /// The CASM follows the Cairo source in every accepted run, at any strength.
@@ -39,6 +41,7 @@ impl Claim {
             Self::SafeTyping => "safe-typing",
             Self::StorageSafe => "storage-safe",
             Self::SourceToSierra => "source-to-sierra",
+            Self::SourceToSierraTransfer => "source-to-sierra-transfer",
             Self::SourceToCasmHonest => "source-to-casm-honest",
             Self::SourceToCasm => "source-to-casm",
             Self::SourceToCasmExact => "source-to-casm-exact",
@@ -48,7 +51,7 @@ impl Claim {
 
     /// Whether the claim is about the text that the user wrote.
     pub(super) const fn covers_source(self) -> bool {
-        matches!(self, Self::SourceToSierra) || self.reaches_casm()
+        matches!(self, Self::SourceToSierra | Self::SourceToSierraTransfer) || self.reaches_casm()
     }
 
     /// Whether one proof goes from the text of the user to CASM.
@@ -182,6 +185,16 @@ pub(super) const SIERRA_PANIC: Grant = Grant {
     limits: "The meaning of the source is the model of Cairo in this checker. The panic data is \
              not compared. This claim ends at Sierra.",
     ..SIERRA_EXACT
+};
+
+pub(super) const TRANSFER: Grant = Grant {
+    claims: &[Claim::SourceToSierraTransfer],
+    strength: "recorded-transfer-words",
+    proved: "For each u128 payer, payee and amount, a Sierra run records each append in memory. \
+             Every such run that returns agrees with the Cairo source model. The result is the \
+             updated pair, or one panic word. Insufficient funds take priority over credit overflow.",
+    limits: "Only the recognized unmetered transfer. The ordinary Sierra relation leaves the \
+             appended memory unspecified. This claim ends at Sierra.",
 };
 
 pub(super) const SIERRA_SOUND: Grant = Grant {

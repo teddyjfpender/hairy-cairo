@@ -34,7 +34,8 @@ accepted runs of the machine. Read the following with it.
   gap, because they give an accepted run for each call. **The claim with gas has it down to CASM too**: its
   bound of 2^48 steps is the trace limit of every accepted run and excludes nothing, so CASM without any accepted
   run satisfies it (`idle_sound` in chapter 21).
-- No receipt uses this chapter and no release count changes.
+- The [transfer receipt](#2422-the-transfer-claim) is opt-in. It does not change the ordinary report
+  or the release count.
 
 ## 24.1 Modules
 
@@ -171,6 +172,47 @@ every accepted run gives a Sierra run that records each append, with the element
 memory and no word known in advance, so unlike `wordsKnown` in [section 21.13](21-target-progress.md) it does not
 exclude recursion or a payload of several words. Such payloads are still refused by the CASM class (24.7).
 `stop_runs` gives a panicking run with `full := True`, so the claim speaks about something.
+
+### 24.2.2 The transfer claim
+
+The optional [transfer check](../certify.md#check-the-panic-words-of-a-transfer)
+covers the function at source and Sierra index zero. It requires the signature
+`(u128, u128, u128) -> (u128, u128)`. Its inputs are the payer, the payee and the amount.
+[Transfer.Exact](../../checker/HairyCairoChecker/SourceSierra/Transfer/Claim.lean)
+adds a result for every input triple and every allowed range-check base to `Validated`.
+
+1. [Interface](../../checker/HairyCairoChecker/SourceSierra/Transfer/Interface.lean)
+   constructs the typed source call and proves that its linked Sierra arguments
+   contain exactly those cells in order, preceded by the given range-check pointer.
+2. [Code](../../checker/HairyCairoChecker/SourceSierra/Transfer/Code.lean) resolves the
+   actual instructions, including all branches, three helper entries and both
+   constants. `recorded_run` lifts every constructed run to this Sierra program.
+3. [Runs](../../checker/HairyCairoChecker/SourceSierra/Transfer/Runs.lean) constructs a
+   `Refine.Returns` proof for each arithmetic case. Its append records the payload.
+   This excludes a program with no returning run. An arbitrary recording heap
+   can use a different address.
+4. `exact_result` applies `Follows True` to that witness. The selector, the two
+   data cells on success and `PanicWords.unique` on failure identify the source
+   outcome. `source_unique` then fixes the answer for every recorded return.
+   [Transfer.accept_sound](../../checker/HairyCairoChecker/SourceSierra/Transfer/Report.lean)
+   ties a successful check to the parsed Sierra and source bytes.
+
+The kernel checks these theorems. The compiled checker evaluates acceptance
+for the supplied files, including the corelib panic type check. The two digests
+identify the bytes the command read. Function name pairing remains separate.
+No conclusion specifies the heap of `strictMeaning`, or any CASM behaviour.
+
+[Controls](../../checker/HairyCairoChecker/SourceSierra/Transfer/Controls.lean)
+proves the outcomes of the following calls under the checked claim. The
+`transfer` group of `tools/test_certify.py` also runs them with `hc-oracle run`.
+Let M = 2^128 − 1.
+
+| Payer | Payee | Amount | Result |
+| --- | --- | --- | --- |
+| 9 | 7 | 3 | 6 and 10 |
+| 2 | 7 | 3 | `u128_sub Overflow` |
+| 1 | M | 1 | `u128_add Overflow` |
+| 0 | M | 1 | `u128_sub Overflow` |
 
 ## 24.3 How the check works
 
