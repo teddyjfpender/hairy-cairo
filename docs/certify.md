@@ -107,6 +107,8 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 
 `optimized-to-original` is about two programs, and all other claims are about one. No other claim follows from it, and it
 follows from none of them. It has one strength, `same calls and result, never dearer, until out of gas`.
+If you proved a property of the original in Lean, [the guide](guide/optimize.md#keep-a-property-that-you-proved) says when it
+also holds for the optimized contract. That is no claim of a report.
 
 The claims about calls have the strength `whole call`. The claims about the source have these strengths:
 

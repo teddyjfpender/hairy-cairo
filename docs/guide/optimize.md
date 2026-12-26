@@ -301,3 +301,40 @@ Other limits:
   contract that reads its own gas can break this.
 * A program that reads its remaining gas itself is refused.
 * The gas of a program is not the whole fee of a transaction.
+
+### Keep a property that you proved
+
+This is for people who prove properties of a contract in Lean. If you proved one about the **original**, you do not have to
+prove it again for the optimized class. The theorems are in
+[`Improve/Carry.lean`](../../checker/HairyCairoChecker/Improve/Carry.lean), and they hold for every accepted pair of classes:
+
+| Your property | Theorem | What you get for the optimized CASM |
+| --- | --- | --- |
+| does not mention gas, and holds for the original whatever each gas test says | `carry_blind` | It holds in every covered call, also after the original has run out of gas |
+| mentions gas, and more gas cannot make it false, such as "costs at most 5000" | `carry` | It holds, or the original lacks gas in that call |
+| is kept by each call of the original, without gas | `invariant` | It holds after every finite history of calls |
+| says which kinds of system calls there are | `known_calls` | No other kind than in the original. You prove nothing. |
+
+A property is about what a call shows: its system calls in order, with their data and replies, and its result or panic with
+the gas that is left. Storage, events and calls of other contracts are system calls.
+
+These do **not** carry:
+
+* an exact amount of gas, at the end or in a request, because the new class has more left;
+* "fails with this much gas", because the new class can go on where the original runs out of gas;
+* anything about steps, builtins, the fee, the ABI or the size of the code;
+* anything about an entry point that is not in the comparison.
+
+[An example](../../spec/HairyCairoSpec/Improve/CarryControls.lean) has a small contract with a limit of its cost, its only
+storage write and an invariant. It also has three true statements about the original that are false for the optimized one.
+
+**What you have to bring.** Three things are your part:
+
+* Your property must be about the meaning of the original that the theorem uses (`Join.original`): Sierra on contents and
+  not on memory cells. A proof about another model of Cairo, about raw Sierra or about the CASM of the original first needs
+  a link to it.
+* Lean's kernel does not run the check of the two classes. `hc-check` does, and prints a receipt. In your Lean project
+  the accepted pair (`Optimized.Valid`) is a premise.
+* All [assumptions of the comparison](../assumptions.md#original) stay.
+
+No command and no report uses these theorems. `hc certify` claims the same as without them.

@@ -373,6 +373,27 @@ Still open:
 - runs that the reference prover can make: `Joined` starts from an accepted run and does not give one;
 - the check of the range-check segment, which refuses some `enum_match` (see the measurement).
 
+### Properties that carry
+
+A property of the original holds for the optimized CASM without a new proof, if it belongs to one of two classes
+(`spec/HairyCairoSpec/Improve/Carry.lean`). A property is a predicate on what a finished call shows: the exchanges with the
+host and the ending, each with its gas.
+
+- `Rising` properties stay true when any of these amounts grows. `Cheaper.carry` gives such a property for the new
+  program, or a run of the old one that lacks gas (`Lacked`). `rising_iff` says that no larger class has this theorem
+  for all pairs of levels. It is about the definition `Cheaper` and not about pairs that the checker accepts.
+- `GasBlind` properties do not depend on gas. `Cheaper.carry_blind` has no exception and no premise about the host. The
+  property must hold on all paths of the old program, with every gas test open (`Level.free`), since `Upto` says nothing
+  after the old program lacks gas, and `Same` does.
+
+`Cheaper.invariant` lifts the second form to finite histories of calls, one after another. The caller of the theorem says how
+a call changes the world. That model is not checked against Starknet.
+
+`Improve/Carry.lean` of the checker has the same for each pair with `Optimized.Valid`. `joined_run` gives the run of the new
+program on contents, `Optimized.Valid.carry` and the others its properties, and `accept_reads` says from which files the
+meaning of the original comes. The kernel does not evaluate `accept`, so these theorems have no example with
+concrete CASM. The example in `Improve/CarryControls.lean` is on contents.
+
 ### The receipt
 
 `hc-check optimized-casm ORIGINAL SIERRA CASM CERT ORIGINAL-COSTS COSTS SIGNATURES --json` runs every check that
