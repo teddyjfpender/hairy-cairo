@@ -56,6 +56,9 @@ Add the programs to your PATH and check a file:
 The guide for this version, with the way to remove everything again:
 https://github.com/teddyjfpender/hairy-cairo/blob/{commit}/docs/guide/download.md
 
+A message can name a page such as `docs/guide/read-a-report.md`. The pages are not in this directory. Read them here:
+https://github.com/teddyjfpender/hairy-cairo/blob/{commit}/docs/README.md
+
 hairy-cairo is experimental. What a certificate means, and what it does not mean:
 https://github.com/teddyjfpender/hairy-cairo/blob/{commit}/README.md#what-a-certificate-means
 

@@ -3,15 +3,60 @@
 What has to happen before a download is published. `make dist` does the building and testing. It publishes
 nothing. **Publishing, the tag and the decisions below are the work of a person.**
 
+**v0.1.0 was published on 25 December 2026 as source code only.** No download has been published.
+
 ## Decisions first
 
-| Question | Why it is open |
+| Question | State |
 | --- | --- |
-| Has the owner approved [the assumptions](assumptions.md)? | The page is still marked as a draft, and it says what a certificate depends on. The row `checker` now also names the trust in whoever built a download. |
-| May we distribute the programs with GNU MP linked into them? | Its licence, the LGPL, has conditions for this. [THIRD_PARTY.md](../THIRD_PARTY.md#included-in-the-download) says what the archive contains for them: the texts, the versions and where the source code is. Whether this is enough needs legal review. The same review should cover the other licences and the copy of the Cairo core library, which is under the Apache License 2.0. |
-| Which version? | All packages say `0.0.0`, and `hc --version` prints it. The text is also in `producer` fields of compiled files, so a new number changes recorded digests in tests. The first release can keep `0.0.0` in the programs and use the tag alone, or change both. |
-| Sign the programs? | They have no signature of an Apple developer account and are not notarized. Then macOS can block a copy that the Finder has unpacked. Signing needs an account and its keys. |
-| Sign the archive? | The digest next to a download does not show who made it. A signature or a build attestation would. |
+| Has the owner approved [the assumptions](assumptions.md)? | **Open for this version.** He approved the list of v0.1.0. The list below has what is new since then. |
+| Has an independent expert reviewed them? | No. [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks this. The pages and the release notes must keep saying so. |
+| May we distribute the programs with GNU MP linked into them? | **Open. It needs legal review before a download is published.** See [the licences](#the-licences). |
+| Which version? | v0.2.0. All packages still say `0.0.0`, as in v0.1.0, and `hc version` prints the commit. The text is also in `producer` fields of compiled files, so a new number would change recorded digests in tests. |
+| Sign the programs? | Open. They have no signature of an Apple developer account and are not notarized. So macOS can block a copy that the Finder has unpacked. Signing needs an account and its keys. |
+| Sign the archive? | Open. The digest next to a download does not show who made it. A signature or a build attestation would. |
+
+### Assumptions that are new since v0.1.0
+
+The owner has to approve each one, or the feature has to go. The second one holds for every report. The others hold only
+for the use in the last column.
+
+| Assumption | Used by |
+| --- | --- |
+| `checker` now includes whoever built the archive, and the way it came to the user | Everybody who uses the download |
+| The programs that `hc` starts do not change `hc`, each other or its private files | Every command that starts another program |
+| With `HC_CORELIB`, the files of that directory count as the core library | Claims about the source, if the variable is set |
+| `class_start`, `class_addresses`, `class_replies`, `class_prices` | `--require finished-calls` and `finished-calls-listed` |
+| `starknet_os.program_tail`, `air.range_check`, `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op` and `air.range_check96`, now for the part of the memory that one call uses. **The argument that Starknet joins these parts correctly is informal.** | The same |
+| Our model of a call, which was compared only with the official test runner | The same |
+| `same_network`, `typed_caller`, `operation_types`, `open_types`, `range_bounds`, `curve_points` and `dictionary_refund` ([their meaning](assumptions.md#original)) | `hc certify --original` |
+| `external_storage_gas`: a storage call returns no more gas than it got | `--require storage-safe` |
+| `recorded-transfer-words`: only Sierra runs that store each appended element are covered | `--require source-to-sierra-transfer`, `source-to-sierra-split` and `source-to-sierra-surcharge` |
+| `Effects.Named`: a system call announces itself with its own selector ([chapter 2](spec/02-trust-base.md)) | The lines `never ... (proved)` of `hc facts` |
+| The official front end translates the source correctly. No claim says so, but a reader may conclude it. | `--frontend upstream` |
+
+`honest_placement` has a new text and is needed less often: only for the row `source-to-casm-honest`.
+Compare the page with the approved one before you decide:
+`git diff v0.1.0 -- docs/assumptions.md docs/spec/02-trust-base.md`.
+
+### The licences
+
+These are facts and not legal advice.
+
+* `hc-check`, `hc-hs` and `hc-opt` contain GNU MP, linked statically: version 6.3.0 from Lean, and 6.2.1 from GHC. Its licence
+  is the LGPL 3 or later, or the GPL 2 or later. The LGPL has conditions for programs that contain the library.
+* The archive has the licence texts, the versions and the address of the source code. It has **no** source code of GNU MP, no object files
+  to link again, and no shared library that a user could replace. A user can build the programs from this repository.
+* `hc-oracle` and `o2-run` contain three Rust crates under the Mozilla Public License 2.0, unchanged: `colored`, `indent` and `vector-map`.
+  `unescaper` lets us choose between MIT and GPL 3.
+* The archive has a copy of the Cairo core library, under the Apache License 2.0.
+
+Questions for the review: Is this enough for GNU MP, or do we have to add its source code, object files or a shared library? Are
+the notices for the other parts complete? [THIRD_PARTY.md](../THIRD_PARTY.md#included-in-the-download) says what users are told today. If
+the answer changes what is in the archive, build and test it again.
+
+**If a decision is still open on the day of the release, publish v0.2.0 as source code only, like v0.1.0.** Then leave out
+the commit that announces the download, and give the version to the change list alone.
 
 ## Build
 

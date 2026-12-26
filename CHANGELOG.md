@@ -65,6 +65,31 @@ Nothing here is published yet.
   `class_replies`. Without the option, nothing about calls is checked. The checker has the new command
   `hc-check finished-calls`.
   It is not the claim `contract-class`, which needs an external prover for whole classes and which no class has yet.
+- `hc certify --no-gas --require source-to-sierra-transfer` proves the exact result of one kind of transfer between two `u128`
+  balances: both new balances, or the one word of the panic. If both checks would fail, the debit fails first. The claims
+  `source-to-sierra-split` and `source-to-sierra-surcharge` do the same for a payment with a fee, which either comes out of
+  the amount or is paid on top. Each covers only this form of program, ends at Sierra, and says nothing about CASM. `hc-check` also
+  takes the original Sierra file from Scarb. See [the reference](docs/certify.md#check-the-panic-words-of-a-transfer).
+- `hc certify CLASS --casm FILE --require storage-safe` checks the types of all values inside a contract. It needs the
+  new assumption `external_storage_gas`: a storage call never returns more gas than it got. It does not say that a call ends or
+  what the storage holds. See [Check intermediate types](docs/guide/certify-a-contract.md#check-intermediate-types).
+- `hc version --json` lists the claims and report formats of the program, and `--tools` finds the other programs with their digests.
+  `hc-check capabilities --json` lists the checks for recorded Sierra runs in the installed checker, so a script notices an old one. See
+  [Identify the installed tools](docs/reference/commands.md#identify-the-installed-tools).
+- For the claim `contract-class`, which needs an external prover, `hc certify` now ties the answer to the exact class, compiled class,
+  entry points and assumptions, and refuses an answer with a warning. No class has this claim today.
+- `hc-check sierra-casm-run --trace` writes the registers and memory cells that a checked run uses, and `--expect-trace` compares them with
+  those of another virtual machine.
+- From a checkout only:
+  - `make test-contract-coverage` records for every entry point of the example contracts what is missing for a proof of a whole
+    call, and `make require-contract-proofs` fails until nothing is missing. **It fails today.**
+  - With a checkout of Cairo VM Lean, `make test-contract-vm` compares recorded calls in two
+    virtual machines. These are comparisons, and grant no claim. For one small contract, Lean files prove the exact result of
+    every accepted run of its entry point. See [Metered contract evidence](docs/spec/metered-calls.md).
+  - `o2-run contract` can bind the address of a called contract to a class, so that nested calls and their rollback run for
+    real, and can count the steps of each call by itself. See [Bind a callee](bench/contracts/SCENARIOS.md#bind-a-callee).
+  - `tools/storage_layout.py` connects the storage fields of a simple contract with their addresses, and checks the storage
+    operations of recorded calls. See [Match storage fields to a class](docs/reference/storage-layout.md).
 - For a program with a gas counter, `hc certify` prints how much gas is enough. A run that starts with
   `gas_per_site` for each turn of a loop and each recursive call gives the result of the source. Before, the proof allowed such a run to
   panic with `Out of gas`, whatever it started with.
@@ -119,6 +144,8 @@ Nothing here is published yet.
 - `hc certify` prints the compiled class hash of the certified code, which you can compare with the network. `--casm`
   compares a compiled class from Scarb or a node with this code, and refuses a class with another hash. The receipt says
   in the new field `official_class` whether the segment lengths were compared.
+- `hc certify --casm` reads the compiled class strictly: a repeated JSON key or selector, an unknown kind of entry point, another prime, or a
+  number that is negative or too large is an error with exit code 2.
 - Commands that read a contract class refuse one with an unknown kind of entry point, or without one of the three lists.
   Before, they ignored the unknown entry points and did not say so.
 - A warning such as an unused variable no longer stops `hc certify`, `hc optimize` and `hc verify`. The report or the
