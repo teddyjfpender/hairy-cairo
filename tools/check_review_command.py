@@ -360,7 +360,9 @@ def gas(t: Test) -> None:
     for pair, side in (((old, new), "old"), ((new, old), "new")):
         report = t.review(t.old, t.old, "--gas", *pair, code=FINE)
         said = f"only in the {side} version, so nothing compared the gas."
-        require(said in report["page"] and "large_fee" in report["page"], f"a test that is gone: {report['page'][:1500]}")
+        notes = [note for part in report["parts"] for note in part["notes"] if said in note]
+        require(len(notes) == 1 and notes[0].startswith("1 call is ") and "large_fee" in notes[0], f"a test that is gone: {notes}")
+        require(said in report["page"], "the page does not have the note")
     trace.write_bytes(kept[0])
     listed.write_text(kept[1])
     require("so nothing compared the gas" not in t.review(t.old, t.old, "--gas", old, new, code=FINE)["page"], "all tests are there")
