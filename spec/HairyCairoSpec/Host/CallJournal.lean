@@ -20,6 +20,8 @@ inductive Op where
   | invoke (gas address selector : Nat) (args : List Nat) (left tag : Nat) (response : List Nat)
   /-- A failed library dispatch under the empty testing registry. -/
   | libraryMiss (gas hash selector : Nat) (args : List Nat)
+  /-- Insufficient gas for a read (none) or a write (the attempted value). -/
+  | storageFailure (gas key : Nat) (attempt : Option Nat)
   /-- The claimed reply must match storage at this point. -/
   | read (gas key value : Nat)
   /-- Tentative write. -/
@@ -46,6 +48,7 @@ def replay (w : World) : List Op → Option World
   -- A child has a distinct owner. Its provisional writes are settled separately.
   | .invoke .. :: rest => replay w rest
   | .libraryMiss .. :: rest => replay w rest
+  | .storageFailure .. :: rest => replay w rest
   | .read _ k v :: rest => if get w k = v then replay w rest else none
   | .write _ k v :: rest => replay {w with cells := (k,v) :: w.cells} rest
   | .emit _ ks ds :: rest => replay {w with events := w.events ++ [(ks,ds)]} rest

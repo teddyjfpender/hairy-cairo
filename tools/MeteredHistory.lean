@@ -65,7 +65,7 @@ private theorem writes {ops : List Op} (ok : replay s ops = some t) :
       simpa [write] using ih (s := {s with cells := (k,v)::s.cells}) ok
     | emit g keys data =>
       simpa [write] using ih (s := {s with events := s.events ++ [(keys,data)]}) ok
-    | info | invoke | libraryMiss => simpa [write] using ih (s := s) ok
+    | info | invoke | libraryMiss | storageFailure => simpa [write] using ih (s := s) ok
 
 theorem sound (ok : one cls table owner s a) :
     (∃ sig, (a.entry,sig) ∈ table ∧ MeteredABI.Matches sig a.entry) ∧
