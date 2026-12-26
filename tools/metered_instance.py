@@ -18,7 +18,7 @@ TOOLS = Path(__file__).resolve().parent
 # SHA-256 of the canonical JSON map of imported HC module names to file
 # SHA-256s. The generated program varies with the active compiler inputs.
 MINIMAL_PIN = "0c3efc2397d43b2522e42601f486091a84811a357c2afb925aca8ebc211d6640"
-COUNTER_PIN = "9ed9eb07a0934ce1e775dc5f5a49c660c5db49d703b14dde47521a3564cf4f2d"
+COUNTER_PIN = "14da841de47939e5e64e8922d474bdc096d4c33472299dbb6620f5a67f6991e5"
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 GETTER_KEY = 223925651276572801467025322450506123433664924558092583619131301620304795732
 
@@ -73,13 +73,37 @@ theorem getter (caller owner : Nat) (s : World) (budget limit : Nat) (r : Receip
     (MeteredCounter.valid_iff ..).mpr ⟨callerFits,addr,gas,store⟩
   rw [identical,selected]
   exact MeteredCounter.exact_getter typed rows valid fits limit
+
+theorem construct (caller owner : Nat) (s : World) (n other budget limit : Nat) (r : Receipt)
+    (callerFits : caller < 2^251) (addr : owner < 2^251) (store : MeteredClass.Representable s)
+    (gas : budget < 2^64) (count : n < 2^128) (account : other < 2^251) :
+    (∃ w, MeteredABI.accepts table
+      (MeteredClass.call compiled point3 caller owner s
+        (MeteredCounter.Constructor.calldata n other) budget limit) point3 r w) ↔
+    10000 ≤ budget ∧ (MeteredCounter.Constructor.result s n other budget).steps ≤ limit ∧
+      r = MeteredCounter.Constructor.result s n other budget := by
+  have valid : (MeteredCounter.Constructor.invoke caller owner s n other budget).valid point3 :=
+    (MeteredCounter.Constructor.valid_iff ..).mpr ⟨callerFits,addr,gas,store⟩
+  rw [identical]
+  exact MeteredCounter.Constructor.exact_constructor typed rows valid count account limit
+
+open MeteredCounter.Policy
+
+theorem readback (address caller : AddressValue) (n : Amount) (other : AddressValue)
+    (gas : Fin (2^64)) (s t : World) (rs : List Receipt) (valid : Valid s) (paid : 30750 ≤ gas.val) :
+    MeteredSchedule.observed compiled table address.val s (roundTrip caller gas n other) rs t ↔
+    let first := MeteredCounter.Constructor.result s n.val other.val gas.val
+    rs = [first,MeteredCounter.success first.after 19480] ∧
+      t = (if gas.val < 35750 then s else MeteredCounter.Constructor.after s n.val other.val) := by
+  rw [identical]
+  exact MeteredCounter.Policy.readback typed rows address caller n other valid gas paid
 """.replace("SLOT", str(GETTER_KEY))
 
 
 def render(plan, index, counter):
     src = ["import MeteredClass"]
     if counter:
-        src.append("import MeteredCounterGetter")
+        src.append("import MeteredCounterReadback")
     src.extend(["open CairoVM CairoVM.Contracts CairoVM.Contracts.Metered",
                 "namespace CheckedClass", "set_option maxRecDepth 8192",
                 "set_option maxHeartbeats 2000000"])
@@ -104,7 +128,8 @@ def render(plan, index, counter):
                 "theorem typed : MeteredABI.validate table := by decide +kernel",
                 "theorem rows : compiled.entries = table.map Prod.fst := rfl",
                 COUNTER if counter else MINIMAL])
-    names = ["identical", "selected", "typed", "rows"] + (["getter"] if counter else ["calls", "history", "whole"])
+    names = ["identical", "selected", "typed", "rows"]
+    names += ["getter", "construct", "readback"] if counter else ["calls", "history", "whole"]
     src.extend("#print axioms " + name for name in names)
     src.append("end CheckedClass\n")
     return "\n".join(src), ["CheckedClass." + name for name in names]
@@ -141,7 +166,7 @@ def dependencies(counter):
 
     visit("MeteredClass")
     if counter:
-        visit("MeteredCounterGetter")
+        visit("MeteredCounterReadback")
     expected = COUNTER_PIN if counter else MINIMAL_PIN
     calculated = digest(canonical({name: digest(data) for name, data in files.items()}))
     require(calculated == expected, "unexpected metered proof source closure: " + calculated)

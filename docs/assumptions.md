@@ -113,6 +113,7 @@ trust policy. The external assumptions also prevent `--reject-external` acceptan
 | `external_cairo_testing_222` | The application relies on the modeled local Cairo 2.22.0 testing host, syscall rules and gas schedule. | Gas, storage replies and validation can differ on another host. |
 | `representable_call` | Addresses and keys fit 251 bits, storage values fit the field, budgets and calldata lengths fit 64 bits. | The theorem gives no execution outside that range. |
 | `counter_read_domain` | The selected getter receives empty calldata and a stored u128. | The getter theorem says nothing about a call outside this domain. |
+| `counter_constructor_domain` | The constructor receives exactly a u128 and a contract address below 2²⁵¹. | The entry theorem does not cover malformed constructor calldata. |
 
 ## Honest runs only
 

@@ -74,15 +74,18 @@ class ScopedProofs(unittest.TestCase):
             self.assertEqual(receipt["together"] == "", name == MINIMAL)
             for kind in REQUIRED[:2]:
                 self.assertEqual(record["statuses"][kind], "refused")
-            [proved] = [r for r in receipt["entries"] if not r["reason"]]
+            covered = [r for r in receipt["entries"] if not r["reason"]]
+            self.assertEqual(len(covered), 1 if name == MINIMAL else 2)
+            [proved] = [r for r in covered if r["offset"] == 0]
             self.assertEqual(proved["kind"] + ":" + proved["selector"], record["selected"])
             theorems = receipt["proof"]["theorems"]
             for axioms in theorems.values():
                 self.assertLessEqual(set(axioms), instance.AXIOMS)
-            self.assertIn(proved["theorem"], theorems)
+            for entry in covered:
+                self.assertIn(entry["theorem"], theorems)
+            self.assertIn(receipt["history"]["theorem"], theorems)
             if name == MINIMAL:
                 self.assertIn(receipt["theorem"], theorems)
-                self.assertIn(receipt["history"]["theorem"], theorems)
             sources = receipt["proof"]["source_sha256"]
             files = {k.removesuffix(".lean"): v for k, v in sources.items() if k != "CheckedClass.lean"}
             pin = instance.COUNTER_PIN if name == COUNTER else instance.MINIMAL_PIN
@@ -101,7 +104,7 @@ class ScopedProofs(unittest.TestCase):
     def test_separate_counts(self):
         self.assertEqual(coverage(self.inventory, self.base["checks"])["scoped_vm_entry_theorems"], 0)
         totals = coverage(self.inventory, self.combined())
-        self.assertEqual(totals, {"classes": 17, "entries": 116, "scoped_vm_entry_theorems": 2,
+        self.assertEqual(totals, {"classes": 17, "entries": 116, "scoped_vm_entry_theorems": 3,
                                   "contract-class": 1, "sierra-casm-typed": 0, "sierra-casm-outcomes": 0,
                                   "all_three_classes": 0, "entries_in_those_classes": 0,
                                   "source_classes": 0, "deployed_classes": 0, "named_properties": 0})

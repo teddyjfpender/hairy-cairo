@@ -42,6 +42,15 @@ GETTER = {
               "Syscall out of gas in 22 steps at the failed read. Otherwise the initial counter "
               "in 28 steps, one read, two range checks, cost 17840. World unchanged in all cases.",
 }
+CONSTRUCTOR = {
+    "theorem": "CheckedClass.construct",
+    "domain": STORE + ", exactly [initial_counter: u128, other_contract_addr: address < 2^251], any step limit",
+    "premises": ["representable_call", "counter_constructor_domain"],
+    "result": "No admission below 10000. Exact receipt iff admitted and within the step limit. "
+              "Below 25750, withdrawal panic in 20 steps. Below 30750, first write fails in 42 steps. "
+              "Below 35750, second write fails in 53 steps and cancels the first. Otherwise both "
+              "writes commit in 55 steps. No events, no change to storage on panic.",
+}
 
 
 def identify(source):
@@ -99,7 +108,7 @@ def check(args, work):
     profile = identify(inputs["source"])
     counter = profile == vm.COUNTER
     if counter:
-        require((instance.TOOLS / "MeteredCounterGetter.lean").is_file(), "counter proof module unavailable")
+        require((instance.TOOLS / "MeteredCounterReadback.lean").is_file(), "counter proof module unavailable")
     modules = instance.dependencies(counter)
     root = os.environ.get("HC_CAIRO_VM_LEAN")
     require(root, "set HC_CAIRO_VM_LEAN to a prepared checkout")
@@ -108,13 +117,26 @@ def check(args, work):
     indices = [i for i, row in enumerate(entries) if row["kind"] == "external" and row["offset"] == 0]
     require(len(indices) == 1 and (counter or len(entries) == 1), "unexpected entry set")
     index = indices[0]
+    if counter:
+        same([(e["kind"], e["offset"], e["name"]) for e in entries],
+             [("external", 228, "decrease_counter"), ("external", 112, "increase_counter"),
+              ("external", 0, "get_counter"), ("constructor", 344, "constructor")],
+             "counter entry order changed")
     lib = work / "lib"
     lib.mkdir()
     lean, env = vm.prepare(Path(root).resolve(strict=True), lib, vm.ROOTS, vm.VM_PIN)
     proof = instance.check(lean, env, lib, plan, index, counter, modules)
     require(all(getattr(args, k).read_bytes() == data for k, data in inputs.items()), "changed proof input")
     entries[index].update(GETTER if counter else MINIMAL, claim="contract-entry", reason="")
-    history = {} if counter else {
+    if counter:
+        entries[3].update(CONSTRUCTOR, claim="contract-entry", reason="")
+    history = {
+        "theorem": "CheckedClass.readback",
+        "domain": STORE + ", u128 counter and 251-bit address slots. Typed constructor with budget "
+                  "at least 30750 and limit 55, then empty getter with budget 19480 and limit 28.",
+        "result": "Both receipts exist and are unique. Below 35750 the getter reads the original "
+                  "counter after the second write fails. Otherwise it reads the new value.",
+    } if counter else {
         "theorem": "CheckedClass.history",
         "domain": "All funded representable call lists with limit 4096, and any accepted history",
         "result": "Constructive runs for the former, world preservation for both.",
@@ -123,7 +145,7 @@ def check(args, work):
             "scope": "compiled-vm", "theorem": None if counter else "CheckedClass.whole",
             "sha256": {FILES[k]: digest(data) for k, data in inputs.items()}, "always": ALWAYS,
             **image, "vm_source_sha256": vm.VM_PIN, "proof": proof, "history": history,
-            "together": "no counter history theorem" if counter else ""}
+            "together": "increase and decrease have no entry theorem here" if counter else ""}
 
 
 def main():

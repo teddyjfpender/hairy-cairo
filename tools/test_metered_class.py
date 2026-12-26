@@ -59,21 +59,30 @@ def checked_record(name, report, files):
             and one["sha256"] == expected and one["image_sha256"] == pins["compiled_sha256"],
             "entry receipt")
     require(len(receipt["entries"]) == (1 if whole else 4), "incomplete dispatch")
-    [proved] = [row for row in receipt["entries"] if row["reason"] == ""]
+    covered = {row["name"]: row for row in receipt["entries"] if row["reason"] == ""}
+    same(sorted(covered), ["empty"] if whole else ["constructor", "get_counter"], "entry proof scope")
+    proved = covered["empty" if whole else "get_counter"]
+    if not whole:
+        for key, value in adapter.CONSTRUCTOR.items():
+            same(covered["constructor"][key], value, "changed constructor domain")
+        require(covered["constructor"]["offset"] == 344 and
+                covered["constructor"]["claim"] == "contract-entry", "constructor entry")
     same(one["entries"], [proved], "unrelated proof")
     require(proved["name"] == ("empty" if whole else "get_counter")
             and proved["kind"] + ":" + proved["selector"] == TARGETS[name] and proved["offset"] == 0
             and proved["domain"] and proved["claim"] == "contract-entry", "changed target")
     premises = set(receipt["always"] + proved["premises"])
     require(set(adapter.ALWAYS) <= premises <= {r["name"] for r in unit["assumptions"]}, "omitted assumption")
-    names = ["identical", "selected", "typed", "rows"] + (["calls", "history", "whole"] if whole else ["getter"])
+    names = ["identical", "selected", "typed", "rows"]
+    names += ["calls", "history", "whole"] if whole else ["getter", "construct", "readback"]
     audited = receipt["proof"]["theorems"]
     require(set(audited) == {"CheckedClass." + k for k in names} and
             all(set(a) <= instance.AXIOMS for a in audited.values()), "axiom audit")
     require(one["theorem"] == proved["theorem"] == ("CheckedClass.calls" if whole else "CheckedClass.getter"),
             "wrong entry proof")
+    expected_history = "CheckedClass.history" if whole else "CheckedClass.readback"
     require((receipt["together"] == "") == whole and
-            (receipt["history"].get("theorem") == "CheckedClass.history") == whole, "history")
+            receipt["history"].get("theorem") == expected_history, "history")
     return {"name": name, "statuses": required, "claims": sorted(grants),
             "compiled_sha256": pins["compiled_sha256"], "selected": TARGETS[name], "receipt": receipt}
 
