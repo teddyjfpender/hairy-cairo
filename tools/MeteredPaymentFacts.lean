@@ -36,11 +36,13 @@ def publication : List Fact :=
 
 /-- Type of the packet, exact key, successful response tag and value slot.
 The VM's own record checker separately validates gas and the address domain. -/
-def storage (write : Bool) (cursor kind key tag data location : Nat) : List Fact :=
+def storageAt (base : Nat) (write : Bool) (cursor kind key tag data location : Nat) : List Fact :=
   [.lit kind (ascii (if write then "StorageWrite" else "StorageRead")),
-   .load kind 17 cursor, .lit key location, .load key 17 (cursor+3),
-   .lit tag 0, .load tag 17 (cursor + if write then 6 else 5),
-   .load data 17 (cursor + if write then 4 else 6)]
+   .load kind base cursor, .lit key location, .load key base (cursor+3),
+   .lit tag 0, .load tag base (cursor + if write then 6 else 5),
+   .load data base (cursor + if write then 4 else 6)]
+
+def storage := storageAt 17
 
 def goal : Flow.Goal :=
   ⟨120,wrapper ++ (compareCaller ++ (balances ++ (publication ++
@@ -74,14 +76,16 @@ theorem head {m : Store} {x : Fact} {xs : List Fact} :
 
 variable {q : Request} {m : Store} {r : Receipt} {w : Witness}
 
-private theorem input (c : Certified q transfer r w m) (i : Nat) (v : Value)
+theorem inputFor {e : Entry} (c : Certified q e r w m) (ports : e.ports = [.rc])
+    (i : Nat) (v : Value)
     (present : [ptr 2 0,word q.gas,ptr 3 0,ptr 4 0,ptr 4 q.args.size,ptr 1 0,ptr 5 0][i]? =
       some v) : Read m i v := by
   apply c.execution.inputs ⟨⟨1,i⟩,v⟩
   refine Array.mem_append.mpr (.inl (Array.mem_append.mpr (.inl (Array.mem_append.mpr
     (.inl (Array.mem_append.mpr (.inl ?_)))))))
   obtain ⟨lt,h⟩ := List.getElem?_eq_some_iff.mp present
-  refine Array.mem_mapIdx.mpr ⟨i,by simpa [transfer] using lt,?_⟩
+  rw [ports]
+  refine Array.mem_mapIdx.mpr ⟨i,by simpa using lt,?_⟩
   change (⟨⟨1,0+i⟩,_⟩ : Trace.Binding) = _
   rw [Nat.zero_add]
   exact congrArg (Trace.Binding.mk ⟨1,i⟩) h
@@ -91,14 +95,16 @@ standard u128 domain. This also covers the comparison hints' private cells. -/
 def Narrow (m : Store) :=
   ∀ i v, m.read ⟨2,i⟩ = some v → ∃ n : Fin (2^128), v = word n.val
 
-theorem narrow (c : Certified q transfer r w m) : Narrow m := by
-  obtain ⟨count,rest⟩ := List.length_eq_one_iff.mp (show r.used.length = 1 from c.arity)
+theorem narrowFor {e : Entry} (c : Certified q e r w m) (ports : e.ports = [.rc]) : Narrow m := by
+  have arity := c.arity
+  rw [ports] at arity
+  obtain ⟨count,rest⟩ := List.length_eq_one_iff.mp (show r.used.length = 1 from arity)
   let allocation : Builtin.Allocation :=
     ⟨2,count,count,some ⟨1,w.fixture.final.ap-5-1+0⟩⟩
   have port : (Builtin.RangeCheck.binding .standard allocation).Valid m.read := by
     apply c.execution.builtins
-    change _ ∈ (bindings transfer r w.fixture.final.ap).map Prod.snd
-    rw [bindings,rest]
+    change _ ∈ (bindings e r w.fixture.final.ap).map Prod.snd
+    rw [bindings,ports,rest]
     exact List.mem_cons_self
   intro i v cell
   have pos : i < count := port.2.1.1 cell rfl
@@ -111,18 +117,20 @@ theorem narrow (c : Certified q transfer r w m) : Narrow m := by
   obtain ⟨f,eq,range⟩ := checked
   exact ⟨⟨f.val,range⟩,by rw [Option.some.inj eq]; simp [word,Felt.ofNat,Nat.mod_eq_of_lt f.isLt]⟩
 
+theorem narrow (c : Certified q transfer r w m) : Narrow m := narrowFor c rfl
+
 theorem path (c : Certified q transfer r w m) (ok : recognized q.cls)
     (success : r.outcome.panic = false) : goal.Valid m w.fixture.final.ap := by
   have tag := c.tag
   rw [success] at tag
   exact Flow.checked ok (program ⟨q,rfl,c⟩) (slot_eq tag)
-    ⟨input c 5 _ rfl,input c 6 _ rfl⟩ (by simp [All]) ⟨_,_,_,rfl,rfl,c.execution.steps,rfl⟩
+    ⟨inputFor c rfl 5 _ rfl,inputFor c rfl 6 _ rfl⟩ (by simp [All]) ⟨_,_,_,rfl,rfl,c.execution.steps,rfl⟩
 
 /-- Entry bindings and every argument share the same immutable memory. -/
 theorem initialCells (c : Certified q transfer r w m) {a : Felt} (args : q.args = #[a]) :
     slot m 0 = ptr 2 0 ∧ slot m 2 = ptr 3 0 ∧ slot m 3 = ptr 4 0 ∧
     m.read ⟨4,0⟩ = some (.felt a) := by
-  refine ⟨slot_eq (input c 0 _ rfl),slot_eq (input c 2 _ rfl),slot_eq (input c 3 _ rfl),?_⟩
+  refine ⟨slot_eq (inputFor c rfl 0 _ rfl),slot_eq (inputFor c rfl 2 _ rfl),slot_eq (inputFor c rfl 3 _ rfl),?_⟩
   apply c.execution.inputs ⟨⟨4,0⟩,.felt a⟩
   refine Array.mem_append.mpr (.inl (Array.mem_append.mpr (.inl (Array.mem_append.mpr
     (.inl (Array.mem_append.mpr (.inr ?_)))))))

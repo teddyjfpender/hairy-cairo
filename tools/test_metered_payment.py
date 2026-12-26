@@ -28,8 +28,10 @@ MODULES = ("MeteredPaymentEquation", "MeteredPaymentFlow", "MeteredPaymentFacts"
            "MeteredPayment")
 PROGRESS = tuple("MeteredPayment" + name for name in (
     "Values", "Calculation", "Step", "CPU", "Routes", "Template", "Memory", "Range",
-    "Receipt", "IO", "Reply", "Records", "Visits", "Frame", "Progress", "Case"))
+    "Receipt", "IO", "Reply", "Records", "Visits", "Frame", "Progress", "Case",
+    "EntryFacts", "Constructor", "Balances"))
 FUNDED = ("constructor_progress", "transfer_progress")
+OTHER_LAWS = ("constructor_all", "balances_all")
 THEOREMS = ("success", "monitor", "denied", "all_witnesses", "paired", "successive")
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 FLAGS = ("-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false")
@@ -69,7 +71,8 @@ def build_payment(lean, env, work):
             require(prefix + name in audited, "missing proof audit for " + name)
             result[prefix + name] = audited[prefix + name]
         return result
-    return collect("MeteredPayment.", THEOREMS), collect("MeteredPayment.Progress.", FUNDED)
+    return (collect("MeteredPayment.", THEOREMS), collect("MeteredPayment.Progress.", FUNDED),
+            collect("MeteredPayment.Entries.", OTHER_LAWS))
 
 
 def payment_case(raw):
@@ -159,12 +162,14 @@ def prove(args, lean, env, work):
         projected["payment_case"] = case
         job = folder / "public.json"
         job.write_bytes(canonical(projected))
-        audited, funded = build_payment(lean, env, work)
+        audited, funded, entry_laws = build_payment(lean, env, work)
         checked = decode(lean_run([lean, *FLAGS, "--run", DRIVER, job], env, work))
         same(checked["status"], "recognized", "payment obligation check failed")
         same(checked["selector"], plan["calls"][1]["selector"], "incorrect selected entry")
         same(checked["rejected_mutations"], 5 if projected["controls"] else 0, "missing control")
         same(checked["funded"], True, "missing funded progress")
+        same(checked["entry_laws"], True, "constructor and getter obligations missing")
+        same(checked["entry_controls"], 4 if projected["controls"] else 0, "missing entry control")
         same(checked["progress_controls"], 8 if projected["controls"] else 0, "missing funded control")
         result = checked["payment_case"]
         if case is not None:
@@ -204,7 +209,15 @@ def prove(args, lean, env, work):
                         "MeteredABI.accepts for the exact public request, receipt and witness",
                         "Metered.pair for nested settlement, linked same-account state for two charges"],
         "controls": {"rejected_code_changes": checked["rejected_mutations"],
-                     "constructed_cases": checked["progress_controls"]},
+                     "constructed_cases": checked["progress_controls"],
+                     "rejected_entry_changes": checked["entry_controls"]},
+        "entry_laws": {
+            "status": "proved_for_accepted_witnesses",
+            "theorems": list(entry_laws), "axioms": entry_laws,
+            "constructor": {"selector": checked["constructor"], "offset": 183,
+                            "scope": "Any three calldata felts, exact typed initialization or rollback"},
+            "balances": {"selector": checked["getter"], "offset": 116,
+                         "scope": "Unchanged state and exact successful u128 readback in order"}},
         "payment_case": result,
         "funded_progress": {
             "status": "proved_for_typed_funded_calls",

@@ -40,7 +40,7 @@ private theorem fits (ok : Transcript m ctx stop i sites ops) : i ≤ stop := by
   | nil => exact le_rfl
   | cons _ _ _ _ ih => exact Nat.le_trans (Nat.le_add_right _ _) ih
 
-private theorem done (ok : Transcript m ctx i i sites ops) : ops = [] := by
+theorem done (ok : Transcript m ctx i i sites ops) : ops = [] := by
   cases ok with
   | nil => rfl
   | @cons _ _ _ _ x _ _ _ _ _ tail =>
@@ -48,11 +48,11 @@ private theorem done (ok : Transcript m ctx i i sites ops) : ops = [] := by
     have := positive x
     omega
 
-private theorem pop (ok : Transcript m ctx 62 i sites ops) (more : i < 62) :
+theorem pop (ok : Transcript m ctx stop i sites ops) (more : i < stop) :
     ∃ x xs vs, ops = x :: xs ∧ record m ctx i = some x ∧
-      Transcript m ctx 62 (i+x.size) vs xs := by
+      Transcript m ctx stop (i+x.size) vs xs := by
   cases ok with
-  | nil => contradiction
+  | nil => exact False.elim (Nat.lt_irrefl _ more)
   | cons _ _ h tail => exact ⟨_,_,_,rfl,h,tail⟩
 
 private theorem small (n : Small) : n.val < feltModulus :=

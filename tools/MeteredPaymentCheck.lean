@@ -1,4 +1,6 @@
 import MeteredPaymentCase
+import MeteredPaymentConstructor
+import MeteredPaymentBalances
 
 /-! Command-line reader for the static Payment proof. The Python adapter pins
 the bytes and rederives dispatch and signatures independently. This module
@@ -64,10 +66,20 @@ private def controls (q : Class) : Except String Nat := do
       throw s!"accepted corrupted instruction at {i}"
   return mutants.length
 
+private def entryControls (q : Class) : Except String Nat := do
+  let mutants := [(214,2), (307,layout.grant), (1023,layout.grant), (162,2)]
+  for (i,k) in mutants do
+    unless i < q.code.size do throw "missing entry mutation position"
+    if Entries.covered {q with code := q.code.setIfInBounds i (Felt.ofNat k)} then
+      throw s!"accepted corrupted constructor/getter at {i}"
+  return mutants.length
+
 private def verify (p : Projection) : Except String Json := do
   let (cls,table) ← decode p
   unless recognized cls do throw "payment success-path obligations not proved"
   unless Progress.target table cls do throw "funded payment construction unavailable"
+  unless Entries.covered cls do throw "constructor or getter obligations not proved"
+  let laws ← if p.controls then entryControls cls else pure 0
   let n ← if p.controls then controls cls else pure 0
   let pc ← if p.controls then Example.controls table cls else pure 0
   let applied ← match p.payment_case with
@@ -80,6 +92,8 @@ private def verify (p : Projection) : Except String Json := do
     ("steps",toJson path.steps),("used",toJson path.used),("spent",toJson path.cost),
     ("requests",toJson path.count),("return_words",toJson (path.error.map toString))]
   return Json.mkObj [
+    ("entry_laws",toJson true),("entry_controls",toJson laws),
+    ("getter",toJson (toString Entries.getter.selector)),
     ("funded",toJson true),("constructor",toJson (toString Progress.constructorEntry.selector)),
     ("paths",toJson routes),("progress_controls",toJson pc),("payment_case",applied),
     ("status",toJson "recognized"),("words",toJson cls.code.size),
