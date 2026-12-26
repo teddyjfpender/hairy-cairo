@@ -20,7 +20,7 @@ These are fetched when you build or test, and are not copied in this repository.
 | Project | Used for | Licence |
 | --- | --- | --- |
 | [starkware-libs/cairo](https://github.com/starkware-libs/cairo) | Reference compiler, test runner and the Cairo core library | Apache License 2.0 |
-| [cairo-vm-lean](https://github.com/starknet-innovation/cairo-vm-lean) | Optional comparison of machine models | Apache License 2.0 |
+| cairo-vm-lean, whose repository is not public | Optional comparison of machine models | Apache License 2.0 |
 
 Rust and Haskell packages keep the licences stated in their own packages. The exact versions are in
 the lock files.

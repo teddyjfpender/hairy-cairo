@@ -94,7 +94,10 @@ the commit that announces the download, and give the version to the change list 
 1. Tag the commit from which the archive was built, and push the tag.
 2. Create the release from the tag, first as a draft. Attach `hairy-cairo-macos-arm64.tar.gz` and
    `hairy-cairo-macos-arm64.tar.gz.sha256` with exactly these names, because the download page uses them.
-3. Put the SHA-256 and the commit into the release notes.
+3. Put the SHA-256 and the commit into the release notes. Their links are relative to `docs/`, so in the text of the release they
+   need full addresses with the tag. This prints the notes with such links. Leave out the lines above the first title, and
+   open each link after step 1:
+   `sed -E 's#\]\(\.\./#](https://github.com/teddyjfpender/hairy-cairo/blob/v0.2.0/#g; s#\]\(([a-z/-]+\.md)#](https://github.com/teddyjfpender/hairy-cairo/blob/v0.2.0/docs/\1#g' docs/release-notes.md`
 4. Publish the draft. Then download both files from the public address, and compare the digest with the one of step 5
    under *Build*.
 5. Follow the download page once more, with the real `curl` commands.
