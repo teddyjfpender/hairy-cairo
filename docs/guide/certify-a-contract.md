@@ -4,9 +4,9 @@
 writes for each contract. This page builds a small counter contract and checks it.
 
 What you get: a proof that the compiled code follows the Sierra that `hc` reads from the class. For many entry points
-this includes whole calls, with the calldata, the system calls, the gas and the result. You trust `hc`
-for the reading. A second program reads the class too, and a difference is an error. What you do not get: a proof
-about the Cairo source of the contract, about a whole transaction, or that the contract is safe to deploy.
+you can also ask for a proof about each call that ends, with the calldata, the system calls, the gas and the result. It
+does not say that a call ends, and it takes the replies of Starknet as given. You trust `hc` for the reading. A second
+program reads the class too, and a difference is an error. What you do not get: a proof about the Cairo source of the contract, about a whole transaction, or that the contract is safe to deploy.
 
 See [metered call evidence](../spec/metered-calls.md) for the required whole-class check, exact scope and replay commands.
 
@@ -30,7 +30,7 @@ The contract is in [examples/counter](examples/counter/src/lib.cairo). Its targe
 
 ```sh
 "$HC_SCARB" --quiet build
-hc certify target/dev/counter_Counter.contract_class.json
+hc certify target/dev/counter_Counter.contract_class.json --require finished-calls-listed
 ```
 
 ```text
@@ -66,6 +66,9 @@ CERTIFIED: Sierra to CASM
 ...
 ```
 
+The option `--require finished-calls-listed` asks for the claim about calls. Without it, the report has only
+`sierra-to-casm`, which is about functions, and it lists fewer assumptions.
+
 Give the class file, not the project. A contract project is refused, and the report says what to do:
 
 ```sh
@@ -94,11 +97,11 @@ another program than the class, and Starknet does not run it. The report then sa
 | Is it the Sierra of my class? | `hc` and `hc-oracle` unpack it from the file, and both must get the same program. This is a comparison and not a proof. The report lists it as `class`. |
 | Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. The report has a hash that you can [compare with the network](#compare-the-compiled-class). |
 | Which class is the report about? | The class hash and the digest of the file are at the top, and the digests of the programs that made the report are at the end. |
-| Is a whole call covered, with its calldata and result? | Yes, for the entry points under the claim `finished-calls` or `finished-calls-listed`. Every call that ends, and meets the assumptions, is a call of the Sierra program. |
+| Are calls covered, with their calldata and result? | Only calls that end, only with `--require finished-calls-listed` or `--require finished-calls`, and only for the entry points that the report lists under the claim. Each such call that meets the assumptions is a call of the Sierra program. |
 | Do I get the claim `contract-class`? | No. It is stronger than `finished-calls` and needs a prover for the whole class, which this build does not have. The report says `not available`. |
 | Does a call end, or succeed? | The report does not say. `hc certify` runs no call, so test your contract as before. |
 | What about storage, events and calls to other contracts? | The compiled code makes the same system calls as the Sierra, in the same order. The proof takes the replies of Starknet as given. The report lists this as `external_system` and `class_replies`. |
-| Are L1 handlers covered? | Not as whole calls. They get only the claim `sierra-to-casm`. |
+| Are L1 handlers covered? | Not their calls. They get only the claim `sierra-to-casm`. |
 | Does the network behave like the model? | We wrote the model of a call. Tests compare it with the official test runner on examples. Nothing compares it with a sequencer or with the Starknet operating system. |
 | Is the Cairo source covered? | No. A class does not contain it. |
 | Can I get `typed` for a contract? | The deterministic check needs supported parameter and result shapes. A separate conditional check may establish safety. |
@@ -228,8 +231,8 @@ hardly for contracts.
 
 A larger contract often gets `finished-calls-listed` and not `finished-calls`. The text under the check
 `finished-calls` then names each entry point that was refused, with the reason. A common one is a loop that reads
-or writes storage. [Read a report](read-a-report.md#a-call-of-a-contract-was-refused) explains them. To require whole
-calls for every entry point, for example in CI:
+or writes storage. [Read a report](read-a-report.md#a-call-of-a-contract-was-refused) explains them. To require
+the claim about calls that end for every entry point, for example in CI:
 
 ```sh
 hc certify target/dev/counter_Counter.contract_class.json --require finished-calls | head -n 2

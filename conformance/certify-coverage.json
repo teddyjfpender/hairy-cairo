@@ -3,8 +3,7 @@
  "classes": {
   "account__account": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -12,6 +11,11 @@
     "external __validate__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
     "external __validate_declare__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
     "external __validate_deploy__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)"
+   },
+   "on_request": {
+    "claims": [
+     "finished-calls-listed"
+    ]
    },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -26,8 +30,10 @@
    "entry_points": {
     "external circuit_builtins": "HOST-CLASS: control flow"
    },
+   "on_request": {
+    "claims": []
+   },
    "refused": {
-    "finished-calls": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
@@ -35,9 +41,7 @@
   },
   "erc20__erc_20": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -53,6 +57,12 @@
     "external transfer": "accepted",
     "external transfer_from": "accepted"
    },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
@@ -61,13 +71,17 @@
   },
   "hello_starknet__hello_starknet": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "external get_balance": "accepted",
     "external increase_balance": "accepted"
+   },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
    },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -82,8 +96,10 @@
    "entry_points": {
     "external entry_point": "HOST-CLASS: control flow"
    },
+   "on_request": {
+    "claims": []
+   },
    "refused": {
-    "finished-calls": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
@@ -96,8 +112,10 @@
    "entry_points": {
     "external maximal": "HOST-CLASS: control flow"
    },
+   "on_request": {
+    "claims": []
+   },
    "refused": {
-    "finished-calls": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
@@ -105,12 +123,16 @@
   },
   "minimal_contract__minimal_contract": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "external empty": "accepted"
+   },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
    },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -120,9 +142,7 @@
   },
   "mintable__mintable_erc20_ownable": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -142,6 +162,12 @@
     "external transfer_from": "accepted",
     "external transfer_ownership": "accepted"
    },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
@@ -150,9 +176,7 @@
   },
   "multi_component__contract_with_4_components": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -173,6 +197,12 @@
     "external transfer_ownership": "accepted",
     "external upgrade": "accepted"
    },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
@@ -181,15 +211,19 @@
   },
   "new_syntax_test_contract__counter_contract": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
     "external decrease_counter": "accepted",
     "external get_counter": "accepted",
     "external increase_counter": "accepted"
+   },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
    },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -199,9 +233,7 @@
   },
   "ownable_erc20__ownable_erc20_contract": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -219,6 +251,12 @@
     "external transfer_from": "accepted",
     "external transfer_ownership": "accepted"
    },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
@@ -227,15 +265,19 @@
   },
   "proxy__proxy": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
     "external decrease_counter": "accepted",
     "external get_counter": "accepted",
     "external increase_counter": "accepted"
+   },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
    },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -258,8 +300,10 @@
     "external test": "HOST-CLASS: control flow",
     "l1-handler l1_handle": "the model of a call has no messages from L1"
    },
+   "on_request": {
+    "claims": []
+   },
    "refused": {
-    "finished-calls": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
@@ -267,8 +311,7 @@
   },
   "token_bridge__token_bridge": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -279,6 +322,11 @@
     "external set_l2_token": "accepted",
     "l1-handler handle_deposit": "the model of a call has no messages from L1"
    },
+   "on_request": {
+    "claims": [
+     "finished-calls-listed"
+    ]
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
@@ -287,9 +335,7 @@
   },
   "upgradable_counter__counter_contract": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -297,6 +343,12 @@
     "external get_counter": "accepted",
     "external increase_counter": "accepted",
     "external upgrade": "accepted"
+   },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
    },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -306,9 +358,7 @@
   },
   "with_erc20__erc20_contract": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -324,6 +374,12 @@
     "external transfer": "accepted",
     "external transfer_from": "accepted"
    },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
@@ -332,9 +388,7 @@
   },
   "with_ownable__ownable_balance": {
    "claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entry_points": {
     "constructor constructor": "accepted",
@@ -343,6 +397,12 @@
     "external set_balance": "accepted",
     "external transfer_ownership": "accepted"
    },
+   "on_request": {
+    "claims": [
+     "finished-calls",
+     "finished-calls-listed"
+    ]
+   },
    "refused": {
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
@@ -350,7 +410,7 @@
    "result": "certified"
   }
  },
- "format": "hc-certify-coverage/v5",
+ "format": "hc-certify-coverage/v6",
  "official-front-end": {
   "account_multisig": {
    "claims": [

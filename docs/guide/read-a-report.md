@@ -37,13 +37,13 @@ A claim is one fact that a check has proved.
 | `source-to-sierra-transfer` | A [u128 transfer](../certify.md#check-the-panic-words-of-a-transfer) returns both new balances or one exact panic word. The debit check comes first. This proof ends at Sierra. |
 | `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
 | `source-to-casm-exact` | The same, with exact results |
-| `source-to-casm-honest` | A weaker form of `source-to-casm`, **only for runs with an [honest placement of memory](#honest-placement)**. A report has it only next to `source-to-casm`. |
+| `source-to-casm-honest` | A weaker form of `source-to-casm`, **only for runs with an [honest placement of memory](#honest-placement)**. A report has it only next to `source-to-casm`, in a row of its own. |
 | `finished-calls` | Take any call of the contract that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for every entry point, all calldata and every caller. |
 | `finished-calls-listed` | The same, but only for the entry points that the report lists under the claim. `finished-calls` includes it. |
 | `contract-class` | A prover for whole classes accepts every entry point of the class against its model of a Starknet call. This is another claim than `finished-calls`. This build has no program that can give it. |
 
-The claims `finished-calls` and `finished-calls-listed` start at the Sierra program of the class, and not at your Cairo source. **They do not say
-that a call ends or succeeds**, and `hc certify` runs no call. They compare with a model of Starknet that we wrote.
+The claims `finished-calls` and `finished-calls-listed` start at the Sierra program of the class, and not at your Cairo source. A report has them
+only if you ask with `--require`. **They do not say that a call ends or succeeds**, and `hc certify` runs no call. They compare with a model of Starknet that we wrote.
 [Certify a contract](certify-a-contract.md#what-the-result-covers) says what is left out.
 
 <a id="admissible-inputs"></a>An *admissible input* is a list of arguments that fit the parameter types of the
@@ -85,6 +85,7 @@ The word in brackets after a claim is its strength.
 | `exact, no run shown` | Every run that a verifier accepts gives the result of the source. The proof does not say that such a run exists, because the checker does not know how a prover finds all values. | Trusting a result that somebody proved. Run the program once to see that it can be proved. |
 | `exact-words, no run shown` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
 | `panic-results, no run shown` | The same, but the panic data is not compared | The same, if nobody reads the panic data |
+| `exact, honest placement`, `exact-words, honest placement`, `panic-results, honest placement` | The strengths of `source-to-casm-honest`. They hold only for runs with an [honest placement of memory](#honest-placement). The row of `source-to-casm` above it covers the other runs too. | Nothing more than the row above it |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the run started with too little gas for the places of the source that ask for gas. | Trusting a result and the words of a panic. With enough gas, also `Out of gas` |
 | `calls that end` | For the claims `finished-calls` and `finished-calls-listed`. Every call that ends and meets the assumptions is a call of the Sierra program. | Trusting that the compiler added no behavior to the calls. It says nothing about whether the contract is right. |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
@@ -212,7 +213,7 @@ The check of the strongest claim runs first, so a report can show one refusal fo
 
 ### A call of a contract was refused
 
-The check `finished-calls` looks at each entry point. If it accepts some of them, the report has the claim
+You asked for a claim about calls with `--require`. The check `finished-calls` looks at each entry point. If it accepts some of them, the report has the claim
 `finished-calls-listed` and names the others with the reason. The claim `sierra-to-casm` holds for the whole class
 in any case.
 

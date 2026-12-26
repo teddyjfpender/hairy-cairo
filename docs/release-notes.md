@@ -32,8 +32,9 @@ For macOS on Apple silicon. You need no Rust, Haskell or Lean:
 
 - **Certify a program.** `hc certify` takes a Cairo file, a Scarb library or a compiled contract class, and has a JSON
   report and exit codes for CI. A checker decides, and it is proved sound in Lean.
-- **Certify calls of a contract.** For the entry points that the checker accepts, the proof covers whole calls, with
-  the system calls, the gas and the result, from Sierra to CASM.
+- **Certify calls of a contract that end.** With `--require finished-calls-listed`, the proof covers calls of the entry
+  points that the checker accepts, with the system calls, the gas and the result, from Sierra to CASM. It does not say
+  that a call ends, and it assumes that Starknet replies as documented.
 - **Prove some programs from the Cairo source.** This works for a small part of all programs today.
 - **Optimize.** `hc optimize` lowers the steps of programs that you prove off-chain. With `--contract` it rewrites the Sierra
   of a contract, and a check says that it never costs more gas, up to the point where the old program runs out of gas.

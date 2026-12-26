@@ -89,10 +89,11 @@ The part after "or" is the open case. Another check follows the types of the val
 report has the claim `typed` or `typed-family`, and the open case cannot happen for arguments that fit the
 parameter types.
 
-For contracts there is a second theorem, `Certified.within`. It is about whole calls: if the checker accepts an entry
-point, every call of it that ends is a call of the Sierra program, with the same system calls in the same order, the
+For contracts there is a second theorem, `Certified.within`. It is about calls that end: if the checker accepts an entry
+point, every such call of it is a call of the Sierra program, with the same system calls in the same order, the
 same gas and the same result or panic. It uses a model of Starknet that we wrote, and it takes the replies of
-Starknet as given. [Certify a contract](guide/certify-a-contract.md#what-the-result-covers) says what it leaves out.
+Starknet as given. `hc certify` uses it only [on request](certify.md#calls-of-a-contract).
+[Certify a contract](guide/certify-a-contract.md#what-the-result-covers) says what it leaves out.
 
 ## What the theorem does not say
 

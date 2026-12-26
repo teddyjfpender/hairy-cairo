@@ -181,6 +181,12 @@ def certified(t: Tests, source: Path) -> None:
         report = json.loads((changed / "report.json").read_text())
         (changed / "report.json").write_text(json.dumps(report | {key: value}))
         t.refuse(changed, "--entry", "number", "7", text="no report of a certified program")
+    # One key twice has two answers, and none of them counts.
+    changed = t.work / "changed-twice"
+    shutil.copytree(out, changed)
+    text = (changed / "report.json").read_text()
+    (changed / "report.json").write_text('{"result":"error",' + text[text.index("{") + 1:])
+    t.refuse(changed, "--entry", "number", "7", text="duplicate JSON key at result")
 
 
 def literals(t: Tests) -> None:

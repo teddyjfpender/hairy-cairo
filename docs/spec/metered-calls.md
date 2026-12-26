@@ -33,10 +33,11 @@ The CLI grants zero whole-call proofs across the 116 entries. The first wrapper 
 Pedersen, one EcOp and one RangeCheck96. These observations locate the first
 unsupported implicit. They do not enumerate all the missing rules.
 
-The report also has a row for [`finished-calls`](../certify.md#calls-of-a-contract), which is another and weaker claim. It
-covers only calls that end, says nothing about whether a call ends, and covers no message from L1. `hc-check` accepts it
-for all entry points of 11 of these classes, and for 99 of the 116 entry points. None of this counts for the table above or
-for `make require-contract-proofs`.
+There is another and weaker claim, [`finished-calls`](../certify.md#calls-of-a-contract). It covers only calls that end, says
+nothing about whether a call ends, takes the replies of Starknet as given, and covers no message from L1. `hc certify` checks
+it only on request, so this report does not have it. On request, `hc-check` accepts it for all entry points of 11 of these
+classes, and for 99 of the 116 entry points ([the record](../../conformance/certify-coverage.json)). These are no whole-call
+proofs. None of this counts for the table above or for `make require-contract-proofs`.
 
 ## Reproduce
 

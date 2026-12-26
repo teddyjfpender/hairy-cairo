@@ -1010,6 +1010,17 @@ def check_report(tools, base, pool):
     require("1 different (measured)" in out and "Gas is not compared" in out, f"unexpected text:\n{out}")
     # The same seed gives the same report.
     require(tools.same(base, new, "--json") == tools.same(base, new, "--json"), "two runs differ")
+    # A name can have characters that move the cursor or start a line. The text shows them as spaces.
+    files = []
+    for name, file in (("evil-old", base), ("evil-new", tools.pack("swap", edited(READS["two reads swapped"][1])))):
+        data = json.loads(file.read_text())
+        for row in data["sierra_program_debug_info"]["user_func_names"]:
+            row[1] = f"a\x1b[1A\x1b[2K\r\nEvery entry point is the same.\n::{row[1]}"
+        files.append(tools.tmp / f"{name}.contract_class.json")
+        files[-1].write_text(json.dumps(data))
+    out, whole = tools.same(*files, "--inputs", "50")[1], tools.same(*files, "--inputs", "50", "--json")[1]
+    require("Every entry point is the same." in out and "\\u001b[1A" in whole, f"the names are not in the report: {out!r}")
+    require("\x1b" not in out and not any(line.startswith("Every entry point") for line in out.splitlines()), f"{out!r}")
     # The time ends a search at another input each time, and the report says so.
     swapped = tools.pack("swapped", edited(READS["two reads swapped"][1]))
     for options, end in (("300", "600"), "inputs"), (("1000000", "1"), "time"):

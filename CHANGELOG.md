@@ -48,10 +48,12 @@ Nothing here is published yet.
   gas, which is the default. A program without loops usually has none. The proof covers every run that a verifier accepts, wherever it puts its memory.
 - The strengths `exact, no run shown`, `exact-words, no run shown` and `panic-results, no run shown` say that every accepted run follows the source,
   but not that a run exists. Before, most of these programs had no claim from the source to CASM.
-- `hc certify` proves whole calls of contracts. The claim `finished-calls` says that every call that ends is a call of
-  the Sierra program, with the same system calls, gas and result. If only some entry points can be proved, the claim is
-  `finished-calls-listed`, and the report names them and the reasons for the others. The report lists what the proof
-  assumes about Starknet, such as `class_replies`. The checker has the new command `hc-check finished-calls`.
+- `hc certify CLASS --require finished-calls` proves something about calls of a contract that end: each one is a call of
+  the Sierra program, with the same system calls, gas and result. It does not say that a call ends, and it covers no L1
+  handler. `--require finished-calls-listed` accepts a contract of which only some entry points can be proved, and the
+  report names them and the reasons for the others. The report lists what the proof assumes about Starknet, such as
+  `class_replies`. Without the option, nothing about calls is checked. The checker has the new command
+  `hc-check finished-calls`.
   It is not the claim `contract-class`, which needs an external prover for whole classes and which no class has yet.
 - For a program with a gas counter, `hc certify` prints how much gas is enough. A run that starts with
   `gas_per_site` for each turn of a loop and each recursive call gives the result of the source. Before, the proof allowed such a run to
@@ -86,7 +88,7 @@ Nothing here is published yet.
   fails` and `the storage`. Before, new panic data could hide a change of the money. If both versions fail, it repeats the input with
   calls that work, so a check that is gone shows as a call that now succeeds.
 - `hc certify --frontend upstream` compiles with the official Cairo 2.22.0 front end, for programs that ours does not support,
-  such as one that prints a struct with `{:?}`. The claims then start at Sierra, and none is about the source. Our front end stays the
+  such as one that calls `pow`. The claims then start at Sierra, and none is about the source. Our front end stays the
   default. If it refuses a program that the official one accepts, `hc certify` and `hc optimize` print the command to use.
   The JSON report has the new fields `frontend` and `suggestion`. See
   [the reference](docs/certify.md#the-official-front-end).
@@ -102,10 +104,13 @@ Nothing here is published yet.
 
 ### Changed
 
-- Most programs without a gas counter get `source-to-casm` or `source-to-casm-exact` again. The assumption
-  `honest_placement` is gone from the reports.
+- Most programs without a gas counter get `source-to-casm` or `source-to-casm-exact` again. The weaker claim
+  `source-to-casm-honest` still has its own row and its assumption `honest_placement`, which the stronger ones do not need.
 - `hc certify` prints the compiled class hash of the certified code, which you can compare with the network. `--casm`
-  compares a compiled class from Scarb or a node with this code, and refuses a class with another hash.
+  compares a compiled class from Scarb or a node with this code, and refuses a class with another hash. The receipt says
+  in the new field `official_class` whether the segment lengths were compared.
+- Commands that read a contract class refuse one with an unknown kind of entry point, or without one of the three lists.
+  Before, they ignored the unknown entry points and did not say so.
 - A warning such as an unused variable no longer stops `hc certify`, `hc optimize` and `hc verify`. The report or the
   standard error lists it. `hc compile-cairo` and `hc-oracle compile` still refuse it, and have the new option
   `--allow-warnings`.

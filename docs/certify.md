@@ -10,7 +10,7 @@ hc certify path/to/scarb/project
 hc certify target/dev/my_contract.contract_class.json
 ```
 
-`hc` uses its own front end for Cairo source. It does not support every program, for example none that prints a struct with `{:?}`. For
+`hc` uses its own front end for Cairo source. It does not support every program, for example none that calls `pow`. For
 [such a program](#the-official-front-end) there is the option `--frontend upstream`.
 
 [Install hairy-cairo](guide/install.md) first. A Scarb project also needs
@@ -102,7 +102,7 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `source-to-sierra-transfer` | A u128 transfer pays or panics with the exact debit or credit word | Other programs, memory that omits an append, or anything about CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
-| `source-to-casm-honest` | A weaker form of `source-to-casm`: only runs with an honest placement of memory. A report never has it alone. | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
+| `source-to-casm-honest` | A weaker form of `source-to-casm`: only runs with an honest placement of memory. A report never has it alone, and shows it in a row of its own with its assumption `honest_placement`. | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
 | `finished-calls` | Take any call of the class, with any entry point, calldata, caller and gas, and any run of its CASM that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, the same gas and the same result or panic. | That a call ends or succeeds, anything about messages from L1, or anything about the Cairo source |
 | `finished-calls-listed` | The same, only for the entry points that the report lists | Anything about the other entry points |
 | `contract-class` | An external class prover accepts every entry point of the class against its model of a Starknet call. **No build of ours contains such a prover**, so this claim is not reached today. | Anything about the Cairo source |
@@ -119,6 +119,7 @@ The claims `finished-calls` and `finished-calls-listed` have the strength `calls
 | `exact, no run shown` | Every accepted run has the result of the source, but the proof does not say that a run exists. |
 | `exact-words, no run shown` | The same, for a program that can panic. The words of the panic are the same too. |
 | `panic-results, no run shown` | The same, but the data of a panic is not compared. |
+| `exact, honest placement` and the two others with these words | The row of `source-to-casm-honest`. The strength before the comma holds only for runs with an honest placement of memory. |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. Then the run started with less gas than the report's `gas_per_site` for each gas site up to there: each turn of a loop and each recursive call is one. A run with more gas has the result of the source. |
 | `sound-only` | The same, but the words of a panic are not compared. |
 | `recorded-transfer-words` | Every u128 triple has a Sierra run that records each array append. Every recorded run that returns gives the source result, including the word of a panic. |
@@ -151,7 +152,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-sierra-split` | one source file without gas, only on explicit request | `source-to-sierra-split` |
 | `source-sierra-surcharge` | one source file without gas, only on explicit request | `source-to-sierra-surcharge` |
 | `source-casm` | one source file | `source-to-casm-exact` for most programs that it accepts without a gas counter, and `source-to-casm` for the others |
-| `finished-calls` | contract classes with a constructor or an external entry point | `finished-calls`, or `finished-calls-listed` if some entry points are refused |
+| `finished-calls` | contract classes with a constructor or an external entry point, only on explicit request | `finished-calls`, or `finished-calls-listed` if some entry points are refused |
 | `contract-class` | contract classes, only with an [external class prover](#the-claim-contract-class) | `contract-class` |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
@@ -161,13 +162,16 @@ Each check has one of these states: `accepted`, `refused`, `not applicable`, `no
 
 ### Calls of a contract
 
-The check `finished-calls` proves its claim entry point by entry point. The theorem is `Certified.within` in
+The check `finished-calls` runs only if you ask for it with `--require finished-calls` or `--require finished-calls-listed`,
+because it takes time and needs more [assumptions](assumptions.md#calls-of-a-contract). It proves its claim entry point by
+entry point. The theorem is `Certified.within` in
 [the checker](../checker/HairyCairoChecker/Starknet/Sound.lean), and [chapter 26](spec/26-starknet-host.md#268-compiled-contract-classes)
 explains it. The model of a call has the external entry points and the constructor, eleven system calls, the gas, and
 the result or panic. It has no L1 handlers, so a class with one gets at most `finished-calls-listed`.
 
 The status is `accepted` if at least one entry point is accepted. `reason` then names the refused ones, and each
 entry of `entry_points` has its own answer. With `--require finished-calls` the run fails unless all are accepted.
+With `--require finished-calls-listed` one is enough.
 
 The claim is about every run that ends, and it needs no run as evidence. This command replays none.
 `make test-contract-class` replays finished runs of the official test runner for contracts of ours.
@@ -194,6 +198,10 @@ To compare the compiled class of Scarb or of a node, give the file with `--casm`
 bytecode, for each entry point the selector, the first word, the builtins and the order, and the segment lengths. This is a
 comparison and not a proof. Hints and the version of the compiler are not compared, and no hash covers them. The proofs of
 `hc-check` hold for any hints, but a class with other hints can fail to run.
+
+In the receipt, `equal` and `not_compared` say how the file was compared with the certified code. That code has no segments, so
+`not_compared` names the segment lengths. The field `official_class` says how the file compares with the class of the official
+compiler: `segment_lengths` is `equal`, or `not compared` if that compiler did not make the certified code.
 
 When you require `contract-class`, or a class prover supplies it, `--casm` compares
 the entire metered image from `hc-oracle class-casm`, also with structured hints
@@ -426,7 +434,7 @@ are `null`.
 | `format`, `hc`, `cairo` | The version of this format, of `hc` and of Cairo |
 | `input` | `path` and `kind`. For a class, `versions` has the versions of `sierra` and `compiler` that the class names. Nothing checks them. `identity` has the `class_hash` and the `file_sha256` of the class. `source_check` says [whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source). |
 | `programs` | The programs `hc`, `hc-check` and `hc-oracle` of this run, each with its `sha256`, and the `commit` of `hc` if the build knew it |
-| `overrides` | The variables such as `HC_CHECK` that replaced a program or the core library in this run, each with `name` and `value` |
+| `overrides` | The variables such as `HC_CHECK` or `HC_HOST_RUN` that replaced a program or the core library in this run, each with `name` and `value` |
 | `frontend` | `native` or `upstream`. `null` for a class. |
 | `result`, `exit_code` | `certified` and 0, `not-certified` and 1, or `error` and 2 |
 | `reasons` | Why the program is not certified, as text |
@@ -450,11 +458,11 @@ Each entry of `units` has these fields:
 | `warnings` | The warnings of the front end, each with `text` and `place` |
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
-| `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, `function_id`, `statement`, `offset`, `finished_calls`, `reason` and `open_assumptions`. `function_id` and `statement` are the ID and the entry statement in Sierra, and `offset` is the word offset in CASM. `finished_calls` says whether the check `finished-calls` accepted this entry point, and `reason` why not. It is `null` if that check gave no answer. It says nothing about the claim `contract-class`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. `open_assumptions` counts, for each assumption, the places that are not closed in the functions that this entry point can reach by calls. |
+| `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, `function_id`, `statement`, `offset`, `finished_calls`, `reason` and `open_assumptions`. `function_id` and `statement` are the ID and the entry statement in Sierra, and `offset` is the word offset in CASM. `finished_calls` says whether the check `finished-calls` accepted this entry point, and `reason` why not. It is `null` if nobody asked for that check, or if it gave no answer. It says nothing about the claim `contract-class`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. `open_assumptions` counts, for each assumption, the places that are not closed in the functions that this entry point can reach by calls. |
 | `official_refusal` | For a contract class: why the official compiler makes no compiled class of it, or `null`. Then nobody can declare the class if the network compiles it in the same way, and the report starts with a warning. The claims are still true for the functions. |
 | `compiled_class_hash` | For a contract class: the hash that the network has for the certified code, as `blake2s` and `poseidon`. `basis` is `compared`, or `unknown` with a `reason`. Null for other inputs |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
-| `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `gas_per_site`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |
+| `proved` | For each accepted check, with a second row for `source-to-casm-honest` if the check gives that claim: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `gas_per_site`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |
 | `assumptions` | For each assumption: `name`, `external`, `text`, and for one with places also `count`, `closed` and [`places`](#the-places-of-the-assumptions) |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
 
