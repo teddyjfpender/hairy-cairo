@@ -11,7 +11,7 @@ hc-check sierra-casm-typed SIERRA CASM CERT --no-gas --json
 hc-check source-names SOURCE SIERRA [--module PATH] --json
 hc-check source-sierra SOURCE SIERRA --no-gas --json
 hc-check source-casm SOURCE SIERRA CASM CERT COSTS --no-gas --json
-hc-check sierra-casm-run SIERRA CASM CERT EXECUTION --no-gas --json
+hc-check sierra-casm-run SIERRA CASM CERT EXECUTION [--trace | --expect-trace FILE] --no-gas --json
 hc-check source-eval TARGET SOURCE
 hc-check source-compare TARGET POLICY SOURCE CANDIDATE-OBSERVATION REFERENCE-OBSERVATION
 hc-check source-check TARGET SOURCE SIERRA CASM CERT EXECUTION [--lir LOWERED LIR-CERT] --no-gas --json
@@ -38,6 +38,11 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `SourceSierra/*` | [The check from Cairo source bytes to Sierra](../docs/spec/24-source-to-sierra.md): the statements (`Claim`, and `ClaimMetered` with a gas counter), rules for library functions, the exploration and its proof, invariants for loops and recursion (`Fit`, `Widen`), a bound on every run for sources without them (`Stops`), and the composition with the CASM passes |
 | `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |
+
+For an open execution, `--trace` adds the pre-step registers, operand
+addresses, terminal registers and touched cells. `--expect-trace FILE`
+checks a [separate CPU observation](../docs/spec/automatic-typing.md#compare-the-touched-cpu-cells)
+against the replay. Both modes require the original execution witness.
 
 To verify a native emission from saved files, run
 

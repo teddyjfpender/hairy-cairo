@@ -1,5 +1,5 @@
 import HairyCairoChecker
-import HairyCairoChecker.SierraCasm.ExecutionTrace
+import HairyCairoChecker.SierraCasm.TraceReceipt
 
 /-! `hc-check`: exit 0 iff every certificate is accepted.
 
@@ -647,7 +647,8 @@ private def checkExactSource (version source sierra casm cert : String)
   | .ok j => IO.println j.compress; return 0
 
 private def checkExecution (sierra casm cert execution : String)
-    (source : Option (String × String)) (lowered : Option (String × String)) : IO UInt32 := do
+    (source : Option (String × String)) (lowered : Option (String × String))
+    (trace := false) (expected : Option Json := none) : IO UInt32 := do
   let input ← source.mapM fun (v, file) => do pure (v, ← IO.FS.readBinFile file)
   let (sb, sj) ← captureJson sierra
   let (cb, cj) ← captureJson casm
@@ -664,6 +665,7 @@ private def checkExecution (sierra casm cert execution : String)
     let t ← V1.Cert.parse tj
     let (image, steps, fid, args) ← readExecution wj sh (Sha256.hexDigest cb) (Sha256.hexDigest tb)
     if input.isSome && fid.isSome then throw "OBL-SRC-SCOPE: expected a closed execution"
+    if (trace || expected.isSome) && fid.isNone then throw "OBL-AUTO-TRACE: expected an open execution"
     let offset := c.bytecode.size + args.flatten.length + 1
     let sentinel := image[offset]?
     unless image[0]? == some 0 && image[offset+1]? == sentinel &&
@@ -688,13 +690,21 @@ private def checkExecution (sierra casm cert execution : String)
     let (r, fields) ← match input with
       | none => do
         let [f] := p.funcs.filter (fun f => fid.all (· == f.id)) | throw "OBL-AUTO-RUN: expected one function"
-        let vs ← V1.Automatic.checkRun p c t {} f image steps args
+        let ⟨vs,accepted⟩ ← V1.Automatic.attach (V1.Automatic.checkRun p c t {} f image steps args)
         let report ← V1.Automatic.check p c t {}
+        let observation ← if trace || expected.isSome then do
+          let ⟨path,_⟩ ← V1.Automatic.Projection.record accepted
+          let checked := path.receipt image
+          if let some file := expected then
+            let claim ← V1.Automatic.TraceReceipt.read file
+            let _ ← checked.compare claim
+          pure [("trace",checked.json)]
+        else pure []
         let tag := if fid.isSome then
             [("format", Json.str "hc-check/sierra-casm-run-open/v1"), ("scope", .str "open-backend"),
              ("function_id", .num f.id), ("arguments", Lean.toJson (args.map (·.map (toString ·.val))))]
           else [("format", Json.str "hc-check/sierra-casm-run/v1"), ("scope", .str "closed-backend")]
-        pure (report, tag ++ [("values", Lean.toJson (vs.flatten.map (toString ·.val)))])
+        pure (report, tag ++ [("values", Lean.toJson (vs.flatten.map (toString ·.val)))] ++ observation)
       | some (version, bytes) => do
         let e ← Source.Translation.complete (← profile version) bytes p c t image steps
         Source.Pairing.inOrder bytes sj
@@ -1284,7 +1294,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
-        | hc-check sierra-casm-run <sierra> <casm> <cert> <execution> --no-gas --json \
+        | hc-check sierra-casm-run <sierra> <casm> <cert> <execution> [--trace | --expect-trace FILE] --no-gas --json \
         | hc-check qualify <casm> <execution> <segments> --json \
         | hc-check lir-sierra <lir> <sierra> <cert> [--json] \
         | hc-check sierra-casm-arithmetic <sierra> <casm> <cert> --meta <m> --costs <c> --json \
@@ -1339,6 +1349,10 @@ def main (args : List String) : IO UInt32 := do
     | ["source-check", v, file, s, c, t, w, "--lir", l, k, "--no-gas", "--json"] =>
       checkExecution s c t w (some (v,file)) (some (l,k))
     | ["sierra-casm-run", s, c, t, w, "--no-gas", "--json"] => checkExecution s c t w none none
+    | ["sierra-casm-run", s, c, t, w, "--trace", "--no-gas", "--json"] =>
+      checkExecution s c t w none none true
+    | ["sierra-casm-run", s, c, t, w, "--expect-trace", file, "--no-gas", "--json"] =>
+      checkExecution s c t w none none true (some (← readJson file))
     | ["source-names", file, s, "--json"] => checkNames file s none
     | ["source-names", file, s, "--module", m, "--json"] => checkNames file s (some m)
     | ["source-sierra", file, s, "--no-gas", "--json"] => checkSourceSierra file s none

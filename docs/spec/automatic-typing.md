@@ -814,6 +814,54 @@ Its values are computed by Lean. Successful replay proves existence for
 this input and image. General execution existence for all admissible
 inputs remains open.
 
+### Compare the touched CPU cells
+
+The verifier uses a **total** relocated memory. Address `i` contains
+`memory[i]` inside the supplied array and zero beyond it. An unused
+cell inside that array can contain a nonzero value. The digest
+`execution_sha256` binds the exact execution file, including that cell
+and the spelling of the JSON. Two witnesses with the same CPU path and
+result can have different digests.
+
+To compare an open replay with another VM, request `--trace` or supply an
+independently generated `expected.json`. The latter file contains only
+the `trace` object. Neither option supplies registers or cells to the
+checker. Both include the observation in the receipt on success.
+
+```sh
+hc-check sierra-casm-run program.sierra.json program.casm.json cert.json execution.json \
+  --trace --no-gas --json > observed.json
+hc-check sierra-casm-run program.sierra.json program.casm.json cert.json execution.json \
+  --expect-trace expected.json --no-gas --json
+```
+
+Use exactly these fields. All numbers in `trace` are canonical unsigned
+decimal strings. Cell values must be less than the Cairo prime.
+
+| Field | Meaning |
+| --- | --- |
+| `format` | `hc-cpu-trace/v1` |
+| `image_words` | Length of `memory`, including address zero |
+| `rows` | In execution order, one object per instruction with registers `pc`, `ap`, `fp` before that step and operand **addresses** `dst`, `op0`, `op1` |
+| `terminal` | Registers `pc`, `ap`, `fp` after the final RET |
+| `cells` | Pairs `{"address":"…","value":"…"}`, exactly one per address used as `pc`, `dst`, `op0` or `op1` in a row, sorted by increasing address |
+
+Every address is relocated. In particular, PC is the program offset plus
+one. Rows include the final RET. There are `steps_including_ret` rows,
+one more than `steps` in the witness. The terminal has no row. Aliased
+operands can share an address. A touched zero is present. An address at
+or above `image_words` denotes a read of the default zero. The table
+omits unused words, even preloaded ones. A comparison mismatch gives
+`OBL-AUTO-TRACE` with a field path. A wrong cell value also gives the
+first row that used it. Row and cell indices start at zero.
+
+[`TraceReceipt.compare_sound`](../../checker/HairyCairoChecker/SierraCasm/TraceReceipt.lean)
+proves that the matching table alone suffices for the same ordered CPU
+steps and terminal registers. The backend proof uses the full image for
+code loading, typed results and builtin checks. The projection records
+neither segment identities nor which writes or hints populated memory.
+The peer must establish its own relocation and execution semantics.
+
 ## Regression checks
 
 After building the native compiler and checker, run
@@ -829,8 +877,17 @@ gate from the repository root after `make hs rs lean`.
 hc_hs="$(cd hs && cabal list-bin --offline hc-hs)"
 python3 -I tools/check_open_add.py "$hc_hs" checker/.lake/build/bin/hc-check rs/target/release/hc \
   --oracle rs/target/release/hc-oracle
+python3 -I tools/check_open_trace.py "$hc_hs" checker/.lake/build/bin/hc-check \
+  rs/target/release/hc rs/target/release/hc-oracle
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_range_prefix.lean)
 ```
+
+[Open trace controls](../../tools/check_open_trace.py) compare a backward
+relative call and both arms of a conditional with the reference runner.
+On the zero arm, address 14 holds either 0 or 999 and remains absent
+from the CPU table. On the other arm, the same address is present even
+when the computed square is zero. The controls also change a used value,
+operand addresses, registers, file bindings and the signed bytecode.
 
 [Open addition](../../tools/check_open_add.py) compiles all five unsigned
 widths with both producers. The [Lean controls](../../tools/check_open_add.lean)
