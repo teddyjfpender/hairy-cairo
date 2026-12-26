@@ -8,7 +8,8 @@ licences, the system libraries that the programs need, and that no path of the b
 The second part runs the commands of docs/guide/download.md, and the pages of the guide in between, in
 one shell with an empty HOME and only the PATH of the system. On macOS the shell also cannot
 read the real home directory, Homebrew or /usr/local. A first run has no network. It takes each page up
-to the first command that needs Scarb, and must leave HOME empty. A second run has the network and takes
+to the first command that needs Scarb, and must leave no file
+of ours in HOME. A second run has the network and takes
 the complete pages that need Scarb. `--offline` leaves it out.
 """
 
@@ -41,6 +42,14 @@ LICENCES = {"Apache-2.0.txt", "GPL-3.0.txt", "LGPL-3.0.txt", "MPL-2.0.txt", "cai
             "starknet-types-core.txt"}
 TOOLCHAINS = "cargo rustc rustup ghc ghc-9.6.6 cabal lake lean elan scarb hc hc-check hc-oracle"
 SCARB = "tools/fetch_scarb.py"
+# The Python of macOS keeps compiled files of its own library here, whatever program it runs.
+APPLE = "Library/Caches/com.apple.python"
+
+
+def files_in(home: Path) -> list[str]:
+    """Every file or empty directory that our programs could have left in HOME."""
+    names = [p.relative_to(home) for p in home.rglob("*") if not p.is_dir() or not any(p.iterdir())]
+    return sorted(str(p) for p in names if not p.is_relative_to(APPLE))
 
 
 def unpack(archive: Path, target: Path) -> Path:
@@ -143,7 +152,8 @@ def person(archive: Path, network: bool) -> int:
         for page, found in pages.items():
             steps += [step(f"before {page}", f"{top}rm -rf build\n"), *found]
             if not network:
-                steps.append(step(f"HOME is empty after {page}", 'ls -A "$HOME"\n'))
+                steps.append(step(f"HOME is empty after {page}",
+                                  f'find "$HOME" -type f -not -path "$HOME/{APPLE}/*"\n'))
         steps += [step("before the removal", top), *after]
         env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TMPDIR": str(temp), "LANG": "C.UTF-8"}
         prefix: tuple[str, ...] = ()
@@ -161,8 +171,8 @@ def person(archive: Path, network: bool) -> int:
         if left := sorted({p.name for p in work.iterdir()} - {archive.name, archive.name + ".sha256"}):
             docs.fail(PAGE, f"the removal leaves {left}")
         cache = home / ".cache/hairy-cairo"
-        if cache.exists() or (not network and any(home.iterdir())):
-            docs.fail(PAGE, f"the removal leaves files in HOME: {sorted(p.name for p in home.iterdir())}")
+        if cache.exists() or (not network and files_in(home)):
+            docs.fail(PAGE, f"the removal leaves files in HOME: {files_in(home)[:10]}")
         return len(steps)
 
 
