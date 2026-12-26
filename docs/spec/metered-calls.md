@@ -142,7 +142,7 @@ reentrant frames.
 ## Cross-repository application checks
 
 The optional external client uses the Cairo VM Lean SDK interfaces at revision
-`1d775f35cf808386a07414519c154230cb739513`. Prepare that trusted checkout, its
+`f97cd73a4472a634a6373bd135d19794d2e7d04a`. Prepare that trusted checkout, its
 sequencer dependency, the matching Lean toolchain and an installed Hairy Cairo
 checkout. Supply the original ERC20Upgradeable and ERC4626Mock class pairs from
 [OpenZeppelin Cairo Contracts 4.0.1](https://github.com/OpenZeppelin/cairo-contracts/tree/bba6a71b15b2cd9b9a215b145aa49af8a6043a45).
@@ -153,6 +153,12 @@ make test-contract-applications HC_CAIRO_VM_LEAN="$VM_ROOT" \
   ASSET_CLASS="$ASSET_CLASS" ASSET_CASM="$ASSET_CASM" \
   VAULT_CLASS="$VAULT_CLASS" VAULT_CASM="$VAULT_CASM"
 ```
+
+On the first run the driver builds the pinned native comparison binaries
+before starting the timed profiles. This can take several minutes and needs
+the Rust dependencies for the VM checkout. To isolate a build failure, run
+`python3 -B tools/oracle/build.py commitment contracts` in that checkout.
+Subsequent runs reuse matching binaries. A failed build stops both profiles.
 
 The driver freezes the four files and requires the SDK's token replay and vault
 settlement to identify the same token. It checks both class digests for each
@@ -207,14 +213,58 @@ result oracle.
 | Empty calldata | Success, no return words | Budget − 1,370 | 14 |
 | Any nonempty calldata | Panic with `Input too long for arguments` | Budget − 10,000 | 21 |
 
-For **every** accepted witness the checked journal is empty and the entire
-world is unchanged. The precise status, gas and step results above are for
-the constructed witness. Uniqueness for arbitrary private memories remains
-a separate obligation. The proof does not establish source refinement or
-deployment identity. The driver requires this exact theorem target on the
-minimal fixture, checks the constructed witness and compares its receipt
-with the independently produced one. Modified code, offset or dispatch
-must fail target matching. The release denominator does not change.
+[MeteredResult.unique](../../tools/MeteredResult.lean) proves the entire
+receipt above for **every** accepted private witness. Exactly one range-check
+cell is used, the journal is empty and the world is unchanged. The proof
+recovers the operand and control-flow constraints from each instruction
+using [MeteredTrace](../../tools/MeteredTrace.lean). A false gas comparison
+would put a value of at least 2^128 in a 128-bit range-check cell. The
+calldata pointers force the second branch. The panic path must write the
+error word at the returned address and the result span must have length
+one. The witness may choose a different valid allocation.
+
+`MeteredResult.possible_iff` combines existence with uniqueness. Fix the
+matched target, validated signature table and a well-formed request in the
+domain above. For **any** public step limit and proposed receipt, a typed
+witness exists exactly when the budget covers the precharge, the exact step
+count fits and the receipt equals the public specification. A limit of 13
+cannot certify the empty call. A limit of 20 cannot certify the panic.
+
+The driver checks the theorem target, constructed witness, independently
+produced receipt and exact limit. Controls change the image, offset, dispatch,
+precharge, reported gas and limit. This is a VM theorem for one original
+entry. Source refinement, body-level Sierra compilation and deployment
+identity remain separate. The release denominator does not change.
+
+## What holds across a history
+
+[MeteredHistory](../../tools/MeteredHistory.lean) rechecks the single-owner
+case as one sequence. The class, typed dispatch, address and initial state are
+fixed once. Each action supplies its caller, input, entry and witness. It cannot
+supply an independent prestate. The interpreter threads the actual checked
+post-state into the next VM statement. This also applies after a failed call.
+
+* `atIndex` identifies the checked prefix ending immediately before an action.
+  `reached` recovers a typed VM certificate and excludes unresolved child edges.
+* `settlement` proves that writes from successful calls appear newest first in
+  storage. Events from successful calls follow their original order. A failed
+  frame contributes neither, including when it attempted both.
+* `readback` proves that every key reads its last committed value, falling back
+  to the starting world if all writes to that key failed or there were none.
+* `preserves` reduces a state invariant to initialization and preservation by
+  successful actions. The VM discharges the panic case. For an authenticated
+  empty system-site list, `inert` proves unchanged state across every accepted
+  history, including histories with noncanonical private witnesses.
+* `minimal` constructs an accepted history for any finite list of funded,
+  representable calls to the exact minimal class at the default step limit,
+  provided the typed dispatch matches. Starting storage and events are arbitrary
+  within the VM profile and the whole world is unchanged.
+
+The counter regression drops the constructor and keeps the original readback
+witnesses. Acceptance in that case would indicate a broken link between frames.
+The vault has two owners and continues to use the separate checked child rule.
+The general history implication needs each call to check. It does not promise
+an execution for every possible input to each of the other wrappers.
 
 ## Cost and signature controls
 

@@ -60,6 +60,12 @@ def exercise(vm, files):
     env.pop("LEAN_PATH", None)
     env.pop("ELAN_TOOLCHAIN", None)
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True, cwd=vm).strip()
+    # A cold Blockifier build can exceed the vault profile's execution budget.
+    # Build from the same trusted checkout, before either timed replay.
+    build = subprocess.run([sys.executable, "-E", "-s", "-B", "tools/oracle/build.py",
+                            "commitment", "contracts"], cwd=vm, env=env)
+    require(build.returncode == 0, "failed to prepare the VM commitment and contracts binaries")
+    same(identities(files), expected, "build changed the frozen inputs")
     cli = vm / "tools/verification/scarb-verify"
     reports = {}
     for profile, role in zip(PROFILES, ("asset", "vault"), strict=True):
