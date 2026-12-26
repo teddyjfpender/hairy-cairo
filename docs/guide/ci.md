@@ -51,19 +51,8 @@ claims that all targets have.
 
 [examples/certify.yml](examples/certify.yml) is a complete workflow. Copy it to
 `.github/workflows/certify.yml` in your own repository, and set `HAIRY_CAIRO` to the commit that you
-want to use. It installs the toolchains, builds hairy-cairo once and keeps the result in the cache.
-
-On a runner with Apple silicon, the [download](download.md) can replace the build. **We have not tried that in CI**, and the
-programs were built on macOS 27.3, which is newer than the runner `macos-15` of the example. Name the version, and compare with the digest that you copied from
-[its release notes](https://github.com/teddyjfpender/hairy-cairo/releases), not with the file next to the archive:
-
-<!-- not run: it needs a published release -->
-```sh
-curl -fLO https://github.com/teddyjfpender/hairy-cairo/releases/download/v0.2.0/hairy-cairo-macos-arm64.tar.gz
-echo "$HAIRY_CAIRO_SHA256  hairy-cairo-macos-arm64.tar.gz" | shasum -a 256 -c
-tar xzf hairy-cairo-macos-arm64.tar.gz
-export PATH="$PWD/hairy-cairo/bin:$PATH"
-```
+want to use. It installs the toolchains, builds hairy-cairo once and keeps the result in the cache. Once there is
+a release, the [download](download.md) can replace the build. We have not tried that in CI.
 
 What we have tested: our own tests run the commands of the step `Certify` on
 [examples/library](examples/library/src/lib.cairo). **We have not run the whole file on GitHub.** The first

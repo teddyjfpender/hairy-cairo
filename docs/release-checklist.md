@@ -30,6 +30,7 @@ for the use in the last column.
 | `starknet_os.program_tail`, `air.range_check`, `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op` and `air.range_check96`, now for the part of the memory that one call uses. **The argument that Starknet joins these parts correctly is informal.** | The same |
 | Our model of a call, which was compared only with the official test runner | The same |
 | `same_network`, `typed_caller`, `field_addresses`, `operation_types`, `open_types`, `range_bounds`, `curve_points` and `dictionary_refund` ([their meaning](assumptions.md#original)) | `hc certify --original` |
+| `same_network`, `typed_caller`, `field_addresses`, `operation_types`, `open_types`, `range_bounds`, `curve_points` and `dictionary_refund` ([explained](assumptions.md#original)) | `hc certify NEW --original OLD` |
 | `external_storage_gas`: a storage call returns no more gas than it got | `--require storage-safe` |
 | `recorded-transfer-words`: only Sierra runs that store each appended element are covered | `--require source-to-sierra-transfer`, `source-to-sierra-split` and `source-to-sierra-surcharge` |
 | `Effects.Named`: a system call announces itself with its own selector ([chapter 2](spec/02-trust-base.md)) | The lines `never ... (proved)` of `hc facts` |
@@ -55,16 +56,16 @@ Questions for the review: Is this enough for GNU MP, or do we have to add its so
 the notices for the other parts complete? [THIRD_PARTY.md](../THIRD_PARTY.md#included-in-the-download) says what users are told today. If
 the answer changes what is in the archive, build and test it again.
 
-**If a decision is still open on the day of the release, publish v0.2.0 as source code only, like v0.1.0.** Then leave out
-the commit that announces the download, and give the version to the change list alone.
+**The licence question is still open, so v0.2.0 is prepared as source code only, like v0.1.0.** The pages say that there is no
+download. Everything below about an archive is for a later version.
 
 ## Build
 
 1. Choose the commit. Its complete `make check` must have ended with exit code 0. Keep the log, with the
    commit in its first line.
-2. [CHANGELOG.md](../CHANGELOG.md) must have the version as its first heading, because the `README.md` of the archive takes its
-   title from there. For v0.2.0 this is done. Add what was merged later.
-3. Review [the release notes](release-notes.md). The commit and the digest stay open until the archive exists.
+2. Move the entries of [CHANGELOG.md](../CHANGELOG.md) from *Unreleased* to the version. For v0.2.0 this is done. The `README.md`
+   of the archive takes its title from the first heading.
+3. Finish [the release notes](release-notes.md).
 4. In a clean checkout of the commit, on a Mac with Apple silicon, run `make dist`. It must end with exit code 0.
 5. Write down the three lines that it prints: commit, size and SHA-256.
 
@@ -85,10 +86,10 @@ the commit that announces the download, and give the version to the change list 
    same version of macOS.
 2. Linux: `tools/dist_linux.sh` should build and test an archive in containers. **Nobody has run it.** Do not
    publish a Linux archive before it has passed, and before somebody has tried the archive on a real system.
-3. [README](../README.md), [Download](guide/download.md), [Install](guide/install.md) and [CI](guide/ci.md) already speak of
-   a published download. Their addresses only work after publishing, so do it soon after these pages are on `main`.
-4. When the owner has approved the new assumptions, write it in the first lines of [Assumptions](assumptions.md), with the date.
-5. If step 4 or a review made a new commit, build the archive again from it, because its `README.md` links to the commit.
+3. Update the pages that say there is no download: [README](../README.md), [Download](guide/download.md),
+   [Install](guide/install.md) and [CI](guide/ci.md). In `tools/test_docs.py`, the reason `it needs a published release` can stay,
+   because the addresses only work after publishing.
+4. If step 3 made a new commit, build the archive again from it, because its `README.md` links to the commit.
 
 ## Publish
 

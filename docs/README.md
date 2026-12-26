@@ -8,7 +8,7 @@ user to a command.
 | Page | What you can do after it |
 | --- | --- |
 | [Install](guide/install.md) | Build the tools, and know the platforms, versions and disk space |
-| [Download](guide/download.md) | Use the tools on a Mac without a build |
+| [Download](guide/download.md) | Use the tools without a build, once there is a release |
 | [Certify your first program](guide/first-program.md) | Check a program, run it, and read a refusal |
 | [Certify a contract](guide/certify-a-contract.md) | Build a contract class with Scarb and check it |
 | [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |

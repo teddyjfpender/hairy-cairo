@@ -1,5 +1,8 @@
 # Download hairy-cairo
 
+> **There is no release yet**, so the two addresses below do not work. Until then,
+> [build it from source](install.md), or make the same archive yourself with `make dist`.
+
 The download has the same programs as [a build from source](install.md). You do not need Rust, Haskell, Lean,
 or a core library of Cairo. Use a build from source if you want to change the tools, or if you do not want to trust
 programs that somebody else has built.
@@ -10,7 +13,7 @@ hairy-cairo is experimental. [The README](../../README.md#what-hairy-cairo-is-an
 
 | Platform | State |
 | --- | --- |
-| macOS on Apple silicon | Built and tested on macOS 27.3. Two of the programs were linked for this version, so they may not start on an older macOS. We have not tried it. |
+| macOS on Apple silicon | Built and tested on macOS 27.3. We have not tried an older macOS. |
 | Linux | Not tested. No archive has been built. |
 | macOS on Intel, Windows | There is no archive. |
 
@@ -38,8 +41,7 @@ hairy-cairo-macos-arm64.tar.gz: OK
 ```
 
 The digest finds a broken download. It does not prove who made the archive, because both files come from the
-same place. [The release notes](https://github.com/teddyjfpender/hairy-cairo/releases) have the digest too. The
-archive is not signed. So your trust in `hc-check` includes whoever built the archive. A
+same place. The archive is not signed. So your trust in `hc-check` includes whoever built the archive. A
 [build from source](install.md) does not have this [assumption](../assumptions.md#always).
 
 The `export` line lasts until you close the terminal. To keep it, add it to the startup file of your shell, with the

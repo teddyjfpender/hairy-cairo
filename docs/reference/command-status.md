@@ -63,4 +63,4 @@ production-ready (`production: false`). A state on this page is about the comman
 
 ## Not a command yet
 
-- **A download for Linux or Intel.** There is one only for [macOS on Apple silicon](../guide/download.md).
+- **A download.** `make dist` builds an archive, and nothing is published. See [Download](../guide/download.md).

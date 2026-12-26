@@ -1,7 +1,7 @@
 # Install hairy-cairo
 
-This page builds hairy-cairo from source. On a Mac with Apple silicon, you can take the
-[download](download.md) in place of a build. To change the tools, also read [Contributing](../../CONTRIBUTING.md).
+This page builds hairy-cairo from source. A [download](download.md) without a build is
+prepared but not released yet. To change the tools, also read [Contributing](../../CONTRIBUTING.md).
 
 hairy-cairo is experimental. [The README](../../README.md#what-hairy-cairo-is-and-is-not)
 says what its proofs cover.
