@@ -331,6 +331,30 @@ pub mod helped {
     }
 }
 """
+MEMBER_HELPED = """
+pub mod MODULE {
+    #[derive(Copy, Drop, Serde)] pub struct P { pub a: u8, pub b: u8 }
+    pub trait Slot<T> { fn put(v: T) -> u32; fn take(v: u32) -> T; }
+    pub trait Middle { fn put(v: u8) -> u32; fn take(v: u32) -> u8; }
+    pub mod o1 { pub impl O1 of super::Slot<u8> {
+        fn put(v: u8) -> u32 { v.into() } fn take(v: u32) -> u8 { v.try_into().unwrap() }
+    } }
+    pub mod o2 { pub impl O2 of super::Slot<u8> {
+        fn put(v: u8) -> u32 { v.into() ^ 1 } fn take(v: u32) -> u8 { (v ^ 1).try_into().unwrap() }
+    } }
+    pub mod mid { pub impl M<impl K: super::Slot<u8>> of super::Middle {
+        fn put(v: u8) -> u32 { K::put(v) } fn take(v: u32) -> u8 { K::take(v) }
+    } }
+    pub mod pack { pub impl I<impl K: BOUND> of starknet::storage_access::StorePacking<super::P, u32> {
+        fn pack(value: super::P) -> u32 { K::put(value.a) + K::put(value.b) * 0x100 }
+        fn unpack(value: u32) -> super::P { super::P { a: K::take(value % 0x100), b: K::take(value / 0x100) } }
+    } }
+    pub mod logic {
+        use starknet::storage::*; #[allow(unused_imports)] use super::mid::M; use super::pack::I; use super::USED;
+        pub fn get(p: StorageBase<super::P>) -> super::P { p.read() }
+    }
+}
+"""
 BUFFER = """#[derive(Copy, Drop, Serde, starknet::Store)] enum E { KINDS }
 #[derive(Copy, Drop, starknet::Store)] struct Buffer<T> { raw: [felt252; 4] }
 """
@@ -524,6 +548,15 @@ CASES = [
     Case("PackingWithHelper", (HELPED_USE, "x: P,"), (HELPED_USE, "x: P,"), {"x": UNKNOWN}, put(x="P { a: 1, b: 2 }"),
          out("self.x.read()"), out("crate::helped::logic::get(self.x)"),
          parts=(HELPED.replace("USED", "ab::AB"), HELPED.replace("USED", "ba::BA")), agree=False),
+    # The helper is for the type of a member, and in the second case one more helper is between them.
+    *[Case(name, (use, "x: P,"), (use, "x: P,"), {"x": UNKNOWN}, put(x="P { a: 1, b: 2 }"), out("self.x.read()"),
+           out(f"crate::{name.lower()}::logic::get(self.x)"),
+           parts=(text.replace("USED", "o1::O1"), text.replace("USED", "o2::O2")), agree=False)
+      for name, bound, more in (("PackingWithMemberHelper", "super::Slot<u8>", ""),
+                                ("PackingWithDeepHelper", "super::Middle", "use crate::packingwithdeephelper::mid::M;"))
+      for text in [MEMBER_HELPED.replace("MODULE", name.lower()).replace("BOUND", bound)]
+      for use in ["use crate::MODULE::P; use crate::MODULE::pack::I; use crate::MODULE::o1::O1;"
+                  .replace("MODULE", name.lower()) + more]],
     # No member has the type argument, and the code writes such values into the felts.
     Case("SpareArgument", (BUFFER.replace("KINDS", "A, B"), "q: Buffer<E>,"),
          (BUFFER.replace("KINDS", "#[default] A, B"), "q: Buffer<E>,"), {"q": UNKNOWN},
