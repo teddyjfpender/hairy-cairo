@@ -1,0 +1,4562 @@
+{
+ "cairo": "2.22.0",
+ "classes": {
+  "account__account": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 73,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 61,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 594,
+     "parameter": {
+      "id": 22,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 71,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 506
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 73,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 61,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "__execute__",
+     "offset": 387,
+     "parameter": {
+      "id": 22,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 71,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x15d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad",
+     "statement": 286
+    },
+    {
+     "builtins": [
+      "range_check",
+      "ec_op"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "EcOp"
+      },
+      {
+       "id": 73,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 61,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "__validate__",
+     "offset": 240,
+     "parameter": {
+      "id": 22,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 71,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x162da33a4585851fe8d3af3c2a9c60b557814e221e0d4f30ff0b2189d9c7775",
+     "statement": 178
+    },
+    {
+     "builtins": [
+      "range_check",
+      "ec_op"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "EcOp"
+      },
+      {
+       "id": 73,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 61,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "__validate_declare__",
+     "offset": 140,
+     "parameter": {
+      "id": 22,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 71,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x289da278a8dc833409cabfdad1581e8e7d40e42dcaed693fa4008dcdb4963b3",
+     "statement": 103
+    },
+    {
+     "builtins": [
+      "range_check",
+      "ec_op"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "EcOp"
+      },
+      {
+       "id": 73,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 61,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "__validate_deploy__",
+     "offset": 0,
+     "parameter": {
+      "id": 22,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 71,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x36fcbf06cd96843058359e1a75928beacfac10727dab22a3972f0af8aa92895",
+     "statement": 0
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 70,
+     "type": "EcOp"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "76a588cbb67bc3bf08d03ee16fe05f0204890896595f2d757b9af9e6f5c3ca43",
+    "original_sha256": "5370dc9d98f3a8afed87d9d2ae4b0e9677596208fcb23470a2e7a74ea1fb435e"
+   }
+  },
+  "circuit_contract__circuit_contract": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check",
+      "range_check96",
+      "add_mod",
+      "mul_mod"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 62,
+       "type": "RangeCheck96"
+      },
+      {
+       "id": 59,
+       "type": "AddMod"
+      },
+      {
+       "id": 57,
+       "type": "MulMod"
+      },
+      {
+       "id": 66,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 55,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "circuit_builtins",
+     "offset": 0,
+     "parameter": {
+      "id": 44,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 63,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x27a2c41b81707058c38be31b3bce488399fc4ffc708764cb7507561a78de785",
+     "statement": 0
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 62,
+     "type": "RangeCheck96"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "100b02cd7acd22d267b175aa0215721fea4547a23c684d140797bee50186a0dc",
+    "original_sha256": "264adf56328f1cc16e1414432754a15e948a5bce7a8aa38421bb36ef17e699b9"
+   }
+  },
+  "erc20__erc_20": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 11,
+     "implicit": [
+      {
+       "id": 66,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 2346,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 1379
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_decimals",
+     "offset": 152,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x16d9d5d83f8eecc5d7450519aad7e6e649be1a6c9d6df85bd0b177cc59a926a",
+     "statement": 124
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 9,
+     "implicit": [
+      {
+       "id": 66,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_allowance",
+     "offset": 1778,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1d13ab0a76d7407b1d5faccd4b3d8a9efe42f3d3c21766431d4fafb30f45bd4",
+     "statement": 1083
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 5,
+     "implicit": [
+      {
+       "id": 66,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "allowance",
+     "offset": 512,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1e888a1026b19c8c0b57c72d63ed1737106aa10034105b980ba117bd0c29fe1",
+     "statement": 370
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 8,
+     "implicit": [
+      {
+       "id": 66,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "approve",
+     "offset": 1473,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c",
+     "statement": 912
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_total_supply",
+     "offset": 263,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2819e8b2b82ee4c56798709651ab9e8537f644c0823e42ba017efce4f2077e4",
+     "statement": 197
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_name",
+     "offset": 0,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x31341177714d81ad9ccd0c903211bc056a60e8af988d0fd918cc43874549653",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_symbol",
+     "offset": 76,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x351ccc9e7b13b17e701a7d4f5f85b525bac37b7648419fe194e6c15bc73da47",
+     "statement": 62
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 66,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "balance_of",
+     "offset": 331,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x35a73cd311a05d46deda634c5ee045db92f811b4e74bca4437fcb5302b7af33",
+     "statement": 263
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 7,
+     "implicit": [
+      {
+       "id": 66,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_from",
+     "offset": 1077,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3704ffe8fba161be0e994951751a5033b1462b918ff785c0a636be718dfdb68",
+     "statement": 681
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 10,
+     "implicit": [
+      {
+       "id": 66,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "decrease_allowance",
+     "offset": 2062,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3b076186c19fe96221e4dfacd40c519f612eae02e0555e4e115a2a6cf2f1c1f",
+     "statement": 1231
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 6,
+     "implicit": [
+      {
+       "id": 66,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 79,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 76,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer",
+     "offset": 772,
+     "parameter": {
+      "id": 51,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 77,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+     "statement": 510
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 76,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "6f713a55cf4165a0606f8953e477c80db5befb026fe90d467aaa315d51a3e9a5",
+    "original_sha256": "a9658d25702f69d798cdd24fa25d5818f24fdebf567f38f796c889cb9d9fcaad"
+   }
+  },
+  "hello_starknet__hello_starknet": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 26,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 21,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_balance",
+     "offset": 0,
+     "parameter": {
+      "id": 15,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 22,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x362398bec32bc0ebb411203221a35a0301193a96f317ebe5e40be9f60d15320",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 26,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 21,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_balance",
+     "offset": 115,
+     "parameter": {
+      "id": 15,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 22,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x39e11d48192e4333233c7eb19d10ad67c362bb28580c604d67884c85da39695",
+     "statement": 81
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 21,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "8c2ae1fd73a36a46fcbdd42fcd6741dea8145c77f957310310fc16e01195ef2a",
+    "original_sha256": "f1e878f0ee15b7d09a48b48faae2da6445f2c375444ba3ef46c7cc11b54c1932"
+   }
+  },
+  "libfuncs_coverage__libfuncs_coverage": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "pedersen",
+      "range_check",
+      "bitwise",
+      "ec_op",
+      "poseidon",
+      "segment_arena",
+      "range_check96",
+      "add_mod",
+      "mul_mod"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 684,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 26,
+       "type": "Bitwise"
+      },
+      {
+       "id": 683,
+       "type": "EcOp"
+      },
+      {
+       "id": 682,
+       "type": "Poseidon"
+      },
+      {
+       "id": 681,
+       "type": "SegmentArena"
+      },
+      {
+       "id": 680,
+       "type": "RangeCheck96"
+      },
+      {
+       "id": 679,
+       "type": "AddMod"
+      },
+      {
+       "id": 678,
+       "type": "MulMod"
+      },
+      {
+       "id": 687,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 677,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "entry_point",
+     "offset": 0,
+     "parameter": {
+      "id": 256,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 685,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1cad42b55a5b2c7366b371db59448730766dfef74c0156c9c6f332c8c5e34d9",
+     "statement": 0
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 684,
+     "type": "Pedersen"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "39850f6199632ba11eba58711c1c960cea11cdadf65ee374df46635d335ea4c8",
+    "original_sha256": "a72b61a86e1ea940c11bd0f910f92ebcaf9f1ac6a858e8986ef5a95bbfe2a367"
+   }
+  },
+  "max_entrypoint__max_entrypoint_contract": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "pedersen",
+      "range_check",
+      "bitwise",
+      "ec_op",
+      "poseidon",
+      "range_check96",
+      "add_mod",
+      "mul_mod"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 88,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 87,
+       "type": "Bitwise"
+      },
+      {
+       "id": 86,
+       "type": "EcOp"
+      },
+      {
+       "id": 85,
+       "type": "Poseidon"
+      },
+      {
+       "id": 84,
+       "type": "RangeCheck96"
+      },
+      {
+       "id": 83,
+       "type": "AddMod"
+      },
+      {
+       "id": 82,
+       "type": "MulMod"
+      },
+      {
+       "id": 92,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 81,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "maximal",
+     "offset": 0,
+     "parameter": {
+      "id": 66,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 89,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x12291f09545d0a9515bf283b1a4b1526d86ec94eb6e6a45b72de728440df14a",
+     "statement": 0
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 88,
+     "type": "Pedersen"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "b8f15ca0637a141d7dc671e6b0bab1075a7138172623317ce6f63fdeaf9e1f11",
+    "original_sha256": "3eee4a9063e86344c4da16a8ad63b0974ba0444230b14122d42cf80d7a0d80ca"
+   }
+  },
+  "minimal_contract__minimal_contract": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 13,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 8,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "empty",
+     "offset": 0,
+     "parameter": {
+      "id": 6,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 10,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1fc3f77ebc090777f567969ad9823cf6334ab888acb385ca72668ec5adbde80",
+     "statement": 0
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 8,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "44725bdf65235bd17f768cfe049e387aee181935232b8dce45e00c8575dabd98",
+    "original_sha256": "c3abdfa3b87b8a7dc41f697b18812ecb70869264a6305c031969c6bba17ed132"
+   }
+  },
+  "mintable__mintable_erc20_ownable": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 15,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 2958,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 1782
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_decimals",
+     "offset": 254,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x16d9d5d83f8eecc5d7450519aad7e6e649be1a6c9d6df85bd0b177cc59a926a",
+     "statement": 225
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 10,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_allowance",
+     "offset": 1880,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1d13ab0a76d7407b1d5faccd4b3d8a9efe42f3d3c21766431d4fafb30f45bd4",
+     "statement": 1184
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 6,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "allowance",
+     "offset": 614,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1e888a1026b19c8c0b57c72d63ed1737106aa10034105b980ba117bd0c29fe1",
+     "statement": 471
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 12,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "owner",
+     "offset": 2448,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2016836a56b71f0d02689e69e326f4f4c1b9057164ef592671cf0d37c8040c0",
+     "statement": 1480
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 9,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "approve",
+     "offset": 1575,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c",
+     "statement": 1013
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_total_supply",
+     "offset": 365,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2819e8b2b82ee4c56798709651ab9e8537f644c0823e42ba017efce4f2077e4",
+     "statement": 298
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 13,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_ownership",
+     "offset": 2559,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2a3bb1eaa05b77c4b0eeee0116a3177c6d62319dd7149ae148185d9e09de74a",
+     "statement": 1553
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 14,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "mint",
+     "offset": 2674,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2f0b3c5710379609eb5495f1ecd348cb28167711b73609fe565a72734550354",
+     "statement": 1634
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_name",
+     "offset": 102,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x31341177714d81ad9ccd0c903211bc056a60e8af988d0fd918cc43874549653",
+     "statement": 101
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_symbol",
+     "offset": 178,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x351ccc9e7b13b17e701a7d4f5f85b525bac37b7648419fe194e6c15bc73da47",
+     "statement": 163
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 5,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "balance_of",
+     "offset": 433,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x35a73cd311a05d46deda634c5ee045db92f811b4e74bca4437fcb5302b7af33",
+     "statement": 364
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 8,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_from",
+     "offset": 1179,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3704ffe8fba161be0e994951751a5033b1462b918ff785c0a636be718dfdb68",
+     "statement": 782
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 11,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "decrease_allowance",
+     "offset": 2164,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3b076186c19fe96221e4dfacd40c519f612eae02e0555e4e115a2a6cf2f1c1f",
+     "statement": 1332
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_total_supply_plus_1",
+     "offset": 0,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x585a404816588fe1804a7dced78ca7b3a03809a03b3b831a8329fbcfbd07f4",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 7,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 94,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 91,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer",
+     "offset": 874,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 92,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+     "statement": 611
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 91,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "ec54ac10405bc26bd6ccd962daf10a08b4b1b81296fc5d98022ab9616af7d839",
+    "original_sha256": "7171a1da6f094677bf6232a662093ef4377caaac46fb991a1a35f520a87da64e"
+   }
+  },
+  "multi_component__contract_with_4_components": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 16,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 3073,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 1863
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_decimals",
+     "offset": 254,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x16d9d5d83f8eecc5d7450519aad7e6e649be1a6c9d6df85bd0b177cc59a926a",
+     "statement": 225
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 10,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_allowance",
+     "offset": 1880,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1d13ab0a76d7407b1d5faccd4b3d8a9efe42f3d3c21766431d4fafb30f45bd4",
+     "statement": 1184
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 6,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "allowance",
+     "offset": 614,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1e888a1026b19c8c0b57c72d63ed1737106aa10034105b980ba117bd0c29fe1",
+     "statement": 471
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 12,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "owner",
+     "offset": 2448,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2016836a56b71f0d02689e69e326f4f4c1b9057164ef592671cf0d37c8040c0",
+     "statement": 1480
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 9,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "approve",
+     "offset": 1575,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c",
+     "statement": 1013
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_total_supply",
+     "offset": 365,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2819e8b2b82ee4c56798709651ab9e8537f644c0823e42ba017efce4f2077e4",
+     "statement": 298
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 13,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_ownership",
+     "offset": 2559,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2a3bb1eaa05b77c4b0eeee0116a3177c6d62319dd7149ae148185d9e09de74a",
+     "statement": 1553
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 14,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "mint",
+     "offset": 2674,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2f0b3c5710379609eb5495f1ecd348cb28167711b73609fe565a72734550354",
+     "statement": 1634
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_name",
+     "offset": 102,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x31341177714d81ad9ccd0c903211bc056a60e8af988d0fd918cc43874549653",
+     "statement": 101
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_symbol",
+     "offset": 178,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x351ccc9e7b13b17e701a7d4f5f85b525bac37b7648419fe194e6c15bc73da47",
+     "statement": 163
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 5,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "balance_of",
+     "offset": 433,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x35a73cd311a05d46deda634c5ee045db92f811b4e74bca4437fcb5302b7af33",
+     "statement": 364
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 8,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_from",
+     "offset": 1179,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3704ffe8fba161be0e994951751a5033b1462b918ff785c0a636be718dfdb68",
+     "statement": 782
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 11,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "decrease_allowance",
+     "offset": 2164,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3b076186c19fe96221e4dfacd40c519f612eae02e0555e4e115a2a6cf2f1c1f",
+     "statement": 1332
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_total_supply_plus_1",
+     "offset": 0,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x585a404816588fe1804a7dced78ca7b3a03809a03b3b831a8329fbcfbd07f4",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 7,
+     "implicit": [
+      {
+       "id": 87,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer",
+     "offset": 874,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+     "statement": 611
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 15,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 105,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 102,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "upgrade",
+     "offset": 2958,
+     "parameter": {
+      "id": 72,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 103,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0xf2f7c15cbe06c8d94597cd91fd7f3369eae842359235712def5584f8d270cd",
+     "statement": 1782
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 102,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "fef1e1f324abeea85c1540fdd514ffb7ee6bd26f0c63621eb343307bcf48e61b",
+    "original_sha256": "907d020e93871d5b79e3f8e1d2b2c21229b49154a36ed68f5444c9cb8328ab30"
+   }
+  },
+  "new_syntax_test_contract__counter_contract": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 344,
+     "parameter": {
+      "id": 36,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 243
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "decrease_counter",
+     "offset": 228,
+     "parameter": {
+      "id": 36,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1eba36d511298a2737ab793eaa7ae3ddc25a8b1cbbf2d7b38c0137d7c273e99",
+     "statement": 159
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_counter",
+     "offset": 112,
+     "parameter": {
+      "id": 36,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x245f9bea6574169db91599999bf914dd43aebc1e0544bdc96c9f401a52b8768",
+     "statement": 75
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_counter",
+     "offset": 0,
+     "parameter": {
+      "id": 36,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca",
+     "statement": 0
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 42,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "32eb3a92eb9898de4155f36ce9a49a7da5b168820b2f67de5525ac2de0203949",
+    "original_sha256": "858016a316ffb5b897db839b1b2b58d8accac36e0314682fd4c80ffb7b2db02d"
+   }
+  },
+  "ownable_erc20__ownable_erc20_contract": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 13,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 2572,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 1533
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_decimals",
+     "offset": 152,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x16d9d5d83f8eecc5d7450519aad7e6e649be1a6c9d6df85bd0b177cc59a926a",
+     "statement": 124
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 9,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_allowance",
+     "offset": 1778,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1d13ab0a76d7407b1d5faccd4b3d8a9efe42f3d3c21766431d4fafb30f45bd4",
+     "statement": 1083
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 5,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "allowance",
+     "offset": 512,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1e888a1026b19c8c0b57c72d63ed1737106aa10034105b980ba117bd0c29fe1",
+     "statement": 370
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 11,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "owner",
+     "offset": 2346,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2016836a56b71f0d02689e69e326f4f4c1b9057164ef592671cf0d37c8040c0",
+     "statement": 1379
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 8,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "approve",
+     "offset": 1473,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c",
+     "statement": 912
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_total_supply",
+     "offset": 263,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2819e8b2b82ee4c56798709651ab9e8537f644c0823e42ba017efce4f2077e4",
+     "statement": 197
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 12,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_ownership",
+     "offset": 2457,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2a3bb1eaa05b77c4b0eeee0116a3177c6d62319dd7149ae148185d9e09de74a",
+     "statement": 1452
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_name",
+     "offset": 0,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x31341177714d81ad9ccd0c903211bc056a60e8af988d0fd918cc43874549653",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_symbol",
+     "offset": 76,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x351ccc9e7b13b17e701a7d4f5f85b525bac37b7648419fe194e6c15bc73da47",
+     "statement": 62
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "balance_of",
+     "offset": 331,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x35a73cd311a05d46deda634c5ee045db92f811b4e74bca4437fcb5302b7af33",
+     "statement": 263
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 7,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_from",
+     "offset": 1077,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3704ffe8fba161be0e994951751a5033b1462b918ff785c0a636be718dfdb68",
+     "statement": 681
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 10,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "decrease_allowance",
+     "offset": 2062,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3b076186c19fe96221e4dfacd40c519f612eae02e0555e4e115a2a6cf2f1c1f",
+     "statement": 1231
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 6,
+     "implicit": [
+      {
+       "id": 76,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 89,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 86,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer",
+     "offset": 772,
+     "parameter": {
+      "id": 61,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 87,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+     "statement": 510
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 86,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "42ea2f095482245c568927ab1102533de04af0b40ec2e7667220de6f53c29094",
+    "original_sha256": "a954d023070f7c0612962d7672f63a9b50c3abb02393069d2a7c96843231d5e0"
+   }
+  },
+  "proxy__proxy": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 24,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 18,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 369,
+     "parameter": {
+      "id": 12,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 14,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 204
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 24,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 18,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "decrease_counter",
+     "offset": 123,
+     "parameter": {
+      "id": 12,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 14,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1eba36d511298a2737ab793eaa7ae3ddc25a8b1cbbf2d7b38c0137d7c273e99",
+     "statement": 68
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 24,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 18,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_counter",
+     "offset": 0,
+     "parameter": {
+      "id": 12,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 14,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x245f9bea6574169db91599999bf914dd43aebc1e0544bdc96c9f401a52b8768",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 24,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 18,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_counter",
+     "offset": 246,
+     "parameter": {
+      "id": 12,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 14,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca",
+     "statement": 136
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 18,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "e1b22ede6f36ba660eafad5935fc5738a50d074e25d787134aac959d2a2fd189",
+    "original_sha256": "69a5f7c3ece9db0919643b6fb49659c75f52453e817ac10c38b19be61d1745c8"
+   }
+  },
+  "test_contract__test_contract": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 8,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 1037,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 780
+    },
+    {
+     "builtins": [
+      "range_check",
+      "segment_arena"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 12,
+       "type": "SegmentArena"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "segment_arena_builtin",
+     "offset": 688,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x10d2fede95e3ec06a875a67219425c27c5bd734d57f1b221d729a2337b6b556",
+     "statement": 491
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "test",
+     "offset": 0,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x22ff5f21f0b81b113e63f7db6da94fedef11b2119b4088b89664fb9a3cb658",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "libcall_foo",
+     "offset": 497,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x24102d0bc2635dfdb19daf0fad1912bfce02dfe86e62d1185444f3e1dd5e37b",
+     "statement": 365
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "another_function",
+     "offset": 164,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2dc506efbb75d39d2c69873f65e202a162f79202d50913d7aba26e7f0986eed",
+     "statement": 135
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 6,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "ret_3",
+     "offset": 894,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x34d9d007c0ce04bbca407e1f4f4ef11ffaf179808db4e7c294aade3f45f4a4a",
+     "statement": 671
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "call_foo",
+     "offset": 257,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3d778356014c91effae9863ee4a8c2663d8fa2e9f0c4145c1e01f5435ced0be",
+     "statement": 212
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 5,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "fixed_sized_array_usage",
+     "offset": 757,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3e1a7cfad34bb5c6ce61ed0a38dbd4daa0bc7e94322bf28ebb7fb5c8252157a",
+     "statement": 539
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 7,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 34,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 30,
+       "type": "System"
+      }
+     ],
+     "kind": "l1-handler",
+     "name": "l1_handle",
+     "offset": 947,
+     "parameter": {
+      "id": 21,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 32,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x39edbbb129ad752107a94d40c3873cae369a46fd2fc578d075679aa67e85d12",
+     "statement": 712
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 30,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "b003519d672dce815183733a4a8f822e9cbeacae421d9aeadf60b7548a5a53da",
+    "original_sha256": "4fc0cd74e127b4c5a5a94212f7bdde0d64dcaeeb530650152bbc1e8e723f5bf4"
+   }
+  },
+  "token_bridge__token_bridge": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 6,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 67,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 856,
+     "parameter": {
+      "id": 40,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 68,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 626
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 67,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "set_l1_bridge",
+     "offset": 106,
+     "parameter": {
+      "id": 40,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 68,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2991bb19305a4d6507010cd65c3b5ae1573665f684593f23c839f2011e46bf1",
+     "statement": 82
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 67,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_version",
+     "offset": 0,
+     "parameter": {
+      "id": 40,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 68,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2a4bb4205277617b698a9a2950b938d0a236dd4619f82f05bec02bdbd245fab",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 67,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_identity",
+     "offset": 53,
+     "parameter": {
+      "id": 40,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 68,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2c4943a27e820803a6ef49bb04b629950e2de615ab9ac0fb8baef037b168782",
+     "statement": 41
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 67,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "set_l2_token",
+     "offset": 258,
+     "parameter": {
+      "id": 40,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 68,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2dc43b5b06e7678e8776ee682b94dd95787b1157b364f83f82cf83b12cb9cf8",
+     "statement": 200
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 67,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "initiate_withdraw",
+     "offset": 373,
+     "parameter": {
+      "id": 40,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 68,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0xe48e45e0642d5f170bb832c637926f4c85b77d555848b693304600c4275f26",
+     "statement": 281
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 5,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 70,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 67,
+       "type": "System"
+      }
+     ],
+     "kind": "l1-handler",
+     "name": "handle_deposit",
+     "offset": 623,
+     "parameter": {
+      "id": 40,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 68,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2d757788a8d8d6f21d1cd40bce38a8222d70654214e96ff95d8086e684fbee5",
+     "statement": 463
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 67,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "f8e3aded15f2535c82b2c77f1bf1035777c5a0aded9889225a7d98c098dfb18f",
+    "original_sha256": "4a18ff314a23fabdedb0444617d98c0d9b5a95cef0270eea5c9bea530f16fb7b"
+   }
+  },
+  "upgradable_counter__counter_contract": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 62,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 59,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 459,
+     "parameter": {
+      "id": 17,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 60,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 326
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 62,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 59,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "decrease_counter",
+     "offset": 228,
+     "parameter": {
+      "id": 17,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 60,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1eba36d511298a2737ab793eaa7ae3ddc25a8b1cbbf2d7b38c0137d7c273e99",
+     "statement": 160
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 62,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 59,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_counter",
+     "offset": 112,
+     "parameter": {
+      "id": 17,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 60,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x245f9bea6574169db91599999bf914dd43aebc1e0544bdc96c9f401a52b8768",
+     "statement": 75
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 62,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 59,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_counter",
+     "offset": 0,
+     "parameter": {
+      "id": 17,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 60,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 62,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 59,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "upgrade",
+     "offset": 344,
+     "parameter": {
+      "id": 17,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 60,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0xf2f7c15cbe06c8d94597cd91fd7f3369eae842359235712def5584f8d270cd",
+     "statement": 245
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 59,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "ad78573c042720801311c4f8629aae9a1d16ca2e3daa5c3a92a79c0f095c1b75",
+    "original_sha256": "1a63c34d06ffd82d764e5afba9f1a7fe2361aecee9c4fd2da05ba527711a7e58"
+   }
+  },
+  "with_erc20__erc20_contract": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 11,
+     "implicit": [
+      {
+       "id": 68,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 2346,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 1379
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_decimals",
+     "offset": 152,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x16d9d5d83f8eecc5d7450519aad7e6e649be1a6c9d6df85bd0b177cc59a926a",
+     "statement": 124
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 9,
+     "implicit": [
+      {
+       "id": 68,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "increase_allowance",
+     "offset": 1778,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1d13ab0a76d7407b1d5faccd4b3d8a9efe42f3d3c21766431d4fafb30f45bd4",
+     "statement": 1083
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 5,
+     "implicit": [
+      {
+       "id": 68,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "allowance",
+     "offset": 512,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x1e888a1026b19c8c0b57c72d63ed1737106aa10034105b980ba117bd0c29fe1",
+     "statement": 370
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 8,
+     "implicit": [
+      {
+       "id": 68,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "approve",
+     "offset": 1473,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c",
+     "statement": 912
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_total_supply",
+     "offset": 263,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2819e8b2b82ee4c56798709651ab9e8537f644c0823e42ba017efce4f2077e4",
+     "statement": 197
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_name",
+     "offset": 0,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x31341177714d81ad9ccd0c903211bc056a60e8af988d0fd918cc43874549653",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_symbol",
+     "offset": 76,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x351ccc9e7b13b17e701a7d4f5f85b525bac37b7648419fe194e6c15bc73da47",
+     "statement": 62
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 68,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "balance_of",
+     "offset": 331,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x35a73cd311a05d46deda634c5ee045db92f811b4e74bca4437fcb5302b7af33",
+     "statement": 263
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 7,
+     "implicit": [
+      {
+       "id": 68,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_from",
+     "offset": 1077,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3704ffe8fba161be0e994951751a5033b1462b918ff785c0a636be718dfdb68",
+     "statement": 681
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 10,
+     "implicit": [
+      {
+       "id": 68,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "decrease_allowance",
+     "offset": 2062,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3b076186c19fe96221e4dfacd40c519f612eae02e0555e4e115a2a6cf2f1c1f",
+     "statement": 1231
+    },
+    {
+     "builtins": [
+      "pedersen",
+      "range_check"
+     ],
+     "function_id": 6,
+     "implicit": [
+      {
+       "id": 68,
+       "type": "Pedersen"
+      },
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 81,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 78,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer",
+     "offset": 772,
+     "parameter": {
+      "id": 53,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 79,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+     "statement": 510
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 78,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "3f53755288b6e040f9f4e37fd36290bda2b10008c131400f5ea9ad53297387cb",
+    "original_sha256": "ad29052fd38c7053c7789f9b9052043bb6bc051cf734d09cdff624fad2b2d3bc"
+   }
+  },
+  "with_ownable__ownable_balance": {
+   "class_refusals": {
+    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+   },
+   "default_class_claims": [
+    "sierra-to-casm"
+   ],
+   "entries": [
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 4,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "constructor",
+     "name": "constructor",
+     "offset": 454,
+     "parameter": {
+      "id": 14,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+     "statement": 313
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 2,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "owner",
+     "offset": 228,
+     "parameter": {
+      "id": 14,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2016836a56b71f0d02689e69e326f4f4c1b9057164ef592671cf0d37c8040c0",
+     "statement": 159
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 3,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "transfer_ownership",
+     "offset": 339,
+     "parameter": {
+      "id": 14,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x2a3bb1eaa05b77c4b0eeee0116a3177c6d62319dd7149ae148185d9e09de74a",
+     "statement": 232
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 0,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "get_balance",
+     "offset": 0,
+     "parameter": {
+      "id": 14,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x39e11d48192e4333233c7eb19d10ad67c362bb28580c604d67884c85da39695",
+     "statement": 0
+    },
+    {
+     "builtins": [
+      "range_check"
+     ],
+     "function_id": 1,
+     "implicit": [
+      {
+       "id": 0,
+       "type": "RangeCheck"
+      },
+      {
+       "id": 45,
+       "type": "GasBuiltin"
+      },
+      {
+       "id": 42,
+       "type": "System"
+      }
+     ],
+     "kind": "external",
+     "name": "set_balance",
+     "offset": 112,
+     "parameter": {
+      "id": 14,
+      "layout": "Struct<Snapshot<Array<felt252>>>"
+     },
+     "result": {
+      "id": 43,
+      "layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>"
+     },
+     "selector": "0x3a08f483ebe6c7533061acfc5f7c1746482621d16cff4c2c35824dec4181fa6",
+     "statement": 75
+    }
+   ],
+   "first_wrapper": {
+    "function_id": 0,
+    "implicit_outside_scalar_domain": {
+     "id": 42,
+     "type": "System"
+    },
+    "result_layout": "Enum<Struct<Struct<Snapshot<Array<felt252>>>>,Struct<Struct,Array<felt252>>>",
+    "statement": 0
+   },
+   "identity": {
+    "compiled_sha256": "143d9abb472f136f7f0a4257dcbb39bcb9c7fb55a00034e0d4445bf89b1433d1",
+    "original_sha256": "0fa12281b34cab8a02551983732396f1405da3b1d8327905a52570ad86a53f10"
+   }
+  }
+ },
+ "format": "hc-contract-coverage/v1"
+}
