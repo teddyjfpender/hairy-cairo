@@ -1,4 +1,4 @@
-"""Check a direct u256, a balance map and a map keyed by owner and spender."""
+"""Check direct storage, address paths and one-cell registry maps."""
 import argparse
 import json
 from pathlib import Path
@@ -9,7 +9,8 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from fetch_scarb import install  # noqa: E402
-from storage_layout import UPSTREAM_VERSION, require, run  # noqa: E402
+from storage_layout import UPSTREAM_VERSION, layout, require, run  # noqa: E402
+from storage_observations import FELT, prepare  # noqa: E402
 
 MANIFEST = """[package]
 name = "sizes"
@@ -59,7 +60,78 @@ mod Token {
     }
 }
 """
+REGISTRY = """#[starknet::contract]
+mod Registry {
+    use starknet::storage::{Map, StorageMapWriteAccess, StorageMapReadAccess, StoragePointerWriteAccess};
+    #[storage]
+    struct Storage {
+        by_index: Map<u32, felt252>,
+        active: Map<felt252, bool>,
+        position: Map<felt252, u32>,
+        latest: u32,
+    }
+    #[constructor]
+    fn constructor(ref self: ContractState, i: u32, key: felt252) {
+        self.by_index.write(i, key);
+        self.active.write(key, true);
+        self.position.write(key, i);
+        self.latest.write(i);
+    }
+    #[external(v0)]
+    fn lookup(self: @ContractState, i: u32) -> (felt252, bool, u32) {
+        let key = self.by_index.read(i);
+        (key, self.active.read(key), self.position.read(key))
+    }
+}
+"""
 SIZE_BASE = 393401968429991759897987735220533723522214220804432986051134242078806147980
+
+
+def registry(export, source, calls, oracle):
+    def reject(reason, function, *args):
+        try:
+            function(*args)
+        except ValueError as error:
+            require(reason in str(error), f"expected {reason}, got {error}")
+            return
+        raise ValueError(f"expected {reason}")
+
+    source.write_text(REGISTRY)
+    i, key = 2**32 - 1, str(FELT - 1)
+    entries = [[f"by_index:{i}", key], [f"active:{key}", 1], [f"position:{key}", i]]
+    options = [item for path, _ in entries for item in ("--key", path)] + ["--calls", calls]
+    writes = [["write", *entry] for entry in entries] + [["write", "latest", i]]
+    reads = [["read", *entry] for entry in entries]
+    requests = [dict(name="constructor", address=12345, caller=11, calldata=[i, key], expect=[], storage=writes),
+                dict(name="lookup", address=12345, caller=11, calldata=[i], expect=[key, 1, i], storage=reads)]
+    calls.write_text(json.dumps(dict(calls=requests)))
+    result = export(*options)
+    require([field["key_types"] for field in result["fields"]] == [["u32"], ["felt252"], ["felt252"], []]
+            and all(field["width"] == 1 for field in result["fields"])
+            and [result["slots"][path]["value_type"] for path, _ in entries] == ["felt252", "bool", "u32"],
+            "registry key types or values")
+    for index, bound in enumerate((FELT, 2, 2**32)):
+        reads[index][2] = bound
+        reject("outside [0,", prepare, dict(calls=requests), result["slots"])
+        reads[index][2] = entries[index][1]
+    fields = {f["name"]: f["type"] for f in result["fields"]}
+    args = source.parent, oracle, "Registry", fields
+    for path in (f"by_index:{2**32}", f"active:{FELT}"):
+        reject("outside [0,", layout, *args, [path])
+    reject("expected unsigned decimal", layout, *args, ["position:00"])
+    reject("invalid map path", layout, *args, ["active:11:22"])
+
+    # Exercise the oracle bounds independently of the Python checks.
+    for args, reason in [
+        (["--key-type", "u32", str(2**32)], "outside u32"),
+        (["--key-type", "felt252", str(FELT)], "outside felt252"),
+        (["--key-type", "felt252", "11", "22"], "exactly one key"),
+        (["--key-type", "u32", "01"], "canonical decimal"),
+        ([str(2**251)], "outside ContractAddress"),
+    ]:
+        result = subprocess.run([oracle, "storage-base", "field", *args], text=True, capture_output=True, timeout=10)
+        require(result.returncode == 1 and not result.stdout and reason in result.stderr,
+                f"oracle should reject {args}: {result.stderr[:300]}")
 
 
 def call(name, data, *paths):
@@ -136,7 +208,8 @@ def exercise(work, oracle, runner):
     export("--key", balance, "--key", reversed_pair, "--calls", calls,
            reject="storage effect 2 differs for allowances:22:11.low")
     export("--key", f"balances:{2**251}", reject="outside [0,")
-    print("Storage layout matched the sizes and token map programs and rejected stale and mismatched inputs.")
+    registry(export, source, calls, oracle)
+    print("Storage layout matched the sizes, token and registry programs and rejected stale and mismatched inputs.")
 
 
 if __name__ == "__main__":

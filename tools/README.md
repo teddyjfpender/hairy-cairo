@@ -6,6 +6,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 |--------|---------|
 | `lint_structure.py` | `make lint-structure`: rules LAYOUT, DEP-1 to DEP-10, MANIFEST, FORGERIES, COST-TABLE, PYTHON, TRACKED (docs/spec/11 §11.3), and REQ-SND-1 (README states the trust base is a target while `check_sound` is unproved), and PARTIAL (only `make quick` runs a part of a test) |
 | `storage_layout.py` | [Export storage](../docs/reference/storage-layout.md) from one Scarb class and match selected paths to ordered stock VM effects |
+| `oz_multisig.py`, `registry_history.py`, `test_oz_multisig.py` | [Check a signer rotation](../docs/reference/storage-layout.md#review-a-multisig-rotation) on one OpenZeppelin release and test altered observations |
 | `quick.py` | `make quick`: build what changed, run the tests that fit and say what did not run. No gate |
 | `test_quick.py` | the rules of `quick.py` name files and groups that exist, a failure is never lost, and a partial run says that it is one |
 | `persona_loop/` | the script, personas and queue of the [persona loops](../docs/reference/persona-loops.md); nothing in the gate uses them |

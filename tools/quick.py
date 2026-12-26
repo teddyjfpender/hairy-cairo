@@ -57,13 +57,18 @@ RULES = [
     ("checker/* spec/*", "run_checker_tests.py test_certify.py:backend"),
     ("hs/hc-front/*", "test_certify.py:input,source"),
     ("hs/hc-compile/* hs/hc-cert/* rs/hc-compile/* rs/hc-sierra/* rs/hc-casm/*", "test_certify.py:backend"),
+    ("tools/storage_layout.py tools/storage_observations.py rs/hc-oracle/src/bin/hc-oracle.rs",
+     "test_storage_layout.py test_oz_multisig.py"),
+    ("tools/oz_multisig.py tools/registry_history.py", "test_oz_multisig.py"),
     ("tools/_groups.py", "test_quick.py"),
     ("tools/_stand_in.py", "test_certify.py:mismatches,lying-projects,forged-lir-sierra"),
 ]
 # Seconds for a whole run with HC_CHECK_JOBS=4 on a Mac with 18 cores, measured on 24 December 2026. They give the order.
 # A changed script without a time here does not run, because it could take hours.
 SECONDS = {"lint_structure.py": 3, "test_lint_structure.py": 5, "test_quick.py": 2, "test_package.py": 1,
-           "test_install.py": 5, "test_lean_policy.py": 1, "test_docs.py": 1}
+           "test_install.py": 5, "test_lean_policy.py": 1, "test_docs.py": 1,
+           # Storage tests measured separately on 26 December 2026, one job.
+           "test_oz_multisig.py": 1, "test_storage_layout.py": 41}
 # What a script needs built, from the variables in its command.
 BUILDS = {"HC": "rs", "HC_ORACLE": "rs", "HC_CONFORM": "rs", "RS_BIN": "rs", "HC_HS": "hs", "HC_OPT": "hs", "HC_SYNTAX": "hs",
           "HC_CHECK": "lean", "RUNNERS": "runners", "USER_TOOLS": "rs hs lean runners", "CORPUS": "corpus"}

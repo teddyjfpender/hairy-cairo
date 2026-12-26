@@ -3,7 +3,7 @@ from collections import Counter
 import re
 
 FELT = 2**251 + 17 * 2**192 + 1
-TYPES = {"u256": 2**256, "u128": 2**128, "bool": 2, "ContractAddress": 2**251, "felt252": FELT}
+TYPES = {"u256": 2**256, "u128": 2**128, "u32": 2**32, "bool": 2, "ContractAddress": 2**251, "felt252": FELT}
 
 
 def require(ok, reason):
@@ -55,6 +55,21 @@ def prepare(data, slots):
     return dict(calls=calls, include_effects=True), traces
 
 
+def operation(effect, label):
+    """Keep storage, event and context operations in order, excluding gas counters."""
+    match effect:
+        case ["StorageRead", _, "0", key, _, "0", value]:
+            return "read", key, value
+        case ["StorageWrite", _, "0", key, value, _, "0"]:
+            return "write", key, value
+        case ["GetExecutionInfo", _, _, "0"]:
+            return ("context",)
+        case ["EmitEvent", _, keys, data, _, "0"]:
+            return "event", keys, data
+        case _:
+            raise ValueError(f"{label}: unsupported effect {effect!r}")
+
+
 def compare(report, commands, traces, selectors):
     """Accept domain zero reads and writes. Reject unmodeled syscalls and panics."""
     checked = []
@@ -71,15 +86,9 @@ def compare(report, commands, traces, selectors):
         require(Counter(e[0] for e in row["effects"]) == row["syscalls"], f"{label}: missing effects")
         seen = []
         for effect in row["effects"]:
-            match effect:
-                case ["StorageRead", _, "0", key, _, "0", value]:
-                    seen.append(("read", key, value))
-                case ["StorageWrite", _, "0", key, value, _, "0"]:
-                    seen.append(("write", key, value))
-                case ["GetExecutionInfo", _, _, "0"] | ["EmitEvent", _, _, _, _, "0"]:
-                    continue
-                case _:
-                    raise ValueError(f"{label}: unsupported effect {effect[0]}")
+            op = operation(effect, label)
+            if op[0] in ("read", "write"):
+                seen.append(op)
         require(len(trace) == len(seen), f"{label}: expected {len(trace)} storage effects, saw {len(seen)}")
         for j, (expected, observed) in enumerate(zip(trace, seen, strict=True)):
             require((expected["op"], expected["key"], expected["value"]) == observed,

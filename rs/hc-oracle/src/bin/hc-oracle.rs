@@ -17,6 +17,13 @@ struct Cli {
     command: Command,
 }
 
+/// One-key map types in addition to the original address and address-pair cases.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum MapKey {
+    U32,
+    Felt252,
+}
+
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Compile a .cairo file or `cairo_project.toml` directory to Sierra JSON (-o - for stdout).
@@ -63,10 +70,13 @@ enum Command {
     },
     /// Print the hash by which Starknet knows a Sierra class, or `none` for a class without an ABI.
     ClassHash { source: PathBuf },
-    /// Resolve the selector or one concrete built-in address map path for the storage layout tool.
+    /// Resolve a selector or one concrete built-in map path for the storage layout tool.
     #[command(hide = true)]
     StorageBase {
         name: String,
+        /// Override `ContractAddress` on a single-key map.
+        #[arg(long)]
+        key_type: Option<MapKey>,
         #[arg(num_args = 0..=2)]
         keys: Vec<String>,
     },
@@ -494,18 +504,25 @@ fn write_gas_meta(input: &Path, output: &Path, costs: Option<&Path>) -> Result<(
 
 // Same default path as Core's starknet::storage::Map. Custom Store and Hash
 // implementations are out of scope. Only the final address is reduced.
-fn storage_base(name: &str, keys: &[String]) -> Result<()> {
+fn storage_base(name: &str, keys: &[String], key_type: Option<MapKey>) -> Result<()> {
     use cairo_lang_starknet_classes::keccak::starknet_keccak;
     use cairo_vm::Felt252;
     use num_bigint::BigUint;
     use starknet_types_core::hash::{Pedersen, StarkHash};
 
+    ensure!(key_type.is_none() || keys.len() == 1, "--key-type requires exactly one key");
     let address_bound = BigUint::from(1u32) << 251usize;
+    let (bound, label) = match key_type {
+        Some(MapKey::U32) => (BigUint::from(u32::MAX) + 1u32, "u32"),
+        Some(MapKey::Felt252) => (Felt252::MAX.to_biguint() + 1u32, "felt252"),
+        None => (address_bound.clone(), "ContractAddress"),
+    };
     let mut value = Felt252::from(starknet_keccak(name.as_bytes()));
     for key in keys {
-        let address = key.parse::<BigUint>().context("expected a decimal ContractAddress")?;
-        ensure!(address < address_bound, "map key outside ContractAddress");
-        value = Pedersen::hash(&value, &Felt252::from(address));
+        let number = key.parse::<BigUint>().context("expected a decimal map key")?;
+        ensure!(number.to_string() == *key, "expected a canonical decimal map key");
+        ensure!(number < bound, "map key outside {label}");
+        value = Pedersen::hash(&value, &Felt252::from(number));
     }
     println!("{}", value.to_biguint() % (address_bound - 256u32));
     Ok(())
@@ -533,7 +550,7 @@ fn main() -> Result<()> {
             let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
             println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
         }
-        Command::StorageBase { name, keys } => storage_base(&name, &keys)?,
+        Command::StorageBase { name, keys, key_type } => storage_base(&name, &keys, key_type)?,
         Command::ClassPack(args) => class_pack(&args)?,
         Command::ClassDiffer(args) => class_differ(&args)?,
         Command::ClassRepack(args) => repack(&args)?,
