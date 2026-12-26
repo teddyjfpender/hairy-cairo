@@ -25,7 +25,10 @@ pub(super) struct Original {
 
 /// Read a class, or nothing if the bytes are something else.
 fn read(store: &Store, path: &Path, bytes: &[u8], name: &str) -> Result<Option<Original>> {
-    let Some(class) = serde_json::from_slice(bytes).ok().filter(is_class) else { return Ok(None) };
+    if !serde_json::from_slice(bytes).is_ok_and(|value| is_class(&value)) {
+        return Ok(None);
+    }
+    let class = parse(path, bytes)?;
     let copy = store.path(&format!("{name}.contract_class.json"));
     fs::write(&copy, bytes)?;
     let decoded = decode(&class, &copy, &store.path(name))
