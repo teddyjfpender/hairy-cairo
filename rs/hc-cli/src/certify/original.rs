@@ -1,0 +1,149 @@
+//! Compare the CASM of a new contract class with the Sierra of the original class.
+//!
+//! The option `--original` names a class that the user trusts. The claim joins two results of the
+//! checker, so it has a check, a strength and premises of its own.
+
+use std::process::Command;
+
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
+
+use super::checks::{Check, Session, Status, ask, named};
+use super::claims::{self, Assumption};
+use super::unit::{
+    CASM, CERT, CLASS, COSTS, ORIGINAL, ORIGINAL_COSTS, ORIGINAL_SIERRA, SIERRA, SIGNATURES,
+    TARGET, Unit,
+};
+use crate::{oracle, process};
+
+pub(super) const ID: &str = "optimized-casm";
+
+/// The types of the operations of the new program. `hc-oracle` prints them.
+fn signatures(unit: &mut Unit) -> Result<()> {
+    let mut command = Command::new(oracle());
+    let output = process::output(command.arg("signatures").arg(unit.path(SIERRA)))
+        .context("cannot run hc-oracle (set HC_ORACLE)")?;
+    ensure!(
+        output.status.success() && output.stderr.is_empty(),
+        "hc-oracle gave no types of the operations ({}): {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    unit.put(SIGNATURES, output.stdout)
+}
+
+/// The checker sees functions and no selectors, so `hc` compares the lists that connect the two.
+fn same_entries(unit: &Unit) -> Result<bool> {
+    let read = |name: &str| -> Result<Value> {
+        let class: Value = serde_json::from_slice(unit.bytes(name).context("missing class")?)?;
+        Ok(class["entry_points_by_type"].clone())
+    };
+    Ok(read(ORIGINAL)? == read(CLASS)?)
+}
+
+/// Whether a statement of the new program uses this operation.
+fn uses(unit: &Unit, generic: &str) -> bool {
+    let program = &unit.program;
+    let ids: Vec<_> =
+        program.libfuncs.iter().filter(|f| f.long.generic == generic).map(|f| f.id).collect();
+    program.statements.iter().any(|statement| {
+        matches!(statement, hc_sierra::Statement::Invoke(call) if ids.contains(&call.libfunc))
+    })
+}
+
+/// Runs after `sierra-casm-complete` accepted the same files.
+pub(super) fn check(session: &mut Session<'_>) -> Check {
+    let check = Check::new(ID, claims::OPTIMIZED.claims);
+    if let Some((status, why)) = session.checker.missing(ID) {
+        return check.says(status, why);
+    }
+    match same_entries(session.unit) {
+        Ok(true) => {}
+        Ok(false) => {
+            return check.says(
+                Status::Refused,
+                "the entry points of the two classes differ: a selector, its kind or its function",
+            );
+        }
+        Err(e) => return check.says(Status::Failed, format!("{e:#}")),
+    }
+    if let Err(e) = signatures(session.unit) {
+        return check.says(Status::Failed, format!("{e:#}"));
+    }
+    let unit = &*session.unit;
+    let mut command = session.checker.run(ID);
+    for name in [ORIGINAL_SIERRA, SIERRA, CASM, CERT, ORIGINAL_COSTS, COSTS, SIGNATURES] {
+        command.arg(unit.path(name));
+    }
+    let answer = ask(command.arg("--json"));
+    check.judge(unit, answer, |verdict| {
+        let types = verdict["types"].as_object().context("the receipt has no list of types")?;
+        ensure!(
+            types.values().all(|n| n.as_u64().is_some_and(|n| n > 0)),
+            "the receipt has a wrong number of open types"
+        );
+        ensure!(verdict["range_segment"].is_boolean(), "the receipt does not say how ranges hold");
+        let budgets = unit.budgets.as_ref().context("missing entry points")?;
+        let entries: Vec<_> = unit
+            .program
+            .functions
+            .iter()
+            .filter(|f| budgets.contains_key(&f.entry))
+            .map(|f| f.id.0)
+            .collect();
+        let fields = json!({
+            "format": "hc-check/optimized-casm/v1", "upstream": TARGET.upstream(),
+            "production": false, "semantics": "CASM against value-level Sierra",
+            "claim": "the CASM does what the original Sierra does and never costs more, up to \
+                      where the original runs out of gas",
+            "until": "the original program runs out of gas", "builtin_use": "not compared",
+            "entries": entries, "types": types,
+            "range_segment": verdict["range_segment"],
+            "curve": uses(unit, "ec_state_add_mul"), "squashes": uses(unit, "felt252_dict_squash"),
+            "original_sierra_sha256": unit.digest(ORIGINAL_SIERRA),
+            "original_costs_sha256": unit.digest(ORIGINAL_COSTS),
+            "sierra_sha256": unit.digest(SIERRA), "costs_sha256": unit.digest(COSTS),
+            "casm_sha256": unit.digest(CASM), "certificate_sha256": unit.digest(CERT),
+            "signatures_sha256": unit.digest(SIGNATURES),
+        });
+        Ok((claims::OPTIMIZED, named(verdict, &["theorem", "premises"], fields)?))
+    })
+}
+
+/// Open types by operation, the most frequent first. The receipt lists all of them. It knows no functions, so
+/// the report cannot say which entry point reaches them.
+fn open_types(receipt: &Value) -> Option<String> {
+    const SHOWN: usize = 6;
+    let types = receipt["types"].as_object()?;
+    let mut rows: Vec<_> = types.iter().filter_map(|(name, n)| Some((n.as_u64()?, name))).collect();
+    rows.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    let total: u64 = rows.iter().map(|(n, _)| n).sum();
+    let shown: Vec<_> = rows.iter().take(SHOWN).map(|(n, name)| format!("{name} {n}x")).collect();
+    let more = match rows.len().saturating_sub(SHOWN) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    (total > 0)
+        .then(|| format!(" Number of these statements here: {total} ({}{more}).", shown.join(", ")))
+}
+
+/// The premises of this claim only. Each one has a reason in the receipt, or always holds a place.
+pub(super) fn premises(receipt: &Value) -> Vec<Assumption> {
+    let open = open_types(receipt);
+    [
+        ("same_network", true),
+        ("typed_caller", true),
+        ("operation_types", true),
+        ("open_types", open.is_some()),
+        ("range_bounds", receipt["range_segment"] != true),
+        ("curve_points", receipt["curve"] == true),
+        ("dictionary_refund", receipt["squashes"] == true),
+    ]
+    .into_iter()
+    .filter(|(_, needed)| *needed)
+    .map(|(name, _)| {
+        let more = open.as_deref().filter(|_| name == "open_types");
+        claims::special(name, more.unwrap_or_default())
+    })
+    .collect()
+}

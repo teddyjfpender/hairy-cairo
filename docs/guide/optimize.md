@@ -200,28 +200,34 @@ hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contrac
 The command fails and names the difference if the class has another program than the bundle, or another ABI, another entry
 point or another function behind a selector than the original. With `--json` this is the field `class`.
 
-Three commands look at three different things, and none replaces another:
+Four commands look at four different things, and none replaces another:
 
 | Command | What it answers | What it does not know |
 | --- | --- | --- |
 | `hc verify cheaper --against OLD --contract --class NEW` | Is `NEW` the old class with the verified, never dearer program? | The CASM |
 | `hc certify NEW` | Does the CASM follow the Sierra of `NEW`? | The old contract. **It also accepts a class with other behaviour.** |
+| `hc certify NEW --original OLD` | Does the CASM of `NEW` do what the Sierra of `OLD` does, for no more gas? | What happens after `OLD` has run out of gas. The use of builtins and the ABI. |
 | [`hc same OLD NEW`](../same.md) | Does each entry point behave as before? It needs nothing from the optimizer. | Gas, and entry points that it cannot decide |
 
 ```sh
-hc certify cheaper.contract_class.json | grep -e CERTIFIED -e Claims
+hc certify cheaper.contract_class.json --original target/dev/vault_Vault.contract_class.json \
+  | grep -e CERTIFIED -e Claims
 hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json | grep external
 ```
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm, finished-calls-listed
+  Claims: sierra-to-casm, finished-calls-listed, optimized-to-original
   not decided    -         external    share
   same           proved    external    deposit
 ```
 
 `share` is not decided, because `hc same` cannot prove the change that the optimizer made to its arithmetic. For this entry
-point you have only the evidence that `hc verify` prints.
+point you have the evidence that `hc verify` prints, and the claim `optimized-to-original`.
+
+The claim `sierra-to-casm` is about the new class alone. `optimized-to-original` compares its CASM with the Sierra of
+the class that you built, in one theorem. Its meaning is the promise [below](#what-the-promise-says), for the code
+that the network runs. `hc verify` compares only the two Sierra programs. It also checks each step of the optimizer.
 
 If your package has tests with Starknet Foundry, run them with the new class. This is the only number here that is
 measured and not a limit or an estimate:
@@ -287,8 +293,8 @@ Other limits:
 
 * The new class has another class hash. For the network it is another contract, with other limits for the gas
   that a call needs.
-* The promise is about the meaning of the Sierra. The step from there to CASM is a separate proof, and no theorem
-  connects the two yet.
+* `hc verify` gives the promise for the meaning of the Sierra. For the CASM, use `hc certify` with `--original`. That
+  claim has [more assumptions](../assumptions.md#original).
 * The option `--allow-dearer` turns the comparison off. Then there is no such promise.
 * It takes the prices of the official compiler as given.
 * It assumes that a contract that you call with more gas answers the same and gives the extra gas back. A

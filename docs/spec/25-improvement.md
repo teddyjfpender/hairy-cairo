@@ -50,8 +50,9 @@ The subject is the meaning of Sierra on values, in `Improve/Values.lean` and
 
 1. from this meaning to the Sierra that a class carries, whose names `Improve/Read.lean` interprets
    and whose type rules this checker does not check;
-2. from Sierra to CASM. The lowering proofs of this repository cover their own claims, and nothing
-   connects them with this theorem yet.
+2. from Sierra to CASM. The lowering proofs of this repository cover their own claims. [Section
+   25.6](#256-from-the-casm-of-the-new-program-to-the-old-one) joins the two, under premises about
+   the run. No receipt uses it yet.
 
 The price of each gas statement comes from the solver in `Gas/Solve.lean`, with local costs from
 the table of `hc-oracle gas-costs`. The entry points are the functions in the price file. The
@@ -225,3 +226,243 @@ returns the counter last, and no selector addresses it. A test on a class must a
 stays below the bytecode limit of the network, since the pass adds code. The
 [Starknet documentation](https://docs.starknet.io/learn/cheatsheets/chain-info) gave 81,920 felts of
 bytecode and 4,089,446 bytes of Sierra class on 23 December 2026, for version 0.14.4.
+
+## 25.6 From the CASM of the new program to the old one
+
+The network runs CASM. The theorem that a user wants is therefore: the CASM of the new contract does
+what the old Sierra program does, and never costs more, up to where the old program runs out of gas.
+`HairyCairoChecker.Improve.Joined` (`checker/HairyCairoChecker/Improve/Join.lean`) states it, and `joined`
+(`Improve/JoinRun.lean`) proves it. `JoinedTyped` (`Improve/JoinTyped.lean`) also says that the run never applies
+an operation to operands outside its precondition. It needs a premise about types only for the few
+operations without a rule ([Types](#types)). `joined_typed` proves that one.
+
+There are two meanings of Sierra to join. In the raw one, which the CASM theorems use, a value is a
+list of cells, arrays are pointers into the memory of the run, and gas is a number in a variable. In
+the other, which section 25.2 describes, a value is its contents and gas is a number beside the
+program. `Improve/Cells.lean` reads the cells of a type as contents (`Shape.read`).
+
+### Comparison
+
+*Same* means equal by definition, *lemma* that both agree and a proof has to show it, and *premise* that
+they differ, or can differ, unless something about the run is assumed.
+
+| | Raw Sierra | Values | |
+| --- | --- | --- | --- |
+| Statements, jumps, calls | `Matching.listing` | `Matching.listing` | same |
+| Operation that the comparison does not interpret: most operations on arrays, boxes and dictionaries, other integers | its relation | any relation | same: the statement takes the raw relation in the memory of the run (`Join.others`) |
+| Moves, copies, constants, structs | cells stay | contents stay | lemma |
+| Enums | a selector and padding; above two variants the selector is a jump offset | the index of the variant | lemma: `ok` checks that the selectors can be told apart |
+| Sums, differences, divisions, comparisons | relation on field elements | function on numbers | lemma; the raw precondition gives the bounds |
+| Functions of the operands (`functions` in `Improve/Read.lean`): casts, tests, truth values, wide products, `array_len`, `array_get` | relation on cells | the branch and results that the implementation gives (`Join.outcome`) | lemma; the pointers of an array are part of its contents |
+| `u256_safe_divmod` | quotient and remainder, with an unchecked product | the same, as a claim | lemma |
+| `u128_guarantee_mul` | any two cells and a guarantee of four | any two numbers and a claim | lemma |
+| `u128_mul_guarantee_verify` | the product is right | the claim is true | lemma |
+| `u256` taken apart, `u128_is_zero`, `u256_is_zero`, `bitwise` | go on with a limb of `2^128` or more | stuck | premise `typed` in `Joined`, lemma in `JoinedTyped` |
+| Bitwise, Pedersen and Poseidon results | cells of a builtin segment | function of the operands | premise `builtins` |
+| Builtin cursors | a cell that moves | not visible | same requests; the *use* of builtins is not compared, only its price in gas |
+| `withdraw_gas`, `redeposit_gas` | adds to a cell, in the field | adds to the wallet, in the integers | lemma: one live counter, equal to the wallet (`Join.types`), and amounts too small to wrap (`Join.priced`) |
+| Builtin prices | read from the table of the runner | variables | premise `costs`; then the variables are the cells of that table |
+| Failed withdrawal | second branch, counter unchanged | second branch, wallet unchanged | lemma |
+| Gas of `felt252_dict_squash` | follows from the log in memory | depends on the operands | premise `refunds` |
+| System calls | a record in memory | question and answer of a host that sees the history | premise `host`: the records hold the answers of one host |
+| Panics | an ordinary result | an ordinary result, which `decode` can name | same |
+| Out of gas | not a state: a failed withdrawal, then the panic of the program | the same, with a mark | same; the claim about cost ends at the mark of the *old* program |
+| Runs that do not finish | no claim | no run | not joined |
+| An operation outside its precondition | no claim (`IllTyped`) | no run | stays in `Joined`; excluded in `JoinedTyped` |
+| Existence of runs | no claim | a reference prover | not joined: `Joined` is about accepted runs |
+
+The comparison refuses programs that read the counter (`get_unspent_gas` and the others of section 25.2).
+
+### The statement
+
+`Joined` says: let `improves` accept a pair, `Join.ok` accept its declarations, and the CASM checker accept
+the new program with a complete certificate. Take any accepted
+run of the CASM, from an entry point to its return, on arguments of the declared types. Then either
+
+- some operation of the raw run got operands outside its precondition (`IllTyped`), or
+- the run has a list `L` of raw invocations, and under the premises below the *old* program has a run with
+  the same requests, answers and results, which never has more gas left than the CASM has, up to where the
+  old program lacks gas (`Upto`).
+
+The gas of the CASM is the number in its own gas counter: at each system call, and in the results.
+
+What a user has to supply, besides loaded code and total memory that is indexed by field elements:
+
+| Premise | Says | In the trust base |
+| --- | --- | --- |
+| `Ranged` | range-checked cells are below `2^128`. Either from the contracts `RcAir` and `RcTail`, if the check of the range-check segment passes, or for each statement of the run | `air.range_check`, `starknet_os.program_tail`; the second form as in `V1.check_sound` |
+| `Honest.typed` | each result is a value of its type. We expect that only cells from memory or from the host can violate it, and have not proved that | new |
+| `Honest.builtins` | records of the other builtins are right | `air.*` |
+| `Honest.costs` | the price table has small numbers | `runtime.builtin_costs` |
+| `Honest.refunds` | equal operands of a squash give equal refunds | the same assumption as in section 25.2 |
+| `Honest.host` | the records of the system calls are the answers of one host | `starknet_os.syscall_io`, `starknet_os.syscall_gas` |
+| `Lossless` | a called contract returns extra gas | as in section 25.2 |
+
+The conclusion speaks of the rows and prices of the old program in the pair. `Pair.read` takes them from
+its Sierra.
+
+### Types
+
+`Joined` assumes `Honest.typed` for every result and allows an ill-typed run. `JoinedTyped` has neither. It
+concludes that the run has a list of raw invocations, each of which the CASM run performs, and that the old
+program has the run described above. It rests on four parts:
+
+- `Ty.Good` (`Improve/Types.lean` in the specification) says when cells are a value of a declared type, together
+  with everything that their pointers lead to: the elements of an array, the content of a box. Memory never changes,
+  so such a value stays one.
+- `Infer.infer` (`checker/HairyCairoChecker/Improve/Infer.lean`) computes types of the results of an operation from
+  the types of its operands, and `Infer.ready` decides whether the types of the operands imply the
+  precondition. Both are proved against the raw relations of Sierra (`infer_sound`, `ready_sound`).
+- `Join.banked` (`Improve/Account.lean`) bounds the gas counter. A refund adds to it, but returns only what the
+  program withdrew before or had at the start. The check gives each statement an amount that covers the refunds after it,
+  up to the next withdrawals. The counter and the amount together never grow, so the counter stays below `2^128`
+  if the caller gives less than `2^127`.
+- `V1.check_sound_performed` (`SierraCasm/Performed.lean`) says where the CASM run performs each
+  invocation. So every premise below is about the CASM run, also in the proof that no operation
+  breaks its precondition.
+
+These premises take the place of `Honest.typed`, `Honest.builtins` and `Honest.costs`:
+
+| Premise | Says | In the trust base |
+| --- | --- | --- |
+| `Ty.Goods` for the arguments | the arguments are values of their types with what their pointers lead to. For numbers and for arrays of field elements this is no more than `Joined` asks (`goods_of_fit`) | caller |
+| gas at the start | the caller gives less than `2^127` | caller |
+| `Supplied.results` | a result that no rule covers is a value of its type | new, for the operations listed under Measurement |
+| `Supplied.operands` | an operation whose types do not imply its precondition gets operands that satisfy it | new, for the same operations |
+| `Supplied.replies` | a system call gives back at most the gas that it got | `starknet_os.syscall_gas` |
+| `Supplied.curve` | the EC builtin returns points of the curve | `air.ec_op` |
+| `Supplied.builtins`, `Supplied.costs` | as in `Honest` | `air.*`, `runtime.builtin_costs` |
+
+`Join.settled`, `Join.counted` and `Join.prepared` compute for which statements the two new premises are empty.
+If they are empty for the whole program (`Join.closed`), only the premises about system calls, builtins and prices
+remain (`supplied_of_closed`).
+The gas account does not cover a program that squashes a dictionary, since what a squash returns depends on the
+run. In such a program the counter after each refund, squash and system call belongs to `Supplied.results`.
+
+`Join.ok` is a computation on the new program. It finds the type of each live variable, requires at most
+one gas counter among them, and compares each interpreted operation with its raw relation, its types
+and its amounts. The table of signatures comes from `hc-oracle signatures` and is not trusted for these
+operations. For the others it says how the claim reads their cells.
+
+### The proof
+
+`joined` in `Improve/JoinRun.lean` proves `Joined`, with the standard axioms of Lean only. It has three parts.
+
+- `Improve/JoinCases.lean` proves each row marked *lemma* above and the functions, one operation at a time
+  (`Join.agrees_pure`, `Join.agrees_withdraw`, `Join.agrees_refund`, `Join.agrees_function`).
+- `Join.lifts` is the induction over the raw run: a raw run is a run on contents, with the same marks,
+  results and gas. Along the run each live variable has its type, the other machine holds its reading, the
+  live counter is the wallet, and each pointer to prices is the one of the runner.
+- `joined_of_lifts` puts `V1.check_sound_recorded` before it and `improves_sound` behind it.
+
+`joined_typed` puts an induction over the CASM run before `Join.lifts`: each live variable holds a value of its type
+(`Ty.Good`), and the counter stays within the account. It proves the premise `Honest.typed` of
+`Join.lifts` and excludes `IllTyped`.
+
+The proof led to two corrections of `Join.ok`. `withdraw_gas_all` reads its prices through a pointer, so an
+entry point must not take such a pointer as an argument (`Join.entrance`). And the compared rows must be those
+of the Sierra program that the CASM checker accepted.
+
+Still open:
+
+- types of the operations without a rule: dictionaries, Blake, the evaluation of circuits and some others.
+  The length of an array stays a premise, because only the size of memory bounds it, and so does the data that a
+  system call returns behind a box;
+- the gas counter of programs that squash dictionaries;
+- the use of builtins, about which the theorem says nothing;
+- runs that the reference prover can make: `Joined` starts from an accepted run and does not give one;
+- the check of the range-check segment, which refuses some `enum_match` (see the measurement).
+
+### The receipt
+
+`hc-check optimized-casm ORIGINAL SIERRA CASM CERT ORIGINAL-COSTS COSTS SIGNATURES --json` runs every check that
+`joined_typed` asks for on one pair of programs (`Improve/Optimized.lean`). `Optimized.Valid` says what an accepted pair
+has passed, and `Optimized.Valid.sound` derives the conclusion of `JoinedTyped` for it (`Join.Replaces`). Three
+checks tie the pair to the files: the compared rows are those of the original program, an entry point is the same
+function on both sides, and the two cost tables give every operation of the original the same price. The last one
+is not part of the theorem. It refuses a table that makes only one side dearer.
+
+The receipt has the digest of each of the seven files. Its field `until` says that the claim ends where the original
+runs out of gas. `types` counts the statements for which `Supplied.results` or `Supplied.operands` says something, by
+operation. No theorem covers this count, which is a guide to the premises. `range_segment` says which form of `Ranged`
+is needed, `curve` and `squashes` whether `Supplied.curve` and `Hosted.refunds` are about this program, and `builtin_use` that
+the use of builtins is not compared.
+
+`hc certify NEW --original OLD` makes the claim `optimized-to-original` from it. The receipt knows functions and no
+selectors, so `hc` compares the entry points of the two classes itself, and it builds the expected receipt from the files.
+`tools/test_certify.py` tries another original, another new program, exchanged entry points, changed prices, and
+receipts of other pairs.
+
+### Tests
+
+`tools/check_join.py` looks for counterexamples. It runs the corpus in the Cairo VM, reads each raw
+invocation off the certified references, and lets the machine of the comparison compute along. All 95
+programs that `ok` accepts agree at each of 137,244 invocations, with 3,895 withdrawals; the other five read
+the gas counter or use the cheatcode. Each interpreted operation occurs in some run. The test also changes a
+result, a price, an operation, a type, a row, the number of counters, the table of prices or the amount of the
+refunds, and notices 776 such changes. It lets one pass that has no effect on its run. For the 27 system
+calls it writes records of its own, with both outcomes. The first version of the statement also required that
+appends have no offset (`fixedAppends`). Two example contracts fail this, and memory that is indexed by field
+elements makes it unnecessary.
+
+The same runs test the premises of `JoinedTyped`. Every result is a value of its declared type, with what its
+pointers lead to, and no system call gives back more gas than it got. For 778 results of these runs the type is a
+premise; the theorem gives the others. The gas account accepts each program that squashes no dictionary.
+
+### Measurement
+
+For the 12 recorded public classes and the 17 example classes, each optimized by `hc optimize --contract`, we
+checked the premises that do not depend on a run. All 29 pass: `improves` accepts the pair, `Join.ok` accepts
+every statement, and the CASM checker accepts the new program with a complete certificate. The check of the
+range-check segment passes for 22. In three of the other seven we looked for the cause: the check does not follow
+the code of some `enum_match`. Those seven need the second form of `Ranged`.
+
+The other columns count statements of the new program and say which premises about a run a class needs:
+`Honest.builtins` for the listed records, `Honest.host` for system calls, `Honest.refunds` for squashes, and
+`Honest.typed` and `Honest.costs` for all. Calls, jumps and returns are in the total only. No premise about a
+run was checked for these classes.
+
+The column Types is about `JoinedTyped`. It counts the statements for which `Supplied.results` or
+`Supplied.operands` says something. These are 952 of the 297,726 statements that apply an operation, and 493 of
+265,226 in the public classes. Four classes have none. All 29 have types that the theorem can read
+(`Join.typable`), and the gas account covers all but `libfuncs_coverage` and `test_contract`, which squash
+dictionaries. The operations are:
+
+| Operation | Public classes | Examples | Premise |
+| --- | --- | --- | --- |
+| `get_execution_info_v3_syscall` | 253 | 41 | what the returned box points to |
+| `array_len` | 240 | 12 | the length is below `2^32` |
+| `redeposit_gas` in a program that squashes | 0 | 327 | the counter |
+| others, most of them in `libfuncs_coverage` | 0 | 79 | see `tools/check_join.py --measure` |
+
+| Class | Entry points | Statements | Interpreted | Uninterpreted | Gas | System calls | Squashes | Types | Builtin records | Segment |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| death-mountain-renderer | 20 | 10,944 | 8,144 | 434 | 418 | 45 | 0 | 16 | pedersen, poseidon | yes |
+| ekubo | 38 | 38,159 | 29,768 | 696 | 1,179 | 142 | 0 | 26 | bitwise, pedersen | yes |
+| golden-token | 38 | 23,967 | 17,420 | 1,995 | 706 | 127 | 0 | 37 | bitwise, pedersen, poseidon | yes |
+| number-guess | 40 | 30,054 | 23,763 | 983 | 786 | 141 | 0 | 103 | pedersen, poseidon | yes |
+| openzeppelin | 19 | 6,091 | 4,533 | 186 | 207 | 40 | 0 | 11 | pedersen, poseidon | yes |
+| openzeppelin-account | 15 | 4,877 | 3,625 | 210 | 149 | 31 | 0 | 22 | ec op, pedersen, poseidon | yes |
+| openzeppelin-erc721 | 27 | 9,651 | 7,200 | 319 | 309 | 60 | 0 | 22 | pedersen, poseidon | yes |
+| openzeppelin-multisig | 22 | 7,910 | 5,998 | 248 | 204 | 66 | 0 | 22 | pedersen | yes |
+| prediction-market-clob | 67 | 51,207 | 41,135 | 1,092 | 1,297 | 271 | 0 | 60 | bitwise, pedersen, poseidon | yes |
+| prediction-market-controller | 14 | 24,158 | 18,349 | 782 | 821 | 90 | 0 | 68 | bitwise | yes |
+| vesu | 53 | 58,324 | 46,091 | 1,928 | 2,059 | 177 | 0 | 55 | bitwise, pedersen, poseidon | yes |
+| vesu-v2 | 53 | 48,720 | 37,851 | 1,213 | 1,759 | 179 | 0 | 51 | bitwise, pedersen | yes |
+| account | 5 | 1,226 | 832 | 84 | 30 | 6 | 0 | 7 | ec op | yes |
+| circuit_contract | 1 | 225 | 144 | 30 | 2 | 0 | 0 | 2 | add mod, mul mod, range check96 | yes |
+| erc20 | 12 | 3,228 | 2,353 | 154 | 121 | 28 | 0 | 5 | pedersen | yes |
+| hello_starknet | 2 | 260 | 178 | 10 | 7 | 3 | 0 | 0 | - | yes |
+| libfuncs_coverage | 1 | 12,727 | 8,766 | 919 | 311 | 33 | 3 | 372 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | no |
+| max_entrypoint | 1 | 848 | 616 | 79 | 7 | 0 | 0 | 6 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
+| minimal_contract | 1 | 52 | 32 | 4 | 2 | 0 | 0 | 0 | - | yes |
+| mintable | 16 | 4,407 | 3,214 | 220 | 156 | 40 | 0 | 7 | pedersen | no |
+| multi_component | 17 | 4,855 | 3,524 | 268 | 168 | 46 | 0 | 8 | pedersen | no |
+| new_syntax_test_contract | 4 | 831 | 578 | 43 | 27 | 11 | 0 | 0 | - | no |
+| ownable_erc20 | 14 | 3,587 | 2,602 | 174 | 130 | 33 | 0 | 6 | pedersen | no |
+| proxy | 4 | 309 | 213 | 6 | 10 | 7 | 0 | 0 | - | yes |
+| test_contract | 9 | 888 | 580 | 69 | 37 | 5 | 1 | 35 | - | yes |
+| token_bridge | 7 | 1,891 | 1,344 | 122 | 58 | 21 | 0 | 3 | - | no |
+| upgradable_counter | 5 | 1,023 | 713 | 64 | 30 | 14 | 0 | 1 | - | no |
+| with_erc20 | 12 | 3,243 | 2,362 | 160 | 121 | 28 | 0 | 5 | pedersen | yes |
+| with_ownable | 5 | 699 | 491 | 26 | 20 | 10 | 0 | 2 | - | yes |

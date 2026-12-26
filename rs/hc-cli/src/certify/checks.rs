@@ -13,9 +13,12 @@ use super::adapters;
 use super::calls;
 use super::claims::{self, Claim, Grant};
 use super::names;
+use super::original;
 use super::place::{Place, numbers};
 use super::premises::Premises;
-use super::unit::{CASM, CERT, CLASS, COSTS, GAS, LIR, LIR_CERT, SIERRA, SOURCE, TARGET, Unit};
+use super::unit::{
+    CASM, CERT, CLASS, COSTS, GAS, LIR, LIR_CERT, ORIGINAL, SIERRA, SOURCE, TARGET, Unit,
+};
 use crate::{canonical, checked, lir, process, tool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,6 +259,9 @@ impl Session<'_> {
             rows.push(calls::check(self));
             if !self.unit.entries.is_empty() {
                 rows.push(adapters::contract_class(self.unit));
+            }
+            if self.unit.bytes(ORIGINAL).is_some() {
+                rows.push(original::check(self));
             }
             return rows;
         }

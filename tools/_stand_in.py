@@ -28,7 +28,7 @@ def stand_in(plan_file: str, args: list[str]) -> int:
     if mode == "usage":
         # A checker of another version, without the commands that read any source.
         real = subprocess.run([plan["real"]], capture_output=True, text=True)
-        print(re.sub(r"hc-check source-(names|sierra|casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
+        print(re.sub(r"hc-check (source-(names|sierra|casm)|optimized-casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
         return 2
     if mode.startswith("status "):
         # The honest files with another exit code.
@@ -68,6 +68,10 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         folder = Path(mode.split(" ", 2)[2])
         names = mode.split(" ", 2)[1].split(",")
         args = [str(folder / Path(a).name) if Path(a).name in names else a for a in args]
+    if mode.startswith("argument "):
+        # An honest answer about another file.
+        place, file = mode.removeprefix("argument ").split(" ", 1)
+        args[int(place)] = file
     real = subprocess.run([plan["real"], *args], capture_output=True)
     output = real.stdout
     if mode.startswith("file "):
@@ -91,7 +95,7 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         else:
             value[key] = altered(value[key])
         target.write_text(json.dumps(value, separators=(",", ":")))
-    elif mode.startswith(("other ", "keep ", "swap ")):
+    elif mode.startswith(("other ", "keep ", "swap ", "argument ")):
         pass
     elif mode.startswith("set "):
         # Put values into the answer. A path to nowhere is an error of the test.

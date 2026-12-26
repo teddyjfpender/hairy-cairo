@@ -11,6 +11,7 @@ use super::calls;
 use super::checks::{Check, Status};
 use super::claims::{self, Claim};
 use super::names;
+use super::original;
 use super::place::Place;
 use super::unit::{CLASS, Refusal, TARGET, Unit};
 use crate::fresh;
@@ -69,7 +70,7 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
             let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
             let premises = match check.receipt.as_ref().filter(|_| check.id == adapters::CLASS_ID) {
                 Some(receipt) => json!(adapters::premise_names(receipt)),
-                None => json!(special(check)),
+                None => json!(special(check).into_iter().map(|a| a.name).collect::<Vec<_>>()),
             };
             json!({
                 "premises": premises, "entry_points": calls::covered(unit, check), "functions": source.map(|(functions, _)| functions),
@@ -85,13 +86,17 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
 }
 
 /// The premises that belong to the claim of this check and not to the others.
-fn special(check: &Check) -> Vec<&'static str> {
+fn special(check: &Check) -> Vec<claims::Assumption> {
+    if check.id == original::ID {
+        return check.receipt.as_ref().map(original::premises).unwrap_or_default();
+    }
     let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
     let storage = check.grant.is_some_and(|g| g.claims.contains(&Claim::StorageSafe));
     [(room, claims::HEADROOM), (storage, claims::STORAGE_GAS)]
         .into_iter()
         .filter_map(|(needed, name)| needed.then_some(name))
         .chain(calls::premises(check))
+        .map(|name| claims::special(name, ""))
         .collect()
 }
 
@@ -104,11 +109,10 @@ fn assumed(unit: &Unit, checks: &[Check], entries: &mut [Value]) -> Vec<Value> {
     let Some(base) = receipt("sierra-casm-complete") else { return Vec::new() };
     let mut rows =
         claims::assumptions(&base["proof_scopes"], unit.metered, unit.bytes(CLASS).is_some());
-    let mut own: Vec<_> =
-        checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special).collect();
+    // Two checks can share a premise.
     let mut seen = std::collections::BTreeSet::new();
-    own.retain(|name| seen.insert(*name));
-    rows.extend(own.into_iter().map(claims::special));
+    let own = checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special);
+    rows.extend(own.filter(|a| seen.insert(a.name.clone())));
     let mut rows: Vec<Value> = rows.iter().map(claims::Assumption::json).collect();
     if let Some(premises) = &unit.premises {
         premises.add(unit, &mut rows, entries);
@@ -541,6 +545,37 @@ fn range(report: &Value) -> String {
     format!("Cairo source to CASM ({})", strengths.join("; "))
 }
 
+/// What was checked: the files, the versions that they name and their hashes.
+fn identified(out: &mut String, report: &Value) {
+    let input = &report["input"];
+    let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
+    if let Some(original) = input["original"].as_str() {
+        let _ = write!(out, "\n  Original: {}", clean(original));
+    }
+    let cairo = TARGET.version();
+    if let Some(versions) = input["versions"].as_object() {
+        let [sierra, compiler] =
+            ["sierra", "compiler"].map(|key| versions[key].as_str().unwrap_or_default());
+        let text = format!(
+            "the class names Sierra {sierra} and compiler {compiler}. The checks use the rules of \
+             Cairo {cairo}."
+        );
+        out.push('\n');
+        paragraph(out, "  Versions: ", 4, &text);
+    } else {
+        let _ = writeln!(out, ", Cairo {cairo}");
+    }
+    let identity = &input["identity"];
+    if identity.is_object() {
+        let hash = identity["class_hash"].as_str().unwrap_or("not known without an ABI");
+        let _ = writeln!(out, "  Class hash: {}", clean(hash));
+        let _ = writeln!(out, "  File sha256: {}", clean(string(identity, "file_sha256")));
+        for unit in list(report, "units") {
+            compiled(out, &unit["compiled_class_hash"]);
+        }
+    }
+}
+
 pub(super) fn text(report: &Value) -> String {
     let mut out = String::new();
     let names = |key: &str| {
@@ -593,29 +628,7 @@ pub(super) fn text(report: &Value) -> String {
     for note in list(report, "notes") {
         paragraph(&mut out, "  Note: ", 4, note.as_str().unwrap_or_default());
     }
-    let _ = write!(out, "  Input: {} ({})", clean(string(input, "path")), string(input, "kind"));
-    let cairo = TARGET.version();
-    if let Some(versions) = input["versions"].as_object() {
-        let [sierra, compiler] =
-            ["sierra", "compiler"].map(|key| versions[key].as_str().unwrap_or_default());
-        let text = format!(
-            "the class names Sierra {sierra} and compiler {compiler}. The checks use the rules of \
-             Cairo {cairo}."
-        );
-        out.push('\n');
-        paragraph(&mut out, "  Versions: ", 4, &text);
-    } else {
-        let _ = writeln!(out, ", Cairo {cairo}");
-    }
-    let identity = &input["identity"];
-    if identity.is_object() {
-        let hash = identity["class_hash"].as_str().unwrap_or("not known without an ABI");
-        let _ = writeln!(out, "  Class hash: {}", clean(hash));
-        let _ = writeln!(out, "  File sha256: {}", clean(string(identity, "file_sha256")));
-        for unit in list(report, "units") {
-            compiled(&mut out, &unit["compiled_class_hash"]);
-        }
-    }
+    identified(&mut out, report);
     if report["frontend"] == "upstream" {
         let text = "official Cairo 2.22.0, in hc-oracle. It is not checked.";
         paragraph(&mut out, "  Front end: ", 4, text);

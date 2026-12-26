@@ -33,6 +33,10 @@ pub(super) const COSTS: &str = "costs.json";
 pub(super) const LIR: &str = "lir.json";
 pub(super) const LIR_CERT: &str = "lir-cert.json";
 pub(super) const CLASS: &str = "input.contract_class.json";
+pub(super) const ORIGINAL: &str = "original.contract_class.json";
+pub(super) const ORIGINAL_SIERRA: &str = "original.sierra.json";
+pub(super) const ORIGINAL_COSTS: &str = "original.costs.json";
+pub(super) const SIGNATURES: &str = "signatures.json";
 pub(super) const ENTRIES: &str = "class-entries.json";
 
 /// Why a program was not compiled.
@@ -169,22 +173,40 @@ impl Unit {
         if self.files.contains_key(COSTS) {
             return Ok(());
         }
+        self.price(SIERRA, COSTS, self.budgets.clone().as_ref())
+    }
+
+    fn price(
+        &mut self,
+        sierra: &str,
+        costs: &'static str,
+        budgets: Option<&BTreeMap<usize, i64>>,
+    ) -> Result<()> {
         let mut command = Command::new(oracle());
-        command.arg("gas-costs").arg(self.path(SIERRA)).arg("-o").arg(self.path(COSTS));
-        if let Some(budgets) = &self.budgets {
+        command.arg("gas-costs").arg(self.path(sierra)).arg("-o").arg(self.path(costs));
+        if let Some(budgets) = budgets {
             let file = self.path("budgets.json");
             fs::write(&file, serde_json::to_vec(budgets)?)?;
             command.arg("--entry-costs").arg(file);
         }
         tool(&mut command, "hc-oracle (set HC_ORACLE)")?;
-        let bytes = fs::read(self.path(COSTS)).context("hc-oracle wrote no gas costs")?;
+        let bytes = fs::read(self.path(costs)).context("hc-oracle wrote no gas costs")?;
         let table: Value = serde_json::from_slice(&bytes).context("invalid gas costs")?;
         ensure!(
-            table["upstream"] == TARGET.upstream() && table["sierra_sha256"] == self.digest(SIERRA),
+            table["upstream"] == TARGET.upstream() && table["sierra_sha256"] == self.digest(sierra),
             "the gas costs from hc-oracle belong to another program or Cairo version"
         );
-        self.files.insert(COSTS, bytes);
+        self.files.insert(costs, bytes);
         Ok(())
+    }
+
+    /// Stage the class to compare with. Its Sierra needs a price table, but no CASM.
+    pub(super) fn original(&mut self, bytes: Vec<u8>, class: &Value) -> Result<()> {
+        let folder = self.path("original");
+        self.put(ORIGINAL, bytes)?;
+        let Decoded { sierra, prices, .. } = decode(class, &self.path(ORIGINAL), &folder)?;
+        self.put(ORIGINAL_SIERRA, serde_json::to_vec(&sierra).context("encoding Sierra")?)?;
+        self.price(ORIGINAL_SIERRA, ORIGINAL_COSTS, Some(&prices))
     }
 
     /// Give each entry point the offset that its function has in the CASM, and stage the tables of both

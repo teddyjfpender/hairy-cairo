@@ -10,6 +10,7 @@ mod claims;
 mod compiled;
 mod front;
 mod names;
+mod original;
 mod place;
 mod premises;
 mod program;
@@ -61,6 +62,10 @@ pub(crate) struct Options {
     /// Fail with exit code 1 when a claim is not reached. Repeat it, or separate names by commas.
     #[arg(long, value_enum, value_delimiter = ',', value_name = "CLAIM")]
     require: Vec<Claim>,
+    /// Also compare the CASM of a contract class with the Sierra of this class, from before it was
+    /// optimized. This asks for the claim optimized-to-original.
+    #[arg(long, value_name = "FILE")]
+    original: Option<PathBuf>,
     /// Refuse a program whose proof uses an assumption named `external_*`.
     #[arg(long)]
     reject_external: bool,
@@ -172,6 +177,43 @@ impl Input {
     }
 }
 
+/// What to do if a file is no contract class.
+const CLASS_FILE: &str = "give the *.contract_class.json that Scarb writes into target/dev";
+
+impl Options {
+    /// The claims that this run must reach.
+    fn required(&self) -> Vec<Claim> {
+        let mut claims = self.require.clone();
+        if self.original.is_some() && !claims.contains(&Claim::OptimizedToOriginal) {
+            claims.push(Claim::OptimizedToOriginal);
+        }
+        claims
+    }
+
+    /// The class to compare with, if there is one.
+    fn compared(&self, input: &Input) -> Result<Option<(Vec<u8>, Box<Value>)>> {
+        let Some(path) = &self.original else {
+            if self.require.contains(&Claim::OptimizedToOriginal) {
+                let reason = "the claim optimized-to-original compares two classes";
+                return Err(Problem::new(Code::Usage, reason, "add --original FILE").into());
+            }
+            return Ok(None);
+        };
+        if !matches!(input, Input::Class(..)) {
+            let reason =
+                format!("--original compares two classes. The input is a {}", input.kind());
+            return Err(Problem::new(Code::Usage, reason, CLASS_FILE).into());
+        }
+        match Input::read(path).context("reading the class of --original")? {
+            Input::Class(bytes, class) => Ok(Some((bytes, class))),
+            other => {
+                let reason = format!("--original needs a class, and this is a {}", other.kind());
+                Err(Problem::new(Code::Usage, reason, CLASS_FILE).into())
+            }
+        }
+    }
+}
+
 /// One program.
 enum Outcome {
     /// What the compiler refused, and whether the official front end accepts it.
@@ -262,9 +304,9 @@ fn compare(options: &Options, unit: &mut Unit, checks: &mut Vec<Check>) -> Resul
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
     edition_fits(options.edition.as_deref(), input)?;
     if options.casm.is_some() && !matches!(input, Input::Class(..)) {
-        let next = "give the *.contract_class.json that Scarb writes into target/dev";
-        return Err(Problem::new(Code::Usage, "--casm needs a contract class", next).into());
+        return Err(Problem::new(Code::Usage, "--casm needs a contract class", CLASS_FILE).into());
     }
+    let (compared, required) = (options.compared(input)?, options.required());
     let name = options.path.display().to_string();
     let front = options.frontend.unwrap_or(Front::Native);
     if let Some(dir) = &options.out {
@@ -320,8 +362,10 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
             }
             Err(Stop::Error(e)) => return Err(e),
         };
-        let mut checks =
-            Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
+        if let Some((bytes, class)) = &compared {
+            unit.original(bytes.clone(), class).context("the class of --original")?;
+        }
+        let mut checks = Session { unit: &mut unit, checker: &checker, required: &required }.run();
         if matches!(input, Input::Class(..)) {
             compare(options, &mut unit, &mut checks)?;
         }
@@ -483,7 +527,7 @@ fn summarize(options: &Options, rows: &[Outcome]) -> Summary {
             }
             Outcome::Checked(unit, checks, _) => {
                 let (one, mut why) =
-                    judge(&unit.name, checks, &options.require, options.reject_external);
+                    judge(&unit.name, checks, &options.required(), options.reject_external);
                 let reached = granted(checks);
                 if unit.official && !official_claims(&reached) {
                     why.push(format!(
@@ -684,7 +728,8 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
             }
         })
         .collect();
-    let needed = options.require.iter().filter(|claim| !claims.contains(claim));
+    let required = options.required();
+    let needed = required.iter().filter(|claim| !claims.contains(claim));
     let mut missing: Vec<&str> = needed.map(|claim| claim.name()).collect();
     if missing.is_empty() {
         missing.push(Claim::SierraToCasm.name());
@@ -727,6 +772,7 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     json!({
         "format": FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
+                  "original": options.original.as_ref().map(|path| path.display().to_string()),
                   "source_check": null},
         "code": code, "next": next,
         "frontend": matches!(kind, "cairo file" | "scarb project").then(|| front.name()),
@@ -736,7 +782,7 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
         "reasons": summary.reasons,
         "notes": notes(options, kind, summary.verdict, rows),
         "claims": claims.iter().map(|c| c.name()).collect::<Vec<_>>(),
-        "required": options.require.iter().map(|c| {
+        "required": required.iter().map(|c| {
             json!({"claim": c.name(), "reached": claims.contains(c)})
         }).collect::<Vec<_>>(),
         "reject_external": options.reject_external,
@@ -770,7 +816,8 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
 /// Write the file of `--report`.
 fn save(options: &Options, text: &str) -> Result<()> {
     if let Some(path) = &options.report {
-        let inputs = [Some(&options.path), options.casm.as_ref()].into_iter().flatten();
+        let inputs = [Some(&options.path), options.casm.as_ref(), options.original.as_ref()];
+        let inputs = inputs.into_iter().flatten();
         let inputs: Vec<_> = inputs.filter(|path| path.is_file()).cloned().collect();
         let files = vec![(path.clone(), text.into())];
         crate::output::reports(&inputs, files).context("writing the report")?;

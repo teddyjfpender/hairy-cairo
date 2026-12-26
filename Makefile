@@ -468,6 +468,7 @@ conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(s
 	$(PYTHON) bench/contracts/test_results.py
 	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_improvement.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
+	$(PYTHON) tools/check_join.py $(HC_ORACLE) --corpus $(CORPUS)
 	$(PYTHON) tools/check_versions.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/check_same.py $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_same_values.py $(HC_ORACLE) $(HC_CHECK)

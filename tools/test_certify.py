@@ -56,7 +56,7 @@ CODES = {"certified": 0, "not-certified": 1, "error": 2}
 # The claims about Sierra. The official front end allows no other one.
 BACK = {"sierra-to-casm", "typed", "typed-family", "safe-typing"}
 # Facts that only the checker knows. A checker that lies about them is outside this test.
-FREE = {"proof_scopes", "program", "search_nodes", "direct_calls", "result"}
+FREE = {"proof_scopes", "program", "search_nodes", "direct_calls", "result", "range_segment"}
 
 
 # --- the tests ------------------------------------------------------------------------------------
@@ -75,6 +75,9 @@ class Tests:
         base = {k: v for k, v in os.environ.items() if not k.startswith("HC_") or k == "HC_CORELIB"}
         return base | {"HC_HS": self.args.hs, "HC_CHECK": self.args.checker,
                        "HC_ORACLE": self.args.oracle} | changes
+
+    def tool(self, *args) -> None:
+        subprocess.run([self.args.oracle, *map(str, args)], capture_output=True, check=True)
 
     def fake(self, real: str, code: int = 0, **modes) -> str:
         """A program that behaves like `real`, except for the named commands."""
@@ -1885,6 +1888,294 @@ def mixed_calls(t: Tests, path: Path, other: Path) -> None:
         require(answer["result"] == "refused" and answer["reason"] and not answer["entries"], f"{name}: {answer}")
 
 
+OWN = "optimized-to-original"
+# The files that `hc-check optimized-casm` reads, in its order.
+COMPARED = ("original.sierra.json", "sierra.json", "casm.json", "cert.json", "original.costs.json", "costs.json",
+            "signatures.json")
+
+
+class Pair:
+    """A class, the class that hc optimize makes from it, and programs that are neither."""
+
+    def __init__(self, t: Tests, source: Path):
+        self.t, self.folder = t, t.work / "pair"
+        self.folder.mkdir()
+        self.old, inputs = source, self.folder / "inputs"
+        t.tool("class-inputs", source, "-o", inputs)
+        self.sierra, self.entries = inputs / "input.sierra.json", inputs / "input.entries.json"
+        subprocess.run([t.args.hc, "optimize", self.sierra, "--contract", "--entry-costs", self.entries, "-o",
+                        self.folder / "bundle"], env=t.tools(**({"HC_OPT": t.args.opt} if t.args.opt else {})), capture_output=True, check=True)
+        self.new = self.packed("new", self.folder / "bundle/program.sierra.json")
+
+    def packed(self, name: str, sierra: Path) -> Path:
+        out = self.folder / f"{name}.contract_class.json"
+        self.t.tool("class-repack", self.old, sierra, "--pass-gas", "--compute", "-o", out)
+        return out
+
+    def changed(self, name: str, change) -> Path:
+        value = json.loads(self.sierra.read_text())
+        change(value)
+        path = self.folder / f"{name}.sierra.json"
+        path.write_text(json.dumps(value))
+        return path
+
+
+def swap_functions(value) -> None:
+    """Two entry points with the same types take the place of each other."""
+    first, second = value["funcs"][:2]
+    require(first["signature"] == second["signature"], "two entry points with the same types")
+    first["entry_point"], second["entry_point"] = second["entry_point"], first["entry_point"]
+
+
+def other_constant(value) -> None:
+    """One number becomes another number of the same type."""
+    types = {row["id"]["id"]: row["long_id"] for row in value["type_declarations"]}
+    numbers: dict[str, list[int]] = {}
+    for row in value["libfunc_declarations"]:
+        if row["long_id"]["generic_id"] == "const_as_immediate":
+            inner = types[row["long_id"]["generic_args"][0]["Type"]["id"]]["generic_args"][0]
+            numbers.setdefault(json.dumps(inner), []).append(row["id"]["id"])
+    for statement in value["statements"]:
+        call = statement.get("Invocation")
+        for ids in numbers.values():
+            if call and call["libfunc_id"]["id"] in ids and len(ids) > 1:
+                call["libfunc_id"]["id"] = next(n for n in ids if n != call["libfunc_id"]["id"])
+                return
+    raise ValueError("no two numbers of one type")
+
+
+def other_type(pair: Pair, name: str, of: Path) -> Path:
+    """One user type of the class becomes another type. The class still compiles."""
+    ids = [row["long_id"]["generic_args"][0]["UserType"]["id"] for row in
+           json.loads(pair.sierra.read_text())["type_declarations"] if row["long_id"]["generic_id"] in ("Struct", "Enum")]
+    value = json.loads(of.read_text())
+    words = [int(word, 16) for word in value["sierra_program"]]
+    number = next(n for n in (sum(part << 32 * k for k, part in enumerate(parts)) for parts in ids) if words.count(n) == 1)
+    value["sierra_program"][words.index(number)] = hex(number ^ 1)
+    return program(pair.folder, f"{name}.contract_class.json", json.dumps(value))
+
+
+def other_number_type(value) -> None:
+    """A constant of type u32 becomes one of type u64."""
+    ids = {row["long_id"]["generic_id"]: row["id"]["id"] for row in value["type_declarations"]
+           if not row["long_id"]["generic_args"]}
+    found = next(row["long_id"] for row in value["type_declarations"] if row["long_id"]["generic_id"] == "Const"
+                 and row["long_id"]["generic_args"][0].get("Type", {}).get("id") == ids["u32"])
+    found["generic_args"][0]["Type"]["id"] = ids["u64"]
+
+
+def other_operation_type(value) -> None:
+    """An operation is about another type."""
+    found = [row["long_id"]["generic_args"] for row in value["libfunc_declarations"]
+             if row["long_id"]["generic_id"] == "store_temp"]
+    found[0][0]["Type"]["id"] = found[1][0]["Type"]["id"]
+
+
+def other_result_type(value) -> None:
+    """An entry point has the type of its last argument as the type of its result."""
+    signature = value["funcs"][0]["signature"]
+    signature["ret_types"][-1] = signature["param_types"][-1]
+
+
+def against_original(t: Tests, class_file: Path) -> None:
+    """The CASM of an optimized class against the Sierra of the original, and every way to mix them up."""
+    pair = Pair(t, class_file.with_name("with_erc20__erc20_contract.contract_class.json"))
+    kept = t.work / "compared"
+    report = t.certify(pair.new, "--original", pair.old, "-o", kept, result="certified")
+    unit = report["units"][0]
+    receipt = row(report, "optimized-casm")["receipt"]
+    require({"sierra-to-casm", OWN} <= set(report["claims"]) and not report["source_covered"], f"claims: {report['claims']}")
+    own = [p for p in unit["proved"] if p["claim"] == OWN]
+    require(len(own) == 1 and own[0]["checked_by"] == "optimized-casm" and "until out of gas" in own[0]["strength"]
+            and "ORIGINAL runs out of gas" in own[0]["limits"], f"the text of the claim: {own}")
+    require({"same_network", "typed_caller", "operation_types"} <= set(own[0]["premises"]), "premises of the claim")
+    names, page = {a["name"] for a in unit["assumptions"]}, (REPO / "docs/assumptions.md").read_text()
+    require(set(own[0]["premises"]) < names and all(f"`{name}`" in page for name in names), f"unexplained: {names}")
+    require(not any("same_network" in p["premises"] for p in unit["proved"] if p["claim"] != OWN), "mixed premises")
+    texts = {a["name"]: a["text"] for a in unit["assumptions"]}
+    require(all(OWN in texts[name] for name in own[0]["premises"]), f"the texts of the premises: {texts}")
+    total = sum(receipt["types"].values())
+    require(("open_types" in texts) == (total > 0) and f"statements here: {total} (" in texts.get("open_types", "statements here: 0 ("),
+            f"the number of open types: {texts.get('open_types')}")
+    digests = {"original_sierra_sha256": "original.sierra.json", "original_costs_sha256": "original.costs.json",
+               "sierra_sha256": "sierra.json", "costs_sha256": "costs.json", "casm_sha256": "casm.json",
+               "certificate_sha256": "cert.json", "signatures_sha256": "signatures.json"}
+    require(all(receipt[key] == unit["sha256"][name] for key, name in digests.items()), "digests of the receipt")
+    # The other claims do not depend on the option, and nothing gives this claim without it.
+    plain = t.certify(pair.new, result="certified")
+    require([*plain["claims"], OWN] == report["claims"] and all(c["id"] != "optimized-casm" for c in plain["units"][0]["checks"]),
+            "the claim without an original")
+    require([c for c in unit["checks"] if c["id"] != "optimized-casm"] == plain["units"][0]["checks"], "other checks")
+
+    def refused(name: str, new: Path, old: Path, reason: str) -> None:
+        try:
+            report = t.certify(new, "--original", old, result="not-certified")
+            check = row(report, "optimized-casm")
+            require(check["status"] == "refused" and reason in check["reason"], f"{check['status']}: {check['reason']}")
+            require(OWN not in report["claims"], "a refused claim")
+        except ValueError as e:
+            raise ValueError(f"{name}: {e}") from e
+
+    constant, swapped = (pair.changed(change.__name__, change) for change in (other_constant, swap_functions))
+    selectors = json.loads(pair.new.read_text())
+    points = selectors["entry_points_by_type"]["EXTERNAL"]
+    points[0]["function_idx"], points[1]["function_idx"] = points[1]["function_idx"], points[0]["function_idx"]
+    exchanged = program(pair.folder, "selectors.contract_class.json", json.dumps(selectors))
+    t.later(refused, "a dearer program", pair.old, pair.new, "OBL-IMPROVE")
+    t.later(refused, "another contract", pair.new, class_file, "entry points")
+    t.later(refused, "swapped selectors", exchanged, pair.old, "entry points")
+    t.later(refused, "swapped selectors of the original", pair.new, exchanged, "entry points")
+    for name, sierra in (("constant", constant), ("functions", swapped)):
+        other = pair.packed(name, sierra)
+        t.later(refused, f"other {name} in the original", pair.new, other, "OBL-IMPROVE")
+        t.later(refused, f"other {name} in the new program", other, pair.old, "OBL-IMPROVE")
+
+    for name, new, old in (("original", pair.new, other_type(pair, "old types", pair.old)),
+                           ("new program", other_type(pair, "new types", pair.new), pair.old)):
+        t.later(refused, f"another type in the {name}", new, old, "OBL-IMPROVE: a type declaration changed")
+
+    # Honest answers about other files, and old receipts.
+    def lies(name: str, mode: str) -> None:
+        try:
+            env = t.tools(HC_CHECK=t.fake(t.args.checker, optimized_casm=mode))
+            check = row(t.certify(pair.new, "--original", pair.old, result="error", env=env), "optimized-casm")
+            require(check["status"] == "untrusted answer" and "does not match" in check["reason"], f"{check['status']}: {check['reason']}")
+        except ValueError as e:
+            raise ValueError(f"{name}: {e}") from e
+
+    small = t.certify(class_file, "--original", class_file, result="certified")
+    stale = json.dumps(row(small, "optimized-casm")["receipt"], separators=(",", ":"), sort_keys=True)
+    t.later(lies, "the receipt of another pair", f"print {stale}")
+    same = json.dumps(receipt, separators=(",", ":"), sort_keys=True)
+    reverse = same.replace(receipt["sierra_sha256"], receipt["original_sierra_sha256"])
+    t.later(lies, "a receipt for the original alone", f"print {reverse}")
+    # The same change of a price in both tables keeps the comparison, but the CASM charges the old price.
+    dear = [pair.folder / f"dear.{name}" for name in ("original.costs.json", "costs.json")]
+    for path in dear:
+        table = json.loads((kept / path.name.removeprefix("dear.")).read_text())
+        next(f for f in table["libfuncs"] if f["generic"] == "storage_read_syscall")["branches"][0] += 100
+        path.write_text(json.dumps(table))
+    direct(t, pair, kept, receipt, dear, constant, swapped)
+    # hc gives the seven files after the name of the command.
+    for place, name in enumerate(COMPARED, 1):
+        if name in ("casm.json", "cert.json", "signatures.json"):
+            copy = pair.folder / f"spaced.{name}"
+            copy.write_text((kept / name).read_text() + " ")
+            t.later(lies, f"an answer about another {name}", f"argument {place} {copy}")
+
+    # Without an answer there is no claim. The user asked for it, so the run fails.
+    for mode in ("crash", "exit 0", "exit 1", "exit 3", "error Segmentation fault"):
+        env = t.tools(HC_CHECK=t.fake(t.args.checker, optimized_casm=mode))
+        t.later(t.certify, class_file, "--original", class_file, result="error", env=env)
+        env = t.tools(HC_ORACLE=t.fake(t.args.oracle, signatures=mode))
+        t.later(t.certify, class_file, "--original", class_file, result="error", env=env)
+    for mode in ("noise", "twice", "truncated"):
+        env = t.tools(HC_ORACLE=t.fake(t.args.oracle, signatures=mode))
+        t.later(unproved, t, class_file, env)
+    t.later(unproved, t, class_file, t.tools(HC_ORACLE=t.fake(t.args.oracle, signatures="field signatures")))
+    t.later(t.certify, class_file, "--original", class_file, result="not-certified",
+            env=t.tools(HC_CHECK=t.fake(t.args.checker, usage="usage")))
+    # Both options need the other one, and a contract class.
+    t.later(t.certify, class_file, "--require", OWN, result="error")
+    t.later(t.certify, CORPUS / "loop_sum/program.cairo", "--original", class_file, result="error")
+    t.later(t.certify, class_file, "--original", CORPUS / "loop_sum/program.cairo", result="error")
+    t.later(t.certify, class_file, "--original", "/nonexistent.contract_class.json", result="error")
+    # A report replaces neither class.
+    copy = program(pair.folder, "copy.contract_class.json", pair.old.read_text())
+    t.certify(pair.new, "--original", copy, "--report", copy, result="error")
+    require(copy.read_text() == pair.old.read_text(), "a report over the original class")
+    text = subprocess.run([t.args.hc, "certify", pair.new, "--original", pair.old], env=t.tools(), capture_output=True,
+                          text=True, check=True).stdout
+    text = " ".join(text.split())
+    require(all(part in text for part in (f"Original: {pair.old}", f"Claims: {', '.join(report['claims'])}",
+                                          "stops at the place where the ORIGINAL runs out of gas")), "the text for people")
+
+
+def unproved(t, class_file, env) -> None:
+    done = subprocess.run([t.args.hc, "certify", class_file, "--original", class_file, "--json"], env=env,
+                          capture_output=True, text=True)
+    report = json.loads(done.stdout)
+    require(done.returncode in (1, 2) and report["exit_code"] == done.returncode and OWN not in report["claims"],
+            f"forged types of the operations: {report['result']}")
+
+
+def direct(t, pair, kept, receipt, dear, constant, swapped) -> None:
+    """`hc-check optimized-casm` itself, on files that do not belong together."""
+    def ask(changes) -> subprocess.CompletedProcess:
+        files = [changes.get(name, kept / name) for name in COMPARED]
+        return subprocess.run([t.args.checker, "optimized-casm", *files, "--json"], capture_output=True, text=True)
+
+    def no(name: str, reason: str, changes) -> None:
+        done = ask(changes)
+        require(done.returncode == 1 and not done.stdout and f"rejected: {reason}" in done.stderr,
+                f"{name}: {done.returncode} {done.stdout} {done.stderr}")
+
+    def priced(sierra: Path) -> Path:
+        out = sierra.with_suffix(".costs")
+        t.tool("gas-costs", sierra, "-o", out, "--entry-costs", pair.entries)
+        return out
+
+    require(json.loads(ask({}).stdout) == receipt, "a replay of the receipt")
+    old, new, old_costs, new_costs = "original.sierra.json", "sierra.json", "original.costs.json", "costs.json"
+    entry = json.loads((kept / new_costs).read_text())
+    entry["entry_costs"][0]["cost"] += 1
+    paid = program(pair.folder, "paid.costs.json", json.dumps(entry))
+    shorter = json.loads((kept / "cert.json").read_text())
+    shorter["statements"][0]["impl"] = "uncertified"
+    hole = program(pair.folder, "hole.cert.json", json.dumps(shorter))
+
+    def types(name: str, change) -> dict:
+        table = json.loads((kept / "signatures.json").read_text())
+        change(table["signatures"])
+        return {"signatures.json": program(pair.folder, f"{name}.signatures.json", json.dumps(table))}
+
+    def typed(change) -> dict:
+        """An original with other types, and a table of prices that is bound to it."""
+        value = json.loads((kept / old).read_text())
+        change(value)
+        sierra = program(pair.folder, f"{change.__name__}.original.sierra.json", json.dumps(value))
+        digest = hashlib.sha256(sierra.read_bytes()).hexdigest()
+        table = json.loads((kept / old_costs).read_text()) | {"sierra_sha256": digest}
+        return {old: sierra, old_costs: program(pair.folder, f"{change.__name__}.original.costs.json", json.dumps(table))}
+
+    declared = json.loads((kept / new).read_text())
+    kinds = {row["id"]["id"]: row["long_id"]["generic_id"] for row in declared["type_declarations"]}
+    names = {row["id"]["id"]: row["long_id"]["generic_id"] for row in declared["libfunc_declarations"]}
+    felt = next(n for n, kind in kinds.items() if kind == "felt252")
+
+    def number_as_felt(rows) -> None:
+        found = next(row for row in rows if names[row["id"]] == "const_as_immediate"
+                     and kinds[row["branches"][0]["results"][0]["type"]] == "u32")
+        found["branches"][0]["results"][0]["type"] = felt
+
+    def without_one(rows) -> None:
+        rows.remove(next(row for row in rows if names[row["id"]] == "revoke_ap_tracking"))
+    cases = [
+        ("the new program as the original", "OBL-META-SOLVE: the gas cost table is for", {old: kept / new}),
+        ("the original as the new program", "OBL-META-SOLVE: the gas cost table is for", {new: kept / old}),
+        ("the original on both sides, with new CASM", "OBL-GLUE-INSTANCE", {new: kept / old, new_costs: kept / old_costs}),
+        ("another original", "OBL-IMPROVE: the programs differ", {old: constant, old_costs: priced(constant)}),
+        ("another new program", "OBL-IMPROVE: the programs differ", {new: constant, new_costs: priced(constant)}),
+        ("swapped functions in the original", "OBL-IMPROVE: the programs differ", {old: swapped, old_costs: priced(swapped)}),
+        ("swapped functions in the new program", "OBL-IMPROVE: the programs differ", {new: swapped, new_costs: priced(swapped)}),
+        ("a higher price in both tables", "OBL-GLUE-INSTANCE", {old_costs: dear[0], new_costs: dear[1]}),
+        ("a higher price before", "OBL-JOIN: the two cost tables differ", {old_costs: dear[0]}),
+        ("a higher price after", "OBL-JOIN: the two cost tables differ", {new_costs: dear[1]}),
+        ("a higher price of an entry point", "OBL-IMPROVE: the entry points or their prices", {new_costs: paid}),
+        ("another type of a result", "OBL-JOIN: the declarations do not fit", types("felt", number_as_felt)),
+        ("an operation without types", "OBL-JOIN: the declarations do not fit", types("missing", without_one)),
+        ("two types of one operation", "OBL-JOIN: two signatures", types("twice", lambda rows: rows.append(rows[0]))),
+        ("an original with another type of a number", "OBL-IMPROVE: a type declaration changed", typed(other_number_type)),
+        ("an original with another type of an operation", "OBL-IMPROVE: a libfunc declaration changed",
+         typed(other_operation_type)),
+        ("an original with another type of a result", "OBL-IMPROVE: the signature of an entry point changed",
+         typed(other_result_type)),
+        ("a statement without a proof", "statement 0: impl `uncertified`", {"cert.json": hole}),
+    ]
+    for case in cases:
+        t.later(no, *case)
+
+
 def real_adapters(t: Tests) -> None:
     """The adapter for contract classes with a real program. It is not part of `make check`."""
     if t.args.class_check:
@@ -1914,6 +2205,7 @@ FORGED = [
     ((LOOP,), ["sierra-casm-complete", "sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
     ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
     ((CLASS_FILE,), [CALLS]),
+    ((CLASS_FILE, "--original", CLASS_FILE), ["optimized-casm"]),
     ((FIELD, "--no-gas"), ["sierra-casm-typed", "source-names", "source-prove"]),
     ((ADD, "--no-gas"), ["source-check-open"]),
     ((REPO / "conformance/probes/equality/runtime.cairo", "--no-gas"), ["source-check"]),
@@ -1933,6 +2225,7 @@ GROUPS = {
     "weaker-claims": weaker_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
     "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
     "class-calls": lambda t: contracts(t, t.class_file.parent),
+    "against-original": lambda t: against_original(t, t.class_file),
     "no-answers": lambda t: no_answers(t, LOOP), "mismatches": lambda t: mismatches(t, LOOP),
 }
 # The answers of one check. `forgeries` runs them, because several checks share an honest run.
@@ -1943,7 +2236,8 @@ AREAS = {
               "official", "official-projects", "lying-official", "optimizing"],
     "source": ["transfer", "fee-split", "fee-surcharge", "public-function", "source-adapters", "single-reads", "stored-files", "weaker-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
-    "class": ["storage-safe", "usage", "overrides", "premises", "class-*", "forged-finished-calls"],
+    "original": ["against-original", "forged-optimized-casm"],
+    "class": ["storage-safe", "usage", "overrides", "premises", "class-*", "forged-finished-calls", "against-original", "forged-optimized-casm"],
 }
 
 

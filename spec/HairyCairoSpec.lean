@@ -123,6 +123,7 @@ import HairyCairoSpec.Refine.DictFlow
 import HairyCairoSpec.Refine.DictRun
 import HairyCairoSpec.Refine.Sized
 import HairyCairoSpec.Refine.Recorded
+import HairyCairoSpec.Refine.Watched
 import HairyCairoSpec.Refine.ArrayFlow
 import HairyCairoSpec.Refine.MathLocalStore
 import HairyCairoSpec.Refine.MathLocalBox
@@ -234,6 +235,7 @@ import HairyCairoSpec.Air.Controls
 import HairyCairoSpec.Air.Run
 import HairyCairoSpec.Air.Code
 import HairyCairoSpec.EndToEnd.Field
+import HairyCairoSpec.Improve.Cells
 import HairyCairoSpec.Improve.Alike
 import HairyCairoSpec.Same.Controls
 import HairyCairoSpec.Same.Funded
@@ -241,6 +243,7 @@ import HairyCairoSpec.Same.GraphSound
 import HairyCairoSpec.Improve.Controls
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
+import HairyCairoSpec.Improve.Types
 import HairyCairoSpec.Improve.Reach
 import HairyCairoSpec.Improve.Rules
 import HairyCairoSpec.Starknet.Host

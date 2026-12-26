@@ -35,6 +35,7 @@ CLI, CHECKER, SPEC = "rs/hc-cli/src", "checker/HairyCairoChecker", "spec/HairyCa
 RULES = [
     (f"{CLI}/certify/names.rs {CLI}/certify/adapters.rs", "test_certify.py:source"),
     (f"{CLI}/certify/calls.rs {CHECKER}/Starknet/*", "test_certify.py:class"),
+    (f"{CLI}/certify/original.rs {CHECKER}/Improve/Optimized.lean {CHECKER}/Improve/Join*", "test_certify.py:original"),
     (f"{CLI}/certify/unit.rs {CLI}/certify/tree.rs {CLI}/certify/place.rs {CLI}/places.rs {CLI}/project/*",
      "test_certify.py:input"),
     (f"{CLI}/certify/claims.rs {CLI}/certify/report.rs {CLI}/certify/mod.rs {CLI}/problem.rs {CLI}/output.rs",

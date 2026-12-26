@@ -41,6 +41,7 @@ A claim is one fact that a check has proved.
 | `finished-calls` | Take any call of the contract that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for every entry point, all calldata and every caller. |
 | `finished-calls-listed` | The same, but only for the entry points that the report lists under the claim. `finished-calls` includes it. |
 | `contract-class` | A prover for whole classes accepts every entry point of the class against its model of a Starknet call. This is another claim than `finished-calls`. This build has no program that can give it. |
+| `optimized-to-original` | The machine code of an optimized contract does what the **original** Sierra does, and never costs more gas, **up to where the original runs out of gas**. You get it only with `--original`. |
 
 The claims `finished-calls` and `finished-calls-listed` start at the Sierra program of the class, and not at your Cairo source. **They do not say
 that a call ends or succeeds**, and `hc certify` runs no call. They compare with a model of Starknet that we wrote.
@@ -70,6 +71,7 @@ The word in brackets after a claim is its strength.
 
 | Strength | Meaning | Good enough for |
 | --- | --- | --- |
+| `same calls and result, never dearer, until out of gas` | For `optimized-to-original`: the same calls to Starknet, the same result, and at each of these places at least as much gas left. All of this ends where the original runs out of gas. | Replacing a contract by its optimized form, if nobody relies on a call that fails for lack of gas |
 | `conditional` | It holds for each run that returns and meets the assumptions, with the open case about types | Trusting the step to machine code |
 | `safe-typed-returns` | Values keep their types. Nothing about how many results there are. | Ruling out the open case |
 | `exact-up-to-allocation` | All possible results are known. Only addresses of new memory can differ. The contents of panic data can be left out. | Most programs that use panics, loops or arrays |
@@ -189,6 +191,8 @@ Without this step the program is not certified.
 
 | Text | Why | What to do |
 | --- | --- | --- |
+| `OBL-IMPROVE` | Only with `--original`. The checker did not find that the new contract never costs more than the original. | Give the class that you optimized as the original. If you did, keep the original contract. |
+| `OBL-JOIN` | Only with `--original`. The checker cannot compare this CASM with the original Sierra. | Check that both classes belong together. If they do, use `hc verify` on the Sierra. |
 | `OBL-COMPLETE` | The compiler has no proof rule for one or more operations. The report lists the first ones. | Avoid the operation, or wait for a rule |
 | `OBL-GLUE-*`, `OBL-LF-*`, `OBL-CERT-SHAPE`, `OBL-SOUND` | The CASM or the certificate does not fit the Sierra | This is a fault in our compiler. The checker caught it. Please report it, with the program. |
 | `OBL-META-*`, `OBL-ENTRY` | The amounts of gas do not fit the program or the table of costs | The same. If you gave your own table of costs, make it again from this exact Sierra. |

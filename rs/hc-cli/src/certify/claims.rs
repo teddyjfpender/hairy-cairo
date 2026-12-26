@@ -38,6 +38,8 @@ pub(crate) enum Claim {
     FinishedCalls,
     /// The same for the entry points that the report lists, and for no others.
     FinishedCallsListed,
+    /// The CASM of this class does what the class of `--original` does, and never costs more.
+    OptimizedToOriginal,
 }
 
 impl Claim {
@@ -59,6 +61,7 @@ impl Claim {
             Self::ContractClass => "contract-class",
             Self::FinishedCalls => "finished-calls",
             Self::FinishedCallsListed => "finished-calls-listed",
+            Self::OptimizedToOriginal => "optimized-to-original",
         }
     }
 
@@ -367,6 +370,21 @@ pub(super) const FINISHED: Grant = Grant {
              compare it with the official test runner on examples, and not with the network.",
 };
 
+/// The claim about two programs. It never supports another claim, and no other claim supports it.
+pub(super) const OPTIMIZED: Grant = Grant {
+    claims: &[Claim::OptimizedToOriginal],
+    strength: "same calls and result, never dearer, until out of gas",
+    proved: "Take a run of the CASM of an entry point that returns and meets the assumptions below. \
+             The original Sierra has a run with the same calls to Starknet and the same result. At \
+             each of these places the CASM has at least as much gas left.",
+    limits: "The claim stops at the place where the ORIGINAL runs out of gas. This means that it \
+             cannot pay for its next part, or that a contract which it calls reports `Out of gas`. \
+             After that place the new program can do anything: it can succeed where the original \
+             fails, make other calls, or use more gas. The claim does not say that a run exists. It \
+             does not compare the use of builtins, the length of the code, the fee or the ABI. It \
+             starts at the original Sierra, so it does not cover the Cairo source.",
+};
+
 pub(super) const LISTED: Grant = Grant {
     claims: &[Claim::FinishedCallsListed],
     proved: "Take any call of an entry point that is listed here, with any calldata, caller and gas, and \
@@ -443,7 +461,7 @@ pub(super) const ALWAYS: [&str; 4] =
 
 /// An assumption with its name in the trust base, a count of the places that use it, and its text.
 pub(super) struct Assumption {
-    name: String,
+    pub(super) name: String,
     count: Option<u64>,
     text: String,
 }
@@ -506,8 +524,8 @@ fn scope(name: &str) -> &'static str {
     }
 }
 
-/// A premise that only one claim of the report has.
-pub(super) fn special(name: &str) -> Assumption {
+/// A premise that only one claim of the report has. `more` says something about this program.
+pub(super) fn special(name: &str, more: &str) -> Assumption {
     let text = match name {
         STORAGE_GAS => {
             "Only for storage-safe. For every StorageRead or StorageWrite reachable on any \
@@ -518,12 +536,46 @@ pub(super) fn special(name: &str) -> Assumption {
             "Only for the claim source-to-casm. When a function starts, its gas counter plus the \
              gas headroom that the report lists for it is below 2^64."
         }
+        "same_network" => {
+            "Only for the claim optimized-to-original. Both programs run on the same network, which \
+             gives the same answers to the same calls. A contract that is called with more gas \
+             answers the same and gives the extra gas back. A system call never gives back more gas \
+             than it got."
+        }
+        "typed_caller" => {
+            "Only for the claim optimized-to-original. The arguments are values of their declared \
+             types, also in the memory that they point to, and the caller gives less than 2^127 gas. \
+             The runner supplies the correct table of builtin prices."
+        }
+        "operation_types" => {
+            "Only for the claim optimized-to-original. The table of the types of all operations, from \
+             hc-oracle, is correct. The checker compares it with the program where it can."
+        }
+        "open_types" => {
+            "Only for the claim optimized-to-original. At some statements the checker has no rule \
+             for the type of a result, or for the operands that the operation allows. The claim \
+             assumes that the result has its declared type and that the operands are allowed. The \
+             field `types` in the receipt lists the operations. An example is the \
+             length of an array, which is assumed to be below 2^32."
+        }
+        "range_bounds" => {
+            "Only for the claim optimized-to-original. The checker could not follow the range check \
+             pointer through this program, so the bound of each checked cell is assumed."
+        }
+        "curve_points" => {
+            "Only for the claim optimized-to-original. The builtin for elliptic curves returns points \
+             of the curve."
+        }
+        "dictionary_refund" => {
+            "Only for the claim optimized-to-original. The gas that comes back when a dictionary is \
+             closed depends only on the operands of that operation."
+        }
         _ => PREMISES
             .iter()
             .find(|(known, _)| *known == name)
             .map_or("This version of hc has no text for this premise.", |(_, text)| *text),
     };
-    Assumption::fixed(name, text)
+    Assumption::fixed(name, &format!("{text}{more}"))
 }
 
 /// The premises of every accepted lowering, then the ones that the checker counted.
@@ -624,6 +676,16 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
             "OBL-SIERRA-FORMAT",
             "This check cannot read this form of Sierra. A contract class has no names for its \
              functions and types, and some checks need them.",
+        ),
+        (
+            "OBL-IMPROVE",
+            "The checker did not find that this program never costs more than the original. The \
+             original may be another program, or the change may make one path dearer.",
+        ),
+        (
+            "OBL-JOIN",
+            "The checker cannot compare this CASM with the original Sierra. It is not a fault in \
+             your program.",
         ),
         ("OBL-COMPLETE", "The compiler has no proof rule for these operations."),
     ];
