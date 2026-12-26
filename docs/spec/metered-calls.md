@@ -142,7 +142,7 @@ reentrant frames.
 ## Cross-repository application checks
 
 The optional external client uses the Cairo VM Lean SDK interfaces at revision
-`1d775f35cf808386a07414519c154230cb739513`. Prepare that trusted checkout, its
+`f97cd73a4472a634a6373bd135d19794d2e7d04a`. Prepare that trusted checkout, its
 sequencer dependency, the matching Lean toolchain and an installed Hairy Cairo
 checkout. Supply the original ERC20Upgradeable and ERC4626Mock class pairs from
 [OpenZeppelin Cairo Contracts 4.0.1](https://github.com/OpenZeppelin/cairo-contracts/tree/bba6a71b15b2cd9b9a215b145aa49af8a6043a45).
@@ -153,6 +153,12 @@ make test-contract-applications HC_CAIRO_VM_LEAN="$VM_ROOT" \
   ASSET_CLASS="$ASSET_CLASS" ASSET_CASM="$ASSET_CASM" \
   VAULT_CLASS="$VAULT_CLASS" VAULT_CASM="$VAULT_CASM"
 ```
+
+On the first run the driver builds the pinned native comparison binaries
+before starting the timed profiles. This can take several minutes and needs
+the Rust dependencies for the VM checkout. To isolate a build failure, run
+`python3 -B tools/oracle/build.py commitment contracts` in that checkout.
+Subsequent runs reuse matching binaries. A failed build stops both profiles.
 
 The driver freezes the four files and requires the SDK's token replay and vault
 settlement to identify the same token. It checks both class digests for each
