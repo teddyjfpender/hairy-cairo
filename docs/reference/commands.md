@@ -4,6 +4,23 @@ This page is for people who need more control than [`hc certify`](../certify.md)
 commands that `hc certify` runs for you, the choice of the front end, and the proof policies. The
 [guide](../README.md) is the place to start.
 
+## Identify the installed tools
+
+Use `hc version --json` before building a project. Check for `hc-version/v1` in
+`format`, the target in `cairo`, and `certify.casm` in `certify.capabilities`
+for compiled-class comparison. `certify.claims` lists the options accepted by
+`--require`. Each input still needs its own receipt. `certify.format` and
+`error_format` identify the report formats. A null `commit` means that the
+build did not provide a revision.
+
+Add `--tools` to locate and hash `hc`, `hc-check`, `hc-oracle` and `o2-run`.
+The same overrides as execution apply, including `HC_CHECK`, `HC_ORACLE` and
+`O2_RUN`. The inventory checks for executable files without running them.
+A missing tool has `available: false`. An unreadable file has a null digest.
+An executable can still fail at startup or lack the requested operation.
+Compare digests with the subsequent report. Certification itself does not
+run the contract runner.
+
 ## Run a program
 
 Run these commands from the root of the hairy-cairo checkout:

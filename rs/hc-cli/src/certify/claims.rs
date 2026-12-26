@@ -15,18 +15,29 @@ pub(crate) enum Claim {
     TypedFamily,
     /// Values keep their declared types.
     SafeTyping,
+    /// No ill-typed invocation, assuming storage replies do not increase gas. Requires --casm.
+    StorageSafe,
     /// The Sierra follows the Cairo source.
     SourceToSierra,
+    /// Exact debit-first u128 results on Sierra runs that record array appends. Requires --no-gas.
+    SourceToSierraTransfer,
+    /// Exact split-fee payment on recorded Sierra runs. Requires --no-gas.
+    SourceToSierraSplit,
+    /// Exact payment with surcharge on recorded Sierra runs. Requires --no-gas.
+    SourceToSierraSurcharge,
     /// A weaker form of `source-to-casm`: only runs with an honest placement of memory.
     SourceToCasmHonest,
     /// The CASM follows the Cairo source in every accepted run, at any strength.
     SourceToCasm,
     /// The CASM follows the Cairo source in every accepted run, with exact results.
     SourceToCasmExact,
-    /// In every call of the class that ends, the CASM follows the Sierra.
+    /// Every entry point of a contract class is accepted against a model of a Starknet call, by a
+    /// separate prover that you install.
     ContractClass,
+    /// In every call of the class that ends, the CASM follows the Sierra. It does not say that a call ends.
+    FinishedCalls,
     /// The same for the entry points that the report lists, and for no others.
-    ContractEntryPoints,
+    FinishedCallsListed,
 }
 
 impl Claim {
@@ -37,18 +48,29 @@ impl Claim {
             Self::Typed => "typed",
             Self::TypedFamily => "typed-family",
             Self::SafeTyping => "safe-typing",
+            Self::StorageSafe => "storage-safe",
             Self::SourceToSierra => "source-to-sierra",
+            Self::SourceToSierraTransfer => "source-to-sierra-transfer",
+            Self::SourceToSierraSplit => "source-to-sierra-split",
+            Self::SourceToSierraSurcharge => "source-to-sierra-surcharge",
             Self::SourceToCasmHonest => "source-to-casm-honest",
             Self::SourceToCasm => "source-to-casm",
             Self::SourceToCasmExact => "source-to-casm-exact",
             Self::ContractClass => "contract-class",
-            Self::ContractEntryPoints => "contract-entry-points",
+            Self::FinishedCalls => "finished-calls",
+            Self::FinishedCallsListed => "finished-calls-listed",
         }
     }
 
     /// Whether the claim is about the text that the user wrote.
     pub(super) const fn covers_source(self) -> bool {
-        matches!(self, Self::SourceToSierra) || self.reaches_casm()
+        matches!(
+            self,
+            Self::SourceToSierra
+                | Self::SourceToSierraTransfer
+                | Self::SourceToSierraSplit
+                | Self::SourceToSierraSurcharge
+        ) || self.reaches_casm()
     }
 
     /// Whether one proof goes from the text of the user to CASM.
@@ -57,6 +79,7 @@ impl Claim {
     }
 }
 
+pub(super) const STORAGE_GAS: &str = "external_storage_gas";
 /// The premise of the claims that have a headroom.
 pub(super) const HEADROOM: &str = "gas_headroom";
 
@@ -124,6 +147,15 @@ pub(super) const SAFE: Grant = Grant {
              checked only for their size.",
 };
 
+pub(super) const STORAGE_SAFE: Grant = Grant {
+    claims: &[Claim::StorageSafe],
+    strength: "safe-typed-returns",
+    proved: "For every admissible input of every function, if each reachable storage call respects \
+             external_storage_gas, no invocation is ill-typed and all returns fit the checked shapes.",
+    limits: "Some shapes check only cell counts. This gives no storage contents, termination, \
+             uniqueness, source claim or proof of correct dispatch by a host.",
+};
+
 pub(super) const SOURCE_METERED: Grant = Grant {
     claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm],
     strength: "exact",
@@ -171,6 +203,39 @@ pub(super) const SIERRA_PANIC: Grant = Grant {
     limits: "The meaning of the source is the model of Cairo in this checker. The panic data is \
              not compared. This claim ends at Sierra.",
     ..SIERRA_EXACT
+};
+
+pub(super) const TRANSFER: Grant = Grant {
+    claims: &[Claim::SourceToSierraTransfer],
+    strength: "recorded-transfer-words",
+    proved: "For each u128 payer, payee and amount, a Sierra run records each append in memory. \
+             Every such run that returns agrees with the Cairo source model. The result is the \
+             updated pair, or one panic word. Insufficient funds take priority over credit overflow.",
+    limits: "Only the recognized unmetered transfer. The ordinary Sierra relation leaves the \
+             appended memory unspecified. This claim ends at Sierra.",
+};
+
+const FEE_LIMITS: &str = "Only this unmetered u128 fee policy. A recorded run stores each appended \
+    element in memory. Other Sierra runs can leave it unspecified. This claim ends at Sierra.";
+
+pub(super) const SPLIT: Grant = Grant {
+    claims: &[Claim::SourceToSierraSplit],
+    strength: "recorded-split-fee",
+    proved: "For every input a recorded run exists. Every recorded return agrees with the source \
+             and gives the exact range-check stop. The payer spends the amount and the recipient \
+             receives it less the fee. The collector receives the fee. The first failing check \
+             determines the one panic word.",
+    limits: FEE_LIMITS,
+};
+
+pub(super) const SURCHARGE: Grant = Grant {
+    claims: &[Claim::SourceToSierraSurcharge],
+    strength: "recorded-surcharge-fee",
+    proved: "For every input a recorded run exists. Every recorded return agrees with the source \
+             and gives the exact range-check stop. The payer spends the amount plus the fee. The \
+             recipient receives the amount and the collector receives the fee. The first failing \
+             check determines the one panic word.",
+    limits: FEE_LIMITS,
 };
 
 pub(super) const SIERRA_SOUND: Grant = Grant {
@@ -278,8 +343,20 @@ pub(super) const CASM_SOUND: Grant = Grant {
 };
 
 pub(super) const CLASS: Grant = Grant {
-    claims: &[Claim::ContractClass, Claim::ContractEntryPoints],
-    strength: "whole call",
+    claims: &[Claim::ContractClass],
+    strength: "conditional",
+    proved: "The checker accepts every entry point of the class, alone and together, against its \
+             model of a Starknet call.",
+    limits: "The claim starts at Sierra, so it does not cover the Cairo source. The replies of the \
+             network are an assumption. The external class checker is trusted. Its input \
+             digests and dispatch table are checked. Deployment identity is separate.",
+};
+
+/// What the check `finished-calls` gives if it accepts every entry point. It has no progress, so it is
+/// not the claim of `CLASS`.
+pub(super) const FINISHED: Grant = Grant {
+    claims: &[Claim::FinishedCalls, Claim::FinishedCallsListed],
+    strength: "calls that end",
     proved: "Take any call of the class, with any entry point, calldata, caller and gas, and any CASM run \
              of it that ends and meets the assumptions. The Sierra program has a run with the same \
              system calls in the same order, with the same gas, arguments and replies, and with the \
@@ -290,8 +367,8 @@ pub(super) const CLASS: Grant = Grant {
              compare it with the official test runner on examples, and not with the network.",
 };
 
-pub(super) const ENTRY_POINTS: Grant = Grant {
-    claims: &[Claim::ContractEntryPoints],
+pub(super) const LISTED: Grant = Grant {
+    claims: &[Claim::FinishedCallsListed],
     proved: "Take any call of an entry point that is listed here, with any calldata, caller and gas, and \
              any CASM run of it that ends and meets the assumptions. The Sierra program has a run with \
              the same system calls in the same order, with the same gas, arguments and replies, and \
@@ -301,7 +378,7 @@ pub(super) const ENTRY_POINTS: Grant = Grant {
              nothing. It starts at Sierra, so it does not cover the Cairo source. The replies of \
              Starknet are an assumption. We wrote the model of a call. Tests compare it with the \
              official test runner on examples, and not with the network.",
-    ..CLASS
+    ..FINISHED
 };
 
 /// The premises that the check of a class can name, in its order. The ones with a dot are contracts of the
@@ -377,6 +454,10 @@ impl Assumption {
                "external": self.name.starts_with("external_"), "closed": null, "places": []})
     }
 
+    pub(super) fn premise(name: &str) -> Self {
+        Self::fixed(name, "Named by the check for contract classes.")
+    }
+
     fn fixed(name: &str, text: &str) -> Self {
         Self { name: name.to_owned(), count: None, text: text.to_owned() }
     }
@@ -428,6 +509,11 @@ fn scope(name: &str) -> &'static str {
 /// A premise that only one claim of the report has.
 pub(super) fn special(name: &str) -> Assumption {
     let text = match name {
+        STORAGE_GAS => {
+            "Only for storage-safe. For every StorageRead or StorageWrite reachable on any \
+             Sierra prefix from this entry and input, every matching reply at its System \
+             pointer returns at most the request gas, including on failure."
+        }
         HEADROOM => {
             "Only for the claim source-to-casm. When a function starts, its gas counter plus the \
              gas headroom that the report lists for it is below 2^64."

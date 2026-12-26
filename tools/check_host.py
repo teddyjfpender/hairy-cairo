@@ -6,6 +6,7 @@ from collections import Counter
 from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "bench" / "contracts"))
 from host_ekubo import expand, number, reference, require  # noqa: E402
 from workloads import WORKLOADS  # noqa: E402
+from test_ekubo_owner import challenge, check_slots  # noqa: E402
 
 VERSION = "0.35.0"
 SEED = 130
@@ -102,24 +104,83 @@ def coverage(corpus):
             "incomplete trade or settlement coverage")
 
 
+def fixture(name, expected):
+    data = (HERE / name).read_bytes()
+    require(digest(data) == expected, f"{name} changed, review before updating the fixture binding")
+    return json.loads(data)
+
+
+def live_profile():
+    profile = fixture("ekubo-live.json", "f588b04067bda98ce5ae8bbad5dbe86eecda6cc84bcc0fac16bd6cfb5af6df6f")
+    require(profile["format"] == "hc-ekubo-live/v1", "unknown Ekubo recording")
+    return profile
+
+
+def check_files(bundle, files):
+    """The reviewed manifest authenticates file names and bytes, including optimizer evidence."""
+    require({p.name for p in bundle.iterdir()} == set(files) | {"manifest.json"},
+            "different product file set")
+    for name, expected in files.items():
+        path = bundle / name
+        require(path.is_file() and not path.is_symlink() and digest(path.read_bytes()) == expected,
+                f"changed product file {name}")
+
+
 def check_inputs(args):
     stem = "ekubo_Core"
     source, entries, stock = [args.decoded / f"{stem}.{part}.json" for part in ("sierra", "entries", "stock")]
     for path, key in ((source, "sierra_sha256"), (entries, "entries_sha256"),
-                      (args.bundle / "manifest.json", "manifest_sha256"),
                       (args.bundle / "output.casm.json", "output_sha256")):
         require(digest(path.read_bytes()) == PIN[key], f"changed {path}")
-    manifest = json.loads((args.bundle / "manifest.json").read_bytes())
+    manifest_path = args.bundle / "manifest.json"
+    payload = manifest_path.read_bytes()
+    product = digest(payload)
+    profile = live_profile()
+    require(not manifest_path.is_symlink() and product in (PIN["manifest_sha256"], profile["manifest_sha256"]),
+            "unreviewed product manifest")
+    manifest = json.loads(payload)
+    if product == profile["manifest_sha256"]:
+        check_files(args.bundle, manifest["sha256"])
+        require(digest(args.class_file.read_bytes()) == profile["class_sha256"], "changed Core class")
+        require(digest(stock.read_bytes()) in profile["stock_sha256"], "changed stock class file")
     candidate = args.bundle / "output.ir.json"
     require(digest(candidate.read_bytes()) == manifest["sha256"]["output.ir.json"], "changed VM image")
     artifact = json.loads(args.class_file.read_bytes())
     identity = digest(encode([artifact["sierra_program"], artifact["entry_points_by_type"]]).encode())
     require(identity == PIN["class_id"], "changed class identity")
-    profile = json.loads((ROOT / "bench/backend/profiles/2.22.0/ekubo.json").read_bytes())
+    benchmark = json.loads((ROOT / "bench/backend/profiles/2.22.0/ekubo.json").read_bytes())
     fields = b"".join(int(w, 0).to_bytes(32, "big") for w in json.loads(stock.read_bytes())["bytecode"])
-    require(digest(fields) == profile["programs"][stem]["field_sha256"], "changed stock class")
+    require(digest(fields) == benchmark["programs"][stem]["field_sha256"], "changed stock class")
     return [args.runner, "contract", source, "--class", args.class_file, "--stock", stock,
-            "--entry-costs", entries, "--casm", candidate, "--compact-products"]
+            "--entry-costs", entries, "--casm", candidate, "--compact-products"], product
+
+
+def product_controls(args, work):
+    """Mutate only a private copy of the already checked current bundle."""
+    trial = argparse.Namespace(**vars(args))
+    trial.bundle = work / "trial"
+    shutil.copytree(args.bundle, trial.bundle)
+    check_inputs(trial)
+
+    def reject(name, reason):
+        path = trial.bundle / name
+        prior = path.read_bytes() if path.exists() else None
+        path.write_bytes((prior or b"") + b" ")
+        try:
+            check_inputs(trial)
+        except ValueError as error:
+            require(reason in str(error), f"wrong rejection for {name}: {error}")
+        else:
+            raise ValueError(f"accepted changed product file {name}")
+        if prior is None:
+            path.unlink()
+        else:
+            path.write_bytes(prior)
+
+    reject("manifest.json", "unreviewed product manifest")
+    reject("optimization.cert.json", "changed product file optimization.cert.json")
+    reject("output.ir.json", "changed product file output.ir.json")
+    reject("extra.json", "different product file set")
 
 
 def scenario(calls, expected):
@@ -135,26 +196,63 @@ def scenario(calls, expected):
     return dict(calls=result, include_effects=True)
 
 
-def run_pair(args, work, commands, original):
+def compare_recording(live, rows, recorded):
+    """Keep every historical field. Verify the complete new observations separately."""
+    require(recorded["manifest"] == PIN["manifest_sha256"], "wrong recorded product")
+    historical = [{k: value for k, value in row.items() if k != "execution_context"} for row in rows]
+    require(digest(encode(historical).encode()) == recorded["paired_sha256"],
+            "historical paired VM rows changed")
+
+    def common(vm):
+        return encode({k: v for k, v in vm.items() if k not in ("manifest", "paired_sha256")})
+
+    require(common(live) == common(recorded), "paired VM recording changed")
+
+
+def run_pair(args, work, commands, original, *, recording=None, review=None):
     path = work / "calls.json"
     path.write_text(encode(commands))
-    observed = json.loads(invoke(*check_inputs(args), "--scenario", path))
+    command, product = check_inputs(args)
+    observed = json.loads(invoke(*command, "--scenario", path))
+    require(check_inputs(args) == (command, product) and path.read_text() == encode(commands),
+            "changed VM inputs")
     for key in ("stock_words", "candidate_words"):
         require(observed[key] == PIN[key], f"different {key}")
+    entries = json.loads(args.class_file.read_bytes())["entry_points_by_type"]
+    funcs = json.loads((args.decoded / "ekubo_Core.sierra.json").read_bytes())["funcs"]
+    dispatch = {(funcs[row["function_idx"]]["entry_point"], str(int(row["selector"], 0)))
+                for group in entries.values() for row in group}
     rows = observed["calls"]
     require(len(rows) == len(commands["calls"]), "missing VM call")
     for i, row in enumerate(rows):
         require(row["gas_counter"] + row["gas_consumed"] == commands["calls"][i].get("gas", BUDGET),
                 "gas accounting")
         require(Counter(effect[0] for effect in row["effects"]) == row["syscalls"], "syscall coverage")
+        call = commands["calls"][i]
+        context = row["execution_context"]
+        require((row["statement"], context["entry_point_selector"]) in dispatch,
+                f"unknown dispatch at {i}")
+        require(context == dict(format="o2-execution-context/v1",
+                                entry_point_selector=context["entry_point_selector"],
+                                contract_address=str(call["address"]), caller_address=str(call["caller"]),
+                                block_number="0", block_timestamp="0", transaction_hash="0", signature=[]),
+                f"execution context changed at {i}")
         if i < original:
             baseline = {k: v for k, v in PIN["calls"][i].items() if k != "case"}
-            require({k: v for k, v in row.items() if k != "effects"} == baseline,
+            require({k: v for k, v in row.items() if k not in ("effects", "execution_context")} == baseline,
                     f"pinned measurement changed at {i}")
-    return compact(rows, commands)
+    vm = compact(rows, commands, product)
+    if review:
+        expected = live_profile()[review]
+        require(vm["scenario"] == expected["scenario"] and vm["paired_sha256"] == expected["paired_sha256"],
+                f"{review} live scenario or complete paired observations changed")
+        print(f"{review} product {product}, scenario {vm['scenario']}, live rows {vm['paired_sha256']}")
+    if recording is not None:
+        compare_recording(vm, rows, recording)
+    return vm, product
 
 
-def compact(rows, commands):
+def compact(rows, commands, product):
     """Lossless projection of the supported successful host operations, including gas.
     Resolve all storage keys through one index table to avoid repeated 76-digit literals.
     """
@@ -173,14 +271,15 @@ def compact(rows, commands):
                 raise ValueError(f"unsupported host effect {e[0]}")
     receipts = [[r["name"], r["statement"], r["status"], list(map(number, r["values"])),
                  r["gas_counter"], list(map(operation, r["effects"]))] for r in rows]
-    return dict(format="hc-ekubo-vm/v1", class_id=PIN["class_id"], manifest=PIN["manifest_sha256"],
+    return dict(format="hc-ekubo-vm/v1", class_id=PIN["class_id"], manifest=product,
                 scenario=digest(encode(commands).encode()), slots=list(slots), receipts=receipts,
                 paired_sha256=digest(encode(rows).encode()))
 
 
-def check_vm(vm, commands, expected, original):
+def check_vm(vm, commands, expected, original, product):
     require(vm["format"] == "hc-ekubo-vm/v1" and vm["class_id"] == PIN["class_id"]
-            and vm["manifest"] == PIN["manifest_sha256"], "wrong VM class or product")
+            and product in (PIN["manifest_sha256"], live_profile()["manifest_sha256"])
+            and vm["manifest"] == product, "wrong VM class or product")
     require(vm["scenario"] == digest(encode(commands).encode()), "scenario changed")
     slots = vm["slots"]
     require(len(set(slots)) == len(slots), "ambiguous slot table")
@@ -225,17 +324,11 @@ def save(directory, name, obj, keys):
         f.write("," + encode(records)[1:] + "\n")
 
 
-def fixture(name, expected):
-    data = (HERE / name).read_bytes()
-    require(digest(data) == expected, f"{name} changed, review before updating the fixture binding")
-    return json.loads(data)
-
-
-def controls(vm, commands, expected, original):
+def controls(vm, commands, expected, original, product):
     """Exercise the VM comparison layer, including common-mode incorrect results."""
     def reject(changed, reason):
         try:
-            check_vm(changed, commands, expected, original)
+            check_vm(changed, commands, expected, original, product)
         except ValueError as e:
             require(reason in str(e), f"wrong rejection for {reason} ({e})")
             return
@@ -260,6 +353,8 @@ def controls(vm, commands, expected, original):
     swap = next(i for i, r in enumerate(expected) if r["name"] == "swap")
     failure = next(i for i, r in enumerate(expected) if r["status"] == "panic")
     reject(dict(vm, class_id="0" * 64), "wrong VM class")
+    other = PIN["manifest_sha256"] if product != PIN["manifest_sha256"] else live_profile()["manifest_sha256"]
+    reject(dict(vm, manifest=other), "wrong VM class")
     mutate(swap, bump_result, "ABI result differs")
     mutate(swap, drop_event, "ordered event data differs")
     mutate(failure, change_status, "status or ABI result differs")
@@ -272,14 +367,15 @@ def replay(args, work, corpus, stored_vm):
     calls = original + expand(corpus["ekubo"])
     expected = reference(calls)
     commands = scenario(calls, expected)
+    if stored_vm is not None:
+        require(stored_vm["scenario"] == live_profile()["trades"]["scenario"], "changed live workload")
     if args.runner:
-        vm = run_pair(args, work, commands, len(original))
-        if stored_vm is not None:
-            require(vm == stored_vm, "paired VM recording changed")
+        review = "trades" if stored_vm is not None else None
+        vm, product = run_pair(args, work, commands, len(original), recording=stored_vm, review=review)
     else:
-        vm = stored_vm
-    rows = check_vm(vm, commands, expected, len(original))
-    controls(vm, commands, expected, len(original))
+        vm, product = stored_vm, PIN["manifest_sha256"]
+    rows = check_vm(vm, commands, expected, len(original), product)
+    controls(vm, commands, expected, len(original), product)
     path = work / "lean.json"
     path.write_text(encode(dict(host=corpus["host"], calls=rows)))
     result = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
@@ -295,7 +391,7 @@ def replay(args, work, corpus, stored_vm):
     source = "live paired VMs" if args.runner else "recorded paired VMs"
     print(f"{source} on seed {corpus['seed']}, {len(original)} pinned plus {len(calls)-len(original)} "
           f"generated calls, {effects} effects, {swaps} swaps and {counts['panic']} expected panics. "
-          "Rejected four VM observation mutations.")
+          "Rejected five VM observation mutations.")
     return vm
 
 
@@ -327,6 +423,16 @@ def main():
             require(corpus is None or generated == corpus, "Quint recording changed")
             corpus = generated
         coverage(corpus)
+        calls, expected = challenge()
+        commands = scenario(calls, expected)
+        profile = live_profile()
+        require(digest(encode(commands).encode()) == profile["ownership"]["scenario"], "changed owner scenario")
+        if args.runner:
+            owner_vm, product = run_pair(args, work, commands, 0, review="ownership")
+            check_slots(check_vm(owner_vm, commands, expected, 0, product))
+            if product == profile["manifest_sha256"]:
+                product_controls(args, work)
+                print("Rejected changed manifest, certificate, VM image and file set.")
         fresh = replay(args, work, corpus, vm)
         if args.record:
             save(args.record, "quint.json", corpus, ["host", "ekubo"])

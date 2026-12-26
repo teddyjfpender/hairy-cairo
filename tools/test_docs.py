@@ -169,8 +169,10 @@ def table() -> str:
         note += f" The compiler refuses {len(refused)} of them without gas, because the program asks for its gas."
     calls = [row["entry_points"].values() for row in record["classes"].values()]
     covered = [sum(answer == "accepted" for answer in answers) for answers in calls]
-    note += (f" In the example contracts, whole calls are covered for {sum(covered)} of {sum(map(len, calls))} entry points:"
-             f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}.")
+    whole = sum("contract-class" in row["claims"] for row in record["classes"].values())
+    note += (f" In the example contracts, calls that end are covered for {sum(covered)} of {sum(map(len, calls))} entry points:"
+             f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}."
+             f" The claim `contract-class`, which needs a prover of its own, holds for {whole} of these contracts.")
     big, small = (list(record[group].values()) for group in ("official-front-end", "official-small"))
     good = [sum("sierra-to-casm" in row["claims"] for row in rows) for rows in (big, small)]
     note += (" With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the"

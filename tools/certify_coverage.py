@@ -51,7 +51,7 @@ def certify(hc: str, env: dict[str, str], path: Path, *flags: str) -> dict:
         row["compiler"] = unit["refusal"]["reason"]
     if unit["entry_points"]:
         # Which entry points are covered in whole calls, and why the others are not.
-        row["entry_points"] = {f"{e['kind']} {e['name']}": "accepted" if e["accepted"] else e["reason"]
+        row["entry_points"] = {f"{e['kind']} {e['name']}": "accepted" if e["finished_calls"] else e["reason"]
                                for e in unit["entry_points"]}
         if len(row["entry_points"]) != len(unit["entry_points"]) or any(v is None for v in row["entry_points"].values()):
             raise ValueError(f"{path}: an entry point without a name or a verdict of its own")

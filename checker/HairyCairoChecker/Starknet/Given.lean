@@ -68,12 +68,19 @@ def ruleIn {sem : ExecSem} (ins : List Shape) (outs : List (List Shape))
 def anywhere {sem : ExecSem} (r : SRule sem) : SRule (within K sem) :=
   ruleIn r.inputs r.outputs fun n lt vs H _ => r.valid n lt vs H
 
+/-- The same for a rule that relies on no condition about the host. -/
+def anywhereUnder {sem : ExecSem} (r : RuleUnder (fun _ _ _ => True) sem) : RuleUnder (fun _ _ _ => True) (within K sem) where
+  inputs := r.inputs
+  outputs := r.outputs
+  valid n lt vs H _ all :=
+    ⟨fun _ => (r.valid n lt vs H trivial all).1, fun b ys ⟨_, rel⟩ => (r.valid n lt vs H trivial all).2 b ys rel⟩
+
 /-- A row that is checked for `P` is checked for `given K P`. -/
 theorem _root_.HairyCairoSpec.Refine.TypedFlow.Safe.Local.given {tab : Table} {i : Nat} {f : Fun}
     {T : Refine.Env Shape} (h : Local P tab i f T) : Local (given K P) tab i f T := by
   cases h with
   | ret a b c => exact .ret (given_at a) b c
-  | invoke r a b c d => exact .invoke (anywhere r) (given_at a) b c d
+  | invoke r a b c d => exact .invoke (anywhereUnder r) (given_at a) b c d
   | call d a b c e f g h => exact .call d (given_at a) b c e f g h
 
 /-! ## Prices -/

@@ -129,10 +129,15 @@ import HairyCairoSpec.Refine.MathLocalBox
 import HairyCairoSpec.Refine.MathStoreCursor
 import HairyCairoSpec.Refine.MathRedeposit
 import HairyCairoSpec.Refine.MathGasRead
+import HairyCairoSpec.Host.CallABI
+import HairyCairoSpec.Host.CallJournal
 import HairyCairoSpec.Host.Cells
+import HairyCairoSpec.Host.Contract
+import HairyCairoSpec.Host.Issuance
 import HairyCairoSpec.Host.ERC20
 import HairyCairoSpec.Host.Footprint
 import HairyCairoSpec.Host.Settlement
+import HairyCairoSpec.Host.Spending
 import HairyCairoSpec.Host.Supply
 import HairyCairoSpec.Host.Pool
 import HairyCairoSpec.Cost.Model

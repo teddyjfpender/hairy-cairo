@@ -193,13 +193,10 @@ def check_compiled(tools, path):
         "does not have the entry point external": lambda v: point(v).update(offset=point(v)["offset"] + 1),
         "with builtins []": lambda v: point(v).update(builtins=[]),
         "lacks the entry point external": lambda v: v["entry_points_by_type"]["EXTERNAL"].pop(),
-        "has an entry point twice": lambda v: v["entry_points_by_type"]["EXTERNAL"].append(
-            v["entry_points_by_type"]["EXTERNAL"][-1]),
         # These have the same code, but the network has another hash for them, or they are no class.
         "entry points are in another order": lambda v: v["entry_points_by_type"]["EXTERNAL"].reverse(),
         f"and not {hashes['blake2s']}": lambda v: v.update(bytecode_segment_lengths=[len(v["bytecode"])]),
         "do not add up to its": lambda v: v.update(bytecode_segment_lengths=[1, 2, 3]),
-        "prime is 0x65": lambda v: v.update(prime="0x65"),
     }
     for reason, edit in edits.items():
         value = copy.deepcopy(good)
@@ -210,6 +207,34 @@ def check_compiled(tools, path):
     # No hash covers the hints and the version.
     report, check = answer(tools.save("hints.casm.json", {**good, "hints": [], "compiler_version": "9.9.9"}), 0)
     require(check["receipt"]["not_compared"] == ["hints", "compiler version"], f"{check['receipt']}")
+    # A different spelling of a field element is allowed, a different integer is not.
+    first = int(good["bytecode"][0], 16)
+    prime = int(good["prime"], 16)
+
+    def replace_first(word):
+        return json.dumps({**good, "bytecode": [word, *good["bytecode"][1:]]})
+
+    other = tools.tmp / "malformed.casm.json"
+    other.write_text(replace_first(f"0x00{first:X}"))
+    answer(other, 0)
+    original = json.dumps(good)
+    external = json.dumps(point(good))
+    duplicate = external.replace('"offset":', r'"o\u0066fset": 91, "offset":', 1)
+    repeated = copy.deepcopy(good)
+    repeated["entry_points_by_type"]["EXTERNAL"].append(repeated["entry_points_by_type"]["EXTERNAL"][-1])
+    malformed = [
+        ("bytecode[0]", replace_first(hex(first + prime))),
+        ("bytecode[0]", replace_first(str(first - prime))),
+        ("prime", json.dumps({**good, "prime": "0x5"})),
+        ("prime", json.dumps({**good, "prime": "0x65"})),
+        ("repeated external selector", json.dumps(repeated)),
+        ("duplicate JSON key at bytecode", '{"bytecode":["0x0"],' + original[1:]),
+        ("entry_points_by_type.EXTERNAL[0].offset", original.replace(external, duplicate, 1)),
+    ]
+    for reason, text in malformed:
+        other.write_text(text)
+        error = json.loads(tools.run(*certify, other, expect=ERROR).stdout)
+        require(error["code"] == "usage" and reason in error["reasons"][0] and not error["claims"], f"{error}")
     # Another kind of file gives no answer at all.
     report = json.loads(tools.run(*certify, path, expect=2).stdout)
     require(report["code"] == "usage" and "not a compiled class" in report["reasons"][0], f"{report['reasons']}")
@@ -225,7 +250,7 @@ def check_compiled(tools, path):
     names = [p["name"] for p in report["programs"] if p["sha256"]]
     require(names == ["hc", "hc-check", "hc-oracle"], f"programs without a digest: {report['programs']}")
     require({e["name"] for e in report["units"][0]["entry_points"]} == {"quote", "pay"}, "names of entry points")
-    return len(edits)
+    return len(edits) + len(malformed)
 
 
 def check_names(tools, path):

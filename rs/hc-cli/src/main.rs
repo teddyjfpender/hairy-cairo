@@ -36,6 +36,7 @@ mod same;
 mod scratch;
 mod smt;
 mod summary;
+mod unique_json;
 mod upgrade;
 mod upstream;
 mod words;
@@ -198,8 +199,15 @@ enum Command {
     SierraSections { path: PathBuf },
     /// Decode one instruction word (decimal) and print it.
     Decode { word: String },
-    /// Print the version.
-    Version,
+    /// Print the version and, with --json, the supported certification options.
+    Version {
+        /// Print a machine-readable description of this build.
+        #[arg(long)]
+        json: bool,
+        /// Also locate the checker, oracle and contract runner and hash their files.
+        #[arg(long, requires = "json")]
+        tools: bool,
+    },
 }
 
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
@@ -760,7 +768,8 @@ fn execute(command: Command) -> Result<(), Failure> {
             let instruction = hc_casm::decode(word).map_err(|err| anyhow!("{err}"))?;
             println!("{instruction:?}");
         }
-        Command::Version => version(),
+        Command::Version { json: false, .. } => version(),
+        Command::Version { json: true, tools } => println!("{}", identity::version(tools)),
     }
     Ok(())
 }

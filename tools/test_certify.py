@@ -1,9 +1,12 @@
 """Check that `hc certify` never reports more than the checker said.
 
 Usage: python3 -I tools/test_certify.py HC_ORACLE HC HC_HS HC_CHECK [HC_OPT] [--only GROUP,...] [--list]
+        [--class-check SCRIPT --class-file CLASS --host-run HOST_RUN]
 
 A stand-in (tools/_stand_in.py) replaces one tool at a time. It gives forged, stale and truncated answers,
-crashes or hangs. The check of contract classes also gets files that do not belong together.
+crashes or hangs. The check `finished-calls` also gets files that do not belong together.
+The class options test the adapter for the claim `contract-class` with a real program, which this repository does not
+have yet.
 
 HC_CHECK_JOBS programs run at the same time (2 if it is not set). `--only` is for work on one part. It takes groups,
 patterns such as `forged-*` and the areas that `--list` shows. The gate runs all groups.
@@ -28,6 +31,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
 from _stand_in import altered, require  # noqa: E402
+import _payment_fees as fees  # noqa: E402
+from _storage_safe import storage_safe  # noqa: E402
 from check_class_binding import fixture_root  # noqa: E402
 from fetch_scarb import executable as scarb_program  # noqa: E402
 
@@ -42,7 +47,8 @@ UNIT = {"name", "metered", "edition", "warnings", "refusal", "functions", "state
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "gas_per_site",
           "runs", "theorem", "premises", "entry_points"}
-ENTRY = {"kind", "selector", "name", "false_name", "function", "offset", "accepted", "reason", "open_assumptions"}
+ENTRY = {"kind", "selector", "name", "false_name", "function", "function_id", "statement", "offset", "finished_calls", "reason",
+         "open_assumptions"}
 PLACE = {"file", "line", "column", "function", "inside"}
 ASSUMED = {"name", "count", "text", "external", "closed", "places"}
 SITE = {"function", "function_index", "operation", "file", "lines", "statements", "count", "closed"}
@@ -123,7 +129,10 @@ class Tests:
                 places.append(check)
             require(all(p["place"] is None or set(p["place"]) == PLACE for p in places), f"{where}place")
             require(all(set(p) == PROVED for p in unit["proved"]), f"{where}proof fields")
-            require(all(set(e) == ENTRY for e in unit["entry_points"]), f"{where}entry point fields")
+            # A row names the claim about shapes only in a run that reached it.
+            typed = {"claim"} if any(p["claim"] == "storage-safe" for p in unit["proved"]) else set()
+            require(all(set(e) == ENTRY | typed and e.get("claim", "storage-safe") == "storage-safe"
+                        for e in unit["entry_points"]), f"{where}entry point fields")
             for assumed in unit["assumptions"]:
                 sites, count = assumed["places"], assumed["count"]
                 require(set(assumed) == ASSUMED and all(set(p) == SITE for p in sites), f"{where}assumption fields")
@@ -147,7 +156,7 @@ class Tests:
         if result == "error":
             empty = not report["claims"] and not any(
                 u["proved"] or any(c["claims"] or c["receipt"] for c in u["checks"])
-                or any(e["accepted"] for e in u["entry_points"]) for u in report["units"])
+                or any(e["finished_calls"] for e in u["entry_points"]) for u in report["units"])
             require(empty and report["reasons"], f"{where}an error must prove nothing")
         return report
 
@@ -881,6 +890,273 @@ def files(t: Tests) -> None:
         require(("The Cairo source is NOT covered." in text) != covered, f"{file}: the line about the source")
 
 
+def capabilities(t: Tests) -> None:
+    """Inventory never invokes an override, and hashes the same programs as a fresh report."""
+    def read(env, tools=True):
+        cmd = [t.args.hc, "version", "--json"]
+        return json.loads(subprocess.check_output(cmd + (["--tools"] if tools else []), env=env))
+
+    env = t.tools()
+    result = read(env, tools=False)
+    require(result["format"] == "hc-version/v1" and "programs" not in result, "version without inventory")
+    require(result["cairo"] == [UPSTREAM_VERSION] and result["error_format"] == "hc-error/v1", "targets")
+    require(result["certify"]["format"] == "hc-certify/v1", "certificate format")
+    require("certify.casm" in result["certify"]["capabilities"], "compiled class comparison")
+    require({"typed", "source-to-sierra", "source-to-sierra-transfer", "sierra-to-casm"}
+            <= set(result["certify"]["claims"]), "claims")
+    policies = ("transfer", "split", "surcharge")
+    require(all(f"source-to-sierra-{p}" in result["certify"]["claims"] for p in policies), "recorded claims")
+    command = [t.args.checker, "capabilities"]
+    probe = subprocess.run([*command, "--json"], check=True, capture_output=True)
+    expected = {"format": "hc-check-capabilities/v1", "commands": [f"source-sierra-{p}" for p in policies]}
+    require(not probe.stderr and json.loads(probe.stdout) == expected, "checker capabilities")
+    for bad in ([], ["--yaml"], ["--json", "--json"], ["--json", "extra.json"]):
+        refused = subprocess.run([*command, *bad], capture_output=True)
+        require(refused.returncode == 2 and not refused.stdout and b"usage: hc-check capabilities --json" in
+                refused.stderr, f"bad checker capabilities arguments: {bad}")
+
+    text = subprocess.check_output([t.args.hc, "version"], text=True)
+    require(f"commit {result['commit'] or 'unknown'}" in text, "version without known revision")
+
+    missing = str(t.work / "absent-checker")
+    programs = read(t.tools(HC_CHECK=missing, HC_ORACLE=missing, O2_RUN=missing))["programs"]
+    require({p["name"] for p in programs} == {"hc", "hc-check", "hc-oracle", "o2-run"}, "tool list")
+    for p in programs:
+        if p["name"] != "hc":
+            require(not p["available"] and p["sha256"] is None and p["path"] is None, "missing tool")
+
+    checker = t.fake(t.args.checker)
+    runner = program(t.work, "inventory-runner", "#!/bin/sh\nexit 2\n")
+    runner.chmod(0o755)
+    env = t.tools(HC_CHECK=checker, O2_RUN=str(runner))
+    rows = {p["name"]: p for p in read(env)["programs"]}
+    require(rows["hc-check"]["path"] == checker and rows["o2-run"]["path"] == str(runner), "override")
+    for p in rows.values():
+        require(p["available"] and p["sha256"] == hashlib.sha256(Path(p["path"]).read_bytes()).hexdigest(),
+                f"tool digest for {p['name']}")
+    path = program(t.work, "inventory.cairo", "fn main(x: felt252) -> felt252 { x + x }\n")
+    fresh = t.certify(path, "--no-gas", "--require", "typed", result="certified", env=env)
+    require({p["name"] for p in fresh["programs"]} == set(rows) - {"o2-run"}, "runner in certification")
+    for p in fresh["programs"]:
+        require(p["sha256"] == rows[p["name"]]["sha256"], f"inventory disagrees with {p}")
+
+
+def public_function(t: Tests) -> None:
+    """The source claim names the checked item and binds even tokens erased in the core program."""
+    digests = []
+    for visibility, expr in [("", "x + x"), ("pub ", "x + x"), ("pub ", "x + 1")]:
+        body = f"{visibility}fn main(x: felt252) -> felt252 {{ {expr} }}\n"
+        path = program(t.work, "exported/main.cairo", body)
+        report = t.certify(path, "--no-gas", "--require", "typed,source-to-sierra,source-to-casm-honest",
+                           result="certified")
+        unit = report["units"][0]
+        digest = hashlib.sha256(body.encode()).hexdigest()
+        require(unit["sha256"]["program.cairo"] == digest, "substituted source")
+        for name in ["source-sierra", "source-casm"]:
+            receipt = row(report, name)["receipt"]
+            require(receipt["source_sha256"] == digest, f"{name} has a stale digest")
+            proved = [p["functions"] for p in unit["proved"] if p["checked_by"] == name]
+            require(proved == [["main::main::main"]], f"{name} checked {proved}")
+        proved = {p["checked_by"]: p for p in unit["proved"]}
+        # The claim holds for every placement of memory, so it needs no premise about it.
+        require(proved["source-casm"]["claim"] == "source-to-casm-exact" and not proved["source-casm"]["premises"],
+                f"premises of the claim: {proved['source-casm']}")
+        require(proved["source-prove"]["claim"] == "source-to-casm-exact", "lost the independent exact proof")
+        digests.append((digest, unit["sha256"]["casm.json"]))
+    require(len({d for d, _ in digests}) == 3, "erased visibility")
+    require(digests[1][1] != digests[2][1], "changed body kept the old code")
+
+
+def transfer_fallthrough(t: Tests, source: Path, image: Path) -> None:
+    """A Statement target at the next PC cannot replace Fallthrough in this lowering."""
+    data = json.loads(image.read_bytes())
+    branch = data["statements"][1]["Invocation"]["branches"][0]
+    require(branch["target"] == "Fallthrough", "expected the normal subtraction branch")
+    branch["target"] = {"Statement": 2}
+    changed = program(t.work, "explicit-next.json", json.dumps(data))
+    done = subprocess.run([t.args.checker, "source-sierra-transfer", source, changed, "--no-gas", "--json"],
+                          capture_output=True)
+    answer = json.loads(done.stdout)
+    require(done.returncode == 1 and answer["result"] == "refused" and "Fallthrough" in answer["reason"]
+            and answer["sierra_sha256"] == hashlib.sha256(changed.read_bytes()).hexdigest(),
+            f"expected refusal on an explicit next target: {answer}")
+    actual = subprocess.run([t.args.oracle, "run", changed, "--no-gas", "--arg", "9", "--arg", "7",
+                             "--arg", "3"], capture_output=True)
+    require(actual.returncode == 1 and b"branch #0 target mismatch" in actual.stderr,
+            "upstream accepted an explicit next target")
+
+
+def sparse_transfer(t: Tests, project: Path, receipt: dict) -> None:
+    """Check Scarb's actual bytes and IDs without first passing them through hc."""
+    subprocess.run([scarb_program(UPSTREAM_VERSION), "--offline", "build"], cwd=project, check=True,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    source = project / "src/lib.cairo"
+    image = project / "target/dev/send128.sierra.json"
+    raw = image.read_bytes()
+    original = json.loads(raw)
+    require(original["type_declarations"][0]["id"]["id"] != 0 and "debug_info" in original,
+            "expected the original Scarb representation")
+
+    def check(file, success):
+        done = subprocess.run([t.args.checker, "source-sierra-transfer", source, file, "--no-gas", "--json"],
+                              capture_output=True)
+        actual = json.loads(done.stdout)
+        expected = dict(receipt, sierra_sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+        if success:
+            require(done.returncode == 0 and actual == expected, f"refused or rebound {file}: {actual}")
+        else:
+            require(done.returncode == 1 and actual["result"] == "refused"
+                    and all(actual[k] == expected[k] for k in ("source_sha256", "sierra_sha256")),
+                    f"accepted or rebound {file}: {actual}")
+
+    check(image, True)
+    transfer_fallthrough(t, source, image)
+    require(raw == image.read_bytes(), "rewrote the original Scarb input")
+    bare = dict(original)
+    del bare["debug_info"]
+    check(program(t.work, "sparse-bare.json", json.dumps(bare)), True)
+    # Keep every reference consistent with the second declaration's display label.
+    # Only changing the declaration would test a dangling reference instead of a collision.
+    def alias(value, old, new):
+        if isinstance(value, dict):
+            if value == old:
+                value["id"] = new
+            else:
+                for child in value.values():
+                    alias(child, old, new)
+        elif isinstance(value, list):
+            for child in value:
+                alias(child, old, new)
+
+    for case in ("type_declarations", "libfunc_declarations", "funcs", "ty", "callee", "kind", "invoke",
+                 "label", "metadata", "flag", "unknown", "role", "operand", "target", "panic", "order"):
+        data = json.loads(raw)
+        types, ops, fns = data["type_declarations"], data["libfunc_declarations"], data["funcs"]
+        stmts = data["statements"]
+        helper = ops[10]["long_id"]["generic_args"][0]
+        if case in ("type_declarations", "libfunc_declarations", "funcs"):
+            alias(data, original[case][1]["id"], data[case][0]["id"]["id"])
+        elif case == "ty":
+            ops[0]["long_id"]["generic_args"][0]["Type"]["id"] = 2**63
+        elif case == "callee":
+            helper["UserFunc"]["id"] = 2**63
+        elif case == "kind":
+            helper.clear()
+            helper["Type"] = types[0]["id"]
+        elif case == "invoke":
+            stmts[0]["Invocation"]["libfunc_id"]["id"] = 2**63
+        elif case == "label":
+            fns[0]["signature"]["ret_types"][1]["debug_name"] = "other"
+        elif case == "metadata":
+            data["debug_info"]["type_names"] = [[0, "other"]]
+        elif case == "flag":
+            types[0]["declared_type_info"]["zero_sized"] = True
+        elif case == "unknown":
+            data["debug_info"]["other"] = []
+        elif case == "role":
+            # Still a declared store_temp, but for a different type.
+            stmts[8]["Invocation"]["libfunc_id"] = ops[8]["id"]
+        elif case == "operand":
+            stmts[1]["Invocation"]["args"].reverse()
+        elif case == "target":
+            stmts[1]["Invocation"]["branches"][1]["target"] = {"Statement": 11}
+        elif case == "panic":
+            types[4]["long_id"]["generic_args"][1]["Value"][1][0] ^= 1
+        else:
+            helper["UserFunc"] = fns[2]["id"]
+        check(program(t.work, f"sparse-{case}.json", json.dumps(data)), False)
+
+
+def transfer(t: Tests) -> None:
+    """A recorded transfer proof has its own check. Its substitutions must never authorize it."""
+    path = t.work / TRANSFER
+    claim, name = "source-to-sierra-transfer", "source-sierra-transfer"
+    kept = t.work / "checked-transfer"
+    ordinary = t.certify(path, "--no-gas", result="certified")
+    require(not any(c["id"] == name for c in ordinary["units"][0]["checks"]), "transfer was not opt-in")
+    flags = ["--no-gas", "--reject-external", "--require", claim]
+    result = t.certify(path, *flags, "-o", kept, result="certified")
+    require(set(result["claims"]) == set(ordinary["claims"]) | {claim}, "changed ordinary results")
+    for check in ("source-sierra", "source-casm", "sierra-casm-outcomes"):
+        require(row(result, check) == row(ordinary, check), f"unexpected change to {check}")
+    require(row(result, "source-sierra")["receipt"]["policy"] == "panic-results"
+            and row(result, "sierra-casm-outcomes")["receipt"]["panic_contents"] == "not-modeled",
+            "incorrect strengthening")
+    source, sierra = kept / "program.cairo", kept / "sierra.json"
+    receipt = row(result, name)["receipt"]
+    debit = [str(int.from_bytes(b"u128_sub Overflow", "big"))]
+    credit = [str(int.from_bytes(b"u128_add Overflow", "big"))]
+    require(receipt["policy"] == "recorded-transfer-words" and receipt["table"] == [[0, 0]]
+            and receipt["debit_first"] is True and receipt["debit_panic"] == debit
+            and receipt["credit_panic"] == credit and receipt["claim"] == PREFIX + "Transfer.Exact",
+            "wrong transfer receipt")
+    require(receipt["source_sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+            and receipt["sierra_sha256"] == hashlib.sha256(sierra.read_bytes()).hexdigest(),
+            "transfer receipt identifies other files")
+    proved = [p for p in result["units"][0]["proved"] if p["claim"] == claim]
+    require(len(proved) == 1 and proved[0]["functions"] == ["send128::send128::main"]
+            and proved[0]["premises"] == [] and proved[0]["checked_by"] == name,
+            "wrong entry or placement requirement")
+
+    # The same four cases as Transfer.Exact.examples. The official VM is a differential check only.
+    limit = 2**128 - 1
+    for args, status, output in [((9, 7, 3), "success", ["6", "10"]), ((2, 7, 3), "panic", debit),
+                                 ((1, limit, 1), "panic", credit), ((0, limit, 1), "panic", debit)]:
+        params = [part for arg in args for part in ["--arg", str(arg)]]
+        run = json.loads(subprocess.check_output([t.args.oracle, "run", sierra, "--no-gas", *params]))
+        require((run["status"], run["values"]) == (status, output), f"upstream disagrees on {args}")
+
+    def replay(src, image, accept=False):
+        done = subprocess.run([t.args.checker, name, src, image, "--no-gas", "--json"], capture_output=True)
+        if accept:
+            require(done.returncode == 0 and json.loads(done.stdout) == receipt, "cannot replay receipt")
+        else:
+            require(done.returncode == 1 and json.loads(done.stdout)["result"] == "refused",
+                    f"accepted a substitution of {src} or {image}")
+
+    replay(source, sierra, True)
+    transfer_fallthrough(t, source, sierra)
+
+    # Also check the pinned Scarb 2.22.0 package of issue 96, including its exact compiler output.
+    project = t.work / "transfer-project"
+    program(project, "Scarb.toml", PACKAGE.format("send128").replace(
+        "sierra = true", "\n[cairo]\nenable-gas = false"))
+    program(project, "src/lib.cairo", path.read_text())
+    stock = t.certify(project, *flags, result="certified", env=t.tools(HC_SCARB=str(scarb_program(UPSTREAM_VERSION))))
+    bound = row(stock, name)["receipt"]
+    require(bound["source_sha256"] == receipt["source_sha256"] and bound["sierra_sha256"] ==
+            "3eee9f8ce11e04d48f65ddeaf8463f09daf63bf2cc67e8e3ae3ff351066c6ac7",
+            "different Scarb transfer program")
+    sparse_transfer(t, project, bound)
+
+    reverse = program(t.work, "reversed.cairo", path.read_text().replace(
+        "(payer - amount, payee + amount)", "let next = payee + amount; (payer - amount, next)"))
+    replay(reverse, sierra)
+    reversed_pair = t.certify(reverse, *flags, result="not-certified")
+    require("source-to-sierra" in reversed_pair["claims"] and claim not in reversed_pair["claims"],
+            "a checked credit-first program should retain only the ordinary source-to-Sierra claim")
+    metered = t.certify(path, "--require", claim, result="not-certified")
+    require(row(metered, name)["status"] == "not applicable", "accepted a metered transfer")
+    for change in ("debit", "credit", "swap", "operand", "entry", "name", "version"):
+        image = json.loads(sierra.read_bytes())
+        if change in ("debit", "credit"):
+            index = 3 if change == "debit" else 4
+            image["type_declarations"][index]["long_id"]["generic_args"][1]["Value"][1][0] ^= 1
+        elif change == "swap":
+            funcs = image["libfunc_declarations"]
+            a, b = [funcs[i]["long_id"]["generic_args"][0]["UserFunc"] for i in (10, 12)]
+            a["id"], b["id"] = b["id"], a["id"]
+        elif change == "operand":
+            image["statements"][1]["Invocation"]["args"][1]["id"] = 2
+        elif change == "entry":
+            image["funcs"][0]["entry_point"] = 19
+        elif change == "name":
+            image["funcs"][0]["id"]["debug_name"] = "another::function"
+        else:
+            image["version"] = 2
+        replay(source, program(t.work, f"transfer-{change}.json", json.dumps(image)))
+
+
 def source_adapters(t: Tests) -> None:
     """The two commands that read the source: real answers, then answers of a stand-in."""
     # Only the pinned form of a loop has a claim down to CASM, and then the program has a gas counter.
@@ -1263,9 +1539,9 @@ def file_names(t: Tests) -> None:
 def overrides(t: Tests, class_file: Path) -> None:
     """A reader of the report sees which programs did not come from the installation."""
     path = program(t.work, "override.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
-    more = {"HC_SCARB": "/bin/echo", "HC_CHECK_JOBS": "1"}
+    more = {"HC_SCARB": "/bin/echo", "HC_CLASS_CHECK": "/nonexistent/class-check", "HC_CHECK_JOBS": "1"}
     for file, names in ((path, {"HC_HS", "HC_CHECK", "HC_ORACLE"}),
-                        (class_file, {"HC_HS", "HC_CHECK", "HC_ORACLE"})):
+                        (class_file, {"HC_HS", "HC_CHECK", "HC_ORACLE", "HC_CLASS_CHECK"})):
         env = t.tools(**more)
         env.pop("HC_CORELIB", None)
         report = t.certify(file, result="certified", env=env)
@@ -1364,10 +1640,91 @@ def lying_reader(t, class_file, mode, env) -> None:
         raise ValueError(f"class-inputs with {mode}: {e}") from e
 
 
+# --- the external class prover ---------------------------------------------------------------------
+
+def class_adapter(t: Tests, class_file: Path) -> None:
+    plain = t.certify(class_file, result="certified")
+    require(row(plain, "contract-class")["status"] == "not available", "class check without a program")
+    require(not plain["source_covered"], "a class has no source")
+    t.certify(class_file, "--require", "contract-class", result="not-certified")
+    unit = plain["units"][0]
+    entries = [{"kind": e["kind"], "selector": str(int(e["selector"], 16)), "reason": "", "premises": ["p"],
+                "function_id": e["function_id"], "statement": e["statement"], "offset": e["offset"]}
+               for e in unit["entry_points"]]
+    files = ("input.contract_class.json", "sierra.json", "casm.json", "cert.json", "gas.json", "costs.json")
+    hashes = {file: unit["sha256"][file] for file in files}
+    good = {"format": "hc-class-check/v2", "sha256": hashes, "ok": True, "name": "x", "entries": entries, "together": "", "statements": unit["statements"],
+            "always": ["q"], "charged": True}
+
+    def played(value, code=0, extra=""):
+        script = t.work / f"class{next(t.numbers)}.py"
+        text = "".join(json.dumps(v) + "\n" for v in (value if isinstance(value, list) else [value]))
+        script.write_text(f"import sys\nprint('Build completed')\nprint({text!r}, end='')\n"
+                          f"print({extra!r}, file=sys.stderr)\nsys.exit({code})\n")
+        return t.tools(HC_CLASS_CHECK=str(script))
+
+    wanted = ["--require", "contract-class"]
+    report = t.certify(class_file, *wanted, result="certified", env=played(good))
+    names = {a["name"] for a in report["units"][0]["assumptions"]}
+    require({"p", "q"} <= names, "premises of the class check")
+    compiled = class_file.with_name(class_file.name.replace(".contract_class.", ".compiled_contract_class."))
+    bound = t.certify(class_file, *wanted, "--casm", compiled, result="certified", env=played(good))
+    same = row(bound, "compiled-class")["receipt"]
+    require({"hints", "segment lengths"} <= set(same["equal"]), "incomplete whole-call comparison")
+    body = json.loads(compiled.read_bytes())
+    for k, v in (("hints", []), ("bytecode_segment_lengths", len(body["bytecode"]))):
+        altered = program(t.work, f"altered-{k}.json", json.dumps({**body, k: v}))
+        gap = t.certify(class_file, *wanted, "--casm", altered, result="not-certified", env=played(good))
+        require("contract-class" not in gap["claims"] and row(gap, "compiled-class")["status"] == "refused",
+                f"propagated whole-call claim after changing {k}")
+    repeated = program(t.work, "repeated-field.json", '{"abi":[],' + class_file.read_text().lstrip()[1:])
+    t.certify(repeated, *wanted, result="error", env=played(good))
+    duplicate = t.work / "duplicate-class-key.py"
+    text = '{"charged":false,' + json.dumps(good)[1:]
+    duplicate.write_text(f"print({text!r})\n")
+    t.later(t.certify, class_file, *wanted, result="error", env=t.tools(HC_CLASS_CHECK=str(duplicate)))
+    refused = [{**e, "reason": "HOST: no"} if n == 0 else e for n, e in enumerate(entries)]
+    for value in ({**good, "entries": refused}, {**good, "together": "no"}, {"ok": False, "reason": "no"},
+                  {**good, "entries": entries[1:]}):
+        t.later(t.certify, class_file, *wanted, result="not-certified", env=played(value))
+    for key in files:
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "sha256": {**hashes, key: "0" * 64}}))
+    for invalid in ("+" + entries[0]["selector"], entries[0]["selector"] + "_", ""):
+        changed = {**entries[0], "selector": invalid}
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "entries": [changed, *entries[1:]]}))
+    for key in ("function_id", "statement", "offset", "premises"):
+        changed = {**entries[0], key: [None] if key == "premises" else entries[0][key] + 1}
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "entries": [changed, *entries[1:]]}))
+    for changed in ({"format": "hc-class-check/v1"}, {"charged": False}, {"always": "ignored"},
+                    {"sha256": None}):
+        t.later(t.certify, class_file, *wanted, result="error", env=played({**good, **changed}))
+    extra = {"kind": "external", "selector": "5", "reason": ""}
+    for value in ([], [good, good], {**good, "statements": 1}, {**good, "entries": [*entries, extra]},
+                  {**good, "entries": [*entries, entries[0]]}, {k: v for k, v in good.items() if k != "together"},
+                  {k: v for k, v in good.items() if k != "ok"}, {**good, "entries": [{**entries[0], "reason": None}]}):
+        t.later(t.certify, class_file, result="error", env=played(value))
+    t.later(t.certify, class_file, result="error", env=played(good, code=1))
+    external = {**good, "always": ["external_class_test"],
+                "entries": [{**entries[0], "premises": ["external_entry_test"]}, *entries[1:]]}
+    t.certify(class_file, *wanted, result="certified", env=played(external))
+    denied = t.certify(class_file, *wanted, "--reject-external", result="not-certified", env=played(external))
+    for name in ("external_class_test", "external_entry_test"):
+        require(any(reason.endswith("assumption " + name) for reason in denied["reasons"]), f"missed {name}")
+    t.later(t.certify, class_file, *wanted, result="error", env=played({**good, "always": [" external_class_test"]}))
+    note = t.certify(class_file, *wanted, result="error", env=played(good, extra="warning: partial result"))
+    require("contract-class" not in note["claims"] and row(note, "contract-class")["status"] == "untrusted answer",
+            "accepted a class verdict alongside a warning")
+    for env in (played(good, code=3), played(good, extra="PANIC at x")):
+        t.later(t.certify, class_file, *wanted, result="error", env=env)
+
+
 # --- calls of a contract --------------------------------------------------------------------------
 
-CALLS = "contract-class"
-WHOLE, SOME = ["contract-class", "contract-entry-points"], ["contract-entry-points"]
+CALLS = "finished-calls"
+WHOLE, SOME = ["finished-calls", "finished-calls-listed"], ["finished-calls-listed"]
 # The files that the check of a class reads, in the order of its arguments.
 PARTS = ("sierra.json", "casm.json", "cert.json", "costs.json", "class-entries.json")
 
@@ -1382,12 +1739,16 @@ def contracts(t: Tests, folder: Path) -> None:
     check, unit = row(report, CALLS), report["units"][0]
     require(check["claims"] == WHOLE and check["reason"] is None, f"a whole class: {check}")
     require(not report["source_covered"], "a class has no source")
-    require(all(e["accepted"] is True and e["reason"] is None for e in unit["entry_points"]), "entry points of a whole class")
+    require(all(e["finished_calls"] is True and e["reason"] is None for e in unit["entry_points"]), "entry points of a whole class")
     (proof,) = [p for p in unit["proved"] if p["checked_by"] == CALLS]
     require(proof["claim"] == CALLS and len(proof["entry_points"]) == len(unit["entry_points"]), f"the claim: {proof}")
     premises = {name for answer in check["receipt"]["entries"] for name in answer["premises"]}
     require(set(proof["premises"]) == premises <= {a["name"] for a in unit["assumptions"]}, "the premises of a call")
     require(any("Whether a call ends or succeeds" in text for text in report["not_covered"]), "the limits of a call")
+    # Calls that end are not the claim about whole classes. Nothing here can reach that one without its own prover.
+    require("contract-class" not in report["claims"] and row(report, "contract-class")["status"] == "not available",
+            "a check of calls that end stands for the whole class")
+    t.certify(whole, "--require", "contract-class", result="not-certified")
     partly(t, named)
     forged_calls(t, whole, check["receipt"])
     mixed_calls(t, whole, other)
@@ -1402,8 +1763,8 @@ def partly(t: Tests, named) -> None:
         check, unit = row(report, CALLS), report["units"][0]
         require(check["claims"] == SOME and check["reason"], f"a class in part: {check}")
         require("external" not in refused or check["help"], f"no help for {check['reason']}")
-        good = [e for e in unit["entry_points"] if e["accepted"]]
-        bad = [e for e in unit["entry_points"] if not e["accepted"]]
+        good = [e for e in unit["entry_points"] if e["finished_calls"]]
+        bad = [e for e in unit["entry_points"] if not e["finished_calls"]]
         require(good and {e["kind"] for e in bad} == set(refused), f"{path}: refused {bad}")
         require(all(refused[e["kind"]] in e["reason"] for e in bad), f"{path}: reasons {bad}")
         (proof,) = [p for p in unit["proved"] if p["checked_by"] == CALLS]
@@ -1416,11 +1777,11 @@ def partly(t: Tests, named) -> None:
         scope = check["receipt"]["scope"]
         require(scope == ("every-entry-point" if path == bridge else "accepted-entry-points"), f"{path}: {scope}")
     mode = "set " + json.dumps([[["scope"], "every-entry-point"]])
-    t.later(untrusted, t, named("account__account"), [], CALLS, mode, t.fake(t.args.checker, contract_class=mode))
+    t.later(untrusted, t, named("account__account"), [], CALLS, mode, t.fake(t.args.checker, finished_calls=mode))
     report = t.certify(named("circuit_contract__circuit_contract"), result="certified")
     check, unit = row(report, CALLS), report["units"][0]
     require(check["status"] == "refused" and not check["claims"] and "HOST-CLASS" in check["reason"], f"a refused class: {check}")
-    require(all(e["accepted"] is False and e["reason"] == check["reason"] for e in unit["entry_points"]), "refused as a whole")
+    require(all(e["finished_calls"] is False and e["reason"] == check["reason"] for e in unit["entry_points"]), "refused as a whole")
     require(any("The rules of a Starknet call" in text for text in report["not_covered"]), "the gap of a refused class")
     # Without an entry point that the model has, nothing is claimed about calls.
     value = json.loads(bridge.read_text())
@@ -1446,10 +1807,10 @@ def forged_calls(t: Tests, path: Path, receipt) -> None:
     changes += [[["entries", 0, "premises"], [x for x in first["premises"] if x != name]] for name in first["premises"][:4]]
     for change in changes:
         mode = "set " + json.dumps([change])
-        t.later(untrusted, t, path, [], CALLS, mode, t.fake(t.args.checker, contract_class=mode))
+        t.later(untrusted, t, path, [], CALLS, mode, t.fake(t.args.checker, finished_calls=mode))
     for mode in ("crash", "hang", "exit 1", "exit 2", "error Segmentation fault", "error PANIC: rejected: OBL-X: no"):
         limit = ["--timeout", "4"] if mode == "hang" else []
-        t.later(silent, t, path, limit, t.tools(HC_CHECK=t.fake(t.args.checker, contract_class=mode)))
+        t.later(silent, t, path, limit, t.tools(HC_CHECK=t.fake(t.args.checker, finished_calls=mode)))
 
 
 def silent(t, path, limit, env) -> None:
@@ -1457,7 +1818,7 @@ def silent(t, path, limit, env) -> None:
     report = t.certify(path, *limit, result="certified", env=env)
     check = row(report, CALLS)
     require(check["status"] == "failed" and check["receipt"] is None, f"{check}")
-    require(all(e["accepted"] is None for e in report["units"][0]["entry_points"]), "a verdict without an answer")
+    require(all(e["finished_calls"] is None for e in report["units"][0]["entry_points"]), "a verdict without an answer")
     t.certify(path, *limit, "--require", SOME[0], result="error", env=env)
 
 
@@ -1466,12 +1827,12 @@ def mixed_calls(t: Tests, path: Path, other: Path) -> None:
     folders = []
     for source in (path, other):
         folder = own_folder(t)
-        t.certify(source, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, contract_class=f"keep {folder}")))
+        t.certify(source, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, finished_calls=f"keep {folder}")))
         require(all((folder / name).is_file() for name in PARTS), f"kept files: {sorted(folder.iterdir())}")
         folders.append(folder)
     mine, foreign = folders
     for names in (*PARTS, ",".join(PARTS)):
-        env = t.tools(HC_CHECK=t.fake(t.args.checker, contract_class=f"swap {names} {foreign}"))
+        env = t.tools(HC_CHECK=t.fake(t.args.checker, finished_calls=f"swap {names} {foreign}"))
         t.later(t.certify, path, "--require", SOME[0], result="error", env=env)
 
     def ask(**changes):
@@ -1524,12 +1885,31 @@ def mixed_calls(t: Tests, path: Path, other: Path) -> None:
         require(answer["result"] == "refused" and answer["reason"] and not answer["entries"], f"{name}: {answer}")
 
 
-FIELD, ADD = "field.cairo", "add.cairo"
+def real_adapters(t: Tests) -> None:
+    """The adapter for contract classes with a real program. It is not part of `make check`."""
+    if t.args.class_check:
+        env = t.tools(HC_CLASS_CHECK=t.args.class_check, HC_HOST_RUN=t.args.host_run)
+        command = [t.args.hc, "certify", t.args.class_file, "--json"]
+        done = subprocess.run(command, env=env, capture_output=True, text=True)
+        check = row(json.loads(done.stdout), "contract-class")
+        require(check["status"] in ("accepted", "refused"), f"class check: {check}")
+        print(f"real class adapter: {check['status']}: {check['reason']}")
+
+
+FIELD, ADD, TRANSFER = "field.cairo", "add.cairo", "send128.cairo"
 TEXTS = {FIELD: "fn main(x: felt252, y: felt252) -> felt252 {\n    if x == 0 { y * y } else { x - y }\n}\n",
          ADD: "use core::num::traits::OverflowingAdd;\n"
               "fn main(x: u32, y: u32) -> (u32, bool) { x.overflowing_add(y) }\n"}
+TEXTS.update(fees.TEXTS)
+TEXTS[TRANSFER] = """fn main(payer: u128, payee: u128, amount: u128) -> (u128, u128) {
+    (payer - amount, payee + amount)
+}
+"""
 # Programs with their flags, and the checks whose answers are changed. A program without a directory is one of TEXTS.
 FORGED = [
+    ((TRANSFER, "--no-gas", "--require", "source-to-sierra-transfer"), ["source-sierra-transfer"]),
+    ((fees.SPLIT, "--no-gas", "--require", "source-to-sierra-split"), ["source-sierra-split"]),
+    ((fees.SURCHARGE, "--no-gas", "--require", "source-to-sierra-surcharge"), ["source-sierra-surcharge"]),
     ((FIELD,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic", "source-check-metered"]),
     ((LOOP,), ["sierra-casm-complete", "sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
     ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
@@ -1546,20 +1926,24 @@ GROUPS = {
     "official": official, "official-projects": official_projects, "lying-official": lying_official,
     "optimizing": optimizing,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
+    "storage-safe": storage_safe, "capabilities": capabilities, "public-function": public_function, "transfer": transfer,
+    "fee-split": lambda t: fees.check_fee(t, "split"),
+    "fee-surcharge": lambda t: fees.check_fee(t, "surcharge"),
     "source-adapters": source_adapters, "single-reads": single_reads, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "weaker-claims": weaker_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
-    "class-reader": lambda t: class_reader(t, t.class_file), "class-calls": lambda t: contracts(t, t.class_file.parent),
+    "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
+    "class-calls": lambda t: contracts(t, t.class_file.parent),
     "no-answers": lambda t: no_answers(t, LOOP), "mismatches": lambda t: mismatches(t, LOOP),
 }
 # The answers of one check. `forgeries` runs them, because several checks share an honest run.
 GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
 AREAS = {
-    "report": ["refusals", "warnings", "first-lines", "places", "premises", "files", "usage", "overrides", "stored-files", "weaker-claims", "official"],
+    "report": ["capabilities", "refusals", "warnings", "first-lines", "places", "premises", "files", "usage", "overrides", "stored-files", "weaker-claims", "official"],
     "input": ["refusals", "warnings", "first-lines", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage",
               "official", "official-projects", "lying-official", "optimizing"],
-    "source": ["source-adapters", "single-reads", "stored-files", "weaker-claims", "file-names", "read-names", "pairing", "forged-source-*"],
+    "source": ["transfer", "fee-split", "fee-surcharge", "public-function", "source-adapters", "single-reads", "stored-files", "weaker-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
-    "class": ["usage", "overrides", "premises", "class-*", "forged-contract-class"],
+    "class": ["storage-safe", "usage", "overrides", "premises", "class-*", "forged-finished-calls"],
 }
 
 
@@ -1569,7 +1953,11 @@ def main() -> None:
     for name in ("oracle", "hc", "hs", "checker"):
         parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
     parser.add_argument("opt", type=lambda p: str(Path(p).resolve(strict=True)), nargs="?", help="for the group optimizing")
+    for name in ("--class-check", "--class-file", "--host-run"):
+        parser.add_argument(name, type=lambda p: str(Path(p).resolve(strict=True)))
     args = parser.parse_args()
+    if args.class_check and not (args.class_file and args.host_run):
+        parser.error("--class-check needs --class-file and --host-run")
     selection.read(args.only)
     with tempfile.TemporaryDirectory(prefix="hc-certify-test-") as folder:
         work, pool = Path(folder).resolve(), Pool()
@@ -1583,6 +1971,7 @@ def main() -> None:
             if tests:
                 pool.submit(next(iter(tests.values())).group, forgeries, tests, work / path, flags)
         pool.finish()
+        real_adapters(Tests(args, work, pool, "class-check"))
         require(not list(work.glob(".hc-*")), "leaked working files")
     print(f"the slowest groups: {pool.slowest()}")
     selection.summary(f"hc certify: ok ({next(Tests.cases) - 1} forged, failed or refused answers)")

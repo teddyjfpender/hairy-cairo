@@ -8,6 +8,8 @@ this includes whole calls, with the calldata, the system calls, the gas and the 
 for the reading. A second program reads the class too, and a difference is an error. What you do not get: a proof
 about the Cairo source of the contract, about a whole transaction, or that the contract is safe to deploy.
 
+See [metered call evidence](../spec/metered-calls.md) for the required whole-class check, exact scope and replay commands.
+
 ## Prepare
 
 Run these commands from the root of the hairy-cairo checkout or of the unpacked [download](download.md). The
@@ -33,14 +35,14 @@ hc certify target/dev/counter_Counter.contract_class.json
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm, contract-class, contract-entry-points
+  Claims: sierra-to-casm, finished-calls, finished-calls-listed
   The Cairo source is NOT covered.
   Input: target/dev/counter_Counter.contract_class.json (contract class)
   Versions: the class names Sierra 1.10.0 and compiler 2.22.0. The checks use the rules of
     Cairo 2.22.0.
   Class hash: 0x051c44a73a54b0e7013f849aefb804ca41b47ec77979c69c685b53be683c79fe
 ...
-  * contract-class (whole call), by contract-class
+  * finished-calls (calls that end), by finished-calls
       Take any call of the class, with any entry point, calldata, caller and gas, and any
       CASM run of it that ends and meets the assumptions. The Sierra program has a run with
       the same system calls in the same order, with the same gas, arguments and replies, and
@@ -54,7 +56,10 @@ CERTIFIED: Sierra to CASM
   * external_system (3x), external: Starknet gives valid replies to system calls. Their
     effects are not checked.
 ...
-  accepted: second-backend, sierra-casm-complete, contract-class
+  accepted: second-backend, sierra-casm-complete, finished-calls
+...
+  not available: contract-class
+      this build has no check for contract classes
 ...
   * Whether a call ends or succeeds, and what the network does with it: other contracts,
     messages from L1, limits, validation and the Starknet operating system.
@@ -89,13 +94,73 @@ another program than the class, and Starknet does not run it. The report then sa
 | Is it the Sierra of my class? | `hc` and `hc-oracle` unpack it from the file, and both must get the same program. This is a comparison and not a proof. The report lists it as `class`. |
 | Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. The report has a hash that you can [compare with the network](#compare-the-compiled-class). |
 | Which class is the report about? | The class hash and the digest of the file are at the top, and the digests of the programs that made the report are at the end. |
-| Is a whole call covered, with its calldata and result? | Yes, for the entry points under the claim `contract-class` or `contract-entry-points`. Every call that ends, and meets the assumptions, is a call of the Sierra program. |
+| Is a whole call covered, with its calldata and result? | Yes, for the entry points under the claim `finished-calls` or `finished-calls-listed`. Every call that ends, and meets the assumptions, is a call of the Sierra program. |
+| Do I get the claim `contract-class`? | No. It is stronger than `finished-calls` and needs a prover for the whole class, which this build does not have. The report says `not available`. |
 | Does a call end, or succeed? | The report does not say. `hc certify` runs no call, so test your contract as before. |
 | What about storage, events and calls to other contracts? | The compiled code makes the same system calls as the Sierra, in the same order. The proof takes the replies of Starknet as given. The report lists this as `external_system` and `class_replies`. |
 | Are L1 handlers covered? | Not as whole calls. They get only the claim `sierra-to-casm`. |
 | Does the network behave like the model? | We wrote the model of a call. Tests compare it with the official test runner on examples. Nothing compares it with a sequencer or with the Starknet operating system. |
 | Is the Cairo source covered? | No. A class does not contain it. |
-| Can I get `typed` for a contract? | Not today. These checks need names that a class does not have. They refuse with `OBL-SIERRA-FORMAT`. |
+| Can I get `typed` for a contract? | The deterministic check needs supported parameter and result shapes. A separate conditional check may establish safety. |
+
+### Check intermediate types
+
+Run `hc certify "$CLASS" --casm "$COMPILED" --require storage-safe --json` on
+the original metered pair. This claim is off by default and conflicts with
+`--reject-external`. A class can omit debug names. The checker retains
+numeric identifiers and checks type arguments and every reachable table row
+for every function, including helper functions. Unsupported layouts or
+operations can still block the check.
+
+Look for `sierra-casm-storage-safe` and the `hc-check/storage-safe/v1` receipt.
+Its `entries` list contains every function ID and entry statement. In
+`units[].entry_points`, match the selector and kind to that pair. Check the
+class digest in `sha256`, the compiled file digest in `compiled-class` and the
+five digests in `backend`. The comparison covers the bytecode and selector,
+offset and builtin lists, and the segment lengths. It rejects repeated selectors within a kind.
+It does not compare hints.
+
+The result uses `AutomaticSafe.soundUnder` and `AutomaticSafe.machineUnder`.
+Every function has at least one admissible input. For any such input and a
+heap meeting the gas condition below, no Sierra invocation is ill-typed and
+every return has the checked shapes. Admissibility alone gives no execution.
+An admissible input has the parameter shapes in `AutomaticSafe.Admissible`,
+including an initial gas counter at most 2^127. Some shapes, including System
+and array pointers, check cell count only. The check leaves pointed-to data
+and the meaning of storage open.
+
+* To discharge `external_storage_gas`, start at the function entry with the
+  actual arguments. Follow every finite Sierra prefix, including calls into
+  helpers and continuations after they return. At each StorageRead and
+  StorageWrite, use the gas, System pointer and arguments at that invocation.
+  For every address allowed by `SystemCall.Address`, every matching reply
+  must return at most the request gas, including on failure. This covers
+  field-pointer wraparound. A selector literal elsewhere in code imposes no
+  condition by itself. A single host log may omit permitted paths.
+* The CASM result assumes `Automatic.Run` for the same memory, code, entry,
+  arguments, call frame and terminating trace, including the range-check
+  records, address bounds and builtin conditions of the backend receipt.
+  The checker compares metered metadata against its local charge solution.
+  The ordinary allocation and external system conditions still apply.
+* There is no claim that execution starts, terminates, is unique up to
+  allocation or follows a source program. A successful comparison leaves
+  network identity and the host's dispatch behavior open.
+
+The `storage-safe` group of `tools/test_certify.py` builds the
+[storage example](../../tools/test_storage_layout.py). Its constructor and
+`read_size` are checked together with six helpers. Without the extra rule
+the same program loses its gas bound at statement 121. The test also tries
+a changed type, cost, entry offset, duplicated selector and missing
+intermediate certificate output.
+
+[The Lean example](../../tools/check_storage_gas.lean) establishes the
+condition for the helper at statement 203 on a concrete heap. Its two
+StorageRead replies reduce gas from 50000 to 49000 to 48000. After
+`redeposit_gas`, `machineUnder` gives a typed return with 50080 gas and the
+two stored limbs 4 and 1 on the stack. Changing the second reply to 49001
+and updating the stack still gives a valid CASM trace. Lean proves that this
+second heap violates the condition. These examples concern one helper with
+specific arguments and supplied storage contents.
 
 ### Compare the compiled class
 
@@ -161,18 +226,18 @@ hardly for contracts.
 
 ## If only some entry points are covered
 
-A larger contract often gets `contract-entry-points` and not `contract-class`. The text under the check
-`contract-class` then names each entry point that was refused, with the reason. A common one is a loop that reads
+A larger contract often gets `finished-calls-listed` and not `finished-calls`. The text under the check
+`finished-calls` then names each entry point that was refused, with the reason. A common one is a loop that reads
 or writes storage. [Read a report](read-a-report.md#a-call-of-a-contract-was-refused) explains them. To require whole
 calls for every entry point, for example in CI:
 
 ```sh
-hc certify target/dev/counter_Counter.contract_class.json --require contract-class | head -n 2
+hc certify target/dev/counter_Counter.contract_class.json --require finished-calls | head -n 2
 ```
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm, contract-class, contract-entry-points
+  Claims: sierra-to-casm, finished-calls, finished-calls-listed
 ```
 
 ## If it is not certified

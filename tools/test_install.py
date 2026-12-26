@@ -104,8 +104,14 @@ class Install(TestCase):
         (self.tools / "cargo").unlink()
         (self.tools / f"ghc-{GHC}").unlink()
         out, err = io.StringIO(), io.StringIO()
+
+        def available_linker():
+            return install.Check("C linker", "", "test", True)
+
+        # doctor iterates the functions cached in CHECKS at import time.
+        checks = tuple(available_linker if check is install.check_linker else check for check in install.CHECKS)
         with patch.object(sys, "argv", ["install.py"]), redirect_stdout(out), redirect_stderr(err), \
-                patch.object(install, "check_linker", lambda: install.Check("C linker", "", "test", True)), \
+                patch.object(install, "CHECKS", checks), \
                 patch.object(install, "build", side_effect=AssertionError("built with missing tools")):
             self.assertEqual(install.main(), 1)
         self.assertEqual(out.getvalue().count("PROBLEM"), 2)

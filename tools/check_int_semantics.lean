@@ -78,8 +78,9 @@ private def reader : IO Nat := do
     "fn f() -> bool { true }", "fn f() -> Option<i8> { None }", "use core::num::traits::{WrappingAdd}; fn f() -> felt252 { 0 }",
     "use core::num::traits::WideMul; fn f() -> felt252 { 0 }", "#[inline] fn f() -> felt252 { 0 }",
     "fn f() -> i8 { 128 }", "fn f() -> i8 { -129 }", "fn f() -> u8 { -1 }", "fn f() -> u8 { 256 }", "fn f() { }",
-    "fn f() -> felt252 { g() } fn g() -> felt252 { 0 }", "fn f() -> felt252 { 0 } }", "pub fn f() -> felt252 { 0 }",
+    "fn f() -> felt252 { g() } fn g() -> felt252 { 0 }", "fn f() -> felt252 { 0 } }", "pub(crate) fn f() -> felt252 { 0 }",
     "const C: i8 = 1; fn f() -> felt252 { 0 }", "fn f() -> felt252 { 0 } /* c */"]
+  require (ok "pub fn f() -> felt252 { 0 }") "exported free function"
   for text in whole do require (!ok text) s!"accepted {text}"
   return bad.length + whole.length
 

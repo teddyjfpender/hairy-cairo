@@ -1,4 +1,5 @@
-//! The check of a contract class: which entry points follow their Sierra in a whole Starknet call.
+//! The check `finished-calls`: which entry points of a class follow their Sierra in a Starknet call that ends.
+//! It never gives the claim `contract-class`, which needs another prover (`adapters.rs`).
 //!
 //! The checker prints one row for each entry point. `hc` rebuilds that answer from the class, so
 //! only the verdict and the premises of a row come from the checker. If it refuses some rows, the
@@ -14,14 +15,14 @@ use super::claims;
 use super::unit::{CASM, CERT, COSTS, ENTRIES, Entry, SIERRA, TARGET, Unit};
 use crate::{canonical, process};
 
-pub(super) const ID: &str = "contract-class";
+pub(super) const ID: &str = "finished-calls";
 
 /// The kind of entry point that the model of a call does not have.
 const HANDLER: &str = "l1-handler";
 const NO_HANDLERS: &str = "the model of a call has no messages from L1";
 
 pub(super) fn check(session: &Session<'_>) -> Check {
-    let check = Check::new(ID, claims::CLASS.claims);
+    let check = Check::new(ID, claims::FINISHED.claims);
     let unit = &*session.unit;
     if modelled(unit).next().is_none() {
         let why = "the class has no constructor and no external entry point";
@@ -51,7 +52,7 @@ pub(super) fn check(session: &Session<'_>) -> Check {
     };
     let done = check.judge(unit, answer, |verdict| {
         let every = verdict["scope"] == EVERY && modelled(unit).count() == unit.entries.len();
-        let grant = if every { claims::CLASS } else { claims::ENTRY_POINTS };
+        let grant = if every { claims::FINISHED } else { claims::LISTED };
         Ok((grant, expected(unit, verdict, "accepted")?))
     });
     let reason = done.receipt.as_ref().and_then(|verdict| reasons(unit, verdict));
@@ -96,7 +97,7 @@ fn expected(unit: &Unit, verdict: &Value, result: &str) -> Result<Value> {
     let theorem =
         theorem.context("the answer names a theorem that this version of hc does not know")?;
     let mut receipt = json!({
-        "format": "hc-check/contract-class/v1", "upstream": TARGET.upstream(), "result": result,
+        "format": "hc-check/finished-calls/v1", "upstream": TARGET.upstream(), "result": result,
         "scope": if every { EVERY } else { "accepted-entry-points" }, "production": false,
         "entries": rows, "theorem": theorem,
         "sierra_sha256": unit.digest(SIERRA), "casm_sha256": unit.digest(CASM),
@@ -214,19 +215,28 @@ pub(super) fn premises(check: &Check) -> Vec<&'static str> {
     claims::PREMISES.iter().map(|(name, _)| *name).filter(|name| has(name)).collect()
 }
 
-/// The entry points for the report. `accepted` is null if the check gave no usable answer.
+/// The entry points for the report. `finished_calls` is null if the check gave no usable answer.
 pub(super) fn entries(unit: &Unit, checks: &[Check]) -> Vec<Value> {
     let verdict = checks.iter().find(|c| c.id == ID).and_then(|c| c.receipt.as_ref());
     let known = verdict.map(|verdict| verdicts(unit, verdict));
+    let storage = checks.iter().any(|check| {
+        check.grant.is_some_and(|grant| grant.claims.contains(&claims::Claim::StorageSafe))
+    });
     let one = |(k, entry): (usize, &Entry)| {
         let why = known.as_ref().map(|rows| rows[k].1);
-        json!({
+        let function = &unit.program.functions[entry.function];
+        let mut row = json!({
             "kind": entry.kind, "selector": entry.selector, "name": entry.name,
-            "false_name": entry.false_name, "function": entry.function, "offset": entry.offset,
-            "accepted": why.map(|why| why.is_none()), "reason": why.flatten(),
+            "false_name": entry.false_name, "function": entry.function,
+            "function_id": function.id.0, "statement": function.entry, "offset": entry.offset,
+            "finished_calls": why.map(|why| why.is_none()), "reason": why.flatten(),
             // premises.rs fills this in if the checker gives the places.
             "open_assumptions": null,
-        })
+        });
+        if storage {
+            row["claim"] = json!(claims::Claim::StorageSafe.name());
+        }
+        row
     };
     unit.entries.iter().enumerate().map(one).collect()
 }

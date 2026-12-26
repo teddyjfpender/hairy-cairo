@@ -204,8 +204,8 @@ inductive ItemS where
   | struct (attrs : List Attr) (name : String) (fields : List (String × TyS)) (trail : Bool)
   /-- An enum with its variants and payload types. -/
   | enum (attrs : List Attr) (name : String) (variants : List (String × Option TyS)) (trail : Bool)
-  /-- A function. -/
-  | fn (attrs : List Attr) (name : String) (params : List Param) (trail : Bool) (out : Option TyS)
+  /-- A free function. Retain its visibility for the exact token round trip. -/
+  | fn (exported : Bool) (attrs : List Attr) (name : String) (params : List Param) (trail : Bool) (out : Option TyS)
       (body : List Stmt)
 
 /-- A file. -/
@@ -439,7 +439,8 @@ def ItemS.toks : ItemS → Toks
   | .enum attrs x vs trail => Attr.all attrs ++ wd "enum" ++ nm x ++ sy "{" ++
       commas (vs.map fun v => match v.2 with
         | none => nm v.1 | some t => nm v.1 ++ sy ":" ++ t.toks) trail ++ sy "}"
-  | .fn attrs x ps trail out body => Attr.all attrs ++ wd "fn" ++ nm x ++ sy "(" ++
+  | .fn exported attrs x ps trail out body =>
+      Attr.all attrs ++ (if exported then wd "pub" else some []) ++ wd "fn" ++ nm x ++ sy "(" ++
       commas (ps.map Param.toks) trail ++ sy ")" ++
       (match out with | none => some [] | some t => sy "->" ++ t.toks) ++
       sy "{" ++ Stmt.all body ++ sy "}"

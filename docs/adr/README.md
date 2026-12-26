@@ -67,3 +67,14 @@ except to mark them superseded. What older ADRs say about Cairo 2.19.6 is histor
 | [0060](0060-operation-workbench.md) | An operation workbench | Accepted for experimental use |
 | [0061](0061-optimization-lab.md) | Rewrite rules as text | Accepted for experimental use |
 | [0062](0062-proved-equations.md) | Equations that a user can prove | Accepted for experimental use |
+| [0063](0063-open-cpu-traces.md) | Compare the CPU observations of an open execution | Proposed |
+| [0064](0064-storage-gas.md) | Conditional safety for metered storage calls | Proposed |
+| [0065](0065-storage-layout.md) | Check named storage against one class and observed cells | Proposed |
+| [0066](0066-bound-contract-calls.md) | Bind each local contract call to its own class | Proposed |
+| [0067](0067-signer-registry.md) | Check a fixed signer registry against a release and stock calls | Proposed |
+| [0068](0068-nested-resources.md) | Measure each contract frame without changing its effects | Proposed |
+| [0069](0069-transfer-words.md) | Check exact panic words before choosing CASM | Proposed |
+| [0070](0070-stock-transfer.md) | Check the original Scarb transfer program | Proposed |
+| [0071](0071-public-transfer.md) | Share the public transfer statement across Lean versions | Proposed |
+| [0072](0072-payment-fees.md) | Check the first failed operation of a fee payment | Proposed |
+| [0073](0073-metered-call-evidence.md) | Separate a metered call observation from a whole-class proof | Proposed |

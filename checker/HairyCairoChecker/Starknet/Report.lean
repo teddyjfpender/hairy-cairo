@@ -6,7 +6,7 @@ import Lean.Data.Json
 
 `survey` checks the code of a class once and then its entry points: first all together, and one by one if that is
 refused. An accepted entry point comes with `Covers`, the class theorem for every frame that enters there, in the class
-with all its entry points. `hc-check contract-class` prints the answers. -/
+with all its entry points. `hc-check finished-calls` prints the answers. -/
 
 namespace HairyCairoChecker.V1.Starknet
 

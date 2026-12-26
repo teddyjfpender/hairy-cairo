@@ -41,6 +41,7 @@ user to a command.
 | [What is ready, command by command](reference/command-status.md) | State, evidence, test and open points of every command |
 | [Conventions](reference/conventions.md) | Exit codes, options, JSON fields and words that all commands share |
 | [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
+| [Storage layout](reference/storage-layout.md) | Connect one fresh class to named fields and observed cells |
 | [Optimizer reference](reference/optimizer.md) | Each rewrite, its check and its limits |
 | [Operation workbench](operation-workbench.md) | Test and price a new Sierra operation with `hc op` |
 | [Optimization lab](optimization-lab.md) | Try a rewrite rule for Sierra with `hc rule` |

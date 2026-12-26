@@ -151,13 +151,13 @@ theorem address_shape : let p : Sierra :=
 /-- `refund` accepts a counter without a bound. The rule for `withdraw_gas` does not, so a contract
 that withdraws gas after a system call is refused. -/
 theorem raw_counter :
-    (AutomaticSafe.first [.cells 1] (hostRules (.redepositGas 5))).isSome = true ∧
-    (AutomaticSafe.first [.cells 1, .cells 1] (hostRules (.withdrawGas 5))).isSome = false := by decide
+    (AutomaticSafe.first false [.cells 1] ((hostRules (.redepositGas 5)).map (·.under _))).isSome = true ∧
+    (AutomaticSafe.first false [.cells 1, .cells 1] ((hostRules (.withdrawGas 5)).map (·.under _))).isSome = false := by decide
 
 /-- System calls take cells of the right widths only. -/
 theorem call_widths : let op : SystemCall := ⟨"EmitEvent", [2, 2], []⟩
-    (AutomaticSafe.first [.cells 1, .cells 1, .cells 2, .cells 2] [Refine.TypedFlow.Safe.call op]).isSome = true ∧
-    (AutomaticSafe.first [.cells 1, .cells 1, .cells 2, .cells 1] [Refine.TypedFlow.Safe.call op]).isSome = false := by
+    (AutomaticSafe.first false [.cells 1, .cells 1, .cells 2, .cells 2] [(Refine.TypedFlow.Safe.call op).under _]).isSome = true ∧
+    (AutomaticSafe.first false [.cells 1, .cells 1, .cells 2, .cells 1] [(Refine.TypedFlow.Safe.call op).under _]).isSome = false := by
   decide
 
 /-- An entry point must accept every calldata span. A parameter with a narrower type is refused. -/

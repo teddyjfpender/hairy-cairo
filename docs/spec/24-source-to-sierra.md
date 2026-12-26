@@ -38,7 +38,8 @@ accepted runs of the machine. Read the following with it.
   gap down to CASM, because it gives an accepted run for each call. **`EveryRun` and the claim with a gas counter have it**:
   CASM without any accepted run satisfies them (`idle_sound` in chapter 21). The bound of 2^48 steps for a program with a
   counter is the trace limit of every accepted run and excludes nothing.
-- No receipt uses this chapter and no release count changes.
+- The [transfer receipt](#2422-the-transfer-claim) is opt-in. It does not change the ordinary report
+  or the release count.
 
 ## 24.1 Modules
 
@@ -177,6 +178,142 @@ every accepted run gives a Sierra run that records each append, with the element
 memory and no word known in advance, so unlike `wordsKnown` in [section 21.13](21-target-progress.md) it does not
 exclude recursion or a payload of several words. Such payloads are still refused by the CASM class (24.7).
 `stop_runs` gives a panicking run with `full := True`, so the claim speaks about something.
+
+### 24.2.2 The transfer claim
+
+The optional [transfer check](../certify.md#check-the-panic-words-of-a-transfer)
+covers the function at source and Sierra index zero. It requires the signature
+`(u128, u128, u128) -> (u128, u128)`. Its inputs are the payer, the payee and the amount.
+[Transfer.Exact](../../checker/HairyCairoChecker/SourceSierra/Transfer/Claim.lean)
+adds a result for every input triple and every allowed range-check base to `Validated`.
+
+1. [Interface](../../checker/HairyCairoChecker/SourceSierra/Transfer/Interface.lean)
+   constructs the typed source call and proves that its linked Sierra arguments
+   contain exactly those cells in order, preceded by the given range-check pointer.
+2. [Code](../../checker/HairyCairoChecker/SourceSierra/Transfer/Code.lean) resolves the
+   actual instructions, including all branches, three helper entries and both
+   constants. `recorded_run` lifts every constructed run to this Sierra program.
+3. [Runs](../../checker/HairyCairoChecker/SourceSierra/Transfer/Runs.lean) constructs a
+   `Refine.Returns` proof for each arithmetic case. Its append records the payload.
+   This excludes a program with no returning run. An arbitrary recording heap
+   can use a different address.
+4. `exact_result` applies `Follows True` to that witness. The selector, the two
+   data cells on success and `PanicWords.unique` on failure identify the source
+   outcome. `source_unique` then fixes the answer for every recorded return.
+   [Transfer.accept_sound](../../checker/HairyCairoChecker/SourceSierra/Transfer/Report.lean)
+   ties a successful check to the parsed Sierra and source bytes.
+
+[Transfer.accept_original](../../checker/HairyCairoChecker/SourceSierra/Transfer/Report.lean)
+also gives `Original`. Its `program` theorem takes the caller's equality
+`V1.Sierra.parse sierra = .ok p` and returns `Resolved p ∧ Exact src p`.
+There is no intermediate program. This works for both the canonical IDs
+of `hc certify` and the sparse IDs in [a Scarb build](../certify.md#check-the-sierra-file-from-scarb).
+
+[Declarations](../../checker/HairyCairoChecker/SourceSierra/Transfer/Declarations.lean)
+checks the version and accepts either no `debug_info` or the three empty
+Scarb lists. Each type, libfunc and function reference must agree with its
+declaration, including the debug name. IDs must be unique within each
+namespace. The transfer profile fixes the declaration order,
+generic arguments, type properties and helper signatures. Even two
+`store_temp` instructions with the same cell behaviour must refer to the
+right types at their respective sites. In this listing an edge to the
+next statement must use `Fallthrough`. The explicit `Statement` target
+would give the same next PC to the modeled relation but is rejected by
+the compiler. This check is specific to the lowering above. It does not
+provide a general renaming theorem.
+
+The kernel checks these theorems. The compiled checker evaluates acceptance
+for the supplied files, including the corelib panic type check. The two digests
+identify the bytes the command read. Function name pairing remains separate.
+No conclusion specifies the heap of `strictMeaning`, or any CASM behaviour.
+
+[Controls](../../checker/HairyCairoChecker/SourceSierra/Transfer/Controls.lean)
+proves the outcomes of the following calls under the checked claim. The
+`transfer` group of `tools/test_certify.py` also runs them with `hc-oracle run`.
+Let M = 2^128 − 1.
+
+| Payer | Payee | Amount | Result |
+| --- | --- | --- | --- |
+| 9 | 7 | 3 | 6 and 10 |
+| 2 | 7 | 3 | `u128_sub Overflow` |
+| 1 | M | 1 | `u128_add Overflow` |
+| 0 | M | 1 | `u128_sub Overflow` |
+
+### 24.2.3 Public transfer observations
+
+[Public](../../checker/HairyCairoChecker/SourceSierra/Transfer/Public.lean) defines
+`CairoTransfer128.Meets`. For each triple of bounded natural numbers
+and **every** observation, the relation holds exactly when that observation
+is the specified result. The return and panic alternatives retain all
+natural cells. A wrong word, truncated list or extra zero cannot match.
+`Meets.unique` gives existence and uniqueness. `Meets.balances` gives
+the unsigned bounds and conservation on success. `Meets.panic` gives
+the two failure conditions and their exact payloads.
+
+[Observation](../../checker/HairyCairoChecker/SourceSierra/Transfer/Observation.lean)
+proves this for `SourceView` and `SierraView` separately. Neither relation
+tests for the expected arithmetic result. `Exact.source_observed` proves
+that the projection is defined on every result of the source call.
+`Exact.readable` obtains the corresponding reading from each recorded
+return. `accept_public` binds the two contracts to the checked source
+bytes and the actual program parsed from the supplied JSON.
+`public_overlap` in [Controls](../../checker/HairyCairoChecker/SourceSierra/Transfer/Controls.lean)
+checks that neither the credit word nor a two-word panic can stand in for
+the debit word when both operations would fail.
+
+To compare with an independent Lean project, compare the exact source
+bytes of `Public.lean`. Then check each projection with that project's
+own toolchain and trusted dependencies. The comparison covers only the
+status and data. It does not compare gas, heap addresses, steps or other
+machine state. It supplies no theorem about an unrecorded append and no
+refinement between different Lean environments.
+
+### 24.2.4 Fee policies
+
+The [two payments](../certify.md#check-a-split-fee-or-a-surcharge)
+take `x,y,z,a,b` in order, the three balances, the amount and the fee.
+Each fits in a `u128`. Let `L = 2^128`. Use the first applicable row.
+
+| Result | Split | Surcharge |
+| --- | --- | --- |
+| First check fails | `x < a`, debit | `a+b ≥ L`, credit |
+| Second check fails | `a < b`, debit | `x < a+b`, debit |
+| Third check fails | `y+(a-b) ≥ L`, credit | `y+a ≥ L`, credit |
+| Fourth check fails | `z+b ≥ L`, credit | `z+b ≥ L`, credit |
+| All pass | `x-a, y+(a-b), z+b` | `x-(a+b), y+a, z+b` |
+
+Debit denotes the one-word array for `u128_sub Overflow` and credit the
+one for `u128_add Overflow`. The result type and formulas in
+[Public](../../checker/HairyCairoChecker/SourceSierra/Fees/Public.lean)
+need only `Init`. The source sees the three balances or the full array.
+The recorded Sierra result includes a range-check pointer. Its value as
+a natural number is the input base plus the number of checks attempted.
+On success this number is four. The base can be any natural below
+`2^63`. A return at the second subtraction cannot stand in for a return
+at the first subtraction even though both panics have the same word.
+
+In `HairyCairoChecker.V1.SourceSierra.Fees` apply
+[`accept_public`](../../checker/HairyCairoChecker/SourceSierra/Fees/Observation.lean)
+to `accept k src j = .ok receipt`, `V1.Sierra.parse j = .ok p` and the base.
+The first conjunct describes the complete source observation. The
+second gives `CairoFee128.Meets k (SierraView p base)`. Use `.unique`
+for existence and uniqueness or `.balances` to prove conservation and
+bounds on all successful outputs. `Exact.readable` gives a reading for
+every recorded return. [Controls](../../checker/HairyCairoChecker/SourceSierra/Fees/Controls.lean)
+exhibit every path and exclude certification of both policies on the
+same program, even if the source bytes differ.
+
+[Interface](../../checker/HairyCairoChecker/SourceSierra/Fees/Interface.lean)
+checks the resolved source body. [Code](../../checker/HairyCairoChecker/SourceSierra/Fees/Code.lean)
+and [Report](../../checker/HairyCairoChecker/SourceSierra/Fees/Report.lean)
+resolve each typed operation against the original declarations.
+[Routes](../../checker/HairyCairoChecker/SourceSierra/Fees/Routes.lean)
+construct the returning runs, and [Route.call](../../checker/HairyCairoChecker/SourceSierra/Fees/Route.lean)
+shows the range-check stop is independent of the chosen allocation.
+[Claim](../../checker/HairyCairoChecker/SourceSierra/Fees/Claim.lean)
+uses source determinism and the ordinary checker to pin every recorded
+return to the same status and cells. No conclusion covers unrecorded
+appends, arbitrary nonreturning runs or CASM placement.
 
 ## 24.3 How the check works
 

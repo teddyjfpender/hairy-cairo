@@ -10,7 +10,8 @@ deployments, gas and rollback, as in the testing host of `cairo-lang-runner` 2.2
 runner on all recorded and generated runs of section 26.5, apart from one pinned difference. A checker relates compiled contract classes to it (section 26.8). It
 accepts `transfer` and 15 more of the 19 entry points of an OpenZeppelin ERC20 class, and refuses the other
 three for a stated reason (section 26.9). The claim starts at Sierra and says nothing about Cairo source.
-`hc-check contract-class` gives a receipt for this theorem, which `hc certify` reports. No release count uses it.
+`hc-check finished-calls` gives a receipt for this theorem, which `hc certify` reports. No release count uses it.
+It is not the claim `contract-class`, which needs a [prover for whole classes](metered-calls.md) and which no class has yet.
 The host models the test host, not a sequencer.
 
 ## 26.1 Definitions
@@ -279,7 +280,7 @@ table of entry points and accepts only the receipt that fits these files ([the c
 
 ```sh
 hc certify token.contract_class.json --json
-hc-check contract-class sierra.json casm.json cert.json costs.json class-entries.json --json
+hc-check finished-calls sierra.json casm.json cert.json costs.json class-entries.json --json
 ```
 
 The receipt has the digests of the five files, and for each entry point the premises of its theorem or the reason
@@ -331,8 +332,8 @@ compares it.
 
 | Result | Classes | Entry points |
 | --- | ---: | ---: |
-| `contract-class`: every entry point accepted in one certificate | 11 | 92 of 92 |
-| `contract-entry-points`: some accepted | 2 | 7 of 12 |
+| `finished-calls`: every entry point accepted in one certificate | 11 | 92 of 92 |
+| `finished-calls-listed`: some accepted | 2 | 7 of 12 |
 | Refused as a whole | 4 | 0 of 12 |
 
 `token_bridge` is accepted but for its L1 handler. Of `account`, only the constructor is accepted: three others
@@ -352,7 +353,7 @@ table is about whole calls. No Lean file names one of the classes. The answers a
 | Entry points accepted (external and constructor) | 2047 of 3934 |
 | Classes with at least one accepted entry point | 221 of 256 |
 | Classes with all these entry points accepted | 36 |
-| Classes with the claim `contract-class`. One more has an L1 handler. | 35 |
+| Classes with the claim `finished-calls`. One more has an L1 handler. | 35 |
 | Classes refused as a whole, with 338 entry points | 23 |
 
 Many of these classes are mocks or tests. Without the 138 whose module path contains `mock` or `test`, 1078

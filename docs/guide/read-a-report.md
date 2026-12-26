@@ -28,16 +28,21 @@ A claim is one fact that a check has proved.
 | `sierra-to-casm` | If the CASM returns, its result is one that the Sierra allows. One other case stays open: the Sierra reaches an operation with a value of the wrong type. Every certified program has this claim. |
 | `typed-family` | That other case cannot happen for [admissible inputs](#admissible-inputs). The possible results of each function are known exactly, and they differ only in the addresses of new memory. |
 | `typed` | The same, and there is exactly one result. It includes `typed-family`. |
+| `storage-safe` | All invocations and returns satisfy the checked shapes under `external_storage_gas`. Some shapes give cell counts only. [Check the conditions](certify-a-contract.md#check-intermediate-types). |
 | `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
 | `source-to-sierra` | The Sierra follows the Cairo source. The line `Runs:` says if this includes that every run stops, or only speaks about runs that end. |
+| `source-to-sierra-split` | [Subtract a fee](../certify.md#check-a-split-fee-or-a-surcharge) from the amount, then credit the two recipients. This proof ends at Sierra. |
+| `source-to-sierra-surcharge` | [Add a fee](../certify.md#check-a-split-fee-or-a-surcharge) to the payer's debit. This proof ends at Sierra. |
+| `source-to-sierra-transfer` | A [u128 transfer](../certify.md#check-the-panic-words-of-a-transfer) returns both new balances or one exact panic word. The debit check comes first. This proof ends at Sierra. |
 | `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
 | `source-to-casm-exact` | The same, with exact results |
 | `source-to-casm-honest` | A weaker form of `source-to-casm`, **only for runs with an [honest placement of memory](#honest-placement)**. A report has it only next to `source-to-casm`. |
-| `contract-class` | Take any call of the contract that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for every entry point, all calldata and every caller. |
-| `contract-entry-points` | The same, but only for the entry points that the report lists under the claim. `contract-class` includes it. |
+| `finished-calls` | Take any call of the contract that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for every entry point, all calldata and every caller. |
+| `finished-calls-listed` | The same, but only for the entry points that the report lists under the claim. `finished-calls` includes it. |
+| `contract-class` | A prover for whole classes accepts every entry point of the class against its model of a Starknet call. This is another claim than `finished-calls`. This build has no program that can give it. |
 
-The two claims about calls start at the Sierra program of the class, and not at your Cairo source. **They do not say
+The claims `finished-calls` and `finished-calls-listed` start at the Sierra program of the class, and not at your Cairo source. **They do not say
 that a call ends or succeeds**, and `hc certify` runs no call. They compare with a model of Starknet that we wrote.
 [Certify a contract](certify-a-contract.md#what-the-result-covers) says what is left out.
 
@@ -72,13 +77,16 @@ The word in brackets after a claim is its strength.
 | `exact` | For a claim about the source: a run exists for each input, and every run that returns gives the result of the source. For `source-to-sierra`, see the line `Runs:`. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
 | `exact, stored file` | As the line above, but for a program that the checker knows: the same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
 | `exact, one run` | The program has no input. Its only run was replayed and has the result of the source. | Programs without input |
+| `recorded-split-fee` | Every input has a recorded run. Every recorded return gives the exact balances or first panic word and the range-check stop. | Unmetered split fees |
+| `recorded-surcharge-fee` | The same guarantee with the fee paid on top of the amount. | Unmetered surcharges |
+| `recorded-transfer-words` | A Sierra run that records each array append in memory exists for every input. Every such run that returns shows the exact success data or panic word. | The unmetered u128 transfer only |
 | `exact-words` | As `exact`, for a program that can panic. A panic has the same words as in the source. | The best that this tool gives for a program that can panic |
 | `panic-results` | The same results as the source. If one panics, the other one panics, but the panic data is not compared. For a claim down to CASM, a run exists for each input. | Programs whose callers do not read panic data |
 | `exact, no run shown` | Every run that a verifier accepts gives the result of the source. The proof does not say that such a run exists, because the checker does not know how a prover finds all values. | Trusting a result that somebody proved. Run the program once to see that it can be proved. |
 | `exact-words, no run shown` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
 | `panic-results, no run shown` | The same, but the panic data is not compared | The same, if nobody reads the panic data |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the run started with too little gas for the places of the source that ask for gas. | Trusting a result and the words of a panic. With enough gas, also `Out of gas` |
-| `whole call` | For a claim about calls of a contract. Every call that ends and meets the assumptions is a call of the Sierra program. | Trusting that the compiler added no behavior to the calls. It says nothing about whether the contract is right. |
+| `calls that end` | For the claims `finished-calls` and `finished-calls-listed`. Every call that ends and meets the assumptions is a call of the Sierra program. | Trusting that the compiler added no behavior to the calls. It says nothing about whether the contract is right. |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
 
 **How much gas is enough.** The source has no gas prices, so both `sound-only` strengths use one bound. The
@@ -204,8 +212,8 @@ The check of the strongest claim runs first, so a report can show one refusal fo
 
 ### A call of a contract was refused
 
-The check `contract-class` looks at each entry point. If it accepts some of them, the report has the claim
-`contract-entry-points` and names the others with the reason. The claim `sierra-to-casm` holds for the whole class
+The check `finished-calls` looks at each entry point. If it accepts some of them, the report has the claim
+`finished-calls-listed` and names the others with the reason. The claim `sierra-to-casm` holds for the whole class
 in any case.
 
 | Text | Why | What to do |

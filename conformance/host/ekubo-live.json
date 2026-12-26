@@ -1,0 +1,17 @@
+{
+  "format": "hc-ekubo-live/v1",
+  "manifest_sha256": "d10e53c10fdea6c7804e7126c1eed336c3a7f7191d1b594a8b0f5ad49db0e7b6",
+  "class_sha256": "abcbb97179466f594f2d7675148331fb32fd79266e3fd5107b39f9e801471a27",
+  "stock_sha256": [
+    "89ccd7b1f51745c75f78731549b05248ffa7dac893faa7c9fc7c1b18aceaa11a",
+    "0cf251e8094e2ac969d1921b9fba721456b5d56d76ee654e9e20c024b63b4d12"
+  ],
+  "ownership": {
+    "scenario": "1e5b2058bb2fbba707e1c58e350c47461f1654abdc9f8da881eee4790eb0a173",
+    "paired_sha256": "64a5d9d226dfc51641fd2414acce5c05045cb7f716ee820ec397e221cab22282"
+  },
+  "trades": {
+    "scenario": "46a40d266cfc5d6c3a9a8c13bf1c8bdc7b301d0f3d1e7c1c4219ea7d637f0523",
+    "paired_sha256": "c99c8768278c398fc0243251b748060e49aa836bd3318fa3c5e78c734421becb"
+  }
+}

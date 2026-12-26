@@ -6,6 +6,7 @@ use std::fmt::Write;
 
 use serde_json::{Value, json};
 
+use super::adapters;
 use super::calls;
 use super::checks::{Check, Status};
 use super::claims::{self, Claim};
@@ -66,7 +67,10 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
         .map(|(check, grant)| {
             let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
             let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
-            let premises = special(check);
+            let premises = match check.receipt.as_ref().filter(|_| check.id == adapters::CLASS_ID) {
+                Some(receipt) => json!(adapters::premise_names(receipt)),
+                None => json!(special(check)),
+            };
             json!({
                 "premises": premises, "entry_points": calls::covered(unit, check), "functions": source.map(|(functions, _)| functions),
                 "parts": source.map(|(_, parts)| parts),
@@ -83,8 +87,12 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
 /// The premises that belong to the claim of this check and not to the others.
 fn special(check: &Check) -> Vec<&'static str> {
     let room = check.receipt.as_ref().is_some_and(|r| r["headroom"].is_object());
-    let own = room.then_some(claims::HEADROOM);
-    own.into_iter().chain(calls::premises(check)).collect()
+    let storage = check.grant.is_some_and(|g| g.claims.contains(&Claim::StorageSafe));
+    [(room, claims::HEADROOM), (storage, claims::STORAGE_GAS)]
+        .into_iter()
+        .filter_map(|(needed, name)| needed.then_some(name))
+        .chain(calls::premises(check))
+        .collect()
 }
 
 /// The assumptions with their places. An entry point gets those that it can reach.
@@ -105,6 +113,9 @@ fn assumed(unit: &Unit, checks: &[Check], entries: &mut [Value]) -> Vec<Value> {
     if let Some(premises) = &unit.premises {
         premises.add(unit, &mut rows, entries);
     }
+    // These names belong to another program, so no place of ours is about them.
+    let named = receipt(adapters::CLASS_ID).map(adapters::premises).into_iter().flatten();
+    rows.extend(named.map(|row| row.json()));
     rows
 }
 
@@ -187,12 +198,16 @@ pub(super) fn gaps(
         );
     }
     rows.extend(notes);
-    if class && !reached.contains(&Claim::ContractEntryPoints) {
-        rows.push("The rules of a Starknet call. The claims are about functions, not about calls.");
-    } else if class {
+    if class && !reached.contains(&Claim::FinishedCallsListed) {
         if !reached.contains(&Claim::ContractClass) {
             rows.push(
-                "Calls of the entry points that the claim contract-entry-points does not list. For them \
+                "The rules of a Starknet call. The claims are about functions, not about calls.",
+            );
+        }
+    } else if class {
+        if !reached.contains(&Claim::FinishedCalls) {
+            rows.push(
+                "Calls of the entry points that the claim finished-calls-listed does not list. For them \
                  only the claims about functions hold.",
             );
         }
@@ -209,8 +224,8 @@ pub(super) fn gaps(
         );
     }
     rows.push(if compared {
-        "The hints of the compiled class. They cannot make a false run valid, but a class with other \
-         hints can fail to run."
+        "The runtime behavior of the hints of the compiled class. The compiled-class receipt lists \
+         the fields compared. Matching structured hints alone cannot prove execution succeeds."
     } else if class && known {
         "The network. If it has the compiled class hash above for this class hash, it has the code \
          that was checked here. This command does not ask it."

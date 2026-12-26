@@ -16,7 +16,7 @@ path = "src/main.rs"
 
 [features]
 default = ["contract"]
-contract = []
+contract = ["dep:cairo-lang-starknet-classes"]
 
 [dependencies]
 anyhow = "1"
@@ -33,4 +33,5 @@ cairo-lang-runnable-utils = "=2.22.0"
 cairo-lang-sierra = "=2.22.0"
 cairo-lang-sierra-to-casm = "=2.22.0"
 cairo-lang-utils = "=2.22.0"
+cairo-lang-starknet-classes = { version = "=2.22.0", optional = true }
 cairo-vm = "=3.2.0"

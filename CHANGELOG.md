@@ -48,10 +48,11 @@ Nothing here is published yet.
   gas, which is the default. A program without loops usually has none. The proof covers every run that a verifier accepts, wherever it puts its memory.
 - The strengths `exact, no run shown`, `exact-words, no run shown` and `panic-results, no run shown` say that every accepted run follows the source,
   but not that a run exists. Before, most of these programs had no claim from the source to CASM.
-- `hc certify` proves whole calls of contracts. The claim `contract-class` says that every call that ends is a call of
+- `hc certify` proves whole calls of contracts. The claim `finished-calls` says that every call that ends is a call of
   the Sierra program, with the same system calls, gas and result. If only some entry points can be proved, the claim is
-  `contract-entry-points`, and the report names them and the reasons for the others. The report lists what the proof
-  assumes about Starknet, such as `class_replies`. The checker has the new command `hc-check contract-class`.
+  `finished-calls-listed`, and the report names them and the reasons for the others. The report lists what the proof
+  assumes about Starknet, such as `class_replies`. The checker has the new command `hc-check finished-calls`.
+  It is not the claim `contract-class`, which needs an external prover for whole classes and which no class has yet.
 - For a program with a gas counter, `hc certify` prints how much gas is enough. A run that starts with
   `gas_per_site` for each turn of a loop and each recursive call gives the result of the source. Before, the proof allowed such a run to
   panic with `Out of gas`, whatever it started with.

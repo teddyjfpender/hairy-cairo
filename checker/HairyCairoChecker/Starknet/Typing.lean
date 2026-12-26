@@ -104,8 +104,8 @@ structure HostUse (P : Nat → Option PStmt) (i : Nat) (T : Refine.Env Shape) wh
   brs : List (Nat × List Nat)
   /-- The types of the operands. -/
   operands : List Shape
-  /-- The rule. -/
-  rule : SRule sem
+  /-- The rule. It relies on no condition about the host. -/
+  rule : RuleUnder (AutomaticSafe.policy false) sem
   /-- It is the statement. -/
   code : P i = some (.invoke sem args brs)
   /-- The operands have these types. -/
@@ -124,7 +124,7 @@ def useOf (p : Sierra) (md : Meta) (i : Nat) (T : Refine.Env Shape)
     | none => none
     | some ss =>
       if h : op ≠ .inverse ∧ deferredAt p md i = none then
-        (AutomaticSafe.first ss (rules op ss)).map fun ⟨r, fits⟩ =>
+        (AutomaticSafe.first false ss ((rules op ss).map (·.under _))).map fun ⟨r, fits⟩ =>
           ⟨_, _, _, ss, r, by unfold given; rw [Automatic.ordinary hsrc h.2 h.1]; rfl, hg, fits⟩
       else none
 
@@ -143,7 +143,7 @@ def rawUse (p : Sierra) (md : Meta) (i : Nat) (T : Refine.Env Shape) :
 /-- Check one row: with the rules of `AutomaticSafe`, or with one of the rules above. -/
 def rowAt (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (tab : Table) (i : Nat) (f : Fun)
     (T : Refine.Env Shape) : Except String (PLift (Local (given (Here p md) (strictMeaning p md)) tab i f T)) :=
-  match localAt p md tab i f T with
+  match localAt false p md tab i f T with
   | .ok ⟨ok⟩ => .ok ⟨ok.given⟩
   | .error e =>
     let try' := fun (use : Option (HostUse (given (Here p md) (strictMeaning p md)) i T))
@@ -244,7 +244,7 @@ private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p 
         match rawUse p md i T with
         | some u => .ok (next u.args u.brs u.rule.outputs)
         | none =>
-        match AutomaticSafe.useAt p md i T d hsrc with
+        match AutomaticSafe.useAt false p md i T d hsrc with
         | .ok u => .ok (next u.args u.brs u.rule.outputs)
         | .error e =>
           match hostUse p md paid same i T with

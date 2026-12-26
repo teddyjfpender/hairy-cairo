@@ -71,6 +71,11 @@ RULES = [
     ("checker/* spec/*", "run_checker_tests.py test_certify.py:backend"),
     ("hs/hc-front/*", "test_certify.py:input,source"),
     ("hs/hc-compile/* hs/hc-cert/* rs/hc-compile/* rs/hc-sierra/* rs/hc-casm/*", "test_certify.py:backend"),
+    ("tools/storage_layout.py tools/storage_observations.py rs/hc-oracle/src/bin/hc-oracle.rs",
+     "test_storage_layout.py test_oz_multisig.py"),
+    ("tools/oz_multisig.py tools/registry_history.py", "test_oz_multisig.py"),
+    ("tools/_payment_fees.py", "test_certify.py:fee-split,fee-surcharge"),
+    ("tools/_storage_safe.py", "test_certify.py:storage-safe"),
     ("tools/_groups.py", "test_quick.py"),
     ("tools/_stand_in.py", "test_certify.py:mismatches,lying-projects,forged-lir-sierra"),
 ]
@@ -79,7 +84,9 @@ RULES = [
 SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py": 2, "test_package.py": 1, "test_install.py": 4,
            "test_lean_policy.py": 1, "test_docs.py": 1, "test_claims.py": 2, "run_checker_tests.py": 13, "check_class_files.py": 25,
            "test_docs.py --run": 32, "test_advise.py": 37, "test_gas.py": 43, "check_facts_command.py": 53, "check_same.py": 115,
-           "check_same_command.py": 156, "check_improvement.py": 173, "test_bound.py": 207, "test_certify.py": 366}
+           "check_same_command.py": 156, "check_improvement.py": 173, "test_bound.py": 207, "test_certify.py": 366,
+           # Storage tests measured separately on 26 December 2026, one job.
+           "test_oz_multisig.py": 1, "test_storage_layout.py": 41}
 # A changed script that takes longer does not run either.
 LONG = 240
 # What a script needs built, from the variables in its command.

@@ -42,7 +42,7 @@ Programs with these common features also depend on:
 
 ### Calls of a contract
 
-The claims `contract-class` and `contract-entry-points` need these in addition. The report lists the ones that an
+The claims `finished-calls` and `finished-calls-listed` need these in addition. The report lists the ones that an
 accepted entry point uses. A name with a dot is the name in the policy file. The proof in Lean states each of them
 as a premise of the theorem, so none of them is hidden, and none of them is proved.
 
@@ -72,6 +72,20 @@ not know their names, so `hc-check` compares the names of the source with those 
 `source-names`). `hc` chooses the file and tells the checker which module it holds, such as `total::total` for
 `total.cairo`. If `hc` got this wrong, the claim would be about another file, or a front end could present functions
 of another module as those of your file.
+
+For [the transfer check](certify.md#check-the-panic-words-of-a-transfer),
+`recorded-transfer-words` describes Sierra runs that store each appended element
+at the array's end pointer. Such a run exists for every u128 triple. The theorem
+compares all recorded returns with the source. It says nothing about the contents
+of memory in a Sierra run that omits such a write. It uses no CASM placement.
+[Scarb input](certify.md#check-the-sierra-file-from-scarb) uses this same
+theorem on the original parsed program, with the original IDs. No host
+renumbering or other Sierra artifact is an assumption.
+
+The [fee policies](certify.md#check-a-split-fee-or-a-surcharge) use the
+same recorded memory rule. Each proves the actual range-check stop as
+well. The source data alone does not identify the check that failed.
+Neither policy changes the ordinary Sierra relation or the CASM claim.
 
 The answers of the front end `hc-hs` do not have to be trusted for the file or for the names. `hc` reads the files of
 all targets itself, before it starts any program except Scarb, and the checker gets the bytes that `hc` read. When the
@@ -108,6 +122,7 @@ enables none.
 | `external_air` | `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op` | The builtins for hashes, bit operations and elliptic curves compute correct results | A prover could choose a hash or another result freely |
 | `external_rc96`, `external_circuit` | `air.range_check96`, `air.add_mod`, `air.mul_mod` | The builtins for modular arithmetic compute correct results, and their numbers are below 2^96 | Results of modular circuits could be wrong |
 | `external_random` | `runtime.ec_init_alloc` | The runner chooses the start point of a sum on an elliptic curve correctly | The proof says nothing useful about such a sum |
+| `external_storage_gas` | `HairyCairoSpec.Refine.TypedFlow.Safe.StorageGas` | For every StorageRead or StorageWrite reached on any finite Sierra prefix from this entry and input, every matching reply at its System pointer returns at most the request gas, including on failure | The conditional `storage-safe` result loses its bound at the next refund. Only an explicit request enables it. |
 | `external_system` | `starknet_os.syscall_io` | Starknet gives valid replies to system calls | Everything that a contract reads from storage, from the caller or from other contracts could be wrong |
 | `gas_metadata` | `starknet_os.syscall_gas`, `runtime.segment_arena_gas` | A system call returns no more gas than it got. The table of dictionaries is in order when the gas for them is counted. The official runner breaks the second rule in some runs with two or more dictionaries. | The gas counter could be too high |
 | `external_arena` | `runtime.segment_arena` | The table that lists all dictionaries is valid | A dictionary could be mixed up with another one |

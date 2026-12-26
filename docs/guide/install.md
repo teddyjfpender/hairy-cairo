@@ -71,6 +71,24 @@ library is compared with a pinned SHA-256 digest.
 Outside the checkout, the build writes only to the download caches: `~/.cache/hairy-cairo`
 for the core library, and the usual caches of cargo and cabal.
 
+## Check the installed checker
+
+After an upgrade, run the checker from the same directory as `hc`.
+An older checker may lack a command that the compiler offers.
+
+```sh
+build/bin/hc-check capabilities --json
+```
+
+```text
+{"commands":["source-sierra-transfer","source-sierra-split","source-sierra-surcharge"],"format":"hc-check-capabilities/v1"}
+```
+
+This lists the commands for recorded Sierra calls in this checker. It does
+not check a program. Use `hc version --tools --json` to find the paths and
+digests of the selected programs. That inventory does not run the checker.
+If you have a certificate file named `capabilities`, pass `./capabilities`.
+
 ## Options
 
 | Command | Effect |

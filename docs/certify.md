@@ -96,15 +96,18 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler | That this form matches the source |
 | `typed` | Each Sierra function has exactly one result for each admissible input, and no value has the wrong type | That a run of the CASM exists |
 | `typed-family` | The same, but addresses of new memory can differ. `typed` includes it. | Which addresses are used |
+| `storage-safe` | Intermediate and return shapes for a paired class under `external_storage_gas` | Termination, uniqueness, or storage contents |
 | `safe-typing` | Every value has the type that the Sierra program declares | That a result exists, or that there is only one |
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
+| `source-to-sierra-transfer` | A u128 transfer pays or panics with the exact debit or credit word | Other programs, memory that omits an append, or anything about CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
 | `source-to-casm-honest` | A weaker form of `source-to-casm`: only runs with an honest placement of memory. A report never has it alone. | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
-| `contract-class` | Take any call of the class, with any entry point, calldata, caller and gas, and any run of its CASM that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, the same gas and the same result or panic. | That a call ends or succeeds, or anything about the Cairo source |
-| `contract-entry-points` | The same, only for the entry points that the report lists | Anything about the other entry points |
+| `finished-calls` | Take any call of the class, with any entry point, calldata, caller and gas, and any run of its CASM that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, the same gas and the same result or panic. | That a call ends or succeeds, anything about messages from L1, or anything about the Cairo source |
+| `finished-calls-listed` | The same, only for the entry points that the report lists | Anything about the other entry points |
+| `contract-class` | An external class prover accepts every entry point of the class against its model of a Starknet call. **No build of ours contains such a prover**, so this claim is not reached today. | Anything about the Cairo source |
 
-The claims about calls have the strength `whole call`. The claims about the source have these strengths:
+The claims `finished-calls` and `finished-calls-listed` have the strength `calls that end`, and `contract-class` has `conditional`. The claims about the source have these strengths:
 
 | Strength | Meaning |
 | --- | --- |
@@ -118,6 +121,7 @@ The claims about calls have the strength `whole call`. The claims about the sour
 | `panic-results, no run shown` | The same, but the data of a panic is not compared. |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. Then the run started with less gas than the report's `gas_per_site` for each gas site up to there: each turn of a loop and each recursive call is one. A run with more gas has the result of the source. |
 | `sound-only` | The same, but the words of a panic are not compared. |
+| `recorded-transfer-words` | Every u128 triple has a Sierra run that records each array append. Every recorded run that returns gives the source result, including the word of a panic. |
 
 Under each claim about the source, the line `Functions` lists the functions that it covers, by their full names in
 the Sierra program. The check `source-names` found them: it reads the source and the Sierra, and each function of the
@@ -135,6 +139,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `sierra-casm-complete` | every program | `sierra-to-casm` |
 | `lir-sierra` | Cairo source | `lowered-to-sierra` |
 | `sierra-casm-semantic` | Cairo source with gas | `typed` or `typed-family` |
+| `sierra-casm-storage-safe` | Metered class and matching `--casm`, only on explicit request | `storage-safe` |
 | `sierra-casm-safe` | Cairo source with gas, if the check above refuses | `safe-typing` |
 | `sierra-casm-typed` | programs without gas, and contract classes | `typed` |
 | `sierra-casm-outcomes` | the same, if the check above refuses | `typed-family` |
@@ -142,8 +147,12 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-check-metered` | one source file, with gas: a few simple forms, or a stored file | `source-to-casm-exact` |
 | `source-check-open`, `source-prove`, `source-check` | one source file, without gas | `source-to-casm-exact` |
 | `source-sierra` | one source file | `source-to-sierra` |
+| `source-sierra-transfer` | one source file without gas, only on explicit request | `source-to-sierra-transfer` |
+| `source-sierra-split` | one source file without gas, only on explicit request | `source-to-sierra-split` |
+| `source-sierra-surcharge` | one source file without gas, only on explicit request | `source-to-sierra-surcharge` |
 | `source-casm` | one source file | `source-to-casm-exact` for most programs that it accepts without a gas counter, and `source-to-casm` for the others |
-| `contract-class` | contract classes with a constructor or an external entry point | `contract-class`, or `contract-entry-points` if some entry points are refused |
+| `finished-calls` | contract classes with a constructor or an external entry point | `finished-calls`, or `finished-calls-listed` if some entry points are refused |
+| `contract-class` | contract classes, only with an [external class prover](#the-claim-contract-class) | `contract-class` |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
 `not run`, `failed` or `untrusted answer`.
@@ -152,16 +161,24 @@ Each check has one of these states: `accepted`, `refused`, `not applicable`, `no
 
 ### Calls of a contract
 
-The check `contract-class` proves its claim entry point by entry point. The theorem is `Certified.within` in
+The check `finished-calls` proves its claim entry point by entry point. The theorem is `Certified.within` in
 [the checker](../checker/HairyCairoChecker/Starknet/Sound.lean), and [chapter 26](spec/26-starknet-host.md#268-compiled-contract-classes)
 explains it. The model of a call has the external entry points and the constructor, eleven system calls, the gas, and
-the result or panic. It has no L1 handlers, so a class with one gets at most `contract-entry-points`.
+the result or panic. It has no L1 handlers, so a class with one gets at most `finished-calls-listed`.
 
 The status is `accepted` if at least one entry point is accepted. `reason` then names the refused ones, and each
-entry of `entry_points` has its own answer. With `--require contract-class` the run fails unless all are accepted.
+entry of `entry_points` has its own answer. With `--require finished-calls` the run fails unless all are accepted.
 
 The claim is about every run that ends, and it needs no run as evidence. This command replays none.
 `make test-contract-class` replays finished runs of the official test runner for contracts of ours.
+
+### The claim `contract-class`
+
+This is another and stronger claim, and `finished-calls` never counts as it. It needs a prover of its own for the whole
+class: the program `hc-class-check` next to `hc`, or the one that the variable `HC_CLASS_CHECK` names. No build of ours has
+one, so the check says `not available`, and `--require contract-class` fails. `make require-contract-proofs` is the gate for
+it. No class passes it today, whatever `finished-calls` says. [What you trust](#what-you-trust) has the rules for such a
+program.
 
 The command does not run `sierra-casm-funded` or the optimizer. It also does not compare an optimized contract
 with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) does that. Give the new class to
@@ -175,8 +192,167 @@ library too, and the hash is only in the report if the bytecode and the entry po
 
 To compare the compiled class of Scarb or of a node, give the file with `--casm`. The command compares the prime, the
 bytecode, for each entry point the selector, the first word, the builtins and the order, and the segment lengths. This is a
-comparison and not a proof. Hints and the version of the compiler are not compared, and no hash covers them. The claims
-hold for any hints, but a class with other hints can fail to run.
+comparison and not a proof. Hints and the version of the compiler are not compared, and no hash covers them. The proofs of
+`hc-check` hold for any hints, but a class with other hints can fail to run.
+
+When you require `contract-class`, or a class prover supplies it, `--casm` compares
+the entire metered image from `hc-oracle class-casm`, also with structured hints
+and compiler version. Only the legacy `pythonic_hints` rendering is ignored. This
+profile never executes Python hints. A changed image cannot carry the whole-class claim.
+See [metered call evidence](spec/metered-calls.md) for replay and current limitations.
+
+Use the compiled class as Scarb writes it. Its `prime` must be the Cairo field prime.
+Words and selectors are unsigned `0x` strings below that prime. Uppercase hex digits and leading
+zeros are fine. Offsets must be unsigned JSON integers. Signed decimal words belong to the compiler's
+own intermediate file.
+The comparison refuses repeated JSON keys, unknown kinds of entry point, and repeated selectors
+within one kind. Violating one of these input rules gives exit code 2. Different code in a valid
+file gives exit code 1.
+
+## Check the panic words of a transfer
+
+If a customer has too little money and the recipient is full, which error does the caller see?
+Save this example as `send128.cairo`. Run the following commands from a built checkout.
+
+```cairo file=send128.cairo
+fn main(payer: u128, payee: u128, amount: u128) -> (u128, u128) {
+    (payer - amount, payee + amount)
+}
+```
+
+```sh
+build/bin/hc certify send128.cairo --no-gas --require source-to-sierra-transfer -o transfer --json > report.json
+build/bin/hc-check source-sierra-transfer transfer/program.cairo transfer/sierra.json --no-gas --json > words.json
+python3 - <<'PYTHON'
+import json
+with open('words.json') as f:
+    receipt = json.load(f)
+with open('report.json') as f:
+    report = json.load(f)
+checks = report['units'][0]['checks']
+assert report['result'] == 'certified'
+assert receipt['claim'] == 'HairyCairoChecker.V1.SourceSierra.Transfer.Exact'
+assert receipt == next(c['receipt'] for c in checks if c['id'] == 'source-sierra-transfer')
+print(receipt['policy'])
+print(receipt['debit_panic'][0])
+print(receipt['credit_panic'][0])
+PYTHON
+```
+
+```text
+recorded-transfer-words
+39878429859763533771555484554338820190071
+39878429859757942499084499860145094553463
+```
+
+The second command works with just your source and Sierra, before choosing any CASM.
+It prints the digests, the function table and a receipt with policy `recorded-transfer-words`.
+The full report includes the same receipt in the `source-sierra-transfer` row. It covers
+each input from zero through 2^128 − 1.
+
+* If the amount exceeds the payer's balance, the only panic word is `u128_sub Overflow`.
+  This wins even when the other operation would also fail.
+* Otherwise, if the recipient's new balance reaches 2^128, the only word is `u128_add Overflow`.
+* Otherwise, the function returns the two new balances.
+
+The receipt gives each word as a decimal felt in `debit_panic` or `credit_panic`.
+The example also pins the full theorem name. The adapter checks the
+`.V1.SourceSierra.Transfer.Exact` suffix, the fixed fields and the file digests.
+A recorded run writes each appended word to its array. The ordinary Sierra relation
+leaves that memory unspecified. The proof constructs a recorded run for every input
+and covers every recorded run that returns. It requires this unmetered instruction
+sequence, including the panic helpers. A different lowering can keep the ordinary
+`source-to-sierra` claim and fail this check. No CASM claim changes.
+See the [precise statement](spec/24-source-to-sierra.md#2422-the-transfer-claim).
+
+### Check the Sierra file from Scarb
+
+With the same function in a gas-disabled Scarb 2.22.0 library named
+`send128`, run `scarb --offline build`. From the package directory run
+`hc-check source-sierra-transfer src/lib.cairo target/dev/send128.sierra.json --no-gas --json`.
+Keep the original IDs and debug information. The checker accepts the
+three empty debug lists emitted by this Scarb version.
+
+Compare `sierra_sha256` with the SHA-256 of that exact file. The receipt
+from `hc certify` can have a different digest because the two compilers
+number declarations differently. Each check proves the outcomes on its
+own Sierra input. A successful comparison with `sierra-same` alone gives
+no such result about the memory of an append.
+
+### Use the result from Lean
+
+Import `HairyCairoChecker.SourceSierra.Transfer.Observation`. In the
+`HairyCairoChecker.V1.SourceSierra.Transfer` namespace,
+`accept_public` takes a successful acceptance, the original parse
+equality and the range-check base. It gives the public contract twice,
+once for the Cairo source and once for the recorded Sierra returns.
+[The contract](../checker/HairyCairoChecker/SourceSierra/Transfer/Public.lean)
+uses only `Init`. A VM client on another Lean version can check the
+same statement in its own environment. See [what to compare](spec/24-source-to-sierra.md#2423-public-transfer-observations).
+
+## Check a split fee or a surcharge
+
+An amount of 30 with a fee of 4 can mean two different payments.
+If the payer spends 30, the recipient gets 26. If the payer spends
+34, the recipient gets 30. Both credit 4 to the collector.
+
+Save the first policy as `split128.cairo`.
+
+```cairo file=split128.cairo
+pub fn main(payer: u128, recipient: u128, collector: u128, amount: u128, fee: u128) -> (u128, u128, u128) {
+    let remaining = payer - amount;
+    let net = amount - fee;
+    (remaining, recipient + net, collector + fee)
+}
+```
+
+Save the second as `surcharge128.cairo`.
+
+```cairo file=surcharge128.cairo
+pub fn main(payer: u128, recipient: u128, collector: u128, amount: u128, fee: u128) -> (u128, u128, u128) {
+    let gross = amount + fee;
+    (payer - gross, recipient + amount, collector + fee)
+}
+```
+
+Ask for exactly the policy you intend. Replay the check independently
+on the original source and either compiler's original unmetered Sierra.
+
+```sh
+build/bin/hc certify split128.cairo --no-gas --require source-to-sierra-split -o split --json > split.json
+build/bin/hc certify surcharge128.cairo --no-gas --require source-to-sierra-surcharge -o surcharge --json > surcharge.json
+python3 - <<'PYTHON'
+import json, subprocess
+for name in ('split', 'surcharge'):
+    with open(name + '.json') as f:
+        checks = json.load(f)['units'][0]['checks']
+    command = 'source-sierra-' + name
+    receipt = json.loads(subprocess.check_output([
+        'build/bin/hc-check', command, name + '128.cairo', name + '/sierra.json', '--no-gas', '--json']))
+    assert receipt == next(c['receipt'] for c in checks if c['id'] == command)
+    assert receipt['claim'] == 'HairyCairoChecker.V1.SourceSierra.Fees.Exact'
+    print(receipt['policy'], *receipt['operations'])
+PYTHON
+```
+
+```text
+recorded-split-fee payer-amount amount-fee recipient+net collector+fee
+recorded-surcharge-fee amount+fee payer-gross recipient+amount collector+fee
+```
+
+For a Scarb build use `build/bin/hc-check source-sierra-split src/lib.cairo target/dev/split128.sierra.json --no-gas --json`
+or `source-sierra-surcharge` with the matching inputs. Compare the
+receipt's `source_sha256` and `sierra_sha256` with the two files you
+supplied. The adapter checks the suffix `.V1.SourceSierra.Fees.Exact`.
+The example also pins the full theorem name. Local names may differ. The arithmetic, operand order and
+tuple order must match the chosen example.
+
+A caller sees three balances in argument order or the exact single
+panic word of the first failure. A recorded Sierra return also gives
+the number of attempted operations through its range-check pointer.
+The source result alone can hide that distinction. Both claims stop
+at Sierra and cover runs that record their array writes. See the
+[Lean client and limits](spec/24-source-to-sierra.md#2424-fee-policies).
 
 ## The official front end
 
@@ -274,7 +450,7 @@ Each entry of `units` has these fields:
 | `warnings` | The warnings of the front end, each with `text` and `place` |
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
-| `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, the `offset` in the CASM, `accepted`, `reason` and `open_assumptions`. `accepted` is `null` if the check of calls gave no answer. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. `open_assumptions` counts, for each assumption, the places that are not closed in the functions that this entry point can reach by calls. |
+| `entry_points` | For a class: `kind`, `selector`, `name`, `false_name`, the index of the Sierra `function`, `function_id`, `statement`, `offset`, `finished_calls`, `reason` and `open_assumptions`. `function_id` and `statement` are the ID and the entry statement in Sierra, and `offset` is the word offset in CASM. `finished_calls` says whether the check `finished-calls` accepted this entry point, and `reason` why not. It is `null` if that check gave no answer. It says nothing about the claim `contract-class`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. `open_assumptions` counts, for each assumption, the places that are not closed in the functions that this entry point can reach by calls. |
 | `official_refusal` | For a contract class: why the official compiler makes no compiled class of it, or `null`. Then nobody can declare the class if the network compiles it in the same way, and the report starts with a warning. The claims are still true for the functions. |
 | `compiled_class_hash` | For a contract class: the hash that the network has for the certified code, as `blake2s` and `poseidon`. `basis` is `compared`, or `unknown` with a `reason`. Null for other inputs |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
@@ -322,7 +498,16 @@ These limits remain:
 * The class hash comes from `hc-oracle`. It covers the text of the ABI, and a class file from Scarb has the ABI only as
   JSON. The hash is for the text that `sncast` writes. A tool that writes it in another way declares another hash.
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.
-* The answer of the check for contract classes has no digests. `hc certify` compares its entry points
-  and its number of statements with the class.
+* The optional external class prover is trusted. Its metered `hc-class-check/v2` result must
+  bind the exact class, Sierra, CASM, certificate, gas metadata and cost files by SHA-256.
+  Each entry names the kind, selector, function ID, statement and word offset. These checks
+  detect stale answers. They establish neither prover correctness nor deployment identity.
+  Legacy accepted receipts are rejected. The prover receives `--class`, `--sierra`, `--casm`,
+  `--certificate`, `--gas` and `--costs`. Its `sha256` map uses the six corresponding report
+  filenames. It must set `charged` to true, provide a list of global assumptions in `always`
+  and a list of `premises` for each entry. Each name must be nonempty with no
+  leading or trailing whitespace. `--reject-external` checks both lists as well as the
+  Sierra proof scopes. Acceptance requires a successful exit and no non-whitespace
+  output on standard error.
 * The report lists the assumptions of the proof by name. [Assumptions](assumptions.md) explains each
   one. The [trust base](spec/02-trust-base.md#runtime-and-host-contracts) has the exact definitions.

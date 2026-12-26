@@ -252,7 +252,11 @@ impl Session<'_> {
         }
         rows.extend(self.values(&backend));
         if self.unit.bytes(CLASS).is_some() {
+            // Two kinds of evidence about calls. Neither gives the claim of the other.
             rows.push(calls::check(self));
+            if !self.unit.entries.is_empty() {
+                rows.push(adapters::contract_class(self.unit));
+            }
             return rows;
         }
         // The checks about the source need the names and the lowered form from our own front end.
@@ -262,6 +266,7 @@ impl Session<'_> {
         let paired = names::check(self);
         let mut sources = self.sources(&backend);
         sources.push(adapters::source_sierra(self));
+        sources.extend(adapters::payments(self));
         sources.push(adapters::source_casm(self));
         let bound: Vec<Check> =
             sources.into_iter().map(|row| names::bound(self.unit, &paired, row)).collect();
@@ -355,7 +360,10 @@ impl Session<'_> {
         let mut rows: Vec<Check> = Vec::new();
         for step in steps {
             let done = rows.iter().any(|row| row.status == Status::Accepted);
-            if !done || self.required.contains(&Claim::SafeTyping) {
+            if !done
+                || self.required.contains(&Claim::SafeTyping)
+                || self.required.contains(&Claim::ContractClass)
+            {
                 rows.push(step(self, backend));
             }
         }
@@ -451,6 +459,42 @@ impl Session<'_> {
             });
             let extra = named(verdict, &["theorem", "casm_theorem", "composition"], extra)?;
             Ok((claims::SAFE, self.placed(backend, extra)))
+        })
+    }
+
+    /// Only by explicit request, after bytecode, entry points and the backend agree.
+    pub(super) fn storage_safe(&self, rows: &[Check], reject_external: bool) -> Check {
+        let check = Check::new("sierra-casm-storage-safe", claims::STORAGE_SAFE.claims);
+        if reject_external {
+            return check.says(Status::Refused, "--reject-external refuses external_storage_gas");
+        }
+        if !self.unit.metered
+            || self.unit.entries.is_empty()
+            || !rows.iter().any(|c| c.id == super::compiled::ID && c.status == Status::Accepted)
+        {
+            return check
+                .says(Status::Refused, "storage-safe requires a matching class and --casm");
+        }
+        let Some(backend) =
+            rows.iter().find(|c| c.id == "sierra-casm-complete").and_then(|c| c.receipt.as_ref())
+        else {
+            return check.says(Status::NotRun, "missing backend certificate");
+        };
+        let functions = &self.unit.program.functions;
+        let entries: Vec<_> =
+            functions.iter().map(|f| json!({"id": f.id.0, "statement": f.entry})).collect();
+        self.value_check(check, |verdict| {
+            let receipt = json!({
+                "format": "hc-check/storage-safe/v1", "upstream": TARGET.upstream(),
+                "scope": "all-functions", "functions": functions.len(), "entries": entries,
+                "statements": self.unit.program.statements.len(), "route": "native-sierra",
+                "requires": claims::STORAGE_GAS, "exactness": claims::STORAGE_SAFE.strength,
+                "casm": "conditional-on-Automatic.Run", "backend": backend,
+                "return_exists": false, "return_unique": false, "opaque_types": "cell-count-only",
+                "machine_existence": false, "source_preservation": false, "production": false,
+            });
+            let receipt = named(verdict, &["theorem", "casm_theorem", "condition"], receipt)?;
+            Ok((claims::STORAGE_SAFE, receipt))
         })
     }
 
@@ -668,7 +712,7 @@ impl Session<'_> {
 
 /// Copy the names of theorems from a receipt. `hc` does not depend on the modules of the checker, so
 /// it shows these names and does not compare them. The format and the other fields fix the claim.
-fn named(verdict: &Value, keys: &[&str], mut fields: Value) -> Result<Value> {
+pub(super) fn named(verdict: &Value, keys: &[&str], mut fields: Value) -> Result<Value> {
     for key in keys {
         let name = verdict[key].as_str().unwrap_or_default();
         ensure!(

@@ -41,7 +41,7 @@ pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
         let next = "give the *.contract_class.json that Scarb writes into target/dev";
         Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
     };
-    match serde_json::from_slice::<Value>(bytes) {
+    match crate::unique_json::parse(bytes) {
         Ok(class) if is_class(&class) => match twice(&class) {
             Some(selector) => Err(Problem::new(
                 Code::Usage,
@@ -79,7 +79,9 @@ fn twice(class: &Value) -> Option<String> {
 pub(crate) fn abi(class: &Value) -> Value {
     match &class["abi"] {
         // The class hash covers any text, so a broken one must not pass for a class without an ABI.
-        Value::String(text) => serde_json::from_str(text).unwrap_or_else(|_| text.as_str().into()),
+        Value::String(text) => {
+            crate::unique_json::parse(text.as_bytes()).unwrap_or_else(|_| text.as_str().into())
+        }
         abi => abi.clone(),
     }
 }
@@ -94,12 +96,14 @@ pub(crate) struct Decoded {
     pub(crate) files: [PathBuf; 2],
 }
 
+/// JSON entry table names and the corresponding report labels.
+pub(crate) const ENTRY_KINDS: [(&str, &str); 3] =
+    [("EXTERNAL", "external"), ("L1_HANDLER", "l1-handler"), ("CONSTRUCTOR", "constructor")];
+
 /// The rows of the three lists of entry points, with their kinds.
 pub(crate) fn points(class: &Value) -> Result<Vec<(&'static str, &Value)>> {
     let mut rows = Vec::new();
-    for (key, kind) in
-        [("EXTERNAL", "external"), ("L1_HANDLER", "l1-handler"), ("CONSTRUCTOR", "constructor")]
-    {
+    for (key, kind) in ENTRY_KINDS {
         let points = class["entry_points_by_type"][key].as_array();
         let points = points.with_context(|| format!("the class has no list {key}"))?;
         rows.extend(points.iter().map(|point| (kind, point)));
