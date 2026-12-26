@@ -116,6 +116,7 @@ def prove_pairs(args, work, lean, env, jobs, results):
     on a known pair is an error and cannot turn into a successful check.
     """
     import test_metered_payment as theorem
+    import test_metered_payment_class as aggregate
 
     expected = proof_subject(decode(RECORD.read_bytes())["variants"]["reference"])
     proved = None
@@ -126,13 +127,15 @@ def prove_pairs(args, work, lean, env, jobs, results):
             rows.append(dict(subject, status="unsupported_artifact", theorems=[]))
             continue
         if proved is None:
-            _, source, _, casm, _ = job
+            path, source, _, casm, slots = job
             inputs = argparse.Namespace(source=source, casm=casm, oracle=args.oracle, controls=True)
             proved = theorem.prove(inputs, lean, env, work)
             same(proof_subject(proved), subject, "theorem subject changed")
             same(proved["vm_source_sha256"], VM_PIN, "different proof VM")
             same(proved["oracle_sha256"], sha256_file(args.oracle), "different proof compiler")
             same(proved["status"], "proved_for_accepted_transfers", "unproved Payment subject")
+            projected = theorem.projection(decode(path.read_bytes()), slots, False)
+            proved["class_profile"] = aggregate.verify_class(lean, env, work, projected)
         rows.append(proved)
     return rows
 
