@@ -186,6 +186,7 @@ exec {shlex.quote(str(args.check))} "$@"
             require(answer["reason"] and code in (None, answer["code"]), f"{more}: {answer}")
 
         # A source that the front end refuses or does not support is no verdict about the bundle.
+        (work / "program.cairo").write_text("fn main() {}\n")
         for code, status, result in ((1, 2, "error"), (3, 3, "unknown")):
             front = proxy(work / f"front{code}", f"sys.exit({code})\n")
             told = [args.hc, "verify", "--json", good, "--against", work / "program.cairo", "--no-gas"]
