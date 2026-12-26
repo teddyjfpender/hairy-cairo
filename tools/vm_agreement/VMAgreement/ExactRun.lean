@@ -230,7 +230,6 @@ structure VMRun (p : ExecutionProfile) (mem : Casm.Memory) (n : Nat) (a b : Casm
   stop : regs β u = b
   halt : loc β target = halt
   valid : RegistersValid s
-  room : 2 ≤ s.fp
   back : m.read ⟨1, s.fp - 1⟩ = some (.relocatable target)
   caller : ∃ c, m.read ⟨1, s.fp - 2⟩ = some (.relocatable ⟨1, c⟩)
   run : Reaches Dispatch.Transition p target n ⟨s, m⟩ ⟨u, m⟩
@@ -245,7 +244,6 @@ theorem VMRun.realizes {p : ExecutionProfile} {mem : Casm.Memory} {n : Nat} {a b
   stop := h.stop
   halt := h.halt
   small := h.valid
-  room := h.room
   back := view_some.mpr h.back
   caller := let ⟨c, eq⟩ := h.caller; ⟨c, view_some.mpr eq⟩
   run := (run_exact h.fits h.covers h.valid h.back).mp h.run
@@ -257,7 +255,7 @@ theorem VMRun.of_realizes {p : ExecutionProfile} {mem : Casm.Memory} {n : Nat} {
   obtain ⟨st, rfl⟩ := store_exists h.real
   have fits := fits_iff.mp h.placed
   have cover := covers_iff.mp h.covers
-  refine ⟨st, rfl, fits, cover, h.start, h.stop, h.halt, h.small, h.room, view_some.mp h.back, ?_, ?_⟩
+  refine ⟨st, rfl, fits, cover, h.start, h.stop, h.halt, h.small, view_some.mp h.back, ?_, ?_⟩
   · obtain ⟨c, eq⟩ := h.caller
     exact ⟨c, view_some.mp eq⟩
   · exact reaches_of_typed (target := address target) fits cover h.run h.small
@@ -275,9 +273,11 @@ theorem realizable_iff {p : ExecutionProfile} {mem : Casm.Memory} {n : Nat} {a b
 /-- The base profile runs exactly the ordinary instructions. -/
 theorem enabled_base : enabled .base = fun e => e == .stone := by funext e; cases e <;> rfl
 
-/-- **What holds for every accepted flat run holds for the runs of cairo-vm-lean.** `Good` is any property of the
-memory, the steps and the registers, for example the result that a certificate states. It is known for all runs
-of `Casm.Step` that end at `halt`. The flat memory may be any completion of the relocated store. -/
+/-- **What holds for all runs of `Casm.Step` holds for the runs of cairo-vm-lean.** `Good` is any property of the
+memory, the steps and the registers. The premise `certified` asks for it on **every** memory and every run from `a`
+that ends at `halt`. A certificate says less: it speaks only about accepted runs, which have the public cells in
+memory and obey the range rule. For a certificate use `Correct.named` of the main build, with its premises.
+`Example.rule_needed` is a run of cairo-vm-lean that no certificate covers. -/
 theorem VMRun.inherits {p : ExecutionProfile} {mem : Casm.Memory} {n : Nat} {a b : Casm.Registers} {halt : Nat}
     {m : Store} {target : Address} {s u : CairoVM.Registers} (h : VMRun p mem n a b halt β m target s u)
     {Good : Casm.Memory → Nat → Casm.Registers → Casm.Registers → Prop}

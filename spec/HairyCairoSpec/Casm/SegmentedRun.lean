@@ -239,8 +239,6 @@ structure Realizes (on : OpcodeExtension → Bool) (mem : Memory) (n : Nat) (a b
   halt : target.flat β = halt
   /-- The registers are 64-bit. -/
   small : s.pc.Small ∧ s.ap < 2 ^ 64 ∧ s.fp < 2 ^ 64
-  /-- The frame has its two saved words. -/
-  room : 2 ≤ s.fp
   /-- The return address in the first frame. -/
   back : m ⟨1, s.fp - 1⟩ = some (.pointer target)
   /-- The saved frame pointer in the first frame. -/

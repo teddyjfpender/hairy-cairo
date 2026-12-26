@@ -49,7 +49,8 @@ run_cmd do
     `VMAgreement.replay, `VMAgreement.takes_hints, `VMAgreement.takes_registered, `VMAgreement.step_runs,
     `VMAgreement.interpreter_runs, `VMAgreement.executes, `VMAgreement.VMRun.inherits,
     `VMAgreement.Needed.clause_needed, `VMAgreement.Needed.positive_needed, `VMAgreement.Needed.small_needed,
-    `VMAgreement.Needed.valid_needed, `VMAgreement.Needed.back_needed, `VMAgreement.Example.addition,
+    `VMAgreement.Needed.valid_needed, `VMAgreement.Needed.back_needed, `VMAgreement.Needed.caller_needed,
+    `VMAgreement.Example.rule_needed, `VMAgreement.Example.apart_needed, `VMAgreement.Example.addition,
     `VMAgreement.Example.addition_executes, `HairyCairoSpec.Casm.Segmented.Realizable.above,
     `HairyCairoSpec.Casm.Segmented.Realizes.flat_run]
   for name in cited do

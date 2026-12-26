@@ -118,7 +118,8 @@ structure Above (l : Placement) : Prop where
   halt : 0 < l.halt
 
 /-- The code is segment 0, the stack segment 1, the range-check cells segment 2, and the caller's code
-segment 3. -/
+segment 3. The stack segment starts at address 1, so its address range contains the code. The proof may choose
+this, but a loader that puts segments one after the other does not. -/
 def bases (l : Placement) : Bases := fun s =>
   if s = 0 then l.base else if s = 2 then l.cursor else if s = 3 then l.halt else 1
 
@@ -754,15 +755,40 @@ private theorem typed_real {g : Kinds} (small : l.fp + f.room < 2 ^ 63) (code : 
     · cases h
   · cases h
 
-/-- **Every accepted run of checked code is a run of typed cells**, with the same memory, registers and
-number of steps. All premises are computed on the code, except `legal` and `above`, which speak about
-where the loader puts it. Nothing is assumed about the prover. -/
-theorem Accepts.typed {I : Type} {e : Entry I} {b : Artifact} {i : I} {n fuel : Nat} {t : Registers}
+-- Every cell lies between the start of the code and the end of the first `width` range-check cells.
+private theorem typed_inside {args room : Nat} {g : Kinds} (legal : l.Legal ws.length args room)
+    (low : f.low ≤ ws.length + args + 2) (fr : f.room ≤ room) {p : Pointer} {c : Cell}
+    (h : typedMemory l ws.length f width g mem p = some c) :
+    l.base ≤ p.flat (bases l) ∧ p.flat (bases l) < l.cursor + width := by
+  obtain ⟨-, over, -, stack, -⟩ := legal
+  obtain ⟨seg, j⟩ := p
+  simp only [typedMemory] at h
+  split at h
+  · rename_i z; subst z
+    split at h
+    · simp only [Pointer.flat, bases, ite_true]; omega
+    · cases h
+  split at h
+  · rename_i z; subst z
+    split at h
+    · change l.base ≤ 1 + j ∧ 1 + j < _; omega
+    · cases h
+  split at h
+  · rename_i z; subst z
+    split at h
+    · change l.base ≤ l.cursor + j ∧ l.cursor + j < _; omega
+    · cases h
+  · cases h
+
+/-- `Accepts.typed` with the names that its proof gives. No named cell lies below the code, or behind the
+`width` range-check cells that the check allows. So a return address there is shared with no named cell. -/
+theorem Accepts.names {I : Type} {e : Entry I} {b : Artifact} {i : I} {n fuel : Nat} {t : Registers}
     (acc : Accepts (direct e) b i l mem n t)
     (legal : l.Legal b.words.length (e.args i).length (e.room i)) (above : Above l)
     (long : f.size ≤ b.words.length) (room : f.room ≤ e.room i)
     (check : sorted f width b.words (e.args i) fuel (b.offset (e.index i)) = true) :
-    Realizable (· == .stone) mem n (e.start b i l) t l.halt := by
+    ∃ β m target s u, Realizes (· == .stone) mem n (e.start b i l) t l.halt β m target s u ∧
+      ∀ p c, m p = some c → l.base ≤ p.flat β ∧ p.flat β < l.cursor + width := by
   simp only [sorted, Bool.and_eq_true, decide_eq_true_eq] at check
   obtain ⟨⟨⟨args, low, cap⟩, fwd⟩, kd⟩ := check
   obtain ⟨code, over, outside, stack, hh, hs, hc⟩ := id legal
@@ -822,7 +848,7 @@ theorem Accepts.typed {I : Type} {e : Entry I} {b : Artifact} {i : I} {n fuel : 
   have saved1 := grow (-1) .back rfl
   have saved2 := grow (-2) .caller (by simp [entryKinds, List.lookup_cons])
   refine ⟨bases l, typedMemory l b.words.length f width g mem, ⟨3, 0⟩, at_ l (b.offset (e.index i)) 0,
-    ⟨⟨3, 0⟩, l.fp + d' - 1, l.saved - 1⟩, ?_⟩
+    ⟨⟨3, 0⟩, l.fp + d' - 1, l.saved - 1⟩, ?_, fun _ _ => typed_inside legal (by omega) room⟩
   constructor
   · constructor
     · intro s
@@ -854,11 +880,22 @@ theorem Accepts.typed {I : Type} {e : Entry I} {b : Artifact} {i : I} {n fuel : 
       obtain ⟨_, _, lt, _⟩ := forward_here fwd
       omega
     omega
-  · simp only [at_]; omega
   · exact settled_cell (by simp only [at_]; omega) (by simp only [at_]; omega) (by omega) saved1 frame.2
   · exact ⟨l.saved - 1,
       settled_cell (by simp only [at_]; omega) (by simp only [at_]; omega) (by omega) saved2 frame.1⟩
   · exact whole
+
+/-- **Every accepted run of checked code is a run of typed cells**, with the same memory, registers and
+number of steps. All premises are computed on the code, except `legal` and `above`, which speak about
+where the loader puts it. Nothing is assumed about the prover. -/
+theorem Accepts.typed {I : Type} {e : Entry I} {b : Artifact} {i : I} {n fuel : Nat} {t : Registers}
+    (acc : Accepts (direct e) b i l mem n t)
+    (legal : l.Legal b.words.length (e.args i).length (e.room i)) (above : Above l)
+    (long : f.size ≤ b.words.length) (room : f.room ≤ e.room i)
+    (check : sorted f width b.words (e.args i) fuel (b.offset (e.index i)) = true) :
+    Realizable (· == .stone) mem n (e.start b i l) t l.halt :=
+  let ⟨β, m, target, s, u, r, _⟩ := acc.names legal above long room check
+  ⟨β, m, target, s, u, r⟩
 
 -- `TypedRun.run`, with no arrival before the end.
 private theorem first_arrival {on : OpcodeExtension → Bool} {β : Bases} {m : Store} {n base : Nat}

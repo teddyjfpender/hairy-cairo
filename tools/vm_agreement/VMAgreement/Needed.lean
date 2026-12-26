@@ -198,8 +198,8 @@ theorem clause_needed : ∀ c, ∃ p, Witness p c
 
 /-! ## The other premises
 
-`Conditions.overlap` is the witness for `Covers`, and `Conditions.early_arrival` for `apart` in
-`Accepts.of_typed` of the main build. -/
+`Conditions.overlap` is the witness for `Covers`. The premises of `Correct.named` in the main build have theirs in
+`Example`. -/
 
 /-- cairo-vm-lean steps to `t`, and `Casm.Step` does not even reach its `pc`, at the placement `β`. -/
 def Astray (β : Bases) (xs : List (Address × Value)) (t : CairoVM.Registers) : Prop :=
@@ -268,5 +268,21 @@ theorem back_needed : ∃ (m : Store) (u : CairoVM.Registers) (mem : Casm.Memory
   have second : Casm.Step (flatAt γ xs) ⟨8, 16, 25⟩ ⟨3, 16, 25⟩ := step_of_ordinary (by decide +kernel)
   exact absurd (congrArg Casm.Registers.pc (run.det (.step first (.step second (.refl _)))))
     (show loc γ ⟨2, 4⟩ ≠ 3 by decide)
+
+/-- **The caller of the first frame.** A `ret` to the target, with the saved frame pointer in segment 2. All other
+fields of `VMRun` hold. The flat run ends with another `fp`. -/
+theorem caller_needed : ∃ (m : Store) (mem : Casm.Memory), Fits γ ∧ Covers γ m.read mem ∧ RegistersValid here ∧
+    m.read ⟨1, here.fp - 1⟩ = some (.relocatable ⟨0, 7⟩) ∧
+    Reaches Dispatch.Transition .base ⟨0, 7⟩ 1 ⟨here, m⟩ ⟨⟨⟨0, 7⟩, 5, 0⟩, m⟩ ∧
+      ¬ Casm.Run mem 1 (regs γ here) (regs γ ⟨⟨0, 7⟩, 5, 0⟩) := by
+  let xs := [code 0 (encode ret), stack 3 (ptr 2 0), stack 4 (ptr 0 7)]
+  obtain ⟨m, eq⟩ := store_of xs (by decide)
+  have cover : ∀ p ∈ xs, flatAt γ xs (loc γ p.1) = some (val γ p.2) := by decide +kernel
+  refine ⟨m, flatAt γ xs, Conditions.fits, by rw [eq]; exact covers_cells cover, by decide,
+    by rw [eq]; decide +kernel, .next (show (⟨0, 0⟩ : Address) ≠ ⟨0, 7⟩ by decide)
+      (there eq (u := ⟨8, 16, 21⟩) (by decide +kernel) cover (by decide) (by decide) (by decide +kernel)) (.done rfl),
+    fun run => ?_⟩
+  have first : Casm.Step (flatAt γ xs) (regs γ here) ⟨8, 16, 21⟩ := step_of_ordinary (by decide +kernel)
+  exact absurd (congrArg Casm.Registers.fp (run.det (.step first (.refl _)))) (by decide)
 
 end VMAgreement.Needed

@@ -201,7 +201,8 @@ model would refine cairo-vm-lean.
 - *It is closest to constraints.* `trace_sound` in `formal-proofs` derives a run of `NextState` from the
   constraints of the S-two components and their lookups. That theorem is not checked in this build.
 - *It is not needed for the runs of cairo-vm-lean.* They are runs of `Casm.Step` already, so what we prove about all
-  runs of `Casm.Step` holds for them (`VMRun.inherits`).
+  runs of `Casm.Step`, on every memory, holds for them (`VMRun.inherits`). A certificate speaks only about accepted
+  runs, so it needs more (23.5).
 - *Both machines already lead to it.* cairo-vm-lean proves that its assigned-operand and deduced steps
   satisfy `NextState` (`Refinement.Base`), given `FramesAt`. Our `Air.Step.cpu` is now the same relation
   (`next_iff`). From there `Air/Bridge` and `Air/Code` lead to `Casm.Step` for checked code, inside the
@@ -298,12 +299,21 @@ same memory, registers, return address and number of steps. That all cells are a
 
 | From | To | Theorem | Conditions |
 | --- | --- | --- | --- |
-| Every accepted run of `Casm.Step` has a property | Every run of cairo-vm-lean has it | `VMRun.inherits` | The caller of the first frame is on the same stack. No typing condition. |
+| **Every** run of `Casm.Step` that ends at the return address has a property, on any memory, accepted or not | Every run of cairo-vm-lean has it | `VMRun.inherits` | The caller of the first frame is on the same stack. No typing condition. |
 | A certificate `Correct` for a function | It holds for the result of a named run | `Correct.named`, `Addition.namedRuns` | Every cell has a value, the public cells are loaded, the range rule holds, and no other named cell shares the flat return address |
 | An accepted run of a function | cairo-vm-lean has this run, and its interpreter completes it | `Accepts.typed`, `realizable_iff`, `executes` | The check `sorted` accepts the code, and address 0 is not used (`Above`) |
 
-So a certificate also covers the runs of cairo-vm-lean. The way back, that an accepted run *exists* there, needs the
-typing conditions. A prover may use a flat memory that no typed machine can produce, and claims must cover it.
+So a certificate covers the runs of cairo-vm-lean **that meet the conditions of the second row**, and not all of them. The
+first row is not about certificates, which speak only about accepted runs. `Example.rule_needed` shows the
+difference: the step function of cairo-vm-lean also runs the certified addition on 3 and 4 to the result 7 - 256 with the
+flag 1. There only the range rule fails. In cairo-vm-lean this rule is a check at the end of a run, not of a step.
+
+The conditions of the second row hold together. `Addition.namedRuns_hold` proves this for every certified
+`overflowing_add` and every input, at each legal placement above address 0 whose return address is below the code or
+behind the range-check cell, and that there is such a placement.
+
+The way back, that an accepted run *exists* in cairo-vm-lean, needs the typing conditions. A prover may use a flat
+memory that no typed machine can produce, and claims must cover it.
 
 **A real program meets the conditions.** `Accepts.typed` derives them for one function without calls and loops, from a
 check of its code alone. No honest prover is assumed. `Addition.typedRuns` applies it to the certified
@@ -332,8 +342,22 @@ a step of `Casm.Step` where it is the *only* one that fails, and cairo-vm-lean d
 | `frame` | A `ret` to a frame in another segment |
 | `packed`, `blake` | A packed operand, and a Blake2s counter, that is a pointer |
 
-The other premises have witnesses for cairo-vm 4.0.0 as well: `positive_needed` and `small_needed` for `Fits`,
-`valid_needed` for 64-bit registers, `back_needed` for the return address, and `Conditions.overlap` for the cover.
+The other premises have witnesses as well. They are runs or steps of cairo-vm 4.0.0, except `overlap`, which is
+about memory only.
+
+| Premise | Used by | Witness |
+| --- | --- | --- |
+| `Fits` | all | `positive_needed`, `small_needed` |
+| The flat memory covers the store | all | `Conditions.overlap` |
+| 64-bit registers | `step_exact`, `run_exact` | `valid_needed` |
+| The first frame returns to the target | `run_exact`, `VMRun` | `back_needed` |
+| The caller of the first frame is on the same stack | `VMRun.inherits`, `Correct.named` | `caller_needed` |
+| No other named cell shares the return address | `Correct.named` | `Example.apart_needed` |
+| The range rule | `Correct.named` | `Example.rule_needed` |
+
+That every cell has a value and that the public cells are loaded is part of what an accepted run is (`Accepts`). A
+relocated store says nothing about its holes, so these two stay premises of `Correct.named`, without a witness of
+their own.
 `Realizable.above` shows for `Above` that no run with names enters at address 0, returns to it or ends with `fp` there.
 
 What is missing:
@@ -341,6 +365,10 @@ What is missing:
 - **More programs.** `sorted` refuses calls, loops, and pointers other than the range-check pointer and the frame. For
   such code `realizable_iff` still says exactly what is needed, but nothing derives it. hc-check does not run `sorted`,
   and no claim or gate uses it.
+- **The placement of a normal run.** The store behind `Accepts.typed` is built by the proof. Its stack segment starts at
+  address 1, so its address range contains the code. For the addition it has no cells there. `Fits` and `Covers` allow
+  this. The relocation of cairo-vm-lean never does it, because it puts the stack behind the code. So "the same memory" means that the flat
+  memory has the value of every named cell. It does not mean that this is the relocated memory of a normal run.
 - **Canonical proof mode.** `runner_flat` and the bridge theorems are for execution mode. `reaches_flat` also covers other entry states, if
   their first frame returns to the end address.
 - **Temporary segments.** A run that still has cells there is covered by `reaches_flat` at any placement, but not by
