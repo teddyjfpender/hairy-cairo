@@ -260,3 +260,4 @@ import HairyCairoSpec.Starknet.Reader
 import HairyCairoSpec.Starknet.Link
 import HairyCairoSpec.Starknet.Controls
 import HairyCairoSpec.Starknet.LinkControls
+import HairyCairoSpec.Contract.Action
