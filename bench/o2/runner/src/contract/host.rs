@@ -218,6 +218,9 @@ impl HintProcessorLogic for Trace<'_, '_> {
                 "StorageWrite" | "SendMessageToL1" => 6,
                 "EmitEvent" => 7,
                 "GetExecutionInfo" => 3,
+                // The testing runner has an empty declared-class map. Let
+                // upstream execute the syscall and record *only* a failure.
+                "LibraryCall" => 7,
                 "CallContract" => {
                     return self.call_contract(vm, p).map_err(|err| {
                         HintError::CustomHint(format!("CallContract: {err:#}").into_boxed_str())
@@ -277,6 +280,15 @@ impl HintProcessorLogic for Trace<'_, '_> {
                     integer(6)?
                 ]),
                 "GetExecutionInfo" => json!([name, gas, integer(2)?, integer(3)?]),
+                "LibraryCall" if failed => json!([
+                    name,
+                    gas,
+                    integer(2)?,
+                    integer(3)?,
+                    span(vm, (p + 4usize)?)?,
+                    integer(6)?,
+                    integer(7)?
+                ]),
                 _ => {
                     return Err(HintError::CustomHint(
                         format!("unrecorded syscall {name}").into_boxed_str(),

@@ -29,7 +29,7 @@ pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
         let next = "give the *.contract_class.json that Scarb writes into target/dev";
         Problem::new(Code::Usage, format!("{} {what}", path.display()), next)
     };
-    match serde_json::from_slice::<Value>(bytes) {
+    match crate::unique_json::parse(bytes) {
         Ok(class) if is_class(&class) => Ok(class),
         Ok(other) if other["bytecode"].is_array() => {
             Err(wrong("is a compiled class, without the Sierra program"))
@@ -43,7 +43,9 @@ pub(crate) fn parse(path: &Path, bytes: &[u8]) -> Result<Value, Problem> {
 pub(crate) fn abi(class: &Value) -> Value {
     match &class["abi"] {
         // The class hash covers any text, so a broken one must not pass for a class without an ABI.
-        Value::String(text) => serde_json::from_str(text).unwrap_or_else(|_| text.as_str().into()),
+        Value::String(text) => {
+            crate::unique_json::parse(text.as_bytes()).unwrap_or_else(|_| text.as_str().into())
+        }
         abi => abi.clone(),
     }
 }

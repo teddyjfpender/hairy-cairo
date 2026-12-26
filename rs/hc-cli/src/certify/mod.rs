@@ -178,7 +178,18 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         let mut checks =
             Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
         if let Some(path) = &options.casm {
-            checks.push(compiled::check(&unit, path)?);
+            let full = options.require.contains(&Claim::ContractClass)
+                || checks.iter().any(|c| c.id == "contract-class" && c.status == Status::Accepted);
+            let image = compiled::check(&unit, path, full)?;
+            if image.status == Status::Refused
+                && let Some(row) = checks
+                    .iter_mut()
+                    .find(|c| c.id == "contract-class" && c.status == Status::Accepted)
+            {
+                *row = Check::new(row.id, row.offers)
+                    .says(Status::Refused, "the supplied image does not match the checked class");
+            }
+            checks.push(image);
         }
         if options.require.contains(&Claim::StorageSafe) {
             let session =
@@ -291,7 +302,17 @@ fn judge(
     if reject_external {
         let base = checks.iter().find(|c| c.id == "sierra-casm-complete");
         let scopes = base.and_then(|c| c.receipt.as_ref()?["proof_scopes"].as_object());
-        for scope in scopes.into_iter().flat_map(serde_json::Map::keys) {
+        let mut names: std::collections::BTreeSet<_> =
+            scopes.into_iter().flat_map(serde_json::Map::keys).map(String::as_str).collect();
+        for check in checks {
+            if check.id == "contract-class"
+                && check.status == Status::Accepted
+                && let Some(receipt) = &check.receipt
+            {
+                names.extend(adapters::premise_names(receipt));
+            }
+        }
+        for scope in names {
             if scope.starts_with("external_") {
                 gaps.push(format!("{name}: --reject-external refuses the assumption {scope}"));
             }
@@ -558,6 +579,22 @@ mod tests {
         let checks = [agreed(), base(&json!({})), weak];
         assert_eq!(verdict(&checks, &[Claim::SourceToCasm]), Verdict::Certified);
         assert_eq!(verdict(&checks, &[Claim::SourceToCasmExact]), Verdict::NotCertified);
+    }
+
+    #[test]
+    fn reject_external_includes_global_and_entry_premises_of_accepted_classes() {
+        let class = Check::new("contract-class", claims::CLASS.claims).accepts(
+            claims::CLASS,
+            json!({"always": ["external_host", "local"], "entries": [
+                {"premises": ["external_call", "external_host"]}]}),
+        );
+        let checks = [agreed(), base(&json!({})), class];
+        assert_eq!(judge("p", &checks, &[], false).0, Verdict::Certified);
+        let (verdict, why) = judge("p", &checks, &[], true);
+        assert_eq!(verdict, Verdict::NotCertified);
+        assert_eq!(why.len(), 2);
+        assert!(why[0].ends_with("external_call"));
+        assert!(why[1].ends_with("external_host"));
     }
 
     #[test]

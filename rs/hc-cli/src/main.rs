@@ -32,6 +32,7 @@ mod report;
 mod same;
 mod scratch;
 mod summary;
+mod unique_json;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -3,10 +3,9 @@
 //! The network runs a compiled class. A claim about the CASM that `hc` made covers such a file only if
 //! both have the same words, and if each selector starts the same function with the same builtins.
 
-mod object;
-
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
 use hc_core::sha256_hex;
@@ -193,19 +192,66 @@ fn difference(unit: &Unit, class: &Value) -> Result<Option<String>> {
 }
 
 /// The answer has no claim of its own. It says whether the claims also fit this file.
-pub(super) fn check(unit: &Unit, path: &Path) -> Result<Check> {
+fn image_difference(actual: &Value, expected: &Value) -> Option<String> {
+    let mut public = actual.clone();
+    // Historical rendering. No interpreter in this profile evaluates Python.
+    if let Some(map) = public.as_object_mut() {
+        map.remove("pythonic_hints");
+    }
+    if public == *expected {
+        return None;
+    }
+    let field = ["hints", "bytecode_segment_lengths", "compiler_version", "entry_points_by_type"]
+        .into_iter()
+        .find(|k| public[*k] != expected[*k])
+        .unwrap_or("compiled class");
+    Some(format!("{field} differs from the freshly compiled metered class"))
+}
+
+/// A whole-call comparison requires the exact image the runner sees. This
+/// check is independent of the ordinary proof about all possible hints.
+fn compare_image(unit: &Unit, supplied: &Value) -> Result<Option<String>> {
+    let stock = unit.path("metered-stock.json");
+    let output = crate::process::output(
+        Command::new(crate::oracle())
+            .arg("class-casm")
+            .arg(unit.path(super::unit::CLASS))
+            .arg("-o")
+            .arg(&stock),
+    )?;
+    ensure!(output.status.success(), "could not reproduce the metered class with hc-oracle");
+    let expected = crate::unique_json::parse(&std::fs::read(stock)?)?;
+    Ok(image_difference(supplied, &expected))
+}
+
+/// Compare the exact compiled file read here. Publish only the checks that ran.
+pub(super) fn check(unit: &Unit, path: &Path, full: bool) -> Result<Check> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     let check = Check::new(ID, &[]);
-    let found = object::parse(&bytes)
-        .map_err(anyhow::Error::from)
-        .and_then(|class: Value| difference(unit, &class));
-    let found = found.map_err(|error| {
+    let class = crate::unique_json::parse(&bytes).map_err(anyhow::Error::from);
+    let found = class.and_then(|class| Ok((difference(unit, &class)?, class)));
+    let (mut found, class) = found.map_err(|error| {
         let reason = format!("{} is not a compiled class: {error:#}", path.display());
         Problem::new(Code::Usage, reason, "give a *.compiled_contract_class.json to --casm")
     })?;
+    if full && found.is_none() {
+        found = compare_image(unit, &class)?;
+    }
     if let Some(why) = found {
         let why = format!("{} is not the certified code: {why}", path.display());
         return Ok(check.says(Status::Refused, why));
+    }
+    if full {
+        let receipt = json!({
+            "evidence": "compared", "file": path, "file_sha256": sha256_hex(&bytes),
+            "equal": ["bytecode", "entry points", "hints", "segment lengths", "compiler version"],
+            "not_compared": ["pythonic_hints"],
+        });
+        let reason = format!(
+            "{} matches the metered image including structured hints and segment lengths. Python hints are never executed.",
+            path.display()
+        );
+        return Ok(Check { reason: Some(reason), ..check.accepts(None, receipt) });
     }
     let receipt = json!({
         "evidence": "compared", "file": path, "file_sha256": sha256_hex(&bytes),
@@ -222,6 +268,26 @@ pub(super) fn check(unit: &Unit, path: &Path) -> Result<Check> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn whole_calls_bind_the_executable_image() {
+        let expected = json!({"hints": [[0,[]]], "bytecode_segment_lengths": [2,3],
+                              "compiler_version":"2.22.0","entry_points_by_type":{"EXTERNAL":[]}});
+        let mut written = expected.clone();
+        written["pythonic_hints"] = json!([]);
+        assert!(image_difference(&written, &expected).is_none());
+        for (field, value) in [
+            ("hints", json!([])),
+            ("bytecode_segment_lengths", json!([3, 2])),
+            ("compiler_version", json!("2.21.0")),
+            ("entry_points_by_type", json!({})),
+            ("other", json!(false)),
+        ] {
+            let mut changed = written.clone();
+            changed[field] = value;
+            assert!(image_difference(&changed, &expected).is_some(), "{field}");
+        }
+    }
 
     #[test]
     fn dispatch_requires_unique_selectors_within_a_kind() {

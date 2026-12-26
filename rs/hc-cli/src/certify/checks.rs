@@ -346,7 +346,10 @@ impl Session<'_> {
         let mut rows: Vec<Check> = Vec::new();
         for step in steps {
             let done = rows.iter().any(|row| row.status == Status::Accepted);
-            if !done || self.required.contains(&Claim::SafeTyping) {
+            if !done
+                || self.required.contains(&Claim::SafeTyping)
+                || self.required.contains(&Claim::ContractClass)
+            {
                 rows.push(step(self, backend));
             }
         }
