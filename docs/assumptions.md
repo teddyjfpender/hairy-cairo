@@ -117,6 +117,14 @@ trust policy. The external assumptions also prevent `--reject-external` acceptan
 | `counter_update_domain` | Each update receives one u128. The live count fits u128 and the other address fits 251 bits. | The history and update theorems only apply to this typed storage and input domain. |
 | `empty_registry` | An explicit testing host has no deployed callback contracts. | A decrease invokes no successful child. Deployed callbacks require a separate paired proof. |
 
+The separate Lean [paid getter](spec/metered-calls.md#paid-counter-getter)
+requires `MeteredRead.Paid`. This is an explicit premise on the actual
+storage record and the caller's external storage view. It requires a
+matching request and an exact response for every matching System address.
+The owner comes from the execution context, outside the record. Supplying
+another state with the same word at that slot cannot authenticate its
+owner. No compiler or VM gate assumes this premise by default.
+
 ## Honest runs only
 
 These describe how the official VM gives out memory. A proof shows one memory, and nothing in it says who

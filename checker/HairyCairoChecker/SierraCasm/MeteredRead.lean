@@ -1,5 +1,5 @@
 import HairyCairoChecker.SierraCasm.Automatic
-import HairyCairoSpec.Refine.OutcomeSteps
+import HairyCairoChecker.SierraCasm.MeteredPath
 
 /-! # The funded path to the counter's actual StorageRead
 
@@ -21,7 +21,8 @@ def op : SystemCall := ⟨"StorageRead",[1,1],[1]⟩
 
 private abbrev Targets := List (Nat × List Nat)
 
-private def routes : Targets := [(28,[22,23,24]),(57,[25,26,27])]
+/-- StorageRead destinations for its success and revert replies. -/
+def routes : Targets := [(28,[22,23,24]),(57,[25,26,27])]
 
 private def row : Nat → Impl × List Nat × Targets
   | 0 => (.revokeAp,[],[(1,[])])
@@ -41,7 +42,25 @@ private def row : Nat → Impl × List Nat × Targets
   | 24 => (.const 0,[],[(25,[21])])
   | 25 => (.storeTemp,[21],[(26,[21])])
   | 26 => (.storeTemp,[20],[(27,[20])])
-  | _ => (.syscallFrame op,[5,2,21,20],routes)
+  | 27 => (.syscallFrame op,[5,2,21,20],routes)
+  | 28 => (.branchAlign 0,[],[(29,[])])
+  | 29 => (.storeTemp,[24],[(30,[24])])
+  | 30 => (.uint128sFromFelt,[4,24],[(31,[28,29]),(47,[30,31,32])])
+  | 31 => (.branchAlign 0,[],[(32,[])])
+  | 32 => (.storeTemp,[22],[(33,[22])])
+  | 33 => (.redepositGas 1640,[22],[(34,[33])])
+  | 34 => (.passthrough,[29],[(35,[34])])
+  | 35 => (.arrayNew,[],[(36,[35])])
+  | 36 => (.arrayAppend,[35,34],[(37,[36])])
+  | 37 => (.dup,[36],[(38,[37,38])])
+  | 38 => (.drop,[37],[(39,[])])
+  | 39 => (.structConstruct,[38],[(40,[39])])
+  | 40 => (.structConstruct,[39],[(41,[40])])
+  | 41 => (.enumInit 0 0,[40],[(42,[41])])
+  | 42 => (.storeTemp,[28],[(43,[28])])
+  | 43 => (.storeTemp,[33],[(44,[33])])
+  | 44 => (.storeTemp,[23],[(45,[23])])
+  | _ => (.storeTemp,[41],[(46,[41])])
 
 private def path := [0,1,2,3,4,15,16,17,18,19,20,21,22,23,24,25,26,27]
 
@@ -64,8 +83,8 @@ private def inspectAt (p : Sierra) (md : Meta) (i : Nat) :
     else none
   | none => none
 
-/-- Recover the proof from the actual strict Sierra operations, gas and targets. -/
-def inspect (p : Sierra) (md : Meta) : Except String (PLift (Matches (strictMeaning p md))) := do
+private def inspectPath (p : Sierra) (md : Meta) (path : List Nat) :
+    Except String (PLift (∀ i ∈ path, strictMeaning p md i = some (site i))) := do
   match h : path.find? (fun i => (inspectAt p md i).isNone) with
   | some i => throw s!"counter getter differs at statement {i}"
   | none =>
@@ -75,45 +94,41 @@ def inspect (p : Sierra) (md : Meta) : Except String (PLift (Matches (strictMean
         cases g : inspectAt p md i <;> simp_all
       exact (Option.get _ someSite).down⟩
 
-variable {P : Nat → Option PStmt} {H : RunContext} {i : Nat}
-  {V : Refine.Env Sierra.Value} {vs : List Sierra.Value}
+/-- Recover the proof from the actual strict Sierra operations, gas and targets. -/
+def inspect (p : Sierra) (md : Meta) : Except String (PLift (Matches (strictMeaning p md))) :=
+  inspectPath p md path
 
-private theorem advance {s : LibfuncSem} {args xs : List Nat} {ins ys : List Sierra.Value}
-    {brs : Targets} {b t : Nat}
-    (hp : P i = some (.invoke (fun _ => s) args brs)) (get : V.get args = some ins)
-    (pre : s.pre ins) (det : s.Deterministic) (rel : s.rel b ins ys)
-    (br : brs[b]? = some (t,xs)) (len : ys.length = xs.length) :
-    Returns P H i V vs ↔ Returns P H t ((V.drop args).setAll xs ys) vs := by
-  constructor
-  · intro result
-    cases result with
-    | invoke step vals _ allowed branch _ done =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (vals.symm.trans get)
-      obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel allowed
-      cases Option.some.inj (branch.symm.trans br)
-      exact done
-    | _ => simp [hp] at *
-  · exact .invoke hp get pre rel br len
+private def suffix := [28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45]
 
-private theorem next {s : LibfuncSem} {args xs : List Nat} {ins ys : List Sierra.Value}
-    (hp : OutcomeSteps.Next P i s args xs) (get : V.get args = some ins)
-    (pre : s.pre ins) (det : s.Deterministic) (rel : s.rel 0 ins ys)
-    (len : ys.length = xs.length) :
-    Returns P H i V vs ↔ Returns P H (i+1) ((V.drop args).setAll xs ys) vs :=
-  advance (b := 0) hp get pre det rel rfl len
+/-- A match on both sides of a successful, narrow StorageRead. -/
+structure Success (P : Nat → Option PStmt) : Prop where
+  /-- Through the actual syscall. -/
+  start : Matches P
+  /-- From the reply to the enum wrapper and final stores. -/
+  resume : ∀ i ∈ suffix, P i = some (site i)
+  /-- Exact order of all six return cells. -/
+  done : P 46 = some (.ret [28,33,23,41])
 
-private theorem keep {x y : Nat} (v : Sierra.Value) (hp : OutcomeSteps.Next P i identity [x] [y])
-    (get : V.get [x] = some [v]) :
-    Returns P H i V vs ↔ Returns P H (i+1) ((V.drop [x]).set y v) vs :=
-  next (ys := [v]) hp get ⟨v,rfl⟩ identity_det ⟨rfl,v,rfl,rfl⟩ rfl
+/-- Validate the return and the continuation as well as the request. -/
+def inspectSuccess (p : Sierra) (md : Meta) :
+    Except String (PLift (Success (strictMeaning p md))) := do
+  let ⟨start⟩ ← inspect p md
+  let ⟨resume⟩ ← inspectPath p md suffix
+  match h : p.stmts[46]? with
+  | some (SStmt.ret ys) =>
+    if eq : ys = [28,33,23,41] then
+      return ⟨⟨start,resume,by rw [← eq]; exact strictRet h⟩⟩
+    else throw "counter getter return order"
+  | _ => throw "missing getter return"
 
-private def request (rc gas sys : Felt) : Refine.Env Sierra.Value :=
+variable {P : Nat → Option PStmt} {H : RunContext} {vs : List Sierra.Value}
+
+/-- Live values immediately before the syscall. -/
+def request (rc gas sys : Felt) : Refine.Env Sierra.Value :=
   [(20,[Felt.ofInt key]),(21,[0]),(5,[gas]),(4,[rc+1]),(2,[sys])]
 
 private theorem address (m : Matches P) (rc gas sys a : Felt) :
-    Returns P H 15 [(11,[a,a]),(5,[gas]),(4,[rc+1]),(2,[sys])] vs ↔
-    Returns P H 27 (request rc gas sys) vs := by
+    Forced P H 15 [(11,[a,a]),(5,[gas]),(4,[rc+1]),(2,[sys])] 27 (request rc gas sys) := by
   let x := Felt.ofInt key
   refine (next (s := nothing) (args := []) (xs := []) (ins := []) (ys := [])
     (m 15 (by decide)) rfl rfl nothing_det ⟨rfl,rfl,rfl⟩ rfl).trans ?_
@@ -141,9 +156,10 @@ private theorem address (m : Matches P) (rc gas sys a : Felt) :
 def args (rc gas sys a : Felt) : Refine.Env Sierra.Value :=
   Refine.Env.ofList [0,1,2,3] [[rc],[gas],[sys],[a,a]]
 
-private theorem funded (m : Matches P) (rc gas sys a rest : Felt) (bound : gas.val < 2^64)
+/-- The entire funded prefix forces exactly one storage request. -/
+theorem funded (m : Matches P) (rc gas sys a rest : Felt) (bound : gas.val < 2^64)
     (paid : 4480 ≤ gas.val) (diff : rest.val = gas.val - 4480) :
-    Returns P H 0 (args rc gas sys a) vs ↔ Returns P H 27 (request rc rest sys) vs := by
+    Forced P H 0 (args rc gas sys a) 27 (request rc rest sys) := by
   refine (next (s := passthrough) (args := []) (xs := []) (ins := []) (ys := [])
     (m 0 (by decide)) rfl trivial passthrough_det ⟨rfl,rfl⟩ rfl).trans ?_
   have withdraw : P 1 = some (.invoke (fun _ => withdrawGas 4480) [0,1] [(2,[4,5]),(66,[6,7])]) :=
@@ -176,7 +192,7 @@ theorem read_iff (m : Matches P) (rc gas sys a rest : Felt) (bound : gas.val < 2
     Returns P H 0 (args rc gas sys a) vs ↔
       ∃ addr reply, op.Address sys addr ∧ op.InputAt H.heap addr rest [[0],[Felt.ofInt key]] ∧
         op.OutputAt H.heap addr reply ∧ Resume P H rc sys reply vs := by
-  rw [funded m rc gas sys a rest bound paid diff]
+  rw [(funded m rc gas sys a rest bound paid diff).raw]
   have code : P 27 = some (.invoke (syscallFrame op).atRun [5,2,21,20] routes) := m 27 (by decide)
   constructor
   · intro run

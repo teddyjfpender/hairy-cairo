@@ -324,6 +324,7 @@ test-contract-coverage: rs hs lean
 	$(PYTHON) tools/test_contract_case.py
 	$(PYTHON) tools/test_metered_gas.py
 	$(PYTHON) tools/test_contract_proofs.py
+	$(PYTHON) tools/test_paid_getter.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK)
 	$(PYTHON) tools/test_payment_evidence.py
 	$(PYTHON) tools/check_metered_upgrade.py $(HC_ORACLE)
 	mkdir -p $(SCRATCH)
