@@ -21,6 +21,10 @@ pub(crate) enum Claim {
     SourceToSierra,
     /// Exact debit-first u128 results on Sierra runs that record array appends. Requires --no-gas.
     SourceToSierraTransfer,
+    /// Exact split-fee payment on recorded Sierra runs. Requires --no-gas.
+    SourceToSierraSplit,
+    /// Exact payment with surcharge on recorded Sierra runs. Requires --no-gas.
+    SourceToSierraSurcharge,
     /// The CASM follows the Cairo source, but only in runs with an honest placement of memory.
     SourceToCasmHonest,
     /// The CASM follows the Cairo source in every accepted run, at any strength.
@@ -42,6 +46,8 @@ impl Claim {
             Self::StorageSafe => "storage-safe",
             Self::SourceToSierra => "source-to-sierra",
             Self::SourceToSierraTransfer => "source-to-sierra-transfer",
+            Self::SourceToSierraSplit => "source-to-sierra-split",
+            Self::SourceToSierraSurcharge => "source-to-sierra-surcharge",
             Self::SourceToCasmHonest => "source-to-casm-honest",
             Self::SourceToCasm => "source-to-casm",
             Self::SourceToCasmExact => "source-to-casm-exact",
@@ -51,7 +57,13 @@ impl Claim {
 
     /// Whether the claim is about the text that the user wrote.
     pub(super) const fn covers_source(self) -> bool {
-        matches!(self, Self::SourceToSierra | Self::SourceToSierraTransfer) || self.reaches_casm()
+        matches!(
+            self,
+            Self::SourceToSierra
+                | Self::SourceToSierraTransfer
+                | Self::SourceToSierraSplit
+                | Self::SourceToSierraSurcharge
+        ) || self.reaches_casm()
     }
 
     /// Whether one proof goes from the text of the user to CASM.
@@ -195,6 +207,29 @@ pub(super) const TRANSFER: Grant = Grant {
              updated pair, or one panic word. Insufficient funds take priority over credit overflow.",
     limits: "Only the recognized unmetered transfer. The ordinary Sierra relation leaves the \
              appended memory unspecified. This claim ends at Sierra.",
+};
+
+const FEE_LIMITS: &str = "Only this unmetered u128 fee policy. A recorded run stores each appended \
+    element in memory. Other Sierra runs can leave it unspecified. This claim ends at Sierra.";
+
+pub(super) const SPLIT: Grant = Grant {
+    claims: &[Claim::SourceToSierraSplit],
+    strength: "recorded-split-fee",
+    proved: "For every input a recorded run exists. Every recorded return agrees with the source \
+             and gives the exact range-check stop. The payer spends the amount and the recipient \
+             receives it less the fee. The collector receives the fee. The first failing check \
+             determines the one panic word.",
+    limits: FEE_LIMITS,
+};
+
+pub(super) const SURCHARGE: Grant = Grant {
+    claims: &[Claim::SourceToSierraSurcharge],
+    strength: "recorded-surcharge-fee",
+    proved: "For every input a recorded run exists. Every recorded return agrees with the source \
+             and gives the exact range-check stop. The payer spends the amount plus the fee. The \
+             recipient receives the amount and the collector receives the fee. The first failing \
+             check determines the one panic word.",
+    limits: FEE_LIMITS,
 };
 
 pub(super) const SIERRA_SOUND: Grant = Grant {

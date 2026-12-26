@@ -60,6 +60,7 @@ RULES = [
     ("tools/storage_layout.py tools/storage_observations.py rs/hc-oracle/src/bin/hc-oracle.rs",
      "test_storage_layout.py test_oz_multisig.py"),
     ("tools/oz_multisig.py tools/registry_history.py", "test_oz_multisig.py"),
+    ("tools/_payment_fees.py", "test_certify.py:fee-split,fee-surcharge"),
     ("tools/_groups.py", "test_quick.py"),
     ("tools/_stand_in.py", "test_certify.py:mismatches,lying-projects,forged-lir-sierra"),
 ]

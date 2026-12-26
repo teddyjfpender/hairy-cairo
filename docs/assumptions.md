@@ -48,6 +48,14 @@ For [the transfer check](certify.md#check-the-panic-words-of-a-transfer),
 at the array's end pointer. Such a run exists for every u128 triple. The theorem
 compares all recorded returns with the source. It says nothing about the contents
 of memory in a Sierra run that omits such a write. It uses no CASM placement.
+[Scarb input](certify.md#check-the-sierra-file-from-scarb) uses this same
+theorem on the original parsed program, with the original IDs. No host
+renumbering or other Sierra artifact is an assumption.
+
+The [fee policies](certify.md#check-a-split-fee-or-a-surcharge) use the
+same recorded memory rule. Each proves the actual range-check stop as
+well. The source data alone does not identify the check that failed.
+Neither policy changes the ordinary Sierra relation or the CASM claim.
 
 The front end `hc-hs` does not have to be trusted for the file or for the names. `hc` reads the file itself and gives
 its bytes to the checker. A claim about the source is possible only if the program is this one file and the core

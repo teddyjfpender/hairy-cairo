@@ -15,9 +15,12 @@ open HairyCairoSpec
 open HairyCairoSpec.Refine (PStmt Returns)
 
 /-- A Sierra statement with its implementation and both branches resolved. -/
-private inductive Line where
+inductive Line where
+  /-- Return the given variables. -/
   | ret (xs : List Nat)
+  /-- Call a resolved function entry. -/
   | call (entry : Nat) (params args xs : List Nat)
+  /-- Apply a resolved operation. -/
   | invoke (op : Impl) (args : List Nat) (branches : List (Nat × List Nat))
   deriving DecidableEq
 
@@ -32,7 +35,8 @@ private def decode (p : V1.Sierra) (md : Meta) (i : Nat) : Option Line :=
     | none => (directCallAt p md i).map fun (f, args, xs) =>
       .call f.entry (f.params.map Prod.fst) args xs
 
-private def Line.meaning : Line → PStmt
+/-- The executed relation, requiring an append to record its data. -/
+def Line.meaning : Line → PStmt
   | .ret xs => .ret xs
   | .call entry ps args xs => .call entry ps args xs
   | .invoke op args brs =>
@@ -112,15 +116,24 @@ private def body : List Line := [
 /-- The statement relation for which the constructive runs are given. -/
 def code (i : Nat) : Option PStmt := body[i]?.map Line.meaning
 
+/-- Compare a listing of unmetered instructions to the entire program. -/
+def matchesLines (p : V1.Sierra) (md : Meta) (ls : List Line) : Bool :=
+  p.stmts.size == ls.length && ls.zipIdx.all fun x => decide (decode p md x.2 = some x.1)
+
+/-- Every entry in a matched listing has this meaning on the original program. -/
+theorem recorded_line {p : V1.Sierra} {md : Meta} {ls : List Line} {i : Nat} {line : Line}
+    (ok : matchesLines p md ls = true) (found : ls[i]? = some line) :
+    recorded True p md i = some line.meaning :=
+  decode_sound (of_decide_eq_true (List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).2
+    (line,i) (List.mk_mem_zipIdx_iff_getElem?.mpr found)))
+
 /-- Check all statements including the failure paths and the three panic helpers. -/
-def recognizes (p : V1.Sierra) (md : Meta) : Bool :=
-  p.stmts.size == body.length && body.zipIdx.all fun x => decide (decode p md x.2 = some x.1)
+def recognizes (p : V1.Sierra) (md : Meta) : Bool := matchesLines p md body
 
 private theorem present {p : V1.Sierra} {md : Meta} {i : Nat} {s : PStmt}
     (ok : recognizes p md = true) (h : code i = some s) : recorded True p md i = some s := by
   obtain ⟨line, found, rfl⟩ := Option.map_eq_some_iff.mp h
-  exact decode_sound (of_decide_eq_true (List.all_eq_true.mp (Bool.and_eq_true_iff.mp ok).2
-    (line,i) (List.mk_mem_zipIdx_iff_getElem?.mpr found)))
+  exact recorded_line ok found
 
 /-- A run proved against the listed instructions runs on the checked Sierra program. -/
 theorem recorded_run {p : V1.Sierra} {md : Meta} {H : Sierra.RunContext}

@@ -32,11 +32,20 @@ instance (d : Cairo.Decl) : Decidable (signature d) := by
 def File (src : ByteArray) : Prop :=
   ∃ d, Cairo.read src = .ok [d] ∧ signature d
 
-/-- The Sierra entry and its input and result readers. -/
+/-- The supplied Sierra ID at a declaration position. The representation
+check establishes the number of declarations before using this layout. -/
+def typeAt (p : V1.Sierra) (i : Nat) : Nat :=
+  ((p.types[i]?).map Prod.fst).getD 0
+
+/-- Declaration positions describe this lowering. The type IDs in the
+original parameter and result lists can be sparse. -/
 def layout (p : V1.Sierra) (f : SFunc) : Prop :=
-  f.entry = 0 ∧ f.params = [(0,10),(1,0),(2,0),(3,0)] ∧ f.rets = [10,9] ∧
-  isRc p 10 = true ∧ isRc p 0 = false ∧ isRc p 9 = false ∧
-  isGas p 10 = false ∧ isGas p 9 = false ∧ valueSize p .family f 9 = some 2
+  f.entry = 0 ∧
+  f.params = [(0,typeAt p 10),(1,typeAt p 0),(2,typeAt p 0),(3,typeAt p 0)] ∧
+  f.rets = [typeAt p 10,typeAt p 9] ∧
+  isRc p (typeAt p 10) = true ∧ isRc p (typeAt p 0) = false ∧ isRc p (typeAt p 9) = false ∧
+  isGas p (typeAt p 10) = false ∧ isGas p (typeAt p 9) = false ∧
+  valueSize p .family f (typeAt p 9) = some 2
 
 instance (p : V1.Sierra) (f : SFunc) : Decidable (layout p f) := by
   unfold layout; infer_instance
@@ -53,7 +62,7 @@ private theorem place {p : V1.Sierra} {f : SFunc} (shape : layout p f)
         [[cell x], [cell y], [cell z]]) :
     I.args = arguments (Felt.ofNat' rc) x y z := by
   obtain ⟨_, ps, _, range, user, _⟩ := shape
-  have first := I.placed 0 10 (by rw [same,ps]; rfl) range
+  have first := I.placed 0 (typeAt p 10) (by rw [same,ps]; rfl) range
   have size : I.args.length = 4 := by
     obtain ⟨ins, dom, types⟩ := I.typed
     rw [types.length, Refine.mapM_length dom, same, ps]; rfl

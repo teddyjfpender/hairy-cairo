@@ -53,10 +53,39 @@ pub(super) fn source_sierra(session: &mut Session<'_>) -> Check {
     finish(unit, check, &mut command, &digests, TO_SIERRA)
 }
 
-/// This one theorem has a fixed function table, outcome policy and two exact payloads.
-/// Reconstruct the whole receipt, including the two byte identities, before granting it.
-pub(super) fn source_sierra_transfer(session: &Session<'_>) -> Check {
-    let check = Check::new("source-sierra-transfer", claims::TRANSFER.claims);
+/// A requested claim fixes both the command and the wire representation of the policy.
+struct Payment {
+    command: &'static str,
+    grant: Grant,
+    fee: Option<[&'static str; 4]>,
+}
+
+const PAYMENTS: [Payment; 3] = [
+    Payment { command: "source-sierra-transfer", grant: claims::TRANSFER, fee: None },
+    Payment {
+        command: "source-sierra-split",
+        grant: claims::SPLIT,
+        fee: Some(["payer-amount", "amount-fee", "recipient+net", "collector+fee"]),
+    },
+    Payment {
+        command: "source-sierra-surcharge",
+        grant: claims::SURCHARGE,
+        fee: Some(["amount+fee", "payer-gross", "recipient+amount", "collector+fee"]),
+    },
+];
+
+/// These checks are opt-in, even for a program with the right signature.
+pub(super) fn payments(session: &Session<'_>) -> Vec<Check> {
+    PAYMENTS
+        .iter()
+        .filter(|p| p.grant.claims.iter().any(|c| session.required.contains(c)))
+        .map(|p| payment(session, p))
+        .collect()
+}
+
+/// Reconstruct all fields, including both input digests and every arithmetic operation.
+fn payment(session: &Session<'_>, profile: &Payment) -> Check {
+    let check = Check::new(profile.command, profile.grant.claims);
     if session.unit.metered {
         return check.says(Status::NotApplicable, "this u128 transfer check requires --no-gas");
     }
@@ -71,21 +100,31 @@ pub(super) fn source_sierra_transfer(session: &Session<'_>) -> Check {
     });
     let answer = answer(&mut command, &digests);
     check.judge(unit, answer, |verdict| {
+        let theorem = if profile.fee.is_some() {
+            ".V1.SourceSierra.Fees.Exact"
+        } else {
+            ".V1.SourceSierra.Transfer.Exact"
+        };
         ensure!(
-            verdict["claim"]
-                .as_str()
-                .is_some_and(|name| name.ends_with(".V1.SourceSierra.Transfer.Exact")),
+            verdict["claim"].as_str().is_some_and(|name| name.ends_with(theorem)),
             "the answer names a different source theorem"
         );
         let mut expected = json!({
-            "result": "accepted", "table": [[0, 0]], "policy": claims::TRANSFER.strength,
+            "result": "accepted", "table": [[0, 0]], "policy": profile.grant.strength,
             "runs": "a recorded run exists for every input and all recorded returns agree",
-            "debit_first": true,
             "debit_panic": [BigUint::from_bytes_be(b"u128_sub Overflow").to_string()],
             "credit_panic": [BigUint::from_bytes_be(b"u128_add Overflow").to_string()],
         });
+        if let Some(ops) = profile.fee {
+            expected["inputs"] = json!(["payer", "recipient", "collector", "amount", "fee"]);
+            expected["outputs"] = json!(["payer", "recipient", "collector"]);
+            expected["operations"] = json!(ops);
+            expected["first_failure"] = json!(true);
+        } else {
+            expected["debit_first"] = json!(true);
+        }
         merge(&mut expected, digests);
-        Ok((claims::TRANSFER, super::checks::named(verdict, &["claim"], expected)?))
+        Ok((profile.grant, super::checks::named(verdict, &["claim"], expected)?))
     })
 }
 
