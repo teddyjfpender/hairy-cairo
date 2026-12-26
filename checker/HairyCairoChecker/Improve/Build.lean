@@ -308,11 +308,12 @@ private def divides (pc : Nat) : Bool := match x.old.listing.rows[pc]? with
     | _ => false
   | _ => false
 
-/-- One step of a line outside calls. Products with their check and decided branches are left to
-other moves, which keep more of what is known. -/
+/-- One step of a line outside calls. Structs, products with their check and decided branches are
+left to other moves, which keep more of what is known. -/
 private def advance (ps : Listing) (cap : Caps) (l : Line) : Option Line := do
   match ps.rows[l.pc]? with
-  | some (.op lib _ _ [_]) => if (x.decl lib) matches some (.known .mulClaim) then none
+  | some (.op lib _ _ [_]) =>
+    if (x.decl lib) matches some (.known .mulClaim) | some (.known (.split _)) then none
   | some (.op ..) => none
   | _ => pure ()
   l.step (known x.decl) ps cap
@@ -364,7 +365,7 @@ private def answers (n : Node) : Option (Nat × Nat × Nat × Nat × Know) := do
   let mut w : Walk := ⟨start, []⟩
   let mut k := 0
   repeat
-    if k ≥ 512 then none
+    if k ≥ 4096 then none
     w ← w.step (known x.decl) x.old.listing caps
     k := k + 1
     if w.callers.isEmpty then break

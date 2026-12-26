@@ -284,6 +284,22 @@ def Sv.halves (cap : Caps) : Sv → Option (List Need × Tm × Tm)
     if a.under cap wordBound && b.under cap wordBound then some ([], a, b) else none
   | _ => none
 
+/-- The first `n` members of a struct that has exactly `n`. -/
+def Sv.members : Nat → Sv → Option (List Sv)
+  | 0, .nil => some []
+  | n + 1, .cons x xs => (xs.members n).map (x :: ·)
+  | _, _ => none
+
+theorem Sv.members_eval (ρ : Actuals) : ∀ {n : Nat} {x : Sv} {ys : List Sv}, x.members n = some ys →
+    (x.eval ρ).members n = some (ys.map (·.eval ρ))
+  | 0, .nil, _, h => by cases h; rfl
+  | n + 1, .cons x xs, _, h => by
+    obtain ⟨zs, hz, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [eval, Val.members, members_eval ρ hz, Option.map_some, List.map_cons]
+  | 0, .cons .., _, h | 0, .param _, _, h | 0, .word _, _, h | 0, .variant .., _, h | 0, .due .., _, h
+  | n + 1, .nil, _, h | n + 1, .param _, _, h | n + 1, .word _, _, h | n + 1, .variant .., _, h
+  | n + 1, .due .., _, h => by cases h
+
 /-- The results of an operation with one branch, and what it needs. -/
 def Op.line (cap : Caps) (op : Op) (xs : List Sv) : Option (List Need × List Sv) :=
   match op, xs with
@@ -308,6 +324,7 @@ def Op.line (cap : Caps) (op : Op) (xs : List Sv) : Option (List Need × List Sv
   | .limbs, [x] => do
     let (n, a, b) ← x.halves cap
     return (n, [.word a, .word b])
+  | .split k, [x] => (x.members k).map ([], ·)
   | op, xs => match op.sym xs with
     | some (.go 0 outs) => some ([], outs)
     | _ => none
@@ -439,6 +456,10 @@ theorem Op.line_run {op : Op} {xs outs : List Sv} {n : List Need} (e : op.line c
     cases e
     simp only [run, List.map_cons, List.map_nil, Sv.halves_sound h h1]
     split <;> rfl
+  · obtain ⟨ys, hy, e⟩ := Option.map_eq_some_iff.mp e
+    cases e
+    simp only [run, List.map_cons, List.map_nil, Sv.members_eval ρ hy, Option.map_some,
+      List.not_mem_nil, false_implies, implies_true, ite_true]
   · split at e
     · rename_i o hs
       cases e
