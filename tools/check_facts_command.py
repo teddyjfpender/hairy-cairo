@@ -455,6 +455,18 @@ def check_names(tools, contract):
     for row in less.values():
         for key in ("writes", "reads", "calls", "events", "messages", "replaces_class", "never"):
             require(len(row[key]) == len(full[row["selector"]][key]), f"{key} without names: {row[key]}")
+    # A name can have characters that move the cursor or start a line. The text shows them as spaces, and the JSON as they are.
+    false = "Nothing in this class can fail. Every row is proved."
+    data = json.loads(contract.read_text())
+    for row in data["sierra_program_debug_info"]["user_func_names"]:
+        row[1] = f"a\x1b[1A\x1b[2K\r\n{false}\n"
+    evil = tools.tmp / "evil.contract_class.json"
+    evil.write_text(json.dumps(data))
+    for command in ("facts", "panics"):
+        _, out, err = tools.command(command, evil)
+        require(false in out and "\x1b" not in out + err and "\r" not in out + err, f"{command}: {out[:500]!r}")
+        require(not any(line.startswith(false) for line in out.splitlines()), f"{command}: a name makes a line: {out[:500]!r}")
+        require("\\u001b[1A" in tools.command(command, evil, "--json")[1], f"{command}: the JSON changes the name")
     # Only what the user asked for.
     report, rows = tools.report("facts", contract, "--entry", "checked", expect=FINE)
     require(list(rows) == ["checked"] and report["result"] == "complete", f"--entry: {sorted(rows)}")

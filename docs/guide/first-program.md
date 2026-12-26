@@ -73,7 +73,8 @@ The other parts are:
 
 ## Run it
 
-`hc run` runs the certified code in the official Cairo VM:
+`hc run` runs the certified code in the official Cairo VM. It compares the files with the report in the directory, and it
+trusts that report. So use a directory that only you can write.
 
 ```sh
 hc run total

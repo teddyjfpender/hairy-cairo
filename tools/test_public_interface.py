@@ -25,6 +25,9 @@ CLAIMS = {"lowered-to-sierra", "sierra-to-casm", "typed", "typed-family", "safe-
           "source-to-sierra", "source-to-sierra-transfer", "source-to-sierra-split", "source-to-sierra-surcharge",
           "source-to-casm-honest", "source-to-casm", "source-to-casm-exact", "contract-class"}
 RECORDED = {f"source-sierra-{policy}" for policy in ("transfer", "split", "surcharge")}
+# The assumptions of the example class with a request for storage-safe, in the order of the report.
+ASSUMED = ["run", "checker", "class", "costs", "allocation", "external_system", "gas_metadata", "range_check",
+           "external_storage_gas"]
 # The example of docs/certify.md.
 TRANSFER = """fn main(payer: u128, payee: u128, amount: u128) -> (u128, u128) {
     (payer - amount, payee + amount)
@@ -114,10 +117,25 @@ def compiled_class(hc: str, oracle: str, env: dict, work: Path) -> None:
     require(receipt["evidence"] == "compared" and receipt["equal"] == ["bytecode", "entry points"],
             f"the comparison with --casm says {receipt['equal']}")
     require(receipt["file_sha256"] == hashlib.sha256(casm.read_bytes()).hexdigest(), "digest of the compiled class")
+    require(receipt["not_compared"] == ["hints", "segment lengths"], f"not compared: {receipt['not_compared']}")
     require(only(unit["proved"], "claim", "storage-safe")["premises"] == ["external_storage_gas"], "storage premise")
+    # A report has the assumptions of the claims that somebody asked for, and of no other.
+    require(set(report["claims"]) == {"sierra-to-casm", "storage-safe"}, f"claims without a request: {report['claims']}")
+    names = [row["name"] for row in unit["assumptions"]]
+    require(names == ASSUMED, f"assumptions of a class: {names}")
     for entry in unit["entry_points"]:
         require({"kind", "selector", "name", "function_id", "statement", "offset"} <= set(entry)
                 and entry["claim"] == "storage-safe", "fields of an entry point")
+
+
+    # The claim of the prover for whole classes needs the whole image. Nobody has such a prover, so the claim is refused.
+    done = subprocess.run([hc, "certify", path, "--casm", casm, "--require", "contract-class", "--json"], env=env,
+                          capture_output=True, text=True)
+    require(done.returncode == 1, f"contract-class without a prover: {done.returncode}")
+    receipt = only(json.loads(done.stdout)["units"][0]["checks"], "id", "compiled-class")["receipt"]
+    require((receipt["equal"], receipt["not_compared"]) == (
+        ["bytecode", "entry points", "hints", "segment lengths", "compiler version"], ["pythonic_hints"]),
+        f"the comparison of the whole image says {receipt}")
 
 
 def main() -> None:

@@ -337,7 +337,7 @@ test-contract-applications:
 	  --asset-class "$(ASSET_CLASS)" --asset-casm "$(ASSET_CASM)" \
 	  --vault-class "$(VAULT_CLASS)" --vault-casm "$(VAULT_CASM)" --report $(SCRATCH)/contract-applications.json
 
-## require-contract-proofs: fail on any missing typed, outcome or whole-call proof.
+## require-contract-proofs: fail on any missing typed, outcome or whole-call proof. Calls that end (finished-calls) do not count.
 require-contract-proofs: rs hs lean
 	mkdir -p $(SCRATCH)
 	$(CONTRACT_GATE) --report $(SCRATCH)/contract-checks.json --require-complete \

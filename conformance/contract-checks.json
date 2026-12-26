@@ -741,64 +741,12 @@
       }
      ],
      "text": "The runner continues correctly after the function returns."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_prices",
-     "places": [],
-     "text": "Only for the claims about calls. The table of builtin prices has exactly the prices of the official runner 2.22.0. With other prices this proof does not apply."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": "1 of 5 entry points accepted. Refused: external __execute__: HOST-TYPE: withdraw_gas on a counter that has no known bound. Refused: external __validate__, external __validate_declare__, external __validate_deploy__: HOST-TYPE: OBL-AUTO-SAFE: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -1035,10 +983,6 @@
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": "HOST-CLASS: control flow",
-     "status": "refused"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -2944,72 +2888,12 @@
       }
      ],
      "text": "The runner continues correctly after the function returns."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.pedersen",
-     "places": [],
-     "text": "Only for the claims about calls. The Pedersen builtin computes that hash."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_prices",
-     "places": [],
-     "text": "Only for the claims about calls. The table of builtin prices has exactly the prices of the official runner 2.22.0. With other prices this proof does not apply."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -3308,56 +3192,12 @@
       }
      ],
      "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -8303,10 +8143,6 @@
      "reason": "this build has no check for contract classes",
      "status": "not available"
     },
-    "finished-calls": {
-     "reason": "HOST-CLASS: control flow",
-     "status": "refused"
-    },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
      "status": "refused"
@@ -8760,10 +8596,6 @@
      "reason": "this build has no check for contract classes",
      "status": "not available"
     },
-    "finished-calls": {
-     "reason": "HOST-CLASS: control flow",
-     "status": "refused"
-    },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
      "status": "refused"
@@ -8906,56 +8738,12 @@
       }
      ],
      "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -11387,72 +11175,12 @@
       }
      ],
      "text": "The runner continues correctly after the function returns."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.pedersen",
-     "places": [],
-     "text": "Only for the claims about calls. The Pedersen builtin computes that hash."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_prices",
-     "places": [],
-     "text": "Only for the claims about calls. The table of builtin prices has exactly the prices of the official runner 2.22.0. With other prices this proof does not apply."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -14071,72 +13799,12 @@
       }
      ],
      "text": "The runner continues correctly after the function returns."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.pedersen",
-     "places": [],
-     "text": "Only for the claims about calls. The Pedersen builtin computes that hash."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_prices",
-     "places": [],
-     "text": "Only for the claims about calls. The table of builtin prices has exactly the prices of the official runner 2.22.0. With other prices this proof does not apply."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -14731,56 +14399,12 @@
       }
      ],
      "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -16897,72 +16521,12 @@
       }
      ],
      "text": "The runner continues correctly after the function returns."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.pedersen",
-     "places": [],
-     "text": "Only for the claims about calls. The Pedersen builtin computes that hash."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_prices",
-     "places": [],
-     "text": "Only for the claims about calls. The table of builtin prices has exactly the prices of the official runner 2.22.0. With other prices this proof does not apply."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -17357,56 +16921,12 @@
       }
      ],
      "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -18110,10 +17630,6 @@
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": "HOST-CLASS: control flow",
-     "status": "refused"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -19077,56 +18593,12 @@
       }
      ],
      "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": "6 of 7 entry points accepted. Refused: l1-handler handle_deposit: the model of a call has no messages from L1",
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -19852,56 +19324,12 @@
       }
      ],
      "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -21807,72 +21235,12 @@
       }
      ],
      "text": "The runner continues correctly after the function returns."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.pedersen",
-     "places": [],
-     "text": "Only for the claims about calls. The Pedersen builtin computes that hash."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_prices",
-     "places": [],
-     "text": "Only for the claims about calls. The table of builtin prices has exactly the prices of the official runner 2.22.0. With other prices this proof does not apply."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -22454,56 +21822,12 @@
       }
      ],
      "text": "Every cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_start",
-     "places": [],
-     "text": "Only for the claims about calls. Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an unknown selector. For each step of the run there is room for 65536 cells below the address 2^64."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_addresses",
-     "places": [],
-     "text": "Only for the claims about calls. Every address is a number of the field."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "class_replies",
-     "places": [],
-     "text": "Only for the claims about calls. Each reply of Starknet fits its system call: it has the right number of values, it returns no more gas than the call gave, and the execution information is that of the call."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "starknet_os.program_tail",
-     "places": [],
-     "text": "Only for the claims about calls. The word after the code is a return instruction."
-    },
-    {
-     "closed": null,
-     "count": null,
-     "external": false,
-     "name": "air.range_check",
-     "places": [],
-     "text": "Only for the claims about calls. The range check builtin holds only numbers below 2^128 in the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody has reviewed our argument for that yet."
     }
    ],
    "class_checks": {
     "contract-class": {
      "reason": "this build has no check for contract classes",
      "status": "not available"
-    },
-    "finished-calls": {
-     "reason": null,
-     "status": "accepted"
     },
     "sierra-casm-outcomes": {
      "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
@@ -22528,5 +21852,5 @@
    "source": "no source supplied"
   }
  },
- "inventory_sha256": "190103d99254b00a991271adfde022244fac22f0a658ad2f18b5ac5656fa514d"
+ "inventory_sha256": "f28f386c8947316fe04b93aa9fedf74943667ef8393f1c45f689c1b0238755f7"
 }

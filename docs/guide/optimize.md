@@ -211,7 +211,7 @@ Four commands look at four different things, and none replaces another:
 
 ```sh
 hc certify cheaper.contract_class.json --original target/dev/vault_Vault.contract_class.json \
-  | grep -e CERTIFIED -e Claims
+  --require finished-calls-listed | grep -e CERTIFIED -e Claims
 hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json | grep external
 ```
 
@@ -260,9 +260,9 @@ refuses an older one, because the network compiles it with other settings. The n
 one, so the network compiles both by the same rules. If the optimizer used an operation that the older version does not
 have, `class-repack` refuses, and you need a class from a newer Scarb.
 
-The old class has the claim `finished-calls`, and the new one only
+With this option the old class has the claim `finished-calls`, and the new one only
 [`finished-calls-listed`](read-a-report.md#a-call-of-a-contract-was-refused). The optimizer replaced a division by an
-operation that the check of whole calls does not know yet, so one of the two entry points loses that claim. The rest of
+operation that the check of calls that end does not know yet, so one of the two entry points loses that claim. The rest of
 the report lists it.
 
 ### What to expect

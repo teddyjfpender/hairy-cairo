@@ -1,5 +1,6 @@
 //! The check `finished-calls`: which entry points of a class follow their Sierra in a Starknet call that ends.
-//! It never gives the claim `contract-class`, which needs another prover (`adapters.rs`).
+//! It runs only if the user requires one of its claims. It never gives the claim `contract-class`, which needs
+//! another prover (`adapters.rs`).
 //!
 //! The checker prints one row for each entry point. `hc` rebuilds that answer from the class, so
 //! only the verdict and the premises of a row come from the checker. If it refuses some rows, the
@@ -215,7 +216,8 @@ pub(super) fn premises(check: &Check) -> Vec<&'static str> {
     claims::PREMISES.iter().map(|(name, _)| *name).filter(|name| has(name)).collect()
 }
 
-/// The entry points for the report. `finished_calls` is null if the check gave no usable answer.
+/// The entry points for the report. `finished_calls` is null if nobody asked for the check, or if it gave no
+/// usable answer.
 pub(super) fn entries(unit: &Unit, checks: &[Check]) -> Vec<Value> {
     let verdict = checks.iter().find(|c| c.id == ID).and_then(|c| c.receipt.as_ref());
     let known = verdict.map(|verdict| verdicts(unit, verdict));

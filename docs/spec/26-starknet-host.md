@@ -279,7 +279,7 @@ The answer for each entry point of a contract class comes from the checker. `hc 
 table of entry points and accepts only the receipt that fits these files ([the claims](../certify.md#calls-of-a-contract)):
 
 ```sh
-hc certify token.contract_class.json --json
+hc certify token.contract_class.json --require finished-calls-listed --json
 hc-check finished-calls sierra.json casm.json cert.json costs.json class-entries.json --json
 ```
 
@@ -326,7 +326,7 @@ example, is a property of that program, and nobody has proved it here.
 
 ### The example classes of the compiler
 
-These are the 17 pinned classes of `cairo-lang-starknet` 2.22.0. `tools/certify_coverage.py` runs `hc certify` on each,
+These are the 17 pinned classes of `cairo-lang-starknet` 2.22.0. `tools/certify_coverage.py` runs `hc certify --require finished-calls-listed` on each,
 and [`certify-coverage.json`](../../conformance/certify-coverage.json) has the answer for every entry point. `make check`
 compares it.
 
@@ -343,9 +343,9 @@ has no rule for something in the code. No run is replayed for any of these class
 
 ### The release classes
 
-`hc certify`, without any change, on the 256 distinct release classes of
+`hc certify` with the check `finished-calls`, without any other change, on the 256 distinct release classes of
 [`bench/ecosystem`](../../bench/ecosystem/README.md). It certifies the step from Sierra to CASM for all of them. The
-table is about whole calls. No Lean file names one of the classes. The answers are in
+table is about calls that end. No Lean file names one of the classes. The answers are in
 [`release-classes.jsonl`](../../conformance/contract-class/release-classes.jsonl).
 
 | Result | Count |

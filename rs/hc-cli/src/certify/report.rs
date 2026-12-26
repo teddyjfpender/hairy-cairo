@@ -58,18 +58,24 @@ fn check(check: &Check, trusted: bool, clean: bool) -> Value {
     })
 }
 
-/// One accepted check can give a claim and its weaker forms. Show the strongest one in words.
+/// One accepted check can give a claim and its weaker forms. Show the strongest one in words. Only the claim
+/// about honest placements has a row of its own too, because it has a premise of its own.
 /// A claim about the source names its functions, and with gas the counter that each one needs.
 fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
     let listed = names::listed(unit, checks);
     checks
         .iter()
         .filter_map(|check| check.grant.map(|grant| (check, grant)))
+        .flat_map(|(check, grant)| {
+            let weaker = claims::honest(&grant).map(|weaker| (check, weaker));
+            [Some((check, grant)), weaker].into_iter().flatten()
+        })
         .map(|(check, grant)| {
             let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
             let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
             let premises = match check.receipt.as_ref().filter(|_| check.id == adapters::CLASS_ID) {
                 Some(receipt) => json!(adapters::premise_names(receipt)),
+                None if grant.claims[0] == Claim::SourceToCasmHonest => json!([claims::PLACEMENT]),
                 None => json!(special(check).into_iter().map(|a| a.name).collect::<Vec<_>>()),
             };
             json!({
@@ -110,9 +116,13 @@ fn assumed(unit: &Unit, checks: &[Check], entries: &mut [Value]) -> Vec<Value> {
     let mut rows =
         claims::assumptions(&base["proof_scopes"], unit.metered, unit.bytes(CLASS).is_some());
     // Two checks can share a premise.
+    let accepted = || checks.iter().filter(|c| c.status == Status::Accepted);
+    let mut own: Vec<_> = accepted().flat_map(special).collect();
+    if accepted().any(|c| c.grant.is_some_and(|grant| claims::honest(&grant).is_some())) {
+        own.push(claims::special(claims::PLACEMENT, ""));
+    }
     let mut seen = std::collections::BTreeSet::new();
-    let own = checks.iter().filter(|c| c.status == Status::Accepted).flat_map(special);
-    rows.extend(own.filter(|a| seen.insert(a.name.clone())));
+    rows.extend(own.into_iter().filter(|a| seen.insert(a.name.clone())));
     let mut rows: Vec<Value> = rows.iter().map(claims::Assumption::json).collect();
     if let Some(premises) = &unit.premises {
         premises.add(unit, &mut rows, entries);
@@ -537,7 +547,11 @@ fn range(report: &Value) -> String {
     }
     let rows = list(report, "units").iter().flat_map(|unit| list(unit, "proved"));
     let mut strengths: Vec<&str> = rows
-        .filter(|row| string(row, "claim").starts_with("source-to-casm"))
+        // The claim about honest placements always comes with a stronger one.
+        .filter(|row| {
+            let claim = string(row, "claim");
+            claim.starts_with("source-to-casm") && claim != Claim::SourceToCasmHonest.name()
+        })
         .map(|row| string(row, "strength"))
         .collect();
     strengths.sort_unstable();

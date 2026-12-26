@@ -7,8 +7,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -208,7 +207,6 @@
   },
   "circuit_contract__circuit_contract": {
    "class_refusals": {
-    "finished-calls": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
@@ -285,9 +283,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -747,9 +743,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -835,7 +829,6 @@
   },
   "libfuncs_coverage__libfuncs_coverage": {
    "class_refusals": {
-    "finished-calls": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
@@ -933,7 +926,6 @@
   },
   "max_entrypoint__max_entrypoint_contract": {
    "class_refusals": {
-    "finished-calls": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
@@ -1030,9 +1022,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -1089,9 +1079,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -1688,9 +1676,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -2320,9 +2306,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -2478,9 +2462,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -3006,9 +2988,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -3160,7 +3140,6 @@
   },
   "test_contract__test_contract": {
    "class_refusals": {
-    "finished-calls": "HOST-CLASS: control flow",
     "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
@@ -3491,8 +3470,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -3747,9 +3725,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -3938,9 +3914,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {
@@ -4400,9 +4374,7 @@
     "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
    },
    "default_class_claims": [
-    "sierra-to-casm",
-    "finished-calls",
-    "finished-calls-listed"
+    "sierra-to-casm"
    ],
    "entries": [
     {

@@ -206,7 +206,11 @@ def check_compiled(tools, path):
         require(reason in check["reason"] and reason in " ".join(report["reasons"]), f"expected `{reason}`: {check['reason']}")
     # No hash covers the hints and the version.
     report, check = answer(tools.save("hints.casm.json", {**good, "hints": [], "compiler_version": "9.9.9"}), 0)
-    require(check["receipt"]["not_compared"] == ["hints", "compiler version"], f"{check['receipt']}")
+    # Other programs read these two lists as a whole. What the class of the official compiler adds is in its own field.
+    receipt = check["receipt"]
+    require((receipt["equal"], receipt["not_compared"]) == (["bytecode", "entry points"], ["hints", "segment lengths"]),
+            f"{receipt}")
+    require(receipt["official_class"] == {"segment_lengths": "equal", "compiler_version": "not compared"}, f"{receipt}")
     # A different spelling of a field element is allowed, a different integer is not.
     first = int(good["bytecode"][0], 16)
     prime = int(good["prime"], 16)

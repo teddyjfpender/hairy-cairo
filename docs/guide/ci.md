@@ -114,5 +114,6 @@ Build the contract first and check the class file:
 hc certify target/dev/my_contract.contract_class.json
 ```
 
-Add `--require finished-calls` if whole calls of every entry point must be covered. Many contracts reach that only for
-some entry points. [Certify a contract](certify-a-contract.md) says what this covers.
+Add `--require finished-calls` if the calls that end must be covered for every entry point. Many contracts reach that only
+for some entry points, and `--require finished-calls-listed` accepts them. Without one of the two, calls are
+not checked. [Certify a contract](certify-a-contract.md) says what this covers.

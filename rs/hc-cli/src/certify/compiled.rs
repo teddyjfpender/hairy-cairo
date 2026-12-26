@@ -344,8 +344,10 @@ pub(super) fn check(
         Ok(hashes) => hashes,
         Err(why) => return refused(&format!("{why:#}")),
     };
-    let mut equal = vec!["bytecode", "entry points"];
-    let mut open = vec!["hints", "compiler version"];
+    // `equal` and `not_compared` say how the file was compared with the certified code, which has no segments.
+    // Other programs read both lists as a whole, so what the class of the official compiler adds has a field
+    // of its own.
+    let mut segments = "not compared";
     let mut rest = "";
     if let Ok(official) = official {
         let hash = |hashes: &Value| hashes["blake2s"].as_str().unwrap_or_default().to_owned();
@@ -357,18 +359,18 @@ pub(super) fn check(
                 hash(&official.hashes)
             ));
         }
-        equal.push("segment lengths");
+        segments = "equal";
     } else {
-        open.push("segment lengths");
         rest = " Its segment lengths were not compared, so its compiled class hash can differ from the \
                 one on the network.";
     }
     let digest = sha256_hex(&bytes);
     if full {
-        equal.extend(["hints", "compiler version"]);
         let receipt = json!({
             "evidence": "compared", "file": path, "file_sha256": digest,
-            "compiled_class_hash": hashes, "equal": equal, "not_compared": ["pythonic_hints"],
+            "compiled_class_hash": hashes, "official_class": {"segment_lengths": segments, "compiler_version": "equal"},
+            "equal": ["bytecode", "entry points", "hints", "segment lengths", "compiler version"],
+            "not_compared": ["pythonic_hints"],
         });
         let reason = format!(
             "{} matches the metered image including structured hints and segment lengths. Python hints \
@@ -381,7 +383,7 @@ pub(super) fn check(
         "{} has the certified {}.{rest} Its hints and compiler version were not compared. No class hash \
          covers them, and the claim holds for any hints. File sha256: {digest}",
         path.display(),
-        if equal.len() == 3 {
+        if segments == "equal" {
             "bytecode, entry points and segment lengths"
         } else {
             "bytecode and entry points"
@@ -389,7 +391,8 @@ pub(super) fn check(
     );
     let receipt = json!({
         "evidence": "compared", "file": path, "file_sha256": digest,
-        "compiled_class_hash": hashes, "equal": equal, "not_compared": open,
+        "compiled_class_hash": hashes, "official_class": {"segment_lengths": segments, "compiler_version": "not compared"},
+        "equal": ["bytecode", "entry points"], "not_compared": ["hints", "segment lengths"],
     });
     Ok(Check { reason: Some(reason), ..check.accepts(None, receipt) })
 }

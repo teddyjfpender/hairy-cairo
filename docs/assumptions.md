@@ -42,7 +42,8 @@ Programs with these common features also depend on:
 
 ### Calls of a contract
 
-The claims `finished-calls` and `finished-calls-listed` need these in addition. The report lists the ones that an
+The claims `finished-calls` and `finished-calls-listed` need these in addition. `hc certify` checks them only on request, and
+without a request a report has none of these assumptions. The report lists the ones that an
 accepted entry point uses. A name with a dot is the name in the policy file. The proof in Lean states each of them
 as a premise of the theorem, so none of them is hidden, and none of them is proved.
 
@@ -165,13 +166,14 @@ owns which part. So a dishonest prover can break them, and still get its run acc
 | Name in the report | Name in the policy | In plain words | If it is false |
 | --- | --- | --- | --- |
 | `allocation` | `alloc.segments` | New memory never overlaps memory that is in use | Two arrays or boxes can share memory |
+| `honest_placement` | none | Only for `source-to-casm-honest`. The code, the stack and the memory of the range check builtin do not overlap, and the last two have room for 2^60 cells each. | That claim says nothing about the run. `source-to-casm` still does. |
 | none | `alloc.provenance` | A pointer stays inside the memory that it was made for | An array can end inside another one |
 | none | `alloc.entry` | The caller gives each array argument memory of its own | An array argument can overlap with other data |
 
 What this means for you:
 
-* No claim of a report assumes that a run puts its memory in the honest way. The claims from Sierra to CASM and the claim
-  `source-to-casm` hold for every placement that a verifier accepts. Only the part of a claim that says that a run
+* Only the claim `source-to-casm-honest` assumes that a run puts its memory in the honest way (`honest_placement`), and a report
+  has it only next to `source-to-casm`. The claims from Sierra to CASM and the claim `source-to-casm` hold for every placement that a verifier accepts. Only the part of a claim that says that a run
   *exists* is about an [honest placement](guide/read-a-report.md#honest-placement).
 * `hc certify` prints `allocation` for programs that make arrays or boxes, and a panic also makes an array. The theorem behind
   `sierra-to-casm` does **not** need it: overlapping memory cannot change a value that the program returns from an

@@ -25,9 +25,7 @@ def storage_safe(t):
     plain = t.certify(*pair, result="certified")
     require("storage-safe" not in plain["claims"], "opt-in condition became a default")
     report = t.certify(*pair, *request, "-o", folder, result="certified")
-    # The check of calls that end runs for each class. Its claims have their own premises.
-    calls = {"finished-calls", "finished-calls-listed"}
-    require(set(report["claims"]) == {"sierra-to-casm", "storage-safe"} | calls, "unexpected unconditional claim")
+    require(set(report["claims"]) == {"sierra-to-casm", "storage-safe"}, "unexpected unconditional claim")
     unit = report["units"][0]
     checks = {row["id"]: row for row in unit["checks"]}
     receipt = checks["sierra-casm-storage-safe"]["receipt"]

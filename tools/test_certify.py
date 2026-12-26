@@ -959,12 +959,14 @@ def public_function(t: Tests) -> None:
             receipt = row(report, name)["receipt"]
             require(receipt["source_sha256"] == digest, f"{name} has a stale digest")
             proved = [p["functions"] for p in unit["proved"] if p["checked_by"] == name]
-            require(proved == [["main::main::main"]], f"{name} checked {proved}")
-        proved = {p["checked_by"]: p for p in unit["proved"]}
-        # The claim holds for every placement of memory, so it needs no premise about it.
-        require(proved["source-casm"]["claim"] == "source-to-casm-exact" and not proved["source-casm"]["premises"],
-                f"premises of the claim: {proved['source-casm']}")
-        require(proved["source-prove"]["claim"] == "source-to-casm-exact", "lost the independent exact proof")
+            require(proved and all(names == ["main::main::main"] for names in proved), f"{name} checked {proved}")
+        proved = [(p["claim"], p["premises"]) for p in unit["proved"] if p["checked_by"] == "source-casm"]
+        # The claim holds for every placement of memory, so it needs no premise about it. Its weaker form keeps
+        # the row and the premise that it always had, because other programs read them.
+        require(proved == [("source-to-casm-exact", []), ("source-to-casm-honest", ["honest_placement"])],
+                f"premises of the claims: {proved}")
+        require([p["claim"] for p in unit["proved"] if p["checked_by"] == "source-prove"] == ["source-to-casm-exact"],
+                "lost the independent exact proof")
         digests.append((digest, unit["sha256"]["casm.json"]))
     require(len({d for d, _ in digests}) == 3, "erased visibility")
     require(digests[1][1] != digests[2][1], "changed body kept the old code")
@@ -1179,7 +1181,8 @@ def source_adapters(t: Tests) -> None:
                  ("sint_ops", "--no-gas"): ("exact", "exact, no run shown")}
     for (name, *flags), expected in strengths.items():
         report = t.certify(CORPUS / name / "program.cairo", *flags, result="certified")
-        found = {p["checked_by"]: p for p in report["units"][0]["proved"]}
+        rows = [p for p in report["units"][0]["proved"] if p["claim"] != "source-to-casm-honest"]
+        found = {p["checked_by"]: p for p in rows}
         got = tuple(found[check]["strength"] for check in ("source-sierra", "source-casm"))
         require(got == expected, f"{name}: {got}")
         # A proof that shows no run, or that stops at `Out of gas`, never counts as an exact one.
@@ -1191,8 +1194,15 @@ def source_adapters(t: Tests) -> None:
         counter = name == "loop_sum"
         premises = ["gas_headroom"] if counter else []
         require(found["source-casm"]["premises"] == premises, f"{name}: premises of the claim")
-        assumed = [a["name"] for a in report["units"][0]["assumptions"] if a["name"] == "gas_headroom"]
-        require(assumed == premises, f"{name}: {assumed} among the assumptions")
+        # The weaker claim about honest placements has a row and a premise of its own.
+        weaker = [(p["strength"], p["premises"], p["functions"], p["theorem"]) for p in report["units"][0]["proved"]
+                  if p["claim"] == "source-to-casm-honest"]
+        source = found["source-casm"]
+        require(weaker == ([(f"{expected[1]}, honest placement", ["honest_placement"], source["functions"], source["theorem"])]
+                           if exact else []), f"{name}: the row about honest placements {weaker}")
+        own = ("gas_headroom", "honest_placement")
+        assumed = [a["name"] for a in report["units"][0]["assumptions"] if a["name"] in own]
+        require(assumed == premises + ["honest_placement"] * exact, f"{name}: {assumed} among the assumptions")
         for claim in every - claims:
             t.later(t.certify, CORPUS / name / "program.cairo", *flags, "--require", claim, result="not-certified")
         require(found["source-sierra"]["runs"] in ("every run stops", "only runs that end"), f"{name}: runs")
@@ -1250,11 +1260,12 @@ def stand_ins(t: Tests, path: Path, plain: dict, counter: bool) -> None:
     for name, good, strength, foreign in cases:
         claim = "source-to-sierra" if name == "source_sierra" else "source-to-casm"
         report = t.certify(path, "--require", claim, result="certified", env=played(good, name))
-        strengths = [p["strength"] for p in report["units"][0]["proved"] if p["checked_by"] == name.replace("_", "-")]
+        rows = [p for p in report["units"][0]["proved"] if p["claim"] != "source-to-casm-honest"]
+        strengths = [p["strength"] for p in rows if p["checked_by"] == name.replace("_", "-")]
         require(strengths == [strength], f"{good['claim']}: {strengths}")
         # `source-check-metered` gives the simple program an exact claim of its own.
         exact = name == "source_casm" and strength in ("exact", "exact-words")
-        found = [p["claim"] for p in report["units"][0]["proved"] if p["checked_by"] == "source-casm"]
+        found = [p["claim"] for p in rows if p["checked_by"] == "source-casm"]
         require(found == ([] if name == "source_sierra" else ["source-to-casm-exact" if exact else "source-to-casm"]),
                 f"{good['claim']}: {found}")
         bad = [{**good, key: altered(value)} for key, value in good.items()]
@@ -1542,9 +1553,10 @@ def file_names(t: Tests) -> None:
 def overrides(t: Tests, class_file: Path) -> None:
     """A reader of the report sees which programs did not come from the installation."""
     path = program(t.work, "override.cairo", "fn main(x: felt252) -> felt252 { x + 1 }\n")
-    more = {"HC_SCARB": "/bin/echo", "HC_CLASS_CHECK": "/nonexistent/class-check", "HC_CHECK_JOBS": "1"}
+    more = {"HC_SCARB": "/bin/echo", "HC_CLASS_CHECK": "/nonexistent/class-check", "HC_HOST_RUN": "/nonexistent/runner",
+            "HC_CHECK_JOBS": "1"}
     for file, names in ((path, {"HC_HS", "HC_CHECK", "HC_ORACLE"}),
-                        (class_file, {"HC_HS", "HC_CHECK", "HC_ORACLE", "HC_CLASS_CHECK"})):
+                        (class_file, {"HC_HS", "HC_CHECK", "HC_ORACLE", "HC_CLASS_CHECK", "HC_HOST_RUN"})):
         env = t.tools(**more)
         env.pop("HC_CORELIB", None)
         report = t.certify(file, result="certified", env=env)
@@ -1601,6 +1613,15 @@ def class_reader(t: Tests, class_file: Path) -> None:
     for name, changed in (("cut", words[:-1]), ("longer", [*words, "0x0"]), ("word", ["0x1", *words])):
         bad = program(t.work, f"{name}.contract_class.json", json.dumps({**value, "sierra_program": changed}))
         t.later(t.certify, bad, result="error")
+    # A list of entry points that Starknet does not know, or that is not there, is not left out in silence.
+    table = value["entry_points_by_type"]
+    for name, points in (("view", {**table, "VIEW": [{"selector": "0x5", "function_idx": 0}]}), ("none", {}),
+                         ("no-handlers", {k: v for k, v in table.items() if k != "L1_HANDLER"})):
+        bad = program(t.work, f"{name}.contract_class.json", json.dumps({**value, "entry_points_by_type": points}))
+        for command in ("certify", "facts", "panics"):
+            done = subprocess.run([t.args.hc, command, bad, "--json"], env=t.tools(), capture_output=True, text=True)
+            require(done.returncode == 2 and json.loads(done.stdout)["code"] == "usage" and "entry_points_by_type has" in done.stdout,
+                    f"{command} with {name}: {done.returncode} {done.stdout[:300]}")
 
 
 def refused_class(t, class_file) -> None:
@@ -1728,6 +1749,8 @@ def class_adapter(t: Tests, class_file: Path) -> None:
 
 CALLS = "finished-calls"
 WHOLE, SOME = ["finished-calls", "finished-calls-listed"], ["finished-calls-listed"]
+# The check runs only if one of its claims is required.
+ASKED = ["--require", "finished-calls-listed"]
 # The files that the check of a class reads, in the order of its arguments.
 PARTS = ("sierra.json", "casm.json", "cert.json", "costs.json", "class-entries.json")
 
@@ -1738,6 +1761,17 @@ def contracts(t: Tests, folder: Path) -> None:
         return folder / f"{name}.contract_class.json"
 
     whole, other = named("hello_starknet__hello_starknet"), named("minimal_contract__minimal_contract")
+    # Only on request. Without it, a report has no claim about calls and none of their premises.
+    for flags in ((), ("--require", "sierra-to-casm")):
+        plain = t.certify(whole, *flags, result="certified")
+        require(plain["claims"] == ["sierra-to-casm"] and all(c["id"] != CALLS for c in plain["units"][0]["checks"]),
+                f"a check of calls that nobody asked for: {plain['claims']}")
+        extra = {a["name"] for a in plain["units"][0]["assumptions"]} & {"class_start", "class_addresses", "class_replies",
+                                                                        "starknet_os.program_tail", "air.range_check"}
+        require(not extra, f"premises about calls in a report without a claim about them: {extra}")
+        require(all(e["finished_calls"] is None and e["reason"] is None for e in plain["units"][0]["entry_points"]),
+                "a verdict without a check")
+        require(any("The rules of a Starknet call" in text for text in plain["not_covered"]), "the gap at the calls")
     report = t.certify(whole, "--require", CALLS, result="certified")
     check, unit = row(report, CALLS), report["units"][0]
     require(check["claims"] == WHOLE and check["reason"] is None, f"a whole class: {check}")
@@ -1780,8 +1814,8 @@ def partly(t: Tests, named) -> None:
         scope = check["receipt"]["scope"]
         require(scope == ("every-entry-point" if path == bridge else "accepted-entry-points"), f"{path}: {scope}")
     mode = "set " + json.dumps([[["scope"], "every-entry-point"]])
-    t.later(untrusted, t, named("account__account"), [], CALLS, mode, t.fake(t.args.checker, finished_calls=mode))
-    report = t.certify(named("circuit_contract__circuit_contract"), result="certified")
+    t.later(untrusted, t, named("account__account"), ASKED, CALLS, mode, t.fake(t.args.checker, finished_calls=mode))
+    report = t.certify(named("circuit_contract__circuit_contract"), *ASKED, result="not-certified")
     check, unit = row(report, CALLS), report["units"][0]
     require(check["status"] == "refused" and not check["claims"] and "HOST-CLASS" in check["reason"], f"a refused class: {check}")
     require(all(e["finished_calls"] is False and e["reason"] == check["reason"] for e in unit["entry_points"]), "refused as a whole")
@@ -1789,7 +1823,7 @@ def partly(t: Tests, named) -> None:
     # Without an entry point that the model has, nothing is claimed about calls.
     value = json.loads(bridge.read_text())
     value["entry_points_by_type"] |= {"EXTERNAL": [], "CONSTRUCTOR": []}
-    report = t.certify(program(t.work, "handler.contract_class.json", json.dumps(value)), result="certified")
+    report = t.certify(program(t.work, "handler.contract_class.json", json.dumps(value)), *ASKED, result="not-certified")
     check = row(report, CALLS)
     require(check["status"] == "not applicable" and not check["claims"], f"only an L1 handler: {check}")
 
@@ -1810,19 +1844,20 @@ def forged_calls(t: Tests, path: Path, receipt) -> None:
     changes += [[["entries", 0, "premises"], [x for x in first["premises"] if x != name]] for name in first["premises"][:4]]
     for change in changes:
         mode = "set " + json.dumps([change])
-        t.later(untrusted, t, path, [], CALLS, mode, t.fake(t.args.checker, finished_calls=mode))
+        t.later(untrusted, t, path, ASKED, CALLS, mode, t.fake(t.args.checker, finished_calls=mode))
     for mode in ("crash", "hang", "exit 1", "exit 2", "error Segmentation fault", "error PANIC: rejected: OBL-X: no"):
         limit = ["--timeout", "4"] if mode == "hang" else []
         t.later(silent, t, path, limit, t.tools(HC_CHECK=t.fake(t.args.checker, finished_calls=mode)))
 
 
 def silent(t, path, limit, env) -> None:
-    """Without an answer about calls the other claims stay, and no entry point has a verdict."""
-    report = t.certify(path, *limit, result="certified", env=env)
+    """Without an answer about calls the required claim is not reached, and no entry point has a verdict."""
+    report = t.certify(path, *limit, *ASKED, result="error", env=env)
     check = row(report, CALLS)
     require(check["status"] == "failed" and check["receipt"] is None, f"{check}")
     require(all(e["finished_calls"] is None for e in report["units"][0]["entry_points"]), "a verdict without an answer")
-    t.certify(path, *limit, "--require", SOME[0], result="error", env=env)
+    # A report that did not ask for this check does not depend on it.
+    t.certify(path, *limit, result="certified", env=env)
 
 
 def mixed_calls(t: Tests, path: Path, other: Path) -> None:
@@ -1830,7 +1865,7 @@ def mixed_calls(t: Tests, path: Path, other: Path) -> None:
     folders = []
     for source in (path, other):
         folder = own_folder(t)
-        t.certify(source, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, finished_calls=f"keep {folder}")))
+        t.certify(source, *ASKED, result="certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, finished_calls=f"keep {folder}")))
         require(all((folder / name).is_file() for name in PARTS), f"kept files: {sorted(folder.iterdir())}")
         folders.append(folder)
     mine, foreign = folders
@@ -2204,7 +2239,7 @@ FORGED = [
     ((FIELD,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic", "source-check-metered"]),
     ((LOOP,), ["sierra-casm-complete", "sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
     ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
-    ((CLASS_FILE,), [CALLS]),
+    ((CLASS_FILE, *ASKED), [CALLS]),
     ((CLASS_FILE, "--original", CLASS_FILE), ["optimized-casm"]),
     ((FIELD, "--no-gas"), ["sierra-casm-typed", "source-names", "source-prove"]),
     ((ADD, "--no-gas"), ["source-check-open"]),
