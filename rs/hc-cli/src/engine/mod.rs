@@ -364,9 +364,15 @@ fn same_source(store: &Store, source: &Path, bytes: &[u8], options: &Options) ->
     };
     if let Some((frontend, now, made)) = another.filter(|_| !options.sierra && !options.contract) {
         let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
-        let reading = Reading::lenient(options.preserve_gas, target);
-        let found = frontend_bytes(source, frontend, &reading, None);
-        if found.is_ok_and(|input| input.bytes == kept) {
+        let gas = options.preserve_gas;
+        // The same two ways as in `front_end`, because their bytes differ.
+        let found = if matches!(frontend, Frontend::Upstream) && is_cairo(source) {
+            crate::certify::official(source, gas).ok()
+        } else {
+            let input = frontend_bytes(source, frontend, &Reading::lenient(gas, target), None);
+            input.ok().map(|input| input.bytes)
+        };
+        if found.is_some_and(|bytes| bytes == kept) {
             return other(
                 format!("it was made with --frontend {made}, and this command used {now}"),
                 format!("add --frontend {made}"),
@@ -409,13 +415,17 @@ fn readable(source: &Path, options: &Options) -> Result<()> {
     usage("is not Cairo source", "if it is a Sierra program, add --sierra")
 }
 
+/// Whether the path is a Cairo file or a Scarb project, and not compiled Sierra.
+fn is_cairo(source: &Path) -> bool {
+    source.extension().is_some_and(|x| x == "cairo")
+        || source.file_name().is_some_and(|name| name == "Scarb.toml")
+        || source.join("Scarb.toml").is_file()
+}
+
 /// Compile Cairo source to Sierra. If only the official front end can do it, the error says how to use it.
 fn front_end(source: &Path, options: &Options) -> Result<Vec<u8>> {
     let (gas, frontend) = (options.preserve_gas, options.frontend.unwrap_or(Frontend::Native));
-    let scarb = source.extension().is_some_and(|x| x == "cairo")
-        || source.file_name().is_some_and(|name| name == "Scarb.toml")
-        || source.join("Scarb.toml").is_file();
-    if matches!(frontend, Frontend::Upstream) && scarb {
+    if matches!(frontend, Frontend::Upstream) && is_cairo(source) {
         return crate::certify::official(source, gas);
     }
     let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
