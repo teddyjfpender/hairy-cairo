@@ -73,6 +73,23 @@ pub(super) fn parts<'db>(
     out
 }
 
+/// All types in the members or variants of a type.
+pub(super) fn inner<'db>(db: &'db dyn Database, ty: TypeId<'db>) -> HashSet<TypeId<'db>> {
+    let TypeLongId::Concrete(concrete) = ty.long(db) else { return HashSet::new() };
+    let direct: Vec<_> = match concrete {
+        ConcreteTypeId::Struct(id) => {
+            let members = db.concrete_struct_members(*id).into_iter();
+            members.flat_map(|list| list.values()).map(|member| member.ty).collect()
+        }
+        ConcreteTypeId::Enum(id) => {
+            let variants = db.concrete_enum_variants(*id).into_iter();
+            variants.flatten().map(|variant| variant.ty).collect()
+        }
+        ConcreteTypeId::Extern(_) => vec![],
+    };
+    direct.into_iter().flat_map(|ty| parts(db, ty, true)).collect()
+}
+
 struct Shapes<'db> {
     db: &'db dyn Database,
     /// The number of each type that has its shape already. A type can contain itself in an `Array`.

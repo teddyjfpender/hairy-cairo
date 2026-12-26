@@ -33,7 +33,7 @@ pub(super) const LENGTH: &str = "len";
 fn count() -> Layout {
     let high = u64::MAX.to_string();
     let number = Number { family: "integer".into(), low: "0".into(), high };
-    Layout { ty: "core::integer::u64".into(), kind: Kind::Value(number) }
+    Layout { ty: "core::integer::u64".into(), spare: vec![], kind: Kind::Value(number) }
 }
 
 impl Slot {

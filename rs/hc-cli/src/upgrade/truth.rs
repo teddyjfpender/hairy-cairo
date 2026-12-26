@@ -32,7 +32,7 @@ struct Fact {
 }
 
 fn of(kind: Kind) -> Layout {
-    Layout { ty: String::new(), kind }
+    Layout { ty: String::new(), spare: vec![], kind }
 }
 
 fn number(low: i64, high: i64) -> Layout {

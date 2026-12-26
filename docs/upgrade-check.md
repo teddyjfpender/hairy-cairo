@@ -68,6 +68,8 @@ something is changed or removed, and otherwise `unknown`. The exit code is 0, 1 
 - **Enums** are stored as numbers, which depend on the order of the variants and on `#[default]`. Without a default the first one
   is 1. With one, the default is 0, and only the variants in front of it move up. So a `#[default]` that somebody adds can
   give stored values another meaning. An enum without variants has no cell, so its first variant moves what comes after it.
+- **A type argument without a member**, such as the `T` of a buffer that has only felts, is `unknown` if it changed: the code can
+  keep values of it in these felts.
 - **New members and new variables** read cells that nobody wrote. This fails for an enum without a variant with the number 0, and for `NonZero`:
   the answer is `changed`. For a type with a packing of its own it is `unknown`, because only its code knows what an empty cell means.
 - **Maps.** The keys are a part of the address. `Map<(A, B), V>` and `Map<A, Map<B, V>>` have the same addresses.
@@ -107,7 +109,8 @@ of one of them.
 A contract that only one version has is `new` or removed. If the compiler refuses the other version, the answer is
 `unknown`, because the contract can be in the part that it cannot read. It is `unknown` too if the old version has no
 contract at all, or has this contract and Scarb does not build it there. The command looks for it in all packages that the
-old targets use, and also behind a `cfg` such as a feature that is off, in the files of such modules too. If only the name is the same, or if the
+old targets use, and also behind a `cfg` such as a feature that is off, in the files of such modules too. Only the file of a
+module under `#[cfg(test)]` is not read, because Scarb sets `test` for no class. If only the name is the same, or if the
 contract is in a package that no old target uses, the answer is `unknown` too, and you can accept it.
 
 ## Accept what you have reviewed

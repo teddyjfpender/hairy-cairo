@@ -308,6 +308,36 @@ TWO_HASH = """pub impl I<S, +core::hash::HashStateTrait<S>, +Drop<S>> of core::h
     }"""
 
 
+HELPED_USE = "use crate::helped::P; use crate::helped::pack::I; use crate::helped::ab::AB;"
+HELPED = """
+pub mod helped {
+    #[derive(Copy, Drop, Serde)] pub struct P { pub a: u8, pub b: u8 }
+    pub trait Order { fn two(v: P) -> (u8, u8); fn one(x: u8, y: u8) -> P; }
+    pub mod ab { pub impl AB of super::Order {
+        fn two(v: super::P) -> (u8, u8) { (v.a, v.b) } fn one(x: u8, y: u8) -> super::P { super::P { a: x, b: y } }
+    } }
+    pub mod ba { pub impl BA of super::Order {
+        fn two(v: super::P) -> (u8, u8) { (v.b, v.a) } fn one(x: u8, y: u8) -> super::P { super::P { a: y, b: x } }
+    } }
+    pub mod pack { pub impl I<impl O: super::Order> of starknet::storage_access::StorePacking<super::P, u32> {
+        fn pack(value: super::P) -> u32 { let (x, y) = O::two(value); x.into() + y.into() * 0x100 }
+        fn unpack(value: u32) -> super::P {
+            O::one((value % 0x100).try_into().unwrap(), (value / 0x100).try_into().unwrap())
+        }
+    } }
+    pub mod logic {
+        use starknet::storage::*; use super::pack::I; use super::USED;
+        pub fn get(p: StorageBase<super::P>) -> super::P { p.read() }
+    }
+}
+"""
+BUFFER = """#[derive(Copy, Drop, Serde, starknet::Store)] enum E { KINDS }
+#[derive(Copy, Drop, starknet::Store)] struct Buffer<T> { raw: [felt252; 4] }
+"""
+BUFFER_READ = ("let e = starknet::Store::<E>::read_at_offset(0, self.q.as_ptr().__storage_pointer_address__, 1).unwrap(); "
+               "show(ref out, match e { E::A => 65_u8, E::B => 66_u8 });")
+
+
 def elsewhere(name, code, get, storage, want, put, look, look_new):
     """The variable has one type with one impl in both versions, and a function next to it names another impl."""
     module = name.lower()
@@ -490,6 +520,19 @@ CASES = [
               "pub fn get(m: StorageBase<Map<super::P, u8>>, k: super::P) -> u8 { m.entry(k).read() }", "m: Map<P, u8>,",
               {"m[P]": UNKNOWN}, "self.m.entry(P { a: 1, b: 2 }).write(5);", out("self.m.entry(P { a: 1, b: 2 }).read()"),
               out("crate::MODULE::logic::get(self.m, P { a: 1, b: 2 })")),
+    # The second impl needs an impl of another trait, which only some modules name.
+    Case("PackingWithHelper", (HELPED_USE, "x: P,"), (HELPED_USE, "x: P,"), {"x": UNKNOWN}, put(x="P { a: 1, b: 2 }"),
+         out("self.x.read()"), out("crate::helped::logic::get(self.x)"),
+         parts=(HELPED.replace("USED", "ab::AB"), HELPED.replace("USED", "ba::BA")), agree=False),
+    # No member has the type argument, and the code writes such values into the felts.
+    Case("SpareArgument", (BUFFER.replace("KINDS", "A, B"), "q: Buffer<E>,"),
+         (BUFFER.replace("KINDS", "#[default] A, B"), "q: Buffer<E>,"), {"q": UNKNOWN},
+         "starknet::Store::<E>::write_at_offset(0, self.q.as_ptr().__storage_pointer_address__, 1, E::A).unwrap();",
+         BUFFER_READ, agree=False),
+    Case("SpareArgumentEqual", (BUFFER.replace("KINDS", "A, B"), "q: Buffer<E>,"),
+         (BUFFER.replace("KINDS", "A, B"), "q: Buffer<E>,"), {"q": SAME},
+         "starknet::Store::<E>::write_at_offset(0, self.q.as_ptr().__storage_pointer_address__, 1, E::A).unwrap();",
+         BUFFER_READ, agree=True),
     # The type inside of an `Array` or a `Box` has names too, and its code has none.
     Case("ListEqual", (LIST_AB, "l: Array<S>,"), (LIST_AB, "l: Array<S>,"), {"l": SAME},
          "self.l.write(array![S { a: 1, b: 2 }]);", out("*self.l.read().at(0).a"), agree=True),

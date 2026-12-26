@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use num_bigint::BigInt;
 
-use super::layout::{Cells, Code, KeyPart, Kind, Layout, Number, Part, Variant, WIDTH};
+use super::layout::{Cells, Code, KeyPart, Kind, Layout, Number, Part, Spare, Variant, WIDTH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Fit {
@@ -150,6 +150,14 @@ pub(super) fn stored(old: &Layout, new: &Layout) -> Findings {
             ),
         );
     }
+    let (a, b) = (old.spares(), new.spares());
+    if a.len() > b.len() || a.iter().zip(&b).any(|(a, b)| !same_spare(a, b)) {
+        out.add(
+            Fit::Unknown,
+            "a type argument that is in no member changed, and only the code around the type knows if its cells have \
+             such values",
+        );
+    }
     // The row of the report has a name for the whole value.
     for (_, text) in &mut out.0 {
         if let Some(rest) = text.strip_prefix("the value: ") {
@@ -157,6 +165,15 @@ pub(super) fn stored(old: &Layout, new: &Layout) -> Findings {
         }
     }
     out
+}
+
+fn same_spare(old: &Spare, new: &Spare) -> bool {
+    let stored = match (&old.layout, &new.layout) {
+        (Some(a), Some(b)) => a.is_clear() && b.is_clear() && stored(a, b).fit() == Fit::Same,
+        (None, None) => true,
+        _ => false,
+    };
+    stored && !old.shape.is_null() && old.shape == new.shape
 }
 
 /// `value` or `value.member`

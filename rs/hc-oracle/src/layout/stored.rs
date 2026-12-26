@@ -85,9 +85,8 @@ pub(super) struct Types<'db> {
     packing: TraitId<'db>,
     hash: TraitId<'db>,
     hash_state: TraitId<'db>,
-    /// The impls of `Store` and `StorePacking`, and those of `Hash`, in all packages.
-    stores: Rivals<'db>,
-    hashes: Rivals<'db>,
+    /// The impls in all packages.
+    rivals: Rivals<'db>,
 }
 
 impl<'db> Types<'db> {
@@ -101,8 +100,7 @@ impl<'db> Types<'db> {
             store,
             packing,
             hash,
-            stores: Rivals::new(db, contract, &[store, packing]),
-            hashes: Rivals::new(db, contract, &[hash]),
+            rivals: Rivals::new(db, contract),
             hash_state: core_trait(db, &["hash", "HashStateTrait"])?,
         })
     }
@@ -123,6 +121,16 @@ impl<'db> Types<'db> {
         Some((found, wanted))
     }
 
+    /// Another impl that any code can use to store this type.
+    fn other_store(
+        &self,
+        ty: TypeId<'db>,
+        chosen: ImplId<'db>,
+        wanted: ConcreteTraitId<'db>,
+    ) -> Option<String> {
+        self.rivals.of(self.db, &[self.store, self.packing], ty, chosen, wanted)
+    }
+
     /// The impl of `Store` for a type at a place in the code, if there is exactly one there and in the contract.
     fn store_impl(
         &self,
@@ -139,7 +147,7 @@ impl<'db> Types<'db> {
             (None, None) => Err(unknown("the compiler finds no impl of starknet::Store for it")),
         };
         let (chosen, wanted) = found?;
-        match self.stores.of(self.db, ty, chosen, wanted) {
+        match self.other_store(ty, chosen, wanted) {
             Some(other) => Err(unknown(format!(
                 "the source has a second impl of starknet::Store or StorePacking for it, {other}, and any code can use it"
             ))),
@@ -196,12 +204,38 @@ impl<'db> Types<'db> {
             return self.packed(ty, type_path.as_deref(), args, depth);
         }
         if self.derived(def, ty) {
-            return match ty.long(db) {
+            let mut layout = match ty.long(db) {
                 TypeLongId::Concrete(ConcreteTypeId::Struct(_)) => self.members(ty, depth),
                 _ => self.variants(ty, depth, false),
             };
+            let spare = self.spare(ty, depth);
+            if !spare.is_empty() {
+                layout["spare"] = json!(spare);
+            }
+            return layout;
         }
         self.custom(ty, imp, of, def)
+    }
+
+    /// The type arguments that are in no member. Only the code around the type knows what it does with them: a buffer
+    /// of felts can have values of this type.
+    fn spare(&self, ty: TypeId<'db>, depth: usize) -> Vec<Value> {
+        let db = self.db;
+        let used = shape::inner(db, ty);
+        let TypeLongId::Concrete(concrete) = ty.long(db) else { return vec![] };
+        let args = concrete.generic_args(db);
+        let spare = args.iter().filter_map(|argument| match argument {
+            GenericArgumentId::Type(ty) if !used.contains(ty) => Some(*ty),
+            _ => None,
+        });
+        spare
+            .map(|ty| {
+                let store = vec![GenericArgumentId::Type(ty)];
+                let stored = self.find(self.contract, self.store, store).is_some();
+                let layout = stored.then(|| self.stored(self.contract, ty, depth));
+                json!({ "shape": shape::of(db, ty), "layout": layout })
+            })
+            .collect()
     }
 
     /// A type with an impl of its own.
@@ -269,7 +303,7 @@ impl<'db> Types<'db> {
             let args = vec![GenericArgumentId::Type(*inner)];
             ConcreteTraitLongId { trait_id, generic_args: args }.intern(db)
         };
-        let mut below = match self.stores.of(db, *inner, *store, of(self.store)) {
+        let mut below = match self.other_store(*inner, *store, of(self.store)) {
             Some(other) if !core => {
                 unknown(format!("the source has a second impl of starknet::Store for it, {other}"))
             }
@@ -428,7 +462,7 @@ impl<'db> Types<'db> {
             (Some(found), _) | (None, Some(found)) => found,
             (None, None) => return add(unknown("the compiler finds no impl of Hash for it")),
         };
-        if let Some(other) = self.hashes.of(db, ty, imp, of) {
+        if let Some(other) = self.rivals.of(db, &[self.hash], ty, imp, of) {
             let why = format!(
                 "the source has a second impl of Hash for it, {other}, and any code can use it"
             );
