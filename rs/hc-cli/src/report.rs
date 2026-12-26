@@ -128,18 +128,24 @@ pub(crate) fn files(directory: &Path) -> Vec<PathBuf> {
     entries.map(|entry| entry.path()).filter(|path| path.is_file()).collect()
 }
 
-/// The files of all classes that Scarb has built for a project. Those of a member of a workspace are next to the
+/// The classes that Scarb has built for a project, with its lists of them and the mark of its directory. Those of a member of a workspace are next to the
 /// manifest of the workspace.
 pub(crate) fn built(project: &Path) -> Vec<PathBuf> {
     let full = std::path::absolute(project).unwrap_or_else(|_| project.to_path_buf());
     let roots = full.ancestors().filter(|root| root.join("Scarb.toml").is_file());
-    let profiles = roots.flat_map(|root| std::fs::read_dir(root.join("target")).into_iter());
-    let all = profiles.flatten().flatten().flat_map(|profile| files(&profile.path()));
-    let class = |path: &PathBuf| {
+    let targets: Vec<_> = roots.map(|root| root.join("target")).collect();
+    let profiles = targets.iter().flat_map(|target| std::fs::read_dir(target).into_iter());
+    let below = profiles.flatten().flatten().flat_map(|profile| files(&profile.path()));
+    let all = targets.iter().flat_map(|target| files(target)).chain(below);
+    let kept = |path: &PathBuf| {
         let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
-        name.is_some_and(|name| name.ends_with("contract_class.json"))
+        name.is_some_and(|name| {
+            ["contract_class.json", "starknet_artifacts.json", "CACHEDIR.TAG"]
+                .iter()
+                .any(|end| name.ends_with(end))
+        })
     };
-    all.filter(class).collect()
+    all.filter(kept).collect()
 }
 
 /// Whether a command that works for minutes prints its text on the way.

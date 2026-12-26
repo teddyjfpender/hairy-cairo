@@ -53,8 +53,15 @@ something is changed or removed, and otherwise `unknown`. The exit code is 0, 1 
 - that code in another contract uses the same impls. If a function in the module of one contract packs a type in another way
   and a second contract calls this function, no line says so;
 - a contract that a macro makes behind a `cfg` that is off, or one that got a new name. For a new name, use `--only OLD=NEW`;
+- a contract in a file that is missing. If the old source has a module behind a feature that is off, and the file of the module
+  is not there, a contract that the new version has at another path can be `fits` as a new one;
 - that each stored value belongs to its type. If the old version wrote into the cells of a variable with a system call, a value
-  there can be outside of the type. No finding says so, and `same` and `compatible` are only about values of the type.
+  there can be outside of the type. No finding says so, and `same` and `compatible` are only about values of the type;
+- that the cells of a variable have only values of its type. If the code keeps values of another type there, for example an enum
+  in an array of felts, and that other type changes, no line says so.
+
+Contracts with a `Store` written by hand, such as one for a list type, often get `unknown`, because the command cannot follow
+the cells that such code uses.
 
 ## What it looks at
 

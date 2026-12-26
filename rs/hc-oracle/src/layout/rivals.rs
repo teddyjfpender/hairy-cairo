@@ -34,6 +34,7 @@ struct Impls<'db> {
     by_type: HashMap<GenericTypeId<'db>, Vec<ImplDefId<'db>>>,
     /// Those that name no type with a path, such as an impl for a parameter or a tuple.
     any: Vec<ImplDefId<'db>>,
+    all: Vec<ImplDefId<'db>>,
 }
 
 /// All impls outside of the core library.
@@ -75,6 +76,7 @@ impl<'db> Rivals<'db> {
                 });
                 let heads: HashSet<_> = types.flat_map(|ty| heads(db, ty)).collect();
                 let impls = out.entry(of.trait_id(db)).or_default();
+                impls.all.push(*def);
                 if heads.is_empty() {
                     impls.any.push(*def);
                 }
@@ -93,13 +95,9 @@ impl<'db> Rivals<'db> {
         own.chain(&impls.any).copied().collect()
     }
 
-    /// An impl of one of these traits with all impls for its parameters. Any module can name each of them.
-    fn with_helpers(
-        &self,
-        db: &'db dyn Database,
-        first: ImplDefId<'db>,
-        heads: &HashSet<GenericTypeId<'db>>,
-    ) -> Vec<ImplDefId<'db>> {
+    /// An impl with all impls of the traits that its parameters need, and of those that these need. Any module can name
+    /// each of them, and they can be for other types, such as the type of a member.
+    fn with_helpers(&self, db: &'db dyn Database, first: ImplDefId<'db>) -> Vec<ImplDefId<'db>> {
         let (mut out, mut at) = (vec![first], 0);
         let mut seen: HashSet<TraitId<'db>> = HashSet::new();
         while let Some(def) = out.get(at).copied() {
@@ -109,8 +107,8 @@ impl<'db> Rivals<'db> {
                 let Ok(of) = param.concrete_trait else { continue };
                 let of = of.trait_id(db);
                 if seen.insert(of) && !MARKERS.contains(&of.full_path(db).as_str()) {
-                    let more = self.near(of, heads);
-                    out.extend(more.into_iter().filter(|def| *def != first));
+                    let more = self.0.get(&of).into_iter().flat_map(|impls| &impls.all);
+                    out.extend(more.copied().filter(|def| *def != first));
                 }
             }
         }
@@ -136,7 +134,7 @@ impl<'db> Rivals<'db> {
             // Only this impl and what it needs, as in a module that names it.
             let owner = def.parent_module(db).owning_crate(db);
             let mut context = ImplLookupContext::new_from_crate(owner);
-            let needed = self.with_helpers(db, def, &heads);
+            let needed = self.with_helpers(db, def);
             context.inner_impls.extend(needed.into_iter().map(UninferredImpl::Def));
             let other = match get_impl_at_context(db, context.intern(db), wanted, None) {
                 Ok(found) => found != chosen,
