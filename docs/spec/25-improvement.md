@@ -423,8 +423,8 @@ The other columns count statements of the new program and say which premises abo
 run was checked for these classes.
 
 The column Types is about `JoinedTyped`. It counts the statements for which `Supplied.results` or
-`Supplied.operands` says something. These are 952 of the 298,211 statements that apply an operation, and 493 of
-265,711 in the public classes. Four classes have none. All 29 have types that the theorem can read
+`Supplied.operands` says something. These are 952 of the 297,726 statements that apply an operation, and 493 of
+265,226 in the public classes. Four classes have none. All 29 have types that the theorem can read
 (`Join.typable`), and the gas account covers all but `libfuncs_coverage` and `test_contract`, which squash
 dictionaries. The operations are:
 
@@ -437,32 +437,32 @@ dictionaries. The operations are:
 
 | Class | Entry points | Statements | Interpreted | Uninterpreted | Gas | System calls | Squashes | Types | Builtin records | Segment |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| death-mountain-renderer | 20 | 10,940 | 8,008 | 566 | 418 | 45 | 0 | 16 | pedersen, poseidon | yes |
-| ekubo | 38 | 38,202 | 29,420 | 1,044 | 1,181 | 142 | 0 | 26 | bitwise, pedersen | yes |
-| golden-token | 38 | 23,965 | 17,141 | 2,270 | 701 | 127 | 0 | 37 | bitwise, pedersen, poseidon | yes |
-| number-guess | 40 | 30,060 | 23,379 | 1,370 | 786 | 141 | 0 | 103 | pedersen, poseidon | yes |
-| openzeppelin | 19 | 6,091 | 4,475 | 244 | 207 | 40 | 0 | 11 | pedersen, poseidon | yes |
-| openzeppelin-account | 15 | 4,877 | 3,569 | 266 | 149 | 31 | 0 | 22 | ec op, pedersen, poseidon | yes |
-| openzeppelin-erc721 | 27 | 9,660 | 7,089 | 436 | 309 | 60 | 0 | 22 | pedersen, poseidon | yes |
-| openzeppelin-multisig | 22 | 7,916 | 5,921 | 327 | 205 | 66 | 0 | 22 | pedersen | yes |
-| prediction-market-clob | 67 | 51,282 | 40,624 | 1,649 | 1,304 | 271 | 0 | 60 | bitwise, pedersen, poseidon | yes |
-| prediction-market-controller | 14 | 24,414 | 18,252 | 1,027 | 854 | 90 | 0 | 68 | bitwise | yes |
-| vesu | 53 | 58,487 | 45,777 | 2,345 | 2,063 | 177 | 0 | 55 | bitwise, pedersen, poseidon | yes |
-| vesu-v2 | 53 | 48,924 | 37,616 | 1,588 | 1,762 | 179 | 0 | 51 | bitwise, pedersen | yes |
-| account | 5 | 1,226 | 815 | 101 | 30 | 6 | 0 | 7 | ec op | yes |
+| death-mountain-renderer | 20 | 10,944 | 8,144 | 434 | 418 | 45 | 0 | 16 | pedersen, poseidon | yes |
+| ekubo | 38 | 38,159 | 29,768 | 696 | 1,179 | 142 | 0 | 26 | bitwise, pedersen | yes |
+| golden-token | 38 | 23,967 | 17,420 | 1,995 | 706 | 127 | 0 | 37 | bitwise, pedersen, poseidon | yes |
+| number-guess | 40 | 30,054 | 23,763 | 983 | 786 | 141 | 0 | 103 | pedersen, poseidon | yes |
+| openzeppelin | 19 | 6,091 | 4,533 | 186 | 207 | 40 | 0 | 11 | pedersen, poseidon | yes |
+| openzeppelin-account | 15 | 4,877 | 3,625 | 210 | 149 | 31 | 0 | 22 | ec op, pedersen, poseidon | yes |
+| openzeppelin-erc721 | 27 | 9,651 | 7,200 | 319 | 309 | 60 | 0 | 22 | pedersen, poseidon | yes |
+| openzeppelin-multisig | 22 | 7,910 | 5,998 | 248 | 204 | 66 | 0 | 22 | pedersen | yes |
+| prediction-market-clob | 67 | 51,207 | 41,135 | 1,092 | 1,297 | 271 | 0 | 60 | bitwise, pedersen, poseidon | yes |
+| prediction-market-controller | 14 | 24,158 | 18,349 | 782 | 821 | 90 | 0 | 68 | bitwise | yes |
+| vesu | 53 | 58,324 | 46,091 | 1,928 | 2,059 | 177 | 0 | 55 | bitwise, pedersen, poseidon | yes |
+| vesu-v2 | 53 | 48,720 | 37,851 | 1,213 | 1,759 | 179 | 0 | 51 | bitwise, pedersen | yes |
+| account | 5 | 1,226 | 832 | 84 | 30 | 6 | 0 | 7 | ec op | yes |
 | circuit_contract | 1 | 225 | 144 | 30 | 2 | 0 | 0 | 2 | add mod, mul mod, range check96 | yes |
-| erc20 | 12 | 3,228 | 2,332 | 175 | 121 | 28 | 0 | 5 | pedersen | yes |
-| hello_starknet | 2 | 260 | 174 | 14 | 7 | 3 | 0 | 0 | - | yes |
-| libfuncs_coverage | 1 | 12,727 | 8,600 | 1,085 | 311 | 33 | 3 | 372 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | no |
-| max_entrypoint | 1 | 848 | 608 | 87 | 7 | 0 | 0 | 6 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
+| erc20 | 12 | 3,228 | 2,353 | 154 | 121 | 28 | 0 | 5 | pedersen | yes |
+| hello_starknet | 2 | 260 | 178 | 10 | 7 | 3 | 0 | 0 | - | yes |
+| libfuncs_coverage | 1 | 12,727 | 8,766 | 919 | 311 | 33 | 3 | 372 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | no |
+| max_entrypoint | 1 | 848 | 616 | 79 | 7 | 0 | 0 | 6 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
 | minimal_contract | 1 | 52 | 32 | 4 | 2 | 0 | 0 | 0 | - | yes |
-| mintable | 16 | 4,407 | 3,184 | 250 | 156 | 40 | 0 | 7 | pedersen | no |
-| multi_component | 17 | 4,855 | 3,490 | 302 | 168 | 46 | 0 | 8 | pedersen | no |
-| new_syntax_test_contract | 4 | 831 | 575 | 46 | 27 | 11 | 0 | 0 | - | no |
-| ownable_erc20 | 14 | 3,587 | 2,576 | 200 | 130 | 33 | 0 | 6 | pedersen | no |
-| proxy | 4 | 309 | 209 | 10 | 10 | 7 | 0 | 0 | - | yes |
-| test_contract | 9 | 888 | 578 | 71 | 37 | 5 | 1 | 35 | - | yes |
-| token_bridge | 7 | 1,891 | 1,323 | 143 | 58 | 21 | 0 | 3 | - | no |
-| upgradable_counter | 5 | 1,023 | 709 | 68 | 30 | 14 | 0 | 1 | - | no |
-| with_erc20 | 12 | 3,243 | 2,341 | 181 | 121 | 28 | 0 | 5 | pedersen | yes |
-| with_ownable | 5 | 699 | 484 | 33 | 20 | 10 | 0 | 2 | - | yes |
+| mintable | 16 | 4,407 | 3,214 | 220 | 156 | 40 | 0 | 7 | pedersen | no |
+| multi_component | 17 | 4,855 | 3,524 | 268 | 168 | 46 | 0 | 8 | pedersen | no |
+| new_syntax_test_contract | 4 | 831 | 578 | 43 | 27 | 11 | 0 | 0 | - | no |
+| ownable_erc20 | 14 | 3,587 | 2,602 | 174 | 130 | 33 | 0 | 6 | pedersen | no |
+| proxy | 4 | 309 | 213 | 6 | 10 | 7 | 0 | 0 | - | yes |
+| test_contract | 9 | 888 | 580 | 69 | 37 | 5 | 1 | 35 | - | yes |
+| token_bridge | 7 | 1,891 | 1,344 | 122 | 58 | 21 | 0 | 3 | - | no |
+| upgradable_counter | 5 | 1,023 | 713 | 64 | 30 | 14 | 0 | 1 | - | no |
+| with_erc20 | 12 | 3,243 | 2,362 | 160 | 121 | 28 | 0 | 5 | pedersen | yes |
+| with_ownable | 5 | 699 | 491 | 26 | 20 | 10 | 0 | 2 | - | yes |
