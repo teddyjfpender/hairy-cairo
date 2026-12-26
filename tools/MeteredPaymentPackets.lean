@@ -126,7 +126,10 @@ private theorem singleton {x y : Value} (base : m.read ⟨3,i⟩ = some x)
     have within : u.offset+1 ≤ 4096+u.offset := by omega
     simp [span,pointer,base,endAt,ptr,words,item,within]
 
+/-- The failed publication record would have its first error pointer at 55.
+The success equations force a scalar write selector at that very address. -/
 theorem eventPacket (p : Ports m a) (facts : All m publication)
+    (following : All m (storage true 55 104 103 105 94 layout.grant))
     (h : record m ctx 47 = some op) : ∃ g, op = .emit g [layout.topic] [a.val] := by
   simp only [publication,head,Fact.Holds] at facts
   obtain ⟨amount,topic,k,d,lo,shift,start,step,cmd,kind,key,ke,data,de,_⟩ := facts
@@ -139,8 +142,18 @@ theorem eventPacket (p : Ports m a) (facts : All m publication)
   have code : scalar m ⟨3,47⟩ = some (ascii "EmitEvent") := scalarOf kind (by decide)
   have keys : span m 3 (47+2) = some [layout.topic] := singleton key ke shift k (by decide)
   have payload : span m 3 (47+4) = some [a.val] := singleton data de step d a.isLt
+  simp only [storage,head,Fact.Holds] at following
+  obtain ⟨command,writeCell,_⟩ := following
+  rw [p.system,command] at writeCell
+  simp only [Fetch,ptr,Nat.zero_add] at writeCell
+  have boundary : pointer m ⟨3,55⟩ = none := by simp [pointer,writeCell,word]
+  have noError : span m 3 55 = none := by simp [span,boundary]
   simp [record,code,keys,payload,ascii,Option.bind_eq_some_iff] at h
-  obtain ⟨g,_,_,_,_,_,eq⟩ := h
-  exact ⟨g,eq.symm⟩
+  obtain ⟨g,_,_,reply⟩ := h
+  split at reply
+  · simp [eventError,noError,Option.bind_eq_some_iff] at reply
+  · simp [Option.bind_eq_some_iff] at reply
+    obtain ⟨_,_,_,eq⟩ := reply
+    exact ⟨g,eq.symm⟩
 
 end MeteredPayment

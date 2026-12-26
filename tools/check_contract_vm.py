@@ -22,7 +22,7 @@ from contract_coverage import COUNTS, PAIRS, pair, table  # noqa: E402
 from lean_execution import prepare  # noqa: E402
 
 ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Contracts.MeteredMinimal", "CairoVM.Builtins.Modulo.Fill")
-VM_PIN = "bd89e6d230df429a16554aa01887b535e6161b22e2aca928135fa5b024f605b5"
+VM_PIN = "5dec9e6d941dd95d21e4e7371a87ef19d53ba8d6d561b48f4c0f1db0d1e90124"
 BRIDGE = Path(__file__).with_name("contract_vm.lean")
 RECORD = REPO / "conformance/contract-vm.json"
 MINIMAL = "minimal_contract__minimal_contract"

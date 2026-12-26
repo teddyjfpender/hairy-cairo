@@ -42,9 +42,9 @@
   "proof": {
    "source_sha256": {
     "CheckedClass.lean": "d4bbf060563d08f7bf3b9d5ec7558aac442d7407d81dbfb69c8fcd443eacde2e",
-    "MeteredABI.lean": "121fe9b857ce66c5cc81d750764c7ee19696854adb84122936e2ac69b908b441",
-    "MeteredClass.lean": "76517d07cb9a9264e88b29cbb3b4975685579315dbdce8e1645fc2efdf3f6ee0",
-    "MeteredHistory.lean": "c367d879d4334f979b4647a2dabb0b6830785c65cc08ed3e0e3d3ca21a76a496",
+    "MeteredABI.lean": "0b304c07c91b871db18a3f86204a156f99be0718cff9de575070d15fad40ff80",
+    "MeteredClass.lean": "b6fd1c4e833734929f164cb1476dba1da004fa72f5e2f162697e7bbf7dbbb84a",
+    "MeteredHistory.lean": "860950eaa5a61086c394ec78cbea75956034ed9d05b39a7218e0b92d10f7ad9b",
     "MeteredResult.lean": "f5c8b26119983efcd71d6600170b546b2473d374d6b0f476b59553ff6f6b0c52",
     "MeteredTrace.lean": "85787a7c87f4dbada121730aa9dc7d4ccb8c6121c4dedb0ebbf5e80fac2118de"
    },
@@ -86,7 +86,7 @@
   "statements": 52,
   "theorem": "CheckedClass.whole",
   "together": "",
-  "vm_source_sha256": "bd89e6d230df429a16554aa01887b535e6161b22e2aca928135fa5b024f605b5",
+  "vm_source_sha256": "5dec9e6d941dd95d21e4e7371a87ef19d53ba8d6d561b48f4c0f1db0d1e90124",
   "words": 66,
   "wrapper_sha256": "be45c6417a43c2c19437488448cf35e3cc18d88a6075405cc1e0ff0d89c55753"
  },

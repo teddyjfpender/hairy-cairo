@@ -12,7 +12,7 @@ abbrev Table := List (Entry × MeteredABI.Signature)
 
 def call (cls : Class) (e : Entry) (caller owner : Nat) (s : World) (args : Array Felt)
     (budget limit : Nat) : Request :=
-  ⟨.cairoTesting222,cls,e.kind,⟨caller,owner,e.selector⟩,args,budget,s,limit⟩
+  ⟨.cairoTesting222,cls,e.kind,⟨caller,owner,e.selector,false⟩,args,budget,s,limit⟩
 
 def Representable (s : World) :=
   ∀ kv ∈ s.cells, kv.1 < 2^251 ∧ kv.2 < feltModulus

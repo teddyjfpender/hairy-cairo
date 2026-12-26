@@ -84,7 +84,7 @@ theorem transcript (p : Ports m a) (math : Arithmetic m a.val u)
   obtain ⟨x,xs,_,seventh,reply,tail⟩ := pop (i := 40) tail (by decide)
   obtain ⟨gc,rfl⟩ := writePacket p c (by decide) (small u.credit) math.credit reply
   obtain ⟨x,xs,_,eighth,reply,tail⟩ := pop (i := 47) tail (by decide)
-  obtain ⟨ge,rfl⟩ := eventPacket p pub reply
+  obtain ⟨ge,rfl⟩ := eventPacket p pub k reply
   obtain ⟨x,xs,_,ninth,reply,tail⟩ := pop (i := 55) tail (by decide)
   obtain ⟨gk,rfl⟩ := writePacket p k (by decide) (small u.remaining) math.remaining reply
   refine ⟨⟨gi,gs,gg,gp,gd,gr,gc,ge,gk⟩,?_⟩

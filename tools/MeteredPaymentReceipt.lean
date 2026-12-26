@@ -13,7 +13,7 @@ set_option maxRecDepth 4096
 set_option maxHeartbeats 800000
 
 
-def Path.ctx (p : Path) (x : Data) : Context := ⟨x.caller,x.address,p.entry.selector⟩
+def Path.ctx (p : Path) (x : Data) : Context := ⟨x.caller,x.address,p.entry.selector,false⟩
 
 def request (p : Path) (cls : Class) (s : World) (x : Data) (limit : Nat) : Request :=
   let args := if p = .init then #[Felt.ofNat x.spender,Felt.ofNat x.payer,Felt.ofNat x.grant]

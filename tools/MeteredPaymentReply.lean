@@ -87,7 +87,7 @@ theorem event {gas amount : Nat} (hg : gas < 2^64) (paid : 1000 ≤ gas)
   have data : span m 3 51 = some [amount] := by
     simp [span,pointer,ds,dt,ptr,words,numeric v a]
   simp only [Nat.reducePow] at hg
-  simp [record,hd,hgas,hg,hl,hz,keys,data,ascii,paid]
+  simp [record,hd,hgas,hg,hl,hz,keys,data,ascii,paid,Nat.not_lt_of_ge paid]
 
 #print axioms numeric
 #print axioms storage

@@ -14,7 +14,7 @@ def key : Nat := 223925651276572801467025322450506123433664924558092583619131301
 
 /-- The caller selects the address, caller, initial world and testing gas. -/
 def request (caller owner : Nat) (s : World) (budget : Nat) : Request :=
-  ⟨.cairoTesting222,contract,.external,⟨caller,owner,entry.selector⟩,#[],budget,s,4096⟩
+  ⟨.cairoTesting222,contract,.external,⟨caller,owner,entry.selector,false⟩,#[],budget,s,4096⟩
 
 /-- A successful read has one attempted operation, the exact u128 payload,
 a 1,640-gas refund after the storage charge, and no writes or events. -/

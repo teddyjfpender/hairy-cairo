@@ -14,8 +14,8 @@ from check_class_binding import PRIME, canonical, digest, require  # noqa: E402
 TOOLS = Path(__file__).resolve().parent
 # SHA-256 of the canonical JSON map of imported HC module names to file
 # SHA-256s. The generated program varies with the active compiler inputs.
-MINIMAL_PIN = "b57270d165cbaa20e0263afaa74be0ca189308246b55455e850244a623f39622"
-COUNTER_PIN = "7e28315f2af0cf052dd7f692c9a23840e20cc7f166fc675486785084eb533d36"
+MINIMAL_PIN = "0c3efc2397d43b2522e42601f486091a84811a357c2afb925aca8ebc211d6640"
+COUNTER_PIN = "73cfcdc154e5e44388c7812149b1f97469427dabceb89a804e92f9588c54390d"
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 GETTER_KEY = 223925651276572801467025322450506123433664924558092583619131301620304795732
 
