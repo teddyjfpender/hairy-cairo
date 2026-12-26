@@ -14,7 +14,7 @@ use super::prices::Prices;
 use crate::problem::{Code, Problem};
 
 /// Directory that Foundry writes traces to, and the name of the saved report in it.
-pub(super) const TRACES: &str = "snfoundry_trace";
+pub(crate) const TRACES: &str = "snfoundry_trace";
 pub(super) const REPORT: &str = "gas-report.txt";
 
 /// Foundry's names for the test itself.

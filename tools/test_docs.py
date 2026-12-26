@@ -47,7 +47,12 @@ RECORD = REPO / "conformance/certify-coverage.json"
 README_LINES = 120
 GUIDE = ["README.md", "docs/certify.md", *sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/guide").glob("*.md"))]
 REFERENCE = sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/reference").glob("*.md"))
-EXAMPLE = "docs/guide/examples/certify.yml"
+EXAMPLES = "docs/guide/examples"
+# The CI examples: the step that uses hc, what its other steps make, its report, and the result that it must have.
+WORKFLOWS = {
+    f"{EXAMPLES}/certify.yml": ("Certify", {"project": "library"}, "certify.json", "certified"),
+    f"{EXAMPLES}/review.yml": ("Review", {"old": "vault", "new": "vault"}, "review.json", "clear"),
+}
 USER_PAGES = GUIDE + ["docs/README.md", "docs/how-it-works.md", "docs/assumptions.md", "docs/honest-runs.md",
                       "CHANGELOG.md", "CONTRIBUTING.md"]
 NOT_RUN = {
@@ -397,20 +402,22 @@ def run_page(page: str, tools: list[Path], write: bool) -> int:
         return len(steps)
 
 
-def run_workflow(tools: list[Path]) -> int:
-    """The step of the CI example that uses hc, with the directories that its other steps make."""
-    text = read(EXAMPLE)
-    step = re.search(r"- name: Certify\n.*?run: \|\n((?: {10}[^\n]*\n)+)", text, re.S)
+def run_workflow(page: str, tools: list[Path]) -> int:
+    """The step of a CI example that uses hc, with the directories that its other steps make."""
+    name, projects, report, result = WORKFLOWS[page]
+    step = re.search(rf"- name: {name}\n.*?run: \|\n((?: {{10}}[^\n]*\n)+)", read(page), re.S)
     with tempfile.TemporaryDirectory(prefix="hc-docs-") as work:
         root = Path(work).resolve()
         checkout(root / "hairy-cairo", tools)
-        shutil.copytree(REPO / "docs/guide/examples/library", root / "project")
+        for directory, example in projects.items():
+            shutil.copytree(REPO / EXAMPLES / example, root / directory)
+            # The file that the page tells the reader to add.
+            (root / directory / "reviewed.txt").touch()
         script = "set -e\n" + re.sub(r"^ {10}", "", step[1], flags=re.M)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")} | {"GITHUB_STEP_SUMMARY": str(root / "summary.md")}
         done = subprocess.run(["bash", "-c", script], cwd=root, env=env, capture_output=True, text=True)
-        reports = list(root.glob("*.json"))
-        if done.returncode or not reports or json.loads(reports[0].read_text())["result"] != "certified":
-            fail(EXAMPLE, f"exit code {done.returncode}:\n{done.stdout}{done.stderr}")
+        if done.returncode or not (root / report).exists() or json.loads((root / report).read_text())["result"] != result:
+            fail(page, f"exit code {done.returncode}:\n{done.stdout}{done.stderr}")
     return 1
 
 
@@ -432,15 +439,15 @@ def commands() -> None:
 
 def versions() -> None:
     """The CI example installs the toolchains that the installation page names."""
-    example = read(EXAMPLE)
-    for version in re.findall(r"(?:toolchain install|install ghc|install cabal) (?:[\w/-]+:)?v?(\d[\d.]+)", example):
-        if version not in read("docs/guide/install.md"):
-            fail(EXAMPLE, f"docs/guide/install.md does not name the version {version}")
+    for page in WORKFLOWS:
+        for version in re.findall(r"(?:toolchain install|install ghc|install cabal) (?:[\w/-]+:)?v?(\d[\d.]+)", read(page)):
+            if version not in read("docs/guide/install.md"):
+                fail(page, f"docs/guide/install.md does not name the version {version}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    selection = Selection(parser, [*GUIDE, *REFERENCE, EXAMPLE])
+    selection = Selection(parser, [*GUIDE, *REFERENCE, *WORKFLOWS])
     parser.add_argument("--write", action="store_true", help="replace the coverage table and the printed output")
     parser.add_argument("--run", nargs="+", type=lambda text: Path(text).resolve(), metavar="TOOL")
     args = parser.parse_args()
@@ -451,7 +458,7 @@ def main() -> int:
         fail(RECORD.relative_to(REPO), "the record is for another version of Cairo")
     if args.run:
         def run(page: str) -> int:
-            return run_workflow(args.run) if page == EXAMPLE else run_page(page, args.run, args.write)
+            return run_workflow(page, args.run) if page in WORKFLOWS else run_page(page, args.run, args.write)
 
         # Each page has a directory of its own. The errors are printed in the order of the pages.
         count = sum(Pool().map(run, selection.chosen))

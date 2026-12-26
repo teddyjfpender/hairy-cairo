@@ -306,15 +306,14 @@ arguments, all hosts, all prices and budgets, for honest and dishonest provers, 
 meaning of Sierra is that of 29.2, where a read is a system call like all others. `asks_sound` is the same in
 the other direction: each request comes from a listed name.
 
-**The premises.** There are two:
+**The two premises.**
 
 - `Named`: a system call announces itself to the host with its own selector. The compiled code
   writes this selector as a constant, and [section 02](02-trust-base.md) is about the host that reads it.
-- `other`: no name in the list has the selector of the absent name. The checker does not test this. It is false inside one family:
-  the versions of `get_execution_info` all use one selector. So if one of them is in the list, the theorem says nothing about the others.
-  The kinds that `hc facts` prints have selectors of their own in Cairo 2.22.0. `call_contract`,
-  `library_call`, `deploy`, `replace_class`, `emit_event`, `send_message_to_l1`, `storage_read`, `storage_write` and `meta_tx_v0` are nine different ones. 
-  [`check_facts_command.py`](../../tools/check_facts_command.py) reads them from compiled code.
+- `other`: no name in the list has the selector of the absent one. The checker does not test this. It is false for the three versions of
+  `get_execution_info`, which share one selector: if the list has one of them, the theorem says nothing about the
+  others. `hc facts` prints no `never` about these. The kinds that it prints have different selectors in the source of
+  the official compiler 2.22.0. That was read there and is not proved.
 
 **How it is checked.** The checker gets a set of statements from a search that is not trusted. It accepts the set if the
 first statement of the function is in it, if each statement in it leads only to statements in it, and if each system call in it is in

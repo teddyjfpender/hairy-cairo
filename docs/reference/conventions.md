@@ -1,6 +1,6 @@
 # Conventions of the `hc` commands
 
-These rules hold for the commands with a report: `certify`, `diff`, `same`, `upgrade-check`, `facts`, `panics`, `gas`, `gas diff`, `advise`,
+These rules hold for the commands with a report: `certify`, `diff`, `same`, `upgrade-check`, `review`, `facts`, `panics`, `gas`, `gas diff`, `advise`,
 `bound`, `optimize`, `verify`, `op`, `rule` and `run`. [Which command do I need?](../guide/README.md) leads to each of them.
 
 ## Exit codes
@@ -11,6 +11,9 @@ These rules hold for the commands with a report: `certify`, `diff`, `same`, `upg
 | 1 | No: there is a finding | Not certified, a difference was shown, a call is over the limit, a check refused a bundle, a program panicked in `hc run` |
 | 2 | Error: the command gives no answer | A wrong option, a damaged file, a tool that is missing |
 | 3 | Unknown: a part could not be decided, measured or read | `hc same` has an entry point that is not decided |
+
+`hc review` joins several commands. If one of them gave no answer and no other one has a finding, its code is 2, also with
+`--allow-unknown`, and there is a report that names the part.
 
 If there is a finding and also something unknown, the code is 1. `--allow-unknown` turns 3 into 0. The report
 still names what is unknown. `hc certify`, `hc optimize`, `hc verify` and `hc op` have no report with 3:

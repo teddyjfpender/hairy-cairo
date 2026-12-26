@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::layout::Variable;
+use super::space::Space;
 use crate::problem::{Code, Problem};
 use crate::project::Selection;
 use crate::scratch::Scratch;
@@ -31,7 +32,13 @@ pub(super) struct Contract {
     pub(super) class_problem: Option<String>,
     /// Build plugins that this command does not run. They can add storage.
     #[serde(skip)]
-    pub(super) plugins: Vec<String>,
+    pub(super) plugins: BTreeSet<String>,
+    /// The package whose build this is.
+    #[serde(skip)]
+    package: String,
+    /// The packages that build it, if they do not all build the same.
+    #[serde(skip)]
+    pub(super) others: BTreeSet<String>,
 }
 
 impl Contract {
@@ -43,6 +50,26 @@ impl Contract {
     pub(super) fn name(&self) -> &str {
         self.path.rsplit("::").next().unwrap_or(&self.path)
     }
+
+    /// The storage and the package, for a finding about the whole contract.
+    pub(super) fn print(&self) -> String {
+        self.variables.as_deref().map_or_else(String::new, |list| Space::new(list).print())
+    }
+
+    /// Whether another build of the same source gives the same answers. Debug data does not count.
+    fn is_same(&self, other: &Self) -> Result<bool> {
+        let class = |one: &Self| -> Result<Option<Vec<Value>>> {
+            let Some(path) = one.class() else { return Ok(None) };
+            let mut class: Value = serde_json::from_slice(&std::fs::read(path)?)?;
+            let parts = ["sierra_program", "contract_class_version", "entry_points_by_type", "abi"];
+            Ok(Some(parts.map(|key| class[key].take()).into()))
+        };
+        Ok(format!("{:?}", self.variables) == format!("{:?}", other.variables)
+            && self.problem == other.problem
+            && self.class_problem == other.class_problem
+            && self.plugins == other.plugins
+            && class(self)? == class(other)?)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -51,6 +78,9 @@ struct Answer {
     contracts: Vec<Contract>,
     /// The first errors of the compiler. With an error, a contract can be missing in the list.
     problem: Option<String>,
+    /// The paths of all contracts in the source, also of those that the unit does not build. `a::*` stands for a module
+    /// that the compiler does not read.
+    known: Vec<String>,
 }
 
 /// The contracts of one version, by their package and path.
@@ -61,6 +91,12 @@ pub(super) struct Side {
     pub(super) problem: Option<String>,
     /// Build plugins that this side has, and that the user trusts to add no storage.
     pub(super) trusted: BTreeSet<String>,
+    /// The other build plugins that this side has.
+    pub(super) plugins: BTreeSet<String>,
+    /// All contracts in the source, also those that no selected target builds, as in the answer of hc-oracle.
+    known: BTreeSet<String>,
+    /// Packages of the project that no selected target uses. Nobody has read them.
+    unread: BTreeSet<String>,
     /// Another version of Cairo that the manifest asks for.
     pub(super) asked: Option<String>,
     /// The classes are here as long as this lives.
@@ -88,7 +124,8 @@ impl Side {
             Selection::contracts(manifest, package.to_vec(), profile.to_owned()).with_any_cairo();
         let workspace = selection.resolve()?;
         let mut kept = vec![];
-        let mut contracts = BTreeMap::new();
+        let mut contracts: BTreeMap<String, Contract> = BTreeMap::new();
+        let (mut foreign, mut known_paths) = (BTreeSet::new(), BTreeSet::new());
         let mut refused = None;
         let mut trusted = BTreeSet::new();
         for (key, unit) in &workspace.units {
@@ -115,20 +152,61 @@ impl Side {
                 );
             }
             refused = refused.or(answer.problem);
-            let (known, plugins): (Vec<String>, Vec<String>) =
+            known_paths.extend(answer.known);
+            let (known, plugins): (BTreeSet<String>, BTreeSet<String>) =
                 workspace.foreign_plugins(unit)?.into_iter().partition(|name| trust.contains(name));
             trusted.extend(known);
+            foreign.extend(plugins.iter().cloned());
+            let package = key.split('.').next().unwrap_or(key);
             for mut contract in answer.contracts {
                 contract.plugins.clone_from(&plugins);
                 contract.class = contract.class.map(|name| output.join(name));
-                // A contract of another package can be in two units. It is the same there.
-                contracts.entry(contract.path.clone()).or_insert(contract);
+                package.clone_into(&mut contract.package);
+                match contracts.get_mut(&contract.path) {
+                    None => {
+                        contracts.insert(contract.path.clone(), contract);
+                    }
+                    // Two packages can build one contract, and with other features it is another one.
+                    Some(first) if !first.is_same(&contract)? => {
+                        first.others.extend([first.package.clone(), contract.package]);
+                    }
+                    Some(_) => {}
+                }
             }
             kept.push(scratch);
         }
         let root = workspace.root().to_path_buf();
         let asked = workspace.asked().map(str::to_owned);
-        Ok(Self { root, asked, trusted, contracts, problem: refused, _scratch: kept })
+        Ok(Self {
+            root,
+            asked,
+            trusted,
+            plugins: foreign,
+            known: known_paths,
+            unread: workspace.unread()?,
+            contracts,
+            problem: refused,
+            _scratch: kept,
+        })
+    }
+
+    /// Whether the source has or can have a contract with this path.
+    pub(super) fn knows(&self, path: &str) -> bool {
+        self.known.iter().any(|one| match one.strip_suffix('*') {
+            Some(start) => path.starts_with(start),
+            None => one == path,
+        })
+    }
+
+    /// The contracts with this name that the source has and no selected target builds.
+    pub(super) fn unbuilt(&self, name: &str) -> Vec<&str> {
+        let known = self.known.iter().filter(|path| !self.contracts.contains_key(*path));
+        known.filter(|path| path.rsplit("::").next() == Some(name)).map(String::as_str).collect()
+    }
+
+    /// The package of this path, if nobody has read it.
+    pub(super) fn unread(&self, path: &str) -> Option<&str> {
+        self.unread.get(path.split("::").next()?).map(String::as_str)
     }
 
     /// A place in the source from the root of the project.

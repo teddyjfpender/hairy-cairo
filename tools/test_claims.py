@@ -2,7 +2,7 @@
 
 Usage: python3 -I tools/test_claims.py [--list COMMAND]
 
-The commands are `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `optimize`, `verify` and `run`. This
+The commands are `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `upgrade-check`, `review`, `optimize`, `verify` and `run`. This
 needs no build. It reads the text in their source code, and the words that the pages of a command share:
 
   * each word of CLAIM in a printed text is part of code in the first column of the command's table, or of
@@ -45,6 +45,7 @@ COMMANDS = {
     "hc same": ["same/*.rs"],
     "hc diff": ["diff/*.rs", "lines.rs"],
     "hc upgrade-check": ["upgrade/*.rs"],
+    "hc review": ["review/*.rs"],
     "hc facts and hc panics": ["facts/*.rs"],
     "hc run": ["run.rs"],
     "hc optimize and hc verify": ["engine/*.rs"],

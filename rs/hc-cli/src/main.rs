@@ -31,6 +31,7 @@ mod problem;
 mod process;
 mod project;
 mod report;
+mod review;
 mod run;
 mod same;
 mod scratch;
@@ -177,6 +178,8 @@ enum Command {
     Same(same::Options),
     /// Check that the storage of a new version fits what the deployed one has written.
     UpgradeCheck(upgrade::Options),
+    /// Join all comparisons of two versions in one page for a pull request.
+    Review(review::Options),
     /// List what each entry point can do: storage, calls, events, and who may cause it.
     Facts(facts::Options),
     /// List how each entry point can fail, with the texts.
@@ -693,6 +696,7 @@ fn execute(command: Command) -> Result<(), Failure> {
         | Command::Diff(_)
         | Command::Same(_)
         | Command::UpgradeCheck(_)
+        | Command::Review(_)
         | Command::Facts(_)
         | Command::Panics(_)
         | Command::Op(_)
@@ -818,6 +822,7 @@ fn main() -> ExitCode {
         Command::Diff(options) => return diff::run(options),
         Command::Same(options) => return same::run(options),
         Command::UpgradeCheck(options) => return upgrade::run(options),
+        Command::Review(options) => return review::run(options),
         Command::Facts(options) => return facts::run(options, facts::View::Facts),
         Command::Panics(options) => return facts::run(options, facts::View::Panics),
         Command::Op(options) => return op::run(options),

@@ -198,6 +198,8 @@ def vault(storage="", first="", entries="", swap=()) -> str:
 
 GUARD = "        assert(get_caller_address() == self.owner.read(), 'NOT_OWNER');\n"
 REPLACE = "        starknet::syscalls::replace_class_syscall(next).unwrap_syscall();\n"
+# pedersen(selector!("m"), 3): the address of the entry 3 of a map `m`.
+ENTRY = "0x40bb668ea27be842d18fd5c43171e6b7f1594fd213b3f3a75a3b69629b40647"
 FEE = "#[external(v0)] fn fee(self: @ContractState) -> u128 { self.fee.read() }"
 RAW = """#[external(v0)] fn raw(ref self: ContractState) -> felt252 {
         starknet::syscalls::storage_read_syscall(0, 0x1234.try_into().unwrap()).unwrap_syscall()
@@ -266,6 +268,95 @@ def classes(t: Test) -> str:
     first = 'starknet::syscalls::storage_write_syscall(0, selector!("flag").try_into().unwrap(), 7).unwrap_syscall();'
     one("constructor-and-a-new-variable", vault("flag: u8,", first), "address", {"constructor": "unknown"},
         vault(first=first))
+
+    # A write into a cell that was in no variable, also behind the entry of a map, and at a cell that the code computes.
+    size = "#[derive(Copy, Drop, Serde, starknet::Store)] pub struct S { a: u8MORE }\n"
+    poke = """#[external(v0)] fn raw(ref self: ContractState, at: u8) {
+        let _ = at;
+        let base = starknet::storage_access::storage_base_address_from_felt252(BASE);
+        let to = starknet::storage_access::storage_address_from_base_and_offset(base, OFFSET);
+        starknet::syscalls::storage_write_syscall(0, to, 7).unwrap_syscall()
+    }"""
+    other = "\n    #[external(v0)] fn version(self: @ContractState) -> u8 { 2 }"
+    entry = 'core::pedersen::pedersen(selector!("m"), 3)'
+    for name, variable, base_of, offset in (
+        ("raw-struct", "total_s: crate::S,", 'selector!("total_s")', "1"),
+        ("raw-map", "m: Map<felt252, crate::S>,", entry, "1"),
+        ("raw-any-entry", "m: Map<felt252, crate::S>,", 'core::pedersen::pedersen(selector!("m"), at.into())', "1"),
+        ("raw-computed-cell", "total_s: crate::S,", 'selector!("total_s")', "at"),
+    ):
+        raw = poke.replace("BASE", base_of).replace("OFFSET", offset)
+        before = size.replace("MORE", "") + vault(variable, entries=raw)
+        # Without other code, the class is the same, and then it does not matter what anybody calls its cells.
+        after = size.replace("MORE", ", b: u8") + vault(variable, entries=raw + other)
+        one(name, after, "address", {"raw": "unknown"}, before)
+        one(f"{name}-as-before", before.replace("+ more", "+ more + 0"), "address", {}, before)
+        plain = size.replace("MORE", "") + vault(variable)
+        one(f"{name}-new-code", before, "address", {"raw": "unknown"}, plain)
+    # Somebody can compute the hash before, and then the code has only a number.
+    fixed = write.replace("ADDRESS", ENTRY)
+    look = """#[external(v0)] fn look(self: @ContractState) -> felt252 { self.LOOK.read().into() }"""
+    node = "#[starknet::storage_node] pub struct N { pub a: u8 }\n"
+    for name, variable, read, want in (("map", "m: Map<felt252, u8>,", "m.entry(3)", "unknown"),
+                                       ("node", "n: crate::N,", "n.a", "unknown"), ("plain", "p: u8,", "p", None)):
+        one(f"constant-{name}", node + vault(variable, entries=fixed + look.replace("LOOK", read)), "address",
+            {"raw": want} if want else {}, node + vault(entries=fixed))
+    grows = lambda more: size.replace("MORE", more) + vault("m: Map<felt252, crate::S>,", entries=fixed + (other if more else ""))
+    one("constant-longer-entry", grows(", b: u8"), "address", {"raw": "unknown"}, grows(""))
+    # The number is the address of an entry, so the finding is about something that happens.
+    old, new = (compiled(t, t.scratch / "constant-map" / side)["Vault"] for side in ("old", "new"))
+    chain = [{"class": str(path), "selector": selectors(t, path)[entry], "calldata": data}
+             for path, entry, data in ((old, "raw", ["0"]), (new, "look", []))]
+    (t.scratch / "constant.json").write_text(json.dumps([chain]))
+    subprocess.run([t.oracle, "class-chain", t.scratch / "constant.json", "-o", t.scratch / "constant-run.json"], check=True)
+    ran = json.loads((t.scratch / "constant-run.json").read_text())["chains"][0]
+    require([int(value, 0) for value in ran[1]["values"]] == [7], f"the constant is not the address of the entry: {ran}")
+    # A write into the first cell is one into the variable, and the root of a map has no value.
+    own = size + vault("total_s: crate::S,", entries=poke.replace("BASE", 'selector!("total_s")').replace("OFFSET", "0"))
+    one("raw-own-cell", own.replace("MORE", ", b: u8").replace("+ more", "+ more + 0"), "address", {},
+        own.replace("MORE", ""))
+    rooted = poke.replace("BASE", 'selector!("m")').replace("OFFSET", "0")
+    one("raw-map-root", vault("m: Map<felt252, u8>,", entries=rooted), "address", {"raw": "unknown"},
+        vault("m: Map<felt252, u8>,"))
+
+    # An upgrade that is open to everybody is a finding also if it was so before, and in the same class.
+    opened = vault(swap=[(GUARD, "")])
+    one("open-before", opened.replace("+ more", "+ more + 0"), "upgrade", {"upgrade": "unknown"}, opened)
+    one("open-and-equal", opened, "upgrade", {"upgrade": "unknown"}, opened)
+    # A condition that everybody passes is no check of the caller.
+    for name, guard in (("not-zero", "get_caller_address() != 0.try_into().unwrap()"),
+                        ("an-argument", "get_caller_address().into() == Into::<ClassHash, felt252>::into(next)")):
+        weak = vault(swap=[("get_caller_address() == self.owner.read()", guard)])
+        one(f"guard-{name}", weak, "upgrade", {"upgrade": "unknown"})
+    # A list of callers that are not allowed lets everybody else through.
+    bans = "banned: ContractAddress, bans: Map<ContractAddress, bool>, roles: Map<ContractAddress, u8>,"
+    for name, guard, want in (("ban-list", "!self.bans.read(get_caller_address())", True),
+                              ("one-banned", "get_caller_address() != self.banned.read()", True),
+                              ("not-a-role", "self.roles.read(get_caller_address()) != 1", True),
+                              ("a-list", "self.bans.read(get_caller_address())", False),
+                              ("a-role", "self.roles.read(get_caller_address()) == 1", False)):
+        pair = [vault(bans, swap=swap) for swap in ((), [("get_caller_address() == self.owner.read()", guard)])]
+        one(f"guard-{name}", pair[1], "upgrade", {"upgrade": "unknown"} if want else {}, pair[0])
+    # The check needs a variable that is 0 after the upgrade, and only who passes the check can set it.
+    admin = "assert(get_caller_address() == self.admin.read(), 'NOT_ADMIN');"
+    entries = f"#[external(v0)] fn set_admin(ref self: ContractState, a: ContractAddress) {{ {admin} self.admin.write(a); }}"
+    late = lambda guard: vault("admin: ContractAddress,", "self.admin.write(owner);", entries, [(GUARD, guard)])
+    one("guard-with-a-new-variable", late(admin), "upgrade", {"upgrade": "unknown"})
+    either = "let c = get_caller_address(); assert(c == self.owner.read() || c == self.admin.read(), 'NOT_ADMIN');"
+    one("guard-with-an-old-one-too", late(either), "upgrade", {})
+    one("guard-with-an-old-variable", late(admin).replace("+ more", "+ more + 0"), "upgrade", {}, late(admin))
+    roles = [(GUARD, "assert(self.allowed.read(get_caller_address()), 'NOT_ALLOWED');")]
+    one("guard-with-a-new-map", vault("allowed: Map<ContractAddress, bool>,", swap=roles), "upgrade", {"upgrade": "unknown"})
+    claim = "self.owner.write(get_caller_address());\n" + GUARD
+    one("guard-of-its-own", vault(swap=[(GUARD, claim)]), "upgrade", {"upgrade": "unknown"})
+
+    # Only the constructor sets a member of a node, and another member has a setter.
+    member = "#[starknet::storage_node] pub struct N { pub a: u8, pub b: u8 }\n".replace("pub b: u8", "MORE")
+    setter = ("#[external(v0)] fn set(ref self: ContractState) { self.n.a.write(1); }"
+              " #[external(v0)] fn b(self: @ContractState) -> u8 { READ }")
+    node = lambda more, first, read: member.replace("MORE", more) + vault("n: crate::N,", first, setter.replace("READ", read))
+    one("only-constructor-of-a-member", node("pub b: u8", "self.n.b.write(5);", "self.n.b.read()"), "unset",
+        {"n.b": "unknown"}, node("", "", "0"))
     return "entry points, the next upgrade, hidden addresses and the constructor"
 
 
@@ -350,32 +441,122 @@ def choice(t: Test) -> str:
     require(row(report, "A")["path"]["new"] == "app::inner::A" and report["result"] == "changed", "a moved contract")
     done = t.hc_run(old, new, "--only", "Nobody")
     require(done.returncode == ERROR and "app::A" in done.stderr, f"a wrong name must list the names: {done.stderr}")
-    return "lost, moved and renamed contracts"
+
+    # Two packages build one contract, and one of them with a feature that changes its storage. Both orders of names.
+    def workspace(path: Path, user: str, wide: str) -> Path:
+        library = MANIFEST.replace("app", "library").replace("EDITION", "2024_07")
+        library = library.replace("[dependencies]", "[lib]\n\n[features]\nwide = []\n\n[dependencies]")
+        application = MANIFEST.replace("app", user).replace("EDITION", "2024_07")
+        application = application.replace('starknet = "2.22.0"', 'starknet = "2.22.0"\nlibrary = { path = "../library",'
+                                          ' features = ["wide"] }') + 'build-external-contracts = ["library::C"]\n'
+        types = "".join(f"#[cfg({cfg})] type T = {ty};\n" for cfg, ty in (("feature: 'wide'", wide),
+                                                                         ("not(feature: 'wide')", "u8")))
+        source = types + small("C", "super::T")
+        for name, manifest, text in (("library", library, source), (user, application, "pub mod x {}")):
+            (path / name / "src").mkdir(parents=True)
+            (path / name / "Scarb.toml").write_text(manifest)
+            (path / name / "src/lib.cairo").write_text(text)
+        (path / "Scarb.toml").write_text(f'[workspace]\nmembers = ["{user}", "library"]\n')
+        return path
+
+    for user in ("first", "z_last"):
+        old, new = (workspace(t.scratch / f"twice-{user}" / side, user, ty) for side, ty in
+                    (("old", "u64"), ("new", "ByteArray")))
+        report = t.check(old, new)
+        got = row(report, "C")
+        require(report["result"] == "unknown" and not got["variables"], f"two builds: {report['contracts']}")
+        require(findings(got, "source") == {"old": "unknown", "new": "unknown"}, f"two builds: {got['findings']}")
+        require(t.check(old, new, "--package", user)["result"] == "changed", "the build of the application")
+        require(t.check(old, new, "--package", "library")["result"] == "fits", "the build of the library")
+        # Without the feature in the types, both builds are the same.
+        old, new = (workspace(t.scratch / f"same-{user}" / side, user, "u8") for side in ("old", "new"))
+        require(t.check(old, new)["result"] == "fits", "two equal builds are one")
+    # The old source has a second contract of the library, and only the new manifest names it.
+    for side in (old, new):
+        with (side / "library/src/lib.cairo").open("a") as file:
+            file.write(small("D"))
+    with (new / user / "Scarb.toml").open("r+") as file:
+        text = file.read().replace('["library::C"]', '["library::C", "library::D"]')
+        file.seek(0)
+        file.write(text)
+    report = t.check(old, new, "--package", user)
+    require(findings(row(report, "D"), "source") == {"old": "unknown"}, f"a contract without a build: {report['contracts']}")
+
+    # A library that the old project uses, and whose contract only the new manifest builds.
+    def user(path: Path, ty: str, builds: str = "", library: str = "", linked: bool = True) -> Path:
+        manifest = MANIFEST.replace("EDITION", "2024_07") + builds
+        if linked:
+            manifest = manifest.replace('starknet = "2.22.0"', 'starknet = "2.22.0"\nlibrary = { path = "../library" }')
+        lib = MANIFEST.replace("app", "library").replace("EDITION", "2024_07").replace("[[target.starknet-contract]]", "[lib]")
+        for name, text, source in (("app", manifest, small("A")), ("library", lib, library or small("C", ty))):
+            (path / name / "src").mkdir(parents=True)
+            (path / name / "Scarb.toml").write_text(text)
+            (path / name / "src/lib.cairo").write_text(source)
+        (path / "Scarb.toml").write_text('[workspace]\nmembers = ["app", "library"]\n')
+        return path
+
+    builds = 'build-external-contracts = ["library::C"]\n'
+    new = user(t.scratch / "unbuilt/new", "ByteArray", builds)
+    for name, args, kind in (
+        ("dependency", {}, "source"),
+        ("feature", {"library": "#[cfg(feature: 'wide')]\n" + small("C")}, "source"),
+        ("file", {"library": "#[cfg(feature: 'wide')]\nmod inner;\n" + small("D")}, None),
+        ("deeper", {"library": "mod x { #[cfg(feature: 'wide')] mod y { " + small("C") + " } }"}, "contract"),
+        # No target of the old project uses the library.
+        ("unread", {"linked": False}, "contract"),
+        ("other", {"library": small("D")}, None),
+    ):
+        report = t.check(user(t.scratch / "unbuilt" / name, "u8", **args), new)
+        found = row(report, "C")
+        want = {} if kind is None else {"old" if kind == "source" else "": "unknown"}
+        require(findings(found, kind or "source") == want, f"unbuilt {name}: {found}")
+        require((found["result"] == "fits") == (kind is None), f"unbuilt {name}: {found}")
+    # The file of a module that is off is not read, and the new contract is in this module.
+    inner = "mod inner { " + small("C") + " }"
+    new = user(t.scratch / "unbuilt/new-file", "u8", builds.replace("::C", "::inner::C"), inner)
+    report = t.check(t.scratch / "unbuilt/file", new)
+    require(findings(row(report, "C"), "source") == {"old": "unknown"}, f"a file that nobody read: {report['contracts']}")
+    return "lost, moved and renamed contracts, contracts with two builds, and contracts without a build"
 
 
 # Reviewed findings
 
 
 def expected(t: Test) -> str:
-    old = SMALL.replace("NAME", "A").replace("x: TYPE", "x: u8, y: u8, z: u16")
-    report = t.pair("expected", old, old.replace("y: u8, z: u16", "z: u8"))
+    old_source = SMALL.replace("NAME", "A").replace("x: TYPE", "x: u8, y: u8, z: u16")
+    report = t.pair("expected", old_source, old_source.replace("y: u8, z: u16", "z: u8"))
     require(findings(row(report, "A"), "storage") == {"y": "removed", "z": "changed"}, f"{report}")
     old, new = t.scratch / "expected/old", t.scratch / "expected/new"
     listed = t.scratch / "expected.txt"
 
-    def result(text):
+    def result(text, *pair):
         listed.write_text(text)
-        return t.check(old, new, "--accept", listed)
+        return t.check(*(pair or (old, new)), "--accept", listed)
 
-    require(result("A storage y = removed # nobody read it\n")["result"] == "changed", "z is still open")
-    both = "A storage y = removed # nobody read it\nA storage z = changed # all are below 256\n"
+    def lines(report, *reasons):
+        found = [finding.get("accept_line") for row in report["contracts"] for finding in row["findings"]]
+        require(len(found) == len(reasons) and None not in found, f"the lines to accept: {found}")
+        return [f"{line} # {reason}\n" for line, reason in zip(found, reasons)]
+
+    y, z = lines(report, "nobody read it", "all are below 256")
+    require(y.startswith("A storage y = removed ") and z.startswith("A storage z = changed "), f"{y}{z}")
+    require(result(y)["result"] == "changed", "z is still open")
+    both = y + z
     report = result(both)
     require(report["result"] == "fits" and not report["unused_lines"], "both are reviewed")
     require(row(report, "A")["findings"][0]["accepted"]["reason"] == "nobody read it", "the reason is in the report")
     require(row(report, "A")["counts"]["changed"] == 1, "a reviewed change stays a change")
-    require(len(result(both + "A storage w = removed # old\n")["unused_lines"]) == 1, "a line that nothing needs")
+    unused = result(both + "A storage w = removed 0123456789ab # old\n")["unused_lines"]
+    require([line["changed"] for line in unused] == [False], "a line that nothing needs")
     require(result(both.replace("z = changed", "z = unknown"))["result"] == "changed", "another result is not reviewed")
-    for text in ("A storage y = removed", "A storage y # x", "A storage y = same # x"):
+    # The line has to hold for a change of this variable only, and not for the next one.
+    smaller = project(t.scratch / "expected/smaller", old_source.replace("y: u8, z: u16", "z: bool"))
+    report = result(both, old, smaller)
+    require(report["result"] == "changed" and [line["changed"] for line in report["unused_lines"]] == [True], f"{report}")
+    require("Review it again" in t.hc_run(old, smaller, "--accept", listed).stdout, "the text names an old line")
+    require("A storage z = changed " in t.hc_run(old, smaller).stdout, "the text has the line to accept")
+    for text in ("A storage y = removed", "A storage y # x", "A storage y = same # x", "A storage y = removed # x",
+                 "A source new = unknown 0123456789ab # x"):
         listed.write_text(text)
         done = t.hc_run(old, new, "--accept", listed)
         require(done.returncode == ERROR and "expected.txt:1" in done.stderr, f"{text}: {done.stderr}")
@@ -384,6 +565,66 @@ def expected(t: Test) -> str:
     require(done.returncode == FINDING and "changed" in done.stdout and "is not a proof" in done.stdout, done.stdout)
     require("storage z" in page.read_text() and str(t.scratch) not in page.read_text(), page.read_text())
     require(json.loads(full.read_text())["result"] == "changed", "--report")
+
+    # A source without an answer has no line, also next to one that somebody accepted.
+    slot = """#[external(v0)] fn raw(ref self: ContractState, at: felt252) {
+        let _ = at;
+        starknet::syscalls::storage_write_syscall(0, ADDRESS.try_into().unwrap(), 7).unwrap_syscall(); MORE
+    }"""
+    def raw(name, address="0x1234", more="", storage=""):
+        entries = slot.replace("ADDRESS", address).replace("MORE", more)
+        return project(t.scratch / "accept" / name, vault(storage, entries=entries))
+
+    page = t.scratch / "new.md"
+    enum = "#[allow(starknet::store_no_default_variant)]\n#[derive(Copy, Drop, starknet::Store)] enum E { A, B }\n"
+    late = project(t.scratch / "accept/late", enum + small("A").replace("x: u8", "x: u8, e: super::E"))
+    done = t.hc_run(project(t.scratch / "accept/early", small("A")), late, "--markdown", page)
+    require("it is new, and its type cannot be read" in page.read_text() and "is E now" not in done.stdout, done.stdout)
+    base = project(t.scratch / "accept/base", vault())
+    first = raw("first")
+    known = "".join(lines(t.check(base, first), "a private slot"))
+    require(result(known, base, first)["result"] == "fits", "the finding that somebody read")
+    broken = project(t.scratch / "accept/broken", vault("x: Missing,"))
+    report = t.check(base, broken)
+    require([finding.get("accept_line") for finding in row(report, "Vault")["findings"]] == [None], f"{report['contracts']}")
+    require(result(known, base, broken)["result"] == "unknown", "a broken source is accepted")
+    # Another address, another code behind the same words, and a new variable at the address.
+    twice = "starknet::syscalls::storage_write_syscall(0, 0x99.try_into().unwrap(), 7).unwrap_syscall();"
+    for name, args in (("second", {"more": twice}), ("other-value", {"more": "let _: u8 = (at + 1).try_into().unwrap();"}),
+                       ("other-variable", {"storage": "flag: u8,"})):
+        require(result(known, base, raw(name, **args))["result"] == "unknown", f"an old line covers {name}")
+    one, two = raw("computed", "at"), raw("computed-otherwise", "(at + 1)")
+    require(result("".join(lines(t.check(base, one), "x")), base, two)["result"] == "unknown", "another computed address")
+    named = 'selector!("fee")'
+    old = raw("named", named)
+    third = raw("named-variable", named, storage="fee: u64,")
+    known = "".join(lines(t.check(base, old), "no variable has it"))
+    require(result(known, old, third)["result"] == "unknown", "a line from before the variable")
+    # Code elsewhere in the contract changes nothing for a finding about this entry point.
+    other = vault(entries=slot.replace("ADDRESS", "0x1234").replace("MORE", ""), swap=[("+ more", "+ more + 1")])
+    known = "".join(lines(t.check(base, first), "a private slot"))
+    require(result(known, base, project(t.scratch / "accept/elsewhere", other))["result"] == "fits", "code elsewhere")
+    # An event whose struct changes once more, inside of a type that has the same name.
+    told = """#[derive(Drop, Serde, starknet::Store)] pub struct Inner { pub a: u8MORE }
+#[starknet::contract] mod V {
+    #[storage] struct Storage { x: u8 }
+    #[event] #[derive(Drop, starknet::Event)] pub enum Event { Told: Told }
+    #[derive(Drop, starknet::Event)] pub struct Told { pub inner: super::Inner }
+}"""
+    three = [project(t.scratch / "accept" / f"event-{at}", told.replace("MORE", more)) for at, more in
+             enumerate(("", ", pub b: u8", ", pub b: u8, pub c: u8"))]
+    report = t.check(*three[:2])
+    require(set(findings(row(report, "V"), "event")) == {"Told"}, f"an event: {report['contracts']}")
+    known = "".join(lines(report, "read"))
+    require(result(known, *three[:2])["result"] == "fits", "the event that somebody read")
+    require(result(known, three[0], three[2])["result"] == "changed", "an old line covers another form of an event")
+    # Two contracts with one name have two marks.
+    same = "mod a { " + small("V") + " }\nmod b { " + small("V") + " }\n"
+    pair = [project(t.scratch / "accept" / side, text) for side, text in
+            (("both-old", same), ("both-new", same.replace("x: u8", "x: ByteArray")))]
+    known = lines(t.check(*pair), "a", "b")
+    require(known[0].split("#")[0] != known[1].split("#")[0], f"one line for two contracts: {known}")
+    require(result(known[0], *pair)["result"] == "changed", "a line covers another contract with this name")
     return "files of --accept, Markdown and reports"
 
 
@@ -424,6 +665,18 @@ def errors(t: Test) -> str:
     nothing = project(t.scratch / "no-contract", "fn f() {}")
     require(t.check(nothing, good)["result"] == "unknown", "an old version without a contract")
     require(t.check(good, nothing)["result"] == "changed", "a new version without a contract")
+    # An error in the type of a dependency counts too, next to a harmless one in the contract.
+    shared = t.scratch / "shared"
+    (shared / "src").mkdir(parents=True)
+    (shared / "Scarb.toml").write_text('[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2024_07"\n')
+    uses = project(t.scratch / "uses", small("A") + "fn f() -> u8 { 1_u16 }")
+    with (uses / "Scarb.toml").open("a") as file:
+        file.write('\n[dependencies.shared]\npath = "../shared"\n')
+    for text, shown in (("pub struct T { pub x: u8 }", True), ("pub struct T { pub x: Gone }", False)):
+        (shared / "src/lib.cairo").write_text(text)
+        report = t.check(good, uses)
+        require(report["result"] == "unknown", "an error gives a safe answer")
+        require(bool(row(report, "A")["variables"]) == shown, f"{text}: {report['contracts']}")
     # A build plugin can add storage, and the command does not run it. Only the user can say that it adds none.
     plugin = t.scratch / "helper"
     (plugin / "src").mkdir(parents=True)
@@ -441,6 +694,11 @@ def errors(t: Test) -> str:
     require(report["result"] == "fits" and report["trusted_plugins"] == ["helper"], f"a trusted plugin: {report}")
     require("rests on your word" in t.hc_run(good, helped, "--trust-plugin", "helper").stdout, "the text must say it")
     require(t.check(good, good, "--trust-plugin", "helper")["trusted_plugins"] == [], "no plugin, nothing to trust")
+    # The plugin can have written a contract in the old version that only the new source shows.
+    more = project(t.scratch / "more", small("A") + small("B"))
+    report = t.check(helped, more)
+    require(findings(row(report, "B"), "source") == {"old": "unknown"}, f"a contract of a plugin: {report['contracts']}")
+    require(row(t.check(helped, more, "--trust-plugin", "helper"), "B")["result"] == "fits", "a new contract")
     text = project(t.scratch / "syntax", "#[starknet::contract] mod A { #[storage] struct Storage { x: } }")
     require(t.check(good, text)["result"] == "unknown", "a source with a syntax error")
     done = t.hc_run(good, t.scratch / "nothing")

@@ -34,6 +34,8 @@ CASES = {
     "facts": [([OLD], [OLD]), (["old"], [OLD])],
     "panics": [([OLD], [OLD]), (["old"], [OLD])],
     "upgrade-check": [(["package", "package", "--accept", "list.txt"], ["list.txt"])],
+    "review": [([OLD, NEW, "--gas", "base.json", "a.json", "--accept", "list.txt"], [OLD, NEW, "base.json", "a.json", "list.txt"]),
+               (["package", "package", "--classes", "old", "new", "--gas", "base.json", "package"], [OLD, NEW, TRACE])],
     "gas": [(["package"], [TRACE]), (["diff", "base.json", "package"], ["base.json", TRACE]),
             (["diff", "package", "--replace", f"A={NEW}"], [NEW])],
     "advise": [(["package"], [TRACE])],

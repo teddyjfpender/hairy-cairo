@@ -35,6 +35,9 @@ Nothing here is published yet.
 - `hc upgrade-check` compares the storage that two versions of a contract declare, as the compiler reads their sources, and
   tells for each variable whether the new version reads what the old one wrote. It also reports removed entry points and a
   lost upgrade path. It is a comparison and not a proof. See [the guide](docs/upgrade-check.md).
+- `hc review` joins `hc same`, `hc diff`, `hc upgrade-check` and `hc gas diff` in one page for a pull request. Each line says how
+  it is known, a part that failed is on the page, and one file has the reviewed changes. See
+  [Review a pull request with one page](docs/guide/review-a-pull-request.md).
 - `hc facts` lists what each entry point of a contract can do: storage, calls, class replacements, events, messages, and the
   checks of the caller before them. `hc-check` proves which kinds of system calls an entry point never makes. `hc panics` lists how it can fail. See
   [the guide](docs/facts.md).

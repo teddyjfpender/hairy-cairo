@@ -183,7 +183,11 @@ fn values(old: &Layout, new: &Layout, at: &Cells, end: Old<'_>, path: &str) -> F
     for one in &a {
         let name = joined(&one.names, true);
         let title = at_path(path, &name);
-        let Some(position) = b.iter().position(|other| other.at == one.at) else {
+        // An enum without variants has no cell, so the part after it is at the same place.
+        let next = |(position, other): (usize, &Leaf<'_>)| {
+            (other.at == one.at && !used.contains(&position)).then_some(position)
+        };
+        let Some(position) = b.iter().enumerate().find_map(next) else {
             let why = if news.contains(&name) {
                 format!("{title} is in another cell now")
             } else {
@@ -314,6 +318,19 @@ fn codes(old: &Code, new: &Code) -> bool {
     old.digest.is_some() && old.digest == new.digest && old.shape == new.shape
 }
 
+const UNCLEAR: &str = "the command does not know all of its type or of the code that stores it";
+
+/// Why two packings are not the same.
+fn unequal(old: &Code, new: &Code) -> &'static str {
+    if old.digest.is_none() || new.digest.is_none() {
+        UNCLEAR
+    } else if old.shape == new.shape {
+        "the code that packs it is not the same"
+    } else {
+        "the packed type is not the same"
+    }
+}
+
 fn leaf(old: &Layout, new: &Layout, at: &Cells, end: Old<'_>, path: &str) -> Findings {
     let title = &at_path(path, "");
     let changed = |why: &str| Findings::one(Fit::Changed, format!("{title}: {why}"));
@@ -355,12 +372,7 @@ fn leaf(old: &Layout, new: &Layout, at: &Cells, end: Old<'_>, path: &str) -> Fin
             if codes(x, y) && below.fit() == Fit::Same {
                 return Findings::default();
             }
-            let why = if x.shape == y.shape {
-                "the code that packs it is not the same"
-            } else {
-                "the packed type is not the same"
-            };
-            unknown(why)
+            unknown(unequal(x, y))
         }
         (Kind::Packed { .. }, _) | (_, Kind::Packed { .. }) => {
             let word = if matches!(new.kind, Kind::Packed { .. }) { "is" } else { "was" };
@@ -380,6 +392,8 @@ fn leaf(old: &Layout, new: &Layout, at: &Cells, end: Old<'_>, path: &str) -> Fin
                 Findings::default()
             } else if codes(a, b) {
                 unknown("it has a storage address, and other code of its package changed")
+            } else if a.digest.is_none() || b.digest.is_none() {
+                unknown(UNCLEAR)
             } else {
                 unknown(&format!(
                     "its own code in {} reads and writes it, and that changed",

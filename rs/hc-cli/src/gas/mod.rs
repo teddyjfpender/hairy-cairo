@@ -10,7 +10,7 @@ mod class;
 mod diff;
 mod digests;
 mod edits;
-mod foundry;
+pub(crate) mod foundry;
 mod limit;
 mod markdown;
 mod names;
@@ -104,6 +104,11 @@ impl Verdict {
 pub(crate) fn largest_class() -> Result<(String, u64)> {
     let newest = prices::Prices::all()?.into_iter().next().context("there are no prices")?;
     Ok((newest.starknet, newest.max_class_felts))
+}
+
+/// A value of `--max-increase` for another command that hands it on.
+pub(crate) fn increase(text: &str) -> Result<String, String> {
+    limit::limit(text).map(|_| text.to_owned())
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {

@@ -10,7 +10,6 @@ use cairo_lang_defs::ids::{
 use cairo_lang_filesystem::db::ext_as_virtual;
 use cairo_lang_filesystem::ids::{FileLongId, SmolStrId};
 use cairo_lang_semantic::corelib::{core_module, get_submodule};
-use cairo_lang_semantic::items::constant::ConstValue;
 use cairo_lang_semantic::items::enm::SemanticEnumEx;
 use cairo_lang_semantic::items::imp::{ImplId, ImplLongId, ImplLookupContext, ImplLookupContextId};
 use cairo_lang_semantic::items::module::ModuleSemantic;
@@ -25,7 +24,7 @@ use cairo_lang_utils::Intern;
 use salsa::Database;
 use serde_json::{Value, json};
 
-use super::code;
+use super::{code, shape};
 
 /// Types that contain themselves would never end.
 const DEPTH: usize = 40;
@@ -44,7 +43,7 @@ fn core_trait<'db>(db: &'db dyn Database, path: &[&str]) -> Option<TraitId<'db>>
 
 /// The numbers that a core type has in one felt, with the kind of number. A type with another kind of number
 /// means something else, also if the numbers fit.
-fn number(path: &str) -> Option<(&'static str, String, String)> {
+pub(super) fn number(path: &str) -> Option<(&'static str, String, String)> {
     let power = |n: u32| (num_bigint::BigInt::from(1) << n).to_string();
     let less = |n: u32| ((num_bigint::BigInt::from(1) << n) - 1u8).to_string();
     if let Some(name) = path.strip_prefix("core::integer::") {
@@ -200,10 +199,12 @@ impl<'db> Types<'db> {
     ) -> Value {
         let functions = ["read", "write", "read_at_offset", "write_at_offset", "size"];
         let owner = def.parent_module(self.db).owning_crate(self.db);
+        let shape = shape::of(self.db, ty);
+        // The code has no names in it, so without the shape it says too little.
+        let code = shape.as_ref().and_then(|_| code::impl_code(self.db, imp, of, &functions));
         json!({
-            "kind": "custom", "impl": def.full_path(self.db),
-            "code": code::impl_code(self.db, imp, of, &functions),
-            "package": code::package(self.db, owner), "shape": self.shape(ty, 0),
+            "kind": "custom", "impl": def.full_path(self.db), "code": code,
+            "package": code::package(self.db, owner), "shape": shape,
         })
     }
 
@@ -213,8 +214,7 @@ impl<'db> Types<'db> {
     }
 
     fn path(&self, ty: TypeId<'db>) -> Option<String> {
-        let TypeLongId::Concrete(concrete) = ty.long(self.db) else { return None };
-        Some(concrete.generic_type(self.db).full_path(self.db))
+        shape::path(self.db, ty)
     }
 
     fn packed(
@@ -267,10 +267,11 @@ impl<'db> Types<'db> {
         }
         let args = vec![GenericArgumentId::Type(ty), GenericArgumentId::Type(*inner)];
         let of = ConcreteTraitLongId { trait_id: self.packing, generic_args: args }.intern(db);
+        let shape = shape::of(db, ty);
+        let digest =
+            shape.as_ref().and_then(|_| code::impl_code(db, *packing, of, &["pack", "unpack"]));
         json!({
-            "kind": "packed", "impl": packing_path, "packed": below,
-            "code": code::impl_code(db, *packing, of, &["pack", "unpack"]),
-            "shape": self.shape(ty, 0),
+            "kind": "packed", "impl": packing_path, "packed": below, "code": digest, "shape": shape,
         })
     }
 
@@ -363,60 +364,6 @@ impl<'db> Types<'db> {
         json!({ "kind": "enum", "variants": rows })
     }
 
-    /// The structure of a type with all names of members, also where they do not matter for `Store`.
-    fn shape(&self, ty: TypeId<'db>, depth: usize) -> Value {
-        let db = self.db;
-        if depth > DEPTH {
-            return json!("..");
-        }
-        let next = |ty| self.shape(ty, depth + 1);
-        let path = self.path(ty);
-        let leaf = path.as_deref().is_some_and(|path| {
-            number(path).is_some()
-                || path == "core::integer::u256"
-                || path == "core::byte_array::ByteArray"
-        });
-        match ty.long(db) {
-            TypeLongId::Concrete(_) if leaf => json!(path),
-            TypeLongId::Concrete(ConcreteTypeId::Struct(id)) => {
-                let Ok(members) = db.concrete_struct_members(*id) else { return json!("unknown") };
-                let members =
-                    members.iter().map(|(name, m)| json!([name.long(db).to_string(), next(m.ty)]));
-                json!({ "struct": members.collect::<Vec<_>>(), "of": self.arguments(ty, depth) })
-            }
-            TypeLongId::Concrete(ConcreteTypeId::Enum(id)) => {
-                let Ok(variants) = db.concrete_enum_variants(*id) else { return json!("unknown") };
-                let name = |v: &cairo_lang_semantic::ConcreteVariant<'db>| {
-                    v.id.name(db).long(db).to_string()
-                };
-                let variants = variants.iter().map(|v| json!([name(v), next(v.ty)]));
-                json!({ "enum": variants.collect::<Vec<_>>(), "of": self.arguments(ty, depth) })
-            }
-            TypeLongId::Tuple(items) => {
-                json!({ "tuple": items.iter().map(|item| next(*item)).collect::<Vec<_>>() })
-            }
-            TypeLongId::FixedSizeArray { type_id, size } => {
-                json!({ "array": next(*type_id), "size": size.to_int(db).map(ToString::to_string) })
-            }
-            TypeLongId::Snapshot(inner) => json!({ "snapshot": next(*inner) }),
-            _ => json!(ty.format(db)),
-        }
-    }
-
-    /// The type arguments. They count also if no member has them.
-    fn arguments(&self, ty: TypeId<'db>, depth: usize) -> Vec<Value> {
-        let TypeLongId::Concrete(concrete) = ty.long(self.db) else { return vec![] };
-        let argument = |arg: &GenericArgumentId<'db>| match arg {
-            GenericArgumentId::Type(ty) => Some(self.shape(*ty, depth + 1)),
-            GenericArgumentId::Constant(value) => Some(match value.long(self.db) {
-                ConstValue::Int(value, _) => json!(value.to_string()),
-                other => json!(format!("{other:?}")),
-            }),
-            _ => None,
-        };
-        concrete.generic_args(self.db).iter().filter_map(argument).collect()
-    }
-
     /// The numbers that a key of a map adds to the hash, in their order.
     pub(super) fn key(&self, module: ModuleId<'db>, ty: TypeId<'db>) -> Value {
         let mut parts = vec![];
@@ -504,10 +451,9 @@ impl<'db> Types<'db> {
             }
             return;
         }
-        add(json!({
-            "kind": "custom", "impl": path, "shape": self.shape(ty, 0),
-            "code": code::impl_code(db, imp, of, &["update_state"]),
-        }));
+        let shape = shape::of(db, ty);
+        let code = shape.as_ref().and_then(|_| code::impl_code(db, imp, of, &["update_state"]));
+        add(json!({ "kind": "custom", "impl": path, "shape": shape, "code": code }));
     }
 
     fn pedersen_state(&self) -> Option<cairo_lang_semantic::ConcreteStructId<'db>> {

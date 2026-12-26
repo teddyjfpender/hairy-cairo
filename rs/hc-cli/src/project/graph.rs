@@ -451,6 +451,20 @@ impl Workspace {
         }))
     }
 
+    /// The names of all packages that no selected unit reads.
+    pub(crate) fn unread(&self) -> Result<BTreeSet<String>> {
+        let mut read = BTreeSet::new();
+        for unit in self.units.values() {
+            for item in array(unit, "components_data")? {
+                read.insert(string(item, "package")?);
+            }
+        }
+        let rest = array(&self.metadata, "packages")?.iter();
+        let rest = rest.filter(|p| p["source"] != "std");
+        let rest = rest.filter(|p| p["id"].as_str().is_none_or(|id| !read.contains(id)));
+        rest.map(|package| Ok(string(package, "name")?.to_owned())).collect()
+    }
+
     /// The build plugins of a unit that do not come with Scarb.
     pub(crate) fn foreign_plugins(&self, unit: &Value) -> Result<Vec<String>> {
         let mut out = vec![];

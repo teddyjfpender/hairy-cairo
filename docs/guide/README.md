@@ -29,6 +29,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Question | Command |
 | --- | --- |
 | What changed in the code, the ABI and the size? | [`hc diff OLD NEW`](../diff.md). A quick list, and no proof. |
+| All of the next ones, on one page for a pull request | [`hc review OLD NEW`](review-a-pull-request.md) |
 | Does it still behave the same? | [`hc same OLD NEW`](../same.md) |
 | Does it use more gas, and which edit is the cause? | [`hc gas diff OLD NEW`](../gas.md#compare-two-versions) |
 | Did I lose a proof? | [`hc certify --require CLAIM`](ci.md) |
@@ -41,6 +42,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | What can each entry point write, call and replace, and who may do it? | [`hc facts`](../facts.md) |
 | Does the storage of my new version fit what the deployed one wrote? | [`hc upgrade-check`](../upgrade-check.md) |
 | How can a call fail? | [`hc panics`](../facts.md#panics) |
+| What does this pull request change, on one page? | [`hc review OLD NEW`](review-a-pull-request.md) |
 | Which entry points changed in this upgrade? | [`hc diff`](../diff.md) |
 | Is a difference between two versions intended? | [`hc same`](../same.md). It shows an input for a difference. |
 | Is the new text of an error the only change? | [`hc same --ignore-panic-data`](../same.md#a-version-with-other-error-texts) |

@@ -369,10 +369,16 @@ pub(crate) fn abis(a: &Value, b: &Value, stored: &BTreeSet<&str>, only: Option<&
 }
 
 fn sizes(old: &Class, new: &Class) -> Result<Value> {
-    let (before, after) = std::thread::scope(|scope| {
-        let other = scope.spawn(|| new.compiled());
-        (old.compiled(), other.join().unwrap_or_else(|_| Err(anyhow!("a worker stopped"))))
-    });
+    let (before, after) = if old.seen == new.seen {
+        let one = old.compiled();
+        let two = one.as_ref().copied().map_err(|error| anyhow!("{error:#}"));
+        (one, two)
+    } else {
+        std::thread::scope(|scope| {
+            let other = scope.spawn(|| new.compiled());
+            (old.compiled(), other.join().unwrap_or_else(|_| Err(anyhow!("a worker stopped"))))
+        })
+    };
     let reason = before.as_ref().err().or(after.as_ref().err()).map(|error| format!("{error:#}"));
     let both = |of: &dyn Fn(&Class) -> usize| json!({ "old": of(old), "new": of(new) });
     let program = |class: &Class| class.program.sierra.statements.len();

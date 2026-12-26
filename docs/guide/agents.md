@@ -25,7 +25,7 @@ hc gas path/to/package --lines 0 --report gas.json
 
 `hc gas diff OLD NEW --lines 0` prints one line for each entry point: how many calls changed, with the smallest and the largest change.
 
-`hc gas`, `hc gas diff`, `hc advise`, `hc bound`, `hc same`, `hc diff`, `hc upgrade-check`, `hc facts` and `hc panics` have
+`hc gas`, `hc gas diff`, `hc advise`, `hc bound`, `hc same`, `hc diff`, `hc upgrade-check`, `hc review`, `hc facts` and `hc panics` have
 `--report`.
 
 Do not take silence or exit code 0 of another tool for an answer. If the field `format` is missing, there is no answer.
@@ -38,6 +38,7 @@ Do not take silence or exit code 0 of another tool for an answer. If the field `
 | Which entry points did the edit reach, and does it break callers? | [`hc diff`](../diff.md) |
 | What can an entry point write, call or replace, and is there a check of the caller? | [`hc facts`](../facts.md) |
 | Does the storage of a new version fit the deployed one? | [`hc upgrade-check`](../upgrade-check.md) |
+| All of this for two versions at once | [`hc review`](review-a-pull-request.md) |
 | Did the behaviour change? | [`hc same`](../same.md) with the class from before the edit |
 | Where does the gas go, and why is a version dearer? | [`hc gas`](../gas.md), `hc gas diff` |
 | What can be cheaper? | [`hc advise`](../advise.md), then apply `together.patch` |

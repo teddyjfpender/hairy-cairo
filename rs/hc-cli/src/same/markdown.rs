@@ -47,7 +47,7 @@ pub(super) fn expected(report: &Value) -> String {
 }
 
 /// Where the proof stopped, or what differs.
-fn reason(row: &Value) -> String {
+pub(crate) fn reason(row: &Value) -> String {
     let answer = said(row);
     match moved::note(row) {
         Some(note) => format!("{answer}. {note}"),
