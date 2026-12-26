@@ -1,8 +1,8 @@
-"""Rebuild the exact counter proof and compare getter and constructor receipts with Cairo 2.22.0.
+"""Rebuild the exact counter proof and compare original method receipts with Cairo 2.22.0.
 
 Run from the Hairy Cairo root with pinned cairo-vm-lean and the same oracle
-and O2 runner as make test-contract-vm. Check every constructor path and
-read the counter back after success or rollback.
+and O2 runner as make test-contract-vm. Only the decrease profile uses
+--empty-deployments. Check readback after both commits and rollbacks.
 """
 from pathlib import Path
 import argparse
@@ -31,6 +31,11 @@ MODULES = (
     "MeteredCounterConstructorPlan", "MeteredCounterConstructorWalk", "MeteredCounterConstructorExit",
     "MeteredCounterWithdrawal", "MeteredCounterEarly", "MeteredCounterConstructorJournal",
     "MeteredCounterConstructorProgress",
+    "MeteredCounterUpdateRead", "MeteredCounterUpdate", "MeteredCounterUpdateReturn",
+    "MeteredCounterUpdateFailure", "MeteredCounterUpdatePlan", "MeteredCounterUpdateWalk",
+    "MeteredCounterUpdateLow", "MeteredCounterMiss", "MeteredCounterDecreaseInput",
+    "MeteredCounterDecrease", "MeteredCounterDecreaseWalk", "MeteredCounterDecreasePlan",
+    "MeteredCounterDecreaseProgress",
 )
 VALUES = (0, 7, 2**128 - 1)
 BUDGETS = (10000, 14479, 14480, 19479, 19480, GAS)
@@ -94,6 +99,25 @@ def constructors(args, work, original):
     return expected
 
 
+def decrease(args, work, original):
+    expected = []
+    for n, a in ((0, 0), (1, 77), (2**128 - 1, 2**251 - 1)):
+        budgets = (10000, 63399, 63400, 68399, 68400, 129399, 129400, GAS)
+        calls = [request("constructor", [7, a])]
+        for gas in budgets:
+            calls.extend((request("decrease_counter", [n], None, gas), request("get_counter", expected=[7])))
+        rows = reference(args, calls, work / "decrease.json", original, work / "decoded",
+                         work / "stock.json", empty_deployments=True)
+        same(rows[0]["status"], "success", "decrease fixture")
+        for gas, row, readback in zip(budgets, rows[1::2], rows[2::2], strict=True):
+            same(row["status"], "panic", "decrease in empty registry")
+            same(readback["status"], "success", "decrease readback")
+            expected.append(dict(gas=gas, values=row["values"], left=row["gas_counter"], steps=row["steps"],
+                                 range=[row["builtins"]["range_check_builtin"]], effects=row["effects"],
+                                 panic=True, readback=readback["values"]))
+    return expected
+
+
 def client(lean, env, filename="MeteredCounterBudgetClient.lean"):
     cmd = [lean, "-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false"]
     result = subprocess.run(cmd + ["--run", filename], check=True, env=env,
@@ -118,6 +142,7 @@ def main():
         work = Path(tmp)
         expected = observe(args, work, original, code)
         constructed = constructors(args, work, original)
+        decreased = decrease(args, work, original)
         lean, env = prepare(args.vm_root.resolve(), work, ROOTS, VM_PIN)
         for name in MODULES:
             subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false",
@@ -128,7 +153,9 @@ def main():
                      for row in expected if not row["panic"]]
         same(client(lean, env, "MeteredCounterClient.lean"), successes, "funded adversarial controls")
         same(client(lean, env, "MeteredCounterConstructorClient.lean"), constructed, "constructor receipts")
-    print(f"{NAME} exact typed getter and constructor, {len(expected) + len(constructed)} runner"
+        same(client(lean, env, "MeteredCounterDecreaseClient.lean"), decreased, "decrease receipts")
+    count = len(expected) + len(constructed) + len(decreased)
+    print(f"{NAME} exact getter, constructor and empty-registry decrease, {count} runner"
           " comparisons and negative controls passed")
 
 
