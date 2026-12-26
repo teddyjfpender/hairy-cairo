@@ -74,3 +74,4 @@ except to mark them superseded. What older ADRs say about Cairo 2.19.6 is histor
 | [0067](0067-signer-registry.md) | Check a fixed signer registry against a release and stock calls | Proposed |
 | [0068](0068-nested-resources.md) | Measure each contract frame without changing its effects | Proposed |
 | [0069](0069-transfer-words.md) | Check exact panic words before choosing CASM | Proposed |
+| [0070](0070-stock-transfer.md) | Check the original Scarb transfer program | Proposed |

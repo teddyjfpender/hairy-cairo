@@ -201,6 +201,20 @@ sequence, including the panic helpers. A different lowering can keep the ordinar
 `source-to-sierra` claim and fail this check. No CASM claim changes.
 See the [precise statement](spec/24-source-to-sierra.md#2422-the-transfer-claim).
 
+### Check the Sierra file from Scarb
+
+With the same function in a gas-disabled Scarb 2.22.0 library named
+`send128`, run `scarb --offline build`. From the package directory run
+`hc-check source-sierra-transfer src/lib.cairo target/dev/send128.sierra.json --no-gas --json`.
+Keep the original IDs and debug information. The checker accepts the
+three empty debug lists emitted by this Scarb version.
+
+Compare `sierra_sha256` with the SHA-256 of that exact file. The receipt
+from `hc certify` can have a different digest because the two compilers
+number declarations differently. Each check proves the outcomes on its
+own Sierra input. A successful comparison with `sierra-same` alone gives
+no such result about the memory of an append.
+
 ## Use it in CI
 
 Name the claims that you need. The exit code is 1 when one of them is not reached:

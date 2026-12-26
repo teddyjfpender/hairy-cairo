@@ -508,6 +508,86 @@ def public_function(t: Tests) -> None:
     require(digests[1][1] != digests[2][1], "changed body kept the old code")
 
 
+def sparse_transfer(t: Tests, project: Path, receipt: dict) -> None:
+    """Check Scarb's actual bytes and IDs without first passing them through hc."""
+    subprocess.run([scarb_program(UPSTREAM_VERSION), "--offline", "build"], cwd=project, check=True,
+                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    source = project / "src/lib.cairo"
+    image = project / "target/dev/send128.sierra.json"
+    raw = image.read_bytes()
+    original = json.loads(raw)
+    require(original["type_declarations"][0]["id"]["id"] != 0 and "debug_info" in original,
+            "expected the original Scarb representation")
+
+    def check(file, success):
+        done = subprocess.run([t.args.checker, "source-sierra-transfer", source, file, "--no-gas", "--json"],
+                              capture_output=True)
+        actual = json.loads(done.stdout)
+        expected = dict(receipt, sierra_sha256=hashlib.sha256(file.read_bytes()).hexdigest())
+        if success:
+            require(done.returncode == 0 and actual == expected, f"refused or rebound {file}: {actual}")
+        else:
+            require(done.returncode == 1 and actual["result"] == "refused"
+                    and all(actual[k] == expected[k] for k in ("source_sha256", "sierra_sha256")),
+                    f"accepted or rebound {file}: {actual}")
+
+    check(image, True)
+    require(raw == image.read_bytes(), "rewrote the original Scarb input")
+    bare = dict(original)
+    del bare["debug_info"]
+    check(program(t.work, "sparse-bare.json", json.dumps(bare)), True)
+    # Keep every reference consistent with the second declaration's display label.
+    # Only changing the declaration would test a dangling reference instead of a collision.
+    def alias(value, old, new):
+        if isinstance(value, dict):
+            if value == old:
+                value["id"] = new
+            else:
+                for child in value.values():
+                    alias(child, old, new)
+        elif isinstance(value, list):
+            for child in value:
+                alias(child, old, new)
+
+    for case in ("type_declarations", "libfunc_declarations", "funcs", "ty", "callee", "kind", "invoke",
+                 "label", "metadata", "flag", "unknown", "role", "operand", "target", "panic", "order"):
+        data = json.loads(raw)
+        types, ops, fns = data["type_declarations"], data["libfunc_declarations"], data["funcs"]
+        stmts = data["statements"]
+        helper = ops[10]["long_id"]["generic_args"][0]
+        if case in ("type_declarations", "libfunc_declarations", "funcs"):
+            alias(data, original[case][1]["id"], data[case][0]["id"]["id"])
+        elif case == "ty":
+            ops[0]["long_id"]["generic_args"][0]["Type"]["id"] = 2**63
+        elif case == "callee":
+            helper["UserFunc"]["id"] = 2**63
+        elif case == "kind":
+            helper.clear()
+            helper["Type"] = types[0]["id"]
+        elif case == "invoke":
+            stmts[0]["Invocation"]["libfunc_id"]["id"] = 2**63
+        elif case == "label":
+            fns[0]["signature"]["ret_types"][1]["debug_name"] = "other"
+        elif case == "metadata":
+            data["debug_info"]["type_names"] = [[0, "other"]]
+        elif case == "flag":
+            types[0]["declared_type_info"]["zero_sized"] = True
+        elif case == "unknown":
+            data["debug_info"]["other"] = []
+        elif case == "role":
+            # Still a declared store_temp, but for a different type.
+            stmts[8]["Invocation"]["libfunc_id"] = ops[8]["id"]
+        elif case == "operand":
+            stmts[1]["Invocation"]["args"].reverse()
+        elif case == "target":
+            stmts[1]["Invocation"]["branches"][1]["target"] = {"Statement": 11}
+        elif case == "panic":
+            types[4]["long_id"]["generic_args"][1]["Value"][1][0] ^= 1
+        else:
+            helper["UserFunc"] = fns[2]["id"]
+        check(program(t.work, f"sparse-{case}.json", json.dumps(data)), False)
+
+
 def transfer(t: Tests) -> None:
     """A recorded transfer proof has its own check. Its substitutions must never authorize it."""
     path = t.work / TRANSFER
@@ -567,6 +647,7 @@ def transfer(t: Tests) -> None:
     require(bound["source_sha256"] == receipt["source_sha256"] and bound["sierra_sha256"] ==
             "3eee9f8ce11e04d48f65ddeaf8463f09daf63bf2cc67e8e3ae3ff351066c6ac7",
             "different Scarb transfer program")
+    sparse_transfer(t, project, bound)
 
     reverse = program(t.work, "reversed.cairo", path.read_text().replace(
         "(payer - amount, payee + amount)", "let next = payee + amount; (payer - amount, next)"))

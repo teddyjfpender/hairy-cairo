@@ -296,7 +296,8 @@ checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qua
 checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Recorded Report Rule Solve Stops Whole WholeMetered Widen
 # Exact transfer receipt. Review Exact in Claim, argument and cell readers in
 # Interface, the recorded append relation from Recorded and the report in Report.
-checker/HairyCairoChecker/SourceSierra/Transfer Claim Code Controls Interface Report Runs
+# Declarations checks references on the actual IDs without renumbering.
+checker/HairyCairoChecker/SourceSierra/Transfer Claim Code Controls Declarations Interface Report Runs
 checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing Words
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator IntDerived IntFrames IntPaths SignedSplit
 # Trusted assumption (not a module), opt-in policy starknet_os.program_tail,

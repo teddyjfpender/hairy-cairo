@@ -1,4 +1,5 @@
 import HairyCairoChecker.SourceSierra.Transfer.Claim
+import HairyCairoChecker.SourceSierra.Transfer.Declarations
 import HairyCairoChecker.SourceSierra.Report
 
 /-!
@@ -45,15 +46,44 @@ theorem verify_sound {src : ByteArray} {p : V1.Sierra} {roles : List (Nat × Rol
 def Checked (src : ByteArray) (sierra : Json) : Prop :=
   ∃ p, V1.Sierra.parse sierra = .ok p ∧ Exact src p
 
+/-- The original JSON passed the version and metadata checks. Its actual
+declarations resolve in the program for which we proved all outcomes. -/
+def Original (src : ByteArray) (sierra : Json) : Prop :=
+  wire sierra = .ok () ∧
+    ∃ p, V1.Sierra.parse sierra = .ok p ∧ Resolved p ∧ Exact src p
+
+/-- Read the file once, preserving declaration IDs. No canonical image or
+extra table from another compiler is an input to this check. -/
+def inspect (src : ByteArray) (sierra : Json) : Except String (PLift (Original src sierra)) :=
+  match version : wire sierra with
+  | .error e => .error e
+  | .ok () =>
+    match parsed : V1.Sierra.parse sierra with
+    | .error e => .error e
+    | .ok p =>
+      if ids : Resolved p then do
+        let (table, roles) ← suggested src sierra
+        unless table == [(0,0)] do throw "expected the sole source entry at Sierra function zero"
+        let ⟨proof⟩ ← verify src p roles
+        return ⟨version, p, parsed, ids, proof⟩
+      else .error "OBL-SIERRA-FORMAT: expected the transfer declarations with unique, resolved IDs"
+
+/-- Apply the result to a consumer's own reading of the same JSON. -/
+theorem Original.program {src : ByteArray} {sierra : Json} {p : V1.Sierra}
+    (ok : Original src sierra) (read : V1.Sierra.parse sierra = .ok p) : Resolved p ∧ Exact src p := by
+  obtain ⟨_,q,parsed,verified⟩ := ok
+  obtain rfl := Except.ok.inj (parsed.symm.trans read)
+  exact verified
+
+/-- Forget the extra representation facts, keeping the parsed program and outcome theorem. -/
+theorem Original.checked {src : ByteArray} {sierra : Json}
+    (ok : Original src sierra) : Checked src sierra := by
+  obtain ⟨_,p,parsed,_,proof⟩ := ok
+  exact ⟨p,parsed,proof⟩
+
 /-- Pair the functions, read Sierra and check the proof for these inputs. -/
 def issue (src : ByteArray) (sierra : Json) : Except String (PLift (Checked src sierra)) :=
-  match parsed : V1.Sierra.parse sierra with
-  | .error e => .error e
-  | .ok p => do
-    let (table, roles) ← suggested src sierra
-    unless table == [(0,0)] do throw "expected the sole source entry at Sierra function zero"
-    let ⟨proof⟩ ← verify src p roles
-    return ⟨p, parsed, proof⟩
+  (inspect src sierra).map fun h => ⟨h.down.checked⟩
 
 /-- The receipt names the memory policy, order and exact words of the two paths. -/
 def accept (src : ByteArray) (sierra : Json) : Except String Json := do
@@ -68,11 +98,16 @@ def accept (src : ByteArray) (sierra : Json) : Except String Json := do
     ("debit_panic", .arr #[.str (toString debit.val)]),
     ("credit_panic", .arr #[.str (toString credit.val)])]
 
+/-- A successful receipt covers this original program, including sparse IDs. -/
+theorem accept_original {src : ByteArray} {sierra receipt : Json}
+    (ok : accept src sierra = .ok receipt) : Original src sierra := by
+  cases h : inspect src sierra with
+  | ok proof => exact proof.down
+  | error e => unfold accept issue at ok; rw [h] at ok; cases ok
+
 /-- Returning a receipt requires the transfer proof for the parsed Sierra and source. -/
 theorem accept_sound {src : ByteArray} {sierra receipt : Json}
-    (ok : accept src sierra = .ok receipt) : Checked src sierra := by
-  cases h : issue src sierra with
-  | ok proof => exact proof.down
-  | error e => unfold accept at ok; rw [h] at ok; cases ok
+    (ok : accept src sierra = .ok receipt) : Checked src sierra :=
+  (accept_original ok).checked
 
 end HairyCairoChecker.V1.SourceSierra.Transfer

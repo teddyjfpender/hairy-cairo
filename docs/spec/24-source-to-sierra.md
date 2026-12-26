@@ -197,6 +197,22 @@ adds a result for every input triple and every allowed range-check base to `Vali
    [Transfer.accept_sound](../../checker/HairyCairoChecker/SourceSierra/Transfer/Report.lean)
    ties a successful check to the parsed Sierra and source bytes.
 
+[Transfer.accept_original](../../checker/HairyCairoChecker/SourceSierra/Transfer/Report.lean)
+also gives `Original`. Its `program` theorem takes the caller's equality
+`V1.Sierra.parse sierra = .ok p` and returns `Resolved p ∧ Exact src p`.
+There is no intermediate program. This works for both the canonical IDs
+of `hc certify` and the sparse IDs in [a Scarb build](../certify.md#check-the-sierra-file-from-scarb).
+
+[Declarations](../../checker/HairyCairoChecker/SourceSierra/Transfer/Declarations.lean)
+checks the version and accepts either no `debug_info` or the three empty
+Scarb lists. Each reference must agree with its declaration, including
+the debug name. Type, libfunc and function IDs must be unique within
+their own namespaces. The transfer profile fixes the declaration order,
+generic arguments, type properties and helper signatures. Even two
+`store_temp` instructions with the same cell behaviour must refer to the
+right types at their respective sites. This is specific to the lowering
+above. It does not provide a general renaming theorem.
+
 The kernel checks these theorems. The compiled checker evaluates acceptance
 for the supplied files, including the corelib panic type check. The two digests
 identify the bytes the command read. Function name pairing remains separate.

@@ -460,9 +460,7 @@ private def checkSourceSierra (source sierra : String) (costs : Option String)
     ("sierra_sha256", Json.str (Sha256.hexDigest bytes))]
   let costs ← costs.mapM readJson
   let result : Except String Json := match costs with
-    | none => if transfer then do
-        checkVersion sierra
-        V1.SourceSierra.Transfer.accept src sierra
+    | none => if transfer then V1.SourceSierra.Transfer.accept src sierra
       else (V1.SourceSierra.accept src sierra).map (·.json)
     | some k => do
       V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) (Sha256.hexDigest bytes)
