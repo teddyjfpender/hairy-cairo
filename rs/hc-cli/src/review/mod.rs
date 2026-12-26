@@ -120,6 +120,10 @@ fn files(options: &Options) -> Vec<PathBuf> {
         out.extend(same::classes(&side).unwrap_or_default().into_values());
         out.push(side);
     }
+    // With --classes, nobody reads these. They can still be the last copy of a deployed class.
+    for project in [&options.old, &options.new].into_iter().filter(|path| is_project(path)) {
+        out.extend(crate::report::built(project));
+    }
     for side in &options.gas {
         out.extend(crate::report::files(&side.join(gas::foundry::TRACES)));
         out.push(side.clone());
@@ -255,7 +259,7 @@ fn review(options: &Options) -> Result<Value> {
     let accept = options.accept.as_deref();
     let expected = accept.map(|path| Expected::read(path, &lines::RESULTS)).transpose()?;
     let parts = parts(options)?;
-    let mut rows = lines::all(&parts)?;
+    let mut rows = lines::all(&parts, !options.max_increase.is_empty())?;
     let unused = expected.as_ref().map(|expected| expected.accept(&mut rows));
     let lines: Vec<Value> = rows
         .iter_mut()

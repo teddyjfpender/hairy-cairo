@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use super::fit::{Findings, Fit, keys, stored};
 use super::layout::{KeyPart, Kind, Layout, Number, Part, Variable, title};
+use super::renamed::{Name, Names, exchanged};
 use super::space::clash;
 
 /// A value in storage, or one for each entry of a map.
@@ -17,6 +18,8 @@ pub(super) struct Slot {
     /// How the address is made: the variable, then members and keys.
     pub(super) chain: Vec<String>,
     pub(super) title: String,
+    /// The names in the source on the way to it.
+    pub(super) names: Vec<Name>,
     pub(super) keys: Vec<KeyPart>,
     /// For each key, whether it is a place in a `Vec`.
     places: Vec<bool>,
@@ -38,6 +41,7 @@ impl Slot {
         let start = Self {
             chain: vec![variable.address.clone()],
             title: variable.field.clone(),
+            names: vec![Name::new(&[], std::slice::from_ref(&variable.address), &variable.field)],
             keys: vec![],
             places: vec![],
             value: variable.layout.clone(),
@@ -81,6 +85,7 @@ impl Slot {
                     let mut next = self.clone();
                     next.title = format!("{}.{}", next.title, member.field);
                     next.chain.extend(member.name.map(|name| format!(".{name}")));
+                    next.names.push(Name::new(&self.chain, &next.chain, &member.field));
                     next.value = member.layout;
                     if !member.place.is_null() {
                         next.line = member.place;
@@ -114,7 +119,8 @@ impl Slot {
 
     /// All that the comparison knows about it, apart from its place in the source.
     pub(super) fn print(&self) -> String {
-        let Self { chain, title, keys, places, value, line: _ } = self;
+        // The title has the names.
+        let Self { chain, title, names: _, keys, places, value, line: _ } = self;
         format!("{chain:?} {title} {keys:?} {places:?} {value:?}")
     }
 
@@ -221,6 +227,10 @@ fn fresh(slot: &Slot, old: &[Slot]) -> Row {
     if let (Some(reason), _) | (None, Kind::Unknown { reason }) = (hidden, &slot.value.kind) {
         return found(Fit::Unknown, reason.clone());
     }
+    if slot.value.is_too_long() {
+        let why = "it is new, and can have more than 256 cells. The code for such a value fails";
+        return found(Fit::Changed, why.into());
+    }
     match (slot.keys.is_empty(), slot.value.reads_empty()) {
         (true, Some(false)) => found(
             Fit::Changed,
@@ -242,13 +252,14 @@ fn fresh(slot: &Slot, old: &[Slot]) -> Row {
 }
 
 /// Compare the variables of one address.
-fn root(old: &Root, new: &Root, out: &mut Vec<Row>) {
+fn root(old: &Root, new: &Root, names: [&Names; 2], out: &mut Vec<Row>) {
     let (olds, news) = (by_chain(&old.slots), by_chain(&new.slots));
     let mut left: (Vec<&Slot>, Vec<&Slot>) = (vec![], vec![]);
     for chain in olds.keys().chain(news.keys()).collect::<BTreeSet<_>>() {
         match (olds.get(chain).map(Vec::as_slice), news.get(chain).map(Vec::as_slice)) {
             (Some([a]), Some([b])) => {
-                let found = a.fit(b);
+                let mut found = a.fit(b);
+                found.0.extend(exchanged(&a.names, &b.names, names));
                 let mut value = row(found.fit().word(), &[a], &[b], &found.0);
                 if a.title != b.title {
                     value.value["moved"] = json!({ "old": a.title, "new": b.title });
@@ -297,12 +308,15 @@ fn likeness(a: &str, b: &str) -> usize {
 /// All rows, in the order of the names.
 pub(super) fn compare(old: &[Variable], new: &[Variable]) -> Vec<Row> {
     let (olds, news) = (roots(old), roots(new));
+    let names = [&olds, &news]
+        .map(|side| Names::new(side.values().flat_map(|root| &root.slots).flat_map(|s| &s.names)));
+    let names = names.each_ref();
     let mut rows = vec![];
     let nothing = Root::default();
     for address in olds.keys().chain(news.keys()).collect::<BTreeSet<_>>() {
         let (a, b) = (olds.get(address), news.get(address));
         let start = rows.len();
-        root(a.unwrap_or(&nothing), b.unwrap_or(&nothing), &mut rows);
+        root(a.unwrap_or(&nothing), b.unwrap_or(&nothing), names, &mut rows);
         let names: BTreeSet<&String> = a.iter().chain(&b).flat_map(|root| &root.names).collect();
         let mut hints: Vec<(usize, &Root)> = vec![];
         if let (Some(a), None) = (a, b) {

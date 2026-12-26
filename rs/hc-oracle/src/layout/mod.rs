@@ -7,6 +7,7 @@ mod code;
 mod errors;
 mod known;
 mod project;
+mod rivals;
 mod shape;
 mod stored;
 mod variables;

@@ -8,6 +8,7 @@ pub(crate) mod expected;
 mod fit;
 pub(crate) mod interface;
 mod layout;
+mod renamed;
 pub(crate) mod report;
 mod side;
 mod slots;
@@ -70,6 +71,11 @@ pub(crate) struct Options {
 pub(crate) fn run(options: &Options) -> ExitCode {
     let mut inputs = vec![options.old.as_path(), &options.new];
     inputs.extend(options.accept.as_deref());
+    let built: Vec<PathBuf> = [&options.old, &options.new]
+        .into_iter()
+        .flat_map(|path| crate::report::built(path))
+        .collect();
+    inputs.extend(built.iter().map(PathBuf::as_path));
     let sink = Sink {
         command: "upgrade-check",
         json: options.json,

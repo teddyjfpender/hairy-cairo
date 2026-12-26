@@ -8,12 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use num_bigint::BigUint;
 use serde_json::Value;
 
-use super::layout::{KeyPart, Kind, Part, Variable};
+use super::layout::{KeyPart, Kind, Part, Variable, WIDTH};
 use super::slots::{KEY, LENGTH, Slot};
 use crate::names;
-
-/// A value has at most this number of cells after its address.
-const WIDTH: u64 = 256;
 
 pub(super) fn felt(text: &str) -> Option<BigUint> {
     BigUint::parse_bytes(text.strip_prefix("0x")?.as_bytes(), 16)
@@ -132,7 +129,7 @@ impl Access {
         if self.root < *root {
             return None;
         }
-        let first = u64::try_from(&self.root - root).ok().filter(|first| *first < WIDTH)?;
+        let first = u64::try_from(&self.root - root).ok().filter(|first| *first < WIDTH.into())?;
         // The hash of a cell inside of a value is no address of a variable.
         (first == 0 || self.path.is_empty()).then_some(first)
     }
@@ -146,6 +143,8 @@ pub(super) enum Owner {
     Beyond(u64, u64),
     /// The entry point computes the cell.
     Somewhere,
+    /// Code of the type stores the value, so nobody knows how many cells it has.
+    Unsized,
     Variable,
 }
 
@@ -196,7 +195,8 @@ impl Space {
         }
         let Some(size) = fits.iter().map(|slot| size(slot)).try_fold(0, |a, b| Some(a.max(b?)))
         else {
-            return Owner::Variable;
+            // The type can be the same, and another value can be in the next cell.
+            return Owner::Unsized;
         };
         let Some(cells) = &access.cells else { return Owner::Somewhere };
         match cells.last().map(|last| last + first) {

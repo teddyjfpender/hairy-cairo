@@ -130,6 +130,9 @@ pub(super) struct Variable {
     pub(super) layout: Layout,
 }
 
+/// A value has at most this number of cells after its address, because the place of a cell is a `u8`.
+pub(super) const WIDTH: u32 = 256;
+
 /// The number of cells of a value. A type with code of its own can have any number, so its code stands for it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct Cells {
@@ -179,6 +182,12 @@ impl Layout {
             Kind::Custom(code) => Some(Cells { count: 0, customs: vec![code.digest.clone()?] }),
             Kind::Map { .. } | Kind::Vec { .. } | Kind::Node { .. } | Kind::Unknown { .. } => None,
         }
+    }
+
+    /// Whether it has more cells than a value can have. The code that reads it fails.
+    pub(super) fn is_too_long(&self) -> bool {
+        // Code of its own only adds cells.
+        self.cells().is_some_and(|cells| cells.count > WIDTH)
     }
 
     /// Whether cells that nobody has written read as a value. `None` if that is not known.

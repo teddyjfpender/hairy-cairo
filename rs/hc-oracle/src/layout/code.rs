@@ -7,17 +7,20 @@ use cairo_lang_defs::db::DefsGroup;
 use cairo_lang_filesystem::db::FilesGroup;
 use cairo_lang_filesystem::ids::{CrateId, CrateLongId, Directory, FileLongId, SmolStrId};
 use cairo_lang_lowering::ids::ConcreteFunctionWithBodyId;
-use cairo_lang_semantic::ConcreteTraitId;
 use cairo_lang_semantic::items::functions::{GenericFunctionId, ImplGenericFunctionId};
 use cairo_lang_semantic::items::imp::ImplId;
 use cairo_lang_semantic::items::trt::TraitSemantic;
+use cairo_lang_semantic::{ConcreteTraitId, TypeId};
 use cairo_lang_sierra::program::{GenericArg, Program};
 use cairo_lang_sierra_generator::canonical_id_replacer::CanonicalReplacer;
 use cairo_lang_sierra_generator::db::SierraGenGroup;
 use cairo_lang_sierra_generator::replace_ids::SierraIdReplacer;
 use cairo_lang_utils::Intern;
+use cairo_lang_utils::ordered_hash_set::OrderedHashSet;
 use hc_core::sha256_hex;
 use salsa::Database;
+
+use super::shape;
 
 /// The Sierra of some functions of an impl with all that they call. Two impls with the same text do the same.
 /// Names of types and functions are left out. `None` if the compiler has no Sierra for one of them.
@@ -86,10 +89,22 @@ fn text(program: &Program) -> String {
     out
 }
 
-/// The text of a package and of all that it depends on. The core library is the same for all.
-pub(super) fn package<'db>(db: &'db dyn Database, id: CrateId<'db>) -> Option<String> {
+/// The packages of a type and of all types in it.
+pub(super) fn packages<'db>(
+    db: &'db dyn Database,
+    ty: TypeId<'db>,
+) -> OrderedHashSet<CrateId<'db>> {
+    let types = shape::parts(db, ty, true).into_iter();
+    types.filter_map(|ty| Some(ty.long(db).module_id(db)?.owning_crate(db))).collect()
+}
+
+/// The text of some packages and of all that they depend on. The core library is the same for all.
+pub(super) fn package<'db>(
+    db: &'db dyn Database,
+    ids: impl IntoIterator<Item = CrateId<'db>>,
+) -> Option<String> {
     let mut lines = BTreeSet::new();
-    let (mut todo, mut seen) = (vec![id], BTreeSet::new());
+    let (mut todo, mut seen): (Vec<_>, _) = (ids.into_iter().collect(), BTreeSet::new());
     while let Some(id) = todo.pop() {
         let name = id.long(db).name().long(db).to_string();
         let config = db.crate_config(id)?;

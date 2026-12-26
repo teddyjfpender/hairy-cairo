@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use num_bigint::BigInt;
 
-use super::layout::{Cells, Code, KeyPart, Kind, Layout, Number, Part, Variant};
+use super::layout::{Cells, Code, KeyPart, Kind, Layout, Number, Part, Variant, WIDTH};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Fit {
@@ -142,6 +142,14 @@ impl Old<'_> {
 pub(super) fn stored(old: &Layout, new: &Layout) -> Findings {
     let end = old.cells();
     let mut out = values(old, new, &Cells::default(), Old { end: end.as_ref() }, "");
+    if new.is_too_long() && !old.is_too_long() {
+        out.add(
+            Fit::Changed,
+            format!(
+                "the new type can have more than {WIDTH} cells, and the code for such a value fails"
+            ),
+        );
+    }
     // The row of the report has a name for the whole value.
     for (_, text) in &mut out.0 {
         if let Some(rest) = text.strip_prefix("the value: ") {

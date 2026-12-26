@@ -25,6 +25,9 @@ TEXT = b"the last copy\n"
 SOURCES = ["other/module.cairo", "other/Scarb.toml", "other/Scarb.lock", "other/cairo_project.toml", "other/Proof.lean"]
 OLD, NEW = "old/a.contract_class.json", "new/a.contract_class.json"
 TRACE = "package/snfoundry_trace/test.json"
+# Classes that Scarb built. A command that takes the classes from elsewhere does not read them, and keeps them.
+BUILT = [f"package/target/{name}" for name in ("release/a.contract_class.json", "release/a.compiled_contract_class.json",
+                                               "dev/a.contract_class.json")]
 # The arguments of each command, and the files that it reads.
 CASES = {
     "run": [(["one.cairo"], ["one.cairo"]), (["kept"], ["kept/sierra.json", "kept/casm.json", "kept/report.json"])],
@@ -33,9 +36,9 @@ CASES = {
     "diff": [([OLD, NEW], [OLD, NEW]), (["old", "new"], [OLD, NEW])],
     "facts": [([OLD], [OLD]), (["old"], [OLD])],
     "panics": [([OLD], [OLD]), (["old"], [OLD])],
-    "upgrade-check": [(["package", "package", "--accept", "list.txt"], ["list.txt"])],
+    "upgrade-check": [(["package", "package", "--accept", "list.txt"], ["list.txt", *BUILT])],
     "review": [([OLD, NEW, "--gas", "base.json", "a.json", "--accept", "list.txt"], [OLD, NEW, "base.json", "a.json", "list.txt"]),
-               (["package", "package", "--classes", "old", "new", "--gas", "base.json", "package"], [OLD, NEW, TRACE])],
+               (["package", "package", "--classes", "old", "new", "--gas", "base.json", "package"], [OLD, NEW, TRACE, *BUILT])],
     "gas": [(["package"], [TRACE]), (["diff", "base.json", "package"], ["base.json", TRACE]),
             (["diff", "package", "--replace", f"A={NEW}"], [NEW])],
     "advise": [(["package"], [TRACE])],
