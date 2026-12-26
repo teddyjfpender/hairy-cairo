@@ -1,8 +1,8 @@
 """Prove the pinned Payment transfer law on every accepted VM witness.
 
-The static proof runs without private cells or traces. A separate replay
-exercises the theorem's premises on successful and panicking calls. The
-proof is about this entry, not whole-class totality or a deployed contract.
+The static proof runs without private cells or traces. A constructive proof
+covers sufficiently funded typed transfers and constructor calls. A separate
+replay exercises accepted histories. See tools/MeteredPayment.md for scope.
 """
 from __future__ import annotations
 
@@ -26,6 +26,10 @@ FORMAT = "hc-metered-payment/v1"
 MODULES = ("MeteredPaymentEquation", "MeteredPaymentFlow", "MeteredPaymentFacts",
            "MeteredPaymentArithmetic", "MeteredPaymentPackets", "MeteredPaymentTranscript",
            "MeteredPayment")
+PROGRESS = tuple("MeteredPayment" + name for name in (
+    "Values", "Calculation", "Step", "CPU", "Routes", "Template", "Memory", "Range",
+    "Receipt", "IO", "Reply", "Records", "Visits", "Frame", "Progress", "Case"))
+FUNDED = ("constructor_progress", "transfer_progress")
 THEOREMS = ("success", "monitor", "denied", "all_witnesses", "paired", "successive")
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 FLAGS = ("-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false")
@@ -52,16 +56,58 @@ def build_payment(lean, env, work):
     spec = Path("HairyCairoSpec/Host/Payment.lean")
     lean_run([lean, *FLAGS, "-o", work / spec.with_suffix(".olean"), spec], env, TOOLS.parent / "spec")
     audited = {}
-    for module in MODULES:
+    for module in MODULES + PROGRESS:
         printed = lean_run([lean, *FLAGS, "-o", work / f"{module}.olean", f"{module}.lean"], env, TOOLS)
-        if module == "MeteredPayment":
-            for name, items in re.findall(r"'(MeteredPayment\.\w+)' depends on axioms: \[([^\]]*)\]",
-                                          printed.decode()):
-                used = set(items.split(", "))
-                require(used <= AXIOMS, f"unexpected transitive assumptions of {name}")
-                audited[name] = sorted(used)
-    same(sorted(audited), sorted("MeteredPayment." + n for n in THEOREMS), "missing proof audit")
-    return audited
+        for name, items in re.findall(r"'(MeteredPayment\.[.\w]+)' depends on axioms:\s*\[([^\]]*)\]",
+                                      printed.decode()):
+            used = {item.strip() for item in items.split(",")}
+            require(used <= AXIOMS, f"unexpected transitive assumptions of {name}")
+            audited[name] = sorted(used)
+    def collect(prefix, names):
+        result = {}
+        for name in names:
+            require(prefix + name in audited, "missing proof audit for " + name)
+            result[prefix + name] = audited[prefix + name]
+        return result
+    return collect("MeteredPayment.", THEOREMS), collect("MeteredPayment.Progress.", FUNDED)
+
+
+def payment_case(raw):
+    """A strict wire format. Preserve repeated keys and the entire event sequence."""
+    data = decode(raw)
+    require(type(data) is dict, "expected a payment case object")
+    common = {"entry", "caller", "address", "budget", "step_limit", "cells", "events"}
+    entry = data.get("entry")
+    require(entry in ("constructor", "transfer_from"), "expected constructor or transfer_from")
+    names = ("spender", "payer", "grant") if entry == "constructor" else ("amount",)
+    require(set(data) == common | set(names), "unexpected or missing payment case fields")
+
+    def natural(s, label, bound):
+        require(type(s) is str and len(s) <= 76 and re.fullmatch(r"0|[1-9][0-9]*", s)
+                and int(s) < bound, f"invalid or noncanonical {label}")
+        return int(s)
+
+    for name in ("caller", "address", *names):
+        bits = 251 if name in ("caller", "address", "spender") else 128
+        natural(data[name], name, 2**bits)
+    minimum, steps = (52620, 73) if entry == "constructor" else (145500, 176)
+    require(natural(data["budget"], "budget", 2**64) >= minimum, "outside funded gas profile")
+    require(type(data["step_limit"]) is int and data["step_limit"] >= steps,
+            "unsupported payment step limit")
+    prime = 2**251 + 17 * 2**192 + 1
+    for name in ("cells", "events"):
+        require(type(data[name]) is list, name + " must be an array")
+        for pair in data[name]:
+            require(type(pair) is list and len(pair) == 2, "expected a pair in " + name)
+            if name == "cells":
+                natural(pair[0], "storage key", 2**251)
+                natural(pair[1], "storage value", prime)
+            else:
+                for row in pair:
+                    require(type(row) is list, "expected event keys and data")
+                    for word in row:
+                        natural(word, "event word", prime)
+    return {**{k: data[k] for k in common}, "calldata": [data[name] for name in names]}
 
 
 def projection(plan, slots, controls):
@@ -96,6 +142,9 @@ def prove(args, lean, env, work):
     pair, pins = frozen(args.source, args.casm)
     oracle = args.oracle.resolve(strict=True)
     identity = sha256_file(oracle)
+    supplied = getattr(args, "payment_case", None)
+    raw_case = Path(supplied).read_bytes() if supplied is not None else None
+    case = payment_case(raw_case) if raw_case is not None else None
     work = work.resolve()
     with tempfile.TemporaryDirectory(dir=work) as directory:
         folder = Path(directory)
@@ -107,14 +156,30 @@ def prove(args, lean, env, work):
         slots = layout(oracle, folder)
         same(slots, pins["spending_layout"], "layout differs from the reviewed selectors")
         projected = projection(plan, slots, bool(getattr(args, "controls", False)))
+        projected["payment_case"] = case
         job = folder / "public.json"
         job.write_bytes(canonical(projected))
-        audited = build_payment(lean, env, work)
+        audited, funded = build_payment(lean, env, work)
         checked = decode(lean_run([lean, *FLAGS, "--run", DRIVER, job], env, work))
         same(checked["status"], "recognized", "payment obligation check failed")
         same(checked["selector"], plan["calls"][1]["selector"], "incorrect selected entry")
         same(checked["rejected_mutations"], 5 if projected["controls"] else 0, "missing control")
+        same(checked["funded"], True, "missing funded progress")
+        same(checked["progress_controls"], 8 if projected["controls"] else 0, "missing funded control")
+        result = checked["payment_case"]
+        if case is not None:
+            for key in ("caller", "address", "budget", "step_limit", "entry", "calldata"):
+                same(result[key], case[key], "payment request mismatch: " + key)
+            for key in ("cells", "events"):
+                same(result["before"][key], case[key], "payment prestate mismatch: " + key)
+            for key in ("typed_frame_accepted", "closed_frame_accepted"):
+                same(result[key], True, "unverified payment case")
+            result["input_sha256"] = digest(raw_case)
+        else:
+            same(result, None, "unexpected payment case")
         reached = exercise(lean, env, work, raw, pins)
+        if case is not None:
+            same(sha256_file(Path(supplied)), digest(raw_case), "payment case changed during check")
         same([digest(x.read_bytes()) for x in (source, casm, args.source, args.casm)],
              [digest(x) for x in pair] * 2, "artifact changed during verification")
         same(identity, sha256_file(oracle), "oracle changed during verification")
@@ -138,7 +203,23 @@ def prove(args, lean, env, work):
         "assumptions": ["Reviewed file pins, compiler oracle, projection reader and Lean toolchain",
                         "MeteredABI.accepts for the exact public request, receipt and witness",
                         "Metered.pair for nested settlement, linked same-account state for two charges"],
-        "controls": {"rejected_code_changes": checked["rejected_mutations"]},
+        "controls": {"rejected_code_changes": checked["rejected_mutations"],
+                     "constructed_cases": checked["progress_controls"]},
+        "payment_case": result,
+        "funded_progress": {
+            "status": "proved_for_typed_funded_calls",
+            "theorems": list(funded), "axioms": funded,
+            "scope": "Constructed witness passes Metered.check and MeteredABI.accepts",
+            "assumptions": ["Same pinned class, CASM and compiler projection",
+                            "cairoTesting222, budget < 2^64, caller/address/storage keys < 2^251",
+                            "Valid felt storage, most recent binding first, arbitrary prior events"],
+            "constructor": {"selector": checked["constructor"], "offset": 183,
+                            "arguments": "spender < 2^251, payer and grant < 2^128",
+                            "minimum_budget": 52620, "minimum_step_limit": 73},
+            "transfer_from": {"argument": "one u128", "minimum_budget": 145500,
+                              "minimum_step_limit": 176,
+                              "prestate": "spender < 2^251 and payer, recipient and grant < 2^128"},
+            "paths": checked["paths"], "all_witnesses_unique": False},
         "reachability": reached, "totality_proved": False, "whole_class_proved": False,
         "source_correctness_proved": False, "deployment_covered": False,
     }
@@ -149,11 +230,16 @@ def main():
     parser.add_argument("--class", type=Path, dest="source", required=True)
     for flag in ("casm", "vm-root", "oracle"):
         parser.add_argument("--" + flag, type=Path, required=True)
-    parser.add_argument("--controls", action="store_true", help="also challenge the static reader with corrupt code")
+    parser.add_argument("--payment-case", type=Path, metavar="FILE",
+                        help="check a funded transfer or constructor JSON case (tools/MeteredPayment.md)")
+    parser.add_argument("--controls", action="store_true",
+                        help="challenge class, funded cases, inputs and receipts")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
         frozen(args.source, args.casm)
+        if args.payment_case is not None:
+            payment_case(args.payment_case.read_bytes())
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory).resolve()
             lean, env = prepare(args.vm_root.resolve(), work, ROOTS, VM_PIN)
@@ -170,7 +256,10 @@ def main():
     else:
         print(report["scope"])
         print("Proved authorization, allowance debit, conservation, publication, frame and rollback.")
-        print("No proof of totality, source compilation, other entry points or deployment.")
+        print("Proved funded typed constructor and transfer progress.")
+        print("Unrestricted totality, compiler correctness and deployment remain outside scope.")
+        if report["payment_case"] is not None:
+            print(json.dumps(report["payment_case"], indent=2))
     return 0
 
 
