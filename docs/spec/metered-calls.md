@@ -52,8 +52,10 @@ reported refusal passes this regression test. The last command requires typed, o
 whole-class acceptance on every class. **It should fail today.** Even a green result would
 leave the separate source, deployment and application obligations.
 
-The middle command consumes [Cairo VM Lean #235](https://github.com/starknet-innovation/cairo-vm-lean/pull/235).
-Use its branch `task/CVM-219` and the exact source closure specified below.
+The middle command consumes the interface from [Cairo VM Lean #235](https://github.com/starknet-innovation/cairo-vm-lean/pull/235)
+and failed storage requests from [#238](https://github.com/starknet-innovation/cairo-vm-lean/pull/238).
+Use [the tested VM revision](https://github.com/starknet-innovation/cairo-vm-lean/commit/476aef720e958770ad52decc80134d40c7382894)
+or a checkout with the same source closure.
 It needs the pinned Scarb archive and executable from `make setup` and the external VM checkout with the pinned packages, upstream
 formal proofs and Lean toolchain prepared as for `make test-cairo-vm-lean`. It rebuilds
 the selected dependency closure and the shared ABI and journal modules into a temporary
@@ -189,6 +191,54 @@ an exhausted budget must panic. The next reads must still return 12. The compari
 checks the status, every result word, ordered attempted effects, remaining gas, steps
 and range checks. It also checks independently specified results and panic messages.
 Unexpected effects, mismatches and missing cases fail the run.
+
+## The first gas withdrawal across the corpus
+
+The [first withdrawal report](../../conformance/contract-initial-gas.json)
+contains one decision per selector, separately from the full certification
+gate. [MeteredPrice](../../tools/MeteredPrice.lean) starts at the actual CASM
+offset. It follows the footer call and return, locates the table pointer
+and checks each arithmetic instruction used to compute a charge. It also
+handles fixed prices and a stack reservation before the comparison.
+An unsupported instruction or unbound operand stops this proof.
+
+[MeteredGuard.all_witnesses](../../tools/MeteredGuard.lean) quantifies over
+all requests and all accepted VM memories for that class and entry. It
+binds the comparison flag, continuation and first range-check cell. After
+precharging 10,000, let `g` be the residual gas and `c` the first charge.
+The checked cell is below 2^128. On the funded branch the cell plus `c`
+equals `g`. On the other branch it equals `g + 2^128`. The two cases force
+the choice even if the hint supplies an adversarial flag.
+
+[MeteredExit.typed_class](../../tools/MeteredExit.lean) requires this check
+and the entire low-gas return path for every entry in the typed class.
+It quantifies over accepted calls. Below the withdrawal threshold, the
+CASM jumps to the failure code, constructs the one-word panic `Out of gas`
+and returns `g` with an empty syscall journal and unchanged state. This
+also holds when private pointers alias. At or above the threshold, the
+first range-check cell contains `g - c`. The theorem leaves the rest of
+the funded path and the existence of a trace open. It supplies no Sierra
+body proof. A budget below precharge cannot produce an accepted frame.
+
+All 116 entries pass recognition. Of these, 68 use a fixed charge and 48
+compute it using the price table. Each control changes the jump displacement,
+an instruction on just one arm, or the panic word. The last change must
+pass the comparison check and fail the exit check. This makes four controls
+per entry. The check needs no sample caller, storage, gas or proposed trace.
+
+The [boundary suite](../../tools/metered_gas.py) separately compares the
+two runners on 32 zero words at each exact threshold and one gas below.
+Seven entries have charge zero, so the lower case cannot enter CASM and
+there are 225 calls. Passing this withdrawal permits later failures. For
+example, the account's `__validate__` consumes the remaining gas later.
+The proxy's `get_counter` can fail in the storage syscall.
+
+The suite also checks ten minimized proxy calls, five for the empty getter
+and five for `constructor(9)`. At 24,230 gas the getter attempts its read
+with no gas. At 29,230 the read succeeds and the later library lookup
+fails. At 18,879 the constructor attempts a write with 4,999 gas. At
+18,880 it commits. The two failed storage responses have different record
+lengths and publish no effects. See [VM issue #237](https://github.com/starknet-innovation/cairo-vm-lean/issues/237).
 
 ## One proved program instance
 

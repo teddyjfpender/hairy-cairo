@@ -14,6 +14,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import allowance_scenario  # noqa: E402
+import metered_gas  # noqa: E402
 import vault_pair  # noqa: E402
 from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_class_binding import REPO, Rejected, abi_selectors, decode, fixture_root, require, run, same  # noqa: E402
@@ -21,7 +22,7 @@ from contract_coverage import COUNTS, PAIRS, pair, table  # noqa: E402
 from lean_execution import prepare  # noqa: E402
 
 ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Contracts.MeteredMinimal", "CairoVM.Builtins.Modulo.Fill")
-VM_PIN = "faff5444b3f8596c63513f05def81d63f211c80580f966e989ca05ed8a964297"
+VM_PIN = "bd89e6d230df429a16554aa01887b535e6161b22e2aca928135fa5b024f605b5"
 BRIDGE = Path(__file__).with_name("contract_vm.lean")
 RECORD = REPO / "conformance/contract-vm.json"
 MINIMAL = "minimal_contract__minimal_contract"
@@ -308,10 +309,13 @@ def exercise(args, root, work, lean, env):
     apps = list(allowance_cases(args, work))
     pair_plan = vault_pair.build(args, work, apps[0], plan, GAS)
     paths = [pair_plan] + [j[2] for j in apps + jobs]
-    replay = subprocess.run([lean, "-DwarningAsError=true", "-DautoImplicit=false", "--run", BRIDGE, *paths],
-                            env=env, text=True, stdout=subprocess.PIPE, timeout=1800)
-    require(replay.returncode == 0, replay.stdout[-2000:])
-    paired, *lines = replay.stdout.splitlines()
+    def execute(files):
+        replay = subprocess.run([lean, "-DwarningAsError=true", "-DautoImplicit=false", "--run", BRIDGE, *files],
+                                env=env, text=True, stdout=subprocess.PIPE, timeout=1800)
+        require(replay.returncode == 0, replay.stdout[-2000:])
+        return replay.stdout.splitlines()
+
+    paired, *lines = execute(paths)
     settlements = vault_pair.evidence(pair_plan, vault_pair.rust(args, pair_plan.parent), paired, VM_PIN)
 
     def rust(*job):
@@ -319,6 +323,7 @@ def exercise(args, root, work, lean, env):
 
     results = allowance_scenario.record(apps, lines[:len(apps)], rust, compare, VM_PIN)
     record = evidence(jobs, lines[len(apps):], rust)
+    metered_gas.check(args, jobs, execute, compare, reference, VM_PIN)
     allowance_scenario.verify(results, args.write)
     vault_pair.verify(settlements, args.write)
     if args.write:
@@ -328,7 +333,8 @@ def exercise(args, root, work, lean, env):
 
 
 def build_abi(lean, env, work):
-    for module in ("MeteredABI", "MeteredTrace", "MeteredResult", "MeteredHistory"):
+    for module in ("MeteredABI", "MeteredTrace", "MeteredPrice", "MeteredGuard", "MeteredExit",
+                   "MeteredResult", "MeteredHistory"):
         subprocess.run([lean, "-s65536", "-DwarningAsError=true", "-DautoImplicit=false", "-o",
                         work / f"{module}.olean", f"{module}.lean"], cwd=BRIDGE.parent,
                        env=env, check=True, timeout=300, stdout=sys.stderr)
