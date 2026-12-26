@@ -221,6 +221,10 @@ impl HintProcessorLogic for Trace<'_, '_> {
                 // The testing runner has an empty declared-class map. Let
                 // upstream execute the syscall and record *only* a failure.
                 "LibraryCall" => 7,
+                // The pinned testing host has no deployed contracts. In
+                // this explicit profile let it charge and produce the
+                // response, retaining the ordinary registry path otherwise.
+                "CallContract" if self.transaction.empty_deployments => 7,
                 "CallContract" => {
                     return self.call_contract(vm, p).map_err(|err| {
                         HintError::CustomHint(format!("CallContract: {err:#}").into_boxed_str())
@@ -280,7 +284,7 @@ impl HintProcessorLogic for Trace<'_, '_> {
                     integer(6)?
                 ]),
                 "GetExecutionInfo" => json!([name, gas, integer(2)?, integer(3)?]),
-                "LibraryCall" if failed => json!([
+                "LibraryCall" | "CallContract" if failed => json!([
                     name,
                     gas,
                     integer(2)?,
@@ -297,10 +301,14 @@ impl HintProcessorLogic for Trace<'_, '_> {
             };
             if failed {
                 let data = span(vm, (p + (tag + 1))?)?;
-                effect
+                let row = effect
                     .as_array_mut()
-                    .ok_or_else(|| HintError::CustomHint("invalid syscall effect".into()))?
-                    .push(json!(data));
+                    .ok_or_else(|| HintError::CustomHint("invalid syscall effect".into()))?;
+                row.push(json!(data));
+                if name == "CallContract" {
+                    // Same row shape as a registered call. No child ran.
+                    row.push(Value::Null);
+                }
             }
             if name == "GetExecutionInfo" && !failed {
                 self.bind_context(vm, p, next_segment)?;
