@@ -313,7 +313,7 @@ test-metered-class: rs hs lean
 	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
 	$(PYTHON) tools/test_metered_class.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK)
 
-## test-metered-getter: require the specific funded entry on the stateful counter.
+## test-metered-getter: require the stateful counter class, histories and selected getter.
 test-metered-getter: rs hs lean
 	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
 	$(PYTHON) tools/test_metered_class.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK) --counter

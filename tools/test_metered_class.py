@@ -30,9 +30,9 @@ def checked_record(name, report, files):
     """Assert both the positive call theorem and the negative coverage boundaries."""
     require(report["result"] == "certified" and report["exit_code"] == 0
             and report["production"] is False and report["source_covered"] is False, "scope")
-    whole = name == MINIMAL
+    minimal = name == MINIMAL
     outcomes = name == MINIMAL
-    grants = ["contract-entry", "sierra-to-casm"] + (["contract-class"] if whole else [])
+    grants = ["contract-entry", "sierra-to-casm", "contract-class"]
     if outcomes:
         grants.append("typed-family")
     require(sorted(report["claims"]) == sorted(grants), "changed proof scope")
@@ -41,7 +41,7 @@ def checked_record(name, report, files):
     statuses = {k: c["status"] for k, c in checks.items()}
     required = {"compiled-class": "accepted", "sierra-casm-complete": "accepted",
                 "sierra-casm-typed": "refused", "sierra-casm-outcomes": "accepted" if outcomes else "refused",
-                "contract-class": "accepted" if whole else "refused", "contract-entry": "accepted"}
+                "contract-class": "accepted", "contract-entry": "accepted"}
     require(required.items() <= statuses.items(), f"incorrect checks: {statuses}")
     if outcomes:
         outcome = checks["sierra-casm-outcomes"]["receipt"]
@@ -63,37 +63,40 @@ def checked_record(name, report, files):
             and receipt["ok"] is True and receipt["charged"] is True
             and receipt["vm_source_sha256"] == VM_PIN and receipt["sha256"] == expected, "class proof")
     require(receipt["scope"] == "compiled-vm" and
-            receipt["theorem"] == ("CheckedClass.whole" if whole else None), "wrong class scope")
+            receipt["theorem"] == "CheckedClass.whole", "wrong class scope")
     require(any("typed Sierra outcomes" in line for line in report["not_covered"]) == (not outcomes),
             "scope must reflect the separate Sierra outcome check")
     require(one["format"] == "hc-entry-check/v1" and one["entry"] == TARGETS[name]
             and one["sha256"] == expected and one["image_sha256"] == pins["compiled_sha256"],
             "entry receipt")
-    require(len(receipt["entries"]) == (1 if whole else 4), "incomplete dispatch")
+    require(len(receipt["entries"]) == (1 if minimal else 4), "incomplete dispatch")
     covered = {row["name"]: row for row in receipt["entries"] if row["reason"] == ""}
-    same(sorted(covered), ["empty"] if whole else ["constructor", "get_counter"], "entry proof scope")
-    proved = covered["empty" if whole else "get_counter"]
-    if not whole:
-        for key, value in adapter.CONSTRUCTOR.items():
-            same(covered["constructor"][key], value, "changed constructor domain")
+    same(sorted(covered), ["empty"] if minimal else ["constructor", "decrease_counter", "get_counter", "increase_counter"],
+         "entry proof scope")
+    proved = covered["empty" if minimal else "get_counter"]
+    if not minimal:
+        for method, obligation in (("constructor", adapter.CONSTRUCTOR), ("get_counter", adapter.GETTER),
+                                   ("increase_counter", adapter.INCREASE), ("decrease_counter", adapter.DECREASE)):
+            for key, value in obligation.items():
+                same(covered[method][key], value, "changed entry domain")
+            same(covered[method]["claim"], "contract-entry", "missing entry proof")
         require(covered["constructor"]["offset"] == 344 and
                 covered["constructor"]["claim"] == "contract-entry", "constructor entry")
     same(one["entries"], [proved], "unrelated proof")
-    require(proved["name"] == ("empty" if whole else "get_counter")
+    require(proved["name"] == ("empty" if minimal else "get_counter")
             and proved["kind"] + ":" + proved["selector"] == TARGETS[name] and proved["offset"] == 0
             and proved["domain"] and proved["claim"] == "contract-entry", "changed target")
     premises = set(receipt["always"] + proved["premises"])
     require(set(adapter.ALWAYS) <= premises <= {r["name"] for r in unit["assumptions"]}, "omitted assumption")
     names = ["identical", "selected", "typed", "rows"]
-    names += ["calls", "history", "whole"] if whole else ["getter", "construct", "readback"]
+    names += ["calls", "history", "whole"] if minimal else [
+        "getter", "construct", "readback", "increase", "decrease", "history", "whole", "rollback", "unique"]
     audited = receipt["proof"]["theorems"]
     require(set(audited) == {"CheckedClass." + k for k in names} and
             all(set(a) <= instance.AXIOMS for a in audited.values()), "axiom audit")
-    require(one["theorem"] == proved["theorem"] == ("CheckedClass.calls" if whole else "CheckedClass.getter"),
+    require(one["theorem"] == proved["theorem"] == ("CheckedClass.calls" if minimal else "CheckedClass.getter"),
             "wrong entry proof")
-    expected_history = "CheckedClass.history" if whole else "CheckedClass.readback"
-    require((receipt["together"] == "") == whole and
-            receipt["history"].get("theorem") == expected_history, "history")
+    require(not receipt["together"] and receipt["history"].get("theorem") == "CheckedClass.history", "history")
     return {"name": name, "statuses": required, "claims": sorted(grants),
             "compiled_sha256": pins["compiled_sha256"], "selected": TARGETS[name], "receipt": receipt}
 
@@ -134,11 +137,47 @@ def outcome_controls(args, files, folder):
                    cwd=REPO / "checker", check=True)
 
 
+def challenge():
+    def call(name, data, budget, steps=4096):
+        return dict(entry=name, caller="33", calldata=data, budget=str(budget), step_limit=steps)
+
+    read = call("get_counter", [], 19480)
+    schedules = [[call("constructor", ["11", "42"], budget), read] for budget in (35749, 35750)]
+    schedules += [[call("increase_counter", ["1"], 49989), read, call("increase_counter", ["1"], 49990),
+                   read, call("increase_counter", [str(2**128-1)], 49990), call("decrease_counter", ["1"], 129400)],
+                  [call("get_counter", [], 9999)], [read, call("get_counter", [], 19480, 27)]]
+    return [dict(address="77", counter="7", other="42", calls=calls) for calls in schedules]
+
+
+def check_session(receipt, path):
+    # Keep optional caller data out of the reproducible universal proof record.
+    session = receipt.pop("session")
+    same(session["requests"], challenge(), "scenario inputs")
+    same(session["input_sha256"], sha256_file(path), "scenario digest")
+    same(session["checked_by"], "MeteredHistory.run", "missing history check")
+    failed, paid, changes, low, short = session["results"]
+    for run in (failed, paid, changes):
+        same(run["blocked"], None, "unexpected blocked run")
+    for run, outcome, visible in ((failed, "panic", "7"), (paid, "success", "11")):
+        create, read = run["receipts"]
+        same([create["tentative"]["counter"], create["status"], read["words"], run["final"]["counter"]],
+             ["11", outcome, [visible], visible], "constructor readback")
+    same([[r["status"], r["steps"], r["after"]["counter"]] for r in changes["receipts"]],
+         [["panic", 87, "7"], ["success", 28, "7"], ["success", 88, "8"],
+          ["success", 28, "8"], ["panic", 60, "8"], ["panic", 63, "8"]], "late failures")
+    for row in changes["receipts"]:
+        if row["status"] == "panic":
+            same(row["before"], row["after"], "panic changed the world")
+    for run, count, reason in ((low, 0, "admission"), (short, 1, "step_limit")):
+        same(run["blocked"], {"index": count, "reason": reason}, "wrong halt")
+        same(len(run["receipts"]), count, "wrong checked prefix")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hc", "hs", "checker"):
         parser.add_argument(name, type=lambda p: Path(p).resolve(strict=True))
-    parser.add_argument("--counter", action="store_true", help="require get_counter on the original stateful class")
+    parser.add_argument("--counter", action="store_true", help="require the counter class, typed histories and get_counter")
     parser.add_argument("--report", type=Path, help="retain the complete live hc report")
     parser.add_argument("--write", action="store_true", help="record this fresh gate after review")
     args = parser.parse_args()
@@ -147,11 +186,16 @@ def main():
     cls, image = pair(fixture_root(UPSTREAM_VERSION), name, decode(PAIRS.read_bytes())[UPSTREAM_VERSION][name])
     env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
     env.update(HC_CLASS_CHECK=str(Path(adapter.__file__).resolve()), HC_ORACLE=str(args.oracle),
-               HC_CHECK=str(args.checker), HC_HS=str(args.hs), HC_CAIRO_VM_LEAN=os.environ["HC_CAIRO_VM_LEAN"])
+               HC_CHECK=str(args.checker), HC_CHECK_JOBS=os.getenv("HC_CHECK_JOBS", "2"),
+               HC_HS=str(args.hs), HC_CAIRO_VM_LEAN=os.environ["HC_CAIRO_VM_LEAN"])
     with tempfile.TemporaryDirectory(prefix="hc-metered-claim-") as directory:
         folder = Path(directory)
         files = folder / "proof"
-        grants = "contract-entry" if args.counter else "contract-class,contract-entry,typed-family"
+        if args.counter:
+            request = folder / "history.json"
+            request.write_text(json.dumps(challenge()))
+            env["HC_COUNTER_CASE"] = str(request)
+        grants = "contract-class,contract-entry" if args.counter else "contract-class,contract-entry,typed-family"
         run = subprocess.run([args.hc, "certify", cls, "--casm", image, "--entry", TARGETS[name],
                               "--require", grants, "--timeout", "1200", "--json", "-o", files],
                              env=env, capture_output=True, timeout=1300)
@@ -162,6 +206,8 @@ def main():
         reasons = [c["reason"] for u in report["units"] for c in u["checks"] if c["id"] == "contract-class"]
         require(run.returncode == 0, f"{name}: {report['reasons']}, {reasons}, {run.stderr[-300:]}")
         result = checked_record(name, report, files)
+        if args.counter:
+            check_session(result["receipt"], request)
         controls(args, files, folder)
         if name == MINIMAL:
             outcome_controls(args, files, folder)

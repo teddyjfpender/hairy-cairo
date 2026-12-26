@@ -114,6 +114,8 @@ trust policy. The external assumptions also prevent `--reject-external` acceptan
 | `representable_call` | Addresses and keys fit 251 bits, storage values fit the field, budgets and calldata lengths fit 64 bits. | The theorem gives no execution outside that range. |
 | `counter_read_domain` | The selected getter receives empty calldata and a stored u128. | The getter theorem says nothing about a call outside this domain. |
 | `counter_constructor_domain` | The constructor receives exactly a u128 and a contract address below 2²⁵¹. | The entry theorem does not cover malformed constructor calldata. |
+| `counter_update_domain` | Each update receives one u128. The live count fits u128 and the other address fits 251 bits. | The history and update theorems only apply to this typed storage and input domain. |
+| `empty_registry` | An explicit testing host has no deployed callback contracts. | A decrease invokes no successful child. Deployed callbacks require a separate paired proof. |
 
 ## Honest runs only
 

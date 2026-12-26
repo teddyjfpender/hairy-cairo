@@ -18,7 +18,7 @@ TOOLS = Path(__file__).resolve().parent
 # SHA-256 of the canonical JSON map of imported HC module names to file
 # SHA-256s. The generated program varies with the active compiler inputs.
 MINIMAL_PIN = "0c3efc2397d43b2522e42601f486091a84811a357c2afb925aca8ebc211d6640"
-COUNTER_PIN = "14da841de47939e5e64e8922d474bdc096d4c33472299dbb6620f5a67f6991e5"
+COUNTER_PIN = "27bdb8294127731314e15864857658705587bdcd7994c3792d77607f3aaa8354"
 AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 GETTER_KEY = 223925651276572801467025322450506123433664924558092583619131301620304795732
 
@@ -97,13 +97,39 @@ theorem readback (address caller : AddressValue) (n : Amount) (other : AddressVa
       t = (if gas.val < 35750 then s else MeteredCounter.Constructor.after s n.val other.val) := by
   rw [identical]
   exact MeteredCounter.Policy.readback typed rows address caller n other valid gas paid
+
+theorem whole : Whole compiled table :=
+  MeteredCounter.Policy.whole identical typed rows
+
+theorem history : Histories compiled table := whole.many
+
+theorem increase (address : AddressValue) (i : Limits) (n : Amount) :
+    MeteredSchedule.Exact compiled table address.val Valid (plus i n) :=
+  whole.single address ⟨i,.increase n⟩
+
+theorem decrease (address : AddressValue) (i : Limits) (n : Amount) :
+    MeteredSchedule.Exact compiled table address.val Valid (minus i n) :=
+  whole.single address ⟨i,.decrease n⟩
+
+theorem rollback (address : AddressValue) (c : Command) (s : World) (valid : Valid s)
+    (r : Receipt) (w : Witness)
+    (ok : MeteredABI.accepts table (c.call.input.request compiled address.val s) c.call.entry r w)
+    (panic : r.outcome.panic = true) : r.after = s :=
+  MeteredCounter.Policy.atomic whole.single address c valid ok panic
+
+theorem unique (address : AddressValue) (cs : List Command) (s t u : World)
+    (rs qs : List Receipt) (valid : Valid s)
+    (left : MeteredSchedule.observed compiled table address.val s (schedule cs) rs t)
+    (right : MeteredSchedule.observed compiled table address.val s (schedule cs) qs u) :
+    rs = qs ∧ t = u :=
+  MeteredCounter.Policy.deterministic history address cs valid left right
 """.replace("SLOT", str(GETTER_KEY))
 
 
 def render(plan, index, counter):
     src = ["import MeteredClass"]
     if counter:
-        src.append("import MeteredCounterReadback")
+        src.append("import MeteredCounterSession")
     src.extend(["open CairoVM CairoVM.Contracts CairoVM.Contracts.Metered",
                 "namespace CheckedClass", "set_option maxRecDepth 8192",
                 "set_option maxHeartbeats 2000000"])
@@ -129,7 +155,8 @@ def render(plan, index, counter):
                 "theorem rows : compiled.entries = table.map Prod.fst := rfl",
                 COUNTER if counter else MINIMAL])
     names = ["identical", "selected", "typed", "rows"]
-    names += ["getter", "construct", "readback"] if counter else ["calls", "history", "whole"]
+    names += (["getter", "construct", "readback", "increase", "decrease", "history",
+               "whole", "rollback", "unique"] if counter else ["calls", "history", "whole"])
     src.extend("#print axioms " + name for name in names)
     src.append("end CheckedClass\n")
     return "\n".join(src), ["CheckedClass." + name for name in names]
@@ -166,7 +193,7 @@ def dependencies(counter):
 
     visit("MeteredClass")
     if counter:
-        visit("MeteredCounterReadback")
+        visit("MeteredCounterSession")
     expected = COUNTER_PIN if counter else MINIMAL_PIN
     calculated = digest(canonical({name: digest(data) for name, data in files.items()}))
     require(calculated == expected, "unexpected metered proof source closure: " + calculated)

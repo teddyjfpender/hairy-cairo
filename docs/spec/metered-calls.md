@@ -93,11 +93,10 @@ a premise. Run `make test-metered-class HC_CAIRO_VM_LEAN="$VM_ROOT"` to
 compare a fresh check against the [record](../../conformance/contract-minimal.json)
 and exercise the six input mutations.
 
-For a single method, use the dispatch kind and canonical lowercase hex
-selector, even when the debug name seems unique. Supply the compiled class.
-The following command requires the [counter proof](https://github.com/teddyjfpender/hairy-cairo/pull/112)
-in the same checkout. The reviewed [counter modules](https://github.com/teddyjfpender/hairy-cairo/commit/3b3b354eabe14e9be92d2d2bbb5bd943961aaa8e)
-and shared HC sources are pinned by their aggregate SHA-256 in
+For the stateful class, require the [whole counter](../../tools/MeteredCounterClass.lean)
+and select the getter independently by dispatch kind and canonical lowercase
+hex selector. Supply both artifacts. The counter modules and shared HC
+sources are pinned by their aggregate SHA-256 in
 [metered_instance.py](../../tools/metered_instance.py). A changed or
 missing dependency refuses the claim.
 
@@ -105,7 +104,7 @@ missing dependency refuses the claim.
 P="$DATA/new_syntax_test_contract__counter_contract"
 S=external:0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca
 hc certify "$P.contract_class.json" --casm "$P.compiled_contract_class.json" \
-  --require contract-entry --entry "$S" --timeout 1200 --json
+  --require contract-class,contract-entry --entry "$S" --timeout 1200 --json
 ```
 
 This requests `get_counter` with empty calldata, a u128 counter value and
@@ -118,10 +117,46 @@ unique receipt exists exactly when its step count fits the limit.
 | 14,480–19,479 | 22 | Syscall out of gas at the read | 14,480 |
 | 19,480 and above | 28 | Initial value, one read and two range checks | 17,840 |
 
-Every receipt leaves the world unchanged. The class still refuses. No permission to
-initialize or update storage follows from a getter proof. Run
+Every getter receipt leaves the world unchanged. The other three methods
+have separate proofs. Each admits calls starting at 10,000 and requires
+enough steps for its precise outcome.
+
+| Method | Semantics under the testing schedule |
+| --- | --- |
+| `constructor` | Withdrawal fails below 25,750. The first write fails below 30,750. The second fails below 35,750 and undoes the first. Otherwise both slots commit. |
+| `increase_counter` | Withdrawal fails below 38,990. Reading fails below 43,990. Overflow panics before writing. A fitting sum needs 48,990 to write and 49,990 to emit. A failed event cancels the write. |
+| `decrease_counter` | The deployment registry must be empty. Below 63,400 the withdrawal fails, below 68,400 the read fails, below 129,400 the call runs out of gas. Otherwise the callee is missing. All four cases restore the initial world. |
+
+The [whole theorem](../../tools/MeteredCounterProgram.lean) covers dispatch
+and arbitrary finite lists of typed commands at one address. The counter is
+a u128 and the other address is below 2^251. All keys and values, including
+shadowed ones, must be representable. Each prefix preserves these conditions.
+The model predicts when a complete execution exists, constructs witnesses
+when it does, and determines the public receipts for every accepted witness.
+Panic discards writes and events. A second constructor is a legal model command.
+Deployment ordering, malformed ABI inputs and a live callback are outside the claim.
+Run
 `make test-metered-getter HC_CAIRO_VM_LEAN="$VM_ROOT"` to reproduce
-the [entry record](../../conformance/contract-getter.json).
+the [class and entry record](../../conformance/contract-getter.json).
+
+For a concrete example, set `HC_COUNTER_CASE` to the absolute path of a
+JSON file containing the following array before invoking the command above.
+The adapter additionally runs the checked class in the private build.
+
+```json
+[{"address":"77","counter":"7","other":"42","calls":[
+  {"entry":"constructor","caller":"33","calldata":["11","42"],"budget":"35749","step_limit":4096},
+  {"entry":"get_counter","caller":"33","calldata":[],"budget":"19480","step_limit":4096}
+]}]
+```
+
+The `contract-class` receipt adds `session`. Look for a tentative 11, a
+panic, a restored 7 and a readback of 7. At 35,750 the readback is 11.
+Requests are independent, with at most 8 scenarios, 32 calls in total and
+64 KiB. Use canonical unsigned decimal strings for words and u64 gas,
+and a u64 integer step limit. A `blocked` result identifies the first
+call lacking admission or steps. The remaining suffix has no receipts.
+The class theorem is independent of these examples.
 
 Check exit zero, `required[].reached` and the matching check under
 `units[0].checks`. The `contract-entry` receipt uses `hc-entry-check/v1`.
@@ -133,8 +168,8 @@ assumption lists under `proof`. A partial result has a nonempty
 `together` or an uncovered row. A top-level adapter `ok` alone is never
 a class claim.
 
-The recorded opt-in examples together cover two scoped entry theorems
-out of 116. Only the minimal class has the joint model theorem. Neither
+The recorded opt-in examples together cover five scoped entry theorems
+out of 116. Both classes have joint model theorems. Neither
 example changes the compiler counts. No class has all three required
 checks. No source, deployment or named application property is counted.
 `tools/test_contract_proofs.py` checks the recorded scope and denominators.
