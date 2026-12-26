@@ -20,8 +20,8 @@ from check_class_binding import REPO, Rejected, abi_selectors, decode, fixture_r
 from contract_coverage import COUNTS, PAIRS, pair, table  # noqa: E402
 from lean_execution import prepare  # noqa: E402
 
-ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Contracts.MeteredProgress", "CairoVM.Builtins.Modulo.Fill")
-VM_PIN = "483f5b34c1a8917ded41c73527ed3b380ad6b5b6126f6d4f18a85160fc3f098b"
+ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Contracts.MeteredMinimal", "CairoVM.Builtins.Modulo.Fill")
+VM_PIN = "edc8fd408c4014df6165ab828394491b099bb89cdd3aac3acbbee180b38b9cdc"
 BRIDGE = Path(__file__).with_name("contract_vm.lean")
 RECORD = REPO / "conformance/contract-vm.json"
 MINIMAL = "minimal_contract__minimal_contract"
@@ -208,6 +208,9 @@ def cases(args, root, work):
         calls = PLANS.get(name, []) + probes
         local = directory / "plan.json"
         entry = plan(code, selectors, calls, source, inputs)
+        if name == MINIMAL:
+            for row in entry["calls"]:
+                row["require_minimal_proof"] = True
         if name in (CIRCUIT, MAXIMAL):
             for row in entry["calls"][:len(PLANS[name])]:
                 row["prices"] = True

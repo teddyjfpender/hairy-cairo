@@ -563,6 +563,18 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
   else
     unless (observed.ops.filter Metered.Op.edge).isEmpty do throw "missing child witness"
   unless MeteredABI.accepts p.table request e observed witness do throw "typed metered frame rejected"
+  if (q.getObjVal? "require_minimal_proof").toOption == some (.bool true) then
+    unless MeteredABI.minimalTarget request e do throw "minimal theorem target differs"
+    let proved := MeteredABI.expected request
+    let canonical := MeteredABI.constructed request
+    unless MeteredABI.accepts p.table request e proved canonical &&
+        Metered.check request e proved canonical && decide (observed = proved) do
+      throw "minimal execution differs from the proved witness"
+    let changed := {request with cls := {p.cls with code := p.cls.code.set! 0 (Felt.ofNat 0)}}
+    if MeteredABI.minimalTarget changed e ||
+        MeteredABI.minimalTarget request {e with offset := e.offset+1} ||
+        MeteredABI.minimalTarget {request with cls := {p.cls with entries := [e,e]}} e then
+      throw "minimal theorem accepted altered code or dispatch"
   if (q.getObjVal? "controls").toOption == some (.bool true) then
     let verify := Metered.frame request e
     let bad := {witness with fixture := {witness.fixture with successors := rows.pop}}

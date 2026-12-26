@@ -44,5 +44,5 @@
  "property": "empty.takes_no_arguments",
  "scope": "finite history",
  "source_covered": false,
- "vm_source_sha256": "483f5b34c1a8917ded41c73527ed3b380ad6b5b6126f6d4f18a85160fc3f098b"
+ "vm_source_sha256": "edc8fd408c4014df6165ab828394491b099bb89cdd3aac3acbbee180b38b9cdc"
 }

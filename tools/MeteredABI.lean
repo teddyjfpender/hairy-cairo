@@ -1,4 +1,4 @@
-import CairoVM.Contracts.MeteredProgress
+import CairoVM.Contracts.MeteredMinimal
 import Lean.Data.Json
 
 /-! Checked class boundary on the Cairo VM Lean toolchain. The class
@@ -122,6 +122,52 @@ theorem silent {s : World} {caller owner : Nat} (ok : accepts table q e r w = tr
   have next := portable closed empty caller owner s valid
   exact Bool.and_eq_true_iff.mpr ⟨header,(Bool.and_eq_true_iff.mp next).2⟩
 
+
+
+/-- The compiler reader supplies the candidate image and dispatch. A label
+or class name is insufficient to instantiate the original minimal program. -/
+def minimalTarget (q : Request) (e : Entry) :=
+  decide (q.cls.code = Minimal.code ∧ q.cls.entries = [Minimal.entry] ∧
+    e = Minimal.entry ∧ q.kind = .external ∧ q.ctx.selector = Minimal.entry.selector) &&
+  q.cls.sites.isEmpty
+
+private theorem minimal_eq (target : minimalTarget q e) :
+    q = Minimal.request q.ctx.caller q.ctx.address q.before q.args q.budget ∧
+    e = Minimal.entry := by
+  simp only [minimalTarget,Bool.and_eq_true,decide_eq_true_eq,List.isEmpty_iff] at target
+  rcases q with ⟨⟨⟩,⟨code,entries,sites⟩,kind,⟨caller,owner,sel⟩,args,budget,pre⟩
+  change (code = Minimal.code ∧ entries = [Minimal.entry] ∧ e = Minimal.entry ∧
+    kind = .external ∧ sel = Minimal.entry.selector) ∧ sites = [] at target
+  rcases target with ⟨⟨image,dispatch,selected,externalKind,selector⟩,empty⟩
+  subst code entries e kind sel sites
+  exact ⟨rfl,rfl⟩
+
+def expected (q : Request) := Minimal.receipt q.gas q.before (decide (q.args.size ≠ 0))
+
+def constructed (q : Request) := Minimal.witness q (decide (q.args.size ≠ 0))
+
+/-- All paid, representable inputs for this exact wrapper. The invariant on
+world state ranges over *every* accepted frame. The result and step count
+are established for the constructed execution. -/
+theorem minimal_progress (target : minimalTarget q e)
+    (sig : validate table) (rows : q.cls.entries = table.map Prod.fst)
+    (valid : q.valid e) (paid : 10000 ≤ q.budget)
+    (gas : q.budget < 2^64) (len : q.args.size < 2^64) :
+    accepts table q e (expected q) (constructed q) ∧
+    check q e (expected q) (constructed q) ∧
+    (∀ r w, accepts table q e r w → r.ops = [] ∧ r.after = q.before) := by
+  obtain ⟨bound,rfl⟩ := minimal_eq target
+  have run : check q Minimal.entry (expected q) (constructed q) := by
+    rw [bound] at valid ⊢
+    exact Minimal.complete _ _ _ _ _ valid paid gas len rfl
+  refine ⟨Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr
+      ⟨sig,decide_eq_true rows⟩,(Bool.and_eq_true_iff.mp run).2⟩,run,?_⟩
+  intro r w ok
+  have pureCode : q.cls.sites = [] := List.isEmpty_iff.mp (Bool.and_eq_true_iff.mp target).2
+  obtain ⟨silent,same,_,_⟩ := pureFrame (Bool.and_eq_true_iff.mp ok).2 pureCode
+  exact ⟨silent,same⟩
+
+#print axioms minimal_progress
 
 namespace Controls
 private def selected : Entry := ⟨.external,3,0,[.pedersen,.rc]⟩
