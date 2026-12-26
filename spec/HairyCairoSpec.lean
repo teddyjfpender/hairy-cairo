@@ -235,6 +235,8 @@ import HairyCairoSpec.Improve.Alike
 import HairyCairoSpec.Same.Controls
 import HairyCairoSpec.Same.Funded
 import HairyCairoSpec.Same.GraphSound
+import HairyCairoSpec.Improve.Carry
+import HairyCairoSpec.Improve.CarryControls
 import HairyCairoSpec.Improve.Controls
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
