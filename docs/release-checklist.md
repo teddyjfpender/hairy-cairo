@@ -9,16 +9,16 @@ nothing. **Publishing, the tag and the decisions below are the work of a person.
 
 | Question | State |
 | --- | --- |
-| Has the owner approved [the assumptions](assumptions.md)? | **Open for this version.** The owner approved the list of v0.1.0. The list below has what is new since then. |
-| Has an independent expert reviewed them? | No. [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks this. The pages and the release notes must keep saying so. |
-| May we distribute the programs with GNU MP linked into them? | **Open. It needs legal review before a download is published.** See [the licences](#the-licences). |
+| Has the owner approved [the assumptions](assumptions.md)? | Yes, for v0.2.0, on 26 December 2026. The list below has what is new since v0.1.0. |
+| Has an independent expert reviewed them? | No. [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks this, and [issue 111](https://github.com/teddyjfpender/hairy-cairo/issues/111) the weakest one: the builtins across the calls of a contract. The pages and the release notes must keep saying so. |
+| May we distribute the programs with GNU MP linked into them? | The owner decided on 26 December 2026 to do so. **No lawyer has reviewed it.** See [the licences](#the-licences). |
 | Which version? | v0.2.0. All packages still say `0.0.0`, as in v0.1.0, and `hc version` prints the commit. The text is also in `producer` fields of compiled files, so a new number would change recorded digests in tests. |
 | Sign the programs? | Open. They have no signature of an Apple developer account and are not notarized. So macOS can block a copy that the Finder has unpacked. Signing needs an account and its keys. |
 | Sign the archive? | Open. The digest next to a download does not show who made it. A signature or a build attestation would. |
 
 ### Assumptions that are new since v0.1.0
 
-The owner has to approve each one, or the feature has to go. The second one holds for every report. The others hold only
+The owner approved these on 26 December 2026. That is not an expert review. The second one holds for every report. The others hold only
 for the use in the last column.
 
 | Assumption | Used by |
@@ -51,20 +51,19 @@ These are facts and not legal advice.
   `unescaper` lets us choose between MIT and GPL 3.
 * The archive has a copy of the Cairo core library, under the Apache License 2.0.
 
-Questions for the review: Is this enough for GNU MP, or do we have to add its source code, object files or a shared library? Are
+Questions for a legal review: Is this enough for GNU MP, or do we have to add its source code, object files or a shared library? Are
 the notices for the other parts complete? [THIRD_PARTY.md](../THIRD_PARTY.md#included-in-the-download) says what users are told today. If
 the answer changes what is in the archive, build and test it again.
 
-**The licence question is still open, so v0.2.0 is prepared as source code only, like v0.1.0.** The pages say that there is no
-download. Everything below about an archive is for a later version.
+The release also gets the source code of both versions of GNU MP, as published by that project.
 
 ## Build
 
 1. Choose the commit. Its complete `make check` must have ended with exit code 0. Keep the log, with the
    commit in its first line.
-2. Move the entries of [CHANGELOG.md](../CHANGELOG.md) from *Unreleased* to the version. For v0.2.0 this is done. The `README.md`
-   of the archive takes its title from the first heading.
-3. Finish [the release notes](release-notes.md).
+2. [CHANGELOG.md](../CHANGELOG.md) must have the version as its first heading, because the `README.md` of the archive takes its
+   title from there. For v0.2.0 this is done. Add what was merged later.
+3. Review [the release notes](release-notes.md). The commit and the digest stay open until the archive exists.
 4. In a clean checkout of the commit, on a Mac with Apple silicon, run `make dist`. It must end with exit code 0.
 5. Write down the three lines that it prints: commit, size and SHA-256.
 
@@ -85,16 +84,18 @@ download. Everything below about an archive is for a later version.
    same version of macOS.
 2. Linux: `tools/dist_linux.sh` should build and test an archive in containers. **Nobody has run it.** Do not
    publish a Linux archive before it has passed, and before somebody has tried the archive on a real system.
-3. Update the pages that say there is no download: [README](../README.md), [Download](guide/download.md),
-   [Install](guide/install.md) and [CI](guide/ci.md). In `tools/test_docs.py`, the reason `it needs a published release` can stay,
-   because the addresses only work after publishing.
-4. If step 3 made a new commit, build the archive again from it, because its `README.md` links to the commit.
+3. [README](../README.md), [Download](guide/download.md), [Install](guide/install.md) and [CI](guide/ci.md) already speak of
+   a published download. Their addresses only work after publishing, so do it soon after these pages are on `main`.
+4. When the owner has approved the new assumptions, write it in the first lines of [Assumptions](assumptions.md), with the date.
+   For v0.2.0 this is done.
+5. If step 4 or a review made a new commit, build the archive again from it, because its `README.md` links to the commit.
 
 ## Publish
 
 1. Tag the commit from which the archive was built, and push the tag.
 2. Create the release from the tag, first as a draft. Attach `hairy-cairo-macos-arm64.tar.gz` and
    `hairy-cairo-macos-arm64.tar.gz.sha256` with exactly these names, because the download page uses them.
+   Attach `gmp-6.2.1.tar.xz` and `gmp-6.3.0.tar.xz` too.
 3. Put the SHA-256 and the commit into the release notes. Their links are relative to `docs/`, so in the text of the release they
    need full addresses with the tag. This prints the notes with such links. Leave out the lines above the first title, and
    open each link after step 1:

@@ -45,4 +45,6 @@ Its directory `LICENSES/` has these texts. Those marked with * are written by `m
 GNU MP is linked statically. The source code of the programs is in this repository, at the commit in `manifest.json`.
 [The installation page](docs/guide/install.md) says how to build them, also with toolchains that have another version of
 GNU MP.
-The source code of GNU MP is at [gmplib.org](https://gmplib.org/download/gmp/).
+The source code of GNU MP is at [gmplib.org](https://gmplib.org/download/gmp/), and [each release](https://github.com/teddyjfpender/hairy-cairo/releases)
+with a download also has both versions. GHC builds its copy of 6.2.1 with
+[a small patch](https://github.com/ghc/ghc/tree/ghc-9.6.6-release/libraries/ghc-bignum/gmp).

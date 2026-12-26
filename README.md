@@ -6,7 +6,7 @@ It supports Cairo 2.22.0. It is experimental, nobody has audited it, and no resu
 
 ## Start
 
-There is no [download](docs/guide/download.md) yet, so build the tools from source. From the root of this repository, run
+On a Mac with Apple silicon, [download](docs/guide/download.md#get-it) the programs. Or build them from source, here in the root:
 
 <!-- not run: tools/test_install.py tests this command -->
 ```sh
@@ -31,7 +31,7 @@ fn main() -> felt252 {
 }
 ```
 
-Then check it. The output below is real, with lines left out where you see `...`:
+Then check it. After the download, leave out the first line. The output below is real, with lines left out where you see `...`:
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
