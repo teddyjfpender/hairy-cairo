@@ -12,7 +12,10 @@ use std::{
 };
 
 mod host;
+mod registry;
 mod scenario;
+use cairo_vm::vm::runners::cairo_runner::ExecutionResources;
+use registry::{Registry, Transaction};
 use scenario::Request;
 
 fn selector(s: &str) -> Felt {
@@ -132,10 +135,23 @@ impl Image {
     }
 }
 
+struct Outcome {
+    report: Value,
+    values: Vec<Felt>,
+    gas_left: usize,
+    failed: bool,
+    resources: ExecutionResources,
+}
+
+struct Entry {
+    index: usize,
+    external: bool,
+}
+
 struct Contract {
     builder: RunnableBuilder,
     runner: SierraCasmRunner,
-    by_selector: BTreeMap<Felt, usize>,
+    by_selector: BTreeMap<Felt, Entry>,
     words: usize,
 }
 
@@ -173,7 +189,16 @@ impl Contract {
                 let pc = f.entry_point.0;
                 let cost = *costs.get(&pc).context("missing fixed gas charge")?;
                 ensure!(
-                    cost >= 0 && by_selector.insert(key, index).is_none(),
+                    cost >= 0
+                        && by_selector
+                            .insert(
+                                key,
+                                Entry {
+                                    index,
+                                    external: kind == "EXTERNAL"
+                                }
+                            )
+                            .is_none(),
                     "invalid or duplicate entry"
                 );
                 entries.insert(pc);
@@ -223,13 +248,25 @@ impl Contract {
         step: &Request,
         prior: &mut StarknetState,
         image: Option<&Image>,
-    ) -> Result<Value> {
+        transaction: &Transaction<'_>,
+        depth: usize,
+    ) -> Result<Outcome> {
         let name = &step.name;
-        let (&active, &index) = self
+        let (&active, entry) = self
             .by_selector
-            .get_key_value(&selector(name))
-            .with_context(|| format!("no entry {name}"))?;
-        let f = &self.builder.sierra_program().funcs[index];
+            .get_key_value(&step.selector)
+            .with_context(|| {
+                format!(
+                    "no entry {name} at address {} selector {}",
+                    step.address, step.selector
+                )
+            })?;
+        ensure!(
+            depth == 0 || entry.external,
+            "CallContract requires an external entry at {} selector {active}",
+            step.address
+        );
+        let f = &self.builder.sierra_program().funcs[entry.index];
         let args = vec![Arg::Array(
             step.calldata.iter().copied().map(Arg::Value).collect(),
         )];
@@ -244,6 +281,8 @@ impl Contract {
         let mut hp = host::Trace {
             inner: hp,
             request: step,
+            transaction,
+            depth,
             active,
             effects: vec![],
         };
@@ -321,11 +360,19 @@ impl Contract {
             *prior = hp.inner.starknet_state;
         }
         let effects = Value::Array(hp.effects);
-        let mut result = json!({"name":name,"statement":f.entry_point.0,"status":status,
+        let mut result = json!({"statement":f.entry_point.0,"status":status,
             "values":values.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            "gas_consumed":consumed,"gas_counter":left,"builtins":builtins,"syscalls":syscalls,
-            "effects_keccak":digest(&effects)?,"steps":used.n_steps,"memory_holes":used.n_memory_holes});
-        if step.profile && image.is_none() {
+            "gas_consumed":consumed,"gas_counter":left,"syscalls":syscalls,
+            "effects_keccak":digest(&effects)?});
+        // The top-level resource totals include the whole call tree. Keep
+        // prices out of the ordered effects so a different layout can match.
+        if depth == 0 {
+            result["name"] = json!(name);
+            result["builtins"] = json!(builtins);
+            result["steps"] = json!(used.n_steps);
+            result["memory_holes"] = json!(used.n_memory_holes);
+        }
+        if step.profile && !transaction.candidate {
             let mut counts: BTreeMap<usize, usize> = BTreeMap::new();
             for item in &run.relocated_trace[start..stop] {
                 let pc = item
@@ -346,7 +393,13 @@ impl Contract {
         }
         result["effects"] = effects;
         result["execution_context"] = step.execution_context(active);
-        Ok(result)
+        Ok(Outcome {
+            report: result,
+            values,
+            gas_left: left,
+            failed: status == "panic",
+            resources: used,
+        })
     }
 }
 
@@ -361,21 +414,20 @@ pub(super) fn run(
     compact_products: bool,
     separate: bool,
 ) -> Result<()> {
-    let program = load(&path)?;
-    let c = Contract::new(
-        program,
-        &read(&class)?,
-        &read(&stock)?,
-        serde_json::from_slice(&std::fs::read(costs)?)?,
+    let fixture = read(&scenario)?;
+    let contracts = Registry::load(
+        &path,
+        &class,
+        &stock,
+        &costs,
+        casm.as_deref(),
+        &scenario,
+        &fixture,
     )?;
-    let image = casm
-        .map(|p| Image::parse(read(&p)?, &c.builder))
-        .transpose()?;
     let mut base = StarknetState::default();
     let mut other = StarknetState::default();
     let mut rows = vec![];
     let mut candidates = vec![];
-    let fixture = read(&scenario)?;
     for (index, step) in fixture["calls"]
         .as_array()
         .context("missing calls")?
@@ -384,7 +436,13 @@ pub(super) fn run(
     {
         let label = || format!("call {index} {}", step["name"]);
         let request = Request::parse(step, index).with_context(label)?;
-        let mut old = c.call(&request, &mut base, None).with_context(label)?;
+        ensure!(
+            contracts.report.is_none() || step.get("address").is_some(),
+            "calls[{index}].address required by registry"
+        );
+        let mut old = contracts
+            .execute(&request, &mut base, false)
+            .with_context(label)?;
         let profile = old
             .as_object_mut()
             .context("invalid result")?
@@ -392,9 +450,9 @@ pub(super) fn run(
         let visits = old
             .as_object_mut()
             .and_then(|o| o.remove("statement_visits"));
-        if let Some(img) = &image {
-            let mut new = c
-                .call(&request, &mut other, Some(img))
+        if contracts.image.is_some() {
+            let mut new = contracts
+                .execute(&request, &mut other, true)
                 .with_context(label)?;
             if separate {
                 if fixture["include_effects"] != true {
@@ -454,8 +512,10 @@ pub(super) fn run(
         rows.push(old);
     }
     ensure!(!rows.is_empty(), "no calls");
-    let mut report =
-        json!({"stock_words":c.words,"candidate_words":image.map(|i|i.words),"calls":rows});
+    let mut report = json!({"stock_words":contracts.root.words,"candidate_words":contracts.image.map(|i|i.words),"calls":rows});
+    if let Some(bindings) = contracts.report {
+        report["registry"] = bindings;
+    }
     if separate {
         report["candidate_calls"] = json!(candidates);
     }

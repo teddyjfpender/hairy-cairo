@@ -1,6 +1,7 @@
 //! The upstream testing host owns state. Setup runs in a separate VM before
 //! measurement. On the measured path record the actual syscall requests.
 use super::*;
+mod nested;
 use cairo_lang_casm::hints::StarknetHint;
 use cairo_lang_casm::operand::Register;
 use cairo_lang_runner::CairoHintProcessor;
@@ -128,6 +129,8 @@ pub(super) fn prepare(p: &mut CairoHintProcessor<'_>, step: &Request) -> Result<
 
 pub(super) struct Trace<'a, 'call> {
     pub request: &'call Request,
+    pub transaction: &'call Transaction<'call>,
+    pub depth: usize,
     pub active: Felt,
     pub inner: CairoHintProcessor<'a>,
     pub effects: Vec<Value>,
@@ -203,16 +206,10 @@ impl HintProcessorLogic for Trace<'_, '_> {
             }
             _ => None,
         };
-        let next_segment = vm.segments.num_segments();
-        self.inner.execute_hint(vm, scopes, data)?;
         if let Some(p) = syscall {
             let raw = vm.get_integer(p)?.to_bytes_be();
             let name = String::from_utf8_lossy(&raw);
             let name = name.trim_start_matches('\0');
-            let integer = |i: usize| -> Result<String, HintError> {
-                Ok(vm.get_integer((p + i)?)?.to_string())
-            };
-            let gas = integer(1)?;
             // In the failure arm Cairo returns a span of revert data. In
             // particular StorageRead no longer has a felt at response[2].
             let tag = match name {
@@ -220,12 +217,23 @@ impl HintProcessorLogic for Trace<'_, '_> {
                 "StorageWrite" | "SendMessageToL1" => 6,
                 "EmitEvent" => 7,
                 "GetExecutionInfo" => 3,
+                "CallContract" => {
+                    return self.call_contract(vm, p).map_err(|err| {
+                        HintError::CustomHint(format!("CallContract: {err:#}").into_boxed_str())
+                    });
+                }
                 _ => {
                     return Err(HintError::CustomHint(
                         format!("unrecorded syscall {name}").into_boxed_str(),
                     ));
                 }
             };
+            let next_segment = vm.segments.num_segments();
+            self.inner.execute_hint(vm, scopes, data)?;
+            let integer = |i: usize| -> Result<String, HintError> {
+                Ok(vm.get_integer((p + i)?)?.to_string())
+            };
+            let gas = integer(1)?;
             let failed = match integer(tag)?.as_str() {
                 "0" => false,
                 "1" => true,
@@ -285,6 +293,8 @@ impl HintProcessorLogic for Trace<'_, '_> {
                 self.bind_context(vm, p, next_segment)?;
             }
             self.effects.push(effect);
+        } else {
+            self.inner.execute_hint(vm, scopes, data)?;
         }
         Ok(())
     }

@@ -67,3 +67,4 @@ except to mark them superseded. What older ADRs say about Cairo 2.19.6 is histor
 | [0060](0060-operation-workbench.md) | An operation workbench | Accepted for experimental use |
 | [0061](0061-optimization-lab.md) | Rewrite rules as text | Accepted for experimental use |
 | [0062](0062-proved-equations.md) | Equations that a user can prove | Accepted for experimental use |
+| [0066](0066-bound-contract-calls.md) | Bind each local contract call to its own class | Proposed |

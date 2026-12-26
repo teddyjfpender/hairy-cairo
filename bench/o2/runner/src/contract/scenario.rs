@@ -47,6 +47,7 @@ fn cells(value: &Value, path: &str) -> Result<Vec<Felt>> {
 
 pub(super) struct Request {
     pub name: String,
+    pub selector: Felt,
     pub address: Felt,
     pub caller: Felt,
     pub timestamp: Felt,
@@ -63,6 +64,32 @@ pub(super) struct Request {
 }
 
 impl Request {
+    pub fn nested(
+        &self,
+        address: Felt,
+        selector: Felt,
+        calldata: Vec<Felt>,
+        budget: usize,
+    ) -> Self {
+        Self {
+            name: selector.to_string(),
+            selector,
+            address,
+            caller: self.address,
+            block: self.block,
+            timestamp: self.timestamp,
+            transaction_hash: self.transaction_hash,
+            signature: self.signature.clone(),
+            calldata,
+            seed: vec![],
+            budget,
+            expect: None,
+            status: None,
+            isolated: false,
+            profile: false,
+        }
+    }
+
     pub fn execution_context(&self, active: Felt) -> Value {
         json!({
             "format": "o2-execution-context/v1",
@@ -122,8 +149,10 @@ impl Request {
             !isolated || (status.is_none() && step.get("gas").is_some()),
             "isolated probes require an explicit budget and probe_status"
         );
+        let name = step["name"].as_str().context("missing name")?.to_owned();
         Ok(Self {
-            name: step["name"].as_str().context("missing name")?.to_owned(),
+            selector: selector(&name),
+            name,
             address: field("address")?,
             caller: field("caller")?,
             block: field("block")?,
