@@ -55,8 +55,8 @@ pub(crate) struct Options {
     /// Another bytecode or entry point gives exit code 1. For a contract class only.
     #[arg(long, value_name = "FILE")]
     casm: Option<PathBuf>,
-    /// Select exactly one method for --require contract-entry. Use e.g. external:0x123.
-    #[arg(long, value_name = "KIND:0xSELECTOR", value_parser = adapters::entry_target)]
+    /// Select one method for --require contract-entry by kind and hex selector, e.g. external:0x123.
+    #[arg(long, value_name = "NAME", value_parser = adapters::entry_target)]
     entry: Option<String>,
     /// Print the full report as JSON.
     #[arg(long)]
