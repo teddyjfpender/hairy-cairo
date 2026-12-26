@@ -130,6 +130,7 @@ import HairyCairoSpec.Refine.MathStoreCursor
 import HairyCairoSpec.Refine.MathRedeposit
 import HairyCairoSpec.Refine.MathGasRead
 import HairyCairoSpec.Host.CallABI
+import HairyCairoSpec.Host.CallJournal
 import HairyCairoSpec.Host.Cells
 import HairyCairoSpec.Host.Contract
 import HairyCairoSpec.Host.Issuance

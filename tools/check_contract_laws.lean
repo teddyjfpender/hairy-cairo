@@ -1,6 +1,7 @@
 import HairyCairoSpec.Host.Contract
 import HairyCairoSpec.Host.Issuance
 import HairyCairoSpec.Host.CallABI
+import HairyCairoSpec.Host.CallJournal
 
 /-! Negative controls use the same specification and a different implementation.
 A compiler could faithfully preserve the behaviour of either program. -/
@@ -41,6 +42,26 @@ example : CallABI.decode words 1 0 (2,8) (2,9) = none := by decide
 example : CallABI.decode words 0 0 (2,7) (2,8) = none := by decide
 example : CallABI.decode words 0 0 (2,8) (2,8) = some ⟨false,[]⟩ := by decide
 
+-- The child writes and publishes before failing. Only a caught panic may resume.
+private def registry : V1.Registry := fun _ => some 1
+private def vault : V1.Frame := ⟨9,⟨10,1,1,[]⟩⟩
+private def token : V1.Target := ⟨11,1,2,[]⟩
+private def child (next : V1.Code) : V1.Code :=
+  .perform (.write 1 7) (.perform (.emit [2] [7]) next)
+private def caught := V1.Code.call token true (child (.revert [5]))
+  (.perform (.write 1 8) (.ret []))
+private def parentFails := V1.Code.call token false (child (.ret [])) (.revert [6])
+private def callback := V1.Code.call token false
+  (.call vault.target false (.perform (.write 1 9) (.ret [])) (.ret [])) (.ret [])
+
+example : (V1.run registry caught vault {} 100000).state.world = V1.World.write {} 10 1 8 := by decide
+example : (V1.run registry parentFails vault {} 100000).state.world = {} := by decide
+example : (V1.run registry callback vault {} 200000).state.world.read 10 1 = 9 := by decide
+example : ¬ Protects 10 1 10 callback := by
+  intro h
+  exact h.1.1.1 9 rfl rfl
+
+#print axioms untouched
 #print axioms Verified.compile
 #print axioms Verified.history
 #print axioms Verified.exists_history
@@ -48,4 +69,7 @@ example : CallABI.decode words 0 0 (2,8) (2,8) = some ⟨false,[]⟩ := by decid
 #print axioms verified
 #print axioms CallABI.decode_iff
 #print axioms CallABI.relocate
+#print axioms CallJournal.rollback
+#print axioms CallJournal.readback
+#print axioms CallJournal.reject_read
 end Controls

@@ -128,4 +128,76 @@ theorem atomic (d : Registry) (p : Dispatcher) : Verified localLaw (executable (
     subst r
     exact ⟨trivial, fun _ => ⟨run_budget .., rollback d (p s x.frame) x.frame s x.gas⟩⟩
 
+/-- No instruction in this finite call tree, including any callback, is
+authorised to write a selected storage cell. The owner changes at each call. -/
+def Protects (a k owner : Felt) : Code → Prop
+  | .ret _ | .revert _ => True
+  | .meter _ next => Protects a k owner next
+  | .perform op next =>
+    (∀ v, op = .write k v → owner ≠ a) ∧ Protects a k owner next
+  | .call target _ body next =>
+    Protects a k target.address body ∧ Protects a k owner next
+
+private theorem closed_read (r : Result) (f : Frame) (w : World) (a k : Felt)
+    (eq : r.state.world.read a k = w.read a k) :
+    (r.close f w).state.world.read a k = w.read a k := by
+  cases r with
+  | mk status state => cases status <;> first | rfl | exact eq
+
+private theorem execute_read (d : Registry) (p : Code) (f : Frame) (s : State)
+    (a k : Felt) (safe : Protects a k f.target.address p) :
+    (execute d p f s).state.world.read a k = s.world.read a k := by
+  induction p generalizing f s with
+  | ret | revert => rfl
+  | meter delta next ih =>
+    simp only [execute]
+    cases s.gas.adjust delta with
+    | none => rfl
+    | some m => exact ih f {s with gas := m} safe
+  | perform op next ih =>
+    obtain ⟨outside,later⟩ := safe
+    simp only [execute]
+    cases s.gas.adjust (.burn op.price) with
+    | none => rfl
+    | some m =>
+      let obs := Record.effect f op (s.world.service f op).2 s.gas.available m.available
+      have same : (s.world.service f op).1.read a k = s.world.read a k := by
+        cases op with
+        | write j v =>
+          apply World.read_other
+          intro eq
+          have own := congrArg Prod.fst eq
+          have key : j = k := congrArg Prod.snd eq
+          subst j
+          exact outside v rfl own
+        | _ => rfl
+      exact (ih f ⟨(s.world.service f op).1,m,s.trace ++ [obs]⟩ later).trans same
+  | call target handle child next inside rest =>
+    obtain ⟨innerSafe,outerSafe⟩ := safe
+    simp only [execute]
+    split
+    · rfl
+    · cases s.gas.adjust (.burn callPrice) with
+      | none => rfl
+      | some m =>
+        let inner : Frame := ⟨f.target.address,target⟩
+        let paid := {s with gas := m}.enter inner
+        let body := execute d child inner paid
+        have first := closed_read body inner s.world a k (inside inner paid innerSafe)
+        dsimp only
+        split
+        · exact (rest f (body.close inner s.world).state outerSafe).trans first
+        · exact first
+
+/-- Frame rule for every cell outside the write set of the entire call
+tree. Holds on success, caught failure, propagated failure and exhaustion. -/
+theorem untouched (d : Registry) (p : Code) (f : Frame) (w : World) (g : Nat)
+    (a k : Felt) (safe : Protects a k f.target.address p) :
+    (run d p f w g).state.world.read a k = w.read a k := by
+  unfold run
+  split
+  · rfl
+  · let start := ({world := w, gas := ⟨g,0,0⟩} : State).enter f
+    exact closed_read _ _ _ _ _ (execute_read d p f start a k safe)
+
 end HairyCairoSpec.Host.Contract
