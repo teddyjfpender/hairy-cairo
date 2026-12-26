@@ -255,11 +255,16 @@ def allowance_cases(args, work):
         yield name, calls, local, original, inputs, image
 
 
-def reference(args, calls, local, original, inputs, stock):
+def reference(args, calls, local, original, inputs, stock, *, empty_deployments=False):
     test = local.with_name("scenario.json")
     test.write_text(json.dumps({"include_effects": True, "calls": calls}))
+    flags = ["--empty-deployments"] if empty_deployments else []
     rust = decode(run(args.runner, "contract", inputs / "input.sierra.json", "--class", original,
-                      "--stock", stock, "--entry-costs", inputs / "input.entries.json", "--scenario", test))
+                      "--stock", stock, "--entry-costs", inputs / "input.entries.json", "--scenario", test, *flags))
+    if empty_deployments:
+        require(rust.get("empty_deployments") is True and "registry" not in rust, "wrong deployment map")
+    else:
+        require("empty_deployments" not in rust, "unexpected empty deployment assumption")
     return rust["calls"]
 
 

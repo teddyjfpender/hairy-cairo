@@ -65,6 +65,23 @@ toolchain and Lake metadata. The comparison never grants a certification claim.
 `make conform` runs the coverage gate by default. Setting `HC_CAIRO_VM_LEAN`
 also runs the differential suite.
 
+### Exercise late counter failures
+
+The differential suite runs a second 19-call history on the original
+counter. The driver selects `--empty-deployments` for the Rust runner and
+`"empty_deployments": true` once at the root of the Lean plan. Every request
+in that history carries this assumption. A paired call with a live peer
+cannot use it. Without the option an unbound child is an error.
+
+The constructor sets the value to 7 and the owner to 42. A decrease by
+one meets a missing target with 0, 60,999, 61,000 or more gas at the call.
+The suite checks the charge, exact failure words, absent child and fresh
+readback. An increase by one reaches the event with 0 or 999 gas after a
+tentative write of 8. Each failing call leaves 7 visible. At 1,000 gas the
+event succeeds and the next read sees 8. These extra probes exercise
+specific VM traces outside the selector counts. They make no assertion
+about an actual deployment or other inputs.
+
 ## Try another class
 
 Use the [minimal case](../guide/examples/minimal-case.json) with the original
