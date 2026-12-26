@@ -13,6 +13,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import allowance_scenario  # noqa: E402
 from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_class_binding import REPO, Rejected, abi_selectors, decode, fixture_root, require, run, same  # noqa: E402
 from contract_coverage import COUNTS, PAIRS, pair, table  # noqa: E402
@@ -76,6 +77,7 @@ def plan(casm, selectors, calls):
             name = selectors[kind, entry["selector"]]
             require(name not in methods, "duplicate entry")
             methods[name] = {k: entry[k] for k in ("offset", "builtins")}
+            methods[name]["selector"] = str(int(entry["selector"], 16))
     require({q["name"] for q in calls} == methods.keys(), "missing entry in VM plan")
     return {"words": [str(int(w, 16)) for w in casm["bytecode"]], "hints": hints,
             "calls": [dict(row, controls=i == 0, **methods[row["name"]]) for i, row in enumerate(calls)]}
@@ -85,11 +87,12 @@ def text_word(text):
     return str(int.from_bytes(text.encode("ascii"), "big"))
 
 
-def compare(calls, reference, replay):
+def compare(calls, reference, replay, *, fixture_rules=True):
     require(len(calls) == len(reference) == len(replay), "incomplete VM results")
     for i, (q, rust, vm) in enumerate(zip(calls, reference, replay, strict=True)):
         where = f"{q['name']} call {i}"
-        require(vm["status"] == q.get("status", "success"), f"{where} outcome")
+        if not q.get("probe_status"):
+            require(vm["status"] == q.get("status", "success"), f"{where} outcome")
         if "expect" in q:
             require(vm["values"] == q["expect"], f"{where} return contents")
         for key in ("status", "values", "gas_counter", "effects"):
@@ -97,6 +100,8 @@ def compare(calls, reference, replay):
         require(rust["gas_consumed"] + vm["gas_counter"] == q["gas"], f"{where} gas accounting")
         require(rust["name"] == q["name"] and vm["steps"] == rust["steps"], f"{where} dispatch or steps")
         same(vm["range_check"], rust["builtins"].get("range_check_builtin", 0), f"{where} range checks")
+        if not fixture_rules:
+            continue
         if q.get("status") == "panic" and q["name"] == "increase_counter":
             reason = ("Out of gas" if q["gas"] == 10000 else
                       "u128_add Overflow" if q["calldata"] == [str(2**128-1)] else
@@ -140,6 +145,27 @@ def cases(args, root, work):
         local.write_text(json.dumps(plan(code, selectors, calls)))
         yield name, calls, local, original, inputs, stock
     require((len(pins), count) == COUNTS, "changed VM denominator")
+
+
+def allowance_cases(args, work):
+    for name, directory, original, image in allowance_scenario.sources(work):
+        source, code = decode(original.read_bytes()), decode(image.read_bytes())
+        require(table(source).keys() == table(code).keys(), "mismatched Scarb dispatch")
+        methods = abi_selectors(args.oracle, directory, source["abi"])
+        calls = allowance_scenario.scenario(request)
+        entry = plan(code, methods, calls)
+        layout = allowance_scenario.layout(args.oracle, directory)
+        for call in entry["calls"]:
+            call["controls"] = True
+            if call["name"] == "transfer_from":
+                call["spending"] = layout
+        local = directory / "plan.json"
+        local.write_text(json.dumps(entry))
+        inputs, stock = directory / "decoded", directory / "stock.json"
+        run(args.oracle, "class-inputs", original, "-o", inputs)
+        run(args.oracle, "class-casm", original, "-o", stock)
+        same(code, decode(stock.read_bytes()), "Scarb supplied a different compiled class")
+        yield name, calls, local, original, inputs, image
 
 
 def reference(args, calls, local, original, inputs, stock):
@@ -187,11 +213,19 @@ def evidence(jobs, lines, get_rust):
 
 def exercise(args, root, work, lean, env):
     jobs = list(cases(args, root, work))
-    paths = [j[2] for j in jobs]
+    apps = list(allowance_cases(args, work))
+    paths = [j[2] for j in apps + jobs]
     replay = subprocess.run([lean, "-DwarningAsError=true", "-DautoImplicit=false", "--run", BRIDGE, *paths],
                             env=env, text=True, stdout=subprocess.PIPE, timeout=1800)
     require(replay.returncode == 0, replay.stdout[-2000:])
-    record = evidence(jobs, replay.stdout.splitlines(), lambda *job: reference(args, *job))
+    lines = replay.stdout.splitlines()
+
+    def rust(*job):
+        return reference(args, *job)
+
+    results = allowance_scenario.record(apps, lines[:len(apps)], rust, compare, VM_PIN)
+    record = evidence(jobs, lines[len(apps):], rust)
+    allowance_scenario.verify(results, args.write)
     if args.write:
         RECORD.write_text(json.dumps(record, sort_keys=True, indent=1) + "\n")
     else:
@@ -199,7 +233,7 @@ def exercise(args, root, work, lean, env):
 
 
 def build_abi(lean, env, work):
-    for module in ("CallABI", "CallJournal"):
+    for module in ("CallABI", "CallJournal", "Spending"):
         src = Path(f"HairyCairoSpec/Host/{module}.lean")
         target = work / src.with_suffix(".olean")
         target.parent.mkdir(parents=True, exist_ok=True)

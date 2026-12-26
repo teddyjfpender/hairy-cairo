@@ -2,7 +2,7 @@ import CairoVM.Execution.Deduction
 import CairoVM.Trace.Soundness
 import CairoVM.Builtins.RangeCheck
 import Lean.Data.Json
-import HairyCairoSpec.Host.CallJournal
+import HairyCairoSpec.Host.Spending
 
 /-! Differential execution for original metered classes. Only this tool imports
 the independent VM. Hints propose cells. Check the completed immutable trace,
@@ -72,7 +72,16 @@ private def arg (m : Store) (r : Registers) (j : Json) : Check Nat := do
 
 private def ascii (s : String) : Nat := s.toList.foldl (fun n c => n*256 + c.toNat) 0
 
+structure Context where
+  caller : Nat
+  address : Nat
+  selector : Nat
+
+private def contextCells (ctx : Context) (seg : Int) : Array Trace.Binding :=
+  block seg 2 #[val ctx.caller,val ctx.address,val ctx.selector]
+
 structure Host where
+  context : Context
   mem : Store
   storage : Cells
   cursor : Nat := 0
@@ -90,6 +99,15 @@ private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
   let mut out := #[]
   let mut row := #[]
   let mut start := 0
+  if tag == ascii "GetExecutionInfo" then
+    unless gas ≥ 1000 do throw "execution info gas"
+    -- Only the call context is supported. A request for the block or
+    -- transaction pointers must encounter an unassigned cell.
+    let writes := block 3 (s.cursor+2) #[val (gas-1000),val 0,ptr s.fresh 0]
+    let m ← load s.mem (writes ++ contextCells s.context s.fresh)
+    let effect := (["GetExecutionInfo",toString gas,toString (gas-1000),"0"] : List String)
+    return {s with mem := m, fresh := s.fresh+1, cursor := s.cursor+5,
+                   effects := s.effects.push (toJson effect)}
   if tag == ascii "StorageRead" || tag == ascii "StorageWrite" then
     unless (← atCell 2) == 0 && gas ≥ 5000 do throw "storage domain or syscall gas"
     let key ← atCell 3
@@ -144,7 +162,7 @@ private def hint (s : Host) (r : Registers) (j : Json) : Check Host := do
 
 /-- Decode the immutable syscall segment again without using the hint handler.
 The caller fixes the stop pointer. A partial final record is an error. -/
-def journal (m : Store) (stop : Nat) : Check (List CallJournal.Op) := do
+def journal (m : Store) (ctx : Context) (stop : Nat) : Check (List CallJournal.Op) := do
   let mut cursor := 0
   let mut ops := []
   for _ in [:stop] do
@@ -153,7 +171,15 @@ def journal (m : Store) (stop : Nat) : Check (List CallJournal.Op) := do
     let get := fun i => scalar m ⟨3,base+i⟩
     let kind ← get 0
     let gas ← get 1
-    if kind == ascii "EmitEvent" then
+    if kind == ascii "GetExecutionInfo" then
+      unless gas ≥ 1000 && (← get 2) == gas-1000 && (← get 3) == 0 do throw "info response"
+      let p ← pointer m ⟨3,cursor+4⟩
+      unless p.offset == 0 && p.segment ≥ 32 &&
+        (← scalar m ⟨p.segment,2⟩) == ctx.caller && (← scalar m ⟨p.segment,3⟩) == ctx.address &&
+        (← scalar m ⟨p.segment,4⟩) == ctx.selector do throw "caller context"
+      ops := CallJournal.Op.info gas ctx.caller ctx.address ctx.selector :: ops
+      cursor := cursor + 5
+    else if kind == ascii "EmitEvent" then
       unless gas ≥ 1000 && (← get 6) == gas-1000 && (← get 7) == 0 do throw "event response"
       let keys ← span m 3 (cursor+2)
       let data ← span m 3 (cursor+4)
@@ -176,6 +202,7 @@ def journal (m : Store) (stop : Nat) : Check (List CallJournal.Op) := do
 
 /-- The observable host transition of one frame. -/
 structure Frame where
+  context : Context
   before : CallJournal.World
   after : CallJournal.World
   ops : List CallJournal.Op
@@ -186,7 +213,7 @@ def effects (a : Frame) (base : Nat) (o : CallABI.Outcome) (m : Store) : Bool :=
   decide (a.remaining < feltModulus) &&
   m.read ⟨1,base+1⟩ == some (val a.remaining) &&
   m.read ⟨1,base+2⟩ == some (ptr 3 a.stop) &&
-  decide ((journal m a.stop).toOption = some a.ops) &&
+  decide ((journal m a.context a.stop).toOption = some a.ops) &&
   decide (CallJournal.close a.before a.ops o = some a.after)
 
 /-- Pin the tag, both pointers and every returned cell in the very store
@@ -199,28 +226,67 @@ def boundary (a : Frame) (base : Nat) (lo hi : Address) (k : Nat) (o : CallABI.O
   m.read ⟨1,base+5⟩ == some (.relocatable hi) &&
   decide (payload m k lo hi = some o)
 
+/-- The caller cannot pick a different part of the execution stack as the result. -/
+def check (c : Trace.Statement) (f : Trace.Fixture) (a : Frame) (base : Nat) (lo hi : Address)
+    (k : Nat) (o : CallABI.Outcome) : Bool :=
+  decide (c.final.ap = base + 6) && Trace.checkWith (boundary a base lo hi k o) c f
+
 /-- No honesty assumption on the hint outputs. The semantic host and the
 choice of public statement still require separate justification. -/
 theorem accepted {c : Trace.Statement} {f : Trace.Fixture} {lo hi : Address}
     {a : Frame} {base k : Nat} {o : CallABI.Outcome}
-    (ok : Trace.checkWith (boundary a base lo hi k o) c f = true) :
-    ∃ m, Trace.Accepted c f m ∧
+    (ok : check c f a base lo hi k o = true) :
+    c.final.ap = base + 6 ∧ ∃ m, Trace.Accepted c f m ∧
       m.read ⟨1,base+1⟩ = some (val a.remaining) ∧
       m.read ⟨1,base+2⟩ = some (ptr 3 a.stop) ∧
-      (journal m a.stop).toOption = some a.ops ∧
+      (journal m a.context a.stop).toOption = some a.ops ∧
       CallJournal.close a.before a.ops o = some a.after ∧
       m.read ⟨1,base+3⟩ = some (val (CallABI.tag o.panic)) ∧
       m.read ⟨1,base+4⟩ = some (.relocatable lo) ∧
       m.read ⟨1,base+5⟩ = some (.relocatable hi) ∧
       lo.segment = hi.segment ∧ lo.offset + o.words.length = hi.offset ∧
       CallABI.Contents (view m lo.segment) lo.offset o.words := by
-  obtain ⟨m,run,h⟩ := Trace.checkWith_sound ok
+  obtain ⟨pos,runOk⟩ := Bool.and_eq_true_iff.mp ok
+  refine ⟨of_decide_eq_true pos,?_⟩
+  obtain ⟨m,run,h⟩ := Trace.checkWith_sound runOk
   simp only [boundary,effects,Bool.and_eq_true,beq_iff_eq,decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨host,_⟩,tag⟩,first⟩,last⟩,contents⟩ := h
   obtain ⟨⟨⟨⟨_,gas⟩,sys⟩,record⟩,commit⟩ := host
   obtain ⟨same,size,_,kind,cells⟩ := CallABI.decode_iff.mp contents
   subst k
   exact ⟨m,run,gas,sys,record,commit,tag,first,last,same,size,cells⟩
+
+/-- A second decision, independent of successful compilation or trace checking.
+The caller supplies the layout and the transfer amount for this trace. -/
+def spend (l : Spending.Layout) (a : Frame) (amount : Nat) (o : CallABI.Outcome) : Bool :=
+  Spending.check l a.before a.after a.context.caller amount o
+
+/-- Any accepted witness that passes the spending monitor for a denied call
+contains the panic tag in its checked store and rolls back every effect. -/
+theorem denied {c : Trace.Statement} {f : Trace.Fixture} {lo hi : Address}
+    {a : Frame} {base k : Nat} {o : CallABI.Outcome} {l : Spending.Layout} {n : Nat}
+    (ok : check c f a base lo hi k o = true) (law : spend l a n o = true)
+    (bad : a.context.caller ≠ CallJournal.get a.before l.spender ∨ CallJournal.get a.before l.grant < n) :
+    a.after = a.before ∧ o.panic = true ∧ ∃ m, Trace.Accepted c f m ∧
+      m.read ⟨1,base+3⟩ = some (val 1) ∧
+      (journal m a.context a.stop).toOption = some a.ops := by
+  obtain ⟨_,m,run,_,_,record,_,tag,_⟩ := accepted ok
+  obtain ⟨panic,rolled⟩ := Spending.denied law bad
+  rw [panic] at tag
+  exact ⟨rolled,panic,m,run,tag,record⟩
+
+private def monitor (q : Json) (args : Array Nat) (a : Frame) (o : CallABI.Outcome) :
+    Check (List (String × Json)) := do
+  if (q.getObjVal? "spending").isOk then
+    let slots ← (← q.getObjValAs? (List String) "spending").mapM decimal
+    let [p,r,g,s,e] := slots | throw "expected spending layout"
+    let [n] := args.toList | throw "expected transfer amount"
+    unless decide [p,r,g,s].Nodup do throw "aliasing storage keys"
+    let .info _ caller addr sel :: _ := a.ops | throw "missing call context"
+    unless caller == a.context.caller && addr == a.context.address && sel == a.context.selector do
+      throw "wrong call context"
+    return [("spending_ok",toJson (spend ⟨p,r,g,s,e⟩ a n o))]
+  return []
 
 private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : CallJournal.World)
     (q : Json) : Check (CallJournal.World × Json) := do
@@ -242,7 +308,12 @@ private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : Call
   let image := code.push (Felt.ofNat 0x208b7fff7fff7ffe)
   let m ← load Store.empty (block 0 0 (image.map Value.felt) ++ input)
   let initial : Registers := ⟨⟨0,entry⟩,names.size+6,names.size+6⟩
-  let mut s : Host := {mem := m, storage := prior.cells}
+  let caller ← q.getObjValAs? Nat "caller"
+  let address ← q.getObjValAs? Nat "address"
+  let selector ← decimal (← q.getObjValAs? String "selector")
+  unless address < 2^251 && caller < 2^251 && selector < 2^250 do throw "context outside profile"
+  let context := Context.mk caller address selector
+  let mut s : Host := {mem := m, storage := prior.cells, context := context}
   let mut r := initial
   let mut rows := #[]
   for _ in [:4096] do
@@ -279,11 +350,11 @@ private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : Call
   let cells := s.mem.bindings.toArray.map fun (a,v) => (⟨a,v⟩ : Trace.Binding)
   let witness : Trace.Fixture := ⟨statement.layout,#[⟨"range_check",by decide⟩],.base,
     statement.programBase,image,initial,rows,cells,input,output,.executed⟩
-  let ops ← journal s.mem s.cursor
+  let ops ← journal s.mem context s.cursor
   let some after := CallJournal.close prior ops outcome | throw "inconsistent read"
-  let frame : Frame := ⟨prior,after,ops,s.cursor,left⟩
+  let frame : Frame := ⟨context,prior,after,ops,s.cursor,left⟩
   unless after.cells == (if tag == 0 then s.storage else prior.cells) do throw "wrong storage"
-  unless Trace.checkWith (boundary frame base start stop tag outcome) statement witness do
+  unless check statement witness frame base start stop tag outcome do
     throw "Cairo VM Lean rejected trace, range check or payload"
   if (q.getObjVal? "controls").toOption == some (.bool true) then
     let bad := {witness with successors := rows.pop}
@@ -292,10 +363,14 @@ private def call (code : Array Felt) (hints : Array (Nat × Json)) (prior : Call
     if boundary frame base start stop tag wrong s.mem then throw "changed panic tag passed"
     if !ops.isEmpty && effects {frame with ops := ops.drop 1} base outcome s.mem then
       throw "dropped effect passed"
+    if ops.any (fun op => match op with | .info .. => true | _ => false) then
+      let changed := {context with caller := caller + 1}
+      if effects {frame with context := changed} base outcome s.mem then throw "changed caller passed"
     if effects {frame with remaining := left+1} base outcome s.mem then throw "changed gas passed"
-  return (after, Json.mkObj [("status",toJson (if tag == 0 then "success" else "panic")),
+  let app ← monitor q args frame outcome
+  return (after, Json.mkObj (app ++ [("status",toJson (if tag == 0 then "success" else "panic")),
     ("values",toJson data),("gas_counter",toJson left),("effects",toJson s.effects),
-    ("steps",toJson rows.size),("range_check",toJson rc.offset)])
+    ("steps",toJson rows.size),("range_check",toJson rc.offset)]))
 
 def run (j : Json) : Check Json := do
   let code ← (← j.getObjValAs? (Array String) "words").mapM decimal
