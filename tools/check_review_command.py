@@ -13,6 +13,8 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -108,7 +110,7 @@ PLANTED = {
          ("storage", "entry", "total", "removed", "compared")}),
     "a contract that is gone": (
         [(SOURCE[SOURCE.index("#[starknet::interface]\ntrait IOther"):], "")],
-        {("behaviour", "class", "", "no counterpart", "compared"), ("storage", "contract", "", "removed", "compared")}),
+        {("behaviour", "class", "", "removed", "compared"), ("storage", "contract", "", "removed", "compared")}),
 }
 
 
@@ -296,6 +298,20 @@ def choice(t: Test) -> None:
         require(report["result"] == "unknown", "an allowed unknown is still unknown")
         report = t.review(*pair, "--no-storage", code=FINE)
         require(report["left_out"] == ["storage", "gas"], report["left_out"])
+    # A class that is gone is a finding, also without the storage. A new one is not known.
+    one = t.scratch / "one-class"
+    one.mkdir()
+    shutil.copy(old_dir / "app_Vault.contract_class.json", one)
+    for options in ((), ("--allow-unknown",)):
+        report = t.review(old_dir, one, "--no-storage", *options, code=FINDING)
+        require([(line["contract"], line["result"], line["weight"]) for line in opened(report)] == [("app_Other", "removed", "finding")],
+                f"a class that is gone: {opened(report)}")
+    report = t.review(one, old_dir, "--no-storage", code=UNKNOWN)
+    require([line["result"] for line in opened(report)] == ["no counterpart"], f"a new class: {opened(report)}")
+    file = t.scratch / "gone.txt"
+    report = t.review(old_dir, one, "--no-storage", code=FINDING)
+    file.write_text(opened(report)[0]["accept_line"] + " # nobody uses it\n")
+    t.review(old_dir, one, "--no-storage", "--accept", file, code=FINE)
     # Classes from another place, for example from the network.
     report = t.review(t.old, new, "--classes", old_dir, t.build("choice-two", FEE) / "target/release", code=FINDING)
     require({line["part"] for line in opened(report)} == {"behaviour"}, "the wrong classes")
@@ -332,6 +348,22 @@ def gas(t: Test) -> None:
     other.write_text("{}")
     report = t.review(t.old, t.old, "--gas", other, new, "--allow-unknown", code=ERROR)
     require(states(report)["gas"] == "failed" and "is no report of" in report["page"], states(report))
+    # A test that is gone takes its limit with it.
+    trace = new / "snfoundry_trace/till_integrationtest_calls_large_fee.json"
+    listed = new / "snfoundry_trace/gas-report.txt"
+    kept = trace.read_bytes(), listed.read_text()
+    blocks = re.split(r"(?=^\[(?:PASS|FAIL)\])", kept[1], flags=re.M)
+    rest = [block for block in blocks if "::large_fee " not in block.splitlines()[0]]
+    require(len(rest) == len(blocks) - 1, "the test is not in the report of Foundry")
+    trace.unlink()
+    listed.write_text("".join(rest))
+    for pair, side in (((old, new), "old"), ((new, old), "new")):
+        report = t.review(t.old, t.old, "--gas", *pair, code=FINE)
+        said = f"only in the {side} version, so nothing compared the gas."
+        require(said in report["page"] and "large_fee" in report["page"], f"a test that is gone: {report['page'][:1500]}")
+    trace.write_bytes(kept[0])
+    listed.write_text(kept[1])
+    require("so nothing compared the gas" not in t.review(t.old, t.old, "--gas", old, new, code=FINE)["page"], "all tests are there")
     # Traces of another source.
     source = new / "src/lib.cairo"
     source.write_text(source.read_text() + "\nfn later() -> felt252 { 1 }\n")

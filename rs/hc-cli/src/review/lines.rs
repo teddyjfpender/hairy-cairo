@@ -2,7 +2,7 @@
 //! fact for each way in which the rest is known.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{Result, ensure};
@@ -148,11 +148,13 @@ fn behaviour(part: &Part, rows: &mut Rows) -> Result<()> {
         let mut lines = vec![];
         let points = if lonely { vec![class] } else { open().collect() };
         for point in points {
-            let result = text(&point["result"]);
+            // A class that is gone is an answer. Nobody knows anything about a new one.
+            let gone = class["result"] == "no counterpart" && class["only_in"] == "old";
+            let result = if gone { "removed" } else { text(&point["result"]) };
             let known = RESULTS.into_iter().find(|known| *known == result).unwrap_or("unknown");
             let basis = match known {
                 "different" => basis(text(&point["basis"])),
-                "no counterpart" => "compared",
+                "no counterpart" | "removed" => "compared",
                 _ => "unknown",
             };
             let (kind, title, about) = if lonely {
@@ -584,7 +586,22 @@ pub(super) fn notes(part: &Part) -> Vec<String> {
             .collect(),
         (State::Complete, "upgrade-check") => storage_report::notes(report),
         (State::Complete, "gas diff") => {
-            list(&report["warnings"]).map(|warning| text(warning).to_owned()).collect()
+            let mut out: Vec<String> =
+                list(&report["warnings"]).map(|warning| text(warning).to_owned()).collect();
+            // A test that fails has a line of its own.
+            for (key, side) in [("removed_calls", "old"), ("new_calls", "new")] {
+                let calls = list(&report[key]).filter(|call| call["test_failed"] != true);
+                let tests: Vec<&str> = calls.map(|call| text(&call["test"])).collect();
+                if !tests.is_empty() {
+                    let calls = plural(tests.len() as u64, "call is", "calls are");
+                    let tests = tests.into_iter().collect::<BTreeSet<_>>();
+                    let tests = tests.into_iter().collect::<Vec<_>>().join(", ");
+                    out.push(format!(
+                        "{calls} only in the {side} version, so nothing compared the gas. The tests: {tests}"
+                    ));
+                }
+            }
+            out
         }
         _ => vec![],
     }

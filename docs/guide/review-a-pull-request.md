@@ -82,6 +82,9 @@ measured" are not "4 good": a proof is about all inputs, and a measurement about
 
 A part that failed, had nothing to read or was left out stands on the page as `unknown`, with the reason.
 
+A contract that only the old version has is `removed`, which is a finding. One that only the new version has is
+`no counterpart`, which is `unknown`: nothing was compared.
+
 `review.md` is the page. It has the same lines as tables, and below them the full summary of each command. `review.json`
 has the reports of all commands. Give the first one to people and the second one to programs.
 
@@ -140,7 +143,8 @@ hc review old new --gas base.json new --max-increase 1%
 ```
 
 In place of `base.json` you can give the directory `old` with its traces. Without `--max-increase`, the page shows how many calls
-are dearer, and none is a finding.
+are dearer, and none is a finding. If a call is only in one version, for example because a test is gone, a note on the page says
+so. It is no finding, so read these notes.
 
 ## In CI
 
