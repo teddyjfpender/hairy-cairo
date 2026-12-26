@@ -35,7 +35,12 @@ MODULES = (
     "MeteredCounterUpdateFailure", "MeteredCounterUpdatePlan", "MeteredCounterUpdateWalk",
     "MeteredCounterUpdateLow", "MeteredCounterMiss", "MeteredCounterDecreaseInput",
     "MeteredCounterDecrease", "MeteredCounterDecreaseWalk", "MeteredCounterDecreasePlan",
-    "MeteredCounterDecreaseProgress",
+    "MeteredCounterDecreaseProgress", "MeteredCounterEmit", "MeteredCounterIncreaseOverflow",
+    "MeteredCounterIncreaseResult", "MeteredCounterIncreaseSum", "MeteredCounterIncreaseAbort",
+    "MeteredCounterIncreaseEvent", "MeteredCounterIncreaseSuccess", "MeteredCounterIncrease",
+    "MeteredCounterIncreasePlan", "MeteredCounterIncreaseWalk", "MeteredCounterIncreaseEventWalk",
+    "MeteredCounterIncreaseExit", "MeteredCounterIncreaseCPU", "MeteredCounterIncreaseJournal",
+    "MeteredCounterIncreaseHost", "MeteredCounterIncreaseProgress",
 )
 VALUES = (0, 7, 2**128 - 1)
 BUDGETS = (10000, 14479, 14480, 19479, 19480, GAS)
@@ -118,6 +123,26 @@ def decrease(args, work, original):
     return expected
 
 
+def increase(args, work, original):
+    expected = []
+    top = 2**128 - 1
+    for value, amount in ((7, 1), (0, top), (top, 0), (top, 1), (top, top)):
+        for gas in (10000, 38989, 38990, 43989, 43990, 48989, 48990, 49989, 49990, GAS):
+            commits = gas >= 49990 and value + amount <= top
+            calls = [request("constructor", [value, 42]),
+                     request("increase_counter", [amount], [] if commits else None, gas),
+                     request("get_counter", expected=[value + amount if commits else value])]
+            start, row, readback = reference(args, calls, work / "increase.json", original,
+                                             work / "decoded", work / "stock.json")
+            same(start["status"], "success", "increase fixture")
+            same(row["status"], "success" if commits else "panic", "increase status")
+            same(readback["status"], "success", "increase readback")
+            expected.append(dict(gas=gas, values=row["values"], left=row["gas_counter"], steps=row["steps"],
+                                 range=[row["builtins"]["range_check_builtin"]], effects=row["effects"],
+                                 panic=row["status"] == "panic", readback=readback["values"]))
+    return expected
+
+
 def client(lean, env, filename="MeteredCounterBudgetClient.lean"):
     cmd = [lean, "-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false"]
     result = subprocess.run(cmd + ["--run", filename], check=True, env=env,
@@ -143,6 +168,7 @@ def main():
         expected = observe(args, work, original, code)
         constructed = constructors(args, work, original)
         decreased = decrease(args, work, original)
+        increased = increase(args, work, original)
         lean, env = prepare(args.vm_root.resolve(), work, ROOTS, VM_PIN)
         for name in MODULES:
             subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false",
@@ -154,8 +180,9 @@ def main():
         same(client(lean, env, "MeteredCounterClient.lean"), successes, "funded adversarial controls")
         same(client(lean, env, "MeteredCounterConstructorClient.lean"), constructed, "constructor receipts")
         same(client(lean, env, "MeteredCounterDecreaseClient.lean"), decreased, "decrease receipts")
-    count = len(expected) + len(constructed) + len(decreased)
-    print(f"{NAME} exact getter, constructor and empty-registry decrease, {count} runner"
+        same(client(lean, env, "MeteredCounterIncreaseClient.lean"), increased, "increase receipts")
+    count = len(expected) + len(constructed) + len(decreased) + len(increased)
+    print(f"{NAME} exact typed entries (empty-registry decrease), {count} runner"
           " comparisons and negative controls passed")
 
 
