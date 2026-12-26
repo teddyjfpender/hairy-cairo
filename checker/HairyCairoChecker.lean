@@ -179,4 +179,5 @@ import HairyCairoChecker.SourceSierra.Gaps
 import HairyCairoChecker.Target.Words
 import HairyCairoChecker.Starknet.ClassControls
 import HairyCairoChecker.Starknet.OsControls
+import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.Report

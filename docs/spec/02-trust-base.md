@@ -746,7 +746,17 @@ contract `air.range_check` and its defaults do not change.
 - `segment_needs_range`: without O6 of the range checks, a hash of a contract can be wrong although every condition on the
   segment of the hash holds.
 - `block_chain`, `block_segments`, `block_rules`: one memory with two calls of an entry point with six builtins meets all
-  conditions together, so the structures are not empty. It is no recorded run of the OS.
+  conditions together, so the structures are not empty. It is no recorded run of the OS, and the calls are only registers at
+  both ends. No code runs.
+
+These examples do not show that the other premises of `Certified.sound_in_chain` (a certified class, a placement, a halted
+run, prices, replies) can hold together with the conditions. That is **tested, not proved**.
+[`chain.rs`](../../bench/host/runner/src/chain.rs) runs six calls of the contract `balances.cairo` in one run of the VM.
+Its calling program hands the pointers on and checks the advances and the first cell as O1 to O6 ask, but it
+is not the Starknet OS, and it uses no instance of the other builtins itself. `chain` and `inChain`
+([`Starknet/OsWitness.lean`](../../checker/HairyCairoChecker/Starknet/OsWitness.lean)) then compute a proof of **every** premise
+for each of the six calls in that one memory. `make test-contract-class` runs this
+([chapter 26](26-starknet-host.md#test)).
 
 #### What is left to review
 

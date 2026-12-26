@@ -5,6 +5,7 @@ use cairo_lang_casm::operand::{CellRef, Register, ResOperand};
 use cairo_lang_runner::casm_run::{StarknetHintProcessor, extract_relocatable};
 use cairo_lang_runner::{CairoHintProcessor, RunResultValue, StarknetExecutionResources};
 use cairo_lang_utils::bigint::BigIntAsHex;
+use cairo_lang_utils::unordered_hash_map::UnorderedHashMap;
 use cairo_vm::hint_processor::hint_processor_definition::{HintProcessorLogic, HintReference};
 use cairo_vm::serde::deserialize_program::ApTracking;
 use cairo_vm::types::exec_scope::ExecutionScopes;
@@ -252,9 +253,26 @@ pub fn direct(
 }
 
 /// Upstream's processor, with a record of the system calls of the first frame.
-struct Recorder<'a> {
+pub struct Recorder<'a> {
     inner: CairoHintProcessor<'a>,
-    events: Vec<Value>,
+    pub events: Vec<Value>,
+}
+
+impl Recorder<'_> {
+    pub fn into_state(self) -> StarknetState {
+        self.inner.starknet_state
+    }
+}
+
+/// A recorder for a program with these hints.
+pub fn recorder<'a>(
+    runner: &'a SierraCasmRunner,
+    mut state: StarknetState,
+    names: UnorderedHashMap<String, Hint>,
+) -> Recorder<'a> {
+    let mut inner = processor(runner, &mut state);
+    inner.string_to_hint = names;
+    Recorder { inner, events: vec![] }
 }
 
 impl HintProcessorLogic for Recorder<'_> {

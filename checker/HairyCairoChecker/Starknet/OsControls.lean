@@ -14,7 +14,9 @@ import HairyCairoChecker.Starknet.ClassControls
 * `block_chain`, `block_segments`: a chain of two calls of one function that meets **all** conditions, with six
   builtins at once. `block_rules` applies the theorems to it.
 
-The memories are small and made by hand. They are not recorded runs of the operating system. -/
+The memories are small and made by hand. They are not recorded runs of the operating system, and the calls in them are
+only registers at both ends: no code runs. So they say nothing about the other premises of `Certified.sound_in_chain`.
+`OsWitness` computes all of them together for real calls. -/
 
 namespace HairyCairoChecker.V1.Starknet.OsControls
 

@@ -77,7 +77,8 @@ has proved them for the OS that runs on Starknet, and no independent expert has 
 | O6 | The OS checks the size of the part of the contracts with a cell that is certainly checked | The checks could rest on themselves |
 
 The theorem also needs fewer than 2^64 calls in one run. For each condition there is an example in which only this one is
-false and a call gets a bad part. [The trust base](spec/02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer) has
+false and a call gets a bad part. A test also runs six calls of a small contract in one memory, where all conditions and all
+other premises hold together. A small program of ours makes these calls, not the OS of Starknet. [The trust base](spec/02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer) has
 the exact statements, the differences between the builtins and what is still open. One open point is an OS that runs inside a
 bootloader, where O1 needs more. We do not count the builtins for modular arithmetic (`air.add_mod` and `air.mul_mod`) as
 covered here. The claims about calls of a contract refuse circuits.

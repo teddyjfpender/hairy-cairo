@@ -222,3 +222,6 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_misaligned
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_needs_range
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.block_rules
+#print axioms HairyCairoChecker.V1.Starknet.InChain.sound
+#print axioms HairyCairoChecker.V1.Starknet.chain
+#print axioms HairyCairoChecker.V1.Starknet.inChain
