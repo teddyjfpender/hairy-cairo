@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
 from _stand_in import altered, require  # noqa: E402
+import _payment_fees as fees  # noqa: E402
 from _storage_safe import storage_safe  # noqa: E402
 from check_class_binding import fixture_root  # noqa: E402
 from fetch_scarb import executable as scarb_program  # noqa: E402
@@ -1110,6 +1111,7 @@ FIELD, ADD, TRANSFER = "field.cairo", "add.cairo", "send128.cairo"
 TEXTS = {FIELD: "fn main(x: felt252, y: felt252) -> felt252 {\n    if x == 0 { y * y } else { x - y }\n}\n",
          ADD: "use core::num::traits::OverflowingAdd;\n"
               "fn main(x: u32, y: u32) -> (u32, bool) { x.overflowing_add(y) }\n"}
+TEXTS.update(fees.TEXTS)
 TEXTS[TRANSFER] = """fn main(payer: u128, payee: u128, amount: u128) -> (u128, u128) {
     (payer - amount, payee + amount)
 }
@@ -1117,6 +1119,8 @@ TEXTS[TRANSFER] = """fn main(payer: u128, payee: u128, amount: u128) -> (u128, u
 # Programs with their flags, and the checks whose answers are changed. A program without a directory is one of TEXTS.
 FORGED = [
     ((TRANSFER, "--no-gas", "--require", "source-to-sierra-transfer"), ["source-sierra-transfer"]),
+    ((fees.SPLIT, "--no-gas", "--require", "source-to-sierra-split"), ["source-sierra-split"]),
+    ((fees.SURCHARGE, "--no-gas", "--require", "source-to-sierra-surcharge"), ["source-sierra-surcharge"]),
     ((FIELD,), ["sierra-casm-complete", "lir-sierra", "sierra-casm-semantic", "source-check-metered"]),
     ((LOOP,), ["sierra-casm-semantic", "source-names", "source-sierra", "source-casm"]),
     ((CORPUS / "felt_compare/program.cairo",), ["sierra-casm-safe"]),
@@ -1130,6 +1134,8 @@ GROUPS = {
     "refusals": refusals, "places": places, "projects": projects, "lying-projects": lying_projects,
     "own-library": own_library, "file-names": file_names, "usage": lambda t: usage(t, t.class_file), "files": files,
     "storage-safe": storage_safe, "capabilities": capabilities, "public-function": public_function, "transfer": transfer,
+    "fee-split": lambda t: fees.check_fee(t, "split"),
+    "fee-surcharge": lambda t: fees.check_fee(t, "surcharge"),
     "source-adapters": source_adapters, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "both-claims": both_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
     "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
@@ -1140,7 +1146,7 @@ GROUPS |= {f"forged-{name}": None for _, checks in FORGED for name in checks}
 AREAS = {
     "report": ["capabilities", "refusals", "places", "files", "usage", "overrides", "stored-files", "both-claims"],
     "input": ["refusals", "projects", "lying-projects", "own-library", "file-names", "odd-inputs", "usage"],
-    "source": ["transfer", "public-function", "source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
+    "source": ["transfer", "fee-split", "fee-surcharge", "public-function", "source-adapters", "stored-files", "both-claims", "file-names", "read-names", "pairing", "forged-source-*"],
     "backend": ["files", "no-answers", "mismatches", "forged-sierra-casm-*", "forged-lir-sierra"],
     "class": ["storage-safe", "usage", "overrides", "class-*"],
 }

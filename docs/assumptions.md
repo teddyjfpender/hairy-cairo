@@ -52,6 +52,11 @@ of memory in a Sierra run that omits such a write. It uses no CASM placement.
 theorem on the original parsed program, with the original IDs. No host
 renumbering or other Sierra artifact is an assumption.
 
+The [fee policies](certify.md#check-a-split-fee-or-a-surcharge) use the
+same recorded memory rule. Each proves the actual range-check stop as
+well. The source data alone does not identify the check that failed.
+Neither policy changes the ordinary Sierra relation or the CASM claim.
+
 The front end `hc-hs` does not have to be trusted for the file or for the names. `hc` reads the file itself and gives
 its bytes to the checker. A claim about the source is possible only if the program is this one file and the core
 library. `hc` finds the files of a program from its text, by the lines `mod NAME;`, and `hc-check` refuses a file that

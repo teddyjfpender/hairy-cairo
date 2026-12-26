@@ -300,6 +300,11 @@ checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Control
 # Public is the portable u128 transfer statement. Observation reads the
 # actual source and recorded Sierra results into that statement.
 checker/HairyCairoChecker/SourceSierra/Transfer Claim Code Controls Declarations Interface Observation Public Report Runs
+# Exact five-input fee policies. Review Public for the natural statements,
+# Interface for the source order, and Reading, Claim and Observation for
+# the recorded return and the implicit range-check stop. Code and Report
+# resolve the original declaration sites using the Transfer support above.
+checker/HairyCairoChecker/SourceSierra/Fees Checks Claim Code Controls Credits Handlers Interface Observation Public Reading Report Route Routes
 checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing Words
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator IntDerived IntFrames IntPaths SignedSplit
 # Trusted assumption (not a module), opt-in policy starknet_os.program_tail,

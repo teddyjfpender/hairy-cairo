@@ -262,6 +262,53 @@ status and data. It does not compare gas, heap addresses, steps or other
 machine state. It supplies no theorem about an unrecorded append and no
 refinement between different Lean environments.
 
+### 24.2.4 Fee policies
+
+The [two payments](../certify.md#check-a-split-fee-or-a-surcharge)
+take `x,y,z,a,b` in order, the three balances, the amount and the fee.
+Each fits in a `u128`. Let `L = 2^128`. Use the first applicable row.
+
+| Result | Split | Surcharge |
+| --- | --- | --- |
+| First check fails | `x < a`, debit | `a+b ≥ L`, credit |
+| Second check fails | `a < b`, debit | `x < a+b`, debit |
+| Third check fails | `y+(a-b) ≥ L`, credit | `y+a ≥ L`, credit |
+| Fourth check fails | `z+b ≥ L`, credit | `z+b ≥ L`, credit |
+| All pass | `x-a, y+(a-b), z+b` | `x-(a+b), y+a, z+b` |
+
+Debit denotes the one-word array for `u128_sub Overflow` and credit the
+one for `u128_add Overflow`. The result type and formulas in
+[Public](../../checker/HairyCairoChecker/SourceSierra/Fees/Public.lean)
+need only `Init`. The source sees the three balances or the full array.
+The recorded Sierra result includes a range-check pointer. Its value as
+a natural number is the input base plus the number of checks attempted.
+On success this number is four. The base can be any natural below
+`2^63`. A return at the second subtraction cannot stand in for a return
+at the first subtraction even though both panics have the same word.
+
+In `HairyCairoChecker.V1.SourceSierra.Fees` apply
+[`accept_public`](../../checker/HairyCairoChecker/SourceSierra/Fees/Observation.lean)
+to `accept k src j = .ok receipt`, `V1.Sierra.parse j = .ok p` and the base.
+The first conjunct describes the complete source observation. The
+second gives `CairoFee128.Meets k (SierraView p base)`. Use `.unique`
+for existence and uniqueness or `.balances` to prove conservation and
+bounds on all successful outputs. `Exact.readable` gives a reading for
+every recorded return. [Controls](../../checker/HairyCairoChecker/SourceSierra/Fees/Controls.lean)
+exhibit every path and exclude certification of both policies on the
+same program, even if the source bytes differ.
+
+[Interface](../../checker/HairyCairoChecker/SourceSierra/Fees/Interface.lean)
+checks the resolved source body. [Code](../../checker/HairyCairoChecker/SourceSierra/Fees/Code.lean)
+and [Report](../../checker/HairyCairoChecker/SourceSierra/Fees/Report.lean)
+resolve each typed operation against the original declarations.
+[Routes](../../checker/HairyCairoChecker/SourceSierra/Fees/Routes.lean)
+construct the returning runs, and [Route.call](../../checker/HairyCairoChecker/SourceSierra/Fees/Route.lean)
+shows the range-check stop is independent of the chosen allocation.
+[Claim](../../checker/HairyCairoChecker/SourceSierra/Fees/Claim.lean)
+uses source determinism and the ordinary checker to pin every recorded
+return to the same status and cells. No conclusion covers unrecorded
+appends, arbitrary nonreturning runs or CASM placement.
+
 ## 24.3 How the check works
 
 The checker executes the Sierra function and the source function side by side on symbolic arguments. A

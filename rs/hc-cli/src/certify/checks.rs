@@ -254,9 +254,7 @@ impl Session<'_> {
         let paired = names::check(self);
         let mut sources = self.sources(&backend);
         sources.push(adapters::source_sierra(self));
-        if self.required.contains(&Claim::SourceToSierraTransfer) {
-            sources.push(adapters::source_sierra_transfer(self));
-        }
+        sources.extend(adapters::payments(self));
         sources.push(adapters::source_casm(self));
         let bound: Vec<Check> =
             sources.into_iter().map(|row| names::bound(self.unit, &paired, row)).collect();

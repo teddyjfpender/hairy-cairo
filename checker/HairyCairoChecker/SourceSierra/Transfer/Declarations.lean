@@ -16,11 +16,11 @@ open Lean (Json)
 
 -- Labels do not determine the meaning of a declaration. When present, a
 -- label on a reference must agree with the corresponding declaration.
-private def labels (sierra : Json) : Except String Unit := do
+private def labels (sierra : Json) (nOps : Nat) : Except String Unit := do
   let tys ← getList sierra "type_declarations"
   let ops ← getList sierra "libfunc_declarations"
   let fns ← getList sierra "funcs"
-  unless tys.length == 11 && ops.length == 22 && fns.length == 4 do
+  unless tys.length == 11 && ops.length == nOps && fns.length == 4 do
     throw "OBL-SIERRA-FORMAT: expected the unmetered u128 transfer declaration counts"
   let declared := fun (rows : List Json) => rows.map (·.getObjValD "id")
   let known : List Json → Json → Except String Unit := fun rows ref => do
@@ -39,7 +39,7 @@ private def labels (sierra : Json) : Except String Unit := do
 
 /-- Scarb 2.22.0 can add three empty lists. Accept only those lists when
 the field is present. All ordinary Sierra wire checks still apply. -/
-def wire (sierra : Json) : Except String Unit := do
+def wireFor (sierra : Json) (nOps : Nat) : Except String Unit := do
   certFields sierra "Sierra" ["version","type_declarations","libfunc_declarations","statements","funcs"]
     ["debug_info"]
   unless (← sierra.getObjValAs? Nat "version") == 1 do throw "OBL-AUTO-VERSION: expected Sierra JSON v1"
@@ -49,7 +49,10 @@ def wire (sierra : Json) : Except String Unit := do
     for key in keys do
       unless (← getList info key).isEmpty do throw "OBL-SIERRA-FORMAT: nonempty Sierra debug_info"
   (LirSierra.typedShape sierra).mapError fun e => s!"OBL-SIERRA-FORMAT: {e}"
-  labels sierra
+  labels sierra nOps
+
+/-- The ordinary transfer has no jump operation. -/
+def wire (sierra : Json) : Except String Unit := wireFor sierra 22
 
 private inductive Parameter where
   | ty (index : Nat)
@@ -66,24 +69,42 @@ private def refers (p : V1.Sierra) (expected : Parameter) (arg : Json) : Bool :=
       (u.getObjValAs? (List Nat) "id").toOption == some (Keccak.userId name)
   | .val n => valueArg arg == some n
 
--- Entries are declaration positions, not the numeric IDs in the file.
-private def types : List (String × List Parameter) := [
-  ("u128", []), ("Struct", [.user "core::panics::Panic"]), ("Array", [.ty 5]),
-  ("Const", [.ty 5,.val debit.val]), ("Const", [.ty 5,.val credit.val]), ("felt252", []),
-  ("Struct", [.user "Tuple",.ty 1,.ty 2]), ("Struct", [.user "Tuple",.ty 0,.ty 0]),
-  ("Struct", [.user "Tuple",.ty 7]), ("Enum", [
-    .user "core::panics::PanicResult::<((core::integer::u128, core::integer::u128),)>",.ty 8,.ty 6]),
-  ("RangeCheck", [])]
+/-- The fixed declaration layout selected by a payment checker. -/
+structure Layout where
+  /-- A fee adds one output balance and a shared jump on failure. -/
+  fee : Bool
+  /-- The first operation determines the order of the error helpers. -/
+  addFirst : Bool
+  /-- Entry of the first panic helper. -/
+  helper : Nat
+  /-- Each statement's typed operation index, or no index at a return. -/
+  sites : List (Option Nat)
 
-private def operations : List (String × List Parameter) := [
-  ("dup", [.ty 0]), ("u128_overflowing_sub", []), ("branch_align", []),
-  ("u128_overflowing_add", []), ("struct_construct", [.ty 7]), ("struct_construct", [.ty 8]),
-  ("enum_init", [.ty 9,.val 0]), ("store_temp", [.ty 10]), ("store_temp", [.ty 9]),
-  ("drop", [.ty 0]), ("function_call", [.fn 1]), ("enum_init", [.ty 9,.val 1]),
-  ("function_call", [.fn 2]), ("const_as_immediate", [.ty 4]), ("store_temp", [.ty 5]),
-  ("function_call", [.fn 3]), ("const_as_immediate", [.ty 3]), ("array_new", [.ty 5]),
-  ("array_append", [.ty 5]), ("struct_construct", [.ty 1]), ("struct_construct", [.ty 6]),
-  ("store_temp", [.ty 6])]
+-- Entries are declaration positions, not the numeric IDs in the file.
+private def types (shape : Layout) : List (String × List Parameter) :=
+  let name := if shape.fee then
+    "core::panics::PanicResult::<((core::integer::u128, core::integer::u128, core::integer::u128),)>"
+    else "core::panics::PanicResult::<((core::integer::u128, core::integer::u128),)>"
+  let balances := List.replicate (if shape.fee then 3 else 2) (Parameter.ty 0)
+  let first := if shape.addFirst then credit else debit
+  let second := if shape.addFirst then debit else credit
+  [("u128", []), ("Struct", [.user "core::panics::Panic"]), ("Array", [.ty 5]),
+   ("Const", [.ty 5,.val first.val]), ("Const", [.ty 5,.val second.val]), ("felt252", []),
+   ("Struct", [.user "Tuple",.ty 1,.ty 2]), ("Struct", .user "Tuple" :: balances),
+   ("Struct", [.user "Tuple",.ty 7]), ("Enum", [.user name,.ty 8,.ty 6]),
+   ("RangeCheck", [])]
+
+private def operations (shape : Layout) : List (String × List Parameter) :=
+  let add := "u128_overflowing_add"
+  let sub := "u128_overflowing_sub"
+  [("dup", [.ty 0]), (if shape.addFirst then add else sub, []), ("branch_align", []),
+   (if shape.addFirst then sub else add, []), ("struct_construct", [.ty 7]),
+   ("struct_construct", [.ty 8]), ("enum_init", [.ty 9,.val 0]), ("store_temp", [.ty 10]),
+   ("store_temp", [.ty 9]), ("drop", [.ty 0])] ++ (if shape.fee then [("jump",[])] else []) ++
+  [("function_call", [.fn 1]), ("enum_init", [.ty 9,.val 1]), ("function_call", [.fn 2]),
+   ("const_as_immediate", [.ty 4]), ("store_temp", [.ty 5]), ("function_call", [.fn 3]),
+   ("const_as_immediate", [.ty 3]), ("array_new", [.ty 5]), ("array_append", [.ty 5]),
+   ("struct_construct", [.ty 1]), ("struct_construct", [.ty 6]), ("store_temp", [.ty 6])]
 
 -- Pin the typed operation at each invocation as well as its behaviour in
 -- Code.lean. Several operations, such as store_temp, share a cell semantics.
@@ -97,17 +118,17 @@ private def declarations (p : V1.Sierra) (expected : List (String × List Parame
     d.generic == name && args.length == d.args.length &&
     (args.zip d.args).all fun (a,b) => refers p a b
 
-private def functionTable (p : V1.Sierra) : Bool :=
+private def functionTable (p : V1.Sierra) (helper : Nat) : Bool :=
   let field := typeAt p 5
   let failure := typeAt p 6
   match p.funcs with
-  | [_,a,b,c] => a.entry == 28 && b.entry == 32 && c.entry == 36 &&
+  | [_,a,b,c] => a.entry == helper && b.entry == helper+4 && c.entry == helper+8 &&
     a.params == [] && b.params == [] && c.params == [(0,field)] &&
     [a,b,c].all fun f => f.rets == [failure]
   | _ => false
 
-private def calls (p : V1.Sierra) : Bool :=
-  sites.length == p.stmts.size && (sites.zip p.stmts.toList).all fun
+private def calls (p : V1.Sierra) (uses : List (Option Nat)) : Bool :=
+  uses.length == p.stmts.size && (uses.zip p.stmts.toList).all fun
     | (none,.ret _) => true
     | (some i,.invoke id _ _) => (p.libfuncs[i]?).any fun d => d.1 == id
     | _ => false
@@ -130,12 +151,20 @@ private def properties (p : V1.Sierra) : List (Nat × List Bool) :=
     copy, move, copy, copy, move, [true,false,false,false]]
 
 /-- Unique declarations in their own namespaces and the exact typed
-references of this transfer. The main signature is checked in `layout`. -/
-def Resolved (p : V1.Sierra) : Prop :=
+references of the specified listing. The main signature is checked in `layout`. -/
+def Layout.Resolved (shape : Layout) (p : V1.Sierra) : Prop :=
   (p.types.map Prod.fst).Nodup ∧ (p.libfuncs.map Prod.fst).Nodup ∧
   (p.funcs.map SFunc.id).Nodup ∧ p.declared = properties p ∧ fallthrough p = true ∧
-  declarations p types p.types = true ∧
-  declarations p operations p.libfuncs = true ∧ functionTable p = true ∧ calls p = true
+  declarations p (types shape) p.types = true ∧
+  declarations p (operations shape) p.libfuncs = true ∧ functionTable p shape.helper = true ∧
+  calls p shape.sites = true
+
+instance (shape : Layout) (p : V1.Sierra) : Decidable (shape.Resolved p) := by
+  unfold Layout.Resolved; infer_instance
+
+/-- The exact two-balance, debit-first transfer declarations. -/
+def Resolved (p : V1.Sierra) : Prop :=
+  Layout.Resolved ⟨false,false,28,sites⟩ p
 
 instance (p : V1.Sierra) : Decidable (Resolved p) := by
   unfold Resolved; infer_instance
