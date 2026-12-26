@@ -293,6 +293,28 @@ def classes(t: Test) -> str:
         one(f"{name}-as-before", before.replace("+ more", "+ more + 0"), "address", {}, before)
         plain = size.replace("MORE", "") + vault(variable)
         one(f"{name}-new-code", before, "address", {"raw": "unknown"}, plain)
+    # The next cell after a value whose own code stores it. Nobody knows whether the value has it.
+    own_code = """#[derive(Copy, Drop)] pub struct Q { n: u8 }
+impl QStore of starknet::Store<Q> {
+    fn read(address_domain: u32, base: Base) -> starknet::SyscallResult<Q> { Self::read_at_offset(address_domain, base, 0) }
+    fn write(address_domain: u32, base: Base, value: Q) -> starknet::SyscallResult<()> { Self::write_at_offset(address_domain, base, 0, value) }
+    fn read_at_offset(address_domain: u32, base: Base, offset: u8) -> starknet::SyscallResult<Q> {
+        Ok(Q { n: starknet::Store::<u8>::read_at_offset(address_domain, base, offset)? })
+    }
+    fn write_at_offset(address_domain: u32, base: Base, offset: u8, value: Q) -> starknet::SyscallResult<()> {
+        starknet::Store::<u8>::write_at_offset(address_domain, base, offset, value.n)
+    }
+    fn size() -> u8 { 1 }
+}
+""".replace(": Base", ": starknet::storage_access::StorageBaseAddress")
+    own_code += "#[allow(starknet::store_no_default_variant)]\n#[derive(Copy, Drop, starknet::Store)] pub enum E { VARIANTS }\n"
+    behind = """#[external(v0)] fn raw(ref self: ContractState) -> felt252 {
+        let base = starknet::storage_access::storage_base_address_from_felt252(selector!("q"));
+        match starknet::Store::<crate::E>::read_at_offset(0, base, 1).unwrap() { crate::E::A => 'A', crate::E::B => 'B' }
+    }"""
+    behind = [own_code.replace("VARIANTS", v) + vault("q: crate::Q,", entries=behind) for v in ("A, B", "B, A")]
+    one("behind-own-code", behind[1], "address", {"raw": "unknown"}, behind[0])
+    one("behind-own-code-as-before", behind[0].replace("+ more", "+ more + 0"), "address", {}, behind[0])
     # Somebody can compute the hash before, and then the code has only a number.
     fixed = write.replace("ADDRESS", ENTRY)
     look = """#[external(v0)] fn look(self: @ContractState) -> felt252 { self.LOOK.read().into() }"""
@@ -483,7 +505,8 @@ def choice(t: Test) -> str:
     require(findings(row(report, "D"), "source") == {"old": "unknown"}, f"a contract without a build: {report['contracts']}")
 
     # A library that the old project uses, and whose contract only the new manifest builds.
-    def user(path: Path, ty: str, builds: str = "", library: str = "", linked: bool = True) -> Path:
+    def user(path: Path, ty: str, builds: str = "", library: str = "", linked: bool = True,
+             more: dict | None = None) -> Path:
         manifest = MANIFEST.replace("EDITION", "2024_07") + builds
         if linked:
             manifest = manifest.replace('starknet = "2.22.0"', 'starknet = "2.22.0"\nlibrary = { path = "../library" }')
@@ -492,6 +515,10 @@ def choice(t: Test) -> str:
             (path / name / "src").mkdir(parents=True)
             (path / name / "Scarb.toml").write_text(text)
             (path / name / "src/lib.cairo").write_text(source)
+        for name, source in (more or {}).items():
+            file = path / f"library/src/{name}.cairo"
+            file.parent.mkdir(exist_ok=True)
+            file.write_text(source)
         (path / "Scarb.toml").write_text('[workspace]\nmembers = ["app", "library"]\n')
         return path
 
@@ -501,6 +528,13 @@ def choice(t: Test) -> str:
         ("dependency", {}, "source"),
         ("feature", {"library": "#[cfg(feature: 'wide')]\n" + small("C")}, "source"),
         ("file", {"library": "#[cfg(feature: 'wide')]\nmod inner;\n" + small("D")}, None),
+        # The file of a module that is off, with the contract at another path.
+        ("off", {"library": "#[cfg(feature: 'wide')]\nmod inner;\n" + small("D"), "more": {"inner": small("C")}}, "contract"),
+        ("off-path", {"library": "#[cfg(feature: 'wide')]\n#[path(\"x/y.cairo\")]\nmod inner;\n" + small("D"),
+                      "more": {"x/y": small("C")}}, "contract"),
+        ("off-deeper", {"library": "#[cfg(feature: 'wide')]\nmod inner;\n" + small("D"),
+                        "more": {"inner": "mod deep;", "inner/deep": small("C")}}, "contract"),
+        ("off-other", {"library": "#[cfg(feature: 'wide')]\nmod inner;\n" + small("D"), "more": {"inner": small("E")}}, None),
         ("deeper", {"library": "mod x { #[cfg(feature: 'wide')] mod y { " + small("C") + " } }"}, "contract"),
         # No target of the old project uses the library.
         ("unread", {"linked": False}, "contract"),
@@ -630,6 +664,33 @@ def expected(t: Test) -> str:
 
 # Errors
 
+# The code of `Near` says nothing about `T`, and `get` reads one.
+NEAR = """use starknet::storage_access::StorageBaseAddress;
+use starknet::{Store, SyscallResult};
+#[derive(Copy, Drop)] pub struct Near<T> { pub base: StorageBaseAddress }
+pub impl NearStore<T> of Store<Near<T>> {
+    fn read(address_domain: u32, base: StorageBaseAddress) -> SyscallResult<Near<T>> { Ok(Near { base }) }
+    fn write(address_domain: u32, base: StorageBaseAddress, value: Near<T>) -> SyscallResult<()> { Ok(()) }
+    fn read_at_offset(address_domain: u32, base: StorageBaseAddress, offset: u8) -> SyscallResult<Near<T>> { Ok(Near { base }) }
+    fn write_at_offset(address_domain: u32, base: StorageBaseAddress, offset: u8, value: Near<T>) -> SyscallResult<()> { Ok(()) }
+    fn size() -> u8 { 1 }
+}
+#[generate_trait] pub impl NearImpl<T, +Store<T>, +Drop<T>> of NearTrait<T> {
+    fn get(self: @Near<T>) -> T { Store::<T>::read_at_offset(0, *self.base, 1).unwrap() }
+}
+"""
+NEAR_USER = """#[allow(starknet::store_no_default_variant)]
+#[derive(Copy, Drop, starknet::Store)] pub enum E { VARIANTS }
+#[starknet::contract] mod A {
+    use near::{Near, NearTrait};
+    use starknet::storage::*;
+    #[storage] struct Storage { l: Near<super::E> }
+    #[external(v0)] fn look(self: @ContractState) -> felt252 {
+        match self.l.read().get() { super::E::A => 'A', super::E::B => 'B' }
+    }
+}
+"""
+
 
 def errors(t: Test) -> str:
     good = project(t.scratch / "good", small("A"))
@@ -705,7 +766,20 @@ def errors(t: Test) -> str:
     require(done.returncode == ERROR and "is not a Scarb project" in done.stderr, done.stderr)
     done = t.hc_run(good, good, env={"HC_ORACLE": "/nothing/hc-oracle"})
     require(done.returncode == ERROR and "HC_ORACLE" in done.stderr, done.stderr)
-    return "broken sources and missing programs"
+    # A list in a package of its own leads to cells with values of the type of the contract.
+    near = t.scratch / "near"
+    (near / "src").mkdir(parents=True)
+    (near / "Scarb.toml").write_text(MANIFEST.replace("app", "near").replace("EDITION", "2024_07")
+                                     .replace("[[target.starknet-contract]]", "[lib]"))
+    (near / "src/lib.cairo").write_text(NEAR)
+    pair = []
+    for name, variants in (("near-old", "A, B"), ("near-new", "#[default] A, B")):
+        pair.append(project(t.scratch / name, NEAR_USER.replace("VARIANTS", variants)))
+        with (pair[-1] / "Scarb.toml").open("a") as file:
+            file.write('\n[dependencies.near]\npath = "../near"\n')
+    report = t.check(*pair)
+    require(findings(row(report, "A"), "storage") == {"l": "unknown"}, f"a type in another package: {report['contracts']}")
+    return "broken sources, types in other packages and missing programs"
 
 
 def main() -> None:

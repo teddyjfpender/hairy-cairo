@@ -24,6 +24,7 @@ use cairo_lang_utils::Intern;
 use salsa::Database;
 use serde_json::{Value, json};
 
+use super::rivals::Rivals;
 use super::{code, shape};
 
 /// Types that contain themselves would never end.
@@ -84,17 +85,24 @@ pub(super) struct Types<'db> {
     packing: TraitId<'db>,
     hash: TraitId<'db>,
     hash_state: TraitId<'db>,
+    /// The impls of `Store` and `StorePacking`, and those of `Hash`, in all packages.
+    stores: Rivals<'db>,
+    hashes: Rivals<'db>,
 }
 
 impl<'db> Types<'db> {
     pub(super) fn new(db: &'db dyn Database, contract: ModuleId<'db>) -> Option<Self> {
         let access = |name| core_trait(db, &["starknet", "storage_access", name]);
+        let (store, packing) = (access("Store")?, access("StorePacking")?);
+        let hash = core_trait(db, &["hash", "Hash"])?;
         Some(Self {
             db,
             contract,
-            store: access("Store")?,
-            packing: access("StorePacking")?,
-            hash: core_trait(db, &["hash", "Hash"])?,
+            store,
+            packing,
+            hash,
+            stores: Rivals::new(db, contract, &[store, packing]),
+            hashes: Rivals::new(db, contract, &[hash]),
             hash_state: core_trait(db, &["hash", "HashStateTrait"])?,
         })
     }
@@ -122,13 +130,20 @@ impl<'db> Types<'db> {
         ty: TypeId<'db>,
     ) -> Result<(ImplId<'db>, ConcreteTraitId<'db>), Value> {
         let find = |module| self.find(module, self.store, vec![GenericArgumentId::Type(ty)]);
-        match (find(module), find(self.contract)) {
+        let found = match (find(module), find(self.contract)) {
             (Some(a), Some(b)) if a.0 == b.0 => Ok(a),
             (Some(_), Some(_)) => {
                 Err(unknown("two modules use different impls of starknet::Store for it"))
             }
             (Some(one), None) | (None, Some(one)) => Ok(one),
             (None, None) => Err(unknown("the compiler finds no impl of starknet::Store for it")),
+        };
+        let (chosen, wanted) = found?;
+        match self.stores.of(self.db, ty, chosen, wanted) {
+            Some(other) => Err(unknown(format!(
+                "the source has a second impl of starknet::Store or StorePacking for it, {other}, and any code can use it"
+            ))),
+            None => Ok((chosen, wanted)),
         }
     }
 
@@ -198,13 +213,15 @@ impl<'db> Types<'db> {
         def: ImplDefId<'db>,
     ) -> Value {
         let functions = ["read", "write", "read_at_offset", "write_at_offset", "size"];
-        let owner = def.parent_module(self.db).owning_crate(self.db);
+        // Code next to the type can use the cells too, if the value leads to them.
+        let mut owners = code::packages(self.db, ty);
+        owners.insert(def.parent_module(self.db).owning_crate(self.db));
         let shape = shape::of(self.db, ty);
         // The code has no names in it, so without the shape it says too little.
         let code = shape.as_ref().and_then(|_| code::impl_code(self.db, imp, of, &functions));
         json!({
             "kind": "custom", "impl": def.full_path(self.db), "code": code,
-            "package": code::package(self.db, owner), "shape": shape,
+            "package": code::package(self.db, owners), "shape": shape,
         })
     }
 
@@ -252,7 +269,12 @@ impl<'db> Types<'db> {
             let args = vec![GenericArgumentId::Type(*inner)];
             ConcreteTraitLongId { trait_id, generic_args: args }.intern(db)
         };
-        let mut below = self.by_impl(*inner, *store, of(self.store), depth);
+        let mut below = match self.stores.of(db, *inner, *store, of(self.store)) {
+            Some(other) if !core => {
+                unknown(format!("the source has a second impl of starknet::Store for it, {other}"))
+            }
+            _ => self.by_impl(*inner, *store, of(self.store), depth),
+        };
         below["type"] = json!(inner.format(db));
         let same =
             ["StorePackingTuple1", "StorePackingFixedSizedArray0", "StorePackingFixedSizedArray1"];
@@ -406,6 +428,12 @@ impl<'db> Types<'db> {
             (Some(found), _) | (None, Some(found)) => found,
             (None, None) => return add(unknown("the compiler finds no impl of Hash for it")),
         };
+        if let Some(other) = self.hashes.of(db, ty, imp, of) {
+            let why = format!(
+                "the source has a second impl of Hash for it, {other}, and any code can use it"
+            );
+            return add(unknown(why));
+        }
         let ImplLongId::Concrete(concrete) = imp.long(db) else {
             return add(unknown("the compiler made its impl of Hash"));
         };

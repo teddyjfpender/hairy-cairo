@@ -8,6 +8,7 @@ pub(crate) mod expected;
 mod fit;
 pub(crate) mod interface;
 mod layout;
+mod renamed;
 pub(crate) mod report;
 mod side;
 mod slots;

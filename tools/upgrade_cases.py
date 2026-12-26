@@ -264,6 +264,60 @@ def using(module, field="part", event="PartEvent"):
 """
 
 
+def both(one, two):
+    """A contract with two components."""
+    events = [f"#[flat] {name}: crate::{module}::Event" for name, module in (("One", one), ("Two", two))]
+    return f"""
+    component!(path: crate::{one}, storage: one, event: One);
+    component!(path: crate::{two}, storage: two, event: Two);
+    #[event]
+    #[derive(Drop, starknet::Event)]
+    enum Event {{ {", ".join(events)} }}
+"""
+
+
+def long(name, old, new, want, agree, place="self.s", ty="S"):
+    """A struct with 200 cells and more members."""
+    derive = "#[derive(Copy, Drop, starknet::Store)]\n"
+    ten = derive + "struct T { q: [u8; 10] }\n"
+    types = [ten + derive + f"struct S {{ a: [T; 10], z: [T; 10]{more} }}" for more in (old, new)]
+    return Case(name, (types[0], f"s: {ty},"), (types[1], f"s: {ty},"), {"s[u8]" if "Map" in ty else "s": want},
+                f"{place}.write(S {{ a: [T {{ q: [7; 10] }}; 10], z: [T {{ q: [7; 10] }}; 10] }});",
+                f"let s = {place}.read(); show(ref out, *s.z.span().at(9).q.span().at(9));", agree=agree)
+
+
+# Two impls for one type. The struct names one of them, and other code can name the other one.
+CHOICE = """
+pub mod MODULE {
+    #[derive(Copy, Drop, Serde)] pub struct P { pub a: u8, pub b: u8 }
+    pub mod ab { ABIMPL }
+    pub mod ba { BAIMPL }
+    pub mod logic { use starknet::storage::*; use super::USED; GET }
+}
+"""
+TWO_PACK = """pub impl I of starknet::storage_access::StorePacking<super::P, u32> {
+        fn pack(value: super::P) -> u32 { value.M0.into() + value.M1.into() * 0x100 }
+        fn unpack(value: u32) -> super::P {
+            super::P { M0: (value % 0x100).try_into().unwrap(), M1: (value / 0x100).try_into().unwrap() }
+        }
+    }"""
+TWO_HASH = """pub impl I<S, +core::hash::HashStateTrait<S>, +Drop<S>> of core::hash::Hash<super::P, S> {
+        fn update_state(state: S, value: super::P) -> S {
+            core::hash::HashStateTrait::update(core::hash::HashStateTrait::update(state, value.M0.into()), value.M1.into())
+        }
+    }"""
+
+
+def elsewhere(name, code, get, storage, want, put, look, look_new):
+    """The variable has one type with one impl in both versions, and a function next to it names another impl."""
+    module = name.lower()
+    text = CHOICE.replace("ABIMPL", code.replace("M0", "a").replace("M1", "b"))
+    text = text.replace("BAIMPL", code.replace("M0", "b").replace("M1", "a")).replace("GET", get).replace("MODULE", module)
+    use = f"use crate::{module}::P; use crate::{module}::ab::I;"
+    return Case(name, (use, storage), (use, storage), want, put, look, look_new.replace("MODULE", module),
+                parts=(text.replace("USED", "ab::I"), text.replace("USED", "ba::I")), agree=False)
+
+
 CASES = [
     # Nothing changes.
     plain("Equal", "u128", "u128", SAME, "5", agree=True),
@@ -281,9 +335,36 @@ CASES = [
          agree=True),
     Case("OldNameGone", ("", '#[rename("a")] x: u128,'), ("", "x: u128,"), {"x": None}, put(x="5"),
          out("self.x.read()"), agree=False),
+    # Two variables have the addresses of each other, so each one has the value of the other one.
     Case("TwoNamesSwapped", ("", "a: u128, b: u128,"), ("", '#[rename("b")] a: u128, #[rename("a")] b: u128,'),
-         {"a": SAME, "b": SAME}, put(a="5", b="6"), out("self.a.read()", "self.b.read()"),
-         out("self.b.read()", "self.a.read()"), agree=True),
+         {"a": CHANGED, "b": CHANGED}, put(a="5", b="6"), out("self.a.read()", "self.b.read()"), agree=False),
+    Case("NamesInAChain", ("", "a: u128, b: u128,"), ("", '#[rename("b")] a: u128, #[rename("a")] c: u128,'),
+         {"a": CHANGED, "c": CHANGED}, put(a="5", b="6"), out("self.a.read()"), agree=False),
+    Case("OneNameLeft", ("", "a: u128, b: u128, c: Map<u8, u8>, d: Map<u8, u8>,"),
+         ("", 'b: u128, #[rename("d")] c: Map<u8, u8>,'), {"a": REMOVED, "b": SAME, "c[u8]": None},
+         "self.c.write(1, 5); self.d.write(1, 6);", out("self.c.read(1)"), agree=False),
+    # The old value stays under another name, and a new variable has the old name.
+    Case("OldNameElsewhere", ("", "a: u128,"), ("", '#[rename("a")] old: u128, #[rename("a2")] a: u128,'),
+         {"old": UNKNOWN, "a": NEW}, put(a="5"), out("self.a.read()"), agree=False),
+    Case("NamesSwappedInParts", ("", "#[substorage(v0)] one: crate::one_v::Storage, #[substorage(v0)] two: crate::two_w::Storage,"),
+         ("", "#[substorage(v0)] one: crate::one_w::Storage, #[substorage(v0)] two: crate::two_v::Storage,"),
+         {"one.v": CHANGED, "two.v": CHANGED}, put(**{"one.v": "5", "two.v": "6"}), out("self.one.v.read()"),
+         parts=(part("one_v", "pub v: u8") + part("two_w", '#[rename("w")] pub v: u8'),
+                part("one_w", '#[rename("w")] pub v: u8') + part("two_v", "pub v: u8")),
+         items=(both("one_v", "two_w"), both("one_w", "two_v")), agree=False),
+    node("NodeNamesSwapped", "a: u8, b: u8", '#[rename("b")] a: u8, #[rename("a")] b: u8',
+         {"n.a": CHANGED, "n.b": CHANGED}, put(**{"n.a": "5", "n.b": "6"}), out("self.n.a.read()"), agree=False),
+    node("NodeNameKept", "a: u8, b: u8", '#[rename("a")] c: u8, b: u8', {"n.c": SAME, "n.b": SAME},
+         put(**{"n.a": "5"}), out("self.n.a.read()"), out("self.n.c.read()"), agree=True),
+    Case("NodeNamesSwappedInAMap", (NODE.replace("NODE", "a: u8, b: u8"), "n: Map<u8, N>,"),
+         (NODE.replace("NODE", '#[rename("b")] a: u8, #[rename("a")] b: u8'), "n: Map<u8, N>,"),
+         {"n[u8].a": CHANGED, "n[u8].b": CHANGED}, "self.n.entry(1).a.write(5);", out("self.n.entry(1).a.read()"),
+         agree=False),
+
+    # The place of a cell in a value is a u8.
+    long("CellsUpTo256", "", ", b: [T; 5], c: [u8; 6]", FITS, True),
+    long("CellsAbove256", "", ", b: [T; 5], c: [u8; 7]", CHANGED, False),
+    long("CellsAbove256InAMap", "", ", b: [T; 10]", CHANGED, False, "self.s.entry(1)", "Map<u8, S>"),
 
     # Numbers.
     plain("Wider", "u64", "u128", FITS, "0xffffffffffffffff", agree=True),
@@ -402,6 +483,13 @@ CASES = [
           types=(HELPER.replace("SHIFT", "0x100"), HELPER.replace("SHIFT", "0x1000")), agree=False),
     plain("PackedHelperEqual", "P", "P", SAME, "P { a: 1, b: 2 }", types=(HELPER.replace("SHIFT", "0x100"),) * 2,
           agree=True),
+    elsewhere("SecondPacking", TWO_PACK, "pub fn get(p: StorageBase<super::P>) -> super::P { p.read() }", "x: P, o: Option<P>,",
+              {"x": UNKNOWN, "o": UNKNOWN}, put(x="P { a: 1, b: 2 }"), out("self.x.read()"),
+              out("crate::MODULE::logic::get(self.x)")),
+    elsewhere("SecondHash", TWO_HASH,
+              "pub fn get(m: StorageBase<Map<super::P, u8>>, k: super::P) -> u8 { m.entry(k).read() }", "m: Map<P, u8>,",
+              {"m[P]": UNKNOWN}, "self.m.entry(P { a: 1, b: 2 }).write(5);", out("self.m.entry(P { a: 1, b: 2 }).read()"),
+              out("crate::MODULE::logic::get(self.m, P { a: 1, b: 2 })")),
     # The type inside of an `Array` or a `Box` has names too, and its code has none.
     Case("ListEqual", (LIST_AB, "l: Array<S>,"), (LIST_AB, "l: Array<S>,"), {"l": SAME},
          "self.l.write(array![S { a: 1, b: 2 }]);", out("*self.l.read().at(0).a"), agree=True),

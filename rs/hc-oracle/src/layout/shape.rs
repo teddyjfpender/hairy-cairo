@@ -3,7 +3,7 @@
 //! The fingerprint of code has no names. So two versions of a type with equal code can mean different things: a member
 //! `a` can be where `b` was. The shape has these names, also of the types inside of an `Array` or a `Box`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cairo_lang_defs::ids::{NamedLanguageElementId, TopLevelLanguageElementId};
 use cairo_lang_semantic::items::constant::ConstValue;
@@ -15,6 +15,9 @@ use serde_json::{Value, json};
 
 use super::stored::number;
 
+/// Types to look at in one type.
+const MOST: usize = 1000;
+
 /// The path of a type that has one.
 pub(super) fn path<'db>(db: &'db dyn Database, ty: TypeId<'db>) -> Option<String> {
     let TypeLongId::Concrete(concrete) = ty.long(db) else { return None };
@@ -24,6 +27,50 @@ pub(super) fn path<'db>(db: &'db dyn Database, ty: TypeId<'db>) -> Option<String
 /// The shape of a type. `None` if a part of it has a form that this module does not know.
 pub(super) fn of<'db>(db: &'db dyn Database, ty: TypeId<'db>) -> Option<Value> {
     Shapes { db, seen: HashMap::new() }.of(ty)
+}
+
+/// A type with all types in its arguments and items, and if `members` in its members and variants too.
+pub(super) fn parts<'db>(
+    db: &'db dyn Database,
+    ty: TypeId<'db>,
+    members: bool,
+) -> Vec<TypeId<'db>> {
+    let (mut out, mut at) = (vec![ty], 0);
+    let mut seen = HashSet::from([ty]);
+    while let Some(ty) = out.get(at).copied() {
+        at += 1;
+        let mut next = vec![];
+        match ty.long(db) {
+            TypeLongId::Concrete(concrete) => {
+                next.extend(concrete.generic_args(db).iter().filter_map(
+                    |argument| match argument {
+                        GenericArgumentId::Type(ty) => Some(*ty),
+                        _ => None,
+                    },
+                ));
+                match concrete {
+                    _ if !members => {}
+                    ConcreteTypeId::Struct(id) => {
+                        let members = db.concrete_struct_members(*id).into_iter();
+                        next.extend(members.flat_map(|list| list.values()).map(|m| m.ty));
+                    }
+                    ConcreteTypeId::Enum(id) => {
+                        let variants = db.concrete_enum_variants(*id).into_iter();
+                        next.extend(variants.flatten().map(|variant| variant.ty));
+                    }
+                    ConcreteTypeId::Extern(_) => {}
+                }
+            }
+            TypeLongId::Tuple(items) => next.extend(items),
+            TypeLongId::FixedSizeArray { type_id: inner, .. } | TypeLongId::Snapshot(inner) => {
+                next.push(*inner);
+            }
+            _ => {}
+        }
+        // A generic type can contain itself with other arguments, and that never ends.
+        out.extend(next.into_iter().filter(|ty| seen.len() < MOST && seen.insert(*ty)));
+    }
+    out
 }
 
 struct Shapes<'db> {

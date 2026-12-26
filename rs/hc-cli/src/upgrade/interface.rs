@@ -266,8 +266,10 @@ impl Class {
         read.into_values().filter(|_| all).map(str::to_owned).collect()
     }
 
-    /// What each entry point does that the storage struct does not show, by kind, entry point and selector.
-    fn hidden(&self) -> Hidden {
+    /// What each entry point does that the storage struct does not show, by kind, entry point and selector. For the
+    /// `latest` version also each use of a value whose size nobody knows. What only the old one did with its cells
+    /// matters when the new one reads them.
+    fn hidden(&self, latest: bool) -> Hidden {
         let words = &self.words;
         let mut out = Hidden::new();
         for entry in self.entries() {
@@ -291,6 +293,13 @@ impl Class {
                     Owner::Somewhere => {
                         add("address", format!("uses a cell of {shown} that it computes"));
                     }
+                    Owner::Unsized if !latest => {}
+                    Owner::Unsized => add(
+                        "address",
+                        format!(
+                            "uses {shown}, and only code of its type knows how many cells it has"
+                        ),
+                    ),
                     Owner::Beyond(cell, size) => add(
                         "address",
                         format!("uses cell {cell} of {shown}, which has only {size}"),
@@ -390,7 +399,7 @@ fn hidden(
     earlier(one, two, rows, equal, findings);
     let about = |key: &(&str, String, String)| about(one, two, &key.1, &key.2);
     let same = |key: &(&str, String, String)| equal.contains(&(key.1.clone(), key.2.clone()));
-    let (mut before, after) = (one.hidden(), two.hidden());
+    let (mut before, after) = (one.hidden(false), two.hidden(true));
     // An upgrade runs no constructor, so only what the old one did counts.
     for (key, (name, whys)) in after.into_iter().filter(|(key, _)| key.1 != "constructor") {
         let old = before.remove(&key);
