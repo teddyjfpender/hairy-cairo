@@ -1,7 +1,10 @@
 import HairyCairoChecker
 import HairyCairoChecker.SierraCasm.TraceReceipt
 
-/-! `hc-check`: exit 0 iff every certificate is accepted.
+/-! `hc-check`: exit 0 on a certificate batch iff every certificate is accepted.
+
+* `hc-check capabilities --json` lists the recorded source-to-Sierra commands in this
+  checker. It reads no certificate and makes no verification claim.
 
 * `hc-check [--meta <gas-meta.json>] <certificate.json>...`: each file is either an M0 envelope
   (`format_version` 0) or an `hc-cert/sierra-casm/v1` certificate whose `inputs` name the Sierra
@@ -1268,10 +1271,27 @@ private def checkGasLimit (sierra costs limits : String) : IO UInt32 := do
   | .ok j => IO.println j.compress; return 0
   | .error reason => IO.eprintln s!"{limits}: rejected: {reason}"; return 1
 
+/-- Use the same names to advertise and dispatch the recorded source-to-Sierra checks. -/
+private def recordedChecks : List (String × (ByteArray → Json → Except String Json)) :=
+  [("source-sierra-transfer", V1.SourceSierra.Transfer.accept),
+   ("source-sierra-split", V1.SourceSierra.Fees.accept .split),
+   ("source-sierra-surcharge", V1.SourceSierra.Fees.accept .surcharge)]
+
 /-- Entry point. -/
 def main (args : List String) : IO UInt32 := do
   try
+    if let [cmd, file, s, "--no-gas", "--json"] := args then
+      if let some (_, check) := recordedChecks.find? (·.1 == cmd) then
+        return ← checkSourceSierra file s none check
     match args with
+    | ["capabilities", "--json"] =>
+      let names := recordedChecks.map fun entry => Json.str entry.1
+      IO.println (Json.mkObj [("commands", .arr names.toArray),
+        ("format", .str "hc-check-capabilities/v1")]).compress
+      return 0
+    | "capabilities" :: _ =>
+      IO.eprintln "usage: hc-check capabilities --json"
+      return 2
     | ["suggest-field",src] =>
       match Source.Factor.suggest (← IO.FS.readBinFile src) with
       | .ok proposal => IO.println proposal; return 0
@@ -1289,6 +1309,7 @@ def main (args : List String) : IO UInt32 := do
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
         | hc-check suggest-field <source> \
+        | hc-check capabilities --json \
         | hc-check unit-compare <target> <source> <policy> <dir> <dir> --no-gas --json \
         | hc-check entry-compare <target> <source> <entry> <policy> <id> <dir> <id> <dir> --no-gas --json \
         | hc-check source-prove <target> <source> <entry> <id> <sierra> <casm> <cert> [--lir <l> <w>] --no-gas --json \
@@ -1365,12 +1386,6 @@ def main (args : List String) : IO UInt32 := do
       checkExecution s c t w none none true (some (← readJson file))
     | ["source-names", file, s, "--json"] => checkNames file s none
     | ["source-names", file, s, "--module", m, "--json"] => checkNames file s (some m)
-    | ["source-sierra-transfer", file, s, "--no-gas", "--json"] =>
-      checkSourceSierra file s none V1.SourceSierra.Transfer.accept
-    | ["source-sierra-split", file, s, "--no-gas", "--json"] =>
-      checkSourceSierra file s none (V1.SourceSierra.Fees.accept .split)
-    | ["source-sierra-surcharge", file, s, "--no-gas", "--json"] =>
-      checkSourceSierra file s none (V1.SourceSierra.Fees.accept .surcharge)
     | ["source-sierra", file, s, "--no-gas", "--json"] => checkSourceSierra file s none
     | ["source-sierra", file, s, "--costs", k, "--json"] => checkSourceSierra file s (some k)
     | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm false file s c t k

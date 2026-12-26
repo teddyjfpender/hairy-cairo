@@ -459,6 +459,17 @@ def capabilities(t: Tests) -> None:
     require("certify.casm" in result["certify"]["capabilities"], "compiled class comparison")
     require({"typed", "source-to-sierra", "source-to-sierra-transfer", "sierra-to-casm"}
             <= set(result["certify"]["claims"]), "claims")
+    policies = ("transfer", "split", "surcharge")
+    require(all(f"source-to-sierra-{p}" in result["certify"]["claims"] for p in policies), "recorded claims")
+    command = [t.args.checker, "capabilities"]
+    probe = subprocess.run([*command, "--json"], check=True, capture_output=True)
+    expected = {"format": "hc-check-capabilities/v1", "commands": [f"source-sierra-{p}" for p in policies]}
+    require(not probe.stderr and json.loads(probe.stdout) == expected, "checker capabilities")
+    for bad in ([], ["--yaml"], ["--json", "--json"], ["--json", "extra.json"]):
+        refused = subprocess.run([*command, *bad], capture_output=True)
+        require(refused.returncode == 2 and not refused.stdout and b"usage: hc-check capabilities --json" in
+                refused.stderr, f"bad checker capabilities arguments: {bad}")
+
     text = subprocess.check_output([t.args.hc, "version"], text=True)
     require(f"commit {result['commit'] or 'unknown'}" in text, "version without known revision")
 
