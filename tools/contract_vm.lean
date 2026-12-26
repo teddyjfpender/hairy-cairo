@@ -1,7 +1,7 @@
 import CairoVM.Execution.Deduction
 import MeteredHistory
 import MeteredResult
-import MeteredExit
+import MeteredSierra
 import CairoVM.Builtins.Modulo.Fill
 import Lean.Data.Json
 import HairyCairoSpec.Host.Spending
@@ -484,15 +484,24 @@ private def program (j : Json) : Check Program := do
 candidate execution enters the price proof. Damage each arm separately. -/
 def initialGas (j : Json) : Check Json := do
   let p ← program j
-  unless MeteredExit.approved p.cls do throw "unsupported first withdrawal or failure exit"
+  let rows ← j.getObjValAs? (List Json) "dispatch"
+  let quotes ← rows.mapM fun row => do
+    pure (← entry row, ← row.getObjValAs? MeteredSierra.Quote "quote")
+  unless MeteredSierra.approves p.cls quotes do throw "unsupported withdrawal, exit or Sierra charge"
+  if MeteredSierra.approves p.cls quotes.tail then throw "accepted missing withdrawal row"
   -- Preserve the comparison but change the shared panic word.
   let badWord := Felt.ofNat MeteredExit.errorWord
   let corrupted := {p.cls with code := p.cls.code.map fun w =>
     if w == badWord then 0 else w}
   let mut results := #[]
-  for e in p.cls.entries do
+  for e in p.cls.entries, row in rows do
     let some g := MeteredGuard.recognize p.cls e
       | throw s!"unsupported initial gas instructions at {e.offset}"
+    let cost ← row.getObjValAs? MeteredSierra.Quote "quote"
+    let stmt ← row.getObjValAs? Nat "withdrawal"
+    unless MeteredSierra.matchesGate cost g do throw s!"Sierra charge mismatch at {stmt}"
+    if MeteredSierra.matchesGate {cost with base := cost.base+1} g then
+      throw s!"changed Sierra charge passed at {stmt}"
     unless MeteredGuard.recognize corrupted e == some g do throw "change reached the comparison"
     if MeteredExit.validates corrupted e g then throw "changed gas panic data passed"
     for i in [g.pc+1,g.pc+2,g.pc+(if g.fromTable then 8 else 7)] do
@@ -502,6 +511,7 @@ def initialGas (j : Json) : Check Json := do
         throw s!"changed gas instruction at {i} passed"
     results := results.push (Json.mkObj [("offset",toJson e.offset),
       ("selector",toJson (toString e.selector)),("cost",toJson g.cost),
+      ("statement",toJson stmt),("constant",toJson cost.base),("tokens",toJson cost.counts),
       ("branch_pc",toJson g.pc),("flag_slot",toJson g.slot),("uses_prices",toJson g.fromTable)])
   return .arr results
 

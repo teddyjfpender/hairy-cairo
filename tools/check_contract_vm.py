@@ -333,17 +333,18 @@ def exercise(args, root, work, lean, env):
 
 
 def build_abi(lean, env, work):
-    for module in ("MeteredABI", "MeteredTrace", "MeteredPrice", "MeteredGuard", "MeteredExit",
-                   "MeteredResult", "MeteredHistory"):
-        subprocess.run([lean, "-s65536", "-DwarningAsError=true", "-DautoImplicit=false", "-o",
-                        work / f"{module}.olean", f"{module}.lean"], cwd=BRIDGE.parent,
-                       env=env, check=True, timeout=300, stdout=sys.stderr)
-    for module in ("CallABI", "CallJournal", "Spending"):
-        src = Path(f"HairyCairoSpec/Host/{module}.lean")
+    for module in ("Felt", "Sierra/Libfunc", "Sierra/Libfuncs/Gas", "Sierra/Libfuncs/Prices",
+                   "Sierra/Libfuncs/Runner", "Host/CallABI", "Host/CallJournal", "Host/Spending"):
+        src = Path(f"HairyCairoSpec/{module}.lean")
         target = work / src.with_suffix(".olean")
         target.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run([lean, "-DwarningAsError=true", "-DautoImplicit=false", "-o", target, src],
                        cwd=REPO / "spec", env=env, check=True, timeout=300)
+    for module in ("MeteredABI", "MeteredTrace", "MeteredPrice", "MeteredGuard", "MeteredExit",
+                   "MeteredSierra", "MeteredResult", "MeteredHistory"):
+        subprocess.run([lean, "-s65536", "-DwarningAsError=true", "-DautoImplicit=false", "-o",
+                        work / f"{module}.olean", f"{module}.lean"], cwd=BRIDGE.parent,
+                       env=env, check=True, timeout=300, stdout=sys.stderr)
 
 
 def main():

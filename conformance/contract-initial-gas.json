@@ -29,6 +29,7 @@
       ]
      },
      "branch_pc": 389,
+     "constant": 23400,
      "cost": 23400,
      "flag_slot": 8,
      "initial_budget": 33400,
@@ -36,6 +37,16 @@
      "name": "__execute__",
      "offset": 387,
      "selector": "617075754465154585683856897856256838130216341506379215893724690153393808813",
+     "statement": 289,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -60,6 +71,7 @@
       ]
      },
      "branch_pc": 250,
+     "constant": 38230,
      "cost": 50485,
      "flag_slot": 15,
      "initial_budget": 60485,
@@ -67,6 +79,16 @@
      "name": "__validate__",
      "offset": 240,
      "selector": "626969833899987279399947180575486623810258720106406659648356883742278317941",
+     "statement": 179,
+     "tokens": [
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -91,6 +113,7 @@
       ]
      },
      "branch_pc": 150,
+     "constant": 35060,
      "cost": 47315,
      "flag_slot": 15,
      "initial_budget": 57315,
@@ -98,6 +121,16 @@
      "name": "__validate_declare__",
      "offset": 140,
      "selector": "1148189391774113786911959041662034419554430000171893651982484995704491697075",
+     "statement": 104,
+     "tokens": [
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -122,6 +155,7 @@
       ]
      },
      "branch_pc": 10,
+     "constant": 35860,
      "cost": 48115,
      "flag_slot": 15,
      "initial_budget": 58115,
@@ -129,6 +163,16 @@
      "name": "__validate_deploy__",
      "offset": 0,
      "selector": "1554466106298962091002569854891683800203193677547440645928814916929210362005",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -153,6 +197,7 @@
       ]
      },
      "branch_pc": 594,
+     "constant": 2970,
      "cost": 2970,
      "flag_slot": 7,
      "initial_budget": 12970,
@@ -160,9 +205,20 @@
      "name": "constructor",
      "offset": 594,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 507,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "acac5648c609485cfb9cdca966912744090051c3672c9edb71b0a5d27c4f5b74",
    "runner_image_sha256": "1272f89343c8bf87e28688f7dcd029551986fa0a6d29c8ee21267d87664d6cca"
   },
   "circuit_contract__circuit_contract": {
@@ -190,6 +246,7 @@
       ]
      },
      "branch_pc": 14,
+     "constant": 10542,
      "cost": 15574,
      "flag_slot": 20,
      "initial_budget": 25574,
@@ -197,9 +254,20 @@
      "name": "circuit_builtins",
      "offset": 0,
      "selector": "1120486487692222416163207081121535418029301157857258855666288689462974998405",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      14,
+      3,
+      0
+     ],
      "uses_prices": true
     }
    ],
+   "gas_metadata_sha256": "4dab1cf0c824edb85efba19ecf85d5feb1c766499dfcd933a70f02501f4097cd",
    "runner_image_sha256": "cca1f06d40f13409b5984e9c5ef86a1a15ea7e8eb53e9588db758ab42c4d5720"
   },
   "erc20__erc_20": {
@@ -227,6 +295,7 @@
       ]
      },
      "branch_pc": 782,
+     "constant": 128230,
      "cost": 144430,
      "flag_slot": 15,
      "initial_budget": 154430,
@@ -234,6 +303,16 @@
      "name": "transfer",
      "offset": 772,
      "selector": "232670485425082704932579856502088130646006032362877466777181098476241604910",
+     "statement": 511,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -258,6 +337,7 @@
       ]
      },
      "branch_pc": 152,
+     "constant": 4380,
      "cost": 4380,
      "flag_slot": 7,
      "initial_budget": 14380,
@@ -265,6 +345,16 @@
      "name": "get_decimals",
      "offset": 152,
      "selector": "645985273993911669031719647381209466951377599158309372557503048979966497386",
+     "statement": 125,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -289,6 +379,7 @@
       ]
      },
      "branch_pc": 1788,
+     "constant": 76080,
      "cost": 92280,
      "flag_slot": 15,
      "initial_budget": 102280,
@@ -296,6 +387,16 @@
      "name": "increase_allowance",
      "offset": 1778,
      "selector": "821988948992855145417930202945300577116145420739155918119038816603864325076",
+     "statement": 1084,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -320,6 +421,7 @@
       ]
      },
      "branch_pc": 522,
+     "constant": 23380,
      "cost": 31480,
      "flag_slot": 15,
      "initial_budget": 41480,
@@ -327,6 +429,16 @@
      "name": "allowance",
      "offset": 512,
      "selector": "863164345921111744606866654754108663958095967665259696902984674202985078753",
+     "statement": 371,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -351,6 +463,7 @@
       ]
      },
      "branch_pc": 1483,
+     "constant": 44640,
      "cost": 52740,
      "flag_slot": 15,
      "initial_budget": 62740,
@@ -358,6 +471,16 @@
      "name": "approve",
      "offset": 1473,
      "selector": "949021990203918389843157787496164629863144228991510976554585288817234167820",
+     "statement": 913,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -382,6 +505,7 @@
       ]
      },
      "branch_pc": 263,
+     "constant": 17850,
      "cost": 17850,
      "flag_slot": 7,
      "initial_budget": 27850,
@@ -389,6 +513,16 @@
      "name": "get_total_supply",
      "offset": 263,
      "selector": "1133643196460614368575757486557942689357647291285639687422220084123097135076",
+     "statement": 198,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -413,6 +547,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -420,6 +555,16 @@
      "name": "get_name",
      "offset": 0,
      "selector": "1390957886112640697000511930624594156853641866549872487313141931926690764371",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -444,6 +589,7 @@
       ]
      },
      "branch_pc": 76,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -451,6 +597,16 @@
      "name": "get_symbol",
      "offset": 76,
      "selector": "1501466557600921579587841778673228051681416564189879556871074571969306548807",
+     "statement": 63,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -475,6 +631,7 @@
       ]
      },
      "branch_pc": 339,
+     "constant": 21570,
      "cost": 25620,
      "flag_slot": 14,
      "initial_budget": 35620,
@@ -482,6 +639,16 @@
      "name": "balance_of",
      "offset": 331,
      "selector": "1516754014369808875012295842270199525215452866521012470027807093200784961331",
+     "statement": 264,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -506,6 +673,7 @@
       ]
      },
      "branch_pc": 1087,
+     "constant": 200500,
      "cost": 232900,
      "flag_slot": 15,
      "initial_budget": 242900,
@@ -513,6 +681,16 @@
      "name": "transfer_from",
      "offset": 1077,
      "selector": "1555377517929037318987687899825758707538299441176447799544473656894800517992",
+     "statement": 682,
+     "tokens": [
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -537,6 +715,7 @@
       ]
      },
      "branch_pc": 2072,
+     "constant": 75980,
      "cost": 92180,
      "flag_slot": 15,
      "initial_budget": 102180,
@@ -544,6 +723,16 @@
      "name": "decrease_allowance",
      "offset": 2062,
      "selector": "1668718693642857113621421185609782643089413434043532810869265246585162243103",
+     "statement": 1232,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -568,6 +757,7 @@
       ]
      },
      "branch_pc": 2354,
+     "constant": 91280,
      "cost": 95330,
      "flag_slot": 14,
      "initial_budget": 105330,
@@ -575,9 +765,20 @@
      "name": "constructor",
      "offset": 2346,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 1380,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     }
    ],
+   "gas_metadata_sha256": "9dab04b16eacf9f3ab6adc5f8b0a139d86c7c2d8cb9369b8f57fa8acba55c78e",
    "runner_image_sha256": "231d93933c2240d068934e9472cf141cb62368f41d8088a64436fe3424827c45"
   },
   "hello_starknet__hello_starknet": {
@@ -605,6 +806,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 17170,
      "cost": 17170,
      "flag_slot": 7,
      "initial_budget": 27170,
@@ -612,6 +814,16 @@
      "name": "increase_balance",
      "offset": 0,
      "selector": "1530486729947006463063166157847785599120665941190480211966374137237989315360",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -636,6 +848,7 @@
       ]
      },
      "branch_pc": 115,
+     "constant": 4380,
      "cost": 4380,
      "flag_slot": 7,
      "initial_budget": 14380,
@@ -643,9 +856,20 @@
      "name": "get_balance",
      "offset": 115,
      "selector": "1636223440827086009537493065587328807418413867743950350615962740049133672085",
+     "statement": 82,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "2d8429c4e9b24cd6c0d9d05de4e4782d8b8801cb59027265d97d174a256e3d74",
    "runner_image_sha256": "b50a6cc91294d591045263af932683d4ac5b1975a58d3ac5fa6a9a47ae880c98"
   },
   "libfuncs_coverage__libfuncs_coverage": {
@@ -673,6 +897,7 @@
       ]
      },
      "branch_pc": 28,
+     "constant": 237120,
      "cost": 259954,
      "flag_slot": 37,
      "initial_budget": 269954,
@@ -680,9 +905,20 @@
      "name": "entry_point",
      "offset": 0,
      "selector": "810680294191435450215926987646055314062587360920968193593465719274457674969",
+     "statement": 1,
+     "tokens": [
+      1,
+      1,
+      8,
+      1,
+      2,
+      4,
+      2
+     ],
      "uses_prices": true
     }
    ],
+   "gas_metadata_sha256": "56c14088956e8543b03554ee99afae723cf7014d82b6583b2fc22a6d0b34c0c4",
    "runner_image_sha256": "34d00ffc8a77466f47b31ef933b39e6f306ccc4c44aba0af0381ee866286254b"
   },
   "max_entrypoint__max_entrypoint_contract": {
@@ -710,6 +946,7 @@
       ]
      },
      "branch_pc": 34,
+     "constant": 45108,
      "cost": 77155,
      "flag_slot": 39,
      "initial_budget": 87155,
@@ -717,9 +954,20 @@
      "name": "maximal",
      "offset": 0,
      "selector": "513392888113467921649016832213599835953496339553998824531372777365427843402",
+     "statement": 1,
+     "tokens": [
+      2,
+      2,
+      2,
+      3,
+      2,
+      4,
+      2
+     ],
      "uses_prices": true
     }
    ],
+   "gas_metadata_sha256": "c807379904e14e003fa92010c44eff35d4c98bc5b56698d53d71915b97779bf7",
    "runner_image_sha256": "b8f9b14b10f6ce6f63d2c530a3fa567d10fe8aaace48eed1b2ca555767a2d6e3"
   },
   "minimal_contract__minimal_contract": {
@@ -737,6 +985,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 0,
      "cost": 0,
      "flag_slot": 7,
      "initial_budget": 10000,
@@ -744,9 +993,20 @@
      "name": "empty",
      "offset": 0,
      "selector": "897996351988525345911209183515463810119922780555599036345162296432233537152",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "3c0594248e24e55fe783046b19a34369724b4f0823498efabe184788c7727e89",
    "runner_image_sha256": "e3006990057d2195a0961800fe3775198f83f5648307e17031686d4b54157280"
   },
   "mintable__mintable_erc20_ownable": {
@@ -774,6 +1034,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 18850,
      "cost": 18850,
      "flag_slot": 7,
      "initial_budget": 28850,
@@ -781,6 +1042,16 @@
      "name": "get_total_supply_plus_1",
      "offset": 0,
      "selector": "156105431899973258289244975703202851588260154796512553609010641309005580276",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -805,6 +1076,7 @@
       ]
      },
      "branch_pc": 884,
+     "constant": 128730,
      "cost": 144930,
      "flag_slot": 15,
      "initial_budget": 154930,
@@ -812,6 +1084,16 @@
      "name": "transfer",
      "offset": 874,
      "selector": "232670485425082704932579856502088130646006032362877466777181098476241604910",
+     "statement": 612,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -836,6 +1118,7 @@
       ]
      },
      "branch_pc": 254,
+     "constant": 4380,
      "cost": 4380,
      "flag_slot": 7,
      "initial_budget": 14380,
@@ -843,6 +1126,16 @@
      "name": "get_decimals",
      "offset": 254,
      "selector": "645985273993911669031719647381209466951377599158309372557503048979966497386",
+     "statement": 226,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -867,6 +1160,7 @@
       ]
      },
      "branch_pc": 1890,
+     "constant": 76580,
      "cost": 92780,
      "flag_slot": 15,
      "initial_budget": 102780,
@@ -874,6 +1168,16 @@
      "name": "increase_allowance",
      "offset": 1880,
      "selector": "821988948992855145417930202945300577116145420739155918119038816603864325076",
+     "statement": 1185,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -898,6 +1202,7 @@
       ]
      },
      "branch_pc": 624,
+     "constant": 23380,
      "cost": 31480,
      "flag_slot": 15,
      "initial_budget": 41480,
@@ -905,6 +1210,16 @@
      "name": "allowance",
      "offset": 614,
      "selector": "863164345921111744606866654754108663958095967665259696902984674202985078753",
+     "statement": 472,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -929,6 +1244,7 @@
       ]
      },
      "branch_pc": 2448,
+     "constant": 4280,
      "cost": 4280,
      "flag_slot": 7,
      "initial_budget": 14280,
@@ -936,6 +1252,16 @@
      "name": "owner",
      "offset": 2448,
      "selector": "907111799109225873672206001743429201758838553092777504370151546632448000192",
+     "statement": 1481,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -960,6 +1286,7 @@
       ]
      },
      "branch_pc": 1585,
+     "constant": 45140,
      "cost": 53240,
      "flag_slot": 15,
      "initial_budget": 63240,
@@ -967,6 +1294,16 @@
      "name": "approve",
      "offset": 1575,
      "selector": "949021990203918389843157787496164629863144228991510976554585288817234167820",
+     "statement": 1014,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -991,6 +1328,7 @@
       ]
      },
      "branch_pc": 365,
+     "constant": 17850,
      "cost": 17850,
      "flag_slot": 7,
      "initial_budget": 27850,
@@ -998,6 +1336,16 @@
      "name": "get_total_supply",
      "offset": 365,
      "selector": "1133643196460614368575757486557942689357647291285639687422220084123097135076",
+     "statement": 299,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1022,6 +1370,7 @@
       ]
      },
      "branch_pc": 2559,
+     "constant": 28320,
      "cost": 28320,
      "flag_slot": 7,
      "initial_budget": 38320,
@@ -1029,6 +1378,16 @@
      "name": "transfer_ownership",
      "offset": 2559,
      "selector": "1193913221996100586630682738210637098446332112132923139134524553775904843594",
+     "statement": 1554,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1053,6 +1412,7 @@
       ]
      },
      "branch_pc": 2684,
+     "constant": 137920,
      "cost": 146020,
      "flag_slot": 15,
      "initial_budget": 156020,
@@ -1060,6 +1420,16 @@
      "name": "mint",
      "offset": 2674,
      "selector": "1329909728320632088402217562277154056711815095720684343816173432540100887380",
+     "statement": 1635,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1084,6 +1454,7 @@
       ]
      },
      "branch_pc": 102,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -1091,6 +1462,16 @@
      "name": "get_name",
      "offset": 102,
      "selector": "1390957886112640697000511930624594156853641866549872487313141931926690764371",
+     "statement": 102,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1115,6 +1496,7 @@
       ]
      },
      "branch_pc": 178,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -1122,6 +1504,16 @@
      "name": "get_symbol",
      "offset": 178,
      "selector": "1501466557600921579587841778673228051681416564189879556871074571969306548807",
+     "statement": 164,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1146,6 +1538,7 @@
       ]
      },
      "branch_pc": 441,
+     "constant": 21570,
      "cost": 25620,
      "flag_slot": 14,
      "initial_budget": 35620,
@@ -1153,6 +1546,16 @@
      "name": "balance_of",
      "offset": 433,
      "selector": "1516754014369808875012295842270199525215452866521012470027807093200784961331",
+     "statement": 365,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1177,6 +1580,7 @@
       ]
      },
      "branch_pc": 1189,
+     "constant": 201500,
      "cost": 233900,
      "flag_slot": 15,
      "initial_budget": 243900,
@@ -1184,6 +1588,16 @@
      "name": "transfer_from",
      "offset": 1179,
      "selector": "1555377517929037318987687899825758707538299441176447799544473656894800517992",
+     "statement": 783,
+     "tokens": [
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1208,6 +1622,7 @@
       ]
      },
      "branch_pc": 2174,
+     "constant": 76480,
      "cost": 92680,
      "flag_slot": 15,
      "initial_budget": 102680,
@@ -1215,6 +1630,16 @@
      "name": "decrease_allowance",
      "offset": 2164,
      "selector": "1668718693642857113621421185609782643089413434043532810869265246585162243103",
+     "statement": 1333,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1239,6 +1664,7 @@
       ]
      },
      "branch_pc": 2966,
+     "constant": 104290,
      "cost": 108340,
      "flag_slot": 14,
      "initial_budget": 118340,
@@ -1246,9 +1672,20 @@
      "name": "constructor",
      "offset": 2958,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 1783,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     }
    ],
+   "gas_metadata_sha256": "e15bfb3ab4feae25b5190823117821e2ca785ab4cd1bebe227fbd205a2e1e057",
    "runner_image_sha256": "5f5a7bfe26a3cab6a9cc9331f3ff81555148de633ef1dd8b45a6e16ef1cc0c6e"
   },
   "multi_component__contract_with_4_components": {
@@ -1276,6 +1713,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 18850,
      "cost": 18850,
      "flag_slot": 7,
      "initial_budget": 28850,
@@ -1283,6 +1721,16 @@
      "name": "get_total_supply_plus_1",
      "offset": 0,
      "selector": "156105431899973258289244975703202851588260154796512553609010641309005580276",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1307,6 +1755,7 @@
       ]
      },
      "branch_pc": 884,
+     "constant": 130130,
      "cost": 146330,
      "flag_slot": 15,
      "initial_budget": 156330,
@@ -1314,6 +1763,16 @@
      "name": "transfer",
      "offset": 874,
      "selector": "232670485425082704932579856502088130646006032362877466777181098476241604910",
+     "statement": 612,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1338,6 +1797,7 @@
       ]
      },
      "branch_pc": 2958,
+     "constant": 65620,
      "cost": 65620,
      "flag_slot": 7,
      "initial_budget": 75620,
@@ -1345,6 +1805,16 @@
      "name": "upgrade",
      "offset": 2958,
      "selector": "429286934060636239444256046255241512105662385954349596568652644383873724621",
+     "statement": 1783,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1369,6 +1839,7 @@
       ]
      },
      "branch_pc": 254,
+     "constant": 4380,
      "cost": 4380,
      "flag_slot": 7,
      "initial_budget": 14380,
@@ -1376,6 +1847,16 @@
      "name": "get_decimals",
      "offset": 254,
      "selector": "645985273993911669031719647381209466951377599158309372557503048979966497386",
+     "statement": 226,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1400,6 +1881,7 @@
       ]
      },
      "branch_pc": 1890,
+     "constant": 77980,
      "cost": 94180,
      "flag_slot": 15,
      "initial_budget": 104180,
@@ -1407,6 +1889,16 @@
      "name": "increase_allowance",
      "offset": 1880,
      "selector": "821988948992855145417930202945300577116145420739155918119038816603864325076",
+     "statement": 1185,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1431,6 +1923,7 @@
       ]
      },
      "branch_pc": 624,
+     "constant": 23380,
      "cost": 31480,
      "flag_slot": 15,
      "initial_budget": 41480,
@@ -1438,6 +1931,16 @@
      "name": "allowance",
      "offset": 614,
      "selector": "863164345921111744606866654754108663958095967665259696902984674202985078753",
+     "statement": 472,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1462,6 +1965,7 @@
       ]
      },
      "branch_pc": 2448,
+     "constant": 4280,
      "cost": 4280,
      "flag_slot": 7,
      "initial_budget": 14280,
@@ -1469,6 +1973,16 @@
      "name": "owner",
      "offset": 2448,
      "selector": "907111799109225873672206001743429201758838553092777504370151546632448000192",
+     "statement": 1481,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1493,6 +2007,7 @@
       ]
      },
      "branch_pc": 1585,
+     "constant": 46540,
      "cost": 54640,
      "flag_slot": 15,
      "initial_budget": 64640,
@@ -1500,6 +2015,16 @@
      "name": "approve",
      "offset": 1575,
      "selector": "949021990203918389843157787496164629863144228991510976554585288817234167820",
+     "statement": 1014,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1524,6 +2049,7 @@
       ]
      },
      "branch_pc": 365,
+     "constant": 17850,
      "cost": 17850,
      "flag_slot": 7,
      "initial_budget": 27850,
@@ -1531,6 +2057,16 @@
      "name": "get_total_supply",
      "offset": 365,
      "selector": "1133643196460614368575757486557942689357647291285639687422220084123097135076",
+     "statement": 299,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1555,6 +2091,7 @@
       ]
      },
      "branch_pc": 2559,
+     "constant": 28320,
      "cost": 28320,
      "flag_slot": 7,
      "initial_budget": 38320,
@@ -1562,6 +2099,16 @@
      "name": "transfer_ownership",
      "offset": 2559,
      "selector": "1193913221996100586630682738210637098446332112132923139134524553775904843594",
+     "statement": 1554,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1586,6 +2133,7 @@
       ]
      },
      "branch_pc": 2684,
+     "constant": 139320,
      "cost": 147420,
      "flag_slot": 15,
      "initial_budget": 157420,
@@ -1593,6 +2141,16 @@
      "name": "mint",
      "offset": 2674,
      "selector": "1329909728320632088402217562277154056711815095720684343816173432540100887380",
+     "statement": 1635,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1617,6 +2175,7 @@
       ]
      },
      "branch_pc": 102,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -1624,6 +2183,16 @@
      "name": "get_name",
      "offset": 102,
      "selector": "1390957886112640697000511930624594156853641866549872487313141931926690764371",
+     "statement": 102,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1648,6 +2217,7 @@
       ]
      },
      "branch_pc": 178,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -1655,6 +2225,16 @@
      "name": "get_symbol",
      "offset": 178,
      "selector": "1501466557600921579587841778673228051681416564189879556871074571969306548807",
+     "statement": 164,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1679,6 +2259,7 @@
       ]
      },
      "branch_pc": 441,
+     "constant": 21570,
      "cost": 25620,
      "flag_slot": 14,
      "initial_budget": 35620,
@@ -1686,6 +2267,16 @@
      "name": "balance_of",
      "offset": 433,
      "selector": "1516754014369808875012295842270199525215452866521012470027807093200784961331",
+     "statement": 365,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1710,6 +2301,7 @@
       ]
      },
      "branch_pc": 1189,
+     "constant": 204300,
      "cost": 236700,
      "flag_slot": 15,
      "initial_budget": 246700,
@@ -1717,6 +2309,16 @@
      "name": "transfer_from",
      "offset": 1179,
      "selector": "1555377517929037318987687899825758707538299441176447799544473656894800517992",
+     "statement": 783,
+     "tokens": [
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1741,6 +2343,7 @@
       ]
      },
      "branch_pc": 2174,
+     "constant": 77880,
      "cost": 94080,
      "flag_slot": 15,
      "initial_budget": 104080,
@@ -1748,6 +2351,16 @@
      "name": "decrease_allowance",
      "offset": 2164,
      "selector": "1668718693642857113621421185609782643089413434043532810869265246585162243103",
+     "statement": 1333,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1772,6 +2385,7 @@
       ]
      },
      "branch_pc": 3081,
+     "constant": 104290,
      "cost": 108340,
      "flag_slot": 14,
      "initial_budget": 118340,
@@ -1779,9 +2393,20 @@
      "name": "constructor",
      "offset": 3073,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 1864,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     }
    ],
+   "gas_metadata_sha256": "2ff77ccb21798e8dacf1f332b30cf0272bdc05e22a9c17d1859455af5df00116",
    "runner_image_sha256": "e660d7cef75c96ad2e81d8b1c3be68487aef802eaad379922f984b21ddfbc681"
   },
   "new_syntax_test_contract__counter_contract": {
@@ -1809,6 +2434,7 @@
       ]
      },
      "branch_pc": 228,
+     "constant": 53400,
      "cost": 53400,
      "flag_slot": 7,
      "initial_budget": 63400,
@@ -1816,6 +2442,16 @@
      "name": "decrease_counter",
      "offset": 228,
      "selector": "868649840632845957108320363961619866010040237027963019701094646503132577433",
+     "statement": 160,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1840,6 +2476,7 @@
       ]
      },
      "branch_pc": 112,
+     "constant": 28990,
      "cost": 28990,
      "flag_slot": 7,
      "initial_budget": 38990,
@@ -1847,6 +2484,16 @@
      "name": "increase_counter",
      "offset": 112,
      "selector": "1028261819384194161047102501488837600688088977484230110208021485489964681064",
+     "statement": 76,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1871,6 +2518,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 4480,
      "cost": 4480,
      "flag_slot": 7,
      "initial_budget": 14480,
@@ -1878,6 +2526,16 @@
      "name": "get_counter",
      "offset": 0,
      "selector": "1454131624882653923801074100246919813598937444531062224904860922716369684170",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -1902,6 +2560,7 @@
       ]
      },
      "branch_pc": 344,
+     "constant": 15750,
      "cost": 15750,
      "flag_slot": 7,
      "initial_budget": 25750,
@@ -1909,9 +2568,20 @@
      "name": "constructor",
      "offset": 344,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 244,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "f72de441f5803631dcc1558f9b81b0957406696be8ab53b28ac29e1a97ad0fcc",
    "runner_image_sha256": "d62aff133108ea4ab61dec838100fc8f268946a7cd1ab8e2b30e47145c1e9ebf"
   },
   "ownable_erc20__ownable_erc20_contract": {
@@ -1939,6 +2609,7 @@
       ]
      },
      "branch_pc": 782,
+     "constant": 128630,
      "cost": 144830,
      "flag_slot": 15,
      "initial_budget": 154830,
@@ -1946,6 +2617,16 @@
      "name": "transfer",
      "offset": 772,
      "selector": "232670485425082704932579856502088130646006032362877466777181098476241604910",
+     "statement": 511,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -1970,6 +2651,7 @@
       ]
      },
      "branch_pc": 152,
+     "constant": 4380,
      "cost": 4380,
      "flag_slot": 7,
      "initial_budget": 14380,
@@ -1977,6 +2659,16 @@
      "name": "get_decimals",
      "offset": 152,
      "selector": "645985273993911669031719647381209466951377599158309372557503048979966497386",
+     "statement": 125,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2001,6 +2693,7 @@
       ]
      },
      "branch_pc": 1788,
+     "constant": 76480,
      "cost": 92680,
      "flag_slot": 15,
      "initial_budget": 102680,
@@ -2008,6 +2701,16 @@
      "name": "increase_allowance",
      "offset": 1778,
      "selector": "821988948992855145417930202945300577116145420739155918119038816603864325076",
+     "statement": 1084,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -2032,6 +2735,7 @@
       ]
      },
      "branch_pc": 522,
+     "constant": 23380,
      "cost": 31480,
      "flag_slot": 15,
      "initial_budget": 41480,
@@ -2039,6 +2743,16 @@
      "name": "allowance",
      "offset": 512,
      "selector": "863164345921111744606866654754108663958095967665259696902984674202985078753",
+     "statement": 371,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -2063,6 +2777,7 @@
       ]
      },
      "branch_pc": 2346,
+     "constant": 4280,
      "cost": 4280,
      "flag_slot": 7,
      "initial_budget": 14280,
@@ -2070,6 +2785,16 @@
      "name": "owner",
      "offset": 2346,
      "selector": "907111799109225873672206001743429201758838553092777504370151546632448000192",
+     "statement": 1380,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2094,6 +2819,7 @@
       ]
      },
      "branch_pc": 1483,
+     "constant": 45040,
      "cost": 53140,
      "flag_slot": 15,
      "initial_budget": 63140,
@@ -2101,6 +2827,16 @@
      "name": "approve",
      "offset": 1473,
      "selector": "949021990203918389843157787496164629863144228991510976554585288817234167820",
+     "statement": 913,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -2125,6 +2861,7 @@
       ]
      },
      "branch_pc": 263,
+     "constant": 17850,
      "cost": 17850,
      "flag_slot": 7,
      "initial_budget": 27850,
@@ -2132,6 +2869,16 @@
      "name": "get_total_supply",
      "offset": 263,
      "selector": "1133643196460614368575757486557942689357647291285639687422220084123097135076",
+     "statement": 198,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2156,6 +2903,7 @@
       ]
      },
      "branch_pc": 2457,
+     "constant": 28320,
      "cost": 28320,
      "flag_slot": 7,
      "initial_budget": 38320,
@@ -2163,6 +2911,16 @@
      "name": "transfer_ownership",
      "offset": 2457,
      "selector": "1193913221996100586630682738210637098446332112132923139134524553775904843594",
+     "statement": 1453,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2187,6 +2945,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -2194,6 +2953,16 @@
      "name": "get_name",
      "offset": 0,
      "selector": "1390957886112640697000511930624594156853641866549872487313141931926690764371",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2218,6 +2987,7 @@
       ]
      },
      "branch_pc": 76,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -2225,6 +2995,16 @@
      "name": "get_symbol",
      "offset": 76,
      "selector": "1501466557600921579587841778673228051681416564189879556871074571969306548807",
+     "statement": 63,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2249,6 +3029,7 @@
       ]
      },
      "branch_pc": 339,
+     "constant": 21570,
      "cost": 25620,
      "flag_slot": 14,
      "initial_budget": 35620,
@@ -2256,6 +3037,16 @@
      "name": "balance_of",
      "offset": 331,
      "selector": "1516754014369808875012295842270199525215452866521012470027807093200784961331",
+     "statement": 264,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -2280,6 +3071,7 @@
       ]
      },
      "branch_pc": 1087,
+     "constant": 201300,
      "cost": 233700,
      "flag_slot": 15,
      "initial_budget": 243700,
@@ -2287,6 +3079,16 @@
      "name": "transfer_from",
      "offset": 1077,
      "selector": "1555377517929037318987687899825758707538299441176447799544473656894800517992",
+     "statement": 682,
+     "tokens": [
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -2311,6 +3113,7 @@
       ]
      },
      "branch_pc": 2072,
+     "constant": 76380,
      "cost": 92580,
      "flag_slot": 15,
      "initial_budget": 102580,
@@ -2318,6 +3121,16 @@
      "name": "decrease_allowance",
      "offset": 2062,
      "selector": "1668718693642857113621421185609782643089413434043532810869265246585162243103",
+     "statement": 1232,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -2342,6 +3155,7 @@
       ]
      },
      "branch_pc": 2580,
+     "constant": 104190,
      "cost": 108240,
      "flag_slot": 14,
      "initial_budget": 118240,
@@ -2349,9 +3163,20 @@
      "name": "constructor",
      "offset": 2572,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 1534,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     }
    ],
+   "gas_metadata_sha256": "3240a655bf721c8b6667724e6ad254bbffb0144954cf5e1ac8e906fc1e510baa",
    "runner_image_sha256": "2628d3f2947ecc4331ef444d5b5fd822e49f806000a3238b429824aa9c3b2013"
   },
   "proxy__proxy": {
@@ -2379,6 +3204,7 @@
       ]
      },
      "branch_pc": 123,
+     "constant": 14230,
      "cost": 14230,
      "flag_slot": 7,
      "initial_budget": 24230,
@@ -2386,6 +3212,16 @@
      "name": "decrease_counter",
      "offset": 123,
      "selector": "868649840632845957108320363961619866010040237027963019701094646503132577433",
+     "statement": 68,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2410,6 +3246,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 14230,
      "cost": 14230,
      "flag_slot": 7,
      "initial_budget": 24230,
@@ -2417,6 +3254,16 @@
      "name": "increase_counter",
      "offset": 0,
      "selector": "1028261819384194161047102501488837600688088977484230110208021485489964681064",
+     "statement": 0,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2441,6 +3288,7 @@
       ]
      },
      "branch_pc": 246,
+     "constant": 14230,
      "cost": 14230,
      "flag_slot": 7,
      "initial_budget": 24230,
@@ -2448,6 +3296,16 @@
      "name": "get_counter",
      "offset": 246,
      "selector": "1454131624882653923801074100246919813598937444531062224904860922716369684170",
+     "statement": 136,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2472,6 +3330,7 @@
       ]
      },
      "branch_pc": 369,
+     "constant": 3880,
      "cost": 3880,
      "flag_slot": 7,
      "initial_budget": 13880,
@@ -2479,9 +3338,20 @@
      "name": "constructor",
      "offset": 369,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 205,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "7886de75242144a09e43012e32514a3905f377d4a51003f1c9da4f0540c1a410",
    "runner_image_sha256": "ef151add72449f24e4a34a57d002009398ecb89567427f668014e86c88b7f26f"
   },
   "test_contract__test_contract": {
@@ -2509,6 +3379,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 15270,
      "cost": 15270,
      "flag_slot": 7,
      "initial_budget": 25270,
@@ -2516,6 +3387,16 @@
      "name": "test",
      "offset": 0,
      "selector": "61835310290161785288773114225739080147441215596947647498723774891619563096",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2540,6 +3421,7 @@
       ]
      },
      "branch_pc": 688,
+     "constant": 180,
      "cost": 180,
      "flag_slot": 8,
      "initial_budget": 10180,
@@ -2547,6 +3429,16 @@
      "name": "segment_arena_builtin",
      "offset": 688,
      "selector": "475612656587578809702774583711976893978551026185298414978802833970662126934",
+     "statement": 492,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2571,6 +3463,7 @@
       ]
      },
      "branch_pc": 497,
+     "constant": 6650,
      "cost": 6650,
      "flag_slot": 7,
      "initial_budget": 16650,
@@ -2578,6 +3471,16 @@
      "name": "libcall_foo",
      "offset": 497,
      "selector": "1019490187353157806495890907655369937080591296849714506741328077708856779643",
+     "statement": 366,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2592,6 +3495,7 @@
       ]
      },
      "branch_pc": 164,
+     "constant": 0,
      "cost": 0,
      "flag_slot": 7,
      "initial_budget": 10000,
@@ -2599,6 +3503,16 @@
      "name": "another_function",
      "offset": 164,
      "selector": "1293887183228470811434766694185414671039394979939725595997519528941846032109",
+     "statement": 136,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2613,6 +3527,7 @@
       ]
      },
      "branch_pc": 894,
+     "constant": 0,
      "cost": 0,
      "flag_slot": 7,
      "initial_budget": 10000,
@@ -2620,6 +3535,16 @@
      "name": "ret_3",
      "offset": 894,
      "selector": "1494069356978201987115570196754950165427680982283707248394953235671960996426",
+     "statement": 672,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2644,6 +3569,7 @@
       ]
      },
      "branch_pc": 257,
+     "constant": 7960,
      "cost": 7960,
      "flag_slot": 7,
      "initial_budget": 17960,
@@ -2651,6 +3577,16 @@
      "name": "call_foo",
      "offset": 257,
      "selector": "1737640313234470734716131514882793375827218614478944276670297313766944985278",
+     "statement": 213,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2665,6 +3601,7 @@
       ]
      },
      "branch_pc": 757,
+     "constant": 0,
      "cost": 0,
      "flag_slot": 7,
      "initial_budget": 10000,
@@ -2672,6 +3609,16 @@
      "name": "fixed_sized_array_usage",
      "offset": 757,
      "selector": "1755637325914528859094552029857676128094361005168493942461582758318254986618",
+     "statement": 540,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2686,6 +3633,7 @@
       ]
      },
      "branch_pc": 947,
+     "constant": 0,
      "cost": 0,
      "flag_slot": 7,
      "initial_budget": 10000,
@@ -2693,6 +3641,16 @@
      "name": "l1_handle",
      "offset": 947,
      "selector": "1637616907904076962130036897999076530739494817145275396882204958629867052306",
+     "statement": 713,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2717,6 +3675,7 @@
       ]
      },
      "branch_pc": 1037,
+     "constant": 2970,
      "cost": 2970,
      "flag_slot": 7,
      "initial_budget": 12970,
@@ -2724,9 +3683,20 @@
      "name": "constructor",
      "offset": 1037,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 781,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "bcd3672ea4cad91497b471ad4787cecebbc42c873d8e6e1705d149c59d19089d",
    "runner_image_sha256": "6b1cd8d8cf6ea2a60b8be2f6f32bf442de02595ed09177124e2630c839d85bb9"
   },
   "token_bridge__token_bridge": {
@@ -2754,6 +3724,7 @@
       ]
      },
      "branch_pc": 373,
+     "constant": 68010,
      "cost": 68010,
      "flag_slot": 7,
      "initial_budget": 78010,
@@ -2761,6 +3732,16 @@
      "name": "initiate_withdraw",
      "offset": 373,
      "selector": "403823062618199777388530751713272716715733872218085068081490028803159187238",
+     "statement": 282,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2785,6 +3766,7 @@
       ]
      },
      "branch_pc": 106,
+     "constant": 55170,
      "cost": 55170,
      "flag_slot": 7,
      "initial_budget": 65170,
@@ -2792,6 +3774,16 @@
      "name": "set_l1_bridge",
      "offset": 106,
      "selector": "1175144432622777649144313079359422479455916513969268543894407514852254051313",
+     "statement": 83,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2806,6 +3798,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 0,
      "cost": 0,
      "flag_slot": 7,
      "initial_budget": 10000,
@@ -2813,6 +3806,16 @@
      "name": "get_version",
      "offset": 0,
      "selector": "1195681022256312569485265215678921889486245873266906069896048805207026720683",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2827,6 +3830,7 @@
       ]
      },
      "branch_pc": 53,
+     "constant": 0,
      "cost": 0,
      "flag_slot": 7,
      "initial_budget": 10000,
@@ -2834,6 +3838,16 @@
      "name": "get_identity",
      "offset": 53,
      "selector": "1251950748201998669840205001472714153128094598697739288830686531518744397698",
+     "statement": 42,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2858,6 +3872,7 @@
       ]
      },
      "branch_pc": 258,
+     "constant": 54710,
      "cost": 54710,
      "flag_slot": 7,
      "initial_budget": 64710,
@@ -2865,6 +3880,16 @@
      "name": "set_l2_token",
      "offset": 258,
      "selector": "1293799366753764137928426442220514336128671865877382110654240545976384986360",
+     "statement": 201,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2889,6 +3914,7 @@
       ]
      },
      "branch_pc": 623,
+     "constant": 44740,
      "cost": 44740,
      "flag_slot": 7,
      "initial_budget": 54740,
@@ -2896,6 +3922,16 @@
      "name": "handle_deposit",
      "offset": 623,
      "selector": "1285101517810983806491589552491143496277809242732141897358598292095611420389",
+     "statement": 464,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2920,6 +3956,7 @@
       ]
      },
      "branch_pc": 856,
+     "constant": 3980,
      "cost": 3980,
      "flag_slot": 7,
      "initial_budget": 13980,
@@ -2927,9 +3964,20 @@
      "name": "constructor",
      "offset": 856,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 627,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "e76390464a606613965170a0cf299b8052dcaa698134fb5f956cd44f129c0af0",
    "runner_image_sha256": "832b56e14421ef20b84241995a3e10ce440159dcface92681c09e3802183ec9c"
   },
   "upgradable_counter__counter_contract": {
@@ -2957,6 +4005,7 @@
       ]
      },
      "branch_pc": 344,
+     "constant": 64010,
      "cost": 64010,
      "flag_slot": 7,
      "initial_budget": 74010,
@@ -2964,6 +4013,16 @@
      "name": "upgrade",
      "offset": 344,
      "selector": "429286934060636239444256046255241512105662385954349596568652644383873724621",
+     "statement": 246,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -2988,6 +4047,7 @@
       ]
      },
      "branch_pc": 228,
+     "constant": 29390,
      "cost": 29390,
      "flag_slot": 7,
      "initial_budget": 39390,
@@ -2995,6 +4055,16 @@
      "name": "decrease_counter",
      "offset": 228,
      "selector": "868649840632845957108320363961619866010040237027963019701094646503132577433",
+     "statement": 161,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3019,6 +4089,7 @@
       ]
      },
      "branch_pc": 112,
+     "constant": 29390,
      "cost": 29390,
      "flag_slot": 7,
      "initial_budget": 39390,
@@ -3026,6 +4097,16 @@
      "name": "increase_counter",
      "offset": 112,
      "selector": "1028261819384194161047102501488837600688088977484230110208021485489964681064",
+     "statement": 76,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3050,6 +4131,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 4480,
      "cost": 4480,
      "flag_slot": 7,
      "initial_budget": 14480,
@@ -3057,6 +4139,16 @@
      "name": "get_counter",
      "offset": 0,
      "selector": "1454131624882653923801074100246919813598937444531062224904860922716369684170",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3081,6 +4173,7 @@
       ]
      },
      "branch_pc": 459,
+     "constant": 3240,
      "cost": 3240,
      "flag_slot": 7,
      "initial_budget": 13240,
@@ -3088,9 +4181,20 @@
      "name": "constructor",
      "offset": 459,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 327,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "d95657db3e05383a319990fb1159c6fbcf4a0912b7cfa4f154f909e7c177f0c5",
    "runner_image_sha256": "abe557bb5a70b6637e6ca940c8d87246a108e6c30cbd356670f4919fd0474fa8"
   },
   "with_erc20__erc20_contract": {
@@ -3118,6 +4222,7 @@
       ]
      },
      "branch_pc": 782,
+     "constant": 128530,
      "cost": 144730,
      "flag_slot": 15,
      "initial_budget": 154730,
@@ -3125,6 +4230,16 @@
      "name": "transfer",
      "offset": 772,
      "selector": "232670485425082704932579856502088130646006032362877466777181098476241604910",
+     "statement": 511,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -3149,6 +4264,7 @@
       ]
      },
      "branch_pc": 152,
+     "constant": 4380,
      "cost": 4380,
      "flag_slot": 7,
      "initial_budget": 14380,
@@ -3156,6 +4272,16 @@
      "name": "get_decimals",
      "offset": 152,
      "selector": "645985273993911669031719647381209466951377599158309372557503048979966497386",
+     "statement": 125,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3180,6 +4306,7 @@
       ]
      },
      "branch_pc": 1788,
+     "constant": 76380,
      "cost": 92580,
      "flag_slot": 15,
      "initial_budget": 102580,
@@ -3187,6 +4314,16 @@
      "name": "increase_allowance",
      "offset": 1778,
      "selector": "821988948992855145417930202945300577116145420739155918119038816603864325076",
+     "statement": 1084,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -3211,6 +4348,7 @@
       ]
      },
      "branch_pc": 522,
+     "constant": 23380,
      "cost": 31480,
      "flag_slot": 15,
      "initial_budget": 41480,
@@ -3218,6 +4356,16 @@
      "name": "allowance",
      "offset": 512,
      "selector": "863164345921111744606866654754108663958095967665259696902984674202985078753",
+     "statement": 371,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -3242,6 +4390,7 @@
       ]
      },
      "branch_pc": 1483,
+     "constant": 44940,
      "cost": 53040,
      "flag_slot": 15,
      "initial_budget": 63040,
@@ -3249,6 +4398,16 @@
      "name": "approve",
      "offset": 1473,
      "selector": "949021990203918389843157787496164629863144228991510976554585288817234167820",
+     "statement": 913,
+     "tokens": [
+      2,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -3273,6 +4432,7 @@
       ]
      },
      "branch_pc": 263,
+     "constant": 17850,
      "cost": 17850,
      "flag_slot": 7,
      "initial_budget": 27850,
@@ -3280,6 +4440,16 @@
      "name": "get_total_supply",
      "offset": 263,
      "selector": "1133643196460614368575757486557942689357647291285639687422220084123097135076",
+     "statement": 198,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3304,6 +4474,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -3311,6 +4482,16 @@
      "name": "get_name",
      "offset": 0,
      "selector": "1390957886112640697000511930624594156853641866549872487313141931926690764371",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3335,6 +4516,7 @@
       ]
      },
      "branch_pc": 76,
+     "constant": 2570,
      "cost": 2570,
      "flag_slot": 7,
      "initial_budget": 12570,
@@ -3342,6 +4524,16 @@
      "name": "get_symbol",
      "offset": 76,
      "selector": "1501466557600921579587841778673228051681416564189879556871074571969306548807",
+     "statement": 63,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3366,6 +4558,7 @@
       ]
      },
      "branch_pc": 339,
+     "constant": 21570,
      "cost": 25620,
      "flag_slot": 14,
      "initial_budget": 35620,
@@ -3373,6 +4566,16 @@
      "name": "balance_of",
      "offset": 331,
      "selector": "1516754014369808875012295842270199525215452866521012470027807093200784961331",
+     "statement": 264,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -3397,6 +4600,7 @@
       ]
      },
      "branch_pc": 1087,
+     "constant": 201100,
      "cost": 233500,
      "flag_slot": 15,
      "initial_budget": 243500,
@@ -3404,6 +4608,16 @@
      "name": "transfer_from",
      "offset": 1077,
      "selector": "1555377517929037318987687899825758707538299441176447799544473656894800517992",
+     "statement": 682,
+     "tokens": [
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -3428,6 +4642,7 @@
       ]
      },
      "branch_pc": 2072,
+     "constant": 76280,
      "cost": 92480,
      "flag_slot": 15,
      "initial_budget": 102480,
@@ -3435,6 +4650,16 @@
      "name": "decrease_allowance",
      "offset": 2062,
      "selector": "1668718693642857113621421185609782643089413434043532810869265246585162243103",
+     "statement": 1232,
+     "tokens": [
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     },
     {
@@ -3459,6 +4684,7 @@
       ]
      },
      "branch_pc": 2354,
+     "constant": 91580,
      "cost": 95630,
      "flag_slot": 14,
      "initial_budget": 105630,
@@ -3466,9 +4692,20 @@
      "name": "constructor",
      "offset": 2346,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 1380,
+     "tokens": [
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": true
     }
    ],
+   "gas_metadata_sha256": "40b537e5371cbf35c1a200158e444f4ad00be47966d07e41df87aa9fa9a8e4be",
    "runner_image_sha256": "ca5c47f272cbacb0adc6d4a697b92ce16e735abf6145efa37720736cd62a48d3"
   },
   "with_ownable__ownable_balance": {
@@ -3496,6 +4733,7 @@
       ]
      },
      "branch_pc": 228,
+     "constant": 4280,
      "cost": 4280,
      "flag_slot": 7,
      "initial_budget": 14280,
@@ -3503,6 +4741,16 @@
      "name": "owner",
      "offset": 228,
      "selector": "907111799109225873672206001743429201758838553092777504370151546632448000192",
+     "statement": 160,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3527,6 +4775,7 @@
       ]
      },
      "branch_pc": 339,
+     "constant": 28320,
      "cost": 28320,
      "flag_slot": 7,
      "initial_budget": 38320,
@@ -3534,6 +4783,16 @@
      "name": "transfer_ownership",
      "offset": 339,
      "selector": "1193913221996100586630682738210637098446332112132923139134524553775904843594",
+     "statement": 233,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3558,6 +4817,7 @@
       ]
      },
      "branch_pc": 0,
+     "constant": 4480,
      "cost": 4480,
      "flag_slot": 7,
      "initial_budget": 14480,
@@ -3565,6 +4825,16 @@
      "name": "get_balance",
      "offset": 0,
      "selector": "1636223440827086009537493065587328807418413867743950350615962740049133672085",
+     "statement": 1,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3589,6 +4859,7 @@
       ]
      },
      "branch_pc": 112,
+     "constant": 27680,
      "cost": 27680,
      "flag_slot": 7,
      "initial_budget": 37680,
@@ -3596,6 +4867,16 @@
      "name": "set_balance",
      "offset": 112,
      "selector": "1640622973565789578225055418857830252916286197450325009187082772619214725030",
+     "statement": 76,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     },
     {
@@ -3620,6 +4901,7 @@
       ]
      },
      "branch_pc": 454,
+     "constant": 15750,
      "cost": 15750,
      "flag_slot": 7,
      "initial_budget": 25750,
@@ -3627,9 +4909,20 @@
      "name": "constructor",
      "offset": 454,
      "selector": "1159040026212278395030414237414753050475174923702621880048416706425641521556",
+     "statement": 314,
+     "tokens": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
      "uses_prices": false
     }
    ],
+   "gas_metadata_sha256": "b66aac66f81658a616f14602ee66940cb709853777a3b0cfd1c8c81af26b1887",
    "runner_image_sha256": "259820f385478f33c754267be98ea9bd9919a2984772468f63e343462478cd05"
   }
  },

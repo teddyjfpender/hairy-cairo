@@ -4,12 +4,68 @@ from __future__ import annotations
 import json
 
 from _common import UPSTREAM_VERSION, sha256_file
-from check_class_binding import REPO, decode, require, same
+from check_class_binding import REPO, decode, require, run, same
 from contract_coverage import COUNTS, PAIRS
 
 RECORD = REPO / "conformance/contract-initial-gas.json"
 CHARGE = 10000
 OUT_OF_GAS = [str(int.from_bytes(b"Out of gas", "big"))]
+
+
+def withdrawal_plan(oracle, job):
+    """Bind the compiler's independent metadata to the exact Sierra invocation."""
+    name, _, path, original, inputs, _ = job
+    sierra = inputs / "input.sierra.json"
+    program = decode(sierra.read_bytes())
+    meta = inputs / "withdrawals.json"
+    run(oracle, "gas-meta", sierra, "--entry-costs", inputs / "input.entries.json", "-o", meta)
+    gas = decode(meta.read_bytes())
+    same((gas["format"], gas["sierra_sha256"], gas["upstream"]),
+         ("hc-meta/gas/v1", sha256_file(sierra), f"cairo-lang-{UPSTREAM_VERSION}"), f"{name} gas inputs")
+    constants = {row["statement"]: row["amount"] for row in gas["gas"]}
+    tokens = {row["statement"]: row["usages"] for row in gas.get("token_usages", [])}
+    same((len(constants), len(tokens)), (len(gas["gas"]), len(gas.get("token_usages", []))),
+         f"{name} duplicate charges")
+    source = decode(original.read_bytes())["entry_points_by_type"]
+    functions = {(kind, str(int(row["selector"], 16))): program["funcs"][row["function_idx"]]
+                 for kind, entries in source.items() for row in entries}
+    types = {o["id"]["id"]: o["long_id"]["generic_id"] for o in program["type_declarations"]}
+    libfuncs = {o["id"]["id"]: o["long_id"] for o in program["libfunc_declarations"]}
+    same((len(types), len(libfuncs)), (len(program["type_declarations"]), len(program["libfunc_declarations"])),
+         f"{name} ambiguous declaration")
+
+    def operation(index):
+        invocation = program["statements"][index]["Invocation"]
+        return libfuncs[invocation["libfunc_id"]["id"]], invocation
+
+    plan = decode(path.read_bytes())
+    for entry in plan["dispatch"]:
+        fun = functions[entry["kind"], entry["selector"]]
+        start = fun["entry_point"]
+        i = start
+        prefix = []
+        while i - start < 3 and operation(i)[0]["generic_id"] != "withdraw_gas":
+            decl, call = operation(i)
+            prefix.append(decl["generic_id"])
+            same((call["args"], [b["target"] for b in call["branches"]]), ([], ["Fallthrough"]),
+                 f"{name} nontrivial prefix at {i}")
+            i += 1
+        require(prefix in ([], ["revoke_ap_tracking"], ["alloc_local", "finalize_locals", "revoke_ap_tracking"]),
+                f"{name} unsupported prefix at {start}")
+        decl, call = operation(i)
+        same(decl, {"generic_id": "withdraw_gas", "generic_args": []}, f"{name} withdrawal at {i}")
+        params = {p["id"]["id"]: types[p["ty"]["id"]] for p in fun["params"]}
+        same([params[x["id"]] for x in call["args"]], ["RangeCheck", "GasBuiltin"], f"{name} gas inputs at {i}")
+        high, low = call["branches"]
+        target = low["target"]["Statement"]
+        same((high["target"], len(high["results"]), len(low["results"]),
+              operation(i+1)[0]["generic_id"], operation(target)[0]["generic_id"]),
+             ("Fallthrough", 2, 2, "branch_align", "branch_align"), f"{name} gas branches at {i}")
+        entry["quote"] = dict(base=constants[i], counts=tokens.get(i, [0]*7))
+        entry["withdrawal"] = i
+    target = path.with_name("withdrawals.json")
+    target.write_text(json.dumps({k: plan[k] for k in ("dispatch", "hints", "words")}))
+    return target
 
 
 def boundary_plan(job, gates):
@@ -43,13 +99,14 @@ def report(jobs, recognized, replays, compare, reference, vm_pin):
     record = {}
     total = dynamic = probes = steps = later_oom = 0
     for job, gates, line in zip(jobs, recognized, replays, strict=True):
-        name, calls, path, original, _, stock = job
+        name, calls, path, original, inputs, stock = job
         vm = decode(line.encode())
         compare(calls, reference(*job[1:]), vm, fixture_rules=False)
         rows = decode(path.read_bytes())["calls"]
         idx = 0
         results = []
         for gate in gates:
+            same(any(gate["tokens"]), gate["uses_prices"], f"{name} priced withdrawal shape")
             method = rows[idx]
             cutoff = CHARGE + gate["cost"]
             row = dict(gate, name=method["name"], kind=method["kind"], initial_budget=cutoff)
@@ -75,7 +132,7 @@ def report(jobs, recognized, replays, compare, reference, vm_pin):
         same(idx, len(vm), f"{name} unexpected boundary calls")
         probes += idx
         record[name] = dict(class_sha256=sha256_file(original), runner_image_sha256=sha256_file(stock),
-                            entries=results)
+                            gas_metadata_sha256=sha256_file(inputs / "withdrawals.json"), entries=results)
     same((len(record), total, dynamic, probes), (*COUNTS, 48, 225), "initial gas coverage")
     print(f"initial gas — {total} entries, {dynamic} computed costs, {probes} matched calls, "
           f"{steps} steps, {later_oom} later gas failures")
@@ -89,17 +146,19 @@ def proxy_boundaries(args, jobs, run, compare, reference):
     _, _, path, original, inputs, stock = next(j for j in jobs if j[0] == "proxy__proxy")
     plan = decode(path.read_bytes())
     methods = {row["name"]: row for row in plan["calls"]}
-    cases = [
-        # Budget, class steps, remaining gas and the exact ordered syscall kinds.
+    # Budget, class steps, remaining gas and the exact ordered syscall kinds.
+    reads = [
         (24229, 21, 14229, []), (24230, 20, 0, ["StorageRead"]), (29229, 20, 4999, ["StorageRead"]),
         (29230, 40, 0, ["StorageRead", "LibraryCall"]), (29231, 40, 1, ["StorageRead", "LibraryCall"]),
+    ]
+    writes = [
         (13879, 20, 3879, []), (13880, 35, 0, ["StorageWrite"]), (18879, 35, 4999, ["StorageWrite"]),
         (18880, 37, 0, ["StorageWrite"]), (18881, 37, 1, ["StorageWrite"]),
     ]
     calls, rows = [], []
-    for budget, *_ in cases:
-        write = budget < 20000
-        name = "constructor" if write else "get_counter"
+    cases = [("get_counter", *case) for case in reads] + [("constructor", *case) for case in writes]
+    for name, budget, *_ in cases:
+        write = name == "constructor"
         method = methods[name]
         outcome = {"expect": []} if write and budget >= 18880 else {"status": "panic"}
         call = dict(name=name, address=77, caller=9, calldata=["9"] if write else [], gas=budget, **outcome)
@@ -112,8 +171,8 @@ def proxy_boundaries(args, jobs, run, compare, reference):
     vm = decode(line.encode())
     compare(calls, reference(args, calls, target, original, inputs, stock), vm, fixture_rules=False)
     error = [str(int.from_bytes(b"Syscall out of gas", "big"))]
-    for (budget, count, left, ops), obs in zip(cases, vm, strict=True):
-        where = f"proxy gas {budget}"
+    for (name, budget, count, left, ops), obs in zip(cases, vm, strict=True):
+        where = f"proxy {name} gas {budget}"
         same((obs["steps"], obs["gas_counter"]), (count, left), where)
         same([row[0] for row in obs["effects"]], ops, where)
         if obs["status"] == "panic":
@@ -132,7 +191,7 @@ def proxy_boundaries(args, jobs, run, compare, reference):
 
 
 def check(args, jobs, run, compare, reference, vm_pin):
-    lines = run(["--initial-gas", *(j[2] for j in jobs)])
+    lines = run(["--initial-gas", *(withdrawal_plan(args.oracle, j) for j in jobs)])
     recognized = [decode(line.encode()) for line in lines]
     boundaries = [boundary_plan(job, gates) for job, gates in zip(jobs, recognized, strict=True)]
     replay = run([j[2] for j in boundaries])

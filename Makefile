@@ -312,6 +312,7 @@ CONTRACT_GATE = $(PYTHON) tools/contract_coverage.py $(HC_ORACLE) $(HC) "$(HC_HS
 test-contract-coverage: rs hs lean
 	$(PYTHON) tools/test_contract_applications.py
 	$(PYTHON) tools/test_contract_case.py
+	$(PYTHON) tools/test_metered_gas.py
 	mkdir -p $(SCRATCH)
 	$(CONTRACT_GATE) --report $(SCRATCH)/contract-checks.json
 

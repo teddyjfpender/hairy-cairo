@@ -202,6 +202,29 @@ and checks each arithmetic instruction used to compute a charge. It also
 handles fixed prices and a stack reservation before the comparison.
 An unsupported instruction or unbound operand stops this proof.
 
+Independently, the [Sierra reader](../../tools/metered_gas.py) resolves the
+original selector and function, checks the prefix up to `withdraw_gas`,
+and requires the range-check and gas parameters in that order. It checks
+both result arities and both branch targets. The pinned compiler computes
+the constant and token counts from the decoded Sierra program and entry
+costs. Each report row records the statement, the constant and the seven
+counts. The class records the digest of that metadata. `typed_dispatch`
+joins each accepted ABI call to its entry in this ordered list. Removing
+a row must fail the class-wide check. The proof checks
+agreement with the CASM charge. It leaves the gas solver and the external
+artifact readers in the trust boundary.
+
+[MeteredSierra.exact_withdrawal](../../tools/MeteredSierra.lean) proves
+totality and uniqueness of the Sierra operation on every 64-bit gas input.
+`agrees` uses the actual VM price segment and the registry's
+[price order](../../spec/HairyCairoSpec/Sierra/Libfuncs/Prices.lean).
+`fixedCost` applies to the 68 fixed charges. For the other 48, `priced`
+relates the flat Sierra heap to VM memory at the charged slots. It requires
+agreement only at those slots. In both forms, any accepted execution must
+take the unique Sierra branch and produce its gas value. This is a local
+statement about the withdrawal, with the Sierra range-check pointer as a
+parameter. Code before and after the statement still needs composition.
+
 [MeteredGuard.all_witnesses](../../tools/MeteredGuard.lean) quantifies over
 all requests and all accepted VM memories for that class and entry. It
 binds the comparison flag, continuation and first range-check cell. After
@@ -223,8 +246,9 @@ body proof. A budget below precharge cannot produce an accepted frame.
 All 116 entries pass recognition. Of these, 68 use a fixed charge and 48
 compute it using the price table. Each control changes the jump displacement,
 an instruction on just one arm, or the panic word. The last change must
-pass the comparison check and fail the exit check. This makes four controls
-per entry. The check needs no sample caller, storage, gas or proposed trace.
+pass the comparison check and fail the exit check. A fifth control changes
+only the Sierra constant and requires rejection. The check needs no sample
+caller, storage, gas or proposed trace.
 
 The [boundary suite](../../tools/metered_gas.py) separately compares the
 two runners on 32 zero words at each exact threshold and one gas below.
