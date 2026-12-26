@@ -741,3 +741,7 @@ and result is compared. This is a comparison of concrete calls and no proof.
 In the runs of `decrease_counter` the other contract does not exist, so the call fails and the entry point panics. That it
 subtracts after a good reply is covered by the claim, but no run here shows it. The same subtraction runs in `take` of
 `counter.cairo`.
+
+The claim is about something for this class: `check_contract_class.py --class counter_contract.contract_class.json --scenario`
+replayed one finished run of each of its four entry points, and one with calldata that is too long. Each met the premises of
+the class theorem. Three of the four returned, and `decrease_counter` panicked for the reason above.
