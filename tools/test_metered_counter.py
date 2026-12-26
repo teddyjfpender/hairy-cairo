@@ -21,10 +21,12 @@ MODULES = (
     "MeteredABI", "MeteredTrace", "MeteredCounterImage", "MeteredCounterSteps",
     "MeteredCounterRange", "MeteredCounterState", "MeteredCounterRead",
     "MeteredCounterSound", "MeteredCounterWitness", "MeteredCounterHost",
-    "MeteredCounterPath", "MeteredCounter",
+    "MeteredCounterPath", "MeteredCounter", "MeteredCounterFailure", "MeteredCounterRefusal",
+    "MeteredCounterMemory", "MeteredCounterRoute", "MeteredCounterPathRules", "MeteredCounterIO",
+    "MeteredCounterRefusalPlan", "MeteredCounterRefusalPath", "MeteredCounterGetter",
 )
 VALUES = (0, 7, 2**128 - 1)
-BUDGETS = (19480, GAS)
+BUDGETS = (10000, 14479, 14480, 19479, 19480, GAS)
 KEY = "223925651276572801467025322450506123433664924558092583619131301620304795732"
 
 
@@ -45,23 +47,33 @@ def observe(args, work, original, code):
     expected = []
     for value in VALUES:
         calls = [request("constructor", (value, 42))]
-        calls += [request("get_counter", expected=[value], gas=gas) for gas in BUDGETS]
+        calls += [request("get_counter", expected=[value] if gas >= 19480 else None, gas=gas) for gas in BUDGETS]
         results = reference(args, calls, work / "counter.json", original, inputs, stock)
         same(results[0]["status"], "success", "constructor fixture")
         same(results[0]["effects"][0][3:5], [KEY, str(value)], "constructor's counter value")
         for gas, row in zip(BUDGETS, results[1:], strict=True):
-            same(row["status"], "success", "getter status")
-            same(row["values"], [str(value)], "getter value")
-            same(row["effects"], [["StorageRead", str(gas - 14480), "0", KEY, str(gas - 19480), "0",
-                                   str(value)]], "getter journal")
+            if gas < 14480:
+                payload = [str(int.from_bytes(b"Out of gas", "big"))]
+                journal = []
+            elif gas < 19480:
+                payload = [str(int.from_bytes(b"Syscall out of gas", "big"))]
+                left = str(gas - 14480)
+                journal = [["StorageRead", left, "0", KEY, left, "1", payload]]
+            else:
+                payload = [str(value)]
+                journal = [["StorageRead", str(gas - 14480), "0", KEY, str(gas - 19480), "0", str(value)]]
+            same(row["status"], "panic" if gas < 19480 else "success", "getter status")
+            same(row["values"], payload, "getter payload")
+            same(row["effects"], journal, "getter journal")
             expected.append(dict(gas=gas, values=row["values"], left=row["gas_counter"], steps=row["steps"],
-                                 range=[row["builtins"]["range_check_builtin"]]))
+                                 range=[row["builtins"]["range_check_builtin"]], records=len(row["effects"]),
+                                 panic=row["status"] == "panic"))
     return expected
 
 
-def client(lean, env):
+def client(lean, env, filename="MeteredCounterBudgetClient.lean"):
     cmd = [lean, "-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false"]
-    result = subprocess.run(cmd + ["--run", "MeteredCounterClient.lean"], check=True, env=env,
+    result = subprocess.run(cmd + ["--run", filename], check=True, env=env,
                             cwd=IMAGE.parent, timeout=300, stdout=subprocess.PIPE, text=True)
     rows = []
     for line in result.stdout.splitlines():
@@ -86,8 +98,11 @@ def main():
         for name in MODULES:
             subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true", "-DautoImplicit=false",
                             "-o", work / f"{name}.olean", f"{name}.lean"], check=True, env=env,
-                           cwd=IMAGE.parent, timeout=300)
+                           cwd=IMAGE.parent, timeout=900)
         same(client(lean, env), expected, "counter getter receipts")
+        successes = [{k: v for k, v in row.items() if k not in {"panic", "records"}}
+                     for row in expected if not row["panic"]]
+        same(client(lean, env, "MeteredCounterClient.lean"), successes, "funded adversarial controls")
     print(f"{NAME} exact typed getter theorem, {len(expected)} runner comparisons and negative controls passed")
 
 
