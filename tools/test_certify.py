@@ -1628,7 +1628,9 @@ def against_original(t: Tests, class_file: Path) -> None:
     own = [p for p in unit["proved"] if p["claim"] == OWN]
     require(len(own) == 1 and own[0]["checked_by"] == "optimized-casm" and "until out of gas" in own[0]["strength"]
             and "ORIGINAL runs out of gas" in own[0]["limits"], f"the text of the claim: {own}")
-    require({"same_network", "typed_caller", "operation_types"} <= set(own[0]["premises"]), "premises of the claim")
+    require({"same_network", "typed_caller", "field_addresses", "operation_types"} <= set(own[0]["premises"]),
+            "premises of the claim")
+    require("address" in next(a["text"] for a in unit["assumptions"] if a["name"] == "field_addresses"), "field memory")
     names, page = {a["name"] for a in unit["assumptions"]}, (REPO / "docs/assumptions.md").read_text()
     require(set(own[0]["premises"]) < names and all(f"`{name}`" in page for name in names), f"unexplained: {names}")
     require(not any("same_network" in p["premises"] for p in unit["proved"] if p["claim"] != OWN), "mixed premises")
@@ -1669,6 +1671,19 @@ def against_original(t: Tests, class_file: Path) -> None:
     t.later(refused, "a dearer program", pair.old, pair.new, "OBL-IMPROVE")
     t.later(refused, "another contract", pair.new, class_file, "entry points")
     t.later(refused, "swapped selectors", exchanged, pair.old, "entry points")
+    # The network compiles a class before Sierra 1.5 with other settings, so its gas is not the one that is compared.
+    named = {"sierra": "1.10.0", "compiler": UPSTREAM_VERSION}
+    require(report["input"]["original_versions"] == named, f"versions of the original: {report['input']}")
+    require(plain["input"]["original_versions"] is None, "versions without an original")
+    for minor in (2, 4, 5):
+        value = json.loads(pair.old.read_text())
+        value["sierra_program"][:6] = [hex(n) for n in (1, minor, 0, 2, 6, 0)]
+        aged = program(pair.folder, f"sierra 1.{minor}.contract_class.json", json.dumps(value))
+        if minor < 5:
+            t.later(refused, f"an original with Sierra 1.{minor}", pair.new, aged, f"the original has Sierra 1.{minor}.0 from Cairo 2.6.0")
+        else:
+            again = t.certify(pair.new, "--original", aged, result="certified")
+            require(again["input"]["original_versions"] == {"sierra": "1.5.0", "compiler": "2.6.0"}, "versions of an older original")
     t.later(refused, "swapped selectors of the original", pair.new, exchanged, "entry points")
     for name, sierra in (("constant", constant), ("functions", swapped)):
         other = pair.packed(name, sierra)
@@ -1740,7 +1755,7 @@ def against_original(t: Tests, class_file: Path) -> None:
     text = subprocess.run([t.args.hc, "certify", pair.new, "--original", pair.old], env=t.tools(), capture_output=True,
                           text=True, check=True).stdout
     text = " ".join(text.split())
-    require(all(part in text for part in (f"Original: {pair.old}", f"Claims: {', '.join(report['claims'])}",
+    require(all(part in text for part in (f"Original: {pair.old} (it names Sierra 1.10.0 and compiler {UPSTREAM_VERSION})", f"Claims: {', '.join(report['claims'])}",
                                           "stops at the place where the ORIGINAL runs out of gas")), "the text for people")
 
 

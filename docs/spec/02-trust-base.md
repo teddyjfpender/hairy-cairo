@@ -590,8 +590,9 @@ mean, and `hc-check` has no theorem about the chain as a whole.
 
 The verdict also trusts `Improve/Values.lean`, `Improve/Operations.lean` and `Improve/Read.lean`
 for the meaning of Sierra, and the local costs of `hc-oracle gas-costs`. It says nothing about
-CASM. An operation without a meaning is assumed to leave the gas counter alone, so `Read.lean` has
-to model or refuse each libfunc that takes the counter. A test compares it with the signatures of
+CASM, which has
+[a check of its own](#the-casm-against-the-original-sierra-hc-check-optimized-casm-and-hc-certify---original).
+An operation without a meaning is assumed to leave the gas counter alone, so `Read.lean` has to model or refuse each libfunc that takes the counter. A test compares it with the signatures of
 the pinned compiler. The gas that `felt252_dict_squash` returns is assumed to depend on its
 operands alone. That code outside the compared entry points did not change is a test in
 `Improve/Cover.lean`, without a theorem.
@@ -604,6 +605,25 @@ others it is an assumption about the builtins and about libfuncs that do not hin
 `Read.meaning` also takes the conversions of an address or a class hash to a felt, and of a storage
 base address to an address, as copies of the value. The 2.22.0 compiler lowers each of them to no
 instruction (`build_identity`).
+
+### The CASM against the original Sierra (`hc-check optimized-casm` and `hc certify --original`)
+
+[This receipt](25-improvement.md#the-receipt) stands for the claim `optimized-to-original`. `Optimized.Valid.sound` proves it
+from the theorem `joined_typed`. The claim is about two programs, and the trust in their meaning is not the same:
+
+- **The new program.** `Join.ok` compares each interpreted operation at each of its statements with raw Sierra, the
+  meaning that the CASM theorems use.
+- **The original.** No check compares its statements with raw Sierra. The verdict trusts `Improve/Values.lean`,
+  `Improve/Operations.lean` and `Improve/Read.lean` for what the original does, as the verdict of `hc optimize` does. Both
+  programs share one table of meanings. An operation that only the original uses, for example because the optimizer replaced
+  it everywhere, has its meaning from these files alone.
+
+The verdict also trusts the statements `Join.Replaces`, `Join.Supplied`, `Join.Hosted` and `Ty.Good`, the table of types from
+`hc-oracle signatures` where no rule covers an operation, and the local costs of `hc-oracle gas-costs`. Its premises about a
+run are in [the list for users](../assumptions.md#original), `Lossless` among them. No theorem covers the list of open types in the
+receipt, the test that both cost tables agree, or what `hc` adds: decoding both classes and pairing their entry points. `hc`
+refuses an original before Sierra 1.5, because the network compiles it with other settings. A user has to ask for the claim, and
+no release obligation counts it.
 
 ### The same behaviour (`hc-check sierra-same` and `hc same`)
 

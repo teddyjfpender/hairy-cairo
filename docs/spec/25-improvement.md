@@ -46,13 +46,14 @@ program for which that matters should keep the original charges.
 ## 25.2 What the claim is about
 
 The subject is the meaning of Sierra on values, in `Improve/Values.lean` and
-`Improve/Operations.lean`. Two links are still open, and a receipt must not suggest otherwise:
+`Improve/Operations.lean`. The verdict of `hc optimize` leaves two links open, and its receipt must not suggest otherwise:
 
 1. from this meaning to the Sierra that a class carries, whose names `Improve/Read.lean` interprets
    and whose type rules this checker does not check;
 2. from Sierra to CASM. The lowering proofs of this repository cover their own claims. [Section
    25.6](#256-from-the-casm-of-the-new-program-to-the-old-one) joins the two, under premises about
-   the run. No receipt uses it yet.
+   the run. Only the [receipt of `hc-check optimized-casm`](#the-receipt) uses it, and so the claim `optimized-to-original`
+   of `hc certify NEW --original OLD`.
 
 The price of each gas statement comes from the solver in `Gas/Solve.lean`, with local costs from
 the table of `hc-oracle gas-costs`. The entry points are the functions in the price file. The
@@ -540,7 +541,7 @@ The claim is about two class files and one call. A statement about a contract on
    code. Somebody has to compare it with the one on the network, and the original with the class at the address. This is a
    comparison and no theorem.
 2. **Starknet around the call.** The operating system of Starknet starts the entry point, supplies the arguments, the builtins and the
-   prices, and answers the system calls. The premises `same_network` and `typed_caller` say that it does so correctly. Nothing here proves it,
+   prices, and answers the system calls. The premises `same_network`, `typed_caller` and `field_addresses` say that it does so correctly. Nothing here proves it,
    and nothing proves that the two contracts see the same state.
 3. **More than one call.** No theorem joins calls to a history of transactions, in which each contract reads what it wrote before. A
    replaced contract also has another class hash, which others can see.
