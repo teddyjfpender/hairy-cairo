@@ -183,6 +183,12 @@ def main():
             require(out["status"] == "success" and len(out["values"]) == 5 * len(group), f"runs {group}: {out}")
             values = list(map(int, out["values"]))
             found += [values[i + 1:i + 1 + values[i]] for i in range(0, len(values), 5)]
+        # #74. Comparing in the field after adding one wraps at PRIME - 1.
+        # State this boundary independently of both the runner and the Lean operation.
+        answers = dict(zip(calls, found, strict=True))
+        for value, expected in ((0, 1), (PRIME - 2, 1), (PRIME - 1, 2)):
+            call = f"op_full_trim_max({value})"
+            require(answers.get(call) == [expected], f"{call}: expected branch {expected}")
         for k, (call, right) in enumerate(zip(calls, found, strict=True)):
             wrong = [(right[0] + 1) % PRIME, *right[1:]] if right else [0]
             for name, result in ("old", call), ("new", f"array!{right}"), ("bad", f"array!{wrong}"):
