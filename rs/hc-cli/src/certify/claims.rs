@@ -271,8 +271,8 @@ pub(super) const CLASS: Grant = Grant {
     proved: "The checker accepts every entry point of the class, alone and together, against its \
              model of a Starknet call.",
     limits: "The claim starts at Sierra, so it does not cover the Cairo source. The replies of the \
-             network are an assumption. The answer of this check names no digest. This command \
-             compares only its entry points and its number of statements with the class.",
+             network are an assumption. The external class checker is trusted. Its input \
+             digests and dispatch table are checked. Deployment identity is separate.",
 };
 
 /// An assumption with its name in the trust base, a count of the places that use it, and its text.

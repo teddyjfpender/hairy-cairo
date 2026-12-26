@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::checks::{Answer, Check, Session, Status, merge, read};
 use super::claims::{self, Assumption, Grant};
-use super::unit::{CASM, CERT, CLASS, COSTS, SIERRA, SOURCE, Unit};
+use super::unit::{CASM, CERT, CLASS, COSTS, GAS, SIERRA, SOURCE, Unit};
 use crate::{oracle, process, tool};
 
 /// A row of the last part of the claim name, policy, whether the program has gas, and what the claim gives.
@@ -207,8 +207,8 @@ fn class_program() -> Option<Command> {
     Some(Command::new(program))
 }
 
-/// The answer has one JSON line for the class. It names no digest, so compare its entry points
-/// and its size with the class that was given to it.
+/// Only the trusted external prover can attest a whole call. Tie its answer to the
+/// actual metered inputs, including the method table, before propagating the claim.
 pub(super) fn contract_class(unit: &Unit) -> Check {
     let check = Check::new("contract-class", claims::CLASS.claims);
     let Some(mut command) = class_program() else {
@@ -221,6 +221,15 @@ pub(super) fn contract_class(unit: &Unit) -> Check {
     command.arg("--oracle").arg(oracle());
     command.arg("--runner").arg(tool("HC_HOST_RUN", "host-run"));
     command.arg("--class").arg(unit.path(CLASS));
+    for (flag, file) in [
+        ("--sierra", SIERRA),
+        ("--casm", CASM),
+        ("--certificate", CERT),
+        ("--gas", GAS),
+        ("--costs", COSTS),
+    ] {
+        command.arg(flag).arg(unit.path(file));
+    }
     let output = match process::output(&mut command) {
         Ok(output) => output,
         Err(e) => return check.says(Status::Failed, format!("the class check: {e}")),
@@ -252,10 +261,11 @@ fn selector(text: &str) -> Option<BigUint> {
 /// The verdict, and the reason if it is a refusal.
 fn class_answer(unit: &Unit, stdout: &[u8]) -> Result<(Value, Option<String>)> {
     let text = std::str::from_utf8(stdout).context("the answer is not text")?;
-    let mut lines = text.lines().filter(|line| line.starts_with('{'));
+    let mut lines = text.lines().map(str::trim_start).filter(|line| line.starts_with('{'));
     let line = lines.next().context("the check gave no answer")?;
     ensure!(lines.next().is_none(), "the check gave more than one answer");
-    let mut verdict: Value = serde_json::from_str(line).context("the answer is not JSON")?;
+    let mut verdict = super::compiled::object::parse(line.as_bytes())
+        .context("expected a class verdict with unique keys")?;
     if let Some(answer) = verdict.as_object_mut() {
         // This is the path of a private copy.
         answer.remove("name");
@@ -268,6 +278,24 @@ fn class_answer(unit: &Unit, stdout: &[u8]) -> Result<(Value, Option<String>)> {
         }
         None => anyhow::bail!("the answer has no verdict"),
     }
+    let mut expected = serde_json::Map::new();
+    for file in [CLASS, SIERRA, CASM, CERT, GAS, COSTS] {
+        let digest = unit.digest(file);
+        ensure!(digest.is_string(), "missing class proof input {file}");
+        expected.insert(file.to_owned(), digest);
+    }
+    ensure!(
+        verdict["format"] == "hc-class-check/v2"
+            && verdict["charged"] == true
+            && verdict["sha256"] == Value::Object(expected),
+        "expected a metered class proof for this exact class and backend"
+    );
+    let valid = |value: &Value| {
+        value.as_array().is_some_and(|xs| {
+            xs.iter().all(|x| x.as_str().is_some_and(|name| !name.trim().is_empty()))
+        })
+    };
+    ensure!(valid(&verdict["always"]), "malformed class premises");
     ensure!(
         verdict["statements"].as_u64() == Some(unit.program.statements.len() as u64),
         "the answer is about a program of another size"
@@ -276,6 +304,10 @@ fn class_answer(unit: &Unit, stdout: &[u8]) -> Result<(Value, Option<String>)> {
     let mut wanted: Vec<(&str, BigUint, &super::unit::Entry)> = Vec::new();
     for entry in &unit.entries {
         let number = selector(&entry.selector).context("the class has a wrong selector")?;
+        ensure!(
+            !wanted.iter().any(|(k, n, _)| *k == entry.kind && *n == number),
+            "the class repeats a selector within a kind"
+        );
         wanted.push((entry.kind, number, entry));
     }
     let mut refused = Vec::new();
@@ -288,6 +320,14 @@ fn class_answer(unit: &Unit, stdout: &[u8]) -> Result<(Value, Option<String>)> {
                 "the answer names an entry point that is not in the class, or names it twice",
             )?;
         let (kind, _, entry) = wanted.swap_remove(found);
+        ensure!(valid(&row["premises"]), "malformed entry point premises");
+        let f = &unit.program.functions[entry.function];
+        ensure!(
+            row["function_id"] == f.id.0
+                && row["statement"] == f.entry
+                && row["offset"] == unit.starts[entry.function],
+            "the class check used a different entry point binding"
+        );
         let why = row["reason"].as_str().context("an entry point has no verdict")?;
         if !why.is_empty() {
             let name = entry.name.as_deref().unwrap_or(&entry.selector);

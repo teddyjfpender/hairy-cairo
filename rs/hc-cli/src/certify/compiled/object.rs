@@ -8,7 +8,7 @@ use std::fmt::{self, Write};
 use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 
-pub(super) fn parse(bytes: &[u8]) -> serde_json::Result<Value> {
+pub(in crate::certify) fn parse(bytes: &[u8]) -> serde_json::Result<Value> {
     let mut reader = serde_json::Deserializer::from_slice(bytes);
     let value = At(&mut String::new()).deserialize(&mut reader)?;
     reader.end()?;

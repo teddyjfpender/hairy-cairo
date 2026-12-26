@@ -105,10 +105,11 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
         .map(|e| {
             let mut value = json!({"kind": e.kind, "selector": e.selector, "name": e.name,
                                   "false_name": e.false_name});
+            let f = &unit.program.functions[e.function];
+            value["function_id"] = json!(f.id.0);
+            value["statement"] = json!(f.entry);
+            value["offset"] = json!(unit.starts[e.function]);
             if storage {
-                let f = &unit.program.functions[e.function];
-                value["function_id"] = json!(f.id.0);
-                value["statement"] = json!(f.entry);
                 value["claim"] = json!(Claim::StorageSafe.name());
             }
             value

@@ -963,9 +963,12 @@ def class_adapter(t: Tests, class_file: Path) -> None:
     require(not plain["source_covered"], "a class has no source")
     t.certify(class_file, "--require", "contract-class", result="not-certified")
     unit = plain["units"][0]
-    entries = [{"kind": e["kind"], "selector": str(int(e["selector"], 16)), "reason": "", "premises": ["p"]}
+    entries = [{"kind": e["kind"], "selector": str(int(e["selector"], 16)), "reason": "", "premises": ["p"],
+                "function_id": e["function_id"], "statement": e["statement"], "offset": e["offset"]}
                for e in unit["entry_points"]]
-    good = {"ok": True, "name": "x", "entries": entries, "together": "", "statements": unit["statements"],
+    files = ("input.contract_class.json", "sierra.json", "casm.json", "cert.json", "gas.json", "costs.json")
+    hashes = {file: unit["sha256"][file] for file in files}
+    good = {"format": "hc-class-check/v2", "sha256": hashes, "ok": True, "name": "x", "entries": entries, "together": "", "statements": unit["statements"],
             "always": ["q"], "charged": True}
 
     def played(value, code=0, extra=""):
@@ -983,6 +986,16 @@ def class_adapter(t: Tests, class_file: Path) -> None:
     for value in ({**good, "entries": refused}, {**good, "together": "no"}, {"ok": False, "reason": "no"},
                   {**good, "entries": entries[1:]}):
         t.later(t.certify, class_file, *wanted, result="not-certified", env=played(value))
+    for key in files:
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "sha256": {**hashes, key: "0" * 64}}))
+    for key in ("function_id", "statement", "offset", "premises"):
+        changed = {**entries[0], key: [None] if key == "premises" else entries[0][key] + 1}
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "entries": [changed, *entries[1:]]}))
+    for changed in ({"format": "hc-class-check/v1"}, {"charged": False}, {"always": "ignored"},
+                    {"sha256": None}):
+        t.later(t.certify, class_file, *wanted, result="error", env=played({**good, **changed}))
     extra = {"kind": "external", "selector": "5", "reason": ""}
     for value in ([], [good, good], {**good, "statements": 1}, {**good, "entries": [*entries, extra]},
                   {**good, "entries": [*entries, entries[0]]}, {k: v for k, v in good.items() if k != "together"},

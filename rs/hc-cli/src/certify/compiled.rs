@@ -3,7 +3,7 @@
 //! The network runs a compiled class. A claim about the CASM that `hc` made covers such a file only if
 //! both have the same words, and if each selector starts the same function with the same builtins.
 
-mod object;
+pub(super) mod object;
 
 use std::collections::BTreeSet;
 use std::path::Path;

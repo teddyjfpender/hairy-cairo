@@ -294,7 +294,9 @@ These limits remain:
 * The class hash comes from `hc-oracle`. It covers the text of the ABI, and a class file from Scarb has the ABI only as
   JSON. The hash is for the text that `sncast` writes. A tool that writes it in another way declares another hash.
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.
-* The answer of the check for contract classes has no digests. `hc certify` compares its entry points
-  and its number of statements with the class.
+* The optional external class prover is trusted. Its metered `hc-class-check/v2` result must
+  bind the exact class, Sierra, CASM, certificate, gas metadata and cost files by SHA-256.
+  Each entry names the kind, selector, function ID, statement and word offset. These checks
+  detect stale answers. They establish neither prover correctness nor deployment identity.
 * The report lists the assumptions of the proof by name. [Assumptions](assumptions.md) explains each
   one. The [trust base](spec/02-trust-base.md#runtime-and-host-contracts) has the exact definitions.
