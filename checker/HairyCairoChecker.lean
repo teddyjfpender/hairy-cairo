@@ -25,6 +25,7 @@ import HairyCairoChecker.Improve.JoinTyped
 import HairyCairoChecker.Improve.Optimized
 import HairyCairoChecker.Improve.Carry
 import HairyCairoChecker.EndToEnd.AdditionControls
+import HairyCairoChecker.EndToEnd.AdditionTyped
 import HairyCairoChecker.EndToEnd.FieldControls
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenFamily
