@@ -982,6 +982,22 @@ def class_adapter(t: Tests, class_file: Path) -> None:
     report = t.certify(class_file, *wanted, result="certified", env=played(good))
     names = {a["name"] for a in report["units"][0]["assumptions"]}
     require({"p", "q"} <= names, "premises of the class check")
+    compiled = class_file.with_name(class_file.name.replace(".contract_class.", ".compiled_contract_class."))
+    bound = t.certify(class_file, *wanted, "--casm", compiled, result="certified", env=played(good))
+    same = row(bound, "compiled-class")["receipt"]
+    require({"hints", "segment lengths"} <= set(same["equal"]), "incomplete whole-call comparison")
+    body = json.loads(compiled.read_bytes())
+    for k, v in (("hints", []), ("bytecode_segment_lengths", len(body["bytecode"]))):
+        altered = program(t.work, f"altered-{k}.json", json.dumps({**body, k: v}))
+        gap = t.certify(class_file, *wanted, "--casm", altered, result="not-certified", env=played(good))
+        require("contract-class" not in gap["claims"] and row(gap, "compiled-class")["status"] == "refused",
+                f"propagated whole-call claim after changing {k}")
+    repeated = program(t.work, "repeated-field.json", '{"abi":[],' + class_file.read_text().lstrip()[1:])
+    t.certify(repeated, *wanted, result="error", env=played(good))
+    duplicate = t.work / "duplicate-class-key.py"
+    text = '{"charged":false,' + json.dumps(good)[1:]
+    duplicate.write_text(f"print({text!r})\n")
+    t.later(t.certify, class_file, *wanted, result="error", env=t.tools(HC_CLASS_CHECK=str(duplicate)))
     refused = [{**e, "reason": "HOST: no"} if n == 0 else e for n, e in enumerate(entries)]
     for value in ({**good, "entries": refused}, {**good, "together": "no"}, {"ok": False, "reason": "no"},
                   {**good, "entries": entries[1:]}):
@@ -989,6 +1005,10 @@ def class_adapter(t: Tests, class_file: Path) -> None:
     for key in files:
         t.later(t.certify, class_file, *wanted, result="error",
                 env=played({**good, "sha256": {**hashes, key: "0" * 64}}))
+    for invalid in ("+" + entries[0]["selector"], entries[0]["selector"] + "_", ""):
+        changed = {**entries[0], "selector": invalid}
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "entries": [changed, *entries[1:]]}))
     for key in ("function_id", "statement", "offset", "premises"):
         changed = {**entries[0], key: [None] if key == "premises" else entries[0][key] + 1}
         t.later(t.certify, class_file, *wanted, result="error",

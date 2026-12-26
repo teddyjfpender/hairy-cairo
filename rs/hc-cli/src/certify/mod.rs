@@ -178,7 +178,18 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         let mut checks =
             Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
         if let Some(path) = &options.casm {
-            checks.push(compiled::check(&unit, path)?);
+            let full = options.require.contains(&Claim::ContractClass)
+                || checks.iter().any(|c| c.id == "contract-class" && c.status == Status::Accepted);
+            let image = compiled::check(&unit, path, full)?;
+            if image.status == Status::Refused
+                && let Some(row) = checks
+                    .iter_mut()
+                    .find(|c| c.id == "contract-class" && c.status == Status::Accepted)
+            {
+                *row = Check::new(row.id, row.offers)
+                    .says(Status::Refused, "the supplied image does not match the checked class");
+            }
+            checks.push(image);
         }
         if options.require.contains(&Claim::StorageSafe) {
             let session =

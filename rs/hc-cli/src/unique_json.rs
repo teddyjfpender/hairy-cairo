@@ -1,4 +1,4 @@
-//! Read external CASM without resolving duplicate object keys by input order.
+//! Read external JSON without resolving duplicate object keys by input order.
 //!
 //! Check each decoded key before inserting it, including in arrays of entry points.
 //! Keep `serde_json`'s parsing, recursion limit and check for trailing data.
@@ -8,7 +8,7 @@ use std::fmt::{self, Write};
 use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
 
-pub(in crate::certify) fn parse(bytes: &[u8]) -> serde_json::Result<Value> {
+pub(crate) fn parse(bytes: &[u8]) -> serde_json::Result<Value> {
     let mut reader = serde_json::Deserializer::from_slice(bytes);
     let value = At(&mut String::new()).deserialize(&mut reader)?;
     reader.end()?;

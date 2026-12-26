@@ -252,10 +252,11 @@ pub(super) fn contract_class(unit: &Unit) -> Check {
 }
 
 fn selector(text: &str) -> Option<BigUint> {
-    text.strip_prefix("0x").map_or_else(
-        || BigUint::parse_bytes(text.as_bytes(), 10),
-        |hex| BigUint::parse_bytes(hex.as_bytes(), 16),
-    )
+    let (digits, radix) = text.strip_prefix("0x").map_or((text, 10), |hex| (hex, 16));
+    if digits.len() > 80 || !digits.chars().all(|c| c.is_digit(radix)) {
+        return None;
+    }
+    BigUint::parse_bytes(digits.as_bytes(), radix)
 }
 
 /// The verdict, and the reason if it is a refusal.
@@ -264,7 +265,7 @@ fn class_answer(unit: &Unit, stdout: &[u8]) -> Result<(Value, Option<String>)> {
     let mut lines = text.lines().map(str::trim_start).filter(|line| line.starts_with('{'));
     let line = lines.next().context("the check gave no answer")?;
     ensure!(lines.next().is_none(), "the check gave more than one answer");
-    let mut verdict = super::compiled::object::parse(line.as_bytes())
+    let mut verdict = crate::unique_json::parse(line.as_bytes())
         .context("expected a class verdict with unique keys")?;
     if let Some(answer) = verdict.as_object_mut() {
         // This is the path of a private copy.
