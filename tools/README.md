@@ -26,6 +26,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `test_certify.py` | `make conform`: replace each tool of [`hc certify`](../docs/certify.md) by one that forges, truncates, crashes or hangs, and check that the report claims nothing more. It also gives the check of contract classes files that do not belong together |
+| `test_public_interface.py` | `make conform`: pin the claims, formats, fields and receipts that other programs read from `hc version`, `hc certify` and `hc-check`, on one Cairo file and one contract class |
 | `certify_coverage.py` | `make conform`: run `hc certify` on the corpus, on the pinned Starknet classes and on `conformance/official`, and compare the claims and refusals with `conformance/certify-coverage.json`. `--write` replaces the file |
 | `source_frontier.py`, `_cairo_needs.py` | `make conform` and `make source-frontier`: list every reason why a program has no claim from Cairo source to CASM, [rank the missing pieces](../docs/spec/source-frontier.md), and compare with `conformance/source-frontier.json`. A plan, not evidence |
 | `test_source_frontier.py` | the ranking, the record and its page, and one small text for each piece that the reader in Lean must refuse |
