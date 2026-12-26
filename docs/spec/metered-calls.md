@@ -1,0 +1,207 @@
+# Metered contract evidence
+
+The [dispatch inventory](../../conformance/contract-coverage.json) covers 17 original
+Cairo 2.22.0 contract classes and 116 constructors, L1 handlers and external entry points.
+Each entry has its ABI name, selector, Sierra function and statement, implicit parameter
+types, input and result layouts, CASM offset and builtins. The hashes identify the exact
+files in [the pinned class pairs](class-binding-fixtures.json).
+
+The default class certificate establishes conditional Sierra-to-CASM lowering.
+Every class in this inventory still has a typed and an outcome refusal. Each first
+wrapper has an implicit parameter outside the scalar registry, including the system
+pointer or an unsupported builtin. Calldata is a structure around a snapshot of a felt
+array. Success and panic carry different nested structures. Decoding either payload
+requires memory evidence. Treating both pointers as unconstrained integers would lose it.
+
+## What the required claim returned
+
+The [actual CLI report](../../conformance/contract-checks.json) records the checks,
+assumptions and six proof-input digests for each metered class. Its inventory
+digest identifies the exact 116 entry points. Each request included the original
+compiled class. All 17 passed the bytecode, structured hint, segmentation,
+version and entry checks and retained conditional lowering. The results of the
+stronger requests were identical across these classes.
+
+| Requested result | Accepted classes | First obstacle |
+| --- | ---: | --- |
+| Typed Sierra-to-CASM | 0/17 | `OBL-AUTO-TYPE` at statement 0 |
+| Outcome Sierra-to-CASM | 0/17 | `OBL-AUTO-OUTCOME` at statement 0 |
+| Whole contract | 0/17 | No whole-class prover installed in this build |
+
+There are zero whole-call proofs across the 116 entries. The first wrapper in
+13 classes has a system pointer outside the scalar registry. Two first encounter
+Pedersen, one EcOp and one RangeCheck96. These observations locate the first
+unsupported implicit. They do not enumerate all the missing rules.
+
+## Reproduce
+
+With the [normal build prerequisites](../../README.md) and pinned dependencies ready,
+run from the checkout root.
+
+```sh
+make test-contract-coverage
+make test-contract-vm HC_CAIRO_VM_LEAN=/path/to/cairo-vm-lean
+make require-contract-proofs
+```
+
+The first command runs the actual `hc certify CLASS --casm IMAGE --require contract-class --json`
+for every class. It checks the reported identity and dispatch against the inventory. It writes
+`contract-checks.json` under the Makefile scratch directory, with the class checks, input
+digests, assumptions and separate fields for source, deployment and properties. A correctly
+reported refusal passes this regression test. The last command requires typed, outcome and
+whole-class acceptance on every class. **It should fail today.** Even a green result would
+leave the separate source, deployment and application obligations.
+
+The middle command needs the pinned Scarb archive and executable from `make setup` and the external VM checkout with the pinned packages, upstream
+formal proofs and Lean toolchain prepared as for `make test-cairo-vm-lean`. It rebuilds
+the selected dependency closure and the shared ABI and journal modules into a temporary
+directory using the VM's own toolchain. The VM source pin in
+[check_contract_vm.py](../../tools/check_contract_vm.py) covers the transitive VM imports,
+toolchain and Lake metadata. The comparison never grants a certification claim.
+`make conform` runs the coverage gate by default. Setting `HC_CAIRO_VM_LEAN`
+also runs the differential suite.
+
+## Try another class
+
+Use the [minimal case](../guide/examples/minimal-case.json) with the original
+`minimal_contract__minimal_contract` pair, or supply a case for a new class.
+Use a fresh working directory for each Scarb build. Keep the exact files, including
+whitespace. Set `CLASS`, `CASM`, `CASE`, `VM_ROOT`, `HC_ORACLE` and `RUNNER` to the
+two JSON artifacts, the case file, the prepared VM checkout and the built
+`hc-oracle` and `o2-run` executables.
+
+```sh
+python3 -I tools/check_contract_case.py --class "$CLASS" --casm "$CASM" --case "$CASE" \
+  --vm-root "$VM_ROOT" --oracle "$HC_ORACLE" --runner "$RUNNER"
+```
+
+Name the property and pin both SHA-256 file digests. The initial storage is empty.
+Every entry must appear in the history and have a unique ABI name. The case fixes
+one address and specifies each caller, calldata, gas budget, exact outcome,
+remaining gas, result words and ordered syscall transcript. Use canonical decimal
+strings for felt words. An empty effects array forbids even a provisional write.
+For the full syscall representations see the [recorded calls](../../conformance/contract-vm.json).
+Unknown fields and malformed numbers are rejected. A changed dispatch, incorrect
+expectation or disagreement fails the command. A successful report covers just
+this history and has an empty claim list. See the [minimal receipt](../../conformance/minimal-call.json).
+
+## Delegated payment control
+
+`make test-contract-vm` also builds [a Scarb contract](../guide/examples/allowance/src/lib.cairo)
+and a second copy with just the allowance assertion removed. Both use metered
+Sierra and CASM. The recipient starts at zero. The payer starts with 100 and grants
+20 to caller 33. The rule `transfer_from.requires_allowance` checks the same history
+for both copies.
+
+| Request | Original | Without the check |
+| --- | --- | --- |
+| Caller 33 spends 5 | Balances 95 and 5, allowance 15 | Same |
+| Caller 44 spends 1 | Panic with `wrong spender`, state unchanged | Same |
+| Caller 33 spends 16 | Panic with `allowance`, state unchanged | Balances 79 and 21, allowance 0 |
+
+The last request reaches two tentative writes and an event before it reaches the guard.
+The Python expectation uses only the initial grant, callers, amounts and subsequent
+readbacks. The [Lean monitor](../../spec/HairyCairoSpec/Host/Spending.lean) checks
+the prestate, actual committed cells and publication list. Keys are derived from
+names by the Sierra assembler. Neither decision uses the variant name. The test
+requires both VMs to agree on both programs and both decisions to identify the
+overdraw. It also checks the exact panic words. See the [joint observations](../../conformance/allowance-vm.json) for each program.
+The monitor alone allows any panic with rollback. It cannot establish that a permitted transfer succeeds.
+
+## Caught child failure and failed parent
+
+The same test pairs the original payment class with a [separate vault](../guide/examples/payment-vault/src/lib.cairo).
+It reuses the addresses, registry pins and call builder of the [larger vault scenario](../../bench/contracts/vault_scenario.py).
+These two small contracts can be compiled offline with the pinned Scarb distribution.
+Each account starts with empty storage. The constructor makes the vault the authorized spender.
+
+| Amount | Child | Parent | Attempts after call | Balances and remaining allowance |
+| ---: | --- | --- | ---: | --- |
+| 5 | Success | Returns true | 1 | 95, 5, 15 |
+| 16 | Panics after two writes and an event | Catches the panic and returns false | 2 | 95, 5, 15 |
+| 2 | Success | Panics after the child returns | 2 | 95, 5, 15 |
+| 15 | Success | Returns true | 3 | 80, 20, 0 |
+
+The driver checks 13 outer calls and four child frames. A child runs the bound
+image in a fresh VM under the vault's address as caller. The local testing host
+passes the syscall budget less 51,000 to the child, which pays its own 10,000
+entry charge. A child panic adds `ENTRYPOINT_FAILED` to the response seen by the
+vault. The final parent journal is read back from the checked VM store. The
+comparison checks ordered effects and **exclusive** steps and range checks in
+both frames to avoid double counting. See [the paired observations](../../conformance/vault-vm.json).
+
+This profile supports one immediate call to a distinct class with a fixed external
+selector. Recursive calls, insufficient budget to enter the child and unbound
+requests stop the run. The child and parent each have their own publication list.
+The local settlement theorems apply after the two frame checks. This does not prove
+an arbitrary class registry, transaction semantics or a global ordering across
+reentrant frames.
+
+## Cross-repository application checks
+
+The optional external client uses the Cairo VM Lean SDK interfaces at revision
+`1d775f35cf808386a07414519c154230cb739513`. Prepare that trusted checkout, its
+sequencer dependency, the matching Lean toolchain and an installed Hairy Cairo
+checkout. Supply the original ERC20Upgradeable and ERC4626Mock class pairs from
+[OpenZeppelin Cairo Contracts 4.0.1](https://github.com/OpenZeppelin/cairo-contracts/tree/bba6a71b15b2cd9b9a215b145aa49af8a6043a45).
+These files are external test inputs.
+
+```sh
+make test-contract-applications HC_CAIRO_VM_LEAN="$VM_ROOT" \
+  ASSET_CLASS="$ASSET_CLASS" ASSET_CASM="$ASSET_CASM" \
+  VAULT_CLASS="$VAULT_CLASS" VAULT_CASM="$VAULT_CASM"
+```
+
+The driver freezes the four files and requires the SDK's token replay and vault
+settlement to identify the same token. It checks both class digests for each
+contract and rejects an incomplete or descriptive report. It then calls the SDK's
+delegated-spending test against the same asset image and the separate atomic
+escrow example with native comparisons. Each SDK test runs its own controls.
+The test writes `contract-applications.json` only after every step passes. Use
+the original reports for the supported path and assumptions. A successful run is
+evidence for those profiles only. It contributes zero to the release proof count.
+
+## What a replay checks
+
+The pinned Rust runner reconstructs the metered image from Sierra and checks it against
+the stock class. The Lean client starts at each original CASM entry offset. It executes
+with Cairo VM Lean's deduction step and checks the resulting immutable trace and range
+checks a second time. The 17-class profile fixes address 77 and caller 9. The runner takes 10,000
+gas on entry. The local host supplies storage reads, writes and events. Storage costs 5,000
+and an event costs 1,000 under this test schedule. The payment example also uses
+`GetExecutionInfo` at cost 1,000. Only the caller, contract address and selector
+are supplied by the Lean host. The wrapper may redeposit gas.
+
+Every selector gets a call with 32 zero words and a budget of 10,000. This exercises a
+failure path only. There are also two minimal calls and ten counter calls. After
+`constructor(7,42)` the counter reads 7. Increasing it by 5 must read the same cell, write
+12 and emit the event with data 5. Overflow, missing input, an out-of-range u128 and
+an exhausted budget must panic. The next reads must still return 12. The comparison
+checks the status, every result word, ordered attempted effects, remaining gas, steps
+and range checks. It also checks independently specified results and panic messages.
+Unexpected effects, mismatches and missing cases fail the run.
+
+## Theorems and obligations
+
+| Evidence | Exactly what follows | Remaining premise or exclusion |
+| --- | --- | --- |
+| [CallABI.decode_iff](../../spec/HairyCairoSpec/Host/CallABI.lean) | The tag is 0 or 1. A bounded, single-segment span contains precisely the reported words. | Matching a specific Sierra type to this ABI is a separate proof. |
+| [ClassRun.accepted](../../tools/contract_vm.lean) | A successful extended check has a Cairo VM Lean accepted store containing the exact tag, pointers, payload, remaining gas and journal. | This is conditional on the chosen VM statement, initial state and frame. The driver supplies them. |
+| [CallJournal.readback and rollback](../../spec/HairyCairoSpec/Host/CallJournal.lean) | The specified read, increment, write and publication give the new value, exact event and unchanged other cells. A panic preserves the original state. | The counter must produce that journal. The probes establish individual examples only. |
+| [CallJournal.nested_rollback and nested_commit](../../spec/HairyCairoSpec/Host/CallJournal.lean) | Failure of either frame preserves child storage and publications. Success of both commits exactly the replayed child journal. | Separate owners, no reentry. The driver must dispatch correctly and bind both frames. |
+| [Contract.Verified](../../spec/HairyCairoSpec/Host/Contract.lean) | Progress and preservation give finite histories for arbitrary request lists. The local V1 call tree preserves the budget and rolls back a failed frame. `untouched` preserves every cell outside the write set, including across callbacks. | Compiler composition needs both preservation proofs. V1 has a finite script and a local gas schedule. |
+| [ClassRun.denied](../../tools/contract_vm.lean) | A checked transfer witness passing the spending monitor with a wrong caller or insufficient allowance has a panic tag in the checked store and rolls back the whole frame. | The statement, layout and amount are supplied by the driver. Each execution needs its own witness. |
+| [Issuance.verified](../../spec/HairyCairoSpec/Host/Issuance.lean) | The executable ledger maintains bounded supply over arbitrary finite histories, accounts for mint and burn, enforces allowance and rolls back faults. | This is an abstract token. The [broken spender](../../tools/check_contract_laws.lean) is a second executable ledger and is rejected by the property. |
+
+The local differential profile caps execution at 4,096 instructions and return spans at 4,096
+words. Only the range-check builtin can be used. Other builtin pointers must pass
+through unchanged without memory accesses. Supported hints are segment allocation,
+integer comparison, split, division with remainder and the listed system calls.
+The runner refuses other operations. No deployment or protocol version is attested.
+These runs do not check a Blockifier transaction, fees, nonces, general nested calls,
+library calls, class replacement, callbacks, or L1 message delivery. The optional SDK checks above have separate scope. The source and
+dependency chain, universal execution and resource bounds, and a binding of an
+OpenZeppelin token or multi-contract application to its named law remain open.
+
+See [the class binding checks](class-binding.md), [the decision](../adr/0073-metered-call-evidence.md)
+and [#102](https://github.com/teddyjfpender/hairy-cairo/issues/102).

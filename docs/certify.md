@@ -136,8 +136,12 @@ with the original: [`hc verify`](guide/optimize.md#contracts-and-never-dearer) d
 
 A certificate is about the CASM that `hc` makes. To learn whether the compiled class of Scarb or of the network is the
 same code, give that file with `--casm`. The command compares the bytecode and, for each entry point, the selector,
-the first word and the builtins. This is a comparison and not a proof. Hints are not compared: the claims hold for any
-hints, but a class with other hints can fail to run.
+the first word and the builtins. The ordinary lowering comparison leaves hints and segment lengths unchecked.
+When you require `contract-class` or a class prover supplies it, `--casm` additionally compares
+the entire metered image from `hc-oracle class-casm`, including structured hints, segment
+lengths and compiler version. Only the legacy `pythonic_hints` rendering is ignored. This
+profile never executes Python hints. A changed image cannot carry the whole-class claim.
+See [metered call evidence](spec/metered-calls.md) for replay and current limitations.
 
 Use the compiled class as Scarb writes it. Its `prime` must be the Cairo field prime.
 Words and selectors are unsigned `0x` strings below that prime. Uppercase hex digits and leading
@@ -353,7 +357,7 @@ Each entry of `units` has these fields:
 | `name`, `metered` | The program, and whether it has a gas counter |
 | `refusal` | `null`, or the `stage`, `reason`, `help` and `place` of a refusal by the compiler |
 | `functions`, `statements` | The size of the Sierra program |
-| `entry_points` | For a class: `kind`, `selector`, `name` and `false_name`. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
+| `entry_points` | For a class the fields include `kind`, `selector`, `name`, `false_name`, `function_id`, `statement` and `offset`. The last two are the entry statement in Sierra and the word offset in CASM. A `name` always has this selector, because the selector is a hash of the name. A `false_name` is one that the class gives the function although its hash is another selector. |
 | `sources`, `sha256` | SHA-256 digests of the source files and of the compiled files. The source files are all that the `mod` lines lead to, also a file that `#[cfg(test)]` leaves out. |
 | `proved` | For each accepted check: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `runs`, `theorem`. `premises` names the assumptions that only this claim needs. |
 | `assumptions` | For each assumption: `name`, `count`, `external`, `text` |
@@ -385,7 +389,13 @@ These limits remain:
 * The class hash comes from `hc-oracle`. It covers the text of the ABI, and a class file from Scarb has the ABI only as
   JSON. The hash is for the text that `sncast` writes. A tool that writes it in another way declares another hash.
 * The gas costs come from `hc-oracle`, which contains the official compiler. Nothing proves them.
-* The answer of the check for contract classes has no digests. `hc certify` compares its entry points
-  and its number of statements with the class.
+* The optional external class prover is trusted. Its metered `hc-class-check/v2` result must
+  bind the exact class, Sierra, CASM, certificate, gas metadata and cost files by SHA-256.
+  Each entry names the kind, selector, function ID, statement and word offset. These checks
+  detect stale answers. They establish neither prover correctness nor deployment identity.
+  Legacy accepted receipts are rejected. The prover receives `--class`, `--sierra`, `--casm`,
+  `--certificate`, `--gas` and `--costs`. Its `sha256` map uses the six corresponding report
+  filenames. It must set `charged` to true, provide a list of global assumptions in `always`
+  and a list of `premises` for each entry. Every premise must have a nonempty name.
 * The report lists the assumptions of the proof by name. [Assumptions](assumptions.md) explains each
   one. The [trust base](spec/02-trust-base.md#runtime-and-host-contracts) has the exact definitions.

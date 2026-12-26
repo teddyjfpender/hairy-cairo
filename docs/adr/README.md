@@ -77,3 +77,4 @@ except to mark them superseded. What older ADRs say about Cairo 2.19.6 is histor
 | [0070](0070-stock-transfer.md) | Check the original Scarb transfer program | Proposed |
 | [0071](0071-public-transfer.md) | Share the public transfer statement across Lean versions | Proposed |
 | [0072](0072-payment-fees.md) | Check the first failed operation of a fee payment | Proposed |
+| [0073](0073-metered-call-evidence.md) | Separate a metered call observation from a whole-class proof | Proposed |

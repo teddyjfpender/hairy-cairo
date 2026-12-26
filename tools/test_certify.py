@@ -1077,9 +1077,12 @@ def class_adapter(t: Tests, class_file: Path) -> None:
     require(not plain["source_covered"], "a class has no source")
     t.certify(class_file, "--require", "contract-class", result="not-certified")
     unit = plain["units"][0]
-    entries = [{"kind": e["kind"], "selector": str(int(e["selector"], 16)), "reason": "", "premises": ["p"]}
+    entries = [{"kind": e["kind"], "selector": str(int(e["selector"], 16)), "reason": "", "premises": ["p"],
+                "function_id": e["function_id"], "statement": e["statement"], "offset": e["offset"]}
                for e in unit["entry_points"]]
-    good = {"ok": True, "name": "x", "entries": entries, "together": "", "statements": unit["statements"],
+    files = ("input.contract_class.json", "sierra.json", "casm.json", "cert.json", "gas.json", "costs.json")
+    hashes = {file: unit["sha256"][file] for file in files}
+    good = {"format": "hc-class-check/v2", "sha256": hashes, "ok": True, "name": "x", "entries": entries, "together": "", "statements": unit["statements"],
             "always": ["q"], "charged": True}
 
     def played(value, code=0, extra=""):
@@ -1093,10 +1096,40 @@ def class_adapter(t: Tests, class_file: Path) -> None:
     report = t.certify(class_file, *wanted, result="certified", env=played(good))
     names = {a["name"] for a in report["units"][0]["assumptions"]}
     require({"p", "q"} <= names, "premises of the class check")
+    compiled = class_file.with_name(class_file.name.replace(".contract_class.", ".compiled_contract_class."))
+    bound = t.certify(class_file, *wanted, "--casm", compiled, result="certified", env=played(good))
+    same = row(bound, "compiled-class")["receipt"]
+    require({"hints", "segment lengths"} <= set(same["equal"]), "incomplete whole-call comparison")
+    body = json.loads(compiled.read_bytes())
+    for k, v in (("hints", []), ("bytecode_segment_lengths", len(body["bytecode"]))):
+        altered = program(t.work, f"altered-{k}.json", json.dumps({**body, k: v}))
+        gap = t.certify(class_file, *wanted, "--casm", altered, result="not-certified", env=played(good))
+        require("contract-class" not in gap["claims"] and row(gap, "compiled-class")["status"] == "refused",
+                f"propagated whole-call claim after changing {k}")
+    repeated = program(t.work, "repeated-field.json", '{"abi":[],' + class_file.read_text().lstrip()[1:])
+    t.certify(repeated, *wanted, result="error", env=played(good))
+    duplicate = t.work / "duplicate-class-key.py"
+    text = '{"charged":false,' + json.dumps(good)[1:]
+    duplicate.write_text(f"print({text!r})\n")
+    t.later(t.certify, class_file, *wanted, result="error", env=t.tools(HC_CLASS_CHECK=str(duplicate)))
     refused = [{**e, "reason": "HOST: no"} if n == 0 else e for n, e in enumerate(entries)]
     for value in ({**good, "entries": refused}, {**good, "together": "no"}, {"ok": False, "reason": "no"},
                   {**good, "entries": entries[1:]}):
         t.later(t.certify, class_file, *wanted, result="not-certified", env=played(value))
+    for key in files:
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "sha256": {**hashes, key: "0" * 64}}))
+    for invalid in ("+" + entries[0]["selector"], entries[0]["selector"] + "_", ""):
+        changed = {**entries[0], "selector": invalid}
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "entries": [changed, *entries[1:]]}))
+    for key in ("function_id", "statement", "offset", "premises"):
+        changed = {**entries[0], key: [None] if key == "premises" else entries[0][key] + 1}
+        t.later(t.certify, class_file, *wanted, result="error",
+                env=played({**good, "entries": [changed, *entries[1:]]}))
+    for changed in ({"format": "hc-class-check/v1"}, {"charged": False}, {"always": "ignored"},
+                    {"sha256": None}):
+        t.later(t.certify, class_file, *wanted, result="error", env=played({**good, **changed}))
     extra = {"kind": "external", "selector": "5", "reason": ""}
     for value in ([], [good, good], {**good, "statements": 1}, {**good, "entries": [*entries, extra]},
                   {**good, "entries": [*entries, entries[0]]}, {k: v for k, v in good.items() if k != "together"},

@@ -105,10 +105,11 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
         .map(|e| {
             let mut value = json!({"kind": e.kind, "selector": e.selector, "name": e.name,
                                   "false_name": e.false_name});
+            let f = &unit.program.functions[e.function];
+            value["function_id"] = json!(f.id.0);
+            value["statement"] = json!(f.entry);
+            value["offset"] = json!(unit.starts[e.function]);
             if storage {
-                let f = &unit.program.functions[e.function];
-                value["function_id"] = json!(f.id.0);
-                value["statement"] = json!(f.entry);
                 value["claim"] = json!(Claim::StorageSafe.name());
             }
             value
@@ -166,8 +167,8 @@ pub(super) fn gaps(reached: &[Claim], class: bool, compared: bool) -> Vec<&'stat
         );
     }
     rows.push(if compared {
-        "The hints of the compiled class. They cannot make a false run valid, but a class with other \
-         hints can fail to run."
+        "The runtime behavior of the hints of the compiled class. The compiled-class receipt lists \
+         the fields compared. Matching structured hints alone cannot prove execution succeeds."
     } else if class {
         "The compiled class of Scarb or the network. To compare it with the code that was checked \
          here, give it with --casm."

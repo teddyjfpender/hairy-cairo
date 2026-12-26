@@ -72,7 +72,7 @@ CERTS      := $(SCRATCH)/certs
         test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor setup quick lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor setup quick lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -177,6 +177,7 @@ test-hs: hs rs lean check-corelib
 	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test $(CABAL_JOBS) --offline all
 
 test-lean: lean
+	cd spec && $(LAKE) env lean -DwarningAsError=true ../tools/check_contract_laws.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_rc_plan.lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
@@ -298,6 +299,36 @@ test-cairo-vm-lean: hs rs lean check-corelib corpus
 	$(PYTHON) tools/check_lean_vm.py --vm-root "$(HC_CAIRO_VM_LEAN)" $(CLOSED_TOOLS) \
 	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
 
+.PHONY: test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs
+## test-contract-vm: compare the pinned metered class pairs in Cairo VM Lean and Rust.
+test-contract-vm: rs runners
+	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
+	$(PYTHON) tools/check_contract_vm.py --vm-root "$(HC_CAIRO_VM_LEAN)" \
+	  --oracle $(abspath $(HC_ORACLE)) --runner $(abspath $(RUNNERS)/release/o2-run)
+
+CONTRACT_GATE = $(PYTHON) tools/contract_coverage.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK)
+
+## test-contract-coverage: exercise the required claim path and compare refusals with the inventory.
+test-contract-coverage: rs hs lean
+	$(PYTHON) tools/test_contract_applications.py
+	$(PYTHON) tools/test_contract_case.py
+	mkdir -p $(SCRATCH)
+	$(CONTRACT_GATE) --report $(SCRATCH)/contract-checks.json
+
+## test-contract-applications: run optional external OpenZeppelin and escrow checks.
+test-contract-applications:
+	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared SDK checkout" >&2; exit 2; }
+	mkdir -p $(SCRATCH)
+	$(PYTHON) tools/check_contract_applications.py --vm-root "$(HC_CAIRO_VM_LEAN)" \
+	  --asset-class "$(ASSET_CLASS)" --asset-casm "$(ASSET_CASM)" \
+	  --vault-class "$(VAULT_CLASS)" --vault-casm "$(VAULT_CASM)" --report $(SCRATCH)/contract-applications.json
+
+## require-contract-proofs: fail on any missing typed, outcome or whole-call proof.
+require-contract-proofs: rs hs lean
+	mkdir -p $(SCRATCH)
+	$(CONTRACT_GATE) --report $(SCRATCH)/contract-checks.json --require-complete \
+	  $(if $(strip $(HC_CLASS_CHECK)),--class-check "$(HC_CLASS_CHECK)")
+
 ## test-vm-agreement: compile our step model and cairo-vm-lean in one Lean build and compare them.
 test-vm-agreement:
 	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
@@ -347,7 +378,7 @@ check-rules: rs lean
 ## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
 ## review 4 needs the bench runners, D re-measures when C0_PYTHON is set). Stages an implementation lacks are PENDING and
 ## programs outside its subset UNSUPPORTED, both reported, not failed (conformance/README.md).
-conform: rs hs lean runners check-corelib corpus
+conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(strip $(HC_CAIRO_VM_LEAN)),test-contract-vm)
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
 	$(MAKE) check-descriptions
 	$(MAKE) check-operations
@@ -458,6 +489,7 @@ test-docs: rs hs lean runners check-corelib
 ## write-docs: measure the coverage again, and replace the table and the output in the documents.
 write-docs: rs hs lean runners check-corelib
 	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --write
+	$(PYTHON) tools/contract_coverage.py $(HC_ORACLE) --inventory-only --write
 	$(PYTHON) tools/test_docs.py --write
 	$(PYTHON) tools/test_docs.py --write --run $(USER_TOOLS)
 

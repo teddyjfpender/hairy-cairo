@@ -1,0 +1,33 @@
+{
+  "format": "hc-contract-case/v1",
+  "property": "empty.takes_no_arguments",
+  "class_sha256": "c3abdfa3b87b8a7dc41f697b18812ecb70869264a6305c031969c6bba17ed132",
+  "casm_sha256": "44725bdf65235bd17f768cfe049e387aee181935232b8dce45e00c8575dabd98",
+  "address": 77,
+  "calls": [
+    {
+      "name": "empty",
+      "caller": 9,
+      "calldata": [],
+      "gas": 1099511627776,
+      "status": "success",
+      "values": [],
+      "gas_left": 1099511626406,
+      "effects": []
+    },
+    {
+      "name": "empty",
+      "caller": 9,
+      "calldata": [
+        "1"
+      ],
+      "gas": 1099511627776,
+      "status": "panic",
+      "values": [
+        "7733229381460288120802334208475838166080759535023995805565484692595"
+      ],
+      "gas_left": 1099511617776,
+      "effects": []
+    }
+  ]
+}
