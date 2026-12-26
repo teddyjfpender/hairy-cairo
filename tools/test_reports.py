@@ -25,9 +25,9 @@ TEXT = b"the last copy\n"
 SOURCES = ["other/module.cairo", "other/Scarb.toml", "other/Scarb.lock", "other/cairo_project.toml", "other/Proof.lean"]
 OLD, NEW = "old/a.contract_class.json", "new/a.contract_class.json"
 TRACE = "package/snfoundry_trace/test.json"
-# Classes that Scarb built. A command that takes the classes from elsewhere does not read them, and keeps them.
+# What Scarb built. A command that takes the classes from elsewhere does not read them, and keeps them.
 BUILT = [f"package/target/{name}" for name in ("release/a.contract_class.json", "release/a.compiled_contract_class.json",
-                                               "dev/a.contract_class.json")]
+                                               "dev/a.contract_class.json", "release/a.starknet_artifacts.json", "CACHEDIR.TAG")]
 # The arguments of each command, and the files that it reads.
 CASES = {
     "run": [(["one.cairo"], ["one.cairo"]), (["kept"], ["kept/sierra.json", "kept/casm.json", "kept/report.json"])],
