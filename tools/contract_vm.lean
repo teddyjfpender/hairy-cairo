@@ -502,9 +502,13 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
   let args ← (← q.getObjValAs? (Array String) "calldata").mapM decimal
   let caller ← q.getObjValAs? Nat "caller"
   let address ← q.getObjValAs? Nat "address"
+  let limit ← match q.getObjVal? "step_limit" with
+    | .ok value => value.getNat?
+    | .error _ => pure 4096
+  unless limit > 0 && limit ≤ 65536 do throw "unsupported trace step limit"
   let context := Context.mk caller address e.selector
   let request : Metered.Request := ⟨.cairoTesting222,p.cls,e.kind,⟨caller,address,e.selector⟩,
-    args.map Felt.ofNat,budget,world prior⟩
+    args.map Felt.ofNat,budget,world prior,limit⟩
   match Metered.admitCall request with
   | .unsupported => throw "unsupported class dispatch, arguments or gas"
   | .belowPrecharge => throw "budget below wrapper precharge, no CASM call"
@@ -516,7 +520,7 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
   let mut s : Host := {mem := m, storage := prior.cells, context := context, peer := peer}
   let mut r := initial
   let mut rows := #[]
-  for _ in [:4096] do
+  for _ in [:request.stepLimit] do
     if r.pc.segment != 0 then break
     for (pc,h) in p.hints do
       if pc == r.pc.offset then s ← hint s r h
@@ -525,6 +529,8 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
     r := n.regs
     s := {s with mem := n.memory}
     rows := rows.push r
+  if r.pc.segment == 0 && rows.size == request.stepLimit then
+    throw s!"trace step limit {request.stepLimit} reached before return"
   unless r.pc == ⟨5,0⟩ && r.fp == 0 && r.ap ≥ 2*e.ports.length + 11 && r.ap < 65536 do
     throw "return frame"
   let first := r.ap - 5 - e.ports.length
@@ -577,6 +583,8 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
       throw "minimal theorem accepted altered code or dispatch"
   if (q.getObjVal? "controls").toOption == some (.bool true) then
     let verify := Metered.frame request e
+    if Metered.frame {request with stepLimit := observed.steps-1} e observed witness then
+      throw "trace exceeding its public step limit passed"
     let bad := {witness with fixture := {witness.fixture with successors := rows.pop}}
     if verify observed bad then throw "truncated trace passed"
     if verify {observed with outcome := {observed.outcome with panic := !outcome.panic}} witness then

@@ -28,7 +28,7 @@ stronger requests were identical across these classes.
 | Outcome Sierra-to-CASM | 0/17 | `OBL-AUTO-OUTCOME` at statement 0 |
 | Whole contract | 0/17 | No whole-class prover installed in this build |
 
-There are zero whole-call proofs across the 116 entries. The first wrapper in
+The CLI grants zero whole-call proofs across the 116 entries. The first wrapper in
 13 classes has a system pointer outside the scalar registry. Two first encounter
 Pedersen, one EcOp and one RangeCheck96. These observations locate the first
 unsupported implicit. They do not enumerate all the missing rules.
@@ -184,6 +184,38 @@ checks the status, every result word, ordered attempted effects, remaining gas, 
 and range checks. It also checks independently specified results and panic messages.
 Unexpected effects, mismatches and missing cases fail the run.
 
+## One proved program instance
+
+`MeteredABI.minimal_progress` in the [bridge](../../tools/MeteredABI.lean)
+applies to the original `minimal_contract__minimal_contract`. The target
+comparison binds all 66 words, the sole external dispatch row and exact
+entry, selector, absence of system sites and the default trace allowance.
+The reader separately checks the full class artifacts and typed argument and
+result trees. The CLI's Sierra lowering and contract claims are separate.
+
+For all 251-bit callers and addresses, valid initial storage and event logs,
+64-bit budgets and calldata of length below 2^64, the upstream
+`Minimal.total` theorem splits the behavior at the 10,000 precharge.
+Lower budgets never enter CASM. For every funded request the theorem
+constructs a complete immutable memory and proves every CPU edge. It uses
+the VM's actual range-check binding, program footer and public input/output
+rules. The caller supplies no trace, no local progress hypothesis and no
+result oracle.
+
+| Input to `empty` | Proved execution | Remaining gas | Steps |
+| --- | --- | ---: | ---: |
+| Empty calldata | Success, no return words | Budget − 1,370 | 14 |
+| Any nonempty calldata | Panic with `Input too long for arguments` | Budget − 10,000 | 21 |
+
+For **every** accepted witness the checked journal is empty and the entire
+world is unchanged. The precise status, gas and step results above are for
+the constructed witness. Uniqueness for arbitrary private memories remains
+a separate obligation. The proof does not establish source refinement or
+deployment identity. The driver requires this exact theorem target on the
+minimal fixture, checks the constructed witness and compares its receipt
+with the independently produced one. Modified code, offset or dispatch
+must fail target matching. The release denominator does not change.
+
 ## Cost and signature controls
 
 The testing runner uses the seven prices 4,050, 583, 4,085, 491, 230, 604 and 3,334,
@@ -197,9 +229,18 @@ read price zeroed and checks that assigning an eighth cell fails.
 | Circuit | One word | — | 25,574 | Input too long, 0 then 1 gas |
 | Maximal entry point | 32 zero words | 87,154 | 87,155 | Invalid input, 0 then 1 gas |
 
-The nine boundary calls bring the original-class total to 253 calls and 8,549
-instructions. The allowance pair and vault add 27 outer calls and four children,
-for 284 frames and 11,530 instructions overall. The separate user case is excluded.
+The account deserialization regressions use the original `__validate__` with a
+length followed by N triples of 77, 41 and 0 (address, selector, empty calldata)
+and one extra zero. At 56 calls the wrapper takes 4,087 class steps. At 57
+calls it needs 4,159. Both runs reject the trailing word before a syscall.
+The latter supplies a public trace allowance of 4,159. Every call is also
+rechecked against a limit one below its actual length and must be refused.
+The upstream `frame_limit` theorem proves this condition for any accepted
+trace without changing gas, results, instructions or the world.
+
+The nine price boundaries and two account cases bring the original-class
+total to 255 calls and 16,795 instructions. The allowance pair and vault add
+27 outer calls and four children, for 286 frames and 19,776 instructions overall. The separate user case is excluded.
 The empty registry rejects a library lookup with `CLASS_HASH_NOT_DECLARED`.
 It does not supply a library implementation.
 
@@ -224,8 +265,10 @@ The testing runner and the protocol cost schedule have separate scopes.
 | [ClassRun.denied](../../tools/contract_vm.lean) | A checked transfer witness passing the spending monitor with a wrong caller or insufficient allowance has a panic tag in the checked store and rolls back the whole frame. | The statement, layout and amount are supplied by the driver. Each execution needs its own witness. |
 | [Issuance.verified](../../spec/HairyCairoSpec/Host/Issuance.lean) | The executable ledger maintains bounded supply over arbitrary finite histories, accounts for mint and burn, enforces allowance and rolls back faults. | This is an abstract token. The [broken spender](../../tools/check_contract_laws.lean) is a second executable ledger and is rejected by the property. |
 
-The local differential profile caps execution at 4,096 instructions and return spans at 4,096
-words. Cairo VM Lean provides bindings for range check, Pedersen, bitwise, EC operation,
+The driver defaults to 4,096 class steps per call. A supplied trace budget can
+range from 1 to 65,536. Reaching it without a return is an incomplete search.
+The proof checker validates that the trace fits the caller's chosen limit.
+Return spans have a separate limit of 4,096 words. Cairo VM Lean provides bindings for range check, Pedersen, bitwise, EC operation,
 Poseidon, range check 96, add mod, mul mod and segment arena. These validate the used
 cells and stop pointers under their respective builtin contracts. A binding alone does
 not make every hint executable. Supported hints include segment allocation, integer

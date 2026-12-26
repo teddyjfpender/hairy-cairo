@@ -21,11 +21,12 @@ from contract_coverage import COUNTS, PAIRS, pair, table  # noqa: E402
 from lean_execution import prepare  # noqa: E402
 
 ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Contracts.MeteredMinimal", "CairoVM.Builtins.Modulo.Fill")
-VM_PIN = "edc8fd408c4014df6165ab828394491b099bb89cdd3aac3acbbee180b38b9cdc"
+VM_PIN = "faff5444b3f8596c63513f05def81d63f211c80580f966e989ca05ed8a964297"
 BRIDGE = Path(__file__).with_name("contract_vm.lean")
 RECORD = REPO / "conformance/contract-vm.json"
 MINIMAL = "minimal_contract__minimal_contract"
 COUNTER = "new_syntax_test_contract__counter_contract"
+ACCOUNT = "account__account"
 CIRCUIT = "circuit_contract__circuit_contract"
 MAXIMAL = "max_entrypoint__max_entrypoint_contract"
 GAS = 1 << 40
@@ -51,6 +52,9 @@ def boundaries(name, calldata):
 PLANS = {
     CIRCUIT: boundaries("circuit_builtins", [1]) + boundaries("circuit_builtins", []),
     MAXIMAL: boundaries("maximal", [0]*32),
+    # [number of calls, (to, selector, empty span length)*, trailing felt].
+    # The wrapper must finish deserializing before it can reject the extra word.
+    ACCOUNT: [request("__validate__", [n]+[77, 41, 0]*n+[0], None) for n in (56, 57)],
     MINIMAL: [request("empty"), request("empty", [1], None)],
     COUNTER: [
         request("constructor", [7, 42]), request("get_counter", expected=[7]),
@@ -155,6 +159,12 @@ def compare(calls, reference, replay, *, fixture_rules=True):
         same(vm["range_check"], rust["builtins"].get("range_check_builtin", 0), f"{where} range checks")
         if not fixture_rules:
             continue
+        if q["name"] == "__validate__" and q["calldata"][:1] in (["56"], ["57"]):
+            n = int(q["calldata"][0])
+            same(vm["steps"], {56: 4087, 57: 4159}[n], f"{where} deserialization steps")
+            same(vm["gas_counter"], {56: 1099511112911, 57: 1099511104781}[n], f"{where} gas")
+            same(vm["values"], [text_word("Input too long for arguments")], f"{where} trailing word")
+            same(vm["effects"], [], f"{where} unexpected syscall")
         if q["name"] in THRESHOLDS and q["gas"] not in (10000, GAS):
             bound, slots = THRESHOLDS[q["name"]]
             same(sorted(set(vm["cost_loads"])), sorted(slots), f"{where} wrong price slots")
@@ -208,6 +218,8 @@ def cases(args, root, work):
         calls = PLANS.get(name, []) + probes
         local = directory / "plan.json"
         entry = plan(code, selectors, calls, source, inputs)
+        if name == ACCOUNT:
+            entry["calls"][1]["step_limit"] = 4159
         if name == MINIMAL:
             for row in entry["calls"]:
                 row["require_minimal_proof"] = True
@@ -279,6 +291,8 @@ def evidence(jobs, lines, get_rust):
         rows = [dict(obs, name=q["name"], gas=q["gas"], calldata=q["calldata"],
                      kind=methods[q["name"]]["kind"], selector=methods[q["name"]]["selector"],
                      offset=methods[q["name"]]["offset"]) for q, obs in zip(calls, vm, strict=True)]
+        if name == ACCOUNT:
+            rows[0]["step_limit"], rows[1]["step_limit"] = 4096, 4159
         record[name] = {"class_sha256": sha256_file(original), "observations": rows}
         print(f"{name} — {len(vm)} matched calls, {sum(r['steps'] for r in vm)} checked class instructions")
     probes = sum(len(d["observations"]) for d in record.values()) - sum(map(len, PLANS.values()))

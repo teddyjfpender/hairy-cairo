@@ -107,7 +107,7 @@ theorem typed_outcome (ok : accepts table q e r w = true) :
 result once a class-specific local step invariant is supplied. -/
 theorem progress {m live} (wellFormed : validate table)
     (bound : q.cls.entries = table.map Prod.fst) (steps : Progress q e m live) :
-    ∃ r w, accepts table q e r w ∧ check q e r w ∧ r.steps ≤ 4096 := by
+    ∃ r w, accepts table q e r w ∧ check q e r w ∧ r.steps ≤ q.stepLimit := by
   obtain ⟨r,w,ok,limit⟩ := steps.exists_checked
   exact ⟨r,w,Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr
     ⟨wellFormed,decide_eq_true bound⟩,(Bool.and_eq_true_iff.mp ok).2⟩,ok,limit⟩
@@ -128,18 +128,18 @@ theorem silent {s : World} {caller owner : Nat} (ok : accepts table q e r w = tr
 or class name is insufficient to instantiate the original minimal program. -/
 def minimalTarget (q : Request) (e : Entry) :=
   decide (q.cls.code = Minimal.code ∧ q.cls.entries = [Minimal.entry] ∧
-    e = Minimal.entry ∧ q.kind = .external ∧ q.ctx.selector = Minimal.entry.selector) &&
+    e = Minimal.entry ∧ q.kind = .external ∧ q.ctx.selector = Minimal.entry.selector ∧ q.stepLimit = 4096) &&
   q.cls.sites.isEmpty
 
 private theorem minimal_eq (target : minimalTarget q e) :
     q = Minimal.request q.ctx.caller q.ctx.address q.before q.args q.budget ∧
     e = Minimal.entry := by
   simp only [minimalTarget,Bool.and_eq_true,decide_eq_true_eq,List.isEmpty_iff] at target
-  rcases q with ⟨⟨⟩,⟨code,entries,sites⟩,kind,⟨caller,owner,sel⟩,args,budget,pre⟩
+  rcases q with ⟨⟨⟩,⟨code,entries,sites⟩,kind,⟨caller,owner,sel⟩,args,budget,pre,limit⟩
   change (code = Minimal.code ∧ entries = [Minimal.entry] ∧ e = Minimal.entry ∧
-    kind = .external ∧ sel = Minimal.entry.selector) ∧ sites = [] at target
-  rcases target with ⟨⟨image,dispatch,selected,externalKind,selector⟩,empty⟩
-  subst code entries e kind sel sites
+    kind = .external ∧ sel = Minimal.entry.selector ∧ limit = 4096) ∧ sites = [] at target
+  rcases target with ⟨⟨image,dispatch,selected,externalKind,selector,maxSteps⟩,empty⟩
+  subst code entries e kind sel sites limit
   exact ⟨rfl,rfl⟩
 
 def expected (q : Request) := Minimal.receipt q.gas q.before (decide (q.args.size ≠ 0))
