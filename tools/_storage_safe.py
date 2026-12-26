@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import json
+import shutil
 import subprocess
 
 from _common import REPO, UPSTREAM_VERSION
@@ -54,9 +55,19 @@ def storage_safe(t):
     def refuse(*args, result="not-certified", **kwargs):
         bad = t.certify(*args, *request, result=result, **kwargs)
         require("storage-safe" not in bad["claims"], f"stale grant for {args}")
+        return bad
 
     refuse(cls)
     refuse(*pair, "--reject-external")
+    # A refusal that names several statements is an answer, and no failed tool. The claims without the option stay.
+    example = t.work / "allowance"
+    shutil.copytree(REPO / "docs/guide/examples/allowance", example, ignore=shutil.ignore_patterns("target"))
+    subprocess.run([executable(UPSTREAM_VERSION), "--offline", "build"], cwd=example, check=True, capture_output=True)
+    base = str(example / "target/dev/allowance_Payment")
+    several = refuse(base + ".contract_class.json", "--casm", base + ".compiled_contract_class.json")
+    row = next(c for c in several["units"][0]["checks"] if c["id"] == "sierra-casm-storage-safe")
+    require(row["status"] == "refused" and row["reason"].startswith("OBL-") and row["reason"].count("; OBL-") > 1
+            and row["help"] and "sierra-to-casm" in several["claims"], f"several refused statements: {row}")
     # A forged checker cannot replace the promised premise, outcome or table by another.
     for key, value in [("requires", None), ("return_exists", True), ("entries", receipt["entries"][1:])]:
         answer = json.dumps({**receipt, key: value}, separators=(",", ":"), sort_keys=True)
