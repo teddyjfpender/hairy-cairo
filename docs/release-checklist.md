@@ -9,7 +9,7 @@ nothing. **Publishing, the tag and the decisions below are the work of a person.
 
 | Question | State |
 | --- | --- |
-| Has the owner approved [the assumptions](assumptions.md)? | **Open for this version.** He approved the list of v0.1.0. The list below has what is new since then. |
+| Has the owner approved [the assumptions](assumptions.md)? | **Open for this version.** The owner approved the list of v0.1.0. The list below has what is new since then. |
 | Has an independent expert reviewed them? | No. [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks this. The pages and the release notes must keep saying so. |
 | May we distribute the programs with GNU MP linked into them? | **Open. It needs legal review before a download is published.** See [the licences](#the-licences). |
 | Which version? | v0.2.0. All packages still say `0.0.0`, as in v0.1.0, and `hc version` prints the commit. The text is also in `producer` fields of compiled files, so a new number would change recorded digests in tests. |
