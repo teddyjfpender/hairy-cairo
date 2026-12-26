@@ -158,7 +158,7 @@ theorem eventPacket (p : Ports m a) (facts : All m publication)
   have code : scalar m ⟨3,47⟩ = some (ascii "EmitEvent") := scalarOf kind (by decide)
   have keys : span m 3 (47+2) = some [layout.topic] := singleton key ke shift k (by decide)
   have payload : span m 3 (47+4) = some [a.val] := singleton data de step d a.isLt
-  simp only [storage,head,Fact.Holds] at following
+  simp only [storage,storageAt,head,Fact.Holds] at following
   obtain ⟨command,writeCell,_⟩ := following
   rw [p.system,command] at writeCell
   simp only [Fetch,ptr,Nat.zero_add] at writeCell
