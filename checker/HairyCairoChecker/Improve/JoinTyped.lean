@@ -897,7 +897,7 @@ structure Join.Hosted (J : Join) (R : RunContext) (refund : Nat → List Val →
     gasIn ts x.2.2.2 = gasIn ss x.2.2.1 + refund lib (readings ss x.2.2.1)
   /-- The records of the system calls hold the replies of the host `e`, in the order of the run
   (`starknet_os.syscall_io`, `starknet_os.syscall_gas`). -/
-  host : Follows e [] (asks (J.marks R.heap L))
+  host : EndToEnd.Follows e [] (asks (J.marks R.heap L))
 
 /-- **The CASM `c` does what the old Sierra program does, for no more gas**, in every accepted run from an entry
 point, up to where the old program lacks gas. This is the conclusion of `JoinedTyped` for one pair of programs. -/

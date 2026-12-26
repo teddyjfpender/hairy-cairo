@@ -17,6 +17,7 @@ module HairyCairo.Sierra.Syntax
   , Procedure (..)
   , Descriptions (..)
   , parseDescriptions
+  , extendDescriptions
   , descriptions
   , descriptionText
   ) where
@@ -133,6 +134,13 @@ descriptionText = $(embedText "../../libfuncs/operations.sierra-ops")
 -- | The shipped descriptions. A syntax error is found by the first use and by the test suite.
 descriptions :: Either String Descriptions
 descriptions = parseDescriptions descriptionText
+
+-- | The shipped descriptions with those of a text in place of or beside them.
+extendDescriptions :: String -> Either String Descriptions
+extendDescriptions text = do
+  Descriptions ops exts fns procs tags <- parseDescriptions text
+  Descriptions ops' exts' fns' procs' tags' <- descriptions
+  pure (Descriptions (ops <> ops') (exts <> exts') (fns <> fns') (procs <> procs') (tags <> tags'))
 
 parseDescriptions :: String -> Either String Descriptions
 parseDescriptions text = do

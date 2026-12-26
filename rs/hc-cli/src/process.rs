@@ -1,11 +1,13 @@
 //! Start the other programs of the toolchain. `hc certify` sets a time limit for each one.
 
-use std::io::{self, ErrorKind, Read};
+use std::io::{self, BufRead, BufReader, ErrorKind, IsTerminal, Read, Write};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::OnceLock;
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use anyhow::{Context, ensure};
 
 static LIMIT: OnceLock<Duration> = OnceLock::new();
 
@@ -23,6 +25,51 @@ pub(crate) fn output(command: &mut Command) -> io::Result<Output> {
     }
 }
 
+/// Run a program of the toolchain that has no good reason to refuse.
+pub(crate) fn tool(command: &mut Command, name: &str) -> anyhow::Result<()> {
+    let done = output(command).with_context(|| format!("cannot run {name}"))?;
+    ensure!(
+        done.status.success(),
+        "{name} failed ({}): {}",
+        done.status,
+        String::from_utf8_lossy(&done.stderr).trim()
+    );
+    Ok(())
+}
+
+/// A word of a command line that a message shows, so that a shell reads it as it is.
+pub(crate) fn word(text: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./=:@%+,~".contains(c);
+    if !text.is_empty() && text.chars().all(plain) {
+        return text.to_owned();
+    }
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// Run a program that takes long, and show what it says on the error output while it runs. The answer has
+/// that text too, unless a person sees it in a terminal, where the program can show its progress.
+pub(crate) fn watched(command: &mut Command) -> io::Result<Output> {
+    if io::stderr().is_terminal() {
+        return command.stderr(Stdio::inherit()).output();
+    }
+    let mut child =
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    let (sender, receiver) = channel();
+    drain(0, child.stdout.take(), sender);
+    let mut stderr = Vec::new();
+    let mut lines = child.stderr.take().map(BufReader::new);
+    while let Some(lines) = &mut lines {
+        let from = stderr.len();
+        if lines.read_until(b'\n', &mut stderr)? == 0 {
+            break;
+        }
+        // Nobody may read our error output. The program goes on.
+        let _ = io::stderr().write_all(&stderr[from..]);
+    }
+    let stdout = receiver.recv().map_or_else(|_| Ok(Vec::new()), |(_, bytes)| bytes)?;
+    Ok(Output { status: child.wait()?, stdout, stderr })
+}
+
 type Stream = (usize, io::Result<Vec<u8>>);
 
 fn drain(index: usize, stream: Option<impl Read + Send + 'static>, done: Sender<Stream>) {
@@ -34,7 +81,8 @@ fn drain(index: usize, stream: Option<impl Read + Send + 'static>, done: Sender<
     });
 }
 
-fn bounded(command: &mut Command, limit: Duration) -> io::Result<Output> {
+/// The same with a time limit for this program.
+pub(crate) fn bounded(command: &mut Command, limit: Duration) -> io::Result<Output> {
     let mut child =
         command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
     let (sender, receiver) = channel();
@@ -63,11 +111,14 @@ fn bounded(command: &mut Command, limit: Duration) -> io::Result<Output> {
     Ok(Output { status, stdout, stderr })
 }
 
+/// The error of a program that took too long begins like this.
+pub(crate) const LATE: &str = "stopped after the time limit";
+
 fn stop(child: &mut Child, limit: Duration) -> io::Result<Output> {
     // `kill` succeeds for a child that has ended but was not waited for.
     child.kill()?;
     child.wait()?;
-    let text = format!("stopped after the time limit of {} s", limit.as_secs());
+    let text = format!("{LATE} of {} s", limit.as_secs());
     Err(io::Error::new(ErrorKind::TimedOut, text))
 }
 

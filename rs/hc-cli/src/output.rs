@@ -138,38 +138,50 @@ impl Pending {
     }
 }
 
-/// The upstream bridge does not expose its loaded module list. Protect
-/// existing source files and project manifests within the input project.
+/// Existing source files and project manifests within the input project are protected, because the
+/// upstream bridge does not expose its loaded module list.
 fn project_input(root: &Path, dst: &Path) -> bool {
-    dst.starts_with(root)
-        && (dst.extension().is_some_and(|x| x == "cairo")
-            || matches!(
-                dst.file_name().and_then(|x| x.to_str()),
-                Some("Scarb.toml" | "Scarb.lock" | "cairo_project.toml")
-            ))
+    dst.starts_with(root) && is_source(dst)
+}
+
+fn is_source(path: &Path) -> bool {
+    path.extension().is_some_and(|x| x == "cairo" || x == "lean")
+        || matches!(
+            path.file_name().and_then(|x| x.to_str()),
+            Some("Scarb.toml" | "Scarb.lock" | "cairo_project.toml")
+        )
+}
+
+/// Write the files of a report. They replace no input and nobody's source: a program can have modules and
+/// packages anywhere, and a command that failed early does not know them.
+pub(crate) fn reports(inputs: &[PathBuf], files: Vec<Artifact>) -> Result<()> {
+    for (path, _) in &files {
+        let real = path.canonicalize();
+        let source = path.exists() && (is_source(path) || real.is_ok_and(|real| is_source(&real)));
+        ensure!(!source, "a report would replace a source file: {}", path.display());
+    }
+    write(inputs, files, &[])
 }
 
 pub(crate) fn write(
     sources: &[PathBuf],
     artifacts: Vec<Artifact>,
-    upstream_project: Option<&Path>,
+    projects: &[&Path],
 ) -> Result<()> {
     let mut seen = Inputs::default();
     for src in sources {
         let name = src.canonicalize().with_context(|| format!("opening {}", src.display()))?;
         seen.insert(&name)?;
     }
-    let root = upstream_project.map(Path::canonicalize).transpose()?;
+    let roots = projects.iter().map(|dir| dir.canonicalize()).collect::<Result<Vec<_>, _>>()?;
     let mut files = Vec::with_capacity(artifacts.len());
     for (path, data) in artifacts {
         let dst = destination(&path).with_context(|| format!("output {}", path.display()))?;
-        if let Some(dir) = &root {
-            ensure!(
-                !dst.try_exists()? || !project_input(dir, &dst),
-                "output would replace a project input: {}",
-                path.display()
-            );
-        }
+        ensure!(
+            !dst.try_exists()? || !roots.iter().any(|dir| project_input(dir, &dst)),
+            "output would replace a project input: {}",
+            path.display()
+        );
         ensure!(seen.insert(&dst)?, "overlapping input or output: {}", path.display());
         files.push((dst, data));
     }
@@ -202,6 +214,33 @@ fn install(pending: &mut [Pending]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch::Scratch;
+
+    #[test]
+    fn a_report_replaces_no_source() -> Result<()> {
+        let scratch = Scratch::new(&std::env::temp_dir())?;
+        for name in
+            ["module.cairo", "proof.lean", "Scarb.toml", "Scarb.lock", "input.json", "old.json"]
+        {
+            fs::write(scratch.path(name), "keep")?;
+        }
+        std::os::unix::fs::symlink(scratch.path("module.cairo"), scratch.path("link.json"))?;
+        let inputs = [scratch.path("input.json")];
+        let report = |name: &str| reports(&inputs, vec![(scratch.path(name), b"new".to_vec())]);
+        for name in
+            ["module.cairo", "proof.lean", "Scarb.toml", "Scarb.lock", "input.json", "link.json"]
+        {
+            assert!(report(name).is_err(), "{name}");
+        }
+        for name in ["module.cairo", "proof.lean", "Scarb.toml", "Scarb.lock", "input.json"] {
+            assert_eq!(fs::read(scratch.path(name))?, b"keep", "{name}");
+        }
+        for name in ["old.json", "fresh.json"] {
+            report(name)?;
+            assert_eq!(fs::read(scratch.path(name))?, b"new", "{name}");
+        }
+        Ok(())
+    }
 
     #[test]
     fn restore_after_a_late_rename_failure() -> Result<()> {

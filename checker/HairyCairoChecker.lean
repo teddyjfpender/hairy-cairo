@@ -12,6 +12,8 @@ HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/
 import HairyCairoChecker.SierraCasm
 import HairyCairoChecker.Improve.Verdict
+import HairyCairoChecker.Effects
+import HairyCairoChecker.Same.Report
 import HairyCairoChecker.Optimization
 import HairyCairoChecker.Improve.Run
 import HairyCairoChecker.Improve.Join
@@ -153,6 +155,7 @@ import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Gas.Credits
 import HairyCairoChecker.Gas.Compose
+import HairyCairoChecker.Gas.Limit
 import HairyCairoChecker.Gas.Pointers
 import HairyCairoChecker.Gas.Tariff
 import HairyCairoChecker.Math.GasRead
@@ -169,4 +172,7 @@ import HairyCairoChecker.SourceSierra.Controls
 import HairyCairoChecker.Source.Pairing
 import HairyCairoChecker.SourceSierra.Whole
 import HairyCairoChecker.SourceSierra.WholeMetered
+import HairyCairoChecker.SourceSierra.Gaps
 import HairyCairoChecker.Target.Words
+import HairyCairoChecker.Starknet.ClassControls
+import HairyCairoChecker.Starknet.Report

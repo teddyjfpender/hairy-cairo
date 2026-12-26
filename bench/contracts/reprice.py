@@ -73,13 +73,17 @@ def execute(args, name, index, work):
     flags = ["--contract", "--entry-costs", entries]
     if args.rules:
         flags += ["--rules", args.rules]
+    for file in args.pattern or []:
+        flags += ["--pattern", file]
     if args.allow_dearer:
         flags.append("--allow-dearer")
-    report = json.loads(call(args.rust, "optimize", src, "-o", bundle, *flags, env=env))
+    report = json.loads(call(args.rust, "optimize", "--json", src, "-o", bundle, *flags, env=env))
     require(report["gas"] == "repriced" and report["format"] == "hc-optimization/contract/v1",
             "unexpected Sierra rewrite")
     if not args.explore:
-        require(report == json.loads(call(args.rust, "verify", bundle, "--against", src, *flags, env=env)), "unreplayable Sierra rewrite")
+        again = json.loads(call(args.rust, "verify", "--json", bundle, "--against", src, *flags, env=env))
+        # Only a replay says whether it compared a class file.
+        require(report == {k: v for k, v in again.items() if k != "class"}, "unreplayable Sierra rewrite")
     candidate, moved = bundle / "program.sierra.json", bundle / "program.entries.json"
     new_class, new_stock = work / "new.contract_class.json", work / "new.compiled_contract_class.json"
     repack = ["--pass-gas", "--compute"]
@@ -139,6 +143,8 @@ def main():
                         help="replay a gas-preserving CASM optimization on the repriced class")
     parser.add_argument("--save", type=Path, help="retain programs, classes, receipts and individual reports")
     parser.add_argument("--rules", help="use only these rules of hc optimize --contract, or none")
+    parser.add_argument("--pattern", type=Path, action="append",
+                        help="also use the rules of this file (docs/optimization-lab.md)")
     parser.add_argument("--allow-dearer", action="store_true",
                         help="keep sites that can cost more gas on some path")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")

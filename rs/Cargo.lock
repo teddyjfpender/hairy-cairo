@@ -1366,7 +1366,11 @@ dependencies = [
  "hc-core",
  "hc-sierra",
  "num-bigint",
+ "num-traits",
+ "serde",
  "serde_json",
+ "sha3 0.10.9",
+ "toml",
 ]
 
 [[package]]
@@ -1403,7 +1407,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -1414,6 +1418,7 @@ dependencies = [
  "cairo-lang-casm",
  "cairo-lang-compiler",
  "cairo-lang-defs",
+ "cairo-lang-diagnostics",
  "cairo-lang-filesystem",
  "cairo-lang-lowering",
  "cairo-lang-parser",
@@ -1426,6 +1431,7 @@ dependencies = [
  "cairo-lang-sierra-generator",
  "cairo-lang-sierra-to-casm",
  "cairo-lang-sierra-type-size",
+ "cairo-lang-starknet",
  "cairo-lang-starknet-classes",
  "cairo-lang-syntax",
  "cairo-lang-utils",
@@ -1436,6 +1442,9 @@ dependencies = [
  "salsa",
  "serde",
  "serde_json",
+ "starknet-crypto",
+ "starknet-types-core",
+ "unescaper",
 ]
 
 [[package]]

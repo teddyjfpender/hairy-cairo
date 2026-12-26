@@ -92,6 +92,15 @@ builtinCall method env sp q raw args = do
       nextWidth signed w = (if signed then sint else uint) (2 * w)
       ctor1 tag a = sized (pure a) >>= \b -> unary tag b (App tag b)
       dictionary a = require sp "Felt252DictValue" [a]
+      hashState t = case t of
+        App "PedersenState" _ -> True
+        _ -> t == Named "PoseidonState"
+      fieldLike t = case t of
+        TyVar _ -> True
+        _ -> t == felt
+      open t = case t of
+        TyVar _ -> True
+        _ -> False
       defaultCtor = case owner of
         "ArrayTrait" -> array <$> sized freshType
         "BoxTrait" -> box <$> sized freshType
@@ -300,7 +309,15 @@ builtinCall method env sp q raw args = do
                   let radix = Expr (nonzero source) sp (ELit (if owner == "LowerHex" then 16 else 10))
                   in pure (intrinsic sp ("format_" <> nameOf source) out [x,y,radix])
               | Just (False,w) <- integerWidth source, w <= 256 -> unsigned
-              | otherwise -> notSupported
+              | TyFixedArray item _ <- source, owner == "Debug" ->
+                  pure (Expr out sp (ECall (CallFn (QualName ["core","native","debug_fixed_array"]) [GType item])
+                    [intrinsic sp "fixed_span" (App "Span" item) [x],y]))
+              | Named wrapper <- source, wrapper `elem` ["ContractAddress","ClassHash","EthAddress","StorageAddress"]
+              , owner /= "Display" ->
+                  pure (intrinsic sp "format_unsigned" out [intrinsic sp "into" (uint 256) [as felt], y, base])
+              -- Only a type without an implementation arrives here.
+              | otherwise -> semError sp ("no implementation of core::fmt::" <> owner <> "::<" <> tyName source <> ">"
+                  <> (if owner == "Debug" then ". Add #[derive(Debug)] to the type" else ""))
         _ -> notSupported
     ("byte_index_inc",_) | scope env == ["core","native"] ->
       exact n [bounded 0 30] (option (bounded 0 30))
@@ -424,6 +441,8 @@ builtinCall method env sp q raw args = do
     ("pedersen", _) -> exact "pedersen" [felt,felt] felt
     ("hades_permutation", _) -> exact "hades" [felt,felt,felt] (TyTuple [felt,felt,felt])
     ("poseidon_hash_span", _) -> exact "poseidon_hash_span" [App "Span" felt] felt
+    -- Only a field element is hashed as it is. Other types have an impl of Hash.
+    ("update_with", [state, v]) | hashState state, not (fieldLike v) -> outside sp ("update_with on " <> tyName v)
     (op,[state@(App "PedersenState" _), v]) | op `elem` ["update", "update_with"] -> unify sp v felt >> typed "pedersen_update" state
     ("finalize", [App "PedersenState" _]) -> typed "pedersen_finalize" felt
     (op,[state@(Named "PoseidonState"), v]) | op `elem` ["update", "update_with"] -> unify sp v felt >> typed "poseidon_update" state
@@ -437,6 +456,16 @@ builtinCall method env sp q raw args = do
       ty <- parseType env arg
       if ty == Named "System" then typed "require_system" unit
         else outside sp ("required implicit " <> tyName ty)
+    ("print_byte_array_as_string", _) -> exact n [TySnapshot (Named "ByteArray")] unit
+    ("print_felt252", _) -> exact n [felt] unit
+    ("print", [t])
+      | owner /= "PrintTrait" || nameOf t == "Array" -> exact "print" [array felt] unit
+      | t == felt -> typed "print_felt252" unit
+      | t == bool -> typed "print_bool" unit
+      | t == uint 256 -> typed "print_u256" unit
+      | t == Named "ContractAddress" || open t || maybe False ((<= 128) . snd) (integerWidth t) ->
+          pure (intrinsic sp "print_felt252" unit [intrinsic sp "into" felt args])
+      | otherwise -> notSupported
     ("print", _) -> exact "print" [array felt] unit
     ("trace", []) | [k] <- raw -> do
       i <- constInteger env k

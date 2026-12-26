@@ -15,8 +15,10 @@ every accepted run returns what the source returns, or it panics.
 
 The first reads the words from the memory of the accepted run (`meteredLook`) and needs the check
 `appendsPlaced` of the artifact. So it tells a user panic from a run out of gas, unless the user writes the
-same words. Both are `SoundOnly`: they do not say that a run exists, or that the counter was too low when a
-run is out of gas. The headroom is a premise of the statement. See docs/spec/24-source-to-sierra.md.
+same words. Both are `SoundOnly`: they do not say that a run exists. A run that is out of gas at a gas site
+started with less than the gas for the sites up to this one, at `price` for each. So with `price` for
+every gas site of the source each accepted run has the ending of the source (`panic_funded`). The headroom is
+a premise of the statement. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra
@@ -25,7 +27,7 @@ open HairyCairoSpec HairyCairoSpec.EndToEnd HairyCairoSpec.SourceSierra HairyCai
 open HairyCairoChecker.V1.Target
 open Lean (Json)
 
-variable {Q R : Type} {src : ByteArray} {p : V1.Sierra} {costs : Gas.Costs} {casm : V1.Casm}
+variable {Q R : Type} {src : ByteArray} {price : Nat} {p : V1.Sierra} {costs : Gas.Costs} {casm : V1.Casm}
 
 theorem splitBy_flatten {α : Type} : ∀ vs : List (List α),
     Sierra.splitBy (vs.map List.length) vs.flatten = vs
@@ -92,7 +94,7 @@ theorem SomeRoom.roomy {A : Target.Artifact} {rates : Charged.Pricing p A.md} {k
 
 /-- What an ending of a metered run looks like. -/
 theorem metered_ended {j : MeteredCall src} {o : EndToEnd.Outcome}
-    (h : (sourceMetered src).possible src j o) : o.Settled := by
+    (h : (sourceMetered src price).possible src j o) : o.Settled := by
   obtain ⟨_, P, _, x, g, ends, rfl⟩ := h
   rcases ends with ⟨free, no⟩ | ⟨rfl, _⟩
   · have := free.free
@@ -104,18 +106,15 @@ theorem metered_ended {j : MeteredCall src} {o : EndToEnd.Outcome}
     | diverged => exact absurd rfl no
   · trivial
 
-theorem blur_settled {o : EndToEnd.Outcome} (h : o.Settled) : (blur o).Settled := by
-  obtain ⟨e, g⟩ := o
-  cases e <;> first | exact trivial | exact ⟨h, rfl⟩
-
 /-- **When the composed claim allows a panic**: the source panics without a gas limit, or it reaches a
-gas site. The words `w` and the counter `g` do not matter. So for a call that reaches a gas site the
-claim allows a wrong panic, although the source may return a value. -/
+gas site and the call has less than `price` for each site up to this one. The words `w` and the counter `g` do
+not matter. So for a call with too little gas the claim allows a wrong panic, although the source may return a
+value. -/
 theorem panic_allowed {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read src = .ok P)
     (w : List Felt) (g : Nat) :
-    ((sourceMetered src).map blur).possible src j (blur ⟨.panicked w, g⟩) ↔
+    ((sourceMetered src price).map blur).possible src j (blur ⟨.panicked w, g⟩) ↔
       (∃ v, Cairo.Behaves P .free j.1.1 (some (.panicked v))) ∨
-        ∃ k, Cairo.Behaves P (stopAt k) j.1.1 (some .outOfGas) := by
+        ∃ k, Cairo.Behaves P (stopAt k) j.1.1 (some .outOfGas) ∧ j.1.1.gas < (k + 1) * price := by
   constructor
   · rintro ⟨_, ⟨_, Q, q, x, n, ends, rfl⟩, same⟩
     rw [r] at q; cases q
@@ -133,13 +132,14 @@ theorem panic_allowed {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read 
     · exact ⟨_, ⟨rfl, P, r, _, g, .inr ⟨rfl, k, out⟩, rfl⟩, rfl⟩
 
 /-- **When the claim with words allows a panic**: with the words of the source's own panic, or with the
-words "Out of gas" if the source reaches a gas site. Any other message is wrong. The counter `g` does
-not matter. -/
+words "Out of gas" if the source reaches a gas site and the call has less than `price` for each site up to this
+one. Any other message is wrong. The counter `g` does not matter. -/
 theorem panic_told {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read src = .ok P)
     (w : List Felt) (g : Nat) :
-    (sourceMetered src).possible src j ⟨.panicked w, g⟩ ↔
+    (sourceMetered src price).possible src j ⟨.panicked w, g⟩ ↔
       Cairo.Behaves P .free j.1.1 (some (.panicked w)) ∨
-        w = Cairo.gasMessage ∧ ∃ k, Cairo.Behaves P (stopAt k) j.1.1 (some .outOfGas) := by
+        w = Cairo.gasMessage ∧
+          ∃ k, Cairo.Behaves P (stopAt k) j.1.1 (some .outOfGas) ∧ j.1.1.gas < (k + 1) * price := by
   constructor
   · rintro ⟨_, Q, q, x, n, ends, same⟩
     rw [r] at q; cases q
@@ -157,12 +157,23 @@ theorem panic_told {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read src
     · exact ⟨rfl, P, r, _, g, .inl ⟨free, nofun⟩, rfl⟩
     · exact ⟨rfl, P, r, _, g, .inr ⟨rfl, k, out⟩, rfl⟩
 
+/-- **No wrong panic with enough gas.** If the source ends after `n` gas sites and the call has `n * price`,
+the claim allows a panic only with the words of the source's own panic. -/
+theorem panic_funded {j : MeteredCall src} {P : Cairo.Program} {n : Nat} (r : Cairo.read src = .ok P)
+    (passes : EndsAfter P j.1.1 n) (gas : n * price ≤ j.1.1.gas) (w : List Felt) (g : Nat) :
+    (sourceMetered src price).possible src j ⟨.panicked w, g⟩ ↔
+      Cairo.Behaves P .free j.1.1 (some (.panicked w)) := by
+  rw [panic_told r]
+  refine or_iff_left fun ⟨_, k, out, low⟩ => ?_
+  have : (k + 1) * price ≤ n * price := Nat.mul_le_mul_right _ (passes.site out)
+  omega
+
 /-- A run of the Sierra program of a call shows an ending of the source. -/
 theorem FollowsMetered.simulates {A : Target.Artifact} {rates : Charged.Pricing p A.md}
-    {table : List (Nat × Nat)} {L : MeteredLink p src table} (follows : FollowsMetered False p A.md src L)
+    {table : List (Nat × Nat)} {L : MeteredLink p src table} (follows : FollowsMetered False p A.md src price L)
     {j : MeteredCall src} {o : Blurred}
     (run : (sierra (Target.meaning p) (meteredView p)).possible rates.table (L.place j) o) :
-    ∃ x, (sourceMetered src).possible src j x ∧ blur x = o := by
+    ∃ x, (sourceMetered src price).possible src j x ∧ blur x = o := by
   obtain ⟨G, vs, run, rfl⟩ := run
   have run : Refine.Returns ((Target.meaning p).code rates.table) G (L.place j).f.entry
       (Refine.Env.ofList ((L.place j).f.params.map Prod.fst) (L.place j).args) vs := run
@@ -175,14 +186,14 @@ Read it with `panic_told`. `placed` is a check on the artifact. -/
 theorem ValidatedMetered.wordsSoundOnly {A : Target.Artifact} {rates : Charged.Pricing p A.md}
     {k : Funded.Policy} {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : Metered p A rates k)
     (placed : appendsPlaced p A.md A.report.envs = true)
-    (v : ValidatedMetered p A.md src table) (some_ : SomeRoom rates k src table i)
+    (v : ValidatedMetered p A.md src price table) (some_ : SomeRoom rates k src table i)
     (H : Interface (MeteredCall src) Q R) :
     ∃ L : MeteredLink p src table, SoundOnly H atMost EndToEnd.Outcome.Settled
-      (tariff (sourceMetered src) fun _ _ => 2 ^ 48)
+      (tariff (sourceMetered src price) fun _ _ => 2 ^ 48)
       (platformWith (meteredCalls p L) (fun j => meteredLook p (L.place j)) anywhere)
       (Roomy rates k L) src A := by
   obtain ⟨_, L, follows, _⟩ := v
-  refine ⟨L, sound_looking (s := sourceMetered src) ⟨rfl, some_.1.imp fun _ h => h.1⟩
+  refine ⟨L, sound_looking (s := sourceMetered src price) ⟨rfl, some_.1.imp fun _ h => h.1⟩
     (checkComplete_ok h.gate.complete) (some_.roomy L) (fun j room => ?_)
     (fun {j l e m n z} room total entry acc => ?_) (Paced.short _ _)
     (fun j o _ run => metered_ended run) H⟩
@@ -193,7 +204,7 @@ theorem ValidatedMetered.wordsSoundOnly {A : Target.Artifact} {rates : Charged.P
     obtain ⟨vs, run, _, read⟩ := accepted_recorded h.contained placed a total entry
       ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩
     obtain ⟨sizes, o, possible, reads⟩ := follows True j _ vs run
-    show (sourceMetered src).possible src j (meteredLook p (L.place j) m (result (abi p) (L.place j) m z))
+    show (sourceMetered src price).possible src j (meteredLook p (L.place j) m (result (abi p) (L.place j) m z))
     rw [read, reads.meteredWords sizes]
     exact possible
 
@@ -201,16 +212,16 @@ theorem ValidatedMetered.wordsSoundOnly {A : Target.Artifact} {rates : Charged.P
 `panic_allowed`. -/
 theorem ValidatedMetered.soundOnly {A : Target.Artifact} {rates : Charged.Pricing p A.md}
     {k : Funded.Policy} {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : Metered p A rates k)
-    (v : ValidatedMetered p A.md src table) (some_ : SomeRoom rates k src table i)
+    (v : ValidatedMetered p A.md src price table) (some_ : SomeRoom rates k src table i)
     (H : Interface (MeteredCall src) Q R) :
     ∃ L : MeteredLink p src table, SoundOnly H atMost Blurred.Settled
-      (tariff ((sourceMetered src).map blur) fun _ _ => 2 ^ 48)
+      (tariff ((sourceMetered src price).map blur) fun _ _ => 2 ^ 48)
       (platform (meteredCalls p L) (fun j => meteredView p (L.place j)) anywhere)
       (Roomy rates k L) src A := by
   obtain ⟨_, L, follows, _⟩ := v
   have shows : ∀ j o, (sierra (Target.meaning p) (meteredView p)).possible rates.table (L.place j) o →
-      ((sourceMetered src).map blur).possible src j o := fun _ _ run => (follows False).simulates run
-  have readable : ((sourceMetered src).map blur).admissible src :=
+      ((sourceMetered src price).map blur).possible src j o := fun _ _ run => (follows False).simulates run
+  have readable : ((sourceMetered src price).map blur).admissible src :=
     ⟨rfl, some_.1.imp fun _ h => h.1⟩
   refine ⟨L, sound_everywhere (π := prover p) readable
     (checkComplete_ok h.gate.complete) (some_.roomy L) (fun j room => ?_)
@@ -240,18 +251,19 @@ structure WholeMetered (src : ByteArray) (p : V1.Sierra) (casm : V1.Casm) where
   /-- The part from Sierra to CASM. -/
   low : Metered p A rates k
   /-- The part from the source to Sierra. -/
-  valid : ValidatedMetered p A.md src table
+  valid : ValidatedMetered p A.md src (priceOf p A.md) table
   /-- A call that the claim speaks about. -/
   one : Cairo.Invocation
   /-- It has its headroom. -/
   room : SomeRoom rates k src table one
 
 /-- **What an accepted metered file means**, for calls with headroom. A panic has the words of the source,
-or the source reaches a gas site and the words are "Out of gas" (`panic_told`). -/
+or the source reaches a gas site, the words are "Out of gas" and the call had too little gas for the sites up to this
+one (`panic_told`). With `priceOf` for each gas site only the first is left (`panic_funded`). -/
 theorem WholeMetered.wordsSoundOnly (w : WholeMetered src p casm)
     (placed : appendsPlaced p w.A.md w.A.report.envs = true) (H : Interface (MeteredCall src) Q R) :
     ∃ L : MeteredLink p src w.table, SoundOnly H atMost EndToEnd.Outcome.Settled
-      (tariff (sourceMetered src) fun _ _ => 2 ^ 48)
+      (tariff (sourceMetered src (priceOf p w.A.md)) fun _ _ => 2 ^ 48)
       (platformWith (meteredCalls p L) (fun j => meteredLook p (L.place j)) anywhere)
       (Roomy w.rates w.k L) src w.A :=
   w.valid.wordsSoundOnly w.low placed w.room H
@@ -260,7 +272,7 @@ theorem WholeMetered.wordsSoundOnly (w : WholeMetered src p casm)
 it (`panic_allowed`). -/
 theorem WholeMetered.soundOnly (w : WholeMetered src p casm) (H : Interface (MeteredCall src) Q R) :
     ∃ L : MeteredLink p src w.table, SoundOnly H atMost Blurred.Settled
-      (tariff ((sourceMetered src).map blur) fun _ _ => 2 ^ 48)
+      (tariff ((sourceMetered src (priceOf p w.A.md)).map blur) fun _ _ => 2 ^ 48)
       (platform (meteredCalls p L) (fun j => meteredView p (L.place j)) anywhere)
       (Roomy w.rates w.k L) src w.A :=
   w.valid.soundOnly w.low w.room H
@@ -317,7 +329,7 @@ def WholeMetered.json (w : WholeMetered src p casm) : Json :=
     ((names[e]?).getD s!"{e}", Json.num (headroom w.rates w.k f))
   Json.mkObj [("result", .str "accepted"),
     ("claim", .str s!"HairyCairoChecker.V1.SourceSierra.WholeMetered.{claim}"),
-    ("policy", .str policy), ("headroom", .mkObj room),
+    ("policy", .str policy), ("gas_per_site", .num (priceOf p w.A.md)), ("headroom", .mkObj room),
     ("table", .arr (w.table.map fun (e, k) => Json.arr #[.num e, .num k]).toArray)]
 
 end HairyCairoChecker.V1.SourceSierra

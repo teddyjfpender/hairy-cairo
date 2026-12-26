@@ -72,6 +72,10 @@ enum Command {
         /// Accept a decrease in ordinary range checks. All other builtins must match.
         #[arg(long, requires = "casm")]
         compact_products: bool,
+        /// Report the calls of both programs without comparing them, for code with other prices or
+        /// with operations that are not part of Cairo.
+        #[arg(long, requires = "casm", conflicts_with = "compact_products")]
+        separate: bool,
     },
     /// Wrap a replayed scalar benchmark for the Stwo-Zig Cairo executable adapter.
     Standalone {
@@ -159,8 +163,8 @@ fn main() -> Result<()> {
         Command::TokenLayout => contract::token_layout(),
         #[cfg(feature = "contract")]
         Command::Contract {
-            path, class, stock, entry_costs, scenario, casm, compact_products,
-        } => contract::run(path, class, stock, entry_costs, scenario, casm, compact_products),
+            path, class, stock, entry_costs, scenario, casm, compact_products, separate,
+        } => contract::run(path, class, stock, entry_costs, scenario, casm, compact_products, separate),
         Command::Standalone { path, casm, arg, expected, out } =>
             standalone::export(path, casm, arg, expected, out),
         Command::Casm { path, out, gas } => casm(path, out, gas),

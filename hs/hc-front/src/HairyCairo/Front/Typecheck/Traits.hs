@@ -13,7 +13,7 @@ import Control.Monad.Except (catchError, liftEither, throwError)
 import Control.Monad.State.Strict (get, put)
 import Data.List (find, nub)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (catMaybes, fromMaybe)
+import Data.Maybe (catMaybes, fromMaybe, isJust)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -292,6 +292,7 @@ builtinTrait (QualName ["core","traits","Into"]) = True
 builtinTrait (QualName ["core","hash","HashStateTrait"]) = True
 builtinTrait (QualName ["core","serde","Serde"]) = True
 builtinTrait (QualName ["core","iter","FromIterator"]) = True
+builtinTrait (QualName ["core","fmt",name]) = name `elem` ["Display", "Debug", "LowerHex"]
 builtinTrait q | Just _ <- Identity.canonical q = True
 builtinTrait q | Just _ <- Function.mode q = True
 builtinTrait q | q == Clone.owner = True
@@ -304,6 +305,7 @@ builtinWitness program q args = case (lastName q, args) of
   (_, [GType (TyCon (QualName ["$parameter", _]) _)]) -> False
   (tr, [GType ty]) | tr `elem` ["Copy", "Drop"] -> derivedTrait program tr ty
   (tr, [GType ty]) | tr `elem` ["Destruct", "PanicDestruct"] -> destructible program ty
+  (tr, [GType ty]) | itemScope q == ["core","fmt"] -> printable tr ty
   ("Felt252DictValue", [GType TyVar{}]) -> True
   ("Felt252DictValue", [GType ty]) -> dictValue ty
   ("Into", [GType (TyCon family [GType _]), GType (TyCon other [GType _])])
@@ -333,6 +335,17 @@ builtinWitness program q args = case (lastName q, args) of
         Named "qm31" -> tr `elem` ["Add", "Sub", "Mul", "Div", "Neg"]
         TySnapshot t -> tr == "PartialOrd" && copyable program t && primitive tr t
         _ -> False
+
+-- | The types that format their value without the implementation of another type.
+printable :: Text -> Ty -> Bool
+printable tr ty = case ty of
+  TyVar {} -> True
+  -- The body that formats a fixed array asks for the implementation of the items.
+  TyFixedArray {} -> tr == "Debug"
+  Named n | n `elem` ["bool","ByteArray"] -> tr /= "LowerHex"
+          | n `elem` ["ContractAddress","ClassHash","EthAddress","StorageAddress"] -> tr /= "Display"
+  _ | ty == felt -> True
+    | otherwise -> maybe False (\(signed, _) -> not signed || tr /= "LowerHex") (integerWidth ty)
 
 -- Impl lookup starts at the use site and also consults the defining
 -- modules of the trait and argument types. An unrelated sibling module
@@ -378,11 +391,12 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
         case ts of
           [x,y] | trait /= overloadTrait "into" -> unify sp x y
           _ -> pure ()
-        when ((Operator.standard trait || lastName trait `elem` ["Felt252DictValue","Clone"]) && any isHole ts)
+        when ((Operator.standard trait || formatting || lastName trait `elem` ["Felt252DictValue","Clone"]) && any isHole ts)
           (require sp (lastName trait) ts)
         pure (GImpl trait [])
       isHole TyVar {} = True
       isHole _ = False
+      formatting = itemScope trait == ["core","fmt"]
       -- A derived implementation is viable only when each field's
       -- requirements are satisfied by a builtin, user impl or lexical bound.
       component name item = do
@@ -449,7 +463,9 @@ searchImpls program env stack sp target@(trait, args) fixed constraints = do
     _ -> pure Nothing
   -- An unsuffixed literal may acquire a concrete integer type later. A
   -- user-defined impl on an unrelated struct must not force that choice.
-  delayed <- or <$> traverse numericHole (typedArgs args)
+  -- The same holds for formatting: every type could be the one of a member that is not known yet.
+  delayed <- if formatting && any isHole (typedArgs args) then pure True
+    else or <$> traverse numericHole (typedArgs args)
   probes <- traverse probe (if delayed && not (null builtin) then builtin else builtin <> possible)
   case [accept | Right accept <- probes] of
     [] | error' : _ <- [e | Left e <- probes, unsupported e] -> throwError error'
@@ -651,7 +667,7 @@ abstractContext env params = do
       assume local key path constraints = do
         target <- canonical <$> lookupName local path
         when (Function.bare target /= Nothing) (semError (S.pathAnn path) ("E0006: trait not found " <> nameText target))
-        unless (builtinTrait target && lastName target `notElem` ["Index", "IndexView", "HashStateTrait"])
+        unless (builtinTrait target && lastName target `notElem` ["Index", "IndexView", "HashStateTrait", "Display", "Debug", "LowerHex"])
           (outside (S.pathAnn path) "abstract trait signature")
         fact@(_,args) <- goal local path
         selected <- case Function.mode target of
@@ -690,19 +706,20 @@ complete program env q item = do
 -- | Receiver syntax requires a trait in scope. Static calls instead name
 -- the trait explicitly. Probe the whole signature, including all arguments,
 -- so a mismatch cannot contaminate the next candidate.
-dispatch :: Env -> Span -> QualName -> Bool -> (QualName -> Definition -> TC Expr) -> TC Expr -> TC Expr
-dispatch env sp wanted method apply fallback = do
+dispatch :: Env -> Span -> QualName -> Maybe Expr -> (QualName -> Definition -> TC Expr) -> TC Expr -> TC Expr
+dispatch env sp wanted receiver apply fallback = do
   let table = index env
       name = lastName wanted
       owner = QualName (itemScope wanted)
+      method = isJust receiver
       candidate (QualName ns, Definition scope' (S.ItemImpl _ _ _ _ _ trait _) _)
         | let member = QualName (ns ++ [name])
         , Just def@(Definition _ (S.ItemFunction _ _ _ fn _) _) <- Map.lookup member (items table) = do
           target <- liftEither (resolve table scope' sp (S.pathIdents trait))
-          let receiver = case S.fnParams fn of
+          let hasSelf = case S.fnParams fn of
                 S.Param _ _ i _ : _ -> S.identText i == "self"
                 _ -> False
-              eligible = if method then receiver && visible target else canonical owner == canonical target
+              eligible = if method then hasSelf && visible target else canonical owner == canonical target
           -- Clone also has a blanket Copy impl and generated candidates.
           -- Select from all of them in the ordinary obligation solver.
           pure (if eligible && canonical target /= Clone.owner then Just (apply member def) else Nothing)
@@ -731,7 +748,13 @@ dispatch env sp wanted method apply fallback = do
             any openedTrait (Map.elems (opened env)) || any localImpl (Map.toList (items table))
   attempts <- catMaybes <$> traverse candidate (impls table)
   results <- traverse probe attempts
-  case [commit | Right commit <- results] of
+  fitting <- case [commit | Right commit <- results] of
+    several@(_ : _ : _) | Just x <- receiver -> do
+      -- A method that takes the receiver as it is goes before one that takes a snapshot of it.
+      asIs <- traverse (\commit -> probe (commit >>= unchanged x)) several
+      pure (case [commit | Right commit <- asIs] of [one] -> [one]; _ -> several)
+    commits -> pure commits
+  case fitting of
     [commit] -> commit
     [] -> case [e | Left e <- results] of
       e : _ -> fallback `catchError` \failure -> throwError (if unsupported failure then e else failure)
@@ -742,6 +765,12 @@ dispatch env sp wanted method apply fallback = do
               _ -> throwError issue
         | otherwise -> fallback
     _ -> semError sp ("ambiguous method " <> name)
+  where
+    unchanged x call = do
+      same <- case exprKind call of
+        ECall _ (self : _) -> (==) <$> walk (exprTy self) <*> walk (exprTy x)
+        _ -> pure False
+      if same then pure call else outside sp "a method that takes a snapshot"
 
 -- A parameter type can project an associated type from an omitted impl
 -- argument. Resolve that witness using constraints from earlier parameters.

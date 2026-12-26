@@ -3,14 +3,19 @@
 -- as user code. These helpers are parsed once and instantiated only if used.
 module HairyCairo.Front.Library (install, helperName, helpers) where
 
+import Control.Monad (foldM)
+import Data.Bifunctor (first)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core (QualName (..))
+import HairyCairo.Front.DeriveDebug (derivedDebug, formatImpls)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Parser (parseCairo, SyntaxError (..))
 import HairyCairo.Front.Resolve
 import HairyCairo.Front.Syntax qualified as S
+import HairyCairo.Front.Types (nameText)
 
 namespace :: [Text]
 namespace = ["core", "native"]
@@ -20,6 +25,7 @@ helperName n = QualName (namespace <> [n])
 
 helpers :: [Text]
 helpers = ["format_unsigned", "format_signed", "format_bool", "format_text", "append_word", "format_panic_data"
+          , "print_byte_array_as_string", "print_felt252", "print_bool", "print_u256"
           , "poseidon_hash_span", "byte_at", "byte_array_at", "byte_array_len", "append_byte", "append_word_rev"
           , "byte_array_append", "byte_array_add", "byte_array_clone", "byte_array_concat", "byte_array_rev", "byte_array_equal"
           , "byte_array_iter", "byte_array_next", "byte_span_next"
@@ -36,10 +42,31 @@ install table = case library of
           S.ItemFunction _ _ _ fn _ -> [(helperName (S.identText (S.fnName fn)), Definition namespace item S.VisPub)]
           S.ItemEnum _ _ _ ident _ _ -> [(helperName (S.identText ident), Definition namespace item S.VisDefault)]
           _ -> []
-    pure table {items = items table <> Map.fromList (concatMap entry contents)}
+        given = [implementation namespace item | item <- contents]
+    derived <- sequence
+      [ implementation ns <$> first builtinError made
+      | Definition ns item _ <- Map.elems (items table), "Debug" `elem` derives item
+      , Just made <- [derivedDebug item] ]
+    foldM add table {items = items table <> Map.fromList (concatMap entry contents)} (concat (given <> derived))
+  where
+    builtinError (SyntaxError _ sp msg) = FrontError "FE-LOW-0" sp ("invalid builtin definition: " <> msg)
+    derives = \case
+      S.ItemStruct _ attrs _ _ _ _ -> attributeNames attrs
+      S.ItemEnum _ attrs _ _ _ _ -> attributeNames attrs
+      _ -> mempty
+    implementation ns item = case item of
+      S.ItemImpl _ _ _ name _ _ body ->
+        let q = ns <> [S.identText name]
+        in [(QualName q, Definition ns item S.VisPub, [(QualName (q <> [S.identText (S.fnName fn)]), Definition ns member S.VisPub)
+             | member@(S.ItemFunction _ _ _ fn _) <- fromMaybe [] body])]
+      _ -> []
+    add current (q, definition@(Definition _ item _), members)
+      | Map.member q (items current) = semError (S.itemAnn item) ("duplicate item " <> nameText q)
+      | otherwise = pure current {impls = impls current <> [(q, definition)]
+                                 , items = Map.fromList ((q, definition) : members) <> items current}
 
 library :: Either SyntaxError (S.SyntaxFile S.Span)
-library = parseCairo $ T.unlines $
+library = parseCairo $ (formatImpls <>) $ T.unlines $
   [ "#[inline(always)]"
   , "fn poseidon_hash_span(mut input: Span<felt252>) -> felt252 {"
   , "    poseidon_absorb(core::gas::get_builtin_costs(), (0, 0, 0), ref input)"
@@ -81,7 +108,7 @@ library = parseCairo $ T.unlines $
   , "        _ => panic_with_felt252('n_bytes too big'),"
   , "    }"
   , "}"
-  , "fn byte_array_len(s: @ByteArray) -> u32 { byte_count(s.data.len(), *s.pending_word_len) }"
+  , "fn byte_array_len(s: @ByteArray) -> u32 { byte_count(s.data.len(), s.pending_word_len) }"
   -- Retain the same cursors as corelib, including the pending word when
   -- data is empty. A cursor holds the bytes still to consume, not a byte
   -- offset into a repeatedly indexed Array.
@@ -150,7 +177,7 @@ library = parseCairo $ T.unlines $
   , "}"
   , "fn byte_array_append(ref dest: ByteArray, other: @ByteArray) {"
   , "    for word in other.data.span() { append_word(ref dest, (*word).into(), 31); };"
-  , "    append_word(ref dest, *other.pending_word, core::internal::bounded_int::upcast(*other.pending_word_len));"
+  , "    append_word(ref dest, other.pending_word, core::internal::bounded_int::upcast(other.pending_word_len));"
   , "}"
   , "fn byte_array_clone(s: @ByteArray) -> ByteArray {"
   , "    let mut out: ByteArray = Default::default();"
@@ -167,7 +194,7 @@ library = parseCairo $ T.unlines $
   , "    out"
   , "}"
   , "fn byte_array_equal(a: @ByteArray, b: @ByteArray) -> bool {"
-  , "    if *a.pending_word != *b.pending_word || *a.pending_word_len != *b.pending_word_len { return false; }"
+  , "    if a.pending_word != b.pending_word || a.pending_word_len != b.pending_word_len { return false; }"
   , "    if a.data.len() != b.data.len() { return false; }"
   , "    for i in 0..a.data.len() {"
   , "        if *a.data.at(i) != *b.data.at(i) { return false; }"
@@ -197,7 +224,7 @@ library = parseCairo $ T.unlines $
   , "}"
   , "fn byte_array_rev(s: @ByteArray) -> ByteArray {"
   , "    let mut out: ByteArray = Default::default();"
-  , "    append_word_rev(ref out, *s.pending_word, core::internal::bounded_int::upcast(*s.pending_word_len));"
+  , "    append_word_rev(ref out, s.pending_word, core::internal::bounded_int::upcast(s.pending_word_len));"
   , "    let mut words = s.data.span();"
   , "    while let Some(next) = words.pop_back() { append_word_rev(ref out, (*next).into(), 31); };"
   , "    out"
@@ -207,9 +234,9 @@ library = parseCairo $ T.unlines $
   , "    let word: usize = core::internal::bounded_int::upcast(q);"
   , "    let at: usize = core::internal::bounded_int::upcast(r);"
   , "    if word == s.data.len() {"
-  , "        let len: usize = core::internal::bounded_int::upcast(*s.pending_word_len);"
+  , "        let len: usize = core::internal::bounded_int::upcast(s.pending_word_len);"
   , "        if at >= len { return None; }"
-  , "        Some(byte_at_u256((*s.pending_word).into(), len - 1 - at))"
+  , "        Some(byte_at_u256(s.pending_word.into(), len - 1 - at))"
   , "    } else {"
   , "        let Some(w) = s.data.get(word) else { return None; };"
   , "        Some(w.unbox().at(30 - at))"
@@ -238,6 +265,20 @@ library = parseCairo $ T.unlines $
   , "    err.serialize(ref serialized);"
   , "    core::panics::panic(serialized)"
   , "}"
+  -- The end of print! and println!. The runner knows a text by the same first word.
+  , "fn print_byte_array_as_string(text: @ByteArray) {"
+  , "    let mut serialized: Array<felt252> = Default::default();"
+  , "    serialized.append(0x46a6158a16a947e5916b2a2ca68501a45e93d7110e81aa2d6438b1c57c879a3);"
+  , "    text.serialize(ref serialized);"
+  , "    core::debug::print(serialized)"
+  , "}"
+  , "fn print_felt252(message: felt252) {"
+  , "    let mut serialized: Array<felt252> = Default::default();"
+  , "    serialized.append(message);"
+  , "    core::debug::print(serialized)"
+  , "}"
+  , "fn print_bool(message: bool) { if message { print_felt252('true') } else { print_felt252('false') } }"
+  , "fn print_u256(message: u256) { print_felt252(message.low.into()); print_felt252(message.high.into()) }"
   -- Validate the public length before calling the bounded worker.
   , "fn append_word(ref dest: ByteArray, word: felt252, len: u32) {"
   , "    if len != 0 {"
@@ -683,8 +724,8 @@ shaSource bits word width iv =
      , "}"
      , "fn " <> prefix <> "_bytes(s: @ByteArray) -> " <> resultTy <> " {"
      , "    let mut data_iter = s.data.span().into_iter();"
-     , "    let pending_len: " <> bound 0 31 <> " = " <> up "*s.pending_word_len" <> ";"
-     , "    let pending = *s.pending_word;"
+     , "    let pending_len: " <> bound 0 31 <> " = " <> up "s.pending_word_len" <> ";"
+     , "    let pending = s.pending_word;"
      , "    let (current_word, remainder) = match data_iter.next() {"
      , "        Some(w) => (ShortString { data: (*w).into(), len: 31 },"
      , "                    ShortString { data: pending, len: pending_len }),"

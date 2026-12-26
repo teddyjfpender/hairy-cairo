@@ -110,21 +110,40 @@ pub(super) fn check(session: &mut Session<'_>) -> Check {
     })
 }
 
+/// Open types by operation, the most frequent first. The receipt lists all of them. It knows no functions, so
+/// the report cannot say which entry point reaches them.
+fn open_types(receipt: &Value) -> Option<String> {
+    const SHOWN: usize = 6;
+    let types = receipt["types"].as_object()?;
+    let mut rows: Vec<_> = types.iter().filter_map(|(name, n)| Some((n.as_u64()?, name))).collect();
+    rows.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    let total: u64 = rows.iter().map(|(n, _)| n).sum();
+    let shown: Vec<_> = rows.iter().take(SHOWN).map(|(n, name)| format!("{name} {n}x")).collect();
+    let more = match rows.len().saturating_sub(SHOWN) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    (total > 0)
+        .then(|| format!(" Number of these statements here: {total} ({}{more}).", shown.join(", ")))
+}
+
 /// The premises of this claim only. Each one has a reason in the receipt, or always holds a place.
 pub(super) fn premises(receipt: &Value) -> Vec<Assumption> {
-    let types = receipt["types"].as_object();
-    let open: u64 = types.into_iter().flat_map(|t| t.values()).filter_map(Value::as_u64).sum();
+    let open = open_types(receipt);
     [
-        ("same_network", true, None),
-        ("typed_caller", true, None),
-        ("operation_types", true, None),
-        ("open_types", open > 0, Some(open)),
-        ("range_bounds", receipt["range_segment"] != true, None),
-        ("curve_points", receipt["curve"] == true, None),
-        ("dictionary_refund", receipt["squashes"] == true, None),
+        ("same_network", true),
+        ("typed_caller", true),
+        ("operation_types", true),
+        ("open_types", open.is_some()),
+        ("range_bounds", receipt["range_segment"] != true),
+        ("curve_points", receipt["curve"] == true),
+        ("dictionary_refund", receipt["squashes"] == true),
     ]
     .into_iter()
-    .filter(|(_, needed, _)| *needed)
-    .map(|(name, _, count)| claims::special(name, count))
+    .filter(|(_, needed)| *needed)
+    .map(|(name, _)| {
+        let more = open.as_deref().filter(|_| name == "open_types");
+        claims::special(name, more.unwrap_or_default())
+    })
     .collect()
 }

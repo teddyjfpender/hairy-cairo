@@ -123,6 +123,17 @@ fn check_constants(p: &SierraProgram, reg: &Registry, mut tail: &[BigInt]) -> Re
 /// Metered constant data, including segment returns, follows the code and
 /// precedes the runtime footer. It does not contribute to `code_size`.
 pub fn o2_document(p: &SierraProgram, c: &CompiledProgram, gas: bool) -> Result<Value, String> {
+    let reg = Registry::new(p).map_err(|e| format!("{e}"))?;
+    o2_document_in(p, &reg, c, gas)
+}
+
+/// The same for a program that was compiled with this registry.
+pub fn o2_document_in(
+    p: &SierraProgram,
+    reg: &Registry,
+    c: &CompiledProgram,
+    gas: bool,
+) -> Result<Value, String> {
     let mut pc = 0;
     let mut code = Vec::with_capacity(c.instructions.len());
     for ins in &c.instructions {
@@ -133,8 +144,7 @@ pub fn o2_document(p: &SierraProgram, c: &CompiledProgram, gas: bool) -> Result<
     if !gas && !tail.is_empty() {
         return Err("o2-casm/v0 cannot represent unmetered constant segments".into());
     }
-    let reg = Registry::new(p).map_err(|e| format!("{e}"))?;
-    check_constants(p, &reg, tail)?;
+    check_constants(p, reg, tail)?;
     let width = |tys: &[TypeId]| {
         tys.iter().try_fold(0usize, |total, &ty| {
             reg.type_size(ty)

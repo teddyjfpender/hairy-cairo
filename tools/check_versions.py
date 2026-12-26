@@ -57,7 +57,7 @@ def tool(args, *flags, status=0, **env):
 
 
 def optimize(args, source, out, *flags, **env):
-    p = tool(args, "optimize", source, "-o", out, "--contract", *flags, **env)
+    p = tool(args, "optimize", "--json", source, "-o", out, "--contract", *flags, **env)
     return json.loads(p.stdout), p.stderr
 
 
@@ -80,7 +80,7 @@ def gate(args, work):
     require("joins" in report["rewrites"], f"no join was split: {report}")
     require([s["rule"] for s in report["steps"]][0] == "front", "the version is not the first step")
     require(report["never_dearer"]["entries"], "no entry points")
-    verify = ("verify", bundle, "--against", CURVE, "--contract")
+    verify = ("verify", "--json", bundle, "--against", CURVE, "--contract")
     tool(args, *verify)
     rows = compare(args, bundle, INPUTS)
     require(sum(r["gas"][1] < r["gas"][0] for r in rows) >= 5, f"too few cheaper calls: {rows}")
@@ -93,7 +93,7 @@ def gate(args, work):
         save(path, doc)
         p = tool(args, *verify, status=1)
         path.write_bytes(kept)
-        return p.stderr
+        return p.stderr + p.stdout
 
     def number(doc):
         t = next(t for t in doc["type_declarations"] if t["long_id"]["generic_id"] == "Const"
@@ -126,7 +126,7 @@ def gate(args, work):
     report, log = optimize(args, mixed, work / "mixed")
     require(len(report["never_dearer"]["entries"]) == 1, f"compared: {report['never_dearer']}")
     require(report["not_compared"] == ["mixed::mixed::hashed"] and "not compared: mixed::mixed::hashed" in log, str(report))
-    replay = tool(args, "verify", work / "mixed", "--against", mixed, "--contract")
+    replay = tool(args, "verify", "--json", work / "mixed", "--against", mixed, "--contract")
     require(json.loads(replay.stdout)["not_compared"] == report["not_compared"], replay.stdout)
 
     # The checker refuses versions that compute something else. Nothing wrong gets into the result.

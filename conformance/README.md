@@ -20,6 +20,17 @@ Everything hairy-cairo emits is compared against something it does not control.
   reaches, and `descriptions/refused/` holds programs that upstream and both backends refuse. `make check-descriptions`
   uses them to compare the [shared descriptions](../libfuncs/README.md) with upstream. It also generates
   declarations of every operation and type and compares which of them each side accepts.
+* `gas/` holds two versions of a small contract and what Starknet Foundry saved for their tests, for
+  `tools/test_gas.py`. `tools/gen_gas_fixture.py` writes `saved.json.gz`.
+* `advice/` holds a contract with places that `hc advise` must improve and places that it must leave
+  alone, for `tools/test_advise.py`. `tools/gen_advice_fixture.py` writes `saved.json.gz`.
+* `bound/` holds two contracts for `tools/test_bound.py`: functions named `fixed_...` have a gas limit
+  for all inputs, and functions named `open_...` have a parameter. `tools/gen_bound_fixture.py` writes
+  `saved.json.gz`. `runner-prices.json` has the system call prices of the Cairo runner.
+* `operations/` holds the samples and hand-written proofs of the
+  [operation workbench](../docs/operation-workbench.md). `make check-operations` runs them.
+* `rules/` holds the samples of the [optimization lab](../docs/optimization-lab.md). `make check-rules`
+  runs them.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the
@@ -29,7 +40,13 @@ Everything hairy-cairo emits is compared against something it does not control.
 * `vm-contracts.json` pins, for each 2.22.0 corpus program and route, the result of checking both
   memory contracts on its run on the Cairo VM (`tools/check_vm_contracts.py`).
 * `certify-coverage.json` pins, for each corpus program with and without gas and each pinned Starknet class,
-  the claims and refusals of `hc certify` (`tools/certify_coverage.py`). The README table comes from it.
+  the claims and refusals of `hc certify` (`tools/certify_coverage.py`). The README table comes from it. It also has the
+  corpus with gas through the official front end, and the programs of `official/`.
+* `official/` holds small programs in the style of a tutorial, most of them with `println!`. `hc certify` must certify each
+  one with the official front end, and offer that front end if ours refuses the program.
+* `source-frontier.json` lists, for the corpus programs, the guide examples and the pinned Starknet classes, everything
+  that we know to be missing from Cairo source to CASM (`tools/source_frontier.py`). It is
+  [a plan](../docs/spec/source-frontier.md) and not evidence.
 * `dictionary-runs.json` pins, for each 2.22.0 corpus program with a dictionary and each route, the
   recorded run behind upstream's executable wrapper that meets every premise of the dictionary
   theorem (`tools/check_dictionary_runs.py`).

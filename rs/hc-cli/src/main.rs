@@ -2,30 +2,56 @@
 //!
 //! Sierra compilation has a Haskell twin in `hc-hs` with byte-identical output, which `hc-conform`
 //! uses for differential testing. `compile` exits 3 when the program lies outside the supported
-//! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error.
+//! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error. The
+//! commands for users have the codes of `exit`.
 
+mod calls;
 mod certify;
 mod checked;
+mod class;
 mod closed;
 mod compare;
 mod derive;
+mod diff;
 mod engine;
+mod exit;
+mod facts;
+mod fresh;
+mod gas;
+mod help;
+mod identity;
+mod lines;
 mod lir;
+mod manifest;
+mod names;
+mod op;
 mod output;
+mod places;
+mod problem;
 mod process;
 mod project;
+mod report;
+mod run;
+mod same;
 mod scratch;
+mod smt;
+mod summary;
+mod upgrade;
+mod upstream;
+mod words;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, ExitCode};
 
 use anyhow::{Context, Result, anyhow};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use hc_core::CairoTarget;
 
+use problem::{Code, Problem};
+
 /// Exit status for a program outside the supported subset.
-const EXIT_UNSUPPORTED: u8 = 3;
+const EXIT_UNSUPPORTED: u8 = exit::UNKNOWN;
 
 #[derive(Debug, Parser)]
 #[command(name = "hc", version, about = "hairy-cairo compiler (experimental)")]
@@ -36,9 +62,16 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Compile a Cairo file, a Scarb project or a contract class, run every available check, and
-    /// report what is proved. Exit code 0 is certified, 1 is not certified, 2 is an error.
+    /// Compile a program or read a contract class, and report what is proved about it.
     Certify(certify::Options),
+    /// Run a function in the official Cairo VM, and show its result or its panic.
+    Run(run::Options),
+    /// Show which source lines use the gas of Starknet Foundry tests, or compare versions.
+    Gas(gas::Options),
+    /// Propose patches that save gas in Starknet Foundry tests.
+    Advise(gas::advise::Options),
+    /// Limit the gas of an entry point of a contract, for all inputs.
+    Bound(gas::bound::Options),
     /// Build native artifacts for an offline Scarb workspace.
     Build(project::Options),
     /// Validate a closed comparison against original Cairo bytes before emitting a bundle.
@@ -82,6 +115,11 @@ enum Command {
         /// Strict verification requires a corresponding v2 cost table.
         #[arg(long, conflicts_with = "no_gas")]
         entry_costs: Option<PathBuf>,
+        /// Add or change operations (docs/operation-workbench.md). The result is not Cairo, and no
+        /// certificate can cover it.
+        #[arg(long, value_name = "FILE", conflicts_with_all =
+            ["no_gas", "cert_v1", "gas_meta", "claims", "require_complete"])]
+        operations: Option<PathBuf>,
         /// Output CASM artifact.
         #[arg(short = 'o')]
         out: PathBuf,
@@ -104,26 +142,44 @@ enum Command {
         #[command(flatten)]
         options: Backend,
     },
-    /// Optimize a contract (Sierra) or an off-chain program (CASM), with evidence for each rewrite.
+    /// Make a contract or an off-chain program cheaper, and check each change.
+    #[command(
+        after_help = "Choose one of --contract, --no-gas and --preserve-gas. docs/guide/optimize.md says which."
+    )]
     Optimize {
         /// Cairo file, project, or versioned Sierra JSON with --sierra.
         source: PathBuf,
-        /// New directory for the executable, inputs and evidence.
-        #[arg(short = 'o')]
+        /// Write the new program, the inputs and the evidence to a new directory.
+        #[arg(short = 'o', long, value_name = "DIR")]
         out: PathBuf,
         #[command(flatten)]
         options: engine::Options,
     },
-    /// Check an optimization bundle against an independently supplied source.
+    /// Check the output of `hc optimize` again, against a source that you choose.
     Verify {
         /// Directory written by hc optimize.
         bundle: PathBuf,
-        /// Trusted Cairo file, project, or versioned Sierra JSON with --sierra.
-        #[arg(long)]
+        /// The original, which you trust: a Cairo file or project, versioned Sierra JSON with --sierra,
+        /// or with --contract a contract class.
+        #[arg(long, value_name = "SOURCE")]
         against: PathBuf,
+        /// Also compare the class file that you will declare with the verified program. Everything
+        /// else in it must be as in the original class, which --against has to name.
+        #[arg(long, value_name = "FILE", requires = "contract")]
+        class: Option<PathBuf>,
         #[command(flatten)]
         options: engine::Options,
     },
+    /// List what changed between two versions of a contract: entry points, ABI and size.
+    Diff(diff::Options),
+    /// Compare the behaviour of two versions of a contract.
+    Same(same::Options),
+    /// Check that the storage of a new version fits what the deployed one has written.
+    UpgradeCheck(upgrade::Options),
+    /// List what each entry point can do: storage, calls, events, and who may cause it.
+    Facts(facts::Options),
+    /// List how each entry point can fail, with the texts.
+    Panics(facts::Options),
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
     AssembleIr {
         /// Structured o2-casm/v0 document.
@@ -134,6 +190,10 @@ enum Command {
     },
     /// Read versioned Sierra JSON or text and print canonical Sierra assembly.
     SierraText { path: PathBuf },
+    /// Test a new or changed Sierra operation: its price, its results and its proof goal.
+    Op(op::Options),
+    /// Try a rewrite rule on many programs, or look for new ones with --mine.
+    Rule(engine::lab::Options),
     /// Print section sizes of a textual Sierra program as compact JSON.
     SierraSections { path: PathBuf },
     /// Decode one instruction word (decimal) and print it.
@@ -153,6 +213,12 @@ enum Frontend {
 struct SourceOptions {
     #[command(flatten)]
     proof: derive::Options,
+    /// Compile a program that has warnings, and print them.
+    #[arg(long)]
+    allow_warnings: bool,
+    /// The edition of a .cairo file, for example `2024_07`. The default is `2023_01`.
+    #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
+    edition: Option<String>,
     /// Also write textual Sierra.
     #[arg(long)]
     text: Option<PathBuf>,
@@ -202,6 +268,18 @@ enum Failure {
     Other(anyhow::Error),
 }
 
+impl Failure {
+    /// The same for a command with a report. What it does not support has the exit code for unknown.
+    fn error(self) -> anyhow::Error {
+        match self {
+            Self::Unsupported(reason) => {
+                Problem { code: Code::Unsupported, reason, next: None }.into()
+            }
+            Self::Other(error) => error,
+        }
+    }
+}
+
 impl From<anyhow::Error> for Failure {
     fn from(e: anyhow::Error) -> Self {
         Self::Other(e)
@@ -224,9 +302,60 @@ impl std::fmt::Display for Rejected {
 
 impl std::error::Error for Rejected {}
 
+/// What a front end says when it stops.
+fn refused(command: &'static str, output: &std::process::Output) -> Failure {
+    let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    if output.status.code() == Some(i32::from(EXIT_UNSUPPORTED)) {
+        return Failure::Unsupported(message);
+    }
+    Failure::Other(Rejected { command, status: output.status, message }.into())
+}
+
 struct FrontInput {
     bytes: Vec<u8>,
     sources: Vec<PathBuf>,
+    /// The warnings of the front end, in its own words.
+    warnings: Vec<String>,
+}
+
+impl FrontInput {
+    /// Show the warnings to the user of a command that has no report of its own.
+    fn warn(&self) {
+        for warning in &self.warnings {
+            eprintln!("{warning}");
+        }
+    }
+}
+
+/// The editions of Cairo 2.22.0. The first one is the default of the official compiler for a file
+/// without a manifest.
+const EDITIONS: [&str; 5] = ["2023_01", "2023_10", "2023_11", "2024_07", "2025_12"];
+/// The edition of a new project from `scarb new`.
+const NEWEST: &str = EDITIONS[EDITIONS.len() - 1];
+
+/// How a front end reads a program.
+#[derive(Clone, Copy)]
+struct Reading<'a> {
+    gas: bool,
+    target: CairoTarget,
+    /// Compile a program that has warnings, as Scarb does.
+    allow_warnings: bool,
+    /// The edition of a file without a manifest. The official compiler uses the first one.
+    edition: Option<&'a str>,
+    /// What Scarb says about one target.
+    metadata: Option<&'a Path>,
+}
+
+impl Reading<'_> {
+    /// Refuse a program that has warnings, as `cairo-compile` does.
+    const fn strict(gas: bool, target: CairoTarget) -> Self {
+        Self { gas, target, allow_warnings: false, edition: None, metadata: None }
+    }
+
+    /// Accept a program that has warnings. They say nothing about the correctness of the output.
+    const fn lenient(gas: bool, target: CairoTarget) -> Self {
+        Self { allow_warnings: true, ..Self::strict(gas, target) }
+    }
 }
 
 fn tool(var: &str, command: &str) -> PathBuf {
@@ -252,27 +381,16 @@ fn oracle() -> PathBuf {
 fn frontend_bytes(
     source: &Path,
     mode: Frontend,
-    gas: bool,
-    target: CairoTarget,
+    reading: &Reading<'_>,
     capture: Option<&lir::Capture<'_>>,
 ) -> Result<FrontInput, Failure> {
-    frontend_with_metadata(source, mode, gas, target, capture, None)
-}
-
-fn frontend_with_metadata(
-    source: &Path,
-    mode: Frontend,
-    gas: bool,
-    target: CairoTarget,
-    capture: Option<&lir::Capture<'_>>,
-    metadata: Option<&Path>,
-) -> Result<FrontInput, Failure> {
+    let target = reading.target;
     let (var, command, subcommand) = match mode {
         Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
         Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
         Frontend::Compare => {
-            let mut native = frontend_bytes(source, Frontend::Native, gas, target, capture)?;
-            let upstream = frontend_bytes(source, Frontend::Upstream, gas, target, None)?;
+            let mut native = frontend_bytes(source, Frontend::Native, reading, capture)?;
+            let upstream = frontend_bytes(source, Frontend::Upstream, reading, None)?;
             compare::require_match(&native.bytes, &upstream.bytes).with_context(|| {
                 format!("OBL-FRONTEND: native and Cairo {target} Sierra comparison failed")
             })?;
@@ -300,28 +418,37 @@ fn frontend_with_metadata(
         .args(["-o", "-"]);
     if matches!(mode, Frontend::Native) {
         proc.arg("--with-sources").args(["--target-cairo", target.version()]);
-        if let Some(path) = metadata {
+        if let Some(path) = reading.metadata {
             proc.env("HC_SCARB_METADATA", path);
         }
         if let Some(capture) = capture {
             capture.request(&mut proc);
         }
     }
-    if !gas {
+    if !reading.gas {
         proc.arg("--no-gas");
+    }
+    if reading.allow_warnings {
+        proc.arg("--allow-warnings");
+    }
+    if let Some(edition) = reading.edition {
+        proc.args(["--edition", edition]);
     }
     let output =
         process::output(&mut proc).with_context(|| format!("cannot run {command} (set {var})"))?;
     if !output.status.success() {
-        let message = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        if output.status.code() == Some(i32::from(EXIT_UNSUPPORTED)) {
-            return Err(Failure::Unsupported(message));
-        }
-        let rejected = Rejected { command, status: output.status, message };
-        return Err(anyhow::Error::new(rejected).into());
+        return Err(refused(command, &output));
     }
     let mut sources = vec![source.to_path_buf()];
-    if matches!(mode, Frontend::Native) {
+    let messages = String::from_utf8_lossy(&output.stderr);
+    let native = matches!(mode, Frontend::Native);
+    // The official compiler shows the line of each warning below it.
+    let warnings = messages
+        .lines()
+        .filter(|line| !native || line.starts_with("warning: "))
+        .map(str::to_owned)
+        .collect();
+    if native {
         let report = output
             .stderr
             .split(|&b| b == b'\n')
@@ -331,7 +458,7 @@ fn frontend_with_metadata(
             serde_json::from_slice(report).context("hc-hs returned invalid source paths")?;
         sources.extend(files);
     }
-    Ok(FrontInput { bytes: output.stdout, sources })
+    Ok(FrontInput { bytes: output.stdout, sources, warnings })
 }
 
 fn compile_cairo(
@@ -362,8 +489,14 @@ fn compile_cairo(
     let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
     let proof_input = source_options.proof.snapshot(source)?;
     let capture = source_options.lir.capture(frontend, options)?;
-    let FrontInput { bytes, mut sources } =
-        frontend_bytes(source, frontend, !options.no_gas, target, capture.as_ref())?;
+    let reading = Reading {
+        allow_warnings: source_options.allow_warnings,
+        edition: source_options.edition.as_deref(),
+        ..Reading::strict(!options.no_gas, target)
+    };
+    let input = frontend_bytes(source, frontend, &reading, capture.as_ref())?;
+    input.warn();
+    let FrontInput { bytes, mut sources, .. } = input;
     sources.extend(source_options.entry_costs.iter().cloned());
     options.policy.protect(&mut sources);
     if matches!(frontend, Frontend::Upstream) && options.policy.require_complete {
@@ -407,6 +540,13 @@ fn compile_cairo(
         options.policy.publish(&sources, files, root)?;
     }
     Ok(())
+}
+
+/// Whether a file belongs to the core library that `HC_CORELIB` names. Without this variable `hc-hs`
+/// reads no files of a core library.
+fn corelib(path: &Path) -> bool {
+    let set = std::env::var_os("HC_CORELIB").and_then(|dir| Path::new(&dir).canonicalize().ok());
+    set.is_some_and(|dir| path.starts_with(dir))
 }
 
 fn canonical(value: &serde_json::Value) -> Result<Vec<u8>> {
@@ -530,10 +670,27 @@ fn compile(
     Ok(files)
 }
 
-fn run(command: Command) -> Result<(), Failure> {
+fn read(path: &Path) -> Result<Vec<u8>> {
+    std::fs::read(path).with_context(|| format!("reading {}", path.display()))
+}
+
+fn execute(command: Command) -> Result<(), Failure> {
     match command {
-        // `main` runs this command, because it has exit codes of its own.
-        Command::Certify(_) => {}
+        // `main` runs these commands, because they have exit codes of their own.
+        Command::Certify(_)
+        | Command::Run(_)
+        | Command::Gas(_)
+        | Command::Advise(_)
+        | Command::Bound(_)
+        | Command::Diff(_)
+        | Command::Same(_)
+        | Command::UpgradeCheck(_)
+        | Command::Facts(_)
+        | Command::Panics(_)
+        | Command::Op(_)
+        | Command::Rule(_)
+        | Command::Optimize { .. }
+        | Command::Verify { .. } => {}
         Command::Build(options) => project::run(&options)?,
         Command::CompileClosed { source, out, target_cairo, pipeline } => {
             closed::process(&source, &out, target_cairo, pipeline, false)?;
@@ -544,12 +701,14 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::ClosedWitness { casm, out } => {
             let input = std::fs::read(&casm).context("reading closed CASM")?;
             let witness = hc_compile::execution::closed(&input).map_err(anyhow::Error::msg)?;
-            output::write(&[casm], vec![(out, canonical(&witness)?)], None)?;
+            output::write(&[casm], vec![(out, canonical(&witness)?)], &[])?;
         }
-        Command::Compile { sierra, out, entry_costs, options } => {
+        Command::Compile { sierra, out, entry_costs, operations: Some(file), options } => {
+            op::compile(&sierra, &file, entry_costs.as_deref(), &out, options.o2_ir)?;
+        }
+        Command::Compile { sierra, out, entry_costs, operations: None, options } => {
             options.policy.validate(&options)?;
-            let bytes =
-                std::fs::read(&sierra).with_context(|| format!("reading {}", sierra.display()))?;
+            let bytes = read(&sierra)?;
             let program = if options.policy.require_complete {
                 hc_sierra::parse_json(&bytes)
                     .map_err(|e| anyhow!("--require-complete needs versioned Sierra JSON: {e}"))?
@@ -572,21 +731,15 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::CompileCairo { source, out, frontend, source_options, options } => {
             compile_cairo(&source, &out, frontend, &source_options, &options)?;
         }
-        Command::Optimize { source, out, options } => engine::run(&source, &out, &options, false)?,
-        Command::Verify { bundle, against, options } => {
-            engine::run(&against, &bundle, &options, true)?;
-        }
         Command::AssembleIr { path, out } => {
-            let bytes =
-                std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+            let bytes = read(&path)?;
             let ir = serde_json::from_slice(&bytes).context("invalid CASM JSON")?;
             let casm = hc_compile::ir::assemble_o2(&ir, "hc 0.0.0").map_err(|e| anyhow!("{e}"))?;
             let data = serde_json::to_string(&casm).map_err(anyhow::Error::from)? + "\n";
-            output::write(&[path], vec![(out, data.into_bytes())], None)?;
+            output::write(&[path], vec![(out, data.into_bytes())], &[])?;
         }
         Command::SierraText { path } => {
-            let bytes =
-                std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+            let bytes = read(&path)?;
             let p = hc_sierra::read_program(&bytes).map_err(|e| anyhow!("{e}"))?;
             print!("{}", hc_sierra::render(&p));
         }
@@ -607,30 +760,85 @@ fn run(command: Command) -> Result<(), Failure> {
             let instruction = hc_casm::decode(word).map_err(|err| anyhow!("{err}"))?;
             println!("{instruction:?}");
         }
-        Command::Version => {
-            println!(
-                "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)",
-                CairoTarget::DEFAULT
-            );
-        }
+        Command::Version => version(),
     }
     Ok(())
 }
 
-fn main() -> ExitCode {
-    let command = Cli::parse().command;
-    if let Command::Certify(options) = &command {
-        return certify::run(options);
+fn version() {
+    println!(
+        "hc 0.0.0 (experimental Sierra->CASM compiler, Sierra v1, upstream cairo-lang {}, target 2.22.0)\ncommit {}",
+        CairoTarget::DEFAULT,
+        identity::commit()
+    );
+}
+
+/// Print an error in the arguments. It is JSON if the caller wants JSON, and help is not an error.
+fn usage(error: &clap::Error) -> ExitCode {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let as_json = arguments.iter().any(|argument| argument == "--json");
+    if !error.use_stderr() || !as_json {
+        error.exit();
     }
-    match run(command) {
+    let command = arguments.first().map(|name| name.to_string_lossy()).unwrap_or_default();
+    // `hc gas diff` has arguments of its own.
+    let part = arguments.get(1).filter(|word| command == "gas" && *word == "diff");
+    let page = part.map_or_else(|| command.to_string(), |_| format!("{command} diff"));
+    let text = error.to_string();
+    // The names of missing arguments follow on lines of their own.
+    let reason: Vec<&str> =
+        text.lines().take_while(|line| !line.is_empty()).map(str::trim).collect();
+    let reason = reason.join(" ").trim_start_matches("error: ").to_owned();
+    let next = format!("`hc {page} --help` lists the arguments");
+    let problem = Problem::new(Code::Usage, reason, next);
+    problem::print(&command, true, exit::ERROR, &problem.into())
+}
+
+fn main() -> ExitCode {
+    let matches = help::grouped(Cli::command()).try_get_matches();
+    let command = match matches.and_then(|matches| Cli::from_arg_matches(&matches)) {
+        Ok(cli) => cli.command,
+        Err(error) => return usage(&error),
+    };
+    match &command {
+        Command::Certify(options) => return certify::run(options),
+        Command::Run(options) => return run::run(options),
+        Command::Gas(options) => return gas::run(options),
+        Command::Advise(options) => return gas::advise::run(options),
+        Command::Bound(options) => return gas::bound::run(options),
+        Command::Diff(options) => return diff::run(options),
+        Command::Same(options) => return same::run(options),
+        Command::UpgradeCheck(options) => return upgrade::run(options),
+        Command::Facts(options) => return facts::run(options, facts::View::Facts),
+        Command::Panics(options) => return facts::run(options, facts::View::Panics),
+        Command::Op(options) => return op::run(options),
+        Command::Rule(options) => return engine::lab::run(options),
+        Command::Optimize { source, out, options } => {
+            return engine::run(source, out, options, engine::Mode::Build);
+        }
+        Command::Verify { bundle, against, class, options } => {
+            return engine::run(against, bundle, options, engine::Mode::Verify(class.as_deref()));
+        }
+        _ => {}
+    }
+    // The single steps have the codes of their twin hc-hs.
+    match execute(command) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Failure::Unsupported(why)) => {
             eprintln!("{why}");
             ExitCode::from(EXIT_UNSUPPORTED)
         }
-        Err(Failure::Other(e)) => {
-            eprintln!("error: {e:#}");
-            ExitCode::FAILURE
-        }
+        Err(Failure::Other(e)) => problem::print("", false, 1, &e),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::CommandFactory;
+
+    /// A release build does not look for two options or groups with one name.
+    #[test]
+    fn the_command_line_is_consistent() {
+        super::Cli::command().debug_assert();
     }
 }

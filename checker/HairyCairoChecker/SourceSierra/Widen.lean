@@ -187,6 +187,13 @@ def typeFacts (p : V1.Sierra) (t : Nat) (c : Term) : Option (List Fact) :=
   | some ⟨"NonZero", [a]⟩ => (typeArg a).bind fun t => (range t).map (.differ c :: ·)
   | _ => range t
 
+/-- What `NonZero` says of a number with two limbs. -/
+def pairFacts (p : V1.Sierra) (t : Nat) : Cells → List Fact
+  | [x, y] => match p.types.lookup t with
+    | some ⟨"NonZero", _⟩ => [.nonneg (.sub (.add x y) (.num 1))]
+    | _ => []
+  | _ => []
+
 /-- `Merge.cells` for each parameter or result, with the ranges of the types. -/
 def Merge.groups (m : Merge) (p : V1.Sierra) : List Nat → List Cells → List Cells →
     Option (List Cells × Merge)
@@ -195,7 +202,9 @@ def Merge.groups (m : Merge) (p : V1.Sierra) : List Nat → List Cells → List 
       (typeFacts p t x).getD []
     match m.cells range a b with
     | none => none
-    | some r => (r.2.groups p ts as bs).map fun q => (r.1 :: q.1, q.2)
+    | some r =>
+      let next : Merge := { r.2 with facts := pairFacts p t r.1 ++ r.2.facts }
+      (next.groups p ts as bs).map fun q => (r.1 :: q.1, q.2)
   | _, [], [] => some ([], m)
   | _, _, _ => none
 
@@ -222,7 +231,10 @@ def growAlt (p : V1.Sierra) (types : List Nat) (base : List Fact) (n : Nat) (c a
         | some q => (⟨start.1, q.1⟩ :: r.1, q.2)
         | none => r
       | _, _ => r
-    { ints := r.2.next, facts := r.2.shown (c.facts ++ base) a.facts, heap := r.1, outs, ending }
+    { ints := r.2.next, facts := r.2.shown (c.facts ++ base) a.facts, heap := r.1, outs, ending,
+      purse := match c.purse, a.purse with
+        | some (i, x), some (j, y) => if i = j then some (i, max x y) else none
+        | _, _ => none }
 
 /-- The assumed endings with one more ending that was found. -/
 def growOne (p : V1.Sierra) (types : List Nat) (base : List Fact) (n : Nat) (a : Alt) :
@@ -263,6 +275,24 @@ def generaliseAll : List SV → Nat → List SV × Nat × List Fact
     (r.1 :: q.1, q.2.1, r.2.2 ++ q.2.2)
 end
 
+mutual
+/-- What `NonZero` in the type of a source value says. -/
+def declared : Cairo.Ty → SV → List Fact
+  | .nonzero _, v => notZeroFacts [v]
+  | .tup ts, .tup vs => declaredAll ts vs
+  | .enm ts, .enm k v => declaredAt ts k v
+  | _, _ => []
+/-- `declared` for each value. -/
+def declaredAll : List Cairo.Ty → List SV → List Fact
+  | t :: ts, v :: vs => declared t v ++ declaredAll ts vs
+  | _, _ => []
+/-- `declared` for a variant. -/
+def declaredAt : List Cairo.Ty → Nat → SV → List Fact
+  | t :: _, 0, v => declared t v
+  | _ :: ts, k + 1, v => declaredAt ts k v
+  | [], _, _ => []
+end
+
 /-- A new variable for a cell, with the range of its type or else the least range that the caller
 can show. A constant tag of a larger value stays. -/
 def generaliseCell (p : V1.Sierra) (fs : List Fact) (type : Nat) (single : Bool) (c : Term)
@@ -297,7 +327,8 @@ def proposeCells (p : V1.Sierra) (fs : List Fact) : List Nat → List Cells →
     let fresh := fun (known : List (Cells × Cells)) =>
       let r := generaliseCells p fs t (c.length == 1) c n
       let q := proposeCells p fs ts cs known r.2.1
-      (r.1 :: q.1, q.2.1, r.2.2 ++ q.2.2)
+      let pair := if (pairFacts p t c).all (shows fs) then pairFacts p t r.1 else []
+      (r.1 :: q.1, q.2.1, pair ++ r.2.2 ++ q.2.2)
     if Target.isRc p t then fresh known
     else match known with
       | (actual, pattern) :: known =>
@@ -325,7 +356,8 @@ def proposePoint (cx : Context) (s : State) (f : SFunc) (g : Option Role) (cells
   let names := f.params.map (·.1)
   let fn := (startOf s g).map fun b => (b, s.src.env)
   let own : Point :=
-    { ints := s.ints, facts := s.facts, pc := f.entry, names, params := cells, fn, alts := [] }
+    { ints := s.ints, facts := s.facts, pc := f.entry, names, params := cells, fn, alts := [],
+      purse := if fn.isSome then s.purse.bind (·.find cells) else none }
   let exact := (widen cx.p types own s cells).getD { own with facts := [], params := [] }
   if (cx.cycles.lookup f.entry).isSome then exact else match g with
   | some .loop | some (.fn _ true) => exact
@@ -334,11 +366,12 @@ def proposePoint (cx : Context) (s : State) (f : SFunc) (g : Option Role) (cells
     { own with ints := r.2.1, facts := r.2.2, params := r.1 }
   | some (.fn g false) =>
     let env := generaliseAll s.src.env 0
-    let of := fun (vs : List SV) => (match cx.P[g]? with
-      | some d => ((d.args ++ d.refs).zip vs).map fun (t, v) => SV.cells t v
-      | none => [] : List Cells)
+    let types' := (cx.P[g]?.map fun d => d.args ++ d.refs).getD []
+    let of := fun (vs : List SV) => (types'.zip vs).map fun (t, v) => SV.cells t v
     let r := proposeCells cx.p s.facts types cells ((of s.src.env).zip (of env.1)) env.2.1
-    { own with ints := r.2.1, facts := env.2.2 ++ r.2.2, params := r.1, fn := some (.fn g, env.1) }
+    { own with
+      ints := r.2.1, facts := declaredAll types' env.1 ++ env.2.2 ++ r.2.2, params := r.1
+      fn := some (.fn g, env.1) }
 
 /-- The guesses that the checker uses. -/
 def guess : Guess := ⟨matchPoint, proposePoint⟩

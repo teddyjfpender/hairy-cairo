@@ -218,7 +218,7 @@ private def walk (J : Join) (R : RunContext) (f : SFunc) (run : Run) : Except St
       let some act := model o J.pair.decl lib | throw s!"{at_}: no meaning"
       let mut wallet := s.wallet
       match d with
-      | .known _ | .function _ =>
+      | .known _ | .function _ | .total _ _ =>
         let some (marks, b', got, w) := act.eval (fun _ _ => ⟨0, .garbled⟩) price site s.wallet vs
           | throw s!"{at_}: stuck"
         unless b' == b && got == want do throw s!"{at_}: another result"
@@ -320,7 +320,10 @@ private def bump (n : Felt) : List Cells → List Cells
 /-- Change the last results of the first invocation of a libfunc whose meaning satisfies `which`. -/
 private def tamper (J : Join) (which : Improve.Decl → Bool) (run : Run) (n : Felt := 1) : Option Run := do
   let k ← run.log.findIdx? fun (i, _, _, outs) =>
-    !outs.isEmpty && (J.libAt i >>= J.pair.decl).any which
+    !outs.isEmpty && (J.libAt i >>= J.pair.decl).any fun d => which d && match d with
+      -- The cursors come first, and the claim does not show them.
+      | .function cursors => cursors < outs.length
+      | _ => true
   let (i, b, ins, outs) ← run.log[k]?
   return { run with log := run.log.set k (i, b, ins, (bump n outs.reverse).reverse) }
 
@@ -343,6 +346,9 @@ private def forge (J : Join) (R : RunContext) (f : SFunc) (run : Run) : List (St
   let isOp (ops : List Op) : Improve.Decl → Bool
     | .known op => ops.contains op
     | _ => false
+  let sums : Improve.Decl → Bool
+    | .known (.addWord _) | .known (.subWord _) => true
+    | d => isOp [.addOver, .subOver, .feltAdd, .feltMul] d
   let changed (name : String) (which : Improve.Decl → Bool) :=
     (tamper J which run).toList.map fun r => (name, fails J r)
   let ran (which : Improve.Decl → Bool) := run.log.any fun (i, _) => (J.libAt i >>= J.pair.decl).any which
@@ -357,6 +363,8 @@ private def forge (J : Join) (R : RunContext) (f : SFunc) (run : Run) : List (St
     t.insert k (match d with
       | .known .addOver => .known .subOver
       | .known .subOver => .known .addOver
+      | .known (.addWord w) => .known (.subWord w)
+      | .known (.subWord w) => .known (.addWord w)
       | .known .feltAdd => .known .feltMul
       | .known .feltMul => .known .feltAdd
       | d => d)
@@ -376,9 +384,10 @@ private def forge (J : Join) (R : RunContext) (f : SFunc) (run : Run) : List (St
   let other : Join := { J with pair := { J.pair with new := { J.pair.new with
     listing := { J.pair.new.listing with rows := rows.set! 0 (.skip 0) } } } }
   let twice : Join := { J with pair := { J.pair with new := { J.pair.new with sierra := double J.pair.new.sierra } } }
-  changed "result of a sum or product" (isOp [.addOver, .subOver, .feltAdd, .feltMul]) ++
+  changed "result of a sum or product" sums ++
   changed "result of a division" (isOp [.divRem, .wideDiv]) ++
   changed "record of the bitwise builtin" (isOp [.bits]) ++
+  changed "result of a function" (match · with | .function _ => true | _ => false) ++
   changed "gas counter" gas ++
   (tamper J (isOp [.addOver, .subOver, .divRem, .bits]) run (Felt.ofNat' (2 ^ 128))).toList.map
     (fun r => ("a word outside its type", fails J r)) ++
@@ -390,7 +399,7 @@ private def forge (J : Join) (R : RunContext) (f : SFunc) (run : Run) : List (St
     else []) ++
   (if ran gas then [("amounts, by the check", !{ J with pair := wrong }.ok),
     ("amounts, by the walk", fails { J with pair := wrong } run)] else []) ++
-  (if ran (isOp [.addOver, .subOver, .feltAdd, .feltMul]) then
+  (if ran sums then
     [("another operation, by the check", !mixed.ok), ("another operation, by the walk", fails mixed run)]
     else [])
 
@@ -509,7 +518,7 @@ private def kinds (J : Join) (T : Array (Option Join.Typing)) : List (String × 
         | some .squash => ["squashes"]
         | some .other => ["uninterpreted"]
         | some (.known .withdraw) | some (.known .refund) => ["gas"]
-        | some (.known _) | some (.function _) => ["interpreted"]
+        | some (.known _) | some (.function _) | some (.total _ _) => ["interpreted"]
         | none => [])
       names.foldl (init := out) fun out n => match out.lookup n with
         | some k => out.map fun x => if x.1 == n then (n, k + 1) else x

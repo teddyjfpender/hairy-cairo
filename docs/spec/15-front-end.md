@@ -25,6 +25,19 @@ is moved after that, the front end refuses the program with `E3001: use after mo
 before. The pinned compiler accepts it. An example is `q.0.append(1); q.1.append(1); eat(q.0) + eat(q.1)` with two
 arrays in `q`. Take the value apart with a pattern first.
 
+A program with a warning is refused, as by the pinned compiler, unless the caller allows warnings
+(`--allow-warnings`). Then the seven warnings `E0001`, `E2064`, `E2069`, `E2070`, `E2100`, `E3000` and `E3004` are
+reported and the program compiles. An error is always reported before a warning. Three warnings of the pinned compiler
+are still errors here: `E2066` (a deprecated trait), `E2192` (a pattern without its argument) and `E2200` (an unstable
+feature).
+
+A file without a manifest has the edition `2023_01`, as for the pinned compiler, or the one of `--edition`.
+Since `2025_12` a member that is read through a snapshot has the type of its declaration, which needs `Copy` unless `@`
+stands before it (`E3003`). In older editions it is a snapshot.
+
+`print!`, `println!` and `PrintTrait` compile. `{:?}` works for numbers, `bool`, `ByteArray`, addresses, snapshots,
+arrays, spans, tuples, boxes, ranges, `Option`, `Result` and types with `#[derive(Debug)]`. A type that contains itself through `Box` is refused with `FE-SEM-0: recursive type layout`.
+
 On 2.22.0 the frontend checks direct user calls in constant contexts
 against the selected declaration. Forwarded equality has an additional
 check after inference. It inspects nested arguments even if evaluation

@@ -106,8 +106,8 @@ inductive Ty where
   | felt
   /-- A built-in integer. -/
   | int (t : IntTy)
-  /-- `NonZero` of a built-in integer, with the values of the integer. -/
-  | nonzero (t : IntTy)
+  /-- `NonZero`, with the values of the type inside that are not zero. -/
+  | nonzero (t : Ty)
   /-- A tuple or a struct. -/
   | tup (ts : List Ty)
   /-- An enum: one payload type for each variant. -/
@@ -120,7 +120,8 @@ mutual
 def Ty.dec : (a b : Ty) → Decidable (a = b)
   | .felt, .felt => isTrue rfl
   | .int s, .int t => if h : s = t then isTrue (h ▸ rfl) else isFalse (by simp [h])
-  | .nonzero s, .nonzero t => if h : s = t then isTrue (h ▸ rfl) else isFalse (by simp [h])
+  | .nonzero s, .nonzero t => match Ty.dec s t with
+      | isTrue h => isTrue (h ▸ rfl) | isFalse h => isFalse (by simp [h])
   | .tup s, .tup t => match Ty.decs s t with
       | isTrue h => isTrue (h ▸ rfl) | isFalse h => isFalse (by simp [h])
   | .enm s, .enm t => match Ty.decs s t with
@@ -164,7 +165,7 @@ abbrev Ty.never : Ty := .enm []
 inductive Val where
   /-- A field element. -/
   | felt (x : Felt)
-  /-- An integer, or a `NonZero` integer. -/
+  /-- An integer. A `NonZero` has the value inside it. -/
   | int (t : IntTy) (z : Int)
   /-- A tuple or a struct. -/
   | tup (vs : List Val)
@@ -213,6 +214,19 @@ abbrev Val.option : Option Val → Val
   | .some v => .enm 0 v
   | .none => .enm 1 .unit
 
+mutual
+/-- The value is the zero of its type. A struct of numbers is zero if all of them are. -/
+def Val.zero : Val → Bool
+  | .felt x => decide (x = 0)
+  | .int _ z => decide (z = 0)
+  | .tup vs => Val.zeros vs
+  | .enm .. | .arr _ => false
+/-- `Val.zero` for each member. -/
+def Val.zeros : List Val → Bool
+  | [] => true
+  | v :: vs => v.zero && Val.zeros vs
+end
+
 /-! ## Typing of values -/
 
 mutual
@@ -220,7 +234,7 @@ mutual
 def Ty.has : Ty → Val → Bool
   | .felt, .felt _ => true
   | .int t, .int s z => decide (t = s) && t.has z
-  | .nonzero t, .int s z => decide (t = s) && t.has z && decide (z ≠ 0)
+  | .nonzero t, v => t.has v && !v.zero
   | .tup ts, .tup vs => Ty.hasAll ts vs
   | .enm ts, .enm k v => Ty.hasAt ts k v
   | .arr t, .arr vs => vs.all fun v => t.has v
@@ -241,7 +255,8 @@ mutual
 /-- Equality on the type runs without a loop. An array comparison is a corelib loop that can
 withdraw gas, so it is not a primitive. -/
 def Ty.comparable : Ty → Bool
-  | .felt | .int _ | .nonzero _ => true
+  | .felt | .int _ => true
+  | .nonzero t => t.comparable
   | .tup ts | .enm ts => Ty.allComparable ts
   | .arr _ => false
 /-- `Ty.comparable` for each member. -/

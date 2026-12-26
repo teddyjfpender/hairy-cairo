@@ -67,7 +67,7 @@ def main():
 
         def build(name, *flags, status=0, **tools):
             out = work / name
-            p = run(args.hc, "optimize", source, "-o", out, *FLAGS, *flags, status=status, env=env | tools)
+            p = run(args.hc, "optimize", "--json", source, "-o", out, *FLAGS, *flags, status=status, env=env | tools)
             require(status == 0 or not out.exists(), f"{name}: a failed run wrote output")
             return p, out
 
@@ -89,7 +89,7 @@ def main():
         nested = work / "nested.sierra.json"
         run(args.oracle, "compile", ROOT / "build/targets/2.22.0/corpus/nested_arrays/program.cairo",
             "--no-gas", "-o", nested)
-        p = run(args.hc, "optimize", nested, "-o", work / "nested", *FLAGS, "--rules", "loop", env=env)
+        p = run(args.hc, "optimize", "--json", nested, "-o", work / "nested", *FLAGS, "--rules", "loop", env=env)
         require(json.loads(p.stdout)["rewrites"] == ["loop"] and p.stderr.count("loop: refused") == 1,
                 f"lost the loops next to a refused one: {p.stderr}")
 
@@ -145,11 +145,11 @@ exec {shlex.quote(str(args.check))} "$@"
         silent.write_text("#!/bin/sh\nexit 1\n")
         silent.chmod(0o700)
         for tool in ("true", silent, "/unavailable"):
-            build("broken", "--rules", "o2", status=1, HC_CHECK=str(tool))
-            build("broken", "--rules", "o2", status=1, HC_OPT=str(tool))
+            build("broken", "--rules", "o2", status=2, HC_CHECK=str(tool))
+            build("broken", "--rules", "o2", status=2, HC_OPT=str(tool))
             count += 2
-        build("unknown", "--rules", "o3", status=1)
-        build("mixed", "--rules", "none,o2", status=1)
+        build("unknown", "--rules", "o3", status=2)
+        build("mixed", "--rules", "none,o2", status=2)
         build("nothing", "--rules", "none", "--require-rewrite", status=1)
         count += 3
 
@@ -161,9 +161,46 @@ exec {shlex.quote(str(args.check))} "$@"
 
         # Replay needs no rule, and refuses changed bundles even with new digests.
         offline = dict(env, HC_OPT="/unavailable", HC_ORACLE="/unavailable", HC_HS="/unavailable")
-        verify = [args.hc, "verify", good, "--against", source, *FLAGS]
+        verify = [args.hc, "verify", "--json", good, "--against", source, *FLAGS]
         run(*verify, env=offline)
         run(*verify, "--rules", "loop,o2", env=offline, status=1)
+
+        # Text for a reader, JSON for a program, and the same answer in both. A bundle has no report.
+        report = work / "report.json"
+        shown = run(*(x for x in verify if x != "--json"), "--report", report, env=offline).stdout
+        require("passes, optimized" in shown and "  proved " in shown and "loop (checked by o1-loop)" in shown, shown)
+        made = json.loads(run(*verify, env=offline).stdout)
+        require(made == read(report) and (made["result"], made["exit_code"]) == ("optimized", 0), "two reports")
+        for file in (good / "report.json", work / "other/../good/report.json"):
+            (work / "other").mkdir(exist_ok=True)
+            run(*verify, "--report", file, env=offline, status=2)
+            require(not (good / "report.json").exists(), "a report in the bundle")
+        for more, tools, status, result, code in (
+                (["--rules", "loop"], offline, 1, "refused", "refused"),
+                (["--rules", "o3"], offline, 2, "error", None),
+                ([], offline | {"HC_CHECK": "/unavailable"}, 2, "error", "missing-program")):
+            answer = json.loads(run(*verify, *more, "--report", report, env=tools, status=status).stdout)
+            require(answer == read(report), f"{more}: the file has not the error: {read(report)}")
+            require((answer["format"], answer["command"], answer["result"], answer["exit_code"])
+                    == ("hc-error/v1", "verify", result, status), f"{more}: {answer}")
+            require(answer["reason"] and code in (None, answer["code"]), f"{more}: {answer}")
+
+        # A source that the front end refuses or does not support is no verdict about the bundle.
+        for code, status, result in ((1, 2, "error"), (3, 3, "unknown")):
+            front = proxy(work / f"front{code}", f"sys.exit({code})\n")
+            told = [args.hc, "verify", "--json", good, "--against", work / "program.cairo", "--no-gas"]
+            answer = json.loads(run(*told, env=offline | {"HC_HS": str(front)}, status=status).stdout)
+            require((answer["result"], answer["exit_code"]) == (result, status), str(answer))
+            count += 1
+
+        # A file that the manifest does not list, and a bundle that is not there.
+        (good / "notes.txt").write_text("x")
+        answer = json.loads(run(*verify, env=offline, status=1).stdout)
+        (good / "notes.txt").unlink()
+        require(answer["code"] == "refused" and "notes.txt" in answer["reason"], str(answer))
+        absent = [args.hc, "verify", "--json", work / "absent", "--against", source, *FLAGS]
+        answer = json.loads(run(*absent, env=offline, status=2).stdout)
+        require(str(work / "absent") in answer["reason"], str(answer))
 
         def reject(name, edit, *, status=1):
             nonlocal count

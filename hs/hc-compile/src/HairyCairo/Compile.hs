@@ -18,6 +18,7 @@ module HairyCairo.Compile
   , compileProgram
   , compileProgramWithGas
   , compileProgramWithEntryCosts
+  , compileDescribed
   , compileSierraJson
   , renderCompileError
   ) where
@@ -40,6 +41,7 @@ import HairyCairo.Compile.Libfuncs (compileInvocation)
 import HairyCairo.Sierra.Json (decodeProgram)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
+import HairyCairo.Sierra.Syntax (Descriptions)
 
 -- | Why compilation stopped.
 data CompileError
@@ -149,9 +151,17 @@ compileProgramWithGas gas = compileUsing gas (if gas then computeMetadata else a
 compileProgramWithEntryCosts :: Map Int Int -> Program -> Either CompileError CompiledProgram
 compileProgramWithEntryCosts entries = compileUsing True (computeMetadataWithEntryCosts entries)
 
+-- | Compile metered Sierra whose operations come from other descriptions. No certificate covers
+-- the result. This serves the operation workbench.
+compileDescribed :: Descriptions -> Program -> Either CompileError CompiledProgram
+compileDescribed ds = compileIn (buildRegistryWith ds) True computeMetadata
+
 compileUsing :: Bool -> (Program -> Registry -> Either String Metadata) -> Program -> Either CompileError CompiledProgram
-compileUsing metered solve prog = do
-  reg <- either (Left . RegistryFailure) Right (buildRegistry prog)
+compileUsing = compileIn buildRegistry
+
+compileIn :: (Program -> Either RegistryError Registry) -> Bool -> (Program -> Registry -> Either String Metadata) -> Program -> Either CompileError CompiledProgram
+compileIn registry metered solve prog = do
+  reg <- either (Left . RegistryFailure) Right (registry prog)
   md <- either (Left . MetadataError) Right (solve prog reg)
   let stmts = zip [0 ..] (toList (progStatements prog))
       backwards =

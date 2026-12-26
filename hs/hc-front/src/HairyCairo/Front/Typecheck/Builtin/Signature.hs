@@ -75,6 +75,7 @@ traits =
       [static "init" [], mut "add" ["p"], mut "sub" ["p"], mut "add_mul" ["scalar","p"], own "finalize" [], own "finalize_nz" []]
   , Trait "pedersen" "PedersenTrait" (Just "PedersenImpl") False [] [static "new" ["base"]]
   , Trait "poseidon" "PoseidonTrait" (Just "PoseidonImpl") False [] [static "new" []]
+  , Trait "debug" "PrintTrait" Nothing False ["T"] [own "print" []]
   , Trait "hash" "HashStateTrait" Nothing False ["S"] [own "update" ["value"], own "finalize" []]
   , Trait "hash" "HashStateExTrait" Nothing False ["S","T"] [own "update_with" ["value"]]
   ]
@@ -101,6 +102,7 @@ unsnap t = t
 receiverTrait :: Text -> Ty -> Maybe Text
 receiverTrait "clone" = const (Just "Clone")
 receiverTrait "deref" = const (Just "Deref")
+receiverTrait "print" = const (Just "PrintTrait")
 receiverTrait n = \case
   App "Array" _ -> Just (if n == "span" then "ToSpanTrait" else "ArrayTrait")
   App "Span" _ | n == "span" -> Just "ToSpanTrait"
@@ -197,7 +199,7 @@ arguments env sp method q path raw actuals
     matches owner = prefix == trait owner || Just prefix == implementation owner
     glob ns = ns `elem` Map.findWithDefault [] (scope env) (wildcards (index env))
     -- Some intrinsics also implement free functions or unrelated traits.
-    strictMember = n `notElem` ["add","sub","mul","deref"] && any (isJust . signature n) traits
+    strictMember = n `notElem` ["add","sub","mul","deref","print"] && any (isJust . signature n) traits
     missing
       | method = semError sp ("E0002: method not found " <> n)
       | otherwise = semError sp ("E0006: function not found " <> nameText q)
@@ -218,7 +220,7 @@ arguments env sp method q path raw actuals
       adjusted <- case (mode,actuals) of
         (Static,_) -> pure actuals
         (_,self:rest) -> do
-          value <- if method && trait owner `notElem` ["Clone","Deref"] then adjust sp mode self else pure self
+          value <- if method && trait owner `notElem` ["Clone","Deref","PrintTrait"] then adjust sp mode self else pure self
           let required = if mode == Borrow && not method then Snapshot "self" else mode
           checkReceiver env sp owner n required parent value
           pure (value:rest)
@@ -264,6 +266,7 @@ checkReceiver env sp owner method mode supplied expr = do
         _ -> semError sp ("E2311: no ToSpanTrait implementation for " <> tyName caller)
       zipWithM_ (unify sp) parsed [caller,item]
     "HashStateTrait" -> mapM_ (unify sp caller) parsed
+    "PrintTrait" -> mapM_ (unify sp caller) parsed
     "HashStateExTrait" -> zipWithM_ (unify sp) parsed [caller,felt]
     _ -> do
       expected <- nominal subject parsed

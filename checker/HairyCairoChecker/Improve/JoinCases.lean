@@ -9,7 +9,7 @@ Sierra allows is one that the operation allows, read as contents.
 
 * `Join.agrees_pure`: operations on values, against `Op.accept`.
 * `Join.agrees_withdraw`, `Join.agrees_refund`: the counter moves as the wallet does.
-* `Join.agrees_function`: hashes, constants and the other functions of `Join.apply`.
+* `Join.agrees_function`: hashes, constants, casts, array accesses and the other functions of `Join.outcome`.
 
 `Improve/JoinRun.lean` has the system calls, the squash and the induction over a run. -/
 
@@ -57,6 +57,29 @@ private theorem sub_over {l₁ l₂ l₃ l₄ : Option Nat} :
       and_self, ite_true, eq]
   · rw [ite_eq_right (by omega), show (2 ^ 128 + x.val - y.val) % 2 ^ 128 = x.val - y.val from by omega]
   · rw [ite_eq_left lt, show (2 ^ 128 + x.val - y.val) % 2 ^ 128 = x.val + 2 ^ 128 - y.val from by omega]
+
+private theorem add_word {w : Nat} {l₁ l₂ l₃ l₄ : Option Nat} :
+    Agrees (.smallAdd (2 ^ w)) [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]]
+      (.addWord w) := by
+  rintro R F b _ _ ts at_ ⟨rc, x, y, rfl, ha, hb⟩ ⟨_, _, _, r, same, rfl, h⟩ - - -
+  cases same
+  rcases h with ⟨rfl, lt, eq⟩ | ⟨rfl, le, eq⟩ <;> cases at_ <;>
+    simp only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank, ha, hb,
+      and_self, ite_true, eq]
+  · simp [lt, Nat.mod_eq_of_lt lt]
+  · rw [ite_eq_right (by omega), Nat.mod_eq_sub_mod le, Nat.mod_eq_of_lt (by omega)]
+
+private theorem sub_word {w : Nat} {l₁ l₂ l₃ l₄ : Option Nat} :
+    Agrees (.sub (2 ^ w)) [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]]
+      (.subWord w) := by
+  rintro R F b _ _ ts at_ ⟨rc, x, y, rfl, ha, hb⟩ ⟨_, _, _, r, same, rfl, h⟩ - - -
+  cases same
+  rcases h with ⟨rfl, le, eq⟩ | ⟨rfl, lt, eq⟩ <;> cases at_ <;>
+    simp only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank, ha, hb,
+      and_self, ite_true, eq]
+  · rw [ite_eq_right (by omega), Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega),
+      show 2 ^ w + x.val - y.val - 2 ^ w = x.val - y.val from by omega]
+  · rw [ite_eq_left lt, Nat.mod_eq_of_lt (by omega), Nat.add_comm (2 ^ w)]
 
 private theorem felt_add {l₁ l₂ l₃ : Option Nat} :
     Agrees (.feltBinOp .add) [.word l₁, .word l₂] [[.word l₃]] .feltAdd := by
@@ -547,6 +570,22 @@ theorem Join.agrees_pure (J : Join) {site : Nat} {i : Impl} {ss : List Shape}
       obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
       exact sub_over
     · cases h
+  case addWord w =>
+    split at h
+    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true] at h
+      obtain ⟨rfl, a, b, c, d⟩ := h
+      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
+      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
+      exact add_word
+    · cases h
+  case subWord w =>
+    split at h
+    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true] at h
+      obtain ⟨rfl, a, b, c, d⟩ := h
+      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
+      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
+      exact sub_word
+    · cases h
   case divRem =>
     split at h
     · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
@@ -743,27 +782,54 @@ private theorem word_values : ∀ (n : Nat) (ts : List Shape) (xs : Sierra.Value
   show Shape.beq _ _ = false
   simp [Shape.beq]
 
-/-- **The functions of the comparison are those of raw Sierra**, if the records of the builtins are right.
+@[simp] private theorem cursor_array (n : Nat) : (Shape.array n == Shape.blank 1) = false := by
+  show Shape.beq _ _ = false
+  simp [Shape.beq]
+
+@[simp] private theorem read_array (n : Nat) (a b : Felt) :
+    (Shape.array n).read [a, b] = .cons (.word a.val) (.cons (.word b.val) .nil) := by
+  simp [Shape.read, Shape.kept, Val.list]
+
+@[simp] private theorem read_box (n : Nat) (v : Sierra.Value) : (Shape.box n).read v = Shape.kept v := by
+  simp [Shape.read]
+
+/-- A truth value and its selector. -/
+private theorem read_bit (x : Bool) :
+    (Shape.enum [.struct [], .struct []]).read [Sierra.bit x] = .variant x.toNat .nil := by
+  have zero : Shape.chosen 2 (0 : Felt) = 0 := by decide
+  have one : Shape.chosen 2 (1 : Felt) = 1 := by decide
+  cases x <;> simp [Shape.read, Sierra.bit, zero, one, Shape.readVariant, Shape.readAll, Val.list]
+
+/-- A cast that keeps the value or fails: `cond` is the test of `Join.outcome`. -/
+private theorem cast_case {F : Trust.AirFns} {i : Impl} {l₁ l₂ : Option Nat} {b : Nat} {ts : List Shape} {p q r x : Felt}
+    {outs : List Sierra.Value} {cond : Prop} [Decidable cond]
+    (at_ : [[Shape.blank 1, .word l₂], [.blank 1]][b]? = some ts)
+    (run : Join.outcome F i [.word x.val] = some (if cond then (0, [.word x.val]) else (1, [])))
+    (rel : (b = 0 ∧ cond ∧ outs = [[q], [x]]) ∨ (b = 1 ∧ ¬cond ∧ outs = [[r]])) :
+    ((Join.outcome F i ((readings [.blank 1, .word l₁] [[p], [x]]).drop 1)).map fun r =>
+      (r.1, (readings [.blank 1, .word l₁] [[p], [x]]).take 1 ++ r.2)) = some (b, readings ts outs) := by
+  rcases rel with ⟨rfl, yes, rfl⟩ | ⟨rfl, no, rfl⟩ <;> cases at_
+  · simp [readings, run, yes]
+  · simp [readings, run, no]
+
+/-- **What `Join.outcome` computes is what raw Sierra allows**, if the records of the builtins are right.
 `blank 1` is a cursor. -/
-theorem Join.agrees_function (J : Join) {F : Trust.AirFns} {R : RunContext} {refund : Nat → List Val → Nat}
-    {lib b : Nat} {i : Impl} {d : V1.Decl} {ss ts : List Shape} {tss : List (List Shape)}
-    {ins outs : List Sierra.Value} (look : J.code.libfuncs.lookup lib = some d)
-    (h : Join.computes d i ss tss = true) (at_ : tss[b]? = some ts) (rel : (strictSem i R).rel b ins outs)
+theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} {ss ts : List Shape}
+    {tss : List (List Shape)} {ins outs : List Sierra.Value}
+    (h : Join.computes i ss tss = true) (at_ : tss[b]? = some ts) (rel : (strictSem i R).rel b ins outs)
     (fit : AllFit ss ins) (post : V1.Provenance.Post i F R.heap b ins outs) :
-    (J.others F R refund).call lib (ss.filter (· == .blank 1)).length (readings ss ins) =
-      some (b, readings ts outs) := by
-  have name (g : String) (eq : d.generic = g) : J.code.libfuncs.lookup lib = some ⟨g, d.args⟩ := by
-    rw [look, ← eq]
+    ((Join.outcome F i ((readings ss ins).drop (ss.filter (· == .blank 1)).length)).map fun r =>
+      (r.1, (readings ss ins).take (ss.filter (· == .blank 1)).length ++ r.2)) = some (b, readings ts outs) := by
   have record {K : Trust.Kind} (need : V1.Provenance.needs i = [(K, 0)])
       (one : ∀ K b xs ys, V1.Provenance.step i K b xs ys = 1) {p : Felt} {rest : List Sierra.Value}
       (first : ins = [p] :: rest) : K.Instance F R.heap p := by
     have := post K 0 (by simp [need]) p (by simp [first]) 0 (by simp [one])
     rwa [V1.Provenance.add_zero_mul] at this
   unfold Join.computes at h
-  split at h
+  split at h <;> first
+    | exact (Bool.false_ne_true h).elim
+    | (split at h; rotate_left; exact (Bool.false_ne_true h).elim)
   · -- pedersen
-    rename_i eq
-    have look := name _ eq
     simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
     obtain ⟨a, b', c⟩ := h
     obtain ⟨rfl, p, xs, ys, rfl, rfl, kept⟩ := rel
@@ -778,10 +844,8 @@ theorem Join.agrees_function (J : Join) {F : Trust.AirFns} {R : RunContext} {ref
       obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'
       simp only [readings] at out
       have cells : Sierra.singles [x, y] = [[x], [y]] := rfl
-      simp [Others.call, Join.others, Join.apply, look, readings, back, cells, out]
+      simp [Join.outcome, readings, back, cells, out]
   · -- hades_permutation
-    rename_i eq
-    have look := name _ eq
     simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
     obtain ⟨a, b', c, r⟩ := h
     obtain ⟨rfl, p, xs, ys, rfl, rfl, kept⟩ := rel
@@ -795,45 +859,33 @@ theorem Join.agrees_function (J : Join) {F : Trust.AirFns} {R : RunContext} {ref
       obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
       simp only [readings] at out
       have cells : Sierra.singles [x, y, z] = [[x], [y], [z]] := rfl
-      simp [Others.call, Join.others, Join.apply, look, readings, back, cells, out]
+      simp [Join.outcome, readings, back, cells, out]
   · -- storage_base_address_from_felt252
-    rename_i eq
-    have look := name _ eq
     simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
     obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
     obtain ⟨rfl, p, x, rfl, rfl⟩ := rel
     cases at_
-    simp [Others.call, Join.others, Join.apply, look, readings]
-  iterate 3
-    · -- the three constants
-      rename_i eq
-      have look := name _ eq
-      simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨_, rfl⟩ := of_number h.1
-      obtain ⟨rfl, rfl, rfl⟩ := rel
-      cases at_
-      simp [Others.call, Join.others, Join.apply, look, readings, h.2]
-  · -- storage_address_from_base_and_offset
-    rename_i eq
-    have look := name _ eq
+    simp [Join.outcome, readings]
+  · -- constants
+    obtain ⟨_, rfl⟩ := of_number h
+    obtain ⟨rfl, rfl, rfl⟩ := rel
+    cases at_
+    simp [Join.outcome, readings]
+  · -- sums and differences in the field
     simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
     obtain ⟨a, b', c⟩ := h
     obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
     obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
     cases at_
-    simp [Others.call, Join.others, Join.apply, look, readings, back, Refine.CellOp.fn]
-  · -- felt252_sub
-    rename_i eq
-    have look := name _ eq
+    simp [Join.outcome, readings, back]
+  · -- wide products
     simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
     obtain ⟨a, b', c⟩ := h
     obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
-    obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
+    obtain ⟨rfl, x, y, z, rfl, rfl, eq⟩ := rel
     cases at_
-    simp [Others.call, Join.others, Join.apply, look, readings, back, Refine.CellOp.fn]
+    simp [Join.outcome, readings, eq]
   · -- bool_to_felt252
-    rename_i eq
-    have look := name _ eq
     obtain ⟨_, rfl⟩ := of_number h
     obtain ⟨rfl, rfl⟩ := rel
     cases at_
@@ -860,8 +912,112 @@ theorem Join.agrees_function (J : Join) {F : Trust.AirFns} {R : RunContext} {ref
       have one : Shape.chosen 2 (1 : Felt) = 1 := by decide
       have value : (0 : Felt).val = 0 ∧ (1 : Felt).val = 1 := by decide
       rcases two with rfl | rfl <;>
-        simp [Others.call, Join.others, Join.apply, look, readings, Shape.read, zero, one, Shape.readVariant,
+        simp [Join.outcome, readings, Shape.read, zero, one, Shape.readVariant,
           Shape.readAll, Val.list, value]
-  · cases h
+  · -- tests against zero
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨x, rfl, ⟨rfl, eq, rfl⟩ | ⟨rfl, ne, rfl⟩⟩ := rel <;> cases at_
+    · simp [Join.outcome, readings, eq]
+    · simp [Join.outcome, readings, ne]
+  · -- operations on truth values
+    rename_i op _ _
+    obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
+    cases at_
+    have test : ∀ z : Bool, (z.toNat == 1) = z := by decide
+    simp [Join.outcome, readings, read_bit, test]
+  · -- equality of numbers
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨x, y, rfl, rfl, ⟨rfl, ne⟩ | ⟨rfl, rfl⟩⟩ := rel <;> cases at_
+    · have ne : x.val ≠ y.val := fun h => ne (Fin.ext h)
+      simp [Join.outcome, readings, ne]
+    · simp [Join.outcome, readings]
+  · -- narrow intervals
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨p, x, rfl, rel⟩ := rel
+    exact cast_case at_ (by simp [Join.outcome, back])
+      (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr c, b⟩)
+  · -- wide intervals
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨p, x, rfl, rel⟩ := rel
+    exact cast_case at_ (by simp [Join.outcome, back])
+      (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr c, b⟩)
+  · -- casts from a zero-based type
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨p, x, rfl, rel⟩ := rel
+    exact cast_case at_ (by simp [Join.outcome])
+      (rel.imp id fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr b, c⟩)
+  · -- casts from a positive type
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨p, x, rfl, -, rel⟩ := rel
+    exact cast_case at_ (by simp [Join.outcome])
+      (rel.imp id fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr b, c⟩)
+  · -- casts to an unsigned type
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨p, x, rfl, rel⟩ := rel
+    exact cast_case at_ (by simp [Join.outcome, back])
+      (rel.imp (fun ⟨a, b, _, c⟩ => ⟨a, b, c⟩) fun ⟨a, b, c⟩ => ⟨a, Int.not_le.mpr b, c⟩)
+  · -- casts with two bounds
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨p, x, rfl, rel⟩ := rel
+    exact cast_case (cond := _ ≤ Sierra.asInt x ∧ Sierra.asInt x < _) at_ (by simp [Join.outcome, back])
+      (rel.imp (fun ⟨a, b, b', c⟩ => ⟨a, ⟨b, b'⟩, c⟩) fun ⟨a, b, c⟩ => ⟨a, by omega, c⟩)
+  · -- casts from the field
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨size, a, b'⟩ := h
+    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'
+    obtain ⟨p, x, rfl, rel⟩ := rel
+    simp only [Sierra.represents_iff size] at rel
+    exact cast_case at_ (by simp [Join.outcome, back])
+      (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, c, b⟩)
+  · -- bounded_int_constrain
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
+    obtain ⟨a, b', c⟩ := h
+    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
+    obtain ⟨p, x, rfl, rfl, ⟨rfl, lt⟩ | ⟨rfl, le⟩⟩ := rel <;> cases at_
+    · simp [Join.outcome, readings, back, lt]
+    · simp [Join.outcome, readings, back, Int.not_lt.mpr le]
+  · -- array_len
+    rename_i n _ _ _ _
+    simp only [Bool.and_eq_true] at h
+    obtain ⟨_, rfl⟩ := of_number h.1
+    obtain ⟨j, inv⟩ := Option.isSome_iff_exists.mp h.2
+    replace rel : (Sierra.arrayLength n).rel b ins outs := rel
+    unfold Sierra.arrayLength at rel
+    split at rel
+    · obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
+      cases at_
+      simp [Join.outcome, readings, back, *]
+    · obtain ⟨rfl, x, y, q, rfl, rfl, eq⟩ := rel
+      cases at_
+      have quotient : Felt.div? (y - x) (Felt.ofNat' n) = some q := by
+        have some_ : Felt.div? (y - x) (Felt.ofNat' n) = some ((y - x) * j) := by simp [Felt.div?, inv]
+        rw [some_, Felt.div?_of_product (y := q) (by rw [eq]; exact some_)]
+      simp [Join.outcome, readings, back, *]
+  · -- array_get
+    obtain ⟨_, rfl⟩ := of_number h
+    obtain ⟨p, x, y, k, rfl, ⟨rfl, lt, rfl⟩ | ⟨rfl, lt, rfl⟩⟩ := rel <;> cases at_
+    · simp [Join.outcome, readings, back, lt]
+    · have no : ¬(y - x - (k * Felt.ofNat' _ + 1)).val < 340282366920938463463374607431768211456 := fun h =>
+        Sierra.not_both_small _ _ (Sierra.sub_add_sub_add_one (y - x) _) h lt
+      simp [Join.outcome, readings, back, no]
+
+/-- **The functions of the comparison are those of raw Sierra**, if the records of the builtins are right. -/
+theorem Join.agrees_function (J : Join) {F : Trust.AirFns} {R : RunContext} {refund : Nat → List Val → Nat}
+    {lib b : Nat} {i : Impl} {ss ts : List Shape} {tss : List (List Shape)}
+    {ins outs : List Sierra.Value} (impl : J.impl lib 0 = some i)
+    (h : Join.computes i ss tss = true) (at_ : tss[b]? = some ts) (rel : (strictSem i R).rel b ins outs)
+    (fit : AllFit ss ins) (post : V1.Provenance.Post i F R.heap b ins outs) :
+    (J.others F R refund).call lib (ss.filter (· == .blank 1)).length (readings ss ins) =
+      some (b, readings ts outs) := by
+  simp only [Others.call, Join.others, Join.apply, impl, Option.bind_eq_bind, Option.bind_some]
+  exact outcome_agrees h at_ rel fit post
 
 end HairyCairoChecker.Improve

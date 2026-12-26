@@ -3,10 +3,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use cairo_lang_casm::assembler::AssembledCairoProgram;
 use cairo_lang_sierra::ids::ConcreteTypeId;
 use cairo_lang_sierra::program::{Function, GenericArg, LibfuncDeclaration, Program};
+use cairo_lang_sierra_generator::canonical_id_replacer::CanonicalReplacer;
+use cairo_lang_sierra_generator::replace_ids::SierraIdReplacer;
 use cairo_lang_sierra_to_casm::{
     compiler::{SierraToCasmConfig, compile},
     metadata::{MetadataComputationConfig, calc_metadata},
@@ -15,18 +17,66 @@ use cairo_lang_sierra_type_size::ProgramRegistryInfo;
 use cairo_lang_starknet_classes::{
     allowed_libfuncs::ListSelector,
     casm_contract_class::{CasmContractClass, ENTRY_POINT_COST},
-    contract_class::ContractClass,
+    compiler_version::VersionId,
+    contract_class::{
+        ContractClass, ContractEntryPoint, ContractEntryPoints, ExtractedSierraProgram,
+    },
+    keccak::starknet_keccak,
 };
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use num_bigint::BigInt;
 
+/// Read a class for its program and entry points. The network gives the ABI as text, which the official
+/// type does not take, so the result has no ABI.
+pub(crate) fn read_class(source: &[u8]) -> Result<ContractClass> {
+    let mut class: serde_json::Value =
+        serde_json::from_slice(source).context("not a contract class")?;
+    if let Some(abi) = class.get_mut("abi") {
+        abi.take();
+    }
+    serde_json::from_value(class).context("not a contract class")
+}
+
 /// Compile one serialized Starknet Sierra class with this oracle's pinned wrapper.
 /// This does not consult the independent backend or any pre-existing CASM output.
 pub fn recompile_class(source: &[u8]) -> Result<String> {
-    let class: ContractClass = serde_json::from_slice(source)?;
+    let class = read_class(source)?;
     let extracted = class.extract_sierra_program(false)?;
     let casm = CasmContractClass::from_contract_class(class, extracted, false, usize::MAX)?;
     Ok(serde_json::to_string(&casm)? + "\n")
+}
+
+/// Make a contract class from a Sierra program. Each entry point is a kind and the name of a
+/// function, whose last part gives the selector. The functions need the signature of an entry
+/// point: a span of felts in and out. This serves tests of tools that read classes.
+pub fn pack_class(
+    program: &Program,
+    entries: &[(String, String)],
+    abi: Option<serde_json::Value>,
+) -> Result<Vec<u8>> {
+    let mut points = ContractEntryPoints::default();
+    for (kind, name) in entries {
+        let index = program.funcs.iter().position(|f| f.id.debug_name.as_deref() == Some(name));
+        let function_idx = index.with_context(|| format!("no function {name}"))?;
+        let list = match kind.as_str() {
+            "external" => &mut points.external,
+            "constructor" => &mut points.constructor,
+            "l1_handler" => &mut points.l1_handler,
+            _ => bail!("unknown kind {kind}"),
+        };
+        let short = name.rsplit("::").next().unwrap_or(name);
+        list.push(ContractEntryPoint { selector: starknet_keccak(short.as_bytes()), function_idx });
+    }
+    // The official compiler refuses a class with another order.
+    for list in [&mut points.external, &mut points.constructor, &mut points.l1_handler] {
+        list.sort_by(|a, b| a.selector.cmp(&b.selector));
+    }
+    // A class numbers its declarations in order.
+    let program = CanonicalReplacer::from_program(program).apply(program);
+    let class = ContractClass::new(&program, points, None, OrderedHashMap::default())?;
+    let mut json = serde_json::to_value(class)?;
+    json["abi"] = abi.unwrap_or_default();
+    Ok(serde_json::to_vec(&json)?)
 }
 
 fn is_gas(program: &Program, ty: &ConcreteTypeId) -> bool {
@@ -74,6 +124,13 @@ fn computes(d: &LibfuncDeclaration) -> bool {
     )
 }
 
+/// From this Sierra version on, upstream lowers every class with the settings of the current one:
+/// linear solvers, and bytecode segments.
+const SAME_LOWERING: VersionId = VersionId { major: 1, minor: 5, patch: 0 };
+
+/// Felts at the start of a class: three each for the Sierra and the compiler version.
+const VERSIONS: usize = 6;
+
 /// What a class may gain beyond helpers with old signatures.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Additions {
@@ -106,6 +163,14 @@ pub fn repack_class(source: &[u8], program: &Program, allowed: Additions) -> Res
     let Additions { pass_gas, compute } = allowed;
     let original: ContractClass = serde_json::from_slice(source)?;
     let old = original.extract_sierra_program(false)?;
+    ensure!(
+        old.sierra_version.supports(SAME_LOWERING),
+        "the class has Sierra {} from Cairo {}. A class before Sierra {} is lowered with other \
+         settings than hc-oracle uses. Build it again with a newer Scarb",
+        old.sierra_version,
+        old.compiler_version,
+        SAME_LOWERING
+    );
     ensure!(
         (old.program.type_declarations == program.type_declarations
             || (compute && program.type_declarations.starts_with(&old.program.type_declarations)))
@@ -176,12 +241,25 @@ pub fn repack_class(source: &[u8], program: &Program, allowed: Additions) -> Res
         );
     }
 
+    pack(original, &old, program)
+}
+
+/// The class `original` with another program, and with the versions of `old`.
+fn pack(
+    original: ContractClass,
+    old: &ExtractedSierraProgram,
+    program: &Program,
+) -> Result<Vec<u8>> {
     let mut class = ContractClass::new(
         program,
         original.entry_points_by_type,
         original.abi,
         OrderedHashMap::default(),
     )?;
+    // The class says which compiler made it, and the network lowers it by the rules of that version.
+    // Upstream writes its own version, so the old one goes back. The checks below decode it again.
+    let versions = original.sierra_program.get(..VERSIONS).context("a class without versions")?;
+    class.sierra_program[..VERSIONS].clone_from_slice(versions);
     // A moved statement would invalidate the original debug locations.
     class.sierra_program_debug_info = None;
     ensure!(
@@ -245,7 +323,7 @@ impl Trial {
     /// Extract both backend inputs before calling either compiler. This also
     /// permits a rejection comparison if the reference wrapper cannot lower.
     pub fn extract_class(source: &[u8]) -> Result<Self> {
-        let class: ContractClass = serde_json::from_slice(source)?;
+        let class = read_class(source)?;
         let extracted = class.extract_sierra_program(false)?;
         Self::from_entries(&class, &extracted.program)
     }
@@ -327,6 +405,36 @@ mod tests {
              return(); f@0({params}) -> ({results});"
         );
         cairo_lang_sierra::ProgramParser::new().parse(&text).expect("a Sierra program")
+    }
+
+    #[test]
+    fn a_class_of_an_older_compiler_keeps_its_version() -> Result<()> {
+        let text = "type [0] = felt252; libfunc [0] = store_temp<[0]>;
+             [0]([0]) -> ([0]); return([0]); [0]@0([0]: [0]) -> ([0]);";
+        let program =
+            cairo_lang_sierra::ProgramParser::new().parse(text).expect("a Sierra program");
+        let mut class = ContractClass::new(
+            &program,
+            ContractEntryPoints::default(),
+            None,
+            OrderedHashMap::default(),
+        )?;
+        let program = class.extract_sierra_program(false)?.program;
+        let versions = |class: &[u8]| -> Result<_> {
+            let class: ContractClass = serde_json::from_slice(class)?;
+            let found = class.extract_sierra_program(false)?;
+            assert!(found.program == program);
+            Ok((found.sierra_version.to_string(), found.compiler_version.to_string()))
+        };
+        let mut repack = |sierra_minor: u32, minor: u32| {
+            class.sierra_program[1].value = sierra_minor.into();
+            class.sierra_program[4].value = minor.into();
+            repack_class(&serde_json::to_vec(&class)?, &program, Additions::default())
+        };
+        assert_eq!(versions(&repack(7, 18)?)?, ("1.7.0".into(), "2.18.0".into()));
+        let why = repack(4, 5).expect_err("other settings").to_string();
+        assert!(why.contains("Sierra 1.4.0 from Cairo 2.5.0"), "{why}");
+        Ok(())
     }
 
     #[test]

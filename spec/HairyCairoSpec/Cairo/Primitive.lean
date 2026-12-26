@@ -1,4 +1,6 @@
-import HairyCairoSpec.Cairo.Value
+import HairyCairoSpec.Cairo.Wide
+import HairyCairoSpec.Math.Inverse
+import HairyCairoSpec.Refine.Quotient
 
 /-!
 # The corelib operations of the core
@@ -53,8 +55,56 @@ inductive BoolOp where
   | xor
   deriving DecidableEq, Repr
 
+/-- Operations on `u256` and `u512`, and square roots. -/
+inductive WideOp where
+  /-- `+`, `-` and `*` on `u256`. -/
+  | ar (o : Ar)
+  /-- `/` on `u256`. -/
+  | div
+  /-- `%` on `u256`. -/
+  | rem
+  /-- `DivRem::div_rem` on `u256`. -/
+  | divRem
+  /-- `u512_safe_div_rem_by_u256`. -/
+  | divRemLong
+  /-- `overflowing_add`, `overflowing_sub` and `overflowing_mul` on `u256`. -/
+  | overflowing (o : Ar)
+  /-- `wrapping_add`, `wrapping_sub` and `wrapping_mul` on `u256`. -/
+  | wrapping (o : Ar)
+  /-- `&`, `|` and `^` on `u256`. -/
+  | bit (o : BoolOp)
+  /-- `<`, `<=`, `>` and `>=` on `u256`. -/
+  | cmp (c : Cmp)
+  /-- `into` from an unsigned integer to `u256`. -/
+  | into (t : IntTy)
+  /-- `try_into` from `u256` to an unsigned integer. -/
+  | tryInto (t : IntTy)
+  /-- `into` from `felt252` to `u256`. -/
+  | ofFelt
+  /-- `try_into` from `u256` to `felt252`. -/
+  | toFelt
+  /-- `wide_mul` of two `u128` into `u256`. -/
+  | mul
+  /-- `wide_mul` of two `u256` into `u512`. -/
+  | mulLong
+  /-- `try_into` from `u512` to `u256`. -/
+  | narrow
+  /-- `sqrt` on an unsigned integer. -/
+  | sqrt (t : IntTy)
+  /-- `sqrt` on `u256`. -/
+  | sqrtWide
+  /-- `u256_mul_mod_n`. -/
+  | mulMod
+  /-- `u256_inv_mod`. -/
+  | inverse
+  /-- `u256_div_mod_n`: the product with the inverse. -/
+  | divMod
+  deriving DecidableEq, Repr
+
 /-- The corelib operations. Type arguments are explicit, so each operation has one signature. -/
 inductive Prim where
+  /-- An operation on wide numbers, or a square root. -/
+  | wide (o : WideOp)
   /-- `+`, `-` and `*` on integers. -/
   | ar (o : Ar) (t : IntTy)
   /-- `/` on integers. -/
@@ -78,6 +128,8 @@ inductive Prim where
   | cmp (c : Cmp) (t : IntTy)
   /-- `+`, `-` and `*` on `felt252`. -/
   | feltAr (o : Ar)
+  /-- `felt252_div`, the quotient in the field. -/
+  | feltDiv
   /-- Unary `-` on `felt252`. -/
   | feltNeg
   /-- `==` from the corelib or from `derive(PartialEq)`. `!=` is `not` after it. -/
@@ -97,9 +149,9 @@ inductive Prim where
   /-- `try_into` from `felt252` to an integer. -/
   | ofFelt (t : IntTy)
   /-- `try_into` to `NonZero`. -/
-  | toNonZero (t : IntTy)
+  | toNonZero (t : Ty)
   /-- `into` from `NonZero`. -/
-  | ofNonZero (t : IntTy)
+  | ofNonZero (t : Ty)
   /-- `Option::expect` with the message as second operand. `unwrap` passes a fixed message. -/
   | expect (t : Ty)
   /-- `Option::unwrap_or`. The default is evaluated in every case. -/
@@ -128,10 +180,43 @@ def IntTy.double (t : IntTy) : Option IntTy :=
   | .w8 => some ⟨t.signed, .w16⟩ | .w16 => some ⟨t.signed, .w32⟩ | .w32 => some ⟨t.signed, .w64⟩
   | .w64 => some ⟨t.signed, .w128⟩ | .w128 => none
 
+/-- The type of the square root: half the width, but at least 8 bits. -/
+def IntTy.rootType (t : IntTy) : Option IntTy :=
+  if t.signed then none else match t.width with
+    | .w8 | .w16 => some u8 | .w32 => some u16 | .w64 => some u32 | .w128 => some u64
+
+/-- Operand types and result type of an operation on wide numbers. -/
+def WideOp.sig : WideOp → Option (List Ty × Ty)
+  | .ar _ | .div | .rem => some ([.u256, .u256], .u256)
+  | .divRem => some ([.u256, .nonzero .u256], .tup [.u256, .u256])
+  | .divRemLong => some ([.u512, .nonzero .u256], .tup [.u512, .u256])
+  | .cmp _ => some ([.u256, .u256], .bool)
+  | .into t => if t.signed then none else some ([.int t], .u256)
+  | .tryInto t => if t.signed then none else some ([.u256], .option (.int t))
+  | .ofFelt => some ([.felt], .u256)
+  | .toFelt => some ([.u256], .option .felt)
+  | .mul => some ([.int u128, .int u128], .u256)
+  | .mulLong => some ([.u256, .u256], .u512)
+  | .narrow => some ([.u512], .option .u256)
+  | .sqrt t => t.rootType.map fun r => ([.int t], .int r)
+  | .sqrtWide => some ([.u256], .int u128)
+  | .overflowing _ => some ([.u256, .u256], .tup [.u256, .bool])
+  | .wrapping _ | .bit _ => some ([.u256, .u256], .u256)
+  | .mulMod => some ([.u256, .u256, .nonzero .u256], .u256)
+  | .inverse => some ([.u256, .nonzero .u256], .option (.nonzero .u256))
+  | .divMod => some ([.u256, .u256, .nonzero .u256], .option .u256)
+
+/-- The types whose `NonZero` the fragment has. -/
+def Ty.number (t : Ty) : Bool :=
+  match t with
+  | .felt | .int _ => true
+  | t => decide (t = .u256)
+
 /-- Operand types and result type. An operation that Cairo does not have gives `none`. -/
 def Prim.sig : Prim → Option (List Ty × Ty)
+  | .wide o => o.sig
   | .ar _ t | .div t | .rem t => some ([.int t, .int t], .int t)
-  | .divRem t => some ([.int t, .nonzero t], .tup [.int t, .int t])
+  | .divRem t => some ([.int t, .nonzero (.int t)], .tup [.int t, .int t])
   | .neg t => if t.signed then some ([.int t], .int t) else none
   | .overflowing o t => if t.signed ∧ o = .mul then none
       else some ([.int t, .int t], .tup [.int t, .bool])
@@ -140,6 +225,7 @@ def Prim.sig : Prim → Option (List Ty × Ty)
   | .bit _ t => if t.signed then none else some ([.int t, .int t], .int t)
   | .cmp _ t => some ([.int t, .int t], .bool)
   | .feltAr _ => some ([.felt, .felt], .felt)
+  | .feltDiv => some ([.felt, .nonzero .felt], .felt)
   | .feltNeg => some ([.felt], .felt)
   | .eq t => if t.comparable then some ([t, t], .bool) else none
   | .not => some ([.bool], .bool)
@@ -149,8 +235,8 @@ def Prim.sig : Prim → Option (List Ty × Ty)
   | .toFelt t => some ([.int t], .felt)
   | .boolToFelt => some ([.bool], .felt)
   | .ofFelt t => some ([.felt], .option (.int t))
-  | .toNonZero t => some ([.int t], .option (.nonzero t))
-  | .ofNonZero t => some ([.nonzero t], .int t)
+  | .toNonZero t => if t.number then some ([t], .option (.nonzero t)) else none
+  | .ofNonZero t => if t.number then some ([.nonzero t], t) else none
   | .expect t => some ([.option t, .felt], t)
   | .unwrapOr t => some ([.option t, t], t)
   | .assert => some ([.bool, .felt], .unit)
@@ -227,6 +313,10 @@ def divided (t : IntTy) (a b : Int) (out : Int → Int → Val) : Reply :=
 def dividedChecked (t : IntTy) (a b : Int) (out : Int → Int → Val) : Reply :=
   if b = 0 then .panic [short "Division by 0"] else divided t a b out
 
+/-- `felt252_div`: the felt whose product with `b` is `a`. Every `b` that is not zero has one. -/
+def quotient (a b : Felt) : Reply :=
+  match Felt.div? a b with | some q => .value (.felt q) | none => .stuck
+
 /-- The integer that a felt stands for in a type: its residue, or its negative residue. -/
 def IntTy.ofFelt (t : IntTy) (x : Felt) : Option Int :=
   if t.has x.val then some x.val
@@ -237,6 +327,49 @@ def feltList : List Val → Option (List Felt)
   | [] => some []
   | .felt x :: vs => (feltList vs).map (x :: ·)
   | _ :: _ => none
+
+/-- The number below `n` whose product with `a` leaves the remainder one, if there is one. -/
+def inverseOf (a n : List Val) : Option Int :=
+  (Refine.TypedFlow.modInverse (whole a).toNat (whole n).toNat).map fun (r : Nat) => (r : Int)
+
+/-- The meaning of an operation on wide numbers. `limbs` splits a number that is in range. -/
+def WideOp.row : WideOp → List Val → Reply
+  | .ar o, [.tup a, .tup b] =>
+      let r := o.eval (whole a) (whole b)
+      if 0 ≤ r ∧ r < limbSize ^ 2 then .value (.wide 2 r)
+      else .panic [short ("u256_" ++ o.name ++ " Overflow")]
+  | .div, [.tup a, .tup b] => if whole b = 0 then .panic [short "Division by 0"]
+      else .value (.wide 2 ((whole a).tdiv (whole b)))
+  | .rem, [.tup a, .tup b] => if whole b = 0 then .panic [short "Division by 0"]
+      else .value (.wide 2 ((whole a).tmod (whole b)))
+  | .divRem, [.tup a, .tup b] =>
+      .value (.tup [.wide 2 ((whole a).tdiv (whole b)), .wide 2 ((whole a).tmod (whole b))])
+  | .divRemLong, [.tup a, .tup b] =>
+      .value (.tup [.wide 4 ((whole a).tdiv (whole b)), .wide 2 ((whole a).tmod (whole b))])
+  | .cmp c, [.tup a, .tup b] => .value (.bool (c.eval (whole a) (whole b)))
+  | .into _, [.int _ x] => .value (.wide 2 x)
+  | .tryInto t, [.tup a] =>
+      .value (Val.option (if t.has (whole a) then some (.int t (whole a)) else none))
+  | .ofFelt, [.felt x] => .value (.wide 2 x.val)
+  | .toFelt, [.tup a] =>
+      .value (Val.option (if whole a < PRIME then some (.felt (Felt.ofInt (whole a))) else none))
+  | .mul, [.int _ a, .int _ b] => .value (.wide 2 (a * b))
+  | .mulLong, [.tup a, .tup b] => .value (.wide 4 (whole a * whole b))
+  | .narrow, [.tup a] =>
+      .value (Val.option (if whole a < limbSize ^ 2 then some (.wide 2 (whole a)) else none))
+  | .sqrt t, [.int _ x] =>
+      match t.rootType with | some r => .value (.int r (root 64 x.toNat)) | none => .stuck
+  | .sqrtWide, [.tup a] => .value (.int u128 (root 128 (whole a).toNat))
+  | .overflowing o, [.tup a, .tup b] =>
+      let r := o.eval (whole a) (whole b)
+      .value (.tup [.wide 2 r, .bool (!decide (0 ≤ r ∧ r < limbSize ^ 2))])
+  | .wrapping o, [.tup a, .tup b] => .value (.wide 2 (o.eval (whole a) (whole b)))
+  | .bit o, [.tup a, .tup b] => .value (.wide 2 (o.evalNat (whole a).toNat (whole b).toNat))
+  | .mulMod, [.tup a, .tup b, .tup n] => .value (.wide 2 ((whole a * whole b).tmod (whole n)))
+  | .inverse, [.tup a, .tup n] => .value (Val.option ((inverseOf a n).map (.wide 2)))
+  | .divMod, [.tup a, .tup b, .tup n] => .value (Val.option
+      ((inverseOf b n).map fun i => .wide 2 ((whole a * i).tmod (whole n))))
+  | _, _ => .stuck
 
 /-- The meaning on operands of the signature. -/
 def Prim.row : Prim → List Val → Reply
@@ -253,6 +386,7 @@ def Prim.row : Prim → List Val → Reply
   | .bit o t, [.int _ a, .int _ b] => .value (.int t (o.evalNat a.toNat b.toNat))
   | .cmp c _, [.int _ a, .int _ b] => .value (.bool (c.eval a b))
   | .feltAr o, [.felt a, .felt b] => .value (.felt (o.evalFelt a b))
+  | .feltDiv, [.felt a, .felt b] => quotient a b
   | .feltNeg, [.felt a] => .value (.felt (0 - a))
   | .eq _, [a, b] => .value (.bool (decide (a = b)))
   | .not, [.enm k _] => .value (.bool (k == 0))
@@ -263,8 +397,7 @@ def Prim.row : Prim → List Val → Reply
   | .toFelt _, [.int _ x] => .value (.felt (Felt.ofInt x))
   | .boolToFelt, [.enm k _] => .value (.felt (if k = 0 then 0 else 1))
   | .ofFelt t, [.felt x] => .value (Val.option ((t.ofFelt x).map (.int t)))
-  | .toNonZero t, [.int _ x] =>
-      .value (Val.option (if x = 0 then none else some (.int t x)))
+  | .toNonZero _, [v] => .value (Val.option (if v.zero then none else some v))
   | .ofNonZero _, [v] => .value v
   | .expect _, [.enm 0 v, .felt _] => .value v
   | .expect _, [.enm _ _, .felt e] => .panic [e]
@@ -277,6 +410,7 @@ def Prim.row : Prim → List Val → Reply
   | .array _ _, vs => .value (.arr vs)
   | .append _, [v, .arr vs] => .value (.arr (vs ++ [v]))
   | .panic, [.arr vs] => match feltList vs with | some d => .panic d | none => .stuck
+  | .wide o, vs => o.row vs
   | _, _ => .stuck
 
 /-- The operation. Operands outside the signature are stuck, whatever the row would give. -/
@@ -315,13 +449,38 @@ def divItems (t : IntTy) (name : String) : List Item :=
   [intItem s!"impl {t.implName}{name} = by_div_rem::{name}Impl<{t.name}>;",
     intItem s!"pub impl {name}Impl<T, +DivRem<T>"]
 
+/-- The corelib items behind an operation on wide numbers. -/
+def WideOp.upstream : WideOp → List Item
+  | .ar o => [intItem s!"impl U256{o.traitName} of {o.traitName}<u256>"]
+  | .div => [intItem "impl U256Div = by_div_rem::DivImpl<u256>;", intItem "pub impl DivImpl<T, +DivRem<T>"]
+  | .rem => [intItem "impl U256Rem = by_div_rem::RemImpl<u256>;", intItem "pub impl RemImpl<T, +DivRem<T>"]
+  | .divRem => [intItem "impl U256DivRem of DivRem<u256>"]
+  | .divRemLong => [intItem "fn u512_safe_div_rem_by_u256("]
+  | .cmp _ => [intItem "impl U256PartialOrd of PartialOrd<u256>", ⟨"traits.cairo", "pub trait PartialOrd<T>"⟩]
+  | .into t => [intItem s!"impl {t.implName}IntoU256 of Into<{t.name}, u256>"]
+  | .tryInto t => [intItem s!"impl U256TryInto{t.implName} of TryInto<u256, {t.name}>"]
+  | .ofFelt => [intItem "pub(crate) impl Felt252IntoU256 of Into<felt252, u256>"]
+  | .toFelt => [intItem "pub(crate) impl U256TryIntoFelt252 of TryInto<u256, felt252>"]
+  | .mul => [⟨"num/traits/ops/widemul.cairo", "impl WideMulU128 of WideMul<u128, u128>"⟩]
+  | .mulLong => [⟨"num/traits/ops/widemul.cairo", "impl WideMulU256 of WideMul<u256, u256>"⟩]
+  | .narrow => [intItem "impl U512TryIntoU256 of TryInto<u512, u256>"]
+  | .sqrt t => [⟨"num/traits/ops/sqrt.cairo", s!"impl Sqrt{t.implName} of Sqrt<{t.name}>"⟩]
+  | .sqrtWide => [⟨"num/traits/ops/sqrt.cairo", "impl SqrtU256 of Sqrt<u256>"⟩]
+  | .overflowing o =>
+      [intItem s!"impl U256Overflowing{o.traitName} of crate::num::traits::Overflowing{o.traitName}<u256>"]
+  | .wrapping o => [intItem s!"impl U256Wrapping{o.traitName} = crate::num::traits::",
+      ⟨"num/traits/ops/wrapping.cairo", s!"pub(crate) impl TWrapping{o.traitName}<"⟩]
+  | .bit o => [intItem s!"impl U256{o.traitName} of {o.traitName}<u256>"]
+  | .mulMod => [⟨"math.cairo", "fn u256_mul_mod_n("⟩]
+  | .inverse => [⟨"math.cairo", "fn u256_inv_mod("⟩]
+  | .divMod => [⟨"math.cairo", "fn u256_div_mod_n("⟩]
+
 mutual
 /-- The implementations behind `==`. A derived one compares the members or variants. -/
 def Ty.eqItems : Ty → List Item
   | .felt => [⟨"lib.cairo", "impl Felt252PartialEq of PartialEq<felt252>"⟩]
   | .int t => [intItem s!"impl {t.implName}PartialEq of PartialEq<{t.name}>"]
-  | .nonzero t => [⟨"zeroable.cairo", "impl NonZeroPartialEq<T"⟩,
-      intItem s!"impl {t.implName}PartialEq of PartialEq<{t.name}>"]
+  | .nonzero t => ⟨"zeroable.cairo", "impl NonZeroPartialEq<T"⟩ :: t.eqItems
   | .tup ts => ⟨"tuple.cairo", "pub impl TuplePartialEq<"⟩ :: Ty.allEqItems ts
   | .enm ts => ⟨"lib.cairo", "impl BoolPartialEq of PartialEq<bool>"⟩ :: Ty.allEqItems ts
   | .arr _ => []
@@ -334,6 +493,7 @@ end
 /-- The corelib items that define an operation. Constructors, field access and `*` belong to the
 language and have none. -/
 def Prim.upstream : Prim → List Item
+  | .wide o => o.upstream
   | .ar o t => [intItem s!"impl {t.implName}{o.traitName} of {o.traitName}<{t.name}>"]
   | .div t => divItems t "Div"
   | .rem t => divItems t "Rem"
@@ -359,6 +519,7 @@ def Prim.upstream : Prim → List Item
   | .cmp _ t => [intItem s!"impl {t.implName}PartialOrd of PartialOrd<{t.name}>",
       ⟨"traits.cairo", "pub trait PartialOrd<T>"⟩]
   | .feltAr o => [⟨"lib.cairo", s!"impl Felt252{o.traitName} of {o.traitName}<felt252>"⟩]
+  | .feltDiv => [⟨"lib.cairo", "fn felt252_div("⟩]
   | .feltNeg => [⟨"lib.cairo", "impl Felt252Neg of Neg<felt252>"⟩]
   | .eq t => t.eqItems
   | .not => [⟨"lib.cairo", "impl BoolNot of Not<bool>"⟩]
@@ -372,7 +533,9 @@ def Prim.upstream : Prim → List Item
   | .toFelt t => [intItem s!"pub(crate) impl {t.implName}IntoFelt252 of Into<{t.name}, felt252>"]
   | .boolToFelt => [⟨"lib.cairo", "impl BoolIntoFelt252 of Into<bool, felt252>"⟩]
   | .ofFelt t => [intItem s!"impl Felt252TryInto{t.implName} of TryInto<felt252, {t.name}>"]
-  | .toNonZero t => [intItem s!"impl {t.implName}TryIntoNonZero "]
+  | .toNonZero .felt => [⟨"lib.cairo", "impl Felt252TryIntoNonZero of TryInto<felt252, NonZero<felt252>>"⟩]
+  | .toNonZero (.int t) => [intItem s!"impl {t.implName}TryIntoNonZero "]
+  | .toNonZero _ => [intItem "impl U256TryIntoNonZero of TryInto<u256, NonZero<u256>>"]
   | .ofNonZero _ => [⟨"zeroable.cairo", "pub(crate) impl NonZeroIntoImpl<T>"⟩]
   | .expect _ => [⟨"option.cairo", "const fn expect(self: Option<T>, err: felt252) -> T {"⟩]
   | .unwrapOr _ =>
@@ -393,10 +556,16 @@ theorem Ty.has_int {t : IntTy} {v : Val} (h : (Ty.int t).has v = true) :
   case int s z => exact ⟨z, by rw [h.1], h.2⟩
 
 /-- The value of a `NonZero` operand. -/
-theorem Ty.has_nonzero {t : IntTy} {v : Val} (h : (Ty.nonzero t).has v = true) :
+theorem Ty.has_nonzero {t : Ty} {v : Val} :
+    (Ty.nonzero t).has v = true ↔ t.has v = true ∧ v.zero = false := by
+  simp only [Ty.has, Bool.and_eq_true, Bool.not_eq_true']
+
+/-- The value of a `NonZero` integer operand. -/
+theorem Ty.has_nonzero_int {t : IntTy} {v : Val} (h : (Ty.nonzero (.int t)).has v = true) :
     ∃ z, v = .int t z ∧ t.has z = true ∧ z ≠ 0 := by
+  obtain ⟨h, no⟩ := Ty.has_nonzero.mp h
   cases v <;> simp [Ty.has] at h
-  case int s z => exact ⟨z, by rw [h.1.1], h.1.2, h.2⟩
+  case int s z => exact ⟨s, by rw [h.1], h.2, by simpa [Val.zero] using no⟩
 
 /-- The value of a `felt252` operand. -/
 theorem Ty.has_felt {v : Val} (h : Ty.felt.has v = true) : ∃ x, v = .felt x := by
@@ -503,6 +672,10 @@ theorem dividedChecked_typed {t : IntTy} {a b : Int} (h : t.has a = true) {s : T
   · trivial
   · exact divided_typed h typed
 
+theorem quotient_value (a : Felt) {b : Felt} (no : b ≠ 0) : ∃ q, quotient a b = .value (.felt q) := by
+  obtain ⟨i, e⟩ := Refine.CairoPrime.inverse_complete no
+  exact ⟨a * i, by unfold quotient Felt.div?; rw [e]; rfl⟩
+
 theorem Val.option_typed {t : Ty} {o : Option Val} (h : ∀ v, o = some v → t.has v = true) :
     (Ty.option t).has (.option o) = true := by
   cases o with
@@ -558,6 +731,12 @@ theorem Ty.hasAll_two {s t : Ty} {vs : List Val} (h : Ty.hasAll [s, t] vs = true
   | [v, w], h => exact ⟨v, w, rfl, by simpa [Ty.hasAll] using h⟩
   | [], h | [_], h | _ :: _ :: _ :: _, h => simp [Ty.hasAll] at h
 
+theorem Ty.hasAll_three {s t u : Ty} {vs : List Val} (h : Ty.hasAll [s, t, u] vs = true) :
+    ∃ v w x, vs = [v, w, x] ∧ s.has v = true ∧ t.has w = true ∧ u.has x = true := by
+  match vs, h with
+  | [v, w, x], h => exact ⟨v, w, x, rfl, by simpa [Ty.hasAll] using h⟩
+  | [], h | [_], h | [_, _], h | _ :: _ :: _ :: _ :: _, h => simp [Ty.hasAll] at h
+
 theorem Ty.hasAll_replicate {t : Ty} : ∀ {n : Nat} {vs : List Val},
     Ty.hasAll (.replicate n t) vs = true → ∀ v ∈ vs, t.has v = true
   | 0, [], _, _, m => by simp at m
@@ -568,6 +747,173 @@ theorem Ty.hasAll_replicate {t : Ty} : ∀ {n : Nat} {vs : List Val},
     rcases List.mem_cons.mp m with rfl | m
     · exact h.1
     · exact Ty.hasAll_replicate h.2 v m
+
+/-- The limbs of a wide operand. -/
+theorem Ty.has_limbs {n : Nat} {v : Val} (h : (Ty.tup (.replicate n (.int u128))).has v = true) :
+    ∃ a, v = .tup a ∧ 0 ≤ whole a ∧ whole a < limbSize ^ n ∧ limbs n (whole a) = a := by
+  cases v <;> simp only [Ty.has, Bool.false_eq_true] at h
+  case tup a => exact ⟨a, rfl, whole_typed h⟩
+
+/-- A wide value is typed. -/
+theorem Val.wide_typed (n : Nat) (z : Int) : (Ty.tup (.replicate n (.int u128))).has (.wide n z) = true :=
+  limbs_typed n z
+
+theorem IntTy.has_root {t r : IntTy} (h : t.rootType = some r) {x : Int} (hx : t.has x = true) :
+    r.has (root 64 x.toNat) = true := by
+  have fits : ∀ b : Nat, 0 < b * b → b * b ≤ 4 ^ 64 → t.hi < (b * b : Nat) → (b : Int) ≤ r.hi + 1 → r.lo = 0 →
+      r.has (root 64 x.toNat) = true := by
+    intro b pos big top type low
+    have hi := (IntTy.has_iff.mp hx).2
+    have small : x.toNat < b * b := by omega
+    have := root_lt (k := 64) (by omega) small
+    rw [IntTy.has_iff, low]; omega
+  obtain ⟨s, w⟩ := t
+  cases s <;> cases w <;> simp only [IntTy.rootType, Bool.false_eq_true, ite_false, ite_true,
+    reduceCtorEq, Option.some.injEq] at h <;> subst h
+  · exact fits (2 ^ 4) (by decide) (by decide) (by decide) (by decide) (by decide)
+  · exact fits (2 ^ 8) (by decide) (by decide) (by decide) (by decide) (by decide)
+  · exact fits (2 ^ 16) (by decide) (by decide) (by decide) (by decide) (by decide)
+  · exact fits (2 ^ 32) (by decide) (by decide) (by decide) (by decide) (by decide)
+  · exact fits (2 ^ 64) (by decide) (by decide) (by decide) (by decide) (by decide)
+
+/-- Limbs that are all zero stand for zero. -/
+theorem whole_zero : ∀ {n : Nat} {z : Int}, Val.zeros (limbs n z) = true → whole (limbs n z) = 0
+  | 0, _, _ => rfl
+  | n + 1, z, h => by
+    simp only [limbs, Val.zeros, Val.zero, Bool.and_eq_true, decide_eq_true_eq] at h
+    simp only [limbs, whole, h.1, whole_zero h.2]; decide
+
+/-- The inverse is a number of two limbs that is not zero. -/
+theorem inverse_typed {a n : List Val} {r : Int} (small : whole n < limbSize ^ 2)
+    (h : inverseOf a n = some r) : (Ty.nonzero .u256).has (.wide 2 r) = true := by
+  obtain ⟨m, e, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨pos, less, _⟩ := Refine.TypedFlow.modInverse_some e
+  refine Ty.has_nonzero.mpr ⟨Val.wide_typed 2 _, ?_⟩
+  cases z : Val.zero (.wide 2 m) with
+  | false => rfl
+  | true =>
+    have := whole_zero z
+    rw [whole_limbs (by omega) (by omega)] at this
+    omega
+
+/-- **An operation on wide numbers is total and typed on its signature.** -/
+theorem WideOp.row_typed (o : WideOp) {ts : List Ty} {out : Ty} (s : o.sig = some (ts, out))
+    {vs : List Val} (h : Ty.hasAll ts vs = true) : (o.row vs).Typed out := by
+  have two := fun z => Val.wide_typed 2 z
+  have four := fun z => Val.wide_typed 4 z
+  have take : ∀ {v : Val}, Ty.u256.has v = true → ∃ a, v = .tup a ∧ 0 ≤ whole a ∧
+      whole a < limbSize ^ 2 := fun h => by
+    obtain ⟨a, e, x, y, _⟩ := Ty.has_limbs (n := 2) h; exact ⟨a, e, x, y⟩
+  have long : ∀ {v : Val}, Ty.u512.has v = true → ∃ a, v = .tup a := fun h => by
+    obtain ⟨a, e, _⟩ := Ty.has_limbs (n := 4) h; exact ⟨a, e⟩
+  cases o <;> simp only [WideOp.sig, Option.ite_none_left_eq_some, Option.map_eq_some_iff,
+    Option.some.injEq, Prod.mk.injEq, Bool.not_eq_true] at s
+  case ar | div | rem | cmp | mulLong | wrapping | bit =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl, _⟩ := take x
+    obtain ⟨b, rfl, _⟩ := take y
+    simp only [WideOp.row]
+    first
+    | exact Ty.has_bool _
+    | exact four _
+    | exact two _
+    | split <;> first | exact two _ | trivial
+  case divRem =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl, _⟩ := take x
+    obtain ⟨b, rfl, _⟩ := take (Ty.has_nonzero.mp y).1
+    show Ty.has (.tup [.u256, .u256]) _ = true
+    simp only [Ty.has, Ty.hasAll, Bool.and_true, Bool.and_eq_true]
+    exact ⟨two _, two _⟩
+  case overflowing o =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl, _⟩ := take x
+    obtain ⟨b, rfl, _⟩ := take y
+    show Ty.has (.tup [.u256, .bool]) _ = true
+    simp only [Ty.has.eq_def (.tup _), Ty.hasAll, Bool.and_true, Bool.and_eq_true]
+    exact ⟨two _, Ty.has_bool _⟩
+  case mulMod | divMod =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, _, rfl, x, y, z⟩ := Ty.hasAll_three h
+    obtain ⟨a, rfl, _⟩ := take x
+    obtain ⟨b, rfl, _⟩ := take y
+    obtain ⟨n, rfl, _⟩ := take (Ty.has_nonzero.mp z).1
+    first
+    | exact two _
+    | refine Val.option_typed fun v e => ?_
+      obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp e
+      exact two _
+  case inverse =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl, _⟩ := take x
+    obtain ⟨n, rfl, _, small⟩ := take (Ty.has_nonzero.mp y).1
+    refine Val.option_typed fun v e => ?_
+    obtain ⟨_, found, rfl⟩ := Option.map_eq_some_iff.mp e
+    exact inverse_typed small found
+  case divRemLong =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl⟩ := long x
+    obtain ⟨b, rfl, _⟩ := take (Ty.has_nonzero.mp y).1
+    show Ty.has (.tup [.u512, .u256]) _ = true
+    simp only [Ty.has, Ty.hasAll, Bool.and_true, Bool.and_eq_true]
+    exact ⟨four _, two _⟩
+  case into =>
+    obtain ⟨_, rfl, rfl⟩ := s
+    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
+    obtain ⟨a, rfl, _⟩ := Ty.has_int x
+    exact two _
+  case tryInto t =>
+    obtain ⟨_, rfl, rfl⟩ := s
+    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
+    obtain ⟨a, rfl, _⟩ := take x
+    refine Val.option_typed fun v e => ?_
+    split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
+    next r => subst e; simpa [Ty.has] using r
+  case ofFelt =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
+    obtain ⟨a, rfl⟩ := Ty.has_felt x
+    exact two _
+  case toFelt =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
+    obtain ⟨a, rfl, _⟩ := take x
+    refine Val.option_typed fun v e => ?_
+    split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
+    subst e; rfl
+  case mul =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl, _⟩ := Ty.has_int x
+    obtain ⟨b, rfl, _⟩ := Ty.has_int y
+    exact two _
+  case narrow =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
+    obtain ⟨a, rfl⟩ := long x
+    refine Val.option_typed fun v e => ?_
+    split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
+    subst e; exact two _
+  case sqrt t =>
+    obtain ⟨r, d, rfl, rfl⟩ := s
+    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
+    obtain ⟨a, rfl, hx⟩ := Ty.has_int x
+    simp [WideOp.row, d, Reply.Typed, Ty.has, IntTy.has_root d hx]
+  case sqrtWide =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
+    obtain ⟨a, rfl, lo, hi⟩ := take x
+    have small : (whole a).toNat < 2 ^ 128 * 2 ^ 128 := by
+      have : limbSize ^ 2 = ((2 ^ 128 * 2 ^ 128 : Nat) : Int) := by decide
+      omega
+    have := root_lt (k := 128) (by simpa using small) small
+    simp only [WideOp.row, Reply.Typed, Ty.has, decide_true, Bool.true_and, u128_has_iff, limbSize]
+    omega
 
 /-- Integer rows with two integer operands. -/
 theorem Prim.row_typed_ints {t : IntTy} {a b : Int} (ha : t.has a = true) :
@@ -585,7 +931,9 @@ theorem Prim.row_typed_ints {t : IntTy} {a b : Int} (ha : t.has a = true) :
 The proof is long because it has one short case for each operation. -/
 theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (ts, out))
     {vs : List Val} (h : Ty.hasAll ts vs = true) : (p.row vs).Typed out := by
-  cases p <;> simp only [Prim.sig, Option.ite_none_left_eq_some, Option.ite_none_right_eq_some,
+  cases p
+  case wide o => exact o.row_typed s h
+  all_goals simp only [Prim.sig, Option.ite_none_left_eq_some, Option.ite_none_right_eq_some,
     Option.map_eq_some_iff, Option.some.injEq, Prod.mk.injEq, Bool.not_eq_true] at s
   case ar | div | rem =>
     obtain ⟨rfl, rfl⟩ := s
@@ -600,7 +948,7 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨a, rfl, ha⟩ := Ty.has_int x
-    obtain ⟨b, rfl, _⟩ := Ty.has_nonzero y
+    obtain ⟨b, rfl, _⟩ := Ty.has_nonzero_int y
     exact (Prim.row_typed_ints ha).2.2.2
   case neg t =>
     obtain ⟨_, rfl, rfl⟩ := s
@@ -645,6 +993,16 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     obtain ⟨a, rfl⟩ := Ty.has_felt x
     obtain ⟨b, rfl⟩ := Ty.has_felt y
     rfl
+  case feltDiv =>
+    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl⟩ := Ty.has_felt x
+    obtain ⟨y, no⟩ := Ty.has_nonzero.mp y
+    obtain ⟨b, rfl⟩ := Ty.has_felt y
+    have nz : b ≠ 0 := by simpa [Val.zero] using no
+    have ⟨q, e⟩ := quotient_value a nz
+    show (quotient a b).Typed .felt
+    rw [e]; rfl
   case feltNeg =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
@@ -699,17 +1057,15 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
       · next r => cases e; simpa [Ty.has] using r
       · cases e
   case toNonZero t =>
-    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨z, rfl, hz⟩ := Ty.has_int x
     refine Val.option_typed fun v e => ?_
     split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
-    next r => subst e; simp [Ty.has, hz, r]
+    next r => subst e; exact Ty.has_nonzero.mpr ⟨x, by simpa using r⟩
   case ofNonZero t =>
-    obtain ⟨rfl, rfl⟩ := s
+    obtain ⟨_, rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨z, rfl, hz, _⟩ := Ty.has_nonzero x
-    simp [Prim.row, Reply.Typed, Ty.has, hz]
+    exact (Ty.has_nonzero.mp x).1
   case expect t =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h

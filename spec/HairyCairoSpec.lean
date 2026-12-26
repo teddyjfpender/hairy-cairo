@@ -38,6 +38,7 @@ import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Source.Core.IntProgram
 import HairyCairoSpec.Refine.CallSite
 import HairyCairoSpec.Refine.ExecutionTree
+import HairyCairoSpec.Refine.Operation
 import HairyCairoSpec.Refine.Prefix
 import HairyCairoSpec.Gas.Ledger
 import HairyCairoSpec.Gas.Trace
@@ -48,6 +49,7 @@ import HairyCairoSpec.Gas.Reserve
 import HairyCairoSpec.Gas.Squash
 import HairyCairoSpec.Gas.Arena
 import HairyCairoSpec.Gas.Credit
+import HairyCairoSpec.Gas.Limit
 import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.RcSegment
 import HairyCairoSpec.Refine.RcExits
@@ -229,7 +231,21 @@ import HairyCairoSpec.Air.Run
 import HairyCairoSpec.Air.Code
 import HairyCairoSpec.EndToEnd.Field
 import HairyCairoSpec.Improve.Cells
+import HairyCairoSpec.Improve.Alike
+import HairyCairoSpec.Same.Controls
+import HairyCairoSpec.Same.Funded
+import HairyCairoSpec.Same.GraphSound
 import HairyCairoSpec.Improve.Controls
 import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
 import HairyCairoSpec.Improve.Types
+import HairyCairoSpec.Improve.Reach
+import HairyCairoSpec.Improve.Rules
+import HairyCairoSpec.Starknet.Host
+import HairyCairoSpec.Starknet.Laws
+import HairyCairoSpec.Starknet.Exec
+import HairyCairoSpec.Starknet.Run
+import HairyCairoSpec.Starknet.Reader
+import HairyCairoSpec.Starknet.Link
+import HairyCairoSpec.Starknet.Controls
+import HairyCairoSpec.Starknet.LinkControls

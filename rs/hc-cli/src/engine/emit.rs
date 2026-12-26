@@ -32,6 +32,7 @@ pub(super) struct Label {
 }
 
 /// New rows for a program, and the declarations that they need.
+#[derive(Clone)]
 pub(super) struct Sheet {
     types: BTreeMap<String, u64>,
     libs: BTreeMap<String, u64>,
@@ -82,7 +83,27 @@ impl Sheet {
         )
     }
 
-    fn declare(&mut self, generic: &str, args: &[Value], info: &Value) -> u64 {
+    /// A struct without members.
+    pub(super) fn unit(&mut self, args: &[Value]) -> u64 {
+        self.declare(
+            "Struct",
+            args,
+            &json!({"storable": true, "droppable": true,
+            "duplicatable": true, "zero_sized": true}),
+        )
+    }
+
+    /// A builtin. Its values are used once.
+    pub(super) fn builtin(&mut self, generic: &str) -> u64 {
+        self.declare(
+            generic,
+            &[],
+            &json!({"storable": true, "droppable": false,
+            "duplicatable": false, "zero_sized": false}),
+        )
+    }
+
+    pub(super) fn declare(&mut self, generic: &str, args: &[Value], info: &Value) -> u64 {
         *self.types.entry(key(generic, args)).or_insert_with(|| {
             self.last[0] += 1;
             self.added[0].push(json!({"id": id(self.last[0]), "declared_type_info": info,

@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.Automatic
 import HairyCairoChecker.SierraCasm.Recorded
+import HairyCairoChecker.SourceSierra.Table
 import HairyCairoSpec.Refine.AllPaths
 
 /-!
@@ -120,20 +121,35 @@ theorem recorded_invoke {op : Impl} {args : List Nat} {brs : List SBranch}
   simp only [recorded, Automatic.ordinary src hd hi, Option.map_some, this, Bool.false_eq_true,
     ite_false]
 
-/-- A product. Its relation holds the arithmetic that the verifier of the token enforces. -/
-theorem recorded_product {args : List Nat} {brs : List SBranch}
-    (src : sourceAt p md i = some (.mulWitness, args, brs)) :
-    recorded full p md i = some (.invoke (fun _ => guaranteedMul) args (branchTargets i brs)) := by
-  have no : isAppend p md i = false := by unfold isAppend; rw [src]
-  have code : strictMeaning p md i =
-      some (.invoke (fun _ => guaranteedMul) args (branchTargets i brs)) := by
-    simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, src, Refine.productDeferred]
+/-- A library function that returns tokens. Its relation holds the arithmetic that their verifiers
+enforce. -/
+theorem recorded_checked {op : Impl} {sem : LibfuncSem} {args : List Nat} {brs : List SBranch}
+    (e : checkedSem op = some sem) (src : sourceAt p md i = some (op, args, brs)) :
+    recorded full p md i = some (.invoke (fun _ => sem) args (branchTargets i brs)) := by
+  have no : isAppend p md i = false := by
+    unfold isAppend; rw [src]
+    split
+    · next q => cases q; cases e
+    · rfl
+  have code : strictMeaning p md i = some (.invoke (fun _ => sem) args (branchTargets i brs)) := by
+    unfold checkedSem at e; split at e <;> cases e
+    · simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, src, Refine.productDeferred]
+    · simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, src, Refine.doubleDivDeferred]
+    · simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, src, Refine.quadDivDeferred]
+    · exact Automatic.inversion src
   simp only [recorded, code, Option.map_some, no, Bool.false_eq_true, ite_false]
 
-/-- **The accepted relation of a library function**, with recorded appends and checked products. -/
+/-- The accepted relation of this library function is not known: it returns tokens that no statement of the
+same function verifies. -/
+def unverified (p : V1.Sierra) (md : Meta) (i : Nat) (op : Impl) : Bool :=
+  if (checkedSem op).isSome then !pairedAt p md i else (deferredAt p md i).isSome
+
+/-- **The accepted relation of a library function**, with recorded appends and verified tokens. -/
 def relation (full : Prop) (op : Impl) : ExecSem :=
   if op = .arrayAppend then recordSem full op.sem
-  else if op = .mulWitness then fun _ => guaranteedMul else op.sem
+  else match checkedSem op with
+    | some sem => fun _ => sem
+    | none => op.sem
 
 /-- An append. -/
 theorem recorded_append {args : List Nat} {brs : List SBranch}

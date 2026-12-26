@@ -5,6 +5,8 @@ module HairyCairo.Front.Syntax.Crate
   , Package (..)
   , Configuration (..)
   , compilerConfig
+  , defaultEdition
+  , editions
   , singleFileCrate
   , sourceCrate
   , loadCrate
@@ -43,6 +45,8 @@ data Crate a = Crate
     -- | Exact text for source-sensitive macros such as assert!. Root key [].
   , crateSources :: Map [Text] Text
   , cratePackage :: Maybe Package
+    -- | The edition of a file that belongs to no package.
+  , crateEdition :: Text
   , crateDependencies :: Map Text (Crate a)
   , crateFeatures :: Set.Set Text
   , crateConfig :: Configuration
@@ -76,12 +80,19 @@ data Configuration
   | ExplicitConfig (Set.Set (Text, Maybe Text))
   deriving stock (Eq, Show)
 
+-- | What the official compiler takes for a file without a manifest.
+defaultEdition :: Text
+defaultEdition = "2023_01"
+
+editions :: [Text]
+editions = ["2023_01", "2023_10", "2023_11", "2024_07", "2025_12"]
+
 compilerConfig :: Configuration
 compilerConfig = InheritConfig Set.empty
 
 singleFileCrate :: FilePath -> SyntaxFile a -> Crate a
 singleFileCrate path root =
-  Crate path root Map.empty Map.empty Nothing Map.empty Set.empty compilerConfig Nothing Map.empty [] True defaultCairoTarget
+  Crate path root Map.empty Map.empty Nothing defaultEdition Map.empty Set.empty compilerConfig Nothing Map.empty [] True defaultCairoTarget
 
 sourceCrate :: FilePath -> Text -> SyntaxFile a -> Crate a
 sourceCrate path text root = (singleFileCrate path root) {crateSources = Map.singleton [] text}

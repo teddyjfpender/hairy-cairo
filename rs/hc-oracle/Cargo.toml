@@ -28,6 +28,7 @@ serde_json.workspace = true
 cairo-lang-casm = { workspace = true, features = ["serde"] }
 cairo-lang-compiler.workspace = true
 cairo-lang-defs.workspace = true
+cairo-lang-diagnostics.workspace = true
 cairo-lang-filesystem.workspace = true
 cairo-lang-lowering.workspace = true
 cairo-lang-parser.workspace = true
@@ -40,12 +41,16 @@ cairo-lang-sierra-gas.workspace = true
 cairo-lang-sierra-generator.workspace = true
 cairo-lang-sierra-to-casm.workspace = true
 cairo-lang-sierra-type-size.workspace = true
+cairo-lang-starknet.workspace = true
 cairo-lang-starknet-classes.workspace = true
 cairo-lang-syntax.workspace = true
 cairo-lang-utils.workspace = true
 cairo-vm.workspace = true
 num-bigint.workspace = true
 salsa.workspace = true
+starknet-crypto.workspace = true
+starknet-types-core.workspace = true
+unescaper.workspace = true
 
 [lints]
 workspace = true

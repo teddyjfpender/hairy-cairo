@@ -10,19 +10,30 @@
 //! - `cairo-lang-sierra-2.22.0/src/extensions/core.rs` `CoreLibfunc::supported_ids`
 
 pub mod backend;
+pub mod call;
 pub mod casm;
 pub mod census;
 pub mod certificate;
+pub mod class_gas;
+pub mod class_hash;
+pub mod class_run;
+pub mod code_run;
 pub mod compile;
+pub mod compiled_hash;
 pub mod corelib;
+pub mod crates;
 pub mod declarations;
+pub mod differ;
 pub mod gas_costs;
+pub mod layout;
 pub mod libfuncs;
 pub mod lowered;
 pub mod operations;
+pub mod outline;
 pub mod run;
 pub mod sierra;
 pub mod simulation;
+pub mod syntax;
 pub mod vm_run;
 pub mod wrapper;
 

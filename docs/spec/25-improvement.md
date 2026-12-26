@@ -109,12 +109,17 @@ One program may step alone in these cases (`Improve/Names.lean`):
   other integer types) or a bitwise operation. So the new program may drop the second one on equal
   operands, but not the first. A wide product cannot be dropped this way, since its result counts only after
   a later check.
-- It takes a struct apart that was built before, or matches on a variant that was built before. The
-  match has one way out then, and the other ways are not compared.
+- An equation gives its outcome (`Improve/Equations.lean`). After `a - b` without borrow, `(a - b) + b` does
+  not overflow and gives `a`. The names of the operands contain the first operation and its branch. An
+  equation is a statement about one operation with its proof, for all values. `Rules.library` has
+  those that the checker uses, and the theorem holds for every other list.
+- It takes a struct apart that was built before, or it matches on or negates a variant that a name describes
+  (`Improve/Shapes.lean`). The match has one way out then, and the other ways are not compared.
 
 The builder first compares equal matches with each other. If that fails it tries again and lets
 each program pass its known matches alone. Classes with the same name count as one class, so it does
 not matter which of them a node uses (`Node.fits`).
+[Chapter 29](29-same-behaviour.md) uses the same graph to compare behaviour without gas.
 
 A line is a short straight piece of each program (`Improve/Line.lean`). The checker runs both on
 symbols and requires equal values and equal conditions: if one can finish, so can the other. It
@@ -164,6 +169,23 @@ for later computations with equal operands in the same function
 drops the second computation because its value already has that name. The name survives joins and the
 end of its operands as long as some value still stands for each part. Requests keep their order,
 number and operands, since the graph pairs each one.
+
+### Constants and repeated operations
+
+`known` replaces an operation on constants by its outcome, and `again` one that has already run on the
+same operands. Both are steps of one program alone. Here an operation may have several branches: the
+new program goes on at the branch that the operands fix. For constants, `Decl.folded` computes the
+branch and the results in the checker, and `Names.constants` also names constant members of structs.
+For a repeat, `Decl.again` finds them among the names, which also hold the branch that the first run
+took. That works for operations with a meaning, except claims
+of the prover, and for those in the list `functions` of `Improve/Read.lean`, whose results depend on
+their operands alone.
+
+### Rules of a user
+
+`hc optimize --contract --pattern FILE` takes rules as text ([guide](../optimization-lab.md)). They have no
+certificate of their own. The checker accepts a use if one of the steps above covers it. For a rule
+that follows from an equation, `hc rule --lean spec` writes the equation and proves it.
 
 ### Copies of the code after a join
 
@@ -227,10 +249,11 @@ they differ, or can differ, unless something about the run is assumed.
 | | Raw Sierra | Values | |
 | --- | --- | --- | --- |
 | Statements, jumps, calls | `Matching.listing` | `Matching.listing` | same |
-| Operation that the comparison does not interpret: arrays, boxes, dictionaries, other integers | its relation | any relation | same: the statement takes the raw relation in the memory of the run (`Join.others`) |
+| Operation that the comparison does not interpret: most operations on arrays, boxes and dictionaries, other integers | its relation | any relation | same: the statement takes the raw relation in the memory of the run (`Join.others`) |
 | Moves, copies, constants, structs | cells stay | contents stay | lemma |
 | Enums | a selector and padding; above two variants the selector is a jump offset | the index of the variant | lemma: `ok` checks that the selectors can be told apart |
 | Sums, differences, divisions, comparisons | relation on field elements | function on numbers | lemma; the raw precondition gives the bounds |
+| Functions of the operands (`functions` in `Improve/Read.lean`): casts, tests, truth values, wide products, `array_len`, `array_get` | relation on cells | the branch and results that the implementation gives (`Join.outcome`) | lemma; the pointers of an array are part of its contents |
 | `u256_safe_divmod` | quotient and remainder, with an unchecked product | the same, as a claim | lemma |
 | `u128_guarantee_mul` | any two cells and a guarantee of four | any two numbers and a claim | lemma |
 | `u128_mul_guarantee_verify` | the product is right | the claim is true | lemma |
@@ -377,7 +400,7 @@ invocation off the certified references, and lets the machine of the comparison 
 programs that `ok` accepts agree at each of 137,244 invocations, with 3,895 withdrawals; the other five read
 the gas counter or use the cheatcode. Each interpreted operation occurs in some run. The test also changes a
 result, a price, an operation, a type, a row, the number of counters, the table of prices or the amount of the
-refunds, and notices 683 such changes. It lets one pass that has no effect on its run. For the 27 system
+refunds, and notices 776 such changes. It lets one pass that has no effect on its run. For the 27 system
 calls it writes records of its own, with both outcomes. The first version of the statement also required that
 appends have no offset (`fixedAppends`). Two example contracts fail this, and memory that is indexed by field
 elements makes it unnecessary.

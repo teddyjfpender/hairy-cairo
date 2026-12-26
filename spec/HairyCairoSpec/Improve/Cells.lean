@@ -219,6 +219,7 @@ def _root_.HairyCairoSpec.Improve.Val.numbers : Val → List Nat
   | .nil | .token => []
   | .cons x xs => x.numbers ++ xs.numbers
   | .variant i x => i :: x.numbers
+  | .junk _ x => x.numbers
   | .due a b hi lo => [a, b, hi, lo]
 
 /-- The cells from `a` to `b`. A cell without a value counts as zero. -/

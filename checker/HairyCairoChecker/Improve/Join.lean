@@ -130,24 +130,79 @@ def Allows (F : AirFns) (R : RunContext) (lib : Nat) (vs : List Val) (b : Nat) (
     (sem R).pre ins ∧ (sem R).rel b ins res ∧ AllFit ss ins ∧ AllFit ts res ∧
     V1.Provenance.Post op F R.heap b ins res ∧ readings ss ins = vs ∧ readings ts res = outs
 
-/-- Functions of their operands, without the cursors. -/
-def apply (F : AirFns) (lib : Nat) (vs : List Val) : Option (List Val) := do
-  let d ← J.code.libfuncs.lookup lib
+/-- The branch and the results that an implementation gives for these operands, without the cursors, where
+they depend on the operands alone. It is the raw relation, read as contents (`Join.agrees_function`). -/
+def outcome (F : AirFns) (i : Impl) (vs : List Val) : Option (Nat × List Val) :=
+  let f (a : Nat) : Felt := Felt.ofNat' a
   let words (xs : Value) : List Val := xs.map (.word ·.val)
-  match d.generic, vs with
-  | "pedersen", [.word a, .word b] => return words (F.pedersen [Felt.ofNat' a, Felt.ofNat' b])
-  | "hades_permutation", [.word a, .word b, .word c] =>
-    return words (F.poseidon [Felt.ofNat' a, Felt.ofNat' b, Felt.ofNat' c])
-  | "storage_base_address_from_felt252", [.word a] =>
-    return words [Felt.ofNat' (a % HairyCairoSpec.Sierra.storageBound)]
-  | "storage_base_address_const", [] | "contract_address_const", [] | "class_hash_const", [] =>
-    let [v] ← d.args.mapM valueArg | none
-    return words [Felt.ofInt v]
-  | "storage_address_from_base_and_offset", [.word a, .word b] =>
-    return words [Felt.ofNat' a + Felt.ofNat' b]
-  | "felt252_sub", [.word a, .word b] => return words [Felt.ofNat' a - Felt.ofNat' b]
-  | "bool_to_felt252", [.variant i .nil] => return [.word i]
-  | _, _ => none
+  -- The value itself on branch 0, or nothing on branch 1.
+  let cast (a : Nat) (ok : Bool) : Nat × List Val := if ok then (0, [.word a]) else (1, [])
+  match i with
+  | .builtin .pedersen => match vs with
+    | [.word a, .word b] => some (0, words (F.pedersen [f a, f b]))
+    | _ => none
+  | .builtin .poseidon => match vs with
+    | [.word a, .word b, .word c] => some (0, words (F.poseidon [f a, f b, f c]))
+    | _ => none
+  | .storageBase => match vs with
+    | [.word a] => some (0, words [f (a % HairyCairoSpec.Sierra.storageBound)])
+    | _ => none
+  | .const c => match vs with
+    | [] => some (0, words [Felt.ofInt c])
+    | _ => none
+  | .feltBinOp op => match vs with
+    | [.word a, .word b] => some (0, words [op.fn (f a) (f b)])
+    | _ => none
+  | .passthrough => match vs with
+    | [.variant i .nil] => some (0, [.word i])
+    | _ => none
+  | .feltIsZero => match vs with
+    | [.word a] => some (if a = 0 then (0, []) else (1, [.word a]))
+    | _ => none
+  | .boolBinary op => match vs with
+    | [.variant i .nil, .variant j .nil] => some (0, [.variant (op.fn (i == 1) (j == 1)).toNat .nil])
+    | _ => none
+  | .eq => match vs with
+    | [.word a, .word b] => some (if a = b then 1 else 0, [])
+    | _ => none
+  | .wideMul _ => match vs with
+    | [.word a, .word b] => some (0, [.word (a * b)])
+    | _ => none
+  | .narrowInterval shift len => match vs with
+    | [.word a] => some (cast a ((f a + Felt.ofInt shift).val < len))
+    | _ => none
+  | .wideInterval len => match vs with
+    | [.word a] => some (cast a ((f a + Felt.ofInt (0 : Nat)).val < len))
+    | _ => none
+  | .fieldDowncast lo hi => match vs with
+    | [.word a] => some (cast a ((f a + Felt.ofInt (-lo)).val < (hi - lo).toNat))
+    | _ => none
+  | .downcast _ limit | .positiveCast _ _ limit => match vs with
+    | [.word a] => some (cast a (a < limit))
+    | _ => none
+  | .downcastNonnegative _ => match vs with
+    | [.word a] => some (cast a (0 ≤ HairyCairoSpec.Sierra.asInt (f a)))
+    | _ => none
+  | .downcastBoth lo hi => match vs with
+    | [.word a] => some (cast a (lo ≤ HairyCairoSpec.Sierra.asInt (f a) ∧ HairyCairoSpec.Sierra.asInt (f a) < hi))
+    | _ => none
+  | .constrainInt bound => match vs with
+    | [.word a] => some (if HairyCairoSpec.Sierra.asInt (f a) < bound then 0 else 1, [.word a])
+    | _ => none
+  | .arrayLen n => match vs with
+    | [.cons (.word a) (.cons (.word b) .nil)] =>
+      if n = 1 then some (0, words [f b - f a]) else (Felt.div? (f b - f a) (f n)).map fun q => (0, words [q])
+    | _ => none
+  | .arrayGet n => match vs with
+    | [.cons (.word a) (.cons (.word b) .nil), .word i] =>
+      some (if (f b - f a - (f i * f n + 1)).val < 2 ^ 128 then (0, [Shape.kept [f a + f i * f n]]) else (1, []))
+    | _ => none
+  | _ => none
+
+/-- Functions of their operands, without the cursors. The implementation of such a libfunc does not
+depend on the statement, which `Join.joinable` checks. -/
+def apply (F : AirFns) (lib : Nat) (vs : List Val) : Option (Nat × List Val) := do
+  outcome F (← J.impl lib 0) vs
 
 /-- The system call of a libfunc. Its record does not depend on the statement. -/
 def call (lib : Nat) : Option SystemCall := do
@@ -294,7 +349,7 @@ structure Honest (R : RunContext) (F : AirFns) (refund : Nat → List Val → Na
     gasIn ts x.2.2.2 = gasIn ss x.2.2.1 + refund lib (readings ss x.2.2.1)
   /-- The records of the system calls hold the replies of the host `e`, in the order of the
   run (`starknet_os.syscall_io`, `starknet_os.syscall_gas`). -/
-  host : Follows e [] (asks (J.marks R.heap L))
+  host : EndToEnd.Follows e [] (asks (J.marks R.heap L))
 
 /-! ## The check of the declarations -/
 
@@ -392,6 +447,14 @@ def agrees (site : Nat) (i : Impl) (ss : List Shape) (tss : List (List Shape)) :
     | .sub limit, [.blank 1, a, b], [[.blank 1, c], [.blank 1, d]] =>
       limit == 2 ^ 128 && [a, b, c, d].all number
     | _, _, _ => false
+  | .addWord w => match i, ss, tss with
+    | .smallAdd limit, [.blank 1, a, b], [[.blank 1, c], [.blank 1, d]] =>
+      limit == 2 ^ w && [a, b, c, d].all number
+    | _, _, _ => false
+  | .subWord w => match i, ss, tss with
+    | .sub limit, [.blank 1, a, b], [[.blank 1, c], [.blank 1, d]] =>
+      limit == 2 ^ w && [a, b, c, d].all number
+    | _, _, _ => false
   | .isZero => match i, ss, tss with
     | .feltIsZero, [a], [[], [b]] => small a && number b
     | _, _, _ => false
@@ -434,19 +497,52 @@ def agrees (site : Nat) (i : Impl) (ss : List Shape) (tss : List (List Shape)) :
     | _, _, _ => false
 
 /-- The same for a function of its operands (`Join.apply`). -/
-def computes (d : V1.Decl) (i : Impl) (ss : List Shape) (tss : List (List Shape)) : Bool :=
-  match d.generic, i, ss, tss with
-  | "pedersen", .builtin .pedersen, [.blank 1, a, b], [[.blank 1, c]] => [a, b, c].all number
-  | "hades_permutation", .builtin .poseidon, [.blank 1, a, b, c], [[.blank 1, x, y, z]] =>
-    [a, b, c, x, y, z].all number
-  | "storage_base_address_from_felt252", .storageBase, [.blank 1, a], [[.blank 1, b]] =>
-    [a, b].all number
-  | "storage_base_address_const", .const c, [], [[a]] | "contract_address_const", .const c, [], [[a]]
-  | "class_hash_const", .const c, [], [[a]] => number a && d.args.mapM valueArg == some [c]
-  | "storage_address_from_base_and_offset", .feltBinOp .add, [a, b], [[c]]
-  | "felt252_sub", .feltBinOp .sub, [a, b], [[c]] => [a, b, c].all number
-  | "bool_to_felt252", .passthrough, [.enum [.struct [], .struct []]], [[a]] => number a
-  | _, _, _, _ => false
+def computes (i : Impl) (ss : List Shape) (tss : List (List Shape)) : Bool :=
+  match i with
+  | .builtin .pedersen => match ss, tss with
+    | [.blank 1, a, b], [[.blank 1, c]] => [a, b, c].all number
+    | _, _ => false
+  | .builtin .poseidon => match ss, tss with
+    | [.blank 1, a, b, c], [[.blank 1, x, y, z]] => [a, b, c, x, y, z].all number
+    | _, _ => false
+  | .storageBase => match ss, tss with
+    | [.blank 1, a], [[.blank 1, b]] => [a, b].all number
+    | _, _ => false
+  | .const _ => match ss, tss with
+    | [], [[a]] => number a
+    | _, _ => false
+  | .feltBinOp _ | .wideMul _ => match ss, tss with
+    | [a, b], [[c]] => [a, b, c].all number
+    | _, _ => false
+  | .passthrough => match ss, tss with
+    | [.enum [.struct [], .struct []]], [[a]] => number a
+    | _, _ => false
+  | .feltIsZero => match ss, tss with
+    | [a], [[], [b]] => [a, b].all number
+    | _, _ => false
+  | .boolBinary _ => match ss, tss with
+    | [.enum [.struct [], .struct []], .enum [.struct [], .struct []]], [[.enum [.struct [], .struct []]]] => true
+    | _, _ => false
+  | .eq => match ss, tss with
+    | [a, b], [[], []] => [a, b].all number
+    | _, _ => false
+  | .narrowInterval _ _ | .wideInterval _ | .downcast _ _ | .positiveCast _ _ _ | .downcastNonnegative _
+  | .downcastBoth _ _ => match ss, tss with
+    | [.blank 1, a], [[.blank 1, b], [.blank 1]] => [a, b].all number
+    | _, _ => false
+  | .fieldDowncast lo hi => match ss, tss with
+    | [.blank 1, a], [[.blank 1, b], [.blank 1]] => hi - lo ≤ PRIME && [a, b].all number
+    | _, _ => false
+  | .constrainInt _ => match ss, tss with
+    | [.blank 1, a], [[.blank 1, b], [.blank 1, c]] => [a, b, c].all number
+    | _, _ => false
+  | .arrayLen n => match ss, tss with
+    | [.array _], [[a]] => number a && (Felt.inverse? (Felt.ofNat' n)).isSome
+    | _, _ => false
+  | .arrayGet _ => match ss, tss with
+    | [.blank 1, .array _, a], [[.blank 1, .box _], [.blank 1]] => number a
+    | _, _ => false
+  | _ => false
 
 /-- The operation `d` of the comparison is the implementation `i` read as contents, on operands `ss` and
 results `tss`. -/
@@ -454,7 +550,9 @@ def joinable (lib site : Nat) (d : Decl) (i : Impl) (ss : List Shape) (tss : Lis
   match d with
   | .known op => J.agrees site i ss tss op
   | .function n =>
-    (J.code.libfuncs.lookup lib).any (computes · i ss tss) && n == (ss.filter (· == .blank 1)).length
+    J.impl lib 0 == some i && computes i ss tss && n == (ss.filter (· == .blank 1)).length
+  -- The reader never gives a function without its declared results.
+  | .total _ _ => false
   | .squash => i == .dictSquash && match ss, tss with
     | [a, .gas, b, c], [[x, .gas, y, z]] => Shape.closedAll [a, b, c, x, y, z]
     | _, _ => false

@@ -31,6 +31,7 @@ def plain : Shape → Bool
 @[simp] private theorem plain_word (l : Option Nat) : plain (.word l) = true := rfl
 @[simp] private theorem plain_due : plain .due = true := rfl
 @[simp] private theorem plain_blank (n : Nat) : plain (.blank n) = true := rfl
+@[simp] private theorem plain_box (n : Nat) : plain (.box n) = true := rfl
 @[simp] private theorem plain_struct (xs : List Shape) : plain (.struct xs) = true := rfl
 @[simp] private theorem plain_enum (xs : List Shape) : plain (.enum xs) = true := rfl
 
@@ -522,18 +523,17 @@ theorem no_split {site : Nat} {ss : List Shape} {tss : List (List Shape)} {op : 
   cases op <;> unfold Join.agrees at h <;> dsimp only at h <;>
     first | exact Bool.false_ne_true h | (split at h <;> first | exact Bool.false_ne_true h | (simp at h; done) | contradiction)
 
-theorem no_split' {d : V1.Decl} {ss : List Shape} {tss : List (List Shape)} {i : Impl}
-    (h : Join.computes d i ss tss = true) : i ≠ .wordWitness := by
+theorem no_split' {ss : List Shape} {tss : List (List Shape)} {i : Impl}
+    (h : Join.computes i ss tss = true) : i ≠ .wordWitness := by
   rintro rfl
-  unfold Join.computes at h
-  split at h <;> first | exact Bool.false_ne_true h | contradiction
+  exact Bool.false_ne_true h
 
-theorem function_plain {d : V1.Decl} {ss : List Shape} {tss : List (List Shape)} {i : Impl}
-    (h : Join.computes d i ss tss = true) : ∀ ts ∈ tss, ts.all plain = true := by
+theorem function_plain {ss : List Shape} {tss : List (List Shape)} {i : Impl}
+    (h : Join.computes i ss tss = true) : ∀ ts ∈ tss, ts.all plain = true := by
   unfold Join.computes at h
-  split at h <;> first
+  split at h <;> (try split at h) <;> first
     | exact (Bool.false_ne_true h).elim
-    | (simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true, beq_iff_eq] at h
+    | (simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
        simp [h, number_plain])
     | simp [h, number_plain]
 
@@ -610,14 +610,14 @@ private theorem does_function {n : Nat} (named : J.libAt i = some lib) (decl : J
     (join : J.joinable lib i (.function n) k ss tss = true) (at_ : tss[b]? = some ts)
     (rel : (strictSem k R).rel b ins outs) (fit : AllFit ss ins) (post : V1.Provenance.Post k F R.heap b ins outs) :
     J.Does R F refund e lib (i, b, ins, outs) ss ts w := by
-  simp only [Join.joinable, Bool.and_eq_true, beq_iff_eq, Option.any_eq_true] at join
-  obtain ⟨⟨d, look, computes⟩, rfl⟩ := join
+  simp only [Join.joinable, Bool.and_eq_true, beq_iff_eq] at join
+  obtain ⟨⟨same, computes⟩, rfl⟩ := join
   have quiet : J.shown R.heap (i, b, ins, outs) = [] := by simp [Join.shown, named, decl]
   have p := function_plain computes ts (List.mem_of_getElem? at_)
   refine ⟨_, w, by simp only [model, decl]; rfl, ?_, by simp [quiet, asks], plain_carries p,
     fun mem => (plain_no_gas p mem).elim, .inl rfl⟩
   rw [quiet]
-  exact .pure (J.agrees_function look computes at_ rel fit post)
+  exact .pure (J.agrees_function same computes at_ rel fit post)
 
 private theorem does_other (named : J.libAt i = some lib) (decl : J.pair.decl lib = some .other)
     (join : J.joinable lib i .other k ss tss = true) (at_ : tss[b]? = some ts) (raw : J.raw lib i = some sem)
@@ -681,7 +681,7 @@ private theorem does_syscall {ws : List Nat} (named : J.libAt i = some lib) (dec
     (takes : J.takes lib = some ss) (gives : J.gives lib b = some ts)
     (rel : (strictSem k R).rel b ins outs) (fit : AllFit ss ins) (fits : AllFit ts outs)
     (carry : Carries R w.gas ss ins) (field : FieldMemory R.heap)
-    (host : Follows e w.history (asks (J.shown R.heap (i, b, ins, outs)))) :
+    (host : EndToEnd.Follows e w.history (asks (J.shown R.heap (i, b, ins, outs)))) :
     J.Does R F refund e lib (i, b, ins, outs) ss ts w := by
   simp only [Join.joinable] at join
   split at join
@@ -722,7 +722,7 @@ private theorem does_syscall {ws : List Nat} (named : J.libAt i = some lib) (dec
         have b : (Shape.system == Shape.gas) = false := by show Shape.beq _ _ = false; simp [Shape.beq]
         simp [a, b, none])
     rw [seen] at host
-    simp only [asks, Follows, and_true] at host
+    simp only [asks, EndToEnd.Follows, and_true] at host
     have len : (readings us r.data).length = us.length := by
       have := fits.1
       simp only [SystemCall.results, List.length_cons] at this
@@ -756,7 +756,7 @@ private theorem operation {F : Trust.AirFns} {refund : Nat → List Val → Nat}
     (field : FieldMemory R.heap) (costs : Trust.BuiltinCosts R)
     (post : ∀ k, J.impl lib i = some k → V1.Provenance.Post k F R.heap b ins outs)
     (refunds : J.pair.decl lib = some .squash → gasIn ts outs = gasIn ss ins + refund lib (readings ss ins))
-    (host : Follows e w.history (asks (J.shown R.heap (i, b, ins, outs)))) :
+    (host : EndToEnd.Follows e w.history (asks (J.shown R.heap (i, b, ins, outs)))) :
     J.Does R F refund e lib (i, b, ins, outs) ss ts w := by
   obtain ⟨d, k, ss', g, tss, decl, impl, takes', sig, all, join⟩ := refusal_none ok
   cases takes.symm.trans takes'
@@ -768,10 +768,11 @@ private theorem operation {F : Trust.AirFns} {refund : Nat → List Val → Nat}
     exact does_known named decl join at_ (strict.1.mp pre) (strict.2 rel) fit fits carry costs post
   | function n =>
     have nw : k ≠ .wordWitness := by
-      simp only [Join.joinable, Bool.and_eq_true, Option.any_eq_true] at join
-      obtain ⟨⟨_, _, computes⟩, _⟩ := join
+      simp only [Join.joinable, Bool.and_eq_true] at join
+      obtain ⟨⟨_, computes⟩, _⟩ := join
       exact no_split' computes
     exact does_function named decl join at_ ((raw_strict raw impl nw).2 rel) fit post
+  | total => exact (Bool.false_ne_true join).elim
   | squash => exact does_squash named decl join at_ raw impl takes gives pre rel fit fits carry post (refunds decl)
   | other => exact does_other named decl join at_ raw impl takes gives pre rel fit fits post
   | syscall ws =>
@@ -858,7 +859,7 @@ private theorem asks_append : ∀ (a b : List Mark), asks (a ++ b) = asks a ++ a
   | .short :: a, b => by simp [asks, asks_append a b]
 
 private theorem follows_append {Q A : Type} {e : EndToEnd.Env Q A} : ∀ {a b h : Trace Q A},
-    Follows e h (a ++ b) → Follows e h a ∧ Follows e (h ++ a) b
+    EndToEnd.Follows e h (a ++ b) → EndToEnd.Follows e h a ∧ EndToEnd.Follows e (h ++ a) b
   | [], _, _, f => ⟨trivial, by simpa using f⟩
   | x :: a, b, h, f => by
     obtain ⟨one, rest⟩ := (show _ ∧ _ from f)
@@ -987,7 +988,7 @@ private theorem lifted {T : Array (Option Join.Typing)} (ok : Checked J T) (fiel
     ∀ {fn : Nat} {live : Refine.Env Nat} {f : V1.SFunc} {E : Refine.Env Val} {stack : List (Improve.Frame Val)}
       {w : Wallet}, T[i]? = some (some (fn, live)) → J.code.funcs[fn]? = some f →
       J.counters (List.map (·.2) live) ≤ 1 → J.Holds R w.gas live V E → Clean J R F refund L →
-      Follows e w.history (asks (J.marks R.heap L)) → Runs J R F refund e decode f live i vs L E stack w := by
+      EndToEnd.Follows e w.history (asks (J.marks R.heap L)) → Runs J R F refund e decode f live i vs L E stack w := by
   induction run with
   | @ret i V args vs stmt get =>
     intro fn live f E stack w at_ fun_ one holds clean host

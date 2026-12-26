@@ -281,10 +281,11 @@ theorem gas_step {d : Decl} {args : List Nat} {brs : List (Nat × List Nat)} {t 
         | 0, _, v => cases v; exact ⟨c, rfl, rfl⟩
   | function n =>
     have le := same covers
-    simp only [Join.joinable, Bool.and_eq_true, beq_iff_eq, Option.any_eq_true] at join
-    obtain ⟨⟨d, look, computes⟩, rfl⟩ := join
+    simp only [Join.joinable, Bool.and_eq_true, beq_iff_eq] at join
+    obtain ⟨⟨_, computes⟩, rfl⟩ := join
     have p := function_plain computes ts (List.mem_of_getElem? at_)
     exact ⟨g, fun h _ => none p h, fun h => (plain_no_gas p h).elim, by omega, fun _ => le⟩
+  | total => exact (Bool.false_ne_true join).elim
   | squash => cases covers
   | other =>
     have le := same covers

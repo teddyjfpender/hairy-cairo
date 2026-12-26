@@ -15,7 +15,7 @@ The relation is described in J. Avigad, L. Goldberg, D. Levit, Y. Seginer and A.
 
 ## Used but not included
 
-These are fetched when you build or test, and are not copied here.
+These are fetched when you build or test, and are not copied in this repository.
 
 | Project | Used for | Licence |
 | --- | --- | --- |
@@ -24,3 +24,25 @@ These are fetched when you build or test, and are not copied here.
 
 Rust and Haskell packages keep the licences stated in their own packages. The exact versions are in
 the lock files.
+
+## Included in the download
+
+The archive of `make dist` has programs that contain parts of other projects, and a copy of the Cairo core library.
+Its directory `LICENSES/` has these texts. Those marked with * are written by `make dist` and are not in the repository.
+
+| Part | Where it is | Licence | Text |
+| --- | --- | --- | --- |
+| Cairo core library 2.22.0, unchanged, from [starkware-libs/cairo](https://github.com/starkware-libs/cairo) | `lib/` | Apache License 2.0 | `LICENSES/cairo-corelib.txt`* |
+| Rust crates, among them the Cairo compiler and cairo-vm. The file lists each one with the address of its source code. | `hc`, `hc-oracle`, `o2-run` | Mostly MIT or Apache License 2.0. A few have the Mozilla Public License 2.0 or another one. | `LICENSES/rust-crates.txt`*, `LICENSES/MPL-2.0.txt`, `LICENSES/starknet-types-core.txt` |
+| Rust standard library | the same programs | MIT or Apache License 2.0, and those of its parts | `LICENSES/rust-library.html`* |
+| Haskell packages. The file lists each one with the address of its source code. | `hc-hs`, `hc-opt` | BSD and MIT licences | `LICENSES/haskell-packages.txt`* |
+| Runtime and libraries of GHC 9.6.6 | the same programs | BSD licences | `LICENSES/ghc-9.6.6.txt` |
+| Lean 4.37.1 runtime and library | `hc-check` | Apache License 2.0 | `LICENSES/lean-release.txt`*, `LICENSES/Apache-2.0.txt` |
+| mimalloc and libuv, as a part of the Lean runtime | `hc-check` | MIT, and other permissive licences for parts of libuv | `LICENSES/lean-4.37.1.txt` |
+| [CaDiCaL](https://github.com/arminbiere/cadical), as a part of the Lean library | `hc-check` | MIT | `LICENSES/lean-release.txt`* |
+| [GNU MP](https://gmplib.org), version 6.2.1 with GHC and 6.3.0 with Lean | `hc-hs`, `hc-opt`, `hc-check` | GNU Lesser General Public License 3 or later, or GNU General Public License 2 or later | `LICENSES/LGPL-3.0.txt`, `LICENSES/GPL-3.0.txt` |
+
+GNU MP is linked statically. The source code of the programs is in this repository, at the commit in `manifest.json`.
+[The installation page](docs/guide/install.md) says how to build them, also with toolchains that have another version of
+GNU MP.
+The source code of GNU MP is at [gmplib.org](https://gmplib.org/download/gmp/).

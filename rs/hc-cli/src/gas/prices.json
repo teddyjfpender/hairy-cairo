@@ -1,0 +1,616 @@
+{
+ "format": "hc-gas-prices/v1",
+ "tables": [
+  {
+   "starknet": "0.14.0",
+   "source": "crates.io blockifier 0.15.0-rc.4, resources/blockifier_versioned_constants_0_14_0.json",
+   "sha256": "2956a98ebdb1da2f4646ad80c751935d9da9950adf1512dca19e221667e0e3c0",
+   "max_class_felts": 81920,
+   "event_data_felt": 5120,
+   "event_key_felt": 10240,
+   "new_slot": 0,
+   "builtins": {
+    "pedersen": 4050,
+    "poseidon": 491,
+    "bitwise": 583,
+    "ec_op": 4085,
+    "add_mod": 230,
+    "mul_mod": 604
+   },
+   "syscalls": {
+    "CallContract": [
+     91560,
+     0
+    ],
+    "Deploy": [
+     147120,
+     4850
+    ],
+    "EmitEvent": [
+     10000,
+     0
+    ],
+    "GetBlockHash": [
+     10840,
+     0
+    ],
+    "GetClassHashAt": [
+     10000,
+     0
+    ],
+    "GetExecutionInfo": [
+     12640,
+     0
+    ],
+    "Keccak": [
+     10000,
+     0
+    ],
+    "KeccakRound": [
+     171707,
+     0
+    ],
+    "LibraryCall": [
+     89160,
+     0
+    ],
+    "MetaTxV0": [
+     167950,
+     4850
+    ],
+    "ReplaceClass": [
+     10670,
+     0
+    ],
+    "Secp256k1Add": [
+     43230,
+     0
+    ],
+    "Secp256k1GetPointFromX": [
+     41800,
+     0
+    ],
+    "Secp256k1GetXy": [
+     21670,
+     0
+    ],
+    "Secp256k1Mul": [
+     8143850,
+     0
+    ],
+    "Secp256k1New": [
+     48750,
+     0
+    ],
+    "Secp256r1Add": [
+     63490,
+     0
+    ],
+    "Secp256r1GetPointFromX": [
+     54680,
+     0
+    ],
+    "Secp256r1GetXy": [
+     21870,
+     0
+    ],
+    "Secp256r1Mul": [
+     13511870,
+     0
+    ],
+    "Secp256r1New": [
+     61630,
+     0
+    ],
+    "SendMessageToL1": [
+     14470,
+     0
+    ],
+    "Sha256ProcessBlock": [
+     841295,
+     0
+    ],
+    "StorageRead": [
+     10000,
+     0
+    ],
+    "StorageWrite": [
+     10000,
+     0
+    ]
+   }
+  },
+  {
+   "starknet": "0.14.2",
+   "source": "crates.io blockifier 0.18.0-rc.1, resources/blockifier_versioned_constants_0_14_2.json",
+   "sha256": "ef991508c8b83a81d3f8742bb984b27f7911c6d199f6d331a4a8926262203386",
+   "max_class_felts": 81920,
+   "event_data_felt": 5120,
+   "event_key_felt": 10240,
+   "new_slot": 402000,
+   "builtins": {
+    "pedersen": 4050,
+    "poseidon": 491,
+    "bitwise": 583,
+    "ec_op": 4085,
+    "add_mod": 230,
+    "mul_mod": 604,
+    "blake": 3334
+   },
+   "syscalls": {
+    "CallContract": [
+     91560,
+     0
+    ],
+    "Deploy": [
+     147120,
+     4850
+    ],
+    "EmitEvent": [
+     10000,
+     0
+    ],
+    "GetBlockHash": [
+     10840,
+     0
+    ],
+    "GetClassHashAt": [
+     10000,
+     0
+    ],
+    "GetExecutionInfo": [
+     12640,
+     0
+    ],
+    "Keccak": [
+     10000,
+     0
+    ],
+    "KeccakRound": [
+     171707,
+     0
+    ],
+    "LibraryCall": [
+     89160,
+     0
+    ],
+    "MetaTxV0": [
+     167950,
+     4850
+    ],
+    "ReplaceClass": [
+     10670,
+     0
+    ],
+    "Secp256k1Add": [
+     43230,
+     0
+    ],
+    "Secp256k1GetPointFromX": [
+     41800,
+     0
+    ],
+    "Secp256k1GetXy": [
+     21670,
+     0
+    ],
+    "Secp256k1Mul": [
+     8143850,
+     0
+    ],
+    "Secp256k1New": [
+     48750,
+     0
+    ],
+    "Secp256r1Add": [
+     63490,
+     0
+    ],
+    "Secp256r1GetPointFromX": [
+     54680,
+     0
+    ],
+    "Secp256r1GetXy": [
+     21870,
+     0
+    ],
+    "Secp256r1Mul": [
+     13511870,
+     0
+    ],
+    "Secp256r1New": [
+     61630,
+     0
+    ],
+    "SendMessageToL1": [
+     14470,
+     0
+    ],
+    "Sha256ProcessBlock": [
+     841295,
+     0
+    ],
+    "StorageRead": [
+     18070,
+     0
+    ],
+    "StorageWrite": [
+     44970,
+     0
+    ]
+   }
+  },
+  {
+   "starknet": "0.14.3",
+   "source": "crates.io blockifier 0.19.0-rc.2, resources/blockifier_versioned_constants_0_14_3.json",
+   "sha256": "43a20fd892c88740c3e2c0761622e554da18bace7e0e8e15e4ff43a104a4e895",
+   "max_class_felts": 81920,
+   "event_data_felt": 5120,
+   "event_key_felt": 10240,
+   "new_slot": 402000,
+   "builtins": {
+    "pedersen": 4050,
+    "poseidon": 491,
+    "bitwise": 583,
+    "ec_op": 4085,
+    "add_mod": 230,
+    "mul_mod": 604,
+    "blake": 3334
+   },
+   "syscalls": {
+    "CallContract": [
+     91560,
+     0
+    ],
+    "Deploy": [
+     147120,
+     4850
+    ],
+    "EmitEvent": [
+     10000,
+     0
+    ],
+    "GetBlockHash": [
+     10840,
+     0
+    ],
+    "GetClassHashAt": [
+     10000,
+     0
+    ],
+    "GetExecutionInfo": [
+     12640,
+     0
+    ],
+    "Keccak": [
+     10000,
+     0
+    ],
+    "KeccakRound": [
+     171707,
+     0
+    ],
+    "LibraryCall": [
+     89160,
+     0
+    ],
+    "MetaTxV0": [
+     167950,
+     4850
+    ],
+    "ReplaceClass": [
+     10670,
+     0
+    ],
+    "Secp256k1Add": [
+     43230,
+     0
+    ],
+    "Secp256k1GetPointFromX": [
+     41800,
+     0
+    ],
+    "Secp256k1GetXy": [
+     21670,
+     0
+    ],
+    "Secp256k1Mul": [
+     8143850,
+     0
+    ],
+    "Secp256k1New": [
+     48750,
+     0
+    ],
+    "Secp256r1Add": [
+     63490,
+     0
+    ],
+    "Secp256r1GetPointFromX": [
+     54680,
+     0
+    ],
+    "Secp256r1GetXy": [
+     21870,
+     0
+    ],
+    "Secp256r1Mul": [
+     13511870,
+     0
+    ],
+    "Secp256r1New": [
+     61630,
+     0
+    ],
+    "SendMessageToL1": [
+     14470,
+     0
+    ],
+    "Sha256ProcessBlock": [
+     841295,
+     0
+    ],
+    "Sha512ProcessBlock": [
+     2413810,
+     0
+    ],
+    "StorageRead": [
+     24070,
+     0
+    ],
+    "StorageWrite": [
+     59970,
+     0
+    ]
+   }
+  },
+  {
+   "starknet": "0.14.4",
+   "source": "crates.io blockifier 0.21.0-rc.1, resources/blockifier_versioned_constants_0_14_4.json",
+   "sha256": "667326aa18078a851ba874e8316c9375a23efab5c0a8f7eceb530617ca046038",
+   "max_class_felts": 81920,
+   "event_data_felt": 5120,
+   "event_key_felt": 10240,
+   "new_slot": 402000,
+   "builtins": {
+    "pedersen": 4050,
+    "poseidon": 491,
+    "bitwise": 583,
+    "ec_op": 4085,
+    "add_mod": 230,
+    "mul_mod": 604,
+    "blake": 3334
+   },
+   "syscalls": {
+    "CallContract": [
+     91360,
+     0
+    ],
+    "Deploy": [
+     147120,
+     4850
+    ],
+    "EmitEvent": [
+     10000,
+     0
+    ],
+    "GetBlockHash": [
+     10810,
+     0
+    ],
+    "GetClassHashAt": [
+     10000,
+     0
+    ],
+    "GetExecutionInfo": [
+     11240,
+     0
+    ],
+    "Keccak": [
+     10000,
+     0
+    ],
+    "KeccakRound": [
+     165137,
+     0
+    ],
+    "LibraryCall": [
+     88660,
+     0
+    ],
+    "MetaTxV0": [
+     168550,
+     4850
+    ],
+    "ReplaceClass": [
+     10000,
+     0
+    ],
+    "Secp256k1Add": [
+     42030,
+     0
+    ],
+    "Secp256k1GetPointFromX": [
+     40500,
+     0
+    ],
+    "Secp256k1GetXy": [
+     20470,
+     0
+    ],
+    "Secp256k1Mul": [
+     8142650,
+     0
+    ],
+    "Secp256k1New": [
+     46950,
+     0
+    ],
+    "Secp256r1Add": [
+     62490,
+     0
+    ],
+    "Secp256r1GetPointFromX": [
+     53380,
+     0
+    ],
+    "Secp256r1GetXy": [
+     20670,
+     0
+    ],
+    "Secp256r1Mul": [
+     13510870,
+     0
+    ],
+    "Secp256r1New": [
+     59830,
+     0
+    ],
+    "SendMessageToL1": [
+     12770,
+     600
+    ],
+    "Sha256ProcessBlock": [
+     839995,
+     0
+    ],
+    "Sha512ProcessBlock": [
+     2413810,
+     0
+    ],
+    "StorageRead": [
+     24070,
+     0
+    ],
+    "StorageWrite": [
+     59970,
+     0
+    ]
+   }
+  },
+  {
+   "starknet": "0.14.5",
+   "source": "crates.io blockifier 0.21.0-rc.1, resources/blockifier_versioned_constants_0_14_5.json",
+   "sha256": "fdec494fd9f2e35d426e251171350411a2bbcf419fb713caf6dab96df581d333",
+   "max_class_felts": 81920,
+   "event_data_felt": 5120,
+   "event_key_felt": 10240,
+   "new_slot": 402000,
+   "builtins": {
+    "pedersen": 4050,
+    "poseidon": 491,
+    "bitwise": 583,
+    "ec_op": 4085,
+    "add_mod": 230,
+    "mul_mod": 604,
+    "blake": 3334
+   },
+   "syscalls": {
+    "CallContract": [
+     91660,
+     0
+    ],
+    "Deploy": [
+     147420,
+     4850
+    ],
+    "EmitEvent": [
+     10000,
+     0
+    ],
+    "GetBlockHash": [
+     10810,
+     0
+    ],
+    "GetClassHashAt": [
+     10000,
+     0
+    ],
+    "GetExecutionInfo": [
+     11240,
+     0
+    ],
+    "Keccak": [
+     10000,
+     0
+    ],
+    "KeccakRound": [
+     165137,
+     0
+    ],
+    "LibraryCall": [
+     88960,
+     0
+    ],
+    "MetaTxV0": [
+     168850,
+     4850
+    ],
+    "ReplaceClass": [
+     10000,
+     0
+    ],
+    "Secp256k1Add": [
+     42030,
+     0
+    ],
+    "Secp256k1GetPointFromX": [
+     40500,
+     0
+    ],
+    "Secp256k1GetXy": [
+     20470,
+     0
+    ],
+    "Secp256k1Mul": [
+     8142650,
+     0
+    ],
+    "Secp256k1New": [
+     46950,
+     0
+    ],
+    "Secp256r1Add": [
+     62490,
+     0
+    ],
+    "Secp256r1GetPointFromX": [
+     53380,
+     0
+    ],
+    "Secp256r1GetXy": [
+     20670,
+     0
+    ],
+    "Secp256r1Mul": [
+     13510870,
+     0
+    ],
+    "Secp256r1New": [
+     59830,
+     0
+    ],
+    "SendMessageToL1": [
+     12770,
+     600
+    ],
+    "Sha256ProcessBlock": [
+     839995,
+     0
+    ],
+    "Sha512ProcessBlock": [
+     2413810,
+     0
+    ],
+    "StorageRead": [
+     24070,
+     0
+    ],
+    "StorageWrite": [
+     59970,
+     0
+    ]
+   }
+  }
+ ]
+}

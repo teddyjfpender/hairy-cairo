@@ -15,6 +15,7 @@ use crate::scratch::Scratch;
 use crate::{Backend, Frontend, canonical, tool};
 
 #[derive(Debug, clap::Args)]
+#[group(id = "lir_options")]
 pub(crate) struct Options {
     /// Save native typed Lowered blocks (also requires --lir-cert).
     #[arg(long, requires = "lir_cert")]

@@ -386,14 +386,19 @@ sierraCopy, sierraDrop :: Map QualName TypeDecl -> Ty -> Bool
 sierraCopy ds = meets ds Nothing False "Copy"
 sierraDrop ds = meets ds Nothing False "Drop"
 
+-- | A type can contain itself behind a Box or an Array. Copy and Drop then hold
+-- if all other fields have them, so @around@ keeps the questions that led here
+-- through fields alone. An explicit impl with a bound on itself stays refused.
 meets :: Map QualName TypeDecl -> Maybe Program -> Bool -> Text -> Ty -> Bool
-meets ds program = go Set.empty
+meets ds program = go Set.empty Set.empty
   where
-    go seen explicit tr t
+    go around seen explicit tr t
+      | (tr,t) `Set.member` around = tr `elem` ["Copy", "Drop"]
       | (tr,t) `Set.member` seen || Set.size seen >= 64 = False
       | otherwise =
-          let nested = go (Set.insert (tr,t) seen) True
-              rec = nested tr
+          let deeper = Set.insert (tr,t)
+              nested = go Set.empty (deeper seen) True
+              rec = go (deeper around) (deeper seen) True tr
               fieldsOK = maybe True (all (rec . snd) . snd) (shape ds t)
               matches (Marker trait target constraints) =
                 tr == trait && case matchMarker target t of

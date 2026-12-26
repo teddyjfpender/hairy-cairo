@@ -43,7 +43,7 @@ REFUSED = {
     "boxes_spans": {"get_unspent_gas"}, "gas_balance": {"get_available_gas", "get_unspent_gas"},
     "gas_with_builtins": {"get_available_gas", "get_unspent_gas"}, "sn_cheatcode": {"cheatcode"}}
 FORGED = {
-    "result of a sum or product", "result of a division", "record of the bitwise builtin", "gas counter",
+    "result of a sum or product", "result of a division", "result of a function", "record of the bitwise builtin", "gas counter",
     "a word outside its type", "types of the results, by the check", "two gas counters, by the check",
     "a foreign price table, by the check", "other rows, by the check",
     "a larger refund, by the account", "amounts, by the check", "amounts, by the walk", "another operation, by the check",
@@ -52,20 +52,29 @@ FORGED = {
 HARMLESS = {("u256_inv_mod", "another operation, by the walk")}
 # Interpreted operations that no run of the corpus reaches would be untested.
 INTERPRETED = {
-    "alloc_local", "bitwise", "bool_not_impl", "bool_to_felt252", "bounded_int_add",
-    "bounded_int_div_rem", "bounded_int_mul", "branch_align", "class_hash_const",
-    "class_hash_to_felt252", "const_as_immediate", "contract_address_const",
-    "contract_address_to_felt252", "disable_ap_tracking", "drop", "dup", "enable_ap_tracking",
-    "enum_init", "enum_match_v2", "felt252_add", "felt252_dict_squash", "felt252_mul", "felt252_sub",
-    "finalize_locals", "hades_permutation", "jump", "pedersen", "redeposit_gas", "rename",
-    "revoke_ap_tracking", "snapshot_take", "storage_address_from_base",
-    "storage_address_from_base_and_offset", "storage_address_to_felt252", "storage_base_address_const",
+    "alloc_local", "array_get", "array_len", "bitwise", "bool_and_impl", "bool_not_impl",
+    "bool_or_impl", "bool_to_felt252", "bool_xor_impl", "bounded_int_add", "bounded_int_constrain",
+    "bounded_int_div_rem", "bounded_int_is_zero", "bounded_int_mul", "bounded_int_sub",
+    "branch_align", "class_hash_const", "class_hash_to_felt252", "class_hash_try_from_felt252",
+    "const_as_immediate", "contract_address_const", "contract_address_to_felt252",
+    "contract_address_try_from_felt252", "disable_ap_tracking", "downcast", "drop", "dup",
+    "enable_ap_tracking", "enum_init", "enum_match_v2", "felt252_add", "felt252_dict_squash",
+    "felt252_is_zero", "felt252_mul", "felt252_sub", "finalize_locals", "hades_permutation", "jump",
+    "pedersen", "redeposit_gas", "rename", "revoke_ap_tracking", "snapshot_take",
+    "storage_address_from_base", "storage_address_from_base_and_offset",
+    "storage_address_to_felt252", "storage_address_try_from_felt252", "storage_base_address_const",
     "storage_base_address_from_felt252", "store_local", "store_temp", "struct_construct",
-    "struct_deconstruct", "u128_const", "u128_guarantee_mul", "u128_is_zero",
+    "struct_deconstruct", "u128_const", "u128_eq", "u128_guarantee_mul", "u128_is_zero",
     "u128_mul_guarantee_verify", "u128_overflowing_add", "u128_overflowing_sub", "u128_safe_divmod",
-    "u128_to_felt252", "u128s_from_felt252", "u16_safe_divmod", "u16_to_felt252", "u256_is_zero",
-    "u256_safe_divmod", "u32_safe_divmod", "u32_to_felt252", "u64_safe_divmod", "u64_to_felt252",
-    "u8_safe_divmod", "u8_to_felt252", "unwrap_non_zero", "upcast", "withdraw_gas", "withdraw_gas_all"}
+    "u128_to_felt252", "u128s_from_felt252", "u16_eq", "u16_is_zero", "u16_overflowing_add",
+    "u16_overflowing_sub", "u16_safe_divmod", "u16_to_felt252", "u16_try_from_felt252",
+    "u16_wide_mul", "u256_is_zero", "u256_safe_divmod", "u32_eq", "u32_is_zero",
+    "u32_overflowing_add", "u32_overflowing_sub", "u32_safe_divmod", "u32_to_felt252",
+    "u32_try_from_felt252", "u32_wide_mul", "u64_eq", "u64_is_zero", "u64_overflowing_add",
+    "u64_overflowing_sub", "u64_safe_divmod", "u64_to_felt252", "u64_try_from_felt252",
+    "u64_wide_mul", "u8_eq", "u8_is_zero", "u8_overflowing_add", "u8_overflowing_sub",
+    "u8_safe_divmod", "u8_to_felt252", "u8_try_from_felt252", "u8_wide_mul", "unwrap_non_zero",
+    "upcast", "withdraw_gas", "withdraw_gas_all"}
 
 
 def run(*command, cwd=ROOT):

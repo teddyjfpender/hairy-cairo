@@ -28,6 +28,7 @@ class Project:
     warning: str | None = None
     error: str | None = None
     status: str = "success"
+    printed: str = ""
 
 
 def traits() -> Iterator[Project]:
@@ -1108,3 +1109,164 @@ def markers() -> Iterator[Project]:
          "fn bad(x:Wrap<u32>)->(Wrap<u32>,Wrap<u32>){(x,x)}", "E3001"),
     ):
         yield Project("reject/marker_" + name, wrapper + marker + body + " fn main()->u32{1}", error=code)
+
+
+def printing() -> Iterator[Project]:
+    """What a program prints, by both compilers. The runner writes it before the result."""
+    yield Project("print/text", """
+        fn main()->u32 { let x = 5_u32; println!("Hello, {x}!"); print!("{}", x + 1); println!(); x }
+    """, (5,), edition="2025_12", printed="Hello, 5!\n6")
+    yield Project("print/debug", """
+        fn main()->u32 { let word:ByteArray = "it's"; println!("{:?} {word:?} {:?}", -4_i8, true); 1 }
+    """, (1,), printed="-4 \"it's\" true")
+    # The later use decides the type of the number.
+    yield Project("print/late", """
+        use core::debug::PrintTrait;
+        fn main()->u8 { let x = 7; x.print(); let y:u8 = x; y }
+    """, (7,), edition="2023_10", printed="7")
+    values = """
+        fn main()->u32 {
+            7.print(); 'short'.print(); true.print(); (1 == 2).print();
+            8_u8.print(); 9_u128.print(); (-3_i32).print(); 0x100000000000000000000000000000005_u256.print();
+            let mut words = array!['one']; words.append('two'); words.print();
+            2
+        }
+    """
+    for edition in ("2023_01", "2023_10"):
+        yield Project(f"print/values_{edition}", "use core::debug::PrintTrait;\n" + values, (2,), edition=edition,
+                      printed="short")
+    # A value behind snapshots prints as itself with {}, and with a mark for each snapshot with {:?}.
+    for edition in ("2024_07", "2025_12"):
+        yield Project(f"print/snapshot_{edition}", """
+            #[derive(Drop)] struct User { name: ByteArray, age: u8 }
+            #[generate_trait] impl UserImpl of UserTrait {
+                fn greet(self: @User) { println!("Hi {}, {}", self.name, self.age); }
+            }
+            fn main()->u32 {
+                User { name: "Ada", age: 36 }.greet();
+                for x in array![1_u32, 2].span() { println!("{} {x} {:?}", x, x); }
+                1
+            }
+        """, (1,), edition=edition, printed="Hi Ada, 36\n1 1 @1\n2 2 @2")
+    # The type of these numbers is known only later, or never. No implementation for Array<T> or a tuple fits them.
+    yield Project("print/untyped_numbers", """
+        fn main()->u32 {
+            let w = 3; let h = 4; let area = w * h; let free = 7; let low = 3;
+            println!("{} {area} {:?} {:x} {free} {low}", w + h, w, h);
+            let below: i32 = low - 5; assert(below < 0, 'sign');
+            w + area
+        }
+    """, (15,), printed="7 12 3 4 7 3")
+    yield Project("print/collections", """
+        fn main()->u32 {
+            let xs = array![1_u32, 2]; let none:Option<ByteArray> = None; let bad:Result<u8, felt252> = Err(3);
+            println!("{:?} {:?} {:?}", xs, xs.span(), ArrayTrait::<u8>::new());
+            println!("{:?} {:?} {:?}", Some(xs), none, bad);
+            let text:ByteArray = "x"; let fixed:[u8; 2] = [1, 2];
+            println!("{:?} {:?} {:?} {:?}", (), (1_u8,), (1_u8, -2_i32, text), fixed);
+            println!("{:?} {:?} {:?}", BoxTrait::new(5_u32), 1_u8..4, 1_u8..=4);
+            1
+        }
+    """, (1,), printed='[1, 2] [1, 2] []\nOption::Some([1, 2]) Option::None(()) Result::Err(3)\n'
+                       '() (1,) (1, -2, "x") [1, 2]\n&5 1..4 1..=4')
+    derived = """
+        #[derive(Drop, Debug)] struct All { x: u32, p: Point, last: Option<Kind>, pair: (u8, Point), list: Array<Point> }
+        #[derive(Copy, Drop, Debug)] struct Point { x: i32, y: u256 }
+        #[derive(Copy, Drop, Debug)] enum Kind { One, Two: u32, Three: (u8, Point) }
+        #[derive(Copy, Drop, Debug)] struct Empty {}
+        fn main()->u32 {
+            let p = Point { x: -4, y: 340282366920938463463374607431768211457 };
+            println!("{:?}", All { x: 1, p, last: Some(Kind::Two(3)), pair: (4, p), list: array![p] });
+            println!("{:?} {:?} {:?} {:?}", Kind::One, Kind::Three((1, p)), Empty {}, @p.x);
+            1
+        }
+    """
+    point = "Point { x: -4, y: 340282366920938463463374607431768211457 }"
+    for edition in ("2024_07", "2025_12"):
+        yield Project(f"print/derived_{edition}", derived, (1,), edition=edition, printed=(
+            f"All {{ x: 1, p: {point}, last: Option::Some(Kind::Two(3)), pair: (4, {point}), list: [{point}] }}\n"
+            f"Kind::One(()) Kind::Three((1, {point})) Empty {{ }} @-4"))
+    yield Project("print/derived_generic", """
+        #[derive(Drop, Debug)] struct Named<T> { value: T, a_member_with_a_name_that_is_longer_than_one_word: u32 }
+        #[derive(Drop, Debug)] enum Either<T, U> { A: T, B: Named<U>, C }
+        fn main()->u32 {
+            let x:Either<u8, u16> = Either::B(Named { value: 9, a_member_with_a_name_that_is_longer_than_one_word: 2 });
+            let y:Either<u8, u16> = Either::C;
+            println!("{x:?} {y:?}"); 1
+        }
+    """, (1,), printed="Either::B(Named { value: 9, a_member_with_a_name_that_is_longer_than_one_word: 2 }) Either::C(())")
+    # An implementation of the user goes before the ones of the core library, also inside another type.
+    yield Project("print/own_members", """
+        use core::fmt::{Debug, Display, Error, Formatter};
+        #[derive(Copy, Drop)] struct Money { v: u32 }
+        impl MoneyDisplay of Display<Money> {
+            fn fmt(self: @Money, ref f: Formatter) -> Result<(), Error> { let v:u32 = *self.v; write!(f, "${v}") }
+        }
+        impl MoneyDebug of Debug<Money> {
+            fn fmt(self: @Money, ref f: Formatter) -> Result<(), Error> { let v:u32 = *self.v; write!(f, "Money[{v}]") }
+        }
+        #[derive(Drop, Debug)] struct Bag { first: Money, all: Array<Money> }
+        fn show<T, +Debug<T>, +Display<T>, +Drop<T>>(x: T) { println!("{x} {x:?}"); }
+        fn main()->u32 {
+            let m = Money { v: 5 };
+            println!("{} {:?} {}", m, m, @m); println!("{:?}", Bag { first: m, all: array![m] });
+            show(m); show(6_u8); 1
+        }
+    """, (1,), printed="$5 Money[5] $5\nBag { first: Money[5], all: [Money[5]] }\n$5 Money[5]\n6 6")
+    yield Project("reject/debug_missing", """
+        #[derive(Drop)] struct Q { x: u32 } fn main()->u32 { println!("{:?}", Q { x: 1 }); 1 }
+    """, error="E2311")
+    yield Project("reject/display_array", 'fn main()->u32 { println!("{}", array![1_u8]); 1 }', error="E2311")
+
+    # A type name of another language is a mistake, and not a part of Cairo that is missing here.
+    yield Project("reject/foreign_type", "fn f(x: string)->u32 { 1 } fn main()->u32 { 1 }", error="E0006")
+    yield Project("reject/foreign_local", "fn main()->u32 { let x: number = 3; x }", error="E0006")
+
+
+MEMBERS = """
+    #[derive(Drop)] struct Outer { square: Square, point: Point, pair: (u32, Point) }
+    #[derive(Drop)] struct Square { side: u64, list: Array<u32>, borrowed: @u64 }
+    #[derive(Copy, Drop, PartialEq)] struct Point { x: u32, y: u32 }
+    fn square() -> Square { Square { side: 5, list: array![4, 5, 6], borrowed: @9 } }
+    fn outer() -> Outer { Outer { square: square(), point: Point { x: 1, y: 2 }, pair: (7, Point { x: 8, y: 9 }) } }
+"""
+
+
+def snapshot_members() -> Iterator[Project]:
+    """A member behind a snapshot. Since edition 2025_12 it has the type that the struct declares."""
+    new = "2025_12"
+    kinds = """
+        trait Kind<T> { fn kind(self: T) -> felt252; }
+        impl Owned of Kind<u64> { fn kind(self: u64) -> felt252 { 1 } }
+        impl Borrowed of Kind<@u64> { fn kind(self: @u64) -> felt252 { 2 } }
+        fn main()->felt252 { let s = @square(); s.side.kind() }
+    """
+    yield Project("member/dispatch_2024_07", MEMBERS + kinds, (2,))
+    yield Project("member/dispatch_2025_12", MEMBERS + kinds, (1,), edition=new)
+    for name, source, expected in (
+        ("copied", "fn f(s:@Square)->u64 { s.side * s.side } fn main()->u64 { f(@square()) }", (25,)),
+        ("method", "fn f(s:@Square)->u32 { s.list.len() + (@s.list).len() + s.list.clone().len() } "
+                   "fn main()->u32 { f(@square()) }", (9,)),
+        ("items", "fn f(s:@Square)->u32 { let mut t = *s.list[1]; for x in @s.list { t += *x; } t } "
+                  "fn main()->u32 { f(@square()) }", (20,)),
+        ("nested", "fn f(s:@Outer)->u32 { let q = @s.square; q.list.len() + s.point.x + s.pair.0 } "
+                   "fn main()->u32 { f(@outer()) }", (11,)),
+        ("borrowed", "fn f(s:@Square)->u64 { *s.borrowed } fn main()->u64 { f(@square()) }", (9,)),
+        ("twice", "fn f(p:@@Point)->u32 { p.x } fn main()->u32 { f(@@Point { x: 4, y: 5 }) }", (4,)),
+        ("compared", "fn f(p:@Point)->bool { p.x == 4 && p.y != 4 } fn main()->bool { f(@Point { x: 4, y: 5 }) }", (1,)),
+        ("generic", "#[derive(Drop)] struct G<T> { v: T } fn copy<T, +Copy<T>>(g:@G<T>)->T { g.v } "
+                    "fn view<T>(g:@G<T>)->@T { @g.v } fn main()->u32 { let g = G { v: 4_u32 }; copy(@g) + *view(@g) }", (8,)),
+        ("closure", "fn main()->u64 { let s = @square(); let g = |k: u64| s.side + k; g(3) }", (8,)),
+    ):
+        yield Project("member/" + name, MEMBERS + source, expected, edition=new)
+    yield Project("member/two_snapshots_2024_07", MEMBERS + """
+        fn f(s:@Outer)->u32 { let q = @s.square; q.list.len() } fn main()->u32 { f(@outer()) }
+    """, (3,))
+    for name, source, code in (
+        ("moved", "fn f(s:@Square)->Array<u32> { s.list } fn main()->u32 { f(@square()).len() }", "E3003"),
+        ("through", "fn f(s:@Outer)->u32 { s.square.list.len() } fn main()->u32 { f(@outer()) }", "E3003"),
+        ("desnapped", "fn f(s:@Square)->u64 { *s.side } fn main()->u64 { f(@square()) }", "E2135"),
+        ("uncopied", "#[derive(Drop)] struct G<T> { v: T } fn copy<T>(g:@G<T>)->T { g.v } "
+                     "fn main()->u32 { copy(@G { v: 4_u32 }) }", "E3003"),
+    ):
+        yield Project("reject/member_" + name, MEMBERS + source, edition=new, error=code)

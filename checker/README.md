@@ -1,7 +1,8 @@
 # checker — HairyCairoChecker and `hc-check`
 
 The small program that decides whether a certificate is valid. Depends on `../spec` and Lean core
-only; the compilers never link it, they only emit the JSON it reads.
+only; the compilers never link it, they only emit the JSON it reads. It starts the Lean runtime, but not the Lean
+compiler, which is not in the program ([`lakefile.toml`](lakefile.toml)). `make test-lean` checks that.
 
 ```
 hc-check lir-sierra <placed.json> <program.sierra.json> <witness.json> [--json]
@@ -35,6 +36,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `Target/{Length,Pass}` | [End-to-end claims](../docs/spec/21-target-progress.md) for whole programs, from Sierra or Lowered blocks, with a bound on the steps computed from the code |
 | `Target/{Replay,ContainControls}` | Decide whether a finite memory is an accepted run, and counterexamples for each control-flow check |
 | `SourceSierra/*` | [The check from Cairo source bytes to Sierra](../docs/spec/24-source-to-sierra.md): the statements (`Claim`, and `ClaimMetered` with a gas counter), rules for library functions, the exploration and its proof, invariants for loops and recursion (`Fit`, `Widen`), a bound on every run for sources without them (`Stops`), and the composition with the CASM passes |
+| `Starknet/*` | [Compiled contract classes](../docs/spec/26-starknet-host.md#268-compiled-contract-classes): every accepted run of a certified class is an execution of its Sierra program with the same system calls and the same hash functions. `Report` makes the receipt of `hc-check contract-class` |
 | `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |
 
@@ -134,6 +136,22 @@ queries. See [ADR 0012](../docs/adr/0012-partial-checks-and-gas.md).
 OBL-GLUE-FRAME: every certified `alloc_local` must lie inside the cells its function's
 `finalize_locals` reserves, without overlapping another, and every `alloc_local` and
 `finalize_locals` of such a function must be certified (review2 finding 3).
+
+## Check a gas limit
+
+```sh
+hc-check gas-limit SIERRA COSTS LIMITS --json
+```
+
+`LIMITS` (`hc-cert/gas-limit/v1`) proposes one number for each Sierra statement: the most gas that
+the program takes from there on. It also has a price for each repetition of a loop, the prices of
+the builtins and those of the system calls. The checker computes the composed gas ledger, as for
+`gas-costs`, and compares each statement with those that can follow. A proposal that is too low
+anywhere is refused with `OBL-GAS-LIMIT`.
+
+`HairyCairoChecker.Gas.Limit.Capped.sound` is the theorem behind the receipt
+(`hc-check/gas-limit/v1`). It speaks about the Sierra program and not about CASM. It counts
+repetitions but does not limit them. [`hc bound`](../docs/bound.md) makes the proposal.
 
 ## Check an exact set of artifacts
 

@@ -1,0 +1,190 @@
+{
+  "cairo": "2.22.0",
+  "contracts": {
+    "ekubo": {
+      "calls": 180,
+      "cheaper": 10,
+      "dearer": 0,
+      "gas_consumed": [
+        91243238,
+        89355638
+      ],
+      "memory_holes": [
+        208825,
+        209265
+      ],
+      "range_checks": [
+        40998,
+        36158
+      ],
+      "sierra_sha256": "4e3c9473f60e7080ccb01869d721f060b70297afb1fc1674235ea90760627f75",
+      "sites": {
+        "kept": 26,
+        "redirected": 22
+      },
+      "steps": [
+        253509,
+        238109
+      ],
+      "words": [
+        45740,
+        45867
+      ]
+    },
+    "golden-token": {
+      "calls": 11,
+      "cheaper": 5,
+      "dearer": 0,
+      "gas_consumed": [
+        1137103,
+        1094203
+      ],
+      "memory_holes": [
+        384,
+        394
+      ],
+      "range_checks": [
+        394,
+        284
+      ],
+      "sierra_sha256": "0d93acfbfffb78b20d0b5ce0102d74e8940edb581db19361d6acb9a5db34fb3f",
+      "sites": {
+        "kept": 0,
+        "redirected": 1
+      },
+      "steps": [
+        3048,
+        2698
+      ],
+      "words": [
+        32648,
+        32775
+      ]
+    },
+    "prediction-market-clob": {
+      "calls": 67,
+      "cheaper": 17,
+      "dearer": 0,
+      "gas_consumed": [
+        43868010,
+        40218810
+      ],
+      "memory_holes": [
+        35971,
+        30653
+      ],
+      "range_checks": [
+        31797,
+        25213
+      ],
+      "sierra_sha256": "d97b683ed853f260d30e3e6705b039101f617a01a2face234fd189d376b97cfb",
+      "sites": {
+        "kept": 1,
+        "redirected": 28
+      },
+      "steps": [
+        176163,
+        155197
+      ],
+      "words": [
+        65871,
+        65998
+      ]
+    },
+    "prediction-market-controller": {
+      "calls": 29,
+      "cheaper": 28,
+      "dearer": 0,
+      "gas_consumed": [
+        29791536,
+        20722476
+      ],
+      "memory_holes": [
+        76193,
+        57975
+      ],
+      "range_checks": [
+        33381,
+        19679
+      ],
+      "sierra_sha256": "5d66879bc6c8ce8deeb1f4cd9c927afafd49bcb2092b68646cf47f64ff354d10",
+      "sites": {
+        "kept": 0,
+        "redirected": 40
+      },
+      "steps": [
+        145037,
+        101327
+      ],
+      "words": [
+        29646,
+        29773
+      ]
+    },
+    "vesu": {
+      "calls": 14,
+      "cheaper": 8,
+      "dearer": 0,
+      "gas_consumed": [
+        998410,
+        895450
+      ],
+      "memory_holes": [
+        256,
+        296
+      ],
+      "range_checks": [
+        1379,
+        1111
+      ],
+      "sierra_sha256": "9eb17b232977419a1d67c9c6cfe7b5ec115d11539db5880c989a62bea4f96f45",
+      "sites": {
+        "kept": 2,
+        "redirected": 12
+      },
+      "steps": [
+        5982,
+        5118
+      ],
+      "words": [
+        70551,
+        70678
+      ]
+    },
+    "vesu-v2": {
+      "calls": 15,
+      "cheaper": 8,
+      "dearer": 0,
+      "gas_consumed": [
+        1083080,
+        980120
+      ],
+      "memory_holes": [
+        259,
+        299
+      ],
+      "range_checks": [
+        1380,
+        1112
+      ],
+      "sierra_sha256": "6816a3a1f9cbdd7bd498330f6bf0ccf777c4cb50f1614b5516787772609ccad6",
+      "sites": {
+        "kept": 1,
+        "redirected": 24
+      },
+      "steps": [
+        6077,
+        5213
+      ],
+      "words": [
+        62881,
+        63008
+      ]
+    }
+  },
+  "description_sha256": "f9e119eae7bc8e32a747a12f938d6d2eba368a72f9cf8727e0ce0654b55b6cf5",
+  "format": "hc-operation-measurement/v1",
+  "operation": "u256_checked_mul",
+  "optimized": false,
+  "part_of_cairo": false
+}

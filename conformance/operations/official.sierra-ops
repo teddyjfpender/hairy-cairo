@@ -1,0 +1,107 @@
+# Meanings of shipped operations, for `hc op`. The file changes no operation. It tests the
+# descriptions against the arithmetic they stand for, and the workbench against known code.
+
+for N in 8 ; 16 ; 32 ; 64 ; 128
+meaning u{N}_overflowing_add
+  let s = a + b
+  take if s < 2^{N} => s
+  take @Over => s - 2^{N}
+try u{N}_overflowing_add()
+meaning u{N}_overflowing_sub
+  take if a >= b => a - b
+  take @Over => a - b + 2^{N}
+try u{N}_overflowing_sub()
+meaning u{N}_safe_divmod
+  take => a / b, a % b
+try u{N}_safe_divmod()
+meaning u{N}_sqrt
+  take => sqrt(v)
+try u{N}_sqrt()
+meaning i{N}_diff
+  take if a >= b => a - b
+  take @Over => a - b + 2^{N}
+try i{N}_diff()
+meaning i{N}_overflowing_add_impl
+  let s = a + b
+  let half = 2^{N} / 2
+  take @Below if s < -half => s + 2^{N}
+  take @Above if s >= half => s - 2^{N}
+  take => s
+try i{N}_overflowing_add_impl()
+meaning i{N}_overflowing_sub_impl
+  let s = a - b
+  let half = 2^{N} / 2
+  take @Below if s < -half => s + 2^{N}
+  take @Above if s >= half => s - 2^{N}
+  take => s
+try i{N}_overflowing_sub_impl()
+done
+
+for T N in u8 8 ; u16 16 ; u32 32 ; u64 64
+meaning {T}_wide_mul
+  take => a * b
+try {T}_wide_mul()
+meaning {T}_eq
+  take @Equal if a == b
+  take
+try {T}_eq()
+meaning {T}_try_from_felt252
+  take if v < 2^{N} => v
+  take @Done
+try {T}_try_from_felt252()
+done
+
+meaning u256_safe_divmod
+  let n = n0 + n1 * 2^128
+  let d = d0 + d1 * 2^128
+  let q = n / d
+  let r = n % d
+  # `u128_mul_guarantee_verify` checks the last two cells.
+  take => q % 2^128, q / 2^128, r % 2^128, r / 2^128, q % 2^128, d0, owed(out0 * d0 / 2^128), owed(out0 * d0 % 2^128)
+try u256_safe_divmod()
+
+meaning u256_sqrt
+  take => sqrt(low + high * 2^128)
+try u256_sqrt()
+
+meaning u128s_from_felt252
+  take if v < 2^128 => v
+  take @Wide => v / 2^128, v % 2^128
+try u128s_from_felt252()
+
+meaning storage_base_address_from_felt252
+  let top = 2^251 - 256
+  take => if(v < top, v, v - top)
+try storage_base_address_from_felt252()
+
+meaning contract_address_try_from_felt252
+  take if v < 2^251 => v
+  take @Failure
+try contract_address_try_from_felt252()
+
+meaning bounded_int_div_rem
+  take => a / b, a % b
+try bounded_int_div_rem(u8, BoundedInt(3, 3))
+try bounded_int_div_rem(u128, BoundedInt(1, 1000))
+try bounded_int_div_rem(BoundedInt(0, 1000), u128)
+try bounded_int_div_rem(u128, u64)
+
+meaning downcast
+  take if v >= max(lo(A), lo(B)) && v < min(up(A), up(B)) => v
+  take @Done
+try downcast(u128, u64)
+try downcast(i32, u8)
+try downcast(felt252, u32)
+try downcast(BoundedInt(-5, 1000), BoundedInt(0, 100))
+
+meaning bounded_int_constrain
+  take if v < b => v
+  take @Over => v
+try bounded_int_constrain(u8, 100)
+try bounded_int_constrain(i64, 0)
+
+meaning int_range_try_new
+  take if a <= b => a, b
+  take @Empty => b, b
+try int_range_try_new(u32)
+try int_range_try_new(i128)

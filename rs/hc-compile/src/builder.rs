@@ -322,6 +322,11 @@ impl CasmBuilder {
             .map_or_else(|| internal(format!("unknown variable {v:?}")), Ok)
     }
 
+    /// Instructions built so far.
+    pub(crate) fn len(&self) -> usize {
+        self.instructions.len()
+    }
+
     /// Current `ap` change of the main path.
     pub fn ap_change(&self) -> usize {
         self.main.ap_change
@@ -561,7 +566,10 @@ impl CasmBuilder {
 
     fn intersect(read_only: bool, this: &BuildState, other: &BuildState) -> Built<BuildState> {
         if this.ap_change != other.ap_change {
-            return internal("merged branches not aligned on ap change");
+            return internal(format!(
+                "merged branches not aligned on ap change: one moved ap by {}, the other by {}",
+                this.ap_change, other.ap_change
+            ));
         }
         if this.allocated != other.allocated {
             return internal("merged branches not aligned on allocations");

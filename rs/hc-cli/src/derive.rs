@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 #[derive(Debug, Default, clap::Args)]
+#[group(id = "proof_options")]
 pub(crate) struct Options {
     /// Require a generated proof for this single-file Cairo field function.
     #[arg(long, requires_all = ["proof_id", "proof_receipt", "require_typed", "no_gas", "casm"])]

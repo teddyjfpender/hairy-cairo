@@ -1,25 +1,36 @@
 # Documentation
 
-Start with the [README](../README.md) if you are new.
+Start with the [README](../README.md) if you are new. [Which command do I need?](guide/README.md) leads each kind of
+user to a command.
 
 ## Use it
 
 | Page | What you can do after it |
 | --- | --- |
 | [Install](guide/install.md) | Build the tools, and know the platforms, versions and disk space |
+| [Download](guide/download.md) | Use the tools without a build, once there is a release |
 | [Certify your first program](guide/first-program.md) | Check a program, run it, and read a refusal |
 | [Certify a contract](guide/certify-a-contract.md) | Build a contract class with Scarb and check it |
 | [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |
 | [Optimize for gas](guide/optimize.md) | Get fewer steps off-chain or a cheaper contract, and know what "never dearer" means |
+| [Find where gas goes](gas.md) | See the gas of your tests by source line, and why a version is dearer |
+| [Make a contract cheaper](advise.md) | Get patches that save gas in your tests |
+| [Limit the gas of an entry point](bound.md) | Know the most gas that a call takes, for all inputs |
+| [See what each entry point can do](facts.md) | List writes, calls, class replacements, checks of the caller and panics |
+| [Check the storage of an upgrade](upgrade-check.md) | Compare the declared storage of the deployed and the new version |
+| [See what changed between two versions](diff.md) | List changed entry points, ABI changes and the size before an upgrade |
+| [Compare two versions of a contract](same.md) | Know which entry points behave the same after a change |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
+| [Use hc from a script or a coding agent](guide/agents.md) | Act on each answer, and repeat no more than it says |
 | [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |
+| [Errors with a code](errors.md) | Look up a code such as `stale-class`, and read errors in a program |
 
 ## Understand it
 
 | Page | Content |
 | --- | --- |
 | [How it works](how-it-works.md) | The pipeline and what is trusted, without Lean |
-| [Assumptions](assumptions.md) | Each fact that the proofs use and do not prove. Draft. |
+| [Assumptions](assumptions.md) | Each fact that the proofs use and do not prove. No independent review yet. |
 | [Honest runs and accepted runs](honest-runs.md) | Why a proof must cover more than the runs of a virtual machine |
 
 ## Look something up
@@ -27,9 +38,14 @@ Start with the [README](../README.md) if you are new.
 | Page | Content |
 | --- | --- |
 | [Check a program with `hc certify`](certify.md) | All options, checks, claims and JSON fields |
+| [What is ready, command by command](reference/command-status.md) | State, evidence, test and open points of every command |
+| [Conventions](reference/conventions.md) | Exit codes, options, JSON fields and words that all commands share |
 | [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
 | [Optimizer reference](reference/optimizer.md) | Each rewrite, its check and its limits |
+| [Operation workbench](operation-workbench.md) | Test and price a new Sierra operation with `hc op` |
+| [Optimization lab](optimization-lab.md) | Try a rewrite rule for Sierra with `hc rule` |
 | [What verification covers](reference/coverage.md) | How the project measures its proofs, and the status reports |
+| [Persona loops](reference/persona-loops.md) | How agents use the tools as different users, compare them with others and improve them |
 | [Local package](preview.md) | The text that ships in the package of `make package` |
 
 ## Work on it
@@ -42,6 +58,8 @@ Start with the [README](../README.md) if you are new.
 | [Requirements](../REQUIREMENTS.md) | Numbered requirements and how each is checked |
 | [Decisions](adr/README.md) | Why things are as they are |
 | [Release status](spec/release-status.md) | What the release gate still finds open |
+| [Release checklist](release-checklist.md) | What to do and to decide before a download is published |
+| [Release notes](release-notes.md) | Draft text for the first release |
 
 ## Reports and history
 

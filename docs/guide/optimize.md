@@ -3,6 +3,9 @@
 `hc optimize` looks for a cheaper form of a compiled program. It keeps a change only if the checker accepts
 it. `hc verify` checks the result again, for somebody who does not trust the optimizer.
 
+**Use them only on projects whose build you would run.** For a Scarb project they start Scarb, and that [can start programs](../reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 Read this first, because the word "cheaper" has two meanings:
 
 | | Steps | Gas |
@@ -17,17 +20,23 @@ lower a transaction fee. [Contracts](#contracts-and-never-dearer) have their own
 
 ## A program without gas
 
-Run these commands from the root of the hairy-cairo checkout:
+Run these commands from the root of the hairy-cairo checkout or of the unpacked [download](download.md):
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
 mkdir -p build/guide
 hc optimize bench/o1/workloads/felt_loop.cairo --no-gas --require-complete --require-rewrite \
-  -o build/guide/loop 2> /dev/null | grep -o '"rewrites":[^]]*]'
+  -o build/guide/loop 2> /dev/null
 ```
 
 ```text
-"rewrites":["loop","o2","power"]
+hc optimize: optimized, written to build/guide/loop
+  proved     the CASM of the original program follows its Sierra, under the assumptions of the checker
+  unknown    whether the new CASM does the same: a checker accepted each change, and no theorem covers a whole change
+  size       98 words of CASM
+  rules      loop (checked by o1-loop), o2 (checked by casm-o2), power (checked by casm-power)
+Check it with hc verify and your own source. docs/reference/optimizer.md says what each check covers.
+next: run your own inputs with both programs, because no check compares the steps
 ```
 
 The [program](../../bench/o1/workloads/felt_loop.cairo) has one loop. Compare the steps before and after:
@@ -50,12 +59,14 @@ Check the result with the original source, which you choose yourself:
 
 ```sh
 hc verify build/guide/loop --against bench/o1/workloads/felt_loop.cairo \
-  --no-gas --require-complete --require-rewrite > /dev/null 2>&1 && echo verified
+  --no-gas --require-complete --require-rewrite 2> /dev/null | head -n 1
 ```
 
 ```text
-verified
+hc verify: build/guide/loop passes, optimized
 ```
+
+`hc verify` ends with exit code 1 if a check refuses the files. `--json` prints the full report of both commands.
 
 | Option | What it does |
 | --- | --- |
@@ -64,7 +75,8 @@ verified
 | `--require-rewrite` | Fail if no change was accepted |
 | `--reject-external` | Fail if a proof uses an assumption named `external_*` |
 
-Use the same options for `hc optimize` and `hc verify`.
+Use the same options for `hc optimize` and `hc verify`. With another source or other options, `hc verify` stops with
+[`other-input`](../errors.md) and says what differs.
 
 ## A program that keeps its gas
 
@@ -107,7 +119,8 @@ numbers.
 | Your input | What to do |
 | --- | --- |
 | A contract | Build it with Scarb, and optimize the Sierra of its class, as [below](#contracts-and-never-dearer). Scarb uses the official front end. |
-| A Cairo file with `--no-gas` | Add `--frontend upstream` to `hc optimize` and to `hc verify` |
+| A Cairo file or a Scarb project with one target, with `--no-gas` or `--preserve-gas` | Add `--frontend upstream` to `hc optimize` and to `hc verify` |
+| A program that our front end refuses | The same. Without the option, `hc optimize` stops and prints the command to use. |
 | A Cairo file with `--contract` | This always starts from our front end, and "never dearer" compares with the output of *that*. The option `--frontend` is refused. |
 | A Sierra file from `hc-oracle compile` | This is already from the official front end |
 
@@ -122,67 +135,141 @@ numbers.
 ## When nothing changes
 
 Without `--require-rewrite`, the command keeps the original code if it finds nothing better, and exits with 0. The
-report then has `"rewrites":[]`. With the option it fails. Both are normal. The optimizer knows a
+report then says `unchanged`. With the option it fails with exit code 1. Both are normal. The optimizer knows a
 limited set of patterns, and your program may not have one of them.
 
 ## Contracts and "never dearer"
 
 A contract can only get cheaper if its *Sierra* changes, because the network compiles the Sierra. The
 [example](examples/vault/src/lib.cairo) is a small vault. It takes a fee with a division by a constant, and it
-reads and writes the balance of the same caller. Build it with Scarb, and get its Sierra and the price of each entry point:
+reads and writes the balance of the same caller. Build it with Scarb:
 
 ```sh
 export HC_SCARB="$(python3 -I tools/fetch_scarb.py --target-cairo 2.22.0)"
 cp -R docs/guide/examples/vault build/guide/vault
 cd build/guide/vault
 "$HC_SCARB" --quiet build
-hc-oracle class-inputs target/dev/vault_Vault.contract_class.json -o inputs
 ```
 
-Then optimize it, and check the result against the Sierra that you chose yourself:
+Then optimize its class. `hc` takes the Sierra and the entry points from that file. Check the result against the class that
+you chose yourself:
 
 <!-- needs: hc optimize --contract -->
 ```sh
-hc optimize inputs/input.sierra.json --contract --entry-costs inputs/input.entries.json \
-  -o cheaper > /dev/null 2>&1
-hc verify cheaper --against inputs/input.sierra.json --contract --entry-costs inputs/input.entries.json \
-  | grep -oE '"(estimated_gas|never_dearer|rewrites)":([{][^}]*[}]|[[][^]]*[]])'
+hc optimize target/dev/vault_Vault.contract_class.json --contract -o cheaper > /dev/null 2>&1
+hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contract
 ```
 
 ```text
-"estimated_gas":[111482,100208]
-"never_dearer":{"claim":"never costs more","entries":[0,1],"semantics":"value-level Sierra","theorem":"HairyCairoChecker.Improve.improves_sound","until":"the old program runs out of gas"}
-"rewrites":{"divisions":1,"narrow":1,"refund":1,"reuse":1}
+hc verify: cheaper passes, optimized
+  proved     in the meaning of Sierra, 2 entry points with the same results and requests and never more gas, until the old program runs out of gas
+  estimated  111482 -> 100208 gas: each charge times an estimate of how often it runs. This ranks versions and predicts no call
+  compared   1381 -> 1366 words of CASM, 874 -> 938 Sierra statements
+  unknown    no class file was compared. Give the one that you will declare with --class
+  rules      divisions 1, narrow 1, refund 1, reuse 1
+next: measure your own calls with `hc gas diff DIR --run --replace CONTRACT=FILE`, because the gas here is an estimate
 ```
 
-`never_dearer` is the verdict of the checker for these entry points. Its field `until` says where it stops.
-If you give Cairo source in place of Sierra, `not_compared` names the entry points that the verdict leaves out,
-because they need a builtin before they first withdraw gas.
-`estimated_gas` is an estimate for the old and the new program, and not a measurement: it adds up the charges in
-the code. Measure real calls before you decide.
+The line `proved` is the verdict of the checker for these entry points, and says where it stops. With `--json` it is
+the field `never_dearer`. If you give Cairo source in place of Sierra, a line `unknown` (`not_compared`) names the
+entry points that the verdict leaves out, because they need a builtin before they first withdraw gas. The line
+`estimated` (`estimated_gas`) is not a measurement.
+
+### Check the file that you declare
 
 Put the new Sierra into a class with the same interface. This is the file that you could declare:
 
 ```sh
 hc-oracle class-repack target/dev/vault_Vault.contract_class.json cheaper/program.sierra.json \
   --pass-gas --compute -o cheaper.contract_class.json
-hc certify cheaper.contract_class.json --original target/dev/vault_Vault.contract_class.json | head -n 2
+```
+
+**The verdict above is about the bundle `cheaper`, and not about this file.** If somebody gives you a class and a bundle, the
+class can have another program in it. So give the class to `hc verify` with `--class`:
+
+<!-- needs: hc verify --class -->
+```sh
+hc verify cheaper --against target/dev/vault_Vault.contract_class.json --contract \
+  --class cheaper.contract_class.json | grep "original class"
+```
+
+```text
+  compared   cheaper.contract_class.json is the original class with this program: the program, the entry points, the ABI and the versions are equal
+```
+
+The command fails and names the difference if the class has another program than the bundle, or another ABI, another entry
+point or another function behind a selector than the original. With `--json` this is the field `class`.
+
+Four commands look at four different things, and none replaces another:
+
+| Command | What it answers | What it does not know |
+| --- | --- | --- |
+| `hc verify cheaper --against OLD --contract --class NEW` | Is `NEW` the old class with the verified, never dearer program? | The CASM |
+| `hc certify NEW` | Does the CASM follow the Sierra of `NEW`? | The old contract. **It also accepts a class with other behaviour.** |
+| `hc certify NEW --original OLD` | Does the CASM of `NEW` do what the Sierra of `OLD` does, for no more gas? | What happens after `OLD` has run out of gas. The use of builtins and the ABI. |
+| [`hc same OLD NEW`](../same.md) | Does each entry point behave as before? It needs nothing from the optimizer. | Gas, and entry points that it cannot decide |
+
+```sh
+hc certify cheaper.contract_class.json --original target/dev/vault_Vault.contract_class.json \
+  | grep -e CERTIFIED -e Claims
+hc same target/dev/vault_Vault.contract_class.json cheaper.contract_class.json | grep external
 ```
 
 ```text
 CERTIFIED: Sierra to CASM
-  Claims: sierra-to-casm, optimized-to-original
+  Claims: sierra-to-casm, contract-entry-points, optimized-to-original
+  not decided    -         external    share
+  same           proved    external    deposit
 ```
+
+`share` is not decided, because `hc same` cannot prove the change that the optimizer made to its arithmetic. For this entry
+point you have the evidence that `hc verify` prints, and the claim `optimized-to-original`.
 
 The claim `sierra-to-casm` is about the new class alone. `optimized-to-original` compares its CASM with the Sierra of
 the class that you built, in one theorem. Its meaning is the promise [below](#what-the-promise-says), for the code
 that the network runs. `hc verify` compares only the two Sierra programs. It also checks each step of the optimizer.
 
+If your package has tests with Starknet Foundry, run them with the new class. This is the only number here that is
+measured and not a limit or an estimate:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc gas diff path/to/package --run --replace Vault=cheaper.contract_class.json
+```
+
+It prints the old and the new gas of [each call in your tests](../gas.md#another-class-of-the-same-source), and a test
+that fails with the new class.
+
+To see each entry point, compare the [upper limits](../bound.md) of the two classes:
+
+```sh
+hc bound cheaper.contract_class.json --compare target/dev/vault_Vault.contract_class.json | grep -A 3 "^compared"
+```
+
+```text
+compared: the limits of cheaper.contract_class.json (new) with those of target/dev/vault_Vault.contract_class.json (old)
+            old           new       change  entry point
+        386 210       380 650       -5 560  deposit
+         27 190        17 320       -9 870  share
+```
+
+A limit is for the dearest call, so another call can save less, or nothing.
+
+The class can come from an older Scarb, if that has Sierra 1.5 or newer (`scarb --version` shows it). `hc optimize`
+refuses an older one, because the network compiles it with other settings. The new class keeps the version of the old
+one, so the network compiles both by the same rules. If the optimizer used an operation that the older version does not
+have, `class-repack` refuses, and you need a class from a newer Scarb.
+
+The old class has the claim `contract-class`, and the new one only
+[`contract-entry-points`](read-a-report.md#a-call-of-a-contract-was-refused). The optimizer replaced a division by an
+operation that the check of whole calls does not know yet, so one of the two entry points loses that claim. The rest of
+the report lists it.
+
 ### What to expect
 
 On contracts that we did not use to tune the optimizer, the typical successful call saved **nothing or very little**.
 Large savings came from a few contracts with much wide arithmetic. The code usually gets longer, in the worst case that
-we saw by more than a tenth. So measure your own calls, and compare the size with the limit of the network.
+we saw by more than a tenth. So measure your own calls as above, and compare the size with the limit of the network.
 [The results](../spec/28-results.md) have the numbers.
 
 ### What the promise says

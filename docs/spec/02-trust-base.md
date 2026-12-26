@@ -280,9 +280,10 @@ Four things stay with the reader of a claim.
 - The words of a panic are compared in `Whole.exactWords` and `WholeMetered.wordsSoundOnly`. That compiled code writes
   them to memory is proved from the decided check `appendsPlaced`, and no claim assumes it. `Whole.upToPanicData` and
   `WholeMetered.soundOnly` hide the words. For a claim about Sierra alone, the words hold for runs that record their appends.
-- `Whole.exact`, `Whole.exactWords` and `Whole.upToPanicData` are about honest placements only (`Abi.honestly`). They say
-  nothing about a packed image, which a verifier accepts too. The two claims of `WholeMetered` hold at every placement.
-- With a gas counter no claim says when a run is out of gas, or that a run exists. A user panic with the
+- Every claim down to CASM holds for every accepted run at every placement (`anywhere`). `EveryRun` and `WholeMetered` do not
+  say that a run exists. `Whole` does, at honest placements only (`Abi.honestly`).
+- With a gas counter no claim says that a run exists. A run is out of gas only below a bound that charges each gas site
+  the greatest withdrawal of the program (24.5). A user panic with the
   word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
   says that a run ends.
 
@@ -515,6 +516,20 @@ gas amounts of the source program, so the reader of a claim must supply
 it, as for `hc-check --costs`. The amounts themselves are computed by the
 checked solver (`Priced`). An artifact cannot propose them.
 
+Claims about linked contracts take a host as an argument. [Chapter 26](26-starknet-host.md) defines
+one that follows the test host of the 2.22.0 runner. It adds no axiom or contract, but it is a
+definition that a reader must accept: a claim about it says nothing about a sequencer that behaves
+differently (section 26.6).
+
+`Starknet.Certified.sound` relates accepted runs of a contract class to its Sierra program. Its
+platform states field addresses, `air.range_check` and `starknet_os.program_tail` as rules. If the class
+uses them, it also states the segment contracts `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`
+and `air.range_check96` for each entry point, and the price table. The table rule names the exact prices of
+the 2.22.0 runner. This is more than `runtime.builtin_costs`, which only bounds them. The theorem takes the
+host contract `starknet cap` as a premise (section 26.8). The receipt of `hc-check contract-class` names these
+premises for each entry point, and `hc certify` repeats them in its report. The opt-in policies keep their
+defaults, and no release gate reads this theorem.
+
 The end-to-end platform `direct` states clause (1) again as
 [`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
 the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional
@@ -589,6 +604,23 @@ others it is an assumption about the builtins and about libfuncs that do not hin
 `Read.meaning` also takes the conversions of an address or a class hash to a felt, and of a storage
 base address to an address, as copies of the value. The 2.22.0 compiler lowers each of them to no
 instruction (`build_identity`).
+
+### The same behaviour (`hc-check sierra-same` and `hc same`)
+
+[This comparison](29-same-behaviour.md) of two Sierra programs trusts `Improve/Values.lean`,
+`Improve/Operations.lean`, `Same/Functions.lean` and `Same/Meaning.lean` for the meaning of Sierra, and takes the premise
+`World.Shaped` about replies to system calls. It needs no prices and not the premise `Lossless`. It
+says nothing about gas or CASM. A user has to ask for it, and no receipt or release obligation counts it.
+For contract classes, `hc same` also trusts the official library that decodes a class, and its own pairing of
+entry points by kind and selector. Its answer `different` is a measurement and rests on no theorem.
+
+### System calls that a function never makes (`hc-check sierra-effects` and `hc facts`)
+
+[This check](29-same-behaviour.md#299-system-calls-that-a-function-never-makes) trusts the same files for the meaning of
+Sierra. It has two premises. `Effects.Named`: a system call announces itself to the host with its own selector. And no system call
+that the function can make shares its selector with the absent one, which holds for all kinds that `hc facts` prints. A
+user has to ask for it, and no receipt or release obligation counts it. In `hc facts` only the lines `never … (proved)`
+rest on it. That the entry point of the class is the function that was asked about rests on the decoder and the pairing in `hc`.
 
 ### Contract entry points receive a mid-segment pointer
 
@@ -2281,6 +2313,17 @@ At a function that takes a `Felt252Dict` parameter, the entry bound also
 contains the credit of that dictionary (`credit(entry)`: 5020 for each
 record it already holds). That is a premise about the caller, stated in
 the receipt's `precondition`.
+
+### Upper limits for gas
+
+`hc-check gas-limit` accepts proposed limits on top of an accepted composition. Its theorem
+`HairyCairoChecker.Gas.Limit.Capped.sound`
+([Gas/Limit.lean](../../checker/HairyCairoChecker/Gas/Limit.lean)) adds no contract. It uses the
+two above, `STARKNET-SYSCALL-GAS-HOST` and `SEGMENT-ARENA-VALIDATED`, where the composition needs
+them, and it holds for a run with exactly the listed builtin prices. It is about `strictMeaning`
+and not about CASM, and no other receipt uses it. How often a loop repeats, how long an event is,
+and what the protocol charges are not part of it. [`hc bound`](../bound.md) computes them, and its
+report marks them so.
 
 ## 2.5 Hint constraints
 

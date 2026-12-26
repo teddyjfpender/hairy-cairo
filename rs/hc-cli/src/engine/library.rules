@@ -1,0 +1,25 @@
+# The rules of `hc optimize --contract` that are written as patterns (docs/optimization-lab.md).
+# Every use is still compared by the proved checker.
+
+rule known
+# An operation on constants has one outcome, so nothing has to run.
+find F(*x)
+when F in {u8_overflowing_add, u16_overflowing_add, u32_overflowing_add, u64_overflowing_add,
+  u128_overflowing_add, u8_overflowing_sub, u16_overflowing_sub, u32_overflowing_sub,
+  u64_overflowing_sub, u128_overflowing_sub, u8_safe_divmod, u16_safe_divmod, u32_safe_divmod,
+  u64_safe_divmod, u128_safe_divmod, bounded_int_div_rem, u128s_from_felt252, u128_is_zero, bitwise}
+when const *x
+then compute
+
+rule again
+# A checked operation on the same operands takes the same branch and gives the same results.
+given B(*r) = F<*T>(*x)
+find F<*T>(*x)
+when F in {bounded_int_div_rem, u8_safe_divmod, u16_safe_divmod, u32_safe_divmod, u64_safe_divmod,
+  u128_safe_divmod, bitwise, u128s_from_felt252, u8_overflowing_add, u16_overflowing_add,
+  u32_overflowing_add, u64_overflowing_add, u128_overflowing_add, u8_overflowing_sub,
+  u16_overflowing_sub, u32_overflowing_sub, u64_overflowing_sub, u128_overflowing_sub,
+  downcast, bounded_int_constrain, u8_try_from_felt252, u16_try_from_felt252,
+  u32_try_from_felt252, u64_try_from_felt252, contract_address_try_from_felt252,
+  class_hash_try_from_felt252, storage_address_try_from_felt252, array_get}
+then B(*r)

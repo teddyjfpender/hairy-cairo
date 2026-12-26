@@ -6,7 +6,7 @@ It supports Cairo 2.22.0. It is experimental, nobody has audited it, and no resu
 
 ## Start
 
-The tools are built from source. From the root of this repository, run
+There is no [download](docs/guide/download.md) yet, so build the tools from source. From the root of this repository, run
 
 <!-- not run: tools/test_install.py tests this command -->
 ```sh
@@ -31,14 +31,12 @@ fn main() -> felt252 {
 }
 ```
 
-Then check it:
+Then check it. The output below is real, with lines left out where you see `...`:
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
 hc certify total.cairo
 ```
-
-This is the real output, with lines left out where you see `...`:
 
 ```text
 CERTIFIED: Sierra to CASM
@@ -47,8 +45,7 @@ CERTIFIED: Sierra to CASM
 ...
   What the proofs assume
 ...
-  * range_check (2x): Every cell of the range check builtin holds a number below 2^128, and
-    the program gets the right part of that memory.
+  * allocation (1x): New memory never overlaps memory that is in use.
 ...
 What this report does not cover
   * One proof from the Cairo source to CASM. There are two proofs that meet at Sierra, and
@@ -57,7 +54,9 @@ What this report does not cover
 ...
 ```
 
-`hc certify` also takes a Scarb project or a contract class. [Continue here](docs/guide/first-program.md).
+`hc` compiled the file itself, and the report is about that code, not about the output of `scarb build`. `hc run total.cairo`
+runs the program. `hc certify` also takes a Scarb project or a contract class. If our front end does not know a part of Cairo,
+[the official one](docs/guide/first-program.md#the-official-front-end) can take its place. [Continue here](docs/guide/first-program.md).
 
 ## What a certificate means
 
@@ -67,9 +66,8 @@ Cairo virtual machine runs. A certificate connects the two:
 - **It means:** take any run of the CASM that returns and meets the assumptions in the report. Its result is one
   that the Sierra program allows, or the Sierra program reaches an operation with a value of the wrong type. With
   the claim `typed` or `typed-family`, the second case cannot happen for arguments of the right types.
-- **It does not mean** that your program is correct or safe, that a run ends, or that the Sierra matches your
-  Cairo source. Some programs also have a proof from the source. The first line of the report says which, and
-  how strong that proof is.
+- **It does not mean** that your program is correct or safe, that a run ends, or that the Sierra matches your Cairo source.
+  Some programs also have a proof from the source. The first line of the report says which, and how strong that proof is.
 
 A separate checker decides, so a fault in the compiler does not make a certificate wrong. [How it
 works](docs/how-it-works.md) explains this without Lean. [Assumptions](docs/assumptions.md) lists what you trust.
@@ -92,29 +90,31 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 ## Coverage
 
 <!-- coverage: made from conformance/certify-coverage.json by tools/test_docs.py --write -->
-| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Source to CASM: same results in every accepted run that returns | Source to CASM: same results, **only for an honest placement of memory** | Source to CASM: open after `Out of gas` | Source to CASM: only for this exact file |
+| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Source to CASM: same results in every accepted run that returns | Source to CASM: the same, but the proof does not show that a run exists | Source to CASM: the same if the run starts with enough gas | Source to CASM: only for this exact file |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Test programs, with a gas counter | 100 | 100 | 39 | 2 | 0 | 5 | 10 |
-| The same programs, without a gas counter | 100 | 99 | 34 | 0 | 10 | 0 | 0 |
+| Test programs, compiled with gas (the default) | 100 | 100 | 39 | 14 | 8 | 7 | 7 |
+| The same programs, compiled without gas | 100 | 99 | 34 | 11 | 9 | 0 | 0 |
 | Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
 
-All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without a gas counter, because the program needs one.
+All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, because the program asks for its gas. In the example contracts, whole calls are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4. With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source: 100 of 100 test programs with gas are certified, and 12 of 12 small programs, of which our own front end compiles 9.
 <!-- end of coverage -->
 
-We chose these programs, so they say little about yours. Each program counts in at most one of the last four
-columns. These are different claims, so do not add them up.
-- **Honest placement:** code, stack and range checks lie far apart in memory. A verifier also accepts other runs, and
-  the official runner packs its memory before a proof. This proof [does not cover them](docs/assumptions.md#honest-runs-only).
-- **Open after `Out of gas`:** there, the proof allows a panic with `Out of gas`, also if there was enough.
+We chose these programs, so they say little about yours. The last four columns are different claims, so do not add them up.
+- **A run exists:** shown only for [memory with much room between its parts](docs/assumptions.md#honest-runs-only).
+- **Enough gas:** the report prints a bound for each turn of a loop and each recursive call. A run that starts with less may
+  panic with `Out of gas`, and the proof does not say if it really needed more. It also does not show that a run exists.
 - **Only for this exact file:** we wrote a specification for this text. Any change of the file ends the proof.
 
 ## Documentation
 
-- **Use it:** [install](docs/guide/install.md), [first program](docs/guide/first-program.md),
-  [certify a contract](docs/guide/certify-a-contract.md), [read a report](docs/guide/read-a-report.md),
-  [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
+- **Use it:** [which command do I need?](docs/guide/README.md), [install](docs/guide/install.md), [download](docs/guide/download.md),
+  [first program](docs/guide/first-program.md), [certify a contract](docs/guide/certify-a-contract.md), [read a
+  report](docs/guide/read-a-report.md), [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
   [troubleshooting](docs/guide/troubleshooting.md)
-- **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md),
-  [honest runs and accepted runs](docs/honest-runs.md)
+- **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
+  proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc facts`](docs/facts.md)
+  lists what it can do, [`hc diff`](docs/diff.md), [`hc same`](docs/same.md) and [`hc upgrade-check`](docs/upgrade-check.md) compare
+  two versions, and [`hc op`](docs/operation-workbench.md) and [`hc rule`](docs/optimization-lab.md) test operations and rewrite rules
+- **Understand it:** [how it works](docs/how-it-works.md), [assumptions](docs/assumptions.md), [honest runs and accepted runs](docs/honest-runs.md)
 - **Everything else:** [index of all documents](docs/README.md), [changes](CHANGELOG.md), [contributing](CONTRIBUTING.md)
 - **Licence:** [MIT](LICENSE). A few definitions have [their own terms](THIRD_PARTY.md)

@@ -1,0 +1,115 @@
+{
+ "starknet": "cairo-lang-runner-2.22.0",
+ "source": "cairo-lang-runner 2.22.0, src/casm_run/mod.rs, gas_costs, with the 10000 gas that the compiler prepays",
+ "max_class_felts": 0,
+ "event_data_felt": 0,
+ "event_key_felt": 0,
+ "new_slot": 0,
+ "builtins": {},
+ "syscalls": {
+  "CallContract": [
+   71000,
+   0
+  ],
+  "Deploy": [
+   90000,
+   0
+  ],
+  "EmitEvent": [
+   11000,
+   0
+  ],
+  "GetBlockHash": [
+   15000,
+   0
+  ],
+  "GetClassHashAt": [
+   15000,
+   0
+  ],
+  "GetExecutionInfo": [
+   11000,
+   0
+  ],
+  "Keccak": [
+   10000,
+   0
+  ],
+  "KeccakRound": [
+   180000,
+   0
+  ],
+  "LibraryCall": [
+   71000,
+   0
+  ],
+  "MetaTxV0": [
+   10000,
+   0
+  ],
+  "ReplaceClass": [
+   15000,
+   0
+  ],
+  "Secp256k1Add": [
+   37430,
+   0
+  ],
+  "Secp256k1GetPointFromX": [
+   38030,
+   0
+  ],
+  "Secp256k1GetXy": [
+   13030,
+   0
+  ],
+  "Secp256k1Mul": [
+   12942730,
+   0
+  ],
+  "Secp256k1New": [
+   46520,
+   0
+  ],
+  "Secp256r1Add": [
+   37430,
+   0
+  ],
+  "Secp256r1GetPointFromX": [
+   38030,
+   0
+  ],
+  "Secp256r1GetXy": [
+   13030,
+   0
+  ],
+  "Secp256r1Mul": [
+   12942730,
+   0
+  ],
+  "Secp256r1New": [
+   46520,
+   0
+  ],
+  "SendMessageToL1": [
+   15000,
+   0
+  ],
+  "Sha256ProcessBlock": [
+   862060,
+   0
+  ],
+  "Sha512ProcessBlock": [
+   2459930,
+   0
+  ],
+  "StorageRead": [
+   15000,
+   0
+  ],
+  "StorageWrite": [
+   15000,
+   0
+  ]
+ }
+}
