@@ -24,7 +24,8 @@ const ATTRIBUTES: [&str; 2] = ["starknet::contract", "contract"];
 /// Files can name each other with `#[path]`, and that never ends.
 const DEPTH: usize = 40;
 
-/// The paths of the contracts in these crates. `a::b::*` stands for a module whose file cannot be read.
+/// The paths of the contracts in these crates. `a::b::*` stands for a module whose file nobody
+/// reads.
 pub(super) fn contracts(db: &dyn Database, crates: &[CrateInput]) -> BTreeSet<String> {
     let ids = CrateInput::into_crate_ids(db, crates.to_vec());
     let built = find_contracts(db, &ids);
@@ -111,8 +112,10 @@ impl<'db> Walk<'_, 'db> {
         if place.as_ref().is_some_and(|place| self.paths.contains(place)) {
             return;
         }
+        // Scarb never sets `test` for a class, so nobody deployed what is only in there.
+        let test = module.has_attr_with_arg(self.db, "cfg", "test");
         let deep = path.split("::").count() > DEPTH;
-        if let Some(place) = place.filter(|place| !deep && place.is_file()) {
+        if let Some(place) = place.filter(|place| !deep && !test && place.is_file()) {
             let file = FileLongId::OnDisk(place).intern(self.db);
             self.file(path, file);
         } else if !self.read.contains(path) {

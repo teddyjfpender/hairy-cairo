@@ -114,8 +114,20 @@ pub(super) enum Kind {
 pub(super) struct Layout {
     #[serde(rename = "type", default)]
     pub(super) ty: String,
+    /// The type arguments that are in no member.
+    #[serde(default)]
+    pub(super) spare: Vec<Spare>,
     #[serde(flatten)]
     pub(super) kind: Kind,
+}
+
+/// A type argument that is in no member. The code around the type can still store such values in its cells.
+#[derive(Clone, Debug, Deserialize)]
+pub(super) struct Spare {
+    /// `null` if a part of it is not known.
+    pub(super) shape: Value,
+    /// How it is stored, if it can be.
+    pub(super) layout: Option<Layout>,
 }
 
 /// A variable of a contract.
@@ -182,6 +194,23 @@ impl Layout {
             Kind::Custom(code) => Some(Cells { count: 0, customs: vec![code.digest.clone()?] }),
             Kind::Map { .. } | Kind::Vec { .. } | Kind::Node { .. } | Kind::Unknown { .. } => None,
         }
+    }
+
+    /// The type arguments without a member, of all parts of the value.
+    pub(super) fn spares(&self) -> Vec<&Spare> {
+        let mut out: Vec<_> = self.spare.iter().collect();
+        match &self.kind {
+            Kind::NonZero { of } => out.extend(of.spares()),
+            Kind::Packed { packed, .. } => out.extend(packed.spares()),
+            Kind::Struct { members, .. } => {
+                out.extend(members.iter().flat_map(|member| member.layout.spares()));
+            }
+            Kind::Enum { variants } => {
+                out.extend(variants.iter().flat_map(|variant| variant.layout.spares()));
+            }
+            _ => {}
+        }
+        out
     }
 
     /// Whether it has more cells than a value can have. The code that reads it fails.

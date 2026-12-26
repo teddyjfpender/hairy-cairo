@@ -3,7 +3,7 @@
 //! An impl in a module of its own holds only where the code names it. So one part of a contract can pack a value in
 //! one way and another part in another way, and the compiler has no objection.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cairo_lang_defs::db::DefsGroup;
 use cairo_lang_defs::ids::{
@@ -14,27 +14,45 @@ use cairo_lang_semantic::corelib::CorelibSemantic;
 use cairo_lang_semantic::expr::inference::InferenceError;
 use cairo_lang_semantic::items::imp::{ImplId, ImplLookupContext, ImplSemantic, UninferredImpl};
 use cairo_lang_semantic::types::get_impl_at_context;
-use cairo_lang_semantic::{ConcreteTraitId, GenericArgumentId, TypeId, TypeLongId};
+use cairo_lang_semantic::{ConcreteTraitId, GenericArgumentId, GenericParam, TypeId, TypeLongId};
 use cairo_lang_starknet::contract::module_contract;
 use salsa::Database;
 
 use super::shape;
 
-/// The impls of some traits outside of the core library, by the type that they are for.
-pub(super) struct Rivals<'db> {
+/// These have no code that matters for a value.
+const MARKERS: [&str; 4] = [
+    "core::traits::Copy",
+    "core::traits::Drop",
+    "core::traits::Destruct",
+    "core::traits::PanicDestruct",
+];
+
+/// The impls of one trait, by the types in its arguments.
+#[derive(Default)]
+struct Impls<'db> {
     by_type: HashMap<GenericTypeId<'db>, Vec<ImplDefId<'db>>>,
-    /// Those for a parameter, a tuple or an array.
+    /// Those that name no type with a path, such as an impl for a parameter or a tuple.
     any: Vec<ImplDefId<'db>>,
+}
+
+/// All impls outside of the core library.
+pub(super) struct Rivals<'db>(HashMap<TraitId<'db>, Impls<'db>>);
+
+/// The types with a path in a type and its arguments.
+fn heads<'db>(db: &'db dyn Database, ty: TypeId<'db>) -> HashSet<GenericTypeId<'db>> {
+    let parts = shape::parts(db, ty, false).into_iter();
+    let path = |ty: TypeId<'db>| match ty.long(db) {
+        TypeLongId::Concrete(ty) => Some(ty.generic_type(db)),
+        _ => None,
+    };
+    parts.filter_map(path).collect()
 }
 
 impl<'db> Rivals<'db> {
     /// `contract` is the one whose storage is read. What another contract has in its module is its own affair.
-    pub(super) fn new(
-        db: &'db dyn Database,
-        contract: ModuleId<'db>,
-        traits: &[TraitId<'db>],
-    ) -> Self {
-        let mut out = Self { by_type: HashMap::new(), any: vec![] };
+    pub(super) fn new(db: &'db dyn Database, contract: ModuleId<'db>) -> Self {
+        let mut out: HashMap<TraitId<'db>, Impls<'db>> = HashMap::new();
         let foreign = |module: &ModuleId<'db>| {
             let mut at = *module;
             while let ModuleId::Submodule(id) = at {
@@ -51,51 +69,82 @@ impl<'db> Rivals<'db> {
             for def in db.module_impls_ids(*module).into_iter().flatten() {
                 // An impl with an error is an error of the project.
                 let Ok(of) = db.impl_def_concrete_trait(*def) else { continue };
-                if !traits.contains(&of.trait_id(db)) {
-                    continue;
+                let types = of.generic_args(db).iter().filter_map(|argument| match argument {
+                    GenericArgumentId::Type(ty) => Some(*ty),
+                    _ => None,
+                });
+                let heads: HashSet<_> = types.flat_map(|ty| heads(db, ty)).collect();
+                let impls = out.entry(of.trait_id(db)).or_default();
+                if heads.is_empty() {
+                    impls.any.push(*def);
                 }
-                let first = match of.generic_args(db).first() {
-                    Some(GenericArgumentId::Type(ty)) => ty.long(db),
-                    _ => continue,
-                };
-                match first {
-                    TypeLongId::Concrete(ty) => {
-                        out.by_type.entry(ty.generic_type(db)).or_default().push(*def);
-                    }
-                    _ => out.any.push(*def),
+                for head in heads {
+                    impls.by_type.entry(head).or_default().push(*def);
+                }
+            }
+        }
+        Self(out)
+    }
+
+    /// The impls of a trait that can have to do with these types.
+    fn near(&self, of: TraitId<'db>, heads: &HashSet<GenericTypeId<'db>>) -> Vec<ImplDefId<'db>> {
+        let Some(impls) = self.0.get(&of) else { return vec![] };
+        let own = heads.iter().filter_map(|head| impls.by_type.get(head)).flatten();
+        own.chain(&impls.any).copied().collect()
+    }
+
+    /// An impl of one of these traits with all impls for its parameters. Any module can name each of them.
+    fn with_helpers(
+        &self,
+        db: &'db dyn Database,
+        first: ImplDefId<'db>,
+        heads: &HashSet<GenericTypeId<'db>>,
+    ) -> Vec<ImplDefId<'db>> {
+        let (mut out, mut at) = (vec![first], 0);
+        let mut seen: HashSet<TraitId<'db>> = HashSet::new();
+        while let Some(def) = out.get(at).copied() {
+            at += 1;
+            for param in db.impl_def_generic_params(def).into_iter().flatten() {
+                let GenericParam::Impl(param) = param else { continue };
+                let Ok(of) = param.concrete_trait else { continue };
+                let of = of.trait_id(db);
+                if seen.insert(of) && !MARKERS.contains(&of.full_path(db).as_str()) {
+                    let more = self.near(of, heads);
+                    out.extend(more.into_iter().filter(|def| *def != first));
                 }
             }
         }
         out
     }
 
-    /// Another impl than `chosen` that some code can use for this type, or for a part of it.
+    /// Another impl than `chosen` that some code can use for this type, or for a part of it. `traits` are the ones
+    /// whose impls decide about it.
     pub(super) fn of(
         &self,
         db: &'db dyn Database,
+        traits: &[TraitId<'db>],
         ty: TypeId<'db>,
         chosen: ImplId<'db>,
         wanted: ConcreteTraitId<'db>,
     ) -> Option<String> {
-        let parts = shape::parts(db, ty, false);
-        let own = parts.iter().filter_map(|ty| match ty.long(db) {
-            TypeLongId::Concrete(ty) => self.by_type.get(&ty.generic_type(db)),
-            _ => None,
-        });
-        let mut seen = vec![];
-        for def in own.flatten().chain(&self.any) {
-            if seen.contains(&def) {
+        let heads = heads(db, ty);
+        let mut seen = HashSet::new();
+        for def in traits.iter().flat_map(|of| self.near(*of, &heads)) {
+            if !seen.insert(def) {
                 continue;
             }
-            seen.push(def);
             // Only this impl and what it needs, as in a module that names it.
             let owner = def.parent_module(db).owning_crate(db);
             let mut context = ImplLookupContext::new_from_crate(owner);
-            context.inner_impls.insert(UninferredImpl::Def(*def));
+            let needed = self.with_helpers(db, def, &heads);
+            context.inner_impls.extend(needed.into_iter().map(UninferredImpl::Def));
             let other = match get_impl_at_context(db, context.intern(db), wanted, None) {
                 Ok(found) => found != chosen,
-                Err(InferenceError::Ambiguity(_)) => true,
-                Err(_) => false,
+                Err(InferenceError::NoImplsFound(_) | InferenceError::NoNegativeImplsFound(_)) => {
+                    false
+                }
+                // Such as two impls that fit.
+                Err(_) => true,
             };
             if other {
                 return Some(def.full_path(db));

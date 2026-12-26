@@ -534,6 +534,8 @@ def choice(t: Test) -> str:
                       "more": {"x/y": small("C")}}, "contract"),
         ("off-deeper", {"library": "#[cfg(feature: 'wide')]\nmod inner;\n" + small("D"),
                         "more": {"inner": "mod deep;", "inner/deep": small("C")}}, "contract"),
+        # Nobody deploys what is only there in tests.
+        ("off-test", {"library": "#[cfg(test)]\nmod inner;\n" + small("D"), "more": {"inner": small("C")}}, None),
         ("off-other", {"library": "#[cfg(feature: 'wide')]\nmod inner;\n" + small("D"), "more": {"inner": small("E")}}, None),
         ("deeper", {"library": "mod x { #[cfg(feature: 'wide')] mod y { " + small("C") + " } }"}, "contract"),
         # No target of the old project uses the library.
