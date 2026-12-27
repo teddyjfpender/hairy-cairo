@@ -1,3 +1,4 @@
+import MeteredOZSpendHistory
 import MeteredOZMixedPrefix
 import MeteredOZWideClient
 
@@ -51,12 +52,11 @@ private def compare (p : Program) (j : Json) (a : Actors) (s : World)
   unless decide (fresh.result = y) && fresh.witness.fixture.successors == r.witness.fixture.successors do
     throw s!"receipt or register trace differs on {name} {n}"
   if y.outcome.panic && y.after != s then throw "panic did not preserve the whole prior world"
-  let failed := y.ops.filter fun op => match op with | .eventFailure .. => true | _ => false
   return Json.mkObj [("method",toJson name),("amount",toJson (toString n)),
     ("budget",toJson (toString r.input.budget)),("committed",toJson (committed r)),
     ("words",toJson (y.outcome.words.map toString)),("steps",toJson y.steps),
-    ("remaining",toJson (toString y.remaining)),("attempted_writes",toJson (y.ops.filterMap Op.key).length),
-    ("attempted_events",toJson ((y.ops.filterMap Op.publication).length + failed.length)),
+    ("remaining",toJson (toString y.remaining)),("attempted_writes",toJson (attemptedWrites y.ops)),
+    ("attempted_events",toJson (attemptedEvents y.ops)),
     ("events_after",toJson y.after.events.length),
     ("balance_after",toJson (toString (amountAt y.after a.source))),
     ("recipient_after",toJson (toString (amountAt y.after a.sink))),
