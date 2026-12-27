@@ -433,9 +433,9 @@ theorem transfer_both {x₀ x : Optimized} {old new : Sierra} {c₀ c : Casm} {c
 /-- The same statements, where the token subtracts its balance from the amount and not the other way round. Statements 1776
 and 1795 are the two 128-bit subtractions. -/
 def swappedCode : Excerpt :=
-  { transferCode with code := transferCode.code.map fun (a, rows) => (a, rows.map fun
-      | .op 145 site [rc, x, y] brs => .op 145 site [rc, y, x] brs
-      | r => r) }
+  { transferCode with code := transferCode.code.map fun
+    | .op 145 site [rc, x, y] brs => .op 145 site [rc, y, x] brs
+    | r => r }
 
 /-- **The check refuses that token**, and rightly: one of its paths returns although both halves of the balance of the
 caller are at most those of the amount. So a caller who has too little can pay. -/

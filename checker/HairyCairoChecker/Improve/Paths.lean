@@ -43,24 +43,44 @@ def Lib.plain (l : Lib) : Bool := match l.decl with
   | .known _ => true
   | _ => false
 
+/-- Rows of a program by number, as a search tree, because the kernel reads a long list slowly. -/
+inductive Rows where
+  /-- These rows, and the number of the first one. -/
+  | leaf (start : Nat) (rows : List Row)
+  /-- The rows below `cut`, and the others. -/
+  | node (cut : Nat) (below above : Rows)
+
+/-- The parts of the tree. -/
+def Rows.parts : Rows → List (Nat × List Row)
+  | .leaf start rows => [(start, rows)]
+  | .node _ below above => below.parts ++ above.parts
+
+/-- The row at this place. -/
+def Rows.at : Rows → Nat → Option Row
+  | .leaf start rows, i => if start ≤ i then rows[i - start]? else none
+  | .node cut below above, i => if i < cut then below.at i else above.at i
+
+/-- Change each row. -/
+def Rows.map (f : Row → Row) : Rows → Rows
+  | .leaf start rows => .leaf start (rows.map f)
+  | .node cut below above => .node cut (below.map f) (above.map f)
+
 /-- An entry point and everything that it can reach. -/
 structure Excerpt where
   /-- Its place in the table of entry points of the comparison. -/
   entry : Nat
   /-- Its first statement and its parameters. -/
   start : Nat × List Nat
-  /-- The rows of each function that it can reach, with the number of the first one. -/
-  code : List (Nat × List Row)
-  /-- The libfuncs of these rows. -/
-  libs : List Lib
-
-/-- The row at this place. -/
-def rowIn : List (Nat × List Row) → Nat → Option Row
-  | [], _ => none
-  | (a, rows) :: rest, i => if a ≤ i ∧ i < a + rows.length then rows[i - a]? else rowIn rest i
+  /-- The rows that it can reach. -/
+  code : Rows
+  /-- The libfuncs of these rows, in short parts, with the smallest id of each. The part with the largest ids is the first
+  one in the list. -/
+  libs : List (Nat × List Lib)
 
 /-- The libfunc with this id. -/
-def libIn (libs : List Lib) (id : Nat) : Option Lib := libs.find? (·.id == id)
+def libIn : List (Nat × List Lib) → Nat → Option Lib
+  | [], _ => none
+  | (a, libs) :: rest, id => if a ≤ id then libs.find? (·.id == id) else libIn rest id
 
 /-! ## Numbers and values with names -/
 
@@ -404,7 +424,7 @@ def branches (go : Nat → Nat → List Nat → Option (List Path)) : Nat → Li
 /-- Every path from here, with at most this many steps, or nothing if a path is longer or leaves the literal. -/
 def explore (P : Excerpt) : Nat → Place → Option (List Path)
   | 0, _ => none
-  | n + 1, s => match rowIn P.code s.pc with
+  | n + 1, s => match P.code.at s.pc with
     | none => none
     | some (.skip t) => explore P n { s with pc := t }
     | some (.call entry ps args xs) => match s.env.get args with

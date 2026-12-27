@@ -23,7 +23,7 @@ structure Reads (J : Join) (P : Excerpt) : Prop where
   /-- The entry point. -/
   start : J.pair.old.listing.funcs[P.entry]? = some P.start
   /-- The rows. -/
-  row : ∀ i r, rowIn P.code i = some r → J.pair.old.listing.rows[i]? = some r
+  row : ∀ i r, P.code.at i = some r → J.pair.old.listing.rows[i]? = some r
   /-- The libfuncs. -/
   lib : ∀ id l, libIn P.libs id = some l → J.pair.decl id = some l.decl ∧ (∀ i, l.impl = some i → J.impl id 0 = some i) ∧
     (l.plain = false → J.takes id = some l.takes) ∧ (∀ b ts, l.gives[b]? = some ts → J.gives id b = some ts) ∧
@@ -53,26 +53,39 @@ def libOk (J : Join) (l : Lib) : Bool :=
 /-- **Compare the literal with an accepted pair of programs.** This runs outside the kernel. -/
 def _root_.HairyCairoChecker.Improve.Join.reads (J : Join) (P : Excerpt) : Bool :=
   J.pair.old.listing.funcs[P.entry]? == some P.start &&
-    (P.code.all fun (a, rows) => rows.zipIdx.all fun (r, k) => J.pair.old.listing.rows[a + k]? == some r) &&
-      P.libs.all (libOk J)
+    (P.code.parts.all fun (a, rows) => rows.zipIdx.all fun (r, k) => J.pair.old.listing.rows[a + k]? == some r) &&
+      P.libs.all fun (_, libs) => libs.all (libOk J)
 
-private theorem rowIn_mem : ∀ {code : List (Nat × List Row)} {i : Nat} {r : Row}, rowIn code i = some r →
-    ∃ a rows k, (a, rows) ∈ code ∧ rows[k]? = some r ∧ i = a + k
-  | (a, rows) :: rest, i, r, h => by
-    unfold rowIn at h
+private theorem Rows.at_mem : ∀ {code : Rows} {i : Nat} {r : Row}, code.at i = some r →
+    ∃ a rows k, (a, rows) ∈ code.parts ∧ rows[k]? = some r ∧ i = a + k
+  | .leaf a rows, i, r, h => by
+    unfold Rows.at at h
     split at h
     · exact ⟨a, rows, i - a, List.mem_cons_self .., h, by omega⟩
-    · obtain ⟨a, rows, k, mem, at_, eq⟩ := rowIn_mem h
-      exact ⟨a, rows, k, List.mem_cons_of_mem _ mem, at_, eq⟩
+    · cases h
+  | .node _ below above, i, r, h => by
+    unfold Rows.at at h
+    split at h <;> obtain ⟨a, rows, k, mem, at_, eq⟩ := Rows.at_mem h
+    · exact ⟨a, rows, k, List.mem_append_left _ mem, at_, eq⟩
+    · exact ⟨a, rows, k, List.mem_append_right _ mem, at_, eq⟩
+
+private theorem libIn_mem : ∀ {libs : List (Nat × List Lib)} {id : Nat} {l : Lib}, libIn libs id = some l →
+    l.id = id ∧ ∃ p ∈ libs, l ∈ p.2
+  | (a, ls) :: rest, id, l, h => by
+    unfold libIn at h
+    split at h
+    · exact ⟨by simpa using List.find?_some h, _, List.mem_cons_self .., List.mem_of_find?_eq_some h⟩
+    · obtain ⟨same, p, mem, inside⟩ := libIn_mem h
+      exact ⟨same, p, List.mem_cons_of_mem _ mem, inside⟩
 
 theorem reads_sound {J : Join} {P : Excerpt} (h : J.reads P = true) : Reads J P := by
   simp only [Join.reads, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
   obtain ⟨⟨start, rows⟩, libs⟩ := h
   refine ⟨start, fun i r at_ => ?_, fun id l found => ?_⟩
-  · obtain ⟨a, rs, k, mem, look, rfl⟩ := rowIn_mem at_
+  · obtain ⟨a, rs, k, mem, look, rfl⟩ := Rows.at_mem at_
     exact rows _ mem (r, k) (List.mem_zipIdx_iff_getElem?.mpr look)
-  · have same : l.id = id := by simpa using List.find?_some found
-    have ok := libs l (List.mem_of_find?_eq_some found)
+  · obtain ⟨same, p, mem, inside⟩ := libIn_mem found
+    have ok := libs p mem l inside
     subst same
     simp only [libOk, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.all_eq_true, Option.any_eq_true, Option.all_eq_true_iff_get] at ok
     obtain ⟨⟨⟨⟨decl, impl⟩, takes⟩, gives⟩, append⟩ := ok
@@ -628,7 +641,8 @@ private theorem act_right {l : Lib} {act_ : Act Val} {args : List Term} {vs outs
 
 /-! ## System calls -/
 
-private theorem built_span {H : Heap} (heap : C.heap = H) {xs : List Num} (small : xs.length < PRIME) {p : Felt}
+/-- The host sees the array that the program made, also where it wraps around the end of the field. -/
+theorem built_span {H : Heap} (heap : C.heap = H) {xs : List Num} (small : xs.length < PRIME) {p : Felt}
     (cells : ∀ j n, xs[j]? = some n → C.heap (p.val + j) = some (Felt.ofNat' (n.eval C))) :
     Shape.span H p.val (p + Felt.ofNat' xs.length).val = xs.map fun n => Felt.ofNat' (n.eval C) := by
   have len : ((p + Felt.ofNat' xs.length).val + PRIME - p.val) % PRIME = xs.length := by
@@ -913,10 +927,6 @@ private theorem asks_append : ∀ (a b : List Mark), asks (a ++ b) = asks a ++ a
   | .ask .. :: a, b => by simp [asks, asks_append a b]
   | .short :: a, b => by simp [asks, asks_append a b]
 
-
-private theorem libIn_id {libs : List Lib} {id : Nat} {l : Lib} (h : libIn libs id = some l) : l.id = id := by
-  simpa using List.find?_some h
-
 private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap = R.heap) (field : Refine.FieldMemory R.heap)
     {mode : Mode}
     {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {decode : List Val → Ending} :
@@ -1022,7 +1032,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
           rename_i act_ vs b outs w to xs
           split at h
           · rename_i l ts found look
-            have id_ := libIn_id found
+            have id_ := (libIn_mem found).1
             subst id_
             obtain ⟨decl, impl, takes, gives, append⟩ := reads.lib _ _ found
             have all := env_get is.env look got

@@ -29,9 +29,18 @@ private def used : Row → Option Nat
 private def block (rows : Array Row) (cuts : List Nat) (start : Nat) : List Row :=
   (rows.extract start ((cuts.find? (· > start)).getD start)).toList
 
-/-- Cut a long function into parts, because Lean reads no literal of many hundred items. -/
+/-- Cut a function into short parts, which become the leaves of the tree. -/
 private def parts (start : Nat) (rows : List Row) : List (Nat × List Row) :=
-  (List.range ((rows.length + 199) / 200)).map fun k => (start + 200 * k, (rows.drop (200 * k)).take 200)
+  (List.range ((rows.length + 7) / 8)).map fun k => (start + 8 * k, (rows.drop (8 * k)).take 8)
+
+/-- A balanced tree of these parts, which are in order. -/
+private def treeOf : Nat → List (Nat × List Row) → Rows
+  | _, [] => .leaf 0 []
+  | _, [(a, rows)] => .leaf a rows
+  | 0, (a, rows) :: _ => .leaf a rows
+  | fuel + 1, ps =>
+    let above := ps.drop (ps.length / 2)
+    .node ((above.head?.map (·.1)).getD 0) (treeOf fuel (ps.take (ps.length / 2))) (treeOf fuel above)
 
 /-- The functions that can be within from these. Each of the `fuel` steps looks at one call. -/
 private def within (next : Nat → List Nat) : Nat → List Nat → List Nat → List Nat
@@ -55,7 +64,8 @@ def Join.excerpt (j : Join) (start : Nat) : Except String Excerpt := do
   let starts := (within (fun s => (block old.rows cuts s).filterMap callee) (old.rows.size + 1) [] [start]).mergeSort
   let code := starts.flatMap fun s => parts s (block old.rows cuts s)
   let libs ← (code.flatMap fun p => p.2.filterMap used).eraseDups.mergeSort.mapM (libOf j)
-  return { entry, start := f, code, libs }
+  let groups := (List.range ((libs.length + 7) / 8)).map fun k => (libs.drop (8 * k)).take 8
+  return { entry, start := f, code := treeOf code.length code, libs := (groups.map fun ls => ((ls.head?.map (·.id)).getD 0, ls)).reverse }
 
 /-! ## As Lean source -/
 
@@ -87,20 +97,27 @@ private def showLib (l : Lib) : String :=
     s!", impl := {flat l.impl},\n      takes := {flat l.takes},\n      gives := {flat l.gives}"
   s!"\{ id := {l.id}, decl := {flat l.decl}{more} }"
 
-/-- The definition of `name` as this literal, after one definition for each part of the code. -/
+/-- A tree as source text. Trees with at most `few` rows are written out, and larger ones are definitions of their own, because
+Lean elaborates no literal of many hundred items. This gives the definitions and the expression. -/
+private def showRows (name : String) : Rows → List String × String
+  | .leaf start rows => ([], s!"(.leaf {start} [\n{wrap (rows.map showRow)}])")
+  | .node cut below above =>
+    let (before, x) := showRows name below
+    let (before', y) := showRows name above
+    let text := s!"(.node {cut}\n  {x}\n  {y})"
+    if (text.splitOn "\n").length < 60 then (before ++ before', text)
+    else (before ++ before' ++ [s!"/-- The rows around {cut}. -/\ndef {name}{cut} : Rows :=\n  {text}\n\n"], s!"{name}{cut}")
+
+/-- The definition of `name` as this literal. -/
 def Paths.Excerpt.source (p : Excerpt) (name about : String) : String :=
-  let part (s : Nat) := s!"{name}{s}"
-  let rows := p.code.map fun (s, rows) =>
-    s!"/-- The rows from {s}. -/\ndef {part s} : List Row := [\n{wrap (rows.map showRow)}]\n\n"
-  let code := p.code.map fun (s, _) => s!"({s}, {part s})"
-  s!"{String.join rows}/-- {about} -/
+  let (before, code) := showRows name p.code
+  s!"{String.join before}/-- {about} -/
 def {name} : Excerpt where
   entry := {p.entry}
   start := {p.start}
-  code := [
-{wrap code}]
+  code := {code}
   libs := [
-{wrap (p.libs.map showLib)}]
+{",\n".intercalate (p.libs.map fun (a, ls) => s!"    ({a}, [\n{wrap (ls.map showLib)}])")}]
 "
 
 /-! ## The files of a pair -/
