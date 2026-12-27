@@ -499,10 +499,7 @@ theorem planned_world (h : Contained p A) (ok : planned p A = true)
     (honest : l.Honest A.casm.bytecode.toList.length i.args.flatten.length i.rc) :
     World (annotA p A) (strictMeaning p A.md) (script p A) l.base l.fin l.fp i.rc := by
   have valid : (annotA p A).ValidC := kernelC_valid (check_kernelC h.checked h.complete).1
-  have cls := h.inside
-  simp only [contained, Bool.and_eq_true] at cls
-  have seg := cls.2
-  rw [check_rcSegment h.checked h.complete] at seg
+  have seg := h.segment
   simp only [planned, Bool.and_eq_true, List.all_eq_true, List.mem_range] at ok
   have region := honest.ok.region
   have caller := honest.ok.caller
@@ -526,10 +523,7 @@ theorem planned_start (h : Contained p A) (ok : planned p A = true)
     ∃ f, At (annotA p A) (script p A) l.base l.fp i.rc (initial A.casm.bytecode.toList i.args.flatten l) (l.start e)
       i.f.entry (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) l.fp i.f.entry i.rc f := by
   obtain ⟨kernel, entries⟩ := check_kernelC h.checked h.complete
-  have cls := h.inside
-  simp only [contained, Bool.and_eq_true] at cls
-  have seg := cls.2
-  rw [check_rcSegment h.checked h.complete] at seg
+  have seg := h.segment
   obtain ⟨owner, off, car⟩ := rcEntryOkB_parts ((rcSegmentB_parts seg).2 i.f i.declared)
   simp only [kernelC, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at kernel
   obtain ⟨⟨-, len⟩, rows⟩ := kernel
@@ -609,10 +603,7 @@ theorem planned_run (h : Contained p A) (ok : planned p A = true) {render : Felt
   have entryOk := checks.2 i.f i.declared
   simp only [Target.entryOk, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true'] at entryOk
   obtain ⟨⟨⟨light, -⟩, carried⟩, -⟩ := entryOk
-  have cls := h.inside
-  simp only [contained, Bool.and_eq_true] at cls
-  have seg := cls.2
-  rw [check_rcSegment h.checked h.complete] at seg
+  have seg := h.segment
   obtain ⟨-, -, car⟩ := rcEntryOkB_parts ((rcSegmentB_parts seg).2 i.f i.declared)
   have small := i.bound
   have frame := honest.ok.frame

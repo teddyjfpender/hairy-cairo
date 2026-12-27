@@ -795,6 +795,16 @@ private theorem row_op {p : V1.Sierra} {i lib site : Nat} {st : V1.SStmt} {args 
     · cases h; exact ⟨_, rfl, rfl⟩
     · split at h <;> split at h <;> cases h <;> exact ⟨_, rfl, rfl⟩
 
+/-- A statement of the program comes from a row of the listing. -/
+private theorem program_row (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
+    {st : PStmt} (h : J.program i = some st) : ∃ row, J.pair.new.listing.rows[i]? = some row ∧
+      ∃ st', row.code ((Matching.declarationsOf J.code).operation (Matching.sitesOf J.code J.md)) = some st' ∧ st'.recorded (V1.appendsAt J.code i) = st := by
+  simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
+    ← same] at h
+  obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨row, at_, code⟩ := Option.bind_eq_some_iff.mp code
+  exact ⟨row, at_, st, code, eq⟩
+
 /-- An invocation of the raw program is an operation of the listing or a silent move. -/
 theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
     {sem : Sierra.ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
@@ -802,10 +812,7 @@ theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.cod
     (∃ lib, J.pair.new.listing.rows[i]? = some (.op lib i args brs) ∧ J.raw lib i = some sem) ∨
       ∃ to, J.pair.new.listing.rows[i]? = some (.skip to) ∧ args = [] ∧ brs = [(to, [])] ∧
         (∀ b ins outs, (sem R).rel b ins outs → b = 0 ∧ outs = []) ∧ (sem R).pre [] := by
-  simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
-    ← same] at h
-  obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
-  obtain ⟨row, at_, code⟩ := Option.bind_eq_some_iff.mp code
+  obtain ⟨row, at_, st, code, eq⟩ := program_row same h
   cases row with
   | op lib site as bs =>
     obtain ⟨s, raw, rfl⟩ := Option.map_eq_some_iff.mp code
@@ -831,10 +838,7 @@ theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.cod
 theorem program_call (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i entry : Nat}
     {ps args xs : List Nat} (h : J.program i = some (.call entry ps args xs)) :
     J.pair.new.listing.rows[i]? = some (.call entry ps args xs) := by
-  simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
-    ← same] at h
-  obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
-  obtain ⟨row, at_, code⟩ := Option.bind_eq_some_iff.mp code
+  obtain ⟨row, at_, st, code, eq⟩ := program_row same h
   cases row with
   | op => obtain ⟨s, raw, rfl⟩ := Option.map_eq_some_iff.mp code; cases eq
   | call => cases code; cases eq; exact at_
@@ -843,10 +847,7 @@ theorem program_call (same : J.pair.new.listing.rows = (Matching.listing J.code)
 
 theorem program_ret (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
     {args : List Nat} (h : J.program i = some (.ret args)) : J.pair.new.listing.rows[i]? = some (.ret args) := by
-  simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
-    ← same] at h
-  obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
-  obtain ⟨row, at_, code⟩ := Option.bind_eq_some_iff.mp code
+  obtain ⟨row, at_, st, code, eq⟩ := program_row same h
   cases row with
   | op => obtain ⟨s, raw, rfl⟩ := Option.map_eq_some_iff.mp code; cases eq
   | call => cases code; cases eq
