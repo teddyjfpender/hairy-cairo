@@ -1268,6 +1268,10 @@ def ready : Impl → List Ty → Bool
   | .syscallFrame op, g :: s :: as => g.size == 1 && s.size == 1 && as.map Ty.size == op.inputs
   | i, ss => readyRare i ss
 
+private theorem no_operand {ins : List Value} (h : Ty.Goods R [] ins) : ins = [] := by
+  match ins, h with
+  | [], _ => rfl
+
 private theorem one {a : Ty} {ins : List Value} (h : Ty.Goods R [a] ins) : ∃ v, ins = [v] ∧ a.Good R v := by
   match ins, h with
   | [v], h => exact ⟨v, rfl, h.1⟩
@@ -1417,20 +1421,42 @@ private theorem sizes_of : ∀ {as : List Ty} {vs : List Value}, Ty.Goods R as v
   | [], [], _ => rfl
   | a :: as, v :: vs, h => by simp [h.1.length, sizes_of h.2]
 
+/-- Two whole numbers whose differences lie below `n`. -/
+private theorem near_sound {a b : Ty} {n : Int} {v w : Value} (g : a.Good R v) (g' : b.Good R w)
+    (h : (match signed a, signed b with
+      | some x, some y => x.2 - y.1 < n && y.2 - x.1 < n
+      | _, _ => false) = true) :
+    ∃ x y, v = [x] ∧ w = [y] ∧ asInt x - asInt y < n ∧ asInt y - asInt x < n := by
+  split at h
+  · rename_i s t es et
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨x, rfl, a, b, -⟩ := whole_number g es
+    obtain ⟨y, rfl, c, d, -⟩ := whole_number g' et
+    exact ⟨x, y, rfl, rfl, by omega, by omega⟩
+  · cases h
+
+set_option hygiene false in
+/-- Preconditions that only ask for the sizes of the operands, or for a cursor and a bounded number.
+`good` says that the operands have their types and `h` what the check found. -/
+local macro "plain_operands " good:ident h:ident : tactic => `(tactic| first
+  | exact no_operand $good
+  | (obtain ⟨v, rfl, g⟩ := one $good; obtain ⟨x, rfl⟩ := single g $h; exact ⟨x, rfl⟩)
+  | (obtain ⟨v, rfl, g⟩ := one $good; obtain ⟨x, y, rfl⟩ := double g $h; exact ⟨x, y, rfl⟩)
+  | (obtain ⟨v, rfl, g⟩ := one $good; exact ⟨v, rfl, g.length.trans $h⟩)
+  | (obtain ⟨v, w, rfl, g, g'⟩ := two $good
+     obtain ⟨x, rfl⟩ := single g (And.left $h); obtain ⟨y, rfl⟩ := single g' (And.right $h)
+     exact ⟨x, y, rfl⟩)
+  | (obtain ⟨v, w, rfl, g, g'⟩ := two $good
+     obtain ⟨p, rfl⟩ := single g (And.left $h); obtain ⟨x, rfl, small⟩ := number g' (And.right $h)
+     exact ⟨p, x, rfl, small⟩))
+
 open HairyCairoChecker.Gas.Pointers in
 /-- Operands that `readyRare` accepts satisfy the precondition. -/
 theorem readyRare_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : readyRare i ss = true)
     (good : Ty.Goods R ss ins) : ((strictSem i) R).pre ins := by
   unfold readyRare at h
   split at h <;> try simp only [Bool.and_eq_true, beq_iff_eq, Bool.false_eq_true] at h
-  all_goals first
-    | (match ins, good with | [], _ => exact rfl)
-    | (obtain ⟨v, rfl, g⟩ := one good; obtain ⟨x, rfl⟩ := single g h; exact ⟨x, rfl⟩)
-    | (obtain ⟨v, rfl, g⟩ := one good; obtain ⟨x, y, rfl⟩ := double g h; exact ⟨x, y, rfl⟩)
-    | (obtain ⟨v, rfl, g⟩ := one good; exact ⟨v, rfl, g.length.trans h⟩)
-    | (obtain ⟨v, w, rfl, g, g'⟩ := two good
-       obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl⟩ := single g' h.2; exact ⟨x, y, rfl⟩)
-    | skip
+  all_goals try plain_operands good h
   · obtain ⟨v, w, rfl, g, g'⟩ := two good
     obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl⟩ := single g'.1 h.2
     obtain ⟨c, mem, ne⟩ := g'.2
@@ -1444,9 +1470,6 @@ theorem readyRare_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : readyR
   · obtain ⟨v, w, rfl, g, g'⟩ := two good
     obtain ⟨r, rfl⟩ := single g h.1
     exact ⟨r, w, rfl, g'.length.trans h.2⟩
-  · obtain ⟨v, w, rfl, g, g'⟩ := two good
-    obtain ⟨p, rfl⟩ := single g h.1; obtain ⟨x, rfl, small⟩ := number g' h.2
-    exact ⟨p, x, rfl, small⟩
   · obtain ⟨v, w, rfl, g, g'⟩ := two good
     obtain ⟨p, q, rfl⟩ := double g h.1
     exact ⟨p, q, w, rfl, g'.length.trans h.2⟩
@@ -1462,18 +1485,10 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
   all_goals first
     | exact trivial
     | (obtain ⟨v, rfl, -⟩ := one good; exact ⟨v, rfl⟩)
-    | (match ins, good with | [], _ => exact rfl)
-    | (obtain ⟨v, rfl, g⟩ := one good; obtain ⟨x, rfl⟩ := single g h; exact ⟨x, rfl⟩)
-    | (obtain ⟨v, rfl, g⟩ := one good; obtain ⟨x, y, rfl⟩ := double g h; exact ⟨x, y, rfl⟩)
-    | (obtain ⟨v, rfl, g⟩ := one good; exact ⟨v, rfl, g.length.trans h⟩)
-    | (obtain ⟨v, w, rfl, g, g'⟩ := two good
-       obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl⟩ := single g' h.2; exact ⟨x, y, rfl⟩)
+    | plain_operands good h
     | skip
   · obtain ⟨v, w, rfl, g, g'⟩ := two good; exact ⟨v, w, rfl, by rw [g.length, g'.length, h]⟩
   -- gas
-  · obtain ⟨v, w, rfl, g, g'⟩ := two good
-    obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl, small⟩ := number g' h.2
-    exact ⟨x, y, rfl, small⟩
   · obtain ⟨v, w, rfl, g, g'⟩ := two good
     obtain ⟨x, rfl⟩ := single g h.1.1; obtain ⟨y, rfl, small⟩ := number g' h.1.2
     exact ⟨⟨x, y, rfl, small⟩, modest_sound h.2 costs⟩
@@ -1511,9 +1526,6 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
       obtain ⟨p, rfl⟩ := single g h.1.1.1; obtain ⟨x, rfl, lx⟩ := number g' h.1.1.2
       obtain ⟨y, rfl, ly⟩ := number g'' h.1.2
       exact ⟨p, x, y, rfl, lx, ly, positive_sound g'' h.2⟩
-  · obtain ⟨v, w, rfl, g, g'⟩ := two good
-    obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl, small⟩ := number g' h.2
-    exact ⟨x, y, rfl, small⟩
   · obtain ⟨v, w, rfl, -, g⟩ := two good
     obtain ⟨x, rfl⟩ := single g h
     exact ⟨v, x, rfl⟩
@@ -1526,20 +1538,14 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
     exact ⟨p, x, y, d, e, rfl, lx, ly, ld, le, wide_positive g''.2⟩
   -- casts
   · obtain ⟨v, w, rfl, g, g'⟩ := two good
-    obtain ⟨x, rfl⟩ := single g h.1; obtain ⟨y, rfl, small⟩ := number g' h.2
-    exact ⟨x, y, rfl, small⟩
-  · obtain ⟨v, w, rfl, g, g'⟩ := two good
     obtain ⟨x, rfl⟩ := single g h.1.1; obtain ⟨y, rfl, small⟩ := number g' h.1.2
     obtain ⟨s, e, le⟩ := Option.any_eq_true _ _ |>.mp h.2
-    simp only [decide_eq_true_eq] at le
-    obtain ⟨z, l, -, same⟩ := range_sound e g'
     have u := h.1.2
     unfold under at u
     rw [e] at u
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at u
-    have r := range_sound e g'
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at u le
     refine ⟨x, y, rfl, ?_, small⟩
-    obtain ⟨z, l, r, same⟩ := r
+    obtain ⟨z, l, r, same⟩ := range_sound e g'
     cases same
     rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]
     omega
@@ -1556,14 +1562,8 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
     obtain ⟨y, rfl, c, d, -⟩ := inside_sound g'' h.2
     exact ⟨p, x, y, rfl, a, by omega, c, by omega⟩
   · obtain ⟨u, v, w, rfl, g, g', g''⟩ := three good
-    obtain ⟨one, h⟩ := h
-    split at h
-    · rename_i s t es et
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨p, rfl⟩ := single g one; obtain ⟨x, rfl, a, b, -⟩ := whole_number g' es
-      obtain ⟨y, rfl, c, d, -⟩ := whole_number g'' et
-      exact ⟨p, x, y, rfl, by omega, by omega⟩
-    · cases h
+    obtain ⟨p, rfl⟩ := single g h.1; obtain ⟨x, y, rfl, rfl, l, r⟩ := near_sound g' g'' h.2
+    exact ⟨p, x, y, rfl, by omega, by omega⟩
   -- products, truth values and enums
   iterate 2
     · obtain ⟨v, w, rfl, -, a, _, rfl, ga, b, _, rfl, gb, c, _, rfl, gc, d, _, rfl, gd, rfl⟩ := two good
@@ -1638,14 +1638,8 @@ theorem ready_sound {i : Impl} {ss : List Ty} {ins : List Value} (h : ready i ss
     match s, g'.length.trans h.1.1.2 with
     | [u, v, p], _ => exact ⟨r, u, v, p, k, x, y, rfl⟩
   · obtain ⟨u, v, w, rfl, g, g', g''⟩ := three good
-    obtain ⟨one, h⟩ := h
-    split at h
-    · rename_i s t es et
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-      obtain ⟨p, rfl⟩ := single g one; obtain ⟨x, rfl, a, b, -⟩ := whole_number g' es
-      obtain ⟨y, rfl, c, d, -⟩ := whole_number g'' et
-      exact ⟨p, x, y, rfl, by omega, by omega⟩
-    · cases h
+    obtain ⟨p, rfl⟩ := single g h.1; obtain ⟨x, y, rfl, rfl, l, r⟩ := near_sound g' g'' h.2
+    exact ⟨p, x, y, rfl, by omega, by omega⟩
   -- builtins and the host
   · match ins, good with
     | v :: vs, good =>
