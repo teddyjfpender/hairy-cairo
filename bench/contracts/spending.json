@@ -1,0 +1,6790 @@
+{
+ "cairo": "2.22.0",
+ "contracts": {
+  "death-mountain-renderer": [
+   [
+    {
+     "gas": 188633,
+     "groups": {
+      "arguments": 3000,
+      "arithmetic": 4620,
+      "arrays": 400,
+      "calls": 3200,
+      "conversions": 3540,
+      "gas": 3590,
+      "hashes": 16923,
+      "moves": 40220,
+      "other": 0,
+      "requests": 110600,
+      "unused": 2540
+     },
+     "host": 35000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 3000,
+      "downcast": 2730,
+      "enum_match_v2": 5000,
+      "function_call": 3200,
+      "hades_permutation": 2373,
+      "jump": 1000,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 6050,
+      "storage_write_syscall": 75600,
+      "store_temp": 32700,
+      "u128_overflowing_sub": 2820,
+      "withdraw_gas": 3590
+     },
+     "status": "success"
+    },
+    {
+     "gas": 187793,
+     "groups": {
+      "arguments": 3000,
+      "arithmetic": 4620,
+      "arrays": 400,
+      "calls": 3200,
+      "conversions": 3540,
+      "gas": 3590,
+      "hashes": 16923,
+      "moves": 39380,
+      "other": 0,
+      "requests": 110600,
+      "unused": 2540
+     },
+     "host": 35000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 3000,
+      "downcast": 2730,
+      "enum_match_v2": 5000,
+      "function_call": 3200,
+      "hades_permutation": 2373,
+      "jump": 900,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 6050,
+      "storage_write_syscall": 75600,
+      "store_temp": 32100,
+      "u128_overflowing_sub": 2820,
+      "withdraw_gas": 3590
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 225900,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 900,
+      "arrays": 800,
+      "calls": 800,
+      "conversions": 2900,
+      "gas": 2470,
+      "hashes": 30340,
+      "moves": 17790,
+      "other": 0,
+      "requests": 169400,
+      "unused": 0
+     },
+     "host": 51000,
+     "name": "mint",
+     "operations": {
+      "branch_align": 3990,
+      "contract_address_try_from_felt252": 1820,
+      "emit_event_syscall": 10900,
+      "function_call": 800,
+      "pedersen": 25500,
+      "redeposit_gas": 1400,
+      "storage_base_address_from_felt252": 4840,
+      "storage_read_syscall": 53500,
+      "storage_write_syscall": 54000,
+      "store_temp": 12800,
+      "u128s_from_felt252": 1080,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 220260,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 900,
+      "arrays": 800,
+      "calls": 800,
+      "conversions": 2900,
+      "gas": 2470,
+      "hashes": 24880,
+      "moves": 17590,
+      "other": 0,
+      "requests": 169400,
+      "unused": 20
+     },
+     "host": 51000,
+     "name": "mint",
+     "operations": {
+      "branch_align": 3800,
+      "contract_address_try_from_felt252": 1820,
+      "emit_event_syscall": 10900,
+      "function_call": 800,
+      "pedersen": 21250,
+      "redeposit_gas": 1400,
+      "storage_base_address_from_felt252": 3630,
+      "storage_read_syscall": 53500,
+      "storage_write_syscall": 54000,
+      "store_temp": 12600,
+      "u128s_from_felt252": 1080,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 32710,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3580,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner_of",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "branch_align": 280,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 3200,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 32710,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3580,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner_of",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "branch_align": 280,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 3200,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 1328930,
+     "groups": {
+      "arguments": 1600,
+      "arithmetic": 500730,
+      "arrays": 4210,
+      "calls": 51400,
+      "conversions": 75770,
+      "gas": 38070,
+      "hashes": 9710,
+      "moves": 528120,
+      "other": 0,
+      "requests": 15700,
+      "unused": 103620
+     },
+     "host": 5000,
+     "name": "token_uri",
+     "operations": {
+      "bounded_int_div_rem": 138320,
+      "bounded_int_trim_max": 36600,
+      "branch_align": 34760,
+      "downcast": 29230,
+      "enum_match_v2": 69500,
+      "function_call": 51400,
+      "store_temp": 416200,
+      "u128_safe_divmod": 113160,
+      "u128s_from_felt252": 42900,
+      "u32_eq": 22800,
+      "u32_overflowing_sub": 160040,
+      "withdraw_gas": 38070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 1235280,
+     "groups": {
+      "arguments": 1600,
+      "arithmetic": 496590,
+      "arrays": 4210,
+      "calls": 51400,
+      "conversions": 75770,
+      "gas": 38070,
+      "hashes": 9710,
+      "moves": 528280,
+      "other": 0,
+      "requests": 15700,
+      "unused": 13950
+     },
+     "host": 5000,
+     "name": "token_uri",
+     "operations": {
+      "bounded_int_div_rem": 138320,
+      "bounded_int_trim_max": 36600,
+      "branch_align": 31120,
+      "downcast": 29230,
+      "enum_match_v2": 69500,
+      "function_call": 51400,
+      "store_temp": 420800,
+      "u128_safe_divmod": 109020,
+      "u128s_from_felt252": 42900,
+      "u32_eq": 22800,
+      "u32_overflowing_sub": 160040,
+      "withdraw_gas": 38070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 91600,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 300,
+      "arrays": 800,
+      "calls": 400,
+      "conversions": 2360,
+      "gas": 1770,
+      "hashes": 19420,
+      "moves": 10650,
+      "other": 100,
+      "requests": 54900,
+      "unused": 0
+     },
+     "host": 12000,
+     "name": "approve",
+     "operations": {
+      "array_snapshot_pop_front": 900,
+      "branch_align": 750,
+      "contract_address_try_from_felt252": 1820,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1000,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 17000,
+      "storage_base_address_from_felt252": 2420,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 10800,
+      "store_temp": 8600,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 91310,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 300,
+      "arrays": 800,
+      "calls": 400,
+      "conversions": 2360,
+      "gas": 1770,
+      "hashes": 19420,
+      "moves": 10360,
+      "other": 100,
+      "requests": 54900,
+      "unused": 0
+     },
+     "host": 12000,
+     "name": "approve",
+     "operations": {
+      "array_snapshot_pop_front": 900,
+      "branch_align": 760,
+      "contract_address_try_from_felt252": 1820,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1000,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 17000,
+      "storage_base_address_from_felt252": 2420,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 10800,
+      "store_temp": 8300,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 361880,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 1500,
+      "arrays": 800,
+      "calls": 1400,
+      "conversions": 6170,
+      "gas": 1770,
+      "hashes": 80100,
+      "moves": 25140,
+      "other": 100,
+      "requests": 243800,
+      "unused": 0
+     },
+     "host": 72000,
+     "name": "transfer_from",
+     "operations": {
+      "branch_align": 1840,
+      "contract_address_try_from_felt252": 4550,
+      "emit_event_syscall": 10900,
+      "felt252_is_zero": 1200,
+      "function_call": 1400,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 68000,
+      "storage_base_address_from_felt252": 12100,
+      "storage_read_syscall": 85600,
+      "storage_write_syscall": 64800,
+      "store_temp": 21700,
+      "u128s_from_felt252": 1620
+     },
+     "status": "success"
+    },
+    {
+     "gas": 350790,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 1500,
+      "arrays": 800,
+      "calls": 1400,
+      "conversions": 6170,
+      "gas": 1770,
+      "hashes": 69180,
+      "moves": 24950,
+      "other": 100,
+      "requests": 243800,
+      "unused": 20
+     },
+     "host": 72000,
+     "name": "transfer_from",
+     "operations": {
+      "branch_align": 1770,
+      "contract_address_try_from_felt252": 4550,
+      "emit_event_syscall": 10900,
+      "felt252_is_zero": 1200,
+      "function_call": 1400,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 59500,
+      "storage_base_address_from_felt252": 9680,
+      "storage_read_syscall": 85600,
+      "storage_write_syscall": 64800,
+      "store_temp": 21300,
+      "u128s_from_felt252": 1620
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 32710,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3580,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner_of",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "branch_align": 280,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 3200,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 32710,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3580,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner_of",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "branch_align": 280,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 3200,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ]
+  ],
+  "golden-token": [
+   [
+    {
+     "gas": 323913,
+     "groups": {
+      "arguments": 3200,
+      "arithmetic": 3750,
+      "arrays": 900,
+      "calls": 3400,
+      "conversions": 6640,
+      "gas": 3220,
+      "hashes": 22383,
+      "moves": 45040,
+      "other": 0,
+      "requests": 233000,
+      "unused": 2380
+     },
+     "host": 71000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 3200,
+      "contract_address_try_from_felt252": 3640,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 4600,
+      "function_call": 3400,
+      "hades_permutation": 2373,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 7260,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 140400,
+      "store_temp": 38700,
+      "withdraw_gas": 3220
+     },
+     "status": "success"
+    },
+    {
+     "gas": 322983,
+     "groups": {
+      "arguments": 3200,
+      "arithmetic": 3750,
+      "arrays": 900,
+      "calls": 3400,
+      "conversions": 6640,
+      "gas": 3220,
+      "hashes": 22383,
+      "moves": 44200,
+      "other": 0,
+      "requests": 233000,
+      "unused": 2290
+     },
+     "host": 71000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 3200,
+      "contract_address_try_from_felt252": 3640,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 4600,
+      "function_call": 3400,
+      "hades_permutation": 2373,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 7260,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 140400,
+      "store_temp": 38100,
+      "withdraw_gas": 3220
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 108090,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 16450,
+      "arrays": 400,
+      "calls": 800,
+      "conversions": 3440,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 11500,
+      "other": 100,
+      "requests": 62800,
+      "unused": 720
+     },
+     "host": 20000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "contract_address_try_from_felt252": 1820,
+      "function_call": 800,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 42800,
+      "store_temp": 9600,
+      "u128_mul_guarantee_verify": 11720,
+      "u128_overflowing_add": 740,
+      "u128s_from_felt252": 1620,
+      "u256_safe_divmod": 3020,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 98020,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 8450,
+      "arrays": 400,
+      "calls": 800,
+      "conversions": 3440,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 10250,
+      "other": 0,
+      "requests": 62800,
+      "unused": 0
+     },
+     "host": 20000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "bounded_int_div_rem": 1820,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 42800,
+      "store_temp": 9000,
+      "u128_mul_guarantee_verify": 5860,
+      "u128s_from_felt252": 1620,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 81080,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 570,
+      "arrays": 100,
+      "calls": 400,
+      "conversions": 2630,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 6700,
+      "other": 0,
+      "requests": 58800,
+      "unused": 0
+     },
+     "host": 16000,
+     "name": "set_token_royalty",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "contract_address_try_from_felt252": 1820,
+      "function_call": 400,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 21600,
+      "store_temp": 6500,
+      "u128_overflowing_sub": 370,
+      "u128s_from_felt252": 810,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 81080,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 570,
+      "arrays": 100,
+      "calls": 400,
+      "conversions": 2630,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 6700,
+      "other": 0,
+      "requests": 58800,
+      "unused": 0
+     },
+     "host": 16000,
+     "name": "set_token_royalty",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "contract_address_try_from_felt252": 1820,
+      "function_call": 400,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 21600,
+      "store_temp": 6500,
+      "u128_overflowing_sub": 370,
+      "u128s_from_felt252": 810,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 73600,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 16450,
+      "arrays": 400,
+      "calls": 600,
+      "conversions": 2260,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 9790,
+      "other": 100,
+      "requests": 31400,
+      "unused": 720
+     },
+     "host": 10000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "branch_align": 990,
+      "contract_address_try_from_felt252": 910,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 7900,
+      "u128_mul_guarantee_verify": 11720,
+      "u128_overflowing_add": 740,
+      "u128s_from_felt252": 1350,
+      "u256_safe_divmod": 3020,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63530,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 8450,
+      "arrays": 400,
+      "calls": 600,
+      "conversions": 2260,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 8540,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "bounded_int_div_rem": 1820,
+      "branch_align": 840,
+      "contract_address_try_from_felt252": 910,
+      "function_call": 600,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 7300,
+      "u128_mul_guarantee_verify": 5860,
+      "u128s_from_felt252": 1350,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 98700,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 200,
+      "arrays": 600,
+      "calls": 600,
+      "conversions": 2730,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 6540,
+      "other": 0,
+      "requests": 86400,
+      "unused": 760
+     },
+     "host": 22000,
+     "name": "transfer_ownership",
+     "operations": {
+      "array_append": 300,
+      "array_new": 300,
+      "array_snapshot_pop_front": 500,
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 500,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 10500,
+      "storage_read_syscall": 21400,
+      "storage_write_syscall": 21600,
+      "store_temp": 5900,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 98610,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 200,
+      "arrays": 600,
+      "calls": 600,
+      "conversions": 2730,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 6540,
+      "other": 0,
+      "requests": 86400,
+      "unused": 670
+     },
+     "host": 22000,
+     "name": "transfer_ownership",
+     "operations": {
+      "array_append": 300,
+      "array_new": 300,
+      "array_snapshot_pop_front": 500,
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 500,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 10500,
+      "storage_read_syscall": 21400,
+      "storage_write_syscall": 21600,
+      "store_temp": 5900,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 18480,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "contract_address_try_from_felt252": 910,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 18480,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "contract_address_try_from_felt252": 910,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 66830,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 570,
+      "arrays": 100,
+      "calls": 200,
+      "conversions": 2090,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 4000,
+      "other": 0,
+      "requests": 58800,
+      "unused": 0
+     },
+     "host": 16000,
+     "name": "set_default_royalty",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 200,
+      "function_call": 200,
+      "get_execution_info_v3_syscall": 10500,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 21600,
+      "store_temp": 3900,
+      "u128_overflowing_sub": 370,
+      "u128s_from_felt252": 270,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 66830,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 570,
+      "arrays": 100,
+      "calls": 200,
+      "conversions": 2090,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 4000,
+      "other": 0,
+      "requests": 58800,
+      "unused": 0
+     },
+     "host": 16000,
+     "name": "set_default_royalty",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 200,
+      "function_call": 200,
+      "get_execution_info_v3_syscall": 10500,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 21600,
+      "store_temp": 3900,
+      "u128_overflowing_sub": 370,
+      "u128s_from_felt252": 270,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 108090,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 16450,
+      "arrays": 400,
+      "calls": 800,
+      "conversions": 3440,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 11500,
+      "other": 100,
+      "requests": 62800,
+      "unused": 720
+     },
+     "host": 20000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "contract_address_try_from_felt252": 1820,
+      "function_call": 800,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 42800,
+      "store_temp": 9600,
+      "u128_mul_guarantee_verify": 11720,
+      "u128_overflowing_add": 740,
+      "u128s_from_felt252": 1620,
+      "u256_safe_divmod": 3020,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 98020,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 8450,
+      "arrays": 400,
+      "calls": 800,
+      "conversions": 3440,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 10250,
+      "other": 0,
+      "requests": 62800,
+      "unused": 0
+     },
+     "host": 20000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "bounded_int_div_rem": 1820,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 42800,
+      "store_temp": 9000,
+      "u128_mul_guarantee_verify": 5860,
+      "u128s_from_felt252": 1620,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 73600,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 16450,
+      "arrays": 400,
+      "calls": 600,
+      "conversions": 2260,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 9790,
+      "other": 100,
+      "requests": 31400,
+      "unused": 720
+     },
+     "host": 10000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "branch_align": 990,
+      "contract_address_try_from_felt252": 910,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 7900,
+      "u128_mul_guarantee_verify": 11720,
+      "u128_overflowing_add": 740,
+      "u128s_from_felt252": 1350,
+      "u256_safe_divmod": 3020,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63530,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 8450,
+      "arrays": 400,
+      "calls": 600,
+      "conversions": 2260,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 8540,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "bounded_int_div_rem": 1820,
+      "branch_align": 840,
+      "contract_address_try_from_felt252": 910,
+      "function_call": 600,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 7300,
+      "u128_mul_guarantee_verify": 5860,
+      "u128s_from_felt252": 1350,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76630,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 100,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 4500,
+      "other": 0,
+      "requests": 58800,
+      "unused": 0
+     },
+     "host": 16000,
+     "name": "reset_token_royalty",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 21600,
+      "store_temp": 4400,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 76630,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 100,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 4500,
+      "other": 0,
+      "requests": 58800,
+      "unused": 0
+     },
+     "host": 16000,
+     "name": "reset_token_royalty",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 21600,
+      "store_temp": 4400,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 108090,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 16450,
+      "arrays": 400,
+      "calls": 800,
+      "conversions": 3440,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 11500,
+      "other": 100,
+      "requests": 62800,
+      "unused": 720
+     },
+     "host": 20000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "contract_address_try_from_felt252": 1820,
+      "function_call": 800,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 42800,
+      "store_temp": 9600,
+      "u128_mul_guarantee_verify": 11720,
+      "u128_overflowing_add": 740,
+      "u128s_from_felt252": 1620,
+      "u256_safe_divmod": 3020,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 98020,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 8450,
+      "arrays": 400,
+      "calls": 800,
+      "conversions": 3440,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 10250,
+      "other": 0,
+      "requests": 62800,
+      "unused": 0
+     },
+     "host": 20000,
+     "name": "royalty_info",
+     "operations": {
+      "array_snapshot_pop_front": 1100,
+      "bounded_int_div_rem": 1820,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 42800,
+      "store_temp": 9000,
+      "u128_mul_guarantee_verify": 5860,
+      "u128s_from_felt252": 1620,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ]
+  ],
+  "number-guess": [
+   [
+    {
+     "gas": 18110,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "settings_count",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "u32_try_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 18110,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "settings_count",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "u32_try_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 240112,
+     "groups": {
+      "arguments": 3100,
+      "arithmetic": 3950,
+      "arrays": 500,
+      "calls": 2800,
+      "conversions": 5430,
+      "gas": 4690,
+      "hashes": 9462,
+      "moves": 34840,
+      "other": 0,
+      "requests": 173700,
+      "unused": 1640
+     },
+     "host": 55000,
+     "name": "create_settings",
+     "operations": {
+      "array_snapshot_pop_front": 3100,
+      "downcast": 1820,
+      "enum_match_v2": 3600,
+      "function_call": 2800,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 3630,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 108000,
+      "store_temp": 29600,
+      "u128_overflowing_sub": 1880,
+      "u32_try_from_felt252": 2160,
+      "withdraw_gas": 4090
+     },
+     "status": "success"
+    },
+    {
+     "gas": 239712,
+     "groups": {
+      "arguments": 3100,
+      "arithmetic": 3950,
+      "arrays": 500,
+      "calls": 2800,
+      "conversions": 5430,
+      "gas": 4690,
+      "hashes": 9462,
+      "moves": 34440,
+      "other": 0,
+      "requests": 173700,
+      "unused": 1640
+     },
+     "host": 55000,
+     "name": "create_settings",
+     "operations": {
+      "array_snapshot_pop_front": 3100,
+      "downcast": 1820,
+      "enum_match_v2": 3600,
+      "function_call": 2800,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 3630,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 108000,
+      "store_temp": 29200,
+      "u128_overflowing_sub": 1880,
+      "u32_try_from_felt252": 2160,
+      "withdraw_gas": 4090
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 218362,
+     "groups": {
+      "arguments": 2700,
+      "arithmetic": 3850,
+      "arrays": 400,
+      "calls": 2400,
+      "conversions": 4520,
+      "gas": 2750,
+      "hashes": 9462,
+      "moves": 32740,
+      "other": 0,
+      "requests": 157900,
+      "unused": 1640
+     },
+     "host": 50000,
+     "name": "create_settings",
+     "operations": {
+      "array_snapshot_pop_front": 2700,
+      "downcast": 1820,
+      "enum_match_v2": 3600,
+      "function_call": 2400,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 3630,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 97200,
+      "store_temp": 27500,
+      "u128_overflowing_sub": 1880,
+      "u32_try_from_felt252": 2160,
+      "withdraw_gas": 2750
+     },
+     "status": "success"
+    },
+    {
+     "gas": 217962,
+     "groups": {
+      "arguments": 2700,
+      "arithmetic": 3850,
+      "arrays": 400,
+      "calls": 2400,
+      "conversions": 4520,
+      "gas": 2750,
+      "hashes": 9462,
+      "moves": 32340,
+      "other": 0,
+      "requests": 157900,
+      "unused": 1640
+     },
+     "host": 50000,
+     "name": "create_settings",
+     "operations": {
+      "array_snapshot_pop_front": 2700,
+      "downcast": 1820,
+      "enum_match_v2": 3600,
+      "function_call": 2400,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 3630,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 97200,
+      "store_temp": 27100,
+      "u128_overflowing_sub": 1880,
+      "u32_try_from_felt252": 2160,
+      "withdraw_gas": 2750
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 18110,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "settings_count",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "u32_try_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 18110,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "settings_count",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "u32_try_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 668928,
+     "groups": {
+      "arguments": 2400,
+      "arithmetic": 18990,
+      "arrays": 4780,
+      "calls": 8000,
+      "conversions": 14950,
+      "gas": 25450,
+      "hashes": 37848,
+      "moves": 97330,
+      "other": 400,
+      "requests": 455300,
+      "unused": 3480
+     },
+     "host": 145000,
+     "name": "settings_exist_batch",
+     "operations": {
+      "bounded_int_div_rem": 7280,
+      "enum_match_v2": 8000,
+      "function_call": 8000,
+      "hades_permutation": 6328,
+      "pedersen": 17000,
+      "redeposit_gas": 6300,
+      "storage_base_address_from_felt252": 14520,
+      "storage_read_syscall": 310300,
+      "store_temp": 82400,
+      "u128_overflowing_sub": 3760,
+      "u32_try_from_felt252": 12960,
+      "withdraw_gas": 19150
+     },
+     "status": "success"
+    },
+    {
+     "gas": 666988,
+     "groups": {
+      "arguments": 2400,
+      "arithmetic": 18990,
+      "arrays": 4780,
+      "calls": 8000,
+      "conversions": 14950,
+      "gas": 25450,
+      "hashes": 37848,
+      "moves": 95390,
+      "other": 400,
+      "requests": 455300,
+      "unused": 3480
+     },
+     "host": 145000,
+     "name": "settings_exist_batch",
+     "operations": {
+      "bounded_int_div_rem": 7280,
+      "enum_match_v2": 8000,
+      "function_call": 8000,
+      "hades_permutation": 6328,
+      "pedersen": 17000,
+      "redeposit_gas": 6300,
+      "storage_base_address_from_felt252": 14520,
+      "storage_read_syscall": 310300,
+      "store_temp": 81000,
+      "u128_overflowing_sub": 3760,
+      "u32_try_from_felt252": 12960,
+      "withdraw_gas": 19150
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 291752,
+     "groups": {
+      "arguments": 2200,
+      "arithmetic": 35650,
+      "arrays": 8260,
+      "calls": 7600,
+      "conversions": 7650,
+      "gas": 16710,
+      "hashes": 9462,
+      "moves": 60880,
+      "other": 100,
+      "requests": 141300,
+      "unused": 1940
+     },
+     "host": 45000,
+     "name": "settings_details",
+     "operations": {
+      "array_get": 4560,
+      "enum_match_v2": 3700,
+      "function_call": 7600,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 3630,
+      "storage_read_syscall": 96300,
+      "store_local": 3240,
+      "store_temp": 52400,
+      "u128_safe_divmod": 22080,
+      "u32_try_from_felt252": 3240,
+      "u8_overflowing_add": 3760,
+      "withdraw_gas": 14910
+     },
+     "status": "success"
+    },
+    {
+     "gas": 278772,
+     "groups": {
+      "arguments": 2200,
+      "arithmetic": 24610,
+      "arrays": 8260,
+      "calls": 7600,
+      "conversions": 7650,
+      "gas": 16710,
+      "hashes": 9462,
+      "moves": 58940,
+      "other": 100,
+      "requests": 141300,
+      "unused": 1940
+     },
+     "host": 45000,
+     "name": "settings_details",
+     "operations": {
+      "array_get": 4560,
+      "enum_match_v2": 3700,
+      "function_call": 7600,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 3630,
+      "storage_read_syscall": 96300,
+      "store_local": 3240,
+      "store_temp": 50600,
+      "u128_safe_divmod": 11040,
+      "u32_try_from_felt252": 3240,
+      "u8_overflowing_add": 3760,
+      "withdraw_gas": 14910
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 205682,
+     "groups": {
+      "arguments": 2500,
+      "arithmetic": 3080,
+      "arrays": 400,
+      "calls": 2400,
+      "conversions": 5020,
+      "gas": 2850,
+      "hashes": 14922,
+      "moves": 30910,
+      "other": 0,
+      "requests": 142100,
+      "unused": 1500
+     },
+     "host": 45000,
+     "name": "create_objective",
+     "operations": {
+      "array_snapshot_pop_front": 2500,
+      "downcast": 1820,
+      "enum_match_v2": 3600,
+      "function_call": 2400,
+      "hades_permutation": 1582,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 4840,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 86400,
+      "store_temp": 25800,
+      "u128s_from_felt252": 1580,
+      "withdraw_gas": 2850
+     },
+     "status": "success"
+    },
+    {
+     "gas": 205282,
+     "groups": {
+      "arguments": 2500,
+      "arithmetic": 3080,
+      "arrays": 400,
+      "calls": 2400,
+      "conversions": 5020,
+      "gas": 2850,
+      "hashes": 14922,
+      "moves": 30510,
+      "other": 0,
+      "requests": 142100,
+      "unused": 1500
+     },
+     "host": 45000,
+     "name": "create_objective",
+     "operations": {
+      "array_snapshot_pop_front": 2500,
+      "downcast": 1820,
+      "enum_match_v2": 3600,
+      "function_call": 2400,
+      "hades_permutation": 1582,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 4840,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 86400,
+      "store_temp": 25400,
+      "u128s_from_felt252": 1580,
+      "withdraw_gas": 2850
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 18110,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "objectives_count",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "u32_try_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 18110,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "objectives_count",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "u32_try_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 140770,
+     "groups": {
+      "arguments": 1600,
+      "arithmetic": 2410,
+      "arrays": 2140,
+      "calls": 2200,
+      "conversions": 3240,
+      "gas": 6100,
+      "hashes": 10920,
+      "moves": 17740,
+      "other": 200,
+      "requests": 94200,
+      "unused": 20
+     },
+     "host": 30000,
+     "name": "objective_exists_batch",
+     "operations": {
+      "array_get": 1140,
+      "array_snapshot_pop_front": 1600,
+      "enum_match_v2": 800,
+      "function_call": 2200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 2420,
+      "storage_read_syscall": 64200,
+      "store_temp": 16200,
+      "u32_overflowing_sub": 1510,
+      "u32_try_from_felt252": 2160,
+      "u8_try_from_felt252": 1080,
+      "withdraw_gas": 5500
+     },
+     "status": "success"
+    },
+    {
+     "gas": 140190,
+     "groups": {
+      "arguments": 1600,
+      "arithmetic": 2410,
+      "arrays": 2140,
+      "calls": 2200,
+      "conversions": 3240,
+      "gas": 6100,
+      "hashes": 10920,
+      "moves": 17160,
+      "other": 200,
+      "requests": 94200,
+      "unused": 20
+     },
+     "host": 30000,
+     "name": "objective_exists_batch",
+     "operations": {
+      "array_get": 1140,
+      "array_snapshot_pop_front": 1600,
+      "enum_match_v2": 800,
+      "function_call": 2200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 2420,
+      "storage_read_syscall": 64200,
+      "store_temp": 15800,
+      "u32_overflowing_sub": 1510,
+      "u32_try_from_felt252": 2160,
+      "u8_try_from_felt252": 1080,
+      "withdraw_gas": 5500
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 195552,
+     "groups": {
+      "arguments": 1800,
+      "arithmetic": 9030,
+      "arrays": 2770,
+      "calls": 3600,
+      "conversions": 4650,
+      "gas": 7840,
+      "hashes": 14922,
+      "moves": 39170,
+      "other": 100,
+      "requests": 109900,
+      "unused": 1770
+     },
+     "host": 35000,
+     "name": "objectives_details",
+     "operations": {
+      "array_snapshot_pop_front": 1800,
+      "bounded_int_div_rem": 1820,
+      "enum_match_v2": 3500,
+      "function_call": 3600,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 4840,
+      "storage_read_syscall": 74900,
+      "store_local": 3060,
+      "store_temp": 31200,
+      "u128_safe_divmod": 2760,
+      "u32_try_from_felt252": 2160,
+      "withdraw_gas": 6640
+     },
+     "status": "success"
+    },
+    {
+     "gas": 193682,
+     "groups": {
+      "arguments": 1800,
+      "arithmetic": 7650,
+      "arrays": 2770,
+      "calls": 3600,
+      "conversions": 4650,
+      "gas": 7840,
+      "hashes": 14922,
+      "moves": 38680,
+      "other": 100,
+      "requests": 109900,
+      "unused": 1770
+     },
+     "host": 35000,
+     "name": "objectives_details",
+     "operations": {
+      "array_append": 1600,
+      "array_snapshot_pop_front": 1800,
+      "bounded_int_div_rem": 1820,
+      "enum_match_v2": 3500,
+      "function_call": 3600,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 4840,
+      "storage_read_syscall": 74900,
+      "store_local": 3060,
+      "store_temp": 30700,
+      "u32_try_from_felt252": 2160,
+      "withdraw_gas": 6640
+     },
+     "status": "success"
+    }
+   ]
+  ],
+  "openzeppelin": [
+   [
+    {
+     "gas": 346962,
+     "groups": {
+      "arguments": 2900,
+      "arithmetic": 4960,
+      "arrays": 1500,
+      "calls": 3400,
+      "conversions": 6710,
+      "gas": 3550,
+      "hashes": 14922,
+      "moves": 47100,
+      "other": 0,
+      "requests": 260300,
+      "unused": 1620
+     },
+     "host": 77000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 2900,
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 21800,
+      "enum_match_v2": 5100,
+      "function_call": 3400,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 4840,
+      "storage_read_syscall": 53500,
+      "storage_write_syscall": 108000,
+      "store_temp": 38600,
+      "u128s_from_felt252": 2160,
+      "withdraw_gas": 2850
+     },
+     "status": "success"
+    },
+    {
+     "gas": 340852,
+     "groups": {
+      "arguments": 2900,
+      "arithmetic": 4960,
+      "arrays": 1500,
+      "calls": 3400,
+      "conversions": 6710,
+      "gas": 3450,
+      "hashes": 9462,
+      "moves": 46530,
+      "other": 0,
+      "requests": 260300,
+      "unused": 1640
+     },
+     "host": 77000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 2900,
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 21800,
+      "enum_match_v2": 5100,
+      "function_call": 3400,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 3630,
+      "storage_read_syscall": 53500,
+      "storage_write_syscall": 108000,
+      "store_temp": 38000,
+      "u128s_from_felt252": 2160,
+      "withdraw_gas": 2850
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 35770,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2660,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "total_supply",
+     "operations": {
+      "array_append": 200,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "branch_align": 260,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "storage_read_syscall": 21400,
+      "store_temp": 2300,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 35740,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2630,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "total_supply",
+     "operations": {
+      "array_append": 200,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "branch_align": 230,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "storage_read_syscall": 21400,
+      "store_temp": 2300,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 43540,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 43510,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3230,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 230,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 18480,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "contract_address_try_from_felt252": 910,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 18480,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "contract_address_try_from_felt252": 910,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 196330,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 2920,
+      "arrays": 900,
+      "calls": 800,
+      "conversions": 2530,
+      "gas": 1070,
+      "hashes": 21840,
+      "moves": 15970,
+      "other": 0,
+      "requests": 149400,
+      "unused": 0
+     },
+     "host": 42000,
+     "name": "transfer",
+     "operations": {
+      "branch_align": 970,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1100,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 17000,
+      "storage_base_address_from_felt252": 4840,
+      "storage_read_syscall": 42800,
+      "storage_write_syscall": 43200,
+      "store_temp": 13400,
+      "u128_overflowing_sub": 1480,
+      "u128s_from_felt252": 1620,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 184650,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 2920,
+      "arrays": 900,
+      "calls": 800,
+      "conversions": 2530,
+      "gas": 1070,
+      "hashes": 10920,
+      "moves": 15190,
+      "other": 0,
+      "requests": 149400,
+      "unused": 20
+     },
+     "host": 42000,
+     "name": "transfer",
+     "operations": {
+      "branch_align": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1100,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 2420,
+      "storage_read_syscall": 42800,
+      "storage_write_syscall": 43200,
+      "store_temp": 12400,
+      "u128_overflowing_sub": 1480,
+      "u128s_from_felt252": 1620,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76430,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 200,
+      "arrays": 900,
+      "calls": 400,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 6800,
+      "other": 0,
+      "requests": 55000,
+      "unused": 0
+     },
+     "host": 12000,
+     "name": "approve",
+     "operations": {
+      "array_append": 600,
+      "array_snapshot_pop_front": 900,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 700,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 21600,
+      "store_temp": 6000,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 76430,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 200,
+      "arrays": 900,
+      "calls": 400,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 6800,
+      "other": 0,
+      "requests": 55000,
+      "unused": 0
+     },
+     "host": 12000,
+     "name": "approve",
+     "operations": {
+      "array_append": 600,
+      "array_snapshot_pop_front": 900,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 700,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 21600,
+      "store_temp": 6000,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 306170,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 5100,
+      "arrays": 1600,
+      "calls": 1600,
+      "conversions": 3980,
+      "gas": 1070,
+      "hashes": 41260,
+      "moves": 26160,
+      "other": 0,
+      "requests": 224300,
+      "unused": 0
+     },
+     "host": 63000,
+     "name": "transfer_from",
+     "operations": {
+      "contract_address_try_from_felt252": 1820,
+      "emit_event_syscall": 21800,
+      "enum_match_v2": 2000,
+      "function_call": 1600,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 34000,
+      "storage_base_address_from_felt252": 7260,
+      "storage_read_syscall": 64200,
+      "storage_write_syscall": 64800,
+      "store_temp": 21700,
+      "u128_overflowing_sub": 2960,
+      "u128s_from_felt252": 2160
+     },
+     "status": "success"
+    },
+    {
+     "gas": 294250,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 5100,
+      "arrays": 1600,
+      "calls": 1600,
+      "conversions": 3980,
+      "gas": 1070,
+      "hashes": 30340,
+      "moves": 25140,
+      "other": 0,
+      "requests": 224300,
+      "unused": 20
+     },
+     "host": 63000,
+     "name": "transfer_from",
+     "operations": {
+      "contract_address_try_from_felt252": 1820,
+      "emit_event_syscall": 21800,
+      "enum_match_v2": 2000,
+      "function_call": 1600,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 25500,
+      "storage_base_address_from_felt252": 4840,
+      "storage_read_syscall": 64200,
+      "storage_write_syscall": 64800,
+      "store_temp": 20700,
+      "u128_overflowing_sub": 2960,
+      "u128s_from_felt252": 2160
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 49400,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 2360,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3660,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "allowance",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 700,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 3300,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 49370,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 2360,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3630,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "allowance",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 700,
+      "branch_align": 230,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 3300,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 43540,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 43510,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3230,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 230,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 43540,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 43510,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3230,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 230,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 35770,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2660,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "total_supply",
+     "operations": {
+      "array_append": 200,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "branch_align": 260,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "storage_read_syscall": 21400,
+      "store_temp": 2300,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 35740,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 540,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2630,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "total_supply",
+     "operations": {
+      "array_append": 200,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "branch_align": 230,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "storage_read_syscall": 21400,
+      "store_temp": 2300,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ]
+  ],
+  "openzeppelin-account": [
+   [
+    {
+     "gas": 78590,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 0,
+      "arrays": 500,
+      "calls": 400,
+      "conversions": 0,
+      "gas": 1070,
+      "hashes": 10920,
+      "moves": 5900,
+      "other": 0,
+      "requests": 59300,
+      "unused": 0
+     },
+     "host": 16000,
+     "name": "constructor",
+     "operations": {
+      "array_append": 200,
+      "array_new": 300,
+      "array_snapshot_pop_front": 500,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 600,
+      "function_call": 400,
+      "jump": 100,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 2420,
+      "storage_write_syscall": 32400,
+      "store_temp": 5200,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 78590,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 0,
+      "arrays": 500,
+      "calls": 400,
+      "conversions": 0,
+      "gas": 1070,
+      "hashes": 10920,
+      "moves": 5900,
+      "other": 0,
+      "requests": 59300,
+      "unused": 0
+     },
+     "host": 16000,
+     "name": "constructor",
+     "operations": {
+      "array_append": 200,
+      "array_new": 300,
+      "array_snapshot_pop_front": 500,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 600,
+      "function_call": 400,
+      "jump": 100,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 2420,
+      "storage_write_syscall": 32400,
+      "store_temp": 5200,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 17570,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 0,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "get_public_key",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 17570,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 0,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "get_public_key",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 57025,
+     "groups": {
+      "arguments": 1300,
+      "arithmetic": 14855,
+      "arrays": 1070,
+      "calls": 1000,
+      "conversions": 0,
+      "gas": 2180,
+      "hashes": 0,
+      "moves": 10100,
+      "other": 10720,
+      "requests": 15700,
+      "unused": 100
+     },
+     "host": 5000,
+     "name": "is_valid_signature",
+     "operations": {
+      "array_get": 570,
+      "array_snapshot_pop_front": 1300,
+      "ec_point_from_x_nz": 3220,
+      "ec_state_add": 2000,
+      "ec_state_add_mul": 13755,
+      "ec_state_init": 700,
+      "ec_state_try_finalize_nz": 4800,
+      "felt252_is_zero": 800,
+      "function_call": 1000,
+      "storage_read_syscall": 10700,
+      "store_temp": 9600,
+      "withdraw_gas": 2180
+     },
+     "status": "success"
+    },
+    {
+     "gas": 56925,
+     "groups": {
+      "arguments": 1300,
+      "arithmetic": 14855,
+      "arrays": 1070,
+      "calls": 1000,
+      "conversions": 0,
+      "gas": 2180,
+      "hashes": 0,
+      "moves": 10100,
+      "other": 10720,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_valid_signature",
+     "operations": {
+      "array_get": 570,
+      "array_snapshot_pop_front": 1300,
+      "ec_point_from_x_nz": 3220,
+      "ec_state_add": 2000,
+      "ec_state_add_mul": 13755,
+      "ec_state_init": 700,
+      "ec_state_try_finalize_nz": 4800,
+      "felt252_is_zero": 800,
+      "function_call": 1000,
+      "storage_read_syscall": 10700,
+      "store_temp": 9600,
+      "withdraw_gas": 2180
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 57025,
+     "groups": {
+      "arguments": 1300,
+      "arithmetic": 14855,
+      "arrays": 1070,
+      "calls": 1000,
+      "conversions": 0,
+      "gas": 2180,
+      "hashes": 0,
+      "moves": 10200,
+      "other": 10720,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_valid_signature",
+     "operations": {
+      "array_get": 570,
+      "array_snapshot_pop_front": 1300,
+      "ec_point_from_x_nz": 3220,
+      "ec_state_add": 2000,
+      "ec_state_add_mul": 13755,
+      "ec_state_init": 700,
+      "ec_state_try_finalize_nz": 4800,
+      "felt252_is_zero": 800,
+      "function_call": 1000,
+      "storage_read_syscall": 10700,
+      "store_temp": 9600,
+      "withdraw_gas": 2180
+     },
+     "status": "success"
+    },
+    {
+     "gas": 56925,
+     "groups": {
+      "arguments": 1300,
+      "arithmetic": 14855,
+      "arrays": 1070,
+      "calls": 1000,
+      "conversions": 0,
+      "gas": 2180,
+      "hashes": 0,
+      "moves": 10100,
+      "other": 10720,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_valid_signature",
+     "operations": {
+      "array_get": 570,
+      "array_snapshot_pop_front": 1300,
+      "ec_point_from_x_nz": 3220,
+      "ec_state_add": 2000,
+      "ec_state_add_mul": 13755,
+      "ec_state_init": 700,
+      "ec_state_try_finalize_nz": 4800,
+      "felt252_is_zero": 800,
+      "function_call": 1000,
+      "storage_read_syscall": 10700,
+      "store_temp": 9600,
+      "withdraw_gas": 2180
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 27300,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 400,
+      "arrays": 400,
+      "calls": 600,
+      "conversions": 0,
+      "gas": 2510,
+      "hashes": 0,
+      "moves": 6790,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_valid_signature",
+     "operations": {
+      "array_append": 200,
+      "array_new": 200,
+      "array_snapshot_pop_front": 900,
+      "branch_align": 1390,
+      "enum_match_v2": 300,
+      "felt252_is_zero": 200,
+      "function_call": 600,
+      "redeposit_gas": 700,
+      "storage_read_syscall": 10700,
+      "store_temp": 5000,
+      "u32_eq": 200,
+      "withdraw_gas": 1810
+     },
+     "status": "success"
+    },
+    {
+     "gas": 27200,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 400,
+      "arrays": 400,
+      "calls": 600,
+      "conversions": 0,
+      "gas": 2510,
+      "hashes": 0,
+      "moves": 6690,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_valid_signature",
+     "operations": {
+      "array_append": 200,
+      "array_new": 200,
+      "array_snapshot_pop_front": 900,
+      "branch_align": 1390,
+      "enum_match_v2": 300,
+      "felt252_is_zero": 200,
+      "function_call": 600,
+      "redeposit_gas": 700,
+      "storage_read_syscall": 10700,
+      "store_temp": 5000,
+      "u32_eq": 200,
+      "withdraw_gas": 1810
+     },
+     "status": "success"
+    }
+   ]
+  ],
+  "openzeppelin-erc721": [
+   [
+    {
+     "gas": 761003,
+     "groups": {
+      "arguments": 5400,
+      "arithmetic": 6950,
+      "arrays": 4100,
+      "calls": 7000,
+      "conversions": 13280,
+      "gas": 14250,
+      "hashes": 107943,
+      "moves": 93390,
+      "other": 0,
+      "requests": 504800,
+      "unused": 3890
+     },
+     "host": 149000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 5400,
+      "branch_align": 10850,
+      "contract_address_try_from_felt252": 5460,
+      "emit_event_syscall": 43600,
+      "enum_match_v2": 8400,
+      "function_call": 7000,
+      "pedersen": 85000,
+      "storage_base_address_from_felt252": 20570,
+      "storage_read_syscall": 107000,
+      "storage_write_syscall": 205200,
+      "store_temp": 71300,
+      "withdraw_gas": 9350
+     },
+     "status": "success"
+    },
+    {
+     "gas": 743423,
+     "groups": {
+      "arguments": 5400,
+      "arithmetic": 6950,
+      "arrays": 4100,
+      "calls": 7000,
+      "conversions": 13280,
+      "gas": 14250,
+      "hashes": 91563,
+      "moves": 92490,
+      "other": 0,
+      "requests": 504800,
+      "unused": 3590
+     },
+     "host": 149000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 5400,
+      "branch_align": 10580,
+      "contract_address_try_from_felt252": 5460,
+      "emit_event_syscall": 43600,
+      "enum_match_v2": 8400,
+      "function_call": 7000,
+      "pedersen": 72250,
+      "storage_base_address_from_felt252": 16940,
+      "storage_read_syscall": 107000,
+      "storage_write_syscall": 205200,
+      "store_temp": 70100,
+      "withdraw_gas": 9350
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 555231,
+     "groups": {
+      "arguments": 1500,
+      "arithmetic": 273170,
+      "arrays": 12900,
+      "calls": 17800,
+      "conversions": 19380,
+      "gas": 33180,
+      "hashes": 11711,
+      "moves": 137760,
+      "other": 0,
+      "requests": 47100,
+      "unused": 730
+     },
+     "host": 15000,
+     "name": "token_uri",
+     "operations": {
+      "array_snapshot_pop_back": 8100,
+      "branch_align": 8150,
+      "downcast": 15170,
+      "function_call": 17800,
+      "pedersen": 8500,
+      "storage_read_syscall": 32100,
+      "store_temp": 125900,
+      "u128_is_zero": 8000,
+      "u128_mul_guarantee_verify": 114270,
+      "u256_safe_divmod": 117780,
+      "u8_overflowing_add": 18330,
+      "withdraw_gas": 32580
+     },
+     "status": "success"
+    },
+    {
+     "gas": 520201,
+     "groups": {
+      "arguments": 1500,
+      "arithmetic": 273170,
+      "arrays": 12900,
+      "calls": 17800,
+      "conversions": 19380,
+      "gas": 33180,
+      "hashes": 11711,
+      "moves": 102730,
+      "other": 0,
+      "requests": 47100,
+      "unused": 730
+     },
+     "host": 15000,
+     "name": "token_uri",
+     "operations": {
+      "array_snapshot_pop_back": 8100,
+      "bounded_int_trim_max": 7600,
+      "downcast": 15170,
+      "function_call": 17800,
+      "pedersen": 8500,
+      "storage_read_syscall": 32100,
+      "store_temp": 98700,
+      "u128_is_zero": 8000,
+      "u128_mul_guarantee_verify": 114270,
+      "u256_safe_divmod": 117780,
+      "u8_overflowing_add": 18330,
+      "withdraw_gas": 32580
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 59290,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 200,
+      "arrays": 700,
+      "calls": 400,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 6200,
+      "other": 100,
+      "requests": 39200,
+      "unused": 100
+     },
+     "host": 7000,
+     "name": "set_approval_for_all",
+     "operations": {
+      "array_append": 400,
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1000,
+      "function_call": 400,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 10800,
+      "store_temp": 5200,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 59200,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 200,
+      "arrays": 700,
+      "calls": 400,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 6200,
+      "other": 100,
+      "requests": 39200,
+      "unused": 10
+     },
+     "host": 7000,
+     "name": "set_approval_for_all",
+     "operations": {
+      "array_append": 400,
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1000,
+      "function_call": 400,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 10800,
+      "store_temp": 5200,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 31900,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 2500,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_approved_for_all",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 700,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2400,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 31900,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 2500,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_approved_for_all",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 700,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2400,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 306450,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 1300,
+      "arrays": 800,
+      "calls": 1200,
+      "conversions": 4350,
+      "gas": 2470,
+      "hashes": 60680,
+      "moves": 21770,
+      "other": 100,
+      "requests": 212400,
+      "unused": 280
+     },
+     "host": 62000,
+     "name": "transfer_from",
+     "operations": {
+      "branch_align": 2270,
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1300,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 51000,
+      "redeposit_gas": 1400,
+      "storage_base_address_from_felt252": 9680,
+      "storage_read_syscall": 64200,
+      "storage_write_syscall": 64800,
+      "store_temp": 18100,
+      "u128s_from_felt252": 1620
+     },
+     "status": "success"
+    },
+    {
+     "gas": 295340,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 1300,
+      "arrays": 800,
+      "calls": 1200,
+      "conversions": 4350,
+      "gas": 2470,
+      "hashes": 49760,
+      "moves": 21650,
+      "other": 100,
+      "requests": 212400,
+      "unused": 210
+     },
+     "host": 62000,
+     "name": "transfer_from",
+     "operations": {
+      "branch_align": 2270,
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1300,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 42500,
+      "redeposit_gas": 1400,
+      "storage_base_address_from_felt252": 7260,
+      "storage_read_syscall": 64200,
+      "storage_write_syscall": 64800,
+      "store_temp": 17700,
+      "u128s_from_felt252": 1620
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 32710,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3580,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner_of",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "branch_align": 280,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 3200,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 32710,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3580,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner_of",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "branch_align": 280,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 3200,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 32710,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3580,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner_of",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "branch_align": 280,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 3200,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 32710,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 3580,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "owner_of",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "branch_align": 280,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 3200,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 43640,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 300,
+      "calls": 200,
+      "conversions": 1450,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 3260,
+      "other": 0,
+      "requests": 31400,
+      "unused": 0
+     },
+     "host": 10000,
+     "name": "balance_of",
+     "operations": {
+      "array_append": 200,
+      "array_snapshot_pop_front": 500,
+      "branch_align": 260,
+      "contract_address_try_from_felt252": 910,
+      "felt252_is_zero": 100,
+      "function_call": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 21400,
+      "store_temp": 2900,
+      "u128s_from_felt252": 540,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 59390,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 200,
+      "arrays": 700,
+      "calls": 400,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 6400,
+      "other": 100,
+      "requests": 39200,
+      "unused": 0
+     },
+     "host": 7000,
+     "name": "set_approval_for_all",
+     "operations": {
+      "array_append": 400,
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1000,
+      "function_call": 400,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 10800,
+      "store_temp": 5200,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 59300,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 200,
+      "arrays": 700,
+      "calls": 400,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 6300,
+      "other": 100,
+      "requests": 39200,
+      "unused": 10
+     },
+     "host": 7000,
+     "name": "set_approval_for_all",
+     "operations": {
+      "array_append": 400,
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 1000,
+      "function_call": 400,
+      "get_execution_info_v3_syscall": 10500,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 10800,
+      "store_temp": 5200,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 32100,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 2700,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_approved_for_all",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 700,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2400,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 32100,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 2700,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_approved_for_all",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 700,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2400,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ]
+  ],
+  "openzeppelin-multisig": [
+   [
+    {
+     "gas": 438530,
+     "groups": {
+      "arguments": 2400,
+      "arithmetic": 12330,
+      "arrays": 2200,
+      "calls": 3600,
+      "conversions": 4550,
+      "gas": 6830,
+      "hashes": 65520,
+      "moves": 34910,
+      "other": 300,
+      "requests": 299900,
+      "unused": 5990
+     },
+     "host": 84000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 2400,
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 43600,
+      "enum_match_v2": 2800,
+      "function_call": 3600,
+      "pedersen": 51000,
+      "storage_base_address_from_felt252": 14520,
+      "storage_read_syscall": 53500,
+      "storage_write_syscall": 118800,
+      "store_temp": 30200,
+      "u128_mul_guarantee_verify": 5860,
+      "withdraw_gas": 6130
+     },
+     "status": "success"
+    },
+    {
+     "gas": 432170,
+     "groups": {
+      "arguments": 2400,
+      "arithmetic": 11960,
+      "arrays": 2200,
+      "calls": 3600,
+      "conversions": 4550,
+      "gas": 6830,
+      "hashes": 65520,
+      "moves": 34290,
+      "other": 300,
+      "requests": 299900,
+      "unused": 620
+     },
+     "host": 84000,
+     "name": "constructor",
+     "operations": {
+      "array_snapshot_pop_front": 2400,
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 43600,
+      "enum_match_v2": 2800,
+      "function_call": 3600,
+      "pedersen": 51000,
+      "storage_base_address_from_felt252": 14520,
+      "storage_read_syscall": 53500,
+      "storage_write_syscall": 118800,
+      "store_temp": 29800,
+      "u128_mul_guarantee_verify": 5860,
+      "withdraw_gas": 6130
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 23600,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 2220,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1010,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2590,
+      "other": 0,
+      "requests": 15700,
+      "unused": 1010
+     },
+     "host": 5000,
+     "name": "get_quorum",
+     "operations": {
+      "array_snapshot_pop_front": 300,
+      "branch_align": 190,
+      "downcast": 740,
+      "function_call": 200,
+      "jump": 100,
+      "storage_read_syscall": 10700,
+      "store_temp": 2200,
+      "u128_is_zero": 100,
+      "u128_overflowing_sub": 740,
+      "u128_safe_divmod": 1380,
+      "u128s_from_felt252": 270,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 22040,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 1850,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1010,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2410,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "get_quorum",
+     "operations": {
+      "array_snapshot_pop_front": 300,
+      "branch_align": 310,
+      "downcast": 740,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "u128_is_zero": 100,
+      "u128_overflowing_sub": 370,
+      "u128_safe_divmod": 1380,
+      "u128s_from_felt252": 270,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 26240,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2300,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 26240,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2300,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 354740,
+     "groups": {
+      "arguments": 2000,
+      "arithmetic": 14050,
+      "arrays": 1700,
+      "calls": 3000,
+      "conversions": 4380,
+      "gas": 5390,
+      "hashes": 43680,
+      "moves": 30000,
+      "other": 200,
+      "requests": 247900,
+      "unused": 2440
+     },
+     "host": 65000,
+     "name": "add_signers",
+     "operations": {
+      "emit_event_syscall": 32700,
+      "enum_match_v2": 2300,
+      "function_call": 3000,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 34000,
+      "storage_base_address_from_felt252": 9680,
+      "storage_read_syscall": 42800,
+      "storage_write_syscall": 86400,
+      "store_temp": 26000,
+      "u128_mul_guarantee_verify": 5860,
+      "u128_safe_divmod": 2760,
+      "withdraw_gas": 4690
+     },
+     "status": "success"
+    },
+    {
+     "gas": 351020,
+     "groups": {
+      "arguments": 2000,
+      "arithmetic": 13310,
+      "arrays": 1700,
+      "calls": 3000,
+      "conversions": 4380,
+      "gas": 5390,
+      "hashes": 43680,
+      "moves": 29040,
+      "other": 200,
+      "requests": 247900,
+      "unused": 420
+     },
+     "host": 65000,
+     "name": "add_signers",
+     "operations": {
+      "emit_event_syscall": 32700,
+      "enum_match_v2": 2300,
+      "function_call": 3000,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 34000,
+      "storage_base_address_from_felt252": 9680,
+      "storage_read_syscall": 42800,
+      "storage_write_syscall": 86400,
+      "store_temp": 25200,
+      "u128_mul_guarantee_verify": 5860,
+      "u128_safe_divmod": 2760,
+      "withdraw_gas": 4690
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 23600,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 2220,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1010,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2590,
+      "other": 0,
+      "requests": 15700,
+      "unused": 1010
+     },
+     "host": 5000,
+     "name": "get_quorum",
+     "operations": {
+      "array_snapshot_pop_front": 300,
+      "branch_align": 190,
+      "downcast": 740,
+      "function_call": 200,
+      "jump": 100,
+      "storage_read_syscall": 10700,
+      "store_temp": 2200,
+      "u128_is_zero": 100,
+      "u128_overflowing_sub": 740,
+      "u128_safe_divmod": 1380,
+      "u128s_from_felt252": 270,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 22040,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 1850,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1010,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2410,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "get_quorum",
+     "operations": {
+      "array_snapshot_pop_front": 300,
+      "branch_align": 310,
+      "downcast": 740,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "u128_is_zero": 100,
+      "u128_overflowing_sub": 370,
+      "u128_safe_divmod": 1380,
+      "u128s_from_felt252": 270,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 26040,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2100,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 26040,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2100,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 235410,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 400,
+      "arrays": 900,
+      "calls": 600,
+      "conversions": 2360,
+      "gas": 1070,
+      "hashes": 43680,
+      "moves": 12300,
+      "other": 200,
+      "requests": 172900,
+      "unused": 300
+     },
+     "host": 44000,
+     "name": "replace_signer",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 1820,
+      "emit_event_syscall": 21800,
+      "enum_match_v2": 1200,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 34000,
+      "storage_base_address_from_felt252": 9680,
+      "storage_read_syscall": 32100,
+      "storage_write_syscall": 54000,
+      "store_temp": 11000,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 229750,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 400,
+      "arrays": 900,
+      "calls": 600,
+      "conversions": 2360,
+      "gas": 1070,
+      "hashes": 38220,
+      "moves": 12100,
+      "other": 200,
+      "requests": 172900,
+      "unused": 300
+     },
+     "host": 44000,
+     "name": "replace_signer",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 1820,
+      "emit_event_syscall": 21800,
+      "enum_match_v2": 1200,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 29750,
+      "storage_base_address_from_felt252": 8470,
+      "storage_read_syscall": 32100,
+      "storage_write_syscall": 54000,
+      "store_temp": 10800,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 26240,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2300,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 26240,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2300,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 26040,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2100,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 26040,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2100,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 467810,
+     "groups": {
+      "arguments": 2000,
+      "arithmetic": 14350,
+      "arrays": 1700,
+      "calls": 3000,
+      "conversions": 6370,
+      "gas": 6090,
+      "hashes": 70980,
+      "moves": 34280,
+      "other": 200,
+      "requests": 326600,
+      "unused": 2240
+     },
+     "host": 90000,
+     "name": "remove_signers",
+     "operations": {
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 32700,
+      "function_call": 3000,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 55250,
+      "storage_base_address_from_felt252": 15730,
+      "storage_read_syscall": 74900,
+      "storage_write_syscall": 108000,
+      "store_temp": 29700,
+      "u128_mul_guarantee_verify": 5860,
+      "u128_safe_divmod": 2760,
+      "withdraw_gas": 4690
+     },
+     "status": "success"
+    },
+    {
+     "gas": 464090,
+     "groups": {
+      "arguments": 2000,
+      "arithmetic": 13610,
+      "arrays": 1700,
+      "calls": 3000,
+      "conversions": 6370,
+      "gas": 6090,
+      "hashes": 70980,
+      "moves": 33320,
+      "other": 200,
+      "requests": 326600,
+      "unused": 220
+     },
+     "host": 90000,
+     "name": "remove_signers",
+     "operations": {
+      "contract_address_try_from_felt252": 2730,
+      "emit_event_syscall": 32700,
+      "function_call": 3000,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 55250,
+      "storage_base_address_from_felt252": 15730,
+      "storage_read_syscall": 74900,
+      "storage_write_syscall": 108000,
+      "store_temp": 28900,
+      "u128_mul_guarantee_verify": 5860,
+      "u128_safe_divmod": 2760,
+      "withdraw_gas": 4690
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 26240,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2300,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 26240,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2300,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 26240,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2300,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 26240,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2300,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 26040,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2100,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    },
+    {
+     "gas": 26040,
+     "groups": {
+      "arguments": 500,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 970,
+      "hashes": 5460,
+      "moves": 2100,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "is_signer",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 500,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 910,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 4250,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "withdraw_gas": 970
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 23600,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 2220,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1010,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2590,
+      "other": 0,
+      "requests": 15700,
+      "unused": 1010
+     },
+     "host": 5000,
+     "name": "get_quorum",
+     "operations": {
+      "array_snapshot_pop_front": 300,
+      "branch_align": 190,
+      "downcast": 740,
+      "function_call": 200,
+      "jump": 100,
+      "storage_read_syscall": 10700,
+      "store_temp": 2200,
+      "u128_is_zero": 100,
+      "u128_overflowing_sub": 740,
+      "u128_safe_divmod": 1380,
+      "u128s_from_felt252": 270,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 22040,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 1850,
+      "arrays": 200,
+      "calls": 200,
+      "conversions": 1010,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 2410,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "get_quorum",
+     "operations": {
+      "array_snapshot_pop_front": 300,
+      "branch_align": 310,
+      "downcast": 740,
+      "enum_match_v2": 100,
+      "function_call": 200,
+      "storage_read_syscall": 10700,
+      "store_temp": 2000,
+      "u128_is_zero": 100,
+      "u128_overflowing_sub": 370,
+      "u128_safe_divmod": 1380,
+      "u128s_from_felt252": 270,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ]
+  ],
+  "vesu": [
+   [
+    {
+     "gas": 114810,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 600,
+      "calls": 600,
+      "conversions": 3640,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11860,
+      "other": 0,
+      "requests": 90800,
+      "unused": 5940
+     },
+     "host": 26000,
+     "name": "constructor",
+     "operations": {
+      "array_append": 300,
+      "array_new": 300,
+      "array_snapshot_pop_front": 900,
+      "branch_align": 160,
+      "contract_address_try_from_felt252": 3640,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 700,
+      "function_call": 600,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 43200,
+      "store_temp": 11000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 114710,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 600,
+      "calls": 600,
+      "conversions": 3640,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11860,
+      "other": 0,
+      "requests": 90800,
+      "unused": 5840
+     },
+     "host": 26000,
+     "name": "constructor",
+     "operations": {
+      "array_append": 300,
+      "array_new": 300,
+      "array_snapshot_pop_front": 900,
+      "branch_align": 160,
+      "contract_address_try_from_felt252": 3640,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 700,
+      "function_call": 600,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 43200,
+      "store_temp": 11000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 18480,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "singleton_v1",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "contract_address_try_from_felt252": 910,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 18480,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "singleton_v1",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "contract_address_try_from_felt252": 910,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76130,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 55660,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14030,
+      "other": 200,
+      "requests": 0,
+      "unused": 1250
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 1200,
+      "store_temp": 11200,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63580,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 45630,
+      "arrays": 300,
+      "calls": 800,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11720,
+      "other": 200,
+      "requests": 0,
+      "unused": 1240
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 920,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "jump": 600,
+      "store_temp": 9600,
+      "u128_guarantee_mul": 700,
+      "u128_is_zero": 600,
+      "u128_mul_guarantee_verify": 35160,
+      "u128_overflowing_add": 2960,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 78180,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56230,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14680,
+      "other": 400,
+      "requests": 0,
+      "unused": 1880
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1180,
+      "function_call": 1000,
+      "jump": 1400,
+      "store_temp": 11400,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 740,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 71220,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 52360,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 12330,
+      "other": 300,
+      "requests": 0,
+      "unused": 1240
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 600,
+      "store_temp": 10100,
+      "u128_guarantee_mul": 900,
+      "u128_is_zero": 700,
+      "u128_mul_guarantee_verify": 41020,
+      "u128_overflowing_add": 3330,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76330,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 55860,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 13930,
+      "other": 200,
+      "requests": 0,
+      "unused": 1350
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 1100,
+      "store_temp": 11200,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63780,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 45830,
+      "arrays": 300,
+      "calls": 800,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11620,
+      "other": 200,
+      "requests": 0,
+      "unused": 1340
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 920,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "jump": 500,
+      "store_temp": 9600,
+      "u128_guarantee_mul": 700,
+      "u128_is_zero": 600,
+      "u128_mul_guarantee_verify": 35160,
+      "u128_overflowing_add": 2960,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 77980,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56030,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14580,
+      "other": 400,
+      "requests": 0,
+      "unused": 1980
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1180,
+      "function_call": 1000,
+      "jump": 1300,
+      "store_temp": 11400,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 740,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 71020,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 52160,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 12230,
+      "other": 300,
+      "requests": 0,
+      "unused": 1340
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 500,
+      "store_temp": 10100,
+      "u128_guarantee_mul": 900,
+      "u128_is_zero": 700,
+      "u128_mul_guarantee_verify": 41020,
+      "u128_overflowing_add": 3330,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76130,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56230,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14090,
+      "other": 200,
+      "requests": 0,
+      "unused": 620
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 990,
+      "function_call": 1000,
+      "jump": 1200,
+      "store_temp": 11300,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 940,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63580,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 46200,
+      "arrays": 300,
+      "calls": 800,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11780,
+      "other": 200,
+      "requests": 0,
+      "unused": 610
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 880,
+      "function_call": 800,
+      "jump": 600,
+      "store_temp": 9700,
+      "u128_guarantee_mul": 700,
+      "u128_is_zero": 600,
+      "u128_mul_guarantee_verify": 35160,
+      "u128_overflowing_add": 2960,
+      "u128_overflowing_sub": 940,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 78180,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56800,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14740,
+      "other": 400,
+      "requests": 0,
+      "unused": 1250
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1140,
+      "function_call": 1000,
+      "jump": 1400,
+      "store_temp": 11500,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 1310,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 71220,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 52360,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 12330,
+      "other": 300,
+      "requests": 0,
+      "unused": 1240
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 600,
+      "store_temp": 10100,
+      "u128_guarantee_mul": 900,
+      "u128_is_zero": 700,
+      "u128_mul_guarantee_verify": 41020,
+      "u128_overflowing_add": 3330,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76330,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56430,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 13990,
+      "other": 200,
+      "requests": 0,
+      "unused": 720
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 990,
+      "function_call": 1000,
+      "jump": 1100,
+      "store_temp": 11300,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 940,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63780,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 46400,
+      "arrays": 300,
+      "calls": 800,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11680,
+      "other": 200,
+      "requests": 0,
+      "unused": 710
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 880,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "store_temp": 9700,
+      "u128_guarantee_mul": 700,
+      "u128_is_zero": 600,
+      "u128_mul_guarantee_verify": 35160,
+      "u128_overflowing_add": 2960,
+      "u128_overflowing_sub": 940,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 77980,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56600,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14640,
+      "other": 400,
+      "requests": 0,
+      "unused": 1350
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1140,
+      "function_call": 1000,
+      "jump": 1300,
+      "store_temp": 11500,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 1310,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 71020,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 52160,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 12230,
+      "other": 300,
+      "requests": 0,
+      "unused": 1340
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 500,
+      "store_temp": 10100,
+      "u128_guarantee_mul": 900,
+      "u128_is_zero": 700,
+      "u128_mul_guarantee_verify": 41020,
+      "u128_overflowing_add": 3330,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 87040,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 800,
+      "calls": 600,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 13960,
+      "moves": 12720,
+      "other": 100,
+      "requests": 50700,
+      "unused": 5180
+     },
+     "host": 8000,
+     "name": "modify_delegation",
+     "operations": {
+      "array_append": 500,
+      "array_snapshot_pop_front": 900,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 10800,
+      "store_temp": 11600,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 86940,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 800,
+      "calls": 600,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 13960,
+      "moves": 12620,
+      "other": 100,
+      "requests": 50700,
+      "unused": 5180
+     },
+     "host": 8000,
+     "name": "modify_delegation",
+     "operations": {
+      "array_append": 500,
+      "array_snapshot_pop_front": 900,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 10800,
+      "store_temp": 11600,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 36750,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 13960,
+      "moves": 2900,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "delegation",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 900,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2800,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 36750,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 13960,
+      "moves": 2900,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "delegation",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 900,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2800,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 87140,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 800,
+      "calls": 600,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 13960,
+      "moves": 12820,
+      "other": 100,
+      "requests": 50700,
+      "unused": 5180
+     },
+     "host": 8000,
+     "name": "modify_delegation",
+     "operations": {
+      "array_append": 500,
+      "array_snapshot_pop_front": 900,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 10800,
+      "store_temp": 11600,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 87040,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 800,
+      "calls": 600,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 13960,
+      "moves": 12720,
+      "other": 100,
+      "requests": 50700,
+      "unused": 5180
+     },
+     "host": 8000,
+     "name": "modify_delegation",
+     "operations": {
+      "array_append": 500,
+      "array_snapshot_pop_front": 900,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 1210,
+      "storage_write_syscall": 10800,
+      "store_temp": 11600,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 36950,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 13960,
+      "moves": 3100,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "delegation",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 900,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2800,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 36950,
+     "groups": {
+      "arguments": 900,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 13960,
+      "moves": 3100,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "delegation",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 900,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 12750,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2800,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ]
+  ],
+  "vesu-v2": [
+   [
+    {
+     "gas": 166710,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 200,
+      "arrays": 600,
+      "calls": 800,
+      "conversions": 3640,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 15450,
+      "other": 100,
+      "requests": 138200,
+      "unused": 6250
+     },
+     "host": 41000,
+     "name": "constructor",
+     "operations": {
+      "array_append": 300,
+      "array_new": 300,
+      "array_snapshot_pop_front": 1100,
+      "contract_address_try_from_felt252": 3640,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "felt252_is_zero": 200,
+      "function_call": 800,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 75600,
+      "store_temp": 14200,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 166610,
+     "groups": {
+      "arguments": 1100,
+      "arithmetic": 200,
+      "arrays": 600,
+      "calls": 800,
+      "conversions": 3640,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 15450,
+      "other": 100,
+      "requests": 138200,
+      "unused": 6150
+     },
+     "host": 41000,
+     "name": "constructor",
+     "operations": {
+      "array_append": 300,
+      "array_new": 300,
+      "array_snapshot_pop_front": 1100,
+      "contract_address_try_from_felt252": 3640,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "felt252_is_zero": 200,
+      "function_call": 800,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 75600,
+      "store_temp": 14200,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 17570,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 0,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "pool_name",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 17570,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 0,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "pool_name",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 18480,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "oracle",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "contract_address_try_from_felt252": 910,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    },
+    {
+     "gas": 18480,
+     "groups": {
+      "arguments": 300,
+      "arithmetic": 0,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 910,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 1000,
+      "other": 0,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "oracle",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 300,
+      "contract_address_try_from_felt252": 910,
+      "storage_read_syscall": 10700,
+      "store_temp": 1000,
+      "withdraw_gas": 370
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76130,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 55660,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14030,
+      "other": 200,
+      "requests": 0,
+      "unused": 1250
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 1200,
+      "store_temp": 11200,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63580,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 45630,
+      "arrays": 300,
+      "calls": 800,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11720,
+      "other": 200,
+      "requests": 0,
+      "unused": 1240
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 920,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "jump": 600,
+      "store_temp": 9600,
+      "u128_guarantee_mul": 700,
+      "u128_is_zero": 600,
+      "u128_mul_guarantee_verify": 35160,
+      "u128_overflowing_add": 2960,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 78180,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56230,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14680,
+      "other": 400,
+      "requests": 0,
+      "unused": 1880
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1180,
+      "function_call": 1000,
+      "jump": 1400,
+      "store_temp": 11400,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 740,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 71220,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 52360,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 12330,
+      "other": 300,
+      "requests": 0,
+      "unused": 1240
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 600,
+      "store_temp": 10100,
+      "u128_guarantee_mul": 900,
+      "u128_is_zero": 700,
+      "u128_mul_guarantee_verify": 41020,
+      "u128_overflowing_add": 3330,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76330,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 55860,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 13930,
+      "other": 200,
+      "requests": 0,
+      "unused": 1350
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 1100,
+      "store_temp": 11200,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63780,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 45830,
+      "arrays": 300,
+      "calls": 800,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11620,
+      "other": 200,
+      "requests": 0,
+      "unused": 1340
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 920,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "jump": 500,
+      "store_temp": 9600,
+      "u128_guarantee_mul": 700,
+      "u128_is_zero": 600,
+      "u128_mul_guarantee_verify": 35160,
+      "u128_overflowing_add": 2960,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 77980,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56030,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14580,
+      "other": 400,
+      "requests": 0,
+      "unused": 1980
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1180,
+      "function_call": 1000,
+      "jump": 1300,
+      "store_temp": 11400,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 740,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 71020,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 52160,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 12230,
+      "other": 300,
+      "requests": 0,
+      "unused": 1340
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 500,
+      "store_temp": 10100,
+      "u128_guarantee_mul": 900,
+      "u128_is_zero": 700,
+      "u128_mul_guarantee_verify": 41020,
+      "u128_overflowing_add": 3330,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76130,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56230,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14090,
+      "other": 200,
+      "requests": 0,
+      "unused": 620
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 990,
+      "function_call": 1000,
+      "jump": 1200,
+      "store_temp": 11300,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 940,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63580,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 46200,
+      "arrays": 300,
+      "calls": 800,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11780,
+      "other": 200,
+      "requests": 0,
+      "unused": 610
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 880,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "store_temp": 9700,
+      "u128_guarantee_mul": 700,
+      "u128_is_zero": 600,
+      "u128_mul_guarantee_verify": 35160,
+      "u128_overflowing_add": 2960,
+      "u128_overflowing_sub": 940,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 78180,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56800,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14740,
+      "other": 400,
+      "requests": 0,
+      "unused": 1250
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1140,
+      "function_call": 1000,
+      "jump": 1400,
+      "store_temp": 11500,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 1310,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 71220,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 52360,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 12330,
+      "other": 300,
+      "requests": 0,
+      "unused": 1240
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 600,
+      "store_temp": 10100,
+      "u128_guarantee_mul": 900,
+      "u128_is_zero": 700,
+      "u128_mul_guarantee_verify": 41020,
+      "u128_overflowing_add": 3330,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 76330,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56430,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 13990,
+      "other": 200,
+      "requests": 0,
+      "unused": 720
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 990,
+      "function_call": 1000,
+      "jump": 1100,
+      "store_temp": 11300,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 940,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 63780,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 46400,
+      "arrays": 300,
+      "calls": 800,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 11680,
+      "other": 200,
+      "requests": 0,
+      "unused": 710
+     },
+     "host": 0,
+     "name": "calculate_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 880,
+      "enum_match_v2": 600,
+      "function_call": 800,
+      "store_temp": 9700,
+      "u128_guarantee_mul": 700,
+      "u128_is_zero": 600,
+      "u128_mul_guarantee_verify": 35160,
+      "u128_overflowing_add": 2960,
+      "u128_overflowing_sub": 940,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 77980,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 56600,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 14640,
+      "other": 400,
+      "requests": 0,
+      "unused": 1350
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1140,
+      "function_call": 1000,
+      "jump": 1300,
+      "store_temp": 11500,
+      "u128_guarantee_mul": 1000,
+      "u128_is_zero": 800,
+      "u128_mul_guarantee_verify": 43950,
+      "u128_overflowing_add": 3700,
+      "u128_overflowing_sub": 1310,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    },
+    {
+     "gas": 71020,
+     "groups": {
+      "arguments": 1700,
+      "arithmetic": 52160,
+      "arrays": 300,
+      "calls": 1000,
+      "conversions": 1620,
+      "gas": 370,
+      "hashes": 0,
+      "moves": 12230,
+      "other": 300,
+      "requests": 0,
+      "unused": 1340
+     },
+     "host": 0,
+     "name": "calculate_nominal_debt",
+     "operations": {
+      "array_snapshot_pop_front": 1700,
+      "branch_align": 1030,
+      "enum_match_v2": 600,
+      "function_call": 1000,
+      "jump": 500,
+      "store_temp": 10100,
+      "u128_guarantee_mul": 900,
+      "u128_is_zero": 700,
+      "u128_mul_guarantee_verify": 41020,
+      "u128_overflowing_add": 3330,
+      "u128s_from_felt252": 1620,
+      "u512_safe_divmod_by_u256": 5540
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 99490,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 200,
+      "arrays": 700,
+      "calls": 600,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 13230,
+      "other": 200,
+      "requests": 66400,
+      "unused": 5770
+     },
+     "host": 13000,
+     "name": "modify_delegation",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 10800,
+      "store_temp": 12100,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 99390,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 200,
+      "arrays": 700,
+      "calls": 600,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 13230,
+      "other": 200,
+      "requests": 66400,
+      "unused": 5670
+     },
+     "host": 13000,
+     "name": "modify_delegation",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 10800,
+      "store_temp": 12100,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 31900,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 2500,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "delegation",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 700,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2400,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 31900,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 2500,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "delegation",
+     "operations": {
+      "array_append": 100,
+      "array_new": 100,
+      "array_snapshot_pop_front": 700,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2400,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 99590,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 200,
+      "arrays": 700,
+      "calls": 600,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 13430,
+      "other": 200,
+      "requests": 66400,
+      "unused": 5670
+     },
+     "host": 13000,
+     "name": "modify_delegation",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 10800,
+      "store_temp": 12100,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 99490,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 200,
+      "arrays": 700,
+      "calls": 600,
+      "conversions": 910,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 13330,
+      "other": 200,
+      "requests": 66400,
+      "unused": 5670
+     },
+     "host": 13000,
+     "name": "modify_delegation",
+     "operations": {
+      "array_snapshot_pop_front": 700,
+      "contract_address_try_from_felt252": 910,
+      "emit_event_syscall": 10900,
+      "enum_match_v2": 900,
+      "function_call": 600,
+      "get_execution_info_v3_syscall": 21000,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "storage_write_syscall": 10800,
+      "store_temp": 12100,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ],
+   [
+    {
+     "gas": 32100,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 2700,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "delegation",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 700,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2400,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    },
+    {
+     "gas": 32100,
+     "groups": {
+      "arguments": 700,
+      "arithmetic": 100,
+      "arrays": 200,
+      "calls": 0,
+      "conversions": 1820,
+      "gas": 1070,
+      "hashes": 9710,
+      "moves": 2700,
+      "other": 100,
+      "requests": 15700,
+      "unused": 0
+     },
+     "host": 5000,
+     "name": "delegation",
+     "operations": {
+      "array_new": 100,
+      "array_snapshot_pop_front": 700,
+      "bool_not_impl": 100,
+      "contract_address_try_from_felt252": 1820,
+      "enum_match_v2": 100,
+      "felt252_is_zero": 100,
+      "jump": 200,
+      "pedersen": 8500,
+      "storage_base_address_from_felt252": 1210,
+      "storage_read_syscall": 10700,
+      "store_temp": 2400,
+      "withdraw_gas": 1070
+     },
+     "status": "success"
+    }
+   ]
+  ]
+ },
+ "format": "hc-bench/spending/v1"
+}

@@ -18,7 +18,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from reprice import ROOT, encoded, normalized, read, require  # noqa: E402
+from reprice import ROOT, encoded, improves, known, normalized, read, require  # noqa: E402
 
 WORDS = ["felt252", "u8", "u16", "u32", "u64", "u128", "usize", "bytes31", "i8", "i16", "i32", "i64", "i128"]
 CALLER = 11
@@ -135,16 +135,20 @@ def measure(args, path, work):
     if not base:
         return None
     bundle, new, new_stock = work / "bundle", work / "new.contract_class.json", work / "new.stock.json"
-    flags = ["--contract", "--entry-costs", entries, *(["--rules", args.rules] if args.rules else []),
+    replaced, first, prices = known(args, path, src, entries, work) if args.known_calls else ([], src, entries)
+    flags = ["--contract", "--entry-costs", prices, *(["--rules", args.rules] if args.rules else []),
              *(x for file in args.pattern or [] for x in ("--pattern", file))]
-    proc = call(args.rust, "optimize", "--json", src, "-o", bundle, *flags, env=env)
+    proc = call(args.rust, "optimize", "--json", first, "-o", bundle, *flags, env=env)
     require(proc.returncode == 0, f"{path}: {proc.stderr[-2000:]}")
     refused, report = proc.stderr.count("refused the call"), json.loads(proc.stdout)
     start = time.monotonic()
-    proc = call(args.rust, "verify", "--json", bundle, "--against", src, *flags, env=env)
+    proc = call(args.rust, "verify", "--json", bundle, "--against", first, *flags, env=env)
     require(proc.returncode == 0, f"{path}: {proc.stderr[-2000:]}")
     checking = time.monotonic() - start
     program, moved = bundle / "program.sierra.json", bundle / "program.entries.json"
+    if replaced:
+        improves(args, (src, entries), (program, moved), work)
+        report["rewrites"]["known-calls"] = len(replaced)
     for tool in ([args.oracle, "class-repack", path, program, "-o", new, "--pass-gas", "--compute"],
                  [args.oracle, "class-casm", new, "-o", new_stock]):
         proc = call(*tool)
@@ -177,6 +181,9 @@ def main():
     parser.add_argument("--rules", help="use only these rules of hc optimize --contract, or none")
     parser.add_argument("--pattern", type=Path, action="append",
                         help="also use the rules of this file (docs/optimization-lab.md)")
+    parser.add_argument("--known-calls", action="store_true",
+                        help="compute calls on constants first (hc-opt known-calls), and compare the result with the original")
+    parser.add_argument("--opt", type=Path, default=os.environ.get("HC_OPT"))
     parser.add_argument("--work", type=Path, required=True, help="a fresh folder")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--verbose", action="store_true")

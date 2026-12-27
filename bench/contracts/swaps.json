@@ -1,0 +1,226 @@
+{
+  "cairo": "2.22.0",
+  "calls": {
+    "dearer": 0,
+    "gas": [
+      91243238,
+      50832767
+    ],
+    "number": 180
+  },
+  "claim": "optimized-to-original",
+  "class_id": [
+    "4acb78565bea40aa5ddb76988330ac1e211081479ee651838cb9ee34d1a851e0",
+    "f60b1d48a8145c9771dfa4393fb404697dc69164d26531cdb2cfaa92a8140e38"
+  ],
+  "class_sha256": [
+    "abcbb97179466f594f2d7675148331fb32fd79266e3fd5107b39f9e801471a27",
+    "9ee0cab34d8196da0705c532f726577dac280c1d4963abda7fe0ae68b673100e"
+  ],
+  "format": "hc-bench/swaps/v1",
+  "premises": [
+    "same_network",
+    "typed_caller",
+    "field_addresses",
+    "operation_types",
+    "open_types"
+  ],
+  "rewrites": {
+    "again": 19,
+    "divisions": 22,
+    "joins": 81,
+    "narrow": 22,
+    "products": 26,
+    "refund": 55,
+    "reuse": 16,
+    "share": 5
+  },
+  "stages": [
+    {
+      "changed": 3,
+      "checker": "hc-check sierra-improves",
+      "gas": 26454962,
+      "rule": "products",
+      "run_by_swaps": 2
+    },
+    {
+      "changed": 3,
+      "checker": "hc-check sierra-narrow",
+      "gas": 24356862,
+      "rule": "narrow",
+      "run_by_swaps": 3
+    },
+    {
+      "changed": 2,
+      "checker": "hc-check sierra-improves",
+      "gas": 24062802,
+      "rule": "divisions",
+      "run_by_swaps": 2
+    },
+    {
+      "changed": 1,
+      "checker": "hc-check sierra-share",
+      "gas": 24051302,
+      "rule": "share",
+      "run_by_swaps": 1
+    },
+    {
+      "changed": 13,
+      "checker": "hc-check sierra-improves",
+      "gas": 23987772,
+      "rule": "reuse",
+      "run_by_swaps": 3
+    },
+    {
+      "changed": 9,
+      "checker": "hc-check sierra-improves",
+      "gas": 23808062,
+      "rule": "again",
+      "run_by_swaps": 5
+    },
+    {
+      "changed": 38,
+      "checker": "hc-check sierra-improves",
+      "gas": 23412322,
+      "rule": "joins",
+      "run_by_swaps": 20
+    },
+    {
+      "changed": 35,
+      "checker": "hc-check sierra-improves",
+      "gas": 15168978,
+      "rule": "refund",
+      "run_by_swaps": 19
+    },
+    {
+      "changed": 0,
+      "checker": "hc-check sierra-traces",
+      "gas": 15168978,
+      "rule": "traces",
+      "run_by_swaps": 0
+    }
+  ],
+  "strength": "same calls and result, never dearer, until out of gas",
+  "swaps": [
+    {
+      "case": "ekubo-in0",
+      "effects_sha256": "8f1f507a06275da6f8a28108fea26a5520884538c4e83391c1c3b7aff6cd454e",
+      "gas": [
+        2612604,
+        1179261
+      ],
+      "steps": [
+        8932,
+        6358
+      ]
+    },
+    {
+      "case": "ekubo-in1",
+      "effects_sha256": "89cd5550d4ff4ef1ef280d6e7366bffaeb4f87a633784db59091e4511290f497",
+      "gas": [
+        1760784,
+        1021294
+      ],
+      "steps": [
+        7745,
+        5260
+      ]
+    },
+    {
+      "case": "ekubo-out0",
+      "effects_sha256": "4fff55b254329c982134d6ae15c642121f2708059cdadb60390f6ed1b5783c1c",
+      "gas": [
+        2175035,
+        1073185
+      ],
+      "steps": [
+        8389,
+        5741
+      ]
+    },
+    {
+      "case": "ekubo-out1",
+      "effects_sha256": "78d1756af5a62c966fcd2fabf883a657771cdae42a7885d94479b933692aa0d3",
+      "gas": [
+        3026755,
+        1236872
+      ],
+      "steps": [
+        9154,
+        6420
+      ]
+    },
+    {
+      "case": "ekubo-cross-in0",
+      "effects_sha256": "0e30e5d3d963ef6e9a3a85e1684a763e3e9dc6f7efe8dd998ed4cc5858b37d7a",
+      "gas": [
+        4057032,
+        1725206
+      ],
+      "steps": [
+        13530,
+        9183
+      ]
+    },
+    {
+      "case": "ekubo-cross-out0",
+      "effects_sha256": "cb34c8e2096e39a6a4c095510e08fe39384d9ac6fd351b71cfcc21886b8aacdb",
+      "gas": [
+        3199379,
+        1565539
+      ],
+      "steps": [
+        12613,
+        8281
+      ]
+    },
+    {
+      "case": "ekubo-cross-in1",
+      "effects_sha256": "1650c99668c56413b79e738e7dae6b73b540bde6fed4b1dfab7935c7e7aa0ab1",
+      "gas": [
+        3212039,
+        1519759
+      ],
+      "steps": [
+        12141,
+        7885
+      ]
+    },
+    {
+      "case": "ekubo-cross-out1",
+      "effects_sha256": "209e711978a7f481f76b9997794a918dfffc2bd796f8fee1fceeaa9e534ebe5e",
+      "gas": [
+        4069692,
+        1657216
+      ],
+      "steps": [
+        12858,
+        8581
+      ]
+    },
+    {
+      "case": "ekubo-multi-in0",
+      "effects_sha256": "1e32b1945be09e7d455ee9cfaf7dac307d73a43907ef95815478b82d976e4e9a",
+      "gas": [
+        5022379,
+        2218423
+      ],
+      "steps": [
+        17203,
+        12199
+      ]
+    },
+    {
+      "case": "ekubo-multi-in1",
+      "effects_sha256": "6f0526a217e0992f3aab3559699c1226c58f1b18f95708a8abc42a6d0d01e149",
+      "gas": [
+        4161583,
+        1972223
+      ],
+      "steps": [
+        15499,
+        10512
+      ]
+    }
+  ]
+}

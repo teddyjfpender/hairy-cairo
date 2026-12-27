@@ -62,6 +62,19 @@ sites in a program and `hc-opt make RULE` a candidate, all unchecked. `hc-opt` h
 `--pattern FILE` adds rules in the same language, before `refund`. They need the comparison of gas, so
 they cannot be used with `--allow-dearer`. [The optimization lab](../optimization-lab.md) tests them.
 
+### Calls on constants
+
+`hc-opt known-calls OLD -o NEW` is a separate step and no rule of `hc optimize` yet. It reads Sierra and
+writes Sierra. It follows constants through each function, up to where paths with different values meet. If a
+call gets only constants and builtin cursors, it runs the callee on them. The callee may call other
+functions. It must not take gas, ask the host, or use an operation that the module `HairyCairo.Opt.Known` does not know. The
+call then becomes the constants that it returns.
+
+Nothing trusts this step. Run it before `hc optimize`, and check the last class against the original one with
+`hc certify NEW --original OLD` ([guide](../guide/optimize.md#calls-on-constants)). `hc verify` is not enough here,
+because its original is the program after this step. `tools/check_known_calls.py` changes each new constant and
+the variant of each result, and requires a refusal.
+
 ## 27.2 Search
 
 [`search.rs`](../../rs/hc-cli/src/engine/search.rs) is the same for all rules. It starts from the

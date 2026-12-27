@@ -63,6 +63,13 @@ and `branches`, the largest set that runs both with and without the check on the
 The check costs 0.01 percentage points of saving on the older rules: 13,670 gas, or 11.78% against
 11.79%. The original classes have 397,656 words.
 
+## Calls on constants
+
+`hc-opt known-calls` runs before `hc optimize` and computes calls whose arguments are all constants. It changes three of the 12
+recorded classes. Vesu then saves 7.85% instead of 3.34%, Vesu V2 7.23% instead of 0.97%, and all 377 calls together 36.76%, with the newer rules
+`known` and `again` included. No call gets dearer. The other classes do not change, so a token call saves as little as before.
+[The benchmark page](../../bench/contracts/REPRICE.md#calls-on-constants) also shows what ordinary calls pay for.
+
 ## Classes that no setting was chosen on
 
 They have no recorded calls, so these use synthetic arguments, and many fail early. Nothing gets dearer.

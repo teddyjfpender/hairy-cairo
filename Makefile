@@ -471,6 +471,7 @@ conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(s
 	$(PYTHON) bench/contracts/test_results.py
 	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_improvement.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
+	$(PYTHON) tools/check_known_calls.py $(HC_ORACLE) $(HC_CHECK) $(HC_OPT)
 	$(PYTHON) tools/check_join.py $(HC_ORACLE) --corpus $(CORPUS)
 	$(PYTHON) tools/check_versions.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/check_same.py $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
@@ -538,6 +539,14 @@ runners:
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/host/runner/Cargo.toml
+
+.PHONY: swaps
+## swaps: gas of the recorded Ekubo swaps before and after hc optimize --contract, with the claim
+## optimized-to-original. EKUBO_CLASSES and EKUBO_DATA are the folders of bench/contracts/README.md
+swaps:
+	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) $(PYTHON) bench/contracts/swaps.py --ekubo $(EKUBO_CLASSES) \
+	  --decoded $(EKUBO_DATA) --rust $(HC) --oracle $(HC_ORACLE) --checker $(HC_CHECK) \
+	  --runner $(RUNNERS)/release/o2-run --work $(or $(WORK),build/swaps)
 
 .PHONY: bench-convolution
 ## bench-convolution: opt-in unmetered experiment. Results stay in build/.

@@ -273,6 +273,27 @@ With this option the old class has the claim `finished-calls`, and the new one o
 operation that the check of calls that end does not know yet, so one of the two entry points loses that claim. The rest of
 the report lists it.
 
+### Calls on constants
+
+The official compiler does not compute everything that it could. `SCALE * SCALE` with two `u256` constants, for example, is
+a product with an overflow check at run time, about 11,000 gas each time. One more command computes such calls. Run
+it **before** `hc optimize`:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc-oracle class-inputs OLD.contract_class.json -o inputs
+hc-opt known-calls inputs/input.sierra.json -o known.sierra.json
+hc-oracle class-repack OLD.contract_class.json known.sierra.json --pass-gas --compute -o known.contract_class.json
+hc optimize known.contract_class.json --contract -o cheaper
+hc-oracle class-repack OLD.contract_class.json cheaper/program.sierra.json --pass-gas --compute -o NEW.contract_class.json
+hc certify NEW.contract_class.json --original OLD.contract_class.json --require optimized-to-original
+```
+
+The second command prints the calls that it replaced. If the list is empty, use `hc optimize` alone. **The last command is
+the check.** `hc verify` compares with `known.contract_class.json` and not with your original.
+
+Few contracts have such calls. [We found](../../bench/contracts/REPRICE.md#calls-on-constants) them in three of the 12 measured classes.
+
 ### What to expect
 
 On contracts that we did not use to tune the optimizer, the typical successful call saved **nothing or very little**.
