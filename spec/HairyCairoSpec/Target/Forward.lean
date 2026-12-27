@@ -481,11 +481,7 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
     link := ?_, loaded := hload', free := hfree' _ (by omega), opened := ?_
     claimed := site.claims H V vals b outs t' xs hvals hbrs hrel' outsLen hclaim }, by omega, by omega, by omega,
     hret', hapr', cur_eq, still⟩
-  · intro x hx
-    rcases hoffs with h | ⟨a₀, e, ha₀, he, h⟩
-    · rw [h] at hx; cases hx
-    · rw [h] at hx; cases hx
-      rw [moved e he, hoff a₀ ha₀]; omega
+  · exact fun x => hoffs.exact hoff moved
   · intro cell k h
     obtain ⟨p, hp, lo, e⟩ := hptr' cell k h
     exact ⟨p, hp, lo, by rw [e, exact_ (by rw [← hsome, h]; rfl)]⟩
@@ -669,7 +665,6 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
     simp only [Bool.and_eq_true, beq_iff_eq] at hall
     obtain ⟨⟨⟨⟨-, hown1⟩, hownE⟩, hoffc⟩, hcallb⟩ := hall
     obtain ⟨hoffE, hoff1⟩ := rcCallOffOk_facts hoffc
-    have hcases := rcCallOk_cases hcallb
     obtain ⟨E', rs, kk, ps₁, fe, outs, E₁, hE', hrs, hstk, hcv, hslice, hk, hentry, hi1, hps',
       hpsl, ⟨Ee, hEe, hEsub⟩, hfe, hfe0, hfs, hostk, hosz, holen, hE₁, hsub⟩ := hok
     rw [hE] at hE'; cases hE'
@@ -693,23 +688,14 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
     have hwfp : w₀.fp = u.ap + 2 := by rw [← hw]
     have hwpc : w₀.pc = base + A.pcOf entry := by
       rw [← hw]
-      have := hv.mono (i := entry) (j := A.n) (by omega) (Nat.le_refl _)
-      apply exit_jump_pc (by omega) (by omega)
-      push_cast; omega
+      exact hv.lands (by omega) hi hentry hk hpc
     have callTick : Tick (plan A Q base) ⟨m, u⟩ ⟨m₀, w₀⟩ := by
       refine ⟨a.writes u.ap cur, ?_, written, hcall⟩
       show plan A Q base m u = _
       unfold plan
       rw [hpc, startAt_self hv.layout hi (by omega)]
       simp [stmt, a, Advice.writes, row, hpc]
-    have hagE : Agree m₀ w₀ Ee (Env.ofList ps vals) := by
-      have hl' : ps₁.flatten.length = rs.flatten.length := flatten_length_of_shape hpsl
-      have hevals₀ := refs_mono le₀ hevals
-      have hev : evalRefs m₀ w₀ ps₁ = some vals := by
-        apply evalRefs_of_flatten (by rw [hpsl, evalRefs_shape hevals])
-        rw [hps', paramCells_eval hwfp, hl', ← hstk]
-        exact eval_flatten hevals₀
-      exact (Agree.setAll (E := []) (V := []) (fun _ _ h => by cases h) hev).sub hEsub
+    have hagE := Agree.callee (refs_mono le₀ hevals) hstk hps' hpsl hEsub hwfp
     obtain ⟨m₁, z, n₁, cur₁, rets, home⟩ := ihc (m := m₀) (u := w₀) (F := u.ap + 2) (e := entry)
       (cur := cur) (f := fe) {
         lt := hentry, pc := hwpc, fp := hwfp, apLe := by omega, agree := ⟨Ee, hEe, hagE⟩, frm := hfe
@@ -718,19 +704,9 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
           rcases hfe0 with h | h <;> rw [h] at hx <;> cases hx
           omega
         owner := hownE, same := rfl
-        ptr := by
-          intro cell' k' hce
-          rcases hcases with ⟨-, h, -⟩ | ⟨_, _, -, h, -⟩ | ⟨cell, sl, hci, hce', hreg, -, -⟩
-          · rw [h] at hce; cases hce
-          · rw [h] at hce; cases hce
-          · rw [hce'] at hce; cases hce
-            obtain ⟨p, hp, hs, hpq⟩ := hptr cell 0 hci
-            refine ⟨p, ?_, hs, by omega⟩
-            rcases cell with ⟨rg, o⟩
-            simp only at hreg
-            subst hreg
-            rw [← read_callee hwfp]
-            exact read_mono le₀ hp
+        ptr := rcCall_enter hcallb (fun cell k h => by
+          obtain ⟨p, hp, rest⟩ := hptr cell k h
+          exact ⟨p, read_mono le₀ hp, rest⟩) hwfp
         known := by
           intro x hx
           have := hoffE x hx
@@ -745,16 +721,12 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
     have le₀₁ : m.Le m₁ := fun x v h => le₁ x v (le₀ x v h)
     -- The callee returns.
     obtain ⟨r, hr, ⟨rargs, hrst⟩, hrpc⟩ := id home.pc
-    have hrok := hv.stmts r hr
-    unfold Annot.StmtOkC at hrok
-    rw [hrst] at hrok
-    obtain ⟨-, -, -, -, -, -, hrslice, -⟩ := hrok
     have hrend := hv.end_le hr
     rw [Annot.size_ret ⟨rargs, hrst⟩] at hrend
     have zpc : base ≤ z.pc ∧ z.pc < base + A.pcOf A.n := by rw [hrpc]; omega
     have hzfp := home.fp
     have hback := step_ret (s := z) (f := Felt.ofNat' u.fp) (r := Felt.ofNat' (u.pc + 2))
-      (by rw [hrpc]; exact Refine.Loaded.slice (loaded_mono le₀₁ hload) hrslice) (by omega)
+      (hv.ret_loaded (loaded_mono le₀₁ hload) home.pc) (by omega)
       (by rw [hzfp]; exact le₁ _ _ c1) (by rw [hzfp]; exact le₁ _ _ c0)
     have hlt : ∀ x, x < 2 ^ 64 + 2 → x < PRIME := by intro x hx; rw [PRIME_eq]; omega
     rw [Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (hlt _ (by omega)),
@@ -771,16 +743,10 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
       simp only [hrst]
     obtain ⟨f₁, f', hf₁, hf', hret', hapr', hoffs⟩ := hfs
     rw [hfrm] at hf₁; cases hf₁
-    have hevo : evalRefs m₁ v outs = some rets := by
-      apply evalRefs_of_flatten (by rw [hosz, home.shape])
-      have hol : outs.flatten.length = rets.flatten.length := by
-        apply flatten_length_of_shape; rw [hosz, home.shape]
-      rw [hostk, hol, stackRef_eval_ap (s := z) (t := v) hvap]
-      exact home.stack
     have hvap' : ∀ e, fe.apRet = some e → v.ap = u.ap + (e + 2) := by
       intro e he; rw [hvap, home.off e he]; omega
-    have hag₁ : Agree m₁ v E₁ ((V.drop args).setAll xs rets) :=
-      ((((agree_mono le₀₁ hag).drop args).keepAcross hvfp fe.apRet hvap').setAll hevo).sub hsub
+    have hag₁ := ((agree_mono le₀₁ hag).drop args).results hvfp hvap' ((stackRef_eval_ap hvap _).trans home.stack)
+      (hosz.trans home.shape.symm) hostk hsub
     have retLen := hlens rets home.returns
     have zdeep := home.deep
     have zmore := home.more
@@ -789,40 +755,12 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
       (cur := cur₁) (f := f') {
         lt := hi1, pc := by rw [hvpc, hpc, hv.layout i hi, hsize]; omega
         fp := hvfp.trans hfp, apLe := by omega, agree := ⟨E₁, hE₁, hag₁⟩, frm := hf'
-        off := by
-          intro x hx
-          rcases hoffs with h | ⟨a₀, e, ha₀, he, h⟩
-          · rw [h] at hx; cases hx
-          · rw [h] at hx; cases hx
-            obtain ⟨d, hd, rfl⟩ := Option.map_eq_some_iff.mp he
-            rw [hvap, home.off d hd, hoff a₀ ha₀]; omega
+        off := fun x => hoffs.exact hoff (across_link hvap')
         owner := hown1.trans howner
-        same := by
-          rw [← hsame]
-          rcases hcases with ⟨h1, -, h2⟩ | ⟨_, _, h1, -, ⟨-, h2⟩ | ⟨_, -, h2⟩⟩ |
-              ⟨_, _, h1, -, -, -, h2⟩ <;> rw [h1, h2] <;> rfl
-        ptr := by
-          intro cell' k' hc1
-          rcases hcases with ⟨-, -, h⟩ | ⟨cell, k, hci, hce, ⟨hreg, h⟩ | ⟨r, hr, h⟩⟩ |
-              ⟨cell, sl, hci, hce, hreg, hsl, h⟩
-          · rw [h] at hc1; cases hc1
-          · rw [h] at hc1; cases hc1
-            obtain ⟨p, hp, hs, hpq⟩ := hptr cell' k' hci
-            refine ⟨p, ?_, hs, by rw [home.none_ hce]; exact hpq⟩
-            rw [CellRef.read_fp (s := u) (t := v) hvfp hreg]
-            exact read_mono le₀₁ hp
-          · rw [h] at hc1; cases hc1
-            obtain ⟨p, hp, hs, hpq⟩ := hptr _ _ hci
-            refine ⟨p, ?_, hs, by rw [home.none_ hce]; exact hpq⟩
-            have hva : v.ap = u.ap + (r + 2) := by rw [hvap, home.known r hr]; omega
-            rw [CellRef.read_shift hva hvfp]
-            exact read_mono le₀₁ hp
-          · rw [h] at hc1; cases hc1
-            obtain ⟨sl', r', hsl', hr', hrv⟩ := home.slot _ _ hce
-            rw [hsl] at hsl'; cases hsl'
-            refine ⟨r', ?_, by have := home.free.start; omega, by omega⟩
-            rw [read_after_ret hvap]
-            exact hr'
+        same := (rcCall_same hcallb).trans hsame
+        ptr := rcCall_back hcallb (fun cell k h => by
+          obtain ⟨p, hp, rest⟩ := hptr cell k h
+          exact ⟨p, read_mono le₀₁ hp, rest⟩) hvap hvfp home.known (fun _ => home.free.start) home.none_ home.slot
         known := by
           intro b hb
           obtain ⟨a₀, r, ha₀, hr, rfl⟩ := hoff1 b hb
@@ -851,12 +789,6 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
       off := fun x hx => back.off x (by rw [hapr', hx]), known := back.known
       none_ := fun h => (back.none_ h).trans ?_, slot := back.slot
       still := (still.trans home.still).trans back.still }⟩
-    -- A caller without a pointer cannot give one to the callee.
-    refine home.none_ ?_
-    rw [h] at hsame
-    rcases hcases with ⟨-, h2, -⟩ | ⟨_, _, h1, -⟩ | ⟨_, _, h1, -⟩
-    · exact h2
-    · rw [h1] at hsame; cases hsame
-    · rw [h1] at hsame; cases hsame
+    exact home.none_ (rcCall_none hcallb (by simpa [h] using hsame))
 
 end HairyCairoSpec.Target

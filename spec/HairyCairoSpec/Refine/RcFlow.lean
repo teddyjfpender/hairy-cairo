@@ -472,6 +472,68 @@ theorem rcCallOk_cases {R : RcCert} {i entry : Nat} {ci ce : Option (CellRef × 
     · cases h5
   | none, some _, h => simp [rcCallOk] at h
 
+/-- Where the certificate says `car`, the cell holds a range-check pointer at or above `start`, and with
+its offset it is `q`. -/
+def RcPtr (mem : Memory) (start q : Nat) (u : Registers) (car : Option (CellRef × Nat)) : Prop :=
+  ∀ cell k, car = some (cell, k) → ∃ p : Felt, cell.read mem u = some p ∧ start ≤ p.val ∧ p.val + k = q
+
+section RcCall
+variable {R : RcCert} {i entry : Nat} (ok : rcCallOk R i entry (R.car i) (R.car entry) = true)
+include ok
+
+theorem rcCall_same : (R.car (i + 1)).isSome = (R.car i).isSome := by
+  rcases rcCallOk_cases ok with ⟨h1, -, h2⟩ | ⟨_, _, h1, -, ⟨-, h2⟩ | ⟨_, -, h2⟩⟩ |
+      ⟨_, _, h1, -, -, -, h2⟩ <;> rw [h1, h2] <;> rfl
+
+/-- A caller without a pointer cannot give one to the callee. -/
+theorem rcCall_none (none_ : R.car i = none) : R.car entry = none := by
+  rcases rcCallOk_cases ok with ⟨-, h, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩
+  · exact h
+  · rw [none_] at h; cases h
+  · rw [none_] at h; cases h
+
+variable {mem : Memory} {start q : Nat} {u w v : Registers}
+
+/-- The callee gets the pointer of its caller. -/
+theorem rcCall_enter (ptr : RcPtr mem start q u (R.car i)) (fp : w.fp = u.ap + 2) :
+    RcPtr mem start q w (R.car entry) := by
+  intro cell' k' hce
+  rcases rcCallOk_cases ok with ⟨-, h, -⟩ | ⟨_, _, -, h, -⟩ | ⟨⟨rg, o⟩, sl, hci, hce', hreg, -, -⟩
+  · rw [h] at hce; cases hce
+  · rw [h] at hce; cases hce
+  · rw [hce'] at hce; cases hce
+    obtain ⟨p, hp, hs, hpq⟩ := ptr _ 0 hci
+    refine ⟨p, ?_, hs, by omega⟩
+    simp only at hreg
+    subst hreg
+    rw [← read_callee fp]
+    exact hp
+
+/-- The caller goes on with the pointer that the callee returns, or keeps its own if the callee has none. -/
+theorem rcCall_back {B : Nat} (ptr : RcPtr mem start q u (R.car i)) (ap : v.ap = w.ap) (fp : v.fp = u.fp)
+    (ret : ∀ a, R.ret entry = some a → w.ap = u.ap + 2 + a) (low : start ≤ q → start ≤ B)
+    (kept : R.car entry = none → B = q)
+    (slot : ∀ cell k, R.car entry = some (cell, k) → ∃ (sl : Nat) (r : Felt), R.slot entry = some sl ∧
+      CellRef.read mem w ⟨.ap, -(sl : Int)⟩ = some r ∧ r.val = B) :
+    RcPtr mem start B v (R.car (i + 1)) := by
+  intro cell' k' hc1
+  rcases rcCallOk_cases ok with ⟨-, -, h⟩ | ⟨cell, k, hci, hce, ⟨hreg, h⟩ | ⟨r, hr, h⟩⟩ |
+      ⟨cell, sl, hci, hce, -, hsl, h⟩
+  · rw [h] at hc1; cases hc1
+  · rw [h] at hc1; cases hc1
+    rw [kept hce, CellRef.read_fp (s := u) (t := v) fp hreg]
+    exact ptr _ _ hci
+  · rw [h] at hc1; cases hc1
+    rw [kept hce, CellRef.read_shift (by rw [ap, ret r hr]; omega) fp]
+    exact ptr _ _ hci
+  · rw [h] at hc1; cases hc1
+    obtain ⟨sl', r', hsl', hr', hrv⟩ := slot _ _ hce
+    cases hsl.symm.trans hsl'
+    obtain ⟨p, -, hs, hpq⟩ := ptr _ _ hci
+    exact ⟨r', (read_after_ret ap _).trans hr', by have := low (by omega); omega, hrv⟩
+
+end RcCall
+
 /-- **One invocation.** A run through the code of a checked invocation, from pointer `q`, leaves
 at a statement of the same function with the pointer at some `q'` no smaller and at most `rcStep`
 larger per step, in that statement's carrier. At a site, `q'` is past every cell the path taken
@@ -733,18 +795,16 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
       rcases hwout with h | ⟨rfl, rfl⟩
       · exact h
       · intro hin
-        obtain ⟨r, hr, hret, htr⟩ := hfinal
         rcases hin with hin | ⟨a, ha, h⟩
         case inr =>
+          obtain ⟨r, hr, hret, htr⟩ := hfinal
           have := (past ha h).1
           have := hv.end_le hr
           rw [Annot.size_ret hret] at this
           omega
-        have hne : r ≠ i := by
-          rintro rfl; obtain ⟨_, h⟩ := hret; rw [hst] at h; cases h
-        have := hv.ret_outside hi hr hret hne
+        have := Annot.Contiguous.ret_past hv.layout hi (by simp [Annot.IsRet, hst]) hfinal
         rw [hsize] at this
-        simp only [InRange, hpc, htr] at hin
+        simp only [InRange, hpc] at hin
         omega
     have path := hp.bounded (live := A.Live mem enabled base s₀.fp) (fun _ h => h.2.1)
       (fun k v trail => hap (m₀ + k) v (hreach.append trail))
@@ -838,10 +898,7 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     rw [show m + (N - m) = N by omega] at hall
     refine ⟨htf, htap, hret, B, by omega, ?_, fun he => ?_, hslot, hall, hgoodt⟩
     · simp only [rcStep]; omega
-    · have hci : R.car i = none := by
-        cases h : R.car i with
-        | none => rfl
-        | some _ => rw [h, he] at hsame; cases hsame
+    · have hci : R.car i = none := by simpa [he] using hsame
       rw [hBn he, hqn hci]
   · -- A call.
     rename_i entry ps args xs hst
@@ -851,165 +908,63 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     simp only [Bool.and_eq_true, beq_iff_eq] at hb
     obtain ⟨⟨⟨⟨hclear, hown1⟩, hownE⟩, hoffc⟩, hcallb⟩ := hb
     obtain ⟨hoffE, hoff1⟩ := rcCallOffOk_facts hoffc
-    have hcases := rcCallOk_cases hcallb
     have hsize : A.size i = 2 := by simp [Annot.size, hst]
     have hend := hv.end_le hi
     rw [hsize] at hend
     have hap₀ := hap m₀ u hreach
     have hgu : ∀ B, RcGood A mem base start B u := fun B =>
       rcGood_visit hv hR hi hpc (by omega) fun c hc hw => absurd (rcClear_window hclear hc) hw
-    cases hrun with
-    | done =>
-      exfalso
-      obtain ⟨r, hr, hret, htr⟩ := hfinal
-      have hne : r ≠ i := by
-        rintro rfl; obtain ⟨_, h⟩ := hret; rw [hst] at h; cases h
-      have := hv.ret_outside hi hr hret hne
-      rw [hsize] at this
-      omega
-    | step hin hstep hrest =>
-      rename_i n w₀
-      have hl : Loaded mem u.pc (callInstr kk).words := by rw [hpc]; exact Loaded.slice hload hslice
-      obtain ⟨hm0, hm1, hw₀pc, hw₀ap, hw₀fp⟩ := call_step hcv hl hstep
-      have hmono := hv.mono (i := entry) (j := A.n) (by omega) (Nat.le_refl _)
-      have hw₀pc' : w₀.pc = base + A.pcOf entry := by
-        rw [hw₀pc, hpc]
-        apply exit_jump_pc (by omega) (by omega)
-        push_cast; omega
-      have hq0 : ∀ cell k, R.car i = some (cell, k) → start ≤ q := by
-        intro cell k h
-        obtain ⟨p, -, hs, hpq⟩ := hptr cell k h
+    obtain ⟨w₀, m, w, live, hstep, hw₀pc, hw₀ap, hw₀fp, hmN, callee, hwret, hwle, back⟩ :=
+      hv.through_call (by omega) hload hi hst hcv hslice hk hentry hpc hfp hapLe hap₀ hrun hfinal htfp
+    have hatE : RcAt A R mem enabled base start s₀ entry w₀ (u.ap + 2) entry q := {
+      lt := hentry
+      pc := hw₀pc
+      fp := hw₀fp
+      apLe := by omega
+      owner := hownE
+      same := rfl
+      ptr := rcCall_enter hcallb hptr hw₀fp
+      off := by
+        intro a ha
+        have := hoffE a ha
         omega
-      have hatE : RcAt A R mem enabled base start s₀ entry w₀ (u.ap + 2) entry q := {
-        lt := hentry
-        pc := hw₀pc'
-        fp := hw₀fp
-        apLe := by omega
-        owner := hownE
-        same := rfl
-        ptr := by
-          intro cell' k' hce
-          rcases hcases with ⟨-, h, -⟩ | ⟨_, _, -, h, -⟩ | ⟨cell, sl, hci, hce', hreg, -, -⟩
-          · rw [h] at hce; cases hce
-          · rw [h] at hce; cases hce
-          · rw [hce'] at hce
-            cases hce
-            obtain ⟨p, hp, hs, hpq⟩ := hptr cell 0 hci
-            refine ⟨p, ?_, hs, by omega⟩
-            rcases cell with ⟨rg, o⟩
-            simp only at hreg
-            subst hreg
-            rw [← read_callee hw₀fp]
-            exact hp
-        off := by
-          intro a ha
-          have := hoffE a ha
-          omega
-        reached := ⟨m₀ + 1, hreach.append (.step hin.1 hstep (.done _))⟩ }
-      obtain ⟨m, w, hmn, hpre, hrest', hw⟩ :=
-        hrest.split (fun x => ¬ (A.RetPc base x.pc ∧ x.fp = u.ap + 2))
-      have hcallee := ihN m (by omega) (A.n - entry) entry w₀ (u.ap + 2) entry q w rfl
+      reached := ⟨m₀ + 1, hreach.append (.step live hstep (.done _))⟩ }
+    obtain ⟨hwfp, hwapLe, hretc, Bc, hBc1, hBc2, hBcn, hslotc, hgoodc, hgoodcw⟩ :=
+      ihN m hmN (A.n - entry) entry w₀ (u.ap + 2) entry q w rfl
         (Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) q) hbound)
-        hatE
-        (hpre.mono fun x h => ⟨h.2.1, h.2.1.1, h.1⟩)
-        (by rcases hw with h | ⟨rfl, -⟩
-            · exact (Classical.not_not.mp h).1
-            · exact hfinal)
-        (by rcases hw with h | ⟨rfl, -⟩
-            · exact Nat.le_of_eq (Classical.not_not.mp h).2
-            · omega)
-      obtain ⟨hwfp, hwapLe, hretc, Bc, hBc1, hBc2, hBcn, hslotc, hgoodc, hgoodcw⟩ := hcallee
-      simp only [rcStep] at hBc2
-      have hwt : ¬ (w = t) := by
-        rintro rfl; omega
-      have hwret : A.RetPc base w.pc ∧ w.fp = u.ap + 2 := by
-        rcases hw with h | ⟨h, -⟩
-        · exact Classical.not_not.mp h
-        · exact absurd h hwt
-      generalize hqn : n - m = qn at hrest'
-      cases hrest' with
-      | done => exact absurd rfl hwt
-      | step hin' hstep' hrest'' =>
-        rename_i n' v
-        obtain ⟨r, hr, ⟨rargs, hrst⟩, hrpc⟩ := hwret.1
-        have hrok := hv.stmts r hr
-        unfold Annot.StmtOkC at hrok
-        rw [hrst] at hrok
-        obtain ⟨-, -, -, -, -, -, hrslice, -⟩ := hrok
-        have hlr : Loaded mem w.pc retInstr.words := by rw [hrpc]; exact Loaded.slice hload hrslice
-        have hlt : ∀ x, x < 2 ^ 64 + 2 → x < PRIME := by intro x hx; rw [PRIME_eq]; omega
-        obtain ⟨hvpc, hvfp, hvap⟩ := ret_step hlr hstep' (by omega)
-          (by rw [hwret.2]; simpa using hm0) (by rw [hwret.2]; simpa using hm1)
-          (hlt _ (by omega)) (hlt (u.pc + 2) (by omega))
-        have hat₁ : RcAt A R mem enabled base start s₀ (i + 1) v F e Bc := {
-          lt := hi1
-          pc := by rw [hvpc, hpc, hv.layout i hi, hsize]; omega
-          fp := by rw [hvfp, hfp]
-          apLe := by rw [hvap]; omega
-          owner := hown1.trans howner
-          same := by
-            rw [← hsame]
-            rcases hcases with ⟨h1, -, h2⟩ | ⟨_, _, h1, -, ⟨-, h2⟩ | ⟨_, -, h2⟩⟩ |
-                ⟨_, _, h1, -, -, -, h2⟩ <;> rw [h1, h2] <;> rfl
-          ptr := by
-            intro cell' k' hc1
-            rcases hcases with ⟨-, -, h⟩ | ⟨cell, k, hci, hce, ⟨hreg, h⟩ | ⟨r, hr, h⟩⟩ |
-                ⟨cell, sl, hci, hce, hreg, hsl, h⟩
-            · rw [h] at hc1; cases hc1
-            · rw [h] at hc1
-              cases hc1
-              obtain ⟨p, hp, hs, hpq⟩ := hptr cell' k' hci
-              refine ⟨p, ?_, hs, by rw [hBcn hce]; exact hpq⟩
-              rw [CellRef.read_fp (s := u) (t := v) hvfp hreg]
-              exact hp
-            · rw [h] at hc1
-              cases hc1
-              obtain ⟨p, hp, hs, hpq⟩ := hptr _ _ hci
-              refine ⟨p, ?_, hs, by rw [hBcn hce]; exact hpq⟩
-              have hva : v.ap = u.ap + (r + 2) := by rw [hvap, hretc r hr]; omega
-              rw [CellRef.read_shift hva hvfp]
-              exact hp
-            · rw [h] at hc1
-              cases hc1
-              obtain ⟨sl', r', hsl', hr', hrv⟩ := hslotc _ _ hce
-              rw [hsl] at hsl'
-              cases hsl'
-              refine ⟨r', ?_, by have := hq0 _ _ hci; omega, by omega⟩
-              rw [read_after_ret hvap]
-              exact hr'
-          off := by
-            intro b hb
-            obtain ⟨a, r, ha, hr, rfl⟩ := hoff1 b hb
-            have := hretc r hr
-            have := hoffI a ha
-            omega
-          reached := ⟨m₀ + 1 + m + 1, ((hreach.append (.step hin.1 hstep (.done _))).append
-            (hpre.mono fun _ h => h.2.1)).append (.step hin'.1 hstep' (.done _))⟩ }
-        have hcont := ihN n' (by omega) (A.n - (i + 1)) (i + 1) v F e Bc t rfl
-          (by simp only [rcStep]; omega) hat₁ hrest'' hfinal htfp
-        obtain ⟨htf, htap, hretf, Bf, hBf1, hBf2, hBfn, hslotf, hgoodf, hgoodft⟩ := hcont
-        simp only [rcStep] at hBf2
-        have hcalleeG : RunS mem (RcGood A mem base start Bf) m w₀ w :=
-          hgoodc.mono fun x hx => hx.mono hBf1
-        have hall := RunS.step (hgu Bf) hstep
-          (hcalleeG.append (RunS.step (hgoodcw.mono hBf1) hstep' hgoodf))
-        rw [show m + (n' + 1) + 1 = n + 1 by omega] at hall
-        refine ⟨htf, htap, hretf, Bf, by omega, by simp only [rcStep]; omega, fun he => ?_, hslotf, hall,
-          hgoodft⟩
-        have hci : R.car i = none := by
-          cases h : R.car i with
-          | none => rfl
-          | some _ => rw [h, he] at hsame; cases hsame
-        rcases hcases with ⟨-, hce, -⟩ | ⟨_, _, h, -⟩ | ⟨_, _, h, -⟩
-        · rw [hBfn he, hBcn hce]
-        · rw [hci] at h; cases h
-        · rw [hci] at h; cases h
+        hatE callee hwret hwle
+    simp only [rcStep] at hBc2
+    obtain ⟨v, n', hN, live', hstep', hvpc, hvfp, hvap, hrest⟩ := back hwfp
+    have hat₁ : RcAt A R mem enabled base start s₀ (i + 1) v F e Bc := {
+      lt := hi1
+      pc := by rw [hvpc, hpc, hv.layout i hi, hsize]; omega
+      fp := by rw [hvfp, hfp]
+      apLe := by rw [hvap]; omega
+      owner := hown1.trans howner
+      same := (rcCall_same hcallb).trans hsame
+      ptr := rcCall_back hcallb hptr hvap hvfp hretc (Nat.le_trans · hBc1) hBcn hslotc
+      off := by
+        intro b hb
+        obtain ⟨a, r, ha, hr, rfl⟩ := hoff1 b hb
+        have := hretc r hr
+        have := hoffI a ha
+        omega
+      reached := ⟨m₀ + 1 + m + 1, ((hreach.append (.step live hstep (.done _))).append
+        (callee.mono fun _ h => h.1)).append (.step live' hstep' (.done _))⟩ }
+    have hcont := ihN n' (by omega) (A.n - (i + 1)) (i + 1) v F e Bc t rfl
+      (by simp only [rcStep]; omega) hat₁ hrest hfinal htfp
+    obtain ⟨htf, htap, hretf, Bf, hBf1, hBf2, hBfn, hslotf, hgoodf, hgoodft⟩ := hcont
+    simp only [rcStep] at hBf2
+    have hall := RunS.step (hgu Bf) hstep
+      ((hgoodc.mono fun x hx => hx.mono hBf1).append (RunS.step (hgoodcw.mono hBf1) hstep' hgoodf))
+    rw [show m + (n' + 1) + 1 = N by omega] at hall
+    refine ⟨htf, htap, hretf, Bf, by omega, by simp only [rcStep]; omega, fun he => ?_, hslotf, hall,
+      hgoodft⟩
+    have hci : R.car i = none := by simpa [he] using hsame
+    rw [hBfn he, hBcn (rcCall_none hcallb hci)]
 
-/-- **The pointer along a whole run.** For a program that passes `rcValidB`, a run from a
-function's entry whose carrier `[cell] + k` reads pointer `p` there, ending when the function
-returns in its own frame, hands back a pointer `r ≥ p + k` in the function's return slot, and
-at every state of the run every site's window lies in `[p, r)`. -/
-theorem Annot.rcFlow {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
+section
+variable {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
     {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
     (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
     (htail : R.tail = true → Loaded mem (base + A.words.length) retInstr.words)
@@ -1018,7 +973,14 @@ theorem Annot.rcFlow {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R
     (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
     (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
     (hrun : RunS mem (A.Live mem enabled base s₀.fp) N s₀ t) (hfinal : A.RetPc base t.pc)
-    (htfp : t.fp = s₀.fp) {cell : CellRef} {k : Nat} {p : Felt}
+    (htfp : t.fp = s₀.fp)
+include hv hR hbase hload htail htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp
+
+/-- **The pointer along a whole run.** For a program that passes `rcValidB`, a run from a
+function's entry whose carrier `[cell] + k` reads pointer `p` there, ending when the function
+returns in its own frame, hands back a pointer `r ≥ p + k` in the function's return slot, and
+at every state of the run every site's window lies in `[p, r)`. -/
+theorem Annot.rcFlow {cell : CellRef} {k : Nat} {p : Felt}
     (hcar : R.car e₀ = some (cell, k)) (hp : cell.read mem s₀ = some p)
     (hbound : p.val + k + (N + 1) * rcStep < PRIME) :
     ∃ (sl : Nat) (r : Felt), R.slot e₀ = some sl ∧ CellRef.read mem t ⟨.ap, -(sl : Int)⟩ = some r ∧
@@ -1040,20 +1002,28 @@ theorem Annot.rcFlow {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R
   subst hrB
   exact ⟨sl, r, hsl, hr, hB1, hgood, hgoodt⟩
 
+omit hv hR hbase hload htail htotal hap hentry hpc₀ hap₀ howner hoff₀ in
+/-- Windows inside a segment with the builtin contract give every reachable invocation its `RcHyp`. -/
+private theorem rcHyp_of_good {start B : Nat} (hgood : RunS mem (RcGood A mem base start B) N s₀ t)
+    (hgoodt : RcGood A mem base start B t) (seg : RcSegment mem start B) :
+    ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
+      i < A.n → A.comp i = some c → RcHyp mem u c := by
+  intro m u i c hu hpc hi hc cell k hb P hP
+  have hG : RcGood A mem base start B u := by
+    rcases RunS.on_terminal hgood hrun (fun h => h.2 ⟨hfinal, htfp⟩) hu with h | rfl
+    · exact h
+    · exact hgoodt
+  by_cases hk : k + c.rcUses.eval mem u = 0
+  · intro j hj; omega
+  · obtain ⟨P', hP', h1, h2⟩ := hG i c hi hpc hc cell k hb (by omega)
+    cases hP.symm.trans hP'
+    exact seg.window h1 (by omega)
+
 /-- **The range-check premise from the AIR segment.** If the AIR's range-check builtin contract
 holds on the segment from the received pointer `p` to the returned pointer `r`
 (`RcSegment mem p r`), every invocation reachable on the run has its `RcHyp`: this is the `hrc`
 hypothesis of `Annot.simC` and `Annot.soundC`. -/
-theorem Annot.rc_of_segment {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
-    {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
-    (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
-    (htail : R.tail = true → Loaded mem (base + A.words.length) retInstr.words)
-    (htotal : ∀ a, (mem a).isSome)
-    (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
-    (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
-    (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
-    (hrun : RunS mem (A.Live mem enabled base s₀.fp) N s₀ t) (hfinal : A.RetPc base t.pc)
-    (htfp : t.fp = s₀.fp) {cell : CellRef} {k : Nat} {p : Felt}
+theorem Annot.rc_of_segment {cell : CellRef} {k : Nat} {p : Felt}
     (hcar : R.car e₀ = some (cell, k)) (hp : cell.read mem s₀ = some p)
     (hbound : p.val + k + (N + 1) * rcStep < PRIME)
     (hseg : ∀ (sl : Nat) (r : Felt), R.slot e₀ = some sl →
@@ -1062,34 +1032,13 @@ theorem Annot.rc_of_segment {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcVal
       i < A.n → A.comp i = some c → RcHyp mem u c := by
   obtain ⟨sl, r, hsl, hr, -, hgood, hgoodt⟩ :=
     Annot.rcFlow hv hR hbase hload htail htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar hp hbound
-  have seg := hseg sl r hsl hr
-  intro m u i c hu hpc hi hc
-  have hG : RcGood A mem base p.val r.val u := by
-    rcases RunS.on_terminal hgood hrun (fun h => h.2 ⟨hfinal, htfp⟩) hu with h | rfl
-    · exact h
-    · exact hgoodt
-  intro cell' k' hb P hP
-  by_cases hk : k' + c.rcUses.eval mem u = 0
-  · intro j hj; omega
-  · obtain ⟨P', hP', h1, h2⟩ := hG i c hi hpc hc cell' k' hb (by omega)
-    rw [hP] at hP'
-    cases hP'
-    exact seg.window h1 (by omega)
+  exact rcHyp_of_good hrun hfinal htfp hgood hgoodt (hseg sl r hsl hr)
 
 /-- **A function without a pointer reaches no site.** For a program that passes `rcValidB`, a run
 from a function's entry where the function has no carrier never reaches an invocation that reads
 range-checked cells, so `RcHyp` holds at every reachable invocation without any premise on the
 builtin. -/
-theorem Annot.rc_of_none {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
-    {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
-    (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
-    (htail : R.tail = true → Loaded mem (base + A.words.length) retInstr.words)
-    (htotal : ∀ a, (mem a).isSome)
-    (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
-    (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
-    (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
-    (hrun : RunS mem (A.Live mem enabled base s₀.fp) N s₀ t) (hfinal : A.RetPc base t.pc)
-    (htfp : t.fp = s₀.fp) (hcar : R.car e₀ = none) (hbound : (N + 1) * rcStep < PRIME) :
+theorem Annot.rc_of_none (hcar : R.car e₀ = none) (hbound : (N + 1) * rcStep < PRIME) :
     ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
       i < A.n → A.comp i = some c → RcHyp mem u c := by
   obtain ⟨-, -, -, B, -, -, hB0, -, hgood, hgoodt⟩ :=
@@ -1103,18 +1052,11 @@ theorem Annot.rc_of_none {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB
           cases h
         reached := ⟨0, .done s₀⟩ }
       (hrun.mono fun x h => ⟨h, h⟩) hfinal (Nat.le_of_eq htfp)
-  have hB : B = 0 := hB0 hcar
-  subst hB
-  intro m u i c hu hpc hi hc
-  have hG : RcGood A mem base 0 0 u := by
-    rcases RunS.on_terminal hgood hrun (fun h => h.2 ⟨hfinal, htfp⟩) hu with h | rfl
-    · exact h
-    · exact hgoodt
-  intro cell' k' hb P hP
-  by_cases hk : k' + c.rcUses.eval mem u = 0
-  · intro j hj; omega
-  · obtain ⟨P', -, -, h2⟩ := hG i c hi hpc hc cell' k' hb (by omega)
-    omega
+  cases hB0 hcar
+  exact rcHyp_of_good hrun hfinal htfp hgood hgoodt
+    ⟨Nat.le_refl _, by decide, fun a _ above => absurd above (Nat.not_lt_zero a)⟩
+
+end
 
 /-- **Soundness with calls, range checks discharged.** `Annot.soundC` with its per-site
 range-check hypothesis replaced by the checked certificate and the AIR segment premise on the
