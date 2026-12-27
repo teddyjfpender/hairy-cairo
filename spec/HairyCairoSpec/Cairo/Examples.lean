@@ -339,13 +339,16 @@ theorem checked_div_ops {a b : Int} (ha : u32.has a = true) (hb : u32.has b = tr
     (b ≠ 0 → (Prim.div u32).eval [.int u32 a, .int u32 b] = .value (.int u32 (a.tdiv b))) := by
   have zero : u32.has 0 = true := by decide
   refine ⟨?_, ?_, ?_, fun z => ?_⟩
-  · simp [Prim.eval, Prim.sig, Ty.comparable, Ty.hasAll, Ty.has, hb, zero, Prim.row]
+  · rw [Prim.eval_row rfl (by simp [Ty.hasAll, Ty.has, hb, zero])]
+    unfold Prim.row
+    simp
   · by_cases z : b = 0 <;> simp only [z, ne_eq, not_true_eq_false, not_false_eq_true,
       decide_true, decide_false] <;> decide +kernel
   · by_cases z : b = 0 <;> simp only [z, ne_eq, not_true_eq_false, not_false_eq_true,
       decide_true, decide_false, ite_true, ite_false] <;> decide +kernel
-  · simp [Prim.eval, Prim.sig, Ty.hasAll, Ty.has, ha, hb, Prim.row, dividedChecked, divided, z,
-      has_quotient ha hb]
+  · rw [Prim.eval_row rfl (by simp [Ty.hasAll, Ty.has, ha, hb])]
+    unfold Prim.row
+    simp [dividedChecked, divided, z, has_quotient ha hb]
 
 /-- `checked_div` on all arguments, by one symbolic run. -/
 theorem checked_div_run {a b : Int} (ha : u32.has a = true) (hb : u32.has b = true) :
@@ -465,9 +468,11 @@ theorem round_den (P : Program) (x : Felt) (m : Nat) : den P none round ⟨[.fel
     if x = 0 then .jump (.brk (.felt x)) ⟨[.felt x], m⟩
     else .ok (.val .unit) ⟨[.felt (x - 1)], m⟩ := by
   have test : (Prim.eq .felt).eval [.felt x, .felt 0] = .value (.bool (decide (x = 0))) := by
-    simp [Prim.eval, Prim.sig, Ty.comparable, Ty.hasAll, Ty.has, Prim.row]
+    rw [Prim.eval_row rfl (by simp [Ty.hasAll, Ty.has])]
+    unfold Prim.row
+    simp
   have less : (Prim.feltAr .sub).eval [.felt x, .felt 1] = .value (.felt (x - 1)) := by
-    simp [Prim.eval, Prim.sig, Ty.hasAll, Ty.has, Prim.row, Ar.evalFelt]
+    rw [Prim.eval_row rfl (by simp [Ty.hasAll, Ty.has])]; rfl
   apply den_of_eval (n := 7)
   · by_cases z : x = 0 <;> simp only [z, decide_true, decide_false] at test <;>
       simp [eval, step, values, value, force, Opd.force, Place.read, Val.get, Val.set, bind, M.seq,

@@ -653,7 +653,7 @@ theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : L
     {ts : List Ty} {out : Ty} (s : o.sig = some (ts, out)) (typed : Ty.hasAll ts (SV.dens w vs) = true) :
     (wideRow fs hints o vs).Of w (o.row (SV.dens w vs)) := by
   unfold wideRow
-  split <;> simp only [SV.dens, SV.den, WideOp.row] <;>
+  split <;> (try simp only [SV.dens, SV.den]) <;> unfold WideOp.row <;> (try dsimp only) <;>
     simp only [WideOp.sig, Option.some.injEq, Prod.mk.injEq, Option.ite_none_left_eq_some,
       Option.map_eq_some_iff] at s
   case h_1 o a b =>

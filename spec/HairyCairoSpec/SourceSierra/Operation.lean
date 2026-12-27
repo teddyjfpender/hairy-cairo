@@ -111,7 +111,10 @@ theorem SV.row_of (h : Holds w fs) (hints : List Division) (p : Prim) (vs : List
   split
   case h_1 => exact wideRow_of h hints _ _ s typed
   all_goals clear s typed
-  all_goals simp only [dens, den, Prim.row]
+  all_goals
+    try simp only [dens, den]
+    unfold Prim.row
+    try dsimp only
   case h_2 o t _ a _ b =>
     have := checkedReply_of h o t (arTerm o a b); rwa [arTerm_eval] at this
   case h_3 | h_4 =>
@@ -160,6 +163,10 @@ theorem SV.row_of (h : Holds w fs) (hints : List Division) (p : Prim) (vs : List
       refine Test.pick_of (zeroTest_sound h e) (fun e => ?_) fun e => ?_ <;>
         simp only [SReply.Of, e] <;> rfl
     · trivial
+  case h_28 | h_30 =>
+    next nonzero =>
+      obtain ⟨_, rfl⟩ := Nat.exists_eq_succ_of_ne_zero nonzero
+      rfl
   case h_31 => split <;> rfl
   case h_33 =>
     split

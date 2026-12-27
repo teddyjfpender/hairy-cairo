@@ -550,6 +550,9 @@ def Prim.upstream : Prim → List Item
 /-! ## Every operation is total on its signature -/
 
 /-- The value of an integer operand. -/
+theorem Ty.int_has {t : IntTy} {z : Int} (h : t.has z = true) : (Ty.int t).has (.int t z) = true := by
+  simpa [Ty.has] using h
+
 theorem Ty.has_int {t : IntTy} {v : Val} (h : (Ty.int t).has v = true) :
     ∃ z, v = .int t z ∧ t.has z = true := by
   cases v <;> simp [Ty.has] at h
@@ -813,12 +816,12 @@ theorem WideOp.row_typed (o : WideOp) {ts : List Ty} {out : Ty} (s : o.sig = som
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨a, rfl, _⟩ := take x
     obtain ⟨b, rfl, _⟩ := take y
-    simp only [WideOp.row]
     first
     | exact Ty.has_bool _
     | exact four _
     | exact two _
-    | split <;> first | exact two _ | trivial
+    | show Reply.Typed _ (ite _ _ _)
+      split <;> first | exact two _ | trivial
   case divRem =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
@@ -903,7 +906,8 @@ theorem WideOp.row_typed (o : WideOp) {ts : List Ty} {out : Ty} (s : o.sig = som
     obtain ⟨r, d, rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
     obtain ⟨a, rfl, hx⟩ := Ty.has_int x
-    simp [WideOp.row, d, Reply.Typed, Ty.has, IntTy.has_root d hx]
+    unfold WideOp.row
+    simp [d, Reply.Typed, Ty.has, IntTy.has_root d hx]
   case sqrtWide =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
@@ -912,8 +916,7 @@ theorem WideOp.row_typed (o : WideOp) {ts : List Ty} {out : Ty} (s : o.sig = som
       have : limbSize ^ 2 = ((2 ^ 128 * 2 ^ 128 : Nat) : Int) := by decide
       omega
     have := root_lt (k := 128) (by simpa using small) small
-    simp only [WideOp.row, Reply.Typed, Ty.has, decide_true, Bool.true_and, u128_has_iff, limbSize]
-    omega
+    exact Ty.int_has (u128_has_iff.mpr (by simp only [limbSize]; omega))
 
 /-- Integer rows with two integer operands. -/
 theorem Prim.row_typed_ints {t : IntTy} {a b : Int} (ha : t.has a = true) :
@@ -960,27 +963,28 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨a, rfl, _⟩ := Ty.has_int x
     obtain ⟨b, rfl, _⟩ := Ty.has_int y
-    have flag := Ty.has_bool (!t.has (o.eval a b))
-    simp only [Prim.row, Reply.Typed, Ty.has, Ty.hasAll, IntTy.has_wrap] at flag ⊢
-    simpa using flag
+    show Ty.has (.tup [.int t, .bool]) _ = true
+    simp only [Ty.has.eq_def (.tup _), Ty.hasAll, Bool.and_true, Bool.and_eq_true]
+    exact ⟨Ty.int_has (IntTy.has_wrap t _), Ty.has_bool _⟩
   case wrapping o t =>
     obtain ⟨_, rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨a, rfl, _⟩ := Ty.has_int x
     obtain ⟨b, rfl, _⟩ := Ty.has_int y
-    simp [Prim.row, Reply.Typed, Ty.has, IntTy.has_wrap]
+    exact Ty.int_has (IntTy.has_wrap t _)
   case wideMul t =>
     obtain ⟨w, d, rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨a, rfl, ha⟩ := Ty.has_int x
     obtain ⟨b, rfl, hb⟩ := Ty.has_int y
-    simp [Prim.row, d, Reply.Typed, Ty.has, IntTy.has_double d ha hb]
+    unfold Prim.row
+    simp [d, Reply.Typed, Ty.has, IntTy.has_double d ha hb]
   case bit o t =>
     obtain ⟨u, rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨a, rfl, ha⟩ := Ty.has_int x
     obtain ⟨b, rfl, hb⟩ := Ty.has_int y
-    simp [Prim.row, Reply.Typed, Ty.has, IntTy.has_bit u o ha hb]
+    exact Ty.int_has (IntTy.has_bit u o ha hb)
   case cmp c t =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
@@ -1027,7 +1031,7 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     obtain ⟨⟨_, fits⟩, rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
     obtain ⟨z, rfl, hz⟩ := Ty.has_int x
-    simp [Prim.row, Reply.Typed, Ty.has, IntTy.has_of_fits fits hz]
+    exact Ty.int_has (IntTy.has_of_fits fits hz)
   case tryInto a b =>
     obtain ⟨_, rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
@@ -1095,19 +1099,22 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     cases v <;> simp only [Ty.has, Bool.false_eq_true] at x
     case tup ws =>
       obtain ⟨v, g, hv⟩ := Ty.hasAll_get x e
-      simpa [Prim.row, g, Reply.Typed] using hv
+      unfold Prim.row
+      simpa [g, Reply.Typed] using hv
   case desnap t =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
     exact x
   case array t n =>
     obtain ⟨rfl, rfl⟩ := s
-    simpa [Prim.row, Reply.Typed, Ty.has] using Ty.hasAll_replicate h
+    unfold Prim.row
+    simpa [Reply.Typed, Ty.has] using Ty.hasAll_replicate h
   case append t =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨v, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨ws, rfl, hw⟩ := Ty.has_arr y
-    simp only [Prim.row, Reply.Typed, Ty.has, List.all_append, List.all_cons, List.all_nil,
+    unfold Prim.row
+    simp only [Reply.Typed, Ty.has, List.all_append, List.all_cons, List.all_nil,
       Bool.and_true, Bool.and_eq_true, List.all_eq_true]
     exact ⟨hw, x⟩
   case panic =>
@@ -1115,12 +1122,18 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
     obtain ⟨ws, rfl, hw⟩ := Ty.has_arr x
     obtain ⟨d, e⟩ := feltList_total hw
-    simp [Prim.row, e, Reply.Typed]
+    unfold Prim.row
+    simp [e, Reply.Typed]
+
+/-- On operands of the signature the operation is its row. -/
+theorem Prim.eval_row {p : Prim} {ts : List Ty} {out : Ty} {vs : List Val}
+    (s : p.sig = some (ts, out)) (h : Ty.hasAll ts vs = true) : p.eval vs = p.row vs := by
+  simp only [Prim.eval, s, h, ite_true]
 
 /-- An operation on operands of its signature is not stuck, and its value has the result type. -/
 theorem Prim.sound (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (ts, out))
-    {vs : List Val} (h : Ty.hasAll ts vs = true) : (p.eval vs).Typed out := by
-  simpa [Prim.eval, s, h] using p.row_typed s h
+    {vs : List Val} (h : Ty.hasAll ts vs = true) : (p.eval vs).Typed out :=
+  Prim.eval_row s h ▸ p.row_typed s h
 
 /-- Operands outside the signature give no result at all. -/
 theorem Prim.eval_stuck_iff (p : Prim) (vs : List Val) :
