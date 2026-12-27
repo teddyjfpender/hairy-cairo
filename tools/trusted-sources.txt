@@ -179,6 +179,9 @@ spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic C
 # Improve/Reach says that a run stays in a closed set of statements, for the system calls that it can make.
 # Improve/Sure says when two runs of the same statements end alike, whoever proves them. To review: Grip.Rel and Kind.Fits.
 # Improve/RealizedControls has a property that all runs of a program have, and its improvement does not.
+# Calls/Call is the format in which a person states a property of one call. Calls/Behaviour gives a small program its calls.
+# To review: both, and Calls/Erc20, which says what the OpenZeppelin ERC20 does. They import nothing else.
+spec/HairyCairoSpec/Calls Behaviour Call Erc20
 spec/HairyCairoSpec/Improve Alike Carry CarryControls Cells Controls Equations Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Reach RealizedControls Region Relation Reserve Rules Shapes Sure Types Values
 # Same/Functions gives the value-level meaning of Sierra for hc same, and Same/Graph is its checker. The
 # rest is proof, and Controls is test data.
@@ -287,9 +290,13 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # no run is outside the list. To review: Path.Is and OnCalldata. Improve/Excerpt reads such a copy and is not trusted:
 # Join.reads compares the copy with the files.
 # Improve/Erc20 proves a property of `transfer` of a real token. To review: Transferred and Transfer. Improve/Erc20Code is the copy.
+# Improve/Calls reads a run as a call of the format in Calls/Call. To review: callOf, hashes, Original, Optimized.Serves and
+# Optimized.Answers. Improve/Outline and Improve/Steps prove that the paths of a literal are a summary; they are proof.
+# Improve/OpenZeppelin/Erc20 has the theorems for one real class, and Code is the copy of its statements.
 # Improve/Realized carries a property of all accepted runs of the CASM of the original. To review: Tells, Join.Realized and Repeats.
 # Improve/Repeat runs the checks of Repeats on files. Its Grips.propose is not trusted.
-checker/HairyCairoChecker/Improve Account Build Carry Cover Erc20 Erc20Code Excerpt Infer Join JoinCases JoinRun JoinTyped Optimized Paths PathsSound Read Realized Repeat Run Verdict
+checker/HairyCairoChecker/Improve/OpenZeppelin Code Erc20
+checker/HairyCairoChecker/Improve Account Build Calls Carry Cover Erc20 Erc20Code Excerpt Infer Join JoinCases JoinRun JoinTyped Optimized Outline Paths PathsSound Read Realized Repeat Run Steps Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
 # premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
 # graphs and are not trusted. Same/Report writes the answer.

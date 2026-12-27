@@ -29,6 +29,11 @@ import HairyCairoChecker.Improve.PathsSound
 import HairyCairoChecker.Improve.Realized
 import HairyCairoChecker.Improve.Repeat
 import HairyCairoChecker.Improve.Excerpt
+import HairyCairoChecker.Improve.Calls
+import HairyCairoChecker.Improve.Outline
+import HairyCairoChecker.Improve.Steps
+import HairyCairoChecker.Improve.OpenZeppelin.Code
+import HairyCairoChecker.Improve.OpenZeppelin.Erc20
 import HairyCairoChecker.Improve.Erc20Code
 import HairyCairoChecker.Improve.Erc20
 import HairyCairoChecker.EndToEnd.AdditionControls

@@ -4,7 +4,8 @@ import HairyCairoChecker.Improve.Excerpt
 
     write_excerpt.lean NAME FUNCTION EVIDENCE ENTRY
 
-ENTRY is the name of the entry point, for the comment. FUNCTION is the id of the Sierra function, and EVIDENCE is a folder that `hc certify NEW --original OLD -o` wrote.
+ENTRY is the name of the entry point, for the comment. FUNCTION is the id of the Sierra function, and EVIDENCE is a folder
+that `hc certify NEW --original OLD -o` wrote.
 `--write` of `tools/check_property.py` and of `tools/check_openzeppelin.py` runs this. No proof trusts it. -/
 
 open HairyCairoChecker HairyCairoChecker.Improve
