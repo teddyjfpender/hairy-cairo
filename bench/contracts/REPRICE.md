@@ -265,11 +265,11 @@ Clober Controller, and none in the other nine classes. `reprice.py --known-calls
 - **The step does not change what an ordinary call saves.** Over the 101 calls of the nine classes that are neither Ekubo nor Clober
   the median is 0.2%.
 
-Of 743 public classes, 26 have such a call. Two of them are the measured Vesu classes. Nobody chose a setting on the other 24. For 21
-the checker accepts the new program. With this step alone and synthetic calls (as in the next section), 7 of 1,205 successful
-and 65 of 1,009 failing calls become cheaper, and none dearer. The successful ones save 0.06% together
-([heldout-known-calls.json](heldout-known-calls.json)). The other three classes have a function of more than 6,000 statements for which
-the comparison took minutes, even with an unchanged program. They were stopped and are not decided.
+Of 743 public classes, 26 have such a call. Two of them are the measured Vesu classes. Nobody chose a setting on the other 24. The
+checker accepts the new program of 23. The last one does not compile with this compiler, with or without the change. We ran 21 of the 23 with
+this step alone and synthetic calls, as in the next section: 7 of 1,205 successful and 65 of 1,009 failing calls become
+cheaper, and none dearer. The successful ones save 0.06% together ([heldout-known-calls.json](heldout-known-calls.json)). The
+other two were compared but not run, since one comparison took up to 13 minutes on a busy machine.
 
 ### Contracts that no setting was chosen on
 
@@ -305,6 +305,12 @@ real use. What they test is that no call becomes dearer and that results and eff
 - `joins` makes many calls a little cheaper and the code longer. Its largest growth here is Ekubo Oracle, by 11.7% in
   all, where 20 successful calls save 1,500 gas together. On the failing Ekubo calls the run with `joins` uses
   slightly more gas than the older one, but never more than the original.
+- We ran both groups again with the present rules and `--known-calls` (it finds no call in these classes). No call costs more, and all results and
+  effects agree. In the ten Ekubo classes 245 successful calls take 10,023,527 → 9,079,232 gas and 334 failing ones 57,172,384 → 32,155,734. In 20 of
+  the others 954 successful calls take 90,447,768 → 89,586,638 and 335 failing ones 147,789,943 → 105,932,909. The median successful call
+  still saves nothing. There are more calls because the runner and the class builder accept more now. We stopped one class
+  after 35 minutes of search and left it out. The older runs did not run it either
+  ([Ekubo](heldout-ekubo-again.json), [others](heldout-others-again.json)).
 - The rows "all" are saved in [heldout-ekubo.json](heldout-ekubo.json) and
   [heldout-others.json](heldout-others.json). They are exploratory and have no lowering receipt.
 - Seven of the 21 other classes use an older Sierra version. The checker accepted their programs, but

@@ -327,6 +327,19 @@ class Repriced(unittest.TestCase):
                 found.append((len(pairs), *map(sum, zip(*pairs, strict=True)), sum(new < old for old, new in pairs)))
             self.assertEqual((*found, totals(rows, "words")), wanted)
 
+    def test_heldout_again(self):
+        """The same classes with the present rules, one of them left out."""
+        expected = {"ekubo": (10, (245, 10023527, 9079232), (334, 57172384, 32155734)),
+                    "others": (20, (954, 90447768, 89586638), (335, 147789943, 105932909))}
+        for group, wanted in expected.items():
+            rows = read(HERE / f"heldout-{group}-again.json")["contracts"].values()
+            found = [len(rows)]
+            for status in ("success", "panic"):
+                pairs = [c["gas_consumed"] for r in rows for c in r["calls"] if c["status"] == status]
+                self.assertTrue(all(new <= old for old, new in pairs))
+                found.append((len(pairs), *map(sum, zip(*pairs, strict=True))))
+            self.assertEqual(tuple(found), wanted)
+
     def test_front_versions(self):
         """Cairo programs with the search over front-end versions. No call costs more."""
         rows = read(HERE.parent / "front/versions.json")["programs"]
