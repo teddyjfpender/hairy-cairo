@@ -865,6 +865,31 @@ private theorem tokMove_sum_zero {ps : Nat → Int} {impl : Impl} {b : Nat}
     (h : ∀ j, tokMove impl b j = 0) : tokenSum ps (tokMove impl b) = 0 := by
   rw [HairyCairoSpec.Gas.tokenSum_congr h, HairyCairoSpec.Gas.tokenSum_zero]
 
+/-- A constant withdrawal pays its amount on success, and its failure is a plain move. -/
+private theorem withdrawFits_sound {n b i t : Nat} {k : BCost} {w amt : Nat → Int}
+    (fits : withdrawFits n (amt i) b k = true) (priced : HairyCairoSpec.Gas.priced w amt i (t, k) = true)
+    (edge : HairyCairoSpec.Gas.net w amt (i, t, k) + w t ≤ w i) :
+    (b = 0 ∧ w t + base k - n ≤ w i) ∨ (b = 1 ∧ base k + w t ≤ w i) := by
+  unfold withdrawFits at fits
+  split at fits
+  · simp only [beq_iff_eq] at fits
+    simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
+    exact .inl ⟨rfl, by simp only [base]; omega⟩
+  · simp only [HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee, HairyCairoSpec.Gas.transfer] at edge
+    exact .inr ⟨rfl, by simp only [base]; omega⟩
+  · cases fits
+
+/-- A constant refund gives back no more than its amount. -/
+private theorem redepositFits_sound {n i t : Nat} {k : BCost} {w amt : Nat → Int}
+    (fits : redepositFits n (amt i) k = true) (priced : HairyCairoSpec.Gas.priced w amt i (t, k) = true) :
+    (n : Int) + w t + base k ≤ w i := by
+  unfold redepositFits at fits
+  split at fits
+  · simp only [beq_iff_eq] at fits
+    simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
+    simp only [base]; omega
+  · cases fits
+
 /-- The relation of a gas-moving implementation moves the counter as the solved graph allows,
 priced with the run's table. -/
 theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat → Int} {i : Nat}
@@ -892,15 +917,8 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
   · rename_i n
     cases mv
     rw [tokMove_sum_zero (fun _ => rfl)] at tok
-    simp only [kindFits] at fits
-    unfold redepositFits at fits
-    split at fits
-    · rename_i c
-      simp only [beq_iff_eq] at fits
-      simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
-      simp only [base] at pos ⊢
-      exact HairyCairoSpec.Gas.delta_redeposit (k := n) (by omega) (by omega)
-    · contradiction
+    have le := redepositFits_sound fits priced
+    exact HairyCairoSpec.Gas.delta_redeposit (k := n) (by omega) (by omega)
   · rename_i n
     cases mv
     exact (HairyCairoSpec.Gas.copies_unspent n).delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
@@ -912,76 +930,39 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
       exact (HairyCairoSpec.Gas.copies_query n cs).delta (copy fits.2 (fun _ => rfl))
     | false =>
       simp only [kindFits, Bool.and_eq_true] at fits
-      obtain ⟨len, fits⟩ := fits
-      unfold redepositFits at fits
-      split at fits
-      · rename_i c
-        simp only [beq_iff_eq] at fits
-        simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
-        simp only [base] at pos ⊢
-        have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound len)
-        have hm : tokMove (.pricedRefund false d n cs) b = fun j => (cs.getD j 0 : Int) := rfl
-        rw [hm] at tok
-        exact HairyCairoSpec.Gas.delta_refund (by omega) (by omega)
-      · contradiction
+      have le := redepositFits_sound fits.2 priced
+      have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound fits.1)
+      have hm : tokMove (.pricedRefund false d n cs) b = fun j => (cs.getD j 0 : Int) := rfl
+      rw [hm] at tok
+      exact HairyCairoSpec.Gas.delta_refund (by omega) (by omega)
   · cases mv
     exact HairyCairoSpec.Gas.copies_storeLocal.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
   · rename_i n
     cases mv
     rw [tokMove_sum_zero (fun _ => rfl)] at tok
-    simp only [kindFits] at fits
-    unfold withdrawFits at fits
-    split at fits
-    · rename_i c
-      simp only [beq_iff_eq] at fits
-      simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
-      simp only [base]
-      exact HairyCairoSpec.Gas.delta_withdraw_ok (k := n) (by omega)
-    · rename_i c
-      simp only [HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee, HairyCairoSpec.Gas.transfer] at edge
-      simp only [base]
-      exact HairyCairoSpec.Gas.delta_withdraw_fail (k := n) (by omega)
-    · contradiction
+    rcases withdrawFits_sound fits priced edge with ⟨rfl, le⟩ | ⟨rfl, le⟩
+    · exact HairyCairoSpec.Gas.delta_withdraw_ok (k := n) (by omega)
+    · exact HairyCairoSpec.Gas.delta_withdraw_fail (k := n) (by omega)
   · rename_i d n cs
     cases mv
     simp only [kindFits, Bool.and_eq_true] at fits
-    obtain ⟨len, fits⟩ := fits
-    unfold withdrawFits at fits
-    split at fits
-    · rename_i c
-      simp only [beq_iff_eq] at fits
-      simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
-      simp only [base]
-      have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound len)
+    rcases withdrawFits_sound fits.2 priced edge with ⟨rfl, le⟩ | ⟨rfl, le⟩
+    · have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound fits.1)
       have hm : tokMove (.pricedWithdrawal d n cs) 0 = fun j => -(cs.getD j 0 : Int) := rfl
       rw [hm, HairyCairoSpec.Gas.tokenSum_neg] at tok
       exact HairyCairoSpec.Gas.delta_priced_ok (by omega)
-    · rename_i c
-      rw [tokMove_sum_zero (fun _ => rfl)] at tok
-      simp only [HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee, HairyCairoSpec.Gas.transfer] at edge
-      simp only [base]
+    · rw [tokMove_sum_zero (fun _ => rfl)] at tok
       exact HairyCairoSpec.Gas.delta_priced_fail (by omega)
-    · contradiction
   · rename_i n cs
     cases mv
     simp only [kindFits, Bool.and_eq_true] at fits
-    obtain ⟨len, fits⟩ := fits
-    unfold withdrawFits at fits
-    split at fits
-    · rename_i c
-      simp only [beq_iff_eq] at fits
-      simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
-      simp only [base]
-      have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound len)
+    rcases withdrawFits_sound fits.2 priced edge with ⟨rfl, le⟩ | ⟨rfl, le⟩
+    · have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound fits.1)
       have hm : tokMove (.withdrawGasAll n cs) 0 = fun j => -(cs.getD j 0 : Int) := rfl
       rw [hm, HairyCairoSpec.Gas.tokenSum_neg] at tok
       exact (HairyCairoSpec.Gas.delta_all_ok (by omega)).mono (tbl n cs rfl)
-    · rename_i c
-      rw [tokMove_sum_zero (fun _ => rfl)] at tok
-      simp only [HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee, HairyCairoSpec.Gas.transfer] at edge
-      simp only [base]
+    · rw [tokMove_sum_zero (fun _ => rfl)] at tok
       exact HairyCairoSpec.Gas.delta_all_fail (by omega)
-    · contradiction
   · rename_i op
     cases mv
     rw [tokMove_sum_zero (fun _ => rfl)] at tok
@@ -1552,11 +1533,6 @@ theorem entry_credit (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) (H :
   rw [(c.entryCredit f hf).1, no]
   rfl
 
-/-- Returned credit is never negative. -/
-theorem credOut_nonneg (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) (i : Nat)
-    (vs : List Value) : 0 ≤ (c.L H A).credOut i vs :=
-  HairyCairoSpec.Gas.slotVal_nonneg
-
 /-- What a reachable `gas_metadata` site satisfies, with the wallet `W` of the run. -/
 def SiteSafe (p : V1.Sierra) (md : Meta) (H : Sierra.RunContext) (W : Nat → Int)
     (owner : Nat → Option Nat) (j : Nat) (Wv : Env Value) : Prop :=
@@ -1681,12 +1657,6 @@ theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : S
       simp only [hs]
       omega
   next => exact kind.elim
-
-/-- The level at an entry is the gas argument (or `0` without gas). -/
-theorem entry_level (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) {e x : Nat} {V : Env Value}
-    {g : Felt} (owner : ownerOf c.own e = some x) (bound : V.find? x = some [g]) :
-    level (c.L H A) e V = some (g.val : Int) :=
-  (HairyCairoSpec.Gas.level_some (L := c.L H A) owner).mpr ⟨g, bound, rfl⟩
 
 end Composed
 

@@ -238,8 +238,6 @@ structure Whole (R : RunContext) : Prop where
   /-- Two addresses that agree in the field name one cell. -/
   field : FieldMemory R.heap
 
-theorem good_cell (x : Felt) : cell.Good R [x] := rfl
-
 theorem good_nat {x : Felt} {n : Nat} (h : x.val < n) : (below n).Good R [x] :=
   ⟨x.val, by omega, by omega, by rw [Felt.ofInt_natCast, ofNat'_val]⟩
 where ofNat'_val : Felt.ofNat' x.val = x := Fin.ext (by rw [Felt.val_ofNat', Nat.mod_eq_of_lt x.isLt])
@@ -378,10 +376,6 @@ theorem root_sound {t : Ty} {x r : Felt} (good : t.Good R [x]) (small : x.val < 
     exact key m (under_sound (by simpa using this) good)
 
 /-! ## Pointers -/
-
-theorem ofNat'_add (m n : Nat) : Felt.ofNat' (m + n) = Felt.ofNat' m + Felt.ofNat' n := by
-  apply Fin.ext
-  simp only [Felt.val_add, Felt.val_ofNat', ← Nat.add_mod]
 
 theorem add_sub_same (x y : Felt) : x + y - y = x := by
   apply Fin.ext
@@ -693,9 +687,6 @@ private theorem divided {a b c' : Ty} {N D : Nat} {p x y q r : Felt}
     ∃ us, [cell :: quotient a b N D][0]? = some us ∧ Ty.Goods R us [[c], [q], [r]] :=
   at_zero ⟨rfl, quotient_sound good.2.1 good.2.2.1 lx ly pos hq hr⟩
 
-private theorem first_good {a : Ty} {as : List Ty} {v : Value} {vs : List Value} (h : Ty.Goods R (a :: as) (v :: vs)) :
-    a.Good R v ∧ Ty.Goods R as vs := h
-
 open HairyCairoChecker.Gas.Pointers in
 /-- The results of an operation with a rule in `inferRare` have the types that it gives. -/
 theorem inferRare_sound {i : Impl} {ss : List Ty} {tss : List (List Ty)} {F : AirFns} {b : Nat}
@@ -757,9 +748,8 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
   · cases h; obtain ⟨rfl, u, v, rfl, rfl⟩ := rel; exact at_zero good.2
   · cases h; obtain ⟨rfl, -, rfl⟩ := rel; exact at_zero trivial
   · cases h; obtain ⟨rfl, v, rfl, rfl⟩ := rel; exact at_zero ⟨good.1, good⟩
-  · cases h; obtain ⟨rfl, -, rfl⟩ := rel; exact at_zero trivial
-  · cases h; obtain ⟨rfl, -, rfl⟩ := rel; exact at_zero trivial
-  · cases h; obtain ⟨rfl, -, rfl⟩ := rel; exact at_zero trivial
+  iterate 3
+    · cases h; obtain ⟨rfl, -, rfl⟩ := rel; exact at_zero trivial
   · cases h; obtain ⟨rfl, rfl⟩ := rel; exact at_zero good
   · cases h; obtain ⟨rfl, rfl⟩ := rel; exact at_zero good
   -- structs and constants
@@ -893,21 +883,12 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
     obtain ⟨x, rfl, ⟨rfl, -, rfl⟩ | ⟨rfl, ne, rfl⟩⟩ := rel
     · exact at_zero trivial
     · exact at_one ⟨without_sound good.1 ne, trivial⟩
-  · cases h
-    obtain ⟨_, _, _, e, la, lb⟩ := pre
-    obtain ⟨_, _, _, r, rfl, rfl, ⟨rfl, lt, eq⟩ | ⟨rfl, le, eq⟩⟩ := rel <;> cases e
-    · exact at_zero ⟨rfl, good_nat (by omega), trivial⟩
-    · exact at_one ⟨rfl, good_nat (by omega), trivial⟩
-  · cases h
-    obtain ⟨_, _, _, e, la, lb⟩ := pre
-    obtain ⟨_, _, _, r, rfl, rfl, ⟨rfl, lt, eq⟩ | ⟨rfl, le, eq⟩⟩ := rel <;> cases e
-    · exact at_zero ⟨rfl, good_nat (by omega), trivial⟩
-    · exact at_one ⟨rfl, good_nat (by omega), trivial⟩
-  · cases h
-    obtain ⟨_, _, _, e, la, lb⟩ := pre
-    obtain ⟨_, _, _, r, rfl, rfl, ⟨rfl, lt, eq⟩ | ⟨rfl, le, eq⟩⟩ := rel <;> cases e
-    · exact at_zero ⟨rfl, good_nat (by omega), trivial⟩
-    · exact at_one ⟨rfl, good_nat (by omega), trivial⟩
+  iterate 3
+    · cases h
+      obtain ⟨_, _, _, e, la, lb⟩ := pre
+      obtain ⟨_, _, _, r, rfl, rfl, ⟨rfl, lt, eq⟩ | ⟨rfl, le, eq⟩⟩ := rel <;> cases e
+      · exact at_zero ⟨rfl, good_nat (by omega), trivial⟩
+      · exact at_one ⟨rfl, good_nat (by omega), trivial⟩
   · rename_i n _ _
     cases h
     obtain ⟨_, _, e, la, lb⟩ := pre
@@ -920,31 +901,12 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
       rw [Int.natCast_mul, Int.natCast_sub (by omega)]; rfl
     omega
   -- divisions
-  · cases h
-    obtain ⟨_, _, _, e, la, lb, pos⟩ := pre
-    obtain ⟨rfl, _, _, _, q, r, rfl, rfl, hq, hr⟩ := rel
-    cases e
-    exact divided good la lb pos hq hr _
-  · cases h
-    obtain ⟨_, _, _, e, la, lb, pos⟩ := pre
-    obtain ⟨rfl, _, _, _, q, r, rfl, rfl, hq, hr⟩ := rel
-    cases e
-    exact divided good la lb pos hq hr _
-  · cases h
-    obtain ⟨_, _, _, e, la, lb, pos⟩ := pre
-    obtain ⟨rfl, _, _, _, q, r, rfl, rfl, hq, hr⟩ := rel
-    cases e
-    exact divided good la (by omega) (by omega) hq hr _
-  · cases h
-    obtain ⟨_, _, _, e, la, lb, pos⟩ := pre
-    obtain ⟨rfl, _, _, _, q, r, rfl, rfl, hq, hr⟩ := rel
-    cases e
-    exact divided good la lb pos hq hr _
-  · cases h
-    obtain ⟨_, _, _, e, la, lb, pos⟩ := pre
-    obtain ⟨rfl, _, _, _, q, r, rfl, rfl, hq, hr⟩ := rel
-    cases e
-    exact divided good la lb pos hq hr _
+  iterate 5
+    · cases h
+      obtain ⟨_, _, _, e, la, lb, pos⟩ := pre
+      obtain ⟨rfl, _, _, _, q, r, rfl, rfl, hq, hr⟩ := rel
+      cases e
+      exact divided good la (by omega) (by omega) hq hr _
   · cases h
     obtain ⟨_, _, e, small⟩ := pre
     obtain ⟨rfl, _, x, r, rfl, rfl, sq, -⟩ := rel

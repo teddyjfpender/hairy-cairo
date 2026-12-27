@@ -25,8 +25,10 @@ def Agrees (i : Impl) (ss : List Shape) (tss : List (List Shape)) (op : Op) : Pr
     (strictSem i R).pre ins → (strictSem i R).rel b ins outs → AllFit ss ins → AllFit ts outs →
     V1.Provenance.Post i F R.heap b ins outs → op.accept (readings ss ins) b (readings ts outs)
 
-private theorem of_number {s : Shape} (h : Join.number s = true) : ∃ l, s = .word l := by
-  cases s <;> simp_all [Join.number]
+private theorem number_iff {s : Shape} : Join.number s = true ↔ ∃ l, s = .word l := by
+  cases s <;> simp [Join.number]
+
+private theorem of_number {s : Shape} (h : Join.number s = true) : ∃ l, s = .word l := number_iff.mp h
 
 @[simp] private theorem read_word (l : Option Nat) (c : Felt) : (Shape.word l).read [c] = .word c.val := by
   simp [Shape.read]
@@ -564,49 +566,38 @@ theorem Join.agrees_pure (J : Join) {site : Nat} {i : Impl} {ss : List Shape}
     · cases h
   case subOver =>
     split at h
-    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨rfl, a, b, c, d⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
+    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true, number_iff] at h
+      obtain ⟨rfl, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
       exact sub_over
     · cases h
   case addWord w =>
     split at h
-    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨rfl, a, b, c, d⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
+    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true, number_iff] at h
+      obtain ⟨rfl, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
       exact add_word
     · cases h
   case subWord w =>
     split at h
-    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨rfl, a, b, c, d⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
+    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true, number_iff] at h
+      obtain ⟨rfl, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
       exact sub_word
     · cases h
   case divRem =>
     split at h
-    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨⟨a, b, c, d⟩, impl⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
+    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true, number_iff] at h
+      obtain ⟨⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩, impl⟩ := h
       exact div_rem impl
     · cases h
   case feltAdd | feltMul =>
     split at h
-    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨a, b, c⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b; obtain ⟨_, rfl⟩ := of_number c
+    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true, number_iff] at h
+      obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
       first | exact felt_add | exact felt_mul
     · cases h
   case addOver | feltSplit | mulClaim =>
     split at h
-    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨a, b, c, d⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
+    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true, number_iff] at h
+      obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
       first | exact add_over | exact felt_split | exact mul_claim
     · cases h
 
@@ -861,8 +852,8 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
       have cells : Sierra.singles [x, y, z] = [[x], [y], [z]] := rfl
       simp [Join.outcome, readings, back, cells, out]
   · -- storage_base_address_from_felt252
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, p, x, rfl, rfl⟩ := rel
     cases at_
     simp [Join.outcome, readings]
@@ -872,16 +863,14 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
     cases at_
     simp [Join.outcome, readings]
   · -- sums and differences in the field
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨a, b', c⟩ := h
-    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
     cases at_
     simp [Join.outcome, readings, back]
   · -- wide products
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨a, b', c⟩ := h
-    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, x, y, z, rfl, rfl, eq⟩ := rel
     cases at_
     simp [Join.outcome, readings, eq]
@@ -915,8 +904,8 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
         simp [Join.outcome, readings, Shape.read, zero, one, Shape.readVariant,
           Shape.readAll, Val.list, value]
   · -- tests against zero
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨x, rfl, ⟨rfl, eq, rfl⟩ | ⟨rfl, ne, rfl⟩⟩ := rel <;> cases at_
     · simp [Join.outcome, readings, eq]
     · simp [Join.outcome, readings, ne]
@@ -927,60 +916,58 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
     have test : ∀ z : Bool, (z.toNat == 1) = z := by decide
     simp [Join.outcome, readings, read_bit, test]
   · -- equality of numbers
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨x, y, rfl, rfl, ⟨rfl, ne⟩ | ⟨rfl, rfl⟩⟩ := rel <;> cases at_
     · have ne : x.val ≠ y.val := fun h => ne (Fin.ext h)
       simp [Join.outcome, readings, ne]
     · simp [Join.outcome, readings]
   · -- narrow intervals
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     exact cast_case at_ (by simp [Join.outcome, back])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr c, b⟩)
   · -- wide intervals
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     exact cast_case at_ (by simp [Join.outcome, back])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr c, b⟩)
   · -- casts from a zero-based type
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     exact cast_case at_ (by simp [Join.outcome])
       (rel.imp id fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr b, c⟩)
   · -- casts from a positive type
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, -, rel⟩ := rel
     exact cast_case at_ (by simp [Join.outcome])
       (rel.imp id fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr b, c⟩)
   · -- casts to an unsigned type
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     exact cast_case at_ (by simp [Join.outcome, back])
       (rel.imp (fun ⟨a, b, _, c⟩ => ⟨a, b, c⟩) fun ⟨a, b, c⟩ => ⟨a, Int.not_le.mpr b, c⟩)
   · -- casts with two bounds
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     exact cast_case (cond := _ ≤ Sierra.asInt x ∧ Sierra.asInt x < _) at_ (by simp [Join.outcome, back])
       (rel.imp (fun ⟨a, b, b', c⟩ => ⟨a, ⟨b, b'⟩, c⟩) fun ⟨a, b, c⟩ => ⟨a, by omega, c⟩)
   · -- casts from the field
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨size, a, b'⟩ := h
-    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, number_iff] at h
+    obtain ⟨size, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     simp only [Sierra.represents_iff size] at rel
     exact cast_case at_ (by simp [Join.outcome, back])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, c, b⟩)
   · -- bounded_int_constrain
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨a, b', c⟩ := h
-    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
+    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rfl, ⟨rfl, lt⟩ | ⟨rfl, le⟩⟩ := rel <;> cases at_
     · simp [Join.outcome, readings, back, lt]
     · simp [Join.outcome, readings, back, Int.not_lt.mpr le]
