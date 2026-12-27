@@ -14,22 +14,27 @@ defaults off (`tools/trust-policy.json`, `docs/spec/02-trust-base.md` §2.4).
 
 ## What one contract says
 
-A builtin segment starts at the pointer the runner passes to the entry
-function (`base`) and is consumed in instances of `Kind.width` cells. The
-entry function returns the advanced pointer, which the Starknet OS / runner
-checks against the segment's stop pointer, and the AIR constrains every
-instance below it. `AirContract F K H base c` states exactly that for the
-first `c` instances: the instance at `Chain K.width base j` (for `j < c`)
-satisfies the per-pointer relation the libfunc specifications already name
-(`Builtin.Contract`, `Contract96`, `BatchContract`).
+The entry function receives a pointer (`base`) and returns it advanced by
+instances of `Kind.width` cells. For a **program entry**, `base` is the start
+of the builtin segment, and the runner ties the returned pointer to the public
+stop pointer. So the AIR constrains every instance between them. For a
+**contract entry point**, both pointers can be in the middle of a segment that
+all calls share. The Starknet OS checks the advance of each call, and only the
+last pointer of the chain is the stop pointer. That the instances of each call
+are constrained then needs the conditions of `Trust.OsSegmentChain`, which are
+not proved for the deployed OS. `AirContract F K H base c` states the
+constraints for the first `c` instances: the instance at
+`Chain K.width base j` (for `j < c`) satisfies the per-pointer relation the
+libfunc specifications already name (`Builtin.Contract`, `Contract96`,
+`BatchContract`).
 
 The count `c` is never chosen by the prover: the provenance theorem
 (`HairyCairoChecker.V1.Provenance`) produces it from the execution itself, as
 the index of the pointer the entry function returns. The contract is
 therefore scoped to the cells the run actually used; it says nothing about
 memory outside the used part of the segment. (The identification of `c`
-with the AIR's stop index is modulo the field, i.e. it assumes
-`c * width < PRIME`, which every real execution satisfies.)
+with the number of instances that the AIR covers is modulo the field, i.e. it
+assumes `c * width < PRIME`, which every real execution satisfies.)
 
 Pedersen, Poseidon and EC-op stay *uninterpreted*: the contract is
 parameterised by the function `AirFns` the AIR implements. A discharge

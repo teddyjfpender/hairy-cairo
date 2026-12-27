@@ -17,6 +17,8 @@ from clob_cases import workloads as order_books  # noqa: E402
 from workloads import step, text  # noqa: E402
 from budgets import plan  # noqa: E402
 import original  # noqa: E402
+import spending  # noqa: E402
+import swaps  # noqa: E402
 
 # The default rules of `hc optimize --contract` for Sierra, in their order.
 RULES = ("products", "narrow", "divisions", "share", "reuse", "joins", "refund")
@@ -261,6 +263,71 @@ class Repriced(unittest.TestCase):
         self.assertEqual(totals(calls, "gas_consumed"), (177672024, 113179563))
         self.assertEqual(totals([r["report"] for r in rows.values()], "words"), (397656, 409717))
 
+    def test_swaps(self):
+        """The recorded swaps with one pair of classes, and the claim for the CASM of the new one."""
+        doc, old = read(swaps.RECORD), read(HERE / "contracts-never-dearer.json")["contracts"]["ekubo"]
+        self.assertEqual((doc["format"], doc["cairo"], doc["claim"]),
+                         (swaps.FORMAT, replay.TARGET, "optimized-to-original"))
+        self.assertEqual(doc["premises"], ["same_network", "typed_caller", "field_addresses", "operation_types",
+                                           "open_types"])
+        self.assertEqual(doc["class_id"][0], old["class_id"][0])
+        names = [c.get("case") or "ekubo-in0" for c in old["calls"]]
+        before = {n: c["gas_consumed"][0] for n, c in zip(names, old["calls"], strict=True)
+                  if c["name"] == "swap" and c["status"] == "success"}
+        self.assertEqual({s["case"]: s["gas"][0] for s in doc["swaps"]}, before)
+        self.assertEqual(totals(doc["swaps"], "gas"), (33297282, 15168978))
+        self.assertTrue(all(new < old for old, new in (s["gas"] for s in doc["swaps"])))
+        self.assertEqual(doc["stages"][-1]["gas"], 15168978)
+        self.assertEqual(doc["calls"], {"number": 180, "gas": [91243238, 50832767], "dearer": 0})
+        self.assertIn(swaps.table(doc), (HERE / "REPRICE.md").read_text())
+
+    def test_known_calls(self):
+        """The recorded calls with calls on constants computed first, and the claim for the classes that this changed."""
+        rows, page = read(HERE / "known-calls.json")["contracts"], (HERE / "REPRICE.md").read_text()
+        self.assertEqual(set(rows), set(self.rows))
+        self.assertEqual({n: len(r["known_calls"]) for n, r in rows.items() if r["known_calls"]},
+                         {"vesu": 1, "vesu-v2": 3, "prediction-market-controller": 1})
+        for name, row in rows.items():
+            self.assertEqual((row["receipt"]["kernel"], row["receipt"]["scope"]), (True, "complete"))
+            for new, ref in zip(row["calls"], self.rows[name]["calls"], strict=True):
+                for key in ("status", "name", "values", "syscalls"):
+                    self.assertEqual(new[key], ref[key])
+                self.assertEqual(new["gas_consumed"][0], ref["gas_consumed"][0])
+                self.assertLessEqual(new["gas_consumed"][1], new["gas_consumed"][0])
+        gas = {n: totals(r["calls"], "gas_consumed") for n, r in rows.items()}
+        self.assertEqual(tuple(map(sum, zip(*gas.values()))), (177672024, 112365349))
+        for name in ("vesu", "vesu-v2", "prediction-market-controller"):
+            self.assertIn(f"{gas[name][1]:,}", page)
+        # reprice.py --certify wrote the claim. Its premises are those of the swaps, which the page names.
+        claims = {n: r["original"] for n, r in rows.items() if "original" in r}
+        self.assertEqual(set(claims), {n for n, r in rows.items() if r["known_calls"]})
+        for claim in claims.values():
+            for key in ("claim", "strength", "premises"):
+                self.assertEqual(claim[key], read(swaps.RECORD)[key])
+            self.assertEqual(len(set(claim["class_sha256"])), 2)
+
+    def test_known_calls_synthetic(self):
+        """Public classes with calls on constants. The checker was extended because of them, so they are not held out."""
+        doc = read(HERE / "known-calls-synthetic.json")
+        answers, held = doc["accepted"], doc["contracts"].values()
+        self.assertEqual(set(answers), {"9d665c5c", "eedce069"})
+        self.assertEqual([(len(a), sum(a.values())) for _, a in sorted(answers.items())], [(23, 12), (23, 23)])
+        self.assertEqual(len(held), 21)
+        self.assertLess(set(doc["contracts"]), set(answers["eedce069"]))
+        for status, wanted in (("success", (1205, 7)), ("panic", (1009, 65))):
+            pairs = [c["gas_consumed"] for r in held for c in r["calls"] if c["status"] == status]
+            self.assertTrue(all(new <= old for old, new in pairs))
+            self.assertEqual((len(pairs), sum(new < old for old, new in pairs)), wanted)
+
+    def test_spending(self):
+        """The table of what ordinary calls pay for. Its groups add up to the measured gas."""
+        doc, calls = read(HERE / "spending.json"), read(HERE / "known-calls.json")["contracts"]
+        self.assertIn(spending.table(doc, spending.CHOSEN), (HERE / "REPRICE.md").read_text())
+        for name, rows in doc["contracts"].items():
+            self.assertEqual([[side["gas"] for side in pair] for pair in rows],
+                             [c["gas_consumed"] for c in calls[name]["calls"]])
+            self.assertTrue(all(sum(side["groups"].values()) == side["gas"] for pair in rows for side in pair))
+
     def test_heldout(self):
         """Classes that no setting was chosen on, with synthetic calls. None costs more."""
         expected = {"ekubo": (10, 0, (237, 9115187, 8205642, 69), (342, 57875044, 32856634, 180), (148623, 154486)),
@@ -273,6 +340,19 @@ class Repriced(unittest.TestCase):
                 self.assertTrue(all(new <= old for old, new in pairs))
                 found.append((len(pairs), *map(sum, zip(*pairs, strict=True)), sum(new < old for old, new in pairs)))
             self.assertEqual((*found, totals(rows, "words")), wanted)
+
+    def test_heldout_again(self):
+        """The same classes with the present rules, one of them left out."""
+        expected = {"ekubo": (10, (245, 10023527, 9079232), (334, 57172384, 32155734)),
+                    "others": (20, (954, 90447768, 89586638), (335, 147789943, 105932909))}
+        for group, wanted in expected.items():
+            rows = read(HERE / f"heldout-{group}-again.json")["contracts"].values()
+            found = [len(rows)]
+            for status in ("success", "panic"):
+                pairs = [c["gas_consumed"] for r in rows for c in r["calls"] if c["status"] == status]
+                self.assertTrue(all(new <= old for old, new in pairs))
+                found.append((len(pairs), *map(sum, zip(*pairs, strict=True))))
+            self.assertEqual(tuple(found), wanted)
 
     def test_front_versions(self):
         """Cairo programs with the search over front-end versions. No call costs more."""

@@ -1,14 +1,17 @@
 # 23 The two machine models
 
 This repository has a model of the Cairo machine, `Casm.Step`, and compares runs with a second one,
-[cairo-vm-lean](https://github.com/starknet-innovation/cairo-vm-lean/tree/3872c12d1f53dc989317445f3b208240f1d177c3)
-at commit `3872c12d`. Its repository is not public. This chapter maps one onto the other, gives a Lean witness for each
+[cairo-vm-lean](https://github.com/starknet-innovation/cairo-vm-lean/tree/6e3a4604757234ed53ad84ee7d5eb6f18424cdd1)
+at commit `6e3a4604`. Its repository is not public. This chapter maps one onto the other, gives a Lean witness for each
 difference, and says which model should be the target. It also covers `Air.Step`, our model over field
 elements ([19.7](19-end-to-end.md)).
 
-**Status.** Proved, in one direction: every step of cairo-vm-lean is a step of `Casm.Step`, and every successful
-`Dispatch.runProgram` in execution mode is a run of `Casm.Step` with the same number of steps
-([23.5](#235-steps-and-runs)). Only `fp` can differ, after a `ret` from the first frame. The other direction is false, and 23.3 gives a witness for each reason found.
+**Status.** The two machines are not equal, and the exact difference is proved. A step of cairo-vm-lean is a step
+of `Casm.Step` that also satisfies sixteen conditions on segments, on the kinds of cells and on 64-bit widths
+(`step_exact`). None of the sixteen can be left out. The same holds for whole runs, with the same memory, registers
+and number of steps (`run_exact`, `realizable_iff`). For one function without calls and loops, a check of its code
+gives the conditions for **every** accepted run (`Accepts.typed`). The certified `overflowing_add` passes it, for all
+five widths. For other programs the conditions are stated but not derived ([23.5](#235-steps-and-runs)).
 The published CPU relation, the decoders, the packed arithmetic and the Blake2s compression are compared
 separately. For Blake2s and packed arithmetic, an accepted S-two row is a step of `Air.Step`, under the premises in
 [23.6](#236-airstepext-and-the-s-two-rows). No release count, receipt or trust policy uses this chapter.
@@ -30,19 +33,27 @@ make test-vm-agreement HC_CAIRO_VM_LEAN="$HOME/code/starknet/cairo-vm-lean"
 
 compiles, with the toolchain of cairo-vm-lean and in a temporary directory:
 
-1. the 90 modules of cairo-vm-lean that are needed, after comparing their SHA-256 digest with a pinned one,
-2. nine **unchanged** modules of `spec/`: `Felt`, seven of `Casm`, and `Air.Step`,
+1. the 91 modules of cairo-vm-lean that are needed, after comparing their SHA-256 digest with a pinned one,
+2. eleven **unchanged** modules of `spec/`: `Felt`, nine of `Casm`, and `Air.Step`,
 3. the **unchanged** [bridge](../../tools/cairo_vm_lean.lean) of [`make test-cairo-vm-lean`](cairo-vm-lean.md),
 4. the proofs in [tools/vm_agreement](../../tools/vm_agreement), and an axiom audit of them.
 
 Both models are compiled from their own files. The proofs refer to cairo-vm-lean by import and contain no copy
 of its definitions. A witness about given cells runs its step on every store with those cells.
 
-Twenty-three wrong versions of our definitions must then break a proof of the comparison and nothing before it. The
+**Versions.** cairo-vm-lean has two dispatchers. `Dispatch.LegacyTransition` is for cairo-vm 3.2.0 and executes every
+instruction that it decodes. `Dispatch.Transition` is for cairo-vm 4.0.0 and executes only sixteen classes. By definition its steps
+are those of the first one whose instruction has a class. `step_flat` and `Conditions` are about the first.
+`step_exact`, `run_exact` and everything built on them are about the second, and so is `runProgram`.
+
+Thirty wrong versions of our definitions must then break a proof of the comparison and nothing before it. The
 checkout is only read. It needs its dependencies built ([setup](cairo-vm-lean.md#reproduce)).
 
 Limits:
 
+- The two builds are joined by a source file and not by a theorem of one Lean. `Accepts.typed` in the main build ends in
+  `Realizable`, and `realizable_iff` here starts from it. Both read the same `Casm/Segmented.lean` and
+  `Casm/SegmentedRun.lean`.
 - The theorems are checked by Lean 4.23.0-rc2. That the same source text means the same in Lean 4.37.1 is an
   assumption. The definitions use only arithmetic, lists, vectors and inductive types of the core library.
 - Mathlib and `formal-proofs` are used as built in the checkout. The script checks their commits, not their
@@ -57,6 +68,8 @@ Limits:
 | `next_iff` ([Published](../../tools/vm_agreement/VMAgreement/Published.lean)) | The clause `Air.Step.cpu` is exactly `NextState` of `formal-proofs`, over the Cairo field and for every field memory. The hand-written copy needs no comparison by eye any more. |
 | `decode_iff` ([Words](../../tools/vm_agreement/VMAgreement/Words.lean)) | For every number, `decodeInstruction` returns `i` exactly if `Casm.decode` returns the same instruction and it is `Strict` (23.3). |
 | `step_flat`, `step_iff` ([Steps](../../tools/vm_agreement/VMAgreement/Steps.lean)) | Every step of the dispatcher of cairo-vm-lean is a step of `Casm`, for all instructions (23.5). |
+| `step_exact` ([ExactStep](../../tools/vm_agreement/VMAgreement/ExactStep.lean)) | **Both directions**, for one step on assigned cells (23.5). |
+| `run_exact`, `realizable_iff`, `executes` ([ExactRun](../../tools/vm_agreement/VMAgreement/ExactRun.lean)) | **Both directions**, for whole runs, and the interpreter completes them (23.5). |
 | `reaches_flat`, `runner_flat` ([Runs](../../tools/vm_agreement/VMAgreement/Runs.lean)) | The same for runs, with hints and builtin deduction, and for `Dispatch.runProgram` in execution mode (23.5). |
 | `execute_flat`, `range_flat` ([Bridge](../../tools/vm_agreement/VMAgreement/Bridge.lean)) | The same for the runs that the repository bridge accepts (23.5). |
 | `packed_iff` ([Packed](../../tools/vm_agreement/VMAgreement/Packed.lean)) | On field elements, `Packed.Holds` and the QM31 equation of cairo-vm-lean are equivalent, for addition and multiplication. |
@@ -86,6 +99,7 @@ cairo-vm-lean would place segments of ten cells.
 | `call` | Any offsets and registers | Only `[ap]` and `[ap + 1]` | `loose_call` |
 | `ret` | Any operands, any jump | Only `jmp abs [fp - 1]` with the new `fp` from `[fp - 2]` | `loose_ret` |
 | Flags of Blake2s and packed words | Checked by the step | Checked by the decoder | `strict_of_step`: no step differs |
+| Class (cairo-vm 4.0.0) | Any combination of flags | One of sixteen classes (`Instruction.dedicated`). An operand that the class ignores must be `[fp - 1]` | `Needed.shape_needed` |
 | Extensions | Always available | Off in the default profile | `no_extensions` |
 | Immediate | `[pc + off2]` for every `off2` | `off2` must be 1 | `immediate_offset` |
 
@@ -175,8 +189,9 @@ comparison of runs must either start `Reaches` in a state of our own or put a ca
 
 ## 23.4 Which model should be the target
 
-**Recommendation: the published field relation `NextState` of `formal-proofs`, not either of the two
-machines.** This departs from the original plan, in which our model would refine cairo-vm-lean.
+**Decision: the published field relation `NextState` of `formal-proofs`, not either of the two
+machines.** The owner of the project decided this on 22 December 2026. It departs from the original plan, in which our
+model would refine cairo-vm-lean.
 
 - *It allows more steps.* A claim must hold for every trace that a prover can produce, so the target must
   not miss any. Every `Casm.Step` of the original instruction set is a step of `NextState`
@@ -185,8 +200,9 @@ machines.** This departs from the original plan, in which our model would refine
   cairo-vm-lean alone would be weaker than the one we have.
 - *It is closest to constraints.* `trace_sound` in `formal-proofs` derives a run of `NextState` from the
   constraints of the S-two components and their lookups. That theorem is not checked in this build.
-- *It is not needed for the runs of cairo-vm-lean.* In execution mode they are runs of `Casm.Step` already (23.5), so what we prove
-  about all runs of `Casm.Step` holds for them.
+- *It is not needed for the runs of cairo-vm-lean.* They are runs of `Casm.Step` already, so what we prove about all
+  runs of `Casm.Step`, on every memory, holds for them (`VMRun.inherits`). A certificate speaks only about accepted
+  runs, so it needs more (23.5).
 - *Both machines already lead to it.* cairo-vm-lean proves that its assigned-operand and deduced steps
   satisfy `NextState` (`Refinement.Base`), given `FramesAt`. Our `Air.Step.cpu` is now the same relation
   (`next_iff`). From there `Air/Bridge` and `Air/Code` lead to `Casm.Step` for checked code, inside the
@@ -247,7 +263,7 @@ check, so the premises can hold.
 Each premise is needed. The counterexamples are in
 [Conditions](../../tools/vm_agreement/VMAgreement/Conditions.lean), and in each the other premises hold.
 
-| Premise | Without it | Witness |
+| Premise of `step_flat`, `reaches_flat` | Without it | Witness |
 | --- | --- | --- |
 | Segments start above 0 (`Fits.positive`) | An address becomes the number 0, and a conditional jump goes the other way | `zero_start` |
 | A segment of `2^64` cells ends below `PRIME` (`Fits.small`) | A stored address wraps, and a jump goes elsewhere | `wrapped_address` |
@@ -261,17 +277,106 @@ Each premise is needed. The counterexamples are in
 `Fits.small` is stronger than necessary. It suffices that the addresses of the run are below `PRIME`. Every layout
 satisfies it.
 
+### Both directions
+
+`Casm.Segmented` is a small file of the main build. It has pointers, cells that are a number or a pointer, and
+`Typed`: sixteen conditions on a step from `s` to `t`. They look at the kind of each cell, the segment of each pointer
+and the width of each register. No condition compares the numbers in two cells. Two look at one number: a jump that is
+not taken needs a 0, and `frame` names the frame to which a `ret` goes.
+That the instruction *holds* is left to `Casm.Step`.
+
+**One step** (`step_exact`). Let all cells be assigned, as in the memory at the end of a run, let the placement satisfy
+`Fits`, let the flat memory cover the store, and let the registers be 64-bit. Then cairo-vm-lean steps from `s` to `t`
+**if and only if** `Casm.Step` goes to the flat `pc` and `ap` of `t` and the step is `Typed`.
+
+**Runs** (`run_exact`, `realizable_iff`). Let the first frame return to the target. Then cairo-vm-lean arrives there
+after `n` steps **if and only if** there is a run of `n` such steps of `Casm.Step`. `Realizable` says this for a run
+of flat memory: its addresses have names, and its steps are typed. It is equivalent to a run of cairo-vm-lean with the
+same memory, registers, return address and number of steps. That all cells are assigned from the start loses no run.
+`replay` moves any run, also one with hints and builtin deduction, to its last store.
+
+**What a certificate says** goes from left to right in this table.
+
+| From | To | Theorem | Conditions |
+| --- | --- | --- | --- |
+| **Every** run of `Casm.Step` that ends at the return address has a property, on any memory, accepted or not | Every run of cairo-vm-lean has it | `VMRun.inherits` | The caller of the first frame is on the same stack. No typing condition. |
+| A certificate `Correct` for a function | It holds for the result of a named run | `Correct.named`, `Addition.namedRuns` | Every cell has a value, the public cells are loaded, the range rule holds, and no other named cell shares the flat return address |
+| An accepted run of a function | cairo-vm-lean has this run, and its interpreter completes it | `Accepts.typed`, `realizable_iff`, `executes` | The check `sorted` accepts the code, and address 0 is not used (`Above`) |
+
+So a certificate covers the runs of cairo-vm-lean **that meet the conditions of the second row**, and not all of them. The
+first row is not about certificates, which speak only about accepted runs. `Example.rule_needed` shows the
+difference: the step function of cairo-vm-lean also runs the certified addition on 3 and 4 to the result 7 - 256 with the
+flag 1. There only the range rule fails. In cairo-vm-lean this rule is a check at the end of a run, not of a step.
+
+The conditions of the second row hold together. `Addition.namedRuns_hold` proves this for every certified
+`overflowing_add` and every input, at each legal placement above address 0 whose return address is below the code or
+behind the range-check cell, and that there is such a placement.
+
+The way back, that an accepted run *exists* in cairo-vm-lean, needs the typing conditions. A prover may use a flat
+memory that no typed machine can produce, and claims must cover it.
+
+**A real program meets the conditions.** `Accepts.typed` derives them for one function without calls and loops, from a
+check of its code alone. No honest prover is assumed. `Addition.typedRuns` applies it to the certified
+`overflowing_add` for `u8` to `u128`: at every legal placement above address 0 a run is accepted, and every accepted
+run is `Realizable`. In the build with cairo-vm-lean, `Example.addition` runs the compiled words for `u8` on 3 and 4. It
+takes eight steps, and `addition_executes` reads the sum 7 and the flag 0. `Addition.example_words` proves in the
+main build that these are the words of the certified program.
+
+**Each condition is needed.** For each of the sixteen, [Needed](../../tools/vm_agreement/VMAgreement/Needed.lean) has
+a step of `Casm.Step` where it is the *only* one that fails, and cairo-vm-lean does not have the step
+(`clause_needed`).
+
+| Condition | A step of `Casm.Step` that only this one excludes |
+| --- | --- |
+| `code` | The instruction word is the flat value of a pointer |
+| `shape` | An instruction that asserts nothing and moves nothing |
+| `extension` | A packed addition in the default profile |
+| `assigned` | An operand that is only in another segment, at the same flat address |
+| `pointer` | `[[fp - 1]]`, where `[fp - 1]` is a number |
+| `sum`, `product` | Pointer plus pointer, and pointer times number |
+| `equal` | A pointer and its flat number |
+| `saved` | A `call` that saves two numbers |
+| `target` | A jump to the end of one segment, by the name of the next |
+| `displacement`, `advance` | `jmp rel` and `ap +=` by a pointer |
+| `width` | `ap` becomes `2^64` |
+| `frame` | A `ret` to a frame in another segment |
+| `packed`, `blake` | A packed operand, and a Blake2s counter, that is a pointer |
+
+The other premises have witnesses as well. They are runs or steps of cairo-vm 4.0.0, except `overlap`, which is
+about memory only.
+
+| Premise | Used by | Witness |
+| --- | --- | --- |
+| `Fits` | all | `positive_needed`, `small_needed` |
+| The flat memory covers the store | all | `Conditions.overlap` |
+| 64-bit registers | `step_exact`, `run_exact` | `valid_needed` |
+| The first frame returns to the target | `run_exact`, `VMRun` | `back_needed` |
+| The caller of the first frame is on the same stack | `VMRun.inherits`, `Correct.named` | `caller_needed` |
+| No other named cell shares the return address | `Correct.named` | `Example.apart_needed` |
+| The range rule | `Correct.named` | `Example.rule_needed` |
+
+That every cell has a value and that the public cells are loaded is part of what an accepted run is (`Accepts`). A
+relocated store says nothing about its holes, so these two stay premises of `Correct.named`, without a witness of
+their own.
+`Realizable.above` shows for `Above` that no run with names enters at address 0, returns to it or ends with `fp` there.
+
 What is missing:
 
-- **The converse.** When does a `Casm.Step` have a counterpart in cairo-vm-lean? 23.3 shows for each typing rule
-  that some condition is needed. There is no theorem that the listed ones are enough.
+- **More programs.** `sorted` refuses calls, loops, and pointers other than the range-check pointer and the frame. For
+  such code `realizable_iff` still says exactly what is needed, but nothing derives it. hc-check does not run `sorted`,
+  and no claim or gate uses it.
+- **The placement of a normal run.** The store behind `Accepts.typed` is built by the proof. Its stack segment starts at
+  address 1, so its address range contains the code. For the addition it has no cells there. `Fits` and `Covers` allow
+  this. The relocation of cairo-vm-lean never does it, because it puts the stack behind the code. So "the same memory" means that the flat
+  memory has the value of every named cell. It does not mean that this is the relocated memory of a normal run.
 - **Canonical proof mode.** `runner_flat` and the bridge theorems are for execution mode. `reaches_flat` also covers other entry states, if
   their first frame returns to the end address.
 - **Temporary segments.** A run that still has cells there is covered by `reaches_flat` at any placement, but not by
   `runner_layout`. That relocation rules of cairo-vm-lean preserve a run is not proved.
-- **Claims with arguments.** The runner passes none (23.3), so `runner_flat` does not yield an instance of
-  `EndToEnd.direct` by itself.
-- **Builtins.** These theorems say nothing about the builtin rules at the end of a run. See the table in 23.3.
+- **The runner with arguments.** `runProgram` passes none (23.3). So `Example` and `realizable_iff` start in a state of our
+  own, with the frame of a caller, and use its step function and not `runProgram`.
+- **Builtins.** These theorems say nothing about the builtin rules at the end of a run. See the table in 23.3. In
+  `Correct.named` the range rule is a premise.
 
 ## 23.6 `Air.Step.ext` and the S-two rows
 

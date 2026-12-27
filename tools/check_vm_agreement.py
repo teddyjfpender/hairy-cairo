@@ -24,7 +24,7 @@ VM_ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Me
             "CairoVM.Execution.Dispatch", "CairoVM.Refinement.Base", "CairoVM.Hints.Relation",
             "CairoVM.Refinement.Air.BlakeOpcodeExecution", "CairoVM.Refinement.Air.QM31OpcodeExecution.Transition",
             "CairoVM.Refinement.Air.ResolvedReads")
-VM_SHA256 = "022bb71a6ec01ee08333bc4bad31e0e2c5734b1093c474ff6ac6f26e57e3b826"
+VM_SHA256 = "15c2eb12bd158e366108efd825d7bc03ae9c25436c5cbb8174962405ab90b250"
 FOLDERS = {"HairyCairoSpec": TOOLS.parent / "spec", "VMAgreement": TOOLS / "vm_agreement",
            BRIDGE.stem: BRIDGE.parent}
 MODULES = tuple(f"VMAgreement.{p.stem}" for p in sorted((TOOLS / "vm_agreement/VMAgreement").glob("*.lean")))
@@ -67,6 +67,18 @@ MUTANTS = (
      "VMAgreement.Rows"),
     ("HairyCairoSpec.Air.Step", "(m (p + Felt.ofNat' k.val)).val", "(m (p + Felt.ofNat' (k.val + 1))).val",
      "VMAgreement.Rows"),
+    ("HairyCairoSpec.Casm.Segmented", "i.off1.val == 1 &&", "i.off1.val == 0 &&", "VMAgreement.Views"),
+    ("HairyCairoSpec.Casm.Segmented", "i.dstRegister == .fp && i.off0.val == -2 &&", "i.dstRegister == .fp &&",
+     "VMAgreement.Views"),
+    ("HairyCairoSpec.Casm.Segmented", "| .add, some _, some _ => none", "| .add, some a, some _ => some (some a)",
+     "VMAgreement.Exact"),
+    ("HairyCairoSpec.Casm.Segmented", "| .jump => need (r == some (some t.pc.segment)) .target",
+     "| .jump => need r.isSome .target", "VMAgreement.Exact"),
+    ("HairyCairoSpec.Casm.Segmented", "    | .ret => d.low\n", "    | .ret => s.fp\n", "VMAgreement.Exact"),
+    ("HairyCairoSpec.Casm.Segmented", "(d.kind == none && m.numbers a 8 && m.numbers b 16 &&",
+     "(d.kind == none && m.numbers a 8 && m.numbers b 8 &&", "VMAgreement.Exact"),
+    ("HairyCairoSpec.Casm.SegmentedRun", "[722405534170316800, 8, 5200109446503366656,",
+     "[722405534170316800, 9, 5200109446503366656,", "VMAgreement.Example"),
 )
 
 

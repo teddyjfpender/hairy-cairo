@@ -28,7 +28,7 @@ theorem covers_cells {γ : Bases} {xs : List (Address × Value)}
   fun _ _ eq => h _ (mem_of_lookup eq)
 
 theorem dispatch_of_steps {xs : List (Address × Value)} {m : Store} {r t : CairoVM.Registers}
-    (given : m.read = cells xs) (h : StepsOn xs r t) : Dispatch.Transition .base ⟨r, m⟩ ⟨t, m⟩ := by
+    (given : m.read = cells xs) (h : StepsOn xs r t) : Dispatch.LegacyTransition .base ⟨r, m⟩ ⟨t, m⟩ := by
   have base : Base.Transition .base ⟨r, m⟩ ⟨t, m⟩ := (Base.step_ok_iff ..).mp (h m given)
   obtain ⟨-, -, w, i, -, -, word, valid, enc, stone, -⟩ := id base
   refine ⟨i, CairoVM.Execution.Blake.fetch_of_fetched ⟨w, word, valid, enc⟩, ?_, ?_⟩
@@ -38,7 +38,7 @@ theorem dispatch_of_steps {xs : List (Address × Value)} {m : Store} {r t : Cair
 /-- cairo-vm-lean steps from `here` to `t` on a store with the cells `xs`, the flat memory covers it, and `Casm`
 does not even reach the same `pc` and `ap`. -/
 def StepFails (γ : Bases) (xs : List (Address × Value)) (t : CairoVM.Registers) : Prop :=
-  ∃ m : Store, m.read = cells xs ∧ Dispatch.Transition .base ⟨here, m⟩ ⟨t, m⟩ ∧
+  ∃ m : Store, m.read = cells xs ∧ Dispatch.LegacyTransition .base ⟨here, m⟩ ⟨t, m⟩ ∧
     Covers γ m.read (flatAt γ xs) ∧
     ¬ ∃ x, Casm.Step (flatAt γ xs) (regs γ here) ⟨loc γ t.pc, loc γ t.apAddr, x⟩
 
@@ -112,7 +112,7 @@ theorem fits : Fits γ := by
 /-- **`Returns`.** A `ret` whose saved frame pointer is in segment 2. `pc` and `ap` agree, as `step_flat` says, and
 `fp` does not. -/
 theorem foreign_return : ∃ m : Store, ∃ t : CairoVM.Registers,
-    Dispatch.Transition .base ⟨here, m⟩ ⟨t, m⟩ ∧ ∃ mem, Covers γ m.read mem ∧
+    Dispatch.LegacyTransition .base ⟨here, m⟩ ⟨t, m⟩ ∧ ∃ mem, Covers γ m.read mem ∧
       ¬ Casm.Step mem (regs γ here) (regs γ t) := by
   obtain ⟨m, eq⟩ := store_of [code 0 (encode ret), stack 3 (ptr 2 0), stack 4 (ptr 0 7)] (by decide)
   refine ⟨m, ⟨⟨0, 7⟩, 5, 0⟩, dispatch_of_steps eq (by eval_step), _, by rw [eq]; exact covers_cells (by decide), ?_⟩
@@ -128,7 +128,7 @@ def onward : List (Address × Value) :=
 
 /-- **The return address of `reaches_flat`.** The run has two steps in both machines and ends at different places. -/
 theorem wrong_return : ∃ m : Store, ∃ u : MachineState Store,
-    Reaches Dispatch.Transition .base ⟨2, 4⟩ 2 ⟨here, m⟩ u ∧ ∃ mem, Covers γ u.memory.read mem ∧
+    Reaches Dispatch.LegacyTransition .base ⟨2, 4⟩ 2 ⟨here, m⟩ u ∧ ∃ mem, Covers γ u.memory.read mem ∧
       ¬ ∃ x, Casm.Run mem 2 (regs γ here) ⟨loc γ u.regs.pc, loc γ u.regs.apAddr, x⟩ := by
   obtain ⟨m, eq⟩ := store_of onward (by decide)
   refine ⟨m, ⟨⟨⟨2, 4⟩, 5, 4⟩, m⟩, .next (t := ⟨⟨⟨0, 7⟩, 5, 4⟩, m⟩) (show (⟨0, 0⟩ : Address) ≠ ⟨2, 4⟩ by decide)
@@ -146,7 +146,7 @@ theorem wrong_return : ∃ m : Store, ∃ u : MachineState Store,
 /-- **`apart` of `first_arrival`.** The end address is the start of an empty segment, at the flat address of the
 first instruction. The flat run is already there before its first step. -/
 theorem early_arrival : ∃ m : Store, ∃ u : MachineState Store, ∃ δ : Bases, Fits δ ∧
-    Reaches Dispatch.Transition .base ⟨2, 0⟩ 1 ⟨here, m⟩ u ∧ (∃ mem, Covers δ u.memory.read mem) ∧
+    Reaches Dispatch.LegacyTransition .base ⟨2, 0⟩ 1 ⟨here, m⟩ u ∧ (∃ mem, Covers δ u.memory.read mem) ∧
       (regs δ here).pc = loc δ ⟨2, 0⟩ := by
   obtain ⟨m, eq⟩ := store_of [code 0 (encode { assign with opcode := .nop, pcUpdate := .jump }),
     stack 4 (ptr 2 0), stack 5 (felt 0)] (by decide)

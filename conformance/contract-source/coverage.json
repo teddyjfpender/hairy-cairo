@@ -1,0 +1,248 @@
+{
+ "cairo": "2.22.0",
+ "examples": {
+  "account__account": {
+   "accepted": {},
+   "entry_points": 5,
+   "reason": "source: `{` where `<` was expected is outside the fragment",
+   "refused": {},
+   "source_sha256": "55908fc765ddfbd5c37cedcc541cf794391e530442dd168a78bba318f97a5a8f",
+   "upstream_code": true
+  },
+  "circuit_contract__circuit_contract": {
+   "accepted": {},
+   "entry_points": 1,
+   "reason": "source: string in double quotes is outside the fragment",
+   "refused": {},
+   "source_sha256": "5915e2265e46384f1e39b031da1c678cb5601761e6ae61713726b84918df634f",
+   "upstream_code": true
+  },
+  "erc20__erc_20": {
+   "accepted": {
+    "get_decimals": {
+     "kind": "external",
+     "price": 4380
+    },
+    "get_name": {
+     "kind": "external",
+     "price": 2570
+    },
+    "get_symbol": {
+     "kind": "external",
+     "price": 2570
+    },
+    "get_total_supply": {
+     "kind": "external",
+     "price": 17850
+    }
+   },
+   "entry_points": 12,
+   "refused": {
+    "allowance": "source: a system call at this place is outside the fragment",
+    "approve": "source: function `get_caller_address` is outside the fragment",
+    "balance_of": "source: a system call at this place is outside the fragment",
+    "constructor": "source: method `is_zero` is outside the fragment",
+    "decrease_allowance": "source: function `get_caller_address` is outside the fragment",
+    "increase_allowance": "source: function `get_caller_address` is outside the fragment",
+    "transfer": "source: function `get_caller_address` is outside the fragment",
+    "transfer_from": "source: function `get_caller_address` is outside the fragment"
+   },
+   "source_sha256": "af14c4ffd5bffcd3e9f5e56648fd6c3ae30f538118cf55e98ad0cefeeac273aa",
+   "upstream_code": true
+  },
+  "hello_starknet__hello_starknet": {
+   "accepted": {
+    "get_balance": {
+     "kind": "external",
+     "price": 4380
+    },
+    "increase_balance": {
+     "kind": "external",
+     "price": 17170
+    }
+   },
+   "entry_points": 2,
+   "refused": {},
+   "source_sha256": "5d642b1e535c0b9a63b35561bc5df85c40655c4e8ab9c247fbdb849ea5dd9f01",
+   "upstream_code": true
+  },
+  "libfuncs_coverage__libfuncs_coverage": {
+   "accepted": {},
+   "entry_points": 1,
+   "reason": "source: string in double quotes is outside the fragment",
+   "refused": {},
+   "source_sha256": "bf53c21ff9d93012af66364e2fb1773eb189a7210a86eece7d88777cb58b6cce",
+   "upstream_code": true
+  },
+  "max_entrypoint__max_entrypoint_contract": {
+   "accepted": {},
+   "entry_points": 1,
+   "reason": "source: fixed-size array type is outside the fragment",
+   "refused": {},
+   "source_sha256": "bd974d24c45272909462f7e8a593ce457e2cf5b1468360916b4527f0a13876c8",
+   "upstream_code": true
+  },
+  "minimal_contract__minimal_contract": {
+   "accepted": {
+    "empty": {
+     "kind": "external",
+     "price": 0
+    }
+   },
+   "entry_points": 1,
+   "refused": {},
+   "source_sha256": "d371e1a0e1ffc5fb804de7d2e8a26c0eaeb636637885c1373c845ac9ae29f5e5",
+   "upstream_code": true
+  },
+  "mintable__mintable_erc20_ownable": {
+   "accepted": {},
+   "entry_points": 16,
+   "reason": "source: `as` where `;` was expected is outside the fragment",
+   "refused": {},
+   "source_sha256": "7b1ce8684771c733c9565323b6488677a556de2ec393e57a6f873e594d312211",
+   "upstream_code": true
+  },
+  "multi_component__contract_with_4_components": {
+   "accepted": {},
+   "entry_points": 17,
+   "reason": "source: `as` where `;` was expected is outside the fragment",
+   "refused": {},
+   "source_sha256": "5e93cf28e9fc7aea4a330feb12e0d7df130a9b82555122dd7d342a0a0372bfd1",
+   "upstream_code": true
+  },
+  "new_syntax_test_contract__counter_contract": {
+   "accepted": {
+    "constructor": {
+     "kind": "constructor",
+     "price": 15750
+    },
+    "decrease_counter": {
+     "kind": "external",
+     "price": 53400
+    },
+    "get_counter": {
+     "kind": "external",
+     "price": 4480
+    },
+    "increase_counter": {
+     "kind": "external",
+     "price": 28990
+    }
+   },
+   "entry_points": 4,
+   "refused": {},
+   "source_sha256": "c8aa6ff7b9d9adc1705011d074dd0cef359f33f3576627f0fc7cb000ccc007ba",
+   "upstream_code": true
+  },
+  "ownable_erc20__ownable_erc20_contract": {
+   "accepted": {},
+   "entry_points": 14,
+   "reason": "source: `as` where `;` was expected is outside the fragment",
+   "refused": {},
+   "source_sha256": "64f1eee6fd13f02349d8bb5bda2fde6f4fccbd6be0ca4c5c9a3c3d813db85b4c",
+   "upstream_code": true
+  },
+  "proxy__proxy": {
+   "accepted": {},
+   "entry_points": 4,
+   "reason": "source: string in double quotes is outside the fragment",
+   "refused": {},
+   "source_sha256": "bdf8035408fd3d62829410e9ac6fe3072b9783501e0547d1d4dd40ec59d1b9ea",
+   "upstream_code": true
+  },
+  "test_contract__test_contract": {
+   "accepted": {},
+   "entry_points": 9,
+   "reason": "source: `<` where `of` was expected is outside the fragment",
+   "refused": {},
+   "source_sha256": "559eddf8340ef33f41d467f047f39bdab46e68672c39a20ad704d35df013e6ad",
+   "upstream_code": true
+  },
+  "token_bridge__token_bridge": {
+   "accepted": {},
+   "entry_points": 7,
+   "reason": "source: `const` declaration is outside the fragment",
+   "refused": {},
+   "source_sha256": "3221f7c5f26df91ed1e2d03235de3c0aaff67e4c88a69751420ebe842abb71d7",
+   "upstream_code": true
+  },
+  "upgradable_counter__counter_contract": {
+   "accepted": {},
+   "entry_points": 5,
+   "reason": "source: `as` where `;` was expected is outside the fragment",
+   "refused": {},
+   "source_sha256": "c3f6dcc5aafdd5b3707932dbe14b258a6a9a51abf0b09df4711aafe33d6fc341",
+   "upstream_code": true
+  },
+  "with_erc20__erc20_contract": {
+   "accepted": {},
+   "entry_points": 12,
+   "reason": "source: `as` where `;` was expected is outside the fragment",
+   "refused": {},
+   "source_sha256": "1fbd887a39f75bcfec28c2d678212745b304857b1e5384951c228b2a1041e7e4",
+   "upstream_code": true
+  },
+  "with_ownable__ownable_balance": {
+   "accepted": {},
+   "entry_points": 5,
+   "reason": "source: `as` where `;` was expected is outside the fragment",
+   "refused": {},
+   "source_sha256": "ad2c014f3f171330f927a70799618a2a02ae7b4f03643c80bca6e873afe7f741",
+   "upstream_code": true
+  }
+ },
+ "format": "hc-contract-source-coverage/v1",
+ "own": {
+  "counter": {
+   "accepted": {
+    "add": {
+     "kind": "external",
+     "price": 16540
+    },
+    "close": {
+     "kind": "external",
+     "price": 14740
+    },
+    "constructor": {
+     "kind": "constructor",
+     "price": 3240
+    },
+    "last": {
+     "kind": "external",
+     "price": 2570
+    },
+    "take": {
+     "kind": "external",
+     "price": 27490
+    },
+    "total": {
+     "kind": "external",
+     "price": 4480
+    }
+   },
+   "entry_points": 6,
+   "refused": {},
+   "source_sha256": "5d230a1395f6076b51455f9f467aae845ff0fbdc8dd04bd346ae6260ad9550f4",
+   "upstream_code": true
+  },
+  "ledger": {
+   "accepted": {
+    "constructor": {
+     "kind": "constructor",
+     "price": 2970
+    },
+    "total": {
+     "kind": "external",
+     "price": 2570
+    }
+   },
+   "entry_points": 4,
+   "refused": {
+    "add": "source: function `get_caller_address` is outside the fragment",
+    "who": "source: function `get_caller_address` is outside the fragment"
+   },
+   "source_sha256": "2534162d4948feeb8e3082ad3cd44e60dd9337db400ae219242a46a7f1fedde0",
+   "upstream_code": true
+  }
+ }
+}

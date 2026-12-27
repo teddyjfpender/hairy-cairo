@@ -289,6 +289,19 @@ Four things stay with the reader of a claim.
   word `Out of gas` is not told apart from it. If the source has a loop or recursion, no claim about Sierra
   says that a run ends.
 
+**Entry points of contracts.** `hc-check contract-source` ([section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts))
+adds trusted text. No human has reviewed it yet, and no release count uses it.
+
+| File | Definitions |
+| --- | --- |
+| [Contract/Action.lean](../../spec/HairyCairoSpec/Contract/Action.lean) | `Kind`, `Arg`, `Act`, `Final` and `Act.Shows`: the system calls of an entry point, and how it ends |
+| [Contract/Surface.lean](../../spec/HairyCairoSpec/Contract/Surface.lean), [Reader.lean](../../spec/HairyCairoSpec/Contract/Reader.lean) | The tokens of a tree, and `readContract` |
+| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, events, dispatcher calls and selectors. It also says which functions are entry points, from a closed list of attributes. That it agrees with the plugin is tested, not proved |
+| [Contract/Entry.lean](../../spec/HairyCairoSpec/Contract/Entry.lean), [Claim.lean](../../checker/HairyCairoChecker/Contract/Claim.lean) | `Runs` and `Follows`, the claim |
+
+The selectors and addresses come from the compiled Keccak function of the checker, as for the class theorem. The premises about Starknet are
+those of [chapter 26](26-starknet-host.md), and none is new.
+
 ## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and
@@ -556,7 +569,7 @@ Such a claim also needs a premise about the machine ([chapter 19](19-end-to-end.
 on both sides and no theorem of `Air/Bridge` can find it. Only `Step.cpu`, the original instruction set, is
 written separately. The optional `make test-vm-agreement` ([chapter 23](23-machine-models.md)) compares
 all of them with definitions from other projects. It also proves that every step of cairo-vm-lean is a step of
-`Casm.Step`, except that `fp` can differ after a `ret`. The converse is false, so `Casm.Step` allows more. No gate depends on it.
+`Casm.Step`, except that `fp` can differ after a `ret`. The converse needs more conditions (23.5), so `Casm.Step` allows more. No gate depends on it.
 
 The same optional build proves that an accepted row of the S-two components for packed arithmetic and Blake2s is
 a step of `Air.Step` ([23.6](23-machine-models.md#236-airstepext-and-the-s-two-rows)). For these instructions the
@@ -646,11 +659,12 @@ rest on it. That the entry point of the class is the function that was asked abo
 
 ### Contract entry points receive a mid-segment pointer
 
-> **Pending human review.** This argument is informal. No Lean theorem
-> states or checks it. It was written from one checkout of the OS source
-> (below), not from the deployed OS program. A reviewer must confirm
-> conditions O1 to O6 against the OS version that proves the block before
-> anyone relies on `air.range_check` for a contract.
+> **The conditions O1 to O6 are assumptions, pending human review.** The step from
+> them to `RcAir` and to the rules of the other builtins is a Lean theorem. The
+> conditions themselves are **not proved for the deployed OS**. They were written
+> from OS source (below), and nobody has compared that source with the program that
+> proves a block. A reviewer must confirm them for that program before anyone
+> relies on `air.range_check` or another `air.*` contract for a contract call.
 
 Many contract calls share one range-check segment. Call number `i`
 receives `P_i`, which is where an earlier call stopped, and returns `Q_i`.
@@ -660,51 +674,123 @@ Neither end is the segment base or `stop_ptr`. `RcAir` still needs
 Let `B` be the segment base, `T` where the contracts' part starts and `E`
 the pointer the OS returns. The AIR gives one fact: every cell of
 `[B, stop_ptr)` is below `2^128`, and `stop_ptr` is an address below
-`2^64`. What is needed from the OS:
+`2^64`. These are the fields `whole_values` and `whole_address` of
+[`Trust.OsChain`](../../spec/HairyCairoSpec/Trust/OsChain.lean). What is needed
+from the OS are its other fields:
 
-| | Condition | Where the source read here does it |
-|---|---|---|
-| O1 | The OS is itself run as a program entry: its received pointer is `B`, the pointer `E` it returns is `stop_ptr`, and the runner or bootloader checks `B <= E` | `%builtins` line and closing comment of `os.cairo` (the bootloader check is only stated there) |
-| O2 | `P_i` is the OS's current contract range-check pointer, passed in the cell that `rcAbi` names, and `Q_i` is read from the return slot that `rcAbi` names, on success and on failure alike. The class's builtin list and entry offset must therefore match the compiled function | `select_input_builtins` and `returned_builtin_ptrs_subset` in `execute_entry_point.cairo` |
-| O3 | After every call, including calls to Cairo 0 classes, the OS asserts that `Q_i - P_i`, as a field element, equals a cell `c_i` of its own | `update_builtin_ptrs` in `builtins.cairo`, which calls `validate_builtins` |
-| O4 | Between calls the OS only copies the contract pointer: the next call receives the last returned value, the first receives `T` and the last returned value is `E` | the uses of `selectable.range_check` in `core/os` |
-| O5 | The cells `c_i` lie in `[B, T)`, a part that only OS code advances | `txs_range_check_ptr` is separate from `range_check_ptr` in `os.cairo` and is relocated to start at `T` |
-| O6 | The OS proves `T <= E` without using the cells it is trying to justify: it asserts `E != B` and that the first cell `[B]` equals `E - T` | the last two assertions of `main` in `os.cairo` |
+| | Condition | Fields of `OsChain` | Where the source read here does it |
+|---|---|---|---|
+| O1 | The OS is itself run as a program entry: its received pointer is `B`, the pointer `E` it returns is `stop_ptr`, and the runner or bootloader checks `B <= E` | `O1_received`, `O1_returned`, `O1_order` | `%builtins` line and closing comment of `os.cairo`. See "What is left to review" for the bootloader |
+| O2 | `P_i` is the OS's current contract range-check pointer, passed in the cell that `rcAbi` names, and `Q_i` is read from the return slot that `rcAbi` names, on success and on failure alike. The class's builtin list and entry offset must therefore match the compiled function | `O2_cells` | `select_input_builtins` and `returned_builtin_ptrs_subset` in `execute_entry_point.cairo` |
+| O3 | After every call, including calls to Cairo 0 classes, the OS asserts that `Q_i - P_i`, as a field element, equals a cell `c_i` of its own | `O3_checked` | `update_builtin_ptrs` in `builtins.cairo`, which calls `validate_builtins` |
+| O4 | Between calls the OS only copies the contract pointer: the next call receives the last returned value, the first receives `T` and the last returned value is `E` | `O4_first`, `O4_next`, `O4_last` | the uses of `selectable.range_check` in `core/os` |
+| O5 | The cells `c_i` lie in `[B, T)`, a part that only OS code advances, and never backwards | `O5_cells`, `O5_forward` | `txs_range_check_ptr` is separate from `range_check_ptr` in `os.cairo` and is relocated to start at `T` |
+| O6 | The OS proves `T <= E` without using the cells it is trying to justify: it asserts `E != B` and that the first cell `[B]` equals `E - T` | `O6_moved`, `O6_first` | the last two assertions of `main` in `os.cairo` |
 
-The argument:
+One more field, `calls`, bounds the number of calls by `2^64`. A proved trace
+has far fewer steps than that.
 
-1. By O1 and `E != B` (O6), `B < E = stop_ptr`, so `[B]` is inside the
-   checked segment and `E - T` is in `[0, 2^128)`. `B <= T` holds because
-   only OS code advances the pointer from `B` to `T` (O5). Both `T` and `E`
-   are addresses, so `T <= E`.
-2. So `[B, T)` is inside `[B, stop_ptr)`, and every `c_i` is below
+The proof, for every `i` below the number of calls `n`:
+
+1. `split_le`: by O1 and `E != B` (O6), `B < E = stop_ptr`, so `[B]` is inside the
+   checked segment and `E - T` is in `[0, 2^128)`. By `O5_forward`, `T` is `B` plus
+   fewer than `2^64` range checks. So `B <= T <= E` as numbers.
+2. `own_cells`: `[B, T)` is inside `[B, stop_ptr)`, so every `c_i` is below
    `2^128` (O5).
-3. By O3 and O4, `T, Q_1, Q_2, ..., E` is a chain in which each step
-   adds, in the field, some `c_i` in `[0, 2^128)`. A proved trace has far
-   fewer than `2^64` calls, so the steps add up to less than `2^192`,
-   which is below the field prime. No step wraps, so the
+3. `no_wrap`: by O3 and O4, `T, Q_1, Q_2, ..., E` is a chain in which each step
+   adds, in the field, some `c_i` in `[0, 2^128)`. At most `2^64` steps add up to at
+   most `2^192`, which is below the field prime. No step wraps, so the
    chain is nondecreasing as integers.
-4. Hence `T <= P_i <= Q_i <= E = stop_ptr < 2^64`. These are the pointer
+4. `call_segment`: hence `T <= P_i <= Q_i <= E = stop_ptr < 2^64`. These are the pointer
    parts of `RcAir`, and `[P_i, Q_i)` is inside `[B, stop_ptr)`, which is
    the value part.
 
-What can go wrong if a condition fails. Without O3 a contract that
-returns a smaller pointer makes the OS hand checked cells to the next
-call, and `RcAir` is false for it. Without O5 the check in O3 could rest
-on cells that no one range-checked, which is circular. If O2 fails, the
-theorem speaks about a different cell from the one the OS validates.
+A nested call is a later call of the same chain, because in the source read here the OS
+executes the system calls of a contract after the contract has returned. A class
+without the builtin has no cell for it (`OsCall.range` is `none`). The OS checks the
+advance also there, and the prover may choose it.
 
-Three points the reviewer should settle:
+#### The other builtins
 
-- The source read is the `starkware/starknet/core/os` tree of a
+`Trust.OsSegmentChain` is the same for one of the segments of `air.pedersen`,
+`air.poseidon`, `air.bitwise`, `air.ec_op` and `air.range_check96`. The conditions are not
+those of the range checks:
+
+| | Range checks | Other builtins |
+|---|---|---|
+| Whole segment | every cell up to `stop_ptr` | every whole instance that ends at or before `stop_ptr` (`whole`), and a base below `2^64` (`base_address`) |
+| O1 | received pointer, returned pointer and their order | received and returned pointer. The order is proved. |
+| O2 | the cells of `rcAbi` | the cells of the argument and result with the type of the builtin |
+| O3 | the advance equals `c_i` | the advance equals `c_i` times the size of an instance (`O3_counted`) |
+| O4 | the OS copies the pointer | the OS also uses whole instances itself, before, between and after the calls: hashes of transactions, addresses and state, and bit operations (`O4_first`, `O4_next`, `O4_last`). There are fewer than `2^64` in each place (`O4_short`). |
+| O5 | the `c_i` lie in `[B, T)` | the `c_i` lie in the same part `[B, T)` **of the range-check segment** |
+| O6 | the first cell checks `T <= E` | nothing. No cell of this segment justifies another one. |
+
+The sizes of an instance are 3 cells for Pedersen, 6 for Poseidon, 5 for bitwise, 7 for EC-op and 1 for
+RangeCheck96 (`Kind.width`). The theorem takes `OsChain` as a premise, because only the chain of range checks
+shows that each `c_i` is below `2^128`. The proof (`OsSegmentChain.no_wrap`, `before_eq`, `order`, `call_segment`):
+every pointer is a whole number of instances after the base, in the field. All instances together take fewer than
+`7 * 2^193` cells, so nothing goes round the prime. So `B <= P_i <= Q_i <= stop_ptr` as numbers, and the
+instances of the call are instances of the whole segment.
+
+**AddMod and MulMod.** The OS checks their pointers in the same way, with instances of 7 cells, so the theorem
+covers them. But its premise `whole` says much more there. One batch covers as many instances as its header says, and
+they may lie behind the pointer that the call returned. So good equations inside one call do not give the contract
+`BatchContract`. It has to come from the constraints of the whole segment, and our tests reach too few instances of
+AddMod to support that. We therefore do not count these two builtins as covered. No claim about a class needs them:
+`segmentAt_circuit` proves that the class theorem follows no use of these two segments, and the checker refuses a class with a circuit
+([chapter 26](26-starknet-host.md)). `OsSegmentChain` is asked only for a builtin in the signature of the called function.
+
+ECDSA, Keccak and the segment arena have no contract here and are not covered.
+
+#### The link to contract classes
+
+[`Starknet/OsCalls.lean`](../../checker/HairyCairoChecker/Starknet/OsCalls.lean) has `rcAir_of_chain`,
+`builtinAir_of_chain`, `rules_of_chain` and `Certified.sound_in_chain`. They give `RcAir`, the rule `BuiltinAir`, all rules of
+the platform, and the class theorem for each call of a chain ([chapter 26](26-starknet-host.md), section 26.8). The opt-in
+contract `air.range_check` and its defaults do not change.
+
+#### Controls
+
+[`Starknet/OsControls.lean`](../../checker/HairyCairoChecker/Starknet/OsControls.lean) proves, on small memories made by hand:
+
+- `range_needed`: for **each** field of `OsChain` there is a memory in which only this field fails, and `RcAir` is false for some
+  call. For `calls` it is a chain of more than `2^124` calls that goes round the field.
+- `segment_needed`: the same for each field of `OsSegmentChain` and each of the five builtins, while all of `OsChain` holds.
+- `segment_misaligned`: a pointer that moves forward by one cell, which is no whole instance, breaks the next call.
+- `segment_needs_range`: without O6 of the range checks, a hash of a contract can be wrong although every condition on the
+  segment of the hash holds.
+- `block_chain`, `block_segments`, `block_rules`: one memory with two calls of an entry point with six builtins meets all
+  conditions together, so the structures are not empty. It is no recorded run of the OS, and the calls are only registers at
+  both ends. No code runs.
+
+These examples do not show that the other premises of `Certified.sound_in_chain` (a certified class, a placement, a halted
+run, prices, replies) can hold together with the conditions. That is **tested, not proved**.
+[`chain.rs`](../../bench/host/runner/src/chain.rs) runs six calls of the contract `balances.cairo` in one run of the VM.
+Its calling program hands the pointers on and checks the advances and the first cell as O1 to O6 ask, but it
+is not the Starknet OS, and it uses no instance of the other builtins itself. `chain` and `inChain`
+([`Starknet/OsWitness.lean`](../../checker/HairyCairoChecker/Starknet/OsWitness.lean)) then compute a proof of **every** premise
+for each of the six calls in that one memory. `make test-contract-class` runs this
+([chapter 26](26-starknet-host.md#test)).
+
+#### What is left to review
+
+- **Every condition in the tables, for the deployed OS.** The source read is the `starkware/starknet/core/os` tree of a
   fork of the Starknet sequencer repository (workspace version
   `0.18.0-rc.1`, commit `86afb1a5`), plus `validate_builtins.cairo` from the
-  `cairo-lang` 0.14.1a0 package. Neither is pinned by this repository, and
-  neither was compared with a deployed OS program hash.
-- `B <= T` in step 1 relies on the OS's own Cairo 0 code never moving
-  its pointer backwards. This page does not prove it.
-- The bootloader's `B <= E` check (O1) was not read. It is taken from the
-  comment in `os.cairo`.
+  `cairo-lang` 0.14.1a0 package. For the other builtins it is the same tree in the public sequencer repository, commit
+  `4e8183bc`. None of them is pinned by this repository, and
+  none was compared with a deployed OS program hash.
+- `O5_forward` and the own uses in O4: the OS's own Cairo 0 code never moves
+  its pointers backwards and uses whole instances. Nothing here proves it.
+- **The bootloader.** O1 is for an OS that runs on its own. The simple bootloader in the same public tree
+  gives a task a pointer into the middle of the segment, and the task's last pointer is not `stop_ptr`. It checks the
+  advance of each task with `validate_builtins` (`execute_task.cairo`), and it checks its own part with a decomposition into
+  64 bits (`run_simple_bootloader.cairo`). So with a bootloader, `base` and `stop` have to be the ends of the task's part,
+  and `whole_values`, `whole_address`, `whole`, `O1_order` need the same argument once more, for the bootloader. No Lean theorem states that
+  step, and nobody has compared this bootloader with a deployed one.
+- The facts about the whole segments come from the constraints of the proof system. That is review B2 of
+  [issue 111](https://github.com/teddyjfpender/hairy-cairo/issues/111).
 
 The other premises are not affected. The run bound `N < 2^64` applies to
 one call, which is part of a proved trace. `hbase` is about where the OS

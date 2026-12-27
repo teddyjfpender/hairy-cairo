@@ -4,7 +4,8 @@
 operations and builtin prices. Each is compiled from source by the pinned upstream front end, and from Sierra to CASM by hc
 with both backends. tools/check_contract_class.lean then runs `Starknet.certify`, which must accept
 the class and refuse every changed one. It also replays finished runs of the testing host of
-cairo-lang-runner 2.22.0, so that the premises of the theorem are met at frames with gas.
+cairo-lang-runner 2.22.0, so that the premises of the theorem are met at frames with gas. Six calls in one
+memory meet the premises of `Certified.sound_in_chain` too, with a calling program of ours.
 
 With `--class` the tool prints what `hc-check finished-calls` says about each entry point of contract class
 artifacts instead. A refusal is then a result and not an error. `--scenario` also replays finished runs of a class, and says
@@ -207,6 +208,25 @@ def runs(args, artifact, job, work, plan, declared=()):
     return out, seen
 
 
+def chain_job(args, artifact, job, work, plan):
+    """Calls of a class in one run, by the program of bench/host/runner/src/chain.rs."""
+    names = sorted({n for n, _, _ in plan} - {"constructor"})
+    selectors = dict(zip(names, json.loads(call(args.runner, "selectors", *names)), strict=True))
+    table = {r[0]: r for r in job["external"]}
+    table["constructor"] = job["constructor"][0]
+    steps = [dict(entry=selectors.get(n, n), calldata=strings(d), gas=g) for n, d, g in plan]
+    spec = dict(tx={}, blocks=[], steps=[dict(address="77", caller="12", chain=steps)], watch=dict(addresses=["77"], keys=[]))
+    path = put(work / "chain.json", dict(classes=[], episodes=[spec]))
+    (seen,) = json.loads(call(args.runner, "run", artifact, path))[0]["steps"]
+    rows = []
+    for (name, data, gas), row, step in zip(plan, seen["chain"], steps, strict=True):
+        selector, function, offset = table[step["entry"]]
+        kind = "constructor" if name == "constructor" else "external"
+        rows.append(dict(row, kind=kind, selector=selector, function=function, offset=offset, caller="12", address="77",
+                         calldata=strings(data), gas=str(gas)))
+    return dict(job, chain=dict(seen, chain=rows)), rows
+
+
 def native():
     """The shared libraries of the specification and the checker, in load order."""
     out = [p for part in ("spec", "checker") for p in sorted((ROOT / part / ".lake/build/lib").glob("libHairyCairo*"))
@@ -346,6 +366,21 @@ def hashed(args, work):
               f"{row['poisoned']} changed record and price cells refused", flush=True)
     for key in ("pedersen", "poseidon", "bitwise", "prices", "lies"):
         require(any(row[key] for _, row in rows), f"no run tests {key}")
+    # Calls in one memory. All premises of Certified.sound_in_chain must hold for each of them. As above, the last
+    # use of each builtin reads its last cell, because the VM would cut the segment there.
+    plan = [("constructor", [1000, 0, owner], GAS), ("transfer", [other, 30, 0], GAS), ("digest", [3, 4], GAS),
+            ("transfer", [other, 5000, 0], GAS), ("balance_of", [other], GAS), ("mask", [12, 10], GAS)]
+    linked, ends = chain_job(args, artifact, job, work, plan)
+    require([r["ending"] for r in ends] == ["returned"] * 3 + ["panicked"] + ["returned"] * 2, "another ending in the chain")
+    require([ends[k]["data"] for k in (1, 4, 5)] == [["1"], ["30", "0"], ["8", "6", "14"]], "another result in the chain")
+    (_, row), = lean([("chain", linked)], work, "chain")
+    require(row["ok"], f"chain: {row.get('reason')}")
+    require(row["chain"] == len(plan) and row["moved"] >= 2, f"too few calls use range checks: {row}")
+    for key in ("pedersen", "poseidon", "bitwise", "calls"):
+        require(row[key], f"the chain has no {key}")
+    print(f"chain: {row['chain']} calls in one memory meet all premises of sound_in_chain, with {row['calls']} system calls, {row['pedersen']} "
+          f"Pedersen, {row['poseidon']} Poseidon and {row['bitwise']} bitwise records. Refused with one other word: {row['checks']} "
+          f"checks of the calling program, {row['records']} cells of records, {row['words']} range checks", flush=True)
 
 
 def main():

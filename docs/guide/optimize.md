@@ -273,6 +273,27 @@ With this option the old class has the claim `finished-calls`, and the new one o
 operation that the check of calls that end does not know yet, so one of the two entry points loses that claim. The rest of
 the report lists it.
 
+### Calls on constants
+
+The official compiler does not compute everything that it could. `SCALE * SCALE` with two `u256` constants, for example, is
+a product with an overflow check at run time, about 11,000 gas each time. One more command computes such calls. Run
+it **before** `hc optimize`:
+
+<!-- not run: it names a file of yours -->
+```sh
+hc-oracle class-inputs OLD.contract_class.json -o inputs
+hc-opt known-calls inputs/input.sierra.json -o known.sierra.json
+hc-oracle class-repack OLD.contract_class.json known.sierra.json --pass-gas --compute -o known.contract_class.json
+hc optimize known.contract_class.json --contract -o cheaper
+hc-oracle class-repack OLD.contract_class.json cheaper/program.sierra.json --pass-gas --compute -o NEW.contract_class.json
+hc certify NEW.contract_class.json --original OLD.contract_class.json --require optimized-to-original
+```
+
+The second command prints the calls that it replaced. If the list is empty, use `hc optimize` alone. **The last command is
+the check.** `hc verify` compares with `known.contract_class.json` and not with your original.
+
+Few contracts have such calls. [We found](../../bench/contracts/REPRICE.md#calls-on-constants) them in three of the 12 measured classes.
+
 ### What to expect
 
 On contracts that we did not use to tune the optimizer, the typical successful call saved **nothing or very little**.
@@ -345,11 +366,26 @@ These do **not** carry:
 invariant. It also has four true statements about the original that are false for the optimized one. **It is a small
 model that we wrote by hand, and not compiled CASM.**
 
+[A real token](../../checker/HairyCairoChecker/Improve/Erc20.lean) has one property of `transfer`, proved once and concluded
+for the CASM of the original and of the optimized class: only the balances of the caller and the recipient can be written, and if the
+call returns, the caller had the amount, and the new balance of each of them was written. To check it again, run
+
+```
+make test-property
+```
+
+Use this file as a pattern for your own entry point, if it has no loop. `tools/write_excerpt.lean` writes the statements of
+an entry point as a Lean literal, and `Paths.explore` lists its paths. The kernel checks your property on the literal.
+`Join.reads` compares the literal with your class. That check and the one of the two classes run as Lean code outside the kernel.
+
 **What you have to bring.** Four things are your part:
 
 * Your property must be about the meaning of the original that the theorem uses (`Join.original`): Sierra on contents and
-  not on memory cells. A proof about another model of Cairo, about raw Sierra or about the CASM of the original first needs
-  a link to it. If your proof needs arguments or replies of their declared types, make that a condition inside the property.
+  not on memory cells. A proof about another model of Cairo or about raw Sierra first needs a link to it. A proof about
+  **all accepted runs of the CASM of the original** is enough only if the original has such a run for each of its paths that shows
+  the same as an accepted run of the optimized CASM (`Optimized.Valid.from_casm`). That can fail if there are gas tests. It is proved for small programs without
+  gas tests and system calls ([`Improve/Realized.lean`](../../checker/HairyCairoChecker/Improve/Realized.lean)), and for no entry point of a
+  contract. So for a contract, prove the property about the Sierra. If your proof needs arguments or replies of their declared types, make that a condition inside the property.
 * Lean's kernel does not run the check of the two classes. `hc-check` does, and prints a receipt. In your Lean project
   the accepted pair (`Optimized.Valid`) is a premise.
 * All [assumptions of the comparison](../assumptions.md#original) stay.

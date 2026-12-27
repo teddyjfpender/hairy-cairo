@@ -4,6 +4,7 @@ import VMAgreement.Boundary
 import VMAgreement.Bridge
 import VMAgreement.CommittedCases
 import VMAgreement.Conditions
+import VMAgreement.Example
 import VMAgreement.Packed
 import VMAgreement.Published
 import VMAgreement.Runs
@@ -43,7 +44,15 @@ run_cmd do
     `VMAgreement.Rows.Cases.good_step, `VMAgreement.Rows.Cases.block_step, `VMAgreement.Rows.Cases.final_step,
     `VMAgreement.Rows.Cases.wrapped_row, `VMAgreement.Rows.Cases.wrapped_not_ext,
     `VMAgreement.Rows.Cases.mul_step, `VMAgreement.Rows.Cases.wrong_product,
-    `VMAgreement.Rows.Cases.block_committed, `VMAgreement.Rows.Cases.final_committed]
+    `VMAgreement.Rows.Cases.block_committed, `VMAgreement.Rows.Cases.final_committed,
+    `VMAgreement.dedicated_iff, `VMAgreement.step_exact, `VMAgreement.run_exact, `VMAgreement.realizable_iff,
+    `VMAgreement.replay, `VMAgreement.takes_hints, `VMAgreement.takes_registered, `VMAgreement.step_runs,
+    `VMAgreement.interpreter_runs, `VMAgreement.executes, `VMAgreement.VMRun.inherits,
+    `VMAgreement.Needed.clause_needed, `VMAgreement.Needed.positive_needed, `VMAgreement.Needed.small_needed,
+    `VMAgreement.Needed.valid_needed, `VMAgreement.Needed.back_needed, `VMAgreement.Needed.caller_needed,
+    `VMAgreement.Example.rule_needed, `VMAgreement.Example.apart_needed, `VMAgreement.Example.addition,
+    `VMAgreement.Example.addition_executes, `HairyCairoSpec.Casm.Segmented.Realizable.above,
+    `HairyCairoSpec.Casm.Segmented.Realizes.flat_run]
   for name in cited do
     unless env.find? name matches some (.thmInfo _) do throwError "missing theorem {name}"
   logInfo m!"axiom audit: {theorems} theorems, standard axioms only"

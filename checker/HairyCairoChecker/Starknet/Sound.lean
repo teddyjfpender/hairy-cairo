@@ -243,7 +243,7 @@ theorem Door.run {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b
         exact hw
   cases shown.symm.trans shows
   obtain rfl := alike.eq conforms
-  exact ⟨outcome_settled total .., rfl, f, index, ⟨m, _⟩, s.pointers, _, _, total, field, tabled,
+  exact ⟨outcome_settled total .., rfl, f, index, ⟨m, _⟩, s.pointers, _, _, sizes, total, field, tabled,
     calldata_read data input, fixed.project (both_covers (F := F) (K := .pedersen)).1, read, rfl⟩
 
 /-! ## The class -/

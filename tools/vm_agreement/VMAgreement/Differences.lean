@@ -305,7 +305,7 @@ def deduced : Option (CairoVM.Registers × Option Value) := do
 theorem no_extensions {s t : MachineState Store} {i : CairoVM.DecodedInstruction}
     (fetched : Base.fetch s.memory s.regs = .ok i) (extended : i.opcodeExtension ≠ .stone) :
     ¬ Dispatch.Transition .base s t := by
-  rintro ⟨j, ok, supported, -⟩
+  rintro ⟨-, j, ok, supported, -⟩
   cases fetched.symm.trans ok
   exact extended ((CairoVM.ExecutionProfile.base_supports_iff _).mp supported)
 

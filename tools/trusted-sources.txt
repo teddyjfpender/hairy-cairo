@@ -109,7 +109,10 @@ spec/HairyCairoSpec/Cairo Sound Halts Gas Cells LoopExamples
 # Air/Bridge relates it to Casm/Step for one step, Air/Run and Air/Code for whole runs of checked code.
 # Air/Controls is test data.
 spec/HairyCairoSpec/Air Bridge Code Controls Run Step
-spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
+# Casm/Segmented and Casm/SegmentedRun say what a machine with segments and typed cells asks beyond Casm/Step.
+# The optional make test-vm-agreement proves that this is exactly a step of cairo-vm-lean
+# (docs/spec/23-machine-models.md, 23.5). No claim or gate reads them.
+spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Segmented SegmentedRun Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
 # EndToEnd/Statement is the top-level claim. EndToEnd/Observation holds its outcomes and host
@@ -121,8 +124,10 @@ spec/HairyCairoSpec/Cost Model
 # contracts is about that host, and no release gate reads one.
 # EndToEnd/Field states the claim over runs of Air/Step instead of Casm/Step. Its reading depends on
 # Air/Step as a model of the deployed AIR, which is not proved. No release gate reads it.
+# EndToEnd/Typed derives the conditions of Casm/Segmented for every accepted run of code that its check `sorted`
+# accepts. No claim or gate reads it.
 # EndToEnd/Controls, DirectControls and LinkControls are test data.
-spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabled Field Forward Link LinkControls Observation Open Statement
+spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabled Field Forward Link LinkControls Observation Open Statement Typed
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
 # gas+credit+wallet+sum(price*token_wallet)<2^64 is a premise about the run
@@ -170,7 +175,9 @@ spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic C
 # Improve/Carry says which properties of the old program an improvement keeps. To review: Rising, GasBlind and Lacked.
 # Improve/CarryControls has an example contract, and properties that do not carry.
 # Improve/Reach says that a run stays in a closed set of statements, for the system calls that it can make.
-spec/HairyCairoSpec/Improve Alike Carry CarryControls Cells Controls Equations Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Reach Region Relation Reserve Rules Shapes Types Values
+# Improve/Sure says when two runs of the same statements end alike, whoever proves them. To review: Grip.Rel and Kind.Fits.
+# Improve/RealizedControls has a property that all runs of a program have, and its improvement does not.
+spec/HairyCairoSpec/Improve Alike Carry CarryControls Cells Controls Equations Facts Graph GraphSound Laws Lead Line Lockstep Names Operations Reach RealizedControls Region Relation Reserve Rules Shapes Sure Types Values
 # Same/Functions gives the value-level meaning of Sierra for hc same, and Same/Graph is its checker. The
 # rest is proof, and Controls is test data.
 spec/HairyCairoSpec/Same Controls Expressions Functions Funded Graph GraphSound
@@ -204,7 +211,15 @@ spec/HairyCairoSpec/Source/Core Program Int IntProgram IntReader
 # in CutPoint, which say what the beginning of a run is. The claim of docs/spec/24-source-to-sierra.md
 # mentions no other definition. The rest are proof tools.
 spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Reply Search Shape Symbolic Term WideOperation
-spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model Qualify
+# Contract says what an entry point of a Starknet contract means, from the bytes of a Cairo file. To review: every
+# definition in Action except run and Host (Kind, Arg, Act, Final, Shows and what they use), all of Surface and
+# Elaborate, readContract in Reader and Runs in Entry. Elaborate writes again what the Starknet plugin of the compiler
+# generates, and that it does so correctly is tested, not proved. The parser is NOT trusted.
+spec/HairyCairoSpec/Contract Action Elaborate Entry Parser Reader Surface
+# OsChain states the conditions O1-O6 on the Starknet OS for shared builtin segments (OsChain, OsSegmentChain and
+# the data types OsCall, OsRange and OsSegment, to be reviewed) and proves the rule of each call from
+# them. They are hypotheses, NOT proved for the deployed OS. See docs/spec/02-trust-base.md.
+spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model OsChain Qualify
 spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 # Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
 # (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
@@ -266,7 +281,13 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # To review: Optimized.Valid, and toJson, whose list of open types no theorem covers.
 # Improve/Carry gives properties of the original to every run of the optimized CASM. To review: Join.original in
 # Improve/JoinTyped, and Covers. No receipt names these theorems.
-checker/HairyCairoChecker/Improve Account Build Carry Cover Infer Join JoinCases JoinRun JoinTyped Optimized Read Run Verdict
+# Improve/Paths lists the paths of an entry point of a literal copy of rows (Excerpt), and PathsSound proves that
+# no run is outside the list. To review: Path.Is and OnCalldata. Improve/Excerpt reads such a copy and is not trusted:
+# Join.reads compares the copy with the files.
+# Improve/Erc20 proves a property of `transfer` of a real token. To review: Transferred and Transfer. Improve/Erc20Code is the copy.
+# Improve/Realized carries a property of all accepted runs of the CASM of the original. To review: Tells, Join.Realized and Repeats.
+# Improve/Repeat runs the checks of Repeats on files. Its Grips.propose is not trusted.
+checker/HairyCairoChecker/Improve Account Build Carry Cover Erc20 Erc20Code Excerpt Infer Join JoinCases JoinRun JoinTyped Optimized Paths PathsSound Read Realized Repeat Run Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
 # premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
 # graphs and are not trusted. Same/Report writes the answer.
@@ -300,6 +321,8 @@ checker/HairyCairoChecker/SierraCasm MeteredPath MeteredStorage MeteredGetter Me
 #     range-check segment base and Q is tied to the public stop_ptr, or (b) a
 #     contract entry point with a mid-segment P, when the OS meets the
 #     conditions O1-O6 of docs/spec/02-trust-base.md (PENDING HUMAN REVIEW).
+#     Trust.OsChain states them and Starknet.rcAir_of_chain proves RcAir from
+#     them. They are not proved for the deployed OS.
 #     Any other instantiation is not covered by the AIR and not by this
 #     assumption.
 #  2. Run length N < 2^64 steps (check_rc hN). Justification: the proved trace
@@ -315,7 +338,8 @@ checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees
 # EndToEnd/Addition states the end-to-end claim for compiled addition. It is conditional on
 # RangeRule (air.range_check). Addition.endToEnd is about runs of Casm.Step, and Addition.fieldCorrect
 # about runs of Air.Step (docs/spec/19-end-to-end.md, 19.7). FieldControls is test data.
-checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt FieldControls
+# AdditionTyped applies EndToEnd/Typed to the certified addition.
+checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun AdditionTyped Receipt FieldControls
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qualify QualifyTests
 # SourceSierra checks Sierra against the bytes of a Cairo file. To review: every definition in Claim
 # (Call, declOf, userArgs, shown, source, Link, panics, panicForm, panicResult, valueSize, results, selector,
@@ -324,6 +348,9 @@ checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qua
 # The other definitions are the checker and its proof, appendsPlaced too. Gaps only reports. The table of functions is
 # part of the claim, and debug names only propose it. Nothing here is assumed.
 checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Gaps Purse Recorded Report Rule Solve Stops Table Whole WholeMetered WideRule Widen
+# Contract compares entry points in Cairo with a compiled class. To review: Follows in Claim, with Enters of
+# Starknet/Report. The rest is a search and its proof, and the report. Nothing here is assumed beyond the premises of Starknet.
+checker/HairyCairoChecker/Contract Claim Report Source Walk WalkSound
 # Exact transfer receipt. Review Exact in Claim, argument and cell readers in
 # Interface, the recorded append relation from Recorded and the report in Report.
 # Declarations checks references on the actual IDs without renumbering.
@@ -361,8 +388,10 @@ checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks Addr
 # hash of its name. See docs/spec/26-starknet-host.md, section 26.8. The receipt of
 # hc-check finished-calls reads Certified.within through Report (definitions Sound, Enters, Covers and the names in
 # premises, to be reviewed). No release gate reads it, so the opt-in policies keep their defaults. ClassControls is
-# test data.
-checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Report Sound Tail Thread Typing Witness
+# test data. OsCalls derives the builtin rules of the platform from Trust.OsChain and Trust.OsSegmentChain (definitions
+# rangePorts, kindPorts, callOf and Is, to be reviewed). OsControls is test data. OsWitness
+# computes the premises of Certified.sound_in_chain for finished runs in tests. No receipt reads any of the three.
+checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given OsCalls OsControls OsWitness Report Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

@@ -10,6 +10,7 @@ deployments, gas and rollback, as in the testing host of `cairo-lang-runner` 2.2
 runner on all recorded and generated runs of section 26.5, apart from one pinned difference. A checker relates compiled contract classes to it (section 26.8). It
 accepts `transfer` and 15 more of the 19 entry points of an OpenZeppelin ERC20 class, and refuses the other
 three for a stated reason (section 26.9). The claim starts at Sierra and says nothing about Cairo source.
+[Section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts) connects some entry points with their source.
 `hc-check finished-calls` gives a receipt for this theorem, which `hc certify` reports. No release count uses it.
 It is not the claim `contract-class`, which needs a [prover for whole classes](metered-calls.md) and which no class has yet.
 The host models the test host, not a sequencer.
@@ -193,6 +194,9 @@ Nothing in the proof is about one contract. The code is in
 | `Class`, `Sound` | Contract classes, the platform that runs them, and the theorem. `signed` checks the declared types of an entry point: the builtins in the order of the operating system, gas, System, a span, and the panic result of the corelib. `Certified.soundOnly` is the form for `linked_sound`, and `Certified.soundWithin` that for a class of which only some entry points are certified. |
 | `Check` | The decision, with a printed reason for each refusal. |
 | `Report` | `survey`: the answer about each entry point, first for all together and then one by one. An accepted one comes with a proof of `Covers`: for every frame that enters there, `Sound` holds in the class with all its entry points (`Certified.within`). |
+| `OsCalls` | `rules_of_chain`: for each call of a chain that meets O1 to O6, the rules of the platform follow from the chain, field addresses, the bound on the trace and the price table. `Certified.sound_in_chain` is `Certified.sound` with these premises. It asks for the chain of a segment only if the called function has that builtin. |
+| `OsControls` | For each condition a memory in which only this one fails and a call has a bad segment, and one chain of two calls that meets all of them. No code runs in these memories. |
+| `OsWitness` | `InChain`: all premises of `Certified.sound_in_chain` for one call. `chain` and `inChain` compute them for the calls of one finished run, and take the rules for builtins from the chain and not from the call. |
 | `Witness` | `answered`: a finished run, checked against every rule of the platform. It gives the Sierra execution. `claimed` adds the claim about the real class with all its entry points, with the run as evidence. |
 
 ### What it relies on
@@ -202,8 +206,9 @@ states these facts about an accepted run:
 
 - An address is a field element (`FieldMemory`).
 - The range-check segment is good (`RcAir`, the contract `air.range_check`). For contract entries this
-  also needs the operating system to chain the pointers. That argument is informal and awaits human
-  review ([chapter 2](02-trust-base.md)).
+  also needs the operating system to chain the pointers. `rcAir_of_chain` proves it from the six
+  conditions O1 to O6 ([chapter 2](02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer)). The
+  conditions are not proved for the deployed operating system and await human review.
 - Each builtin segment that the entry point receives computes its function between the pointer that went
   in and the one that came out (`BuiltinAir`: the contracts `air.pedersen`, `air.poseidon`, `air.bitwise`,
   `air.ec_op` and `air.range_check96`). `F` names the hash and curve functions. That `F.pedersen` is the
@@ -215,8 +220,8 @@ states these facts about an accepted run:
 - `fp + n * 2^16 < 2^64` for a run of `n` steps.
 - Code, frame, arguments and calldata are public cells.
 
-The informal argument for chained pointers is needed for the other segments as well as for range checks.
-These are premises of a theorem and no axioms. The named contracts stay off in the release gate.
+The other segments need the operating system in the same way, with conditions of their own
+(`Trust.OsSegmentChain`). These are premises of a theorem and no axioms. The named contracts stay off in the release gate.
 
 ### What it does not say
 
@@ -264,6 +269,11 @@ operations and builtin prices. The test
   changed cell of a builtin record and every changed price must be refused;
 - replaces a hash by another value everywhere in memory. The code runs to its end, and the rule for the
   segment must be what refuses the run;
+- runs six calls of the second contract one after another in one memory, among them the constructor and a panic. A small
+  calling program ([`chain.rs`](../../bench/host/runner/src/chain.rs)) hands the builtin pointers on and checks them as the
+  conditions O1 to O6 ask. It is **not** the Starknet operating system. All premises of `Certified.sound_in_chain` must
+  hold for each call. Then every cell with a check of the calling program and every cell of a builtin record
+  is changed, and every range check of the calls becomes `2^128`. The conditions must refuse each change;
 - changes selectors, storage addresses, operands and immediates of the code. Every change must be refused.
   `--every-word` changes every word of the code;
 - changes the entry points, the Sierra program and the cost table. Each must be refused for its own reason.

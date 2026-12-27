@@ -1,6 +1,7 @@
 # Release notes
 
-**Draft for v0.2.0. A person has to review it before it is published.** Text in angle brackets is still open.
+These are the notes of v0.2.0, published on 26 December 2026. The text for the next version replaces them. A person has to
+review it before it is published.
 
 ---
 
@@ -26,8 +27,8 @@ For macOS on Apple silicon. You need no Rust, Haskell or Lean:
 [The download page](guide/download.md) has the details and says how to remove it. Then
 [certify your first program](guide/first-program.md).
 
-- Commit: \<commit\>
-- SHA-256 of `hairy-cairo-macos-arm64.tar.gz`: \<digest\>
+- Commit: 9e254d314c840b666c0b8250402b684308e3eb54
+- SHA-256 of `hairy-cairo-macos-arm64.tar.gz`: a646bb6158d4405321e7bca4af66746660b361ed8e7ce677b1d24f54a8ea05e7
 
 ### What you can do with it
 

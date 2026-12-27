@@ -81,3 +81,4 @@ except to mark them superseded. What older ADRs say about Cairo 2.19.6 is histor
 | [0074](0074-checked-class-claims.md) | Require a proof of the selected metered call | Proposed |
 | [0075](0075-empty-deployments.md) | Exercise undeployed contracts with the pinned testing host | Proposed |
 | [0076](0076-metered-results.md) | Check exact Sierra outcomes of the metered empty-return wrapper | Proposed |
+| [0077](0077-known-calls.md) | Compute calls on constants, and check them by running the call | Accepted for experimental use |

@@ -11,6 +11,7 @@ Lean core only; the checker (`checker/`) depends on it and on nothing else in th
 -/
 import HairyCairoSpec.Sierra.Program
 import HairyCairoSpec.Trust.Contracts
+import HairyCairoSpec.Trust.OsChain
 import HairyCairoSpec.Trust.Host
 import HairyCairoSpec.Trust.Model
 import HairyCairoSpec.Trust.Qualify
@@ -226,6 +227,7 @@ import HairyCairoSpec.EndToEnd.Closed
 import HairyCairoSpec.EndToEnd.Forward
 import HairyCairoSpec.EndToEnd.Enabled
 import HairyCairoSpec.EndToEnd.Direct
+import HairyCairoSpec.EndToEnd.Typed
 import HairyCairoSpec.EndToEnd.Controls
 import HairyCairoSpec.EndToEnd.DirectControls
 import HairyCairoSpec.EndToEnd.Link
@@ -248,7 +250,9 @@ import HairyCairoSpec.Improve.GraphSound
 import HairyCairoSpec.Improve.Laws
 import HairyCairoSpec.Improve.Types
 import HairyCairoSpec.Improve.Reach
+import HairyCairoSpec.Improve.RealizedControls
 import HairyCairoSpec.Improve.Rules
+import HairyCairoSpec.Improve.Sure
 import HairyCairoSpec.Starknet.Host
 import HairyCairoSpec.Starknet.Laws
 import HairyCairoSpec.Starknet.Exec
@@ -257,3 +261,6 @@ import HairyCairoSpec.Starknet.Reader
 import HairyCairoSpec.Starknet.Link
 import HairyCairoSpec.Starknet.Controls
 import HairyCairoSpec.Starknet.LinkControls
+import HairyCairoSpec.Contract.Action
+import HairyCairoSpec.Contract.Reader
+import HairyCairoSpec.Contract.Entry

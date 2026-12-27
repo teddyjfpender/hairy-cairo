@@ -160,28 +160,34 @@ def call (gas : Nat) (host : EndToEnd.Env Request Reply := host) : {i // (fun _ 
   ⟨⟨0, [.token, .token], gas, host⟩, trivial⟩
 
 /-- An operation that leaves the prover no choice and pays nothing back. -/
-private def Plain : Act Val → Prop
+def Plain : Act Val → Prop
   | .pure accept honest _ => ∀ vs b outs, accept vs b outs → honest vs = some (b, outs)
   | .earn .. => False
   | _ => True
 
-private theorem plain {lib : Nat} {act : Act Val} (h : meaning lib = some act) : Plain act := by
+/-- Every operation of a program is so. -/
+def Forced (M : Model Val) : Prop := ∀ lib act, M lib = some act → Plain act
+
+/-- No operation of the contract leaves the prover a choice. -/
+private theorem plain : Forced meaning := by
+  intro lib act h
   match lib with
   | 0 | 1 => cases h; trivial
   | 2 | 3 | 4 | 5 => cases h; exact fun _ _ _ r => r
   | _ + 6 => cases h
 
-/-- No operation of the contract leaves the prover a choice. -/
-private theorem forced {w : Bool} {h : EndToEnd.Env Request Reply} {price : Nat → Nat} {p : Listing} {s t : State Val}
-    {e : List Mark} (step : Step meaning ⟨w, false⟩ h price p s e t) : Step meaning ⟨true, false⟩ h price p s e t := by
+variable {M : Model Val}
+
+private theorem forced (plain : Forced M) {w : Bool} {h : EndToEnd.Env Request Reply} {price : Nat → Nat} {p : Listing}
+    {s t : State Val} {e : List Mark} (step : Step M ⟨w, false⟩ h price p s e t) : Step M ⟨true, false⟩ h price p s e t := by
   cases step with
   | @op _ lib _ _ _ _ _ _ _ _ _ _ row act get does br len =>
     refine .op row act get ?_ br len
     cases does with
     | pure r => cases w with
-      | false => exact .pure (plain act _ _ _ r)
+      | false => exact .pure (plain _ _ act _ _ _ r)
       | true => exact .pure r
-    | earn => exact (plain act).elim
+    | earn => exact (plain _ _ act).elim
     | paid r => exact .paid (r.imp nofun id)
     | short r => exact .short (r.imp nofun id)
     | refund => exact .refund
@@ -190,17 +196,19 @@ private theorem forced {w : Bool} {h : EndToEnd.Env Request Reply} {price : Nat 
   | ret a b c d => exact .ret a b c d
   | skip a => exact .skip a
 
-private theorem forced_all {w : Bool} {h : EndToEnd.Env Request Reply} {price : Nat → Nat} {p : Listing} {n : Nat}
-    {s t : State Val} {es : List Mark} (run : (values meaning decode ⟨w, false⟩ h price p).Steps n s es t) :
-    (values meaning decode ⟨true, false⟩ h price p).Steps n s es t := by
+private theorem forced_all (plain : Forced M) {w : Bool} {h : EndToEnd.Env Request Reply} {price : Nat → Nat} {p : Listing}
+    {decode : List Val → Ending} {n : Nat} {s t : State Val} {es : List Mark}
+    (run : (values M decode ⟨w, false⟩ h price p).Steps n s es t) :
+    (values M decode ⟨true, false⟩ h price p).Steps n s es t := by
   induction run with
   | refl => exact .refl _
-  | cons a _ ih => exact .cons (forced a) ih
+  | cons a _ ih => exact .cons (forced plain a) ih
 
-private theorem only_run {price : Nat → Nat} {p : Listing} (one : p.funcs = #[(0, [0, 1])]) {gas : Nat} {x : Seen}
-    {y : Shown} {host : EndToEnd.Env Request Reply}
-    (shown : (level meaning decode (fun _ => True) price).runs p (call gas host) x)
-    (runs : Simulation.runNext (next meaning decode host price p) 9
+/-- What the interpreter shows for a program of such operations is what every run shows. -/
+theorem only_run (plain : Forced M) {decode : List Val → Ending} {price : Nat → Nat} {p : Listing}
+    (one : p.funcs = #[(0, [0, 1])]) {gas : Nat} {x : Seen} {y : Shown} {host : EndToEnd.Env Request Reply}
+    (shown : (level M decode (fun _ => True) price).runs p (call gas host) x)
+    (runs : Simulation.runNext (next M decode host price p) 9
       ⟨0, .ofList [0, 1] [.token, .token], [], ⟨gas, []⟩⟩ = some y) :
     (∃ rest, y.1 = x.1 ++ rest) ∧ ∀ o, x.2 = some o → (x.1, o) = y := by
   obtain ⟨w, s, ⟨f, named, -, rfl⟩, n, t, run, fin⟩ := shown
@@ -208,8 +216,8 @@ private theorem only_run {price : Nat → Nat} {p : Listing} (one : p.funcs = #[
   cases named
   obtain ⟨k, there⟩ := Simulation.runNext_sound runs
   rw [next_iff] at there
-  have det := honest_determinate meaning decode (host := host) (price := price) (p := p)
-  have run := forced_all run
+  have det := honest_determinate M decode (host := host) (price := price) (p := p)
+  have run := forced_all plain run
   refine ⟨?_, fun o eq => det.unique (n := n) (b := (x.1, o)) ⟨t, run, fin o eq⟩ there⟩
   obtain ⟨m, b, u, more, last⟩ := det.completes_after there run
   exact ⟨b.1, congrArg (·.1) (det.unique (c := (x.1 ++ b.1, b.2)) there ⟨u, run.trans more, last⟩)⟩
@@ -251,13 +259,13 @@ private theorem after_runs (gas : Nat) :
 
 /-- **The old program shows exactly this**, for every budget. -/
 theorem old_shows {gas : Nat} {x : Shown} : old.real.possible before (call gas) x ↔ x = expected 100 gas := by
-  refine ⟨fun h => (only_run rfl ((Level.finished _).mp h) (before_runs gas)).2 _ rfl, ?_⟩
+  refine ⟨fun h => (only_run plain rfl ((Level.finished _).mp h) (before_runs gas)).2 _ rfl, ?_⟩
   rintro rfl
   exact old.real.honest_possible (run_sound meaning decode _ ⟨_, rfl, rfl, rfl⟩ (before_runs gas))
 
 /-- **And the new one this.** So neither side of a theorem below is empty. -/
 theorem new_shows {gas : Nat} {x : Shown} : new.real.possible after (call gas) x ↔ x = expected 70 gas := by
-  refine ⟨fun h => (only_run rfl ((Level.finished _).mp h) (after_runs gas)).2 _ rfl, ?_⟩
+  refine ⟨fun h => (only_run plain rfl ((Level.finished _).mp h) (after_runs gas)).2 _ rfl, ?_⟩
   rintro rfl
   exact new.real.honest_possible (run_sound meaning decode _ ⟨_, rfl, rfl, rfl⟩ (after_runs gas))
 
@@ -288,7 +296,7 @@ theorem carried_cost (gas : Nat) {y : Shown} (run : new.real.possible after (cal
 theorem carried_cost_funded {gas : Nat} (enough : 120 ≤ gas) {y : Shown} (run : new.real.possible after (call gas) y) :
     Cheap gas (observed y) := by
   refine (improvement starved).carry_funded lossless (cheap_rising gas) (fun x path m mem => ?_) (old_cheap gas) run
-  obtain ⟨rest, all⟩ := (only_run rfl path (before_runs gas)).1
+  obtain ⟨rest, all⟩ := (only_run plain rfl path (before_runs gas)).1
   have mem : m ∈ (expected 100 gas).1 := all ▸ List.mem_append_left _ mem
   have a : ¬ gas < 100 := by omega
   have b : ¬ gas - 100 < 20 := by omega
@@ -412,7 +420,7 @@ theorem other_answers : GasBlind NoFailure ∧
     ∃ y, new.real.possible after (call 1000 moody) y ∧ ¬ NoFailure (observed y) := by
   refine ⟨gasBlind_exchanges fun _ _ answer => answer = .done [], fun x h => ?_,
     ⟨([], ⟨.panicked [2], 1000⟩), by decide +kernel, nofun⟩, ?_⟩
-  · have ran := (only_run rfl ((Level.finished _).mp h)
+  · have ran := (only_run plain rfl ((Level.finished _).mp h)
       (y := ([.ask ⟨1, 900, [[0], [9], [1]]⟩ ⟨900, .done []⟩], ⟨.returned [], 900⟩)) (by decide +kernel)).2 _ rfl
     rcases x with ⟨t, o⟩
     cases ran

@@ -78,7 +78,7 @@ variable {bits : Nat} {bytes : ByteArray} {version : Upstream}
   {p : V1.Sierra} {c : V1.Casm} {cert : Cert}
 
 -- The layout check of the receipt, read as facts about the bytecode and its annotation.
-private theorem shape (v : AddTranslation.Verified version bits bytes p c cert) :
+theorem shape (v : AddTranslation.Verified version bits bytes p c cert) :
     c.bytecode.toList = CompiledAdd.words (2 ^ bits) (decide (bits = 128)) ∧
       (bounds (decide (bits = 128))).size = c.bytecode.size ∧
       pcOfCert cert p.stmts.size = c.bytecode.size ∧

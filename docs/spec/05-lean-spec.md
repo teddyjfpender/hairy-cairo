@@ -223,7 +223,8 @@ is unchanged. [Chapter 23](23-machine-models.md) compares the two models in one 
 lists every known difference with a witness. It proves that every step of the dispatcher of `cairo-vm-lean`, and
 every successful `Dispatch.runProgram` **in execution mode**, is one of `Casm.Step` on every flat memory that covers
 the final store, with one exception: after a `ret`, `fp` can differ. In such a run this is only possible at the last
-step. Canonical proof mode is not covered by the theorem about the runner. The converse is false.
+step. Canonical proof mode is not covered by the theorem about the runner. The converse
+is false in general. Chapter 23 proves the exact conditions under which it holds, for steps and for whole runs.
 
 ## 5.7 Verifying additional Sierra programs
 

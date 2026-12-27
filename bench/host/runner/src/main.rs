@@ -22,6 +22,7 @@ use starknet_types_core::hash::{Pedersen, StarkHash};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+mod chain;
 mod observe;
 
 /// The charge that Starknet adds to every entry point.
@@ -107,6 +108,25 @@ impl Class {
         self.program.funcs.iter().find(|f| f.id == *id).context("missing function")
     }
 
+    /// The function of `constructor` or of a selector.
+    fn entry(&self, name: &Value) -> Result<&FunctionId> {
+        match name.as_str() {
+            Some("constructor") => self.constructor.as_ref().context("no constructor"),
+            _ => self.entries.get(&felt(name)?).context("unknown entry"),
+        }
+    }
+
+    /// Every entry point pays the charge of Starknet first.
+    fn config(&self) -> MetadataComputationConfig {
+        let mut config = MetadataComputationConfig::default();
+        for f in self.entries.values().chain(&self.constructor) {
+            config
+                .function_set_costs
+                .insert(f.clone(), [(CostTokenType::Const, ENTRY_COST)].into_iter().collect());
+        }
+        config
+    }
+
     /// Several class hashes may stand for this class, each with some of its entry points.
     fn runner(&self, classes: &[Value]) -> Result<SierraCasmRunner> {
         let mut infos = OrderedHashMap::default();
@@ -124,13 +144,7 @@ impl Class {
                 ContractInfo { constructor, externals, l1_handlers: OrderedHashMap::default() };
             ensure!(infos.insert(felt(&c["hash"])?, info).is_none(), "repeated class hash");
         }
-        let mut config = MetadataComputationConfig::default();
-        for f in self.entries.values().chain(&self.constructor) {
-            config
-                .function_set_costs
-                .insert(f.clone(), [(CostTokenType::Const, ENTRY_COST)].into_iter().collect());
-        }
-        Ok(SierraCasmRunner::new(self.program.clone(), Some(config), infos, None)?)
+        Ok(SierraCasmRunner::new(self.program.clone(), Some(self.config()), infos, None)?)
     }
 }
 
@@ -149,11 +163,13 @@ fn episode(class: &Class, runner: &SierraCasmRunner, spec: &Value) -> Result<Val
             seen.push(json!({ "calls": observe::direct(runner, &mut state, calls)? }));
             continue;
         }
-        let id = match step["entry"].as_str() {
-            Some("constructor") => class.constructor.as_ref().context("no constructor")?,
-            _ => class.entries.get(&felt(&step["entry"])?).context("unknown entry")?,
-        };
-        let f = class.function(id)?;
+        if step.get("chain").is_some() {
+            let (row, next) = chain::run(class, runner, state, list(step, "chain")?)?;
+            state = next;
+            seen.push(row);
+            continue;
+        }
+        let f = class.function(class.entry(&step["entry"])?)?;
         let args =
             vec![Arg::Array(felts(&step["calldata"])?.into_iter().map(Arg::Value).collect())];
         let (mut row, next, mut memory) =

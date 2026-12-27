@@ -1,4 +1,4 @@
-import HairyCairoChecker.Starknet.Witness
+import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Gas.Solve
 import Lean.Data.Json
 
@@ -9,9 +9,14 @@ A job names the files of a class. `hc-check contract-class` gives the answers en
 a job also has a finished run of one entry point. Then
 `answered` must accept the memory and show the recorded calls and result. After that cells are changed
 in turn. A run with another system call record must be refused or show other calls. A run with another
-builtin record or price must be refused. -/
+builtin record or price must be refused.
+
+With `chain` a job has several calls of one class in one run. `chain` must accept the memory for all conditions on
+the operating system, and `inChain` gives all premises of `Certified.sound_in_chain` for each call. The program that
+makes the calls is `bench/host/runner/src/chain.rs`. It is not the operating system of Starknet. -/
 
 open HairyCairoSpec HairyCairoSpec.EndToEnd HairyCairoSpec.Starknet
+open HairyCairoSpec.Trust (Ports OsCall OsRange OsSegment)
 open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.V1.Starknet
 open Lean (Json)
 
@@ -213,8 +218,102 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
     ("poisoned", poisoned), ("prices", priced.length), ("lies", lied), ("pedersen", count .pedersen),
     ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
 
+/-- One call of a chain, before any check. -/
+private structure Made where
+  frame : Frame cap
+  seat : Seat
+  visit : Visit
+  outcome : Outcome
+
+private def made (f : Files) (A : Target.Artifact) (cells : Array Felt) (base : Nat) (j : Json) : Except String Made := do
+  let i ← frame j
+  let some fn := f.sierra.funcs[← key Json.getNat? j "function"]? | throw "no such function"
+  let fp ← key Json.getNat? j "fp"
+  let at_ := fun (d : Nat) => cells.getD (fp - d) 0
+  let n := fn.params.length - 3
+  let s : Seat := ⟨⟨base, fp, (at_ 1).val, (at_ 2).val⟩, ⟨(List.range n).map fun b => at_ (6 + n - b), at_ 5, (at_ 4).val⟩⟩
+  let start := s.layout.start (← key Json.getNat? j "offset")
+  need ((home f.sierra A (← key Json.getNat? j "offset")).any (· == fn)) "another function at this offset"
+  let some ⟨(_, z), _⟩ := arrive (solid cells) s.layout.fin 100000 start | throw "the call does not return"
+  let data ← key (list felt) j "data"
+  let ending := if (← j.getObjValAs? String "ending") == "returned" then .returned data else .panicked data
+  return ⟨{ i with selector := ← key felt j "selector" }, s, ⟨fn, start, z⟩, ⟨ending, ← key nat j "left"⟩⟩
+
+/-- The pointers before and after each call, and the last one. A call without the builtin moves nothing. -/
+private def pointers (m : Casm.Memory) (calls : List OsCall) (port : OsCall → Option Ports) : Except String (List Felt × List Felt) := do
+  let ends ← calls.mapM fun c => match port c with
+    | none => pure none
+    | some q => match q.given.read m c.start, q.back.read m c.stop with
+      | some P, some Q => pure (some (P, Q))
+      | _, _ => throw "no pointer"
+  let first := (ends.findSome? id).elim 0 (·.1)
+  let after := (ends.foldl (fun (now, out) e => let q := e.elim now (·.2); (q, out ++ [q])) (first, [])).2
+  -- Only the first pointer and the returned ones: the conditions compare them with what each call got.
+  return (first :: after, after)
+
+private def chained (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
+  let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
+  let ⟨h⟩ ← certifyEntries whole external constructor
+  let raw := (← key (list fun c => if c.isNull then pure 0 else felt c) j "memory").toArray
+  let F ← key hashes j "hashes"
+  let base ← key Json.getNat? j "base"
+  let own ← key Json.getNat? j "own"
+  let some code := (← key (list pure) j "chain") |> fun l => if l.length < 2 then none else some l | throw "no chain"
+  let made ← code.mapM (made f A raw base)
+  -- The testing host gives selector 0 to every frame. The code never reads it.
+  let mut (cells, seen) := (raw, ([] : Trace Request Reply))
+  for c in made do
+    let system := c.seat.pointers.system
+    let back := ((HairyCairoSpec.Refine.stackRef (Target.widths f.sierra c.visit.entry).sum).eval (solid raw) c.visit.stop).getD []
+    let some z := systemOf back | throw "no System pointer"
+    let own := (records (solid raw) z (z - system).val system).1
+    seen := seen ++ own
+    cells := withSelector cells system own.length c.frame.selector
+  need (seen == (← key (list call) j "calls")) "other system calls"
+  let l := made.map (·.visit)
+  let n := l.length
+  let calls := (List.range n).map (visits f.sierra l)
+  let (before, after) ← pointers (solid cells) calls (·.range)
+  let split := before.headD 0
+  let start := split - Felt.ofNat' own
+  -- `SEGMENTS` in chain.rs.
+  let order : List (Option Trust.Kind) := [some .pedersen, none, some .bitwise, some .ecOp, some .poseidon, some .rc96]
+  let cell := fun (K : Option Trust.Kind) (i : Nat) => start.val + 1 + order.length * i + order.idxOf K
+  let last := before.getLastD 0
+  let r : OsRange := ⟨start, last, start, last, split, OsControls.nth before, OsControls.nth after, cell none⟩
+  let rows ← Trust.Kind.all.mapM fun K => do
+    let (before, after) ← pointers (solid cells) calls (·.segment K)
+    let (first, last) := (before.headD 0, before.getLastD 0)
+    return (K, (⟨first, last, first, last, OsControls.nth before, OsControls.nth after, cell (some K), fun _ => 0⟩ : OsSegment))
+  let seg := fun K => (rows.lookup K).getD ⟨0, 0, 0, 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0⟩
+  let ⟨ok⟩ ← chain F f.sierra cells l r seg
+  let mut events : Trace Request Reply := []
+  for (c, k) in made.zipIdx do
+    let ⟨x, premises⟩ ← inChain F f.sierra _ cells l r seg ok k c.frame c.seat 100000
+    -- The class theorem for this call.
+    have _ := premises.sound h
+    need (x.2.1 == c.outcome) s!"call {k}: another result {repr x.2.1}"
+    events := events ++ x.1
+  need (events.map (·.request) == seen.map (·.request)) "other system calls under the real selectors"
+  -- One wrong cell at a time. The conditions must fail, whatever the runs are.
+  let go := fun (a : Nat) (w : Felt) => match chain F f.sierra (cells.set! a w) l r seg with
+    | .ok _ => throw s!"accepted another word at {a}"
+    | .error _ => pure ()
+  let checks := (List.range own).map (start.val + ·)
+  for a in checks do go a (cells.getD a 0 + 1)
+  let used := OsControls.plain.map fun K => (K, ((seg K).stop.val - (seg K).base.val) / K.width)
+  let records := used.flatMap fun (K, c) => (List.range (c * K.width)).map ((seg K).base.val + ·)
+  for a in records do go a (cells.getD a 0 + 1)
+  let words := (List.range (last.val - split.val)).map (split.val + ·)
+  for a in words do go a (Felt.ofNat' (2 ^ 128))
+  let count := fun K => (used.lookup K).getD 0
+  return Json.mkObj [("ok", true), ("chain", n), ("calls", events.length), ("checks", checks.length), ("records", records.length),
+    ("words", words.length), ("moved", (calls.zipIdx.filter fun (_, k) => before.getD k 0 != after.getD k 0).length), ("pedersen", count .pedersen),
+    ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
+
 private def job (f : Files) (j : Json) : Except String Json := do
   let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
+  if let .ok r := j.getObjVal? "chain" then return ← chained f external constructor r
   match j.getObjVal? "run" with
   | .ok r => replay f external constructor r
   | .error _ =>

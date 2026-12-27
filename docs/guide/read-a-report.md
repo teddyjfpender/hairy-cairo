@@ -262,6 +262,7 @@ accepts is enough. The program can still be certified without any of them.
 | `is not the certified code` | You used `--casm`, and that compiled class has other words, entry points or segments. The text names the first difference. | The claims do not cover that file. A class from another compiler version often differs. Compile the same Sierra with Cairo 2.22.0 and compare again. |
 | `the required claim ... was not reached` | You used `--require` and the program does not have the claim | Find the check of that claim in the report, and read its reason |
 | `--reject-external refuses the assumption` | The proof uses an assumption whose name starts with `external_` | Read about it in [Assumptions](../assumptions.md). Leave the option out if you accept it. |
+| `OBL-REPEAT` | Never in a report of `hc certify`. It comes from the Lean function `Improve.repeats`, which [carries a property of the CASM of the original](optimize.md#keep-a-property-that-you-proved) to the optimized one. The original is outside the small class for which that is proved. The text after the code says why. | Prove the property about the Sierra of the original instead |
 | `the checker did not accept the step from Sierra to CASM` | See [above](#the-step-from-sierra-to-casm-was-refused) | |
 
 [Check a program with `hc certify`](../certify.md) is the reference for all options and for the JSON report.

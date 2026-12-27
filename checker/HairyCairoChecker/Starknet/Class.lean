@@ -99,12 +99,14 @@ def modelled (p : Sierra) (md : Meta) : Bool :=
     | some (.syscallFrame _, _, _) => (callAt p md i).isSome
     | _ => true
 
-/-- An execution of function `f` for this frame, in some memory, that shows this trace and outcome.
+/-- An execution of function `f` for this frame, in some memory, that shows this trace and outcome. The loader
+gives as many pointers and cells as the function declares.
 Builtins compute the functions `F` in it, and prices are the pinned ones. The memory is that of a proof:
 every address has a value and addresses are field elements. -/
 def Performs (F : AirFns) (p : Sierra) (md : Meta) (f : SFunc) (i : Frame cap) (t : Trace Request Reply) (o : Outcome) :
     Prop :=
   ∃ (H : RunContext) (q : Pointers) (vs : List Value) (L : List Inst),
+    p.sizesOf (f.params.map Prod.snd) = .ok ((callArgs q i).map List.length) ∧
     (∀ a, (H.heap a).isSome) ∧ FieldMemory H.heap ∧ Tabled p md H ∧
     content H.heap [Felt.ofNat' q.data, Felt.ofNat' (q.data + i.calldata.val.length)] = some i.calldata.val ∧
     Traced (meant F p md) (logged p md) H f.entry

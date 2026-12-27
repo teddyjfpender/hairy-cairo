@@ -44,6 +44,7 @@ from _common import REPO, UPSTREAM_VERSION  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
 
 RECORD = REPO / "conformance/certify-coverage.json"
+CONTRACTS = REPO / "conformance/contract-source/coverage.json"
 ORIGINAL = REPO / "bench/contracts/original.json"
 README_LINES = 120
 GUIDE = ["README.md", "docs/certify.md", *sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/guide").glob("*.md"))]
@@ -180,6 +181,12 @@ def table() -> str:
              " [assumptions about Starknet](docs/assumptions.md#calls-of-a-contract) and only with `--require finished-calls-listed`:"
              f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}."
              f" The claim `contract-class`, which needs a prover of its own, holds for {whole} of these contracts.")
+    known = json.loads(CONTRACTS.read_text())["examples"].values()
+    written = [len(row["accepted"]) for row in known]
+    note += (f" For {sum(written)} of the {sum(row['entry_points'] for row in known)}, `hc-check contract-source` also compares"
+             " finished calls with [the entry point as written in Cairo](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts):"
+             f" all of them in {sum(n == row['entry_points'] for n, row in zip(written, known))} contracts, and none in"
+             f" {written.count(0)}. `hc certify` does not run this check.")
     big, small = (list(record[group].values()) for group in ("official-front-end", "official-small"))
     good = [sum("sierra-to-casm" in row["claims"] for row in rows) for rows in (big, small)]
     note += (" With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the"
