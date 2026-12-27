@@ -42,9 +42,6 @@ theorem zero_injective (i j : Fin 11) (h : args (.zero i) = args (.zero j)) : i 
 theorem split_input (x : Word) : (Felt.ofNat' x.val).val = x.val :=
   (Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt (Nat.lt_trans x.isLt (by decide)))
 
-/-- The split consumes exactly the eight cells prescribed by the source. -/
-theorem split_result (x : Word) : result (.split x) = [[90]] := rfl
-
 /-- Metered source semantics, including the closed caller and both open functions. -/
 def model (_ : Upstream) : Semantics ByteArray Call (List Sierra.Value) where
   admissible bytes := bytes = text

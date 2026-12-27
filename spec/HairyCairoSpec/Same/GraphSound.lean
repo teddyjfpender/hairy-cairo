@@ -325,16 +325,6 @@ theorem stay_sound {n : Node} {c : Nat} (at_ : nodes[c]? = some n) {g : Go}
   simp only [decide_eq_true_eq] at eq
   simpa only [deals, at_, hm, Option.bind_some, eq] using m
 
-private theorem foldl_top {α : Type} (f : α → Nat) : ∀ (xs : List α) (m : Nat),
-    m ≤ xs.foldl (fun m x => max m (f x)) m ∧ ∀ x ∈ xs, f x ≤ xs.foldl (fun m x => max m (f x)) m
-  | [], m => ⟨Nat.le_refl _, nofun⟩
-  | x :: xs, m => by
-    obtain ⟨a, b⟩ := foldl_top f xs (max m (f x))
-    exact ⟨Nat.le_trans (Nat.le_max_left ..) a, fun y my => by
-      rcases List.mem_cons.mp my with rfl | my
-      · exact Nat.le_trans (Nat.le_max_right ..) a
-      · exact b y my⟩
-
 theorem below_sound {n : Node} {m : Nat} (h : n.below m = true) :
     (∀ x ∈ n.old, x.2.top ≤ m) ∧ (∀ x ∈ n.new, x.2.top ≤ m) ∧ ∀ x ∈ n.known, x.1.top ≤ m := by
   simp only [Node.below, decide_eq_true_eq, List.all_eq_true] at h

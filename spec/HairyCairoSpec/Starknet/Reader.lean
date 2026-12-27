@@ -310,12 +310,6 @@ inductive Chain (H : Heap) : Felt → Trace Request Reply → Felt → Prop wher
   | cons {p q z : Felt} {e : Event Request Reply} {t : Trace Request Reply} :
       recordAt H p = some (e, q) → Chain H q t z → Chain H p (e :: t) z
 
-theorem Chain.append {p q z : Felt} {t u : Trace Request Reply} (h : Chain H p t q) (g : Chain H q u z) :
-    Chain H p (t ++ u) z := by
-  induction h with
-  | nil => exact g
-  | cons r _ ih => exact .cons r (ih g)
-
 /-- A record is not empty and has less than `2 ^ 6` cells. -/
 theorem recordAt_step {p q : Felt} {e : Event Request Reply} (h : recordAt H p = some (e, q)) :
     ∃ k, 4 ≤ k ∧ k < 2 ^ 6 ∧ q = p + Felt.ofNat' k := by

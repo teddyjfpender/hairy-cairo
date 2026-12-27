@@ -147,12 +147,6 @@ variable {P cut}
 theorem after_seq (f : Frame) (m : M Opd) (s : St) :
     f.after P cut (m s) = M.seq m (f.run P cut) s := rfl
 
-theorem resume_append {fs gs : List Frame} {r : Res Opd} :
-    resume P cut (fs ++ gs) r = resume P cut gs (resume P cut fs r) := by
-  induction fs generalizing r with
-  | nil => rfl
-  | cons f fs ih => exact ih
-
 theorem resume_halt {fs : List Frame} {h : Halt} {n : Nat} :
     resume P cut fs (.halt h n) = .halt h n := by
   induction fs with
@@ -348,19 +342,6 @@ theorem head_call {f : Nat} {rs : List Place} {vs ws : List Val} {d : Decl}
       refine congrFun ?_ _
       simp only [value, bind]
       steps
-
-/-- The last operand of a call. -/
-theorem args_call {f : Nat} {rs : List Place} {done ws : List Val} {d : Decl}
-    (r : o.force s.env = some v) (known : P[f]? = some d)
-    (refs : Place.readAll s.env rs = some ws)
-    (typed : (Ty.hasAll d.args (done ++ [v]) && Ty.hasAll d.refs ws) = true) :
-    (⟨.give (.val o), .args (.call f rs) done [] :: fs, s⟩ : Cfg).den P cut =
-      (⟨.enter f, .leave d s.env rs :: fs, ⟨done ++ [v] ++ ws, s.visits⟩⟩ : Cfg).den P cut := by
-  rw [give_den, ← head_call known refs typed]
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]
-  simp only [values, pure_run]
 
 theorem values_lits : ∀ vs : List Val, values (den P cut) (vs.map .lit) = pure vs
   | [] => rfl

@@ -132,27 +132,6 @@ theorem address_positions :
      (50, [], [[0xabc + 0xdef]])] := by
   rfl
 
-/-- Relative movement is admitted only on these exact range-check
-inputs. Every index is pinned to its own displacement. -/
-theorem move_only {k : Kind} (e : Site k) (declared : e ∈ plan k)
-    (changed : e.shift ≠ 0) :
-    (k = .guarantees ∧ (e.index,e.shift) ∈ [(20,36),(23,44)]) ∨
-    (k = .addresses ∧ (e.index,e.shift) ∈ [(33,61),(37,64),(41,67),(45,70),(49,73)]) := by
-  cases k <;> simp [plan] at declared ⊢
-  · subst e; exact False.elim (changed rfl)
-  · rcases declared with rfl | rfl <;> exact False.elim (changed rfl)
-  · subst e; exact False.elim (changed rfl)
-  · rcases declared with rfl | rfl | rfl | rfl | rfl
-    · decide
-    · decide
-    all_goals exact False.elim (changed rfl)
-  · subst e; exact False.elim (changed rfl)
-  · rcases declared with rfl | rfl | rfl <;> exact False.elim (changed rfl)
-  · subst e; exact False.elim (changed rfl)
-
-  · rcases declared with rfl | rfl | rfl | rfl | rfl | rfl
-    all_goals first | exact False.elim (changed rfl) | decide
-
 /-- Original Sierra call declarations, including unsupported call families. -/
 def callsAt (p : V1.Sierra) (i : Nat) : Bool :=
   match p.stmts[i]? with
