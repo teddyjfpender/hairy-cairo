@@ -1,3 +1,4 @@
+import HairyCairoSpec.Improve.Carry
 import HairyCairoChecker.Improve.Account
 import HairyCairoChecker.Improve.Infer
 import HairyCairoChecker.SierraCasm.Performed
@@ -982,12 +983,66 @@ def JoinedTyped : Prop :=
     V1.check J.code c cert J.md = .ok k → cert.complete = true →
     J.Replaces D c cert k
 
-/-- **Every accepted run of the CASM is a run of the new program on contents**, and it never applies an operation to
-operands outside its precondition. -/
-theorem joined_run {J : Join} {D : Std.HashMap Nat Ty} {c : Casm} {cert : Cert} {k : V1.Report} (ok : J.ok = true)
+/-- Arguments, results and replies have the form that the declarations promise. A run on contents alone need not have
+it, and each accepted run of the CASM has. -/
+structure Join.Genuine (J : Join) (decode : List Val → Ending) (i : Input Val) (y : Shown) : Prop where
+  /-- The arguments and the results fit the types of the function that was called. -/
+  typed : ∃ f ∈ J.code.funcs, J.pair.new.listing.funcs[i.entry]? = some (f.entry, f.params.map (·.1)) ∧
+    ∃ ss ts args vs, J.shapesOf (f.params.map (·.2)) = some ss ∧ J.shapesOf f.rets = some ts ∧ AllFit ss args ∧
+      AllFit ts vs ∧ i.args = readings ss args ∧ y.2.ending = decode (readings ts vs)
+  /-- Each reply is one of the libfunc whose selector the request has, and its results fit the declared types. -/
+  replied : ∀ e ∈ asks y.1, ∃ H lib op b ts outs, J.call lib = some op ∧ e.request.selector = Felt.ofInt op.selector ∧
+    J.gives lib b = some ts ∧ AllFit (ts.drop 2) outs ∧ e.response.answer = Join.answer H (ts.drop 2) b (readings (ts.drop 2) outs)
+
+theorem Join.marks_replied {J : Join} {H : Heap} {L : List Join.Entry}
+    (typed : ∀ x ∈ L, ∀ lib ts, J.libAt x.1 = some lib → J.gives lib x.2.1 = some ts → AllFit ts x.2.2.2) :
+    ∀ e ∈ asks (J.marks H L), ∃ H lib op b ts outs, J.call lib = some op ∧ e.request.selector = Felt.ofInt op.selector ∧
+      J.gives lib b = some ts ∧ AllFit (ts.drop 2) outs ∧
+      e.response.answer = Join.answer H (ts.drop 2) b (readings (ts.drop 2) outs) := by
+  rintro ⟨q, r⟩ mem
+  obtain ⟨x, here, inside⟩ := List.mem_flatMap.mp (mem_asks.mp mem)
+  unfold Join.shown at inside
+  simp only [Option.bind_eq_bind] at inside
+  cases found : J.libAt x.1 with
+  | none => simp [found] at inside
+  | some lib =>
+    cases decl : J.pair.decl lib with
+    | none => simp [found, decl] at inside
+    | some d =>
+      cases d with
+      | syscall w =>
+        cases a : J.takes lib with
+        | none => simp [found, decl, a] at inside
+        | some ss =>
+          cases b : J.gives lib x.2.1 with
+          | none => simp [found, decl, a, b] at inside
+          | some ts =>
+            cases c : J.request H lib (readings ss x.2.2.1) with
+            | none => simp [found, decl, a, b, c] at inside
+            | some p =>
+              simp only [found, decl, a, b, c, Option.bind_some, Option.pure_def, Option.getD_some, List.mem_singleton,
+                Mark.ask.injEq] at inside
+              obtain ⟨rfl, rfl⟩ := inside
+              have fit := typed x here lib ts found b
+              cases name : J.call lib with
+              | none => simp [Join.request, name] at c
+              | some op =>
+                have selector : p.1 = Felt.ofInt op.selector := by
+                  simp only [Join.request, name, a, Option.bind_eq_bind, Option.bind_some] at c
+                  split at c
+                  · cases c; rfl
+                  · cases c
+                refine ⟨H, lib, op, x.2.1, ts, x.2.2.2.drop 2, name, selector, b, ⟨by simp [fit.1], fun q mem => fit.2 q ?_⟩, ?_⟩
+                · rw [List.zip, ← List.drop_zipWith] at mem; exact List.mem_of_mem_drop mem
+                · simp only [readings, List.drop_zipWith]
+      | known op => cases op <;> simp [found, decl] at inside <;> split at inside <;> simp at inside
+      | _ => simp [found, decl] at inside
+
+/-- `joined_run`, and what the run shows is `Genuine`. -/
+theorem joined_run_genuine {J : Join} {D : Std.HashMap Nat Ty} {c : Casm} {cert : Cert} {k : V1.Report} (ok : J.ok = true)
     (known : J.typable D = true) (checked_ : V1.check J.code c cert J.md = .ok k)
-    (complete : cert.complete = true) : J.EveryRun D c cert k fun F R refund decode i y => Sane F R ∧
-      (J.optimized F R refund decode).real.possible J.pair.new.listing ⟨i, trivial⟩ y := by
+    (complete : cert.complete = true) : J.EveryRun D c cert k fun F R refund decode i y => (Sane F R ∧
+      (J.optimized F R refund decode).real.possible J.pair.new.listing ⟨i, trivial⟩ y) ∧ J.Genuine decode i y := by
   intro f entry j ss ts us args member named
     takes gives types sizes mem base s t N enabled live R V good given loaded small total field pc ap params run
     final fp bound ranged F left
@@ -1011,7 +1066,7 @@ theorem joined_run {J : Join} {D : Std.HashMap Nat Ty} {c : Casm} {cert : Cert} 
   rcases V1.check_sound_performed checked_ complete member sizes loaded (by omega) total pc ap params run final fp
       bound rc with ⟨vs, ret, out, -⟩ | bad
   · obtain ⟨L, traced⟩ := V1.Host.traced_of_returns (g := Join.all) ret
-    obtain ⟨fine, -⟩ := run_fine well known whole left V1.brought traced at_ inside kept one
+    obtain ⟨fine, ⟨us', known', results⟩, -⟩ := run_fine well known whole left V1.brought traced at_ inside kept one
       (B := 2 ^ 128 - 1) (by decide) meter
     have plain := traced_plain V1.brought traced
     refine ⟨vs, L, plain, out, fun x mem => (fine x mem).1, fun refund e decode hosted => ?_⟩
@@ -1020,8 +1075,18 @@ theorem joined_run {J : Join} {D : Std.HashMap Nat Ty} {c : Casm} {cert : Cert} 
         left.builtins _ _ _ _ lib op (fine x mem).1 named impl, left.costs, hosted.refunds, hosted.host⟩
     have new := J.lifts ok R F refund e f j ss ts args vs L decode mem_ named takes gives
       fit field plain honest
-    exact ⟨⟨whole, left.curve, left.costs⟩, (Level.finished _).mpr new⟩
+    exact ⟨⟨⟨whole, left.curve, left.costs⟩, (Level.finished _).mpr new⟩,
+      ⟨f, mem_, named, ss, ts, args, vs, takes, gives, fit, goods_fit known' gives results, rfl, rfl⟩,
+      Join.marks_replied honest.typed⟩
   · exact (never_broken well known whole left V1.brought bad at_ kept one (B := 2 ^ 128 - 1) (by decide) meter).elim
+
+/-- **Every accepted run of the CASM is a run of the new program on contents**, and it never applies an operation to
+operands outside its precondition. -/
+theorem joined_run {J : Join} {D : Std.HashMap Nat Ty} {c : Casm} {cert : Cert} {k : V1.Report} (ok : J.ok = true)
+    (known : J.typable D = true) (checked_ : V1.check J.code c cert J.md = .ok k)
+    (complete : cert.complete = true) : J.EveryRun D c cert k fun F R refund decode i y => Sane F R ∧
+      (J.optimized F R refund decode).real.possible J.pair.new.listing ⟨i, trivial⟩ y :=
+  (joined_run_genuine ok known checked_ complete).mono fun _ _ _ _ _ _ both => both.1
 
 /-- **The CASM of an accepted new program does what the old Sierra program does, for no more gas.** -/
 theorem joined_typed : JoinedTyped := by

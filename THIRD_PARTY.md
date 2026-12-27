@@ -8,7 +8,8 @@ projects and keeps its own terms.
 | Where | Source | Licence | Changes |
 | --- | --- | --- | --- |
 | Parts of `spec/HairyCairoSpec/Air/Step.lean`: the machine state, the instruction operands and the next-state relation | `Verification/Semantics` in [starkware-libs/formal-proofs](https://github.com/starkware-libs/formal-proofs), commit `d0dd8279612a248cbc6bf6d286030bf0bb2a37ff` | [Apache License 2.0](LICENSES/Apache-2.0.txt) | Rewritten for Lean core and the Cairo field. Clauses for the opcode extensions were added. |
-| `conformance/contract-source/openzeppelin/packages`: 25 source files, and the class compiled from that commit | [OpenZeppelin/cairo-contracts](https://github.com/OpenZeppelin/cairo-contracts), commit `bba6a71b15b2cd9b9a215b145aa49af8a6043a45` | [MIT License](conformance/contract-source/openzeppelin/LICENSE) | None |
+| `conformance/contract-source/openzeppelin/packages`: 25 source files | [OpenZeppelin/cairo-contracts](https://github.com/OpenZeppelin/cairo-contracts), commit `bba6a71b15b2cd9b9a215b145aa49af8a6043a45` | [MIT License](conformance/contract-source/openzeppelin/LICENSE) | None |
+| `conformance/openzeppelin-erc20/class.json`: a compiled contract, for tests and proofs | [OpenZeppelin/cairo-contracts](https://github.com/OpenZeppelin/cairo-contracts) 4.0.1, commit `bba6a71b15b2cd9b9a215b145aa49af8a6043a45` | MIT License, `conformance/openzeppelin-erc20/LICENSE` | None after the build. Its manifest names the build settings. |
 
 The relation is described in J. Avigad, L. Goldberg, D. Levit, Y. Seginer and A. Titelman,
 "A Verified Algebraic Representation of Cairo Program Execution", CPP 2022,

@@ -391,7 +391,7 @@ def unit(args, name, work):
         job, built = build(args, source, work / name)
     else:
         if name == OPENZEPPELIN:
-            source, artifact, pin = zeppelin(), ZEPPELIN / "ERC20Upgradeable.contract_class.json", ZEPPELIN_CLASS
+            source, artifact, pin = zeppelin(), ROOT / "conformance/openzeppelin-erc20/class.json", ZEPPELIN_CLASS
         else:
             source, artifact = example(name), upstream_crate("cairo-lang-starknet") / f"test_data/{name}.contract_class.json"
             pin = json.loads((ROOT / "docs/spec/class-binding-fixtures.json").read_text())[UPSTREAM_VERSION][name]["original_sha256"]

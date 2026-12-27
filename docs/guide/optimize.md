@@ -374,6 +374,9 @@ call returns, the caller had the amount, and the new balance of each of them was
 make test-property
 ```
 
+The OpenZeppelin ERC20 has more: complete summaries of `transfer`, `approve` and `transfer_from`, in a format without Sierra.
+[State a property of a contract](properties.md) shows how to start from them.
+
 Use this file as a pattern for your own entry point, if it has no loop. `tools/write_excerpt.lean` writes the statements of
 an entry point as a Lean literal, and `Paths.explore` lists its paths. The kernel checks your property on the literal.
 `Join.reads` compares the literal with your class. That check and the one of the two classes run as Lean code outside the kernel.

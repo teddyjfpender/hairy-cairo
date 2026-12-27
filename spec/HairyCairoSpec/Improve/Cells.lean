@@ -226,6 +226,15 @@ def _root_.HairyCairoSpec.Improve.Val.numbers : Val → List Nat
 def between (H : Heap) (a b : Nat) : List Felt :=
   (List.range (b - a)).map fun i => (H (a + i)).getD 0
 
+/-- The cells of an array from `a` to `b`. Pointers are field elements, and here the length is their difference in the field. For
+`a ≤ b` these are the cells of `between`. For `b < a` the difference wraps round, and the array is not empty. -/
+def span (H : Heap) (a b : Nat) : List Felt :=
+  (List.range ((b + PRIME - a) % PRIME)).map fun i => (H (a + i)).getD 0
+
+theorem span_eq_between {H : Heap} {a b : Nat} (le : a ≤ b) (small : b < PRIME) : span H a b = between H a b := by
+  unfold span between
+  rw [show b + PRIME - a = b - a + PRIME by omega, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+
 mutual
 /-- What somebody outside sees of a value: numbers, the index of a variant, the elements of an
 array and the inside of a box. One pointer is followed, so a pointer inside an element stays a
@@ -233,7 +242,7 @@ number. -/
 def content (H : Heap) : Shape → Val → List Felt
   | .gas, _ | .prices, _ | .blank _, _ | .system, _ => []
   | .array _, x => match x.numbers with
-    | [a, b] => between H a b
+    | [a, b] => span H a b
     | _ => []
   | .box n, x => match x.numbers with
     | [a] => between H a (a + n)
