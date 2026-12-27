@@ -1,10 +1,11 @@
 import HairyCairoChecker.SierraCasm.AutomaticRun
 
-/-! # Every run from the start of a checked run is a prefix of it
+/-! # Runs from the start of a checked run, and cells that a step leaves alone
 
 A validator checks one live run up to a stopping state. The machine is
 deterministic, so any other live run from the same start visits only states of
-the checked run.
+the checked run. Memory does not change either, so a cell of the old frame is
+the same cell of the new frame at a moved offset.
 -/
 
 namespace HairyCairoChecker.Source
@@ -29,5 +30,16 @@ theorem visited {m : Memory} {P Q : Registers → Prop} {n : Nat} {s t : Registe
     | step _ next rest =>
       cases Automatic.uniqueStep step next
       exact ih stop rest
+
+/-- A cell below `ap` after `ap` moved. The new offset is a side condition, since the
+unifier takes very long to find it. -/
+theorem read_moved {m : Memory} {s t : Registers} {d : Nat} (ap : t.ap = s.ap+d) (fp : t.fp = s.fp)
+    {i j : Int} (moved : j = i-d) : CellRef.read m t ⟨.ap,j⟩ = CellRef.read m s ⟨.ap,i⟩ :=
+  moved ▸ CellRef.read_shift ap fp ⟨.ap,i⟩
+
+/-- A cell of the same frame. -/
+theorem read_frame {m : Memory} {s t : Registers} (fp : t.fp = s.fp) (i : Int) :
+    CellRef.read m t ⟨.fp,i⟩ = CellRef.read m s ⟨.fp,i⟩ := by
+  simp only [CellRef.read,CellRef.addr,Registers.base,fp]
 
 end HairyCairoChecker.Source

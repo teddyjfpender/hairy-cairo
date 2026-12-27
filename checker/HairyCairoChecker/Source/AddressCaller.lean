@@ -47,7 +47,6 @@ private theorem top {off : Int} {ap : Nat} {z : Felt} (h : CellRef.read mem s �
   rw [read_ap _ _ _ (by omega),pos,Int.toNat_natCast] at h
   exact h
 
-set_option maxHeartbeats 900000 in
 private theorem invoke (pg : Program a mem base t) (path : Tail a mem base live s t)
     (k : Kind) (pos : s.pc = base+o) (room : 71 ≤ o ∧ o ≤ 91)
     (frame : s.fp = t.fp) (depth : s.fp ≤ s.ap) (ptr : ref.read mem s = some rc)
@@ -80,7 +79,7 @@ private theorem invoke (pg : Program a mem base t) (path : Tail a mem base live 
     exact Loaded.slice pg.loaded branch
   have args : (stackRef 2).eval mem r = some [rc,field (raw n)] := by
     have shifted : CellRef.read mem r ⟨.ap,-2⟩ = some rc :=
-      (CellRef.read_shift ap₂ fp₂ ⟨.ap,-1⟩).trans pointer
+      (read_moved ap₂ fp₂ (by decide)).trans pointer
     change RefExpr.eval mem r [.deref ⟨.ap,-2⟩,.deref ⟨.ap,-1⟩] = _
     simp [RefExpr.eval,CellExpr.eval,List.mapM_cons,shifted,value]
   obtain ⟨w,call,inside⟩ := more.next (before pg (by omega))
@@ -110,7 +109,6 @@ private theorem invoke (pg : Program a mem base t) (path : Tail a mem base live 
 variable {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report} {f : SFunc}
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1100000 in
 /-- No part of the builtin witness is inferred from a standalone helper
 execution. Each actual child RET restores the parent in this trace. -/
 theorem caller (code : c.bytecode.toList = words)

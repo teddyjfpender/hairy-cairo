@@ -100,7 +100,7 @@ private theorem join (success : Bool) (p : Program A mem base t)
   obtain ⟨w,_,afterPayload,pc₃,ap₃,fp₃,_⟩ := afterTag.pushed (p.more (by omega)) third
     (by cases success <;> decide)
   have cursor : CellRef.read mem w ⟨.ap,-3⟩ = some (rc+1) :=
-    (CellRef.read_shift (show w.ap = u.ap+2 by omega) (fp₃.trans fp₂) ⟨.ap,-1⟩).trans ptr
+    (read_moved (show w.ap = u.ap+2 by omega) (fp₃.trans fp₂) (by decide)).trans ptr
   rw [← pc₃] at suffix
   have wfp := fp₃.trans (fp₂.trans fp)
   have wap : w.ap = s.ap+3 := by omega
@@ -124,13 +124,12 @@ private theorem join (success : Bool) (p : Program A mem base t)
       omega
     have same : q.ap = w.ap := a
     exact ⟨q,tail,next,f.trans wfp,same.trans wap,
-      (CellRef.read_shift (d := 0) same f ⟨.ap,-3⟩).trans cursor⟩
+      (read_moved (d := 0) same f (by decide)).trans cursor⟩
 
 private def Slices (off : Nat) (l : Layout) (dst : Nat) : Prop :=
   Slice words off (wordsOf (compiled l dst).code) ∧
     ∀ good, Slice words (off+target good) (wordsOf (arm l good))
 
-set_option maxHeartbeats 700000 in
 private theorem stage (p : Program A mem base t) (path : Tail A mem base live s t)
     (site : Site A i off l dst) (legal : Legal (2^128) dst)
     (room : off+23 ≤ 77) (slices : Slices off l dst)
@@ -185,8 +184,7 @@ private theorem stage (p : Program A mem base t) (path : Tail A mem base live s 
     exact Loaded.slice p.loaded (slices.2 good)
   obtain ⟨w,rest,wpc,wfp,wap,cursor⟩ := join good p tail pos room joinLoad
     ((CellRef.read_shift shift fp l.rc).trans pointer)
-  exact ⟨cells,w,rest,wpc,cursor,(CellRef.read_shift (d := 5) (by omega)
-    (wfp.trans fp) ⟨.fp,-3⟩).trans operand⟩
+  exact ⟨cells,w,rest,wpc,cursor,(read_frame (wfp.trans fp) _).trans operand⟩
 
 set_option maxRecDepth 8192 in
 private theorem slice8 : Slices 0 .initial (2^8) := by
@@ -249,7 +247,6 @@ private theorem Program.beforeCall (pg : Program A mem base t)
   exact outside pg.ready.2.1 pg.ret here
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 700000 in
 /-- The same statement for the real caller path through CALL and the
 checked helper. Neither the stack arguments nor a nested trace are assumed. -/
 theorem caller (code : c.bytecode.toList = words)
@@ -278,7 +275,7 @@ theorem caller (code : c.bytecode.toList = words)
   subst z
   have args : (stackRef 2).eval mem v = some [rc,field sample] := by
     have pointer : CellRef.read mem v ⟨.ap,-2⟩ = some rc :=
-      (CellRef.read_shift ap fp ⟨.ap,-1⟩).trans ptr
+      (read_moved ap fp (by decide)).trans ptr
     change RefExpr.eval mem v [.deref ⟨.ap,-2⟩,.deref ⟨.ap,-1⟩] = _
     simp [RefExpr.eval,CellExpr.eval,List.mapM_cons,pointer,value]
   have atCall : v.pc = base+81 := by rw [pos,here];rfl

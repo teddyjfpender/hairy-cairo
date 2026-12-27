@@ -96,6 +96,6 @@ theorem Tail.pushed {r : ResOperand} (run : Tail A mem base live s t) (ne : s �
       u.fp = s.fp ∧ CellRef.read mem u ⟨.ap,-1⟩ = some z ∧ r.eval mem s = some z := by
   obtain ⟨u,rest,⟨z,read,eq⟩,pc,ap,fp⟩ := run.instruction ne load ok
   have shift : u.ap = s.ap + 1 := ap
-  exact ⟨u,z,rest,pc,shift,fp,(CellRef.read_shift shift fp ⟨.ap,0⟩).trans read,eq⟩
+  exact ⟨u,z,rest,pc,shift,fp,(read_moved shift fp (by decide)).trans read,eq⟩
 
 end HairyCairoChecker.Source.RangeRun

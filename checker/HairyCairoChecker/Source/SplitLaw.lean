@@ -278,7 +278,7 @@ theorem toReturn {A : Annot} {base N : Nat} {live : Registers → Prop}
   have law := verified hp hx ranges passed.equations
   refine ⟨law, by omega, passed.fp, ap, ?_, machine⟩
   have stored : CellRef.read mem v ⟨.ap, -1⟩ = some (rc + 8) :=
-    (CellRef.read_shift ap passed.fp (tmp 13)).trans law.stored
+    (read_moved ap passed.fp (by decide)).trans law.stored
   change RefExpr.eval mem v [.deref ⟨.ap,-1⟩] = some [rc + 8]
   simp [RefExpr.eval, CellExpr.eval, List.mapM_cons, stored]
 

@@ -71,7 +71,6 @@ private theorem Program.more (pg : Program a mem base t) (k : Kind)
 -- The actual check determines its range columns and selector in the
 -- caller memory. Its two exits have different PC and AP displacements.
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 700000 in
 private theorem cast (pg : Program a mem base t) (path : Tail a mem base live s t)
     (k : Kind) (here : s.pc = base + entry k)
     (x : Raw) (params : (paramCells 2).eval mem s = some [rc,field x]) :
@@ -151,7 +150,6 @@ private theorem aligned (pg : Program a mem base t) (path : Tail a mem base live
   exact ⟨v,tail,by rw [pc,here];rfl,ap,fp⟩
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 600000 in
 private theorem store (pg : Program a mem base t) (path : Tail a mem base live s t)
     (k : Kind) (good : Bool) (here : s.pc = base+entry k+begin good)
     (ptr : CellRef.read mem s ⟨.fp,-4⟩ = some rc)
@@ -182,7 +180,7 @@ private theorem store (pg : Program a mem base t) (path : Tail a mem base live s
     by_cases success : x.val < limit
     · rw [selected,decide_eq_true success] at eq
       have exactInput : CellRef.read mem v ⟨.fp,-3⟩ = some (field x) :=
-        (CellRef.read_shift ap fp ⟨.fp,-3⟩).trans input
+        (read_frame fp _).trans input
       have unchanged : Felt.ofNat' x.val = field x :=
         Fin.ext (Nat.mod_eq_of_lt (show x.val < PRIME from x.isLt))
       rw [convert,embed,ite_eq_left success,Option.getD_some,unchanged]
@@ -194,7 +192,7 @@ private theorem store (pg : Program a mem base t) (path : Tail a mem base live s
       exact (Option.some.inj eq).symm
   subst y
   have pointer : CellRef.read mem w ⟨.ap,-2⟩ = some (rc+3) :=
-    (CellRef.read_shift wap wfp ⟨.ap,-1⟩).trans read
+    (read_moved wap wfp (by decide)).trans read
   refine ⟨w,rest,?_,wfp.trans fp,by omega,?_⟩
   · rw [wpc,pc,here]
     cases good <;> rfl
@@ -222,8 +220,8 @@ theorem child (pg : Program a mem base t) (path : Tail a mem base live s t)
   change RefExpr.eval mem s [.deref ⟨.fp,-4⟩,.deref ⟨.fp,-3⟩] = some [rc,field x] at params
   simp [RefExpr.eval,CellExpr.eval,List.mapM_cons,Option.bind_eq_some_iff] at params
   obtain ⟨w,after,pos,frame,height,values⟩ := store pg rest k _ pc
-    ((CellRef.read_shift ap fp ⟨.fp,-4⟩).trans params.1) x
-    ((CellRef.read_shift ap fp ⟨.fp,-3⟩).trans params.2) rfl
+    ((read_frame fp _).trans params.1) x
+    ((read_frame fp _).trans params.2) rfl
   exact ⟨checks,w,after,pos,frame.trans fp,by omega,values⟩
 
 variable {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report} {f : SFunc}
