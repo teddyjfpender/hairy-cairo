@@ -207,41 +207,23 @@ theorem feltMul_iff : Op.run .feltMul [x, y] = some (b, outs) ↔
   cases x <;> cases y <;> try not_words
   simp [Op.run, eq_comm]
 
+/-- An operation that needs `p` and whose branch `q` decides. -/
+private theorem branch_iff {p q : Prop} [Decidable p] [Decidable q] {r s : Nat × List Val} :
+    (if p then some (if q then r else s) else none) = some (b, outs) ↔
+      p ∧ ((q ∧ b = r.1 ∧ outs = r.2) ∨ (¬ q ∧ b = s.1 ∧ outs = s.2)) := by
+  by_cases p <;> by_cases q <;> simp_all [Prod.ext_iff, eq_comm]
+
 theorem feltSplit_iff : Op.run .feltSplit [t, x] = some (b, outs) ↔
     ∃ a, x = .word a ∧ a < PRIME ∧ ((a < wordBound ∧ b = 0 ∧ outs = [t, .word a]) ∨
       (wordBound ≤ a ∧ b = 1 ∧ outs = [t, .word (a / wordBound), .word (a % wordBound)])) := by
   cases x <;> try (simp [Op.run]; done)
-  rename_i a
-  simp only [Op.run, Val.word.injEq]
-  constructor
-  · intro h; split at h
-    · rename_i small
-      simp only [Option.some.injEq] at h
-      split at h
-      · rename_i lt; cases h; exact ⟨a, rfl, small, .inl ⟨lt, rfl, rfl⟩⟩
-      · rename_i lt; cases h; exact ⟨a, rfl, small, .inr ⟨by omega, rfl, rfl⟩⟩
-    · cases h
-  · rintro ⟨_, rfl, small, ⟨lt, rfl, rfl⟩ | ⟨le, rfl, rfl⟩⟩
-    · simp only [small, lt, ite_true]
-    · simp only [small, Nat.not_lt.mpr le, ite_true, ite_false]
+  simp only [Op.run, Val.word.injEq, exists_eq_left', branch_iff, Nat.not_lt]
 
 theorem isZero_iff : Op.run .isZero [x] = some (b, outs) ↔
     ∃ a, x = .word a ∧ a < wordBound ∧
       ((a = 0 ∧ b = 0 ∧ outs = []) ∨ (0 < a ∧ b = 1 ∧ outs = [.word a])) := by
   cases x <;> try (simp [Op.run]; done)
-  rename_i a
-  simp only [Op.run, Val.word.injEq]
-  constructor
-  · intro h; split at h
-    · rename_i small
-      simp only [Option.some.injEq] at h
-      split at h
-      · rename_i z; cases h; exact ⟨a, rfl, small, .inl ⟨z, rfl, rfl⟩⟩
-      · rename_i z; cases h; exact ⟨a, rfl, small, .inr ⟨by omega, rfl, rfl⟩⟩
-    · cases h
-  · rintro ⟨_, rfl, small, ⟨rfl, rfl, rfl⟩ | ⟨pos, rfl, rfl⟩⟩
-    · simp only [small, ite_true]
-    · simp only [small, Nat.ne_of_gt pos, ite_true, ite_false]
+  simp only [Op.run, Val.word.injEq, exists_eq_left', branch_iff, Nat.pos_iff_ne_zero, ne_eq]
 
 /-! ## Statements about numbers -/
 

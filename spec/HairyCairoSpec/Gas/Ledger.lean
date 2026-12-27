@@ -518,6 +518,13 @@ theorem find?_moved {V : Env Value} {args xs : List Nat} {outs : List Value} {o 
     rw [len]; exact (List.getElem?_eq_some_iff.mp at_o).choose
   exact find?_setAll_unique _ at_o only this
 
+/-- A parameter has the value of the variable that is passed for it. -/
+theorem find?_passed {V : Env Value} {ps args : List Nat} {vals : List Value} {a x z : Nat}
+    (hv : V.get args = some vals) (at_a : args[a]? = some x) (at_p : ps[a]? = some z)
+    (only : ∀ j, ps[j]? = some z → j = a) : (Env.ofList ps vals).find? z = V.find? x := by
+  obtain ⟨v, hx, hva⟩ := get_at hv at_a
+  rw [Env.ofList, find?_setAll_unique _ at_p only (List.getElem?_eq_some_iff.mp hva).choose, hva, hx]
+
 /-- Pinned arguments hold `table`. -/
 theorem argsPinned_of {i : Nat} {V : Env Value} {args : List Nat} {vals : List Value}
     (pins : PinsHold L i V) (hv : V.get args = some vals) : ArgsPinned L i args vals := by
@@ -543,11 +550,7 @@ theorem pins_enter {i e : Nat} {V : Env Value} {ps args xs : List Nat} {vals : L
     PinsHold L e (Env.ofList ps vals) := by
   intro z hz
   obtain ⟨a, x, at_p, only, at_a, mem⟩ := cp.1 z hz
-  obtain ⟨v, hx, hva⟩ := get_at hv at_a
-  rw [pins x mem] at hx
-  cases hx
-  have alen : a < vals.length := (List.getElem?_eq_some_iff.mp hva).choose
-  simp only [Env.ofList, find?_setAll_unique ([] : Env Value) at_p only alen, hva]
+  rw [find?_passed hv at_a at_p only, pins x mem]
 
 /-- The caller's pinned variables survive a call. -/
 theorem pins_return {i e : Nat} {V : Env Value} {ps args xs : List Nat} {rets : List Value}
@@ -687,13 +690,8 @@ theorem level_enter {i e : Nat} {V : Env Value} {ps args xs : List Nat} {vals : 
     · rename_i cell hx
       simp only [Option.some.injEq] at lv
       subst lv
-      obtain ⟨v, hx', hva⟩ := get_at hv at_a
-      rw [hx] at hx'
-      cases hx'
-      have alen : a < vals.length := (List.getElem?_eq_some_iff.mp hva).choose
-      have bound := find?_setAll_unique ([] : Env Value) at_p only alen
       refine ⟨cell.val, ?_, by omega, Int.le_refl _⟩
-      simp only [level, he, Env.ofList, bound, hva]
+      simp only [level, he, find?_passed hv at_a at_p only, hx]
     · cases lv
 
 /-- The caller's level after a call, from the callee's returned level. -/

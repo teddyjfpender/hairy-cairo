@@ -185,11 +185,7 @@ theorem level_enter_same {i e : Nat} {V : Env Value} {ps args xs : List Nat} {va
     obtain ⟨a, o, y, at_a, at_p, only, _, _, _, _⟩ := pass
     obtain ⟨c, hc, rfl⟩ := (level_some hi).mp lv
     obtain ⟨c', hc', rfl⟩ := (level_some he).mp le
-    obtain ⟨v, hx, hva⟩ := get_at hv at_a
-    rw [hc] at hx
-    cases hx
-    have alen : a < vals.length := (List.getElem?_eq_some_iff.mp hva).choose
-    rw [Env.ofList, find?_setAll_unique ([] : Env Value) at_p only alen, hva] at hc'
+    rw [find?_passed hv at_a at_p only, hc] at hc'
     cases hc'
     rfl
 

@@ -339,12 +339,7 @@ theorem Cursors.Sound.advance {C : Cursors} {dom : Nat → Prop} (S : C.Sound P 
       | some z =>
         rw [he] at pass
         obtain ⟨a, o, y, at_a, at_p, only, hro, at_o, onlyX, ht⟩ := pass
-        obtain ⟨v, hv', hva⟩ := get_at hv at_a
-        rw [hp'] at hv'
-        cases hv'
-        have alen : a < vals.length := (List.getElem?_eq_some_iff.mp hva).choose
-        have bound := find?_setAll_unique ([] : Env Value) at_p only alen
-        obtain ⟨o', hro', ret⟩ := c1 z p he (by simp only [Env.ofList, bound, hva])
+        obtain ⟨o', hro', ret⟩ := c1 z p he ((find?_passed hv at_a at_p only).trans hp')
         rw [hro] at hro'
         cases hro'
         obtain ⟨r, hrr, res⟩ := r1 y _ ht (by rw [find?_moved at_o onlyX len]; exact ret)

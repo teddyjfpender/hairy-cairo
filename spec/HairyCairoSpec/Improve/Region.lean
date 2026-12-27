@@ -254,20 +254,14 @@ theorem Op.sym_run {op : Op} {xs : List Sv} {o : Out} (ρ : Actuals) (h : op.sym
     · cases h
   · cases h; rfl
   · cases h; rfl
-  · split at h
-    · cases h; rename_i s
-      simp only [Bool.and_eq_true] at s
-      have a := Tm.small_lt ρ s.1; have b := Tm.small_lt ρ s.2
-      simp only [run, List.map_cons, List.map_nil, Sv.eval, a, b, and_self, ite_true, Out.eval, Tm.eval]
-      split <;> rfl
-    · cases h
-  · split at h
-    · cases h; rename_i s
-      simp only [Bool.and_eq_true] at s
-      have a := Tm.small_lt ρ s.1; have b := Tm.small_lt ρ s.2
-      simp only [run, List.map_cons, List.map_nil, Sv.eval, a, b, and_self, ite_true, Out.eval, Tm.eval]
-      split <;> rfl
-    · cases h
+  iterate 2
+    · split at h
+      · cases h; rename_i s
+        simp only [Bool.and_eq_true] at s
+        have a := Tm.small_lt ρ s.1; have b := Tm.small_lt ρ s.2
+        simp only [run, List.map_cons, List.map_nil, Sv.eval, a, b, and_self, ite_true, Out.eval, Tm.eval]
+        split <;> rfl
+      · cases h
   · split at h
     · cases h; rename_i s
       have a := Tm.small_lt ρ s
