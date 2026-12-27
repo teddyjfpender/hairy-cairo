@@ -160,6 +160,28 @@ def example():
                public("transfer", 22, [11], R), public("transfer", 22, [22], 0)])))
 
 
+def attempt_controls():
+    """A failed read, both approval write failures and a failed approval event on the release."""
+    def request(method, gas):
+        return dict(entry=method, caller="11", calldata=["33" if method == "approve" else "22", "1", "0"],
+                    budget=str(gas), step_limit=1024)
+
+    calls = [request("transfer", 159770)] + [request("approve", gas) for gas in (65440, 70440, 75440)]
+    return history(canonical(dict(address="77", events=[[["5"], ["7"]]], calls=calls,
+                                  cells=[[["balance", "11"], "10"], [["allowance", "11", "33"], "5"]])))
+
+
+def check_attempts(run):
+    """Each economic decision allows the call, but its first unfunded syscall must roll back."""
+    same(run["after"], run["before"], "failed operation changed storage or events")
+    panic = [str(int.from_bytes(b"Syscall out of gas", "big"))]
+    expected = [(0, 0), (1, 0), (2, 0), (2, 1)]
+    for i, (row, (writes, events)) in enumerate(zip(run["rows"], expected, strict=True)):
+        same([row[k] for k in ("panic", "economic_checks", "words", "attempted_writes",
+                               "attempted_events", "committed_events")],
+             [True, True, panic, writes, events, 0], f"wrong failed syscall accounting {i}")
+
+
 def expand(public, dispatch, controls):
     address = int(public["address"])
     calls = []
@@ -270,6 +292,8 @@ def prove(args, lean, env, work):
         examples = [expand(default, dispatch, controls)]
         if public is not None:
             examples.append(expand(public, dispatch, False))
+        if controls:
+            examples.append(expand(attempt_controls(), dispatch, False))
         plan.write_bytes(canonical(dict(internal, controls=controls, examples=examples)))
         plan_id = sha256_file(plan)
         text = build(lean, env, work)
@@ -280,6 +304,8 @@ def prove(args, lean, env, work):
         same([result[k] for k in ("words", "entries", "sites")], [8604, 19, 40], "wrong projection counts")
         same(len(result["examples"]), len(examples), "missing or unexpected histories")
         checked_example(default, result["examples"][0], pins, controls)
+        if controls:
+            check_attempts(result["examples"][-1])
         user = None
         if public is not None:
             user = result["examples"][1]

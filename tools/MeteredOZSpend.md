@@ -66,6 +66,33 @@ The low and high words are each below 2^128. Each `cells` item is a key and a va
 
 `history.before` and `history.after` give every raw binding, newest first, and event, oldest first. `rows` records each observed panic bit, returned words, step count, remaining gas, attempted writes and events, committed event count, the independent spending decision and whether the two supply slots lie outside the call footprint. The history input digest covers the supplied bytes. `--controls` also damages the audit, input files, public widths, entry code, dispatch, calldata, private range checks, trace length, gas, caller, event data and poststate. The checks include an original witness reused after a read value changed.
 
+### Distinguish a syscall attempt from a committed effect
+
+`attempted_writes` includes every storage write request, even a failed write of zero. A failed read contributes nothing. `attempted_events` includes every event request, even when the event syscall runs out of gas. In Lean, `Op.key` and `Op.publication` identify only the successful tentative writes and emissions. A panic rolls back even those successful operations. `committed_events` counts the increase in the actual event log. Keep the full world for checking rollback.
+
+The command above with `--controls` checks a separate history on the original class. It starts with payer 11 holding ten units and a grant of five to spender 33. Each call requests one unit and has a step limit of 1,024. The initial event and storage survive every call. Each economic check passes, each call panics and no event commits.
+
+| Method and first failed request | Budget | Attempted writes | Tentative writes | Attempted events |
+| --- | ---: | ---: | ---: | ---: |
+| Transfer, first balance read | 159770 | 0 | 0 | 0 |
+| Approve, low grant write | 65440 | 1 | 0 | 0 |
+| Approve, high grant write | 70440 | 2 | 1 | 0 |
+| Approve, event after both grant writes | 75440 | 2 | 2 | 1 |
+
+To see these four rows in the public report, generate the same history in the trusted checkout and rerun the spending command with `--history "$work/attempts.json"`.
+
+```sh
+python3 -I -B - >"$work/attempts.json" <<'PYTHON'
+from pathlib import Path
+import sys
+sys.path.insert(0, str(Path("tools").resolve()))
+from test_metered_oz_spend import attempt_controls, canonical
+sys.stdout.buffer.write(canonical(attempt_controls()))
+PYTHON
+```
+
+**Receipt compatibility.** Earlier spending reports counted only successful syscalls in the attempt fields. Replay affected histories before comparing these fields. The JSON layout and proof statements stay the same. The spending `driver_sha256` changes, including its use as `spend_driver_sha256` in other reports. The [mixed history client](MeteredOZMixed.md) also changes `mixed_driver_sha256` because it now shares the classifier. Pin both reviewed driver revisions when consuming that report. The low-limb and full-width payment plans have no failed syscall variant, so their attempt counts already equal their tentative effects.
+
 ## What the proofs establish
 
 Import [`MeteredOZSpendHistory`](MeteredOZSpendHistory.lean) in the same environment and open `MeteredOZ.Spend`.

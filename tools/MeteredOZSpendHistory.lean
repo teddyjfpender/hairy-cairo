@@ -7,6 +7,22 @@ open CairoVM CairoVM.Contracts CairoVM.Contracts.Metered MeteredHistory
 
 namespace MeteredOZ.Spend
 
+/-- Count storage write requests, including a failed attempt to write zero.
+A failed read carries no value. Neither kind of failure changes storage. -/
+def attemptedWrites (ops : List Op) : Nat :=
+  (ops.filterMap Op.key).length + ops.countP fun op =>
+    match op with
+    | .storageFailure _ _ (some _) => true
+    | _ => false
+
+/-- Count event syscalls. Only a successful syscall yields a publication,
+and a later panic still rolls back that tentative event. -/
+def attemptedEvents (ops : List Op) : Nat :=
+  (ops.filterMap Op.publication).length + ops.countP fun op =>
+    match op with
+    | .eventFailure .. => true
+    | _ => false
+
 /-- The actual status is an observation, not an input deciding VM success. -/
 structure Report where
   caller : Nat

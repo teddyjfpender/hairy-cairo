@@ -10,6 +10,11 @@ open MeteredOZ.Spend
 namespace ClassRun
 open private program call from contract_vm
 
+-- Failure carries the requested value on a write, including zero.
+example : attemptedWrites [.storageFailure 0 7 none] = 0 ∧
+    attemptedWrites [.storageFailure 0 7 (some 0)] = 1 ∧
+    attemptedEvents [.eventFailure 0 [] []] = 1 := by decide +kernel
+
 private def natWord (w : String) : Check Nat := do
   let some n := w.toNat? | throw "expected a decimal word"
   unless toString n == w do throw "noncanonical decimal word"
@@ -109,8 +114,8 @@ private def exampleRun (p : Program) (j : Json) : Check Json := do
       ("controls",← q.getObjVal? "controls"),("entry",← q.getObjVal? "name"),("panic",toJson r.outcome.panic),
       ("words",toJson (r.outcome.words.map toString)),("economic_checks",toJson decision.isSome),
       ("steps",toJson r.steps),("remaining",toJson (toString r.remaining)),
-      ("attempted_writes",toJson (r.ops.filterMap Op.key).length),
-      ("attempted_events",toJson (r.ops.filterMap Op.publication).length),
+      ("attempted_writes",toJson (attemptedWrites r.ops)),
+      ("attempted_events",toJson (attemptedEvents r.ops)),
       ("committed_events",toJson (r.after.events.length - s.events.length)),
       ("supply_disjoint",toJson (decide (supplyKey ∉ keys ∧ supplyKey+1 ∉ keys)))]
     s := r.after
