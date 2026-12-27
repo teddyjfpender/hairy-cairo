@@ -3,7 +3,8 @@
 What has to happen before a download is published. `make dist` does the building and testing. It publishes
 nothing. **Publishing, the tag and the decisions below are the work of a person.**
 
-**v0.1.0 was published on 25 December 2026 as source code only.** No download has been published.
+**v0.1.0 was published on 25 December 2026 as source code only. v0.2.0 was published on 26 December 2026, with the first
+download, for macOS on Apple silicon.** The decisions below are those for v0.2.0.
 
 ## Decisions first
 

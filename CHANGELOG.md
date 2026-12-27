@@ -2,6 +2,18 @@
 
 This file lists what changed for people who use hairy-cairo.
 
+## Unreleased
+
+### Added
+
+- A first property of a real contract that is proved once and holds for the original and for the optimized code: `transfer` of an
+  ERC20 contract writes only the two balances, with the right amounts. See
+  [Keep a property that you proved](docs/guide/optimize.md#keep-a-property-that-you-proved).
+- The argument about the builtins across the calls of a contract is now a theorem with six conditions on the operating system
+  of Starknet. [The assumptions](docs/assumptions.md) list them. Nobody has proved them for the deployed system.
+- `make test-vm-agreement` compares our machine model with the one of cairo-vm-lean in Lean. It is optional and needs a
+  checkout of that project. [Chapter 23](docs/spec/23-machine-models.md) says under which conditions the two agree.
+
 ## v0.2.0
 
 The first version with a [download](docs/guide/download.md), for macOS on Apple silicon. v0.1.0 was source code only.
