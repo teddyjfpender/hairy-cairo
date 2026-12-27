@@ -4,9 +4,11 @@ import HairyCairoSpec.Contract.Surface
 # The files of a contract
 
 A contract can use modules of other files and packages. A project gives each file the path of its module, such as
-`openzeppelin_token::erc20::erc20`. `placed` accepts a file only where its parent says `mod x;`. `find` and `resolve`
-follow a path from a module to the declaration that it names, through `mod`, `use`, `pub use` and `as`. A path that leaves the
-given files is refused, and so is a step through a declaration with an attribute, because `#[cfg(..)]` can remove it.
+`openzeppelin_token::erc20::erc20`. `Project.step` is the only way from a module to a module inside it. It refuses a name that several
+declarations have, and a module with an attribute, because `#[cfg(..)]` can remove it. `items` goes that way from the root of the package to a
+module, and everything that asks for the declarations of a module asks `items`: also `placed`, which accepts a file only where its
+parent says `mod x;`, and `find` and `resolve`, which follow a path to the declaration that it names, through `mod`, `use`, `pub use`, `super` and
+`as`. A path that leaves the given files is refused.
 Trusted specification; see docs/spec/24-source-to-sierra.md, section 24.8, and docs/adr/0079-components-from-source.md.
 -/
 
@@ -70,18 +72,45 @@ abbrev Home := List String
 /-- A declaration and the module where it stands. -/
 abbrev Found := Home × ItemC
 
-/-- The declarations of a module. -/
-def Project.items (p : Project) : Home → Option (List ItemC)
-  | [] => none
-  | x :: up => match p.lookup (x :: up).reverse with
-    | some f => some f
-    | none => do (← p.items up).findSome? fun | .mod _ _ y is => if x = y then some is else none | _ => none
-
 /-- The name of a declaration, without those that the compiler adds. -/
 def nameOf (i : ItemC) : String := (namesOf i).headD ""
 
-/-- **Every file stands where the project has a place for it.** The parent of a module is given and has exactly one
-declaration of this name, which is `mod x;` without attributes. So no file can take the place of a module that is written in its parent.
+/-- A module that a path can go through: it has no attribute except the one of a component or a contract. -/
+def passable : ItemC → Bool
+  | .mod as _ _ _ => as.all (· ∈ [⟨["starknet", "component"], [], false⟩, ⟨["starknet", "contract"], [], false⟩])
+  | .file as _ _ => as.isEmpty
+  | _ => false
+
+/-- **The only step from a module to a module inside it.** `is` are the declarations of the module `up`. Exactly one of them may bind the
+name, it must be a module, and it has no attribute that could remove it. A module that is written in its parent has no file, and
+one that is not has one. -/
+def Project.step (p : Project) (up : Home) (is : List ItemC) (x : String) : Except Refusal (List ItemC) :=
+  let name := shown (x :: up).reverse
+  match is.filter (x ∈ boundNames [·]), p.lookup (x :: up).reverse with
+  | [], _ => throw (.unsupported s!"module `{name}`, which its parent does not declare as `mod {x};`")
+  | [i], f => if !passable i then throw (.unsupported s!"module `{name}` with an attribute, or `{x}` is no module") else
+      match i, f with
+      | .mod _ _ _ inner, none => return inner
+      | .file .., some f => return f
+      | .file .., none => throw (.unsupported s!"module `{name}`, which is in no given file")
+      | _, _ => throw (.unsupported s!"a file for module `{name}`, which its parent does not declare as `mod {x};`")
+  | _, _ => throw (.unsupported s!"`{x}` twice in module `{shown up.reverse}`")
+
+/-- The declarations of a module. Its path is followed from the root of its package, with `Project.step`. Only if the root is not given
+does a file stand for itself: `placed` allows that for the file of the contract alone. -/
+def Project.items (p : Project) : Home → Except Refusal (List ItemC)
+  | [] => throw (.unsupported "the parent of a package")
+  | x :: up =>
+      let alone := (p.lookup ((x :: up).getLast?.toList)).isNone
+      match p.lookup (x :: up).reverse, up with
+      | some f, [] => return f
+      | none, [] => throw (.unsupported s!"package `{x}`, whose root is in no given file")
+      | some f, _ => if alone then return f else do p.step up (← p.items up) x
+      | none, _ => do p.step up (← p.items up) x
+
+/-- **Every file stands where the project has a place for it.** `Project.step` leads to it from the root of its package: at every step
+exactly one declaration has the name, without an attribute that could remove it, and the last one is `mod x;`. So no file can take the place of a
+module that is written in its parent.
 The file of the contract, at `at_`, can stand alone if no other file of its package is given. The root of any other package must be
 used by another file. -/
 def Project.placed (p : Project) (at_ : List String) : Except Refusal Unit := do
@@ -93,21 +122,13 @@ def Project.placed (p : Project) (at_ : List String) : Except Refusal Unit := do
         if at_.head? ≠ some x then
           unless p.any fun (m', f) => m' ≠ m && ((FileC.toks f).getD []).contains (.word x) do
             throw (.unsupported s!"package `{x}`, which no file uses")
-    | x :: up =>
+    | home =>
         if m = at_ && !root (m.headD "") then
           if p.any fun (m', _) => m' ≠ m && m'.head? = m.head? then
             throw (.unsupported s!"a package without its root `{m.headD ""}`")
-        else match p.items up with
-          | none => throw (.unsupported s!"module `{shown m}`, whose parent is in no given file")
-          | some is => match is.filter fun i => x ∈ boundNames [i] with
-            | [.file [] _ _] => pure ()
-            | _ => throw (.unsupported s!"a file for module `{shown m}`, which its parent does not declare as `mod {x};`")
-
-/-- A module that a path can go through: it has no attribute except the one of a component or a contract. -/
-def passable : ItemC → Bool
-  | .mod as _ _ _ => as.all (· ∈ [⟨["starknet", "component"], [], false⟩, ⟨["starknet", "contract"], [], false⟩])
-  | .file as _ _ => as.isEmpty
-  | _ => false
+        else
+          unless root (m.headD "") do throw (.unsupported s!"a package without its root `{m.headD ""}`")
+          let _ ← p.items home
 
 /-- The functions of an impl or a trait. -/
 def fnsOf (ps : List Part) : List (Head × Option Body) := ps.filterMap fun | .fn h b => some (h, b) | .const .. => none
@@ -135,7 +156,7 @@ def Project.find (p : Project) (n : Nat) (m : Home) (x : String) : Except Refusa
   match n with
   | 0 => throw (.unsupported "a path that is too long")
   | n + 1 => do
-      let some is := p.items m | throw (.unsupported s!"module `{shown m.reverse}`, which is in no given file")
+      let is ← p.items m
       let here := is.filter (x ∈ namesOf ·)
       let there := is.flatMap fun
         | .use as _ u => (leavesOf [] u).filterMap fun (y, path) => if x = y then some (as.isEmpty, path) else none
@@ -156,12 +177,12 @@ def Project.resolve (p : Project) (n : Nat) (m : Home) (path : List String) : Ex
     | "super" :: rest => p.follow n (m.drop 1) rest
     | x :: rest => do
         let package := (p.lookup [x]).isSome
-        if x ∈ boundNames ((p.items m).getD []) then
+        if x ∈ boundNames (← p.items m) then
           if package then throw (.unsupported s!"`{x}`, which is also a package")
           let (m, i) ← p.find n m x
           match rest with
           | [] => return (m, i)
-          | _ => if passable i then p.follow n (nameOf i :: m) rest else throw (.unsupported s!"`{shown path}`")
+          | _ => p.follow n (nameOf i :: m) rest
         else if package then p.follow n [x] rest
         else throw (.unsupported s!"`{shown path}`, which is in no given file")
 /-- The declaration that a path names below a module. -/
@@ -173,7 +194,7 @@ def Project.follow (p : Project) (n : Nat) (m : Home) (path : List String) : Exc
     | [x] => p.find n m x
     | x :: rest => do
         let (m, i) ← p.find n m x
-        if passable i then p.follow n (nameOf i :: m) rest else throw (.unsupported s!"`{shown path}`")
+        p.follow n (nameOf i :: m) rest
 end
 
 end HairyCairoSpec.Contract.Elab

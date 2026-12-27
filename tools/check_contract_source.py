@@ -63,6 +63,7 @@ def package(name, folder, *modules):
 
 COUNTER = Source(FOLDER / "counter.cairo", "counter")
 TOKEN = Source(FOLDER / "token.cairo", "token", edition="2024_07")
+BRANCHES = Source(FOLDER / "branches.cairo", "branches", at="unit", edition="2024_07")
 LEDGER = Source(ROOT / "conformance/contract-class/ledger.cairo", "ledger")
 POOL = Source(FOLDER / "pool/pool.cairo", "pool", at="unit", modules=package("parts", FOLDER / "pool/parts", "gate", "purse"),
               edition="2024_07")
@@ -164,7 +165,7 @@ POOL_UNREAD = {
     "`#[cfg(test)]` on a component": (
         [("#[starknet::component]\npub mod GateComponent", "#[cfg(test)]\n#[starknet::component]\npub mod GateComponent {}\n#[starknet::component]\npub mod GateComponent")],
         "GateComponent", set()),
-    "`#[cfg(test)]` on a file": ([("pub mod gate;", "#[cfg(test)]\npub mod gate;\npub mod gate;")], "does not declare as `mod gate;`", set()),
+    "`#[cfg(test)]` on a file": ([("pub mod gate;", "#[cfg(test)]\npub mod gate;\npub mod gate;")], "`gate` twice in module `parts`", set()),
     "`#[cfg(test)]` on an export": ([("pub use gate::", "#[cfg(test)]\npub use purse::PurseComponent as GateComponent;\npub use gate::")], "`GateComponent` twice", set()),
     "`#[cfg(test)]` on a function of a component": (
         [("        fn check(", "        #[cfg(test)]\n        fn check(self: @ComponentState<TContractState>) {}\n\n        fn check(")], "cfg", GATED),
@@ -267,32 +268,38 @@ def rewritten(source, pairs, folder):
 
 
 def build(args, source, work):
-    """`compile_class`, for a source with an edition or with several files too."""
-    if source.edition is None:
+    """`compile_class` for exactly the files of a source. They make one package or several, and the package of the contract is the main one."""
+    if source.edition is None and not source.modules:
         return compile_class(args, source.path, work)
     project = work.with_name(work.name + "-project")
-    crates = {"unit"}
+
+    def steps(m):
+        first, *rest = m.split("::")
+        return ["unit" if first == "crate" else first, *rest]
     for m, path in source.files():
-        crate, *rest = ["unit"] if m == source.at else m.split("::")
+        crate, *rest = steps(m)
         place = project / crate / ("/".join(rest or ["lib"]) + ".cairo")
         place.parent.mkdir(parents=True, exist_ok=True)
         # The same bytes: text mode would change a carriage return, and then the checker reads another file than the compiler.
         place.write_bytes(path.read_bytes())
-        crates.add(crate)
-    roots = "".join(f'{crate} = "{crate}"\n' for crate in sorted(crates))
-    others = "".join(f'\n[config.global.dependencies.{crate}]\ndiscriminator = "{crate}"\n' for crate in sorted(crates - {"unit"}))
-    (project / "cairo_project.toml").write_text(
-        f'[crate_roots]\n{roots}\n[config.global]\nedition = "{source.edition}"\n{others}')
+    main, crates = steps(source.at)[0], sorted({steps(m)[0] for m, _ in source.files()})
+    roots = "".join(f'{crate} = "{crate}"\n' for crate in crates)
+    edition = f'edition = "{source.edition}"\n' if source.edition else ""
+    others = "".join(f'\n[config.global.dependencies.{crate}]\ndiscriminator = "{crate}"\n' for crate in crates if crate != main)
+    (project / "cairo_project.toml").write_text(f"[crate_roots]\n{roots}\n[config.global]\n{edition}{others}")
     artifact = project / "class.json"
     artifact.write_text(call(args.runner, "class", "--allow-warnings", project))
     return compile_class(args, artifact, work)
 
 
-def verdict(args, source, job, work, seconds=None):
-    """The answer of the checker, and the row of each entry point by its name. `seconds` is the time that it may take."""
-    entries = put(work / "entries.json", {k: job[k] for k in ("external", "constructor", "l1_handler")})
-    done = subprocess.run([args.checker, "contract-source", source.path, job["sierra"], job["casm"], job["cert"], job["costs"],
-                           entries, *source.options(), "--json"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=seconds)
+def verdict(args, source, job, work, seconds=None, official=None):
+    """The answer of the checker, and the row of each entry point by its name. `seconds` is the time that it may take. With `official`, the class of
+    the official compiler for the same files, the checker makes the cross-check too."""
+    def files(job, name):
+        return [*(job[k] for k in ("sierra", "casm", "cert", "costs")), put(work / name, {k: job[k] for k in ("external", "constructor", "l1_handler")})]
+    cross = ["--official", *files(official, "official.json")] if official else []
+    done = subprocess.run([args.checker, "contract-source", source.path, *files(job, "entries.json"), *source.options(), *cross, "--json"],
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=seconds)
     require(done.returncode in (0, 1) and not done.stderr, f"hc-check contract-source failed: {done.stderr[-600:]}")
     answer = json.loads(done.stdout)
     rows = {row["name"]: row for row in answer["entries"]}
@@ -304,6 +311,8 @@ def verdict(args, source, job, work, seconds=None):
         require(len(accepted) == len(rows) == len(job["external"]) + len(job["constructor"]), "a wrong scope")
         require(not job["l1_handler"] and not answer["unread"] and not answer["not_in_source"], "a wrong scope")
     require(answer["limits"]["status"] == "experimental", "the answer does not name its limits")
+    require(answer["cross_check"]["ran"] == bool(official) and ("did not run" in answer["cross_check"]["meaning"]) != bool(official),
+            "the answer does not say whether the cross-check ran")
     return answer, rows
 
 
@@ -441,30 +450,49 @@ def unread(args, original, cases, work, valid=True):
 
 
 # Sources that an earlier version of the reader accepted with the class of another contract: the file, the change that gives this
-# other contract, and a part of the reason for the refusal.
+# other contract, and a part of the reason for the refusal. Without a reason the reader understands the source now: it is accepted with its own
+# class and refused with the other one.
 MISREAD = {
     "a tuple with a variable that a later element changes": (
         "tuple", [("let (p, _q) = (a, { a = 5; self.v.read() });", "let _q = self.v.read(); let p = a;"), ("mut a", "a")], "a tuple next to a system call"),
     "an impl that Cairo looks for in the component": ("hook_scope", [("{ x }", "{ y }"), ("{ 7 }", "{ x }"), ("{ y }", "{ 7 }")], "needs an impl of"),
     "an impl for another type": ("hook_type", [("{ x }", "{ y }"), ("{ 7 }", "{ x }"), ("{ y }", "{ 7 }")], "`Hooks::am`"),
     "a hash for the key of a map": ("key_hash", [("(state, 7)", "(state, value.contract_address.into())")], "`IODispatcher`"),
+    "a number with the type of the other branch": (
+        "branch", [("let x = if self.a.read() { self.b.read() } else { 200 };", "let x: felt252 = if self.a.read() { self.b.read().into() } else { 200 };")], None),
+    "a fee with the type of the other branch": (
+        "fee", [("let fee = if self.a.read() { self.b.read() } else { 3 };", "let fee: felt252 = if self.a.read() { self.b.read().into() } else { 3 };")], None),
+    "a number in front of the branch that gives its type": (
+        "outer", [("let y =", "let y: felt252 ="), ("{ self.b.read() }", "{ self.b.read().into() }")], None),
+    "a number with a type from text that no run reaches": ("unreached", [("let x =", "let x: felt252 ="), ("            self.b.write(x);\n", "")], None),
+    "a module that is there twice, for a constant": ("twice_constant", [("X: u8 = 2", "X: u8 = 1")], "`a` twice in module `unit`"),
+    "a module that is there twice, for a component": ("twice_component", [("self.v.write(0)", "self.v.write(x)")], "`a` twice in module `unit`"),
+    "a module that is there twice, for a file": ("twice_file", [("            2\n", "            1\n")], "`a` twice in module `unit`"),
 }
 HANDLER = ("    #[abi(embed_v0)]\n    impl K ", "    #[l1_handler]\n    fn told(ref self: ContractState, from_address: felt252, y: u128) {\n"
            "        self.w.write(y);\n    }\n\n    #[abi(embed_v0)]\n    impl K ")
 
 
 def misread(args, work):
-    """No source of `MISREAD` is accepted, with its own class or with the other one. An entry point that the source does not show is named."""
+    """No source of `MISREAD` is accepted with the other class, and with its own one only if the reader knows what it means. An entry point that the source does not
+    show is named."""
     def made(name, pairs, folder):
-        source = rewritten(Source(FOLDER / f"misread/{name}.cairo", "k", at="unit", edition="2024_07"), pairs, work / folder)
+        place = FOLDER / "misread" / name
+        source = (Source(place / "a/c.cairo", "k", at="unit::a::c", modules=package("unit", place), edition="2024_07") if place.is_dir() else
+                  Source(place.with_suffix(".cairo"), "k", at="unit", edition="2024_07"))
+        source = rewritten(source, pairs, work / folder)
         return source, *build(args, source, work / folder / "class")
     for at, (case, (name, pairs, reason)) in enumerate(MISREAD.items()):
         (source, own, first), (_, other, second) = made(name, [], f"misread{at}"), made(name, pairs, f"meant{at}")
         require(json.loads(Path(own["casm"]).read_text())["bytecode"] != json.loads(Path(other["casm"]).read_text())["bytecode"],
                 f"{case}: the same class")
         for job in (own, other):
-            rows = verdict(args, source, job, source.path.parent)[1]
-            require(rows["f"]["result"] == "refused" and reason in rows["f"]["reason"], f"{case}: {rows}")
+            answer, rows = verdict(args, source, job, source.path.parent)
+            row = rows.get("f", answer)
+            if reason is None and job is own:
+                require(row["result"] == "accepted", f"{case}: {row}")
+            else:
+                require(row["result"] == "refused" and (reason or "sierra: ") in row["reason"], f"{case}: {row}")
     clean = [("    #[abi(embed_v0)]\n    impl Embedded = crate::c::StealImpl<ContractState>;\n", ""), ("    #[cfg(test)]\n    mod nothing {}\n", "")]
     source, job, _ = made("handler", clean, "handled")
     require(verdict(args, source, job, source.path.parent)[0]["scope"] == "every-entry-point", "a contract without an L1 handler")
@@ -475,6 +503,32 @@ def misread(args, work):
     answer, rows = verdict(args, source, job, source.path.parent)
     require(rows["f"]["result"] == "accepted" and answer["scope"] == "accepted-entry-points" and "crate::c" in answer["unread"], f"a component: {answer}")
     return len(MISREAD)
+
+
+def crossed(args, work):
+    """The cross-check takes an entry point away if the official class is not accepted for it, and changes nothing else. Here the class of another
+    source stands for the one that the official compiler makes from a source that the reader misunderstands."""
+    base, _ = build(args, TOKEN, work / "cross")
+    alone, plain = verdict(args, TOKEN, base, work / "cross")
+    same, rows = verdict(args, TOKEN, base, work / "cross", official=base)
+    require(rows == plain and same["scope"] == alone["scope"] == "every-entry-point", f"the same class twice: {same}")
+    for at, (case, (pairs, wrong)) in enumerate(TOKEN_CHANGES.items()):
+        source = rewritten(TOKEN, pairs, work / f"cross{at}")
+        other, _ = build(args, source, work / f"cross{at}/class")
+        answer, rows = verdict(args, TOKEN, base, source.path.parent, official=other)
+        require({n for n, r in rows.items() if r["result"] == "refused" and r["reason"].startswith("cross-check") and "price" not in r} == wrong
+                and all(rows[n] == plain[n] for n in set(plain) - wrong) and answer["scope"] == "accepted-entry-points", f"cross-check, {case}: {rows}")
+        # The other way round: the cross-check cannot save what is refused.
+        rows = verdict(args, TOKEN, other, source.path.parent, official=base)[1]
+        require({n for n, r in rows.items() if r["result"] == "refused" and r["reason"].startswith("sierra: ")} == wrong, f"cross-check, {case}: {rows}")
+    # An official class with one more entry point, and one that is broken.
+    source = rewritten(TOKEN, [("    #[constructor]", "    #[l1_handler]\n    fn told(ref self: ContractState, from_address: felt252) {}\n\n    #[constructor]")], work / "crossed-more")
+    more, _ = build(args, source, work / "crossed-more/class")
+    answer, rows = verdict(args, TOKEN, base, source.path.parent, official=more)
+    require(answer["scope"] == "accepted-entry-points" and [x["kind"] for x in answer["cross_check"]["not_in_source"]] == ["l1_handler"], f"an L1 handler: {answer}")
+    answer, rows = verdict(args, TOKEN, base, source.path.parent, official=base | dict(costs=more["costs"]))
+    require(answer["result"] == "refused" and all("OBL-COST-BIND" in r["reason"] for r in rows.values()), f"a broken class: {answer}")
+    return len(TOKEN_CHANGES)
 
 
 def left_out(args, work):
@@ -525,7 +579,7 @@ def wrappers(args, work):
 
 
 BIG = 2**128 - 1
-OWN = {"counter": COUNTER, "ledger": LEDGER, "pool": POOL, "token": TOKEN}
+OWN = {"branches": BRANCHES, "counter": COUNTER, "ledger": LEDGER, "pool": POOL, "token": TOKEN}
 # Other contracts that `counter_contract` calls: instances of the same class with this counter. One more row in the entry
 # table of the class sends `decrease_allowed` to its `get_counter`, so they answer `true`, `false` and no `bool`.
 OTHERS = {"allows": 1, "forbids": 0, "neither": 2}
@@ -578,6 +632,11 @@ RUNS = {
         [("constructor", [12, BIG, BIG]), ("fill", [13, BIG, BIG]), ("fill", [13, 1, 0]), ("total", [])],
         [("constructor", [12, BIG, BIG]), ("fill", [13, 5, BIG]), ("fill", [13, 0, 1]), ("total", []), ("fill", [2**251, 0, 1])],
     ],
+    "branches": [
+        [("set", [on, 20]), *((n, []) for n in ("operand", "wrapped", "pair")),
+         *((n, [x]) for n in ("through", "nested", "product", "block", "either", "guarded", "unreached", "returned", "written", "through") for x in (0, 1, 3, 156))]
+        for on in (0, 1)
+    ] + [[("set", [0, 156]), ("operand", []), ("wrapped", []), ("pair", []), ("nested", [3]), ("set", [0, 145]), ("nested", [3]), ("nested", [1])]],
     # The constructor has byte arrays, which the reader does not know. Its writes are taken from the run.
     OPENZEPPELIN: [
         [("constructor", [0, 84, 1, 0, 84, 1, 1000, 0, 12, 99]), ("total_supply", []), ("totalSupply", []), ("decimals", []),
@@ -716,7 +775,8 @@ def main():
         count = zeppelin_controls(args, found[OPENZEPPELIN][1][3], work)
         print(f"controls: {count} changed sources of OpenZeppelin are refused")
         print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out")
-        print(f"meaning: {misread(args, work)} sources that were once accepted wrongly are refused, and an L1 handler and an unknown component are named")
+        print(f"meaning: {misread(args, work)} sources that were once accepted with another class are not any more, and an L1 handler and an unknown component are named")
+        print(f"cross-check: {crossed(args, work)} other classes in the place of the official one take exactly the changed entry points away")
         count = unread(args, TOKEN, UNREAD, work) + unread(args, POOL, POOL_UNREAD, work)
         print(f"constructs: {count} valid sources are refused where they use what is not read, and "
               f"{unread(args, POOL, POOL_INVALID, work, valid=False)} invalid ones")

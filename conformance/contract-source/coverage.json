@@ -579,6 +579,68 @@
  },
  "format": "hc-contract-source-coverage/v1",
  "own": {
+  "branches": {
+   "accepted": {
+    "block": {
+     "kind": "external",
+     "price": 5480
+    },
+    "either": {
+     "kind": "external",
+     "price": 5380
+    },
+    "guarded": {
+     "kind": "external",
+     "price": 5280
+    },
+    "nested": {
+     "kind": "external",
+     "price": 20020
+    },
+    "operand": {
+     "kind": "external",
+     "price": 18580
+    },
+    "pair": {
+     "kind": "external",
+     "price": 29580
+    },
+    "product": {
+     "kind": "external",
+     "price": 5280
+    },
+    "returned": {
+     "kind": "external",
+     "price": 5710
+    },
+    "set": {
+     "kind": "external",
+     "price": 15710
+    },
+    "through": {
+     "kind": "external",
+     "price": 20120
+    },
+    "unreached": {
+     "kind": "external",
+     "price": 4010
+    },
+    "wrapped": {
+     "kind": "external",
+     "price": 18580
+    },
+    "written": {
+     "kind": "external",
+     "price": 19080
+    }
+   },
+   "entry_points": 13,
+   "refused": {},
+   "source_sha256": {
+    "unit": "500e7d71208f14b48936c65d2773c94296ff7354830c17b53b7123d80b8a8868"
+   },
+   "upstream_code": true
+  },
   "counter": {
    "accepted": {
     "add": {

@@ -71,10 +71,11 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   (`HairyCairoChecker/Starknet/Report.lean`). It does not say that a call ends.
   `entries.json` has the rows `[selector, function, offset]` of the lists `external` and `constructor`.
 * `hc-check contract-source <contract.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json> <entries.json>
-  [--contract NAME] [--at MODULE] [--module MODULE FILE].. --json`: which entry points of a contract, as written in Cairo,
+  [--contract NAME] [--at MODULE] [--module MODULE FILE].. [--official SIERRA CASM CERT COSTS ENTRIES] --json`: which entry points of a contract, as written in Cairo,
   agree with the compiled class. `--at` is the module of the first file, and `--module` gives a file with components. The
   wrappers and the storage access are derived from the source (`HairyCairoChecker/Contract/Report.lean`). The claim is
-  about calls that end. Here `entries.json` also has the list `l1_handler`. Experimental: that our reading of the source is that of
+  about calls that end. Here `entries.json` also has the list `l1_handler`. `--official` gives the class that the official compiler makes from
+  the same files, and then only what is accepted for that class too is accepted. Experimental: that our reading of the source is that of
   the official compiler is tested and not proved.
 * `hc-check optimized-casm <original> <sierra> <casm> <cert> <original-costs> <costs> <signatures> --json`: the
   CASM of an optimized program does what the original Sierra does and never costs more, up to where the original
@@ -577,6 +578,8 @@ private structure SourceQuery where
   home : String := "crate"
   /-- Other files with their modules. -/
   modules : List (String × String) := []
+  /-- The files of the class that the official compiler makes from the same source. -/
+  official : Option (List String) := none
 
 /-- The options behind the files of `contract-source`. -/
 private def sourceQuery (q : SourceQuery) : List String → Option SourceQuery
@@ -584,12 +587,13 @@ private def sourceQuery (q : SourceQuery) : List String → Option SourceQuery
   | "--contract" :: x :: rest => if q.name.isNone then sourceQuery { q with name := some x } rest else none
   | "--at" :: x :: rest => sourceQuery { q with home := x } rest
   | "--module" :: x :: file :: rest => sourceQuery { q with modules := (x, file) :: q.modules } rest
+  | "--official" :: a :: b :: c :: d :: e :: rest =>
+      if q.official.isNone then sourceQuery { q with official := some [a, b, c, d, e] } rest else none
   | _ => none
 
-/-- Compares the entry points of a contract in Cairo with a compiled class. It is accepted if one entry point is accepted
-down to CASM. -/
-private def checkContract (q : SourceQuery) (source sierra casm cert costs entries : String) : IO UInt32 := do
-  let files ← ((q.home, source) :: q.modules).mapM fun (m, file) => return (m, ← IO.FS.readBinFile file)
+/-- The answer about one class, and the digests of its files. -/
+private def sourceVerdict (q : SourceQuery) (files : List (String × ByteArray)) (sierra casm cert costs entries : String) :
+    IO (Except String V1.Contract.Verdict × List (String × Json)) := do
   let (sb, s) ← captureJson sierra
   let (cb, c) ← captureJson casm
   let (tb, t) ← captureJson cert
@@ -603,21 +607,42 @@ private def checkContract (q : SourceQuery) (source sierra casm cert costs entri
     unless table.sierraSha256 == digest do throw "OBL-COST-BIND: the gas costs belong to another Sierra program"
     let (external, constructor, handlers) ← V1.Contract.tables e
     V1.Contract.answer q.name (files.map fun (m, x) => (m.splitOn "::", x)) p (← V1.Casm.parse c) cert table external constructor handlers
+  let hash (name : String) (b : ByteArray) := (name, Json.str (Sha256.hexDigest b))
+  return (result, [("sierra_sha256", .str digest), hash "casm_sha256" cb, hash "certificate_sha256" tb, hash "costs_sha256" kb,
+    hash "entries_sha256" eb])
+
+/-- The entry points that a source does not have, as JSON. -/
+private def notInSource (v : V1.Contract.Verdict) : Json :=
+  .arr (v.extra.map fun (k, x) => .mkObj [("kind", .str k), ("selector", .str x)]).toArray
+
+/-- Compares the entry points of a contract in Cairo with a compiled class. It is accepted if one entry point is accepted
+down to CASM, and with `--official` also for the second class. -/
+private def checkContract (q : SourceQuery) (source sierra casm cert costs entries : String) : IO UInt32 := do
+  let files ← ((q.home, source) :: q.modules).mapM fun (m, file) => return (m, ← IO.FS.readBinFile file)
+  let (first, digests) ← sourceVerdict q files sierra casm cert costs entries
+  let second ← match q.official with
+    | some [a, b, c, d, e] => some <$> sourceVerdict q files a b c d e
+    | _ => pure none
+  let result := second.elim first fun (w, _) => first.map (·.crossed w)
   let (v, reason) := match result with
     | .ok v => (v, if v.accepted != 0 then [] else ["no entry point is accepted"])
-    | .error why => (⟨0, false, .arr #[], [], []⟩, [why])
+    | .error why => (⟨false, [], [], []⟩, [why])
+  let cross := match second with
+    | none => []
+    | some (w, digests) => digests ++ match w with
+      | .ok w => [("not_in_source", notInSource w)]
+      | .error why => [("reason", .str why)]
   let accepted := v.accepted != 0
   let modules := files.map fun (m, x) => (m, Json.str (Sha256.hexDigest x))
   IO.println (Json.mkObj (reason.map (("reason", .str ·)) ++ [
     ("format", .str "hc-check/contract-source/v1"), ("upstream", .str V1.Upstream.cairo222.marker),
     ("result", .str (if accepted then "accepted" else "refused")),
-    ("scope", .str (if v.whole then "every-entry-point" else "accepted-entry-points")), ("entries", v.rows),
-    ("not_in_source", .arr (v.extra.map fun (k, x) => .mkObj [("kind", .str k), ("selector", .str x)]).toArray),
+    ("scope", .str (if v.whole then "every-entry-point" else "accepted-entry-points")), ("entries", .arr (v.rows.map (·.json)).toArray),
+    ("not_in_source", notInSource v),
+    ("cross_check", .mkObj ([("ran", .bool second.isSome), ("meaning", .str (V1.Contract.crossText second.isSome))] ++ cross)),
     ("limits", .mkObj (V1.Contract.limits.map fun (k, x) => (k, .str x))),
     ("unread", .mkObj (v.unread.map fun (x, r) => (x, .str r))), ("theorem", .str "HairyCairoChecker.V1.Contract.follows"), ("production", .bool false),
-    ("source_sha256", .mkObj modules), ("sierra_sha256", .str digest),
-    ("casm_sha256", .str (Sha256.hexDigest cb)), ("certificate_sha256", .str (Sha256.hexDigest tb)),
-    ("costs_sha256", .str (Sha256.hexDigest kb)), ("entries_sha256", .str (Sha256.hexDigest eb))])).compress
+    ("source_sha256", .mkObj modules)] ++ digests)).compress
   return if accepted then 0 else 1
 
 /-- Reports what the steps from a Cairo file to CASM miss. No claim. -/

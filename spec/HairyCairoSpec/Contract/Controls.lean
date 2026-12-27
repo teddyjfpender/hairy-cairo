@@ -264,4 +264,47 @@ example : knows "T, +HasComponent<T>" "" = some false := by decide +kernel
 example : knows "T, +HasComponent<T>, impl H: Hook<T, u8>" "" = some false := by decide +kernel
 example : knows hooked "impl Two<T> of Hook<T> { const LIMIT: u128 = 8; }" = some false := by decide +kernel
 
+/-! ## Types that come from another branch or from text behind
+
+A number without a suffix gets its type from anywhere in the function. In each of these, `x - 5` is a subtraction of `u128`. -/
+
+/-- The branches of a choice have one type, whichever runs: here, through another variable, in a tuple, and in an operand. -/
+example : ran "let x = if by == 1 { self.sum.read() } else { 3 }; let _y = x - 5; by" [2] [] =
+    some ([], .panicked [Elab.why "u128_sub Overflow"]) := by decide +kernel
+example : ran "let x = if by == 1 { 4 } else { 3 }; let _z = if by == 1 { x } else { self.sum.read() }; let _y = x - 5; by" [2] [] =
+    some ([[[0], [3]]], .panicked [Elab.why "u128_sub Overflow"]) := by decide +kernel
+example : ran "let (x, _z) = if by == 1 { (self.sum.read(), 1) } else { (3, 2) }; let _y = x - 5; by" [2] [] =
+    some ([], .panicked [Elab.why "u128_sub Overflow"]) := by decide +kernel
+example : ran "let _y = (if by == 1 { self.sum.read() } else { 3 }) - 5; by" [2] [] =
+    some ([], .panicked [Elab.why "u128_sub Overflow"]) := by decide +kernel
+example : ran "let x: felt252 = if by == 1 { self.sum.read().into() } else { 3 }; let _y = x - 5; by" [2] [] =
+    some ([], .returned [2]) := by decide +kernel
+
+/-- Text that no run reaches gives types too. -/
+example : ran "let x = 3; let _y = x - 5; { return by; }; self.sum.write(x); by" [2] [] =
+    some ([], .panicked [Elab.why "u128_sub Overflow"]) := by decide +kernel
+example : ran "let x = 3; let _y = x - 5; if by == 1 { return 1; } else { return 2; }; self.sum.write(x); by" [2] [] =
+    some ([], .panicked [Elab.why "u128_sub Overflow"]) := by decide +kernel
+example : ran "let x = 3; let _y = x - 5; { return by; }; by" [2] [] = some ([], .returned [2]) := by decide +kernel
+
+/-! ## Steps between modules -/
+
+/-- Whether the reader knows what `f` does in a contract of the file `u::a::c`, which uses a constant of `u::a::b`. The root of the
+package has this text. -/
+private def under (root : String) : Option Bool :=
+  match readContract short none [(["u", "a", "c"], text "use super::b; #[starknet::contract] mod k { use super::b; const Y: u128 = b::X;
+      #[storage] struct Storage { } #[external(v0)] fn f(self: @ContractState) -> u128 { Y } }"), (["u"], text root)] with
+  | .ok c => (c.entries.find? (·.name = "f")).map (·.act.toOption.isSome)
+  | .error _ => none
+
+/-- Every module on the way is declared once and without an attribute, also if a path reaches it through `super`. -/
+example : under "mod a { pub mod c; pub mod b { pub const X: u128 = 1; } }" = some true := by decide +kernel
+example : under "#[cfg(test)] mod a { pub mod c; pub mod b { pub const X: u128 = 1; } } mod a { pub mod c; pub mod b { pub const X: u128 = 2; } }" =
+    none := by decide +kernel
+example : under "#[cfg(test)] mod a { pub mod c; pub mod b { pub const X: u128 = 1; } }" = none := by decide +kernel
+example : under "mod a { pub mod c; #[cfg(test)] pub mod b { pub const X: u128 = 1; } pub mod b { pub const X: u128 = 2; } }" = none := by
+  decide +kernel
+example : under "mod a { pub mod c { } pub mod b { pub const X: u128 = 1; } }" = none := by decide +kernel
+example : under "mod a { pub use d as c; pub mod d { } pub mod b { pub const X: u128 = 1; } }" = none := by decide +kernel
+
 end HairyCairoSpec.Contract

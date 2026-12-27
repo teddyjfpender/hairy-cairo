@@ -88,14 +88,18 @@ def shown(args, work):
     return len(rows)
 
 
-def valid(args, text, entries, folder):
+def valid(args, text, entries, folder, others=None):
     """Compiles the contract. An entry point that the compiler rejects is taken out. Gives the source and its files, or nothing."""
     for at in range(6):
         place = folder / f"try{at}"
         place.mkdir(parents=True)
         path = place / "unit.cairo"
         path.write_text(text)
-        source = Source(path, "k", at="unit", edition="2024_07")
+        modules = []
+        for m, other in (others or {}).items():
+            modules.append((m, place / f"{m.replace('::', '_')}_.cairo"))
+            modules[-1][1].write_text(other)
+        source = Source(path, "k", at="unit::a::n" if others else "unit", modules=tuple(modules), edition="2024_07")
         try:
             return source, *build(args, source, place / "class"), entries
         except ValueError as error:
@@ -106,7 +110,7 @@ def valid(args, text, entries, folder):
             said = subprocess.run([args.runner, "class", "--allow-warnings", project], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stderr
             lines = text.split("\n")
             blocks = [b for b in re.split(r"\n(?=error)", said) if b.startswith("error")]
-            wrong = {lines[int(m[1]) - 1] for b in blocks for m in [re.search(r"lib\.cairo:(\d+):", b)] if m}
+            wrong = {lines[int(m[1]) - 1] for b in blocks for m in [re.search(rf"{'a/n' if others else 'lib'}\.cairo:(\d+):", b)] if m}
             names = {m[1] for x in wrong for m in [re.match(r"fn (f\d+)\(ref self: ContractState|fn (f\d+)\(self: @ContractState", x)] if m} - {None}
             names |= {m[1] for x in wrong for m in [re.match(r"fn (f\d+)\(self: @ContractState", x)] if m}
             if not names or len(names) == len(entries):
@@ -139,10 +143,10 @@ def called(args, rng, source, artifact, rows, entries, work):
 def one(args, seed, work):
     """The result for one contract."""
     rng = random.Random(seed)
-    text, entries, hard = contract(rng)
+    text, entries, hard, others = contract(rng)
     folder = work / str(seed)
     try:
-        built = valid(args, text, entries, folder)
+        built = valid(args, text, entries, folder, others)
         if isinstance(built, str):
             return dict(seed=seed, rejected=built)
         source, job, artifact, entries = built
@@ -157,7 +161,8 @@ def one(args, seed, work):
         row["calls"], row["returned"], row["differ"] = called(args, rng, source, artifact, rows, entries, folder)
         if args.keep and (row["differ"] or any(not r.startswith("source: ") for r in row["refused"].values())):
             args.keep.mkdir(parents=True, exist_ok=True)
-            (args.keep / f"{seed}.cairo").write_text(source.path.read_text())
+            for m, path in source.files():
+                (args.keep / f"{seed}{'' if m == source.at else '-' + m.replace('::', '-')}.cairo").write_text(path.read_text())
         return row
     except Exception as error:  # noqa: BLE001 -- a failure of another tool must not end a long search, and is reported
         return dict(seed=seed, failed=str(error)[-600:])

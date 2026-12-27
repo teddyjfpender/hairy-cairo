@@ -2,7 +2,9 @@
 
 A contract is made by types: `Body.expr` writes an expression of a given type. Every part can hold blocks with
 assignments, storage access, calls of helpers and early returns. The variables are few, so an operand and its neighbour often
-use the same one, and the order of evaluation matters."""
+use the same one, and the order of evaluation matters. Some numbers have no suffix, and their type comes from another place of the
+function. Some contracts stand in a file of a package with several modules, and some of these modules have a second one of the same name that
+`#[cfg(..)]` removes."""
 
 INTS = {"u8": 8, "u16": 16, "u32": 32, "u64": 64, "u128": 128}
 ADDRESS = "ContractAddress"
@@ -36,21 +38,25 @@ def mapped(keys, value):
 class World:
     """What a text can use: storage, helpers with `self`, events, and pure functions."""
 
-    def __init__(self, storage, events, helpers=(), hooks=(), faces=False, pure=True):
+    def __init__(self, storage, events, helpers=(), hooks=(), faces=False, pure=True, numbers=()):
         self.storage, self.events, self.helpers, self.hooks = storage, events, list(helpers), list(hooks)
         # Dispatchers, and the functions and the constant of `PURE`.
         self.faces, self.pure = faces, pure
+        # Constants of another module, by their type.
+        self.numbers = numbers
 
 
 class Body:
     """The text of one function. `asks`: it has `self`. `writes`: by reference."""
 
-    def __init__(self, rng, world, params, out, asks, writes, types=True):
+    def __init__(self, rng, world, params, out, asks, writes, types=True, plain=0.0):
         self.rng, self.world, self.out, self.asks, self.writes, self.types = rng, world, out, asks, writes, types
         self.vars = list(params)
         self.count, self.left = 0, rng.choice((6, 10, 16, 24))
         # It has a product in `u256`, or a number from a `felt252`, itself or in a helper. The comparison cannot follow all of them.
         self.hard = False
+        # How many numbers have no suffix. The compiler rejects more of these functions, because it cannot find every type.
+        self.plain = plain
 
     def chance(self, p):
         return self.rng.random() < p
@@ -63,9 +69,12 @@ class Body:
     def literal(self, t):
         r = self.rng
         if t in INTS or t == "u256":
+            named = [x for x, s in self.world.numbers if s == t]
+            if named and self.chance(0.4):
+                return r.choice(named)
             top = 2 ** (256 if t == "u256" else INTS[t]) - 1
             z = r.choice((0, 1, 2, 3, 5, 7, top, r.randrange(top + 1)))
-            return f"{hex(z) if self.chance(0.2) else z}_{t}"
+            return f"{hex(z) if self.chance(0.2) else z}" + ("" if self.chance(self.plain) else f"_{t}")
         if t == "felt252":
             return r.choice(("0", "1_felt252", "'ab c'", "-1_felt252", f"{r.randrange(2**251)}_felt252", "7_felt252")) if self.chance(0.7) or not self.world.pure else "TOP"
         if t == "bool":
@@ -343,6 +352,31 @@ class Body:
         note = f": {shown(t) if t != '?u128' else 'Option<u128>'}" if self.chance(0.3) else ""
         return f"let {'mut ' if m else ''}{x}{note} = {e};"
 
+    def open(self, d, asks):
+        """A number whose type comes from another branch or from text behind it, and a sum or difference that depends on this type."""
+        t = self.rng.choice(list(INTS))
+        x, y, top = self.name(), self.name(), 2 ** INTS[t] - 1
+        near = lambda: str(self.rng.choice((0, 1, 2, 3, top, top - 1, top - 2)))  # noqa: E731
+        step = f"let {y} = {x} {self.rng.choice('+-')} {self.rng.randrange(1, 5)};"
+        typed = lambda: (self.read(t, 0, asks) if asks else None) or self.expr(t, 0, asks)  # noqa: E731
+        if self.chance(0.6):
+            arms = [near(), typed()]
+            front = ""
+            if self.chance(0.3):
+                z = self.name()
+                front, arms[0] = f"let {z} = {near()}; ", z
+            self.rng.shuffle(arms)
+            text = f"{front}let {x} = if {self.condition(d - 1, asks)} {{ {arms[0]} }} else {{ {arms[1]} }}; {step}"
+        else:
+            jump = f"return {self.expr(self.out, 0, asks)};" if self.out else "return;"
+            other = f"{{ {jump} }}" if self.chance(0.5) else f"if {self.condition(0, asks)} {{ {jump} }} else {{ {jump} }}"
+            # The last statement gives the type, and often no run gets there.
+            end = f"{other}; " if self.chance(0.5) else ""
+            text = f"let {x} = {near()}; {step} {end}let _t: {t} = {x};"
+        self.bind(x, t, False)
+        self.bind(y, t, False)
+        return text
+
     def assignment(self, d, asks):
         mine = self.places()
         if not mine:
@@ -388,6 +422,8 @@ class Body:
         rows = [self.let, self.let, self.assignment, self.assignment, self.assignment, self.check]
         if self.chance(0.4):
             rows += [self.when, self.early]
+        if self.plain and self.chance(0.5):
+            rows += [self.open, self.open]
         if asks and self.asks:
             rows += [self.called, self.told] + ([self.write, self.write, self.write, self.event, self.event] if self.writes else [])
         for _ in range(6):
@@ -532,9 +568,39 @@ HASH = """impl Hashed<S, +core::hash::HashStateTrait<S>, +Drop<S>> of core::hash
 """
 
 
+def package(rng, front):
+    """The other files of a package whose module `a::n` is the contract. `front` are modules of the root. The module `a::nums` has constants. Often a module is there
+    twice, once with other constants and an attribute that removes it."""
+    def numbers():
+        return "".join(f"pub const {x}: {t} = {rng.randrange(1, 2 ** INTS[t])};" for x, t in NUMBERS)
+
+    def twice(text, other):
+        """The module, and perhaps a second one that the compiler leaves out."""
+        if rng.random() < 0.8:
+            return text
+        rows = [text if rng.random() < 0.7 else f"#[cfg(not(test))] {text}", f"#[cfg(test)] {other}"]
+        rng.shuffle(rows)
+        return " ".join(rows)
+    b, files = f"pub mod nums {{ {numbers()} }}", {}
+    if rng.random() < 0.3:
+        b, files["unit::a::nums"] = "pub mod nums;", numbers()
+    b = twice(b, f"pub mod nums {{ {numbers()} }}")
+    n = twice("pub mod n;", "pub mod n { }")
+    a = twice(f"pub mod a {{ {n} {b} }}", f"pub mod a {{ pub mod n; pub mod nums {{ {numbers()} }} }}")
+    return {"unit": f"{front}{a}\n"} | files
+
+
+NUMBERS = [("N1", "u128"), ("N2", "u8"), ("N3", "u64")]
+
+
 def contract(rng, size=10):
-    """The text of a contract, its entry points with the types of their parameters, and those that `Body.hard` is about."""
+    """The text of a contract, its entry points with the types of their parameters, those that `Body.hard` is about, and the other files of
+    its package by their modules. With other files the contract is the module `unit::a::n`, and without them `unit`."""
     front, inner, calls, wild = component(rng) if rng.random() < 0.4 else ("", "", [], False)
+    others, numbers = {}, []
+    if rng.random() < 0.3:
+        others = package(rng, front.replace("crate::k::", "crate::a::n::k::"))
+        front, size, numbers = "", 5, NUMBERS
     rows = dict(STORAGE)
     faces, hashed = rng.random() < 0.6, False
     if faces:
@@ -543,7 +609,7 @@ def contract(rng, size=10):
         hashed = rng.random() < 0.08
         if hashed:
             rows |= {"md": ([DISPATCHER], "u128"), "mz": ([(DISPATCHER, "u8")], DISPATCHER)}
-    world = World(rows, EVENTS, faces=faces)
+    world = World(rows, EVENTS, faces=faces, numbers=numbers)
     helpers = functions(rng, world, "ContractState", [f"h{i}" for i in range(4)], "self.", kinds=[*CELLS, PAIR, ("u128", "bool")])
     world.helpers += calls
     if wild and calls:
@@ -553,7 +619,7 @@ def contract(rng, size=10):
         given, out, writes = params(rng), rng.choice([*CELLS, None]), rng.random() < 0.8
         name = f"f{at}"
         entries[name] = [t for _, t, _ in given]
-        made = Body(rng, world, given, out, True, writes)
+        made = Body(rng, world, given, out, True, writes, plain=rng.choice((0.0, 0.0, 0.5)))
         # The hooks have to be used, or it does not matter where their impls stand.
         first = [c for c in calls if ".hooked" in c[0] or ".passed" in c[0]] if wild and writes and rng.random() < 0.7 else []
         hook = f"{rng.choice(first)[0]}({made.literal('u128')}); " if first else ""
@@ -564,13 +630,14 @@ def contract(rng, size=10):
         names.append(head(name, "T", [(x, t, False) for x, t, _ in given], out, writes) + ";")
     face = ("#[starknet::interface] trait IO<T> { fn g(self: @T, a: u256, b: bool) -> u256; fn h(ref self: T) -> bool; fn n(self: @T, a: u8); }\n"
             + (HASH if hashed else "")) if faces else ""
-    text = ("use starknet::ContractAddress;\n" + face + "#[starknet::interface] trait IK<T> {\n" + "\n".join(names) + "\n}\n" + front
-            + "#[starknet::contract] pub mod k {\n" + USES + ("use super::{IODispatcher, IODispatcherTrait};\n" if faces else "") + inner
-            + f"#[storage] struct Storage {{ {'#[substorage(v0)] part: crate::c::Storage, ' if front else ''}{storage(rows)} }}\n"
-            + events(["PartEvent: crate::c::Event"] if front else []) + PURE + TYPED
+    text = ("use starknet::ContractAddress;\n" + ("use super::nums;\n" if others else "") + face + "#[starknet::interface] trait IK<T> {\n" + "\n".join(names) + "\n}\n" + front
+            + "#[starknet::contract] pub mod k {\n" + USES + ("use super::{IODispatcher, IODispatcherTrait};\n" if faces else "")
+            + ("use super::nums;\n" + "".join(f"const {x}: {t} = nums::{x};\n" for x, t in NUMBERS) if others else "") + inner
+            + f"#[storage] struct Storage {{ {'#[substorage(v0)] part: crate::c::Storage, ' if inner else ''}{storage(rows)} }}\n"
+            + events(["PartEvent: crate::c::Event"] if inner else []) + PURE + TYPED
             + "#[generate_trait] impl Helpers of HelpersTrait {\n" + "\n".join(helpers) + "\n}\n"
             + "#[abi(embed_v0)] impl K of super::IK<ContractState> {\n" + "\n".join(body) + "\n}\n}\n")
-    return text, entries, hard
+    return text, entries, hard, others
 
 
 def words(rng, t):

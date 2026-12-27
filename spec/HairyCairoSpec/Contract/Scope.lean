@@ -115,7 +115,7 @@ def offersOf (p : Project) (m : Home) : ItemC → Except Refusal (List Offer)
 /-- **The scope of a module**, or a reason why its text cannot be read. Every import has to come from the corelib or lead to a declaration
 in the given files. Otherwise nobody knows which methods it brings. -/
 def Project.scope (p : Project) (m : Home) : Except Refusal Scope := do
-  let some is := p.items m | throw (.unsupported s!"module `{shown m.reverse}`, which is in no given file")
+  let is ← p.items m
   for i in is do
     if let .use (a :: _) _ _ := i then throw (.unsupported s!"attribute `{shown a.name}` on `use`")
   for (x, path) in uses is do
@@ -162,8 +162,8 @@ def Scope.behind (s : Scope) (f : String) : Except Refusal Unit := do
 /-- The names that the module imports from their own paths. -/
 def Scope.own (s : Scope) : List String := (uses s.items).filterMap fun (x, path) => if isOwn x path then some x else none
 
-/-- **A name with a meaning has no other one.** The module does not declare it, no generic parameter has it, and an import of it
-comes from its own path. -/
+/-- **A name with a meaning has no other one in this module.** The module does not declare it, no generic parameter has it, and an import of it
+comes from its own path. This is about the text of one module. That every text is read in the scope of its own module is not said here. -/
 theorem Scope.one_meaning (s : Scope) {x : String} (h : x ∈ meanings) :
     x ∉ declaredNames s.items ∧ x ∉ s.items.flatMap genericNames ∧
       ∀ path, (x, path) ∈ uses s.items → path ∈ ownPaths ∧ path.getLast? = some x := by
@@ -221,8 +221,9 @@ def Names.reads (w : Names) (text : Toks) : Except Refusal Unit :=
       | some f => throw (.unsupported s!"method `{f}`, which a trait of the project has too")
       | none => .ok ()
 
-/-- **What the gate says.** Each name of an accepted text is bound by nothing in the module, imported from its own path, or
-a declaration that the reader took a meaning from. -/
+/-- **What the gate says.** Each name of an accepted text is bound by nothing in the module, or `Names.knows` it: it is imported from its own path, or it is
+in one of the lists that `w` was made with. That these lists have the declarations of this module, with their meaning, is not said here. For other
+modules than the one of the contract, `Unit` makes them from `addressDecl` alone and adds what it reads in that module. -/
 theorem Names.reads_sound {w : Names} {text : Toks} (h : w.reads text = .ok ()) : ∃ ts, text = some ts ∧
     (∀ x ∈ freeNames ts, x ∉ w.scope.bound ∨ w.knows x = true) ∧
       ∀ f ∈ methodNames ts, f ∈ methods → w.scope.offering f = [] := by

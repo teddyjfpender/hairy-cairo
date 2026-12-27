@@ -180,15 +180,54 @@ def taken' (c : Ctx) (ls : List (List Nat × Kind)) (why : Kind → Felt) : Pre 
 /-! ## Expressions with system calls
 
 What follows an expression is a function of its value, so that each branch of a choice can go on with a frame of its
-own. A call of a function with `self` puts the body of the function at its place. -/
+own. A call of a function with `self` puts the body of the function at its place.
+
+**What follows a choice is read once for each branch, but Cairo reads it once.** So each reading must get the same type, and it must not
+be the type of its own branch: in `let x = if a { self.b.read() } else { 3 };` the number has the type of `self.b`, and no equation of its own
+branch says so. `joined` is the only way from a branch to what follows. All other text stands behind an equation of the
+elaborator of chapter 20, or behind a declared type: arguments, results, fields and stored values.
+
+**What follows is read even if no run gets there**, because Cairo takes types from such text too: in
+`let x = 200; let y = x + 100; if a { return y; } else { return 0; } self.b.write(x);` the last statement gives `x` its type. `unreached` reads it
+and drops the program. -/
 
 /-- What follows a value: from the number of slots in the frame, the value, and its type. -/
 abbrev Rest := Nat → Expr → T → M Act
 
-/-- What follows a value that needs a slot of its own. Nothing follows a value that never exists. -/
+/-- The value `e` never exists. What follows it gives equations between types and nothing else. -/
+def unreached (e : Expr) (rest : M Act) : M Act := do
+  let _ ← rest
+  return .letE e (.ret [])
+
+/-- What follows a value that needs a slot of its own. -/
 def kept (k : Nat → T → M Act) : Rest := fun d e t => do
-  if let .never ← head t then return .letE e (.ret [])
+  if let .never ← head t then return ← unreached e (k (d + 1) t)
   return .letE e (← k (d + 1) t)
+
+/-- What follows one of several branches with the common type `j`. The type of the branch is made equal to `j`, and what follows
+gets `j`. A branch that never ends has no type to join. -/
+def joined (k : Rest) (j : T) : Rest := fun d e t => do
+  match ← head t with
+  | .never => unreached e (k d e j)
+  | _ => do same t j; k d e j
+
+/-- **What follows a branch is always read, and with the common type**, whatever type the branch has. -/
+theorem joined_reads {k : Rest} {j t : T} {d : Nat} {e : Expr} {s : State} {r : Act × State}
+    (h : (joined k j d e t).run s = .ok r) : ∃ s' a, (k d e j).run s' = .ok (a, r.2) := by
+  have through {α β : Type} {x : M α} {f : α → M β} {s : State} {r : β × State} (h : (x >>= f).run s = .ok r) :
+      ∃ a s', x.run s = .ok (a, s') ∧ (f a).run s' = .ok r := by
+    rw [StateT.run_bind] at h
+    cases c : x.run s with
+    | error e => rw [c] at h; cases h
+    | ok q => rw [c] at h; exact ⟨q.1, q.2, rfl, h⟩
+  unfold joined at h
+  obtain ⟨_, s', _, h⟩ := through h
+  split at h
+  · obtain ⟨a, s'', read, h⟩ := through h
+    cases h
+    exact ⟨s', a, read⟩
+  · obtain ⟨_, s'', _, h⟩ := through h
+    exact ⟨s'', r.1, h⟩
 
 /-- The place of a function in the text. -/
 structure Site where
@@ -291,10 +330,11 @@ def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
           same t .bool
           let c := { c with depth := d + 1 }
           return .letE q (.test ⟨d, []⟩
-            (← act n v s c b fun d e t => do conform t .unit; k d e t) (← k (d + 1) (.lit .unit) .unit))
+            (← act n v s c b (joined k .unit)) (← k (d + 1) (.lit .unit) .unit))
       | .ite (.test q) b e => full n v s c q fun d q t => do
           same t .bool
           let c := { c with depth := d + 1 }
+          let k := joined k (← fresh)
           return .letE q (.test ⟨d, []⟩ (← act n v s c b k) (← full n v s c e k))
       | .when .. | .ite .. | .mat .. | .loop _ | .while .. =>
           unsupported "a system call or `return` inside `match`, `if let` or a loop"
@@ -446,7 +486,7 @@ def inline (n : Nat) (v : Env) (s : Site) (c : Ctx) (f : Call) (args : List Ex) 
       let b ← u.names.body h.name b
       let back : Rest := fun d e t => do
         conform t out
-        if let .never ← head t then return .letE e (.ret [])
+        if let .never ← head t then return ← unreached e (k d e out)
         k d e out
       slots n v s c (args.zip ts) fun d places =>
         let vars := (params.zip (ts.zip places)).map fun (p, t, x) => (⟨p.name, t, ⟨x, []⟩, p.how = .mut⟩ : Var)
@@ -471,12 +511,16 @@ def act (n : Nat) (v : Env) (s : Site) (c : Ctx) (b : List Stmt) (k : Rest) : M 
       | .expr e semi :: rest =>
           if !semi && !e.blockLike then invalid "a statement without a semicolon"
           full n v s c e (kept fun d t => do
-            unless semi do unless (← head t) matches .tup [] do unsupported "a block whose value is not used"
+            unless semi do unless (← head t) matches .tup [] | .never do unsupported "a block whose value is not used"
             act n v s { c with depth := d } rest k)
       | .bind p e :: rest => binding p none e rest
       | .typed p t e :: rest => binding p (some (← v.names.typed (named t))) e rest
-      | [.ret] => s.back c.depth (.lit .unit) .unit
-      | [.retVal e] => full n v s c e s.back
+      | [.ret] => do
+          let _ ← k c.depth (.lit .unit) .never
+          s.back c.depth (.lit .unit) .unit
+      | [.retVal e] => do
+          let _ ← k c.depth (.lit .unit) .never
+          full n v s c e s.back
       | _ => unsupported "a jump at this place"
 /-- A type inside a body, which has no paths. -/
 def named : TyS → TyC
@@ -547,7 +591,9 @@ def entry (units : List Env) (v : Env) (gets : List (List String)) (h : Head) (b
     for t in (← get).lits do
       if let .var k ← head t then solve k .felt
   let (_, s) ← solution.run {}
-  let (a, _) ← (entryBody units v gets true h b fuel).run { sub := s.sub }
+  let (a, s') ← (entryBody units v gets true h b fuel).run { sub := s.sub }
+  -- The solution names its types by the order in which the first run made them.
+  unless s'.next = s.next do throw (.mismatch "the second run has other types than the first")
   return a
 
 end HairyCairoSpec.Contract.Elab
