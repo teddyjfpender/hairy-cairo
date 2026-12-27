@@ -65,13 +65,11 @@ private def shift (j : Stage) := Felt.ofInt (2^128 - (j.dst : Int))
 private abbrev live := body.live final.ap
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1200000 in
 private theorem success (j : Stage) (x : Felt) (a b : Lane) :
     RunS (j.memory x ⟨1,x + shift j,0,x⟩ a b) live 7 (j.state 0 0) (j.state 23 5) := by
   cases j <;> derive_casm conversionCode using rfl
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1200000 in
 private theorem rejected (j : Stage) (x z : Felt) (a b : Lane) (eq : z + Felt.ofInt j.dst = x) :
     RunS (j.memory x ⟨0,z,1,0⟩ a b) live 7 (j.state 0 0) (j.state 23 5) := by
   cases j <;> (

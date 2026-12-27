@@ -163,7 +163,6 @@ theorem preserve_trace (x y : Felt) :
   · derive_casm keepCode using rfl
   · derive_ret keepCode
 
-set_option maxHeartbeats 500000 in
 set_option maxRecDepth 8192 in
 /-- The reverse addition and multiplication constraints are satisfied
 for every input, including the input whose numerator is zero. -/

@@ -56,6 +56,22 @@ def run (code : List Instr) (mem : Memory) (live : Registers → Prop) (t : Regi
       let tail := run code mem live t n u
       ⟨live s ∧ p ∧ tail.val,fun ok => .step ok.1 (h ok.2.1) (tail.property ok.2.2)⟩
 
+/-- A live run that is derived from an instruction table. The table is a parameter of the goal, so that
+a tactic elaborates it only once. -/
+def Along (_ : List Instr) (mem : Memory) (live : Registers → Prop) (n : Nat) (s t : Registers) : Prop :=
+  RunS mem live n s t
+
+theorem along (code : List Instr) {mem : Memory} {live : Registers → Prop} {n : Nat} {s t : Registers}
+    (path : Along code mem live n s t) : RunS mem live n s t := path
+
+/-- Follow one instruction. The state must be live, and its successor and the three obligations of
+the step come from the instruction table. -/
+theorem Along.step {code : List Instr} {mem : Memory} {live : Registers → Prop} {n : Nat}
+    {s t u : Registers} {p : Prop} (found : (next code mem s).map (·.val) = some (u,p)) (alive : live s)
+    (ok : p) (rest : Along code mem live n u t) : Along code mem live (n+1) s t := by
+  obtain ⟨⟨_,h⟩,_,rfl⟩ := Option.map_eq_some_iff.mp found
+  exact RunS.step alive (h ok) rest
+
 /-- Width-indexed builders repeat one instruction block. -/
 def «repeat» (n : Nat) (block : List Instr) : List Instr := (List.replicate n block).flatten
 
@@ -84,40 +100,29 @@ macro "hc_core" : tactic =>
 cases, then decidable and linear arithmetic over symbolic offsets. -/
 macro "hc_side" : tactic => `(tactic| first | hc_core | decide | omega)
 
+/-- Follow the instructions to the end of the run. The opcode equations remain, in execution order.
+The registers are evaluated before each instruction. Otherwise each state contains the computation of
+all states before it. -/
+macro "derive_assertions " code:term : tactic =>
+  `(tactic| (
+    apply Construct.along $code
+    repeat
+      conv => enter [5]; whnf
+      conv => enter [5, 1]; whnf
+      conv => enter [5, 2]; whnf
+      conv => enter [5, 3]; whnf
+      refine Construct.Along.step rfl (of_decide_eq_true rfl) (And.intro rfl (And.intro rfl ?_)) ?_
+      rotate_left
+    exact RunS.done _))
+
 /-- Discharge straight-line executions using the decoded successors. The
 caller supplies only additional arithmetic rules for non-definitional equalities. -/
 macro "derive_casm " code:term " using " law:tacticSeq : tactic =>
-  `(tactic| (
-    apply (Construct.run $code _ _ _ _ _).property
-    repeat
-      apply And.intro
-      · exact of_decide_eq_true rfl
-      apply And.intro
-      · apply And.intro
-        · rfl
-        apply And.intro
-        · rfl
-        first
-          | $law
-          | hc_core
-    rfl))
+  `(tactic| (derive_assertions $code) <;> first | $law | hc_core)
 
 /-- The family template: follow the builder's code with symbolic offsets and
 discharge every side condition with `hc_side`. -/
-macro "derive_family " code:term : tactic => `(tactic| derive_casm $code using hc_side)
-
-/-- Generate the path, leaving only the opcode equations in execution
-order. This avoids expensive speculative normalization of unrelated
-arithmetic laws when the frame contains large field expressions. -/
-macro "derive_assertions " code:term : tactic =>
-  `(tactic| (
-    apply (Construct.run $code _ _ _ _ _).property
-    repeat
-      apply And.intro
-      · exact of_decide_eq_true rfl
-      refine And.intro (And.intro rfl (And.intro rfl ?_)) ?_
-      rotate_left
-    rfl))
+macro "derive_family " code:term : tactic => `(tactic| (derive_assertions $code) <;> hc_side)
 
 /-- Check a final restoring step from the program words and memory. -/
 macro "derive_ret " code:term : tactic =>

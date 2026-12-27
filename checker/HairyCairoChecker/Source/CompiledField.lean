@@ -228,7 +228,6 @@ private abbrev live (w : Case) (s : Registers) : Prop :=
 -- The body must also prove the return to its caller. Computing the
 -- instruction prefix alone does not constrain the saved return address.
 set_option maxRecDepth 6000 in
-set_option maxHeartbeats 1000000 in
 private theorem body (w : Case) :
     let k := inner w
     RunS (mem w) (live w) 9 ⟨1, k, k⟩ ⟨14, k + 9, k⟩ ∧

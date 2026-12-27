@@ -87,7 +87,6 @@ private theorem ret (n : Nat) (wide carry : Bool) (x y z rc : Felt) :
 
 private def entry (wide : Bool) : Registers := ⟨1, size wide + 6, size wide + 6⟩
 
-set_option maxHeartbeats 600000 in
 private theorem ordinary (n : Nat) (wide : Bool) (x y : Felt) :
     let z := x + y
     let rc := if wide then z else shifted n z
@@ -99,7 +98,6 @@ private theorem ordinary (n : Nat) (wide : Bool) (x y : Felt) :
   · derive_assertions (program n true)
     all_goals first | rfl | trivial
 
-set_option maxHeartbeats 600000 in
 private theorem overflow (n : Nat) (wide : Bool) (x y z : Felt)
     (limit : wide = true → n = 2^128) (wrap : z + Felt.ofInt n = x + y) :
     RunS (mem n wide true x y z z) (live wide) 8 (entry wide) (returned wide true) := by

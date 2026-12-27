@@ -41,7 +41,6 @@ private def state (k : Kind) (pc ap : Nat) : Registers := ⟨1+entry k+pc,ap,110
 private abbrev live (k : Kind) (good : Bool) := (body k good).live 118
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1200000 in
 private theorem success (k : Kind) (x : Felt) (a : Parts)
     (eq : a.hi*factor limit+a.lo = x) :
     RunS (mem x x (pack limit a 1 0)) (live k true) 10 (state k 0 110) (final k true) := by
@@ -53,7 +52,6 @@ private theorem success (k : Kind) (x : Felt) (a : Parts)
     all_goals first | rfl | trivial)
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1400000 in
 private theorem rejected (k : Kind) (x v : Felt) (a : Parts)
     (eq : a.hi*factor (PRIME-limit)+a.lo = v) (restore : v + Felt.ofInt limit = x) :
     RunS (mem x (Felt.ofNat' k.fallback) (pack (PRIME-limit) a 0 v))
