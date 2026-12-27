@@ -226,8 +226,8 @@ def _root_.HairyCairoSpec.Improve.Val.numbers : Val → List Nat
 def between (H : Heap) (a b : Nat) : List Felt :=
   (List.range (b - a)).map fun i => (H (a + i)).getD 0
 
-/-- The cells of an array from `a` to `b`. Pointers are field elements, so the length is their difference in the field, as
-Starknet computes it. For `a ≤ b` these are the cells of `between`. -/
+/-- The cells of an array from `a` to `b`. Pointers are field elements, and here the length is their difference in the field. For
+`a ≤ b` these are the cells of `between`. For `b < a` the difference wraps round, and the array is not empty. -/
 def span (H : Heap) (a b : Nat) : List Felt :=
   (List.range ((b + PRIME - a) % PRIME)).map fun i => (H (a + i)).getD 0
 

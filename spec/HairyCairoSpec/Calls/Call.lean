@@ -108,4 +108,69 @@ def Call.events (c : Call) : List (List Word × List Word) := c.exchanges.filter
 /-- The call returns. -/
 def Call.Returns (c : Call) : Prop := ∃ data, c.ending = .returned data
 
+/-- Who called, if the contract asked and Starknet answered. -/
+def Call.caller (c : Call) : Option Word := c.exchanges.findSome? fun e => match e.request, e.answer with
+  | .info, .done data => some (told data 0 0)
+  | _, _ => none
+
+/-! ## What is true of the call of every accepted run
+
+`Improve/Calls.lean` of the checker proves `Call.WellFormed` for the call of each run that its theorems cover, so a proof of a
+property may use it. It says nothing about the values of the answers, apart from their size: not that the caller is a
+contract address, and not that a read gives what was written. -/
+
+/-- The number of field elements. -/
+def prime : Nat := 2 ^ 251 + 17 * 2 ^ 192 + 1
+
+/-- All words of a request. -/
+def Request.words : Request → List Word
+  | .info => []
+  | .read address => [address]
+  | .write address value => [address, value]
+  | .emit keys data => keys ++ data
+  | .other selector args => selector :: args.flatten
+
+/-- All words of an answer. -/
+def Answer.words : Answer → List Word
+  | .done data => data.flatten
+  | .failed reason => reason
+
+/-- All words of an ending. -/
+def Ending.words : Ending → List Word
+  | .returned data | .panicked data => data
+  | .outOfGas => []
+
+/-- The number of words in each result of a successful answer to this request. Nothing is said about other system calls. -/
+def Request.sizes : Request → Option (List Nat)
+  | .info => some [3]
+  | .read _ => some [1]
+  | .write .. | .emit .. => some []
+  | .other .. => none
+
+/-- A successful answer has the results that belong to its request. A failure can have any reason. -/
+def Exchange.Shaped (e : Exchange) : Prop := match e.answer, e.request.sizes with
+  | .done data, some sizes => data.map List.length = sizes
+  | _, _ => True
+
+instance (e : Exchange) : Decidable e.Shaped := by unfold Exchange.Shaped; split <;> infer_instance
+
+/-- All words are field elements, and each answer has the form that belongs to its request. -/
+structure Call.WellFormed (c : Call) : Prop where
+  /-- The calldata. -/
+  calldata : ∀ w ∈ c.calldata, w < prime
+  /-- The requests. -/
+  requests : ∀ e ∈ c.exchanges, ∀ w ∈ e.request.words, w < prime
+  /-- The answers. -/
+  answers : ∀ e ∈ c.exchanges, ∀ w ∈ e.answer.words, w < prime
+  /-- The ending. -/
+  ending : ∀ w ∈ c.ending.words, w < prime
+  /-- The form of the answers. -/
+  shaped : ∀ e ∈ c.exchanges, e.Shaped
+
+instance (c : Call) : Decidable c.WellFormed :=
+  decidable_of_iff ((∀ w ∈ c.calldata, w < prime) ∧ (∀ e ∈ c.exchanges, ∀ w ∈ e.request.words, w < prime) ∧
+      (∀ e ∈ c.exchanges, ∀ w ∈ e.answer.words, w < prime) ∧ (∀ w ∈ c.ending.words, w < prime) ∧
+      ∀ e ∈ c.exchanges, e.Shaped)
+    ⟨fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩, fun ⟨a, b, c, d, e⟩ => ⟨a, b, c, d, e⟩⟩
+
 end HairyCairoSpec.Calls

@@ -3,8 +3,10 @@ import HairyCairoSpec.Calls.Call
 /-! # What an entry point does, as a small program
 
 A `Behaviour` says what an entry point asks of Starknet, what it does with each answer, and how it ends. It is a tree without
-loops. `Runs` lists the calls that follow it. A theorem `every call of this entry point runs this behaviour`
-is a complete summary: whatever else is true about one call follows from the summary alone.
+loops. `Runs` lists the calls that follow it. A theorem `every call of this entry point runs this behaviour` is a summary of the
+requests and the ending. It does not restrict the answers: a program also runs with a caller of `2^255`, or with a write that is
+answered with three words. `Call.WellFormed` excludes these two, and the checker proves it next to the summary. What a call says about gas
+or about the world outside is in neither.
 
 The file uses only core Lean, like `Calls/Call.lean`.
 -/
@@ -126,6 +128,66 @@ theorem Runs.asks {φ : Request → Prop} {b : Behaviour} {exchanges : List Exch
     · cases mem
   | enough _ ih => exact ih all
   | short => intro e mem; cases mem
+
+/-! ### Steps for proofs of `Asks` -/
+
+theorem asks_require {φ : Request → Prop} {ok : Prop} [Decidable ok] {word : Word} {next : Behaviour}
+    (h : next.Asks φ) : (Behaviour.require ok word next).Asks φ := by
+  unfold Behaviour.require; split
+  · exact h
+  · trivial
+
+theorem asks_param {φ : Request → Prop} {index limit : Nat} {calldata : List Word}
+    {next : Word → List Word → Behaviour} (h : ∀ w rest, (next w rest).Asks φ) :
+    (Behaviour.param index limit calldata next).Asks φ := by
+  cases calldata with
+  | nil => trivial
+  | cons => exact asks_require (h _ _)
+
+theorem asks_readAmount {φ : Request → Prop} {a : Word} {next : Nat → Behaviour} (lo : φ (.read a))
+    (hi : φ (.read (a + 1))) (h : ∀ n, (next n).Asks φ) : (Behaviour.readAmount a next).Asks φ :=
+  ⟨lo, fun _ => asks_require ⟨hi, fun _ => asks_require (h _)⟩⟩
+
+theorem asks_writeAmount {φ : Request → Prop} {a : Word} {n : Nat} {next : Behaviour} (lo : φ (.write a (low n)))
+    (hi : φ (.write (a + 1) (high n))) (h : next.Asks φ) : (Behaviour.writeAmount a n next).Asks φ :=
+  ⟨lo, fun _ => ⟨hi, fun _ => h⟩⟩
+
+/-! ### Steps through a call that returns -/
+
+theorem returned_ask {r : Request} {next : List (List Word) → Behaviour} {xs : List Exchange} {data : List Word}
+    (h : Runs (.ask r next) xs (.returned data)) :
+    ∃ answer rest, xs = ⟨r, .done answer⟩ :: rest ∧ Runs (next answer) rest (.returned data) := by
+  cases h with
+  | done more => exact ⟨_, _, rfl, more⟩
+
+theorem returned_require {ok : Prop} [Decidable ok] {word : Word} {next : Behaviour} {xs : List Exchange}
+    {data : List Word} (h : Runs (Behaviour.require ok word next) xs (.returned data)) :
+    ok ∧ Runs next xs (.returned data) := by
+  unfold Behaviour.require at h; split at h
+  · exact ⟨‹ok›, h⟩
+  · cases h
+
+theorem returned_param {index limit : Nat} {calldata : List Word} {next : Word → List Word → Behaviour}
+    {xs : List Exchange} {data : List Word} (h : Runs (Behaviour.param index limit calldata next) xs (.returned data)) :
+    ∃ w rest, calldata = w :: rest ∧ w < limit ∧ Runs (next w rest) xs (.returned data) := by
+  cases calldata with
+  | nil => cases h
+  | cons w rest => exact ⟨w, rest, rfl, returned_require h⟩
+
+/-! ### Steps through any call, up to its first request -/
+
+theorem runs_require {ok : Prop} [Decidable ok] {word : Word} {next : Behaviour} {xs : List Exchange} {ending : Ending}
+    (h : Runs (Behaviour.require ok word next) xs ending) : xs = [] ∨ ok ∧ Runs next xs ending := by
+  unfold Behaviour.require at h; split at h
+  · exact .inr ⟨‹ok›, h⟩
+  · cases h; exact .inl rfl
+
+theorem runs_param {index limit : Nat} {calldata : List Word} {next : Word → List Word → Behaviour}
+    {xs : List Exchange} {ending : Ending} (h : Runs (Behaviour.param index limit calldata next) xs ending) :
+    xs = [] ∨ ∃ w rest, calldata = w :: rest ∧ w < limit ∧ Runs (next w rest) xs ending := by
+  cases calldata with
+  | nil => cases h; exact .inl rfl
+  | cons w rest => exact (runs_require h).imp_right fun ⟨small, more⟩ => ⟨w, rest, rfl, small, more⟩
 
 /-- Is this a call of the program? For tests on recorded calls. -/
 def Behaviour.admits : Behaviour → List Exchange → Ending → Bool

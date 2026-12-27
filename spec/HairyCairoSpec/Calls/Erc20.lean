@@ -124,7 +124,7 @@ def transferFrom (H : Hashes) (calldata : List Word) : Behaviour :=
 def Follows (program : Hashes → List Word → Behaviour) : Property := fun H c =>
   Runs (program H c.calldata) c.exchanges c.ending
 
-/-! ## Two consequences
+/-! ## Consequences
 
 These use only the summaries. They are examples of how to go on from here, and they are true for the CASM through
 `Optimized.Answers.mono`. -/
@@ -135,23 +135,6 @@ def BalanceCell (H : Hashes) (a : Word) : Prop := ∃ who, a = balanceCell H who
 /-- One of the two cells of an allowance. -/
 def AllowanceCell (H : Hashes) (a : Word) : Prop :=
   ∃ owner spender, a = allowanceCell H owner spender ∨ a = allowanceCell H owner spender + 1
-
-private theorem asks_require {φ : Request → Prop} {ok : Prop} [Decidable ok] {word : Word} {next : Behaviour}
-    (h : next.Asks φ) : (require ok word next).Asks φ := by
-  unfold require; split
-  · exact h
-  · trivial
-
-private theorem asks_readAmount {φ : Request → Prop} {a : Word} {next : Nat → Behaviour} (lo : φ (.read a))
-    (hi : φ (.read (a + 1))) (h : ∀ n, (next n).Asks φ) : (readAmount a next).Asks φ :=
-  ⟨lo, fun _ => asks_require ⟨hi, fun _ => asks_require (h _)⟩⟩
-
-private theorem asks_param {φ : Request → Prop} {index limit : Nat} {calldata : List Word}
-    {next : Word → List Word → Behaviour} (h : ∀ w rest, (next w rest).Asks φ) :
-    (param index limit calldata next).Asks φ := by
-  cases calldata with
-  | nil => trivial
-  | cons => exact asks_require (h _ _)
 
 /-- **`transfer` writes nothing but balances**, also if it panics later. -/
 theorem transfer_writes {H : Hashes} {c : Call} (h : Follows transfer H c) :
@@ -164,25 +147,6 @@ theorem transfer_writes {H : Hashes} {c : Call} (h : Follows transfer H c) :
   refine asks_readAmount nofun nofun fun _ => asks_require ⟨?_, fun _ => ⟨?_, fun _ => ⟨nofun, fun _ => trivial⟩⟩⟩
   · intro a v eq; cases eq; exact ⟨_, .inl rfl⟩
   · intro a v eq; cases eq; exact ⟨_, .inr rfl⟩
-
-private theorem returned_ask {r : Request} {next : List (List Word) → Behaviour} {xs : List Exchange} {data : List Word}
-    (h : Runs (.ask r next) xs (.returned data)) :
-    ∃ answer rest, xs = ⟨r, .done answer⟩ :: rest ∧ Runs (next answer) rest (.returned data) := by
-  cases h with
-  | done more => exact ⟨_, _, rfl, more⟩
-
-private theorem returned_require {ok : Prop} [Decidable ok] {word : Word} {next : Behaviour} {xs : List Exchange}
-    {data : List Word} (h : Runs (require ok word next) xs (.returned data)) : ok ∧ Runs next xs (.returned data) := by
-  unfold require at h; split at h
-  · exact ⟨‹ok›, h⟩
-  · cases h
-
-private theorem returned_param {index limit : Nat} {calldata : List Word} {next : Word → List Word → Behaviour}
-    {xs : List Exchange} {data : List Word} (h : Runs (param index limit calldata next) xs (.returned data)) :
-    ∃ w rest, calldata = w :: rest ∧ w < limit ∧ Runs (next w rest) xs (.returned data) := by
-  cases calldata with
-  | nil => cases h
-  | cons w rest => exact ⟨w, rest, rfl, returned_require h⟩
 
 private theorem bound {lo hi : Nat} (small : lo < 2 ^ 128) (small' : hi < 2 ^ 128) : lo + 2 ^ 128 * hi ≤ 2 ^ 256 - 1 := by
   omega
@@ -216,5 +180,72 @@ theorem transferFrom_allowed {H : Hashes} {c : Call} (h : Follows transferFrom H
       rw [all]
       exact bound small small'
     · exact (returned_require h9).1
+
+/-! ### Different cells
+
+Nothing here says that two storage cells are different, because that depends on the hash function. For a hash that is
+constant, `approve` does write a balance. So a property that needs it has `Apart` as a premise. It is about a list of accounts. For
+all words at once nobody should assume it: there are far more pairs of accounts than addresses. -/
+
+/-- For these accounts, no cell of a balance is a cell of an allowance. -/
+def Apart (H : Hashes) (people : List Word) : Prop :=
+  ∀ who ∈ people, ∀ owner ∈ people, ∀ spender ∈ people, ∀ i ∈ [0, 1], ∀ j ∈ [0, 1],
+    balanceCell H who + i ≠ allowanceCell H owner spender + j
+
+instance (H : Hashes) (people : List Word) : Decidable (Apart H people) := by unfold Apart; infer_instance
+
+/-- **`approve` writes nothing but the allowance** that the caller gives to the account in the calldata. -/
+theorem approve_writes {H : Hashes} {c : Call} (h : Follows approve H c) :
+    ∀ e ∈ c.exchanges, ∀ a v, e.request = .write a v → ∃ owner spender rest, c.caller = some owner ∧
+      c.calldata = spender :: rest ∧ (a = allowanceCell H owner spender ∨ a = allowanceCell H owner spender + 1) := by
+  obtain ⟨calldata, exchanges, ending⟩ := c
+  have h : Runs (.gas _) exchanges ending := h
+  intro e mem a v is
+  dsimp only at mem ⊢
+  cases h with
+  | short => cases mem
+  | enough h =>
+    rcases runs_param h with rfl | ⟨spender, _, rfl, -, h⟩; · cases mem
+    rcases runs_param h with rfl | ⟨lo, _, rfl, -, h⟩; · cases mem
+    rcases runs_param h with rfl | ⟨hi, _, rfl, -, h⟩; · cases mem
+    rcases runs_require h with rfl | ⟨-, h⟩; · cases mem
+    cases h with
+    | failed => cases List.mem_singleton.mp mem; cases is
+    | @done _ _ who rest _ more =>
+      rcases List.mem_cons.mp mem with rfl | mem
+      · cases is
+      refine ⟨told who 0 0, spender, _, rfl, rfl, ?_⟩
+      refine Runs.asks (φ := fun r => ∀ a v, r = .write a v →
+        a = allowanceCell H (told who 0 0) spender ∨ a = allowanceCell H (told who 0 0) spender + 1) more ?_ e mem a v is
+      refine asks_require <| asks_require <| asks_writeAmount ?_ ?_ ⟨nofun, fun _ => trivial⟩
+      · intro a v eq; cases eq; exact .inl rfl
+      · intro a v eq; cases eq; exact .inr rfl
+
+/-- **`approve` never writes a balance** of these accounts, if their cells are `Apart` and the caller and the spender are
+among them. -/
+theorem approve_spares_balances {H : Hashes} {c : Call} {people : List Word} (h : Follows approve H c)
+    (apart : Apart H people) (owner : ∀ who, c.caller = some who → who ∈ people)
+    (spender : ∀ who rest, c.calldata = who :: rest → who ∈ people) :
+    ∀ e ∈ c.exchanges, ∀ a v, e.request = .write a v → ∀ who ∈ people, a ≠ balanceCell H who ∧ a ≠ balanceCell H who + 1 := by
+  intro e mem a v is who there
+  obtain ⟨o, s, rest, called, data, cell⟩ := approve_writes h e mem a v is
+  have far (i j : Nat) (hi : i ∈ [0, 1]) (hj : j ∈ [0, 1]) := apart who there o (owner o called) s (spender s rest data) i hi j hj
+  have h00 := far 0 0 (by simp) (by simp)
+  have h01 := far 0 1 (by simp) (by simp)
+  have h10 := far 1 0 (by simp) (by simp)
+  have h11 := far 1 1 (by simp) (by simp)
+  rcases cell with rfl | rfl
+  · exact ⟨h00.symm, h10.symm⟩
+  · exact ⟨h01.symm, h11.symm⟩
+
+/-- `Apart` can hold: here for three accounts and a simple function in place of the hash. -/
+example : Apart ⟨fun a b => a % 1000 * 1000 + 2 * b⟩ [1, 2, 3] := by decide
+
+/-- Without `Apart` the property is false. For a constant hash this call of `approve` writes the first cell of a balance. -/
+example : ∃ H c, c.WellFormed ∧ Follows approve H c ∧
+    ∃ e ∈ c.exchanges, ∃ v, e.request = .write (balanceCell H 1) v := by
+  refine ⟨⟨fun _ _ => 7⟩, ⟨[2, 5, 0], [⟨.info, .done [[1, 9, 9]]⟩, ⟨.write 7 5, .done []⟩, ⟨.write 8 0, .done []⟩,
+    ⟨.emit [approvalName, 1, 2] [5, 0], .done []⟩], .returned [1]⟩, by decide, Behaviour.admits_iff.mp (by decide),
+    ⟨.write 7 5, .done []⟩, by decide, 5, by decide⟩
 
 end HairyCairoSpec.Calls.Erc20

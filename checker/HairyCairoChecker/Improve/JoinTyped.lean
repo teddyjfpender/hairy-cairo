@@ -990,13 +990,17 @@ structure Join.Genuine (J : Join) (decode : List Val → Ending) (i : Input Val)
   typed : ∃ f ∈ J.code.funcs, J.pair.new.listing.funcs[i.entry]? = some (f.entry, f.params.map (·.1)) ∧
     ∃ ss ts args vs, J.shapesOf (f.params.map (·.2)) = some ss ∧ J.shapesOf f.rets = some ts ∧ AllFit ss args ∧
       AllFit ts vs ∧ i.args = readings ss args ∧ y.2.ending = decode (readings ts vs)
-  /-- Each reply is a success or a failure. -/
-  answered : ∀ e ∈ asks y.1, e.response.answer ≠ .garbled
+  /-- Each reply is one of the libfunc whose selector the request has, and its results fit the declared types. -/
+  replied : ∀ e ∈ asks y.1, ∃ H lib op b ts outs, J.call lib = some op ∧ e.request.selector = Felt.ofInt op.selector ∧
+    J.gives lib b = some ts ∧ AllFit (ts.drop 2) outs ∧ e.response.answer = Join.answer H (ts.drop 2) b (readings (ts.drop 2) outs)
 
-theorem Join.marks_answered {J : Join} {H : Heap} {L : List Join.Entry} :
-    ∀ e ∈ asks (J.marks H L), e.response.answer ≠ .garbled := by
+theorem Join.marks_replied {J : Join} {H : Heap} {L : List Join.Entry}
+    (typed : ∀ x ∈ L, ∀ lib ts, J.libAt x.1 = some lib → J.gives lib x.2.1 = some ts → AllFit ts x.2.2.2) :
+    ∀ e ∈ asks (J.marks H L), ∃ H lib op b ts outs, J.call lib = some op ∧ e.request.selector = Felt.ofInt op.selector ∧
+      J.gives lib b = some ts ∧ AllFit (ts.drop 2) outs ∧
+      e.response.answer = Join.answer H (ts.drop 2) b (readings (ts.drop 2) outs) := by
   rintro ⟨q, r⟩ mem
-  obtain ⟨x, -, inside⟩ := List.mem_flatMap.mp (mem_asks.mp mem)
+  obtain ⟨x, here, inside⟩ := List.mem_flatMap.mp (mem_asks.mp mem)
   unfold Join.shown at inside
   simp only [Option.bind_eq_bind] at inside
   cases found : J.libAt x.1 with
@@ -1018,9 +1022,19 @@ theorem Join.marks_answered {J : Join} {H : Heap} {L : List Join.Entry} :
             | some p =>
               simp only [found, decl, a, b, c, Option.bind_some, Option.pure_def, Option.getD_some, List.mem_singleton,
                 Mark.ask.injEq] at inside
-              obtain ⟨-, rfl⟩ := inside
-              simp only [Join.answer]
-              split <;> exact nofun
+              obtain ⟨rfl, rfl⟩ := inside
+              have fit := typed x here lib ts found b
+              cases name : J.call lib with
+              | none => simp [Join.request, name] at c
+              | some op =>
+                have selector : p.1 = Felt.ofInt op.selector := by
+                  simp only [Join.request, name, a, Option.bind_eq_bind, Option.bind_some] at c
+                  split at c
+                  · cases c; rfl
+                  · cases c
+                refine ⟨H, lib, op, x.2.1, ts, x.2.2.2.drop 2, name, selector, b, ⟨by simp [fit.1], fun q mem => fit.2 q ?_⟩, ?_⟩
+                · rw [List.zip, ← List.drop_zipWith] at mem; exact List.mem_of_mem_drop mem
+                · simp only [readings, List.drop_zipWith]
       | known op => cases op <;> simp [found, decl] at inside <;> split at inside <;> simp at inside
       | _ => simp [found, decl] at inside
 
@@ -1062,7 +1076,8 @@ theorem joined_run_genuine {J : Join} {D : Std.HashMap Nat Ty} {c : Casm} {cert 
     have new := J.lifts ok R F refund e f j ss ts args vs L decode mem_ named takes gives
       fit field plain honest
     exact ⟨⟨⟨whole, left.curve, left.costs⟩, (Level.finished _).mpr new⟩,
-      ⟨f, mem_, named, ss, ts, args, vs, takes, gives, fit, goods_fit known' gives results, rfl, rfl⟩, Join.marks_answered⟩
+      ⟨f, mem_, named, ss, ts, args, vs, takes, gives, fit, goods_fit known' gives results, rfl, rfl⟩,
+      Join.marks_replied honest.typed⟩
   · exact (never_broken well known whole left V1.brought bad at_ kept one (B := 2 ^ 128 - 1) (by decide) meter).elim
 
 /-- **Every accepted run of the CASM is a run of the new program on contents**, and it never applies an operation to

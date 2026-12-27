@@ -396,9 +396,11 @@ private theorem all_good {P : Excerpt} (h : checks P = true) :
   · cases h
 
 /-- **`transfer` of the original class does what `Transferred` says**, in every finished run of any prover, at any gas,
-with any answers of Starknet. This is about the statements of the original Sierra file and proved once. -/
+with any answers of Starknet. The memory of the run has to be one of field addresses (`field`): an address and its remainder by the
+prime are the same cell. This is about the statements of the original Sierra file and proved once. -/
 theorem transfer_paths {J : Join} (reads : J.reads transferCode = true) {F : AirFns} {R : RunContext}
-    {refund : Nat → List Val → Nat} {decode : List Val → Ending} (field : Refine.FieldMemory R.heap) {i : Input Val} (here : i.entry = transferCode.entry)
+    {refund : Nat → List Val → Nat} {decode : List Val → Ending} (field : Refine.FieldMemory R.heap) {i : Input Val}
+    (here : i.entry = transferCode.entry)
     {first last : Felt} (fits : ∀ answers, AllIs ⟨F, R.heap, first, last, answers⟩ arguments i.args) {y : Shown}
     (run : (J.original F R refund decode).free J.pair.old.listing ⟨i, trivial⟩ (y.1, some y.2)) :
     Transfer F R decode i first last (observed y) := by

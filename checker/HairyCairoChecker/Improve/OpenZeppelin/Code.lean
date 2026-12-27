@@ -11,8 +11,6 @@ namespace HairyCairoChecker.Improve.OpenZeppelin
 open HairyCairoChecker.Improve.Paths
 open HairyCairoSpec.Simulation (Row)
 
-set_option maxRecDepth 2048
-
 /-- The rows around 824. -/
 def transferCode824 : Rows :=
   (.node 824

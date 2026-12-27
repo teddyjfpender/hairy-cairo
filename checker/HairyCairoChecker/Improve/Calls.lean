@@ -7,7 +7,8 @@ import HairyCairoChecker.Improve.PathsSound
 in that format and proves the bridge.
 
 * `callOf` reads the arguments of an entry point and what the run shows. It is the definition to review.
-* `Optimized.Serves` says that every accepted run of a CASM from one offset is such a call and has a property.
+* `Optimized.Serves` says that every accepted run of a CASM from one offset is such a call, is `Calls.Call.WellFormed`, and has
+  a property.
 * `Optimized.Valid.on_calls`: if the property holds on all paths of the **original Sierra** entry point, then it holds for every
   accepted run of the CASM of **each** class that `accept` accepted as its successor, the original itself included.
 * `Optimized.Valid.answers` goes from the offset to the selector, with the table of entry points of the class.
@@ -158,10 +159,185 @@ private theorem answered_all : ∀ {t : Trace Request Reply}, (∀ e ∈ t, e.re
     | garbled => exact (here a).elim
     | done | failed => exact ⟨_, rfl⟩
 
-/-- Every accepted run of a function with the form of an entry point is a call. -/
+private theorem words_small {v : List Felt} : ∀ w ∈ wordsOf v, w < Calls.prime := by
+  intro w mem
+  obtain ⟨c, -, rfl⟩ := List.mem_map.mp mem
+  exact c.isLt
+
+private theorem lists_small {vs : List (List Felt)} : ∀ w ∈ (vs.map wordsOf).flatten, w < Calls.prime := by
+  intro w mem
+  obtain ⟨_, there, mem⟩ := List.mem_flatten.mp mem
+  obtain ⟨v, -, rfl⟩ := List.mem_map.mp there
+  exact words_small w mem
+
+private theorem request_small {selector : Felt} {args : List (List Felt)} :
+    ∀ w ∈ (requestOf selector args).words, w < Calls.prime := by
+  have other : ∀ w ∈ (Calls.Request.other selector.val (args.map wordsOf)).words, w < Calls.prime := by
+    intro w mem
+    rcases List.mem_cons.mp mem with rfl | mem
+    · exact selector.isLt
+    · exact lists_small w mem
+  unfold requestOf
+  split
+  · intro w mem; cases mem
+  split
+  · split
+    · split
+      · intro w mem; cases List.mem_singleton.mp mem; exact Fin.isLt _
+      · exact other
+    · exact other
+  split
+  · split
+    · split
+      · intro w mem
+        simp only [Calls.Request.words, List.mem_cons, List.not_mem_nil, or_false] at mem
+        rcases mem with rfl | rfl <;> exact Fin.isLt _
+      · exact other
+    · exact other
+  split
+  · split
+    · intro w mem
+      rcases List.mem_append.mp mem with mem | mem <;> exact words_small w mem
+    · exact other
+  · exact other
+
+/-- The declared results of a successful system call have the form that `Calls.Request.sizes` promises. -/
+def Shape.repliesTo (selector : Felt) (ts : List Shape) : Bool :=
+  (selector != codeOf "GetExecutionInfo" || match ts with | [.box 5] => true | _ => false) &&
+  (selector != codeOf "StorageRead" || match ts with | [.word _] => true | _ => false) &&
+  (selector != codeOf "StorageWrite" || ts.isEmpty) && (selector != codeOf "EmitEvent" || ts.isEmpty)
+
+/-- This holds for every system call of the program. -/
+def Join.replies (J : Join) : Bool := J.code.libfuncs.all fun (lib, _) => match J.call lib, J.gives lib 0 with
+  | some op, some ts => Shape.repliesTo (Felt.ofInt op.selector) (ts.drop 2)
+  | _, _ => true
+
+private theorem lookup_mem {α : Type} {a : Nat} {b : α} : ∀ {xs : List (Nat × α)}, xs.lookup a = some b → (a, b) ∈ xs
+  | [], h => by cases h
+  | (k, v) :: xs, h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i eq
+      cases h
+      rw [beq_iff_eq.mp eq]; exact List.mem_cons_self ..
+    · exact List.mem_cons_of_mem _ (lookup_mem h)
+
+private theorem Join.replies_sound {J : Join} (h : J.replies = true) {lib : Nat} {op : SystemCall} {ts : List Shape}
+    (named : J.call lib = some op) (gives : J.gives lib 0 = some ts) :
+    Shape.repliesTo (Felt.ofInt op.selector) (ts.drop 2) = true := by
+  have there : ∃ d, (lib, d) ∈ J.code.libfuncs := by
+    cases found : J.code.libfuncs.lookup lib with
+    | none => simp [Join.call, Join.impl, found] at named
+    | some d => exact ⟨d, lookup_mem found⟩
+  obtain ⟨d, mem⟩ := there
+  simpa [named, gives] using List.all_eq_true.mp h _ mem
+
+private theorem word_content {H : Heap} {n : Option Nat} {v : Value} (fit : Shape.Fits (.word n) v) :
+    ((Shape.word n).content H ((Shape.word n).read v)).length = 1 := by
+  have one : ∃ c, v = [c] := by
+    cases n with
+    | none => exact List.length_eq_one_iff.mp fit
+    | some n => obtain ⟨c, eq, -⟩ := fit; exact ⟨c, eq⟩
+  obtain ⟨c, rfl⟩ := one
+  simp [Shape.read, Shape.content, Val.numbers]
+
+private theorem box_content {H : Heap} {n : Nat} {v : Value} (fit : Shape.Fits (.box n) v) :
+    ((Shape.box n).content H ((Shape.box n).read v)).length = n := by
+  obtain ⟨c, rfl⟩ := List.length_eq_one_iff.mp fit
+  simp [Shape.read, Shape.content, Shape.kept, Val.list, Val.numbers, Shape.between]
+
+private theorem alone {s : Shape} {outs : List Value} (fit : AllFit [s] outs) : ∃ v, outs = [v] ∧ s.Fits v := by
+  obtain ⟨v, rfl⟩ := List.length_eq_one_iff.mp fit.1.symm
+  exact ⟨v, rfl, fit.2 (s, v) (by simp)⟩
+
+private theorem shaped {H : Heap} {selector : Felt} {args : List (List Felt)} {ts : List Shape} {outs : List Value}
+    (ok : Shape.repliesTo selector ts = true) (fit : AllFit ts outs) {answer : Calls.Answer}
+    (h : answerOf (requestOf selector args) (.done (Join.contents H ts (readings ts outs))) = some answer) :
+    (Calls.Exchange.mk (requestOf selector args) answer).Shaped := by
+  simp only [Shape.repliesTo, Bool.and_eq_true, Bool.or_eq_true, bne_iff_ne, ne_eq] at ok
+  obtain ⟨⟨⟨info, read⟩, write⟩, emit⟩ := ok
+  simp only [answerOf, Option.some.injEq] at h
+  subst h
+  have empty (none : ts.isEmpty = true) : Join.contents H ts (readings ts outs) = [] := by
+    cases List.isEmpty_iff.mp none; rfl
+  unfold requestOf
+  split
+  · rename_i is
+    have info := info.resolve_left (fun no => no is.1)
+    split at info
+    · obtain ⟨v, rfl, fits⟩ := alone fit
+      have five := box_content (H := H) fits
+      simp only [Shape.read] at five
+      simp [Shape.read, Calls.Exchange.Shaped, Calls.Request.sizes, Join.contents, readings, wordsOf, five]
+    · cases info
+  split
+  · rename_i is
+    have read := read.resolve_left (fun no => no is)
+    split at read
+    · obtain ⟨v, rfl, fits⟩ := alone fit
+      have one := word_content (H := H) fits
+      split
+      · split
+        · simp [Calls.Exchange.Shaped, Calls.Request.sizes, Join.contents, readings, wordsOf, one]
+        · trivial
+      · trivial
+    · cases read
+  split
+  · rename_i is
+    have none := empty (write.resolve_left (fun no => no is))
+    split
+    · split
+      · simp [Calls.Exchange.Shaped, Calls.Request.sizes, none]
+      · trivial
+    · trivial
+  split
+  · rename_i is
+    have none := empty (emit.resolve_left (fun no => no is))
+    split
+    · simp [Calls.Exchange.Shaped, Calls.Request.sizes, none]
+    · trivial
+  · trivial
+
+private theorem exchanges_good : ∀ {t : Trace Request Reply} {xs : List Calls.Exchange}, exchangesOf t = some xs →
+    (∀ e ∈ t, ∀ answer, answerOf (requestOf e.request.selector e.request.args) e.response.answer = some answer →
+      (Calls.Exchange.mk (requestOf e.request.selector e.request.args) answer).Shaped) →
+    ∀ x ∈ xs, (∀ w ∈ x.request.words, w < Calls.prime) ∧ (∀ w ∈ x.answer.words, w < Calls.prime) ∧ x.Shaped
+  | [], xs, h, _ => by cases h; intro x mem; cases mem
+  | e :: t, xs, h, good => by
+    simp only [exchangesOf] at h
+    split at h
+    · rename_i answer more first rest
+      cases h
+      intro x mem
+      rcases List.mem_cons.mp mem with rfl | mem
+      · refine ⟨request_small, ?_, good e (List.mem_cons_self ..) _ first⟩
+        dsimp only
+        cases a : e.response.answer with
+        | garbled => rw [a] at first; cases first
+        | failed reason => rw [a] at first; cases first; exact words_small
+        | done data =>
+          rw [a] at first
+          simp only [answerOf, Option.some.injEq] at first
+          subst first
+          intro w mem
+          obtain ⟨_, there, mem⟩ := List.mem_flatten.mp mem
+          obtain ⟨v, -, rfl⟩ := List.mem_map.mp there
+          exact words_small w mem
+      · exact exchanges_good rest (fun e mem => good e (List.mem_cons_of_mem _ mem)) x mem
+    · cases h
+
+private theorem ended_small {z : Ending} {e : Calls.Ending} (h : endedAs z = some e) : ∀ w ∈ e.words, w < Calls.prime := by
+  cases z <;> simp only [endedAs, Option.some.injEq, reduceCtorEq] at h <;> subst h <;> exact words_small
+
+/-- Every accepted run of a function with the form of an entry point is a call, and the call is well formed. -/
 theorem Join.Genuine.call {J : Join} {R : RunContext} {i : Input Val} {y : Shown} (h : J.Genuine (endingIn R.heap) i y)
-    (wraps : J.wraps i.entry = true) : ∃ call, callOf R.heap i.args (observed y) = some call := by
-  obtain ⟨⟨f, mem, named, ss, ts, args, vs, takes, gives, fit, fits, same, ending⟩, answered⟩ := h
+    (wraps : J.wraps i.entry = true) (replies : J.replies = true) :
+    ∃ call, callOf R.heap i.args (observed y) = some call ∧ call.WellFormed := by
+  obtain ⟨⟨f, mem, named, ss, ts, args, vs, takes, gives, fit, fits, same, ending⟩, replied⟩ := h
+  have answered : ∀ e ∈ asks y.1, e.response.answer ≠ .garbled := by
+    intro e mem
+    obtain ⟨H, lib, op, b, ts, outs, -, -, -, -, is⟩ := replied e mem
+    rw [is]; unfold Join.answer; dsimp only; split <;> exact nofun
   have form := List.all_eq_true.mp wraps f mem
   rw [named, takes, gives] at form
   simp only [bne_self_eq_false, Bool.false_or, Option.bind_some] at form
@@ -199,7 +375,20 @@ theorem Join.Genuine.call {J : Join} {R : RunContext} {i : Input Val} {y : Shown
       · simp [Shape.FitsVariant] at good'
     obtain ⟨d, calldata⟩ := calldata
     obtain ⟨e, ended⟩ := ended
-    exact ⟨⟨wordsOf d, xs, e⟩, by simp only [callOf, calldata, exchanges, ended]⟩
+    have good := exchanges_good exchanges fun e mem answer h => by
+      obtain ⟨H, lib, op, b, ts, outs, named, selector, gives, fit, is⟩ := replied e mem
+      rw [is] at h
+      unfold Join.answer at h
+      dsimp only at h
+      split at h
+      · rename_i zero
+        subst zero
+        exact shaped (selector ▸ Join.replies_sound replies named gives) fit h
+      · simp only [answerOf, Option.some.injEq] at h
+        subst h
+        trivial
+    exact ⟨⟨wordsOf d, xs, e⟩, by simp only [callOf, calldata, exchanges, ended], words_small, fun x mem => (good x mem).1,
+      fun x mem => (good x mem).2.1, ended_small ended, fun x mem => (good x mem).2.2⟩
   · cases form
 
 /-! ## The bridge -/
@@ -213,7 +402,7 @@ def Original (J : Join) (entry : Nat) (φ : Calls.Property) : Prop :=
   ∀ y : Shown, (J.original F R refund (endingIn R.heap)).free J.pair.old.listing ⟨i, trivial⟩ (y.1, some y.2) →
   ∀ call, callOf R.heap i.args (observed y) = some call → φ (hashes F) call
 
-/-- **Every accepted run of the CASM from this offset is a call, and the property holds for it.** The premises about a run are
+/-- **Every accepted run of the CASM from this offset is a well-formed call, and the property holds for it.** The premises about a run are
 those of `Join.EveryRun`. -/
 def Optimized.Serves (x : Optimized) (c : Casm) (cert : Cert) (offset : Nat) (φ : Calls.Property) : Prop :=
   ∃ entry,
@@ -224,18 +413,18 @@ def Optimized.Serves (x : Optimized) (c : Casm) (cert : Cert) (offset : Nat) (φ
     (∀ f j, (f, some offset) ∈ x.join.code.funcs.zip cert.entries →
       x.join.pair.new.listing.funcs[j]? = some (f.entry, f.params.map (·.1)) → j = entry) ∧
     x.join.EveryRun x.types c cert x.report fun F R _ decode i y => i.entry = entry → decode = endingIn R.heap →
-      ∃ call, callOf R.heap i.args (observed y) = some call ∧ φ (hashes F) call
+      ∃ call, callOf R.heap i.args (observed y) = some call ∧ call.WellFormed ∧ φ (hashes F) call
 
 /-- **From the original Sierra to the CASM of every accepted class.** -/
 theorem Optimized.Valid.on_calls (h : x.Valid old new c cert) {entry : Nat} {φ : Calls.Property}
-    (wraps : x.join.wraps entry = true) (proved : Original x.join entry φ) :
+    (wraps : x.join.wraps entry = true) (replies : x.join.replies = true) (proved : Original x.join entry φ) :
     x.join.EveryRun x.types c cert x.report fun F R _ decode i y => i.entry = entry → decode = endingIn R.heap →
-      ∃ call, callOf R.heap i.args (observed y) = some call ∧ φ (hashes F) call := by
+      ∃ call, callOf R.heap i.args (observed y) = some call ∧ call.WellFormed ∧ φ (hashes F) call := by
   refine (joined_run_genuine h.ok h.typable h.checked h.complete).mono
     fun F R refund decode i y ⟨⟨sane, run⟩, genuine⟩ here eq => ?_
   subst eq
-  obtain ⟨call, read⟩ := genuine.call (R := R) (by rw [here]; exact wraps)
-  refine ⟨call, read, ?_⟩
+  obtain ⟨call, read, good⟩ := genuine.call (R := R) (by rw [here]; exact wraps) replies
+  refine ⟨call, read, good, ?_⟩
   exact (h.cheaper (fun _ => false) F R refund (endingIn R.heap)).carry_blind
     (φ := fun z => ∀ call, callOf R.heap i.args z = some call → φ (hashes F) call)
     (fun y z same has call read => has call (by rwa [callOf_blind same]))
@@ -274,9 +463,10 @@ def Optimized.Answers (x : Optimized) (c : Casm) (cert : Cert) (doors : Doors) (
     Prop :=
   (∃ row ∈ doors, row.1 = selector) ∧ ∀ row ∈ doors, row.1 = selector → x.Serves c cert row.2.2 φ
 
-/-- The selector leads to this entry point of the comparison, which has the form of one. -/
+/-- The selector leads to this entry point of the comparison, which has the form of one, and the system calls of the program have
+the declared results that a `Call` shows. -/
 def Optimized.leads (x : Optimized) (cert : Cert) (doors : Doors) (selector entry : Nat) : Bool :=
-  x.join.wraps entry && (doors.any fun row => row.1 == selector) &&
+  x.join.wraps entry && x.join.replies && (doors.any fun row => row.1 == selector) &&
     doors.all fun row => row.1 != selector || x.opens cert row.2.2 entry
 
 /-- **A property of one entry point of the original Sierra holds for the CASM of every accepted class, by selector.** `leads`
@@ -285,18 +475,18 @@ theorem Optimized.Valid.answers (h : x.Valid old new c cert) {doors : Doors} {se
     (leads : x.leads cert doors selector entry = true) (proved : Original x.join entry φ) :
     x.Answers c cert doors selector φ := by
   simp only [Optimized.leads, Bool.and_eq_true, List.any_eq_true, List.all_eq_true, beq_iff_eq] at leads
-  obtain ⟨⟨wraps, row, mem, is⟩, all⟩ := leads
+  obtain ⟨⟨⟨wraps, replies⟩, row, mem, is⟩, all⟩ := leads
   refine ⟨⟨row, mem, is⟩, fun row mem is => ?_⟩
   have opens := Optimized.opens_sound (h := show x.opens cert row.2.2 entry = true by simpa [is] using all row mem)
-  exact ⟨entry, opens.1, opens.2, h.on_calls wraps proved⟩
+  exact ⟨entry, opens.1, opens.2, h.on_calls wraps replies proved⟩
 
-/-- A weaker property holds as well. -/
+/-- A property that follows for well-formed calls holds as well. -/
 theorem Optimized.Answers.mono {doors : Doors} {selector : Nat} {φ ψ : Calls.Property}
-    (h : x.Answers c cert doors selector φ) (sub : ∀ H call, φ H call → ψ H call) : x.Answers c cert doors selector ψ :=
+    (h : x.Answers c cert doors selector φ) (sub : ∀ H call, call.WellFormed → φ H call → ψ H call) : x.Answers c cert doors selector ψ :=
   ⟨h.1, fun row mem is => by
     obtain ⟨entry, here, door, every⟩ := h.2 row mem is
     exact ⟨entry, here, door, every.mono fun F R _ decode i y has here eq => by
-      obtain ⟨call, read, holds⟩ := has here eq
-      exact ⟨call, read, sub _ _ holds⟩⟩⟩
+      obtain ⟨call, read, good, holds⟩ := has here eq
+      exact ⟨call, read, good, sub _ _ good holds⟩⟩⟩
 
 end HairyCairoChecker.Improve

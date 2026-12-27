@@ -202,7 +202,16 @@ theorem transfer_writes_balances (h : x.Valid old new c cert) (reads : x.join.re
     (leads : x.leads cert doors transferSelector transferCode.entry = true) :
     x.Answers c cert doors transferSelector fun H call =>
       ∀ e ∈ call.exchanges, ∀ a v, e.request = .write a v → BalanceCell H a :=
-  (transfer_answers h reads leads).mono fun _ _ => transfer_writes
+  (transfer_answers h reads leads).mono fun _ _ _ => transfer_writes
+
+/-- **An example with a premise about the hash.** `approve` writes no balance of the accounts in `people`, if their cells are
+different, and the caller and the spender are among them. -/
+theorem approve_spares (h : x.Valid old new c cert) (reads : x.join.reads approveCode = true)
+    (leads : x.leads cert doors approveSelector approveCode.entry = true) (people : List HairyCairoSpec.Calls.Word) :
+    x.Answers c cert doors approveSelector fun H call => Apart H people → (∀ who, call.caller = some who → who ∈ people) →
+      (∀ who rest, call.calldata = who :: rest → who ∈ people) → ∀ e ∈ call.exchanges, ∀ a v, e.request = .write a v →
+      ∀ who ∈ people, a ≠ balanceCell H who ∧ a ≠ balanceCell H who + 1 :=
+  (approve_answers h reads leads).mono fun _ _ _ => approve_spares_balances
 
 /-! ## The literals and outlines of other classes, for tests -/
 
