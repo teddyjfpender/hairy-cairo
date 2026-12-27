@@ -508,19 +508,20 @@ open HairyCairoSpec.Refine.TypedFlow in
 /-- Simple arguments fit into a call of the reference prover, with the same contents. -/
 private theorem seat_args : ∀ {ts : List Nat} {ins : List HairyCairoSpec.Refine.TypedFlow.Ty} {ss : List Shape}
     {args : List Value} {p : Sierra},
-    ts.mapM (fun n => V1.Automatic.domain p n <|> (V1.Automatic.orderedRange p n).map (.orderedRange n ·)) = some ins →
-    (ts.all fun t => !V1.Target.isRc p t || V1.Automatic.domain p t == some (scalar .rc)) = true →
+    ins.length = ts.length →
+    ((ts.zip ins).all fun (n, t) => !V1.Target.isRc p n || t == scalar .rc) = true →
     ins.length = ss.length → (ins.zip ss).all (fun x => seatable x.1 x.2) = true → AllFit ss args →
     ∃ args', Typed ins args' ∧ AllFit ss args' ∧ readings ss args' = readings ss args ∧ gasIn ss args' < 2 ^ 127 ∧
       ∀ (k t : Nat), ts[k]? = some t → V1.Target.isRc p t = true → args'[k]? = some [Felt.ofNat' seat]
   | [], ins, ss, args, p, dom, _, len, _, fit => by
-    cases (show ins = [] by simpa using dom.symm)
+    obtain rfl : ins = [] := List.eq_nil_of_length_eq_zero dom
     obtain rfl : ss = [] := List.eq_nil_of_length_eq_zero len.symm
     obtain rfl : args = [] := List.eq_nil_of_length_eq_zero fit.1.symm
     exact ⟨[], .nil, fit, rfl, by simp [gasIn], fun k t at_ => by simp at at_⟩
   | t :: ts, ins, ss, args, p, dom, rc, len, ok, fit => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at dom
-    obtain ⟨ty, one, tys, more, rfl⟩ := dom
+    obtain _ | ⟨ty, tys⟩ := ins
+    · cases dom
+    have more : tys.length = ts.length := Nat.succ.inj dom
     match ss, args, len, fit with
     | [], _, len, _ => cases len
     | s :: ss, [], _, fit => cases fit.1
@@ -550,9 +551,7 @@ private theorem seat_args : ∀ {ts : List Nat} {ins : List HairyCairoSpec.Refin
       · cases k with
         | zero =>
           cases at_
-          have dom : V1.Automatic.domain p t = some (scalar .rc) := by simpa [is] using rc.1
-          rw [dom] at one
-          cases one
+          obtain rfl : ty = scalar .rc := by simpa [is] using rc.1
           rfl
         | succ k => exact seats k u (by simpa using at_) is
 
@@ -629,7 +628,10 @@ theorem Repeats.realized {x₀ : Optimized} {T : Grips} {old₀ new₀ : Sierra}
   simp only [Bool.and_eq_true, beq_iff_eq] at own
   obtain ⟨⟨len, seats⟩, simples⟩ := own
   -- The call of the reference prover.
-  obtain ⟨args', typed, fit', same, gas, placed⟩ := seat_args domains enters len seats fit
+  have bound := (Bool.and_eq_true_iff.mp (by simpa only [V1.Target.entersOk] using enters)).2
+  rw [domains] at bound
+  obtain ⟨args', typed, fit', same, gas, placed⟩ :=
+    seat_args (V1.Automatic.inputDomains_length domains) bound len seats fit
   let I : Input x₀.join.code := ⟨f, member, args', ⟨ins, domains, typed⟩, seat, by simp only [seat]; omega, placed⟩
   obtain ⟨render, a⟩ := h.answers I
   obtain ⟨e, entered⟩ := V1.entries_given (V1.check_kernelC contained.checked contained.complete).2 member
