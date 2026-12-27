@@ -1,4 +1,56 @@
 {
+  "accepted": {
+    "9d665c5c": {
+      "0b99e00fccd4ff30": false,
+      "0d7bf8d842bea5b0": false,
+      "0d9e8b3e4fa24ff1": false,
+      "0e5de07ca205e2fe": false,
+      "2f4da9be27e1e9f2": true,
+      "5692c07d6b7cb312": false,
+      "58b401a007e63bbc": false,
+      "5cbcee5ef26e0039": false,
+      "5fe6cd8bb991c988": true,
+      "656e551123437c06": true,
+      "7a6eeed61efbe5da": true,
+      "956858e16c68d1db": true,
+      "9d2f8888e1c2a896": true,
+      "a4f8494aa4e57fad": true,
+      "ae93c24377b98e4e": false,
+      "b5b240e51ac17c11": false,
+      "bbcf845b04efe4eb": true,
+      "c660771f9e4cbf49": false,
+      "cd5d5cf59761b70d": true,
+      "e4c726d3858407cd": true,
+      "e64a900e0f6aa241": true,
+      "f428ffab83fafe98": false,
+      "f72c14c2e28f2db7": true
+    },
+    "eedce069": {
+      "0b99e00fccd4ff30": true,
+      "0d7bf8d842bea5b0": true,
+      "0d9e8b3e4fa24ff1": true,
+      "0e5de07ca205e2fe": true,
+      "2f4da9be27e1e9f2": true,
+      "5692c07d6b7cb312": true,
+      "58b401a007e63bbc": true,
+      "5cbcee5ef26e0039": true,
+      "5fe6cd8bb991c988": true,
+      "656e551123437c06": true,
+      "7a6eeed61efbe5da": true,
+      "956858e16c68d1db": true,
+      "9d2f8888e1c2a896": true,
+      "a4f8494aa4e57fad": true,
+      "ae93c24377b98e4e": true,
+      "b5b240e51ac17c11": true,
+      "bbcf845b04efe4eb": true,
+      "c660771f9e4cbf49": true,
+      "cd5d5cf59761b70d": true,
+      "e4c726d3858407cd": true,
+      "e64a900e0f6aa241": true,
+      "f428ffab83fafe98": true,
+      "f72c14c2e28f2db7": true
+    }
+  },
   "contracts": {
     "0b99e00fccd4ff30": {
       "calls": [

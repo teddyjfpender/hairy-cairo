@@ -259,17 +259,27 @@ Clober Controller, and none in the other nine classes. `reprice.py --known-calls
 
 - One `calculate_debt` of Vesu falls from 76,130 to 63,580 gas. Without the new step it was 74,820.
 - No call costs more than with the original class. All results, requests and effects are equal. Each new class has a complete lowering
-  receipt, and `hc certify NEW --original OLD` gives `optimized-to-original` for the three classes that the step changed.
-- [known-calls.json](known-calls.json) has every call. These runs also use the newer rules `known` and `again`, which the
+  receipt.
+- `hc certify NEW --original OLD` gives `optimized-to-original` for the three classes that the step changed. The premises are the five of
+  [the swaps](#the-recorded-swaps-with-the-claim-for-the-same-class). [known-calls.json](known-calls.json) has them with the SHA-256 of both classes.
+  [These commands](#reproduce) repeat it.
+- The same file has every call. These runs also use the newer rules `known` and `again`, which the
   table by class above does not have.
 - **The step does not change what an ordinary call saves.** Over the 101 calls of the nine classes that are neither Ekubo nor Clober
   the median is 0.2%.
 
-Of 743 public classes, 26 have such a call. Two of them are the measured Vesu classes. Nobody chose a setting on the other 24. The
-checker accepts the new program of 23. The last one does not compile with this compiler, with or without the change. We ran 21 of the 23 with
-this step alone and synthetic calls, as in the next section: 7 of 1,205 successful and 65 of 1,009 failing calls become
-cheaper, and none dearer. The successful ones save 0.06% together ([heldout-known-calls.json](heldout-known-calls.json)). The
-other two were compared but not run, since one comparison took up to 13 minutes on a busy machine.
+Of 743 public classes, 26 have such a call. Two of them are the measured Vesu classes. One does not compile with this
+compiler, with or without the change. On the other 23:
+
+- **The checker was changed because of these classes.** At first it accepted the new program of 12 and refused 11 (commit
+  `9d665c5c`). We looked at two of the refused ones, let a line of the comparison take known structs apart, and raised its
+  limit from 512 to 4,096 steps (commit `eedce069`). Now it accepts all 23.
+- So "all 23" is no held-out result. It does not say how many other classes the checker would accept. We have no classes
+  with such calls that we did not look at. The new step has a proof like the others (`Line.crosses`), so the promise is the same.
+- We ran 21 of the 23 with this step alone and synthetic calls, as in the next section: 7 of 1,205 successful and 65 of 1,009
+  failing calls become cheaper, and none dearer. The successful ones save 0.06% together. The other two were compared but not
+  run, since one comparison took up to 13 minutes on a busy machine.
+- [known-calls-synthetic.json](known-calls-synthetic.json) has these calls, and both answers of the checker for each class.
 
 ### Contracts that no setting was chosen on
 
@@ -415,5 +425,10 @@ checked --save build/checked --out build/contracts-never-dearer.json
 checked --suite clob --save build/checked-book --out build/clob-never-dearer.json
 probe checked contracts-never-dearer contracts
 probe checked-book clob-never-dearer clob
+
+# Calls on constants, with the claim optimized-to-original for each new class
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
+checked --known-calls --certify --only vesu --only vesu-v2 --out build/known-calls.json
+checked --known-calls --certify --suite clob --only prediction-market-controller --out build/known-calls-clob.json
 python3 -I bench/contracts/test_results.py
 ```

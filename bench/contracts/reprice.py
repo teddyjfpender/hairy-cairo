@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from original import CLAIM  # noqa: E402
 from run import ROOT, call, read, replay, require, resolve, select, sha256_file  # noqa: E402
 from check_entry_proofs import compare  # noqa: E402
 
@@ -85,6 +86,19 @@ def improves(args, old, new, work):
         call(args.oracle, "gas-costs", sierra, "--entry-costs", entries, "-o", costs[-1])
     text = call(args.checker, "sierra-improves", old[0], new[0], *costs)
     require(b"never costs more in value-level Sierra" in text, "no verdict on the final program")
+
+
+def certified(args, old, work):
+    """The claim `optimized-to-original` for the class that `execute` ran, and its premises."""
+    new = work / "new.contract_class.json"
+    env = dict(os.environ, HC_CHECK=str(args.checker.resolve()), HC_ORACLE=str(args.oracle.resolve()))
+    report = json.loads(call(args.rust, "certify", new, "--original", old, "--json", "--timeout", "3600",
+                             "--require", CLAIM, "-o", work / "kept", env=env))
+    require(CLAIM in report["claims"], "the claim was not reached")
+    unit, = report["units"]
+    proved, = [p for p in unit["proved"] if p["claim"] == CLAIM]
+    return {"claim": CLAIM, "strength": proved["strength"], "premises": proved["premises"],
+            "class_sha256": [sha256_file(old), sha256_file(new)]}
 
 
 def execute(args, name, index, work):
@@ -178,6 +192,8 @@ def main():
                         help="keep sites that can cost more gas on some path")
     parser.add_argument("--known-calls", action="store_true",
                         help="compute calls on constants first (hc-opt known-calls), and compare the result with the original")
+    parser.add_argument("--certify", action="store_true",
+                        help="also require the claim optimized-to-original for each new class, and record its premises")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")
     parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "falcon-rotation", "clob"], default="contracts")
     parser.add_argument("--only", action="append")
@@ -198,6 +214,9 @@ def main():
             folder = args.save / name if args.save else Path(tmp) / name
             folder.mkdir(parents=True)
             row = execute(args, name, index, folder)
+            if args.certify:
+                *_, old = resolve(args, args.fixtures[name][0], index)
+                row["original"] = certified(args, old, folder)
             (folder / "result.json").write_bytes(encoded(row))
             rows[name] = row
             print(name, summary(row), flush=True)

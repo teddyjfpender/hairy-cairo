@@ -20,8 +20,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from original import CLAIM, digest, rewritten  # noqa: E402
-from reprice import ROOT, call, encoded, execute, read, replay, require  # noqa: E402
+from original import rewritten  # noqa: E402
+from reprice import ROOT, call, certified, encoded, execute, read, replay  # noqa: E402
 from run import resolve, select  # noqa: E402
 
 RECORD = Path(__file__).with_name("swaps.json")
@@ -68,22 +68,15 @@ def measure(args):
     index = replay.load()
     module, calls = args.fixtures["ekubo"]
     *_, old = resolve(args, module, index)
-    work, kept = args.work, args.work / "kept"
+    work = args.work
     work.mkdir(parents=True)
     row = execute(args, "ekubo", index, work)
-    new = work / "new.contract_class.json"
-    env = dict(os.environ, HC_CHECK=str(args.checker.resolve()), HC_ORACLE=str(args.oracle.resolve()))
-    report = json.loads(call(args.rust, "certify", new, "--original", old, "--json", "--timeout", "3600",
-                             "--require", CLAIM, "-o", kept, env=env))
-    require(CLAIM in report["claims"], "the claim was not reached")
-    unit, = report["units"]
-    proved, = [p for p in unit["proved"] if p["claim"] == CLAIM]
+    proof = certified(args, old, work)
     names = [c.get("case") or "ekubo-in0" for c in row["calls"]]
     swaps = [{"case": name, "gas": c["gas_consumed"], "steps": c["steps"], "effects_sha256": c["effects_sha256"]}
              for name, c in zip(names, row["calls"]) if c["name"] == "swap" and c["status"] == "success"]
     gas = [c["gas_consumed"] for c in row["calls"]]
-    return {"format": FORMAT, "cairo": replay.TARGET, "class_sha256": [digest(old), digest(new)],
-            "class_id": row["class_id"], "claim": CLAIM, "strength": proved["strength"], "premises": proved["premises"],
+    return {"format": FORMAT, "cairo": replay.TARGET, "class_id": row["class_id"], **proof,
             "rewrites": row["report"]["rewrites"], "swaps": swaps,
             "calls": {"number": len(gas), "gas": [sum(x) for x in zip(*gas)], "dearer": sum(b > a for a, b in gas)},
             "stages": stages(args, work, old, calls)}

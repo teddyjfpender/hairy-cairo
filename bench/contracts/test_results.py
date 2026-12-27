@@ -282,7 +282,7 @@ class Repriced(unittest.TestCase):
         self.assertIn(swaps.table(doc), (HERE / "REPRICE.md").read_text())
 
     def test_known_calls(self):
-        """The recorded calls with calls on constants computed first, and classes with such calls that nobody tuned."""
+        """The recorded calls with calls on constants computed first, and the claim for the classes that this changed."""
         rows, page = read(HERE / "known-calls.json")["contracts"], (HERE / "REPRICE.md").read_text()
         self.assertEqual(set(rows), set(self.rows))
         self.assertEqual({n: len(r["known_calls"]) for n, r in rows.items() if r["known_calls"]},
@@ -298,8 +298,22 @@ class Repriced(unittest.TestCase):
         self.assertEqual(tuple(map(sum, zip(*gas.values()))), (177672024, 112365349))
         for name in ("vesu", "vesu-v2", "prediction-market-controller"):
             self.assertIn(f"{gas[name][1]:,}", page)
-        held = read(HERE / "heldout-known-calls.json")["contracts"].values()
+        # reprice.py --certify wrote the claim. Its premises are those of the swaps, which the page names.
+        claims = {n: r["original"] for n, r in rows.items() if "original" in r}
+        self.assertEqual(set(claims), {n for n, r in rows.items() if r["known_calls"]})
+        for claim in claims.values():
+            for key in ("claim", "strength", "premises"):
+                self.assertEqual(claim[key], read(swaps.RECORD)[key])
+            self.assertEqual(len(set(claim["class_sha256"])), 2)
+
+    def test_known_calls_synthetic(self):
+        """Public classes with calls on constants. The checker was extended because of them, so they are not held out."""
+        doc = read(HERE / "known-calls-synthetic.json")
+        answers, held = doc["accepted"], doc["contracts"].values()
+        self.assertEqual(set(answers), {"9d665c5c", "eedce069"})
+        self.assertEqual([(len(a), sum(a.values())) for _, a in sorted(answers.items())], [(23, 12), (23, 23)])
         self.assertEqual(len(held), 21)
+        self.assertLess(set(doc["contracts"]), set(answers["eedce069"]))
         for status, wanted in (("success", (1205, 7)), ("panic", (1009, 65))):
             pairs = [c["gas_consumed"] for r in held for c in r["calls"] if c["status"] == status]
             self.assertTrue(all(new <= old for old, new in pairs))

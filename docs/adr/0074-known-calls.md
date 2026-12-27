@@ -31,3 +31,7 @@ new program carries no mark or witness.
 
 Few classes have such calls. In the others the program stays the same. The step is not a rule of `hc optimize` yet, so
 `hc verify` does not cover it: `hc certify NEW --original OLD` does.
+
+The checker first refused about half of the public classes with such a call. We then looked at two of them and let a line take
+structs apart, and let it be longer. So these classes show that the step works on them, and not how often it would work on others
+([numbers](../../bench/contracts/REPRICE.md#calls-on-constants)).

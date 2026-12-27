@@ -15133,6 +15133,21 @@
         }
       ],
       "module": "clober_cairo::controller::Controller",
+      "original": {
+        "claim": "optimized-to-original",
+        "class_sha256": [
+          "7bac9a6d582aebcce8fc2d1cf12bcef4d93a23c1cbaa1a67cbe1bb707741ef4f",
+          "a88d5d93d7dcaf3131eda59808892a095f8cb7b6dbbf2240a7ee610d9156f0aa"
+        ],
+        "premises": [
+          "same_network",
+          "typed_caller",
+          "field_addresses",
+          "operation_types",
+          "open_types"
+        ],
+        "strength": "same calls and result, never dearer, until out of gas"
+      },
       "receipt": {
         "casm_sha256": "aa63c3162659f067b8a62bb4ded88101d20613dd367ae58136b625178d613f45",
         "certificate_sha256": "d882a790513049a81c0dff071672ea4911960d59f6db4412e8357dcbb574fd96",
@@ -15791,6 +15806,21 @@
         }
       ],
       "module": "vesu::singleton_v2::SingletonV2",
+      "original": {
+        "claim": "optimized-to-original",
+        "class_sha256": [
+          "28eb0c80f4736bf48a2e77c766a432ec9b5b84d199c3f4165e930f2b56b8dcf0",
+          "ea460aac79bb41ba77e8b498648d3f0cbde909db9e73093159ef1d110402b971"
+        ],
+        "premises": [
+          "same_network",
+          "typed_caller",
+          "field_addresses",
+          "operation_types",
+          "open_types"
+        ],
+        "strength": "same calls and result, never dearer, until out of gas"
+      },
       "receipt": {
         "casm_sha256": "d3ec71abe7e5660b4b1f702d379f0365253bf64e1891a940247c681c5a1e9fb8",
         "certificate_sha256": "f216fa61e7f3e016847264315c1b6ea5d56aa772c3efaae401358de9c6216b0b",
@@ -16518,6 +16548,21 @@
         }
       ],
       "module": "vesu::pool::Pool",
+      "original": {
+        "claim": "optimized-to-original",
+        "class_sha256": [
+          "7286aa0b1ab983820cbebd9d7c9a9c833380c0bf8dcb6fee1afeaf17059f6637",
+          "94f2abbdfe3adacc313c5a3a663756e9959e544c02001c8c128bbd010529e7dc"
+        ],
+        "premises": [
+          "same_network",
+          "typed_caller",
+          "field_addresses",
+          "operation_types",
+          "open_types"
+        ],
+        "strength": "same calls and result, never dearer, until out of gas"
+      },
       "receipt": {
         "casm_sha256": "a6e5bb0a3afc33572c52ea95c4728bdc56b40f5614cdc7ae3b32722b9feaad3f",
         "certificate_sha256": "2989a0c8a6225c543bfdd6cdc2eb3e739b214adc0558532f03ea7c04623722c6",
