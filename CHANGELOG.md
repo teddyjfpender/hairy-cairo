@@ -9,6 +9,10 @@ This file lists what changed for people who use hairy-cairo.
 - A first property of a real contract that is proved once and holds for the original and for the optimized code: `transfer` of an
   ERC20 contract writes only the two balances, with the right amounts. See
   [Keep a property that you proved](docs/guide/optimize.md#keep-a-property-that-you-proved).
+- Complete summaries of `transfer`, `approve` and `transfer_from` of OpenZeppelin's `ERC20Upgradeable` 4.0.1: every check in its
+  order, every storage cell, the events and the panic words. They are proved for the CASM of the original and of each optimized
+  class that the checker accepts. They are about one call, and not about a history of calls. See
+  [State a property of a contract](docs/guide/properties.md), which also has the format for your own properties.
 - The argument about the builtins across the calls of a contract is now a theorem with six conditions on the operating system
   of Starknet. [The assumptions](docs/assumptions.md) list them. Nobody has proved them for the deployed system.
 - `make test-vm-agreement` compares our machine model with the one of cairo-vm-lean in Lean. It is optional and needs a

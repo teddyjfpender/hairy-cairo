@@ -11,6 +11,9 @@ python3 -I tools/oz_erc20.py --oracle rs/target/release/hc-oracle --class FILE  
 python3 -I tools/oz_erc20.py --oracle rs/target/release/hc-oracle --checkout DIR   # build it from a clean checkout
 ```
 
+`summaries.json` is what `make test-openzeppelin` found about `transfer`, `approve` and `transfer_from` of this class
+([chapter 25](../../docs/spec/25-improvement.md#complete-summaries-of-a-real-token)).
+
 A build needs the Scarb of `tools/fetch_scarb.py` and the packages of the project in the Scarb cache. Two things differ from a build with the
 settings of the release. The release asks for Cairo 2.18.0, and `--ignore-cairo-version` allows 2.22.0. The release also names the
 libfunc list `experimental`, which Scarb 2.22.0 does not know, so the build uses `audited`.

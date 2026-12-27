@@ -438,6 +438,52 @@ exclude each other. A loop, and an array that is read at a variable index, are o
 `make test-property` also has a token that subtracts the wrong way round. It is refused as a successor, its
 statements are not those of the copy, and the check of its paths fails (`swapped_refused`).
 
+### Complete summaries of a real token
+
+`Improve/OpenZeppelin/Erc20.lean` says everything about one call of `transfer`, `approve` and `transfer_from` of the
+[pinned OpenZeppelin ERC20](../../conformance/openzeppelin-erc20/README.md), and of `transferFrom`, which has a function of its own.
+The statement is in a format without Sierra ([guide](../guide/properties.md), [decision](../adr/0078-properties-of-calls.md)):
+
+```lean
+theorem transfer_answers (h : x.Valid old new c cert) (reads : x.join.reads transferCode = true)
+    (leads : x.leads cert doors transferSelector transferCode.entry = true) :
+    x.Answers c cert doors transferSelector (Follows transfer)
+```
+
+`Answers` says: the table `doors` has a row for the selector, there is a function at the offset of each such row, and every accepted
+run of the CASM `c` from there is a `Call` that runs `Erc20.transfer`. The premises about a run are those of `Join.EveryRun`, and the
+results are read as an entry point returns them (`endingIn`). The summary is a program of a few lines in
+[`Calls/Erc20.lean`](../../spec/HairyCairoSpec/Calls/Erc20.lean).
+
+`callOf` reads a run as a call, and is the definition to review. The calldata, the returned words and the panic words are arrays.
+An array is two pointers, and its words are the memory cells from the first one up to the second one (`Shape.span`). The number of cells is their
+difference as field elements. Of the execution info, `callOf` leaves out the first two words, because they are pointers.
+
+| Entry point | Paths of the original | What its summary has |
+| --- | --- | --- |
+| `transfer` | 72 | calldata, gas test, the caller, zero addresses, balance of the sender read, checked and written, balance of the recipient read, checked and written, event with keys and data |
+| `approve` | 15 | calldata, gas test, the caller, zero addresses, allowance written, event |
+| `transfer_from`, `transferFrom` | 486 | as `transfer`, and before that: the allowance is read first. The largest `u256` is an allowance without a limit, and then nothing is written for it. Otherwise the amount must be at most the allowance, and the rest is written with an `Approval` event, before anything about balances is checked |
+
+| Part | Who checks it |
+| --- | --- |
+| All paths of a literal copy of the statements follow an outline (`Outline.covers`) | Lean's kernel, by evaluation |
+| The outline is the summary (`transfer_matches` and the others), for all values, answers and hash functions | Lean's kernel, a proof |
+| Every path of the original is one of these paths, and its property holds for the CASM (`Original.of_outline`, `Optimized.Valid.on_calls`) | Lean's kernel, general proofs |
+| `accept` accepts the pair, the copy is that of the class (`reads`), and the selector leads to it (`leads`) | Lean code that runs on the files, not the kernel. `make test-openzeppelin` runs it in the interpreter |
+| The table of selectors and offsets is that of the class file | `hc certify`, in Rust |
+
+Pedersen is any function here, and no theorem says that two storage addresses are different. The summaries also do not say what
+Starknet answers, whether a call ends, or what happens to the writes of a call that panics. Conservation of the supply is about
+many calls, and is not proved.
+
+`make test-openzeppelin` has three broken classes: a caller may take more than the allowance, the balance is subtracted the wrong way
+round, and no event is sent. Each is refused as a successor of the real class. As its own original it is
+accepted, and its paths can be listed, but the entry points that it breaks do not follow their summaries. The other ones still do. The test also **compares**
+the summaries with calls that were recorded from the runner of cairo-lang, and the runner repeats these calls on the original and on
+the optimized class. Each summary admits its recorded calls, and refuses each of them with one thing changed. That is a
+test on some calls and proves nothing. [The results](../../conformance/openzeppelin-erc20/summaries.json) are in the repository.
+
 ### From a proof about the CASM of the original
 
 A property that was proved about all accepted runs of the CASM of the original says nothing about a Sierra path without such

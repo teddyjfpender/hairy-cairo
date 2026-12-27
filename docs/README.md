@@ -13,6 +13,7 @@ user to a command.
 | [Certify a contract](guide/certify-a-contract.md) | Build a contract class with Scarb and check it |
 | [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |
 | [Optimize for gas](guide/optimize.md) | Get fewer steps off-chain or a cheaper contract, and know what "never dearer" means |
+| [State a property of a contract](guide/properties.md) | Prove in Lean what one call does, and get it for the compiled code |
 | [Find where gas goes](gas.md) | See the gas of your tests by source line, and why a version is dearer |
 | [Make a contract cheaper](advise.md) | Get patches that save gas in your tests |
 | [Limit the gas of an entry point](bound.md) | Know the most gas that a call takes, for all inputs |

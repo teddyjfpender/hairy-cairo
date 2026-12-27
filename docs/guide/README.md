@@ -22,6 +22,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Which lines use the gas of my tests? | [`hc gas`](../gas.md) |
 | Which edits make my contract cheaper? | [`hc advise`](../advise.md). It proposes patches, and you review them. |
 | What is the most that an entry point can use, for all inputs? | [`hc bound`](../bound.md) |
+| How do I prove in Lean what my contract should do? | [State a property of a contract](properties.md). For people who write proofs. |
 | Can the compiled contract get cheaper without an edit? | [`hc optimize --contract`](optimize.md#contracts-and-never-dearer), and `hc verify` to check the result |
 
 ## I change or upgrade a contract
