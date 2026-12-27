@@ -115,6 +115,13 @@ theorem Decl.choose_sound {d : Decl} {lib b : Nat} {cs : List Nat} {es : List Ex
       {vs : List Val} (run : op.run (cs.map φ) = some (b, vs)) :
       ∃ act, model o decl lib = some act ∧ act.Gives (cs.map φ) b vs :=
     ⟨op.act, by simp [model, hd, e], a ▸ .of_run run⟩
+  -- A class that is known to be a variant.
+  have seen {α : Type} {c : Nat} {f : Nat × Ex → Option α} {r : α} (h : (ns.seek c (·.variant)).bind f = some r) :
+      ∃ i e w, f (i, e) = some r ∧ φ c = .variant i w ∧ e.eval o φ = some w ∧ e.under fresh = true := by
+    obtain ⟨⟨i, e'⟩, hs, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨e, m, hp⟩ := Names.seek_sound hs
+    obtain ⟨w, hv, ev⟩ := Ex.variant_sound hp (hold _ m)
+    exact ⟨i, e', w, h, hv, ev, Ex.variant_under hp (below _ m).2⟩
   unfold choose at h
   split at h
   · rename_i k c
@@ -125,31 +132,22 @@ theorem Decl.choose_sound {d : Decl} {lib b : Nat} {cs : List Nat} {es : List Ex
     obtain ⟨act, ha, g⟩ := gives rfl rfl (vs := vs) (by simp [Op.run, hv])
     exact ⟨⟨act, vs, ha, g, eq⟩, Ex.parts_under hp (below _ m).2⟩
   · rename_i k c
-    obtain ⟨⟨i, e'⟩, hs, h⟩ := Option.bind_eq_some_iff.mp h
-    simp only at h
+    obtain ⟨i, e', w, h, hv, ev, under⟩ := seen h
     split at h
     · rename_i lt
       cases h
-      obtain ⟨e, m, hp⟩ := Names.seek_sound hs
-      obtain ⟨w, hv, ev⟩ := Ex.variant_sound hp (hold _ m)
-      simp only at hv
       obtain ⟨act, ha, g⟩ := gives rfl rfl (vs := [w]) (by simp [Op.run, hv, lt])
-      exact ⟨⟨act, _, ha, g, by simp [ev]⟩, by simpa using Ex.variant_under hp (below _ m).2⟩
+      exact ⟨⟨act, _, ha, g, by simp [ev]⟩, by simpa using under⟩
     · cases h
   · rename_i c
-    obtain ⟨⟨i, e'⟩, hs, h⟩ := Option.bind_eq_some_iff.mp h
-    simp only at h
+    obtain ⟨i, e', w, h, hv, ev, under⟩ := seen h
     split at h
     · rename_i lt
       cases h
-      obtain ⟨e, m, hp⟩ := Names.seek_sound hs
-      obtain ⟨w, hv, ev⟩ := Ex.variant_sound hp (hold _ m)
-      simp only at hv
       obtain ⟨act, ha, g⟩ := gives rfl rfl (vs := [.variant (1 - i) w]) (by
         match i, lt with
         | 0, _ | 1, _ => simp [Op.run, hv])
-      exact ⟨⟨act, _, ha, g, by simp [Ex.wrap_eval ev]⟩,
-        by simpa using Ex.wrap_under (Ex.variant_under hp (below _ m).2)⟩
+      exact ⟨⟨act, _, ha, g, by simp [Ex.wrap_eval ev]⟩, by simpa using Ex.wrap_under under⟩
     · cases h
   · rename_i i c
     cases h

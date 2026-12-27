@@ -22,6 +22,12 @@ def Side (held : Opened) (e : Refine.Env Val) (k r : List (Frame Val))
     (es : List (Refine.Env Val)) : Prop :=
   ∃ fs, k = fs ++ r ∧ fs.map (fun f => (f.pc, f.results)) = held ∧ es = e :: fs.map (·.saved)
 
+/-- The variables of the running activation come first, and a move may replace them. -/
+theorem Side.top {held : Opened} {e : Refine.Env Val} {k r : List (Frame Val)} {es : List (Refine.Env Val)}
+    (s : Side held e k r es) : ∃ t, es = e :: t ∧ ∀ e2, Side held e2 k r (e2 :: t) := by
+  obtain ⟨fs, hk, hh, rfl⟩ := s
+  exact ⟨_, rfl, fun _ => ⟨fs, hk, hh, rfl⟩⟩
+
 theorem get_at {e : Refine.Env Val} : ∀ {args : List Nat} {vs : List Val} {i x : Nat},
     e.get args = some vs → args[i]? = some x → e.find? x = vs[i]?
   | [], _, _, _, _, h => by cases h
@@ -238,7 +244,7 @@ theorem regains_sound {i site : Nat} {held : Opened} {ps : Places} {a : Alone}
     (side : Side held e k r es) (v : Valued φ ps es) (small : ∀ x ∈ ps, x.2 < fresh) :
     ∃ e2 es2, Regain (model o decl) p i e site a.to e2 ∧ Side a.held e2 k r es2 ∧
       Valued φ a.places es2 := by
-  obtain ⟨fs, rfl, rfl, rfl⟩ := side
+  obtain ⟨_, rfl, now⟩ := side.top
   unfold regains at h
   split at h
   · rename_i lib s args t xs row
@@ -251,7 +257,7 @@ theorem regains_sound {i site : Nat} {held : Opened} {ps : Places} {a : Alone}
       obtain ⟨get, _⟩ := reads_sound v hr
       have width := (get_length get).trans len
       exact ⟨_, _, .mk row (by simp [model, known, Op.act]) get width,
-        ⟨fs, rfl, rfl, rfl⟩, bind_sound v small (fun _ _ => rfl) rfl width nodup⟩
+        now _, bind_sound v small (fun _ _ => rfl) rfl width nodup⟩
     · cases h
   · cases h
 
@@ -750,8 +756,8 @@ theorem lands_sound {nodes : Array Node} {c : Nat} (at_ : nodes[c]? = some m) {e
     (rep : Rep (actuals φ n.fresh) env e2) (rep' : Rep (actuals φ n.fresh) env' e2') :
     related o nodes c m.src e2 k m.tgt e2' k' r r' := by
   obtain ⟨b1, b2, _, bn⟩ := below_sound below
-  obtain ⟨fs, rfl, hh, rfl⟩ := s
-  obtain ⟨fs', rfl, hh', rfl⟩ := s'
+  obtain ⟨_, rfl, now⟩ := s.top
+  obtain ⟨_, rfl, now'⟩ := s'.top
   unfold Node.lands at h
   generalize (m.old.filterMap (fun t => (n.old.after n.names env t.1).map (t.2, ·)) ++
     m.new.filterMap fun t => (n.new.after n.names env' t.1).map (t.2, ·)) = μ at h
@@ -760,7 +766,7 @@ theorem lands_sound {nodes : Array Node} {c : Nat} (at_ : nodes[c]? = some m) {e
   let ψ : Nat → Val := fun c => ((μ.lookup c).getD .nil).eval (actuals φ n.fresh)
   have at_ψ {c : Nat} {s : Sv} (h : μ.lookup c = some s) : ψ c = s.eval (actuals φ n.fresh) := by
     simp only [ψ, h, Option.getD_some]
-  refine ⟨m, ψ, _, _, at_, rfl, rfl, ⟨fs, rfl, hh.trans h1.symm, rfl⟩, ⟨fs', rfl, hh'.trans h2.symm, rfl⟩,
+  refine ⟨m, ψ, _, _, at_, rfl, rfl, h1 ▸ now _, h2 ▸ now' _,
     fun x mx => ?_, fun x mx => ?_, fun x mx => ?_, fun x mx => ?_⟩
   · have := List.all_eq_true.mp hf x mx
     split at this
@@ -815,6 +821,15 @@ theorem known_sound : ∀ lib op, known decl lib = some op → model o decl lib 
 private abbrev leads (nodes : Array Node) (π : Nat → Nat) : Reserve :=
   ⟨fun c => (nodes[c]?.map (·.here.worth π)).getD 0, fun c => (nodes[c]?.map (·.exit.worth π)).getD 0⟩
 
+/-- A comparison of two amounts that the check decided, at the prices `π`. -/
+private theorem here_le (π : Nat → Nat) {nodes : Array Node} {a b : Nat} {n m : Node} (ha : nodes[a]? = some n)
+    (hb : nodes[b]? = some m) (le : n.here.le m.here = true) : (leads nodes π).here a ≤ (leads nodes π).here b := by
+  simp only [ha, hb]; exact Lead.le_sound π le
+
+private theorem exit_le (π : Nat → Nat) {nodes : Array Node} {a b : Nat} {n m : Node} (ha : nodes[a]? = some n)
+    (hb : nodes[b]? = some m) (le : n.exit.le m.exit = true) : (leads nodes π).exit a ≤ (leads nodes π).exit b := by
+  simp only [ha, hb]; exact Lead.le_sound π le
+
 /-- **An accepted graph is an improvement** in the sense of `Matched`, for every meaning of the
 declarations that the verifier does not interpret, for all prices of the builtins and for every list
 of proved equations. -/
@@ -856,8 +871,7 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
     have free {next : Nat} {m : Node} (hm : nodes[next]? = some m) (pay : m.here.le n.here = true)
         (ex : n.exit.le m.exit = true) : Along ((leads nodes π).Pays (t.price π) (t'.price π))
           (fun _ (x y : List Val) => x = y) .free c next :=
-      ⟨⟨by simp only [at_, hm]; exact Lead.le_sound π pay,
-        by simp only [at_, hm]; exact Lead.le_sound π ex⟩, fun _ _ => id⟩
+      ⟨⟨here_le π hm at_ pay, exit_le π at_ hm ex⟩, fun _ _ => id⟩
     split at ok
     · -- the same operation
       rename_i next _
@@ -867,8 +881,8 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
         · rename_i d cs hd hr
           simp only [decide_eq_true_eq] at ok
           obtain ⟨sameLib, hr', l1, l2, r1, r2, all⟩ := ok
-          obtain ⟨fs, rfl, hh, rfl⟩ := s
-          obtain ⟨fs', rfl, hh', rfl⟩ := s'
+          obtain ⟨_, rfl, now⟩ := s.top
+          obtain ⟨_, rfl, now'⟩ := s'.top
           obtain ⟨g, mem⟩ := reads_sound v hr
           obtain ⟨g', _⟩ := reads_sound v' hr'
           have means : model o decl lib' = model o decl lib := by
@@ -893,8 +907,7 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
               obtain ⟨m1, m2, w, nd, nd', ex, pay, fit⟩ := this
               refine ⟨brs[b].1, brs[b].2, brs'[b].1, brs'[b].2, next[b],
                 List.getElem?_eq_getElem lt, List.getElem?_eq_getElem (l1 ▸ lt), w,
-                ⟨⟨?_, ?_⟩, fun _ _ => id⟩, fun len => ?_⟩
-              · simp only [at_, hm]; exact Lead.le_sound π ex
+                ⟨⟨exit_le π at_ hm ex, ?_⟩, fun _ _ => id⟩, fun len => ?_⟩
               · simp only [at_, hm]
                 exact Decl.pays_sound hd hact pay (t.cost_worth π _) (t'.cost_worth π _)
               · have small : ∀ c ∈ cs, c < n.fresh := fun c m => by
@@ -904,8 +917,8 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
                 have formed := Decl.forms_sound (o := o) hd hact hn' small bn may
                 obtain ⟨k1, k2⟩ := keeps (outs := outs) below hold hn'
                 rw [← m1, ← m2]
-                refine fits_sound (φ := extend φ n.fresh outs) hm fit ⟨fs, rfl, hh, rfl⟩
-                  ⟨fs', rfl, hh', rfl⟩ (fun x mx => ?_) (fun x mx => ?_)
+                refine fits_sound (φ := extend φ n.fresh outs) hm fit (now _) (now' _)
+                  (fun x mx => ?_) (fun x mx => ?_)
                   (bind_sound v b1 (fun c lt => extend_old lt) res len nd)
                   (bind_sound v' b2 (fun c lt => extend_old lt) res (len.trans w) nd')
                 · exact (List.mem_append.mp mx).elim (new x) (k1 x)
@@ -936,11 +949,11 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
             cases same
             exact ⟨by rw [res'.2.2.1], fun l => ⟨resume, ⟨Int.le_refl _, Int.le_refl _⟩,
               fun _ _ => id, resumes_sound hm res below s s' hold hn' v v' l⟩⟩
-        · simp only [at_, ha]; exact Lead.le_sound π pay
+        · exact here_le π ha at_ pay
         · have := Lead.le_sound π pay'
           rw [Lead.worth_add, Lead.worth_sub] at this
           simp only [at_, ha, hm]; exact this
-        · simp only [at_, hm]; exact Lead.le_sound π res'.2.2.2.2.2.1
+        · exact exit_le π at_ hm res'.2.2.2.2.2.1
       · cases ok
     · -- another function with the same results
       rename_i item resume _
@@ -1021,7 +1034,7 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
             have := Lead.le_sound π pay
             rw [Lead.worth_add, Tariff.cost_worth] at this
             simp only [at_, hm, Option.map_some, Option.getD_some]; omega,
-            by simp only [at_, hm]; exact Lead.le_sound π ex⟩, fun _ _ => id⟩ ?_
+            exit_le π at_ hm ex⟩, fun _ _ => id⟩ ?_
         rw [← m1, ← m2]
         exact fits_sound hm fit s side hold hn' v vals
       · cases ok
@@ -1037,7 +1050,7 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
             have := Lead.le_sound π pay
             rw [Lead.worth_sub, Tariff.cost_worth] at this
             simp only [at_, hm, Option.map_some, Option.getD_some]; omega,
-            by simp only [at_, hm]; exact Lead.le_sound π ex⟩, fun _ _ => id⟩ ?_
+            exit_le π at_ hm ex⟩, fun _ _ => id⟩ ?_
         rw [← m1, ← m2]
         exact fits_sound hm fit side s' hold hn' vals v'
       · cases ok
@@ -1047,8 +1060,8 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
       · rename_i l l' m hl hl' hm
         simp only [decide_eq_true_eq] at ok
         obtain ⟨ne, ne', m1, m2, needs, pay, ex, land⟩ := ok
-        obtain ⟨_, rfl⟩ : ∃ t, es = e :: t := let ⟨_, _, _, h⟩ := s; ⟨_, h⟩
-        obtain ⟨_, rfl⟩ : ∃ t, es' = e' :: t := let ⟨_, _, _, h⟩ := s'; ⟨_, h⟩
+        obtain ⟨_, rfl, _⟩ := s.top
+        obtain ⟨_, rfl, _⟩ := s'.top
         have caps := caps_hold hold
         have old := Line.crosses (decode := decode) (known_sound (o := o)) caps hl ne
           (vars_rep hn' b1 v)

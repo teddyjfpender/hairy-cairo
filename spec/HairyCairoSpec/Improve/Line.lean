@@ -753,6 +753,12 @@ theorem Rep.set (h : Rep ρ env e) : ∀ (xs : List Nat) (as : List Sv),
       · rename_i c; cases g; simp [c]
       · rename_i c; simp only [c]; exact h y s g
 
+/-- The computed results of an operation have the values of the results. -/
+theorem Rep.results (h : Rep ρ env e) (args xs : List Nat) (outs : List Sv) :
+    Rep ρ ((env.drop args).setAll xs (outs.map Sv.compute))
+      ((e.drop args).setAll xs (outs.map (·.eval ρ))) := by
+  simpa only [Sv.map_compute] using (h.drop args).set xs (outs.map Sv.compute)
+
 end Rep
 
 variable {ops p} {M : Model Val} {decode : List Val → Ending}
@@ -822,6 +828,34 @@ theorem op_moves {pc lib site : Nat} {args : List Nat} {brs : List (Nat × List 
   · split <;> exact hr
   · obtain ⟨rfl, _, _, _, _, run, -, br, -, rfl⟩ := a.at_pure (sound := id) row get (hop.trans (congrArg some act))
     exact ⟨_, _, _, _, run, br, rfl, rfl⟩
+
+/-- The limbs of a product are a true claim, -/
+private theorem limbs_claim (z : Nat) :
+    z = z / wordBound * wordBound + z % wordBound ∧ z % wordBound < wordBound :=
+  ⟨(Nat.div_add_mod' _ _).symm, Nat.mod_lt _ (by decide)⟩
+
+/-- and the only one. -/
+private theorem claim_limbs {z hi lo : Nat} (c : z = hi * wordBound + lo ∧ lo < wordBound) :
+    hi = z / wordBound ∧ lo = z % wordBound := by
+  unfold wordBound at *; omega
+
+/-- An operation without a choice, as one statement of a line. -/
+private theorem pure_sound {ρ : Actuals} {pc lib site t b : Nat} {args xs : List Nat} {brs : List (Nat × List Nat)}
+    {e : Refine.Env Val} {vs outs : List Val} {op : Op} {env' : Vars} {k : List (Frame Val)} {w : Wallet}
+    (row : p.rows[pc]? = some (.op lib site args brs)) (hop : M lib = some op.act)
+    (act : op.act = .pure (fun vs b outs => op.run vs = some (b, outs)) op.run id) (get : e.get args = some vs)
+    (ran : op.run vs = some (b, outs)) (br : brs[b]? = some (t, xs)) (len : outs.length = xs.length)
+    (rep : Rep ρ env' ((e.drop args).setAll xs outs)) :
+    ((∀ e', Rep ρ env' e' → Span (values M decode m host price p) live E ⟨t, e', k, w⟩) →
+      Span (values M decode m host price p) live E ⟨pc, e, k, w⟩) ∧
+    (m.honest = true → ∃ n e', Rep ρ env' e' ∧
+      (values M decode m host price p).Steps n ⟨pc, e, k, w⟩ [] ⟨t, e', k, w⟩) := by
+  obtain ⟨go, only⟩ := op_moves (decode := decode) (m := m) (host := host) (price := price) (k := k) (w := w)
+    row hop act get
+  have one := go _ _ _ _ ran br len
+  refine ⟨fun next => .one one (fun e u a => ?_) (next _ rep), fun _ => ⟨1, _, rep, .one one⟩⟩
+  obtain ⟨_, _, _, _, r1, r2, h, h'⟩ := only _ _ a
+  cases ran.symm.trans r1; cases br.symm.trans r2; exact ⟨h, h'⟩
 
 /-- Drops and the check of a claim. Only a true claim passes, and then `right` gives the values. -/
 theorem settle_sound (known : ∀ lib op, ops lib = some op → M lib = some op.act) {ρ : Actuals}
@@ -1015,9 +1049,6 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
               (by simp_all : a ≠ g) (x := x) (y := y) (hi := hi) (lo := lo) (k := k) (w := w) hs
               (e := (e.drop args).setAll [a, q, r, g] [rc.eval ρ, vq, vr, .due x y hi lo])
               (find_setAll nodup (i := 0) rfl rfl) (find_setAll nodup (i := 3) rfl rfl)
-            have good : (Tm.eval ρ q0 * d0 = Tm.eval ρ q0 * d0 / wordBound * wordBound +
-                Tm.eval ρ q0 * d0 % wordBound ∧ Tm.eval ρ q0 * d0 % wordBound < wordBound) :=
-              ⟨(Nat.div_add_mod' _ _).symm, Nat.mod_lt _ (by decide)⟩
             refine claim_sound stay honest (fun hon => ⟨_, .op (b := 0) row (known _ _ hop) get' (.pure (by
               rw [ite_eq_left hon]; exact divided_run (rc.eval ρ) b0 b1 a0 a1 pos l0 l2 eq er)) rfl rfl⟩) fun es u st => ?_
             obtain ⟨rfl, _, _, _, _, acc, run, br, _, rfl⟩ := st.at_pure row get' (known _ _ hop)
@@ -1025,11 +1056,9 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
             cases br
             refine ⟨rfl, _, fun hon => ?_, ends fun c => ?_⟩
             · cases (divided_run (rc.eval ρ) b0 b1 a0 a1 pos l0 l2 eq er).symm.trans (run hon)
-              exact good
+              exact limbs_claim _
             · obtain ⟨rfl, rfl, rfl⟩ := sure c
-              have : hi = q0.eval ρ * d0 / wordBound ∧ lo = q0.eval ρ * d0 % wordBound := by
-                generalize q0.eval ρ * d0 = z at c ⊢; unfold wordBound at *; omega
-              rw [this.1, this.2]; exact base
+              rw [(claim_limbs c).1, (claim_limbs c).2]; exact base
           · rename_i bad
             rw [ite_eq_right bad] at limbs
             intro es u st
@@ -1065,17 +1094,12 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
             rw [find_setAll_not (by simp [ch, co, cg])]; exact rep.drop args c rc hrc
           have fg (x y z : Val) : ((e.drop args).setAll [hh, o, g] [x, y, z]).find? g = some z := by
             simp [Refine.Env.setAll, Refine.Env.find?_set]
-          have good : a.eval ρ * b.eval ρ = a.eval ρ * b.eval ρ / wordBound * wordBound +
-              a.eval ρ * b.eval ρ % wordBound ∧ a.eval ρ * b.eval ρ % wordBound < wordBound :=
-            ⟨(Nat.div_add_mod' _ _).symm, Nat.mod_lt _ (by decide)⟩
           have right {hi lo : Nat} (cl : a.eval ρ * b.eval ρ = hi * wordBound + lo ∧ lo < wordBound) :
               Rep ρ ((l.env.drop args).setAll [hh, o, g]
                 [(Sv.word (.div (.mul a b) .bound)).compute, (Sv.word (.mod (.mul a b) .bound)).compute,
                   .due a b])
                 ((e.drop args).setAll [hh, o, g] [.word hi, .word lo, .due (a.eval ρ) (b.eval ρ) hi lo]) := by
-            have : hi = a.eval ρ * b.eval ρ / wordBound ∧ lo = a.eval ρ * b.eval ρ % wordBound := by
-              generalize a.eval ρ * b.eval ρ = z at cl ⊢; unfold wordBound at *; omega
-            rw [this.1, this.2]; exact base
+            rw [(claim_limbs cl).1, (claim_limbs cl).2]; exact base
           have ends {hi lo : Nat} := settle_sound (m := m) (host := host) (price := price)
             (decode := decode) (live := live) (E := E) known (a := c) (g := g) (rc := rc) cg
             (x := a.eval ρ) (y := b.eval ρ) (hi := hi) (lo := lo) (k := k) (w := w) hs
@@ -1089,7 +1113,7 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
           have run := run hon
           simp only [Op.run, la, lb, and_self, ite_true] at run
           cases run
-          exact good
+          exact limbs_claim _
         · cases h
       · cases h
     · rename_i op vs _ _ hop get
@@ -1098,27 +1122,18 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
       split at h
       · rename_i width
         cases h
-        have needs : (∀ d ∈ ns ++ l.needs, d.met ρ = true) ↔ ∀ d ∈ ns, d.met ρ = true :=
-          ⟨fun f d md => f d (List.mem_append_left _ md),
-            fun f d md => (List.mem_append.mp md).elim (f d) (met d)⟩
         have ran := Op.line_run hc hl
-        obtain ⟨go, only⟩ := op_moves (decode := decode) (m := m) (host := host) (price := price) (k := k)
-          (w := w) row (known _ _ hop) (Op.line_act hl) (rep.get get)
         refine ⟨stay, ?_⟩
-        rw [ite_congr (propext needs) (fun _ => rfl) (fun _ => rfl)]
+        rw [ite_congr (propext (needs_new met)) (fun _ => rfl) (fun _ => rfl)]
         split
         · rename_i ok
           rw [ite_eq_left ok] at ran
-          have one := go _ _ _ _ ran rfl (by simpa using width)
-          have next' := (rep.drop args).set xs (outs.map Sv.compute)
-          rw [Sv.map_compute] at next'
-          refine ⟨fun next => .one one (fun e u a => ?_) (next _ next'), fun _ => ⟨1, _, next', .one one⟩⟩
-          obtain ⟨_, _, _, _, r1, r2, h, h'⟩ := only _ _ a
-          cases ran.symm.trans r1; cases r2; exact ⟨h, h'⟩
+          exact pure_sound row (known _ _ hop) (Op.line_act hl) (rep.get get) ran rfl (by simpa using width)
+            (rep.results args xs outs)
         · rename_i bad
           rw [ite_eq_right bad] at ran
           intro es u a
-          obtain ⟨_, _, _, _, r1, _⟩ := only _ _ a
+          obtain ⟨_, _, _, _, r1, _⟩ := (op_moves row (known _ _ hop) (Op.line_act hl) (rep.get get)).2 _ _ a
           cases ran.symm.trans r1
       · cases h
     · cases h
@@ -1132,16 +1147,10 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
       · rename_i width
         cases h
         obtain ⟨ran, act⟩ := Op.choice_run hc hl
-        obtain ⟨go, only⟩ := op_moves (decode := decode) (m := m) (host := host) (price := price) (k := k)
-          (w := w) row (known _ _ hop) act (rep.get get)
-        refine ⟨fun o fin => (by obtain ⟨_, _, no, _⟩ := fin; cases row.symm.trans no), ?_⟩
+        refine ⟨fun o ⟨_, _, no, _⟩ => (by cases row.symm.trans no), ?_⟩
         rw [ite_eq_left met]
-        have one := go _ _ _ _ ran br (by simpa using width)
-        have next' := (rep.drop args).set xs (outs.map Sv.compute)
-        rw [Sv.map_compute] at next'
-        refine ⟨fun next => .one one (fun e u a => ?_) (next _ next'), fun _ => ⟨1, _, next', .one one⟩⟩
-        obtain ⟨_, _, _, _, r1, r2, h, h'⟩ := only _ _ a
-        cases ran.symm.trans r1; cases br.symm.trans r2; exact ⟨h, h'⟩
+        exact pure_sound row (known _ _ hop) act (rep.get get) ran br (by simpa using width)
+          (rep.results args xs outs)
       · cases h
     · cases h
   · cases h
