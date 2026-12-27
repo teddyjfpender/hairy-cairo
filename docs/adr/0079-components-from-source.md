@@ -2,6 +2,10 @@
 
 Accepted for experimental use.
 
+**This is experimental.** The reader of the source is trusted text. Two reviews before the release found eleven sources that it accepted with the class of
+another contract. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
+someone who writes the source to deceive you**, because the same person can also choose the class.
+
 ## Context
 
 `hc-check contract-source` ([section 24.8](../spec/24-source-to-sierra.md#248-entry-points-of-contracts)) read one file. Real contracts
@@ -23,7 +27,7 @@ This is what its sources use and the reader did not know. The order is by what e
 | | `#[flat]` on the events of a component |
 | `approve` | Nothing more |
 | `transfer_from` | `Bounded::MAX` |
-| `decimals` | A constant that the contract chooses: `Immutable::DECIMALS` from `DefaultConfig` |
+| `decimals` | A constant that the contract chooses: `Immutable::DECIMALS` from `DefaultConfig`. **Open**, because its trait has no argument |
 | `name`, `symbol`, `constructor` | `ByteArray` in storage, calldata and results. Its code has loops, so it needs cut points or a rule of its own. **Open** |
 | `upgrade` | `ClassHash`, and `replace_class_syscall` with its result. **Open** |
 
@@ -35,8 +39,12 @@ This is what its sources use and the reader did not know. The order is by what e
 - **A component keeps surroundings of its own**: the names of its module, and its storage and events. A call puts the
   body of the function in its place as before, but reads it in the surroundings of its own module. So a name never gets the
   meaning that it has in the contract.
-- **An impl that a component asks for is the only one that the contract has in scope for this trait.** Cairo refuses
-  a choice between two. If the reader finds none or two, a use of it is refused.
+- **An impl that a component asks for has a meaning only if there is nothing to search.** Cairo looks for it at every call: in the module of the caller, in the one of the trait and in those of
+  the types among its arguments. The first version took the one that the contract has in scope, and a second review found two sources where Cairo takes another one. Now
+  all given files together must have exactly one impl of the trait, its only argument is the state, and every function on the way must ask for it too.
+  This costs six entry points of OpenZeppelin that the first version accepted.
+- **The same holds for a type.** A dispatcher is refused if the module of its interface has an impl that the reader does not know, also if nothing calls it: a `Hash` there changes the key of a map.
+- **An element of a tuple is read when the tuple is used**, as the evaluator of [chapter 20](../spec/20-cairo-source-semantics.md) says. The first version read it at once.
 - **A body that the parser cannot read stays in the tree as text.** The tree still has all tokens of the file. The braces in the text must
   fit, so it cannot hide the next declaration. Who uses the function is refused, with the reason.
 - **One rule for names.** Every text is read with the names of the module where it stands, and all readers get them from one place, `Scope`.
@@ -57,7 +65,8 @@ compared with the class. An honest class shows a wrong storage address, selector
 someone who supplies both the source and the class.** They can find a source that the reader misunderstands, and give the class of what it
 understood. So a mistake of the reader about the meaning of a source is a wrong acceptance, and the reader must refuse everything that it does not know for certain. The lists of
 attributes and declarations are closed, and so is the list of names with a meaning. `make test-contract-source` gives each of these names another meaning at
-each place, compiles the result with the official compiler, and requires that the reader does not take it for the plain contract.
+each place, compiles the result with the official compiler, and requires that the reader does not take it for the plain contract. It also makes random contracts and compares each with its own class. A
+source that the reader misunderstands is then normally refused, and [24.8.4](../spec/24-source-to-sierra.md#2484-measurements) says which mistakes this finds and which it cannot find.
 
 That a source is valid Cairo is assumed. The reader does not check types or traits like the compiler.
 

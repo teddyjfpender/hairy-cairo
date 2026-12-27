@@ -290,7 +290,8 @@ Four things stay with the reader of a claim.
   says that a run ends.
 
 **Entry points of contracts.** `hc-check contract-source` ([section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts))
-adds trusted text. No human has reviewed it yet, and no release count uses it.
+adds trusted text. No human has reviewed it yet, and no release count uses it. Two reviews by other agents found eleven sources that the reader accepted with
+the class of another contract. They are repaired, and there can be more: a mistake here is a wrong acceptance for someone who chooses the source and the class.
 
 | File | Definitions |
 | --- | --- |
