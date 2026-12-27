@@ -90,10 +90,10 @@ theorem Tail.instruction {ins : Instr} (run : Tail A mem base live s t)
 def push (r : ResOperand) : Instr := ⟨.assertEq ⟨.ap,0⟩ r,true⟩
 
 /-- Extract an actual one-cell push and the equation satisfied by its result. -/
-theorem Tail.pushed {r : ResOperand} (run : Tail A mem base live s t) (ne : s ≠ t)
-    (load : Loaded mem s.pc (push r).words) (ok : (push r).valid) :
-    ∃ u z, Tail A mem base live u t ∧ u.pc = s.pc + (push r).size ∧ u.ap = s.ap + 1 ∧
-      u.fp = s.fp ∧ CellRef.read mem u ⟨.ap,-1⟩ = some z ∧ r.eval mem s = some z := by
+theorem Tail.pushed {v : ResOperand} (run : Tail A mem base live s t) (ne : s ≠ t)
+    (load : Loaded mem s.pc (push v).words) (ok : (push v).valid) :
+    ∃ u z, Tail A mem base live u t ∧ u.pc = s.pc + (push v).size ∧ u.ap = s.ap + 1 ∧
+      u.fp = s.fp ∧ CellRef.read mem u ⟨.ap,-1⟩ = some z ∧ v.eval mem s = some z := by
   obtain ⟨u,rest,⟨z,read,eq⟩,pc,ap,fp⟩ := run.instruction ne load ok
   have shift : u.ap = s.ap + 1 := ap
   exact ⟨u,z,rest,pc,shift,fp,(read_moved shift fp (by decide)).trans read,eq⟩

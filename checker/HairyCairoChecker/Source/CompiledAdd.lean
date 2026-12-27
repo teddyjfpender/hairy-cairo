@@ -1,5 +1,5 @@
 import HairyCairoChecker.Source.Construct
-import HairyCairoChecker.Source.Prefix
+import HairyCairoChecker.Source.Frame
 
 /-! # A complete unmetered unsigned-add run
 
@@ -144,36 +144,22 @@ private theorem path {A : Annot} {n k : Nat} {wide carry : Bool} {x y z rc : Fel
       (entry wide) (returned wide carry) := by
   simp only [ready, Bool.and_eq_true, beq_iff_eq] at ok
   obtain ⟨⟨⟨len, -⟩, rets⟩, ranges⟩ := ok
-  have retPc : ∀ pc, pc ≤ size wide → (A.RetPc 1 pc ↔ pc = size wide ∨ pc = size wide - 6) := by
-    intro pc hp
-    have hit := List.all_eq_true.mp rets pc (List.mem_range.mpr (Nat.lt_succ_of_le hp))
-    rw [← Automatic.atReturn_iff]
-    simp [beq_iff_eq.mp hit]
-  have last : A.RetPc 1 (returned wide carry).pc := by
-    apply (retPc _ (by cases wide <;> cases carry <;> decide)).mpr
-    cases wide <;> cases carry <;> decide
-  refine ⟨RunS.mono ?_ run, last, rfl, ?_⟩
-  · intro u hu
-    obtain ⟨lo, hi, away, -⟩ := hu
-    exact ⟨.inl ⟨lo, by omega⟩, fun h =>
-      ((retPc _ (Nat.le_of_lt hi)).mp h.1).elim (Nat.ne_of_lt hi) away⟩
-  intro i u hr
-  have stop : ¬ A.Live (mem n wide carry x y z rc) false 1 (entry wide).fp (returned wide carry) :=
-    fun hl => hl.2 ⟨last, rfl⟩
-  have frame : u.fp = size wide + 6 ∧ u.ap ≤ size wide + 12 := by
-    rcases visited run stop hr with hu | rfl
-    · exact hu.2.2.2
-    · exact ⟨rfl, Nat.le_refl _⟩
-  have sizeBound : size wide + 12 < 2^64 := by cases wide <;> decide
-  refine ⟨Nat.lt_of_le_of_lt frame.2 sizeBound, ?_⟩
-  intro j c _ hj hc ref off hb p hp l hl v hv
+  have retPc : ∀ pc, pc ≤ size wide → (A.RetPc 1 pc ↔ pc = size wide ∨ pc = size wide - 6) :=
+    fun pc hp => (retPc_iff rets (by omega)).trans (by simp)
+  refine path_of run (fun u ⟨lo, hi, away, _, top⟩ => ⟨lo, by omega, top, fun h => ?_⟩)
+    ((retPc _ ?_).mpr ?_) rfl ?_ ?_
+  · exact ((retPc _ (Nat.le_of_lt hi)).mp h.1).elim (Nat.ne_of_lt hi) away
+  iterate 3 cases wide <;> cases carry <;> decide
+  intro u seen j c _ hj hc
   have g := List.all_eq_true.mp ranges j (List.mem_range.mpr hj)
   simp only [hc, Option.all_some, builtin, Bool.or_eq_true, decide_eq_true_eq] at g
   rcases g with ⟨base, uses⟩ | ⟨base, _⟩
-  · rw [base] at hb
+  · intro ref off hb p hp l hl v hv
+    rw [base] at hb
     cases hb
+    have fp : u.fp = size wide + 6 := seen.elim (·.2.2.2.1) (· ▸ rfl)
     have read : CellRef.read (mem n wide carry x y z rc) u ⟨.fp,-5⟩ = some 128 := by
-      simp only [CellRef.read, CellRef.addr, Registers.base, frame.1]
+      simp only [CellRef.read, CellRef.addr, Registers.base, fp]
       cases wide <;> rfl
     rw [read] at hp
     cases hp
@@ -183,42 +169,23 @@ private theorem path {A : Annot} {n k : Nat} {wide carry : Bool} {x y z rc : Fel
     change some rc = some v at hv
     cases hv
     exact bound
-  · rw [base] at hb
-    contradiction
-
--- Collect the facts that concern a single concrete frame before invoking
--- the generic typing and simulation theorems.
-private structure Frame (A : Annot) (m : Memory) (ws : List Int) (k : Nat)
-    (s t : Registers) (args vs : List Felt) : Prop where
-  path : Automatic.Path A m s.fp k s t
-  loaded : Loaded m 1 ws
-  params : (paramCells 3).eval m s = some args
-  result : (stackRef 3).eval m t = some vs
-  ret : Loaded m t.pc retInstr.words
-  savedFrame : m (t.fp - 2) = some (Felt.ofNat' t.ap)
-  savedPc : m (t.fp - 1) = some (Felt.ofNat' t.ap)
-  last : Step m t (Automatic.exit t)
+  · exact unranged base
 
 private theorem frame {A : Annot} {n k : Nat} {wide carry : Bool} {x y z rc : Felt}
     (ok : ready A wide) (bound : rc.val < 2^128)
     (run : RunS (mem n wide carry x y z rc) (live wide) k (entry wide) (returned wide carry)) :
     Frame A (mem n wide carry x y z rc) (words n wide) k (entry wide) (returned wide carry)
       [128, x, y] [129, z, if carry then 1 else 0] := by
-  refine ⟨path ok bound run, ?_, ?_, ?_, ?_, ?_, ?_, ret _ _ _ _ _ _ _⟩
-  · intro i hi
-    have h := size_eq n wide
+  refine ⟨path ok bound run, loaded_code fun i hi => ?_, ?_, ?_, loaded_ret ?_, ?_, ?_, ret ..⟩
+  · have h := size_eq n wide
     have bound : size wide < 128 := by cases wide <;> decide
-    simp only [mem, cell, ite_eq_left (show 1 + i < 129 by omega),
-      ite_eq_right (show ¬ 1 + i = 128 by omega), ite_eq_left (show 1 + i ≤ size wide by omega)]
-    rw [Nat.add_comm 1, List.getElem?_cons_succ, List.getElem?_eq_getElem hi]
-    rfl
-  · cases wide <;> rfl
-  · cases wide <;> cases carry <;> rfl
-  · intro i hi
-    change i < 1 at hi
-    have : i = 0 := by omega
-    subst i
+    simp only [mem, cell, show i < 129 by omega, show ¬ i = 128 by omega, show i ≤ size wide by omega,
+      ite_true, ite_false]
+  · change (paramCells 3).eval _ _ = _
+    cases wide <;> rfl
+  · change (stackRef 3).eval _ _ = _
     cases wide <;> cases carry <;> rfl
+  · cases wide <;> cases carry <;> rfl
   · cases wide <;> rfl
   · cases wide <;> rfl
 
@@ -229,9 +196,9 @@ private theorem image_eq {c : V1.Casm} {n : Nat} {wide : Bool} (x y : Felt)
     let rc := if carry || wide then z else shifted n z
     Automatic.memoryAt (image c n wide x y) = mem n wide carry x y z rc := by
   intro z carry rc
-  funext a
-  simp only [Automatic.memoryAt, image, eq, Array.getElem?_ofFn, mem]
-  by_cases h : a < 129 <;> simp only [h, ↓reduceDIte, ↓reduceIte] <;> rfl
+  unfold image mem
+  rw [eq]
+  exact memoryAt_ofFn _ (cell (words n wide) wide carry x y z rc)
 
 private theorem completeFrame {A : Annot} {c : V1.Casm} {n : Nat} {wide : Bool}
     (ok : ready A wide) (eq : c.bytecode.toList = words n wide)
@@ -280,28 +247,19 @@ variable {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {r : Report} {f : SFunc}
 
 private theorem evidence (ok : ValidLayout p c cert r f n wide)
     (x y : Felt) (hx : x.val < n) (hy : y.val < n) :
-    let m := Automatic.memoryAt (image c n wide x y)
-    let s := Automatic.start c 0 (inputs x y)
-    let t := final n wide x y
-    (f, some 0) ∈ p.funcs.zip cert.entries ∧
-      Automatic.Run p c cert {} r f (inputs x y) m 1 s t ∧
-      Frame (annotOf p c cert {} r.envs) m c.bytecode.toList (steps n x y) s t
+    (f, some 0) ∈ p.funcs.zip cert.entries ∧ 1 + c.bytecode.size < 2^64 ∧
+      Frame (annotOf p c cert {} r.envs) (Automatic.memoryAt (image c n wide x y)) c.bytecode.toList
+        (steps n x y) (Automatic.start c 0 (inputs x y)) (final n wide x y)
         (inputs x y).flatten (answer n x y).flatten := by
-  intro m s t
   simp only [ValidLayout, Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨⟨⟨⟨-, fits, limit⟩, eq⟩, he⟩, shape⟩ := ok
   obtain ⟨⟨e, h⟩, _, zero⟩ := (Option.any_eq_true _ _).mp he
   change (e == 0) = true at zero
   rw [beq_iff_eq] at zero
   subst e
-  have body := completeFrame shape eq fits limit x y hx hy
-  have bound : 1 + c.bytecode.size < 2^64 := by
-    rw [← Array.length_toList, eq, size_eq]
-    cases wide <;> decide
-  exact ⟨h, ⟨⟨0, h, rfl⟩, body.loaded, bound, fun _ => rfl, rfl, body.params,
-    body.path.ret, body.path.frame, false, steps n x y, body.path.steps,
-    fun i u hr => (body.path.safe i u hr).1,
-    fun i u j comp hr => (body.path.safe i u hr).2 j comp⟩, body⟩
+  refine ⟨h, ?_, completeFrame shape eq fits limit x y hx hy⟩
+  rw [← Array.length_toList, eq, size_eq]
+  cases wide <;> decide
 
 /-- Construct a complete execution for every bounded operand pair. The returned
 stack is read in the original frame. The count includes the final RET. -/
@@ -313,8 +271,8 @@ theorem execute (ok : ValidLayout p c cert r f n wide)
     Automatic.Run p c cert {} r f (inputs x y) m 1 s t ∧
       Casm.Run m (steps n x y + 1) s (Automatic.exit t) ∧
       (stackRef 3).eval m t = some (answer n x y).flatten := by
-  obtain ⟨_, machine, body⟩ := evidence ok x y hx hy
-  exact ⟨machine, Automatic.finish body.path.steps body.last, body.result⟩
+  obtain ⟨entry, bound, body⟩ := evidence ok x y hx hy
+  exact ⟨body.run entry bound, Automatic.finish body.path.steps body.last, body.result⟩
 
 /-- Package the same trace as an execution of a checked and evaluated function.
 In particular, this makes Automatic.Execution.progress available at every prefix. -/
@@ -325,9 +283,7 @@ theorem execution (ok : ValidLayout p c cert r f n wide)
       Automatic.Execution p c cert {} f (inputs x y) (image c n wide x y) (steps n x y)
         vs r 0 (final n wide x y) := by
   intro vs accepted evaluated
-  obtain ⟨he, machine, body⟩ := evidence ok x y hx hy
-  exact ⟨accepted, evaluated, he, machine, body.path.steps,
-    (Automatic.check_evaluated_sound accepted evaluated machine).1, body.ret,
-    body.savedFrame, body.savedPc, body.last⟩
+  obtain ⟨entry, bound, body⟩ := evidence ok x y hx hy
+  exact body.execution entry bound accepted evaluated
 
 end HairyCairoChecker.Source.CompiledAdd

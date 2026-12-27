@@ -1,3 +1,4 @@
+import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 
 /-! # A direct function call inside a realized parent trace
@@ -361,9 +362,7 @@ private theorem Replayed.effect
   have valid : (callInstr (displacement cert site child)).valid := by rfl
   obtain ⟨saveFp,savePc,_,ap,fp⟩ := call_step valid h.code h.call
   have run : Automatic.Run p c cert md r child args (Automatic.memoryAt img) 1 w.entry w.final :=
-    ⟨⟨_,h.listed,h.target⟩,h.loaded,size,fun _ => rfl,ap.trans fp.symm,h.params,
-      h.path.ret,h.path.frame,false,_,h.path.steps,
-      fun n u hr => (h.path.safe n u hr).1,fun n u i comp hr => (h.path.safe n u hr).2 i comp⟩
+    run_of h.path h.listed h.target (ap.trans fp.symm) h.loaded size (fun _ => rfl) h.params
   obtain ⟨pc,restore,keep⟩ := call_ret valid h.code h.call h.small.1 h.small.2 h.path.frame h.ret h.back
   obtain ⟨_,_,_,_,_,_,_,_,_,_,change,next,_⟩ := h.layout
   have out := (Automatic.check_evaluated_sound accepted h.result run).1

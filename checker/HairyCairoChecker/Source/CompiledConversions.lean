@@ -136,12 +136,9 @@ set_option maxRecDepth 4096 in
 theorem constructed (code : c.bytecode.toList = words) (x : Word) :
     RangeTrace.Trace body (args (.helper x)) (result (.helper x)) (image c (.helper x)) 29 final := by
   refine ⟨?_,by decide,?_,?_,available code x,?_,?_,?_,?_,?_,?_⟩
-  · intro i hi
-    change i < words.length at hi
-    change _ = some (Felt.ofInt (words[i]'hi))
-    rw [same code x,mem,ite_eq_left (show 1+i ≤ 109 by have : words.length = 109 := rfl;omega),
-      Nat.add_comm 1,List.getElem?_cons_succ,List.getElem?_eq_getElem hi]
-    rfl
+  · unfold image
+    rw [code]
+    exact loaded_image words _
   · rw [same code x]
     exact trace x
   · unfold image
@@ -154,9 +151,7 @@ theorem constructed (code : c.bytecode.toList = words) (x : Word) :
     rfl
   · rw [same code x,helper_result]
     rfl
-  · intro i hi
-    have zero : i = 0 := by change i < 1 at hi;omega
-    subst i
+  · refine loaded_ret ?_
     rw [same code x]
     rfl
   · rw [same code x]

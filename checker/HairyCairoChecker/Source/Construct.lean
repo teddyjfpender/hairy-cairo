@@ -94,7 +94,7 @@ macro "hc_core" : tactic =>
     | exact True.intro
     | exact And.intro rfl rfl
     | exact congrArg some (Fin.zero_add _)
-    | exact congrArg some (CairoPrime.sub_add _ _))
+    | exact congrArg some (Refine.CairoPrime.sub_add _ _))
 
 /-- One side-condition procedure for layout families: the definitional
 cases, then decidable and linear arithmetic over symbolic offsets. -/

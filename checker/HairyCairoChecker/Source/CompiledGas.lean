@@ -1,5 +1,5 @@
 import HairyCairoChecker.Source.Construct
-import HairyCairoChecker.Source.Prefix
+import HairyCairoChecker.Source.Frame
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.Contract
 
@@ -113,25 +113,18 @@ private theorem path {A : Annot} (ok : ready A) (g : Input) :
     V1.Automatic.Path A (mem g) first.fp 3 first final := by
   simp only [ready, Bool.and_eq_true, beq_iff_eq] at ok
   obtain ⟨⟨⟨-, len⟩, rets⟩, ranges⟩ := ok
-  have retPc : ∀ pc, pc ≤ 5 → (A.RetPc 1 pc ↔ pc = 5) := by
-    intro pc hp
-    have hit := List.all_eq_true.mp rets pc (List.mem_range.mpr (Nat.lt_succ_of_le hp))
-    rw [← V1.Automatic.atReturn_iff]
-    simp [beq_iff_eq.mp hit]
-  have last : A.RetPc 1 final.pc := (retPc _ (by decide)).mpr rfl
-  refine ⟨RunS.mono ?_ (trace g), last, rfl, ?_⟩
-  · intro u hu
-    exact ⟨.inl ⟨hu.1, by have := hu.2.1; omega⟩, fun h =>
-      Nat.ne_of_lt hu.2.1 ((retPc _ (Nat.le_of_lt hu.2.1)).mp h.1)⟩
-  intro i u hr
-  have stop : ¬ A.Live (mem g) false 1 first.fp final := fun h => h.2 ⟨last,rfl⟩
-  have upper : u.ap ≤ final.ap := (visited (trace g) stop hr).elim (·.2.2) (· ▸ Nat.le_refl _)
-  refine ⟨Nat.lt_of_le_of_lt upper (by decide),?_⟩
-  intro j c _ hj hc ref off hb
-  have noRC := List.all_eq_true.mp ranges j (List.mem_range.mpr hj)
-  simp only [hc, Option.all_some, decide_eq_true_eq] at noRC
-  rw [noRC.1] at hb
-  contradiction
+  have retPc : ∀ pc, pc ≤ 5 → (A.RetPc 1 pc ↔ pc = 5) := fun pc hp =>
+    (retPc_iff rets (by omega)).trans beq_iff_eq
+  refine path_of (trace g) (fun u ⟨lo, hi, top⟩ => ⟨lo, by omega, top, fun h => ?_⟩)
+    ((retPc _ (by decide)).mpr rfl) rfl (by decide) fun _ _ _ _ _ => all_unranged ranges
+  exact Nat.ne_of_lt hi ((retPc _ (Nat.le_of_lt hi)).mp h.1)
+
+private theorem body {A : Annot} (ok : ready A) (g : Input) :
+    Frame A (mem g) words 3 first final (args g).flatten (answer g).flatten := by
+  refine ⟨path ok g, loaded_code fun i hi => ?_, rfl, rfl, loaded_ret rfl, rfl, rfl, ret g⟩
+  have hi : i ≤ 5 := hi
+  have low : i < final.ap := Nat.lt_of_le_of_lt hi (by decide)
+  simp only [mem, cell, hi, low, ite_true]
 
 /-- Exact entry, code, call frame, and return shape. -/
 structure Layout (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) (r : Report) where
@@ -198,43 +191,13 @@ theorem Layout.execution (l : Layout p c t md r) (ok : V1.Automatic.check p c t 
     rw [len]
     rfl
   have same : V1.Automatic.memoryAt (image c g) = mem g := by
-    funext i
-    simp only [V1.Automatic.memoryAt, image, l.code.1, Array.getElem?_ofFn, mem]
-    by_cases h : i < final.ap <;> simp only [h, ↓reduceDIte, ↓reduceIte] <;> rfl
-  have loaded : Loaded (mem g) 1 c.bytecode.toList := by
-    rw [l.code.1]
-    intro i hi
-    have count : words.length = 5 := rfl
-    simp only [mem,cell,ite_eq_left (show 1 + i < final.ap by unfold final; simp; omega),
-      ite_eq_left (show 1 + i ≤ 5 by omega)]
-    rw [Nat.add_comm 1,List.getElem?_cons_succ,List.getElem?_eq_getElem hi]
-    rfl
-  have f := path l.annotations g
-  have machine : V1.Automatic.Run p c t md r l.main (args g) (mem g) 1 first final :=
-    ⟨⟨0,entry,rfl⟩,loaded,by rw [len]; decide,fun _ => rfl,rfl,rfl,f.ret,f.frame,false,3,f.steps,
-      fun i u hr => (f.safe i u hr).1,fun i u j comp hr => (f.safe i u hr).2 j comp⟩
-  have result : (stackRef 3).eval (mem g) final = some (answer g).flatten := rfl
-  have admitted := (l.admissible _).mpr ⟨g,rfl⟩
-  have value := (V1.Automatic.evaluate_iff_stack (vs := answer g) ok admitted machine l.shape).mpr result
-  have atRet : Loaded (mem g) final.pc retInstr.words := by
-    intro i hi
-    have hi' : i < 1 := hi
-    have : i = 0 := by omega
-    subst i
-    rfl
-  refine ⟨ok,value,entry,?_,?_,?_,?_,?_,?_,?_⟩
-  · rw [same,start]
-    exact machine
-  · rw [same,start]
-    exact f.steps
-  · rw [same]
-    exact result
-  · rw [same]
-    exact atRet
-  · rw [same]; rfl
-  · rw [same]; rfl
-  · rw [same]
-    exact ret g
+    unfold image mem
+    rw [l.code.1, memoryAt_ofFn _ (cell words g)]
+  have frame := body l.annotations g
+  rw [← same, ← start, ← l.code.1] at frame
+  have bound : 1 + c.bytecode.size < 2^64 := by rw [len]; decide
+  exact frame.execution entry bound ok
+    (frame.evaluated entry bound ok ((l.admissible _).mpr ⟨g,rfl⟩) l.shape)
 
 /-- A concrete four-step VM run including RET, and an independent
 integer-law interpretation of its complete return stack. -/

@@ -144,14 +144,6 @@ def preserveStack (x y : Felt) : List Felt := [x,y,17,17,x*y,retained x y]
 /-- Parameter, saved links and the seven expression temporaries. -/
 def constStack (x : Felt) : List Felt := [x,60,60] ++ values x
 
-private theorem one {m : Memory} {pc : Nat} (ok : m pc = some (Felt.ofInt 2345108766317314046)) :
-    Loaded m pc retInstr.words := by
-  intro i hi
-  change i < 1 at hi
-  have : i = 0 := by omega
-  subst i
-  exact ok
-
 local instance (b : Leaf.Body) (n : Nat) (s : Registers) : Decidable (b.live n s) := by
   unfold Leaf.Body.live
   infer_instance
@@ -159,7 +151,7 @@ local instance (b : Leaf.Body) (n : Nat) (s : Registers) : Decidable (b.live n s
 /-- The retained product remains intact across the revocation. -/
 theorem preserve_trace (x y : Felt) :
     Leaf.Trace keep [[x],[y]] [[retained x y]] (preserveStack x y) 2 ⟨3,17,15⟩ := by
-  refine ⟨?_,⟨rfl,rfl,by decide⟩,rfl,rfl,one rfl,rfl,rfl,?_⟩
+  refine ⟨?_,⟨rfl,rfl,by decide⟩,rfl,rfl,loaded_ret rfl,rfl,rfl,?_⟩
   · derive_casm keepCode using rfl
   · derive_ret keepCode
 
@@ -168,7 +160,7 @@ set_option maxRecDepth 8192 in
 for every input, including the input whose numerator is zero. -/
 theorem constants_trace (x : Felt) :
     Leaf.Trace constants [[x]] [[expression x]] (constStack x) 7 ⟨37,60,53⟩ := by
-  refine ⟨?_,⟨rfl,rfl,by decide⟩,rfl,rfl,one rfl,rfl,rfl,?_⟩
+  refine ⟨?_,⟨rfl,rfl,by decide⟩,rfl,rfl,loaded_ret rfl,rfl,rfl,?_⟩
   · derive_assertions constCode
     · rfl
     · exact congrArg some (CairoPrime.sub_add (x + 7) (Felt.ofInt (-3)))

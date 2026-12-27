@@ -144,7 +144,7 @@ theorem runs {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report
   change RefExpr.eval mem s [.deref ⟨.fp,-3⟩] = some [rc] at input
   simp [RefExpr.eval, CellExpr.eval, List.mapM_cons, Option.bind_eq_some_iff] at input
   obtain ⟨w, z, rest, pc, ap, fp, pointer, same⟩ :=
-    path.pushed (r := .deref ⟨.fp,-3⟩) (program.distinct start (by decide) (by decide))
+    path.pushed (v := .deref ⟨.fp,-3⟩) (program.distinct start (by decide) (by decide))
       (by rw [start]; exact Loaded.slice program.loaded (by unfold Slice; decide +kernel)) (by decide)
   obtain rfl : z = rc := Option.some.inj (same.symm.trans input)
   have here : w.pc = base + 38 := by rw [pc, start]; rfl

@@ -1,7 +1,7 @@
 import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.SierraCasm.OutcomeRun
-import HairyCairoChecker.Source.Prefix
+import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 
 /-! # The terminal, single-field panic helper
@@ -370,11 +370,8 @@ def image (c : V1.Casm) (x ptr : Felt) : Array Felt :=
   (0 :: c.bytecode.toList.map Felt.ofInt ++ frame x ptr (sentinel c)).toArray
 
 private theorem loaded (c : V1.Casm) (x ptr : Felt) :
-    Loaded (Automatic.memoryAt (image c x ptr)) 1 c.bytecode.toList := by
-  intro k hk
-  rw [Nat.one_add]
-  simp [Automatic.memoryAt,image,List.getElem?_append_left (show k <
-    (c.bytecode.toList.map Felt.ofInt).length by simpa using hk),List.getElem?_eq_getElem hk]
+    Loaded (Automatic.memoryAt (image c x ptr)) 1 c.bytecode.toList :=
+  loaded_image c.bytecode.toList (frame x ptr (sentinel c))
 
 private theorem atFrame (c : V1.Casm) (x ptr : Felt) (j : Nat) :
     Automatic.memoryAt (image c x ptr) (c.bytecode.size+1+j) =
@@ -441,27 +438,16 @@ private theorem livePath {A : Annot} {pc fp : Nat} (layout : ready A pc)
   have h := layout
   simp only [ready,Bool.and_eq_true,beq_iff_eq] at h
   obtain ⟨⟨size,_⟩,rows⟩ := h
-  refine ⟨RunS.mono ?_ path,ret,rfl,?_⟩
-  · rintro u ⟨lo,hi,_⟩
-    refine ⟨.inl ⟨by omega,by omega⟩,?_⟩
-    rintro ⟨stop,_⟩
-    rw [show u.pc = 1+pc+(u.pc-(1+pc)) by omega] at stop
+  refine path_of path (fun u ⟨lo,hi,top⟩ => ⟨by omega,by omega,top,fun ⟨stop,_⟩ => ?_⟩)
+    ret rfl small ?_
+  · rw [show u.pc = 1+pc+(u.pc-(1+pc)) by omega] at stop
     have := (returns layout (by omega)).mp stop
     omega
-  intro n u run
-  have stop : ¬A.Live m false 1 fp (last (1+pc) fp) := fun h => h.2 ⟨ret,rfl⟩
-  obtain ⟨lo,upper⟩ : 1+pc ≤ u.pc ∧ u.ap ≤ fp+3 := by
-    rcases visited path stop run with inside | rfl
-    · exact ⟨inside.1,inside.2.2⟩
-    · simp [last]
-  refine ⟨Nat.lt_of_le_of_lt upper small,?_⟩
-  intro i c eq hi hc ref k hb
+  intro u seen i c eq hi hc
+  have lo : 1+pc ≤ u.pc := seen.elim (·.1) (· ▸ Nat.le_add_right ..)
   have row := List.all_eq_true.mp rows i (List.mem_range.mpr hi)
   simp only [hc,Option.all_some,Bool.or_eq_true,decide_eq_true_eq] at row
-  rcases row with earlier | ⟨base,_⟩
-  · omega
-  · rw [base] at hb
-    contradiction
+  exact row.elim (fun earlier => by omega) (unranged ·.1)
 
 /-- Every candidate pointer to an actual copy of the argument in this
 image works, including an alias. This theorem contains no ownership claim. -/
@@ -491,9 +477,7 @@ theorem possible (h : Verified p c cert md f)
       show addr (n+4) (-3) = some (n+1) from back (n+1) 3,
       show mem (n+1) = some x from atFrame c x ptr 0]
   have machine : Automatic.Run p c cert md h.report f [[x]] mem 1 entry final :=
-    ⟨⟨_,h.entry,rfl⟩,loaded c x ptr,by unfold n at size; omega,fun _ => rfl,rfl,params,
-      path.ret,path.frame,false,4,path.steps,fun i u hr => (path.safe i u hr).1,
-      fun i u j comp hr => (path.safe i u hr).2 j comp⟩
+    run_of path h.entry rfl rfl (loaded c x ptr) (by unfold n at size; omega) (fun _ => rfl) params
   obtain ⟨ptr',out,ret,_⟩ := all_returns h machine
   have eq : some ptr = some ptr' := (show mem entry.fp = some ptr from atFrame c x ptr 3).symm.trans
     out.choice

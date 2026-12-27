@@ -117,12 +117,9 @@ private theorem trace (code : c.bytecode.toList = words) (k : Kind) (x : Raw) :
       (steps i) (final k (accepted x)) := by
   have size : (image c (.cast k x)).size = 121 := by unfold image; rw [code];rfl
   refine ⟨?_,by cases k <;> cases accepted x <;> decide,?_,?_,available code k x _,?_,?_,?_,?_,?_,?_⟩
-  · intro i hi
-    change i < words.length at hi
-    change _ = some (Felt.ofInt (words[i]'hi))
-    rw [same code k x,mem,ite_eq_left (show 1+i ≤ 105 by have : words.length = 105 := rfl;omega),
-      Nat.add_comm 1,List.getElem?_cons_succ,List.getElem?_eq_getElem hi]
-    rfl
+  · unfold image
+    rw [code]
+    exact loaded_image words _
   · rw [same code k x]
     exact path k x
   · rw [size]
@@ -131,9 +128,7 @@ private theorem trace (code : c.bytecode.toList = words) (k : Kind) (x : Raw) :
     rfl
   · rw [same code k x]
     rfl
-  · intro i hi
-    have zero : i = 0 := by change i < 1 at hi;omega
-    subst i
+  · refine loaded_ret ?_
     rw [same code k x]
     cases k <;> cases accepted x <;> rfl
   · rw [same code k x]
