@@ -186,10 +186,12 @@ test-contract-class: hs rs lean runners check-corelib
 	$(PYTHON) tools/check_contract_class.py --hs $(HC_HS)
 
 ## test-contract-source: compare contracts, as written in Cairo, with their compiled classes, and refuse changed ones
-## (docs/spec/24-source-to-sierra.md, 24.8). Add CONTRACT_SOURCE_ARGS=--update after a review.
+## (docs/spec/24-source-to-sierra.md, 24.8). Add CONTRACT_SOURCE_ARGS=--update after a review. For a longer random search, run
+## tools/check_contract_random.py with other values of --seed and --contracts.
 test-contract-source: hs rs lean runners check-corelib
 	$(PYTHON) tools/check_contract_source.py --hs $(HC_HS) $(CONTRACT_SOURCE_ARGS)
 	$(PYTHON) tools/check_contract_names.py --hs $(HC_HS) $(CONTRACT_SOURCE_ARGS)
+	$(PYTHON) tools/check_contract_random.py --hs $(HC_HS) --contracts 24
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
 test-hs: hs rs lean check-corelib

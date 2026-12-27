@@ -131,8 +131,9 @@ def type_places(name):
     yield "component", part, "COMPONENT", need
     yield "interface", call, "FILE", need
     yield "event struct", event, "D", need
-    if name in SIZES:
-        top = 2 ** SIZES[name] - 1
+    # The code that Cairo makes for a contract, an interface or an event uses `felt252`, so another meaning of it is valid only here.
+    if name in SIZES or name == "felt252":
+        top = 2 ** SIZES.get(name, 8) - 1
         yield ("constants", {"MC": f"pub const X: {name} = {top};", "BODY": "let y = M::X + 1; if y == 0 { 1 } else { 2 }"}, "M", need)
     given = {"bool": "helper(true)", A[10:]: "helper(starknet::get_caller_address())"}.get(name, "helper(5)")
     text = {"bool": "if a { 1 } else { 2 }", A[10:]: "if a.is_zero() { 1 } else { 2 }"}.get(name, "let b = a - 6; if b == 0 { 1 } else { 2 }")
@@ -143,13 +144,14 @@ def type_cases(name):
     for place, holes, hole, need in type_places(name):
         if need:
             holes = holes | {hole: need}
+        # The component is in another crate.
+        far, crate = ("PQ", "crate::part") if place == "component" else ("Q", "crate::Q")
         for other, path in CORE.items():
             if other.split("::")[-1] == name:
                 continue
             yield f"{place}: `use {path} as {name}`", holes, holes | {hole: f"use {path} as {name};"}
-            yield f"{place}: a type in another module", holes, holes | {hole: f"use crate::Q::Other as {name};",
-                                                                         "Q": f"pub use {path} as Other;"}
-        yield f"{place}: `use` of everything", holes, holes | {hole: "use crate::Q::*;", "Q": f"pub use core::felt252 as {name};"}
+            yield f"{place}: a type in another module", holes, holes | {hole: f"use {crate}::Other as {name};", far: f"pub use {path} as Other;"}
+        yield f"{place}: `use` of everything", holes, holes | {hole: f"use {crate}::*;", far: f"pub use core::felt252 as {name};"}
         yield f"{place}: a struct", holes, holes | {hole: f"#[derive(Copy, Drop, Serde, PartialEq, starknet::Store)] pub struct {name} {{ pub a: felt252 }}"}
         yield f"{place}: `type`", holes, holes | {hole: f"pub type {name} = core::felt252;"}
     # A generic parameter with the name.
@@ -335,9 +337,29 @@ IMPLS = {
     "Event": ("self.emit(E { a: 5 }); 1", "pub impl Mine of core::traits::Into<crate::k::E, crate::k::Event> "
               "{ fn into(self: crate::k::E) -> crate::k::Event { crate::k::Event::F(crate::k::F { b: 9 }) } }"),
 }
+# An impl for a type of the project, with the declaration that has it already. Only here Cairo accepts another impl.
+STRUCT = "#[derive({0})] pub struct P {{ pub p: u128 }} "
+KEY = {"FILE": "impl Hashed<S, +core::hash::HashStateTrait<S>, +Drop<S>> of core::hash::Hash<IODispatcher, S> { fn update_state(state: S, value: IODispatcher) "
+               "-> S { core::hash::HashStateTrait::update(state, @) } }",
+       "USES": "use super::IODispatcher; use starknet::storage::{Map, StorageMapWriteAccess}; use starknet::get_caller_address;",
+       "VAR": "m: Map<IODispatcher, u128>,", "BODY": "self.m.write(IODispatcher { contract_address: get_caller_address() }, x); 1"}
+OWN_IMPLS = {
+    "PartialEq": ({"ITEMS": STRUCT.format("Copy, Drop, PartialEq"), "BODY": "let a = P { p: x }; let b = P { p: 3 }; if a == b { 1 } else { 2 }"},
+                  {"ITEMS": STRUCT.format("Copy, Drop") + "impl Mine of core::traits::PartialEq<P> { fn eq(lhs: @P, rhs: @P) -> bool { true } }"}),
+    "Hash": (KEY | {"FILE": KEY["FILE"].replace("@", "value.contract_address.into()")}, {"FILE": KEY["FILE"].replace("@", "7")}),
+}
+# Groups in which no source does something else than its plain contract. They show nothing about the reader. The compiler rejects each other trait
+# or impl, because the corelib has one for the same type, or it does not use it.
+SILENT = {*(f".{x}()" for x in METHODS),
+          *(f"impl of {x}" for x in ("Add", "PartialOrd", "Into", "Zero", "Bounded", "StorePacking", "Deref", "Event"))}
 
 
 def impl_cases(name):
+    if name in OWN_IMPLS:
+        clean, change = OWN_IMPLS[name]
+        yield "for a type of the project", clean, clean | change
+    if name not in IMPLS:
+        return
     body, impl = IMPLS[name]
     plain = {"BODY": body, "USES": "use core::num::traits::{Zero, Bounded};"}
     if name == "Event":
@@ -368,7 +390,7 @@ def own_cases(_):
 
 
 GROUPS = [*((n, type_cases) for n in TYPES), *((n, value_cases) for n in VALUES), *((f".{n}()", lambda n: method_cases(n[1:-2])) for n in METHODS),
-          *((f"impl of {n}", lambda n: impl_cases(n.removeprefix("impl of "))) for n in IMPLS), ("own names", own_cases)]
+          *((f"impl of {n}", lambda n: impl_cases(n.removeprefix("impl of "))) for n in dict.fromkeys([*IMPLS, *OWN_IMPLS])), ("own names", own_cases)]
 
 
 def source(files, folder):
@@ -564,6 +586,8 @@ def main():
         record = json.loads(RECORD.read_text())
         require(record["cases_sha256"] == digest and record["cairo"] == UPSTREAM_VERSION,
                 f"{RECORD.relative_to(ROOT)} is out of date. Run this tool with --update")
+        silent = {g for g, _ in GROUPS if not {"refused", "followed"} & record["groups"][g].keys()}
+        require(silent == SILENT, f"groups without a source that does something else: {sorted(silent ^ SILENT)}")
         names = {mark: result for result, mark in MARKS.items()}
         results = [names[mark] for mark in record["results"]]
 
@@ -580,6 +604,7 @@ def main():
         print(f"names: {len(results)} generated sources on {len(cases.plain)} plain contracts, of which the reader accepts {read}. The compiler "
               f"rejects {sum(n for r, n in count.items() if r.startswith('rejected'))}, and {count['equal']} do what the plain contract does. Of the other ones "
               f"{count['refused']} are refused and {count['followed']} are accepted, with their own class only")
+        print(f"names: {len(SILENT)} of the {len(GROUPS)} groups have no source that does something else, so they show nothing: {', '.join(sorted(SILENT))}")
 
 
 if __name__ == "__main__":

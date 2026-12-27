@@ -196,7 +196,7 @@
    },
    "entry_points": 16,
    "refused": {
-    "mint": "source: macro `get_dep_component!` in the body of `mint` is outside the fragment"
+    "mint": "source: an impl with a condition that is not in the project is outside the fragment"
    },
    "source_sha256": {
     "cairo_level_tests": "f60f4aa5ce729c4e16ab8eae6ed34e035e56008216cfc018899e10aaa55a1ea0",
@@ -275,8 +275,8 @@
    },
    "entry_points": 17,
    "refused": {
-    "mint": "source: macro `get_dep_component!` in the body of `mint` is outside the fragment",
-    "upgrade": "source: `replace_class_syscall`, whose declaration the reader does not know is outside the fragment"
+    "mint": "source: an impl with a condition that is not in the project is outside the fragment",
+    "upgrade": "source: an impl with a condition that is not in the project is outside the fragment"
    },
    "source_sha256": {
     "cairo_level_tests": "f60f4aa5ce729c4e16ab8eae6ed34e035e56008216cfc018899e10aaa55a1ea0",
@@ -460,7 +460,7 @@
    },
    "entry_points": 5,
    "refused": {
-    "upgrade": "source: `replace_class_syscall`, whose declaration the reader does not know is outside the fragment"
+    "upgrade": "source: an impl with a condition that is not in the project is outside the fragment"
    },
    "source_sha256": {
     "cairo_level_tests": "f60f4aa5ce729c4e16ab8eae6ed34e035e56008216cfc018899e10aaa55a1ea0",
@@ -655,14 +655,12 @@
     "total": {
      "kind": "external",
      "price": 17850
-    },
-    "unit": {
-     "kind": "external",
-     "price": 0
     }
    },
    "entry_points": 6,
-   "refused": {},
+   "refused": {
+    "unit": "source: name `Chosen::UNIT` is outside the fragment"
+   },
    "source_sha256": {
     "parts": "45109008bcb75304ecdeda78c0a979a7b0a393dbd1839793e8d0361a2f4ced30",
     "parts::gate": "b371b1ea3ac8f71db919400ba07b2917f4cdd3217400e1c7f6ecd0c0067eb508",
@@ -733,22 +731,6 @@
      "kind": "external",
      "price": 25620
     },
-    "decimals": {
-     "kind": "external",
-     "price": 0
-    },
-    "owner": {
-     "kind": "external",
-     "price": 4280
-    },
-    "renounceOwnership": {
-     "kind": "external",
-     "price": 65500
-    },
-    "renounce_ownership": {
-     "kind": "external",
-     "price": 65500
-    },
     "totalSupply": {
      "kind": "external",
      "price": 17850
@@ -765,24 +747,22 @@
      "kind": "external",
      "price": 239880
     },
-    "transferOwnership": {
-     "kind": "external",
-     "price": 66510
-    },
     "transfer_from": {
      "kind": "external",
      "price": 239880
-    },
-    "transfer_ownership": {
-     "kind": "external",
-     "price": 66510
     }
    },
    "entry_points": 19,
    "refused": {
     "constructor": "source: type `ByteArray` is outside the fragment",
+    "decimals": "source: name `Immutable::DECIMALS` is outside the fragment",
     "name": "source: type `ByteArray` is outside the fragment",
+    "owner": "source: an impl with a condition that is not in the project is outside the fragment",
+    "renounceOwnership": "source: an impl with a condition that is not in the project is outside the fragment",
+    "renounce_ownership": "source: an impl with a condition that is not in the project is outside the fragment",
     "symbol": "source: type `ByteArray` is outside the fragment",
+    "transferOwnership": "source: an impl with a condition that is not in the project is outside the fragment",
+    "transfer_ownership": "source: an impl with a condition that is not in the project is outside the fragment",
     "upgrade": "source: `ClassHash`, whose declaration the reader does not know is outside the fragment"
    },
    "source_sha256": {

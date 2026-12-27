@@ -98,7 +98,8 @@ private def step (P : Cairo.Program) (entries : List Elab.Entry) (cells : List (
   let some e := entries.find? (·.name == name) | throw s!"{name}: no such entry point"
   let calls ← key (list seen) j "calls"
   let .ok a := e.act
-    | -- The reader does not know this entry point. Its writes are taken from the run, and nothing is compared.
+    | -- The reader does not know this entry point. Its writes are taken from the run, unless it panicked, and nothing is compared.
+      if (← key (·.getStr?) j "ending") != "returned" then return (cells, false)
       return ((calls.filterMap fun | ("StorageWrite", [d, a, [v]], .done _) => some (d ++ a, v) | _ => none).reverse ++ cells, false)
   let data ← key (list felt) j "data"
   let recorded ← match ← key (·.getStr?) j "ending" with
