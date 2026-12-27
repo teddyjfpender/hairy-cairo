@@ -36,6 +36,7 @@ theorem proof : Goal := by
   rw [Int.fdiv_eq_ediv_of_nonneg _ (Int.natCast_nonneg n),
     Int.fmod_eq_emod_of_nonneg _ (Int.natCast_nonneg n), ← Int.natCast_ediv, ← Int.natCast_emod,
     quotient, rest]
-  constructor
+  have fits : (v.tmp 3).val ≤ (v.tmp 3).val * n := Nat.le_mul_of_pos_right _ (by omega)
+  refine ⟨⟨?_, ?_⟩, by omega, by omega⟩
   · exact Fin.ext (by rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]; omega)
   · exact Fin.ext (by rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]; omega)

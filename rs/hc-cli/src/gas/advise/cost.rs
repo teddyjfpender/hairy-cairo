@@ -35,13 +35,31 @@ pub(super) enum Rule {
     NotRun { block: Range, whole: bool },
     /// A type takes fewer storage slots. The range holds the code that reads and writes it.
     Slots { code: Range, before: i64, after: i64 },
-    /// Half of the storage gas of these reads and writes, without the places inside of them.
-    SecondSlot(Vec<Range>),
+    /// These reads and writes, without the places inside of them, take fewer slots than `all`.
+    Part { places: Vec<Share>, all: i64 },
     /// A fixed amount for each time that the code runs.
     Each(Range, i64),
 }
 
+/// A read or a write of all slots of a value, of which some are not needed.
+#[derive(Clone, Debug)]
+pub(super) struct Share {
+    pub(super) place: Range,
+    pub(super) less: i64,
+    /// Slots that are read only if the call comes to another place.
+    pub(super) later: Vec<(Range, i64)>,
+}
+
 impl Rule {
+    /// All hashes that this saves are in reads and writes that the other one replaces.
+    pub(super) fn covered(&self, other: &Self) -> bool {
+        let (Self::Hashes { inside, .. }, Self::Part { places, .. }) = (self, other) else {
+            return false;
+        };
+        let around = |at: &Range, one: &Share| one.place.0 <= at.0 && at.1 <= one.place.1;
+        inside.iter().all(|at| places.iter().any(|one| around(at, one)))
+    }
+
     /// Storage slots that a new value needs less.
     pub(super) fn slots(&self) -> i64 {
         if let Self::Slots { before, after, .. } = self { before - after } else { 0 }
@@ -199,7 +217,8 @@ impl<'a> Costs<'a> {
     /// A measured call ran this code or paid for it.
     pub(super) fn reaches(&self, file: usize, rule: &Rule) -> bool {
         let ranges = match rule {
-            Rule::All(ranges) | Rule::Once(ranges) | Rule::SecondSlot(ranges) => ranges.as_slice(),
+            Rule::All(ranges) | Rule::Once(ranges) => ranges.as_slice(),
+            Rule::Part { places, .. } => &places.iter().map(|one| one.place).collect::<Vec<_>>(),
             Rule::Hashes { inside, exact } => &[inside.as_slice(), exact].concat(),
             Rule::NotRun { block: range, .. }
             | Rule::Slots { code: range, .. }
@@ -263,10 +282,23 @@ impl<'a> Costs<'a> {
                 chains.extend(self.at(file, exact));
                 self.sum(&chains, |kind| kind == Kind::Hashes)
             }
-            Rule::SecondSlot(ranges) => {
-                let mut sums = self.sum(&self.at(file, ranges), |kind| kind == Kind::Storage);
-                for gas in sums.values_mut() {
-                    *gas /= 2;
+            Rule::Part { places, all } => {
+                let mut sums = PerCall::new();
+                for Share { place, less, later } in places {
+                    let gas = self.sum(&self.at(file, &[*place]), |kind| kind == Kind::Storage);
+                    let runs = self.runs(project, file, *place, tree);
+                    let later: Vec<(PerCall, i64)> = later
+                        .iter()
+                        .map(|&(at, slots)| (self.runs(project, file, at, tree), slots))
+                        .collect();
+                    for (call, gas) in gas {
+                        let of = |runs: &PerCall| runs.get(&call).copied().unwrap_or(0);
+                        let all_runs = of(&runs).max(1);
+                        let slots = later.iter().fold(less * all_runs, |sum, (runs, slots)| {
+                            sum + slots * (all_runs - of(runs)).max(0)
+                        });
+                        *sums.entry(call).or_default() += gas * slots / (all * all_runs);
+                    }
                 }
                 sums
             }

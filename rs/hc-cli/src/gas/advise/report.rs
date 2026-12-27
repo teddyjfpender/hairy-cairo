@@ -35,6 +35,7 @@ fn basis() -> Value {
                              by the price of a slot. `saving` leaves out the gas of these slots",
         "new_slot": "estimated: the slots that the rule saves, times the price of the protocol for a slot \
                      that was empty",
+        "builds": "compared: the compiler of `scarb` accepted a copy with the common patch",
         "total": crate::gas::report::TOTAL,
     })
 }
@@ -136,14 +137,26 @@ impl Advised<'_> {
         if verdict == Verdict::Finding {
             return Some(crate::gas::report::FAILED.into());
         }
-        let apply = "run the tests, compare with `hc gas diff`, and ask again";
+        // A new build and test run replace the class and the traces, so without a copy nothing is left to compare.
+        // The tests alone do not renew the class file.
+        let keep = "keep a copy of the project";
+        let apply = "run `scarb build` and the tests, compare the gas with `hc gas diff` and the behaviour of the class files \
+                     with `hc same --ignore-reads`, and ask again";
+        // A patch that was tried and failed is no step.
+        let mut good = self.usable();
         if self.together.is_some() {
-            Some(self.patches.as_ref().map_or_else(
-                || format!("write the patches with --patches DIR, apply DIR/{TOGETHER} with `git apply`, {apply}"),
-                |directory| format!("apply {} with `git apply`, {apply}", directory.join(TOGETHER).display()),
+            let step = self.patches.as_ref().map_or_else(
+                || format!("{keep}, write the patches with --patches DIR, apply DIR/{TOGETHER} with `git apply`, {apply}"),
+                |directory| format!("{keep}, apply {} with `git apply`, {apply}", directory.join(TOGETHER).display()),
+            );
+            Some(step + &self.pack_first())
+        } else if let Some((number, _)) = good.clone().find(|&(_, safety)| safety != Safety::Layout)
+        {
+            Some(format!(
+                "{keep}, apply the `patch` of suggestion {number} with `git apply`, {apply}"
             ))
-        } else if self.good.iter().any(|one| one.suggestion.safety != Safety::Layout) {
-            Some(format!("apply the `patch` of the suggestion with `git apply`, {apply}"))
+        } else if good.next().is_none() && !self.good.is_empty() {
+            Some("apply none of the patches. Each one was tried, and `measured` says why it is not good".into())
         } else if !self.good.is_empty() {
             Some("use the patch only if no deployed contract has data in the old layout".into())
         } else if !self.skipped.is_empty() {
@@ -156,6 +169,27 @@ impl Advised<'_> {
         } else {
             None
         }
+    }
+
+    /// Number and kind of each suggestion that was not tried or passed.
+    fn usable(&self) -> impl Iterator<Item = (usize, Safety)> + Clone {
+        let good = |one: &Advice| one.measured.as_ref().and_then(Outcome::fault).is_none();
+        let all = self.good.iter().enumerate().filter(move |(_, one)| good(one));
+        all.map(|(at, one)| (at + 1, one.suggestion.safety))
+    }
+
+    /// The common patch can read one member of a struct alone, and then no rule packs that struct any more.
+    fn pack_first(&self) -> String {
+        let layout = self.usable().filter(|&(_, safety)| safety == Safety::Layout);
+        let numbers: Vec<usize> = layout.map(|(number, _)| number).collect();
+        if numbers.is_empty() {
+            return String::new();
+        }
+        format!(
+            ". Only for a contract that is not deployed yet: decide about {} before that, because the common patch can \
+             take this suggestion away",
+            numbers_of(&json!(numbers))
+        )
     }
 
     fn row(&self, number: usize, advice: &Advice) -> Value {
@@ -201,6 +235,7 @@ impl Advised<'_> {
                 "all_calls": all.saving.values().sum::<i64>(),
                 "entries": self.entries(&all.saving),
             },
+            "builds": all.builds.then_some(true),
             "measured": self.outcome(&all.saving, all.measured.as_ref()),
             "patch": self.patch(&all.edits).unwrap_or_default(),
             "patch_file": self.file(TOGETHER),
@@ -227,13 +262,15 @@ impl Advised<'_> {
             "format": FORMAT, "result": verdict.name(), "basis": basis(),
             "tests": self.project.tests, "prices": crate::gas::report::prices(prices),
             "profiles": self.project.profiles(),
+            "classes": crate::gas::report::classes(self.project, self.costs.calls),
             "patch_directory": base,
             "suggestions": self.good.iter().enumerate().map(|(i, one)| self.row(i + 1, one)).collect::<Vec<_>>(),
             "next": self.next(verdict), "together": self.together(),
             "not_shown": self.hidden, "not_run": self.unused, "skipped": skipped,
             "broken_files": self.broken, "unknown": unknown,
             "failed_tests": crate::gas::report::failed_tests(self.project),
-            "untraced": crate::gas::report::untraced(self.project), "warnings": self.project.warnings,
+            "untraced": crate::gas::report::untraced(self.project),
+            "fuzz_tests": self.project.fuzzed, "warnings": self.project.warnings,
         })
     }
 
@@ -366,6 +403,13 @@ fn together(out: &mut String, all: &Value) {
     );
     estimated(out, &all["saving"]);
     measured(out, &all["measured"]);
+    if all["measured"].is_null() {
+        out.push_str(if all["builds"] == json!(true) {
+            "   compared: the compiler accepts a copy with this patch. No test ran with it\n"
+        } else {
+            "   not tried: nobody built this patch. --measure builds it and runs your tests\n"
+        });
+    }
     for one in list(&all["left_out"]) {
         let _ = writeln!(out, "   not in it: {} {}", one["number"], word(&one["reason"]));
     }
@@ -470,6 +514,9 @@ pub(super) fn text(report: &Value) -> String {
     }
     for row in list(&report["untraced"]) {
         let _ = writeln!(out, "unknown: test {}: {}", word(&row["test"]), word(&row["reason"]));
+    }
+    if let Some(line) = crate::gas::report::not_measured(report) {
+        let _ = writeln!(out, "{line}");
     }
     for file in list(&report["broken_files"]) {
         let _ = writeln!(out, "unknown: {}: the parser reports an error", word(file));

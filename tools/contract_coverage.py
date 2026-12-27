@@ -89,7 +89,9 @@ def inventory(oracle, cls, casm, work):
 
 def admission(name, rows, pin, baseline):
     expected = baseline[name]
-    require(len(rows) == expected["entry_points"], "changed number of entries")
+    # The record has the answer of `finished-calls`, on request, for each entry point by its kind and name.
+    require(len(rows) == len(expected["entry_points"]), "changed number of entries")
+    require({f"{r['kind']} {r['name']}" for r in rows} == set(expected["entry_points"]), "changed entry points")
     first = min(rows, key=lambda r: r["statement"])
     blocked = next((t for t in first["implicit"] if t["type"] not in ("RangeCheck", "GasBuiltin")), None)
     diagnostic = {"statement": first["statement"], "function_id": first["function_id"],
@@ -125,6 +127,8 @@ def inspect(args, cls, casm, rows):
     for row in rows:
         seen = by_selector[row["kind"], row["selector"]]
         require(all(seen[k] == row[k] for k in ("function_id", "statement", "offset")), "changed dispatch")
+    # `finished-calls` is a weaker claim with premises of its own. It runs only on request, and nobody asks for it here.
+    require("finished-calls" not in checks, "a weaker claim among the results of the gate")
     names = ("sierra-casm-typed", "sierra-casm-outcomes", "contract-class")
     evidence = {n: {k: checks[n][k] for k in ("status", "reason")} for n in names if n in checks}
     contract = checks["contract-class"]["status"] == "accepted"

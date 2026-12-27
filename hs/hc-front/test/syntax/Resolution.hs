@@ -11,7 +11,7 @@ import Data.Text (Text)
 import Data.Set qualified as Set
 import HairyCairo.Front qualified as Front
 import HairyCairo.Front.Core (Program (..), QualName (..))
-import HairyCairo.Front.Mono (monomorphise)
+import HairyCairo.Front.Mono (monomorphise, monomorphiseWarned)
 import HairyCairo.Front.Expand (expand, expandWith)
 import HairyCairo.Front.Parser (parseCairo)
 import HairyCairo.Front.Resolve
@@ -199,8 +199,22 @@ sourceDiagnostics = and
   , rejects "private struct member y" (private <> "fn main()->u32 { let owner::Pair { y, .. } = owner::new(); y }")
   , rejects "private struct member y" (private <> "fn main()->u32 { owner::Pair { x:1, ..owner::new() }.x }")
   , isLeft (check (pair <> "fn main()->u32 { let p = Pair { x:1, y:3 }; Pair { ..p, y:2 }.x }"))
+  -- An unused variable is often the shadow of an error, so the error comes first.
+  , rejects "lib.cairo:1:31: unresolved identifier cont" "fn main()->u32 { let count=2; cont }"
+  , rejects "lib.cairo:1:70: unresolved identifier z" "mod a { pub fn f() {} } use a::f; fn main()->u32 { let y=2; let x=1; z }"
+  , rejects "accepted with --allow-warnings" "fn main()->u32 { let x=2; 1 }"
+  , warnings "fn main()->u32 { 1 }" == Right []
+  , warnings "fn main()->u32 { let _x=2; #[allow(unused_variables)] let y=3; 1 }" == Right []
+  , warnings "const C:u32=7; mod a { pub fn f() {} } use a::f; fn main(p:u32)->u32 { let x=2; let b=3; b }"
+      == Right ["lib.cairo:1:40: unused import f","lib.cairo:1:76: unused variable x"]
+  , warnings "fn g<T,+Drop<T>>(n:T) {} fn main(b:bool)->u32 { if b { return 1; } else { return 2; } 7 }"
+      == Right ["lib.cairo:1:87: unreachable code"]
+  , warnings "#[must_use] fn f()->u32 { 2 } fn main()->u32 { f(); 1 }" == Right ["lib.cairo:1:48: E2069: unhandled #[must_use] function"]
+  , isLeft (warnings "fn main()->u32 { let x=2; return 1; 'a' + true }")
   ]
   where
+    warnings source = map (\(Front.FrontError _ _ text) -> text) . snd
+      <$> (collected "2024_07" True source >>= first show . monomorphiseWarned)
     pair = "#[derive(Copy,Drop)] struct Pair { x:u32, y:u32 } "
     private = "mod owner { #[derive(Copy,Drop)] pub struct Pair { pub x:u32, y:u32 } pub fn new()->Pair { Pair { x:1, y:3 } } } "
     check source = collected "2024_07" True source >>= first show . monomorphise
@@ -337,8 +351,14 @@ ownership = and
   , rejects "missing Drop" "fn f<T,+PanicDestruct<T>>(x:T){}"
   , rejects "missing Copy" (pair <> "fn f<T,+Drop<T>>(p:P<T>)->(T,T){(p.a,p.a)}")
   , rejects "missing Drop" (pair <> "fn f<T,+Copy<T>>(p:P<T>)->T{p.a}")
+  -- The place of the error is the later use, and the text has the name and the move.
+  , rejects "lib.cairo:1:56: E3001: use after move of `a`, moved at 1:32:" "fn g(a:Array<u32>)->u32{ let b=a; let c=b.len(); let d=a.len()+a.len(); c+d}"
+  , rejects "in the next round of the loop" "fn g(a:Array<u32>,k:Array<Array<u32>>){let mut k=k;loop{k.append(a);}}"
+  , accepts True (list <> "fn g(x:List)->u32{match x{List::Nil=>0,List::Cons((n,_))=>n}}")
+  , rejects "missing Drop" "enum List{Nil,Cons:(u32,Box<List>)} fn g(_x:List){}"
   ]
   where
+    list = "#[derive(Drop)] enum List{Nil,Cons:(u32,Box<List>)} "
     pair = "#[derive(Copy,Drop)] struct P<T>{a:T,b:T} "
     looping = "fn f<T>(x:T,b:bool)->T{loop{if b{continue;}break x;}}"
     check metered body = collected "2024_07" metered (body <> " fn main()->u32{3}")

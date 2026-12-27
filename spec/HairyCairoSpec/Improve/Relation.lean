@@ -218,13 +218,14 @@ theorem Upto.solvent {x y : Seen} (h : Upto σ x y) : Solvent σ x.1 → Solvent
 variable {P Q W I : Type}
 
 /-- One metered level: its exact meaning, its unfinished runs, and its meaning with every gas test
-left open. An instance must give `runs` every unfinished run (`Values.level_prefix`). -/
+and the gas that the host sees left open. An instance must give `runs` every unfinished run (`Values.level_prefix`). -/
 structure Level (P I : Type) where
   /-- The exact meaning. -/
   real : Semantics P I Shown
   /-- Accepted runs, finished or not. -/
   runs : P → I → Seen → Prop
-  /-- Runs in which a withdrawal may succeed or fail whatever the wallet holds. -/
+  /-- Runs in which a withdrawal may succeed or fail whatever the wallet holds, and the host may answer as it would to
+  the same request at another gas level (`Told`). -/
   free : P → I → Seen → Prop
   /-- No honest open run gets stuck. -/
   steady : P → I → Prop

@@ -9,8 +9,10 @@ it imports little.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -26,8 +28,13 @@ def stand_in(plan_file: str, args: list[str]) -> int:
     if mode == "usage":
         # A checker of another version, without the commands that read any source.
         real = subprocess.run([plan["real"]], capture_output=True, text=True)
-        print(re.sub(r"hc-check source-(names|sierra|casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
+        print(re.sub(r"hc-check (source-(names|sierra|casm)|optimized-casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
         return 2
+    if mode.startswith("status "):
+        # The honest files with another exit code.
+        old, new = map(int, mode.split()[1:])
+        require(subprocess.run([plan["real"], *args]).returncode == old, f"{mode}: another exit code")
+        return new
     if mode.startswith("text "):
         # A front end that compiles another text. It names the right file, and leaves it as it was.
         path = Path(args[1])
@@ -39,6 +46,13 @@ def stand_in(plan_file: str, args: list[str]) -> int:
             path.write_bytes(own)
     if mode.startswith("project "):
         return dishonest(plan["real"], args, json.loads(Path(mode.removeprefix("project ")).read_text()))
+    if mode.startswith("member "):
+        return other_member(plan["real"], args, json.loads(Path(mode.removeprefix("member ")).read_text()))
+    if mode.startswith("append "):
+        # Change a file of the user, and give the honest answer.
+        with Path(mode.removeprefix("append ")).open("a") as file:
+            file.write("\n")
+        return subprocess.run([plan["real"], *args]).returncode
     if mode == "edit source":
         path = Path(args[1])
         done = subprocess.run([plan["real"], *args]).returncode
@@ -46,6 +60,18 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         return done
     if mode.startswith("other "):
         args = [args[0], mode.removeprefix("other "), *args[2:]]
+    if mode.startswith("keep "):
+        for path in filter(os.path.isfile, args[1:]):
+            shutil.copy2(path, mode.removeprefix("keep "))
+    if mode.startswith("swap "):
+        # The honest checker on files of which some belong to another program.
+        folder = Path(mode.split(" ", 2)[2])
+        names = mode.split(" ", 2)[1].split(",")
+        args = [str(folder / Path(a).name) if Path(a).name in names else a for a in args]
+    if mode.startswith("argument "):
+        # An honest answer about another file.
+        place, file = mode.removeprefix("argument ").split(" ", 1)
+        args[int(place)] = file
     real = subprocess.run([plan["real"], *args], capture_output=True)
     output = real.stdout
     if mode.startswith("file "):
@@ -69,8 +95,17 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         else:
             value[key] = altered(value[key])
         target.write_text(json.dumps(value, separators=(",", ":")))
-    elif mode.startswith("other "):
+    elif mode.startswith(("other ", "keep ", "swap ", "argument ")):
         pass
+    elif mode.startswith("set "):
+        # Put values into the answer. A path to nowhere is an error of the test.
+        value = json.loads(output)
+        for (*path, last), new in json.loads(mode.removeprefix("set ")):
+            place = value
+            for key in path:
+                place = place[key]
+            place[last] = new
+        output = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()
     elif mode.startswith("replace "):
         old, new = mode.split()[1:]
         require(old.encode() in output, f"the output has no {old}")
@@ -83,12 +118,26 @@ def stand_in(plan_file: str, args: list[str]) -> int:
         output += b"accepted\n"
     elif mode == "extra field":
         output = output.replace(b"{", b'{"aaa":1,', 1)
+    elif mode.startswith("premise "):
+        # A list of premises that agrees with the counts, but not with the program or with itself.
+        value = json.loads(output)
+        if mode == "premise outside":
+            value["premises"][0][0] = 10**9
+        elif mode == "premise renamed":
+            value["premises"][0][1] = "nothing"
+        elif mode == "premise closed":
+            value["closed"].append([0, "nothing"])
+        else:
+            raise ValueError(f"unknown mode {mode}")
+        output = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()
     elif mode == "noise":
         print("PANIC at checker", file=sys.stderr)
     elif mode.startswith("field "):
         value = json.loads(output)
         key = mode.removeprefix("field ")
-        value[key] = altered(value[key])
+        # The complete check gives its receipt inside another object.
+        inner = value if key in value else value["backend"]
+        inner[key] = altered(inner[key])
         output = (json.dumps(value, separators=(",", ":"), sort_keys=True) + "\n").encode()
     else:
         raise ValueError(f"unknown mode {mode}")
@@ -115,6 +164,24 @@ def dishonest(real: str, args: list[str], plan) -> int:
     sys.stdout.buffer.write(done.stdout)
     print("\n".join(lines), file=sys.stderr)
     return done.returncode
+
+
+def other_member(real: str, args: list[str], plan) -> int:
+    """A front end that changes a file of another member of the workspace, and perhaps restores it."""
+    path, compiled = Path(plan["path"]), Path(plan["state"])
+    if args[0] == "compile":
+        if plan["restore"] == "second backend" and compiled.exists():
+            path.write_text(plan["old"])
+        return subprocess.run([real, *args]).returncode
+    metadata = json.loads(Path(os.environ["HC_SCARB_METADATA"]).read_text())
+    done = subprocess.run([real, *args]).returncode
+    if metadata["compilation_units"][0]["target"]["name"] == plan["during"]:
+        path.write_text(plan["new"])
+    else:
+        compiled.touch()
+        if plan["restore"] == "front end":
+            path.write_text(plan["old"])
+    return done
 
 
 def altered(value):

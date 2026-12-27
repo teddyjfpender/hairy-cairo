@@ -141,6 +141,17 @@ def check_declared(tools, old):
         edit(value)
         done = tools.run(*verify, "--class", tools.save("bad.contract_class.json", value), expect=FINDING)
         require(reason in done.stderr and not done.stdout, f"expected `{reason}`: {done.stderr}{done.stdout}")
+    # An entry point of an unknown kind would not be looked at, so no command works on such a class.
+    value = copy.deepcopy(before)
+    value["entry_points_by_type"]["VIEW"] = [value["entry_points_by_type"]["EXTERNAL"].pop()]
+    view, out = tools.save("view.contract_class.json", value), tools.tmp / "view"
+    optimize = [hc, "optimize", view, "--contract", "-o", out]
+    against = [hc, "verify", bundle, "--against", view, "--contract"]
+    repack = [tools.args.oracle, "class-repack", view, bundle / "program.sierra.json", "--pass-gas", "--compute", "-o", out]
+    lower = [tools.args.oracle, "class-casm", view, "-o", out]
+    for command, code in ((optimize, ERROR), (against, ERROR), (repack, 1), (lower, 1)):
+        done = tools.run(*command, expect=code)
+        require('unknown kind "VIEW"' in done.stderr and not out.exists(), f"an unknown kind of entry point: {done}")
     # The ABI counts as a value, and the network gives it as text.
     text = {**good, "abi": json.dumps(good["abi"])}
     tools.run(*verify, "--class", tools.save("text.contract_class.json", text))
@@ -171,7 +182,14 @@ def check_compiled(tools, path):
     require("hints" in check["receipt"]["not_compared"], f"the hints are not mentioned: {check}")
     require(any("hints of the compiled class" in gap for gap in report["not_covered"]), f"{report['not_covered']}")
     out = tools.run(hc, "certify", path, "--casm", code).stdout
-    require("has the certified bytecode and entry points" in " ".join(out.split()), out)
+    require("has the certified bytecode, entry points and segment lengths" in " ".join(out.split()), out)
+    # The report names the hash that the network has for this code, also without the file.
+    hashes = json.loads(tools.run(tools.args.oracle, "compiled-class-hash", code).stdout)
+    known = report["units"][0]["compiled_class_hash"]
+    require(known["basis"] == "compared" and {k: known[k] for k in hashes} == hashes and len(set(hashes.values())) == 2
+            and check["receipt"]["compiled_class_hash"] == hashes, f"compiled class hash: {known}")
+    require(all(hash_ in out for hash_ in hashes.values()), out)
+    require(hashlib.sha256(code.read_bytes()).hexdigest() in out, f"no digest of the file: {out}")
 
     def word(value):
         at = value["bytecode"].index("0x208b7fff7fff7ffe")
@@ -186,6 +204,10 @@ def check_compiled(tools, path):
         "does not have the entry point external": lambda v: point(v).update(offset=point(v)["offset"] + 1),
         "with builtins []": lambda v: point(v).update(builtins=[]),
         "lacks the entry point external": lambda v: v["entry_points_by_type"]["EXTERNAL"].pop(),
+        # These have the same code, but the network has another hash for them, or they are no class.
+        "entry points are in another order": lambda v: v["entry_points_by_type"]["EXTERNAL"].reverse(),
+        f"and not {hashes['blake2s']}": lambda v: v.update(bytecode_segment_lengths=[len(v["bytecode"])]),
+        "do not add up to its": lambda v: v.update(bytecode_segment_lengths=[1, 2, 3]),
     }
     for reason, edit in edits.items():
         value = copy.deepcopy(good)
@@ -193,6 +215,13 @@ def check_compiled(tools, path):
         report, check = answer(tools.save("bad.casm.json", value), 1)
         require(report["result"] == "not-certified" and check["status"] == "refused", f"`{reason}`: {report['result']}")
         require(reason in check["reason"] and reason in " ".join(report["reasons"]), f"expected `{reason}`: {check['reason']}")
+    # No hash covers the hints and the version.
+    report, check = answer(tools.save("hints.casm.json", {**good, "hints": [], "compiler_version": "9.9.9"}), 0)
+    # Other programs read these two lists as a whole. What the class of the official compiler adds is in its own field.
+    receipt = check["receipt"]
+    require((receipt["equal"], receipt["not_compared"]) == (["bytecode", "entry points"], ["hints", "segment lengths"]),
+            f"{receipt}")
+    require(receipt["official_class"] == {"segment_lengths": "equal", "compiler_version": "not compared"}, f"{receipt}")
     # A different spelling of a field element is allowed, a different integer is not.
     first = int(good["bytecode"][0], 16)
     prime = int(good["prime"], 16)
@@ -206,10 +235,14 @@ def check_compiled(tools, path):
     original = json.dumps(good)
     external = json.dumps(point(good))
     duplicate = external.replace('"offset":', r'"o\u0066fset": 91, "offset":', 1)
+    repeated = copy.deepcopy(good)
+    repeated["entry_points_by_type"]["EXTERNAL"].append(repeated["entry_points_by_type"]["EXTERNAL"][-1])
     malformed = [
         ("bytecode[0]", replace_first(hex(first + prime))),
         ("bytecode[0]", replace_first(str(first - prime))),
         ("prime", json.dumps({**good, "prime": "0x5"})),
+        ("prime", json.dumps({**good, "prime": "0x65"})),
+        ("repeated external selector", json.dumps(repeated)),
         ("duplicate JSON key at bytecode", '{"bytecode":["0x0"],' + original[1:]),
         ("entry_points_by_type.EXTERNAL[0].offset", original.replace(external, duplicate, 1)),
     ]
@@ -217,8 +250,6 @@ def check_compiled(tools, path):
         other.write_text(text)
         error = json.loads(tools.run(*certify, other, expect=ERROR).stdout)
         require(error["code"] == "usage" and reason in error["reasons"][0] and not error["claims"], f"{error}")
-    # The hints do not decide.
-    answer(tools.save("hints.casm.json", {**good, "hints": []}), 0)
     # Another kind of file gives no answer at all.
     report = json.loads(tools.run(*certify, path, expect=2).stdout)
     require(report["code"] == "usage" and "not a compiled class" in report["reasons"][0], f"{report['reasons']}")
@@ -228,7 +259,8 @@ def check_compiled(tools, path):
     require(report["code"] == "usage" and "--casm needs a contract class" in report["reasons"][0], f"{report['reasons']}")
     # Without the file the report says that nobody compared one.
     report = json.loads(tools.run(hc, "certify", path, "--json").stdout)
-    require(any("--casm" in gap for gap in report["not_covered"]), f"{report['not_covered']}")
+    require(any("If it has the compiled class hash above" in gap for gap in report["not_covered"]), f"{report['not_covered']}")
+    require(report["units"][0]["compiled_class_hash"] == known, "the hash needs a file")
     require(report["input"]["identity"]["file_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest(), "another file")
     names = [p["name"] for p in report["programs"] if p["sha256"]]
     require(names == ["hc", "hc-check", "hc-oracle"], f"programs without a digest: {report['programs']}")

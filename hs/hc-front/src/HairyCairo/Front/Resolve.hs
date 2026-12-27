@@ -3,7 +3,7 @@
 module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
   , resolve, itemName, itemScope, lookupSignature, lookupTrait, visibleFrom, moduleEdition, cratePrefix, traitInScope
-  , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows, enabledFeatures, withinSource
+  , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows, enabledFeatures, withinSource, located
   , inheritedAttributes, couponsEnabled
   ) where
 
@@ -69,10 +69,13 @@ couponsEnabled table ns = Set.member (packageOf ns) (couponPackages table)
 -- enclosing file while the owning module is still known, including for
 -- inline modules, generic functions and their concrete instantiations.
 withinSource :: MonadError FrontError m => Index -> [Text] -> m a -> m a
-withinSource table scope action = catchError action $ \err@(FrontError code sp detail) ->
+withinSource table scope action = catchError action (throwError . located table scope)
+
+located :: Index -> [Text] -> FrontError -> FrontError
+located table scope err@(FrontError code sp detail) =
   case sourceLocation (sourceRanges table) scope sp of
-    Just position -> throwError (FrontError code sp (position <> ": " <> detail))
-    Nothing -> throwError err
+    Just position -> FrontError code sp (position <> ": " <> detail)
+    Nothing -> err
 
 itemScope :: QualName -> [Text]
 itemScope (QualName ns) = reverse (drop 1 (reverse ns))
@@ -201,7 +204,7 @@ collectPackages library attached crate = do
     addPackage table unit = do
       let prefix = cratePrefix unit
           name = packageOf prefix
-          edition = maybe "2023_01" packageEdition (cratePackage unit)
+          edition = maybe (crateEdition unit) packageEdition (cratePackage unit)
           source = crateRoot unit
           entry = not library && not (maybe False packageDependency (cratePackage unit))
           deps = crateDependencies unit

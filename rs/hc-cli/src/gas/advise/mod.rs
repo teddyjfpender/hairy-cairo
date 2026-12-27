@@ -9,13 +9,14 @@ mod across;
 mod cost;
 mod effects;
 mod flow;
-mod measure;
+pub(super) mod measure;
+mod members;
 mod patch;
 mod report;
 mod rules;
 mod suggest;
 mod together;
-mod tree;
+pub(super) mod tree;
 mod types;
 mod what_if;
 mod wide;
@@ -28,6 +29,7 @@ use serde_json::Value;
 
 use self::cost::{Costs, PerCall};
 use self::effects::Library;
+use self::measure::Tried;
 use self::suggest::{Here, Skipped, Suggestion};
 use self::together::Together;
 use self::tree::Tree;
@@ -103,12 +105,13 @@ struct Advised<'a> {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
+    let traces = crate::report::files(&options.path.join(super::foundry::TRACES));
     let sink = Sink {
         command: "advise",
         json: options.json,
         report: options.report.as_ref(),
         markdown: None,
-        inputs: vec![&options.path],
+        inputs: std::iter::once(&options.path).chain(&traces).map(PathBuf::as_path).collect(),
     };
     sink.run(|| advise(options).map_err(super::known), report::text, |_| String::new())
         .unwrap_or_else(|error| problem::print("advise", options.json, ERROR, &error))
@@ -127,7 +130,7 @@ fn is_test(name: &str) -> bool {
 }
 
 /// The directory that holds all files that can be edited, and the names of the files in it.
-fn base(project: &Project) -> (PathBuf, Vec<Option<PathBuf>>) {
+pub(super) fn base(project: &Project) -> (PathBuf, Vec<Option<PathBuf>>) {
     let mut base = project.root.clone();
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let paths: Vec<Option<PathBuf>> = project
@@ -161,7 +164,7 @@ fn find(
     editable: &[bool],
     names: &[&str],
 ) -> (Vec<Suggestion>, Vec<Skipped>) {
-    let (mut good, mut skipped) = rules::structs(types, trees, names);
+    let (mut good, mut skipped) = rules::structs(library, types, trees, names);
     for function in &library.functions {
         let tree = &trees[function.file];
         if !editable[function.file] || in_tests(tree, function.node) {
@@ -176,6 +179,13 @@ fn find(
         good.extend(rules::branches(&here));
         good.extend(rules::divisions(&here));
         good.extend(rules::products(&here));
+        let (more, refused) = members::unused(&here, &found.rewrites);
+        // The new code for the members has the address only once.
+        good.retain(|one| {
+            one.file != function.file || !more.iter().any(|new| one.rule.covered(&new.rule))
+        });
+        good.extend(more);
+        skipped.extend(refused);
         skipped.extend(rules::neighbours(&here));
     }
     good.retain(|one| editable[one.file]);
@@ -268,21 +278,38 @@ fn advise(options: &Options) -> Result<(Value, u8)> {
     good.truncate(options.limit);
     compare(&mut good);
     let has = |file: usize, name: &str| trees[file].identifiers(0).any(|other| other == name);
-    let mut together = Together::new(&good, has);
+    let text = |file: usize, (from, to): cost::Range| &trees[file].text[from..to];
+    let source = together::Source { used: &has, text: &text };
     skipped.sort_by_key(|&(_, gas)| std::cmp::Reverse(gas));
     let (base, names) = base(&project);
+    let mut bench = None;
     if options.measure && !good.is_empty() {
         // The patches must be measured on the code that the traces are about.
         let profile = project.profiles().into_iter().next();
         let only = options.filter.test.as_deref();
-        let bench = measure::Bench::new(&base, &project.root, only, profile)?;
+        let bench = bench.insert(measure::Bench::new(&base, &project.root, only, profile)?);
         for one in &mut good {
             one.measured = Some(bench.run(&one.suggestion.edits, &names, &trees)?);
         }
-        if let Some(all) = &mut together {
-            all.measured = Some(bench.run(&all.edits, &names, &trees)?);
-        }
     }
+    let together = if let Some(bench) = &bench {
+        let attempt = |edits: &[suggest::Edit]| {
+            let outcome = bench.run(edits, &names, &trees)?;
+            Ok(outcome.fault().map_or_else(|| Tried::Good(Some(outcome)), Tried::Bad))
+        };
+        Together::new(&good, &source, Some(attempt))?
+    } else {
+        // Someone who lets this command run the tests also lets it start the compiler.
+        let checker = if options.filter.run && good.len() > 1 {
+            measure::Checker::new(&base, &project.root)?
+        } else {
+            None
+        };
+        let attempt = checker
+            .as_ref()
+            .map(|checker| |edits: &[suggest::Edit]| checker.run(edits, &names, &trees));
+        Together::new(&good, &source, attempt)?
+    };
     let advised = Advised {
         project: &project,
         trees: &trees,

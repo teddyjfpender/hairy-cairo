@@ -1,22 +1,29 @@
-//! Compare a compiled class from elsewhere with the code that the checks accepted.
+//! Compare compiled classes from elsewhere with the code that the checks accepted.
 //!
-//! The network runs a compiled class. A claim about the CASM that `hc` made covers such a file only if
+//! The network runs a compiled class. A claim about the CASM that `hc` made covers such a class only if
 //! both have the same words, and if each selector starts the same function with the same builtins.
+//!
+//! The network also has a hash of the compiled class. It covers the words with their segments and the
+//! entry points in their order. The checks know no segments, so the official compiler makes the class
+//! too. If its words and entry points are the certified ones, its hash is the hash of the certified
+//! code. Then a reader can compare this hash with the network and needs no file.
 
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use hc_core::sha256_hex;
 use num_bigint::BigInt;
 use num_traits::Zero;
 use serde_json::{Value, json};
 
 use super::checks::{Check, Status};
-use super::unit::{CASM, Unit};
+use super::unit::{CASM, TARGET, Unit};
 use crate::class::ENTRY_KINDS;
 use crate::problem::{Code, Problem};
+use crate::report::Basis;
+use crate::{oracle, process};
 
 pub(super) const ID: &str = "compiled-class";
 
@@ -102,8 +109,9 @@ fn unique(
     Ok(key)
 }
 
-fn given(class: &Value) -> Result<BTreeSet<Point>> {
-    let mut rows = BTreeSet::new();
+/// The entry points in the order of the file, because the hash of the class depends on it.
+fn given(class: &Value) -> Result<Vec<Point>> {
+    let mut rows = Vec::new();
     let mut seen = BTreeSet::new();
     let table =
         class["entry_points_by_type"].as_object().context("missing entry_points_by_type")?;
@@ -132,14 +140,14 @@ fn given(class: &Value) -> Result<BTreeSet<Point>> {
             let builtins = builtins
                 .collect::<Option<_>>()
                 .with_context(|| format!("invalid {at}.builtins"))?;
-            rows.insert((kind, selector, offset, builtins));
+            rows.push((kind, selector, offset, builtins));
         }
     }
     Ok(rows)
 }
 
 /// The same list from the program and the code that the checks accepted.
-fn certified(unit: &Unit) -> Result<BTreeSet<Point>> {
+fn certified(unit: &Unit) -> Result<Vec<Point>> {
     let mut seen = BTreeSet::new();
     let point = |entry: &super::unit::Entry| {
         let function = unit.program.functions.get(entry.function).context("missing function")?;
@@ -185,13 +193,98 @@ fn difference(unit: &Unit, class: &Value) -> Result<Option<String>> {
     let show = |(kind, selector, start, builtins): &Point| {
         format!("{kind} {selector} at word {start} with builtins [{}]", builtins.join(", "))
     };
-    if let Some(row) = other.difference(&own).next() {
+    let set = |list: &[Point]| list.iter().cloned().collect::<BTreeSet<_>>();
+    if let Some(row) = set(&other).difference(&set(&own)).next() {
         return Ok(Some(format!("the certified code does not have the entry point {}", show(row))));
     }
-    Ok(own.difference(&other).next().map(|row| format!("it lacks the entry point {}", show(row))))
+    if let Some(row) = set(&own).difference(&set(&other)).next() {
+        return Ok(Some(format!("it lacks the entry point {}", show(row))));
+    }
+    let moved = own.iter().zip(&other).find(|(a, b)| a != b);
+    Ok(moved.map_or_else(
+        || (own.len() != other.len()).then(|| "it has an entry point twice".to_owned()),
+        |(_, row)| Some(format!("its entry points are in another order, from {}", show(row))),
+    ))
 }
 
-/// The answer has no claim of its own. It says whether the claims also fit this file.
+/// The hashes of a compiled class file, as the official library computes them.
+fn hashes(path: &Path) -> Result<Value> {
+    let run = process::output(Command::new(oracle()).arg("compiled-class-hash").arg(path))
+        .context("cannot run hc-oracle (set HC_ORACLE)")?;
+    let text = String::from_utf8_lossy(&run.stderr);
+    let message = text.trim().trim_start_matches("Error: ");
+    ensure!(run.status.success() || message.is_empty(), "{message}");
+    ensure!(run.status.success(), "hc-oracle failed ({})", run.status);
+    let found: Value = serde_json::from_slice(&run.stdout).context("hc-oracle wrote no hash")?;
+    let known = |key: &str| found[key].as_str().is_some_and(|hash| hash.starts_with("0x"));
+    ensure!(known("blake2s") && known("poseidon"), "hc-oracle wrote no hash");
+    Ok(json!({ "blake2s": found["blake2s"], "poseidon": found["poseidon"] }))
+}
+
+/// The class that the official compiler makes, if it has the certified code.
+pub(super) struct Official {
+    /// The whole class.
+    image: Value,
+    segments: Value,
+    hashes: Value,
+}
+
+/// The official compiler gives an error for the class. This is a fact about the class and not about the tool.
+#[derive(Debug)]
+pub(super) struct Refused(String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the official compiler {} refuses the class: {}", TARGET.version(), self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+/// Why the official compiler refuses the class, if it does.
+pub(super) fn refusal(official: &Result<Official>) -> Option<String> {
+    let error = official.as_ref().err()?.downcast_ref::<Refused>()?;
+    Some(error.0.clone())
+}
+
+/// The error says why the hash of the certified code is not known.
+pub(super) fn official(unit: &Unit) -> Result<Official> {
+    let file = unit.path("official.compiled_contract_class.json");
+    let mut command = Command::new(oracle());
+    command.arg("class-casm").arg(unit.path(super::unit::CLASS)).arg("-o").arg(&file);
+    let name = "the official compiler in hc-oracle";
+    let done = process::output(&mut command).with_context(|| format!("cannot run {name}"))?;
+    let said = String::from_utf8_lossy(&done.stderr);
+    if done.status.code() == Some(1)
+        && let Some(why) = said.trim().strip_prefix("Error: ")
+    {
+        return Err(Refused(why.split_whitespace().collect::<Vec<_>>().join(" ")).into());
+    }
+    ensure!(done.status.success(), "{name} failed ({}): {}", done.status, said.trim());
+    let class = crate::unique_json::parse(&std::fs::read(&file)?)?;
+    if let Some(why) = difference(unit, &class)? {
+        let version = TARGET.version();
+        bail!("the class of the official compiler {version} is not the certified code: {why}");
+    }
+    let hashes = hashes(&file)?;
+    Ok(Official { segments: class["bytecode_segment_lengths"].clone(), image: class, hashes })
+}
+
+/// The hash of the certified code for the report.
+pub(super) fn named(official: &Result<Official>) -> Value {
+    match official {
+        Ok(official) => json!({
+            "basis": Basis::Compared.word(), "blake2s": official.hashes["blake2s"],
+            "poseidon": official.hashes["poseidon"], "reason": null,
+        }),
+        Err(why) => json!({
+            "basis": "unknown", "blake2s": null, "poseidon": null,
+            "reason": format!("{why:#}"),
+        }),
+    }
+}
+
+/// The first field in which the executable image differs from the expected one, or nothing.
 fn image_difference(actual: &Value, expected: &Value) -> Option<String> {
     let mut public = actual.clone();
     // Historical rendering. No interpreter in this profile evaluates Python.
@@ -208,60 +301,99 @@ fn image_difference(actual: &Value, expected: &Value) -> Option<String> {
     Some(format!("{field} differs from the freshly compiled metered class"))
 }
 
-/// A whole-call comparison requires the exact image the runner sees. This
-/// check is independent of the ordinary proof about all possible hints.
-fn compare_image(unit: &Unit, supplied: &Value) -> Result<Option<String>> {
-    let stock = unit.path("metered-stock.json");
-    let output = crate::process::output(
-        Command::new(crate::oracle())
-            .arg("class-casm")
-            .arg(unit.path(super::unit::CLASS))
-            .arg("-o")
-            .arg(&stock),
-    )?;
-    ensure!(output.status.success(), "could not reproduce the metered class with hc-oracle");
-    let expected = crate::unique_json::parse(&std::fs::read(stock)?)?;
-    Ok(image_difference(supplied, &expected))
-}
-
-/// Compare the exact compiled file read here. Publish only the checks that ran.
-pub(super) fn check(unit: &Unit, path: &Path, full: bool) -> Result<Check> {
+/// Compare the exact compiled file read here. Publish only the checks that ran. The answer has no claim
+/// of its own. It says whether the claims also fit this file.
+///
+/// With `full` the whole image has to be the one of the official compiler, with its hints and version. The
+/// claim `contract-class` needs that, because it is about the image that the runner sees. The proofs of
+/// `hc-check` hold for any hints.
+pub(super) fn check(
+    unit: &Unit,
+    path: &Path,
+    official: &Result<Official>,
+    full: bool,
+) -> Result<Check> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     let check = Check::new(ID, &[]);
-    let class = crate::unique_json::parse(&bytes).map_err(anyhow::Error::from);
-    let found = class.and_then(|class| Ok((difference(unit, &class)?, class)));
-    let (mut found, class) = found.map_err(|error| {
+    let wrong = |error: &anyhow::Error| {
         let reason = format!("{} is not a compiled class: {error:#}", path.display());
         Problem::new(Code::Usage, reason, "give a *.compiled_contract_class.json to --casm")
-    })?;
-    if full && found.is_none() {
-        found = compare_image(unit, &class)?;
-    }
-    if let Some(why) = found {
+    };
+    let class = crate::unique_json::parse(&bytes).map_err(|error| wrong(&error.into()))?;
+    let refused = |why: &str| {
         let why = format!("{} is not the certified code: {why}", path.display());
-        return Ok(check.says(Status::Refused, why));
+        Ok(Check::new(ID, &[]).says(Status::Refused, why))
+    };
+    if let Some(why) = difference(unit, &class).map_err(|error| wrong(&error))? {
+        return refused(&why);
     }
     if full {
+        let image = match official {
+            Ok(official) => image_difference(&class, &official.image),
+            Err(why) if why.is::<Refused>() => Some(format!("{why:#}")),
+            Err(why) => bail!("could not reproduce the metered class with hc-oracle: {why:#}"),
+        };
+        if let Some(why) = image {
+            return refused(&why);
+        }
+    }
+    // The hash belongs to the bytes that were compared, whatever happens to the file.
+    let copy = unit.path("given.compiled_contract_class.json");
+    std::fs::write(&copy, &bytes)?;
+    let hashes = match hashes(&copy) {
+        Ok(hashes) => hashes,
+        Err(why) => return refused(&format!("{why:#}")),
+    };
+    // `equal` and `not_compared` say how the file was compared with the certified code, which has no segments.
+    // Other programs read both lists as a whole, so what the class of the official compiler adds has a field
+    // of its own.
+    let mut segments = "not compared";
+    let mut rest = "";
+    if let Ok(official) = official {
+        let hash = |hashes: &Value| hashes["blake2s"].as_str().unwrap_or_default().to_owned();
+        if hashes != official.hashes || class["bytecode_segment_lengths"] != official.segments {
+            return refused(&format!(
+                "its words and entry points are the same, but its segment lengths are not. So its \
+                 compiled class hash is {} and not {}",
+                hash(&hashes),
+                hash(&official.hashes)
+            ));
+        }
+        segments = "equal";
+    } else {
+        rest = " Its segment lengths were not compared, so its compiled class hash can differ from the \
+                one on the network.";
+    }
+    let digest = sha256_hex(&bytes);
+    if full {
         let receipt = json!({
-            "evidence": "compared", "file": path, "file_sha256": sha256_hex(&bytes),
+            "evidence": "compared", "file": path, "file_sha256": digest,
+            "compiled_class_hash": hashes, "official_class": {"segment_lengths": segments, "compiler_version": "equal"},
             "equal": ["bytecode", "entry points", "hints", "segment lengths", "compiler version"],
             "not_compared": ["pythonic_hints"],
         });
         let reason = format!(
-            "{} matches the metered image including structured hints and segment lengths. Python hints are never executed.",
+            "{} matches the metered image including structured hints and segment lengths. Python hints \
+             are never executed. File sha256: {digest}",
             path.display()
         );
         return Ok(Check { reason: Some(reason), ..check.accepts(None, receipt) });
     }
+    let reason = format!(
+        "{} has the certified {}.{rest} Its hints and compiler version were not compared. No class hash \
+         covers them, and the claim holds for any hints. File sha256: {digest}",
+        path.display(),
+        if segments == "equal" {
+            "bytecode, entry points and segment lengths"
+        } else {
+            "bytecode and entry points"
+        },
+    );
     let receipt = json!({
-        "evidence": "compared", "file": path, "file_sha256": sha256_hex(&bytes),
+        "evidence": "compared", "file": path, "file_sha256": digest,
+        "compiled_class_hash": hashes, "official_class": {"segment_lengths": segments, "compiler_version": "not compared"},
         "equal": ["bytecode", "entry points"], "not_compared": ["hints", "segment lengths"],
     });
-    let reason = format!(
-        "{} has the certified bytecode and entry points. Its hints were not compared, and the claim \
-         holds for any hints.",
-        path.display()
-    );
     Ok(Check { reason: Some(reason), ..check.accepts(None, receipt) })
 }
 

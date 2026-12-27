@@ -109,22 +109,46 @@ fn follow(base: &Path, path: &str) -> PathBuf {
     full
 }
 
+/// Whether the text has an attribute that starts with this path, such as `#[executable]`.
+pub(super) fn attribute(text: &str, path: &str) -> bool {
+    let wanted = [&[Token::Sign('#'), Token::Sign('[')], tokens(path).as_slice()].concat();
+    tokens(text).windows(wanted.len()).any(|w| w == wanted)
+}
+
+/// A directory on the disk, and the same one below the first file of the crate, as the module system
+/// names it.
+#[derive(Clone)]
+struct Dir {
+    disk: PathBuf,
+    mount: PathBuf,
+}
+
+impl Dir {
+    fn push(&mut self, name: &str) {
+        self.disk.push(name);
+        self.mount.push(name);
+    }
+}
+
 /// A file with its place in the tree. The files of its modules are in `dir`. A path in an attribute
 /// starts at `base`.
 struct Node {
     path: PathBuf,
+    mount: PathBuf,
     module: String,
-    base: PathBuf,
-    dir: PathBuf,
+    base: Dir,
+    dir: Dir,
     parents: Vec<PathBuf>,
 }
 
 /// Read the first file of a crate and every file that its `mod` lines reach, also one that an
 /// attribute such as `#[cfg(test)]` switches off. The front end reports a file that is missing.
 pub(super) fn read(krate: &str, main: &Path, typed: &Path) -> Result<Vec<(PathBuf, File)>> {
-    let dir = main.parent().context("missing directory")?.to_path_buf();
+    let disk = main.parent().context("missing directory")?.to_path_buf();
+    let dir = Dir { disk, mount: PathBuf::new() };
     let mut open = vec![Node {
         path: main.to_path_buf(),
+        mount: PathBuf::from("lib.cairo"),
         module: krate.to_owned(),
         base: dir.clone(),
         dir,
@@ -144,21 +168,29 @@ pub(super) fn read(krate: &str, main: &Path, typed: &Path) -> Result<Vec<(PathBu
                 base.clone_from(&dir);
                 dir.push(name);
             }
-            let path = item.path.map_or_else(
-                || dir.join(format!("{}.cairo", item.name)),
-                |path| follow(&base, path),
+            let (path, mount) = item.path.map_or_else(
+                || {
+                    let file = format!("{}.cairo", item.name);
+                    (dir.disk.join(&file), dir.mount.join(file))
+                },
+                |path| (follow(&base.disk, path), base.mount.join(path)),
             );
             let Ok(path) = path.canonicalize() else { continue };
             // A module inside itself is an error of the program.
             if !parents.contains(&path) {
                 let module = format!("{module}::{}", item.name);
-                let below = dir.join(item.name);
-                open.push(Node { path, module, base: dir, dir: below, parents: parents.clone() });
+                let mut below = dir.clone();
+                below.push(item.name);
+                let parents = parents.clone();
+                open.push(Node { path, mount, module, base: dir, dir: below, parents });
             }
         }
-        if files.iter().all(|(path, _)| *path != node.path) {
+        if let Some((_, known)) = files.iter_mut().find(|(path, _)| *path == node.path) {
+            known.mounts.push(node.mount);
+        } else {
             let name = display(&node.path, typed);
-            files.push((node.path, File { name, module: node.module, text }));
+            let mounts = vec![node.mount];
+            files.push((node.path, File { name, module: node.module, text, mounts }));
         }
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
@@ -204,6 +236,22 @@ mod tests {
     }
 
     #[test]
+    fn attributes() {
+        let executable = |text| attribute(text, "executable");
+        assert!(executable("#[ executable ]\nfn main() {}"));
+        assert!(executable("#[executable(x)] fn main() {}"));
+        for path in ["starknet", "starknet::contract"] {
+            assert!(attribute("#[starknet::contract] mod c {}", path));
+        }
+        assert!(!attribute("#[starknet::interface] trait T<X> {}", "starknet::contract"));
+        for text in
+            ["// #[executable]", "fn f() { let _ = \"#[executable]\"; }", "fn executable() {}"]
+        {
+            assert!(!executable(text), "{text}");
+        }
+    }
+
+    #[test]
     fn files_and_module_names() {
         let work = Scratch::new(&std::env::temp_dir()).expect("a directory");
         let root = work.path("").canonicalize().expect("a path");
@@ -224,19 +272,21 @@ mod tests {
         let files = read("p", &main, &root).expect("a program");
         let row = |(path, file): &(PathBuf, File)| {
             let name = path.strip_prefix(&root).expect("a file of the program").display();
-            format!("{name} {}", file.module)
+            let mounts: Vec<_> =
+                file.mounts.iter().map(|path| path.display().to_string()).collect();
+            format!("{name} {} {}", file.module, mounts.join(" "))
         };
         let mut rows: Vec<String> = files.iter().map(row).collect();
         rows.sort();
         assert_eq!(
             rows,
             [
-                "b.cairo p::b",
-                "b/e.cairo p::b::e",
-                "i/c.cairo p::i::c",
-                "lib.cairo p",
-                "o/y.cairo p::b::f",
-                "o/z.cairo p::i::d",
+                "b.cairo p::b b.cairo",
+                "b/e.cairo p::b::e b/e.cairo",
+                "i/c.cairo p::i::c i/c.cairo",
+                "lib.cairo p lib.cairo",
+                "o/y.cairo p::b::f ./i/../o/y.cairo",
+                "o/z.cairo p::i::d o/z.cairo",
             ]
         );
     }

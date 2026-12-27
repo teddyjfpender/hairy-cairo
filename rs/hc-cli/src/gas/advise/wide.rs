@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::cost::{Costs, PerCall, Range, Rule};
+use super::cost::{Costs, PerCall, Range, Rule, Share};
 use super::effects::Library;
 use super::suggest::Skipped;
 use super::tree::{Node, Tree, View};
@@ -55,8 +55,11 @@ pub(super) fn values(
     }
     let row = |(file, variables): (usize, BTreeMap<String, Vec<(usize, Range)>>)| {
         let saving = |places: &Vec<(usize, Range)>| {
-            let ranges = places.iter().map(|&(_, range)| range).collect();
-            costs.saving(project, file, trees, &Rule::SecondSlot(ranges))
+            let places = places
+                .iter()
+                .map(|&(_, place)| Share { place, less: 1, later: Vec::new() })
+                .collect();
+            costs.saving(project, file, trees, &Rule::Part { places, all: 2 })
         };
         let gas: BTreeMap<&String, PerCall> =
             variables.iter().map(|(name, places)| (name, saving(places))).collect();

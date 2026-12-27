@@ -10,10 +10,15 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 use super::adapters;
+use super::calls;
 use super::claims::{self, Claim, Grant};
 use super::names;
+use super::original;
 use super::place::{Place, numbers};
-use super::unit::{CASM, CERT, COSTS, GAS, LIR, LIR_CERT, SIERRA, SOURCE, TARGET, Unit};
+use super::premises::Premises;
+use super::unit::{
+    CASM, CERT, CLASS, COSTS, GAS, LIR, LIR_CERT, ORIGINAL, SIERRA, SOURCE, TARGET, Unit,
+};
 use crate::{canonical, checked, lir, process, tool};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,19 +154,26 @@ pub(super) fn read(output: Output) -> Answer {
     Answer::Failed(format!("{} {error}", output.status).trim().to_owned())
 }
 
-/// The reason in a refusal: one line of text, or one JSON object. Anything else is no refusal.
+/// The reason in a refusal: one JSON object, or one line of text for each statement that is refused.
+/// Anything else is no refusal.
 fn refusal(stdout: &[u8], error: &str) -> Option<String> {
-    let [line] = error.lines().collect::<Vec<_>>()[..] else { return None };
-    if !stdout.is_empty() || error.contains("PANIC") {
+    let mut lines = error.lines();
+    let line = lines.next()?;
+    let others: Vec<_> = lines.collect();
+    if !others.iter().all(|other| other.starts_with("OBL-"))
+        || !stdout.is_empty()
+        || error.contains("PANIC")
+    {
         return None;
     }
     if line.starts_with('{') {
-        let verdict: Value = serde_json::from_str(line).ok()?;
+        let verdict: Value = serde_json::from_str(error).ok()?;
         let reason = verdict["obligation"].as_str().filter(|_| verdict["scope"] == "refused");
         return reason.map(str::to_owned);
     }
     let text = line.split_once("rejected: ").map(|(_, reason)| reason);
-    text.or_else(|| line.starts_with("OBL-").then_some(line)).map(str::to_owned)
+    let first = text.or_else(|| line.starts_with("OBL-").then_some(line))?;
+    Some([&[first], &others[..]].concat().join("; "))
 }
 
 /// The checker, with the list of commands that it prints without arguments.
@@ -235,7 +247,9 @@ impl Session<'_> {
     pub(super) fn run(&mut self) -> Vec<Check> {
         let mut rows = vec![self.second_backend()];
         let base = if rows[0].status == Status::Accepted {
-            self.complete()
+            let (check, premises) = self.complete();
+            self.unit.premises = premises;
+            check
         } else {
             Check::new("sierra-casm-complete", claims::COMPLETE.claims)
         };
@@ -247,8 +261,22 @@ impl Session<'_> {
             rows.push(self.lir_sierra());
         }
         rows.extend(self.values(&backend));
-        if !self.unit.entries.is_empty() {
-            rows.push(adapters::contract_class(self.unit));
+        if self.unit.bytes(CLASS).is_some() {
+            // Two kinds of evidence about calls. Neither gives the claim of the other. The first one runs only
+            // on request, because its premises would join the assumptions of every report about a class.
+            if self.required.iter().any(|claim| claims::FINISHED.claims.contains(claim)) {
+                rows.push(calls::check(self));
+            }
+            if !self.unit.entries.is_empty() {
+                rows.push(adapters::contract_class(self.unit));
+            }
+            if self.unit.bytes(ORIGINAL).is_some() {
+                rows.push(original::check(self));
+            }
+            return rows;
+        }
+        // The checks about the source need the names and the lowered form from our own front end.
+        if self.unit.official {
             return rows;
         }
         let paired = names::check(self);
@@ -278,33 +306,35 @@ impl Session<'_> {
         }
     }
 
-    fn complete(&self) -> Check {
+    /// The check of the whole program, and the places of its premises.
+    fn complete(&self) -> (Check, Option<Premises>) {
         let check = Check::new("sierra-casm-complete", claims::COMPLETE.claims);
         let unit = &self.unit;
         let cert: Value = match unit.bytes(CERT).map(serde_json::from_slice) {
             Some(Ok(cert)) => cert,
-            _ => return check.says(Status::Failed, "the certificate is not JSON"),
+            _ => return (check.says(Status::Failed, "the certificate is not JSON"), None),
         };
         if let Err(e) = checked::require_complete(&unit.program, &cert) {
             let first = cert["statements"]
                 .as_array()
                 .and_then(|rows| rows.iter().position(|row| row["impl"] == "uncertified"));
             let place = first.and_then(|n| unit.map.statement(&unit.program, n));
-            return Check { place, ..check.says(Status::Refused, e.to_string()) };
+            return (Check { place, ..check.says(Status::Refused, e.to_string()) }, None);
         }
         let mut command = self.checker.run(check.id);
         self.artifacts(&mut command);
         self.gas(&mut command);
         let costs = if unit.metered { unit.bytes(COSTS) } else { None };
-        // `verify_receipt` rebuilds the receipt, so keep the bytes that it compared.
-        let answer = ask(command.arg("--json"));
-        let verify = |bytes: &[u8]| evidence(unit)?.verify_receipt(bytes, costs, false);
-        if let Answer::Accepted(bytes) = &answer
-            && let Err(e) = verify(bytes)
-        {
-            return check.says(Status::Untrusted, format!("{e:#}"));
-        }
-        check.judge(unit, answer, |verdict| Ok((claims::COMPLETE, verdict.clone())))
+        let mut premises = None;
+        let check = check.judge(unit, ask(command.args(["--places", "--json"])), |answer| {
+            // `verify_receipt` rebuilds the receipt from the files.
+            evidence(unit)?.verify_receipt(&canonical(&answer["backend"])?, costs, false)?;
+            premises = Some(Premises::read(answer, &unit.program)?);
+            Ok((claims::COMPLETE, answer.clone()))
+        });
+        // The report and the other checks compare the receipt alone.
+        let receipt = check.receipt.map(|answer| answer["backend"].clone());
+        (Check { receipt, ..check }, premises)
     }
 
     fn lir_sierra(&self) -> Check {
@@ -737,6 +767,9 @@ mod tests {
         let text = |stdout: &str, error: &str| refusal(stdout.as_bytes(), error);
         assert_eq!(text("", "t.json: rejected: OBL-X: no").as_deref(), Some("OBL-X: no"));
         assert_eq!(text("", "OBL-X: no").as_deref(), Some("OBL-X: no"));
+        // The check of intermediate types names each statement that it refuses.
+        let several = "t.json: rejected: OBL-X: no\nOBL-X: statement 7: no";
+        assert_eq!(text("", several).as_deref(), Some("OBL-X: no; OBL-X: statement 7: no"));
         let json = r#"{"scope":"refused","obligation":"no"}"#;
         assert_eq!(text("", json).as_deref(), Some("no"));
         for (stdout, error) in [
@@ -744,6 +777,10 @@ mod tests {
             ("", "Segmentation fault"),
             ("", "PANIC at f: rejected: x"),
             ("", "rejected: a\nrejected: b"),
+            ("", "rejected: OBL-X: no\nSegmentation fault"),
+            ("", "rejected: OBL-X: no\nOBL-X: PANIC at f"),
+            ("", "Segmentation fault\nOBL-X: no"),
+            ("", "{\"scope\":\"refused\",\"obligation\":\"no\"}\nOBL-X: no"),
             ("extra", "rejected: a"),
             (json, ""),
             ("", r#"{"scope":"refused"}"#),

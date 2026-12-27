@@ -172,7 +172,7 @@ fn changes(classes: &[Value]) -> Vec<Change<'_>> {
             found.push(Change { class: name, entry: None, result: "not decided" });
         }
         for row in class["entry_points"].as_array().into_iter().flatten() {
-            if row["result"] != "same" {
+            if !super::settled(row) {
                 let result = row["result"].as_str().unwrap_or("no answer");
                 found.push(Change { class: name, entry: Some(row), result });
             }

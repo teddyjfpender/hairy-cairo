@@ -2,12 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use clap::{Parser, Subcommand};
 use hc_oracle::{
-    casm, certificate, compile, corelib, libfuncs, lowered, run, sierra, vm_run, wrapper,
+    call, casm, certificate, compile, corelib, crates, libfuncs, lowered, run, sierra, vm_run,
+    wrapper,
 };
 
 #[derive(Debug, Parser)]
@@ -37,7 +38,30 @@ enum Command {
         /// Disable automatic gas withdrawals, as cairo-run without --available-gas.
         #[arg(long)]
         no_gas: bool,
-        /// Path to `corelib/src`; defaults to `$HC_CORELIB` or the setup cache.
+        /// Path to `corelib/src`; defaults to `$HC_CORELIB`, the copy in the download or the cache.
+        #[arg(long)]
+        corelib: Option<PathBuf>,
+        /// Compile a program that has warnings, and print them.
+        #[arg(long)]
+        allow_warnings: bool,
+        /// The edition of a .cairo file, for example `2024_07`. The default is `2023_01`.
+        #[arg(long, value_name = "NAME", value_parser = compile::edition)]
+        edition: Option<compile::Edition>,
+    },
+    /// Compile the first crate of a JSON file that holds the text of all files (`hc-crates/v1`, see
+    /// `hc_oracle::crates`). Warnings do not stop it. If the program is refused, the exit code is 1 and
+    /// the messages have an error.
+    CompileCrates {
+        crates: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Write the errors and warnings here, as a JSON array.
+        #[arg(long)]
+        messages: PathBuf,
+        /// Disable automatic gas withdrawals, as cairo-run without --available-gas.
+        #[arg(long)]
+        no_gas: bool,
+        /// Path to `corelib/src`; defaults to `$HC_CORELIB`, the copy in the download or the cache.
         #[arg(long)]
         corelib: Option<PathBuf>,
     },
@@ -70,6 +94,8 @@ enum Command {
     },
     /// Print the hash by which Starknet knows a Sierra class, or `none` for a class without an ABI.
     ClassHash { source: PathBuf },
+    /// Print both versions of the hash of a compiled class as JSON.
+    CompiledClassHash { source: PathBuf },
     /// Resolve a selector or one concrete built-in map path for the storage layout tool.
     #[command(hide = true)]
     StorageBase {
@@ -84,6 +110,9 @@ enum Command {
     ClassPack(Pack),
     /// Run entry points of two contract classes on the same inputs, and look for a difference.
     ClassDiffer(Differ),
+    /// Run all entry points of a contract class on many inputs, and list what the runs did. For
+    /// `tools/check_facts_command.py`.
+    ClassObserve(Observe),
     /// Repackage a versioned Sierra program with the original class ABI and entry points.
     ClassRepack(Repack),
     /// Lower Sierra JSON to the CASM artifact (JSON).
@@ -137,6 +166,9 @@ enum Command {
         #[arg(long, default_value = "::main")]
         entry: String,
     },
+    /// Run one function with the words of a CASM artifact, and write how it ended as JSON, for
+    /// `hc run`. The program prints on standard output.
+    Call(CallArgs),
     /// Assemble a program with upstream's executable wrapper, without gas, and write the words and
     /// the header's instructions (`hc-test/executable/v1`), for `tools/check_arena_validation.py`.
     Executable {
@@ -217,6 +249,14 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Run chains of entry points of several classes on one state each (`hc-test/class-chain/v1`), for
+    /// `tools/check_upgrade_command.py`.
+    ClassChain {
+        /// JSON list of chains of steps with `class` (a file), `selector` and `calldata`.
+        chains: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Write the functions, declarations and statements of Cairo files (`hc-meta/outline/v1`),
     /// for `hc gas diff`. The input is a JSON list of paths, because the list can be long.
     Outline {
@@ -229,6 +269,14 @@ enum Command {
     Syntax {
         /// JSON list of source files.
         list: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+    },
+    /// Write the storage layouts and the classes of the contracts of a Scarb project
+    /// (`hc-meta/storage/v1`) into a new directory, for `hc upgrade-check`.
+    StorageLayout {
+        /// The project as `hc` describes it (`hc-meta/project/v1`).
+        project: PathBuf,
         #[arg(short, long)]
         output: PathBuf,
     },
@@ -330,6 +378,9 @@ struct Differ {
     /// The same seed gives the same inputs.
     #[arg(long, default_value_t = 1)]
     seed: u64,
+    /// Two calls that panic with other data are no difference.
+    #[arg(long)]
+    ignore_panic_data: bool,
     #[arg(short, long)]
     output: PathBuf,
 }
@@ -351,10 +402,39 @@ fn class_differ(args: &Differ) -> Result<()> {
         inputs: args.inputs,
         time: std::time::Duration::from_secs(args.seconds),
         seed: args.seed,
+        quiet: args.ignore_panic_data,
     };
     // A program can make the runner panic. That is one input without an answer.
     std::panic::set_hook(Box::new(|_| {}));
     let found = hc_oracle::differ::search(&read(&args.old)?, &read(&args.new)?, &targets, limits);
+    let _ = std::panic::take_hook();
+    write(&args.output, &(serde_json::to_string(&found?)? + "\n"))
+}
+
+#[derive(clap::Args, Debug)]
+struct Observe {
+    class: PathBuf,
+    /// Inputs for each entry point.
+    #[arg(long, default_value_t = 500)]
+    inputs: usize,
+    /// Seconds for each entry point.
+    #[arg(long, default_value_t = 20)]
+    seconds: u64,
+    /// The same seed gives the same inputs.
+    #[arg(long, default_value_t = 1)]
+    seed: u64,
+    #[arg(short, long)]
+    output: PathBuf,
+}
+
+fn class_observe(args: &Observe) -> Result<()> {
+    let class =
+        std::fs::read(&args.class).with_context(|| format!("reading {}", args.class.display()))?;
+    let time = std::time::Duration::from_secs(args.seconds);
+    let limits =
+        hc_oracle::differ::Limits { inputs: args.inputs, time, seed: args.seed, quiet: false };
+    std::panic::set_hook(Box::new(|_| {}));
+    let found = hc_oracle::differ::observe(&class, limits);
     let _ = std::panic::take_hook();
     write(&args.output, &(serde_json::to_string(&found?)? + "\n"))
 }
@@ -412,10 +492,11 @@ fn compile_source(
     output: &Path,
     text: Option<PathBuf>,
     corelib: Option<PathBuf>,
-    no_gas: bool,
+    settings: compile::Settings,
 ) -> Result<()> {
     let corelib = corelib::resolve(corelib)?;
-    let program = compile::cairo_to_sierra_with(source, &corelib, !no_gas)?;
+    let (program, warnings) = compile::compile(source, &corelib, &settings)?;
+    eprint!("{warnings}");
     let json = sierra::to_json(&program)?;
     if output == Path::new("-") {
         use std::io::Write;
@@ -429,17 +510,74 @@ fn compile_source(
     Ok(())
 }
 
-fn record(input: &Path, casm: &Path, output: &Path, entry: &str, executable: bool) -> Result<()> {
-    let artifact: casm::CasmArtifact = serde_json::from_slice(&std::fs::read(casm)?)?;
-    let words = run::CasmProgram {
+fn compile_crates(
+    input: &Path,
+    output: &Path,
+    messages: &Path,
+    corelib: Option<PathBuf>,
+    gas: bool,
+) -> Result<()> {
+    let bytes = std::fs::read(input).with_context(|| format!("reading {}", input.display()))?;
+    let input = serde_json::from_slice(&bytes).context("parsing the crates")?;
+    let (program, found) = crates::compile(input, corelib::resolve(corelib)?, gas)?;
+    write(messages, &(serde_json::to_string(&found)? + "\n"))?;
+    let program = program.context("the program has errors")?;
+    write(output, &sierra::to_json(&program)?)
+}
+
+fn from_text(source: &Path, output: &Path) -> Result<()> {
+    let text =
+        std::fs::read_to_string(source).with_context(|| format!("reading {}", source.display()))?;
+    write(output, &sierra::to_json(&sierra::from_text(&text)?)?)
+}
+
+#[derive(Debug, clap::Args)]
+struct CallArgs {
+    sierra: PathBuf,
+    /// The CASM artifact to run.
+    #[arg(long)]
+    casm: PathBuf,
+    /// Name of the function. The default is `main`, or the only function.
+    #[arg(long)]
+    entry: Option<String>,
+    /// Run a program without a gas counter.
+    #[arg(long)]
+    no_gas: bool,
+    #[arg(long, default_value_t = run::AVAILABLE_GAS, conflicts_with = "no_gas")]
+    available_gas: usize,
+    /// Stop after this number of steps.
+    #[arg(long, default_value_t = 10_000_000)]
+    max_steps: usize,
+    #[arg(short, long)]
+    output: PathBuf,
+    /// One Cairo value for each parameter, such as 7, true, 'abc' or [1, 2].
+    #[arg(allow_negative_numbers = true)]
+    args: Vec<String>,
+}
+
+fn call_function(options: CallArgs) -> Result<()> {
+    let CallArgs { sierra: input, casm, entry, no_gas, available_gas, max_steps, output, args } =
+        options;
+    let gas = (!no_gas).then_some(available_gas);
+    let request = call::Request { entry, args, gas, max_steps };
+    let answer = call::call(&sierra::read_json(&input)?, &words(&casm)?, &request)
+        .map_err(|e| anyhow!("{e:#}"))?;
+    write(&output, &(serde_json::to_string(&answer)? + "\n"))
+}
+
+/// The code and the hints of a CASM artifact.
+fn words(casm: &Path) -> Result<run::CasmProgram> {
+    let bytes = std::fs::read(casm).with_context(|| format!("reading {}", casm.display()))?;
+    let artifact: casm::CasmArtifact = serde_json::from_slice(&bytes)?;
+    let hints = artifact.instructions.into_iter().filter(|i| !i.hints.is_empty());
+    Ok(run::CasmProgram {
         bytecode: artifact.bytecode,
-        hints: artifact
-            .instructions
-            .into_iter()
-            .filter(|i| !i.hints.is_empty())
-            .map(|i| (i.pc, i.hints))
-            .collect(),
-    };
+        hints: hints.map(|i| (i.pc, i.hints)).collect(),
+    })
+}
+
+fn record(input: &Path, casm: &Path, output: &Path, entry: &str, executable: bool) -> Result<()> {
+    let words = words(casm)?;
     let program = sierra::read_json(input)?;
     let report = if executable {
         vm_run::vm_run_executable(&program, entry, &words)?
@@ -477,6 +615,12 @@ fn write_class_run(source: &Path, calls: &Path, output: &Path) -> Result<()> {
     write_json(output, &hc_oracle::class_run::class_run(&std::fs::read(source)?, &calls)?)
 }
 
+fn write_class_chain(chains: &Path, output: &Path) -> Result<()> {
+    let chains: Vec<Vec<hc_oracle::class_run::Step>> =
+        serde_json::from_slice(&std::fs::read(chains)?)?;
+    write_json(output, &hc_oracle::class_run::class_chain(&chains)?)
+}
+
 fn write_outline(list: &Path, output: &Path) -> Result<()> {
     let paths: Vec<PathBuf> = serde_json::from_slice(&std::fs::read(list)?)?;
     write_json(output, &hc_oracle::outline::outlines(&paths)?)
@@ -500,6 +644,24 @@ fn write_gas_meta(input: &Path, output: &Path, costs: Option<&Path>) -> Result<(
     let config = entry_config(&program, costs, output)?;
     let meta = certificate::gas_meta_with_config(&program, &bytes, config)?;
     write(output, &(hc_core::to_canonical(&meta)? + "\n"))
+}
+
+fn print_class_hash(source: &Path) -> Result<()> {
+    let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
+    println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
+    Ok(())
+}
+
+fn print_compiled_class_hash(source: &Path) -> Result<()> {
+    let hash = hc_oracle::compiled_hash::compiled_class_hash(&std::fs::read(source)?)?;
+    println!("{}", serde_json::to_string(&hash)?);
+    Ok(())
+}
+
+fn print_type_sizes(input: &Path) -> Result<()> {
+    let sizes = certificate::v1::type_sizes(&sierra::read_json(input)?)?;
+    println!("{}", hc_core::to_canonical(&sizes)?);
+    Ok(())
 }
 
 // Same default path as Core's starknet::storage::Map. Custom Store and Hash
@@ -530,14 +692,14 @@ fn storage_base(name: &str, keys: &[String], key_type: Option<MapKey>) -> Result
 
 fn main() -> Result<()> {
     match Cli::parse().command {
-        Command::Compile { source, output, text, corelib, no_gas } => {
-            compile_source(&source, &output, text, corelib, no_gas)?;
+        Command::Compile { source, output, text, corelib, no_gas, allow_warnings, edition } => {
+            let settings = compile::Settings { gas: !no_gas, allow_warnings, edition };
+            compile_source(&source, &output, text, corelib, settings)?;
         }
-        Command::Assemble { source, output } => {
-            let text = std::fs::read_to_string(&source)
-                .with_context(|| format!("reading {}", source.display()))?;
-            write(&output, &sierra::to_json(&sierra::from_text(&text)?)?)?;
+        Command::CompileCrates { crates, output, messages, no_gas, corelib } => {
+            compile_crates(&crates, &output, &messages, corelib, !no_gas)?;
         }
+        Command::Assemble { source, output } => from_text(&source, &output)?,
         Command::Lowered { source, output, corelib } => {
             let corelib = corelib::resolve(corelib)?;
             lowered::write_dump(&source, &corelib, &output)?;
@@ -546,13 +708,12 @@ fn main() -> Result<()> {
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
-        Command::ClassHash { source } => {
-            let hash = hc_oracle::class_hash::class_hash(&std::fs::read(source)?)?;
-            println!("{}", hash.map_or_else(|| "none".to_owned(), |hash| format!("{hash:#066x}")));
-        }
+        Command::ClassHash { source } => print_class_hash(&source)?,
+        Command::CompiledClassHash { source } => print_compiled_class_hash(&source)?,
         Command::StorageBase { name, keys, key_type } => storage_base(&name, &keys, key_type)?,
         Command::ClassPack(args) => class_pack(&args)?,
         Command::ClassDiffer(args) => class_differ(&args)?,
+        Command::ClassObserve(args) => class_observe(&args)?,
         Command::ClassRepack(args) => repack(&args)?,
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
             write_casm(&input, &output, no_gas, entry_costs.as_deref())?;
@@ -571,6 +732,7 @@ fn main() -> Result<()> {
             )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
+        Command::Call(args) => call_function(args)?,
         Command::CodeRun { input } => {
             let input = serde_json::from_slice(&std::fs::read(&input)?)?;
             println!("{}", serde_json::to_string(&hc_oracle::code_run::run(&input)?)?);
@@ -612,13 +774,13 @@ fn main() -> Result<()> {
         }
         Command::ClassGas { source, output } => write_class_gas(&source, &output)?,
         Command::ClassRun { source, calls, output } => write_class_run(&source, &calls, &output)?,
+        Command::ClassChain { chains, output } => write_class_chain(&chains, &output)?,
         Command::Outline { list, output } => write_outline(&list, &output)?,
         Command::Syntax { list, output } => write_syntax(&list, &output)?,
-        Command::TypeSizes { sierra: input } => {
-            let program = sierra::read_json(&input)?;
-            let sizes = certificate::v1::type_sizes(&program)?;
-            println!("{}", hc_core::to_canonical(&sizes)?);
+        Command::StorageLayout { project, output } => {
+            hc_oracle::layout::layouts(&project, &output)?;
         }
+        Command::TypeSizes { sierra } => print_type_sizes(&sierra)?,
         Command::Signatures { sierra: input } => {
             let rows = hc_oracle::simulation::signatures(&sierra::read_json(&input)?)?;
             println!("{}", serde_json::to_string(&rows)?);

@@ -2,17 +2,20 @@
 //! They come from the front end, and no proof covers them.
 
 use std::collections::{BTreeSet, VecDeque};
+use std::path::PathBuf;
 
 use hc_sierra::json::GenericArg;
 use hc_sierra::{SierraProgram, Statement};
 use serde_json::{Value, json};
 
 /// One source file of the user, with the module that it holds.
-#[derive(PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(super) struct File {
     pub(super) name: String,
     pub(super) module: String,
     pub(super) text: String,
+    /// Where the module system looks for the file, below the directory of the first file.
+    pub(super) mounts: Vec<PathBuf>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -93,7 +96,8 @@ impl Map {
         None
     }
 
-    fn direct(&self, program: &SierraProgram, n: usize) -> Option<Place> {
+    /// The place of a statement whose code the user wrote.
+    pub(super) fn direct(&self, program: &SierraProgram, n: usize) -> Option<Place> {
         let (function, offset) = self.origin(program, n)?;
         if library(function) {
             return None;
@@ -206,6 +210,7 @@ mod tests {
             name: name.into(),
             module: module.into(),
             text: String::new(),
+            mounts: Vec::new(),
         };
         let map = Map {
             files: vec![file("lib.cairo", "a"), file("b.cairo", "a::b"), file("bc.cairo", "a::bc")],

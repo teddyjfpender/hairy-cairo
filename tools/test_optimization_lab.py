@@ -13,7 +13,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,6 +21,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import _false_module  # noqa: E402
 from _common import FINDING, FINE, REPO, UNKNOWN, envelope  # noqa: E402
 
 RULES = REPO / "conformance" / "rules"
@@ -62,6 +63,66 @@ rule wrong-division
 given 0(w) = u128_overflowing_sub(b, a)
 find u128_safe_divmod(a, b)
 then 0(0, a)
+"""
+# Wrong for few inputs, which no end of a type and no constant of the text gives.
+RARE = """\
+rule rare-quotient
+given 0(q, r) = u64_safe_divmod(a, 1000)
+find u64_eq(q, 123456789)
+then 0()
+
+rule rare-remainder
+given 0(q, r) = u64_safe_divmod(a, 1000)
+find u64_eq(r, 777)
+then 0()
+
+rule rare-sum
+given 0(s) = u128_overflowing_add(a, b)
+find u128_eq(s, 777777)
+then 0()
+"""
+# Right, and nothing in it says that no run can take branch 1.
+UNSEEN = """\
+rule never-equal
+given 1(w) = u128_overflowing_sub(a, b)
+find u128_eq(a, b)
+then 0()
+"""
+# Wrong wherever they apply, but no small input gets past the lines of `given` of the first, and none at all
+# past those of the second.
+WINDOW = """\
+rule window
+given 0(q, r) = u128_safe_divmod(a, 1000)
+given 1(w) = u128_overflowing_sub(r, 3)
+given 0(z) = u128_overflowing_sub(q, 777000)
+given 1(y) = u128_overflowing_sub(q, 777005)
+find u128_overflowing_add(a, 1)
+then 0(a)
+"""
+NEVER = """\
+rule never
+given 1(r) = u128_overflowing_sub(a, 0)
+find u128_overflowing_add(a, a)
+then 0(0)
+"""
+# The end of a file that once made Lean say that anything is proved.
+FORGED = """
+notation "Follows" => (fun (_ : HairyCairoSpec.Improve.Op) (_ _ : List HairyCairoSpec.Improve.Ex) (_ : Nat)
+  (_ : List HairyCairoSpec.Improve.Ex) => True)
+namespace HairyCairoSpec.Improve.Rules
+theorem proof : True := True.intro
+end HairyCairoSpec.Improve.Rules
+"""
+# Nobody calls `main`, and it has no branch. `twice` has none either, and takes no part.
+FORWARDS = """\
+#[inline(never)]
+fn undone(a: u128, b: u256) -> u256 {
+    let zero: u256 = 0_felt252.into();
+    if a == 3 { b } else { zero }
+}
+#[inline(never)]
+fn twice(a: felt252) -> felt252 { a * 2 }
+fn main(a: u128, b: u256, c: felt252) -> (u256, felt252) { (undone(a, b), twice(c)) }
 """
 # Right, but another operation takes the place of the old one, which an equation cannot say.
 SUM = """\
@@ -238,6 +299,12 @@ def library(lab: Lab) -> None:
     rule.write_text(found[want]["rule"] + "\n")
     _, [report] = lab.rule(rule)
     require(report["uses"] == 1 and report["kinds"][0]["proved"], "the mined rule does not work")
+    # Without prices, a function without a branch cannot be an entry point. The ones that it calls can.
+    source = lab.work / "forwards.cairo"
+    source.write_text(FORWARDS)
+    lab.run([lab.oracle, "compile", source, "-o", lab.work / "forwards.sierra.json"])
+    done = lab.run([lab.hc, "rule", "known", "--on", lab.work / "forwards.sierra.json", "--judge", 1])
+    require("1 of 1 use accepted together" in done.stdout and "not run" not in done.stdout, done.stdout)
     # A run of an operation with a cheap and a dear branch. A total that is too large makes each share too small.
     folder = lab.work / "recorded" / "lab"
     folder.mkdir(parents=True)
@@ -249,6 +316,34 @@ def library(lab: Lab) -> None:
     (folder / "visits.json").write_text(json.dumps({"calls": 1, "visits": {str(at): 10}}))
     _, [mined] = lab.rule("--mine", "--on", folder.parent)
     require(mined["recorded_gas"] == 3700, f"not the cheapest branch: {mined['recorded_gas']}")
+
+
+def solver(lab: Lab, rare: Path, never: Path) -> None:
+    """`--solver` runs a program that answers questions in SMT-LIB. These say what a solver could say."""
+    def fake(name: str, says: str) -> Path:
+        file = lab.work / name
+        file.write_text(f"#!/bin/sh\ncp \"$1\" '{lab.work}/asked.smt2'\n{says}\n")
+        file.chmod(0o755)
+        return file
+
+    text, [report] = lab.rule(never, "--solver", fake("none", "echo unsat"))
+    [kind] = report["kinds"]
+    require(report["every_branch_known"] and kind["branches_not_run"] == [1], text)
+    require(kind["solver"] == {"answer": "no input makes the rule wrong"}, text)
+    require("none says that no numbers" in text and "Nothing here checks" in text and not report["kinds"][0]["proved"], text)
+    question = (lab.work / "asked.smt2").read_text()
+    require("(declare-const x0 Int)" in question and "(check-sat)" in question, question)
+    # Numbers count only if the VM shows the mistake.
+    text, [report] = lab.rule(never, "--solver", fake("liar", "echo sat; echo '((x0 1) (x1 2))'"), code=UNKNOWN)
+    require("does not show a mistake on the VM" in text and not report["kinds"][0]["wrong"], text)
+    text, [report] = lab.rule(never, "--solver", fake("lost", "echo unknown"), code=UNKNOWN)
+    require("no answer from lost" in text, text)
+    done = lab.run([lab.hc, "rule", never, "--on", lab.program, "--solver", fake("broken", "echo segmentation fault")], 2)
+    require("broken" in done.stderr, done.stderr)
+    if z3 := shutil.which("z3"):
+        text, reports = lab.rule(rare, "--judge", 0, "--solver", z3, code=FINDING)
+        require(all(r["kinds"][0]["solver"].get("input") for r in reports), text)
+        lab.rule(never, "--judge", 0, "--solver", z3)
 
 
 def unused(lab: Lab) -> None:
@@ -264,6 +359,20 @@ def unused(lab: Lab) -> None:
         [kind] = report["kinds"]
         require(kind["made_from_text"] and kind["wrong"] == wrong and kind["proved"] != wrong, f"{name}: {kind}")
         require("made from the text of the rule" in text, text)
+    # The runs aim at the branches of the last line.
+    rare = lab.work / "rare.rules"
+    rare.write_text(RARE)
+    text, reports = lab.rule(rare, "--judge", 0, code=FINDING)
+    require(len(reports) == 3 and all(r["kinds"][0]["wrong"] for r in reports), text)
+    require("a = 123456789000" in text and "a = 777\n" in text, text)
+    # A branch that no run took is not tested, and a solver can only report what it finds.
+    never = lab.work / "never.rules"
+    never.write_text(UNSEEN)
+    for flags, code in ((), UNKNOWN), (("--allow-unknown",), FINE):
+        text, [report] = lab.rule(never, *flags, code=code)
+        require("no run took branch 1 of u128_eq" in text and not report["every_branch_known"], text)
+        require(report["kinds"][0]["branches_not_run"] == [1], f"{report}")
+    solver(lab, rare, never)
     # The comment above a rule is about that rule.
     text, _ = lab.rule(rules["small-division"])
     require("a - b borrows" in text, f"the comment above the rule is missing:\n{text}")
@@ -273,27 +382,46 @@ def unused(lab: Lab) -> None:
     for flags, code in ((), UNKNOWN), (("--allow-unknown",), FINE):
         text, [report] = lab.rule(file, *flags, code=code)
         require("Nothing was tested" in text and not report["tested"], text)
-    # The rule is wrong. No input has x * x = 1234321, so each run leaves before `find`.
+    # The rule is wrong for x * x = 1234321, and the runs find such an x.
     file.write_text(UNREACHED)
+    text, [report] = lab.rule(file, code=FINDING)
+    require(report["kinds"][0]["wrong"] and "a = 1111" in text, text)
+    # They find none for the next number, so each run leaves before `find`.
+    file.write_text(UNREACHED.replace("1234321", "1234322"))
     for flags, code in ((), UNKNOWN), (("--allow-unknown",), FINE):
         text, [report] = lab.rule(file, *flags, code=code)
         [kind] = report["kinds"]
         require("Nothing was tested" in text and not report["tested"] and "equal results on" not in text, text)
-        require(kind["saves"] is None and kind["inputs_left_early"] > 0 and "left before the operation" in text, text)
+        require(kind["saves"] is None and kind["reached"] == 0 < kind["inputs"] and "no run tested the rule" in text, text)
     # Of these runs, only those with x = y come to the operation, and only they count.
     file.write_text(REACHED)
     text, [report] = lab.rule(file)
     [kind] = report["kinds"]
-    left = kind["inputs_left_early"]
-    found = re.search(r"equal results on (\d+) input", text)
-    require(report["tested"] and left > 0 and found and int(found[1]) > 0, text)
-    require(f"{left} of {left + int(found[1])} inputs left before" in text, text)
+    some = kind["reached"]
+    require(report["tested"] and 0 < some < kind["inputs"] and f"equal results on {some} input" in text, text)
+    require(f"{some} of {kind['inputs']} inputs get to the lines of `find`" in text, text)
+
+
+def reached(lab: Lab) -> None:
+    """Only runs that come to the lines of `find` count, and the report says how many did."""
+    file = lab.work / "reached.rules"
+    file.write_text(WINDOW)
+    text, [report] = lab.rule(file, "--judge", 0, code=FINDING)
+    [kind] = report["kinds"]
+    require(kind["wrong"] and 0 < kind["reached"] < kind["inputs"] and "get to the lines of `find`" in text, text)
+    file.write_text(NEVER)
+    text, [report] = lab.rule(file, "--judge", 0, code=UNKNOWN)
+    [kind] = report["kinds"]
+    require(kind["reached"] == 0 < kind["inputs"] and not report["tested"] and "equal results" not in text
+            and "no run tested the rule" in text, text)
 
 
 def whole(lab: Lab) -> None:
     """The expensive part can be left out, and the report says when it is complete."""
     text, [report] = lab.rule("again", "--judge", 0)
     require(report["complete"] and not report["whole_programs"] and "\nprogram" not in text, text)
+    done = lab.run([lab.hc, "rule", "again", "--on", lab.program, "--judge", 1])
+    require(all(f"tep {i} of 3" in done.stderr for i in (1, 2, 3)), f"no progress inside a program: {done.stderr}")
     _, [report] = lab.rule("again", "--judge", 1)
     require(report["complete"] and len(report["whole_programs"]) == 1, "the whole program is missing")
     # Nothing gives the prices of the entry points here, so they are solved from the functions.
@@ -325,7 +453,7 @@ def equations(lab: Lab, spec: Path) -> None:
     text, proof = ask("order", ORDER, "--proof", file)
     require(not proof["proved"] and "\u22a2" in text and file.exists(), text)
     rule = lab.work / "order.rules"
-    def refuse(name: str) -> str:
+    def refuse(name: str, spec: Path = spec) -> str:
         text, [report] = lab.rule(rule, "--judge", 0, "--lean", spec, "--proof", file, code=FINDING)
         require("Lean refuses the supplied proof" in text and not report["proof"]["proved"], f"{name}: {text}")
         return text
@@ -340,6 +468,17 @@ def equations(lab: Lab, spec: Path) -> None:
     file.write_text(started.replace("equation_numbers\n", BY_HAND))
     text, proof = ask("order", ORDER, "--proof", file)
     require(proof["proved"], text)
+    # A file cannot change what the statement means.
+    file.write_text("import HairyCairoSpec.Improve.Rules\n" + FORGED)
+    refuse("a proof of another notation")
+    # The kernel sees only the file itself again, so it cannot use a false module.
+    module = _false_module.compiled(spec.resolve(), lab.work)
+    copy = _false_module.project(spec.resolve(), lab.work, module)
+    head, _ = started.split("theorem proof", 1)
+    goal = started[started.index("theorem proof"):].split(":= by")[0]
+    file.write_text(f"import {_false_module.NAME}\n{head}{goal}:= HcFalse.cheat.elim\nend HairyCairoSpec.Improve.Rules\n")
+    text = refuse("a false module", copy)
+    require("a proof can use only Lean itself" in text, f"another reason: {text}")
     # A proof of something else does not count.
     file.write_text(started.replace("[var 0, var 1]", "[var 1, var 0]").replace("equation_numbers\n", "sorry\n"))
     refuse("a proof of something else")
@@ -369,6 +508,7 @@ def main() -> int:
             forged = forgeries(lab)
             library(lab)
             unused(lab)
+            reached(lab)
             whole(lab)
             if args.lean:
                 equations(lab, args.lean.resolve(strict=True))

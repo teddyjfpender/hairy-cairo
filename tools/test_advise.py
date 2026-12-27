@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,8 +27,9 @@ from test_gas import unpack  # noqa: E402
 BASE = REPO / "conformance/advice"
 ALL = ("--min-saving", "100", "--limit", "100")
 
-# One entry for each function with a place to improve. Sharing an address is right in two traps. In
-# trap_packed the second read can use the first one, and not the value that was written.
+# One entry for each function with a place to improve. Sharing an address is right in some traps, and
+# trap_box reads one member of a value. In trap_packed the second read can use the first one, and not the
+# value that was written.
 SUGGESTED = sorted([
     ("pack-struct", "Order"), ("read-in-loop", "good_loop"), ("paid-not-run", "good_branch"),
     ("repeated-info", "good_info"), ("repeated-info", "good_infos"),
@@ -42,11 +44,21 @@ SUGGESTED = sorted([
     ("repeated-read", "good_two_reads"), ("repeated-read", "good_core"),
     ("repeated-read", "good_after_condition"), ("repeated-read", "trap_packed"),
     ("repeated-address", "wide_values"), ("repeated-address", "small_values"),
+    ("unused-members", "good_order"), ("unused-members", "good_member"),
+    ("unused-members", "good_direct_member"), ("unused-members", "trap_box"),
+    ("unused-members", "good_two_names"),
+    ("repeated-address", "trap_changed"),
+    ("repeated-address", "trap_late_value"),
+    ("unused-members", "good_two_names"), ("unchanged-members", "good_changed"),
+    ("unchanged-members", "good_assigned"), ("unchanged-members", "good_rest"),
 ])
 
 # The text of the line that must be refused, and the reason.
 REFUSED = [
     ("struct Flags", "may read or write one alone"),
+    ("struct Parcel", "may read or write one alone"),
+    ("sum += self.prices.entry(n - 1).read();", "its key can panic"),
+    ("sum += self.prices.entry(n / step).read();", "its key can panic"),
     ("struct Lock", "may read or write one alone"),
     ("before + double(1) + self.total.read()", "double is a variable that holds a function"),
     ("before + self.total.read()", "poke is called on another contract"),
@@ -58,6 +70,8 @@ REFUSED = [
     ("count(words.clone()) + words.len()", "used again after the clone"),
     ("self.closes_at.read() - self.opens_at.read()", "only for a new contract"),
     ("let first = self.price.read().value;", "the type Price has its own form in storage"),
+    # The write sets back what the call changed, so it must stay as it is.
+    ("self.pools.write(id, Pool { updated: 9, ..pool });", "a write to the same variable"),
     # The value was computed before, and no variable can bring it here.
     ("sum + self.total.read()", "has the value, but it may not run"),
     ("let first = self.total.read();", "has the value, but it may not run"),
@@ -72,9 +86,10 @@ REFUSED = [
 FORGE = """#!{python}
 import hashlib, os, pathlib, sys
 source = pathlib.Path("src/lib.cairo").read_bytes()
-changed = hashlib.sha256(source).hexdigest() != "{digest}"
+digest = hashlib.sha256(source).hexdigest()
+changed = digest != "{digest}"
 mode = os.environ["FAKE"]
-if changed and mode == "build":
+if changed and mode == "build" or mode == "alone" and digest not in os.environ["GOOD"] + "{digest}":
     sys.exit("error: no such trait\\n --> src/lib.cairo:1:1")
 state = "FAIL" if changed and mode == "test" else "PASS"
 gas = 1000000 - (800 if changed else 0)
@@ -83,6 +98,14 @@ print(f"[{{state}}] shop_integrationtest::calls::values "
       f"(l1_gas: ~0, l1_data_gas: ~96, l2_gas: ~{{gas}})")
 print(f"[{{fuzz}}] shop_integrationtest::calls::any (runs: 256, gas: {{{{max: ~{{gas}}, min: ~5}}}})")
 sys.exit("FAIL" in (state, fuzz))
+"""
+
+
+# Stands for `scarb check`. It refuses one text of the source.
+SCARB = """#!{python}
+import hashlib, os, pathlib, sys
+source = pathlib.Path("src/lib.cairo").read_bytes()
+sys.exit(sys.argv[1:] != ["--offline", "check"] or hashlib.sha256(source).hexdigest() in os.environ["BAD"])
 """
 
 
@@ -154,9 +177,22 @@ def check_suggestions(t: Tests) -> None:
     require(ways.count("total_value") == 6 and "let total_value = self.total.read();" in ways,
             f"one read before all ways: {ways}")
     require(digests(root) == before, "the project changed")
+    check_members(found)
     text = t.run(root, *ALL, says="Nothing is proved, and no file was changed")
     require("estimated:" in text and "proved:" not in text, "wrong words")
     print(f"test_advise: {len(found)} patches are as measured, and no trap has a wrong one")
+
+
+def check_members(found: list[dict]) -> None:
+    """A member that the function sets has no read, and one that an early end does not need comes later."""
+    patches = {row["function"]: row["patch"] for row in found if row["kind"] == "unchanged-members"}
+    added = {name: [line[1:].strip() for line in patch.split("\n") if line.startswith("+")]
+             for name, patch in patches.items()}
+    require("let pool_updated = 7;" in added["good_assigned"], f"a new value needs no read: {added}")
+    require(added["good_rest"][-1] == "self.pools.entry(id).updated.write(5);", f"one member: {added}")
+    late = patches["good_changed"]
+    require(late.index("return 0") < late.index("let pool_debt = pool_entry.debt.read();"),
+            f"the read of `debt` is not after the early end: {late}")
 
 
 def check_width(t: Tests, root: Path, report: dict) -> None:
@@ -187,6 +223,12 @@ def check_together(t: Tests, report: dict) -> None:
     parts = [row["saving"]["all_calls"] for row in rows if row["number"] in together["numbers"]]
     require(together["saving"]["all_calls"] == sum(parts), "the parts do not add up")
     require("together.patch" in report["next"], f"next step: {report['next']}")
+    # A build with the patch replaces the class, so the reader needs a copy to compare the behaviour.
+    for step in "keep a copy", "`scarb build`", "`hc gas diff`", "`hc same --ignore-reads`":
+        require(step in report["next"], f"no {step} in the next step: {report['next']}")
+    # After the common patch, no rule may pack a struct of which one member is read alone.
+    numbers = ", ".join(map(str, layout))
+    require(f"not deployed yet: decide about {numbers} before" in report["next"], f"next step: {report['next']}")
     recorded = t.saved["together"]
     require(together["patch"] == recorded["patch"], "this patch for all was not measured")
     measured = recorded["measured"]
@@ -198,7 +240,7 @@ def check_together(t: Tests, report: dict) -> None:
 def check_patches(t: Tests) -> None:
     root = t.fresh()
     out = t.scratch / "patches"
-    text = t.run(root, *ALL, "--patches", str(out), says=f"next: apply {out}/together.patch")
+    text = t.run(root, *ALL, "--patches", str(out), says=f"next: keep a copy of the project, apply {out}/together.patch")
     patches = sorted(out.iterdir())
     # The text names each file and does not repeat it.
     require("   | " not in text and all(str(patch) in text for patch in patches), f"files: {text}")
@@ -240,11 +282,57 @@ def check_measure(t: Tests) -> None:
             says = "measured: 800 gas less in the tests. 2 tests pass, 1 of them without gas to compare"
             t.run(root, "--limit", "1", "--measure", says=says, SNFORGE=str(forge), FAKE=mode)
         text = t.run(root, "--limit", "3", "--measure", "--json", SNFORGE=str(forge), FAKE=mode)
-        measured = json.loads(text)["together"]["measured"]
-        require(measured["result"] == result, f"{mode}, all together: {measured}")
+        report = json.loads(text)
+        together, step = report["together"], report["next"]
+        if mode == "pass":
+            require(together["measured"]["result"] == result and together["builds"], f"{mode}, together: {together}")
+        else:
+            # A patch that failed is in no common patch, and it is not the next step.
+            require(together is None and step.startswith("apply none of the patches"), f"{mode}: {together} {step}")
+    # Each patch is good alone, and no two of them are.
+    three = [text_with(root, row["patch"], t.scratch) for row in report["suggestions"]]
+    good = " ".join(hashlib.sha256(text).hexdigest() for text in three)
+    report = json.loads(t.run(root, "--limit", "3", "--measure", "--json", SNFORGE=str(forge), FAKE="alone", GOOD=good))
+    require(report["together"] is None, f"a set that does not build: {report['together']}")
+    require("apply the `patch` of suggestion" in report["next"], f"next step: {report['next']}")
     require(digests(root) == before, "a measurement changed the project")
     t.run(root, "--measure", code=ERROR, says="snforge", SNFORGE=str(t.scratch / "missing"))
     print("test_advise: a patch that breaks the build or a test is reported")
+
+
+def text_with(root: Path, patch: str, scratch: Path) -> bytes:
+    """The source of a package after a patch. The package stays as it is."""
+    copy = scratch / "patched.cairo"
+    copy.write_bytes((root / "src/lib.cairo").read_bytes())
+    done = subprocess.run(["patch", "-s", str(copy)], input=patch, capture_output=True, text=True)
+    require(done.returncode == 0, f"patch: {done}")
+    return copy.read_bytes()
+
+
+def check_build(t: Tests) -> None:
+    """With --run, the compiler has to accept the common patch before the report offers it."""
+    root = t.fresh()
+    t.run(root, *ALL, says="not tried: nobody built this patch")
+    before = json.loads(t.run(root, *ALL, "--json"))["together"]
+    require(before["builds"] is None, "a patch that nobody built")
+    forge, scarb = t.scratch / "saved-snforge", t.scratch / "scarb"
+    forge.write_text("#!/bin/sh\nexec cat snfoundry_trace/gas-report.txt\n")
+    scarb.write_text(SCARB.format(python=sys.executable))
+    for path in forge, scarb:
+        path.chmod(0o755)
+    tools = {"SNFORGE": str(forge), "HC_SCARB": str(scarb)}
+    good = json.loads(t.run(root, *ALL, "--run", "--json", BAD="", **tools))["together"]
+    require(good["builds"] is True and good["patch"] == before["patch"], f"a patch that builds: {good}")
+    bad = hashlib.sha256(text_with(root, before["patch"], t.scratch)).hexdigest()
+    less = json.loads(t.run(root, *ALL, "--run", "--json", BAD=bad, **tools))["together"]
+    out = [one["number"] for one in less["left_out"] if "does not build" in one["reason"]]
+    require(less["builds"] is True and len(out) == 1, f"one suggestion less: {less['left_out']}")
+    require(sorted(less["numbers"] + out) == before["numbers"], "another suggestion is gone")
+    # A project that the compiler refuses without a patch says nothing about the patch.
+    source = hashlib.sha256((root / "src/lib.cairo").read_bytes()).hexdigest()
+    none = json.loads(t.run(root, *ALL, "--run", "--json", BAD=source, **tools))["together"]
+    require(none["builds"] is None and none["patch"] == before["patch"], f"not known: {none}")
+    print("test_advise: a common patch that does not build is not offered")
 
 
 def check_damage(t: Tests) -> None:
@@ -281,6 +369,13 @@ def check_damage(t: Tests) -> None:
     source.write_text("// one more line\n" + source.read_text())
     os.utime(source, (2**32, 2**32))
     t.run(root, code=ERROR, says="stale-traces")
+    # A copy of the directory has the traces of the original, with its paths.
+    original, copy = t.fresh(), t.scratch / "a-copy"
+    shutil.copytree(original, copy)
+    for args in ([], ["--measure"]):
+        t.run(copy, *args, code=ERROR, says=f"the saved traces belong to {original}")
+    shutil.rmtree(original)
+    t.run(copy, code=ERROR, says="stale-traces")
     print("test_advise: damaged input is unknown or an error")
 
 
@@ -292,6 +387,7 @@ def main() -> None:
         check_suggestions(tests)
         check_patches(tests)
         check_measure(tests)
+        check_build(tests)
         check_damage(tests)
 
 

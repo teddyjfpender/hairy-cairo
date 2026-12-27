@@ -12,9 +12,18 @@ HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/
 import HairyCairoChecker.SierraCasm
 import HairyCairoChecker.Improve.Verdict
+import HairyCairoChecker.Effects
 import HairyCairoChecker.Same.Report
 import HairyCairoChecker.Optimization
 import HairyCairoChecker.Improve.Run
+import HairyCairoChecker.Improve.Join
+import HairyCairoChecker.Improve.JoinCases
+import HairyCairoChecker.Improve.Infer
+import HairyCairoChecker.Improve.Account
+import HairyCairoChecker.Improve.JoinRun
+import HairyCairoChecker.Improve.JoinTyped
+import HairyCairoChecker.Improve.Optimized
+import HairyCairoChecker.Improve.Carry
 import HairyCairoChecker.EndToEnd.AdditionControls
 import HairyCairoChecker.EndToEnd.FieldControls
 import HairyCairoChecker.TokenMachine
@@ -93,6 +102,7 @@ import HairyCairoChecker.SierraCasm.DictionaryControls
 import HairyCairoChecker.SierraCasm.DictionaryRun
 import HairyCairoChecker.SierraCasm.VmRecording
 import HairyCairoChecker.SierraCasm.Recorded
+import HairyCairoChecker.SierraCasm.Performed
 import HairyCairoChecker.SierraCasm.ArrayContents
 import HairyCairoChecker.SierraCasm.ArrayControls
 import HairyCairoChecker.Source.DirectCall
@@ -165,4 +175,7 @@ import HairyCairoChecker.SourceSierra.Fees.Controls
 import HairyCairoChecker.Source.Pairing
 import HairyCairoChecker.SourceSierra.Whole
 import HairyCairoChecker.SourceSierra.WholeMetered
+import HairyCairoChecker.SourceSierra.Gaps
 import HairyCairoChecker.Target.Words
+import HairyCairoChecker.Starknet.ClassControls
+import HairyCairoChecker.Starknet.Report

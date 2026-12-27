@@ -12,6 +12,7 @@ import gzip
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -70,12 +71,13 @@ class Tests:
         return done.stdout
 
     def changed_oracle(self, old: str, new: str) -> str:
-        """An hc-oracle whose output has another text."""
+        """An hc-oracle whose output has another text, but for syntax trees."""
         self.count += 1
         script = self.scratch / f"oracle-{self.count}.py"
         script.write_text(
             "import subprocess, sys\n"
             f"done = subprocess.run([{self.oracle!r}, *sys.argv[1:]]).returncode\n"
+            "if '-o' not in sys.argv or 'syntax' in sys.argv:\n    sys.exit(done)\n"
             "path = sys.argv[sys.argv.index('-o') + 1]\n"
             "text = open(path).read()\n"
             f"assert {old!r} in text\n"
@@ -133,13 +135,58 @@ def check_lines(t: Tests) -> None:
     require(dear["gas"]["not_run"] < cheap["gas"]["not_run"], "the dear branch ran")
     text = t.run(root, code=FINE, says="least, greatest and mean gas agree with the gas report")
     require("measured: the gas of each line" in text and f"{SOURCE}:{at}" in text, "text")
+    # The report names the class that ran, as the reports of hc same and hc bound do.
+    require(t.json(root)["classes"] == [{"contract": "Till", "class_hash": None}]
+            and "Till: not known without an ABI" in text, "a class without a hash")
+    root, other = t.fresh(), t.fresh()
+    for path in (one / next(iter(t.saved["old"]["classes"])) for one in (root, other)):
+        edit(path, lambda value: value.update(abi=[]))
+    made = subprocess.run([t.oracle, "class-hash", str(path)], capture_output=True, text=True, check=True).stdout.strip()
+    require(t.json(root)["classes"] == [{"contract": "Till", "class_hash": made}] and len(made) == 66, "class hash")
+    t.run(root, code=FINE, says=f"class hashes\n  Till: {made}\n")
+    t.run("diff", root, other, code=FINE, says=f"class hash {made} in both versions")
     print("test_gas: lines add up to the totals of Foundry")
+
+
+def check_functions(t: Tests) -> None:
+    """A function has the gas of its lines, and a function that calls others has theirs, too."""
+    advice = REPO / "conformance/advice"
+    saved = json.loads(gzip.decompress((advice / "saved.json.gz").read_bytes()))
+    root = unpack(advice, saved, t.scratch / "functions")
+    entries = {row["entry"]: row for row in t.json(root)["entries"]}
+    for name, row in entries.items():
+        ran = {(at["file"], at["line"]): sum(at["gas"].values()) - at["gas"]["not_run"] for at in row["lines"]}
+        require(sum(one["own"] for one in row["functions"]) <= sum(ran.values()), f"{name}: too much gas")
+        require(all(0 <= one["own"] <= one["inclusive"] for one in row["functions"]), f"{name}: {row['functions']}")
+        order = [one["inclusive"] for one in row["functions"]]
+        require(order == sorted(order, reverse=True), f"{name}: the dearest is not first")
+    row = entries["Shop.good_call"]
+    outer, rate = row["functions"]
+    require((outer["function"], rate["function"]) == ("good_call", "rate"), f"good_call: {row['functions']}")
+    read = line(root, "self.fee.read() + 1")
+    gas = sum(sum(at["gas"].values()) - at["gas"]["not_run"] for at in row["lines"] if at["line"] == read)
+    require(rate["own"] == rate["inclusive"] == gas > 0, f"rate: {rate} and {gas}")
+    require(outer["own"] + rate["own"] == outer["inclusive"], f"good_call: {row['functions']}")
+    text = t.run(root, "--entry", "good_call", code=FINE, says="with calls  function")
+    require(f"rate  {SOURCE}:{line(root, 'fn rate(')}" in text, text)
+    # An entry point that calls no function of the project has only its lines.
+    require("with calls  function" not in t.run(root, "--entry", "good_read", code=FINE), "one function is no list")
+    print("test_gas: the gas of each function is that of its lines and of what it calls")
 
 
 def edit(path: Path, change) -> None:
     value = json.loads(path.read_text())
     change(value)
     path.write_text(json.dumps(value))
+
+
+def problem(t: Tests, command: str, *args: object, **env: str) -> dict:
+    """An error in its form for programs."""
+    done = subprocess.run([t.hc, command, *map(str, args), "--json"], capture_output=True, text=True,
+                          env=dict(os.environ, HC_ORACLE=t.oracle, **env))
+    error = json.loads(done.stdout)
+    require(done.returncode == error["exit_code"] == ERROR and error["result"] == "error", f"{command}: {done}")
+    return error
 
 
 def check_damage(t: Tests) -> None:
@@ -186,7 +233,21 @@ def check_damage(t: Tests) -> None:
     t.run(root, code=UNKNOWN, says="system call Unheard has no price")
     root = t.fresh()
     (root / report).unlink()
-    t.run(root, code=UNKNOWN, says="--save-trace-data --gas-report")
+    for command in ("gas", "advise"):
+        error = problem(t, command, root)
+        require(error["code"] == "missing-traces" and "gas-report.txt is missing" in error["reason"]
+                and f"`hc gas {root} --run`" in error["next"], f"a package without a saved run: {error}")
+    (root / "Scarb.toml").rename(root / "Other.toml")
+    error = problem(t, "gas", root)
+    require(error["code"] == "usage" and "no Scarb.toml" in error["reason"] and error["next"], f"no package: {error}")
+    error = problem(t, "advise", t.scratch / "nowhere")
+    require(error["code"] == "usage" and "nowhere" in error["reason"] and error["next"], f"no directory: {error}")
+    # The short form for a reader with little room, with all details in a file.
+    root, full = t.fresh(), t.scratch / "full.json"
+    short = t.run(root, "--lines", "0", "--report", full, code=FINE)
+    data = full.read_text()
+    require(len(short) * 4 < len(data) and all(row["entry"] in short for row in json.loads(data)["entries"]),
+            f"no short form: {len(short)} and {len(data)} bytes")
     root = t.fresh()
     (root / klass).unlink()
     t.run(root, code=UNKNOWN, says="cannot read class")
@@ -206,6 +267,9 @@ def check_damage(t: Tests) -> None:
           oracle=t.changed_oracle('"refunds":[[', '"refunds":[],"other":[['))
     for args in (["--lines", "x"], ["--unheard"], [t.scratch / "nowhere"], ["diff", "."]):
         t.run(*args, code=ERROR)
+    for args, page in (["diff", "."], "gas diff"), (["--unheard"], "gas"):
+        error = problem(t, "gas", *args)
+        require(error["code"] == "usage" and f"`hc {page} --help`" in error["next"], f"the wrong page: {error}")
     t.run("--help", code=FINE, says="--run")
     # With --run, a project that does not build gives the error of the compiler. The report of the last
     # run stays.
@@ -221,7 +285,19 @@ def check_damage(t: Tests) -> None:
         error = json.loads(done.stdout)
         require(done.returncode == error["exit_code"] == ERROR and error["code"] == "build-failed"
                 and "E1001" in error["reason"] and "src/lib.cairo:9:1" in error["reason"], f"{command}: {done}")
-    require({path: path.read_bytes() for path in saved} == saved, "a failed build changed the saved run")
+    # The build is fine, and Foundry cannot run. It says why on the error output.
+    old = "[ERROR] No matching class found for version 1.10.0"
+    for text, stderr, says, step in [
+        ("[ERROR] Command universal-sierra-compiler failed", old, old, "UNIVERSAL_SIERRA_COMPILER"),
+        ("Compiling till", "thread main panicked", "thread main panicked", "correct this"),
+        ("[PASS] a::b (l1_gas: ~0)", "", "stopped before all tests ran", "snforge test"),
+    ]:
+        forge.write_text(f"#!/bin/sh\necho '{text}'\necho '{stderr}' >&2\nexit 2\n")
+        for command in ("gas", "advise"):
+            error = problem(t, command, root, "--run", SNFORGE=str(forge))
+            require(error["code"] == "foundry-failed" and says in error["reason"] and step in error["next"],
+                    f"{command}: {error}")
+    require({path: path.read_bytes() for path in saved} == saved, "a failed run changed the saved one")
     print("test_gas: damaged input is unknown or an error")
 
 
@@ -234,6 +310,7 @@ def check_filters(t: Tests) -> None:
             t.run(*args, "--entry", entry, code=ERROR, says="code: unknown-entry-point")
         t.run(*args, "--entry", "pay", "--entry", "pya", code=ERROR, says="`pya`")
         t.run(*args, "--test", "no_such_test", code=ERROR, says="no test has a name with `no_such_test` in it")
+        t.run(*args, "--test", "no_such_test", code=ERROR, says="code: unknown-test")
     two = t.json(old, "--entry", "pay", "--entry", "Till.fee")["entries"]
     require([row["entry"] for row in two] == ["Till.fee", "Till.pay"], "two entry points")
 
@@ -257,6 +334,99 @@ def later(path: Path, seconds: int = 100) -> None:
     """A change of the file at this time from now."""
     then = time.time() + seconds
     os.utime(path, (then, then))
+
+
+def check_fuzz(t: Tests) -> None:
+    """Foundry never saves a trace of a fuzz test. Nobody can close this gap, so a gate must still work."""
+    line = ("[PASS] till_tests::any_{} (runs: 4, (l1_gas: {{max: ~0, min: ~0, mean: ~0, std deviation: ~0}}, "
+            "l2_gas: {{max: ~839320, min: ~833500, mean: ~836410, std deviation: ~2910}}))\n")
+
+    def fuzzed(version: str, *numbers: int) -> Path:
+        root = t.fresh(version)
+        report = root / "snfoundry_trace/gas-report.txt"
+        report.write_text("".join(line.format(n) for n in numbers) + report.read_text())
+        return root
+
+    old, new, summary = fuzzed("old", 1), fuzzed("new", 1, 2), t.scratch / "fuzz.md"
+    plain = t.json(t.fresh())
+    report = t.json(old)
+    require(report["result"] == "complete" and report["fuzz_tests"] == ["till_tests::any_1"]
+            and not report["untraced"], f"a package with a fuzz test is {report['result']}")
+    require(report["entries"] == plain["entries"] and plain["fuzz_tests"] == [], "a fuzz test changed other numbers")
+    says = "not measured: 1 fuzz test. Foundry saves no trace of a test with many inputs"
+    t.run(old, "--markdown", summary, code=FINE, says=says)
+    require(says in summary.read_text(), f"no word about the fuzz test:\n{summary.read_text()}")
+    names = ["till_tests::any_1", "till_tests::any_2"]
+    report = t.json("diff", old, new)
+    require(report["result"] == "complete" and report["fuzz_tests"] == names, f"hc gas diff: {report['result']}")
+    # The limits still count.
+    report = t.json("diff", old, new, "--max-increase", "0", code=FINDING)
+    require(report["calls_over_limit"] > 0, "no call over the limit")
+    # Fuzz tests alone measure nothing, and another test without a trace is still a gap.
+    report = t.json(old, "--test", "any_1", code=UNKNOWN)
+    require([row["test"] for row in report["untraced"]] == names[:1] and not report["fuzz_tests"], f"alone: {report}")
+    trace = next(path for path in (old / "snfoundry_trace").iterdir() if "repeats" in path.name)
+    trace.unlink()
+    require(len(t.json(old, code=UNKNOWN)["untraced"]) == 1, "a lost trace")
+    print("test_gas: fuzz tests are listed, and do not make a gate useless")
+
+
+def check_saved(t: Tests) -> None:
+    """The old version can be a report that a job on the main branch saved. Nobody has to run its tests again."""
+    old, new, base = t.fresh(), t.fresh("new"), t.scratch / "base.json"
+    t.run(old, "--report", base, code=FINE)
+    limits = "--max-increase", "0", "--max-increase", "pay=1000%"
+    for options in ((), limits, ("--entry", "pay", *limits[:2]), ("--test", "relays")):
+        code = FINDING if "--max-increase" in options else FINE
+        full = t.json("diff", old, new, *options, code=code)
+        short = t.json("diff", base, new, *options, code=code)
+        require(short["saved_report"] and not full["saved_report"] and not short["classes"], "which kind of report")
+        for row in full["entries"]:
+            row["causes"] = []
+        same = "entries", "new_calls", "removed_calls", "calls_over_limit", "warnings", "result", "profiles", "prices"
+        for key in same:
+            require(full[key] == short[key], f"{options}: {key} is {short[key]}, not {full[key]}")
+        require(bool(short["entries"]) and ("to see the causes" in (short["next"] or "")) == (code == FINDING),
+                f"next: {short['next']}")
+    summary = t.scratch / "saved.md"
+    says = "the old totals come from a saved report"
+    text = t.run("diff", base, new, "--markdown", summary, code=FINE, says=says)
+    require("causes, added up" not in text and says in summary.read_text(), f"no word about causes: {text}")
+    require("Largest change" in summary.read_text() and "Largest cause" not in summary.read_text(), "an empty column")
+
+    def damaged(change) -> Path:
+        value = json.loads(base.read_text())
+        change(value)
+        path = t.scratch / "damaged.json"
+        path.write_text(json.dumps(value))
+        return path
+
+    def call(value: dict) -> dict:
+        return value["entries"][0]["calls"][0]
+
+    # A gate must not take a damaged report for a cheap version.
+    for change in (lambda v: call(v).pop("total"), lambda v: call(v).update(total="5"), lambda v: v.pop("entries"),
+                   lambda v: call(v).update(total=-1), lambda v: v["entries"][0]["calls"].append(call(v)),
+                   lambda v: call(v).pop("test"), lambda v: v.pop("prices")):
+        t.run("diff", damaged(change), new, "--allow-unknown", code=ERROR, says="is damaged")
+    for text in ("", "[]", t.run("diff", old, new, "--json", code=FINE)):
+        (t.scratch / "other.json").write_text(text)
+        t.run("diff", t.scratch / "other.json", new, code=ERROR, says="is no report of `hc gas`")
+    # Other prices would look like a change of the program.
+    prices = damaged(lambda v: v["prices"].update(starknet="0.1.0"))
+    t.run("diff", prices, new, code=UNKNOWN, says="has prices of Starknet 0.1.0")
+    # What was unknown or failed in the old version stays so.
+    row = {"test": "till_tests::other", "reason": "Foundry saved no trace"}
+    report = t.json("diff", damaged(lambda v: v["untraced"].append(row)), new, code=UNKNOWN)
+    require(report["untraced"] == [row], f"the gap of the saved report: {report['untraced']}")
+    failed = damaged(lambda v: v["failed_tests"].append({"test": "till_tests::other"}))
+    report = t.json("diff", failed, new, code=UNKNOWN)
+    require(report["failed_tests"] == [{"test": "till_tests::other", "version": "old"}], "a test that failed before")
+    before = base.read_bytes()
+    t.run("diff", base, new, "--report", base, code=ERROR, says="overlapping input or output")
+    require(base.read_bytes() == before, "the saved report was replaced")
+    t.run("diff", base, new, "--entry", "nothing", code=ERROR, says="no saved call has the entry point")
+    print("test_gas: a saved report can stand for the old version")
 
 
 def check_directory(t: Tests) -> None:
@@ -392,6 +562,86 @@ cat {saved}/gas-report.txt
     print("test_gas: --run knows which source it ran")
 
 
+def check_class(t: Tests) -> None:
+    """`--replace` runs the tests with another class. Foundry and Scarb are programs that write saved files."""
+    old, new = t.saved["old"], t.saved["new"]
+    (name, made), = old["classes"].items()
+    (_, other), = new["classes"].items()
+    # `class-repack` writes no names, and the places are gone, too.
+    other = dict(other, sierra_program_debug_info=None)
+    replacement = t.scratch / "other.contract_class.json"
+    replacement.write_text(json.dumps(other))
+    scarb, snforge = t.scratch / "scarb.py", t.scratch / "snforge.py"
+    scarb.write_text(f"""#!{sys.executable} -I
+import os, sys
+from pathlib import Path
+if sys.argv[1:] != ["build", "--test"]:
+    sys.exit("arguments")
+path = Path({name!r})
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(Path(os.environ["MADE"]).read_text().replace("@ROOT@", os.getcwd()))
+""")
+    snforge.write_text(f"""#!{sys.executable} -I
+import json, os, subprocess
+from pathlib import Path
+for _ in range(2):
+    subprocess.run([os.environ["SCARB"], "build", "--test"], check=True)
+saved = json.loads(Path(os.environ["SAVED"]).read_text())
+traces = Path("snfoundry_trace")
+traces.mkdir()
+for name, value in saved["traces"].items():
+    (traces / name).write_text(json.dumps(value).replace("@ROOT@", os.getcwd()))
+if os.environ.get("KEEP"):
+    Path({name!r}).write_text(Path(os.environ["MADE"]).read_text())
+print(saved["report"])
+""")
+    for path, value in (("new.json", new), ("old.json", old), ("made.json", made), ("other-scarb.json", new["classes"][name])):
+        (t.scratch / path).write_text(json.dumps(value))
+    for path in (scarb, snforge):
+        path.chmod(0o755)
+    root = t.fresh()
+    before = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+    def run(*args: object, code: int, says: str = "", scarb_made: str = "made.json", keep: str = "",
+            saved: str = "new.json") -> str:
+        env = {"SNFORGE": str(snforge), "SCARB": str(scarb), "MADE": str(t.scratch / scarb_made), "KEEP": keep,
+               "SAVED": str(t.scratch / saved)}
+        os.environ.update(env)
+        try:
+            return t.run("diff", root, *args, code=code, says=says)
+        finally:
+            for key in env:
+                del os.environ[key]
+
+    option = "--replace", f"Till={replacement}"
+    text = run(*option, code=FINE, says="ran again with the class of --replace")
+    require(f"Till: {replacement}" in text and "causes" not in text.replace("no causes are known", ""), text)
+    report = json.loads(run(*option, "--json", code=FINE))
+    require([one["contract"] for one in report["replaced"]] == ["Till"], f"replaced: {report['replaced']}")
+    both = t.json("diff", root, t.fresh("new"))
+    totals = [[(row["entry"], [(call["old"], call["new"], call["failed"]) for call in row["calls"]])
+               for row in one["entries"]] for one in (report, both)]
+    require(totals[0] == totals[1], f"other totals than with two packages: {totals}")
+    require(not any(row["causes"] for row in report["entries"]), "a class has no edit")
+    run(*option, "--max-increase", "0", code=FINDING, says="OVER THE LIMIT")
+    run("--replace", f"Safe={replacement}", code=ERROR, says="no measured call runs a contract with the name Safe",
+        saved="old.json")
+    run("--replace", "Till", code=ERROR, says="CONTRACT=FILE")
+    run("--replace", f"Till={t.scratch / 'gone.json'}", code=ERROR, says="scarb build")
+    run(*option, t.fresh("new"), code=ERROR, says="cannot be used with")
+    # The change must come from the class alone, and the class must really have run.
+    run(*option, code=ERROR, says="the wrong class for the contract Till", keep="yes", saved="old.json")
+    after = {path: path.read_bytes() for path in root.rglob("*") if path.is_file()}
+    require(before == after, "the package changed")
+    # Both classes have a hash only with an ABI.
+    hashed = root / name
+    hashed.write_text(json.dumps(dict(json.loads(hashed.read_text()), abi=[])))
+    changed = json.loads(json.dumps(new["classes"][name]))
+    (t.scratch / "other-scarb.json").write_text(json.dumps(dict(changed, abi=[])))
+    run(*option, code=ERROR, says="Scarb made another class of Till this time", scarb_made="other-scarb.json")
+    print("test_gas: --replace runs the tests with another class, and the package stays as it is")
+
+
 def check_no_code(t: Tests) -> None:
     """A test may call an entry point that does not exist. Foundry reports 0 gas for it."""
     name = "0xcb72bbeb5c48380b31d0a74b0122e768f6fec5b74b992583dcaa9e4f7f07e2"
@@ -494,8 +744,10 @@ def check_gate(t: Tests) -> None:
     require(over("pay=0") == ["Till.pay"], "only one entry point has a limit")
     require(over("1000%", "pay=0") == ["Till.pay"], "a limit with a name comes first")
     require(over("pay=1000%", code=FINE) == [], "a high limit")
+    # No call of these tests ends with a panic, so this limit changes nothing.
+    require(over("0", "panics=1000%") == every, "a limit for calls that end with a panic")
     t.run("diff", old, new, "--max-increase", "nothing=1%", code=ERROR, says="code: unknown-entry-point")
-    for limits in (["0", "1%"], ["pay=0", "Till.pay=1%"], ["nothing=1%"], ["pay="], ["=1%"], ["pay"]):
+    for limits in (["0", "1%"], ["pay=0", "Till.pay=1%"], ["panics=0", "panics=1%"], ["nothing=1%"], ["pay="], ["=1%"], ["pay"]):
         options = [part for limit in limits for part in ("--max-increase", limit)]
         t.run("diff", old, new, *options, code=ERROR)
 
@@ -565,6 +817,10 @@ def check_diff(t: Tests) -> None:
     sizes = report["classes"][0]
     require(sizes["old"]["casm_felts"] < sizes["new"]["casm_felts"], "class size")
     t.run("diff", old, new, code=FINE, says="estimated by name")
+    short = t.run("diff", old, new, "--lines", "0", code=FINE)
+    rows = [line for line in short.splitlines() if "calls changed" in line or "call changed" in line]
+    require(rows and all(re.search(r"changed, [+-][\d ]+ [+-][\d.]+%", line) for line in rows) and "more causes" not in short,
+            f"no number for each entry point: {short}")
     t.run("diff", old, new, "--max-increase", "0", code=FINDING, says="OVER THE LIMIT")
     t.run("diff", new, old, "--max-increase", "0", code=FINE)
     t.run("diff", old, new, "--max-increase", "1000%", code=FINE)
@@ -639,7 +895,9 @@ def check_failed(t: Tests) -> None:
     root = t.fresh()
     path = root / "snfoundry_trace/gas-report.txt"
     path.write_text(path.read_text().split("Tests: ")[0])
-    t.run(root, code=UNKNOWN, says="The run was stopped")
+    error = problem(t, "gas", root)
+    require(error["code"] == "missing-traces" and "The run was stopped" in error["reason"]
+            and "--run" in error["next"], f"a stopped run: {error}")
     # A run with a filter is not the whole project.
     root = t.fresh()
     path = root / "snfoundry_trace/gas-report.txt"
@@ -686,12 +944,16 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as scratch:
         tests = Tests(oracle, hc, Path(scratch).resolve())
         check_lines(tests)
+        check_functions(tests)
         check_damage(tests)
         check_filters(tests)
+        check_fuzz(tests)
+        check_saved(tests)
         check_directory(tests)
         check_stale(tests)
         check_path_packages(tests)
         check_run(tests)
+        check_class(tests)
         check_no_code(tests)
         check_names(tests)
         check_gate(tests)

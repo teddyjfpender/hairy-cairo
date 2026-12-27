@@ -29,7 +29,7 @@ def verify (src : ByteArray) (p : V1.Sierra) (roles : List (Nat × Role)) :
       | some f =>
         if shape : layout p f then
           if ok : recognizes p {} = true then
-            (check p {} .family src [(0,0)] roles).map fun ⟨valid⟩ =>
+            (check p {} .family src [(0,0)] roles).map fun ⟨_, valid⟩ =>
               ⟨exact_result valid ⟨d, read, sig⟩ first shape ok⟩
           else .error "expected the debit-first u128 transfer instructions and exact panic words"
         else .error "unexpected transfer entry, range-check parameter or panic result"

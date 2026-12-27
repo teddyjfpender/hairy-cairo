@@ -1,7 +1,9 @@
 # Assumptions
 
-The owner of the project approved this list for `v0.1.0` on 25 December 2026. **No independent expert has reviewed it
-yet.** [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
+The owner of the project approved the [list of `v0.1.0`](https://github.com/teddyjfpender/hairy-cairo/blob/v0.1.0/docs/assumptions.md)
+on 25 December 2026. The owner approved this list for `v0.2.0` on 26 December
+2026. **No independent expert has reviewed either list.**
+[Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
 A proof uses some facts that it does not prove. We call them assumptions. This page names each one, says it in
 plain words, and says what breaks if it is false. The exact definitions are in the
@@ -22,9 +24,10 @@ A name in `code` appears in reports or in the [policy file](../tools/trust-polic
 | Name | In plain words | If it is false |
 | --- | --- | --- |
 | Lean | The core of Lean checks proofs correctly. Our proofs may use its three standard axioms (`propext`, `Classical.choice`, `Quot.sound`) and no others. | The proofs could be worth nothing |
-| `checker` | The program `hc-check` does what its Lean source says. This includes the Lean compiler, the C compiler, the operating system and your computer. | It could accept a wrong program |
+| `checker` | The program `hc-check` does what its Lean source says. This includes the Lean compiler, the C compiler, the operating system and your computer. If you use the [download](guide/download.md), it also includes whoever built the archive and the way it came to you. | It could accept a wrong program |
 | Our definitions | Our Lean text says correctly what Sierra and CASM mean. For a claim about the source, also what Cairo means. Tests compare these definitions with the official tools on examples. There is no proof, and nobody compares the meaning of your own source. The specification of a stored file is our text too. | The proof is right, but about another language |
 | The machine | Every run that the proof system accepts is a run of our machine model, for the code that was checked. For ordinary instructions, we connect the model to published CPU rules. For the newer Blake2s and QM31 instructions we have only our own rules. No deployed verifier was compared. | A prover could show a run that our proofs do not cover, with a wrong result |
+| The programs of `hc` | `hc` starts other programs: `hc-hs`, `hc-check`, `hc-oracle`, Scarb, and any program that a variable such as `HC_CHECK` names. They run with your rights, and nothing isolates them. They must not change `hc`, the programs that it starts, or the private files of a run. `hc` compares the private files after the checks, but not the programs. | One of them could replace `hc-check`, and then no report is worth anything |
 | `run` | The code in memory is exactly this CASM. The function starts at its entry with its arguments in place, and it returns. Addresses and the length of the run stay below the limits in the theorem. | The claim says nothing about that run |
 
 Programs with these common features also depend on:
@@ -36,6 +39,34 @@ Programs with these common features also depend on:
 | `class` | Contract classes | `hc` reads the Sierra program and the entry points from the class file correctly. `hc-oracle` reads the file too, and a difference is an error. | The proof is about another Sierra program than the one in your class |
 | `gas_metadata` | Programs with a gas counter | The charges agree with the gas model. System calls and dictionaries add two rules, which are listed below. | The gas counter could show a wrong amount |
 | `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on the Starknet operating system, and nobody has reviewed that part yet. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
+
+### Calls of a contract
+
+The claims `finished-calls` and `finished-calls-listed` need these in addition. `hc certify` checks them only on request, and
+without a request a report has none of these assumptions. The report lists the ones that an
+accepted entry point uses. A name with a dot is the name in the policy file. The proof in Lean states each of them
+as a premise of the theorem, so none of them is hidden, and none of them is proved.
+
+| Name | In plain words | If it is false |
+| --- | --- | --- |
+| `class_start` | Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas. It turns away a selector that the class does not have. For each step of the run there is room for 65536 cells below the address 2^64. | The claim says nothing about that call |
+| `class_addresses` | Every address is a number of the field | The same |
+| `class_replies` | Each reply of Starknet fits its system call. It has the right number of values and returns no more gas than the call gave, and the execution information is that of the call. | A contract could read a caller, an amount of gas or a result that no call can give |
+| `starknet_os.program_tail` | The word after the code is a return instruction | The program could continue in unknown code |
+| `air.range_check` | Each cell of the range check builtin holds a number below 2^128, in the part of its memory that the call uses. The Starknet operating system joins the parts of all calls. **We have only an informal argument for that, and nobody has reviewed it.** [Issue 111](https://github.com/teddyjfpender/hairy-cairo/issues/111) says what is missing. | Integers could overflow without notice |
+| `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96` | The builtin computes the right results in the part of its memory that the call uses. The argument for the parts is the same one. | A prover could choose a hash, and so the address of an entry in storage |
+| `class_prices` | The table of builtin prices has exactly the prices of the official runner 2.22.0 | The proof does not apply. Other prices need another proof. |
+
+The model of a call is our text too, like the other definitions above. The tests compare it with the official test
+runner on examples. Nobody has compared it with a sequencer or with the Starknet operating system.
+
+### The official front end
+
+This is off by default. With `--frontend upstream`, the official Cairo 2.22.0 front end in `hc-oracle` makes the Sierra.
+Then no claim is about the Cairo source, so the proofs need no assumption about that front end. **If you conclude something
+about your source from such a report, you trust that the front end translated it correctly.** Nothing here checks that.
+
+### Names and files
 
 For a claim about the source, one more small part of `hc` counts. The theorems number the functions of a file and do
 not know their names, so `hc-check` compares the names of the source with those of the Sierra program (the check
@@ -57,11 +88,17 @@ same recorded memory rule. Each proves the actual range-check stop as
 well. The source data alone does not identify the check that failed.
 Neither policy changes the ordinary Sierra relation or the CASM claim.
 
-The front end `hc-hs` does not have to be trusted for the file or for the names. `hc` reads the file itself and gives
-its bytes to the checker. A claim about the source is possible only if the program is this one file and the core
-library. `hc` finds the files of a program from its text, by the lines `mod NAME;`, and `hc-check` refuses a file that
-declares any module. The list of files from `hc-hs` can only stop a run: it is an error if the list lacks the first
-file, or has a file that no `mod` line leads to.
+The answers of the front end `hc-hs` do not have to be trusted for the file or for the names. `hc` reads the files of
+all targets itself, before it starts any program except Scarb, and the checker gets the bytes that `hc` read. When the
+last program has ended, `hc` reads the files again, and a difference is an error. So a program that changes your files
+during a run, and perhaps restores them, cannot get a claim about another text than the one that `hc` read first. This
+holds only if the programs leave each other alone, as the table above says.
+
+A claim about the source is possible only if the program is this one file and the core library. `hc` finds the files of
+a program from its text, by the lines `mod NAME;`, and `hc-check` refuses a file that declares any module. The list of
+files from `hc-hs` can only stop a run: it is an error if the list lacks the first file, or has a Cairo file that no
+`mod` line leads to. There is one exception. If you set the variable `HC_CORELIB`, the list may have the files in that
+directory, because they are the core library that you chose. The report names the variable.
 
 For a Scarb project, Scarb counts too. `hc` asks it for the targets, for the first file and the name of each package,
 for its dependencies, and whether the program has a gas counter. A program with a dependency gets no claim about the
@@ -71,6 +108,32 @@ another file, target or setting than the one you mean. The report names the targ
 
 The report also has facts that no proof covers and no claim uses. Places in the source come from the front end. The
 names of the entry points of a class come from its debug information.
+
+## <a id="original"></a>Only for a comparison with the original
+
+These belong to the claim `optimized-to-original`, which you get with `hc certify NEW --original OLD`. The first four are
+always there, and the others only if the program needs them.
+
+| Name | In plain words | If it is false |
+| --- | --- | --- |
+| `same_network` | Both contracts get the same answers to the same calls to Starknet. A contract that is called with more gas answers the same and gives the extra gas back. A system call never gives back more gas than it got. | The new contract can behave in another way or cost more, for example if it calls a contract that reads its own gas |
+| `typed_caller` | The arguments are values of their declared types, also in the memory that they point to, and the caller gives less than 2^127 gas. The runner supplies the correct table of builtin prices. | The claim says nothing about that call |
+| `field_addresses` | Every address in the memory of the run is a number of the field. `class_addresses` says the same for the claims about calls that end. | The claim says nothing about that call |
+| `operation_types` | The table of the types of all operations, from `hc-oracle`, is correct. The checker compares it with the program where it can. | The claim can read a value as another type than it has |
+| `open_types` | At the counted statements the checker has no rule for the type of a result, or for the operands that the operation allows. It assumes that the result has its declared type and that the operands are allowed. In most contracts there are two kinds: the length of an array, which must be below 2^32, and the data that Starknet returns about the current call. The report counts these statements for each entry point. | The claim says nothing about a run that reaches another value |
+| `range_bounds` | The checker could not follow the range check pointer through this program, so it assumes that each checked cell is below 2^128 | Integers could overflow without notice |
+| `curve_points` | The builtin for elliptic curves returns points of the curve | The claim says nothing about a run with a wrong point |
+| `dictionary_refund` | The gas that comes back when a dictionary is closed depends only on the operands of that operation | The two contracts can get different amounts back |
+
+An entry point that can reach no statement of `open_types` needs none of these assumptions about types inside the
+contract. [The measurement](spec/25-improvement.md#entry-points) lists this for the entry points of real classes. Even with all
+assumptions, the claim is about two class files and one call. [What is missing for a deployed
+contract](spec/25-improvement.md#what-is-missing-for-a-deployed-contract) lists the rest.
+
+A [property that you proved about the original](guide/optimize.md#keep-a-property-that-you-proved) needs the same
+assumptions when it carries to the optimized contract. There is one exception, for a property without gas. If you proved it
+whatever each gas test says, and whatever Starknet would answer to the same request at another gas level, it does not
+need the part of `same_network` about a contract that is called with more gas.
 
 ## Opt-in
 
@@ -94,7 +157,7 @@ enables none.
 | `external_dictionary` | `arena.validated` | Each dictionary keeps its own list of accesses. The caller must check the table of all dictionaries after the run. This one also covers the two rows above. | **A read can return a value from another dictionary.** We have an accepted run in which a new dictionary returns 42 where the source gives 0. |
 | `runtime_return` | `starknet_os.program_tail` | The word after the program is a return instruction | The program could continue in unknown code |
 | `runtime_table` | `runtime.builtin_costs` | The runner supplies the table of builtin prices, and each price is small | The gas charge for builtins could be wrong |
-| `deferred`, `external_boxed_guarantee` | `host.returned_block` | Whoever receives a block of words from this program checks the range of each word | The receiver could use a word that is too large. Inside one program, the checker follows this itself. |
+| `deferred`, `external_boxed_guarantee` | `host.returned_block` | Whoever receives a block of words from this program checks the range of each word | The receiver could use a word that is too large. Inside one program, the checker follows this itself, and the report says `Closed` for these places. |
 | `comparison_token` | none | The result of a certain comparison is used only as that operation requires | A later step could rely on a comparison that proves less than it seems |
 | `external_empty_enum` | none | Nobody passes a value of a type that has no values | Code that should never run could run |
 | `external_debug` | none | Debug output is valid | Printed text could be wrong |
@@ -108,16 +171,16 @@ owns which part. So a dishonest prover can break them, and still get its run acc
 
 | Name in the report | Name in the policy | In plain words | If it is false |
 | --- | --- | --- | --- |
-| `honest_placement` | none | The code, the stack and the memory for range checks do not overlap, and the last two have room for 2^60 cells each. The official runner starts like this, but it packs its memory before a proof. | The claim `source-to-casm-honest` says nothing about the run. **This is the normal case for a run that is proved.** |
 | `allocation` | `alloc.segments` | New memory never overlaps memory that is in use | Two arrays or boxes can share memory |
+| `honest_placement` | none | Only for `source-to-casm-honest`. The code, the stack and the memory of the range check builtin do not overlap, and the last two have room for 2^60 cells each. | That claim says nothing about the run. `source-to-casm` still does. |
 | none | `alloc.provenance` | A pointer stays inside the memory that it was made for | An array can end inside another one |
 | none | `alloc.entry` | The caller gives each array argument memory of its own | An array argument can overlap with other data |
 
 What this means for you:
 
-* Only the claim `source-to-casm-honest` needs `honest_placement`. Most programs without a gas counter
-  can get only this claim and not `source-to-casm`. The claims from Sierra to CASM do not need it: they hold for every placement that a
-  verifier accepts. A proof that the packed run gives the same result as the honest one is still missing.
+* Only the claim `source-to-casm-honest` assumes that a run puts its memory in the honest way (`honest_placement`), and a report
+  has it only next to `source-to-casm`. The claims from Sierra to CASM and the claim `source-to-casm` hold for every placement that a verifier accepts. Only the part of a claim that says that a run
+  *exists* is about an [honest placement](guide/read-a-report.md#honest-placement).
 * `hc certify` prints `allocation` for programs that make arrays or boxes, and a panic also makes an array. The theorem behind
   `sierra-to-casm` does **not** need it: overlapping memory cannot change a value that the program returns from an
   array or a box, because memory never changes during a run.

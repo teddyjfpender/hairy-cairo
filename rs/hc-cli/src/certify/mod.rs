@@ -4,11 +4,16 @@
 //! in every byte.
 
 mod adapters;
+mod calls;
 mod checks;
 mod claims;
 mod compiled;
+mod front;
 mod names;
+mod original;
 mod place;
+mod premises;
+mod program;
 mod report;
 mod tree;
 mod unit;
@@ -18,24 +23,30 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow, ensure};
 use serde_json::{Value, json};
 
 use self::checks::{Check, Checker, Session, Status};
 use self::claims::Claim;
+use self::place::Place;
+use self::program::{Front, Program};
+pub(crate) use self::report::FORMAT;
 use self::unit::{Refusal, Stop, TARGET, Unit};
-use crate::engine::store::Store;
+use crate::EDITIONS;
+use crate::engine::store::{Store, absent};
 use crate::exit::{ERROR, FINDING};
 use crate::fresh;
 use crate::identity;
 use crate::problem::{self, Code, Problem};
-use crate::project::Selection;
+use crate::project::{Selection, Workspace};
+use crate::run::{Compiled, no_contracts, refused};
+use crate::{Failure, upstream};
 
 /// Use the same list as `--require`, including claims only available on some inputs.
 pub(crate) fn capabilities() -> Value {
     use clap::ValueEnum;
     let names: Vec<_> = Claim::value_variants().iter().map(|c| c.name()).collect();
-    json!({"format": report::FORMAT, "capabilities": ["certify.casm"], "claims": names})
+    json!({"format": FORMAT, "capabilities": ["certify.casm"], "claims": names})
 }
 
 #[derive(Debug, clap::Args)]
@@ -45,12 +56,23 @@ pub(crate) struct Options {
     /// Compile without a gas counter. This is another program, and more checks can accept it.
     #[arg(long)]
     no_gas: bool,
+    /// The front end for Cairo source. With `upstream` no claim is about the source. [default: native]
+    #[arg(long, value_name = "NAME", value_enum)]
+    frontend: Option<Front>,
     /// Fail with exit code 1 when a claim is not reached. Repeat it, or separate names by commas.
     #[arg(long, value_enum, value_delimiter = ',', value_name = "CLAIM")]
     require: Vec<Claim>,
+    /// Also compare the CASM of a contract class with the Sierra of this class, from before it was
+    /// optimized. This asks for the claim optimized-to-original.
+    #[arg(long, value_name = "FILE")]
+    original: Option<PathBuf>,
     /// Refuse a program whose proof uses an assumption named `external_*`.
     #[arg(long)]
     reject_external: bool,
+    /// The edition of a .cairo file. Without this option it is `2023_01`, as for the official
+    /// compiler. A Scarb project names its edition in Scarb.toml.
+    #[arg(long, value_name = "NAME", value_parser = EDITIONS)]
+    edition: Option<String>,
     /// Also compare this compiled class, from Scarb or the network, with the code that was checked.
     /// Another bytecode or entry point gives exit code 1. For a contract class only.
     #[arg(long, value_name = "FILE")]
@@ -68,7 +90,7 @@ pub(crate) struct Options {
     #[arg(long, value_name = "SECONDS", default_value_t = 600,
           value_parser = clap::value_parser!(u64).range(1..))]
     timeout: u64,
-    /// Certify only these packages of a Scarb workspace.
+    /// Only this package of a Scarb workspace.
     #[arg(long, short = 'p', value_name = "NAME", value_delimiter = ',')]
     package: Vec<String>,
     /// Scarb profile.
@@ -90,10 +112,10 @@ const OVERRIDES: [(&str, &[&str]); 7] = [
     ("HC_CHECK", &["cairo file", "scarb project", "contract class"]),
     ("HC_HS", &["cairo file", "scarb project", "contract class"]),
     ("HC_ORACLE", &["cairo file", "scarb project", "contract class"]),
-    ("HC_CORELIB", &["cairo file", "scarb project"]),
-    ("HC_SCARB", &["scarb project"]),
     ("HC_CLASS_CHECK", &["contract class"]),
     ("HC_HOST_RUN", &["contract class"]),
+    ("HC_CORELIB", &["cairo file", "scarb project"]),
+    ("HC_SCARB", &["scarb project"]),
 ];
 
 fn overrides(kind: &str) -> Vec<Value> {
@@ -115,10 +137,7 @@ impl Input {
     /// The versions that a class names. Nothing else depends on them.
     fn versions(&self) -> Value {
         let Self::Class(_, class) = self else { return Value::Null };
-        match hc_sierra::class_versions(&class["sierra_program"]) {
-            Ok([sierra, compiler]) => json!({"sierra": sierra, "compiler": compiler}),
-            Err(_) => Value::Null,
-        }
+        versions(class)
     }
 
     /// The class hash and the digest of a class file.
@@ -151,45 +170,219 @@ impl Input {
             Some("json") => {}
             _ => return Err(wrong("has no name that ends with .cairo or .json").into()),
         }
-        let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let class = crate::class::parse(path, &bytes)?;
+        let (bytes, class) = crate::class::load(path)?;
         Ok(Self::Class(bytes, Box::new(class)))
     }
 }
 
-/// One program: what the compiler refused, or the compiled files with the answers of the checks.
-enum Outcome {
-    Refused(String, Box<Refusal>),
-    Checked(Box<Unit>, Vec<Check>),
+fn versions(class: &Value) -> Value {
+    match hc_sierra::class_versions(&class["sierra_program"]) {
+        Ok([sierra, compiler]) => json!({"sierra": sierra, "compiler": compiler}),
+        Err(_) => Value::Null,
+    }
 }
 
+/// The versions that the class of `--original` names, from the bytes that were compared.
+fn original_versions(rows: &[Outcome]) -> Value {
+    let bytes = rows.iter().find_map(|row| match row {
+        Outcome::Checked(unit, ..) => unit.bytes(unit::ORIGINAL),
+        Outcome::Refused(..) => None,
+    });
+    let class = bytes.and_then(|bytes| serde_json::from_slice(bytes).ok());
+    class.as_ref().map_or(Value::Null, versions)
+}
+
+/// What to do if a file is no contract class.
+const CLASS_FILE: &str = "give the *.contract_class.json that Scarb writes into target/dev";
+
+impl Options {
+    /// The claims that this run must reach.
+    fn required(&self) -> Vec<Claim> {
+        let mut claims = self.require.clone();
+        if self.original.is_some() && !claims.contains(&Claim::OptimizedToOriginal) {
+            claims.push(Claim::OptimizedToOriginal);
+        }
+        claims
+    }
+
+    /// The class to compare with, if there is one.
+    fn compared(&self, input: &Input) -> Result<Option<(Vec<u8>, Box<Value>)>> {
+        let Some(path) = &self.original else {
+            if self.require.contains(&Claim::OptimizedToOriginal) {
+                let reason = "the claim optimized-to-original compares two classes";
+                return Err(Problem::new(Code::Usage, reason, "add --original FILE").into());
+            }
+            return Ok(None);
+        };
+        if !matches!(input, Input::Class(..)) {
+            let reason =
+                format!("--original compares two classes. The input is a {}", input.kind());
+            return Err(Problem::new(Code::Usage, reason, CLASS_FILE).into());
+        }
+        match Input::read(path).context("reading the class of --original")? {
+            Input::Class(bytes, class) => Ok(Some((bytes, class))),
+            other => {
+                let reason = format!("--original needs a class, and this is a {}", other.kind());
+                Err(Problem::new(Code::Usage, reason, CLASS_FILE).into())
+            }
+        }
+    }
+}
+
+/// One program.
+enum Outcome {
+    /// What the compiler refused, and whether the official front end accepts it.
+    Refused(String, Box<Refusal>, bool),
+    /// The compiled files with the answers of the checks, and what the text of the program leaves out.
+    Checked(Box<Unit>, Vec<Check>, Vec<&'static str>),
+}
+
+fn edition_fits(edition: Option<&str>, input: &Input) -> Result<()> {
+    if edition.is_none() || matches!(input, Input::File) {
+        return Ok(());
+    }
+    let reason = "--edition is for a single .cairo file. A Scarb project names its edition in \
+                  Scarb.toml, and a class has none";
+    Err(Problem::new(Code::Usage, reason, "remove --edition").into())
+}
+
+/// Compile every program of a source without any check, for `hc run`.
+pub(crate) fn compile_only(
+    path: &Path,
+    package: Option<&str>,
+    gas: bool,
+    edition: Option<&str>,
+) -> Result<Vec<Compiled>> {
+    let input = Input::read(path)?;
+    edition_fits(edition, &input)?;
+    let unit = |built: Result<Unit, Stop>| match built {
+        Ok(unit) => {
+            for warning in &unit.warnings {
+                let place = warning.place.as_ref().map(Place::json).unwrap_or_default();
+                let at = report::location(&place).map_or(String::new(), |at| format!(" {at}"));
+                eprintln!("warning: {}{at}", warning.text);
+            }
+            unit.code()
+        }
+        Err(Stop::Error(e)) => Err(e),
+        Err(Stop::Refused(why)) => {
+            let place = why.place.as_ref().map(Place::json).unwrap_or_default();
+            let at = report::location(&place).map_or(String::new(), |at| format!(" {at}"));
+            let reason = format!("refused at {}: {}{at}", why.stage, why.reason);
+            let unsupported = why.unsupported();
+            Err(refused(reason, why.help, unsupported))
+        }
+    };
+    match &input {
+        Input::File => {
+            let edition = edition.unwrap_or(EDITIONS[0]);
+            let program = Program::file(path, gas, edition, Front::Native)?;
+            Ok(vec![unit(program.compile())?])
+        }
+        Input::Project(manifest) => {
+            let packages = package.map(str::to_owned).into_iter().collect();
+            let workspace = Selection::of(manifest.clone(), packages, "dev".into()).resolve()?;
+            let typed = manifest.parent().unwrap_or(Path::new(""));
+            let built = workspace.units.keys().map(|key| {
+                let program = Program::target(&workspace, key, gas, typed, Front::Native);
+                unit(program.and_then(|program| program.compile()))
+            });
+            built.collect()
+        }
+        Input::Class(..) => Err(no_contracts().into()),
+    }
+}
+
+/// Compare the checked code of a class with the official compiler, and with the file of `--casm`.
+fn compare(options: &Options, unit: &mut Unit, checks: &mut Vec<Check>) -> Result<()> {
+    let official = compiled::official(unit);
+    unit.compiled = compiled::named(&official);
+    unit.official_refusal = compiled::refusal(&official);
+    let Some(path) = &options.casm else { return Ok(()) };
+    let proved = |c: &Check| c.id == adapters::CLASS_ID && c.status == Status::Accepted;
+    let full = options.require.contains(&Claim::ContractClass) || checks.iter().any(proved);
+    let image = compiled::check(unit, path, &official, full)?;
+    if image.status == Status::Refused
+        && let Some(row) = checks.iter_mut().find(|c| proved(c))
+    {
+        *row = Check::new(row.id, row.offers)
+            .says(Status::Refused, "the supplied image does not match the checked class");
+    }
+    checks.push(image);
+    Ok(())
+}
+
+/// Compile and check every program of the input.
+///
+/// The files of all targets are read before any program except Scarb starts, and compared after the
+/// last one has ended. So a program that runs for one target cannot choose the text of another.
 fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
+    edition_fits(options.edition.as_deref(), input)?;
+    if options.casm.is_some() && !matches!(input, Input::Class(..)) {
+        return Err(Problem::new(Code::Usage, "--casm needs a contract class", CLASS_FILE).into());
+    }
+    let (compared, required) = (options.compared(input)?, options.required());
+    let name = options.path.display().to_string();
+    let front = options.frontend.unwrap_or(Front::Native);
+    if let Some(dir) = &options.out {
+        // `keep` looks again, but a long run must not end with a directory that it cannot write.
+        ensure!(absent(dir)?, "writing {}: destination already exists", dir.display());
+    }
+    if front == Front::Upstream && !official_claims(&options.require) {
+        let reason = "the official front end allows no claim about the source or the lowered form";
+        let next = "remove --frontend upstream, or --require with that claim";
+        return Err(Problem::new(Code::Usage, reason, next).into());
+    }
+    let workspace;
+    let mut programs = Vec::new();
+    match input {
+        Input::File => {
+            let edition = options.edition.as_deref().unwrap_or(EDITIONS[0]);
+            let program = Program::file(&options.path, !options.no_gas, edition, front)?;
+            programs.push((name.clone(), Ok(program)));
+        }
+        Input::Project(manifest) => {
+            let (package, profile) = (options.package.clone(), options.profile.clone());
+            workspace = Selection::of(manifest.clone(), package, profile).resolve()?;
+            let typed = manifest.parent().unwrap_or(Path::new(""));
+            for key in workspace.units.keys() {
+                let program = Program::target(&workspace, key, !options.no_gas, typed, front);
+                let program = match program {
+                    Err(Stop::Error(e)) => return Err(e),
+                    Err(Stop::Refused(why)) => Err(why),
+                    Ok(program) => Ok(program),
+                };
+                programs.push((key.clone(), program));
+            }
+        }
+        Input::Class(..) if options.no_gas => {
+            let reason = "a contract class always has a gas counter";
+            return Err(Problem::new(Code::Usage, reason, "remove --no-gas").into());
+        }
+        Input::Class(..) if options.frontend.is_some() => {
+            let reason = "a contract class is Sierra already, and no front end reads it";
+            return Err(Problem::new(Code::Usage, reason, "remove --frontend").into());
+        }
+        Input::Class(..) => {}
+    }
     let checker = Checker::find();
     let mut rows = Vec::new();
-    let mut add = |name: &str, built: Result<Unit, Stop>| -> Result<()> {
+    let mut add = |name: &str, program: Option<&Program<'_>>, built: Result<Unit, Stop>| {
         let mut unit = match built {
             Ok(unit) => unit,
-            Err(Stop::Refused(why)) => {
-                rows.push(Outcome::Refused(name.to_owned(), why));
+            Err(Stop::Refused(mut why)) => {
+                let accepts = program.is_some_and(|program| program.explain(&mut why));
+                rows.push(Outcome::Refused(name.to_owned(), why, accepts));
                 return Ok(());
             }
             Err(Stop::Error(e)) => return Err(e),
         };
-        let mut checks =
-            Session { unit: &mut unit, checker: &checker, required: &options.require }.run();
-        if let Some(path) = &options.casm {
-            let full = options.require.contains(&Claim::ContractClass)
-                || checks.iter().any(|c| c.id == "contract-class" && c.status == Status::Accepted);
-            let image = compiled::check(&unit, path, full)?;
-            if image.status == Status::Refused
-                && let Some(row) = checks
-                    .iter_mut()
-                    .find(|c| c.id == "contract-class" && c.status == Status::Accepted)
-            {
-                *row = Check::new(row.id, row.offers)
-                    .says(Status::Refused, "the supplied image does not match the checked class");
-            }
-            checks.push(image);
+        if let Some((bytes, class)) = &compared {
+            unit.original(bytes.clone(), class).context("the class of --original")?;
+        }
+        let mut checks = Session { unit: &mut unit, checker: &checker, required: &required }.run();
+        if matches!(input, Input::Class(..)) {
+            compare(options, &mut unit, &mut checks)?;
         }
         if options.require.contains(&Claim::StorageSafe) {
             let session =
@@ -197,31 +390,28 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
             checks.push(session.storage_safe(&checks, options.reject_external));
         }
         unit.unchanged()?;
-        rows.push(Outcome::Checked(Box::new(unit), checks));
+        let notes = program.map(Program::notes).unwrap_or_default();
+        rows.push(Outcome::Checked(Box::new(unit), checks, notes));
         Ok(())
     };
-    let name = options.path.display().to_string();
-    if options.casm.is_some() && !matches!(input, Input::Class(..)) {
-        let next = "give the *.contract_class.json that Scarb writes into target/dev";
-        return Err(Problem::new(Code::Usage, "--casm needs a contract class", next).into());
+    if let Input::Class(bytes, class) = input {
+        add(&name, None, unit::class(&options.path, bytes.clone(), class))?;
+        let after = std::fs::read(&options.path).context("reading the class again")?;
+        ensure!(after == *bytes, "{name} changed during the run");
     }
-    match input {
-        Input::File => add(&name, unit::file(&options.path, !options.no_gas))?,
-        Input::Class(bytes, class) => {
-            if options.no_gas {
-                let reason = "a contract class always has a gas counter";
-                return Err(Problem::new(Code::Usage, reason, "remove --no-gas").into());
+    let mut compiled = Vec::new();
+    for (name, program) in programs {
+        match program {
+            Ok(program) => {
+                add(&name, Some(&program), program.compile())?;
+                compiled.push(program);
             }
-            add(&name, unit::class(&options.path, bytes.clone(), class))?;
+            Err(why) => add(&name, None, Err(Stop::Refused(why)))?,
         }
-        Input::Project(manifest) => {
-            let (package, profile) = (options.package.clone(), options.profile.clone());
-            let workspace = Selection::of(manifest.clone(), package, profile).resolve()?;
-            let typed = manifest.parent().unwrap_or(Path::new(""));
-            for key in workspace.units.keys() {
-                add(key, unit::target(&workspace, key, !options.no_gas, typed))?;
-            }
-        }
+    }
+    // No program runs after this. The report and the kept files come from memory.
+    for program in &compiled {
+        program.unchanged()?;
     }
     Ok(rows)
 }
@@ -327,6 +517,13 @@ fn judge(
     }
 }
 
+/// The claims that Sierra from the official front end can have. No check of the source or of our lowered
+/// form runs on it, so another claim is a fault of this command.
+fn official_claims(claims: &[Claim]) -> bool {
+    let sierra = |claim: &Claim| !claim.covers_source() && *claim != Claim::LoweredToSierra;
+    claims.iter().all(sierra)
+}
+
 struct Summary {
     verdict: Verdict,
     reasons: Vec<String>,
@@ -339,14 +536,23 @@ fn summarize(options: &Options, rows: &[Outcome]) -> Summary {
     let mut claims: Option<Vec<Claim>> = None;
     for row in rows {
         let (one, why, reached) = match row {
-            Outcome::Refused(name, why) => {
+            Outcome::Refused(name, why, _) => {
                 let text = format!("{name}: refused at {}", why.stage);
                 (Verdict::NotCertified, vec![text], Vec::new())
             }
-            Outcome::Checked(unit, checks) => {
-                let (one, why) =
-                    judge(&unit.name, checks, &options.require, options.reject_external);
-                (one, why, granted(checks))
+            Outcome::Checked(unit, checks, _) => {
+                let (one, mut why) =
+                    judge(&unit.name, checks, &options.required(), options.reject_external);
+                let reached = granted(checks);
+                if unit.official && !official_claims(&reached) {
+                    why.push(format!(
+                        "{}: a claim about the source without its front end",
+                        unit.name
+                    ));
+                    (Verdict::Error, why, reached)
+                } else {
+                    (one, why, reached)
+                }
             }
         };
         if one.code() > verdict.code() {
@@ -368,6 +574,44 @@ fn summarize(options: &Options, rows: &[Outcome]) -> Summary {
     Summary { verdict, reasons, claims: claims.unwrap_or_default() }
 }
 
+/// What a reader of the result has to know first.
+fn notes(options: &Options, kind: &str, verdict: Verdict, rows: &[Outcome]) -> Vec<String> {
+    let mut notes = Vec::new();
+    let units = || {
+        rows.iter().filter_map(|row| match row {
+            Outcome::Checked(unit, ..) => Some(unit),
+            Outcome::Refused(..) => None,
+        })
+    };
+    if verdict == Verdict::Error || kind == "contract class" || units().next().is_none() {
+        return notes;
+    }
+    for name in units().flat_map(|unit| &unit.contracts) {
+        notes.push(format!(
+            "{name} has a Starknet contract. This report is about its functions as an ordinary \
+             program, NOT about the class that you deploy. Build the contract with Scarb, and give \
+             the .contract_class.json file to this command."
+        ));
+    }
+    let place = match &options.out {
+        Some(dir) if verdict == Verdict::Certified => format!("It is in {}.", dir.display()),
+        _ => "The option -o DIR writes it to a directory.".to_owned(),
+    };
+    notes.push(format!(
+        "hc made the code that was checked. {place} The code that Scarb or the official compiler \
+         makes from the same source is other code, and this report does not cover it."
+    ));
+    if kind == "cairo file" && options.edition.is_none() {
+        notes.push(format!(
+            "The file was read with edition {}, like the official compiler does for a single file. \
+             This edition ignores a missing `pub`, so a Scarb project can refuse the same code. \
+             Choose another one with --edition.",
+            EDITIONS[0]
+        ));
+    }
+    notes
+}
+
 /// The advice for the refusal that kept a program from a certificate.
 fn next(verdict: Verdict, units: &[Value], missing: &[&str]) -> Value {
     if verdict != Verdict::NotCertified {
@@ -386,6 +630,106 @@ fn next(verdict: Verdict, units: &[Value], missing: &[&str]) -> Value {
     units.iter().find_map(help).unwrap_or(Value::Null)
 }
 
+const OFFER: &str = "The front end of hairy-cairo cannot compile this program, but the official Cairo \
+                     2.22.0 front end can, with claims from Sierra to CASM and none about the source:";
+
+/// Offer the official front end if it accepts every program that ours refused.
+fn suggestion(options: &Options, rows: &[Outcome]) -> Value {
+    let mut refused = rows.iter().filter_map(|row| match row {
+        Outcome::Refused(_, _, accepts) => Some(*accepts),
+        Outcome::Checked(..) => None,
+    });
+    let some = refused.clone().next().is_some() && refused.all(|accepts| accepts);
+    // The next run could not reach another claim.
+    if !some || !official_claims(&options.require) {
+        return Value::Null;
+    }
+    json!({"text": OFFER, "command": upstream::command(&["--frontend", "upstream"])})
+}
+
+/// The one program of a Cairo file or of a Scarb project, for another command.
+fn alone<T>(
+    path: &Path,
+    gas: bool,
+    front: Front,
+    run: impl FnOnce(&Program<'_>) -> Result<T, Stop>,
+) -> Result<T, Stop> {
+    let manifest = match Input::read(path)? {
+        Input::File => return run(&Program::file(path, gas, EDITIONS[0], front)?),
+        Input::Project(manifest) => manifest,
+        Input::Class(..) => return Err(anyhow!("a contract class has no Cairo source").into()),
+    };
+    let workspace = Selection::of(manifest.clone(), Vec::new(), "dev".into()).resolve()?;
+    let [key] = workspace.units.keys().collect::<Vec<_>>()[..] else {
+        let names: Vec<&str> = workspace.units.keys().map(String::as_str).collect();
+        return Err(anyhow!(
+            "{} has {} targets, and this command takes one: {}. Give the directory of a package \
+             that has only one target",
+            manifest.display(),
+            names.len(),
+            names.join(", ")
+        )
+        .into());
+    };
+    ensure_gas(&workspace, key, gas)?;
+    let typed = manifest.parent().unwrap_or(Path::new(""));
+    run(&Program::target(&workspace, key, gas, typed, front)?)
+}
+
+fn ensure_gas(workspace: &Workspace, key: &str, gas: bool) -> Result<()> {
+    let enabled = workspace.units[key]["compiler_config"]["enable_gas"] == true;
+    ensure!(
+        enabled || !gas,
+        "{key} has no gas counter, because its Scarb.toml says enable-gas = false"
+    );
+    Ok(())
+}
+
+/// Compile Cairo source to Sierra with the official front end, for another command.
+pub(crate) fn official(path: &Path, gas: bool) -> Result<Vec<u8>> {
+    let result = alone(path, gas, Front::Upstream, |program| match program.official() {
+        Err(Stop::Refused(mut why)) => {
+            program.explain(&mut why);
+            why.reason = format!("the official front end refuses the program: {}", why.reason);
+            Err(Stop::Refused(why))
+        }
+        result => result,
+    });
+    let (sierra, warnings) = result.map_err(|stop| match stop {
+        Stop::Refused(why) => refused(report::refusal_line(&why), why.help, false),
+        Stop::Error(e) => e,
+    })?;
+    upstream::print(&warnings);
+    Ok(sierra)
+}
+
+/// Say more about a program that our front end refused, for another command. `command` is the one that uses
+/// the official front end, if there is one.
+pub(crate) fn advise(
+    path: &Path,
+    gas: bool,
+    failure: Failure,
+    command: Option<&str>,
+) -> anyhow::Error {
+    let unsupported = match &failure {
+        Failure::Unsupported(text) => Some(text.clone()),
+        Failure::Other(_) => None,
+    };
+    let typed = if path.is_dir() { path } else { path.parent().unwrap_or(Path::new("")) };
+    let mut why = match (front::stop(failure, typed), unsupported) {
+        (Stop::Refused(why), _) => why,
+        // This is no message about one place of the program, but the exit code still says something.
+        (Stop::Error(_), Some(text)) => return Failure::Unsupported(text).error(),
+        (Stop::Error(e), None) => return e,
+    };
+    let accepts = alone(path, gas, Front::Native, |program| Ok(program.explain(&mut why)));
+    let next = match (accepts, command) {
+        (Ok(true), Some(command)) => Some(format!("use the official front end: {command}")),
+        _ => why.help.clone(),
+    };
+    refused(report::refusal_line(&why), next, why.unsupported())
+}
+
 /// An error proves nothing, so its report has no claims.
 fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) -> Value {
     let compared = options.casm.is_some();
@@ -393,37 +737,67 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     let units: Vec<Value> = rows
         .iter()
         .map(|row| match row {
-            Outcome::Refused(name, why) => report::refused(name, why),
-            Outcome::Checked(unit, checks) => {
+            Outcome::Refused(name, why, _) => report::refused(name, why),
+            Outcome::Checked(unit, checks, _) => {
                 report::unit(unit, checks, summary.verdict != Verdict::Error)
             }
         })
         .collect();
-    let needed = options.require.iter().filter(|claim| !claims.contains(claim));
+    let required = options.required();
+    let needed = required.iter().filter(|claim| !claims.contains(claim));
     let mut missing: Vec<&str> = needed.map(|claim| claim.name()).collect();
     if missing.is_empty() {
         missing.push(Claim::SierraToCasm.name());
     }
+    let suggestion = suggestion(options, rows);
     let (code, next) = if summary.verdict == Verdict::Error {
         let (code, next) = problem::check(&summary.reasons);
         (json!(code.name()), json!(next))
+    } else if let Some(command) = suggestion["command"].as_str() {
+        (Value::Null, json!(format!("use the official front end: {command}")))
     } else {
         (Value::Null, next(summary.verdict, &units, &missing))
     };
-    let class = kind == "contract class";
+    let front = options.frontend.unwrap_or(Front::Native);
+    let source = match kind {
+        "contract class" => report::Source::Class,
+        _ if front == Front::Upstream => report::Source::Official,
+        _ => report::Source::Own,
+    };
     // A list of gaps helps only next to a proof.
-    let checked = rows.iter().any(|row| matches!(row, Outcome::Checked(..)));
-    let gaps = if checked { report::gaps(claims, class, compared) } else { Vec::new() };
+    let checked: Vec<_> = rows
+        .iter()
+        .filter_map(|row| match row {
+            Outcome::Checked(_, _, left) => Some(left),
+            Outcome::Refused(..) => None,
+        })
+        .collect();
+    let mut left: Vec<&str> = Vec::new();
+    for note in checked.iter().copied().flatten() {
+        if !left.contains(note) {
+            left.push(note);
+        }
+    }
+    let known = units.iter().any(|unit| unit["compiled_class_hash"]["blake2s"].is_string());
+    let gaps = if checked.is_empty() {
+        Vec::new()
+    } else {
+        report::gaps(claims, source, compared, known, &left)
+    };
     json!({
-        "format": report::FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
+        "format": FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
-                  "source_check": null},
+                  "original": options.original.as_ref().map(|path| path.display().to_string()),
+                  "original_versions": original_versions(rows), "source_check": null},
         "code": code, "next": next,
+        "frontend": matches!(kind, "cairo file" | "scarb project").then(|| front.name()),
+        "suggestion": suggestion,
         "overrides": overrides(kind),
         "result": summary.verdict.name(), "exit_code": summary.verdict.code(),
         "reasons": summary.reasons,
+        "notes": notes(options, kind, summary.verdict, rows),
         "claims": claims.iter().map(|c| c.name()).collect::<Vec<_>>(),
-        "required": options.require.iter().map(|c| {
+        "required": required.iter().map(|c| {
             json!({"claim": c.name(), "reached": claims.contains(c)})
         }).collect::<Vec<_>>(),
         "reject_external": options.reject_external,
@@ -436,7 +810,7 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
 fn keep(dir: &Path, rows: &[Outcome], report: &Value) -> Result<()> {
     let mut store = Store::open(dir, false)?;
     for (n, row) in rows.iter().enumerate() {
-        if let Outcome::Checked(unit, _) = row {
+        if let Outcome::Checked(unit, ..) = row {
             let prefix = if rows.len() == 1 { String::new() } else { format!("{n}.") };
             for (name, bytes) in unit.files() {
                 store.put(&format!("{prefix}{name}"), bytes.clone())?;
@@ -457,7 +831,8 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
 /// Write the file of `--report`.
 fn save(options: &Options, text: &str) -> Result<()> {
     if let Some(path) = &options.report {
-        let inputs = [Some(&options.path), options.casm.as_ref()].into_iter().flatten();
+        let inputs = [Some(&options.path), options.casm.as_ref(), options.original.as_ref()];
+        let inputs = inputs.into_iter().flatten();
         let inputs: Vec<_> = inputs.filter(|path| path.is_file()).cloned().collect();
         let files = vec![(path.clone(), text.into())];
         crate::output::reports(&inputs, files).context("writing the report")?;

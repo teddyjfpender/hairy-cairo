@@ -8,6 +8,7 @@ user to a command.
 | Page | What you can do after it |
 | --- | --- |
 | [Install](guide/install.md) | Build the tools, and know the platforms, versions and disk space |
+| [Download](guide/download.md) | Use the tools on a Mac without a build |
 | [Certify your first program](guide/first-program.md) | Check a program, run it, and read a refusal |
 | [Certify a contract](guide/certify-a-contract.md) | Build a contract class with Scarb and check it |
 | [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |
@@ -15,8 +16,11 @@ user to a command.
 | [Find where gas goes](gas.md) | See the gas of your tests by source line, and why a version is dearer |
 | [Make a contract cheaper](advise.md) | Get patches that save gas in your tests |
 | [Limit the gas of an entry point](bound.md) | Know the most gas that a call takes, for all inputs |
+| [See what each entry point can do](facts.md) | List writes, calls, class replacements, checks of the caller and panics |
+| [Check the storage of an upgrade](upgrade-check.md) | Compare the declared storage of the deployed and the new version |
 | [See what changed between two versions](diff.md) | List changed entry points, ABI changes and the size before an upgrade |
 | [Compare two versions of a contract](same.md) | Know which entry points behave the same after a change |
+| [Review a pull request with one page](guide/review-a-pull-request.md) | Get the behaviour, the interface, the storage and the gas of a new version together |
 | [Use hc certify in CI](guide/ci.md) | Fail a build when a proof is lost |
 | [Use hc from a script or a coding agent](guide/agents.md) | Act on each answer, and repeat no more than it says |
 | [Troubleshooting](guide/troubleshooting.md) | Find out what a message means |
@@ -35,6 +39,7 @@ user to a command.
 | Page | Content |
 | --- | --- |
 | [Check a program with `hc certify`](certify.md) | All options, checks, claims and JSON fields |
+| [What is ready, command by command](reference/command-status.md) | State, evidence, test and open points of every command |
 | [Conventions](reference/conventions.md) | Exit codes, options, JSON fields and words that all commands share |
 | [Compiler commands and policies](reference/commands.md) | The single steps, the choice of the front end, strict builds |
 | [Storage layout](reference/storage-layout.md) | Connect one fresh class to named fields and observed cells |
@@ -55,6 +60,8 @@ user to a command.
 | [Requirements](../REQUIREMENTS.md) | Numbered requirements and how each is checked |
 | [Decisions](adr/README.md) | Why things are as they are |
 | [Release status](spec/release-status.md) | What the release gate still finds open |
+| [Release checklist](release-checklist.md) | What to do and to decide before a download is published |
+| [Release notes](release-notes.md) | Draft text for the first release |
 
 ## Reports and history
 

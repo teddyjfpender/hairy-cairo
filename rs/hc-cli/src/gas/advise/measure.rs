@@ -10,6 +10,8 @@ use super::patch;
 use super::suggest::Edit;
 use super::tree::Tree;
 use crate::gas::foundry;
+use crate::problem::Problem;
+use crate::process;
 use crate::scratch::Scratch;
 
 /// Directories that the tests do not need.
@@ -41,19 +43,104 @@ pub(super) enum Outcome {
     NoBuild(String),
 }
 
+impl Outcome {
+    /// Why nobody should apply the patch, or nothing if the tests pass.
+    pub(super) fn fault(&self) -> Option<String> {
+        match self {
+            Self::Measured(..) => None,
+            Self::TestsFail(tests) => Some(format!("breaks {} tests", tests.len())),
+            Self::NoBuild(_) => Some("does not build".into()),
+        }
+    }
+}
+
+/// The answer for a common patch.
+pub(super) enum Tried {
+    /// It builds. If the tests ran too, they pass, and this is their gas.
+    Good(Option<Outcome>),
+    /// The reason, as the end of a sentence about the patch.
+    Bad(String),
+}
+
 /// A copy of the project.
-pub(super) struct Bench {
+struct Copied {
     /// Removes the copy at the end.
     _scratch: Scratch,
     /// The copy of the directory that holds all source files.
     base: PathBuf,
     package: PathBuf,
+}
+
+impl Copied {
+    fn new(base: &Path, root: &Path) -> Result<Self> {
+        let scratch = Scratch::new(&std::env::temp_dir())?;
+        let copied = scratch.path("project");
+        copy(base, &copied).with_context(|| format!("copying {}", base.display()))?;
+        let package = copied.join(root.strip_prefix(base)?);
+        Ok(Self { _scratch: scratch, base: copied, package })
+    }
+
+    /// Run something on the copy with the edits. `names` has the name of each file below the base.
+    fn with<T>(
+        &self,
+        edits: &[Edit],
+        names: &[Option<PathBuf>],
+        trees: &[Tree],
+        run: impl FnOnce(&Path) -> Result<T>,
+    ) -> Result<T> {
+        let mut changed = Vec::new();
+        for (file, edits) in patch::by_file(edits) {
+            let name = names[file].as_ref().context("an edit is outside of the project")?;
+            let path = self.base.join(name);
+            std::fs::write(&path, patch::apply(&trees[file].text, &edits))?;
+            changed.push((path, file));
+        }
+        let done = run(&self.package);
+        for (path, file) in changed {
+            std::fs::write(path, &trees[file].text)?;
+        }
+        done
+    }
+}
+
+/// A copy where only the compiler runs.
+pub(super) struct Checker(Copied);
+
+impl Checker {
+    /// Nothing, if the compiler does not accept the project as it is. Then its answer says nothing
+    /// about a patch.
+    pub(super) fn new(base: &Path, root: &Path) -> Result<Option<Self>> {
+        let copied = Copied::new(base, root)?;
+        Ok(accepts(&copied.package).then_some(Self(copied)))
+    }
+
+    pub(super) fn run(
+        &self,
+        edits: &[Edit],
+        names: &[Option<PathBuf>],
+        trees: &[Tree],
+    ) -> Result<Tried> {
+        let good = self.0.with(edits, names, trees, |package| Ok(accepts(package)))?;
+        Ok(if good { Tried::Good(None) } else { Tried::Bad("does not build".into()) })
+    }
+}
+
+/// `scarb check` finds all errors in the source and makes no class.
+fn accepts(package: &Path) -> bool {
+    let mut command = Command::new(crate::tool("HC_SCARB", "scarb"));
+    let done = process::output(command.current_dir(package).args(["--offline", "check"]));
+    done.is_ok_and(|done| done.status.success())
+}
+
+/// A copy of the project where its tests run.
+pub(super) struct Bench {
+    copied: Copied,
     /// Arguments of Foundry: which tests, and the profile.
     arguments: Vec<String>,
     before: Run,
 }
 
-fn copy(from: &Path, to: &Path) -> Result<()> {
+pub(in crate::gas) fn copy(from: &Path, to: &Path) -> Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
@@ -95,7 +182,8 @@ fn read(output: &str) -> Run {
     run
 }
 
-fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, String>> {
+/// The run of all tests, or the reason why none ran.
+fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, Problem>> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
     let output = Command::new(program)
         .current_dir(package)
@@ -106,7 +194,7 @@ fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, String>> {
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let run = read(&text);
     if run.passed.is_empty() && run.failed.is_empty() {
-        return Ok(Err(foundry::first_error(&(text + &String::from_utf8_lossy(&output.stderr)))));
+        return Ok(Err(foundry::failure(&output)));
     }
     Ok(Ok(run))
 }
@@ -120,39 +208,24 @@ impl Bench {
         only: Option<&str>,
         profile: Option<String>,
     ) -> Result<Self> {
-        let scratch = Scratch::new(&std::env::temp_dir())?;
-        let copied = scratch.path("project");
-        copy(base, &copied).with_context(|| format!("copying {}", base.display()))?;
-        let package = copied.join(root.strip_prefix(base)?);
+        let copied = Copied::new(base, root)?;
         let mut arguments: Vec<String> = only.map(str::to_owned).into_iter().collect();
         arguments.extend(profile.into_iter().flat_map(|name| ["--profile".to_owned(), name]));
-        let before = test(&package, &arguments)?
-            .map_err(|error| anyhow::anyhow!("a copy of the project does not build:\n{error}"))?;
+        let before = test(&copied.package, &arguments)?.context("in a copy of the project")?;
         ensure!(!before.passed.is_empty(), "no test passes in a copy of the project");
-        Ok(Self { _scratch: scratch, base: copied, package, arguments, before })
+        Ok(Self { copied, arguments, before })
     }
 
-    /// `names` has the name of each file below the base.
     pub(super) fn run(
         &self,
         edits: &[Edit],
         names: &[Option<PathBuf>],
         trees: &[Tree],
     ) -> Result<Outcome> {
-        let mut changed = Vec::new();
-        for (file, edits) in patch::by_file(edits) {
-            let name = names[file].as_ref().context("an edit is outside of the project")?;
-            let path = self.base.join(name);
-            std::fs::write(&path, patch::apply(&trees[file].text, &edits))?;
-            changed.push((path, file));
-        }
-        let run = test(&self.package, &self.arguments);
-        for (path, file) in changed {
-            std::fs::write(path, &trees[file].text)?;
-        }
+        let run = self.copied.with(edits, names, trees, |package| test(package, &self.arguments));
         let run = match run? {
             Ok(run) => run,
-            Err(error) => return Ok(Outcome::NoBuild(error)),
+            Err(error) => return Ok(Outcome::NoBuild(error.reason)),
         };
         let failed: Vec<String> = run
             .failed

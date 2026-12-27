@@ -13,6 +13,7 @@ and issue 46 tracks the end-to-end theorem.
 | Module | Contents | Role |
 | --- | --- | --- |
 | [Value](../../spec/HairyCairoSpec/Cairo/Value.lean) | Types, values, `Ty.has` | Trusted specification |
+| [Wide](../../spec/HairyCairoSpec/Cairo/Wide.lean) | Limbs of a number, and the integer square root | Trusted specification, with theorems |
 | [Primitive](../../spec/HairyCairoSpec/Cairo/Primitive.lean) | The table of corelib operations | Trusted specification, with a proof that the table is total |
 | [Core](../../spec/HairyCairoSpec/Cairo/Core.lean) | Expressions, functions, programs, `Program.admits` | Trusted specification |
 | [Eval](../../spec/HairyCairoSpec/Cairo/Eval.lean) | `step`, `eval` | Trusted specification |
@@ -109,19 +110,42 @@ integers they show the `u8` or `i8` item; the tool finds the item of each width.
 | `bit` | unsigned | `&`, `\|`, `^` | none | `integer.cairo:273`, `910` |
 | `cmp` | integers | `bool` | none | `integer.cairo:330`, `traits.cairo:640` |
 | `feltAr`, `feltNeg` | `felt252` | in the field | none | `lib.cairo:156`, `172`, `188`, `202` |
+| `feltDiv` | `felt252` and `NonZero` | the felt whose product with the divisor is the dividend | none | `lib.cairo:226` |
 | `eq` | types without arrays | `bool` | none | `integer.cairo:323`, `lib.cairo:76`, `228`, `tuple.cairo:684`, `zeroable.cairo:129` |
 | `not`, `boolOp` | `bool` | eager | none | `lib.cairo:40`, `49`, `59`, `68` |
 | `into` | the 30 widening pairs | same number | none | `integer.cairo:1429`, `1589` |
 | `tryInto` | all other pairs | `Option` | none | `integer.cairo:1464`, `1595` |
 | `toFelt`, `ofFelt` | integers | residue; `Option` of the integer | none | `integer.cairo:1292`, `1286` |
 | `boolToFelt` | `bool` | 0 or 1 | none | `lib.cairo:102` |
-| `toNonZero`, `ofNonZero` | integers | `Option`; same number | none | `integer.cairo:417`, `zeroable.cairo:114` |
+| `toNonZero`, `ofNonZero` | integers, `felt252` | `Option`; same number | none | `integer.cairo:417`, `lib.cairo:240`, `zeroable.cairo:114` |
 | `expect` | `Option<T>`, message | payload | the message. `unwrap` passes `'Option::unwrap failed.'` | `option.cairo:650` |
 | `unwrapOr` | `Option<T>`, `T` | payload or default | none | `option.cairo:762` |
 | `assert` | `bool`, message | `()` | the message | `lib.cairo:371` |
 | `array`, `append` | any | array | none | `array.cairo:81`, `82` |
 | `panic` | array of `felt252` | `never` | the array | `panics.cairo:48` |
 | `variant`, `proj`, `desnap` | any | constructor, field, `*` | none | part of the language |
+
+**Numbers with several limbs.** `u256` and `u512` are structs of `u128` limbs with the lowest one first. In
+[Wide.lean](../../spec/HairyCairoSpec/Cairo/Wide.lean) `whole` is the number that limbs stand for, and `limbs` gives the
+limbs of a number. The limbs of a number are unique (`limbs_unique`), so a row can speak about numbers alone. The rows are in
+`WideOp`.
+
+| Operation | Types | Result | Panic data | Upstream |
+| --- | --- | --- | --- | --- |
+| `ar` | `u256` | exact sum, difference or product | `'u256_add Overflow'`, also for `sub` and `mul` | `integer.cairo:1036`, `1051`, `1066` |
+| `div`, `rem` | `u256` | quotient, remainder | `'Division by 0'` | `integer.cairo:2582`, `2583` |
+| `divRem` | `u256` and `NonZero` | both | none | `integer.cairo:1143` |
+| `divRemLong` | `u512` and `NonZero<u256>` | quotient in `u512`, remainder in `u256` | none | `integer.cairo:1212` |
+| `cmp` | `u256` | `bool`. `==` is the row `eq` above, on both limbs | none | `integer.cairo:1072` |
+| `overflowing`, `wrapping` | `u256` | wrapped result, the first with a flag | none | `integer.cairo:3118`, `3223` |
+| `bit` | `u256` | `&`, `\|`, `^` | none | `integer.cairo:1084`, `1091`, `1098` |
+| `into`, `tryInto` | an unsigned integer and `u256` | same number; `Option` | none | `integer.cairo:1603`, `1609` |
+| `ofFelt`, `toFelt` | `felt252` and `u256` | same number; `Option`, `None` from the prime on | none | `integer.cairo:1346`, `1352` |
+| `mul`, `mulLong` | `wide_mul` on `u128` and on `u256` | product in `u256` and in `u512` | none | `num/traits/ops/widemul.cairo:119`, `127` |
+| `narrow` | `u512` to `u256` | `Option` | none | `integer.cairo:1234` |
+| `sqrt`, `sqrtWide` | unsigned integers, `u256` | the greatest number whose square is at most the operand (`root_spec`) | none | `num/traits/ops/sqrt.cairo:19`, `54` |
+| `mulMod` | `u256`, `u256` and `NonZero<u256>` | the product modulo the last operand | none | `math.cairo:234` |
+| `inverse`, `divMod` | `u256` and `NonZero<u256>`, `divMod` with a dividend first | `Option` of the inverse, or of the dividend times the inverse | none | `math.cairo:203`, `220` |
 
 - `Prim.sound` proves that an operation on operands of its signature is never stuck and has a
   value of its result type. `Prim.eval_stuck_iff` proves that all other operands are stuck.
@@ -242,7 +266,8 @@ can panic (20.7). `Ending.fold_injective` proves that the cells of an ending det
   unless it never reaches the call that closes the cycle.
 - A declared name that starts with `__` is `unsupported`. `array!` declares
   `__array_builder_macro_result__` around its elements, and that name would hide the one of the file.
-- `u256`, as a struct or as the suffix of a number, is legal and `unsupported`.
+- `u512` needs a `use`, and the functions on wide numbers need a `use` or their full path. Otherwise they are
+  `unsupported`, not `invalid`.
 - A tuple has at most 16 members, because the corelib has no `Copy`, `Drop` or `PartialEq` for
   longer ones.
 - A variant inside another pattern is `unsupported` in `match`, `if let` and `while let`. In `let`
@@ -383,12 +408,20 @@ the right side of `&&` and `||` the tables passed again on 23 December 2026, and
 types, 242 of random programs and 191 of mutants. Earlier mutant runs found legal programs that the reader called
 `invalid`, and those cases are now `unsupported`.
 
-The accepted corpus programs are `bitwise_ops`, `boolean_ops`, `conversions`, `div_rem`,
-`i128_math`, `i128_ops`, `i8_math`, `loop_break`, `loop_sum`, `match_enum`, `mutual_recursion`,
-`panic_path`, `recursion_fib`, `shifts_pow2`, `sint_ops`, `small_checks`, `struct_option`,
-`tuple_struct`, `u128_math`, `u16_math`, `u32_math`, `u64_math` and `u8_math`. The most common
+Square roots and numbers with several limbs came later, on 24 December 2026. The tables of these operations, with the parts that
+are not about one operation, had no mismatch in 3943 calls of 93 functions with 458 panics. In that run the
+reader called four illegal texts `unsupported` that were listed as `invalid`. They are now among the other refusals. After that a run
+with `--quick --seed 24`, which leaves out the tables, passed. It accepted 35 corpus programs and refused 65 as `unsupported`. 1601 calls of these programs agreed, and 32
+had no result in the fuel. All 92 illegal texts were `invalid`, and both sides refused the 40 texts of the other refusals. The
+random parts were small, with 1114 calls. The larger random runs were not repeated.
+
+The accepted corpus programs are `amm_swap`, `bitwise_ops`, `bitwise_u256`, `boolean_ops`, `conversions`, `div_rem`,
+`felt_arith`, `felt_div`, `i128_math`, `i128_ops`, `i8_math`, `integer_sqrt`, `loop_break`, `loop_sum`, `match_enum`,
+`mutual_recursion`, `panic_path`, `recursion_fib`, `shifts_pow2`, `sint_ops`, `small_checks`, `struct_option`,
+`tuple_struct`, `u128_math`, `u16_math`, `u256_divmod`, `u256_inv_mod`, `u256_math`, `u256_muldiv`, `u32_math`,
+`u512_divmod`, `u64_math`, `u8_math`, `uint_narrow` and `wide_mul`. The most common first
 reasons for a refusal are `for` (15), `extern` (9), explicit type arguments (8), strings in
-double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
+double quotes (7) and types with a snapshot (4). `--verdicts` prints the reason for each file.
 
 - **Tables.** Each operation runs at every width it has, at the edges of the type and near
   zero, as a function with run-time arguments. The reader gets the same texts and must give
@@ -398,8 +431,8 @@ double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
   must give the pinned result in `run.json`, and each function runs on up to 60 inputs. A call without a result in the fuel is counted and not compared.
 - **Illegal programs.** Each breaks one rule. The reader must say `invalid`, and upstream must
   refuse it.
-- **Other refusals and legal texts.** 35 texts that both sides must refuse, for example with a
-  type named `core`, and 33 legal texts next to these rules, which must not be called `invalid`.
+- **Other refusals and legal texts.** 40 texts that both sides must refuse, for example with a
+  type named `core`, and 40 legal texts next to these rules, which must not be called `invalid`.
 - **Panics of the compiler.** 9 texts on which the compiler of 2.22.0 stops with a Rust panic. The reader must
   call them `unsupported`. Everywhere, a text that is read and makes the compiler panic is a mismatch,
   because nothing is left to compare with.
@@ -498,7 +531,7 @@ took 5.5 minutes on a loaded machine and is meant for such a gate.
 
 - Any translation proof to Sierra or CASM, and any proof that a tariff is the one of an artifact.
 - Termination of loops and recursion without a gas counter, except in the examples.
-- `u256`, `NonZero<felt252>`, `felt252_div`, `~`, `Sqrt`, `checked_*` and `saturating_*`.
+- `~`, `checked_*` and `saturating_*`, and `u512` except for wide products, long division and `try_into`.
 - In the reader: snapshots, `extern`, `const`, traits, explicit type arguments, arrays except in
   `panic`, literal patterns, and code that is never reached.
 - `Drop` and `Destruct` code, moves, generics, closures, dictionaries, `for`, fixed-size arrays,

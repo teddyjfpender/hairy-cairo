@@ -67,7 +67,7 @@ derive prog = do
         (EIntrinsic "deserialize" _ xs,App "Option" t) -> call Read t xs
         (EIntrinsic "deserialize_array_helper" _ xs,App "Option" t) -> call ReadArray t xs
         (EIntrinsic op _ xs@[x,_],_) | op `elem` ["eq","ne"], needsBorrow (exprTy x) -> do
-          let borrow v = case exprTy v of TySnapshot _ -> v; u -> Expr (TySnapshot u) s (ESnapshot v)
+          let borrow v = case exprTy v of TySnapshot _ -> v; _ -> snapshotOf v
           test <- call Compare (peel (exprTy x)) (map borrow xs)
           pure (if op == "eq" then test else Expr bool s (EIntrinsic "not" [] [test]))
         _ -> pure e

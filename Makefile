@@ -7,6 +7,7 @@
 #   make check    lint + every build + axiom audit + every test + conformance  (the gate)
 #   make ci       check and qualify a relocatable host preview in a clean checkout
 #   make package  build and validate the local preview only
+#   make dist     build and test the archive for people who do not want to build (publishes nothing)
 #   make bench    scoreboard in bench/results/
 #   make forge    regenerate the 2.22.0 Sierra->CASM forgery recipes (review the diff)
 #
@@ -67,12 +68,12 @@ RECIPES    := $(FORGERIES)/sierra-casm
 SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
-.PHONY: help quick install doctor need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage \
-        test-target test-source-sierra source-report obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
+.PHONY: help quick install doctor dist need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
+        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage \
+        test-target test-source-sierra source-report source-frontier obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor setup quick lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -86,6 +87,11 @@ need-python:
 doctor: need-python
 	@$(PYTHON) tools/install.py --check-only
 
+## dist: build an archive for the download page in build/dist and test it with an empty HOME. Needs a clean
+## checkout. Publishes nothing. JOBS=N and OFFLINE=1 as for install; OFFLINE=1 also skips the tests with Scarb.
+dist: need-python
+	@$(PYTHON) tools/dist.py $(if $(JOBS),--jobs $(JOBS)) $(if $(OFFLINE),--offline)
+
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners.
 setup:
@@ -94,6 +100,7 @@ setup:
 	cd rs && $(CARGO) fetch --locked
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o2/runner/Cargo.toml
+	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/host/runner/Cargo.toml
 	cd spec && $(LAKE) --version
 	cd hs && ( $(HS_ENV) $(CABAL) build $(CABAL_JOBS) --offline --only-dependencies all || \
 	  { $(HS_ENV) $(CABAL) update && $(HS_ENV) $(CABAL) build $(CABAL_JOBS) --only-dependencies all; } )
@@ -129,7 +136,7 @@ quick: need-python
 	  --set 'HC=$(HC)' --set 'HC_ORACLE=$(HC_ORACLE)' --set 'HC_CONFORM=$(HC_CONFORM)' --set 'HC_CHECK=$(HC_CHECK)' \
 	  --set 'HC_HS=$(HC_HS)' --set 'HC_OPT=$(HC_OPT)' --set 'HC_SYNTAX=$(HC_SYNTAX)' --set 'RS_BIN=$(RS_BIN)' \
 	  --set 'RUNNERS=$(RUNNERS)' --set 'USER_TOOLS=$(USER_TOOLS)' --set 'CORPUS=$(CORPUS)' --set 'PROFILE=$(PROFILE)' \
-	  --set 'SCRATCH=$(SCRATCH)' --set 'HC_CHECK_JOBS=$(HC_CHECK_JOBS)'
+	  --set 'SCRATCH=$(SCRATCH)' --set 'HC_CHECK_JOBS=$(HC_CHECK_JOBS)' --set 'OPERATION_ARGS=$(OPERATION_ARGS)'
 
 ## lint: structure rules, formatting, clippy, GHC warnings, optional Haskell linters
 lint: lint-structure lint-rs lint-hs
@@ -140,6 +147,7 @@ lint-structure:
 	$(PYTHON) tools/test_quick.py
 	$(PYTHON) tools/test_package.py
 	$(PYTHON) tools/test_install.py
+	$(PYTHON) tools/test_dist.py
 	$(PYTHON) tools/test_lean_policy.py
 	$(PYTHON) tools/test_docs.py
 	$(PYTHON) tools/test_claims.py
@@ -167,10 +175,15 @@ test: test-rs test-hs test-lean test-runners test-assurance
 test-rs: rs check-corelib
 	cd rs && $(CARGO) test $(CARGO_OFFLINE) --locked --workspace
 
-test-runners: rs runners
+test-runners: rs lean runners check-corelib
 	$(PYTHON) tools/test_storage_layout.py --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/test_oz_multisig.py --oracle $(HC_ORACLE)
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
+	$(PYTHON) tools/check_starknet_host.py --runner $(RUNNERS)/release/host-run
+
+## test-contract-class: certify a contract against the Starknet host and refuse changed classes
+test-contract-class: hs rs lean runners check-corelib
+	$(PYTHON) tools/check_contract_class.py --hs $(HC_HS)
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
 test-hs: hs rs lean check-corelib
@@ -281,6 +294,7 @@ test-host: lean
 	$(PYTHON) tools/check_token.py $(TOKEN_ASSURANCE_ARGS)
 	$(PYTHON) tools/check_token_storage.py $(TOKEN_STORAGE_ARGS)
 	$(PYTHON) tools/check_host.py --mutate-spec $(HOST_ASSURANCE_ARGS)
+	$(PYTHON) tools/check_starknet_host.py --mutate
 
 test-publication: hs rs lean check-corelib
 	$(PYTHON) tools/check_publication.py --hc $(HC) --checker $(HC_CHECK) --hs "$(HC_HS)" \
@@ -325,7 +339,7 @@ test-contract-applications:
 	  --asset-class "$(ASSET_CLASS)" --asset-casm "$(ASSET_CASM)" \
 	  --vault-class "$(VAULT_CLASS)" --vault-casm "$(VAULT_CASM)" --report $(SCRATCH)/contract-applications.json
 
-## require-contract-proofs: fail on any missing typed, outcome or whole-call proof.
+## require-contract-proofs: fail on any missing typed, outcome or whole-call proof. Calls that end (finished-calls) do not count.
 require-contract-proofs: rs hs lean
 	mkdir -p $(SCRATCH)
 	$(CONTRACT_GATE) --report $(SCRATCH)/contract-checks.json --require-complete \
@@ -393,8 +407,13 @@ conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(s
 	$(PYTHON) tools/test_readiness.py
 	$(PYTHON) tools/check_gas.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --check-driver --report $(SCRATCH)/proof-gaps.json
 	$(PYTHON) tools/check_strict.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
-	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_certify.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/test_public_interface.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_run.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_reports.py $(HC)
 	$(PYTHON) tools/certify_coverage.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
+	$(PYTHON) tools/test_source_frontier.py $(HC_CHECK) $(RS_BIN)/hc-parse-dump
+	$(PYTHON) tools/source_frontier.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RS_BIN)/hc-parse-dump
 	$(PYTHON) tools/test_docs.py --run $(USER_TOOLS)
 	$(PYTHON) tools/test_gas.py $(HC_ORACLE) $(HC)
 	$(PYTHON) tools/test_advise.py $(HC_ORACLE) $(HC)
@@ -452,12 +471,16 @@ conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(s
 	$(PYTHON) bench/contracts/test_results.py
 	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_improvement.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
+	$(PYTHON) tools/check_join.py $(HC_ORACLE) --corpus $(CORPUS)
 	$(PYTHON) tools/check_versions.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/check_same.py $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_same_values.py $(HC_ORACLE) $(HC_CHECK)
 	$(PYTHON) tools/check_same_command.py $(HC) $(HC_ORACLE) $(HC_CHECK)
 	$(PYTHON) tools/check_class_files.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/check_diff_command.py $(HC) $(HC_ORACLE)
+	$(PYTHON) tools/check_facts_command.py $(HC) $(HC_ORACLE) $(HC_CHECK)
+	$(PYTHON) tools/check_upgrade_command.py $(HC) $(HC_ORACLE)
+	$(PYTHON) tools/check_review_command.py $(HC) $(HC_ORACLE) $(HC_CHECK)
 	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_runner_scenarios.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
@@ -512,6 +535,7 @@ RUNNERS := build/runners
 runners:
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
+	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/host/runner/Cargo.toml
 
 .PHONY: bench-convolution
 ## bench-convolution: opt-in unmetered experiment. Results stay in build/.
@@ -550,6 +574,13 @@ test-source-sierra: corpus lean hs rs
 source-report: corpus
 	@$(PYTHON) tools/source_to_casm_report.py $(SOURCE_REPORT_ARGS)
 
+## source-frontier: every reason why a program has no claim from Cairo source to CASM, and a ranking of the
+## missing pieces (docs/spec/source-frontier.md). Add SOURCE_FRONTIER_ARGS=--write after a review.
+source-frontier: rs hs lean check-corelib
+	$(PYTHON) tools/test_source_frontier.py $(HC_CHECK) $(RS_BIN)/hc-parse-dump
+	$(PYTHON) tools/source_frontier.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RS_BIN)/hc-parse-dump \
+	  $(SOURCE_FRONTIER_ARGS)
+
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
@@ -562,7 +593,7 @@ call-ready:
 	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra
+check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra test-contract-class
 	@echo "make check: all green"
 
 ## obligation-frontier: rank the blockers behind production-preflight from an

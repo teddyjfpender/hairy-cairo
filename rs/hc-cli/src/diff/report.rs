@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::Value;
 
 use super::abi::simple;
+use super::room;
 use crate::fresh;
 use crate::places::setting;
 
@@ -44,6 +45,8 @@ pub(super) fn difference(found: &Value) -> String {
     let change = match text_of(&found["what"]) {
         "flow" => "the paths come together in another way".to_owned(),
         "operands" => format!("{a} takes other values"),
+        // Two functions can have one name, or none in a class without debug data.
+        "call" if a == b => "calls another function than before".to_owned(),
         "call" => format!("calls {b} and not {a}"),
         "constant" => format!("the constant {a} is now {b}"),
         "signature" => format!("the signature was {a} and is now {b}"),
@@ -57,7 +60,7 @@ pub(super) fn difference(found: &Value) -> String {
 }
 
 /// The answer for one entry point without its name, so that equal ones share a line.
-pub(super) fn reasons(row: &Value) -> Vec<String> {
+pub(crate) fn reasons(row: &Value) -> Vec<String> {
     if row["result"] == "changed" {
         let found: Vec<String> = list(&row["differences"]).map(difference).collect();
         if found.is_empty() {
@@ -224,7 +227,8 @@ pub(super) fn part(row: &Value) -> String {
     }
 }
 
-fn interface(out: &mut String, abi: &Value, limit: usize) {
+/// What changed in an ABI, with up to `limit` rows of each list.
+pub(crate) fn interface(out: &mut String, abi: &Value, limit: usize) {
     match text_of(&abi["result"]) {
         "equal" if abi["present"] == false => {
             let _ = writeln!(out, "  ABI: neither class has one");
@@ -310,7 +314,8 @@ pub(super) fn size(value: &Value) -> String {
         },
         |text| {
             format!(
-                "CASM of Cairo 2.22.0 {text}, and Starknet {} takes {}",
+                "CASM of Cairo 2.22.0 {text}, which is {} of what Starknet {} takes ({})",
+                room::share(value).unwrap_or_default(),
                 text_of(&limit["starknet"]),
                 thousands(limit["felts"].as_u64().unwrap_or(0))
             )
@@ -354,10 +359,13 @@ fn class(out: &mut String, class: &Value, limit: usize, last: &str) {
         let _ = writeln!(out, "  {}: only in the {side} version", text_of(&class["result"]));
         return;
     }
-    for side in ["old", "new"] {
-        if let Some(warning) = fresh::warning(text_of(&class[side]), &class["source_check"][side]) {
-            wrapped(out, 2, &format!("warning: {warning}"));
-        }
+    // The old version is often a copy that was kept, so only the new one should be the source.
+    let check = |side: &str| (text_of(&class[side]), &class["source_check"][side]);
+    let ((old, old_check), (new, new_check)) = (check("old"), check("new"));
+    for warning in
+        [fresh::warning(old, old_check), fresh::unproved(new, new_check)].iter().flatten()
+    {
+        wrapped(out, 2, &format!("warning: {warning}"));
     }
     if class["identical"] == true {
         let _ = writeln!(out, "  equal: both files have the same program, entry points and ABI");
@@ -387,23 +395,15 @@ fn class(out: &mut String, class: &Value, limit: usize, last: &str) {
         functions(out, &class["functions"], if count(&class["causes"]) > 0 { 0 } else { limit });
     }
     wrapped(out, 2, &size(&class["size"]));
+    if let Some(warning) = room::warning(&class["size"]) {
+        wrapped(out, 2, &format!("WARNING: {warning}."));
+    }
     if let Some(next) = class["next"].as_str().filter(|next| !last.ends_with(next)) {
         let _ = writeln!(out, "  To test the behaviour of the changed entry points:\n    {next}");
     }
 }
 
-/// The report without control characters in names. They could change what a terminal shows.
-fn printable(value: &Value) -> Value {
-    match value {
-        Value::String(text) => text.replace(char::is_control, " ").into(),
-        Value::Array(rows) => rows.iter().map(printable).collect(),
-        Value::Object(map) => map.iter().map(|(k, v)| (k.clone(), printable(v))).collect(),
-        other => other.clone(),
-    }
-}
-
 pub(super) fn text(report: &Value, limit: usize) -> String {
-    let report = &printable(report);
     let mut out = String::new();
     // Classes without a change share one line, so that a reader finds the others.
     let quiet = |row: &&Value| {
@@ -430,6 +430,7 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
             words.iter().filter(|w| of(w) > 0).map(|w| format!("{} {w}", of(w))).collect();
         let _ = writeln!(out, "{} classes: {}", all.len(), parts.join(", "));
     }
+    out += &room::text(report).unwrap_or_default();
     wrapped(&mut out, 0, text_of(&report["claim"]));
     let blind = |row: &&Value| {
         row["result"] == "changed"

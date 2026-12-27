@@ -10,13 +10,15 @@ mod class;
 mod diff;
 mod digests;
 mod edits;
-mod foundry;
+pub(crate) mod foundry;
 mod limit;
 mod markdown;
 mod names;
 mod prices;
 mod project;
+mod replaced;
 mod report;
+mod saved;
 mod source;
 mod walk;
 
@@ -104,11 +106,20 @@ pub(crate) fn largest_class() -> Result<(String, u64)> {
     Ok((newest.starknet, newest.max_class_felts))
 }
 
+/// A value of `--max-increase` for another command that hands it on.
+pub(crate) fn increase(text: &str) -> Result<String, String> {
+    limit::limit(text).map(|_| text.to_owned())
+}
+
 pub(crate) fn run(options: &Options) -> ExitCode {
     let (output, inputs) = match &options.command {
-        Some(Sub::Diff(diff)) => (&diff.output, diff.packages().to_vec()),
+        Some(Sub::Diff(diff)) => (&diff.output, diff.packages()),
         None => (&options.output, vec![options.path.as_path()]),
     };
+    let traces: Vec<_> =
+        inputs.iter().flat_map(|path| crate::report::files(&path.join(foundry::TRACES))).collect();
+    let mut inputs = inputs;
+    inputs.extend(traces.iter().map(PathBuf::as_path));
     let sink = Sink {
         command: "gas",
         json: output.json,

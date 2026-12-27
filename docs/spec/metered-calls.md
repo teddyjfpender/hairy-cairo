@@ -16,7 +16,7 @@ requires memory evidence. Treating both pointers as unconstrained integers would
 ## What the required claim returned
 
 The [actual CLI report](../../conformance/contract-checks.json) records the checks,
-assumptions and six proof-input digests for each metered class. Its inventory
+assumptions and proof-input digests for each metered class. Its inventory
 digest identifies the exact 116 entry points. Each request included the original
 compiled class. All 17 passed the bytecode, structured hint, segmentation,
 version and entry checks and retained conditional lowering. The results of the
@@ -32,6 +32,12 @@ The CLI grants zero whole-call proofs across the 116 entries. The first wrapper 
 13 classes has a system pointer outside the scalar registry. Two first encounter
 Pedersen, one EcOp and one RangeCheck96. These observations locate the first
 unsupported implicit. They do not enumerate all the missing rules.
+
+There is another and weaker claim, [`finished-calls`](../certify.md#calls-of-a-contract). It covers only calls that end, says
+nothing about whether a call ends, takes the replies of Starknet as given, and covers no message from L1. `hc certify` checks
+it only on request, so this report does not have it. On request, `hc-check` accepts it for all entry points of 11 of these
+classes, and for 99 of the 116 entry points ([the record](../../conformance/certify-coverage.json)). These are no whole-call
+proofs. None of this counts for the table above or for `make require-contract-proofs`.
 
 ## Reproduce
 

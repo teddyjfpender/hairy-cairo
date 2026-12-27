@@ -15,6 +15,7 @@ use anyhow::{Context, Result, anyhow, ensure};
 use hc_compile::gas::{ConstCost, Token, fixed_prices};
 use hc_compile::registry::Registry;
 use hc_sierra::{BranchTarget, SierraProgram, Statement};
+use num_bigint::BigInt;
 use serde_json::{Value, json};
 
 use super::super::pattern::{self, Rule};
@@ -30,10 +31,17 @@ pub(crate) struct Replaced<'a> {
     /// The line of the block, and its lines such as `0(q, r) = u128_safe_divmod(a, b)`.
     pub(crate) line: usize,
     pub(crate) lines: &'a [(usize, String)],
-    /// The names of the operands of the new operation.
-    pub(crate) takes: Vec<String>,
+    /// The operands of the new operation.
+    pub(crate) takes: Vec<Taken>,
     /// The names of its results.
     pub(crate) gives: BTreeSet<String>,
+}
+
+/// An operand of the new operation.
+pub(crate) struct Taken {
+    pub(crate) name: String,
+    /// The first and the last value of its type.
+    pub(crate) range: [BigInt; 2],
 }
 
 /// Gas, steps and range checks.
@@ -97,12 +105,16 @@ fn range([lo, hi]: [i64; 2]) -> String {
 }
 
 /// The lines of a block as rules: one for each line, which it finds after the first line and
-/// those whose results it uses.
+/// those whose results it uses. The first line comes last in `given`.
 struct Lines {
     rules: Vec<Rule>,
-    /// The branch of each line that has names for its results, and these names.
-    named: Vec<Option<(usize, Vec<String>)>>,
+    /// The names for the results of each line, and the branch that they are for. Without a branch
+    /// they are for all of them, as in `either(r) = ..`.
+    named: Vec<Option<(Option<usize>, Vec<String>)>>,
 }
+
+/// The word in front of results that any branch gives.
+const EITHER: &str = "either";
 
 /// The values in the list of an operation.
 fn values(text: &str) -> Vec<String> {
@@ -117,7 +129,7 @@ fn values(text: &str) -> Vec<String> {
 impl Lines {
     fn read(of: &Replaced<'_>) -> Result<Self> {
         ensure!(!of.lines.is_empty(), "line {}: `replaces` has no lines", of.line);
-        for name in &of.takes {
+        for Taken { name, .. } in &of.takes {
             ensure!(
                 of.lines.iter().any(|(_, text)| values(text).contains(name)),
                 "line {}: {} takes {name}, and no line below has it",
@@ -143,10 +155,16 @@ impl Lines {
                 now = at;
                 out.push_str(&line);
             };
+            // Any branch has a name of its own here, and the rule finds every one of them.
+            let arm = |j: usize| match split[j].1 {
+                None => format!("B{j}(*rest{j})"),
+                Some(arm) => match arm.strip_prefix(EITHER) {
+                    Some(names) => format!("B{j}{names}"),
+                    None => arm.to_owned(),
+                },
+            };
             for &j in given {
-                let (at, arm, shape) = split[j];
-                let any = format!("B{j}(*rest{j})");
-                put(at, format!("given {} = {shape}", arm.unwrap_or(&any)));
+                put(split[j].0, format!("given {} = {}", arm(j), split[j].2));
             }
             put(split[find].0, format!("find {}", split[find].2));
             out.push_str("\nthen 0()");
@@ -156,7 +174,10 @@ impl Lines {
         let one = |text: String| -> Result<Rule> {
             let mut rules = pattern::read(&text)?;
             pattern::check(&rules)?;
-            rules.pop().context("no rule")
+            let mut rule = rules.pop().context("no rule")?;
+            // A result has the name that its reader gives it, so readers come first.
+            rule.given.reverse();
+            Ok(rule)
         };
         // All names of branches together.
         let every: Vec<_> = (0..split.len()).collect();
@@ -180,7 +201,9 @@ impl Lines {
             .iter()
             .map(|(_, arm, _)| {
                 let arm = (*arm)?;
-                Some((arm.split('(').next()?.trim().parse().ok()?, values(arm)))
+                let branch = arm.split('(').next()?.trim();
+                let branch = if branch == EITHER { None } else { Some(branch.parse().ok()?) };
+                Some((branch, values(arm)))
             })
             .collect();
         Ok(Self { rules, named })
@@ -192,20 +215,44 @@ impl Lines {
 struct Place {
     /// For each line of the block, the statements that it stands for.
     lines: Vec<BTreeSet<usize>>,
-    /// Values that the new operation does not give.
-    lost: BTreeSet<u32>,
+    /// The values that the operands of the new operation are here.
+    takes: BTreeMap<String, u32>,
+    /// Results that the new operation does not give: the statement, its branch and the number.
+    lost: BTreeSet<(usize, usize, usize)>,
+    /// What an operand of the new operation is here, if that does not fit its type.
+    odd: Option<String>,
 }
 
-/// The places of a program, by function and first statement.
+/// Why a value of this program is no operand of the new operation.
+fn misfit(taken: &Taken, found: &pattern::Use, types: &pattern::Types) -> Option<String> {
+    let [lo, hi] = &taken.range;
+    let (x, t) = found.names.get(&taken.name)?;
+    if let Some(n) = found.constants.get(x) {
+        return (n < lo || n > hi).then(|| format!("{} is {n}", taken.name));
+    }
+    let fits = types.ranges.get(t).is_some_and(|(a, b)| lo <= a && b <= hi);
+    (!fits).then(|| format!("{} has the type {}", taken.name, types.name(*t)))
+}
+
+/// The operands of the new operation that a found line names.
+fn operands(of: &Replaced<'_>, found: &pattern::Use) -> BTreeMap<String, u32> {
+    let value = |t: &Taken| Some((t.name.clone(), found.names.get(&t.name)?.0));
+    of.takes.iter().filter_map(value).collect()
+}
+
+/// The places of a program, by function and first statement. All lines of a place are about the same
+/// operands. Where a line fits several statements with different ones, the first statement counts.
 fn places(
     lines: &Lines,
-    gives: &BTreeSet<String>,
+    of: &Replaced<'_>,
     program: &Program,
 ) -> Result<BTreeMap<(usize, usize), Place>> {
     let mut out: BTreeMap<(usize, usize), Place> = BTreeMap::new();
     for (k, rule) in lines.rules.iter().enumerate() {
-        for found in pattern::uses(rule, &program.doc)? {
-            let first = found.given.first().copied().unwrap_or(found.call);
+        let mut all = pattern::loose_uses(rule, &program.doc)?;
+        all.sort_by_key(|found| found.call);
+        for found in all {
+            let first = found.given.last().copied().unwrap_or(found.call);
             let place = if k == 0 {
                 out.entry((found.function, first)).or_default()
             } else if let Some(place) = out.get_mut(&(found.function, first)) {
@@ -213,24 +260,35 @@ fn places(
             } else {
                 continue;
             };
+            let takes = operands(of, &found);
+            if takes.iter().any(|(name, x)| place.takes.get(name).is_some_and(|y| x != y)) {
+                continue;
+            }
+            place.takes.extend(takes);
             place.lines.resize(lines.rules.len(), BTreeSet::new());
             place.lines[k].insert(found.call);
+            if place.odd.is_none() {
+                place.odd = of.takes.iter().find_map(|t| misfit(t, &found, &program.types));
+            }
             let step = found.steps.last().context("a use without a line")?;
             for (b, results) in step.outs.iter().enumerate() {
                 // The builtins come first and have no names.
-                let names = lines.named[k].as_ref().filter(|n| n.0 == b).map(|n| &n.1);
+                let names = lines.named[k].as_ref();
+                let names = names.filter(|n| n.0.is_none_or(|of| of == b)).map(|n| &n.1);
                 let builtins = program.types.lead(&step.info.outs[b]);
-                for (j, x) in results.iter().skip(builtins).enumerate() {
-                    let name = names.and_then(|n| n.get(j));
+                for (j, x) in results.iter().enumerate().skip(builtins) {
+                    let name = names.and_then(|n| n.get(j - builtins));
                     // Some operations hand on an operand.
-                    if !step.args.contains(x) && name.is_none_or(|n| !gives.contains(n)) {
-                        place.lost.insert(*x);
+                    if !step.args.contains(x) && name.is_none_or(|n| !of.gives.contains(n)) {
+                        place.lost.insert((found.call, b, j));
                     }
                 }
             }
         }
     }
-    out.retain(|_, place| place.lines.iter().all(|l| !l.is_empty()));
+    out.retain(|_, place| {
+        place.lines.len() == lines.rules.len() && place.lines.iter().all(|l| !l.is_empty())
+    });
     Ok(out)
 }
 
@@ -312,6 +370,8 @@ struct Row {
     functions: usize,
     /// Places where other code needs a result that the new operation does not give.
     kept: usize,
+    /// Places where an operand does not fit the type of the new operation, and the first reason.
+    odd: (usize, Option<String>),
     calls: u64,
     runs: u64,
     before: Span,
@@ -320,26 +380,35 @@ struct Row {
     total: i64,
 }
 
-fn row(source: &Source, lines: &Lines, gives: &BTreeSet<String>, price: Span) -> Result<Row> {
+fn row(source: &Source, lines: &Lines, of: &Replaced<'_>, price: Span) -> Result<Row> {
     let program = source.read()?;
     let p = hc_sierra::parse_json(&program.bytes)?;
     let code = Code::new(&p)?;
     let readers = pattern::readers(&program.doc)?;
-    let (mut uses, mut kept, mut runs) = (0, 0, 0);
+    let (mut uses, mut kept, mut odd, mut runs) = (0, 0, (0, None), 0);
     let mut functions = BTreeSet::new();
     let mut before = Span::default();
-    // Two places can share a statement. It counts once.
-    let mut seen = BTreeSet::new();
-    for ((function, first), place) in places(lines, gives, &program)? {
+    // A statement belongs to one place.
+    let mut seen: BTreeSet<usize> = BTreeSet::new();
+    for ((function, first), place) in places(lines, of, &program)? {
+        if let Some(why) = place.odd {
+            odd.0 += 1;
+            odd.1.get_or_insert(why);
+            continue;
+        }
         let all: BTreeSet<usize> = place.lines.iter().flatten().copied().collect();
         if place.lost.iter().any(|x| readers[function].beyond(*x, &all)) {
             kept += 1;
             continue;
         }
+        if all.iter().any(|at| seen.contains(at)) {
+            continue;
+        }
         uses += 1;
         functions.insert(function);
         runs += program.visits.get(&first).copied().unwrap_or(0);
-        for at in all.into_iter().filter(|at| seen.insert(*at)) {
+        seen.extend(&all);
+        for at in all {
             before = before.plus(spent(&code, &program, at)?);
         }
     }
@@ -348,6 +417,7 @@ fn row(source: &Source, lines: &Lines, gives: &BTreeSet<String>, price: Span) ->
         uses,
         functions: functions.len(),
         kept,
+        odd,
         calls: program.calls,
         runs,
         before,
@@ -368,7 +438,7 @@ pub(crate) fn worth(paths: &[PathBuf], of: &Replaced<'_>, prices: &[Price]) -> R
     let price = Span::of(prices.iter().map(Cost::new)).context("an operation without a price")?;
     let mut out = Worth { rows: vec![], unread: vec![] };
     for source in sources(paths)? {
-        match row(&source, &lines, &of.gives, price) {
+        match row(&source, &lines, of, price) {
             Ok(row) => out.rows.push(row),
             Err(why) => out.unread.push(format!("{}: {why:#}", source.name)),
         }
@@ -400,8 +470,16 @@ impl Worth {
         if kept > 0 {
             let _ = write!(
                 found,
-                ". {} not counted: other code needs a result that the operation does not give",
+                ". {} not counted: other code needs a result that has no name of an output here",
                 if kept == 1 { "1 more is".into() } else { format!("{kept} more are") }
+            );
+        }
+        let odd: usize = self.sum(|r| r.odd.0);
+        if let Some(why) = self.rows.iter().find_map(|r| r.odd.1.as_ref()) {
+            let _ = write!(
+                found,
+                ". {} not counted: an operand may not fit its type. In the first one {why}",
+                if odd == 1 { "1 more is".into() } else { format!("{odd} more are") }
             );
         }
         for why in self.unread.iter().take(3) {
@@ -423,12 +501,18 @@ impl Worth {
         let [before, after] = self.spans();
         let saved = before.saved(after).part(0);
         let total = self.sum(|r| r.total);
+        let change = |i: usize| format!("{} -> {}", range(before.part(i)), range(after.part(i)));
+        // A loss in every case is no saving.
+        let (verb, saved, more) = if saved[1] < 0 {
+            ("That would cost", [-saved[1], -saved[0]], " more")
+        } else {
+            ("That would save", saved, "")
+        };
         let share = saved.map(|n| mine::share(n, total));
         let share = if share[0] == share[1] { share[0].clone() } else { share.join(" to ") };
-        let change = |i: usize| format!("{} -> {}", range(before.part(i)), range(after.part(i)));
         let estimate = format!(
-            "{} gas, {} steps, {} range checks for these lines. That would save {} gas, {share} of the gas \
-             of all recorded lines. By declared prices, without the stores and jumps around them. Nothing \
+            "{} gas, {} steps, {} range checks for these lines. {verb} {} gas{more}, {share} of the \
+             gas of all recorded lines. By declared prices, without the stores and jumps around them. Nothing \
              checks that these lines compute the meaning",
             change(0),
             change(1),
@@ -444,13 +528,14 @@ impl Worth {
             .rows
             .iter()
             .map(|r| {
-                json!({"program": r.name, "uses": r.uses, "not_counted": r.kept, "runs": r.runs,
+                json!({"program": r.name, "uses": r.uses, "not_counted": r.kept, "other_types": r.odd.0, "runs": r.runs,
                        "recorded_calls": r.calls, "before": r.before.json(), "after": r.after.json(),
                        "recorded_gas": r.total})
             })
             .collect();
         json!({
             "basis": Basis::Estimated.word(), "uses": self.sum(|r| r.uses), "not_counted": self.sum(|r| r.kept),
+            "other_types": self.sum(|r| r.odd.0),
             "runs": self.sum(|r| r.runs), "recorded_calls": self.sum(|r| r.calls),
             "before": before.json(), "after": after.json(), "saves": before.saved(after).json(),
             "recorded_gas": self.sum(|r| r.total), "programs": programs, "unread": self.unread,
@@ -468,7 +553,7 @@ mod tests {
             operation: "my_op",
             line: 10,
             lines: &lines,
-            takes: vec!["a".into()],
+            takes: vec![Taken { name: "a".into(), range: [0.into(), 1.into()] }],
             gives: BTreeSet::new(),
         })
     }
@@ -484,8 +569,10 @@ mod tests {
         .unwrap();
         let given: Vec<_> = all.rules.iter().map(|r| r.given.len()).collect();
         assert_eq!(given, [0, 1, 2, 3]);
-        let names = Some((0, vec!["q".to_owned(), "r".to_owned()]));
-        assert_eq!(all.named, [None, Some((0, vec!["d".to_owned()])), names, None]);
+        let names = Some((Some(0), vec!["q".to_owned(), "r".to_owned()]));
+        assert_eq!(all.named, [None, Some((Some(0), vec!["d".to_owned()])), names, None]);
+        let all = lines(&["either(s) = u128_overflowing_add(a, b)", "u128_is_zero(s)"]).unwrap();
+        assert_eq!(all.named, [Some((None, vec!["s".to_owned()])), None]);
     }
 
     #[test]

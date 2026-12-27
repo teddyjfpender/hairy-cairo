@@ -81,6 +81,7 @@ record those limits.
 | [Unsigned narrowing](#unsigned-narrowing) | Both entries, all u128 inputs, all three option tags and payloads, and the actual range cells in every admissible return. | One exact file and layout. The general return theorem assumes `Automatic.Run`. |
 | [Gas balance](#gas-balance) | Token conservation and the two readings through RET for all 64-bit gas inputs. | One exact file with fixed gas costs and no runtime prices. |
 | [Deferred guarantees](#deferred-guarantees) | Both pipelines implement all three `bounded_guarantees` entries, including the physical cells of both nested splits. | Exact file and layout. Returning runs must satisfy the machine and range-check premises. |
+| [`source-gaps`](source-frontier.md) | A diagnostic: everything that the steps from Cairo source to CASM are known to miss for one program | Every claim. It proves nothing |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
 The new gates never promote partial or conditional evidence to a stronger

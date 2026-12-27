@@ -115,6 +115,28 @@ class Readiness(TestCase):
         with self.assertRaisesRegex(ValueError, "replay inventory"):
             report.optimized_cases({}, {})
 
+    def test_optimizer_replays_the_same_programs(self):
+        def program(number, name="t", target="Fallthrough"):
+            return {"type_declarations": [{"id": {"id": number, "debug_name": name}, "long_id": {}}],
+                    "libfunc_declarations": [], "statements": [{"Invocation": {"branches": [{"target": target}]}}],
+                    "funcs": [{"id": {"id": number + 1}, "signature": {"param_types": [{"id": number}]}}]}
+
+        same = report.renumbered(program(7))
+        self.assertEqual(same, report.renumbered(program(500)))
+        self.assertNotEqual(same, report.renumbered(program(7, name="u")))
+        self.assertNotEqual(same, report.renumbered(program(7, target={"Statement": 3})))
+        names = [("o1/", n) for n in report.LOOPS] + [("corpus/", n) for n in report.QUICK]
+        programs = {place + n: {"unmetered": {"native_sha256": "a", "reference_sha256": "b", "scope": "complete",
+                                              "reference_renumbered_sha256": same}} for place, n in names}
+        row = {"format": "hc-offchain/v1", "gas": False, "sierra_sha256": "a", "renumbered_sha256": same,
+               "lowering": {"base": "complete"}}
+        rows = {f"{side}/{n}": dict(row) for side in ("native", "upstream") for _, n in names}
+        self.assertEqual(report.optimized_cases(rows, programs), [])
+        for side, key in (("native", "sierra_sha256"), ("upstream", "renumbered_sha256")):
+            bad = {**rows, f"{side}/blake_blocks": {**row, key: "other"}}
+            with self.subTest(side=side), self.assertRaisesRegex(ValueError, "different Sierra"):
+                report.optimized_cases(bad, programs)
+
 
 if __name__ == "__main__":
     main()

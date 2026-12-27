@@ -17,7 +17,7 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import OTHER_VERSION  # noqa: E402
 from _optimizer import cairo_target, empty_verdict, propose, rewrite, sierra_rules  # noqa: E402
-from check_native import CORPUS, LOOPS, ROOT, casm  # noqa: E402
+from check_native import CORPUS, LOOPS, ROOT, canonical, casm  # noqa: E402
 from check_strict import test_double  # noqa: E402
 from release_corpus import verify as verify_corpus  # noqa: E402
 
@@ -154,6 +154,13 @@ def reject_changes(hc, env, work, target):
           "source, checker, manifest, file set, symlink and publication controls passed")
 
 
+def renumbered(program):
+    """A digest of a Sierra program without the numbers of its declarations. The official compiler gives other
+    numbers when it compiles a file in another way. Names, order, types and statements stay."""
+    plain = canonical(program, True, keep_names=True)
+    return sha256(json.dumps(plain, sort_keys=True).encode()).hexdigest()
+
+
 def compare(args, work, env, mode, name, source):
     dest = work / f"{mode}-{name}"
     flags = ["--target-cairo", args.target, "--no-gas", "--require-complete"]
@@ -181,6 +188,7 @@ def compare(args, work, env, mode, name, source):
     if name == "blake_blocks":
         invoke(*control, "--require-rewrite", env=env, success=False)
     sierra = dest / "base.sierra.json"
+    built["renumbered_sha256"] = renumbered(json.loads(sierra.read_bytes()))
     expected = work / f"{mode}-{name}.reference"
     invoke(args.oracle, "casm", sierra, "-o", expected, "--no-gas")
     if casm(expected) != casm(dest / "base.casm.json"):

@@ -16,6 +16,7 @@ from falcon import INTEGRATION, PINS, VALID  # noqa: E402
 from clob_cases import workloads as order_books  # noqa: E402
 from workloads import step, text  # noqa: E402
 from budgets import plan  # noqa: E402
+import original  # noqa: E402
 
 # The default rules of `hc optimize --contract` for Sierra, in their order.
 RULES = ("products", "narrow", "divisions", "share", "reuse", "joins", "refund")
@@ -43,6 +44,61 @@ def rc(call):
 
 def totals(rows, key):
     return tuple(map(sum, zip(*(rc(r) if key == "rc" else r[key] for r in rows), strict=True)))
+
+
+class Original(unittest.TestCase):
+    """The record of original.py, and the table in chapter 25 that comes from it."""
+    def test_record(self):
+        data = read(original.RECORD)
+        self.assertEqual((data["format"], data["cairo"]), (original.FORMAT, replay.TARGET))
+        chapter = (HERE.parents[1] / "docs/spec/25-improvement.md").read_text()
+        self.assertIn(original.table(data), chapter)
+        rows = data["classes"].values()
+        (some, public), (more, examples) = (original.changes(data, example) for example in (False, True))
+        same = sorted(name for name, row in data["classes"].items() if not row["changed"])
+        self.assertEqual(some + more + len(same), len(rows))
+        prose = " ".join(chapter.split())
+        self.assertIn(f"Only {public + examples} of the {sum(len(row['entries']) for row in rows)} entry points are evidence "
+                      f"about changed code**: {public} of ", prose)
+        self.assertIn(f"nothing in {len(same)} classes with {sum(len(data['classes'][name]['entries']) for name in same)} "
+                      f"entry points: {', '.join(f'`{name}`' for name in same)}.", prose)
+        for row in data["classes"].values():
+            self.assertTrue(row["accepted"])
+            self.assertEqual(row["open"] > 0, "open_types" in row["premises"])
+            entries = row["entries"].values()
+            # A claim about a class that the optimizer left alone is no evidence about the optimizer.
+            self.assertEqual(row["changed"], row["original_sierra_sha256"] != row["sierra_sha256"])
+            self.assertLessEqual(any(e["changed"] for e in entries), row["changed"])
+            # One statement can leave several types open.
+            self.assertTrue(all(0 <= e["open"] <= min(row["open"], sum(e["types"].values())) for e in entries))
+            self.assertEqual("curve_points" in row["premises"], any(e["curve"] for e in entries))
+            self.assertEqual("dictionary_refund" in row["premises"], any(e["squash"] for e in entries))
+
+    def test_changed_code(self):
+        def program(*functions):
+            """Functions with the ids 0, 1, ... Each has its variables, and operations as (libfunc, arguments, results)."""
+            rows, funcs, number = [], [], lambda ids: [{"id": x} for x in ids]
+            for k, (params, body, returned) in enumerate(functions):
+                funcs.append({"id": {"id": k}, "entry_point": len(rows), "params": [{"id": x} for x in number(params)],
+                              "signature": {"param_types": number(params and [9]), "ret_types": number([9])}})
+                start = len(rows)
+                rows += [{"Invocation": {"libfunc_id": {"id": f}, "args": number(args), "branches": [
+                    {"target": "Fallthrough", "results": number(results)},
+                    {"target": {"Statement": start + len(body)}, "results": []}]}} for f, args, results in body]
+                rows.append({"Return": number(returned)})
+            return {"funcs": funcs, "statements": rows}
+
+        first, second = ([0], [(5, [0], [1]), (6, [1], [2])], [2]), ([3], [(7, [3], [4])], [4])
+        old = program(first, second)
+        self.assertEqual(original.rewritten(old, old), set())
+        # Other names, and another place in the program.
+        renamed = ([8], [(7, [8], [6])], [6])
+        self.assertEqual(original.rewritten(old, program(first, renamed)), set())
+        self.assertEqual(original.rewritten(program(first, second), program((*first[:1], first[1][:1], [1]), second)), {0})
+        # Another operation, another operand, another result and a new function.
+        for other in (([3], [(8, [3], [4])], [4]), ([3], [(7, [3], [4])], [3])):
+            self.assertEqual(original.rewritten(old, program(first, other)), {3})
+        self.assertEqual(original.rewritten(old, program(first, second, second)), {5})
 
 
 class Reports(unittest.TestCase):

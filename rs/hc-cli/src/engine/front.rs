@@ -22,7 +22,7 @@ use serde_json::{Value, json};
 use super::inline::Costs;
 use super::price::{self, Price};
 use super::store::{Store, encode};
-use crate::tool;
+use crate::{Failure, tool};
 
 pub(super) const NAME: &str = "front";
 /// Functions with fewer words than this are inlined. The first is the default.
@@ -65,24 +65,40 @@ pub(super) fn loops(facts: &[u8]) -> Result<Loops> {
     Ok(out)
 }
 
-fn run(store: &Store, source: &Path, settings: &[String]) -> Result<(Vec<u8>, Vec<u8>)> {
+fn read(path: &Path) -> Result<Vec<u8>> {
+    fs::read(path).with_context(|| format!("reading {}", path.display()))
+}
+
+/// The Sierra, the facts and the warnings of one version.
+fn run(
+    store: &Store,
+    source: &Path,
+    settings: &[String],
+) -> Result<(Vec<u8>, Vec<u8>, String), Failure> {
     let [out, facts] = ["front.next.json", "front.facts.json"].map(|f| store.path(f));
     let done = Command::new(tool("HC_HS", "hc-hs"))
         .arg("compile-cairo")
-        .arg(std::path::absolute(source)?)
+        .arg(std::path::absolute(source).context("finding the source")?)
         .arg("-o")
         .arg(&out)
         .arg("--facts")
         .arg(&facts)
+        .arg("--allow-warnings")
         .args(settings)
         .output()
         .context("cannot run hc-hs (set HC_HS)")?;
-    ensure!(done.status.success(), "hc-hs: {}", String::from_utf8_lossy(&done.stderr).trim());
-    Ok((fs::read(out)?, fs::read(facts)?))
+    if !done.status.success() {
+        return Err(crate::refused("hc-hs", &done));
+    }
+    let warnings = String::from_utf8_lossy(&done.stderr).into_owned();
+    Ok((read(&out)?, read(&facts)?, warnings))
 }
 
 pub(super) fn origin<'a>(store: &Store, path: &'a Path) -> Result<Origin<'a>> {
-    let (sierra, facts) = run(store, path, &[])?;
+    let (sierra, facts, warnings) =
+        run(store, path, &[]).map_err(|e| crate::certify::advise(path, true, e, None))?;
+    // The other versions of the program have the same ones.
+    eprint!("{warnings}");
     Ok(Origin { path, sierra, facts })
 }
 
@@ -135,9 +151,13 @@ impl Search<'_> {
         }
         self.tried += 1;
         let bytes = match run(self.store, self.path, &args) {
-            Ok((bytes, _)) => bytes,
+            Ok((bytes, ..)) => bytes,
             Err(why) => {
-                eprintln!("{NAME}: skipped {}: {}", settings(below, passes), first_line(&why));
+                eprintln!(
+                    "{NAME}: skipped {}: {}",
+                    settings(below, passes),
+                    first_line(&why.error())
+                );
                 return Ok(());
             }
         };

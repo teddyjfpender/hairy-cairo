@@ -8,12 +8,14 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
+use hc_compile::registry::variant_selector;
 use hc_sierra::GenericArg;
 use num_bigint::BigInt;
 use serde_json::{Value, json};
 
 use super::super::emit::{Sheet, id, number, ty};
 use super::super::pattern::{Step, Types, Use};
+use super::aim::Aim;
 use crate::tool;
 
 /// The budget of each run.
@@ -22,6 +24,10 @@ const GAS: u32 = 10_000_000;
 const SHRINKS: usize = 40;
 /// Inputs for one use.
 const RUNS: usize = 48;
+/// More inputs for each branch of its last line.
+const AIMED: usize = 8;
+/// Constants of a use whose sums and products are inputs too.
+const PAIRS: usize = 4;
 
 pub(super) struct Fragment {
     pub(super) doc: Value,
@@ -29,12 +35,12 @@ pub(super) struct Fragment {
     inputs: Vec<(u64, String)>,
     /// Numbers that the use depends on.
     edges: BTreeSet<BigInt>,
-    /// The last variant of the result is for runs that leave before the last line.
-    early: bool,
+    /// The values that the arguments are, with their types.
+    pub(super) arguments: Vec<(u32, u64)>,
+    /// The branches of the last line, and the variants of what the program returns.
+    pub(super) branches: usize,
+    variants: usize,
 }
-
-/// The number of the last of several variants, as the compiler writes it.
-const LAST: &str = "1";
 
 struct Builder<'a> {
     types: &'a Types,
@@ -275,6 +281,25 @@ fn unit(types: &Types, t: u64) -> bool {
     matches!(types.long.get(&t), Some((name, args)) if name == "Struct" && args.len() == 1)
 }
 
+/// Values at which the lines of a use can change their behaviour.
+fn edges(types: &Types, of: &Use) -> BTreeSet<BigInt> {
+    let used = of.steps.iter().flat_map(|s| &s.args);
+    let mut edges: BTreeSet<_> = used.filter_map(|x| of.constants.get(x).cloned()).collect();
+    // `a / 1000 == 777` needs a product of both constants. Sums reach a limit behind an offset.
+    let written: Vec<BigInt> = edges.iter().take(PAIRS).cloned().collect();
+    for (i, a) in written.iter().enumerate() {
+        edges.extend(written[i..].iter().flat_map(|b| [a * b, a + b]));
+    }
+    for step in &of.steps {
+        for t in step.info.params.iter().chain(step.info.outs.iter().flatten()) {
+            if let Some((lo, hi)) = types.ranges.get(t) {
+                edges.extend([lo.clone(), hi.clone()]);
+            }
+        }
+    }
+    edges
+}
+
 /// The program for a use, or the reason why there is none.
 pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> {
     let last = of.steps.last().context("an empty use")?;
@@ -325,14 +350,15 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
     }
     // The variant for runs that do not get to the last line.
     let divides = |s: &Step| s.info.params.iter().any(|t| types.positive.contains_key(t));
-    let early =
+    let escapes =
         of.steps.iter().any(|s| (s.branch.is_some() && s.info.outs.len() > 1) || divides(s));
-    if early {
+    if escapes {
         structs.push(sheet.unit(&[named(1)]));
     }
-    let mut variants = vec![named(2)];
-    variants.extend(structs.iter().map(|t| ty(*t)));
-    let result = sheet.plain("Enum", &variants);
+    let variants = structs.len();
+    let mut shape = vec![named(2)];
+    shape.extend(structs.iter().map(|t| ty(*t)));
+    let result = sheet.plain("Enum", &shape);
     let kinds: Vec<u64> =
         cursors.iter().copied().chain([gas]).chain(params.iter().map(|p| p.1)).collect();
     let mut b = Builder {
@@ -359,17 +385,14 @@ pub(super) fn build(input: &Value, types: &Types, of: &Use) -> Result<Fragment> 
     doc["funcs"] = json!([{"id": {"id": 0, "debug_name": "rule::main"}, "entry_point": 0,
         "signature": {"param_types": ids(&kinds), "ret_types": ids(&out)}, "params": list_in}]);
     let letters = ('a'..='z').map(String::from).chain((0..).map(|n| format!("x{n}")));
-    let used = of.steps.iter().flat_map(|s| &s.args);
-    let mut edges: BTreeSet<_> = used.filter_map(|x| of.constants.get(x).cloned()).collect();
-    for step in &of.steps {
-        for t in step.info.params.iter().chain(step.info.outs.iter().flatten()) {
-            if let Some((lo, hi)) = types.ranges.get(t) {
-                edges.extend([lo.clone(), hi.clone()]);
-            }
-        }
-    }
-    let inputs = params.iter().map(|p| p.1).zip(letters).collect();
-    Ok(Fragment { doc, inputs, edges, early })
+    Ok(Fragment {
+        doc,
+        inputs: params.iter().map(|p| p.1).zip(letters).collect(),
+        edges: edges(types, of),
+        branches: last.info.outs.len(),
+        arguments: params,
+        variants,
+    })
 }
 
 /// One run: what it returned, and the gas that it used.
@@ -406,12 +429,21 @@ pub(super) struct Sample {
     pub(super) new: Run,
 }
 
-fn sample([old, new]: [&Path; 2], input: Vec<BigInt>) -> Result<Sample> {
-    let (old, new) = (run(old, &input)?, run(new, &input)?);
-    Ok(Sample { input, old, new })
-}
-
 impl Fragment {
+    /// Run both programs on an input. The first value of each run is the number of the branch.
+    fn sample(&self, [old, new]: [&Path; 2], input: Vec<BigInt>) -> Result<Sample> {
+        let run = |program: &Path| -> Result<Run> {
+            let mut run = run(program, &input)?;
+            let selector = |i: &usize| variant_selector(self.variants, *i).to_string();
+            let first = run.values.first().context("a run without a result")?;
+            let branch = (0..self.variants).find(|i| selector(i) == *first);
+            run.values[0] = branch.context("a run with another result")?.to_string();
+            Ok(run)
+        };
+        let (old, new) = (run(old)?, run(new)?);
+        Ok(Sample { input, old, new })
+    }
+
     /// Small inputs first: the ends of each range, the constants of the use and their neighbours.
     fn samples(&self, types: &Types) -> Vec<Vec<BigInt>> {
         let choices: Vec<Vec<BigInt>> = self
@@ -464,15 +496,23 @@ impl Fragment {
         out
     }
 
-    /// Both runs left before the line that the rule replaces.
-    pub(super) fn left(&self, sample: &Sample) -> bool {
-        let last = |run: &Run| run.values.first().is_some_and(|value| value == LAST);
-        self.early && last(&sample.old) && last(&sample.new)
+    /// The branch of the last line that a run took, where the two programs differ. `None` if it left
+    /// before, at a line of `given`.
+    pub(super) fn end(&self, run: &Run) -> Option<usize> {
+        run.values.first()?.parse().ok().filter(|branch| *branch < self.branches)
     }
 
-    /// Run both programs on the same inputs.
-    pub(super) fn compare(&self, types: &Types, files: [&Path; 2]) -> Result<Vec<Sample>> {
-        self.samples(types).into_iter().map(|input| sample(files, input)).collect()
+    /// Run both programs on the same inputs: samples, others that `aim` finds from these, and `more`.
+    pub(super) fn compare(
+        &self,
+        aim: &Aim<'_>,
+        files: [&Path; 2],
+        more: Option<Vec<BigInt>>,
+    ) -> Result<Vec<Sample>> {
+        let mut inputs = self.samples(aim.types);
+        inputs.extend(aim.inputs(&inputs, AIMED));
+        inputs.extend(more);
+        inputs.into_iter().map(|input| self.sample(files, input)).collect()
     }
 
     /// Make an input smaller while `bad` holds.
@@ -498,7 +538,7 @@ impl Fragment {
                     left -= 1;
                     let mut input = worst.input.clone();
                     input[i] = n;
-                    let next = sample(files, input)?;
+                    let next = self.sample(files, input)?;
                     if bad(&next) {
                         (worst, again) = (next, true);
                         break;

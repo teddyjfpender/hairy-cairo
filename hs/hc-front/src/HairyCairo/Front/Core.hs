@@ -22,6 +22,7 @@ module HairyCairo.Front.Core
   , TypeDecl (..)
   , Marker (..)
   , Program (..)
+  , snapshotOf
   ) where
 
 import Data.Map.Strict (Map)
@@ -105,6 +106,14 @@ data ExprKind
   | EDesnap Expr
   | EPanic Expr
   deriving stock (Eq, Show)
+
+-- | A snapshot of a value. A snapshot of what is behind a snapshot is that snapshot, and
+-- nothing is copied.
+snapshotOf :: Expr -> Expr
+snapshotOf e = case exprKind e of
+  EDesnap x | exprTy x == ty -> x
+  _ -> Expr ty (exprSpan e) (ESnapshot e)
+  where ty = TySnapshot (exprTy e)
 
 -- | Resolved patterns.
 data Pattern

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use anyhow::{Context, Result, bail};
 use hc_casm::{Body, DerefOrImm, ResOperand};
 use hc_compile::describe::ParameterName;
-use hc_compile::describe::meaning::{Names, Number};
+use hc_compile::describe::meaning::{Names, Number, is_output};
 use hc_compile::registry::{CoreType, variant_selector};
 use hc_sierra::{GenericArg, TypeId};
 use num_bigint::{BigInt, Sign};
@@ -109,6 +109,93 @@ fn collect(
         _ => bail!("the workbench cannot make values of type {}", h.type_name(t)),
     }
     Ok(())
+}
+
+/// That the felt `x` is one of the numbers from `lo` up to `up`, without `up`. A negative number is a value
+/// near the prime, so the values of `-5..0` end at the prime and not at 0.
+fn within(x: &str, [lo, up]: &[BigInt; 2]) -> Option<String> {
+    if up - lo >= *P {
+        return None;
+    }
+    let end = reduce(&(up - 1)) + 1;
+    let (low, high) = (format!("{} ≤ {x}", reduce(lo)), format!("{x} < {end}"));
+    Some(match (lo.is_negative(), up.is_positive()) {
+        (true, true) => format!("({high} ∨ {low})"),
+        _ if lo.is_zero() => format!("({high})"),
+        _ if end == *P => format!("({low})"),
+        _ => format!("({low} ∧ {high})"),
+    })
+}
+
+/// The values that the output cells of a branch can have, by their types.
+#[derive(Debug, Default)]
+pub(super) struct Outputs {
+    /// For every cell its values, if they are known, and the name of its type.
+    cells: Vec<(Option<Cell>, String)>,
+    /// Cells of which one must not be zero.
+    nonzero: Vec<Vec<usize>>,
+    /// Types whose values the workbench does not know.
+    pub(super) unknown: BTreeSet<String>,
+}
+
+impl Outputs {
+    pub(super) fn new(h: &Harness, branch: usize) -> Result<Self> {
+        let mut out = Self::default();
+        for (i, var) in h.libfunc.sig.branches[branch].vars.iter().enumerate() {
+            if h.builtins[branch].contains(&i) {
+                continue;
+            }
+            let name = h.type_name(var.ty);
+            let (mut cells, mut nonzero) = (Vec::new(), Vec::new());
+            let first = out.cells.len();
+            if collect(h, var.ty, &mut cells, &mut nonzero).is_ok() {
+                out.cells.extend(cells.into_iter().map(|cell| (Some(cell), name.clone())));
+                let moved = nonzero.iter().map(|ats| ats.iter().map(|i| first + i).collect());
+                out.nonzero.extend(moved);
+            } else {
+                let size = h.registry.type_size(var.ty).context("an output without a size")?;
+                out.cells.extend((0..size).map(|_| (None, name.clone())));
+                out.unknown.insert(name);
+            }
+        }
+        Ok(out)
+    }
+
+    /// The first cell with a value that its type does not have, and the type. The cells of `owed` are
+    /// left out, because a later operation checks them.
+    pub(super) fn wrong(&self, values: &[BigInt], owed: &[usize]) -> Option<(usize, &str)> {
+        let bad = (0..self.cells.len().min(values.len())).find(|i| {
+            let cell = self.cells[*i].0.as_ref();
+            !owed.contains(i) && cell.is_some_and(|cell| !cell.fit(&mut values[*i].clone()))
+        });
+        let zero = || {
+            let groups = self.nonzero.iter().filter(|g| !g.iter().any(|i| owed.contains(i)));
+            let zero = |i: &usize| values.get(*i).is_some_and(|v| reduce(v).is_zero());
+            groups.filter(|g| g.iter().all(zero)).find_map(|g| g.first().copied())
+        };
+        bad.or_else(zero).map(|i| (i, self.cells[i].1.as_str()))
+    }
+
+    /// The same as Lean propositions about the cells `out0` and so on.
+    pub(super) fn lean(&self, owed: &[usize]) -> Vec<String> {
+        let value = |i: usize| format!("(out{i}.val : Int)");
+        let mut out = Vec::new();
+        for (i, (cell, _)) in self.cells.iter().enumerate() {
+            let Some(cell) = cell.as_ref().filter(|_| !owed.contains(&i)) else { continue };
+            let x = value(i);
+            if let Some(choices) = &cell.choices {
+                let all: Vec<_> = choices.iter().map(|v| format!("{x} = {}", reduce(v))).collect();
+                out.push(format!("({})", all.join(" ∨ ")));
+                continue;
+            }
+            out.extend(within(&x, &cell.range));
+        }
+        for group in self.nonzero.iter().filter(|g| !g.iter().any(|i| owed.contains(i))) {
+            let all: Vec<_> = group.iter().map(|i| format!("{} = 0", value(*i))).collect();
+            out.push(format!("¬({})", all.join(" ∧ ")));
+        }
+        out
+    }
 }
 
 impl Inputs {
@@ -300,13 +387,45 @@ impl Inputs {
             let Argument::Cells { count, .. } = a else { continue };
             match name {
                 ParameterName::Cells(names) => out.extend(names.iter().map(ToString::to_string)),
-                ParameterName::Whole(name) if *count == 1 => out.push((*name).to_owned()),
                 ParameterName::Whole(name) | ParameterName::Buffer(name) => {
                     out.extend((0..*count).map(|i| format!("{name}_{i}")));
                 }
             }
         }
         out
+    }
+
+    /// The cells of parameters that have a name for each, with their first and last value.
+    pub(super) fn named(&self) -> Vec<(String, [BigInt; 2])> {
+        let mut out = Vec::new();
+        for (name, a) in self.names.iter().zip(&self.arguments) {
+            let (ParameterName::Cells(names), Argument::Cells { first, .. }) = (name, a) else {
+                continue;
+            };
+            for (i, name) in (*first..).zip(names) {
+                let [lo, up] = self.cells[i].range.clone();
+                let alone = self.nonzero.iter().any(|cells| cells == &[i]);
+                let lo = if alone && lo.is_zero() { BigInt::one() } else { lo };
+                out.push(((*name).to_string(), [lo, up - 1i32]));
+            }
+        }
+        out
+    }
+
+    /// Every name that stands for an input: the parameters and, in Lean, their cells.
+    pub(super) fn input_names(&self) -> BTreeSet<String> {
+        let whole = self.names.iter().filter_map(|name| match name {
+            ParameterName::Whole(name) => Some((*name).to_owned()),
+            ParameterName::Cells(_) | ParameterName::Buffer(_) => None,
+        });
+        whole.chain(self.cell_names()).collect()
+    }
+
+    /// A name that would have two meanings: that of an output cell, or of a cell `p_0` of a parameter `p`.
+    pub(super) fn ambiguous(&self) -> Option<String> {
+        let names = self.cell_names();
+        let twice = |i: usize| names[..i].contains(&names[i]);
+        (0..names.len()).find(|i| twice(*i) || is_output(&names[*i])).map(|i| names[i].clone())
     }
 
     /// What the types say about the cells, as Lean propositions.
@@ -444,4 +563,21 @@ fn pick(cell: &Cell, edges: &[BigInt], before: &Input, r: &mut Random) -> BigInt
         _ => None,
     };
     value.unwrap_or_else(|| r.within(&cell.range))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{P, within};
+
+    #[test]
+    fn a_range_of_negative_numbers_ends_at_the_prime() {
+        let of = |lo: i32, up: i32| within("x", &[lo.into(), up.into()]);
+        let near = |n: i32| (&*P - n).to_string();
+        assert_eq!(of(0, 256), Some("(x < 256)".into()));
+        assert_eq!(of(3, 9), Some("(3 ≤ x ∧ x < 9)".into()));
+        assert_eq!(of(-5, 9), Some(format!("(x < 9 ∨ {} ≤ x)", near(5))));
+        assert_eq!(of(-5, 0), Some(format!("({} ≤ x)", near(5))));
+        assert_eq!(of(-5, -2), Some(format!("({} ≤ x ∧ x < {})", near(5), near(2))));
+        assert_eq!(within("x", &[0.into(), P.clone()]), None);
+    }
 }
