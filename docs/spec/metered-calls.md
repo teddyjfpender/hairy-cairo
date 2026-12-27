@@ -72,6 +72,9 @@ also runs the differential suite.
 
 ## Require a call proof
 
+To relate the original counter source to exact VM receipts and arbitrary histories,
+[check the composed counter theorem](metered-counter-source.md).
+
 Use the original class and compiled class from the 2.22.0
 `cairo-lang-starknet` crate and the prepared VM checkout described above.
 Set `HC_ROOT` to the Hairy-Cairo checkout, `DATA` to the crate's `test_data`
