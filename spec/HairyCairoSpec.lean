@@ -228,6 +228,7 @@ import HairyCairoSpec.EndToEnd.Forward
 import HairyCairoSpec.EndToEnd.Enabled
 import HairyCairoSpec.EndToEnd.Direct
 import HairyCairoSpec.EndToEnd.Typed
+import HairyCairoSpec.EndToEnd.CellsNeeded
 import HairyCairoSpec.EndToEnd.Controls
 import HairyCairoSpec.EndToEnd.DirectControls
 import HairyCairoSpec.EndToEnd.Link
