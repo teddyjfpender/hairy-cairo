@@ -79,7 +79,21 @@ theorem noFacts : Holds w [] := nofun
 theorem one_fact {f : Fact} (h : f.holds w) : Holds w [f] := fun g m => by
   cases List.mem_singleton.mp m; exact h
 
-theorem cells_one {t : Term} : cellsDen w [t] = [Felt.ofInt (t.eval w)] := rfl
+theorem holds_cons {f : Fact} {fs : List Fact} : Holds w (f :: fs) ↔ f.holds w ∧ Holds w fs :=
+  List.forall_mem_cons
+
+theorem holds_nothing : Holds w [] ↔ True := iff_true_intro noFacts
+
+/-- Linear arithmetic shows a list of facts. The equations give the values of terms. -/
+macro "linear_facts" "[" eqs:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(tactic| (
+  simp only [holds_cons, holds_nothing, Fact.holds, Term.eval, true_and, and_true, $eqs,*]; omega))
+
+/-- Take the exit at this position. Its facts are linear, and evaluation gives its cells. -/
+macro "take_exit " k:num : tactic => `(tactic| (
+  refine ⟨_, List.mem_of_getElem? (i := $k) rfl, .plain rfl ?_ rfl ?_⟩
+  · linear_facts []
+  · simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, Felt.ofInt_natCast]
+    try rfl))
 
 /-- New values from `n` on. -/
 def World.extend (w : World) (n : Nat) (xs : List Int) : World :=
@@ -388,13 +402,9 @@ theorem addRule_sound (L : Nat) : (addRule L).Sound (uintOverflowingAdd L) := by
       dsimp only at rel
       rcases rel with ⟨rfl, small, v⟩ | ⟨rfl, big, v⟩
       · obtain rfl := felt_of_val (x := x) (z := a.eval w + d.eval w) (by omega)
-        refine ⟨_, .head _, .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+        take_exit 0
       · obtain rfl := felt_of_val (x := x) (z := a.eval w + d.eval w - (L : Nat)) (by omega)
-        refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+        take_exit 1
     · cases r
   · cases r
 
@@ -415,13 +425,9 @@ theorem subRule_sound (L : Nat) : (subRule L).Sound (uintOverflowingSub L) := by
       dsimp only at rel fit
       rcases rel with ⟨rfl, small, v⟩ | ⟨rfl, big, v⟩
       · obtain rfl := felt_of_val (x := x) (z := a.eval w - d.eval w) (by omega)
-        refine ⟨_, .head _, .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+        take_exit 0
       · obtain rfl := felt_of_val (x := x) (z := a.eval w - d.eval w + (L : Nat)) (by omega)
-        refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+        take_exit 1
     · cases r
   · cases r
 
@@ -461,12 +467,8 @@ theorem diffRule_sound (L : Nat) : (diffRule L).Sound (intDiff L) := by
       cases e
       rw [va, vd] at rel
       rcases rel with ⟨rfl, small, rfl⟩ | ⟨rfl, big, rfl⟩
-      · refine ⟨_, .head _, .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
-      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · take_exit 0
+      · take_exit 1
     · cases r
   · cases r
 
@@ -506,18 +508,9 @@ theorem signedRule_sound (sub : Bool) (k : Int) :
       dsimp only at rel
       rw [op] at rel
       rcases rel with ⟨rfl, low, high, rfl⟩ | ⟨rfl, low, rfl⟩ | ⟨rfl, high, rfl⟩
-      · refine ⟨_, .head _, .plain rfl (fun g m => ?_) rfl ?_⟩
-        · rcases List.mem_cons.mp m with rfl | m
-          · simp only [Fact.holds, Term.eval]; omega
-          · cases List.mem_singleton.mp m
-            simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
-      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
-      · refine ⟨_, .tail _ (.tail _ (.head _)), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · take_exit 0
+      · take_exit 1
+      · take_exit 2
     · cases r
   · cases r
 
@@ -541,12 +534,8 @@ theorem constrainRule_sound (k : Int) : (constrainRule k).Sound (constrainInt k)
       cases e
       rw [va] at rel
       rcases rel with ⟨rfl, small⟩ | ⟨rfl, big⟩
-      · refine ⟨_, .head _, .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
-      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · take_exit 0
+      · take_exit 1
     · cases r
   · cases r
 
@@ -572,9 +561,7 @@ theorem signRule_sound (k : Int) : signRule.Sound (downcastNonnegative k) := by
       rcases rel with ⟨rfl, big, _, rfl⟩ | ⟨rfl, small, rfl⟩
       · refine ⟨_, .head _, .plain rfl (one_fact big) rfl ?_⟩
         simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
-      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · take_exit 1
     · cases r
   · cases r
 
@@ -600,18 +587,9 @@ theorem intervalRule_sound (lo hi : Int) : (intervalRule lo hi).Sound (downcastB
       cases e
       rw [va] at rel
       rcases rel with ⟨rfl, low, high, rfl⟩ | ⟨rfl, low | high, rfl⟩
-      · refine ⟨_, .head _, .plain rfl (fun g m => ?_) rfl ?_⟩
-        · rcases List.mem_cons.mp m with rfl | m
-          · simp only [Fact.holds, Term.eval]; omega
-          · cases List.mem_singleton.mp m
-            simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
-      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
-      · refine ⟨_, .tail _ (.tail _ (.head _)), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · take_exit 0
+      · take_exit 1
+      · take_exit 2
     · cases r
   · cases r
 
@@ -681,9 +659,7 @@ theorem mulRule_sound (L : Nat) : (mulRule L).Sound (uintWideMul L) := by
       have v : (x.val : Int) = a.eval w * d.eval w := by rw [v, Int.natCast_mul, va, vd]
       obtain rfl := felt_of_val v
       refine ⟨_, .head _, .plain rfl ?_ rfl rfl⟩
-      intro f m
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-      rcases m with rfl | rfl <;> simp only [Fact.holds, Term.eval] <;> omega
+      linear_facts []
     · cases r
   · cases r
 
@@ -736,10 +712,7 @@ theorem divRule_core {checks : Nat} {args : List Cells} {es : List Exit}
       have split : (q.val : Int) * d.eval w + r.val = a.eval w := by
         rw [← vb, ← va]; exact_mod_cast split
       refine ⟨_, .head _, br.symm, w', old, ?_, nofun, ?_⟩
-      · intro f m
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-        rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;>
-          simp only [Fact.holds, Term.eval, eq, er, ← ea, ← ed] <;> omega
+      · linear_facts [eq, er, ← ea, ← ed]
       · simp only [List.map_cons, List.map_nil, words, Term.eval, eq, er, ← ep, ofInt_val,
           next_check]
     · cases r
@@ -785,12 +758,8 @@ theorem castRule_sound (F T : Nat) : (castRule T).Sound (Sierra.downcast F T) :=
       cases r
       have v := val_of h ok
       obtain ⟨_, _, e, ⟨rfl, s, rfl⟩ | ⟨rfl, s, rfl⟩⟩ := rel <;> cases e <;> dsimp only at s
-      · refine ⟨_, .head _, .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
-      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · take_exit 0
+      · take_exit 1
     · cases r
   · cases r
 
@@ -855,10 +824,7 @@ theorem productRule_sound (hints : List Division) : (productRule hints).Sound gu
       have prod : a.eval w * d.eval w = (u.val : Int) * ((2 ^ 128 : Nat) : Int) + v.val := by
         rw [← va, ← vd, ea₀, ed₀]; exact_mod_cast prod
       refine ⟨_, .head _, rfl, w', old, ?_, nofun, ?_⟩
-      · intro f m
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-        rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;>
-          simp only [Fact.holds, Term.eval, eu, ev, ← ea, ← ed] <;> omega
+      · linear_facts [eu, ev, ← ea, ← ed]
       · simp only [List.map_cons, List.map_nil, words, Term.eval, eu, ev, ← ea, ← ed, ← ea₀, ← ed₀,
           ofInt_val]
     · cases r
@@ -951,20 +917,11 @@ theorem residueRule_sound (lo hi : Int) (yes no : Nat) {sem : LibfuncSem}
     simp only [eq] at rel
     rcases rel with ⟨rfl, rfl, i, i0, i1, same⟩ | ⟨rfl, rfl, out⟩
     · have same := near_same same (by omega) (by omega)
-      refine ⟨_, .head _, .plain rfl (fun g m => ?_) rfl ?_⟩
-      · rcases List.mem_cons.mp m with rfl | m
-        · simp only [Fact.holds, Term.eval]; omega
-        · cases List.mem_singleton.mp m
-          simp only [Fact.holds, Term.eval]; omega
-      · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+      take_exit 0
     · by_cases l : c.eval w < lo
-      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+      · take_exit 1
       · have : ¬ c.eval w < hi := fun q => out ⟨_, by omega, q, rfl⟩
-        refine ⟨_, .tail _ (.tail _ (.head _)), .plain rfl (one_fact ?_) rfl ?_⟩
-        · simp only [Fact.holds, Term.eval]; omega
-        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+        take_exit 2
   · cases r
     have fresh : ∀ c : Int, World.extend w n [c] n = c := fun c => World.extend_new w n 0 _
     have kept : ∀ c : Int, a.eval (World.extend w n [c]) = a.eval w ∧
@@ -973,11 +930,8 @@ theorem residueRule_sound (lo hi : Int) (yes no : Nat) {sem : LibfuncSem}
         (Term.eval_congr (World.extend_old w n [c]) fits.1).symm⟩
     rcases rel with ⟨rfl, rfl, i, i0, i1, same⟩ | ⟨rfl, rfl, out⟩
     · refine ⟨_, .head _, rfl, World.extend w n [i], World.extend_old _ _ _, ?_, nofun, ?_⟩
-      · intro f m
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-        rcases m with rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval, fresh, (kept i).1]
-        · exact ofInt_eq_iff.mp same
-        all_goals omega
+      · simp only [holds_cons, holds_nothing, and_true, Fact.holds, Term.eval, fresh, (kept i).1]
+        exact ⟨ofInt_eq_iff.mp same, by omega⟩
       · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast,
           fresh, (kept i).2, same]
     · have pos : (0 : Int) < PRIME := by rw [PRIME_eq]; decide
@@ -991,12 +945,8 @@ theorem residueRule_sound (lo hi : Int) (yes no : Nat) {sem : LibfuncSem}
       have c2 : ¬ c < hi := fun q => out ⟨c, c0, q, same⟩
       refine ⟨_, .tail _ (.head _), rfl, World.extend w n [c], World.extend_old _ _ _,
         ?_, nofun, ?_⟩
-      · intro f m
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-        rcases m with rfl | rfl | rfl | rfl <;>
-          simp only [Fact.holds, Term.eval, fresh, (kept c).1]
-        · exact ofInt_eq_iff.mp same
-        all_goals omega
+      · simp only [holds_cons, holds_nothing, and_true, Fact.holds, Term.eval, fresh, (kept c).1]
+        exact ⟨ofInt_eq_iff.mp same, by omega⟩
       · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast,
           (kept c).2]
 
@@ -1061,19 +1011,13 @@ theorem limbsRule_sound : limbsRule.Sound Sierra.uint128sFromFelt := by
   rcases rel with ⟨rfl, rfl, small⟩ | ⟨rfl, u, v, rfl, un, vs, split⟩
   · obtain ⟨c, ea, ep, _, _⟩ := canon 0 0
     refine ⟨_, .head _, rfl, _, World.extend_old w n [(x.val : Int), 0, 0], ?_, nofun, ?_⟩
-    · intro f m
-      simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at m
-      rcases m with rfl | rfl | rfl | rfl <;>
-        simp only [Fact.holds, Term.eval, c, ea, same] <;> omega
+    · linear_facts [List.cons_append, List.nil_append, c, ea, same]
     · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, c,
         ep, whole]
   · obtain ⟨c, ea, ep, eu, ev⟩ := canon u.val v.val
     refine ⟨_, .tail _ (.head _), rfl, _, World.extend_old w n [(x.val : Int), u.val, v.val], ?_,
       nofun, ?_⟩
-    · intro f m
-      simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at m
-      rcases m with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-        simp only [Fact.holds, Term.eval, c, ea, same, eu, ev] <;> omega
+    · linear_facts [List.cons_append, List.nil_append, c, ea, same, eu, ev]
     · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, ep,
         eu, ev, whole]
 

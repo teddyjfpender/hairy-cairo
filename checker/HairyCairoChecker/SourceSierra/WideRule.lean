@@ -30,9 +30,7 @@ def limbFacts (t : Term) : List Fact := [.nonneg t, .nonneg (.sub (.num (limbSiz
 
 theorem limbFacts_sound {t : Term} {x : Nat} (e : t.eval w = x) (small : x < 2 ^ 128) :
     Holds w (limbFacts t) := by
-  intro f m
-  simp only [limbFacts, List.mem_cons, List.not_mem_nil, or_false] at m
-  rcases m with rfl | rfl <;> simp only [Fact.holds, Term.eval, e, limbSize] <;> omega
+  linear_facts [limbFacts, e, limbSize]
 
 /-- `a = q * b + r` and `r < b`. -/
 def divisionFacts (a b q r : Term) : List Fact :=
@@ -47,14 +45,10 @@ theorem divisionFacts_sound {a b q r : Term} {A B Q R : Nat} (pos : 0 < B) (hq :
   rw [← hq, ← hr, Nat.mul_comm] at split
   rw [← hr] at less
   have split : (Q : Int) * B + R = A := by exact_mod_cast split
-  intro f m
-  simp only [divisionFacts, List.mem_cons, List.not_mem_nil, or_false] at m
-  rcases m with rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval, ea, eb, eq, er] <;> omega
+  linear_facts [divisionFacts, ea, eb, eq, er]
 
 theorem holds_append {fs gs : List Fact} (a : Holds w fs) (b : Holds w gs) : Holds w (fs ++ gs) :=
   fun f m => (List.mem_append.mp m).elim (a f) (b f)
-
-theorem holds_nil : Holds w [] := nofun
 
 theorem wideValue_cast (x y : Felt) : ((wideValue x y : Nat) : Int) = x.val + limbSize * y.val := by
   simp only [wideValue, limbSize]; omega
@@ -104,14 +98,11 @@ theorem wideZeroRule_sound : wideZeroRule.Sound doubleIsZero := by
     exact and_congr ⟨fun q => Fin.ext q, congrArg Fin.val⟩ ⟨fun q => Fin.ext q, congrArg Fin.val⟩
   rcases rel with ⟨rfl, z, rfl⟩ | ⟨rfl, z, rfl⟩
   · obtain ⟨zx, zy⟩ := zero.mpr z
-    refine ⟨_, .head _, .plain rfl (fun f m => ?_) rfl rfl⟩
-    simp only [wideZeroRule.limbZero, List.cons_append, List.nil_append, List.mem_cons,
-      List.not_mem_nil, or_false] at m
-    rcases m with rfl | rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval] <;> omega
+    refine ⟨_, .head _, .plain rfl ?_ rfl rfl⟩
+    linear_facts [wideZeroRule.limbZero, List.cons_append, List.nil_append]
   · have some_ := mt zero.mp z
-    refine ⟨_, .tail _ (.head _), .plain rfl (fun f m => ?_) rfl rfl⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-    rcases m with rfl | rfl <;> simp only [Fact.holds, Term.eval, limbTerm, limbSize] <;> omega
+    refine ⟨_, .tail _ (.head _), .plain rfl ?_ rfl rfl⟩
+    linear_facts [limbTerm, limbSize]
 
 /-! ## Division -/
 
@@ -245,9 +236,8 @@ theorem rootFacts_sound {w' : World} (h : Holds w fs) {x r : Term} {X R : Nat} (
     (e : x.eval w = X) (ex : x.eval w' = X) (er : r.eval w' = R) : Holds w' (rootFacts fs x r) := by
   have lo : (R : Int) * R ≤ X := by exact_mod_cast root.1
   have hi : (X : Int) < (R + 1) * (R + 1) := by exact_mod_cast root.2
-  refine holds_append (fun f m => ?_) fun f m => ?_
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-    rcases m with rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval, ex, er] <;> omega
+  refine holds_append ?_ fun f m => ?_
+  · linear_facts [ex, er]
   · obtain ⟨k, found, rfl⟩ := List.mem_map.mp m
     have found := Option.mem_toList.mp found
     have found := List.find?_some found
@@ -437,11 +427,9 @@ theorem inverseRule_sound : inverseRule.Sound guaranteedInverse := by
         (World.extend w n ([(r.val : Int), s.val, k] ++ tokenCells ts)) = (wideValue r s : Nat) := by
       simp only [limbTerm, Term.eval, wideValue_cast, v0, v1]
     have some_ : 0 < r.val + s.val := by simp only [wideValue] at pos; omega
-    refine ⟨_, .head _, rfl, _, old, holds_append (fun f m => ?_)
+    refine ⟨_, .head _, rfl, _, old, holds_append ?_
       (holds_append (limbFacts_sound v0 rs) (limbFacts_sound v1 ss)), nofun, ?_⟩
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-      rcases m with rfl | rfl | rfl | rfl | rfl <;>
-        simp only [Fact.holds, Term.eval, er, ea, em, v0, v1, v2] <;> omega
+    · linear_facts [er, ea, em, v0, v1, v2]
     · simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, ofNat_val, next_check,
         Felt.ofInt_natCast, ep]
       exact congrArg _ (congrArg _ cells)
@@ -459,11 +447,10 @@ theorem inverseRule_sound : inverseRule.Sound guaranteedInverse := by
       have v1 := extend_at w n 1 ([(g : Int), u, v] ++ tokenCells ts) rfl
       have v2 := extend_at w n 2 ([(g : Int), u, v] ++ tokenCells ts) rfl
       refine ⟨_, .tail _ (.tail _ (.head _)), rfl, _, World.extend_old w n ([(g : Int), u, v] ++ tokenCells ts),
-        holds_append (holds_append (equalFacts_sound ?_) (equalFacts_sound ?_)) (fun f m => ?_), nofun, ?_⟩
+        holds_append (holds_append (equalFacts_sound ?_) (equalFacts_sound ?_)) ?_, nofun, ?_⟩
       · rw [em, hu]; simp only [Term.eval, v0, v1, Int.natCast_mul]
       · rw [ea, hv]; simp only [Term.eval, v0, v2, Int.natCast_mul]
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-        rcases m with rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval, v0, v1, v2] <;> omega
+      · linear_facts [v0, v1, v2]
       · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, ep]
         exact congrArg _ cells
 
