@@ -661,216 +661,163 @@ private theorem convert_sound {w : Width} {i : Nat} {x : Felt} {s : State} (h : 
   · simp only [State.charge, used]
     cases fits w x <;> simp
 
+/-- The first evaluation of a sequence is covered. The rest is covered on each path, from any start. -/
+private theorem Covers.seq {α β γ δ : Type} {R : α → γ → Prop} {Q : β → δ → Prop} {m : Paths α}
+    {f : α → State → Paths β} {s s₀ : State} {out : List (β × State)} {r : Option (γ × Nat)} {r' : Option (δ × Nat)}
+    (run : m.seq f = .some out) (first : ∀ {o}, m = .some o → Covers e R s o r)
+    (rest : ∀ {a x k t o}, r = .some (x, k) → R a x → t.Holds e → t.used = s.used + k →
+      f a t = .some o → Covers e Q s₀ o r') : Covers e Q s₀ out r' := by
+  obtain ⟨o, ho, each⟩ := seq_inv run
+  obtain ⟨x, k, a, t, ev, mem, rep, ht, used⟩ := first ho
+  obtain ⟨o', ho', sub⟩ := each a t mem
+  obtain ⟨y, l, b, u, ev', mem', out⟩ := rest ev rep ht used ho'
+  exact ⟨y, l, b, u, ev', sub _ mem', out⟩
+
+/-- One path without a new answer. -/
+private theorem Covers.one {α β : Type} {R : α → β → Prop} {s t : State} {a : α} {x : β} {k : Nat}
+    {r : Option (β × Nat)} (eq : r = .some (x, k)) (rep : R a x) (ht : t.Holds e) (used : t.used = s.used + k) :
+    Covers e R s [(a, t)] r :=
+  ⟨x, k, a, t, eq, List.mem_singleton.mpr rfl, rep, ht, used⟩
+
+/-- The last evaluation starts where the ones before it ended. -/
+private theorem Covers.last {α β : Type} {R : α → β → Prop} {s t : State} {k : Nat} {out : List (α × State)}
+    {r r' : Option (β × Nat)} (c : Covers e R t out r) (used : t.used = s.used + k)
+    (eq : ∀ {x l}, r = .some (x, l) → r' = .some (x, k + l)) : Covers e R s out r' := by
+  obtain ⟨x, l, a, u, ev, mem, rep, hu, us⟩ := c
+  exact ⟨x, k + l, a, u, eq ev, mem, rep, hu, by omega⟩
+
+/-- An evaluation behind a test. -/
+private theorem guarded {α : Type} {c : Prop} [Decidable c] {m : Option α} {o : α}
+    (h : (if c then m else .none) = .some o) : c ∧ m = .some o := by
+  split at h
+  · next c => exact ⟨c, h⟩
+  · cases h
+
 mutual
 /-- The law: every operation of the body is covered on every input. -/
 theorem sym_sound (fs : List Fn) : ∀ (x : Expr) {env : List SVal} {xs : List Val} {s : State}
     {out : List (SVal × State)}, sym env x s = .some out → Reps e env xs → s.Holds e →
     Covers e (Rep e) s out (eval fs xs x)
-  | .lit .felt n, _, _, s, _, run, _, h => by
-    cases run
-    exact ⟨_, 0, _, _, rfl, List.mem_singleton.mpr rfl, .felt _, h, rfl⟩
+  | .lit .felt n, _, _, s, _, run, _, h => by cases run; exact .one rfl (.felt _) h rfl
   | .lit (.int (.i w)) n, _, _, s, _, run, _, h => by
     simp only [sym] at run
-    split at run
-    · next r =>
-      cases run
-      have r' : (Core.Int.Word.i w).lo ≤ n ∧ n < (Core.Int.Word.i w).hi := r
-      exact ⟨_, 0, _, _, by simp only [eval, Core.Int.literal, r', and_self, ite_true, Option.map_some],
-        List.mem_singleton.mpr rfl, .int r rfl, h, rfl⟩
-    · cases run
+    split at run <;> cases run
+    next r =>
+    have r' : (Core.Int.Word.i w).lo ≤ n ∧ n < (Core.Int.Word.i w).hi := r
+    exact .one (k := 0) (by simp only [eval, Core.Int.literal, r', and_self, ite_true, Option.map_some]) (.int r rfl) h rfl
   | .lit .bool n, _, _, s, _, run, _, h => by
     simp only [sym] at run
     split at run
-    · next z => cases run; subst z; exact ⟨_, 0, _, _, rfl, List.mem_singleton.mpr rfl, .bool _, h, rfl⟩
-    · split at run
-      · next z => cases run; subst z; exact ⟨_, 0, _, _, rfl, List.mem_singleton.mpr rfl, .bool _, h, rfl⟩
-      · cases run
+    · next z => cases run; subst z; exact .one rfl (.bool _) h rfl
+    · split at run <;> cases run
+      next z => subst z; exact .one rfl (.bool _) h rfl
   | .lit (.int (.u _)) _, _, _, _, _, run, _, _ => by simp [sym] at run
   | .lit (.tuple _) _, _, _, _, _, run, _, _ => by simp [sym] at run
   | .lit (.option _) _, _, _, _, _, run, _, _ => by simp [sym] at run
   | .var i, env, _, s, _, run, he, h => by
-    simp only [sym] at run
-    cases hv : env[i]? with
-    | none => simp [hv] at run
-    | some v =>
-      simp only [hv, Option.map_some, Option.some.injEq] at run
-      subst run
-      obtain ⟨x, hx, rep⟩ := he.get hv
-      exact ⟨_, 0, _, _, by simp only [eval, hx, Option.map_some], List.mem_singleton.mpr rfl, rep, h, rfl⟩
+    simp only [sym, Option.map_eq_some_iff] at run
+    obtain ⟨v, hv, rfl⟩ := run
+    obtain ⟨x, hx, rep⟩ := he.get hv
+    exact .one (k := 0) (by simp only [eval, hx, Option.map_some]) rep h rfl
   | .tuple ys, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := symList_sound fs ys r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    cases r₂
-    exact ⟨_, k, _, _, by rw [eval, ev]; rfl, sub _ (List.mem_singleton.mpr rfl), .tuple rep, ht, used⟩
+    refine .seq run (symList_sound fs ys · he h) fun ev rep ht used run => ?_
+    cases run
+    exact .one (by rw [eval, ev]; rfl) (.tuple rep) ht used
   | .add x y, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    obtain ⟨o₃, r₃, k₃⟩ := seq_inv r₂
-    obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs y r₃ he ht
-    obtain ⟨o₄, r₄, sub'⟩ := k₃ _ _ mem'
-    cases rep <;> cases rep' <;> try (simp at r₄; done)
-    cases r₄
-    refine ⟨_, k + k', _, _, by rw [eval, ev, ev']; rfl, sub _ (sub' _ (List.mem_singleton.mpr rfl)), ?_, ht',
-      by omega⟩
-    rw [← Term.eval_add]
-    exact .felt _
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    refine .seq run (sym_sound fs y · he ht) fun ev' rep' ht' used' run => ?_
+    cases rep <;> cases rep' <;> cases run
+    exact .one (by rw [eval, ev, ev']; rfl) (by rw [← Term.eval_add]; exact .felt _) ht' (by omega)
   | .cmp op x y, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    obtain ⟨o₃, r₃, k₃⟩ := seq_inv r₂
-    obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs y r₃ he ht
-    obtain ⟨o₄, r₄, sub'⟩ := k₃ _ _ mem'
-    cases rep <;> cases rep' <;> try (simp at r₄; done)
-    next w a n ra ea w' b m rb eb =>
-    simp only at r₄
-    split at r₄
-    · next same =>
-      subst same
-      obtain ⟨z, l, c, u, ez, mz, rz, hu, uz⟩ := compare_sound op ht' ra rb ea eb r₄
-      cases ez
-      exact ⟨_, k + k' + op.cost, _, _, by rw [eval, ev, ev']; simp, sub _ (sub' _ mz), rz, hu, by omega⟩
-    · cases r₄
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    refine .seq run (sym_sound fs y · he ht) fun ev' rep' ht' used' run => ?_
+    cases rep <;> cases rep' <;> try (cases run; done)
+    next ra ea _ _ _ _ rb eb =>
+    replace run := guarded run
+    obtain ⟨rfl, run⟩ := run
+    exact (compare_sound op ht' ra rb ea eb run).last (used'.trans (by rw [used, Nat.add_assoc]))
+      (by rintro _ _ ⟨⟩; rw [eval, ev, ev']; simp)
   | .cond c x y, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs c r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    cases rep <;> try (simp at r₂; done)
+    refine .seq run (sym_sound fs c · he h) fun ev rep ht used run => ?_
+    cases rep <;> try (cases run; done)
     next b =>
     cases b
-    · obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs y r₂ he ht
-      exact ⟨_, k + k', _, _, by rw [eval, ev]; simp [ev'], sub _ mem', rep', ht', by omega⟩
-    · obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs x r₂ he ht
-      exact ⟨_, k + k', _, _, by rw [eval, ev]; simp [ev'], sub _ mem', rep', ht', by omega⟩
+    · exact (sym_sound fs y run he ht).last used fun ev' => by rw [eval, ev]; simp [ev']
+    · exact (sym_sound fs x run he ht).last used fun ev' => by rw [eval, ev]; simp [ev']
   | .ovf q x y, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    obtain ⟨o₃, r₃, k₃⟩ := seq_inv r₂
-    obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs y r₃ he ht
-    obtain ⟨o₄, r₄, sub'⟩ := k₃ _ _ mem'
-    cases rep <;> cases rep' <;> try (simp at r₄; done)
-    next w a n ra ea w' b m rb eb =>
-    simp only at r₄
-    split at r₄
-    · next same =>
-      subst same
-      obtain ⟨z, l, c, u, ez, mz, rz, hu, uz⟩ := checked_sound q ht' ra rb ea eb r₄
-      cases ez
-      exact ⟨_, k + k' + advance w (overflowing q w.half n m).1, _, _,
-        by rw [eval, ev, ev']; simp [Core.Int.Word.overflowing], sub _ (sub' _ mz), rz, hu, by omega⟩
-    · cases r₄
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    refine .seq run (sym_sound fs y · he ht) fun ev' rep' ht' used' run => ?_
+    cases rep <;> cases rep' <;> try (cases run; done)
+    next ra ea _ _ _ _ rb eb =>
+    replace run := guarded run
+    obtain ⟨rfl, run⟩ := run
+    exact (checked_sound q ht' ra rb ea eb run).last (used'.trans (by rw [used, Nat.add_assoc]))
+      (by rintro _ _ ⟨⟩; rw [eval, ev, ev']; simp [Core.Int.Word.overflowing])
   | .wide x y, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    obtain ⟨o₃, r₃, k₃⟩ := seq_inv r₂
-    obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs y r₃ he ht
-    obtain ⟨o₄, r₄, sub'⟩ := k₃ _ _ mem'
-    cases rep <;> cases rep' <;> try (simp at r₄; done)
-    next w a n ra ea w' b m rb eb =>
-    simp only at r₄
-    split at r₄
-    · next same =>
-      subst same
-      cases d : w.double with
-      | none => simp [d] at r₄
-      | some u =>
-        simp only [d, Option.map_some, Option.some.injEq] at r₄
-        subst r₄
-        refine ⟨_, k + k', _, _, by rw [eval, ev, ev']; simp [Core.Int.Word.double, d],
-          sub _ (sub' _ (List.mem_singleton.mpr rfl)), .int (product_bounds ?_ ra rb) ?_, ht', by omega⟩
-        · cases w <;> simp only [Width.double, Option.some.injEq, reduceCtorEq] at d <;> subst d <;> decide
-        · simp only [Term.eval]
-          rw [asInt_mul, word ra ea, word rb eb]
-          rfl
-    · cases r₄
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    refine .seq run (sym_sound fs y · he ht) fun ev' rep' ht' used' run => ?_
+    cases rep <;> cases rep' <;> try (cases run; done)
+    next w _ _ ra ea _ _ _ _ rb eb =>
+    replace run := guarded run
+    obtain ⟨rfl, run⟩ := run
+    obtain ⟨u, d, rfl⟩ := Option.map_eq_some_iff.mp run
+    refine .one (by rw [eval, ev, ev']; simp [Core.Int.Word.double, d]; rfl) (.int (product_bounds ?_ ra rb) ?_)
+      ht' (by omega)
+    · cases w <;> simp only [Width.double, Option.some.injEq, reduceCtorEq] at d <;> subst d <;> decide
+    · simp only [Term.eval]
+      rw [asInt_mul, word ra ea, word rb eb]
+      rfl
   | .into x, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    cases rep <;> try (simp at r₂; done)
-    next w a n ra ea =>
-    cases r₂
-    refine ⟨_, k, _, _, by rw [eval, ev]; rfl, sub _ (List.mem_singleton.mpr rfl), ?_, ht, used⟩
-    rw [← ea]
-    exact .felt _
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    cases rep <;> cases run
+    next ea => exact .one (by rw [eval, ev]; rfl) (by rw [← ea]; exact .felt _) ht used
   | .tryInto (.i w) x, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    cases rep <;> try (simp at r₂; done)
-    next a =>
-    simp only at r₂
-    split at r₂
-    · next param =>
-      obtain ⟨z, l, c, u, ez, mz, rz, hu, uz⟩ := convert_sound ht (congrArg (Term.eval e) param).symm r₂
-      cases ez
-      exact ⟨_, k + consumption w (fits w (a.eval e)), _, _, by rw [eval, ev]; simp [Core.Int.Word.convert],
-        sub _ mz, rz, hu, by omega⟩
-    · cases r₂
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    cases rep <;> try (cases run; done)
+    obtain ⟨param, run⟩ := guarded run
+    exact (convert_sound ht (congrArg (Term.eval e) param).symm run).last used
+      (by rintro _ _ ⟨⟩; rw [eval, ev]; simp [Core.Int.Word.convert])
   | .tryInto (.u _) _, _, _, _, _, run, _, _ => by simp [sym] at run
   | .opt x y z, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    cases rep <;> try (simp at r₂; done)
-    · obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs z r₂ he ht
-      exact ⟨_, k + k', _, _, by rw [eval, ev]; simp [ev'], sub _ mem', rep', ht', by omega⟩
-    · next rep =>
-      obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs y r₂ (.cons rep he) ht
-      exact ⟨_, k + k', _, _, by rw [eval, ev]; simp [ev'], sub _ mem', rep', ht', by omega⟩
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    cases rep <;> try (cases run; done)
+    · exact (sym_sound fs z run he ht).last used fun ev' => by rw [eval, ev]; simp [ev']
+    · next rep => exact (sym_sound fs y run (.cons rep he) ht).last used fun ev' => by rw [eval, ev]; simp [ev']
   | .call _ _, _, _, _, _, run, _, _ => by simp [sym] at run
-  | .bind n x body, _, _, s, _, run, he, h => by
+  | .bind 0 x body, _, _, s, _, run, he, h => by
     simp only [sym] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    match n with
-    | 0 =>
-      obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := sym_sound fs body r₂ (.cons rep he) ht
-      exact ⟨_, k + k', _, _, by rw [eval, ev]; simp [ev'], sub _ mem', rep', ht', by omega⟩
-    | n+1 =>
-      cases rep <;> try (simp at r₂; done)
-      next vs xs reps =>
-      simp only at r₂
-      split at r₂
-      · next len =>
-        obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ :=
-          sym_sound fs body r₂ (Reps.append he reps.reverse) ht
-        have len' : xs.length = n + 1 := by rw [← reps.length, len]
-        exact ⟨_, k + k', _, _, by rw [eval, ev]; simp [len', ev'], sub _ mem', rep', ht', by omega⟩
-      · cases r₂
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    exact (sym_sound fs body run (.cons rep he) ht).last used fun ev' => by rw [eval, ev]; simp [ev']
+  | .bind (n+1) x body, _, _, s, _, run, he, h => by
+    simp only [sym] at run
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    cases rep <;> try (cases run; done)
+    next reps =>
+    obtain ⟨len, run⟩ := guarded run
+    rw [reps.length] at len
+    exact (sym_sound fs body run (.append he reps.reverse) ht).last used fun ev' => by
+      rw [eval, ev]; simp [len, ev']
 
 /-- The law for lists of expressions. -/
 theorem symList_sound (fs : List Fn) : ∀ (ys : Exprs) {env : List SVal} {xs : List Val} {s : State}
     {out : List (List SVal × State)}, symList env ys s = .some out → Reps e env xs → s.Holds e →
     Covers e (Reps e) s out (evalList fs xs ys)
-  | .nil, _, _, s, _, run, _, h => by
-    cases run
-    exact ⟨_, 0, _, _, rfl, List.mem_singleton.mpr rfl, .nil, h, rfl⟩
+  | .nil, _, _, s, _, run, _, h => by cases run; exact .one rfl .nil h rfl
   | .cons x ys, _, _, s, _, run, he, h => by
     simp only [symList] at run
-    obtain ⟨o₁, r₁, k₁⟩ := seq_inv run
-    obtain ⟨v, k, a, t, ev, mem, rep, ht, used⟩ := sym_sound fs x r₁ he h
-    obtain ⟨o₂, r₂, sub⟩ := k₁ _ _ mem
-    obtain ⟨o₃, r₃, k₃⟩ := seq_inv r₂
-    obtain ⟨v', k', b, t', ev', mem', rep', ht', used'⟩ := symList_sound fs ys r₃ he ht
-    obtain ⟨o₄, r₄, sub'⟩ := k₃ _ _ mem'
-    cases r₄
-    exact ⟨_, k + k', _, _, by rw [evalList, ev, ev']; rfl, sub _ (sub' _ (List.mem_singleton.mpr rfl)),
-      .cons rep rep', ht', by omega⟩
+    refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
+    refine .seq run (symList_sound fs ys · he ht) fun ev' rep' ht' used' run => ?_
+    cases run
+    exact .one (by rw [evalList, ev, ev']; rfl) (.cons rep rep') ht' (by omega)
 end
 
 end Sound
