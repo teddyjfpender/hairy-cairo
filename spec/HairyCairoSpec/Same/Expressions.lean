@@ -528,86 +528,50 @@ theorem run_single {f : Fn} (h : f.widths.length = 1) (vs : List Val) : (f.run o
   have := (List.getElem?_eq_some_iff.mp fits).1
   omega
 
+theorem run_front {x r a : Ex} (h : x.popped = some (r, a)) (back : Bool) :
+    (Fn.fn (.front back)).run o [x.val o φ] = (0, [r.val o φ, a.val o φ]) := by
+  rw [Ex.popped_sound h]; cases back <;> rfl
+
+theorem run_same (v w : Val) : Head.same.run o [v, w] = .word (if v = w then 1 else 0) := rfl
+
+theorem run_less (v w : Val) : Head.less.run o [v, w] = .word (if smaller v w then 1 else 0) := rfl
+
+theorem run_flip (c : Prop) [Decidable c] :
+    Head.flip.run o [.word (if c then 1 else 0)] = .word (if c then 0 else 1) := by split <;> rfl
+
 theorem Fun.branch_sound {f : Fun} {es : List Ex} {e : Ex} (h : f.branch es = some e) :
     e.val o φ = (Head.index (.fn f)).run o (es.map (·.val o φ)) := by
   unfold branch at h
   split at h
-  · rename_i x y
-    cases h
-    rw [Ex.same_val]
-    by_cases z : x.val o φ = y.val o φ <;> simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · rename_i x
-    cases h
-    rw [Ex.flip_val, Ex.same_val]
-    by_cases z : x.val o φ = .word 0 <;> simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · rename_i x
-    cases h
-    rw [Ex.flip_val, Ex.same_val]
-    by_cases z : x.val o φ = .wide 0 0 <;> simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · rename_i v x
-    cases h
-    rw [Ex.flip_val, Ex.same_val]
-    by_cases z : x.val o φ = v <;> simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · rename_i n x
-    cases h
-    rw [Ex.less_val, Ex.plus_val]
-    by_cases z : smaller (plus (x.val o φ) (.word 1)) (.word n) = true <;>
-      simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · rename_i n x
-    cases h
-    rw [Ex.flip_val, Ex.less_val]
-    by_cases z : smaller (x.val o φ) (.word n) = true <;> simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · rename_i n x
-    cases h
-    rw [Ex.flip_val, Ex.less_val]
-    by_cases z : smaller (x.val o φ) (.word n) = true <;> simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · rename_i n x y
-    cases h
-    rw [Ex.less_val]
-    by_cases z : smaller (x.val o φ) (y.val o φ) = true <;> simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · rename_i n x y
-    cases h
-    rw [Ex.flip_val, Ex.less_val, Ex.plus_val]
-    by_cases z : smaller (plus (x.val o φ) (y.val o φ)) (.word n) = true <;>
-      simp [z, Head.run, Fn.run, raw, fitted, widths]
-  · split at h
-    · split at h
-      · rename_i c
-        obtain ⟨rfl, lt⟩ := c
-        cases h
-        simp only [List.map_cons, List.map_nil, Ex.val_one, Head.run, run_init, run_pick]
-        simp [opened_closed lt]
-      · cases h
-    · split at h
-      · rename_i c
-        subst c
-        cases h
-        rw [Ex.flip_val]
-        simp only [List.map_cons, List.map_nil, Ex.val_one, Head.run, run_not, run_pick, Ex.val_app]
-        simp only [List.getElem?_cons_zero, Option.getD_some]
-        rename_i y
-        have lt := opened_lt 1 (y.val o φ)
-        rw [opened_closed (by omega)]
-        generalize (opened 1 (y.val o φ)).1 = i at lt
-        match i, lt with
-        | 0, _ | 1, _ => rfl
-      · cases h
+  case h_10 =>
+    split at h
+    · split at h <;> cases h
+      rename_i c
+      obtain ⟨rfl, lt⟩ := c
+      simp only [List.map_cons, List.map_nil, Ex.val_one, Head.run, run_init, run_pick]
+      simp [opened_closed lt]
+    · split at h <;> cases h
+      rename_i y c
+      subst c
+      rw [Ex.flip_val]
+      simp only [List.map_cons, List.map_nil, Ex.val_one, Head.run, run_not, run_pick, Ex.val_app]
+      simp only [List.getElem?_cons_zero, Option.getD_some]
+      have lt := opened_lt 1 (y.val o φ)
+      rw [opened_closed (by omega)]
+      generalize (opened 1 (y.val o φ)).1 = i at lt
+      match i, lt with
+      | 0, _ | 1, _ => rfl
     · cases h
-  · rename_i back x
-    cases hp : x.popped with
-    | none => rw [hp] at h; cases h
-    | some p =>
-      rw [hp] at h; cases h
-      simp only [List.map_cons, List.map_nil, Ex.popped_sound hp]
-      cases back <;> rfl
-  · rename_i x
+  case h_11 =>
+    obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [List.map_cons, List.map_nil, Head.run, run_front hp, Ex.val_lit]
+  case h_13 => cases h
+  -- Each of the others makes one test. The function makes the same one.
+  all_goals
     cases h
-    rw [Ex.flip_val, Ex.less_val]
-    by_cases z : smaller (x.val o φ) (.word (2 ^ 128)) = true
-    · simp [z, Head.run, Fn.run, raw, fitted, widths]
-    · simp only [Bool.not_eq_true] at z
-      cases hv : x.val o φ <;> rw [hv] at z <;> simp [hv, z, Head.run, Fn.run, raw, fitted, widths]
-  · cases h
+    simp only [Ex.flip_val, Ex.same_val, Ex.less_val, Ex.plus_val, Ex.val_lit, run_same, run_less, run_flip]
+    simp only [List.map_cons, List.map_nil, Head.run, Fn.run, raw]
+    split <;> first | rfl | split <;> rfl
 
 theorem Fun.value_sound {f : Fun} {es : List Ex} {j : Nat} {e : Ex} (h : f.value es j = some e) :
     e.val o φ = (Head.result (.fn f) j).run o (es.map (·.val o φ)) := by
@@ -711,20 +675,9 @@ theorem Fun.value_sound {f : Fun} {es : List Ex} {j : Nat} {e : Ex} (h : f.value
     cases b : (Fun.pick 1).branch [x] with
     | none => exact Ex.val_one
     | some r => exact Fun.branch_sound b
-  · rename_i back x
-    cases hp : x.popped with
-    | none => rw [hp] at h; cases h
-    | some p =>
-      rw [hp] at h; cases h
-      simp only [List.map_cons, List.map_nil, Ex.popped_sound hp]
-      cases back <;> rfl
-  · rename_i back x
-    cases hp : x.popped with
-    | none => rw [hp] at h; cases h
-    | some p =>
-      rw [hp] at h; cases h
-      simp only [List.map_cons, List.map_nil, Ex.popped_sound hp]
-      cases back <;> rfl
+  iterate 2
+    · obtain ⟨p, hp, rfl⟩ := Option.map_eq_some_iff.mp h
+      simp only [List.map_cons, List.map_nil, Head.run, run_front hp]; rfl
   · cases h
 
 /-- **Simplification keeps the value.** -/
@@ -889,6 +842,26 @@ theorem learned_sound {e : Ex} {b : Nat} (h : e.val o φ = .word b) :
     · exact h
   · exact h
 
+theorem same_yes {v w : Val} (h : Head.same.run o [v, w] = .word 1) : v = w := by
+  simp only [Head.run] at h
+  split at h
+  · assumption
+  · cases h
+
+theorem Known.same_no {ks : Known} (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.same y) = some 0) :
+    x.val o φ ≠ y.val o φ := fun e => by
+  have d := decide_sound h d
+  rw [Ex.same_val, e] at d
+  simp [Head.run] at d
+
+theorem Known.less_yes {ks : Known} (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.less y) = some 1) :
+    smaller (x.val o φ) (y.val o φ) = true := by
+  simpa [Ex.less_val, Head.run] using decide_sound h d
+
+theorem Known.less_no {ks : Known} (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.less y) = some 0) :
+    smaller (x.val o φ) (y.val o φ) = false := by
+  simpa [Ex.less_val, Head.run] using decide_sound h d
+
 /-- They have the same value, for all that is known. -/
 def Known.equal (ks : Known) (a b : Ex) : Bool :=
   a = b ∨ ks.decide (a.same b) = some 1 ∨ ((ks.decide a).isSome ∧ ks.decide a = ks.decide b)
@@ -898,12 +871,7 @@ theorem Known.equal_sound {ks : Known} (h : ks.Hold o φ) {a b : Ex} (e : ks.equ
   simp only [equal, decide_eq_true_eq] at e
   rcases e with rfl | d | ⟨s, d⟩
   · rfl
-  · have d := decide_sound h d
-    rw [Ex.same_val] at d
-    simp only [Head.run] at d
-    split at d
-    · assumption
-    · cases d
+  · exact same_yes ((Ex.same_val a b).symm.trans (decide_sound h d))
   · obtain ⟨n, s⟩ := Option.isSome_iff_exists.mp s
     exact (decide_sound h s).trans (decide_sound h (d ▸ s)).symm
 
@@ -951,111 +919,69 @@ theorem Known.close_sound {ks : Known} (h : ks.Hold o φ) (e : Ex) :
       simp only [Head.run, run_init, run_pick, List.getElem?_cons_zero, Option.getD_some]
       rw [← d, closed_opened]
     · rfl
+  -- A function that the facts decide: the value of the test selects the branch.
   · rename_i n x y
-    have value : (Ex.app (.result (.fn (.overSub n)) 0) (.cons x (.cons y .nil))).val o φ =
-        if smaller (x.val o φ) (y.val o φ) then plus (minus (x.val o φ) (y.val o φ)) (.word n)
-        else minus (x.val o φ) (y.val o φ) := by
-      show (Head.result (.fn (.overSub n)) 0).run o [x.val o φ, y.val o φ] = _
-      by_cases z : smaller (x.val o φ) (y.val o φ) = true <;>
-        simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
+    show _ = (Head.result (.fn (.overSub n)) 0).run o [x.val o φ, y.val o φ]
     split
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.less_val] at d
-      rw [value, Ex.minus_val]
-      by_cases z : smaller (x.val o φ) (y.val o φ) = true
-      · simp [Head.run, z] at d
-      · simp [z]
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.less_val] at d
-      rw [value, Ex.plus_val, Ex.minus_val]
-      by_cases z : smaller (x.val o φ) (y.val o φ) = true
-      · simp [z]
-      · simp [Head.run, z] at d
+    · next d => simp [less_no h d, Ex.minus_val, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
+    · next d => simp [less_yes h d, Ex.minus_val, Ex.plus_val, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
     · rfl
   · rename_i n x y
-    have value : (Ex.app (.result (.fn (.overAdd n)) 0) (.cons x (.cons y .nil))).val o φ =
-        if smaller (plus (x.val o φ) (y.val o φ)) (.word n) then plus (x.val o φ) (y.val o φ)
-        else minus (plus (x.val o φ) (y.val o φ)) (.word n) := by
-      show (Head.result (.fn (.overAdd n)) 0).run o [x.val o φ, y.val o φ] = _
-      by_cases z : smaller (plus (x.val o φ) (y.val o φ)) (.word n) = true <;>
-        simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
+    show _ = (Head.result (.fn (.overAdd n)) 0).run o [x.val o φ, y.val o φ]
     split
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.less_val, Ex.plus_val] at d
-      rw [value, Ex.plus_val]
-      by_cases z : smaller (plus (x.val o φ) (y.val o φ)) (.word n) = true
-      · simp [z]
-      · simp [Head.run, z] at d
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.less_val, Ex.plus_val] at d
-      rw [value, Ex.minus_val, Ex.plus_val]
-      by_cases z : smaller (plus (x.val o φ) (y.val o φ)) (.word n) = true
-      · simp [Head.run, z] at d
-      · simp [z]
+    · next d =>
+      have z := less_yes h d
+      rw [Ex.plus_val, Ex.val_lit] at z
+      simp [z, Ex.plus_val, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
+    · next d =>
+      have z := less_no h d
+      rw [Ex.plus_val, Ex.val_lit] at z
+      simp [z, Ex.minus_val, Ex.plus_val, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
     · rfl
   · rename_i n x
     split
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.less_val] at d
+    · next d =>
       show _ = (Head.result (.fn (.below n)) 0).run o [x.val o φ]
-      by_cases z : smaller (x.val o φ) (.word n) = true
-      · simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
-      · simp [Head.run, z] at d
+      have z := less_yes h d
+      rw [Ex.val_lit] at z
+      simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
     · rfl
   · rename_i n x
     split
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.less_val, Ex.plus_val] at d
+    · next d =>
       show _ = (Head.result (.fn (.trimLast n)) 0).run o [x.val o φ]
-      by_cases z : smaller (plus (x.val o φ) (.word 1)) (.word n) = true
-      · simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
-      · simp [Head.run, z] at d
+      have z := less_yes h d
+      rw [Ex.plus_val, Ex.val_lit, Ex.val_lit] at z
+      simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
     · rfl
   · rename_i x
     split
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.less_val] at d
+    · next d =>
       show _ = (Head.result (.fn .halves) 0).run o [x.val o φ]
-      by_cases z : smaller (x.val o φ) (.word (2 ^ 128)) = true
-      · simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
-      · simp [Head.run, z] at d
+      have z := less_yes h d
+      rw [Ex.val_lit] at z
+      simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
     · rfl
   · rename_i v x
     split
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.same_val] at d
+    · next d =>
       show _ = (Head.result (.fn (.trim v)) 0).run o [x.val o φ]
-      by_cases z : x.val o φ = v
-      · simp [Head.run, z] at d
-      · simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
+      have z : x.val o φ ≠ v := same_no h d
+      simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
     · rfl
   · rename_i x
     split
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.same_val] at d
+    · next d =>
       show _ = (Head.result (.fn .isZero) 0).run o [x.val o φ]
-      by_cases z : x.val o φ = .word 0
-      · simp [Head.run, z] at d
-      · simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
+      have z : x.val o φ ≠ .word 0 := same_no h d
+      simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
     · rfl
   · rename_i x
     split
-    · rename_i d
-      have d := decide_sound h d
-      rw [Ex.same_val] at d
+    · next d =>
       show _ = (Head.result (.fn .wideZero) 0).run o [x.val o φ]
-      by_cases z : x.val o φ = .wide 0 0
-      · simp [Head.run, z] at d
-      · simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
+      have z : x.val o φ ≠ .wide 0 0 := same_no h d
+      simp [z, Head.run, Fn.run, Fun.raw, fitted, Fun.widths]
     · rfl
   · rfl
 
@@ -1067,18 +993,13 @@ def constantOf (e : Ex) : Ex × Nat → Option Val
 
 theorem constantOf_sound {e : Ex} {f : Ex × Nat} {v : Val} (h : f.1.val o φ = .word f.2)
     (c : constantOf e f = some v) : e.val o φ = v := by
-  have both {x y : Ex} (h : Head.same.run o [x.val o φ, y.val o φ] = .word 1) : x.val o φ = y.val o φ := by
-    simp only [Head.run] at h
-    split at h
-    · assumption
-    · cases h
   unfold constantOf at c
   split at c
   · split at c
-    · rename_i eq; cases c; subst eq; exact (both h).symm
+    · rename_i eq; cases c; subst eq; exact (same_yes (o := o) h).symm
     · cases c
   · split at c
-    · rename_i eq; cases c; subst eq; exact both h
+    · rename_i eq; cases c; subst eq; exact same_yes (o := o) h
     · cases c
   · cases c
 
