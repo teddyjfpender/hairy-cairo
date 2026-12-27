@@ -69,11 +69,11 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help quick install doctor dist need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage \
+        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement test-host test-contract-class test-contract-source test-publication test-docs write-docs assurance-coverage \
         test-target test-property test-source-sierra source-report source-frontier obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-property test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-contract-class test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-property test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-contract-class test-contract-source test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -184,6 +184,11 @@ test-runners: rs lean runners check-corelib
 ## test-contract-class: certify a contract against the Starknet host and refuse changed classes
 test-contract-class: hs rs lean runners check-corelib
 	$(PYTHON) tools/check_contract_class.py --hs $(HC_HS)
+
+## test-contract-source: compare contracts, as written in Cairo, with their compiled classes, and refuse changed ones
+## (docs/spec/24-source-to-sierra.md, 24.8). Add CONTRACT_SOURCE_ARGS=--update after a review.
+test-contract-source: hs rs lean runners check-corelib
+	$(PYTHON) tools/check_contract_source.py --hs $(HC_HS) $(CONTRACT_SOURCE_ARGS)
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
 test-hs: hs rs lean check-corelib
@@ -611,7 +616,7 @@ call-ready:
 	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra test-contract-class
+check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra test-contract-class test-contract-source
 	@echo "make check: all green"
 
 ## obligation-frontier: rank the blockers behind production-preflight from an

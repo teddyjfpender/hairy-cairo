@@ -13,6 +13,12 @@ This file lists what changed for people who use hairy-cairo.
   of Starknet. [The assumptions](docs/assumptions.md) list them. Nobody has proved them for the deployed system.
 - `make test-vm-agreement` compares our machine model with the one of cairo-vm-lean in Lean. It is optional and needs a
   checkout of that project. [Chapter 23](docs/spec/23-machine-models.md) says under which conditions the two agree.
+- `hc-check contract-source` compares the entry points of a contract, as you write them in Cairo, with its compiled class: the
+  same calls to Starknet and the same result, for all calldata, callers and replies. The fragment is small, without maps and
+  without `get_caller_address`. See [what it covers](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts).
+  `hc certify` does not use it yet.
+- `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
+  contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
 
 ## v0.2.0
 

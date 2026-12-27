@@ -10,6 +10,7 @@ deployments, gas and rollback, as in the testing host of `cairo-lang-runner` 2.2
 runner on all recorded and generated runs of section 26.5, apart from one pinned difference. A checker relates compiled contract classes to it (section 26.8). It
 accepts `transfer` and 15 more of the 19 entry points of an OpenZeppelin ERC20 class, and refuses the other
 three for a stated reason (section 26.9). The claim starts at Sierra and says nothing about Cairo source.
+[Section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts) connects some entry points with their source.
 `hc-check finished-calls` gives a receipt for this theorem, which `hc certify` reports. No release count uses it.
 It is not the claim `contract-class`, which needs a [prover for whole classes](metered-calls.md) and which no class has yet.
 The host models the test host, not a sequencer.
