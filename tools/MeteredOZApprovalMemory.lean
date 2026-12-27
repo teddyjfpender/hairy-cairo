@@ -1,0 +1,104 @@
+import MeteredOZApprovalCPU
+
+/-! Install the sparse columns for the candidate execution. The same store
+contains the public addresses, calldata, two builtins, System segment and
+every CPU operand, including the topic and both event keys. -/
+open CairoVM CairoVM.Contracts CairoVM.Contracts.Metered
+open CairoVM.Trace MeteredPayment.Progress
+open private safeValue from MeteredPaymentMemory
+
+namespace MeteredOZ.Approval.Plan
+set_option maxRecDepth 4096
+set_option maxHeartbeats 800000
+
+def cells (p : Plan) (cls : Class) (x : Data) : Array Binding :=
+  (pieces.flatMap fun s => (block s (base s) ((p.segment cls s).map (Cell.eval x))).toList).toArray
+
+def fits (p : Plan) (cls : Class) := pieces.all fun s =>
+  base s + (p.segment cls s).size < 2^64 && (p.segment cls s).all safe
+
+variable {p : Plan} {cls : Class} {x : Data} {f : Fixture}
+
+private theorem missing {s : Int} (absent : s ∉ pieces) : p.segment cls s = #[] := by
+  simp [pieces] at absent
+  simp [Plan.segment,Plan.payload,absent]
+
+private theorem cell_iff {a : Address} {v : Value} :
+    (⟨a,v⟩ : Binding) ∈ cells p cls x ↔ MeteredPayment.Progress.read (tape p cls) x a = some v := by
+  rcases a with ⟨s,i⟩
+  rw [← Array.mem_toList_iff,cells,List.toList_toArray]
+  simp only [List.mem_flatMap,Array.mem_toList_iff,block,Array.mem_mapIdx,
+    Binding.mk.injEq,Address.mk.injEq,Array.size_map,Array.getElem_map,MeteredPayment.Progress.read,tape]
+  constructor
+  · rintro ⟨_,_,_,hi,⟨rfl,rfl⟩,rfl⟩
+    simp [Array.getElem?_eq_getElem hi]
+  · intro h
+    have yes : s ∈ pieces := by
+      by_contra no
+      simp [missing no] at h
+    split at h
+    · rename_i lo
+      obtain ⟨u,hu,rfl⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨hi,hv⟩ := Array.getElem?_eq_some_iff.mp hu
+      exact ⟨s,yes,i-base s,hi,⟨rfl,Nat.add_sub_of_le lo⟩,congrArg (Cell.eval x) hv⟩
+    · contradiction
+
+private theorem valid {s : Int} {i : Nat} {v : Value} (ok : fits p cls)
+    (h : MeteredPayment.Progress.read (tape p cls) x ⟨s,i⟩ = some v) :
+    Address.Valid64 ⟨s,i⟩ ∧ v.Valid64 := by
+  have yes : s ∈ pieces := by
+    by_contra no
+    simp [MeteredPayment.Progress.read,tape,missing no] at h
+  have seg : -(2^63 : Int) ≤ s ∧ s < (2^63 : Int) := by
+    simp [pieces] at yes
+    omega
+  obtain ⟨size,ptrs⟩ := Bool.and_eq_true_iff.mp (List.all_eq_true.mp ok s yes)
+  have bound : base s + (p.segment cls s).size < 2^64 := of_decide_eq_true size
+  simp only [MeteredPayment.Progress.read,tape] at h
+  split at h <;> [skip; contradiction]
+  obtain ⟨u,hu,rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨hi,hv⟩ := Array.getElem?_eq_some_iff.mp hu
+  exact ⟨⟨seg.1,seg.2,show i < 2^64 by omega⟩,
+    safeValue (Array.all_eq_true_iff_forall_mem.mp ptrs u (hv ▸ Array.getElem_mem hi))⟩
+
+theorem install (ok : fits p cls) (mem : f.memory = cells p cls x) :
+    ∃ m, Store.empty.writeMany (entries f) = .ok m ∧ m.read = MeteredPayment.Progress.read (tape p cls) x := by
+  have entriesEq : ∀ a v, (a,v) ∈ entries f ↔ MeteredPayment.Progress.read (tape p cls) x a = some v := by
+    intro a v
+    rw [← cell_iff,entries,mem]
+    simp only [List.mem_map,Array.mem_toList_iff,Prod.mk.injEq]
+    exact ⟨fun ⟨⟨_,_⟩,hs,rfl,rfl⟩ => hs,fun h => ⟨⟨a,v⟩,h,rfl,rfl⟩⟩
+  have empty : (MeteredPayment.Progress.read (tape p cls) x).Extends Store.empty.read := by
+    intro a v h
+    simp at h
+  obtain ⟨m,write,sub⟩ := Store.writeMany_complete (xs := entries f) empty (by
+    rintro ⟨⟨s,i⟩,v⟩ h
+    have lookup := (entriesEq ..).mp h
+    have allowed := valid ok lookup
+    exact ⟨allowed.1,allowed.2,lookup⟩)
+  refine ⟨m,write,?_⟩
+  funext a
+  cases h : MeteredPayment.Progress.read (tape p cls) x a with
+  | some v => exact (Store.writeMany_sound write).2 (a,v) ((entriesEq a v).mpr h)
+  | none =>
+    cases hm : m.read a with
+    | none => rfl
+    | some v =>
+      have extra := sub hm
+      rw [h] at extra
+      contradiction
+
+theorem bound {m : Store} {s : Int} {i : Nat} {v : Value}
+    (view : m.read = MeteredPayment.Progress.read (tape p cls) x)
+    (h : (⟨s,i⟩,v) ∈ m.bindings) : i < base s + (p.segment cls s).size := by
+  have found := Store.mem_bindings_iff.mp h
+  rw [view] at found
+  simp only [MeteredPayment.Progress.read,tape] at found
+  split at found <;> [skip; contradiction]
+  obtain ⟨u,hu,_⟩ := Option.map_eq_some_iff.mp found
+  have hi := (Array.getElem?_eq_some_iff.mp hu).choose
+  omega
+
+#print axioms install
+#print axioms bound
+end MeteredOZ.Approval.Plan
