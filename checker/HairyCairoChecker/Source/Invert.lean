@@ -40,12 +40,10 @@ private theorem rule (m : Cells) {s t : Registers} {w : Felt} {i : Instruction}
       subst_vars
       exact ⟨ok,pc,ap,fp⟩
   · rintro ⟨ok,pc,ap,fp⟩
-    exact .mk (congrArg some fetch) dec (by simp [extensionHolds,base]) dst op0 rfl rfl op1
+    exact .mk (o := ⟨m d,m a,m b,computeRes i.res (m a) (m b)⟩) (congrArg some fetch) dec (by simp [extensionHolds,base]) dst op0 rfl rfl op1
       rfl (by simp [vmRes,base]) ok pc ap fp
 
 private theorem zeroAddr (n : Nat) : addr n 0 = some n := by simp [addr]
-
-
 
 /-- Run up to the first execution of the caller's sentinel. -/
 def Halt (m : Nat → Felt) (s t : Registers) : Prop :=
