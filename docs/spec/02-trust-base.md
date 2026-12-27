@@ -290,15 +290,17 @@ Four things stay with the reader of a claim.
   says that a run ends.
 
 **Entry points of contracts.** `hc-check contract-source` ([section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts))
-adds trusted text. No human has reviewed it yet, and no release count uses it. Two reviews by other agents found eleven sources that the reader accepted with
-the class of another contract. They are repaired, and there can be more: a mistake here is a wrong acceptance for someone who chooses the source and the class.
+adds trusted text. No human has reviewed it yet, and no release count uses it. Three reviews by other agents found thirteen sources that the reader accepted with
+the class of another contract, and we found two more. They are repaired, and there can be more: a mistake here is a wrong acceptance for someone who chooses the source and the class.
+**With `--official` the official compiler is a cross-check**: an entry point is accepted only if the class that this compiler makes from the same files is accepted too. Then a mistake here is harmless
+unless that class makes it too. That the second class was made in this way is not checked by `hc-check`, and `cross_check` in the answer says whether there was one.
 
 | File | Definitions |
 | --- | --- |
 | [Contract/Action.lean](../../spec/HairyCairoSpec/Contract/Action.lean) | `Kind`, `slot`, `Arg`, `given`, `Act`, `Final` and `Act.Shows`: the system calls of an entry point, the addresses of map entries, and how it ends |
 | [Contract/Surface.lean](../../spec/HairyCairoSpec/Contract/Surface.lean), [Reader.lean](../../spec/HairyCairoSpec/Contract/Reader.lean) | The tokens of a tree, `letters` and `readContract` |
-| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, entries of maps and their keys, events, dispatcher calls, selectors, and which cells of the execution information are the caller and the contract. A function with `self` stands in the place of its call. That it agrees with the plugin is tested, not proved |
-| [Contract/Project.lean](../../spec/HairyCairoSpec/Contract/Project.lean) | `placed`: which file can stand for which module. `find` and `resolve`: the declaration that a path names, through the files of a project |
+| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, entries of maps and their keys, events, dispatcher calls, selectors, and which cells of the execution information are the caller and the contract. A function with `self` stands in the place of its call. `joined` gives what follows a choice one type (`joined_reads`). That it agrees with the plugin is tested, not proved |
+| [Contract/Project.lean](../../spec/HairyCairoSpec/Contract/Project.lean) | `step`: the only way from a module to a module inside it. `items` and `placed`: the declarations of a module, and which file can stand for which module. `find` and `resolve`: the declaration that a path names, through the files of a project |
 | [Contract/Scope.lean](../../spec/HairyCairoSpec/Contract/Scope.lean), [Corelib.lean](../../spec/HairyCairoSpec/Contract/Corelib.lean) | `meanings`, `Project.scope` and `Names.reads`: the names that a module can use, and the ones that nobody can give another meaning. `Scope.one_meaning` and `Names.reads_sound` prove what a scope and an accepted text have. That `meanings` has every name that matters is tested, not proved |
 | [Contract/Unit.lean](../../spec/HairyCairoSpec/Contract/Unit.lean) | What a contract and its components declare: storage, events, constants, functions, the impls that a component gets from the contract, and which functions are entry points. Closed lists of attributes. Tested like `Elaborate`, not proved |
 | [Contract/Entry.lean](../../spec/HairyCairoSpec/Contract/Entry.lean), [Claim.lean](../../checker/HairyCairoChecker/Contract/Claim.lean) | `pedersen`, `Runs` and `Follows`, the claim |

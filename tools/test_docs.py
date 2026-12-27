@@ -186,7 +186,7 @@ def table() -> str:
     note += (f" For {sum(written)} of the {sum(row['entry_points'] for row in known)}, `hc-check contract-source` also compares"
              " finished calls with [the entry point as written in Cairo](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts):"
              f" all of them in {sum(n == row['entry_points'] for n, row in zip(written, known))} contracts, and none in"
-             f" {written.count(0)}. This check is experimental: two reviews found eleven sources that it accepted wrongly before the release,"
+             f" {written.count(0)}. This check is experimental: three reviews found thirteen sources that it accepted wrongly before the release, our own search two more,"
              " its reading of Cairo is tested and not proved, and it is no defence against someone who writes the source to deceive you."
              " `hc certify` does not run it.")
     big, small = (list(record[group].values()) for group in ("official-front-end", "official-small"))

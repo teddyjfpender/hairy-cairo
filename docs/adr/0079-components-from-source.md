@@ -2,9 +2,10 @@
 
 Accepted for experimental use.
 
-**This is experimental.** The reader of the source is trusted text. Two reviews before the release found eleven sources that it accepted with the class of
-another contract. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
-someone who writes the source to deceive you**, because the same person can also choose the class.
+**This is experimental.** The reader of the source is trusted text. Three reviews before the release found thirteen sources that it accepted with the class of
+another contract, and we found two more while we repaired the last two. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
+someone who writes the source to deceive you**, because the same person can also choose the class. The cross-check with the official compiler (below) is
+meant for that case.
 
 ## Context
 
@@ -34,8 +35,10 @@ This is what its sources use and the reader did not know. The order is by what e
 ## Decision
 
 - **A project is a list of files, each with the path of its module.** The user names them (`--module`), and the answer repeats
-  each path with the SHA-256 of its file. A path is followed through `mod`, `use` and `pub use`. A step through a declaration
-  with an attribute is refused, because `#[cfg(..)]` can remove it. A file that is needed and not given is named.
+  each path with the SHA-256 of its file. A path is followed through `mod`, `use` and `pub use`. A file that is needed and not given is named.
+- **There is one way from a module to a module inside it**, `Project.step`. Exactly one declaration of the parent may have the name, and it must be a module without an
+  attribute, because `#[cfg(..)]` can remove it. The first versions followed a path in three places with rules of their own. Each review found a place where the rule was
+  missing, the third one for modules that a path reaches through `super`.
 - **A component keeps surroundings of its own**: the names of its module, and its storage and events. A call puts the
   body of the function in its place as before, but reads it in the surroundings of its own module. So a name never gets the
   meaning that it has in the contract.
@@ -51,10 +54,14 @@ This is what its sources use and the reader did not know. The order is by what e
   A module that gives a name another meaning is refused: by a declaration, a generic parameter, or an import that is not the name's own path. The first version
   checked this separately at each place and forgot some: aliases of functions, and names in interfaces, events and constants. A review found seven
   sources that were accepted with the class of another contract. [24.8.3](../spec/24-source-to-sierra.md#2483-how-it-works) has the rule.
-- **A file stands only where its parent says `mod x;`.** So it cannot take the place of a module that is written in the parent. This needs more files:
-  each package from its root to the module.
+- **A file stands only where its parent says `mod x;`.** The parent is the one that `Project.step` reaches from the root of the package. So a file cannot take the place of a module that is written in
+  its parent, also if a second parent of the same name is removed by an attribute. This needs more files: each package from its root to the module.
+- **What follows a choice gets one type.** The reader reads the text behind an `if` once for each branch. The first versions gave each reading the type of its own branch, so in
+  `let fee = if a { self.fee.read() } else { 3 };` the 3 became a `felt252`. Now both branches get one common type first (`joined`), and text that no run reaches is read too, because Cairo
+  takes types from it.
+- **A `return` in a field of a struct is refused if another field follows.** The reader does not say in which order the fields then end. The random search led to this rule.
 
-The checker does not change, with one exception: it now sees that a path is impossible if a word is zero by one fact and not zero by
+The checker of the walk does not change, with one exception: it now sees that a path is impossible if a word is zero by one fact and not zero by
 another. This is proved like the other facts.
 
 ## What is trusted and what is checked
@@ -69,6 +76,27 @@ each place, compiles the result with the official compiler, and requires that th
 source that the reader misunderstands is then normally refused, and [24.8.4](../spec/24-source-to-sierra.md#2484-measurements) says which mistakes this finds and which it cannot find.
 
 That a source is valid Cairo is assumed. The reader does not check types or traits like the compiler.
+
+## The cross-check with the official compiler
+
+A mistake of the reader gives the source another meaning than Cairo does. The class that the official compiler makes from the same files has Cairo's meaning, so it is refused.
+We gave these sources to old versions of the reader (two of them in another form, which that version could read). Each was accepted with the class of another contract, and **each was refused with the class that the
+official compiler makes from the source itself**. This is no accident.
+An accepted class is proved to do what the reader understood, so a misread source can only be accepted if the official class does the same as the misreading.
+
+So `hc-check contract-source` takes a second class (`--official`). **An entry point is then accepted only if both classes are accepted for it.** `Link.crossed` proves that both do the same
+`Act`, up to the gas. `Verdict.crossed_only_refuses` proves that the cross-check never accepts more. [`tools/cross_check_contract.py`](../../tools/cross_check_contract.py)
+compiles exactly the given files and asks for it.
+
+- With the cross-check, the answer rests on the official compiler for the meaning of the source, and no longer on our reader alone. That is less than what we want in the end, a check that needs
+  no compiler. It is another trusted program in the place of a small text, and we use it as a second opinion.
+- `cross_check` in the answer says whether it ran. Without it the answer says that the meaning rests on our reader alone.
+- `hc-check` runs no compiler. It cannot check that the second class comes from the official compiler, from these files, or with the right edition and settings. Whoever calls it says so, and
+  the tool does it. The build has no `cfg` of its own, as in a normal build. A package that is built with other settings needs a build of its own.
+- It needs all files of every package. The 25 files of OpenZeppelin are not enough to compile them, so there it does not run.
+- It does not help if the compiler itself has a mistake, or if the class of the compiler and the misreading do the same.
+
+A command of `hc` that builds a contract and makes the cross-check without a Python tool is open.
 
 ## Alternatives
 

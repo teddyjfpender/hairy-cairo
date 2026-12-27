@@ -627,18 +627,24 @@ The checker above compares functions. An entry point of a contract is more: the 
 the calldata, storage access, events and calls through dispatchers, and the code talks to Starknet. `hc-check
 contract-source` compares the entry points of a contract **as they are written in Cairo** with the compiled class.
 
-**This is experimental.** The reader of the source is trusted text. Two reviews before the release found eleven sources that it accepted with the class of
-another contract. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
+**This is experimental.** The reader of the source is trusted text. Three reviews before the release found thirteen sources that it accepted with the class of
+another contract, and we found two more while we repaired the last two. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
 someone who writes the source to deceive you**, because the same person can also choose the class.
 
 ```sh
 hc-check contract-source counter.cairo sierra.json casm.json cert.json costs.json class-entries.json --json
 hc-check contract-source ... --contract NAME --json    # if the file has several contracts
 hc-check contract-source ... --at MODULE --module MODULE FILE .. --json    # with components from other files
+hc-check contract-source ... --official SIERRA CASM CERT COSTS ENTRIES --json    # the cross-check
 make test-contract-source                              # 24.8.4
 ```
 
-It reads no output of the compiler about the source. Our reader derives the wrapper, the storage addresses, the
+**Use the cross-check if you have all files of the packages.** `--official` gives a second class: the one that the official compiler makes from exactly these files, with the edition and the settings of the build.
+Then an entry point is accepted only if both classes do what our reader understood. A source that the reader misunderstands is refused, unless the official class does what the reader understood.
+[`tools/cross_check_contract.py`](../../tools/cross_check_contract.py) compiles the files and asks for this. `cross_check` in the answer says whether it ran. Without it the meaning of the source rests on our reader
+alone. `hc-check` does not check where the second class comes from. [Decision 0079](../adr/0079-components-from-source.md) has the reasons.
+
+Without the cross-check it reads no output of the compiler about the source. Our reader derives the wrapper, the storage addresses, the
 selectors and the layouts of events from the bytes of the file, and refuses what it does not know. The class is the
 thing that is checked. No contract is known by name.
 
@@ -729,7 +735,12 @@ read the body of a function, only the entry points that use it are refused.
 
 **Order.** The operands of a call, an operator or a struct are read at once, from left to right. An element of a tuple is a place, and it is read when the tuple is used: `(a, { a = 5; f() })` has
 5 in front. [Chapter 20](20-cairo-source-semantics.md) has this rule, and the evaluator there follows it. Next to a system call the reader refuses a tuple if two of its elements
-name the same mutable variable.
+name the same mutable variable. A `return` in a field of a struct or an event is refused if another field follows.
+
+**Types.** A number without a suffix gets its type from any place in the function. The reader solves the equations between types in a first run and builds the program in a second one, as in
+[chapter 20](20-cairo-source-semantics.md). It reads the text behind an `if` once for each branch, so it first makes the types of both branches equal, and each reading gets the common type (`joined`, `joined_reads`). Text
+that no run reaches, behind `return`, is read for its equations too. If the common type is not known when the text behind needs it, the function is refused. So `let v = if a { return 0; } else { self.v.read() };` is refused, and the
+same with the two branches exchanged is not.
 
 **What depends on a search is refused.** Cairo finds the impl of a trait by a search: in the module of the caller and its imports, in the module of the trait, and in the modules of the types among its
 arguments. The reader does not repeat this search. It accepts only what cannot depend on it, and there are two such cases.
@@ -751,16 +762,17 @@ what the reader wrongly understood. The comparison would then accept it. So ther
 
 - A name is read in the module where its text stands. [`Scope`](../../spec/HairyCairoSpec/Contract/Scope.lean) has the names of one module.
   It is made only by `Project.scope`, which refuses the module if a name with a meaning is declared in it, is a generic parameter,
-  or is imported from any path but its own. `use a::b as u128;` is such an import. `Scope.one_meaning` proves this for every scope.
+  or is imported from any path but its own. `use a::b as u128;` is such an import. `Scope.one_meaning` proves this for every scope, so for one module at a time.
 - The names with a meaning are `meanings`: the types, traits, functions and variants of the corelib that the reader knows (also the ones of the prelude, such as `None`),
   the names that the compiler makes, and the macros. An import of everything (`*`) is refused, because it does not show its names.
 - Types, constants and bodies reach the elaborator only through `Names.typed`, `Names.value` and `Names.body`. They ask `Names.reads` for every name in the text,
-  and it refuses one that the module binds and the reader does not know. `Names.reads_sound` proves this. To any other name the elaborator gives a meaning only if it is
+  and it refuses one that the module binds and the reader does not know. `Names.reads_sound` proves this. What the reader knows is a list that `Unit` makes, and that this list is right is not proved. To any other name the elaborator gives a meaning only if it is
   in `meanings`: `enumOf_known`, `structNamed_known`, `coreFn_known` and `integer_known`. No local variable can have a name with a meaning.
 - A method needs its own trait in scope. If a trait of the given files has a method with the same name, a use of it is refused. All other imports must lead
   to a declaration in the given files, or come from `core` or `starknet`.
-- A file is accepted for a module only if the file of its parent is given and says `mod x;` once and without attributes. Only the
-  file of the contract can stand alone.
+- `Project.step` is the only way from a module to a module inside it. Exactly one declaration of the parent may have the name, by itself or by an import, and it is a module without an attribute, except the one of a component or a contract.
+  The declarations of a module are always found by such steps from the root of its package, also if a path has `super`. A file is accepted for a module only if they lead to `mod x;`. Only the
+  file of the contract can stand alone, and then nothing outside of it has a meaning.
 
 A module that breaks the rule is refused with everything in it. If it is the contract, that is the whole contract. What cannot be resolved is refused where it is used.
 
@@ -848,30 +860,44 @@ This is a search with a fixed list of declarations. It does not prove that no ot
 `Into`, `PartialOrd`, `StorePacking` and `Zero` for types that already have one. The tool lists them (`SILENT`) and fails if the list is wrong.
 
 **Sources that were misread.** [`misread`](../../conformance/contract-source/misread) has the four sources of the second review, for the order in a tuple, two searches for an impl and the hash of a key.
-Each is refused with its own class and with the class of what the reader once understood. A fifth one has an L1 handler and a component that the reader does not know, and the answer names both.
+Each is refused with its own class and with the class of what the reader once understood. So are three for the second fault of the third review, a module that is there twice. Four are for its first fault: the type of a number that comes from another
+branch, and one from text that no run reaches, which we found during the repair. The reader understands these now: it accepts each with its own class and refuses it with the other one.
+A last one has an L1 handler and a component that the reader does not know, and the answer names both.
+[`branches.cairo`](../../conformance/contract-source/branches.cairo) has 12 more functions with such numbers. All are accepted, and their calls agree with the class.
+
+**The cross-check.** The compiler cannot make a class that differs from its own source, so the tool gives the classes of the 21 changes of `token.cairo` in the place of the official one. Each time exactly the changed
+entry points are refused with the reason `cross-check`, and the others keep their answer. An official class with one more entry point takes away `every-entry-point`, and one that the checker refuses takes away everything.
 
 **Random contracts.** [`check_contract_random.py`](../../tools/check_contract_random.py) writes random contracts in the language that the reader accepts: nested blocks with assignments, reads,
-writes, events, tuples, `match`, early returns, `?`, helpers with `ref`, maps with every kind of key, conversions, `u256`, and a component with hooks whose impls stand in random modules.
+writes, events, tuples, `match`, early returns, `?`, helpers with `ref`, numbers without a suffix whose type comes from another branch or from text behind, maps with every kind of key, conversions, `u256`, and a component with hooks whose impls stand in random modules. Some contracts are a file of a package with several modules,
+and some of these modules are there twice, one of them with an attribute that removes it.
 The official compiler compiles each one, and the reader compares it with **its own** class. A source that is misread is then refused by the comparison (`sierra:`), unless the class does by chance the
 same. The evaluator of the source also gets three random calls for each entry point, and every system call and result must be the one of the class.
-On 27 December 2026, 1400 contracts from seed 10 gave this. The compiler rejects 297 of them. The other 1103 have 10640 entry points: 9903 are accepted, 713 use something that the reader refuses, and the
-comparison refuses 24, each for a limit in the table below. All 29781 calls agree, and 16963 of them return. The search found no misread source.
+On 27 December 2026, 1600 contracts from seed 10 gave this. The compiler rejects 350 of them. The reader refuses 197 as a whole, because a module is there twice or has an attribute. The other 1053 have 9316 entry points: 8445 are
+accepted, 843 use something that the reader refuses, and the comparison refuses 28, each for a limit in the table below. All 25419 calls agree, and 14800 of them return.
+An earlier run with the same seed led to the rule on a `return` in a field of a struct (24.8.3).
 The search fails if a call differs, or if the comparison refuses for a reason that is not one of these limits of the walk. The tool compiles a function for each limit, and shows that it is refused and that its calls agree:
 
 | Limit | Example |
 | --- | --- |
 | A quotient of a constant | `0_u128 / x` |
+| A quotient of a number and itself | `let a = x / x; a * a` |
 | A sum in a product of `u256` | `(x + 1) * (x + 2)` |
 | A number from a constant that is not reduced | `((-1_felt252) * (-1_felt252) + 0).try_into()` |
 | A product of a product, or of constants, in `u256` | `x * x * x`, `3_u256 * 5_u256` |
 | A number or a `u256` from a negative constant | `(-1_felt252).into()` |
+| `&`, `\|` and `^` on integers and `u256` | `x & 3` |
 
-The last two have the same reason as a misread source. They count only for an entry point with a product of `u256` or a number from a `felt252`, and for these only the calls say something (454 of the 10640).
+The random contracts have none of the operators in the last row, so the search says nothing about how the reader reads them.
+
+The rows about products, negative constants and a quotient of a number and itself can give the same reason as a misread source. They count only for an entry point with such an operation, and for these only the calls say something (439 of them).
 **Would it have found the known mistakes?** We gave it the reader as it was before the second review. The first version of the generator did not find the mistake about tuples in 400 contracts, because
 it almost never changed a variable next to its use. The next version does this often. It showed two misread entry points in 300 contracts when only the repair for tuples was undone, and with the whole
 old reader calls differed in 20 of 500 contracts, most of them for the hash of a key. For the two mistakes about impls we then had to teach it the shape. After that it found the impl for another type in
-3 of 1400 contracts, and the impl that Cairo finds in the component in one, together with an impl for another type. So the search finds these four, but we knew them when we wrote it. That does not say that it
-finds other mistakes, above all other ones about where Cairo looks for an impl.
+3 of 1400 contracts, and the impl that Cairo finds in the component in one, together with an impl for another type. So the search finds these four, but we knew them when we wrote it.
+The version before the third review had no plain numbers and no modules that are there twice, so it could not find the mistakes of that review. We taught it both shapes. Then we undid one repair at a time, for 500 contracts each: calls differed in
+11 contracts without the common type of two branches, in 3 without the rule about modules that are there twice, and in 10 without the reading of text that no run reaches. That does not say that the search
+finds other mistakes, above all other ones about where Cairo looks for an impl. One of our rules, on a field with a `return`, came from it and not from a review.
 `make test-contract-source` runs 24 of these contracts with a fixed seed. A random search finds faults and does not show that there are none.
 
 **Runs.** The testing host of cairo-lang-runner runs sequences of calls on one state, with much gas and at `10000 + price`
@@ -886,6 +912,7 @@ and result is compared. This is a comparison of concrete calls and no proof.
 | `token.cairo`, ours | 56 | 29 | 124 |
 | `hello_starknet` | 12 | 8 | 14 |
 | `pool`, ours | 56 | 22 | 147 |
+| `branches.cairo`, ours | 189 | 78 | 199 |
 | `ERC20Upgradeable` of OpenZeppelin | 78 | 35 | 209 |
 
 The storage addresses of maps are part of the comparison, so the tool computes the Pedersen hash itself. The constructor of
