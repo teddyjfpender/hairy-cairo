@@ -157,8 +157,8 @@ def tables (j : Json) : Except String (List Point × List Point × List Point) :
 def limits : List (String × String) := [
   ("status", "experimental"),
   ("reader", "The meaning of the source comes from our own reader of Cairo. Its agreement with the official compiler is tested and not \
-proved. Before the release, three reviews found thirteen sources that it had accepted with the class of another contract, and their \
-repair a fourteenth. Without the cross-check the answer is no defence against someone who writes the source in order to mislead."),
+proved. Before the release, three reviews found thirteen sources that it had accepted with the class of another contract, and we \
+found two more. Without the cross-check the answer is no defence against someone who writes the source in order to mislead."),
   ("edition", "The reader is not told the edition and does not check that the source compiles. The answer is about editions in which it does.")]
 
 /-- What the answer says about the cross-check. -/

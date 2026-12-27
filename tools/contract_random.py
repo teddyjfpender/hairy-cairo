@@ -53,7 +53,8 @@ class Body:
         self.rng, self.world, self.out, self.asks, self.writes, self.types = rng, world, out, asks, writes, types
         self.vars = list(params)
         self.count, self.left = 0, rng.choice((6, 10, 16, 24))
-        # It has a product in `u256`, or a number from a `felt252`, itself or in a helper. The comparison cannot follow all of them.
+        # It has a product in `u256`, a number from a `felt252`, or a quotient of a number and itself, here or in a helper.
+        # The comparison cannot follow all of them.
         self.hard = False
         # How many numbers have no suffix. The compiler rejects more of these functions, because it cannot find every type.
         self.plain = plain
@@ -242,7 +243,9 @@ class Body:
         if t == "u128":
             return f"plus({self.expr('u128', d - 1, asks)}, {self.expr('u8', d - 1, asks)})"
         if t == "?u128":
-            return f"{self.rng.choice(('ratio', 'ratio', 'twice'))}({self.expr('u128', d - 1, asks)}, {self.expr('u128', d - 1, asks)})"
+            a, b = (self.expr("u128", d - 1, asks) for _ in range(2))
+            self.hard |= a == b
+            return f"{self.rng.choice(('ratio', 'ratio', 'twice'))}({a}, {b})"
         if t == PAIR and self.types:
             return f"turned({self.expr(PAIR, d - 1, asks)}, {self.expr('u128', d - 1, asks)})"
         if t == "bool" and self.chance(0.5):

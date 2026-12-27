@@ -320,6 +320,10 @@ def disputed (c : Ctx) : List Ex → M (Option String)
       | some x => return some x.name
       | none => disputed c es
 
+/-- Refuses a `return` in a field in front of another one. The reader does not say in which order the fields then end. -/
+def leaving (fields : List Ex) : M Unit := do
+  if "return" ∈ (← wordsOf fields.dropLast) then unsupported "`return` in a field of a struct in front of another field"
+
 mutual
 /-- An expression, the steps before it, and what follows. -/
 def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
@@ -359,6 +363,7 @@ def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
             | .full y e => return (y, e)
             | .rest _ => unsupported "`..` in an event"
           unless decide ((parts.map (·.1)).Nodup) && parts.length = d.fields.length do invalid s!"the fields of `{x}`"
+          leaving (parts.map (·.2))
           let given ← parts.mapM fun (y, e) => do
             let some (_, _, t) := d.fields.find? (·.2.1 = y) | invalid s!"`{x}` has no field `{y}`"
             return (e, t)
@@ -440,6 +445,7 @@ def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
           let parts ← fs.mapM fun
             | .short y => return (y, Ex.path [y]) | .full y e => return (y, e)
             | .rest _ => unsupported "`..` next to a system call"
+          leaving (parts.map (·.2))
           operands n v s c (parts.map (·.2)) fun c es => last c (.struct x ((parts.map (·.1)).zipWith Init.full es) trail)
       | .tuple es trail =>
           if let some x ← disputed c es then unsupported s!"a tuple next to a system call, with `{x}` in two elements"

@@ -287,6 +287,10 @@ example : ran "let x = 3; let _y = x - 5; if by == 1 { return 1; } else { return
     some ([], .panicked [Elab.why "u128_sub Overflow"]) := by decide +kernel
 example : ran "let x = 3; let _y = x - 5; { return by; }; by" [2] [] = some ([], .returned [2]) := by decide +kernel
 
+/-- A field that returns, in front of another one, has no meaning here. The last field can return. -/
+example : ran "self.emit(Moved { by: { return 1; }, who: Zero::zero() }); by" [2] [] = none := by decide +kernel
+example : ran "self.emit(Moved { by, who: { if by == 2 { return 1; } Zero::zero() } }); by" [2] [] = some ([], .returned [1]) := by decide +kernel
+
 /-! ## Steps between modules -/
 
 /-- Whether the reader knows what `f` does in a contract of the file `u::a::c`, which uses a constant of `u::a::b`. The root of the
