@@ -159,10 +159,6 @@ private theorem accepted (h : check p c cert md rates = .ok r) :
 theorem complete (h : check p c cert md rates = .ok r) : checkComplete p c cert md = .ok r :=
   (accepted h).complete
 
-theorem declared_properties (h : check p c cert md rates = .ok r) {n : Nat} {d : Decl}
-    (hd : (n,d) ∈ p.types) : Automatic.propertiesMatch p n :=
-  (accepted h).consistent _ hd
-
 theorem nonvacuous (h : check p c cert md rates = .ok r) :
     p.funcs ≠ [] ∧ ∀ f ∈ p.funcs, ∃ vs, Admissible p md f vs := by
   refine ⟨(accepted h).nonempty, fun f hf => ?_⟩

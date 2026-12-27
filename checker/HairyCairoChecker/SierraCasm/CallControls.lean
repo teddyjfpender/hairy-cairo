@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.CallCounted
+import HairyCairoSpec.Target.Steps
 
 /-! # Controls for the meaning of a call site
 
@@ -122,8 +123,6 @@ private theorem slice_of {ws : List Int} {a : Nat} {vs : List Int}
     (h : (decide (a + vs.length ≤ ws.length) && (ws.drop a).take vs.length == vs) = true) : Slice ws a vs := by
   simpa [Slice] using h
 
-private theorem off_of {o d o' : Option Nat} (h : offStepB o d o' = true) : OffStep o d o' := offStepB_ok h
-
 /-- One stored cell keeps the promise of a fall-through invocation. -/
 private theorem store_ok {A : Annot} {i : Nat} {sem : LibfuncSem} {arg res : Nat} {co : Compiled}
     {E E' : Refine.Env RefExpr} {ins : List RefExpr} {f f' : Frm}
@@ -146,7 +145,7 @@ private theorem store_ok {A : Annot} {i : Nat} {sem : LibfuncSem} {arg res : Nat
   | zero =>
     cases hb
     cases hx
-    exact ⟨⟨lt, rfl, rfl, E', env', subB_sub sub⟩, f, f', frm, frm', keeps.1, keeps.2.1, off_of keeps.2.2⟩
+    exact ⟨⟨lt, rfl, rfl, E', env', subB_sub sub⟩, f, f', frm, frm', keeps.1, keeps.2.1, offStepB_ok keeps.2.2⟩
 
 private theorem ret_ok {A : Annot} {i : Nat} {args : List Nat} {E : Refine.Env RefExpr}
     {rs : List RefExpr} {f : Frm} (st : A.stmt i = some (.ret args)) (env : A.env i = some E)
@@ -175,7 +174,7 @@ theorem good_valid : (program good).ValidC where
       exact ⟨_, _, 4, [paramCells 1], _, [stackRef 1], _, rfl, rfl, by decide +kernel, by decide +kernel,
         slice_of (by decide +kernel), by decide +kernel, by decide, by decide, by decide +kernel, rfl,
         ⟨_, rfl, subB_sub (by decide +kernel)⟩, rfl, .inr rfl,
-        ⟨_, _, rfl, rfl, rfl, rfl, off_of (by decide +kernel)⟩, by decide +kernel, rfl, rfl, rfl,
+        ⟨_, _, rfl, rfl, rfl, rfl, offStepB_ok (by decide +kernel)⟩, by decide +kernel, rfl, rfl, rfl,
         subB_sub (by decide +kernel)⟩
     | 2, _ =>
       exact store_ok rfl rfl rfl rfl rfl (storeTempImpl_sound (by decide +kernel))
@@ -585,26 +584,6 @@ theorem endless_noWindow {two : Bool} {mem : Memory} {enabled : Bool} {base N : 
     | 2, _ => first | exact none.2 rfl rfl | (revert eq; decide)
     | 3, _ => revert eq; decide
 
-/-- A `call` steps when its two saved cells hold what it asserts. -/
-private theorem calls {k : Int} {mem : Memory} {s : Registers} (code : Loaded mem s.pc (callInstr k).words)
-    (h0 : mem s.ap = some (Felt.ofNat' s.fp)) (h1 : mem (s.ap + 1) = some (Felt.ofNat' (s.pc + 2))) :
-    Step mem s ⟨(s.pc + (Felt.ofInt k).val) % PRIME, s.ap + 2, s.ap + 2⟩ := by
-  have word := code 0 (by simp [Instr.words])
-  simp only [Nat.add_zero, Instr.words, List.getElem_cons_zero] at word
-  have decoded : decode (Felt.ofInt (encode (callInstr k).repr.1 : Int)).val = some (callInstr k).repr.1 := by
-    have small := encode_lt_prime (callInstr k).repr.1
-    rw [Felt.val_ofInt_of_nonneg (by omega) (by omega), Int.toNat_natCast,
-      decode_encode _ (Instr.repr_wellFormed _)]
-  have imm := loaded_imm code k rfl
-  have z0 := Offset.val_ofInt (show offsetOk 0 = true by decide)
-  have p1 := Offset.val_ofInt (show offsetOk 1 = true by decide)
-  have a0 : Casm.addr s.ap 0 = some s.ap := by rw [addr_eq (by omega)]; congr 1
-  refine .mk (o := ⟨Felt.ofNat' s.fp, Felt.ofNat' (s.pc + 2), Felt.ofInt k, some (Felt.ofInt k)⟩) word decoded ?_
-    (dstA := s.ap) (op0A := s.ap + 1) (op1A := s.pc + 1) ?_ ?_ h0 h1 ?_ imm ?_ ?_ ?_ ?_ ?_
-  all_goals simp [callInstr, Instr.repr, DerefOrImm.toRes, ResOperand.desc, mkInstruction,
-    extensionHolds, z0, p1, a0, Registers.base, op1Address, op1AddressOf, addr_pc_one, vmRes,
-    computeRes, opcodeHolds, nextPc, nextAp, nextFp, Instruction.size]
-
 /-- Memory in which `f() { f() }` runs: each frame saves its caller's frame pointer and address 3. -/
 def tower : Memory := fun x =>
   some (if x < 4 then ((0 :: (endless false).words).map Felt.ofInt)[x]?.getD 0 else
@@ -618,7 +597,7 @@ theorem endless_runs (n : Nat) : ∃ t, RunS tower ((endless false).Live tower f
       simp [tower, show ¬ 6 + 2 * m < 4 by omega, even.1]
     have back : tower (6 + 2 * m + 1) = some 3 := by
       simp [tower, show ¬ 6 + 2 * m + 1 < 4 by omega, even.2]
-    have go := calls (mem := tower) (s := ⟨1, 6 + 2 * m, 6 + 2 * m⟩) (k := 0)
+    have go := Target.step_call (m := tower) (s := ⟨1, 6 + 2 * m, 6 + 2 * m⟩) (k := 0)
       (Automatic.loaded (base := 1) (by decide +kernel)) saved back
     have pc : (1 + (Felt.ofInt 0).val) % PRIME = 1 := by decide +kernel
     rw [pc] at go

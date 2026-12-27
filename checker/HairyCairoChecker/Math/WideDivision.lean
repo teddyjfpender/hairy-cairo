@@ -66,7 +66,7 @@ theorem quad_limbs {n : Nat} (h : n < 2 ^ 512) :
     show (2 : Nat) ^ 256 * 2 ^ 128 = 2 ^ 384 by decide]
   omega
 
-private theorem wide_bound {x y : Felt} (hx : x.val < 2 ^ 128) (hy : y.val < 2 ^ 128) :
+theorem wide_bound {x y : Felt} (hx : x.val < 2 ^ 128) (hy : y.val < 2 ^ 128) :
     wideValue x y < 2 ^ 256 := by
   unfold wideValue
   omega

@@ -215,16 +215,6 @@ theorem complete {site : Option Site} {receipt : LocalStore.Bound p site}
   exact check_iff.mpr ⟨rfl, decl.2.2.1, placed.1, legal, rfl, rfl, Nat.zero_add _ |>.symm,
     rfl, rfl, rfl⟩
 
-/-- Recover the exact entry parameter and its one-cell physical reference.
-The variable name and address may have changed along the checked path. -/
-theorem input_parameter {site : Option Site} {receipt : LocalStore.Bound p site}
-    (ev : Evidence p d ctx receipt q) :
-    ∃ f rs x e, (f,rs) ∈ p.funcs.zip receipt.site.cert.params ∧
-      f.entry = Messages.owner p receipt.site.index ∧ (x,q.ty) ∈ f.params ∧
-      rs[(f.params.map Prod.fst).idxOf x]? = some [e] ∧
-      LocalStore.binding receipt.checked.val f.entry x = some [e] :=
-  Origin.parameter ev.2.2.2.2.1
-
 /-- On arbitrary actual memory, a legal assignment to the raw operands
 fixes the full output and the cell at the old AP on every exiting run. -/
 theorem all_exits {site : Option Site} {receipt : LocalStore.Bound p site} {mem : Memory}

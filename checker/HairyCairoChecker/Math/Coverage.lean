@@ -920,12 +920,6 @@ theorem gas_read_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
         GasRead.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
           q.property.2.1 q.property.2.2 inv decl⟩
 
-private theorem orElse_some {α : Type} {a b : Option α} {v : α} (h : (a <|> b) = some v) :
-    a = some v ∨ b = some v := by
-  cases a with
-  | none => exact .inr h
-  | some _ => exact .inl h
-
 private theorem gate_some {α : Type} {w : Layout.Withhold} {name : String} {x : Option α} {v : α}
     (h : Layout.gate w name x = some v) : x = some v := by
   unfold Layout.gate at h
@@ -940,7 +934,7 @@ theorem layoutFrom_sound {w : Layout.Withhold} {ctx : ImplCtx} {fs : List Layout
   induction fs with
   | nil => cases h
   | cons F rest ih =>
-    rcases orElse_some h with hg | hr
+    rcases orElse_cases h with hg | hr
     · obtain ⟨l, _, rfl⟩ := Option.map_eq_some_iff.mp (gate_some hg)
       exact ⟨F, .head _, l.val, l.property, rfl⟩
     · obtain ⟨G, mem, l, ad, e⟩ := ih hr
@@ -1020,29 +1014,29 @@ private theorem independent_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
   unfold independent at h
   split at h
   · cases h; dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold fieldArray at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold product at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold store at h
     split at h
     · split at h <;> cases h
       dsimp only; decide
     · cases h; dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold structural at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold enumeration at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold integer at h
     split at h
     · split at h <;> cases h
@@ -1050,39 +1044,39 @@ private theorem independent_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
     · split at h <;> cases h
       exact primitive_free _
     · cases h
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold literal at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold boolean at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold rawWord at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold bounded at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold arithmetic at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold conversion at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold scalarConstant at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold pairConstant at h
     split at h <;> cases h
     dsimp only; decide
-  rcases orElse_some h with h | h
+  rcases orElse_cases h with h | h
   · unfold representation at h
     split at h
     · cases h
@@ -1155,7 +1149,7 @@ theorem classify_strength {ctx : ImplCtx} {position : Option Jump.Edge} {site : 
   split at h
   next name =>
     refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
-    rcases orElse_some h with h | h
+    rcases orElse_cases h with h | h
     · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       split at h
       · cases h; dsimp only; decide
@@ -1191,7 +1185,7 @@ theorem classify_strength {ctx : ImplCtx} {position : Option Jump.Edge} {site : 
   split at h
   next name =>
     refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
-    rcases orElse_some h with h | h
+    rcases orElse_cases h with h | h
     · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       cases h; dsimp only; decide
@@ -1201,7 +1195,7 @@ theorem classify_strength {ctx : ImplCtx} {position : Option Jump.Edge} {site : 
   split at h
   next name =>
     refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
-    rcases orElse_some h with h | h
+    rcases orElse_cases h with h | h
     · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       cases h; dsimp only; decide

@@ -948,10 +948,6 @@ private theorem accepted (h : check p c cert md wide = .ok r) :
 theorem complete (h : check p c cert md wide = .ok r) : checkComplete p c cert md = .ok r :=
   (accepted h).complete
 
-theorem declared_properties (h : check p c cert md wide = .ok r) {n : Nat} {d : Decl}
-    (hd : (n,d) ∈ p.types) : Automatic.propertiesMatch p n :=
-  (accepted h).consistent _ hd
-
 theorem nonvacuous (h : check p c cert md wide = .ok r) :
     p.funcs ≠ [] ∧ ∀ g ∈ p.funcs, ∃ xs, Automatic.Admissible p g xs := by
   refine ⟨(accepted h).nonempty, fun g hg => ?_⟩

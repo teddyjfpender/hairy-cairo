@@ -163,10 +163,6 @@ instance (p : V1.Sierra) (id : Nat) (i : Interval) : Decidable (Operand p id i) 
   unfold Bounded.ScalarAt
   infer_instance
 
-theorem operand_direct {p : V1.Sierra} {id : Nat} {i : Interval} {t : V1.Decl}
-    (lookup : p.types.lookup id = some t) (tag : t.generic = "BoundedInt") :
-    Operand p id i ↔ Nominal p id i := by simp [Operand, lookup, tag]
-
 theorem operand_machine {p : V1.Sierra} {id : Nat} {i : Interval} {t : V1.Decl} {w : Machine}
     (lookup : p.types.lookup id = some t) (tag : t.generic = w.name) :
     Operand p id i ↔ t.args = [] ∧ Bounded.ScalarAt p id w.name true List.isEmpty ∧ i = w.interval := by

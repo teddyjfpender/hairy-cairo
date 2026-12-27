@@ -18,7 +18,7 @@ namespace HairyCairoChecker.Math.ModularInverse
 open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Casm
 open HairyCairoSpec.Refine hiding Value
 open HairyCairoChecker.V1
-open WideDivision (limb limb_lt wide_limbs high low)
+open WideDivision (limb limb_lt wide_bound wide_limbs high low)
 
 /-- Rules version. -/
 def version := "hc-math/modular-inverse/v1"
@@ -79,11 +79,6 @@ private theorem token_ready {a b : Felt} (ha : a.val < 2 ^ 128) (hb : b.val < 2 
 /-- The honest tokens pass every product verifier. -/
 theorem token_valid {a b : Felt} (ha : a.val < 2 ^ 128) (hb : b.val < 2 ^ 128) :
     ModInverse.Valid (token a b) := ⟨a, b, _, _, rfl, WideDivision.product ha hb⟩
-
-private theorem wide_bound {x y : Felt} (hx : x.val < 2 ^ 128) (hy : y.val < 2 ^ 128) :
-    wideValue x y < 2 ^ 256 := by
-  unfold wideValue
-  omega
 
 private def solve (p x y d e : Felt) : Option (Executable.Witness inverseWitness [[p], [x, y], [d, e]]) :=
   if h : x.val < 2 ^ 128 ∧ y.val < 2 ^ 128 ∧ d.val < 2 ^ 128 ∧ e.val < 2 ^ 128 ∧ 0 < wideValue d e then
