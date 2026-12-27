@@ -22,7 +22,7 @@ This file lists what changed for people who use hairy-cairo.
   same calls to Starknet and the same result, for all calldata, callers and replies. It reads maps, events, the caller, and components from other
   files and packages. It covers most entry points of the example contracts of the Cairo compiler, and of `ERC20Upgradeable` of
   OpenZeppelin 4.0.1 among others `transfer`, `approve` and `transfer_from`. `ByteArray` and `ClassHash` are still missing. See [what it covers](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts).
-  `hc certify` does not use it yet. It is experimental: three reviews found thirteen sources that it accepted wrongly before the release, our own search two more, its reading of Cairo is tested and not proved, and a
+  `hc certify` does not use it yet. It is experimental: four reviews found thirteen sources that it accepted wrongly before the release, we found two more, and the fourth review a way round the tool for the cross-check; its reading of Cairo is tested and not proved, and a
   positive answer is no defence against someone who writes the source to deceive you. With `--official` it also compares the class that the official
   compiler makes from the same files, and accepts only what both classes do. `tools/cross_check_contract.py` makes that class.
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few

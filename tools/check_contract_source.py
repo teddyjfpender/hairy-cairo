@@ -15,6 +15,7 @@ from dataclasses import dataclass, replace
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,8 @@ RECORD = FOLDER / "coverage.json"
 WRAPPER = FOLDER / "wrapper.cairo"
 THEOREM = "HairyCairoChecker.V1.Contract.follows"
 CONSTRUCTOR = "1159040026212278395030414237414753050475174923702621880048416706425641521556"
+# The edition of a package that names none.
+OLDEST = "2023_01"
 EXAMPLE = "new_syntax_test_contract__counter_contract"
 ERC20 = "erc20__erc_20"
 OPENZEPPELIN = "openzeppelin__ERC20Upgradeable"
@@ -267,29 +270,72 @@ def rewritten(source, pairs, folder):
     return replace(source, path=paths[source.at], modules=tuple((m, paths[m]) for m, _ in source.modules))
 
 
+class Misplaced(ValueError):
+    """The files do not make the packages that their module paths say."""
+
+
+def steps(source, m):
+    """The path of a module in the build. `crate` is the package of the contract and gets a name."""
+    first, *rest = m.split("::")
+    if first == "crate":
+        if source.at.split("::")[0] != "crate" or any(x.split("::")[0] == "unit" for x, _ in source.files()):
+            raise Misplaced("the package of the contract has no name of its own. Name it with --at instead of `crate`")
+        first = "unit"
+    return [first, *rest]
+
+
+def laid_out(source, project):
+    """Writes each file of a source where the compiler looks for its module, and says where. Two modules never share a file. Nothing else
+    is there, so the compiler finds no file that is not given."""
+    places, seen = {}, {}
+    for m, path in source.files():
+        parts = steps(source, m)
+        if not all(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", x) for x in parts) or parts[0] in ("core", "starknet"):
+            raise Misplaced(f"`{m}` is no module of a package")
+        if parts[1:] == ["lib"]:
+            raise Misplaced(f"the module `{m}` would be in the file of its package, `lib.cairo`")
+        # On some systems `a.cairo` and `A.cairo` are the same file.
+        for n in range(1, len(parts) + 1):
+            if seen.setdefault("::".join(parts[:n]).lower(), parts[:n]) != parts[:n]:
+                raise Misplaced(f"the path of the module `{m}` differs only in upper and lower case from another one")
+        place = project / parts[0] / ("/".join(parts[1:] or ["lib"]) + ".cairo")
+        place.parent.mkdir(parents=True, exist_ok=True)
+        # The same bytes: text mode would change a carriage return, and then the checker reads another file than the compiler.
+        try:
+            with place.open("xb") as out:
+                out.write(path.read_bytes())
+        except FileExistsError:
+            raise Misplaced(f"two files for the module `{m}`") from None
+        places[m] = place
+    main, crates = steps(source, source.at)[0], sorted({steps(source, m)[0] for m, _ in source.files()})
+    roots = "".join(f'{crate} = "{crate}"\n' for crate in crates)
+    others = "".join(f'\n[config.global.dependencies.{crate}]\ndiscriminator = "{crate}"\n' for crate in crates if crate != main)
+    (project / "cairo_project.toml").write_text(f'[crate_roots]\n{roots}\n[config.global]\nedition = "{source.edition or OLDEST}"\n{others}')
+    return places
+
+
+def built(args, source, project, work):
+    """`compile_class` for the contract of a source in the folder that `laid_out` made."""
+    contract = "::".join([*steps(source, source.at), source.contract])
+    artifact = project / "class.json"
+    artifact.write_text(call(args.runner, "class", "--allow-warnings", "--contract", contract, project))
+    return compile_class(args, artifact, work)
+
+
 def build(args, source, work):
     """`compile_class` for exactly the files of a source. They make one package or several, and the package of the contract is the main one."""
     if source.edition is None and not source.modules:
         return compile_class(args, source.path, work)
     project = work.with_name(work.name + "-project")
+    laid_out(source, project)
+    return built(args, source, project, work)
 
-    def steps(m):
-        first, *rest = m.split("::")
-        return ["unit" if first == "crate" else first, *rest]
-    for m, path in source.files():
-        crate, *rest = steps(m)
-        place = project / crate / ("/".join(rest or ["lib"]) + ".cairo")
-        place.parent.mkdir(parents=True, exist_ok=True)
-        # The same bytes: text mode would change a carriage return, and then the checker reads another file than the compiler.
-        place.write_bytes(path.read_bytes())
-    main, crates = steps(source.at)[0], sorted({steps(m)[0] for m, _ in source.files()})
-    roots = "".join(f'{crate} = "{crate}"\n' for crate in crates)
-    edition = f'edition = "{source.edition}"\n' if source.edition else ""
-    others = "".join(f'\n[config.global.dependencies.{crate}]\ndiscriminator = "{crate}"\n' for crate in crates if crate != main)
-    (project / "cairo_project.toml").write_text(f"[crate_roots]\n{roots}\n[config.global]\n{edition}{others}")
-    artifact = project / "class.json"
-    artifact.write_text(call(args.runner, "class", "--allow-warnings", project))
-    return compile_class(args, artifact, work)
+
+def same_files(places, answer):
+    """The files that the compiler read have the digests that the checker reports."""
+    there = {m: sha256_file(place) for m, place in places.items()}
+    if there != answer["source_sha256"]:
+        raise Misplaced("the official compiler and the checker did not read the same files")
 
 
 def verdict(args, source, job, work, seconds=None, official=None):
@@ -536,20 +582,64 @@ def crossed(args, work):
     require(answer["scope"] == "accepted-entry-points" and [x["kind"] for x in answer["cross_check"]["not_in_source"]] == ["l1_handler"], f"an L1 handler: {answer}")
     answer, rows = verdict(args, TOKEN, base, source.path.parent, official=base | dict(costs=more["costs"]))
     require(answer["result"] == "refused" and all("OBL-COST-BIND" in r["reason"] for r in rows.values()), f"a broken class: {answer}")
-    # The tool that compiles the files itself. Without the files of the components there is nothing to compile.
+    cross_check_tool(args, work)
+    return len(TOKEN_CHANGES)
+
+
+def cross_check_tool(args, work):
+    """The tool that compiles the files itself. Without the files of the components there is nothing to compile."""
     _, artifact = build(args, POOL, work / "crossed-tool")
 
-    def tool(source, *more):
+    def tool(source, *more, artifact=artifact, env=None):
+        edition = ["--edition", source.edition] if source.edition else []
         return subprocess.run([sys.executable, ROOT / "tools/cross_check_contract.py", *(x for k in ("hc", "oracle", "checker", "runner", "hs") for x in (f"--{k}", getattr(args, k))),
-                               source.path, artifact, *source.options(), "--edition", source.edition, *more], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                               source.path, artifact, *source.options(), *edition, *more], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     done = tool(POOL, "--require-cross-check")
     require(done.returncode == 0 and json.loads(done.stdout)["cross_check"]["ran"], f"the tool for the cross-check: {done.stderr[-600:]}")
+    says = json.loads(done.stdout)["cross_check"]["build"]
+    require(says["edition"] == POOL.edition and says["packages"] == ["parts", "unit"] and says["contract"] == "unit::pool", f"what the tool says about its build: {says}")
     part = replace(POOL, modules=())
     done = tool(part)
     require("no cross-check" in done.stderr and not json.loads(done.stdout)["cross_check"]["ran"], "a cross-check without all files")
     done = tool(part, "--require-cross-check")
     require(done.returncode == 1 and done.stderr.startswith("error: ") and not done.stdout, "a cross-check that is required and cannot run")
-    return len(TOKEN_CHANGES)
+    # A file with two contracts, without an edition. The second one can also need the `cfg` of a contract build.
+    folder = work / "crossed-files"
+    folder.mkdir()
+    two, marked, bad, root = (folder / f"{n}.cairo" for n in ("two", "marked", "bad", "root"))
+    more = "#[starknet::contract]\nmod other {\n    #[storage]\n    struct Storage {}\n}\n"
+    two.write_text(COUNTER.path.read_text() + "\n" + more)
+    marked.write_text(COUNTER.path.read_text() + '\n#[cfg(target: "starknet-contract")]\n' + more)
+    source = replace(COUNTER, path=two, at="unit")
+    _, other = build(args, Source(marked, "other", at="unit", edition="2024_07"), folder / "other")
+    require(not any(json.loads(other.read_text())["entry_points_by_type"].values()), "the second contract of a file")
+    _, first = build(args, COUNTER, folder / "first")
+    done = tool(source, "--require-cross-check", artifact=first)
+    require(done.returncode == 0 and json.loads(done.stdout)["cross_check"]["build"]["edition"] == "2023_01"
+            and json.loads(done.stdout)["scope"] == "every-entry-point", f"a file with two contracts: {done.stderr[-600:]}{done.stdout[-600:]}")
+    # Paths for which the class would come from another file than the one of the contract. No note is enough here, the tool has to fail.
+    bad.write_text(COUNTER.path.read_text() + "\nmod lib;\nfn wrong() -> NoSuchType {}\n")
+    root.write_text("mod a;\nmod A;\n")
+    for source, reason in {Source(bad, "counter", modules=(("unit", COUNTER.path),)): "no name of its own",
+                           Source(bad, "counter", at="unit", modules=(("unit::lib", COUNTER.path),)): "the file of its package",
+                           Source(bad, "counter", at="unit::a", modules=(("unit", root), ("unit::A", COUNTER.path))): "upper and lower case",
+                           Source(bad, "counter", at="unit::a::b", modules=(("unit::A", COUNTER.path),)): "upper and lower case",
+                           Source(bad, "counter", at="unit", modules=(("unit", COUNTER.path),)): "two files",
+                           Source(bad, "counter", at="unit", modules=(("unit::../unit::lib", COUNTER.path),)): "no module of a package",
+                           Source(COUNTER.path, "counter", at="unit", modules=(("core", COUNTER.path),)): "no module of a package"}.items():
+        done = tool(source, artifact=first)
+        require(done.returncode == 1 and done.stderr.startswith("error: ") and reason in done.stderr and not done.stdout, f"{reason}: {done.stderr[-600:]}{done.stdout[-600:]}")
+    done = tool(COUNTER, artifact=first, env=os.environ | {"HC_CORELIB": str(folder / "corelib/src")})
+    require(done.returncode == 1 and "corelib" in done.stderr and not done.stdout, f"another corelib: {done.stderr[-600:]}")
+    places = laid_out(TOKEN, folder / "changed")
+    answer = {"source_sha256": {TOKEN.at: sha256_file(TOKEN.path)}}
+    same_files(places, answer)
+    places[TOKEN.at].write_bytes(TOKEN.path.read_bytes() + b"\n")
+    try:
+        same_files(places, answer)
+    except Misplaced:
+        return
+    raise ValueError("a file that changed after the build is not seen")
 
 
 def left_out(args, work):

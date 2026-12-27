@@ -3,6 +3,7 @@
 //! requests, reads replies and sets the invocation context.
 //!
 //! host-run run CLASS SCENARIO      CLASS is a .cairo file with one contract or a class artifact
+//! host-run class [--allow-warnings [--contract PATH]] CAIRO    PATH: the module of the contract
 //! host-run addresses TUPLES        [[salt, class, [calldata], deployer], ...]
 //! host-run selectors NAME...
 //! host-run programs GAS SIERRA...  run `main` of each program in a new state
@@ -51,19 +52,23 @@ fn words(v: &[Felt]) -> Value {
     json!(v.iter().map(ToString::to_string).collect::<Vec<_>>())
 }
 
-/// Compile the only contract of a file with the pinned compiler and corelib. A warning is an error unless warnings are allowed.
-fn compile(path: &Path, warnings: bool) -> Result<ContractClass> {
+/// Compile a contract with the pinned compiler and corelib, and the `cfg` that Scarb sets for a contract. Without `contract`, the path
+/// of its module, there must be only one. A warning is an error unless warnings are allowed.
+fn compile(path: &Path, contract: Option<&str>, warnings: bool) -> Result<ContractClass> {
     use cairo_lang_compiler::CompilerConfig;
     use cairo_lang_compiler::db::RootDatabase;
     use cairo_lang_compiler::project::setup_project;
+    use cairo_lang_filesystem::cfg::{Cfg, CfgSet};
     use cairo_lang_filesystem::db::init_dev_corelib;
     use cairo_lang_filesystem::ids::CrateInput;
     use cairo_lang_starknet::compile::compile_contract_in_prepared_db;
     use cairo_lang_starknet::starknet_plugin_suite;
 
     let corelib = std::env::var_os("HC_CORELIB").context("set HC_CORELIB to corelib/src")?;
-    let mut db =
-        RootDatabase::builder().with_default_plugin_suite(starknet_plugin_suite()).build()?;
+    let mut db = RootDatabase::builder()
+        .with_cfg(CfgSet::from_iter([Cfg::kv("target", "starknet-contract")]))
+        .with_default_plugin_suite(starknet_plugin_suite())
+        .build()?;
     init_dev_corelib(&mut db, corelib.into());
     let crates = setup_project(&mut db, path).map_err(|e| anyhow!("{e:?}"))?;
     let ids = CrateInput::into_crate_ids(&db, crates.clone());
@@ -72,7 +77,7 @@ fn compile(path: &Path, warnings: bool) -> Result<ContractClass> {
     if warnings {
         config.diagnostics_reporter = config.diagnostics_reporter.allow_warnings();
     }
-    compile_contract_in_prepared_db(&db, None, ids, config)
+    compile_contract_in_prepared_db(&db, contract, ids, config)
 }
 
 struct Class {
@@ -84,7 +89,7 @@ struct Class {
 impl Class {
     fn load(path: &Path) -> Result<Self> {
         let class = if path.extension().is_some_and(|e| e == "cairo") {
-            compile(path, false)?
+            compile(path, None, false)?
         } else {
             serde_json::from_slice(&std::fs::read(path)?)?
         };
@@ -239,8 +244,13 @@ fn main() -> Result<()> {
             }
             json!(rows)
         }
-        ["class", source] => serde_json::to_value(compile(Path::new(source), false)?)?,
-        ["class", "--allow-warnings", source] => serde_json::to_value(compile(Path::new(source), true)?)?,
+        ["class", source] => serde_json::to_value(compile(Path::new(source), None, false)?)?,
+        ["class", "--allow-warnings", source] => {
+            serde_json::to_value(compile(Path::new(source), None, true)?)?
+        }
+        ["class", "--allow-warnings", "--contract", contract, source] => {
+            serde_json::to_value(compile(Path::new(source), Some(contract), true)?)?
+        }
         ["addresses", tuples] => addresses(&read(tuples)?)?,
         ["programs", gas, paths @ ..] => {
             json!(paths.iter().map(|p| program(p, gas.parse()?)).collect::<Result<Vec<_>>>()?)
@@ -250,7 +260,7 @@ fn main() -> Result<()> {
             json!(names.iter().map(hash).collect::<Vec<_>>())
         }
         _ => bail!(
-            "usage: host-run run CLASS SCENARIO | class [--allow-warnings] CAIRO | addresses TUPLES | selectors NAME... | programs GAS SIERRA..."
+            "usage: host-run run CLASS SCENARIO | class [--allow-warnings [--contract PATH]] CAIRO | addresses TUPLES | selectors NAME... | programs GAS SIERRA..."
         ),
     };
     println!("{out}");

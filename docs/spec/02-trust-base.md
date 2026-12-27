@@ -290,7 +290,7 @@ Four things stay with the reader of a claim.
   says that a run ends.
 
 **Entry points of contracts.** `hc-check contract-source` ([section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts))
-adds trusted text. No human has reviewed it yet, and no release count uses it. Three reviews by other agents found thirteen sources that the reader accepted with
+adds trusted text. No human has reviewed it yet, and no release count uses it. Four reviews by other agents found thirteen sources that the reader accepted with
 the class of another contract, and we found two more. They are repaired, and there can be more: a mistake here is a wrong acceptance for someone who chooses the source and the class.
 **With `--official` the official compiler is a cross-check**: an entry point is accepted only if the class that this compiler makes from the same files is accepted too. Then a mistake here is harmless
 unless that class makes it too. That the second class was made in this way is not checked by `hc-check`, and `cross_check` in the answer says whether there was one.

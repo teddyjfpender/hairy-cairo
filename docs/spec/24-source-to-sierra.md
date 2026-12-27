@@ -627,8 +627,8 @@ The checker above compares functions. An entry point of a contract is more: the 
 the calldata, storage access, events and calls through dispatchers, and the code talks to Starknet. `hc-check
 contract-source` compares the entry points of a contract **as they are written in Cairo** with the compiled class.
 
-**This is experimental.** The reader of the source is trusted text. Three reviews before the release found thirteen sources that it accepted with the class of
-another contract, and we found two more while we repaired the last two. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
+**This is experimental.** The reader of the source is trusted text. Four reviews before the release found thirteen sources that it accepted with the class of
+another contract, and we found two more while we repaired the last two. The fourth review found no such source, but a way round the tool that makes the cross-check. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
 someone who writes the source to deceive you**, because the same person can also choose the class.
 
 ```sh
@@ -642,7 +642,9 @@ make test-contract-source                              # 24.8.4
 **Use the cross-check if you have all files of the packages.** `--official` gives a second class: the one that the official compiler makes from exactly these files, with the edition and the settings of the build.
 Then an entry point is accepted only if both classes do what our reader understood. A source that the reader misunderstands is refused, unless the official class does what the reader understood.
 [`tools/cross_check_contract.py`](../../tools/cross_check_contract.py) compiles the files and asks for this. `cross_check` in the answer says whether it ran. Without it the meaning of the source rests on our reader
-alone. `hc-check` does not check where the second class comes from. [Decision 0079](../adr/0079-components-from-source.md) has the reasons.
+alone. `hc-check` does not check where the second class comes from. The tool adds `cross_check.build`: the contract, the packages, the edition, the `cfg` and the digest of the corelib of its build. **One edition is used for all
+packages**, the one of `--edition` or else the oldest. If the official compiler does not take the files, the tool prints a note, `ran` is false, and the exit code is still 0 if the class agrees with our reading. **So use
+`--require-cross-check` for a source from somebody else.** Also with the cross-check the answer is no defence against its author. It adds one thing: a source that our reader understands in another way than the compiler is refused. [Decision 0079](../adr/0079-components-from-source.md) has the reasons.
 
 Without the cross-check it reads no output of the compiler about the source. Our reader derives the wrapper, the storage addresses, the
 selectors and the layouts of events from the bytes of the file, and refuses what it does not know. The class is the
@@ -865,7 +867,9 @@ branch, and one from text that no run reaches, which we found during the repair.
 A last one has an L1 handler and a component that the reader does not know, and the answer names both.
 [`branches.cairo`](../../conformance/contract-source/branches.cairo) has 12 more functions with such numbers. All are accepted, and their calls agree with the class.
 
-**The cross-check.** The compiler cannot make a class that differs from its own source, so the tool gives the classes of the 21 changes of `token.cairo` in the place of the official one. Each time exactly the changed
+**The cross-check.** The tool gives each file to the compiler at the place of its module, and nothing else. The fourth review found module paths for which a later file took the place of the contract, so the answer spoke about a class
+of another file. Now two modules never share a file, also not on a system that ignores upper and lower case, and the tool compares the digests of the files after the build with those of the answer. The test gives it such paths, and each has to be an error.
+It also has a file with two contracts, which the tool finds by their path. The compiler cannot make a class that differs from its own source, so the tool gives the classes of the 21 changes of `token.cairo` in the place of the official one. Each time exactly the changed
 entry points are refused with the reason `cross-check`, and the others keep their answer. An official class with one more entry point takes away `every-entry-point`, and one that the checker refuses takes away everything.
 
 **Random contracts.** [`check_contract_random.py`](../../tools/check_contract_random.py) writes random contracts in the language that the reader accepts: nested blocks with assignments, reads,
@@ -886,11 +890,14 @@ The search fails if a call differs, or if the comparison refuses for a reason th
 | A number from a constant that is not reduced | `((-1_felt252) * (-1_felt252) + 0).try_into()` |
 | A product of a product, or of constants, in `u256` | `x * x * x`, `3_u256 * 5_u256` |
 | A number or a `u256` from a negative constant | `(-1_felt252).into()` |
+| `?` in a function with `self` | `let y = odd(x)?;` in a helper |
+| A loop | `while i > 10 { i -= 1; }` |
+| A map with the key `()` | `Map<(), u128>` |
 | `&`, `\|` and `^` on integers and `u256` | `x & 3` |
 
-The random contracts have none of the operators in the last row, so the search says nothing about how the reader reads them.
+The random contracts have nothing of the last four rows, so the search says nothing about how the reader reads them.
 
-The rows about products, negative constants and a quotient of a number and itself can give the same reason as a misread source. They count only for an entry point with such an operation, and for these only the calls say something (439 of them).
+The rows about products, negative constants, a quotient of a number and itself and the key `()` can give the same reason as a misread source. They count only for an entry point with such an operation, and for these only the calls say something (439 of them).
 **Would it have found the known mistakes?** We gave it the reader as it was before the second review. The first version of the generator did not find the mistake about tuples in 400 contracts, because
 it almost never changed a variable next to its use. The next version does this often. It showed two misread entry points in 300 contracts when only the repair for tuples was undone, and with the whole
 old reader calls differed in 20 of 500 contracts, most of them for the hash of a key. For the two mistakes about impls we then had to teach it the shape. After that it found the impl for another type in

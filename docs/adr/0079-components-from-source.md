@@ -2,10 +2,10 @@
 
 Accepted for experimental use.
 
-**This is experimental.** The reader of the source is trusted text. Three reviews before the release found thirteen sources that it accepted with the class of
-another contract, and we found two more while we repaired the last two. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
+**This is experimental.** The reader of the source is trusted text. Four reviews before the release found thirteen sources that it accepted with the class of
+another contract, and we found two more while we repaired the last two. The fourth review found a way round the tool that makes the cross-check. They are repaired, and each is a test now. That the reader agrees with Cairo is tested and not proved, so there can be more. **A positive answer is no defence against
 someone who writes the source to deceive you**, because the same person can also choose the class. The cross-check with the official compiler (below) is
-meant for that case.
+meant for mistakes of the reader. It is no defence against such a person either.
 
 ## Context
 
@@ -92,7 +92,12 @@ compiles exactly the given files and asks for it.
   no compiler. It is another trusted program in the place of a small text, and we use it as a second opinion.
 - `cross_check` in the answer says whether it ran. Without it the answer says that the meaning rests on our reader alone.
 - `hc-check` runs no compiler. It cannot check that the second class comes from the official compiler, from these files, or with the right edition and settings. Whoever calls it says so, and
-  the tool does it. The build has no `cfg` of its own, as in a normal build. A package that is built with other settings needs a build of its own.
+  the tool does it. The build has the `cfg` that Scarb 2.22.0 sets for a contract, `target: "starknet-contract"`, and no features. It has one edition for all packages, and the corelib has to be
+  the pinned one. `cross_check.build` says all this. A package that is built in another way needs a build of its own.
+- Each file stands at the place of its module, and two modules never share a file. In the first version a later file could take the place of the contract: a package with the name that `crate` got, and a module `lib`. The fourth review
+  found this. Such paths are an error now, and the digests of the files are compared after the build.
+- The contract is found by its path, so a file can have several.
+- Without `--require-cross-check` a source that the compiler does not take gives an answer without a cross-check, and the exit code can be 0. For a source from somebody else, use that option.
 - It needs all files of every package. The 25 files of OpenZeppelin are not enough to compile them, so there it does not run.
 - It does not help if the compiler itself has a mistake, or if the class of the compiler and the misreading do the same.
 

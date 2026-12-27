@@ -37,6 +37,9 @@ LIMITS = {
     "a felt without a range": ("a number from a constant that is not reduced", "fn {n}(self: @T, x: u128) -> u128",
                                "((-1_felt252) * (-1_felt252) + 0).try_into().unwrap_or(x)"),
     # The random contracts have no bitwise operators on integers.
+    # They have no loops, and no `?` in a helper with `self`.
+    "a jump out of an expression": ("`?` in a function with `self`", "fn {n}(self: @T, x: u128) -> u128", "self.half(x).unwrap_or(7)"),
+    "a gas withdrawal that is not the one of the wrapper": ("a loop", "fn {n}(self: @T, x: u128) -> u128", "let mut i = x; while i > 10 { i -= 1; } i"),
     "Builtin.bitwise": ("a bitwise operator on integers", "fn {n}(self: @T, x: u128) -> u128", "(x & 3) | (x ^ 5)"),
 }
 # For these the comparison has another term than the source, or follows a path that cannot happen. A wrong reading would give the same
@@ -47,13 +50,19 @@ HARD = [
     ("a `u256` from a negative constant", "fn {n}(self: @T, x: u256) -> u256", "let a: u256 = (-1_felt252).into(); a"),
     ("a number from a negative constant", "fn {n}(self: @T, x: u128) -> u128", "(-1_felt252).try_into().unwrap_or(x)"),
     ("a quotient of a number and itself", "fn {n}(self: @T, x: u128) -> u128", "let a = x / x; a * a"),
+    # The random contracts have no such map.
+    ("a map with the key `()`", "fn {n}(self: @T, x: u128) -> u128", "x / 2 + self.unit.read(())"),
 ]
 SHOWN = """#[starknet::interface]
 trait IK<T> {{ {0} }}
 #[starknet::contract]
 mod k {{
+    use starknet::storage::{{Map, StorageMapReadAccess}};
     #[storage]
-    struct Storage {{}}
+    struct Storage {{ unit: Map<(), u128> }}
+    fn odd(x: u128) -> Option<u128> {{ if x == 1 {{ None }} else {{ Some(x) }} }}
+    #[generate_trait]
+    impl H of HT {{ fn half(self: @ContractState, x: u128) -> Option<u128> {{ let y = odd(x)?; Some(y / 2) }} }}
     #[abi(embed_v0)]
     impl K of super::IK<ContractState> {{ {1} }}
 }}
