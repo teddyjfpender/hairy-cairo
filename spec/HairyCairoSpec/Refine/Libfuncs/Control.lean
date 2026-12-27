@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.Exec
+import HairyCairoSpec.Refine.Equations
 import HairyCairoSpec.Sierra.Libfuncs.Felt252
 import HairyCairoSpec.Sierra.Libfuncs.Mem
 
@@ -40,105 +40,38 @@ def felt252IsZeroImpl (target : Int) (ins : List RefExpr) : Option Compiled :=
 theorem jumpImpl_sound {target : Int} {ins : List RefExpr} {c : Compiled}
     (h : jumpImpl target ins = some c) : c.Implements nothing ins := by
   unfold jumpImpl at h
-  split at h
-  · rename_i hins; cases h; subst hins
-    intro mem s u n vals hs hrun hout
-    have hin : InRange s.pc (Compiled.size ⟨[⟨.jump (.imm target) true, false⟩],
-        [⟨.jump 0 target, 0, 1, []⟩], 0, none⟩) s.pc := by
-      simp [InRange, Compiled.size, codeSize, Instr.size, Instr.repr, ResOperand.desc,
-        DerefOrImm.toRes]
-    have hl := (loaded_cons.mp hs.loaded).1
-    obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout
-      (by simp [Instr.valid, Instr.rawOffsets, ResOperand.desc, DerefOrImm.toRes, offsetOk]) hl
-    obtain ⟨v, hv, hpc, hap, hfp⟩ := hsem
-    simp only [DerefOrImm.eval, Option.some.injEq] at hv; subst hv
-    have hex := hs.exitsOutside _ (List.mem_singleton_self _)
-    have htpc : t.pc = Exit.pc s.pc
-        (Compiled.size ⟨[⟨.jump (.imm target) true, false⟩], [⟨.jump 0 target, 0, 1, []⟩], 0, none⟩)
-        (.jump 0 target) := by
-      rw [hpc]; simp [jumpTarget, Exit.pc]
-    obtain ⟨rfl, rfl⟩ := hrest.stop (htpc ▸ hex)
-    cases hs.typed
-    refine ⟨0, [], _, rfl, htpc, by simp [hap, incApBy], hfp, rfl, rfl, rfl, rfl, rfl⟩
-  · cases h
+  split at h <;> cases h
+  rename_i none; subst none
+  refine Follow.implements (sem := fun _ => _) rfl fun mem s vs e => .leave ?_
+  cases e.inputs
+  exact Compiled.leaves 0 (outs := []) rfl rfl ⟨[], rfl, rfl, rfl, rfl⟩
 
 theorem branchAlignImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
     (h : branchAlignImpl k ins = some c) : c.Implements nothing ins := by
   unfold branchAlignImpl at h
   split at h
-  · rename_i hins; subst hins
-    split at h
-    · cases h
-      apply implements_of_noCode
-      intro mem s vals _ hpre; cases hpre
-      exact ⟨[], rfl, rfl, rfl, rfl⟩
-    · rename_i hk0
-      split at h
-      · rename_i hk
-        cases h
-        intro mem s u n vals hs hrun hout
-        have hsz : Instr.size ⟨.addAp (.imm k), false⟩ = 2 := rfl
-        have hin : InRange s.pc (Compiled.size ⟨[⟨.addAp (.imm k), false⟩],
-            [⟨.fallthrough, k, 1, []⟩], 0, none⟩) s.pc := by
-          simp [InRange, Compiled.size, codeSize, hsz]
-        have hl := (loaded_cons.mp hs.loaded).1
-        have hv : Instr.valid ⟨.addAp (.imm k), false⟩ = true := by
-          simp [Instr.valid, Instr.rawOffsets, ResOperand.desc, offsetOk]
-        obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hv hl
-        obtain ⟨v, hv, hpc, hap, hfp⟩ := hsem
-        simp only [ResOperand.eval, Option.some.injEq] at hv; subst hv
-        rw [apAdd_small (by have := hs.apBound; omega) (by omega) (by omega)] at hap
-        have hex : ¬ InRange s.pc 2 t.pc := by simp [InRange, hpc, hsz]
-        obtain ⟨rfl, rfl⟩ := hrest.stop (by simpa [Compiled.size, codeSize, hsz] using hex)
-        cases hs.typed
-        refine ⟨0, [], _, rfl, ?_, by simp [hap], hfp, rfl, rfl, rfl, rfl, rfl⟩
-        simp [Exit.pc, Compiled.size, codeSize, hpc, hsz]
-      · cases h
-  · cases h
+  case isFalse => cases h
+  rename_i none; subst none
+  repeat' split at h
+  all_goals cases h
+  · apply implements_of_noCode
+    intro mem s vals _ hpre; cases hpre
+    exact ⟨[], rfl, rfl, rfl, rfl⟩
+  · refine Follow.implements (sem := fun _ => _) rfl fun mem s vs e => .reserve (by omega) (.fall ?_)
+    cases e.inputs
+    exact Compiled.leaves 0 (outs := []) (by rw [Nat.zero_add]; rfl) rfl ⟨[], rfl, rfl, rfl, rfl⟩
 
 theorem felt252IsZeroImpl_sound {target : Int} {ins : List RefExpr} {c : Compiled}
     (h : felt252IsZeroImpl target ins = some c) : c.Implements felt252IsZero ins := by
-  unfold felt252IsZeroImpl at h
-  split at h
-  · rename_i r
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨cell, hcell, h⟩ := h
-    split at h
-    · rename_i hvalid
-      cases h
-      intro mem s u n vals hs hrun hout
-      have hsz : Instr.size ⟨.jnz (.imm target) cell, false⟩ = 2 := rfl
-      have hin : InRange s.pc (Compiled.size ⟨[⟨.jnz (.imm target) cell, false⟩],
-          [⟨.fallthrough, 0, 1, []⟩, ⟨.jump 0 target, 0, 1, [[.deref cell]]⟩], 0, none⟩) s.pc := by
-        simp [InRange, Compiled.size, codeSize, hsz]
-      have hl := (loaded_cons.mp hs.loaded).1
-      obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hvalid hl
-      obtain ⟨x, hx, hz, hnz, hap, hfp⟩ := hsem
-      have hap' : t.ap = s.ap := by simpa [incApBy] using hap
-      obtain ⟨v, vs', hv, hvs', rfl⟩ := evalRefs_cons.mp hs.inputs
-      cases hvs'
-      rw [RefExpr.eval_asDeref hcell, hx] at hv
-      simp only [Option.map_some, Option.some.injEq] at hv
-      subst hv
-      by_cases hx0 : x = 0
-      · have hpc := hz hx0
-        have hex : ¬ InRange s.pc 2 t.pc := by simp [InRange, hpc, hsz]
-        obtain ⟨rfl, rfl⟩ := hrest.stop (by simpa [Compiled.size, codeSize, hsz] using hex)
-        refine ⟨0, [], _, rfl, ?_, by simp [hap'], hfp, rfl, rfl, x, rfl, Or.inl ⟨rfl, hx0, rfl⟩⟩
-        simp [Exit.pc, Compiled.size, codeSize, hpc, hsz]
-      · obtain ⟨v, hv, hpc⟩ := hnz hx0
-        simp only [DerefOrImm.eval, Option.some.injEq] at hv; subst hv
-        have hex := hs.exitsOutside ⟨.jump 0 target, 0, 1, [[.deref cell]]⟩ (by simp)
-        have htpc : t.pc = Exit.pc s.pc (Compiled.size ⟨[⟨.jnz (.imm target) cell, false⟩],
-            [⟨.fallthrough, 0, 1, []⟩, ⟨.jump 0 target, 0, 1, [[.deref cell]]⟩], 0, none⟩)
-            (.jump 0 target) := by
-          rw [hpc]; simp [Exit.pc]
-        obtain ⟨rfl, rfl⟩ := hrest.stop (htpc ▸ hex)
-        refine ⟨1, [[x]], _, rfl, htpc, by simp [hap'], hfp, rfl, ?_, x, rfl,
-          Or.inr ⟨rfl, hx0, rfl⟩⟩
-        rw [evalRefs_congr hap' hfp]
-        exact evalRefs_single_deref.mpr ⟨x, hx, rfl⟩
-    · cases h
-  · cases h
+  unfold_impl felt252IsZeroImpl at h with ⟨a, ha, valid, rfl⟩
+  refine Follow.implements (sem := fun _ => _) (by simpa using valid) fun mem s vs e => ?_
+  obtain ⟨x, _, hx, done, rfl⟩ := inputCell ha e.inputs
+  cases done
+  refine .firstLeave (fun zero => .fall ?_) (fun y read nz => ?_)
+  · cases hx.symm.trans zero
+    exact Compiled.leaves 0 (outs := []) rfl rfl ⟨_, rfl, _, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩
+  · cases hx.symm.trans read
+    exact Compiled.leaves_unmoved 1 (outs := [[.deref a]]) rfl rfl
+      ⟨_, evalRefs_single_deref.mpr ⟨x, hx, rfl⟩, x, rfl, Or.inr ⟨rfl, nz, rfl⟩⟩
 
 end HairyCairoSpec.Refine

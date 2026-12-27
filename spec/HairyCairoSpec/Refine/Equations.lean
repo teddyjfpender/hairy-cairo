@@ -15,6 +15,13 @@ open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 /-- A temporary, numbered from zero at the original ap. -/
 abbrev tmp (i : Nat) : CellRef := ⟨.ap, i⟩
 
+/-- Read any reserved temporary from the same total memory as the run.
+Its value is arbitrary until constrained by later assertions. -/
+theorem read_tmp {mem : Memory} (s : Registers) (i : Nat) (total : ∀ a, (mem a).isSome) :
+    ∃ x, (tmp i).read mem s = some x := by
+  rw [read_ap mem s i (by omega)]
+  exact Option.isSome_iff_exists.mp (total _)
+
 /-- A single dereferenced input. -/
 theorem inputCell {mem : Memory} {s : Registers} {r : RefExpr} {c : CellRef}
     {rs : List RefExpr} {vs : List Value} (hr : r.asDeref = some c)
@@ -106,5 +113,25 @@ theorem rcNext_eval (hp : p.read mem s = some P) :
     (rcNext p k).eval mem s = some [P + Felt.ofInt k + 1] := by
   simp [rcNext, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hp,
     Felt.add_assoc', Felt.ofInt_succ]
+
+/-- An input list that starts with a range-check pointer and two cells. -/
+theorem inputs_rc {rrc ra rb : RefExpr} {rc a b : CellRef} {vs : List Value}
+    (hrc : rrc.asBuffer = some (rc, k)) (ha : ra.asDeref = some a) (hb : rb.asDeref = some b)
+    (h : evalRefs mem s [rrc, ra, rb] = some vs) :
+    ∃ p x y, rc.read mem s = some p ∧ a.read mem s = some x ∧ b.read mem s = some y ∧
+      vs = [[p + Felt.ofInt k], [x], [y]] := by
+  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hrc h
+  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
+  obtain ⟨y, vs, hy, h₃, rfl⟩ := inputCell hb h₂
+  cases h₃
+  exact ⟨p, x, y, hp, hx, hy, rfl⟩
+
+theorem cell_eval (h : x.read mem s = some X) : RefExpr.eval mem s [.deref x] = some [X] := by
+  simp [RefExpr.eval, CellExpr.eval, h]
+
+/-- The advanced range-check pointer and one result. -/
+theorem outs_rc {r : RefExpr} {v : Value} (hp : p.read mem s = some P) (hr : r.eval mem s = some v) :
+    evalRefs mem s [rcNext p k, r] = some [[P + Felt.ofInt k + 1], v] :=
+  evalRefs_cons.mpr ⟨_, _, rcNext_eval hp, evalRefs_cons.mpr ⟨_, _, hr, rfl, rfl⟩, rfl⟩
 
 end HairyCairoSpec.Refine

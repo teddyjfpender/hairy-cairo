@@ -232,7 +232,7 @@ def same (a : Cell) : Rule (fun _ => uintEq) :=
     refine ⟨eq_exact, [], ?_, .nil⟩
     simp [equal]; split <;> rfl
 
-private def wraps (bits : Nat) (sem : LibfuncSem) (f : Nat → Nat → Result)
+private def wraps (bits : Nat) (sem : LibfuncSem) (f : Nat → Nat → Math.Unsigned.Result)
     (fits : 2 ^ bits ≤ PRIME)
     (exactResult : ∀ p x y : Felt, x.val < 2 ^ bits → y.val < 2 ^ bits →
       Exact sem [[p], [x], [y]] (wrap p (f x.val y.val)))

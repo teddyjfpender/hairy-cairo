@@ -142,12 +142,10 @@ def unsafePanicInstr : Instr :=
 def unsafePanicImpl (ins : List RefExpr) : Option Compiled :=
   if ins = [] then some ⟨[unsafePanicInstr], [], 0, none⟩ else none
 
-/-- No VM step can execute unsafe_panic, whatever values the hints chose. -/
-theorem panic_absurd {mem : Memory} {s t : Registers} {n : Nat} {inside : Nat → Prop}
-    (hin : inside s.pc) (loaded : Loaded mem s.pc unsafePanicInstr.words)
-    (run : RunIn mem inside n s t) (exit : ¬ inside t.pc) : False := by
-  obtain ⟨_, _, _, ⟨⟨x, hx, eq⟩, _⟩, _⟩ :=
-    run.stepAt (ins := unsafePanicInstr) hin exit (by decide) loaded
+/-- The equation of `unsafe_panic` has no solution. -/
+theorem panic_false {mem : Memory} {s : Registers} {inc : Bool}
+    (h : Check.Holds mem s ⟨⟨.fp, -1⟩, .binOp .add ⟨.fp, -1⟩ (.imm 1), inc⟩) : False := by
+  obtain ⟨x, hx, eq⟩ := h
   simp only [ResOperand.eval, hx, DerefOrImm.eval, Option.bind_some, Option.map_some,
     Option.some.injEq, Operation.apply] at eq
   have hval := congrArg Fin.val eq
@@ -157,16 +155,21 @@ theorem panic_absurd {mem : Memory} {s t : Registers} {n : Nat} {inside : Nat �
   rw [PRIME_eq] at hval hlt
   omega
 
+/-- No VM step can execute unsafe_panic, whatever values the hints chose. -/
+theorem panic_absurd {mem : Memory} {s t : Registers} {n : Nat} {inside : Nat → Prop}
+    (hin : inside s.pc) (loaded : Loaded mem s.pc unsafePanicInstr.words)
+    (run : RunIn mem inside n s t) (exit : ¬ inside t.pc) : False := by
+  obtain ⟨_, _, _, ⟨holds, _⟩, _⟩ :=
+    run.stepAt (ins := unsafePanicInstr) hin exit (by decide) loaded
+  exact panic_false (inc := false) holds
+
 theorem unsafePanicImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : unsafePanicImpl ins = some c) : c.Implements unsafePanic ins := by
   unfold unsafePanicImpl at h
   split at h
   case isFalse => cases h
   cases h
-  intro mem s t n vs hs run exit
-  have e : codeSize [unsafePanicInstr] = 2 := rfl
-  simp only [Compiled.size, e] at run exit
-  obtain ⟨load, -⟩ := loaded_cons.mp hs.loaded
-  exact False.elim (panic_absurd ⟨by omega, by omega⟩ load run exit)
+  exact Follow.implements (sem := fun _ => unsafePanic) (by decide) fun _ _ _ _ =>
+    .assert fun h => (panic_false h).elim
 
 end HairyCairoSpec.Refine

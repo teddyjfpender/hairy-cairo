@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.Block
+import HairyCairoSpec.Refine.Equations
 import HairyCairoSpec.Sierra.Libfuncs.Array
 
 /-! # `array_new`
@@ -31,35 +31,13 @@ def arrayNewImpl (ins : List RefExpr) : Option Compiled :=
 theorem arrayNewImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : arrayNewImpl ins = some c) : c.Implements arrayNew ins := by
   unfold arrayNewImpl at h
-  split at h
-  · rename_i hins; subst hins; cases h
-    intro mem s u n vals hs hrun hout
-    have hsz : Instr.size arrayNewInstr = 2 := rfl
-    have hin : InRange s.pc (Compiled.size ⟨[arrayNewInstr],
-        [⟨.fallthrough, 1, 1, [[.deref ⟨.ap, -1⟩, .deref ⟨.ap, -1⟩]]⟩], 0, none⟩) s.pc := by
-      simp [InRange, Compiled.size, codeSize, hsz]
-    have hl := (loaded_cons.mp hs.loaded).1
-    have hv : Instr.valid arrayNewInstr = true := by
-      simp [arrayNewInstr, Instr.valid, Instr.rawOffsets, ResOperand.desc, offsetOk]
-    obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hv hl
-    obtain ⟨v, hv, hpc, hap, hfp⟩ := hsem
-    simp only [ResOperand.eval, Option.some.injEq] at hv; subst hv
-    rw [apAdd_small (by have := hs.apBound; omega) (by omega) (by omega)] at hap
-    have hex : ¬ InRange s.pc 2 t.pc := by simp [InRange, hpc, hsz]
-    obtain ⟨rfl, rfl⟩ := hrest.stop (by simpa [Compiled.size, codeSize, hsz] using hex)
-    have hvals : vals = [] := by have := hs.inputs; cases this; rfl
-    subst hvals
-    -- The reserved cell holds some value (memory is total).
-    obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp (hs.total s.ap)
-    have hread : CellRef.read mem u ⟨.ap, -1⟩ = some x := by
-      simp only [CellRef.read, CellRef.addr, Registers.base]
-      rw [addr_eq (by omega)]
-      have e : ((u.ap : Int) + -1).toNat = s.ap := by simp at hap; omega
-      rw [e]; simpa using hx
-    refine ⟨0, [[x, x]], _, rfl, ?_, by simp [hap], hfp, rfl, ?_, ⟨rfl, rfl, x, rfl⟩⟩
-    · simp [Exit.pc, Compiled.size, codeSize, hpc, hsz]
-    · simp [evalRefs, RefExpr.eval, CellExpr.eval, hread]
-  · cases h
+  split at h <;> cases h
+  rename_i none; subst none
+  refine Follow.implements (sem := fun _ => _) rfl fun mem s vs e => .reserve (by decide) (.fall ?_)
+  cases e.inputs
+  obtain ⟨x, hx⟩ := read_tmp s 0 e.total
+  exact Compiled.leaves 0 (outs := [[.deref (tmp 0), .deref (tmp 0)]]) rfl rfl
+    ⟨[[x, x]], by simp [evalRefs, RefExpr.eval, CellExpr.eval, hx], rfl, rfl, x, rfl⟩
 
 end HairyCairoSpec.Refine
 

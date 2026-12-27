@@ -88,108 +88,46 @@ def storageBaseImpl (ins : List RefExpr) : Option Compiled :=
       3, some (rc, k)⟩
   | _ => none
 
-set_option maxHeartbeats 600000 in
 theorem storageBaseImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : storageBaseImpl ins = some c) : c.Implements storageBase ins := by
   unfold storageBaseImpl at h
   split at h
   case h_2 => cases h
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, _, valid, built⟩ := h
-  unfold guard at valid
-  split at valid
-  case isFalse => cases valid
+  obtain ⟨⟨rc, k⟩, hr, a, ha, _, checked, built⟩ := h
+  unfold guard at checked
+  split at checked
+  case isFalse => cases checked
   rename_i ok
   cases built
-  intro mem s t n vs hs run exit
-  obtain ⟨p, vs, hp, hv, rfl⟩ := inputBuffer hr hs.inputs
+  simp only [Bool.and_eq_true, beq_iff_eq] at ok
+  obtain ⟨⟨⟨⟨⟨⟨valid, sizeH⟩, sizeL⟩, apH⟩, apL⟩, lenH⟩, lenL⟩ := ok
+  have over : codeSize ((high rc k a).emit 1 ++ [skip]) = 12 := by rw [size_append, sizeH]; rfl
+  have rest : codeSize ((low rc k a).emit 1 ++ [guardSplit, unsafePanicInstr]) = 15 := by
+    rw [size_append, sizeL]; rfl
+  refine Follow.implements (sem := fun _ => storageBase) valid fun mem s vs e => ?_
+  obtain ⟨p, vs, hp, hv, rfl⟩ := inputBuffer hr e.inputs
   obtain ⟨x, vs, hx, endVs, rfl⟩ := inputCell ha hv
   cases endVs
-  have load := hs.loaded
-  have real := hs.pcBound
-  simp only [Bool.and_eq_true, beq_iff_eq] at ok
-  obtain ⟨⟨⟨⟨⟨⟨ok, sizeH⟩, sizeL⟩, apH⟩, apL⟩, lenH⟩, lenL⟩ := ok
-  simp only [Storage.code, List.all_cons, List.all_append, Bool.and_eq_true] at ok
-  obtain ⟨vt, vh, vs, vl, vg, _⟩ := ok
-  simp only [Storage.code, loaded_cons, loaded_appendCode] at load
-  obtain ⟨lt, lh, ls, ll, lg, lp, _⟩ := load
-  have st : test.size = 2 := rfl
-  have sj : skip.size = 2 := rfl
-  have sg : guardSplit.size = 2 := rfl
-  have size : codeSize (Storage.code rc k a) = 29 := by
-    simp only [Storage.code, codeSize_cons, size_append, st, sj, sg, sizeH, sizeL]
-    rfl
-  rw [st] at lh ls ll lg lp
-  rw [sizeH] at ls ll lg lp
-  rw [sj] at ll lg lp
-  rw [sizeL] at lg lp
-  rw [sg] at lp
-  simp only [Compiled.size, size, InRange] at run exit
-  obtain ⟨u, _, rfl, ⟨flag, vf, hz, hn, ua, uf⟩, rest⟩ := run.stepAt (ins := test)
-    ⟨by omega, by omega⟩ exit vt lt
-  have ap : u.ap = s.ap + 1 := ua
-  by_cases z : flag = 0
-  · have pc := hz z
-    rw [st] at pc
-    rw [← pc] at lh ls
-    obtain ⟨h, _, rfl, after⟩ := RunIn.asserts ((high rc k a).isAssert 1) vh lh
-      (fun _ _ => ⟨by omega, by omega⟩) rest exit
-    have highEnd := u.afterAsserts_pc ((high rc k a).emit 1)
-    rw [sizeH] at highEnd
-    obtain ⟨v, _, rfl, ⟨off, ho, pos, va, vf'⟩, tail⟩ := after.stepAt (ins := skip)
-      ⟨by omega, by omega⟩ exit vs (by rw [highEnd]; exact ls)
-    cases ho
-    simp only [jumpTarget, ite_true] at pos
-    rw [relJump_small (by omega) (by decide) (by decide)] at pos
-    have pc' : v.pc = s.pc + 29 := by omega
-    obtain ⟨rfl, rfl⟩ := tail.stop (fun h => by have := h.2; omega)
-    have a' : t.ap = s.ap + 7 := by
-      rw [va, Registers.afterAsserts_ap, ap, apH]
-      rfl
-    have f' := vf'.trans ((u.afterAsserts_fp ((high rc k a).emit 1)).trans uf)
-    have checks := Checks.of_run ap uf h
+  refine .test _ (dest := (low rc k a).emit 1 ++ [guardSplit, unsafePanicInstr])
+    (List.append_cons _ _ _) (by rw [over]; rfl) (by rw [over]; decide) ?_ ?_ <;>
+    rw [CellRef.back_zero]
+  · refine fun z => Follow.at_ (d := 1) (.block (high rc k a) fun checks =>
+      .jump _ (List.append_nil _).symm rfl (by rw [rest]; rfl) (by rw [rest, sizeH]; decide) (.fall ?_))
+      rfl rfl rfl
     have val := read_diff checks.1 hx rfl
-    have small := splitOne_bound hs.entry hp val checks.2
-    rw [Storage.reduce small] at val
-    obtain ⟨_, refs, rel⟩ := Storage.result (k := k) (x := x) hp val
-    refine ⟨0, _, _, rfl, ?_, a', f', ?_, (evalRefs_shift a' f' _).trans refs, rel⟩
-    · simp only [Exit.pc, Compiled.size, size, pc']
-    · simp only [StepCount.eval, vf, z, ↓reduceIte, lenH]
-  · obtain ⟨_, ho, pc⟩ := hn z
-    cases ho
-    rw [relJump_small (by omega) (by decide) (by decide)] at pc
-    have pc' : u.pc = s.pc + 2 + 10 + 2 := by omega
-    rw [← pc'] at ll lg lp
-    obtain ⟨h, _, rfl, after⟩ := RunIn.asserts ((low rc k a).isAssert 1) vl ll
-      (fun _ _ => ⟨by omega, by omega⟩) rest exit
-    have lowEnd := u.afterAsserts_pc ((low rc k a).emit 1)
-    rw [sizeL] at lowEnd
-    have a' : (u.afterAsserts ((low rc k a).emit 1)).ap = s.ap + 7 := by
-      rw [Registers.afterAsserts_ap, ap, apL]
-    have f' := (u.afterAsserts_fp ((low rc k a).emit 1)).trans uf
-    obtain ⟨v, _, rfl, ⟨w, hw, zero, nz, va, vf'⟩, tail⟩ := after.stepAt (ins := guardSplit)
-      ⟨by omega, by omega⟩ exit vg (by rw [lowEnd]; exact lg)
-    rw [CellRef.read_shift a' f'] at hw
-    have nonzero : w ≠ 0 := by
-      intro eq
-      have pos := zero eq
-      rw [sg] at pos
-      exact panic_absurd ⟨by omega, by omega⟩ (by rw [pos, lowEnd]; exact lp) tail exit
-    obtain ⟨_, ho, pos⟩ := nz nonzero
-    cases ho
-    rw [relJump_small (by omega) (by decide) (by decide)] at pos
-    have pc'' : v.pc = s.pc + 29 := by omega
-    obtain ⟨rfl, rfl⟩ := tail.stop (fun h => by have := h.2; omega)
-    have ap' : t.ap = s.ap + 7 := by rw [va, a']; rfl
-    have fp' := vf'.trans f'
-    have checks := Checks.of_run ap uf h
+    rw [Storage.reduce (splitOne_bound e hp val checks.2)] at val
+    rw [apH, lenH]
+    exact Compiled.leaves 0 rfl (by simp only [StepCount.eval, z, ↓reduceIte]) (Storage.result hp val)
+  · refine fun f hf nz => Follow.at_ (d := 1) (.block (low rc k a) fun checks =>
+      .fork [unsafePanicInstr] rfl rfl
+      (by rw [over, sizeL]; decide) (fun _ => .assert fun dead => (panic_false dead).elim)
+      fun w hw split => .fall ?_) rfl rfl rfl
     have val : (tmp 6).read mem s = some x := by
       simpa [Check.Holds, ResOperand.eval, hx] using checks.1
-    have small := splitTwo_bound hs.entry hp val checks.2 (by rw [hw]; simpa using nonzero)
-    rw [Storage.unchanged small] at val
-    obtain ⟨_, refs, rel⟩ := Storage.result (k := k) (x := x) hp val
-    refine ⟨0, _, _, rfl, ?_, ap', fp', ?_, (evalRefs_shift ap' fp' _).trans refs, rel⟩
-    · simp only [Exit.pc, Compiled.size, size, pc'']
-    · simp only [StepCount.eval, vf, Option.some.injEq, z, ↓reduceIte, lenL]
+    rw [Storage.unchanged (splitTwo_bound e hp val checks.2 (by rw [hw]; simpa using split))] at val
+    rw [lenL]
+    exact Compiled.leaves 0 rfl (by simp only [StepCount.eval, hf, Option.some.injEq, nz, ↓reduceIte])
+      (Storage.result hp val)
 
 end HairyCairoSpec.Refine

@@ -47,13 +47,6 @@ theorem sqrt_constraints {x r : Felt} (hr : r.val < 2 ^ 128)
   rw [Nat.succ_mul_succ_eq]
   omega
 
-/-- Read any reserved temporary from the same total memory as the run.
-Its value is arbitrary until constrained by later assertions. -/
-theorem read_tmp {mem : Memory} (s : Registers) (i : Nat) (total : ∀ a, (mem a).isSome) :
-    ∃ x, (tmp i).read mem s = some x := by
-  rw [read_ap mem s i (by omega)]
-  exact Option.isSome_iff_exists.mp (total _)
-
 /-- Advance a buffer by n cells. -/
 def advance (p : CellRef) (k n : Nat) : RefExpr :=
   [.binOp .add p (.imm ((k + n : Nat) : Int))]

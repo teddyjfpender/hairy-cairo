@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.Paths
+import HairyCairoSpec.Refine.Follow
 
 /-! # A fixed allocation followed by assertions -/
 
@@ -26,33 +26,12 @@ theorem reserved_sound {d : Nat} {body : Checks} {outs ins : List RefExpr} {sem 
       body.Holds mem s → Result mem s (sem mem) 0 vs outs) :
     c.ImplementsH sem ins := by
   simp only [reserved] at h
-  split at h
-  case isFalse => cases h
+  split at h <;> cases h
   rename_i valid
-  simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at valid
-  obtain ⟨⟨v, vb⟩, small⟩ := valid
-  cases h
-  intro mem s t n vs hs run exit
-  obtain ⟨li, lb⟩ := loaded_cons.mp hs.loaded
-  have sz : (reserveInstr d).size = 2 := rfl
-  simp only [Compiled.size, codeSize_cons, sz] at run exit
-  obtain ⟨u, m, rfl, ⟨a, ha, pc, ap, fp⟩, next⟩ := run.stepAt (ins := reserveInstr d)
-    ⟨by omega, by omega⟩ exit v li
-  cases ha
-  rw [apAdd_small (by have := hs.apBound; omega) (by omega) (by omega)] at ap
-  have stepAp : u.ap = s.ap + d := by omega
-  rw [sz] at pc
-  obtain ⟨holds, k, rfl, rest⟩ := RunIn.asserts (code := body.emit d) (body.isAssert d) vb
-    (by rw [pc, ← sz]; exact lb) (fun _ _ => ⟨by omega, by omega⟩) next exit
-  have final := u.afterAsserts_pc (body.emit d)
-  obtain ⟨rfl, rfl⟩ := rest.stop (by unfold InRange; omega)
-  obtain ⟨ws, hws, rel⟩ := proof mem s vs hs.entry (Checks.of_run stepAp fp holds)
-  have ap' : (u.afterAsserts (body.emit d)).ap = s.ap + (d + apIncs (body.emit d)) := by
-    rw [Registers.afterAsserts_ap, stepAp, Nat.add_assoc]
-  have fp' := (u.afterAsserts_fp (body.emit d)).trans fp
-  refine ⟨0, ws, _, rfl, ?_, ap', fp', ?_, (evalRefs_shift ap' fp' outs).trans hws, rel⟩
-  · simp only [Exit.pc, Compiled.size, codeSize_cons, sz]
-    omega
-  · simp only [List.length_cons, StepCount.eval_fixed]
+  obtain ⟨valid, small⟩ := Bool.and_eq_true_iff.mp valid
+  have small := of_decide_eq_true small
+  refine Follow.implements valid fun mem s vs e => .reserve (by omega)
+    (.at_ (d := d) (.last body fun holds => ?_) rfl (Nat.zero_add d).symm rfl)
+  exact Compiled.leaves 0 rfl (Nat.add_comm _ _) (proof mem s vs e holds)
 
 end HairyCairoSpec.Refine

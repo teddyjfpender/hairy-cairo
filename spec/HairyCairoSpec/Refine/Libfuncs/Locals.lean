@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Env
+import HairyCairoSpec.Refine.Follow
 import HairyCairoSpec.Sierra.Libfuncs.Locals
 import HairyCairoSpec.Sierra.Libfuncs.Gas
 
@@ -314,29 +315,13 @@ def finalizeLocalsImpl (k : Nat) (ins : List RefExpr) : Option Compiled :=
 theorem finalizeLocalsImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
     (h : finalizeLocalsImpl k ins = some c) : c.Implements nothing ins := by
   unfold finalizeLocalsImpl at h
-  split at h
-  · rename_i hk
-    obtain ⟨hins, hk⟩ := hk
-    subst hins
-    cases h
-    intro mem s u n vals hs hrun hout
-    have hsz : Instr.size ⟨.addAp (.imm k), false⟩ = 2 := rfl
-    have hin : InRange s.pc (Compiled.size ⟨[⟨.addAp (.imm k), false⟩],
-        [⟨.fallthrough, k, 1, []⟩], 0, none⟩) s.pc := by
-      simp [InRange, Compiled.size, codeSize, hsz]
-    have hl := (loaded_cons.mp hs.loaded).1
-    have hv : Instr.valid ⟨.addAp (.imm k), false⟩ = true := by
-      simp [Instr.valid, Instr.rawOffsets, ResOperand.desc, offsetOk]
-    obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hv hl
-    obtain ⟨v, hv, hpc, hap, hfp⟩ := hsem
-    simp only [ResOperand.eval, Option.some.injEq] at hv; subst hv
-    rw [apAdd_small (by have := hs.apBound; omega) (by omega) (by omega)] at hap
-    have hex : ¬ InRange s.pc 2 t.pc := by simp [InRange, hpc, hsz]
-    obtain ⟨rfl, rfl⟩ := hrest.stop (by simpa [Compiled.size, codeSize, hsz] using hex)
-    cases hs.typed
-    refine ⟨0, [], _, rfl, ?_, by simp [hap], hfp, rfl, rfl, rfl, rfl, rfl⟩
-    simp [Exit.pc, Compiled.size, codeSize, hpc, hsz]
-  · cases h
+  split at h <;> cases h
+  rename_i small
+  obtain ⟨rfl, small⟩ := small
+  refine Follow.implements (sem := fun _ => nothing) rfl fun mem s vs e =>
+    .reserve (by omega) (.fall ?_)
+  cases e.inputs
+  exact Compiled.leaves 0 (outs := []) (by rw [Nat.zero_add]; rfl) rfl ⟨[], rfl, rfl, rfl, rfl⟩
 
 /-! ## `redeposit_gas` -/
 

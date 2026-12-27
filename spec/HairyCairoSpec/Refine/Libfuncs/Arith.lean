@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.Block
+import HairyCairoSpec.Refine.Equations
 import HairyCairoSpec.Refine.Quotient
 import HairyCairoSpec.Refine.Libfuncs.Felt252
 import HairyCairoSpec.Refine.Libfuncs.Uint
@@ -57,58 +57,16 @@ def felt252DivImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem felt252DivImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : felt252DivImpl ins = some c) : c.Implements felt252Div ins := by
-  unfold felt252DivImpl at h
-  split at h
-  case h_2 => cases h
-  rename_i ra rb
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨a, ha, b, hb, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i hvalid
-  cases h
-  intro mem s u n vals hs hrun hout
-  obtain ⟨va, vs₁, hva, hvs₁, rfl⟩ := evalRefs_cons.mp hs.inputs
-  obtain ⟨vb, vs₂, hvb, hvs₂, rfl⟩ := evalRefs_cons.mp hvs₁
-  cases hvs₂
-  rw [RefExpr.eval_asDeref ha] at hva
-  rw [RefExpr.eval_asDerefOrImm hb] at hvb
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hva
-  obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hvb
-  have hsz : Instr.size (felt252DivInstr a b) ≤ 2 := Instr.size_le _
-  have hsz0 := Instr.size_pos (felt252DivInstr a b)
-  have hin : ∀ j, j < codeSize [felt252DivInstr a b] →
-      InRange s.pc (Compiled.size ⟨[felt252DivInstr a b], [⟨.fallthrough, 1, 1,
-        [[.deref ⟨.ap, -1⟩]]⟩], 0, none⟩) (s.pc + j) := by
-    intro j hj; simp only [Compiled.size, InRange]; omega
-  obtain ⟨hh, m, rfl, hrest⟩ := hrun.asserts (by rfl) (by simpa using hvalid) hs.loaded hin hout
-  have hex : ¬ InRange s.pc (Compiled.size ⟨[felt252DivInstr a b], [⟨.fallthrough, 1, 1,
-      [[.deref ⟨.ap, -1⟩]]⟩], 0, none⟩) (s.afterAsserts [felt252DivInstr a b]).pc := by
-    simp only [Compiled.size, InRange, Registers.afterAsserts_pc]; omega
-  obtain ⟨rfl, rfl⟩ := hrest.stop hex
-  simp only [AssertsHold, AssertHolds, felt252DivInstr, and_true] at hh
-  obtain ⟨x', hx', hr⟩ := hh
-  rw [hx] at hx'; cases hx'
-  simp only [ResOperand.eval, DerefOrImm.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff,
-    Operation.apply] at hr
-  obtain ⟨r, hr0, y', hy', hry⟩ := hr
-  have hb' : b.eval mem s = some y := hy
-  have hyy : y' = y := by
-    cases b with
-    | deref cb => simp only [DerefOrImm.eval] at hy' hb'; rw [hy'] at hb'; cases hb'; rfl
-    | imm v => simp only [DerefOrImm.eval, Option.some.injEq] at hy' hb'; rw [← hy', hb']
-  subst hyy
-  rw [CellRef.read_ap0] at hr0
-  have hap : (s.afterAsserts [felt252DivInstr a b]).ap = s.ap + 1 := by
-    simp [Registers.afterAsserts, Registers.afterAssert, felt252DivInstr, incApBy]
-  refine ⟨0, [[r]], _, rfl, ?_, hap, Registers.afterAsserts_fp _ _, rfl, ?_, rfl, x, y', r, rfl,
-    rfl, hry⟩
-  · simp [Exit.pc, Compiled.size, Registers.afterAsserts_pc]
-  · have : CellRef.read mem (s.afterAsserts [felt252DivInstr a b]) ⟨.ap, -1⟩ = some r := by
-      rw [read_ap _ _ _ (by omega), hap]
-      have e : (((s.ap + 1 : Nat) : Int) + -1).toNat = s.ap := by omega
-      rw [e, hr0]
-    simp [evalRefs, RefExpr.eval, CellExpr.eval, this]
+  unfold_impl felt252DivImpl at h with ⟨a, ha, b, hb, valid, rfl⟩
+  refine Follow.implements (sem := fun _ => _) (by simpa using valid) fun mem s vs e => ?_
+  obtain ⟨x, _, hx, rest, rfl⟩ := inputCell ha e.inputs
+  obtain ⟨y, _, hy, done, rfl⟩ := inputOperand hb rest
+  cases done
+  obtain ⟨q, hq⟩ := read_tmp s 0 e.total
+  refine .first (times a (tmp 0) b) fun div => .fall ?_
+  exact Compiled.leaves 0 (outs := [[.deref (tmp 0)]]) rfl rfl
+    ⟨_, evalRefs_single_deref.mpr ⟨q, hq, rfl⟩, rfl, x, y, q, rfl, rfl,
+      Option.some.inj ((read_times div hq hy).symm.trans hx)⟩
 
 /-- The field equation determines the executable quotient, including zero numerators. -/
 theorem felt252Div_result {a b : Felt} (nz : b ≠ 0) {br : Nat} {ys}
@@ -207,159 +165,36 @@ def downcastImpl (Tb : Nat) (T : Int) (ins : List RefExpr) : Option Compiled :=
 theorem downcastCode_size (rc : CellRef) (k : Nat) (v : CellRef) (Tb : Nat) (T : Int) :
     codeSize (downcastCode rc k v Tb T) = 10 := rfl
 
-theorem shift_shift (c : CellRef) (a b : Nat) : (c.shift a).shift b = c.shift (a + b) := by
-  rcases c with ⟨r, o⟩; cases r <;> simp [CellRef.shift]; omega
-
 theorem downcastImpl_sound {F Tb : Nat} (hF : F ≤ 2 ^ 128) (hT : Tb < 2 ^ 128) {T : Int}
     {ins : List RefExpr} {c : Compiled} (h : downcastImpl Tb T ins = some c) :
     c.Implements (downcast F Tb) ins := by
-  unfold downcastImpl at h
-  split at h
-  case h_2 => cases h
-  rename_i rrc rv
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, v, hv, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i hvalid
-  cases h
-  dsimp only at hvalid ⊢
-  intro mem s u n vals hs hrun hout
-  -- The inputs.
-  obtain ⟨vrc, vs₁, hvrc, hvs₁, rfl⟩ := evalRefs_cons.mp hs.inputs
-  obtain ⟨vv, vs₂, hvv, hvs₂, rfl⟩ := evalRefs_cons.mp hvs₁
-  cases hvs₂
-  rw [RefExpr.eval_asDeref hv] at hvv
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hvv
-  obtain ⟨p, hp, rfl⟩ := RefExpr.eval_asBuffer hrc hvrc
-  obtain ⟨_, _, hpre, hxlt⟩ := hs.typed
-  simp only [List.cons.injEq, and_true, List.reverse_nil] at hpre
-  obtain ⟨rfl, rfl⟩ := hpre
-  have hrcv : RcValid mem p (k + 1) := hs.rc rc k rfl p hp
-  have hP := two_pow_251_lt_PRIME
-  have hpc := hs.pcBound
-  -- The code.
-  have hsz : ∀ brs w r, Compiled.size ⟨downcastCode rc k v Tb T, brs, w, r⟩ = 10 :=
-    fun _ _ _ => rfl
-  simp only [hsz] at hrun hout ⊢
-  have hl := hs.loaded
-  simp only [downcastCode] at hl hvalid
-  obtain ⟨l₀, hl⟩ := loaded_cons.mp hl
-  obtain ⟨lF, hl⟩ := loaded_appendCode.mp hl
-  obtain ⟨lJ, lOk⟩ := loaded_cons.mp hl
-  simp only [List.all_cons, List.all_append, Bool.and_eq_true] at hvalid
-  obtain ⟨v₀, vF, vJ, vOk⟩ := hvalid
-  have szJnz : downcastJnz.size = 2 := rfl
-  have szF : codeSize (downcastFail rc k v Tb) = 3 := rfl
-  have szJ : (downcastJmp T).size = 2 := rfl
-  rw [szJnz] at lF hl lJ lOk
-  rw [szF] at lJ lOk
-  rw [szJ] at lOk
-  -- Step 0: the jnz.
-  obtain ⟨t₁, n₁, rfl, ⟨f, -, hf0, hf1, ap₁, fp₁⟩, hrun⟩ :=
-    hrun.stepAt ⟨Nat.le_refl _, by omega⟩ hout v₀ l₀
-  simp only [downcastJnz, incApBy, ite_true] at ap₁
-  rcases t₁ with ⟨p₁, a₁, f₁⟩
-  simp only at ap₁ fp₁ hf0 hf1 hrun
-  subst ap₁ fp₁
-  by_cases hf₀ : f = 0
-  · -- Failure: fall through into the failure block.
-    have pc₁ : p₁ = s.pc + 2 := hf0 hf₀
-    subst pc₁
-    obtain ⟨hh, m, rfl, hrunF⟩ := hrun.asserts (code := downcastFail rc k v Tb) (by rfl) vF lF
-      (fun j hj => by simp only [szF] at hj; show InRange s.pc 10 (s.pc + 2 + j); exact ⟨by omega, by omega⟩) hout
-    simp only [AssertsHold, AssertHolds, downcastFail, Registers.afterAssert, and_true] at hh
-    obtain ⟨⟨x', hx', hxw⟩, ⟨w', hw', hrw⟩⟩ := hh
-    rw [rdShift (s := s)] at hx'
-    rw [hx] at hx'; cases hx'
-    simp only [ResOperand.eval, DerefOrImm.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff,
-      Operation.apply, Option.some.injEq] at hxw
-    obtain ⟨w, hw0, _, rfl, hxw⟩ := hxw
-    rw [rdAp mem _ _ _ 0 (s.ap + 1) (by simp)] at hw0
-    rw [rdAp mem _ _ _ (-1) (s.ap + 1) (by simp [incApBy]; omega), hw0] at hw'
-    obtain rfl := Option.some.inj hw'
-    have hwr := read_rc (s := s) (d := 2) (by simp [incApBy]) (by rfl) hp hrw
-    have hwlt : w.val < 2 ^ 128 := hrcv k (by omega) w hwr
-    -- The jump.
-    have eJ : Registers.afterAsserts ⟨s.pc + 2, s.ap + 1, s.fp⟩ (downcastFail rc k v Tb) =
-        ⟨s.pc + 2 + 3, s.ap + 2, s.fp⟩ := by
-      simp only [Registers.afterAsserts, Registers.afterAssert, downcastFail, incApBy]; rfl
-    rw [eJ] at hrunF
-    obtain ⟨t₃, n₃, rfl, ⟨jv, hjv, pc₃, ap₃, fp₃⟩, hrunJ⟩ :=
-      hrunF.stepAt ⟨by dsimp only; omega, by dsimp only; omega⟩ hout vJ lJ
-    simp only [DerefOrImm.eval, Option.some.injEq] at hjv
-    subst hjv
-    have hapJ : s.ap + 2 = s.ap + 2 := rfl
-    have hfpJ : s.fp = s.fp := rfl
-    simp only [downcastJmp, incApBy, Bool.false_eq_true, ite_false, Nat.add_zero] at ap₃
-    have htpc : t₃.pc = Exit.pc s.pc 10 (.jump 5 (T - 5)) := by
-      rw [pc₃]; simp only [jumpTarget, Exit.pc, ite_true]
-    have hex := hs.exitsOutside ⟨.jump 5 (T - 5), 2, 4,
-      [[.binOp .add (rc.shift 2) (.imm (k + 1))]]⟩ (by simp)
-    simp only [hsz] at hex
-    obtain ⟨rfl, hu⟩ := hrunJ.stop (htpc ▸ hex)
-    subst hu
-    -- x = w + T with w < 2^128: x ≥ T.
-    have hTv : (Felt.ofInt (Tb : Int)).val = Tb := by
+  unfold_impl downcastImpl at h with ⟨⟨rc, k⟩, hrc, v, hv, valid, rfl⟩
+  refine Follow.implements (sem := fun _ => _) valid fun mem s vs e => ?_
+  obtain ⟨p, _, hp, rest, rfl⟩ := inputBuffer hrc e.inputs
+  obtain ⟨x, _, hx, done, rfl⟩ := inputCell hv rest
+  cases done
+  obtain ⟨_, _, same, bound⟩ := e.typed
+  cases same
+  have prime := two_pow_251_lt_PRIME
+  refine .skip 3 (a := tmp 0) (fun _ => ?_) (fun _ _ _ => ?_)
+  · refine .block [diff (tmp 1) v (.imm Tb), atPtr (tmp 1) rc k] fun ⟨sub, check, _⟩ => ?_
+    have hw := read_diff sub hx rfl
+    have small := check_bound (n := 1) e hp check hw
+    have val : (Felt.ofInt (Tb : Int)).val = Tb := by
       rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]; rfl
-    have hxv : x.val = w.val + Tb := by
-      rw [← hxw, Felt.val_add_of_lt (by rw [hTv]; omega), hTv]
-    refine ⟨1, [[p + Felt.ofInt k + 1]], _, rfl, htpc, ?_, ?_, rfl, ?_, p + Felt.ofInt k, x, rfl,
-      Or.inr ⟨rfl, by omega, rfl⟩⟩
-    · rw [ap₃, hapJ]
-    · rw [fp₃, hfpJ]
-    · have hread : (rc.shift 2).read mem u = some p := by
-        rw [CellRef.read_shift (s := s) (by rw [ap₃, hapJ]) (by rw [fp₃, hfpJ]), hp]
-      simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hread, Felt.ofInt_succ,
-        Felt.add_assoc']
-  · -- Success: jump to the success block.
-    obtain ⟨jv, hjv, pc₁⟩ := hf1 hf₀
-    simp only [DerefOrImm.eval, Option.some.injEq] at hjv
-    subst hjv
-    rw [relJump_seven (by omega)] at pc₁
-    subst pc₁
-    obtain ⟨hh, m, rfl, hrunO⟩ := hrun.asserts (code := downcastOk rc k v Tb) (by rfl) vOk
-      (by have e : s.pc + 7 = s.pc + 2 + 3 + 2 := by omega
-          rw [e]; exact lOk)
-      (fun j hj => by
-        have : codeSize (downcastOk rc k v Tb) = 3 := rfl
-        simp only [this] at hj; show InRange s.pc 10 (s.pc + 7 + j); exact ⟨by omega, by omega⟩) hout
-    simp only [AssertsHold, AssertHolds, downcastOk, Registers.afterAssert, and_true] at hh
-    obtain ⟨⟨z, hz0, hzx⟩, ⟨z', hz', hrz⟩⟩ := hh
-    rw [rdAp mem _ _ _ 0 (s.ap + 1) (by simp)] at hz0
-    simp only [ResOperand.eval, DerefOrImm.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff,
-      Operation.apply, Option.some.injEq] at hzx
-    obtain ⟨x', hx', _, rfl, hzx⟩ := hzx
-    rw [rdShift (s := s)] at hx'
-    rw [hx] at hx'; cases hx'
-    rw [rdAp mem _ _ _ (-1) (s.ap + 1) (by simp [incApBy]; omega), hz0] at hz'
-    obtain rfl := Option.some.inj hz'
-    have hzr := read_rc (s := s) (d := 2) (by simp [incApBy]) (by rfl) hp hrz
-    have hzlt : z.val < 2 ^ 128 := hrcv k (by omega) z hzr
-    have hcodeOk : codeSize (downcastOk rc k v Tb) = 3 := rfl
-    have hpcE : (Registers.afterAsserts ⟨s.pc + 7, s.ap + 1, s.fp⟩ (downcastOk rc k v Tb)).pc =
-        s.pc + 10 := by rw [Registers.afterAsserts_pc, hcodeOk]
-    have hex : ¬ InRange s.pc 10
-        (Registers.afterAsserts ⟨s.pc + 7, s.ap + 1, s.fp⟩ (downcastOk rc k v Tb)).pc := by
-      rw [hpcE]; simp only [InRange]; omega
-    obtain ⟨rfl, rfl⟩ := hrunO.stop hex
-    have hapE : (Registers.afterAsserts ⟨s.pc + 7, s.ap + 1, s.fp⟩ (downcastOk rc k v Tb)).ap =
-        s.ap + 2 := by rw [Registers.afterAsserts_ap]; rfl
-    have hfpE := Registers.afterAsserts_fp ⟨s.pc + 7, s.ap + 1, s.fp⟩ (downcastOk rc k v Tb)
-    -- z = x + (2^128 - T) < 2^128 with x < F ≤ 2^128: x < T.
-    have hSv : (Felt.ofInt ((2 : Int) ^ 128 - Tb)).val = 2 ^ 128 - Tb := by
+    have sum : x.val = (x - Felt.ofInt Tb).val + Tb := by
+      rw [← Fin.ext_iff.mp (show x - Felt.ofInt Tb + Felt.ofInt Tb = x by grind),
+        Felt.val_add_of_lt (by omega), val]
+    exact .leave (Compiled.leaves 1 (outs := [rcNext rc k]) rfl rfl
+      ⟨[[_]], evalRefs_cons.mpr ⟨_, _, rcNext_eval hp, rfl, rfl⟩, _, x, rfl,
+        Or.inr ⟨rfl, by omega, rfl⟩⟩)
+  · refine .block [plus (tmp 1) v (.imm (2 ^ 128 - Tb)), atPtr (tmp 1) rc k]
+      fun ⟨sum, check, _⟩ => .fall ?_
+    have small := check_bound (n := 1) e hp check (read_plus sum hx rfl)
+    have val : (Felt.ofInt ((2 : Int) ^ 128 - Tb)).val = 2 ^ 128 - Tb := by
       rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]; omega
-    have hzv : z.val = x.val + (2 ^ 128 - Tb) := by
-      rw [← hzx, Felt.val_add_of_lt (by rw [hSv]; omega), hSv]
-    refine ⟨0, [[p + Felt.ofInt k + 1], [x]], _, rfl, by rw [hpcE]; rfl, hapE, hfpE, rfl, ?_,
-      p + Felt.ofInt k, x, rfl, Or.inl ⟨rfl, by omega, rfl⟩⟩
-    have hread : (rc.shift 2).read mem
-        (Registers.afterAsserts ⟨s.pc + 7, s.ap + 1, s.fp⟩ (downcastOk rc k v Tb)) = some p := by
-      rw [CellRef.read_shift (s := s) hapE hfpE, hp]
-    have hreadv : (v.shift 2).read mem
-        (Registers.afterAsserts ⟨s.pc + 7, s.ap + 1, s.fp⟩ (downcastOk rc k v Tb)) = some x := by
-      rw [CellRef.read_shift (s := s) hapE hfpE, hx]
-    simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hread, hreadv, Felt.ofInt_succ,
-      Felt.add_assoc']
+    rw [Felt.val_add_of_lt (by omega), val] at small
+    exact Compiled.leaves 0 (outs := [rcNext rc k, [.deref v]]) rfl rfl
+      ⟨_, outs_rc hp (cell_eval hx), _, x, rfl, Or.inl ⟨rfl, by omega, rfl⟩⟩
 
 end HairyCairoSpec.Refine
