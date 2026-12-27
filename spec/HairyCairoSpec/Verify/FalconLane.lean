@@ -79,24 +79,6 @@ def le : List Byte → Nat
   | [] => 0
   | b :: bs => b.val + 256 * le bs
 
-/-- Concatenating the byte strings places the second after the first. -/
-theorem le_append (xs ys : List Byte) :
-    le (xs ++ ys) = le xs + 256 ^ xs.length * le ys := by
-  induction xs with
-  | nil => simp [le]
-  | cons b xs ih =>
-    simp only [List.cons_append, List.length_cons, le, ih, Nat.pow_succ',
-      Nat.mul_add, Nat.mul_assoc, Nat.add_assoc]
-
-/-- A string of n bytes takes at most 8n bits. -/
-theorem le_lt (xs : List Byte) : le xs < 256 ^ xs.length := by
-  induction xs with
-  | nil => decide
-  | cons b xs ih =>
-    have h := b.isLt
-    rw [le, List.length_cons, Nat.pow_succ']
-    omega
-
 /-- Big-endian interpretation of the next two stream bytes. -/
 def word (a b : Byte) : Word :=
   ⟨a.val * 256 + b.val, by have ha := a.isLt; have hb := b.isLt; omega⟩
@@ -466,10 +448,6 @@ theorem chi_and (a b c : W64) :
 theorem chi_or (a b c : W64) :
     a ^^^ (b ||| c) = chi (~~~a) b (~~~c) := by
   rw [chi, ← BitVec.not_or, ← BitVec.not_xor_left, ← BitVec.not_xor_right, BitVec.not_not]
-
-/-- Complementing the first input complements the chi result. -/
-theorem chi_not (a b c : W64) : chi (~~~a) b c = ~~~(chi a b c) := by
-  rw [chi, chi, BitVec.not_xor_left]
 
 /-- Packed OR selection for the even positions in an intermediate row. -/
 theorem pair_chi_or (a b c d e f : W64) :

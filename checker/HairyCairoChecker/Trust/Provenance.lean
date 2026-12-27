@@ -447,34 +447,6 @@ theorem indexIn_none {v : Nat} {xs : List Nat} (h : indexIn v xs = none) : v ∉
       simp only [List.mem_cons, not_or]
       exact ⟨fun e' => e e'.symm, ih h⟩
 
-theorem indexIn_unique {v : Nat} {xs : List Nat} {a b : Nat} (h : indexIn v xs = some a)
-    (once : xs.count v = 1) (g : xs[b]? = some v) : b = a := by
-  induction xs generalizing a b with
-  | nil => cases g
-  | cons x xs ih =>
-    simp only [indexIn] at h
-    split at h
-    · rename_i e
-      subst e
-      cases h
-      cases b with
-      | zero => rfl
-      | succ b =>
-        simp only [List.getElem?_cons_succ] at g
-        have := List.count_pos_iff.mpr (List.mem_of_getElem? g)
-        simp only [List.count_cons_self] at once
-        omega
-    · rename_i e
-      obtain ⟨a', h', rfl⟩ := Option.map_eq_some_iff.mp h
-      have once' : xs.count v = 1 := by
-        rw [List.count_cons] at once
-        simpa [beq_iff_eq, e] using once
-      cases b with
-      | zero => simp at g; exact absurd g e
-      | succ b =>
-        simp only [List.getElem?_cons_succ] at g
-        rw [ih h' once' g]
-
 /-! ## The local check -/
 
 /-- One kind across one branch of a registry invocation. -/

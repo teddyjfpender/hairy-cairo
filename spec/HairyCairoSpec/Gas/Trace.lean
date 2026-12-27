@@ -107,8 +107,6 @@ theorem amount_mul (k : Int) : amount (fun q => k * F q) π = k * amount F π :=
 theorem total_le (h : ∀ q ∈ π, f q.stmt q.branch ≤ g q.stmt q.branch) : total f π ≤ total g π :=
   amount_le h
 
-theorem total_add : total (fun i b => f i b + g i b) π = total f π + total g π := amount_add
-
 theorem total_mul (k : Int) : total (fun i b => k * f i b) π = k * total f π := amount_mul k
 
 end Total
