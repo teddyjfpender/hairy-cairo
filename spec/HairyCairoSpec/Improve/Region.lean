@@ -496,7 +496,7 @@ theorem Says.op {pc lib site : Nat} {args : List Nat} {brs : List (Nat × List N
     · split <;> exact hr
     · obtain ⟨_, _, _, _, e1, e2, _, e3, e4⟩ := inv e u a
       cases e1
-      cases Option.some.inj (br.symm.trans e2)
+      cases br.symm.trans e2
       exact ⟨e3, e4⟩
 
 theorem find_two {α : Type} {e : Refine.Env α} {x y : Nat} {as : List α}
@@ -545,31 +545,19 @@ theorem claimed (known : ∀ lib op, ops lib = some op → M lib = some op.act)
         rw [ite_eq_left hon]
         exact ite_eq_left ⟨(Nat.div_add_mod' (a * b) wordBound).symm,
           Nat.mod_lt _ (show 0 < wordBound by decide)⟩
-      · cases s with
-        | @op _ _ _ _ _ _ _ b2 outs2 _ _ _ row2 hact get2 does br len =>
-          cases Option.some.inj (row'.symm.trans row2)
-          cases Option.some.inj ((known _ _ check).symm.trans hact)
-          obtain ⟨c, d, rfl, fc, fd⟩ := find_two get2
-          cases Option.some.inj ((look x y).symm.trans fd)
-          cases does with
-          | pure h =>
-            have ran : Op.run .mulCheck [c, .due a b x y] = some (b2, outs2) := by
-              by_cases hon : m.honest = true
-              · rwa [ite_eq_left hon] at h
-              · rwa [ite_eq_right hon] at h
-            clear h
-            simp only [Op.run] at ran
-            split at ran
-            · rename_i ok
-              have : x = a * b / wordBound ∧ y = a * b % wordBound := by
-                generalize a * b = z at ok ⊢; unfold wordBound at *; omega
-              obtain ⟨rfl, rfl⟩ := this
-              cases ran
-              cases Option.some.inj (find.symm.trans fc)
-              cases br
-              exact ⟨rfl, rfl, rfl, next⟩
-            · cases ran
-        | call row2 | ret row2 | skip row2 => cases row'.symm.trans row2
+      · obtain ⟨_, get2⟩ := s.reads row'
+        obtain ⟨c, d, rfl, fc, fd⟩ := find_two get2
+        cases (look x y).symm.trans fd
+        obtain ⟨rfl, _, _, _, _, ran, -, br, -, rfl⟩ := s.at_pure (sound := id) row' get2 (known _ _ check)
+        simp only [Op.run] at ran
+        split at ran
+        · rename_i ok
+          have : x = a * b / wordBound ∧ y = a * b % wordBound := by
+            generalize a * b = z at ok ⊢; unfold wordBound at *; omega
+          obtain ⟨rfl, rfl⟩ := this
+          cases ran; cases find.symm.trans fc; cases br
+          exact ⟨rfl, rfl, rfl, next⟩
+        · cases ran
     obtain ⟨rfl, _, _, _, _, acc, run, br, _, rfl⟩ := s.at_pure row get (known _ _ claim)
     obtain ⟨_, _, x, y, e, _, _, rfl, rfl⟩ := acc
     cases e; cases br

@@ -373,6 +373,29 @@ private theorem all_append {n n' : List Need} : (∀ d ∈ n ++ n', d.met ρ = t
     (∀ d ∈ n, d.met ρ = true) ∧ ∀ d ∈ n', d.met ρ = true := by
   simp only [List.mem_append, or_imp, forall_and]
 
+/-- An operation that is stuck unless its operand is a number runs if the needs of the number are met. -/
+private theorem one_number {α : Type} {x : Sv} {n : List Need} {a : Tm} (hx : x.number cap = some (n, a))
+    {run : Val → Option α} {r : α} (word : run (.word (a.eval ρ)) = some r)
+    (stuck : ∀ v, (∀ m, v ≠ .word m) → run v = none) :
+    run (x.eval ρ) = if ∀ d ∈ n, d.met ρ = true then some r else none := by
+  obtain ⟨yes, no⟩ := Sv.number_sound h hx
+  split
+  · rename_i c; rw [yes c, word]
+  · rename_i c; exact stuck _ (no c)
+
+/-- The same for two operands. -/
+private theorem two_numbers {α : Type} {x y : Sv} {n n' : List Need} {a b : Tm} (hx : x.number cap = some (n, a))
+    (hy : y.number cap = some (n', b)) {run : Val → Val → Option α} {r : α}
+    (word : run (.word (a.eval ρ)) (.word (b.eval ρ)) = some r)
+    (left : ∀ v w, (∀ m, v ≠ .word m) → run v w = none)
+    (right : ∀ m w, (∀ m, w ≠ .word m) → run (.word m) w = none) :
+    run (x.eval ρ) (y.eval ρ) = if ∀ d ∈ n ++ n', d.met ρ = true then some r else none := by
+  rw [ite_congr (propext all_append) (fun _ => rfl) (fun _ => rfl)]
+  by_cases c : ∀ d ∈ n, d.met ρ = true
+  · rw [(Sv.number_sound h hx).1 c, one_number h hy (run := run (.word (a.eval ρ))) word (right _)]
+    exact ite_congr (propext (and_iff_right c).symm) (fun _ => rfl) fun _ => rfl
+  · rw [left _ _ ((Sv.number_sound h hx).2 c), ite_eq_right fun both => c both.1]
+
 /-- The operation succeeds with these results if the needs are met, and is stuck otherwise. -/
 theorem Op.line_run {op : Op} {xs outs : List Sv} {n : List Need} (e : op.line cap xs = some (n, outs)) :
     op.run (xs.map (·.eval ρ)) = if ∀ d ∈ n, d.met ρ = true then some (0, outs.map (·.eval ρ)) else none := by
@@ -382,36 +405,18 @@ theorem Op.line_run {op : Op} {xs outs : List Sv} {n : List Need} (e : op.line c
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at e
     obtain ⟨⟨n1, a⟩, h1, ⟨n2, b⟩, h2, e⟩ := e
     cases e
-    obtain ⟨p1, q1⟩ := Sv.number_sound h h1
-    obtain ⟨p2, q2⟩ := Sv.number_sound h h2
-    rw [ite_congr (propext all_append) (fun _ => rfl) (fun _ => rfl)]
-    by_cases c1 : ∀ d ∈ n1, d.met ρ = true
-    · by_cases c2 : ∀ d ∈ n2, d.met ρ = true
-      · rw [ite_eq_left ⟨c1, c2⟩]
-        simp only [p1 c1, p2 c2, run, Sv.eval, Tm.tidy_eval h, Tm.eval, List.map_cons, List.map_nil]
-      · have := q2 c2
-        simp only [c2, and_false, ite_false, List.map_cons, List.map_nil, p1 c1]
-        cases hy : y.eval ρ <;> first | rfl | exact (this _ hy).elim
-    · have := q1 c1
-      simp only [c1, false_and, ite_false, List.map_cons, List.map_nil]
-      cases hx : x.eval ρ <;> first | rfl | exact (this _ hx).elim
+    refine two_numbers h h1 h2 (run := fun v w => Op.run .feltAdd [v, w]) ?_ ?_ ?_
+    · simp only [run, Sv.eval, Tm.tidy_eval h, Tm.eval, List.map_cons, List.map_nil]
+    · intro v w no; cases v <;> first | rfl | exact (no _ rfl).elim
+    · intro m w no; cases w <;> first | rfl | exact (no _ rfl).elim
   · rename_i x y
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at e
     obtain ⟨⟨n1, a⟩, h1, ⟨n2, b⟩, h2, e⟩ := e
     cases e
-    obtain ⟨p1, q1⟩ := Sv.number_sound h h1
-    obtain ⟨p2, q2⟩ := Sv.number_sound h h2
-    rw [ite_congr (propext all_append) (fun _ => rfl) (fun _ => rfl)]
-    by_cases c1 : ∀ d ∈ n1, d.met ρ = true
-    · by_cases c2 : ∀ d ∈ n2, d.met ρ = true
-      · rw [ite_eq_left ⟨c1, c2⟩]
-        simp only [p1 c1, p2 c2, run, Sv.eval, Tm.tidy_eval h, Tm.eval, List.map_cons, List.map_nil]
-      · have := q2 c2
-        simp only [c2, and_false, ite_false, List.map_cons, List.map_nil, p1 c1]
-        cases hy : y.eval ρ <;> first | rfl | exact (this _ hy).elim
-    · have := q1 c1
-      simp only [c1, false_and, ite_false, List.map_cons, List.map_nil]
-      cases hx : x.eval ρ <;> first | rfl | exact (this _ hx).elim
+    refine two_numbers h h1 h2 (run := fun v w => Op.run .feltMul [v, w]) ?_ ?_ ?_
+    · simp only [run, Sv.eval, Tm.tidy_eval h, Tm.eval, List.map_cons, List.map_nil]
+    · intro v w no; cases v <;> first | rfl | exact (no _ rfl).elim
+    · intro m w no; cases w <;> first | rfl | exact (no _ rfl).elim
   · rename_i rc x d
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at e
     obtain ⟨⟨n1, a⟩, h1, e⟩ := e
@@ -419,15 +424,9 @@ theorem Op.line_run {op : Op} {xs outs : List Sv} {n : List Need} (e : op.line c
     · cases e
     · rename_i pos
       cases e
-      obtain ⟨p1, q1⟩ := Sv.number_sound h h1
-      by_cases c1 : ∀ d ∈ n1, d.met ρ = true
-      · rw [ite_eq_left c1]
-        simp only [List.map_cons, List.map_nil, p1 c1, run, Sv.eval, Tm.eval, pos, ite_false,
-          Tm.tidy_eval h]
-      · rw [ite_eq_right c1]
-        have := q1 c1
-        simp only [List.map_cons, List.map_nil]
-        cases hx : x.eval ρ <;> first | rfl | exact (this _ hx).elim
+      refine one_number h h1 (run := fun v => Op.run .divRem [rc.eval ρ, v, .word d]) ?_ ?_
+      · simp only [List.map_cons, List.map_nil, run, Sv.eval, Tm.eval, pos, ite_false, Tm.tidy_eval h]
+      · intro v no; cases v <;> first | rfl | exact (no _ rfl).elim
   · rename_i bw x y
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at e
     obtain ⟨⟨n1, a⟩, h1, ⟨n2, b⟩, h2, e⟩ := e
@@ -435,20 +434,11 @@ theorem Op.line_run {op : Op} {xs outs : List Sv} {n : List Need} (e : op.line c
     · rename_i u
       cases e
       simp only [Bool.and_eq_true] at u
-      obtain ⟨p1, q1⟩ := Sv.number_sound h h1
-      obtain ⟨p2, q2⟩ := Sv.number_sound h h2
-      rw [ite_congr (propext all_append) (fun _ => rfl) (fun _ => rfl)]
-      by_cases c1 : ∀ d ∈ n1, d.met ρ = true
-      · by_cases c2 : ∀ d ∈ n2, d.met ρ = true
-        · rw [ite_eq_left ⟨c1, c2⟩]
-          simp only [p1 c1, p2 c2, run, Sv.eval, Tm.tidy_eval h, Tm.eval, List.map_cons,
-            List.map_nil, Tm.under_sound h u.1, Tm.under_sound h u.2, and_self, ite_true]
-        · have := q2 c2
-          simp only [c2, and_false, ite_false, List.map_cons, List.map_nil, p1 c1]
-          cases hy : y.eval ρ <;> first | rfl | exact (this _ hy).elim
-      · have := q1 c1
-        simp only [c1, false_and, ite_false, List.map_cons, List.map_nil]
-        cases hx : x.eval ρ <;> first | rfl | exact (this _ hx).elim
+      refine two_numbers h h1 h2 (run := fun v w => Op.run .bits [bw.eval ρ, v, w]) ?_ ?_ ?_
+      · simp only [run, Sv.eval, Tm.tidy_eval h, Tm.eval, List.map_cons,
+          List.map_nil, Tm.under_sound h u.1, Tm.under_sound h u.2, and_self, ite_true]
+      · intro v w no; cases v <;> first | rfl | exact (no _ rfl).elim
+      · intro m w no; cases w <;> first | rfl | exact (no _ rfl).elim
     · cases e
   · rename_i x
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at e
@@ -865,31 +855,21 @@ theorem settle_sound (known : ∀ lib op, ops lib = some op → M lib = some op.
       have moves (v : Val) (hv : e.find? z = some v) := op_moves (decode := decode) (m := m) (host := host)
         (price := price) (env := e) (k := k) (w := w) row (known _ _ hop) rfl (vs := [v])
         (by simp only [Refine.Env.get, List.mapM_cons, hv]; rfl)
+      have read {es u} (st : (values M decode m host price p).step ⟨pc, e, k, w⟩ es u) : ∃ v, e.find? z = some v := by
+        obtain ⟨vs, get⟩ := st.reads row
+        exact Option.ne_none_iff_exists'.mp fun none => by simp [Refine.Env.get, none] at get
       constructor
       · intro l next
         refine .move (fun o ⟨_, _, no, _⟩ => by cases row.symm.trans no) (fun hl => ?_) ?_ ?_
         · exact ⟨_, _, (moves _ (right (l hl) _ _ hs)).1 0 [] t [] rfl rfl rfl⟩
         · intro _ _ st
-          cases hv : e.find? z with
-          | some v => obtain ⟨_, _, _, _, _, _, h, _⟩ := (moves v hv).2 _ _ st; exact h
-          | none =>
-            cases st with
-            | op row' _ get' =>
-              cases Option.some.inj (row.symm.trans row')
-              simp [Refine.Env.get, hv] at get'
-            | call row' | ret row' | skip row' => cases row.symm.trans row'
+          obtain ⟨v, hv⟩ := read st
+          obtain ⟨_, _, _, _, _, _, h, _⟩ := (moves v hv).2 _ _ st; exact h
         · intro _ _ st
-          cases hv : e.find? z with
-          | some v =>
-            obtain ⟨_, _, _, _, r1, r2, _, rfl⟩ := (moves v hv).2 _ _ st
-            cases r1; cases r2
-            exact spans l next
-          | none =>
-            cases st with
-            | op row' _ get' =>
-              cases Option.some.inj (row.symm.trans row')
-              simp [Refine.Env.get, hv] at get'
-            | call row' | ret row' | skip row' => cases row.symm.trans row'
+          obtain ⟨v, hv⟩ := read st
+          obtain ⟨_, _, _, _, r1, r2, _, rfl⟩ := (moves v hv).2 _ _ st
+          cases r1; cases r2
+          exact spans l next
       · intro c
         obtain ⟨n, e', rep, run⟩ := goes c
         exact ⟨n + 1, e', rep, by
@@ -1225,14 +1205,8 @@ theorem Walk.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
           .call row get' (by simpa using len)
         have st : Stand ρ ((l.line.pc + 1, l.line.env.drop args, xs) :: l.callers)
             (⟨l.line.pc + 1, e.drop args, xs⟩ :: fs) := ⟨⟨rfl, rfl, rep.drop args⟩, stand⟩
-        refine ⟨fun next => .one one (fun e u a => ?_) (next _ _ (.ofList ps vs) st),
+        exact ⟨fun next => .one one (fun _ _ a => a.at_call row get') (next _ _ (.ofList ps vs) st),
           fun _ => ⟨1, _, _, .ofList ps vs, st, .one one⟩⟩
-        cases a with
-        | call row' get2 _ =>
-          cases Option.some.inj (row.symm.trans row')
-          cases Option.some.inj (get'.symm.trans get2)
-          exact ⟨rfl, rfl⟩
-        | op row' | ret row' | skip row' => cases row.symm.trans row'
       · cases h
     · cases h
   · -- a return
@@ -1255,13 +1229,8 @@ theorem Walk.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
             .ret row get' rfl (by simpa using len)
           refine ⟨fun next => .one one (fun e u a => ?_) (next _ _ (rf.set _ _) stand),
             fun _ => ⟨1, _, _, rf.set _ _, stand, .one one⟩⟩
-          cases a with
-          | ret row' get2 top _ =>
-            cases Option.some.inj (row.symm.trans row')
-            cases Option.some.inj (get'.symm.trans get2)
-            cases top
-            exact ⟨rfl, rfl⟩
-          | op row' | call row' | skip row' => cases row.symm.trans row'
+          obtain ⟨_, _, top, _, rfl, rfl⟩ := a.at_ret row get'
+          cases top; exact ⟨rfl, rfl⟩
       · cases h
     · cases h
   · obtain ⟨l1, hl, rfl⟩ := Option.map_eq_some_iff.mp h

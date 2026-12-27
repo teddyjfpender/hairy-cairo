@@ -105,14 +105,8 @@ section Gas
 variable {p q : Listing} {k k' : Nat → Nat} {v : Reserve} {hon : Bool}
   {host : EndToEnd.Env Request Reply} {σ : Starved}
 
-theorem get_length {α : Type} {env : Refine.Env α} : ∀ {xs : List Nat} {vs : List α},
-    env.get xs = some vs → vs.length = xs.length
-  | [], vs, h => by cases h; rfl
-  | x :: xs, vs, h => by
-    simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨a, _, as, rest, eq⟩ := h
-    cases eq
-    simpa using get_length (xs := xs) rest
+theorem get_length {α : Type} {env : Refine.Env α} {xs : List Nat} {vs : List α} (h : env.get xs = some vs) :
+    vs.length = xs.length := Refine.mapM_length h
 
 theorem Owes.call {c a m : Nat} {ms : List Nat} {w w' : Wallet}
     (ar : v.Pays k k' (.call m : Arrow V) c a) (h : Owes v c ms w w') : Owes v a (m :: ms) w w' := by

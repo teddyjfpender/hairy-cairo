@@ -121,11 +121,28 @@ structure Computes (p : Listing) (entry : Nat) (params : List Nat) (vs : List V)
 def May (act : Act V) (vs : List V) (b : Nat) (outs : List V) : Prop :=
   ∃ m host price site w e w', Does m host price site act w vs e b outs w'
 
+/-- An operation without gas and host binds only what it accepts. -/
+theorem May.accepted {accept : List V → Nat → List V → Prop} {honest : List V → Option (Nat × List V)}
+    {sound : ∀ {vs b outs}, honest vs = some (b, outs) → accept vs b outs} {vs : List V} {b : Nat} {outs : List V}
+    (may : May (.pure accept honest sound) vs b outs) : accept vs b outs := by
+  obtain ⟨m, _, _, _, _, _, _, does⟩ := may
+  cases does with
+  | pure g =>
+    split at g
+    · exact sound g
+    · exact g
+
 /-- An operation without gas and host that succeeds on `vs` and leaves the prover no choice. -/
 def Act.Gives (vs : List V) (b : Nat) (outs : List V) : Act V → Prop
   | .pure accept honest _ => honest vs = some (b, outs) ∧
       ∀ b' outs', accept vs b' outs' → b' = b ∧ outs' = outs
   | _ => False
+
+/-- An operation that accepts only what `run` says leaves no choice. -/
+theorem Act.Gives.of_run {run : List V → Option (Nat × List V)} {vs : List V} {b : Nat} {outs : List V}
+    (h : run vs = some (b, outs)) :
+    Act.Gives vs b outs (.pure (fun vs b outs => run vs = some (b, outs)) run id) :=
+  ⟨h, fun _ _ g => by cases h.symm.trans g; exact ⟨rfl, rfl⟩⟩
 
 /-- The program can go on whether gas suffices or not: a withdrawal has both branches, and every
 reply has a branch of its shape. -/

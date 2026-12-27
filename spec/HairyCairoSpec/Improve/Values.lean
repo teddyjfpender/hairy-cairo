@@ -161,6 +161,13 @@ section Moves
 variable {M : Model V} {decode : List V → Ending} {m m' : Mode} {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {p : Listing}
   {s u : State V} {e : List Mark} {vs : List V}
 
+/-- An operation moves only if its arguments have values. -/
+theorem Step.reads (a : Step M m host price p s e u) {lib site : Nat} {args : List Nat} {brs : List (Nat × List Nat)}
+    (row : p.rows[s.pc]? = some (.op lib site args brs)) : ∃ vs, s.env.get args = some vs := by
+  cases a with
+  | op row' _ get => cases row.symm.trans row'; exact ⟨_, get⟩
+  | call row' | ret row' | skip row' => cases row.symm.trans row'
+
 /-- What a move does at an operation. -/
 theorem Step.at_op (a : Step M m host price p s e u) {lib site : Nat} {args : List Nat} {brs : List (Nat × List Nat)}
     (row : p.rows[s.pc]? = some (.op lib site args brs)) (get : s.env.get args = some vs) :

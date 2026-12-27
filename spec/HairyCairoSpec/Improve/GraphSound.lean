@@ -458,21 +458,14 @@ theorem Decl.learn_sound {d : Decl} {lib : Nat} (hd : decl lib = some d) {act : 
       (d.learn cs fs fresh b n).2.Hold (extend φ fresh outs) := by
   have other : (((List.range n).map (fresh + ·)).map (extend φ fresh outs) = outs) ∧
       Facts.Hold (extend φ fresh outs) [] := by subst len; exact ⟨fresh_classes, Facts.hold_nil⟩
+  simp only [model, hd] at hact
   cases d with
   | known op =>
-    simp only [model, hd, Option.some.injEq] at hact
-    subst hact
+    cases hact
     have pure (h : op.act = .pure op.accept op.run Op.run_accept) :
         (op.learn cs fs fresh b n).1.map (extend φ fresh outs) = outs ∧
           (op.learn cs fs fresh b n).2.Hold (extend φ fresh outs) := by
-      refine op.learn_sound facts small below ?_ len
-      obtain ⟨m, _, _, _, _, _, _, does⟩ := may
-      rw [h] at does
-      cases does with
-      | pure g =>
-        split at g
-        · exact Op.run_accept g
-        · exact g
+      exact op.learn_sound facts small below (h ▸ may).accepted len
     cases op with
     | withdraw | refund => exact other
     | _ => exact pure rfl
@@ -481,34 +474,24 @@ theorem Decl.learn_sound {d : Decl} {lib : Nat} (hd : decl lib = some d) {act : 
     split
     · exact other
     · rename_i kl
-      refine ⟨?_, Facts.hold_nil⟩
-      simp only [model, hd, Option.some.injEq] at hact
-      subst hact
-      obtain ⟨m, _, _, _, _, _, _, does⟩ := may
-      refine call_classes (o := o) (lib := lib) (b := b) kl small ?_ len
-      cases does with
-      | pure g => split at g <;> exact g
+      cases hact
+      exact ⟨call_classes (o := o) (lib := lib) (b := b) kl small (may.accepted (sound := id)) len, Facts.hold_nil⟩
   | total k r =>
     simp only [learn]
     split
     · exact other
     · rename_i kl
-      refine ⟨?_, Facts.hold_nil⟩
-      simp only [model, hd, Option.some.injEq] at hact
-      subst hact
-      obtain ⟨m, _, _, _, _, _, _, does⟩ := may
-      refine call_classes (o := o.full r) (lib := lib) (b := b) kl small ?_ len
-      cases does with
-      | pure g => split at g <;> exact g
+      cases hact
+      exact ⟨call_classes (o := o.full r) (lib := lib) (b := b) kl small (may.accepted (sound := id)) len, Facts.hold_nil⟩
   | _ => exact other
 
 theorem Decl.ready_sound (shaped : o.Shaped decl) {d : Decl} {lib : Nat} (hd : decl lib = some d)
     {act : Act Val} (hact : model o decl lib = some act) {args : List Nat}
     {brs : List (Nat × List Nat)} (h : d.ready args brs = true) : act.Ready args brs := by
+  simp only [model, hd] at hact
   cases d with
   | known op =>
-    simp only [model, hd, Option.some.injEq] at hact
-    subst hact
+    cases hact
     cases op with
     | withdraw =>
       simp only [ready] at h
@@ -522,8 +505,7 @@ theorem Decl.ready_sound (shaped : o.Shaped decl) {d : Decl} {lib : Nat} (hd : d
       · cases h
     | _ => trivial
   | syscall widths =>
-    simp only [model, hd, Option.some.injEq] at hact
-    subst hact
+    cases hact
     simp only [ready, decide_eq_true_eq] at h
     intro vs a some_ clear
     obtain ⟨b, outs, r, w⟩ := shaped lib widths hd vs a some_ clear
@@ -531,18 +513,17 @@ theorem Decl.ready_sound (shaped : o.Shaped decl) {d : Decl} {lib : Nat} (hd : d
     obtain ⟨⟨t, xs⟩, br, len⟩ := w
     exact ⟨b, outs, t, xs, r, br, len.symm⟩
   | function _ | total _ _ | squash | other =>
-    simp only [model, hd, Option.some.injEq] at hact
-    subst hact; trivial
+    cases hact; trivial
 
 theorem Decl.pays_sound {d : Decl} {lib : Nat} (hd : decl lib = some d) {act : Act Val}
     (hact : model o decl lib = some act) {k k' r r' : Lead} {b : Nat} (h : d.pays k k' r b r' = true)
     {π : Nat → Nat} {n n' : Nat} (hk : k.worth π = n) (hk' : k'.worth π = n') :
     act.Pays n n' (r.worth π) b (r'.worth π) := by
   have zero : Lead.worth π [] = 0 := rfl
+  simp only [model, hd] at hact
   cases d with
   | known op =>
-    simp only [model, hd, Option.some.injEq] at hact
-    subst hact
+    cases hact
     cases op with
     | withdraw =>
       simp only [pays, decide_eq_true_eq] at h
@@ -559,13 +540,11 @@ theorem Decl.pays_sound {d : Decl} {lib : Nat} (hd : decl lib = some d) {act : A
       simp only [Op.act, Act.Pays]; omega
     | _ => exact Lead.le_sound π (by simpa only [pays] using h)
   | syscall widths =>
-    simp only [model, hd, Option.some.injEq] at hact
-    subst hact
+    cases hact
     simp only [pays, decide_eq_true_eq] at h
     exact ⟨zero ▸ Lead.le_sound π h.1, Lead.le_sound π h.2⟩
   | function _ | total _ _ | squash | other =>
-    simp only [model, hd, Option.some.injEq] at hact
-    subst hact; exact Lead.le_sound π (by simpa only [pays] using h)
+    cases hact; exact Lead.le_sound π (by simpa only [pays] using h)
 
 private theorem params_sound {ps : List Nat} {vs : List Val} (d : ps.Nodup) (len : vs.length = ps.length) :
     Valued (fun i => (vs[i]?).getD .token) (params ps) [.ofList ps vs] := by

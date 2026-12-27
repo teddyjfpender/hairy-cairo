@@ -602,8 +602,7 @@ theorem guarded_syscall {op : SystemCall} {A : HostAnswers} {G : Guard}
     (h : (guardSem (Impl.syscallFrame op).sem G ctx).rel br ([gas] :: [ptr] :: args) ws) :
     ∃ r : SystemCall.Reply, ws = op.results ptr r ∧ br = r.branch ∧
       r.flag = (A.io op ptr gas args).1 ∧ r.data = (A.io op ptr gas args).2 := by
-  simp only [hostGuard, Option.some.injEq] at hG
-  subst hG
+  cases hG
   obtain ⟨rel, io⟩ := h
   obtain ⟨g, p', xs, a, r, he, addr, input, output, hbr, hws⟩ := rel
   simp only [List.cons.injEq, and_true] at he
@@ -622,8 +621,7 @@ theorem guarded_syscall_gas {op : SystemCall} {A : HostAnswers} {G : Guard}
     (h : (guardSem (Impl.syscallFrame op).sem G ctx).rel br ([gas] :: [ptr] :: args) ws) :
     br = (syscallHandler op ptr A.io charge gas args).branch ∧
       ws = op.results ptr (syscallHandler op ptr A.io charge gas args) := by
-  simp only [hostGuard, Option.some.injEq] at hG
-  subst hG
+  cases hG
   obtain ⟨rel, io⟩ := h
   exact HairyCairoSpec.Sierra.syscall_result (syscall_contract (io gas ptr args rfl) hgas) rel
 
@@ -635,8 +633,7 @@ theorem guarded_cheatcode {selector : Int} {A : HostAnswers} {G : Guard}
     ∃ (start answer : Sierra.Cheatcode.Span) (input output : Value),
       vs = start.values ∧ ws = answer.values ∧ start.Contains ctx.heap input ∧
       answer.Contains ctx.heap output ∧ A.cheat selector input output := by
-  simp only [hostGuard, Option.some.injEq] at hG
-  subst hG
+  cases hG
   obtain ⟨⟨-, req, rec⟩, ans⟩ := h
   exact rec.handled (ans req rec)
 
@@ -652,8 +649,7 @@ theorem guarded_dict_new {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictNe
       (count + Felt.ofInt 1).val = count.val + 1 ∧ finalized.val ≤ count.val ∧
       ∀ j, j < count.val → ctx.heap (info.val + j * 3) = some start →
         ctx.heap (info.val + j * 3 + 1) = some start := by
-  simp only [hostGuard, Option.some.injEq] at hG
-  subst hG
+  cases hG
   obtain ⟨⟨-, p, a, info, count, finalized, start, rfl, addr, alloc, rfl⟩, fresh⟩ := h
   exact ⟨p, info, count, finalized, start, rfl, rfl,
     Sierra.Dictionary.Allocation.fresh alloc (fresh p a info count finalized start rfl addr alloc)⟩
@@ -670,8 +666,7 @@ theorem guarded_squash {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictSqua
     ∃ start u, Sierra.Dictionary.Trace ctx.heap rc gas arena last endRc endGas endArena out stop u ∧
       Refine.Squash.Indexed ctx.heap rc arena last start ∧ endArena.val = arena.val + 3 ∧
       Refine.Squash.Correct ctx.heap start last out stop u := by
-  simp only [hostGuard, Option.some.injEq] at hG
-  subst hG
+  cases hG
   obtain ⟨rel, ok⟩ := h
   obtain ⟨start, cond⟩ := SquashRuntime.conditions ok valid gasBound
   obtain ⟨u, trace, idx, -, arenaEq, -, correct⟩ := Refine.Squash.dict_squash_correct rel cond
@@ -683,8 +678,7 @@ theorem guarded_prices {d : Nat} {A : HostAnswers} {G : Guard}
     (hG : hostGuard A (.getBuiltinCosts d) = some G) {ctx : RunContext} {br : Nat}
     {vs ws : List Value} (h : (guardSem (Impl.getBuiltinCosts d).sem G ctx).rel br vs ws) :
     ws = [[ctx.priceTable]] ∧ ∀ s ∈ Sierra.Price.slots, (Sierra.Price.read ctx.heap ctx.priceTable s).val < Sierra.Price.cap := by
-  simp only [hostGuard, Option.some.injEq] at hG
-  subst hG
+  cases hG
   obtain ⟨⟨-, -, rfl⟩, ok⟩ := h
   exact ⟨rfl, fun s hs => (ok.read hs).2⟩
 

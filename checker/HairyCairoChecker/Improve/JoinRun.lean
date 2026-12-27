@@ -111,6 +111,11 @@ private theorem helds_to {g : Nat} : ∀ {ts : List Nat} {ws : List Value} {xs :
       · exact f.2 p mem
   | [], [], _ :: _, h | [], _ :: _, _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by cases h
 
+private theorem helds_length {g : Nat} {ts : List Nat} {ws : List Value} {xs : List Val} (h : J.Helds R g ts ws xs) :
+    xs.length = ts.length := by
+  obtain ⟨ss, shapes, fit, -, rfl⟩ := helds_to h
+  simp [readings, ← fit.1, HairyCairoSpec.Refine.mapM_length shapes]
+
 /-! ## Live variables -/
 
 variable (J R) in
@@ -389,9 +394,6 @@ private theorem values_at {H : Heap} : ∀ {ts : List Shape} {data : List Value}
 private theorem kept_one (c : Felt) : (Shape.kept [c]).numbers = [c.val] := by
   simp [Shape.kept, Val.list, Val.numbers]
 
-private theorem back (c : Felt) : Felt.ofNat' c.val = c :=
-  Fin.ext (by rw [Felt.val_ofNat', Nat.mod_eq_of_lt c.isLt])
-
 /-- The comparison finds the reply where raw Sierra found it. -/
 private theorem recorded_reply {op : SystemCall} {H : Heap} (field : FieldMemory H) {ptr : Felt} {a : Nat}
     {r : SystemCall.Reply} (addr : op.Address ptr a) (out : op.OutputAt H a r) {lib : Nat}
@@ -416,7 +418,7 @@ private theorem recorded_reply {op : SystemCall} {H : Heap} (field : FieldMemory
   unfold Join.recorded
   simp only [call, kept_one, flag', Option.bind_eq_bind, Option.bind_some]
   rw [show (if r.flag = 0 then 0 else 1) = r.branch from rfl, gives]
-  simp only [Option.bind_some, List.drop_succ_cons, List.drop_zero, found, back]
+  simp only [Option.bind_some, List.drop_succ_cons, List.drop_zero, found, Gas.ofNat'_val]
   rfl
 
 /-! ## The gas counter -/
@@ -970,6 +972,17 @@ structure Checked (T : Array (Option Join.Typing)) : Prop where
   /-- Each interpreted operation agrees with its raw relation. -/
   joins : ∀ i < J.pair.new.listing.rows.size, J.joins T i = true
 
+/-- Each function starts with its parameters, and the counter that it gets comes back, once. -/
+theorem Checked.begins {T : Array (Option Join.Typing)} (ok : Checked (J := J) T) {f : V1.SFunc} {k : Nat}
+    (inside : J.code.funcs[k]? = some f) :
+    J.lands T k (Refine.Env.ofList (f.params.map (·.1)) (f.params.map (·.2))) f.entry = true ∧
+      J.counters (f.params.map (·.2)) ≤ 1 ∧ J.counters (f.params.map (·.2)) = J.counters f.rets := by
+  have starts := ok.starts
+  simp only [Join.starts, Bool.and_eq_true] at starts
+  have begins := List.all_eq_true.mp starts.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at begins
+  exact ⟨begins.1.1.1, begins.1.1.2, begins.2⟩
+
 variable (J R) in
 /-- What a raw run from a statement of function `f` becomes on the machine of the comparison. -/
 private def Runs (F : Trust.AirFns) (refund : Nat → List Val → Nat) (e : EndToEnd.Env Request Reply)
@@ -1088,11 +1101,7 @@ private theorem lifted {T : Array (Option Join.Typing)} (ok : Checked J T) (fiel
       simp only [Bool.and_eq_true, beq_iff_eq] at is
       obtain ⟨rfl, rfl⟩ := is
       obtain ⟨k, inside⟩ := List.getElem?_of_mem (List.mem_of_find?_eq_some found)
-      have begins := ok.starts
-      simp only [Join.starts, Bool.and_eq_true] at begins
-      have begins := List.all_eq_true.mp begins.2 (callee, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at begins
-      obtain ⟨⟨⟨enter, -⟩, -⟩, balance⟩ := begins
+      obtain ⟨enter, -, balance⟩ := ok.begins inside
       obtain ⟨live₁, at₁, sub₁, one₁⟩ := lands_to enter
       obtain ⟨live₂, at₂, sub₂, one₂⟩ := lands_to next
       obtain ⟨ws, ins, a1, a2, helds⟩ := holds_get holds args_
@@ -1115,15 +1124,8 @@ private theorem lifted {T : Array (Option Join.Typing)} (ok : Checked J T) (fiel
       rw [← hist₁] at after
       obtain ⟨n₂, pc₂, env₂, w₂, as₂, ys₂, steps₂, ret₂, get₂, out₂, hist₂, still₂⟩ :=
         ih₂ at₂ fun_ one₂ (stack := stack) (w := w₁) back (fun x mem => clean x (List.mem_append_right _ mem)) after
-      have lens : ins.length = (callee.params.map (·.1)).length := by
-        obtain ⟨ss, sh, fit, -, rfl⟩ := helds_to helds
-        have a := HairyCairoSpec.Refine.mapM_length sh
-        simp only [List.length_map] at a ⊢
-        simp [readings, ← fit.1, a]
-      have outs : ys₁.length = xs.length := by
-        obtain ⟨ss, sh, fit, -, rfl⟩ := helds_to out₁
-        have a := HairyCairoSpec.Refine.mapM_length sh
-        simp [readings, ← fit.1, a, width]
+      have lens : ins.length = (callee.params.map (·.1)).length := by simp [helds_length helds]
+      have outs : ys₁.length = xs.length := (helds_length out₁).trans width.symm
       refine ⟨n₁ + (n₂ + 1) + 1, pc₂, env₂, w₂, as₂, ys₂, ?_, ret₂, get₂, out₂, ?_, fun none => ?_⟩
       · rw [marks]
         exact .cons (e := []) (.call row a2 lens) (steps₁.trans (.cons (e := []) (.ret ret₁ get₁ rfl outs) steps₂))
@@ -1156,12 +1158,8 @@ theorem counters_shapes : ∀ {ts : List Nat} {ss : List Shape}, J.shapesOf ts =
 
 /-- A function has at most one gas counter among its parameters. -/
 theorem entry_counters (ok : Checked J J.typing) {f : V1.SFunc} {k : Nat} (inside : J.code.funcs[k]? = some f) :
-    J.counters (f.params.map (·.2)) ≤ 1 := by
-  have begins := ok.starts
-  simp only [Join.starts, Bool.and_eq_true] at begins
-  have begins := List.all_eq_true.mp begins.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at begins
-  exact begins.1.1.2
+    J.counters (f.params.map (·.2)) ≤ 1 :=
+  (ok.begins inside).2.1
 
 /-- An entry point takes no pointer to prices. -/
 theorem entry_prices (ok : Checked J J.typing) {f : V1.SFunc} {j : Nat} {ss : List Shape} (member : f ∈ J.code.funcs)
@@ -1184,11 +1182,7 @@ theorem Join.lifts (J : Join) (ok : J.ok = true) : J.Lifts := by
   intro R F refund e f j ss ts args vs L decode member named takes gives fit field traced honest
   have good := checked ok
   obtain ⟨k, inside⟩ := List.getElem?_of_mem member
-  have begins := good.starts
-  simp only [Join.starts, Bool.and_eq_true] at begins
-  have begins := List.all_eq_true.mp begins.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
-  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at begins
-  obtain ⟨⟨⟨enter, few⟩, -⟩, balance⟩ := begins
+  obtain ⟨enter, few, balance⟩ := good.begins inside
   obtain ⟨live, at_, sub, one⟩ := lands_to enter
   have carry := carry_self (R := R) fit (entry_prices good member named takes) (counters_shapes takes ▸ few)
   have nil : J.Holds R (gasIn ss args) [] [] [] := fun v ty look => by cases look
@@ -1200,9 +1194,7 @@ theorem Join.lifts (J : Join) (ok : J.ok = true) : J.Lifts := by
   obtain ⟨ts', gives', fits, carry', rfl⟩ := helds_to out
   cases gives.symm.trans gives'
   have lens : (readings ss args).length = (f.params.map (·.1)).length := by
-    have a := HairyCairoSpec.Refine.mapM_length takes
-    simp only [List.length_map] at a ⊢
-    simp [readings, ← fit.1, a]
+    simp [helds_length (helds_of takes fit carry)]
   refine ⟨false, _, ⟨_, named, lens, rfl⟩, n, _, steps, ?_⟩
   rintro _ ⟨⟩
   refine ⟨as, _, ret, get, rfl, ?_⟩

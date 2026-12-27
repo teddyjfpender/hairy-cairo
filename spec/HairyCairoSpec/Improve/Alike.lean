@@ -214,8 +214,7 @@ private theorem twin_run {M : Model V} {host : EndToEnd.Env Request Reply} (blin
     | refl =>
       obtain ⟨args, vs, row, get, _, rfl⟩ := fin'
       obtain ⟨args2, vs2, row2, get2, _, e⟩ := fin2
-      cases Option.some.inj (row.symm.trans row2)
-      cases Option.some.inj (get.symm.trans get2)
+      cases row.symm.trans row2; cases get.symm.trans get2
       obtain ⟨_, _⟩ := o
       simp only [Outcome.mk.injEq] at e
       rw [e.1]
@@ -353,6 +352,8 @@ theorem values_renumber {M M' : Model V} {f : Nat → Nat} (same : ∀ lib, M li
     (rows : q.rows = p.rows.map (renumber f)) :
     values M decode m host price p = values M' decode m host price q := by
   have at_ (i : Nat) : q.rows[i]? = (p.rows[i]?).map (renumber f) := by simp [rows]
+  have back {i : Nat} {r' : Row} (row : q.rows[i]? = some r') : ∃ r, p.rows[i]? = some r ∧ renumber f r = r' :=
+    Option.map_eq_some_iff.mp (at_ i ▸ row)
   have stepped (s : State V) (e : List Mark) (t : State V) : Step M m host price p s e t ↔
       Step M' m host price q s e t := by
     constructor
@@ -366,23 +367,19 @@ theorem values_renumber {M M' : Model V} {f : Nat → Nat} (same : ∀ lib, M li
     · intro h
       cases h with
       | op row act get does br len =>
-        rw [at_] at row
-        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        obtain ⟨r, hr, eq⟩ := back row
         cases r <;> cases eq
         exact .op hr (same _ ▸ act) get does br len
       | call row get len =>
-        rw [at_] at row
-        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        obtain ⟨r, hr, eq⟩ := back row
         cases r <;> cases eq
         exact .call hr get len
       | ret row get top len =>
-        rw [at_] at row
-        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        obtain ⟨r, hr, eq⟩ := back row
         cases r <;> cases eq
         exact .ret hr get top len
       | skip row =>
-        rw [at_] at row
-        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        obtain ⟨r, hr, eq⟩ := back row
         cases r <;> cases eq
         exact .skip hr
   have ended (s : State V) (o : Outcome) : (values M decode m host price p).final s o ↔
@@ -391,8 +388,7 @@ theorem values_renumber {M M' : Model V} {f : Nat → Nat} (same : ∀ lib, M li
     · rintro ⟨args, vs, row, rest⟩
       exact ⟨args, vs, by rw [at_, row]; rfl, rest⟩
     · rintro ⟨args, vs, row, rest⟩
-      rw [at_] at row
-      obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+      obtain ⟨r, hr, eq⟩ := back row
       cases r <;> cases eq
       exact ⟨_, vs, hr, rest⟩
   have eq (L L' : Lts (State V) Mark Outcome) (a : L.step = L'.step) (b : L.final = L'.final) :
