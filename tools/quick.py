@@ -79,6 +79,7 @@ RULES = [
     ("tools/_payment_fees.py", "test_certify.py:fee-split,fee-surcharge"),
     ("tools/_storage_safe.py", "test_certify.py:storage-safe"),
     ("tools/_groups.py", "test_quick.py"),
+    ("tools/check_vm_agreement.py", "test_vm_agreement.py"),
     ("tools/_stand_in.py", "test_certify.py:mismatches,lying-projects,forged-lir-sierra"),
 ]
 # Seconds for a whole run with HC_CHECK_JOBS=4, measured on 24 December 2026 on a Mac with 18 cores and much other work
@@ -88,7 +89,9 @@ SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py":
            "test_docs.py --run": 32, "test_advise.py": 37, "test_gas.py": 43, "check_facts_command.py": 53, "check_same.py": 115,
            "check_same_command.py": 156, "check_improvement.py": 173, "test_bound.py": 207, "test_certify.py": 366,
            # Storage tests measured separately on 26 December 2026, one job.
-           "test_oz_multisig.py": 1, "test_storage_layout.py": 41}
+           "test_oz_multisig.py": 1, "test_storage_layout.py": 41,
+           # Source pin selection only, measured separately on 27 December 2026.
+           "test_vm_agreement.py": 1}
 # A changed script that takes longer does not run either.
 LONG = 240
 # What a script needs built, from the variables in its command.
