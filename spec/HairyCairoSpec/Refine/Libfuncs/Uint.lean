@@ -1,5 +1,4 @@
-import HairyCairoSpec.Refine.Equations
-import HairyCairoSpec.Refine.LocalWitness
+import HairyCairoSpec.Refine.CanRun
 import HairyCairoSpec.Sierra.Libfuncs.Uint
 
 /-! # Unsigned integer arithmetic and comparison
@@ -324,118 +323,45 @@ open LocalWitness
 
 /-! ## Standalone executions of range-checked unsigned operations
 
-Subtraction and full-width addition share a control-flow shape. Their first
-assertion and the direction of the overflow adjustment differ. The flag in
-the first temporary slot witnesses the branch. The range check constrains
+The flag in the first temporary slot witnesses the branch. The range check constrains
 the raw value on fallthrough and the adjusted value on the jump path.
 -/
 
-private def carryCode (add : Bool) :=
-  (if add then u128AddCode else subCode) ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ ⟨.fp, 2⟩ 1000
-
-private def carryImage (add : Bool) (x y flag raw adjusted check : Felt) :=
-  image (carryCode add) [x, y, flag, raw, adjusted] [check]
-
-private theorem carryFirst (add : Bool) (x y flag d w r : Felt)
-    (eq : if add then d = x + y else d + y = x) :
-    Step (carryImage add x y flag d w r) start ⟨1, 68, 64⟩ := by
-  cases add
-  · refine Step.mk (w := Felt.ofInt (wordsOf (carryCode false))[0]) (i := (carryCode false)[0].repr.1)
-      (o := ⟨x, d, y, some (d + y)⟩) (dstA := 65) (op0A := 68) (op1A := 66)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some eq) rfl rfl rfl
-    all_goals rfl
-  · refine Step.mk (w := Felt.ofInt (wordsOf (carryCode true))[0]) (i := (carryCode true)[0].repr.1)
-      (o := ⟨d, x, y, some (x + y)⟩) (dstA := 68) (op0A := 65) (op1A := 66)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some (Eq.symm eq)) rfl rfl rfl
-    all_goals rfl
-
-private theorem carryChoice (add : Bool) (x y flag d w r : Felt) :
-    Step (carryImage add x y flag d w r) ⟨1, 68, 64⟩ ⟨if flag = 0 then 3 else 8, 69, 64⟩ := by
-  cases add <;>
-    refine Step.mk (w := Felt.ofInt (wordsOf (carryCode true))[1]) (i := (carryCode true)[1].repr.1)
-      (o := ⟨flag, 0, Felt.ofNat' 7, none⟩) (dstA := 67) (op0A := 63) (op1A := 2)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-  all_goals rfl
-
-private theorem carryOrdinary (add : Bool) (x y d : Felt) :
-    Step (carryImage add x y 1 d 0 d) ⟨8, 69, 64⟩ ⟨9, 69, 64⟩ := by
-  cases add <;>
-    refine Step.mk (w := Felt.ofInt (wordsOf (carryCode true))[8]) (i := (carryCode true)[5].repr.1)
-      (o := ⟨d, pointer, d, some d⟩) (dstA := 68) (op0A := 64) (op1A := 128)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-  all_goals rfl
-
-private theorem carryAdjust (add : Bool) (x y d w : Felt)
-    (eq : if add then w + Felt.ofInt (2^128) = d else d + Felt.ofInt (2^128) = w) :
-    Step (carryImage add x y 0 d w w) ⟨3, 69, 64⟩ ⟨5, 70, 64⟩ := by
-  cases add
-  · refine Step.mk (w := Felt.ofInt (wordsOf (carryCode false))[3]) (i := (carryCode false)[2].repr.1)
-      (o := ⟨w, d, Felt.ofInt (2^128), some (d + Felt.ofInt (2^128))⟩)
-      (dstA := 69) (op0A := 68) (op1A := 4)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some eq) rfl rfl rfl
-    all_goals rfl
-  · refine Step.mk (w := Felt.ofInt (wordsOf (carryCode true))[3]) (i := (carryCode true)[2].repr.1)
-      (o := ⟨d, w, Felt.ofInt (2^128), some (w + Felt.ofInt (2^128))⟩)
-      (dstA := 68) (op0A := 69) (op1A := 4)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some eq) rfl rfl rfl
-    all_goals rfl
-
-private theorem carryCheck (add : Bool) (x y d w : Felt) :
-    Step (carryImage add x y 0 d w w) ⟨5, 70, 64⟩ ⟨6, 70, 64⟩ := by
-  cases add <;>
-    refine Step.mk (w := Felt.ofInt (wordsOf (carryCode true))[5]) (i := (carryCode true)[3].repr.1)
-      (o := ⟨w, pointer, w, some w⟩) (dstA := 69) (op0A := 64) (op1A := 128)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-  all_goals rfl
-
-private theorem carryJump (add : Bool) (x y d w : Felt) :
-    Step (carryImage add x y 0 d w w) ⟨6, 70, 64⟩ ⟨1000, 70, 64⟩ := by
-  cases add <;>
-    refine Step.mk (w := Felt.ofInt (wordsOf (carryCode true))[6]) (i := (carryCode true)[4].repr.1)
-      (o := ⟨0, 0, Felt.ofNat' 994, some (Felt.ofNat' 994)⟩) (dstA := 63) (op0A := 63) (op1A := 7)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-  all_goals rfl
-
-private theorem carryConstruct (add : Bool) (brs : List BranchImpl)
-    (outside : ∀ br ∈ brs, ¬ InRange 0 9 (br.exit.pc 0 9))
-    (x y d : Felt) (eq : if add then d = x + y else d + y = x)
-    (range : d.val < 2^128 ∨ ∃ w : Felt, w.val < 2^128 ∧
-      (if add then w + Felt.ofInt (2^128) = d else d + Felt.ofInt (2^128) = w)) :
-    Constructed ⟨carryCode add, brs, 1, some (⟨.fp, 0⟩, 0)⟩ binary [[pointer], [x], [y]] := by
-  have size : codeSize (carryCode add) = 9 := by cases add <;> rfl
-  have short : (wordsOf (carryCode add)).length ≤ 64 := by cases add <;> decide
-  rcases range with ordinary | ⟨w, bound, adjust⟩
-  · refine construct [x, y, 1, d, 0] [d] short ?_ rfl rfl (by simpa using ordinary) ?_
-    · simpa only [Compiled.size, size, start] using outside
-    simp only [Compiled.size, size]
-    exact ⟨⟨9, 69, 64⟩, 3, .step (by decide) (carryFirst add x y 1 d 0 d eq)
-      (.step (by decide) (carryChoice add x y 1 d 0 d)
-        (.step (by decide) (carryOrdinary add x y d) (.done _))), by decide⟩
-  · refine construct [x, y, 0, d, w] [w] short ?_ rfl rfl (by simpa using bound) ?_
-    · simpa only [Compiled.size, size, start] using outside
-    simp only [Compiled.size, size]
-    exact ⟨⟨1000, 70, 64⟩, 5, .step (by decide) (carryFirst add x y 0 d w w eq)
-      (.step (by decide) (carryChoice add x y 0 d w w) (.step (by decide) (carryAdjust add x y d w adjust)
-        (.step (by decide) (carryCheck add x y d w)
-          (.step (by decide) (carryJump add x y d w) (.done _))))), by decide⟩
+/-- Addition and subtraction put the raw result `d` into a cell and check either `d` or, on the
+jump path, the result `w` adjusted by 2^128. -/
+private theorem carryConstruct (add : Bool) (L : Nat) {x y d w : Felt}
+    (first : cond add (x + y = d) (d + y = x))
+    (range : d.val < 2^128 ∨
+      w.val < 2^128 ∧ cond add (w + Felt.ofInt (2^128) = d) (d + Felt.ofInt (2^128) = w)) :
+    ∃ c, cond add (u128OverflowingAddImpl 1000 binary) (uintOverflowingSubImpl L 1000 binary) = some c ∧
+      Constructed c binary [[pointer], [x], [y]] := by
+  rcases range with raw | ⟨adjusted, wrap⟩
+  · cases add
+    all_goals refine ⟨_, rfl, CanRun.construct [x, y, 1, d, 0] [d] rfl
+      (List.forall_mem_singleton.mpr raw) ?_⟩
+    · exact .first (diff (tmp 1) ⟨.fp, 1⟩ (.deref ⟨.fp, 2⟩)) ⟨_, rfl, congrArg some first⟩ <|
+        .skip 3 (a := tmp 0) (x := 1) rfl (by decide) <|
+        .last [atPtr (tmp 1) ⟨.fp, 0⟩ 0] ⟨checked rfl rfl, trivial⟩
+    · exact .first (plus (tmp 1) ⟨.fp, 1⟩ (.deref ⟨.fp, 2⟩)) ⟨_, rfl, congrArg some first⟩ <|
+        .skip 3 (a := tmp 0) (x := 1) rfl (by decide) <|
+        .last [atPtr (tmp 1) ⟨.fp, 0⟩ 0] ⟨checked rfl rfl, trivial⟩
+  · cases add
+    all_goals refine ⟨_, rfl, CanRun.construct [x, y, 0, d, w] [w] rfl
+      (List.forall_mem_singleton.mpr adjusted) ?_⟩
+    · exact .first (diff (tmp 1) ⟨.fp, 1⟩ (.deref ⟨.fp, 2⟩)) ⟨_, rfl, congrArg some first⟩ <|
+        .zero (a := tmp 0) rfl <| .block [plus (tmp 2) (tmp 1) (.imm (2 ^ 128)), atPtr (tmp 2) ⟨.fp, 0⟩ 0]
+          ⟨⟨_, rfl, congrArg some wrap⟩, checked rfl rfl, trivial⟩ <| .leave 1000
+    · exact .first (plus (tmp 1) ⟨.fp, 1⟩ (.deref ⟨.fp, 2⟩)) ⟨_, rfl, congrArg some first⟩ <|
+        .zero (a := tmp 0) rfl <| .block [diff (tmp 2) (tmp 1) (.imm (2 ^ 128)), atPtr (tmp 2) ⟨.fp, 0⟩ 0]
+          ⟨⟨_, rfl, congrArg some wrap⟩, checked rfl rfl, trivial⟩ <| .leave 1000
 
 /-- A subtraction trace needs a range check on either the raw difference
 or the difference biased by 2^128. No unsigned interpretation is assumed. -/
 theorem sub_checked_constructed (L : Nat) {x y : Felt}
     (range : (x - y).val < 2^128 ∨ (x - y + Felt.ofInt (2^128)).val < 2^128) :
     ∃ c, uintOverflowingSubImpl L 1000 binary = some c ∧
-      Constructed c binary [[pointer], [x], [y]] := by
-  refine ⟨_, rfl, carryConstruct false _ ?_ x y (x - y) ?_ ?_⟩
-  · intro br hb
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
-    rcases hb with rfl | rfl <;> dsimp only <;> decide
-  · change x - y + y = x
-    apply Fin.ext
-    rw [Felt.val_add, Felt.val_sub, Nat.mod_add_mod, Nat.add_right_comm,
-      Nat.sub_add_cancel (Nat.le_of_lt y.isLt), Nat.add_mod_left, Nat.mod_eq_of_lt x.isLt]
-  · rcases range with ok | wrapped
-    · exact .inl ok
-    · exact .inr ⟨_, wrapped, rfl⟩
+      Constructed c binary [[pointer], [x], [y]] :=
+  carryConstruct false L (by grind : x - y + y = x) (range.imp_right (⟨·, rfl⟩))
 
 /-- All widths use the same subtraction code. A borrow uses a 2^128 bias in
 the checked cell. The output reference itself accounts for the word width. -/
@@ -472,92 +398,17 @@ private theorem sumRange {L : Nat} (hL : L ≤ 2^128) {x y : Felt} (hx : x.val <
 /-- The full-width addition witness uses the actual carry or ordinary path. -/
 theorem add128_constructed {x y : Felt} (hx : x.val < 2^128) (hy : y.val < 2^128) :
     ∃ c, u128OverflowingAddImpl 1000 binary = some c ∧
-      Constructed c binary [[pointer], [x], [y]] :=
-  ⟨_, rfl, carryConstruct true _ (by decide) x y (x + y) rfl (sumRange (Nat.le_refl _) hx hy)⟩
-
-private def smallBody (L : Nat) :=
-  smallAddCode L ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ ⟨.fp, 2⟩ 1000
-
--- Instruction headers are independent of the modulus. Use the width-8
--- headers as a common spelling. Each fetch must still agree with the actual
--- code, and the immediate operands at PCs 4 and 10 must agree with L.
-private def smallWord (i : Fin 12) : Felt :=
-  Felt.ofInt ((wordsOf (smallBody 256))[i.val]'i.isLt)
-
-private def smallInstr (i : Fin 8) : Instruction :=
-  ((smallBody 256)[i.val]'i.isLt).repr.1
-
-private def smallImage (L : Nat) (x y flag a b check : Felt) :=
-  image (smallBody L) [x, y, flag, a, b] [check]
+      Constructed c binary [[pointer], [x], [y]] := by
+  rcases sumRange (Nat.le_refl _) hx hy with ordinary | ⟨w, adjusted⟩
+  · exact carryConstruct true 0 (w := 0) rfl (.inl ordinary)
+  · exact carryConstruct true 0 rfl (.inr adjusted)
 
 private def bias (L : Nat) := Felt.ofInt (2^128 - (L : Int))
 
-private theorem smallChoice (L : Nat) (x y flag a b check : Felt) :
-    Step (smallImage L x y flag a b check) start ⟨if flag = 0 then 2 else 8, 68, 64⟩ := by
-  refine Step.mk (w := smallWord 0) (i := smallInstr 0)
-    (o := ⟨flag, 0, Felt.ofNat' 8, none⟩) (dstA := 67) (op0A := 63) (op1A := 1)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-  all_goals rfl
-
-private theorem smallCarry (L : Nat) (x y w : Felt) :
-    Step (smallImage L x y 0 (x + y) w w) ⟨2, 68, 64⟩ ⟨3, 69, 64⟩ := by
-  refine Step.mk (w := smallWord 2) (i := smallInstr 1)
-    (o := ⟨x + y, x, y, some (x + y)⟩) (dstA := 68) (op0A := 65) (op1A := 66)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-  all_goals rfl
-
-private theorem smallWrap (L : Nat) (x y w : Felt) (eq : w + Felt.ofInt L = x + y) :
-    Step (smallImage L x y 0 (x + y) w w) ⟨3, 69, 64⟩ ⟨5, 70, 64⟩ := by
-  refine Step.mk (w := smallWord 3) (i := smallInstr 2)
-    (o := ⟨x + y, w, Felt.ofInt L, some (w + Felt.ofInt L)⟩)
-    (dstA := 68) (op0A := 69) (op1A := 4)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some eq) rfl rfl rfl
-  all_goals rfl
-
-private theorem smallCheck (L : Nat) (x y w : Felt) :
-    Step (smallImage L x y 0 (x + y) w w) ⟨5, 70, 64⟩ ⟨6, 70, 64⟩ := by
-  refine Step.mk (w := smallWord 5) (i := smallInstr 3)
-    (o := ⟨w, pointer, w, some w⟩) (dstA := 69) (op0A := 64) (op1A := 128)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-  all_goals rfl
-
-private theorem smallJump (L : Nat) (x y w : Felt) :
-    Step (smallImage L x y 0 (x + y) w w) ⟨6, 70, 64⟩ ⟨1000, 70, 64⟩ := by
-  refine Step.mk (w := smallWord 6) (i := smallInstr 4)
-    (o := ⟨0, 0, Felt.ofNat' 994, some (Felt.ofNat' 994)⟩) (dstA := 63) (op0A := 63) (op1A := 7)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-  all_goals rfl
-
-private def smallOrdinary (L : Nat) (x y : Felt) :=
-  smallImage L x y 1 (x + y + bias L) (x + y) (x + y + bias L)
-
-private theorem smallSum (L : Nat) (x y : Felt) :
-    Step (smallOrdinary L x y) ⟨8, 68, 64⟩ ⟨9, 69, 64⟩ := by
-  refine Step.mk (w := smallWord 8) (i := smallInstr 5)
-    (o := ⟨x + y, x, y, some (x + y)⟩) (dstA := 69) (op0A := 65) (op1A := 66)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-  all_goals rfl
-
-private theorem smallBias (L : Nat) (x y : Felt) :
-    Step (smallOrdinary L x y) ⟨9, 69, 64⟩ ⟨11, 70, 64⟩ := by
-  let v := x + y + bias L
-  refine Step.mk (w := smallWord 9) (i := smallInstr 6)
-    (o := ⟨v, x + y, bias L, some v⟩) (dstA := 68) (op0A := 69) (op1A := 10)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-  all_goals rfl
-
-private theorem smallChecked (L : Nat) (x y : Felt) :
-    Step (smallOrdinary L x y) ⟨11, 70, 64⟩ ⟨12, 70, 64⟩ := by
-  let v := x + y + bias L
-  refine Step.mk (w := smallWord 11) (i := smallInstr 7)
-    (o := ⟨v, pointer, v, some v⟩) (dstA := 68) (op0A := 64) (op1A := 128)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-  all_goals rfl
-
 private theorem biasRange {L : Nat} (hL : L ≤ 2^128) {z : Felt} (h : z.val < L) :
     (z + bias L).val < 2^128 := by
-  have : 2^128 < PRIME := by decide
   unfold bias
+  have : 2^128 < PRIME := by decide
   rw [Felt.val_add, Felt.val_ofInt_of_nonneg (by omega) (by omega), Nat.mod_eq_of_lt (by omega)]
   omega
 
@@ -567,30 +418,18 @@ theorem addSmall_constructed {L : Nat} (hL : L ≤ 2^128) {x y : Felt}
     (hx : x.val < L) (hy : y.val < L) :
     ∃ c, smallOverflowingAddImpl L 1000 binary = some c ∧
       Constructed c binary [[pointer], [x], [y]] := by
-  have short : (wordsOf (smallBody L)).length ≤ 64 := by change 12 ≤ 64; decide
   refine ⟨_, rfl, ?_⟩
   rcases sumRange hL hx hy with ordinary | ⟨w, bound, eq⟩
-  · let v := x + y + bias L
-    refine construct [x, y, 1, v, x + y] [v] short ?_ rfl rfl
-      (by simpa [v] using biasRange hL ordinary) ?_
-    · change ∀ br ∈ (_ : List BranchImpl), ¬ InRange 0 12 (br.exit.pc 0 12)
-      intro br hb
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
-      rcases hb with rfl | rfl <;> dsimp only <;> decide
-    change ∃ t n, RunIn (smallOrdinary L x y) (InRange 0 12) n start t ∧ ¬ InRange 0 12 t.pc
-    exact ⟨⟨12, 70, 64⟩, 4, .step (by decide) (smallChoice L x y 1 v (x + y) v)
-      (.step (by decide) (smallSum L x y) (.step (by decide) (smallBias L x y)
-        (.step (by decide) (smallChecked L x y) (.done _)))), by decide⟩
-  · refine construct [x, y, 0, x + y, w] [w] short ?_ rfl rfl (by simpa using bound) ?_
-    · change ∀ br ∈ (_ : List BranchImpl), ¬ InRange 0 12 (br.exit.pc 0 12)
-      intro br hb
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
-      rcases hb with rfl | rfl <;> dsimp only <;> decide
-    change ∃ t n, RunIn (smallImage L x y 0 (x + y) w w) (InRange 0 12) n start t ∧
-      ¬ InRange 0 12 t.pc
-    exact ⟨⟨1000, 70, 64⟩, 5, .step (by decide) (smallChoice L x y 0 (x + y) w w)
-      (.step (by decide) (smallCarry L x y w) (.step (by decide) (smallWrap L x y w eq)
-        (.step (by decide) (smallCheck L x y w) (.step (by decide) (smallJump L x y w) (.done _))))),
-      by decide⟩
+  · have fits := biasRange hL ordinary
+    generalize h : x + y + bias L = v at fits
+    exact CanRun.construct [x, y, 1, v, x + y] [v] rfl (List.forall_mem_singleton.mpr fits) <|
+      .skip 4 (a := tmp 0) (x := 1) rfl (by decide) <|
+        .last [plus (tmp 2) ⟨.fp, 1⟩ (.deref ⟨.fp, 2⟩), plus (tmp 1) (tmp 2) (.imm (2 ^ 128 - L)),
+          atPtr (tmp 1) ⟨.fp, 0⟩ 0] ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, congrArg some h⟩, checked rfl rfl, trivial⟩
+  · exact CanRun.construct [x, y, 0, x + y, w] [w] rfl (List.forall_mem_singleton.mpr bound) <|
+      .zero (a := tmp 0) rfl <|
+        .block [plus (tmp 1) ⟨.fp, 1⟩ (.deref ⟨.fp, 2⟩), diff (tmp 2) (tmp 1) (.imm L),
+          atPtr (tmp 2) ⟨.fp, 0⟩ 0] ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, congrArg some eq⟩, checked rfl rfl, trivial⟩ <|
+        .leave 1000
 
 end HairyCairoSpec.Refine
