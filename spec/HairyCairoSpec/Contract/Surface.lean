@@ -8,7 +8,8 @@ Bodies are the statements of `Cairo/Surface.lean`. A name there cannot be the ke
 that token another spelling that no text can have, in the file and in the tree alike.
 
 As in the reader for programs, `toks` is trusted and the parser is not: a tree counts only if its tokens are
-those of the file. See docs/spec/24-source-to-sierra.md, section 24.8.
+those of the file. A body that the parser cannot read stays in the tree as its tokens, and whoever uses it is
+refused. See docs/spec/24-source-to-sierra.md, section 24.8.
 -/
 
 namespace HairyCairoSpec.Contract
@@ -70,35 +71,68 @@ structure Head where
   /-- The result. -/
   out : Option TyC
 
+/-- What a `use` names. -/
+inductive Use where
+  /-- `a::b`, or `a::b as c`. -/
+  | one (path : List String) (as_ : Option String)
+  /-- `a::{b, c::d}`. -/
+  | group (path : List String) (uses : List Use) (trail : Bool)
+
+/-- A generic parameter. -/
+inductive Generic where
+  /-- `T`. -/
+  | type (name : String)
+  /-- `impl X: a::T<S>`, or `+a::T<S>` without a name. -/
+  | impl (name : Option String) (of_ : TyC)
+
+/-- The body of a function. One that the parser cannot read stays as text, with the reason. -/
+inductive Body where
+  /-- Statements. -/
+  | read (b : List Stmt)
+  /-- Tokens in which every brace has its partner. -/
+  | text (ts : List Token) (reason : Refusal)
+
+/-- A member of a trait or an impl. -/
+inductive Part where
+  /-- A function. A trait can leave the body out. -/
+  | fn (head : Head) (body : Option Body)
+  /-- `const X: T = e;`. A trait can leave the value out. -/
+  | const (name : String) (ty : TyC) (value : Option Ex)
+
 /-- A declaration. -/
 inductive ItemC where
-  /-- `use a::b;`, or `use a::{b, c};` with the names. -/
-  | use (exported : Bool) (path : List String) (names : Option (List String × Bool))
+  /-- `use ..;`. -/
+  | use (tags : List Tag) (exported : Bool) (what : Use)
+  /-- `const X: T = e;`. -/
+  | const (tags : List Tag) (exported : Bool) (name : String) (ty : TyC) (value : Ex)
   /-- A struct. -/
   | struct (tags : List Tag) (exported : Bool) (name : String) (fields : List Member) (trail : Bool)
   /-- An enum. -/
   | enum (tags : List Tag) (exported : Bool) (name : String) (variants : List (List Tag × String × Option TyC))
       (trail : Bool)
   /-- A function. -/
-  | fn (head : Head) (body : List Stmt)
-  /-- `trait X<T> { .. }` with heads of functions. -/
-  | trait (tags : List Tag) (exported : Bool) (name : String) (param : String) (fns : List Head)
-  /-- `impl X of a::T<S> { .. }`. -/
-  | impl (tags : List Tag) (exported : Bool) (name : String) (of_ : TyC) (fns : List (Head × List Stmt))
+  | fn (head : Head) (body : Body)
+  /-- `trait X<..> { .. }`. -/
+  | trait (tags : List Tag) (exported : Bool) (name : String) (generics : List Generic × Bool) (parts : List Part)
+  /-- `impl X<..> of a::T<S> { .. }`. -/
+  | impl (tags : List Tag) (exported : Bool) (name : String) (generics : List Generic × Bool) (of_ : TyC)
+      (parts : List Part)
   /-- `impl X = a::T<S>;`. -/
   | alias (tags : List Tag) (exported : Bool) (name : String) (is_ : TyC)
   /-- `component!(path: a, storage: b, event: c);`. -/
   | component (args : List (String × List String)) (trail : Bool)
   /-- A module. -/
   | mod (tags : List Tag) (exported : Bool) (name : String) (items : List ItemC)
+  /-- `mod x;`: a module in a file of its own. -/
+  | file (tags : List Tag) (exported : Bool) (name : String)
 
 /-- A file. -/
 abbrev FileC := List ItemC
 
 /-! ## Trees as tokens -/
 
-/-- A step of a path. It may be a keyword that names a module. -/
-def pathWord (s : String) : Toks := if s ∈ ["super", "crate"] then wd s else nm s
+/-- A step of a path. It may be a keyword that names a module, but not `self`. -/
+def pathWord (s : String) : Toks := if s ∈ ["super", "crate"] then wd s else need (s != me) (nm s)
 
 /-- A path. -/
 def pathC : List String → Toks
@@ -148,30 +182,73 @@ def Head.toks (h : Head) : Toks :=
     commas (h.params.map Member.toks) h.trail ++ sy ")" ++
     (match h.out with | none => some [] | some t => sy "->" ++ t.toks)
 
-/-- The tokens of a function. -/
-def fnToks (h : Head) (b : List Stmt) : Toks := h.toks ++ sy "{" ++ Stmt.all b ++ sy "}"
+/-- Every brace has its partner, after `n` open ones. So the text cannot leave the body that it stands in. -/
+def balanced : Nat → List Token → Bool
+  | n, [] => n = 0
+  | n, .sym "{" :: ts => balanced (n + 1) ts
+  | 0, .sym "}" :: _ => false
+  | n + 1, .sym "}" :: ts => balanced n ts
+  | n, _ :: ts => balanced n ts
+
+/-- The tokens of a body with its braces. -/
+def Body.toks : Body → Toks
+  | .read b => sy "{" ++ Stmt.all b ++ sy "}"
+  | .text ts _ => sy "{" ++ need (balanced 0 ts) (some ts) ++ sy "}"
+
+/-- The tokens of a value behind `=`. -/
+def valueToks : Option Ex → Toks
+  | none => some []
+  | some e => sy "=" ++ e.toks
+
+/-- The tokens of a member of a trait or an impl. -/
+def Part.toks : Part → Toks
+  | .fn h none => h.toks ++ sy ";"
+  | .fn h (some b) => h.toks ++ b.toks
+  | .const x t e => wd "const" ++ nm x ++ sy ":" ++ t.toks ++ valueToks e ++ sy ";"
+
+/-- The tokens of a generic parameter. -/
+def Generic.toks : Generic → Toks
+  | .type x => nm x
+  | .impl none t => sy "+" ++ t.toks
+  | .impl (some x) t => wd "impl" ++ nm x ++ sy ":" ++ t.toks
+
+/-- The tokens of generic parameters. Without any there are no brackets. -/
+def genericsToks : List Generic × Bool → Toks
+  | ([], trail) => need (!trail) (some [])
+  | (gs, trail) => sy "<" ++ commas (gs.map Generic.toks) trail ++ sy ">"
+
+mutual
+/-- The tokens of what a `use` names. -/
+def Use.toks : Use → Toks
+  | .one path none => pathC path
+  | .one path (some x) => pathC path ++ wd "as" ++ need (x != me) (nm x)
+  | .group path us trail => pathC path ++ sy "::" ++ sy "{" ++ commas (Use.all us) trail ++ sy "}"
+/-- The tokens of each of them. -/
+def Use.all : List Use → List Toks
+  | [] => []
+  | u :: us => u.toks :: Use.all us
+end
 
 mutual
 /-- The tokens of a declaration. -/
 def ItemC.toks : ItemC → Toks
-  | .use e path names => pubToks e ++ wd "use" ++ pathC path ++
-      (match names with
-        | none => some []
-        | some (xs, trail) => sy "::" ++ sy "{" ++ commas (xs.map nm) trail ++ sy "}") ++ sy ";"
+  | .use as e u => tagsToks as ++ pubToks e ++ wd "use" ++ u.toks ++ sy ";"
+  | .const as e x t v => tagsToks as ++ pubToks e ++ wd "const" ++ nm x ++ sy ":" ++ t.toks ++ valueToks (some v) ++ sy ";"
   | .struct as e x fs trail => tagsToks as ++ pubToks e ++ wd "struct" ++ nm x ++ sy "{" ++
       commas (fs.map Member.toks) trail ++ sy "}"
   | .enum as e x vs trail => tagsToks as ++ pubToks e ++ wd "enum" ++ nm x ++ sy "{" ++
       commas (vs.map fun (bs, y, t) => tagsToks bs ++ nm y ++
         (match t with | none => some [] | some t => sy ":" ++ t.toks)) trail ++ sy "}"
-  | .fn h b => fnToks h b
-  | .trait as e x t fs => tagsToks as ++ pubToks e ++ wd "trait" ++ nm x ++ sy "<" ++ nm t ++ sy ">" ++ sy "{" ++
-      joined (fs.map fun h => h.toks ++ sy ";") ++ sy "}"
-  | .impl as e x t fs => tagsToks as ++ pubToks e ++ wd "impl" ++ nm x ++ wd "of" ++ t.toks ++ sy "{" ++
-      joined (fs.map fun f => fnToks f.1 f.2) ++ sy "}"
+  | .fn h b => h.toks ++ b.toks
+  | .trait as e x gs ps => tagsToks as ++ pubToks e ++ wd "trait" ++ nm x ++ genericsToks gs ++ sy "{" ++
+      joined (ps.map Part.toks) ++ sy "}"
+  | .impl as e x gs t ps => tagsToks as ++ pubToks e ++ wd "impl" ++ nm x ++ genericsToks gs ++ wd "of" ++ t.toks ++
+      sy "{" ++ joined (ps.map Part.toks) ++ sy "}"
   | .alias as e x t => tagsToks as ++ pubToks e ++ wd "impl" ++ nm x ++ sy "=" ++ t.toks ++ sy ";"
   | .component args trail => wd "component" ++ sy "!" ++ sy "(" ++
       commas (args.map fun a => nm a.1 ++ sy ":" ++ pathC a.2) trail ++ sy ")" ++ sy ";"
   | .mod as e x is => tagsToks as ++ pubToks e ++ wd "mod" ++ nm x ++ sy "{" ++ ItemC.all is ++ sy "}"
+  | .file as e x => tagsToks as ++ pubToks e ++ wd "mod" ++ nm x ++ sy ";"
 /-- The tokens of declarations. -/
 def ItemC.all : List ItemC → Toks
   | [] => some []

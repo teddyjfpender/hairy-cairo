@@ -76,6 +76,8 @@ structure Globals where
   fns : List FnSig := []
   /-- Imported traits, types and functions of the corelib. -/
   imports : List String := []
+  /-- Constants with their paths. Only a contract has them; the reader for programs refuses `const`. -/
+  consts : List (List String × Expr × T) := []
 
 /-- What the elaborator learns on its way. -/
 structure State where
@@ -659,6 +661,14 @@ def zero (c : Ctx) (t : T) : M Expr := do
   | .var _ => if c.final then unsupported "a type annotation is needed" else return .lit .unit
   | _ => unsupported "`Zero` for this type"
 
+/-- `Bounded::MAX` for an unsigned type. As with `Zero`, only a contract can import `core::num::traits::Bounded`. -/
+def largest (c : Ctx) (t : T) : M Expr := do
+  match ← head t with
+  | .int i => if i.signed then unsupported "`Bounded` for a signed integer" else return .lit (.int i (2 ^ i.width.bits - 1))
+  | .u256 => return .lit (.wide 2 (2 ^ 256 - 1))
+  | .var _ => if c.final then unsupported "a type annotation is needed" else return .lit .unit
+  | _ => unsupported "`Bounded` for this type"
+
 /-! ## Expressions -/
 
 /-- An expression that does not end normally, where a type is needed. -/
@@ -707,6 +717,10 @@ def expr (n : Nat) (c : Ctx) (e : Ex) : M (Expr × T) :=
       | .paren e => expr n c e
       | .path xs =>
           if let some (p, t, _) ← place? c e then return (.place p, t)
+          if let some r := c.globals.consts.lookup xs then return r
+          if xs = ["Bounded", "MAX"] ∧ "Bounded" ∈ c.globals.imports then
+            let t ← fresh
+            return (← largest c t, t)
           match ← enumOf c.globals xs with
           | some t =>
               let (k, s) ← variant c.globals t xs

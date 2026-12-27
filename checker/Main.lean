@@ -71,7 +71,8 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   (`HairyCairoChecker/Starknet/Report.lean`). It does not say that a call ends.
   `entries.json` has the rows `[selector, function, offset]` of the lists `external` and `constructor`.
 * `hc-check contract-source <contract.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json> <entries.json>
-  [--contract NAME] --json`: which entry points of a contract, as written in Cairo, agree with the compiled class. The
+  [--contract NAME] [--at MODULE] [--module MODULE FILE].. --json`: which entry points of a contract, as written in Cairo,
+  agree with the compiled class. `--at` is the module of the first file, and `--module` gives a file with components. The
   wrappers and the storage access are derived from the source (`HairyCairoChecker/Contract/Report.lean`). The claim is
   about calls that end.
 * `hc-check optimized-casm <original> <sierra> <casm> <cert> <original-costs> <costs> <signatures> --json`: the
@@ -567,32 +568,51 @@ private def checkClass (sierra casm cert costs entries : String) : IO UInt32 := 
     ("entries_sha256", .str (Sha256.hexDigest eb))])).compress
   return if accepted then 0 else 1
 
+/-- What `contract-source` is asked about, besides the files of the class. -/
+private structure SourceQuery where
+  /-- The contract, if the file has several. -/
+  name : Option String := none
+  /-- The module of the first file. -/
+  home : String := "crate"
+  /-- Other files with their modules. -/
+  modules : List (String × String) := []
+
+/-- The options behind the files of `contract-source`. -/
+private def sourceQuery (q : SourceQuery) : List String → Option SourceQuery
+  | ["--json"] => some { q with modules := q.modules.reverse }
+  | "--contract" :: x :: rest => if q.name.isNone then sourceQuery { q with name := some x } rest else none
+  | "--at" :: x :: rest => sourceQuery { q with home := x } rest
+  | "--module" :: x :: file :: rest => sourceQuery { q with modules := (x, file) :: q.modules } rest
+  | _ => none
+
 /-- Compares the entry points of a contract in Cairo with a compiled class. It is accepted if one entry point is accepted
 down to CASM. -/
-private def checkContract (name : Option String) (source sierra casm cert costs entries : String) : IO UInt32 := do
-  let text ← IO.FS.readBinFile source
+private def checkContract (q : SourceQuery) (source sierra casm cert costs entries : String) : IO UInt32 := do
+  let files ← ((q.home, source) :: q.modules).mapM fun (m, file) => return (m, ← IO.FS.readBinFile file)
   let (sb, s) ← captureJson sierra
   let (cb, c) ← captureJson casm
   let (tb, t) ← captureJson cert
   let (kb, k) ← captureJson costs
   let (eb, e) ← captureJson entries
   let digest := Sha256.hexDigest sb
-  let result : Except String (Nat × Bool × Json × List String) := do
+  let result : Except String V1.Contract.Verdict := do
     let p ← V1.Sierra.parse s
     let cert ← V1.Cert.parse t
     let table ← Gas.Costs.parse k cert.upstream
     unless table.sierraSha256 == digest do throw "OBL-COST-BIND: the gas costs belong to another Sierra program"
     let (external, constructor) ← V1.Starknet.tables e
-    V1.Contract.answer name text p (← V1.Casm.parse c) cert table external constructor
-  let (accepted, whole, rows, extra, reason) := match result with
-    | .ok (n, whole, rows, extra) => (n != 0, whole, rows, extra, if n != 0 then [] else ["no entry point is accepted"])
-    | .error why => (false, false, .arr #[], [], [why])
+    V1.Contract.answer q.name (files.map fun (m, x) => (m.splitOn "::", x)) p (← V1.Casm.parse c) cert table external constructor
+  let (v, reason) := match result with
+    | .ok v => (v, if v.accepted != 0 then [] else ["no entry point is accepted"])
+    | .error why => (⟨0, false, .arr #[], [], []⟩, [why])
+  let accepted := v.accepted != 0
+  let modules := files.map fun (m, x) => (m, Json.str (Sha256.hexDigest x))
   IO.println (Json.mkObj (reason.map (("reason", .str ·)) ++ [
     ("format", .str "hc-check/contract-source/v1"), ("upstream", .str V1.Upstream.cairo222.marker),
     ("result", .str (if accepted then "accepted" else "refused")),
-    ("scope", .str (if whole then "every-entry-point" else "accepted-entry-points")), ("entries", rows),
-    ("not_in_source", Lean.toJson extra), ("theorem", .str "HairyCairoChecker.V1.Contract.follows"), ("production", .bool false),
-    ("source_sha256", .str (Sha256.hexDigest text)), ("sierra_sha256", .str digest),
+    ("scope", .str (if v.whole then "every-entry-point" else "accepted-entry-points")), ("entries", v.rows),
+    ("not_in_source", Lean.toJson v.extra), ("unread", .mkObj (v.unread.map fun (x, r) => (x, .str r))), ("theorem", .str "HairyCairoChecker.V1.Contract.follows"), ("production", .bool false),
+    ("source_sha256", .mkObj modules), ("sierra_sha256", .str digest),
     ("casm_sha256", .str (Sha256.hexDigest cb)), ("certificate_sha256", .str (Sha256.hexDigest tb)),
     ("costs_sha256", .str (Sha256.hexDigest kb)), ("entries_sha256", .str (Sha256.hexDigest eb))])).compress
   return if accepted then 0 else 1
@@ -1485,7 +1505,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-sierra <source> <sierra> (--no-gas | --costs <costs>) --json \
         | hc-check source-casm <source> <sierra> <casm> <cert> <costs> [--no-gas] --json \
         | hc-check finished-calls <sierra> <casm> <cert> <costs> <entries> --json \
-        | hc-check contract-source <source> <sierra> <casm> <cert> <costs> <entries> [--contract NAME] --json \
+        | hc-check contract-source <source> <sierra> <casm> <cert> <costs> <entries> [--contract NAME] [--at MODULE] [--module MODULE FILE].. --json \
         | hc-check source-gaps <source> [<sierra> (--no-gas | --costs <costs> | <casm> <cert> <costs>)] --json \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
@@ -1559,8 +1579,9 @@ def main (args : List String) : IO UInt32 := do
     | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm false file s c t k
     | ["source-casm", file, s, c, t, k, "--json"] => checkSourceCasm true file s c t k
     | ["finished-calls", s, c, t, k, e, "--json"] => checkClass s c t k e
-    | ["contract-source", file, s, c, t, k, e, "--json"] => checkContract none file s c t k e
-    | ["contract-source", file, s, c, t, k, e, "--contract", name, "--json"] => checkContract (some name) file s c t k e
+    | "contract-source" :: file :: s :: c :: t :: k :: e :: options => match sourceQuery {} options with
+        | some q => checkContract q file s c t k e
+        | none => IO.eprintln "hc-check contract-source: unknown options" *> return 2
     | ["source-gaps", file, "--json"] => sourceGaps file none none
     | ["source-gaps", file, s, "--no-gas", "--json"] => sourceGaps file (some (s, none)) none
     | ["source-gaps", file, s, "--costs", k, "--json"] => sourceGaps file (some (s, some k)) none

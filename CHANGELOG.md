@@ -19,8 +19,9 @@ This file lists what changed for people who use hairy-cairo.
   [23.7](docs/spec/23-machine-models.md#237-programs-with-calls-loops-and-arrays). `make cell-kinds` measures it. No command
   uses it yet.
 - `hc-check contract-source` compares the entry points of a contract, as you write them in Cairo, with its compiled class: the
-  same calls to Starknet and the same result, for all calldata, callers and replies. It covers all entry points of the example
-  contract `erc20` of the Cairo compiler, with maps, events and the caller. The fragment is still small. See [what it covers](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts).
+  same calls to Starknet and the same result, for all calldata, callers and replies. It reads maps, events, the caller, and components from other
+  files and packages. It covers most entry points of the example contracts of the Cairo compiler, and of `ERC20Upgradeable` of
+  OpenZeppelin 4.0.1 among others `transfer`, `approve` and `transfer_from`. `ByteArray` and `ClassHash` are still missing. See [what it covers](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts).
   `hc certify` does not use it yet.
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).

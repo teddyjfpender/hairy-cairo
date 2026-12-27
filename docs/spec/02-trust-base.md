@@ -295,8 +295,10 @@ adds trusted text. No human has reviewed it yet, and no release count uses it.
 | File | Definitions |
 | --- | --- |
 | [Contract/Action.lean](../../spec/HairyCairoSpec/Contract/Action.lean) | `Kind`, `slot`, `Arg`, `given`, `Act`, `Final` and `Act.Shows`: the system calls of an entry point, the addresses of map entries, and how it ends |
-| [Contract/Surface.lean](../../spec/HairyCairoSpec/Contract/Surface.lean), [Reader.lean](../../spec/HairyCairoSpec/Contract/Reader.lean) | The tokens of a tree, and `readContract` |
-| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, entries of maps and their keys, events, dispatcher calls, selectors, and which cells of the execution information are the caller and the contract. A function with `self` stands in the place of its call. It also says which functions are entry points, from a closed list of attributes. That it agrees with the plugin is tested, not proved |
+| [Contract/Surface.lean](../../spec/HairyCairoSpec/Contract/Surface.lean), [Reader.lean](../../spec/HairyCairoSpec/Contract/Reader.lean) | The tokens of a tree, `letters` and `readContract` |
+| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, entries of maps and their keys, events, dispatcher calls, selectors, and which cells of the execution information are the caller and the contract. A function with `self` stands in the place of its call. That it agrees with the plugin is tested, not proved |
+| [Contract/Project.lean](../../spec/HairyCairoSpec/Contract/Project.lean) | `find` and `resolve`: the declaration that a path names, through the files of a project |
+| [Contract/Unit.lean](../../spec/HairyCairoSpec/Contract/Unit.lean) | What a contract and its components declare: storage, events, constants, functions, the impls that a component gets from the contract, and which functions are entry points. Closed lists of attributes and imports. Tested like `Elaborate`, not proved |
 | [Contract/Entry.lean](../../spec/HairyCairoSpec/Contract/Entry.lean), [Claim.lean](../../checker/HairyCairoChecker/Contract/Claim.lean) | `pedersen`, `Runs` and `Follows`, the claim |
 | [Cairo/Elaborate.lean](../../spec/HairyCairoSpec/Cairo/Elaborate.lean) | `zero`: what `Zero::zero()`, `is_zero` and `is_non_zero` mean. Only contracts can use them |
 

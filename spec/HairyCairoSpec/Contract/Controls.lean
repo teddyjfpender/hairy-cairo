@@ -1,0 +1,198 @@
+import HairyCairoSpec.Contract.Entry
+import HairyCairoSpec.Contract.Reader
+
+/-!
+# Controls for the reader of contracts
+
+Small contracts with their system calls and results, and texts that the reader refuses. See
+docs/spec/24-source-to-sierra.md, section 24.8.
+-/
+
+namespace HairyCairoSpec.Contract
+
+open HairyCairoSpec.Cairo
+
+private def text (s : String) : ByteArray := s.toUTF8
+
+/-- A hash for the controls. The checker uses Keccak. -/
+private def short (s : String) : Nat := s.length
+
+private def head : String :=
+  "#[starknet::contract] mod c { use starknet::storage::{Map, StorageMapReadAccess, StoragePathEntry, StoragePointerReadAccess,
+     StoragePointerWriteAccess};
+   use starknet::{ContractAddress, get_caller_address}; use core::num::traits::Zero;
+   #[storage] struct Storage { sum: u128, other: felt252, wide: Map<u128, Map<(felt252, u8), u256>> }
+   #[event] #[derive(Drop, starknet::Event)] enum Event { Long: Moved }
+   #[derive(Drop, starknet::Event)] struct Moved { #[key] who: ContractAddress, by: u128 }
+   #[generate_trait] impl Inner of InnerTrait {
+     fn bump(ref self: ContractState, by: u128) -> u128 {
+       if by == 0 { return 7; } self.sum.write(by); self.sum.read() }
+     fn again(ref self: ContractState) { self.again(); } } "
+
+private def file (body : String) : ByteArray :=
+  text (head ++ "#[external(v0)] fn grow(ref self: ContractState, by: u128) -> u128 { " ++ body ++ " } }")
+
+/-- A hash for the controls. It keeps the order of the keys. -/
+private def pair : Hash := fun x y => 100 * x + y
+
+/-- A host with cells by address. The caller is 77. -/
+private def cells : Host (List (Felt × Felt)) := fun w op args => match op.name, args with
+  | "StorageRead", [_, [a]] => (.done [[(w.lookup a).getD 0]], w)
+  | "StorageWrite", [_, [a], [x]] => (.done [], (a, x) :: w)
+  | "GetExecutionInfo", [] => (.done (List.replicate 10 [] ++ [[77, 78, 79]]), w)
+  | "EmitEvent", _ => (.done [], w)
+  | _, _ => (.failed [], w)
+
+private def ran (body : String) (data : List Felt) (w : List (Felt × Felt)) :
+    Option (List (List (List Felt)) × Final) :=
+  match readContract short none [(["crate"], file body)] with
+  | .ok c => match c.entries with
+    | [e] => match e.act with
+      | .ok a => (a.run pair c.program 60 cells [] data w).map fun (t, r, _) => (t.map (·.request.args), r)
+      | .error _ => none
+    | _ => none
+  | .error _ => none
+
+/-- Reads and writes in the order of the text, and a result. The hash of `sum` is 3 here. -/
+example : ran "let new = self.sum.read() + by; self.sum.write(new); new" [5] [(3, 7)] =
+    some ([[[0], [3]], [[0], [3], [12]]], .returned [12]) := by decide +kernel
+
+/-- An overflow panics after the read, and nothing is written. -/
+example : ran "let new = self.sum.read() + by; self.sum.write(new); new" [5] [(3, 2 ^ 128 - 1)] =
+    some ([[[0], [3]]], .panicked [Elab.why "u128_add Overflow"]) := by decide +kernel
+
+/-- A cell that is no `u128`. -/
+example : ran "self.sum.read()" [5] [(3, -1)] =
+    some ([[[0], [3]]], .panicked [Elab.why "StoreU128 - non u128"]) := by decide +kernel
+
+/-- The two panics of the wrapper. -/
+example : ran "by" [] [] = some ([], .panicked [Elab.why "Failed to deserialize param #1"]) := by decide +kernel
+example : ran "by" [1, 2] [] = some ([], .panicked [Elab.why "Input too long for arguments"]) := by decide +kernel
+
+/-- Only the taken branch asks the host, and the rest of the block follows both. -/
+example : ran "if by > 1 { self.other.write(9); } self.sum.write(by); by" [2] [] =
+    some ([[[0], [5], [9]], [[0], [3], [2]]], .returned [2]) := by decide +kernel
+example : ran "if by > 1 { self.other.write(9); } self.sum.write(by); by" [1] [] =
+    some ([[[0], [3], [1]]], .returned [1]) := by decide +kernel
+
+/-- The address of an entry of a map: the keys in their order, and the two halves of the value behind each other. -/
+example : ran "self.wide.entry(by).read((2, 3)); by" [1] [] =
+    some ([[[0], [4010203]], [[0], [4010204]]], .returned [1]) := by decide +kernel
+example : ran "self.wide.entry(by).entry((2, 3)).write(9); by" [1] [] =
+    some ([[[0], [4010203], [9]], [[0], [4010204], [0]]], .returned [1]) := by decide +kernel
+example : ran "self.wide.entry(by).write(9); by" [1] [] = none := by decide +kernel
+
+/-- Another function with `self`: its body stands at the place of the call, and `return` leaves only it. -/
+example : ran "self.bump(by) + self.bump(0)" [4] [(3, 1)] =
+    some ([[[0], [3], [4]], [[0], [3]]], .returned [11]) := by decide +kernel
+example : ran "self.again(); by" [4] [] = none := by decide +kernel
+
+/-- The caller, `Zero`, and an event: the selector and the keys, and then the data. -/
+example : ran "let who = get_caller_address(); if who.is_non_zero() { self.emit(Moved { by, who }); } by" [4] [] =
+    some ([[], [[4, 77], [4]]], .returned [4]) := by decide +kernel
+example : ran "self.emit(Event::Long(Moved { who: Zero::zero(), by })); by" [4] [] =
+    some ([[[4, 0], [4]]], .returned [4]) := by decide +kernel
+example : ran "self.emit(Moved { by }); by" [4] [] = none := by decide +kernel
+
+/-- What the reader does not know is refused: another method of `self`, a system call inside a loop, and a
+value of another type for a storage variable. -/
+example : ran "self.clear(); by" [1] [] = none := by decide +kernel
+example : ran "loop { self.sum.write(by); break; } by" [1] [] = none := by decide +kernel
+example : ran "self.other.write(by); by" [1] [] = none := by decide +kernel
+
+/-- The entry points of the contract with one more declaration, or `none` if the reader refuses it. -/
+private def listed (more : String) : Option (List String) :=
+  match readContract short none [(["crate"], text (head ++ more ++ " }"))] with
+  | .ok c => some (c.entries.map (·.name))
+  | .error _ => none
+
+private def get : String := "fn get(self: @ContractState) -> u128 { self.sum.read() } }"
+
+/-- An attribute of the impl decides which functions are entry points. -/
+example : listed ("#[abi(embed_v0)] impl A of super::I<ContractState> { " ++ get) = some ["get"] := by decide +kernel
+example : listed ("#[generate_trait] #[abi(per_item)] impl A of I { #[external(v0)] " ++ get) = some ["get"] := by
+  decide +kernel
+example : listed ("#[generate_trait] #[abi(per_item)] impl A of I { " ++ get) = some [] := by decide +kernel
+example : listed ("#[generate_trait] impl A of I { " ++ get) = some [] := by decide +kernel
+
+/-- The plugin ignores `#[external(v0)]` in an impl without `#[abi(per_item)]`. The reader refuses it. -/
+example : listed ("#[generate_trait] impl A of I { #[external(v0)] " ++ get) = none := by decide +kernel
+
+/-- `#[cfg(..)]` can remove a declaration, so it is refused at every place. -/
+example : listed ("#[cfg(test)] #[abi(embed_v0)] impl A of super::I<ContractState> { " ++ get) = none := by decide +kernel
+example : listed ("#[abi(embed_v0)] impl A of super::I<ContractState> { #[cfg(test)] " ++ get) = none := by
+  decide +kernel
+example : listed "#[cfg(test)] #[constructor] fn constructor(ref self: ContractState) { }" = none := by decide +kernel
+example : listed "#[cfg(test)] fn two() -> u128 { 2 }" = none := by decide +kernel
+example : listed "#[cfg(test)] #[derive(Drop, starknet::Event)] struct A { }" = none := by decide +kernel
+
+/-! ## Components -/
+
+/-- A component in a file of its own: a variable, an event, a constant, a hook and a function that a contract can embed.
+The hash of a name is its length, so `sum` has the address 3 and `Up` the selector 2. -/
+private def part : String :=
+  "#[starknet::component] pub mod part { use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
+   #[storage] pub struct Storage { sum: u128 }
+   #[event] #[derive(Drop, starknet::Event)] pub enum Event { Up: Up }
+   #[derive(Drop, starknet::Event)] pub struct Up { by: u128 }
+   pub trait Hook<T> { const LIMIT: u128; fn before(ref self: ComponentState<T>, by: u128) { } }
+   #[embeddable_as(GetImpl)] impl Get<T, +HasComponent<T>, impl H: Hook<T>> of super::Any<ComponentState<T>> {
+     fn limit(self: @ComponentState<T>) -> u128 { H::LIMIT } }
+   #[generate_trait] pub impl Inner<T, +HasComponent<T>, impl H: Hook<T>> of InnerTrait<T> {
+     fn up(ref self: ComponentState<T>, by: u128) {
+       H::before(ref self, by); self.sum.write(self.sum.read() + by); self.emit(Up { by }); } } }"
+
+/-- A contract with this component. `tag` stands before its variant, and `more` are further declarations. -/
+private def whole (tag more : String) : String :=
+  "#[starknet::contract] mod c { use parts::inner::part; use starknet::storage::StoragePointerReadAccess;
+   component!(path: part, storage: p, event: PartEvent);
+   #[abi(embed_v0)] impl G = part::GetImpl<ContractState>; impl I = part::Inner<ContractState>;
+   #[storage] struct Storage { #[substorage(v0)] p: part::Storage }
+   #[event] #[derive(Drop, starknet::Event)] enum Event { " ++ tag ++ " PartEvent: part::Event }
+   #[external(v0)] fn go(ref self: ContractState, by: u128) { self.p.up(by); } " ++ more ++ " }"
+
+private def bare : String := "impl H of part::Hook<ContractState> { const LIMIT: u128 = 7; }"
+
+private def hook : String := "impl H of part::Hook<ContractState> { const LIMIT: u128 = 7;
+  fn before(ref self: part::ComponentState<ContractState>, by: u128) { assert(self.sum.read() != by, 'no'); } }"
+
+/-- One call of an entry point, with the files of the package. -/
+private def built (library source name : String) (data : List Felt) (w : List (Felt × Felt)) :
+    Option (List (List (List Felt)) × Final) :=
+  match readContract short none [(["crate"], text source), (["parts"], text library), (["parts", "inner"], text part)] with
+  | .ok c => (c.entries.find? (·.name = name)).bind fun e => match e.act with
+      | .ok a => (a.run pair c.program 60 cells [] data w).map fun (t, r, _) => (t.map (·.request.args), r)
+      | .error _ => none
+  | .error _ => none
+
+/-- The variant of the contract comes first in the keys of an event, and `#[flat]` leaves it out. -/
+example : built "pub mod inner;" (whole "" bare) "go" [5] [(3, 1)] =
+    some ([[[0], [3]], [[0], [3], [6]], [[9, 2], [5]]], .returned []) := by decide +kernel
+example : built "pub mod inner;" (whole "#[flat]" bare) "go" [5] [(3, 1)] =
+    some ([[[0], [3]], [[0], [3], [6]], [[2], [5]]], .returned []) := by decide +kernel
+
+/-- The hook of the contract runs at its place, and it can stop the call. -/
+example : built "pub mod inner;" (whole "" hook) "go" [5] [(3, 1)] =
+    some ([[[0], [3]], [[0], [3]], [[0], [3], [6]], [[9, 2], [5]]], .returned []) := by decide +kernel
+example : built "pub mod inner;" (whole "" hook) "go" [5] [(3, 5)] =
+    some ([[[0], [3]]], .panicked [Elab.why "no"]) := by decide +kernel
+
+/-- An embedded function of the component is an entry point. Its constant is the one of the contract. -/
+example : built "pub mod inner;" (whole "" bare) "limit" [] [] = some ([], .returned [7]) := by decide +kernel
+
+/-- Without an impl for the hook, or with two, the function is refused, and so is a module that can be absent. -/
+example : built "pub mod inner;" (whole "" "") "go" [5] [] = none := by decide +kernel
+example : built "pub mod inner;" (whole "" (bare ++ "impl K of part::Hook<ContractState> { }")) "go" [5] [] = none := by
+  decide +kernel
+example : built "#[cfg(test)] pub mod inner;" (whole "" bare) "go" [5] [] = none := by decide +kernel
+
+/-- Other characters than ASCII are allowed in comments only. -/
+example : (listed "// l’été\n").isSome = true := by decide +kernel
+example : (listed "fn é() { }").isNone = true := by decide +kernel
+
+/-- A body that the parser cannot read stays as text. Its braces have to fit, so it cannot hide what comes next. -/
+example : (Body.text [.sym "}", .sym "{"] (.unsupported "")).toks = none := by decide
+example : listed "fn odd() { [1] } #[external(v0)] fn get(self: @ContractState) -> u128 { self.sum.read() }" =
+    some ["get"] := by decide +kernel
+
+end HairyCairoSpec.Contract

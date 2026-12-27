@@ -8,7 +8,7 @@ import HairyCairoSpec.Contract.Surface
 What the Starknet plugin of the compiler generates is written here again from the source: the wrapper of an
 entry point with its calldata, the addresses and typed access of storage variables, events with their
 selectors, and calls through a dispatcher. No output of the compiler is read. Pure expressions go to the
-elaborator of `Cairo/Elaborate.lean`.
+elaborator of `Cairo/Elaborate.lean`. This module has the bodies; `Contract/Unit.lean` collects the declarations.
 
 A system call inside an expression becomes a step of its own, in the order in which Cairo evaluates the
 operands. A call of a function with `self` is replaced by the body of the function. Everything outside the fragment is refused with a reason: an entry point alone if the rest does not
@@ -43,23 +43,38 @@ structure Face where
 
 /-- The interfaces of a file. -/
 def faces (f : FileC) : List Face := f.filterMap fun
-  | .trait as _ x _ fs => if tagged as ["starknet", "interface"] then some ⟨x, fs⟩ else none
+  | .trait as _ x _ ps => if tagged as ["starknet", "interface"] then
+      some ⟨x, ps.filterMap fun | .fn h _ => some h | .const .. => none⟩ else none
   | _ => none
 
-/-- The names that a list of declarations imports. -/
-def imported (f : List ItemC) : List String := f.flatMap fun
-  | .use _ path none => path.getLast?.toList
-  | .use _ _ (some (xs, _)) => xs
+mutual
+/-- What a `use` brings into scope: each name with its whole path. -/
+def leavesOf (front : List String) : Use → List (String × List String)
+  | .one path as_ => [(as_.getD (path.getLastD ""), front ++ path)]
+  | .group path us _ => leavesOfAll (front ++ path) us
+/-- `leavesOf` for each of them. -/
+def leavesOfAll (front : List String) : List Use → List (String × List String)
+  | [] => []
+  | u :: us => leavesOf front u ++ leavesOfAll front us
+end
+
+/-- The names that a list of declarations imports, with their paths. -/
+def uses (f : List ItemC) : List (String × List String) := f.flatMap fun
+  | .use _ _ u => leavesOf [] u
   | _ => []
+
+/-- The names that a list of declarations imports. -/
+def imported (f : List ItemC) : List String := (uses f).map (·.1)
 
 /-- The names that a list of declarations gives to something. -/
 def declaredNames (f : List ItemC) : List String := f.flatMap fun
-  | .struct _ _ x _ _ | .enum _ _ x _ _ | .trait _ _ x _ _ | .impl _ _ x _ _ | .alias _ _ x _ | .mod _ _ x _ => [x]
+  | .struct _ _ x _ _ | .enum _ _ x _ _ | .trait _ _ x _ _ | .impl _ _ x _ _ _ | .alias _ _ x _ | .mod _ _ x _
+  | .file _ _ x | .const _ _ x _ _ => [x]
   | .fn h _ => [h.name]
   | .use .. | .component .. => []
 
 /-- Names with a meaning of their own in this file. A contract cannot give them another one. -/
-def reserved : List String := taken ++ ["starknet", "ContractState", "selector", "Serde", "Store", "Into", "TryInto",
+def reserved : List String := taken ++ ["starknet", "ContractState", "ComponentState", "HasComponent", "selector", "Serde", "Store", "Into", "TryInto",
   "Copy", "Drop", "Array", "Span", "never", "bytes31"]
 
 /-! ## Types -/
@@ -125,15 +140,47 @@ def storeWhy : Kind → Felt
 
 /-- An event that `emit` accepts by its struct. -/
 structure EventDecl where
-  /-- The variant of the enum of events. Its selector is the first key. -/
-  variant : String
+  /-- The variants around the struct, from the enum of the contract inwards. Their selectors are the first keys. A
+  variant with `#[flat]` has none and is left out. -/
+  variants : List String
   /-- The struct. -/
   struct : String
   /-- Fields: whether each one is a key, its name and its type. -/
   fields : List (Bool × String × T)
 
-/-- What the body of an entry point can use. -/
+/-- How a body names a function with `self`. -/
+inductive Call where
+  /-- `self.f(..)`, or `self.x.f(..)` for the component behind the storage member `x`. -/
+  | method (on : Option String) (name : String)
+  /-- `f(ref self, ..)` or `X::f(ref self, ..)`. -/
+  | path (xs : List String)
+  deriving DecidableEq
+
+/-- A call as text. -/
+def Call.shown : Call → String
+  | .method none f => s!"`self.{f}`"
+  | .method (some x) f => s!"`self.{x}.{f}`"
+  | .path xs => s!"function `{Elab.shown xs}`"
+
+/-- A function that another one can call with `self`. -/
+structure Helper where
+  /-- How it is called. -/
+  call : Call
+  /-- Module, impl and name. No two functions share them. -/
+  id : List String
+  /-- The position of the surroundings in which its body is read. -/
+  home : Nat
+  /-- The head. -/
+  head : Head
+  /-- The body. -/
+  body : Body
+
+/-- What a body can use. A contract has one for its own functions and one for each component: the names are those of
+the module where the text stands, and the storage and the events are those of `self` there. The declared types of
+every other one are the first types of the contract, so a type keeps its position. -/
 structure Env where
+  /-- A parameter is `self`, by reference or as a snapshot. -/
+  own : Member → Bool
   /-- Types, functions and imports for the pure part. -/
   globals : Globals
   /-- The number of dispatchers. They are the types behind `ContractAddress`. -/
@@ -144,8 +191,10 @@ structure Env where
   storage : List (String × List T × T)
   /-- Events. -/
   events : List EventDecl
-  /-- Functions of the contract with `self`: whether they are called as a method, and their text. -/
-  helpers : List (Bool × Head × List Stmt)
+  /-- Functions with `self`. -/
+  helpers : List Helper
+  /-- Storage members that are components. -/
+  components : List String
   /-- Imported functions that ask the host. -/
   info : List String
   /-- The low 250 bits of the Keccak hash of a name. -/
@@ -175,6 +224,12 @@ def syscall (name : String) : M SystemCall :=
   | some op => return op
   | none => unsupported s!"system call `{name}`"
 
+/-- The statements of a body, if the parser could read them. -/
+def stmtsOf (x : String) : Body → M (List Stmt)
+  | .read b => return b
+  | .text _ (.unsupported why) => unsupported s!"{why} in the body of `{x}`"
+  | .text _ (.invalid why) | .text _ (.mismatch why) => invalid s!"{why} in the body of `{x}`"
+
 /-- What happens before the rest. -/
 abbrev Pre := Act → Act
 
@@ -202,7 +257,9 @@ structure Site where
   /-- What `return` does. -/
   back : Rest
   /-- The functions with `self` around it. -/
-  inside : List String
+  inside : List (List String)
+  /-- All surroundings of the contract. `Helper.home` counts them. -/
+  units : List Env
 
 /-- One more slot with a name that no program can write. -/
 def hidden (c : Ctx) (t : T) : Ctx × Ex :=
@@ -225,6 +282,13 @@ def accessOf (r : Ex) (m : String) (args : List Ex) : Option (String × List Ex 
   | "write", [k, a] => some (x, ks ++ [k], some a)
   | _, _ => none
 
+/-- The traits of `starknet::storage` that this access needs in scope: the one of the method, and the one of `entry`. -/
+def accessTraits (r : Ex) (m : String) (args : List Ex) : List String :=
+  let plain := args.length = if m = "read" then 0 else 1
+  (if m = "read" then (if plain then "StoragePointerReadAccess" else "StorageMapReadAccess")
+    else if plain then "StoragePointerWriteAccess" else "StorageMapWriteAccess") ::
+    match r with | .method .. => ["StoragePathEntry"] | _ => []
+
 /-- The cells of a key, in the order in which `Hash` of the corelib adds them to the hash state. -/
 def keyLeaves (dispatchers : Nat) : Nat → T → M (List (List Nat × Kind))
   | 0, _ => unsupported "a key that is too deep"
@@ -241,6 +305,12 @@ def Env.address (v : Env) (x : String) (keys : List (Nat × T)) : M (Nat → Arg
   let parts ← keys.mapM fun (slot, t) => do
     return (← keyLeaves v.faces.length 9 t).map fun (path, k) => ((⟨slot, path⟩ : Place), k)
   return fun j => if keys.isEmpty then .word (v.word x + Felt.ofNat' j) else .slot (v.word x) parts.flatten j
+
+/-- A variable whose type the text gives only later, as in `let zero = Zero::zero();`. Such a value never has a type by
+default, so it has the one that its uses ask for, or none. -/
+def lateBound : Pat → Ex → Option (String × Bool)
+  | .bind m x, .call ["Zero", "zero"] [] _ => some (x, m)
+  | _, _ => none
 
 /-- The argument that stands for `self`. -/
 def isMe : Cairo.Arg → Bool
@@ -276,7 +346,7 @@ def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
             | .struct x fs _ => pure (x, fs, none)
             | .call ["Event", y] [.val (.struct x fs _)] _ => pure (x, fs, some y)
             | _ => unsupported "`emit` of something that is not written as a struct"
-          let some d := v.events.find? fun d => d.struct = x && (only.getD d.variant) = d.variant
+          let some d := v.events.find? fun d => d.struct = x && (only.isNone || only = d.variants.getLast?)
             | unsupported s!"event `{x}`"
           unless only.isSome ∨ (v.events.filter (·.struct = x)).length = 1 do
             unsupported s!"`{x}` in two variants of the enum of events"
@@ -294,13 +364,16 @@ def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
               let found ← d.fields.mapM fun (k, y, t) => do
                 if k = key then return cellsAt (← leaves v.faces.length t) ⟨(at_.lookup y).getD 0, []⟩ else return []
               return found.flatten
-            return .ask (← syscall "EmitEvent") [.word (v.word d.variant) :: (← cells true), ← cells false] none
+            return .ask (← syscall "EmitEvent") [d.variants.map (.word <| v.word ·) ++ (← cells true), ← cells false] none
               (← k depth (.lit .unit) .unit)
-      | .method (.path ["self$"]) m args _ => inline n v s c true m args k
+      | .method (.path ["self$"]) m args _ => inline n v s c (.method none m) args k
       | .method r m args _ =>
+          if let .field (.path ["self$"]) x := r then if x ∈ v.components then
+            return ← inline n v s c (.method (some x) m) args k
           if let some (x, ks, new) := accessOf r m args then
             let some (kts, t) := v.storage.lookup x | unsupported s!"storage variable `{x}`"
             unless ks.length = kts.length do unsupported s!"`{x}` with another number of keys"
+            for t in accessTraits r m args do unless t ∈ v.visible do unsupported s!"`{m}` of `{x}` without `use` of `{t}`"
             let ls ← leaves v.faces.length t
             match new with
             | none => return ← slots n v s c (ks.zip kts) fun d places => do
@@ -350,9 +423,8 @@ def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
               let next ← k (c.depth + i + 1) (.struct [(0, .place ⟨c.depth + i, []⟩)]) addressType
               return .ask (← syscall "GetExecutionInfo") [] (some list) ((List.range (i + 1)).foldr (fun _ k => .take .felt 0 k) next)
           if args.head?.any isMe then
-            let [x] := f | unsupported s!"function `{shown f}`"
             let es ← (args.drop 1).mapM fun | .val e => return e | .ref _ => unsupported "a second `ref` argument"
-            return ← inline n v s c false x es k
+            return ← inline n v s c (.path f) es k
           let es ← args.mapM fun | .val e => return e | .ref _ => unsupported "`ref` next to a system call"
           operands n v s c es fun c es => last c (.call f (es.map .val) trail)
       | .struct x fs trail =>
@@ -384,14 +456,17 @@ def slots (n : Nat) (v : Env) (s : Site) (c : Ctx) (es : List (Ex × T)) (k : Na
     | (e, t) :: es => full n v s c e fun d e t' => do
         conform t' t
         kept (fun d _ => slots n v s { c with depth := d } es fun d' xs => k d' ((d - 1) :: xs)) d e t'
-/-- The body of a function with `self` at the place of its call. Its variables are only its parameters. -/
-def inline (n : Nat) (v : Env) (s : Site) (c : Ctx) (method : Bool) (f : String) (args : List Ex) (k : Rest) : M Act :=
+/-- The body of a function with `self` at the place of its call. Its variables are only its parameters, and its names
+have the meaning that they have at its own place. -/
+def inline (n : Nat) (v : Env) (s : Site) (c : Ctx) (f : Call) (args : List Ex) (k : Rest) : M Act :=
   match n with
   | 0 => unsupported "calls that are too deep"
   | n + 1 => do
-      let text := if method then s!"`self.{f}`" else s!"function `{f}`"
-      let [(_, h, b)] := v.helpers.filter fun x => x.1 = method && x.2.1.name = f | unsupported text
-      if f ∈ s.inside then unsupported s!"{text}, which calls itself"
+      let text := f.shown
+      let [⟨_, id, home, h, b⟩] := v.helpers.filter (·.call = f) | unsupported text
+      let some u := s.units[home]? | unsupported text
+      if id ∈ s.inside then unsupported s!"{text}, which calls itself"
+      unless (h.params.head?).any u.own do unsupported s!"the type of `self` in {text}"
       let params := h.params.drop 1
       unless args.length = params.length do invalid s!"another number of arguments for {text}"
       unless decide ((params.map (·.name)).Nodup) do invalid "a parameter name twice"
@@ -399,27 +474,30 @@ def inline (n : Nat) (v : Env) (s : Site) (c : Ctx) (method : Bool) (f : String)
         nameable p.name
         unless p.tags.isEmpty && !p.exported do unsupported "an attribute on a parameter"
         if p.how = .ref then unsupported "a `ref` parameter next to `self`"
-        typed v.globals v.visible p.ty
-      let out ← match h.out with | none => pure T.unit | some t => typed v.globals v.visible t
+        typed u.globals u.visible p.ty
+      let out ← match h.out with | none => pure T.unit | some t => typed u.globals u.visible t
+      let b ← stmtsOf h.name b
       let back : Rest := fun d e t => do
         conform t out
         if let .never ← head t then return .letE e (.ret [])
         k d e out
       slots n v s c (args.zip ts) fun d places =>
         let vars := (params.zip (ts.zip places)).map fun (p, t, x) => (⟨p.name, t, ⟨x, []⟩, p.how = .mut⟩ : Var)
-        act n v ⟨back, f :: s.inside⟩ { c with vars := vars.reverse, depth := d, out } b back
+        act n u { s with back, inside := id :: s.inside } { c with globals := u.globals, vars := vars.reverse, depth := d, out } b back
 /-- A block and what follows it. -/
 def act (n : Nat) (v : Env) (s : Site) (c : Ctx) (b : List Stmt) (k : Rest) : M Act :=
   match n with
   | 0 => unsupported "a block that is too long"
   | n + 1 => do
       let binding (p : Pat) (t : Option T) (e : Ex) (rest : List Stmt) : M Act :=
-        full n v s c e fun d e s' => do
+        full n v s c e fun d e' s' => do
           if let .never ← head s' then unsupported "`let` with a value that never exists"
           if let some t := t then same s' t
           let c := { c with depth := d }
-          let vs ← binders c false p (t.getD s') ⟨d, []⟩
-          return .letE e (← act n v s (c.enter vs) rest k)
+          let vs ← match t, lateBound p e with
+            | none, some (x, m) => do nameable x; pure [⟨x, s', ⟨d, []⟩, m⟩]
+            | _, _ => binders c false p (t.getD s') ⟨d, []⟩
+          return .letE e' (← act n v s (c.enter vs) rest k)
       match b with
       | [] => k c.depth (.lit .unit) .unit
       | [.expr e false] => full n v s c e k
@@ -445,18 +523,25 @@ end
 
 /-! ## Entry points -/
 
-/-- The parameter is `self`, with this type or a snapshot of it. -/
-def isSelf (m : Member) : Bool := m.name = me && m.tags.isEmpty && !m.exported && match m.how, m.ty with
-  | .ref, .path ["ContractState"] [] _ => true
-  | .val, .snap (.path ["ContractState"] [] _) => true
-  | _, _ => false
+/-- The parameter is `self`, with a type that passes the test or a snapshot of it. -/
+def isSelf (state : TyC → Bool) (m : Member) : Bool :=
+  m.name = me && m.tags.isEmpty && !m.exported && match m.how, m.ty with
+    | .ref, .snap _ => false
+    | .ref, t | .val, .snap t => state t
+    | _, _ => false
+
+/-- The state of the contract. -/
+def ownState : TyC → Bool
+  | .path ["ContractState"] [] _ => true
+  | _ => false
 
 /-- One run over an entry point, as in the wrapper of the compiler: each parameter is read from the calldata,
 the calldata must be used up, and then the body runs. Its result is the returned data. The wrapper first
 withdraws gas, and panics with `'Out of gas'` if that fails; `Shows` leaves this case to the claim. -/
-def entryBody (v : Env) (final : Bool) (h : Head) (b : List Stmt) (fuel : Nat) : M Act := do
+def entryBody (units : List Env) (v : Env) (final : Bool) (h : Head) (b : Body) (fuel : Nat) : M Act := do
+  let b ← stmtsOf h.name b
   let first :: params := h.params | invalid "an entry point without `self`"
-  unless isSelf first do unsupported "the type of `self`"
+  unless v.own first do unsupported "the type of `self`"
   unless decide ((params.map (·.name)).Nodup) do invalid "a parameter name twice"
   let out ← match h.out with | none => pure T.unit | some t => typed v.globals v.visible t
   let mut c : Ctx := { globals := v.globals, final, out, vars := [], depth := 0 }
@@ -482,293 +567,20 @@ def entryBody (v : Env) (final : Bool) (h : Head) (b : List Stmt) (fuel : Nat) :
   let back : Rest := fun d e t => do
     conform t out
     kept (fun d _ => return .ret (cellsAt (← leaves v.faces.length out) ⟨d - 1, []⟩)) d e t
-  let body ← act fuel v ⟨back, []⟩ c b back
+  let body ← act fuel v ⟨back, [], units⟩ c b back
   return pre (.over (why "Input too long for arguments") body)
 
 /-- Solves the types and then elaborates with the solution, as `Elab.function` does. -/
-def entry (v : Env) (h : Head) (b : List Stmt) (fuel : Nat) : Except Refusal Act := do
+def entry (units : List Env) (v : Env) (h : Head) (b : Body) (fuel : Nat) : Except Refusal Act := do
   let solution : M Unit := do
-    let _ ← entryBody v false h b fuel
+    let _ ← entryBody units v false h b fuel
     for t in (← get).conversions do
       let t ← match ← head t with | .nonzero t => head t | t => pure t
       if let .var _ := t then unsupported "a conversion between types that are not known"
     for t in (← get).lits do
       if let .var k ← head t then solve k .felt
   let (_, s) ← solution.run {}
-  let (a, _) ← (entryBody v true h b fuel).run { sub := s.sub }
+  let (a, _) ← (entryBody units v true h b fuel).run { sub := s.sub }
   return a
-
-/-! ## Contracts -/
-
-/-- An entry point of the source. -/
-structure Entry where
-  /-- The name. -/
-  name : String
-  /-- It is the constructor. -/
-  make : Bool
-  /-- The selector. -/
-  selector : Felt
-  /-- What it does, or why the reader does not know. -/
-  act : Except Refusal Act
-
-/-- A contract as the reader sees it. -/
-structure Contract where
-  /-- The name of its module. -/
-  name : String
-  /-- Its pure functions. -/
-  program : Program
-  /-- The entry points that its own functions give. A component can add others, which are not listed. -/
-  entries : List Entry
-
-/-- Keeps the members that have a result while the others are not there. -/
-def prune {α β : Type} (f : List α → α → Except Refusal β) : Nat → List α → List (α × β)
-  | 0, _ => []
-  | n + 1, xs =>
-    let ys := xs.filterMap fun x => match f xs x with | .ok y => some (x, y) | .error _ => none
-    if ys.length = xs.length then ys else prune f n (ys.map (·.1))
-
-/-- Attributes of a declared type for the elaborator. Traits that the reader does not need are left out. -/
-def derived (as : List Tag) : Except Refusal (List Attr) := do
-  unless as.all (·.name = ["derive"]) do throw (.unsupported "an attribute on a type")
-  let names := (as.flatMap (·.args)).filter (· ∉ [["Serde"], ["starknet", "Store"], ["Debug"], ["Hash"], ["Destruct"]])
-  let plain ← names.mapM fun | [x] => pure x | xs => throw (.unsupported s!"`derive({shown xs})`")
-  return [⟨"derive", plain⟩]
-
-/-- A member of a type for the elaborator. -/
-def memberType (visible : List String) (g : Globals) (name : String) (tags : List Tag) (isEnum : Bool)
-    (members : List (String × Option TyC)) : Except Refusal TypeDecl := do
-  let (d, _) ← (do
-    let ms ← members.mapM fun (x, t) => return (x, ← t.mapM (plainType visible 60))
-    typeDecl g name (← liftM (derived tags)) isEnum ms : M TypeDecl).run {}
-  return d
-
-/-- Names that a contract imports for the reader, which has their meaning: maps, `Zero`, and functions that ask the
-host. A contract cannot declare them. -/
-def known : List (List String × String) := (["starknet", "storage"], "Map") :: (["core", "num", "traits"], "Zero") ::
-  infoFns.map fun f => (["starknet"], f.1)
-
-/-- An import that cannot change the meaning of the fragment. A trait of the corelib only adds names of
-methods, and the elaborator knows no method that is not its own. -/
-def importOk (f : FileC) (path : List String) (x : String) : Bool :=
-  x ∉ reserved && (x ∉ known.map (·.2) || (path, x) ∈ known) && match path with
-  | "core" :: _ | "starknet" :: _ => true
-  | ["super"] => (faces f).any (fun i => x ∈ [i.name, i.name ++ "Dispatcher", i.name ++ "DispatcherTrait"]) ||
-      f.any fun | .struct _ _ y _ _ | .enum _ _ y _ _ => x = y | _ => false
-  | _ => false
-
-/-- Imports of the corelib that the elaborator knows. -/
-def coreImports (is : List ItemC) : List String :=
-  let one (path : List String) (x : String) : List String :=
-    if (path, x) = (["core", "num", "traits"], "Zero") then ["Zero"] else match (imports [.use (path ++ [x])]).run {} with | .ok (xs, _) => xs | .error _ => []
-  is.flatMap fun
-    | .use _ path none => one path.dropLast (path.getLastD "")
-    | .use _ path (some (xs, _)) => xs.flatMap (one path)
-    | _ => []
-
-/-! ## Attributes
-
-An attribute can remove a declaration, as `#[cfg(..)]` does, or add others. So each place has a closed list, and
-any other attribute there refuses the contract. -/
-
-/-- Which functions of an impl are entry points. -/
-inductive Exposure where
-  /-- None. -/
-  | hidden
-  /-- Those with an attribute of their own. -/
-  | marked
-  /-- All of them. -/
-  | all
-
-/-- What the attributes of an impl say. Without `#[abi(..)]` the plugin does not look inside. -/
-def exposure (as : List Tag) : Option Exposure :=
-  match as.filter (· ≠ ⟨["generate_trait"], [], false⟩) with
-  | [] => some .hidden
-  | [⟨["abi"], [["per_item"]], false⟩] => some .marked
-  | [⟨["abi"], [["embed_v0"]], false⟩] => some .all
-  | _ => none
-
-/-- The attributes that make an entry point or change its wrapper. -/
-def entryTags : List (List String) := [["constructor"], ["external"], ["l1_handler"], ["raw_output"]]
-
-/-- Refuses an attribute that is not in the list of its place. -/
-def onlyTags (known : List (List String)) (as : List Tag) (place : String) : Except Refusal Unit :=
-  match as.find? (·.name ∉ known) with
-  | some a => throw (.unsupported s!"attribute `{shown a.name}` on {place}")
-  | none => pure ()
-
-/-- Refuses a declaration of a contract with an attribute that the reader does not know. -/
-def checkTags (i : ItemC) : Except Refusal Unit := do
-  let inner (as : List Tag) := onlyTags [["key"], ["substorage"], ["flat"], ["nested"], ["rename"], ["serde"], ["default"]] as
-  match i with
-  | .fn h _ => onlyTags (["inline"] :: entryTags) h.tags s!"function `{h.name}`"
-  | .impl as _ x _ fs =>
-      for (h, _) in fs do onlyTags (["inline"] :: entryTags) h.tags s!"function `{h.name}`"
-      match exposure as with
-      | none => throw (.unsupported s!"an attribute of impl `{x}`")
-      | some .hidden =>
-          if fs.any fun (h, _) => h.tags.any (·.name ∈ entryTags) then
-            throw (.unsupported s!"an entry point without `#[abi(per_item)]` on its impl `{x}`")
-      | some _ => pure ()
-  | .alias as _ x _ =>
-      unless as = [] ∨ as = [⟨["abi"], [["embed_v0"]], false⟩] do throw (.unsupported s!"an attribute of impl `{x}`")
-  | .struct as _ x ms _ =>
-      unless x = "Storage" ∧ as = [⟨["storage"], [], false⟩] do onlyTags [["derive"]] as s!"struct `{x}`"
-      for m in ms do inner m.tags s!"member `{m.name}`"
-  | .enum as _ x vs _ =>
-      onlyTags (if x = "Event" then [["derive"], ["event"]] else [["derive"]]) as s!"enum `{x}`"
-      for (as, y, _) in vs do inner as s!"variant `{y}`"
-  | .use .. | .trait .. | .component .. | .mod .. => pure ()
-
-/-- `checkTags` for what the contract can use of its file: interfaces, and types that it imports. -/
-def checkFile (f : FileC) (is : List ItemC) : Except Refusal Unit := do
-  for i in f do
-    match i with
-    | .trait as _ x _ hs =>
-        if as.any (·.name = ["starknet", "interface"]) then
-          unless as = [⟨["starknet", "interface"], [], false⟩] do throw (.unsupported s!"an attribute of trait `{x}`")
-          for h in hs do onlyTags [] h.tags s!"function `{h.name}`"
-    | .struct _ _ x _ _ | .enum _ _ x _ _ => if x ∈ imported is then checkTags i
-    | _ => pure ()
-  unless decide (declaredNames f).Nodup do throw (.invalid "a name declared twice in the file")
-
-/-- Refuses a contract with a declaration that could change what the reader says about the others. -/
-def checkItems (f : FileC) (is : List ItemC) : Except Refusal Unit := do
-  checkFile f is
-  for i in is do checkTags i
-  for i in is do
-    match i with
-    | .use _ path names =>
-        let (path, xs) := match names with | none => (path.dropLast, path.getLast?.toList) | some (xs, _) => (path, xs)
-        for x in xs do unless importOk f path x do throw (.unsupported s!"`use {shown (path ++ [x])}`")
-    | .trait .. => throw (.unsupported "a trait inside a contract")
-    | .mod .. => throw (.unsupported "a module inside a contract")
-    | .impl _ _ x _ fs =>
-        for (h, _) in fs do
-          unless (h.params.head?).any isSelf && h.name ∉ ["emit"] do
-            throw (.unsupported s!"function `{h.name}` of impl `{x}`")
-    | .component .. | .alias .. | .struct .. | .enum .. | .fn .. => pure ()
-  let names := declaredNames is ++ imported is
-  unless decide names.Nodup do throw (.invalid "a name declared twice")
-  for x in declaredNames is ++ declaredNames f do
-    if x ∈ reserved ++ known.map (·.2) then throw (.unsupported s!"a declaration of `{x}`")
-
-/-- A function whose own attributes make it an external entry point, or a reason against it. -/
-def external (h : Head) (b : List Stmt) : Option (Bool × Option String × Head × List Stmt) :=
-  match h.tags with
-  | [⟨["external"], [["v0"]], _⟩] => some (false, none, h, b)
-  | as => if as.any (·.name ∈ entryTags) then some (false, some "attributes of this entry point", h, b) else none
-
-/-- The functions of a contract that are entry points: whether it is the constructor, and a reason against it. -/
-def entryFunctions (is : List ItemC) : List (Bool × Option String × Head × List Stmt) := is.flatMap fun
-  | .fn h b => match h.tags with
-      | [⟨["constructor"], [], _⟩] => [(true, none, h, b)]
-      | _ => (external h b).toList
-  | .impl as _ _ _ fs => match exposure as with
-      | some .all => fs.map fun (h, b) =>
-          (false, if h.tags.isEmpty then none else some "attributes of this entry point", h, b)
-      | some .marked => fs.filterMap fun (h, b) => external h b
-      | some .hidden | none => []
-  | _ => []
-
-/-- The types of the keys and of the value of a storage variable. Maps can be nested. -/
-def mapped (visible : List String) : Nat → TyC → List TyC × TyC
-  | n + 1, .path xs [k, v] trail =>
-      if xs = ["starknet", "storage", "Map"] ∨ xs = ["Map"] ∧ "Map" ∈ visible then
-        let (ks, t) := mapped visible n v
-        (k :: ks, t)
-      else ([], .path xs [k, v] trail)
-  | _, t => ([], t)
-
-/-- Functions that the body of another one can call with `self`. The trait of a `#[generate_trait]` impl is always
-in scope, and another one if the contract imports it. -/
-def helpers (is : List ItemC) : List (Bool × Head × List Stmt) := is.flatMap fun
-  | .fn h b => if (h.params.head?).any isSelf then [(false, h, b)] else []
-  | .impl as _ _ (.path xs _ _) fs =>
-      if tagged as ["generate_trait"] ∨ xs.getLast?.any (· ∈ imported is) then fs.map (true, ·) else []
-  | _ => []
-
-/-- **A contract of a file.** `which` names it if there are several. -/
-def contract (hash : String → Nat) (f : FileC) (which : Option String) (fuel : Nat) : Except Refusal Contract := do
-  let found := f.filterMap fun
-    | .mod as _ x is =>
-        if as.any (·.name = ["starknet", "contract"]) && which.getD x = x then some (as, x, is) else none
-    | _ => none
-  let [(as, name, is)] := found | throw (.unsupported "a file where the contract is not named, or is not there")
-  unless as = [⟨["starknet", "contract"], [], false⟩] do throw (.unsupported "attributes of the contract")
-  checkItems f is
-  let visible := imported is ++ declaredNames is
-  let fs := (faces f).filter fun i => i.name ++ "Dispatcher" ∈ visible
-  let first := addressDecl :: fs.map fun i => dispatcher i.name
-  -- Structs and enums of the module that the pure fragment has.
-  let types := is.filterMap fun
-    | .struct as _ x ms _ => if tagged as ["storage"] then none
-        else some (x, as, false, ms.map fun m => (m.name, some m.ty))
-    | .enum as _ x vs _ => if as.any (·.name = ["event"]) then none
-        else some (x, as, true, vs.map fun (_, y, t) => (y, t))
-    | _ => none
-  let imports := coreImports is
-  let shells (xs : List (String × List Tag × Bool × List (String × Option TyC))) : Globals :=
-    { types := first ++ xs.map fun (x, _, isEnum, _) => ⟨x, isEnum, [], false⟩, imports }
-  let types := prune (fun xs (x, as, isEnum, ms) => do
-    let d ← memberType visible (shells xs) x as isEnum ms
-    -- A type that contains itself has no core type.
-    let c : Ctx := { globals := shells xs, final := true, out := .unit, vars := [], depth := 0 }
-    for m in d.members do let _ ← (ty c m.2).run {}
-    if d.members.any fun m => m.2 matches .user _ then throw (.unsupported "a type inside a type")
-    return d) (types.length + 1) types
-  let g : Globals := { types := first ++ types.map (·.2), imports }
-  -- Pure functions of the module.
-  let free := is.filterMap fun
-    | .fn h b => if h.tags.all (·.name = ["inline"]) && h.params.all fun m => m.name ≠ me && m.tags.isEmpty then
-        some (h, b) else none
-    | _ => none
-  let signature (h : Head) : Except Refusal FnSig := do
-    let (s, _) ← (do
-      nameable h.name
-      let params ← h.params.mapM fun p => do nameable p.name; return (p.how, p.name, ← typed g visible p.ty)
-      unless decide ((h.params.map (·.name)).Nodup) do invalid "a parameter name twice"
-      return ⟨h.name, params, ← match h.out with | none => pure T.unit | some t => typed g visible t⟩ : M FnSig).run {}
-    return s
-  let signed := free.filterMap fun (h, b) => match signature h with | .ok s => some (s, b) | .error _ => none
-  let fns := prune (fun xs (s, b) => function { g with fns := xs.map (·.1) } s b fuel) (signed.length + 1) signed
-  let ds := fns.map (·.2)
-  let program : Program := ds.zipIdx.map fun (d, k) => { d with site := Program.cyclic ds k }
-  unless program.check do throw (.mismatch "the core program is ill-typed")
-  let g := { g with fns := fns.map (·.1.1) }
-  let typeOf (t : TyC) : Option T := match (typed g visible t).run {} with | .ok (t, _) => some t | .error _ => none
-  -- Storage.
-  let [vars] := is.filterMap fun | .struct as _ _ ms _ => if tagged as ["storage"] then some ms else none | _ => none
-    | throw (.unsupported "a contract without exactly one storage struct")
-  unless decide ((vars.map (·.name)).Nodup) do throw (.invalid "a storage variable twice")
-  let storage := vars.filterMap fun m => do
-    guard m.tags.isEmpty
-    let (ks, t) := mapped visible 9 m.ty
-    return (m.name, ← ks.mapM typeOf, ← typeOf t)
-  -- Events. The struct may stand in the module or, imported, in the file.
-  let structs := (is ++ f.filter fun | .struct _ _ x _ _ => x ∈ imported is | _ => false).filterMap fun
-    | .struct as _ x ms _ => if as.any fun a => a.name = ["derive"] && ["starknet", "Event"] ∈ a.args then some (x, ms) else none
-    | _ => none
-  let events := is.flatMap fun
-    | .enum as _ "Event" vs _ => if !tagged as ["event"] then [] else vs.filterMap fun (tags, y, t) => do
-        guard tags.isEmpty
-        let some (.path [x] [] _) := t | none
-        let ms ← structs.lookup x
-        let fields ← ms.mapM fun m => do
-          guard (m.tags.all (· = ⟨["key"], [], false⟩))
-          return (!m.tags.isEmpty, m.name, ← typeOf m.ty)
-        guard (decide ((fields.map (·.2.1)).Nodup))
-        return ⟨y, x, fields⟩
-    | _ => []
-  let v : Env := { globals := g, faces := fs, visible, storage, events, helpers := helpers is, hash,
-                   info := infoFns.map (·.1) |>.filter (· ∈ imported is) }
-  let entries : List Entry := (entryFunctions is).map fun (make, bad, h, b) =>
-    ({ name := h.name, make, selector := v.word h.name,
-       act := match bad with
-         | some e => .error (.unsupported e)
-         | none => if make && h.name ≠ "constructor" then .error (.invalid "the name of the constructor")
-           else entry v h b fuel } : Entry)
-  let given : List (Bool × String) := entries.map fun e => (e.make, e.name)
-  unless decide given.Nodup do throw (.invalid "two entry points with one name")
-  return ⟨name, program, entries⟩
 
 end HairyCairoSpec.Contract.Elab

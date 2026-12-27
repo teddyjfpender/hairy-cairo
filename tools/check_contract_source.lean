@@ -90,13 +90,16 @@ private def host : Host State := fun (cells, rest) op args =>
     | "StorageWrite", [[d], [a], [v]] => (.done [], (([d, a], v) :: cells, next))
     | _, _ => (answer, (cells, next))
 
-/-- One call: the entry point, the calldata, the gas, the withdrawal of the wrapper and the recorded run. -/
+/-- One call: the entry point, the calldata, the gas, the withdrawal of the wrapper and the recorded run. Gives the
+new storage and whether the call was compared. -/
 private def step (P : Cairo.Program) (entries : List Elab.Entry) (cells : List (List Felt × Felt)) (j : Json) :
-    Except String (List (List Felt × Felt)) := do
+    Except String (List (List Felt × Felt) × Bool) := do
   let name ← key (·.getStr?) j "name"
   let some e := entries.find? (·.name == name) | throw s!"{name}: no such entry point"
-  let .ok a := e.act | throw s!"{name}: outside the fragment"
   let calls ← key (list seen) j "calls"
+  let .ok a := e.act
+    | -- The reader does not know this entry point. Its writes are taken from the run, and nothing is compared.
+      return ((calls.filterMap fun | ("StorageWrite", [d, a, [v]], .done _) => some (d ++ a, v) | _ => none).reverse ++ cells, false)
   let data ← key (list felt) j "data"
   let recorded ← match ← key (·.getStr?) j "ending" with
     | "returned" => pure (Final.returned data)
@@ -105,19 +108,26 @@ private def step (P : Cairo.Program) (entries : List Elab.Entry) (cells : List (
   let gas ← key (·.getNat?) j "gas"
   if gas < Starknet.entryCost + (← key (·.getNat?) j "price") then
     unless calls.isEmpty && recorded == .panicked [Starknet.text "Out of gas"] do throw s!"{name}: expected to run out of gas"
-    return cells
+    return (cells, true)
   let some (t, r, after, _) := a.run pedersen P 10000 host [] (← key (list felt) j "calldata") (cells, calls)
     | throw s!"{name}: the evaluator has no result"
   let ours := t.map fun x => (x.request.selector, x.request.args, x.response.answer)
   let theirs := calls.map fun (n, x, y) => (Starknet.text n, x, y)
   unless ours == theirs do throw s!"{name}: other system calls"
   unless r == recorded do throw s!"{name}: another ending: {repr r}"
-  return match r with | .returned _ => after | .panicked _ => cells
+  return (match r with | .returned _ => after | .panicked _ => cells, true)
 
-/-- The arguments are a source, its module and a file with sequences of calls. Prints how many calls agree. -/
+/-- Modules with their files. -/
+private def modules : List String → IO (List (List String × ByteArray))
+  | m :: file :: rest => return (m.splitOn "::", ← IO.FS.readBinFile file) :: (← modules rest)
+  | [] => return []
+  | _ => throw (.userError "a module without a file")
+
+/-- The arguments are a file with sequences of calls, the contract, and its files with their modules. Prints how many
+calls agree. -/
 def main (args : List String) : IO UInt32 := do
-  let [source, module, job] := args | throw (.userError "usage: SOURCE MODULE JOB")
-  let .ok k := readContract HairyCairoChecker.Keccak.starknet (some module) (← IO.FS.readBinFile source)
+  let job :: contract :: files := args | throw (.userError "usage: JOB CONTRACT MODULE FILE..")
+  let .ok k := readContract HairyCairoChecker.Keccak.starknet (some contract) (← modules files)
     | throw (.userError "the source is refused")
   let text ← IO.FS.readFile job
   let sequences ← IO.ofExcept do (← Json.parse text).getArr?
@@ -126,7 +136,7 @@ def main (args : List String) : IO UInt32 := do
     let mut cells := []
     for call in ← IO.ofExcept sequence.getArr? do
       match step k.program k.entries cells call with
-      | .ok after => cells := after; agreed := agreed + 1
+      | .ok (after, compared) => cells := after; if compared then agreed := agreed + 1
       | .error why => IO.eprintln s!"call {agreed}: {why}"; return 1
   IO.println agreed
   return 0

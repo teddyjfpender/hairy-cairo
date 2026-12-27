@@ -214,10 +214,12 @@ spec/HairyCairoSpec/Source/Core Program Int IntProgram IntReader
 # mentions no other definition. The rest are proof tools.
 spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Reply Search Shape Symbolic Term WideOperation
 # Contract says what an entry point of a Starknet contract means, from the bytes of a Cairo file. To review: every
-# definition in Action except run and Host (Kind, slot, Arg, given, Act, Final, Shows and what they use), all of Surface and
-# Elaborate, zero in Cairo/Elaborate, readContract in Reader, and pedersen and Runs in Entry. Elaborate writes again what the Starknet plugin of the compiler
-# generates, and that it does so correctly is tested, not proved. The parser is NOT trusted.
-spec/HairyCairoSpec/Contract Action Elaborate Entry Parser Reader Surface
+# definition in Action except run and Host (Kind, slot, Arg, given, Act, Final, Shows and what they use), all of Surface,
+# Elaborate, Project and Unit, zero, largest and Globals.consts in Cairo/Elaborate, letters and readContract in Reader, and
+# pedersen and Runs in Entry. Elaborate writes again what the Starknet plugin of the compiler generates, Project follows paths
+# through several files, and Unit collects the declarations of a contract and its components. That they do so correctly is
+# tested, not proved. The parser is NOT trusted. Controls has examples only.
+spec/HairyCairoSpec/Contract Action Controls Elaborate Entry Parser Project Reader Surface Unit
 # OsChain states the conditions O1-O6 on the Starknet OS for shared builtin segments (OsChain, OsSegmentChain and
 # the data types OsCall, OsRange and OsSegment, to be reviewed) and proves the rule of each call from
 # them. They are hypotheses, NOT proved for the deployed OS. See docs/spec/02-trust-base.md.

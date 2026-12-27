@@ -1353,6 +1353,15 @@ theorem step_sound {qs : List Path} (e : q.step cx = .ok qs) (good : ∀ q' ∈ 
       simp only [Refine.Env.ofList, map_set_all] at h
       exact h
 
+theorem impossible_sound {q : Path} {w : World} (ok : q.impossible = true) : ¬ Holds w q.s.facts := by
+  intro h
+  simp only [Path.impossible, Bool.or_eq_true, List.any_eq_true] at ok
+  rcases ok with ⟨f, mem, ok⟩ | ok
+  · split at ok
+    · exact h _ mem (sameResidue_sound h ok)
+    · cases ok
+  · exact refuted_sound ok h
+
 theorem followAll_sound {f : Path → Except String Nat} {alone : Bool} (all : ∀ q n, f q = .ok n → q.Good F cx) :
     ∀ {qs : List Path} {n : Nat}, followAll f alone qs = .ok n → ∀ q ∈ qs, q.Good F cx
   | [], _, _ => nofun
@@ -1363,7 +1372,7 @@ theorem followAll_sound {f : Path → Except String Nat} {alone : Bool} (all : �
       simp only [Bool.and_eq_true] at no
       intro q' m
       rcases List.mem_cons.mp m with rfl | m
-      · exact fun _ _ _ _ _ _ kn => (refuted_sound no.2 kn.cells.1).elim
+      · exact fun _ _ _ _ _ _ kn => (impossible_sound no.2 kn.cells.1).elim
       · exact followAll_sound all e q' m
     · split at e
       · cases e

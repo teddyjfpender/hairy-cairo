@@ -546,13 +546,13 @@ second layer on it: an entry point is an `Act`, with pure expressions of this ch
 | Definition or theorem | Statement |
 | --- | --- |
 | `Act.Shows` | The traces of requests and replies that an entry point can have for some calldata, and how each ends |
-| `readContract` | From the bytes of a file to the entry points of one contract. What the Starknet plugin generates is derived here: the wrapper, storage addresses and conversions, entries of maps, events and dispatcher calls. A function with `self` stands in the place of its call. An attribute outside the list of its place refuses the contract. **Trusted specification** |
-| `readContract_sound` | An accepted contract comes from a tree whose tokens are those of the file. The parser is not trusted |
+| `readContract` | From the bytes of a file, and of the files with its components, to the entry points of one contract. What the Starknet plugin generates is derived here: the wrapper, storage addresses and conversions, entries of maps, events and dispatcher calls. A function with `self` stands in the place of its call. An attribute outside the list of its place refuses the contract. **Trusted specification** |
+| `readContract_sound` | An accepted contract comes from trees whose tokens are those of the files. The parser is not trusted |
 | `Act.Shows.twin` | The source fixes everything but the replies: two runs make the same requests until a reply differs |
 | `Act.run_shows` | A run of the executable `Act.run` against any host is one that `Act.Shows` allows |
 
 A system call that reports a failure gives a panic with its revert data. Gas is not modelled: a request and a reply can have any amount, and
 the claim about compiled code treats the withdrawal of the wrapper separately. That the reader derives what the plugin
 generates is tested, not proved: by the comparison with compiled classes, which would refuse another wrapper, and by runs of the official
-runner. The fragment, the claim, the coverage of 11 of 116 entry points and the runs are in
+runner. The fragment, the claim, the coverage of the example contracts and the runs are in
 [section 24.8](24-source-to-sierra.md#248-entry-points-of-contracts).

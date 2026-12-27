@@ -81,11 +81,24 @@ private def row (premises : List String) (e : Entry) (r : Except String (Link p 
   | .ok l => [("result", .str (if l.gap.isNone then "accepted" else "sierra-only")), ("price", .num l.price),
       ("steps", .num l.steps), l.gap.elim ("premises", Lean.toJson premises) (("reason", .str ·))]
 
-/-- **Check a contract against its source.** Gives the number of entry points that are accepted down to CASM, whether
-these are all entry points of the class and of the source, and a row for each entry point of the source. -/
-def answer (which : Option String) (src : ByteArray) (p : V1.Sierra) (casm : V1.Casm) (cert : V1.Cert) (table : Gas.Costs)
-    (external constructor : List Point) : Except String (Nat × Bool × Json × List String) := do
-  let k ← (readContract Keccak.starknet which src).mapError fun r => s!"source: {describe r}"
+/-- What `answer` says about a class. -/
+structure Verdict where
+  /-- The number of entry points that are accepted down to CASM. -/
+  accepted : Nat
+  /-- These are all entry points of the class and of the source. -/
+  whole : Bool
+  /-- A row for each entry point of the source. -/
+  rows : Json
+  /-- Selectors of the class that the source does not have. -/
+  extra : List String
+  /-- Components that the reader does not know, with the reasons. -/
+  unread : List (String × String)
+
+/-- **Check a contract against its source.** The first file has the contract, and each file comes with the path of its
+module. -/
+def answer (which : Option String) (files : List (List String × ByteArray)) (p : V1.Sierra) (casm : V1.Casm) (cert : V1.Cert) (table : Gas.Costs)
+    (external constructor : List Point) : Except String Verdict := do
+  let k ← (readContract Keccak.starknet which files).mapError fun r => s!"source: {describe r}"
   let ⟨A, whole, _⟩ ← V1.Starknet.certifyCode p casm cert table
   let s := V1.Starknet.survey whole external constructor
   let rows := k.entries.map fun e =>
@@ -96,6 +109,7 @@ def answer (which : Option String) (src : ByteArray) (p : V1.Sierra) (casm : V1.
   -- Entry points of the class that the source does not have.
   let extra := ((external.map (false, ·.1)) ++ constructor.map (true, ·.1)).filter fun (make, s) =>
     !k.entries.any fun e => e.make == make && e.selector == s
-  return (done, done == rows.length && extra.isEmpty, .arr (rows.map (·.1)).toArray, extra.map (toString ·.2.val))
+  return ⟨done, done == rows.length && extra.isEmpty, .arr (rows.map (·.1)).toArray, extra.map (toString ·.2.val),
+    k.unread.map fun (x, r) => (x, describe r)⟩
 
 end HairyCairoChecker.V1.Contract

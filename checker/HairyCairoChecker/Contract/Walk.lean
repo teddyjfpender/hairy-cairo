@@ -382,12 +382,17 @@ def Path.step (cx : Setup) (q : Path) : Steps :=
             s := { q.s with pc := f.entry, store := Refine.Env.ofList (f.params.map (·.1)) cells }
             callers := ⟨q.s.pc + 1, q.s.store.drop args, xs⟩ :: q.callers }]
 
+/-- No run takes this path. `refuted` works with bounds, but the caller has none, so a residue that is zero by one fact
+and not by another is looked for as well. -/
+def Path.impossible (q : Path) : Bool :=
+  q.s.facts.any (fun | .differ t => sameResidue q.s.facts t | _ => false) || refuted q.s.facts
+
 /-- Follows several paths and leaves out the impossible ones. The only next path is not tested, because a test
 costs more than a step. -/
 def followAll (f : Path → Except String Nat) (alone : Bool) : List Path → Except String Nat
   | [] => .ok 0
   | q :: qs =>
-    if !alone && refuted q.s.facts then followAll f alone qs
+    if !alone && q.impossible then followAll f alone qs
     else match f q with
       | .error e => .error e
       | .ok a => match followAll f alone qs with
