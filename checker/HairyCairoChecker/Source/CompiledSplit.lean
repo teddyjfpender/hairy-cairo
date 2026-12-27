@@ -1,4 +1,5 @@
 import HairyCairoChecker.Source.Construct
+import HairyCairoChecker.Source.Prefix
 
 /-! # A complete execution of the split into four bounded words
 
@@ -236,24 +237,6 @@ private theorem ranges (x : Fin (2^128)) : RcValid (mem (lanes x)) 82 8 := by
 
 -- A prefix of the checked live run follows the same deterministic steps,
 -- including when it stops at the final state, where no live step is possible.
-private theorem prefixFrame {m : Memory} {P : Registers → Prop} {s t : Registers} {n : Nat}
-    (path : RunS m live n s t) (last : t.fp = 68 ∧ t.ap ≤ 82) (stop : ¬ P t) :
-    ∀ k u, RunS m P k s u → u.fp = 68 ∧ u.ap ≤ 82 := by
-  induction path with
-  | done =>
-    intro k u r
-    cases r with
-    | done => exact last
-    | step inside => exact (stop inside).elim
-  | step inside hs _ ih =>
-    intro k u r
-    cases r with
-    | done => exact inside.2.2
-    | step _ next rest =>
-      cases Automatic.uniqueStep hs next
-      exact ih last stop _ _ rest
-
-
 private theorem path {A : Annot} (ok : ready A) (x : Fin (2^128)) :
     Automatic.Path A (mem (lanes x)) 68 20 entry final := by
   have stopPc : A.RetPc 1 final.pc := (return_iff ok (pc := 37) (by decide) (by decide)).mpr rfl
@@ -267,7 +250,10 @@ private theorem path {A : Annot} (ok : ready A) (x : Fin (2^128)) :
       fun h => (Nat.ne_of_lt hi) ((return_iff ok lo (Nat.le_of_lt hi)).mp h.1)⟩
   intro n u run
   have stop : ¬ A.Live (mem (lanes x)) false 1 68 final := fun h => h.2 ⟨stopPc, rfl⟩
-  have frame := prefixFrame (trace _) ⟨rfl, Nat.le_refl _⟩ stop n u run
+  have frame : u.fp = 68 ∧ u.ap ≤ 82 := by
+    rcases visited (trace _) stop run with inside | rfl
+    · exact inside.2.2
+    · exact ⟨rfl, Nat.le_refl _⟩
   refine ⟨Nat.lt_of_le_of_lt frame.2 (by decide), ?_⟩
   intro i c _ hi hc ref k hb p hp j hj v hv
   have hit := List.all_eq_true.mp rc i (List.mem_range.mpr hi)

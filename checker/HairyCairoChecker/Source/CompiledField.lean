@@ -1,4 +1,5 @@
 import HairyCairoChecker.Source.Construct
+import HairyCairoChecker.Source.Prefix
 import HairyCairoSpec.Source.Contract
 import HairyCairoSpec.Source.FieldMix
 import HairyCairoSpec.Refine.MathField
@@ -264,23 +265,6 @@ def ready (A : Annot) : Bool :=
     (List.range A.n).all fun i =>
       (A.comp i).all fun c => decide (c.rcBase = none ∧ c.rcUses = 0)
 
-private theorem across {m : Memory} {P Q : Registers → Prop} {k : Nat} {s t : Registers}
-    (h : RunS m P k s t) (stop : ¬ Q t) :
-    ∀ i u, RunS m Q i s u → P u ∨ u = t := by
-  induction h with
-  | done =>
-    intro i u r
-    cases r with
-    | done => exact .inr rfl
-    | step inside => exact (stop inside).elim
-  | step inside hs _ ih =>
-    intro i u r
-    cases r with
-    | done => exact .inl inside
-    | step _ next rest =>
-      cases V1.Automatic.uniqueStep hs next
-      exact ih stop _ _ rest
-
 private theorem path {A : Annot} (ok : ready A) (w : Case) :
     V1.Automatic.Path A (mem w) (start w).fp w.steps (start w) w.final := by
   simp only [ready, Bool.and_eq_true, beq_iff_eq] at ok
@@ -301,7 +285,7 @@ private theorem path {A : Annot} (ok : ready A) (w : Case) :
   have stop : ¬ A.Live (mem w) false 1 (start w).fp w.final := fun h => h.2 ⟨last, rfl⟩
   have bound : w.final.ap < 2^64 := by cases w <;> simp [Case.final, inner]
   constructor
-  · rcases across (trace w) stop i u hr with hu | rfl
+  · rcases visited (trace w) stop hr with hu | rfl
     · exact Nat.lt_of_le_of_lt hu.2.2.1 bound
     · exact bound
   intro j c _ hj hc ref off hb

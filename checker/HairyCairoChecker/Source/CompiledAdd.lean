@@ -1,4 +1,5 @@
 import HairyCairoChecker.Source.Construct
+import HairyCairoChecker.Source.Prefix
 
 /-! # A complete unmetered unsigned-add run
 
@@ -138,23 +139,6 @@ def ValidLayout (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (r : Report)
     (Automatic.entryOf p cert f).any (fun e => e.val == 0) &&
     ready (annotOf p c cert {} r.envs) wide
 
-private theorem across {m : Memory} {P Q : Registers → Prop} {k : Nat} {s t : Registers}
-    (h : RunS m P k s t) (stop : ¬ Q t) :
-    ∀ i u, RunS m Q i s u → P u ∨ u = t := by
-  induction h with
-  | done =>
-    intro i u r
-    cases r with
-    | done => exact .inr rfl
-    | step inside => exact (stop inside).elim
-  | step inside hs _ ih =>
-    intro i u r
-    cases r with
-    | done => exact .inl inside
-    | step _ next rest =>
-      cases Automatic.uniqueStep hs next
-      exact ih stop _ _ rest
-
 private theorem path {A : Annot} {n k : Nat} {wide carry : Bool} {x y z rc : Felt}
     (ok : ready A wide) (bound : rc.val < 2^128)
     (run : RunS (mem n wide carry x y z rc) (live wide) k (entry wide) (returned wide carry)) :
@@ -179,7 +163,7 @@ private theorem path {A : Annot} {n k : Nat} {wide carry : Bool} {x y z rc : Fel
   have stop : ¬ A.Live (mem n wide carry x y z rc) false 1 (entry wide).fp (returned wide carry) :=
     fun hl => hl.2 ⟨last, rfl⟩
   have frame : u.fp = size wide + 6 ∧ u.ap ≤ size wide + 12 := by
-    rcases across run stop i u hr with hu | rfl
+    rcases visited run stop hr with hu | rfl
     · exact hu.2.2.2
     · exact ⟨rfl, Nat.le_refl _⟩
   have sizeBound : size wide + 12 < 2^64 := by cases wide <;> decide

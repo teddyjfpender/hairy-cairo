@@ -1,4 +1,5 @@
 import HairyCairoChecker.Source.Construct
+import HairyCairoChecker.Source.Prefix
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.Contract
 
@@ -108,23 +109,6 @@ def ready (A : Annot) : Bool :=
     (List.range A.n).all fun i =>
       (A.comp i).all fun c => decide (c.rcBase = none ∧ c.rcUses = 0)
 
-private theorem prefix_bound {m : Memory} {P : Registers → Prop} {k : Nat} {s t : Registers}
-    (h : RunS m live k s t) (stop : ¬ P t) (endAp : t.ap = final.ap) :
-    ∀ i u, RunS m P i s u → u.ap ≤ final.ap := by
-  induction h with
-  | done =>
-    intro i u r
-    cases r with
-    | done => exact Nat.le_of_eq endAp
-    | step inside => exact (stop inside).elim
-  | step inside hs _ ih =>
-    intro i u r
-    cases r with
-    | done => exact inside.2.2
-    | step _ next rest =>
-      cases V1.Automatic.uniqueStep hs next
-      exact ih stop endAp _ _ rest
-
 private theorem path {A : Annot} (ok : ready A) (g : Input) :
     V1.Automatic.Path A (mem g) first.fp 3 first final := by
   simp only [ready, Bool.and_eq_true, beq_iff_eq] at ok
@@ -141,7 +125,8 @@ private theorem path {A : Annot} (ok : ready A) (g : Input) :
       Nat.ne_of_lt hu.2.1 ((retPc _ (Nat.le_of_lt hu.2.1)).mp h.1)⟩
   intro i u hr
   have stop : ¬ A.Live (mem g) false 1 first.fp final := fun h => h.2 ⟨last,rfl⟩
-  refine ⟨Nat.lt_of_le_of_lt (prefix_bound (trace g) stop rfl _ _ hr) (by decide),?_⟩
+  have upper : u.ap ≤ final.ap := (visited (trace g) stop hr).elim (·.2.2) (· ▸ Nat.le_refl _)
+  refine ⟨Nat.lt_of_le_of_lt upper (by decide),?_⟩
   intro j c _ hj hc ref off hb
   have noRC := List.all_eq_true.mp ranges j (List.mem_range.mpr hj)
   simp only [hc, Option.all_some, decide_eq_true_eq] at noRC

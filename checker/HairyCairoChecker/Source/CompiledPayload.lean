@@ -1,6 +1,7 @@
 import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.SierraCasm.OutcomeRun
+import HairyCairoChecker.Source.Prefix
 import HairyCairoChecker.Source.ProgramProof
 
 /-! # The terminal, single-field panic helper
@@ -432,25 +433,6 @@ private theorem trace {pc n : Nat} {r : Felt} (code : Loaded m pc words)
       (next (pc+4)) (code 5 (by decide))
       rfl rfl rfl rfl rfl
 
--- Determinism and the RET stop condition cover every possible prefix.
-private theorem bounded {pc fp n : Nat} {P : Registers → Prop}
-    (run : RunS m (inside pc fp) n s t) (stop : ¬P t)
-    (endPos : pc ≤ t.pc ∧ t.ap ≤ fp+3) :
-    ∀ k u, RunS m P k s u → pc ≤ u.pc ∧ u.ap ≤ fp+3 := by
-  induction run with
-  | done =>
-    intro k u path
-    cases path with
-    | done => exact endPos
-    | step h => exact (stop h).elim
-  | step h step _ ih =>
-    intro k u path
-    cases path with
-    | done => exact ⟨h.1,h.2.2⟩
-    | step _ head tail =>
-      cases Automatic.uniqueStep step head
-      exact ih stop endPos _ _ tail
-
 private theorem livePath {A : Annot} {pc fp : Nat} (layout : ready A pc)
     (small : fp+3 < 2^64) (path : RunS m (inside (1+pc) fp) 4
       ⟨1+pc,fp,fp⟩ (last (1+pc) fp)) :
@@ -468,7 +450,10 @@ private theorem livePath {A : Annot} {pc fp : Nat} (layout : ready A pc)
     omega
   intro n u run
   have stop : ¬A.Live m false 1 fp (last (1+pc) fp) := fun h => h.2 ⟨ret,rfl⟩
-  obtain ⟨lo,upper⟩ := bounded path stop (by simp [last]) n u run
+  obtain ⟨lo,upper⟩ : 1+pc ≤ u.pc ∧ u.ap ≤ fp+3 := by
+    rcases visited path stop run with inside | rfl
+    · exact ⟨inside.1,inside.2.2⟩
+    · simp [last]
   refine ⟨Nat.lt_of_le_of_lt upper small,?_⟩
   intro i c eq hi hc ref k hb
   have row := List.all_eq_true.mp rows i (List.mem_range.mpr hi)

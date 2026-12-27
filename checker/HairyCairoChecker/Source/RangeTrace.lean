@@ -1,3 +1,4 @@
+import HairyCairoChecker.Source.Prefix
 import HairyCairoChecker.Source.ProgramProof
 
 /-! # Symbolic execution with checked range accesses
@@ -131,23 +132,6 @@ structure Trace (b : Body) (args vs : List Sierra.Value) (image : Array Felt) (s
 
 variable {b : Body} {args vs : List Sierra.Value} {image : Array Felt} {steps : Nat} {stop : Registers}
 
-private theorem prefixState {m : Memory} {P Q : Registers → Prop} {n : Nat} {s t : Registers}
-    (run : RunS m P n s t) (endAt : ¬ Q t) :
-    ∀ k u, RunS m Q k s u → P u ∨ u = t := by
-  induction run with
-  | done =>
-    intro _ _ other
-    cases other with
-    | done => exact .inr rfl
-    | step live => exact (endAt live).elim
-  | step live hs _ ih =>
-    intro _ _ other
-    cases other with
-    | done => exact .inl live
-    | step _ step rest =>
-      cases Automatic.uniqueStep hs step
-      exact ih endAt _ _ rest
-
 /-- On the actual execution of this image, the range assumption for
 any matching statement holds at every visited machine state. -/
 private theorem rangeAt {u : Registers} {c : Compiled} (x : Trace b args vs image steps stop)
@@ -187,13 +171,13 @@ theorem Trace.safe {A : Annot} (x : Trace b args vs image steps stop) (ok : b.re
   have done : ¬ A.Live (Automatic.memoryAt image) false 1 (b.start args).fp stop :=
     fun h => h.2 ⟨ret,x.endAt.2.1⟩
   have state : u.ap < 2^64 ∧ u.pc ≤ b.last ∧ b.position u := by
-    rcases prefixState x.path done i u run with hu | rfl
+    rcases visited x.path done run with hu | rfl
     · exact ⟨Nat.lt_of_le_of_lt hu.2.2.1 x.endAt.2.2.1,Nat.le_of_lt hu.2.1,hu.2.2.2⟩
     · exact ⟨x.endAt.2.2.1,Nat.le_of_eq x.endAt.1,x.endAt.2.2.2.2⟩
   refine ⟨state.1,fun j c pc hj hc => ?_⟩
   have h := List.all_eq_true.mp ranges j (List.mem_range.mpr hj)
   have extra : 1 + b.entry ≤ u.pc := by
-    rcases prefixState x.path done i u run with hu | rfl
+    rcases visited x.path done run with hu | rfl
     · exact hu.1
     · rw [x.endAt.1]
       exact x.fromEntry

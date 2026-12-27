@@ -1,3 +1,4 @@
+import HairyCairoChecker.Source.Prefix
 import HairyCairoChecker.Source.ProgramProof
 
 /-! # Reusable execution proof for straight-line functions
@@ -71,23 +72,6 @@ theorem Body.loaded (b : Body) (xs : List Felt) :
   intro i hi
   simp [Automatic.memoryAt, Body.image, Nat.add_comm 1, List.getElem?_append_left, hi]
 
-private theorem prefixState {m : Memory} {P Q : Registers → Prop} {n : Nat} {s t : Registers}
-    (run : RunS m P n s t) (endAt : ¬ Q t) :
-    ∀ k u, RunS m Q k s u → P u ∨ u = t := by
-  induction run with
-  | done =>
-    intro _ _ other
-    cases other with
-    | done => exact .inr rfl
-    | step live => exact (endAt live).elim
-  | step live hs _ ih =>
-    intro _ _ other
-    cases other with
-    | done => exact .inl live
-    | step _ step rest =>
-      cases Automatic.uniqueStep hs step
-      exact ih endAt _ _ rest
-
 theorem Trace.safe {A : Annot} (x : Trace b args vs stack steps stop) (ok : b.ready A) :
     Automatic.Path A (Automatic.memoryAt (b.image stack)) (b.start args).fp steps (b.start args) stop := by
   simp only [Body.ready, Bool.and_eq_true, decide_eq_true_eq] at ok
@@ -105,7 +89,7 @@ theorem Trace.safe {A : Annot} (x : Trace b args vs stack steps stop) (ok : b.re
   have done : ¬ A.Live (Automatic.memoryAt (b.image stack)) false 1 (b.start args).fp stop :=
     fun h => h.2 ⟨ret,x.endAt.2.1⟩
   constructor
-  · rcases prefixState x.path done i u run with hu | rfl
+  · rcases visited x.path done run with hu | rfl
     · exact Nat.lt_of_le_of_lt hu.2.2 x.endAt.2.2
     · exact x.endAt.2.2
   intro j c _ hj hc ref k base
