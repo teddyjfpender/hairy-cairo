@@ -1,22 +1,31 @@
 # Check the original stateful counter from source through execution
 
-Run one command to check the Cairo 2.22.0 example `counter_contract` and the
-four entries of its compiled class. You need built HC tools and libraries,
+Use this check when you want to know whether a failed call leaves the
+counter unchanged or whether a caller can always get a receipt. It covers
+the Cairo 2.22.0 example `counter_contract` and the four entries of its
+compiled class. You need built HC tools and libraries,
 the installed Cairo 2.22.0 Cargo fixtures, both Lean toolchains and a
 [prepared VM checkout](metered-calls.md#reproduce).
 
 ```sh
 export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
 export HC_CAIRO_VM_LEAN=/path/to/cairo-vm-lean
-python3 -IB tools/check_metered_counter_source.py >counter.json
+HC_CHECK_JOBS=1 LEAN_NUM_THREADS=1 \
+  python3 -IB tools/check_metered_counter_source.py >counter.json
 ```
 
 To supply the three original files explicitly, pass `--source` for the Cairo
 file, `--class` for the Sierra class and `--compiled-class` for the CASM class.
 All three must have the pinned bytes. Use `--hc`, `--checker`, `--oracle` and
 `--hs` to select the tools. The environment variables `HC`, `HC_CHECK`,
-`HC_ORACLE` and `HC_HS` have the same roles. Use `HC_CHECK_JOBS=1` to
-limit parallel work on the metered proof modules.
+`HC_ORACLE` and `HC_HS` have the same roles.
+
+The command above limits the metered module build to one worker. The
+existing VM dependency builder can use three workers and allows 240 seconds
+per module. The metered and source proof invocations allow 300 seconds
+each. Each uses a single Lean worker and a 65,536 KiB thread stack. The
+source proof invocations also set `maxRecDepth` to 4,096. These are build
+limits. They do not constrain the theorem’s commands or step budgets.
 
 Check the process exit status first. On success the single JSON object has
 `ok: true`, format `hc-counter-correspondence/v1` and theorem
@@ -72,6 +81,36 @@ history, one unit of gas separates a partial constructor write from success
 and a failed event from success. Reads after both failed calls check the
 rolled-back state. Two different callback failures leave the final count at 21.
 
+## Use the proof in another Lean check
+
+A client that needs the theorem can add a module to the private Lean
+build, as the examples do. This client derives rollback for a receipt
+from an arbitrary accepted witness. Project `agree.same` for the entire
+receipt equation and `agree.runs` for the corresponding source execution.
+
+```lean
+import MeteredCounterCorrespondence
+
+open MeteredCounter.Policy MeteredCounter.Source
+open CairoVM.Contracts.Metered
+
+example {src : ByteArray} (ok : accepts src) (env : Environment)
+    (owner : AddressValue) (c : Command) (s : World) (valid : Valid s)
+    (r : Receipt) (w : accepted owner c s r) (failed : r.outcome.panic = true) :
+    r.after = s := by
+  have agree := ((compose ok).single env owner c s r valid).mp w
+  exact agree.atomic failed
+```
+
+The public JSON command removes its private build directory when it exits.
+When integrating into another trusted producer, call
+`metered_counter_source.compose(lean, env, lib, source)` after
+`metered_instance.check` on the same fresh `CheckedClass` and before
+compiling the client. Pass the original file bytes as `source`. The
+producer must also bind the classes, lowering artifacts and source report,
+as [the CLI](../../tools/check_metered_counter_source.py) does. Do not
+use third-party compiled proof objects or a JSON receipt as a theorem.
+
 ## What is checked separately
 
 The driver checks the original class pair, metered lowering, and all four
@@ -98,11 +137,11 @@ evaluator. It omits unrelated proofs and imports. It supplies the newer spelling
 for list-to-string conversion and the newer Lean core arithmetic utility as
 Lean definitions. Their source bytes are part of the proof identity.
 The VM kernel checks the composed theorem, including the source lemmas.
-The native kernel checks those same source lemmas again. Its premise
+The native kernel checks those same source lemmas again. The premise
 `accepts src` is checked by running the reader on the pinned bytes in both
 versions of Lean. The kernel does not reduce the literal source file. No
-native execution result is introduced as a proof. No theorem
-transfers a compiled object between kernels. The extraction script,
+native execution result is introduced as a proof. Each kernel builds its
+own proof objects. The extraction script,
 input projections, executable checks and Lean installations remain in the
 trust boundary. Neither a hash nor a successful differential run proves a
 theorem. The CLI rejects a nonstandard axiom report.
