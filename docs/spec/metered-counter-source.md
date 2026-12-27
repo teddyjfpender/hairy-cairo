@@ -139,9 +139,12 @@ Lean definitions. Their source bytes are part of the proof identity.
 The VM kernel checks the composed theorem, including the source lemmas.
 The native kernel checks those same source lemmas again. The premise
 `accepts src` is checked by running the reader on the pinned bytes in both
-versions of Lean. The kernel does not reduce the literal source file. No
+versions of Lean. This driver does not reduce the literal source file in the kernel. No
 native execution result is introduced as a proof. Each kernel builds its
 own proof objects. The extraction script,
 input projections, executable checks and Lean installations remain in the
 trust boundary. Neither a hash nor a successful differential run proves a
 theorem. The CLI rejects a nonstandard axiom report.
+
+For kernel reduction of the complete reader with explicit name values,
+use [the literal counter check](metered-counter-literal.md).
