@@ -294,10 +294,11 @@ adds trusted text. No human has reviewed it yet, and no release count uses it.
 
 | File | Definitions |
 | --- | --- |
-| [Contract/Action.lean](../../spec/HairyCairoSpec/Contract/Action.lean) | `Kind`, `Arg`, `Act`, `Final` and `Act.Shows`: the system calls of an entry point, and how it ends |
+| [Contract/Action.lean](../../spec/HairyCairoSpec/Contract/Action.lean) | `Kind`, `slot`, `Arg`, `given`, `Act`, `Final` and `Act.Shows`: the system calls of an entry point, the addresses of map entries, and how it ends |
 | [Contract/Surface.lean](../../spec/HairyCairoSpec/Contract/Surface.lean), [Reader.lean](../../spec/HairyCairoSpec/Contract/Reader.lean) | The tokens of a tree, and `readContract` |
-| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, events, dispatcher calls and selectors. It also says which functions are entry points, from a closed list of attributes. That it agrees with the plugin is tested, not proved |
-| [Contract/Entry.lean](../../spec/HairyCairoSpec/Contract/Entry.lean), [Claim.lean](../../checker/HairyCairoChecker/Contract/Claim.lean) | `Runs` and `Follows`, the claim |
+| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, entries of maps and their keys, events, dispatcher calls, selectors, and which cells of the execution information are the caller and the contract. A function with `self` stands in the place of its call. It also says which functions are entry points, from a closed list of attributes. That it agrees with the plugin is tested, not proved |
+| [Contract/Entry.lean](../../spec/HairyCairoSpec/Contract/Entry.lean), [Claim.lean](../../checker/HairyCairoChecker/Contract/Claim.lean) | `pedersen`, `Runs` and `Follows`, the claim |
+| [Cairo/Elaborate.lean](../../spec/HairyCairoSpec/Cairo/Elaborate.lean) | `zero`: what `Zero::zero()`, `is_zero` and `is_non_zero` mean. Only contracts can use them |
 
 The selectors and addresses come from the compiled Keccak function of the checker, as for the class theorem. The premises about Starknet are
 those of [chapter 26](26-starknet-host.md), and none is new.

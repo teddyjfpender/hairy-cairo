@@ -546,7 +546,7 @@ second layer on it: an entry point is an `Act`, with pure expressions of this ch
 | Definition or theorem | Statement |
 | --- | --- |
 | `Act.Shows` | The traces of requests and replies that an entry point can have for some calldata, and how each ends |
-| `readContract` | From the bytes of a file to the entry points of one contract. What the Starknet plugin generates is derived here: the wrapper, storage addresses and conversions, events and dispatcher calls. An attribute outside the list of its place refuses the contract. **Trusted specification** |
+| `readContract` | From the bytes of a file to the entry points of one contract. What the Starknet plugin generates is derived here: the wrapper, storage addresses and conversions, entries of maps, events and dispatcher calls. A function with `self` stands in the place of its call. An attribute outside the list of its place refuses the contract. **Trusted specification** |
 | `readContract_sound` | An accepted contract comes from a tree whose tokens are those of the file. The parser is not trusted |
 | `Act.Shows.twin` | The source fixes everything but the replies: two runs make the same requests until a reply differs |
 | `Act.run_shows` | A run of the executable `Act.run` against any host is one that `Act.Shows` allows |

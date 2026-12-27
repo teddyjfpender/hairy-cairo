@@ -30,7 +30,7 @@ structure Link (p : V1.Sierra) (c : Class Gas.Costs) (b : Class Artifact) (P : C
   /-- The Sierra function of this selector shows what the source shows. -/
   sierra : ∃ a f md, e.act = .ok a ∧ Row p c e.make e.selector f ∧ gasOf p c.code = .ok md ∧
     ∀ (F : Trust.AirFns) (cap : Nat) (i : Frame cap) (t : Trace Request EndToEnd.Reply) (o : EndToEnd.Outcome),
-      Performs F p md f i t o → HairyCairoSpec.Contract.Runs P a price i t o.ending
+      Performs F p md f i t o → HairyCairoSpec.Contract.Runs (pedersen F) P a price i t o.ending
   /-- Why nothing is said about the compiled code. -/
   gap : Option String
   /-- Otherwise finished calls of the compiled class show what the source shows. -/

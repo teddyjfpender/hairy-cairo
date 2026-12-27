@@ -19,6 +19,26 @@
   },
   "erc20__erc_20": {
    "accepted": {
+    "allowance": {
+     "kind": "external",
+     "price": 31480
+    },
+    "approve": {
+     "kind": "external",
+     "price": 52740
+    },
+    "balance_of": {
+     "kind": "external",
+     "price": 25620
+    },
+    "constructor": {
+     "kind": "constructor",
+     "price": 95330
+    },
+    "decrease_allowance": {
+     "kind": "external",
+     "price": 92180
+    },
     "get_decimals": {
      "kind": "external",
      "price": 4380
@@ -34,19 +54,22 @@
     "get_total_supply": {
      "kind": "external",
      "price": 17850
+    },
+    "increase_allowance": {
+     "kind": "external",
+     "price": 92280
+    },
+    "transfer": {
+     "kind": "external",
+     "price": 144430
+    },
+    "transfer_from": {
+     "kind": "external",
+     "price": 232900
     }
    },
    "entry_points": 12,
-   "refused": {
-    "allowance": "source: a system call at this place is outside the fragment",
-    "approve": "source: function `get_caller_address` is outside the fragment",
-    "balance_of": "source: a system call at this place is outside the fragment",
-    "constructor": "source: method `is_zero` is outside the fragment",
-    "decrease_allowance": "source: function `get_caller_address` is outside the fragment",
-    "increase_allowance": "source: function `get_caller_address` is outside the fragment",
-    "transfer": "source: function `get_caller_address` is outside the fragment",
-    "transfer_from": "source: function `get_caller_address` is outside the fragment"
-   },
+   "refused": {},
    "source_sha256": "af14c4ffd5bffcd3e9f5e56648fd6c3ae30f538118cf55e98ad0cefeeac273aa",
    "upstream_code": true
   },
@@ -238,10 +261,50 @@
    },
    "entry_points": 4,
    "refused": {
-    "add": "source: function `get_caller_address` is outside the fragment",
-    "who": "source: function `get_caller_address` is outside the fragment"
+    "add": "source: `into` between these types is outside the fragment",
+    "who": "source: `into` between these types is outside the fragment"
    },
    "source_sha256": "2534162d4948feeb8e3082ad3cd44e60dd9337db400ae219242a46a7f1fedde0",
+   "upstream_code": true
+  },
+  "token": {
+   "accepted": {
+    "allow": {
+     "kind": "external",
+     "price": 52640
+    },
+    "allowed": {
+     "kind": "external",
+     "price": 31480
+    },
+    "balance": {
+     "kind": "external",
+     "price": 25620
+    },
+    "constructor": {
+     "kind": "constructor",
+     "price": 48690
+    },
+    "note": {
+     "kind": "external",
+     "price": 25790
+    },
+    "noted": {
+     "kind": "external",
+     "price": 17640
+    },
+    "send": {
+     "kind": "external",
+     "price": 144330
+    },
+    "send_from": {
+     "kind": "external",
+     "price": 232300
+    }
+   },
+   "entry_points": 8,
+   "refused": {},
+   "source_sha256": "559120de69f8077bfde7fcd6492f1313a51801cc9167aba3f6d6822087633d88",
    "upstream_code": true
   }
  }

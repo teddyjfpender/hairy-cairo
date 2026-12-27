@@ -646,6 +646,9 @@ of 24.2.
 | --- | --- | --- |
 | `#[starknet::contract] mod`, interface traits, `impl` with `#[abi(embed_v0)]`, `component!` | The reader for programs has no modules, traits, impls or attributes | [`Surface`](../../spec/HairyCairoSpec/Contract/Surface.lean), [`Parser`](../../spec/HairyCairoSpec/Contract/Parser.lean). The parser is not trusted: its tree must have the tokens of the file |
 | `struct Storage`, `self.x.read()`, `self.x.write(v)` | Generated types and traits. The address is `starknet_keccak` of the name | An address and a typed conversion ([`Elaborate`](../../spec/HairyCairoSpec/Contract/Elaborate.lean)). `counter: u128` is one cell that is checked at a read. A substorage is not opened, and only code that uses it is refused |
+| `Map<K, V>`, `self.x.read(k)`, `self.x.entry(k)`, `self.x.write(k, v)` | Generated traits, and a chain of Pedersen hashes that is reduced to a base address | An address that depends on the keys: `slot` in `Action`. The hash stays a function that the claim names. A path keeps the hashes and the base addresses that the code computed, and an address of the source must be one of them |
+| `get_caller_address`, `get_contract_address` | Pointers into the memory of the host | A system call of which the source reads one list. The code must follow the pointers to the same cells |
+| Functions with `self` | System calls only in the entry point | Their bodies are put in the place of the call. `return` leaves only the function |
 | `__wrapper__*` | Only in the output of the compiler | Written from the signature: withdraw gas, read each parameter, refuse calldata that is left, call the body, write the result |
 | Calldata | A list of unknown length. Array arguments are refused in 24.7 | A list as a variable. A path knows only the cells that the code took ([`Source`](../../checker/HairyCairoChecker/Contract/Source.lean)) |
 | `storage_read`, `storage_write`, `emit_event`, `call_contract` | No meaning in the source evaluator, no rule in the table | A request to a host and its reply, in the shape of [chapter 26](26-starknet-host.md) ([`Action`](../../spec/HairyCairoSpec/Contract/Action.lean)) |
@@ -669,8 +672,13 @@ The statements to review are `Act.Shows` in [`Action`](../../spec/HairyCairoSpec
 `compare_sound` proves this for the Sierra code from an accepted comparison, and `follows` puts it behind the class theorem
 of chapter 26, so the claim **does compose down to CASM**. A row `sierra-only` means that chapter 26 does not cover the entry point,
 and then only the Sierra part holds. The premises are those of
-[chapter 26](26-starknet-host.md) and [the assumptions about Starknet](../assumptions.md#calls-of-a-contract). There is no new one. The
-trusted reading of Cairo gets larger: what the Starknet plugin generates is now written in `Elaborate`. The compiled
+[chapter 26](26-starknet-host.md) and [the assumptions about Starknet](../assumptions.md#calls-of-a-contract). There is no new one.
+
+**The address of an entry of a map is a Pedersen hash.** The claim says that it is the hash that the Pedersen builtin computes, `F.pedersen` of
+[chapter 2](02-trust-base.md) with the same `F` as in the class theorem. That the builtin computes the real Pedersen hash is the assumption
+`air.pedersen`, which the class theorem has too. The claim does not say that different keys have different addresses.
+
+The trusted reading of Cairo gets larger: what the Starknet plugin generates is now written in `Elaborate`. The compiled
 checker computes Keccak, as before.
 
 `Performs` of chapter 26 now also says that the loader gives the cells that the function declares. Without it,
@@ -698,9 +706,11 @@ memory must be the data of the source. There are no cut points, so an entry poin
 The search is not trusted: `walk_sound` proves that an accepted walk covers every execution.
 
 The fragment is small. Storage variables, parameters, event members and results can be `felt252`, `bool`, unsigned integers,
-addresses and dispatchers. Pure code between the system calls is the language of [chapter 20](20-cairo-source-semantics.md).
-Outside are maps, `get_caller_address` and all other execution information, arrays in calldata, system calls inside `match`
-or a loop, structs in storage, constants, generic code and `use ... as`.
+addresses and dispatchers. Storage can also have a `Map`, with one key, a tuple of keys or a map as its value, and `u256` in two cells. Events can have
+members with `#[key]`, and the keys come in the order of the members. `Zero::zero()`, `is_zero` and `is_non_zero` need `use
+core::num::traits::Zero`. Pure code between the system calls is the language of [chapter 20](20-cairo-source-semantics.md).
+Outside are the block and the transaction in the execution information, arrays in calldata, system calls inside `match`
+or a loop, recursive functions with `self`, structs in storage, constants, generic code and `use ... as`.
 
 **Attributes.** They decide which functions are entry points, and the compiler can leave some out without an error. It ignores
 `#[external(v0)]` in an impl that has no `#[abi(per_item)]`, and `#[cfg(..)]` can remove an impl or a function. So the
@@ -711,7 +721,7 @@ its functions, and one with `#[abi(per_item)]` those with `#[external(v0)]`.
 
 ### 24.8.4 Measurements
 
-`make test-contract-source` runs [`check_contract_source.py`](../../tools/check_contract_source.py). On 26 December 2026:
+`make test-contract-source` runs [`check_contract_source.py`](../../tools/check_contract_source.py). On 27 December 2026:
 
 **Coverage** ([`coverage.json`](../../conformance/contract-source/coverage.json) has every entry point with its reason). The classes are
 the 17 pinned ones of `cairo-lang-starknet` 2.22.0, and the sources are the files from which upstream made them.
@@ -721,16 +731,20 @@ the 17 pinned ones of `cairo-lang-starknet` 2.22.0, and the sources are the file
 | `new_syntax_test_contract`: `counter_contract` | 4 | **4**: `constructor`, `increase_counter`, `decrease_counter`, `get_counter` | |
 | `hello_starknet` | 2 | 2: `increase_balance`, `get_balance` | |
 | `minimal_contract` | 1 | 1: `empty` | |
-| `erc20` | 12 | 4: `get_name`, `get_symbol`, `get_decimals`, `get_total_supply` | Maps, `get_caller_address`, `is_zero` |
+| `erc20` | 12 | **12**, with `transfer`, `approve`, `transfer_from` and the constructor | |
 | 13 others | 97 | 0 | The reader refuses 12 files, and every entry point of `storage_accesses` |
-| All | 116 | **11** | |
+| All | 116 | **19** | |
 
-So two contracts with state are covered completely, and 105 entry points are not covered.
+So three contracts with state are covered completely, and 97 entry points are not covered.
 
 **Changed contracts.** The tool makes 15 changes to [`counter.cairo`](../../conformance/contract-source/counter.cairo), among them swapped
 operands, another storage address, a write left out, a write before a panic and two writes in the other order. The compiler builds
 each one. The original source with the changed class is refused, and the changed source with the original class, both
 at the changed entry points and only there. The changed source with its own class is accepted.
+It makes 21 changes to [`token.cairo`](../../conformance/contract-source/token.cairo) in the same way, for maps, events, the caller and helper
+functions: the keys of a map in another order, a wrong key, maps nested in another order, the halves of a `u256` swapped, a field of an
+event left out, moved or no longer a key, another name of an event, an event left out or before the write, a constant or the contract in the place of the caller, a
+test for zero left out or turned round, a helper left out, and the arguments of a helper swapped.
 The compiler cannot make a wrong wrapper, so [`wrapper.cairo`](../../conformance/contract-source/wrapper.cairo) is one written by
 hand. It is accepted for the constructor. It is refused if it accepts calldata that is too long, does not check the
 parameter, has another panic text or address, or returns a word: 7 changes.
@@ -739,6 +753,8 @@ parameter, has another panic text or address, or returns a word: 7 changes.
 entry points than functions that look like one: an impl without `#[abi(per_item)]`, and `#[cfg(test)]` on an impl, on an
 external function and on the constructor. The reader refuses each source, with its own class and with the class that has all entry
 points. With `#[abi(per_item)]` the same contract is accepted completely.
+Another 12 sources have a construct that the reader does not know, such as `#[flat]` on an event, `#[rename(..)]` on a storage variable or a
+method `is_zero` of the contract itself. Each is refused with its reason.
 
 **Runs.** The testing host of cairo-lang-runner runs sequences of calls on one state, with much gas and at `10000 + price`
 and one below. The evaluator of the source (`Act.run`) makes the same calls on a storage of its own. Every system call, reply
@@ -748,7 +764,11 @@ and result is compared. This is a comparison of concrete calls and no proof.
 | --- | ---: | ---: | ---: |
 | `counter.cairo`, ours | 76 | 33 | 65 |
 | `counter_contract` | 71 | 31 | 97 |
+| `erc20` | 104 | 47 | 246 |
+| `token.cairo`, ours | 56 | 29 | 124 |
 | `hello_starknet` | 12 | 8 | 14 |
+
+For `erc20` and `token.cairo` the storage addresses are part of the comparison, so the tool computes the Pedersen hash itself.
 
 Every entry point returns in some run. `decrease_counter` calls another contract, and the runner knows only one class. So the
 other contracts are instances of the same class, where one more row of the entry table sends `decrease_allowed` to

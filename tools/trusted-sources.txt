@@ -214,8 +214,8 @@ spec/HairyCairoSpec/Source/Core Program Int IntProgram IntReader
 # mentions no other definition. The rest are proof tools.
 spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Reply Search Shape Symbolic Term WideOperation
 # Contract says what an entry point of a Starknet contract means, from the bytes of a Cairo file. To review: every
-# definition in Action except run and Host (Kind, Arg, Act, Final, Shows and what they use), all of Surface and
-# Elaborate, readContract in Reader and Runs in Entry. Elaborate writes again what the Starknet plugin of the compiler
+# definition in Action except run and Host (Kind, slot, Arg, given, Act, Final, Shows and what they use), all of Surface and
+# Elaborate, zero in Cairo/Elaborate, readContract in Reader, and pedersen and Runs in Entry. Elaborate writes again what the Starknet plugin of the compiler
 # generates, and that it does so correctly is tested, not proved. The parser is NOT trusted.
 spec/HairyCairoSpec/Contract Action Elaborate Entry Parser Reader Surface
 # OsChain states the conditions O1-O6 on the Starknet OS for shared builtin segments (OsChain, OsSegmentChain and

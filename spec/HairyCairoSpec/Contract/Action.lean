@@ -1,4 +1,5 @@
 import HairyCairoSpec.Cairo.Laws
+import HairyCairoSpec.Sierra.Libfuncs.Storage
 import HairyCairoSpec.Starknet.Reader
 
 /-!
@@ -60,27 +61,53 @@ def Kind.cell : Kind → Val → Option Felt
   | .address, .tup [.felt x] => some x
   | _, _ => none
 
+/-- The Pedersen hash of two felts. It stays open here, and the claim about compiled code names it. -/
+abbrev Hash := Felt → Felt → Felt
+
+/-- Where an entry of a map starts in storage: the hash chain from the name of the variable over the cells of the
+keys, reduced to a base address as `storage_base_address_from_felt252` does it. -/
+def slot (hash : Hash) (start : Felt) (keys : List Felt) : Felt :=
+  Felt.ofNat' ((keys.foldl hash start).val % Sierra.storageBound)
+
 /-- A cell of a request or of a result. -/
 inductive Arg where
   /-- A constant. -/
   | word (x : Felt)
   /-- The value at a place. -/
   | at (p : Place) (k : Kind)
+  /-- The storage address of cell `j` of a map entry: the hash of the name, and the cells of the keys. -/
+  | slot (start : Felt) (keys : List (Place × Kind)) (j : Nat)
+
+/-- The cell of a place in a frame. -/
+def cellOf (env : List Val) (x : Place × Kind) : Option Felt := (x.1.read env).bind x.2.cell
+
+/-- The cells of places in a frame. -/
+def cellsOf (env : List Val) : List (Place × Kind) → Option (List Felt)
+  | [] => some []
+  | x :: xs => do some ((← cellOf env x) :: (← cellsOf env xs))
 
 /-- The cell in a frame. -/
-def Arg.cell (env : List Val) : Arg → Option Felt
+def Arg.cell (hash : Hash) (env : List Val) : Arg → Option Felt
   | .word x => some x
-  | .at p k => (p.read env).bind k.cell
+  | .at p k => cellOf env (p, k)
+  | .slot start keys j => (cellsOf env keys).map fun ks => Contract.slot hash start ks + Felt.ofNat' j
 
 /-- The cells in a frame. -/
-def Arg.cells (env : List Val) : List Arg → Option (List Felt)
+def Arg.cells (hash : Hash) (env : List Val) : List Arg → Option (List Felt)
   | [] => some []
-  | a :: as => do some ((← a.cell env) :: (← Arg.cells env as))
+  | a :: as => do some ((← a.cell hash env) :: (← Arg.cells hash env as))
 
 /-- The arguments of a request. Each one is a list of cells. -/
-def Arg.groups (env : List Val) : List (List Arg) → Option (List (List Felt))
+def Arg.groups (hash : Hash) (env : List Val) : List (List Arg) → Option (List (List Felt))
   | [] => some []
-  | g :: gs => do some ((← Arg.cells env g) :: (← Arg.groups env gs))
+  | g :: gs => do some ((← Arg.cells hash env g) :: (← Arg.groups hash env gs))
+
+/-- The cells of a reply that the source reads: all of them, or one of its lists. The information about the
+execution has eleven lists, in the order of `Starknet.Frame.info`, and the source reads one of them. -/
+def given (part : Option Nat) (data : List (List Felt)) : List Felt :=
+  match part with
+  | none => data.flatten
+  | some i => data.getD i []
 
 /-! ## Actions -/
 
@@ -93,9 +120,9 @@ inductive Act where
   | over (why : Felt) (next : Act)
   /-- Evaluate a pure expression into a new slot. A panic of it ends the run. -/
   | letE (e : Expr) (next : Act)
-  /-- A system call. The cells of its result are the next input. If it fails, panic with the data of the
-  host. -/
-  | ask (op : SystemCall) (args : List (List Arg)) (next : Act)
+  /-- A system call. The cells of its result, or of one list of it, are the next input. If it fails, panic with
+  the data of the host. -/
+  | ask (op : SystemCall) (args : List (List Arg)) (part : Option Nat) (next : Act)
   /-- Choose by the `bool` at a place. -/
   | test (p : Place) (yes no : Act)
   /-- Return these cells. -/
@@ -116,29 +143,29 @@ def Final.ending : Final → EndToEnd.Ending
 
 /-- **What an entry point shows** from a frame `env` with the input `inp`: the exchanges with the host and
 the ending. The host may reply anything that is a reply. -/
-def Act.Shows (P : Program) : Act → List Val → List Felt → Trace Request Reply → Final → Prop
+def Act.Shows (hash : Hash) (P : Program) : Act → List Val → List Felt → Trace Request Reply → Final → Prop
   | .take k why next, env, inp, t, r => match inp with
     | [] => t = [] ∧ r = .panicked [why]
     | x :: rest => match k.read x with
-      | some v => next.Shows P (env ++ [v]) rest t r
+      | some v => next.Shows hash P (env ++ [v]) rest t r
       | none => t = [] ∧ r = .panicked [why]
   | .over why next, env, inp, t, r => match inp with
-    | [] => next.Shows P env [] t r
+    | [] => next.Shows hash P env [] t r
     | _ :: _ => t = [] ∧ r = .panicked [why]
   | .letE e next, env, inp, t, r => match den P none e ⟨env, 0⟩ with
-    | .ok o s => ∃ v, o.force s.env = some v ∧ next.Shows P (s.env ++ [v]) inp t r
+    | .ok o s => ∃ v, o.force s.env = some v ∧ next.Shows hash P (s.env ++ [v]) inp t r
     | .halt (.panic d) _ => t = [] ∧ r = .panicked d
     | _ => False
-  | .ask op args next, env, _, t, r => ∃ cells gas left answer rest, Arg.groups env args = some cells ∧
+  | .ask op args part next, env, _, t, r => ∃ cells gas left answer rest, Arg.groups hash env args = some cells ∧
       t = ⟨⟨Felt.ofInt op.selector, gas, cells⟩, ⟨left, answer⟩⟩ :: rest ∧ match answer with
-        | .done data => next.Shows P env data.flatten rest r
+        | .done data => next.Shows hash P env (given part data) rest r
         | .failed reason => rest = [] ∧ r = .panicked reason
         | .garbled => False
   | .test p yes no, env, inp, t, r => match p.read env with
-    | some (.enm 1 _) => yes.Shows P env inp t r
-    | some (.enm 0 _) => no.Shows P env inp t r
+    | some (.enm 1 _) => yes.Shows hash P env inp t r
+    | some (.enm 0 _) => no.Shows hash P env inp t r
     | _ => False
-  | .ret out, env, _, t, r => ∃ cells, Arg.cells env out = some cells ∧ t = [] ∧ r = .returned cells
+  | .ret out, env, _, t, r => ∃ cells, Arg.cells hash env out = some cells ∧ t = [] ∧ r = .returned cells
 
 /-! ## The host decides everything else -/
 
@@ -158,8 +185,8 @@ inductive Twin : Trace Request Reply → Final → Trace Request Reply → Final
 
 /-- **The source fixes every request and the ending.** Two runs with the same input make the same
 requests in the same order until the host answers differently. If it never does, they end alike. -/
-theorem Act.Shows.twin {P : Program} : ∀ {a : Act} {env : List Val} {inp : List Felt}
-    {s t : Trace Request Reply} {q r : Final}, a.Shows P env inp s q → a.Shows P env inp t r → Twin s q t r
+theorem Act.Shows.twin {hash : Hash} {P : Program} : ∀ {a : Act} {env : List Val} {inp : List Felt}
+    {s t : Trace Request Reply} {q r : Final}, a.Shows hash P env inp s q → a.Shows hash P env inp t r → Twin s q t r
   | .take k why next, env, inp, s, t, q, r, h, h' => by
     unfold Shows at h h'
     split at h
@@ -188,7 +215,7 @@ theorem Act.Shows.twin {P : Program} : ∀ {a : Act} {env : List Val} {inp : Lis
       simp only [e] at h'
       obtain ⟨rfl, rfl⟩ := h; obtain ⟨rfl, rfl⟩ := h'; exact .done
     · cases h
-  | .ask op args next, env, inp, s, t, q, r, h, h' => by
+  | .ask op args part next, env, inp, s, t, q, r, h, h' => by
     obtain ⟨cells, _, _, answer, _, c, rfl, h⟩ := h
     obtain ⟨cells', _, _, answer', _, c', rfl, h'⟩ := h'
     cases c.symm.trans c'
@@ -219,41 +246,41 @@ abbrev Host (σ : Type) := σ → SystemCall → List (List Felt) → Answer × 
 
 /-- Runs an entry point against a host. `fuel` bounds the pure expressions. `none` means that the fuel was
 too small or that no rule applies. All gas is written as 0. -/
-def Act.run {σ : Type} (P : Program) (fuel : Nat) (host : Host σ) : Act → List Val → List Felt → σ →
+def Act.run {σ : Type} (hash : Hash) (P : Program) (fuel : Nat) (host : Host σ) : Act → List Val → List Felt → σ →
     Option (Trace Request Reply × Final × σ)
   | .take k why next, env, inp, w => match inp with
     | [] => some ([], .panicked [why], w)
     | x :: rest => match k.read x with
-      | some v => next.run P fuel host (env ++ [v]) rest w
+      | some v => next.run hash P fuel host (env ++ [v]) rest w
       | none => some ([], .panicked [why], w)
   | .over why next, env, inp, w => match inp with
-    | [] => next.run P fuel host env [] w
+    | [] => next.run hash P fuel host env [] w
     | _ :: _ => some ([], .panicked [why], w)
   | .letE e next, env, inp, w => match eval P none fuel e ⟨env, 0⟩ with
     | .ok o s => match o.force s.env with
-      | some v => next.run P fuel host (s.env ++ [v]) inp w
+      | some v => next.run hash P fuel host (s.env ++ [v]) inp w
       | none => none
     | .halt (.panic d) _ => some ([], .panicked d, w)
     | _ => none
-  | .ask op args next, env, _, w => match Arg.groups env args with
+  | .ask op args part next, env, _, w => match Arg.groups hash env args with
     | none => none
     | some cells =>
       let (answer, w) := host w op cells
       let event : Event Request Reply := ⟨⟨Felt.ofInt op.selector, 0, cells⟩, ⟨0, answer⟩⟩
       match answer with
-      | .done data => (next.run P fuel host env data.flatten w).map fun (t, r, w) => (event :: t, r, w)
+      | .done data => (next.run hash P fuel host env (given part data) w).map fun (t, r, w) => (event :: t, r, w)
       | .failed reason => some ([event], .panicked reason, w)
       | .garbled => none
   | .test p yes no, env, inp, w => match p.read env with
-    | some (.enm 1 _) => yes.run P fuel host env inp w
-    | some (.enm 0 _) => no.run P fuel host env inp w
+    | some (.enm 1 _) => yes.run hash P fuel host env inp w
+    | some (.enm 0 _) => no.run hash P fuel host env inp w
     | _ => none
-  | .ret out, env, _, w => (Arg.cells env out).map fun cells => ([], .returned cells, w)
+  | .ret out, env, _, w => (Arg.cells hash env out).map fun cells => ([], .returned cells, w)
 
 /-- **What the interpreter shows, the entry point shows.** -/
-theorem Act.run_shows {σ : Type} {P : Program} {fuel : Nat} {host : Host σ} : ∀ {a : Act} {env : List Val}
+theorem Act.run_shows {σ : Type} {hash : Hash} {P : Program} {fuel : Nat} {host : Host σ} : ∀ {a : Act} {env : List Val}
     {inp : List Felt} {w w' : σ} {t : Trace Request Reply} {r : Final},
-    a.run P fuel host env inp w = some (t, r, w') → a.Shows P env inp t r
+    a.run hash P fuel host env inp w = some (t, r, w') → a.Shows hash P env inp t r
   | .take k why next, env, inp, w, w', t, r, h => by
     unfold run at h
     unfold Shows
@@ -279,7 +306,7 @@ theorem Act.run_shows {σ : Type} {P : Program} {fuel : Nat} {host : Host σ} : 
       · cases h
     · next e => rw [den_of_eval e nofun]; cases h; exact ⟨rfl, rfl⟩
     · cases h
-  | .ask op args next, env, inp, w, w', t, r, h => by
+  | .ask op args part next, env, inp, w, w', t, r, h => by
     unfold run at h
     split at h
     · cases h
@@ -314,9 +341,9 @@ private def cell (n : Nat) : Arg := .at ⟨n, []⟩ (.int u128)
 
 /-- One cell of storage grows by the only argument. -/
 private def grow : Act :=
-  .take (.int u128) 1 (.over 2 (.ask read [[.word 0], [.word 5]] (.take (.int u128) 3
+  .take (.int u128) 1 (.over 2 (.ask read [[.word 0], [.word 5]] none (.take (.int u128) 3
     (.letE (.prim (.ar .add u128) [.place ⟨1, []⟩, .place ⟨0, []⟩])
-      (.ask write [[.word 0], [.word 5], [cell 2]] (.ret []))))))
+      (.ask write [[.word 0], [.word 5], [cell 2]] none (.ret []))))))
 
 /-- A host with one cell that forgets addresses. -/
 private def one : Host Felt := fun w op args => match op.name, args with
@@ -326,20 +353,20 @@ private def one : Host Felt := fun w op args => match op.name, args with
 
 /-- It reads and then writes the sum. A cell too many, a missing cell and a stored word that is no `u128`
 end with their own data, and only the last of them asks the host. -/
-example : ((grow.run [] 9 one [] [7] 30).map fun (t, r, w) => (t.map (·.request.args), r, w)) =
+example : ((grow.run (· + ·) [] 9 one [] [7] 30).map fun (t, r, w) => (t.map (·.request.args), r, w)) =
       some ([[[0], [5]], [[0], [5], [37]]], .returned [], 37) ∧
-    ((grow.run [] 9 one [] [7, 7] 30).map fun (t, r, w) => (t.length, r, w)) =
+    ((grow.run (· + ·) [] 9 one [] [7, 7] 30).map fun (t, r, w) => (t.length, r, w)) =
       some (0, .panicked [2], 30) ∧
-    ((grow.run [] 9 one [] [] 30).map fun (t, r, w) => (t.length, r, w)) = some (0, .panicked [1], 30) ∧
-    ((grow.run [] 9 one [] [7] (-1)).map fun (t, r, w) => (t.length, r, w)) =
+    ((grow.run (· + ·) [] 9 one [] [] 30).map fun (t, r, w) => (t.length, r, w)) = some (0, .panicked [1], 30) ∧
+    ((grow.run (· + ·) [] 9 one [] [7] (-1)).map fun (t, r, w) => (t.length, r, w)) =
       some (1, .panicked [3], -1) := by decide +kernel
 
 /-- **The meaning excludes something.** From this source no run may leave out the write. -/
-theorem write_needed {gas left : Nat} {r : Final} : ¬ grow.Shows [] [] [7]
+theorem write_needed {gas left : Nat} {r : Final} : ¬ grow.Shows (· + ·) [] [] [7]
     [⟨⟨Felt.ofInt read.selector, gas, [[0], [5]]⟩, ⟨left, .done [[30]]⟩⟩] r := by
   intro h
-  have full : ((grow.run [] 9 one [] [7] 30).map fun (t, _, _) => t.length) = some 2 := by decide +kernel
-  have first : ((grow.run [] 9 one [] [7] 30).map fun (t, _, _) => t.map fun e => e.response.answer) =
+  have full : ((grow.run (· + ·) [] 9 one [] [7] 30).map fun (t, _, _) => t.length) = some 2 := by decide +kernel
+  have first : ((grow.run (· + ·) [] 9 one [] [7] 30).map fun (t, _, _) => t.map fun e => e.response.answer) =
       some [.done [[30]], .done []] := by decide +kernel
   obtain ⟨⟨t, q, w⟩, run, len⟩ := Option.map_eq_some_iff.mp full
   rw [run] at first

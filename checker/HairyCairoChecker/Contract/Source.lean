@@ -144,10 +144,10 @@ inductive Src where
 def final (ok : Bool) (d : List Felt) : Final := if ok then .returned d else .panicked d
 
 /-- What the source shows from there. The number of gas sites passed does not matter. -/
-def Src.Shows (P : Cairo.Program) (w : World) (l : Lists) : Src → Trace Request Reply → Final → Prop
-  | .act a env inp, t, r => a.Shows P (SV.dens w env) (dens w l inp) t r
+def Src.Shows (hash : Hash) (P : Cairo.Program) (w : World) (l : Lists) : Src → Trace Request Reply → Final → Prop
+  | .act a env inp, t, r => a.Shows hash P (SV.dens w env) (dens w l inp) t r
   | .run c next inp, t, r => ∀ v, match (c.den w v).den P none with
-    | .ok o s => ∃ x, o.force s.env = some x ∧ next.Shows P (s.env ++ [x]) (dens w l inp) t r
+    | .ok o s => ∃ x, o.force s.env = some x ∧ next.Shows hash P (s.env ++ [x]) (dens w l inp) t r
     | .halt (.panic d) _ => t = [] ∧ r = .panicked d
     | _ => False
   | .over ok d, t, r => t = [] ∧ r = final ok (dens w l d)
@@ -158,8 +158,8 @@ def Src.within (n m : Nat) : Src → Bool
   | .run c _ inp => c.within n && inp.all (Piece.within n m)
   | .over _ d => d.all (Piece.within n m)
 
-theorem Src.shows_agree {P : Cairo.Program} (a : Agree n m w w' l l') {s : Src} (h : s.within n m = true)
-    {t : Trace Request Reply} {r : Final} : s.Shows P w l t r ↔ s.Shows P w' l' t r := by
+theorem Src.shows_agree {hash : Hash} {P : Cairo.Program} (a : Agree n m w w' l l') {s : Src} (h : s.within n m = true)
+    {t : Trace Request Reply} {r : Final} : s.Shows hash P w l t r ↔ s.Shows hash P w' l' t r := by
   cases s with
   | act b env inp =>
     simp only [within, Bool.and_eq_true] at h
@@ -202,6 +202,34 @@ def readCell (fs : List Fact) (k : Kind) (t : Term) (yes : SV → Src) (no : Src
       else .ask (.differ t)
   | .address => small fs t (2 ^ 251 - 1) (yes (.tup [.felt t])) no
 
+/-- The address of a map entry from the cells of its keys, if the code computed it. -/
+abbrev Lookup := Felt → List Term → Option Term
+
+/-- The cell of a place. -/
+def symPlace (env : List SV) (x : Cairo.Place × Kind) : Option Term :=
+  (SOpd.readPlace env x.1).bind fun v => match x.2, v with
+    | .felt, .felt t => some t
+    | .int s, .int s' t => if s = s' then some t else none
+    | .bool, .enm k _ => if k < 2 then some (.num (k : Nat)) else none
+    | .address, .tup [.felt t] => some t
+    | _, _ => none
+
+/-- The cells of places. -/
+def symPlaces (env : List SV) : List (Cairo.Place × Kind) → Option (List Term)
+  | [] => some []
+  | x :: xs => do some ((← symPlace env x) :: (← symPlaces env xs))
+
+/-- A cell of a request or of a result. -/
+def symCell (look : Lookup) (env : List SV) : Arg → Option Term
+  | .word x => some (.num (x.val : Nat))
+  | .at p k => symPlace env (p, k)
+  | .slot start keys j => (symPlaces env keys).bind fun ts => (look start ts).map fun t => .add t (.num (j : Nat))
+
+/-- Several of them. -/
+def symCells (look : Lookup) (env : List SV) : List Arg → Option (List Term)
+  | [] => some []
+  | a :: as => do some ((← symCell look env a) :: (← symCells look env as))
+
 /-- The step from a position. A system call is not a step of the source alone. -/
 def Src.step (P : Cairo.Program) (fs : List Fact) (hints : List Division) (es : List Elem) : Src → Next
   | .over .. => .refuse "the source ended"
@@ -230,69 +258,78 @@ def Src.step (P : Cairo.Program) (fs : List Fact) (hints : List Division) (es : 
       | some (.enm 0 _) => .go (.act no env inp)
       | _ => .refuse "a test of a value that is not known"
     | .ask .. => .refuse "a system call that the code does not make"
-    | .ret out => match symCells env out with
+    | .ret out => match symCells (fun _ _ => none) env out with
       | some ts => .go (.over true (ts.map .cell))
       | none => .refuse "a result"
-where
-  /-- The cells of a result. -/
-  symCells (env : List SV) : List Arg → Option (List Term)
-    | [] => some []
-    | a :: as => do some ((← symCell env a) :: (← symCells env as))
-  /-- One of them. -/
-  symCell (env : List SV) : Arg → Option Term
-    | .word x => some (.num (x.val : Nat))
-    | .at p k => (SOpd.readPlace env p).bind fun v => match k, v with
-      | .felt, .felt t => some t
-      | .int s, .int s' t => if s = s' then some t else none
-      | .bool, .enm k _ => if k < 2 then some (.num (k : Nat)) else none
-      | .address, .tup [.felt t] => some t
-      | _, _ => none
 
 /-! ## Soundness -/
 
-variable {P : Cairo.Program} {fs : List Fact} {hints : List Division} {es : List Elem}
+variable {hash : Hash} {P : Cairo.Program} {fs : List Fact} {hints : List Division} {es : List Elem}
 
-theorem symCell_sound {env : List SV} {a : Arg} {t : Term} (h : Src.step.symCell env a = some t) :
-    a.cell (SV.dens w env) = some (Felt.ofInt (t.eval w)) := by
+/-- The address is the one that the source means. -/
+def Lookup.Sound (hash : Hash) (w : World) (look : Lookup) : Prop :=
+  ∀ start ts t, look start ts = some t → Felt.ofInt (t.eval w) = slot hash start (words w ts)
+
+theorem symPlace_sound {env : List SV} {x : Cairo.Place × Kind} {t : Term} (h : symPlace env x = some t) :
+    cellOf (SV.dens w env) x = some (Felt.ofInt (t.eval w)) := by
+  obtain ⟨p, k⟩ := x
+  obtain ⟨v, read, h⟩ := Option.bind_eq_some_iff.mp h
+  simp only [cellOf, SOpd.readPlace_sound read, Option.bind_some]
+  dsimp only at h
+  split at h
+  · cases h; rfl
+  · next s s' t =>
+    split at h
+    · next same => cases h; subst same; simp only [SV.den, Kind.cell, ite_true]
+    · cases h
+  · split at h
+    · next lt =>
+      cases h
+      simp only [SV.den, Kind.cell, lt, ite_true, Option.some.injEq]
+      exact (SourceSierra.Felt.ofInt_natCast _).symm
+    · cases h
+  · cases h; simp only [SV.den, SV.dens, Kind.cell]
+  · cases h
+
+theorem symPlaces_sound {env : List SV} : ∀ {xs : List (Cairo.Place × Kind)} {ts : List Term}, symPlaces env xs = some ts →
+    cellsOf (SV.dens w env) xs = some (words w ts)
+  | [], _, h => by cases h; rfl
+  | x :: xs, _, h => by
+    simp only [symPlaces, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    obtain ⟨t, ht, ts, hts, rfl⟩ := h
+    simp only [cellsOf, symPlace_sound ht, symPlaces_sound hts, Option.bind_eq_bind, Option.bind_some, words,
+      List.map_cons]
+
+theorem symCell_sound {look : Lookup} (known : look.Sound hash w) {env : List SV} {a : Arg} {t : Term}
+    (h : symCell look env a = some t) : a.cell hash (SV.dens w env) = some (Felt.ofInt (t.eval w)) := by
   cases a with
   | word x => cases h; exact congrArg some (ofInt_val x).symm
-  | «at» p k =>
-    obtain ⟨v, read, h⟩ := Option.bind_eq_some_iff.mp h
-    simp only [Arg.cell, SOpd.readPlace_sound read, Option.bind_some]
-    split at h
-    · cases h; rfl
-    · next s s' t =>
-      split at h
-      · next same => cases h; subst same; simp only [SV.den, Kind.cell, ite_true]
-      · cases h
-    · split at h
-      · next lt =>
-        cases h
-        simp only [SV.den, Kind.cell, lt, ite_true, Option.some.injEq]
-        exact (SourceSierra.Felt.ofInt_natCast _).symm
-      · cases h
-    · cases h; simp only [SV.den, SV.dens, Kind.cell]
-    · cases h
+  | «at» p k => exact symPlace_sound h
+  | slot start keys j =>
+    obtain ⟨ts, hts, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.mp h
+    simp only [Arg.cell, symPlaces_sound hts, Option.map_some, ← known _ _ _ ht, Term.eval, ofInt_add,
+      SourceSierra.Felt.ofInt_natCast]
 
-theorem symCells_sound {env : List SV} : ∀ {as : List Arg} {ts : List Term}, Src.step.symCells env as = some ts →
-    Arg.cells (SV.dens w env) as = some (words w ts)
+theorem symCells_sound {look : Lookup} (known : look.Sound hash w) {env : List SV} : ∀ {as : List Arg} {ts : List Term},
+    symCells look env as = some ts → Arg.cells hash (SV.dens w env) as = some (words w ts)
   | [], _, h => by cases h; rfl
   | a :: as, _, h => by
-    simp only [Src.step.symCells, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
+    simp only [symCells, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
     obtain ⟨t, ht, ts, hts, rfl⟩ := h
-    simp only [Arg.cells, symCell_sound ht, symCells_sound hts, Option.bind_eq_bind, Option.bind_some, words,
+    simp only [Arg.cells, symCell_sound known ht, symCells_sound known hts, Option.bind_eq_bind, Option.bind_some, words,
       List.map_cons]
 
 /-- What a step means: the positions show the same. -/
-def Next.Of (P : Cairo.Program) (w : World) (l : Lists) (s : Src) : Next → Prop
-  | .go s' => ∀ t r, s'.Shows P w l t r → s.Shows P w l t r
+def Next.Of (hash : Hash) (P : Cairo.Program) (w : World) (l : Lists) (s : Src) : Next → Prop
+  | .go s' => ∀ t r, s'.Shows hash P w l t r → s.Shows hash P w l t r
   | .ask _ | .refuse _ => True
 
 theorem small_of {s yes no : Src} {t : Term} {hi : Int} (h : Holds w fs)
     (a : 0 ≤ t.eval w → t.eval w ≤ hi → ((Felt.ofInt (t.eval w)).val : Int) = t.eval w →
-      ∀ u r, yes.Shows P w l u r → s.Shows P w l u r)
+      ∀ u r, yes.Shows hash P w l u r → s.Shows hash P w l u r)
     (b : hi < t.eval w → ((Felt.ofInt (t.eval w)).val : Int) = t.eval w →
-      ∀ u r, no.Shows P w l u r → s.Shows P w l u r) : (small fs t hi yes no).Of P w l s := by
+      ∀ u r, no.Shows hash P w l u r → s.Shows hash P w l u r) : (small fs t hi yes no).Of hash P w l s := by
   unfold small
   split
   · next ok =>
@@ -311,9 +348,9 @@ theorem small_of {s yes no : Src} {t : Term} {hi : Int} (h : Holds w fs)
   · trivial
 
 theorem readCell_of {s : Src} {k : Kind} {t : Term} {yes : SV → Src} {no : Src} (h : Holds w fs)
-    (a : ∀ v, k.read (Felt.ofInt (t.eval w)) = some (v.den w) → ∀ u r, (yes v).Shows P w l u r → s.Shows P w l u r)
-    (b : k.read (Felt.ofInt (t.eval w)) = none → ∀ u r, no.Shows P w l u r → s.Shows P w l u r) :
-    (readCell fs k t yes no).Of P w l s := by
+    (a : ∀ v, k.read (Felt.ofInt (t.eval w)) = some (v.den w) → ∀ u r, (yes v).Shows hash P w l u r → s.Shows hash P w l u r)
+    (b : k.read (Felt.ofInt (t.eval w)) = none → ∀ u r, no.Shows hash P w l u r → s.Shows hash P w l u r) :
+    (readCell fs k t yes no).Of hash P w l s := by
   unfold readCell
   split
   · exact a _ rfl
@@ -349,7 +386,7 @@ theorem readCell_of {s : Src} {k : Kind} {t : Term} {yes : SV → Src} {no : Src
 
 /-- **A step does not change what the source shows.** -/
 theorem Src.step_sound (h : Holds w fs) (he : ∀ e ∈ es, e.holds w l) (s : Src) :
-    (s.step P fs hints es).Of P w l s := by
+    (s.step P fs hints es).Of hash P w l s := by
   cases s with
   | over => trivial
   | run c next inp =>
@@ -439,7 +476,7 @@ theorem Src.step_sound (h : Holds w fs) (he : ∀ e ∈ es, e.holds w l) (s : Sr
       · next ts q =>
         intro t r sh
         simp only [Shows, dens_cells, final, ite_true] at sh
-        exact ⟨_, symCells_sound q, sh⟩
+        exact ⟨_, symCells_sound (fun _ _ _ no => by cases no) q, sh⟩
       · trivial
 
 end HairyCairoChecker.V1.Contract

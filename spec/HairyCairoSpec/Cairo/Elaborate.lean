@@ -646,6 +646,19 @@ def coreFn (g : Globals) (f : List String) : Option (List T × T × Prim) :=
       (corelib.find? (·.1.getLast? = some x)).map (·.2) else none
   | _ => corelib.lookup f
 
+/-- The value that `Zero` gives for a type. Only a contract can import `core::num::traits::Zero` here: `traits` does
+not have it, so a program that imports it is refused. The struct with this field is `ContractAddress`. -/
+def zero (c : Ctx) (t : T) : M Expr := do
+  match ← head t with
+  | .felt => return .lit (.felt 0)
+  | .int i => return .lit (.int i 0)
+  | .u256 => return .lit (.wide 2 0)
+  | .user k => match c.globals.types[k]? with
+      | some ⟨_, false, [("felt$", .felt)], _⟩ => return .struct [(0, .lit (.felt 0))]
+      | _ => unsupported "`Zero` for a declared type"
+  | .var _ => if c.final then unsupported "a type annotation is needed" else return .lit .unit
+  | _ => unsupported "`Zero` for this type"
+
 /-! ## Expressions -/
 
 /-- An expression that does not end normally, where a type is needed. -/
@@ -871,6 +884,10 @@ def call (n : Nat) (c : Ctx) (f : List String) (args : List Arg) : M (Expr × T)
         | .val e => pure e
         | .ref _ => invalid "`ref` for a parameter by value"
       match f, values with
+      | ["Zero", "zero"], [] =>
+          unless "Zero" ∈ c.globals.imports do unsupported "`Zero` without `use`"
+          let t ← fresh
+          return (← zero c t, t)
       | ["assert"], [a, m] =>
           let (a, s) ← expr n c a
           same s .bool
@@ -916,6 +933,10 @@ def method (n : Nat) (c : Ctx) (e : Ex) (m : String) (args : List Ex) : M (Expr 
       | "into", [] => let t ← fresh; return (← into c e s t, t)
       | "try_into", [] => let t ← fresh; return (← tryInto c e s t, .option t)
       | _, _ => pure ()
+      if (m = "is_zero" ∨ m = "is_non_zero") ∧ args.isEmpty ∧ "Zero" ∈ c.globals.imports then
+        let t ← receiver s!"`{m}`" s
+        let e := Expr.prim (.eq (← ty c t)) [e, ← zero c t]
+        return (if m = "is_zero" then e else .prim .not [e], .bool)
       match ← receiver s!"`{m}`" s with
       | .var _ => unsupported s!"a type annotation is needed before `{m}`"
       | .option t => match m, args with

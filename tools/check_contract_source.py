@@ -27,11 +27,15 @@ from starknet_host_script import require, strings, text  # noqa: E402
 FOLDER = ROOT / "conformance/contract-source"
 RECORD = FOLDER / "coverage.json"
 COUNTER = FOLDER / "counter.cairo"
+TOKEN = FOLDER / "token.cairo"
 WRAPPER = FOLDER / "wrapper.cairo"
 LEDGER = ROOT / "conformance/contract-class/ledger.cairo"
 THEOREM = "HairyCairoChecker.V1.Contract.follows"
 CONSTRUCTOR = "1159040026212278395030414237414753050475174923702621880048416706425641521556"
 EXAMPLE = "new_syntax_test_contract__counter_contract"
+ERC20 = "erc20__erc_20"
+# The edition of our contracts that are no single file. Without one the compiler takes the oldest.
+EDITION = "2024_07"
 
 # A change of counter.cairo, and the entry points that it changes.
 CHANGES = {
@@ -54,6 +58,70 @@ CHANGES = {
     "a parameter of another type": ([("first: u128", "first: u64"), ("write(first)", "write(first.into())")],
                                     {"constructor"}),
     "one more parameter": ([("first: u128", "first: u128, _more: felt252")], {"constructor"}),
+}
+SET = "self.allowances.write((owner, spender), amount);"
+ALLOWED = "self.emit(Allowed { owner, spender, amount });"
+CREDIT = "self.balances.write(to, self.balances.read(to) + amount);"
+DEBIT = "self.balances.write(from, self.balances.read(from) - amount);"
+MOVES, SETS = {"send", "send_from"}, {"allow", "send_from"}
+# The same for token.cairo: maps, events, the caller and helper functions.
+TOKEN_CHANGES = {
+    "keys of a read in another order": ([("self.allowances.read((owner, spender))\n        }", "self.allowances.read((spender, owner))\n        }")],
+                                        {"allowed"}),
+    "keys of a write in another order": ([(SET, SET.replace("owner, spender", "spender, owner"))], SETS),
+    "maps nested in another order": ([("Map<ContractAddress, Map<u8, u128>>", "Map<u8, Map<ContractAddress, u128>>"),
+                                      (".entry(who).entry(slot)", ".entry(slot).entry(who)"),
+                                      (".entry(caller).entry(slot)", ".entry(slot).entry(caller)")], {"noted", "note"}),
+    "a wrong key": ([("self.balances.read(to) + amount", "self.balances.read(from) + amount")], MOVES),
+    "another map": ([("notes: Map", "remarks: Map"), ("self.notes.", "self.remarks.")], {"noted", "note"}),
+    "halves of a word swapped": ([("            self.balances.read(who)\n",
+                                   "            let all = self.balances.read(who);\n            u256 { low: all.high, high: all.low }\n")],
+                                 {"balance"}),
+    "a read before a write that may be to the same cell": (
+        [(DEBIT, "let there = self.balances.read(to); " + DEBIT), (CREDIT, "self.balances.write(to, there + amount);")], MOVES),
+    "an event left out": ([(ALLOWED, "")], SETS),
+    "an event before the write": ([(SET, ALLOWED), (f"{ALLOWED}\n            {ALLOWED}", f"{ALLOWED}\n            {SET}")], SETS),
+    "a field of an event left out": ([("owner: ContractAddress,\n        spender: ContractAddress,\n        amount",
+                                       "owner: ContractAddress,\n        amount"),
+                                      ("Allowed { owner, spender, amount }", "Allowed { owner, amount }")], SETS),
+    "fields of an event in another order": ([("spender: ContractAddress,\n        amount: u256,\n    }",
+                                              "amount: u256,\n        spender: ContractAddress,\n    }")], SETS),
+    "a key of an event as data": ([("#[key]\n        owner", "owner")], SETS),
+    "values of an event swapped": ([("Sent { from, to, amount }", "Sent { from: to, to: from, amount }")], MOVES),
+    "another name of an event": ([("Sent: Sent", "Moved: Sent")], {"constructor"} | MOVES),
+    "a constant for the caller": ([("let caller = get_caller_address();\n            self.move",
+                                    "let caller: ContractAddress = Zero::zero();\n            self.move")], {"send"}),
+    "the contract for the caller": ([("let caller = get_caller_address();\n            self.notes",
+                                      "let caller = starknet::get_contract_address();\n            self.notes")], {"note"}),
+    "a test for zero turned round": ([("!to.is_zero()", "to.is_zero()")], MOVES),
+    "a test for zero left out": ([("assert(!to.is_zero(), 'to nobody');", "")], MOVES),
+    "a test in a helper of the other half": ([("left.high !=", "left.low !=")], {"send_from"}),
+    "a helper left out": ([("self.spend(from, caller, amount);", "let _ = caller;")], {"send_from"}),
+    "arguments of a helper swapped": ([("self.move(caller, to, amount)", "self.move(to, caller, amount)")], {"send"}),
+}
+INNER = "#[generate_trait]\n    impl Inner of InnerTrait {"
+# Constructs that change what the compiler makes of token.cairo. The reader must refuse each with this reason.
+UNREAD = {
+    "`#[cfg(test)]` on a storage variable": ([("owner: ContractAddress,\n        balances", "#[cfg(test)]\n        owner: ContractAddress,\n        balances")], "cfg"),
+    "`#[rename]` on a storage variable": ([("        balances: Map", "        #[rename(\"other\")]\n        balances: Map")], "string in double quotes"),
+    "`#[flat]` on an event": ([("        Sent: Sent", "        #[flat]\n        Sent: Sent")], "event `Sent`"),
+    "`#[cfg(test)]` on a helper": ([("        fn spend", "        #[cfg(test)]\n        fn spend")], "cfg"),
+    "`#[cfg(test)]` on the impl of the helpers": ([("#[generate_trait]\n    impl Inner", "#[cfg(test)]\n    #[generate_trait]\n    impl Inner")],
+                                                 "attribute"),
+    "`#[cfg(test)]` on a field of an event": ([("        amount: u256,\n    }\n\n    #[constructor]",
+                                               "        #[cfg(test)]\n        amount: u256,\n    }\n\n    #[constructor]")], "cfg"),
+    "an import from outside": ([("use core::num::traits::Zero;", "use core::num::traits::Zero;\n    use super::Other;")], "Other"),
+    "a function with the name of a system function": (
+        [("starknet::{ContractAddress, get_caller_address}", "starknet::ContractAddress"),
+         ("    #[generate_trait]", "    fn get_caller_address() -> ContractAddress { Zero::zero() }\n\n    #[generate_trait]")],
+        "get_caller_address"),
+    "a method `is_zero` of its own": ([(INNER, INNER.replace("Inner", "Own") + "fn is_zero(self: @ContractAddress) -> bool { false } }\n    " + INNER)],
+                                     "function `is_zero`"),
+    "a helper `emit`": ([(INNER, INNER + "\n        fn emit(ref self: ContractState, x: Sent) { let _ = x; }")], "`emit`"),
+    "two helpers of one name": ([(INNER, INNER + "\n        fn spend(ref self: ContractState) {}")], "`self.spend`"),
+    "an impl for a trait of the corelib": (
+        [(INNER, "impl Mine of core::num::traits::Zero<u8> {\n fn zero() -> u8 { 1 } fn is_zero(self: @u8) -> bool { false } "
+          "fn is_non_zero(self: @u8) -> bool { true } }\n    " + INNER)], "of impl `Mine`"),
 }
 # Another storage address: the variable has another name, and every entry point that uses it changes.
 RENAMED = [("last: felt252,\n    }", "final_: felt252,\n    }"), ("self.last.", "self.final_.")]
@@ -96,6 +164,19 @@ def changed(source, pairs):
     return source
 
 
+def build(args, source, work, edition=None):
+    """`compile_class`, for a source with an edition too."""
+    if edition is None:
+        return compile_class(args, source, work)
+    project = work.with_name(work.name + "-project")
+    project.mkdir()
+    (project / "cairo_project.toml").write_text(f'[crate_roots]\nunit = "."\n\n[config.global]\nedition = "{edition}"\n')
+    (project / "lib.cairo").write_text(source.read_text())
+    artifact = project / "class.json"
+    artifact.write_text(call(args.runner, "class", project))
+    return compile_class(args, artifact, work)
+
+
 def verdict(args, source, module, job, work):
     """The answer of the checker, and the row of each entry point by its name."""
     entries = put(work / "entries.json", {k: job[k] for k in ("external", "constructor")})
@@ -115,8 +196,8 @@ def verdict(args, source, module, job, work):
 
 def unit(args, name, work):
     """One contract of the coverage record."""
-    if name in ("counter", "ledger"):
-        source, module, artifact = (COUNTER if name == "counter" else LEDGER), name, None
+    if name in OWN:
+        source, module, artifact = OWN[name], name, None
     else:
         file, module = name.split("__")
         crate = upstream_crate("cairo-lang-starknet")
@@ -124,7 +205,7 @@ def unit(args, name, work):
         artifact = crate / f"test_data/{name}.contract_class.json"
         pins = json.loads((ROOT / "docs/spec/class-binding-fixtures.json").read_text())[UPSTREAM_VERSION]
         require(sha256_file(artifact) == pins[name]["original_sha256"], f"{name} is not the pinned class")
-    job, built = compile_class(args, artifact or source, work / name)
+    job, built = build(args, artifact or source, work / name, EDITION if name == "token" else None)
     answer, rows = verdict(args, source, module, job, work / name)
     row = {"source_sha256": sha256_file(source), "entry_points": sum(map(len, json.loads(built.read_text())["entry_points_by_type"].values())),
            "upstream_code": job["upstream_code"],
@@ -135,30 +216,44 @@ def unit(args, name, work):
     return row, (source, module, built, rows)
 
 
-def controls(args, work):
+def controls(args, name, cases, edition, work):
     """Every change must be refused where it is, in both directions, and nowhere else."""
-    clean = COUNTER.read_text()
-    base, _ = compile_class(args, COUNTER, work / "clean")
-    names = set(verdict(args, COUNTER, "counter", base, work / "clean")[1])
-    cases = CHANGES | {"another storage address": (RENAMED, {"take", "close", "last"})}
+    original = OWN[name]
+    clean = original.read_text()
+    base, _ = build(args, original, work / f"{name}-clean", edition)
+    names = set(verdict(args, original, name, base, work / f"{name}-clean")[1])
 
     def one(row):
-        at, (name, (pairs, wrong)) = row
-        folder = work / f"change{at}"
-        source = work / f"source{at}/counter.cairo"
+        at, (case, (pairs, wrong)) = row
+        folder = work / f"{name}-change{at}"
+        source = work / f"{name}-source{at}/{name}.cairo"
         source.parent.mkdir()
         source.write_text(changed(clean, pairs))
-        job, _ = compile_class(args, source, folder)
-        for path, target, place in ((COUNTER, job, folder), (source, base, work / f"source{at}")):
-            rows = verdict(args, path, "counter", target, place)[1]
+        job, _ = build(args, source, folder, edition)
+        for path, target, place in ((original, job, folder), (source, base, source.parent)):
+            rows = verdict(args, path, name, target, place)[1]
             refused = {n for n, r in rows.items() if r["result"] != "accepted"}
-            require(set(rows) == names and refused == wrong, f"{name}: refused {sorted(refused)}, expected {sorted(wrong)}")
-            require(all(rows[n]["reason"].startswith("sierra: ") for n in wrong), f"{name}: refused for another reason")
-        rows = verdict(args, source, "counter", job, folder)[1]
-        require(all(r["result"] == "accepted" for r in rows.values()), f"{name}: the changed pair is refused: {rows}")
+            require(set(rows) == names and refused == wrong, f"{case}: refused {sorted(refused)}, expected {sorted(wrong)}")
+            require(all(rows[n]["reason"].startswith("sierra: ") for n in wrong), f"{case}: refused for another reason")
+        rows = verdict(args, source, name, job, folder)[1]
+        require(all(r["result"] == "accepted" for r in rows.values()), f"{case}: the changed pair is refused: {rows}")
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         list(pool.map(one, enumerate(cases.items())))
     return len(cases)
+
+
+def unread(args, work):
+    """The reader refuses what it does not read, and says what it is."""
+    clean = TOKEN.read_text()
+    job, _ = build(args, TOKEN, work / "unread", EDITION)
+    for at, (name, (pairs, reason)) in enumerate(UNREAD.items()):
+        source = work / f"unread{at}.cairo"
+        source.write_text(changed(clean, pairs))
+        answer, rows = verdict(args, source, "token", job, work / "unread")
+        said = [answer.get("reason", "")] + [r.get("reason", "") for r in rows.values()]
+        hit = [r for r in said if reason in r and ("outside the fragment" in r or "not valid Cairo" in r)]
+        require(hit, f"{name}: not refused for `{reason}`: {said}")
+    return len(UNREAD)
 
 
 def left_out(args, work):
@@ -170,17 +265,17 @@ def left_out(args, work):
     selectors = json.loads(call(args.runner, "selectors", *sorted(names)))
     known = dict(zip(selectors, sorted(names), strict=True))
 
-    def build(at, pairs):
+    def make(at, pairs):
         source = work / f"left{at}/counter.cairo"
         source.parent.mkdir()
         source.write_text(changed(clean, pairs))
         job, _ = compile_class(args, source, work / f"left{at}/class")
         return source, job, {known[row[0]] for kind in ("external", "constructor") for row in job[kind]}
-    source, job, there = build("none", PER_ITEM)
+    source, job, there = make("none", PER_ITEM)
     answer, rows = verdict(args, source, "counter", job, source.parent)
     require(there == names == set(rows) and answer["scope"] == "every-entry-point", f"with `#[abi(per_item)]`: {answer}")
     for at, (name, (pairs, left, reason)) in enumerate(LEFT_OUT.items()):
-        source, job, there = build(at, pairs)
+        source, job, there = make(at, pairs)
         require(there == left, f"{name}: the class has {sorted(there)}")
         for target in (job, base):
             answer, rows = verdict(args, source, "counter", target, source.parent)
@@ -212,6 +307,7 @@ def wrappers(args, work):
 
 
 BIG = 2**128 - 1
+OWN = {"counter": COUNTER, "ledger": LEDGER, "token": TOKEN}
 # Other contracts that `counter_contract` calls: instances of the same class with this counter. One more row in the entry
 # table of the class sends `decrease_allowed` to its `get_counter`, so they answer `true`, `false` and no `bool`.
 OTHERS = {"allows": 1, "forbids": 0, "neither": 2}
@@ -233,6 +329,29 @@ RUNS = {
          ("decrease_counter", [2]), ("get_counter", [])],
         [("constructor", [40, "forbids"]), ("decrease_counter", [15]), ("decrease_counter", [BIG]), ("get_counter", [])],
         [("constructor", [40, "neither"]), ("decrease_counter", [15]), ("get_counter", [])],
+    ],
+    # A third part of a call is the caller. It is 12 otherwise.
+    ERC20: [
+        [("constructor", [1, 2, 18, 1000, 0, 12]), ("get_name", []), ("get_symbol", []), ("get_decimals", []),
+         ("get_total_supply", []), ("balance_of", [12]), ("transfer", [13, 30, 0]), ("balance_of", [12]), ("balance_of", [13]),
+         ("transfer", [13, 971, 0]), ("transfer", [0, 1, 0]), ("transfer", [12, 5, 0]), ("balance_of", [12]),
+         ("transfer", [13, 1, 0], 0), ("approve", [14, 50, 0]), ("allowance", [12, 14]), ("allowance", [14, 12]),
+         ("transfer_from", [12, 15, 20, 0], 14), ("allowance", [12, 14]), ("balance_of", [15]),
+         ("transfer_from", [12, 15, 31, 0], 14), ("transfer_from", [12, 15, 1, 0], 13), ("increase_allowance", [14, 7, 1]),
+         ("allowance", [12, 14]), ("decrease_allowance", [14, 8, 0]), ("allowance", [12, 14]),
+         ("decrease_allowance", [14, 0, 2]), ("approve", [0, 1, 0]), ("transfer", [2**251, 1, 0]), ("transfer", [13, 1])],
+        [("constructor", [1, 2, 18, BIG, BIG, 12]), ("approve", [14, BIG, BIG]), ("transfer_from", [12, 15, 1, 1], 14),
+         ("allowance", [12, 14]), ("balance_of", [12]), ("balance_of", [15]), ("increase_allowance", [14, 1, 0]),
+         ("approve", [14, BIG, 0]), ("transfer_from", [12, 14, BIG, 0], 14), ("allowance", [12, 14]), ("balance_of", [14])],
+        [("constructor", [1, 2, 18, 5, 0, 0]), ("constructor", [1, 2, 256, 5, 0, 3]), ("get_total_supply", [])],
+    ],
+    "token": [
+        [("constructor", [12, 100, 1]), ("balance", [12]), ("send", [13, 101, 0]), ("balance", [12]), ("balance", [13]),
+         ("send", [0, 1, 0]), ("send", [12, 3, 0]), ("balance", [12]), ("allow", [14, 9, 0]), ("allowed", [12, 14]),
+         ("allowed", [14, 12]), ("send_from", [12, 13, 4, 0], 14), ("allowed", [12, 14]), ("send_from", [12, 13, 6, 0], 14),
+         ("allow", [14, 0, BIG]), ("send_from", [12, 13, 6, 0], 14), ("allowed", [12, 14]), ("note", [3, 44]),
+         ("note", [3, 45], 13), ("noted", [12, 3]), ("noted", [13, 3]), ("noted", [3, 12]), ("note", [256, 1])],
+        [("constructor", [0, 1, 0]), ("constructor", [2**251 - 1, BIG, BIG]), ("balance", [2**251 - 1])],
     ],
     "hello_starknet__hello_starknet": [
         [("get_balance", []), ("increase_balance", [5]), ("increase_balance", [6]), ("get_balance", []),
@@ -264,12 +383,13 @@ def runs(args, name, found, work):
     if name == EXAMPLE:
         artifact, known, first_steps, places = answering(args, artifact, work)
     table = {n: ("constructor" if r["kind"] == "constructor" else r["selector"]) for n, r in rows.items()}
-    given = [[(n, [places.get(x, x) for x in data]) for n, data in run] for run in RUNS[name]]
-    plan = [[(n, data, 10**8) for n, data in run] for run in given]
+    given = [[(n, [places.get(x, x) for x in data], *caller) for n, data, *caller in run] for run in RUNS[name]]
+    plan = [[(n, data, 10**8, *caller) for n, data, *caller in run] for run in given]
     for run in given:
-        first = {n: data for n, data in reversed(run)}
+        first = {n: data for n, data, *_ in reversed(run)}
         plan.append([(n, data, 10000 + rows[n]["price"] + extra) for n, data in first.items() for extra in (-1, 0, 10**5)])
-    steps = [[dict(address="77", caller="12", entry=table[n], calldata=strings(d), gas=g) for n, d, g in run] for run in plan]
+    steps = [[dict(address="77", caller=str(caller[0]) if caller else "12", entry=table[n], calldata=strings(d), gas=g)
+              for n, d, g, *caller in run] for run in plan]
     episodes = [dict(tx={}, blocks=[], steps=first_steps + run, watch=dict(addresses=["77"], keys=[])) for run in steps]
     path = put(work / f"{name}.scenario.json", dict(classes=known, episodes=episodes))
     seen = [e["steps"] for e in json.loads(call(args.runner, "run", artifact, path))]
@@ -279,7 +399,7 @@ def runs(args, name, found, work):
             require(made == [[str(a)] for a in places.values()], f"{name}: the other contracts are not there: {step}")
         del shown[:len(first_steps)]
     job = [[dict(name=n, calldata=strings(d), gas=g, price=rows[n]["price"], **{k: s[k] for k in ("calls", "data", "ending")})
-            for (n, d, g), s in zip(run, shown, strict=True)] for run, shown in zip(plan, seen, strict=True)]
+            for (n, d, g, *_), s in zip(run, shown, strict=True)] for run, shown in zip(plan, seen, strict=True)]
     flat = [c for run in job for c in run]
 
     def replay(calls):
@@ -318,11 +438,11 @@ def main():
     pins = json.loads((ROOT / "docs/spec/class-binding-fixtures.json").read_text())[UPSTREAM_VERSION]
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
-        names = [*sorted(pins), "counter", "ledger"]
+        names = [*sorted(pins), *OWN]
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             found = dict(zip(names, pool.map(lambda n: unit(args, n, work), names), strict=True))
         record = {"format": "hc-contract-source-coverage/v1", "cairo": UPSTREAM_VERSION,
-                  "examples": {n: found[n][0] for n in sorted(pins)}, "own": {n: found[n][0] for n in ("counter", "ledger")}}
+                  "examples": {n: found[n][0] for n in sorted(pins)}, "own": {n: found[n][0] for n in OWN}}
         if args.update:
             RECORD.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
         require(json.loads(RECORD.read_text()) == record, f"{RECORD.relative_to(ROOT)} is out of date. Run this tool with --update")
@@ -330,8 +450,11 @@ def main():
         whole = sum(len(r["accepted"]) == r["entry_points"] for r in rows)
         print(f"example contracts: {sum(len(r['accepted']) for r in rows)} of {sum(r['entry_points'] for r in rows)} entry "
               f"points agree with their source down to CASM, and all of them in {whole} of {len(rows)} contracts")
-        print(f"controls: {controls(args, work)} changed contracts and {wrappers(args, work)} changed wrappers are refused")
-        print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out")
+        cases = CHANGES | {"another storage address": (RENAMED, {"take", "close", "last"})}
+        count = controls(args, "counter", cases, None, work) + controls(args, "token", TOKEN_CHANGES, EDITION, work)
+        print(f"controls: {count} changed contracts and {wrappers(args, work)} changed wrappers are refused")
+        print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out, and "
+              f"{unread(args, work)} with a construct that is not read")
         for name in RUNS:
             calls, returned, system = runs(args, name, found[name][1], work)
             print(f"{name}: {calls} calls of the class agree with the source, {returned} of them return, with {system} system calls")
