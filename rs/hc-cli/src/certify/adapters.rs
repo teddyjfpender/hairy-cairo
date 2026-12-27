@@ -1,14 +1,15 @@
 //! Checks with receipts in a format of their own.
 //!
-//! The source commands of `hc-check` read the Cairo source and Sierra together. The
-//! check for contract classes is a separate program that this repository does not have yet: the
-//! file named by `HC_CLASS_CHECK`, or `hc-class-check` next to `hc`. A `.py` file runs with
-//! `python3 -I`.
+//! The source commands of `hc-check` read the Cairo source and Sierra together. A prover of whole
+//! classes is a separate program selected by
+//! `HC_CLASS_CHECK`, or `hc-class-check` next to `hc`. A `.py` file runs with `python3 -I`. The check
+//! `finished-calls` of `hc-check` is another one, in `calls.rs`.
 
 use std::path::PathBuf;
 use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
+use hc_sierra::Statement;
 use num_bigint::BigUint;
 use serde_json::{Value, json};
 
@@ -17,7 +18,7 @@ use super::claims::{self, Assumption, Grant};
 use super::unit::{CASM, CERT, CLASS, COSTS, GAS, SIERRA, SOURCE, Unit};
 use crate::{oracle, process, tool};
 
-/// A row of the last part of the claim name, policy, whether the program has gas, and what the claim gives.
+/// The last part of the claim name, the policy, whether the program has a gas counter, and what the claim gives.
 type Row = (&'static str, &'static str, bool, Grant);
 
 const TO_SIERRA: &[Row] = &[
@@ -30,6 +31,9 @@ const TO_CASM: &[Row] = &[
     ("Whole.exact", "exact", false, claims::CASM_EXACT),
     ("Whole.exactWords", "exact-words", false, claims::CASM_WORDS),
     ("Whole.upToPanicData", "panic-results", false, claims::CASM_PANIC),
+    ("EveryRun.exact", "every-run-exact", false, claims::CASM_EXACT_OPEN),
+    ("EveryRun.exactWords", "every-run-exact-words", false, claims::CASM_WORDS_OPEN),
+    ("EveryRun.upToPanicData", "every-run-panic-results", false, claims::CASM_PANIC_OPEN),
     ("WholeMetered.wordsSoundOnly", "sound-only-words", true, claims::CASM_SOUND_WORDS),
     ("WholeMetered.soundOnly", "sound-only", true, claims::CASM_SOUND),
 ];
@@ -201,13 +205,35 @@ fn refused(stdout: &[u8], stderr: &[u8], digests: &Value) -> Result<String> {
     verdict["reason"].as_str().map(str::to_owned).context("the refusal has no reason")
 }
 
+/// The most that one `withdraw_gas` takes, and at least 1: `priceOf` in the checker. The report prints this number,
+/// so an answer with another one does not count.
+fn dearest(unit: &Unit) -> Result<u64> {
+    let program = &unit.program;
+    let gas: Value =
+        serde_json::from_slice(unit.bytes(GAS).context("the program has no gas file")?)?;
+    let mut most = 1;
+    for row in gas["gas"].as_array().context("the gas file has no amounts")? {
+        let at = row["statement"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .context("no statement")?;
+        let Some(Statement::Invoke(call)) = program.statements.get(at) else { continue };
+        let libfunc =
+            program.libfuncs.iter().find(|f| f.id == call.libfunc).context("an unknown libfunc")?;
+        if libfunc.long.generic == "withdraw_gas" {
+            most = most.max(row["amount"].as_u64().context("a negative amount")?);
+        }
+    }
+    Ok(most)
+}
+
 fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(Grant, Value)> {
     let grant = rows
         .iter()
-        .find(|(claim, policy, metered, _)| {
+        .find(|(claim, policy, counter, _)| {
             verdict["claim"].as_str().is_some_and(|name| name.ends_with(&format!(".{claim}")))
                 && verdict["policy"] == *policy
-                && *metered == unit.metered
+                && *counter == unit.counter()
         })
         .map(|(_, _, _, grant)| *grant)
         .context("the answer names a claim that this version of hc does not know")?;
@@ -223,10 +249,21 @@ fn bind(unit: &Unit, verdict: &Value, digests: &Value, rows: &[Row]) -> Result<(
             "the answer does not say which runs it covers"
         );
         expected["runs"] = verdict["runs"].clone();
-    } else if unit.metered {
+    }
+    if unit.counter() {
+        expected["gas_per_site"] = json!(dearest(unit)?);
+    }
+    if digests.get("casm_sha256").is_none() {
+        return Ok((grant, expected));
+    }
+    if unit.counter() {
         let room = verdict["headroom"].as_object().context("the answer has no headroom")?;
         ensure!(room.values().all(Value::is_u64), "the answer has a wrong headroom");
         expected["headroom"] = verdict["headroom"].clone();
+    } else if grant.strength.ends_with("no run shown") {
+        let why = verdict["no_run"].as_str().unwrap_or_default();
+        ensure!(why.starts_with("OBL-TARGET: "), "the answer does not say why it shows no run");
+        expected["no_run"] = verdict["no_run"].clone();
     }
     Ok((grant, expected))
 }
@@ -246,10 +283,13 @@ fn class_program() -> Option<Command> {
     Some(Command::new(program))
 }
 
+/// The name of the check, and of its claim.
+pub(super) const CLASS_ID: &str = "contract-class";
+
 /// Only the trusted external prover can attest a whole call. Tie its answer to the
 /// actual metered inputs, including the method table, before propagating the claim.
 pub(super) fn contract_class(unit: &Unit) -> Check {
-    let check = Check::new("contract-class", claims::CLASS.claims);
+    let check = Check::new(CLASS_ID, claims::CLASS.claims);
     let Some(mut command) = class_program() else {
         return check.says(Status::NotAvailable, "this build has no check for contract classes");
     };

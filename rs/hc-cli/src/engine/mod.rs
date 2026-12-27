@@ -45,7 +45,7 @@ use crate::checked::Evidence;
 use crate::exit::{ERROR, No};
 use crate::problem::{self, Code, Problem};
 use crate::report::Sink;
-use crate::{Failure, Frontend, frontend_bytes, tool};
+use crate::{Frontend, Reading, frontend_bytes, tool};
 use store::Store;
 
 const PRODUCER: &str = "hc 0.0.0";
@@ -141,7 +141,9 @@ impl Options {
         let groups = [self.no_gas, self.preserve_gas, self.contract];
         ensure!(
             groups.iter().filter(|on| **on).count() == 1,
-            "choose one of --contract, --no-gas and --preserve-gas --costs <file>"
+            "say what the program is for, with exactly one of these options: --no-gas for a program \
+             that you run without a gas counter, --preserve-gas with --costs FILE for one that keeps \
+             its gas, or --contract for the Sierra of a Starknet contract"
         );
         ensure!(self.preserve_gas == self.costs.is_some(), "--preserve-gas needs --costs");
         if self.contract {
@@ -191,6 +193,9 @@ pub(crate) fn run(source: &Path, dir: &Path, options: &Options, mode: Mode<'_>) 
     };
     let mut inputs = vec![source, dir];
     inputs.extend(class);
+    inputs.extend(options.pattern.iter().map(PathBuf::as_path));
+    let single = [&options.costs, &options.entry_costs, &options.ir];
+    inputs.extend(single.into_iter().flatten().map(PathBuf::as_path));
     let sink = Sink {
         command,
         json: options.json,
@@ -204,6 +209,7 @@ pub(crate) fn run(source: &Path, dir: &Path, options: &Options, mode: Mode<'_>) 
     };
     let make = || {
         options.validate().map_err(|error| usage(format!("{error:#}")))?;
+        readable(source, options)?;
         let store = Store::open(dir, matches!(mode, Mode::Verify(_)))?;
         let bundle = if options.contract {
             contract(store, source, dir, options, mode)
@@ -297,15 +303,7 @@ fn offchain(
     let bytes = if options.sierra {
         fs::read(source).with_context(|| format!("reading {}", source.display()))?
     } else {
-        frontend_bytes(
-            source,
-            options.frontend.unwrap_or(Frontend::Native),
-            options.preserve_gas,
-            options.target_cairo.unwrap_or(CairoTarget::DEFAULT),
-            None,
-        )
-        .map_err(Failure::error)?
-        .bytes
+        front_end(source, options)?
     };
     if matches!(mode, Mode::Verify(_)) {
         same_source(&store, source, &bytes, options)?;
@@ -366,8 +364,15 @@ fn same_source(store: &Store, source: &Path, bytes: &[u8], options: &Options) ->
     };
     if let Some((frontend, now, made)) = another.filter(|_| !options.sierra && !options.contract) {
         let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
-        let found = frontend_bytes(source, frontend, options.preserve_gas, target, None);
-        if found.is_ok_and(|input| input.bytes == kept) {
+        let gas = options.preserve_gas;
+        // The same two ways as in `front_end`, because their bytes differ.
+        let found = if matches!(frontend, Frontend::Upstream) && is_cairo(source) {
+            crate::certify::official(source, gas).ok()
+        } else {
+            let input = frontend_bytes(source, frontend, &Reading::lenient(gas, target), None);
+            input.ok().map(|input| input.bytes)
+        };
+        if found.is_some_and(|bytes| bytes == kept) {
             return other(
                 format!("it was made with --frontend {made}, and this command used {now}"),
                 format!("add --frontend {made}"),
@@ -380,6 +385,61 @@ fn same_source(store: &Store, source: &Path, bytes: &[u8], options: &Options) ->
          bundle with hc optimize"
             .into(),
     )
+}
+
+/// Find a wrong path here. The messages of the front ends about it name their own files and codes.
+fn readable(source: &Path, options: &Options) -> Result<()> {
+    let name = source.display();
+    let meta = source.metadata().with_context(|| format!("opening {name}"))?;
+    let usage = |what: &str, next: &str| {
+        Err(Problem::new(Code::Usage, format!("{name} {what}"), next.to_owned()).into())
+    };
+    if options.sierra {
+        return Ok(());
+    }
+    if meta.is_dir() {
+        let project = ["Scarb.toml", "cairo_project.toml"];
+        if !project.iter().any(|file| source.join(file).is_file()) {
+            return usage("has no Scarb.toml", "give a .cairo file or a Scarb project");
+        }
+    }
+    if options.contract || source.extension().is_none_or(|x| x != "json") {
+        return Ok(());
+    }
+    if name.to_string().ends_with(".contract_class.json") {
+        return usage(
+            "is a contract class",
+            "add --contract, and no other option for the kind of program",
+        );
+    }
+    usage("is not Cairo source", "if it is a Sierra program, add --sierra")
+}
+
+/// Whether the path is a Cairo file or a Scarb project, and not compiled Sierra.
+fn is_cairo(source: &Path) -> bool {
+    source.extension().is_some_and(|x| x == "cairo")
+        || source.file_name().is_some_and(|name| name == "Scarb.toml")
+        || source.join("Scarb.toml").is_file()
+}
+
+/// Compile Cairo source to Sierra. If only the official front end can do it, the error says how to use it.
+fn front_end(source: &Path, options: &Options) -> Result<Vec<u8>> {
+    let (gas, frontend) = (options.preserve_gas, options.frontend.unwrap_or(Frontend::Native));
+    if matches!(frontend, Frontend::Upstream) && is_cairo(source) {
+        return crate::certify::official(source, gas);
+    }
+    let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+    match frontend_bytes(source, frontend, &Reading::lenient(gas, target), None) {
+        Ok(input) => {
+            input.warn();
+            Ok(input.bytes)
+        }
+        Err(e) if matches!(frontend, Frontend::Native) => {
+            let command = crate::upstream::command(&["--frontend", "upstream"]);
+            Err(crate::certify::advise(source, gas, e, Some(&command)))
+        }
+        Err(e) => Err(e.error()),
+    }
 }
 
 struct Lowering {

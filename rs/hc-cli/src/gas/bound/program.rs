@@ -2,7 +2,7 @@
 //! prices of one Starknet version, and which functions are recursive.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -11,11 +11,11 @@ use anyhow::{Context, Result, bail, ensure};
 use hc_sierra::{FunctionId, LibfuncId, LongId, SierraProgram, Statement, next_statement};
 use serde_json::Value;
 
-use super::super::class::{Class, Role, Unsupported};
+use super::super::class::{Class, Role, Unsupported, library_place};
 use super::super::prices::{Prices, Syscall, syscall_name};
 use super::super::source::{NOWHERE, Sources};
 use crate::names::from_debug;
-use crate::{class, process, scratch::Scratch};
+use crate::{class, identity, process, scratch::Scratch};
 
 /// The files that `hc-check` reads.
 pub(super) const SIERRA: &str = "class/input.sierra.json";
@@ -31,6 +31,10 @@ pub(super) fn varies(name: &str, price: Syscall) -> bool {
 pub(super) struct Function {
     pub(super) entry: usize,
     pub(super) name: Option<String>,
+    /// A name that stays when lines move or the body changes. See [`steady`].
+    pub(super) steady: Option<String>,
+    /// Its place in the core library, if it has neither a name nor another place.
+    library: Option<String>,
     /// The function can call itself, maybe through others. A loop is such a function.
     pub(super) recursive: bool,
     /// Functions that call each other have the same group.
@@ -72,8 +76,7 @@ fn tool(command: &mut Command) -> Result<()> {
 
 impl Program {
     pub(super) fn read(path: &Path, prices: Prices) -> Result<Self> {
-        let bytes = fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-        let json = class::parse(path, &bytes)?;
+        let (bytes, json) = class::load(path)?;
         // The checks must read the same bytes, even if a build changes the file now.
         let work = Scratch::new(&std::env::temp_dir())?;
         let copy = work.path("input.contract_class.json");
@@ -83,6 +86,7 @@ impl Program {
         let mut sources =
             Sources::new(package.or(root.parent()).context("missing directory")?.to_path_buf());
         let (mut class, rows) = Class::load(&copy, &json, &mut sources)?;
+        class.hash = identity::hash(&copy, &bytes)?;
         sources.find_attributes();
         // A withdrawal multiplies the solved counts by the prices of the network.
         for (token, price) in class.tokens.iter().zip(&mut class.prices) {
@@ -109,12 +113,19 @@ impl Program {
             sierra.functions.iter().enumerate().map(|(i, f)| (f.id, i)).collect();
         let mut functions = Vec::new();
         for f in &sierra.functions {
+            let name = names.get(&f.id.0).cloned();
+            let order = order(&sierra, f.entry)?;
+            // The first line of the function is that of the statements that belong to its whole body.
+            let places = order.iter().filter(|_| name.is_none());
+            let first = places.filter_map(|&at| library_place(&json, at)).min_by_key(|at| at.1);
             functions.push(Function {
                 entry: f.entry,
-                name: names.get(&f.id.0).cloned(),
+                name,
+                steady: None,
+                library: first.map(|(file, line)| format!("{file}:{line}")),
                 recursive: false,
                 group: 0,
-                order: order(&sierra, f.entry)?,
+                order,
             });
         }
         let by_entry: HashMap<usize, usize> =
@@ -147,6 +158,7 @@ impl Program {
             libfuncs,
         };
         program.group();
+        program.name();
         Ok(program)
     }
 
@@ -160,6 +172,17 @@ impl Program {
             Role::Call(entry) => self.by_entry.get(&entry).copied(),
             _ => None,
         }
+    }
+
+    /// A function and everything that it can call.
+    pub(super) fn reached(&self, function: usize) -> BTreeSet<usize> {
+        let (mut open, mut seen) = (vec![function], BTreeSet::new());
+        while let Some(index) = open.pop() {
+            if seen.insert(index) {
+                open.extend(self.functions[index].order.iter().filter_map(|&at| self.callee(at)));
+            }
+        }
+        seen
     }
 
     /// Whether a call of a function can reach something that `count` has to count: a repetition, or a
@@ -210,7 +233,10 @@ impl Program {
             .max_by_key(|f| f.entry)
             .filter(|f| f.order.contains(&statement));
         match function {
-            Some(f) => f.name.clone().unwrap_or_else(|| format!("function-{}", f.entry)),
+            Some(f) => {
+                let name = f.name.as_ref().or(f.library.as_ref()).cloned();
+                name.unwrap_or_else(|| format!("function-{}", f.entry))
+            }
             None => format!("statement-{statement}"),
         }
     }
@@ -226,7 +252,59 @@ impl Program {
         };
         let wanted = kind(statement);
         let number = (function.entry..=statement).filter(|&at| kind(at) == wanted).count();
-        Some(format!("{}#{number}", steady(function.name.as_deref()?)))
+        Some(format!("{}#{number}", function.steady.as_deref()?))
+    }
+
+    /// Whether the class has names of its functions.
+    pub(super) fn has_names(&self) -> bool {
+        self.functions.iter().any(|f| f.name.is_some())
+    }
+
+    /// The lines from which other functions call this one or a function of its group. A caller without
+    /// a line of the project is followed to its own callers.
+    pub(super) fn called_from(&self, function: usize) -> Vec<String> {
+        let sources = self.sources.borrow();
+        let (mut open, mut seen) = (vec![function], BTreeSet::from([function]));
+        let mut found = BTreeSet::new();
+        while let Some(index) = open.pop() {
+            for (caller, f) in self.functions.iter().enumerate() {
+                for &at in f.order.iter().filter(|&&at| self.callee(at) == Some(index)) {
+                    let chain = self.class.statements[at].chain;
+                    if f.group != self.functions[index].group
+                        && let Some(shown) = sources.shown(chain)
+                    {
+                        let place = sources.chain(chain)[shown];
+                        let file = &sources.files[place.file as usize].name;
+                        found.insert((file.clone(), place.line));
+                    } else if seen.insert(caller) {
+                        open.push(caller);
+                    }
+                }
+            }
+        }
+        found.into_iter().map(|(file, line)| format!("{file}:{line}")).collect()
+    }
+
+    /// Gives the functions their steady names.
+    fn name(&mut self) {
+        let mut parts: BTreeMap<(String, bool), BTreeSet<(usize, usize)>> = BTreeMap::new();
+        for f in &self.functions {
+            if let Some((of, range)) = f.name.as_deref().and_then(part) {
+                parts.entry((of.to_owned(), f.recursive)).or_default().insert(range);
+            }
+        }
+        for f in &mut self.functions {
+            let Some(name) = &f.name else { continue };
+            f.steady = Some(match part(name) {
+                Some((of, range)) => {
+                    let all = &parts[&(of.to_owned(), f.recursive)];
+                    let number = all.iter().take_while(|other| **other != range).count() + 1;
+                    let kind = if f.recursive { "loop" } else { "part" };
+                    format!("{}.{kind}{number}", steady(of))
+                }
+                None => steady(name),
+            });
+        }
     }
 
     pub(super) fn has_places(&self) -> bool {
@@ -299,7 +377,7 @@ impl Search<'_> {
 
 /// The name of a function without what an edit elsewhere can change. The compiler writes
 /// `a::f::{loop#0}` for the first loop of `f`, and more braces for a specialized copy.
-pub(super) fn steady(name: &str) -> String {
+fn steady(name: &str) -> String {
     let (path, inner) = name.split_once("::{").unwrap_or((name, ""));
     let mut out = path.to_owned();
     for part in inner.split("::{") {
@@ -310,6 +388,14 @@ pub(super) fn steady(name: &str) -> String {
         }
     }
     out
+}
+
+/// Compilers before 2.19 call a loop `f[150-989]`, after its place in the text of `f`. An edit of the loop
+/// changes that, so its steady name counts the loops of `f` in their order.
+fn part(name: &str) -> Option<(&str, (usize, usize))> {
+    let (of, range) = name.strip_suffix(']')?.rsplit_once('[')?;
+    let (start, end) = range.split_once('-')?;
+    Some((of, (start.parse().ok()?, end.parse().ok()?)))
 }
 
 /// Function names from the debug information, which a class can leave out. Nothing checks them.
@@ -381,6 +467,8 @@ mod tests {
         assert_eq!(steady("a::B::f"), "a::B::f");
         assert_eq!(steady("a::f::{loop#0}"), "a::f.loop1");
         assert_eq!(steady("a::f::{loop#1}::{closure#0}"), "a::f.loop2.closure1");
+        assert_eq!(part("a::f[150-989]"), Some(("a::f", (150, 989))));
+        assert_eq!(part("a::f"), None);
         assert_eq!(steady("a::f::{loop#0}{NotSpecialized, { 0, 0 }, }"), "a::f.loop1");
     }
 }

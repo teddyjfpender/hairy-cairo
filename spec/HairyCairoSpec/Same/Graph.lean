@@ -121,11 +121,11 @@ structure Alone where
 deriving Inhabited
 
 /-- Branch `b` of a function. -/
-def branched (ks : Known) (cursors : Nat) (f : Fn) (es : List Ex) (args : List Nat)
+def branched (ks : Known) (cursors hidden : Nat) (f : Fn) (es : List Ex) (args : List Nat)
     (ps : Places) (held : Opened) (b : Nat) (br : Nat × List Nat) : Alone :=
-  let new := learned (.make (.index f) (es.drop cursors)) b
+  let new := learned (.make (.index f) (es.drop hidden)) b
   ⟨br.1, ps.bind args br.2 (es.take cursors ++ (List.range (br.2.length - cursors)).map fun j =>
-      Known.close (new :: ks) (.make (.result f j) (es.drop cursors))), [new], held⟩
+      Known.close (new :: ks) (.make (.result f j) (es.drop hidden))), [new], held⟩
 
 /-- The outcomes of a move of `p` alone at statement `i`. -/
 def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (ps : Places)
@@ -135,13 +135,13 @@ def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) (
   | some (.op lib _ args brs) => do
     let es ← ps.reads args
     match decl lib with
-    | some (.sure k f) =>
+    | some (.sure k f h) =>
       let es := es.map ks.settled
       if brs.map (·.2.length) = f.widths.map (k + ·) ∧ k ≤ args.length ∧ f.widths ≠ [] ∧
           brs.all (·.2.Nodup) then
-        match ks.decide (.make (.index f) (es.drop k)) with
-        | some b => (brs[b]?).map fun br => [branched ks k f es args ps held b br]
-        | none => some (brs.zipIdx.map fun x => branched ks k f es args ps held x.2 x.1)
+        match ks.decide (.make (.index f) (es.drop h)) with
+        | some b => (brs[b]?).map fun br => [branched ks k h f es args ps held b br]
+        | none => some (brs.zipIdx.map fun x => branched ks k h f es args ps held x.2 x.1)
       else none
     | some .refund => match brs with
       | [(t, xs)] =>
@@ -288,20 +288,24 @@ def Node.ok (n : Node) : Bool :=
         fits nodes x.2 n.src x.1.to n.old x.1.places n.held x.1.held (x.1.known ++ n.known)
     | none => false
 
+/-- Both results are the same. If the call is `quiet`, the data of a panic may differ. -/
+def Deal.same (quiet : Bool) (d : Deal) : Bool :=
+  if quiet then lastly Ex.hush d.old = lastly Ex.hush d.new else d.old = d.new
+
 /-- The node of a pair of entry points. Their arguments are the same and nothing is known about them, and they
 return the same. -/
-def entryOk (first : Nat) (f f' : Nat × List Nat) : Bool :=
+def entryOk (first : Nat) (f f' : Nat × List Nat) (quiet : Bool := false) : Bool :=
   let es := news 0 f.2.length
   f.2.length = f'.2.length ∧ f.2.Nodup ∧ f'.2.Nodup ∧
     fits nodes ⟨first, some es.toArray⟩ f.1 f'.1 (params f.2 es) (params f'.2 es) [] [] [] ∧
-    (deals posts nodes first).all fun d => d.old = d.new
+    (deals posts nodes first).all (Deal.same quiet)
 
 /-- All nodes. One graph serves many entry points. -/
 def nodesOk : Bool := nodes.all (Node.ok decl p q posts nodes)
 
 /-- **The checker** for a pair of entry points. -/
-def accepts (first : Nat) (f f' : Nat × List Nat) : Bool :=
-  entryOk posts nodes first f f' ∧ nodesOk decl p q posts nodes
+def accepts (first : Nat) (f f' : Nat × List Nat) (quiet : Bool := false) : Bool :=
+  entryOk posts nodes first f f' quiet ∧ nodesOk decl p q posts nodes
 
 end Check
 

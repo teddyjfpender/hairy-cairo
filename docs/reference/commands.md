@@ -54,7 +54,7 @@ o2-run run build/example/main.sierra.json --casm build/example/main.ir.json --av
 | Rust `hc` option | What happens |
 | --- | --- |
 | `--frontend native` (default) | Compile with `hc-hs`, independently of the upstream compiler. |
-| `--frontend upstream` | Compile with the pinned official compiler. |
+| `--frontend upstream` | Compile with the pinned official compiler. `optimize` and `verify` accept warnings and a Scarb project with one target. `compile-cairo` takes one file, and stops at a warning. |
 | `--frontend compare` | Run both. Emit the native bytes only if the Sierra documents agree after renumbering concrete declarations. |
 
 For example, to require agreement on the program above, run
@@ -69,9 +69,45 @@ variables, all statement operands and targets, function entries and signatures.
 A difference reports `OBL-FRONTEND` and withholds all output. Both front
 ends must accept the same source. Use an unchanged source tree during the
 build. The policy applies to `compile-cairo`, `optimize` and `verify`. Request
-it again when replaying a bundle. Gas costs and receipts bind to the native
+it again when replaying a bundle. [`hc certify`](../certify.md#the-official-front-end) has `native` and `upstream`. Gas costs and receipts bind to the native
 Sierra bytes. Agreement with the pinned compiler is a compatibility check.
 It provides no proof of the source semantics.
+
+## Run one function
+
+[`hc run`](../guide/first-program.md#run-it) runs a function in the official VM with the CASM of `hc`. Its exit code is
+0 for a result, 1 for a panic or a stop, and 2 for an error. It gives no proof. The argument is
+
+* a directory from `hc certify -o`. `hc run` compares the files with the digests in `report.json` first.
+* a Cairo file or a Scarb project. `hc run` compiles it, and nothing checks the code. A project is compiled also if it has a `report.json`.
+
+**Use it only on projects whose build you would run.** For a Scarb project it starts Scarb, and that [can start programs](conventions.md#projects-from-somebody-else) that the project
+names.
+
+Write a value as in Cairo. Texts such as `'a\n'` and `"say \"hi\""` have the escapes of Cairo, and like the official compiler
+`hc run` refuses other ones and characters that are not ASCII. A short string is a number and fits each type of numbers. A struct is written as a tuple of its members in order, and `u256` as one number. The result
+of a struct has no names of members, and an enum that is not of the core library shows the number of its variant, because
+Sierra has no such names. `hc run` does not call contracts.
+
+After a panic, the line `raised in` names the first function outside the core library that the panic left, and its
+callers. The compiler puts small functions into their callers, so the fault can also be in a function that this one
+calls. The names come from a second run of the same call, which prints nothing. An error value that reads as a text is shown as a number and
+as that text.
+
+`hc run` follows the [conventions](conventions.md) of the commands with a report. In its JSON, `result` is `returned`,
+`panicked` or `stopped`. `text` is the result or the panic, `raised` lists the functions that
+a panic left, the inner one first, `values` has its cells, and `gas` is `null` if the function has
+no gas counter. `certified` is `true` if the code came from a directory of `hc certify -o`. With `--json`, what the program
+prints goes to standard error.
+
+## Warnings and editions
+
+`hc compile-cairo`, `hc-hs compile-cairo` and `hc-oracle compile` refuse a program with a warning, as `cairo-compile`
+does. With `--allow-warnings` they compile it and print the warnings on standard error. `hc certify`, `hc run`,
+`hc optimize` and `hc verify` always allow warnings. For a Scarb project the setting `allow-warnings` of `Scarb.toml`
+decides in `hc certify`, `hc run` and `hc build`.
+
+With `--edition NAME` these three commands read a single file with another edition than `2023_01`.
 
 ## Choose the verification policy
 

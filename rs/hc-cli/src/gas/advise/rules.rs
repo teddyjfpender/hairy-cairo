@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
 use super::cost::Rule;
-use super::effects::simple_let;
+use super::effects::{Library, simple_let};
 use super::suggest::{Edit, Here, Safety, Skipped, Suggestion, fresh};
 use super::tree::{Node, Tree, View};
 use super::types::{Struct, Types, bits, derives};
@@ -392,7 +392,7 @@ fn layout(types: &Types, found: &Struct) -> Option<Layout> {
 }
 
 /// Slots of a type that `derive(starknet::Store)` lays out.
-fn size(types: &Types, ty: &str, depth: usize) -> Option<i64> {
+pub(super) fn size(types: &Types, ty: &str, depth: usize) -> Option<i64> {
     let name = ty.rsplit("::").next().unwrap_or(ty);
     match name {
         "felt252" | "ContractAddress" | "ClassHash" | "EthAddress" | "bytes31" => return Some(1),
@@ -406,12 +406,13 @@ fn size(types: &Types, ty: &str, depth: usize) -> Option<i64> {
     members.try_fold(0, |sum, size| Some(sum + size?)).filter(|_| derived)
 }
 
-fn is_store(derive: &str) -> bool {
+pub(super) fn is_store(derive: &str) -> bool {
     matches!(derive, "Store" | "starknet::Store" | "starknet::storage_access::Store")
 }
 
 /// Structs whose small members can share slots.
 pub(super) fn structs(
+    library: &Library,
     types: &Types,
     trees: &[Tree],
     names: &[&str],
@@ -426,7 +427,7 @@ pub(super) fn structs(
         }
         let Some(layout) = layout(types, found) else { continue };
         let tree = &trees[found.file];
-        if let Some((file, line)) = alone(trees, &found.members) {
+        if let Some((file, line)) = alone(library, trees, &found.members) {
             skipped.push(Skipped {
                 file: found.file,
                 line: tree.line_of(tree.child(found.node, "TerminalIdentifier").unwrap_or(found.node)),
@@ -452,7 +453,13 @@ pub(super) fn structs(
 }
 
 /// A place that reads or writes one member of a stored struct. Packing would break it.
-fn alone(trees: &[Tree], members: &[(String, String)]) -> Option<(usize, usize)> {
+fn alone(
+    library: &Library,
+    trees: &[Tree],
+    members: &[(String, String)],
+) -> Option<(usize, usize)> {
+    let is_member =
+        |tree: &Tree, name: Node| members.iter().any(|(member, _)| member == tree.text(name));
     for (file, tree) in trees.iter().enumerate() {
         for node in 0..tree.len() {
             let View::Method { object, call } = tree.view(node) else { continue };
@@ -460,16 +467,30 @@ fn alone(trees: &[Tree], members: &[(String, String)]) -> Option<(usize, usize)>
                 matches!(*name, "read" | "write" | "entry" | "as_ptr" | "as_path")
             });
             let View::Field { object, name } = tree.view(object) else { continue };
-            let member = members.iter().any(|(member, _)| member == tree.text(name));
-            // `self.name.read()` is a variable and not a member of a struct. Another name can hold the
-            // path of a struct.
-            let whole = matches!(tree.view(object), View::Name) && tree.text(object) == "self";
-            if access && member && !whole {
+            if !access || !is_member(tree, name) {
+                continue;
+            }
+            // `self.name.read()` is a variable and not a member of a struct. Any other variable can
+            // hold a path to the struct.
+            let state = matches!(tree.view(object), View::Name)
+                && library
+                    .around(tree, file, node)
+                    .is_some_and(|function| function.scope.is_state(tree.text(object)));
+            if !state {
                 return Some((file, tree.line_of(node)));
             }
         }
     }
-    None
+    // A path to one member that goes to a variable or to a function.
+    library.functions.iter().find_map(|function| {
+        let tree = &trees[function.file];
+        let path = tree.inside(function.body).find(|&node| {
+            let View::Field { object, name } = tree.view(node) else { return false };
+            is_member(tree, name)
+                && function.scope.cell(tree, object).is_some_and(|cell| !cell.names.is_empty())
+        })?;
+        Some((function.file, tree.line_of(path)))
+    })
 }
 
 fn pack(tree: &Tree, name: &str, found: &Struct, layout: &Layout) -> Option<Suggestion> {

@@ -15,24 +15,102 @@
  },
  "amm_swap": {
   "native": {
-   "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "casm": {
+    "haskell": "refused: a call cycle without gas has no price for the CASM pass",
+    "rust": "refused: a call cycle without gas has no price for the CASM pass"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "metered": {
+    "casm": {
+     "haskell": "refused: OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+     "rust": "refused: OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "5600000000000000000000",
+      "0",
+      "11164473864242",
+      "0",
+      "1335526135758",
+      "0"
+     ]
+    },
+    "sierra": "sound-only, only runs that end",
+    "survivors": {}
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "5600000000000000000000",
+     "0",
+     "11164473864242",
+     "0",
+     "1335526135758",
+     "0"
+    ]
+   },
+   "sierra": "panic-results, only runs that end",
+   "survivors": {
+    "statement 277 u128_overflowing_add: operands": "same run",
+    "statement 376 u128_eq: operands": "same run",
+    "statement 459 struct_construct<core::integer::u256>: operands": "same run"
+   }
   },
   "upstream": {
-   "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "casm": {
+    "haskell": "refused: a call cycle without gas has no price for the CASM pass",
+    "rust": "refused: a call cycle without gas has no price for the CASM pass"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "metered": {
+    "casm": {
+     "haskell": "refused: OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program",
+     "rust": "refused: OBL-CHARGED: entry at 0: unsupported charged program / OBL-NETWORK: entry at 0: unsupported charged program"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "5600000000000000000000",
+      "0",
+      "11164473864242",
+      "0",
+      "1335526135758",
+      "0"
+     ]
+    },
+    "sierra": "sound-only, only runs that end",
+    "survivors": {
+     "statement 195 u128_overflowing_add: operands": "same run"
+    }
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "5600000000000000000000",
+     "0",
+     "11164473864242",
+     "0",
+     "1335526135758",
+     "0"
+    ]
+   },
+   "sierra": "panic-results, only runs that end",
+   "survivors": {
+    "statement 562 bounded_int_add<BoundedInt<0, 4294967294>, BoundedInt<1, 1>>: operands": "invalid Sierra"
+   }
   }
  },
  "ap_revocation": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   }
  },
  "array_ops": {
@@ -51,40 +129,58 @@
  },
  "bitwise_ops": {
   "native": {
-   "sierra": "refused: function 0: the parameters do not match the source arguments"
+   "sierra": "refused: function 0: the parameters do not match the source arguments",
+   "with-gas": {
+    "sierra": "refused: function 0: the parameters do not match the source arguments"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 0: the parameters do not match the source arguments"
+   "sierra": "refused: function 0: the parameters do not match the source arguments",
+   "with-gas": {
+    "sierra": "refused: function 0: the parameters do not match the source arguments"
+   }
   }
  },
  "bitwise_u256": {
   "native": {
    "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+    "sierra": "refused: function 0: the parameters do not match the source arguments"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "sierra": "refused: function 0: the parameters do not match the source arguments"
   },
   "upstream": {
    "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+    "sierra": "refused: function 0: the parameters do not match the source arguments"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "sierra": "refused: function 0: the parameters do not match the source arguments"
   }
  },
  "blake_blocks": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\""
+   }
   }
  },
  "blake_guarantees": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   }
  },
  "boolean_ops": {
@@ -111,6 +207,13 @@
     "statement 24 function_call<user@program::program::mix>: operands": "invalid Sierra",
     "statement 6 bool_or_impl: operands": "same run",
     "statement 8 bool_xor_impl: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact",
+     "rust": "exact"
+    },
+    "sierra": "exact"
    }
   },
   "upstream": {
@@ -136,23 +239,58 @@
     "statement 24 function_call<user@program::program::mix>: operands": "invalid Sierra",
     "statement 6 bool_or_impl: operands": "same run",
     "statement 8 bool_xor_impl: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact",
+     "rust": "exact"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "0",
+      "1",
+      "1",
+      "1",
+      "1",
+      "0"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "statement 2 bool_and_impl: operands": "same run",
+     "statement 6 bool_or_impl: operands": "same run",
+     "statement 8 bool_xor_impl: operands": "same run"
+    }
    }
   }
  },
  "bounded_guarantees": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   }
   }
  },
  "bounded_nonzero": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   }
   }
  },
  "boxed_enum_gas": {
@@ -213,34 +351,58 @@
  },
  "circuit_failure": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   }
   }
  },
  "circuit_inverse": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   }
   }
  },
  "circuit_modmul": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   }
   }
  },
  "circuit_shared": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+   }
   }
  },
  "closures": {
@@ -274,6 +436,13 @@
     "line 10 column 34: 2 now 3": "same run",
     "line 11 column 34: 3 now 2": "same run",
     "statement 54 u8_to_felt252: now u32_to_felt252": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact",
+     "rust": "exact"
+    },
+    "sierra": "exact"
    }
   },
   "upstream": {
@@ -292,15 +461,38 @@
     "line 10 column 34: 2 now 3": "same run",
     "line 11 column 34: 3 now 2": "same run",
     "statement 64 enum_match_v2<core::option::Option::<core::integer::u64>>: now enum_match_v2<core::option::Option::<core::integer::u32>>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact",
+     "rust": "exact"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "12827635657"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "line 10 column 34: 2 now 3": "same run",
+     "line 11 column 34: 3 now 2": "same run"
+    }
    }
   }
  },
  "debug_branch": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   }
  },
  "dict_entries": {
@@ -361,6 +553,13 @@
    "survivors": {
     "statement 19 u128_overflowing_add: operands": "same run",
     "statement 71 const_as_immediate<Const<felt252, 39878429859757942499084499860145094553463>>: now array_new<felt252>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "sierra": "exact"
    }
   },
   "upstream": {
@@ -378,23 +577,51 @@
    "survivors": {
     "statement 19 u128_overflowing_add: operands": "same run",
     "statement 57 function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>: now const_as_immediate<Const<felt252, 39878429859757942499084499860145094553463>>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "36319607808179287520"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "statement 19 u128_overflowing_add: operands": "same run"
+    }
    }
   }
  },
  "ec_ops": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\""
+   }
   }
  },
  "ec_points": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   }
  },
  "enum_payloads": {
@@ -469,10 +696,64 @@
  },
  "felt_arith": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+   "casm": {
+    "haskell": "exact",
+    "rust": "exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "1550786909428341948727424049897887188124188806570684299988468024058246738912"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 13 felt252_mul: operands": "invalid Sierra",
+    "statement 2 felt252_mul: operands": "same run",
+    "statement 4 felt252_add: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact",
+     "rust": "exact"
+    },
+    "sierra": "exact"
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+   "casm": {
+    "haskell": "exact",
+    "rust": "exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "1550786909428341948727424049897887188124188806570684299988468024058246738912"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 13 felt252_mul: operands": "invalid Sierra",
+    "statement 2 felt252_mul: operands": "same run",
+    "statement 4 felt252_add: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact",
+     "rust": "exact"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "1550786909428341948727424049897887188124188806570684299988468024058246738912"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "statement 2 felt252_mul: operands": "same run",
+     "statement 4 felt252_add: operands": "same run"
+    }
+   }
   }
  },
  "felt_compare": {
@@ -491,24 +772,82 @@
  },
  "felt_div": {
   "native": {
-   "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   "casm": {
+    "haskell": "refused: a call cycle without gas has no price for the CASM pass",
+    "rust": "refused: a call cycle without gas has no price for the CASM pass"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   "metered": {
+    "casm": {
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "31824"
+     ]
+    },
+    "sierra": "sound-only, only runs that end",
+    "survivors": {
+     "statement 76 felt252_add: operands": "same run"
+    }
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "31824"
+    ]
+   },
+   "sierra": "panic-results, only runs that end",
+   "survivors": {
+    "statement 36 struct_construct<Tuple<felt252, felt252, Unit>>: operands": "invalid Sierra"
+   }
   },
   "upstream": {
-   "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   "casm": {
+    "haskell": "refused: a call cycle without gas has no price for the CASM pass",
+    "rust": "refused: a call cycle without gas has no price for the CASM pass"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+   "metered": {
+    "casm": {
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "31824"
+     ]
+    },
+    "sierra": "sound-only, only runs that end",
+    "survivors": {}
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "31824"
+    ]
+   },
+   "sierra": "panic-results, only runs that end",
+   "survivors": {
+    "statement 29 felt252_sub: operands": "same run",
+    "statement 60 struct_construct<Tuple<felt252, felt252, Unit>>: operands": "invalid Sierra",
+    "statement 82 felt252_add: operands": "same run"
+   }
   }
  },
  "forward_snapshots": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   }
   }
  },
  "gas_balance": {
@@ -570,8 +909,8 @@
  "i128_math": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: no advice",
-    "rust": "refused: OBL-TARGET: no advice"
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
    },
    "run": {
     "status": "success",
@@ -583,6 +922,13 @@
    "survivors": {
     "statement 141 enum_match_v2<core::bool>: now enum_match_v2<core::panics::PanicResult::<(core::integer::i128,)>>": "invalid Sierra",
     "statement 481 enum_init<core::panics::PanicResult::<(core::integer::i128,)>, 1>: now function_call<user@core::panic_with_felt252>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
@@ -601,14 +947,28 @@
     "statement 105 function_call<user@core::panic_with_const_felt252::<9163530612918341685758827355588318787825527>>: now const_as_immediate<Const<felt252, 9163530612918341685758827355588318787825527>>": "invalid Sierra",
     "statement 131 bounded_int_mul<BoundedInt<-170141183460469231731687303715884105728, -1>, BoundedInt<-1, -1>>: operands": "invalid Sierra",
     "statement 38 function_call<user@core::panic_with_const_felt252::<9163530612916910320006255273874725024853879>>: now const_as_immediate<Const<felt252, 9163530612916910320006255273874725024853879>>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "4572470699606098477207812"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {}
    }
   }
  },
  "i128_ops": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: no advice",
-    "rust": "refused: OBL-TARGET: no advice"
+    "haskell": "every-run-exact",
+    "rust": "every-run-exact"
    },
    "run": {
     "status": "success",
@@ -628,12 +988,19 @@
     "line 29 column 18: 2 now 3": "same run",
     "statement 152 function_call<user@program::program::cmp>: operands": "invalid Sierra",
     "type Const<i128, 170141183460469231731687303715884105727>: value": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact",
+     "rust": "every-run-exact"
+    },
+    "sierra": "exact"
    }
   },
   "upstream": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: no advice",
-    "rust": "refused: OBL-TARGET: no advice"
+    "haskell": "every-run-exact",
+    "rust": "every-run-exact"
    },
    "run": {
     "status": "success",
@@ -652,14 +1019,38 @@
     "line 27 column 55: 170141183460469231731687303715884105727 now 170141183460469231731687303715884105726": "same run",
     "line 29 column 18: 2 now 3": "same run",
     "type Const<i128, 170141183460469231731687303715884105727>: value": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact",
+     "rust": "every-run-exact"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "21011",
+      "120",
+      "998",
+      "170141183460469231731687303715884105727",
+      "77",
+      "3618502788666131213697322783095070105452966031871127468241404752419987914753",
+      "77"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "line 27 column 55: 170141183460469231731687303715884105727 now 170141183460469231731687303715884105726": "same run",
+     "line 29 column 18: 2 now 3": "same run",
+     "type Const<i128, 170141183460469231731687303715884105727>: value": "same run"
+    }
    }
   }
  },
  "i8_math": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: no advice",
-    "rust": "refused: OBL-TARGET: no advice"
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
    },
    "run": {
     "status": "success",
@@ -671,12 +1062,19 @@
    "survivors": {
     "statement 255 enum_init<core::panics::PanicResult::<(core::integer::i8,)>, 1>: now enum_init<core::bool, 0>": "invalid Sierra",
     "statement 305 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: no advice",
-    "rust": "refused: OBL-TARGET: no advice"
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
    },
    "run": {
     "status": "success",
@@ -688,6 +1086,20 @@
    "survivors": {
     "statement 126 enum_init<core::panics::PanicResult::<(core::integer::i8,)>, 1>: now function_call<user@core::panic_with_felt252>": "invalid Sierra",
     "statement 62 bounded_int_div_rem<BoundedInt<0, 127>, BoundedInt<0, 127>>: now bounded_int_div_rem<BoundedInt<1, 128>, BoundedInt<0, 127>>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "79"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {}
    }
   }
  },
@@ -707,40 +1119,95 @@
  },
  "int_consts": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   }
  },
  "integer_sqrt": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+   "casm": {
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "5158083496971214079776858"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {},
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "sierra": "panic-results"
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+   "casm": {
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "5158083496971214079776858"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {},
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "5158083496971214079776858"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {}
+   }
   }
  },
  "keccak_u256": {
   "native": {
    "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::keccak::keccak_u256s_be_inputs`\""
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::keccak::keccak_u256s_be_inputs`\""
   },
   "upstream": {
    "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::keccak::keccak_u256s_be_inputs`\""
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::keccak::keccak_u256s_be_inputs`\""
   }
  },
  "legacy_constants": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   }
  },
  "loop_break": {
@@ -896,6 +1363,13 @@
     "statement 3 u32_wide_mul: operands": "same run",
     "statement 59 u32_overflowing_add: operands": "same run",
     "statement 96 enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1>: now enum_init<program::program::Shape, 0>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
@@ -915,6 +1389,23 @@
     "statement 116 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra",
     "statement 3 u32_wide_mul: operands": "same run",
     "statement 89 function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>: now const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "64"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "line 19 column 56: + now -": "same run",
+     "statement 3 u32_wide_mul: operands": "same run"
+    }
    }
   }
  },
@@ -1091,6 +1582,13 @@
     "statement 66 enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>: now function_call<user@core::panic_with_felt252>": "invalid Sierra",
     "statement 81 const_as_immediate<Const<felt252, 5420154128225384396790819266608>>: now const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>>": "same run",
     "type Const<felt252, 5420154128225384396790819266608>: value": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
@@ -1112,6 +1610,25 @@
     "line 8 column 38: 1 now 0": "same run",
     "statement 19 return: operands": "invalid Sierra",
     "statement 43 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "panic",
+     "values": [
+      "133470392427646278640911107583063192175"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "line 8 column 17: 10 now 11": "same run",
+     "line 8 column 21: 2 now 3": "same run",
+     "line 8 column 24: + now -": "same run",
+     "line 8 column 38: 1 now 0": "same run"
+    }
    }
   }
  },
@@ -1145,10 +1662,16 @@
  },
  "qm31_ops": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+   }
   }
  },
  "range_iterator": {
@@ -1304,8 +1827,8 @@
  "sint_ops": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: no advice",
-    "rust": "refused: OBL-TARGET: no advice"
+    "haskell": "every-run-exact",
+    "rust": "every-run-exact"
    },
    "run": {
     "status": "success",
@@ -1330,12 +1853,19 @@
    "survivors": {
     "statement 193 i16_to_felt252: now i32_to_felt252": "invalid Sierra",
     "statement 2 i8_overflowing_add_impl: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact",
+     "rust": "every-run-exact"
+    },
+    "sierra": "exact"
    }
   },
   "upstream": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: no advice",
-    "rust": "refused: OBL-TARGET: no advice"
+    "haskell": "every-run-exact",
+    "rust": "every-run-exact"
    },
    "run": {
     "status": "success",
@@ -1363,6 +1893,38 @@
     "statement 374 i64_eq: operands": "same run",
     "statement 502 felt252_add: operands": "same run",
     "statement 93 felt252_add: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact",
+     "rust": "every-run-exact"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "3618502788666131213697322783095070105623107215331596699973092056135872020427",
+      "59",
+      "3618502788666131213697322783095070105623107215331596699973092056134972014947",
+      "16",
+      "2147483646",
+      "3618502788666131213697322783095070105623107215331596699973092056129429569540",
+      "3618502788666131213697322783095070105623107215331596699890081707804179038223",
+      "64",
+      "508",
+      "3618502788666131213697322783095070105623107215331596699973092056135872020095",
+      "65547",
+      "3618502788666131213697322783095070105623107215331596699973092056131577053196",
+      "1111",
+      "1111"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "statement 2 i8_overflowing_add_impl: operands": "same run",
+     "statement 374 i64_eq: operands": "same run",
+     "statement 502 felt252_add: operands": "same run",
+     "statement 93 felt252_add: operands": "same run"
+    }
    }
   }
  },
@@ -1386,6 +1948,13 @@
     "statement 58 function_call<user@program::program::score>: operands": "invalid Sierra",
     "statement 91 return: operands": "invalid Sierra",
     "type Const<u8, 255>: value": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
@@ -1405,15 +1974,40 @@
     "line 7 column 46: 0 now 1": "same run",
     "statement 0 u8_eq: operands": "same run",
     "type Const<u8, 255>: value": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "60209",
+      "654"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "line 7 column 46: 0 now 1": "same run",
+     "statement 0 u8_eq: operands": "same run",
+     "type Const<u8, 255>: value": "same run"
+    }
    }
   }
  },
  "sn_addresses": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+   }
   }
  },
  "sn_calls": {
@@ -1516,10 +2110,16 @@
  },
  "snapshots_bytes31": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+   }
   }
  },
  "span_slice": {
@@ -1538,17 +2138,23 @@
  },
  "storage_roundtrip": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\""
+   }
   }
  },
  "struct_option": {
   "native": {
    "casm": {
-    "haskell": "refused: OBL-TARGET: no advice",
-    "rust": "refused: OBL-TARGET: no advice"
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
    },
    "run": {
     "status": "success",
@@ -1563,6 +2169,25 @@
     "statement 115 struct_construct<program::program::Point>: operands": "same run",
     "statement 156 function_call<user@core::panic_with_const_felt252::<155801121779312277930962096923588980599>>: now function_call<user@core::panic_with_const_felt252::<35801698773482960813348621808902645510007>>": "same run",
     "statement 68 enum_init<core::panics::PanicResult::<(core::option::Option::<core::integer::u64>,)>, 1>: now enum_init<core::option::Option::<core::integer::u64>, 1>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "49"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "line 10 column 28: 0 now 1": "same run",
+     "line 15 column 26: < now <=": "same run",
+     "statement 114 struct_construct<program::program::Point>: operands": "same run",
+     "statement 155 function_call<user@core::panic_with_const_felt252::<155801121779312277930962096923588980599>>: now function_call<user@core::panic_with_const_felt252::<35801698773482960813348621808902645510007>>": "same run"
+    }
    }
   },
   "upstream": {
@@ -1584,6 +2209,23 @@
     "statement 148 enum_init<core::panics::PanicResult::<(core::integer::u64,)>, 1>: now function_call<user@core::panic_with_felt252>": "invalid Sierra",
     "statement 168 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra",
     "statement 62 bounded_int_mul<BoundedInt<-9223372036854775807, 9223372036854775807>, BoundedInt<-1, -1>>: operands": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "49"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "line 10 column 28: 0 now 1": "same run",
+     "line 15 column 26: < now <=": "same run"
+    }
    }
   }
  },
@@ -1606,6 +2248,13 @@
     "statement 177 function_call<user@program::program::manhattan>: operands": "invalid Sierra",
     "statement 200 enum_init<core::panics::PanicResult::<(core::integer::i64,)>, 1>: now function_call<user@core::panic_with_felt252>": "invalid Sierra",
     "statement 95 i64_eq: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
@@ -1623,6 +2272,22 @@
    "survivors": {
     "line 11 column 21: > now >=": "same run",
     "statement 205 return: operands": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "22"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "line 11 column 21: > now >=": "same run"
+    }
    }
   }
  },
@@ -1656,6 +2321,13 @@
    "survivors": {
     "statement 1 u128_overflowing_add: operands": "same run",
     "statement 17 u128_overflowing_add: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
@@ -1673,6 +2345,23 @@
    "survivors": {
     "statement 1 u128_overflowing_add: operands": "same run",
     "statement 17 u128_overflowing_add: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "402969124290185155160749"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "statement 1 u128_overflowing_add: operands": "same run",
+     "statement 17 u128_overflowing_add: operands": "same run"
+    }
    }
   }
  },
@@ -1750,40 +2439,314 @@
  },
  "u256_divmod": {
   "native": {
-   "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "casm": {
+    "haskell": "refused: a call cycle without gas has no price for the CASM pass",
+    "rust": "refused: a call cycle without gas has no price for the CASM pass"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "metered": {
+    "casm": {
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "270"
+     ]
+    },
+    "sierra": "sound-only, only runs that end",
+    "survivors": {
+     "statement 77 u32_overflowing_add: operands": "same run"
+    }
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "270"
+    ]
+   },
+   "sierra": "panic-results, only runs that end",
+   "survivors": {}
   },
   "upstream": {
-   "metered": {
-    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "casm": {
+    "haskell": "refused: a call cycle without gas has no price for the CASM pass",
+    "rust": "refused: a call cycle without gas has no price for the CASM pass"
    },
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "metered": {
+    "casm": {
+     "haskell": "sound-only-words",
+     "rust": "sound-only-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "270"
+     ]
+    },
+    "sierra": "sound-only, only runs that end",
+    "survivors": {}
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "270"
+    ]
+   },
+   "sierra": "panic-results, only runs that end",
+   "survivors": {
+    "statement 102 function_call<user@core::panic_with_felt252>: now enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>": "invalid Sierra",
+    "statement 91 function_call<user@core::panic_with_const_felt252::<29721761890975875353235833581453094220424382983267374>>: now const_as_immediate<Const<felt252, 29721761890975875353235833581453094220424382983267374>>": "invalid Sierra"
+   }
   }
  },
  "u256_inv_mod": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::math::u256_inv_mod`\""
+   "casm": {
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "6",
+     "0",
+     "57005",
+     "0",
+     "57005",
+     "0",
+     "58249283721530234252487786659161131326",
+     "213159176564637656405853759210991267241",
+     "9",
+     "0",
+     "1",
+     "2"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 124 u128_guarantee_mul: operands": "same run",
+    "statement 177 u128_overflowing_add: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "sierra": "panic-results"
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::math::u256_inv_mod`\""
+   "casm": {
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "6",
+     "0",
+     "57005",
+     "0",
+     "57005",
+     "0",
+     "58249283721530234252487786659161131326",
+     "213159176564637656405853759210991267241",
+     "9",
+     "0",
+     "1",
+     "2"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 139 enum_init<core::panics::PanicResult::<((core::integer::u256, core::integer::u256, core::integer::u256, core::integer::u256, core::integer::u256, core::felt252, core::felt252),)>, 1>: now enum_init<core::panics::PanicResult::<((core::integer::u256, core::integer::u256, core::integer::u256, core::integer::u256, core::integer::u256, core::felt252, core::felt252),)>, 0>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "6",
+      "0",
+      "57005",
+      "0",
+      "57005",
+      "0",
+      "58249283721530234252487786659161131326",
+      "213159176564637656405853759210991267241",
+      "9",
+      "0",
+      "1",
+      "2"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {}
+   }
   }
  },
  "u256_math": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "casm": {
+    "haskell": "refused: OBL-TARGET-TYPE: OBL-AUTO-TYPE: statement 138: callee return type / OBL-AUTO-OUTCOME: statement 138: only a terminal error wrap or a direct return is allowed",
+    "rust": "refused: OBL-TARGET-TYPE: OBL-AUTO-TYPE: statement 138: callee return type / OBL-AUTO-OUTCOME: statement 138: only a terminal error wrap or a direct return is allowed"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "340277174624079928635746076935438991362",
+     "5192296858534827628530496329220095"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 3 u128_guarantee_mul: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "340277174624079928635746076935438991362",
+      "5192296858534827628530496329220095"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "statement 63 u128_overflowing_add: operands": "same run"
+    }
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "casm": {
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "340277174624079928635746076935438991362",
+     "5192296858534827628530496329220095"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 148 u128_guarantee_mul: operands": "same run",
+    "statement 4 function_call<user@core::integer::u256_overflowing_mul>: operands": "invalid Sierra",
+    "statement 73 enum_init<core::bool, 1>: now enum_init<core::bool, 0>": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "340277174624079928635746076935438991362",
+      "5192296858534827628530496329220095"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "statement 148 u128_guarantee_mul: operands": "same run",
+     "statement 73 enum_init<core::bool, 1>: now enum_init<core::bool, 0>": "same run"
+    }
+   }
   }
  },
  "u256_muldiv": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+   "casm": {
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "300741930768558600223485257950031591518",
+     "1",
+     "52910052428571428571429",
+     "0",
+     "1"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 26 u128_overflowing_add: operands": "same run",
+    "statement 286 return: operands": "invalid Sierra",
+    "statement 4 u128_guarantee_mul: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "300741930768558600223485257950031591518",
+      "1",
+      "52910052428571428571429",
+      "0",
+      "1"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "statement 26 u128_overflowing_add: operands": "same run",
+     "statement 4 u128_guarantee_mul: operands": "same run"
+    }
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+   "casm": {
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "300741930768558600223485257950031591518",
+     "1",
+     "52910052428571428571429",
+     "0",
+     "1"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 298 u128_overflowing_add: operands": "same run",
+    "statement 3 function_call<user@core::integer::u256_wide_mul>: operands": "invalid Sierra",
+    "statement 340 return: operands": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "300741930768558600223485257950031591518",
+      "1",
+      "52910052428571428571429",
+      "0",
+      "1"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "statement 298 u128_overflowing_add: operands": "same run"
+    }
+   }
   }
  },
  "u32_math": {
@@ -1803,6 +2766,13 @@
     "statement 25 function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>: now function_call<user@core::panic_with_const_felt252::<155785504327651875780457110017927835511>>": "same run",
     "statement 36 return: operands": "invalid Sierra",
     "type Const<felt252, 155785504323917466144735657540098748279>: value": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
@@ -1822,15 +2792,92 @@
     "statement 29 return: operands": "invalid Sierra",
     "statement 53 function_call<user@core::panic_with_felt252>: now enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>": "invalid Sierra",
     "type Const<felt252, 155785504327651875780457110017927835511>: value": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "4001508"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "statement 16 u32_overflowing_add: operands": "same run",
+     "type Const<felt252, 155785504327651875780457110017927835511>: value": "same run"
+    }
    }
   }
  },
  "u512_divmod": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+   "casm": {
+    "haskell": "every-run-exact-words",
+    "rust": "every-run-exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "211365762060409661392506941321496688378",
+     "8848607073302967349"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 106 enum_init<core::panics::PanicResult::<(core::integer::u256,)>, 1>: now enum_init<core::panics::PanicResult::<(core::integer::u256,)>, 0>": "invalid Sierra",
+    "statement 12 u128_guarantee_mul: operands": "same run",
+    "statement 130 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra",
+    "statement 4 u128_guarantee_mul: operands": "same run",
+    "statement 62 bounded_int_add<BoundedInt<0, 1>, BoundedInt<0, 1>>: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact-words",
+     "rust": "every-run-exact-words"
+    },
+    "sierra": "exact"
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+   "casm": {
+    "haskell": "every-run-exact",
+    "rust": "every-run-exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "211365762060409661392506941321496688378",
+     "8848607073302967349"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 104 bounded_int_add<BoundedInt<0, 1>, BoundedInt<0, 1>>: operands": "same run",
+    "statement 119 return: operands": "invalid Sierra",
+    "statement 3 function_call<user@core::integer::u256_wide_mul>: operands": "invalid Sierra",
+    "statement 77 u128_overflowing_add: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "every-run-exact",
+     "rust": "every-run-exact"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "211365762060409661392506941321496688378",
+      "8848607073302967349"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "statement 104 bounded_int_add<BoundedInt<0, 1>, BoundedInt<0, 1>>: operands": "same run",
+     "statement 77 u128_overflowing_add: operands": "same run"
+    }
+   }
   }
  },
  "u64_math": {
@@ -1851,6 +2898,13 @@
     "line 9 column 11: - now +": "same run",
     "statement 0 u64_wide_mul: operands": "same run",
     "statement 43 function_call<user@core::panic_with_const_felt252::<155801121784903550401946791117314617207>>: now function_call<user@core::panic_with_const_felt252::<155801121783046687566683549401418067831>>": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "sierra": "panic-results"
    }
   },
   "upstream": {
@@ -1870,39 +2924,143 @@
     "line 9 column 11: - now +": "same run",
     "statement 0 u64_wide_mul: operands": "same run",
     "statement 7 u64_overflowing_add: operands": "same run"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "1"
+     ]
+    },
+    "sierra": "panic-results",
+    "survivors": {
+     "line 8 column 10: > now >=": "same run",
+     "line 9 column 11: - now +": "same run",
+     "statement 0 u64_wide_mul: operands": "same run",
+     "statement 7 u64_overflowing_add: operands": "same run"
+    }
    }
   }
  },
  "u8_math": {
   "native": {
-   "sierra": "refused: function 1: the parameters do not match the source arguments"
+   "sierra": "refused: function 1: the parameters do not match the source arguments",
+   "with-gas": {
+    "sierra": "refused: function 1: the parameters do not match the source arguments"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 1: the parameters do not match the source arguments"
+   "sierra": "refused: function 1: the parameters do not match the source arguments",
+   "with-gas": {
+    "sierra": "refused: function 1: the parameters do not match the source arguments"
+   }
   }
  },
  "uint_narrow": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+   "sierra": "refused: function 2: the parameters do not match the source arguments",
+   "with-gas": {
+    "sierra": "refused: function 2: the parameters do not match the source arguments"
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+   "sierra": "refused: function 2: the parameters do not match the source arguments",
+   "with-gas": {
+    "sierra": "refused: function 2: the parameters do not match the source arguments"
+   }
   }
  },
  "unreachable_branch": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\"",
+   "with-gas": {
+    "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+   }
   }
  },
  "wide_mul": {
   "native": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "casm": {
+    "haskell": "refused: OBL-TARGET-TYPE: OBL-AUTO-TYPE: statement 28: callee return type / OBL-AUTO-OUTCOME: statement 28: only a terminal error wrap or a direct return is allowed",
+    "rust": "refused: OBL-TARGET-TYPE: OBL-AUTO-TYPE: statement 28: callee return type / OBL-AUTO-OUTCOME: statement 28: only a terminal error wrap or a direct return is allowed"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "338770000845734292496283739521080623105",
+     "1311768467294899695"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 0 u128_guarantee_mul: operands": "same run",
+    "statement 34 return: operands": "invalid Sierra",
+    "statement 45 const_as_immediate<Const<u64, 18364758544493064720>>: now const_as_immediate<Const<u128, 340282366920938463463374607431768211455>>": "invalid Sierra",
+    "statement 55 const_as_immediate<Const<felt252, 39879774624079483812136948410799859986295>>: now array_new<felt252>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "338770000845734292496283739521080623105",
+      "1311768467294899695"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "statement 0 u128_guarantee_mul: operands": "same run"
+    }
+   }
   },
   "upstream": {
-   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+   "casm": {
+    "haskell": "exact-words",
+    "rust": "exact-words"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "338770000845734292496283739521080623105",
+     "1311768467294899695"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 0 u128_guarantee_mul: operands": "same run",
+    "statement 20 return: operands": "invalid Sierra",
+    "statement 46 array_new<felt252>: now const_as_immediate<Const<felt252, 39879774624079483812136948410799859986295>>": "invalid Sierra"
+   },
+   "with-gas": {
+    "casm": {
+     "haskell": "exact-words",
+     "rust": "exact-words"
+    },
+    "run": {
+     "status": "success",
+     "values": [
+      "338770000845734292496283739521080623105",
+      "1311768467294899695"
+     ]
+    },
+    "sierra": "exact",
+    "survivors": {
+     "statement 0 u128_guarantee_mul: operands": "same run"
+    }
+   }
   }
  }
 }

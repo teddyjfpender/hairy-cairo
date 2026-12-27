@@ -3,7 +3,7 @@
 -- later statements, have constrained the corresponding binding.
 module HairyCairo.Front.Typecheck.Infer
   ( TC, Env (..), Binding (..), Closure (..), Obligation (..)
-  , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
+  , initial, runTC, runTCWarned, warn, freshType, newVar, walk, unify, close, defaultNumbers
   , collectionType, deferredReason, resolveDeferred, stringLiteral, stringHole
   , number, numericHole, require, obligations, withSpan, parseType, genericArgs, argExpr
   , nonConstant, requireConstEquality
@@ -15,7 +15,7 @@ module HairyCairo.Front.Typecheck.Infer
 
 import Control.Monad (forM, forM_, unless, when, zipWithM_)
 import Control.Monad.Except (liftEither)
-import Control.Monad.State.Strict (StateT, evalStateT, gets, modify')
+import Control.Monad.State.Strict (StateT, evalStateT, gets, modify', runStateT)
 import Data.Bifunctor (first)
 import Data.ByteString qualified as BS
 import Data.Map.Strict (Map)
@@ -87,12 +87,27 @@ data Infer = Infer
   , deferred :: ![(Span,Ty,Deferred)]
   , ownerName :: !QualName
   , lifted :: ![Closure]
+  , warned :: ![FrontError]
   }
 
 type TC = StateT Infer (Either FrontError)
 
+start :: Infer
+start = Infer 0 mempty [] [] [] (QualName []) [] []
+
 runTC :: TC a -> Either FrontError a
-runTC m = evalStateT m (Infer 0 mempty [] [] [] (QualName []) [])
+runTC m = evalStateT m start
+
+-- | Also return the warnings in source order.
+runTCWarned :: TC a -> Either FrontError (a, [FrontError])
+runTCWarned m = fmap (reverse . warned) <$> runStateT m start
+
+-- | A finding that the official compiler reports as a warning. The caller has
+-- to leave the program in a state that the later stages accept. The core library
+-- is not the user's code.
+warn :: Env -> Span -> Text -> TC ()
+warn env sp message = unless (take 1 (scope env) == ["core"]) $
+  modify' (\s -> s {warned = located (index env) (scope env) (warning sp message) : warned s})
 
 setClosureOwner :: QualName -> TC ()
 setClosureOwner q = modify' (\s -> s {ownerName = q})
@@ -655,7 +670,18 @@ ctor sp n ts = do
     "m31" -> arity 0 >> pure m31
     "u96" -> arity 0 >> pure u96
     _ | Just k <- intrinsicArity n -> arity k >> pure (TyCon (QualName [n]) (map GType ts))
+      | Just other <- lookup n elsewhere -> semError sp ("no type has the name " <> n <> ". " <> other)
       | otherwise -> outside sp ("unresolved type " <> n)
+  where
+    -- Names of other languages that no library of Cairo has.
+    elsewhere = concatMap (\(names, other) -> [(name, other) | name <- names])
+      [ (["string","String","str"], "A text is a ByteArray, or a felt252 if it has 31 characters at most")
+      , (["number","int","uint","integer"], "Name the size, such as u32, i64 or u256")
+      , (["float","double","f32","f64"], "Cairo has only whole numbers")
+      , (["address"], "Use starknet::ContractAddress")
+      , (["uint256"], "Use u256")
+      , (["boolean"], "Use bool")
+      ]
 
 resolveTypes :: Index -> TC Program
 resolveTypes table = do

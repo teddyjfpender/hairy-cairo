@@ -1,5 +1,5 @@
+import HairyCairoChecker.SourceSierra.Purse
 import HairyCairoChecker.SourceSierra.Recorded
-import HairyCairoChecker.SourceSierra.Rule
 import HairyCairoSpec.Cairo.Equal
 import HairyCairoSpec.SourceSierra.CutPoint
 import HairyCairoSpec.SourceSierra.Execute
@@ -46,6 +46,13 @@ structure State where
   moved : Bool := false
   /-- Gas sites that the source passed since the last step of Sierra. Untrusted. -/
   sites : Nat := 0
+  /-- The gas counter, while it is followed. -/
+  purse : Option Purse := none
+
+/-- The account of the counter holds, if there is one. The two numbers bound the counter at the start. -/
+def State.Owes (price : Nat) (s : State) (w : World) (v least : Nat) (most : Int) :
+    Prop :=
+  ∀ u, s.purse = some u → Owed price least most u.rise (u.value w) (spentFocus s.src.focus) v
 
 /-- One ending of a function on both sides. -/
 structure Alt where
@@ -61,28 +68,39 @@ structure Alt where
   ending : SEnd
   /-- Divisions that Sierra computed. Untrusted. -/
   hints : List Division := []
+  /-- The position of the gas counter in the results, and what was added to it (`Purse.rise`). -/
+  purse : Option (Nat × Int) := none
 
 /-- What holds in a world. -/
 def Known (full : Prop) (H : RunContext) (w : World) (fs : List Fact) (hs : List Stored) : Prop :=
   Holds w fs ∧ ∀ h ∈ hs, h.holds full H.heap w
 
+/-- The account of the counter holds for these results. -/
+def Alt.Owes (price : Nat) (a : Alt) (vs : List Refine.Value) (r : Cairo.Res Cairo.Opd)
+    (v least : Nat) (most : Int) : Prop :=
+  ∀ i rise, a.purse = some (i, rise) → Owed price least most rise (coin vs i) (spentResult r) v
+
 /-- The ending describes these results, for some values of the variables from `n` on. -/
-def Alt.Of (full : Prop) (H : RunContext) (n : Nat) (w : World) (vs : List Refine.Value)
-    (r : Cairo.Res Cairo.Opd) (a : Alt) : Prop :=
+def Alt.Of (price : Nat) (full : Prop) (H : RunContext) (n : Nat) (w : World) (least : Nat) (most : Int)
+    (vs : List Refine.Value) (r : Cairo.Res Cairo.Opd) (a : Alt) : Prop :=
   ∃ (w' : World) (v : Nat), (∀ i < n, w i = w' i) ∧ Known full H w' a.facts a.heap ∧
-    vs = a.outs.map (cellsDen w') ∧ r = a.ending.den w' v
+    vs = a.outs.map (cellsDen w') ∧ r = a.ending.den w' v ∧ a.Owes price vs r v least most
+
+/-- The variables of a cut point: those of the terms, the gas sites passed, and two bounds of the gas
+counter at the start. -/
+abbrev Walk := World × Nat × Nat × Int
 
 /-- The claim that these are all endings from the state on. -/
-noncomputable def State.goal (P : Cairo.Program) (full : Prop) (H : RunContext) (s : State)
+noncomputable def State.goal (P : Cairo.Program) (price : Nat) (full : Prop) (H : RunContext) (s : State)
     (as : List Alt) :
     Goal where
-  W := World × Nat
-  inv w := Known full H w.1 s.facts s.heap
+  W := Walk
+  inv w := Known full H w.1 s.facts s.heap ∧ s.Owes price w.1 w.2.1 w.2.2.1 w.2.2.2
   pc := s.pc
   store w := s.store.map (cellsDen w.1)
-  visits w := w.2
-  src w := fun cut => (s.src.den w.1 w.2).den P cut
-  post w vs r := ∃ a ∈ as, a.Of full H s.ints w.1 vs r
+  visits w := w.2.1
+  src w := fun cut => (s.src.den w.1 w.2.1).den P cut
+  post w vs r := ∃ a ∈ as, a.Of price full H s.ints w.1 w.2.2.1 w.2.2.2 vs r
 
 /-- The state mentions only its own variables. -/
 def State.within (s : State) : Bool :=
@@ -131,6 +149,8 @@ structure Point where
   fn : Option (Start × List SV)
   /-- All endings. -/
   alts : List Alt
+  /-- The position of the gas counter in the parameters, if it is followed. -/
+  purse : Option Nat := none
 
 /-- The source configuration at the start. A helper runs next to a source that does nothing. -/
 def startCfg : Option (Start × List SV) → SCfg
@@ -140,12 +160,14 @@ def startCfg : Option (Start × List SV) → SCfg
 /-- The state at the start. -/
 def Point.start (c : Point) : State :=
   { ints := c.ints, facts := c.facts, pc := c.pc, store := Refine.Env.ofList c.names c.params,
-    src := startCfg c.fn }
+    src := startCfg c.fn, purse := c.purse.bind fun i => match c.params[i]? with
+      | some [x] => some ⟨x, 0⟩
+      | _ => none }
 
 /-- The claim of a cut point. -/
-noncomputable def Point.goal (P : Cairo.Program) (full : Prop) (H : RunContext) (c : Point) :
+noncomputable def Point.goal (P : Cairo.Program) (price : Nat) (full : Prop) (H : RunContext) (c : Point) :
     Goal :=
-  c.start.goal P full H c.alts
+  c.start.goal P price full H c.alts
 
 /-! ## Exploration -/
 
@@ -182,6 +204,8 @@ structure Context where
   cycles : List (Nat × Nat) := []
   /-- The Sierra program has a gas counter. A run may then end where the source has a gas site. -/
   metered : Bool := false
+  /-- The greatest amount that a withdrawal may take. -/
+  price : Nat := 0
 
 /-- Why an exploration stopped. -/
 inductive Stop where
@@ -225,16 +249,29 @@ theorem sharpened_sound {w : World} {new old : List Fact} (h : Holds w (new ++ o
       · cases m
     · cases m
 
+/-- The counter after a library function. It is lost after an amount above `price`, and where the
+function takes another cell than the counter. `n` is the number of variables. -/
+def Purse.step (price n : Nat) (op : Impl) (args outs : List Cells) (u : Purse) : Option Purse :=
+  match op, args, outs with
+  | .withdrawGas k, [_, [g]], [_, [r]] =>
+    if g.same u.cell && decide (k ≤ price) then some { u with cell := r } else none
+  | .redepositGas k, [[g]], [[r]] => if g.same u.cell then some ⟨r, u.rise + k⟩ else none
+  | .withdrawGas _, _, _ | .redepositGas _, _, _ => none
+  | _, _, _ => if u.cell.below n then some u else none
+
+/-- The state at the target `t` of an exit. -/
+def State.next (s : State) (args : List Nat) (purse : Option Purse) (e : Exit) (t : Nat × List Nat) :
+    State :=
+  let facts := novel s.facts e.facts ++ s.facts
+  let more := hintFacts facts e.hints s.hints ++ sharpened (novel s.facts e.facts) s.facts
+  { ints := s.ints + e.fresh, facts := novel facts more ++ facts,
+    heap := e.stored ++ s.heap,
+    hints := e.hints ++ s.hints, pc := t.1, store := (s.store.drop args).setAll t.2 e.outs,
+    src := s.src, moved := s.moved, purse }
+
 /-- The state after one exit of a library function. -/
-def State.after (s : State) (targets : List (Nat × List Nat)) (args : List Nat) (e : Exit) :
-    Option State :=
-  (targets[e.branch]?).map fun t =>
-    let facts := novel s.facts e.facts ++ s.facts
-    let more := uniteDivisions facts e.hints s.hints ++ sharpened (novel s.facts e.facts) s.facts
-    { ints := s.ints + e.fresh, facts := novel facts more ++ facts,
-      heap := e.stored ++ s.heap,
-      hints := e.hints ++ s.hints, pc := t.1, store := (s.store.drop args).setAll t.2 e.outs,
-      src := s.src, moved := s.moved }
+def State.after (s : State) (targets : List (Nat × List Nat)) (args : List Nat) (purse : Option Purse)
+    (e : Exit) : Option State := (targets[e.branch]?).map (s.next args purse e)
 
 /-- The exits of an append. With `full` the element is in memory. -/
 def appendExits (s : State) : List Cells → Option (List Exit)
@@ -249,7 +286,7 @@ def appendExits (s : State) : List Cells → Option (List Exit)
 /-- The exits of a statement. -/
 def exits (s : State) (op : Impl) (args : List Cells) : Option (List Exit) :=
   if op = .arrayAppend then appendExits s args
-  else if op = .mulWitness then productRule s.hints s.facts s.ints args
+  else if (checkedSem op).isSome then (checkedRule s.hints op).1 s.facts s.ints args
   else (ruleFor op).bind fun r => r.1 s.facts s.ints args
 
 /-- A fact is shown. -/
@@ -275,13 +312,22 @@ def sameSource (fs : List Fact) (g : Nat → Term) (src : SCfg) : Option (Start 
   | none => true
   | some (b, env) => b.here src.focus && SV.agrees fs src.env (SV.substs g env)
 
+/-- The counter of the cut point is the one of the call. A helper does not follow it. -/
+def Point.takes (c : Point) (s : State) (args : List Cells) : Bool :=
+  match c.purse with
+  | none => true
+  | some i => c.fn.isSome && match s.purse, args[i]? with
+    | some u, some [x] => x.same u.cell
+    | _, _ => false
+
 /-- The cut point applies to these arguments, with these values of its variables. -/
 def Point.applies (c : Point) (s : State) (pc : Nat) (names : List Nat) (args : List Cells)
     (vals : List Term) : Bool :=
   let g := fun i => vals.getD i (.num 0)
   c.pc == pc && c.names == names && vals.all (Term.below s.ints) &&
     sameValues s.facts args (c.params.map fun x => x.map (Term.subst g)) &&
-    (c.facts.all fun f => shows s.facts (f.subst g)) && sameSource s.facts g s.src c.fn
+    (c.facts.all fun f => shows s.facts (f.subst g)) && sameSource s.facts g s.src c.fn &&
+    c.takes s args
 
 /-- The variables of an ending, seen from the caller. -/
 def Point.names' (c : Point) (s : State) (vals : List Term) : Nat → Term :=
@@ -295,20 +341,33 @@ def resumeAt (src : SCfg) (e : SEnd) : Option (Start × List SV) → SCfg
     | .out => ⟨.out, [], []⟩
     | f => ⟨f, src.stack, e.env⟩
 
+/-- The counter after a call. A function without a counter leaves it alone. Its source must not run out of
+gas, because the counter does not show that. -/
+def State.purseBack (s : State) (c : Point) (g : Nat → Term) (a : Alt) : Option Purse :=
+  match c.purse with
+  | none => if c.fn.isSome && spentFocus a.ending.focus then none else s.purse.bind fun u => if u.cell.below s.ints then some u else none
+  | some _ => match s.purse, a.purse with
+    | some u, some (i, rise) => match a.outs[i]? with
+      | some [x] => some ⟨x.subst g, u.rise + rise⟩
+      | _ => none
+    | _, _ => none
+
 /-- The state after a call that ended like this. -/
 def State.back (s : State) (c : Point) (vals : List Term) (args xs : List Nat) (a : Alt) : State :=
   let g := c.names' s vals
+  let facts := novel s.facts (a.facts.map (Fact.subst g)) ++ s.facts
+  let hints := a.hints.map fun d => ⟨d.by_.subst g, d.quot.subst g, d.rem.subst g, d.whole.subst g⟩
   { s with
     ints := s.ints + (a.ints - c.ints)
-    facts := novel s.facts (a.facts.map (Fact.subst g)) ++ s.facts
+    facts := novel facts (callFacts facts hints s.hints) ++ facts
     heap := (a.heap.map fun h => ⟨h.start.subst g, h.cells.map (Term.subst g)⟩) ++ s.heap
-    hints := (a.hints.map fun d =>
-      ⟨d.by_.subst g, d.quot.subst g, d.rem.subst g, d.whole.subst g⟩) ++ s.hints
+    hints := hints ++ s.hints
     pc := s.pc + 1
     store := (s.store.drop args).setAll xs (a.outs.map fun x => x.map (Term.subst g))
     src := resumeAt s.src (a.ending.subst g) c.fn
     moved := s.moved || c.fn.isSome
-    sites := 0 }
+    sites := 0
+    purse := s.purseBack c g a }
 
 /-- Untrusted choices: the values of the variables of a cut point, and a new cut point. -/
 structure Guess where
@@ -321,12 +380,16 @@ structure Guess where
 that Sierra does not run. -/
 def patience : Nat := 32
 
+/-- The counter after a step of the source to `c`. A source without gas does not go on. -/
+def State.kept (s : State) (c : SCfg) : Option Purse :=
+  if spentFocus s.src.focus || spentFocus c.focus then none else s.purse
+
 /-- A step of the source, with the states after it. -/
 def State.source (cx : Context) (s : State) : Except Stop (List State) :=
   match s.src.step cx.P s.facts s.hints with
-  | .go c => .ok [{ s with src := c, moved := true }]
+  | .go c => .ok [{ s with src := c, moved := true, purse := s.kept c }]
   | .tick c => if s.sites < patience then
-      .ok [{ s with src := c, moved := true, sites := s.sites + 1 }]
+      .ok [{ s with src := c, moved := true, sites := s.sites + 1, purse := s.kept c }]
     else .error (.refuse s.pc "a source loop that Sierra does not run")
   | .ask f => .ok [{ s with facts := novel s.facts (f.learn s.facts) ++ s.facts },
       { s with facts := novel s.facts (f.neg.learn s.facts) ++ s.facts }]
@@ -346,19 +409,19 @@ def State.call (gs : Guess) (cx : Context) (T : List Point) (s : State) (f : SFu
       | none => .error (.need (gs.propose cx s f g cells) s cells)
     else .error (.refuse s.pc "a variable out of scope")
 
-/-- The states after a library function. A product counts only if its token is verified in the same
-function. The other deferred relations are refused. -/
+/-- The states after a library function. One that returns tokens counts only if they are verified in the
+same function. -/
 def State.invoke (cx : Context) (s : State) (op : Impl) (args : List Nat) (brs : List SBranch) :
     Except Stop (List State) :=
   match s.store.get args with
   | none => .error (.refuse s.pc "a missing variable")
   | some cells =>
     if s.within && cells.all (fun c => c.all (Term.below s.ints)) then
-      if op = .inverse || ((deferredAt cx.p cx.md s.pc).isSome &&
-          !(op = .mulWitness && pairedAt cx.p cx.md s.pc)) then
+      if unverified cx.p cx.md s.pc op then
         .error (.refuse s.pc s!"library function {repr op}")
       else match exits s op cells with
-        | some es => .ok (es.filterMap (s.after (branchTargets s.pc brs) args))
+        | some es => .ok (es.filterMap fun e => s.after (branchTargets s.pc brs) args
+            (s.purse.bind (·.step cx.price s.ints op cells e.outs)) e)
         | none => .error (.refuse s.pc s!"library function {repr op} on these arguments")
     else .error (.refuse s.pc "a variable out of scope")
 
@@ -374,15 +437,17 @@ program that goes on without gas and stops with it. -/
 def State.paid (P : Cairo.Program) (paid : Option Nat) (s : State) : State :=
   if s.src.atSite P then
     if some s.pc = paid then match s.src.step P s.facts [] with
-      | .tick c => { s with src := c, moved := true, sites := 0 }
-      | _ => s
+      | .tick c => { s with
+          src := c, moved := true, sites := 0
+          purse := (s.kept c).map fun u => { u with rise := u.rise - share } }
+      | _ => { s with purse := none }
     else { s with src := ⟨.out, [], []⟩, moved := true, sites := 0 }
-  else s
+  else { s with purse := none }
 
 /-- Results that are the lower limb of a product without an upper limb are written as the product.
 The caller then sees them in terms of its arguments. -/
 def State.results (s : State) (outs : List Cells) : List Cells :=
-  let known := remainders s.facts s.hints
+  let known := remainders s.facts (among s.hints outs.flatten)
   outs.map fun x => x.map (expand known)
 
 /-- The source is about to do what the role says. -/
@@ -403,7 +468,8 @@ def explore (gs : Guess) (cx : Context) (T : List Point) : Nat → State → Exc
     | some (.ret args) => match s.src.ending? with
       | none => go (s.source cx)
       | some e => match s.store.get args with
-        | some outs => .ok [⟨s.ints, s.facts, s.heap, s.results outs, e, s.hints⟩]
+        | some outs => .ok [⟨s.ints, s.facts, s.heap, s.results outs, e, s.hints,
+            s.purse.bind fun u => (u.find outs).map (·, max 0 u.rise)⟩]
         | none => .error (.refuse s.pc "a missing variable")
     | some (.invoke ..) => match sourceAt cx.p cx.md s.pc with
       | some (op, args, brs) =>

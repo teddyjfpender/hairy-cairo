@@ -31,6 +31,8 @@ CERTIFIED: Sierra to CASM
 ```
 
 Do not require more than you have. Start without `--require`, look at the line `Claims:`, and copy it.
+If your project needs the [official front end](first-program.md#the-official-front-end), add
+`--frontend upstream`. Then only claims that start at Sierra are possible.
 
 `certify.json` is the report for programs. Read the result and the claims from it, and not from the text:
 
@@ -51,6 +53,18 @@ claims that all targets have.
 `.github/workflows/certify.yml` in your own repository, and set `HAIRY_CAIRO` to the commit that you
 want to use. It installs the toolchains, builds hairy-cairo once and keeps the result in the cache.
 
+On a runner with Apple silicon, the [download](download.md) can replace the build. **We have not tried that in CI**, and the
+programs were built on macOS 27.3, which is newer than the runner `macos-15` of the example. Name the version, and compare with the digest that you copied from
+[its release notes](https://github.com/teddyjfpender/hairy-cairo/releases), not with the file next to the archive:
+
+<!-- not run: it needs a published release -->
+```sh
+curl -fLO https://github.com/teddyjfpender/hairy-cairo/releases/download/v0.2.0/hairy-cairo-macos-arm64.tar.gz
+echo "$HAIRY_CAIRO_SHA256  hairy-cairo-macos-arm64.tar.gz" | shasum -a 256 -c
+tar xzf hairy-cairo-macos-arm64.tar.gz
+export PATH="$PWD/hairy-cairo/bin:$PATH"
+```
+
 What we have tested: our own tests run the commands of the step `Certify` on
 [examples/library](examples/library/src/lib.cairo). **We have not run the whole file on GitHub.** The first
 run builds everything, so expect it to take long.
@@ -63,6 +77,9 @@ Some rules that keep the answer honest:
 * Set no variable that starts with `HC_`, except `HC_SCARB`. They replace the tools.
 
 ## Check what a pull request changes
+
+[`hc review`](review-a-pull-request.md) puts the answers of the next commands on one page, with one exit code and one file of
+reviewed changes. Use the single commands if you want a job for each question.
 
 [`hc same`](../same.md) compares the behaviour of two builds, and [`hc gas diff`](../gas.md) the gas of the tests.
 Check out the old version next to the new one, build both with the profile that you declare, and compare:
@@ -90,6 +107,10 @@ JSON files have everything else.
 `expected-changes.txt` [lists the entry points](../same.md#in-ci) that the pull request changes on purpose. If gas may
 grow for one of them, add a limit such as `--max-increase Vault.deposit=20000`.
 
+If the tests of the old version take too long, let the job of the main branch save `hc gas . --run --release --report
+base.json`, and give [this file](../gas.md#without-the-old-version) to `hc gas diff` in place of `../before`. Take it from the
+main branch and not from the pull request, which could raise its numbers.
+
 To show a reviewer which entry points, parts of the ABI and sizes changed, add
 `hc diff ../before/target/release target/release --markdown diff.md`. [`hc diff`](../diff.md) ends with exit code 1 for every
 change, so do not fail the job for that.
@@ -104,4 +125,6 @@ Build the contract first and check the class file:
 hc certify target/dev/my_contract.contract_class.json
 ```
 
-[Certify a contract](certify-a-contract.md) says what this covers.
+Add `--require finished-calls` if the calls that end must be covered for every entry point. Many contracts reach that only
+for some entry points, and `--require finished-calls-listed` accepts them. Without one of the two, calls are
+not checked. [Certify a contract](certify-a-contract.md) says what this covers.

@@ -21,11 +21,11 @@ use serde_json::{Value as Json, json};
 use super::document::stem;
 use super::forge::{Search, Truth, search};
 use super::goal::{Attempt, Goal, Supplied, goal};
-use super::harness::{Harness, build, is_builtin};
-use super::inputs::{Argument, Input, Inputs, Random};
+use super::harness::{Harness, build};
+use super::inputs::{Argument, Input, Inputs, Outputs, Random};
 use super::path::{Code, Path as Route, Segment, Value, reduce};
 use super::{Bench, Located, Options};
-use crate::engine::lab::worth::{Replaced, Worth, worth};
+use crate::engine::lab::worth::{Replaced, Taken, Worth, worth};
 use crate::report::Basis;
 
 /// What one branch costs.
@@ -58,8 +58,6 @@ pub(super) struct Report {
     pub(super) goal: Option<Goal>,
     /// What the meaning assumes about the inputs.
     pub(super) given: Option<String>,
-    /// The meaning has outputs that this operation does not check.
-    pub(super) owes: bool,
     /// The proof of the goal that Lean accepts.
     pub(super) proof: Option<String>,
     /// What Lean says about the automatic proof if it does not get through, and the file in which
@@ -69,9 +67,37 @@ pub(super) struct Report {
     pub(super) forgery: Option<String>,
     /// What it would save on recorded calls.
     pub(super) worth: Option<Worth>,
+    /// Output cells that the meaning leaves open, in words.
+    pub(super) loose: Vec<String>,
+    /// Types of outputs whose values nothing here knows.
+    pub(super) untyped: BTreeSet<String>,
+    /// A run has a result that is not the right one.
+    pub(super) refuted: bool,
 }
 
 impl Report {
+    fn new(id: &str, line: usize) -> Self {
+        Self {
+            operation: id.to_owned(),
+            name: id.to_owned(),
+            line,
+            checks: vec![],
+            failures: vec![],
+            notes: vec![],
+            branches: vec![],
+            harness: None,
+            goal: None,
+            given: None,
+            proof: None,
+            left: None,
+            forgery: None,
+            worth: None,
+            loose: vec![],
+            untyped: BTreeSet::new(),
+            refuted: false,
+        }
+    }
+
     fn good(&mut self, basis: Basis, what: &'static str, text: impl Into<String>) {
         self.checks.push((basis.word(), what, text.into()));
     }
@@ -137,17 +163,34 @@ impl Report {
             Some(condition) => format!("inputs of its types with {condition}"),
             None => "all inputs of its types".to_owned(),
         };
-        let owed = if self.owes {
-            " Not proved: that an output marked `owed(..)` has the value that the meaning says. A later \
-             operation has to check it."
-        } else {
-            ""
-        };
+        let mut left = String::new();
+        if !self.loose.is_empty() {
+            let _ = write!(
+                left,
+                ". It says nothing about the value of {}",
+                self.loose.join(", or of ")
+            );
+        }
+        if !self.untyped.is_empty() {
+            let types: Vec<_> = self.untyped.iter().collect();
+            let _ = write!(left, ". It does not say that outputs are valid as {}", list(&types));
+        }
         format!(
             "no wrong result, by Lean: for {inputs}, every run that leaves the code gives what the \
-             meaning says, whatever the prover writes. Not proved: that each input has such a run.\
-             {owed} It is about arguments in a function's parameter cells, and no certificate uses it"
+             meaning says, whatever the prover writes{left}. Not proved: that each input has such a run. \
+             It is about arguments in a function's parameter cells, and no certificate uses it"
         )
+    }
+
+    /// A proof and a run that refutes it cannot both be right. Then neither counts.
+    fn settle(&mut self) {
+        if self.refuted && self.proof.take().is_some() {
+            self.bad(
+                None,
+                "Lean accepts a proof that there is no wrong result, and a run has one. So hc op has a \
+                 fault: the goal and the run do not mean the same. Do not trust either, and report it",
+            );
+        }
     }
 
     /// Adds what the operation would save in place of the code that `replaces` names.
@@ -161,18 +204,15 @@ impl Report {
             return Ok(());
         };
         let gives = bench.ds.results(&self.operation).into_iter().map(str::to_owned).collect();
-        let takes = bench.ds.parameters(&self.operation).unwrap_or_default();
-        let takes = takes.into_iter().zip(&h.libfunc.sig.params);
-        let takes = takes.filter(|(_, t)| !is_builtin(&h.program, **t));
-        let takes = takes.flat_map(|((_, name), _)| match name {
-            ParameterName::Cells(names) => names,
-            ParameterName::Whole(_) | ParameterName::Buffer(_) => vec![],
-        });
+        let names = bench.ds.parameters(&self.operation).unwrap_or_default();
+        let names: Vec<_> = names.into_iter().map(|(_, name)| name).collect();
+        let takes = Inputs::new(h, names, &[])?.named();
+        let takes = takes.into_iter().map(|(name, range)| Taken { name, range });
         let of = Replaced {
             operation: &self.operation,
             line: block.line,
             lines: &block.lines,
-            takes: takes.map(str::to_owned).collect(),
+            takes: takes.collect(),
             gives,
         };
         let worth = worth(programs, &of, &prices)?;
@@ -211,6 +251,8 @@ impl Report {
             "given": self.given,
             "recorded_calls": self.worth.as_ref().map(Worth::json),
             "proved": self.proof.is_some(),
+            "left_open": self.loose,
+            "unknown_types": self.untyped,
             "proof_says": self.proof.as_ref().map(|_| self.proved()),
             "left_to_prove": self.left.as_ref().map(|(left, _)| left),
         })
@@ -237,6 +279,20 @@ impl Branch {
     }
 }
 
+/// The output cells that the meaning leaves open, as words for a report.
+fn loose(meaning: &Meaning) -> Vec<String> {
+    let cells = meaning.open().into_iter().map(|(label, i, owed)| {
+        let branch = if label.is_empty() { "main".to_owned() } else { format!("@{label}") };
+        let why = if owed { "owed(..): a later operation has to check it" } else { "`_`" };
+        format!("output cell {i} of {branch} ({why})")
+    });
+    cells.collect()
+}
+
+fn numbers(cells: &[String]) -> Vec<BigInt> {
+    cells.iter().filter_map(|cell| cell.parse().ok()).collect()
+}
+
 /// `1 step`, `2 steps`.
 pub(super) fn count(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
@@ -260,23 +316,8 @@ impl Job<'_> {
     pub(super) fn run(&self) -> Result<Report> {
         let (ds, id) = (&self.bench.ds, self.instance.operation);
         let (line, _) = ds.lines(id).ok_or_else(|| anyhow!("no operation {id}"))?;
-        let mut report = Report {
-            operation: id.to_owned(),
-            name: id.to_owned(),
-            line,
-            checks: vec![],
-            failures: vec![],
-            notes: vec![],
-            branches: vec![],
-            harness: None,
-            goal: None,
-            given: self.bench.given(id).map(|(_, condition)| condition),
-            owes: self.bench.extra.meanings.get(id).is_some_and(Meaning::owes),
-            proof: None,
-            left: None,
-            forgery: None,
-            worth: None,
-        };
+        let mut report = Report::new(id, line);
+        report.given = self.bench.given(id).map(|(_, condition)| condition);
         match build(ds, id, &self.instance.arguments) {
             Ok(harness) => {
                 report.name = harness.program.libfunc_name(hc_sierra::LibfuncId(0));
@@ -285,6 +326,7 @@ impl Job<'_> {
             }
             Err(problems) => problems.into_iter().for_each(|p| report.bad(p.line, p.why)),
         }
+        report.settle();
         Ok(report)
     }
 
@@ -334,6 +376,11 @@ impl Job<'_> {
                 return Ok(());
             }
         };
+        if let Some(name) = inputs.ambiguous() {
+            let why = format!("rename a parameter: {name} is also the name of another cell");
+            report.bad(line, why);
+            return Ok(());
+        }
         let statement = &harness.compiled.statements[0];
         references(harness, statement, report);
         match code(harness, &inputs, statement).paths(&arguments(&inputs, None)) {
@@ -368,7 +415,17 @@ impl Job<'_> {
             _ => vec![],
         };
         let ranges = ranges(self.bench, id, harness);
+        let types = (0..report.branches.len()).map(|b| Outputs::new(harness, b));
+        let types = types.collect::<Result<Vec<_>>>()?;
+        report.untyped = types.iter().flat_map(|t| t.unknown.iter().cloned()).collect();
+        report.loose = loose(meaning);
+        if !report.untyped.is_empty() {
+            let unknown: Vec<_> = report.untyped.iter().collect();
+            let text = format!("not checked that outputs are valid as {}", list(&unknown));
+            report.open("types", text);
+        }
         let runs = Runs {
+            types: &types,
             bench: self.bench,
             meaning,
             ranges: &ranges,
@@ -379,10 +436,24 @@ impl Job<'_> {
         };
         self.lean(&runs, report)?;
         let Some((cases, undefined)) = self.cases(&runs, report) else { return Ok(()) };
+        if cases.is_empty() {
+            let line = report.given.as_ref().and(self.bench.given(id)).map(|(line, _)| line);
+            let why = format!(
+                "none of {undefined} inputs has {}. So no run tests the operation, and a proof could be \
+                 about no input at all",
+                report.given.as_deref().unwrap_or("`given`")
+            );
+            report.failures.push(Located::meaning(line.or(Some(meaning.line)), why));
+            report.proof = None;
+            return Ok(());
+        }
         let outcomes = runs.honest(&cases)?;
         if runs.compare(&cases, &outcomes, report) {
             let mut text =
                 format!("{} on cairo-vm agree with the meaning", count(cases.len(), "run"));
+            if report.untyped.is_empty() {
+                text += " and the types of the outputs";
+            }
             if undefined > 0 {
                 let given = report.given.as_deref().unwrap_or("`given`");
                 let _ = write!(text, " ({undefined} other inputs do not have {given})");
@@ -554,7 +625,8 @@ fn references(h: &Harness, statement: &StatementInfo, report: &mut Report) {
             continue;
         };
         row.ap = Some(ap);
-        moves[usize::from(sig.ap_change != SierraApChange::Known(true))] += 1;
+        // `build` compares each `ap N` with the code, and the end of this loop the others.
+        moves[usize::from(!matches!(sig.ap_change, SierraApChange::Known(_)))] += 1;
         let mut fresh: Vec<(usize, &[CellExpr])> = Vec::new();
         for (i, (cells, var)) in branch.refs.iter().zip(&sig.vars).enumerate() {
             let mut checked = true;
@@ -634,6 +706,41 @@ fn references(h: &Harness, statement: &StatementInfo, report: &mut Report) {
     }
 }
 
+/// The memory holes of a path that the price does not pay for.
+fn unpaid(row: &Branch, price: &ConstCost) -> Option<Located> {
+    let left = i64::try_from(row.holes).unwrap_or(i64::MAX);
+    let why = format!(
+        "a path leaves {}, and the price pays for {}. Each costs the prover {} gas. `hole {left}` in the \
+         cost lets the caller pay",
+        count(row.holes, "memory hole"),
+        price.holes,
+        ConstCost { holes: 1, ..ConstCost::default() }.value(),
+    );
+    (left > price.holes).then(|| Located::new(row.line, why))
+}
+
+/// The declared slack of the builtin pointers.
+fn slack(h: &Harness, kinds: &[&str], paths: &[Route], report: &mut Report) {
+    // The slack of a buffer is one less than the most cells written.
+    let modes = match &h.libfunc.code {
+        Body::Template(t) => t.inputs.iter().flatten().copied().collect::<Vec<_>>(),
+        _ => vec![],
+    };
+    let slacks = modes.iter().filter_map(|m| if let Mode::Buffer(n) = m { Some(*n) } else { None });
+    for (i, slack) in slacks.enumerate().take(kinds.len()) {
+        let most = paths.iter().map(|p| p.written(i)).max().unwrap_or(0);
+        let needed = i64::try_from(most).unwrap_or(i64::MAX) - 1;
+        if slack < needed {
+            let name = kinds[i];
+            let why = format!(
+                "the parameter {name}+{slack} should be +{needed} for {most} cells. As it is, a \
+                 pointer with an offset near 2^15 fails inside the compiler"
+            );
+            report.notes.push(Located::new(report.line, why));
+        }
+    }
+}
+
 fn costs(h: &Harness, inputs: &Inputs, paths: &[Route], report: &mut Report) {
     let kinds: Vec<_> = inputs
         .arguments
@@ -642,6 +749,7 @@ fn costs(h: &Harness, inputs: &Inputs, paths: &[Route], report: &mut Report) {
         .collect();
     let mut wrong = Vec::new();
     let mut open = BTreeSet::new();
+    let mut cheap = Vec::new();
     for (b, row) in report.branches.iter_mut().enumerate() {
         let mine: Vec<_> = paths.iter().filter(|p| p.branch == b).collect();
         let Some(low) = mine.iter().map(|p| p.steps).min() else {
@@ -662,7 +770,8 @@ fn costs(h: &Harness, inputs: &Inputs, paths: &[Route], report: &mut Report) {
         };
         let others = tokens.iter().filter(|(token, n)| **token != Token::Const && **n != 0);
         open.extend(others.map(|(token, _)| format!("uses of {token:?}")));
-        if usize::try_from(price.holes).ok() != Some(row.holes) {
+        cheap.extend(unpaid(row, price));
+        if usize::try_from(price.holes).is_ok_and(|n| n > row.holes) {
             open.insert("memory holes".to_owned());
         }
         let measured = [
@@ -697,24 +806,8 @@ fn costs(h: &Harness, inputs: &Inputs, paths: &[Route], report: &mut Report) {
             }
         }
     }
-    // The slack of a buffer is one less than the most cells written.
-    let modes = match &h.libfunc.code {
-        Body::Template(t) => t.inputs.iter().flatten().copied().collect::<Vec<_>>(),
-        _ => vec![],
-    };
-    let slacks = modes.iter().filter_map(|m| if let Mode::Buffer(n) = m { Some(*n) } else { None });
-    for (i, slack) in slacks.enumerate().take(kinds.len()) {
-        let most = paths.iter().map(|p| p.written(i)).max().unwrap_or(0);
-        let needed = i64::try_from(most).unwrap_or(i64::MAX) - 1;
-        if slack < needed {
-            let name = kinds[i];
-            let why = format!(
-                "the parameter {name}+{slack} should be +{needed} for {most} cells. As it is, a \
-                 pointer with an offset near 2^15 fails inside the compiler"
-            );
-            report.notes.push(Located::new(report.line, why));
-        }
-    }
+    report.notes.extend(cheap);
+    slack(h, &kinds, paths, report);
     if wrong.is_empty() {
         let mut text = format!(
             "each price has the steps and range checks of the dearest path, of {}",
@@ -757,6 +850,8 @@ impl Outcome {
 }
 
 struct Runs<'a> {
+    /// The values that the outputs of each branch can have.
+    types: &'a [Outputs],
     bench: &'a Bench,
     meaning: &'a Meaning,
     ranges: &'a BTreeMap<String, (BigInt, BigInt)>,
@@ -891,9 +986,17 @@ impl Runs<'_> {
                     "for {shown} output cell {i} is {}, the meaning (line {}) says {value}",
                     cells[i], expected.line
                 );
-                add(Some(at), "value", why);
+                // Nothing in the operation fixes an owed cell, so a proof does not speak about it.
+                let kind = if expected.owed.contains(&i) { "owed" } else { "value" };
+                add(Some(at), kind, why);
+            } else if let Some((i, ty)) = self.types[branch].wrong(&numbers(cells), &expected.owed)
+            {
+                let why =
+                    format!("for {shown} output cell {i} is {}, which is no valid {ty}", cells[i]);
+                add(Some(at), "type", why);
             }
         }
+        report.refuted |= problems.iter().any(|p| ["branch", "value", "type"].contains(&p.1));
         for (line, kind, why, n) in &problems {
             let more = if *n > 1 { format!(" ({} more inputs)", n - 1) } else { String::new() };
             let place = if *kind == "count" { Located::meaning } else { Located::new };
@@ -1021,6 +1124,7 @@ impl Runs<'_> {
             }
             let line = used.or(Some(row.line));
             report.forgery = Some(why.clone());
+            report.refuted = true;
             report.bad(line, why);
             return Ok(());
         }
@@ -1049,6 +1153,14 @@ impl Runs<'_> {
             cells: &cells,
             owed: &expected.owed,
             owe: &|cells| self.owe(&self.inputs.names(input), expected.line, cells),
+            fits: &|branch, cells| {
+                let owed: &[usize] = if report.branches[branch].label == expected.label {
+                    &expected.owed
+                } else {
+                    &[]
+                };
+                self.types[branch].wrong(cells, owed).is_none()
+            },
         };
         search(paths, &truth, &self.pool(input, outcome), 4000, without)
     }
@@ -1176,5 +1288,25 @@ impl Runs<'_> {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Report;
+
+    #[test]
+    fn a_proof_does_not_count_against_a_run() {
+        let mut report = Report::new("op", 3);
+        report.proof = Some("theorem proof".into());
+        report.settle();
+        assert!(report.proof.is_some() && report.failures.is_empty());
+        report.refuted = true;
+        report.settle();
+        assert!(report.proof.is_none());
+        assert_eq!(report.failures.len(), 1);
+        // Without a proof there is nothing to settle.
+        report.settle();
+        assert_eq!(report.failures.len(), 1);
     }
 }

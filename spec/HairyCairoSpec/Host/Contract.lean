@@ -178,7 +178,12 @@ private theorem execute_read (d : Registry) (p : Code) (f : Frame) (s : State)
     split
     · rfl
     · cases s.gas.adjust (.burn callPrice) with
-      | none => rfl
+      | none =>
+        -- Nothing changed yet. A frame that handles the failure goes on.
+        dsimp only
+        split
+        · exact rest f s outerSafe
+        · rfl
       | some m =>
         let inner : Frame := ⟨f.target.address,target⟩
         let paid := {s with gas := m}.enter inner

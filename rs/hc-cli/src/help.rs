@@ -10,7 +10,10 @@ const SINGLE_STEPS: &str = "Single steps, for people who need more control";
 
 /// Every command is in one group, and a test names the ones that are missing.
 const GROUPS: [(&str, &[&str]); 4] = [
-    ("Know what is proved, and what a change does", &["certify", "diff", "same"]),
+    (
+        "Run a program, know what is proved, and what a change does",
+        &["run", "certify", "diff", "same", "upgrade-check", "review", "facts", "panics"],
+    ),
     ("Use less gas", &["gas", "advise", "bound", "optimize", "verify"]),
     ("Work on the compiler", &["op", "rule"]),
     (
@@ -32,15 +35,14 @@ const GROUPS: [(&str, &[&str]); 4] = [
 ];
 
 const END: &str = "\
-`hc COMMAND --help` lists the options of a command.
 Exit codes: 0 yes or complete, 1 no, 2 error, 3 unknown. The single steps use 1 for every error.
-Which command do I need? docs/guide/README.md in the repository says it.
+`hc COMMAND --help` lists the options. Which command? See docs/guide/README.md in the repository.
 ";
 
 fn overview(command: &Command) -> String {
     let mut out = String::from(
-        "hc checks, compares and improves programs for Cairo 2.22.0, and says what is proved.\n\
-         It is experimental, and nobody has audited it.\n\nUsage: hc COMMAND [OPTIONS]\n",
+        "hc checks, compares and improves programs for Cairo 2.22.0. It is experimental, and not audited.\n\
+         Usage: hc COMMAND [OPTIONS]\n",
     );
     for (title, names) in GROUPS {
         let _ = writeln!(out, "\n{title}:");
@@ -53,7 +55,7 @@ fn overview(command: &Command) -> String {
         for name in names {
             let about = command.find_subcommand(name).and_then(Command::get_about);
             let about = about.map(ToString::to_string).unwrap_or_default();
-            let _ = writeln!(out, "  {name:<9} {about}");
+            let _ = writeln!(out, "  {name:<13} {about}");
         }
     }
     out + "\n" + END
@@ -106,7 +108,7 @@ mod tests {
         let command = crate::Cli::command();
         let mut seen: BTreeMap<String, (String, String)> = BTreeMap::new();
         // These say in each command what they apply to.
-        let free = ["entry", "limit", "inputs", "out", "help", "timeout"];
+        let free = ["entry", "limit", "inputs", "out", "help", "timeout", "frontend"];
         for command in reporting(&command) {
             for arg in command.get_arguments().filter(|arg| arg.get_long().is_some()) {
                 let long = arg.get_long().unwrap_or_default().to_owned();

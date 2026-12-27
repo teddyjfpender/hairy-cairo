@@ -14,7 +14,7 @@ import metered_scenarios as scenarios  # noqa: E402
 from _common import REPO, sha256_file  # noqa: E402
 from check_class_binding import Rejected, canonical, decode, digest  # noqa: E402
 from check_contract_vm import COUNTER, MINIMAL, VM_PIN  # noqa: E402
-from contract_coverage import RECORD, REQUIRED, coverage  # noqa: E402
+from contract_coverage import RECORD, REQUIRED, coverage, proof_inputs  # noqa: E402
 
 
 class PrivateBuild(unittest.TestCase):
@@ -88,7 +88,7 @@ class ScopedProofs(unittest.TestCase):
             self.assertEqual(record["name"], name)
             self.assertEqual(receipt["vm_source_sha256"], VM_PIN)
             self.assertEqual(record["compiled_sha256"], self.inventory["classes"][name]["identity"]["compiled_sha256"])
-            self.assertEqual(receipt["sha256"], self.base["checks"][name]["sha256"])
+            self.assertEqual(receipt["sha256"], proof_inputs(self.base["checks"][name]["sha256"]))
             self.assertEqual(record["statuses"]["contract-entry"], "accepted")
             self.assertEqual(record["statuses"]["contract-class"], "accepted")
             self.assertEqual(set(record["claims"]), {"sierra-to-casm", "contract-entry", "contract-class"} |
@@ -126,12 +126,18 @@ class ScopedProofs(unittest.TestCase):
                                   "source_classes": 0, "deployed_classes": 0, "named_properties": 0})
 
     def test_no_stale_or_duplicate_entry_credit(self):
-        for change in ("inputs", "method", "repeat", "theorem"):
+        for change in ("inputs", "dispatch", "stale", "extra", "method", "repeat", "theorem"):
             facts = self.combined()
             receipt = facts[MINIMAL]["class_receipt"]
             entry = receipt["entries"][0]
             if change == "inputs":
-                receipt["sha256"] = facts[COUNTER]["sha256"]
+                receipt["sha256"] = proof_inputs(facts[COUNTER]["sha256"])
+            elif change == "dispatch":
+                del facts[MINIMAL]["sha256"]["class-entries.json"]
+            elif change == "stale":
+                facts[MINIMAL]["sha256"]["class-entries.json"] = "0" * 64
+            elif change == "extra":
+                receipt["sha256"]["class-entries.json"] = facts[MINIMAL]["sha256"]["class-entries.json"]
             elif change == "method":
                 entry["offset"] += 1
             elif change == "repeat":

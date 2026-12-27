@@ -25,16 +25,23 @@ pub(crate) enum Claim {
     SourceToSierraSplit,
     /// Exact payment with surcharge on recorded Sierra runs. Requires --no-gas.
     SourceToSierraSurcharge,
-    /// The CASM follows the Cairo source, but only in runs with an honest placement of memory.
+    /// A weaker form of `source-to-casm`: only runs with an honest placement of memory.
     SourceToCasmHonest,
     /// The CASM follows the Cairo source in every accepted run, at any strength.
     SourceToCasm,
     /// The CASM follows the Cairo source in every accepted run, with exact results.
     SourceToCasmExact,
-    /// Every entry point of a contract class is accepted.
+    /// Every entry point of a contract class is accepted against a model of a Starknet call, by a
+    /// separate prover that you install.
     ContractClass,
     /// A single class entry under its stated premises. Requires --entry and --casm.
     ContractEntry,
+    /// In every call of the class that ends, the CASM follows the Sierra. It does not say that a call ends.
+    FinishedCalls,
+    /// The same for the entry points that the report lists, and for no others.
+    FinishedCallsListed,
+    /// The CASM of this class does what the class of `--original` does, and never costs more.
+    OptimizedToOriginal,
 }
 
 impl Claim {
@@ -55,6 +62,9 @@ impl Claim {
             Self::SourceToCasmExact => "source-to-casm-exact",
             Self::ContractClass => "contract-class",
             Self::ContractEntry => "contract-entry",
+            Self::FinishedCalls => "finished-calls",
+            Self::FinishedCallsListed => "finished-calls-listed",
+            Self::OptimizedToOriginal => "optimized-to-original",
         }
     }
 
@@ -75,13 +85,14 @@ impl Claim {
     }
 }
 
-/// The premise of `source-to-casm-honest`, and the one of the claims that have a headroom.
-pub(super) const PLACEMENT: &str = "honest_placement";
 pub(super) const STORAGE_GAS: &str = "external_storage_gas";
+/// The premise of `source-to-casm-honest`.
+pub(super) const PLACEMENT: &str = "honest_placement";
+/// The premise of the claims that have a headroom.
 pub(super) const HEADROOM: &str = "gas_headroom";
 
 /// What the check `source-casm` can give.
-pub(super) const SOURCE_CASM: &[Claim] = &[Claim::SourceToCasm, Claim::SourceToCasmHonest];
+pub(super) const SOURCE_CASM: &[Claim] = CASM_EXACT.claims;
 
 /// What one accepted check gives. `proved` and `limits` belong to its theorem.
 #[derive(Debug, Clone, Copy)]
@@ -240,42 +251,115 @@ pub(super) const SIERRA_SOUND: Grant = Grant {
     proved: "If a listed Sierra function returns without a panic, its result is the result of the \
              source function.",
     limits: "A panic can stand for any panic of the source, or for a run that has no gas left, \
-             also where the source returns a value. The claim does not say whether there was \
-             enough gas. The meaning of the source is the model of Cairo in this checker. This \
-             claim ends at Sierra.",
+             also where the source returns a value. A run can only be out of gas if it started \
+             with less than `gas_per_site` units, which the checker lists, for each place of the \
+             source that asks for gas. The meaning of the source is the model of Cairo in this \
+             checker. This claim ends at Sierra.",
     ..SIERRA_EXACT
 };
 
-/// The theorems behind the next three grants are about `Abi.honestly`, and not about every placement
-/// that a verifier accepts. So they have a claim of their own.
+/// The next three grants cover every accepted run at every placement of memory. They also give a run for
+/// each input, at an honest placement (`Whole` in the Lean source).
 pub(super) const CASM_EXACT: Grant = Grant {
-    claims: &[Claim::SourceToCasmHonest],
-    strength: "exact, honest placement",
-    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
-             same results as the functions of the source.",
-    limits: "It does NOT cover every run that a verifier accepts. A verifier also accepts other \
-             placements of memory, and the official runner packs its memory before a proof. The \
-             assumption `honest_placement` below says which runs are covered. The meaning of the \
-             source is the model of Cairo in this checker.",
+    claims: &[Claim::SourceToCasmExact, Claim::SourceToCasm, Claim::SourceToCasmHonest],
+    strength: "exact",
+    proved: "For every input, a CASM run of each listed function exists, it returns, and it gives the \
+             result of the source. Any other run that returns and meets the assumptions gives the \
+             same result, wherever it puts its memory.",
+    limits: "That a run exists is shown only for an honest placement of memory, with much room \
+             between its parts. The meaning of the source is the model of Cairo in this checker. \
+             Tests compare the model with the official compiler on examples, and not on your program.",
 };
 
 pub(super) const CASM_WORDS: Grant = Grant {
-    strength: "exact-words, honest placement",
-    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
-             same results as the functions of the source. If one panics, the other one panics with \
-             the same words.",
+    strength: "exact-words",
+    proved: "For every input, a CASM run of each listed function exists, it returns, and it gives the \
+             result of the source. If the source panics, the run panics with the same words. Any \
+             other run that returns and meets the assumptions gives the same result, wherever it \
+             puts its memory.",
     ..CASM_EXACT
 };
 
 pub(super) const CASM_PANIC: Grant = Grant {
+    claims: &[Claim::SourceToCasm, Claim::SourceToCasmHonest],
+    strength: "panic-results",
+    proved: "For every input, a CASM run of each listed function exists, it returns, and it gives the \
+             result of the source. If the source panics, the run panics. Any other run that returns \
+             and meets the assumptions does the same, wherever it puts its memory.",
+    limits: "The panic data is not compared. That a run exists is shown only for an honest placement \
+             of memory, with much room between its parts. The meaning of the source is the model of \
+             Cairo in this checker.",
+};
+
+/// The weaker claim about honest placements, as a row of its own. Every row that has it is stronger, so the text
+/// is true for each of them. Other programs read this row by its claim and its premise.
+pub(super) const HONEST_EXACT: Grant = Grant {
+    claims: &[Claim::SourceToCasmHonest],
+    strength: "exact, honest placement",
+    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
+             same results as the functions of the source.",
+    limits: "It does NOT cover every run that a verifier accepts. The claim source-to-casm in this report \
+             does. The assumption `honest_placement` below says which runs are covered here. The meaning \
+             of the source is the model of Cairo in this checker.",
+};
+
+pub(super) const HONEST_WORDS: Grant = Grant {
+    strength: "exact-words, honest placement",
+    proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
+             same results as the functions of the source. If one panics, the other one panics with \
+             the same words.",
+    ..HONEST_EXACT
+};
+
+pub(super) const HONEST_PANIC: Grant = Grant {
     strength: "panic-results, honest placement",
     proved: "In runs with an honest placement of memory, the CASM of the listed functions gives the \
              same results as the functions of the source. If one panics, the other one panics.",
-    limits: "The panic data is not compared. It does NOT cover every run that a verifier accepts. A \
-             verifier also accepts other placements of memory, and the official runner packs its \
-             memory before a proof. The assumption `honest_placement` below says which runs are \
-             covered. The meaning of the source is the model of Cairo in this checker.",
-    ..CASM_EXACT
+    limits: "The panic data is not compared. It does NOT cover every run that a verifier accepts. The \
+             claim source-to-casm in this report does. The assumption `honest_placement` below says \
+             which runs are covered here. The meaning of the source is the model of Cairo in this checker.",
+    ..HONEST_EXACT
+};
+
+/// The row about honest placements that belongs to a stronger grant.
+pub(super) fn honest(grant: &Grant) -> Option<Grant> {
+    if !grant.claims.contains(&Claim::SourceToCasmHonest) {
+        return None;
+    }
+    [(CASM_EXACT, HONEST_EXACT), (CASM_WORDS, HONEST_WORDS), (CASM_PANIC, HONEST_PANIC)]
+        .into_iter()
+        .find(|(whole, _)| whole.strength == grant.strength)
+        .map(|(_, honest)| honest)
+}
+
+/// The same about every accepted run, without a run (`EveryRun` in the Lean source).
+pub(super) const CASM_EXACT_OPEN: Grant = Grant {
+    claims: &[Claim::SourceToCasm],
+    strength: "exact, no run shown",
+    proved: "If the CASM of a listed function returns and the run meets the assumptions, its result is \
+             the result of the source, wherever the run puts its memory.",
+    limits: "It does not say that a run exists. The checker does not know how a prover finds the \
+             values for some operation of this program. The meaning of the source is the model of \
+             Cairo in this checker.",
+};
+
+pub(super) const CASM_WORDS_OPEN: Grant = Grant {
+    strength: "exact-words, no run shown",
+    proved: "If the CASM of a listed function returns and the run meets the assumptions, its result is \
+             the result of the source, wherever the run puts its memory. If one panics, the other \
+             one panics with the same words.",
+    ..CASM_EXACT_OPEN
+};
+
+pub(super) const CASM_PANIC_OPEN: Grant = Grant {
+    strength: "panic-results, no run shown",
+    proved: "If the CASM of a listed function returns and the run meets the assumptions, its result is \
+             the result of the source, wherever the run puts its memory. If one panics, the other \
+             one panics.",
+    limits: "The panic data is not compared. It does not say that a run exists. The checker does not \
+             know how a prover finds the values for some operation of this program. The meaning of \
+             the source is the model of Cairo in this checker.",
+    ..CASM_EXACT_OPEN
 };
 
 pub(super) const CASM_SOUND_WORDS: Grant = Grant {
@@ -283,9 +367,11 @@ pub(super) const CASM_SOUND_WORDS: Grant = Grant {
     strength: "sound-only-words",
     proved: "If the CASM of a listed function returns without a panic, its result is the result of \
              the source function. If it panics, the source function panics with the same words, or \
-             the words are `Out of gas` and the source function reaches a place that asks for gas.",
-    limits: "The claim stops at that place: a run may then panic with `Out of gas` also if there \
-             was enough gas, or if the source returns a value. It does not say that a run exists. \
+             the words are `Out of gas`, the source function reaches a place that asks for gas, \
+             and the run had less than `gas_per_site` units for each such place up to this one.",
+    limits: "The checker lists `gas_per_site`, the most that one of these places takes. A run that \
+             started with less than that for each place may panic with `Out of gas` although it \
+             had enough, because the places take different amounts. It does not say that a run exists. \
              It holds for runs that meet the assumptions below and the premises of its theorem. \
              The gas counter must have the headroom that the checker lists. The meaning of the \
              source is the model of Cairo in this checker.",
@@ -295,8 +381,10 @@ pub(super) const CASM_SOUND: Grant = Grant {
     strength: "sound-only",
     proved: "If the CASM of a listed function returns without a panic, its result is the result of \
              the source function.",
-    limits: "A panic can stand for any panic of the source, or for a run that has no gas left, \
-             also where the source returns a value. The claim does not say that a run exists. It \
+    limits: "A panic can stand for any panic of the source, or for a run that started with less \
+             than `gas_per_site` units for each place of the source that asks for gas, also where \
+             the source returns a value. The checker lists `gas_per_site`. The claim does not say that \
+             a run exists. It \
              holds for runs that meet the assumptions below and the premises of its theorem. The \
              gas counter must have the headroom that the checker lists. The meaning of the source \
              is the model of Cairo in this checker.",
@@ -322,9 +410,122 @@ pub(super) const CLASS: Grant = Grant {
              table are checked. Source and deployment identity are separate.",
 };
 
+/// What the check `finished-calls` gives if it accepts every entry point. It has no progress, so it is
+/// not the claim of `CLASS`.
+pub(super) const FINISHED: Grant = Grant {
+    claims: &[Claim::FinishedCalls, Claim::FinishedCallsListed],
+    strength: "calls that end",
+    proved: "Take any call of the class, with any entry point, calldata, caller and gas, and any CASM run \
+             of it that ends and meets the assumptions. The Sierra program has a run with the same \
+             system calls in the same order, with the same gas, arguments and replies, and with the \
+             same result or panic.",
+    limits: "It does not say that a call ends or succeeds. Code that never returns would satisfy it \
+             too, and this command runs nothing. It starts at Sierra, so it does not cover the Cairo \
+             source. The replies of Starknet are an assumption. We wrote the model of a call. Tests \
+             compare it with the official test runner on examples, and not with the network.",
+};
+
+/// The claim about two programs. It never supports another claim, and no other claim supports it.
+pub(super) const OPTIMIZED: Grant = Grant {
+    claims: &[Claim::OptimizedToOriginal],
+    strength: "same calls and result, never dearer, until out of gas",
+    proved: "Take a run of the CASM of an entry point that returns and meets the assumptions below. \
+             The original Sierra has a run with the same calls to Starknet and the same result. At \
+             each of these places the CASM has at least as much gas left.",
+    limits: "The claim stops at the place where the ORIGINAL runs out of gas. This means that it \
+             cannot pay for its next part, or that a contract which it calls reports `Out of gas`. \
+             After that place the new program can do anything: it can succeed where the original \
+             fails, make other calls, or use more gas. The claim does not say that a run exists. It \
+             does not compare the use of builtins, the length of the code, the fee or the ABI. It \
+             starts at the original Sierra, so it does not cover the Cairo source.",
+};
+
+pub(super) const LISTED: Grant = Grant {
+    claims: &[Claim::FinishedCallsListed],
+    proved: "Take any call of an entry point that is listed here, with any calldata, caller and gas, and \
+             any CASM run of it that ends and meets the assumptions. The Sierra program has a run with \
+             the same system calls in the same order, with the same gas, arguments and replies, and \
+             with the same result or panic.",
+    limits: "It says NOTHING about the other entry points of the class. It does not say that a call \
+             ends or succeeds. Code that never returns would satisfy it too, and this command runs \
+             nothing. It starts at Sierra, so it does not cover the Cairo source. The replies of \
+             Starknet are an assumption. We wrote the model of a call. Tests compare it with the \
+             official test runner on examples, and not with the network.",
+    ..FINISHED
+};
+
+/// The premises that the check `finished-calls` can name, in its order. The ones with a dot are contracts of the
+/// trust base. The first four belong to every entry point.
+pub(super) const PREMISES: [(&str, &str); 13] = [
+    (
+        "class_start",
+        "Only for finished-calls and finished-calls-listed. Starknet starts the entry point with the code, the \
+         arguments, the calldata and the gas in place, after it took 10000 gas, and it turns away an \
+         unknown selector. For each step of the run there is room for 65536 cells below the address \
+         2^64.",
+    ),
+    (
+        "class_addresses",
+        "Only for finished-calls and finished-calls-listed. Every address is a number of the field.",
+    ),
+    (
+        "class_replies",
+        "Only for finished-calls and finished-calls-listed. Each reply of Starknet fits its system call: it has the \
+         right number of values, it returns no more gas than the call gave, and the execution \
+         information is that of the call.",
+    ),
+    (
+        "starknet_os.program_tail",
+        "Only for finished-calls and finished-calls-listed. The word after the code is a return instruction.",
+    ),
+    (
+        "air.range_check",
+        "Only for finished-calls and finished-calls-listed. The range check builtin holds only numbers below 2^128 in \
+         the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody \
+         has reviewed our argument for that yet.",
+    ),
+    (
+        "air.pedersen",
+        "Only for finished-calls and finished-calls-listed. The Pedersen builtin computes that hash.",
+    ),
+    (
+        "air.poseidon",
+        "Only for finished-calls and finished-calls-listed. The Poseidon builtin computes that hash.",
+    ),
+    (
+        "air.bitwise",
+        "Only for finished-calls and finished-calls-listed. The bitwise builtin computes correct results.",
+    ),
+    (
+        "air.ec_op",
+        "Only for finished-calls and finished-calls-listed. The elliptic curve builtin computes correct results.",
+    ),
+    (
+        "air.range_check96",
+        "Only for finished-calls and finished-calls-listed. The range check for 96-bit numbers is valid.",
+    ),
+    (
+        "air.add_mod",
+        "Only for finished-calls and finished-calls-listed. The builtin for modular addition is correct.",
+    ),
+    (
+        "air.mul_mod",
+        "Only for finished-calls and finished-calls-listed. The builtin for modular multiplication is correct.",
+    ),
+    (
+        "class_prices",
+        "Only for finished-calls and finished-calls-listed. The table of builtin prices has exactly the prices of the \
+         official runner 2.22.0. With other prices this proof does not apply.",
+    ),
+];
+
+/// The premises of every entry point.
+pub(super) const ALWAYS: [&str; 4] =
+    ["class_start", "class_addresses", "class_replies", "starknet_os.program_tail"];
+
 /// An assumption with its name in the trust base, a count of the places that use it, and its text.
 pub(super) struct Assumption {
-    name: String,
+    pub(super) name: String,
     count: Option<u64>,
     text: String,
 }
@@ -332,15 +533,20 @@ pub(super) struct Assumption {
 impl Assumption {
     pub(super) fn json(&self) -> Value {
         json!({"name": self.name, "count": self.count, "text": self.text,
-               "external": self.name.starts_with("external_")})
-    }
-
-    fn fixed(name: &str, text: &str) -> Self {
-        Self { name: name.to_owned(), count: None, text: text.to_owned() }
+               "external": self.name.starts_with("external_"), "closed": null, "places": []})
     }
 
     pub(super) fn premise(name: &str) -> Self {
         Self::fixed(name, "Named by the check for contract classes.")
+    }
+
+    /// The number of statements that the premise is about.
+    pub(super) fn counted(self, count: u64) -> Self {
+        Self { count: Some(count), ..self }
+    }
+
+    fn fixed(name: &str, text: &str) -> Self {
+        Self { name: name.to_owned(), count: None, text: text.to_owned() }
     }
 }
 
@@ -387,14 +593,14 @@ fn scope(name: &str) -> &'static str {
     }
 }
 
-/// A premise that only one claim of the report has.
-pub(super) fn special(name: &str) -> Assumption {
+/// A premise that only one claim of the report has. `more` says something about this program.
+pub(super) fn special(name: &str, more: &str) -> Assumption {
     let text = match name {
         PLACEMENT => {
             "Only for the claim source-to-casm-honest. The code, the stack and the memory of the \
              range check builtin do not overlap, and the last two have room for 2^60 cells each. \
              The official runner starts like this, but it packs the memory closer together before \
-             a proof. A verifier accepts that and other placements, and the claim says nothing \
+             a proof. A verifier accepts that and other placements, and this claim says nothing \
              about such a run. Claims that do not list this assumption cover it."
         }
         STORAGE_GAS => {
@@ -406,9 +612,50 @@ pub(super) fn special(name: &str) -> Assumption {
             "Only for the claim source-to-casm. When a function starts, its gas counter plus the \
              gas headroom that the report lists for it is below 2^64."
         }
-        _ => "This version of hc has no text for this premise.",
+        "same_network" => {
+            "Only for the claim optimized-to-original. Both programs run on the same network, which \
+             gives the same answers to the same calls. A contract that is called with more gas \
+             answers the same and gives the extra gas back. A system call never gives back more gas \
+             than it got."
+        }
+        "typed_caller" => {
+            "Only for the claim optimized-to-original. The arguments are values of their declared \
+             types, also in the memory that they point to, and the caller gives less than 2^127 gas. \
+             The runner supplies the correct table of builtin prices."
+        }
+        "field_addresses" => {
+            "Only for the claim optimized-to-original. Every address in the memory of the run is a \
+             number of the field."
+        }
+        "operation_types" => {
+            "Only for the claim optimized-to-original. The table of the types of all operations, from \
+             hc-oracle, is correct. The checker compares it with the program where it can."
+        }
+        "open_types" => {
+            "Only for the claim optimized-to-original. At some statements the checker has no rule \
+             for the type of a result, or for the operands that the operation allows. The claim \
+             assumes that the result has its declared type and that the operands are allowed. The \
+             field `types` in the receipt lists the operations. An example is the \
+             length of an array, which is assumed to be below 2^32."
+        }
+        "range_bounds" => {
+            "Only for the claim optimized-to-original. The checker could not follow the range check \
+             pointer through this program, so the bound of each checked cell is assumed."
+        }
+        "curve_points" => {
+            "Only for the claim optimized-to-original. The builtin for elliptic curves returns points \
+             of the curve."
+        }
+        "dictionary_refund" => {
+            "Only for the claim optimized-to-original. The gas that comes back when a dictionary is \
+             closed depends only on the operands of that operation."
+        }
+        _ => PREMISES
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map_or("This version of hc has no text for this premise.", |(_, text)| *text),
     };
-    Assumption::fixed(name, text)
+    Assumption::fixed(name, &format!("{text}{more}"))
 }
 
 /// The premises of every accepted lowering, then the ones that the checker counted.
@@ -486,17 +733,46 @@ pub(super) fn explain(reason: &str) -> Option<&'static str> {
             "unsupported parameter or return type",
             "The checker has no rule for a type in the signature.",
         ),
+        (
+            "callee return type",
+            "A function that is called here returns a type that this check does not know. Often it is a \
+             function that can panic. It is not a fault in your program.",
+        ),
         ("unsupported result layout", "The checker has no rule for this result type."),
         ("incorrect inputs for", "The checker could not follow the types of these values."),
         ("incomplete instruction list", "This check does not read all instructions in this CASM."),
         ("unsupported charged program", "The gas proof does not support this program yet."),
-        ("no known bound", "The checker found no limit for the gas counter at this point."),
+        (
+            "no known bound",
+            "The checker found no limit for the gas counter at this point. In a contract this happens \
+             in a loop with a system call, because the gas comes back from outside.",
+        ),
+        ("HOST-TYPE", "The checker cannot show that every value there has the right type."),
+        (
+            "HOST-CLASS",
+            "The model of a Starknet call does not cover this code. It is not a fault in your contract.",
+        ),
         (
             "OBL-SIERRA-FORMAT",
             "This check cannot read this form of Sierra. A contract class has no names for its \
              functions and types, and some checks need them.",
         ),
+        (
+            "OBL-IMPROVE",
+            "The checker did not find that this program never costs more than the original. The \
+             original may be another program, or the change may make one path dearer.",
+        ),
+        (
+            "OBL-JOIN",
+            "The checker cannot compare this CASM with the original Sierra. It is not a fault in \
+             your program.",
+        ),
         ("OBL-COMPLETE", "The compiler has no proof rule for these operations."),
     ];
     TEXTS.iter().find(|(key, _)| reason.contains(key)).map(|&(_, text)| text)
+}
+
+/// The same text without the sentence that the program has no fault.
+pub(super) fn without_excuse(text: &'static str) -> &'static str {
+    text.split_once(" It is not a fault in your ").map_or(text, |(before, _)| before)
 }

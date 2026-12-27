@@ -27,7 +27,7 @@ def spread {α : Type} (cap : Nat) (xs : List α) : List α :=
 partial def samples : Ty → List Val
   | .felt => [0, 1, 7, Felt.ofInt (-1), Felt.ofNat' (2 ^ 128), Felt.ofNat' (PRIME / 2)].map .felt
   | .int t => (ints t).map (.int t)
-  | .nonzero t => (ints t).filter (· != 0) |>.map (.int t)
+  | .nonzero t => (samples t).filter (!·.zero)
   | .tup ts =>
       -- The number of combinations is exponential in the length of the tuple.
       let width := if ts.length ≤ 4 then 12 else if ts.length ≤ 8 then 3 else 1
@@ -128,6 +128,58 @@ def around (t : IntTy) : List (List Val) :=
   ([t.lo - 1, t.lo, t.lo + 1, -1, 0, 1, t.hi - 1, t.hi, t.hi + 1].eraseDups).map fun z =>
     [.felt (Felt.ofInt z)]
 
+/-- Numbers for the operations modulo a number: two primes near `2 ^ 256`, a power of two, and small ones.
+The number under test is around the modulus, around zero, or shares a factor with it. -/
+def modular : List (Int × Int) :=
+  let primes : List Int := [2 ^ 256 - 2 ^ 32 - 977, 2 ^ 255 - 19]
+  (primes ++ [2 ^ 255, 2 ^ 128, 2 ^ 128 + 1, 97, 12, 2, 1]).flatMap fun m =>
+    ([0, 1, 2, 3, 65537, m / 2, m - 1, m, m + 1, 2 ^ 256 - 1].filter fun (a : Int) =>
+      0 ≤ a && a < 2 ^ 256).eraseDups.map (·, m)
+
+/-- The operations on `u256` and `u512`. -/
+def wides : IO (List (Prim × Case)) := do
+  let mut out := #[]
+  let pick := fun (name : String) (o : WideOp) (cap : Nat) => do
+    let some (ts, _) := (Prim.wide o).sig | throw (IO.userError s!"{name}: no signature")
+    ofPrim name (.wide o) (arguments cap ts)
+  for o in [Ar.add, .sub, .mul] do
+    out := out ++ [← pick s!"{o.name}_u256" (.ar o) 120,
+      ← pick s!"overflowing_{o.name}_u256" (.overflowing o) 120,
+      ← pick s!"wrapping_{o.name}_u256" (.wrapping o) 60]
+  for (name, c) in [("lt", Cmp.lt), ("le", .le), ("gt", .gt), ("ge", .ge)] do
+    out := out.push (← pick s!"{name}_u256" (.cmp c) 60)
+  for (name, o) in [("and", BoolOp.and), ("or", .or), ("xor", .xor)] do
+    out := out.push (← pick s!"{name}_u256" (.bit o) 60)
+  for t in IntTy.all do
+    if (Prim.wide (.into t)).sig.isSome then
+      out := out.push (← ofPrim s!"into_{t.name}_u256" (.wide (.into t)))
+    if (Prim.wide (.tryInto t)).sig.isSome then
+      out := out.push (← ofPrim s!"tryinto_u256_{t.name}" (.wide (.tryInto t)))
+    if (Prim.wide (.sqrt t)).sig.isSome then
+      -- The squares of the greatest roots, and their neighbours.
+      let top := (2 ^ (t.width.bits / 2) - 1 : Int)
+      let near := [top * top - 1, top * top, top * top + 1, 3, 4, 8, 9].filter t.has
+      out := out.push (← ofPrim s!"sqrt_{t.name}" (.wide (.sqrt t))
+        ((samples (.int t) ++ near.map (Val.int t)).map ([·])))
+  let two := fun (z : Int) => Val.wide 2 z
+  let roots : List Int := [2 ^ 128 - 1, 2 ^ 127, 2 ^ 64, 3 * 2 ^ 126 + 5]
+  let felts : List Val := ([PRIME - 1, PRIME, PRIME + 1, 2 ^ 251, 2 ^ 252] : List Nat).map fun (z : Nat) => two z
+  return out.toList ++ [← pick "div_u256" .div 150, ← pick "rem_u256" .rem 150,
+    ← pick "divrem_u256" .divRem 150, ← pick "divrem_u512" .divRemLong 200,
+    ← ofPrim "eq_u256" (.eq .u256) (arguments 60 [.u256, .u256] ++ (samples .u256).map (fun x => [x, x]) : List (List Val)),
+    ← ofPrim "tononzero_u256" (.toNonZero .u256), ← ofPrim "ofnonzero_u256" (.ofNonZero .u256),
+    ← ofPrim "offelt_u256" (.wide .ofFelt),
+    ← ofPrim "tofelt_u256" (.wide .toFelt) ((samples .u256 ++ felts).map ([·]) : List (List Val)),
+    ← pick "wide_u128" .mul 100, ← pick "wide_u256" .mulLong 150, ← pick "narrow_u512" .narrow 120,
+    ← ofPrim "sqrt_u256" (.wide .sqrtWide) ((samples .u256 ++
+      roots.flatMap fun r => [two (r * r - 1), two (r * r), two (r * r + 1)]).map ([·]) : List (List Val)),
+    ← ofPrim "mulmod_u256" (.wide .mulMod) (arguments 60 [.u256, .u256, .nonzero .u256] ++
+      modular.map (fun (a, m) => [two a, two (2 ^ 255 + 12345), two m]) : List (List Val)),
+    ← ofPrim "invmod_u256" (.wide .inverse) (arguments 60 [.u256, .nonzero .u256] ++
+      modular.map (fun (a, m) => [two a, two m]) : List (List Val)),
+    ← ofPrim "divmod_u256" (.wide .divMod) (arguments 40 [.u256, .u256, .nonzero .u256] ++
+      modular.map (fun (a, m) => [two (2 ^ 200 + 7), two a, two m]) : List (List Val))]
+
 /-- Every operation at every type it has, except those that only build arrays. -/
 def operations : IO (List (Prim × Case)) := do
   let mut out := #[]
@@ -143,7 +195,8 @@ def operations : IO (List (Prim × Case)) := do
     out := out ++ [← ofPrim s!"div_{u}" (.div t), ← ofPrim s!"rem_{u}" (.rem t),
       ← ofPrim s!"divrem_{u}" (.divRem t), ← ofPrim s!"eq_{u}" (.eq (.int t)),
       ← ofPrim s!"tofelt_{u}" (.toFelt t), ← ofPrim s!"offelt_{u}" (.ofFelt t) (some (around t)),
-      ← ofPrim s!"tononzero_{u}" (.toNonZero t), ← ofPrim s!"ofnonzero_{u}" (.ofNonZero t)]
+      ← ofPrim s!"tononzero_{u}" (.toNonZero (.int t)),
+      ← ofPrim s!"ofnonzero_{u}" (.ofNonZero (.int t))]
     if t.signed then out := out.push (← ofPrim s!"neg_{u}" (.neg t))
     if t.double.isSome then out := out.push (← ofPrim s!"wide_{u}" (.wideMul t))
     unless t.signed do
@@ -157,6 +210,8 @@ def operations : IO (List (Prim × Case)) := do
   let opt : Ty := .option (.int u8)
   pure (out.toList ++ [← ofPrim "add_felt252" (.feltAr .add), ← ofPrim "sub_felt252" (.feltAr .sub),
     ← ofPrim "mul_felt252" (.feltAr .mul), ← ofPrim "neg_felt252" .feltNeg,
+    ← ofPrim "div_felt252" .feltDiv, ← ofPrim "tononzero_felt252" (.toNonZero .felt),
+    ← ofPrim "ofnonzero_felt252" (.ofNonZero .felt),
     ← ofPrim "eq_felt252" (.eq .felt), ← ofPrim "eq_bool" (.eq .bool),
     ← ofPrim "eq_pair" (.eq (.tup [.int u8, .bool])), ← ofPrim "eq_option" (.eq opt),
     ← ofPrim "not_bool" .not, ← ofPrim "and_bool" (.boolOp .and), ← ofPrim "or_bool" (.boolOp .or),
@@ -193,7 +248,7 @@ def order : List Case := Examples.probes.mapIdx fun k p =>
 
 /-- The calls of the programs written by hand. -/
 def cases : IO (List (Prim × Case) × List Case) := do
-  let ops := (← operations) ++ arrays
+  let ops := (← operations) ++ (← wides) ++ arrays
   return (ops, ops.map (·.2) ++ corpus ++ order)
 
 /-- `table`. -/

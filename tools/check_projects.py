@@ -7,6 +7,8 @@ independent native compiler both read the same Cairo sources. Local Scarb
 packages have an equivalent cairo_project.toml for the pinned oracle. The
 oracle must compile each positive case and execute its main function with
 the expected output. Invalid inputs must produce actual compiler diagnostics.
+Both compilers refuse a program with a warning by default. With --allow-warnings
+both must accept it, and the two programs must give the same result.
 """
 
 from __future__ import annotations
@@ -29,12 +31,18 @@ from _project_callables import callables  # noqa: E402
 from _project_clone import clones, dereferences  # noqa: E402
 from _project_iterators import iterators  # noqa: E402
 from _project_language import (  # noqa: E402
-    Project, closures, fields_and_lints, macros, markers, nopanic, operators, ownership, patterns, projections, traits,
+    Project, closures, fields_and_lints, macros, markers, nopanic, operators, ownership, patterns, printing, projections,
+    snapshot_members, traits,
 )
 from _project_ranges import ranges  # noqa: E402
 from _project_traits import nested_equality  # noqa: E402
 
 CACHE = Path.home() / ".cache" / "hairy-cairo" / f"cairo-{UPSTREAM_VERSION}" / "corelib" / "src"
+
+
+# Warnings that the native front end can also only report. It still treats a deprecated or unstable
+# library item and a pattern without its argument as errors.
+ALLOWED = {"E0001", "E2064", "E2069", "E2070", "E2100", "E3000", "E3004"}
 
 
 def packages() -> Iterator[Project]:
@@ -400,6 +408,27 @@ def check_scarb_inputs(case: Project, compiler: Path, directory: Path, source: P
         raise ValueError(f"wrong source list, missing {sorted(expected - actual)}, extra {sorted(actual - expected)}")
 
 
+def check_allowed(args: argparse.Namespace, directory: Path, source: Path, mode: str, flags: list[str],
+                  env: dict[str, str], native: dict[str, str]) -> None:
+    """A warning must not change what the program does. An error that comes with it still stops both compilers."""
+    runs, refused = [], []
+    for compiler, command, own in ((args.oracle, "compile", env), (args.hs, "compile-cairo", native)):
+        sierra = directory / f"{mode}_{command}_allowed.json"
+        p = subprocess.run([compiler, command, directory if own is env else source, "-o", sierra, "--allow-warnings",
+                            *flags], capture_output=True, text=True, timeout=60, env=own)
+        if p.returncode and re.search(r"^error\[" if own is env else "FE-SEM-1", p.stderr, re.M):
+            refused.append(command)
+            continue
+        if p.returncode or not re.search(r"^warning[\[:]", p.stderr, re.M):
+            raise ValueError(f"{command} --allow-warnings: exit {p.returncode} {p.stderr.strip()[:300]}")
+        result = json.loads(invoke(args.oracle, "run", sierra, *flags, env=env))
+        runs.append((result["status"], result["values"]))
+    if len(refused) == 1:
+        raise ValueError(f"with --allow-warnings only {refused[0]} refuses the program")
+    if not refused and runs[0] != runs[1]:
+        raise ValueError(f"with allowed warnings the official program gives {runs[0]}, the native one {runs[1]}")
+
+
 def evaluate(case: Project, args: argparse.Namespace, work: Path) -> list[str]:
     directory = work / case.name
     materialize(case, directory)
@@ -429,14 +458,23 @@ def evaluate(case: Project, args: argparse.Namespace, work: Path) -> list[str]:
                     obligation = b"Copy" if case.error == "E3001" else b"Drop"
                     if obligation not in native_result:
                         raise ValueError(f"native diagnostic did not identify missing {obligation.decode()}")
+                if case.warning in ALLOWED:
+                    check_allowed(args, directory, source, mode, flags, env, native)
                 continue
             if case.scarb and not flags:
                 check_scarb_inputs(case, args.hs, directory, source, native)
+            texts = []
             for sierra in (reference, local):
-                result = json.loads(invoke(args.oracle, "run", sierra, *flags, env=env))
+                # The program prints on the same stream, before the report.
+                output = invoke(args.oracle, "run", sierra, *flags, env=env).decode()
+                start = output.rindex("{\n  \"")
+                texts.append(output[:start])
+                result = json.loads(output[start:])
                 values = tuple(int(v) for v in result["values"])
                 if result["status"] != case.status or values != expected:
                     raise ValueError(f"{sierra.name}: expected {case.status} {expected}, got {result['status']} {values}")
+            if texts[0] != texts[1] or case.printed not in texts[0] or bool(case.printed) != bool(texts[0]):
+                raise ValueError(f"expected the text {case.printed!r}, got {texts[0]!r} and {texts[1]!r}")
         except (KeyError, OSError, subprocess.TimeoutExpired, ValueError) as error:
             errors.append(f"{case.name} {mode}: {str(error).replace(str(work), '$WORK')}")
     return errors
@@ -454,7 +492,7 @@ def main() -> int:
     projects = [*packages(), *workspaces(), *configurations(), *scarb_features(), *traits(), *projections(),
                 *macros(), *fields_and_lints(), *nopanic(), *patterns(), *operators(), *ownership(), *closures(),
                 *markers(), *nested_equality(), *ranges(), *iterators(), *builtins(), *clones(), *dereferences(),
-                *callables()]
+                *callables(), *printing(), *snapshot_members()]
     cases = [case for case in projects
              if not args.only or any(label in case.name for label in args.only)]
     if not cases or args.jobs < 1 or len(cases) != len({case.name for case in cases}):

@@ -286,7 +286,7 @@ example : refusal "fn external() {}" =
   decide +kernel
 example : refusal (f8 "for i in 0..x {} x") = some (.unsupported "`for` in a function") := by
   decide +kernel
-example : refusal "fn f(x: u256) {}" = some (.unsupported "type `u256`") := by decide +kernel
+example : refusal "fn f(x: bytes31) {}" = some (.unsupported "type `bytes31`") := by decide +kernel
 example : refusal (f8 "assert!(x == 1); x") = some (.unsupported "macro `assert!`") := by
   decide +kernel
 example : refusal (f8 "*@x") = some (.unsupported "`*` on a snapshot") := by decide +kernel
@@ -428,14 +428,20 @@ example : broken "fn f() -> Result<(), u8> { Ok }" = true ∧
     refusal "fn f() -> Option<()> { None }" = none ∧
     refusal "fn f() -> Result<(), u8> { Ok(()) }" = none := by decide +kernel
 
-/-! `array!` declares a variable around its elements, and `u256` is legal but not read. -/
+/-! `array!` declares a variable around its elements. -/
 
 example : refusal ("fn f(__array_builder_macro_result__: felt252) {\n\
       panic(array![__array_builder_macro_result__]) }") =
     some (.unsupported "a name that starts with `__`, like in macros") := by decide +kernel
-example : refusal (f8 "let _y = 5_u256; x") = some (.unsupported "a number of type `u256`") ∧
-    refusal (f8 "let _y = u256 { low: 1, high: 2 }; x") = some (.unsupported "struct `u256`") ∧
-    refusal (f8 "let u256 { low: _, high: _ } = x; x") = some (.unsupported "struct `u256`") := by
+
+/-! `u256` is in the prelude of Cairo, and `u512` needs its import. Both are structs of `u128` limbs. -/
+
+example : refusal (f8 "let _y = 5_u256; x") = none ∧
+    refusal (f8 "let _y = u256 { low: 1, high: 2 }; x") = none ∧
+    broken (f8 "let u256 { low: _, high: _ } = x; x") = true ∧
+    broken (f8 "let y = 5_u256 + x; x") = true ∧
+    refusal "fn f(x: u512) {}" = some (.unsupported "type `u512`") ∧
+    refusal "use core::integer::u512;\nfn f(x: u512) -> u128 {\n    x.limb3\n}\n" = none := by
   decide +kernel
 
 /-- A refused text has no meaning. -/

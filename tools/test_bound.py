@@ -175,7 +175,10 @@ class Tests:
     def json(self, *args: object, code: int = FINE, **env: str) -> dict:
         file = self.path("report.json")
         printed = self.run(*args, "--json", "--report", file, code=code, **env)
-        return envelope(printed, "bound", code, file)
+        report = envelope(printed, "bound", code, file)
+        for each in (each for row in report["entries"] for each in row["counted"]):
+            require(each["gas"] == each["count"] * each["gas_each"], f"a row with two prices: {each}")
+        return report
 
     def failed(self, *args: object, code: str, says: str) -> None:
         """An error with `--json` is JSON too, with a code and a next step."""
@@ -273,6 +276,9 @@ def check_foundry(t: Tests, root: Path, report: str) -> None:
             require(found["proof"]["receipt"]["model"] == "sierra", "model")
         else:
             require(found["proof"]["status"] == "refused", "a loop with a dictionary was proved")
+            at = found["proof"]["refused_at"]
+            require(f"statement {at['statement']}:" in found["proof"]["reason"] and "lib.cairo:" in at["place"]
+                    and at["function"] and 0 < len(at["entries"]) < len(found["entries"]), f"no place: {at}")
             basis = {part["basis"] for row in found["entries"] for part in row["parts"]}
             require("proved" not in basis, "a refused class has a proved number")
     tests: dict[str, dict[str, tuple[int, int]]] = {}
@@ -310,7 +316,14 @@ def check_command(t: Tests, root: Path) -> None:
     text = t.run(path, "--entry", "fixed_while", *prices, code=FINE)
     for part in ("proved", "estimated", "at most", "src/lib.cairo:", "storage slot"):
         require(part in text, f"no {part!r} in {text}")
-    row = t.json(path, "--entry", "fixed_while", *prices)["entries"][0]
+    require("nothing shows that" not in text, f"a class in the directory of its project: {text}")
+    loose = t.path("loose.contract_class.json")
+    loose.write_bytes(path.read_bytes())
+    t.run(loose, "--entry", "fixed_while", *prices, code=FINE, says="nothing shows that")
+    report = t.json(path, "--entry", "fixed_while", *prices)
+    made = subprocess.run([t.oracle, "class-hash", str(path)], capture_output=True, text=True, check=True).stdout.strip()
+    require(len(made) == 66 and report["class"]["class_hash"] == made and f"class hash {made}" in text, f"class hash: {made}")
+    row = report["entries"][0]
     require(sum(part["gas"] for part in row["parts"]) == row["limit"], "the parts do not add up")
     lines = sum(line["gas"] for line in row["path"]) + row["path_not_run"]
     require(lines == row["estimated_limit"], "the path does not add up")
@@ -396,6 +409,12 @@ def check_compare(t: Tests, root: Path) -> None:
             require(row["old"] == found["fixed_while"]["old"], f"{name}: {row}")
         else:
             require(row["change"] == 0 and row["old"] == limit, f"{name}: {row}")
+    # The price of one repetition has a row of its own, connected by the name without a line.
+    text = t.run(path, "--compare", old, "--entry", "open_nested", code=UNKNOWN, says="each of the repetitions of loop@")
+    require(".cairo" not in text.split("repetitions of")[1].split()[0], text)
+    for row in found["open_nested"]["repetitions"]:
+        require(row["old"] == row["new"] > 0 == row["change"], f"open_nested: {row}")
+    require(found["open_count"]["repetitions"] is None and not found["fixed_while"]["repetitions"], "repetitions")
     # In the other direction, that entry point is gone.
     gone = {row["entry"]: row for row in t.json(old, "--compare", path, "--allow-unknown")["compared"]["entries"]}
     row = gone["open_count"]
@@ -403,12 +422,59 @@ def check_compare(t: Tests, root: Path) -> None:
             and row["old"] and row["old_parameters"], f"an entry point that is gone: {row}")
     t.run(old, "--compare", path, "--allow-unknown", code=FINE, says="open_count, only in the old class")
     require("open_count" not in t.run(old, "--compare", path, "--entry", "fixed_read", code=FINE), "--entry")
+    require(row["repetitions"] is None and gone["open_nested"]["repetitions"], f"repetitions: {gone}")
     text = t.run(path, "--compare", old, "--entry", "fixed_read", code=FINE, says="old           new")
     require("fixed_while" not in text and "dearest path" not in text, text)
     t.run(path, "--entry", "fixed_read", "--compare", old, "--max", "1", code=FINDING)
     t.run(path, "--compare", old, "--set", "loop@x=1", code=ERROR, says="cannot be used with")
     t.run(path, "--compare", root / "absent.json", code=ERROR, says="absent.json")
     print("test_bound: limits of two classes are compared by entry point")
+
+
+def check_one_line(t: Tests, root: Path) -> None:
+    """Loops at one source line share a name, and each price has a row of its own."""
+    data = json.loads((root / LIMITS).read_text())
+    places = data["sierra_program_debug_info"]["annotations"]["github.com/software-mansion/cairo-coverage"]
+    for row in places["statements_code_locations"].values():
+        row[:] = [[row[0][0], {"start": {"line": 7, "col": 0}, "end": {"line": 7, "col": 1}}, *row[0][2:]]]
+    path = t.path("one-line.contract_class.json")
+    path.write_text(json.dumps(data))
+    [row] = t.json(path, "--entry", "fixed_nested", "--no-check", "--allow-unknown")["entries"]
+    names, prices = {each["name"] for each in row["counted"]}, [each["gas_each"] for each in row["counted"]]
+    require(len(names) == 1 and len(set(prices)) == len(prices) > 1, f"rows of one name: {row['counted']}")
+    print("test_bound: two loops at one line have a row for each price")
+
+
+def check_names(t: Tests, root: Path) -> None:
+    """A loop has a name that an edit of its body does not change, and one without a name has a place."""
+    whole = json.loads((root / LIMITS).read_text())
+    debug = whole["sierra_program_debug_info"]
+    path = t.path("names.contract_class.json")
+
+    def loops(rows: list, entry: str = "open_count") -> list[dict]:
+        path.write_text(json.dumps(dict(whole, sierra_program_debug_info=dict(debug, user_func_names=rows))))
+        found = t.json(path, "--entry", entry, "--no-check", code=UNKNOWN)
+        # The first one says that the class has no known source.
+        source, *warnings = found["warnings"]
+        require(source.startswith("nothing shows that"), f"{found['warnings']}")
+        return found["entries"][0]["parameters"] + warnings
+
+    names = debug["user_func_names"]
+    (at,) = (i for i, row in enumerate(names) if row[1].endswith("::open_count::{loop#0}"))
+    base = names[at][1].split("::{")[0]
+    # The form of older compilers has the place in the text.
+    for spot in ("150-989", "150-973"):
+        (loop,) = loops([[row[0], f"{base}[{spot}]"] if i == at else row for i, row in enumerate(names)])
+        require(loop["steady_names"] == [f"loop@{base}.loop1"] and not loop["called_from"], f"{spot}: {loop}")
+    # Without any names there is a hint, and a loop of the core library has its file and its callers.
+    for entry in ("open_count", "open_words"):
+        *found, warning = loops([], entry)
+        require("sierra-replace-ids = true" in warning, f"no hint: {warning}")
+        require(found and not any("function-" in one["name"] or one["steady_names"] for one in found), f"{entry}: {found}")
+        inner = [one for one in found if one["name"].startswith("loop@core:src/")]
+        require(bool(inner) == (entry == "open_words"), f"{entry}: {found}")
+        require(all(".cairo:" in line for one in inner for line in one["called_from"] or ["none"]), f"callers: {inner}")
+    print("test_bound: names of loops stay, and loops without a name have a place")
 
 
 def check_prices(t: Tests) -> None:
@@ -421,9 +487,11 @@ def check_prices(t: Tests) -> None:
     require(any(f"--prices {FOUNDRY}" in text for text in warnings), f"no hint about the prices: {warnings}")
     for prices in (FOUNDRY, "0.14.5"):
         found = t.json(path, "--allow-unknown", "--no-check", "--prices", prices)
-        require(found["prices"]["starknet"] == prices and not found["warnings"], f"{found['warnings']}")
+        require(found["prices"]["starknet"] == prices
+                and not any("--prices" in text for text in found["warnings"]), f"{found['warnings']}")
     (root / "snfoundry_trace/gas-report.txt").write_text("damaged")
-    require(not t.json(path, "--allow-unknown", "--no-check")["warnings"], "a damaged run")
+    warnings = t.json(path, "--allow-unknown", "--no-check")["warnings"]
+    require(not any("--prices" in text for text in warnings), "a damaged run")
     print("test_bound: other prices than those of the saved test run are named")
 
 
@@ -511,6 +579,8 @@ GROUPS = {
     "random-counts": lambda t, root, saved, calls, pool: check_random(t, root / COUNTS, calls),
     "command": lambda t, root, saved, calls, pool: check_command(t, root),
     "compare": lambda t, root, saved, calls, pool: check_compare(t, root),
+    "one-line": lambda t, root, saved, calls, pool: check_one_line(t, root),
+    "names": lambda t, root, saved, calls, pool: check_names(t, root),
     "prices": lambda t, root, saved, calls, pool: check_prices(t),
     "damage": lambda t, root, saved, calls, pool: check_damage(t, root),
     "forged": lambda t, root, saved, calls, pool: check_forged(t, root, pool),

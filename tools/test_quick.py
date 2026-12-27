@@ -134,6 +134,18 @@ class Quick(unittest.TestCase):
                     self.assertLessEqual(set(chosen.split(",")), groups[script])
         self.assertLessEqual(set(quick.SECONDS), set(KNOWN))
 
+    def test_the_makefile_gives_each_variable(self):
+        rule = MAKEFILE.split("\nquick: ")[1].split("\n\n")[0]
+        given = dict.fromkeys(re.findall(r"--set '(\w+)=", rule), "x")
+        for _, scripts in quick.RULES:
+            for name in scripts.split():
+                quick.expand(KNOWN[name.partition(":")[0]], given)
+        for name in quick.SECONDS:
+            quick.expand(KNOWN[name], given)
+
+    def test_files_with_unit_tests_only(self):
+        self.assertEqual(quick.plan(["rs/hc-conform/src/main.rs", "rs/hc-cli/src/gas/mod.rs"], KNOWN, VALUES)[3], ["rs/hc-conform/src/main.rs"])
+
     def test_no_group_is_forgotten(self):
         # A merge can bring a new test without its name in GROUPS. Then nothing would call it.
         for path in (REPO / "tools").glob("*.py"):
@@ -159,7 +171,7 @@ class Quick(unittest.TestCase):
         self.assertLessEqual({"conform", "test-assurance", "test-lean", "lint-structure"}, set(quick.left_out(MAKEFILE, set())))
 
     def test_builds_come_before_their_tests(self):
-        steps, unknown, _ = quick.plan(["rs/hc-cli/src/same/mod.rs", "checker/HairyCairoChecker/Same/Build.lean", "nothing.xyz"], KNOWN, VALUES)
+        steps, unknown, _, _ = quick.plan(["rs/hc-cli/src/same/mod.rs", "checker/HairyCairoChecker/Same/Build.lean", "nothing.xyz"], KNOWN, VALUES)
         order = [step.name for step in steps]
         self.assertEqual(unknown, ["nothing.xyz"])
         for step in steps:
@@ -169,13 +181,21 @@ class Quick(unittest.TestCase):
                      "cargo test hc-cli", "check_same.py", "check_same_command.py"):
             self.assertIn(name, order)
 
+    def test_the_corpus_is_made_again_if_its_tools_change(self):
+        for file, again in (("tools/check_improvement.py", False), ("rs/hc-oracle/src/lib.rs", True), ("conformance/corpus/fib/program.cairo", True)):
+            steps = quick.plan([file, "tools/check_improvement.py"], KNOWN, VALUES)[0]
+            (corpus,) = [step for step in steps if step.name == "make corpus"]
+            self.assertEqual(corpus.command == ["make", "corpus"], again, file)
+
     def test_groups_add_up(self):
-        self.assertIn("test_certify.py --only class,source", names(["rs/hc-cli/src/certify/adapters.rs"]))
+        self.assertIn("test_certify.py --only class,source", names(["rs/hc-cli/src/certify/adapters.rs", "rs/hc-cli/src/certify/calls.rs"]))
         self.assertIn("test_bound.py --only command,forged", names(["checker/HairyCairoChecker/Gas/Any.lean"]))
         self.assertIn("check_diff_command.py", names(["rs/hc-cli/src/diff/pairs.rs"]))
         # One file needs the whole script, so all of it runs.
         self.assertIn("test_bound.py", names(["checker/HairyCairoChecker/Gas/Any.lean", "rs/hc-cli/src/gas/bound/mod.rs"]))
         self.assertIn("test_docs.py --run --only docs/certify.md", names(["docs/certify.md"]))
+        self.assertIn("make test-rs", names(["rs/Cargo.lock"]))
+        self.assertNotIn("make test-rs", names(["rs/hc-core/Cargo.toml"]))
 
     def test_a_failed_build_stops_its_tests(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -184,7 +204,7 @@ class Quick(unittest.TestCase):
             steps = [quick.Step("make rs", ["false"]), quick.Step("uses rs", ["touch", str(marks[1])], {"rs"}),
                      quick.Step("other", ["touch", str(marks[0])])]
             old = quick.plan, quick.changed, quick.LOGS, quick.REPO, sys.argv
-            quick.plan, quick.changed = lambda *_: (steps, [], []), lambda _: ("main", ["a"])
+            quick.plan, quick.changed = lambda *_: (steps, [], [], []), lambda _: ("main", ["a"])
             quick.LOGS, sys.argv = quick.REPO / "build/quick-test", ["quick.py"]
             try:
                 with contextlib.redirect_stdout(io.StringIO()) as out:

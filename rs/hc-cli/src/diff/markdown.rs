@@ -4,12 +4,14 @@ use std::fmt::Write;
 
 use serde_json::Value;
 
+use crate::identity;
 use crate::summary::{plain, table};
 
 use super::report::{
     PLACES, STORED, change, count, effects, groups, list, part, plural, ranked, size, tally,
     text_of, title,
 };
+use super::room;
 
 fn class(out: &mut String, class: &Value) {
     let _ = writeln!(out, "#### {}\n\n{}.\n", plain(text_of(&class["name"])), tally(class));
@@ -38,7 +40,15 @@ fn class(out: &mut String, class: &Value) {
         *out += &table(&["Entry points", "Sierra", "What"], &rows);
         out.push('\n');
     }
-    let abi = &class["abi"];
+    abi(out, &class["abi"]);
+    let _ = writeln!(out, "{}.\n", plain(&size(&class["size"])));
+    if let Some(warning) = room::warning(&class["size"]) {
+        let _ = writeln!(out, "**Warning:** {warning}.\n");
+    }
+}
+
+/// What changed in an ABI.
+pub(crate) fn abi(out: &mut String, abi: &Value) {
     match text_of(&abi["result"]) {
         "changed" => {
             let _ = writeln!(out, "ABI, for users of the old one: {}.\n", effects(abi));
@@ -72,7 +82,6 @@ fn class(out: &mut String, class: &Value) {
         *out += &table(&["ABI", "For old users", "What"], &rows);
         out.push('\n');
     }
-    let _ = writeln!(out, "{}.\n", plain(&size(&class["size"])));
 }
 
 pub(super) fn markdown(report: &Value) -> String {
@@ -94,5 +103,10 @@ pub(super) fn markdown(report: &Value) -> String {
     if count(&report["classes"]) == 0 {
         out.push_str("No class was compared.\n\n");
     }
-    out + text_of(&report["claim"]) + "\n"
+    if let Some(judged) = room::text(report) {
+        for line in judged.lines() {
+            let _ = writeln!(out, "**{}**\n", plain(line));
+        }
+    }
+    out + text_of(&report["claim"]) + "\n\n" + &identity::files(&report["classes"])
 }

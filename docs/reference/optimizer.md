@@ -3,6 +3,9 @@
 [Optimize for gas](../guide/optimize.md) explains the optimizer for users. This page lists the rewrites,
 the policies and the limits of each one.
 
+**Use them only on projects whose build you would run.** For a Scarb project `hc optimize` and `hc verify` start Scarb, and that [can start programs](conventions.md#projects-from-somebody-else) that the project
+names.
+
 [One optimizer](../spec/27-optimizer.md) serves off-chain programs and contracts. `hc optimize`
 takes proposals from a library of rules, searches them within fixed counts and keeps only what
 the checker accepts. The original program always stays a candidate.

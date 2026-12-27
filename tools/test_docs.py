@@ -44,14 +44,22 @@ from _common import REPO, UPSTREAM_VERSION  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
 
 RECORD = REPO / "conformance/certify-coverage.json"
+ORIGINAL = REPO / "bench/contracts/original.json"
 README_LINES = 120
 GUIDE = ["README.md", "docs/certify.md", *sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/guide").glob("*.md"))]
 REFERENCE = sorted(str(p.relative_to(REPO)) for p in (REPO / "docs/reference").glob("*.md"))
-EXAMPLE = "docs/guide/examples/certify.yml"
+EXAMPLES = "docs/guide/examples"
+# The CI examples: the step that uses hc, what its other steps make, its report, and the result that it must have.
+WORKFLOWS = {
+    f"{EXAMPLES}/certify.yml": ("Certify", {"project": "library"}, "certify.json", "certified"),
+    f"{EXAMPLES}/review.yml": ("Review", {"old": "vault", "new": "vault"}, "review.json", "clear"),
+}
 USER_PAGES = GUIDE + ["docs/README.md", "docs/how-it-works.md", "docs/assumptions.md", "docs/honest-runs.md",
                       "CHANGELOG.md", "CONTRIBUTING.md"]
 NOT_RUN = {
     "tools/test_install.py tests this command",
+    "tools/check_dist.py tests this command",
+    "it needs a published release",
     "it names a file of yours",
     "it changes your toolchains",
 }
@@ -59,7 +67,7 @@ MISSING = "This build does not have this option."
 COMMENT = re.compile(r"<!-- (not run|needs): (.*?) -->")
 # Codes of checks that `hc certify` does not run: optimizers, experiments and other commands.
 OTHER_COMMANDS = re.compile(
-    r"OBL-(AREA|AUTO-(BYTE|VERSION)|CONTROLS|ENTRY-RUN|FRONTEND|FUNDED|GAS-(COMPOSE|LIMIT)|IMPROVE|MANHATTAN|MOVE"
+    r"OBL-(AREA|AUTO-(BYTE|VERSION)|CONTROLS|ENTRY-RUN|FRONTEND|FUNDED|GAS-(COMPOSE|LIMIT)|MANHATTAN|MOVE"
     r"|O[12]|OPT|OUTCOME|QUALIFY|REPR|SAME|SIGNED-MIX|SIM|SRC-(BIND|COMPAT|INVOCATION|POLICY|RESOURCES)|TYPED-RUN)\b")
 NUMBER = re.compile(r"\b\d[\d,]* (?:of (?:the )?\d|(?:corpus |test |example )?(?:programs|contracts|classes|entry points)\b)"
                     r"|\b\d+(?:\.\d+)? ?%")
@@ -119,15 +127,15 @@ def links() -> int:
 
 # --- coverage -------------------------------------------------------------------------------------
 
-# Each program counts in the first column that fits. The first column covers every accepted run that
-# returns. A proof that holds only for an honest placement of memory never counts there. A proof by
+# Each program counts in the first column that fits. The first two columns cover every accepted run that
+# returns. A proof that does not say that a run exists never counts in the first one. A proof by
 # reading the source comes before one that holds only for a file with this exact text, so the last
 # column has the programs without any other proof.
-SOURCE = {"read": {"exact", "exact, one run"},
-          "honest": {"exact, honest placement", "exact-words, honest placement"},
+SOURCE = {"read": {"exact", "exact, one run", "exact-words"},
+          "open": {"exact, no run shown", "exact-words, no run shown"},
           "gas": {"sound-only-words", "sound-only"},
           "stored": {"exact, stored file"}}
-CLAIMS = {"read": "source-to-casm-exact", "honest": "source-to-casm-honest", "gas": "source-to-casm",
+CLAIMS = {"read": "source-to-casm-exact", "open": "source-to-casm", "gas": "source-to-casm",
           "stored": "source-to-casm-exact"}
 
 
@@ -136,34 +144,65 @@ def kind(row: dict) -> str:
     if not strengths or not set(strengths) <= set().union(*SOURCE.values()):
         raise ValueError(f"the record does not say how the checker read a source, or no column fits: {strengths}")
     name = next(name for name, words in SOURCE.items() if words & set(strengths))
-    if CLAIMS[name] not in row["claims"] or (name == "honest") == ("source-to-casm" in row["claims"]):
+    exact = bool({"read", "stored"} & {k for k, words in SOURCE.items() if words & set(strengths)})
+    if CLAIMS[name] not in row["claims"] or exact != ("source-to-casm-exact" in row["claims"]):
         raise ValueError(f"the claims {row['claims']} do not fit the strengths {strengths}")
     return name
 
 
 def table() -> str:
     record = json.loads(RECORD.read_text())
-    rows = [("Test programs, with a gas counter", record["with-gas"]),
-            ("The same programs, without a gas counter", record["without-gas"]),
+    rows = [("Test programs, compiled with gas (the default)", record["with-gas"]),
+            ("The same programs, compiled without gas", record["without-gas"]),
             ("Starknet example contracts", record["classes"])]
     out = ["| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | "
            "Source to CASM: same results in every accepted run that returns | "
-           "Source to CASM: same results, **only for an honest placement of memory** | "
-           "Source to CASM: open after `Out of gas` | Source to CASM: only for this exact file |",
+           "Source to CASM: the same, but the proof does not show that a run exists | "
+           "Source to CASM: the same if the run starts with enough gas | Source to CASM: only for this exact file |",
            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for title, group in rows:
         has = Counter(claim for row in group.values() for claim in row["claims"])
         proofs = Counter(kind(row) for row in group.values() if any(c.startswith("source-to-casm") for c in row["claims"]))
-        source = " | ".join("-" * len(SOURCE)) if group is record["classes"] else " | ".join(str(proofs[k]) for k in SOURCE)
+        # A class has no source, and nothing compares the official front end with the source.
+        own = group in (record["with-gas"], record["without-gas"])
+        source = " | ".join(str(proofs[k]) for k in SOURCE) if own else " | ".join("-" * len(SOURCE))
         out.append(f"| {title} | {len(group)} | {has['sierra-to-casm']} | {has['typed-family']} | {source} |")
     refused = [text for _, group in rows for row in group.values() if (text := row.get("compiler"))]
     if not all("is unavailable with gas disabled" in text for text in refused):
         raise ValueError("the text under the coverage table does not explain every refused program")
     note = f"All inputs are for Cairo {record['cairo']}."
     if refused:
-        note += f" The compiler refuses {len(refused)} of them without a gas counter, because the program needs one."
-    out += ["", note]
+        note += f" The compiler refuses {len(refused)} of them without gas, because the program asks for its gas."
+    calls = [row["entry_points"].values() for row in record["classes"].values()]
+    covered = [sum(answer == "accepted" for answer in answers) for answers in calls]
+    whole = sum("contract-class" in row["claims"] for row in record["classes"].values())
+    note += (f" In the example contracts, calls that end are covered for {sum(covered)} of {sum(map(len, calls))} entry points, under the"
+             " [assumptions about Starknet](docs/assumptions.md#calls-of-a-contract) and only with `--require finished-calls-listed`:"
+             f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}."
+             f" The claim `contract-class`, which needs a prover of its own, holds for {whole} of these contracts.")
+    big, small = (list(record[group].values()) for group in ("official-front-end", "official-small"))
+    good = [sum("sierra-to-casm" in row["claims"] for row in rows) for rows in (big, small)]
+    note += (" With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the"
+             f" source: {good[0]} of {len(big)} test programs with gas are certified, and {good[1]} of {len(small)} small"
+             f" programs, of which our own front end compiles {sum(row['native'] is None for row in small)}.")
+    out += ["", f"{note} {compared()}"]
     return "\n".join(out)
+
+
+def compared() -> str:
+    """Optimized contracts against their originals, from the record of bench/contracts/original.py."""
+    rows = json.loads(ORIGINAL.read_text())["classes"].values()
+    entries = [entry for row in rows if row["accepted"] for entry in row["entries"].values()]
+    examples = sum(row["example"] for row in rows)
+    same = sum(row["accepted"] and not row["changed"] for row in rows)
+    changed = sum(entry["changed"] for entry in entries)
+    return (f"`hc certify NEW --original OLD` compares an optimized contract with the original. {sum(r['accepted'] for r in rows)}"
+            f" of {len(rows)} classes have the claim `optimized-to-original`: {len(rows) - examples} public ones and"
+            f" {examples} examples, with {len(entries)} entry points. In {same} of these classes the optimizer changed"
+            f" nothing, so the claim compares equal programs there. {changed} of the entry points can reach code that it"
+            f" changed. All of the entry points need"
+            f" [assumptions about Starknet and the caller](docs/assumptions.md#original)."
+            f" {sum(not entry['types'] for entry in entries)} need no assumption about types inside the contract.")
 
 
 def coverage(write: bool) -> None:
@@ -177,8 +216,8 @@ def coverage(write: bool) -> None:
             parts[2] = table()
             (REPO / "README.md").write_text("".join(parts), encoding="utf-8")
         else:
-            fail("README.md", "the coverage table is not the one that conformance/certify-coverage.json gives. "
-                 "Run tools/test_docs.py --write")
+            fail("README.md", "the coverage table is not the one that conformance/certify-coverage.json and "
+                 "bench/contracts/original.json give. Run tools/test_docs.py --write")
     if len(text.splitlines()) > README_LINES:
         fail("README.md", f"{len(text.splitlines())} lines, the limit is {README_LINES}")
     for page in USER_PAGES:
@@ -223,7 +262,12 @@ def words() -> None:
 
     scopes = set(re.findall(r'^        "([a-z0-9_]+)" => ', claims, re.M))
     fixed = set(re.findall(r'Assumption::fixed\(\s*"(\w+)"', claims)) | set(re.findall(r'const \w+: &str = "(\w+)";', claims))
-    if not {"run", "checker", "costs", "class", "honest_placement", "gas_headroom"} <= fixed:
+    # The premises of the claims about calls. Some of them have the name of the policy.
+    premises = set(re.findall(r'^\s+\(?\s*"([a-z0-9_.]+)",', re.search(r"const PREMISES.*?\n\];", claims, re.S)[0], re.M))
+    if not {"class_start", "class_replies", "starknet_os.program_tail", "air.range_check"} <= premises:
+        fail("tools/test_docs.py", "cannot read the premises of a call from claims.rs")
+    fixed |= premises
+    if not {"run", "checker", "costs", "class", "gas_headroom"} <= fixed:
         fail("tools/test_docs.py", "cannot read the fixed assumptions from claims.rs")
     scopes |= fixed
     policy = json.loads(read("tools/trust-policy.json"))
@@ -238,9 +282,11 @@ def words() -> None:
     if len(reasons) < 10:
         fail("tools/test_docs.py", "cannot read the known refusals from claims.rs")
     record = json.loads(RECORD.read_text())
-    for group in ("with-gas", "without-gas", "classes"):
-        for row in record[group].values():
-            for text in [*row["refused"].values(), *([row["compiler"]] if "compiler" in row else [])]:
+    for group in (value for value in record.values() if isinstance(value, dict)):
+        for row in group.values():
+            calls = [answer for answer in row.get("entry_points", {}).values() if answer != "accepted"]
+            compiler = [row[key] for key in ("compiler", "native") if row.get(key)]
+            for text in [*row["refused"].values(), *calls, *compiler]:
                 reasons.update(text.removeprefix("OBL-SEMANTIC: ").split(" / "))
     listed = subprocess.run(["git", "ls-files", "checker", "rs/hc-cli/src", "hs"], cwd=REPO, capture_output=True,
                             text=True, check=True).stdout.splitlines()
@@ -306,16 +352,28 @@ def checkout(root: Path, tools: list[Path]) -> None:
             shutil.copy2(tool, root / "build/bin" / tool.name)
 
 
-def session(root: Path, steps: list[Block]) -> list[tuple[int, str]]:
+def session(root: Path, steps: list[Block], env: dict[str, str] | None = None, cwd: Path | None = None,
+            prefix: tuple[str, ...] = ()) -> list[tuple[int, str]]:
     """Run blocks in one shell. Each one starts with the variables and directory of the one before."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+    env = env or {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
     script = root / "session.sh"
     done = [root / f"out.{n}" for n in range(len(steps))]
     script.write_text("".join(f"{{ {step.body}}} > {file} 2>&1 < /dev/null\necho $? > {file}.code\n"
                               for step, file in zip(steps, done)))
-    subprocess.run(["bash", script], cwd=root, env=env, check=False, stdout=subprocess.DEVNULL)
+    subprocess.run([*prefix, "bash", script], cwd=cwd or root, env=env, check=False, stdout=subprocess.DEVNULL)
     return [(int(code.read_text()) if (code := Path(f"{f}.code")).exists() else -1,
              f.read_text(errors="replace") if f.exists() else "the session ended before this block") for f in done]
+
+
+def wrong(block: Block, code: int, printed: str, quiet: bool = True) -> str | None:
+    """What is wrong with the result of a block. With quiet, a block without a `text` block prints nothing."""
+    if code:
+        return f"exit code {code}:\n{printed[-1500:]}"
+    if block.expected is None:
+        return f"no `text` block shows this output:\n{printed[-1500:]}" if printed and quiet else None
+    if not matches(block.expected, printed):
+        return f"the page shows another output than this one:\n{printed[-6000:]}"
+    return None
 
 
 def has(root: Path, option: str) -> bool:
@@ -352,49 +410,62 @@ def run_page(page: str, tools: list[Path], write: bool) -> int:
         text = read(page)
         for block, (code, printed) in reversed(list(zip(steps, session(root, steps)))):
             printed = printed.replace(str(root), "/path/to/hairy-cairo")
-            if code:
-                fail(block.where, f"exit code {code}:\n{printed[-1500:]}")
-            elif block.expected is None:
-                if printed and page not in REFERENCE:
-                    fail(block.where, f"no `text` block shows this output:\n{printed[-1500:]}")
-            elif not matches(block.expected, printed):
-                if write and "...\n" not in block.expected:
-                    text = text[:block.span[0]] + printed + text[block.span[1]:]
-                else:
-                    fail(block.where, f"the page shows another output than this one:\n{printed[-6000:]}")
+            problem = wrong(block, code, printed, quiet=page not in REFERENCE)
+            if write and not code and problem and block.expected is not None and "...\n" not in block.expected:
+                text = text[:block.span[0]] + printed + text[block.span[1]:]
+            elif problem:
+                fail(block.where, problem)
         if write:
             (REPO / page).write_text(text, encoding="utf-8")
         return len(steps)
 
 
-def run_workflow(tools: list[Path]) -> int:
-    """The step of the CI example that uses hc, with the directories that its other steps make."""
-    text = read(EXAMPLE)
-    step = re.search(r"- name: Certify\n.*?run: \|\n((?: {10}[^\n]*\n)+)", text, re.S)
+def run_workflow(page: str, tools: list[Path]) -> int:
+    """The step of a CI example that uses hc, with the directories that its other steps make."""
+    name, projects, report, result = WORKFLOWS[page]
+    step = re.search(rf"- name: {name}\n.*?run: \|\n((?: {{10}}[^\n]*\n)+)", read(page), re.S)
     with tempfile.TemporaryDirectory(prefix="hc-docs-") as work:
         root = Path(work).resolve()
         checkout(root / "hairy-cairo", tools)
-        shutil.copytree(REPO / "docs/guide/examples/library", root / "project")
+        for directory, example in projects.items():
+            shutil.copytree(REPO / EXAMPLES / example, root / directory)
+            # The file that the page tells the reader to add.
+            (root / directory / "reviewed.txt").touch()
         script = "set -e\n" + re.sub(r"^ {10}", "", step[1], flags=re.M)
-        env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")}
+        env = {k: v for k, v in os.environ.items() if not k.startswith("HC_")} | {"GITHUB_STEP_SUMMARY": str(root / "summary.md")}
         done = subprocess.run(["bash", "-c", script], cwd=root, env=env, capture_output=True, text=True)
-        reports = list(root.glob("*.json"))
-        if done.returncode or not reports or json.loads(reports[0].read_text())["result"] != "certified":
-            fail(EXAMPLE, f"exit code {done.returncode}:\n{done.stdout}{done.stderr}")
+        if done.returncode or not (root / report).exists() or json.loads((root / report).read_text())["result"] != result:
+            fail(page, f"exit code {done.returncode}:\n{done.stdout}{done.stderr}")
     return 1
+
+
+def commands() -> None:
+    """Every command of the help has one row on the page about their state."""
+    page, source = "docs/reference/command-status.md", read("rs/hc-cli/src/help.rs")
+    groups = re.search(r"const GROUPS.*?\n\];", source, re.S)[0]
+    known = re.findall(r'"([a-z-]+)"', groups)
+    if not {"certify", "same", "version"} <= set(known):
+        fail("tools/test_docs.py", "cannot read the commands from help.rs")
+    rows = [line.split("|")[1:3] for line in read(page).splitlines() if re.match(r"\| \[?`hc ", line)]
+    listed = [name for first, _ in rows for name in re.findall(r"`hc ([a-z-]+)`", first)]
+    for name in sorted(set(known) ^ set(listed)):
+        fail(page, f"hc {name} is " + ("missing" if name in known else "no command"))
+    for first, state in rows:
+        if not re.search(r"`(usable|partial|internal)`", state):
+            fail(page, f"{first.strip()} has no state")
 
 
 def versions() -> None:
     """The CI example installs the toolchains that the installation page names."""
-    example = read(EXAMPLE)
-    for version in re.findall(r"(?:toolchain install|install ghc|install cabal) (?:[\w/-]+:)?v?(\d[\d.]+)", example):
-        if version not in read("docs/guide/install.md"):
-            fail(EXAMPLE, f"docs/guide/install.md does not name the version {version}")
+    for page in WORKFLOWS:
+        for version in re.findall(r"(?:toolchain install|install ghc|install cabal) (?:[\w/-]+:)?v?(\d[\d.]+)", read(page)):
+            if version not in read("docs/guide/install.md"):
+                fail(page, f"docs/guide/install.md does not name the version {version}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    selection = Selection(parser, [*GUIDE, *REFERENCE, EXAMPLE])
+    selection = Selection(parser, [*GUIDE, *REFERENCE, *WORKFLOWS])
     parser.add_argument("--write", action="store_true", help="replace the coverage table and the printed output")
     parser.add_argument("--run", nargs="+", type=lambda text: Path(text).resolve(), metavar="TOOL")
     args = parser.parse_args()
@@ -405,7 +476,7 @@ def main() -> int:
         fail(RECORD.relative_to(REPO), "the record is for another version of Cairo")
     if args.run:
         def run(page: str) -> int:
-            return run_workflow(args.run) if page == EXAMPLE else run_page(page, args.run, args.write)
+            return run_workflow(page, args.run) if page in WORKFLOWS else run_page(page, args.run, args.write)
 
         # Each page has a directory of its own. The errors are printed in the order of the pages.
         count = sum(Pool().map(run, selection.chosen))
@@ -414,6 +485,7 @@ def main() -> int:
     else:
         coverage(args.write)
         words()
+        commands()
         versions()
         for page in GUIDE + REFERENCE:
             for block in blocks(page):

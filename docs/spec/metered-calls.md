@@ -13,8 +13,8 @@ one-cell panic span. Decoding the word of that panic requires memory evidence.
 
 ## What the required claim returned
 
-The [default CLI report](../../conformance/contract-checks.json) records the checks,
-assumptions and six proof-input digests for each metered class. Its inventory
+The [default CLI report](../../conformance/contract-checks.json) records the actual checks,
+assumptions, digests of the six proof inputs and a digest of `class-entries.json`. Its inventory
 digest identifies the exact 116 entry points. Each request included the original
 compiled class. All 17 passed the bytecode, structured hint, segmentation,
 version and entry checks and retained conditional lowering.
@@ -29,6 +29,12 @@ Without a class prover, the CLI grants zero whole-call proofs across the 116 ent
 13 classes has a System pointer outside the inventory's scalar list. Two first encounter
 Pedersen, one EcOp and one RangeCheck96. These observations locate the first
 non-scalar implicit. They do not determine the compiler verdict.
+
+There is another and weaker claim, [`finished-calls`](../certify.md#calls-of-a-contract). It covers only calls that end, says
+nothing about whether a call ends, takes the replies of Starknet as given, and covers no message from L1. `hc certify` checks
+it only on request, so this report does not have it. On request, `hc-check` accepts it for all entry points of 11 of these
+classes, and for 99 of the 116 entry points ([the record](../../conformance/certify-coverage.json)). These are no whole-call
+proofs. None of this counts for the table above or for `make require-contract-proofs`.
 
 ## Reproduce
 
@@ -50,10 +56,11 @@ whole-class acceptance on every class. **It should fail today.** Even a green re
 leave the separate source, deployment and application obligations.
 
 The middle command consumes the interface from [Cairo VM Lean #235](https://github.com/starknet-innovation/cairo-vm-lean/pull/235),
- failed storage requests from [#238](https://github.com/starknet-innovation/cairo-vm-lean/pull/238) and
+failed storage requests from [#238](https://github.com/starknet-innovation/cairo-vm-lean/pull/238) and
 failed events and the explicit deployment policy from [#243](https://github.com/starknet-innovation/cairo-vm-lean/pull/243).
 Use [the tested VM revision](https://github.com/starknet-innovation/cairo-vm-lean/commit/b593422b1ea40b77bf76edc5851f33b8a2499483)
-or a checkout with the same source closure.
+or a checkout with the same source closure. The [earlier tested VM revision](https://github.com/starknet-innovation/cairo-vm-lean/commit/476aef720e958770ad52decc80134d40c7382894)
+had a different source pin.
 It needs the pinned Scarb archive and executable from `make setup` and the external VM checkout with the pinned packages, upstream
 formal proofs and Lean toolchain prepared as for `make test-cairo-vm-lean`. It rebuilds
 the selected dependency closure and the shared ABI and journal modules into a temporary

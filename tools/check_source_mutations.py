@@ -56,6 +56,7 @@ TRIM = BASE / "Refine/AutomaticTrim.lean"
 AUTOMATIC = BASE / "Refine/Automatic.lean"
 INTERVAL = BASE / "Refine/AutomaticInterval.lean"
 INVERSE_RULES = BASE / "Refine/AutomaticInverse.lean"
+INVERSE_MATH = BASE / "Math/Inverse.lean"
 BOOK = BASE / "Refine/AutomaticBook.lean"
 BOOK_CALLS = BASE / "Refine/AutomaticBookCalls.lean"
 BOOK_MOVES = BASE / "Refine/AutomaticBookMoves.lean"
@@ -776,8 +777,10 @@ MUTANTS = [
     (SIERRA_CASM, "PanicWords.last", "words.length < PRIME ∧ ∃ front", "True ∧ ∃ front"),
     (SIERRA_CASM, "PanicWords.last", "heap ((a.val + k) % PRIME) = some x", "heap ((a.val + k + 1) % PRIME) = some x"),
     (SIERRA_CASM, "Validated.exactWords", "(full → PanicWords heap vs.flatten words)", "(False → PanicWords heap vs.flatten words)"),
+    (SIERRA_CASM, "Validated.everyRunWords", "(full → PanicWords heap vs.flatten words)", "(False → PanicWords heap vs.flatten words)"),
+    (SIERRA_CASM, "Link.eq", "base : ∀ j, (place j).rc = j.2.1", "base : ∀ j, (place j).rc = (place j).rc"),
     (SIERRA_CASM, "withWords_blur", "| .panicked g => ⟨.panicked ws, g⟩", "| .panicked g => ⟨.panicked [], g⟩"),
-    (SIERRA_METERED, "panic_told", "w = Cairo.gasMessage ∧ ∃ k", "True ∧ ∃ k"),
+    (SIERRA_METERED, "panic_told", "w = Cairo.gasMessage ∧\n          ∃ k", "True ∧\n          ∃ k"),
     (ARRAY_FLOW, "Op.effect", "| .append, e => (e.ins.getD 1 []).length", "| .append, _ => 0"),
     (ARRAY_FLOW, "payload_valid", "if s = sel then if p = pad then a else .plain else b.payload", "if s = sel then a else b.payload"),
     (ARRAY_FLOW, "Op.step", "[(2, .array n (c.meet d))]", "[(2, .array n c)]"),
@@ -1862,7 +1865,8 @@ PROOFS = {
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
           "demo_runs", "refuse_width",
           "append_placed", "annot_placed", "panicWord_told", "MakePayload.speaks", "payload_one", "spoken_told",
-          "wrapped_core", "placed_runs", "PanicWords.last", "Validated.exactWords", "withWords_blur", "panic_told",
+          "wrapped_core", "placed_runs", "PanicWords.last", "Validated.exactWords", "Validated.everyRunWords", "Link.eq", "withWords_blur",
+          "panic_told",
           "Pairing.unique"}
 
 
@@ -1901,6 +1905,7 @@ def main():
             raise ValueError(f"unreviewed dependency in {path}")
     sources = {p: (ROOT / p).read_text() + extra for p, extra in APPEND.items()}
     sources[AREA] = include_bridge((ROOT / AREA_MATH).read_text(), sources[AREA], "Math.Area")
+    sources[INVERSE_RULES] = include_bridge((ROOT / INVERSE_MATH).read_text(), sources[INVERSE_RULES], "Math.Inverse")
     sources[POINT] = include_bridge((ROOT / DISTANCE).read_text(), sources[POINT], "Math.Manhattan")
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
@@ -1920,18 +1925,29 @@ def main():
     sources[INT_PATHS] = include_bridge((ROOT / INT_CORE).read_text(), sources[INT_PATHS], "Source.Core.Int")
     sources[FRAME_SOUND] = include_bridge((ROOT / FRAME_SPEC).read_text(), sources[FRAME_SOUND], "Refine.OwnershipFrame")
     sources[CALLS_SOUND] = include_check((ROOT / CALLS_CHECK).read_text(), sources[CALLS_SOUND], "OwnershipCalls")
+    # Look at every anchor first, so that one stale row does not hide another.
+    stale = [f"{path} {obligation} {before!r}: found {sources[path].count(before)} times"
+             for path, obligation, before, _ in MUTANTS if sources[path].count(before) != 1]
+    if stale:
+        raise ValueError("expected exactly one place for each mutation\n" + "\n".join(stale))
     for path, text in sources.items():
         baseline = compile_lean(path, text)
         if baseline.returncode:
             raise ValueError(f"{path} failed before mutation\n{baseline.stdout[:1000]}")
     def check_trial(row):
         path, obligation, before, after = row
-        trial(path, sources[path], obligation, before, after)
+        try:
+            trial(path, sources[path], obligation, before, after)
+        except (ValueError, subprocess.TimeoutExpired) as error:
+            return f"{path} {obligation} {before!r}: {error}"
+        return None
 
     # Each independent edit runs against the unmodified, checked source.
-    # Consume every result, including exceptions raised in a worker.
+    # Report every failure, and not only the first one.
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        list(pool.map(check_trial, MUTANTS))
+        failures = [failure for failure in pool.map(check_trial, MUTANTS) if failure]
+    if failures:
+        raise ValueError(f"{len(failures)} mutations\n" + "\n".join(failures))
     print(f"Source, machine, ABI and resource guards rejected {len(MUTANTS)} mutations")
 
 

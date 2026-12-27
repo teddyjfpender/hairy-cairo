@@ -3,13 +3,24 @@
 A test shows what one call costs. `hc bound` gives an upper limit for all inputs, and the path
 that reaches it. It reads only the compiled contract class. It needs no test and sends nothing.
 
+**Use it only on projects whose build you would run.** If a class file is older than its source, it builds the project again, and that [can start programs](reference/conventions.md#projects-from-somebody-else) that the project
+names.
+
 ```sh
 hc bound target/dev/shop_Shop.contract_class.json --entry checkout
 hc bound target/dev/shop_Shop.contract_class.json --entry checkout --max 2000000
 ```
 
 Without `--entry` the report has every entry point. To see source lines and not only function
-names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-a-package).
+names, use the setting for `Scarb.toml` from [Prepare a package](gas.md#prepare-a-package). A class of the `release`
+profile has no names of functions. This setting adds them. Both change only debug data, and the class hash stays the same:
+
+<!-- not run: a part of Scarb.toml -->
+```toml
+[profile.release.cairo]
+unstable-add-statements-code-locations-debug-info = true
+sierra-replace-ids = true
+```
 
 ## Prices
 
@@ -62,7 +73,10 @@ open_count  (external)
 ```
 
 A name with a line changes when lines move. The report gives a second name for a parameter that does not, such as
-`loop@limits::Limits::LimitsImpl::open_count.loop1`. Use that one in scripts. A name that does not exist is an error, which lists
+`loop@limits::Limits::LimitsImpl::open_count.loop1`: the first loop in the text of `open_count`. An edit inside the loop does
+not change it, but a new loop before it does. Use that one in scripts. A class without names of functions has no
+such names, and the report then says which setting adds them. A loop of a library, such as `loop@core:src/array.cairo:347`, comes
+with the lines that call it. A name that does not exist is an error, which lists
 the names that do.
 
 | Parameter | Meaning of its value, for the whole call |
@@ -100,9 +114,11 @@ hc bound cheaper.contract_class.json --compare target/dev/shop_Shop.contract_cla
 ```
             old           new       change  entry point
       2 301 300     2 286 410      -14 890  swap, and 2 parameters
+      1 508 120       926 630     -581 490    each of the repetitions of loop@pool::Pool::PoolImpl::swap.loop1
          55 990        55 590         -400  total_shares
 ```
 
+A loop has a row below its entry point: the gas of one repetition in both classes.
 An entry point that only one of the classes has gets `-` on the other side, and `only in the old class` or `only in the
 new class`. With `--entry` the list has only the entry points that you name, and this class must have them.
 
@@ -136,7 +152,9 @@ The report lists what the theorem assumes:
 The theorem is not joined to a theorem about the CASM of the class, or to the Cairo source.
 
 If the composed ledger refuses a class, the report says `nothing is proved` with the reason, and
-marks each number as estimated. One known cause is a loop that carries a dictionary. It also happens
+marks each number as estimated. If the reason names a statement, the next line has its function, its place in the
+source and the entry points that can call it. The check is about the whole class, so one such function takes the
+proof from all entry points. One known cause is a loop that carries a dictionary. It also happens
 with `--no-check`, or without `hc-check`. `HC_CHECK` and `HC_ORACLE` can name the programs.
 
 `estimated_limit` is lower than `limit` when the program cannot take the dearest path, for example
@@ -219,15 +237,16 @@ fields and words that all commands share, also for an error.
 | `result` | `complete`, `finding` or `unknown` |
 | `next` | What to do with the report, with the names of the parameters that it is about, or `null` |
 | `conditional`, `entries[].conditional` | True if a limit depends on a value of `--set`. It is then not a limit for all inputs. |
+| `class` | The `file` with its `sha256`, and the `class_hash` or null for a class without an ABI |
 | `class.source_check` | [Whether the class file still belongs to its source](errors.md#a-class-file-that-is-older-than-its-source) |
-| `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason`, or with the `theorem`, the `assumptions` and the `receipt` |
+| `proof` | `status` is `proved`, `refused` or `not_run`, with the `reason` and `refused_at` (`statement`, `function`, `place`, `entries`), or with the `theorem`, the `assumptions` and the `receipt` |
 | `prices` | The Starknet version of the price table and its source |
 | `entries[].limit`, `.fixed` | The limit or null, and the part of it without parameters |
 | `entries[].limit_basis` | The weakest basis of the parts: `estimated`, or `reported` if only the constants of the Starknet version are not proved |
 | `entries[].estimated_limit`, `.estimated_fixed` | The same without paths that `hc bound` finds impossible |
 | `entries[].parts[]` | `what`, `gas` and `basis`: `reported`, `proved` or `estimated` |
 | `entries[].counted[]` | Known repetitions and lengths: `name`, `unit`, `count`, `gas_each`, `gas` |
-| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
+| `entries[].parameters[]` | `name`, `steady_names` without lines, `unit`, `meaning`, `gas_each`, `value` or null, `gas`, `includes`: what each repetition contains, `called_from`: the lines that call a library function, and for a loop `last_run`: gas of the run that does not repeat, which is a part of `fixed` |
 | `entries[].path[]`, `.path_not_run` | Gas on each line of the dearest path that was found, and gas on it that pays for other paths |
 | `compared` | Null, or with `--compare` the `class` and `proof` of the other class, and `entries[]` with `old`, `new` and `change` of the limit without parameters, and the parameters of both. The fields of one class are null if only the other one has the entry point. |
 | `entries[].loops[]` | `name`, `gas` and `lines` of the dearest repetition of each loop |

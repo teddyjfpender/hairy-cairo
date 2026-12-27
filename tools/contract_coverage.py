@@ -17,7 +17,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
-from check_class_binding import KINDS, abi_selectors, decode, fixture_root, require, run, same  # noqa: E402
+from check_class_binding import KINDS, abi_selectors, canonical, decode, digest, fixture_root, require, run, same  # noqa: E402
 
 BASELINE = REPO / "conformance/certify-coverage.json"
 RECORD = REPO / "conformance/contract-coverage.json"
@@ -89,7 +89,9 @@ def inventory(oracle, cls, casm, work):
 
 def admission(name, rows, pin, baseline):
     expected = baseline[name]
-    require(len(rows) == expected["entry_points"], "changed number of entries")
+    # The record has the answer of `finished-calls`, on request, for each entry point by its kind and name.
+    require(len(rows) == len(expected["entry_points"]), "changed number of entries")
+    require({f"{r['kind']} {r['name']}" for r in rows} == set(expected["entry_points"]), "changed entry points")
     first = min(rows, key=lambda r: r["statement"])
     blocked = next((t for t in first["implicit"] if t["type"] not in ("RangeCheck", "GasBuiltin")), None)
     diagnostic = {"statement": first["statement"], "function_id": first["function_id"],
@@ -128,6 +130,8 @@ def inspect(args, cls, casm, rows):
     for row in rows:
         seen = by_selector[row["kind"], row["selector"]]
         require(all(seen[k] == row[k] for k in ("function_id", "statement", "offset")), "changed dispatch")
+    # `finished-calls` is a weaker claim with premises of its own. It runs only on request, and nobody asks for it here.
+    require("finished-calls" not in checks, "a weaker claim among the results of the gate")
     names = ("sierra-casm-typed", "sierra-casm-outcomes", "contract-class")
     evidence = {n: {k: checks[n][k] for k in ("status", "reason")} for n in names if n in checks}
     contract = checks["contract-class"]["status"] == "accepted"
@@ -181,6 +185,13 @@ def measure(args):
 REQUIRED = ("sierra-casm-typed", "sierra-casm-outcomes", "contract-class")
 
 
+def proof_inputs(digests):
+    """The installed v2 prover takes six files. hc adds its own dispatch file to the unit."""
+    names = {"input.contract_class.json", "sierra.json", "casm.json", "cert.json", "gas.json", "costs.json"}
+    require(set(digests) == names | {"class-entries.json"}, "wrong class input inventory")
+    return {name: digests[name] for name in names}
+
+
 def coverage(inventory, observed):
     """Count actual class statuses. Entry rows label a narrower, named domain.
 
@@ -193,6 +204,14 @@ def coverage(inventory, observed):
         accepted = {k for k in REQUIRED if checks.get(k, {}).get("status") == "accepted"}
         results.update(accepted)
         rows = inventory["classes"][name]["entries"]
+        # hc stages a separate table for its finished-calls checker. Bind it
+        # to the original dispatch even when no class proof is available.
+        bound = proof_inputs(facts["sha256"])
+        ordered = sorted(rows, key=lambda e: int(e["selector"], 16))
+        tables = {kind: [[str(int(e["selector"], 16)), e["function_id"], e["offset"]]
+                         for e in ordered if e["kind"] == kind] for kind in ("constructor", "external")}
+        same(facts["sha256"]["class-entries.json"], digest(canonical(tables) + b"\n"),
+             "wrong class dispatch digest")
         if set(REQUIRED) <= accepted:
             results["all_three_classes"] += 1
             results["entries_in_those_classes"] += len(rows)
@@ -200,7 +219,7 @@ def coverage(inventory, observed):
         if (receipt.get("ok") is not True or receipt.get("profile") != "hc-metered-class/v1"
                 or receipt.get("scope") != "compiled-vm"):
             continue
-        require(receipt["sha256"] == facts["sha256"], "wrong metered proof inputs")
+        require(receipt["sha256"] == bound, "wrong metered proof inputs")
         methods = {(e["kind"], e["selector"]): e for e in rows}
         for entry in receipt["entries"]:
             target = methods.pop((entry["kind"], entry["selector"]), None)

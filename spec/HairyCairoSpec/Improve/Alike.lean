@@ -260,21 +260,18 @@ theorem Same.funded {x y : Seen} (h : Same x y) (f : Funded x.1) : Funded y.1 :=
     · cases m
     · exact ih (fun m => f (List.mem_cons_of_mem _ m)) m
 
-/-- **Run both programs on the same arguments and host.** Each has its own prices and its own
-budget. If both runs end and neither runs out of gas, they made the same requests in the same
-order, got the same answers, and ended in the same way with the same data. -/
-theorem Alike.agree {a b : Entry V} (h : Alike decode a b) {host : EndToEnd.Env Request Reply}
-    (blind : Blind host) {args : List V} (len : args.length = a.params.length)
-    {price price' : Nat → Nat} {gas gas' : Nat} {x y : Shown}
-    (runs : Shows (a.lts decode ⟨true, false⟩ host price) (a.init args gas) (x.1, some x.2))
+/-- A finished open run of the reference prover shows the same as its real run, if neither lacks gas. `x` is a run of
+another program that shows the same as the open one. -/
+theorem agree_of {b : Entry V} {host : EndToEnd.Env Request Reply} (blind : Blind host) {args : List V}
+    {price price' : Nat → Nat} {gas gas' : Nat} {x y : Shown} {z : Seen}
+    (acts : b.Acts decode true host args price gas z) (same : Same (x.1, some x.2) z)
     (runs' : Shows (b.lts decode ⟨true, false⟩ host price') (b.init args gas') (y.1, some y.2))
     (enough : Funded x.1) (enough' : Funded y.1) : Same (x.1, some x.2) (y.1, some y.2) := by
-  obtain ⟨n, t, run, fin⟩ := runs
   obtain ⟨n', t', run', fin'⟩ := runs'
-  obtain ⟨⟨zs, zo⟩, ⟨m, u, rz, fz⟩, same⟩ := h.there true host args price gas price' gas' (x.1, some x.2) len
-    ⟨n, t, steps_open run, fin⟩
+  obtain ⟨zs, zo⟩ := z
+  obtain ⟨m, u, rz, fz⟩ := acts
   have ended : ∃ o, zo = some o := by
-    clear fz rz fin
+    clear fz rz
     generalize hx : (x.1, some x.2) = w at same
     generalize hz : (zs, zo) = z at same
     have : (w.2.isSome) := by rw [← hx]; rfl
@@ -288,8 +285,22 @@ theorem Alike.agree {a b : Entry V} (h : Alike decode a b) {host : EndToEnd.Env 
     rw [← hz] at this
     exact Option.isSome_iff_exists.mp this
   obtain ⟨o, rfl⟩ := ended
-  exact same.trans (twin_run blind rz ⟨rfl, rfl, rfl, rfl⟩ (steps_open run') (fz _ rfl) (fin' _ rfl)
+  have twins : Twin (b.init args gas) (b.init args gas') := ⟨rfl, rfl, rfl, rfl⟩
+  exact same.trans (twin_run (k' := price') blind rz twins (steps_open run') (fz _ rfl) (fin' _ rfl)
     (same.funded enough) enough')
+
+/-- **Run both programs on the same arguments and host.** Each has its own prices and its own
+budget. If both runs end and neither runs out of gas, they made the same requests in the same
+order, got the same answers, and ended in the same way with the same data. -/
+theorem Alike.agree {a b : Entry V} (h : Alike decode a b) {host : EndToEnd.Env Request Reply}
+    (blind : Blind host) {args : List V} (len : args.length = a.params.length)
+    {price price' : Nat → Nat} {gas gas' : Nat} {x y : Shown}
+    (runs : Shows (a.lts decode ⟨true, false⟩ host price) (a.init args gas) (x.1, some x.2))
+    (runs' : Shows (b.lts decode ⟨true, false⟩ host price') (b.init args gas') (y.1, some y.2))
+    (enough : Funded x.1) (enough' : Funded y.1) : Same (x.1, some x.2) (y.1, some y.2) :=
+  let ⟨n, t, run, fin⟩ := runs
+  let ⟨_, acts, same⟩ := h.there true host args price gas price' gas' (x.1, some x.2) len ⟨n, t, steps_open run, fin⟩
+  agree_of blind acts same runs' enough enough'
 
 /-! ## What the checker gives -/
 
@@ -298,11 +309,11 @@ def Tariff.none : Tariff := ⟨fun _ => 0, fun _ => []⟩
 
 variable {M : Model V} {S : Paired V} {k k' : Nat → Nat} {v : Reserve} {rank rank' : Nat → Nat}
 
-/-- **Functions that move in step do the same**, if they return the same at the end. Whatever the
+/-- **Functions that move in step do the same**, if they end in the same way. Whatever the
 evidence says about gas plays no part. -/
 theorem Steps.alike {p q : Listing} {A : Arrow V → Nat → Nat → Prop} {T : Yields V}
     (h : Steps M decode p q S A T rank rank') {f f' : Nat × List Nat}
-    (arity : f.2.length = f'.2.length) {c : Nat} (same : ∀ x y, T c x y → x = y)
+    (arity : f.2.length = f'.2.length) {c : Nat} (same : ∀ x y, T c x y → decode x = decode y)
     (start : ∀ args : List V, args.length = f.2.length →
       S c f.1 (.ofList f.2 args) [] f'.1 (.ofList f'.2 args) [] [] []) :
     Alike decode ⟨M, p, f.1, f.2⟩ ⟨M, q, f'.1, f'.2⟩ := by
@@ -330,7 +341,7 @@ theorem Matched.alike {p q : Listing} (h : Matched M decode p q k k' S v rank ra
     {f f' : Nat × List Nat} (hf : p.funcs[j]? = some f) (hf' : q.funcs[j]? = some f') :
     Alike decode ⟨M, p, f.1, f.2⟩ ⟨M, q, f'.1, f'.2⟩ :=
   let ⟨arity, _, _, _, start⟩ := h.entry j f f' hf hf'
-  Steps.alike h.steps arity (fun _ _ => id) start
+  Steps.alike h.steps arity (fun _ _ => congrArg decode) start
 
 /-- **An accepted graph shows the same behaviour** for each pair of entry points, whatever the
 declarations do that the verifier does not interpret. -/

@@ -55,7 +55,8 @@ def checked_record(name, report, files):
     require({"hints", "entry points", "bytecode", "segment lengths", "compiler version"}
             <= set(image["equal"]) and image["file_sha256"] == pins["compiled_sha256"], "wrong image")
     expected = {k: sha256_file(files / k) for k in adapter.FILES.values()}
-    same(expected, unit["sha256"], "saved inputs")
+    dispatch = "class-entries.json"
+    same({**expected, dispatch: sha256_file(files / dispatch)}, unit["sha256"], "saved inputs")
     require(expected["input.contract_class.json"] == pins["original_sha256"], "wrong original")
     receipt = checks["contract-class"]["receipt"]
     one = checks["contract-entry"]["receipt"]

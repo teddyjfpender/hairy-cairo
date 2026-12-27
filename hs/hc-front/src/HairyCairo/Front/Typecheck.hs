@@ -2,18 +2,19 @@
 -- produce monomorphic Core for a requested function instance.
 module HairyCairo.Front.Typecheck (checkFunction, checkInstance, validateGenericBodies) where
 
+import Control.Applicative ((<|>))
 import Control.Monad.Except (catchError, throwError)
-import Control.Monad (foldM, forM, forM_, unless, when, zipWithM)
+import Control.Monad (foldM, forM, forM_, unless, void, when, zipWithM)
 import Data.ByteString qualified as BS
 import Data.Char (isLower)
 import Data.List (findIndex, nub)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (isJust)
+import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import Data.Set qualified as Set
 import Data.Text qualified as Text
 import Data.Text.Encoding qualified as Utf8
 import HairyCairo.Front.Core
-import HairyCairo.Front.Core.Traversal (descendants)
+import HairyCairo.Front.Core.Traversal (children, descendants)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (helpers, helperName)
 import HairyCairo.Front.Parser qualified as Parser
@@ -47,12 +48,13 @@ import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
 
 checkFunction :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError FnDecl
-checkFunction table prog q args = fst <$> checkInstance table prog q args
+checkFunction table prog q args = fst . fst <$> checkInstance table prog q args
 
 -- Include private closure functions, which share inference with their owner
 -- and are closed only once the whole enclosing function has been checked.
-checkInstance :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError (FnDecl,[FnDecl])
-checkInstance table prog q args = runTC $ do
+-- The second part of the result has the warnings.
+checkInstance :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError ((FnDecl,[FnDecl]),[FrontError])
+checkInstance table prog q args = runTCWarned $ do
   setClosureOwner (instantiate q args)
   Definition ns item _ <- maybe (semError unknownSpan ("unknown function " <> nameText q)) pure (Map.lookup q (items table))
   case item of
@@ -87,13 +89,14 @@ checkInstance table prog q args = runTC $ do
 
 -- Check what the declaration itself guarantees, independently of any
 -- concrete invocation. Terms outside the abstract pass are deferred to
--- checkFunction, which must still check every reachable instance.
-validateGenericBodies :: Index -> Program -> Either FrontError ()
-validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
+-- checkFunction, which must still check every reachable instance. The result
+-- has the warnings of these bodies.
+validateGenericBodies :: Index -> Program -> Either FrontError [FrontError]
+validateGenericBodies table prog = fmap concat $ forM (Map.toList (items table)) $ \case
   (q, Definition ns item@(S.ItemFunction _ attrs _ fn body) _) | take 1 ns /= ["core"] -> withinSource table ns $ do
       _ <- runTC (inlinePolicy attrs fn)
       let params = Traits.instanceParams table q item
-          check = runTC $ do
+          check = runTCWarned $ do
             let env = (initial table) {declarations = progTypes prog, scope = ns}
             abstract <- Traits.abstractContext env {abstractBody = True} params
             local <- Traits.functionScope abstract q
@@ -101,14 +104,14 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
             Ownership.validateAbstract local prog ps e
             nested <- localFunctions
             forM_ nested $ \cl -> Ownership.validateAbstract local prog (Closure.arguments cl) (closureBody cl)
-      unless (null (typeParamNames params)) $ case check of
-        Left err | unsupported err -> pure ()
-        _ -> check
+      if null (typeParamNames params) then pure [] else case check of
+        Left err | unsupported err -> pure []
+        _ -> snd <$> check
   -- Module constants must satisfy the static rules even if no
   -- reachable function reads them. Impl members have a separate generic scope.
   (q, Definition ns (S.ItemConst sp attrs _ _ ann raw) _)
       | take 1 ns /= ["core"], itemScope q == ns ->
-    withinSource table ns $ runTC $ do
+    withinSource table ns $ fmap snd $ runTCWarned $ do
       let env = (initial table) {scope = ns, declarations = progTypes prog, expanding = [q],
                                  activeFeatures = enabledFeatures table ns attrs}
       _ <- constantInitializer env sp ann raw
@@ -116,10 +119,10 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
       defaultNumbers
       checkObligations prog env
   (q, Definition ns item _) | take 1 ns /= ["core"], Map.member q (progTypes prog) ->
-    withinSource table ns $ runTC $ do
+    withinSource table ns $ fmap snd $ runTCWarned $ do
       let env = (initial table) {declarations = progTypes prog, scope = ns}
       Clone.validateDerive env prog (S.itemAnn item) q
-  _ -> pure ()
+  _ -> pure []
 
 checkBody :: Program -> Env -> S.FunctionDecl Span -> S.Block Span -> TC ([Param], Ty, Expr)
 checkBody prog base fn body = do
@@ -150,6 +153,7 @@ checkBody prog base fn body = do
       App "Felt252Dict" value -> require s "Felt252DictValue" [value]
       _ -> pure ()
   mapM_ (Ownership.validateCaptures env' prog called) nested
+  mapM_ (checkCopied prog env') (e : map closureBody nested)
   checkObligations prog env'
   pure (ps, ret, e)
   where
@@ -158,6 +162,37 @@ checkBody prog base fn body = do
       let ref = S.ModRef `elem` mods
       (env', v) <- bindFresh env (S.identText i) t (ref || S.ModMut `elem` mods)
       pure (env', ps <> [Param v t ref])
+
+-- | A member behind a snapshot. Through edition 2024_07 it is a snapshot itself.
+-- Since 2025_12 it has the type that the struct declares, so it has to be Copy
+-- unless a snapshot of it is taken at once. 'checkCopied' looks at that.
+member :: Env -> Expr -> Expr -> TC Expr
+member env owner field
+  | moduleEdition (index env) (scope env) == "2025_12" = walk (exprTy owner) >>= peelField field
+  | otherwise = pure field
+  where
+    peelField x (TySnapshot inner) = walk (exprTy x) >>= \case
+      TySnapshot t -> peelField (Expr t (exprSpan x) (EDesnap x)) inner
+      _ -> pure x
+    peelField x _ = pure x
+
+-- | Refuse a member that is taken out of a snapshot and cannot be copied.
+checkCopied :: Program -> Env -> Expr -> TC ()
+checkCopied prog env = go
+  where
+    go e = case exprKind e of
+      ESnapshot x -> below x
+      EIntrinsic op _ xs | op `elem` ["eq","ne"] -> mapM_ below xs
+      EDesnap x@(Expr _ _ (EMember _ _)) -> do
+        t <- close (exprSpan e) (exprTy e)
+        _ <- Traits.selectImpl prog env (exprSpan e) "Copy" [t] `catchError` \_ -> semError (exprSpan e)
+          ("E3003: this member is behind a snapshot, and " <> tyName t
+            <> " has no Copy. Write @ in front of it to read it, or clone it")
+        go x
+      _ -> mapM_ go (children e)
+    below e = case exprKind e of
+      EDesnap x -> below x
+      _ -> go e
 
 checkObligations :: Program -> Env -> TC ()
 checkObligations prog env = obligations >>= mapM_ (\case
@@ -260,7 +295,7 @@ finish env prog (Expr ty s kind) = do
     EBreak x -> EBreak <$> traverse rec x
     EReturn x -> EReturn <$> rec x
     EAssign v x -> EAssign v <$> rec x
-    ESnapshot x -> ESnapshot <$> rec x
+    ESnapshot x -> exprKind . snapshotOf <$> rec x
     EDesnap x -> do
       a <- rec x
       pure (EDesnap a)
@@ -291,18 +326,24 @@ common s es = case filter (/= never) (map exprTy es) of
 -- Implicit else branches participate in type checking even if a let
 -- pattern always matches. After pattern compilation such a branch is
 -- absent from Core, so detect control flow separately from the type.
-checkFollowing :: Expr -> [S.Statement Span] -> TC ()
-checkFollowing _ [] = pure ()
-checkFollowing val (next : _) =
-  when (stops val) (semError (foldr const unknownSpan next) "unreachable code")
+--
+-- Return the expression without its dead parts if no path continues after
+-- it. The caller still checks the types of the dead statements.
+checkFollowing :: Env -> Expr -> [S.Statement Span] -> TC (Maybe Expr)
+checkFollowing _ _ [] = pure Nothing
+checkFollowing env val (next : _) = case leaves val of
+  Nothing -> pure Nothing
+  end -> end <$ warn env (foldr const unknownSpan next) "unreachable code"
   where
-    stops x | exprTy x == never = True
-    stops (Expr _ _ kind) = case kind of
-      ELet _ a b -> stops a || stops b
-      ESeq a b -> stops a || stops b
-      EMatch a arms -> stops a || all (\(MatchArmC _ b) -> stops b) arms
-      EIf c a b -> stops c || (stops a && stops b)
-      _ -> False
+    leaves x | exprTy x == never = Just x
+    leaves x = case exprKind x of
+      ELet p a b -> leaves a <|> (stop x . ELet p a <$> leaves b)
+      ESeq a b -> leaves a <|> (stop x . ESeq a <$> leaves b)
+      EMatch a arms -> leaves a <|> (stop x . EMatch a <$> traverse arm arms)
+      EIf c a b -> leaves c <|> (stop x <$> (EIf c <$> leaves a <*> leaves b))
+      _ -> Nothing
+    stop x kind = x {exprTy = never, exprKind = kind}
+    arm (MatchArmC p b) = MatchArmC p <$> leaves b
 
 block :: Env -> S.Block Span -> TC Expr
 block e (S.Block sp statements) = go e statements
@@ -312,6 +353,10 @@ block e (S.Block sp statements) = go e statements
       S.PIdentifier _ _ name -> pure (Just (S.identText name))
       S.PUnderscore _ -> pure Nothing
       _ -> semError s "invalid closure binding"
+    -- Nothing after a jump runs, but its types must still be right.
+    leaving env node rest = do
+      end <- checkFollowing env node rest
+      node <$ when (isJust end) (void (go env rest))
     go _ [] = pure (empty sp)
     go env (st : rest) = case st of
       S.SLet s _ pat Nothing (S.EClosure at ps ret _ body) Nothing -> do
@@ -324,12 +369,13 @@ block e (S.Block sp statements) = go e statements
         Closure.bind env s target copy (\local -> go local rest)
       S.SLet s _ pat ann raw fallback -> do
         val <- expression env raw
-        checkFollowing val rest
+        end <- checkFollowing env val rest
         t <- maybe (pure (exprTy val)) (parseType env) ann
         unify (S.exprAnn raw) (exprTy val) t
         (env', p) <- bindPattern env t pat
         body <- go env' rest
         case fallback of
+          _ | Just gone <- end -> pure gone
           Nothing -> do
             unless (irrefutable p) (semError s "refutable let pattern")
             pure (letExpr s p val body)
@@ -340,30 +386,28 @@ block e (S.Block sp statements) = go e statements
               [Match.Arm (Just s) [MatchArmC p body], Match.Arm (Just s) [MatchArmC PWild alt]]
       S.SExpr s _ raw semi -> do
         val <- expression env raw
-        checkFollowing val rest
+        end <- checkFollowing env val rest
         if null rest && not semi
           then pure val
           else do
             checkIgnored env raw val
-            seqExpr s val <$> go env rest
+            body <- go env rest
+            pure (fromMaybe (seqExpr s val body) end)
       S.SContinue s _ -> do
         unless (isJust (loopType env)) (semError s "continue outside a loop")
         let node = Expr never s EContinue
-        checkFollowing node rest
-        pure node
+        leaving env node rest
       S.SBreak s _ x -> do
         ty <- maybe (semError s "break outside a loop") pure (loopType env)
         val <- traverse (expression env) x
         unify (maybe s S.exprAnn x) (maybe unit exprTy val) ty
         let node = Expr never s (EBreak val)
-        checkFollowing node rest
-        pure node
+        leaving env node rest
       S.SReturn s _ x -> do
         val <- maybe (pure (empty s)) (expression env) x
         unify (maybe s S.exprAnn x) (exprTy val) (returnType env)
         let node = Expr never s (EReturn val)
-        checkFollowing node rest
-        pure node
+        leaving env node rest
       S.SItem s item -> case item of
         S.ItemUse _ _ _ _ path -> go env {opened = Map.fromList [(n,q) | (Just n,q) <- importPaths path] <> opened env} rest
         S.ItemConst _ _ _ i ann value -> do
@@ -422,7 +466,7 @@ expression env raw = case raw of
         Nothing -> Storage.project env s x n
         Just i -> do
           checkField env s (exprTy x) n
-          pure (Expr (snd (fs !! i)) s (EMember x i))
+          member env x (Expr (snd (fs !! i)) s (EMember x i))
   -- The members of a tuple have their positions as names, as in pair.0. The
   -- name is compared as text, so 00, 0x0 and 0_u8 name no member.
   S.EBinary _ lhs S.BDot (S.ELiteral _ n) -> do
@@ -434,7 +478,7 @@ expression env raw = case raw of
       fs <- productFields env s t
       case findIndex ((== n) . fst) fs of
         Nothing -> semError s ("no member " <> n <> " in " <> tyName t)
-        Just i -> pure (Expr (snd (fs !! i)) s (EMember x i))
+        Just i -> member env x (Expr (snd (fs !! i)) s (EMember x i))
   S.EBinary _ lhs op rhs -> do
     a <- rec lhs
     b <- rec rhs
@@ -646,13 +690,20 @@ call env sp receiver path supplied = do
                       Traits.deferredCast env sp n <$> walk (exprTy x)
                     Nothing | null raw, null (genericArgs path) -> pure (Traits.deferredDefault env sp q)
                     _ -> pure False
+                  -- An untyped number is printed as a number. It must not match the generic
+                  -- implementations of core::fmt, such as the one of Array<T>.
+                  untyped <- case args of
+                    x : _ | n == "fmt", itemScope q `elem` [["core","fmt","Display"],["core","fmt","Debug"],["core","fmt","LowerHex"]] ->
+                      walk (exprTy x) >>= numericHole . peel
+                    _ -> pure False
                   invoke >>= \case
                     Just value -> pure value
                     Nothing | defer -> do
                       target <- freshType
                       let output = if n == "try_into" then option target else target
                       pure (intrinsic sp ("overload_" <> n) output args)
-                    Nothing -> Traits.dispatch env sp q (isJust receiver)
+                    Nothing | untyped -> fallback
+                    Nothing -> Traits.dispatch env sp q (receiver >> listToMaybe args)
                       (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
   paid <- case ticket of
     Nothing -> pure invocation
@@ -794,7 +845,7 @@ ifExpr env (S.IfExpr sp cs yes alt) = do
     Just (S.ElseBlock _ b) -> block env b
     Just (S.ElseIf _ e) -> ifExpr env e
   (branch, reachable) <- conditions env sp cs (\e -> block e yes) no
-  when (isJust alt && not reachable) (semError sp "unreachable else clause")
+  when (isJust alt && not reachable) (warn env sp "unreachable else clause")
   pure branch
 
 conditions :: Env -> Span -> [S.Condition Span] -> (Env -> TC Expr) -> Expr -> TC (Expr, Bool)

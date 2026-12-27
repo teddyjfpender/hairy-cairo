@@ -1,12 +1,13 @@
 //! The report of `hc gas` as JSON, and the text for people, which is made only from the JSON.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use anyhow::Context;
+use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 
+use super::advise::tree::{self, Function};
 use super::prices::Prices;
 use super::project::{Call, Filter, Project};
 use super::source::Place;
@@ -15,6 +16,9 @@ use super::{Made, Verdict};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 pub(super) const FORMAT: &str = "hc-gas/v1";
+
+/// Functions in the text for each entry point. The rest is in the JSON report.
+const FUNCTIONS: usize = 12;
 
 /// Gas of one source line.
 #[derive(Clone, Debug, Default)]
@@ -55,6 +59,67 @@ fn by_line(project: &Project, calls: &[&Gas]) -> Vec<(Option<Place>, Line)> {
     let mut rows: Vec<_> = lines.into_iter().collect();
     rows.sort_by_key(|(place, line)| (-line.kinds.values().sum::<i64>(), *place));
     rows
+}
+
+/// The functions of the source files that have gas.
+struct Functions(Vec<Vec<Function>>);
+
+impl Functions {
+    /// A file that is gone has none.
+    fn read(project: &Project, calls: &[Call]) -> Result<Self> {
+        let chains = calls.iter().filter_map(|call| call.gas.as_ref().ok()).flat_map(Gas::keys);
+        let used: BTreeSet<usize> = chains
+            .flat_map(|&(chain, _)| project.sources.chain(chain))
+            .map(|place| place.file as usize)
+            .collect();
+        let files = &project.sources.files;
+        let used: Vec<usize> = used.into_iter().filter(|&at| files[at].path.is_file()).collect();
+        let mut out: Vec<Vec<Function>> = files.iter().map(|_| Vec::new()).collect();
+        if !used.is_empty() {
+            let paths: Vec<PathBuf> = used.iter().map(|&at| files[at].path.clone()).collect();
+            for (at, functions) in used.into_iter().zip(tree::functions(&paths)?) {
+                out[at] = functions;
+            }
+        }
+        Ok(Self(out))
+    }
+
+    /// The function around a line, as its file and its number in the file.
+    fn of(&self, place: Place) -> Option<(u32, usize)> {
+        let line = place.line as usize;
+        let around = |one: &Function| one.lines.0 <= line && line <= one.lines.1;
+        self.0[place.file as usize].iter().rposition(around).map(|at| (place.file, at))
+    }
+
+    /// Gas of each function: of its own lines, and with all that it calls. The dearest is the first.
+    fn rows(&self, project: &Project, calls: &[&Gas]) -> Vec<Value> {
+        let mut sums: BTreeMap<(u32, usize), (i64, i64)> = BTreeMap::new();
+        for (&(chain, kind), &amount) in calls.iter().copied().flatten() {
+            if kind == Kind::NotRun {
+                continue;
+            }
+            let places = project.sources.chain(chain);
+            let shown = project.sources.shown(chain).and_then(|at| self.of(places[at]));
+            if let Some(function) = shown {
+                sums.entry(function).or_default().0 += amount;
+            }
+            // A function that calls itself has this gas once.
+            for function in places.iter().filter_map(|&at| self.of(at)).collect::<BTreeSet<_>>() {
+                sums.entry(function).or_default().1 += amount;
+            }
+        }
+        let mut rows: Vec<_> = sums.into_iter().collect();
+        rows.sort_by_key(|&(function, (own, all))| (-all, -own, function));
+        rows.into_iter()
+            .map(|((file, at), (own, all))| {
+                let function = &self.0[file as usize][at];
+                json!({
+                    "function": function.name, "file": project.sources.files[file as usize].name,
+                    "line": function.lines.0, "own": own, "inclusive": all,
+                })
+            })
+            .collect()
+    }
 }
 
 /// Source text of a line, for reading only.
@@ -120,6 +185,20 @@ pub(super) fn failed_tests(project: &Project) -> Value {
     project.failed.iter().map(|test| json!({"test": test})).collect()
 }
 
+/// The classes that these calls ran, by contract. With the hash a reader can see that another report is about
+/// the same class.
+pub(super) fn classes<'a>(project: &Project, calls: impl IntoIterator<Item = &'a Call>) -> Value {
+    let class = |call: &'a Call| {
+        let hash = project.classes.get(call.class.as_ref()?)?.hash.as_deref();
+        Some((&call.key.contract, hash))
+    };
+    let found: BTreeSet<_> = calls.into_iter().filter_map(class).collect();
+    found
+        .into_iter()
+        .map(|(contract, hash)| json!({"contract": contract, "class_hash": hash}))
+        .collect()
+}
+
 /// The calls that the sums of an entry point have, and whether they failed. A call that ends early
 /// with a panic is no example of what a call costs, so it only counts if no call succeeds.
 fn summed<'a>(calls: &[&'a Call]) -> (Vec<&'a Gas>, bool) {
@@ -136,6 +215,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     filter.require_used(&project)?;
     let table = project.prices.first().context("no price table")?;
     let calls = project.calls(table)?;
+    let functions = Functions::read(&project, &calls)?;
     let mut entries: BTreeMap<String, Vec<&Call>> = BTreeMap::new();
     for call in &calls {
         entries.entry(call.key.entry()).or_default().push(call);
@@ -145,6 +225,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
         .iter()
         .map(|(name, calls)| {
             let (known, failed) = summed(calls);
+            let by_function = functions.rows(&project, &known);
             let lines: Vec<Value> = by_line(&project, &known)
                 .into_iter()
                 .map(|(place, row)| line(&project, &mut texts, place, &row))
@@ -153,6 +234,7 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
                 "entry": name, "measured_calls": known.len(),
                 "of_failed_calls": failed && !known.is_empty(), "gas": kinds(&sum(known)),
                 "calls": calls.iter().map(|c| call(c)).collect::<Vec<_>>(), "lines": lines,
+                "functions": by_function,
             })
         })
         .collect();
@@ -160,8 +242,10 @@ pub(super) fn run(path: &Path, filter: &Filter) -> Made {
     let report = json!({
         "format": FORMAT, "result": verdict.name(), "basis": basis(), "tests": project.tests,
         "prices": prices(table), "profiles": project.profiles(), "entries": rows,
+        "classes": classes(&project, &calls),
         "failed_tests": failed_tests(&project), "untraced": untraced(&project),
-        "warnings": project.warnings, "next": next(verdict, &project.failed),
+        "fuzz_tests": project.fuzzed, "warnings": project.warnings,
+        "next": next(verdict, &project.failed),
     });
     Ok((verdict, report))
 }
@@ -215,6 +299,13 @@ pub(super) fn place(row: &Value) -> String {
     }
 }
 
+/// The fuzz tests of a report. They are no gap that a user could close, so they do not make it unknown.
+pub(super) fn not_measured(report: &Value) -> Option<String> {
+    let tests = list(report, "fuzz_tests").len();
+    let why = "Foundry saves no trace of a test with many inputs";
+    (tests > 0).then(|| format!("not measured: {}. {why}", count(tests, "fuzz test")))
+}
+
 /// Failed tests come before all numbers, because the numbers do not have them.
 pub(super) fn failures(rows: &[Value], out: &mut String) {
     for row in rows.iter().take(10) {
@@ -239,6 +330,9 @@ pub(super) fn gaps(report: &Value, out: &mut String) {
     }
     if untraced.len() > 10 {
         let _ = writeln!(out, "unknown: {} more tests, see --json", untraced.len() - 10);
+    }
+    if let Some(line) = not_measured(report) {
+        let _ = writeln!(out, "{line}");
     }
     for warning in list(report, "warnings") {
         let _ = writeln!(out, "warning: {}", warning.as_str().unwrap_or("?"));
@@ -315,6 +409,24 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         };
         let _ = writeln!(out, "  not in it: calls that end with a panic, {range} gas");
     }
+    let functions = list(row, "functions");
+    if functions.len() > 1 {
+        let _ = writeln!(out, "  {:>12} {:>13}  function", "gas", "with calls");
+        for one in functions.iter().take(limit.min(FUNCTIONS)) {
+            let _ = writeln!(
+                out,
+                "  {:>12} {:>13}  {}  {}",
+                mean(&one["own"]),
+                mean(&one["inclusive"]),
+                one["function"].as_str().unwrap_or("?"),
+                place(one)
+            );
+        }
+        if functions.len() > limit.min(FUNCTIONS) {
+            let more = functions.len() - limit.min(FUNCTIONS);
+            let _ = writeln!(out, "  ... {more} more functions (--json)");
+        }
+    }
     let lines = list(row, "lines");
     let _ = writeln!(out, "  {:>12} {:>13} {:>12}  line", "gas", "with calls", "not run");
     for line in lines.iter().take(limit) {
@@ -353,6 +465,16 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
     failures(list(report, "failed_tests"), &mut out);
     for row in list(report, "entries") {
         entry(row, limit, &mut out);
+    }
+    for (i, class) in list(report, "classes").iter().enumerate() {
+        out.push_str(if i == 0 { "\nclass hashes\n" } else { "" });
+        let [contract, hash] = ["contract", "class_hash"].map(|key| class[key].as_str());
+        let _ = writeln!(
+            out,
+            "  {}: {}",
+            contract.unwrap_or("?"),
+            hash.unwrap_or("not known without an ABI")
+        );
     }
     gaps(report, &mut out);
     out

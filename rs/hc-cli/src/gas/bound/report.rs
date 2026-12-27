@@ -6,6 +6,7 @@ use std::fmt::Write;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
+use super::super::diff::signed;
 use super::super::project::{Filter, Project};
 use super::super::report::{list, number, place};
 use super::super::source::{Chain, Sources};
@@ -21,6 +22,9 @@ use crate::report::Basis;
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-bound/v1";
+
+/// Lines that the text names for the callers of one function.
+const CALLERS: usize = 4;
 
 /// What an item is called, its unit, and what a value for it means.
 fn describe(program: &Program, item: Item) -> (String, &'static str, &'static str) {
@@ -71,9 +75,7 @@ fn steady(program: &Program, item: Item) -> Option<String> {
     let kind = describe(program, item).0;
     let kind = kind.split('@').next()?.to_owned();
     let place = match item {
-        Item::Loop(function) => {
-            super::program::steady(program.functions[function].name.as_deref()?)
-        }
+        Item::Loop(function) => program.functions[function].steady.clone()?,
         Item::Call(at) | Item::Keys(at) | Item::Data(at) | Item::Rounds(at) | Item::Felts(at) => {
             program.steady(at)?
         }
@@ -81,9 +83,20 @@ fn steady(program: &Program, item: Item) -> Option<String> {
     Some(format!("{kind}@{place}"))
 }
 
-/// Items with one name are one parameter, with the highest price of them.
+/// How `rows` puts items together.
+#[derive(Clone, Copy, PartialEq)]
+enum Group {
+    /// Items with one name are one parameter, with the highest price of them and of what is inside.
+    Parameter,
+    /// A row for each name and price, so that the count times the price is the gas.
+    Price,
+    /// A row for each name, for its count only.
+    Count,
+}
+
 #[derive(Default)]
 struct Row {
+    name: String,
     unit: &'static str,
     meaning: &'static str,
     each: i64,
@@ -102,17 +115,21 @@ fn rows<'a>(
     program: &Program,
     counter: &Counter<'_>,
     items: impl Iterator<Item = (&'a Item, i64)>,
-    open: bool,
-) -> Result<BTreeMap<String, Row>> {
-    let mut rows: BTreeMap<String, Row> = BTreeMap::new();
+    group: Group,
+) -> Result<Vec<Row>> {
+    let mut rows: BTreeMap<(String, i64), Row> = BTreeMap::new();
     for (&item, count) in items {
         let (name, unit, meaning) = describe(program, item);
-        let row = rows.entry(name).or_default();
-        row.steady.extend(steady(program, item));
         let mut each = counter.price(item)?;
+        let price = if group == Group::Price { each } else { 0 };
+        let row = rows.entry((name.clone(), price)).or_default();
+        row.name = name;
+        row.steady.extend(steady(program, item));
         if let Item::Loop(function) = item {
             row.functions.push(function);
-            if open && let Some(cost) = counter.each.get(&function) {
+            if group == Group::Parameter
+                && let Some(cost) = counter.each.get(&function)
+            {
                 each = each.saturating_add(cost.gas);
                 row.writes = row.writes.max(cost.writes);
                 for (&item, &count) in cost.items.iter() {
@@ -126,7 +143,7 @@ fn rows<'a>(
         row.count = row.count.saturating_add(count);
         row.gas = row.gas.saturating_add(count.saturating_mul(each));
     }
-    Ok(rows)
+    Ok(rows.into_values().collect())
 }
 
 /// The call statements that a row counts, for tools that read traces.
@@ -196,8 +213,9 @@ impl Job<'_> {
 
     fn entry(&mut self, entry: &Entry, cost: &Cost, counter: &Counter<'_>) -> Result<Value> {
         let program = self.program;
-        let known = rows(program, counter, cost.items.iter().map(|(k, v)| (k, *v)), false)?;
-        let open = rows(program, counter, cost.unknown.iter().map(|item| (item, 0)), true)?;
+        let known = rows(program, counter, cost.items.iter().map(|(k, v)| (k, *v)), Group::Price)?;
+        let open =
+            rows(program, counter, cost.unknown.iter().map(|item| (item, 0)), Group::Parameter)?;
         let cap = self.caps.cap[entry.statement];
         let fixed = program
             .class
@@ -210,7 +228,8 @@ impl Job<'_> {
         let mut limit = Some(fixed);
         let mut writes = Some(cost.writes);
         let mut parameters = Vec::new();
-        for (name, row) in &open {
+        for row in &open {
+            let name = &row.name;
             let others = self.steady(row);
             let value = self.value(name, &others);
             let gas = value
@@ -225,21 +244,27 @@ impl Job<'_> {
                     .zip(value)
                     .map(|(sum, value)| sum.saturating_add(value.saturating_mul(row.writes)));
             }
-            let inner = rows(program, counter, row.inner.iter().map(|(k, v)| (k, *v)), false)?;
+            let inner =
+                rows(program, counter, row.inner.iter().map(|(k, v)| (k, *v)), Group::Count)?;
             let inner: Vec<Value> = inner
                 .iter()
-                .map(|(name, row)| json!({"name": name, "unit": row.unit, "count": row.count}))
+                .map(|row| json!({"name": row.name, "unit": row.unit, "count": row.count}))
                 .collect();
+            // A line of the project says enough. A function of a library does not.
+            let mut from = BTreeSet::new();
+            for &function in row.functions.iter().filter(|_| !is_line(program, name)) {
+                from.extend(program.called_from(function));
+            }
             let last =
                 row.functions.iter().map(|&f| self.caps.cap[program.functions[f].entry]).max();
             parameters.push(json!({
                 "name": name, "steady_names": others, "unit": row.unit, "meaning": row.meaning,
-                "gas_each": row.each, "last_run": last,
+                "gas_each": row.each, "last_run": last, "called_from": from,
                 "value": value, "gas": gas, "includes": inner, "statements": calls(program, &self.caps, row),
             }));
         }
         let mut paths = Vec::new();
-        for row in open.values().chain(known.values()) {
+        for row in open.iter().chain(&known) {
             for &function in &row.functions {
                 let f = &program.functions[function];
                 let path = self.caps.path(program, f.entry, true)?;
@@ -254,8 +279,8 @@ impl Job<'_> {
         let on_path: i64 = path.iter().map(|&(_, _, gas)| gas).sum();
         let items: Vec<Value> = known
             .iter()
-            .map(|(name, row)| {
-                json!({"name": name, "unit": row.unit, "count": row.count, "gas_each": row.each,
+            .map(|row| {
+                json!({"name": row.name, "unit": row.unit, "count": row.count, "gas_each": row.each,
                        "gas": row.gas, "statements": calls(program, &self.caps, row)})
             })
             .collect();
@@ -335,6 +360,13 @@ fn basis() -> Value {
         "conditional": "the limit holds only for calls that stay within the values given with \
                         --set. Nothing checked them",
     })
+}
+
+/// Whether the name of a parameter has a line of a file that the reader wrote or can open.
+fn is_line(program: &Program, name: &str) -> bool {
+    let place = name.split_once('@').map_or(name, |(_, place)| place);
+    let file = place.rsplit_once(':').map_or("", |(file, _)| file);
+    program.sources.borrow().find(file).is_some()
 }
 
 /// Names without a line that mean several parameters.
@@ -456,7 +488,7 @@ fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
         .map(|(entry, cost)| job.entry(entry, cost, &counter))
         .collect::<Result<Vec<_>>>()?;
     let mut warnings = Vec::new();
-    warnings.extend(fresh::warning(&file.display().to_string(), &source));
+    warnings.extend(fresh::unproved(&file.display().to_string(), &source));
     warnings.extend(other_prices(options, &program.prices.starknet));
     if !program.has_places() && options.compare.is_none() {
         warnings.push(format!(
@@ -465,8 +497,18 @@ fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
             crate::places::setting(file)
         ));
     }
+    let loops = || rows.iter().flat_map(|row| list(row, "parameters"));
+    if !program.has_names() && loops().any(|one| one["unit"] == "times") {
+        let profile = crate::places::profile(file).unwrap_or_else(|| "dev".into());
+        warnings.push(format!(
+            "the class has no names of functions, so a loop can only have a line. For names that stay when lines \
+             move, add this to Scarb.toml and build again. It changes only debug data:\n\
+             [profile.{profile}.cairo]\nsierra-replace-ids = true"
+        ));
+    }
     let class = json!({
         "file": file.display().to_string(), "sha256": program.digest,
+        "class_hash": program.class.hash,
         "compiler": program.class.compiler, "statements": program.class.statements.len(),
         "source_check": source,
     });
@@ -474,11 +516,34 @@ fn limits(options: &Options, file: &std::path::Path) -> Result<Limits> {
     Ok(Limits { class, prices, proof, rows, warnings })
 }
 
+/// The gas for each unit of the loops, events and payloads without a known number, in both classes. A
+/// steady name connects them, because an edit moves the lines.
+fn repetitions(old: &Value, new: &Value) -> Vec<Value> {
+    let name = |one: &Value| other_name(one).unwrap_or(word(one, "name")).to_owned();
+    let mut rows: BTreeMap<String, [Option<&Value>; 2]> = BTreeMap::new();
+    for (side, row) in [old, new].into_iter().enumerate() {
+        // The gas of a called contract has no price of its own.
+        for one in list(row, "parameters").iter().filter(|one| one["unit"] != "gas") {
+            rows.entry(name(one)).or_default()[side] = Some(one);
+        }
+    }
+    let row = |(name, sides): (String, [Option<&Value>; 2])| {
+        let each = sides.map(|one| one.and_then(|one| one["gas_each"].as_i64()));
+        let change = each[0].zip(each[1]).map(|(old, new)| new - old);
+        let unit = sides.iter().flatten().next().map(|one| one["unit"].clone());
+        json!({"name": name, "unit": unit, "old": each[0], "new": each[1], "change": change})
+    };
+    rows.into_iter().map(row).collect()
+}
+
 /// The limits of the same entry points in another class. With `all`, also those that only the other
 /// class has.
 fn with_old(old: &Limits, new: &[Value], all: bool) -> Value {
     let parameters = |row: &Value| {
-        let each = |one: &Value| json!({"name": one["name"], "unit": one["unit"], "gas_each": one["gas_each"]});
+        let each = |one: &Value| {
+            json!({"name": one["name"], "steady_names": one["steady_names"],
+                                        "unit": one["unit"], "gas_each": one["gas_each"]})
+        };
         list(row, "parameters").iter().map(each).collect::<Vec<_>>()
     };
     let row = |old: Option<&Value>, new: Option<&Value>| {
@@ -488,6 +553,7 @@ fn with_old(old: &Limits, new: &[Value], all: bool) -> Value {
             "entry": name["entry"], "selector": name["selector"], "kind": name["kind"],
             "old": old.map(|old| &old["fixed"]), "new": new.map(|new| &new["fixed"]), "change": change,
             "old_parameters": old.map(parameters), "new_parameters": new.map(parameters),
+            "repetitions": old.zip(new).map(|(old, new)| repetitions(old, new)),
         })
     };
     let gone = old.rows.iter().filter(|row| all && find(new, row).is_none());
@@ -532,7 +598,7 @@ pub(super) fn run(options: &Options) -> Made {
     let conditional = rows.iter().any(|row| row["conditional"] == true);
     let next = match (&old, verdict) {
         (Some(_), Verdict::Complete | Verdict::Unknown) => Some(
-            "measure your own calls with both classes, because a limit is not the gas of a call"
+            "measure your own calls with `hc gas diff DIR --run --replace CONTRACT=FILE`, because a limit is not the gas of a call"
                 .into(),
         ),
         _ => next(verdict, conditional, &rows),
@@ -622,6 +688,47 @@ fn strength(row: &Value) -> &'static str {
     }
 }
 
+/// Something that the limit depends on, with its value or what it means.
+fn parameter(item: &Value, out: &mut String) {
+    let each = number(int(&item["gas_each"]));
+    let steady = other_name(item);
+    let (name, unit) = (word(item, "name"), word(item, "unit"));
+    if let Some(value) = item["value"].as_i64() {
+        let gas = number(int(&item["gas"]));
+        let _ = writeln!(out, "    {gas:>13}  set       {name} = {} {unit} at most", number(value));
+    } else if unit == "gas" {
+        let _ = writeln!(out, "    {:>13}  unknown   {name}: {}", "?", word(item, "meaning"));
+    } else {
+        let meaning = word(item, "meaning");
+        let _ = writeln!(
+            out,
+            "    {:>13}  unknown   {name}: {each} gas for each of the {meaning}",
+            "?"
+        );
+    }
+    if let (Some(name), true) = (steady, item["value"].is_null()) {
+        let _ = writeln!(out, "{:>28}or {name}, which stays when lines move", "");
+    }
+    let from: Vec<&str> = list(item, "called_from").iter().filter_map(Value::as_str).collect();
+    if !from.is_empty() && item["value"].is_null() {
+        let more = match from.len().saturating_sub(CALLERS) {
+            0 => String::new(),
+            more => format!(" and {more} more (--json)"),
+        };
+        let shown = from[..from.len().min(CALLERS)].join(", ");
+        let _ = writeln!(out, "{:>28}called from {shown}{more}", "");
+    }
+    if let Some(gas) = item["last_run"].as_i64() {
+        let _ = writeln!(
+            out,
+            "{:>28}besides these, the part above has one run without a repetition, {} gas at \
+                 most. It can go through the loop and end with a panic",
+            "",
+            number(gas)
+        );
+    }
+}
+
 fn entry(row: &Value, limit: usize, out: &mut String) {
     let name = row["entry"].as_str().unwrap_or(word(row, "selector"));
     let _ = writeln!(out, "\n{name}  ({})", word(row, "kind"));
@@ -667,35 +774,7 @@ fn entry(row: &Value, limit: usize, out: &mut String) {
         );
     }
     for item in list(row, "parameters") {
-        let each = number(int(&item["gas_each"]));
-        let steady = other_name(item);
-        let (name, unit) = (word(item, "name"), word(item, "unit"));
-        if let Some(value) = item["value"].as_i64() {
-            let gas = number(int(&item["gas"]));
-            let _ =
-                writeln!(out, "    {gas:>13}  set       {name} = {} {unit} at most", number(value));
-        } else if unit == "gas" {
-            let _ = writeln!(out, "    {:>13}  unknown   {name}: {}", "?", word(item, "meaning"));
-        } else {
-            let meaning = word(item, "meaning");
-            let _ = writeln!(
-                out,
-                "    {:>13}  unknown   {name}: {each} gas for each of the {meaning}",
-                "?"
-            );
-        }
-        if let (Some(name), true) = (steady, item["value"].is_null()) {
-            let _ = writeln!(out, "{:>28}or {name}, which stays when lines move", "");
-        }
-        if let Some(gas) = item["last_run"].as_i64() {
-            let _ = writeln!(
-                out,
-                "{:>28}besides these, the part above has one run without a repetition, {} gas at \
-                 most. It can go through the loop and end with a panic",
-                "",
-                number(gas)
-            );
-        }
+        parameter(item, out);
     }
     let slots = &row["new_slots"];
     if int(&slots["gas_each"]) > 0 && slots["at_most"] != 0 {
@@ -742,9 +821,7 @@ fn compared(report: &Value, out: &mut String) {
     );
     for row in list(old, "entries") {
         let gas = |key: &str| row[key].as_i64().map_or("-".into(), number);
-        let change = row["change"].as_i64().map_or("-".into(), |change| {
-            format!("{}{}", if change > 0 { "+" } else { "" }, number(change))
-        });
+        let change = row["change"].as_i64().map_or("-".into(), signed);
         let only = match (row["old"].is_null(), row["new"].is_null()) {
             (true, _) => ", only in the new class",
             (_, true) => ", only in the old class",
@@ -763,6 +840,18 @@ fn compared(report: &Value, out: &mut String) {
             gas("old"),
             gas("new")
         );
+        for one in list(row, "repetitions") {
+            let gas = |key: &str| one[key].as_i64().map_or("-".into(), number);
+            let _ = writeln!(
+                out,
+                "  {:>13} {:>13} {:>12}    each of the {} of {}",
+                gas("old"),
+                gas("new"),
+                one["change"].as_i64().map_or("-".into(), signed),
+                if one["unit"] == "times" { "repetitions" } else { word(one, "unit") },
+                word(one, "name")
+            );
+        }
     }
     out.push_str(
         "Each limit is for all inputs, without what the parameters add. A limit does not say how the\n\
@@ -780,6 +869,8 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         if report["conditional"] == true { ", under the values of --set" } else { "" },
         word(&report["prices"], "starknet")
     );
+    let hash = report["class"]["class_hash"].as_str().unwrap_or("not known without an ABI");
+    let _ = writeln!(out, "class hash {hash}");
     if proof["status"] == "proved" {
         let _ = writeln!(
             out,
@@ -791,6 +882,17 @@ pub(super) fn text(report: &Value, limit: usize) -> String {
         }
     } else {
         let _ = writeln!(out, "nothing is proved: {}", word(proof, "reason"));
+        if let Some(function) = proof["refused_at"]["function"].as_str() {
+            let entries = list(&proof["refused_at"], "entries");
+            let entries: Vec<_> = entries.iter().filter_map(Value::as_str).collect();
+            let _ = writeln!(
+                out,
+                "  the statement is in {function} ({}), which {} can call. The check is about the whole \
+                 class,\n  so this function takes the proof from every entry point",
+                word(&proof["refused_at"], "place"),
+                if entries.is_empty() { "no entry point".to_owned() } else { entries.join(", ") }
+            );
+        }
     }
     out += "estimated: how often loops run, the lengths of events, the prices of system calls\n";
     if report["compared"].is_null() {

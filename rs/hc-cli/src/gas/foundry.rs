@@ -5,14 +5,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::process::Output;
 
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 
 use super::prices::Prices;
+use crate::problem::{Code, Problem};
 
 /// Directory that Foundry writes traces to, and the name of the saved report in it.
-pub(super) const TRACES: &str = "snfoundry_trace";
+pub(crate) const TRACES: &str = "snfoundry_trace";
 pub(super) const REPORT: &str = "gas-report.txt";
 
 /// Foundry's names for the test itself.
@@ -282,6 +284,8 @@ pub(super) type Table = BTreeMap<(String, String), Row>;
 /// The gas report that `snforge test --gas-report` printed.
 #[derive(Debug, Default)]
 pub(super) struct Report {
+    /// Tests that ran with many inputs. Foundry saves no trace of them and prints a range of gas.
+    pub(super) fuzzed: BTreeSet<String>,
     /// The tests that passed.
     pub(super) tests: BTreeMap<String, Table>,
     /// The tests that failed. Foundry prints no gas for them.
@@ -323,6 +327,58 @@ pub(super) fn first_error(output: &str) -> String {
     lines.join("\n").trim_end().to_owned()
 }
 
+/// Why Foundry ran no test: the first error of the compiler, or else its own messages.
+pub(super) fn failure(done: &Output) -> Problem {
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let (output, other) = (text(&done.stdout), text(&done.stderr));
+    let error = first_error(&output);
+    if !error.is_empty() {
+        return Problem::new(
+            Code::BuildFailed,
+            format!("the project does not build:\n{error}"),
+            "correct the source. `snforge test` prints all errors",
+        );
+    }
+    // Foundry prints the cause on the error output, and what it was doing on the other one.
+    let mut lines: Vec<String> = Vec::new();
+    for line in plain(&(output.clone() + &other)).lines().map(str::trim) {
+        // A program that is missing or too old has a line of its own before the error.
+        let line = line.trim_start_matches(REFUSED).trim_start();
+        let error = line.starts_with("[ERROR]") || line.contains(MINIMUM);
+        if error && !lines.iter().any(|other| other == line) {
+            lines.push(line.to_owned());
+        }
+    }
+    if lines.is_empty() {
+        let last = |text: &str| plain(text).trim().lines().last().map(str::to_owned);
+        lines.push(last(&other).or_else(|| last(&output)).unwrap_or_else(|| "no output".into()));
+    }
+    let lines = lines.join("\n");
+    let next = if lines.lines().any(|line| line.starts_with("Scarb ") && line.contains(MINIMUM)) {
+        OLD_SCARB
+    } else if lines.contains(COMPILER) {
+        NEWER
+    } else {
+        "correct this, and run the command again"
+    };
+    Problem::new(
+        Code::FoundryFailed,
+        format!("snforge ran no test ({}):\n{lines}", done.status),
+        next,
+    )
+}
+
+/// Foundry's mark for a requirement that is not met, and its words for an old program.
+const REFUSED: char = '\u{274c}';
+const MINIMUM: &str = "satisfy minimal";
+const OLD_SCARB: &str = "build the project with a Scarb that this Foundry takes. If the project needs its old Scarb, \
+    set SNFORGE to the snforge of an older Foundry that takes it";
+
+/// The program that Foundry uses for the machine code of a class.
+const COMPILER: &str = "universal-sierra-compiler";
+const NEWER: &str = "install the newest universal-sierra-compiler, or set UNIVERSAL_SIERRA_COMPILER to the \
+    path of one that knows the Sierra version of your compiler";
+
 /// Did a test run, or did the project not build?
 pub(super) fn ran(output: &str) -> bool {
     let start =
@@ -339,6 +395,9 @@ impl Report {
             let line = line.trim();
             if let Some(rest) = line.strip_prefix("[PASS] ") {
                 let name = rest.split_whitespace().next().unwrap_or_default().to_owned();
+                if rest[name.len()..].trim_start().starts_with("(runs: ") {
+                    report.fuzzed.insert(name.clone());
+                }
                 report.tests.entry(name.clone()).or_default();
                 (test, contract) = (Some(name), None);
             } else if let Some(rest) = line.strip_prefix("[FAIL] ") {
@@ -510,6 +569,42 @@ Tests: 1 passed, 1 failed, 0 ignored, 12 filtered out
         assert_eq!(first_error(text), "error: bad\n --> a");
         assert!(!ran(text) && ran(TEXT) && ran("[FAIL] a::b\n"));
         assert_eq!(first_error(TEXT), "");
+    }
+
+    #[test]
+    fn a_fuzz_test_says_how_often_it_ran() -> Result<()> {
+        let text = "[PASS] a::runs_twice (l1_gas: ~0, l2_gas: ~893330)\n[PASS] a::any (runs: 4, (l1_gas: \
+                    {max: ~0, min: ~0}, l2_gas: {max: ~9, min: ~7}))\nTests: 2 passed\n";
+        assert_eq!(Report::parse(text)?.fuzzed, BTreeSet::from(["a::any".to_owned()]));
+        Ok(())
+    }
+
+    #[test]
+    fn gives_the_reason_of_foundry_if_no_test_ran() {
+        let failure = |stdout: &str, stderr: &str| {
+            let (stdout, stderr) = (stdout.into(), stderr.into());
+            failure(&Output { status: std::process::ExitStatus::default(), stdout, stderr })
+        };
+        let build = failure("error: bad\n --> a\n[ERROR] Failed to build\n", "");
+        assert_eq!(build.code, Code::BuildFailed);
+        let why = "[ERROR] No matching class found for version 1.10.0\n";
+        let old = failure(
+            "warn: unused\n[ERROR] Command universal-sierra-compiler failed\n",
+            &format!("{why}{why}"),
+        );
+        assert_eq!(old.code, Code::FoundryFailed);
+        assert!(old.reason.ends_with(&format!("failed\n{}", why.trim())), "{}", old.reason);
+        assert!(old.next.is_some_and(|next| next.contains("UNIVERSAL_SIERRA_COMPILER")));
+        let scarb = "Scarb Version 2.11.4 doesn't satisfy minimal 2.13.1";
+        let text = format!(
+            "Checking requirements\n\n\u{274c} {scarb}\n[ERROR] Requirements not satisfied\n"
+        );
+        let old = failure(&text, "");
+        assert!(old.reason.contains(&format!("\n{scarb}\n[ERROR] Requirements")), "{}", old.reason);
+        assert_eq!(old.next.as_deref(), Some(OLD_SCARB));
+        let other = failure("Compiling a\n", "thread main panicked\nnote: a backtrace\n");
+        assert!(other.reason.contains("note: a backtrace"), "{}", other.reason);
+        assert!(failure("", "").reason.contains("no output"));
     }
 
     #[test]

@@ -4,7 +4,7 @@
 //! becomes the relation of a Lean goal. No compilation reads it. The format is in
 //! `docs/operation-workbench.md`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use num_bigint::{BigInt, BigUint};
@@ -186,6 +186,9 @@ pub fn read(text: &str, ds: &Descriptions) -> Parsed<Workbench> {
                     Rule::Given(c.expr()?)
                 } else if c.keyword("let") {
                     let name = c.word()?;
+                    if is_output(name) {
+                        return Err(at(line, format!("{name} is the name of an output cell")));
+                    }
                     c.expect("=")?;
                     Rule::Let(name, c.expr()?)
                 } else if c.keyword("take") {
@@ -203,6 +206,12 @@ pub fn read(text: &str, ds: &Descriptions) -> Parsed<Workbench> {
         }
     }
     Ok(out)
+}
+
+/// Whether a name is `out0` and so on, which `owed(..)` and the Lean goal give to the output cells.
+pub fn is_output(name: &str) -> bool {
+    let number = name.strip_prefix("out");
+    number.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 fn take(c: &mut Cursor) -> Parsed<Rule> {
@@ -489,14 +498,6 @@ impl Meaning {
         Err((self.line, "no `take` applies to this input".into()))
     }
 
-    /// Whether an output is written `owed(e)`. The Lean form says nothing about such an output.
-    pub fn owes(&self) -> bool {
-        let is_owed = |cell: &Expr| matches!(cell, Expr::Call("owed", _));
-        let owes =
-            |rule: &Rule| matches!(rule, Rule::Take(_, _, cells) if cells.iter().any(is_owed));
-        self.rules.iter().any(|(_, rule)| owes(rule))
-    }
-
     /// The owed cells of the `take` on a line, for results that a prover chose.
     pub fn owed(
         &self,
@@ -523,17 +524,41 @@ impl Meaning {
         Ok(vec![])
     }
 
+    /// The output cells that no result fixes: the label of the branch, the position, and whether it is
+    /// `owed` to a later operation. Cells that are `_` can have any value.
+    pub fn open(&self) -> BTreeSet<(&'static str, usize, bool)> {
+        let mut out = BTreeSet::new();
+        for (_, rule) in &self.rules {
+            let Rule::Take(label, _, cells) = rule else { continue };
+            for (i, cell) in cells.iter().enumerate() {
+                if let Some(owed) = left(cell) {
+                    out.insert((*label, i, owed));
+                }
+            }
+        }
+        out
+    }
+
     /// The function as propositions in Lean. A cell of a list parameter `p` is `p_0`, an output
-    /// cell `out0`. `known` has the generic integers, `labels` the branches in order.
+    /// cell `out0`. `known` has the generic integers, `inputs` the names of the parameters and of their
+    /// cells, `labels` the branches in order.
     pub fn lean(
         &self,
         ds: &Descriptions,
         known: &Names,
+        inputs: &BTreeSet<String>,
         ranges: &BTreeMap<String, (BigInt, BigInt)>,
         labels: &[&str],
     ) -> Result<LeanMeaning, (usize, String)> {
         let mut out = LeanMeaning { given: vec![], branches: vec![vec![]; labels.len()] };
-        let mut scope = Lean { ds, known: known.clone(), ranges, lets: String::new() };
+        let mut scope = Lean {
+            ds,
+            known: known.clone(),
+            values: inputs.clone(),
+            conditions: BTreeSet::new(),
+            ranges,
+            lets: String::new(),
+        };
         let mut before: Vec<String> = Vec::new();
         for (line, rule) in &self.rules {
             let error = |why| (*line, why);
@@ -541,9 +566,16 @@ impl Meaning {
                 Rule::Given(e) => out.given.push(scope.closed(&scope.expr(e).map_err(error)?)),
                 Rule::Let(name, e) => {
                     let value = scope.expr(e).map_err(error)?;
-                    // The name now hides a generic integer.
-                    scope.known.remove(*name);
-                    let _ = write!(scope.lets, "let «{name}» : Int := {value}; ");
+                    let condition = scope.is_condition(e);
+                    // The name now hides an input, a generic integer or a function.
+                    scope.values.insert((*name).to_owned());
+                    if condition {
+                        scope.conditions.insert((*name).to_owned());
+                    } else {
+                        scope.conditions.remove(*name);
+                    }
+                    let kind = if condition { "Prop" } else { "Int" };
+                    let _ = write!(scope.lets, "let «{name}» : {kind} := {value}; ");
                 }
                 Rule::Take(label, condition, cells) => {
                     let branch = labels.iter().position(|l| l == label);
@@ -558,7 +590,12 @@ impl Meaning {
                         all.extend(scope.cell(i, cell).map_err(error)?);
                     }
                     let all = if all.is_empty() { "True".into() } else { all.join(" ∧ ") };
-                    out.branches[branch].push((cells.len(), scope.closed(&all)));
+                    let owed = (0..cells.len()).filter(|i| left(&cells[*i]) == Some(true));
+                    out.branches[branch].push(Row {
+                        cells: cells.len(),
+                        owed: owed.collect(),
+                        holds: scope.closed(&all),
+                    });
                     if condition.is_none() {
                         break;
                     }
@@ -574,15 +611,38 @@ impl Meaning {
 pub struct LeanMeaning {
     /// The preconditions.
     pub given: Vec<String>,
-    /// For every branch, the number of output cells and what holds for them. One of the
-    /// propositions has to hold.
-    pub branches: Vec<Vec<(usize, String)>>,
+    /// For every branch, its `take` rules. One of them has to hold.
+    pub branches: Vec<Vec<Row>>,
+}
+
+/// A `take` rule in Lean.
+#[derive(Debug, Clone)]
+pub struct Row {
+    /// The number of output cells.
+    pub cells: usize,
+    /// The cells that a later operation has to check.
+    pub owed: Vec<usize>,
+    /// What holds for the cells.
+    pub holds: String,
+}
+
+/// Whether the operation leaves an output cell open, and then whether it is owed.
+fn left(cell: &Expr) -> Option<bool> {
+    match cell {
+        Expr::Name("_") => Some(false),
+        Expr::Call("owed", _) => Some(true),
+        _ => None,
+    }
 }
 
 /// Writes expressions as Lean text.
 struct Lean<'a> {
     ds: &'a Descriptions,
     known: Names,
+    /// Names of inputs and of `let`. As in a run, they come before generic integers and functions.
+    values: BTreeSet<String>,
+    /// Those that stand for a condition.
+    conditions: BTreeSet<String>,
     ranges: &'a BTreeMap<String, (BigInt, BigInt)>,
     lets: String,
 }
@@ -592,9 +652,49 @@ impl Lean<'_> {
         format!("({}{text})", self.lets)
     }
 
-    /// The value of an expression without inputs.
+    /// The value of an expression that uses no input and no `let`.
+    fn fixed(&self, e: &Expr) -> Option<Number> {
+        if self.uses_a_value(e) {
+            return None;
+        }
+        Scope { ds: self.ds, names: &self.known, ranges: self.ranges }.eval(e).ok()
+    }
+
+    fn uses_a_value(&self, e: &Expr) -> bool {
+        match e {
+            Expr::Name(name) => self.values.contains(*name),
+            // `lo` and `up` take the name of a type.
+            Expr::Call("lo" | "up", _) | Expr::Int(_) | Expr::Text(_) | Expr::Tag(_) => false,
+            Expr::Call(_, es) | Expr::List(es) => es.iter().any(|e| self.uses_a_value(e)),
+            Expr::Infix(_, a, b) | Expr::Index(a, b) => {
+                self.uses_a_value(a) || self.uses_a_value(b)
+            }
+            Expr::Negate(e) | Expr::Not(e) | Expr::Splat(e) => self.uses_a_value(e),
+        }
+    }
+
     fn constant(&self, e: &Expr) -> Option<BigInt> {
-        Scope { ds: self.ds, names: &self.known, ranges: self.ranges }.int(e).ok()
+        match self.fixed(e) {
+            Some(Number::Int(n)) => Some(n),
+            _ => None,
+        }
+    }
+
+    /// Whether an expression is a condition and not a number.
+    fn is_condition(&self, e: &Expr) -> bool {
+        if let Some(value) = self.fixed(e) {
+            return matches!(value, Number::Bool(_));
+        }
+        match e {
+            Expr::Not(_) => true,
+            Expr::Infix(op, ..) => !matches!(
+                op,
+                Infix::Add | Infix::Sub | Infix::Mul | Infix::Div | Infix::Rem | Infix::Pow
+            ),
+            Expr::Name(name) => self.conditions.contains(*name),
+            Expr::Call("if", args) => args.get(1).is_some_and(|e| self.is_condition(e)),
+            _ => false,
+        }
     }
 
     /// What holds for output cell `i`.
@@ -611,8 +711,11 @@ impl Lean<'_> {
     }
 
     fn expr(&self, e: &Expr) -> Evaluated<String> {
-        if let Some(n) = self.constant(e) {
-            return Ok(if n.is_negative() { format!("({n})") } else { n.to_string() });
+        match self.fixed(e) {
+            Some(Number::Int(n)) if n.is_negative() => return Ok(format!("({n})")),
+            Some(Number::Int(n)) => return Ok(n.to_string()),
+            Some(Number::Bool(b)) => return Ok(if b { "True".into() } else { "False".into() }),
+            Some(Number::List(_)) | None => {}
         }
         let go = |e: &Expr| self.expr(e);
         Ok(match e {
@@ -648,9 +751,8 @@ impl Lean<'_> {
                 };
                 format!("«{list}_{index}»")
             }
-            Expr::Name("true") => "True".into(),
-            Expr::Name("false") => "False".into(),
-            Expr::Name(name) => format!("«{name}»"),
+            Expr::Name(name) if self.values.contains(*name) => format!("«{name}»"),
+            Expr::Name(name) => return Err(format!("unknown name {name}")),
             Expr::Call("if", args) if args.len() == 3 => {
                 format!("(if {} then {} else {})", go(&args[0])?, go(&args[1])?, go(&args[2])?)
             }

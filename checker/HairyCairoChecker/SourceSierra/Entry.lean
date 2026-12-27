@@ -189,13 +189,16 @@ theorem variantOk_sound {w : World} {fs : List Fact} (h : Holds w fs) {s x y : T
   · exact .inr (.inr ⟨tag a, vanishes_sound h b, vanishes_sound h c⟩)
 
 /-- The arguments are shown to have the declared types. Of the types with a relation between their
-cells only the enum is accepted. -/
+cells only the enum and the divisor with two limbs are accepted. -/
 def argsOk (fs : List Fact) : List Refine.TypedFlow.Ty → List Cells → Bool
   | [], [] => true
   | .mk _ cs :: ts, v :: vs => cellsOk fs cs v && argsOk fs ts vs
   | .variant id bits :: ts, [s, x, y] :: vs =>
     cellsOk fs (Refine.TypedFlow.Ty.variant id bits).cells [s, x, y] && variantOk fs s x y &&
       argsOk fs ts vs
+  | .divisor256 id :: ts, [x, y] :: vs =>
+    cellsOk fs (Refine.TypedFlow.Ty.divisor256 id).cells [x, y] && canonical fs x && canonical fs y &&
+      atLeast fs (.sub (.add x y) (.num 1)) && argsOk fs ts vs
   | _, _ => false
 
 theorem argsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
@@ -215,6 +218,19 @@ theorem argsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
       | [s, x, y], e =>
         simp only [argsOk, Bool.and_eq_true] at e
         exact .cons ⟨cellsOk_sound h e.1.1, variantOk_sound h e.1.2⟩ (argsOk_sound h e.2)
+    | divisor256 id =>
+      match v, e with
+      | [], e | [_], e | _ :: _ :: _ :: _, e => cases e
+      | [x, y], e =>
+        simp only [argsOk, Bool.and_eq_true] at e
+        have a := (canonical_sound h e.1.1.1.2).2
+        have b := (canonical_sound h e.1.1.2).2
+        have c := atLeast_sound h e.1.2
+        simp only [Term.eval] at c
+        refine .cons ⟨cellsOk_sound h e.1.1.1.1, ?_⟩ (argsOk_sound h e.2)
+        simp only [Refine.TypedFlow.part, HairyCairoSpec.Sierra.wideValue, cellsDen, words, List.map_cons, List.map_nil,
+          List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some]
+        omega
     | _ => cases e
 
 /-! ## Comparing one ending -/
@@ -300,9 +316,9 @@ def finish (P : Cairo.Program) (fs : List Fact) (c : SCfg) : Option SEnd :=
     | _ => none
 
 /-- **One ending is right**: it has the declared sizes, and the Sierra cells show what the source
-shows. Only a program with a gas counter may run out of gas. -/
-def endingOk (p : V1.Sierra) (mode : Semantic.Mode) (metered : Bool) (f : SFunc) (d : Cairo.Decl)
-    (a : Alt) (e : SEnd) : Bool :=
+shows. Only a program with a gas counter may run out of gas, and then the counter was followed. -/
+def endingOk (p : V1.Sierra) (mode : Semantic.Mode) (metered : Bool) (price : Nat) (f : SFunc)
+    (d : Cairo.Decl) (a : Alt) (e : SEnd) : Bool :=
   let sel := selectorTerm p mode f a.outs
   a.outs.map List.length == widths p f && match e.focus with
     | .give (.val v) => vanishes a.facts sel &&
@@ -310,7 +326,8 @@ def endingOk (p : V1.Sierra) (mode : Semantic.Mode) (metered : Bool) (f : SFunc)
           (SV.cellsAll d.refs e.env ++ SV.cells d.out v)
     | .stop w => decide (mode = .family) && vanishes a.facts (.sub sel (.num 1)) &&
         showsWords a.facts a.heap a.outs.flatten w
-    | .out => metered && decide (mode = .family) && vanishes a.facts (.sub sel (.num 1)) &&
+    | .out => (metered && decide (1 ≤ price) && a.purse.any (fun x => decide (x.2 ≤ (share : Int))) &&
+        spentFocus a.ending.focus) && decide (mode = .family) && vanishes a.facts (.sub sel (.num 1)) &&
         showsWords a.facts a.heap a.outs.flatten [message "Out of gas"]
     | _ => false
 
@@ -323,10 +340,11 @@ def SEnd.shownAs (w : World) (e : SEnd) : Option Cairo.Ending :=
   | _ => none
 
 theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semantic.Mode}
-    {metered : Bool} {f : SFunc} {d : Cairo.Decl} {a : Alt} {e : SEnd}
-    (k : Known full H w a.facts a.heap) (ok : endingOk p mode metered f d a e = true) :
+    {metered : Bool} {price : Nat} {f : SFunc} {d : Cairo.Decl} {a : Alt} {e : SEnd}
+    (k : Known full H w a.facts a.heap) (ok : endingOk p mode metered price f d a e = true) :
     (a.outs.map (cellsDen w)).map List.length = widths p f ∧
-    ∃ x g, SEnd.shownAs w e = some x ∧ (x = .outOfGas → metered = true) ∧
+    ∃ x g, SEnd.shownAs w e = some x ∧ (x = .outOfGas → metered = true ∧ 1 ≤ price ∧
+        spentFocus a.ending.focus = true ∧ ∃ i rise, a.purse = some (i, rise) ∧ rise ≤ (share : Int)) ∧
       ((f.rets.all fun t => !isGas p t) = true → g = 0) ∧
       Reads full p mode f H.heap (a.outs.map (cellsDen w)) (shown d ⟨x, g⟩) := by
   simp only [endingOk, Bool.and_eq_true, beq_iff_eq] at ok
@@ -356,8 +374,9 @@ theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semant
         rw [cellsDen, words, List.map_flatten] at this
         exact this
     · next at_ =>
-      simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
-      refine ⟨.outOfGas, _, by simp only [SEnd.shownAs, at_], fun _ => ok.1.1.1,
+      simp only [Bool.and_eq_true, decide_eq_true_eq, Option.any_eq_true] at ok
+      obtain ⟨⟨⟨⟨m, one⟩, x, some_, small⟩, spent⟩, _⟩ := ok.1.1
+      refine ⟨.outOfGas, _, by simp only [SEnd.shownAs, at_], fun _ => ⟨m, one, spent, x.1, x.2, some_, small⟩,
         fun gas => gasLeft_none gas (a.outs.map (cellsDen w)),
         .panicked ok.1.1.2 ?_ fun fl => ?_⟩
       · rw [selectorTerm_den]
@@ -416,8 +435,9 @@ theorem outer_start {P : Cairo.Program} {i : Cairo.Invocation} {d : Cairo.Decl} 
 /-! ## One shape -/
 
 /-- How a run may end, with or without a gas counter. -/
-def Ends (metered : Bool) (P : Cairo.Program) (i : Cairo.Invocation) (x : Cairo.Ending) : Prop :=
-  if metered then EndsMetered P i x else Cairo.Behaves P .free i (some x)
+def Ends (metered : Bool) (price : Nat) (P : Cairo.Program) (i : Cairo.Invocation) (x : Cairo.Ending) :
+    Prop :=
+  if metered then EndsMetered P price i x else Cairo.Behaves P .free i (some x)
 
 /-- The claim for one call with a base for the range-check segment. -/
 def CallRight (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl)
@@ -427,7 +447,7 @@ def CallRight (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl)
     Automatic.Admissible cx.p f args ∧ ∀ (full : Prop) (H : RunContext) (vs : List Sierra.Value),
       Refine.Returns (recorded full cx.p cx.md) H f.entry
         (Refine.Env.ofList (f.params.map Prod.fst) args) vs →
-      vs.map List.length = widths cx.p f ∧ ∃ x g, Ends cx.metered cx.P i x ∧
+      vs.map List.length = widths cx.p f ∧ ∃ x g, Ends cx.metered cx.price cx.P i x ∧
         ((f.rets.all fun t => !isGas cx.p t) = true → g = 0) ∧
         Reads full cx.p mode f H.heap vs (shown d ⟨x, g⟩)
 
@@ -447,6 +467,10 @@ of the range-check segment is the variable after those of the shape, and the cou
 def shapeFacts (s : Shape) : List Fact :=
   .nonneg (.var (s.ints + 1)) :: .nonneg (.sub (.num (2 ^ 64 - 1)) (.var (s.ints + 1))) :: s.facts
 
+/-- The position of the gas counter in the parameters. -/
+def gasAt (cx : Context) (f : SFunc) : Option Nat :=
+  if cx.metered then (f.params.map Prod.snd).findIdx? fun t => !isRc cx.p t && isGas cx.p t else none
+
 /-- What a check of a shape decides. -/
 structure ShapeCheck (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl) (e : Nat)
     (s : Shape) (args : List Cells) (alts : List Alt) : Prop where
@@ -458,10 +482,10 @@ structure ShapeCheck (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cair
   /-- The endings are complete. -/
   right : Point.Right cx
     { ints := s.ints + 2, facts := shapeFacts s, pc := f.entry, names := f.params.map Prod.fst,
-      params := args, fn := some (.fn e, s.vals), alts }
+      params := args, fn := some (.fn e, s.vals), alts, purse := gasAt cx f }
   /-- Each ending is right. -/
   endings : (alts.all fun a => (finish cx.P a.facts (resumeAt (outer d e s.vals) a.ending
-    (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode cx.metered f d a x) = true
+    (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode cx.metered cx.price f d a x) = true
 
 theorem finish_sound {P : Cairo.Program} {w : World} {fs : List Fact} (h : Holds w fs) {c : SCfg}
     {e : SEnd} (ok : finish P fs c = some e) (v : Nat) (cut : Option Nat) :
@@ -534,8 +558,29 @@ theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : 
   refine ⟨_, placed, ?_, fun full H vs run => ?_⟩
   · obtain ⟨ts, dom, ok⟩ := Option.any_eq_true .. |>.mp c.typed
     exact ⟨ts, dom, argsOk_sound holds ok⟩
-  obtain ⟨r, ⟨a, am, u', v, keep, k, rfl, rfl⟩, sh⟩ := Goal.all_runs (c.right full H) (w := (u, 0))
-    ⟨holds, nofun⟩ (vs := vs) (by
+  -- The counter at the start is the one of the call.
+  let point : Point :=
+    { ints := s.ints + 2, facts := shapeFacts s, pc := f.entry, names := f.params.map Prod.fst,
+      params := args, fn := some (.fn i.entry, s.vals), alts, purse := gasAt cx f }
+  have owes : point.start.Owes cx.price u 0 i.gas i.gas := by
+    intro q e
+    obtain ⟨n, at_, e⟩ := Option.bind_eq_some_iff.mp e
+    change gasAt cx f = some n at at_
+    unfold gasAt at at_
+    split at at_
+    case isFalse => cases at_
+    obtain ⟨lt, ok, _⟩ := List.findIdx?_eq_some_iff_getElem.mp at_
+    simp only [Bool.and_eq_true, Bool.not_eq_true'] at ok
+    have cell := (fill_implicit c.placed n _ (List.getElem?_eq_getElem lt)).2 ok.1 ok.2
+    change (match args[n]? with | some [x] => some (Purse.mk x 0) | _ => none) = some q at e
+    rw [cell] at e
+    cases e
+    have value : (Purse.mk (.var (s.ints + 1)) 0).value u = i.gas := by
+      simp only [Purse.value, Term.eval, counter, Felt.ofInt_natCast]
+      exact Nat.mod_eq_of_lt (by rw [PRIME_eq]; omega)
+    rw [value]; exact Owed.start
+  obtain ⟨r, ⟨a, am, u', v, keep, k, rfl, rfl, after⟩, sh⟩ := Goal.all_runs (c.right full H)
+    (w := (u, 0, i.gas, i.gas)) ⟨⟨holds, nofun⟩, owes⟩ (vs := vs) (by
       show Refine.Returns _ _ f.entry ((Refine.Env.ofList (f.params.map Prod.fst) args).map _) _
       rw [Refine.Env.ofList, map_set_all]; exact run)
   have fin := List.all_eq_true.mp c.endings a am
@@ -551,10 +596,14 @@ theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : 
     unfold Shows at whole
     split at whole
     · next n q =>
-      rw [q] at last; cases last
-      simp only [Ends, paid rfl, ite_true]
-      exact .inr ⟨rfl, n, behaves_of_run (τ := stopAt n) rfl
-        ((outer_start known ta tr same (some n)).trans whole.2) rfl⟩
+      have at_ := (ends none).2
+      rw [q] at last at_; cases last; cases at_
+      obtain ⟨m, one, spent, j, rise, some_, small⟩ := paid rfl
+      have owed := after j rise some_
+      rw [spent_den, spent] at owed
+      simp only [Ends, m, ite_true]
+      exact .inr ⟨rfl, v, behaves_of_run (τ := stopAt v) rfl
+        ((outer_start known ta tr same (some v)).trans whole.2) rfl, owed.short low small one⟩
     · obtain ⟨_, _, _, all⟩ := whole
       have free : Cairo.Behaves cx.P .free i (some x) := behaves_of_run (τ := .free) rfl
         ((outer_start known ta tr same none).trans (all none nofun)) last

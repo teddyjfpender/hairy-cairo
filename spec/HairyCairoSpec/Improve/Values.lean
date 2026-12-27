@@ -9,8 +9,8 @@ elements and not two pointers. Builtin cursors, the system pointer and the gas c
 without content, and the wallet is part of the state. So no operation can read the gas that is
 left. A program with an operation that does so has no meaning here and must be refused.
 
-This level is not yet connected to the pointers of raw Sierra or to CASM. A theorem about it says
-nothing about CASM until that adapter is proved. See docs/spec/25-improvement.md.
+A theorem about this level says nothing about CASM by itself. `Improve.joined` of the checker connects
+the two, under premises about the run. See docs/spec/25-improvement.md, section 25.6.
 -/
 
 namespace HairyCairoSpec.Improve

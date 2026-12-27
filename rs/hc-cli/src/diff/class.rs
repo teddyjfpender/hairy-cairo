@@ -25,30 +25,29 @@ const PATIENCE: Duration = Duration::from_secs(300);
 
 /// Kind and selector, by which entry points of two classes belong together.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct Key {
-    pub(super) kind: &'static str,
-    pub(super) selector: String,
+pub(crate) struct Key {
+    pub(crate) kind: &'static str,
+    pub(crate) selector: String,
 }
 
 #[derive(Debug)]
-pub(super) struct Class {
-    pub(super) path: PathBuf,
+pub(crate) struct Class {
+    pub(crate) path: PathBuf,
     /// Without debug data. The ABI is JSON, also if the file has it as text.
-    pub(super) seen: Value,
-    pub(super) program: Program,
-    pub(super) entries: BTreeMap<Key, usize>,
-    pub(super) places: Places,
+    pub(crate) seen: Value,
+    pub(crate) program: Program,
+    pub(crate) entries: BTreeMap<Key, usize>,
+    pub(crate) places: Places,
     /// The class hash and the digest of the file. The hash is null if nobody could compute it.
-    pub(super) identity: Value,
+    pub(crate) identity: Value,
     /// The versions of Sierra and of the compiler that the class names.
-    pub(super) versions: [String; 2],
+    pub(crate) versions: [String; 2],
 }
 
 impl Class {
-    pub(super) fn read(path: &Path) -> Result<Self> {
+    pub(crate) fn read(path: &Path) -> Result<Self> {
         let reading = || format!("reading {}", path.display());
-        let bytes = std::fs::read(path).with_context(reading)?;
-        let class = crate::class::parse(path, &bytes)?;
+        let (bytes, class) = crate::class::load(path)?;
         Self::decode(path, &bytes, class).with_context(reading)
     }
 
@@ -98,7 +97,7 @@ impl Class {
     }
 
     /// A statement for the report: its function, and the closest line of the source.
-    pub(super) fn place(&self, function: usize, statement: usize) -> Value {
+    pub(crate) fn place(&self, function: usize, statement: usize) -> Value {
         let mut inside = self.program.statements_of(function);
         inside.start = inside.start.min(statement);
         let place = self.places.near(&inside, statement);
@@ -108,12 +107,12 @@ impl Class {
         })
     }
 
-    pub(super) fn felts(&self) -> usize {
+    pub(crate) fn felts(&self) -> usize {
         self.seen["sierra_program"].as_array().map_or(0, Vec::len)
     }
 
     /// The length of the machine code that the official compiler 2.22.0 makes, or why it is unknown.
-    pub(super) fn compiled(&self) -> Result<u64> {
+    pub(crate) fn compiled(&self) -> Result<u64> {
         let scratch = Scratch::new(&std::env::temp_dir())?;
         // The official reader takes an ABI only as JSON, and the size does not depend on it.
         let mut bare = self.seen.clone();

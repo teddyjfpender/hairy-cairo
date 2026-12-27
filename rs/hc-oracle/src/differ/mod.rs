@@ -5,50 +5,81 @@
 //! and only after running it again. What counts is what others can see: the result or the panic,
 //! the changed storage, and the events, messages and calls in their order, with the storage that a
 //! called contract can see. Gas does not count, and a run without enough gas shows nothing.
+//!
+//! Half of the inputs start from a state that calls of the old class make (see `state`). For the
+//! others the search chooses the storage, and it replaces values that do not fit their type.
+//!
+//! A run that checks a signature gets one from the search (see `sign`), because nothing else would come
+//! behind the check.
+//!
+//! A value that has to be equal to another one is solved for (see `solve`), because nobody draws it.
+//!
+//! A difference that needs different answers to different calls of the two versions counts less (see
+//! `parting`), and the report says so.
 
 mod abi;
 mod draw;
 mod host;
+mod observe;
+mod parting;
+mod places;
 mod reach;
+mod run;
+mod sign;
+mod solve;
+mod state;
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet, VecDeque};
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail, ensure};
-use cairo_lang_runnable_utils::builder::RunnableBuilder;
-use cairo_lang_runner::{
-    Arg, CairoHintProcessor, PreparedStarknetContext, ProfilingInfoCollectionConfig,
-    RunResultValue, SierraCasmRunner, StarknetExecutionResources, StarknetState,
-};
-use cairo_lang_sierra::program::{Function, GenericArg, Program};
-use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
-use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
+use anyhow::{Context, Result, bail};
 use cairo_vm::Felt252;
-use cairo_vm::vm::runners::cairo_runner::RunResources;
 use serde_json::{Value, json};
 
 use self::abi::{Abi, Param};
-use self::draw::{Draw, Pool, Random, fit};
-use self::host::{Answer, Call, Effect, Host, Input, Kind, fields};
+use self::draw::{Draw, Pool, Random, fit, power};
+use self::host::{Answer, Call, Input, Kind, fields};
+pub use self::observe::{OBSERVED, observe};
+use self::parting::{Parting, parting};
 use self::reach::Reach;
-use crate::run::AVAILABLE_GAS;
+use self::run::{
+    Entry, Misfit, Outcome, PANIC, Run, Side, difference, felts, hex, kind, outcome, part,
+};
+use self::sign::{Check, Place, Signer, put};
+use self::solve::Seen;
+use self::state::{Calls, Maker, follow, in_order, known, stored};
 
 /// Format of the report.
 pub const FORMAT: &str = "hc-meta/class-differ/v1";
-/// Longer runs show nothing.
-const MAX_STEPS: usize = 1_000_000;
-/// The difference between two runs that both fail.
-const PANIC: &str = "the panic data";
+/// Why an input counts as unknown.
+const LOST: &str = "a difference that did not come back";
+/// Different calls of the two versions that can get the same answer.
+const JOINED: usize = 16;
 /// Inputs that may be spent on a larger difference than that.
 const LARGER: usize = 500;
+/// Inputs after the largest difference, to see of which kinds the others are.
+const KINDS: usize = 200;
 /// Runs that may be spent on a simpler input.
 const SIMPLER: usize = 200;
+/// Runs that a new signature takes, more or less.
+const SIGNED: usize = 5;
+/// Places of an input at which one equation is solved.
+const PLACES: usize = 40;
+/// How often the search solves for each pair of tests at which the two versions ended, and in all.
+const SOLVED: [usize; 2] = [2, 40];
+/// Inputs with the smallest value that does not fit, for each place of the storage.
+const BORDERS: usize = 4;
 /// Inputs for which all places get the constants that only one class has.
 const SPECIAL: usize = 3;
+/// Inputs that return after calls of the old class, for which one caller becomes each of these constants.
+const RENAMED: usize = 3;
 /// How many of these constants, and of the places of one sort, are used.
 const CONSTANTS: usize = 24;
+
+/// Stored values that are replaced in one input because they do not fit their type.
+const REPAIRS: usize = 40;
 
 /// Most frequent panics in the report.
 const PANICS: usize = 3;
@@ -76,223 +107,8 @@ pub struct Limits {
     pub time: Duration,
     /// The same seed gives the same inputs.
     pub seed: u64,
-}
-
-/// What a run showed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Outcome {
-    /// Returned data, storage that changed, and effects.
-    Returned(Vec<Felt252>, BTreeMap<Felt252, Felt252>, Vec<Effect>),
-    /// Panic data. Everything else is undone.
-    Panicked(Vec<Felt252>),
-    /// The run did not end, or ran out of gas.
-    Unknown(String),
-}
-
-/// One contract class, ready to run.
-struct Side {
-    program: Program,
-    runner: SierraCasmRunner,
-    /// Whether each statement has machine code.
-    code: Vec<bool>,
-    entries: BTreeMap<(&'static str, Felt252), usize>,
-    abi: Abi,
-}
-
-/// One entry point, ready to run.
-struct Entry<'a> {
-    side: &'a Side,
-    function: &'a Function,
-    reach: Reach,
-    processor: CairoHintProcessor<'a>,
-    context: PreparedStarknetContext,
-}
-
-impl Side {
-    fn read(bytes: &[u8]) -> Result<Self> {
-        let abi = Abi::read(&serde_json::from_slice(bytes).context("not a contract class")?);
-        let class = crate::backend::read_class(bytes)?;
-        let mut program = class.extract_sierra_program(false)?.program;
-        let points = &class.entry_points_by_type;
-        let mut entries = BTreeMap::new();
-        for (kind, list) in [
-            ("constructor", &points.constructor),
-            ("external", &points.external),
-            ("l1_handler", &points.l1_handler),
-        ] {
-            for point in list {
-                ensure!(point.function_idx < program.funcs.len(), "entry point without a function");
-                entries.insert((kind, Felt252::from(&point.selector)), point.function_idx);
-            }
-        }
-        name_results(&mut program, entries.values().copied());
-        let built =
-            RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
-        let places = &built.casm_program().debug_info.sierra_statement_info;
-        let code = places.iter().map(|place| place.start_offset < place.end_offset).collect();
-        let runner = SierraCasmRunner::new(
-            program.clone(),
-            Some(MetadataComputationConfig::default()),
-            OrderedHashMap::default(),
-            // Only to see which statements ran.
-            Some(ProfilingInfoCollectionConfig {
-                max_stack_trace_depth: 0,
-                collect_scoped_sierra_statement_weights: false,
-            }),
-        )?;
-        Ok(Self { program, runner, code, entries, abi })
-    }
-
-    fn entry(&self, kind: &str, selector: &Felt252) -> Result<Entry<'_>> {
-        let found = self.entries.iter().find(|((k, s), _)| *k == kind && s == selector);
-        let (_, index) = found.context("a class does not have this entry point")?;
-        let function = &self.program.funcs[*index];
-        let (processor, context) = self.runner.prepare_starknet_context(
-            function,
-            vec![Arg::Array(vec![])],
-            Some(AVAILABLE_GAS),
-            StarknetState::default(),
-        )?;
-        let reach = Reach::of(&self.program, *index, &self.code);
-        Ok(Entry { side: self, function, reach, processor, context })
-    }
-}
-
-/// The runner tells a panic from a result by the name of the type, which a class does not have.
-fn name_results(program: &mut Program, entries: impl Iterator<Item = usize>) {
-    let results: HashSet<_> =
-        entries.flat_map(|i| &program.funcs[i].signature.ret_types).cloned().collect();
-    for declaration in &mut program.type_declarations {
-        if declaration.long_id.generic_id.0 == "Enum"
-            && results.contains(&declaration.id)
-            && let Some(GenericArg::UserType(name)) = declaration.long_id.generic_args.first_mut()
-        {
-            name.debug_name = Some("core::panics::PanicResult::".into());
-        }
-    }
-}
-
-impl Entry<'_> {
-    /// Runs the entry point, and adds the answers that it needed to the input. The second result
-    /// has the statements that ran.
-    fn run(&self, input: &mut Input, selector: Felt252, draw: &Draw) -> (Outcome, Vec<usize>) {
-        let calldata = input.args.iter().flatten().map(|value| Arg::Value(*value)).collect();
-        let mut user_args = self.processor.user_args.clone();
-        let arrays = user_args.iter_mut().flatten().filter(|arg| matches!(arg, Arg::Array(_)));
-        if let Some(arg) = arrays.last() {
-            *arg = Arg::Array(calldata);
-        }
-        let inner = CairoHintProcessor {
-            runner: Some(&self.side.runner),
-            user_args,
-            string_to_hint: self.processor.string_to_hint.clone(),
-            starknet_state: StarknetState::default(),
-            run_resources: RunResources::new(MAX_STEPS),
-            syscalls_used_resources: StarknetExecutionResources::default(),
-            no_temporary_segments: true,
-            markers: vec![],
-            panic_traceback: vec![],
-        };
-        let context = PreparedStarknetContext {
-            hints_dict: self.context.hints_dict.clone(),
-            bytecode: self.context.bytecode.clone(),
-            builtins: self.context.builtins.clone(),
-        };
-        let mut host = Host {
-            inner,
-            input: input.clone(),
-            selector,
-            draw: draw.clone(),
-            written: BTreeMap::new(),
-            effects: vec![],
-        };
-        let result = catch_unwind(AssertUnwindSafe(|| {
-            self.side.runner.run_function_with_prepared_starknet_context(
-                self.function,
-                &mut host,
-                context,
-            )
-        }));
-        let changed = host.changed();
-        *input = host.input;
-        let result = match result {
-            Ok(Ok(result)) => result,
-            Ok(Err(error)) if error.to_string().contains("no remaining steps") => {
-                return (Outcome::Unknown(format!("more than {MAX_STEPS} steps")), vec![]);
-            }
-            Ok(Err(_)) => return (Outcome::Unknown("the machine stopped".into()), vec![]),
-            Err(_) => return (Outcome::Unknown("the runner stopped".into()), vec![]),
-        };
-        let ran = result.profiling_info.iter().flat_map(|info| {
-            info.sierra_statement_weights.iter_sorted().map(|(statement, _)| statement.0)
-        });
-        let ran = ran.collect();
-        let outcome = match result.value {
-            RunResultValue::Panic(data) if data.iter().any(|v| host::name(v) == "Out of gas") => {
-                Outcome::Unknown("out of gas".into())
-            }
-            RunResultValue::Panic(data) => Outcome::Panicked(data),
-            RunResultValue::Success(span) => match returned(&span, &result.memory) {
-                Some(data) => Outcome::Returned(data, changed, host.effects),
-                None => Outcome::Unknown("a result of an unknown form".into()),
-            },
-        };
-        (outcome, ran)
-    }
-}
-
-/// The data between the two pointers of a span.
-fn returned(span: &[Felt252], memory: &[Option<Felt252>]) -> Option<Vec<Felt252>> {
-    let [start, end] = span else { return None };
-    let at = |felt: &Felt252| usize::try_from(felt.to_biguint()).ok();
-    memory.get(at(start)?..at(end)?)?.iter().copied().collect()
-}
-
-/// Whether a run ended because a stored value does not fit its type. No contract writes such a value,
-/// so it does not matter which of two failures comes first.
-fn misfit(outcome: &Outcome) -> bool {
-    let Outcome::Panicked(data) = outcome else { return false };
-    data.iter().map(host::name).any(|text| {
-        (text.starts_with("Store") && text.contains(" - non "))
-            || ["Non ContractAddress", "Non ClassHash", "Non StorageAddress"].contains(&&*text)
-    })
-}
-
-/// The first thing that two outcomes disagree on.
-fn difference(old: &Outcome, new: &Outcome) -> Option<String> {
-    match (old, new) {
-        (Outcome::Unknown(_), _) | (_, Outcome::Unknown(_)) => None,
-        (Outcome::Panicked(_), Outcome::Panicked(_)) if misfit(old) || misfit(new) => None,
-        _ if old == new => None,
-        (Outcome::Panicked(_), Outcome::Panicked(_)) => Some(PANIC.into()),
-        (
-            Outcome::Returned(data, storage, effects),
-            Outcome::Returned(new_data, new_storage, new_effects),
-        ) => Some(if data != new_data {
-            "the returned data".into()
-        } else if storage == new_storage {
-            in_effects(effects, new_effects).into()
-        } else {
-            let mut keys = storage.keys().chain(new_storage.keys());
-            let key = keys.find(|key| storage.get(key) != new_storage.get(key));
-            format!("the storage at {}", key.map(hex).unwrap_or_default())
-        }),
-        _ => Some("whether the call panics".into()),
-    }
-}
-
-/// The first difference between two lists of effects.
-fn in_effects(old: &[Effect], new: &[Effect]) -> &'static str {
-    match old.iter().zip(new).find(|(old, new)| old != new) {
-        Some((Effect::Call(old, _), Effect::Call(new, _))) if old == new => {
-            "the storage that a called contract can see"
-        }
-        Some((Effect::Event(..), Effect::Event(..))) => "an event",
-        Some((Effect::Message(..), Effect::Message(..))) => "a message to L1",
-        Some((Effect::Call(..), Effect::Call(..))) => "a call",
-        Some(_) => "the order of the effects",
-        None => "the number of events, messages and calls",
-    }
+    /// Two calls that panic with other data are no difference.
+    pub quiet: bool,
 }
 
 /// How the arguments of an input are made.
@@ -314,19 +130,53 @@ struct Found {
     near: Vec<Input>,
     /// Inputs with a constant that only one class has, to try next.
     special: VecDeque<Input>,
+    /// Inputs with a new signature or another caller, to try next.
+    ready: VecDeque<Input>,
+    /// Inputs that got another caller.
+    renamed: usize,
+    /// Inputs with a value that a test wants, to try next.
+    solved: VecDeque<Input>,
+    /// How often each place of the storage got the smallest value that does not fit.
+    borders: BTreeMap<Felt252, usize>,
+    /// The last tests of the runs for which the search solved.
+    ends: BTreeMap<[Option<usize>; 2], usize>,
     /// Inputs on which both classes did the same.
     agreed: usize,
+    /// Those that started from a state that calls make.
+    made: usize,
     /// Those on which both returned.
     returned: usize,
+    /// Those that came to the check of a signature, and those that had one of the search there.
+    signatures: (usize, usize),
     /// How often both panicked with the same data.
     panics: BTreeMap<Vec<Felt252>, usize>,
     /// Those that came to the obstacle in the old and in the new class.
     reached: (usize, usize),
     unknown: BTreeMap<String, usize>,
+    /// Those that agreed apart from the data of a panic.
+    quiet: usize,
+    /// The data that both versions had then.
+    fails: HashSet<[Vec<Felt252>; 2]>,
+    /// How often each kind of difference came.
+    kinds: BTreeMap<String, usize>,
+}
+
+/// Why an input is not shown although the versions differ on it.
+const NO_TRUTH: &str = "the versions differ only with a stored value other than 0 and 1 in a slot that both only \
+                        compare with 0. A bool never has such a value, but a felt252 can";
+
+/// The weight of a difference where one of the two calls ends well, and that needs no two answers.
+const CLEAR: usize = 2;
+
+/// How much a difference tells. A state that calls make is certain, and one that the search chose may not
+/// exist. Two calls that both fail matter less than one that ends well, and so does a difference that needs
+/// different answers to different calls.
+fn weight(what: &str, joined: bool, input: &Input) -> usize {
+    CLEAR * usize::from(what != PANIC && joined) + usize::from(input.before.is_some())
 }
 
 /// The search for one entry point.
-struct Search<'a> {
+struct Search<'s, 'a> {
     old: Entry<'a>,
     new: Entry<'a>,
     kind: &'a str,
@@ -337,22 +187,162 @@ struct Search<'a> {
     forms: Vec<Form<'a>>,
     pool: Arc<Pool>,
     random: Random,
+    calls: &'s Calls<'a>,
+    maker: Maker<'s, 'a>,
+    signer: RefCell<Signer>,
+    /// `Limits::quiet`.
+    quiet: bool,
 }
 
-impl Search<'_> {
+impl Search<'_, '_> {
     fn draw(&self, input: &Input, seed: u64, wild: bool) -> Draw {
         let mut used = [input.field("caller"), input.field("contract")].concat();
         used.extend(input.info.get("account").into_iter().flatten());
         used.extend(input.args.iter().flatten().take(64));
-        used.extend(input.storage.values().take(64));
-        Draw { seed, wild, used, pool: Arc::clone(&self.pool) }
+        match &input.before {
+            Some(steps) => used.extend(known(steps, &input.storage)),
+            None => used.extend(input.storage.values().take(64)),
+        }
+        // What calls did not write is zero.
+        let storage = wild && input.before.is_none();
+        Draw { seed, storage, answers: wild, used, pool: Arc::clone(&self.pool) }
     }
 
-    /// Runs both classes on one input, which gets all answers that they need.
-    fn both(&self, input: &mut Input, draw: &Draw) -> (Outcome, Outcome) {
-        let (old, _) = self.old.run(input, self.selector, draw);
-        let (new, _) = self.new.run(input, self.selector, draw);
-        (old, new)
+    /// Runs both classes on one input, which gets all answers that they need. A value that the search
+    /// put into the storage is replaced if it does not fit its type, because no contract has it.
+    fn both(&self, input: &mut Input, draw: &Draw) -> (Run, Run) {
+        let mut left = if input.before.is_none() { REPAIRS } else { 0 };
+        loop {
+            let old = self.old.run(input, self.selector, draw);
+            if left > 0 && repair(input, &old, &[]) {
+                left -= 1;
+                continue;
+            }
+            let new = self.new.run(input, self.selector, draw);
+            if left > 0 && repair(input, &new, &old.reads) {
+                left -= 1;
+                continue;
+            }
+            return (old, new);
+        }
+    }
+
+    /// Replaces a stored value above 1 by 1 if the difference does not need it. False if it needs one in a
+    /// slot that both versions only compare with 0, as they do with a `bool`. A contract that writes
+    /// back what it read turns such a value into 1, and one that does not leaves it.
+    fn truths(&self, input: &mut Input) -> bool {
+        if input.before.is_some() {
+            return true;
+        }
+        let large =
+            |(place, value): (&Felt252, &Felt252)| (*value > Felt252::ONE).then_some(*place);
+        for place in input.storage.iter().filter_map(large).collect::<Vec<_>>() {
+            let mut other = input.clone();
+            other.storage.insert(place, Felt252::ONE);
+            if self.again(&mut other).is_some() {
+                *input = other;
+            } else if self.only_tested(input, place) {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// Whether the difference is there for all values but 0 and 1 in this place, with the same end of both
+    /// calls, as far as some very different values show. Only a `bool` and a felt that is compared with 0
+    /// pass: another type refuses one of the values, and an owner or a key has to be one number.
+    fn only_tested(&self, input: &Input, place: Felt252) -> bool {
+        let ends = |value: Felt252| {
+            let mut other = input.clone();
+            other.storage.insert(place, value);
+            let draw = self.draw(input, 0, false);
+            let (old, new) = self.both(&mut other, &draw);
+            let kept = other.storage.get(&place) == Some(&value);
+            (kept && self.differs(&other, &old, &new).is_some())
+                .then_some((old.outcome, new.outcome))
+        };
+        let Some(first) = input.storage.get(&place).and_then(|own| ends(*own)) else {
+            return false;
+        };
+        let others = [Felt252::from(2), Felt252::from(3), Felt252::from(power(64) + 5u8)];
+        let large = [Felt252::from(power(128) + 7u8), Felt252::MAX];
+        others.into_iter().chain(large).all(|value| ends(value).as_ref() == Some(&first))
+    }
+
+    /// The input with signatures of the search, if a run checked others. The new class counts only if the old
+    /// one has nothing to sign, because a signature for the old one is what its users have.
+    fn sign(&self, input: &Input, old: &Run, new: &Run, draw: &Draw) -> Option<Input> {
+        if old.checks.iter().chain(&new.checks).any(Check::signed) {
+            return None;
+        }
+        let entry = match (&old.checks[..], &new.checks[..]) {
+            ([], []) => return None,
+            ([], _) => &self.new,
+            _ => &self.old,
+        };
+        self.signer.borrow_mut().sign(input, &mut |input| {
+            self.settle(input).then(|| entry.run(input, self.selector, draw).checks)
+        })
+    }
+
+    /// The same difference or a larger one, with one answer for calls that differ. If the difference needs
+    /// different answers, the result has these calls.
+    fn join(&self, input: &mut Input) -> Option<Parting> {
+        let mut other = input.clone();
+        let mut last = None;
+        for _ in 0..JOINED {
+            let draw = self.draw(&other, 0, false);
+            let (old, new) = self.both(&mut other, &draw);
+            let place = parting(&old, &new).filter(|place| place.apart(&other))?;
+            let joined = [false, true].into_iter().find_map(|from_new| {
+                let mut next = other.clone();
+                place.join(&mut next, from_new);
+                self.again(&mut next).map(|_| next)
+            });
+            let Some(next) = joined else { return Some(place) };
+            last = Some(place);
+            other = next;
+            input.clone_from(&other);
+        }
+        last
+    }
+
+    /// The input with one answer for both calls: each constant of the program in turn. The code after the calls
+    /// may want exactly that answer.
+    fn agreeing(&self, input: &Input, place: &Parting) -> impl Iterator<Item = Input> {
+        let constants = self.pool.changed.iter().chain(&self.pool.constants).take(CONSTANTS);
+        constants.map(|value| {
+            let mut other = input.clone();
+            place.both(&mut other, *value);
+            other
+        })
+    }
+
+    /// What differs for this input, which gets the answers that are missing.
+    fn again(&self, input: &mut Input) -> Option<String> {
+        let draw = self.draw(input, 0, false);
+        let (old, new) = self.both(input, &draw);
+        self.differs(input, &old, &new)
+    }
+
+    /// What differs, unless the search chose a stored value that no contract has. The old version reads
+    /// all that it wrote. If the new version rejects a value that the old one accepted, that counts.
+    fn differs(&self, input: &Input, old: &Run, new: &Run) -> Option<String> {
+        let what = difference(&old.outcome, &new.outcome)?;
+        let ignored = self.quiet && what == PANIC;
+        (!ignored && !impossible(input, old, new)).then_some(what)
+    }
+
+    /// Makes the storage of an input again by its calls. False if they do not work any more.
+    fn settle(&self, input: &mut Input) -> bool {
+        let Some(steps) = &input.before else { return true };
+        if !in_order(steps, input) {
+            return false;
+        }
+        let Some((steps, storage)) = self.calls.replay(steps) else { return false };
+        input.before = Some(Arc::new(steps));
+        input.storage = storage;
+        true
     }
 
     /// Arguments that follow the types of an ABI.
@@ -384,19 +374,23 @@ impl Search<'_> {
     }
 
     /// `lost` says that no input came to the obstacle so far. Then the ABI may be wrong.
-    fn fresh(&mut self, lost: bool) -> Input {
+    fn fresh(&mut self, lost: bool, made: bool) -> Input {
         let mut input = Input::default();
-        for (name, range) in [("block_number", 1_000_000), ("block_timestamp", 100_000_000)] {
-            let usual = input.field(name)[0];
-            input.info.insert(name, vec![usual + Felt252::from(self.random.below(range))]);
-        }
-        if self.random.chance(10) {
-            input.info.insert("caller", vec![Felt252::ZERO]);
+        if made && self.maker.state(&mut input, &mut self.random) {
+            self.follow(&mut input);
+        } else {
+            for (name, range) in [("block_number", 1_000_000), ("block_timestamp", 100_000_000)] {
+                let usual = input.field(name)[0];
+                input.info.insert(name, vec![usual + Felt252::from(self.random.below(range))]);
+            }
+            if self.random.chance(10) {
+                input.info.insert("caller", vec![Felt252::ZERO]);
+            }
         }
         if self.random.chance(20) {
             self.change(&mut input, "signature", Kind::List);
         }
-        let fields: Vec<_> = fields().collect();
+        let fields = free(&input);
         if self.random.chance(35)
             && let Some((name, kind)) = self.random.pick(&fields)
         {
@@ -430,6 +424,13 @@ impl Search<'_> {
         input
     }
 
+    /// Gives the call a caller and a time that fit the calls before it.
+    fn follow(&mut self, input: &mut Input) {
+        let draw = self.draw(input, 0, true);
+        let steps = input.before.clone().unwrap_or_default();
+        follow(input, &steps, &draw, &mut self.random);
+    }
+
     /// Changes one or two things of an input that did something new.
     fn mutate(&mut self, input: &mut Input) {
         for _ in 0..=self.random.below(2) {
@@ -451,6 +452,12 @@ impl Search<'_> {
                         *felt = draw.value(&mut self.random);
                     }
                 }
+                // Another state that calls make, and not another value in it.
+                3..6 if input.before.is_some() => {
+                    if self.maker.state(input, &mut self.random) {
+                        self.follow(input);
+                    }
+                }
                 3..6 if !input.storage.is_empty() => {
                     let at = self.random.below(input.storage.len());
                     if let Some(value) = input.storage.values_mut().nth(at) {
@@ -467,13 +474,14 @@ impl Search<'_> {
                         *answer = Answer { fails, data };
                     }
                 }
+                7 if input.before.is_some() && self.random.chance(60) => self.follow(input),
                 7 => {
                     // A value that the entry point compares with may be an argument or in storage.
                     let stored = input.storage.values();
                     let values: Vec<_> =
                         stored.chain(input.args.iter().flatten()).copied().collect();
                     let value = self.random.pick(&values).unwrap_or_default();
-                    let fields: Vec<_> = fields().collect();
+                    let fields = free(input);
                     let usual = ["caller", "block_timestamp", "block_number"][self.random.below(3)];
                     let named = fields.iter().find(|(name, _)| *name == usual).copied();
                     let any = if self.random.chance(60) { named } else { None };
@@ -499,6 +507,72 @@ impl Search<'_> {
         }
     }
 
+    /// Inputs that change the result of the last tests for equality in the runs of both classes.
+    fn solve(&self, input: &Input, found: &mut Found, old: &[Seen], new: &[Seen]) {
+        let end = |seen: &[Seen]| solve::last(seen).first().map(|&at| seen[at].0);
+        let [each, all] = SOLVED;
+        let sum: usize = found.ends.values().sum();
+        let times = found.ends.entry([end(old), end(new)]).or_default();
+        if *times >= each || sum >= all {
+            return;
+        }
+        *times += 1;
+        let mut input = input.clone();
+        let mut places = Vec::new();
+        let fields = free(&input).into_iter();
+        let single = fields.filter(|(_, kind)| !matches!(kind, Kind::List | Kind::Bounds));
+        for (name, _) in single {
+            let value = input.field(name);
+            input.info.entry(name).or_insert(value);
+            places.push(Place::Info(name, 0));
+        }
+        let felts: usize = input.args.iter().map(Vec::len).sum();
+        // The caller first, then what the caller chooses, and then the rest.
+        let rest = places.split_off(1);
+        places.extend((0..felts).map(Place::Argument));
+        if input.before.is_none() && self.kind != "constructor" {
+            places.extend(input.storage.keys().copied().map(Place::Storage));
+        }
+        for (call, answer) in input.answers.iter().filter(|(_, answer)| !answer.fails) {
+            places.extend((0..answer.data.len()).map(|at| Place::Answer(call.clone(), at)));
+        }
+        places.extend(rest);
+        for (entry, seen) in [(&self.old, old), (&self.new, new)] {
+            let wanted = solve::last(seen);
+            if wanted.is_empty() {
+                continue;
+            }
+            for place in places.iter().take(PLACES) {
+                let Some(value) = sign::get(&input, place) else { continue };
+                // The tests of the same run with another value at this place.
+                let tests = |step: u8| {
+                    let mut other = input.clone();
+                    put(&mut other, place, value + Felt252::from(step));
+                    let draw = self.draw(&other, 0, false);
+                    entry.run(&mut other, self.selector, &draw).tests
+                };
+                let one = tests(1);
+                let at = |tests: &[Seen], i: usize| {
+                    tests.get(i).filter(|test| test.0 == seen[i].0).map(|test| test.1)
+                };
+                let moved = |i: &usize| at(&one, *i).is_some_and(|value| value != seen[*i].1);
+                let wanted: Vec<usize> = wanted.iter().copied().filter(moved).collect();
+                if wanted.is_empty() {
+                    continue;
+                }
+                let two = tests(2);
+                for i in wanted {
+                    let (Some(one), Some(two)) = (at(&one, i), at(&two, i)) else { continue };
+                    for root in solve::roots([seen[i].1, one, two]) {
+                        let mut other = input.clone();
+                        put(&mut other, place, value + root);
+                        found.solved.push_back(other);
+                    }
+                }
+            }
+        }
+    }
+
     /// The input with a constant that only one class has at each place in turn. Code for one caller,
     /// amount or time needs exactly that value.
     fn special(&self, input: &Input) -> Vec<Input> {
@@ -514,7 +588,7 @@ impl Search<'_> {
             }
         };
         let single = |kind: &Kind| !matches!(kind, Kind::List | Kind::Bounds);
-        let fields: Vec<_> = fields().filter(|(_, kind)| single(kind)).collect();
+        let fields: Vec<_> = free(input).into_iter().filter(|(_, kind)| single(kind)).collect();
         let (call, rest) = fields.split_at(1);
         for (name, kind) in call {
             add(&|input, value| {
@@ -528,7 +602,7 @@ impl Search<'_> {
                 }
             });
         }
-        if self.kind != "constructor" {
+        if self.kind != "constructor" && input.before.is_none() {
             for key in input.storage.keys().take(CONSTANTS) {
                 add(&|input, value| {
                     input.storage.insert(*key, value);
@@ -549,31 +623,85 @@ impl Search<'_> {
         out
     }
 
+    /// The input with a constant that only one class has in the place of the caller, also in the calls before it.
+    /// Code for one caller can need what this caller did before, such as a deposit.
+    fn renamed(&self, input: &Input) -> Vec<Input> {
+        let Some(&old) = input.field("caller").first() else { return vec![] };
+        let address = |value: &&Felt252| {
+            **value != old && **value != Felt252::ZERO && fit(Kind::Address, **value) == **value
+        };
+        let constants = self.pool.changed.iter().take(CONSTANTS).filter(address);
+        let renamed = constants.filter_map(|&new| {
+            let mut other = input.clone();
+            edit(&mut other, |steps| {
+                for step in steps.iter_mut() {
+                    step.input.rename(old, new);
+                }
+            });
+            other.rename(old, new);
+            self.settle(&mut other).then_some(other)
+        });
+        renamed.collect()
+    }
+
     /// A simpler input with a difference of the same kind.
     fn simplify(&self, mut input: Input, what: &str) -> Input {
-        let kind = |what: &str| what.split(" at ").next().map(str::to_owned);
+        let kind = |what: &str| part(what).to_owned();
         let mut left = SIMPLER;
         let mut attempt = |input: &mut Input, change: &dyn Fn(&mut Input)| {
             let mut other = input.clone();
             change(&mut other);
-            if left == 0 || other == *input {
+            let runs = 1 + other.before.as_ref().map_or(0, |steps| steps.len());
+            if left < runs || other == *input {
                 return;
             }
-            left -= 1;
+            left -= runs;
+            if !self.settle(&mut other) {
+                return;
+            }
             let draw = self.draw(&other, 0, false);
             let (old, new) = self.both(&mut other, &draw);
-            if difference(&old, &new).is_some_and(|other| kind(&other) == kind(what)) {
+            let stays =
+                |what_now: Option<String>| what_now.is_some_and(|now| kind(&now) == kind(what));
+            if stays(self.differs(&other, &old, &new)) {
                 *input = other;
+            } else if let Some(mut other) = self.sign(&other, &old, &new, &draw) {
+                // The change gave the call another hash.
+                left = left.saturating_sub(SIGNED);
+                if stays(self.again(&mut other)) {
+                    *input = other;
+                }
             }
         };
-        attempt(&mut input, &|i| {
-            i.storage.clear();
-            i.answers.clear();
-        });
-        for key in input.storage.keys().copied().collect::<Vec<_>>() {
+        if let Some(steps) = input.before.clone() {
+            // Fewer calls first, the last one first, and then simpler ones.
+            for at in (0..steps.len()).rev().filter(|&at| !self.calls.is_first(&steps[at])) {
+                attempt(&mut input, &|i| edit(i, |steps| drop(steps.remove(at))));
+            }
+            for at in 0..input.before.as_ref().map_or(0, |steps| steps.len()) {
+                attempt(&mut input, &|i| {
+                    edit(i, |steps| {
+                        steps[at].input.answers.clear();
+                        steps[at].input.info.clear();
+                    });
+                });
+                let simplest = input.before.as_ref().map(|steps| self.calls.simplest(&steps[at]));
+                for (arg, value) in simplest.into_iter().flatten().enumerate() {
+                    attempt(&mut input, &|i| {
+                        edit(i, |steps| steps[at].input.args[arg].clone_from(&value));
+                    });
+                }
+            }
+        } else {
             attempt(&mut input, &|i| {
-                i.storage.remove(&key);
+                i.storage.clear();
+                i.answers.clear();
             });
+            for key in input.storage.keys().copied().collect::<Vec<_>>() {
+                attempt(&mut input, &|i| {
+                    i.storage.remove(&key);
+                });
+            }
         }
         for call in input.answers.keys().cloned().collect::<Vec<_>>() {
             attempt(&mut input, &|i| {
@@ -611,49 +739,144 @@ impl Search<'_> {
 
     /// Tries an input and says what differs. The input is kept if a class ran a new statement.
     fn attempt(&mut self, input: &mut Input, draw: &Draw, found: &mut Found) -> Option<String> {
-        let (old, ran) = self.old.run(input, self.selector, draw);
-        let (new, ran_new) = self.new.run(input, self.selector, draw);
-        let what = difference(&old, &new);
-        let nothing = match (&old, &new) {
+        let (old, new) = self.both(input, draw);
+        let what = self.differs(input, &old, &new);
+        let nothing = match (&old.outcome, &new.outcome) {
             (Outcome::Unknown(why), _) | (_, Outcome::Unknown(why)) => Some(why.clone()),
-            _ if what.is_some() || old == new => None,
-            _ => Some("a stored value that does not fit its type".to_owned()),
+            _ if impossible(input, &old, &new) => {
+                Some("a stored value that does not fit its type".to_owned())
+            }
+            _ => None,
         };
         if let Some(why) = nothing {
+            found.solved.extend(border(input, &old, &new, &mut found.borders));
             *found.unknown.entry(why).or_default() += 1;
             return None;
         }
+        if self.signer.borrow().hopes(found.agreed) {
+            found.ready.extend(self.sign(input, &old, &new, draw));
+        }
+        let checks: Vec<Check> = old.checks.iter().chain(&new.checks).copied().collect();
+        // A run that fails did not get what it wants.
+        let fails = |run: &Run| matches!(run.outcome, Outcome::Panicked(_));
+        if fails(&old) || fails(&new) {
+            self.solve(input, found, &old.tests, &new.tests);
+        }
         // The obstacle of the proof is where a difference is most likely.
         let near = (
-            self.near.0.is_some_and(|at| ran.contains(&at)),
-            self.near.1.is_some_and(|at| ran_new.contains(&at)),
+            self.near.0.is_some_and(|at| old.ran.contains(&at)),
+            self.near.1.is_some_and(|at| new.ran.contains(&at)),
         );
         let mut fresh = false;
-        for statement in ran {
+        for statement in old.ran {
             fresh |= found.seen.0.insert(statement);
         }
-        for statement in ran_new {
+        for statement in new.ran {
             fresh |= found.seen.1.insert(statement);
         }
-        if what.is_some() {
-            return what;
+        if let Some(what) = what {
+            if what == PANIC
+                && let Some((better, larger)) = self.kinder(input)
+            {
+                *found.kinds.entry(kind(&what, &old.outcome)).or_default() += 1;
+                *input = better;
+                return Some(larger);
+            }
+            return Some(what);
         }
         found.agreed += 1;
-        match old {
-            Outcome::Panicked(data) => *found.panics.entry(data).or_default() += 1,
-            _ => found.returned += 1,
+        let mut other = false;
+        if let (Outcome::Panicked(old), Outcome::Panicked(new)) = (&old.outcome, &new.outcome)
+            && old != new
+        {
+            found.quiet += 1;
+            // Two checks that fail in their own way can hide a call that only one version lets through.
+            other = found.fails.insert([old.clone(), new.clone()]);
+        }
+        found.made += usize::from(input.before.is_some());
+        found.signatures.0 += usize::from(!checks.is_empty());
+        found.signatures.1 += usize::from(checks.iter().any(Check::signed));
+        if let Outcome::Panicked(data) = old.outcome {
+            *found.panics.entry(data).or_default() += 1;
+        } else {
+            found.returned += 1;
+            if input.before.is_some() && found.renamed < RENAMED {
+                found.renamed += 1;
+                found.ready.extend(self.renamed(input));
+            }
         }
         found.reached.0 += usize::from(near.0);
         found.reached.1 += usize::from(near.1);
-        let near = near.0 || near.1;
-        if fresh || (near && found.near.len() < 20) {
+        let near = other || near.0 || near.1;
+        if fresh || other || (near && found.near.len() < 20) {
             let list = if near { &mut found.near } else { &mut found.kept };
             list.push(input.clone());
             if list.len() <= SPECIAL {
                 found.special.extend(self.special(input));
             }
         }
-        None
+        if !other {
+            return None;
+        }
+        let (better, larger) = self.kinder(input)?;
+        *input = better;
+        Some(larger)
+    }
+
+    /// Both versions panic, but one of them may do so only because of a call or a stored value that the
+    /// search drew. The same input with calls that work, or also with an empty storage, if only one of them
+    /// panics then.
+    fn kinder(&self, input: &Input) -> Option<(Input, String)> {
+        let mut works = input.clone();
+        works.answers.clear();
+        let mut empty = works.clone();
+        if empty.before.is_none() {
+            empty.storage.clear();
+        }
+        [works, empty].into_iter().find_map(|mut other| {
+            let what = self.again(&mut other)?;
+            (what != PANIC).then_some((other, what))
+        })
+    }
+
+    /// The next input to try, with the answers for it.
+    fn next(&mut self, found: &mut Found, runs: usize, made: bool) -> (Input, Draw) {
+        let kept = match self.random.below(10) {
+            0..4 => &found.near,
+            4..8 => &found.kept,
+            _ => &vec![],
+        };
+        let special = match found.ready.pop_front() {
+            None if runs.is_multiple_of(2) => found.special.pop_front(),
+            None => found.solved.pop_front(),
+            signed => signed,
+        };
+        let input = if let Some(input) = special {
+            input
+        } else if kept.is_empty() {
+            let lost = self.near != (None, None) && found.near.is_empty() && runs >= 100;
+            let made = made || self.random.chance(50);
+            self.fresh(lost, made)
+        } else {
+            // The newest inputs reach furthest.
+            let n = kept.len();
+            let back = self.random.below(n).min(self.random.below(n));
+            let mut input = kept[n - 1 - back].clone();
+            if made && input.before.is_none() {
+                self.fresh(false, true)
+            } else {
+                self.mutate(&mut input);
+                input
+            }
+        };
+        let mut wild = self.kind != "constructor" && runs >= 8;
+        if input.before.is_some() {
+            // Most calls of other contracts work.
+            wild = self.random.chance(30);
+        }
+        let seed = self.random.next();
+        let draw = self.draw(&input, seed, wild);
+        (input, draw)
     }
 
     fn run(mut self, limits: Limits) -> Value {
@@ -661,53 +884,70 @@ impl Search<'_> {
         let mut found = Found::default();
         let mut runs = 0;
         let mut end = limits.inputs;
-        let mut shown = Value::Null;
+        let mut shown = (0, Value::Null);
+        let most = CLEAR + usize::from(self.maker.works());
         while runs < end && start.elapsed() < limits.time {
-            let kept = match self.random.below(10) {
-                0..4 => &found.near,
-                4..8 => &found.kept,
-                _ => &vec![],
-            };
-            let special = if runs % 2 == 0 { found.special.pop_front() } else { None };
-            let mut input = if let Some(input) = special {
-                input
-            } else if kept.is_empty() {
-                self.fresh(self.near != (None, None) && found.near.is_empty() && runs >= 100)
-            } else {
-                // The newest inputs reach furthest.
-                let n = kept.len();
-                let back = self.random.below(n).min(self.random.below(n));
-                let mut input = kept[n - 1 - back].clone();
-                self.mutate(&mut input);
-                input
-            };
-            let wild = self.kind != "constructor" && runs >= 8;
-            let seed = self.random.next();
-            let draw = self.draw(&input, seed, wild);
+            // Only a clear difference is worth nothing but states that calls make. Few of these may get
+            // past the checks of the entry point.
+            let made = (CLEAR..most).contains(&shown.0);
+            let (mut input, draw) = self.next(&mut found, runs, made);
             runs += 1;
-            let Some(what) = self.attempt(&mut input, &draw, &mut found) else { continue };
-            if what == PANIC && !shown.is_null() {
+            if self.attempt(&mut input, &draw, &mut found).is_none() {
                 continue;
             }
-            let input = self.simplify(input, &what);
+            if !self.truths(&mut input) {
+                *found.unknown.entry(NO_TRUTH.into()).or_default() += 1;
+                continue;
+            }
+            let joined = self.join(&mut input).is_none();
+            let draw = self.draw(&input, 0, false);
+            let (old, new) = self.both(&mut input, &draw);
+            let Some(what) = self.differs(&input, &old, &new) else {
+                *found.unknown.entry(LOST.into()).or_default() += 1;
+                continue;
+            };
+            if joined {
+                *found.kinds.entry(kind(&what, &old.outcome)).or_default() += 1;
+            }
+            if !shown.1.is_null() && weight(&what, joined, &input) <= shown.0 {
+                continue;
+            }
+            let mut input = self.simplify(input, &what);
+            let same = self.settle(&mut input);
+            // A simpler input can have a simple answer for one of two calls only.
+            let apart = self.join(&mut input);
+            let draw = self.draw(&input, 0, false);
+            let (old, new) = self.both(&mut input, &draw);
+            // Only answers that a run asked for tell something.
+            input.answers.retain(|call, _| old.asked.contains(call) || new.asked.contains(call));
             // Run it again without any answer that is not in the input.
             let mut again = input.clone();
+            let same = same && self.settle(&mut again);
             let draw = self.draw(&again, 0, false);
             let (old, new) = self.both(&mut again, &draw);
-            if again == input
-                && let Some(what) = difference(&old, &new)
+            if same
+                && again == input
+                && let Some(what) = self.differs(&input, &old, &new)
             {
-                shown = json!({ "what": what, "input": self.show(&input),
-                    "old": outcome(&old), "new": outcome(&new) });
-                if what != PANIC {
-                    break;
+                let weight = weight(&what, apart.is_none(), &input);
+                shown = (weight, self.shown(&what, &input, old, new));
+                // Go on for a while, because a larger or more certain difference tells more. One change can also
+                // have several effects.
+                end = end.min(runs + if weight >= most { KINDS } else { LARGER });
+                if let Some(place) = apart {
+                    found.special.extend(self.agreeing(&input, &place));
                 }
-                // A call that fails in both classes matters less than one that ends well in one.
-                end = end.min(runs + LARGER);
                 found.near.push(input);
                 continue;
             }
-            *found.unknown.entry("a difference that did not come back".into()).or_default() += 1;
+            *found.unknown.entry(LOST.into()).or_default() += 1;
+        }
+        let mut shown = shown.1;
+        if !shown.is_null() {
+            let mut kinds: Vec<_> = found.kinds.iter().collect();
+            kinds.sort_by_key(|(_, inputs)| std::cmp::Reverse(**inputs));
+            let row = |(what, inputs): (&String, &usize)| json!({ "what": what, "inputs": inputs });
+            shown["kinds"] = kinds.into_iter().map(row).collect();
         }
         let ended_by = match () {
             () if !shown.is_null() => "difference",
@@ -717,6 +957,21 @@ impl Search<'_> {
         let mut report = self.report(runs, &found, &shown);
         report["ended_by"] = json!(ended_by);
         report
+    }
+
+    /// A difference for the report.
+    fn shown(&self, what: &str, input: &Input, old: Run, new: Run) -> Value {
+        let changed = [&old, &new].into_iter().filter_map(|run| match &run.outcome {
+            Outcome::Returned(_, storage, _) => Some(storage.keys()),
+            _ => None,
+        });
+        let addresses: Vec<_> = input.storage.keys().chain(changed.flatten()).copied().collect();
+        let first = parting::first(&old, &new, input);
+        let (a, b) = (outcome(&old.outcome), outcome(&new.outcome));
+        let checks = [&old, &new].map(|run| run.checks.iter().map(Check::show).collect::<Vec<_>>());
+        let places = old.hashes.with(new.hashes).places(addresses.iter());
+        json!({ "what": what, "input": self.show(input), "old": a, "new": b, "first": first,
+            "places": places, "signatures": { "old": checks[0], "new": checks[1] } })
     }
 
     fn report(&self, inputs: usize, found: &Found, difference: &Value) -> Value {
@@ -739,6 +994,7 @@ impl Search<'_> {
             .map(|(data, times)| json!({ "data": felts(data), "times": times }))
             .collect();
         json!({ "inputs": inputs, "agreed": found.agreed, "returned": found.returned,
+            "other_panic_data": found.quiet, "made": found.made, "signatures": { "checked": found.signatures.0, "valid": found.signatures.1 },
             "panics": panics, "unknown": found.unknown,
             "reached": { "old": reached(self.near.0, found.reached.0),
                 "new": reached(self.near.1, found.reached.1) },
@@ -758,12 +1014,18 @@ impl Search<'_> {
             json!({ "kind": call.kind, "target": hex(&call.target), "selector": hex(&call.selector),
                 "calldata": felts(&call.calldata), "fails": answer.fails, "data": felts(&answer.data) })
         });
-        let used = input.storage.iter().filter(|(_, value)| **value != Felt252::ZERO);
         let mut row = json!({
             "types": form.from,
             "arguments": args.collect::<Vec<_>>(),
             "calldata": input.args.iter().flatten().map(hex).collect::<Vec<_>>(),
-            "storage": pairs(used),
+            "storage": stored(&input.storage),
+            "state": match &input.before {
+                Some(steps) if !steps.is_empty() => "made by calls",
+                None if self.kind != "constructor" => "chosen",
+                // Its constructor, or the first call without one.
+                _ => "new contract",
+            },
+            "calls": self.calls.show(input.before.as_ref().map_or(&[][..], |steps| steps)),
             "answers": answers.collect::<Vec<_>>(),
             // The difference needs these. The others have their usual value.
             "unusual": input.info.keys().collect::<Vec<_>>(),
@@ -779,38 +1041,57 @@ impl Search<'_> {
     }
 }
 
-fn hex(value: &Felt252) -> String {
-    value.to_hex_string()
-}
-
-fn felts(values: &[Felt252]) -> Vec<String> {
-    values.iter().map(hex).collect()
-}
-
-fn pairs<'a>(values: impl Iterator<Item = (&'a Felt252, &'a Felt252)>) -> Vec<[String; 2]> {
-    values.map(|(key, value)| [hex(key), hex(value)]).collect()
-}
-
-fn outcome(outcome: &Outcome) -> Value {
-    match outcome {
-        Outcome::Unknown(why) => json!({ "ending": "unknown", "reason": why }),
-        Outcome::Panicked(data) => json!({ "ending": "panic", "data": felts(data) }),
-        Outcome::Returned(data, storage, effects) => {
-            let effects = effects.iter().map(|effect| match effect {
-                Effect::Event(keys, data) => {
-                    json!({ "kind": "event", "keys": felts(keys), "data": felts(data) })
-                }
-                Effect::Message(to, data) => {
-                    json!({ "kind": "message", "to": hex(to), "data": felts(data) })
-                }
-                Effect::Call(call, storage) => json!({ "kind": call.kind,
-                    "target": hex(&call.target), "selector": hex(&call.selector),
-                    "calldata": felts(&call.calldata), "storage": pairs(storage.iter()) }),
-            });
-            json!({ "ending": "return", "data": felts(data), "storage": pairs(storage.iter()),
-                "effects": effects.collect::<Vec<_>>() })
-        }
+/// Changes the calls that make the state of an input.
+fn edit(input: &mut Input, change: impl FnOnce(&mut Vec<state::Step>)) {
+    if let Some(steps) = &mut input.before {
+        change(Arc::make_mut(steps));
     }
+}
+
+/// Fields of the execution info that an input can change. The address of a contract, the chain and
+/// the time come from the calls before.
+fn free(input: &Input) -> Vec<(&'static str, Kind)> {
+    let fixed = ["contract", "chain_id", "block_number", "block_timestamp"];
+    fields().filter(|(name, _)| input.before.is_none() || !fixed.contains(name)).collect()
+}
+
+/// Replaces the stored value on which a run ended, if it does not fit its type and is not one of the
+/// `accepted` places.
+fn repair(input: &mut Input, run: &Run, accepted: &[Felt252]) -> bool {
+    let Some(misfit) = Misfit::of(&run.outcome) else { return false };
+    let place = run.reads.last().filter(|place| !accepted.contains(place));
+    let Some(value) = place.and_then(|place| input.storage.get_mut(place)) else { return false };
+    let Some(other) = misfit.repair(*value) else { return false };
+    *value = other;
+    true
+}
+
+/// The input with the smallest value that does not fit the type of the new version, at the place on which
+/// its run ended. If the old version accepts this value, the type became narrower.
+fn border(
+    input: &Input,
+    old: &Run,
+    new: &Run,
+    tried: &mut BTreeMap<Felt252, usize>,
+) -> Option<Input> {
+    let value = Misfit::of(&new.outcome)?.smallest()?;
+    let place = new.reads.last().filter(|place| old.reads.contains(place))?;
+    if input.before.is_some() || input.storage.get(place) == Some(&value) {
+        return None;
+    }
+    let times = tried.entry(*place).or_default();
+    *times += 1;
+    let mut other = input.clone();
+    other.storage.insert(*place, value);
+    (*times <= BORDERS).then_some(other)
+}
+
+/// Whether the search chose a stored value that does not fit its type.
+fn impossible(input: &Input, old: &Run, new: &Run) -> bool {
+    let wrong = |run: &Run| Misfit::of(&run.outcome).is_some();
+    let accepted = || new.reads.last().is_some_and(|place| old.reads.contains(place));
+    let fails = matches!(old.outcome, Outcome::Panicked(_));
+    input.before.is_none() && (wrong(old) || (wrong(new) && (fails || !accepted())))
 }
 
 /// An entry point to search.
@@ -827,6 +1108,7 @@ pub struct Target {
 /// Search for inputs on which two classes differ.
 pub fn search(old: &[u8], new: &[u8], targets: &[Target], limits: Limits) -> Result<Value> {
     let (old, new) = (Side::read(old).context("old class")?, Side::read(new).context("new class")?);
+    let calls = Calls::of(&old);
     let mut rows = Vec::new();
     for Target { kind, selector: text, near } in targets {
         let Ok(selector) = Felt252::from_hex(text) else { bail!("{text} is not a selector") };
@@ -855,6 +1137,7 @@ pub fn search(old: &[u8], new: &[u8], targets: &[Target], limits: Limits) -> Res
             }
         }
         forms.push(Form { from: "no ABI", params: None });
+        let maker = Maker::new(&calls, kind, &old_entry.reach.constants, &pool.changed);
         let search = Search {
             old: old_entry,
             new: new_entry,
@@ -864,6 +1147,10 @@ pub fn search(old: &[u8], new: &[u8], targets: &[Target], limits: Limits) -> Res
             forms,
             pool,
             random: Random(limits.seed),
+            calls: &calls,
+            maker,
+            signer: RefCell::default(),
+            quiet: limits.quiet,
         };
         let mut row = search.run(limits);
         row["kind"] = json!(kind);

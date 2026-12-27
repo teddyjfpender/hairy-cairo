@@ -33,35 +33,37 @@ structure Limits where
 follow, so it does not claim a difference. -/
 def unproved : String := "not proved that the Sierra result is the one of the source"
 
-/-- Checks one shape. -/
+/-- Checks one shape. The flag of this check and of the next ones says that an ending is a panic. It proves
+nothing, and only tells `acceptAt` that the exact policy cannot hold. -/
 def checkShape (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl) (e : Nat)
     (lim : Limits) (T : Table cx) (s : Shape) :
-    Except String { _T : Table cx // ShapeRight cx mode f d e s } :=
+    Except String { _T : Table cx × Bool // ShapeRight cx mode f d e s } :=
   match placed : fill cx.p [.var s.ints] [.var (s.ints + 1)] (f.params.map Prod.snd) (shapeArgs d s.vals) with
   | none => .error "the parameters do not match the source arguments"
   | some args =>
     if typed : ((Automatic.inputDomains cx.p f).any fun ts => argsOk (shapeFacts s) ts args) = true then
       match solve guess cx lim.steps lim.points T
           { ints := s.ints + 2, facts := shapeFacts s, pc := f.entry, names := f.params.map Prod.fst,
-            params := args, fn := some (.fn e, s.vals), alts := [] } with
+            params := args, fn := some (.fn e, s.vals), alts := [], purse := gasAt cx f } with
       | .error e => .error e
       | .ok r =>
         if ends : (r.alts.all fun a => (finish cx.P a.facts (resumeAt (outer d e s.vals) a.ending
-            (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode cx.metered f d a x) = true then
-          .ok ⟨r.table, args, r.alts, ⟨placed, typed, r.right, ends⟩⟩
+            (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode cx.metered cx.price f d a x) = true then
+          .ok ⟨(r.table, r.alts.any fun a => a.ending.focus matches .stop _), args, r.alts,
+            ⟨placed, typed, r.right, ends⟩⟩
         else .error unproved
     else .error "the arguments do not have the declared Sierra types"
 
 /-- Checks several shapes. -/
 def checkShapes (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl) (e : Nat)
     (lim : Limits) : Table cx → (ss : List Shape) →
-    Except String { _T : Table cx // ∀ s ∈ ss, ShapeRight cx mode f d e s }
-  | T, [] => .ok ⟨T, nofun⟩
+    Except String { _T : Table cx × Bool // ∀ s ∈ ss, ShapeRight cx mode f d e s }
+  | T, [] => .ok ⟨(T, false), nofun⟩
   | T, s :: ss => match checkShape cx mode f d e lim T s with
     | .error e => .error e
-    | .ok r => match checkShapes cx mode f d e lim r.1 ss with
+    | .ok r => match checkShapes cx mode f d e lim r.1.1 ss with
       | .error e => .error e
-      | .ok q => .ok ⟨q.1, fun x m => (List.mem_cons.mp m).elim (fun h => h ▸ r.2) (q.2 x)⟩
+      | .ok q => .ok ⟨(q.1.1, r.1.2 || q.1.2), fun x m => (List.mem_cons.mp m).elim (fun h => h ▸ r.2) (q.2 x)⟩
 
 /-- What the check of one entry gives. -/
 structure EntryRight (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat))
@@ -101,7 +103,7 @@ def unreadableBy (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : String :=
 the file, so an entry with both is refused. -/
 def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat)) (lim : Limits)
     (d : Cairo.Decl) (e : Nat) (known : cx.P[e]? = some d) (T : Table cx) :
-    Except String { _T : Table cx // ∃ f, EntryRight cx mode table d e f } :=
+    Except String { _T : Table cx × Bool // ∃ f, EntryRight cx mode table d e f } :=
   match l : table.lookup e with
   | none => .error "no Sierra function in the table"
   | some k => match g : cx.p.funcs[k]? with
@@ -129,18 +131,18 @@ def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat))
 /-- Checks the entries from position `e` on. -/
 def checkEntries (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat)) (lim : Limits) :
     Table cx → (ds : List (Cairo.Decl × Nat)) → (∀ x ∈ ds, cx.P[x.2]? = some x.1) →
-    Except String (PLift (∀ x ∈ ds, x.1.entry = true → ∃ f, EntryRight cx mode table x.1 x.2 f))
-  | _, [], _ => .ok ⟨nofun⟩
+    Except String { _b : Bool // ∀ x ∈ ds, x.1.entry = true → ∃ f, EntryRight cx mode table x.1 x.2 f }
+  | _, [], _ => .ok ⟨false, nofun⟩
   | T, (d, e) :: ds, known =>
     if entry : d.entry = true then
       match checkEntry cx mode table lim d e (known _ (.head _)) T with
       | .error why => .error s!"function {e}: {why}"
-      | .ok r => match checkEntries cx mode table lim r.1 ds fun x m => known x (.tail _ m) with
+      | .ok r => match checkEntries cx mode table lim r.1.1 ds fun x m => known x (.tail _ m) with
         | .error e => .error e
-        | .ok ⟨q⟩ => .ok ⟨fun x m h => (List.mem_cons.mp m).elim (fun h => h ▸ r.2) (q x · h)⟩
+        | .ok ⟨b, q⟩ => .ok ⟨r.1.2 || b, fun x m h => (List.mem_cons.mp m).elim (fun h => h ▸ r.2) (q x · h)⟩
     else match checkEntries cx mode table lim T ds fun x m => known x (.tail _ m) with
       | .error e => .error e
-      | .ok ⟨q⟩ => .ok ⟨fun x m h =>
+      | .ok ⟨b, q⟩ => .ok ⟨b, fun x m h =>
           (List.mem_cons.mp m).elim (fun g => absurd (by rw [g] at h; exact h) entry) (q x · h)⟩
 
 /-- An entry with sample arguments, and without gas. -/
@@ -204,7 +206,7 @@ theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (N
     {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)} (r : Cairo.read src = .ok P)
     {i : Cairo.Invocation} (sampled : P.admits .unmetered i = true)
     (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
-      ∃ f, EntryRight ⟨p, md, P, roles, cycles, false⟩ mode table x.1 x.2 f)
+      ∃ f, EntryRight ⟨p, md, P, roles, cycles, false, 0⟩ mode table x.1 x.2 f)
     (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) :
     Validated p md mode src table := by
   refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩⟩, ?_⟩
@@ -248,10 +250,11 @@ theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (N
     fun straight j => stops_straight r short straight (one j).choose_spec.2.1⟩
 
 /-- **The validator.** `table` is part of the claim. `roles` says for Sierra functions, by position,
-what they stand for in the source, and is not trusted. -/
+what they stand for in the source, and is not trusted. The flag says that the program can panic, and
+is not trusted either. -/
 def check (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
     (table : List (Nat × Nat)) (roles : List (Nat × Role)) (lim : Limits := {}) :
-    Except String (PLift (Validated p md mode src table)) :=
+    Except String { _b : Bool // Validated p md mode src table } :=
   match r : Cairo.read src with
   | .error _ => .error "the source reader refuses the file"
   | .ok P => match sampleCall P with
@@ -259,23 +262,31 @@ def check (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
     | some i =>
       if sampled : P.admits .unmetered i = true then
         let starts := roles.filterMap fun x => (p.funcs[x.1]?).map fun f => (f.entry, x.2)
-        match checkEntries ⟨p, md, P, starts, cyclesOf p md, false⟩ mode table lim ⟨[], nofun⟩
+        match checkEntries ⟨p, md, P, starts, cyclesOf p md, false, 0⟩ mode table lim ⟨[], nofun⟩
             P.zipIdx
             (fun x m => by rwa [List.mem_zipIdx_iff_getElem?] at m) with
         | .error e => .error e
-        | .ok ⟨all⟩ => (checkStops p md table P).map fun ⟨short⟩ => ⟨validated r sampled all short⟩
+        | .ok ⟨b, all⟩ => (checkStops p md table P).map fun ⟨short⟩ => ⟨b, validated r sampled all short⟩
       else .error "no entry with a typed call"
 
 /-! ## With a gas counter -/
 
+/-- **The gas that one gas site takes at most**: the greatest amount of a `withdraw_gas` statement, and at
+least 1. -/
+def priceOf (p : V1.Sierra) (md : Meta) : Nat :=
+  (List.range p.stmts.size).foldl (init := 1) fun n i => match sourceAt p md i with
+    | some (.withdrawGas k, _, _) => max n k
+    | _ => n
+
 /-- `validated` for a program with a gas counter. -/
 theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
+    {price : Nat}
     {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)}
     (r : Cairo.read src = .ok P) {i : Cairo.Invocation} (sampled : P.admits .metered i = true)
     (empty : i.gas = 0) (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
-      ∃ f, EntryRight ⟨p, md, P, roles, cycles, true⟩ .family table x.1 x.2 f)
+      ∃ f, EntryRight ⟨p, md, P, roles, cycles, true, price⟩ .family table x.1 x.2 f)
     (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) :
-    ValidatedMetered p md src table := by
+    ValidatedMetered p md src price table := by
   refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩, empty⟩, ?_⟩
   have one : ∀ j : MeteredCall src, ∃ I : Input p, I.rc = j.2.1 ∧
       (∃ k, table.lookup j.1.1.entry = some k ∧ p.funcs[k]? = some I.f) ∧
@@ -289,7 +300,7 @@ theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table :
         Refine.Returns (recorded full p md) H I.f.entry
           (Refine.Env.ofList (I.f.params.map Prod.fst) I.args) vs →
         vs.map List.length = Target.widths p I.f ∧
-        ∃ o, (sourceMetered src).possible src j o ∧ Reads full p .family I.f H.heap vs o := by
+        ∃ o, (sourceMetered src price).possible src j o ∧ Reads full p .family I.f H.heap vs o := by
     rintro ⟨⟨i, Q, q, adm⟩, rc, small⟩
     rw [r] at q; cases q
     obtain ⟨d, known, entry, ta, tr, low⟩ := admits_metered adm
@@ -315,7 +326,7 @@ theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table :
 /-- `check` for a program with a gas counter. -/
 def checkMetered (p : V1.Sierra) (md : Meta) (src : ByteArray) (table : List (Nat × Nat))
     (roles : List (Nat × Role)) (lim : Limits := {}) :
-    Except String (PLift (ValidatedMetered p md src table)) :=
+    Except String (PLift (ValidatedMetered p md src (priceOf p md) table)) :=
   match r : Cairo.read src with
   | .error _ => .error "the source reader refuses the file"
   | .ok P => match sampleCall P .metered with
@@ -323,10 +334,10 @@ def checkMetered (p : V1.Sierra) (md : Meta) (src : ByteArray) (table : List (Na
     | some i =>
       if sampled : P.admits .metered i = true ∧ i.gas = 0 then
         let starts := roles.filterMap fun x => (p.funcs[x.1]?).map fun f => (f.entry, x.2)
-        match checkEntries ⟨p, md, P, starts, cyclesOf p md, true⟩ .family table lim ⟨[], nofun⟩
+        match checkEntries ⟨p, md, P, starts, cyclesOf p md, true, priceOf p md⟩ .family table lim ⟨[], nofun⟩
             P.zipIdx (fun x m => by rwa [List.mem_zipIdx_iff_getElem?] at m) with
         | .error e => .error e
-        | .ok ⟨all⟩ => (checkStops p md table P).map fun ⟨short⟩ =>
+        | .ok ⟨_, all⟩ => (checkStops p md table P).map fun ⟨short⟩ =>
             ⟨validated_metered r sampled.1 sampled.2 all short⟩
       else .error "no entry with a typed call"
 
@@ -335,6 +346,6 @@ theorem check_sound {p : V1.Sierra} {md : Meta} {mode : Semantic.Mode} {src : By
     {table : List (Nat × Nat)} {roles : List (Nat × Role)} {lim : Limits}
     (h : (check p md mode src table roles lim).isOk = true) : Validated p md mode src table :=
   match check p md mode src table roles lim, h with
-  | .ok ⟨v⟩, _ => v
+  | .ok ⟨_, v⟩, _ => v
 
 end HairyCairoChecker.V1.SourceSierra

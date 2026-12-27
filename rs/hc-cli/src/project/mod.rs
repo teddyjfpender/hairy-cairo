@@ -12,12 +12,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
-pub(crate) use self::graph::{Selection, Workspace};
-use self::graph::{Snapshot, package, string};
+pub(crate) use self::graph::{Selection, Snapshot, Workspace};
+use self::graph::{package, string};
 use crate::engine::store::Store;
 use crate::scratch::Scratch;
 use crate::{
-    Backend, ClaimsArg, Failure, FrontInput, Frontend, checked, compile, frontend_with_metadata,
+    Backend, ClaimsArg, Failure, FrontInput, Frontend, Reading, checked, compile, frontend_bytes,
     lir,
 };
 
@@ -105,11 +105,24 @@ fn bind(store: &mut Store, dir: &Path, key: &str, suffix: &str) -> Result<PathBu
     Ok(store.path(&name))
 }
 
+pub(crate) const EXECUTABLE: &str = "executable";
+/// `scarb new` makes such a project.
+pub(crate) const EXECUTABLE_ADVICE: &str = "In Scarb.toml, write [lib] in place of [executable], and remove the line cairo_execute. In the \
+     source, remove #[executable].";
+
 pub(crate) fn supported(key: &str, unit: &Value) -> Result<(), Failure> {
     let plugins = unit["cairo_plugins"].as_array().context("missing plugin list")?;
-    if !plugins.is_empty() {
+    // This one has plugins too, but what to do about it is another matter.
+    if unit["target"]["kind"] == EXECUTABLE {
         return Err(Failure::Unsupported(format!(
-            "OBL-PROJECT-PLUGIN: unsupported Scarb plugins in {key}"
+            "OBL-PROJECT-TARGET: {key} is an executable, and hc compiles only libraries. \
+             {EXECUTABLE_ADVICE}"
+        )));
+    }
+    if !plugins.is_empty() {
+        let names = plugins.iter().map(plugin).collect::<Vec<_>>().join(", ");
+        return Err(Failure::Unsupported(format!(
+            "OBL-PROJECT-PLUGIN: unsupported Scarb plugins in {key}: {names}"
         )));
     }
     if unit["target"]["kind"] != "lib" {
@@ -118,6 +131,23 @@ pub(crate) fn supported(key: &str, unit: &Value) -> Result<(), Failure> {
         )));
     }
     Ok(())
+}
+
+/// The name of a plugin, from `NAME VERSION (SOURCE)`.
+fn plugin(plugin: &Value) -> &str {
+    let id = plugin["package"].as_str().unwrap_or_default();
+    id.split(' ').next().unwrap_or_default()
+}
+
+/// A target that has nothing except its source: a library or an executable. The plugin of Scarb for
+/// executables adds a function around each one with `#[executable]`, and changes no other function.
+pub(crate) fn plain(unit: &Value) -> bool {
+    let known = |one: &Value| {
+        plugin(one) == "cairo_execute"
+            && one["package"].as_str().is_some_and(|id| id.ends_with(" (std)"))
+    };
+    matches!(unit["target"]["kind"].as_str(), Some("lib" | "executable"))
+        && unit["cairo_plugins"].as_array().is_some_and(|plugins| plugins.iter().all(known))
 }
 
 /// The inputs of a unit, and the names of the ones that the front end read.
@@ -140,18 +170,23 @@ impl Workspace {
         let source = Path::new(string(pkg, "manifest_path")?);
         let work = Scratch::new(&std::env::temp_dir())?;
         let metadata = work.path("metadata.json");
+        let mut one = unit.clone();
+        if plain(unit) {
+            // For the front end, an executable is a library.
+            one["target"]["kind"] = json!("lib");
+        }
         let mut selected = self.metadata.clone();
-        selected["compilation_units"] = json!([unit]);
+        selected["compilation_units"] = json!([one]);
         fs::write(&metadata, serde_json::to_vec(&selected).context("encoding metadata")?)
             .context("staging selected compilation unit")?;
-        let input = frontend_with_metadata(
-            source,
-            Frontend::Native,
-            gas,
-            self.target,
-            capture,
-            Some(&metadata),
-        )?;
+        let reading = Reading {
+            allow_warnings: unit["compiler_config"]["allow_warnings"]
+                .as_bool()
+                .context("missing Scarb allow_warnings")?,
+            metadata: Some(&metadata),
+            ..Reading::strict(gas, self.target)
+        };
+        let input = frontend_bytes(source, Frontend::Native, &reading, capture)?;
         let files = snapshot.loaded(&input.sources, &metadata)?;
         Ok((input, Loaded { snapshot, graph, files }))
     }
@@ -168,8 +203,10 @@ impl Workspace {
         let gas = !options.no_gas;
         let proof = lir::Options::project(key, policy.require_lir);
         let capture = proof.capture(Frontend::Native, &options)?.context("missing project LIR")?;
-        let (FrontInput { bytes, .. }, Loaded { snapshot, graph, files: loaded }) =
+        let (input, Loaded { snapshot, graph, files: loaded }) =
             self.front(unit, gas, Some(&capture))?;
+        input.warn();
+        let bytes = input.bytes;
         let program = hc_sierra::parse_json(&bytes).context("expected native Sierra")?;
         let entries =
             policy.entry_costs.as_ref().map(|dir| bind(store, dir, key, "entries")).transpose()?;

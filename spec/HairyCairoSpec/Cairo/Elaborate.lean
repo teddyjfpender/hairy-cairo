@@ -24,6 +24,10 @@ inductive T where
   | felt
   /-- An integer. -/
   | int (t : IntTy)
+  /-- `u256`, a struct of the corelib. -/
+  | u256
+  /-- `u512`, a struct of the corelib. -/
+  | u512
   /-- `NonZero`. -/
   | nonzero (t : T)
   /-- A tuple. -/
@@ -70,8 +74,8 @@ structure Globals where
   types : List TypeDecl
   /-- Functions. -/
   fns : List FnSig := []
-  /-- Imported traits of `core::num::traits`. -/
-  traits : List String := []
+  /-- Imported traits, types and functions of the corelib. -/
+  imports : List String := []
 
 /-- What the elaborator learns on its way. -/
 structure State where
@@ -129,7 +133,7 @@ def unify : Nat → T → T → M Unit
       | .var i, .var j =>
           if i = j then return () else if ← number i then solve j (.var i) else solve i (.var j)
       | .var i, t | t, .var i => solve i t
-      | .felt, .felt | .bool, .bool => return ()
+      | .felt, .felt | .bool, .bool | .u256, .u256 | .u512, .u512 => return ()
       | .int s, .int t => unless s = t do invalid s!"`{s.name}` where `{t.name}` is needed"
       | .user k, .user l => unless k = l do invalid "a different struct or enum is needed"
       | .nonzero s, .nonzero t | .option s, .option t => unify n s t
@@ -254,10 +258,14 @@ def core (c : Ctx) : Nat → T → M Ty
       | .bool => return .bool
       | .never => return .never
       | .int t => return .int t
+      | .u256 => return .u256
+      | .u512 => return .u512
       | .nonzero t => match ← head t with
-          | .int t => return .nonzero t
+          | .int t => return .nonzero (.int t)
+          | .felt => return .nonzero .felt
+          | .u256 => return .nonzero .u256
           | .var _ => if c.final then unsupported "a type annotation is needed" else return .felt
-          | _ => unsupported "`NonZero` of another type than an integer"
+          | _ => unsupported "`NonZero` of another type than a number"
       | .tup ts => return .tup (← ts.mapM (core c n))
       | .option t => return .option (← core c n t)
       | .result t e => return .result (← core c n t) (← core c n e)
@@ -276,7 +284,7 @@ def comparable (g : Globals) : Nat → T → M Bool
   | 0, _ => return false
   | n + 1, t => do
       match ← head t with
-      | .felt | .int _ | .bool | .var _ => return true
+      | .felt | .int _ | .u256 | .u512 | .bool | .var _ => return true
       | .never => return false
       | .nonzero t | .option t => comparable g n t
       | .result t e => return (← comparable g n t) && (← comparable g n e)
@@ -296,6 +304,7 @@ def pick (c : Ctx) (what : String) (t : T) (f : T → Option Prim) : M Prim := d
 /-- The type of a literal suffix. -/
 def suffixType (s : String) : Option T :=
   if s = "felt252" then some .felt else if s = "usize" then some (.int u32)
+  else if s = "u256" then some .u256
   else (IntTy.all.find? (·.name = s)).map .int
 
 /-- A literal with its value and suffix. -/
@@ -304,9 +313,7 @@ def literal (c : Ctx) (z : Int) (suffix : Option String) : M (Expr × T) := do
     | none => fresh
     | some s => match suffixType s with
         | some t => pure t
-        | none =>
-            if s = "u256" then unsupported "a number of type `u256`"
-            invalid s!"literal suffix `{s}`"
+        | none => invalid s!"literal suffix `{s}`"
   modify fun s => { s with lits := t :: s.lits }
   let fits (t : IntTy) (ok : Bool) : M (Expr × T) → M (Expr × T) := fun k =>
     if t.has z && ok then k else invalid s!"{z} is not a value of its type"
@@ -315,6 +322,9 @@ def literal (c : Ctx) (z : Int) (suffix : Option String) : M (Expr × T) := do
       if z.natAbs < PRIME then return (.lit (.felt (Felt.ofInt z)), t)
       else invalid "a number outside `felt252`"
   | .int i => fits i true (return (.lit (.int i z), t))
+  | .u256 =>
+      if 0 ≤ z ∧ z < limbSize ^ 2 then return (.lit (.wide 2 z), t)
+      else invalid s!"{z} is not a value of its type"
   | .nonzero u => match ← head u with
       | .int i => fits i (z != 0) (return (.lit (.int i z), t))
       | _ => unsupported "`NonZero` literal of another type than an integer"
@@ -329,6 +339,13 @@ def operator (op : String) : T → Option Prim
       | "<" => some (.cmp .lt t) | "<=" => some (.cmp .le t)
       | ">" => some (.cmp .gt t) | ">=" => some (.cmp .ge t)
       | "&" => bit .and t | "|" => bit .or t | "^" => bit .xor t
+      | _ => none
+  | .u256 => Prim.wide <$> match op with
+      | "+" => some (.ar .add) | "-" => some (.ar .sub) | "*" => some (.ar .mul)
+      | "/" => some .div | "%" => some .rem
+      | "<" => some (.cmp .lt) | "<=" => some (.cmp .le)
+      | ">" => some (.cmp .gt) | ">=" => some (.cmp .ge)
+      | "&" => some (.bit .and) | "|" => some (.bit .or) | "^" => some (.bit .xor)
       | _ => none
   | .felt => match op with
       | "+" => some (.feltAr .add) | "-" => some (.feltAr .sub) | "*" => some (.feltAr .mul)
@@ -353,8 +370,23 @@ def into (c : Ctx) (e : Expr) (s t : T) : M Expr := do
   | .int a, .felt => return .prim (.toFelt a) [e]
   | .bool, .felt => return .prim .boolToFelt [e]
   | .felt, .felt => return .prim (.desnap .felt) [e]
+  | .int a, .u256 =>
+      if a.signed then invalid s!"`into` from `{a.name}` to `u256`"
+      else return .prim (.wide (.into a)) [e]
+  | .felt, .u256 => return .prim (.wide .ofFelt) [e]
+  | .u256, .u256 => return .prim (.desnap .u256) [e]
+  | .u512, .u512 => return .prim (.desnap .u512) [e]
+  | .u256, .int _ | .u256, .felt | .bool, .u256 | .u512, .u256 =>
+      invalid "`into` where a conversion can fail"
+  | .nonzero n, .u256 => match ← head n with
+      | .u256 => return .prim (.ofNonZero .u256) [e]
+      | _ => invalid "`into` from `NonZero`"
   | .nonzero n, .int b => match ← head n with
-      | .int a => if a = b then return .prim (.ofNonZero a) [e] else invalid "`into` from `NonZero`"
+      | .int a =>
+          if a = b then return .prim (.ofNonZero (.int a)) [e] else invalid "`into` from `NonZero`"
+      | _ => invalid "`into` from `NonZero`"
+  | .nonzero n, .felt => match ← head n with
+      | .felt => return .prim (.ofNonZero .felt) [e]
       | _ => invalid "`into` from `NonZero`"
   | .felt, .int _ | .bool, .int _ => invalid "`into` where a conversion can fail"
   | .var _, _ | _, .var _ =>
@@ -372,10 +404,27 @@ def tryInto (c : Ctx) (e : Expr) (s t : T) : M Expr := do
       else if a.fits b then return some' (.prim (.into a b) [e])
       else return .prim (.tryInto a b) [e]
   | .felt, .int b => return .prim (.ofFelt b) [e]
+  | .int a, .u256 =>
+      if a.signed then invalid s!"`try_into` from `{a.name}` to `u256`"
+      else return .prim (.variant [.u256, .unit] 0) [.prim (.wide (.into a)) [e]]
+  | .felt, .u256 => return .prim (.variant [.u256, .unit] 0) [.prim (.wide .ofFelt) [e]]
+  | .u256, .int b =>
+      if b.signed then invalid s!"`try_into` from `u256` to `{b.name}`"
+      else return .prim (.wide (.tryInto b)) [e]
+  | .u256, .felt => return .prim (.wide .toFelt) [e]
+  | .u512, .u256 => return .prim (.wide .narrow) [e]
+  | .u256, .nonzero n => match ← head n with
+      | .u256 => return .prim (.toNonZero .u256) [e]
+      | .var _ => if c.final then unsupported "a type annotation is needed" else return e
+      | _ => invalid "`try_into` to `NonZero` of another type"
   | .int a, .nonzero n => match ← head n with
       | .int b =>
-          if a = b then return .prim (.toNonZero a) [e]
+          if a = b then return .prim (.toNonZero (.int a)) [e]
           else invalid "`try_into` to `NonZero` of another integer"
+      | .var _ => if c.final then unsupported "a type annotation is needed" else return e
+      | _ => invalid "`try_into` to `NonZero` of another type"
+  | .felt, .nonzero n => match ← head n with
+      | .felt => return .prim (.toNonZero .felt) [e]
       | .var _ => if c.final then unsupported "a type annotation is needed" else return e
       | _ => invalid "`try_into` to `NonZero` of another type"
   | .var _, _ | _, .var _ =>
@@ -388,27 +437,33 @@ def tryInto (c : Ctx) (e : Expr) (s t : T) : M Expr := do
 def narrow (members : Nat) : M Unit := do
   if 16 < members then unsupported "a tuple with more than 16 members"
 
+/-- The struct type with a name. `u512` needs an import. -/
+def structNamed (g : Globals) (x : String) : Option T :=
+  if x = "u256" then some .u256
+  else if x = "u512" then if x ∈ g.imports then some .u512 else none
+  else (g.types.findIdx? (·.name = x)).map .user
+
 mutual
 /-- The type that an annotation names. -/
-def annotation (types : List TypeDecl) : TyS → M T
-  | .tuple ts _ => do narrow ts.length; return .tup (← annotations types ts)
+def annotation (g : Globals) : TyS → M T
+  | .tuple ts _ => do narrow ts.length; return .tup (← annotations g ts)
   | .name x ts _ => do
-      match x, ← annotations types ts with
+      match x, ← annotations g ts with
       | "felt252", [] => return .felt
       | "bool", [] => return .bool
       | "usize", [] => return .int u32
       | "Option", [t] => return .option t
       | "Result", [t, e] => return .result t e
       | "NonZero", [t] => return .nonzero t
-      | _, [] => match IntTy.all.find? (·.name = x), types.findIdx? (·.name = x) with
+      | _, [] => match IntTy.all.find? (·.name = x), structNamed g x with
           | some i, _ => return .int i
-          | _, some k => return .user k
+          | _, some t => return t
           | _, _ => unsupported s!"type `{x}`"
       | _, _ => unsupported s!"type `{x}` with arguments"
 /-- The types that several annotations name. -/
-def annotations (types : List TypeDecl) : List TyS → M (List T)
+def annotations (g : Globals) : List TyS → M (List T)
   | [] => return []
-  | t :: ts => return (← annotation types t) :: (← annotations types ts)
+  | t :: ts => return (← annotation g t) :: (← annotations g ts)
 end
 
 /-- The variants of an enum type: its name, the variants, and whether they need no path. -/
@@ -464,6 +519,9 @@ def fields (g : Globals) (t : T) : M (List (String × T)) := do
   | .user k => match g.types[k]? with
       | some d => if d.isEnum then invalid "a field of an enum" else return d.members
       | none => invalid "unknown type"
+  | .u256 => return [("low", .int u128), ("high", .int u128)]
+  | .u512 => return [("limb0", .int u128), ("limb1", .int u128), ("limb2", .int u128),
+      ("limb3", .int u128)]
   | .var _ => unsupported "a type annotation is needed before this field"
   | _ => invalid "a field of a type that is not a struct"
 
@@ -491,9 +549,9 @@ def bindings (g : Globals) (nested : Bool) : Nat → Pat → T → Place → M (
             bindings g nested n q s { p with path := p.path ++ [k] }
           return parts.flatten
       | .struct x fs _ =>
-          let some k := g.types.findIdx? (·.name = x) | unsupported s!"struct `{x}`"
-          same t (.user k)
-          let members ← fields g (.user k)
+          let some s := structNamed g x | unsupported s!"struct `{x}`"
+          same t s
+          let members ← fields g s
           unless fs.length = members.length do invalid s!"a pattern with other fields than `{x}`"
           let parts ← fs.mapM fun f => do
             let (y, q) := match f with | .short y => (y, Pat.bind false y) | .full y q => (y, q)
@@ -542,19 +600,51 @@ def target (c : Ctx) (e : Ex) : M (Place × T) := do
   | some _ => invalid "a change of a variable that is not `mut`"
   | none => invalid "a change of something that is not a variable"
 
-/-- The trait that a method of the numeric traits needs, with its operation and result. -/
-def numeric (m : String) : Option (String × (IntTy → Prim) × (IntTy → Option T)) :=
-  let flagged (t : IntTy) : Option T := some (.tup [.int t, .bool])
-  let plain (t : IntTy) : Option T := some (.int t)
+/-- The trait that a method of the numeric traits needs, the number of its arguments, and the
+operation with its result for a number type that has the method. -/
+def numeric (m : String) (t : T) : Option (String × Nat × Option (Prim × T)) :=
+  let flagged (o : Ar) : Option (Prim × T) := match t with
+    | .int i => some (.overflowing o i, .tup [t, .bool])
+    | .u256 => some (.wide (.overflowing o), .tup [t, .bool])
+    | _ => none
+  let plain (o : Ar) : Option (Prim × T) := match t with
+    | .int i => some (.wrapping o i, t)
+    | .u256 => some (.wide (.wrapping o), t)
+    | _ => none
   match m with
-  | "overflowing_add" => some ("OverflowingAdd", .overflowing .add, flagged)
-  | "overflowing_sub" => some ("OverflowingSub", .overflowing .sub, flagged)
-  | "overflowing_mul" => some ("OverflowingMul", .overflowing .mul, flagged)
-  | "wrapping_add" => some ("WrappingAdd", .wrapping .add, plain)
-  | "wrapping_sub" => some ("WrappingSub", .wrapping .sub, plain)
-  | "wrapping_mul" => some ("WrappingMul", .wrapping .mul, plain)
-  | "wide_mul" => some ("WideMul", .wideMul, fun t => t.double.map .int)
+  | "overflowing_add" => some ("OverflowingAdd", 1, flagged .add)
+  | "overflowing_sub" => some ("OverflowingSub", 1, flagged .sub)
+  | "overflowing_mul" => some ("OverflowingMul", 1, flagged .mul)
+  | "wrapping_add" => some ("WrappingAdd", 1, plain .add)
+  | "wrapping_sub" => some ("WrappingSub", 1, plain .sub)
+  | "wrapping_mul" => some ("WrappingMul", 1, plain .mul)
+  | "wide_mul" => some ("WideMul", 1, match t with
+      | .int i => if i = u128 then some (.wide .mul, .u256)
+          else i.double.map fun d => (.wideMul i, .int d)
+      | .u256 => some (.wide .mulLong, .u512)
+      | _ => none)
+  | "sqrt" => some ("Sqrt", 0, match t with
+      | .int i => i.rootType.map fun r => (.wide (.sqrt i), .int r)
+      | .u256 => some (.wide .sqrtWide, .int u128)
+      | _ => none)
   | _ => none
+
+/-- Functions of the corelib: path, parameters, result and operation. -/
+def corelib : List (List String × List T × T × Prim) :=
+  let n : T := .nonzero .u256
+  [(["core", "felt252_div"], [.felt, .nonzero .felt], .felt, .feltDiv),
+    (["core", "integer", "u512_safe_div_rem_by_u256"], [.u512, n], .tup [.u512, .u256],
+      .wide .divRemLong),
+    (["core", "math", "u256_mul_mod_n"], [.u256, .u256, n], .u256, .wide .mulMod),
+    (["core", "math", "u256_inv_mod"], [.u256, n], .option n, .wide .inverse),
+    (["core", "math", "u256_div_mod_n"], [.u256, .u256, n], .option .u256, .wide .divMod)]
+
+/-- The function that a path names. An old edition has `felt252_div` in its prelude. -/
+def coreFn (g : Globals) (f : List String) : Option (List T × T × Prim) :=
+  match f with
+  | [x] => if x ∈ g.imports ∨ x = "felt252_div" then
+      (corelib.find? (·.1.getLast? = some x)).map (·.2) else none
+  | _ => corelib.lookup f
 
 /-! ## Expressions -/
 
@@ -690,8 +780,8 @@ def structure' (n : Nat) (c : Ctx) (x : String) (fs : List Init) : M (Expr × T)
   match n with
   | 0 => unsupported "an expression that is too deep"
   | n + 1 => do
-      let some k := c.globals.types.findIdx? (·.name = x) | unsupported s!"struct `{x}`"
-      let members ← fields c.globals (.user k)
+      let some own := structNamed c.globals x | unsupported s!"struct `{x}`"
+      let members ← fields c.globals own
       let one (y : String) (e : Ex) : M (String × Nat × Expr) := do
         match members.findIdx? (·.1 = y), members.lookup y with
         | some i, some s =>
@@ -712,11 +802,11 @@ def structure' (n : Nat) (c : Ctx) (x : String) (fs : List Init) : M (Expr × T)
         | none => if missing.isEmpty then pure [] else invalid s!"a field of `{x}` is missing"
         | some e => match ← place? c e with
             | some (p, t, _) =>
-                same t (.user k)
+                same t own
                 if missing.isEmpty then unsupported "`..` without fields to take"
                 pure (missing.map fun m => (m.2, Expr.place { p with path := p.path ++ [m.2] }))
             | none => unsupported "`..` with something that is not a variable"
-      return (.struct (parts.map (·.2) ++ others), .user k)
+      return (.struct (parts.map (·.2) ++ others), own)
 /-- An infix operator. -/
 def infix' (n : Nat) (c : Ctx) (op : String) (a b : Ex) : M (Expr × T) :=
   match n with
@@ -796,9 +886,19 @@ def call (n : Nat) (c : Ctx) (f : List String) (args : List Arg) : M (Expr × T)
           let (a, s) ← expr n c a
           let (b, t) ← expr n c b
           same t (.nonzero s)
-          let p ← pick c "`div_rem`" s fun | .int i => some (.divRem i) | _ => none
+          let p ← pick c "`div_rem`" s fun
+            | .int i => some (.divRem i) | .u256 => some (.wide .divRem) | _ => none
           return (.prim p [a, b], .tup [s, s])
-      | _, _ => match ← enumOf c.globals f with
+      | _, _ =>
+        if let some (ts, out, p) := coreFn c.globals f then
+          unless values.length = ts.length do
+            invalid s!"another number of arguments for `{"::".intercalate f}`"
+          let parts ← (values.zip ts).mapM fun (e, t) => do
+            let (e, s) ← expr n c e
+            same s t
+            return e
+          return (.prim p parts, out)
+        match ← enumOf c.globals f with
           | none => unsupported s!"function `{"::".intercalate f}`"
           | some t =>
               let (k, s) ← variant c.globals t f
@@ -835,15 +935,19 @@ def method (n : Nat) (c : Ctx) (e : Ex) (m : String) (args : List Ex) : M (Expr 
           | "is_none", [] =>
               return (.mat [← ty c t, .unit] e [.lit (.bool false), .lit (.bool true)], .bool)
           | _, _ => unsupported s!"method `{m}` of `Option`"
-      | .int i => match numeric m, args with
-          | some (trait, p, out), [a] =>
-              unless trait ∈ c.globals.traits do invalid s!"`{m}` without `use` of `{trait}`"
-              let (a, r) ← expr n c a
-              same r s
-              match (p i).sig, out i with
-              | some _, some t => return (.prim (p i) [e, a], t)
-              | _, _ => unsupported s!"`{m}` on `{i.name}`"
-          | _, _ => unsupported s!"method `{m}` of an integer"
+      | t@(.int _) | t@.u256 => match numeric m t with
+          | some (trait, k, op) =>
+              unless args.length = k do unsupported s!"method `{m}` with other arguments"
+              unless trait ∈ c.globals.imports do invalid s!"`{m}` without `use` of `{trait}`"
+              let parts ← args.mapM fun a => do
+                let (a, r) ← expr n c a
+                same r s
+                return a
+              match op with
+              | some (p, out) => if p.sig.isSome then return (.prim p (e :: parts), out)
+              | none => pure ()
+              unsupported s!"`{m}` on this integer"
+          | none => unsupported s!"method `{m}` of an integer"
       | _ => unsupported s!"method `{m}`"
 /-- A two-way choice. The branches see one more slot, and the variables of `let`. -/
 def branch (n : Nat) (c : Ctx) (q : Cond) (yes no : Ctx → M (Expr × T)) : M (Expr × T) :=
@@ -925,7 +1029,7 @@ def block (n : Nat) (c : Ctx) (b : List Stmt) : M (Expr × T) :=
           let (r, u) ← block n c rest
           return (.seq (← ty c t) a r, u)
       | .bind p e :: rest => binding p none e rest
-      | .typed p t e :: rest => binding p (some (← annotation c.globals.types t)) e rest
+      | .typed p t e :: rest => binding p (some (← annotation c.globals t)) e rest
       | .ret :: rest => same c.out .unit; last (.ret (.lit .unit)) rest
       | .retVal e :: rest =>
           let (e, t) ← expr n c e
@@ -971,7 +1075,7 @@ def function (g : Globals) (d : FnSig) (b : List Stmt) (fuel : Nat) : Except Ref
   return d
 
 /-- The declared type behind an item. -/
-def typeDecl (types : List TypeDecl) (name : String) (attrs : List Attr) (isEnum : Bool)
+def typeDecl (g : Globals) (name : String) (attrs : List Attr) (isEnum : Bool)
     (members : List (String × Option TyS)) : M TypeDecl := do
   nameable name
   let derived := attrs.flatMap (·.args)
@@ -986,25 +1090,30 @@ def typeDecl (types : List TypeDecl) (name : String) (attrs : List Attr) (isEnum
   for m in members do nameable m.1
   unless decide ((members.map (·.1)).Nodup) do invalid s!"a member of `{name}` twice"
   let members ← members.mapM fun (x, t) => do
-    return (x, ← match t with | none => pure T.unit | some t => annotation types t)
+    return (x, ← match t with | none => pure T.unit | some t => annotation g t)
   return ⟨name, isEnum, members, derived.contains "PartialEq"⟩
+
+/-- The traits of `core::num::traits` that a file can import. -/
+def traits : List String := ["OverflowingAdd", "OverflowingSub", "OverflowingMul", "WrappingAdd",
+  "WrappingSub", "WrappingMul", "WideMul", "Sqrt"]
 
 /-- Names that the elaborator or the text of a macro resolves itself. A file cannot declare them
 again. Cairo allows some of these declarations, and then the name means something else. -/
 def taken : List String :=
-  ["core", "assert", "panic", "Option", "Result", "NonZero", "DivRem", "felt252", "bool", "usize", "OverflowingAdd",
-    "OverflowingSub", "OverflowingMul", "WrappingAdd", "WrappingSub", "WrappingMul", "WideMul"] ++
-    IntTy.all.map IntTy.name
+  ["core", "assert", "panic", "Option", "Result", "NonZero", "DivRem", "felt252", "bool", "usize",
+    "u256", "u512"] ++ traits ++ IntTy.all.map IntTy.name ++
+    corelib.filterMap (·.1.getLast?)
 
-/-- The traits that a file imports. Every other import is refused. -/
+/-- The traits, types and functions that a file imports. Every other import is refused. -/
 def imports (u : SourceUnit) : M (List String) := do
   let one (path : List String) : M String := do
     match path with
     | ["core", "num", "traits", x] =>
-        if x ∈ ["OverflowingAdd", "OverflowingSub", "OverflowingMul", "WrappingAdd",
-          "WrappingSub", "WrappingMul", "WideMul"] then return x
-        else unsupported s!"`use core::num::traits::{x}`"
-    | _ => unsupported s!"`use {"::".intercalate path}`"
+        if x ∈ traits then return x else unsupported s!"`use core::num::traits::{x}`"
+    | ["core", "integer", "u512"] => return "u512"
+    | _ => match corelib.lookup path, path.getLast? with
+      | some _, some x => return x
+      | _, _ => unsupported s!"`use {"::".intercalate path}`"
   let found ← u.mapM fun
     | .use path => return [← one path]
     | .useMany path names _ => names.mapM fun x => one (path ++ [x])
@@ -1021,18 +1130,18 @@ def declared : ItemS → List String
 /-- The declarations of a file. -/
 def globals (u : SourceUnit) : M Globals := do
   let names := u.flatMap declared
-  let traits ← imports u
-  unless decide ((names ++ traits).Nodup) do invalid "a name declared twice"
+  let imports ← imports u
+  unless decide ((names ++ imports).Nodup) do invalid "a name declared twice"
   for x in names do if x ∈ taken then unsupported s!"a declaration of `{x}`"
   let shells := u.filterMap fun
     | .struct _ x _ _ => some (⟨x, false, [], false⟩ : TypeDecl)
     | .enum _ x _ _ => some ⟨x, true, [], false⟩
     | _ => none
   let types ← u.filterMapM fun
-    | .struct as x fs _ => some <$> typeDecl shells x as false (fs.map fun f => (f.1, some f.2))
-    | .enum as x vs _ => some <$> typeDecl shells x as true vs
+    | .struct as x fs _ => some <$> typeDecl { types := shells, imports } x as false (fs.map fun f => (f.1, some f.2))
+    | .enum as x vs _ => some <$> typeDecl { types := shells, imports } x as true vs
     | _ => return none
-  let g : Globals := { types, traits }
+  let g : Globals := { types, imports }
   -- A type that contains itself has no core type.
   let c : Ctx := { globals := g, final := true, out := .unit, vars := [], depth := 0 }
   for k in List.range types.length do let _ ← ty c (.user k)
@@ -1049,8 +1158,8 @@ def globals (u : SourceUnit) : M Globals := do
         if 1 < as.length then unsupported "two attributes on a function"
         for p in ps do nameable p.name
         unless decide ((ps.map (·.name)).Nodup) do invalid "a parameter name twice"
-        let params ← ps.mapM fun p => return (p.how, p.name, ← annotation types p.ty)
-        let out ← match out with | none => pure T.unit | some t => annotation types t
+        let params ← ps.mapM fun p => return (p.how, p.name, ← annotation g p.ty)
+        let out ← match out with | none => pure T.unit | some t => annotation g t
         return some (⟨x, params, out⟩ : FnSig)
     | _ => return none
   return { g with fns }

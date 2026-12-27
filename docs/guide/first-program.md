@@ -1,9 +1,10 @@
 # Certify your first program
 
-In this page you compile a small program, read what is proved about it, run it, and see a refusal.
-It takes about five minutes after [the installation](install.md).
+In this page you compile a small program, read what is proved about it, run it, see a refusal, and use the
+official front end.
+It takes about five minutes after [the installation](install.md) or [the download](download.md).
 
-Run the commands from the root of the hairy-cairo checkout:
+Run the commands from the root of the hairy-cairo checkout or of the unpacked download:
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
@@ -40,6 +41,12 @@ The report has five parts. The first one is the answer:
 CERTIFIED: Sierra to CASM
   Claims: lowered-to-sierra, sierra-to-casm, typed-family, source-to-sierra
   The Cairo source is covered only up to Sierra, by a proof of its own.
+  Note: hc made the code that was checked. It is in total. The code that Scarb or the
+    official compiler makes from the same source is other code, and this report does not
+    cover it.
+  Note: The file was read with edition 2023_01, like the official compiler does for a single
+    file. This edition ignores a missing `pub`, so a Scarb project can refuse the same code.
+    Choose another one with --edition.
   Input: total.cairo (cairo file), Cairo 2.22.0
 ...
 ```
@@ -47,8 +54,11 @@ CERTIFIED: Sierra to CASM
 *Sierra* is the form of a program between Cairo and machine code. *CASM* is the machine code that the
 Cairo virtual machine (VM) runs. So the main proof is about the second half of the compilation. This program is
 simple, so there is also a proof about the first half: `source-to-sierra`. No theorem joins the two here, and with
-a gas counter the first one stops where the program can run out of gas. For most programs the report says that the
+a gas counter the first one needs a run that starts with enough gas. For most programs the report says that the
 Cairo source is not covered.
+
+The first note is important. `hc` compiled your file itself, and the report is about that code. If you deploy what
+`scarb build` makes from the same file, this report says nothing about it.
 
 The other parts are:
 
@@ -63,12 +73,61 @@ The other parts are:
 
 ## Run it
 
-The directory `total` has the compiled files. `o2-run` runs a program in the official Cairo VM. A
-program with a gas counter needs an amount of gas:
+`hc run` runs the certified code in the official Cairo VM. It compares the files with the report in the directory, and it
+trusts that report. So use a directory that only you can write.
+
+```sh
+hc run total
+```
+
+```text
+total::total::main() = 55
+  129 steps, 13570 gas
+  This was the certified code in total. A run shows one case and proves nothing.
+```
+
+It also compiles and runs a file, without any check, which is quick while you write a program. A function with
+parameters takes its values as in Cairo, and `--entry` names a function other than `main`. Save this program as
+`shop.cairo`:
+
+```cairo file=shop.cairo
+fn checkout(prices: Array<u32>, coupon: bool) -> u32 {
+    let mut total = 0;
+    for price in prices {
+        total += price;
+    }
+    if coupon {
+        total - 5
+    } else {
+        total
+    }
+}
+```
+
+```sh
+hc run shop.cairo '[10, 20]' true
+hc run shop.cairo '[]' true; echo "exit code $?"
+```
+
+```text
+shop::shop::checkout([10, 20], true) = 25
+...
+shop::shop::checkout([], true) panicked: 'u32_sub Overflow'
+  raised in shop::shop::checkout
+...
+exit code 1
+```
+
+Neither command can know what you *want* the program to do. Write tests for that, and run them with `scarb test` or
+Starknet Foundry (`snforge test`).
+
+`println!("{x:?}")` shows a value inside a function while you look for a fault. It works for numbers, texts, arrays,
+tuples, `Option`, `Result`, and your own types with `#[derive(Debug)]`.
+
+The directory `total` has all the files:
 
 ```sh
 ls total
-o2-run run total/sierra.json --available-gas 100000 | grep -o '"status.*'
 ```
 
 ```text
@@ -81,11 +140,7 @@ lir.json
 program.cairo
 report.json
 sierra.json
-"status":"success","steps":129,"values":["55"]}
 ```
-
-The sum is 55. This command shows one run. It compiles the Sierra again with the official compiler, so it
-does not test our CASM.
 
 ## Check it again without the compiler
 
@@ -121,15 +176,74 @@ hc certify wrong.cairo; echo "exit code $?"
 NOT CERTIFIED
   wrong.cairo: refused at Cairo to Sierra
   Input: wrong.cairo (cairo file), Cairo 2.22.0
+  Help: docs/guide/read-a-report.md explains every part and every word.
 
-Program: wrong.cairo
+Program: wrong.cairo, edition 2023_01
   Refused at Cairo to Sierra: FE-SEM-1: expected core::integer::u32, found core::felt252
       at wrong.cairo:2:5
-      Correct the program at this place. If the official compiler accepts it, the fault is
-      in this compiler.
+      Correct the program. The official Cairo 2.22.0 compiler refuses it too: error[E2042]:
+      Unexpected return type. Expected: "u32", found: "felt252". (at wrong.cairo:2:5)
 ...
 exit code 1
 ```
+
+The report names the place, the reason, and what the official compiler says about the same program.
+
+## The official front end
+
+`hc certify` uses a front end of our own to turn Cairo into Sierra. It does not support all of Cairo yet. For example, it
+does not know `pow`. Save this program as `power.cairo`:
+
+```cairo file=power.cairo
+use core::num::traits::Pow;
+
+fn main() {
+    println!("{}", 2_u32.pow(10));
+}
+```
+
+```sh
+hc certify power.cairo; echo "exit code $?"
+```
+
+```text
+NOT CERTIFIED
+...
+exit code 1
+```
+
+The official Cairo compiler accepts the program, and the indented line is the command to use. `hc` never does this
+without the option, because you get less with it:
+
+```sh
+hc certify power.cairo --frontend upstream -o power
+```
+
+```text
+CERTIFIED: Sierra to CASM
+  Claims: sierra-to-casm
+  The Cairo source is NOT covered.
+...
+  Input: power.cairo (cairo file), Cairo 2.22.0
+...
+```
+
+The official compiler made the Sierra, and everything after that is compiled and checked as before. So **nothing is proved
+about your Cairo source**, and no option can change that for this command. The Sierra is the one that you trust with
+Scarb too. Run it:
+
+```sh
+hc run power 2>&1 | head -n 1
+```
+
+```text
+1024
+```
+
+The report also names the assumption `external_debug`: the checker does not look at what a program prints.
+
+For a Scarb project, give the same option: `hc certify . --frontend upstream` in its directory. `hc` needs
+[Scarb 2.22.0](install.md#build-a-scarb-project) for it.
 
 ## Ask for a stronger claim
 
@@ -151,7 +265,7 @@ hc certify double.cairo --require source-to-casm-exact
 ```text
 CERTIFIED: Cairo source to CASM (exact)
   Claims: lowered-to-sierra, sierra-to-casm, typed, typed-family, source-to-sierra,
-    source-to-casm, source-to-casm-exact
+    source-to-casm-honest, source-to-casm, source-to-casm-exact
 ...
 ```
 

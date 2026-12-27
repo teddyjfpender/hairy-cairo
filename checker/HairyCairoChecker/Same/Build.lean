@@ -14,7 +14,8 @@ together, the search picks one of these:
   themselves it starts from a guess and repeats until the guess holds. The first guess is that both
   return the same and nothing more is known. If that is not enough for the callers, a second search
   collects the ways to return, with the variants and the constants in them;
-* a call that has no partner is entered.
+* a call that has no partner is entered. If the search fails and there were calls of functions that only
+  read, a last search enters these too.
 
 Paths that meet at the same two statements continue as one. The first place where the search cannot go
 on is the obstacle that a report names. -/
@@ -38,15 +39,16 @@ structure Calls where
   reach : Std.HashMap Nat (Std.HashSet UInt64)
   /-- The operations of a function, with everything it calls, that no program can run alone. -/
   effects : Std.HashMap Nat (Std.HashSet Nat)
+  /-- Functions that a program can run alone and that read the state, themselves or in a call. -/
+  readers : Std.HashSet Nat
 
-/-- The statements of a function in the order of a walk, with its callees. The hash leaves out the
+/-- The statements of a function in the order of a walk, with its callees and its operations. The hash leaves out the
 numbers of variables and statements and what is called. -/
-private def body (alone : Nat → Bool) (l : Listing) (entry : Nat) (params : List Nat) :
-    UInt64 × Array Nat × List Nat := Id.run do
+private def body (l : Listing) (entry : Nat) (params : List Nat) : UInt64 × Array Nat × List Nat := Id.run do
   let mut vars : Std.HashMap Nat Nat := {}
   let mut seen : Std.HashMap Nat Nat := {}
   let mut calls := #[]
-  let mut effects := []
+  let mut libs := []
   let mut h : UInt64 := 7
   for v in params do
     vars := vars.insert v vars.size
@@ -72,15 +74,15 @@ private def body (alone : Nat → Bool) (l : Listing) (entry : Nat) (params : Li
       todo := (pc + 1) :: todo
     | some (.op lib _ args brs) =>
       h := mixHash h (hash (4, lib, args.map (vars[·]?), brs.map (·.2.length)))
-      unless alone lib do effects := lib :: effects
+      libs := lib :: libs
       for (_, xs) in brs do vars := bind vars xs
       todo := brs.map (·.1) ++ todo
     | none => h := mixHash h 5
-  return (h, calls, effects)
+  return (h, calls, libs)
 
-private def calls (alone : Nat → Bool) (l : Listing) (funcs : List (Nat × List Nat)) : Calls := Id.run do
+private def calls (alone reads : Nat → Bool) (l : Listing) (funcs : List (Nat × List Nat)) : Calls := Id.run do
   let mut bodies : Std.HashMap Nat (UInt64 × Array Nat × List Nat) := {}
-  for (e, ps) in funcs do bodies := bodies.insert e (body alone l e ps)
+  for (e, ps) in funcs do bodies := bodies.insert e (body l e ps)
   let mut digest : Std.HashMap Nat UInt64 := bodies.fold (fun m e b => m.insert e b.1) {}
   for _ in [0:24] do
     digest := bodies.fold (init := {}) fun m e b =>
@@ -88,6 +90,7 @@ private def calls (alone : Nat → Bool) (l : Listing) (funcs : List (Nat × Lis
   let mut loops : Std.HashSet Nat := {}
   let mut reach := {}
   let mut effects := {}
+  let mut readers := {}
   for (e, _) in funcs do
     let mut seen : Std.HashSet Nat := {}
     let mut todo := (bodies.getD e (0, #[], [])).2.1
@@ -101,9 +104,11 @@ private def calls (alone : Nat → Bool) (l : Listing) (funcs : List (Nat × Lis
       todo := todo ++ more
       libs := libs.insertMany own
     if seen.contains e then loops := loops.insert e
-    effects := effects.insert e libs
+    let own := libs.filter (!alone ·)
+    effects := effects.insert e own
+    if own.isEmpty && libs.any reads then readers := readers.insert e
     reach := reach.insert e (seen.fold (fun s c => s.insert (digest.getD c 0)) {})
-  return ⟨digest, loops, reach, effects⟩
+  return ⟨digest, loops, reach, effects, readers⟩
 
 /-- What the builder needs of both programs. -/
 structure Guide where
@@ -118,7 +123,10 @@ def Ready.guide {p q : Sierra} (x : Ready p q) : Guide :=
   let alone (lib : Nat) : Bool := match x.decl lib with
     | some (.sure ..) | some .refund => true
     | _ => false
-  ⟨calls alone x.old (funcs p), calls alone x.new (funcs q)⟩
+  let reads (lib : Nat) : Bool := match x.decl lib with
+    | some (.sure cursors _ hidden) => hidden < cursors
+    | _ => false
+  ⟨calls alone reads x.old (funcs p), calls alone reads x.new (funcs q)⟩
 
 /-! ## The walk -/
 
@@ -153,6 +161,19 @@ private def before : Stand → Stand → Ordering
 
 private def order (a b : Stand × Stand) : Ordering := (before a.1 b.1).then (before a.2 b.2)
 
+/-- The results of two calls that both panic, where only the data of the panics differ. -/
+private def panicking (ks : Known) (es es' : List Ex) : Option (List Ex × List Ex × Array Ex) := do
+  let data (e : Ex) : Option Ex := match ks.settled e with
+    | .app (.result (.fn (.init 1 1)) 0) (.cons x .nil) => some x
+    | .lit (.variant 1 v) => some (.lit v)
+    | _ => none
+  let x ← es.getLast? >>= data
+  let x' ← es'.getLast? >>= data
+  guard (ks.equals es.dropLast es'.dropLast)
+  let n := es.length - 1
+  let out (k : Nat) := (List.range n).map Ex.atom ++ [.app (.result (.fn (.init 1 1)) 0) (.list [.atom k])]
+  return (out n, out (n + 1), (es.dropLast ++ [x, x']).toArray)
+
 /-- What a pair of functions is asked: two functions and how their arguments are related. -/
 private structure Query where
   entry : Nat
@@ -161,6 +182,8 @@ private structure Query where
   args' : List Ex
   /-- See `Work.precise`. -/
   precise : Bool
+  /-- See `Work.inside`. -/
+  inside : Bool
 deriving BEq, Hashable
 
 /-- A pair of functions that is or was compared. -/
@@ -188,6 +211,11 @@ private structure Work where
   left : Nat := 0
   /-- Collect the results of functions that call themselves, without the guess that they are equal. -/
   precise : Bool := false
+  /-- Enter the functions that only read. The results of a call have new names, so a caller does not see
+  that the state is the same after it, and that a later read gives what an earlier one gave. -/
+  inside : Bool := false
+  /-- Such a function was compared as a call. -/
+  readers : Bool := false
   /-- That guess was the answer for some functions. Later entry points use them too. -/
   guessed : Bool := false
 
@@ -379,6 +407,9 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     let h' := g.new.digest.getD entry' 1
     if loop && !loop' then return ← enter true entry' a'
     if loop' && !loop then return ← enter false entry a
+    if !loop && g.old.readers.contains entry && g.new.readers.contains entry' then
+      if (← get).inside then return ← enter false entry a
+      modify fun w => { w with readers := true }
     if h != h' && !loop then
       if (g.new.reach.getD entry' {}).contains h then return ← enter true entry' a'
       if (g.old.reach.getD entry {}).contains h' then return ← enter false entry a
@@ -401,9 +432,9 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     let (some (.call _ ps args xs), some (.call _ ps' args' xs')) := (row, row') | stop "unreachable"
     let some es := s.old.reads args | stop "a call that cannot be followed"
     let some es' := s.new.reads args' | stop "a call that cannot be followed"
-    let (as, as', sub) := relate es es'
+    let (as, as', sub) := relate es es' (call := true)
     let found : Except Obstacle Pair ← ExceptT.lift
-      (compare x g fuel ⟨entry, entry', as, as', (← get).precise⟩ ps ps' (xs.length, xs'.length) false).run
+      (compare x g fuel ⟨entry, entry', as, as', (← get).precise, (← get).inside⟩ ps ps' (xs.length, xs'.length) false).run
     -- If one program returns something that the other one does not, the call has to be entered.
     let posts := (← get).posts
     let useful (r : Pair) : Bool :=
@@ -453,10 +484,14 @@ private def step (x : Ready p q) (g : Guide) (fuel : Nat) (post : Nat) (top : Bo
     | some (.ret args), some (.ret args') =>
       let some es := s.old.reads args | stop "unknown results"
       let some es' := s.new.reads args' | stop "unknown results"
-      if top && !s.known.equals es es' then stop "the proof cannot show that both return the same"
+      let equal := s.known.equals es es'
+      let panic := if top && !equal then panicking s.known es es' else none
+      if top && !equal then
+        if panic.isNone then stop "the proof cannot show that both return the same"
+        if !x.scope.quiet then stop "both panic, and the proof cannot show that the data of the panic are the same"
       let known := (← get).posts[post]?.getD []
       let plain := (List.range es.length).map Ex.atom
-      let (as, as', sub) := relate es es' (!top && known.length < 8 && !known.any (·.old == plain))
+      let (as, as', sub) := panic.getD (relate es es' (!top && known.length < 8 && !known.any (·.old == plain)))
       -- Ways to return differ also in what is known about the results, if there are not too many.
       let facts := if top || known.length ≥ 8 then [] else about sub s.known
       let d : Deal := ⟨as, as', facts⟩
@@ -601,22 +636,25 @@ private def attempt (x : Ready p q) (g : Guide) (f f' : SFunc) : StateM Work (Ex
   if ps.length != ps'.length then
     return .error (.at f.entry f'.entry "the functions take different numbers of arguments")
   let es := HairyCairoSpec.Same.news 0 ps.length
-  let search (precise : Bool) : StateM Work (Except Obstacle Pair) := do
-    modify fun w => { w with bad := {}, precise }
-    (compare x g 600 ⟨f.entry, f'.entry, es, es, precise⟩ ps ps' (0, 0) true).run
+  let search (precise inside : Bool) : StateM Work (Except Obstacle Pair) := do
+    modify fun w => { w with bad := {}, precise, inside }
+    (compare x g 600 ⟨f.entry, f'.entry, es, es, precise, inside⟩ ps ps' (0, 0) true).run
   modify fun w => { w with left := limit }
-  match ← search false with
+  match ← search false false with
   | .ok r => return .ok r.first
   | .error why =>
-    unless (← get).guessed do return .error why
-    -- The first obstacle is the one to report: the second search looks at more ways at once.
-    return (← search true).toOption.elim (.error why) (.ok ·.first)
+    -- The first obstacle is the one to report: the other searches look at more ways at once.
+    if (← get).guessed then
+      if let .ok r ← search true false then return .ok r.first
+    if (← get).readers then
+      if let .ok r ← search false true then return .ok r.first
+    return .error why
 
 /-- The answer for two functions. -/
 inductive Answer (x : Ready p q) (f f' : SFunc) where
   /-- The checker accepted this graph, so `same_sound` applies. -/
   | same (graph : Graph) (first : Nat) (nodes : x.nodesOk graph = true)
-      (entry : Ready.entryOk graph f f' first = true)
+      (entry : x.entryOk graph f f' first = true)
   /-- No graph was found. This says nothing about the behaviour. -/
   | undecided (why : Obstacle)
 
@@ -642,7 +680,7 @@ private def searched (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc))
       | .ok _ =>
         let first := numbers[k]?.getD 0
         k := k + 1
-        if e : Ready.entryOk graph f.1 f.2 first = true then out := out.push ⟨f, .same graph first h e⟩
+        if e : x.entryOk graph f.1 f.2 first = true then out := out.push ⟨f, .same graph first h e⟩
         else out := out.push ⟨f, .undecided (rejected f.1 f.2)⟩
       | .error why => out := out.push ⟨f, .undecided why⟩
     return out.toList
@@ -652,7 +690,7 @@ private def searched (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc))
       let (graph, numbers) := w.graph #[i]
       let first := numbers[0]?.getD 0
       if h : x.nodesOk graph = true then
-        if e : Ready.entryOk graph f.1 f.2 first = true then .same graph first h e
+        if e : x.entryOk graph f.1 f.2 first = true then .same graph first h e
         else .undecided (rejected f.1 f.2)
       else
         let bad := graph.nodes.find? fun n =>
@@ -673,7 +711,7 @@ private def twins (x : Ready p q) (g : Guide) (pairs : List (SFunc × SFunc)) :
   let graph : Graph := ⟨t.nodes, t.posts⟩
   if h : x.nodesOk graph = true then
     return found.toList.map fun (f, first) => ⟨f, first.bind fun first =>
-      if e : Ready.entryOk graph f.1 f.2 first = true then some (.same graph first h e) else none⟩
+      if e : x.entryOk graph f.1 f.2 first = true then some (.same graph first h e) else none⟩
   return found.toList.map fun (f, _) => ⟨f, none⟩
 
 /-- Compare pairs of functions. Only functions whose code changed, or something that they call, need the

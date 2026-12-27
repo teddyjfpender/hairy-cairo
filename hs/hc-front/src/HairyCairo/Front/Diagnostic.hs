@@ -2,7 +2,7 @@
 -- outside that phase's subset. Other errors report invalid source or an
 -- internal consistency failure and must not count as successful refusals.
 module HairyCairo.Front.Diagnostic
-  ( FrontError (..), renderFrontError, unsupported, semError, lowError, outside
+  ( FrontError (..), renderFrontError, unsupported, warning, semError, lowError, outside
   ) where
 
 import Control.Monad.Except (MonadError, throwError)
@@ -19,6 +19,11 @@ renderFrontError (FrontError code (Span s e) msg) =
 
 unsupported :: FrontError -> Bool
 unsupported (FrontError code _ _) = code `elem` ["FE-SEM-0", "FE-LOW-0"]
+
+-- | The official compiler accepts a program with warnings on request, and
+-- Scarb does so by default. The strict entry points refuse it.
+warning :: Span -> Text -> FrontError
+warning = FrontError "FE-SEM-1"
 
 semError, lowError, outside :: MonadError FrontError m => Span -> Text -> m a
 semError sp = throwError . FrontError "FE-SEM-1" sp

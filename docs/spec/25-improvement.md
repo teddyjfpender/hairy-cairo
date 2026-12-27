@@ -46,12 +46,14 @@ program for which that matters should keep the original charges.
 ## 25.2 What the claim is about
 
 The subject is the meaning of Sierra on values, in `Improve/Values.lean` and
-`Improve/Operations.lean`. Two links are still open, and a receipt must not suggest otherwise:
+`Improve/Operations.lean`. The verdict of `hc optimize` leaves two links open, and its receipt must not suggest otherwise:
 
 1. from this meaning to the Sierra that a class carries, whose names `Improve/Read.lean` interprets
    and whose type rules this checker does not check;
-2. from Sierra to CASM. The lowering proofs of this repository cover their own claims, and nothing
-   connects them with this theorem yet.
+2. from Sierra to CASM. The lowering proofs of this repository cover their own claims. [Section
+   25.6](#256-from-the-casm-of-the-new-program-to-the-old-one) joins the two, under premises about
+   the run. Only the [receipt of `hc-check optimized-casm`](#the-receipt) uses it, and so the claim `optimized-to-original`
+   of `hc certify NEW --original OLD`.
 
 The price of each gas statement comes from the solver in `Gas/Solve.lean`, with local costs from
 the table of `hc-oracle gas-costs`. The entry points are the functions in the price file. The
@@ -225,3 +227,361 @@ returns the counter last, and no selector addresses it. A test on a class must a
 stays below the bytecode limit of the network, since the pass adds code. The
 [Starknet documentation](https://docs.starknet.io/learn/cheatsheets/chain-info) gave 81,920 felts of
 bytecode and 4,089,446 bytes of Sierra class on 23 December 2026, for version 0.14.4.
+
+## 25.6 From the CASM of the new program to the old one
+
+The network runs CASM. The theorem that a user wants is therefore: the CASM of the new contract does
+what the old Sierra program does, and never costs more, up to where the old program runs out of gas.
+`HairyCairoChecker.Improve.Joined` (`checker/HairyCairoChecker/Improve/Join.lean`) states it, and `joined`
+(`Improve/JoinRun.lean`) proves it. `JoinedTyped` (`Improve/JoinTyped.lean`) also says that the run never applies
+an operation to operands outside its precondition. It needs a premise about types only for the few
+operations without a rule ([Types](#types)). `joined_typed` proves that one.
+
+There are two meanings of Sierra to join. In the raw one, which the CASM theorems use, a value is a
+list of cells, arrays are pointers into the memory of the run, and gas is a number in a variable. In
+the other, which section 25.2 describes, a value is its contents and gas is a number beside the
+program. `Improve/Cells.lean` reads the cells of a type as contents (`Shape.read`).
+
+### Comparison
+
+*Same* means equal by definition, *lemma* that both agree and a proof has to show it, and *premise* that
+they differ, or can differ, unless something about the run is assumed.
+
+| | Raw Sierra | Values | |
+| --- | --- | --- | --- |
+| Statements, jumps, calls | `Matching.listing` | `Matching.listing` | same |
+| Operation that the comparison does not interpret: most operations on arrays, boxes and dictionaries, other integers | its relation | any relation | same: the statement takes the raw relation in the memory of the run (`Join.others`) |
+| Moves, copies, constants, structs | cells stay | contents stay | lemma |
+| Enums | a selector and padding; above two variants the selector is a jump offset | the index of the variant | lemma: `ok` checks that the selectors can be told apart |
+| Sums, differences, divisions, comparisons | relation on field elements | function on numbers | lemma; the raw precondition gives the bounds |
+| Functions of the operands (`functions` in `Improve/Read.lean`): casts, tests, truth values, wide products, `array_len`, `array_get` | relation on cells | the branch and results that the implementation gives (`Join.outcome`) | lemma; the pointers of an array are part of its contents |
+| `u256_safe_divmod` | quotient and remainder, with an unchecked product | the same, as a claim | lemma |
+| `u128_guarantee_mul` | any two cells and a guarantee of four | any two numbers and a claim | lemma |
+| `u128_mul_guarantee_verify` | the product is right | the claim is true | lemma |
+| `u256` taken apart, `u128_is_zero`, `u256_is_zero`, `bitwise` | go on with a limb of `2^128` or more | stuck | premise `typed` in `Joined`, lemma in `JoinedTyped` |
+| Bitwise, Pedersen and Poseidon results | cells of a builtin segment | function of the operands | premise `builtins` |
+| Builtin cursors | a cell that moves | not visible | same requests; the *use* of builtins is not compared, only its price in gas |
+| `withdraw_gas`, `redeposit_gas` | adds to a cell, in the field | adds to the wallet, in the integers | lemma: one live counter, equal to the wallet (`Join.types`), and amounts too small to wrap (`Join.priced`) |
+| Builtin prices | read from the table of the runner | variables | premise `costs`; then the variables are the cells of that table |
+| Failed withdrawal | second branch, counter unchanged | second branch, wallet unchanged | lemma |
+| Gas of `felt252_dict_squash` | follows from the log in memory | depends on the operands | premise `refunds` |
+| System calls | a record in memory | question and answer of a host that sees the history | premise `host`: the records hold the answers of one host |
+| Panics | an ordinary result | an ordinary result, which `decode` can name | same |
+| Out of gas | not a state: a failed withdrawal, then the panic of the program | the same, with a mark | same; the claim about cost ends at the mark of the *old* program |
+| Runs that do not finish | no claim | no run | not joined |
+| An operation outside its precondition | no claim (`IllTyped`) | no run | stays in `Joined`; excluded in `JoinedTyped` |
+| Existence of runs | no claim | a reference prover | not joined: `Joined` is about accepted runs |
+
+The comparison refuses programs that read the counter (`get_unspent_gas` and the others of section 25.2).
+
+### The statement
+
+`Joined` says: let `improves` accept a pair, `Join.ok` accept its declarations, and the CASM checker accept
+the new program with a complete certificate. Take any accepted
+run of the CASM, from an entry point to its return, on arguments of the declared types. Then either
+
+- some operation of the raw run got operands outside its precondition (`IllTyped`), or
+- the run has a list `L` of raw invocations, and under the premises below the *old* program has a run with
+  the same requests, answers and results, which never has more gas left than the CASM has, up to where the
+  old program lacks gas (`Upto`).
+
+The gas of the CASM is the number in its own gas counter: at each system call, and in the results.
+
+What a user has to supply, besides loaded code and total memory that is indexed by field elements:
+
+| Premise | Says | In the trust base |
+| --- | --- | --- |
+| `Ranged` | range-checked cells are below `2^128`. Either from the contracts `RcAir` and `RcTail`, if the check of the range-check segment passes, or for each statement of the run | `air.range_check`, `starknet_os.program_tail`; the second form as in `V1.check_sound` |
+| `Honest.typed` | each result is a value of its type. We expect that only cells from memory or from the host can violate it, and have not proved that | new |
+| `Honest.builtins` | records of the other builtins are right | `air.*` |
+| `Honest.costs` | the price table has small numbers | `runtime.builtin_costs` |
+| `Honest.refunds` | equal operands of a squash give equal refunds | the same assumption as in section 25.2 |
+| `Honest.host` | the records of the system calls are the answers of one host | `starknet_os.syscall_io`, `starknet_os.syscall_gas` |
+| `Lossless` | a called contract returns extra gas | as in section 25.2 |
+
+The conclusion speaks of the rows and prices of the old program in the pair. `Pair.read` takes them from
+its Sierra.
+
+### Types
+
+`Joined` assumes `Honest.typed` for every result and allows an ill-typed run. `JoinedTyped` has neither. It
+concludes that the run has a list of raw invocations, each of which the CASM run performs, and that the old
+program has the run described above. It rests on four parts:
+
+- `Ty.Good` (`Improve/Types.lean` in the specification) says when cells are a value of a declared type, together
+  with everything that their pointers lead to: the elements of an array, the content of a box. Memory never changes,
+  so such a value stays one.
+- `Infer.infer` (`checker/HairyCairoChecker/Improve/Infer.lean`) computes types of the results of an operation from
+  the types of its operands, and `Infer.ready` decides whether the types of the operands imply the
+  precondition. Both are proved against the raw relations of Sierra (`infer_sound`, `ready_sound`).
+- `Join.banked` (`Improve/Account.lean`) bounds the gas counter. A refund adds to it, but returns only what the
+  program withdrew before or had at the start. The check gives each statement an amount that covers the refunds after it,
+  up to the next withdrawals. The counter and the amount together never grow, so the counter stays below `2^128`
+  if the caller gives less than `2^127`.
+- `V1.check_sound_performed` (`SierraCasm/Performed.lean`) says where the CASM run performs each
+  invocation. So every premise below is about the CASM run, also in the proof that no operation
+  breaks its precondition.
+
+These premises take the place of `Honest.typed`, `Honest.builtins` and `Honest.costs`:
+
+| Premise | Says | In the trust base |
+| --- | --- | --- |
+| `Ty.Goods` for the arguments | the arguments are values of their types with what their pointers lead to. For numbers and for arrays of field elements this is no more than `Joined` asks (`goods_of_fit`) | caller |
+| gas at the start | the caller gives less than `2^127` | caller |
+| `Supplied.results` | a result that no rule covers is a value of its type | new, for the operations listed under Measurement |
+| `Supplied.operands` | an operation whose types do not imply its precondition gets operands that satisfy it | new, for the same operations |
+| `Supplied.replies` | a system call gives back at most the gas that it got | `starknet_os.syscall_gas` |
+| `Supplied.curve` | the EC builtin returns points of the curve | `air.ec_op` |
+| `Supplied.builtins`, `Supplied.costs` | as in `Honest` | `air.*`, `runtime.builtin_costs` |
+
+`Join.settled`, `Join.counted` and `Join.prepared` compute for which statements the two new premises are empty.
+If they are empty for the whole program (`Join.closed`), only the premises about system calls, builtins and prices
+remain (`supplied_of_closed`).
+The gas account does not cover a program that squashes a dictionary, since what a squash returns depends on the
+run. In such a program the counter after each refund, squash and system call belongs to `Supplied.results`.
+
+`Join.ok` is a computation on the new program. It finds the type of each live variable, requires at most
+one gas counter among them, and compares each interpreted operation with its raw relation, its types
+and its amounts. The table of signatures comes from `hc-oracle signatures` and is not trusted for these
+operations. For the others it says how the claim reads their cells.
+
+### The proof
+
+`joined` in `Improve/JoinRun.lean` proves `Joined`, with the standard axioms of Lean only. It has three parts.
+
+- `Improve/JoinCases.lean` proves each row marked *lemma* above and the functions, one operation at a time
+  (`Join.agrees_pure`, `Join.agrees_withdraw`, `Join.agrees_refund`, `Join.agrees_function`).
+- `Join.lifts` is the induction over the raw run: a raw run is a run on contents, with the same marks,
+  results and gas. Along the run each live variable has its type, the other machine holds its reading, the
+  live counter is the wallet, and each pointer to prices is the one of the runner.
+- `joined_of_lifts` puts `V1.check_sound_recorded` before it and `improves_sound` behind it.
+
+`joined_typed` puts an induction over the CASM run before `Join.lifts`: each live variable holds a value of its type
+(`Ty.Good`), and the counter stays within the account. It proves the premise `Honest.typed` of
+`Join.lifts` and excludes `IllTyped`.
+
+The proof led to two corrections of `Join.ok`. `withdraw_gas_all` reads its prices through a pointer, so an
+entry point must not take such a pointer as an argument (`Join.entrance`). And the compared rows must be those
+of the Sierra program that the CASM checker accepted.
+
+Still open:
+
+- types of the operations without a rule: dictionaries, Blake, the evaluation of circuits and some others.
+  The length of an array stays a premise, because only the size of memory bounds it, and so does the data that a
+  system call returns behind a box;
+- the gas counter of programs that squash dictionaries;
+- the use of builtins, about which the theorem says nothing;
+- runs that the reference prover can make: `Joined` starts from an accepted run and does not give one;
+- the check of the range-check segment for programs with the old operation `enum_match` on three or more variants. Its
+  code jumps by a number from memory, and the check reads only the code, so it does not know where the run goes on. It
+  also refuses an `enum_match` on a type without variants. Current compilers write `enum_match_v2`, which it follows.
+
+### Properties that carry
+
+A property of the original holds for the optimized CASM without a new proof, if it belongs to one of two classes
+(`spec/HairyCairoSpec/Improve/Carry.lean`). A property is a predicate on what a finished call shows: the exchanges with the
+host and the ending, each with its gas.
+
+- `Rising` properties stay true when any of these amounts grows. `Cheaper.carry` gives such a property for the new
+  program, or a run of the old one that lacks gas (`Lacked`). `rising_iff` says that no larger class has this theorem
+  for all pairs of levels. It is about the definition `Cheaper` and not about pairs that the checker accepts.
+- `GasBlind` properties do not depend on gas. `Cheaper.carry_blind` has no exception and no premise about the host. The
+  property must hold on all paths of the old program, whatever each gas test says, and whatever Starknet would answer to
+  the same request at another gas level (`Level.free`). `Upto` says nothing after the old program lacks gas, and `Same`
+  does. `CarryControls.other_answers` has a property that holds only for the answers at the gas of the old program, and it
+  does not carry.
+
+`Cheaper.invariant` lifts the second form to finite histories of calls, one after another. The user of the theorem says how
+a call changes the world (`next`) and which calls are possible (`calls`). Nothing compares these with Starknet.
+
+`Improve/Carry.lean` of the checker has the same for each pair with `Optimized.Valid`. `joined_run` gives the run of the new
+program on contents, `Optimized.Valid.carry` and the others its properties, and `accept_reads` says from which files the
+meaning of the original comes. All of this is about Sierra functions. That a selector leads to the same function in both classes is
+checked by `hc certify --original` and not in Lean. The kernel does not evaluate `accept`, so these theorems have no example with
+concrete CASM. The example in `Improve/CarryControls.lean` is on contents.
+
+### The receipt
+
+`hc-check optimized-casm ORIGINAL SIERRA CASM CERT ORIGINAL-COSTS COSTS SIGNATURES --json` runs every check that
+`joined_typed` asks for on one pair of programs (`Improve/Optimized.lean`). `Optimized.Valid` says what an accepted pair
+has passed, and `Optimized.Valid.sound` derives the conclusion of `JoinedTyped` for it (`Join.Replaces`). Three
+checks tie the pair to the files: the compared rows are those of the original program, an entry point is the same
+function on both sides, and the two cost tables give every operation of the original the same price. The last one
+is not part of the theorem. It refuses a table that makes only one side dearer.
+
+The receipt has the digest of each of the seven files. Its field `until` says that the claim ends where the original
+runs out of gas. `places` lists the statements for which `Supplied.results` or `Supplied.operands` says something, and
+`types` counts them by operation. No theorem covers this list, which is a guide to the premises. `range_segment` says which form of `Ranged`
+is needed, `curve` and `squashes` whether `Supplied.curve` and `Hosted.refunds` are about this program, and `builtin_use` that
+the use of builtins is not compared.
+
+`hc certify NEW --original OLD` makes the claim `optimized-to-original` from it. The receipt knows functions and no
+selectors, so `hc` compares the entry points of the two classes itself, and it builds the expected receipt from the files.
+For each entry point the report counts the places in the functions that it can reach by calls (`open_assumptions`).
+`tools/test_certify.py` tries another original, another new program, exchanged entry points, changed prices, and
+receipts of other pairs.
+
+### Tests
+
+`tools/check_join.py` looks for counterexamples. It runs the corpus in the Cairo VM, reads each raw
+invocation off the certified references, and lets the machine of the comparison compute along. All 95
+programs that `ok` accepts agree at each of 137,244 invocations, with 3,895 withdrawals; the other five read
+the gas counter or use the cheatcode. Each interpreted operation occurs in some run. The test also changes a
+result, a price, an operation, a type, a row, the number of counters, the table of prices or the amount of the
+refunds, and notices 776 such changes. It lets one pass that has no effect on its run. For the 27 system
+calls it writes records of its own, with both outcomes. The first version of the statement also required that
+appends have no offset (`fixedAppends`). Two example contracts fail this, and memory that is indexed by field
+elements makes it unnecessary.
+
+The same runs test the premises of `JoinedTyped`. Every result is a value of its declared type, with what its
+pointers lead to, and no system call gives back more gas than it got. For 778 results of these runs the type is a
+premise; the theorem gives the others. The gas account accepts each program that squashes no dictionary.
+
+### Measurement
+
+We gave the 12 recorded public classes and the 17 example classes to `hc optimize --contract`. It changed 18 of
+them. For the other 11 the new program is the original, so the comparison says nothing about the optimizer there
+([list](#entry-points)). For all 29 we checked the premises that do not depend on a run. All 29 pass: `improves` accepts the pair, `Join.ok` accepts
+every statement, and the CASM checker accepts the new program with a complete certificate. The check of the
+range-check segment passes for all 29 too. The example classes are the ones that the Cairo 2.22.0 release contains. When
+the same contracts were compiled with the older operation `enum_match`, seven of them did not pass it.
+
+The other columns count statements of the new program and say which premises about a run a class needs:
+`Honest.builtins` for the listed records, `Honest.host` for system calls, `Honest.refunds` for squashes, and
+`Honest.typed` and `Honest.costs` for all. Calls, jumps and returns are in the total only. No premise about a
+run was checked for these classes.
+
+The column Types is about `JoinedTyped`. It counts the statements for which `Supplied.results` or
+`Supplied.operands` says something. These are 940 of the 297,356 statements that apply an operation, and 493 of
+265,226 in the public classes. Four classes have none, and the optimizer changed none of the four. All 29
+have types that the theorem can read (`Join.typable`), and the gas account covers all but `libfuncs_coverage` and `test_contract`, which squash
+dictionaries. The operations are:
+
+| Operation | Public classes | Examples | Premise |
+| --- | --- | --- | --- |
+| `get_execution_info_v3_syscall` | 253 | 41 | what the returned box points to |
+| `array_len` | 240 | 12 | the length is below `2^32` |
+| `redeposit_gas` in a program that squashes | 0 | 315 | the counter |
+| others, most of them in `libfuncs_coverage` | 0 | 79 | see `tools/check_join.py --measure` |
+
+| Class | Entry points | Statements | Interpreted | Uninterpreted | Gas | System calls | Squashes | Types | Builtin records | Segment |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| death-mountain-renderer | 20 | 10,944 | 8,144 | 434 | 418 | 45 | 0 | 16 | pedersen, poseidon | yes |
+| ekubo | 38 | 38,159 | 29,768 | 696 | 1,179 | 142 | 0 | 26 | bitwise, pedersen | yes |
+| golden-token | 38 | 23,967 | 17,420 | 1,995 | 706 | 127 | 0 | 37 | bitwise, pedersen, poseidon | yes |
+| number-guess | 40 | 30,054 | 23,763 | 983 | 786 | 141 | 0 | 103 | pedersen, poseidon | yes |
+| openzeppelin | 19 | 6,091 | 4,533 | 186 | 207 | 40 | 0 | 11 | pedersen, poseidon | yes |
+| openzeppelin-account | 15 | 4,877 | 3,625 | 210 | 149 | 31 | 0 | 22 | ec op, pedersen, poseidon | yes |
+| openzeppelin-erc721 | 27 | 9,651 | 7,200 | 319 | 309 | 60 | 0 | 22 | pedersen, poseidon | yes |
+| openzeppelin-multisig | 22 | 7,910 | 5,998 | 248 | 204 | 66 | 0 | 22 | pedersen | yes |
+| prediction-market-clob | 67 | 51,207 | 41,135 | 1,092 | 1,297 | 271 | 0 | 60 | bitwise, pedersen, poseidon | yes |
+| prediction-market-controller | 14 | 24,158 | 18,349 | 782 | 821 | 90 | 0 | 68 | bitwise | yes |
+| vesu | 53 | 58,324 | 46,091 | 1,928 | 2,059 | 177 | 0 | 55 | bitwise, pedersen, poseidon | yes |
+| vesu-v2 | 53 | 48,720 | 37,851 | 1,213 | 1,759 | 179 | 0 | 51 | bitwise, pedersen | yes |
+| account | 5 | 1,226 | 844 | 72 | 30 | 6 | 0 | 7 | ec op | yes |
+| circuit_contract | 1 | 208 | 141 | 25 | 2 | 0 | 0 | 2 | add mod, mul mod, range check96 | yes |
+| erc20 | 12 | 3,220 | 2,368 | 131 | 121 | 28 | 0 | 5 | pedersen | yes |
+| hello_starknet | 2 | 260 | 179 | 9 | 7 | 3 | 0 | 0 | - | yes |
+| libfuncs_coverage | 1 | 12,435 | 8,720 | 728 | 299 | 33 | 3 | 360 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
+| max_entrypoint | 1 | 814 | 611 | 68 | 7 | 0 | 0 | 6 | add mod, bitwise, ec op, mul mod, pedersen, poseidon, range check96 | yes |
+| minimal_contract | 1 | 52 | 32 | 4 | 2 | 0 | 0 | 0 | - | yes |
+| mintable | 16 | 4,398 | 3,248 | 177 | 156 | 40 | 0 | 7 | pedersen | yes |
+| multi_component | 17 | 4,787 | 3,525 | 198 | 168 | 45 | 0 | 8 | pedersen | yes |
+| new_syntax_test_contract | 4 | 831 | 585 | 36 | 27 | 11 | 0 | 0 | - | yes |
+| ownable_erc20 | 14 | 3,579 | 2,624 | 144 | 130 | 33 | 0 | 6 | pedersen | yes |
+| proxy | 4 | 309 | 213 | 6 | 10 | 7 | 0 | 0 | - | yes |
+| test_contract | 9 | 888 | 580 | 69 | 37 | 5 | 1 | 35 | - | yes |
+| token_bridge | 7 | 1,901 | 1,356 | 114 | 60 | 21 | 0 | 3 | - | yes |
+| upgradable_counter | 5 | 1,023 | 725 | 52 | 30 | 14 | 0 | 1 | - | yes |
+| with_erc20 | 12 | 3,235 | 2,380 | 134 | 121 | 28 | 0 | 5 | pedersen | yes |
+| with_ownable | 5 | 699 | 493 | 24 | 20 | 10 | 0 | 2 | - | yes |
+
+### Entry points
+
+`bench/contracts/original.py` asks for the claim as a user does: it optimizes the class file, packs the new class, and runs
+`hc certify NEW --original OLD`. *Changed code* counts the entry points that can reach a function which the optimizer changed.
+*Same class* means that it changed nothing. [The record](../../bench/contracts/original.json) has each entry point by name, with the
+operations that leave a type open.
+
+| Class | Entry points | With the claim | Changed code | No open type | Reply | Length | Both | Other | Other premises of the class | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| death-mountain-renderer | 20 | 20 | 10 | 9 | 5 | 4 | 2 | 0 | - | 2 |
+| ekubo | 38 | 38 | 29 | 21 | 15 | 0 | 2 | 0 | - | 11 |
+| golden-token | 38 | 38 | 21 | 13 | 11 | 5 | 9 | 0 | - | 6 |
+| number-guess | 40 | 40 | 23 | 20 | 0 | 17 | 3 | 0 | - | 7 |
+| openzeppelin | 19 | 19 | 9 | 7 | 9 | 3 | 0 | 0 | - | < 1 |
+| openzeppelin-account | 15 | 15 | 9 | 5 | 1 | 2 | 7 | 0 | `curve_points` | < 1 |
+| openzeppelin-erc721 | 27 | 27 | 16 | 10 | 10 | 5 | 2 | 0 | - | 1 |
+| openzeppelin-multisig | 22 | 22 | 18 | 9 | 6 | 3 | 4 | 0 | - | 1 |
+| prediction-market-clob | 67 | 67 | 42 | 33 | 17 | 9 | 8 | 0 | - | 22 |
+| prediction-market-controller | 14 | 14 | 5 | 6 | 0 | 0 | 8 | 0 | - | 7 |
+| vesu | 53 | 53 | 43 | 11 | 6 | 2 | 34 | 0 | - | 28 |
+| vesu-v2 | 53 | 53 | 42 | 14 | 4 | 4 | 31 | 0 | - | 19 |
+| account | 5 | 5 | same class | 1 | 0 | 0 | 4 | 0 | `curve_points` | < 1 |
+| circuit_contract | 1 | 1 | same class | 0 | 0 | 0 | 0 | 1 | - | < 1 |
+| erc20 | 12 | 12 | 4 | 7 | 5 | 0 | 0 | 0 | - | < 1 |
+| hello_starknet | 2 | 2 | same class | 2 | 0 | 0 | 0 | 0 | - | < 1 |
+| libfuncs_coverage | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 1 | `curve_points`, `dictionary_refund` | 3 |
+| max_entrypoint | 1 | 1 | same class | 0 | 0 | 0 | 0 | 1 | `curve_points` | < 1 |
+| minimal_contract | 1 | 1 | same class | 1 | 0 | 0 | 0 | 0 | - | < 1 |
+| mintable | 16 | 16 | 6 | 9 | 7 | 0 | 0 | 0 | - | < 1 |
+| multi_component | 17 | 17 | 6 | 9 | 8 | 0 | 0 | 0 | - | < 1 |
+| new_syntax_test_contract | 4 | 4 | same class | 4 | 0 | 0 | 0 | 0 | - | < 1 |
+| ownable_erc20 | 14 | 14 | 4 | 8 | 6 | 0 | 0 | 0 | - | < 1 |
+| proxy | 4 | 4 | same class | 4 | 0 | 0 | 0 | 0 | - | < 1 |
+| test_contract | 9 | 9 | same class | 0 | 0 | 0 | 0 | 9 | `dictionary_refund` | < 1 |
+| token_bridge | 7 | 7 | same class | 4 | 3 | 0 | 0 | 0 | - | < 1 |
+| upgradable_counter | 5 | 5 | same class | 4 | 1 | 0 | 0 | 0 | - | < 1 |
+| with_erc20 | 12 | 12 | 4 | 7 | 5 | 0 | 0 | 0 | - | < 1 |
+| with_ownable | 5 | 5 | same class | 3 | 2 | 0 | 0 | 0 | - | < 1 |
+| **public** | 406 | 406 | 267 | 158 | 84 | 54 | 110 | 0 |  |  |
+| **examples** | 116 | 116 | 25 | 63 | 37 | 0 | 4 | 12 |  |  |
+
+**Only 292 of the 522 entry points are evidence about changed code**: 267 of 406 in the public classes and 25 of 116 in the
+examples. For the others the claim holds too, but it compares equal code. This is **counted**, by comparing the
+code of each function that the entry point can reach by calls. Names of variables and the place in the program do not count. The
+optimizer changed nothing in 11 classes with 44 entry points: `account`, `circuit_contract`,
+`hello_starknet`, `max_entrypoint`, `minimal_contract`, `new_syntax_test_contract`, `proxy`, `test_contract`,
+`token_bridge`, `upgradable_counter`, `with_ownable`.
+
+All 522 entry points have the claim `optimized-to-original`, with its one strength, `same calls and result, never dearer,
+until out of gas`. This is **proved** by `Optimized.Valid.sound`, under the premises. No entry point was refused. The columns say which
+premises about types a call can need, and they are **counted**: a statement counts for an entry point if it is in a
+function that the entry point can reach by calls. No theorem covers the count.
+
+- **No open type** (221, and 65 of them can reach changed code): only the premises that every use of the claim has,
+  on Starknet, the caller, builtins and prices.
+- **Reply** (121): what the box of `get_execution_info_v3_syscall` points to has its declared types.
+- **Length** (54): the length of an array is below `2^32`, at `array_len`.
+- **Both** (114): the last two.
+- **Other** (12): operations in four example classes, namely dictionaries, circuits, Blake, and the gas counter of a program that
+  closes a dictionary. No public class has one.
+
+So two operations stand behind all open types of the public classes. We did not prove rules for them, because neither
+follows from the program:
+
+- Starknet writes the data behind the box. A rule for it would be a premise about Starknet with another name.
+- An array is a pair of pointers. An accepted run bounds them by the size of the memory, which can be more than `2^32`. A bound on
+  each array would have to come from the arguments, from the replies and from the number of appends in the run.
+
+The last column is the time of `hc-check optimized-casm` alone, **measured** once for each class on a machine that did other work. The whole
+command also compiles twice and runs the other checks. It took from less than a second to 161 seconds.
+
+### What is missing for a deployed contract
+
+The claim is about two class files and one call. A statement about a contract on the network needs more:
+
+1. **The code on the network.** The network compiles the new class itself. The report has the compiled class hash of the certified
+   code. Somebody has to compare it with the one on the network, and the original with the class at the address. This is a
+   comparison and no theorem.
+2. **Starknet around the call.** The operating system of Starknet starts the entry point, supplies the arguments, the builtins and the
+   prices, and answers the system calls. The premises `same_network`, `typed_caller` and `field_addresses` say that it does so correctly. Nothing here proves it,
+   and nothing proves that the two contracts see the same state.
+3. **More than one call.** No theorem joins calls to a history of transactions, in which each contract reads what it wrote before. A
+   replaced contract also has another class hash, which others can see.
+4. **Calls that lack gas.** The claim ends where the original runs out of gas.
+5. **That a call ends.** The claim is about runs that the verifier accepts, and does not give one.
+6. **The fee.** The claim is about the gas counter. It does not compare the use of builtins, steps or data.
+7. **The source.** It starts at the Sierra of the original. That this Sierra does what its Cairo source says is another question.
+8. **The check itself.** The theorem is about the Lean definitions. You trust the compiled `hc-check`, and the table of types and
+   prices from `hc-oracle`.

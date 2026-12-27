@@ -72,7 +72,7 @@ fn innermost(list: &Value, here: Option<&Path>) -> Option<Place> {
 
 /// A path without what differs from one computer to the next, if possible. It starts at the current
 /// directory `here` if that is above it.
-fn short(path: &str, here: Option<&Path>) -> String {
+pub(crate) fn short(path: &str, here: Option<&Path>) -> String {
     for marker in ["/registry/src/", "/git/checkouts/"] {
         if let Some((_, rest)) = path.split_once(marker)
             && let Some((_, rest)) = rest.split_once('/')

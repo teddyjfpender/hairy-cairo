@@ -122,6 +122,37 @@ fn trap_ways() {
 }
 
 #[test]
+fn members() {
+    let shop = deploy();
+    assert_eq!(shop.trap_whole(), 0);
+    assert!(!shop.good_member());
+    assert!(shop.good_member());
+    assert_eq!(shop.trap_whole(), 6);
+    assert!(shop.trap_member(2));
+    assert_eq!(shop.good_direct_member(2), 3);
+}
+
+#[test]
+fn pools() {
+    let shop = deploy();
+    shop.new_pool(1, 10);
+    assert_eq!(shop.good_changed(1, 1), 0);
+    assert_eq!(shop.good_changed(1, 4), 30);
+    assert_eq!(shop.whole_pool(1), (100, 40, 4));
+    assert_eq!(shop.good_assigned(1, 5), 105);
+    assert_eq!(shop.whole_pool(1), (105, 40, 7));
+    shop.good_rest(1);
+    assert_eq!(shop.whole_pool(1), (105, 40, 5));
+    assert_eq!(shop.good_two_names(1, 2), 105);
+    shop.trap_changed(1);
+    assert_eq!(shop.whole_pool(1), (105, 40, 9));
+    shop.trap_moved(1);
+    assert_eq!(shop.whole_pool(2), (105, 40, 9));
+    shop.trap_late_value(1);
+    assert_eq!(shop.whole_pool(1), (40, 1, 9));
+}
+
+#[test]
 fn sent() {
     let shop = deploy();
     let (mut events, mut messages) = (spy_events(), spy_messages_to_l1());
@@ -148,4 +179,16 @@ fn width() {
     let shop = deploy();
     assert_eq!(shop.wide_values(7), 7);
     assert_eq!(shop.small_values(7), 7);
+}
+
+#[test]
+fn trap_moves() {
+    let shop = deploy();
+    assert_eq!(shop.trap_stored_dispatcher(), 1);
+    assert_eq!(shop.trap_loop_key(3), 0);
+    assert_eq!(shop.trap_loop_key(0), 0);
+    assert_eq!(shop.trap_loop_branch(3, 1), 0);
+    assert_eq!(shop.trap_loop_branch(3, 0), 0);
+    assert_eq!(shop.trap_new_name(12345, 1), 358);
+    assert!(shop.trap_box(1));
 }

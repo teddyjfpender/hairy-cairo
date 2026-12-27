@@ -31,7 +31,7 @@ def verify (k : Policy) (src : ByteArray) (p : V1.Sierra) (roles : List (Nat × 
         | some f =>
           if shape : layout p f then
             if ok : recognizes k p = true then
-              (check p {} .family src [(0,0)] roles).map fun ⟨valid⟩ =>
+              (check p {} .family src [(0,0)] roles).map fun ⟨_, valid⟩ =>
                 ⟨exact_result valid ⟨d,read,sig,Cairo.Expr.eq_of_same ordered⟩ ids first shape ok⟩
             else .error "expected the requested u128 fee instructions and exact panic words"
           else .error "unexpected fee entry, range-check parameter or panic result"

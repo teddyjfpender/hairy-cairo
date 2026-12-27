@@ -139,7 +139,9 @@ def about (sub : Array Ex) (ks : Known) : Known :=
 has changed. -/
 def join (ss : Array State) : State × Array (Option (Array Ex)) := Id.run do
   let some s := ss[0]? | return (default, #[])
-  if ss.size == 1 && !s.big then return (s, #[none])
+  -- While only one program has made a move that the other one makes next, a new name for its result would
+  -- hide that both get the same.
+  if ss.size == 1 && (!s.big || s.lead) then return (s, #[none])
   let all := ss.toList
   let places (side : State → Places) : StateM Common Places :=
     (side s).mapM fun (x, _) => return (x, ← general depth (all.map fun s => ((side s).lookup x).getD .nil))
@@ -199,11 +201,16 @@ private def tagged : Nat → Ex → Bool
 
 /-- Name everything that both lists share, and keep the structure around it where they differ. The
 result holds the two lists over new atoms and the expression for each atom. With `variants`, a shared
-enum value keeps its variant. -/
-def relate (as bs : List Ex) (variants : Bool := false) : List Ex × List Ex × Array Ex := Id.run do
+enum value keeps its variant.
+
+With `call`, equal arguments get one name. A loop can get its variables in another order: `s`, `x` and
+`x`, `s`. After the first round both can be `x`. Two names by position would then say that the old `s` is
+the new `x`. One name says what is true, and the next round tells them apart. -/
+def relate (as bs : List Ex) (variants : Bool := false) (call : Bool := false) : List Ex × List Ex × Array Ex := Id.run do
   let (left, right) := paired as bs
   let named := (as.zip left).filterMap fun (e, k) => k.map fun _ => e
-  if !variants && (left ++ right).all (·.isSome) then
+  let twice := call && (Std.HashSet.ofList named).size < named.length
+  if !variants && !twice && (left ++ right).all (·.isSome) then
     let atoms := (List.range named.length).map Ex.atom
     return (atoms, atoms, named.toArray)
   let inA := as.foldl (fun s e => parts e s) {}

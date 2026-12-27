@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::source::{Chain, NOWHERE, Place, Sources, Span};
 use crate::places::setting;
-use crate::{process, scratch::Scratch};
+use crate::{identity, process, scratch::Scratch};
 
 const FORMAT: &str = "hc-meta/class-gas/v1";
 /// Annotation that Scarb writes with the setting in [`setting`].
@@ -92,6 +92,8 @@ pub(super) struct Statement {
 #[derive(Debug)]
 pub(super) struct Class {
     pub(super) compiler: String,
+    /// The class hash, by which a reader finds the class in another report.
+    pub(super) hash: Option<String>,
     pub(super) sierra_felts: u64,
     pub(super) casm_felts: u64,
     pub(super) tokens: Vec<String>,
@@ -112,12 +114,13 @@ pub(super) struct Class {
 }
 
 impl Class {
-    pub(super) fn read(path: &Path, sources: &mut Sources) -> Result<Self> {
+    /// `bare` allows a class without source places. Then no gas has a line.
+    pub(super) fn read(path: &Path, sources: &mut Sources, bare: bool) -> Result<Self> {
         let bytes = std::fs::read(path)
             .map_err(|e| Unsupported(format!("cannot read class {}: {e}", path.display())))?;
         let class: Value = serde_json::from_slice(&bytes)
             .with_context(|| format!("class {} is not valid JSON", path.display()))?;
-        if !class.pointer(PLACES).is_some_and(Value::is_object) {
+        if !bare && !class.pointer(PLACES).is_some_and(Value::is_object) {
             return Err(Unsupported(format!(
                 "class {} has no source places. Add this to Scarb.toml and run the tests again:\n{}",
                 path.display(),
@@ -125,7 +128,9 @@ impl Class {
             ))
             .into());
         }
-        Ok(Self::load(path, &class, sources)?.0)
+        let (mut class, _) = Self::load(path, &class, sources)?;
+        class.hash = identity::hash(path, &bytes)?;
+        Ok(class)
     }
 
     /// Read a class that can be without source places, with its list of entry points.
@@ -201,6 +206,7 @@ impl Class {
         }
         Ok(Self {
             compiler: facts.compiler_version,
+            hash: None,
             sierra_felts: facts.sierra_felts,
             casm_felts: facts.casm_felts,
             tokens: facts.tokens,
@@ -283,6 +289,14 @@ fn chain(list: &Value, sources: &mut Sources) -> Chain {
         }
     }
     sources.intern(places)
+}
+
+/// A place in the core library for a statement of which no other file has a part. `chain` leaves these out.
+pub(super) fn library_place(class: &Value, statement: usize) -> Option<(String, u64)> {
+    let list = class.pointer(PLACES)?.get(statement.to_string())?.as_array()?;
+    let line = list.last()?.pointer("/1/start/line").and_then(Value::as_u64)? + 1;
+    let (_, file) = list.last()?[0].as_str()?.rsplit_once("/core/src/")?;
+    Some((format!("core:src/{file}"), line))
 }
 
 fn span(location: &Value) -> Span {

@@ -55,19 +55,39 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   check five-input fees, their panic words and range-check stop on recorded runs
   (`HairyCairoChecker/SourceSierra/Fees/Claim.lean`).
 * `hc-check source-casm <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json>
-  --no-gas --json`: the same down to the CASM, but only for runs at an honest placement of memory. This holds
-  for its policies `exact`, `exact-words` and `panic-results` (`HairyCairoChecker/SourceSierra/Whole.lean`).
+  --no-gas --json`: the same down to the CASM, for every accepted run at every placement of memory. Its policies
+  `exact`, `exact-words` and `panic-results` also give each call a run at an honest placement. With `every-run-`
+  before the name no run is shown to exist, and `no_run` says why (`HairyCairoChecker/SourceSierra/Whole.lean`).
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --costs <costs.json> --json` and
-  `source-casm` without `--no-gas`: the claims for a program with a gas counter. They are weaker, and they hold
-  at every placement of memory (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
+  `source-casm` without `--no-gas`: the claims for a program that is compiled with gas. If it has no gas counter,
+  they are the claims above. If it has one, they are weaker, because a run can also stop with `Out of gas`
+  (`HairyCairoChecker/SourceSierra/ClaimMetered.lean`, `WholeMetered.lean`).
+* `hc-check source-gaps <program.cairo> [<program.sierra.json> (--no-gas | --costs <costs.json>)] --json` and
+  `source-gaps <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json> --json`: a report
+  for `tools/source_frontier.py` on everything that these steps miss, and not only on the first refusal
+  (`HairyCairoChecker/SourceSierra/Gaps.lean`). It proves nothing.
+* `hc-check finished-calls <program.sierra.json> <casm.json> <cert.json> <costs.json> <entries.json> --json`: which
+  entry points of a contract class are covered by the theorem about calls that end
+  (`HairyCairoChecker/Starknet/Report.lean`). It does not say that a call ends.
+  `entries.json` has the rows `[selector, function, offset]` of the lists `external` and `constructor`.
+* `hc-check optimized-casm <original> <sierra> <casm> <cert> <original-costs> <costs> <signatures> --json`: the
+  CASM of an optimized program does what the original Sierra does and never costs more, up to where the original
+  runs out of gas (`HairyCairoChecker/Improve/Optimized.lean`).
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check gas-limit <sierra> <gas-costs> <limits> --json` checks upper limits for the gas of every
   function (`HairyCairoChecker/Gas/Limit.lean`). `hc bound` writes the limits.
 * `hc-check sierra-same <old.sierra.json> <new.sierra.json> <i>:<j>...`: compare function `i` of the
   first program with function `j` of the second one. `same` is proved (`Same.same_sound`): the same
   system calls, replies, ending and data, apart from gas. The exit code is 0 if all are the same, 2
-  if one is not decided and 3 on an error.
-* `hc-check sierra-declarations <program.sierra.json>`: what `sierra-same` takes each libfunc to do.
+  if one is not decided and 3 on an error. With the word `steady-reads` after the pairs, storage reads
+  and questions for the execution info are no part of the comparison, under a premise that the answer
+  names. The answer is `same apart from reads` then. With `any-panic-data` the data of a panic may differ, and the
+  answer is `same apart from panic data`. With `enough-gas` calls in which a withdrawal of gas fails are left out
+  (`Same.same_sound_funded`), and the answer is `same apart from running out of gas`.
+* `hc-check sierra-effects <program.sierra.json> <i>...`: the system calls that function `i` can make. That it makes no
+  other one is proved (`Effects.never_asks`). The exit code is 0 if all functions have an answer, 2 if one has
+  none and 3 on an error.
+* `hc-check sierra-declarations <program.sierra.json> [steady-reads] [enough-gas]`: what `sierra-same` takes each libfunc to do.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -236,6 +256,19 @@ private def rangeSegmentJson (r : V1.Report) : Json :=
       ("assumption", .str "HairyCairoChecker.V1.RcTail"),
       ("policy", .str V1.Host.HostId.program_tail.label)]),
     ("open_obligations", .arr (r.openUses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray)]
+
+/-- The receipt of a complete acceptance, and the statement of each premise that it counts.
+`HairyCairoChecker.V1.check_obligations` ties the list to the checked files, and
+`HairyCairoChecker.V1.Report.scope_count` ties it to the counts. A row in `closed` is a premise that
+`HairyCairoChecker.V1.Discharge.deferred_discharged` proves inside the model, so nobody has to supply it. A
+diagnostic request is not such a row: the proof says that it changes nothing in the program, and nothing
+about the output, which is what the premise is about. -/
+private def placesJson (backend : Json) (p : V1.Sierra) (md : V1.Meta) (r : V1.Report) : Json :=
+  let row (i : Nat) (o : V1.ProofScope) : Json := .arr #[.num i, .str o.label]
+  Json.mkObj [("format", .str "hc-check/sierra-casm-places/v1"), ("backend", backend),
+    ("premises", .arr (r.uses.map fun (i, o) => row i o).toArray),
+    ("closed", .arr ((V1.Discharge.discharges p md r).filterMap fun (i, o, d) =>
+      if d == .deferred_paired then some (row i o) else none).toArray)]
 
 /-- What the two memory contracts are: premises about runs of the honest Cairo VM. An
 execution that the step relation accepts can break both (`HairyCairoChecker.V1.Adversary`),
@@ -463,13 +496,13 @@ private def checkSourceSierra (source sierra : String) (costs : Option String)
       fun src j => (V1.SourceSierra.accept src j).map (·.json)) : IO UInt32 := do
   let src ← IO.FS.readBinFile source
   let (bytes, sierra) ← captureJson sierra
-  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)),
-    ("sierra_sha256", Json.str (Sha256.hexDigest bytes))]
+  let digest := Sha256.hexDigest bytes
+  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)), ("sierra_sha256", Json.str digest)]
   let costs ← costs.mapM readJson
   let result : Except String Json := match costs with
     | none => unmetered src sierra
     | some k => do
-      V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) (Sha256.hexDigest bytes)
+      V1.SourceSierra.acceptMetered src sierra (← Gas.Costs.parse k .cairo222) digest
   match result with
   | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
   | .error e =>
@@ -480,24 +513,73 @@ private def checkSourceSierra (source sierra : String) (costs : Option String)
 private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : String) :
     IO UInt32 := do
   let src ← IO.FS.readBinFile source
-  let digests ← [("source_sha256", source), ("sierra_sha256", sierra), ("casm_sha256", casm)].mapM
-    fun (name, path) => do return (name, Json.str (Sha256.hexDigest (← IO.FS.readBinFile path)))
-  let digest := Sha256.hexDigest (← IO.FS.readBinFile sierra)
-  let (s, c, t, k) := (← readJson sierra, ← readJson casm, ← readJson cert, ← readJson costs)
+  let (sb, s) ← captureJson sierra
+  let (cb, c) ← captureJson casm
+  let (t, k) := (← readJson cert, ← readJson costs)
+  let digest := Sha256.hexDigest sb
+  let digests := [("source_sha256", Json.str (Sha256.hexDigest src)), ("sierra_sha256", Json.str digest),
+    ("casm_sha256", Json.str (Sha256.hexDigest cb))]
   let result : Except String Json := do
     let p ← V1.Sierra.parse s
     let cert ← V1.Cert.parse t
     let (table, roles) ← V1.SourceSierra.suggested src s
     let costs ← Gas.Costs.parse k cert.upstream
-    if metered then
+    if metered && V1.SourceSierra.counted p then
       return (← V1.SourceSierra.acceptWholeMetered src p costs (← V1.Casm.parse c) cert digest
         table roles).json
-    return (← V1.SourceSierra.acceptWhole src p costs (← V1.Casm.parse c) cert table roles).json
+    return (← V1.SourceSierra.acceptEvery src p costs (← V1.Casm.parse c) cert digest table roles).json
   match result with
   | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
   | .error e =>
     IO.println (Json.mkObj ([("result", .str "refused"), ("reason", .str e)] ++ digests)).compress
     return 1
+
+/-- Checks every entry point of a contract class. The answer has one row for each, with the premises of its
+theorem or the reason against it. It is accepted if one row is. -/
+private def checkClass (sierra casm cert costs entries : String) : IO UInt32 := do
+  let (sb, s) ← captureJson sierra
+  let (cb, c) ← captureJson casm
+  let (tb, t) ← captureJson cert
+  let (kb, k) ← captureJson costs
+  let (eb, e) ← captureJson entries
+  let digest := Sha256.hexDigest sb
+  let result : Except String (Nat × Bool × Json) := do
+    let p ← V1.Sierra.parse s
+    let cert ← V1.Cert.parse t
+    let table ← Gas.Costs.parse k cert.upstream
+    unless table.sierraSha256 == digest do throw "OBL-COST-BIND: the gas costs belong to another Sierra program"
+    let (external, constructor) ← V1.Starknet.tables e
+    V1.Starknet.answer p (← V1.Casm.parse c) cert table external constructor
+  let (accepted, whole, rows, reason) := match result with
+    | .ok (n, whole, rows) => (n != 0, whole, rows, if n != 0 then [] else ["no entry point is accepted"])
+    | .error why => (false, false, .arr #[], [why])
+  IO.println (Json.mkObj (reason.map (("reason", .str ·)) ++ [
+    ("format", .str "hc-check/finished-calls/v1"), ("upstream", .str V1.Upstream.cairo222.marker),
+    ("result", .str (if accepted then "accepted" else "refused")),
+    ("scope", .str (if whole then "every-entry-point" else "accepted-entry-points")), ("entries", rows),
+    ("theorem", .str "HairyCairoChecker.V1.Starknet.Certified.within"), ("production", .bool false),
+    ("sierra_sha256", .str digest), ("casm_sha256", .str (Sha256.hexDigest cb)),
+    ("certificate_sha256", .str (Sha256.hexDigest tb)), ("costs_sha256", .str (Sha256.hexDigest kb)),
+    ("entries_sha256", .str (Sha256.hexDigest eb))])).compress
+  return if accepted then 0 else 1
+/-- Reports what the steps from a Cairo file to CASM miss. No claim. -/
+private def sourceGaps (source : String) (program : Option (String × Option String))
+    (target : Option (String × String)) : IO UInt32 := do
+  let reader := V1.SourceSierra.readerGap (← IO.FS.readBinFile source)
+  let mut fields := [("reader", reader)]
+  if let some (sierra, costs) := program then
+    let digest := Sha256.hexDigest (← IO.FS.readBinFile sierra)
+    let p ← IO.ofExcept (V1.Sierra.parse (← readJson sierra))
+    let table ← costs.mapM fun path => do
+      let k ← readJson path
+      IO.ofExcept (do Gas.Costs.parse k (← V1.Upstream.parse k))
+    fields := fields ++ [("steps", ← IO.ofExcept (V1.SourceSierra.gaps p table))]
+    if let (some table, some (casm, cert)) := (table, target) then
+      let c ← IO.ofExcept (V1.Casm.parse (← readJson casm))
+      let t ← IO.ofExcept (V1.Cert.parse (← readJson cert))
+      fields := fields ++ [("gates", V1.SourceSierra.gates p table c t digest)]
+  IO.println (Json.mkObj fields).compress
+  return 0
 
 private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
     (lowered : Option (String × String)) : IO UInt32 := do
@@ -754,6 +836,8 @@ inductive Analysis where
   | operations
   /-- Measure the executable range-check plan. Discharges nothing. -/
   | rcPlan
+  /-- The complete check, with the statement of each premise that its receipt counts. -/
+  | places
   deriving BEq
 
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
@@ -774,7 +858,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
   let mj := metaFile.map Prod.snd
   let kj := costFile.map Prod.snd
   pure do
-    if analysis != .backend then
+    if analysis != .backend && analysis != .places then
       checkVersion sj
       unless requireComplete && receipt && !(compact || arithmetic) do
         if analysis == .operations then
@@ -949,6 +1033,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       unless unmetered || (metaFile.isSome && costFile.isSome) do
         throw "OBL-META-SOLVE: metered receipt requires both --meta and --costs"
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
+      if analysis == .places then return (placesJson backend p md r).compress
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md verified package.2
         -- Additive: each row is evaluated by V1.Discharge.discharges, sound by
@@ -1140,20 +1225,62 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
     return 0
   | .error reason => IO.eprintln s!"{new}: rejected: {reason}"; return 1
 
+-- The CASM of a new program against the original Sierra, by `Improve.Optimized.Valid.sound`. The receipt names every
+-- input with its digest: both Sierra programs, both cost tables, the CASM, its certificate and the types of the libfuncs.
+private def checkOptimizedCasm (old new casm cert costs costs' sigs : String) : IO UInt32 := do
+  let (ob, oj) ← captureJson old
+  let (nb, nj) ← captureJson new
+  let (cb, cj) ← captureJson casm
+  let (tb, tj) ← captureJson cert
+  let (kb, kj) ← captureJson costs
+  let (kb', kj') ← captureJson costs'
+  let (gb, gj) ← captureJson sigs
+  let digest (bytes : ByteArray) := Sha256.hexDigest bytes
+  let result : Except String Json := do
+    V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
+    let c ← V1.Casm.parse cj
+    let t ← V1.Cert.parse tj
+    unless t.upstream == .cairo222 && c.upstream.all (· == .cairo222) do throw "OBL-JOIN: expected Cairo 2.22.0"
+    let ⟨x, _⟩ ← Improve.accept (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) (← Gas.Costs.parse kj .cairo222)
+      (← Gas.Costs.parse kj' .cairo222) (digest ob) (digest nb) (← Improve.Signature.table gj) c t
+    return x.toJson.mergeObj (Json.mkObj ([("format", .str "hc-check/optimized-casm/v1"),
+      ("upstream", .str t.upstream.marker), ("production", .bool false)] ++
+      [("original_sierra_sha256", ob), ("original_costs_sha256", kb), ("sierra_sha256", nb), ("costs_sha256", kb'),
+        ("casm_sha256", cb), ("certificate_sha256", tb), ("signatures_sha256", gb)].map fun (k, bytes) =>
+          (k, .str (digest bytes))))
+  match result with
+  | .ok j => IO.println j.compress; return 0
+  | .error reason => IO.eprintln s!"{casm}: rejected: {reason}"; return 1
+
 -- Do functions of two programs do the same, apart from gas? Exit code 0 if all do, 2 if one is not
 -- decided, 3 if a file cannot be read.
 private def checkSame (old new : String) (pairs : List String) : IO UInt32 := do
   try
     let full := pairs.contains "explain"
-    let some pairs := (pairs.filter (· != "explain")).mapM fun s => match (s.splitOn ":").map String.toNat? with
+    let scope : Same.Scope := { reads := if pairs.contains "steady-reads" then .steady else .calls
+                                paid := pairs.contains "enough-gas"
+                                quiet := pairs.contains "any-panic-data" }
+    let words := ["explain", "steady-reads", "any-panic-data", "enough-gas"]
+    let some pairs := (pairs.filter fun s => !words.contains s).mapM fun s => match (s.splitOn ":").map String.toNat? with
         | [some i, some j] => some (i, j)
         | _ => none
       | throw (IO.userError "expected pairs of positions such as 3:4")
     let oj ← readJson old
     let nj ← readJson new
     let result : Except String (Bool × Json) := do
-      Same.report (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs full
+      Same.report scope (← V1.Sierra.parse oj) (← V1.Sierra.parse nj) pairs full
     match result with
+    | .ok (all, j) => IO.println j.compress; return if all then 0 else 2
+    | .error reason => IO.eprintln reason; return 3
+  catch e => IO.eprintln e.toString; return 3
+
+-- Which system calls can functions of a program make? Exit codes as above.
+private def checkEffects (program : String) (functions : List String) : IO UInt32 := do
+  try
+    let some functions := functions.mapM String.toNat?
+      | throw (IO.userError "expected positions of functions such as 3")
+    let j ← readJson program
+    match (V1.Sierra.parse j).bind (Effects.report · functions) with
     | .ok (all, j) => IO.println j.compress; return if all then 0 else 2
     | .error reason => IO.eprintln reason; return 3
   catch e => IO.eprintln e.toString; return 3
@@ -1322,6 +1449,8 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-sierra-surcharge <source> <sierra> --no-gas --json \
         | hc-check source-sierra <source> <sierra> (--no-gas | --costs <costs>) --json \
         | hc-check source-casm <source> <sierra> <casm> <cert> <costs> [--no-gas] --json \
+        | hc-check finished-calls <sierra> <casm> <cert> <costs> <entries> --json \
+        | hc-check source-gaps <source> [<sierra> (--no-gas | --costs <costs> | <casm> <cert> <costs>)] --json \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
@@ -1340,9 +1469,12 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-values <sierra> <function index> <word>... \
         | hc-check optimization <cert> [--costs <source-costs> <result-costs>] \
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
+        | hc-check optimized-casm <original> <sierra> <casm> <cert> <original-costs> <costs> <signatures> --json \
         | hc-check sierra-meanings <sierra> \
-        | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... \
-        | hc-check sierra-declarations <sierra> \
+        | hc-check sierra-same <old sierra> <new sierra> <position>:<position>... [explain] [steady-reads] \
+          [any-panic-data] [enough-gas] \
+        | hc-check sierra-effects <sierra> <position>... \
+        | hc-check sierra-declarations <sierra> [steady-reads] [enough-gas] \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-storage-safe <sierra> <casm> <cert> --meta <m> --costs <c> --json \
@@ -1390,6 +1522,11 @@ def main (args : List String) : IO UInt32 := do
     | ["source-sierra", file, s, "--costs", k, "--json"] => checkSourceSierra file s (some k)
     | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm false file s c t k
     | ["source-casm", file, s, c, t, k, "--json"] => checkSourceCasm true file s c t k
+    | ["finished-calls", s, c, t, k, e, "--json"] => checkClass s c t k e
+    | ["source-gaps", file, "--json"] => sourceGaps file none none
+    | ["source-gaps", file, s, "--no-gas", "--json"] => sourceGaps file (some (s, none)) none
+    | ["source-gaps", file, s, "--costs", k, "--json"] => sourceGaps file (some (s, some k)) none
+    | ["source-gaps", file, s, c, t, k, "--json"] => sourceGaps file (some (s, some k)) (some (c, t))
     | ["qualify", c, w, g, "--json"] => qualifyRun c w g
     | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
       sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))
@@ -1446,10 +1583,15 @@ def main (args : List String) : IO UInt32 := do
     | ["optimization", cert, "--costs", old, new] => checkOptimization cert (some (old, new))
     | ["sierra-meanings", sierra] => showMeanings sierra
     | "sierra-same" :: old :: new :: pairs => checkSame old new pairs
-    | ["sierra-declarations", path] =>
-      IO.println (Same.declarations (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
+    | "sierra-effects" :: program :: functions => checkEffects program functions
+    | "sierra-declarations" :: path :: words =>
+      let view : Same.View := { reads := if words.contains "steady-reads" then .steady else .calls
+                                paid := words.contains "enough-gas" }
+      IO.println (Same.declarations view (← IO.ofExcept (V1.Sierra.parse (← readJson path)))).compress
       return 0
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
+    | ["optimized-casm", old, new, casm, cert, costs, costs', sigs, "--json"] =>
+      checkOptimizedCasm old new casm cert costs costs' sigs
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
@@ -1484,6 +1626,8 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-casm-products" :: s :: c :: t :: rest =>
       let receipt := rest.getLast? == some "--json"
       let rest := if receipt then rest.dropLast else rest
+      let places := receipt && args.head? == some "sierra-casm-complete" && rest.getLast? == some "--places"
+      let rest := if places then rest.dropLast else rest
       let (meta?, costs?) ← match rest with
         | [] | ["--no-gas"] => pure (none, none)
         | ["--meta", m] => pure (some (System.FilePath.mk m), none)
@@ -1499,7 +1643,7 @@ def main (args : List String) : IO UInt32 := do
         | some "sierra-casm-byte-bitwise" => .byteBitwise
         | some "sierra-casm-math-report" => .operations
         | some "sierra-casm-rc-plan" => .rcPlan
-        | _ => .backend
+        | _ => if places then .places else .backend
       match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])
           (analysis != .backend || compact || arithmetic || args.head? == some "sierra-casm-complete")
           receipt compact arithmetic analysis with

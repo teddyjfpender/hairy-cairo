@@ -26,6 +26,10 @@ use cairo_vm::vm::runners::cairo_runner::{ResourceTracker, RunResources};
 use cairo_vm::vm::vm_core::VirtualMachine;
 
 use super::draw::Draw;
+use super::places::Hashes;
+use super::sign::{Check, Watch};
+use super::solve::{Seen, Test};
+use super::state::Step;
 
 /// The values that a field of the execution info can have.
 #[derive(Clone, Copy, Debug)]
@@ -41,6 +45,9 @@ pub(super) enum Kind {
     /// Resource, amount and price, any number of times.
     Bounds,
 }
+
+/// Tests of one run that are kept.
+const TESTS: usize = 4096;
 
 /// Fields of the block, in the order of the execution info.
 const BLOCK: [(&str, Kind); 3] = [
@@ -108,9 +115,29 @@ pub struct Input {
     pub answers: BTreeMap<Call, Answer>,
     /// Fields of the execution info that do not have their usual value.
     pub info: BTreeMap<&'static str, Vec<Felt252>>,
+    /// The calls of the old version that make this storage. None if the search chose it.
+    pub(super) before: Option<Arc<Vec<Step>>>,
 }
 
 impl Input {
+    /// Puts another caller in the place of one, also where its address is an argument.
+    pub(super) fn rename(&mut self, old: Felt252, new: Felt252) {
+        if self.field("caller") == [old] {
+            self.info.insert("caller", vec![new]);
+        }
+        let change = |felts: &mut Vec<Felt252>| {
+            felts.iter_mut().filter(|felt| **felt == old).for_each(|felt| *felt = new);
+        };
+        self.args.iter_mut().for_each(change);
+        let answers =
+            std::mem::take(&mut self.answers).into_iter().map(|(mut call, mut answer)| {
+                change(&mut call.calldata);
+                change(&mut answer.data);
+                (call, answer)
+            });
+        self.answers = answers.collect();
+    }
+
     /// A field of the execution info.
     pub(super) fn field(&self, name: &str) -> Vec<Felt252> {
         if let Some(value) = self.info.get(name) {
@@ -137,6 +164,9 @@ impl Input {
     }
 }
 
+/// The kind of a class replacement.
+const REPLACEMENT: &str = "class replacement";
+
 /// Something that others can see, in the order in which it happens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
@@ -144,9 +174,9 @@ pub enum Effect {
     Event(Vec<Felt252>, Vec<Felt252>),
     /// A message to the address on L1.
     Message(Felt252, Vec<Felt252>),
-    /// A call, a deployment or a class replacement, with the storage that the run had changed by then.
-    /// The called contract can see it.
-    Call(Call, BTreeMap<Felt252, Felt252>),
+    /// A call or a deployment, with the storage that the run had changed by then. The called contract can see it.
+    /// A class replacement has none, because it runs no code of another contract.
+    Call(Call, Option<BTreeMap<Felt252, Felt252>>),
 }
 
 /// The hint processor of one run.
@@ -158,7 +188,17 @@ pub(super) struct Host<'a> {
     pub(super) draw: Draw,
     /// Values written by the run.
     pub(super) written: BTreeMap<Felt252, Felt252>,
+    /// Places of the storage before the run that it read, in their order.
+    pub(super) reads: Vec<Felt252>,
     pub(super) effects: Vec<Effect>,
+    /// Hashes that the run has made before it used the storage.
+    pub(super) hashes: Hashes,
+    /// Signatures that it checked.
+    pub(super) checks: Vec<Check>,
+    /// The differences that it compared with zero.
+    pub(super) tests: Vec<Seen>,
+    /// Questions that it asked, in their order.
+    pub(super) asked: Vec<Call>,
 }
 
 impl Host<'_> {
@@ -172,17 +212,26 @@ impl Host<'_> {
         if let Some(value) = self.written.get(&key) {
             return *value;
         }
+        self.reads.push(key);
+        self.before(key)
+    }
+
+    /// The value before the run.
+    fn before(&mut self, key: Felt252) -> Felt252 {
         let draw = &self.draw;
         *self.input.storage.entry(key).or_insert_with(|| draw.stored(&key))
     }
 
-    /// The answer to a question. Others can see one that has an `effect`, with the storage by then.
+    /// The answer to a question. Others can see one that has an `effect`. If it runs their code, they see the
+    /// storage by then, too.
     fn ask(&mut self, call: Call, effect: bool) -> Answer {
         let draw = &self.draw;
         let answer = self.input.answers.entry(call.clone()).or_insert_with(|| draw.answer(&call));
         let answer = answer.clone();
+        self.asked.push(call.clone());
         if effect {
-            self.effects.push(Effect::Call(call, self.changed()));
+            let storage = (call.kind != REPLACEMENT).then(|| self.changed());
+            self.effects.push(Effect::Call(call, storage));
         }
         answer
     }
@@ -192,6 +241,9 @@ impl Host<'_> {
         let mut buffer = MemBuffer::new(vm, at);
         let name = name(&*buffer.next_felt252()?);
         let gas = *buffer.next_felt252()?;
+        if name.starts_with("Storage") {
+            self.hashes.read(buffer_vm(&mut buffer));
+        }
         // Only one address domain exists. The official processor refuses the others.
         if name.starts_with("Storage") && *buffer.next_felt252()? != Felt252::ZERO {
             return Ok(false);
@@ -206,7 +258,7 @@ impl Host<'_> {
                 let key = *buffer.next_felt252()?;
                 let value = *buffer.next_felt252()?;
                 // The old value is part of the input, because a change is relative to it.
-                self.read(key);
+                self.before(key);
                 self.written.insert(key, value);
                 buffer.write_data([gas, Felt252::ZERO].into_iter())?;
             }
@@ -237,7 +289,7 @@ impl Host<'_> {
             "ReplaceClass" | "GetBlockHash" | "GetClassHashAt" => {
                 let target = *buffer.next_felt252()?;
                 let kind = match name.as_str() {
-                    "ReplaceClass" => "class replacement",
+                    "ReplaceClass" => REPLACEMENT,
                     "GetBlockHash" => "block hash",
                     _ => "class hash",
                 };
@@ -332,6 +384,16 @@ impl HintProcessorLogic for Host<'_> {
         scopes: &mut ExecutionScopes,
         data: &Box<dyn Any>,
     ) -> Result<(), HintError> {
+        if let Some(test) = data.downcast_ref::<Test>() {
+            if self.tests.len() < TESTS {
+                self.tests.extend(test.read(vm));
+            }
+            return Ok(());
+        }
+        if data.is::<Watch>() {
+            self.checks.extend(Check::read(vm));
+            return Ok(());
+        }
         if let Some(Hint::Starknet(StarknetHint::SystemCall { system })) =
             data.downcast_ref::<Hint>()
         {
@@ -353,6 +415,12 @@ impl HintProcessorLogic for Host<'_> {
         scopes: &[String],
         constants: Arc<HashMap<String, Felt252>>,
     ) -> Result<Box<dyn Any>, VirtualMachineError> {
+        if let Some(test) = Test::parse(code) {
+            return Ok(Box::new(test));
+        }
+        if code == Watch::NAME {
+            return Ok(Box::new(Watch));
+        }
         self.inner.compile_hint(code, tracking, ids, references, scopes, constants)
     }
 }

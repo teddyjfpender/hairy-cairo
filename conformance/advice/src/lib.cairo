@@ -46,11 +46,28 @@ pub trait IShop<T> {
     fn trap_early_end(ref self: T, amount: u128) -> u128;
     fn trap_packed(ref self: T, value: u128) -> u128;
     fn trap_raw_read(ref self: T) -> u128;
+    fn good_member(ref self: T) -> bool;
+    fn good_direct_member(self: @T, id: u32) -> u64;
+    fn trap_whole(self: @T) -> u64;
+    fn new_pool(ref self: T, id: u32, debt: felt252);
+    fn whole_pool(self: @T, id: u32) -> (felt252, felt252, u64);
+    fn good_changed(ref self: T, id: u32, now: u64) -> felt252;
+    fn good_assigned(ref self: T, id: u32, amount: felt252) -> felt252;
+    fn good_rest(ref self: T, id: u32);
+    fn good_two_names(self: @T, id: u32, now: u64) -> felt252;
+    fn trap_changed(ref self: T, id: u32);
+    fn trap_moved(ref self: T, id: u32);
+    fn trap_late_value(ref self: T, id: u32);
     fn wide_values(ref self: T, amount: u256) -> u256;
     fn small_values(ref self: T, amount: u128) -> u128;
     fn poke(ref self: T);
     fn trap_event(ref self: T, amount: u128) -> u128;
     fn trap_message(self: @T, amount: u128) -> u128;
+    fn trap_stored_dispatcher(ref self: T) -> u128;
+    fn trap_loop_key(self: @T, n: u32) -> u128;
+    fn trap_loop_branch(self: @T, n: u32, step: u32) -> u128;
+    fn trap_new_name(self: @T, amount: u128, more: u128) -> u128;
+    fn trap_box(ref self: T, id: u32) -> bool;
     fn good_two_divisions(self: @T, one: u128, two: u128) -> u128;
     fn trap_new_operand(self: @T, amount: u128) -> u128;
     fn trap_operand_between(self: @T, amount: u128) -> u128;
@@ -94,6 +111,8 @@ mod Shop {
         limits: Map<ContractAddress, Map<u8, u128>>,
         orders: Map<u32, Order>,
         flags: Map<u32, Flags>,
+        state: Flags,
+        pools: Map<u32, Pool>,
         opens_at: u64,
         closes_at: u64,
         price: Price,
@@ -101,6 +120,9 @@ mod Shop {
         wide_shares: Map<ContractAddress, u256>,
         small_sum: u128,
         small_shares: Map<ContractAddress, u128>,
+        peer: IShopDispatcher,
+        prices: Map<u32, u128>,
+        boxes: Map<u32, Parcel>,
         side: Side,
         locks: Map<u32, Lock>,
     }
@@ -122,6 +144,11 @@ mod Shop {
         amount: u128,
     }
 
+    #[constructor]
+    fn constructor(ref self: ContractState) {
+        self.peer.write(IShopDispatcher { contract_address: get_contract_address() });
+    }
+
     #[derive(Copy, Drop, starknet::Store)]
     struct Order {
         amount: u128,
@@ -131,11 +158,27 @@ mod Shop {
         owner: ContractAddress,
     }
 
+    /// One line writes a member alone, through a variable that holds the path.
+    #[derive(Copy, Drop, starknet::Store)]
+    struct Parcel {
+        weight: u64,
+        sealed: bool,
+    }
+
     /// One line reads a member alone, so these members must keep their slots.
     #[derive(Copy, Drop, starknet::Store)]
     struct Flags {
         level: u64,
         frozen: bool,
+    }
+
+    #[derive(Copy, Drop, starknet::Store)]
+    struct Pool {
+        cash: felt252,
+        debt: felt252,
+        owner: ContractAddress,
+        guard: ContractAddress,
+        updated: u64,
     }
 
     /// As `Flags`, but the line reads through a variable that holds the path.
@@ -411,6 +454,94 @@ mod Shop {
             before + raw_total()
         }
 
+        // The answer is the value from before the write.
+        fn good_member(ref self: ContractState) -> bool {
+            let flags = self.state.read();
+            self.state.write(Flags { level: 6, frozen: true });
+            flags.frozen
+        }
+
+        fn good_direct_member(self: @ContractState, id: u32) -> u64 {
+            self.flags.read(id).level
+        }
+
+        // The function gives the whole struct away, so it needs all members.
+        fn trap_whole(self: @ContractState) -> u64 {
+            let flags = self.state.read();
+            if flags.frozen {
+                level(flags)
+            } else {
+                0
+            }
+        }
+
+        fn new_pool(ref self: ContractState, id: u32, debt: felt252) {
+            let owner = get_caller_address();
+            self.pools.write(id, Pool { cash: 100, debt, owner, guard: owner, updated: 1 });
+        }
+
+        fn whole_pool(self: @ContractState, id: u32) -> (felt252, felt252, u64) {
+            parts(self.pools.read(id))
+        }
+
+        // Only two members change, and a call that ends early needs one.
+        fn good_changed(ref self: ContractState, id: u32, now: u64) -> felt252 {
+            let pool = self.pools.read(id);
+            if pool.updated == now {
+                return 0;
+            }
+            let interest = pool.debt * 3;
+            self.pools.write(id, Pool { debt: pool.debt + interest, updated: now, ..pool });
+            interest
+        }
+
+        fn good_assigned(ref self: ContractState, id: u32, amount: felt252) -> felt252 {
+            let mut pool = self.pools.read(id);
+            pool.cash += amount;
+            pool.updated = 7;
+            self.pools.write(id, pool);
+            pool.cash
+        }
+
+        fn good_rest(ref self: ContractState, id: u32) {
+            self.pools.write(id, Pool { updated: 5, ..self.pools.read(id) });
+        }
+
+        // Two variables have one name, each in its block.
+        fn good_two_names(self: @ContractState, id: u32, now: u64) -> felt252 {
+            let mut sum = 0;
+            if now > 0 {
+                let pool = self.pools.read(id);
+                sum += pool.cash;
+            }
+            if now > 1 {
+                let pool = self.pools.read(id + 1);
+                sum += pool.debt;
+            }
+            sum
+        }
+
+        // The call changes a member that the write then sets back.
+        fn trap_changed(ref self: ContractState, id: u32) {
+            let pool = self.pools.read(id);
+            self.drain(id);
+            self.pools.write(id, Pool { updated: 9, ..pool });
+        }
+
+        // The write goes to another key than the read.
+        fn trap_moved(ref self: ContractState, id: u32) {
+            let mut at = id;
+            let pool = self.pools.read(at);
+            at += 1;
+            self.pools.write(at, Pool { updated: 9, ..pool });
+        }
+
+        // The second value must be the one from before the first write.
+        fn trap_late_value(ref self: ContractState, id: u32) {
+            let pool = self.pools.read(id);
+            self.pools.write(id, Pool { debt: 1, cash: self.debt_of(id), ..pool });
+        }
+
         // The next two differ only in the types, so the gas between them is what a `u128` saves.
         fn wide_values(ref self: ContractState, amount: u256) -> u256 {
             let user = get_caller_address();
@@ -438,6 +569,47 @@ mod Shop {
         fn trap_message(self: @ContractState, amount: u128) -> u128 {
             let first = self.pay_on_l1(amount);
             first + self.pay_on_l1(amount)
+        }
+
+        // The call goes through the state, but not to a function of this contract.
+        fn trap_stored_dispatcher(ref self: ContractState) -> u128 {
+            let before = self.total.read();
+            self.peer.read().poke();
+            before + self.total.read()
+        }
+
+        // Before the loop, the key would panic for a loop that never runs.
+        fn trap_loop_key(self: @ContractState, n: u32) -> u128 {
+            let mut sum = 0;
+            for _ in 0..n {
+                sum += self.prices.entry(n - 1).read();
+            }
+            sum
+        }
+
+        fn trap_loop_branch(self: @ContractState, n: u32, step: u32) -> u128 {
+            let mut sum = 0;
+            for _ in 0..n {
+                if step != 0 {
+                    sum += self.prices.entry(n / step).read();
+                }
+            }
+            sum
+        }
+
+        // The second division is about another variable with the same name.
+        fn trap_new_name(self: @ContractState, amount: u128, more: u128) -> u128 {
+            let whole = amount / 1000;
+            let amount = amount + more;
+            let rest = amount % 1000;
+            whole + rest
+        }
+
+        fn trap_box(ref self: ContractState, id: u32) -> bool {
+            self.boxes.entry(id).write(Parcel { weight: 3, sealed: false });
+            let item = self.boxes.entry(id);
+            item.sealed.write(true);
+            self.boxes.entry(id).read().sealed
         }
 
         // Both remainders come after both quotients, so the new variables need four names.
@@ -501,6 +673,14 @@ mod Shop {
             entry.read() / 2
         }
 
+        fn drain(ref self: ContractState, id: u32) {
+            self.pools.entry(id).cash.write(1);
+        }
+
+        fn debt_of(self: @ContractState, id: u32) -> felt252 {
+            self.pools.entry(id).debt.read()
+        }
+
         fn outer_bump(ref self: ContractState) {
             self.bump();
         }
@@ -526,6 +706,15 @@ mod Shop {
             }
         }
         count
+    }
+
+    fn parts(pool: Pool) -> (felt252, felt252, u64) {
+        assert(pool.owner == pool.guard, 'another owner');
+        (pool.cash, pool.debt, pool.updated)
+    }
+
+    fn level(flags: Flags) -> u64 {
+        flags.level
     }
 
     /// `trap_closure` has a variable with this name.
