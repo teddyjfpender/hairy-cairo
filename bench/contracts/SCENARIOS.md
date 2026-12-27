@@ -78,7 +78,7 @@ read by both programs across successive dispatches and a panic.
 
 ## Bind a callee
 
-To run `CallContract`, add a `registry` object and set `include_effects` to
+To run `CallContract` against a bound class, add a `registry` object and set `include_effects` to
 true. The root uses the class and stock files on the command line. Each
 other entry gives a `class` and `stock` file path, absolute or relative to
 the scenario file. All bindings include the address and the lowercase SHA-256
@@ -117,6 +117,23 @@ A missing binding stops the run and names the address and selector. The
 to 128 frames and a depth of 8 below the top-level call. Exceeding either
 limit stops the run. The VM's existing step limit applies to each frame.
 
+### Exercise a missing contract
+
+Pass `--empty-deployments` to `o2-run contract` with
+`"include_effects": true` and **no** `registry`. This selects the pinned
+testing host's empty deployment map for every `CallContract` target,
+including the root address. The root still runs with its own storage.
+The flag rules out per-frame resource reports and applies to both the
+stock run and any `--casm` run. Check `"empty_deployments": true` in the
+top-level report and the `committed` field on each root result.
+
+Below 61,000 gas at the syscall, the call preserves gas and returns
+`Syscall out of gas`. Otherwise the call costs 61,000 and returns
+`CONTRACT_NOT_DEPLOYED` followed by `ENTRYPOINT_FAILED`. In both cases
+the failure flag is one and no child runs. Without the option an unbound
+address still stops the runner. This test setup cannot establish that
+an address is absent from a live network.
+
 ### Read a nested result
 
 A `CallContract` effect has these fields in order.
@@ -127,7 +144,7 @@ A `CallContract` effect has these fields in order.
 | 1 | Gas before the syscall |
 | 2, 3, 4 | Callee address, selector and calldata |
 | 5, 6, 7 | Gas remaining, failure flag and returned words as seen by the caller |
-| 8 | Child object, or `null` when there was too little gas to enter it |
+| 8 | Child object, or `null` for insufficient gas or an explicitly empty deployment map |
 
 A child records its execution context, entry statement, status, return or
 panic values, gas, direct syscall counts and ordered effects. When the child

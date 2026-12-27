@@ -1480,7 +1480,11 @@ MUTANTS = [
     (OUTCOME_MATCH, "Flow.matchResult", ".failure rc (result.cells.length-2)", ".failure rc (data.cells.length-2)"),
     (OUTCOME, "Family.success", "| .success values => values", "| .success values => values.reverse"),
     (OUTCOME, "Family.multiple", "| .payload => [[p,p+1]]", "| .payload => [[0,1]]"),
-    (OUTCOME, "allocate", "| .payload => [[p,p+1]]", "| .payload => [[p,p+2]]"),
+    # The allocator is polymorphic in the outcome now. The concrete one-word
+    # shape is discharged where MakePayload instantiates the allocator.
+    (OUTCOME, "MakePayload.family", "| .payload => [[p,p+1]]", "| .payload => [[p,p+2]]"),
+    (OUTCOME, "Family.allocate", "((V.drop []).set x [p,p]) (out.render p)",
+     "((V.drop []).set x [p,p]) (out.render 0)"),
     (OUTCOME, "Wrap.total", "[1 :: (List.replicate n 0", "[0 :: (List.replicate n 0"),
     (OUTCOME, "Wrap.total", "List.replicate n 0 ++ [p,p+1]", "List.replicate n 1 ++ [p,p+1]"),
     (OUTCOME, "Wrap.total", "rc.toList.map (fun x => [x])", "rc.toList.map (fun x => [x+1])"),
@@ -1783,7 +1787,7 @@ PROOFS = {
           "allocated", "execution", "word_exact",
           "trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16", "belowMaxTo16",
           "FailurePath.dropSaved", "ResultMatch.success", "ResultMatch.failure", "FailurePath.wrap", "Flow.matchResult",
-          "canonical", "Family.success", "Family.multiple", "allocate", "Wrap.total",
+          "canonical", "Family.success", "Family.multiple", "MakePayload.family", "Family.allocate", "Wrap.total",
           "Kind.scopes_exact", "ProofScope.label_injective", "countScope_at", "ScopeUses.exact",
           "ScopeUses.collect_at", "ProofScope.static_only", "obligationsAt.range_iff", "obligationsAt.static",
           "check_linked", "check_return_shape",

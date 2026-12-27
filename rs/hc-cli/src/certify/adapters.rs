@@ -1,7 +1,7 @@
 //! Checks with receipts in a format of their own.
 //!
 //! The source commands of `hc-check` read the Cairo source and Sierra together. A prover of whole
-//! classes is a separate program that this repository does not have: the file named by
+//! classes is a separate program selected by
 //! `HC_CLASS_CHECK`, or `hc-class-check` next to `hc`. A `.py` file runs with `python3 -I`. The check
 //! `finished-calls` of `hc-check` is another one, in `calls.rs`.
 
@@ -327,10 +327,63 @@ pub(super) fn contract_class(unit: &Unit) -> Check {
         Ok((_, None)) => {
             check.says(Status::Untrusted, "the check accepted the class but ended with an error")
         }
+        Ok((verdict, Some(_)))
+            if verdict["ok"] == true
+                && (!error.trim().is_empty() || !output.status.success())
+                && verdict["entries"].as_array().is_some_and(|rows| accepted(rows) > 0) =>
+        {
+            check.says(Status::Untrusted, "the check accepted entries but did not finish cleanly")
+        }
         Ok((verdict, Some(why))) => {
             Check { receipt: Some(verdict), ..check.says(Status::Refused, why) }
         }
     }
+}
+
+pub(super) fn entry_target(value: &str) -> Result<String, &'static str> {
+    let why = "expected external, constructor or l1-handler, then : and a canonical hex selector";
+    let (kind, hex) = value.split_once(':').ok_or(why)?;
+    if !crate::class::ENTRY_KINDS.iter().any(|(_, name)| *name == kind) || hex.len() > 65 {
+        return Err(why);
+    }
+    let n = super::compiled::field(hex).ok_or(why)?;
+    (hex == format!("{n:#x}")).then(|| value.to_owned()).ok_or(why)
+}
+
+/// Project just one explicitly offered theorem. An ordinary refusal (ok=false)
+/// never passed the v2 digest and dispatch checks. Ignore any rows in it.
+pub(super) fn contract_entry(checks: &[Check], target: &str, image: &Check) -> Check {
+    let check = Check::new("contract-entry", claims::ENTRY.claims);
+    if image.status != Status::Accepted {
+        return check.says(Status::Refused, "the supplied image does not match the checked class");
+    }
+    let Some(class) = checks.iter().find(|c| c.id == "contract-class") else {
+        return check.says(Status::NotRun, "no class result");
+    };
+    let Some(receipt) = class.receipt.as_ref().filter(|r| r["ok"] == true) else {
+        return check.says(class.status, "no checked class dispatch");
+    };
+    let offered = receipt["entries"].as_array().into_iter().flatten().find(|row| {
+        let Some(kind) = row["kind"].as_str() else { return false };
+        let Some(n) = row["selector"].as_str().and_then(selector) else { return false };
+        format!("{kind}:{n:#x}") == target
+    });
+    let Some(row) = offered else {
+        return check.says(Status::Refused, format!("no checked entry for {target}"));
+    };
+    if let Some(reason) = row["reason"].as_str().filter(|s| !s.is_empty()) {
+        return check.says(Status::Refused, format!("{target}: {reason}"));
+    }
+    let describes = |key: &str| row[key].as_str().is_some_and(|text| !text.trim().is_empty());
+    if row["claim"] != "contract-entry" || !describes("theorem") || !describes("domain") {
+        return check.says(Status::Refused, "the class prover did not offer an entry theorem");
+    }
+    let entry = json!({
+        "format": "hc-entry-check/v1", "entry": target, "entries": [row],
+        "theorem": row["theorem"], "always": receipt["always"],
+        "sha256": receipt["sha256"], "image_sha256": image.receipt.as_ref().map(|r| &r["file_sha256"]),
+    });
+    check.accepts(claims::ENTRY, entry)
 }
 
 fn selector(text: &str) -> Option<BigUint> {

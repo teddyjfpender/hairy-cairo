@@ -11,6 +11,8 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_metered import build as optimize  # noqa: E402
+from check_class_binding import decode, fixture_root, same  # noqa: E402
+from contract_coverage import PAIRS, UPSTREAM_VERSION, pair  # noqa: E402
 
 PROBE = """
 #[feature("corelib-internal-use")]
@@ -113,12 +115,14 @@ class Class:
     decoded: Path
     selectors: dict
 
-    def run(self, runner, calls, *, candidate=None, separate=False, reject=(), **options):
+    def run(self, runner, calls, *, candidate=None, separate=False, empty_deployments=False, reject=(), **options):
         scenario = self.decoded / "scenario.json"
         scenario.write_text(json.dumps(dict(calls=calls, **options)))
         flags = ["--casm", candidate] if candidate else []
         if separate:
             flags.append("--separate")
+        if empty_deployments:
+            flags.append("--empty-deployments")
         out = command(runner, "contract", self.decoded / "input.sierra.json", "--class", self.file,
                       "--stock", self.stock, "--entry-costs", self.decoded / "input.entries.json",
                       "--scenario", scenario, *flags, reject=reject)
@@ -397,6 +401,94 @@ def nested(args, root):
     run([first], duplicate, reject=("duplicate binding",))
 
 
+def late_failures(args, root):
+    """Probe the original metered counter and a verified gas-preserving candidate."""
+    name = "new_syntax_test_contract__counter_contract"
+    source, image = pair(fixture_root(UPSTREAM_VERSION), name, decode(PAIRS.read_bytes())[UPSTREAM_VERSION][name])
+    decoded = root / "metered-counter"
+    command(args.oracle, "class-inputs", source, "-o", decoded)
+    stock = decoded / "stock.json"
+    command(args.oracle, "class-casm", source, "-o", stock)
+    original = decode(image.read_bytes())
+    original.pop("pythonic_hints", None)
+    same(decode(stock.read_bytes()), original, "different counter image")
+    counter = Class(source, stock, decoded, {})
+    _, bundle, _ = optimize(args, decoded / "input.sierra.json", decoded, entries=decoded / "input.entries.json")
+    candidate = bundle / "output.ir.json"
+    value = "223925651276572801467025322450506123433664924558092583619131301620304795732"
+    owner = "376313616497945473624065492941162130666019289552693032300931764466904068779"
+    target = "111544887057963339087585932406486273909854462006621624506100316242821434072"
+    event = "373502242078911797297509776863854163679541038429883461174855360031674187824"
+
+    def word(label):
+        return str(int.from_bytes(label.encode(), "big"))
+
+    oog = [word("Syscall out of gas")]
+    missing = [word("CONTRACT_NOT_DEPLOYED"), word("ENTRYPOINT_FAILED")]
+
+    def call(method, data, expected, gas=1 << 40, failed=False):
+        return dict(name=method, calldata=data, address=77, caller=9, gas=gas,
+                    status="panic" if failed else "success", expect=expected)
+
+    calls = [call("constructor", [7, 42], [])]
+    cases = []
+    for budget in (68399, 68400, 129399, 129400, 129401, 1 << 40):
+        reason = oog if budget < 129400 else missing
+        calls.extend([call("decrease_counter", [1], reason, budget, True), call("get_counter", [], [7])])
+        if budget < 68400:
+            cases.append((43, 4999, [["StorageRead", "4999", "0", owner, "4999", "1", oog]]))
+        else:
+            gas = budget - 68400
+            left = gas if gas < 61000 else gas - 61000
+            cases.append((63, left, [
+                ["StorageRead", str(gas+5000), "0", owner, str(gas), "0", "42"],
+                ["CallContract", str(gas), "42", target, [], str(left), "1", reason, None],
+            ]))
+    for budget in (48990, 49989, 49990):
+        gas = budget - 48990
+        failed = gas < 1000
+        calls.extend([call("increase_counter", [1], oog if failed else [], budget, failed),
+                      call("get_counter", [], [7 if failed else 8])])
+        event_reply = [str(gas), "1", oog] if failed else ["0", "0"]
+        cases.append((87 if failed else 88, gas if failed else 10, [
+            ["StorageRead", str(gas+10000), "0", value, str(gas+5000), "0", "7"],
+            ["StorageWrite", str(gas+5000), "0", value, "8", str(gas), "0"],
+            ["EmitEvent", str(gas), [event], ["1"], *event_reply],
+        ]))
+
+    def run(**kwargs):
+        result = counter.run(args.runner, calls, empty_deployments=True, include_effects=True, **kwargs)
+        require(result["empty_deployments"] is True and "registry" not in result, "empty deployment marker")
+        return result
+
+    rows = run()["calls"]
+    require(len(rows) == len(calls) and rows[0]["committed"] is True, "counter call count or constructor")
+    for i, (steps, left, effects) in enumerate(cases, 1):
+        row, after = rows[2*i-1:2*i+1]
+        require(row["steps"] == steps and row["gas_counter"] == left and row["effects"] == effects
+                and row["committed"] == (i == len(cases)) and after["committed"] is True
+                and after["values"] == (["8"] if i == len(cases) else ["7"]), f"late syscall case {i}")
+    paired = run(candidate=candidate)["calls"]
+    for old, both in zip(rows, paired, strict=True):
+        require(both["steps"][0] == old["steps"] and both["effects"] == old["effects"]
+                and both["committed"] == old["committed"], "different paired host observation")
+
+    # Only the opt-in mode may treat an unbound address as missing on purpose.
+    for index in (3, 7):
+        counter.run(args.runner, [calls[0], calls[index]], include_effects=True,
+                    reject=("unbound contract address 42",))
+    counter.run(args.runner, calls, empty_deployments=True, registry={}, include_effects=True,
+                reject=("conflicts with registry",))
+    counter.run(args.runner, calls, empty_deployments=True, reject=("requires include_effects",))
+    counter.run(args.runner, calls, empty_deployments=True, include_effects=True,
+                include_frame_resources=True, reject=("requires a registry",))
+    # A failed event already has normal testing-host semantics in single-class runs.
+    regular = counter.run(args.runner, [calls[0], *calls[-6:]], include_effects=True)
+    require("empty_deployments" not in regular, "changed default report")
+    for normal, explicit in zip(regular["calls"][1:], rows[-6:], strict=True):
+        require(normal == {k: v for k, v in explicit.items() if k != "committed"}, "changed event run")
+
+
 def main():
     parser = argparse.ArgumentParser()
     for tool in ("hc", "oracle", "check", "runner", "opt"):
@@ -405,6 +497,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="hc-scenarios-") as directory:
         context(args, Path(directory))
         nested(args, Path(directory))
+        late_failures(args, Path(directory))
     print("contract scenarios passed")
 
 

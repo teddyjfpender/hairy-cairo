@@ -142,7 +142,7 @@ theorem Accepted.linear (h : Accepted p c t md r mode)
   obtain ⟨_,o,allowed,exactness,machine⟩ := h.sound hf ha
   obtain ⟨ins,params,typed⟩ := ha
   have n := congrArg List.length typed.sizes
-  have k := mapM_length params
+  have k := Automatic.inputDomains_length params
   simp only [List.length_map] at n k
   refine ⟨o,allowed,machine,fun H => ⟨(exactness H).1,fun vs => ⟨?_,?_⟩⟩⟩
   · exact fun run => ((exactness H).2 vs).mp run.returns
@@ -162,7 +162,7 @@ theorem Accepted.ready {H : RunContext} {i : Nat} {V : Refine.Env Refine.Value}
   obtain ⟨_,_,_,runs⟩ := h.linear hf ha
   obtain ⟨ins,params,typed⟩ := ha
   have n := congrArg List.length typed.sizes
-  have k := mapM_length params
+  have k := Automatic.inputDomains_length params
   simp only [List.length_map] at n k
   obtain ⟨st,vals,atSite,get,_,nd,_⟩ := path.ready h.frames hf (by omega)
   cases Option.some.inj (atSite.symm.trans code)
@@ -296,6 +296,9 @@ theorem Exact.not_deterministic (eq : Exact p md f args o) (free : ∀ vs, o ≠
     exact absurd same.1 (by decide)
   | failure rc n =>
     simp only [Outcome.render,List.append_cancel_left_eq,List.cons.injEq,and_true,true_and] at same
+    exact absurd same.1 (by decide)
+  | emptySpan =>
+    simp only [Outcome.render,List.cons.injEq,and_true,true_and] at same
     exact absurd same.1 (by decide)
   | panic vs pad n =>
     simp only [Outcome.render,List.append_cancel_left_eq,List.cons.injEq,and_true] at same

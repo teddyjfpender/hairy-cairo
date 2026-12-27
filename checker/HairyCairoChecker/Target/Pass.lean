@@ -86,6 +86,7 @@ def exactly (p : V1.Sierra) (i : Input p) : Seen → EndToEnd.Outcome
 results, and the gas counter is read from them. -/
 def blurred (p : V1.Sierra) (mode : Semantic.Mode) (i : Input p) : Seen → Blurred
   | .outcome (.success vs) => .exactly ⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩
+  | .outcome (.emptySpan _ gas _) => .exactly ⟨.returned [], gas.val⟩
   | .outcome (.panic vs _ _) => .panicked (gasLeft p i.f vs)
   | .outcome _ => .panicked 0
   | _ => .exactly ⟨.malformed, 0⟩
@@ -114,6 +115,7 @@ def clear (p : V1.Sierra) (mode : Semantic.Mode) : Bool :=
     | .deterministic => (Automatic.outputDomains p f).any (·.all (·.cells.all (!opaqueCell ·)))
     | .family => (Typing.declaredPost p f).any fun
       | .payload => true
+      | .contract => false
       | .ordinary ts => ts.all (·.cells.all (!opaqueCell ·))
       | .result _ t _ => t.cells.all (!opaqueCell ·)
       | .panicking ts r => ts.all (·.cells.all (!opaqueCell ·)) && r.all (·.2.cells.all (!opaqueCell ·))

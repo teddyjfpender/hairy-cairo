@@ -73,13 +73,18 @@ fn proved(unit: &Unit, checks: &[Check]) -> Vec<Value> {
         .map(|(check, grant)| {
             let receipt = check.receipt.as_ref().unwrap_or(&Value::Null);
             let source = listed.as_ref().filter(|_| grant.claims[0].covers_source());
-            let premises = match check.receipt.as_ref().filter(|_| check.id == adapters::CLASS_ID) {
+            let premises = match check.receipt.as_ref().filter(|_| matches!(check.id, adapters::CLASS_ID | "contract-entry")) {
                 Some(receipt) => json!(adapters::premise_names(receipt)),
                 None if grant.claims[0] == Claim::SourceToCasmHonest => json!([claims::PLACEMENT]),
                 None => json!(special(check).into_iter().map(|a| a.name).collect::<Vec<_>>()),
             };
+            let entries = if check.id == "contract-entry" {
+                receipt["entry"].as_str().map(|name| vec![name.to_owned()])
+            } else {
+                calls::covered(unit, check)
+            };
             json!({
-                "premises": premises, "entry_points": calls::covered(unit, check), "functions": source.map(|(functions, _)| functions),
+                "premises": premises, "entry_points": entries, "functions": source.map(|(functions, _)| functions),
                 "parts": source.map(|(_, parts)| parts),
                 "headroom": receipt["headroom"], "gas_per_site": receipt["gas_per_site"],
                 "runs": receipt["runs"],
@@ -129,7 +134,11 @@ fn assumed(unit: &Unit, checks: &[Check], entries: &mut [Value]) -> Vec<Value> {
         premises.add(unit, &more, &mut rows, entries);
     }
     // These names belong to another program, so no place of ours is about them.
-    let named = receipt(adapters::CLASS_ID).map(adapters::premises).into_iter().flatten();
+    let named = receipt(adapters::CLASS_ID)
+        .or_else(|| receipt("contract-entry"))
+        .map(adapters::premises)
+        .into_iter()
+        .flatten();
     rows.extend(named.map(|row| row.json()));
     rows
 }
@@ -213,8 +222,12 @@ pub(super) fn gaps(
         );
     }
     rows.extend(notes);
+    if class && reached.contains(&Claim::ContractEntry) && !reached.contains(&Claim::ContractClass)
+    {
+        rows.push("Other entries, calls outside the selected domain, and whole-class histories.");
+    }
     if class && !reached.contains(&Claim::FinishedCallsListed) {
-        if !reached.contains(&Claim::ContractClass) {
+        if !reached.contains(&Claim::ContractClass) && !reached.contains(&Claim::ContractEntry) {
             rows.push(
                 "The rules of a Starknet call. The claims are about functions, not about calls.",
             );
@@ -230,6 +243,13 @@ pub(super) fn gaps(
             "Whether a call ends or succeeds, and what the network does with it: other contracts, \
              messages from L1, limits, validation and the Starknet operating system.",
         );
+    }
+    if class
+        && (reached.contains(&Claim::ContractClass) || reached.contains(&Claim::ContractEntry))
+        && !reached.contains(&Claim::Typed)
+        && !reached.contains(&Claim::TypedFamily)
+    {
+        rows.push("The call theorem does not establish typed Sierra outcomes. Lowering alone allows an ill-typed Sierra operation.");
     }
     rows.push("Whether the program does what you want. This is not an audit.");
     if !class {

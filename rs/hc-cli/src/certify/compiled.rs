@@ -70,7 +70,7 @@ fn hexadecimal(text: &str) -> Option<BigInt> {
     BigInt::parse_bytes(digits.as_bytes(), 16)
 }
 
-fn field(text: &str) -> Option<BigInt> {
+pub(super) fn field(text: &str) -> Option<BigInt> {
     hexadecimal(text).filter(|n| n < &prime())
 }
 

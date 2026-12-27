@@ -123,7 +123,8 @@
   },
   "minimal_contract__minimal_contract": {
    "claims": [
-    "sierra-to-casm"
+    "sierra-to-casm",
+    "typed-family"
    ],
    "entry_points": {
     "external empty": "accepted"
@@ -135,8 +136,7 @@
     ]
    },
    "refused": {
-    "sierra-casm-outcomes": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
-    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type"
+    "sierra-casm-typed": "OBL-AUTO-TYPE: statement 0: allocated return span has no unique raw pointer"
    },
    "result": "certified"
   },

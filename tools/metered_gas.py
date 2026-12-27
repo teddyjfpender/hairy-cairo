@@ -199,6 +199,68 @@ def proxy_boundaries(args, jobs, run, compare, reference):
     print("proxy — 10 matched calls across the read and write gas boundaries")
 
 
+def counter_boundaries(args, jobs, run, compare, reference):
+    """Real constructor, late syscall failures, commit and rollback readbacks."""
+    _, _, path, original, inputs, stock = next(
+        j for j in jobs if j[0] == "new_syntax_test_contract__counter_contract")
+    plan = decode(path.read_bytes())
+    methods = {q["name"]: q for q in plan["calls"]}
+    default = 1 << 40
+    calls = []
+    rows = []
+
+    def add(name, calldata, gas=default, expected=None):
+        method = methods[name]
+        call = dict(name=name, address=77, caller=9, calldata=calldata, gas=gas)
+        call.update({"status": "panic"} if expected is None else {"expect": expected})
+        calls.append(call)
+        rows.append(dict(call, controls=True, check_gas_branch=True,
+                         **{k: method[k] for k in ("kind", "selector", "offset", "builtins")}))
+
+    decreases = [68399, 68400, 129399, 129400, 129401, default]
+    increases = [48990, 49989, 49990]
+    add("constructor", ["7", "42"], expected=[])
+    for gas in decreases:
+        add("decrease_counter", ["1"], gas)
+        add("get_counter", [], expected=["7"])
+    for gas in increases:
+        add("increase_counter", ["1"], gas, [] if gas == 49990 else None)
+        add("get_counter", [], expected=["8" if gas == 49990 else "7"])
+
+    target = path.with_name("empty-deployments.json")
+    trial = {k: plan[k] for k in ("dispatch", "hints", "words")}
+    target.write_text(json.dumps(dict(trial, empty_deployments=True, calls=rows)))
+    [line] = run([target])
+    vm = decode(line.encode())
+    rust = reference(args, calls, target, original, inputs, stock, empty_deployments=True)
+    compare(calls, rust, vm, fixture_rules=False)
+    for row, ref in zip(vm, rust, strict=True):
+        require(row["empty_deployments"] is True and row["committed"] is ref["committed"]
+                and row["committed"] is (row["status"] == "success"), "wrong deployment map or commit")
+
+    missing = [str(int.from_bytes(s, "big")) for s in (b"CONTRACT_NOT_DEPLOYED", b"ENTRYPOINT_FAILED")]
+    for gas, obs in zip(decreases + increases, vm[1::2], strict=True):
+        where = f"counter {gas} gas"
+        if gas in decreases:
+            entered = gas >= 68400
+            names = ["StorageRead", "CallContract"] if entered else ["StorageRead"]
+            steps = 63 if entered else 43
+            left = gas - (63400 if not entered else 68400 if gas < 129400 else 129400)
+            words = SYSCALL_OUT_OF_GAS if gas < 129400 else missing
+            if entered:
+                effect = obs["effects"][-1]
+                same((effect[1:3], effect[4:]), ([str(gas-68400), "42"], [[], str(left), "1", words, None]), where)
+        else:
+            names = ["StorageRead", "StorageWrite", "EmitEvent"]
+            ok = gas == 49990
+            steps, left, words = (88, 10, []) if ok else (87, gas-48990, SYSCALL_OUT_OF_GAS)
+            same(obs["effects"][1][4], "8", where)
+            same(obs["effects"][2][3:], [["1"], "0", "0"] if ok else [["1"], str(left), "1", words], where)
+        same([e[0] for e in obs["effects"]], names, where)
+        same((obs["steps"], obs["gas_counter"], obs["values"]), (steps, left, words), where)
+    print(f"counter — {len(rows)} matched calls, including undeployed calls and failed event rollback")
+
+
 def check(args, jobs, run, compare, reference, vm_pin):
     lines = run(["--initial-gas", *(withdrawal_plan(args.oracle, j) for j in jobs)])
     recognized = [decode(line.encode()) for line in lines]
@@ -207,6 +269,7 @@ def check(args, jobs, run, compare, reference, vm_pin):
     result = report(boundaries, recognized, replay, compare,
                     lambda *job: reference(args, *job), vm_pin)
     proxy_boundaries(args, jobs, run, compare, reference)
+    counter_boundaries(args, jobs, run, compare, reference)
     if args.write:
         RECORD.write_text(json.dumps(result, sort_keys=True, indent=1) + "\n")
     else:

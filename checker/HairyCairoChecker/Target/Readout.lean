@@ -38,8 +38,25 @@ theorem group_flatten (vs : List Sierra.Value) : group (vs.map List.length) vs.f
   | nil => rfl
   | cons v vs ih => simp [group, ih]
 
+private def contractPanic (vs : List Sierra.Value) (pad : Option Nat) (n : Felt) :
+    Decidable (Post.contract.Admit (.panic vs pad n)) := by
+  let data := [[vs[0]?.bind List.head? |>.getD 0],
+    [vs[1]?.bind List.head? |>.getD 0],[vs[2]?.bind List.head? |>.getD 0]]
+  let gas : Felt := vs[1]?.bind List.head? |>.getD 0
+  apply decidable_of_iff (vs = data ∧ gas.val < 2^64 ∧ pad = some 0 ∧ n = 1)
+  constructor
+  · intro h
+    exact ⟨(vs[0]?.bind List.head?).getD 0,gas,(vs[2]?.bind List.head?).getD 0,h.1,h.2⟩
+  · rintro ⟨rc,g,sys,eq,h⟩
+    subst vs
+    exact ⟨rfl,h⟩
+
 instance (goal : Post) (o : Outcome) : Decidable (goal.Admit o) := by
   cases goal with
+  | contract =>
+    cases o with
+    | panic vs pad n => exact contractPanic vs pad n
+    | _ => simp only [Post.Admit]; infer_instance
   | panicking ts r => cases r <;> cases o <;> simp only [Post.Admit] <;> infer_instance
   | _ => cases o <;> simp only [Post.Admit] <;> infer_instance
 
@@ -61,7 +78,9 @@ theorem admits_iff {p : V1.Sierra} {mode : Semantic.Mode} {f : SFunc} {o : Outco
 def candidates (ns : List Nat) (cells : List Felt) : List Outcome :=
   let front := (group ns cells).dropLast
   let size := cells[cells.length - 1]?.getD 0 - cells[cells.length - 2]?.getD 0
-  [.success (group ns cells), .payload, .failure none (cells.length - 3),
+  [.success (group ns cells), .payload,
+    .emptySpan (cells[0]?.getD 0) (cells[1]?.getD 0) (cells[2]?.getD 0),
+    .failure none (cells.length - 3),
     .failure cells.head? (cells.length - 4), .panic front none size,
     .panic front (some (ns.getLast?.getD 0 - 3)) size]
 
@@ -127,7 +146,7 @@ private theorem address_render (o : Outcome) (x : Felt) :
     o.render (address (o.render x).flatten) = o.render x := by
   cases o with
   | success => rfl
-  | payload => simp [Outcome.render, address]
+  | payload | emptySpan => simp [Outcome.render, address]
   | failure rc n =>
     have : address (Outcome.render x (.failure rc n)).flatten = x := by
       cases rc <;> simp [Outcome.render, address]
@@ -142,6 +161,7 @@ private theorem proposed (o : Outcome) (x : Felt) :
   cases o with
   | success vs => simp [candidates, Outcome.render, group_flatten]
   | payload => simp [candidates]
+  | emptySpan => simp [candidates, Outcome.render]
   | failure rc n => cases rc <;> simp [candidates, Outcome.render]
   | panic vs pad size =>
     obtain ⟨front, eq⟩ := panic_cells vs pad size x
@@ -182,6 +202,7 @@ theorem readout_render {o : Outcome} (allowed : Typing.Allowed p i.f o mode) (x 
 /-- Result sizes of a return family. -/
 def familySizes : Post → List Nat
   | .payload => [2]
+  | .contract => [1,1,1,3]
   | .ordinary ts => ts.map (·.cells.length)
   | .result id data rc => (successPost id data rc).map (·.cells.length)
   | .panicking ts none => ts.map (·.cells.length) ++ [2]
@@ -203,7 +224,14 @@ theorem family_sizes {goal : Post} {o : Outcome} (fits : goal.Admit o) (x : Felt
       obtain ⟨rfl, rfl⟩ := (show r.isSome = rc ∧ n = t.cells.length - 2 from fits)
       cases r <;>
         simp [familySizes, Outcome.render, successPost, successTy, Ty.cells, scalar] <;> omega
-    | panic => contradiction
+    | panic | emptySpan => contradiction
+  | contract =>
+    cases o with
+    | emptySpan => rfl
+    | panic =>
+      obtain ⟨_,_,_,rfl,_,rfl,rfl⟩ := fits
+      rfl
+    | _ => contradiction
   | panicking ts r =>
     cases o with
     | success vs =>

@@ -73,7 +73,7 @@ CERTS      := $(SCRATCH)/certs
         test-target test-property test-source-sierra source-report source-frontier obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-property test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-contract-class test-contract-source test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-property test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-metered-class test-metered-getter test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement test-host test-contract-class test-contract-source test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -318,7 +318,7 @@ test-cairo-vm-lean: hs rs lean check-corelib corpus
 	$(PYTHON) tools/check_lean_vm.py --vm-root "$(HC_CAIRO_VM_LEAN)" $(CLOSED_TOOLS) \
 	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
 
-.PHONY: test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs
+.PHONY: test-metered-class test-metered-getter test-contract-vm test-contract-coverage test-contract-applications require-contract-proofs
 ## test-contract-vm: compare the pinned metered class pairs in Cairo VM Lean and Rust.
 test-contract-vm: rs runners
 	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
@@ -327,11 +327,24 @@ test-contract-vm: rs runners
 
 CONTRACT_GATE = $(PYTHON) tools/contract_coverage.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK)
 
+## test-metered-class: require a live whole-call proof on the original minimal class.
+test-metered-class: rs hs lean
+	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
+	$(PYTHON) tools/test_metered_class.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK)
+
+## test-metered-getter: require the stateful counter class, histories and selected getter.
+test-metered-getter: rs hs lean
+	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
+	$(PYTHON) tools/test_metered_class.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK) --counter
+
 ## test-contract-coverage: exercise the required claim path and compare refusals with the inventory.
 test-contract-coverage: rs hs lean
 	$(PYTHON) tools/test_contract_applications.py
 	$(PYTHON) tools/test_contract_case.py
 	$(PYTHON) tools/test_metered_gas.py
+	$(PYTHON) tools/test_contract_proofs.py
+	$(PYTHON) tools/test_paid_getter.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK)
+	$(PYTHON) tools/test_payment_evidence.py
 	$(PYTHON) tools/check_metered_upgrade.py $(HC_ORACLE)
 	mkdir -p $(SCRATCH)
 	$(CONTRACT_GATE) --report $(SCRATCH)/contract-checks.json

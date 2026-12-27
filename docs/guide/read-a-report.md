@@ -40,12 +40,17 @@ A claim is one fact that a check has proved.
 | `source-to-casm-honest` | A weaker form of `source-to-casm`, **only for runs with an [honest placement of memory](#honest-placement)**. A report has it only next to `source-to-casm`, in a row of its own. |
 | `finished-calls` | Take any call of the contract that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for every entry point, all calldata and every caller. |
 | `finished-calls-listed` | The same, but only for the entry points that the report lists under the claim. `finished-calls` includes it. |
-| `contract-class` | A prover for whole classes accepts every entry point of the class against its model of a Starknet call. This is another claim than `finished-calls`. This build has no program that can give it. |
+| `contract-entry` | The selected metered call in the stated domain of the entry proof |
+| `contract-class` | A prover for whole classes accepts every entry point of the class against its model of a Starknet call. This is another claim than `finished-calls`. It needs a separate prover, which is off by default. |
 | `optimized-to-original` | The machine code of an optimized contract does what the **original** Sierra does, and never costs more gas, **up to where the original runs out of gas**. You get it only with `--original`. |
 
 The claims `finished-calls` and `finished-calls-listed` start at the Sierra program of the class, and not at your Cairo source. A report has them
 only if you ask with `--require`. **They do not say that a call ends or succeeds**, and `hc certify` runs no call. They compare with a model of Starknet that we wrote.
 [Certify a contract](certify-a-contract.md#what-the-result-covers) says what is left out.
+
+Both `contract-entry` and `contract-class` require a [separate class prover](../spec/metered-calls.md#require-a-call-proof).
+Their strength is `conditional`. Check the theorem, domain and premises in the receipt.
+A proof of one entry can coexist with a refusal for the class.
 
 <a id="admissible-inputs"></a>An *admissible input* is a list of arguments that fit the parameter types of the
 function. For example, an argument for a `u8` is a number below 256. The claims say nothing about other
@@ -72,7 +77,7 @@ The word in brackets after a claim is its strength.
 | Strength | Meaning | Good enough for |
 | --- | --- | --- |
 | `same calls and result, never dearer, until out of gas` | For `optimized-to-original`: the same calls to Starknet, the same result, and at each of these places at least as much gas left. All of this ends where the original runs out of gas. | Replacing a contract by its optimized form, if nobody relies on a call that fails for lack of gas |
-| `conditional` | It holds for each run that returns and meets the assumptions, with the open case about types | Trusting the step to machine code |
+| `conditional` | For `sierra-to-casm` it holds for each run that returns and meets the assumptions, with the open case about types. For `contract-entry` and `contract-class` the theorem, domain and premises come from the separate class prover. | Trusting the step to machine code, or the metered call proof in its stated domain |
 | `safe-typed-returns` | Values keep their types. Nothing about how many results there are. | Ruling out the open case |
 | `exact-up-to-allocation` | All possible results are known. Only addresses of new memory can differ. The contents of panic data can be left out. | Most programs that use panics, loops or arrays |
 | `deterministic` | Exactly one result for each admissible input | Programs whose result must be unique |
@@ -154,7 +159,7 @@ the result. The official compiler has the same warnings, and Scarb shows them to
 | `accepted` | The check proved its claim. For a contract, a text below it can name entry points that it refused. | Nothing, or see [Refusals](#a-call-of-a-contract-was-refused) |
 | `refused` | The check looked at the program and could not prove its claim | See [Refusals](#refusals). In a certified report it only means one claim less. |
 | `not applicable` | The check is for another kind of input, such as one single source file | Nothing |
-| `not available` | This build has no such check | Nothing. A later version can have it. |
+| `not available` | This build has no such check | For `contract-class` and `contract-entry`, check the [external prover](../spec/metered-calls.md#require-a-call-proof). |
 | `not run` | An earlier check already decided the result | Look at the first refusal |
 | `failed` | The check gave no answer: it crashed, took too long or could not start | See [Troubleshooting](troubleshooting.md) |
 | `untrusted answer` | The answer does not belong to these files | Do not use the result. See [Troubleshooting](troubleshooting.md). |
@@ -201,7 +206,7 @@ Without this step the program is not certified.
 
 ### A claim about results or types was refused
 
-The program can still be certified. You lose only the claims `typed`, `typed-family` or `safe-typing`.
+The program can still be certified. Read the result of each check separately, including `storage-safe` if you required it.
 The check of the strongest claim runs first, so a report can show one refusal for `typed` and then
 `accepted` for `typed-family`.
 
@@ -217,7 +222,7 @@ The check of the strongest claim runs first, so a report can show one refusal fo
 
 ### A call of a contract was refused
 
-You asked for a claim about calls with `--require`. The check `finished-calls` looks at each entry point. If it accepts some of them, the report has the claim
+You asked for `finished-calls` or `finished-calls-listed` with `--require`. The check `finished-calls` looks at each entry point. If it accepts some of them, the report has the claim
 `finished-calls-listed` and names the others with the reason. The claim `sierra-to-casm` holds for the whole class
 in any case.
 

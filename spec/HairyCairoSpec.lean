@@ -140,6 +140,7 @@ import HairyCairoSpec.Host.ERC20
 import HairyCairoSpec.Host.Footprint
 import HairyCairoSpec.Host.Settlement
 import HairyCairoSpec.Host.Spending
+import HairyCairoSpec.Host.Payment
 import HairyCairoSpec.Host.Supply
 import HairyCairoSpec.Host.Pool
 import HairyCairoSpec.Cost.Model

@@ -9,7 +9,7 @@ does not say that a call ends, and it takes the replies of Starknet as given. Yo
 program reads the class too, and a difference is an error. What you do not get: a proof about the Cairo source
 of the contract, about a whole transaction, or that the contract is safe to deploy.
 
-See [metered call evidence](../spec/metered-calls.md) for the required whole-class check, exact scope and replay commands.
+See [metered call evidence](../spec/metered-calls.md) for the optional entry and whole-class proofs, exact scope and replay commands.
 
 ## Prepare
 
@@ -98,11 +98,12 @@ another program than the class, and Starknet does not run it. The report then sa
 | Is it the Sierra of my class? | `hc` and `hc-oracle` unpack it from the file, and both must get the same program. This is a comparison and not a proof. The report lists it as `class`. |
 | Is it the CASM that the network runs? | The network compiles the Sierra with its own compiler. The report has a hash that you can [compare with the network](#compare-the-compiled-class). |
 | Which class is the report about? | The class hash and the digest of the file are at the top, and the digests of the programs that made the report are at the end. |
-| Are calls covered, with their calldata and result? | Only calls that end, only with `--require finished-calls-listed` or `--require finished-calls`, and only for the entry points that the report lists under the claim. Each such call that meets the assumptions is a call of the Sierra program. |
-| Do I get the claim `contract-class`? | No. It is stronger than `finished-calls` and needs a prover for the whole class, which this build does not have. The report says `not available`. |
-| Does a call end, or succeed? | The report does not say. `hc certify` runs no call, so test your contract as before. |
+| Which calls does the Sierra proof cover, with their calldata and result? | Only calls that end, only with `--require finished-calls-listed` or `--require finished-calls`, and only for the entry points that the report lists under the claim. Each such call that meets the assumptions is a call of the Sierra program. |
+| Can I require a metered proof for one method or for the whole class? | Only with the [opt-in metered prover](../spec/metered-calls.md#require-a-call-proof). Require `contract-entry` for one method or `contract-class` for all entries together. |
+| Do I get the claim `contract-class` here? | No. It is stronger than `finished-calls` and needs a separate prover for the whole class. Without that prover the report says `not available`. |
+| Does a call end, or succeed? | The claim `finished-calls` does not say. `hc certify` runs no call, so test your contract as before. |
 | What about storage, events and calls to other contracts? | The compiled code makes the same system calls as the Sierra, in the same order. The proof takes the replies of Starknet as given. The report lists this as `external_system` and `class_replies`. |
-| Are L1 handlers covered? | Not their calls. They get only the claim `sierra-to-casm`. |
+| Are L1 handlers covered by `finished-calls`? | Not their calls. They get only the claim `sierra-to-casm`. |
 | Does the network behave like the model? | We wrote the model of a call. Tests compare it with the official test runner on examples. Nothing compares it with a sequencer or with the Starknet operating system. |
 | Is the Cairo source covered? | No. A class does not contain it. |
 | Can I get `typed` for a contract? | The deterministic check needs supported parameter and result shapes. A separate conditional check may establish safety. |
@@ -122,7 +123,8 @@ Its `entries` list contains every function ID and entry statement. In
 class digest in `sha256`, the compiled file digest in `compiled-class` and the
 five digests in `backend`. The comparison covers the bytecode and selector,
 offset and builtin lists, and the segment lengths. It rejects repeated selectors within a kind.
-It does not compare hints.
+The ordinary comparison does not compare hints. The [metered call claims](../certify.md#the-claim-contract-class)
+require a stronger comparison when you supply a compiled class.
 
 The result uses `AutomaticSafe.soundUnder` and `AutomaticSafe.machineUnder`.
 Every function has at least one admissible input. For any such input and a
@@ -210,6 +212,8 @@ hc certify target/dev/counter_Counter.contract_class.json --casm compiled.json |
 ```
 
 Here `hc-oracle` makes the file with the official library, because the example leaves out `casm = true`.
+For `contract-entry` or `contract-class`, the [metered comparison](../certify.md#the-claim-contract-class)
+also checks structured hints and the compiler version. It ignores the legacy `pythonic_hints` rendering.
 
 ### Refuse replies from outside
 
