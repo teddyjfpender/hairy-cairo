@@ -68,9 +68,11 @@ class, and for each optimized class that passes two checks.
    that the proof is about. `leads` says that the selector leads to that function, and that the declared answers of the system calls have the
    form that a `Call` shows.
 
-For your own optimized class, run this in a checkout after `make rs hs lean`. `NEW` is the class file:
+For your own optimized class, run this in a checkout after `make install lean`. `NEW` is the class file:
 
+<!-- not run: it names a file of yours -->
 ```sh
+export PATH="$PWD/build/bin:$PATH"
 hc certify NEW --original conformance/openzeppelin-erc20/class.json \
   --require sierra-to-casm,optimized-to-original -o build/my-token
 (cd checker && lake env lean --run ../tools/check_openzeppelin.lean premises "$PWD/../build/my-token")
