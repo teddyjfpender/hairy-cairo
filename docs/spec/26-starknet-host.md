@@ -331,8 +331,9 @@ under selector 0, as the testing host made it, and again under the real selector
 whole class. The second memory differs only in the selector cell of the execution information, which the
 code does not read.
 
-What the claim says about tokens is what the Sierra program does. That `transfer` conserves the supply, for
-example, is a property of that program, and nobody has proved it here.
+What the claim says about tokens is what the Sierra program does. What one call of `transfer`, `approve` or `transfer_from` does is
+proved in [chapter 25](25-improvement.md#complete-summaries-of-a-real-token), for the same program. That a history of calls
+conserves the supply, for example, is not proved here.
 
 ### The example classes of the compiler
 

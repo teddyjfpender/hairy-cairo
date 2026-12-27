@@ -70,10 +70,10 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help quick install doctor dist need-python setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-vm-agreement cell-kinds test-host test-contract-class test-contract-source test-publication test-docs write-docs assurance-coverage \
-        test-target test-property test-source-sierra source-report source-frontier obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-target test-property test-openzeppelin test-source-sierra source-report source-frontier obligation-frontier corpus described-goals check-descriptions check-operations check-rules conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-property test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-metered-class test-metered-getter test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement cell-kinds test-host test-contract-class test-contract-source test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: install doctor dist setup quick lean audit-axioms hs rs lint test test-runners test-property test-openzeppelin test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-contract-vm test-metered-class test-metered-getter test-contract-coverage test-contract-applications require-contract-proofs test-vm-agreement cell-kinds test-host test-contract-class test-contract-source test-publication test-docs write-docs assurance-coverage contract-qualification obligation-frontier described-goals source-report source-frontier check-operations check-rules conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## install: check the prerequisites, then build and install the tools in PREFIX/bin (default build/bin).
 ## No test suite is built. JOBS=N limits parallel work, OFFLINE=1 forbids downloads (docs/guide/install.md).
@@ -178,6 +178,7 @@ test-rs: rs check-corelib
 test-runners: rs lean runners check-corelib
 	$(PYTHON) tools/test_storage_layout.py --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/test_oz_multisig.py --oracle $(HC_ORACLE)
+	$(PYTHON) tools/oz_erc20.py --oracle $(HC_ORACLE) --controls
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 	$(PYTHON) tools/check_starknet_host.py --runner $(RUNNERS)/release/host-run
 
@@ -200,6 +201,7 @@ test-lean: lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_rc_plan.lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_described.lean
+	$(PYTHON) tools/test_calls.py
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
 
@@ -507,6 +509,8 @@ conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(s
 	$(PYTHON) tools/check_review_command.py $(HC) $(HC_ORACLE) $(HC_CHECK)
 	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_property.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_openzeppelin.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT) \
+	  --runner $(RUNNERS)/release/host-run
 	$(PYTHON) tools/check_realized.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(HC_OPT)
 	$(PYTHON) tools/check_runner_scenarios.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
@@ -595,6 +599,14 @@ test-target: conform
 	  --rust $(abspath $(HC)) --hs "$(HC_HS)" --json $(SCRATCH)/target.json $(TARGET_ARGS)
 	$(PYTHON) tools/check_matching.py --suite chain --hs "$(HC_HS)" --rust $(abspath $(HC)) \
 	  --oracle $(abspath $(HC_ORACLE)) $(CHAIN_ARGS)
+
+## test-openzeppelin: what transfer, approve and transfer_from of the pinned OpenZeppelin ERC20 do, for the CASM of the
+## original and of the optimized class (docs/guide/properties.md). Broken classes must fail, and recorded calls are compared.
+## Part of conform.
+test-openzeppelin: rs hs lean runners check-corelib
+	$(PYTHON) tools/test_calls.py
+	$(PYTHON) tools/check_openzeppelin.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT) \
+	  --runner $(RUNNERS)/release/host-run
 
 ## test-property: a property of a real token that is proved once, for the CASM of the original and of the
 ## optimized class (docs/spec/25-improvement.md). A token with a wrong check must fail. Then a program for which each
