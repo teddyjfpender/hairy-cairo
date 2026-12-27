@@ -414,4 +414,4 @@ checker/HairyCairoChecker/Source SymbolicTrace Infer Derive Invert Polynomial Pr
 # program depends on it. The reading of declarations and names is executable code (docs/spec/24-source-to-sierra.md).
 checker/HairyCairoChecker/Source Pairing
 checker/HairyCairoChecker/Math Relation HeapRelation ArraySpan Interval Division WordPair CurvePoint Token StorageKey Reserve SnapshotMatch BuiltinRecord DictAccess BoxedMatch Accumulator CircuitData Coefficients HostRequest WideDivision BlakeRound ByteOrder PricedGas
-checker/HairyCairoChecker/Math ProducerSignature ArrayBuild Sited SiteRules ProgramPointer SyscallRecord CircuitRun CurveRoot ModularInverse DictSquash HostReply Unwrap
+checker/HairyCairoChecker/Math ProducerSignature ArrayBuild Sited SiteRules ProgramPointer SyscallRecord CircuitRun CurveRoot ModularInverse DictSquash HostReply Unwrap Selection

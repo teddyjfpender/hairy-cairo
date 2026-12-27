@@ -1,6 +1,6 @@
 import HairyCairoSpec.Refine.MathBounded
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
-import HairyCairoChecker.SierraCasm.Executable
+import HairyCairoChecker.Math.Selection
 
 /-! # Exact bounded integer declarations and their local executions
 
@@ -81,11 +81,6 @@ instance (p : V1.Sierra) (d : V1.Decl) (k : Op) : Decidable (Declared p d k) := 
 
 variable {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {k : Op}
 
-private theorem guard_ok {q : Prop} [Decidable q] {v : Unit} :
-    (guard q : Option Unit) = some v ↔ q := by
-  cases v
-  by_cases h : q <;> simp [guard, h]
-
 /-- The unique declaration at the required generic id and semantic arguments.
 A declared flag vector must agree with its storage and linearity properties. -/
 def ScalarAt (p : V1.Sierra) (id : Nat) (kind : String) (copy : Bool)
@@ -100,7 +95,7 @@ private theorem scalar_at {id : Nat} {kind : String} {copy : Bool} {test : List 
   split at h <;> try contradiction
   rename_i n d found
   simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
-    guard_ok, exists_const, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
+    guard_iff, exists_const, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
   obtain ⟨⟨⟨small, _⟩, size⟩, flags, rfl⟩ := h
   exact ⟨by rw [found]; rfl, small, size, flags⟩
 
@@ -114,7 +109,7 @@ theorem types_sound {i j : Nat} (h : types p k = some (i, j)) :
       ScalarAt p i "BoundedInt" true range ∧
         ScalarAt p j "NonZero" true fun args => args.mapM V1.typeArg == some [i] := by
   simp only [types, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    guard_ok, exists_const] at h
+    guard_iff, exists_const] at h
   obtain ⟨_, _, h⟩ := h
   split at h <;> simp only [Option.bind_eq_some_iff, Option.some.injEq, Prod.mk.injEq] at h
   all_goals
@@ -155,15 +150,8 @@ def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) : Option Op := do
   let k ← candidate p d
   if Declared p d k ∧ p.implFor d ctx = some (impl k) then some k else none
 
-theorem resolve_iff : resolve p d ctx = some k ↔ Declared p d k := by
-  constructor
-  · intro h
-    obtain ⟨op, _, ok⟩ := Option.bind_eq_some_iff.mp h
-    split at ok
-    next valid => cases ok; exact valid.1
-    next => contradiction
-  · intro h
-    simp [resolve, found h, h, selected ctx h]
+theorem resolve_iff : resolve p d ctx = some k ↔ Declared p d k :=
+  resolved And.left fun h => ⟨found h, h, selected ctx h⟩
 
 variable {xs : List Sierra.Value} {a : Answer} {rules : String} {z : Int}
 
@@ -180,16 +168,8 @@ def check (rules : String) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx)
 
 theorem binding : check rules p d ctx xs a = true ↔
     rules = version ∧ ∃ k, Declared p d k ∧ predict k xs = some a := by
-  unfold check
-  rw [decide_eq_true_iff]
-  simp only [expected, Option.bind_eq_bind, Option.bind_eq_some_iff, resolve_iff]
-  constructor
-  · rintro ⟨k, hd, pred⟩
-    split at pred
-    · exact ⟨by assumption, k, hd, pred⟩
-    · contradiction
-  · rintro ⟨rfl, k, hd, pred⟩
-    exact ⟨k, hd, by simp [pred]⟩
+  rw [check, decide_eq_true_iff, expected]
+  simp only [Option.bind_eq_bind, versioned, resolve_iff]
 
 private theorem sem_eq (k : Op) (R : RunContext) : (impl k).sem R = sem k := by
   cases k <;> rfl
@@ -257,10 +237,7 @@ theorem typed_execution {i : Impl} (ok : check rules p d ctx xs a)
   obtain ⟨_, k, hd, pred⟩ := binding.mp ok
   cases Option.some.inj (chosen.symm.trans (selected ctx hd))
   obtain ⟨legal, rc, z, inside, rfl, rfl⟩ := (predict_iff ..).mp pred
-  obtain ⟨ts, hit, good, valid⟩ := r.valid _ args
-  let R : RunContext := ⟨fun _ => none, 0⟩
-  obtain ⟨b, ys⟩ := ((evaluator legal inside rc R 0).1.iff _ _).mp (valid R).2.2
-  exact ⟨Prod.ext b ys, ts, b ▸ hit, ys ▸ good⟩
+  exact r.exact args (evaluator legal inside rc _ 0).1.iff
 
 private theorem outcome {T : Int} {rs : List RefExpr} {c : Compiled}
     {limit steps : Nat} {mem : Memory} {s t : Registers}
@@ -269,13 +246,8 @@ private theorem outcome {T : Int} {rs : List RefExpr} {c : Compiled}
     (run : RunIn mem (InRange s.pc c.size) steps s t) (exit : ¬ InRange s.pc c.size t.pc) :
     c.Outcome ((impl k).sem ⟨mem, limit⟩) mem s t steps xs a.branch a.outputs := by
   obtain ⟨legal, rc, z, inside, rfl, rfl⟩ := (predict_iff ..).mp pred
-  obtain ⟨b, ys, result⟩ := Impl.direct_sound (i := impl k) (by cases k <;> rfl)
-    (by cases k <;> rfl) built limit mem s t steps _ setting run exit
-  have rel : ((impl k).sem ⟨mem, limit⟩).rel b (inputs k rc z) ys := by
-    obtain ⟨_, _, _, _, _, _, _, h⟩ := result
-    exact h
-  obtain ⟨rfl, rfl⟩ := ((evaluator legal inside rc ⟨mem, limit⟩ 0).1.iff _ _).mp rel
-  exact result
+  exact (evaluator legal inside rc ⟨mem, limit⟩ 0).1.outcome (Impl.direct_sound (i := impl k)
+    (by cases k <;> rfl) (by cases k <;> rfl) built limit mem s t steps _ setting run exit)
 
 /-- Every exiting run of the selected builder agrees on the whole answer. -/
 theorem check_casm {i : Impl} {T : Int} {rs : List RefExpr} {c : Compiled}

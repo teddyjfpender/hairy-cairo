@@ -248,15 +248,8 @@ def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) : Option Signature 
   let s ← candidate p d
   if Declared p d s ∧ p.implFor d ctx = some (impl s.rule.op) then some s else none
 
-theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s := by
-  constructor
-  · intro h
-    obtain ⟨_, _, ok⟩ := Option.bind_eq_some_iff.mp h
-    split at ok
-    next valid => cases ok; exact valid.1
-    next => contradiction
-  · intro hd
-    simp [resolve, found hd, hd, selected ctx hd]
+theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s :=
+  resolved And.left fun hd => ⟨found hd, hd, selected ctx hd⟩
 
 variable {xs : List Sierra.Value} {a : Answer} {rules : String} {x y : Int}
 
@@ -273,16 +266,8 @@ def check (rules : String) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx)
 
 theorem binding : check rules p d ctx xs a = true ↔
     rules = version ∧ ∃ s, Declared p d s ∧ predict s.rule xs = some a := by
-  unfold check
-  rw [decide_eq_true_iff]
-  simp only [expected, Option.bind_eq_bind, Option.bind_eq_some_iff, resolve_iff]
-  constructor
-  · rintro ⟨s, hd, pred⟩
-    split at pred
-    · exact ⟨by assumption, s, hd, pred⟩
-    · contradiction
-  · rintro ⟨rfl, s, hd, pred⟩
-    exact ⟨s, hd, by simp [pred]⟩
+  rw [check, decide_eq_true_iff, expected]
+  simp only [Option.bind_eq_bind, versioned, resolve_iff]
 
 /-- A fixed-width operand is typed by its actual primitive cell domain.
 The signature fixes the ID and its name independently of this proof. -/
@@ -343,13 +328,8 @@ private theorem outcome (op : Op) {T : Int} {rs : List RefExpr} {c : Compiled}
     (run : RunIn mem (InRange s.pc c.size) steps s t) (exit : ¬ InRange s.pc c.size t.pc) :
     c.Outcome ((impl op).sem ⟨mem, limit⟩) mem s t steps (inputs x y)
       (answer op x y).branch (answer op x y).outputs := by
-  obtain ⟨b, ys, result⟩ := Impl.direct_sound (i := impl op) rfl rfl
-    built limit mem s t steps _ setting run exit
-  have rel : ((impl op).sem ⟨mem, limit⟩).rel b (inputs x y) ys := by
-    obtain ⟨_, _, _, _, _, _, _, h⟩ := result
-    exact h
-  obtain ⟨rfl, rfl⟩ := ((exact_result op x y).iff _ _).mp rel
-  exact result
+  exact (exact_result op x y).outcome (Impl.direct_sound (i := impl op) rfl rfl
+    built limit mem s t steps _ setting run exit)
 
 /-- Every exiting run of the selected builder yields the exact answer.
 This includes every legal choice of its dereferenced or immediate RHS. -/
@@ -503,9 +483,6 @@ theorem automatic_complete (ctx : V1.ImplCtx) (hd : Declared p d s) (matched : a
     obtain ⟨u, hu, v, hv, _, _, args, _⟩ := sig
     rw [← args]
     exact .cons (typed_scalar hu inside.1) (.cons (typed_scalar hv inside.2) .nil)
-  obtain ⟨ts, branch, good, valid⟩ := r.valid _ typed
-  let R : RunContext := ⟨fun _ => none, 0⟩
-  obtain ⟨b, ys⟩ := ((exact_result s.rule.op x y).iff _ _).mp (valid R).2.2
-  exact ⟨selected ctx hd, r, hit, typed, Prod.ext b ys, ts, b ▸ branch, ys ▸ good⟩
+  exact ⟨selected ctx hd, r, hit, typed, r.exact typed (exact_result s.rule.op x y).iff⟩
 
 end HairyCairoChecker.Math.BoundedArithmetic

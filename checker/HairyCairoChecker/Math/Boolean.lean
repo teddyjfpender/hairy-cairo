@@ -1,6 +1,6 @@
 import HairyCairoSpec.Refine.MathBoolean
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
-import HairyCairoChecker.SierraCasm.Executable
+import HairyCairoChecker.Math.Selection
 
 /-! # Checked Boolean specializations
 
@@ -114,11 +114,6 @@ def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) : Option (Op × Nat
 
 variable {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {k : Op} {n : Nat}
 
-private theorem guard_ok {q : Prop} [Decidable q] {v : Unit} :
-    (guard q : Option Unit) = some v ↔ q := by
-  cases v
-  by_cases h : q <;> simp [guard, h]
-
 private theorem uniqueMatch {α : Type} {f : α → Bool} {xs : List α} {x : α}
     (h : xs.filter f = [x]) : x ∈ xs ∧ f x = true :=
   List.mem_filter.mp (by rw [h]; exact List.mem_singleton_self _)
@@ -141,18 +136,18 @@ theorem nominal_shape (ok : nominal p k = some n) :
       V1.Automatic.domain p u = some (Ty.mk (some u) []) ∧ V1.Automatic.propertiesMatch p n = true ∧
       V1.Automatic.propertiesMatch p u = true := by
   simp only [nominal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    guard_ok, exists_const] at ok
+    guard_iff, exists_const] at ok
   obtain ⟨names, flags, ok⟩ := ok
   split at ok <;> try contradiction
   rename_i j d found
   split at ok <;> try contradiction
   rename_i tag a b args
-  simp only [Option.bind_eq_some_iff, guard_ok, exists_const, Bool.and_eq_true, beq_iff_eq,
+  simp only [Option.bind_eq_some_iff, guard_iff, exists_const, Bool.and_eq_true, beq_iff_eq,
     decide_eq_true_eq] at ok
   obtain ⟨_, u, ha, hb, unit, hu, ok⟩ := ok
   split at ok <;> try contradiction
   rename_i tag' payload
-  simp only [Option.bind_eq_some_iff, guard_ok, exists_const] at ok
+  simp only [Option.bind_eq_some_iff, guard_iff, exists_const] at ok
   obtain ⟨⟨structName, tuple⟩, ⟨⟨⟨domU, domN⟩, propU⟩, propN⟩, finish⟩ := ok
   have enum := uniqueMatch found
   simp only [Bool.and_eq_true, beq_iff_eq, args, List.head?_cons, Option.any_some] at enum
@@ -164,7 +159,7 @@ theorem nominal_shape (ok : nominal p k = some n) :
   split at finish
   · split at finish <;> try contradiction
     rename_i f g fg
-    simp only [Option.bind_eq_some_iff, guard_ok, exists_const, Option.some.injEq] at finish
+    simp only [Option.bind_eq_some_iff, guard_iff, exists_const, Option.some.injEq] at finish
     have matchField := uniqueMatch fg
     simp only [Bool.and_eq_true, beq_iff_eq, List.isEmpty_iff] at matchField
     exact ⟨finish.2, fun _ => ⟨f, g, matchField.1, matchField.2.1, matchField.2.2,
@@ -174,14 +169,12 @@ theorem nominal_shape (ok : nominal p k = some n) :
 theorem resolve_iff : resolve p d ctx = some (k, n) ↔
     d = decl k ∧ nominal p k = some n ∧ signature p k n = true := by
   simp only [resolve, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    Option.some.injEq, Prod.mk.injEq, lookup_iff]
+    Option.some.injEq, Prod.mk.injEq, lookup_iff, guard_iff, exists_const]
   constructor
-  · rintro ⟨op, hd, id, nom, _, sig, _, _, rfl, rfl⟩
-    by_cases h : signature p op id
-    · exact ⟨hd, nom, h⟩
-    · simp [guard, h] at sig
+  · rintro ⟨_, hd, _, nom, sig, _, rfl, rfl⟩
+    exact ⟨hd, nom, sig⟩
   · rintro ⟨rfl, nom, sig⟩
-    exact ⟨k, rfl, n, nom, (), by simp [guard, sig], (), by simp [guard, selected], rfl, rfl⟩
+    exact ⟨k, rfl, n, nom, sig, selected .., rfl, rfl⟩
 
 variable {xs : List Sierra.Value} {a : Answer} {rules : String}
 
@@ -201,14 +194,8 @@ private theorem sem_eq (k : Op) (R : RunContext) : (impl k).sem R = sem k := by
 
 private theorem checked : check rules p d ctx xs a = true ↔
     rules = version ∧ ∃ k n, resolve p d ctx = some (k, n) ∧ predict k xs = some a := by
-  simp only [check, decide_eq_true_eq, expected, Option.bind_eq_bind, Option.bind_eq_some_iff]
-  constructor
-  · rintro ⟨⟨k,n⟩, resolved, pred⟩
-    split at pred
-    · exact ⟨by assumption, k, n, resolved, pred⟩
-    · contradiction
-  · rintro ⟨rfl, k, n, resolved, pred⟩
-    exact ⟨(k,n), resolved, by simp [pred]⟩
+  rw [check, decide_eq_true_iff, expected]
+  simp only [Option.bind_eq_bind, versioned, Prod.exists]
 
 /-- Both directions of the actual registry relation, including the complete
 typed domain for the otherwise unconstrained passthrough implementation. -/
@@ -243,14 +230,10 @@ theorem typed_execution (sig : signature p k n) (pred : predict k xs = some a) :
   obtain ⟨r, used, shape⟩ := (Option.any_eq_true ..).mp sig
   obtain ⟨args, results⟩ := of_decide_eq_true shape
   obtain ⟨x, y, rfl, rfl⟩ := (predict_iff ..).mp pred
-  obtain ⟨ts, hit, good, valid⟩ := r.valid _ (args.symm ▸ typed k n x y)
-  let R : RunContext := ⟨fun _ => none, 0⟩
-  have rel := (valid R).2.2
-  rw [sem_eq] at rel
-  obtain ⟨b, ys⟩ := ((exact_result k x y).iff _ _).mp rel
-  rw [results, b] at hit
+  obtain ⟨value, ts, hit, good⟩ := r.exact (args.symm ▸ typed k n x y) (evaluator k x y _ 0).1.iff
+  rw [results] at hit
   cases hit
-  exact ⟨r, used, args, results, Prod.ext b ys, ys ▸ good⟩
+  exact ⟨r, used, args, results, value, good⟩
 
 private theorem outcome {T : Int} {rs : List RefExpr} {c : Compiled}
     {limit steps : Nat} {mem : Memory} {s t : Registers}
@@ -259,13 +242,8 @@ private theorem outcome {T : Int} {rs : List RefExpr} {c : Compiled}
     (run : RunIn mem (InRange s.pc c.size) steps s t) (exit : ¬ InRange s.pc c.size t.pc) :
     c.Outcome ((impl k).sem ⟨mem, limit⟩) mem s t steps xs a.branch a.outputs := by
   obtain ⟨x, y, rfl, rfl⟩ := (predict_iff ..).mp pred
-  obtain ⟨b, ys, result⟩ := Impl.direct_sound (i := impl k) (by cases k <;> rfl)
-    (by cases k <;> rfl) built limit mem s t steps _ setting run exit
-  have rel : ((impl k).sem ⟨mem, limit⟩).rel b (inputs k x y) ys := by
-    obtain ⟨_, _, _, _, _, _, _, h⟩ := result
-    exact h
-  obtain ⟨rfl, rfl⟩ := ((evaluator k x y ⟨mem, limit⟩ 0).1.iff _ _).mp rel
-  exact result
+  exact (evaluator k x y ⟨mem, limit⟩ 0).1.outcome (Impl.direct_sound (i := impl k)
+    (by cases k <;> rfl) (by cases k <;> rfl) built limit mem s t steps _ setting run exit)
 
 /-- Any exiting execution of the selected lowering agrees on the exact
 branch and output references, for arbitrary admitted memory. -/

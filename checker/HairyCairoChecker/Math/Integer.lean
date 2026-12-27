@@ -1,7 +1,7 @@
 import HairyCairoSpec.Refine.MathField
 import HairyCairoSpec.Refine.MathSigned
 import HairyCairoChecker.SierraCasm.Sierra
-import HairyCairoChecker.SierraCasm.Executable
+import HairyCairoChecker.Math.Selection
 
 /-! # Exact, executable integer and field operation checks
 
@@ -363,14 +363,9 @@ theorem casm {high T : Int} {ins : List RefExpr} {c : Compiled}
     c.Outcome ((k.implAt high).sem ⟨mem, limit⟩) mem s t steps xs a.branch a.outputs := by
   obtain ⟨e, _, rfl⟩ := Option.map_eq_some_iff.mp prediction
   obtain ⟨helper, account, same⟩ := k.direct high
-  obtain ⟨b, ys, result⟩ :=
-    Impl.direct_sound helper account build limit mem s t steps xs setting run outside
-  have rel : ((k.implAt high).sem ⟨mem, limit⟩).rel b xs ys := by
-    obtain ⟨_, _, _, _, _, _, _, h⟩ := result
-    exact h
-  rw [same] at rel
-  obtain ⟨rfl, rfl⟩ := ((e.correct ⟨mem, limit⟩).iff _ _).mp rel
-  exact result
+  have exact := e.correct ⟨mem, limit⟩
+  rw [← same] at exact
+  exact exact.outcome (Impl.direct_sound helper account build limit mem s t steps xs setting run outside)
 
 /-- Operations admitting exactly one signed integer argument. -/
 def immediateOps : List CellOp := [.add, .sub, .mul, .div]

@@ -179,15 +179,8 @@ private theorem found (hd : Declared p d ctx s) : findSpec p d = some s := by
   | inspect q => cases q <;> simp [inventory,guard,name,index,deps,dom]
   | second => simp [inventory,guard,name,index,deps,dom]
 
-theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d ctx s := by
-  constructor
-  · intro h
-    obtain ⟨x,_,hx⟩ := Option.bind_eq_some_iff.mp h
-    split at hx <;> try contradiction
-    cases hx
-    assumption
-  · intro hd
-    simp [resolve,found hd,hd]
+theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d ctx s :=
+  resolved id fun hd => ⟨found hd,hd⟩
 
 theorem selected (hd : Declared p d ctx s) : p.implFor d ctx = some (impl ctx s) := by
   obtain ⟨_,_,_,_,_,_,_,sel,_⟩ := hd
@@ -211,11 +204,7 @@ theorem declaration (hd : Declared p d ctx s) :
     simp only [Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq,
       Prod.mk.injEq] at args
     obtain ⟨_,ok,n,hn,i,hi,rfl,idx⟩ := args
-    have field : (V1.certFields b "variant" ["Value"]).isOk := by
-      by_cases h : (V1.certFields b "variant" ["Value"]).isOk
-      · exact h
-      · simp [guard,h] at ok
-    refine ⟨hn,field,?_⟩
+    refine ⟨hn,guard_iff.mp ok,?_⟩
     rw [hi]
     cases op : s.op <;> simp [op,index] at idx
     case first special => cases special <;> simp [idx]
@@ -428,11 +417,7 @@ theorem typed_execution (hd : Declared p d ctx s) (ready : Ready s tag v) :
   obtain ⟨r,used,shape⟩ := (Option.any_eq_true ..).mp sig
   obtain ⟨args,outs⟩ := of_decide_eq_true shape
   have legal : Typed [s.argument] [(input s.op s.layout tag v).2] := .cons ready.2 .nil
-  obtain ⟨ts,hit,good,valid⟩ := r.valid _ (args.symm ▸ legal)
-  let R : RunContext := ⟨fun _ => none,0⟩
-  obtain ⟨b,ys⟩ := ((evaluator ctx ready R 0).1.iff _ _).mp (valid R).2.2
-  rw [outs,b] at hit
-  exact ⟨r,used,args,outs,Prod.ext b ys,ts,hit,ys ▸ good⟩
+  exact ⟨r,used,args,outs,outs ▸ r.exact (args.symm ▸ legal) (evaluator ctx ready _ 0).1.iff⟩
 
 
 /-- Conditional agreement of all exiting executions. These are the actual

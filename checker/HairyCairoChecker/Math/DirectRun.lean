@@ -34,10 +34,7 @@ theorem realized (legal : D.Legal l) {T : Int} {rs : List RefExpr} {c : Compiled
     Realized D l xs := by
   have run' := run.toRunIn (P := InRange s.pc c.size) fun _ h => h
   obtain ⟨b, ys, out⟩ := refines built mem s t n xs setting run' exit
-  have rel : (D.sem l).rel b xs ys := by
-    obtain ⟨_, _, _, _, _, _, _, r⟩ := out
-    exact r
   exact ⟨T, rs, c, mem, s, t, n, built, setting, run', exit, b, ys, out,
-    D.law l legal xs b ys (D.dom l legal xs b ys setting.typed rel) rel⟩
+    D.law l legal xs b ys (D.dom l legal xs b ys setting.typed out.rel) out.rel⟩
 
 end HairyCairoChecker.Math.Direct

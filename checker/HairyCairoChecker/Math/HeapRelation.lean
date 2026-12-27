@@ -104,11 +104,8 @@ variable {D} {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {l : D.L}
 
 /-- The builder's refinement at the heap relation. -/
 theorem refines {T : Int} {ins : List RefExpr} {c : Compiled}
-    (built : (D.impl l).build T ins = some c) : c.ImplementsH (D.sem l) ins := by
-  have proof := Impl.direct_sound (D.helper l) (D.account l) built 0
-  have same : (fun H => (D.impl l).sem ⟨H, 0⟩) = D.sem l := funext fun H => D.sem_eq l ⟨H, 0⟩
-  rw [same] at proof
-  exact proof
+    (built : (D.impl l).build T ins = some c) : c.ImplementsH (D.sem l) ins :=
+  Impl.refines (D.helper l) (D.account l) (D.sem_eq l) built
 
 /-- One proof for every relation and every layout. -/
 theorem agree (h : Declared D p d ctx l) : Meaning D p d ctx l := by
@@ -161,10 +158,7 @@ theorem frame {T : Int} {rs : List RefExpr} {c : Compiled} {cells : List (Nat ×
       Direct.checkedCells_sound rc, fun _ => rfl⟩
   have run' := run.toRunIn (P := InRange 1 c.size) fun _ h => h
   obtain ⟨b, ys, out⟩ := refines built _ _ t n xs setting run' exit
-  have rel : (D.sem l (Direct.image c.code cells)).rel b xs ys := by
-    obtain ⟨_, _, _, _, _, _, _, r⟩ := out
-    exact r
-  exact ⟨T, rs, c, _, _, t, n, built, setting, run', exit, b, ys, out, D.law l _ xs b ys typed rel⟩
+  exact ⟨T, rs, c, _, _, t, n, built, setting, run', exit, b, ys, out, D.law l _ xs b ys typed out.rel⟩
 
 /-- The heap version of `derive_frame`. -/
 macro "derive_heap_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max

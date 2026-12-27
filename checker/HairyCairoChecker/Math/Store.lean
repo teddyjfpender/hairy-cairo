@@ -1,6 +1,6 @@
 import HairyCairoSpec.Refine.MathStore
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
-import HairyCairoChecker.SierraCasm.Executable
+import HairyCairoChecker.Math.Selection
 
 /-! # Declaration-bound mathematical checks for store_temp
 
@@ -108,17 +108,9 @@ def resolve (p : V1.Sierra) (d : V1.Decl) : Option Signature := do
   if Declared p d k then return k else none
 
 theorem resolve_iff : resolve p d = some k ↔ Declared p d k := by
-  constructor
-  · intro h
-    obtain ⟨a, _, ha⟩ := Option.bind_eq_some_iff.mp h
-    split at ha <;> try contradiction
-    cases ha
-    assumption
-  · intro hd
-    have found : candidate p d = some k := by
-      obtain ⟨name, id, _, _, _, _, dom, _⟩ := hd
-      simp [candidate, guard, name, id, dom]
-    simp [resolve, found, hd]
+  refine resolved id fun hd => ⟨?_, hd⟩
+  obtain ⟨name, id, _, _, _, _, dom, _⟩ := hd
+  simp [candidate, guard, name, id, dom]
 
 theorem sized (hd : Declared p d k) :
     p.typeSize k.id = some k.ty.cells.length ∧
@@ -216,9 +208,7 @@ theorem typed_execution (hd : Declared p d k) (hx : k.ty.Valid x) :
   obtain ⟨r, found, shapes⟩ := sig
   obtain ⟨args, outs⟩ := of_decide_eq_true shapes
   have valid : Typed [k.ty] [x] := .cons hx .nil
-  obtain ⟨_, _, _, exactStep⟩ := r.valid [x] (args.symm ▸ valid)
-  obtain ⟨b, ys⟩ := (MathStore.relation_iff k.id ..).mp (exactStep ⟨fun _ => none, 0⟩).2.2
-  exact ⟨r, found, args, outs, Prod.ext b ys, valid⟩
+  exact ⟨r, found, args, outs, (r.exact (args.symm ▸ valid) (MathStore.relation_iff k.id)).1, valid⟩
 
 /-- All exiting runs of the chosen builder agree on the complete frame
 effect. The input reference need not already point into the stack. -/
