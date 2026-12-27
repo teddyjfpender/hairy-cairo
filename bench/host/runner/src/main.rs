@@ -9,7 +9,7 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use cairo_lang_runner::{Arg, SierraCasmRunner, StarknetState};
 use cairo_lang_sierra::extensions::gas::CostTokenType;
-use cairo_lang_sierra::ids::FunctionId;
+use cairo_lang_sierra::ids::{FunctionId, UserTypeId};
 use cairo_lang_sierra::program::{Function, GenericArg, Program, VersionedProgram};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_starknet::contract::ContractInfo;
@@ -27,6 +27,8 @@ mod observe;
 
 /// The charge that Starknet adds to every entry point.
 const ENTRY_COST: i32 = 10_000;
+/// The result type of every entry point.
+const RESULT: &str = "core::panics::PanicResult::<(core::array::Span::<core::felt252>,)>";
 
 fn felt(v: &Value) -> Result<Felt> {
     let s = v.as_str().context("expected a decimal string")?;
@@ -85,10 +87,16 @@ impl Class {
         };
         let mut program = class.extract_sierra_program(true)?.program;
         // The runner recognises the panic wrapper by the name of its user type. An artifact keeps
-        // that name on the declared type only.
+        // that name on the declared type only, and one of Scarb has no names. There the id says
+        // which type is the result of an entry point, because it is the hash of the name.
+        let result = UserTypeId::from_string(RESULT);
         for t in &mut program.type_declarations {
             if let Some(GenericArg::UserType(u)) = t.long_id.generic_args.first_mut() {
-                u.debug_name = Some(t.id.debug_name.clone().context("unnamed type")?);
+                u.debug_name = Some(match &t.id.debug_name {
+                    Some(name) => name.clone(),
+                    None if u.id == result.id => RESULT.into(),
+                    None => "unnamed".into(),
+                });
             }
         }
         let id = |index: usize| -> Result<FunctionId> {
