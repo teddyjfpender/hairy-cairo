@@ -99,8 +99,7 @@ part of this theorem; `Gas.Tariff` decides it separately, and a receipt needs bo
 namespace HairyCairoChecker.Gas.Compose
 
 open HairyCairoSpec HairyCairoSpec.Refine
-open HairyCairoSpec.Gas (Arena BCost GStmt Layout Delta level outLevel Costed Edges Sound tokenSum
-  tokenCount PinsHold WidthsHold)
+open HairyCairoSpec.Gas
 open HairyCairoChecker.V1
 open HairyCairoChecker.Gas.Credits
 
@@ -187,9 +186,9 @@ def redepositFits (n : Nat) (amount : Int) : BCost → Bool
 /-- A token count vector is empty or has one count per builtin token. -/
 def shaped (cs : List Nat) : Bool := cs.isEmpty || cs.length == tokenCount
 
-theorem shaped_sound {cs : List Nat} (h : shaped cs = true) : HairyCairoSpec.Gas.Shaped cs := by
+theorem shaped_sound {cs : List Nat} (h : shaped cs = true) : Shaped cs := by
   unfold shaped at h
-  unfold HairyCairoSpec.Gas.Shaped
+  unfold Shaped
   simp only [Bool.or_eq_true, List.isEmpty_iff, beq_iff_eq] at h
   exact h
 
@@ -824,6 +823,13 @@ theorem deposit_of_move {i a o : Nat} {impl : Impl} {args : List Nat} {brs : Lis
   · rename_i e; cases e; cases mv
   · rfl
 
+theorem squash_source {i : Nat} (sq : squashAt p md i = true) :
+    ∃ args brs, sourceAt p md i = some (.dictSquash, args, brs) := by
+  unfold squashAt at sq
+  split at sq
+  · exact ⟨_, _, by assumption⟩
+  · cases sq
+
 theorem squashAt_iff {i : Nat} {impl : Impl} {args : List Nat} {brs : List SBranch}
     (src : sourceAt p md i = some (impl, args, brs)) :
     squashAt p md i = true ↔ impl = .dictSquash := by
@@ -859,11 +865,11 @@ theorem tokFeeAt_nonneg (i b j : Nat) : 0 ≤ tokFeeAt p md i b j := by
   · decide
 
 private theorem prices_nonneg (H : Sierra.RunContext) : ∀ j, 0 ≤ H.prices j :=
-  HairyCairoSpec.Gas.price_nonneg _ _
+  price_nonneg _ _
 
 private theorem tokMove_sum_zero {ps : Nat → Int} {impl : Impl} {b : Nat}
     (h : ∀ j, tokMove impl b j = 0) : tokenSum ps (tokMove impl b) = 0 := by
-  rw [HairyCairoSpec.Gas.tokenSum_congr h, HairyCairoSpec.Gas.tokenSum_zero]
+  rw [tokenSum_congr h, tokenSum_zero]
 
 /-- A constant withdrawal pays its amount on success, and its failure is a plain move. -/
 private theorem withdrawFits_sound {n b i t : Nat} {k : BCost} {w amt : Nat → Int}
@@ -898,8 +904,8 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
     (priced : HairyCairoSpec.Gas.priced w amt i (t, k) = true)
     (edge : HairyCairoSpec.Gas.net w amt (i, t, k) + w t ≤ w i) (pos : 0 ≤ base k) (wt : 0 ≤ w t)
     (tok : Tf + tokenSum H.prices (tokMove impl b) + Tt ≤ Ti) (tf : 0 ≤ Tf) (tt : 0 ≤ Tt)
-    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → HairyCairoSpec.Gas.TableArg H vals)
-    (host : ∀ op, impl = .syscallFrame op → ∀ vals, ok vals → HairyCairoSpec.Gas.HostBound op H vals) :
+    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → TableArg H vals)
+    (host : ∀ op, impl = .syscallFrame op → ∀ vals, ok vals → HostBound op H vals) :
     Delta impl.sem H ok b a o (w i + Ti) (w t + Tt) (base k + Tf) := by
   have copy : zeroTransfer k = true → (∀ j, tokMove impl b j = 0) →
       base k + Tf + (w t + Tt) ≤ w i + Ti := fun z m => by
@@ -909,66 +915,66 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
   unfold moveOf at mv
   split at mv
   · cases mv
-    exact HairyCairoSpec.Gas.copies_identity.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
+    exact copies_identity.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
   · cases mv
-    exact HairyCairoSpec.Gas.copies_identity.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
+    exact copies_identity.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
   · cases mv
-    exact HairyCairoSpec.Gas.copies_duplicate.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
+    exact copies_duplicate.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
   · rename_i n
     cases mv
     rw [tokMove_sum_zero (fun _ => rfl)] at tok
     have le := redepositFits_sound fits priced
-    exact HairyCairoSpec.Gas.delta_redeposit (k := n) (by omega) (by omega)
+    exact delta_redeposit (k := n) (by omega) (by omega)
   · rename_i n
     cases mv
-    exact (HairyCairoSpec.Gas.copies_unspent n).delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
+    exact (copies_unspent n).delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
   · rename_i q d n cs
     cases mv
     cases q with
     | true =>
       simp only [kindFits, Bool.and_eq_true] at fits
-      exact (HairyCairoSpec.Gas.copies_query n cs).delta (copy fits.2 (fun _ => rfl))
+      exact (copies_query n cs).delta (copy fits.2 (fun _ => rfl))
     | false =>
       simp only [kindFits, Bool.and_eq_true] at fits
       have le := redepositFits_sound fits.2 priced
-      have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound fits.1)
+      have ch := charge_eq H n (shaped_sound fits.1)
       have hm : tokMove (.pricedRefund false d n cs) b = fun j => (cs.getD j 0 : Int) := rfl
       rw [hm] at tok
-      exact HairyCairoSpec.Gas.delta_refund (by omega) (by omega)
+      exact delta_refund (by omega) (by omega)
   · cases mv
-    exact HairyCairoSpec.Gas.copies_storeLocal.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
+    exact copies_storeLocal.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
   · rename_i n
     cases mv
     rw [tokMove_sum_zero (fun _ => rfl)] at tok
     rcases withdrawFits_sound fits priced edge with ⟨rfl, le⟩ | ⟨rfl, le⟩
-    · exact HairyCairoSpec.Gas.delta_withdraw_ok (k := n) (by omega)
-    · exact HairyCairoSpec.Gas.delta_withdraw_fail (k := n) (by omega)
+    · exact delta_withdraw_ok (k := n) (by omega)
+    · exact delta_withdraw_fail (k := n) (by omega)
   · rename_i d n cs
     cases mv
     simp only [kindFits, Bool.and_eq_true] at fits
     rcases withdrawFits_sound fits.2 priced edge with ⟨rfl, le⟩ | ⟨rfl, le⟩
-    · have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound fits.1)
+    · have ch := charge_eq H n (shaped_sound fits.1)
       have hm : tokMove (.pricedWithdrawal d n cs) 0 = fun j => -(cs.getD j 0 : Int) := rfl
-      rw [hm, HairyCairoSpec.Gas.tokenSum_neg] at tok
-      exact HairyCairoSpec.Gas.delta_priced_ok (by omega)
+      rw [hm, tokenSum_neg] at tok
+      exact delta_priced_ok (by omega)
     · rw [tokMove_sum_zero (fun _ => rfl)] at tok
-      exact HairyCairoSpec.Gas.delta_priced_fail (by omega)
+      exact delta_priced_fail (by omega)
   · rename_i n cs
     cases mv
     simp only [kindFits, Bool.and_eq_true] at fits
     rcases withdrawFits_sound fits.2 priced edge with ⟨rfl, le⟩ | ⟨rfl, le⟩
-    · have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound fits.1)
+    · have ch := charge_eq H n (shaped_sound fits.1)
       have hm : tokMove (.withdrawGasAll n cs) 0 = fun j => -(cs.getD j 0 : Int) := rfl
-      rw [hm, HairyCairoSpec.Gas.tokenSum_neg] at tok
-      exact (HairyCairoSpec.Gas.delta_all_ok (by omega)).mono (tbl n cs rfl)
+      rw [hm, tokenSum_neg] at tok
+      exact (delta_all_ok (by omega)).mono (tbl n cs rfl)
     · rw [tokMove_sum_zero (fun _ => rfl)] at tok
-      exact HairyCairoSpec.Gas.delta_all_fail (by omega)
+      exact delta_all_fail (by omega)
   · rename_i op
     cases mv
     rw [tokMove_sum_zero (fun _ => rfl)] at tok
     have z : zeroTransfer k = true := by simpa [kindFits] using fits
     rw [net_zero z] at edge
-    exact HairyCairoSpec.Gas.delta_syscall (host op rfl) (by omega)
+    exact delta_syscall (host op rfl) (by omega)
   · cases mv
 
 theorem plain_of_gasMove {impl : Impl} {a o : Nat} (h : gasMove impl = some (a, o)) :
@@ -994,13 +1000,13 @@ theorem deltaC_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat �
     (priced : HairyCairoSpec.Gas.priced w amt i (t, k) = true)
     (edge : HairyCairoSpec.Gas.net w amt (i, t, k) + w t ≤ w i) (pos : 0 ≤ base k) (wt : 0 ≤ w t)
     (tok : Tf + tokenSum H.prices (tokMove impl b) + Tt ≤ Ti) (tf : 0 ≤ Tf) (tt : 0 ≤ Tt)
-    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → HairyCairoSpec.Gas.TableArg H vals)
-    (host : ∀ op, impl = .syscallFrame op → ∀ vals, ok vals → HairyCairoSpec.Gas.HostBound op H vals)
+    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → TableArg H vals)
+    (host : ∀ op, impl = .syscallFrame op → ∀ vals, ok vals → HostBound op H vals)
     (still : impl ≠ .dictSquash → ∀ vals outs, x vals outs = 0)
     (squash : impl = .dictSquash → x = fun vals outs =>
-      HairyCairoSpec.Gas.squashDyn A H.heap vals outs -
-        HairyCairoSpec.Gas.squashDraw (A.credit H.heap) vals) :
-    HairyCairoSpec.Gas.DeltaC impl.sem H ok b a o (resSlots impl b).1 (resSlots impl b).2
+      squashDyn A H.heap vals outs -
+        squashDraw (A.credit H.heap) vals) :
+    DeltaC impl.sem H ok b a o (resSlots impl b).1 (resSlots impl b).2
       (w i + Ti) (w t + Tt) (base k + Tf) x := by
   unfold gasMove at mv
   split at mv
@@ -1016,7 +1022,7 @@ theorem deltaC_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat �
     rw [net_zero z] at edge
     have tm : tokMove impl b = fun _ => 0 := by
       funext j; cases impl <;> simp_all [resMove, squashMove, tokMove]
-    rw [tm, HairyCairoSpec.Gas.tokenSum_zero] at tok
+    rw [tm, tokenSum_zero] at tok
     have fit : (w t + Tt) + (base k + Tf) ≤ w i + Ti := by omega
     split at mv
     · rename_i m hr
@@ -1024,24 +1030,24 @@ theorem deltaC_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat �
       unfold resMove at hr
       split at hr
       · cases hr
-        refine HairyCairoSpec.Gas.DeltaR.toC ?_ fun vals outs _ _ =>
+        refine DeltaR.toC ?_ fun vals outs _ _ =>
           Int.le_of_eq (still (by rintro ⟨⟩) vals outs)
         match b with
-        | 0 => exact HairyCairoSpec.Gas.delta_reserve_ok fit
-        | 1 => exact HairyCairoSpec.Gas.delta_reserve_fail fit
+        | 0 => exact delta_reserve_ok fit
+        | 1 => exact delta_reserve_fail fit
         | b + 2 =>
-          apply HairyCairoSpec.Gas.Delta.toR
+          apply Delta.toR
           rintro vals outs g ⟨rc, x, y, -, h⟩
           rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;> cases h
       · cases hr
-        exact (HairyCairoSpec.Gas.delta_reserve_utilize fit).toC fun vals outs _ _ =>
+        exact (delta_reserve_utilize fit).toC fun vals outs _ _ =>
           Int.le_of_eq (still (by rintro ⟨⟩) vals outs)
       · cases hr
     · unfold squashMove at mv
       split at mv
       · cases mv
         rw [squash rfl]
-        exact HairyCairoSpec.Gas.delta_squash fit
+        exact delta_squash fit
       · cases mv
 
 section Reserve
@@ -1049,37 +1055,37 @@ section Reserve
 variable {res : Array (Option Nat)} {L : Layout}
 
 theorem resKeep_of (hr : L.res = resOf res) {i t : Nat} {args xs : List Nat}
-    (h : ResKeepOk res i t args xs) : HairyCairoSpec.Gas.ResKeep L i t args xs := by
+    (h : ResKeepOk res i t args xs) : ResKeep L i t args xs := by
   unfold ResKeepOk at h
-  unfold HairyCairoSpec.Gas.ResKeep
+  unfold ResKeep
   rw [hr]
   split at h
   · rename_i ht; exact Or.inl ht
   · rename_i r ht; exact Or.inr ⟨r, ht, h⟩
 
 theorem resIn_of (hr : L.res = resOf res) {i : Nat} {args : List Nat} {q : Option Nat}
-    (h : ResInOk res i args q) : HairyCairoSpec.Gas.ResIn L i args q := by
+    (h : ResInOk res i args q) : ResIn L i args q := by
   cases q with
   | none => trivial
   | some q =>
     simp only [ResInOk] at h
-    simp only [HairyCairoSpec.Gas.ResIn, hr]
+    simp only [ResIn, hr]
     cases hq : args[q]? with
     | none => rw [hq] at h; exact h.elim
     | some r => rw [hq] at h; exact ⟨r, rfl, h⟩
 
 theorem resOut_of (hr : L.res = resOf res) {i t : Nat} {args xs : List Nat} {rin q : Option Nat}
-    (h : ResOutOk res i t args xs rin q) : HairyCairoSpec.Gas.ResOut L i t args xs rin q := by
+    (h : ResOutOk res i t args xs rin q) : ResOut L i t args xs rin q := by
   cases q with
   | none =>
     simp only [ResOutOk] at h
-    simp only [HairyCairoSpec.Gas.ResOut, hr]
+    simp only [ResOut, hr]
     cases ht : resOf res t with
     | none => exact Or.inl rfl
     | some r => rw [ht] at h; exact Or.inr ⟨h.1, r, rfl, h.2⟩
   | some q =>
     simp only [ResOutOk] at h
-    simp only [HairyCairoSpec.Gas.ResOut, hr]
+    simp only [ResOut, hr]
     cases hq : xs[q]? with
     | none => rw [hq] at h; exact h.elim
     | some y =>
@@ -1093,27 +1099,27 @@ theorem pinOut_of_src {impl : Impl} {args : List Nat} {pin : Array (List Nat)} {
     {H : Sierra.RunContext} {ok : List Value → Prop} (src : PinSrc pin impl args i o)
     (hok : ∀ vals, ok vals → ∀ x, args[0]? = some x → x ∈ pinOf pin i →
       vals[0]? = some [H.priceTable]) :
-    HairyCairoSpec.Gas.PinOut impl.sem H ok b o H.priceTable := by
+    PinOut impl.sem H ok b o H.priceTable := by
   unfold PinSrc at src
   split at src
-  · subst src; exact (HairyCairoSpec.Gas.pin_getBuiltinCosts : HairyCairoSpec.Gas.PinOut
+  · subst src; exact (pin_getBuiltinCosts : PinOut
       Sierra.getBuiltinCosts H ok b 0 H.priceTable)
   · obtain ⟨rfl, src⟩ := src
     split at src
     · rename_i x hx
-      exact HairyCairoSpec.Gas.copies_identity.pin.mono fun vals h => hok vals h x hx src
+      exact copies_identity.pin.mono fun vals h => hok vals h x hx src
     · exact src.elim
   · obtain ⟨rfl, src⟩ := src
     split at src
     · rename_i x hx
-      exact HairyCairoSpec.Gas.copies_identity.pin.mono fun vals h => hok vals h x hx src
+      exact copies_identity.pin.mono fun vals h => hok vals h x hx src
     · exact src.elim
   · obtain ⟨ho, src⟩ := src
     split at src
     · rename_i x hx
       rcases ho with rfl | rfl
-      · exact HairyCairoSpec.Gas.copies_duplicate.pin.mono fun vals h => hok vals h x hx src
-      · exact HairyCairoSpec.Gas.copies_duplicate_second.pin.mono fun vals h => hok vals h x hx src
+      · exact copies_duplicate.pin.mono fun vals h => hok vals h x hx src
+      · exact copies_duplicate_second.pin.mono fun vals h => hok vals h x hx src
     · exact src.elim
   · exact src.elim
 
@@ -1124,8 +1130,8 @@ theorem plain_of_src {impl : Impl} {args : List Nat} {pin : Array (List Nat)} {i
 /-- The decided owner across a call is the ledger's. -/
 theorem passes_of {L : Layout} {own : Array Slot} {rp : Array (Option Nat)} {i e : Nat}
     {ps args xs : List Nat} (ho : L.owner = ownerOf own) (hr : L.retPos = fun j => (rp[j]?).join)
-    (pass : PassOk own rp i e ps args xs) : HairyCairoSpec.Gas.Passes L i e ps args xs := by
-  unfold HairyCairoSpec.Gas.Passes
+    (pass : PassOk own rp i e ps args xs) : Passes L i e ps args xs := by
+  unfold Passes
   unfold PassOk at pass
   rw [ho, hr]
   split
@@ -1149,8 +1155,8 @@ theorem passes_of {L : Layout} {own : Array Slot} {rp : Array (Option Nat)} {i e
 /-- The decided return slot is the ledger's. -/
 theorem retOk_of {L : Layout} {own : Array Slot} {rp : Array (Option Nat)} {i : Nat}
     {args : List Nat} (ho : L.owner = ownerOf own) (hr : L.retPos = fun j => (rp[j]?).join)
-    (ret : RetCheck own rp i args) : HairyCairoSpec.Gas.RetOk L i args := by
-  unfold HairyCairoSpec.Gas.RetOk
+    (ret : RetCheck own rp i args) : RetOk L i args := by
+  unfold RetOk
   unfold RetCheck at ret
   rw [ho, hr]
   split
@@ -1174,11 +1180,20 @@ theorem stmtAt (c : Composed p md r) {i : Nat} (d : inDom c.own i = true) :
 
 theorem tokenWallet_nonneg (c : Composed p md r) (H : Sierra.RunContext) {i : Nat}
     (d : inDom c.own i = true) : 0 ≤ tokenSum H.prices (twOf c.tw i) :=
-  HairyCairoSpec.Gas.tokenSum_nonneg (prices_nonneg H) (c.stmtAt d).1
+  tokenSum_nonneg (prices_nonneg H) (c.stmtAt d).1
 
 theorem tokenFee_nonneg (H : Sierra.RunContext) (i b : Nat) :
     0 ≤ tokenSum H.prices (tokFeeAt p md i b) :=
-  HairyCairoSpec.Gas.tokenSum_nonneg (prices_nonneg H) fun j _ => tokFeeAt_nonneg i b j
+  tokenSum_nonneg (prices_nonneg H) fun j _ => tokFeeAt_nonneg i b j
+
+theorem L_w (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) (j : Nat) :
+    (c.L H A).w j = c.w j + tokenSum H.prices (twOf c.tw j) := rfl
+
+theorem L_owner (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) (j : Nat) :
+    (c.L H A).owner j = ownerOf c.own j := rfl
+
+theorem L_pin (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) (j : Nat) :
+    (c.L H A).pin j = pinOf c.pin j := rfl
 
 /-- The composition domain is closed under the program's edges. -/
 theorem edges (C : Composed p md r) : Edges (strictMeaning p md) (fun i => inDom C.own i = true) where
@@ -1226,10 +1241,26 @@ theorem wallet_nonneg (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) 
     (d : inDom c.own i = true) : 0 ≤ (c.L H A).w i :=
   Int.add_nonneg (c.solved_nonneg d) (c.tokenWallet_nonneg H d)
 
+/-- What a squash of the domain costs, by the arena contract. -/
+theorem squash_spends (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
+    {R : Nat → Env Value → Prop}
+    (arena : c.arena = true → ArenaBound (strictMeaning p md) H R A)
+    {i b : Nat} {args : List Nat} {brs : List (Nat × List Nat)} {V : Env Value}
+    {vals outs : List Value} {sem : Sierra.ExecSem} (d : inDom c.own i = true)
+    (sq : squashAt p md i = true) (hp : strictMeaning p md i = some (.invoke sem args brs))
+    (rv : R i V) (hv : V.get args = some vals) (rel : (sem H).rel b vals outs) :
+    0 ≤ squashDyn A H.heap vals outs ∧
+      100 * (squashStepsAt A H.heap vals outs : Int) + 70 * (squashChecks vals outs : Int) ≤
+        squashFixed + squashDyn A H.heap vals outs := by
+  have bound := arena (by simp [Composed.arena, arena_of_dict (p := p) (md := md) d (.inl (.inr sq))])
+  obtain ⟨as, bs, src⟩ := squash_source sq
+  obtain rfl := strict_of_tracked hp _ _ _ src rfl
+  exact HairyCairoSpec.Gas.squash_spends bound.valid (bound.squash i V args brs vals rv hp hv) rel
+
 /-- A statement's value-dependent cost is not negative: a squash's by the arena contract. -/
 theorem dyn_nonneg (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     {R : Nat → Env Value → Prop}
-    (arena : c.arena = true → HairyCairoSpec.Gas.ArenaBound (strictMeaning p md) H R A)
+    (arena : c.arena = true → ArenaBound (strictMeaning p md) H R A)
     {i b : Nat} {args : List Nat} {brs : List (Nat × List Nat)} {V : Env Value}
     {vals outs : List Value} {sem : Sierra.ExecSem} (d : inDom c.own i = true)
     (hp : strictMeaning p md i = some (.invoke sem args brs)) (rv : R i V)
@@ -1239,21 +1270,13 @@ theorem dyn_nonneg (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
   split
   case isFalse => exact Int.le_refl _
   rename_i sq
-  have site := arena_of_dict (p := p) (md := md) d (.inl (.inr sq))
-  have bound := arena (by simp [Composed.arena, site])
-  unfold squashAt at sq
-  split at sq
-  case h_2 => cases sq
-  rename_i as bs src
-  obtain rfl := strict_of_tracked hp _ _ _ src rfl
-  exact (HairyCairoSpec.Gas.squash_spends bound.valid
-    (bound.squash i V args brs vals rv hp hv) rel).1
+  exact (c.squash_spends H A arena d sq hp rv hv rel).1
 
 /-- The credit across a branch of an invocation. -/
 theorem invoke_credit (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     {R : Nat → Env Value → Prop}
     (widths : ∀ i V, R i V → WidthsHold (c.credits.widAt i) V)
-    (arena : c.arena = true → HairyCairoSpec.Gas.ArenaBound (strictMeaning p md) H R A)
+    (arena : c.arena = true → ArenaBound (strictMeaning p md) H R A)
     {i b t : Nat} {sem : Sierra.ExecSem} {args xs : List Nat} {brs : List (Nat × List Nat)}
     (dom : inDom c.own i = true) (hp : strictMeaning p md i = some (.invoke sem args brs))
     (br : brs[b]? = some (t, xs)) : HairyCairoSpec.Gas.Credits (c.L H A) H R i sem args b t xs := by
@@ -1278,13 +1301,11 @@ theorem invoke_pins (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     {i b t : Nat} {sem : Sierra.ExecSem} {args xs : List Nat} {brs : List (Nat × List Nat)}
     (hp : strictMeaning p md i = some (.invoke sem args brs))
     (pinc : PinsCheck p md c.pin i args t xs) :
-    HairyCairoSpec.Gas.PinsOk (c.L H A) H i sem args b t xs := by
-  have hpin : ∀ j, (c.L H A).pin j = pinOf c.pin j := fun _ => rfl
-  have htab : (c.L H A).table = H.priceTable := rfl
+    PinsOk (c.L H A) H i sem args b t xs := by
   intro y hy
-  rw [hpin] at hy
+  rw [c.L_pin] at hy
   rcases pinc y hy with ⟨mi, na, nx⟩ | ⟨at_o, only, from_⟩
-  · exact Or.inl ⟨by rw [hpin]; exact mi, na, nx⟩
+  · exact Or.inl ⟨by rw [c.L_pin]; exact mi, na, nx⟩
   · right
     refine ⟨xs.idxOf y, at_o, fun j hj => only j (List.getElem?_eq_some_iff.mp hj).choose hj, ?_⟩
     unfold PinFrom at from_
@@ -1292,14 +1313,8 @@ theorem invoke_pins (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     case h_2 => exact from_.elim
     rename_i impl args' sbrs src
     have strict := strict_of_plain src (plain_of_src from_)
-    rw [hp] at strict
-    simp only [Option.some.injEq, PStmt.invoke.injEq] at strict
-    obtain ⟨rfl, rfl, -⟩ := strict
-    rw [htab]
-    exact pinOut_of_src from_ fun vals h x hx mem => by
-      have := h 0 x hx (by rw [hpin]; exact mem)
-      rw [htab] at this
-      exact this
+    cases hp.symm.trans strict
+    exact pinOut_of_src from_ fun vals h x hx mem => h 0 x hx (by rw [c.L_pin]; exact mem)
 
 /-- Every branch of an invocation of the domain meets the ledger's condition. -/
 theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
@@ -1308,18 +1323,13 @@ theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     (host : c.host = true → ∀ (i : Nat) (V : Env Value) (op : Sierra.SystemCall) (args : List Nat)
       (brs : List (Nat × List Nat)) (vals : List Value), R i V →
       strictMeaning p md i = some (.invoke (Sierra.syscallFrame op).atRun args brs) →
-      V.get args = some vals → HairyCairoSpec.Gas.HostBound op H vals)
-    (arena : c.arena = true → HairyCairoSpec.Gas.ArenaBound (strictMeaning p md) H R A)
+      V.get args = some vals → HostBound op H vals)
+    (arena : c.arena = true → ArenaBound (strictMeaning p md) H R A)
     {i : Nat} {sem : Sierra.ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
     (dom : inDom c.own i = true) (hp : strictMeaning p md i = some (.invoke sem args brs))
     {b t : Nat} {xs : List Nat} (br : brs[b]? = some (t, xs)) :
-    HairyCairoSpec.Gas.InvokeOk (c.L H A) H R i sem args b t xs := by
+    InvokeOk (c.L H A) H R i sem args b t xs := by
   have F := c.funded
-  have hw : ∀ j, (c.L H A).w j = c.w j + tokenSum H.prices (twOf c.tw j) := fun _ => rfl
-  have ho' : ∀ j, (c.L H A).owner j = ownerOf c.own j := fun _ => rfl
-  have hpin : ∀ j, (c.L H A).pin j = pinOf c.pin j := fun _ => rfl
-  have htab : (c.L H A).table = H.priceTable := rfl
-  have hres : (c.L H A).res = resOf c.res := rfl
   have pos := prices_nonneg H
   have dep : ∀ i, 0 ≤ depositAt p md i := depositAt_nonneg p md
   have ok := (c.stmtAt dom).2
@@ -1350,7 +1360,7 @@ theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
       base k - depositAt p md i + tokenSum H.prices (tokFeeAt p md i b) := by
     show feeOf c.graph c.w i b - _ + _ = _
     rw [feeOf_of row hb nc]
-  have tsum := HairyCairoSpec.Gas.tokenSum_split pos tokc
+  have tsum := tokenSum_split pos tokc
   have tt := c.tokenWallet_nonneg H dt
   have tf := tokenFee_nonneg (p := p) (md := md) H i b
   refine ⟨dt, ?_, ?_, rpEq, by show c.credits.returned A H t = _
@@ -1358,25 +1368,25 @@ theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
   · rw [fee]; omega
   · exact c.wallet_nonneg H A dt
   · -- the owner
-    unfold HairyCairoSpec.Gas.Moves
-    simp only [ho']
+    unfold Moves
+    simp only [c.L_owner]
     have silent : NoCredit p md i b → zeroTransfer k = true →
-        HairyCairoSpec.Gas.Fits (c.L H A) H R i sem args b t := by
+        Fits (c.L H A) H R i sem args b t := by
       intro nocr z vals outs _ _
       rw [net_zero z] at edge
-      have := HairyCairoSpec.Gas.tokenSum_nonneg pos nocr.1
+      have := tokenSum_nonneg pos nocr.1
       have n : (c.L H A).net i b vals outs = depositAt p md i := by
         show dynAt p md A H i vals outs - drawAt p md A H i vals = _
         simp only [dynAt, drawAt, nocr.2, Bool.false_eq_true, ↓reduceIte]
         omega
-      rw [fee, n, hw, hw]
+      rw [fee, n, c.L_w, c.L_w]
       omega
     unfold OwnerOk at owner
     split
     · rename_i ho
       rw [ho] at owner
       obtain ⟨ht, z, nocr, keep⟩ := owner
-      exact ⟨ht, silent nocr z, resKeep_of hres keep⟩
+      exact ⟨ht, silent nocr z, resKeep_of rfl keep⟩
     · rename_i x ho
       rw [ho] at owner
       simp only at owner
@@ -1396,24 +1406,21 @@ theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
         rename_i y at_o
         obtain ⟨only, ht⟩ := rest
         have strict := strict_of_plain src (plain_of_gasMove mv)
-        rw [hp] at strict
-        simp only [Option.some.injEq, PStmt.invoke.injEq] at strict
-        obtain ⟨rfl, rfl, -⟩ := strict
+        cases hp.symm.trans strict
         have hmv : tokMoveAt p md i b = tokMove impl b := by
           funext j; simp only [tokMoveAt, src]
         rw [hmv] at tsum
         refine ⟨a, o, y, (resSlots impl b).1, (resSlots impl b).2, at_a, at_o, fun j hj => only j
-          (List.getElem?_eq_some_iff.mp hj).choose hj, ht, resIn_of hres rin,
-          resOut_of hres rout, ?_⟩
+          (List.getElem?_eq_some_iff.mp hj).choose hj, ht, resIn_of rfl rin,
+          resOut_of rfl rout, ?_⟩
         have nd : depositAt p md i = 0 := by
           exact deposit_of_move src mv
-        rw [fee, hw, hw, nd, Int.sub_zero]
+        rw [fee, c.L_w, c.L_w, nd, Int.sub_zero]
         refine deltaC_of_impl (A := A) mv fits priced edge (by omega) (c.solved_nonneg dt) tsum tf tt ?_
           (fun op hop vals hok => by
             subst hop
             obtain ⟨V, rv, hv⟩ := hok.2
-            exact host (by simp [Composed.host, host_of_syscall dom src]) i V op args brs vals rv
-              hp hv)
+            exact host (by simp [Composed.host, host_of_syscall dom src]) i V op args _ vals rv hp hv)
           (fun ns vals outs => by
             show dynAt p md A H i vals outs - drawAt p md A H i vals = 0
             have sq : squashAt p md i = false :=
@@ -1429,13 +1436,11 @@ theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
         simp only [TableOk] at tbl
         split at tbl
         · rename_i x2 hx2
-          have := hok.1 2 x2 hx2 (by rw [hpin]; exact tbl)
-          rw [htab] at this
-          exact this
+          exact hok.1 2 x2 hx2 (by rw [c.L_pin]; exact tbl)
         · exact tbl.elim
       · rename_i mem
         obtain ⟨nx, ht, z, nocr, keep⟩ := owner
-        exact Or.inl ⟨mem, nx, ht, silent nocr z, resKeep_of hres keep⟩
+        exact Or.inl ⟨mem, nx, ht, silent nocr z, resKeep_of rfl keep⟩
   · exact c.invoke_pins H A hp pinc
   · exact c.invoke_credit H A widths arena dom hp br
 
@@ -1444,13 +1449,8 @@ theorem sound_call (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     {R : Nat → Env Value → Prop}
     {i e : Nat} {ps args xs : List Nat} (dom : inDom c.own i = true)
     (hp : strictMeaning p md i = some (.call e ps args xs)) :
-    HairyCairoSpec.Gas.CallOk (c.L H A) R i e ps args xs := by
+    CallOk (c.L H A) R i e ps args xs := by
   have F := c.funded
-  have hw : ∀ j, (c.L H A).w j = c.w j + tokenSum H.prices (twOf c.tw j) := fun _ => rfl
-  have ho' : ∀ j, (c.L H A).owner j = ownerOf c.own j := fun _ => rfl
-  have hpin : ∀ j, (c.L H A).pin j = pinOf c.pin j := fun _ => rfl
-  have htab : (c.L H A).table = H.priceTable := rfl
-  have hres : (c.L H A).res = resOf c.res := rfl
   have pos := prices_nonneg H
   have ok := (c.stmtAt dom).2
   simp only [hp] at ok
@@ -1471,30 +1471,30 @@ theorem sound_call (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
   have fee : (c.L H A).fee i 0 = cst + tokenSum H.prices (tokFeeAt p md i 0) := by
     show feeOf c.graph c.w i 0 - _ + _ = _
     unfold feeOf; rw [row, nd, Int.sub_zero]; rfl
-  have tsum := HairyCairoSpec.Gas.tokenSum_split pos ctok
+  have tsum := tokenSum_split pos ctok
   have te := c.tokenWallet_nonneg H de
   have tn := c.tokenWallet_nonneg H dn
   have tf := tokenFee_nonneg (p := p) (md := md) H i 0
   have we := HairyCairoSpec.Gas.funded.statement F elt
-  refine ⟨de, dn, ?_, ?_, ?_, rpEq, ?_, ?_, ?_, ?_, resKeep_of hres keep, ?_,
+  refine ⟨de, dn, ?_, ?_, ?_, rpEq, ?_, ?_, ?_, ?_, resKeep_of rfl keep, ?_,
     fun V vals rv hv => call_credit credit hv⟩
   · rw [fee]; omega
-  · rw [hw]; omega
+  · rw [c.L_w]; omega
   · exact c.wallet_nonneg H A dn
-  · rw [fee, hw, hw, hw]; omega
+  · rw [fee, c.L_w, c.L_w, c.L_w]; omega
   · exact passes_of (L := c.L H A) rfl rfl pass
   · obtain ⟨enter, after⟩ := cpins
     refine ⟨fun z hz => ?_, fun y hy => ?_⟩
-    · rw [hpin] at hz
+    · rw [c.L_pin] at hz
       obtain ⟨at_p, only, arg⟩ := enter z hz
       split at arg
       case h_2 => exact arg.elim
       rename_i x hx
       exact ⟨ps.idxOf z, x, at_p, fun j hj => only j (List.getElem?_eq_some_iff.mp hj).choose hj,
-        hx, by rw [hpin]; exact arg⟩
-    · rw [hpin] at hy
+        hx, by rw [c.L_pin]; exact arg⟩
+    · rw [c.L_pin] at hy
       obtain ⟨mi, na, nx⟩ := after y hy
-      exact ⟨by rw [hpin]; exact mi, na, nx⟩
+      exact ⟨by rw [c.L_pin]; exact mi, na, nx⟩
   · exact rese
   · show c.credits.returned A H (i + 1) = _
     unfold Proposal.returned; rw [credit.1]; rfl
@@ -1508,10 +1508,10 @@ theorem sound (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     (host : c.host = true → ∀ (i : Nat) (V : Env Value) (op : Sierra.SystemCall) (args : List Nat)
       (brs : List (Nat × List Nat)) (vals : List Value), R i V →
       strictMeaning p md i = some (.invoke (Sierra.syscallFrame op).atRun args brs) →
-      V.get args = some vals → HairyCairoSpec.Gas.HostBound op H vals)
-    (arena : c.arena = true → HairyCairoSpec.Gas.ArenaBound (strictMeaning p md) H R A) :
+      V.get args = some vals → HostBound op H vals)
+    (arena : c.arena = true → ArenaBound (strictMeaning p md) H R A) :
     Sound (c.L H A) H R := by
-  refine ⟨fun _ _ => HairyCairoSpec.Gas.envVal_nonneg,
+  refine ⟨fun _ _ => envVal_nonneg,
     fun dom hp _ _ _ br => c.sound_invoke H A widths host arena dom hp br,
     fun dom hp => c.sound_call H A dom hp, ?_, ?_⟩
   · -- returns
@@ -1529,12 +1529,21 @@ theorem sound (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     simp only [hp] at credit
     exact ret_credit credit hv
 
+/-- The local conditions over the states that an execution reaches from a function entry. -/
+theorem sound_from (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.RunContext}
+    {A : Arena} {V : Env Value} (widths : WidthsHold (c.credits.widAt f.entry) V)
+    (host : c.host = true → SyscallGasHost (strictMeaning p md) H f.entry V)
+    (arena : c.arena = true → ArenaHost (strictMeaning p md) H f.entry V A) :
+    Sound (c.L H A) H fun j W => Prefix (strictMeaning p md) H f.entry V j W :=
+  c.sound H A _ (fun _ _ pf => c.states hf widths pf)
+    (fun hh i W op args brs vals => host hh i W op args brs vals) arena
+
 /-- The credit at a function entry is that of its dictionary parameters; none without them. -/
 theorem entry_credit (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) (H : Sierra.RunContext)
     (A : Arena) (V : Env Value) :
     0 ≤ (c.L H A).cred f.entry V ∧ (dictParams p f = [] → (c.L H A).cred f.entry V = 0) := by
-  refine ⟨HairyCairoSpec.Gas.envVal_nonneg, fun no => ?_⟩
-  show HairyCairoSpec.Gas.envVal _ (c.credits.credAt f.entry) V = 0
+  refine ⟨envVal_nonneg, fun no => ?_⟩
+  show envVal _ (c.credits.credAt f.entry) V = 0
   rw [(c.entryCredit f hf).1, no]
   rfl
 
@@ -1559,8 +1568,8 @@ def SiteSafe (p : V1.Sierra) (md : Meta) (H : Sierra.RunContext) (W : Nat → In
 private theorem charge_le (c : Composed p md r) (H : Sierra.RunContext) {j k : Nat} {cs : List Nat}
     (kw : (k : Int) ≤ c.w j) (fit : CountsFit c.tw j cs) :
     (H.charge k cs : Int) ≤ c.w j + tokenSum H.prices (twOf c.tw j) := by
-  rw [HairyCairoSpec.Gas.charge_eq H k (shaped_sound fit.1)]
-  have := HairyCairoSpec.Gas.tokenSum_mono (ps := H.prices) (prices_nonneg H) fit.2
+  rw [charge_eq H k (shaped_sound fit.1)]
+  have := tokenSum_mono (ps := H.prices) (prices_nonneg H) fit.2
   omega
 
 /-- **Whole-program discharge of `gas_metadata`.** For every function of the program and every
@@ -1592,8 +1601,8 @@ theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : S
     {A : Arena} {V : Env Value} {g0 : Int} (lv : level (c.L H A) f.entry V = some g0)
     (pins : PinsHold (c.L H A) f.entry V) (widths : WidthsHold (c.credits.widAt f.entry) V)
     (budget : g0 + (c.L H A).cred f.entry V + (c.L H A).w f.entry < 2^64)
-    (host : c.host = true → HairyCairoSpec.Gas.SyscallGasHost (strictMeaning p md) H f.entry V)
-    (arena : c.arena = true → HairyCairoSpec.Gas.ArenaHost (strictMeaning p md) H f.entry V A) :
+    (host : c.host = true → SyscallGasHost (strictMeaning p md) H f.entry V)
+    (arena : c.arena = true → ArenaHost (strictMeaning p md) H f.entry V A) :
     (∀ j W, (j, ProofScope.gas_metadata) ∈ r.uses → Prefix (strictMeaning p md) H f.entry V j W →
       SiteSafe p md H (c.L H A).w (ownerOf c.own) j W) ∧
     (∀ vs, Returns (strictMeaning p md) H f.entry V vs →
@@ -1601,16 +1610,15 @@ theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : S
         ∃ out, outLevel (c.L H A) f.entry vs = some out ∧ 0 ≤ out ∧
           out + (c.L H A).credOut f.entry vs + s ≤
             g0 + (c.L H A).cred f.entry V + (c.L H A).w f.entry) := by
-  have S := c.sound H A (fun j W => Prefix (strictMeaning p md) H f.entry V j W)
-    (fun j W pf => c.states hf widths pf) (fun hh i W op args brs vals rch hp hv => host hh i W op args brs vals rch hp hv) arena
-  have cl : HairyCairoSpec.Gas.Closed (c.L H A).P H
-      (fun j W => Prefix (strictMeaning p md) H f.entry V j W) := HairyCairoSpec.Gas.closed_prefix
+  have S := c.sound_from hf widths host arena
+  have cl : Closed (c.L H A).P H
+      (fun j W => Prefix (strictMeaning p md) H f.entry V j W) := closed_prefix
   have entry := c.entries f hf
   have dom : (c.L H A).dom f.entry := entry.1
   have we := c.wallet_nonneg H A dom
-  have r0 : HairyCairoSpec.Gas.resVal (c.L H A) f.entry V = 0 :=
-    HairyCairoSpec.Gas.resVal_none entry.2.2.2
-  have room0 : g0 + HairyCairoSpec.Gas.resVal (c.L H A) f.entry V + (c.L H A).cred f.entry V +
+  have r0 : resVal (c.L H A) f.entry V = 0 :=
+    resVal_none entry.2.2.2
+  have room0 : g0 + resVal (c.L H A) f.entry V + (c.L H A).cred f.entry V +
       (c.L H A).w f.entry < 2^64 := by
     rw [r0]; omega
   refine ⟨fun j W use pf => ?_, fun vs ret => ?_⟩
@@ -1619,16 +1627,16 @@ theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : S
     rw [r0] at ob
     exact ⟨s, cs, spos, out, ol, opos, by omega⟩
   obtain ⟨dj, wj, -, g', lj, gpos, bound⟩ := S.reach cl pf dom lv room0 we pins .here
-  have rj := HairyCairoSpec.Gas.resVal_nonneg (L := c.L H A) (i := j) (V := W)
+  have rj := resVal_nonneg (L := c.L H A) (i := j) (V := W)
   have cj := S.credit j W
   rw [r0] at bound
   have site := c.sites (j, .gas_metadata) use rfl
   simp only at site
   obtain ⟨_, owned, kind⟩ := site
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp owned
-  obtain ⟨cell, hc, rfl⟩ := (HairyCairoSpec.Gas.level_some (L := c.L H A) hx).mp lj
+  obtain ⟨cell, hc, rfl⟩ := (level_some (L := c.L H A) hx).mp lj
   have room : (cell.val : Int) + (c.L H A).w j < 2^64 := by omega
-  have hwj : (c.L H A).w j = c.w j + tokenSum H.prices (twOf c.tw j) := rfl
+  have hwj := c.L_w H A j
   have tj := c.tokenWallet_nonneg H dj
   refine ⟨x, cell, hx, hc, room, ?_⟩
   unfold SiteKind at kind

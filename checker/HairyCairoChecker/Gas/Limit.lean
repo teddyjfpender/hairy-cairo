@@ -28,8 +28,7 @@ a loop runs.
 namespace HairyCairoChecker.Gas.Limit
 
 open HairyCairoSpec HairyCairoSpec.Refine
-open HairyCairoSpec.Gas (Arena Layout level outLevel tokenSum tokenCount PinsHold WidthsHold Limits
-  Limited Metered over runs cellAt cellVal)
+open HairyCairoSpec.Gas
 open HairyCairoChecker.V1
 open HairyCairoChecker.Gas.Compose
 open HairyCairoChecker.Gas.Credits
@@ -155,7 +154,7 @@ variable {p : V1.Sierra} {md : Meta}
 theorem charge_listed {q : Proposal} {H : Sierra.RunContext} {k : Nat} {cs : List Nat}
     (prices : ∀ j, j < tokenCount → H.prices j = q.price j) (len : shaped cs = true) :
     (H.charge k cs : Int) = q.charge k cs := by
-  rw [HairyCairoSpec.Gas.charge_eq H k (shaped_sound len)]
+  rw [charge_eq H k (shaped_sound len)]
   unfold Proposal.charge tokenSum
   congr 2
   apply List.map_congr_left
@@ -182,18 +181,18 @@ private theorem withdraw_fall {k b : Nat} {vals outs : List Value} {g g' : Felt}
 /-- A squash gives gas back and takes none: its refund is below the credit that was in range. -/
 private theorem squash_rises {A : Arena} {H : Sierra.RunContext} {r g a d r' g' a' x y : Felt}
     {u : Sierra.Dictionary.Usage} (valid : A.Valid H.heap)
-    (bound : HairyCairoSpec.Gas.SquashBound A H.heap [[r], [g], [a], [d]])
-    (low : HairyCairoSpec.Gas.squashDraw (A.credit H.heap) [[r], [g], [a], [d]] < 2 ^ 64)
+    (bound : SquashBound A H.heap [[r], [g], [a], [d]])
+    (low : squashDraw (A.credit H.heap) [[r], [g], [a], [d]] < 2 ^ 64)
     (small : g.val < 2 ^ 64) (h : Sierra.Dictionary.Trace H.heap r g a d r' g' a' x y u) :
     (g.val : Int) ≤ g'.val := by
-  obtain ⟨k, le, refund, -⟩ := HairyCairoSpec.Gas.squash_paid valid h (by
+  obtain ⟨k, le, refund, -⟩ := squash_paid valid h (by
     rintro start ⟨info, count, closed, idx, gap, pos, hi, -, -, -, -, -, hr, -, -, hs, he, -⟩
     obtain ⟨rfl, lt⟩ := bound r g a d info idx rfl pos hi hr
-    have e := HairyCairoSpec.Gas.ofNat'_val idx
+    have e := ofNat'_val idx
     exact ⟨idx.val, lt, by unfold Arena.row; rw [e]; exact hs,
       by unfold Arena.row; rw [e]; exact he⟩)
   have prime := PRIME_eq
-  simp only [HairyCairoSpec.Gas.squashDraw, Arena.credit, HairyCairoSpec.Gas.recordCredit] at low
+  simp only [squashDraw, Arena.credit, recordCredit] at low
   have e : g' = g + (g' - g) := by grind
   have v : g'.val = g.val + (g' - g).val := by
     conv => lhs; rw [e]
@@ -208,11 +207,11 @@ theorem fall_sound {q : Proposal} {impl : Impl} {a o b : Nat} {d : Int} {H : Sie
     (mv : gasMove impl = some (a, o)) (hd : fall q impl b = some d)
     (rel : (impl.sem H).rel b vals outs) (at_a : vals[a]? = some [g]) (at_o : outs[o]? = some [g'])
     (small : g.val < 2 ^ 64)
-    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → HairyCairoSpec.Gas.TableArg H vals)
-    (squash : impl = .dictSquash → A.Valid H.heap ∧ HairyCairoSpec.Gas.SquashBound A H.heap vals ∧
-      HairyCairoSpec.Gas.squashDraw (A.credit H.heap) vals < 2 ^ 64) :
+    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → TableArg H vals)
+    (squash : impl = .dictSquash → A.Valid H.heap ∧ SquashBound A H.heap vals ∧
+      squashDraw (A.credit H.heap) vals < 2 ^ 64) :
     (g.val : Int) ≤ g'.val + d + over (listed q impl) vals outs := by
-  have copy : ∀ {sem : Sierra.ExecSem}, HairyCairoSpec.Gas.Copies sem a o →
+  have copy : ∀ {sem : Sierra.ExecSem}, Copies sem a o →
       (sem H).rel b vals outs → g' = g := fun c r => by
     have := c H b vals outs [g] r at_a
     rw [at_o] at this
@@ -221,15 +220,15 @@ theorem fall_sound {q : Proposal} {impl : Impl} {a o b : Nat} {d : Int} {H : Sie
     Prod.mk.injEq] at mv <;> simp only [listed, over, Int.add_zero]
   all_goals try (obtain ⟨rfl, rfl⟩ := mv)
   case rename =>
-    cases hd; rw [copy HairyCairoSpec.Gas.copies_identity rel]; omega
+    cases hd; rw [copy copies_identity rel]; omega
   case storeTemp =>
-    cases hd; rw [copy HairyCairoSpec.Gas.copies_identity rel]; omega
+    cases hd; rw [copy copies_identity rel]; omega
   case dup =>
-    cases hd; rw [copy HairyCairoSpec.Gas.copies_duplicate rel]; omega
+    cases hd; rw [copy copies_duplicate rel]; omega
   case storeLocal =>
-    cases hd; rw [copy HairyCairoSpec.Gas.copies_storeLocal rel]; omega
+    cases hd; rw [copy copies_storeLocal rel]; omega
   case unspentGas n =>
-    cases hd; rw [copy (HairyCairoSpec.Gas.copies_unspent n) rel]; omega
+    cases hd; rw [copy (copies_unspent n) rel]; omega
   case redepositGas n =>
     simp only [fall] at hd
     split at hd <;> cases hd
@@ -274,7 +273,7 @@ theorem fall_sound {q : Proposal} {impl : Impl} {a o b : Nat} {d : Int} {H : Sie
       omega
   case pricedRefund query c n cs =>
     cases query with
-    | true => cases hd; rw [copy (HairyCairoSpec.Gas.copies_query n cs) rel]; omega
+    | true => cases hd; rw [copy (copies_query n cs) rel]; omega
     | false =>
       simp only [fall] at hd
       split at hd <;> cases hd
@@ -348,9 +347,7 @@ theorem owner_step {r : Report} (c : Composed p md r) {i b t x : Nat} {sem : Sie
     case h_2 => exact rest.elim
     rename_i y at_o
     have strict := strict_of_plain src (plain_of_gasMove mv)
-    rw [hp] at strict
-    simp only [Option.some.injEq, PStmt.invoke.injEq] at strict
-    obtain ⟨rfl, rfl, -⟩ := strict
+    cases hp.symm.trans strict
     exact ⟨impl, sbrs, a, o, y, src, rfl, mv, at_a, at_o, fun j hj => rest.1 j
       (List.getElem?_eq_some_iff.mp hj).choose hj, rest.2, tbl⟩
   · rename_i mem
@@ -368,9 +365,9 @@ def Priced (c : Capped p md r) (H : Sierra.RunContext) : Prop :=
 
 /-- **The decided conditions are the local conditions of `Gas.Limit`.** -/
 theorem limited (c : Capped p md r) {H : Sierra.RunContext} {A : Arena}
-    {R : Nat → Env Value → Prop} (S : HairyCairoSpec.Gas.Sound (c.composed.L H A) H R)
+    {R : Nat → Env Value → Prop} (S : Sound (c.composed.L H A) H R)
     (prices : c.Priced H)
-    (arena : c.composed.arena = true → HairyCairoSpec.Gas.ArenaBound (strictMeaning p md) H R A) :
+    (arena : c.composed.arena = true → ArenaBound (strictMeaning p md) H R A) :
     Limited (c.composed.L H A) H R (limits p md c.proposal) := by
   have fit : ∀ {i}, inDom c.composed.own i = true →
       StmtFits p md c.composed.own c.proposal i := fun d => c.fits _ (inDom_lt d) d
@@ -388,14 +385,14 @@ theorem limited (c : Capped p md r) {H : Sierra.RunContext} {A : Arena}
     cases e
     refine ⟨d, ?_, ok⟩
     intro V vals outs g g' rv pins hv rel len lv room lt
-    have extra := HairyCairoSpec.Gas.over_nonneg ((limits p md c.proposal).base i) vals outs
-    have low' := HairyCairoSpec.Gas.level_nonneg lt
+    have extra := over_nonneg ((limits p md c.proposal).base i) vals outs
+    have low' := level_nonneg lt
     unfold fallAt at hd
     cases ho : ownerOf c.composed.own i with
     | none =>
       rw [ho] at hd
       cases hd
-      rw [HairyCairoSpec.Gas.level_none (L := c.composed.L H A) ho] at lv
+      rw [level_none (L := c.composed.L H A) ho] at lv
       cases lv
       omega
     | some x =>
@@ -405,17 +402,17 @@ theorem limited (c : Capped p md r) {H : Sierra.RunContext} {A : Arena}
         ⟨mem, impl, sbrs, a, o, y, src, rfl, mv, at_a, at_o, only, ht, tbl⟩
       · rw [ite_eq_right na] at hd
         cases hd
-        rw [HairyCairoSpec.Gas.level_silent (L := c.composed.L H A) ho ht na nx, lv] at lt
+        rw [level_silent (L := c.composed.L H A) ho ht na nx, lv] at lt
         cases lt
         omega
       · rw [ite_eq_left mem, src] at hd
-        obtain ⟨cell, hc, rfl⟩ := (HairyCairoSpec.Gas.level_some (L := c.composed.L H A) ho).mp lv
-        obtain ⟨cell', hc', rfl⟩ := (HairyCairoSpec.Gas.level_some (L := c.composed.L H A) ht).mp lt
-        obtain ⟨v, hx, hva⟩ := HairyCairoSpec.Gas.get_at hv at_a
+        obtain ⟨cell, hc, rfl⟩ := (level_some (L := c.composed.L H A) ho).mp lv
+        obtain ⟨cell', hc', rfl⟩ := (level_some (L := c.composed.L H A) ht).mp lt
+        obtain ⟨v, hx, hva⟩ := get_at hv at_a
         rw [hc] at hx
         cases hx
-        rw [HairyCairoSpec.Gas.find?_moved at_o only len] at hc'
-        have rn := HairyCairoSpec.Gas.resVal_nonneg (L := c.composed.L H A) (i := i) (V := V)
+        rw [find?_moved at_o only len] at hc'
+        have rn := resVal_nonneg (L := c.composed.L H A) (i := i) (V := V)
         have cn := S.credit i V
         have wn := c.composed.wallet_nonneg H A dom
         have small : cell.val < 2 ^ 64 := by omega
@@ -429,7 +426,7 @@ theorem limited (c : Capped p md r) {H : Sierra.RunContext} {A : Arena}
           simp only [TableOk] at tbl
           split at tbl
           · rename_i x2 hx2
-            exact HairyCairoSpec.Gas.argsPinned_of pins hv 2 x2 hx2 tbl
+            exact argsPinned_of pins hv 2 x2 hx2 tbl
           · exact tbl.elim
         · rintro rfl
           have sq : squashAt p md i = true := (squashAt_iff src).mpr rfl
@@ -439,7 +436,7 @@ theorem limited (c : Capped p md r) {H : Sierra.RunContext} {A : Arena}
           have flow := (credits V vals outs rv hv rel len).2
           have after := S.credit t ((V.drop args).setAll xs outs)
           have draw : (c.composed.L H A).draw i b vals outs =
-              HairyCairoSpec.Gas.squashDraw (A.credit H.heap) vals := by
+              squashDraw (A.credit H.heap) vals := by
             show drawAt p md A H i vals = _
             simp only [drawAt, sq, ↓reduceIte]
           rw [draw] at flow
@@ -466,26 +463,22 @@ theorem sound (c : Capped p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.R
     (widths : WidthsHold (c.composed.credits.widAt f.entry) V)
     (budget : g0 + (c.composed.L H A).cred f.entry V + (c.composed.L H A).w f.entry < 2^64)
     (prices : c.Priced H)
-    (host : c.composed.host = true →
-      HairyCairoSpec.Gas.SyscallGasHost (strictMeaning p md) H f.entry V)
-    (arena : c.composed.arena = true →
-      HairyCairoSpec.Gas.ArenaHost (strictMeaning p md) H f.entry V A)
+    (host : c.composed.host = true → SyscallGasHost (strictMeaning p md) H f.entry V)
+    (arena : c.composed.arena = true → ArenaHost (strictMeaning p md) H f.entry V A)
     {vs : List Value} (ret : Returns (strictMeaning p md) H f.entry V vs) :
     (∃ n x, Metered (strictMeaning p md) H (baseAt p md c.proposal) f.entry V vs n x) ∧
     ∀ n x, Metered (strictMeaning p md) H (baseAt p md c.proposal) f.entry V vs n x →
       ∃ out, outLevel (c.composed.L H A) f.entry vs = some out ∧
         g0 ≤ out + c.proposal.at f.entry + runs c.proposal.repeat c.proposal.sites n + x := by
   refine ⟨Metered.of_returns _ ret, fun n x counts => ?_⟩
-  have S := c.composed.sound H A (fun j W => Prefix (strictMeaning p md) H f.entry V j W)
-    (fun j W pf => c.composed.states hf widths pf)
-    (fun hh i W op args brs vals rch hp hv => host hh i W op args brs vals rch hp hv) arena
-  have cl : HairyCairoSpec.Gas.Closed (c.composed.L H A).P H
-      (fun j W => Prefix (strictMeaning p md) H f.entry V j W) := HairyCairoSpec.Gas.closed_prefix
+  have S := c.composed.sound_from hf widths host arena
+  have cl : Closed (c.composed.L H A).P H
+      (fun j W => Prefix (strictMeaning p md) H f.entry V j W) := closed_prefix
   have entry := c.composed.entries f hf
   have we := c.composed.wallet_nonneg H A entry.1
-  have room : g0 + HairyCairoSpec.Gas.resVal (c.composed.L H A) f.entry V +
+  have room : g0 + resVal (c.composed.L H A) f.entry V +
       (c.composed.L H A).cred f.entry V + (c.composed.L H A).w f.entry < 2^64 := by
-    rw [HairyCairoSpec.Gas.resVal_none entry.2.2.2]; omega
+    rw [resVal_none entry.2.2.2]; omega
   exact S.limit cl (c.limited S prices arena) counts entry.1 lv room we pins .here
 
 end Capped
@@ -543,8 +536,8 @@ def receipt (sierra costs proposal : Json) (sierraDigest costsDigest proposalDig
   let number (i : Int) : Json := .num (i : Lean.JsonNumber)
   let assumptions := ["the run's price table has the listed builtin prices",
       "entry counter + entry wallet < 2^64"] ++
-    (if composed.host then [HairyCairoSpec.Gas.syscallGasHostName] else []) ++
-    (if composed.arena then [HairyCairoSpec.Gas.arenaName] else [])
+    (if composed.host then [syscallGasHostName] else []) ++
+    (if composed.arena then [arenaName] else [])
   return .mkObj [("format", .str "hc-check/gas-limit/v1"), ("theorem", .str theoremName),
     ("sierra_sha256", .str sierraDigest), ("costs_sha256", .str costsDigest),
     ("proposal_sha256", .str proposalDigest), ("model", .str "sierra"),

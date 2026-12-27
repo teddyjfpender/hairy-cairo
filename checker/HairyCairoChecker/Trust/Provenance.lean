@@ -585,22 +585,18 @@ theorem branch_step {T : Table} {impl : Impl} {args : List Nat} {i br t : Nat} {
     rcases branchCase (ok K) with ⟨hi, ht⟩ | @⟨v, r0, a, o, u', hi, ha, once, ho, hu', once', ht⟩ |
         @⟨v, r0, hi, ha, notx, ht⟩
     · rw [ht] at hu; cases hu
-    · rw [ht] at hu
-      simp only [Option.some.injEq, Prod.mk.injEq] at hu
-      obtain ⟨rfl, rfl⟩ := hu
+    · cases hu.symm.trans ht
       have olt : o < outs.length := by
         rw [len]; exact (List.getElem?_eq_some_iff.mp hu').1
       rw [find_setAll_at once' hu' olt]
       obtain ⟨x, hx, hv⟩ := get_index get (indexIn_get ha)
-      rw [inv K v r0 hi] at hx
+      rw [inv K v _ hi] at hx
       cases hx
-      have relI := rel ⟨K, v, r0, hi, List.mem_of_getElem? (indexIn_get ha)⟩
+      have relI := rel ⟨K, v, _, hi, List.mem_of_getElem? (indexIn_get ha)⟩
       have ad : advance T impl args i br vals outs k K = k K + step impl K br vals outs := by
         simp [advance, hi, ha]
       rw [ad, move_sound ho relI hv, chain_add]
-    · rw [ht] at hu
-      simp only [Option.some.injEq, Prod.mk.injEq] at hu
-      obtain ⟨rfl, rfl⟩ := hu
+    · cases hu.symm.trans ht
       have ad : advance T impl args i br vals outs k K = k K := by simp [advance, hi, ha]
       rw [ad, find_setAll_not notx, find_drop_not (indexIn_none ha)]
       exact inv K _ _ hi
@@ -715,9 +711,7 @@ theorem okAt_covers {T : Table} {p : Sierra} {md : Meta} {i : Nat} (F : AirFns)
             ⟨hi', ha, -, -⟩
         · rw [hi] at hi'; cases hi'
         · rw [← plain (plain_of_move ho)]; exact rel
-        · rw [hi] at hi'
-          simp only [Option.some.injEq, Prod.mk.injEq] at hi'
-          obtain ⟨rfl, rfl⟩ := hi'
+        · cases hi.symm.trans hi'
           exact absurd mem (indexIn_none ha)
       obtain ⟨same, up, off, inv'⟩ := branch_step (branchOk br sb g) get len relI inv
       exact ⟨same, _, up, off, inv', fun _ => rel⟩
@@ -751,9 +745,7 @@ theorem okAt_covers {T : Table} {p : Sierra} {md : Meta} {i : Nat} (F : AirFns)
         rcases callCase (allKinds ok K) with ⟨he, -, -⟩ |
             @⟨u', r'', v, r, a, w, he, hi, once, ha, pos, -, -, -⟩ | ⟨he, -, -, -, -⟩
         · rw [he] at hu; cases hu
-        · rw [he] at hu
-          simp only [Option.some.injEq, Prod.mk.injEq] at hu
-          obtain ⟨rfl, rfl⟩ := hu
+        · cases he.symm.trans hu
           obtain ⟨x, hx, hval⟩ := get_index get pos
           rw [inv K v r hi] at hx
           cases hx
@@ -767,16 +759,12 @@ theorem okAt_covers {T : Table} {p : Sierra} {md : Meta} {i : Nat} (F : AirFns)
             @⟨u, r', v, r0, a, w', he, hi, -, -, -, hw', once, ht⟩ |
             @⟨v, r0, he, hi, nargs, nxs, ht⟩
         · rw [ht] at hw; cases hw
-        · rw [ht] at hw
-          simp only [Option.some.injEq, Prod.mk.injEq] at hw
-          obtain ⟨rfl, rfl⟩ := hw
+        · cases ht.symm.trans hw
           have lt : r' < rets.length := by
             rw [rlen]; exact (List.getElem?_eq_some_iff.mp hw').1
           rw [find_setAll_at once hw' lt]
           exact rets_ok K u r' he
-        · rw [ht] at hw
-          simp only [Option.some.injEq, Prod.mk.injEq] at hw
-          obtain ⟨rfl, rfl⟩ := hw
+        · cases ht.symm.trans hw
           rw [find_setAll_not nxs, find_drop_not nargs, inv K _ _ hi, offs K he]
   · rename_i hv
     unfold Covers
