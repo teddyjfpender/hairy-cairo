@@ -141,7 +141,7 @@ def Realized (D : HeapRelation) (l : D.L) (xs : List Value) : Prop :=
     ∃ b ys, c.Outcome (D.sem l mem) mem s t n xs b ys ∧ D.Law l mem xs b ys
 
 /-- A concrete frame: the built code from word one, explicit cells and the
-run that `derive_family` replays. -/
+run between two register states. -/
 theorem frame {T : Int} {rs : List RefExpr} {c : Compiled} {cells : List (Nat × Felt)}
     {ap fp : Nat} {t : Registers} {n : Nat} {xs : List Value}
     (built : (D.impl l).build T rs = some c)
@@ -160,13 +160,30 @@ theorem frame {T : Int} {rs : List RefExpr} {c : Compiled} {cells : List (Nat ×
   obtain ⟨b, ys, out⟩ := refines built _ _ t n xs setting run' exit
   exact ⟨T, rs, c, _, _, t, n, built, setting, run', exit, b, ys, out, D.law l _ xs b ys typed out.rel⟩
 
+/-- The heap version of `Direct.executed`. The operands are typed in the frame's own memory. -/
+theorem executed {i : Impl} (impl : D.impl l = i) {rs : List RefExpr} {cells : List (Nat × Felt)}
+    {t : Registers} {n : Nat} {xs : List Value}
+    (typed : (D.sem l (Direct.image (Direct.codeOf i rs) cells)).pre xs) (ap : Nat := 60) (fp : Nat := 50)
+    (ok : Direct.replays i rs cells ⟨1, ap, fp⟩ t n xs = true := by decide) : Realized D l xs := by
+  subst impl
+  obtain ⟨c, built, ok⟩ := (Option.any_eq_true ..).mp ok
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ok
+  obtain ⟨⟨⟨⟨⟨⟨behind, small⟩, outside⟩, inputs⟩, rc⟩, run⟩, exit⟩ := ok
+  have code : Direct.codeOf (D.impl l) rs = c.code := by unfold Direct.codeOf; rw [built]; rfl
+  exact frame built (Direct.image_loaded behind) small outside inputs (code ▸ typed) rc
+    (Direct.followed run) exit
+
 /-- The heap version of `derive_frame`. -/
 macro "derive_heap_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max
-    &" steps " n:term:max &" typed " typed:term:max : tactic => `(tactic| (
-  refine HeapRelation.frame (T := 1000) (rs := $rs) (cells := $m) (ap := 60) (fp := 50) (t := $t)
-    (n := $n) rfl (by unfold Loaded; decide +kernel) (by decide) (by decide +kernel) rfl $typed
-    (by decide +kernel) ?_ (by decide +kernel)
-  derive_family (Direct.codeOf $i $rs)))
+    &" steps " n:term:max &" typed " typed:term:max : tactic => `(tactic|
+  exact HeapRelation.executed (i := $i) (rs := $rs) (cells := $m) (t := $t) (n := $n) rfl $typed
+   )
+
+/-- `derive_heap_frame` with the frame moved behind the longest fragments. -/
+macro "derive_far_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max
+    &" steps " n:term:max &" typed " typed:term:max : tactic => `(tactic|
+  exact HeapRelation.executed (i := $i) (rs := $rs) (cells := $m) (t := $t) (n := $n) rfl $typed
+    (ap := 160) (fp := 150))
 
 end HeapRelation
 

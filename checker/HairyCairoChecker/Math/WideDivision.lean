@@ -212,14 +212,6 @@ theorem double_reading {H : Heap} {p x y d e : Felt} {b : Nat} {ws : List Value}
   obtain ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩ := same
   exact ⟨q, t, r, s, hi, lo, rfl, result⟩
 
-/-- `derive_heap_frame` with the frame moved behind these longer fragments. -/
-local macro "derive_far_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max
-    &" steps " n:term:max &" typed " typed:term:max : tactic => `(tactic| (
-  refine HeapRelation.frame (T := 1000) (rs := $rs) (cells := $m) (ap := 160) (fp := 150) (t := $t)
-    (n := $n) rfl (by unfold Loaded; decide +kernel) (by decide) (by decide +kernel) rfl $typed
-    (by decide +kernel) ?_ (by decide +kernel)
-  derive_family (Direct.codeOf $i $rs)))
-
 open Direct (slot slots)
 
 /-- 17 by 5 with the honest carries. -/
@@ -233,7 +225,6 @@ theorem witness_double :
       (305, 340282366920938463444927863358058659840), (176, 0), (177, 0), (178, 0)]
     to ⟨51, 179, 150⟩ steps 25 typed ⟨300, 17, 0, 5, 0, rfl, by decide⟩
 
-set_option maxHeartbeats 1000000 in
 /-- The same division in the four-limb code. -/
 theorem witness_quad :
     HeapRelation.Realized relation Shape.quad [[300], [17, 0, 0, 0], [5, 0]] := by

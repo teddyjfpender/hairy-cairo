@@ -333,33 +333,12 @@ private def tokenCells : List (Nat × Felt) :=
     (300, 7), (301, 0), (302, 0), (303, 0), (304, 2000), (305, 400), (306, 1),
     (2004, 3), (2005, 0), (2006, 0), (2007, 0)]
 
-private theorem tokenRun : RunS (Direct.image (Direct.codeOf .circuitFailure tokenRefs) tokenCells)
-    (fun r => InRange 1 38 r.pc) 29 ⟨1, 60, 50⟩ ⟨39, 72, 50⟩ := by
-  derive_family (Direct.codeOf .circuitFailure tokenRefs)
+private theorem tokenRun : Direct.replays .circuitFailure tokenRefs tokenCells ⟨1, 60, 50⟩ ⟨39, 72, 50⟩ 29
+    [[3000], [300], [1000, 2, 1, 2000, 7, 0, 0, 0], [0], [1]] = true := by decide
 
 /-- The second gate of a table is missing and its nullifier is 3. -/
 theorem witness_failure : HeapRelation.Realized relation Shape.failure
     [[3000], [300], [1000, 2, 1, 2000, 7, 0, 0, 0], [0], [1]] := by
-  have built : ∃ c, Impl.circuitFailure.build 1000 tokenRefs = some c := ⟨_, rfl⟩
-  obtain ⟨c, built⟩ := built
-  have code : Direct.codeOf .circuitFailure tokenRefs = c.code := by
-    unfold Direct.codeOf
-    rw [built]
-    rfl
-  have at_ : ∀ {q : Compiled → Bool}, (Impl.circuitFailure.build 1000 tokenRefs).any q = true → q c = true := by
-    intro q h
-    rw [built] at h
-    exact h
-  have size : c.size = 38 := by
-    simpa using at_ (q := fun c => c.size == 38) (by decide +kernel)
-  refine HeapRelation.frame (D := relation) (l := Shape.failure) (rs := tokenRefs) (cells := tokenCells) (ap := 60)
-    (fp := 50) (t := ⟨39, 72, 50⟩) (n := 29) built ?_ (by decide) ?_ ?_ ⟨rfl, rfl⟩ ?_ ?_ ?_
-  · rw [← code]; unfold Loaded; decide +kernel
-  · simpa using at_ (q := fun c => decide (∀ br ∈ c.branches, ¬ InRange 1 c.size (br.exit.pc 1 c.size)))
-      (by decide +kernel)
-  · rw [← code]; decide +kernel
-  · exact at_ (q := fun c => Direct.checkedCells (Direct.image c.code tokenCells) ⟨1, 60, 50⟩ c) (by decide +kernel)
-  · rw [← code, size]; exact tokenRun
-  · rw [size]; decide
+  exact HeapRelation.executed rfl ⟨rfl, rfl⟩ (ok := tokenRun)
 
 end HairyCairoChecker.Math.CircuitRun

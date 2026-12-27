@@ -1,4 +1,4 @@
-import HairyCairoChecker.Math.DirectRun
+import HairyCairoChecker.Math.Relation
 
 /-! # The u128 product verifier, generic over its layout
 
@@ -98,34 +98,20 @@ def rule : Direct.Rule where
 /-- The layout family. -/
 def family : Layout.Family := Direct.family rule
 
-private def code := (verifyMulChecks ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ ⟨.fp, 2⟩ ⟨.fp, 3⟩ ⟨.fp, 4⟩).emit 0
 private def t2 : Felt := Felt.ofInt (3 + 2^128 - 2^64)
 private def t8 : Felt := Felt.ofInt (2^128 - 2^64)
 private def t12 : Felt := Felt.ofInt (2^128 - 2^65)
 
 /-- Standalone execution verifying 3 * 5 = 0 * 2^128 + 15, with every
 hint temporary and all nine range-checked cells explicit. -/
-theorem witness : Direct.Realized rule () [[200], [3, 5, 0, 15]] := by
-  refine Direct.realized (T := 1000)
-    (rs := [[.deref ⟨.fp, 0⟩], [.deref ⟨.fp, 1⟩, .deref ⟨.fp, 2⟩, .deref ⟨.fp, 3⟩, .deref ⟨.fp, 4⟩]])
-    (s := ⟨1, 120, 100⟩) (t := ⟨31, 135, 100⟩) (n := 23)
-    (mem := Direct.image code
+theorem witness : Direct.Realized rule () [[200], [3, 5, 0, 15]] :=
+  Direct.executed (rs := [Direct.slot 0, Direct.slots 1 ++ Direct.slots 3])
+    (cells :=
       [(100, 200), (101, 3), (102, 5), (103, 0), (104, 15),
        (120, 3), (121, 0), (122, t2), (123, 0), (124, 15), (125, 0), (126, 0), (127, 0), (128, t8),
        (129, 0), (130, 0), (131, 0), (132, t12), (133, 0), (134, 15),
        (200, t2), (201, 3), (202, 0), (203, t8), (204, 0), (205, 0), (206, t12), (207, 0), (208, 15)])
-    trivial rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl,
-      ⟨[200], 3, 5, 0, 15, rfl, by decide, by decide⟩, ?_, fun _ => rfl⟩ ?_ (by decide)
-  · intro cell k h p hp j hj v hv
-    cases h
-    cases hp
-    simp only [Nat.zero_add] at hj
-    change some _ = some v at hv
-    cases hv
-    revert hj
-    revert j
-    decide
-  · derive_family code
+    (t := ⟨31, 135, 100⟩) (n := 23) (ap := 120) (fp := 100) rfl trivial
+    ⟨[200], 3, 5, 0, 15, rfl, by decide, by decide⟩
 
 end HairyCairoChecker.Math.MulVerify

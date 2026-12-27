@@ -274,35 +274,34 @@ theorem realized {l : Shape} {rs : List RefExpr} {c : Compiled} {cells : List (N
 open Direct (slots)
 
 /-- Close the premises of `realized` and follow the call, the `ret` and the tail. -/
-local macro "through " i:term:max " on " rs:term:max " cells " cs:term:max " to " t:term:max " steps " n:term:max
+local macro "through_ret " rs:term:max " cells " cs:term:max " to " t:term:max " steps " n:term:max
     " typed " ty:term:max " data " da:term:max : tactic => `(tactic| (
   refine realized (rs := $rs) (cells := $cs) (t := $t) (n := $n) rfl
     ⟨by unfold Loaded; decide +kernel, by decide, by decide, by decide +kernel, rfl, $ty,
       Direct.checkedCells_sound (by decide +kernel), fun _ => rfl⟩ $da (by decide)
-      (by unfold Loaded; decide +kernel) (by decide +kernel) (by unfold Loaded; decide +kernel) ?_
-      (by decide +kernel)
-  derive_family (padded $i $rs)))
+      (by unfold Loaded; decide +kernel) (by decide +kernel) (by unfold Loaded; decide +kernel)
+      (Direct.followed (by decide)) (by decide +kernel)))
 
 /-- The price pointer 77 is stored after the `ret`. -/
 theorem witness_costs : Realized (.costs 5) [] := by
-  through (.getBuiltinCosts 5) on [] cells [(7, 77), (60, 50), (61, 3), (62, 7)]
+  through_ret [] cells [(7, 77), (60, 50), (61, 3), (62, 7)]
     to ⟨5, 63, 50⟩ steps 3 typed rfl data trivial
 
 /-- Two locals at `fp+3` are boxed at address 53. -/
 theorem witness_local : Realized (.local_ 3 2) [[7, 8]] := by
-  through (.localBox 3 2) on [[.deref ⟨.fp, 3⟩, .deref ⟨.fp, 4⟩]]
+  through_ret [[.deref ⟨.fp, 3⟩, .deref ⟨.fp, 4⟩]]
     cells [(53, 7), (54, 8), (60, 50), (61, 3)] to ⟨3, 62, 50⟩ steps 2
     typed ⟨_, rfl, rfl⟩ data trivial
 
 /-- The constant `(7, 8)` one word into its segment is boxed at address 8. -/
 theorem witness_constant : Realized (.constant 5 1 [7, 8]) [] := by
-  through (.staticBox 5 1 [7, 8]) on []
+  through_ret []
     cells [(8, 7), (9, 8), (60, 50), (61, 3), (62, 8)] to ⟨5, 63, 50⟩ steps 3
     typed rfl data ⟨by decide, by unfold Loaded; decide +kernel⟩
 
 /-- The table of one addition and one multiplication gate starts at address 13. -/
 theorem witness_circuit : Realized (.circuit 11 CircuitData.doubling) [] := by
-  through (.circuitDesc 11 CircuitData.doubling) on []
+  through_ret []
     cells [(13, 8), (14, 8), (15, 12), (16, 0), (17, 4), (18, 8),
       (60, 50), (61, 3), (62, 13), (63, 1), (64, 16), (65, 1)]
     to ⟨11, 66, 50⟩ steps 6 typed rfl data ⟨by decide, by unfold Loaded; decide +kernel⟩

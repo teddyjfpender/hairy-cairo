@@ -178,14 +178,6 @@ theorem reading {H : Heap} {p x y d e : Felt} {b : Nat} {ws : List Value}
   · exact .inl ⟨rfl, r, s, ts, eq, ok⟩
   · exact .inr ⟨rfl, no.no_inverse⟩
 
-/-- `derive_heap_frame` with the frame moved behind this longer fragment. -/
-local macro "derive_far_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max
-    &" steps " n:term:max &" typed " typed:term:max : tactic => `(tactic| (
-  refine HeapRelation.frame (T := 1000) (rs := $rs) (cells := $m) (ap := 160) (fp := 150) (t := $t)
-    (n := $n) rfl (by unfold Loaded; decide +kernel) (by decide) (by decide +kernel) rfl $typed
-    (by decide +kernel) ?_ (by decide +kernel)
-  derive_family (Direct.codeOf $i $rs)))
-
 open Direct (slot slots)
 
 /-- One is its own inverse modulo two. Cells that are not listed hold zero. -/

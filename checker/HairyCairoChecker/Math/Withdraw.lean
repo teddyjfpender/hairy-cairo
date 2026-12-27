@@ -1,4 +1,4 @@
-import HairyCairoChecker.Math.DirectRun
+import HairyCairoChecker.Math.Relation
 
 /-! # Constant-cost gas withdrawal, generic over its layout
 
@@ -91,26 +91,11 @@ def rule : Direct.Rule where
 /-- The layout family. -/
 def family : Layout.Family := Direct.family rule
 
-private def code := withdrawGasCode 3 ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ 1000
-
 /-- Standalone execution of a charge of 3 against a counter of 10, with the
 hint flag and the range-checked remainder in explicit cells. -/
-theorem witness : Direct.Realized rule (3 : Nat) [[100], [10]] := by
-  refine Direct.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩], [.deref ⟨.fp, 1⟩]]) (s := ⟨1, 60, 50⟩)
-    (t := ⟨11, 62, 50⟩) (n := 3)
-    (mem := Direct.image code [(50, 100), (51, 10), (60, 1), (61, 7), (100, 7)])
-    (by change 3 < 2 ^ 128; decide) rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨100, 10, rfl, by decide⟩, ?_,
-      fun _ => rfl⟩ ?_ (by decide)
-  · intro cell k h p hp j hj v hv
-    cases h
-    cases hp
-    change j < 1 at hj
-    change some _ = some v at hv
-    cases hv
-    revert hj
-    revert j
-    decide
-  · derive_family code
+theorem witness : Direct.Realized rule (3 : Nat) [[100], [10]] :=
+  Direct.executed (rs := [Direct.slot 0, Direct.slot 1])
+    (cells := [(50, 100), (51, 10), (60, 1), (61, 7), (100, 7)]) (t := ⟨11, 62, 50⟩) (n := 3)
+    rfl (by change 3 < 2 ^ 128; decide) ⟨100, 10, rfl, by decide⟩
 
 end HairyCairoChecker.Math.Withdraw
