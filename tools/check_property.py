@@ -47,8 +47,8 @@ This file is generated: `python3 -I tools/check_property.py ... --write` makes i
 namespace HairyCairoChecker.Improve.Erc20
 
 open HairyCairoChecker.Improve.Paths
+open HairyCairoSpec.Simulation (Row)
 
-/-- The statements that `transfer` can reach, and their libfuncs. -/
 """
 TAIL = "\nend HairyCairoChecker.Improve.Erc20\n"
 
@@ -143,7 +143,7 @@ def test(options: argparse.Namespace, env: dict, work: Path) -> None:
     same = certify(hc, old, old, work / "original", env)
     function = function_of(same, "class-entries.json")
     if options.write:
-        LITERAL.write_text(HEAD + lean("write_excerpt.lean", "transferCode", str(function), same, env=env) + TAIL)
+        LITERAL.write_text(HEAD + lean("write_excerpt.lean", "transferCode", str(function), same, "transfer", env=env) + TAIL)
         print(f"wrote {LITERAL.relative_to(ROOT)}")
         return
 

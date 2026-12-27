@@ -138,6 +138,12 @@ inductive Found where
   | fits (x y : Num)
   /-- The sum is not below `2^128`. -/
   | over (x y : Num)
+  /-- The numbers are equal. -/
+  | eq (x y : Num)
+  /-- The calldata does not end after `k` words. -/
+  | more (k : Nat)
+  /-- The calldata ends after `k` words. -/
+  | done (k : Nat)
 deriving DecidableEq, Repr
 
 /-- The fact is true. -/
@@ -147,6 +153,23 @@ def Found.Holds (C : Scene) : Found → Prop
   | .ne x y => x.eval C ≠ y.eval C
   | .fits x y => x.eval C + y.eval C < wordBound
   | .over x y => wordBound ≤ x.eval C + y.eval C
+  | .eq x y => x.eval C = y.eval C
+  | .more k => C.first + Felt.ofNat' k ≠ C.last
+  | .done k => C.first + Felt.ofNat' k = C.last
+
+/-- What holds if the test fails. -/
+def Found.no : Found → Found
+  | .lt x y => .le y x
+  | .le x y => .lt y x
+  | .ne x y => .eq x y
+  | .eq x y => .ne x y
+  | .fits x y => .over x y
+  | .over x y => .fits x y
+  | .more k => .done k
+  | .done k => .more k
+
+theorem Found.no_iff {C : Scene} {f : Found} : f.no.Holds C ↔ ¬ f.Holds C := by
+  cases f <;> simp only [no, Holds, ne_eq, Nat.not_lt, Nat.not_le, Decidable.not_not]
 
 /-- A value with a name. -/
 inductive Term where
@@ -168,6 +191,10 @@ inductive Term where
   | box (k : Nat)
   /-- A box with value `j` of answer `k`, which has `n` words. -/
   | reply (k j n : Nat)
+  /-- An array of these numbers that the program made. -/
+  | built (xs : List Num)
+  /-- The reason of answer `k`, which is a failure. -/
+  | failed (k : Nat)
 deriving DecidableEq, Repr
 
 /-- The value fits the term. -/
@@ -182,6 +209,11 @@ def Term.Is (C : Scene) : Term → Val → Prop
   | .box k, v => v = Shape.kept [C.first + Felt.ofNat' k]
   | .reply k j n, v => ∃ p data, v = Shape.kept [p] ∧ C.answers[k]? = some (.done data) ∧
       data[j]? = some (Shape.between C.heap p.val (p.val + n))
+  | .built xs, v => ∃ p, v = Shape.kept [p, p + Felt.ofNat' xs.length] ∧
+      ∀ j n, xs[j]? = some n → C.heap (p.val + j) = some (Felt.ofNat' (n.eval C))
+  -- The first case is a reply that is not the one in the record. No accepted run has it (`Join.reply`).
+  | .failed k, v => v = .token ∨ ∃ p q, v = Shape.kept [p, q] ∧
+      C.answers[k]? = some (.failed (Shape.span C.heap p.val q.val))
 
 /-- As many values as terms, and each fits. -/
 def AllIs (C : Scene) : List Term → List Val → Prop
@@ -233,7 +265,8 @@ def opOf : Op → List Term → Nat → Effect
     if b = 0 then .gives [.num x, .num y] [.lt x (.lit wordBound), .lt y (.lit wordBound)] else .never
   | .init i, [x], b => if b = 0 then .gives [.variant i x] [] else .never
   | .pick _, [.variant i x], b => if b = i then .gives [x] [] else .never
-  | .feltSplit, [_, .num x], b => if b = 0 then .gives [.any, .num x] [.lt x (.lit wordBound)] else .unknown
+  | .feltSplit, [_, .num x], b =>
+    if b = 0 then .gives [.any, .num x] [.lt x (.lit wordBound)] else .gives [.any, .any, .any] [.le (.lit wordBound) x]
   | .addOver, [_, .num x, .num y], b =>
     if b = 0 then .gives [.any, .num (.addWord x y)] [.fits x y]
     else .gives [.any, .num (.addWord x y)] [.over x y]
@@ -243,14 +276,24 @@ def opOf : Op → List Term → Nat → Effect
   | .feltAdd, [.num x, .num y], b => if b = 0 then .gives [.num (.add x y)] [] else .never
   | _, _, _ => .unknown
 
+/-- The number is a field element, whatever the call is. -/
+def Num.isWord : Num → Bool
+  | .word _ | .told .. | .hash .. | .base _ | .add .. | .sub .. => true
+  | _ => false
+
 /-- A function of its operands, after its cursors. -/
 def functionOf : Impl → List Term → Nat → Effect
   | .builtin .pedersen, [.num x, .num y], b => if b = 0 then .gives [.num (.hash x y)] [] else .never
   | .storageBase, [.num x], b => if b = 0 then .gives [.num (.base x)] [] else .never
   | .feltBinOp .add, [.num x, .num y], b => if b = 0 then .gives [.num (.add x y)] [] else .never
-  | .feltBinOp .sub, [.num x, .num y], b => if b = 0 then .gives [.num (.sub x y)] [] else .never
-  | .feltIsZero, [.num x], b => if b = 0 then .gives [] [] else .gives [.num x] [.ne x (.lit 0)]
-  | .wideInterval _, [.num x], b => if b = 0 then .gives [.num x] [] else .unknown
+  | .feltBinOp .sub, [.num x, .num y], b =>
+    if b = 0 then .gives [.num (if x.isWord ∧ y = .lit 0 then x else .sub x y)] [] else .never
+  | .feltIsZero, [.num x], b => if b = 0 then .gives [] [.eq x (.lit 0)] else .gives [.num x] [.ne x (.lit 0)]
+  | .wideInterval n, [.num x], b =>
+    if b = 0 then .gives [.num x] (if x.isWord then [.lt x (.lit n)] else [])
+    else .gives [] (if x.isWord then [.le (.lit n) x] else [])
+  | .eq, [.num x, .num y], b => if b = 0 then .gives [] [.ne x y] else .gives [] [.eq x y]
+  | .const c, [], b => if b = 0 then .gives [.num (.lit (Felt.ofInt c).val)] [] else .never
   | _, _, _ => .unknown
 
 /-- What is in a box whose words are `at_`. -/
@@ -261,13 +304,17 @@ def opened (at_ : Nat → Num) : List Shape → Nat → Term
 
 /-- An operation that the comparison does not interpret, with the shapes of its operands and results. -/
 def otherOf : Impl → List Shape → List (List Shape) → List Term → Nat → Effect
-  | .arrayPopFront 1 false, [.array _], [.array _, .box _] :: _, [.rest k], b =>
-    if b = 0 then .gives [.rest (k + 1), .box k] [] else .unknown
+  | .arrayPopFront 1 false, [.array _], [[.array _, .box _], [.array _]], [.rest k], b =>
+    if b = 0 then .gives [.rest (k + 1), .box k] [.more k] else if b = 1 then .gives [.rest k] [.done k] else .unknown
   | .unbox 1, [.box _], [[.word _]], [.box k], b => if b = 0 then .gives [.num (.word k)] [] else .never
   | .unbox n, [.box _], [[.struct ss]], [.reply k j m], b =>
     if b = 0 then if n = m ∧ Shape.total ss = n then .gives [opened (.told k j) ss 0] [] else .unknown else .never
   | .trim t, [.word _], [_, [.word _]], [.num x], b =>
-    if b = 1 then .gives [.num x] [.ne x (.lit (Felt.ofInt t).val)] else .unknown
+    if b = 1 then .gives [.num x] [.ne x (.lit (Felt.ofInt t).val)] else if b = 0 then .gives [] [.eq x (.lit (Felt.ofInt t).val)]
+    else .unknown
+  | .arrayNew, [], [[.array _]], [], b => if b = 0 then .gives [.built []] [] else .never
+  | .arrayAppend, [.array _, .word _], [[.array _]], [.built xs, .num x], b =>
+    if b = 0 then .gives [.built (xs ++ [x])] [] else .never
   | _, _, _, _, _ => .unknown
 
 /-- An operation that asks Starknet nothing. -/
@@ -295,6 +342,7 @@ deriving DecidableEq, Repr
 /-- What the host sees of an argument. -/
 def sent : Shape → Term → Option (List Num)
   | .word _, .num n => some [n]
+  | .array _, .built xs | .struct [.array _], .cons (.built xs) .nil => if xs.length < PRIME then some xs else none
   | _, _ => none
 
 /-- The results of a system call that succeeded, where `k` calls came before it. -/
@@ -303,6 +351,14 @@ def replied (k : Nat) : List Shape → Nat → List Term
   | .word _ :: ss, j => .num (.told k j 0) :: replied k ss (j + 1)
   | .box n :: ss, j => .reply k j n :: replied k ss (j + 1)
   | _ :: ss, j => .any :: replied k ss (j + 1)
+
+/-- The `m` results of a system call on branch `b`, after `k` other calls. -/
+def Lib.results (l : Lib) (k b m : Nat) : List Term :=
+  if b = 0 then .any :: .any :: replied k ((l.gives.headD []).drop 2) 0
+  else if b = 1 then match l.gives[1]? with
+    | some [_, _, Shape.array _] => if m = 3 then [.any, .any, .failed k] else List.replicate m .any
+    | _ => List.replicate m .any
+  else List.replicate m .any
 
 /-! ## All paths -/
 
@@ -364,15 +420,17 @@ def explore (P : Excerpt) : Nat → Place → Option (List Path)
         let on (t : Nat) (xs : List Nat) (outs : List Term) := { s with pc := t, env := (s.env.drop args).setAll xs outs }
         match l.decl, l.impl with
         | .syscall _, some (.syscallFrame op) => if l.gives.isEmpty then none else branches (fun b t xs =>
-            let outs := if b = 0 then
-                .any :: .any :: replied s.asks.length ((l.gives.headD []).drop 2) 0
-              else List.replicate xs.length .any
-            explore P n { on t xs outs with
+            explore P n { on t xs (l.results s.asks.length b xs.length) with
               asks := ⟨op, List.zipWith sent (l.takes.drop 2) (vs.drop 2), b == 0⟩ :: s.asks }) 0 brs
         | .syscall _, _ => none
         | _, _ => branches (fun b t xs => match act l vs b with
             | .never => some []
-            | .gives outs fs => if outs.length = xs.length then explore P n { on t xs outs with facts := fs ++ s.facts } else none
+            | .gives outs fs =>
+              if outs.length = xs.length then
+                -- Two facts that exclude each other: no run is here.
+                if fs.any fun f => s.facts.contains f.no then some []
+                else explore P n { on t xs outs with facts := fs.filter (!s.facts.contains ·) ++ s.facts }
+              else none
             | .unknown => explore P n (on t xs (List.replicate xs.length .any))) 0 brs
       | _, _ => none
 

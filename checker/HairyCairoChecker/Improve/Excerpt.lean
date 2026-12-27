@@ -29,6 +29,10 @@ private def used : Row → Option Nat
 private def block (rows : Array Row) (cuts : List Nat) (start : Nat) : List Row :=
   (rows.extract start ((cuts.find? (· > start)).getD start)).toList
 
+/-- Cut a long function into parts, because Lean reads no literal of many hundred items. -/
+private def parts (start : Nat) (rows : List Row) : List (Nat × List Row) :=
+  (List.range ((rows.length + 199) / 200)).map fun k => (start + 200 * k, (rows.drop (200 * k)).take 200)
+
 /-- The functions that can be within from these. Each of the `fuel` steps looks at one call. -/
 private def within (next : Nat → List Nat) : Nat → List Nat → List Nat → List Nat
   | 0, seen, _ | _, seen, [] => seen
@@ -49,7 +53,7 @@ def Join.excerpt (j : Join) (start : Nat) : Except String Excerpt := do
   let some (f, entry) := old.funcs.toList.zipIdx.find? (·.1.1 == start) | throw "no entry point of the comparison"
   let cuts := (old.rows.size :: old.funcs.toList.map (·.1) ++ old.rows.toList.filterMap callee).eraseDups.mergeSort
   let starts := (within (fun s => (block old.rows cuts s).filterMap callee) (old.rows.size + 1) [] [start]).mergeSort
-  let code := starts.map fun s => (s, block old.rows cuts s)
+  let code := starts.flatMap fun s => parts s (block old.rows cuts s)
   let libs ← (code.flatMap fun p => p.2.filterMap used).eraseDups.mergeSort.mapM (libOf j)
   return { entry, start := f, code, libs }
 
@@ -83,14 +87,18 @@ private def showLib (l : Lib) : String :=
     s!", impl := {flat l.impl},\n      takes := {flat l.takes},\n      gives := {flat l.gives}"
   s!"\{ id := {l.id}, decl := {flat l.decl}{more} }"
 
-/-- The definition of `name` as this literal. -/
-def Paths.Excerpt.source (p : Excerpt) (name : String) : String :=
-  let code := ",\n".intercalate (p.code.map fun (s, rows) => s!"  ({s}, [\n{wrap (rows.map showRow)}])")
-  s!"def {name} : Excerpt where
+/-- The definition of `name` as this literal, after one definition for each part of the code. -/
+def Paths.Excerpt.source (p : Excerpt) (name about : String) : String :=
+  let part (s : Nat) := s!"{name}{s}"
+  let rows := p.code.map fun (s, rows) =>
+    s!"/-- The rows from {s}. -/\ndef {part s} : List Row := [\n{wrap (rows.map showRow)}]\n\n"
+  let code := p.code.map fun (s, _) => s!"({s}, {part s})"
+  s!"{String.join rows}/-- {about} -/
+def {name} : Excerpt where
   entry := {p.entry}
   start := {p.start}
   code := [
-{code}]
+{wrap code}]
   libs := [
 {wrap (p.libs.map showLib)}]
 "

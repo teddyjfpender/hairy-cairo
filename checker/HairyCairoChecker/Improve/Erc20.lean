@@ -130,8 +130,11 @@ private def lastIs (n : Nat) (p : Path) : Bool := match p.result.getLast? with
   | some (.variant i _) => i == n
   | _ => false
 
+/-- The arguments that the property is about. It does not say what is in the event. -/
+private def stated (a : Ask) : List (Option (List Num)) := if a.op == emit then a.args.map fun _ => none else a.args
+
 private def transfers (p : Path) (borrow carry : Bool) : Bool :=
-  p.asks.map (fun a => (a.op, a.args)) == requests borrow carry && (shown borrow carry).all p.facts.contains
+  p.asks.map (fun a => (a.op, stated a)) == requests borrow carry && (shown borrow carry).all p.facts.contains
 
 /-- One path does what `Transferred` says. -/
 private def good (p : Path) : Bool :=
@@ -174,10 +177,15 @@ private def Asked (C : Scene) : List (SystemCall × List (Option (List Num))) �
   | w :: ws, r :: rs => (r.1 = code w.1 ∧ Sent C w.2 r.2) ∧ Asked C ws rs
   | _, _ => False
 
-private theorem asked_of : ∀ {as : List Ask} {es : List (EndToEnd.Event Request Reply)}, AskIs C as es →
-    Asked C (as.map fun a => (a.op, a.args)) (es.map fun e => (e.request.selector, e.request.args))
+private theorem sent_none : ∀ {ns : List (Option (List Num))} {args : List (List Felt)}, Sent C ns args →
+    Sent C (ns.map fun _ => none) args
   | [], [], _ => trivial
-  | _ :: _, _ :: _, is => ⟨⟨is.1.op, is.1.args⟩, asked_of is.2⟩
+  | _ :: _, _ :: _, h => ⟨nofun, sent_none h.2⟩
+
+private theorem asked_of : ∀ {as : List Ask} {es : List (EndToEnd.Event Request Reply)}, AskIs C as es →
+    Asked C (as.map fun a => (a.op, stated a)) (es.map fun e => (e.request.selector, e.request.args))
+  | [], [], _ => trivial
+  | _ :: _, _ :: _, is => ⟨⟨is.1.op, by dsimp only [stated]; split <;> first | exact is.1.args | exact sent_none is.1.args⟩, asked_of is.2⟩
 
 private theorem asked_cons {w : SystemCall × List (Option (List Num))} {ws} {rs : List (Felt × List (List Felt))}
     (h : Asked C (w :: ws) rs) : ∃ args rest, rs = (code w.1, args) :: rest ∧ Sent C w.2 args ∧ Asked C ws rest := by
@@ -390,12 +398,12 @@ private theorem all_good {P : Excerpt} (h : checks P = true) :
 /-- **`transfer` of the original class does what `Transferred` says**, in every finished run of any prover, at any gas,
 with any answers of Starknet. This is about the statements of the original Sierra file and proved once. -/
 theorem transfer_paths {J : Join} (reads : J.reads transferCode = true) {F : AirFns} {R : RunContext}
-    {refund : Nat → List Val → Nat} {decode : List Val → Ending} {i : Input Val} (here : i.entry = transferCode.entry)
+    {refund : Nat → List Val → Nat} {decode : List Val → Ending} (field : Refine.FieldMemory R.heap) {i : Input Val} (here : i.entry = transferCode.entry)
     {first last : Felt} (fits : ∀ answers, AllIs ⟨F, R.heap, first, last, answers⟩ arguments i.args) {y : Shown}
     (run : (J.original F R refund decode).free J.pair.old.listing ⟨i, trivial⟩ (y.1, some y.2)) :
     Transfer F R decode i first last (observed y) := by
   obtain ⟨ps, paths, all⟩ := all_good transfer_checked
-  obtain ⟨q, mem, vs, is, ending⟩ := explore_sound (reads_sound reads) paths here (fits _) run
+  obtain ⟨q, mem, vs, is, ending⟩ := explore_sound field (Paths.reads_sound reads) paths here (fits _) run
   exact good_transferred (all q mem) is ending
 
 /-- **The CASM of every accepted class keeps it.** `new` is any program that `accept` accepted for the original. Every

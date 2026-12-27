@@ -432,7 +432,10 @@ optimized class, from the one proof. If the recipient is the caller, the two bal
 requests are made in which order. It says nothing about calls that do not end, about gas, or about the host.
 
 `Paths.explore_sound` is the general tool: a finite list has all paths of an entry point without loops, with the conditions of
-each branch. `make test-property` also has a token that subtracts the wrong way round. It is refused as a successor, its
+each branch. It follows the arrays that a program makes one element at a time (event keys and data, panic data, the returned
+words), the reason of a failed system call, and the length of the calldata. It leaves out a branch if two of its tests
+exclude each other. A loop, and an array that is read at a variable index, are outside of it.
+`make test-property` also has a token that subtracts the wrong way round. It is refused as a successor, its
 statements are not those of the copy, and the check of its paths fails (`swapped_refused`).
 
 ### From a proof about the CASM of the original
