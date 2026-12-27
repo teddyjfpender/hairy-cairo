@@ -727,9 +727,27 @@ selector of the variant of the contract in front, unless that variant is `#[flat
 `impl Hooks: HooksTrait<TContractState>`. It gets the only one that the contract has in scope: with none or with a second one a
 use is refused. That is the rule of Cairo, which refuses a choice. `get_dep_component!` and `get_contract` are outside.
 
-**Imports.** A name that has a meaning here, such as `Zero`, `Map` or `get_caller_address`, must come from its own path. Any other
-import is allowed, and a use of it is refused if the reader does not know it. Each method that the reader knows needs its own
-trait in scope, also `read` and `write` of the storage. So a trait of a package cannot change what such a method means.
+**Names.** A mistake about the meaning of a name is dangerous. Whoever supplies a contract also picks the class, and can pick one that does
+what the reader wrongly understood. The comparison would then accept it. So there is one rule for all places:
+
+- A name is read in the module where its text stands. [`Scope`](../../spec/HairyCairoSpec/Contract/Scope.lean) has the names of one module.
+  It is made only by `Project.scope`, which refuses the module if a name with a meaning is declared in it, is a generic parameter,
+  or is imported from any path but its own. `use a::b as u128;` is such an import. `Scope.one_meaning` proves this for every scope.
+- The names with a meaning are `meanings`: the types, traits, functions and variants of the corelib that the reader knows (also the ones of the prelude, such as `None`),
+  the names that the compiler makes, and the macros. An import of everything (`*`) is refused, because it does not show its names.
+- Types, constants and bodies reach the elaborator only through `Names.typed`, `Names.value` and `Names.body`. They ask `Names.reads` for every name in the text,
+  and it refuses one that the module binds and the reader does not know. `Names.reads_sound` proves this. To any other name the elaborator gives a meaning only if it is
+  in `meanings`: `enumOf_known`, `structNamed_known`, `coreFn_known` and `integer_known`. No local variable can have a name with a meaning.
+- A method needs its own trait in scope. If a trait of the given files has a method with the same name, a use of it is refused. All other imports must lead
+  to a declaration in the given files, or come from `core` or `starknet`.
+- A file is accepted for a module only if the file of its parent is given and says `mod x;` once and without attributes. Only the
+  file of the contract can stand alone.
+
+A module that breaks the rule is refused with everything in it. If it is the contract, that is the whole contract. What cannot be resolved is refused where it is used.
+
+**The source must be valid Cairo, and this is not checked.** The claim is about what a source means that the official compiler accepts. The reader refuses some invalid sources,
+such as two traits with one method or an enum of events without its `derive`, but not all. Compile the source with the official compiler if you did not get it from
+someone you trust. The reader also takes `core` and `starknet` for the corelib of Cairo 2.22.0, and a file for one of these packages is refused.
 
 **Attributes.** They decide which functions are entry points, and the compiler can leave some out without an error. It ignores
 `#[external(v0)]` in an impl that has no `#[abi(per_item)]`, and `#[cfg(..)]` can remove an impl or a function. So the
@@ -764,7 +782,7 @@ the 17 pinned ones of `cairo-lang-starknet` 2.22.0, and the sources are the file
 So 7 of the 17 contracts are covered completely, and 28 entry points are not covered.
 
 **OpenZeppelin.** `ERC20Upgradeable` of OpenZeppelin Contracts for Cairo 4.0.1, with class hash
-`0x02dd4ae358341029b8f2d5a4dee3a36a9ae6a13aecf37a27c98754d57d0f9b3f`, is built from 9 files of 4 packages.
+`0x02dd4ae358341029b8f2d5a4dee3a36a9ae6a13aecf37a27c98754d57d0f9b3f`, is read from 25 files of 6 packages.
 [Its folder](../../conformance/contract-source/openzeppelin/README.md) has the files and the class. **15 of its 19 entry points** are
 accepted from the Cairo source down to CASM: `transfer`, `approve`, `transfer_from`, `transferFrom`, the ones that read balances, supply,
 allowances, decimals and the owner, and the ones that change the owner. Not covered are the constructor, `name` and `symbol`, which use `ByteArray`,
@@ -793,9 +811,19 @@ parameter, has another panic text or address, or returns a word: 7 changes.
 entry points than functions that look like one: an impl without `#[abi(per_item)]`, and `#[cfg(test)]` on an impl, on an
 external function and on the constructor. The reader refuses each source, with its own class and with the class that has all entry
 points. With `#[abi(per_item)]` the same contract is accepted completely.
-Another 29 sources have a construct that the reader does not know, such as `#[rename(..)]` on a storage variable, a
-method `is_zero` of the contract itself, a second impl for the hooks of a component, or `#[cfg(test)]` on a file, a component, a hook or an export.
-Each is refused with its reason.
+Another 22 sources, which the compiler accepts too, have a construct that the reader does not know, such as `#[rename(..)]` on a storage variable, a
+method `is_zero` of the contract itself, or `#[cfg(test)]` on a file, a component, a hook or an export.
+Each is refused with its reason at exactly the entry points that use it, with its own class and with the unchanged one. If the construct can change every entry point,
+all are refused. The compiler rejects 7 more, such as a second impl for the hooks of a component, and the reader refuses them too.
+
+**Names with another meaning.** [`check_contract_names.py`](../../tools/check_contract_names.py) takes each name that the reader knows and each place where a source can use it: the contract, a component, the file of
+an interface, the module of an event, a module of constants, a parameter, a local variable and a generic parameter. There it gives the name another meaning, by a
+declaration, by `use .. as`, by `use` of everything or by a trait with the same method. That makes 9795 sources. The official compiler rejects 7020 of them, and
+1915 do what the unchanged contract does. The other 860 do something else. The reader refuses 855 of them and accepts 5, each only with its own class. No
+source is accepted with the class of the unchanged contract if it does something else. The reader accepts 198 of the 215 unchanged contracts, so a refusal there says less for the other 17.
+Seven more sources were found in a review, and an earlier version accepted them with the wrong class. They are refused, and so is the unchanged contract with their class.
+[`names.json`](../../conformance/contract-source/names.json) has the result of every source. The test compiles one in 40 again, and gives the reader all those that do something else.
+This is a search with a fixed list of declarations. It does not prove that no other source is misread.
 
 **Runs.** The testing host of cairo-lang-runner runs sequences of calls on one state, with much gas and at `10000 + price`
 and one below. The evaluator of the source (`Act.run`) makes the same calls on a storage of its own. Every system call, reply

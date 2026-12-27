@@ -189,6 +189,7 @@ test-contract-class: hs rs lean runners check-corelib
 ## (docs/spec/24-source-to-sierra.md, 24.8). Add CONTRACT_SOURCE_ARGS=--update after a review.
 test-contract-source: hs rs lean runners check-corelib
 	$(PYTHON) tools/check_contract_source.py --hs $(HC_HS) $(CONTRACT_SOURCE_ARGS)
+	$(PYTHON) tools/check_contract_names.py --hs $(HC_HS) $(CONTRACT_SOURCE_ARGS)
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
 test-hs: hs rs lean check-corelib
