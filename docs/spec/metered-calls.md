@@ -7,31 +7,28 @@ types, input and result layouts, CASM offset and builtins. The hashes identify t
 files in [the pinned class pairs](class-binding-fixtures.json).
 
 The default class certificate establishes conditional Sierra-to-CASM lowering.
-Every class in this inventory still has a typed and an outcome refusal. Each first
-wrapper has an implicit parameter outside the scalar registry, including the system
-pointer or an unsupported builtin. Calldata is a structure around a snapshot of a felt
-array. Success and panic carry different nested structures. Decoding either payload
-requires memory evidence. Treating both pointers as unconstrained integers would lose it.
+All 17 classes refuse unique raw returns. The [minimal class](#exact-metered-return-family)
+also passes a separate outcome check. It covers the empty return span and the
+one-cell panic span. Decoding the word of that panic requires memory evidence.
 
 ## What the required claim returned
 
-The [actual CLI report](../../conformance/contract-checks.json) records the checks,
-assumptions and proof-input digests for each metered class. Its inventory
+The [default CLI report](../../conformance/contract-checks.json) records the actual checks,
+assumptions, digests of the six proof inputs and a digest of `class-entries.json`. Its inventory
 digest identifies the exact 116 entry points. Each request included the original
 compiled class. All 17 passed the bytecode, structured hint, segmentation,
-version and entry checks and retained conditional lowering. The results of the
-stronger requests were identical across these classes.
+version and entry checks and retained conditional lowering.
 
 | Requested result | Accepted classes | First obstacle |
 | --- | ---: | --- |
 | Typed Sierra-to-CASM | 0/17 | `OBL-AUTO-TYPE` at statement 0 |
-| Outcome Sierra-to-CASM | 0/17 | `OBL-AUTO-OUTCOME` at statement 0 |
+| Outcome Sierra-to-CASM | 1/17 | The other 16 refuse `OBL-AUTO-OUTCOME` at statement 0 |
 | Whole contract | 0/17 | No whole-class prover installed in this build |
 
-The CLI grants zero whole-call proofs across the 116 entries. The first wrapper in
-13 classes has a system pointer outside the scalar registry. Two first encounter
+Without a class prover, the CLI grants zero whole-call proofs across the 116 entries. The first wrapper in
+13 classes has a System pointer outside the inventory's scalar list. Two first encounter
 Pedersen, one EcOp and one RangeCheck96. These observations locate the first
-unsupported implicit. They do not enumerate all the missing rules.
+non-scalar implicit. They do not determine the compiler verdict.
 
 There is another and weaker claim, [`finished-calls`](../certify.md#calls-of-a-contract). It covers only calls that end, says
 nothing about whether a call ends, takes the replies of Starknet as given, and covers no message from L1. `hc certify` checks
@@ -58,10 +55,12 @@ reported refusal passes this regression test. The last command requires typed, o
 whole-class acceptance on every class. **It should fail today.** Even a green result would
 leave the separate source, deployment and application obligations.
 
-The middle command consumes the interface from [Cairo VM Lean #235](https://github.com/starknet-innovation/cairo-vm-lean/pull/235)
-and failed storage requests from [#238](https://github.com/starknet-innovation/cairo-vm-lean/pull/238).
-Use [the tested VM revision](https://github.com/starknet-innovation/cairo-vm-lean/commit/476aef720e958770ad52decc80134d40c7382894)
-or a checkout with the same source closure.
+The middle command consumes the interface from [Cairo VM Lean #235](https://github.com/starknet-innovation/cairo-vm-lean/pull/235),
+failed storage requests from [#238](https://github.com/starknet-innovation/cairo-vm-lean/pull/238) and
+failed events and the explicit deployment policy from [#243](https://github.com/starknet-innovation/cairo-vm-lean/pull/243).
+Use [the tested VM revision](https://github.com/starknet-innovation/cairo-vm-lean/commit/b593422b1ea40b77bf76edc5851f33b8a2499483)
+or a checkout with the same source closure. The [earlier tested VM revision](https://github.com/starknet-innovation/cairo-vm-lean/commit/476aef720e958770ad52decc80134d40c7382894)
+had a different source pin.
 It needs the pinned Scarb archive and executable from `make setup` and the external VM checkout with the pinned packages, upstream
 formal proofs and Lean toolchain prepared as for `make test-cairo-vm-lean`. It rebuilds
 the selected dependency closure and the shared ABI and journal modules into a temporary
@@ -70,6 +69,186 @@ directory using the VM's own toolchain. The VM source pin in
 toolchain and Lake metadata. The comparison never grants a certification claim.
 `make conform` runs the coverage gate by default. Setting `HC_CAIRO_VM_LEAN`
 also runs the differential suite.
+
+## Require a call proof
+
+Use the original class and compiled class from the 2.22.0
+`cairo-lang-starknet` crate and the prepared VM checkout described above.
+Set `HC_ROOT` to the Hairy-Cairo checkout, `DATA` to the crate's `test_data`
+directory, and put this build of `hc`, `hc-oracle`, `hc-hs` and `hc-check`
+together on your path. The first run can take several minutes.
+
+```sh
+export HC_CLASS_CHECK="$HC_ROOT/tools/check_metered_class.py"
+export HC_CAIRO_VM_LEAN="$VM_ROOT"
+P="$DATA/minimal_contract__minimal_contract"
+hc certify "$P.contract_class.json" --casm "$P.compiled_contract_class.json" \
+  --require contract-class --timeout 1200 --json
+```
+
+This opt-in request requires the whole class. Keep `--casm` to bind a
+supplied artifact. Omitting it checks only the generated image. The sole
+entry is `empty`.
+[The instantiated call theorem](../../tools/MeteredClass.lean) covers
+every representable caller, address, storage state, budget and calldata
+array under the Cairo 2.22.0 testing schedule. It characterizes the exact
+receipt at **any** step limit, including nonexistence under the precharge.
+[The history theorem](../../tools/MeteredHistory.lean) gives runs for
+every finite list of funded calls at limit 4096 and world preservation
+for any accepted history. Neither a trace nor honest hint execution is
+a premise. Run `make test-metered-class HC_CAIRO_VM_LEAN="$VM_ROOT"` to
+compare a fresh check against the [record](../../conformance/contract-minimal.json)
+and exercise the six input mutations.
+
+For the stateful class, require the [whole counter](../../tools/MeteredCounterClass.lean)
+and select the getter independently by dispatch kind and canonical lowercase
+hex selector. Supply both artifacts. The counter modules and shared HC
+sources are pinned by their aggregate SHA-256 in
+[metered_instance.py](../../tools/metered_instance.py). A changed or
+missing dependency refuses the claim.
+
+```sh
+P="$DATA/new_syntax_test_contract__counter_contract"
+S=external:0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca
+hc certify "$P.contract_class.json" --casm "$P.compiled_contract_class.json" \
+  --require contract-class,contract-entry --entry "$S" --timeout 1200 --json
+```
+
+This requests `get_counter` with empty calldata, a u128 counter value and
+any representable budget. There is no admission below 10,000. Otherwise the
+unique receipt exists exactly when its step count fits the limit.
+
+| Budget | Steps | Result | Gas charged |
+| --- | ---: | --- | ---: |
+| 10,000–14,479 | 20 | Out of gas before the read | 10,000 |
+| 14,480–19,479 | 22 | Syscall out of gas at the read | 14,480 |
+| 19,480 and above | 28 | Initial value, one read and two range checks | 17,840 |
+
+Every getter receipt leaves the world unchanged. The other three methods
+have separate proofs. Each admits calls starting at 10,000 and requires
+enough steps for its precise outcome.
+
+| Method | Semantics under the testing schedule |
+| --- | --- |
+| `constructor` | Withdrawal fails below 25,750. The first write fails below 30,750. The second fails below 35,750 and undoes the first. Otherwise both slots commit. |
+| `increase_counter` | Withdrawal fails below 38,990. Reading fails below 43,990. Overflow panics before writing. A fitting sum needs 48,990 to write and 49,990 to emit. A failed event cancels the write. |
+| `decrease_counter` | The deployment registry must be empty. Below 63,400 the withdrawal fails, below 68,400 the read fails, below 129,400 the call runs out of gas. Otherwise the callee is missing. All four cases restore the initial world. |
+
+The [whole theorem](../../tools/MeteredCounterProgram.lean) covers dispatch
+and arbitrary finite lists of typed commands at one address. The counter is
+a u128 and the other address is below 2^251. All keys and values, including
+shadowed ones, must be representable. Each prefix preserves these conditions.
+The model predicts when a complete execution exists, constructs witnesses
+when it does, and determines the public receipts for every accepted witness.
+Panic discards writes and events. A second constructor is a legal model command.
+Deployment ordering, malformed ABI inputs and a live callback are outside the claim.
+Run
+`make test-metered-getter HC_CAIRO_VM_LEAN="$VM_ROOT"` to reproduce
+the [class and entry record](../../conformance/contract-getter.json).
+
+For a concrete example, set `HC_COUNTER_CASE` to the absolute path of a
+JSON file containing the following array before invoking the command above.
+The adapter additionally runs the checked class in the private build.
+
+```json
+[{"address":"77","counter":"7","other":"42","calls":[
+  {"entry":"constructor","caller":"33","calldata":["11","42"],"budget":"35749","step_limit":4096},
+  {"entry":"get_counter","caller":"33","calldata":[],"budget":"19480","step_limit":4096}
+]}]
+```
+
+The `contract-class` receipt adds `session`. Look for a tentative 11, a
+panic, a restored 7 and a readback of 7. At 35,750 the readback is 11.
+Requests are independent, with at most 8 scenarios, 32 calls in total and
+64 KiB. Use canonical unsigned decimal strings for words and u64 gas,
+and a u64 integer step limit. A `blocked` result identifies the first
+call lacking admission or steps. The remaining suffix has no receipts.
+The class theorem is independent of these examples.
+
+Check exit zero, `required[].reached` and the matching check under
+`units[0].checks`. The `contract-entry` receipt uses `hc-entry-check/v1`.
+Its sole `entries` row names the function ID, statement, offset, theorem,
+input domain and premises. The image digest is `image_sha256`. The
+`contract-class` receipt retains the other rows, the six input digests,
+the history decision, the VM source pin and the Lean source digests and
+assumption lists under `proof`. A partial result has a nonempty
+`together` or an uncovered row. A top-level adapter `ok` alone is never
+a class claim.
+
+The recorded opt-in examples together cover five scoped entry theorems
+out of 116. Both classes have joint model theorems. Neither
+example changes the compiler counts. No class has all three required
+checks. No source, deployment or named application property is counted.
+`tools/test_contract_proofs.py` checks the recorded scope and denominators.
+Use `make require-contract-proofs` with both environment variables above
+to measure the full inventory afresh. Read the `coverage` section of
+`contract-checks.json` even when that command exits nonzero. The field
+`scoped_vm_entry_theorems` counts individually named domains in bound
+receipts. `all_three_classes` requires typed, outcomes and class-model
+acceptance for the same class. `entries_in_those_classes` counts only the
+entries of such classes.
+
+The adapter rebuilds the pinned VM source closure in a private directory
+and checks an instance against every bytecode word, dispatch row, nominal
+wrapper signature and normalized system site. Lean checks the exact
+class literal and audits the exported theorems. A wrapper signature
+check (`CheckedClass.typed`) concerns the dispatch ABI. The baseline
+lowering check still permits an ill-typed Sierra operation. The external reader,
+build and testing-model assumptions are [explicit](../assumptions.md#metered-call-prover).
+`--reject-external` refuses these claims. Only a separate Sierra check
+can add a `typed` or `typed-family` result. Lowering and VM execution are separate
+checks, with no proved compiler refinement between them. The source,
+deployment, network gas schedule and application intent remain outside
+these claims. [ADR 0074](../adr/0074-checked-class-claims.md) explains
+the acceptance boundary.
+
+### Pair a counter with a Boolean policy
+
+The separate [callback theorem](../../tools/MeteredCounterPolicyProgress.lean)
+checks the original decrease entry with either of two fixed 70-word
+policies. `MeteredCounter.Callback.exact_funded` gives both directions of
+the claim. `Ready` suffices to construct a pair. Every accepted pair has
+the predicted parent and child receipts and leaves the policy world
+unchanged. The caller supplies distinct contract addresses, representable
+worlds, a u128 counter and amount, enough steps for both frames, and an
+initial u64 budget of at least 129,400. The child receives the initial
+budget less 119,400 and spends 1,570 in 16 steps.
+
+The successful policy permits a debit only when the amount fits the
+balance. At 130,870 through 131,869 gas a fitting debit reaches the
+event, fails and rolls back the write. At 131,870 the event and debit
+commit together. A denial, underflow or insufficient gas preserves the
+original world. Parent gas includes the child charge. Report the
+child's steps separately. Reproduce with the prepared VM and Scarb 2.22.0.
+
+```sh
+python3 -I tools/test_metered_policy.py --vm-root "$VM_ROOT" \
+  --oracle "$PWD/rs/target/release/hc-oracle" \
+  --runner "$PWD/build/runners/release/o2-run" --scarb "$(command -v scarb)"
+```
+
+The driver also checks a panicking and a non-Boolean policy as controls.
+The joint proof does not attach either one to the Boolean theorem. A
+lower budget can stop the parent before a child enters. Such calls in a
+nonempty registry are outside this paired profile. The original empty
+registry class claim is unchanged.
+
+### Exercise late counter failures
+
+The differential suite runs a second 19-call history on the original
+counter. The driver selects `--empty-deployments` for the Rust runner and
+`"empty_deployments": true` once at the root of the Lean plan. Every request
+in that history carries this assumption. A paired call with a live peer
+cannot use it. Without the option an unbound child is an error.
+
+The constructor sets the value to 7 and the owner to 42. A decrease by
+one meets a missing target with 0, 60,999, 61,000 or more gas at the call.
+The suite checks the charge, exact failure words, absent child and fresh
+readback. An increase by one reaches the event with 0 or 999 gas after a
+tentative write of 8. Each failing call leaves 7 visible. At 1,000 gas the
+event succeeds and the next read sees 8. These extra probes exercise
+specific VM traces outside the selector counts. They make no assertion
+about an actual deployment or other inputs.
 
 ## Try another class
 
@@ -176,6 +355,45 @@ escrow example with native comparisons. Each SDK test runs its own controls.
 The test writes `contract-applications.json` only after every step passes. Use
 the original reports for the supported path and assumptions. A successful run is
 evidence for those profiles only. It contributes zero to the release proof count.
+
+## Read a multiplication by a saved constant
+
+The [multisig preset](../reference/storage-layout.md#review-a-multisig-rotation)
+packs two integers into a storage word. Its getter and setter multiply by a
+power of two from an earlier stack cell. The equations are in the Cairo
+field. A consumer must still prove the integer bounds before interpreting
+the result as a packed storage value.
+
+Import [`MeteredStackScale`](../../tools/MeteredStackScale.lean) and call
+`MeteredPayment.Flow.stackScale k next pc ap fp ks fs` in a path reader.
+Both operands must be direct stack reads. The rule checks that one of their
+slots carries `Fact.lit slot k` in the current path facts. It passes
+`Fact.scale destination otherSlot k` and the updated registers to `next`.
+For a coefficient embedded in the instruction stream, use the original
+`MeteredPayment.scaled` rule.
+
+`MeteredPayment.Flow.stackScale_sound` proves the continuation goal under
+`Flow.Bound` for any successful execution satisfying the incoming facts.
+Those facts must already hold in that same memory. The untrusted witness
+may assign the second factor arbitrarily subject to the CPU constraints.
+The rule adds no assumption about how a hint computes that factor.
+
+To check the original `MultisigAccountUpgradeable` pair, use the VM checkout
+prepared for the metered calls above and the exact external release files
+pinned by [the multisig profile](../../tools/oz_multisig.py).
+
+```sh
+python3 -IB tools/test_metered_stack_scale.py --vm-root "$VM_ROOT" \
+  --class "$CLASS" --casm "$CASM"
+```
+
+The report gives the instruction positions and the transitive assumptions.
+The [controls](../../tools/MeteredStackScaleCheck.lean) check both operand
+orders, changed multipliers, moved operands, missing literals, the AP update,
+an FP-relative input and the immediate rule. The short continuation tests
+use an isolated instruction followed by the VM return sentinel. These local
+tests establish neither reachability in the original program nor the
+multisig permission policy.
 
 ## What a replay checks
 
@@ -434,3 +652,142 @@ OpenZeppelin token or multi-contract application to its named law remain open.
 
 See [the class binding checks](class-binding.md), [the decision](../adr/0073-metered-call-evidence.md)
 and [#102](https://github.com/teddyjfpender/hairy-cairo/issues/102).
+
+## Exact metered return family
+
+Require `typed-family` on the original minimal class without a VM prover.
+Use the same `DATA` and tools as above. The checks need the 2.22.0 gas
+metadata. The last command uses the checker package's prepared Lean build.
+
+```sh
+P="$DATA/minimal_contract__minimal_contract"
+Q="$DATA/new_syntax_test_contract__counter_contract"
+unset HC_CLASS_CHECK
+out=$(mktemp -d)
+hc certify "$P.contract_class.json" --casm "$P.compiled_contract_class.json" \
+  --require typed-family --json -o "$out/minimal"
+hc-oracle class-inputs "$Q.contract_class.json" -o "$out/counter"
+(cd checker && lake env lean -j1 --run ../tools/MeteredOutcomeControls.lean \
+  "$out/minimal" "$out/counter/input.sierra.json")
+```
+
+Look for `sierra-casm-outcomes: accepted` and `sierra-casm-typed: refused`.
+The [checker](../../checker/HairyCairoChecker/SierraCasm/MeteredWrapper.lean)
+matches all 52 statements, including the gas-failure branch, and the
+[declarations](../../checker/HairyCairoChecker/SierraCasm/MeteredLayout.lean)
+of the wrapper and three helpers. The result applies to every admissible
+input and every Sierra context. CASM refinement requires `Automatic.Run`.
+
+Take the actual argument cells `[[rc],[g],[sys],[lo,hi]]`. Here `g` is
+the gas after paying the 10,000 call charge, with `g + 10000 < 2^64`.
+The wrapper compares calldata endpoints and never reads a calldata word.
+The [return proof](../../checker/HairyCairoChecker/SierraCasm/MeteredReturn.lean)
+gives exactly these raw Sierra results as `p` ranges over the field.
+
+| Input | Range check | Gas | System | Result cells |
+| --- | --- | --- | --- | --- |
+| `lo = hi` | `rc + 1` | `g + 8630` | `sys` | `[0,p,p]` |
+| `lo ≠ hi` | `rc + 1` | `g` | `sys` | `[1,p,p+1]` |
+
+For instance, with zero gas after charging, empty calldata returns 8,630
+gas. With an extra word it returns zero gas and a one-cell panic span.
+Each helper returns `[p,p+1]`. Arithmetic on the addresses is field
+arithmetic. The result alone implies neither valid allocation bounds nor
+the panic contents. `MeteredWrapper.distinct` proves that at the very same
+input and in the very same context the allocating helper admits two
+different raw results. Requiring `typed` remains an error.
+
+For an application that reads the result, use the separate
+[`MeteredWrapper.public_iff`](../../checker/HairyCairoChecker/SierraCasm/MeteredSpan.lean)
+theorem. Supply the complete outcome check, the checked wrapper match and
+frame sizes, a fixed end-pointer append at statement 47, and an actual
+`Automatic.Run` with admissible gas. The input span must fit without
+wrapping in a prior heap whose assignments the run preserves. Require
+six return cells with ordered span endpoints. Neither their contents
+nor the result tag is assumed. The output is unique after reading the
+span. Empty calldata returns an empty list. Extra calldata returns the
+one word `Input too long for arguments` read at the panic pointer.
+[The placement proof](../../checker/HairyCairoChecker/SierraCasm/MeteredPayload.lean)
+uses the checked CASM append. It does not infer ownership or freshness.
+
+The [controls](../../tools/MeteredOutcomeControls.lean) construct four
+`Automatic.machineRun` witnesses on the original code. They use two
+allocation addresses and both branches, taking 13 or 20 steps before
+the final return. A short trace, altered System result or wrong panic
+word fails. The test also changes a dead branch, costs and types.
+
+For the counter getter, [`MeteredRead.read_iff`](../../checker/HairyCairoChecker/SierraCasm/MeteredRead.lean)
+gives a different result. With empty calldata and at least 4,480 gas
+after charging, a return requires the System record at statement 27
+with the actual pointer, selector, remaining gas, domain zero and counter
+key. Conversely, that request, its matching reply and a return on the
+selected continuation suffice. `MeteredRead.no_family` uses gas 9,480
+and an empty heap to disprove totality in every context for that input.
+Neither result grants a class-wide counter claim or assumes a storage
+handler. See [ADR 0076](../adr/0076-metered-results.md).
+
+## Paid counter getter
+
+Use the original counter and a fresh compiler result. This check runs
+in the Hairy-Cairo Lean package. It needs no external VM checkout.
+
+```sh
+unset HC_CLASS_CHECK
+Q="$DATA/new_syntax_test_contract__counter_contract"
+out=$(mktemp -d)
+hc certify "$Q.contract_class.json" --casm "$Q.compiled_contract_class.json" \
+  --require sierra-to-casm --json -o "$out/counter"
+(cd checker && lake env lean -j1 --run ../tools/MeteredGetterControls.lean "$out/counter")
+```
+
+The `hc certify` command binds the supplied compiled
+class and verifies complete lowering. Both all-functions checks still
+refuse. The [Lean client](../../tools/MeteredGetterControls.lean) checks
+the paid getter on those same artifacts. The [test driver](../../tools/test_paid_getter.py) runs this check in
+`make test-contract-coverage` and audits the theorem assumptions. It
+grants no additional CLI claim.
+
+Use [`MeteredRead.verify`](../../checker/HairyCairoChecker/SierraCasm/MeteredGetterCheck.lean)
+to check the getter declarations, the selected statements, the complete
+certificate and placement of the array append. Let `B` be a budget from
+19,480 through 2^64 − 1 before charging 10,000. Supply empty calldata and
+a storage view indexed by contract address and key. The value `v` at
+`state owner MeteredRead.slot` must fit a u128.
+
+The [`Paid` premise](../../checker/HairyCairoChecker/SierraCasm/MeteredStorage.lean)
+requires a real request at the System pointer. Every matching request
+must have these seven cells, in order.
+
+| Selector | Gas in | Domain | Key | Gas out | Failure flag | Value |
+| --- | --- | --- | --- | --- | --- | --- |
+| StorageRead | B − 14,480 | 0 | `slot` | B − 19,480 | 0 | v |
+
+A field pointer can represent two natural addresses. For pointer 1
+they are 1 and 1 + PRIME. The proof enumerates every legal address,
+including the limit on the instruction offset. The test proves that
+conflicting records really would allow both 7 and 8 in the syscall
+relation. `Paid` rejects them, and also rejects an empty heap.
+`Paid.of_handler` can use an existing System contract together with
+positive placement and the specified effect. The address and storage
+view are external inputs. The request contains no owner field.
+
+* `Verified.sierra` proves progress on every permitted execution and
+  both directions of the typed return relation. For each pointer `p`
+  the raw return is `[[rc+2],[B−17840],[sys+7],[0,p,p+1]]`. Pointers
+  use field arithmetic. `Verified.realizable` constructs a context and
+  two distinct typed returns for every admissible budget and word.
+* Given a returning `Automatic.Run` on the same memory,
+  `Verified.placed` proves that the cell at the chosen pointer contains
+  `v`. With ordered endpoints, `Verified.public_iff` proves exactly
+  one decoded result, a success with the single word `v` and those gas
+  and pointer values.
+* [`Verified.run`](../../checker/HairyCairoChecker/SierraCasm/MeteredGetterRun.lean)
+  checks the actual machine steps, the final RET, both the finite
+  and total-memory records and the output bounds. A zero read beyond
+  the image would agree with total memory's default zero. This client
+  requires the cell in the image. The test checks six executions of
+  28 steps, including limits on the budget and word.
+
+No general CASM termination, allocator ownership, other branch,
+source equivalence or deployment follows. The separate segmented VM
+getter proof checks its own execution and storage model.

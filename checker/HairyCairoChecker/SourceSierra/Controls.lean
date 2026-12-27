@@ -371,7 +371,7 @@ theorem shows {op : String} {args : List Nat} {x : Felt}
   have placed : (L.place call).args = [[0], [1]] := by
     obtain ⟨ins, dom, typed⟩ := (L.place call).typed
     rw [f] at dom
-    have long := typed.length.trans (Refine.mapM_length dom)
+    have long := typed.length.trans (Automatic.inputDomains_length dom)
     match e : (L.place call).args, long with
     | [a, b], _ => rw [e] at same; exact same
   cases e : Automatic.evaluate (binary op args) {} ⟨0, 0, [(0, 0), (1, 0)], [0]⟩ [[0], [1]] with
@@ -434,7 +434,7 @@ theorem forever_wrong :
   have placed : (L.place call).args = [[0], [1]] := by
     obtain ⟨ins, dom, typed⟩ := (L.place call).typed
     rw [f] at dom
-    have long := typed.length.trans (Refine.mapM_length dom)
+    have long := typed.length.trans (Automatic.inputDomains_length dom)
     match e : (L.place call).args, long with
     | [a, b], _ => rw [e] at same; exact same
   have straight : Straight (bytes lessText) := by

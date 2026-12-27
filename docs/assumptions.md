@@ -163,6 +163,31 @@ enables none.
 | `external_debug` | none | Debug output is valid | Printed text could be wrong |
 | `external_cheatcode` | `host.cheatcode` | The test host gives valid answers to cheatcodes | A test could show a wrong result. This is for tests only. |
 
+### Metered call prover
+
+The optional [metered checker](spec/metered-calls.md#require-a-call-proof)
+adds these premises only for its call claims. They do not change the release
+trust policy. The external assumptions also prevent `--reject-external` acceptance.
+
+| Name | Assumption or restriction | Consequence if ignored |
+| --- | --- | --- |
+| `external_metered_reader` | The selected external prover, oracle and reader translate the supplied class, signatures, hints and metering inputs faithfully. | The theorem could describe a different program. |
+| `external_vm_build` | The VM Lean toolchain, pinned dependencies and local imports are trusted. The adapter rebuilds the selected VM sources and checks the generated instance. | A compromised build can report an unchecked proof. |
+| `external_cairo_testing_222` | The application relies on the modeled local Cairo 2.22.0 testing host, syscall rules and gas schedule. | Gas, storage replies and validation can differ on another host. |
+| `representable_call` | Addresses and keys fit 251 bits, storage values fit the field, budgets and calldata lengths fit 64 bits. | The theorem gives no execution outside that range. |
+| `counter_read_domain` | The selected getter receives empty calldata and a stored u128. | The getter theorem says nothing about a call outside this domain. |
+| `counter_constructor_domain` | The constructor receives exactly a u128 and a contract address below 2²⁵¹. | The entry theorem does not cover malformed constructor calldata. |
+| `counter_update_domain` | Each update receives one u128. The live count fits u128 and the other address fits 251 bits. | The history and update theorems only apply to this typed storage and input domain. |
+| `empty_registry` | An explicit testing host has no deployed callback contracts. | A decrease invokes no successful child. Deployed callbacks require a separate paired proof. |
+
+The separate Lean [paid getter](spec/metered-calls.md#paid-counter-getter)
+requires `MeteredRead.Paid`. This is an explicit premise on the actual
+storage record and the caller's external storage view. It requires a
+matching request and an exact response for every matching System address.
+The owner comes from the execution context, outside the record. Supplying
+another state with the same word at that slot cannot authenticate its
+owner. No compiler or VM gate assumes this premise by default.
+
 ## Honest runs only
 
 These describe how the official VM gives out memory. A proof shows one memory, and nothing in it says who

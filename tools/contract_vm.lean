@@ -99,10 +99,7 @@ private def addressArg (m : Store) (r : Registers) (j : Json) : Check Address :=
 
 private def ascii (s : String) : Nat := s.toList.foldl (fun n c => n*256 + c.toNat) 0
 
-structure Context where
-  caller : Nat
-  address : Nat
-  selector : Nat
+abbrev Context := Metered.Context
 
 private def contextCells (ctx : Context) (seg : Int) : Array Trace.Binding :=
   block seg 2 #[val ctx.caller,val ctx.address,val ctx.selector]
@@ -125,6 +122,16 @@ structure Host where
   fresh : Int := 32
   effects : Array Json := #[]
 
+/-- Failed six-cell request followed by remaining gas, tag and panic span.
+No publication, write or child execution takes place at this site. -/
+private def refused (s : Host) (request : Array Json) (left : Nat) (data : List Nat)
+    (missing : Bool := false) : Check Host := do
+  let reply := block 3 (s.cursor+6) #[val left,val 1,ptr s.fresh 0,ptr s.fresh data.length]
+  let m ← load s.mem (reply ++ block s.fresh 0 (data.toArray.map val))
+  let row := request ++ #[.str (toString left),.str "1",toJson (data.map toString)]
+  let effect := Json.arr (if missing then row.push .null else row)
+  return {s with mem := m, fresh := s.fresh+1, cursor := s.cursor+10, effects := s.effects.push effect}
+
 private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
   let p ← pointer s.mem (← stack r (← j.getObjVal? "base"))
   let offset ← decimal (← j.getObjValAs? String "add")
@@ -144,19 +151,22 @@ private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
     let args ← span s.mem 3 (s.cursor+4)
     let reason := if gas < 61000 then "Syscall out of gas" else "CLASS_HASH_NOT_DECLARED"
     let left := if gas < 61000 then gas else gas-61000
-    let reply := block 3 (s.cursor+6) #[val left,val 1,ptr s.fresh 0,ptr s.fresh 1]
-    let m ← load s.mem (reply ++ block s.fresh 0 #[val (ascii reason)])
-    let effect := Json.arr #[.str "LibraryCall",.str (toString gas),.str (toString hash),
-      .str (toString sel),toJson (args.map toString),.str (toString left),.str "1",
-      toJson [toString (ascii reason)]]
-    return {s with mem := m, fresh := s.fresh+1, cursor := s.cursor+10, effects := s.effects.push effect}
+    return ← refused s #[.str "LibraryCall",.str (toString gas),.str (toString hash),
+      .str (toString sel),toJson (args.map toString)] left [ascii reason]
   if tag == ascii "CallContract" then
-    let some peer := s.peer | throw "unbound or recursive child"
     let address ← atCell 2
     let selector ← atCell 3
+    let args ← span s.mem 3 (s.cursor+4)
+    if s.context.emptyDeployments then
+      if s.peer.isSome then throw "peer in empty deployment map"
+      let left := if gas < 61000 then gas else gas-61000
+      let words := if gas < 61000 then [ascii "Syscall out of gas"]
+        else [ascii "CONTRACT_NOT_DEPLOYED", ascii "ENTRYPOINT_FAILED"]
+      return ← refused s #[.str "CallContract",.str (toString gas),.str (toString address),
+        .str (toString selector),toJson (args.map toString)] left words true
+    let some peer := s.peer | throw "unbound or recursive child"
     unless gas ≥ 61000 && s.child.isNone && address == peer.address &&
         address != s.context.address && selector == peer.selector do throw "call outside peer profile"
-    let args ← span s.mem 3 (s.cursor+4)
     -- The child is precharged 10,000 by its own wrapper. Charge it only once.
     let (world,outcome,left,report,evidence) ← peer.invoke (gas-51000) args
     let data := outcome.words ++ (if outcome.panic then [ascii "ENTRYPOINT_FAILED"] else [])
@@ -206,10 +216,10 @@ private def service (s : Host) (r : Registers) (j : Json) : Check Host := do
       out := #[gas-5000,0]
       start := 5
   else if tag == ascii "EmitEvent" then
-    unless gas ≥ 1000 do throw "event gas"
     let ks ← span s.mem 3 (s.cursor+2)
     let data ← span s.mem 3 (s.cursor+4)
     row := #[toJson "EmitEvent",toJson (toString gas),toJson (ks.map toString),toJson (data.map toString)]
+    if gas < 1000 then return ← refused s row gas [ascii "Syscall out of gas"]
     start := 6
     out := #[gas-1000,0]
   else throw s!"unsupported syscall {tag}"
@@ -298,9 +308,14 @@ def journal (m : Store) (ctx : Context) (stop : Nat) : Check (List CallJournal.O
       let left ← get 6
       let tag ← get 7
       let words ← span m 3 (cursor+8)
-      unless target != ctx.address && gas ≥ 61000 && left ≤ gas-51000 && tag ≤ 1 do
-        throw "invalid child response"
-      ops := CallJournal.Op.invoke gas target selector args left tag words :: ops
+      if ctx.emptyDeployments then
+        unless left == Metered.missingLeft gas && tag == 1 && words == Metered.missingWords gas do
+          throw "invalid missing contract response"
+        ops := CallJournal.Op.contractMiss gas target selector args :: ops
+      else
+        unless target != ctx.address && gas ≥ 61000 && left ≤ gas-51000 && tag ≤ 1 do
+          throw "invalid child response"
+        ops := CallJournal.Op.invoke gas target selector args left tag words :: ops
       cursor := cursor+10
     else if kind == ascii "GetExecutionInfo" then
       unless gas ≥ 1000 && (← get 2) == gas-1000 && (← get 3) == 0 do throw "info response"
@@ -311,11 +326,17 @@ def journal (m : Store) (ctx : Context) (stop : Nat) : Check (List CallJournal.O
       ops := CallJournal.Op.info gas ctx.caller ctx.address ctx.selector :: ops
       cursor := cursor + 5
     else if kind == ascii "EmitEvent" then
-      unless gas ≥ 1000 && (← get 6) == gas-1000 && (← get 7) == 0 do throw "event response"
       let keys ← span m 3 (cursor+2)
       let data ← span m 3 (cursor+4)
-      ops := CallJournal.Op.emit gas keys data :: ops
-      cursor := cursor + 8
+      if gas < 1000 then
+        unless (← get 6) == gas && (← get 7) == 1 &&
+            (← span m 3 (cursor+8)) == [ascii "Syscall out of gas"] do throw "failed event response"
+        ops := CallJournal.Op.eventFailure gas keys data :: ops
+        cursor := cursor + 10
+      else
+        unless (← get 6) == gas-1000 && (← get 7) == 0 do throw "event response"
+        ops := CallJournal.Op.emit gas keys data :: ops
+        cursor := cursor + 8
     else
       let key ← get 3
       unless (← get 2) == 0 && key < 2^251 do throw "storage request"
@@ -360,6 +381,8 @@ def op : CallJournal.Op → Metered.Op
   | .emit g ks ds => .emit g ks ds
   | .libraryMiss g h s args => .libraryMiss g h s args
   | .storageFailure g k v => .storageFailure g k v
+  | .eventFailure g ks ds => .eventFailure g ks ds
+  | .contractMiss g a s args => .contractMiss g a s args
   | .invoke g a s args left tag data => .invoke g a s args left tag data
 
 /-- Translation preserves the full ordered journal. In particular this
@@ -370,7 +393,7 @@ theorem replay (s : CallJournal.World) (xs : List CallJournal.Op) :
   | nil => rfl
   | cons x xs ih =>
     cases x with
-    | info | invoke | libraryMiss | storageFailure => exact ih s
+    | info | invoke | libraryMiss | storageFailure | eventFailure | contractMiss => exact ih s
     | read g k v =>
       simp only [List.map_cons,op,Metered.replay,CallJournal.replay]
       change (if CallJournal.get s k = v then _ else _) = _
@@ -555,7 +578,26 @@ private def supply (m : Store) (e : Metered.Entry) (r : Registers) : Check Store
     next ← (spec.applyDeduction next row col).mapError fun err => reprStr err
   return next
 
-private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Option Peer := none) :
+/-- Export the same immutable store and registers used by the checked frame.
+Felt words are decimal strings. Pointers have two integral coordinates. -/
+private def snapshot (trace : Trace.Fixture) (before after : CallJournal.World) : Json :=
+  let addr := fun (a : Address) => toJson (a.segment,a.offset)
+  let reg := fun (r : Registers) => Json.arr #[addr r.pc, toJson r.ap, toJson r.fp]
+  let binding := fun (b : Trace.Binding) =>
+    Json.arr #[addr b.address, match b.value with
+      | .felt x => toJson (toString x.val)
+      | .relocatable a => addr a]
+  let state := fun (w : CallJournal.World) =>
+    Json.mkObj [("cells",toJson (w.cells.map fun (k,v) => (toString k,toString v))),
+                ("events",toJson (w.events.map fun (ks,vs) => (ks.map toString,vs.map toString)))]
+  Json.mkObj [("registers",.arr (#[reg trace.initial] ++ trace.successors.map reg)),
+              ("memory",.arr (trace.memory.map binding)),
+              ("public_input",.arr (trace.publicInput.map binding)),
+              ("public_output",.arr (trace.publicOutput.map binding)),
+              ("before",state before),("after",state after)]
+
+private def call (p : Program) (prior : CallJournal.World) (q : Json)
+    (peer : Option Peer := none) (emptyDeployments : Bool := false) :
     Check (CallJournal.World × CallABI.Outcome × Nat × Json × Option CallJournal.World ×
       Metered.Evidence) := do
   let budget ← q.getObjValAs? Nat "gas"
@@ -567,8 +609,9 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
     | .ok value => value.getNat?
     | .error _ => pure 4096
   unless limit > 0 && limit ≤ 65536 do throw "unsupported trace step limit"
-  let context := Context.mk caller address e.selector
-  let request : Metered.Request := ⟨.cairoTesting222,p.cls,e.kind,⟨caller,address,e.selector⟩,
+  if (q.getObjVal? "empty_deployments").isOk then throw "select deployments once for the whole plan"
+  let context : Context := ⟨caller,address,e.selector,emptyDeployments⟩
+  let request : Metered.Request := ⟨.cairoTesting222,p.cls,e.kind,context,
     args.map Felt.ofNat,budget,world prior,limit⟩
   match Metered.admitCall request with
   | .unsupported => throw "unsupported class dispatch, arguments or gas"
@@ -656,6 +699,7 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
       throw "minimal execution differs from the proved witness"
     let changed := {request with cls := {p.cls with code := p.cls.code.set! 0 (Felt.ofNat 0)}}
     if MeteredABI.minimalTarget changed e ||
+        MeteredABI.minimalTarget {request with ctx := {context with emptyDeployments := true}} e ||
         MeteredABI.minimalTarget request {e with offset := e.offset+1} ||
         MeteredABI.minimalTarget {request with cls := {p.cls with entries := [e,e]}} e then
       throw "minimal theorem accepted altered code or dispatch"
@@ -675,12 +719,17 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
       throw "changed committed events passed"
     if !ops.isEmpty && verify {observed with ops := observed.ops.drop 1} witness then
       throw "dropped effect passed"
+    if ops.any (fun x => match x with | .contractMiss .. | .invoke .. => true | _ => false) then
+      if Metered.frame {request with ctx := {context with emptyDeployments := !emptyDeployments}}
+          e observed witness then throw "changed deployment assumption passed"
     let altered := observed.ops.map fun x => match x with
+      | .eventFailure g ks ds => Metered.Op.eventFailure g ks (0::ds)
+      | .contractMiss g a sel args => Metered.Op.contractMiss g (a+1) sel args
       | .emit g ks ds => Metered.Op.emit g ks (0::ds)
       | _ => x
     if decide (altered ≠ observed.ops) then
-      let some wrong := Metered.close request.before altered observed.outcome | throw "event control"
-      if verify {observed with ops := altered,after := wrong} witness then throw "changed event data passed"
+      let some wrong := Metered.close request.before altered observed.outcome | throw "effect control"
+      if verify {observed with ops := altered,after := wrong} witness then throw "changed effect data passed"
     if outcome.panic then
       let some pending := Metered.replay request.before observed.ops | throw "missing provisional state"
       if decide (pending ≠ observed.after) && verify {observed with after := pending} witness then
@@ -694,7 +743,11 @@ private def call (p : Program) (prior : CallJournal.World) (q : Json) (peer : Op
     priceControls (Metered.statement request e observed witness) witness s.mem loads
   let extra := if (q.getObjVal? "prices").toOption == some (.bool true) then
     [("cost_loads",toJson loads)] else []
-  return (after,outcome,left,Json.mkObj (app ++ extra ++ [("status",toJson (if tag == 0 then "success" else "panic")),
+  let audit := if (q.getObjVal? "include_trace").toOption == some (.bool true) then
+    [("trace", snapshot witness.fixture prior after)] else []
+  let mode := if emptyDeployments then
+    [("empty_deployments",toJson true),("committed",toJson (!outcome.panic))] else []
+  return (after,outcome,left,Json.mkObj (app ++ extra ++ audit ++ mode ++ [("status",toJson (if tag == 0 then "success" else "panic")),
     ("values",toJson data),("gas_counter",toJson left),("effects",toJson s.effects),
     ("steps",toJson rows.size),("range_check",toJson rc.offset)]),s.child.map Prod.fst,evidence)
 
@@ -731,7 +784,14 @@ private def paired (j peer : Json) : Check Json := do
   return .arr rows
 
 def run (j : Json) : Check Json := do
-  if let .ok peer := j.getObjVal? "peer" then return ← paired j peer
+  let emptyDeployments ← match j.getObjVal? "empty_deployments" with
+    | .ok value => value.getBool?
+    | .error _ => pure false
+  if emptyDeployments && (j.getObjVal? "registry").isOk then throw "registry in empty deployment map"
+  if let .ok peer := j.getObjVal? "peer" then
+    if emptyDeployments || (peer.getObjVal? "empty_deployments").isOk then
+      throw "paired plans require a live peer"
+    return ← paired j peer
   let p ← program j
   let calls ← j.getObjValAs? (Array Json) "calls"
   let some first := calls[0]? | throw "empty plan"
@@ -740,7 +800,7 @@ def run (j : Json) : Check Json := do
   let mut actions := #[]
   let mut results := #[]
   for q in calls do
-    let (next,_,_,row,_,evidence) ← (call p state q).mapError fun e =>
+    let (next,_,_,row,_,evidence) ← (call p state q none emptyDeployments).mapError fun e =>
       s!"call {results.size} {e}"
     unless owner == evidence.request.ctx.address do throw "single-owner history changed address"
     actions := actions.push (MeteredHistory.fromEvidence evidence)

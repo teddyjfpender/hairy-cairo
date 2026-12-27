@@ -94,12 +94,12 @@ not only [the runs of an honest virtual machine](docs/honest-runs.md).
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Test programs, compiled with gas (the default) | 100 | 100 | 39 | 14 | 8 | 7 | 7 |
 | The same programs, compiled without gas | 100 | 99 | 34 | 11 | 9 | 0 | 0 |
-| Starknet example contracts | 17 | 17 | 0 | - | - | - | - |
+| Starknet example contracts | 17 | 17 | 1 | - | - | - | - |
 
 All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, because the program asks for its gas. In the example contracts, calls that end are covered for 99 of 116 entry points, under the [assumptions about Starknet](docs/assumptions.md#calls-of-a-contract) and only with `--require finished-calls-listed`: all of them in 11 contracts, and none in 4. The claim `contract-class`, which needs a prover of its own, holds for 0 of these contracts. With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source: 100 of 100 test programs with gas are certified, and 12 of 12 small programs, of which our own front end compiles 12. `hc certify NEW --original OLD` compares an optimized contract with the original. 29 of 29 classes have the claim `optimized-to-original`: 12 public ones and 17 examples, with 522 entry points. In 11 of these classes the optimizer changed nothing, so the claim compares equal programs there. 292 of the entry points can reach code that it changed. All of the entry points need [assumptions about Starknet and the caller](docs/assumptions.md#original). 221 need no assumption about types inside the contract.
 <!-- end of coverage -->
 
-We chose these programs, so they say little about yours. The last four columns are different claims, so do not add them up.
+The table uses the default build without the [optional class prover](docs/spec/metered-calls.md#require-a-call-proof). We chose these programs, so they say little about yours. The last four columns are different claims, so do not add them up.
 - **A run exists:** shown only for [memory with much room between its parts](docs/assumptions.md#honest-runs-only).
 - **Enough gas:** the report prints a bound for each turn of a loop and each recursive call. A run that starts with less may
   panic with `Out of gas`, and the proof does not say if it really needed more. It also does not show that a run exists.
@@ -108,8 +108,8 @@ We chose these programs, so they say little about yours. The last four columns a
 ## Documentation
 
 - **Use it:** [which command do I need?](docs/guide/README.md), [install](docs/guide/install.md), [download](docs/guide/download.md),
-  [first program](docs/guide/first-program.md), [certify a contract](docs/guide/certify-a-contract.md), [read a
-  report](docs/guide/read-a-report.md), [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
+  [first program](docs/guide/first-program.md), [certify a contract](docs/guide/certify-a-contract.md), [prove counter rollback](docs/spec/metered-calls.md),
+  [read a report](docs/guide/read-a-report.md), [optimize for gas](docs/guide/optimize.md), [use it in CI](docs/guide/ci.md),
   [troubleshooting](docs/guide/troubleshooting.md)
 - **More commands:** [`hc gas`](docs/gas.md) shows the gas of your tests by source line, [`hc advise`](docs/advise.md)
   proposes patches that save it, [`hc bound`](docs/bound.md) limits the gas of an entry point, [`hc facts`](docs/facts.md)

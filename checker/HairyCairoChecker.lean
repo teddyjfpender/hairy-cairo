@@ -30,6 +30,9 @@ import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenFamily
 import HairyCairoChecker.TokenDecimals
 import HairyCairoChecker.SierraCasm.Progress
+import HairyCairoChecker.SierraCasm.MeteredRead
+import HairyCairoChecker.SierraCasm.MeteredGetterRun
+import HairyCairoChecker.SierraCasm.MeteredSpan
 import HairyCairoChecker.SierraCasm.ChargedRange
 import HairyCairoChecker.SierraCasm.ChargedNetworkRun
 import HairyCairoChecker.SierraCasm.ChargedNetwork

@@ -1,0 +1,265 @@
+{
+ "claims": [
+  "contract-class",
+  "contract-entry",
+  "sierra-to-casm"
+ ],
+ "compiled_sha256": "32eb3a92eb9898de4155f36ce9a49a7da5b168820b2f67de5525ac2de0203949",
+ "name": "new_syntax_test_contract__counter_contract",
+ "receipt": {
+  "always": [
+   "external_metered_reader",
+   "external_vm_build",
+   "external_cairo_testing_222"
+  ],
+  "charged": true,
+  "entries": [
+   {
+    "claim": "contract-entry",
+    "domain": "caller, address and keys < 2^251, values < p, budget < 2^64, one u128 amount, stored u128 counter, stored 251-bit callback address, any step limit, explicitly empty deployment registry",
+    "function_id": 2,
+    "kind": "external",
+    "name": "decrease_counter",
+    "offset": 228,
+    "premises": [
+     "representable_call",
+     "counter_update_domain",
+     "empty_registry"
+    ],
+    "reason": "",
+    "result": "Admitted at 10000. The unique receipt exists iff its steps fit. Every receipt panics and restores storage and events. Below 63400 the withdrawal fails, below 68400 the read fails, below 129400 CallContract exhausts its gas. Otherwise the callee is missing.",
+    "selector": "0x1eba36d511298a2737ab793eaa7ae3ddc25a8b1cbbf2d7b38c0137d7c273e99",
+    "statement": 159,
+    "theorem": "CheckedClass.decrease"
+   },
+   {
+    "claim": "contract-entry",
+    "domain": "caller, address and keys < 2^251, values < p, budget < 2^64, one u128 amount, stored u128 counter, stored 251-bit callback address, any step limit",
+    "function_id": 1,
+    "kind": "external",
+    "name": "increase_counter",
+    "offset": 112,
+    "premises": [
+     "representable_call",
+     "counter_update_domain"
+    ],
+    "reason": "",
+    "result": "Admitted at 10000. The unique receipt exists iff its steps fit. Commit the new value and CounterIncreased event iff the sum fits u128 and budget is at least 49990. Every panic restores storage and events, including after a successful write.",
+    "selector": "0x245f9bea6574169db91599999bf914dd43aebc1e0544bdc96c9f401a52b8768",
+    "statement": 75,
+    "theorem": "CheckedClass.increase"
+   },
+   {
+    "claim": "contract-entry",
+    "domain": "caller, address and keys < 2^251, values < p, budget < 2^64, empty calldata, u128 slot value, any step limit",
+    "function_id": 0,
+    "kind": "external",
+    "name": "get_counter",
+    "offset": 0,
+    "premises": [
+     "representable_call",
+     "counter_read_domain"
+    ],
+    "reason": "",
+    "result": "No admission below 10000. Exact receipt iff admitted and within the step limit. Below 14480, Out of gas in 20 steps without a syscall. Below 19480, Syscall out of gas in 22 steps at the failed read. Otherwise the initial counter in 28 steps, one read, two range checks, cost 17840. World unchanged in all cases.",
+    "selector": "0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca",
+    "statement": 0,
+    "storage_key": "223925651276572801467025322450506123433664924558092583619131301620304795732",
+    "theorem": "CheckedClass.getter"
+   },
+   {
+    "claim": "contract-entry",
+    "domain": "caller, address and keys < 2^251, values < p, budget < 2^64, exactly [initial_counter: u128, other_contract_addr: address < 2^251], any step limit",
+    "function_id": 3,
+    "kind": "constructor",
+    "name": "constructor",
+    "offset": 344,
+    "premises": [
+     "representable_call",
+     "counter_constructor_domain"
+    ],
+    "reason": "",
+    "result": "No admission below 10000. Exact receipt iff admitted and within the step limit. Below 25750, withdrawal panic in 20 steps. Below 30750, first write fails in 42 steps. Below 35750, second write fails in 53 steps and cancels the first. Otherwise both writes commit in 55 steps. No events, no change to storage on panic.",
+    "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+    "statement": 243,
+    "theorem": "CheckedClass.construct"
+   }
+  ],
+  "format": "hc-class-check/v2",
+  "history": {
+   "domain": "caller, address and keys < 2^251, values < p, budget < 2^64, u128 counter and 251-bit address slots. Finite typed requests for one address under the testing profile. Decrease uses an empty deployment registry.",
+   "readback": "CheckedClass.readback",
+   "result": "The model returns exactly the accepted receipt sequences and final states. Each accepted prefix preserves the slot types. A panic preserves the full world. A failed admission or inadequate step cap permits no complete run.",
+   "rollback": "CheckedClass.rollback",
+   "theorem": "CheckedClass.history",
+   "unique": "CheckedClass.unique"
+  },
+  "ok": true,
+  "profile": "hc-metered-class/v1",
+  "proof": {
+   "source_sha256": {
+    "CheckedClass.lean": "d1becc297169833c5887ee81669f0de6cb19c33beb6945090dfa01ecda35a864",
+    "MeteredABI.lean": "0b304c07c91b871db18a3f86204a156f99be0718cff9de575070d15fad40ff80",
+    "MeteredClass.lean": "b6fd1c4e833734929f164cb1476dba1da004fa72f5e2f162697e7bbf7dbbb84a",
+    "MeteredCounter.lean": "77aa9033a972cbc9c960d7ca193fd4868ea46ed24b8031a049436b21257f2846",
+    "MeteredCounterAddress.lean": "3bdc8559b17fc3c849aa855f9a8046e304fc3eca146a070dcbf02c42d4c52eec",
+    "MeteredCounterAddressPath.lean": "0f0d61281d366cedb220d4964125a0a73d38ef27dd43d7811535e7c696af7b10",
+    "MeteredCounterArg.lean": "5dd759706118bd785929d965f052e676b7ddabb730a5204a53059d76f74bb4a1",
+    "MeteredCounterClass.lean": "5fa3a22423a07f877f9027a0eca6819206e36fe3fcea6b20a8cda25208328238",
+    "MeteredCounterCommands.lean": "3370aab48a0e1e48214ed1b61ded009c975461998f17d31bbaed8a618dcb2f43",
+    "MeteredCounterConstructorExit.lean": "0ef694058a00627db8d8736577333db399d72db3bf15fabbb0e963ad5dfaec8d",
+    "MeteredCounterConstructorInput.lean": "bcabb62df5fa14f2fb715ce09e520d1c4fdf0300243f2fa507c4a684111fd93a",
+    "MeteredCounterConstructorJournal.lean": "3fac36530cea40d168b12df90f951a40a868cf0e1833016503bf7d2bffa2170e",
+    "MeteredCounterConstructorPlan.lean": "f2a08fe66965155bc2b6b3670205fbe45b75ece64336729eccad1534d36fbd20",
+    "MeteredCounterConstructorProgress.lean": "27bce442997ae5d6785285bbd13d45f740f877ec7ed50c2da32bcaac3e5052e2",
+    "MeteredCounterConstructorResult.lean": "e787cd3d063e6b272fe540fd28610af012df489e7fb6863109750212467105f8",
+    "MeteredCounterConstructorSound.lean": "944c830501711b89efd48d68da0b13eea75b5527d6934260046b503d38a811df",
+    "MeteredCounterConstructorWalk.lean": "51a14bb366b8136adbad418a5a1154dcbf9c4ce18a578b497629cf34d279d4b1",
+    "MeteredCounterDecrease.lean": "75f5ff888d8658bc4bbaf7e319e0f03720e8925d6c4594a112dc1d1000362a3f",
+    "MeteredCounterDecreaseInput.lean": "a8f7b8009075282b6040177dce64c982c889f018ba60c731fa951100aac6b0a0",
+    "MeteredCounterDecreasePlan.lean": "0739cb7f9604106325f646094061c8291a0f4538333c12a2c93fe77238d13d60",
+    "MeteredCounterDecreaseProgress.lean": "43b9c247d803cd85f2357ebdcd38d5df151bb992db51dee09ef195f1db197320",
+    "MeteredCounterDecreaseWalk.lean": "f672de172e61f5c8de05c83e90606a1819b0c89f68bf93ed26413e6da1faab1b",
+    "MeteredCounterDenied.lean": "55e3290df09792872d027dd405dbc137e42f95cd4f55bbe49cea8ca99b5c2549",
+    "MeteredCounterEarly.lean": "63231dd6fef397ac6de387e49bb9d91c3a7d04d1491f14adea1f8c0b5003c47c",
+    "MeteredCounterEmit.lean": "7fab3f76e54782f34934d7f632c70baefb772515a060950c107cf0c32eb93091",
+    "MeteredCounterFailure.lean": "f2d2d7fe8c14d5e1e843f358c2e616b1b5a53b1283469010f37d391b0059195e",
+    "MeteredCounterFrame.lean": "8c8f0227f9a75ead1520c49c5a8bff1d25ddc226e650ec7fc43f6c7362089945",
+    "MeteredCounterGetter.lean": "8a000ea871ae3538c6c20312e1503945a73c9d2ee46492bd32dd439d0a5c1b0c",
+    "MeteredCounterHost.lean": "b6e736dce5ed920a6762209d90316553df142b2193fec19f49e7c8295cdbdd2b",
+    "MeteredCounterIO.lean": "c5180ee91b37869eab61d154d45154089e8ffbc08422630ac983b790bc29e6c3",
+    "MeteredCounterImage.lean": "d05391b7075856f62fb29b0533f5025a3e8b8b8bd3ce027971e5117a16aac375",
+    "MeteredCounterIncrease.lean": "fadc0eedff30760bc5f02848145e728ceb6728202d11a6829160c0661b30e81c",
+    "MeteredCounterIncreaseAbort.lean": "c42d9fce807b9eb9f10c9b0bacbe598acecf9d5a4d2f15f50f920118a146f98c",
+    "MeteredCounterIncreaseCPU.lean": "de0e854f3a8f3d13acde3bf64961a549d0ac4bdd0cadea33e2244f15aaee4ccb",
+    "MeteredCounterIncreaseEvent.lean": "514bbd79ea991358aec46ed3e342d1801280f3c8eacf37cb7fd0a2a1a7b6ebdb",
+    "MeteredCounterIncreaseEventWalk.lean": "0ddaacfdef8a0f02d45b97df4ca97482a9f853084c3910627e0f9efae79da122",
+    "MeteredCounterIncreaseExit.lean": "00269539f75d12c789678df2aea95fddbaedf7ecd145667a8f277de183d44c69",
+    "MeteredCounterIncreaseHost.lean": "7db34b5274f9f0cabfb474c81d8e74645f110a66c4cf168c9dbe6611df47c6d7",
+    "MeteredCounterIncreaseJournal.lean": "932e8bdfa8bf0bd818abc42d6fa372f61fb0a787a306579620e7618ed46306bc",
+    "MeteredCounterIncreaseOverflow.lean": "81800a173c19d58a7d7bd6e0104a1c4c840f2e78466336630b38803134377127",
+    "MeteredCounterIncreasePlan.lean": "eae4620f401d586070bb3f10c89634d5b177e6abe3a29ddb01539edc61a66ef4",
+    "MeteredCounterIncreaseProgress.lean": "7437ef97ebb54d5e24da50b57f51719ea84ee6c9596aedf9b6d9a98f0285dd44",
+    "MeteredCounterIncreaseResult.lean": "6e8a5d5e8ca8f0e9ebf7ef0ef981321cabce74cb175690b966c5a7c3a92324e2",
+    "MeteredCounterIncreaseSuccess.lean": "0400477e8cff4be3ddbffd523bcffaa0d191e1144831cf7b0a14d42a81f6185f",
+    "MeteredCounterIncreaseSum.lean": "5292c5b7f80c7d9a4695fbb5a7cd9754cb9fcdc703235cc73510eec5efb5f343",
+    "MeteredCounterIncreaseWalk.lean": "d6777578eda2adb894efebea0c4ba5eb7e2fa68e1315048daa57a495f02827b7",
+    "MeteredCounterLedger.lean": "28757747234e10281f4b74f4e917d8656275a6b079d1ecb19a8c89359ac0cd89",
+    "MeteredCounterMemory.lean": "e705a1aa0bd852b557cad7f28ce24ebfa238ac03d4115b029f5efaf1363765a5",
+    "MeteredCounterMethod.lean": "59f4e4764ab9d8ae2bf84e6a8d789ce26e629c7b778c5132641567be5ff4a390",
+    "MeteredCounterMiss.lean": "7165fb1e506cc2b99e965aafd67420cdf650cd8c9c9015d8422ebac0338d6c01",
+    "MeteredCounterPath.lean": "1becef0ef33edd5c73f08a5fbc840f52ff80c23a7d8c7c9b4854682bfdc6bede",
+    "MeteredCounterPathRules.lean": "3b42083c280f6b4c0745f18c83d4f050a1695ce0b4110be1935a7a3a6ac52d71",
+    "MeteredCounterPointer.lean": "066f96f9eb3b002d0c1e568c050daea0de69e132f31c4ff4801d0cd87938f9b6",
+    "MeteredCounterPolicy.lean": "6c4f0082c99f636b259e52ff71da42e2a1f8a85f52bcf2f5240ef61ae3205ff2",
+    "MeteredCounterProgram.lean": "a37d414f1a69f66edcc0dae749fe15bb7ef85f36bc8ab41501e809c41d8a68a3",
+    "MeteredCounterRange.lean": "cf37564e8fbb1f1bdd81e6f4472beeefd70e3e6814fac1b5c2acb39aa3a67e21",
+    "MeteredCounterRead.lean": "c4b38600d87858301e2d531ac8eaa509c81884e33ff94a5b7a55125f9132ff23",
+    "MeteredCounterReadback.lean": "ae916bb03047b4b6cd6d536bc2bc5e056eb55579b423676b3e8e152589945c6b",
+    "MeteredCounterRefusal.lean": "b3296edc885e5c37bed23582cf6d9b94fabd5b2909af7bfa56b1a54d54cb0f88",
+    "MeteredCounterRefusalPath.lean": "3a6c0d4fb09da951e2b3196751fbd0465cc11188172293ac027451b9361ac384",
+    "MeteredCounterRefusalPlan.lean": "ce460369b1f0a9885c3042f024f0da3b2f24f7af5e84d5276b2687155c31f376",
+    "MeteredCounterRoute.lean": "4d5b3af9c7f96c8043610b255a600676533655ee385c3c7e132e8bd821fd6daa",
+    "MeteredCounterSession.lean": "67b1b228513596f9f134e4eed2c4646f956b92e9c02ff5d5a688fc1b2fb5a1e3",
+    "MeteredCounterSlice.lean": "98a0c6c7dc1d4387064d91c7d37e6bae5cfb3c5fa0274e3d6f0c3221975983bb",
+    "MeteredCounterSound.lean": "2222b84a3a48794093e68700daadb050da15a2b8dc06b923858db6054e06d2de",
+    "MeteredCounterState.lean": "2b94f81b757ace8d9ee8cd57891bda2c220e957ac070444beba30f3310a3c347",
+    "MeteredCounterSteps.lean": "9b9ea87bc80693f935174aa1c4ebb5c56516118ded6ad48f21d970c3db0ed165",
+    "MeteredCounterU128.lean": "db8ee519bac21f199979c71ac708e9ba055889425cc2ab284f063db7de471468",
+    "MeteredCounterUpdate.lean": "7b3715cb72c099658f0ef4cac73760d33436a4ab67910ad6af0cfe595b61b0c5",
+    "MeteredCounterUpdateFailure.lean": "a09fa2227392bb68e31c7e00e4521a04f6782b18a4bf7ae4cd864518ef97f420",
+    "MeteredCounterUpdateLow.lean": "731f341b2cfd01741c913e02d31a2187c9d5afa787f8aa1d4e637b0e63e227b4",
+    "MeteredCounterUpdatePlan.lean": "5732e3b96b819adaa0a6e5738b65f7643b2c3cf7a5b704eec17213c5067a5a4c",
+    "MeteredCounterUpdateRead.lean": "627ee5dea9c43242faba6ec4199db9fae20cace6ef88f521e4c304e336de0012",
+    "MeteredCounterUpdateReturn.lean": "c56114e09fa027989baa0af07cbd375277b904993b646d3276878b4ba29682f0",
+    "MeteredCounterUpdateWalk.lean": "0d31c687f3c0153a1073428e73f5b00cfeda574da4172385858211334cf9ca7c",
+    "MeteredCounterWithdrawal.lean": "e3c2cf44d88a16b9c40dd4e8732b987feca551c054fd43b21114094e2e6940a6",
+    "MeteredCounterWitness.lean": "01bf3ab9d58310c21216d736aece2ecedb85fb93eaebcbd310cc5fbde7097c38",
+    "MeteredCounterWrite.lean": "c6ae39d66e26e49500d0ff8cb3409acf87aedc260a06627213e256e03e803e58",
+    "MeteredHistory.lean": "860950eaa5a61086c394ec78cbea75956034ed9d05b39a7218e0b92d10f7ad9b",
+    "MeteredResult.lean": "f5c8b26119983efcd71d6600170b546b2473d374d6b0f476b59553ff6f6b0c52",
+    "MeteredSchedule.lean": "3fbb9f99afcc2f2f55b6c1fe60a7666362696be82586f511eeaf275c861d8910",
+    "MeteredTrace.lean": "85787a7c87f4dbada121730aa9dc7d4ccb8c6121c4dedb0ebbf5e80fac2118de"
+   },
+   "theorems": {
+    "CheckedClass.construct": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.decrease": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.getter": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.history": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.identical": [
+     "propext"
+    ],
+    "CheckedClass.increase": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.readback": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.rollback": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.rows": [
+     "propext"
+    ],
+    "CheckedClass.selected": [],
+    "CheckedClass.typed": [],
+    "CheckedClass.unique": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ],
+    "CheckedClass.whole": [
+     "Classical.choice",
+     "Quot.sound",
+     "propext"
+    ]
+   }
+  },
+  "scope": "compiled-vm",
+  "sha256": {
+   "casm.json": "047f7e5487f6b8e1c8bc16c9e72864ddd037604c288bdbc9411eb2db754966da",
+   "cert.json": "9f941837670a7ba244a3b5a679ca296d6eb1b014f7bff3af45fe4d4739b542e9",
+   "costs.json": "ef9107503b20443df30d99fb7585656ef7c5c85ce6cc9577a415e79c354c6438",
+   "gas.json": "9382ab1a76d2eb65e3f4bc74af5969ccb2f0884d694b8413f0616045ed44c35d",
+   "input.contract_class.json": "858016a316ffb5b897db839b1b2b58d8accac36e0314682fd4c80ffb7b2db02d",
+   "sierra.json": "adba4fe9293930df793b5b76956396f97cf2d76d712edc2835d587950d016c58"
+  },
+  "statements": 831,
+  "theorem": "CheckedClass.whole",
+  "together": "",
+  "vm_source_sha256": "5dec9e6d941dd95d21e4e7371a87ef19d53ba8d6d561b48f4c0f1db0d1e90124",
+  "words": 1172,
+  "wrapper_sha256": "1fdc153a288e36668c80397f1f32e9e5fa6f9187c397ad7ca5da6cf7c253558a"
+ },
+ "selected": "external:0x3370263ab53343580e77063a719a5865004caff7f367ec136a6cdd34b6786ca",
+ "statuses": {
+  "compiled-class": "accepted",
+  "contract-class": "accepted",
+  "contract-entry": "accepted",
+  "sierra-casm-complete": "accepted",
+  "sierra-casm-outcomes": "refused",
+  "sierra-casm-typed": "refused"
+ }
+}

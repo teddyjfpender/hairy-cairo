@@ -329,7 +329,7 @@ theorem Analysis.machine (a : Analysis p md f)
   obtain ⟨ok,complete⟩ := checkComplete_ok full
   have arity : inputs.length = f.params.length := by
     obtain ⟨_,params,typed⟩ := legal
-    have k := mapM_length params
+    have k := Automatic.inputDomains_length params
     have j := congrArg List.length typed.sizes
     simp only [List.length_map] at k j
     omega

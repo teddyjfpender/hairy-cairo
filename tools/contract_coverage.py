@@ -17,7 +17,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
-from check_class_binding import KINDS, abi_selectors, decode, fixture_root, require, run, same  # noqa: E402
+from check_class_binding import KINDS, abi_selectors, canonical, decode, digest, fixture_root, require, run, same  # noqa: E402
 
 BASELINE = REPO / "conformance/certify-coverage.json"
 RECORD = REPO / "conformance/contract-coverage.json"
@@ -106,11 +106,14 @@ def inspect(args, cls, casm, rows):
     env.update(HC_ORACLE=str(args.oracle), HC_HS=str(args.hs), HC_CHECK=str(args.checker))
     if args.class_check:
         env["HC_CLASS_CHECK"] = str(args.class_check)
-        if os.getenv("HC_HOST_RUN"):
-            env["HC_HOST_RUN"] = os.environ["HC_HOST_RUN"]
+        for variable in ("HC_HOST_RUN", "HC_CAIRO_VM_LEAN"):
+            if os.getenv(variable):
+                env[variable] = os.environ[variable]
     # Run the real required-claim command even on a build with no class prover.
-    result = subprocess.run([args.hc, "certify", cls, "--casm", casm, "--require", "contract-class",
-                             "--json"], env=env, capture_output=True, timeout=600)
+    command = [args.hc, "certify", cls, "--casm", casm, "--require", "contract-class", "--json"]
+    if args.class_check:
+        command.extend(["--timeout", "1200"])
+    result = subprocess.run(command, env=env, capture_output=True, timeout=1300 if args.class_check else 600)
     require(result.returncode in (0, 1), f"{cls.name} {result.stderr[-500:]} {result.stdout[-500:]}")
     report = decode(result.stdout)
     [unit] = report["units"]
@@ -135,8 +138,14 @@ def inspect(args, cls, casm, rows):
     require(contract == (result.returncode == 0) == ("contract-class" in report["claims"]),
             "required claim was silently downgraded")
     require(report["source_covered"] is False, "a raw class does not cover source")
-    return {"class_checks": evidence, "source": "no source supplied", "deployment": "unproved",
-            "named_properties": [], "assumptions": unit["assumptions"], "sha256": unit["sha256"]}
+    record = {"class_checks": evidence, "source": "no source supplied", "deployment": "unproved",
+              "named_properties": [], "assumptions": unit["assumptions"], "sha256": unit["sha256"]}
+    # Keep the fresh, bound class verdict, including its separate per-entry
+    # scopes. This invocation required only contract-class. Do not infer
+    # contract-entry or typed Sierra claims from the number of named rows.
+    if args.class_check:
+        record["class_receipt"] = checks["contract-class"]["receipt"]
+    return record
 
 
 def measure(args):
@@ -156,6 +165,10 @@ def measure(args):
         for check, reason in static["class_refusals"].items():
             require(observed["class_checks"][check] == {"status": "refused", "reason": reason},
                     f"{name}: update default refusal for {check}")
+        if "typed-family" in static["default_class_claims"]:
+            require(any(observed["class_checks"].get(check, {}).get("status") == "accepted"
+                        for check in ("sierra-casm-outcomes", "sierra-casm-typed")),
+                    f"{name}: lost the separate typed-family check")
         return static, observed
 
     classes, evidence = {}, {}
@@ -167,6 +180,59 @@ def measure(args):
     count = sum(len(c["entries"]) for c in classes.values())
     require((len(classes), count) == COUNTS, "expected all 17 classes and 116 entry points")
     return {"format": FORMAT, "cairo": UPSTREAM_VERSION, "classes": classes}, evidence
+
+
+REQUIRED = ("sierra-casm-typed", "sierra-casm-outcomes", "contract-class")
+
+
+def proof_inputs(digests):
+    """The installed v2 prover takes six files. hc adds its own dispatch file to the unit."""
+    names = {"input.contract_class.json", "sierra.json", "casm.json", "cert.json", "gas.json", "costs.json"}
+    require(set(digests) == names | {"class-entries.json"}, "wrong class input inventory")
+    return {name: digests[name] for name in names}
+
+
+def coverage(inventory, observed):
+    """Count actual class statuses. Entry rows label a narrower, named domain.
+
+    A row in an external receipt need not be an independently requested CLI
+    claim. Neither these rows nor an accepted VM theorem repair compiler gaps.
+    """
+    results = Counter()
+    for name, facts in observed.items():
+        checks = facts["class_checks"]
+        accepted = {k for k in REQUIRED if checks.get(k, {}).get("status") == "accepted"}
+        results.update(accepted)
+        rows = inventory["classes"][name]["entries"]
+        # hc stages a separate table for its finished-calls checker. Bind it
+        # to the original dispatch even when no class proof is available.
+        bound = proof_inputs(facts["sha256"])
+        ordered = sorted(rows, key=lambda e: int(e["selector"], 16))
+        tables = {kind: [[str(int(e["selector"], 16)), e["function_id"], e["offset"]]
+                         for e in ordered if e["kind"] == kind] for kind in ("constructor", "external")}
+        same(facts["sha256"]["class-entries.json"], digest(canonical(tables) + b"\n"),
+             "wrong class dispatch digest")
+        if set(REQUIRED) <= accepted:
+            results["all_three_classes"] += 1
+            results["entries_in_those_classes"] += len(rows)
+        receipt = facts.get("class_receipt") or {}
+        if (receipt.get("ok") is not True or receipt.get("profile") != "hc-metered-class/v1"
+                or receipt.get("scope") != "compiled-vm"):
+            continue
+        require(receipt["sha256"] == bound, "wrong metered proof inputs")
+        methods = {(e["kind"], e["selector"]): e for e in rows}
+        for entry in receipt["entries"]:
+            target = methods.pop((entry["kind"], entry["selector"]), None)
+            require(target and all(entry[k] == target[k] for k in ("function_id", "statement", "offset")),
+                    "wrong metered proof entry")
+            if entry["reason"]:
+                continue
+            require(entry["claim"] == "contract-entry" and entry["domain"] and
+                    entry["theorem"] in receipt["proof"]["theorems"], "missing call theorem")
+            results["scoped_vm_entry_theorems"] += 1
+    metrics = (*REQUIRED, "all_three_classes", "entries_in_those_classes", "scoped_vm_entry_theorems")
+    return {"classes": COUNTS[0], "entries": COUNTS[1], **{k: results[k] for k in metrics},
+            "source_classes": 0, "deployed_classes": 0, "named_properties": 0}
 
 
 def main():
@@ -195,18 +261,19 @@ def main():
     print("17 metered classes, 116 ABI/Sierra/CASM dispatch bindings")
     if args.inventory_only:
         return
+    totals = coverage(record, observed)
     if args.report:
-        args.report.write_text(json.dumps({"inventory_sha256": sha256_file(RECORD), "checks": observed},
-                                          indent=1, sort_keys=True) + "\n")
-    results = Counter()
-    for c in observed.values():
-        for name, check in c["class_checks"].items():
-            if check["status"] == "accepted":
-                results[name] += 1
-    names = ("sierra-casm-typed", "sierra-casm-outcomes", "contract-class")
-    print("Classes with accepted checks", {k: results[k] for k in names})
+        report = {"inventory_sha256": sha256_file(RECORD), "checks": observed}
+        if args.class_check:
+            report["coverage"] = totals
+        args.report.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n")
+    print("Classes with accepted checks", {k: totals[k] for k in REQUIRED})
+    if args.class_check:
+        print(f"Scoped VM entry theorems {totals['scoped_vm_entry_theorems']}/{COUNTS[1]}. "
+              f"All three checks {totals['all_three_classes']}/{COUNTS[0]} classes "
+              f"({totals['entries_in_those_classes']}/{COUNTS[1]} entries in those classes).")
     if args.require_complete:
-        gaps = {k: COUNTS[0]-results[k] for k in names if results[k] != COUNTS[0]}
+        gaps = {k: COUNTS[0]-totals[k] for k in REQUIRED if totals[k] != COUNTS[0]}
         require(not gaps, f"still missing proofs on these classes {gaps}")
 
 

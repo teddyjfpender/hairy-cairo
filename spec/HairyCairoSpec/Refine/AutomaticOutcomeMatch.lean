@@ -250,7 +250,7 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | payload =>
       rw [eq] at admitted
       contradiction
-    | panic _ _ _ =>
+    | panic | emptySpan =>
       rw [eq] at admitted
       contradiction
     | success values =>
@@ -285,7 +285,7 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     cases eq : callee.run (Env.ofList ps vs) with
     | payload => rfl
     | failure _ _ => rfl
-    | panic _ _ _ => rfl
+    | panic | emptySpan => rfl
     | success values =>
       rw [eq] at admitted
       obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
@@ -316,7 +316,7 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | payload =>
       rw [eq] at admitted
       contradiction
-    | panic _ _ _ =>
+    | panic | emptySpan =>
       rw [eq] at admitted
       contradiction
     | success values =>
@@ -351,7 +351,7 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     cases eq : callee.run (Env.ofList ps vs) with
     | payload => rfl
     | failure _ _ => rfl
-    | panic _ _ _ => rfl
+    | panic | emptySpan => rfl
     | success values =>
       rw [eq] at admitted
       obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success

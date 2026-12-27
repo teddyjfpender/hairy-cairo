@@ -100,12 +100,15 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 | `safe-typing` | Every value has the type that the Sierra program declares | That a result exists, or that there is only one |
 | `source-to-sierra` | The Sierra follows the Cairo source | Anything about the CASM |
 | `source-to-sierra-transfer` | A u128 transfer pays or panics with the exact debit or credit word | Other programs, memory that omits an append, or anything about CASM |
+| `source-to-sierra-split` | A u128 [split fee](#check-a-split-fee-or-a-surcharge) debits the amount and deducts the fee from the payment | Other formulas, unrecorded array writes or CASM |
+| `source-to-sierra-surcharge` | A u128 [surcharge](#check-a-split-fee-or-a-surcharge) adds the fee to the debit | Other formulas, unrecorded array writes or CASM |
 | `source-to-casm` | The CASM follows the Cairo source in every accepted run, at the strength that the report prints | More than that strength |
 | `source-to-casm-exact` | The same, with exact results | That the model of Cairo in the checker matches the official compiler |
 | `source-to-casm-honest` | A weaker form of `source-to-casm`: only runs with an honest placement of memory. A report never has it alone, and shows it in a row of its own with its assumption `honest_placement`. | **Anything about other runs that a verifier accepts**, such as the packed runs of the official prover. It does not count as `source-to-casm`. |
 | `finished-calls` | Take any call of the class, with any entry point, calldata, caller and gas, and any run of its CASM that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, the same gas and the same result or panic. | That a call ends or succeeds, anything about messages from L1, or anything about the Cairo source |
 | `finished-calls-listed` | The same, only for the entry points that the report lists | Anything about the other entry points |
-| `contract-class` | An external class prover accepts every entry point of the class against its model of a Starknet call. **No build of ours contains such a prover**, so this claim is not reached today. | Anything about the Cairo source |
+| `contract-entry` | One selected metered entry under its stated assumptions and input restrictions | Other selectors or the history of the class |
+| `contract-class` | An external class prover accepts every entry point of the class, alone and together, against its model of a Starknet call. This prover is off by default. | Anything about the Cairo source |
 | `optimized-to-original` | Only with `--original`. The CASM of an optimized contract makes the same calls to Starknet as the **original Sierra** and returns the same result, and it always has at least as much gas left, up to where the original runs out of gas | **Anything after the original has run out of gas.** Also nothing about the use of builtins, the fee, the ABI or the Cairo source |
 
 `optimized-to-original` is about two programs, and all other claims are about one. No other claim follows from it, and it
@@ -113,7 +116,7 @@ follows from none of them. It has one strength, `same calls and result, never de
 If you proved a property of the original in Lean, [the guide](guide/optimize.md#keep-a-property-that-you-proved) says when it
 also holds for the optimized contract. That is no claim of a report.
 
-The claims `finished-calls` and `finished-calls-listed` have the strength `calls that end`, and `contract-class` has `conditional`. The claims about the source have these strengths:
+The claims `finished-calls` and `finished-calls-listed` have the strength `calls that end`, and `contract-entry` and `contract-class` have `conditional`. The claims about the source have these strengths:
 
 | Strength | Meaning |
 | --- | --- |
@@ -129,6 +132,8 @@ The claims `finished-calls` and `finished-calls-listed` have the strength `calls
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source, or `Out of gas` where the source can run out of gas. Then the run started with less gas than the report's `gas_per_site` for each gas site up to there: each turn of a loop and each recursive call is one. A run with more gas has the result of the source. |
 | `sound-only` | The same, but the words of a panic are not compared. |
 | `recorded-transfer-words` | Every u128 triple has a Sierra run that records each array append. Every recorded run that returns gives the source result, including the word of a panic. |
+| `recorded-split-fee` | Every input has a recorded Sierra run. Every recorded return gives the exact balances or first panic word and the range-check stop. |
+| `recorded-surcharge-fee` | The same guarantee with the fee paid on top of the amount. |
 
 Under each claim about the source, the line `Functions` lists the functions that it covers, by their full names in
 the Sierra program. The check `source-names` found them: it reads the source and the Sierra, and each function of the
@@ -159,13 +164,27 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `source-sierra-surcharge` | one source file without gas, only on explicit request | `source-to-sierra-surcharge` |
 | `source-casm` | one source file | `source-to-casm-exact` for most programs that it accepts without a gas counter, and `source-to-casm` for the others |
 | `finished-calls` | contract classes with a constructor or an external entry point, only on explicit request | `finished-calls`, or `finished-calls-listed` if some entry points are refused |
+| `contract-entry` | contract classes, on request with `--entry` and `--casm` | `contract-entry` |
 | `contract-class` | contract classes, only with an [external class prover](#the-claim-contract-class) | `contract-class` |
 | `optimized-casm` | contract classes, with `--original` | `optimized-to-original` |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
 `not run`, `failed` or `untrusted answer`.
 
-`not available` means that this build of `hc-check` has no such check.
+`not available` means that this build of `hc-check` has no such check. For class and entry proofs there is
+a separate program, which switches on when a program named `hc-class-check` is next to `hc`, or when
+`HC_CLASS_CHECK` names one. See [the opt-in metered prover](spec/metered-calls.md#require-a-call-proof).
+
+Use `--require contract-entry --entry KIND:0xSELECTOR --casm FILE` for one method.
+Give `external`, `constructor` or `l1-handler` and a lowercase hex selector without leading
+zeroes. Check the theorem and domain under `checks[id=contract-entry].receipt.entries[0]`.
+The class prover must explicitly offer this claim on a row with an empty refusal reason,
+`claim` equal to `contract-entry`, and nonempty `theorem` and `domain` strings.
+A missing or refused row cannot grant the entry. A partial proof may accept a method
+while refusing `contract-class`. The other rows and history verdict remain visible.
+The metered adapter reports `scope: compiled-vm`. A VM call theorem does
+not add either typed Sierra claim. Check `sierra-casm-typed` and
+`sierra-casm-outcomes` separately for those compiler obligations.
 
 ### Calls of a contract
 
@@ -186,10 +205,13 @@ The claim is about every run that ends, and it needs no run as evidence. This co
 ### The claim `contract-class`
 
 This is another and stronger claim, and `finished-calls` never counts as it. It needs a prover of its own for the whole
-class: the program `hc-class-check` next to `hc`, or the one that the variable `HC_CLASS_CHECK` names. No build of ours has
-one, so the check says `not available`, and `--require contract-class` fails. `make require-contract-proofs` is the gate for
-it. No class passes it today, whatever `finished-calls` says. [What you trust](#what-you-trust) has the rules for such a
-program.
+class, the program `hc-class-check` next to `hc`, or the one that the variable `HC_CLASS_CHECK` names.
+Without that program the check says `not available`, and `--require contract-class` fails.
+See [the opt-in metered prover](spec/metered-calls.md#require-a-call-proof) for the supported classes and domains.
+[What you trust](#what-you-trust) has the rules for such a program.
+
+`make require-contract-proofs` requires typed, outcome and whole-class acceptance together for every class.
+Neither a selected entry nor `finished-calls` counts towards that gate.
 
 The command does not run `sierra-casm-funded` or the optimizer.
 
@@ -199,19 +221,20 @@ do: the segments of the bytecode and the order of the entry points. So `hc-oracl
 library too, and the hash is only in the report if the bytecode and the entry points are the certified ones. The
 [guide](guide/certify-a-contract.md#compare-the-compiled-class) says how to find this hash on the network.
 
-To compare the compiled class of Scarb or of a node, give the file with `--casm`. The command compares the prime, the
+To compare the compiled class of Scarb or of a node, give the file with `--casm`. The ordinary comparison checks the prime, the
 bytecode, for each entry point the selector, the first word, the builtins and the order, and the segment lengths. This is a
 comparison and not a proof. Hints and the version of the compiler are not compared, and no hash covers them. The proofs of
 `hc-check` hold for any hints, but a class with other hints can fail to run.
 
-In the receipt, `equal` and `not_compared` say how the file was compared with the certified code. That code has no segments, so
+In the ordinary receipt, `equal` and `not_compared` say how the file was compared with the certified code. That code has no segments, so
 `not_compared` names the segment lengths. The field `official_class` says how the file compares with the class of the official
 compiler: `segment_lengths` is `equal`, or `not compared` if that compiler did not make the certified code.
 
-When you require `contract-class`, or a class prover supplies it, `--casm` compares
+When you give `--entry`, require `contract-class` or a class prover supplies the class claim, `--casm` additionally compares
 the entire metered image from `hc-oracle class-casm`, also with structured hints
-and compiler version. Only the legacy `pythonic_hints` rendering is ignored. This
-profile never executes Python hints. A changed image cannot carry the whole-class claim.
+and compiler version. Here `equal` includes hints, segment lengths and compiler version.
+Only the legacy `pythonic_hints` rendering is ignored. This
+profile never executes Python hints. A changed image cannot carry either call claim.
 See [metered call evidence](spec/metered-calls.md) for replay and current limitations.
 
 Use the compiled class as Scarb writes it. Its `prime` must be the Cairo field prime.
@@ -442,7 +465,8 @@ hc certify . --require typed-family --report certify.json
 | `--edition NAME` | The edition of a single file: `2023_01` (the default), `2023_10`, `2023_11`, `2024_07` or `2025_12`. |
 | `--frontend FRONTEND` | `native`, which is the default, or `upstream` for the [official front end](#the-official-front-end). Not for a class. |
 | `--no-gas` | Compile without a gas counter. This is another program. More checks can accept it. |
-| `--casm FILE` | For a contract class: also compare this compiled class (`*.compiled_contract_class.json`) with the code that was checked. If anything but the hints and the compiler version differs, the exit code is 1. |
+| `--casm FILE` | For a contract class, also compare this compiled class (`*.compiled_contract_class.json`) with the code that was checked. A difference gives exit code 1. The [metered call comparison](#the-claim-contract-class) also checks structured hints and compiler version. |
+| `--entry KIND:0xSELECTOR` | Select one method with `--require contract-entry` and `--casm FILE`. |
 | `--json` | Print the report as JSON. |
 | `--report FILE` | Also write the JSON report to a file. |
 | `-o DIR` | Write the compiled files, the certificates and the report to a new directory. Nothing is written if the program is not certified. |
@@ -479,7 +503,7 @@ are `null`.
 | `code`, `next` | For an error, its [code](errors.md) and the next step as text. A refusal has a `next`, too, if there is advice for it. |
 | `suggestion` | `null`, or a `text` and a `command`. It is there if our front end refused a program and the official one accepts it. |
 | `claims` | The claims that every program in the input has |
-| `required` | Each required `claim`, and whether it was `reached` |
+| `required` | Each required `claim`, whether it was `reached`, and the selected `entry` for `contract-entry` |
 | `reject_external` | Whether that option was used |
 | `source_covered` | True when one of the claims is about the Cairo source |
 | `production` | Always false. No result of this command is meant for production. |

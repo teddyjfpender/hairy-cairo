@@ -76,6 +76,9 @@ enum Command {
         /// with operations that are not part of Cairo.
         #[arg(long, requires = "casm", conflicts_with = "compact_products")]
         separate: bool,
+        /// Model all CallContract targets as undeployed. Requires include_effects and no registry.
+        #[arg(long)]
+        empty_deployments: bool,
     },
     /// Wrap a replayed scalar benchmark for the Stwo-Zig Cairo executable adapter.
     Standalone {
@@ -164,7 +167,11 @@ fn main() -> Result<()> {
         #[cfg(feature = "contract")]
         Command::Contract {
             path, class, stock, entry_costs, scenario, casm, compact_products, separate,
-        } => contract::run(path, class, stock, entry_costs, scenario, casm, compact_products, separate),
+            empty_deployments,
+        } => contract::run(
+            path, class, stock, entry_costs, scenario, casm, compact_products, separate,
+            empty_deployments,
+        ),
         Command::Standalone { path, casm, arg, expected, out } =>
             standalone::export(path, casm, arg, expected, out),
         Command::Casm { path, out, gas } => casm(path, out, gas),

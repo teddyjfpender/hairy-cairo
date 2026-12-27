@@ -8746,11 +8746,11 @@
      "status": "not available"
     },
     "sierra-casm-outcomes": {
-     "reason": "OBL-AUTO-OUTCOME: statement 0: unsupported result layout",
-     "status": "refused"
+     "reason": null,
+     "status": "accepted"
     },
     "sierra-casm-typed": {
-     "reason": "OBL-AUTO-TYPE: statement 0: unsupported parameter or return type",
+     "reason": "OBL-AUTO-TYPE: statement 0: allocated return span has no unique raw pointer",
      "status": "refused"
     }
    },
@@ -21852,5 +21852,5 @@
    "source": "no source supplied"
   }
  },
- "inventory_sha256": "f28f386c8947316fe04b93aa9fedf74943667ef8393f1c45f689c1b0238755f7"
+ "inventory_sha256": "16424f8249e1b1047c1de9c2ac93750a95244f356d9890676ed09a37fb635b77"
 }

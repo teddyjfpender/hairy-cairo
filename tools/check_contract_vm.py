@@ -22,7 +22,7 @@ from contract_coverage import COUNTS, PAIRS, pair, table  # noqa: E402
 from lean_execution import prepare  # noqa: E402
 
 ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Contracts.MeteredMinimal", "CairoVM.Builtins.Modulo.Fill")
-VM_PIN = "bd89e6d230df429a16554aa01887b535e6161b22e2aca928135fa5b024f605b5"
+VM_PIN = "5dec9e6d941dd95d21e4e7371a87ef19d53ba8d6d561b48f4c0f1db0d1e90124"
 BRIDGE = Path(__file__).with_name("contract_vm.lean")
 RECORD = REPO / "conformance/contract-vm.json"
 MINIMAL = "minimal_contract__minimal_contract"
@@ -255,11 +255,16 @@ def allowance_cases(args, work):
         yield name, calls, local, original, inputs, image
 
 
-def reference(args, calls, local, original, inputs, stock):
+def reference(args, calls, local, original, inputs, stock, *, empty_deployments=False):
     test = local.with_name("scenario.json")
     test.write_text(json.dumps({"include_effects": True, "calls": calls}))
+    flags = ["--empty-deployments"] if empty_deployments else []
     rust = decode(run(args.runner, "contract", inputs / "input.sierra.json", "--class", original,
-                      "--stock", stock, "--entry-costs", inputs / "input.entries.json", "--scenario", test))
+                      "--stock", stock, "--entry-costs", inputs / "input.entries.json", "--scenario", test, *flags))
+    if empty_deployments:
+        require(rust.get("empty_deployments") is True and "registry" not in rust, "wrong deployment map")
+    else:
+        require("empty_deployments" not in rust, "unexpected empty deployment assumption")
     return rust["calls"]
 
 
