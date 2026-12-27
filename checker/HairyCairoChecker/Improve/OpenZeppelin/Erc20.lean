@@ -5,8 +5,9 @@ import HairyCairoChecker.Improve.Steps
 /-! # `transfer`, `approve` and `transfer_from` of the OpenZeppelin ERC20
 
 `transfer_answers`, `approve_answers` and `transferFrom_answers` are the results. Each says: every accepted run of the CASM of the
-class, or of any class that `accept` accepted as its successor, from the entry point with this selector, is a call that runs
-the summary of the same name in `HairyCairoSpec.Calls.Erc20`. The class is the one in
+class, or of any class that `accept` accepted as its successor, from the entry point with this selector, is a well-formed call that
+runs the summary of the same name in `HairyCairoSpec.Calls.Erc20`, if the run satisfies the premises of `Join.EveryRun`. One of these is
+not empty for this class: the data behind the answer of `get_execution_info` is assumed to have its declared type. The class is the one in
 `conformance/openzeppelin-erc20/`. It also has `transferFrom`, a second selector with a function of its own, and
 `transferFromCamel_answers` is about that one.
 

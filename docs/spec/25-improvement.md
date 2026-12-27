@@ -440,7 +440,7 @@ statements are not those of the copy, and the check of its paths fails (`swapped
 
 ### Complete summaries of a real token
 
-`Improve/OpenZeppelin/Erc20.lean` says everything about one call of `transfer`, `approve` and `transfer_from` of the
+`Improve/OpenZeppelin/Erc20.lean` says which requests are made, in which order, and how the call ends, for one call of `transfer`, `approve` and `transfer_from` of the
 [pinned OpenZeppelin ERC20](../../conformance/openzeppelin-erc20/README.md), and of `transferFrom`, which has a function of its own.
 The statement is in a format without Sierra ([guide](../guide/properties.md), [decision](../adr/0078-properties-of-calls.md)):
 
@@ -451,13 +451,34 @@ theorem transfer_answers (h : x.Valid old new c cert) (reads : x.join.reads tran
 ```
 
 `Answers` says: the table `doors` has a row for the selector, there is a function at the offset of each such row, and every accepted
-run of the CASM `c` from there is a `Call` that runs `Erc20.transfer`. The premises about a run are those of `Join.EveryRun`, and the
-results are read as an entry point returns them (`endingIn`). The summary is a program of a few lines in
+run of the CASM `c` from there that satisfies the premises of `Join.EveryRun` is a `Call` that is `WellFormed` and runs `Erc20.transfer`.
+The results are read as an entry point returns them (`endingIn`). The summary is a program of a few lines in
 [`Calls/Erc20.lean`](../../spec/HairyCairoSpec/Calls/Erc20.lean).
 
 `callOf` reads a run as a call, and is the definition to review. The calldata, the returned words and the panic words are arrays.
 An array is two pointers, and its words are the memory cells from the first one up to the second one (`Shape.span`). The number of cells is their
 difference as field elements. Of the execution info, `callOf` leaves out the first two words, because they are pointers.
+
+**The premises about a run**, in the words of [the guide](../guide/properties.md#the-premises-about-a-run). `Join.EveryRun` has them exactly:
+
+- The CASM is loaded so that it ends, with `2^32` words after it, below `2^64`. The run starts at the function with its arguments below the frame, and
+  returns with the frame of its caller. `ap` stays below `2^64`. Memory is total, and an address and its remainder by the prime are the same cell.
+- The arguments are `Ty.Goods`: values of their types, with what their pointers lead to. The caller gives less than `2^127` gas.
+- `Join.Supplied.results`: a result that no typing rule settles is a value of its type. **This premise is not empty here.** `Join.closed` is false for this class.
+  Each of the four entry points reaches one such statement, a `get_execution_info_v3_syscall`: statement 789 in `transfer`, 1270 in `approve`, 1009 in
+  `transfer_from` and 1933 in `transferFrom`. So it is assumed that the box behind the caller's address holds the declared type.
+- `Join.Supplied.replies`: a system call gives back at most the gas that it got.
+- `Join.Supplied.builtins` and `Ranged`: the records of the builtins are right, and the range-checked cells are below `2^128`.
+- `Join.Supplied.costs`: the runner gave a table of prices, each below `2^32`.
+- `Join.Supplied.operands`, `Join.Supplied.curve` and `Join.Hosted.refunds` are about operations without a rule, elliptic curves and dictionaries. These
+  entry points use none of the three.
+- `Join.Hosted.host`: the records of the system calls hold the replies of one host, in the order of the run.
+
+`Improve/ReadingExample.lean` has one run that satisfies all premises together, and the kernel checks it (`exists_reading`). It is
+`fn main(x: felt252) -> felt252 { x + 1 }` with the argument 41. This program has no gas counter, no system call and no builtin. So it does not show that the
+premises about those can hold. **That is a gap: for no entry point of a contract do we have a proof that a run satisfies all premises.** Such
+a proof needs a run of some hundred steps with its records, and the table lookups and checks of a whole class in the kernel, where hash tables do
+not reduce. The recorded runs below are real runs, but nothing compares them with these premises.
 
 | Entry point | Paths of the original | What its summary has |
 | --- | --- | --- |
@@ -473,16 +494,33 @@ difference as field elements. Of the execution info, `callOf` leaves out the fir
 | `accept` accepts the pair, the copy is that of the class (`reads`), and the selector leads to it (`leads`) | Lean code that runs on the files, not the kernel. `make test-openzeppelin` runs it in the interpreter |
 | The table of selectors and offsets is that of the class file | `hc certify`, in Rust |
 
-Pedersen is any function here, and no theorem says that two storage addresses are different. The summaries also do not say what
-Starknet answers, whether a call ends, or what happens to the writes of a call that panics. Conservation of the supply is about
+Pedersen is any function here, and no theorem says that two storage addresses are different. `approve_spares` shows how to use that as a premise
+(`Apart`). The summaries also do not say what Starknet answers, apart from the form of an answer in `WellFormed`, whether a call ends, or what happens to the writes of a call that panics. Conservation of the supply is about
 many calls, and is not proved.
 
 `make test-openzeppelin` has three broken classes: a caller may take more than the allowance, the balance is subtracted the wrong way
 round, and no event is sent. Each is refused as a successor of the real class. As its own original it is
-accepted, and its paths can be listed, but the entry points that it breaks do not follow their summaries. The other ones still do. The test also **compares**
-the summaries with calls that were recorded from the runner of cairo-lang, and the runner repeats these calls on the original and on
-the optimized class. Each summary admits its recorded calls, and refuses each of them with one thing changed. That is a
-test on some calls and proves nothing. [The results](../../conformance/openzeppelin-erc20/summaries.json) are in the repository.
+accepted, and its paths can be listed, but the entry points that it breaks do not follow their summaries. The other ones still do.
+
+The test also **compares** the summaries with calls that were recorded from the runner of cairo-lang. That is a test on some calls and proves nothing. [The
+results](../../conformance/openzeppelin-erc20/summaries.json) are in the repository.
+
+| Recording | What it has |
+| --- | --- |
+| `recorded`, 20 calls | An ordinary history of the token: calls that return, a balance or allowance that is too small, a zero recipient or spender |
+| `recorded_wrong`, 68 calls | Calldata that is too short, too long or out of range. A zero caller and a zero sender. Too little gas for the gas test, and for each request in turn, so that this system call fails. An overflow of a balance, and cells that are no `u128`. For these two the test wrote to the storage first, because the contract itself cannot get there |
+
+Each recorded call must be `WellFormed` and admitted by its summary. Then copies with one change are tried:
+
+- **2248 copies with a request, an ending or the form of an answer changed. All are refused.** A request is left out or gets another address, value, key or
+  data. The ending gets one more word or the other kind. An answer gets one more result, one more word in its results, or turns from success into failure or
+  back.
+- **One word of the calldata or of an answer is changed.** All 127 copies of calls that returned are refused. Of the 455 copies of calls that panicked,
+  181 are admitted. That is right for these: a balance that is one larger can still be too small. Of the execution info only the caller is changed, because the
+  summaries do not use the other two words.
+
+The recordings have no system call that fails for another reason than too little gas. The runner repeats all calls on both classes. With enough gas both do the
+same. With little gas the optimized class gets further: in 6 calls it returns where the original runs out of gas. The summaries admit all that it does there.
 
 ### From a proof about the CASM of the original
 
