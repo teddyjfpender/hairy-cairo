@@ -88,6 +88,7 @@ theorem takeStep (program : Program m code) (run : Walk m last n (reg pc ap fp))
 inductive Source where
   | cell (address : Address)
   | deref
+  deriving DecidableEq
 
 def source (r : Registers) (i : DecodedInstruction) : Option Source :=
   let atBase := fun (a : Address) =>
@@ -103,7 +104,7 @@ def Source.Holds (s : Source) (mem : Store) (x y : Value) : Prop :=
   | .cell a => mem.read a = some y
   | .deref => ∃ a, x = .relocatable a ∧ mem.read a = some y
 
-private theorem reads {r : Registers} {i : DecodedInstruction} {src : Source}
+theorem reads {r : Registers} {i : DecodedInstruction} {src : Source}
     {x y : Value} {a : Address} (bound : source r i = some src)
     (right : Op1At r i x a) (cell : m.read a = some y) : src.Holds m x y := by
   cases op : i.op1Addr <;> simp only [source,op,Op1At,Option.some.injEq] at bound right
@@ -362,6 +363,7 @@ theorem indirect (program : Program m code) (run : Walk m last n (reg pc ap fp))
 
 #print axioms finishWalk
 #print axioms takeStep
+#print axioms reads
 #print axioms assign
 #print axioms fixed
 #print axioms stack
