@@ -646,7 +646,7 @@ of 24.2.
 | --- | --- | --- |
 | `#[starknet::contract] mod`, interface traits, `impl` with `#[abi(embed_v0)]`, `component!` | The reader for programs has no modules, traits, impls or attributes | [`Surface`](../../spec/HairyCairoSpec/Contract/Surface.lean), [`Parser`](../../spec/HairyCairoSpec/Contract/Parser.lean). The parser is not trusted: its tree must have the tokens of the file |
 | `struct Storage`, `self.x.read()`, `self.x.write(v)` | Generated types and traits. The address is `starknet_keccak` of the name | An address and a typed conversion ([`Elaborate`](../../spec/HairyCairoSpec/Contract/Elaborate.lean)). `counter: u128` is one cell that is checked at a read. A substorage is not opened, and only code that uses it is refused |
-| `__wrapper__*` | Only in the output of the compiler | Written from the signature: read each parameter, refuse calldata that is left, withdraw gas, call the body, write the result |
+| `__wrapper__*` | Only in the output of the compiler | Written from the signature: withdraw gas, read each parameter, refuse calldata that is left, call the body, write the result |
 | Calldata | A list of unknown length. Array arguments are refused in 24.7 | A list as a variable. A path knows only the cells that the code took ([`Source`](../../checker/HairyCairoChecker/Contract/Source.lean)) |
 | `storage_read`, `storage_write`, `emit_event`, `call_contract` | No meaning in the source evaluator, no rule in the table | A request to a host and its reply, in the shape of [chapter 26](26-starknet-host.md) ([`Action`](../../spec/HairyCairoSpec/Contract/Action.lean)) |
 | Failures: `'Failed to deserialize param #1'`, `'Input too long for arguments'`, the revert data of a system call, an overflow | Panic data as an array that can come from the host | Compared as contents of memory, word by word |
@@ -702,6 +702,13 @@ addresses and dispatchers. Pure code between the system calls is the language of
 Outside are maps, `get_caller_address` and all other execution information, arrays in calldata, system calls inside `match`
 or a loop, structs in storage, constants, generic code and `use ... as`.
 
+**Attributes.** They decide which functions are entry points, and the compiler can leave some out without an error. It ignores
+`#[external(v0)]` in an impl that has no `#[abi(per_item)]`, and `#[cfg(..)]` can remove an impl or a function. So the
+reader has a closed list of attributes for each place in the contract, for the interfaces of the file and for the types that the
+contract imports. Any other attribute there refuses the whole contract, and so does an entry point in an impl without
+`#[abi(..)]`. The lists are `exposure`, `checkTags` and `checkFile` in `Elaborate`. An impl with `#[abi(embed_v0)]` gives all
+its functions, and one with `#[abi(per_item)]` those with `#[external(v0)]`.
+
 ### 24.8.4 Measurements
 
 `make test-contract-source` runs [`check_contract_source.py`](../../tools/check_contract_source.py). On 26 December 2026:
@@ -728,6 +735,11 @@ The compiler cannot make a wrong wrapper, so [`wrapper.cairo`](../../conformance
 hand. It is accepted for the constructor. It is refused if it accepts calldata that is too long, does not check the
 parameter, has another panic text or address, or returns a word: 7 changes.
 
+**Entry points that the compiler leaves out.** The tool makes 4 sources that compile without an error to a class with fewer
+entry points than functions that look like one: an impl without `#[abi(per_item)]`, and `#[cfg(test)]` on an impl, on an
+external function and on the constructor. The reader refuses each source, with its own class and with the class that has all entry
+points. With `#[abi(per_item)]` the same contract is accepted completely.
+
 **Runs.** The testing host of cairo-lang-runner runs sequences of calls on one state, with much gas and at `10000 + price`
 and one below. The evaluator of the source (`Act.run`) makes the same calls on a storage of its own. Every system call, reply
 and result is compared. This is a comparison of concrete calls and no proof.
@@ -735,13 +747,15 @@ and result is compared. This is a comparison of concrete calls and no proof.
 | Contract | Calls | That return | System calls |
 | --- | ---: | ---: | ---: |
 | `counter.cairo`, ours | 76 | 33 | 65 |
-| `counter_contract` | 24 | 8 | 23 |
+| `counter_contract` | 71 | 31 | 97 |
 | `hello_starknet` | 12 | 8 | 14 |
 
-In the runs of `decrease_counter` the other contract does not exist, so the call fails and the entry point panics. That it
-subtracts after a good reply is covered by the claim, but no run here shows it. The same subtraction runs in `take` of
-`counter.cairo`.
+Every entry point returns in some run. `decrease_counter` calls another contract, and the runner knows only one class. So the
+other contracts are instances of the same class, where one more row of the entry table sends `decrease_allowed` to
+`get_counter`. The code of the class does not change. With a counter of 1, 0 or 2 they answer `true`, `false` or no `bool`:
+`decrease_counter` subtracts, writes and emits, or returns without a write, or panics. It is also called where the other
+contract does not exist, and with an amount that is too large.
 
 The claim is about something for this class: `check_contract_class.py --class counter_contract.contract_class.json --scenario`
 replayed one finished run of each of its four entry points, and one with calldata that is too long. Each met the premises of
-the class theorem. Three of the four returned, and `decrease_counter` panicked for the reason above.
+the class theorem. Three of the four returned. `decrease_counter` panicked, because the other contract did not exist there.

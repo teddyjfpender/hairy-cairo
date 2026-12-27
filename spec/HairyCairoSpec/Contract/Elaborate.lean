@@ -522,8 +522,76 @@ def coreImports (is : List ItemC) : List String :=
     | .use _ path (some (xs, _)) => xs.flatMap (one path)
     | _ => []
 
+/-! ## Attributes
+
+An attribute can remove a declaration, as `#[cfg(..)]` does, or add others. So each place has a closed list, and
+any other attribute there refuses the contract. -/
+
+/-- Which functions of an impl are entry points. -/
+inductive Exposure where
+  /-- None. -/
+  | hidden
+  /-- Those with an attribute of their own. -/
+  | marked
+  /-- All of them. -/
+  | all
+
+/-- What the attributes of an impl say. Without `#[abi(..)]` the plugin does not look inside. -/
+def exposure (as : List Tag) : Option Exposure :=
+  match as.filter (· ≠ ⟨["generate_trait"], [], false⟩) with
+  | [] => some .hidden
+  | [⟨["abi"], [["per_item"]], false⟩] => some .marked
+  | [⟨["abi"], [["embed_v0"]], false⟩] => some .all
+  | _ => none
+
+/-- The attributes that make an entry point or change its wrapper. -/
+def entryTags : List (List String) := [["constructor"], ["external"], ["l1_handler"], ["raw_output"]]
+
+/-- Refuses an attribute that is not in the list of its place. -/
+def onlyTags (known : List (List String)) (as : List Tag) (place : String) : Except Refusal Unit :=
+  match as.find? (·.name ∉ known) with
+  | some a => throw (.unsupported s!"attribute `{shown a.name}` on {place}")
+  | none => pure ()
+
+/-- Refuses a declaration of a contract with an attribute that the reader does not know. -/
+def checkTags (i : ItemC) : Except Refusal Unit := do
+  let inner (as : List Tag) := onlyTags [["key"], ["substorage"], ["flat"], ["nested"], ["rename"], ["serde"], ["default"]] as
+  match i with
+  | .fn h _ => onlyTags (["inline"] :: entryTags) h.tags s!"function `{h.name}`"
+  | .impl as _ x _ fs =>
+      for (h, _) in fs do onlyTags (["inline"] :: entryTags) h.tags s!"function `{h.name}`"
+      match exposure as with
+      | none => throw (.unsupported s!"an attribute of impl `{x}`")
+      | some .hidden =>
+          if fs.any fun (h, _) => h.tags.any (·.name ∈ entryTags) then
+            throw (.unsupported s!"an entry point without `#[abi(per_item)]` on its impl `{x}`")
+      | some _ => pure ()
+  | .alias as _ x _ =>
+      unless as = [] ∨ as = [⟨["abi"], [["embed_v0"]], false⟩] do throw (.unsupported s!"an attribute of impl `{x}`")
+  | .struct as _ x ms _ =>
+      unless x = "Storage" ∧ as = [⟨["storage"], [], false⟩] do onlyTags [["derive"]] as s!"struct `{x}`"
+      for m in ms do inner m.tags s!"member `{m.name}`"
+  | .enum as _ x vs _ =>
+      onlyTags (if x = "Event" then [["derive"], ["event"]] else [["derive"]]) as s!"enum `{x}`"
+      for (as, y, _) in vs do inner as s!"variant `{y}`"
+  | .use .. | .trait .. | .component .. | .mod .. => pure ()
+
+/-- `checkTags` for what the contract can use of its file: interfaces, and types that it imports. -/
+def checkFile (f : FileC) (is : List ItemC) : Except Refusal Unit := do
+  for i in f do
+    match i with
+    | .trait as _ x _ hs =>
+        if as.any (·.name = ["starknet", "interface"]) then
+          unless as = [⟨["starknet", "interface"], [], false⟩] do throw (.unsupported s!"an attribute of trait `{x}`")
+          for h in hs do onlyTags [] h.tags s!"function `{h.name}`"
+    | .struct _ _ x _ _ | .enum _ _ x _ _ => if x ∈ imported is then checkTags i
+    | _ => pure ()
+  unless decide (declaredNames f).Nodup do throw (.invalid "a name declared twice in the file")
+
 /-- Refuses a contract with a declaration that could change what the reader says about the others. -/
 def checkItems (f : FileC) (is : List ItemC) : Except Refusal Unit := do
+  checkFile f is
+  for i in is do checkTags i
   for i in is do
     match i with
     | .use _ path names =>
@@ -541,21 +609,22 @@ def checkItems (f : FileC) (is : List ItemC) : Except Refusal Unit := do
   for x in declaredNames is ++ declaredNames f do
     if x ∈ reserved then throw (.unsupported s!"a declaration of `{x}`")
 
+/-- A function whose own attributes make it an external entry point, or a reason against it. -/
+def external (h : Head) (b : List Stmt) : Option (Bool × Option String × Head × List Stmt) :=
+  match h.tags with
+  | [⟨["external"], [["v0"]], _⟩] => some (false, none, h, b)
+  | as => if as.any (·.name ∈ entryTags) then some (false, some "attributes of this entry point", h, b) else none
+
 /-- The functions of a contract that are entry points: whether it is the constructor, and a reason against it. -/
 def entryFunctions (is : List ItemC) : List (Bool × Option String × Head × List Stmt) := is.flatMap fun
   | .fn h b => match h.tags with
       | [⟨["constructor"], [], _⟩] => [(true, none, h, b)]
-      | [⟨["external"], [["v0"]], _⟩] => [(false, none, h, b)]
-      | as => if as.any fun a => a.name ∈ [["constructor"], ["external"], ["l1_handler"], ["raw_output"]] then
-          [(false, some "attributes of this entry point", h, b)] else []
-  | .impl as _ _ _ fs =>
-      if tagged as ["abi"] [["embed_v0"]] then
-        fs.map fun (h, b) =>
+      | _ => (external h b).toList
+  | .impl as _ _ _ fs => match exposure as with
+      | some .all => fs.map fun (h, b) =>
           (false, if h.tags.isEmpty then none else some "attributes of this entry point", h, b)
-      else fs.filterMap fun (h, b) => match h.tags with
-        | [] => none
-        | [⟨["external"], [["v0"]], _⟩] => some (false, none, h, b)
-        | _ => some (false, some "attributes of this entry point", h, b)
+      | some .marked => fs.filterMap fun (h, b) => external h b
+      | some .hidden | none => []
   | _ => []
 
 /-- **A contract of a file.** `which` names it if there are several. -/

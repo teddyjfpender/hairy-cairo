@@ -57,6 +57,25 @@ CHANGES = {
 }
 # Another storage address: the variable has another name, and every entry point that uses it changes.
 RENAMED = [("last: felt252,\n    }", "final_: felt252,\n    }"), ("self.last.", "self.final_.")]
+IMPL = "#[abi(embed_v0)]\n    impl Counter of super::ICounter<ContractState>"
+MARKED = ("\n        fn ", "\n        #[external(v0)]\n        fn ")
+# The same entry points, each with an attribute of its own.
+PER_ITEM = [(IMPL, "#[generate_trait]\n    #[abi(per_item)]\n    impl Counter of CounterTrait"), MARKED]
+# Attributes with which the compiler leaves entry points out without an error: the change, the entry points that the
+# class still has, and the reason of the reader.
+LEFT_OUT = {
+    "an impl without `#[abi(per_item)]`": (
+        [(IMPL, "#[generate_trait]\n    impl Counter of CounterTrait"), MARKED], {"constructor"},
+        "an entry point without `#[abi(per_item)]` on its impl `Counter`"),
+    "`#[cfg(test)]` on an impl": (
+        [(IMPL, "#[cfg(test)]\n    " + IMPL)], {"constructor"}, "an attribute of impl `Counter`"),
+    "`#[cfg(test)]` on an external function": (
+        [*PER_ITEM, ("#[external(v0)]\n        fn close", "#[cfg(test)]\n        #[external(v0)]\n        fn close")],
+        {"constructor", "add", "take", "total", "last"}, "attribute `cfg` on function `close`"),
+    "`#[cfg(test)]` on the constructor": (
+        [("#[constructor]", "#[cfg(test)]\n    #[constructor]")], {"add", "take", "close", "total", "last"},
+        "attribute `cfg` on function `constructor`"),
+}
 # Changes of the hand-written wrapper of the constructor.
 WRAPPERS = {
     "calldata that is too long is accepted": [("    assert(core::array::SpanTrait::is_empty(data), 'Input too long for arguments');\n", "")],
@@ -142,6 +161,33 @@ def controls(args, work):
     return len(cases)
 
 
+def left_out(args, work):
+    """The compiler leaves entry points out without an error. The reader must refuse such a source, with its own class and
+    with the class that has them all, and accept the same entry points with an attribute each."""
+    clean = COUNTER.read_text()
+    base, _ = compile_class(args, COUNTER, work / "whole")
+    names = set(verdict(args, COUNTER, "counter", base, work / "whole")[1])
+    selectors = json.loads(call(args.runner, "selectors", *sorted(names)))
+    known = dict(zip(selectors, sorted(names), strict=True))
+
+    def build(at, pairs):
+        source = work / f"left{at}/counter.cairo"
+        source.parent.mkdir()
+        source.write_text(changed(clean, pairs))
+        job, _ = compile_class(args, source, work / f"left{at}/class")
+        return source, job, {known[row[0]] for kind in ("external", "constructor") for row in job[kind]}
+    source, job, there = build("none", PER_ITEM)
+    answer, rows = verdict(args, source, "counter", job, source.parent)
+    require(there == names == set(rows) and answer["scope"] == "every-entry-point", f"with `#[abi(per_item)]`: {answer}")
+    for at, (name, (pairs, left, reason)) in enumerate(LEFT_OUT.items()):
+        source, job, there = build(at, pairs)
+        require(there == left, f"{name}: the class has {sorted(there)}")
+        for target in (job, base):
+            answer, rows = verdict(args, source, "counter", target, source.parent)
+            require(not rows and reason in answer["reason"], f"{name}: {answer}")
+    return len(LEFT_OUT)
+
+
 def wrappers(args, work):
     """A wrapper written by hand is accepted like the generated one, and refused with a change."""
     clean = WRAPPER.read_text()
@@ -166,6 +212,10 @@ def wrappers(args, work):
 
 
 BIG = 2**128 - 1
+# Other contracts that `counter_contract` calls: instances of the same class with this counter. One more row in the entry
+# table of the class sends `decrease_allowed` to its `get_counter`, so they answer `true`, `false` and no `bool`.
+OTHERS = {"allows": 1, "forbids": 0, "neither": 2}
+CLASS_HASH = 1
 RUNS = {
     "counter": [
         [("constructor", [5]), ("add", [7]), ("total", []), ("take", [2]), ("last", []), ("take", [11]), ("total", []),
@@ -178,6 +228,11 @@ RUNS = {
         [("constructor", [40, 99]), ("increase_counter", [2]), ("get_counter", []), ("decrease_counter", [1]),
          ("get_counter", []), ("increase_counter", [BIG]), ("get_counter", []), ("increase_counter", []),
          ("increase_counter", [1, 1]), ("get_counter", [3]), ("constructor", [1]), ("constructor", [1, 2, 3])],
+        [("constructor", [40, "allows"]), ("decrease_counter", [15]), ("get_counter", []), ("decrease_counter", [25]),
+         ("get_counter", []), ("decrease_counter", [1]), ("decrease_counter", [0]), ("increase_counter", [3]),
+         ("decrease_counter", [2]), ("get_counter", [])],
+        [("constructor", [40, "forbids"]), ("decrease_counter", [15]), ("decrease_counter", [BIG]), ("get_counter", [])],
+        [("constructor", [40, "neither"]), ("decrease_counter", [15]), ("get_counter", [])],
     ],
     "hello_starknet__hello_starknet": [
         [("get_balance", []), ("increase_balance", [5]), ("increase_balance", [6]), ("get_balance", []),
@@ -186,18 +241,43 @@ RUNS = {
 }
 
 
+def answering(args, artifact, work):
+    """The class with `decrease_allowed`, its table for the runner, the deployments and the addresses of `OTHERS`."""
+    code = json.loads(artifact.read_text())
+    asked, get, constructor = json.loads(call(args.runner, "selectors", "decrease_allowed", "get_counter", "constructor"))
+    require(constructor == CONSTRUCTOR, "another selector of the constructor")
+    table = code["entry_points_by_type"]["EXTERNAL"]
+    (row,) = [r for r in table if int(r["selector"], 16) == int(get)]
+    table.append(row | {"selector": hex(int(asked))})
+    table.sort(key=lambda r: int(r["selector"], 16))
+    tuples = [strings([salt, CLASS_HASH, [value, 0], 0]) for salt, value in enumerate(OTHERS.values())]
+    places = json.loads(call(args.runner, "addresses", put(work / "others.json", tuples)))
+    deploy = dict(address="77", caller="12", calls=[["Deploy", str(10**8), [[c], [salt], data, ["1"]]] for salt, c, data, _ in tuples])
+    known = [dict(hash=str(CLASS_HASH), entries=[asked], constructor=True)]
+    return put(work / "answering.json", code), known, [deploy], dict(zip(OTHERS, map(int, places), strict=True))
+
+
 def runs(args, name, found, work):
     """Sequences of calls of a class, with much gas, and at the limit of the withdrawal of the wrapper."""
     source, module, artifact, rows = found
+    known, first_steps, places = [], [], {}
+    if name == EXAMPLE:
+        artifact, known, first_steps, places = answering(args, artifact, work)
     table = {n: ("constructor" if r["kind"] == "constructor" else r["selector"]) for n, r in rows.items()}
-    plan = [[(n, data, 10**8) for n, data in run] for run in RUNS[name]]
-    for run in RUNS[name]:
+    given = [[(n, [places.get(x, x) for x in data]) for n, data in run] for run in RUNS[name]]
+    plan = [[(n, data, 10**8) for n, data in run] for run in given]
+    for run in given:
         first = {n: data for n, data in reversed(run)}
         plan.append([(n, data, 10000 + rows[n]["price"] + extra) for n, data in first.items() for extra in (-1, 0, 10**5)])
     steps = [[dict(address="77", caller="12", entry=table[n], calldata=strings(d), gas=g) for n, d, g in run] for run in plan]
-    episodes = [dict(tx={}, blocks=[], steps=run, watch=dict(addresses=["77"], keys=[])) for run in steps]
-    path = put(work / f"{name}.scenario.json", dict(classes=[], episodes=episodes))
+    episodes = [dict(tx={}, blocks=[], steps=first_steps + run, watch=dict(addresses=["77"], keys=[])) for run in steps]
+    path = put(work / f"{name}.scenario.json", dict(classes=known, episodes=episodes))
     seen = [e["steps"] for e in json.loads(call(args.runner, "run", artifact, path))]
+    for shown in seen:
+        for step in shown[:len(first_steps)]:
+            made = [c[5][0] for c in step["calls"] if c[4] == "done"]
+            require(made == [[str(a)] for a in places.values()], f"{name}: the other contracts are not there: {step}")
+        del shown[:len(first_steps)]
     job = [[dict(name=n, calldata=strings(d), gas=g, price=rows[n]["price"], **{k: s[k] for k in ("calls", "data", "ending")})
             for (n, d, g), s in zip(run, shown, strict=True)] for run, shown in zip(plan, seen, strict=True)]
     flat = [c for run in job for c in run]
@@ -213,6 +293,9 @@ def runs(args, name, found, work):
     job[at][last] = job[at][last] | {"ending": "panicked"}
     require(replay(job).returncode == 1, f"{name}: a wrong ending is not noticed")
     dry = sum(c["data"] == [str(text("Out of gas"))] and not c["calls"] for c in flat)
+    require({c["name"] for c in flat if c["ending"] == "returned"} == set(rows), f"{name}: an entry point never returns")
+    writes = {c["name"] for c in flat if c["ending"] == "returned" and any(x[0] == "StorageWrite" for x in c["calls"])}
+    require(name != EXAMPLE or writes == {"constructor", "increase_counter", "decrease_counter"}, f"{name}: only {writes} write")
     ends = {"returned": sum(c["ending"] == "returned" for c in flat), "dry": dry}
     require(ends["returned"] and dry, f"{name}: no call that returns, or none without gas")
     return len(flat), ends["returned"], sum(len(c["calls"]) for c in flat)
@@ -248,6 +331,7 @@ def main():
         print(f"example contracts: {sum(len(r['accepted']) for r in rows)} of {sum(r['entry_points'] for r in rows)} entry "
               f"points agree with their source down to CASM, and all of them in {whole} of {len(rows)} contracts")
         print(f"controls: {controls(args, work)} changed contracts and {wrappers(args, work)} changed wrappers are refused")
+        print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out")
         for name in RUNS:
             calls, returned, system = runs(args, name, found[name][1], work)
             print(f"{name}: {calls} calls of the class agree with the source, {returned} of them return, with {system} system calls")

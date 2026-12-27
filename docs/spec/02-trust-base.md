@@ -294,7 +294,7 @@ adds trusted text. No human has reviewed it yet, and no release count uses it.
 | --- | --- |
 | [Contract/Action.lean](../../spec/HairyCairoSpec/Contract/Action.lean) | `Kind`, `Arg`, `Act`, `Final` and `Act.Shows`: the system calls of an entry point, and how it ends |
 | [Contract/Surface.lean](../../spec/HairyCairoSpec/Contract/Surface.lean), [Reader.lean](../../spec/HairyCairoSpec/Contract/Reader.lean) | The tokens of a tree, and `readContract` |
-| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, events, dispatcher calls and selectors. That it agrees with the plugin is tested, not proved |
+| [Contract/Elaborate.lean](../../spec/HairyCairoSpec/Contract/Elaborate.lean) | What the Starknet plugin of the compiler generates, written again: wrappers, storage addresses and conversions, events, dispatcher calls and selectors. It also says which functions are entry points, from a closed list of attributes. That it agrees with the plugin is tested, not proved |
 | [Contract/Entry.lean](../../spec/HairyCairoSpec/Contract/Entry.lean), [Claim.lean](../../checker/HairyCairoChecker/Contract/Claim.lean) | `Runs` and `Follows`, the claim |
 
 The selectors and addresses come from the compiled Keccak function of the checker, as for the class theorem. The premises about Starknet are

@@ -113,4 +113,30 @@ example : ran "self.clear(); by" [1] [] = none := by decide +kernel
 example : ran "loop { self.sum.write(by); break; } by" [1] [] = none := by decide +kernel
 example : ran "self.other.write(by); by" [1] [] = none := by decide +kernel
 
+/-- The entry points of the contract with one more declaration, or `none` if the reader refuses it. -/
+private def listed (more : String) : Option (List String) :=
+  match readContract short none (text (head ++ more ++ " }")) with
+  | .ok c => some (c.entries.map (·.name))
+  | .error _ => none
+
+private def get : String := "fn get(self: @ContractState) -> u128 { self.sum.read() } }"
+
+/-- An attribute of the impl decides which functions are entry points. -/
+example : listed ("#[abi(embed_v0)] impl A of super::I<ContractState> { " ++ get) = some ["get"] := by decide +kernel
+example : listed ("#[generate_trait] #[abi(per_item)] impl A of I { #[external(v0)] " ++ get) = some ["get"] := by
+  decide +kernel
+example : listed ("#[generate_trait] #[abi(per_item)] impl A of I { " ++ get) = some [] := by decide +kernel
+example : listed ("#[generate_trait] impl A of I { " ++ get) = some [] := by decide +kernel
+
+/-- The plugin ignores `#[external(v0)]` in an impl without `#[abi(per_item)]`. The reader refuses it. -/
+example : listed ("#[generate_trait] impl A of I { #[external(v0)] " ++ get) = none := by decide +kernel
+
+/-- `#[cfg(..)]` can remove a declaration, so it is refused at every place. -/
+example : listed ("#[cfg(test)] #[abi(embed_v0)] impl A of super::I<ContractState> { " ++ get) = none := by decide +kernel
+example : listed ("#[abi(embed_v0)] impl A of super::I<ContractState> { #[cfg(test)] " ++ get) = none := by
+  decide +kernel
+example : listed "#[cfg(test)] #[constructor] fn constructor(ref self: ContractState) { }" = none := by decide +kernel
+example : listed "#[cfg(test)] fn two() -> u128 { 2 }" = none := by decide +kernel
+example : listed "#[cfg(test)] #[derive(Drop, starknet::Event)] struct A { }" = none := by decide +kernel
+
 end HairyCairoSpec.Contract
