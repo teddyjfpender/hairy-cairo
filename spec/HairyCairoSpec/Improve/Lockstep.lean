@@ -97,41 +97,6 @@ theorem Quiet.arrive {s : State V} (h : Quiet (values M decode m host price p) p
 
 end Quiet
 
-/-- What the reference prover does, any prover can do. -/
-theorem Step.any {free h : Bool} {host : EndToEnd.Env Request Reply} {price : Nat → Nat}
-    {p : Listing} {s e t} (a : Step M ⟨true, free⟩ host price p s e t) :
-    Step M ⟨h, free⟩ host price p s e t := by
-  cases a with
-  | op a b c d e f =>
-    refine .op a b c ?_ e f
-    cases d with
-    | @pure accept honest sound _ _ _ _ g =>
-      simp only [ite_true] at g
-      refine .pure ?_
-      cases h
-      · exact sound g
-      · exact g
-    | @earn accept honest sound _ _ _ _ _ g =>
-      simp only [ite_true] at g
-      refine .earn ?_
-      cases h
-      · exact sound g
-      · exact g
-    | paid g => exact .paid g
-    | short g => exact .short g
-    | refund => exact .refund
-    | ask a g r => exact .ask a g r
-  | call a b c => exact .call a b c
-  | ret a b c d => exact .ret a b c d
-  | skip a => exact .skip a
-
-theorem steps_any {free h : Bool} {host : EndToEnd.Env Request Reply} {price : Nat → Nat}
-    {p : Listing} {n s e t} (a : (values M decode ⟨true, free⟩ host price p).Steps n s e t) :
-    (values M decode ⟨h, free⟩ host price p).Steps n s e t := by
-  induction a with
-  | refl => exact .refl _
-  | cons a _ ih => exact .cons a.any ih
-
 variable (M decode) in
 /-- The function at `entry` maps the arguments `vs` to `r`, whoever calls it, at every price and
 against every host. With `none` no accepted run returns and the reference prover gets stuck. -/
@@ -211,42 +176,21 @@ theorem Glide.only {p : Listing} {i env k j env' k'} (g : Glide M p i env k j en
     (a : (values M decode m host price p).step ⟨i, env, k, w⟩ e t) :
     e = [] ∧ t = ⟨j, env', k', w⟩ := by
   cases g with
-  | skip row =>
-    cases a with
-    | skip row' => cases Option.some.inj (row.symm.trans row'); exact ⟨rfl, rfl⟩
-    | op row' | call row' | ret row' => cases row.symm.trans row'
+  | skip row => exact a.at_skip row
   | pass row hact get gives br len =>
     rename_i act _ _
-    cases a with
-    | op row' hact' get' does br' len' =>
-      cases Option.some.inj (row.symm.trans row')
-      cases Option.some.inj (hact.symm.trans hact')
-      cases Option.some.inj (get.symm.trans get')
-      cases does with
-      | @pure accept honest sound _ _ _ _ h =>
-        obtain ⟨rfl, rfl⟩ := gives.2 _ _ (by
-          split at h
-          · exact sound h
-          · exact h)
-        cases br.symm.trans br'
-        exact ⟨rfl, rfl⟩
-      | _ => exact gives.elim
-    | skip row' | call row' | ret row' => cases row.symm.trans row'
-  | call row get len =>
-    cases a with
-    | call row' get' =>
-      cases Option.some.inj (row.symm.trans row')
-      cases Option.some.inj (get.symm.trans get')
+    cases act with
+    | pure accept honest sound =>
+      obtain ⟨rfl, _, _, _, _, ok, _, br', _, rfl⟩ := a.at_pure (sound := sound) row get hact
+      obtain ⟨rfl, rfl⟩ := gives.2 _ _ ok
+      cases br.symm.trans br'
       exact ⟨rfl, rfl⟩
-    | op row' | skip row' | ret row' => cases row.symm.trans row'
+    | _ => exact gives.elim
+  | call row get len => exact a.at_call row get
   | ret row get len =>
-    cases a with
-    | ret row' get' top =>
-      cases Option.some.inj (row.symm.trans row')
-      cases Option.some.inj (get.symm.trans get')
-      cases top
-      exact ⟨rfl, rfl⟩
-    | op row' | call row' | skip row' => cases row.symm.trans row'
+    obtain ⟨_, _, top, _, rfl, rfl⟩ := a.at_ret row get
+    cases top
+    exact ⟨rfl, rfl⟩
 
 theorem Glide.live {p : Listing} {i env k j env' k'} (g : Glide M p i env k j env' k') {m : Mode}
     {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {w : Wallet} {o : Outcome} :
@@ -276,15 +220,10 @@ theorem Regain.only {p : Listing} {i env site j env'} (g : Regain M p i env site
     (a : (values M decode m host price p).step ⟨i, env, k, w⟩ e t) :
     e = [] ∧ t = ⟨j, env', k, w.regain price site⟩ := by
   obtain ⟨row, act, get, len⟩ := g
-  cases a with
-  | op row' act' get' does br =>
-    cases Option.some.inj (row.symm.trans row')
-    cases Option.some.inj (act.symm.trans act')
-    cases Option.some.inj (get.symm.trans get')
-    cases does
-    cases br
-    exact ⟨rfl, rfl⟩
-  | skip row' | call row' | ret row' => cases row.symm.trans row'
+  obtain ⟨_, _, _, _, _, _, act', does, br, _, rfl⟩ := a.at_op row get
+  cases act.symm.trans act'
+  cases does; cases br
+  exact ⟨rfl, rfl⟩
 
 /-! ## Several silent moves -/
 
@@ -569,159 +508,171 @@ variable {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat → Prop} {
   {rank rank' : Nat → Nat} {hon fd ff : Bool} {host : EndToEnd.Env Request Reply} {pd pf : Nat → Nat}
   {W : Nat → List Nat → Wallet → Wallet → Prop} {Rel : Seen → Seen → Prop}
 
-/-- **Every run of the driver is explained by a run of the follower.** Neither program needs to
-make progress, and the driver may use any witness its mode allows. -/
-theorem simulate (st : Steps M decode P Q S A T rank rank')
-    (h : Carries (M := M) (values M decode ⟨hon, ff⟩ host pf Q) ⟨hon, fd⟩ ⟨hon, ff⟩ host pd pf Q
-      A W Rel) :
-    ∀ (len c : Nat) (ms : List Nat) (i : Nat) (e : Refine.Env V) (k : List (Frame V)) (j : Nat)
-      (e' : Refine.Env V) (k' r r' : List (Frame V)) (wd wf : Wallet) (R : List V → List V → Prop),
-      S c i e k j e' k' r r' → Under decode S A T R ms r r' → (∀ x y, T c x y → R x y) → W c ms wd wf →
-      ∀ (y : Seen) (t : State V),
-      (values M decode ⟨hon, fd⟩ host pd P).Steps len ⟨i, e, k, wd⟩ y.1 t →
-      (∀ o, y.2 = some o → (values M decode ⟨hon, fd⟩ host pd P).final t o) →
-      ∃ x, Shows (values M decode ⟨hon, ff⟩ host pf Q) ⟨j, e', k', wf⟩ x ∧ Rel x y := by
-  intro len
-  induction len using Nat.strongRecOn with
-  | ind len ih =>
-  intro c
-  induction hr : rank' c using Nat.strongRecOn generalizing c with
-  | ind n ih' =>
-  subst hr
-  rintro ms i e k j e' k' r r' wd wf R s under gives rel ⟨es, o⟩ t run fin
-  -- A silent move of the follower uses nothing of the given run.
+variable (decode S A T W) in
+/-- Two configurations that are paired at node `c`, under callers that are paired too, with wallets that `W` relates. -/
+inductive Meets (c : Nat) : State V → State V → Prop
+  /-- `R` is what the activation of `c` may return to the callers. -/
+  | mk {ms i e k j e' k' r r' wd wf} {R : List V → List V → Prop} : S c i e k j e' k' r r' →
+      Under decode S A T R ms r r' → (∀ x y, T c x y → R x y) → W c ms wd wf → Meets c ⟨i, e, k, wd⟩ ⟨j, e', k', wf⟩
+
+/-- Two entry points have no callers. -/
+theorem Meets.entry {c : Nat} {s s' : State V} (rel : S c s.pc s.env s.stack s'.pc s'.env s'.stack [] [])
+    (ends : ∀ x y, T c x y → decode x = decode y) (w : W c [] s.wallet s'.wallet) : Meets decode S A T W c s s' :=
+  .mk rel (.nil ends) (fun _ _ => id) w
+
+variable (V hon fd ff host pd pf W) in
+/-- Whatever the follower does at an operation, the driver can do something with the same results. -/
+def Answers : Prop := ∀ {act : Act V} {site site' vs b outs c ms wd wf e wf'}, W c ms wd wf →
+  Does ⟨hon, ff⟩ host pf site' act wf vs e b outs wf' → ∃ e' wd', Does ⟨hon, fd⟩ host pd site act wd vs e' b outs wd'
+
+/-- **The next move of a pair.** A run of the driver may still be inside the move. Or some run of the follower explains
+all that the driver can go on to show. Otherwise both programs come to a pair again, and either the rest of the run is
+shorter, or only the follower has moved, which its rank bounds. -/
+theorem Meets.advance (st : Steps M decode P Q S A T rank rank')
+    (h : Carries (M := M) (values M decode ⟨hon, ff⟩ host pf Q) ⟨hon, fd⟩ ⟨hon, ff⟩ host pd pf Q A W Rel)
+    {c len : Nat} {s s' t : State V} {es : List Mark} (meets : Meets decode S A T W c s s')
+    (run : (values M decode ⟨hon, fd⟩ host pd P).Steps len s es t) :
+    (es = [] ∧
+      (∀ o, (values M decode ⟨hon, fd⟩ host pd P).final t o →
+        ∃ o', (values M decode ⟨hon, ff⟩ host pf Q).final s' o' ∧ Rel ([], some o') ([], some o)) ∧
+      (hon = true → Answers V hon fd ff host pd pf W → (values M decode ⟨hon, ff⟩ host pf Q).Safe s' →
+        ¬ (values M decode ⟨hon, fd⟩ host pd P).Stuck t)) ∨
+    (∃ x, Shows (values M decode ⟨hon, ff⟩ host pf Q) s' x ∧ ∀ o, Rel x (es, o)) ∨
+    ∃ c' u u' l n e e' es', (l < len ∨ l = len ∧ rank' c' < rank' c) ∧ Meets decode S A T W c' u u' ∧
+      (values M decode ⟨hon, fd⟩ host pd P).Steps l u es' t ∧ (values M decode ⟨hon, ff⟩ host pf Q).Steps n s' e' u' ∧
+      es = e ++ es' ∧ ∀ x y : Seen, Rel x y → Rel (e' ++ x.1, x.2) (e ++ y.1, y.2) := by
+  obtain ⟨s, under, gives, rel⟩ := meets
   rcases st s with ⟨rowP, rowQ, same, get, get', next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', ar, start, next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', width, ar, cp, cq, size, next⟩ | ⟨cp, cq, ar, next⟩ |
     ⟨rowP, rowQ, get, get', rfl, rfl, yields, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩ |
     ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
-  case regainRight =>
-    obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd _ _ next under
-      (fun x y => gives x y ∘ ar.2 x y) (h.regainRight ar.1 rel)
-      (es, o) t run fin
-    exact ⟨_, .after (.one (glide.step (m := ⟨hon, ff⟩))) sx, rx⟩
+  -- A silent move of the follower uses nothing of the given run.
   case right =>
-    obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd wf _ next under
-      (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel)
-      (es, o) t run fin
-    exact ⟨_, .after (.one (glide.step (m := ⟨hon, ff⟩))) sx, rx⟩
-  case line =>
-    rcases cp.leave run with ⟨rfl, no, _⟩ | ⟨env, l, rfl, x, lt, rest⟩
-    · cases o with
-      | none => exact ⟨([], none), ⟨0, _, .refl _, nofun⟩, h.cut⟩
-      | some o => exact (no o (fin o rfl)).elim
-    · obtain ⟨env', n, x', go⟩ := cq.arrive (free := ff) (host := host) (price := pf) (k := k') (w := wf)
-      obtain ⟨x, sx, rx⟩ := ih l lt _ ms _ _ _ _ _ _ _ _ wd wf _ (next _ _ x x') under
-        (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel)
-        (es, o) t rest fin
-      exact ⟨_, .after (steps_any go) sx, rx⟩
-  all_goals
-    simp only at run fin
-    cases run with
-    | refl =>
-      cases o with
-      | none => exact ⟨([], none), ⟨0, _, .refl _, nofun⟩, h.cut⟩
-      | some o =>
-        first
-        | exact (glide.live (fin o rfl)).elim
-        | exact ((values M decode ⟨hon, fd⟩ host pd P).halted (fin o rfl) glide.step).elim
-        | (obtain ⟨_, _, row, _⟩ := fin o rfl
-           cases rowP.symm.trans row
-           done)
-        | (obtain ⟨args, vs, row, got, none, rfl⟩ := fin o rfl
-           cases Option.some.inj (rowP.symm.trans row)
-           cases Option.some.inj (get.symm.trans got)
-           simp only at none
-           subst none
-           cases under with | nil same => ?_
-           refine ⟨([], some _), ⟨0, _, .refl _, ?_⟩, h.stop ar rel⟩
-           rintro _ ⟨⟩
-           exact ⟨_, _, rowQ, get', rfl, congrArg (Outcome.mk · _) (same _ _ (gives _ _ yields))⟩)
+    exact .inr (.inr ⟨_, _, _, _, _, [], _, _, .inr ⟨rfl, less⟩, .mk next under (fun x y => gives x y ∘ ar.2 x y)
+      (h.free ar.1 rel), run, .one glide.step, rfl, fun _ _ => id⟩)
+  case regainRight =>
+    exact .inr (.inr ⟨_, _, _, _, _, [], _, _, .inr ⟨rfl, less⟩, .mk next under (fun x y => gives x y ∘ ar.2 x y)
+      (h.regainRight ar.1 rel), run, .one glide.step, rfl, fun _ _ => id⟩)
+  case line ok _ _ _ =>
+    rcases cp.leave run with ⟨rfl, no, live⟩ | ⟨env, l, rfl, x, lt, rest⟩
+    · refine .inl ⟨rfl, fun o fin => (no o fin).elim, fun yes _ safe => live yes ?_⟩
+      cases ok with
+      | true => rfl
+      | false =>
+        obtain ⟨_, _, go, bad⟩ := cq.fails rfl ⟨hon, ff⟩ host pf _ _ yes
+        exact (safe _ _ _ go bad).elim
+    · obtain ⟨env', n, x', go⟩ := cq.arrive (free := ff) (host := host) (price := pf)
+      exact .inr (.inr ⟨_, _, _, _, _, [], _, _, .inl lt, .mk (next _ _ x x') under (fun x y => gives x y ∘ ar.2 x y)
+        (h.free ar.1 rel), rest, steps_any go, rfl, fun _ _ => id⟩)
+  all_goals cases run with
+    | refl => ?_
     | @cons len _ m u es _ a run => ?_
+  case op.refl =>
+    refine .inl ⟨rfl, fun o ⟨_, _, row, _⟩ => (by cases rowP.symm.trans row), fun _ answers safe stuck => ?_⟩
+    refine safe 0 [] _ (.refl _) ⟨fun o ⟨_, _, row, _⟩ => (by cases rowQ.symm.trans row), fun _ _ a => ?_⟩
+    obtain ⟨_, _, _, _, _, _, hact, does, br, hlen, rfl⟩ := Step.at_op a rowQ get'
+    obtain ⟨_, _, d⟩ := answers rel does
+    obtain ⟨_, _, next⟩ := next _ (same.symm.trans hact)
+    rcases next _ _ ⟨_, _, _, _, _, _, _, does⟩ with ⟨_, no⟩ | ⟨_, _, _, _, m, br1, br2, wide, _⟩
+    · cases no.symm.trans br
+    cases br2.symm.trans br
+    exact stuck.2 _ _ (.op rowP (same.symm.trans hact) get d br1 (hlen.trans wide.symm))
   case op.cons =>
-    cases a with
-    | op row hact got does br hlen =>
-      cases Option.some.inj (rowP.symm.trans row)
-      cases Option.some.inj (get.symm.trans got)
-      obtain ⟨_, ready, next⟩ := next _ hact
-      rcases next _ _ ⟨_, _, _, _, _, _, _, does⟩ with ⟨no, _⟩ | ⟨_, _, _, _, m, br1, br2, width, ar, next⟩
-      · cases no.symm.trans br
-      cases Option.some.inj (br1.symm.trans br)
-      rcases h.op (k := k') rowQ (same.trans hact) ready get' rel does ar.1 with ⟨_, wf', does', rel', ok⟩ | ⟨x, sx, ok⟩
-      · obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf' _ (next hlen) under
-          (fun x y => gives x y ∘ ar.2 x y) rel' (es, o) t run fin
-        have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', k', wf⟩ _ _ :=
-          .op rowQ (same.trans hact) get' does' br2 (hlen.trans width)
-        exact ⟨_, .after (.one one) sx, ok _ _ rx⟩
-      · exact ⟨x, sx, ok (es, o)⟩
-    | call row | ret row | skip row => cases rowP.symm.trans row
+    obtain ⟨_, _, _, _, _, _, hact, does, br, hlen, rfl⟩ := Step.at_op a rowP get
+    obtain ⟨_, ready, next⟩ := next _ hact
+    rcases next _ _ ⟨_, _, _, _, _, _, _, does⟩ with ⟨no, _⟩ | ⟨_, _, _, _, m, br1, br2, width, ar, next⟩
+    · cases no.symm.trans br
+    cases br1.symm.trans br
+    rcases h.op rowQ (same.trans hact) ready get' rel does ar.1 with ⟨_, wf', does', rel', ok⟩ | ⟨x, sx, ok⟩
+    · exact .inr (.inr ⟨_, _, _, _, _, _, _, _, .inl (Nat.lt_succ_self _),
+        .mk (next hlen) under (fun x y => gives x y ∘ ar.2 x y) rel', run,
+        .one (.op rowQ (same.trans hact) get' does' br2 (hlen.trans width)), rfl, ok⟩)
+    · exact .inr (.inl ⟨x, sx, fun o => ok (_, o)⟩)
+  case call.refl | swap.refl =>
+    exact .inl ⟨rfl, fun _ fin => ((values ..).halted fin (.call rowP get arity)).elim, fun _ _ _ =>
+      not_stuck (L := values ..) (.call rowP get arity)⟩
   case call.cons =>
-    cases a with
-    | call row got hlen =>
-      cases Option.some.inj (rowP.symm.trans row)
-      cases Option.some.inj (get.symm.trans got)
-      obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ (_ :: ms) _ _ _ _ _ _ _ _ _ wf _ (start _ _)
-        (.cons (R' := R) (f' := ⟨j + 1, e'.drop _, _⟩) (l' := k') (fun outs outs' t =>
-          let ⟨len, next⟩ := next outs outs' t
-          ⟨len, fun h => let ⟨m', ar, keeps, s⟩ := next h
-            ⟨m', ar, fun x y => gives x y ∘ keeps x y, s⟩⟩) under) (fun _ _ => id) (h.call ar rel) (es, o) t run fin
-      have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', k', wf⟩ _ _ :=
-        .call rowQ get' arity'
-      exact ⟨_, .after (.one one) sx, rx⟩
-    | op row | ret row | skip row => cases rowP.symm.trans row
+    obtain ⟨rfl, rfl⟩ := Step.at_call a rowP get
+    exact .inr (.inr ⟨_, _, _, _, _, [], _, _, .inl (Nat.lt_succ_self _), .mk (start _ _)
+      (.cons (fun outs outs' t => let ⟨len, next⟩ := next outs outs' t
+        ⟨len, fun h => let ⟨m', ar, keeps, s⟩ := next h
+          ⟨m', ar, fun x y => gives x y ∘ keeps x y, s⟩⟩) under) (fun _ _ => id) (h.call ar rel), run,
+      .one (.call rowQ get' arity'), rfl, fun _ _ => id⟩)
   case swap.cons res =>
-    cases a with
-    | call row got hlen =>
-      cases Option.some.inj (rowP.symm.trans row)
-      cases Option.some.inj (get.symm.trans got)
-      have enter : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', k', wf⟩ _ _ :=
-        .call rowQ get' arity'
-      have inside (z : es = [] ∧ t.stack ≠ []) :
-          ∃ x, Shows (values M decode ⟨hon, ff⟩ host pf Q) ⟨j, e', k', wf⟩ x ∧ Rel x ([] ++ es, o) := by
-        obtain ⟨rfl, busy⟩ := z
-        cases o with
-        | none => exact ⟨([], none), ⟨0, _, .refl _, nofun⟩, h.cut⟩
-        | some o => obtain ⟨_, _, _, _, none, _⟩ := fin o rfl; exact (busy none).elim
-      cases res with
-      | none =>
-        rcases ((cp.never rfl _ _ _ _ _ _).1).split rfl rfl run with ⟨a, b, _⟩ | ⟨_, _, no, _⟩
-        · exact inside ⟨a, b⟩
-        · exact no.elim
-      | some outs =>
-        rcases (cp.returns outs rfl _ _ _ _ _ _).split rfl rfl run with ⟨a, b, _⟩ | ⟨_, l, rfl, le, rest⟩
-        · exact inside ⟨a, b⟩
-        · obtain ⟨x, sx, rx⟩ := ih l (Nat.lt_succ_of_le le) _ ms _ _ _ _ _ _ _ _ _ wf _
-            (next _ (size _ rfl)) under (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel) (es, o) t rest fin
-          obtain ⟨_, m, rfl, go⟩ := (cq.returns _ rfl ⟨true, ff⟩ host pf ⟨j + 1, _, _⟩ k' wf).arrive
-            rfl rfl (by rintro _ rfl; exact (size _ rfl).trans width)
-          exact ⟨_, .after (.one enter) (.after (steps_any go) sx), rx⟩
-    | op row | ret row | skip row => cases rowP.symm.trans row
-  case ret.cons =>
-    cases a with
-    | ret row got top hlen =>
-      cases Option.some.inj (rowP.symm.trans row)
-      cases Option.some.inj (get.symm.trans got)
-      simp only at top
-      subst top
+    obtain ⟨rfl, rfl⟩ := Step.at_call a rowP get
+    have enter {k w} : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨_, _, k, w⟩ _ _ := .call rowQ get' arity'
+    have busy {t : State V} (no : t.stack ≠ []) o : ¬ (values M decode ⟨hon, fd⟩ host pd P).final t o :=
+      fun ⟨_, _, _, _, empty, _⟩ => no empty
+    cases res with
+    | none =>
+      rcases (cp.never rfl _ _ _ _ _ _).1.split rfl rfl run with ⟨rfl, inside, _⟩ | ⟨_, _, no, _⟩
+      · refine .inl ⟨rfl, fun o fin => (busy inside o fin).elim, fun yes _ safe => ?_⟩
+        obtain ⟨_, _, go, bad⟩ := (cq.never rfl ⟨hon, ff⟩ host pf _ _ _).2 yes
+        exact (safe.after (.one enter) _ _ _ go bad).elim
+      · exact no.elim
+    | some outs =>
+      rcases (cp.returns outs rfl _ _ _ _ _ _).split rfl rfl run with ⟨rfl, inside, live⟩ | ⟨_, l, rfl, le, rest⟩
+      · exact .inl ⟨rfl, fun o fin => (busy inside o fin).elim, fun yes _ _ =>
+          live yes (by rintro _ rfl; exact size _ rfl)⟩
+      · obtain ⟨_, m, rfl, go⟩ := (cq.returns _ rfl ⟨true, ff⟩ host pf ⟨_, _, _⟩ _ _).arrive
+          rfl rfl (by rintro _ rfl; exact (size _ rfl).trans width)
+        exact .inr (.inr ⟨_, _, _, _, _, [], _, _, .inl (Nat.lt_succ_of_le le),
+          .mk (next _ (size _ rfl)) under (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel), rest,
+          .cons enter (steps_any go), rfl, fun _ _ => id⟩)
+  case ret.refl =>
+    refine .inl ⟨rfl, ?_, fun _ _ safe stuck => ?_⟩
+    · rintro o ⟨_, _, row, got, none, rfl⟩
+      cases rowP.symm.trans row; cases get.symm.trans got
+      cases none
       cases under with
-      | @cons _ R' _ _ _ f' _ l' _ _ next under =>
-        obtain ⟨width, next⟩ := next _ _ (gives _ _ yields)
-        obtain ⟨m', free, gives', next⟩ := next hlen
-        obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ _ _ _ _ _ _ _ _ _ _ wf R' next under gives'
-          (h.free free (h.ret ar rel)) (es, o) t run fin
-        have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', f' :: l', wf⟩ _ _ :=
-          .ret rowQ get' rfl (width.mp hlen)
-        exact ⟨_, .after (.one one) sx, rx⟩
-    | op row | call row | skip row => cases rowP.symm.trans row
+      | nil same => exact ⟨_, ⟨_, _, rowQ, get', rfl, rfl⟩, same _ _ (gives _ _ yields) ▸ h.stop ar rel⟩
+    · cases under with
+      | nil => exact stuck.1 _ ⟨_, _, rowP, get, rfl, rfl⟩
+      | cons next =>
+        have width := (next _ _ (gives _ _ yields)).1
+        refine safe 0 [] _ (.refl _) ⟨fun o ⟨_, _, _, _, no, _⟩ => (by cases no), fun _ _ a => ?_⟩
+        obtain ⟨_, _, top, hlen, _⟩ := Step.at_ret a rowQ get'
+        cases top
+        exact stuck.2 _ _ (.ret rowP get rfl (width.mpr hlen))
+  case ret.cons =>
+    obtain ⟨_, _, rfl, hlen, rfl, rfl⟩ := Step.at_ret a rowP get
+    cases under with
+    | cons next under =>
+      obtain ⟨width, next⟩ := next _ _ (gives _ _ yields)
+      obtain ⟨m', free, gives', next⟩ := next hlen
+      exact .inr (.inr ⟨_, _, _, _, _, [], _, _, .inl (Nat.lt_succ_self _),
+        .mk next under gives' (h.free free (h.ret ar rel)), run, .one (.ret rowQ get' rfl (width.mp hlen)), rfl,
+        fun _ _ => id⟩)
+  case left.refl | regainLeft.refl =>
+    exact .inl ⟨rfl, fun _ fin => ((values ..).halted fin glide.step).elim, fun _ _ _ => not_stuck glide.step⟩
   case left.cons =>
     obtain ⟨rfl, rfl⟩ := glide.only a
-    obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf _ next under
-      (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel) (es, o) t run fin
-    exact ⟨x, sx, rx⟩
+    exact .inr (.inr ⟨_, _, _, _, _, [], _, _, .inl (Nat.lt_succ_self _), .mk next under
+      (fun x y => gives x y ∘ ar.2 x y) (h.free ar.1 rel), run, .refl _, rfl, fun _ _ => id⟩)
   case regainLeft.cons =>
     obtain ⟨rfl, rfl⟩ := glide.only a
-    obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf _ next under
-      (fun x y => gives x y ∘ ar.2 x y) (h.regainLeft ar.1 rel) (es, o) t run fin
-    exact ⟨x, sx, rx⟩
+    exact .inr (.inr ⟨_, _, _, _, _, [], _, _, .inl (Nat.lt_succ_self _), .mk next under
+      (fun x y => gives x y ∘ ar.2 x y) (h.regainLeft ar.1 rel), run, .refl _, rfl, fun _ _ => id⟩)
+
+/-- **Every run of the driver is explained by a run of the follower.** Neither program needs to
+make progress, and the driver may use any witness its mode allows. -/
+theorem simulate (st : Steps M decode P Q S A T rank rank')
+    (h : Carries (M := M) (values M decode ⟨hon, ff⟩ host pf Q) ⟨hon, fd⟩ ⟨hon, ff⟩ host pd pf Q A W Rel)
+    {c len : Nat} {s s' t : State V} {es : List Mark} {o : Option Outcome} (meets : Meets decode S A T W c s s')
+    (run : (values M decode ⟨hon, fd⟩ host pd P).Steps len s es t)
+    (fin : ∀ x, o = some x → (values M decode ⟨hon, fd⟩ host pd P).final t x) :
+    ∃ x, Shows (values M decode ⟨hon, ff⟩ host pf Q) s' x ∧ Rel x (es, o) := by
+  rcases meets.advance st h run with ⟨rfl, ends, _⟩ | ⟨x, sx, ok⟩ | ⟨_, _, _, _, _, _, _, _, less, next, run', go, rfl, ok⟩
+  · cases o with
+    | none => exact ⟨([], none), ⟨0, _, .refl _, nofun⟩, h.cut⟩
+    | some o =>
+      obtain ⟨o', fin', r⟩ := ends o (fin o rfl)
+      exact ⟨([], some o'), ⟨0, _, .refl _, by rintro _ ⟨⟩; exact fin'⟩, r⟩
+  · exact ⟨x, sx, ok o⟩
+  · obtain ⟨x, sx, r⟩ := simulate st h next run' fin
+    exact ⟨_, .after go sx, ok _ _ r⟩
+termination_by (len, rank' c)
+decreasing_by simp only [Prod.lex_def]; omega
 
 end HairyCairoSpec.Improve

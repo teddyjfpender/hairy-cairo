@@ -481,15 +481,9 @@ theorem Says.op {pc lib site : Nat} {args : List Nat} {brs : List (Nat × List N
       brs[b]? = some (t, ys) ∧ outs.length = ys.length ∧ e = [] ∧
       u = ⟨t, (env.drop args).setAll ys outs, k, w⟩ := by
     intro e u a
-    cases a with
-    | op row' hact get' does br len =>
-      cases Option.some.inj (row.symm.trans row')
-      rw [hop, act] at hact
-      cases Option.some.inj hact
-      cases Option.some.inj (get.symm.trans get')
-      cases does with
-      | pure h => exact ⟨_, _, _, _, hr ▸ (by split at h <;> exact h), br, len, rfl, rfl⟩
-    | call row' | ret row' | skip row' => cases row.symm.trans row'
+    obtain ⟨rfl, _, _, _, _, run, -, br, len, rfl⟩ :=
+      a.at_pure (sound := id) row get (hop.trans (congrArg some act))
+    exact ⟨_, _, _, _, hr ▸ run, br, len, rfl, rfl⟩
   cases r with
   | none =>
     subst next
@@ -576,23 +570,14 @@ theorem claimed (known : ∀ lib op, ops lib = some op → M lib = some op.act)
               exact ⟨rfl, rfl, rfl, next⟩
             · cases ran
         | call row2 | ret row2 | skip row2 => cases row'.symm.trans row2
-    cases s with
-    | op row2 hact get2 does br len =>
-      cases Option.some.inj (row.symm.trans row2)
-      cases Option.some.inj ((known _ _ claim).symm.trans hact)
-      cases Option.some.inj (get.symm.trans get2)
-      cases does with
-      | pure h =>
-        split at h
-        · simp only [Op.run, ha, hb, and_self, ite_true] at h
-          cases h; cases br
-          exact ⟨rfl, rfl, rfl, main _ _ fun _ => ⟨rfl, rfl⟩⟩
-        · rename_i dis
-          simp only [Op.accept] at h
-          obtain ⟨_, _, x, y, e, _, _, rfl, rfl⟩ := h
-          cases e; cases br
-          exact ⟨rfl, rfl, rfl, main _ _ fun hon => absurd hon dis⟩
-    | call row2 | ret row2 | skip row2 => cases row.symm.trans row2
+    obtain ⟨rfl, _, _, _, _, acc, run, br, _, rfl⟩ := s.at_pure row get (known _ _ claim)
+    obtain ⟨_, _, x, y, e, _, _, rfl, rfl⟩ := acc
+    cases e; cases br
+    refine ⟨rfl, rfl, rfl, main _ _ fun hon => ?_⟩
+    have run := run hon
+    simp only [Op.run, ha, hb, and_self, ite_true] at run
+    cases run
+    exact ⟨rfl, rfl⟩
 
 /-- The explorer describes the program. `M` has to give each explored declaration its meaning. -/
 theorem explore_says (known : ∀ lib op, ops lib = some op → M lib = some op.act) (ρ : Actuals) :
@@ -635,10 +620,7 @@ theorem explore_says (known : ∀ lib op, ops lib = some op → M lib = some op.
     exact .ret row (get_map (Sv.eval ρ) env get) rfl
   · -- silent move
     rename_i to row
-    refine .move (.skip row) (fun e u a => ?_) rfl rfl (ih _ _ _ h k w)
-    cases a with
-    | skip row' => cases Option.some.inj (row.symm.trans row'); exact ⟨rfl, rfl⟩
-    | op row' | call row' | ret row' => cases row.symm.trans row'
+    exact .move (.skip row) (fun e u a => a.at_skip row) rfl rfl (ih _ _ _ h k w)
   · rename_i lib site args brs row
     split at h
     · -- a claim and its check

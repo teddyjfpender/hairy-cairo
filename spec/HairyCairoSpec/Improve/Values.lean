@@ -154,6 +154,112 @@ def values (m : Mode) (host : EndToEnd.Env Request Reply) (price : Nat → Nat) 
 
 end Machine
 
+/-! ## A move, read off the statement -/
+
+section Moves
+
+variable {M : Model V} {decode : List V → Ending} {m m' : Mode} {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {p : Listing}
+  {s u : State V} {e : List Mark} {vs : List V}
+
+/-- What a move does at an operation. -/
+theorem Step.at_op (a : Step M m host price p s e u) {lib site : Nat} {args : List Nat} {brs : List (Nat × List Nat)}
+    (row : p.rows[s.pc]? = some (.op lib site args brs)) (get : s.env.get args = some vs) :
+    ∃ act b outs w t xs, M lib = some act ∧ Does m host price site act s.wallet vs e b outs w ∧
+      brs[b]? = some (t, xs) ∧ outs.length = xs.length ∧ u = ⟨t, (s.env.drop args).setAll xs outs, s.stack, w⟩ := by
+  cases a with
+  | op row' act get' does br len =>
+    cases row.symm.trans row'; cases get.symm.trans get'
+    exact ⟨_, _, _, _, _, _, act, does, br, len, rfl⟩
+  | call row' | ret row' | skip row' => cases row.symm.trans row'
+
+/-- An operation without gas and host shows nothing and leaves the wallet as it is. -/
+theorem Step.at_pure (a : Step M m host price p s e u) {lib site : Nat} {args : List Nat} {brs : List (Nat × List Nat)}
+    (row : p.rows[s.pc]? = some (.op lib site args brs)) (get : s.env.get args = some vs)
+    {accept : List V → Nat → List V → Prop} {honest : List V → Option (Nat × List V)}
+    {sound : ∀ {vs b outs}, honest vs = some (b, outs) → accept vs b outs}
+    (act : M lib = some (.pure accept honest sound)) :
+    e = [] ∧ ∃ b outs t xs, accept vs b outs ∧ (m.honest = true → honest vs = some (b, outs)) ∧
+      brs[b]? = some (t, xs) ∧ outs.length = xs.length ∧ u = ⟨t, (s.env.drop args).setAll xs outs, s.stack, s.wallet⟩ := by
+  obtain ⟨_, b, outs, w, t, xs, act', does, br, len, rfl⟩ := a.at_op row get
+  cases act.symm.trans act'
+  cases does with
+  | pure h =>
+    split at h
+    · exact ⟨rfl, _, _, _, _, sound h, fun _ => h, br, len, rfl⟩
+    · rename_i no; exact ⟨rfl, _, _, _, _, h, fun yes => (no yes).elim, br, len, rfl⟩
+
+theorem Step.at_call (a : Step M m host price p s e u) {entry : Nat} {ps args xs : List Nat}
+    (row : p.rows[s.pc]? = some (.call entry ps args xs)) (get : s.env.get args = some vs) :
+    e = [] ∧ u = ⟨entry, .ofList ps vs, ⟨s.pc + 1, s.env.drop args, xs⟩ :: s.stack, s.wallet⟩ := by
+  cases a with
+  | call row' get' => cases row.symm.trans row'; cases get.symm.trans get'; exact ⟨rfl, rfl⟩
+  | op row' | ret row' | skip row' => cases row.symm.trans row'
+
+theorem Step.at_ret (a : Step M m host price p s e u) {args : List Nat}
+    (row : p.rows[s.pc]? = some (.ret args)) (get : s.env.get args = some vs) :
+    ∃ f k, s.stack = f :: k ∧ vs.length = f.results.length ∧ e = [] ∧
+      u = ⟨f.pc, f.saved.setAll f.results vs, k, s.wallet⟩ := by
+  cases a with
+  | ret row' get' top len => cases row.symm.trans row'; cases get.symm.trans get'; exact ⟨_, _, top, len, rfl, rfl⟩
+  | op row' | call row' | skip row' => cases row.symm.trans row'
+
+theorem Step.at_skip (a : Step M m host price p s e u) {to : Nat} (row : p.rows[s.pc]? = some (.skip to)) :
+    e = [] ∧ u = { s with pc := to } := by
+  cases a with
+  | skip row' => cases row.symm.trans row'; exact ⟨rfl, rfl⟩
+  | op row' | call row' | ret row' => cases row.symm.trans row'
+
+/-- An operation gives more freedom to a mode that allows more, and so does a move. -/
+theorem Step.mode (f : ∀ {act : Act V} {site w vs e b outs w'}, Does m host price site act w vs e b outs w' →
+    Does m' host price site act w vs e b outs w') (a : Step M m host price p s e u) : Step M m' host price p s e u := by
+  cases a with
+  | op row act get does br len => exact .op row act get (f does) br len
+  | call row get len => exact .call row get len
+  | ret row get top len => exact .ret row get top len
+  | skip row => exact .skip row
+
+theorem steps_mode (f : ∀ {s e u}, Step M m host price p s e u → Step M m' host price p s e u) {n es t}
+    (run : (values M decode m host price p).Steps n s es t) : (values M decode m' host price p).Steps n s es t := by
+  induction run with
+  | refl => exact .refl _
+  | cons a _ ih => exact .cons (f a) ih
+
+/-- What the reference prover does, any prover can do. -/
+theorem Step.any {free h : Bool} {host : EndToEnd.Env Request Reply} {price : Nat → Nat}
+    {p : Listing} {s e t} (a : Step M ⟨true, free⟩ host price p s e t) :
+    Step M ⟨h, free⟩ host price p s e t := by
+  refine a.mode fun does => ?_
+  cases does with
+  | @pure accept honest sound _ _ _ _ g =>
+    simp only [ite_true] at g
+    exact .pure (by split <;> first | exact g | exact sound g)
+  | @earn accept honest sound _ _ _ _ _ g =>
+    simp only [ite_true] at g
+    exact .earn (by split <;> first | exact g | exact sound g)
+  | paid g => exact .paid g
+  | short g => exact .short g
+  | refund => exact .refund
+  | ask a g r => exact .ask a g r
+
+theorem steps_any {free h : Bool} {host : EndToEnd.Env Request Reply} {price : Nat → Nat}
+    {p : Listing} {n s e t} (a : (values M decode ⟨true, free⟩ host price p).Steps n s e t) :
+    (values M decode ⟨h, free⟩ host price p).Steps n s e t := steps_mode Step.any a
+
+/-- A real run is an open run. -/
+theorem steps_open {hon : Bool} {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {len s es t}
+    (run : (values M decode ⟨hon, false⟩ host price p).Steps len s es t) :
+    (values M decode ⟨hon, true⟩ host price p).Steps len s es t := by
+  refine steps_mode (fun a => a.mode fun does => ?_) run
+  cases does with
+  | pure h => exact .pure h
+  | earn h => exact .earn h
+  | paid _ => exact .paid (.inl rfl)
+  | short _ => exact .short (.inl rfl)
+  | refund => exact .refund
+  | ask h g r => exact .ask h (.inl (g.resolve_right (by simp))) r
+
+end Moves
+
 /-! ## The level -/
 
 /-- One invocation: which function, on what, with how much gas, against which host. -/
@@ -202,33 +308,7 @@ def level (price : Nat → Nat) : Level Listing {i // D i} where
       exact ⟨w, s, st, n, u, run, by rintro _ ⟨⟩; exact fin⟩
     · rintro ⟨w, s, st, n, u, run, fin⟩
       exact ⟨w, s, n, trivial, st, u, run, fin _ rfl⟩
-  runs_free := by
-    have open_ {w host act site ws vs e b outs ws'}
-        (h : Does (V := V) ⟨w, false⟩ host price site act ws vs e b outs ws') :
-        Does ⟨w, true⟩ host price site act ws vs e b outs ws' := by
-      cases h with
-      | pure h => exact .pure h
-      | earn h => exact .earn h
-      | paid h => exact .paid (.inl rfl)
-      | short h => exact .short (.inl rfl)
-      | refund => exact .refund
-      | ask h g r =>
-        rcases g with ⟨a, b⟩ | ⟨a, _⟩
-        · exact .ask h (.inl ⟨a, b⟩) r
-        · cases a
-    rintro p i x ⟨w, s, st, n, t, run, fin⟩
-    refine ⟨w, s, st, n, t, ?_, fin⟩
-    clear fin st
-    generalize x.1 = es at run
-    induction run with
-    | refl => exact .refl _
-    | cons a _ ih =>
-      refine .cons ?_ ih
-      cases a with
-      | op a b c d e f => exact .op a b c (open_ d) e f
-      | call a b c => exact .call a b c
-      | ret a b c d => exact .ret a b c d
-      | skip a => exact .skip a
+  runs_free := fun ⟨w, s, st, n, t, run, fin⟩ => ⟨w, s, st, n, t, steps_open run, fin⟩
 
 /-- Every prefix of a run is a run, so `runs` hides no unfinished run. -/
 theorem level_prefix {price : Nat → Nat} {p : Listing} {i : {i // D i}} {w s n es t}
