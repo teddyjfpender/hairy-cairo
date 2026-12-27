@@ -621,7 +621,7 @@ theorem open_sound {n : Nat} {cells : List Cells} {xs : List Way} (field : Field
   rfl
 
 /-- What a step over `pedersen` gives, if the builtin computes its function there. -/
-theorem digest_sound {cells : List Cells} {xs : List Way} (e : q.digest cx cells = some xs) {b : Nat}
+theorem digest_sound {cells : List Cells} {xs : List Way} (kn : q.Known F H w l) (e : q.digest cx cells = some xs) {b : Nat}
     (fit : (cells.all fun c => c.all (Term.below q.s.ints)) = true) {outs : List Value}
     (src : ∃ args brs, sourceAt cx.p cx.md q.s.pc = some (.builtin .pedersen, args, brs))
     (rel : (Sierra.builtin .pedersen H.heap).rel b (cells.map (cellsDen w)) outs)
@@ -634,7 +634,6 @@ theorem digest_sound {cells : List Cells} {xs : List Way} (e : q.digest cx cells
   split at e
   case isFalse => cases e
   next here =>
-  cases e
   obtain ⟨args, brs, src⟩ := src
   have post := post _ (by simp only [results, src, here, Option.isSome_some, ite_true]; rfl)
   have contract := post .pedersen 0 (by simp [Provenance.needs, Provenance.builtinKind]) (Felt.ofInt (p.eval w)) rfl 0
@@ -649,6 +648,19 @@ theorem digest_sound {cells : List Cells} {xs : List Way} (e : q.digest cx cells
   have value := contract _ _ rec_
   match ys, rec_.2.1 with
   | [h], _ =>
+  split at e
+  · next d found =>
+    cases e
+    have ok := List.find?_some found
+    simp only [Bool.and_eq_true] at ok
+    have one := kn.hashes d (List.mem_of_find?_eq_some found)
+    unfold Digest.holds at one
+    rw [ofInt_eq_iff.mpr (vanishes_sound kn.cells.1 ok.1), ofInt_eq_iff.mpr (vanishes_sound kn.cells.1 ok.2)] at one
+    refine ⟨_, .head _, rfl, w, rfl, Agree.refl, noFacts, nofun, ?_, nofun, nofun, nofun, nofun⟩
+    simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, ← one, pedersen, ← value]
+    rw [SourceSierra.Felt.ofInt_natCast]
+    rfl
+  cases e
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fit
   let w' := World.extend w q.s.ints [(h.val : Int)]
   have old := World.extend_old w q.s.ints [(h.val : Int)]
@@ -665,7 +677,7 @@ theorem digest_sound {cells : List Cells} {xs : List Way} (e : q.digest cx cells
     simp only [Digest.holds, Term.eval, new, ofInt_val, ex, ey, pedersen, ← value]
     rfl
 
-theorem reduce_sound {cells : List Cells} {xs : List Way} (e : q.reduce cells = some xs) {b : Nat}
+theorem reduce_sound {cells : List Cells} {xs : List Way} (kn : q.Known F H w l) (e : q.reduce cells = some xs) {b : Nat}
     (fit : (cells.all fun c => c.all (Term.below q.s.ints)) = true) {outs : List Value}
     (rel : Sierra.storageBase.rel b (cells.map (cellsDen w)) outs) :
     ∃ x ∈ xs, x.src = q.src ∧ ∃ w', x.Of F H.heap q w w' l l b outs := by
@@ -673,10 +685,20 @@ theorem reduce_sound {cells : List Cells} {xs : List Way} (e : q.reduce cells = 
   split at e
   case h_2 => cases e
   next p x =>
-  cases e
   obtain ⟨rfl, p', x', ins, rfl⟩ := rel
   simp only [List.map_cons, List.map_nil, cellsDen, words, List.cons.injEq, and_true] at ins
   obtain ⟨rfl, rfl⟩ := ins
+  split at e
+  · next b found =>
+    cases e
+    have ok := List.find?_some found
+    have one := kn.bases b (List.mem_of_find?_eq_some found)
+    unfold Base.holds at one
+    rw [ofInt_eq_iff.mpr (vanishes_sound kn.cells.1 ok)] at one
+    refine ⟨_, .head _, rfl, w, rfl, Agree.refl, noFacts, nofun, ?_, nofun, nofun, nofun, nofun⟩
+    simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, one]
+    rw [SourceSierra.Felt.ofInt_natCast]
+  cases e
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fit
   let h : Felt := Felt.ofNat' ((Felt.ofInt (x.eval w)).val % Sierra.storageBound)
   let w' := World.extend w q.s.ints [(h.val : Int)]
@@ -717,8 +739,8 @@ theorem ways_sound {op : Impl} {cells : List Cells} {xs : List Way} (field : Fie
   split at e
   · exact pop_sound field kn fit e rel.1
   · exact open_sound field kn e rel.1
-  · exact digest_sound e fit src rel.1 rel.2
-  · exact reduce_sound e fit rel.1
+  · exact digest_sound kn e fit src rel.1 rel.2
+  · exact reduce_sound kn e fit rel.1
   · exact refund_sound e rel.1
   · obtain ⟨es, he, rfl⟩ := Option.map_eq_some_iff.mp e
     obtain ⟨x, mem, of⟩ := exits_sound he kn.cells fit pre rel.1

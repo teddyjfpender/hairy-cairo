@@ -97,7 +97,8 @@ def Answer.json (md : Meta) (x : Answer p a b) : Json := Json.mkObj [
 
 /-! ## Reading the tables -/
 
-private def point (j : Json) : Except String Point := do
+/-- A row of a table: selector, function and offset. -/
+def point (j : Json) : Except String Point := do
   let #[s, k, e] ← j.getArr? | throw "OBL-CLASS-TABLE: expected selector, function and offset"
   let some n := (← s.getStr?).toNat? | throw "OBL-CLASS-TABLE: a selector is a decimal number"
   unless n < PRIME do throw "OBL-CLASS-TABLE: a selector outside the field"

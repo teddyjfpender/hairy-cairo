@@ -118,6 +118,10 @@ structure Helper where
   head : Head
   /-- The body. -/
   body : Body
+  /-- The impls that the caller must have, or a reason why the function is not read. An impl is named by its trait. -/
+  needs : Except Refusal (List (List String)) := .ok []
+  /-- The impls that the body has from the parameters of its own impl. -/
+  gets : List (List String) := []
 
 /-- What a body can use. A contract has one for its own functions and one for each component: the names are those of
 the module where the text stands, and the storage and the events are those of `self` there. The declared types of
@@ -139,6 +143,8 @@ structure Env where
   helpers : List Helper
   /-- Storage members that are components. -/
   components : List String
+  /-- The impls that every text here has without a parameter. Only the text of the contract has some. -/
+  grants : List (List String) := []
   /-- The low 250 bits of the Keccak hash of a name. -/
   hash : String → Nat
 
@@ -190,6 +196,8 @@ structure Site where
   back : Rest
   /-- The functions with `self` around it. -/
   inside : List (List String)
+  /-- The impls that the text can give to a function that asks for one. -/
+  has : List (List String)
   /-- All surroundings of the contract. `Helper.home` counts them. -/
   units : List Env
 
@@ -248,6 +256,23 @@ def lateBound : Pat → Ex → Option (String × Bool)
 def isMe : Cairo.Arg → Bool
   | .ref (.path ["self$"]) | .val (.path ["self$"]) => true
   | _ => false
+
+/-- The words of these expressions. -/
+def wordsOf (es : List Ex) : M (List String) :=
+  match Stmt.all (es.map (.expr · true)) with
+  | some ts => return ts.filterMap fun | .word x => some x | _ => none
+  | none => throw (.mismatch "a tree without a text")
+
+/-- A variable that an element of a tuple names and that a later element may change. A place inside a tuple is read when the
+tuple is used (`Opd` in `Cairo/Eval.lean`), so the order of such a tuple is not that of its text. A text can change only a
+variable that it names. -/
+def disputed (c : Ctx) : List Ex → M (Option String)
+  | [] => return none
+  | e :: es => do
+      let (here, later) := (← wordsOf [e], ← wordsOf es)
+      match c.vars.find? fun x => x.mutable && x.name ∈ here && x.name ∈ later with
+      | some x => return some x.name
+      | none => disputed c es
 
 mutual
 /-- An expression, the steps before it, and what follows. -/
@@ -369,10 +394,13 @@ def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
             | .short y => return (y, Ex.path [y]) | .full y e => return (y, e)
             | .rest _ => unsupported "`..` next to a system call"
           operands n v s c (parts.map (·.2)) fun c es => last c (.struct x ((parts.map (·.1)).zipWith Init.full es) trail)
-      | .tuple es trail => operands n v s c es fun c es => last c (.tuple es trail)
+      | .tuple es trail =>
+          if let some x ← disputed c es then unsupported s!"a tuple next to a system call, with `{x}` in two elements"
+          operands n v s c es fun c es => last c (.tuple es trail)
       | _ => unsupported "a system call at this place"
 /-- Operands from left to right. The ones up to the last system call get slots of their own, because Cairo
-reads each operand before it evaluates the next one. -/
+reads each operand of a call, an operator and a struct before it evaluates the next one. That is the rule of `Cairo/Eval.lean`. The
+elements of a tuple are not read at once, so `full` asks `disputed` first. -/
 def operands (n : Nat) (v : Env) (s : Site) (c : Ctx) (es : List Ex) (k : Ctx → List Ex → M Act) : M Act :=
   match n with
   | 0 => unsupported "an expression that is too deep"
@@ -400,7 +428,9 @@ def inline (n : Nat) (v : Env) (s : Site) (c : Ctx) (f : Call) (args : List Ex) 
   | 0 => unsupported "calls that are too deep"
   | n + 1 => do
       let text := f.shown
-      let [⟨_, id, home, h, b⟩] := v.helpers.filter (·.call = f) | unsupported text
+      let [⟨_, id, home, h, b, needs, gets⟩] := v.helpers.filter (·.call = f) | unsupported text
+      if let some x := (← liftM needs).find? (· ∉ s.has) then
+        unsupported s!"{text}, which needs an impl of `{Elab.shown x}` that is not the only one, or that its caller does not ask for"
       let some u := s.units[home]? | unsupported text
       if id ∈ s.inside then unsupported s!"{text}, which calls itself"
       unless (h.params.head?).any u.own do unsupported s!"the type of `self` in {text}"
@@ -420,7 +450,7 @@ def inline (n : Nat) (v : Env) (s : Site) (c : Ctx) (f : Call) (args : List Ex) 
         k d e out
       slots n v s c (args.zip ts) fun d places =>
         let vars := (params.zip (ts.zip places)).map fun (p, t, x) => (⟨p.name, t, ⟨x, []⟩, p.how = .mut⟩ : Var)
-        act n u { s with back, inside := id :: s.inside } { c with globals := u.names.globals, vars := vars.reverse, depth := d, out } b back
+        act n u { s with back, inside := id :: s.inside, has := u.grants ++ gets } { c with globals := u.names.globals, vars := vars.reverse, depth := d, out } b back
 /-- A block and what follows it. -/
 def act (n : Nat) (v : Env) (s : Site) (c : Ctx) (b : List Stmt) (k : Rest) : M Act :=
   match n with
@@ -473,9 +503,9 @@ def ownState : TyC → Bool
   | _ => false
 
 /-- One run over an entry point, as in the wrapper of the compiler: each parameter is read from the calldata,
-the calldata must be used up, and then the body runs. Its result is the returned data. The wrapper first
+the calldata must be used up, and then the body runs. `gets` are the impls that its own impl asks for. Its result is the returned data. The wrapper first
 withdraws gas, and panics with `'Out of gas'` if that fails; `Shows` leaves this case to the claim. -/
-def entryBody (units : List Env) (v : Env) (final : Bool) (h : Head) (b : Body) (fuel : Nat) : M Act := do
+def entryBody (units : List Env) (v : Env) (gets : List (List String)) (final : Bool) (h : Head) (b : Body) (fuel : Nat) : M Act := do
   let b ← v.names.body h.name b
   let first :: params := h.params | invalid "an entry point without `self`"
   unless v.own first do unsupported "the type of `self`"
@@ -504,20 +534,20 @@ def entryBody (units : List Env) (v : Env) (final : Bool) (h : Head) (b : Body) 
   let back : Rest := fun d e t => do
     conform t out
     kept (fun d _ => return .ret (cellsAt (← leaves v.faces.length out) ⟨d - 1, []⟩)) d e t
-  let body ← act fuel v ⟨back, [], units⟩ c b back
+  let body ← act fuel v ⟨back, [], v.grants ++ gets, units⟩ c b back
   return pre (.over (why "Input too long for arguments") body)
 
 /-- Solves the types and then elaborates with the solution, as `Elab.function` does. -/
-def entry (units : List Env) (v : Env) (h : Head) (b : Body) (fuel : Nat) : Except Refusal Act := do
+def entry (units : List Env) (v : Env) (gets : List (List String)) (h : Head) (b : Body) (fuel : Nat) : Except Refusal Act := do
   let solution : M Unit := do
-    let _ ← entryBody units v false h b fuel
+    let _ ← entryBody units v gets false h b fuel
     for t in (← get).conversions do
       let t ← match ← head t with | .nonzero t => head t | t => pure t
       if let .var _ := t then unsupported "a conversion between types that are not known"
     for t in (← get).lits do
       if let .var k ← head t then solve k .felt
   let (_, s) ← solution.run {}
-  let (a, _) ← (entryBody units v true h b fuel).run { sub := s.sub }
+  let (a, _) ← (entryBody units v gets true h b fuel).run { sub := s.sub }
   return a
 
 end HairyCairoSpec.Contract.Elab

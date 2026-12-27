@@ -129,8 +129,9 @@ example : listed "#[cfg(test)] #[derive(Drop, starknet::Event)] struct A { }" = 
 /-! ## Components -/
 
 /-- A component in a file of its own: a variable, an event, a constant, a hook and a function that a contract can embed.
-The hash of a name is its length, so `sum` has the address 3 and `Up` the selector 2. -/
-private def part : String :=
+The hash of a name is its length, so `sum` has the address 3 and `Up` the selector 2. `params` are the parameters of the
+impl `Inner`, and `more` are further declarations. -/
+private def partOf (params more : String) : String :=
   "pub trait Any<T> { fn limit(self: @T) -> u128; } #[starknet::component] pub mod part { use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
    #[storage] pub struct Storage { sum: u128 }
    #[event] #[derive(Drop, starknet::Event)] pub enum Event { Up: Up }
@@ -138,9 +139,13 @@ private def part : String :=
    pub trait Hook<T> { const LIMIT: u128; fn before(ref self: ComponentState<T>, by: u128) { } }
    #[embeddable_as(GetImpl)] impl Get<T, +HasComponent<T>, impl H: Hook<T>> of super::Any<ComponentState<T>> {
      fn limit(self: @ComponentState<T>) -> u128 { H::LIMIT } }
-   #[generate_trait] pub impl Inner<T, +HasComponent<T>, impl H: Hook<T>> of InnerTrait<T> {
+   #[generate_trait] pub impl Inner<" ++ params ++ "> of InnerTrait<T> {
      fn up(ref self: ComponentState<T>, by: u128) {
-       H::before(ref self, by); self.sum.write(self.sum.read() + by); self.emit(Up { by }); } } }"
+       H::before(ref self, by); self.sum.write(self.sum.read() + by); self.emit(Up { by }); } } " ++ more ++ " }"
+
+private def hooked : String := "T, +HasComponent<T>, impl H: Hook<T>"
+
+private def part : String := partOf hooked ""
 
 /-- A contract with this component. `tag` stands before its variant, and `more` are further declarations. -/
 private def whole (tag more : String) : String :=
@@ -230,5 +235,33 @@ example : told "" "const None: Option<u128> = Option::Some(9);" "1" = none := by
 example : told "mod N { pub const Y: u128 = 1; }" "" "1" [(["crate", "N"], text "pub const Y: u128 = 2;")] = none := by decide +kernel
 example : told "mod N;" "" "1" [(["crate", "N"], text "pub const Y: u128 = 2;")] = some true := by decide +kernel
 example : told "#[cfg(test)] mod N;" "" "1" [(["crate", "N"], text "pub const Y: u128 = 2;")] = none := by decide +kernel
+
+/-! ## Meanings that depend on an order or on a search -/
+
+/-- A variable in a tuple is read when the tuple is used, so a later element can change it. Such a tuple has no meaning here. -/
+example : ran "let mut a: u128 = 1; let (p, _q) = (a, { a = 5; self.sum.read() }); p" [2] [] = none := by decide +kernel
+example : ran "let a: u128 = 1; let (p, _q) = (a, { self.sum.write(5); self.sum.read() }); p" [2] [] =
+    some ([[[0], [3], [5]], [[0], [3]]], .returned [1]) := by decide +kernel
+
+/-- A dispatcher has no meaning if the module of its interface has an impl for it. This one would change the key of a map. -/
+private def keyed (before : String) : Option Bool :=
+  told before "use super::IODispatcher;" "let _d = IODispatcher { contract_address: a }; 1"
+example : keyed "" = some true := by decide +kernel
+example : keyed "impl H<S> of core::hash::Hash<IODispatcher, S> { fn update_state(state: S, value: IODispatcher) -> S { state } }" =
+    some false := by decide +kernel
+
+/-- Whether the reader knows what `go` does, with another text of the component. -/
+private def knows (params more : String) : Option Bool :=
+  match readContract short none [(["crate"], text (whole "" bare)), (["parts"], text "pub mod inner;"),
+      (["parts", "inner"], text (partOf params more))] with
+  | .ok c => (c.entries.find? (·.name = "go")).map (·.act.toOption.isSome)
+  | .error _ => none
+
+/-- Cairo looks for the impl of a hook at each call. So each caller has the parameter, the trait has the state as its only
+argument, and the project has one impl of it. -/
+example : knows hooked "" = some true := by decide +kernel
+example : knows "T, +HasComponent<T>" "" = some false := by decide +kernel
+example : knows "T, +HasComponent<T>, impl H: Hook<T, u8>" "" = some false := by decide +kernel
+example : knows hooked "impl Two<T> of Hook<T> { const LIMIT: u128 = 8; }" = some false := by decide +kernel
 
 end HairyCairoSpec.Contract

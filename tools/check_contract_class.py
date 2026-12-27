@@ -75,7 +75,8 @@ def compile_class(args, source, work):
     def rows(kind):
         where = {int(x["selector"], 16): x["offset"] for x in offsets[kind]}
         return [[str(int(x["selector"], 16)), x["function_idx"], where[int(x["selector"], 16)]] for x in functions[kind]]
-    return dict(files, external=rows("EXTERNAL"), constructor=rows("CONSTRUCTOR"), upstream_code=same), artifact
+    return dict(files, external=rows("EXTERNAL"), constructor=rows("CONSTRUCTOR"), l1_handler=rows("L1_HANDLER"),
+                upstream_code=same), artifact
 
 
 def words_with(bytecode, value):

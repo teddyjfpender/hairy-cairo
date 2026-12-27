@@ -85,19 +85,33 @@ private def row (premises : List String) (e : Entry) (r : Except String (Link p 
 structure Verdict where
   /-- The number of entry points that are accepted down to CASM. -/
   accepted : Nat
-  /-- These are all entry points of the class and of the source. -/
+  /-- These are all entry points of the class and of the source, L1 handlers too, and no component is unread. -/
   whole : Bool
   /-- A row for each entry point of the source. -/
   rows : Json
-  /-- Selectors of the class that the source does not have. -/
-  extra : List String
+  /-- Entry points of the class that are not shown to be in the source: their kind and selector. -/
+  extra : List (String × String)
   /-- Components that the reader does not know, with the reasons. -/
   unread : List (String × String)
+
+/-- The three tables of entry points of a class: the external ones, the constructor and the L1 handlers. All three have to be given. -/
+def tables (j : Json) : Except String (List Point × List Point × List Point) := do
+  certFields j "entry points" ["external", "constructor", "l1_handler"]
+  let rows := fun (k : String) => do (← (← j.getObjVal? k).getArr?).toList.mapM Starknet.point
+  return (← rows "external", ← rows "constructor", ← rows "l1_handler")
+
+/-- What the answer says about itself, for whoever reads only the answer. -/
+def limits : List (String × String) := [
+  ("status", "experimental"),
+  ("reader", "The meaning of the source comes from our own reader of Cairo. Its agreement with the official compiler is tested and not \
+proved. Before the release, two reviews found eleven sources that it had accepted with the class of another contract. The answer is no defence \
+against someone who writes the source in order to mislead."),
+  ("edition", "The reader is not told the edition and does not check that the source compiles. The answer is about editions in which it does.")]
 
 /-- **Check a contract against its source.** The first file has the contract, and each file comes with the path of its
 module. -/
 def answer (which : Option String) (files : List (List String × ByteArray)) (p : V1.Sierra) (casm : V1.Casm) (cert : V1.Cert) (table : Gas.Costs)
-    (external constructor : List Point) : Except String Verdict := do
+    (external constructor handlers : List Point) : Except String Verdict := do
   let k ← (readContract Keccak.starknet which files).mapError fun r => s!"source: {describe r}"
   let ⟨A, whole, _⟩ ← V1.Starknet.certifyCode p casm cert table
   let s := V1.Starknet.survey whole external constructor
@@ -107,9 +121,12 @@ def answer (which : Option String) (files : List (List String × ByteArray)) (p 
     (row (point.elim [] fun x => V1.Starknet.premises p A.md x.1) e r, match r with | .ok l => l.gap.isNone | .error _ => false)
   let done := (rows.filter (·.2)).length
   -- Entry points of the class that the source does not have.
-  let extra := ((external.map (false, ·.1)) ++ constructor.map (true, ·.1)).filter fun (make, s) =>
-    !k.entries.any fun e => e.make == make && e.selector == s
-  return ⟨done, done == rows.length && extra.isEmpty, .arr (rows.map (·.1)).toArray, extra.map (toString ·.2.val),
+  let extra := (((external.map (false, ·.1)) ++ constructor.map (true, ·.1)).filter fun (make, s) =>
+    !k.entries.any fun e => e.make == make && e.selector == s).map fun (make, s) =>
+      (if make then "constructor" else "external", toString s.val)
+  -- The reader knows no L1 handler, so each one of the class counts as missing.
+  let extra := extra ++ handlers.map fun x => ("l1_handler", toString x.1.val)
+  return ⟨done, done == rows.length && extra.isEmpty && k.unread.isEmpty, .arr (rows.map (·.1)).toArray, extra,
     k.unread.map fun (x, r) => (x, describe r)⟩
 
 end HairyCairoChecker.V1.Contract

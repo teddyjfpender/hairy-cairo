@@ -74,7 +74,8 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   [--contract NAME] [--at MODULE] [--module MODULE FILE].. --json`: which entry points of a contract, as written in Cairo,
   agree with the compiled class. `--at` is the module of the first file, and `--module` gives a file with components. The
   wrappers and the storage access are derived from the source (`HairyCairoChecker/Contract/Report.lean`). The claim is
-  about calls that end.
+  about calls that end. Here `entries.json` also has the list `l1_handler`. Experimental: that our reading of the source is that of
+  the official compiler is tested and not proved.
 * `hc-check optimized-casm <original> <sierra> <casm> <cert> <original-costs> <costs> <signatures> --json`: the
   CASM of an optimized program does what the original Sierra does and never costs more, up to where the original
   runs out of gas (`HairyCairoChecker/Improve/Optimized.lean`).
@@ -600,8 +601,8 @@ private def checkContract (q : SourceQuery) (source sierra casm cert costs entri
     let cert ← V1.Cert.parse t
     let table ← Gas.Costs.parse k cert.upstream
     unless table.sierraSha256 == digest do throw "OBL-COST-BIND: the gas costs belong to another Sierra program"
-    let (external, constructor) ← V1.Starknet.tables e
-    V1.Contract.answer q.name (files.map fun (m, x) => (m.splitOn "::", x)) p (← V1.Casm.parse c) cert table external constructor
+    let (external, constructor, handlers) ← V1.Contract.tables e
+    V1.Contract.answer q.name (files.map fun (m, x) => (m.splitOn "::", x)) p (← V1.Casm.parse c) cert table external constructor handlers
   let (v, reason) := match result with
     | .ok v => (v, if v.accepted != 0 then [] else ["no entry point is accepted"])
     | .error why => (⟨0, false, .arr #[], [], []⟩, [why])
@@ -611,7 +612,9 @@ private def checkContract (q : SourceQuery) (source sierra casm cert costs entri
     ("format", .str "hc-check/contract-source/v1"), ("upstream", .str V1.Upstream.cairo222.marker),
     ("result", .str (if accepted then "accepted" else "refused")),
     ("scope", .str (if v.whole then "every-entry-point" else "accepted-entry-points")), ("entries", v.rows),
-    ("not_in_source", Lean.toJson v.extra), ("unread", .mkObj (v.unread.map fun (x, r) => (x, .str r))), ("theorem", .str "HairyCairoChecker.V1.Contract.follows"), ("production", .bool false),
+    ("not_in_source", .arr (v.extra.map fun (k, x) => .mkObj [("kind", .str k), ("selector", .str x)]).toArray),
+    ("limits", .mkObj (V1.Contract.limits.map fun (k, x) => (k, .str x))),
+    ("unread", .mkObj (v.unread.map fun (x, r) => (x, .str r))), ("theorem", .str "HairyCairoChecker.V1.Contract.follows"), ("production", .bool false),
     ("source_sha256", .mkObj modules), ("sierra_sha256", .str digest),
     ("casm_sha256", .str (Sha256.hexDigest cb)), ("certificate_sha256", .str (Sha256.hexDigest tb)),
     ("costs_sha256", .str (Sha256.hexDigest kb)), ("entries_sha256", .str (Sha256.hexDigest eb))])).compress

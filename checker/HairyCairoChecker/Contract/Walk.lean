@@ -257,19 +257,25 @@ def Path.open_ (q : Path) (n : Nat) : List Cells → Option (List Way)
       [{ exit := { outs := [h.cells.take n] }, src := q.src }]
   | _ => none
 
-/-- The way of `pedersen`. The proof of the class says that the builtin computes the hash there. -/
+/-- The way of `pedersen`. The proof of the class says that the builtin computes the hash there. The hash of two words that the
+code hashed before is the same word, so that a map entry has one address however often the code computes it. -/
 def Path.digest (cx : Setup) (q : Path) : List Cells → Option (List Way)
   | [[p], [a], [b]] => if segmentAt cx.p cx.md q.s.pc = some .pedersen then
-      let x : Term := .var q.s.ints
-      some [{ exit := { fresh := 1, outs := [[.add p (.num (3 : Nat))], [x]] }, src := q.src, hashes := [⟨a, b, x⟩] }]
+      match q.hashes.find? fun d => vanishes q.s.facts (.sub d.left a) && vanishes q.s.facts (.sub d.right b) with
+      | some d => some [{ exit := { outs := [[.add p (.num (3 : Nat))], [d.out]] }, src := q.src }]
+      | none =>
+        let x : Term := .var q.s.ints
+        some [{ exit := { fresh := 1, outs := [[.add p (.num (3 : Nat))], [x]] }, src := q.src, hashes := [⟨a, b, x⟩] }]
     else none
   | _ => none
 
-/-- The way of `storage_base_address_from_felt252`. -/
+/-- The way of `storage_base_address_from_felt252`. A word that was reduced before has the same address. -/
 def Path.reduce (q : Path) : List Cells → Option (List Way)
-  | [[p], [a]] =>
-      let x : Term := .var q.s.ints
-      some [{ exit := { fresh := 1, outs := [[.add p (.num (3 : Nat))], [x]] }, src := q.src, bases := [⟨a, x⟩] }]
+  | [[p], [a]] => match q.bases.find? fun b => vanishes q.s.facts (.sub b.word a) with
+      | some b => some [{ exit := { outs := [[.add p (.num (3 : Nat))], [b.out]] }, src := q.src }]
+      | none =>
+        let x : Term := .var q.s.ints
+        some [{ exit := { fresh := 1, outs := [[.add p (.num (3 : Nat))], [x]] }, src := q.src, bases := [⟨a, x⟩] }]
   | _ => none
 
 /-- Both ways of a system call that is the next one of the source. -/
