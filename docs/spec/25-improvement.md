@@ -125,7 +125,9 @@ not matter which of them a node uses (`Node.fits`).
 A line is a short straight piece of each program (`Improve/Line.lean`). The checker runs both on
 symbols and requires equal values and equal conditions: if one can finish, so can the other. It
 writes a division of a `u256` by a constant as long division, limb by limb, which is a theorem
-(`longDivision_sound`), and uses ranges to remove reductions modulo the prime.
+(`longDivision_sound`), and uses ranges to remove reductions modulo the prime. A line may go through
+a call that returns before the line ends, and through a branch that the values decide. It computes
+what depends on constants alone.
 
 `Improve/Graph.accepts` checks each node with its successors. A withdrawal may cost more than before
 only by the amount that the wallet is ahead. At a request and at the return of an entry point that
@@ -181,6 +183,15 @@ For a repeat, `Decl.again` finds them among the names, which also hold the branc
 took. That works for operations with a meaning, except claims
 of the prover, and for those in the list `functions` of `Improve/Read.lean`, whose results depend on
 their operands alone.
+
+### Calls on constants
+
+`hc-opt known-calls` replaces a call by its results if the arguments are constants, apart from builtin
+cursors, and the called code only computes ([chapter 27](27-optimizer.md#calls-on-constants)). A typical one is
+`SCALE * SCALE`, which the pinned compiler computes at run time. The rule is the line above: the
+checker follows the old call to its return (`Walk.step` in `Improve/Line.lean`) and compares the results with the constants
+of the new program. A product claim inside the call counts only with its check. The builder pairs such a call with
+one or more statements of the new program, so nothing in the new program needs a mark.
 
 ### Rules of a user
 

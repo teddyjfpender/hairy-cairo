@@ -538,6 +538,14 @@ runners:
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/host/runner/Cargo.toml
 
+.PHONY: swaps
+## swaps: gas of the recorded Ekubo swaps before and after hc optimize --contract, with the claim
+## optimized-to-original. EKUBO_CLASSES and EKUBO_DATA are the folders of bench/contracts/README.md
+swaps:
+	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) $(PYTHON) bench/contracts/swaps.py --ekubo $(EKUBO_CLASSES) \
+	  --decoded $(EKUBO_DATA) --rust $(HC) --oracle $(HC_ORACLE) --checker $(HC_CHECK) \
+	  --runner $(RUNNERS)/release/o2-run --work $(or $(WORK),build/swaps)
+
 .PHONY: bench-convolution
 ## bench-convolution: opt-in unmetered experiment. Results stay in build/.
 bench-convolution: runners hs lean

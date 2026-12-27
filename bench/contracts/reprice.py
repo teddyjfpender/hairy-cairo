@@ -28,7 +28,7 @@ def normalized(effects):
     for effect in effects:
         item = list(effect)
         gas_out = {"GetExecutionInfo": 2, "StorageWrite": 5, "StorageRead": 4,
-                   "EmitEvent": 4, "SendMessageToL1": 4}[item[0]]
+                   "EmitEvent": 4, "SendMessageToL1": 4, "LibraryCall": 5}[item[0]]
         delta = int(item[1]) - int(item[gas_out])
         require(delta >= 0, "unexpected syscall gas refund")
         del item[gas_out]
@@ -64,27 +64,53 @@ def pair(step, base, new):
     return result
 
 
+def known(args, path, src, entries, work):
+    """Compute the calls with known results first (`hc-opt known-calls`). The class with these constants goes to
+    `hc optimize`. The replaced calls, and the Sierra and prices to go on with."""
+    out = work / "known.sierra.json"
+    calls = json.loads(call(args.opt, "known-calls", src, "-o", out))["calls"]
+    if not calls:
+        return calls, src, entries
+    new, data = work / "known.contract_class.json", work / "known"
+    call(args.oracle, "class-repack", path, out, "-o", new, "--pass-gas", "--compute")
+    call(args.oracle, "class-inputs", new, "-o", data)
+    return calls, data / "input.sierra.json", data / "input.entries.json"
+
+
+def improves(args, old, new, work):
+    """The comparison of the final program with the original one. Each side is Sierra and its entry prices."""
+    costs = []
+    for side, (sierra, entries) in zip(("old", "new"), (old, new)):
+        costs.append(work / f"{side}.costs.json")
+        call(args.oracle, "gas-costs", sierra, "--entry-costs", entries, "-o", costs[-1])
+    text = call(args.checker, "sierra-improves", old[0], new[0], *costs)
+    require(b"never costs more in value-level Sierra" in text, "no verdict on the final program")
+
+
 def execute(args, name, index, work):
     module, calls = args.fixtures[name]
     src, entries, stock, path = resolve(args, module, index)
     bundle = work / "bundle"
     env = dict(os.environ, HC_CHECK=str(args.checker.resolve()),
                HC_ORACLE=str(args.oracle.resolve()))
-    flags = ["--contract", "--entry-costs", entries]
+    replaced, first, prices = known(args, path, src, entries, work) if args.known_calls else ([], src, entries)
+    flags = ["--contract", "--entry-costs", prices]
     if args.rules:
         flags += ["--rules", args.rules]
     for file in args.pattern or []:
         flags += ["--pattern", file]
     if args.allow_dearer:
         flags.append("--allow-dearer")
-    report = json.loads(call(args.rust, "optimize", "--json", src, "-o", bundle, *flags, env=env))
+    report = json.loads(call(args.rust, "optimize", "--json", first, "-o", bundle, *flags, env=env))
     require(report["gas"] == "repriced" and report["format"] == "hc-optimization/contract/v1",
             "unexpected Sierra rewrite")
     if not args.explore:
-        again = json.loads(call(args.rust, "verify", "--json", bundle, "--against", src, *flags, env=env))
+        again = json.loads(call(args.rust, "verify", "--json", bundle, "--against", first, *flags, env=env))
         # Only a replay says whether it compared a class file.
         require(report == {k: v for k, v in again.items() if k != "class"}, "unreplayable Sierra rewrite")
     candidate, moved = bundle / "program.sierra.json", bundle / "program.entries.json"
+    if replaced:
+        improves(args, (src, entries), (candidate, moved), work)
     new_class, new_stock = work / "new.contract_class.json", work / "new.compiled_contract_class.json"
     repack = ["--pass-gas", "--compute"]
     call(args.oracle, "class-repack", path, candidate, "-o", new_class, *repack)
@@ -100,7 +126,8 @@ def execute(args, name, index, work):
     scenario.write_bytes(encoded({"calls": calls, "include_effects": True}))
     a = run(args, scenario, src, entries, stock, path)
     b = run(args, scenario, candidate, moved, new_stock, new_class)
-    require([a["stock_words"], b["stock_words"]] == report["words"], "CASM length mismatch")
+    require(b["stock_words"] == report["words"][1] and (replaced or a["stock_words"] == report["words"][0]),
+            "CASM length mismatch")
     pairs = [pair(*row) for row in zip(calls, a["calls"], b["calls"], strict=True)]
     receipt = None
     if not args.explore:
@@ -111,6 +138,8 @@ def execute(args, name, index, work):
                 class_id=[replay.identity(old), replay.identity(new)], sierra_sha256=sha256_file(src),
                 entries_sha256=sha256_file(entries), report=report, receipt=receipt, calls=pairs,
                 sierra_felts=[len(d["sierra_program"]) for d in (old, new)])
+    if args.known_calls:
+        row["known_calls"] = replaced
     if args.compact_arithmetic:
         from combined import compact
         row["compact"] = compact(args, work, scenario, candidate, moved, new_stock, new_class, receipt, b)
@@ -147,6 +176,8 @@ def main():
                         help="also use the rules of this file (docs/optimization-lab.md)")
     parser.add_argument("--allow-dearer", action="store_true",
                         help="keep sites that can cost more gas on some path")
+    parser.add_argument("--known-calls", action="store_true",
+                        help="compute calls on constants first (hc-opt known-calls), and compare the result with the original")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")
     parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "falcon-rotation", "clob"], default="contracts")
     parser.add_argument("--only", action="append")
@@ -154,6 +185,8 @@ def main():
     args = parser.parse_args()
     if args.compact_arithmetic and (args.explore or not args.opt):
         parser.error("compact arithmetic requires full replay and --opt or HC_OPT")
+    if args.known_calls and not args.opt:
+        parser.error("--known-calls requires --opt or HC_OPT")
     if args.out.exists():
         parser.error("choose a fresh report path")
     rows = {}
