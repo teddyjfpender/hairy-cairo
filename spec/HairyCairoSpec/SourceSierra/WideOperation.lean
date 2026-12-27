@@ -698,10 +698,9 @@ theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : L
     refine lowReply_of h (fun q => ?_) fun ⟨x, m, q⟩ => ?_
     · have q := q high (List.mem_singleton_self _)
       rw [q, Int.mul_zero, Int.add_zero]
-      refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
+      refine ranged_or h (fun q => ?_) fun q => ?_
       · simp only [SReply.Of, q, ite_true, SV.den]
-      · simp only [SReply.Of, has_false (.inl q), Bool.false_eq_true, ite_false]; rfl
-      · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
+      · simp only [SReply.Of, q, Bool.false_eq_true, ite_false]; rfl
     · cases List.mem_singleton.mp m
       have : t.has (low.eval w + limbSize * high.eval w) = false := has_false (.inr (by
         have : limbSize * 1 ≤ limbSize * high.eval w :=

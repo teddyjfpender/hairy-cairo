@@ -125,10 +125,9 @@ theorem SV.row_of (h : Holds w fs) (hints : List Division) (p : Prim) (vs : List
       exact dividedReply_of h fun _ _ => rfl
   case h_5 => exact dividedReply_of h fun _ _ => rfl
   case h_6 t _ a =>
-    refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_ <;> simp only [Term.eval] at q
+    refine ranged_or h (fun q => ?_) fun q => ?_ <;> simp only [Term.eval] at q
     · simp only [SReply.Of, checked, q, ite_true, den, Term.eval]
-    · simp only [SReply.Of, checked, has_false (.inl q), message_eval]; rfl
-    · simp only [SReply.Of, checked, has_false (.inr q), message_eval]; rfl
+    · simp only [SReply.Of, checked, q, message_eval]; rfl
   case h_7 o t _ a _ b =>
     have := overflowingReply_of h (hints := hints) (t := t) (r := arTerm o a b)
     rwa [arTerm_eval] at this
@@ -151,10 +150,9 @@ theorem SV.row_of (h : Holds w fs) (hints : List Division) (p : Prim) (vs : List
         simp only [SReply.Of, bool_den, e, decide_true, decide_false]
     · trivial
   case h_21 =>
-    refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
+    refine ranged_or h (fun q => ?_) fun q => ?_
     · simp only [SReply.Of, q, ite_true, den]
-    · simp only [SReply.Of, has_false (.inl q), Bool.false_eq_true, ite_false]; rfl
-    · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
+    · simp only [SReply.Of, q, Bool.false_eq_true, ite_false]; rfl
   case h_23 k _ => simp only [SReply.Of, den, Term.eval]; split <;> rfl
   case h_24 t x => exact ofFeltReply_of h t x
   case h_25 =>
