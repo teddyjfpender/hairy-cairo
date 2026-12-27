@@ -127,7 +127,7 @@ spec/HairyCairoSpec/Cost Model
 # EndToEnd/Typed derives the conditions of Casm/Segmented for every accepted run of code that its check `sorted`
 # accepts. No claim or gate reads it.
 # EndToEnd/Cells is the same for programs with calls, loops and arrays: Cert.ok is its check, and Accepts.realizable in
-# CellsSound the theorem. Its premise `given` is about addresses that the prover chooses. No claim or gate reads them.
+# CellsSound the theorem. Its premise `given` is about addresses that the check cannot bound. No claim or gate reads them.
 # EndToEnd/Controls, DirectControls, LinkControls and CellsNeeded are test data.
 spec/HairyCairoSpec/EndToEnd Arrival Cells CellsCall CellsFacts CellsMove CellsNeeded CellsSound CellsStep CellsStore Closed Controls Direct DirectControls Enabled Field Forward Link LinkControls Observation Open Statement Typed
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices

@@ -158,8 +158,9 @@ structure Cert where
   step : Nat
   /-- A cell behind the code that holds an address, as the table of prices of a contract. -/
   tail : Option (Nat × Kind)
-  /-- Addresses that the program does not compute itself: an instruction, and a cell that holds such an address when
-  control is there. A hint chooses them (`array_new`), or the code reads them from memory. -/
+  /-- Addresses that the check cannot bound: an instruction, and a cell that holds such an address when control is there.
+  A hint chooses them (`array_new`), the code reads them from memory, or the code adds an amount that is not known to be
+  small to an address (`values.at(i)`). -/
   given : List (Nat × Key)
   deriving Repr
 

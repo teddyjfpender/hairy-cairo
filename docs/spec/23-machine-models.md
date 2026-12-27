@@ -9,8 +9,9 @@ elements ([19.7](19-end-to-end.md)).
 **Status.** The two machines are not equal, and the exact difference is proved. A step of cairo-vm-lean is a step
 of `Casm.Step` that also satisfies sixteen conditions on segments, on the kinds of cells and on 64-bit widths
 (`step_exact`). None of the sixteen can be left out. The same holds for whole runs, with the same memory, registers
-and number of steps (`run_exact`, `realizable_iff`). A check of the code gives the conditions for **every** accepted
-run of a program that passes it (`Accepts.realizable`, [23.7](#237-programs-with-calls-loops-and-arrays)). It follows
+and number of steps (`run_exact`, `realizable_iff`). For code that passes a check, the
+conditions are derived for **every** accepted run that meets premises about its length and its addresses
+(`Cells.realizable`, [23.7](#237-programs-with-calls-loops-and-arrays)). The check follows
 calls, recursion, arrays, enums and builtin pointers. 73 of the 99 corpus programs without gas pass, and 41 of 116 entry
 points of the pinned contracts. For code that does not pass, the conditions are stated but not derived.
 The published CPU relation, the decoders, the packed arithmetic and the Blake2s compression are compared
@@ -303,7 +304,7 @@ same memory, registers, return address and number of steps. That all cells are a
 | **Every** run of `Casm.Step` that ends at the return address has a property, on any memory, accepted or not | Every run of cairo-vm-lean has it | `VMRun.inherits` | The caller of the first frame is on the same stack. No typing condition. |
 | A certificate `Correct` for a function | It holds for the result of a named run | `Correct.named`, `Addition.namedRuns` | Every cell has a value, the public cells are loaded, the range rule holds, and no other named cell shares the flat return address |
 | An accepted run of a function | cairo-vm-lean has this run, and its interpreter completes it | `Accepts.typed`, `realizable_iff`, `executes` | The check `sorted` accepts the code, and address 0 is not used (`Above`) |
-| An accepted run of a program with calls, loops and arrays | The same | `Accepts.realizable`, `realizable_iff`, `executes` | The check `Cert.ok` accepts the code, address 0 is not used, the run is short enough for 64-bit addresses, and the addresses that the prover chooses are in range (23.7) |
+| An accepted run of a program with calls, loops and arrays | The same | `Accepts.realizable`, `realizable_iff`, `executes` | `Cert.ok` accepts the code and `Cert.starts` the entry point, the arguments are words and range-check pointers, address 0 is not used, the run is short enough for 64-bit addresses, and the listed addresses are in range (23.7) |
 
 So a certificate covers the runs of cairo-vm-lean **that meet the conditions of the second row**, and not all of them. The
 first row is not about certificates, which speak only about accepted runs. `Example.rule_needed` shows the
@@ -450,23 +451,33 @@ way to return, so an enum may hold numbers in one case and pointers in another.
 another correct one.
 
 **The theorem** (`Accepts.realizable` in [CellsSound](../../spec/HairyCairoSpec/EndToEnd/CellsSound.lean)). Let the prover
-have an accepted run of `n` steps for a call of one function, with any memory. The run is `Realizable` if
+have an accepted run of `n` steps for a call of one function, with any memory. The arguments are words and range-check
+pointers. The run is `Realizable` if
 
 | Premise | Meaning |
 | --- | --- |
 | `check`, `start` | `Cert.ok` accepts the words, and `Cert.starts` the entry point with the kinds of its arguments |
-| `plain` | The code does not read cells of the system behind its end |
+| `plain` | The code uses no cell behind its end as an address |
 | `legal`, `above` | The loader puts code, stack and return address where 19.3 says, and not at address 0 |
 | `apart`, `high` | The range-check segment starts above `low`, and `top` is an address from there on |
 | `room` | `top + n * step < 2 ^ 63`. One step moves an address by at most `step`, a number in the table |
-| `given` | Each address that the code uses but does not compute lies above `low` and not above `top` |
+| `given` | Each address that the table lists lies above `low` and not above `top`. The check makes the table list every address that it cannot bound: one from a hint or from memory, or an address plus an amount that is not known to be small |
 
 There is no premise that two segments are apart. The prover may put an array over the stack, over the code or over
 another array. The named store gives each region a segment of its own, with its own view of the same flat memory. The
 depth of the recursion is not bounded either, except by `room`.
 
-`given` is a premise about the prover. A new array starts at an address from a hint, and the code never checks it. The table
-lists these places. 21 of the 73 programs have none, and then the premise is empty.
+This has a price. The stack and all regions start at address 1 in this store, and each holds every flat cell. So **one
+flat cell may be a pointer in one segment and a number in another.** cairo-vm-lean can hold such a store and runs the program on it. A
+runner that places its segments one after the other never makes one.
+
+**Other arguments.** `Accepts.realizable` cannot state a call with an array, or with two kinds of builtin pointers, as
+arguments. For these, and for all entry points of contracts, only the general `Cells.realizable` applies. It has one more
+premise, `inputs`: each pointer among the arguments lies above `low` and not above the same bound as in `given`.
+
+`given` is mostly a premise about the prover. A new array starts at an address from a hint, and the code never checks it.
+But `values.at(i)` needs an entry too: the code computes this address, and the check does not know that `i` is small. 21
+of the 73 programs have no entry, and then the premise is empty.
 
 **Both of the last two premises are needed** ([CellsNeeded](../../spec/HairyCairoSpec/EndToEnd/CellsNeeded.lean)). In
 `given_needed` the prover chooses address 0, and in `room_needed` one `ap += 2 ^ 64` leaves the 64-bit addresses. Both
@@ -476,11 +487,11 @@ below `top` is used by the proof. We have no witness that it is needed.
 **Compiled programs** ([CellsExamples](../../checker/HairyCairoChecker/EndToEnd/CellsExamples.lean)). The kernel runs the
 check on the words of three corpus programs.
 
-| Program | What it shows | Theorem | Addresses from the prover |
+| Program | What it shows | Theorem | Places in `given` |
 | --- | --- | --- | --- |
 | `recursion_fib` | Calls, and a function that calls itself twice | `fib_realizable` | None |
 | `range_iterator` | A loop, with a range-check pointer | `iterator_realizable` | None |
-| `array_ops` | Arrays that grow in a loop, a span, and panics | `array_realizable` | Three places |
+| `array_ops` | Arrays that grow in a loop, a span, and panics | `array_realizable` | Three: two new arrays, and one `values.at(7)` |
 
 The premises can hold together. [CellsRuns](../../checker/HairyCairoChecker/EndToEnd/CellsRuns.lean) has an accepted run
 of `fib(3)` (`fib_named`) and one of a function in `array_ops` that puts a new array at address 500, where `given` holds
@@ -492,9 +503,11 @@ the build with cairo-vm-lean, `Recursion.fib_executes` runs `fib(3)` of the comp
 
 **Measured coverage.** `make cell-kinds` compiles the corpus and the pinned contracts, and Lean runs the check on each
 proposal. [The result file](../../conformance/cell-kinds.json) has one line for each program, function and entry point,
-with the reason for a refusal. Here Lean runs the compiled check and not the kernel, except for the three programs above.
+with the reason for a refusal. *Accepted* means that `Cert.ok` and `Cert.starts` hold, for the kinds of arguments that the
+tool proposes. It does not mean that `Accepts.realizable` can state the call, and the table does not count `inputs`. Without gas there are 99 programs and not 100, because
+`boxed_enum_gas` does not compile without gas. Here Lean runs the compiled check and not the kernel, except for the three programs above.
 
-| Checked as a whole | Accepted | Of these, no address from the prover | Of |
+| Checked as a whole | Accepted | Of these, `given` is empty | Of |
 | --- | --- | --- | --- |
 | Corpus programs without gas | 73 | 21 | 99 |
 | Corpus programs with gas | 73 | 16 | 100 |

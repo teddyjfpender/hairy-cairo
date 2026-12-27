@@ -65,8 +65,8 @@ def iteratorFunctions : Functions :=
 /-- `main`, and a function that puts a panic message into a new array. -/
 def arrayFunctions : Functions := [([.region 0], 0, 0), ([], 8, 250)]
 
-/-- The places where `array_ops` makes a new array. -/
-def newArrays : List (Nat × Key) := [(29, .ap 0), (85, .fp 0), (245, .fp 0)]
+/-- The addresses in `array_ops` that the check cannot bound: `values.at(7)` at 29, and two new arrays. -/
+def listedPlaces : List (Nat × Key) := [(29, .ap 0), (85, .fp 0), (245, .fp 0)]
 
 theorem fib_checked : Checked recursionFibCells recursionFibWords fibFunctions 2 [] :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
@@ -74,7 +74,7 @@ theorem fib_checked : Checked recursionFibCells recursionFibWords fibFunctions 2
 theorem iterator_checked : Checked rangeIteratorCells rangeIteratorWords iteratorFunctions 2 [] :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-theorem array_checked : Checked arrayOpsCells arrayOpsWords arrayFunctions 32 newArrays :=
+theorem array_checked : Checked arrayOpsCells arrayOpsWords arrayFunctions 32 listedPlaces :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 /-- **Calls and recursion.** Every accepted run of `recursion_fib` is a run of typed cells, whatever the argument, the
@@ -94,13 +94,13 @@ theorem iterator_realizable (acc : Accepts (direct e) b i l mem n t) (words : b.
   iterator_checked.realizable acc words called legal above (Nat.le_refl _) room
     fun _ _ _ _ _ _ _ h => absurd h List.not_mem_nil
 
-/-- **Array pointers.** Every accepted run of `array_ops` is a run of typed cells, if the addresses that the prover
-chooses for new arrays are neither 0 nor above `top`. The arrays may overlap each other, the stack and the code. -/
+/-- **Array pointers.** Every accepted run of `array_ops` is a run of typed cells, if the three listed
+addresses are neither 0 nor above `top`: two that the prover chooses for new arrays, and that of `values.at(7)`. The arrays may overlap each other, the stack and the code. -/
 theorem array_realizable (acc : Accepts (direct e) b i l mem n t) (words : b.words = arrayOpsWords) {f top : Nat}
     (called : ((e.args i).map (argKind 0), f, b.offset (e.index i)) ∈ arrayFunctions)
     (legal : l.Legal b.words.length (e.args i).length (e.room i)) (above : Above l) (high : l.cursor ≤ top)
     (room : top + n * 32 < 2 ^ 63)
-    (given : ∀ j s, j ≤ n → Run mem j (e.start b i l) s → ∀ o, s.pc = l.base + o → ∀ key, (o, key) ∈ newArrays →
+    (given : ∀ j s, j ≤ n → Run mem j (e.start b i l) s → ∀ o, s.pc = l.base + o → ∀ key, (o, key) ∈ listedPlaces →
       ∀ x, mem (key.addr s.ap s.fp).toNat = some x → 0 < x.val ∧ x.val ≤ top) :
     Segmented.Realizable (· == .stone) mem n (e.start b i l) t l.halt :=
   array_checked.realizable acc words called legal above high room given
@@ -125,7 +125,7 @@ theorem claims_refused :
     -- The recursive function moves `ap` by a fixed amount.
     { recursionFibCells with fns := recursionFibCells.fns.modify 0 fun f => { f with growth := some 2 } }.ok
       recursionFibWords = false ∧
-    -- No address is chosen by the prover.
+    -- There is no address that the check cannot bound.
     { arrayOpsCells with given := [] }.ok arrayOpsWords = false ∧
     -- A step moves addresses by less than the code does.
     { arrayOpsCells with step := 1 }.ok arrayOpsWords = false ∧

@@ -163,7 +163,7 @@ theorem array_named : Segmented.Realizable (· == .stone) (memory arrayOpsWords 
     ⟨by decide, by decide, by decide⟩ (by decide) (by decide) ?_
   intro j s le run o pc key mem x cell
   have there := (run_of_follows array_follows).2.2 j s le run
-  have all : ∀ s ∈ ((call []).start ⟨arrayOpsWords, [some 250]⟩ () arrayPlace) :: arrayStates, ∀ p ∈ newArrays,
+  have all : ∀ s ∈ ((call []).start ⟨arrayOpsWords, [some 250]⟩ () arrayPlace) :: arrayStates, ∀ p ∈ listedPlaces,
       s.pc = arrayPlace.base + p.1 →
       (memory arrayOpsWords arrayCells (p.2.addr s.ap s.fp).toNat).all (fun x => 0 < x.val && x.val ≤ 500) = true := by
     decide +kernel

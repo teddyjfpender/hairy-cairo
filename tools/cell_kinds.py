@@ -1,4 +1,4 @@
-"""Propose the kinds of the cells that a Cairo program uses, for the check `Cells.ok` in Lean.
+"""Propose the kinds of the cells that a Cairo program uses, for the check `Cert.ok` in Lean.
 
 Nothing here is trusted: the proposal says what each cell holds at each instruction (a number, or an address into one
 of a few kinds of memory), and Lean checks it (docs/spec/23-machine-models.md, section 23.7). If the program is outside the

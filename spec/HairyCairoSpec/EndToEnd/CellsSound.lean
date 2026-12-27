@@ -212,8 +212,9 @@ def argKind (r : Nat) : Arg → Kind
 /-- **Every accepted run of a checked program is a run of typed cells**, with the same memory, registers and number of
 steps. `check` and `start` are computed on the code. `legal` and `above` say where the loader puts it, and `apart`
 that the range-check segment is not at the very start of memory. `top` is any address from the range-check segment on.
-`room` says that `n` steps cannot leave the 64-bit addresses. `given` is empty talk if `c.given` is empty. Otherwise the
-prover chose these addresses, and it says that they lie between `c.low` and `top`. -/
+`room` says that `n` steps cannot leave the 64-bit addresses. `given` is empty talk if `c.given` is empty. Otherwise it
+says that the listed addresses lie between `c.low` and `top`. Arguments are words and range-check pointers. For others
+there is `Cells.realizable`, with its premise `inputs`. -/
 theorem _root_.HairyCairoSpec.EndToEnd.Accepts.realizable {I : Type} {e : Entry I} {b : Artifact} {i : I} {l : Placement} {mem : Memory}
     {n : Nat} {t : Registers} (acc : Accepts (direct e) b i l mem n t)
     (legal : l.Legal b.words.length (e.args i).length (e.room i)) (above : Above l) {c : Cert} {f r top : Nat}
