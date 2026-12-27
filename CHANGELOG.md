@@ -2,7 +2,7 @@
 
 This file lists what changed for people who use hairy-cairo.
 
-## Next version
+## Unreleased
 
 ### Added
 
