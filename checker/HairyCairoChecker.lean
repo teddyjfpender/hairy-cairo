@@ -35,6 +35,7 @@ import HairyCairoChecker.EndToEnd.AdditionControls
 import HairyCairoChecker.EndToEnd.AdditionTyped
 import HairyCairoChecker.EndToEnd.Cells
 import HairyCairoChecker.EndToEnd.CellsExamples
+import HairyCairoChecker.EndToEnd.CellsRuns
 import HairyCairoChecker.EndToEnd.FieldControls
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenFamily

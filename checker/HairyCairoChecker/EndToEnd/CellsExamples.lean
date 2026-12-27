@@ -62,8 +62,8 @@ def fibFunctions : Functions := [([.number], 0, 0), ([], 1, 25), ([], 2, 28)]
 def iteratorFunctions : Functions :=
   [([.region 0, .number, .number], 0, 0), ([.region 0], 1, 29), ([.number, .number, .number], 2, 59)]
 
-/-- `main`. -/
-def arrayFunctions : Functions := [([.region 0], 0, 0)]
+/-- `main`, and a function that puts a panic message into a new array. -/
+def arrayFunctions : Functions := [([.region 0], 0, 0), ([], 8, 250)]
 
 /-- The places where `array_ops` makes a new array. -/
 def newArrays : List (Nat × Key) := [(29, .ap 0), (85, .fp 0), (245, .fp 0)]

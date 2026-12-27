@@ -482,6 +482,10 @@ check on the words of three corpus programs.
 | `range_iterator` | A loop, with a range-check pointer | `iterator_realizable` | None |
 | `array_ops` | Arrays that grow in a loop, a span, and panics | `array_realizable` | Three places |
 
+The premises can hold together. [CellsRuns](../../checker/HairyCairoChecker/EndToEnd/CellsRuns.lean) has an accepted run
+of `fib(3)` (`fib_named`) and one of a function in `array_ops` that puts a new array at address 500, where `given` holds
+(`array_named`).
+
 `words_refused` changes one word in each of five ways, and `claims_refused` makes five false claims. The check refuses them all. In
 the build with cairo-vm-lean, `Recursion.fib_executes` runs `fib(3)` of the compiled words through `realizable_iff` and
 `executes`. The interpreter takes 38 steps, and the result is 2.
