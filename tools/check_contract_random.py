@@ -36,6 +36,8 @@ LIMITS = {
     "a result without known limbs": ("a sum in a product of `u256`", "fn {n}(self: @T, x: u256) -> u256", "(x + 1) * (x + 2)"),
     "a felt without a range": ("a number from a constant that is not reduced", "fn {n}(self: @T, x: u128) -> u128",
                                "((-1_felt252) * (-1_felt252) + 0).try_into().unwrap_or(x)"),
+    # The random contracts have none of these operators.
+    "Builtin.bitwise": ("a bitwise operator on integers", "fn {n}(self: @T, x: u128) -> u128", "(x & 3) | (x ^ 5)"),
 }
 # For these the comparison has another term than the source, or follows a path that cannot happen. A wrong reading would give the same
 # reasons, so they count only for an entry point that has such an operation (`Body.hard`), and the calls must show that it agrees.

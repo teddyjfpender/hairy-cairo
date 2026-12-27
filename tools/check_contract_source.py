@@ -449,6 +449,11 @@ def unread(args, original, cases, work, valid=True):
     return len(cases)
 
 
+def split(choice, rest, x, number):
+    """The change that repeats the text behind a choice in each branch. There the number is a `felt252`."""
+    return [(f"{choice}\n            {rest}", f"if self.a.read() {{ let {x} = self.b.read(); {rest} }} else {{ let {x}: felt252 = {number}; {rest} }}")]
+
+
 # Sources that an earlier version of the reader accepted with the class of another contract: the file, the change that gives this
 # other contract, and a part of the reason for the refusal. Without a reason the reader understands the source now: it is accepted with its own
 # class and refused with the other one.
@@ -459,9 +464,12 @@ MISREAD = {
     "an impl for another type": ("hook_type", [("{ x }", "{ y }"), ("{ 7 }", "{ x }"), ("{ y }", "{ 7 }")], "`Hooks::am`"),
     "a hash for the key of a map": ("key_hash", [("(state, 7)", "(state, value.contract_address.into())")], "`IODispatcher`"),
     "a number with the type of the other branch": (
-        "branch", [("let x = if self.a.read() { self.b.read() } else { 200 };", "let x: felt252 = if self.a.read() { self.b.read().into() } else { 200 };")], None),
+        "branch", split("let x = if self.a.read() { self.b.read() } else { 200 };", """let y = x + 100;
+            if y == 44 { 1 } else { 2 }""", "x", "200"), None),
     "a fee with the type of the other branch": (
-        "fee", [("let fee = if self.a.read() { self.b.read() } else { 3 };", "let fee: felt252 = if self.a.read() { self.b.read().into() } else { 3 };")], None),
+        "fee", split("let fee = if self.a.read() { self.b.read() } else { 3 };", """let left = fee - 5;
+            self.w.write(1);
+            if left == 0 { 1 } else { 2 }""", "fee", "3"), None),
     "a number in front of the branch that gives its type": (
         "outer", [("let y =", "let y: felt252 ="), ("{ self.b.read() }", "{ self.b.read().into() }")], None),
     "a number with a type from text that no run reaches": ("unreached", [("let x =", "let x: felt252 ="), ("            self.b.write(x);\n", "")], None),
@@ -528,6 +536,19 @@ def crossed(args, work):
     require(answer["scope"] == "accepted-entry-points" and [x["kind"] for x in answer["cross_check"]["not_in_source"]] == ["l1_handler"], f"an L1 handler: {answer}")
     answer, rows = verdict(args, TOKEN, base, source.path.parent, official=base | dict(costs=more["costs"]))
     require(answer["result"] == "refused" and all("OBL-COST-BIND" in r["reason"] for r in rows.values()), f"a broken class: {answer}")
+    # The tool that compiles the files itself. Without the files of the components there is nothing to compile.
+    _, artifact = build(args, POOL, work / "crossed-tool")
+
+    def tool(source, *more):
+        return subprocess.run([sys.executable, ROOT / "tools/cross_check_contract.py", *(x for k in ("hc", "oracle", "checker", "runner", "hs") for x in (f"--{k}", getattr(args, k))),
+                               source.path, artifact, *source.options(), "--edition", source.edition, *more], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    done = tool(POOL, "--require-cross-check")
+    require(done.returncode == 0 and json.loads(done.stdout)["cross_check"]["ran"], f"the tool for the cross-check: {done.stderr[-600:]}")
+    part = replace(POOL, modules=())
+    done = tool(part)
+    require("no cross-check" in done.stderr and not json.loads(done.stdout)["cross_check"]["ran"], "a cross-check without all files")
+    done = tool(part, "--require-cross-check")
+    require(done.returncode == 1 and done.stderr.startswith("error: ") and not done.stdout, "a cross-check that is required and cannot run")
     return len(TOKEN_CHANGES)
 
 

@@ -229,6 +229,13 @@ theorem joined_reads {k : Rest} {j t : T} {d : Nat} {e : Expr} {s : State} {r : 
   · obtain ⟨_, s'', _, h⟩ := through h
     exact ⟨s'', r.1, h⟩
 
+/-- `joined` for the branch of an `if` without `else`, whose value is `()`. The other path always reads what follows with this type, so a branch
+that never ends does not read it again. Otherwise a function with many early returns takes exponential time. -/
+def guarded (k : Rest) : Rest := fun d e t => do
+  match ← head t with
+  | .never => return .letE e (.ret [])
+  | _ => do same t .unit; k d e .unit
+
 /-- The place of a function in the text. -/
 structure Site where
   /-- What `return` does. -/
@@ -330,7 +337,7 @@ def full (n : Nat) (v : Env) (s : Site) (c : Ctx) (e : Ex) (k : Rest) : M Act :=
           same t .bool
           let c := { c with depth := d + 1 }
           return .letE q (.test ⟨d, []⟩
-            (← act n v s c b (joined k .unit)) (← k (d + 1) (.lit .unit) .unit))
+            (← act n v s c b (guarded k)) (← k (d + 1) (.lit .unit) .unit))
       | .ite (.test q) b e => full n v s c q fun d q t => do
           same t .bool
           let c := { c with depth := d + 1 }
