@@ -66,14 +66,9 @@ theorem loaded_slice {m : Memory} {base : Nat} {ws : List Int} (hl : Loaded m ba
     {L : List Int} (h : slice ws o L = true) : Loaded m (base + o) L := by
   simp only [slice, beq_iff_eq] at h
   intro k hk
-  have hk' : k < ((ws.drop o).take L.length).length := by rw [h]; exact hk
-  have idx : o + k < ws.length := by simp at hk'; omega
-  have e : L[k] = ws[o + k] := by
-    have := List.getElem_take (xs := ws.drop o) (j := L.length) (i := k) (h := hk')
-    simp only [h] at this
-    rw [this, List.getElem_drop]
-  rw [e, Nat.add_assoc]
-  exact hl (o + k) idx
+  have fits := congrArg List.length h
+  simp only [List.length_take, List.length_drop] at fits
+  exact Loaded.slice hl ⟨by omega, h⟩ k hk
 
 theorem slice_lt {ws : List Int} {o : Nat} {L : List Int} (h : slice ws o L = true) (ne : L ≠ []) :
     o < ws.length := by

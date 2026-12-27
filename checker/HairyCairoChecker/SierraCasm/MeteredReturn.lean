@@ -1,3 +1,4 @@
+import HairyCairoChecker.SierraCasm.MeteredPath
 import HairyCairoChecker.SierraCasm.MeteredWrapper
 
 /-! Exact Sierra result families of the metered wrapper. Every legal context and
@@ -7,6 +8,7 @@ namespace HairyCairoChecker.V1.MeteredWrapper
 
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Sierra
 open HairyCairoSpec.Refine.TypedFlow HairyCairoSpec.Refine.TypedFlow.OutcomeSteps
+open MeteredRead (total_next total_keep)
 
 variable {P : Nat → Option PStmt} {H : RunContext}
 
@@ -23,38 +25,24 @@ theorem longPayload (m : Matches P) : Payload P 38 46 MeteredLayout.trailing :=
 theorem gasPayload (m : Matches P) : Payload P 42 46 MeteredLayout.lowGas :=
   ⟨m 42 (by decide),m 43 (by decide),m 44 (by decide),m 45 (by decide),maker m⟩
 
-variable {i : Nat} {V : Refine.Env Sierra.Value} {outputs : List Sierra.Value}
-
-private theorem advance {s : LibfuncSem} {args xs : List Nat} {ins ys : List Sierra.Value}
-    (hp : Next P i s args xs) (get : V.get args = some ins)
-    (pre : s.pre ins) (det : s.Deterministic) (rel : s.rel 0 ins ys)
-    (len : ys.length = xs.length)
-    (tail : Total P H (i+1) ((V.drop args).setAll xs ys) outputs) : Total P H i V outputs :=
-  .invoke hp get pre det rel rfl len tail
-
-private theorem save {x : Nat} (v : Sierra.Value) (hp : Bind P i identity [x] x)
-    (get : V.get [x] = some [v])
-    (next : Total P H (i+1) ((V.drop [x]).set x v) outputs) : Total P H i V outputs :=
-  advance (ys := [v]) hp get ⟨v,rfl⟩ identity_det ⟨rfl,v,rfl,rfl⟩ rfl next
-
 private theorem success (m : Matches P) (rc gas sys : Felt) :
     TypedFlow.Family P H 18 [(14,[gas]),(4,[rc]),(2,[sys])] (.emptySpan rc gas sys) := by
   refine TypedFlow.Family.allocate (x := 15) (m 18 (by decide)) ?_
   intro p
-  refine advance (s := duplicate) (args := [15]) (xs := [16,17]) (ins := [[p,p]])
+  refine total_next (s := duplicate) (args := [15]) (xs := [16,17]) (ins := [[p,p]])
     (ys := [[p,p],[p,p]]) (m 19 (by decide)) rfl ⟨_,rfl⟩ duplicate_det ⟨rfl,_,rfl,rfl⟩ rfl ?_
-  refine advance (s := dropValue) (args := [16]) (xs := []) (ins := [[p,p]]) (ys := [])
+  refine total_next (s := dropValue) (args := [16]) (xs := []) (ins := [[p,p]]) (ys := [])
     (m 20 (by decide)) rfl ⟨_,rfl⟩ dropValue_det ⟨rfl,⟨_,rfl⟩,rfl⟩ rfl ?_
-  refine advance (s := structConstruct) (args := [17]) (xs := [18]) (ins := [[p,p]]) (ys := [[p,p]])
+  refine total_next (s := structConstruct) (args := [17]) (xs := [18]) (ins := [[p,p]]) (ys := [[p,p]])
     (m 21 (by decide)) rfl trivial structConstruct_det ⟨rfl,rfl⟩ rfl ?_
-  refine advance (s := structConstruct) (args := [18]) (xs := [19]) (ins := [[p,p]]) (ys := [[p,p]])
+  refine total_next (s := structConstruct) (args := [18]) (xs := [19]) (ins := [[p,p]]) (ys := [[p,p]])
     (m 22 (by decide)) rfl trivial structConstruct_det ⟨rfl,rfl⟩ rfl ?_
-  refine advance (s := enumInit 0 0) (args := [19]) (xs := [20]) (ins := [[p,p]]) (ys := [[0,p,p]])
+  refine total_next (s := enumInit 0 0) (args := [19]) (xs := [20]) (ins := [[p,p]]) (ys := [[0,p,p]])
     (m 23 (by decide)) rfl ⟨_,rfl⟩ (enumInit_det _ _) ⟨rfl,_,rfl,rfl⟩ rfl ?_
-  refine save (x := 4) [rc] (m 24 (by decide)) rfl ?_
-  refine save (x := 14) [gas] (m 25 (by decide)) rfl ?_
-  refine save (x := 2) [sys] (m 26 (by decide)) rfl ?_
-  refine save (x := 20) [0,p,p] (m 27 (by decide)) rfl ?_
+  refine total_keep (x := 4) [rc] (m 24 (by decide)) rfl ?_
+  refine total_keep (x := 14) [gas] (m 25 (by decide)) rfl ?_
+  refine total_keep (x := 2) [sys] (m 26 (by decide)) rfl ?_
+  refine total_keep (x := 20) [0,p,p] (m 27 (by decide)) rfl ?_
   exact .ret (args := [4,14,2,20]) (m 28 (by decide)) rfl
 
 private theorem failure (m : Matches P) (rc gas sys : Felt) :
@@ -62,12 +50,12 @@ private theorem failure (m : Matches P) (rc gas sys : Felt) :
   refine TypedFlow.Family.call (entry := 38) (ps := []) (args := []) (xs := [12]) (vals := [])
     (m 8 (by decide)) rfl (longPayload m).family (fun _ => rfl) ?_
   intro p
-  refine advance (s := enumInit 1 0) (args := [12]) (xs := [13]) (ins := [[p,p+1]])
+  refine total_next (s := enumInit 1 0) (args := [12]) (xs := [13]) (ins := [[p,p+1]])
     (ys := [[1,p,p+1]]) (m 9 (by decide)) rfl ⟨_,rfl⟩ (enumInit_det _ _) ⟨rfl,_,rfl,rfl⟩ rfl ?_
-  refine save (x := 4) [rc] (m 10 (by decide)) rfl ?_
-  refine save (x := 5) [gas] (m 11 (by decide)) rfl ?_
-  refine save (x := 2) [sys] (m 12 (by decide)) rfl ?_
-  refine save (x := 13) [1,p,p+1] (m 13 (by decide)) rfl ?_
+  refine total_keep (x := 4) [rc] (m 10 (by decide)) rfl ?_
+  refine total_keep (x := 5) [gas] (m 11 (by decide)) rfl ?_
+  refine total_keep (x := 2) [sys] (m 12 (by decide)) rfl ?_
+  refine total_keep (x := 13) [1,p,p+1] (m 13 (by decide)) rfl ?_
   exact .ret (args := [4,5,2,13]) (m 14 (by decide)) rfl
 
 /-- The endpoints are the only calldata cells the body inspects.

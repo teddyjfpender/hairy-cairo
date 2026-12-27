@@ -269,35 +269,22 @@ theorem claim_of_valid (valid : (program d).ValidC) (run : Runs d y)
   cases get
   exact ans
 
-/-- What `g` returns. -/
-private theorem g_returns {H : RunContext} {x : Felt} {vs : List Refine.Value}
-    (h : Returns (stmtOf d) H 4 (Refine.Env.ofList [5] [[x]]) vs) : vs = [[x + Felt.ofInt 1]] := by
+/-- What `g` and `h` return: they add `k` to the argument and return the sum. -/
+private theorem returns {H : RunContext} {x : Felt} {vs : List Refine.Value} {j : Nat} {k : Int}
+    (h : Returns (stmtOf d) H j (Refine.Env.ofList [5] [[x]]) vs)
+    (add : stmtOf d j = some (.invoke (fun _ => plus k) [5] [(j + 1, [6])]) := by rfl)
+    (back : stmtOf d (j + 1) = some (.ret [6]) := by rfl) : vs = [[x + Felt.ofInt k]] := by
   cases h with
-  | ret st => cases st
-  | call st => cases st
+  | ret st => cases add.symm.trans st
+  | call st => cases add.symm.trans st
   | invoke st get _ rel br _ rest =>
-    cases st; cases get
+    cases add.symm.trans st; cases get
     obtain ⟨rfl, z, eq, rfl⟩ := rel
     cases eq; cases br
     cases rest with
-    | ret st get => cases st; cases get; rfl
-    | call st => cases st
-    | invoke st => cases st
-
-/-- What `h` returns. -/
-private theorem h_returns {H : RunContext} {x : Felt} {vs : List Refine.Value}
-    (h : Returns (stmtOf d) H 6 (Refine.Env.ofList [5] [[x]]) vs) : vs = [[x + Felt.ofInt 2]] := by
-  cases h with
-  | ret st => cases st
-  | call st => cases st
-  | invoke st get _ rel br _ rest =>
-    cases st; cases get
-    obtain ⟨rfl, z, eq, rfl⟩ := rel
-    cases eq; cases br
-    cases rest with
-    | ret st get => cases st; cases get; rfl
-    | call st => cases st
-    | invoke st => cases st
+    | ret st get => cases back.symm.trans st; cases get; rfl
+    | call st => cases back.symm.trans st
+    | invoke st => cases back.symm.trans st
 
 /-- `g` and `h` have no ill-typed execution on one cell. -/
 private theorem typed {H : RunContext} {x : Felt} {j : Nat} (hj : j = 4 ∨ j = 6) :
@@ -335,7 +322,7 @@ theorem good_claim :
       ⟨rfl, 6, rfl, by decide +kernel⟩ rfl rfl (.ret rfl rfl)
   refine ⟨window run, bounds run, right cells, claim, ret, ?_⟩
   obtain ⟨_, -, -, ⟨rets, back, held⟩ | bad⟩ := claim
-  · obtain rfl := g_returns back
+  · obtain rfl := returns (k := 1) back
     obtain ⟨E, hE, agree⟩ := held.resume _ V rfl (by
       obtain ⟨E, hE, agree⟩ := right (d := good) cells
       cases hE; exact agree)
@@ -403,7 +390,7 @@ def wrongResult : Plan := { result := -2 }
 theorem wrongCallee_fails : Runs wrongCallee 7 ∧ ¬ Claim wrongCallee 7 := by
   refine ⟨by decide +kernel, ?_⟩
   rintro ⟨fe, -, -, ⟨rets, back, held⟩ | bad⟩
-  · obtain rfl := h_returns back
+  · obtain rfl := returns (k := 2) back
     have := held.cells
     revert this; decide +kernel
   · exact typed (.inr rfl) bad
@@ -412,7 +399,7 @@ theorem wrongCallee_fails : Runs wrongCallee 7 ∧ ¬ Claim wrongCallee 7 := by
 theorem wrongFrame_fails : Runs wrongFrame 10 ∧ ¬ Claim wrongFrame 10 := by
   refine ⟨by decide +kernel, ?_⟩
   rintro ⟨fe, -, -, ⟨rets, back, held⟩ | bad⟩
-  · obtain rfl := g_returns back
+  · obtain rfl := returns (k := 1) back
     have := held.cells
     revert this; decide +kernel
   · exact typed (.inl rfl) bad
@@ -430,7 +417,7 @@ theorem wrongResult_fails : Runs wrongResult 7 ∧ ¬ Claim wrongResult 7 := by
   have cells : memory wrongResult 7 16 = some 6 ∧ memory wrongResult 7 12 = some 40 := by decide +kernel
   refine ⟨by decide +kernel, ?_⟩
   rintro ⟨fe, -, -, ⟨rets, back, held⟩ | bad⟩
-  · obtain rfl := g_returns back
+  · obtain rfl := returns (k := 1) back
     obtain ⟨E, hE, agree⟩ := held.resume _ V rfl (by
       obtain ⟨E, hE, agree⟩ := right (d := wrongResult) cells
       cases hE; exact agree)
@@ -638,7 +625,7 @@ theorem good_ends {H : RunContext} : CallCounted.Ends (stmtOf good) H (at_ 4 [5]
   returns := ⟨_, .invoke (sem := fun _ => plus 1) (b := 0) rfl rfl ⟨6, rfl⟩ ⟨rfl, 6, rfl, rfl⟩ rfl rfl (.ret rfl rfl)⟩
   binds := by
     intro rets back
-    obtain rfl := g_returns back
+    obtain rfl := returns (k := 1) back
     rfl
 
 /-- The replayed call of `refused` returns on the machine, but it can never count: the callee has no
