@@ -404,7 +404,7 @@ class Proposal:
                 if self.prices is not None and ("f", -1) in self.tags[o + i.imm]:
                     args["f", -1] = ("code", o + 2)
                 callee, first = start(o + i.imm, args)
-                waiting.setdefault(callee, set()).add(n)
+                waiting.setdefault(callee, {})[n] = None
                 out = {"callee": callee, "first": first}
                 for q, move in p.next(o):
                     out["after"] = [move_to(q, move, known, case) for case in self.cases[callee]]

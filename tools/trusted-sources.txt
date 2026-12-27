@@ -126,8 +126,10 @@ spec/HairyCairoSpec/Cost Model
 # Air/Step as a model of the deployed AIR, which is not proved. No release gate reads it.
 # EndToEnd/Typed derives the conditions of Casm/Segmented for every accepted run of code that its check `sorted`
 # accepts. No claim or gate reads it.
-# EndToEnd/Controls, DirectControls and LinkControls are test data.
-spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabled Field Forward Link LinkControls Observation Open Statement Typed
+# EndToEnd/Cells is the same for programs with calls, loops and arrays: Cert.ok is its check, and Accepts.realizable in
+# CellsSound the theorem. Its premise `given` is about addresses that the prover chooses. No claim or gate reads them.
+# EndToEnd/Controls, DirectControls, LinkControls and CellsNeeded are test data.
+spec/HairyCairoSpec/EndToEnd Arrival Cells CellsCall CellsFacts CellsMove CellsNeeded CellsSound CellsStep CellsStore Closed Controls Direct DirectControls Enabled Field Forward Link LinkControls Observation Open Statement Typed
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
 # gas+credit+wallet+sum(price*token_wallet)<2^64 is a premise about the run
@@ -339,7 +341,9 @@ checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees
 # RangeRule (air.range_check). Addition.endToEnd is about runs of Casm.Step, and Addition.fieldCorrect
 # about runs of Air.Step (docs/spec/19-end-to-end.md, 19.7). FieldControls is test data.
 # AdditionTyped applies EndToEnd/Typed to the certified addition.
-checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun AdditionTyped Receipt FieldControls
+# CellsExamples applies EndToEnd/Cells to three compiled programs. CellsPrograms is generated data, and Cells reads
+# a proposal from JSON for the coverage tool.
+checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun AdditionTyped Cells CellsExamples CellsPrograms Receipt FieldControls
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qualify QualifyTests
 # SourceSierra checks Sierra against the bytes of a Cairo file. To review: every definition in Claim
 # (Call, declOf, userArgs, shown, source, Link, panics, panicForm, panicResult, valueSize, results, selector,

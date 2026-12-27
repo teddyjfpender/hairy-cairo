@@ -13,6 +13,11 @@ This file lists what changed for people who use hairy-cairo.
   of Starknet. [The assumptions](docs/assumptions.md) list them. Nobody has proved them for the deployed system.
 - `make test-vm-agreement` compares our machine model with the one of cairo-vm-lean in Lean. It is optional and needs a
   checkout of that project. [Chapter 23](docs/spec/23-machine-models.md) says under which conditions the two agree.
+- A check of compiled code shows that every accepted run is also a run of cairo-vm-lean. It covers calls, loops, arrays and
+  enums. The two machines remain unequal, not every program passes, and the result has premises about the length of a run and
+  about the addresses that the prover chooses. See
+  [23.7](docs/spec/23-machine-models.md#237-programs-with-calls-loops-and-arrays). `make cell-kinds` measures it. No command
+  uses it yet.
 - `hc-check contract-source` compares the entry points of a contract, as you write them in Cairo, with its compiled class: the
   same calls to Starknet and the same result, for all calldata, callers and replies. The fragment is small, without maps and
   without `get_caller_address`. See [what it covers](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts).

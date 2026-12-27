@@ -7,6 +7,7 @@ import VMAgreement.Conditions
 import VMAgreement.Example
 import VMAgreement.Packed
 import VMAgreement.Published
+import VMAgreement.Recursion
 import VMAgreement.Runs
 
 /-! Every constant of the comparison rests on the three standard axioms, and none of the model
@@ -51,7 +52,8 @@ run_cmd do
     `VMAgreement.Needed.clause_needed, `VMAgreement.Needed.positive_needed, `VMAgreement.Needed.small_needed,
     `VMAgreement.Needed.valid_needed, `VMAgreement.Needed.back_needed, `VMAgreement.Needed.caller_needed,
     `VMAgreement.Example.rule_needed, `VMAgreement.Example.apart_needed, `VMAgreement.Example.addition,
-    `VMAgreement.Example.addition_executes, `HairyCairoSpec.Casm.Segmented.Realizable.above,
+    `VMAgreement.Example.addition_executes, `VMAgreement.Recursion.fib_realizable,
+    `VMAgreement.Recursion.fib_run, `VMAgreement.Recursion.fib_executes, `HairyCairoSpec.Casm.Segmented.Realizable.above,
     `HairyCairoSpec.Casm.Segmented.Realizes.flat_run]
   for name in cited do
     unless env.find? name matches some (.thmInfo _) do throwError "missing theorem {name}"

@@ -79,6 +79,7 @@ MUTANTS = (
      "(d.kind == none && m.numbers a 8 && m.numbers b 8 &&", "VMAgreement.Exact"),
     ("HairyCairoSpec.Casm.SegmentedRun", "[722405534170316800, 8, 5200109446503366656,",
      "[722405534170316800, 9, 5200109446503366656,", "VMAgreement.Example"),
+    ("HairyCairoSpec.Casm.SegmentedRun", "1226245742482522112, -21,", "1226245742482522112, -19,", "VMAgreement.Recursion"),
 )
 
 
