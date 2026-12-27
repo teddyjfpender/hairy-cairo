@@ -12,12 +12,19 @@ optimized class.
 * Broken classes. Each is accepted as its own original, but its paths do not run the summary, and it is no successor of the
   real one. The entry points that the change does not touch still run theirs.
 * A comparison with real runs, which proves nothing: the summaries admit the calls that were recorded from the runner of
-  cairo-lang 2.22.0 (`conformance/starknet-host/recorded.json`), with Pedersen hashes that are computed here, and refuse
-  each of these calls with one thing changed. With `--runner` the original and the optimized class run the calls again.
+  cairo-lang 2.22.0, with Pedersen hashes that are computed here, and the calls are well formed. One recording is
+  `conformance/starknet-host/recorded.json`. The other one, `conformance/openzeppelin-erc20/recorded.json`, has the calls that
+  go wrong: calldata that does not fit, a zero caller or sender, too little gas for each request in turn, and storage that this test
+  wrote itself, for an overflow and for a cell that is not a `u128`.
+* Changed copies of these calls. With another request, another ending or an answer of another form, all must be refused. With
+  one word of the calldata or of an answer changed, those of a call that returned must be refused. A call that panicked may
+  be right for other words too, so for those the test only counts.
+* With `--runner` the original and the optimized class run all calls again. The original must repeat the recordings. The optimized
+  class must too, except where the gas is low: there the summaries must admit what it does.
 
 Usage: python3 -I tools/check_openzeppelin.py HC HC_ORACLE HC_HS HC_CHECK HC_OPT [--runner HOST_RUN] [--keep DIR] [--write]
 
-`--write` writes the generated Lean file and the results again.
+`--write` writes the generated Lean file and the results again, and with `--runner` also the second recording.
 """
 
 from __future__ import annotations
@@ -26,6 +33,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -36,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "conformance/openzeppelin-erc20"
 RESULTS = FOLDER / "summaries.json"
 RECORDED = ROOT / "conformance/starknet-host/recorded.json"
+WRONG = FOLDER / "recorded.json"
 LITERAL = ROOT / "checker/HairyCairoChecker/Improve/OpenZeppelin/Code.lean"
 ENTRIES = {"transfer": "transferCode", "approve": "approveCode", "transfer_from": "transferFromCode",
            "transferFrom": "transferFromCamelCode"}
@@ -52,8 +61,6 @@ namespace HairyCairoChecker.Improve.OpenZeppelin
 open HairyCairoChecker.Improve.Paths
 open HairyCairoSpec.Simulation (Row)
 
-set_option maxRecDepth 2048
-
 """
 TAIL = "\nend HairyCairoChecker.Improve.OpenZeppelin\n"
 
@@ -62,6 +69,14 @@ NEEDED = {("transfer", "returned"), ("transfer", "ERC20: insufficient balance"),
           ("approve", "returned"), ("approve", "ERC20: approve to 0"), ("transfer_from", "returned"),
           ("transfer_from", "ERC20: insufficient allowance"), ("transfer_from", "ERC20: insufficient balance"),
           ("transferFrom", "returned, no limit")}
+BAD = "Failed to deserialize param #"
+WRONG_NEEDED = {
+    *((name, what) for name in ("transfer", "approve", "transfer_from")
+      for what in ("Out of gas", "Syscall out of gas", "Input too long for arguments", BAD + "1", BAD + "2")),
+    ("transfer_from", BAD + "3"), ("transfer", "ERC20: transfer from 0"), ("approve", "ERC20: approve from 0"),
+    ("transfer_from", "ERC20: approve from 0"), ("transfer_from", "ERC20: transfer from 0"),
+    ("transfer", "u256_add Overflow"), ("transfer_from", "u256_add Overflow"),
+    ("transfer", "StoreU128 - non u128"), ("transfer_from", "StoreU128 - non u128")}
 
 
 # --- Broken classes ---
@@ -175,31 +190,88 @@ def name_word(text: str) -> int:
 
 def exchanges(row: dict) -> list:
     """The requests of a recorded call. Of the execution info only the caller, the contract and the selector stay, which is
-    what the format has."""
-    return [[name, args, flag, [data[10]] if name == "GetExecutionInfo" else data]
-            for name, _, args, _, flag, data in row["calls"]]
+    what the format has. A failure has one list, its reason."""
+    def answer(name: str, flag: str, data: list) -> list:
+        if flag == "failed":
+            return [data]
+        return [data[10]] if name == "GetExecutionInfo" else data
+    return [[name, args, flag, answer(name, flag, data)] for name, _, args, _, flag, data in row["calls"]]
 
 
-def recorded_calls(recorded: dict, selectors: dict, balances: int, allowances: int) -> dict:
-    """The calls of the four entry points in the recording of the token, with the hashes for their cells."""
-    [spec], [seen] = recorded["specs"], recorded["seen"]
+def recorded_calls(rows: list, selectors: dict, balances: int, allowances: int) -> dict:
+    """The calls of the four entry points among these pairs of a step and what was seen, with the hashes for their cells."""
     calls, hashes = [], {}
 
     def need(a: int, b: int) -> int:
         return hashes.setdefault((a, b), pedersen(a, b))
-    for step, row in zip(spec["steps"], seen["steps"], strict=True):
-        name = selectors.get(step["entry"])
+    for step, row in rows:
+        name = selectors.get(step.get("entry"))
         if name is None:
             continue
         data = [int(x) for x in step["calldata"]]
         caller = int(step["caller"])
-        people = [caller, data[0]] if name in ("transfer", "approve") else data[:2]
-        for who in people:
+        for who in {caller, *data[:2]}:
             need(balances, who)
-        owner, spender = (caller, data[0]) if name == "approve" else (data[0], caller)
-        need(need(allowances, owner), spender)
+        for owner, spender in ((caller, who) if name == "approve" else (who, caller) for who in data[:1]):
+            need(need(allowances, owner), spender)
         calls.append(dict(name=name, calldata=step["calldata"], exchanges=exchanges(row), ending=row["ending"], data=row["data"]))
     return dict(calls=calls, pedersen=[[str(a), str(b), str(h)] for (a, b), h in hashes.items()])
+
+
+# The least gas, up to a thousand, with which the original gets as far as each of its requests, and that one then fails.
+# With the first number the call does not pass its own gas test.
+TIGHT = {
+    "transfer": (10, 159, 160, 165, 170, 173, 178, 183, 188, 191, 196),
+    "approve": (10, 65, 66, 71, 76),
+    "transfer_from": (10, 250, 251, 256, 261, 264, 269, 270, 275, 280, 283, 288, 293, 298, 301, 306)}
+
+
+def wrong_steps(first: dict, selectors: dict, cell) -> list:
+    """Calls that go wrong, after the constructor call `first`, which gives 1000 to account 11. `cell` finds the first
+    cell of a balance or of an allowance."""
+    here, enough = first["address"], first["gas"]
+    steps = [first]
+
+    def call(name: str, caller: int, *data: int, gas: int = enough) -> None:
+        steps.append(dict(address=here, caller=str(caller), entry=selectors[name], calldata=[str(x) for x in data], gas=gas))
+
+    def store(address: int, value: int) -> None:
+        steps.append(dict(address=here, caller="0", calls=[["StorageWrite", str(enough), [["0"], [str(address)], [str(value)]]]]))
+    good = {"transfer": (11, 22, 1, 0), "approve": (11, 22, 500, 0), "transfer_from": (22, 11, 33, 1, 0)}
+    call("approve", 11, 22, 500, 0)
+    call("transfer", 0, 22, 1, 0)
+    call("approve", 0, 22, 1, 0)
+    call("transfer_from", 22, 0, 33, 0, 0)
+    for name, (caller, *data) in good.items():
+        for size in range(len(data)):
+            call(name, caller, *data[:size])
+        call(name, caller, *data, 0)
+        for i in range(len(data)):
+            limit = 2**251 if i < len(data) - 2 else 2**128
+            call(name, caller, *data[:i], limit, *data[i + 1:])
+    # An allowance without a limit for an account that is zero, which no call can give.
+    store(cell("allowance", 0, 22), 2**128 - 1)
+    store(cell("allowance", 0, 22) + 1, 2**128 - 1)
+    call("transfer_from", 22, 0, 33, 0, 0)
+    # The largest balance.
+    store(cell("balance", 44), 2**128 - 1)
+    store(cell("balance", 44) + 1, 2**128 - 1)
+    call("transfer", 11, 44, 1, 0)
+    call("transfer_from", 22, 11, 44, 1, 0)
+    # Cells that are no `u128`: each half of a balance and of an allowance.
+    for half in (0, 1):
+        store(cell("balance", 55) + half, 2**128)
+        call("transfer", 55, 22, 1, 0)
+        call("transfer", 11, 55, 1, 0)
+        store(cell("balance", 55) + half, 0)
+        store(cell("allowance", 11, 55) + half, 2**128)
+        call("transfer_from", 55, 11, 22, 1, 0)
+        store(cell("allowance", 11, 55) + half, 0)
+    # These come last, because the optimized class can finish some of them, and then its storage differs.
+    for name, (caller, *data) in good.items():
+        for gas in TIGHT[name]:
+            call(name, caller, *data, gas=1000 * gas)
+    return steps
 
 
 def with_names(cls: Path, sierra: Path, out: Path) -> Path:
@@ -224,23 +296,48 @@ def outcome(call: dict) -> str:
     return int(word).to_bytes(31, "big").lstrip(b"\0").decode()
 
 
+def same(a: dict, b: dict) -> bool:
+    """The runner saw the same, apart from the gas."""
+    if "ending" not in a:
+        return a == b
+    return (exchanges(a), a["ending"], a["data"]) == (exchanges(b), b["ending"], b["data"])
+
+
+def run_again(options: argparse.Namespace, work: Path, classes: dict, recorded: dict, steps: list) -> tuple:
+    """Run both recordings on both classes. Returns what the original did in the second one, and what the optimized class did
+    where it may differ, because the gas is low."""
+    from check_starknet_host import record_erc20
+    from starknet_host_script import Runner
+    (work / "runner").mkdir()
+    os.environ.setdefault("HC_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src"))
+    runner = Runner(options.runner.resolve(), work / "runner")
+    spec = dict(tx={}, blocks=[], steps=steps, watch=dict(addresses=[steps[0]["address"]], keys=[]))
+    found = {}
+    for name, path in classes.items():
+        named = with_names(path, work / name / "sierra.json", work / f"runner/{name}.contract_class.json")
+        fresh = record_erc20(runner, named)
+        for a, b in zip(fresh["seen"][0]["steps"], recorded["seen"][0]["steps"], strict=True):
+            require(same(a, b), f"a call of the {name} class differs from the recording")
+        [episode] = runner.scenario(named, dict(classes=recorded["classes"], episodes=[spec]))
+        found[name] = episode["steps"]
+    tight, further = [], 0
+    for step, a, b in zip(steps, found["original"], found["optimized"], strict=True):
+        if step.get("gas", steps[0]["gas"]) < steps[0]["gas"]:
+            tight.append((step, b))
+            further += a["ending"] == "panicked" and b["ending"] == "returned"
+        else:
+            require(same(a, b), "the original and the optimized class differ in a call with enough gas")
+    require(further > 0, "the optimized class finishes no call that the original does not")
+    print(f"the runner repeats {len(recorded['seen'][0]['steps'])} recorded calls on the original and the optimized class, and runs "
+          f"{len(steps)} more steps on both. The optimized class returns in {further} calls where the original runs out of gas")
+    return found["original"], tight
+
+
 def compare(options: argparse.Namespace, env: dict, work: Path, manifest: dict, classes: dict) -> dict:
     recorded = json.loads(RECORDED.read_text())["erc20"]
     require(recorded["artifact"] in [row["class_sha256"] for row in manifest["same_program"]],
             "the recording is of another class")
-    if options.runner:
-        from check_starknet_host import record_erc20
-        from starknet_host_script import Runner
-        (work / "runner").mkdir()
-        os.environ.setdefault("HC_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src"))
-        for name, path in classes.items():
-            named = with_names(path, work / name / "sierra.json", work / f"runner/{name}.contract_class.json")
-            fresh = record_erc20(Runner(options.runner.resolve(), work / "runner"), named)
-            for a, b in zip(fresh["seen"][0]["steps"], recorded["seen"][0]["steps"], strict=True):
-                require((exchanges(a), a["ending"], a["data"]) == (exchanges(b), b["ending"], b["data"]),
-                        f"a call of the {name} class differs from the recording")
-        print(f"the runner gives the same {len(recorded['seen'][0]['steps'])} calls for the original and the optimized class")
-    selectors = {str(int(row["selector"], 16)): row["name"] for row in manifest["class"]["entry_points"]
+    selectors = {row["name"]: str(int(row["selector"], 16)) for row in manifest["class"]["entry_points"]
                  if row["name"] in ENTRIES}
     text = (ROOT / "spec/HairyCairoSpec/Calls/Erc20.lean").read_text()
 
@@ -250,26 +347,75 @@ def compare(options: argparse.Namespace, env: dict, work: Path, manifest: dict, 
                            ("transferName", "Transfer"), ("approvalName", "Approval")):
         found = int(run([options.oracle, "storage-base", variable], env))
         require(constant(name) == found, f"{name} is not the selector of {variable}")
-    calls = recorded_calls(recorded, selectors, constant("balancesName"), constant("allowancesName"))
-    file = work / "calls.json"
-    file.write_text(json.dumps(calls))
-    rows = [json.loads(line) for line in lean("check_openzeppelin.lean", "calls", file, env=env).splitlines()]
-    seen, wrong = {}, 0
-    for call, row in zip(calls["calls"], rows, strict=True):
-        require(row["admitted"], f"the summary does not admit a recorded call of {call['name']}: {outcome(call)}")
-        require(row["changed"] > 0 and row["changed_admitted"] == 0, f"the summary admits a changed call of {call['name']}")
-        wrong += row["changed"]
-        key = f"{call['name']}: {outcome(call)}"
-        seen[key] = seen.get(key, 0) + 1
-    missing = {f"{name}: {what}" for name, what in NEEDED} - set(seen)
-    require(not missing, f"the recording has no {sorted(missing)}")
-    return dict(calls=dict(sorted(seen.items())), changed_calls_refused=wrong)
+    balances, allowances = constant("balancesName"), constant("allowancesName")
+
+    def cell(kind: str, *who: int) -> int:
+        out = balances if kind == "balance" else allowances
+        for word in who:
+            out = pedersen(out, word)
+        return out % (2**251 - 256)
+    [spec], [seen] = recorded["specs"], recorded["seen"]
+    steps = wrong_steps(spec["steps"][0], selectors, cell)
+    tight = []
+    if options.runner:
+        rows, tight = run_again(options, work, classes, recorded, steps)
+        if options.write:
+            WRONG.write_text(json.dumps(dict(
+                format="hc-openzeppelin-recorded/v1",
+                about="Calls of the pinned class that go wrong, from the runner of cairo-lang 2.22.0. "
+                      "tools/check_openzeppelin.py writes and reads this file.", steps=steps, seen=rows)) + "\n")
+            print(f"wrote {WRONG.relative_to(ROOT)}")
+    wrong = json.loads(WRONG.read_text())
+    require(wrong["steps"] == steps, f"{WRONG.relative_to(ROOT)} has other calls")
+    if options.runner:
+        for a, b in zip(rows, wrong["seen"], strict=True):
+            require(same(a, b), f"a call of the original class differs from {WRONG.relative_to(ROOT)}")
+    by_selector = {selector: name for name, selector in selectors.items()}
+
+    def ask(pairs: list, name: str) -> tuple:
+        calls = recorded_calls(pairs, by_selector, balances, allowances)
+        file = work / f"{name}.json"
+        file.write_text(json.dumps(calls))
+        rows = [json.loads(line) for line in lean("check_openzeppelin.lean", "calls", file, env=env).splitlines()]
+        seen, sums = {}, dict.fromkeys(("changed", "words_returned", "words_panicked", "words_panicked_admitted"), 0)
+        for call, row in zip(calls["calls"], rows, strict=True):
+            what = f"{call['name']}: {outcome(call)}"
+            require(row["admitted"], f"the summary does not admit a recorded call of {what}")
+            require(row["changed"] > 0 and row["changed_admitted"] == 0, f"the summary admits a changed call of {what}")
+            sums["changed"] += row["changed"]
+            if call["ending"] == "returned":
+                require(row["words_admitted"] == 0, f"the summary admits other words in a call that returned: {what}")
+                sums["words_returned"] += row["words"]
+            else:
+                sums["words_panicked"] += row["words"]
+                sums["words_panicked_admitted"] += row["words_admitted"]
+            seen[what] = seen.get(what, 0) + 1
+        return dict(sorted(seen.items())), sums
+    results = {}
+    for name, pairs, needed in (("recorded", list(zip(spec["steps"], seen["steps"], strict=True)), NEEDED),
+                                ("recorded_wrong", list(zip(steps, wrong["seen"], strict=True)), WRONG_NEEDED)):
+        calls, sums = ask(pairs, name)
+        missing = {f"{entry}: {what}" for entry, what in needed} - set(calls)
+        require(not missing, f"the recording has no {sorted(missing)}")
+        results[name] = dict(calls=calls, changed_calls_refused=sums["changed"], other_words=dict(
+            in_calls_that_returned_refused=sums["words_returned"],
+            in_calls_that_panicked=sums["words_panicked"], of_these_admitted=sums["words_panicked_admitted"]))
+    if tight:
+        calls, _ = ask(tight, "tight")
+        print(f"the summaries admit what the optimized class does with little gas, {sum(calls.values())} calls: {calls}")
+    return results
 
 
 # --- The test ---
 
 def premises(folders: list, env: dict) -> list:
-    return [json.loads(line) for line in lean("check_openzeppelin.lean", "premises", *folders, env=env).splitlines()]
+    """What Lean says about each folder. It ends with 1 here, because some of the folders have broken classes."""
+    command = ["lake", "env", "lean", "--run", "../tools/check_openzeppelin.lean", "premises", *map(str, folders)]
+    done = subprocess.run(command, cwd=ROOT / "checker", env=env, capture_output=True, text=True)
+    rows = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    good = all(row["accepted"] and all(point["proved"] for point in row["points"].values()) for row in rows)
+    require(len(rows) == len(folders) and done.returncode == (0 if good else 1), f"{done.stdout[-3000:]}{done.stderr[-3000:]}")
+    return rows
 
 
 def main() -> None:
@@ -335,12 +481,14 @@ def test(options: argparse.Namespace, env: dict, work: Path) -> None:
 
     first, second, *broken = premises(folders, env)
     paths = {entry: row["paths"] for entry, row in first["points"].items()}
-    good = {entry: dict(reads=True, leads=True, covered=True, paths=paths[entry], proved=True) for entry in ENTRIES}
+    good = {entry: dict(copied=True, reads=True, leads=True, covered=True, paths=paths[entry], proved=True) for entry in ENTRIES}
     for name, found in (("original", first), ("optimized", second)):
         require(found["accepted"] and all(paths.values()) and found["points"] == good, f"{name}: {found}")
     controls = {}
     for (name, (_, hit)), own, mixed in zip(BROKEN.items(), broken[::2], broken[1::2], strict=True):
         require(own["accepted"], f"the class with another {name} is not accepted as its own original: {own}")
+        # The own statements must be read back, or else a mistake of this test would look like a refusal.
+        require(all(row["copied"] for row in own["points"].values()), f"the statements of the class with another {name} are not read back")
         refused = {entry for entry, row in own["points"].items() if not row["covered"]}
         # Without this a class could be refused only because its paths cannot be listed.
         require(all(row["paths"] for row in own["points"].values()), f"no list of paths for the class with another {name}")
@@ -362,7 +510,7 @@ def test(options: argparse.Namespace, env: dict, work: Path) -> None:
         print(f"wrote {RESULTS.relative_to(ROOT)}")
     require(json.loads(RESULTS.read_text()) == results, f"other results than in {RESULTS.relative_to(ROOT)}: {results}")
     print(f"the summaries of {', '.join(ENTRIES)} hold for the CASM of the original and of the optimized class; "
-          f"{len(controls)} broken classes are refused; {sum(results['compared']['calls'].values())} recorded calls agree")
+          f"{len(controls)} broken classes are refused; {sum(sum(part['calls'].values()) for part in results['compared'].values())} recorded calls agree")
 
 
 if __name__ == "__main__":

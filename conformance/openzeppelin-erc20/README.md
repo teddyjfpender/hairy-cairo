@@ -12,7 +12,8 @@ python3 -I tools/oz_erc20.py --oracle rs/target/release/hc-oracle --checkout DIR
 ```
 
 `summaries.json` is what `make test-openzeppelin` found about `transfer`, `approve` and `transfer_from` of this class
-([chapter 25](../../docs/spec/25-improvement.md#complete-summaries-of-a-real-token)).
+([chapter 25](../../docs/spec/25-improvement.md#complete-summaries-of-a-real-token)). `recorded.json` has calls of this class that go wrong, from
+the runner of cairo-lang 2.22.0. `tools/check_openzeppelin.py --runner HOST_RUN --write` makes it again.
 
 A build needs the Scarb of `tools/fetch_scarb.py` and the packages of the project in the Scarb cache. Two things differ from a build with the
 settings of the release. The release asks for Cairo 2.18.0, and `--ignore-cairo-version` allows 2.22.0. The release also names the

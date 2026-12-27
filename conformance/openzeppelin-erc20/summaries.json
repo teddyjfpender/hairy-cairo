@@ -53,18 +53,60 @@
   }
  },
  "compared": {
-  "calls": {
-   "approve: ERC20: approve to 0": 1,
-   "approve: returned": 4,
-   "transfer: ERC20: insufficient balance": 2,
-   "transfer: ERC20: transfer to 0": 1,
-   "transfer: returned": 6,
-   "transferFrom: returned, no limit": 1,
-   "transfer_from: ERC20: insufficient allowance": 1,
-   "transfer_from: ERC20: insufficient balance": 1,
-   "transfer_from: returned": 2,
-   "transfer_from: returned, no limit": 1
+  "recorded": {
+   "calls": {
+    "approve: ERC20: approve to 0": 1,
+    "approve: returned": 4,
+    "transfer: ERC20: insufficient balance": 2,
+    "transfer: ERC20: transfer to 0": 1,
+    "transfer: returned": 6,
+    "transferFrom: returned, no limit": 1,
+    "transfer_from: ERC20: insufficient allowance": 1,
+    "transfer_from: ERC20: insufficient balance": 1,
+    "transfer_from: returned": 2,
+    "transfer_from: returned, no limit": 1
+   },
+   "changed_calls_refused": 853,
+   "other_words": {
+    "in_calls_that_returned_refused": 122,
+    "in_calls_that_panicked": 42,
+    "of_these_admitted": 18
+   }
   },
-  "changed_calls_refused": 406
+  "recorded_wrong": {
+   "calls": {
+    "approve: ERC20: approve from 0": 1,
+    "approve: Failed to deserialize param #1": 2,
+    "approve: Failed to deserialize param #2": 4,
+    "approve: Input too long for arguments": 1,
+    "approve: Out of gas": 1,
+    "approve: Syscall out of gas": 4,
+    "approve: returned": 1,
+    "transfer: ERC20: transfer from 0": 1,
+    "transfer: Failed to deserialize param #1": 2,
+    "transfer: Failed to deserialize param #2": 4,
+    "transfer: Input too long for arguments": 1,
+    "transfer: Out of gas": 1,
+    "transfer: StoreU128 - non u128": 4,
+    "transfer: Syscall out of gas": 10,
+    "transfer: u256_add Overflow": 1,
+    "transfer_from: ERC20: approve from 0": 1,
+    "transfer_from: ERC20: transfer from 0": 1,
+    "transfer_from: Failed to deserialize param #1": 2,
+    "transfer_from: Failed to deserialize param #2": 2,
+    "transfer_from: Failed to deserialize param #3": 4,
+    "transfer_from: Input too long for arguments": 1,
+    "transfer_from: Out of gas": 1,
+    "transfer_from: StoreU128 - non u128": 2,
+    "transfer_from: Syscall out of gas": 15,
+    "transfer_from: u256_add Overflow": 1
+   },
+   "changed_calls_refused": 1395,
+   "other_words": {
+    "in_calls_that_returned_refused": 5,
+    "in_calls_that_panicked": 413,
+    "of_these_admitted": 163
+   }
+  }
  }
 }
