@@ -48,19 +48,11 @@ from the prover for either output is assumed. -/
 theorem constantDivImpl_sound {N d : Nat} (hlimit : d < factorLimit)
     {ins : List RefExpr} {c : Compiled} (h : constantDivImpl d ins = some c) :
     c.Implements (constantDivmod N d) ins := by
-  unfold constantDivImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩ := h
+  unfold_impl constantDivImpl at h with ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩
   apply linear_sound (sem := fun _ => constantDivmod N d) h
   intro mem s vs e checks
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  obtain ⟨y, vs, hy, _, rfl⟩ := inputCell hb h₂
-  obtain ⟨_, _, _, he, -, singleton, -⟩ := e.typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl, rfl⟩ := he
+  obtain ⟨p, x, y, hp, hx, hy, rfl⟩ := inputs_rc hr ha hb e.inputs
+  obtain ⟨_, _, _, ⟨⟩, -, singleton, -⟩ := e.typed
   obtain ⟨q, hq⟩ := read_tmp s 2 e.total
   obtain ⟨r, hrem⟩ := read_tmp s 3 e.total
   obtain ⟨rr, add, rd, rq, mul, sum, -⟩ := checks

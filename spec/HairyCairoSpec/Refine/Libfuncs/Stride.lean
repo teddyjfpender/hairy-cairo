@@ -87,8 +87,7 @@ theorem arrayLengthImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
   rename_i bound
   apply linear_sound (sem := fun _ => _) h
   intro mem s vs entry checks
-  obtain ⟨_, _, hv, done, rfl⟩ := evalRefs_cons.mp entry.inputs
-  cases done
+  obtain ⟨_, _, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp entry.inputs
   obtain ⟨x, y, hx, hy, rfl⟩ := RefExpr.eval_asArray arr hv
   have diffRead := read_diff checks.1 hy hx
   obtain ⟨inv, hi⟩ := CairoPrime.inverse_complete (divisor bound.1 bound.2)

@@ -132,20 +132,11 @@ def u96AllImpl (n : Nat) (ins : List RefExpr) : Option Compiled :=
 
 theorem u96AllImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : u96AllImpl n ins = some c) : c.ImplementsH (Circuit.compareAll n) ins := by
-  unfold u96AllImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨rc,k⟩, hr, step⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at step
-  split at step
-  case isFalse => cases step
-  rename_i hk
-  obtain ⟨flow, next, ok⟩ := Option.bind_eq_some_iff.mp step
+  unfold_impl u96AllImpl at h with ⟨⟨rc,k⟩, hr, hk, flow, next, ok⟩
   apply Flow.sound ok
   intro mem s vs e run
   obtain ⟨base,_,hp,tail,rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨v,_,hv,done,rfl⟩ := evalRefs_cons.mp tail
-  cases done
+  obtain ⟨v,_,hv,⟨⟩,rfl⟩ := evalRefs_cons.mp tail
   exact ⟨[[base + Felt.ofInt k + Felt.ofNat' 1]],
     evalRefs_cons.mpr ⟨_, _, eval_advance _ _ hp, rfl, rfl⟩, rfl, _, v, rfl, rfl,
     LimbPair.descend_strict hk hp next hv run⟩

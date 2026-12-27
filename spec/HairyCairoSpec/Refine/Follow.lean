@@ -346,17 +346,6 @@ end Follow
 
 /-! ## Implementations -/
 
-/-- Open the hypothesis that a specialised implementation exists: the shape of its inputs, the cells
-that they name, and the side conditions. -/
-macro "unfold_impl " f:ident " at " h:ident " with " p:Lean.Parser.Tactic.rcasesPatMed : tactic => `(tactic| (
-  unfold $f at $h:ident
-  split at $h:ident
-  rotate_left
-  · cases $h:ident
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
-    Option.some.injEq] at $h:ident
-  obtain $p := $h:ident))
-
 /-- The ways in which an implementation may leave its code: through a branch with its declared `ap`
 change and steps, with outputs that the relation allows. -/
 def Compiled.Leaves (c : Compiled) (sem : LibfuncSem) (mem : Memory) (s : Registers)

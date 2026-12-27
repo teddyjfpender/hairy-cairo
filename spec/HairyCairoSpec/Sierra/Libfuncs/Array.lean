@@ -36,9 +36,7 @@ def arrayAppend : LibfuncSem where
   rel br ins outs := br = 0 ∧ ∃ a b v, ins = [[a, b], v] ∧ outs = [[a, b + Felt.ofNat' v.length]]
 
 theorem arrayAppend_det : arrayAppend.Deterministic := by
-  rintro ins b b' outs outs' - ⟨rfl, a, e, v, rfl, rfl⟩ ⟨rfl, a', e', v', h, rfl⟩
-  simp only [List.cons.injEq, and_true] at h
-  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
+  rintro ins b b' outs outs' - ⟨rfl, a, e, v, rfl, rfl⟩ ⟨rfl, a', e', v', ⟨⟩, rfl⟩
   exact ⟨rfl, rfl⟩
 
 end HairyCairoSpec.Sierra
@@ -83,9 +81,7 @@ def arrayLen : LibfuncSem where
   rel br ins outs := br = 0 ∧ ∃ a b, ins = [[a, b]] ∧ outs = [[b - a]]
 
 theorem arrayLen_det : arrayLen.Deterministic := by
-  rintro ins b b' outs outs' - ⟨rfl, a, e, rfl, rfl⟩ ⟨rfl, a', e', h, rfl⟩
-  simp only [List.cons.injEq, and_true] at h
-  obtain ⟨rfl, rfl⟩ := h
+  rintro ins b b' outs outs' - ⟨rfl, a, e, rfl, rfl⟩ ⟨rfl, a', e', ⟨⟩, rfl⟩
   exact ⟨rfl, rfl⟩
 
 /-- `array_get<T>` for `T` of `n` cells: `(RangeCheck, Snapshot<Array<T>>, u32) -> ...`. With the

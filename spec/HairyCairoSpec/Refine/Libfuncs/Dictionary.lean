@@ -58,18 +58,10 @@ def dictNewImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem dictNewImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : dictNewImpl ins = some c) : c.ImplementsH dictNew ins := by
-  unfold dictNewImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨cell, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  rename_i bound
+  unfold_impl dictNewImpl at h with ⟨⟨cell, k⟩, hr, bound, h⟩
   apply linear_sound h
   intro mem s vs entry checks
-  obtain ⟨p, _, hp, done, rfl⟩ := inputBuffer hr entry.inputs
-  cases done
+  obtain ⟨p, _, hp, ⟨⟩, rfl⟩ := inputBuffer hr entry.inputs
   obtain ⟨ri, rn, rf, wi, add, wn, wf, scale, start, -⟩ := checks
   obtain ⟨le, info, hi, hi'⟩ := read_behind hp ri
   obtain ⟨_, count, hn, hn'⟩ := read_behind hp rn
@@ -105,20 +97,12 @@ def dictGetImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem dictGetImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : dictGetImpl ins = some c) : c.ImplementsH dictGet ins := by
-  unfold dictGetImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl dictGetImpl at h with ⟨⟨cell, k⟩, hr, bound, h⟩
   rename_i r key
-  obtain ⟨⟨cell, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  rename_i bound
   apply linear_sound h
   intro mem s vs entry checks
   obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hr entry.inputs
-  obtain ⟨x, _, hx, done, rfl⟩ := inputCell (c := key) rfl tail
-  cases done
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell rfl tail
   obtain ⟨prev, found⟩ := Option.isSome_iff_exists.mp (entry.total (p.val+(k+1)))
   have opened : Dictionary.Open mem (p.val+k) x prev :=
     ⟨read_atPtr checks.1 hp hx, by rw [Nat.add_assoc]; exact found⟩
@@ -139,20 +123,12 @@ def dictFinalizeImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem dictFinalizeImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : dictFinalizeImpl ins = some c) : c.ImplementsH dictFinalize ins := by
-  unfold dictFinalizeImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl dictFinalizeImpl at h with ⟨⟨cell, k⟩, hr, bound, h⟩
   rename_i r val
-  obtain ⟨⟨cell, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  rename_i bound
   apply linear_sound h
   intro mem s vs entry checks
   obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hr entry.inputs
-  obtain ⟨x, _, hx, done, rfl⟩ := inputCell (c := val) rfl tail
-  cases done
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell rfl tail
   obtain ⟨pos, _, value, found⟩ := read_behind hp checks.1
   cases hx.symm.trans value
   obtain ⟨v, _, first, _, eq⟩ := evalRefs_cons.mp entry.inputs

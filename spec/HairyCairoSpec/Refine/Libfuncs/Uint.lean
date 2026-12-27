@@ -313,8 +313,7 @@ theorem uintEqImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
   unfold_impl uintEqImpl at h with ⟨a, ha, b, hb, valid, rfl⟩
   refine Follow.implements (sem := fun _ => _) valid fun mem s vs e => ?_
   obtain ⟨x, _, hx, rest, rfl⟩ := inputCell ha e.inputs
-  obtain ⟨y, _, hy, done, rfl⟩ := inputOperand hb rest
-  cases done
+  obtain ⟨y, _, hy, ⟨⟩, rfl⟩ := inputOperand hb rest
   exact eqCode_follow hx hy
     (fun ne => Compiled.leaves 0 (outs := []) rfl rfl ⟨_, rfl, x, y, rfl, rfl, Or.inl ⟨rfl, ne⟩⟩)
     (fun eq => Compiled.leaves 1 (outs := []) rfl rfl ⟨_, rfl, x, y, rfl, rfl, Or.inr ⟨rfl, eq⟩⟩)

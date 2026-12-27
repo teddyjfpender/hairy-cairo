@@ -149,21 +149,12 @@ theorem Felt.ofInt_add_nat (k n : Nat) :
 
 theorem arrayAppendImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : arrayAppendImpl ins = some c) : c.Implements arrayAppend ins := by
-  unfold arrayAppendImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl arrayAppendImpl at h with ⟨⟨cs, ks⟩, hs', ⟨ce, ke⟩, he', cells, hcells, hvalid, rfl⟩
   rename_i es ee elem
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨cs, ks⟩, hs', ⟨ce, ke⟩, he', cells, hcells, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i hvalid
-  cases h
   intro mem s u n vals hs hrun hout
   -- The inputs.
   obtain ⟨varr, vs₁, hvarr, hvs₁, rfl⟩ := evalRefs_cons.mp hs.inputs
-  obtain ⟨vel, vs₂, hvel, hvs₂, rfl⟩ := evalRefs_cons.mp hvs₁
-  cases hvs₂
+  obtain ⟨vel, vs₂, hvel, ⟨⟩, rfl⟩ := evalRefs_cons.mp hvs₁
   simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, Option.bind_eq_bind,
     Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hvarr
   obtain ⟨x, hx, _, ⟨y, hy, _, rfl, rfl⟩, rfl⟩ := hvarr

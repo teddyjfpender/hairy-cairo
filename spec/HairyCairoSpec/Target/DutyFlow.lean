@@ -42,11 +42,7 @@ theorem linear_size {qs : Checks} {outs : List RefExpr} {rc : Option (CellRef ×
 
 theorem bool_serves {op : BoolOp} (h : boolBinaryImpl op ins = some c) :
     Serves c (boolBinary op).pre ins (boolAdvice op) NoClaim := by
-  unfold boolBinaryImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨a, ha, b, hb, h⟩ := h
+  unfold_impl boolBinaryImpl at h with ⟨a, ha, b, hb, h⟩
   cases op <;> refine linear_serves h ?_ ?_
   · rintro _ ap ⟨x, y, rfl⟩ _ _; exact Advice.fits_nil _ ap
   · rintro m s _ cur hev ⟨x, y, rfl⟩ _ _ w
@@ -75,11 +71,7 @@ theorem bool_serves {op : BoolOp} (h : boolBinaryImpl op ins = some c) :
 
 theorem boolNot_serves (h : boolNotImpl ins = some c) :
     Serves c boolNot.pre ins (fun _ _ => { stack := [1] }) NoClaim := by
-  unfold boolNotImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨a, ha, h⟩ := h
+  unfold_impl boolNotImpl at h with ⟨a, ha, h⟩
   refine linear_serves h (fun _ ap _ _ _ => Advice.fits_stack (linear_size h).1 ap) ?_
   rintro m s _ cur hev ⟨x, rfl⟩ _ _ w
   simp only [refs_cons, cell_of ha] at hev
@@ -115,12 +107,7 @@ def eqAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
 
 theorem uintEq_serves {T : Int} (h : uintEqImpl T ins = some c) :
     Serves c uintEq.pre ins eqAdvice NoClaim := by
-  unfold uintEqImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨a, ha, b, hb, h⟩ := h
-  split at h <;> cases h
+  unfold_impl uintEqImpl at h with ⟨a, ha, b, hb, _, rfl⟩
   constructor
   · rintro _ ap ⟨x, y, rfl⟩ _ _
     refine Advice.fits_stack ?_ ap
@@ -156,13 +143,7 @@ def trimAdvice (t : Int) (vals : List Sierra.Value) (_ : Nat) : Advice :=
 
 theorem trim_serves {t T : Int} (h : trimImpl t T ins = some c) :
     Serves c (boundedTrim t).pre ins (trimAdvice t) NoClaim := by
-  unfold trimImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨a, ha, h⟩ := h
-  split at h
-  case isFalse => cases h
+  unfold_impl trimImpl at h with ⟨a, ha, _, h⟩
   split at h <;> cases h
   · rename_i t0
     constructor
@@ -290,13 +271,8 @@ private theorem append_walk {K : Nat → Nat → Prop} {ce : CellRef} {p : Felt}
 
 theorem arrayAppend_serves (h : arrayAppendImpl ins = some c) :
     Serves c Sierra.arrayAppend.pre ins appendAdvice NoClaim := by
-  unfold arrayAppendImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl arrayAppendImpl at h with ⟨⟨cs, ks⟩, h1, ⟨ce, ke⟩, h2, cells, h3, valid, rfl⟩
   rename_i es ee elem
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨cs, ks⟩, h1, ⟨ce, ke⟩, h2, cells, h3, h⟩ := h
-  split at h <;> cases h
   have size := arrayAppendCode_size ce ke cells
   constructor
   · rintro _ ap ⟨a, b, v, rfl⟩ shape _

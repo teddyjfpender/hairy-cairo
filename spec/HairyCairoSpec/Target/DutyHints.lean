@@ -189,11 +189,7 @@ private theorem sqrt_facts {x : Felt} (hx : x.val < 2 ^ 128) :
   omega
 
 theorem sqrt_serves (h : uintSqrtImpl ins = some c) : Serves c uintSqrt.pre ins sqrtAdvice NoClaim := by
-  unfold uintSqrtImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, h⟩ := h
+  unfold_impl uintSqrtImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, h⟩
   refine linear_serves h ?_ ?_
   · rintro _ ap ⟨p, x, rfl, hx⟩ _ _
     obtain ⟨f₁, f₂, f₃, f₄⟩ := sqrt_facts hx
@@ -327,11 +323,7 @@ theorem choice_size {a : Choice} {T : Int} {o : Option (CellRef × Nat)} {uses :
 theorem wide_serves {len : Nat} {T : Int} (hl : len < PRIME) (ok : Splits len ∧ Splits (PRIME - len))
     (h : wideIntervalImpl len T ins = some c) (s' f' : Nat) :
     Serves c (intoInterval 0 len s' f').pre ins (wideAdvice len) NoClaim := by
-  unfold wideIntervalImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, h⟩ := h
+  unfold_impl wideIntervalImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, h⟩
   have lv : (Felt.ofInt (len : Int)).val = len := by
     rw [Felt.ofInt_natCast, Felt.val_ofNat', Nat.mod_eq_of_lt hl]
   have above {v : Felt} (ge : ¬ v.val < len) : (v - Felt.ofInt (len : Int)).val < PRIME - len := by
@@ -381,14 +373,7 @@ def intDiffAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
 
 theorem intDiff_serves {L : Nat} {T : Int} (h : intDiffImpl L T ins = some c) :
     Serves c (intDiff L).pre ins intDiffAdvice NoClaim := by
-  unfold intDiffImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, b, hb, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i hL
+  unfold_impl intDiffImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, b, hb, hL, h⟩
   refine choice_serves h ?_ ?_
   · rintro _ ap ⟨p, x, y, rfl, near⟩ _ _
     unfold Near at near
@@ -481,14 +466,7 @@ def signAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
 another boundary the distance can exceed one range check, and then no prover completes. -/
 theorem sign_serves {T : Int} (h : constrainIntImpl 0 T ins = some c) :
     Serves c (constrainInt 0).pre ins signAdvice NoClaim := by
-  unfold constrainIntImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i lims
+  unfold_impl constrainIntImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, lims, h⟩
   refine choice_serves h ?_ ?_
   · rintro _ ap ⟨p, x, rfl, typed⟩ _ _
     unfold machineInteger at typed
@@ -517,11 +495,7 @@ def nonnegativeAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
 
 theorem nonnegative_serves {T : Int} (h : downcastNonnegativeImpl T ins = some c) (limit : Int) :
     Serves c (downcastNonnegative limit).pre ins nonnegativeAdvice NoClaim := by
-  unfold downcastNonnegativeImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, h⟩ := h
+  unfold_impl downcastNonnegativeImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, h⟩
   refine choice_serves h ?_ ?_
   · rintro _ ap ⟨p, x, rfl, typed, -⟩ _ _
     unfold machineInteger at typed

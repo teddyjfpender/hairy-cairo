@@ -79,8 +79,7 @@ private theorem observation (l : Layout) (legal : Legal src dst) :
   apply Choice.sound (bridge l dst)
   intro mem s vs e _ _ _
   obtain ⟨p, vs, hp, h, rfl⟩ := inputCell (c := l.rc) rfl e.inputs
-  obtain ⟨x, ys, hx, tail, rfl⟩ := inputCell (c := ⟨.fp, -3⟩) rfl h
-  cases tail
+  obtain ⟨x, ys, hx, ⟨⟩, rfl⟩ := inputCell (c := ⟨.fp, -3⟩) rfl h
   obtain ⟨p0, x0, a, inside⟩ := e.typed
   simp only [List.cons.injEq, List.reverse_nil, and_true] at a
   obtain ⟨hp0, hx0⟩ := a

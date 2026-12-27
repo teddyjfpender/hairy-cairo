@@ -153,19 +153,13 @@ private theorem append_exact {a e x : Felt}
   obtain ⟨b,ys,br,hb,pc,ap,fp,count,out,rel⟩ :=
     arrayAppendImpl_sound built m s t n [[a,e],[x]] setting trace exit
   obtain ⟨rfl,rfl⟩ := (append_iff a e x b ys).mp rel
-  unfold arrayAppendImpl at built
-  split at built
-  case h_2 => cases built
+  unfold_impl arrayAppendImpl at built with ⟨⟨cs,ks⟩,start,⟨ce,ke⟩,buf,refs,hs,valid,rfl⟩
   rename_i es ee el
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at built
-  obtain ⟨⟨cs,ks⟩,_,⟨ce,ke⟩,buf,refs,hs,built⟩ := built
   obtain ⟨_,_,arr,rest,eq⟩ := evalRefs_cons.mp setting.inputs
   cases eq
   obtain ⟨_,_,elval,_,eq⟩ := evalRefs_cons.mp rest
   cases eq
   obtain ⟨dst,rfl,hd⟩ := deref_one hs elval
-  split at built <;> cases built
-  rename_i valid
   cases hb
   refine ⟨⟨_,rfl,pc,ap,fp,count,out,rel⟩,rfl,?_,count,?_⟩
   · change t.pc = s.pc+1 at pc

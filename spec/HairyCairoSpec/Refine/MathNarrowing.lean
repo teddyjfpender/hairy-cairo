@@ -49,11 +49,9 @@ theorem all_of_observed (exactSem : Exact sem [[p],[x]] (answer limit uses p x))
     (h : c.ImplementsH (observed sem limit uses cells) rs) :
     AllExits c rs sem limit uses cells p x := by
   intro mem s t n entry run exit
-  obtain ⟨b, ys, br, hb, pc, ap, fp, steps, values, q, a, ins, eq, check⟩ :=
+  obtain ⟨b, ys, br, hb, pc, ap, fp, steps, values, q, a, ⟨⟩, eq, check⟩ :=
     h mem s t n [[p],[x]] ⟨entry.loaded, entry.pcBound, entry.apBound,
       entry.exitsOutside, entry.inputs, entry.typed, entry.rc, entry.total⟩ run exit
-  simp only [List.cons.injEq, and_true] at ins
-  obtain ⟨rfl, rfl⟩ := ins
   refine ⟨⟨br, ?_, pc, ap, fp, steps, ?_, exactSem.valid⟩, check⟩
   · rw [eq]; exact hb
   · rw [eq]; exact values

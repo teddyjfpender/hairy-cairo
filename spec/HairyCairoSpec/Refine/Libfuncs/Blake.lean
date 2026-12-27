@@ -42,16 +42,13 @@ def blakeImpl (last : Bool) (ins : List RefExpr) : Option Compiled :=
 
 theorem blakeImpl_sound {last : Bool} {ins : List RefExpr} {c : Compiled}
     (h : blakeImpl last ins = some c) : c.ImplementsH (Blake2s.update last) ins := by
-  unfold blakeImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl blakeImpl at h with h
   rename_i cs ct cm
   apply singleOutput_sound h
   intro mem s u vs e step
-  obtain ⟨_, _, hs, xs, rfl⟩ := inputCell (c := cs) rfl e.inputs
-  obtain ⟨_, _, ht, ys, rfl⟩ := inputCell (c := ct) rfl xs
-  obtain ⟨_, _, hm, done, rfl⟩ := inputCell (c := cm) rfl ys
-  cases done
+  obtain ⟨_, _, hs, xs, rfl⟩ := inputCell rfl e.inputs
+  obtain ⟨_, _, ht, ys, rfl⟩ := inputCell rfl xs
+  obtain ⟨_, _, hm, ⟨⟩, rfl⟩ := inputCell rfl ys
   obtain ⟨⟨state, msg, count, p, hs', hm', ht', ptr, valid⟩, pc, ap, fp⟩ := step
   cases hs.symm.trans hs'
   cases ht.symm.trans ht'

@@ -193,8 +193,7 @@ def Body.redeposit {id k x y a : Nat}
         | invoke step get' _ rel br _ rest =>
           cases Option.some.inj (step.symm.trans hp)
           cases Option.some.inj (get'.symm.trans get)
-          obtain ⟨rfl, _, e, rfl⟩ := rel
-          cases e
+          obtain ⟨rfl, _, ⟨⟩, rfl⟩ := rel
           cases br
           exact rest
         | _ => simp [hp] at *

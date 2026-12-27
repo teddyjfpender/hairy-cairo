@@ -47,8 +47,7 @@ theorem dupImpl_sound {ins : List RefExpr} {c : Compiled} (h : dupImpl ins = som
   unfold dupImpl at h; split at h
   · cases h; apply implements_of_noCode
     intro mem s vals hvals _
-    obtain ⟨v, vs, hv, hvs, rfl⟩ := evalRefs_cons.mp hvals
-    cases hvs
+    obtain ⟨v, vs, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp hvals
     refine ⟨[v, v], ?_, rfl, v, rfl, rfl⟩
     simp [evalRefs, List.mapM_cons, hv]
   · cases h
@@ -254,28 +253,20 @@ theorem stackRef_eval {mem : Memory} {u : Registers} {a : Nat} {vs : List Felt}
 
 theorem storeTempImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : storeTempImpl ins = some c) : c.Implements identity ins := by
-  unfold storeTempImpl at h
-  split at h
-  · rename_i r
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨code, hcode, h⟩ := h
-    split at h
-    · rename_i hvalid
-      cases h
-      intro mem s u n vals hs hrun hout
-      obtain ⟨v, vs', hv, hvs', rfl⟩ := evalRefs_cons.mp hs.inputs
-      cases hvs'
-      have hlen : v.length = r.length := mapM_length hv
-      obtain ⟨hpc, hap, hfp, hn, hmem⟩ := storeCells_run (s₀ := s) (base := s.pc)
-        (total := codeSize code) hcode hvalid (Nat.le_refl _) rfl (by simp) rfl hs.loaded hv
-        hrun hout
-      refine ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, hpc], by simp [hap], hfp,
-        by simp [hn], ?_, rfl, v, rfl, rfl⟩
-      have := stackRef_eval (mem := mem) (u := u) (a := s.ap) (vs := v) (by rw [hap, hlen])
-        hmem
-      rw [hlen] at this
-      simp [evalRefs, this]
-    · cases h
-  · cases h
+  unfold_impl storeTempImpl at h with ⟨code, hcode, hvalid, rfl⟩
+  rename_i r
+  intro mem s u n vals hs hrun hout
+  obtain ⟨v, vs', hv, hvs', rfl⟩ := evalRefs_cons.mp hs.inputs
+  cases hvs'
+  have hlen : v.length = r.length := mapM_length hv
+  obtain ⟨hpc, hap, hfp, hn, hmem⟩ := storeCells_run (s₀ := s) (base := s.pc)
+    (total := codeSize code) hcode hvalid (Nat.le_refl _) rfl (by simp) rfl hs.loaded hv
+    hrun hout
+  refine ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, hpc], by simp [hap], hfp,
+    by simp [hn], ?_, rfl, v, rfl, rfl⟩
+  have := stackRef_eval (mem := mem) (u := u) (a := s.ap) (vs := v) (by rw [hap, hlen])
+    hmem
+  rw [hlen] at this
+  simp [evalRefs, this]
 
 end HairyCairoSpec.Refine

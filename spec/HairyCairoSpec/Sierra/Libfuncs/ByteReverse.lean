@@ -238,9 +238,7 @@ theorem byteReverse_result {H : Heap} {p x : Felt} {b : Nat} {ws : List Value}
     (r : (byteReverse H).rel b [[p],[x]] ws) :
     b = 0 ∧ ∃ v : Felt, ws = [[p + Felt.ofNat' 20],[v]] ∧ v.val < 2 ^ 128 ∧
       ∀ i, i < 128 → v.val.testBit i = x.val.testBit ((15 - i / 8) * 8 + i % 8) := by
-  obtain ⟨rfl, _, _, y, z, w, u, eq, rfl, r₀, r₁, r₂, r₃⟩ := r
-  simp only [List.cons.injEq, and_true] at eq
-  obtain ⟨rfl, rfl⟩ := eq
+  obtain ⟨rfl, _, _, y, z, w, u, ⟨⟩, rfl, r₀, r₁, r₂, r₃⟩ := r
   have cast : Felt.ofNat' (x.val * 2 ^ 0) = x := by
     apply Fin.ext
     simp [Felt.val_ofNat', Nat.mod_eq_of_lt x.isLt]

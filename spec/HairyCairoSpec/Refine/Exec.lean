@@ -11,6 +11,17 @@ namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
+/-- Open the hypothesis that a specialised implementation exists: the shape of its inputs, the cells
+that they name, and the side conditions. -/
+macro "unfold_impl " f:ident " at " h:ident " with " p:Lean.Parser.Tactic.rcasesPatMed : tactic => `(tactic| (
+  unfold $f at $h:ident
+  split at $h:ident
+  rotate_left
+  · cases $h:ident
+  try simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.ite_none_right_eq_some,
+    Option.pure_def, Option.some.injEq] at $h:ident
+  obtain $p := $h:ident))
+
 /-- The first step of a run that starts inside and ends outside, at a loaded instruction. -/
 theorem _root_.HairyCairoSpec.Casm.RunIn.stepAt {mem : Memory} {inside : Nat → Prop} {n : Nat} {s u : Registers}
     {ins : Instr} (h : RunIn mem inside n s u) (hin : inside s.pc) (hout : ¬ inside u.pc)
@@ -74,12 +85,6 @@ theorem evalRefs_cons {mem : Memory} {s : Registers} {r : RefExpr} {rs : List Re
   · rintro ⟨v, hv, vs', hvs, rfl⟩; exact ⟨v, vs', hv, hvs, rfl⟩
   · rintro ⟨v, vs', hv, hvs, rfl⟩; exact ⟨v, hv, vs', hvs, rfl⟩
 
-end HairyCairoSpec.Refine
-
-namespace HairyCairoSpec.Refine
-
-open HairyCairoSpec.Casm
-
 /-- Reading a buffer reference `[c] + k`: the pointer value plus `k`. -/
 theorem RefExpr.eval_asBuffer {mem : Memory} {s : Registers} {r : RefExpr} {c : CellRef} {k : Nat}
     {v : Value} (h : r.asBuffer = some (c, k)) (hv : r.eval mem s = some v) :
@@ -122,5 +127,62 @@ theorem evalRefs_buffer {mem : Memory} {s : Registers} {c : CellRef} {p : Felt} 
     (hp : c.read mem s = some p) :
     (RefExpr.eval mem s [.binOp .add c (.imm k)]) = some [p + Felt.ofInt k] := by
   simp [RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hp]
+
+/-! ## Taking the inputs apart -/
+
+section
+variable {mem : Memory} {s : Registers}
+
+/-- A single dereferenced input. -/
+theorem inputCell {r : RefExpr} {c : CellRef}
+    {rs : List RefExpr} {vs : List Value} (hr : r.asDeref = some c)
+    (h : evalRefs mem s (r :: rs) = some vs) :
+    ∃ x xs, c.read mem s = some x ∧ evalRefs mem s rs = some xs ∧ vs = [x] :: xs := by
+  obtain ⟨v, xs, hv, hxs, rfl⟩ := evalRefs_cons.mp h
+  rw [RefExpr.eval_asDeref hr] at hv
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hv
+  exact ⟨x, xs, hx, hxs, rfl⟩
+
+/-- A single cell input or an immediate. -/
+theorem inputOperand {r : RefExpr} {c : DerefOrImm}
+    {rs : List RefExpr} {vs : List Value} (hr : r.asDerefOrImm = some c)
+    (h : evalRefs mem s (r :: rs) = some vs) :
+    ∃ x xs, c.eval mem s = some x ∧ evalRefs mem s rs = some xs ∧ vs = [x] :: xs := by
+  obtain ⟨v, xs, hv, hxs, rfl⟩ := evalRefs_cons.mp h
+  rw [RefExpr.eval_asDerefOrImm hr] at hv
+  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hv
+  exact ⟨x, xs, hx, hxs, rfl⟩
+
+/-- A pointer with a static offset, including the offset-zero case. -/
+theorem inputBuffer {r : RefExpr} {c : CellRef} {k : Nat}
+    {rs : List RefExpr} {vs : List Value} (hr : r.asBuffer = some (c, k))
+    (h : evalRefs mem s (r :: rs) = some vs) :
+    ∃ p xs, c.read mem s = some p ∧ evalRefs mem s rs = some xs ∧
+      vs = [p + Felt.ofInt k] :: xs := by
+  obtain ⟨v, xs, hv, hxs, rfl⟩ := evalRefs_cons.mp h
+  obtain ⟨p, hp, rfl⟩ := RefExpr.eval_asBuffer hr hv
+  exact ⟨p, xs, hp, hxs, rfl⟩
+
+/-- The inputs are a range-check pointer and one cell. -/
+theorem input_rc {rrc ra : RefExpr} {rc a : CellRef} {k : Nat} {vs : List Value}
+    (hrc : rrc.asBuffer = some (rc, k)) (ha : ra.asDeref = some a)
+    (h : evalRefs mem s [rrc, ra] = some vs) :
+    ∃ p x, rc.read mem s = some p ∧ a.read mem s = some x ∧ vs = [[p + Felt.ofInt k], [x]] := by
+  obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hrc h
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell ha tail
+  exact ⟨p, x, hp, hx, rfl⟩
+
+/-- The inputs are a range-check pointer and two cells. -/
+theorem inputs_rc {rrc ra rb : RefExpr} {rc a b : CellRef} {k : Nat} {vs : List Value}
+    (hrc : rrc.asBuffer = some (rc, k)) (ha : ra.asDeref = some a) (hb : rb.asDeref = some b)
+    (h : evalRefs mem s [rrc, ra, rb] = some vs) :
+    ∃ p x y, rc.read mem s = some p ∧ a.read mem s = some x ∧ b.read mem s = some y ∧
+      vs = [[p + Felt.ofInt k], [x], [y]] := by
+  obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hrc h
+  obtain ⟨x, _, hx, last, rfl⟩ := inputCell ha tail
+  obtain ⟨y, _, hy, ⟨⟩, rfl⟩ := inputCell hb last
+  exact ⟨p, x, y, hp, hx, hy, rfl⟩
+
+end
 
 end HairyCairoSpec.Refine

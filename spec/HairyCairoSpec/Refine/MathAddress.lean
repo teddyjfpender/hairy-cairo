@@ -94,8 +94,7 @@ theorem observation :
   apply Choice.sound bridge
   intro mem s vs e _ _ _
   obtain ⟨p, vs, hp, h, rfl⟩ := inputCell (c := ⟨.fp,-4⟩) rfl e.inputs
-  obtain ⟨x, _, hx, tail, rfl⟩ := inputCell (c := ⟨.fp,-3⟩) rfl h
-  cases tail
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell (c := ⟨.fp,-3⟩) rfl h
   have next : (advance ⟨.fp,-4⟩ 0 3).eval mem s = some [p + Felt.ofNat' 3] := by
     rw [eval_advance _ _ hp, show Felt.ofInt (0 : Nat) = 0 by rfl, Fin.add_zero]
   constructor

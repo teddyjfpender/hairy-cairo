@@ -22,14 +22,10 @@ def circuitInitImpl (l : Circuit.Layout) (ins : List RefExpr) : Option Compiled 
 
 theorem circuitInitImpl_sound (h : circuitInitImpl l ins = some c) :
     c.Implements (Circuit.init l) ins := by
-  unfold circuitInitImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨p,k⟩, hr, code⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl circuitInitImpl at h with ⟨⟨p,k⟩, hr, code⟩
   apply linear_sound (sem := fun _ => Circuit.init l) code
   intro mem s vs e _
-  obtain ⟨base, _, hp, done, rfl⟩ := inputBuffer hr e.inputs
-  cases done
+  obtain ⟨base, _, hp, ⟨⟩, rfl⟩ := inputBuffer hr e.inputs
   let start := base + Felt.ofInt k
   refine ⟨[[start + Felt.ofNat' l.cells], [start + Felt.ofNat' 4, start + Felt.ofNat' l.inputEnd]],
     evalRefs_cons.mpr ⟨_, _, eval_advance _ _ hp, evalRefs_cons.mpr ⟨_, _, ?_, rfl, rfl⟩, rfl⟩,
@@ -54,20 +50,12 @@ def circuitInputImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem circuitInputImpl_sound (h : circuitInputImpl T ins = some c) :
     c.ImplementsH Circuit.input ins := by
-  unfold circuitInputImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl circuitInputImpl at h with ⟨⟨p,k⟩, hr, cells, hc, ok, h⟩
   rename_i es cl r
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨p,k⟩, hr, cells, hc, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i ok
   apply Test.sound h
   intro mem s vs e checks flag hf
   obtain ⟨pair,_,hpair,tail,rfl⟩ := evalRefs_cons.mp e.inputs
-  obtain ⟨xs,_,hv,done,rfl⟩ := evalRefs_cons.mp tail
-  cases done
+  obtain ⟨xs,_,hv,⟨⟩,rfl⟩ := evalRefs_cons.mp tail
   simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, CellExpr.eval, Option.bind_eq_bind,
     Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hpair
   obtain ⟨start, hs, _, ⟨limit, hl, _, rfl, rfl⟩, rfl⟩ := hpair
@@ -160,17 +148,11 @@ def circuitOutputImpl (offset : Nat) (ins : List RefExpr) : Option Compiled :=
 
 theorem circuitOutputImpl_sound {offset : Nat} (h : circuitOutputImpl offset ins = some c) :
     c.ImplementsH (Circuit.output offset) ins := by
-  unfold circuitOutputImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl circuitOutputImpl at h with ⟨valid, h⟩
   rename_i cp cm
-  split at h
-  case isFalse => cases h
-  rename_i valid
   apply linear_sound h
   intro mem s vs e checks
-  obtain ⟨v,_,hv,done,rfl⟩ := evalRefs_cons.mp e.inputs
-  cases done
+  obtain ⟨v,_,hv,⟨⟩,rfl⟩ := evalRefs_cons.mp e.inputs
   simp only [RefExpr.eval, List.mapM_cons, CellExpr.eval, Option.bind_eq_bind,
     Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hv
   obtain ⟨p,hp,m,hm,rfl⟩ := hv

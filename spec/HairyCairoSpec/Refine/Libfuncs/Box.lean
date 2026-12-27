@@ -63,19 +63,10 @@ def unboxImpl (n : Nat) (ins : List RefExpr) : Option Compiled :=
 
 theorem unboxImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : unboxImpl n ins = some c) : c.ImplementsH (unbox n) ins := by
-  unfold unboxImpl at h
-  split at h
-  case h_2 => cases h
-  rename_i r
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-  obtain ⟨cell, hcell, rfl⟩ := h
+  unfold_impl unboxImpl at h with ⟨cell, hcell, rfl⟩
   apply implementsH_of_noCode
   intro mem s vals htotal hins hpre
-  obtain ⟨v, vs, hv, hvs, rfl⟩ := evalRefs_cons.mp hins
-  cases hvs
-  rw [RefExpr.eval_asDeref hcell] at hv
-  obtain ⟨x, hx, hxv⟩ := Option.map_eq_some_iff.mp hv
-  subst hxv
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell hcell hins
   obtain ⟨w, hw⟩ := mapM_some_of_total (fun i => mem (x.val + i)) (List.range n)
     (fun i _ => htotal _)
   have hread : Heap.read mem x n = some w := hw

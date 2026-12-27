@@ -64,16 +64,10 @@ def uint128sFromFeltImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem uint128sFromFeltImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : uint128sFromFeltImpl T ins = some c) : c.Implements uint128sFromFelt ins := by
-  unfold uint128sFromFeltImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  unfold_impl uint128sFromFeltImpl at h with ⟨⟨rc, k⟩, hr, a, ha, h⟩
   apply Guarded.sound (sem := fun _ => uint128sFromFelt) h
   intro mem s vs e
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   constructor
   · intro flag checks
     rw [RcUses.eval_nonzero (cell := tmp 0) flag] at e

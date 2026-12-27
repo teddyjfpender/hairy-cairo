@@ -61,27 +61,23 @@ def enumInitImpl (selector : Int) (padding : Nat) (ins : List RefExpr) : Option 
 theorem enumInitImpl_sound {selector : Int} {padding : Nat} {ins : List RefExpr} {c : Compiled}
     (h : enumInitImpl selector padding ins = some c) :
     c.Implements (enumInit selector padding) ins := by
-  unfold enumInitImpl at h
-  split at h
-  · rename_i r
-    cases h
-    apply implements_of_noCode
-    intro mem s vals hvals _
-    obtain ⟨v, vs', hv, hvs', rfl⟩ := evalRefs_cons.mp hvals
-    cases hvs'
-    simp only [List.reverse_nil]
-    refine ⟨[Felt.ofInt selector :: (List.replicate padding 0 ++ v)], ?_, rfl, v, rfl, rfl⟩
-    have happ := mapM_append' (mapM_zeros mem s padding) hv
-    simp only [evalRefs, List.mapM_cons, List.mapM_nil, RefExpr.eval, CellExpr.eval, happ]
-    rfl
-  · cases h
+  unfold_impl enumInitImpl at h with rfl
+  rename_i r
+  apply implements_of_noCode
+  intro mem s vals hvals _
+  obtain ⟨v, vs', hv, hvs', rfl⟩ := evalRefs_cons.mp hvals
+  cases hvs'
+  simp only [List.reverse_nil]
+  refine ⟨[Felt.ofInt selector :: (List.replicate padding 0 ++ v)], ?_, rfl, v, rfl, rfl⟩
+  have happ := mapM_append' (mapM_zeros mem s padding) hv
+  simp only [evalRefs, List.mapM_cons, List.mapM_nil, RefExpr.eval, CellExpr.eval, happ]
+  rfl
 
 /-- The selector and the fields of an unboxed enum. -/
 theorem inputEnum {mem : Memory} {s : Registers} {cell : CellRef} {inner : RefExpr} {vs : List Value}
     (h : evalRefs mem s [.deref cell :: inner] = some vs) :
     ∃ x iv, cell.read mem s = some x ∧ inner.eval mem s = some iv ∧ vs = [x :: iv] := by
-  obtain ⟨v, _, hv, rest, rfl⟩ := evalRefs_cons.mp h
-  cases rest
+  obtain ⟨v, _, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp h
   simp only [RefExpr.eval, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
     Option.pure_def, Option.some.injEq] at hv
   obtain ⟨x, hx, iv, hiv, rfl⟩ := hv
@@ -102,14 +98,8 @@ def enumMatch2Impl (innerLen size₀ size₁ : Nat) (T : Int) (ins : List RefExp
 theorem enumMatch2Impl_sound {innerLen size₀ size₁ : Nat} {T : Int} {ins : List RefExpr}
     {c : Compiled} (h : enumMatch2Impl innerLen size₀ size₁ T ins = some c) :
     c.Implements (enumMatch2 innerLen size₀ size₁) ins := by
-  unfold enumMatch2Impl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl enumMatch2Impl at h with ⟨hcond, h⟩
   rename_i cell inner
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  rename_i hcond
   obtain ⟨hvalid, -⟩ := hcond
   cases h
   refine Follow.implements (sem := fun _ => _) (by simpa using hvalid) fun mem s vs e => ?_
@@ -195,14 +185,8 @@ def enumMatchNImpl (innerLen : Nat) (sizes : List Nat) (tbl : List Int) (ins : L
 theorem enumMatchNImpl_sound {innerLen : Nat} {sizes : List Nat} {tbl : List Int}
     {ins : List RefExpr} {c : Compiled} (h : enumMatchNImpl innerLen sizes tbl ins = some c) :
     c.Implements (enumMatchN innerLen sizes) ins := by
-  unfold enumMatchNImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl enumMatchNImpl at h with ⟨hcond, h⟩
   rename_i cell inner
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  rename_i hcond
   obtain ⟨hvalid, -, htl, hn2, hnb⟩ := hcond
   cases h
   refine Follow.implements (sem := fun _ => _) ?_ fun mem s vs e => ?_

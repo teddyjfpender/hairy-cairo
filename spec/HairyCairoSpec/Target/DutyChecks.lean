@@ -113,12 +113,7 @@ theorem divmod_facts {x y : Felt} (hx : x.val < 2 ^ 128) (hy : y.val < 2 ^ 128) 
 theorem divmod_serves (h : uintSafeDivmodImpl ins = some c) {pre : List Sierra.Value → Prop}
     (bounds : ∀ vals, pre vals → ∃ p a b : Felt, vals = [[p], [a], [b]] ∧ a.val < 2 ^ 128 ∧ b.val < 2 ^ 128 ∧ 0 < b.val) :
     Serves c pre ins divmodAdvice NoClaim := by
-  unfold uintSafeDivmodImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, b, hb, h⟩ := h
-  split at h <;> cases h
+  unfold_impl uintSafeDivmodImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, b, hb, _, rfl⟩
   constructor
   · intro vals ap hpre _ _
     obtain ⟨p, x, y, rfl, hx, hy, pos⟩ := bounds _ hpre
@@ -182,12 +177,7 @@ def smallAddAdvice (L : Nat) (vals : List Sierra.Value) (_ : Nat) : Advice :=
 
 theorem smallAdd_serves {L : Nat} (hL : L ≤ 2 ^ 128) {T : Int} (h : smallOverflowingAddImpl L T ins = some c) :
     Serves c (uintOverflowingAdd L).pre ins (smallAddAdvice L) NoClaim := by
-  unfold smallOverflowingAddImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, b, hb, h⟩ := h
-  split at h <;> cases h
+  unfold_impl smallOverflowingAddImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, b, hb, _, rfl⟩
   obtain ⟨fix, lim⟩ := fix_val hL
   constructor
   · rintro _ ap ⟨p, x, y, rfl, hx, hy⟩ _ _
@@ -242,12 +232,7 @@ def u128AddAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
 
 theorem u128Add_serves {T : Int} (h : u128OverflowingAddImpl T ins = some c) :
     Serves c (uintOverflowingAdd (2 ^ 128)).pre ins u128AddAdvice NoClaim := by
-  unfold u128OverflowingAddImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, b, hb, h⟩ := h
-  split at h <;> cases h
+  unfold_impl u128OverflowingAddImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, b, hb, _, rfl⟩
   constructor
   · rintro _ ap ⟨p, x, y, rfl, hx, hy⟩ _ _
     have size : (3 : Nat) ≤ codeSize (u128AddCode rc k a b T) := by
@@ -300,12 +285,7 @@ def subAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
 
 theorem sub_serves {L : Nat} (hL : L ≤ 2 ^ 128) {T : Int} (h : uintOverflowingSubImpl L T ins = some c) :
     Serves c (uintOverflowingSub L).pre ins subAdvice NoClaim := by
-  unfold uintOverflowingSubImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, b, hb, h⟩ := h
-  split at h <;> cases h
+  unfold_impl uintOverflowingSubImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, b, hb, _, rfl⟩
   constructor
   · rintro _ ap ⟨p, x, y, rfl, hx, hy⟩ _ _
     have size : (3 : Nat) ≤ codeSize (subCode rc k a b T) := by
@@ -371,12 +351,7 @@ def downcastAdvice (L : Nat) (vals : List Sierra.Value) (_ : Nat) : Advice :=
 theorem downcast_serves {L : Nat} (hL : L < 2 ^ 128) {T : Int} (h : downcastImpl L T ins = some c)
     {pre : List Sierra.Value → Prop} (bounds : ∀ vals, pre vals → ∃ p x : Felt, vals = [[p], [x]] ∧ x.val < 2 ^ 128) :
     Serves c pre ins (downcastAdvice L) NoClaim := by
-  unfold downcastImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, h⟩ := h
-  split at h <;> cases h
+  unfold_impl downcastImpl at h with ⟨⟨rc, k⟩, hrc, a, ha, _, rfl⟩
   obtain ⟨fix, lim⟩ := fix_val (Nat.le_of_lt hL)
   constructor
   · intro vals ap hpre _ _

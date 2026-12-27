@@ -301,19 +301,13 @@ def inverseImpl (offset : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem inverseImpl_sound {offset : Int} {ins : List RefExpr} {c : Compiled}
     (h : inverseImpl offset ins = some c) : c.Implements inverseWitness ins := by
-  unfold inverseImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl inverseImpl at h with ⟨⟨rc, k⟩, hr, h⟩
   rename_i r cx cy cd ce
-  obtain ⟨⟨rc, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
   apply Decision.sound (sem := fun _ => inverseWitness) h
   intro mem s vs entry _ g hg
   obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hr entry.inputs
-  obtain ⟨x, y, _, hx, hy, h₂, rfl⟩ :=
-    inputPair (r := [.deref cx, .deref cy]) (a := cx) (b := cy) rfl tail
-  obtain ⟨d, e, _, hd, he, done, rfl⟩ :=
-    inputPair (r := [.deref cd, .deref ce]) (a := cd) (b := ce) rfl h₂
-  cases done
+  obtain ⟨x, y, _, hx, hy, h₂, rfl⟩ := inputPair rfl tail
+  obtain ⟨d, e, _, hd, he, ⟨⟩, rfl⟩ := inputPair rfl h₂
   constructor
   · intro zero holds _
     rw [RcUses.eval_zero (cell := tmp 0) (hg.trans (congrArg some zero))] at entry

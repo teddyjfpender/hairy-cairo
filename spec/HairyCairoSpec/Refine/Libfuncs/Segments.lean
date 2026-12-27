@@ -71,18 +71,10 @@ def intoBoxImpl (n : Nat) (ins : List RefExpr) : Option Compiled :=
 
 theorem intoBoxImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : intoBoxImpl n ins = some c) : c.ImplementsH (intoBox n) ins := by
-  unfold intoBoxImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨cells, hc, hb⟩ := Option.bind_eq_some_iff.mp h
-  split at hb
-  case isFalse => cases hb
-  rename_i hn
-  subst n
+  unfold_impl intoBoxImpl at h with ⟨cells, hc, rfl, hb⟩
   apply linear_sound hb
   intro mem s vs e checks
-  obtain ⟨xs, rest, hxs, tail, rfl⟩ := evalRefs_cons.mp e.inputs
-  cases tail
+  obtain ⟨xs, rest, hxs, ⟨⟩, rfl⟩ := evalRefs_cons.mp e.inputs
   have len := derefCells_eval hc hxs
   have vals := derefCells_read hc hxs
   cases cells with

@@ -85,14 +85,13 @@ theorem structDeconstructImpl_sound {sizes : List Nat} {ins : List RefExpr} {c :
     (h : structDeconstructImpl sizes ins = some c) : c.Implements (structDeconstruct sizes) ins := by
   unfold structDeconstructImpl at h
   split at h
-  · rename_i r
-    split at h
-    · cases h; apply implements_of_noCode
-      intro mem s vals hvals _
-      obtain ⟨v, vs, hv, hvs, rfl⟩ := evalRefs_cons.mp hvals
-      cases hvs
-      exact ⟨splitBy sizes v, eval_splitBy hv, rfl, v, rfl, rfl⟩
-    · cases h
+  case h_2 => cases h
+  rename_i r
+  split at h
+  · cases h; apply implements_of_noCode
+    intro mem s vals hvals _
+    obtain ⟨v, vs, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp hvals
+    exact ⟨splitBy sizes v, eval_splitBy hv, rfl, v, rfl, rfl⟩
   · cases h
 
 /-! ## Locals -/
@@ -129,19 +128,17 @@ theorem localCells_eval {mem : Memory} {s : Registers} (htotal : ∀ a, (mem a).
 
 theorem allocLocalImpl_sound {slot n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : allocLocalImpl slot n ins = some c) : c.Implements (allocLocal n) ins := by
-  unfold allocLocalImpl at h
-  split at h
-  · rename_i hins; subst hins; cases h
-    intro mem s t k vals hs hrun _
-    have hout : ¬ InRange s.pc (Compiled.size ⟨[], [⟨.fallthrough, 0, 0, [localCells slot n]⟩], 0, none⟩)
-        s.pc := by simp [InRange, Compiled.size, codeSize_nil]
-    obtain ⟨v, hv, hl⟩ := localCells_eval hs.total (s := s) slot n
-    have hvals : vals = [] := by have := hs.inputs; cases this; rfl
-    subst hvals
-    obtain ⟨rfl, rfl⟩ := hrun.stop hout
-    exact ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, codeSize_nil], by simp, rfl, rfl,
-      by simp [evalRefs, hv], rfl, rfl, v, rfl, hl⟩
-  · cases h
+  unfold_impl allocLocalImpl at h with h
+  rename_i hins; subst hins; cases h
+  intro mem s t k vals hs hrun _
+  have hout : ¬ InRange s.pc (Compiled.size ⟨[], [⟨.fallthrough, 0, 0, [localCells slot n]⟩], 0, none⟩)
+      s.pc := by simp [InRange, Compiled.size, codeSize_nil]
+  obtain ⟨v, hv, hl⟩ := localCells_eval hs.total (s := s) slot n
+  have hvals : vals = [] := by have := hs.inputs; cases this; rfl
+  subst hvals
+  obtain ⟨rfl, rfl⟩ := hrun.stop hout
+  exact ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, codeSize_nil], by simp, rfl, rfl,
+    by simp [evalRefs, hv], rfl, rfl, v, rfl, hl⟩
 
 /-- The instruction storing one cell expression into the local cell `d` (no `ap++`). -/
 def storeLocalCellInstr (d : CellRef) : CellExpr → Option Instr
@@ -278,33 +275,25 @@ def storeLocalImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem storeLocalImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : storeLocalImpl ins = some c) : c.Implements storeLocal ins := by
-  unfold storeLocalImpl at h
-  split at h
-  · rename_i rd rs
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨ds, -, code, hcode, h⟩ := h
-    split at h
-    · rename_i hcond
-      simp only [Bool.and_eq_true, beq_iff_eq] at hcond
-      obtain ⟨hvalid, hrd⟩ := hcond
-      cases h
-      intro mem s u n vals hs hrun hout
-      obtain ⟨vd, vs₁, hvd, hvs₁, rfl⟩ := evalRefs_cons.mp hs.inputs
-      obtain ⟨v, vs₂, hv, hvs₂, rfl⟩ := evalRefs_cons.mp hvs₁
-      cases hvs₂
-      obtain ⟨hpc, hap, hfp, hn, hmem⟩ := storeLocalCells_run (s₀ := s) (base := s.pc)
-        (total := codeSize code) hcode hvalid (Nat.le_refl _) rfl rfl rfl hs.loaded hv hrun hout
-      refine ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, hpc], by simp [hap], hfp,
-        by simp [hn], ?_, rfl, vd, v, rfl, rfl⟩
-      have : RefExpr.eval mem u rd = some v := by
-        rw [hrd]
-        simp only [RefExpr.eval, List.mapM_map]
-        have e : (CellExpr.eval mem u ∘ CellExpr.deref) = CellRef.read mem s := by
-          funext d; simp [CellExpr.eval, CellRef.read_congr hap hfp]
-        rw [e]; exact hmem
-      simp [evalRefs, this]
-    · cases h
-  · cases h
+  unfold_impl storeLocalImpl at h with ⟨ds, -, code, hcode, hcond, h⟩
+  rename_i rd rs
+  simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+  obtain ⟨hvalid, hrd⟩ := hcond
+  cases h
+  intro mem s u n vals hs hrun hout
+  obtain ⟨vd, vs₁, hvd, hvs₁, rfl⟩ := evalRefs_cons.mp hs.inputs
+  obtain ⟨v, vs₂, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp hvs₁
+  obtain ⟨hpc, hap, hfp, hn, hmem⟩ := storeLocalCells_run (s₀ := s) (base := s.pc)
+    (total := codeSize code) hcode hvalid (Nat.le_refl _) rfl rfl rfl hs.loaded hv hrun hout
+  refine ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, hpc], by simp [hap], hfp,
+    by simp [hn], ?_, rfl, vd, v, rfl, rfl⟩
+  have : RefExpr.eval mem u rd = some v := by
+    rw [hrd]
+    simp only [RefExpr.eval, List.mapM_map]
+    have e : (CellExpr.eval mem u ∘ CellExpr.deref) = CellRef.read mem s := by
+      funext d; simp [CellExpr.eval, CellRef.read_congr hap hfp]
+    rw [e]; exact hmem
+  simp [evalRefs, this]
 
 /-- `finalize_locals`: `ap += k`, `k` the number of local cells. -/
 def finalizeLocalsImpl (k : Nat) (ins : List RefExpr) : Option Compiled :=
@@ -339,22 +328,18 @@ theorem redepositGasImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
     (h : redepositGasImpl k ins = some c) : c.Implements (redepositGas k) ins := by
   unfold redepositGasImpl at h
   split at h
-  · rename_i r
-    obtain ⟨cell, hcell, rfl⟩ := Option.map_eq_some_iff.mp h
-    apply implements_of_noCode
-    intro mem s vals hvals _
-    obtain ⟨v, vs, hv, hvs, rfl⟩ := evalRefs_cons.mp hvals
-    cases hvs
-    rw [RefExpr.eval_asDeref hcell] at hv
-    obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp hv
-    refine ⟨[[g + Felt.ofNat' k]], ?_, rfl, g, rfl, rfl⟩
-    unfold addWithConst
-    split
-    · rename_i hk; subst hk
-      have : g + Felt.ofNat' 0 = g := by
-        apply Fin.ext; rw [Felt.val_add, Felt.val_ofNat']; simp [Nat.mod_eq_of_lt g.isLt]
-      simp [evalRefs, RefExpr.eval, CellExpr.eval, hg, this]
-    · simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hg, Felt.ofInt_natCast]
-  · cases h
+  case h_2 => cases h
+  obtain ⟨cell, hcell, rfl⟩ := Option.map_eq_some_iff.mp h
+  apply implements_of_noCode
+  intro mem s vals hvals _
+  obtain ⟨g, _, hg, ⟨⟩, rfl⟩ := inputCell hcell hvals
+  refine ⟨[[g + Felt.ofNat' k]], ?_, rfl, g, rfl, rfl⟩
+  unfold addWithConst
+  split
+  · rename_i hk; subst hk
+    have : g + Felt.ofNat' 0 = g := by
+      apply Fin.ext; rw [Felt.val_add, Felt.val_ofNat']; simp [Nat.mod_eq_of_lt g.isLt]
+    simp [evalRefs, RefExpr.eval, CellExpr.eval, hg, this]
+  · simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hg, Felt.ofInt_natCast]
 
 end HairyCairoSpec.Refine

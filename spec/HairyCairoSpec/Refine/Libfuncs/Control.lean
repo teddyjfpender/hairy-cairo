@@ -65,8 +65,7 @@ theorem felt252IsZeroImpl_sound {target : Int} {ins : List RefExpr} {c : Compile
     (h : felt252IsZeroImpl target ins = some c) : c.Implements felt252IsZero ins := by
   unfold_impl felt252IsZeroImpl at h with ⟨a, ha, valid, rfl⟩
   refine Follow.implements (sem := fun _ => _) (by simpa using valid) fun mem s vs e => ?_
-  obtain ⟨x, _, hx, done, rfl⟩ := inputCell ha e.inputs
-  cases done
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell ha e.inputs
   refine .firstLeave (fun zero => .fall ?_) (fun y read nz => ?_)
   · cases hx.symm.trans zero
     exact Compiled.leaves 0 (outs := []) rfl rfl ⟨_, rfl, _, rfl, Or.inl ⟨rfl, rfl, rfl⟩⟩

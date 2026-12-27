@@ -73,16 +73,10 @@ def uintSqrtImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem uintSqrtImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : uintSqrtImpl ins = some c) : c.Implements uintSqrt ins := by
-  unfold uintSqrtImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  unfold_impl uintSqrtImpl at h with ⟨⟨rc, k⟩, hr, a, ha, h⟩
   apply linear_sound (sem := fun _ => uintSqrt) h
   intro mem s vs e checks
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   obtain ⟨hf, hr, hrf, hsq, hd, hrd, htwice, he, hre, -⟩ := checks
   obtain ⟨root, hroot⟩ := read_tmp s 5 e.total
   have fix := read_plus hf hroot rfl
@@ -109,16 +103,10 @@ def verifyU32Impl (ins : List RefExpr) : Option Compiled :=
 
 theorem verifyU32Impl_sound {ins : List RefExpr} {c : Compiled}
     (h : verifyU32Impl ins = some c) : c.Implements verifyU32 ins := by
-  unfold verifyU32Impl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  unfold_impl verifyU32Impl at h with ⟨⟨rc, k⟩, hr, a, ha, h⟩
   apply linear_sound (sem := fun _ => verifyU32) h
   intro mem s vs e checks
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   obtain ⟨lo, add, hi, -⟩ := checks
   have small := shifted_bound (limit := 2 ^ 32) (by decide)
     (check_bound e hp lo hx) (check_bound e hp hi (read_plus add hx rfl))

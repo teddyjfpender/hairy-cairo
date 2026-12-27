@@ -90,11 +90,7 @@ def storageBaseImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem storageBaseImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : storageBaseImpl ins = some c) : c.Implements storageBase ins := by
-  unfold storageBaseImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, _, checked, built⟩ := h
+  unfold_impl storageBaseImpl at h with ⟨⟨rc, k⟩, hr, a, ha, _, checked, built⟩
   unfold guard at checked
   split at checked
   case isFalse => cases checked
@@ -106,9 +102,7 @@ theorem storageBaseImpl_sound {ins : List RefExpr} {c : Compiled}
   have rest : codeSize ((low rc k a).emit 1 ++ [guardSplit, unsafePanicInstr]) = 15 := by
     rw [size_append, sizeL]; rfl
   refine Follow.implements (sem := fun _ => storageBase) valid fun mem s vs e => ?_
-  obtain ⟨p, vs, hp, hv, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, endVs, rfl⟩ := inputCell ha hv
-  cases endVs
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   refine .test _ (dest := (low rc k a).emit 1 ++ [guardSplit, unsafePanicInstr])
     (List.append_cons _ _ _) (by rw [over]; rfl) (by rw [over]; decide) ?_ ?_ <;>
     rw [CellRef.back_zero]

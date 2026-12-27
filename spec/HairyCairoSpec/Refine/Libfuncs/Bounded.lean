@@ -45,8 +45,7 @@ theorem trimImpl_sound {t T : Int} {ins : List RefExpr} {c : Compiled}
   split at h <;> cases h <;> rename_i ht
   all_goals
     refine Follow.implements (sem := fun _ => _) valid fun mem s vs e => ?_
-    obtain ⟨x, _, hx, done, rfl⟩ := inputCell hv e.inputs
-    cases done
+    obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell hv e.inputs
   · subst ht
     refine .firstLeave (fun zero => .fall ?_) (fun y read nz => ?_)
     · exact Compiled.leaves 0 (outs := []) rfl rfl

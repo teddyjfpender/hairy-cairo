@@ -30,9 +30,7 @@ def tryNew : LibfuncSem where
     ((br = 0 ∧ ws = [[x, y]] ∧ On x y) ∨ (br = 1 ∧ ws = [] ∧ ¬On x y))
 
 theorem tryNew_det : tryNew.Deterministic := by
-  rintro vs b b' ws ws' - ⟨x, y, rfl, h⟩ ⟨x', y', he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨x, y, rfl, h⟩ ⟨x', y', ⟨⟩, h'⟩
   rcases h with ⟨rfl, rfl, ok⟩ | ⟨rfl, rfl, fail⟩ <;>
     rcases h' with ⟨rfl, rfl, ok'⟩ | ⟨rfl, rfl, fail'⟩
   · exact ⟨rfl, rfl⟩
@@ -95,9 +93,7 @@ theorem addMul_result {H : Heap} {r u v p k x y : Felt} {f : Value → Value}
     {br : Nat} {ws : List Value} (contract : Builtin.ecOp.Contract H r f)
     (h : (addMul H).rel br [[r], [u,v,p], [k], [x,y]] ws) :
     br = 0 ∧ ws = [[r + Felt.ofNat' 7], f [u,v,x,y,k] ++ [p]] := by
-  obtain ⟨rfl, _, _, _, _, _, _, _, a, b, he, rfl, record⟩ := h
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl⟩ := he
+  obtain ⟨rfl, _, _, _, _, _, _, _, a, b, ⟨⟩, rfl, record⟩ := h
   rw [← contract _ _ record]
   exact ⟨rfl, rfl⟩
 

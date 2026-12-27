@@ -114,16 +114,10 @@ def wideIntervalImpl (len : Nat) (T : Int) (ins : List RefExpr) : Option Compile
 theorem wideIntervalImpl_sound {len : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
     (hl : len < PRIME) (h : wideIntervalImpl len T ins = some c) :
     c.Implements (intoInterval 0 len 3 3) ins := by
-  unfold wideIntervalImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  unfold_impl wideIntervalImpl at h with ⟨⟨rc, k⟩, hr, a, ha, h⟩
   apply Choice.sound (sem := fun _ => intoInterval 0 len 3 3) h
   intro mem s vs e _ _ _
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   constructor
   · intro _ checks
     refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 3], [x]], ?_,
@@ -213,20 +207,11 @@ def narrowIntervalImpl (shift len : Nat) (T : Int) (ins : List RefExpr) : Option
 theorem narrowIntervalImpl_sound {shift len : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : narrowIntervalImpl shift len T ins = some c) :
     c.Implements (intoInterval shift len (narrowUses len) 3) ins := by
-  unfold narrowIntervalImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i limits
+  unfold_impl narrowIntervalImpl at h with ⟨⟨rc, k⟩, hr, a, ha, limits, h⟩
   obtain ⟨hs, hl, unsigned⟩ := limits
   apply Guarded.sound (sem := fun _ => intoInterval shift len (narrowUses len) 3) h
   intro mem s vs e
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   constructor
   · intro flag checks
     rw [RcUses.eval_nonzero (cell := tmp 0) flag] at e

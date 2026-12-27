@@ -38,9 +38,7 @@ def ProductClaim (vals : List Sierra.Value) (_ : Nat) (outs : List Sierra.Value)
 
 theorem product_serves (h : mulWitnessImpl ins = some c) :
     Serves c mulWitness.pre ins productAdvice ProductClaim := by
-  unfold mulWitnessImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl mulWitnessImpl at h with h
   rename_i x y
   refine reserved_serves h ?_ ?_
   · rintro _ ap ⟨a, b, rfl, _⟩ _ _
@@ -169,11 +167,8 @@ private theorem verify_ap (rc : CellRef) (k : Nat) (a b hi lo : CellRef) :
   simp [verifyMulChecks, Checks.emit, Check.emit, apIncs, plus, times, atPtr, incApBy]
 
 theorem verify_serves (h : verifyMulImpl ins = some c) : Serves c VerifyPre ins verifyAdvice NoClaim := by
-  unfold verifyMulImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl verifyMulImpl at h with ⟨⟨rc, k⟩, hrc, h⟩
   rename_i r a b hi lo
-  obtain ⟨⟨rc, k⟩, hrc, h⟩ := Option.bind_eq_some_iff.mp h
   have b64 : (Felt.ofInt (2 ^ 128 - 2 ^ 64)).val = 2 ^ 128 - 2 ^ 64 := by decide
   have b65 : (Felt.ofInt (2 ^ 128 - 2 ^ 65)).val = 2 ^ 128 - 2 ^ 65 := by decide
   have big := PRIME_eq

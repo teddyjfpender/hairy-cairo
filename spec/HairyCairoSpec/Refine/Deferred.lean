@@ -142,9 +142,7 @@ theorem strengthen_mul {P Q : Nat → Option PStmt} {i rc h l token : Nat}
   refine Or.inr ⟨_, _, _, _, producer, strict, fun _ => rfl, ?_⟩
   rintro H b inputs outs t xs V typed ⟨rfl, a, y, hi, lo, rfl, rfl⟩ target _ tail
   cases target
-  obtain ⟨_, _, he, ha, hy⟩ := typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨_, _, ⟨⟩, ha, hy⟩ := typed
   exact ⟨rfl, a, y, hi, lo, rfl, rfl,
     verified_product tail consumer (by simp [Env.setAll, Env.find?_set]) ha hy⟩
 

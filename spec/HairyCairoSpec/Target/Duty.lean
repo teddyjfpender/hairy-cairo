@@ -187,21 +187,21 @@ theorem silent_serves (h : Silent c ins = true) (pre : List Sierra.Value → Pro
     simp only [Silent, Bool.and_eq_true] at h
     obtain ⟨⟨nil, norc⟩, h⟩ := h
     split at h
-    · rename_i br hbr
-      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
-      obtain ⟨⟨hx, h0⟩, houts⟩ := h
-      have code : c.code = [] := List.isEmpty_iff.mp nil
-      have known : ∀ e ∈ ins.flatten, (e.eval m s).isSome := mapM_each (eval_flatten hev)
-      have some_ : (evalRefs m s br.outs).isSome := mapM_isSome fun r hr => mapM_isSome fun e he =>
-        readsOk_sound known (houts e (List.mem_flatten.mpr ⟨r, hr, he⟩))
-      obtain ⟨outs, eq⟩ := Option.isSome_iff_exists.mp some_
-      rw [code]
-      refine ⟨0, br, outs, by rw [hbr]; rfl, by simp [hx, Exit.pc, Compiled.size, code, codeSize], h0.symm,
-        Nat.zero_le _, ?_, ?_, by simp, trivial⟩
-      · exact (evalRefs_congr (s := s) rfl rfl _).trans eq
-      · intro site
-        rw [Option.isNone_iff_eq_none.mp norc] at site; cases site
-    · cases h
+    case h_2 => cases h
+    rename_i br hbr
+    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
+    obtain ⟨⟨hx, h0⟩, houts⟩ := h
+    have code : c.code = [] := List.isEmpty_iff.mp nil
+    have known : ∀ e ∈ ins.flatten, (e.eval m s).isSome := mapM_each (eval_flatten hev)
+    have some_ : (evalRefs m s br.outs).isSome := mapM_isSome fun r hr => mapM_isSome fun e he =>
+      readsOk_sound known (houts e (List.mem_flatten.mpr ⟨r, hr, he⟩))
+    obtain ⟨outs, eq⟩ := Option.isSome_iff_exists.mp some_
+    rw [code]
+    refine ⟨0, br, outs, by rw [hbr]; rfl, by simp [hx, Exit.pc, Compiled.size, code, codeSize], h0.symm,
+      Nat.zero_le _, ?_, ?_, by simp, trivial⟩
+    · exact (evalRefs_congr (s := s) rfl rfl _).trans eq
+    · intro site
+      rw [Option.isNone_iff_eq_none.mp norc] at site; cases site
 
 /-! ## `store_temp` -/
 
@@ -270,15 +270,8 @@ def storeAdvice (vals : List Sierra.Value) (_ : Nat) : Advice := { stack := vals
 
 theorem storeTemp_serves (h : storeTempImpl ins = some c) (pre : List Sierra.Value → Prop) :
     Serves c pre ins storeAdvice NoClaim := by
-  unfold storeTempImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl storeTempImpl at h with ⟨code, hcode, valid, rfl⟩
   rename_i r
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨code, hcode, h⟩ := h
-  split at h
-  case isFalse => cases h
-  cases h
   constructor
   · intro vals ap _ shape _
     apply Advice.fits_stack
@@ -335,18 +328,11 @@ theorem branchAlign_serves {k : Nat} (h : branchAlignImpl k ins = some c) (pre :
 
 theorem feltIsZero_serves {T : Int} (h : felt252IsZeroImpl T ins = some c)
     (pre : List Sierra.Value → Prop) : Serves c pre ins (fun _ _ => {}) NoClaim := by
-  unfold felt252IsZeroImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨x, hx, h⟩ := h
-  split at h <;> cases h
+  unfold_impl felt252IsZeroImpl at h with ⟨x, hx, _, rfl⟩
   constructor
   · exact fun _ ap _ _ _ => Advice.fits_nil _ ap
   · intro m s vals cur hev _ _ _ _ _ _
-    obtain ⟨v, _, hv, _, rfl⟩ := evalRefs_cons.mp hev
-    rw [RefExpr.eval_asDeref hx] at hv
-    obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hv
+    obtain ⟨y, _, hy, _, rfl⟩ := inputCell hx hev
     have hy' : ∀ pc, x.read m ⟨pc, s.ap + 0, s.fp⟩ = some y := fun _ => (CellRef.read_congr rfl rfl x).trans hy
     refine ⟨y, hy' _, fun _ => ?_, fun _ => .inl ?_⟩
     · exact ⟨0, _, [], rfl, rfl, rfl, Nat.zero_le _, rfl, by simp, by simp, trivial⟩
@@ -363,26 +349,13 @@ def divAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
 
 theorem feltDiv_serves (h : felt252DivImpl ins = some c) :
     Serves c felt252Div.pre ins divAdvice NoClaim := by
-  unfold felt252DivImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨a, ha, b, hb, h⟩ := h
-  split at h <;> cases h
+  unfold_impl felt252DivImpl at h with ⟨a, ha, b, hb, _, rfl⟩
   constructor
   · rintro _ ap ⟨x, y, rfl, _⟩ _ _
     exact Advice.fits_stack (by simp only [Compiled.size, codeSize_cons, List.length_singleton]; exact Nat.le_trans (Instr.size_pos _) (Nat.le_add_right _ _)) _
   · rintro m s _ cur hev ⟨x, y, rfl, nz⟩ _ _ _ _ w
-    obtain ⟨_, _, hx, h2, e⟩ := evalRefs_cons.mp hev
-    simp only [List.cons.injEq] at e
-    obtain ⟨rfl, rfl⟩ := e
-    obtain ⟨_, _, hy, _, e⟩ := evalRefs_cons.mp h2
-    simp only [List.cons.injEq] at e
-    obtain ⟨rfl, rfl⟩ := e
-    rw [RefExpr.eval_asDeref ha] at hx
-    rw [RefExpr.eval_asDerefOrImm hb] at hy
-    obtain ⟨_, hx, e⟩ := Option.map_eq_some_iff.mp hx; cases e
-    obtain ⟨_, hy, e⟩ := Option.map_eq_some_iff.mp hy; cases e
+    obtain ⟨_, _, hx, h2, ⟨⟩⟩ := inputCell ha hev
+    obtain ⟨_, _, hy, _, ⟨⟩⟩ := inputOperand hb h2
     obtain ⟨i, hi⟩ := CairoPrime.inverse_complete nz
     have cell := w.stack 0 _ rfl
     simp only [Felt.div?, hi, Option.map_some, Option.getD_some, Nat.add_zero] at cell

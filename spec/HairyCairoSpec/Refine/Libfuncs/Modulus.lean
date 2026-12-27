@@ -90,8 +90,7 @@ theorem circuitModulusImpl_sound {ins : List RefExpr} {T : Int} {comp : Compiled
   split at h <;> cases h
   rename_i valid
   refine Follow.implements (sem := fun _ => Circuit.modulus) valid fun mem s vs e => ?_
-  obtain ⟨x, y, z, w, _, hx, hy, hz, hw, done, rfl⟩ := inputFour e.inputs
-  cases done
+  obtain ⟨x, y, z, w, _, hx, hy, hz, hw, ⟨⟩, rfl⟩ := inputFour e.inputs
   have accept {n : Nat}
       (len : (.fork d (.fork c (.test b 4 1) 0) 0 : StepCount).eval mem s = n)
       (gt : 1 < Circuit.word [x, y, z, w]) :

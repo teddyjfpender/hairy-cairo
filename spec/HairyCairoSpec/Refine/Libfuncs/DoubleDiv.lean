@@ -256,19 +256,13 @@ def doubleDivImpl (ins : List RefExpr) : Option Compiled :=
 set_option maxHeartbeats 600000 in
 theorem doubleDivImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : doubleDivImpl ins = some c) : c.Implements doubleDivWitness ins := by
-  unfold doubleDivImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl doubleDivImpl at h with ⟨⟨rc, k⟩, hr, h⟩
   rename_i r cx cy cd ce
-  obtain ⟨⟨rc, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
   apply Flow.sound (sem := fun _ => doubleDivWitness) h
   intro mem frame vs entry checks
   obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hr entry.inputs
-  obtain ⟨x, y, _, hx, hy, h₂, rfl⟩ :=
-    inputPair (r := [.deref cx, .deref cy]) (a := cx) (b := cy) rfl tail
-  obtain ⟨d, e, _, hd, he, done, rfl⟩ :=
-    inputPair (r := [.deref cd, .deref ce]) (a := cd) (b := ce) rfl h₂
-  cases done
+  obtain ⟨x, y, _, hx, hy, h₂, rfl⟩ := inputPair rfl tail
+  obtain ⟨d, e, _, hd, he, ⟨⟩, rfl⟩ := inputPair rfl h₂
   obtain ⟨_, _, _, _, _, eq, X, _, D, E, -⟩ := entry.typed
   cases eq
   obtain ⟨q, hq⟩ := read_tmp frame 0 entry.total

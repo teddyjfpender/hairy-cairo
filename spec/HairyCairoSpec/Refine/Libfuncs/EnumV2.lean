@@ -123,10 +123,7 @@ def emptyEnumImpl : List RefExpr → Option Compiled
 
 theorem emptyEnumImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : emptyEnumImpl ins = some c) : c.Implements emptyEnum ins := by
-  unfold emptyEnumImpl at h
-  split at h
-  case h_2 => cases h
-  cases h
+  unfold_impl emptyEnumImpl at h with rfl
   intro mem s t n vs hs run exit
   have e : codeSize [unsafePanicInstr] = 2 := rfl
   simp only [Compiled.size, e] at run exit

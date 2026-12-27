@@ -60,8 +60,7 @@ theorem felt252DivImpl_sound {ins : List RefExpr} {c : Compiled}
   unfold_impl felt252DivImpl at h with ⟨a, ha, b, hb, valid, rfl⟩
   refine Follow.implements (sem := fun _ => _) (by simpa using valid) fun mem s vs e => ?_
   obtain ⟨x, _, hx, rest, rfl⟩ := inputCell ha e.inputs
-  obtain ⟨y, _, hy, done, rfl⟩ := inputOperand hb rest
-  cases done
+  obtain ⟨y, _, hy, ⟨⟩, rfl⟩ := inputOperand hb rest
   obtain ⟨q, hq⟩ := read_tmp s 0 e.total
   refine .first (times a (tmp 0) b) fun div => .fall ?_
   exact Compiled.leaves 0 (outs := [[.deref (tmp 0)]]) rfl rfl
@@ -72,9 +71,7 @@ theorem felt252DivImpl_sound {ins : List RefExpr} {c : Compiled}
 theorem felt252Div_result {a b : Felt} (nz : b ≠ 0) {br : Nat} {ys}
     (h : felt252Div.rel br [[a], [b]] ys) :
     br = 0 ∧ ∃ q, ys = [[q]] ∧ Felt.div? a b = some q := by
-  obtain ⟨rfl, x, y, q, hxy, rfl, eq⟩ := h
-  simp only [List.cons.injEq, and_true] at hxy
-  obtain ⟨rfl, rfl⟩ := hxy
+  obtain ⟨rfl, x, y, q, ⟨⟩, rfl, eq⟩ := h
   exact ⟨rfl, q, rfl, (CairoPrime.div_iff nz).mp eq⟩
 
 theorem felt252Div_det : felt252Div.Deterministic := by
@@ -101,25 +98,12 @@ def uintWideMulImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem uintWideMulImpl_sound {L : Nat} (hL : L ≤ 2 ^ 64) {ins : List RefExpr} {c : Compiled}
     (h : uintWideMulImpl ins = some c) : c.Implements (uintWideMul L) ins := by
-  unfold uintWideMulImpl at h
-  split at h
-  case h_2 => cases h
-  rename_i ra rb
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    Option.some.injEq] at h
-  obtain ⟨a, ha, b, hb, rfl⟩ := h
+  unfold_impl uintWideMulImpl at h with ⟨a, ha, b, hb, rfl⟩
   apply implements_of_noCode
   intro mem s vals hvals hpre
-  obtain ⟨va, vs, hva, hvs, rfl⟩ := evalRefs_cons.mp hvals
-  obtain ⟨vb, vs', hvb, hvs', rfl⟩ := evalRefs_cons.mp hvs
-  cases hvs'
-  rw [RefExpr.eval_asDeref ha] at hva
-  rw [RefExpr.eval_asDerefOrImm hb] at hvb
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hva
-  obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hvb
-  obtain ⟨_, _, hpre, hxl, hyl⟩ := hpre
-  simp only [List.cons.injEq, and_true, List.reverse_nil] at hpre
-  obtain ⟨rfl, rfl⟩ := hpre
+  obtain ⟨x, _, hx, tail, rfl⟩ := inputCell ha hvals
+  obtain ⟨y, _, hy, ⟨⟩, rfl⟩ := inputOperand hb tail
+  obtain ⟨_, _, ⟨⟩, hxl, hyl⟩ := hpre
   refine ⟨[[x * y]], ?_, rfl, x, y, x * y, rfl, rfl, ?_⟩
   · simp [evalRefs, RefExpr.eval, CellExpr.eval_binOp (op := .mul) (by decide), hx, hy, CellOp.fn]
   · have hP := two_pow_251_lt_PRIME
@@ -170,9 +154,7 @@ theorem downcastImpl_sound {F Tb : Nat} (hF : F ≤ 2 ^ 128) (hT : Tb < 2 ^ 128)
     c.Implements (downcast F Tb) ins := by
   unfold_impl downcastImpl at h with ⟨⟨rc, k⟩, hrc, v, hv, valid, rfl⟩
   refine Follow.implements (sem := fun _ => _) valid fun mem s vs e => ?_
-  obtain ⟨p, _, hp, rest, rfl⟩ := inputBuffer hrc e.inputs
-  obtain ⟨x, _, hx, done, rfl⟩ := inputCell hv rest
-  cases done
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hrc hv e.inputs
   obtain ⟨_, _, same, bound⟩ := e.typed
   cases same
   have prime := two_pow_251_lt_PRIME

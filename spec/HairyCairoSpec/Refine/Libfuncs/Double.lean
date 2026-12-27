@@ -33,8 +33,7 @@ theorem doubleIsZeroImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
   split at h <;> cases h
   rename_i valid
   refine Follow.implements (sem := fun _ => doubleIsZero) (by simpa using valid) fun mem s vs e => ?_
-  obtain ⟨x, y, _, hx, hy, empty, rfl⟩ := inputPair rfl e.inputs
-  cases empty
+  obtain ⟨x, y, _, hx, hy, ⟨⟩, rfl⟩ := inputPair rfl e.inputs
   refine .firstLeave (fun low => .firstLeave (fun high => .fall ?_) fun v high nz => ?_)
     fun v low nz => ?_
   · cases hx.symm.trans low; cases hy.symm.trans high

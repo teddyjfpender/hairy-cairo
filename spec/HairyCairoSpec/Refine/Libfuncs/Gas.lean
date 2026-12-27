@@ -73,9 +73,7 @@ theorem withdrawGasImpl_sound {k : Nat} {T : Int} {ins : List RefExpr} {c : Comp
   obtain ⟨valid, hk⟩ := Bool.and_eq_true_iff.mp valid
   have hk := of_decide_eq_true hk
   refine Follow.implements (sem := fun _ => _) valid fun mem s vs e => ?_
-  obtain ⟨p, _, hp, rest, rfl⟩ := inputBuffer hrc e.inputs
-  obtain ⟨x, _, hx, done, rfl⟩ := inputCell hg rest
-  cases done
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hrc hg e.inputs
   obtain ⟨_, _, same, bound⟩ := e.typed
   cases same
   refine .skip 3 (a := tmp 0) (fun _ => ?_) (fun _ _ _ => ?_)

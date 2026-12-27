@@ -77,23 +77,11 @@ def signedOverflowImpl (sub : Bool) (h T U : Int) (ins : List RefExpr) : Option 
 theorem signedOverflowImpl_sound {sub : Bool} {h T U : Int} {ins : List RefExpr} {c : Compiled}
     (hc : signedOverflowImpl sub h T U ins = some c) :
     c.Implements (signedOverflow sub h) ins := by
-  unfold signedOverflowImpl at hc
-  split at hc
-  case h_2 => cases hc
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hc
-  obtain ⟨⟨rc, k⟩, hr, a, ha, b, hb, hc⟩ := hc
-  split at hc
-  case isFalse => cases hc
-  rename_i limits
+  unfold_impl signedOverflowImpl at hc with ⟨⟨rc, k⟩, hr, a, ha, b, hb, limits, hc⟩
   apply ThreeWay.sound hc
   intro mem s vs e checks
-  obtain ⟨p, _, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, _, hx, h₂, rfl⟩ := inputCell ha h₁
-  obtain ⟨y, _, hy, h₃, rfl⟩ := inputCell hb h₂
-  cases h₃
-  obtain ⟨_, _, _, he, lx, ux, ly, uy⟩ := e.typed
-  simp only [List.cons.injEq, List.reverse_nil, and_true] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  obtain ⟨p, x, y, hp, hx, hy, rfl⟩ := inputs_rc hr ha hb e.inputs
+  obtain ⟨_, _, _, ⟨⟩, lx, ux, ly, uy⟩ := e.typed
   have hv := read_signed checks.1 hx hy
   have bounds : -(2 ^ 128) ≤ signedOp sub x y ∧ signedOp sub x y < 2 ^ 128 := by
     unfold signedOp; split <;> omega
@@ -165,24 +153,12 @@ def downcastBothImpl (lo hi T : Int) (ins : List RefExpr) : Option Compiled :=
 theorem downcastBothImpl_sound {lo hi T : Int} {ins : List RefExpr} {c : Compiled}
     (hc : downcastBothImpl lo hi T ins = some c) :
     c.Implements (downcastBoth lo hi) ins := by
-  unfold downcastBothImpl at hc
-  split at hc
-  case h_2 => cases hc
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hc
-  obtain ⟨⟨rc, k⟩, hr, a, ha, hc⟩ := hc
-  split at hc
-  case isFalse => cases hc
-  rename_i limits
-  obtain ⟨_, built, merge⟩ := Option.bind_eq_some_iff.mp hc
+  unfold_impl downcastBothImpl at hc with ⟨⟨rc, k⟩, hr, a, ha, limits, _, built, merge⟩
   apply ThreeWay.merge_sound merge
   apply ThreeWay.sound built
   intro mem s vs e _
-  obtain ⟨p, _, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, _, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
-  obtain ⟨_, _, he, typed⟩ := e.typed
-  simp only [List.cons.injEq, List.reverse_nil, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
+  obtain ⟨_, _, ⟨⟩, typed⟩ := e.typed
   refine ⟨?_, ?_, ?_⟩
   · intro flag hs
     rw [RcUses.eval_nonzero (cell := tmp 0) flag] at e

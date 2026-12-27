@@ -30,11 +30,7 @@ def boolBinaryImpl (op : BoolOp) (ins : List RefExpr) : Option Compiled :=
 
 theorem boolBinaryImpl_sound {op : BoolOp} {ins : List RefExpr} {c : Compiled}
     (h : boolBinaryImpl op ins = some c) : c.Implements (boolBinary op) ins := by
-  unfold boolBinaryImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨a, ha, b, hb, h⟩ := h
+  unfold_impl boolBinaryImpl at h with ⟨a, ha, b, hb, h⟩
   cases op <;> apply linear_sound (sem := fun _ => boolBinary _) h <;>
     intro mem s vs e holds <;>
     obtain ⟨v, vs, hv, h₁, rfl⟩ := inputCell ha e.inputs <;>
@@ -65,16 +61,11 @@ def boolNotImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem boolNotImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : boolNotImpl ins = some c) : c.Implements boolNot ins := by
-  unfold boolNotImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl boolNotImpl at h with ⟨a, ha, h⟩
   apply linear_sound (sem := fun _ => boolNot) h
   intro mem s vs e holds
   obtain ⟨v, vs, hv, _, rfl⟩ := inputCell ha e.inputs
-  obtain ⟨x, he⟩ := e.typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨x, ⟨⟩⟩ := e.typed
   refine ⟨[[Felt.ofInt 1 - bit x]], ?_, rfl, x, rfl, ?_⟩
   · simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, read_imm holds.1, hv]
   · cases x <;> decide
@@ -94,14 +85,10 @@ theorem mul_minus_one (x : Felt) : x * Felt.ofInt (-1) = 0 - x := by
 
 theorem ecNegImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : ecNegImpl ins = some c) : c.Implements ecNeg ins := by
-  unfold ecNegImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨a, b⟩, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl ecNegImpl at h with ⟨⟨a, b⟩, ha, h⟩
   apply linear_sound (sem := fun _ => ecNeg) h
   intro mem s vs e _
-  obtain ⟨x, y, vs, hx, hy, hvs, rfl⟩ := inputPair ha e.inputs
-  cases hvs
+  obtain ⟨x, y, vs, hx, hy, ⟨⟩, rfl⟩ := inputPair ha e.inputs
   refine ⟨[[x, 0 - y]], ?_, rfl, x, y, rfl, rfl⟩
   simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hx, hy, mul_minus_one]
 
@@ -116,16 +103,11 @@ def ecIsZeroImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem ecIsZeroImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : ecIsZeroImpl T ins = some c) : c.Implements ecIsZero ins := by
-  unfold ecIsZeroImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨a, b⟩, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl ecIsZeroImpl at h with ⟨⟨a, b⟩, ha, h⟩
   apply Test.sound (sem := fun _ => ecIsZero) h
   intro mem s vs e _ flag hf
   obtain ⟨x, y, vs, hx, hy, _, rfl⟩ := inputPair ha e.inputs
-  obtain ⟨_, _, he, zero⟩ := e.typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := he
+  obtain ⟨_, _, ⟨⟩, zero⟩ := e.typed
   cases hf.symm.trans hy
   constructor
   · intro z

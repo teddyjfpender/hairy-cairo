@@ -63,18 +63,10 @@ def byteReverseImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem byteReverseImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : byteReverseImpl ins = some c) : c.ImplementsH byteReverse ins := by
-  unfold byteReverseImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨ptr, k⟩, hr, a, ha, h⟩ := h
-  split at h
-  case isFalse => cases h
+  unfold_impl byteReverseImpl at h with ⟨⟨ptr, k⟩, hr, a, ha, _, h⟩
   apply linear_sound h
   intro mem s vs e checks
-  obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, _, hx, last, rfl⟩ := inputCell ha tail
-  cases last
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   obtain ⟨c₀, cs⟩ := Checks.holds_append checks
   obtain ⟨c₁, cs⟩ := Checks.holds_append cs
   obtain ⟨c₂, c₃⟩ := Checks.holds_append cs

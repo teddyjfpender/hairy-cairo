@@ -75,16 +75,11 @@ theorem inputs_values {ins : List RefExpr} {x : Inputs} {mem : Memory} {s : Regi
     {vs : List Value} (shape : inputs ins = some x) (read : evalRefs mem s ins = some vs)
     (pushed : x.push.Holds mem s) :
     vs = [[get mem s.ap], [get mem (s.ap+1)], [get mem (s.ap+2)], [get mem (s.ap+3)]] := by
-  unfold inputs at shape
-  split at shape
-  case h_2 => cases shape
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at shape
-  obtain ⟨⟨r, kr⟩, hr, g, hg, ⟨a, ka⟩, ha, ⟨d, kd⟩, hd, rfl⟩ := shape
+  unfold_impl inputs at shape with ⟨⟨r, kr⟩, hr, g, hg, ⟨a, ka⟩, ha, ⟨d, kd⟩, hd, rfl⟩
   obtain ⟨_, _, rp, tail, rfl⟩ := inputBuffer hr read
   obtain ⟨_, _, gp, tail', rfl⟩ := inputCell hg tail
   obtain ⟨_, _, ap, tail'', rfl⟩ := inputBuffer ha tail'
-  obtain ⟨_, _, dp, done, rfl⟩ := inputBuffer hd tail''
-  cases done
+  obtain ⟨_, _, dp, ⟨⟩, rfl⟩ := inputBuffer hd tail''
   obtain ⟨r', g', a', d', _⟩ := pushed
   rw [put_value a' ap, put_value d' dp, put_value g' gp, Int.natCast_zero, int0, Fin.add_zero]
   have eq := put_value r' rp

@@ -40,6 +40,16 @@ theorem RefExpr.eval_asArray {mem : Memory} {s : Registers} {r : RefExpr} {ca cb
   cases hx : ca.read mem s <;> cases hy : cb.read mem s <;> simp [hx, hy] at hv
   exact ⟨_, _, rfl, rfl, hv.symm⟩
 
+/-- Two dereferenced cells in one argument. -/
+theorem inputPair {mem : Memory} {s : Registers} {r : RefExpr} {a b : CellRef}
+    {rs : List RefExpr} {vs : List Value} (hr : r.asArray = some (a, b))
+    (h : evalRefs mem s (r :: rs) = some vs) :
+    ∃ x y xs, a.read mem s = some x ∧ b.read mem s = some y ∧
+      evalRefs mem s rs = some xs ∧ vs = [x, y] :: xs := by
+  obtain ⟨v, xs, hv, hxs, rfl⟩ := evalRefs_cons.mp h
+  obtain ⟨x, y, hx, hy, rfl⟩ := RefExpr.eval_asArray hr hv
+  exact ⟨x, y, xs, hx, hy, hxs, rfl⟩
+
 /-- `array_pop_front<T>`, `array_snapshot_pop_front<T>`, `array_pop_front_consume<T>` (`consume`) for
 `T` of `n` cells, specialised. -/
 def arrayPopFrontImpl (n : Nat) (consume : Bool) (T : Int) (ins : List RefExpr) :
@@ -63,8 +73,7 @@ theorem arrayPopFrontImpl_sound {n : Nat} {consume : Bool} {T : Int} {ins : List
     c.Implements (arrayPopFront n consume) ins := by
   unfold_impl arrayPopFrontImpl at h with ⟨⟨sc, ec⟩, hr, valid, rfl⟩
   refine Follow.implements (sem := fun _ => _) valid fun mem s vs e => ?_
-  obtain ⟨_, _, harr, done, rfl⟩ := evalRefs_cons.mp e.inputs
-  cases done
+  obtain ⟨_, _, harr, ⟨⟩, rfl⟩ := evalRefs_cons.mp e.inputs
   obtain ⟨y, x, hy, hx, rfl⟩ := RefExpr.eval_asArray hr harr
   refine eqCode_follow hx hy (fun ne => ?_) (fun eq => ?_)
   · exact Compiled.leaves 0 (outs := [[.binOp .add sc (.imm n), .deref ec], [.deref sc]]) rfl rfl
@@ -88,16 +97,11 @@ def arrayLenImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem arrayLenImpl_sound {ins : List RefExpr} {c : Compiled} (h : arrayLenImpl ins = some c) :
     c.Implements arrayLen ins := by
-  unfold arrayLenImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl arrayLenImpl at h with ⟨⟨sc, ec⟩, hr, rfl⟩
   rename_i r
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-  obtain ⟨⟨sc, ec⟩, hr, rfl⟩ := h
   apply implements_of_noCode
   intro mem s vals hins _
-  obtain ⟨v, vs, hv, hvs, rfl⟩ := evalRefs_cons.mp hins
-  cases hvs
+  obtain ⟨v, vs, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp hins
   obtain ⟨y, x, hy, hx, rfl⟩ := RefExpr.eval_asArray hr hv
   exact ⟨[[x - y]], by simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hx, hy],
     rfl, y, x, rfl, rfl⟩

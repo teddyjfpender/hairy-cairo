@@ -61,19 +61,11 @@ theorem checkedFactor {x : Felt} {limit : Nat} (small : limit ≤ factorLimit)
 theorem splitDivImpl_sound {N D limit : Nat} (hd : D ≤ 2 ^ 128 + 1)
     (bound : limit ≤ factorLimit) {ins : List RefExpr} {c : Compiled}
     (h : splitDivImpl limit ins = some c) : c.Implements (fourCheckDivmod N D) ins := by
-  unfold splitDivImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩ := h
+  unfold_impl splitDivImpl at h with ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩
   apply Joined.sound (sem := fun _ => fourCheckDivmod N D) h
   intro mem s vs e pre fork post
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  obtain ⟨y, vs, hy, _, rfl⟩ := inputCell hb h₂
-  obtain ⟨_, _, _, he, -, smallY, -⟩ := e.typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl, rfl⟩ := he
+  obtain ⟨p, x, y, hp, hx, hy, rfl⟩ := inputs_rc hr ha hb e.inputs
+  obtain ⟨_, _, _, ⟨⟩, -, smallY, -⟩ := e.typed
   obtain ⟨q, hq⟩ := read_tmp s 5 e.total
   obtain ⟨r, hrem⟩ := read_tmp s 6 e.total
   obtain ⟨rq, rr, add, sub, rd, -⟩ := pre
@@ -122,19 +114,11 @@ def quotientDivImpl (limit : Nat) (ins : List RefExpr) : Option Compiled :=
 theorem quotientDivImpl_sound {N D limit : Nat} (hd : D ≤ 2 ^ 128 + 1)
     (bound : limit ≤ factorLimit) {ins : List RefExpr} {c : Compiled}
     (h : quotientDivImpl limit ins = some c) : c.Implements (fourCheckDivmod N D) ins := by
-  unfold quotientDivImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩ := h
+  unfold_impl quotientDivImpl at h with ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩
   apply linear_sound (sem := fun _ => fourCheckDivmod N D) h
   intro mem s vs e checks
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  obtain ⟨y, vs, hy, _, rfl⟩ := inputCell hb h₂
-  obtain ⟨_, _, _, he, -, smallY, -⟩ := e.typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl, rfl⟩ := he
+  obtain ⟨p, x, y, hp, hx, hy, rfl⟩ := inputs_rc hr ha hb e.inputs
+  obtain ⟨_, _, _, ⟨⟩, -, smallY, -⟩ := e.typed
   obtain ⟨q, hq⟩ := read_tmp s 4 e.total
   obtain ⟨r, hrem⟩ := read_tmp s 5 e.total
   obtain ⟨rq, rr, add, sub, rd, fix, rv, mul, sum, -⟩ := checks
