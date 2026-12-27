@@ -496,8 +496,7 @@ theorem locate_le : ∀ {ws : List (Option Nat)} {k : Nat} {it : Item} {s : Atom
     cases vals with
     | nil => cases hv
     | cons v' vals =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hv
-      subst hv
+      cases hv
       unfold Item.locate at h
       split at h
       · rename_i inside
@@ -645,9 +644,7 @@ theorem delta_squash {ok : List Value → Prop} {wi wt c : Int} (fit : wt + c �
     DeltaC dictSquash.atRun H ok b 1 1 none none wi wt c
       (fun vals outs => squashDyn A H.heap vals outs - squashDraw (A.credit H.heap) vals) := by
   rintro vals outs g ⟨-, r, g₀, a, d, r', g', a', p, q, u, rfl, rfl, -⟩ - at_a -
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-    List.cons.injEq, and_true] at at_a
-  subst at_a
+  cases at_a
   refine ⟨g', rfl, ?_⟩
   simp only [cellAt, squashDyn, squashDraw, squashLeft]
   omega

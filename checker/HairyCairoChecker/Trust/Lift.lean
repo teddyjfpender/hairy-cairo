@@ -113,14 +113,7 @@ theorem get_index {V : Env Value} {args : List Nat} {vals : List Value} {a v : N
       exact ih hrest at_
 
 theorem get_length {V : Env Value} {args : List Nat} {vals : List Value}
-    (get : V.get args = some vals) : vals.length = args.length := by
-  induction args generalizing vals with
-  | nil => simp only [Env.get, List.mapM_nil, Option.pure_def, Option.some.injEq] at get; subst get; rfl
-  | cons y ys ih =>
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at get
-    obtain ⟨x, -, rest, hrest, rfl⟩ := get
-    simp [ih hrest]
+    (get : V.get args = some vals) : vals.length = args.length := mapM_length get
 
 theorem find_setAll_not {e : Env Value} {xs : List Nat} {as : List Value} {y : Nat}
     (h : y ∉ xs) : (e.setAll xs as).find? y = e.find? y := by

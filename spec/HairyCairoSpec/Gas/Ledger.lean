@@ -168,14 +168,7 @@ theorem get_at {V : Env α} {args : List Nat} {vals : List α} (h : V.get args =
       exact ih hvs at_a
 
 theorem get_length {V : Env α} {args : List Nat} {vals : List α} (h : V.get args = some vals) :
-    vals.length = args.length := by
-  induction args generalizing vals with
-  | nil => simp only [Env.get, List.mapM_nil, Option.pure_def, Option.some.injEq] at h; simp [← h]
-  | cons y ys ih =>
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨v, _, vs, hvs, rfl⟩ := h
-    simp [ih hvs]
+    vals.length = args.length := mapM_length h
 
 theorem find?_drop_not_mem (V : Env α) {x : Nat} {args : List Nat} (h : x ∉ args) :
     (V.drop args).find? x = V.find? x := by
@@ -742,6 +735,70 @@ theorem outLevel_congr {i j : Nat} {vs : List Value} (rp : L.retPos j = L.retPos
   rw [rp]
   cases hi : L.owner i <;> cases hj : L.owner j <;> simp_all
 
+/-- A return gives back the level of the state. -/
+theorem Sound.at_ret (S : Sound L H R) {i : Nat} {V : Env Value} {args : List Nat} {vs : List Value}
+    (dom : L.dom i) (hp : L.P i = some (.ret args)) (hv : V.get args = some vs) {g : Int}
+    (lv : level L i V = some g) : outLevel L i vs = some g := by
+  have rk := S.ret dom hp
+  unfold RetOk at rk
+  cases ho : L.owner i with
+  | none =>
+    rw [level_none ho] at lv
+    cases lv
+    simp [outLevel, ho]
+  | some x =>
+    rw [ho] at rk
+    obtain ⟨o, hro, at_o⟩ := rk
+    obtain ⟨v, hx, hvo⟩ := get_at hv at_o
+    obtain ⟨c, hc, rfl⟩ := (level_some ho).mp lv
+    cases hx.symm.trans hc
+    simp [outLevel, ho, hro, hvo]
+
+/-- **The ledger into a call.** The callee starts in the domain and holds no more than the caller. -/
+theorem Sound.enter (S : Sound L H R) {i e : Nat} {V : Env Value} {ps args xs : List Nat} {vals : List Value}
+    (dom : L.dom i) (hp : L.P i = some (.call e ps args xs)) (hv : V.get args = some vals) {g : Int}
+    (lv : level L i V = some g) (pins : PinsHold L i V) (rch : R i V) :
+    L.dom e ∧ 0 ≤ L.w e ∧ PinsHold L e (Env.ofList ps vals) ∧
+      ∃ ge, level L e (Env.ofList ps vals) = some ge ∧
+        ge + resVal L e (Env.ofList ps vals) + L.cred e (Env.ofList ps vals) + L.w e ≤
+          g + resVal L i V + L.cred i V + L.w i := by
+  obtain ⟨de, -, fee, we, wn, -, cost, pass, cp, rese, -, -, credit⟩ := S.call dom hp
+  obtain ⟨k, k0, enter, -⟩ := credit V vals rch hv
+  obtain ⟨ge, le, -, gele⟩ := level_enter pass hv lv
+  have := resVal_nonneg (L := L) (i := i) (V := V)
+  exact ⟨de, we, pins_enter cp hv pins, ge, le, by rw [resVal_none rese]; omega⟩
+
+/-- **The ledger out of a call.** If the callee kept its account, with cost `s`, the caller goes on
+with the account of `Sound.step`. -/
+theorem Sound.leave (S : Sound L H R) {i e : Nat} {V : Env Value} {ps args xs : List Nat} {vals rets : List Value}
+    (dom : L.dom i) (hp : L.P i = some (.call e ps args xs)) (hv : V.get args = some vals)
+    (len : rets.length = xs.length) {g ge out s : Int} (lv : level L i V = some g) (pins : PinsHold L i V)
+    (rch : R i V) (le : level L e (Env.ofList ps vals) = some ge) (ol : outLevel L e rets = some out)
+    (paid : out + L.credOut e rets + s ≤
+      ge + resVal L e (Env.ofList ps vals) + L.cred e (Env.ofList ps vals) + L.w e) :
+    L.dom (i + 1) ∧ 0 ≤ L.fee i 0 ∧ 0 ≤ L.w (i + 1) ∧ L.retPos (i + 1) = L.retPos i ∧
+      L.credOut (i + 1) = L.credOut i ∧ (L.owner (i + 1) = none ↔ L.owner i = none) ∧
+      PinsHold L (i + 1) ((V.drop args).setAll xs rets) ∧
+      ∃ g', level L (i + 1) ((V.drop args).setAll xs rets) = some g' ∧
+        g' + resVal L (i + 1) ((V.drop args).setAll xs rets) +
+            L.cred (i + 1) ((V.drop args).setAll xs rets) + L.w (i + 1) + (s + L.fee i 0) ≤
+          g + resVal L i V + L.cred i V + L.w i := by
+  obtain ⟨-, dn, fee, -, wn, rp, cost, pass, cp, rese, keep, co, credit⟩ := S.call dom hp
+  obtain ⟨k, -, enter, after⟩ := credit V vals rch hv
+  have after := after rets len
+  obtain ⟨ge', le', -, gele⟩ := level_enter pass hv lv
+  cases le.symm.trans le'
+  obtain ⟨same, g', ln, -, which⟩ := level_return pass len lv ol
+  have kept := resKeep_le (V := V) (outs := rets) keep
+  rw [resVal_none rese] at paid
+  refine ⟨dn, fee, wn, rp, co, same, pins_return cp pins, g', ln, ?_⟩
+  by_cases hn : L.owner e = none
+  · rw [which.1 hn]
+    have : out = 0 := by simp [outLevel, hn] at ol; omega
+    have : ge = 0 := by simp [level, hn] at le; omega
+    omega
+  · rw [which.2 hn]; omega
+
 /-! ## Composition -/
 
 /-- **Ledger for returning executions.** From a state of the domain at level `g` with live
@@ -756,24 +813,9 @@ theorem Sound.costed (S : Sound L H R) (cl : Closed L.P H R) {i : Nat} {V : Env 
       out + L.credOut i vs + s ≤ g + resVal L i V + L.cred i V + L.w i := by
   induction h generalizing g with
   | @ret i V args vs hp hv =>
-    have rk := S.ret dom hp
-    unfold RetOk at rk
     have := resVal_nonneg (L := L) (i := i) (V := V)
     have := S.retCredit dom hp V vs rch hv
-    refine ⟨Int.le_refl _, g, ?_, level_nonneg lv, by omega⟩
-    cases ho : L.owner i with
-    | none =>
-      rw [level_none ho] at lv
-      cases lv
-      simp [outLevel, ho]
-    | some x =>
-      rw [ho] at rk
-      obtain ⟨o, hro, at_o⟩ := rk
-      obtain ⟨v, hx, hvo⟩ := get_at hv at_o
-      obtain ⟨c, hc, rfl⟩ := (level_some ho).mp lv
-      rw [hx] at hc
-      cases hc
-      simp [outLevel, ho, hro, hvo]
+    exact ⟨Int.le_refl _, g, S.at_ret dom hp hv lv, level_nonneg lv, by omega⟩
   | @invoke i V sem args brs b vals outs t xs vs s hp hv pre rel br len _ ih =>
     obtain ⟨dt, fee, wt, rp, co, same, pt, g', lt, _, bound⟩ :=
       S.step dom hp hv rel br len lv room pins rch
@@ -784,32 +826,12 @@ theorem Sound.costed (S : Sound L H R) (cl : Closed L.P H R) {i : Nat} {V : Env 
     refine ⟨by omega, out, ?_, opos, by omega⟩
     rw [← outLevel_congr rp same, ol]
   | @call i V e ps args xs vals rets vs sc s hp hv cc len _ ihc ihr =>
-    obtain ⟨de, dn, fee, we, wn, rp, cost, pass, cp, rese, keep, co, cc'⟩ := S.call dom hp
-    obtain ⟨k, k0, enter, after⟩ := cc' V vals rch hv
-    have after := after rets len
-    obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
-    have gpos : 0 ≤ g := by
-      revert lv; unfold level; split
-      · intro lv; simp at lv; omega
-      · split <;> intro lv <;> simp at lv; omega
-    have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
-    have ri := resVal_nonneg (L := L) (i := i) (V := V)
-    obtain ⟨scp, outc, olc, ocpos, ocb⟩ :=
-      ihc de le (by omega) we (pins_enter cp hv pins) (cl rch (.callIn hp hv .here))
-    rw [r0] at ocb
-    obtain ⟨same, g', ln, gpos', which⟩ := level_return pass len lv olc
-    have ce := S.credit e (Env.ofList ps vals)
-    have g'b : g' + L.credOut e rets + sc ≤ g + L.cred e (Env.ofList ps vals) + L.w e := by
-      by_cases hn : L.owner e = none
-      · rw [which.1 hn]
-        have : outc = 0 := by simp [outLevel, hn] at olc; omega
-        have : ge = 0 := by simp [level, hn] at le; omega
-        omega
-      · rw [which.2 hn]; omega
-    have rk := resKeep_le (V := V) (outs := rets) keep
-    have rn := resVal_nonneg (L := L) (i := i + 1) (V := (V.drop args).setAll xs rets)
-    obtain ⟨sp, out, ol, opos, ob⟩ := ihr dn ln (by omega) wn (pins_return cp pins)
-      (cl rch (.callRet hp hv cc.returns len .here))
+    obtain ⟨de, we, pe, ge, le, enter⟩ := S.enter dom hp hv lv pins rch
+    obtain ⟨scp, _, olc, -, ocb⟩ := ihc de le (by omega) we pe (cl rch (.callIn hp hv .here))
+    obtain ⟨dn, fee, wn, rp, co, same, pn, g', ln, bound⟩ := S.leave dom hp hv len lv pins rch le olc ocb
+    have := resVal_nonneg (L := L) (i := i + 1) (V := (V.drop args).setAll xs rets)
+    obtain ⟨sp, out, ol, opos, ob⟩ :=
+      ihr dn ln (by omega) wn pn (cl rch (.callRet hp hv cc.returns len .here))
     rw [co] at ob
     refine ⟨by omega, out, ?_, opos, by omega⟩
     rw [← outLevel_congr rp same, ol]
@@ -825,13 +847,8 @@ theorem Sound.reach (S : Sound L H R) (cl : Closed L.P H R) {i j : Nat} {V W : E
     L.dom j ∧ 0 ≤ L.w j ∧ PinsHold L j W ∧
       ∃ g', level L j W = some g' ∧ 0 ≤ g' ∧
         g' + resVal L j W + L.cred j W + L.w j ≤ g + resVal L i V + L.cred i V + L.w i := by
-  have gpos : ∀ {k U} {g : Int}, level L k U = some g → 0 ≤ g := by
-    intro k U g lv
-    revert lv; unfold level; split
-    · intro lv; simp at lv; omega
-    · split <;> intro lv <;> simp at lv; omega
   induction h generalizing g with
-  | here => exact ⟨dom, wi, pins, g, lv, gpos lv, Int.le_refl _⟩
+  | here => exact ⟨dom, wi, pins, g, lv, level_nonneg lv, Int.le_refl _⟩
   | @invoke i V sem args brs b vals outs t xs j W hp hv pre rel br len _ ih =>
     obtain ⟨dt, fee, wt, _, _, _, pt, g', lt, _, bound⟩ :=
       S.step dom hp hv rel br len lv room pins rch
@@ -840,38 +857,16 @@ theorem Sound.reach (S : Sound L H R) (cl : Closed L.P H R) {i j : Nat} {V W : E
       ih dt lt (by omega) wt pt (cl rch (Prefix.step hp hv pre rel br len))
     exact ⟨dj, wj, pj, g'', lj, gp, by omega⟩
   | @callIn i V e ps args xs vals j W hp hv _ ih =>
-    obtain ⟨de, _, fee, we, wn, _, cost, pass, cp, rese, _, _, cc'⟩ := S.call dom hp
-    obtain ⟨k, k0, enter, -⟩ := cc' V vals rch hv
-    obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
-    have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
-    have ri := resVal_nonneg (L := L) (i := i) (V := V)
-    obtain ⟨dj, wj, pj, g'', lj, gp, b⟩ :=
-      ih de le (by omega) we (pins_enter cp hv pins) (cl rch (.callIn hp hv .here))
+    obtain ⟨de, we, pe, ge, le, enter⟩ := S.enter dom hp hv lv pins rch
+    obtain ⟨dj, wj, pj, g'', lj, gp, b⟩ := ih de le (by omega) we pe (cl rch (.callIn hp hv .here))
     exact ⟨dj, wj, pj, g'', lj, gp, by omega⟩
   | @callRet i V e ps args xs vals rets j W hp hv ret len _ ih =>
-    obtain ⟨de, dn, fee, we, wn, _, cost, pass, cp, rese, keep, _, cc'⟩ := S.call dom hp
-    obtain ⟨k, k0, enter, after⟩ := cc' V vals rch hv
-    have after := after rets len
-    obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
-    have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
-    have ri := resVal_nonneg (L := L) (i := i) (V := V)
-    obtain ⟨sc, c⟩ := Costed.of_returns (L := L) ret
-    obtain ⟨scp, outc, olc, ocpos, ocb⟩ :=
-      S.costed cl c de le (by omega) we (pins_enter cp hv pins) (cl rch (.callIn hp hv .here))
-    rw [r0] at ocb
-    obtain ⟨_, g', ln, gpos', which⟩ := level_return pass len lv olc
-    have ce := S.credit e (Env.ofList ps vals)
-    have g'b : g' + L.credOut e rets + sc ≤ g + L.cred e (Env.ofList ps vals) + L.w e := by
-      by_cases hn : L.owner e = none
-      · rw [which.1 hn]
-        have : outc = 0 := by simp [outLevel, hn] at olc; omega
-        have : ge = 0 := by simp [level, hn] at le; omega
-        omega
-      · rw [which.2 hn]; omega
-    have rk := resKeep_le (V := V) (outs := rets) keep
-    have rn := resVal_nonneg (L := L) (i := i + 1) (V := (V.drop args).setAll xs rets)
-    obtain ⟨dj, wj, pj, g'', lj, gp, b⟩ := ih dn ln (by omega) wn (pins_return cp pins)
-      (cl rch (.callRet hp hv ret len .here))
+    obtain ⟨de, we, pe, ge, le, enter⟩ := S.enter dom hp hv lv pins rch
+    obtain ⟨_, c⟩ := Costed.of_returns (L := L) ret
+    obtain ⟨scp, _, olc, -, ocb⟩ := S.costed cl c de le (by omega) we pe (cl rch (.callIn hp hv .here))
+    obtain ⟨dn, fee, wn, _, _, _, pn, g', ln, bound⟩ := S.leave dom hp hv len lv pins rch le olc ocb
+    obtain ⟨dj, wj, pj, g'', lj, gp, b⟩ :=
+      ih dn ln (by omega) wn pn (cl rch (.callRet hp hv ret len .here))
     exact ⟨dj, wj, pj, g'', lj, gp, by omega⟩
 
 /-- Returning executions, without the cost index: the returned counter does not exceed the entry

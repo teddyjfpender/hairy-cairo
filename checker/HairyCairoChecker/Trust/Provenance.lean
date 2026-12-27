@@ -148,50 +148,42 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
   case rename | storeTemp =>
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, v, rfl, rfl⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at hp
-    subst hp
+    cases hp
     simp [step, add_ofNat'_zero]
   case storeLocal =>
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, u, v, rfl, rfl⟩ := rel
-    simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hp
-    subst hp
+    cases hp
     simp [step, add_ofNat'_zero]
   case builtin op =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, q, xs, ys, rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     simp [step, builtinKind_width]
   case byteReverse =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, q, x, y, z, w, u, rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     rfl
   case ecAddMul =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, r, u, v, q, k, x, y, a', b', rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     rfl
   case u96Verify =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, r, x, rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     rfl
   case u96All n =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, r, v, rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     rfl
   case circuitInit l =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, q, rfl, rfl⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     simp [step, Kind.width]
   case circuitEval l =>
     simp only [moveOf] at h
@@ -200,9 +192,7 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
     · rename_i k
       obtain ⟨rfl, rfl, -⟩ := k
       cases h
-      simp only [Sierra.Circuit.Query.args, List.getElem?_cons_zero, Option.some.injEq,
-        List.cons.injEq, and_true] at hp
-      subst hp
+      cases hp
       rcases run with ⟨rfl, -, rfl⟩ | ⟨rfl, actual, -, -, rfl⟩ <;>
         simp [Sierra.Circuit.Query.outputs, Sierra.Circuit.Query.failure, Sierra.Circuit.Query.next, step,
           Kind.width, Nat.mul_comm]
@@ -210,9 +200,7 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
       · rename_i k
         obtain ⟨rfl, rfl, -⟩ := k
         cases h
-        simp only [Sierra.Circuit.Query.args, List.getElem?_cons_succ, List.getElem?_cons_zero,
-          Option.some.injEq, List.cons.injEq, and_true] at hp
-        subst hp
+        cases hp
         rcases run with ⟨rfl, -, rfl⟩ | ⟨rfl, actual, -, -, rfl⟩
         · simp [Sierra.Circuit.Query.outputs, Sierra.Circuit.Query.next, step, Kind.width, cellAt,
             Sierra.Circuit.Query.args, Sierra.Circuit.Query.header, mul_seven]
@@ -226,17 +214,13 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
     · rename_i k
       obtain ⟨rfl, rfl, -⟩ := k
       cases h
-      simp only [Sierra.Circuit.Failure.args, List.getElem?_cons_zero, Option.some.injEq,
-        List.cons.injEq, and_true] at hp
-      subst hp
+      cases hp
       rfl
     · split at h
       · rename_i k
         obtain ⟨rfl, rfl, -⟩ := k
         cases h
-        simp only [Sierra.Circuit.Failure.args, List.getElem?_cons_succ, List.getElem?_cons_zero,
-          Option.some.injEq, List.cons.injEq, and_true] at hp
-        subst hp
+        cases hp
         rfl
       · cases h
   all_goals simp [moveOf] at h

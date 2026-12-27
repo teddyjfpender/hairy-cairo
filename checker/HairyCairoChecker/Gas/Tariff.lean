@@ -804,11 +804,7 @@ theorem paid (C : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.
     (fun j W pf => C.states hf widths pf)
     (fun hh i W op args brs vals rch hp hv => host hh i W op args brs vals rch hp hv) arena
   have entry := C.entries f hf
-  have we : 0 ≤ (C.L H A).w f.entry := by
-    have := HairyCairoSpec.Gas.funded.statement C.funded (C.size ▸ inDom_lt entry.1)
-    have := C.tokenWallet_nonneg H entry.1
-    show 0 ≤ C.w f.entry + _
-    omega
+  have we := C.wallet_nonneg H A entry.1
   have r0 : HairyCairoSpec.Gas.resVal (C.L H A) f.entry V = 0 :=
     HairyCairoSpec.Gas.resVal_none entry.2.2.2
   obtain ⟨-, out, ol, pos, le⟩ := S.costed HairyCairoSpec.Gas.closed_prefix

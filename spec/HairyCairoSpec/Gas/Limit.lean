@@ -205,27 +205,8 @@ theorem Sound.limit (S : Sound L H R) (cl : Closed L.P H R) {T : Limits} (ok : L
     ∃ out, outLevel L i vs = some out ∧ g ≤ out + T.cap i + runs T.price T.counted n + x := by
   induction h generalizing g with
   | @ret i V args vs hp hv =>
-    obtain ⟨-, out, ol, -, -⟩ := S.costed cl (.ret hp hv) dom lv room wi pins rch
-    refine ⟨out, ol, ?_⟩
-    have pos := ok.ret dom hp
-    have same : g = out := by
-      have rk := S.ret dom hp
-      unfold RetOk at rk
-      cases ho : L.owner i with
-      | none =>
-        rw [level_none ho] at lv
-        simp [outLevel, ho] at ol
-        cases lv; omega
-      | some z =>
-        rw [ho] at rk
-        obtain ⟨o, hro, at_o⟩ := rk
-        obtain ⟨v, hx, hvo⟩ := get_at hv at_o
-        obtain ⟨c, hc, rfl⟩ := (level_some ho).mp lv
-        rw [hx] at hc
-        cases hc
-        simpa [outLevel, ho, hro, hvo] using ol
-    rw [runs_zero]
-    omega
+    have := ok.ret dom hp
+    exact ⟨g, S.at_ret dom hp hv lv, by rw [runs_zero]; omega⟩
   | @invoke i V sem args brs b vals outs t xs vs n x hp hv pre rel br len _ ih =>
     obtain ⟨dt, fee, wt, rp, co, same, pt, g', lt, _, bound⟩ :=
       S.step dom hp hv rel br len lv room pins rch
@@ -236,36 +217,22 @@ theorem Sound.limit (S : Sound L H R) (cl : Closed L.P H R) {T : Limits} (ok : L
     refine ⟨out, ?_, by omega⟩
     rw [← outLevel_congr rp same, ol]
   | @call i V e ps args xs vals rets vs n m x y hp hv cc len _ ihc ihr =>
-    obtain ⟨de, dn, fee, we, wn, rp, cost, pass, cp, rese, keep, co, cc'⟩ := S.call dom hp
-    obtain ⟨k, k0, enter, after⟩ := cc' V vals rch hv
-    have after := after rets len
-    obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
-    have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
-    have ri := resVal_nonneg (L := L) (i := i) (V := V)
+    obtain ⟨de, we, pe, ge, le, enter⟩ := S.enter dom hp hv lv pins rch
     have inner : R e (Env.ofList ps vals) := cl rch (.callIn hp hv .here)
     obtain ⟨s, c⟩ := Costed.of_returns (L := L) cc.returns
-    obtain ⟨scp, outc, olc, ocpos, ocb⟩ :=
-      S.costed cl c de le (by omega) we (pins_enter cp hv pins) inner
-    rw [r0] at ocb
-    obtain ⟨outc', olc', first⟩ := ihc de le (by omega) we (pins_enter cp hv pins) inner
-    rw [olc] at olc'
-    cases olc'
-    obtain ⟨same, g', ln, gpos', which⟩ := level_return pass len lv olc
-    have ce := S.credit e (Env.ofList ps vals)
-    have g'b : g' + L.credOut e rets + s ≤ g + L.cred e (Env.ofList ps vals) + L.w e := by
-      by_cases hn : L.owner e = none
-      · rw [which.1 hn]
-        have : outc = 0 := by simp [outLevel, hn] at olc; omega
-        have : ge = 0 := by simp [level, hn] at le; omega
-        omega
-      · rw [which.2 hn]; omega
-    have rk := resKeep_le (V := V) (outs := rets) keep
-    obtain ⟨out, ol, rest⟩ := ihr dn ln (by omega) wn (pins_return cp pins)
-      (cl rch (.callRet hp hv cc.returns len .here))
+    obtain ⟨scp, outc, olc, ocpos, ocb⟩ := S.costed cl c de le (by omega) we pe inner
+    obtain ⟨_, olc', first⟩ := ihc de le (by omega) we pe inner
+    cases olc.symm.trans olc'
+    obtain ⟨dn, fee, wn, rp, -, same, pn, g', ln, bound⟩ := S.leave dom hp hv len lv pins rch le olc ocb
+    obtain ⟨out, ol, rest⟩ := ihr dn ln (by omega) wn pn (cl rch (.callRet hp hv cc.returns len .here))
+    obtain ⟨-, -, -, -, -, -, -, pass, -⟩ := S.call dom hp
+    obtain ⟨-, g₂, ln₂, -, which⟩ := level_return pass len lv olc
+    cases ln.symm.trans ln₂
     have callee : g ≤ g' + T.cap e + runs T.price T.counted n + x := by
       by_cases hn : L.owner e = none
       · rw [which.1 hn]
         have : outc = 0 := by simp [outLevel, hn] at olc; omega
+        have := level_nonneg le
         omega
       · rw [which.2 hn, ← level_enter_same pass hv lv le hn]; exact first
     have fit := ok.call dom hp

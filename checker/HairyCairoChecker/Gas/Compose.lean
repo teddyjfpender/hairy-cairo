@@ -1217,6 +1217,15 @@ theorem states (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierr
   widths_reach c.edges (fun _ d => c.creditAt d) (fun _ _ _ _ hp => strict_of_tracked hp) pf
     (c.entries f hf).1 widths
 
+/-- The solved wallet of a statement is not negative. -/
+theorem solved_nonneg (c : Composed p md r) {i : Nat} (d : inDom c.own i = true) : 0 ≤ c.w i :=
+  HairyCairoSpec.Gas.funded.statement c.funded (c.size ▸ inDom_lt d)
+
+/-- The wallet of a statement with its builtin tokens is not negative. -/
+theorem wallet_nonneg (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) {i : Nat}
+    (d : inDom c.own i = true) : 0 ≤ (c.L H A).w i :=
+  Int.add_nonneg (c.solved_nonneg d) (c.tokenWallet_nonneg H d)
+
 /-- A statement's value-dependent cost is not negative: a squash's by the arena contract. -/
 theorem dyn_nonneg (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     {R : Nat → Env Value → Prop}
@@ -1306,8 +1315,6 @@ theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     {b t : Nat} {xs : List Nat} (br : brs[b]? = some (t, xs)) :
     HairyCairoSpec.Gas.InvokeOk (c.L H A) H R i sem args b t xs := by
   have F := c.funded
-  have wAt : ∀ {i}, inDom c.own i = true → 0 ≤ c.w i := fun d =>
-    HairyCairoSpec.Gas.funded.statement F (c.size ▸ inDom_lt d)
   have hw : ∀ j, (c.L H A).w j = c.w j + tokenSum H.prices (twOf c.tw j) := fun _ => rfl
   have ho' : ∀ j, (c.L H A).owner j = ownerOf c.own j := fun _ => rfl
   have hpin : ∀ j, (c.L H A).pin j = pinOf c.pin j := fun _ => rfl
@@ -1349,7 +1356,7 @@ theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
   refine ⟨dt, ?_, ?_, rpEq, by show c.credits.returned A H t = _
                                unfold Proposal.returned; rw [credit.1]; rfl, ?_, ?_, ?_⟩
   · rw [fee]; omega
-  · rw [hw]; have := wAt dt; omega
+  · exact c.wallet_nonneg H A dt
   · -- the owner
     unfold HairyCairoSpec.Gas.Moves
     simp only [ho']
@@ -1401,7 +1408,7 @@ theorem sound_invoke (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
         have nd : depositAt p md i = 0 := by
           exact deposit_of_move src mv
         rw [fee, hw, hw, nd, Int.sub_zero]
-        refine deltaC_of_impl (A := A) mv fits priced edge (by omega) (wAt dt) tsum tf tt ?_
+        refine deltaC_of_impl (A := A) mv fits priced edge (by omega) (c.solved_nonneg dt) tsum tf tt ?_
           (fun op hop vals hok => by
             subst hop
             obtain ⟨V, rv, hv⟩ := hok.2
@@ -1439,8 +1446,6 @@ theorem sound_call (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     (hp : strictMeaning p md i = some (.call e ps args xs)) :
     HairyCairoSpec.Gas.CallOk (c.L H A) R i e ps args xs := by
   have F := c.funded
-  have wAt : ∀ {i}, inDom c.own i = true → 0 ≤ c.w i := fun d =>
-    HairyCairoSpec.Gas.funded.statement F (c.size ▸ inDom_lt d)
   have hw : ∀ j, (c.L H A).w j = c.w j + tokenSum H.prices (twOf c.tw j) := fun _ => rfl
   have ho' : ∀ j, (c.L H A).owner j = ownerOf c.own j := fun _ => rfl
   have hpin : ∀ j, (c.L H A).pin j = pinOf c.pin j := fun _ => rfl
@@ -1475,7 +1480,7 @@ theorem sound_call (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
     fun V vals rv hv => call_credit credit hv⟩
   · rw [fee]; omega
   · rw [hw]; omega
-  · rw [hw]; have := wAt dn; omega
+  · exact c.wallet_nonneg H A dn
   · rw [fee, hw, hw, hw]; omega
   · exact passes_of (L := c.L H A) rfl rfl pass
   · obtain ⟨enter, after⟩ := cpins
@@ -1602,11 +1607,7 @@ theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : S
       (fun j W => Prefix (strictMeaning p md) H f.entry V j W) := HairyCairoSpec.Gas.closed_prefix
   have entry := c.entries f hf
   have dom : (c.L H A).dom f.entry := entry.1
-  have we : 0 ≤ (c.L H A).w f.entry := by
-    have := HairyCairoSpec.Gas.funded.statement c.funded (c.size ▸ inDom_lt entry.1)
-    have := c.tokenWallet_nonneg H entry.1
-    show 0 ≤ c.w f.entry + _
-    omega
+  have we := c.wallet_nonneg H A dom
   have r0 : HairyCairoSpec.Gas.resVal (c.L H A) f.entry V = 0 :=
     HairyCairoSpec.Gas.resVal_none entry.2.2.2
   have room0 : g0 + HairyCairoSpec.Gas.resVal (c.L H A) f.entry V + (c.L H A).cred f.entry V +

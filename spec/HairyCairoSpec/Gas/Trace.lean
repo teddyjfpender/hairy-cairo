@@ -266,6 +266,10 @@ theorem ofNat'_add (a b : Nat) : Felt.ofNat' (a + b) = Felt.ofNat' a + Felt.ofNa
   apply Fin.ext
   rw [Felt.val_ofNat', Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', ← Nat.add_mod]
 
+/-- A field element is the embedding of its value. -/
+theorem ofNat'_val (a : Felt) : Felt.ofNat' a.val = a :=
+  Fin.ext (Nat.mod_eq_of_lt a.isLt)
+
 theorem add_ofNat'_zero (p : Felt) : p + Felt.ofNat' 0 = p := by
   have : Felt.ofNat' 0 = 0 := by decide
   rw [this]; simp

@@ -173,10 +173,8 @@ private theorem withdraw_fall {k b : Nat} {vals outs : List Value} {g g' : Felt}
     (at_o : outs[1]? = some [g']) :
     (b = 0 → (g.val : Int) = g'.val + k) ∧ (b ≠ 0 → g'.val = g.val) := by
   obtain ⟨rc, g0, r, rfl, rfl, h⟩ := rel
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-    List.cons.injEq, and_true] at at_a at_o
-  subst at_a
-  subst at_o
+  cases at_a
+  cases at_o
   rcases h with ⟨rfl, le, hr⟩ | ⟨rfl, -, rfl⟩
   · exact ⟨fun _ => by omega, fun h => absurd rfl h⟩
   · exact ⟨fun h => (nomatch h), fun _ => rfl⟩
@@ -191,8 +189,7 @@ private theorem squash_rises {A : Arena} {H : Sierra.RunContext} {r g a d r' g' 
   obtain ⟨k, le, refund, -⟩ := HairyCairoSpec.Gas.squash_paid valid h (by
     rintro start ⟨info, count, closed, idx, gap, pos, hi, -, -, -, -, -, hr, -, -, hs, he, -⟩
     obtain ⟨rfl, lt⟩ := bound r g a d info idx rfl pos hi hr
-    have e : Felt.ofNat' idx.val = idx := by
-      apply Fin.ext; rw [Felt.val_ofNat', Nat.mod_eq_of_lt idx.isLt]
+    have e := HairyCairoSpec.Gas.ofNat'_val idx
     exact ⟨idx.val, lt, by unfold Arena.row; rw [e]; exact hs,
       by unfold Arena.row; rw [e]; exact he⟩)
   have prime := PRIME_eq
@@ -238,9 +235,8 @@ theorem fall_sound {q : Proposal} {impl : Impl} {a o b : Nat} {d : Int} {H : Sie
     split at hd <;> cases hd
     rename_i lt
     obtain ⟨-, g0, rfl, rfl⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a at_o
-    subst at_a
-    subst at_o
+    cases at_a
+    cases at_o
     rw [add_small small lt]
     omega
   case withdrawGas n =>
@@ -261,16 +257,14 @@ theorem fall_sound {q : Proposal} {impl : Impl} {a o b : Nat} {d : Int} {H : Sie
     | b + 1, hd => cases hd; have := kept (by omega); omega
   case withdrawGasAll n cs =>
     obtain ⟨rc, g0, tb, rfl, rel⟩ := rel
-    have at_a : [[rc], [g0]][1]? = some [g] := by simpa using at_a
+    have at_a : [[rc], [g0]][1]? = some [g] := at_a
     match b, hd with
     | 0, hd =>
       simp only [fall] at hd
       split at hd <;> cases hd
       rename_i len
       have table := tbl n cs rfl
-      simp only [HairyCairoSpec.Gas.TableArg, List.getElem?_cons_succ, List.getElem?_cons_zero,
-        Option.some.injEq, List.cons.injEq, and_true] at table
-      subst table
+      cases table
       have := (withdraw_fall (k := H.charge n cs) rel at_a at_o).1 rfl
       rw [charge_listed prices len] at this
       omega
@@ -290,9 +284,8 @@ theorem fall_sound {q : Proposal} {impl : Impl} {a o b : Nat} {d : Int} {H : Sie
       obtain ⟨-, g0, rfl, h⟩ := rel
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       subst h
-      simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a at_o
-      subst at_a
-      subst at_o
+      cases at_a
+      cases at_o
       rw [add_small small (by omega)]
       omega
   case syscallFrame op =>
@@ -305,10 +298,8 @@ theorem fall_sound {q : Proposal} {impl : Impl} {a o b : Nat} {d : Int} {H : Sie
     cases hd
     obtain ⟨valid, bound, low⟩ := squash rfl
     obtain ⟨-, r, g0, a, d, r', g1, a', p, q, u, rfl, rfl, tr⟩ := rel
-    simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-      List.cons.injEq, and_true] at at_a at_o
-    subst at_a
-    subst at_o
+    cases at_a
+    cases at_o
     have := squash_rises valid bound low small tr
     omega
   case gasReserveCreate => cases hd
@@ -426,12 +417,7 @@ theorem limited (c : Capped p md r) {H : Sierra.RunContext} {A : Arena}
         rw [HairyCairoSpec.Gas.find?_moved at_o only len] at hc'
         have rn := HairyCairoSpec.Gas.resVal_nonneg (L := c.composed.L H A) (i := i) (V := V)
         have cn := S.credit i V
-        have wn : 0 ≤ (c.composed.L H A).w i := by
-          have := HairyCairoSpec.Gas.funded.statement c.composed.funded
-            (c.composed.size ▸ inDom_lt dom)
-          have := c.composed.tokenWallet_nonneg H dom
-          show 0 ≤ c.composed.w i + _
-          omega
+        have wn := c.composed.wallet_nonneg H A dom
         have small : cell.val < 2 ^ 64 := by omega
         have base : (limits p md c.proposal).base i = listed c.proposal impl := by
           show baseAt p md c.proposal i = _
@@ -496,12 +482,7 @@ theorem sound (c : Capped p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.R
   have cl : HairyCairoSpec.Gas.Closed (c.composed.L H A).P H
       (fun j W => Prefix (strictMeaning p md) H f.entry V j W) := HairyCairoSpec.Gas.closed_prefix
   have entry := c.composed.entries f hf
-  have we : 0 ≤ (c.composed.L H A).w f.entry := by
-    have := HairyCairoSpec.Gas.funded.statement c.composed.funded
-      (c.composed.size ▸ inDom_lt entry.1)
-    have := c.composed.tokenWallet_nonneg H entry.1
-    show 0 ≤ c.composed.w f.entry + _
-    omega
+  have we := c.composed.wallet_nonneg H A entry.1
   have room : g0 + HairyCairoSpec.Gas.resVal (c.composed.L H A) f.entry V +
       (c.composed.L H A).cred f.entry V + (c.composed.L H A).w f.entry < 2^64 := by
     rw [HairyCairoSpec.Gas.resVal_none entry.2.2.2]; omega

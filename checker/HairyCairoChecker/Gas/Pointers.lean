@@ -140,53 +140,40 @@ theorem rcCells_sound {impl : Impl} {b n : Nat} (h : rcCells impl b = some n)
 theorem ptrMove_sound {k : Nat} {impl : Impl} {b a o : Nat} {n : Cells}
     (h : ptrMove k impl b = some (a, o, n)) (H : Sierra.RunContext) :
     Advances (strictSem impl) H b a o n.at := by
-  have z := HairyCairoSpec.Gas.add_ofNat'_zero
-  have fx : ∀ n vs ws, (Cells.fixed n).at vs ws = n := fun _ _ _ => rfl
+  have still (p : Felt) : [p] = [p + Felt.ofNat' 0] := by rw [HairyCairoSpec.Gas.add_ofNat'_zero]
   unfold ptrMove at h
   split at h
   · cases h
-    intro vals outs p rel at_a
-    simp only [strictSem, Impl.sem, Sierra.identity] at rel
-    grind
+    rintro vals outs p ⟨-, v, rfl, rfl⟩ at_a
+    cases at_a; exact congrArg some (still p)
   · cases h
-    intro vals outs p rel at_a
-    simp only [strictSem, Impl.sem, Sierra.identity] at rel
-    grind
+    rintro vals outs p ⟨-, v, rfl, rfl⟩ at_a
+    cases at_a; exact congrArg some (still p)
   · cases h
-    intro vals outs p rel at_a
-    simp only [strictSem, Impl.sem, Sierra.storeLocal] at rel
-    grind
+    rintro vals outs p ⟨-, u, v, rfl, rfl⟩ at_a
+    cases at_a; exact congrArg some (still p)
   · split at h <;> cases h
     rintro vals outs p ⟨-, q, xs, ys, rfl, rfl, -⟩ at_a
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a ⊢
-    rw [at_a, fx]
+    cases at_a; rfl
   · split at h <;> cases h
-    intro vals outs p rel at_a
-    simp only [strictSem, Impl.sem, Sierra.HeapSem.atRun, Sierra.byteReverse] at rel
-    grind
+    rintro vals outs p ⟨-, q, x, y, z, w, u, rfl, rfl, -⟩ at_a
+    cases at_a; rfl
   · split at h <;> cases h
-    intro vals outs p rel at_a
-    simp only [strictSem, Impl.sem, Sierra.HeapSem.atRun, Sierra.Curve.addMul] at rel
-    grind
+    rintro vals outs p ⟨-, r, u, v, q, k, x, y, a, b, rfl, rfl, -⟩ at_a
+    cases at_a; rfl
   · split at h <;> cases h
     rintro vals outs p ⟨-, q, _, _, _, _, _, rfl, -, -, rfl⟩ at_a
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a ⊢
-    rw [at_a]; rfl
+    cases at_a; rfl
   · split at h
     · cases h
       rintro vals outs p' ⟨-, r, g, a, d, r', g', a', p, q, u, rfl, rfl, -⟩ at_a
-      simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a ⊢
-      subst at_a
-      have e : Felt.ofNat' (r' - r).val = r' - r := by
-        apply Fin.ext; rw [Felt.val_ofNat', Nat.mod_eq_of_lt (r' - r).isLt]
-      show r' = r + Felt.ofNat' (r' - r).val
-      rw [e]; grind
+      cases at_a
+      show some [r'] = some [p' + Felt.ofNat' (r' - p').val]
+      rw [HairyCairoSpec.Gas.ofNat'_val]; grind
     · split at h <;> cases h
       rintro vals outs p' ⟨-, r, g, a, d, r', g', a', p, q, u, rfl, rfl, tr⟩ at_a
-      obtain ⟨-, _, _, -, -, -, ha, -⟩ := tr
-      simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-        List.cons.injEq, and_true] at at_a ⊢
-      rw [ha, at_a]; rfl
+      obtain ⟨-, _, _, -, -, -, rfl, -⟩ := tr
+      cases at_a; rfl
   · split at h
     · obtain ⟨m, hm, e⟩ := Option.map_eq_some_iff.mp h
       cases e
