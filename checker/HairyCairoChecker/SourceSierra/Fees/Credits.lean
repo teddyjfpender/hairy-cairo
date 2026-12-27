@@ -28,6 +28,16 @@ def CheckedRoute (P : Nat → Option Refine.PStmt) (i : Nat) (V : Refine.Env Sie
     Route P (context (Felt.ofNat' word)) i V (advance base n) [1,0,100,101]
   | _ => False
 
+/-- Prefix a checked route by one operation. -/
+theorem CheckedRoute.step {P : Nat → Option Refine.PStmt} {i : Nat} {V : Refine.Env Sierra.Value}
+    {base : Felt} {o : Outcome} {sem : Sierra.LibfuncSem} {ins outs : List Sierra.Value} {b t : Nat}
+    {args xs : List Nat} {brs : List (Nat × List Nat)} (op : Step sem ins b outs)
+    (pc : P i = some (.invoke (fun _ => sem) args brs)) (inputs : V.get args = some ins)
+    (branch : brs[b]? = some (t,xs)) (arity : outs.length = xs.length)
+    (next : CheckedRoute P t ((V.drop args).setAll xs outs) base o) : CheckedRoute P i V base o := by
+  unfold CheckedRoute at next ⊢
+  split at next <;> first | exact next.elim | exact Route.step op pc inputs branch arity next
+
 /-- The result after the new payer balance and net amount are known. -/
 def credits (r : Request) (balance net : Word) : Outcome :=
   if 2^128 ≤ r.recipient.val + net.val then .panic 3 [CairoFee128.credit]
@@ -49,17 +59,12 @@ private theorem recipient (P : Nat → Option Refine.PStmt) (k : Policy)
     (rc : Felt) (r : Request) (balance net : Word) (full : 2^128 ≤ r.recipient.val + net.val) :
     Route (code k P) (context Transfer.credit) 5 (pending k rc r balance net) (rc+1+1+1)
       [1,0,100,101] := by
-  cases k <;> refine .step Step.align rfl rfl rfl rfl ?_
+  cases k <;> dsimp only [pending]
   all_goals
-    refine .step (Step.overflow (rc+1+1) full) rfl rfl rfl rfl ?_
-    refine .step Step.align rfl rfl rfl rfl ?_
-    refine .step (Step.drop _) rfl rfl rfl rfl ?_
-    refine .step (Step.drop _) rfl rfl rfl rfl ?_
-    refine .step (Step.drop _) rfl rfl rfl rfl ?_
-    refine .step (Step.drop _) rfl rfl rfl rfl ?_
-    refine .step (Step.store _) rfl rfl rfl rfl ?_
+    follow [.align, .overflow (rc+1+1) full, .align, .drop _, .drop _, .drop _, .drop _, .store _]
   · exact splitFull P _
-  exact .step Step.align rfl rfl rfl rfl (surchargeFull P _)
+  · follow [.align]
+    exact surchargeFull P _
 
 /-- The collector's credit is the last operation. -/
 private theorem collector (P : Nat → Option Refine.PStmt) (k : Policy)
@@ -67,19 +72,12 @@ private theorem collector (P : Nat → Option Refine.PStmt) (k : Policy)
     (full : 2^128 ≤ r.collector.val + r.fee.val) :
     Route (code k P) (context Transfer.credit) 5 (pending k rc r balance net) (rc+1+1+1+1)
       [1,0,100,101] := by
-  cases k <;> refine .step Step.align rfl rfl rfl rfl ?_
+  cases k <;> dsimp only [pending]
   all_goals
-    refine .step (Step.add (rc+1+1) room) rfl rfl rfl rfl ?_
-    refine .step Step.align rfl rfl rfl rfl ?_
-    refine .step (Step.overflow (rc+1+1+1) full) rfl rfl rfl rfl ?_
-    refine .step Step.align rfl rfl rfl rfl ?_
-    refine .step (Step.drop _) rfl rfl rfl rfl ?_
-    refine .step (Step.drop _) rfl rfl rfl rfl ?_
-    refine .step (Step.drop _) rfl rfl rfl rfl ?_
-    refine .step (Step.store _) rfl rfl rfl rfl ?_
-    refine .step Step.align rfl rfl rfl rfl ?_
+    follow [.align, .add (rc+1+1) room, .align, .overflow (rc+1+1+1) full, .align, .drop _, .drop _, .drop _,
+      .store _, .align]
   · exact splitFull P _
-  exact surchargeFull P _
+  · exact surchargeFull P _
 
 private theorem paid (P : Nat → Option Refine.PStmt) (k : Policy)
     (rc : Felt) (r : Request) (balance net : Word) (room : r.recipient.val + net.val < 2^128)
@@ -87,17 +85,10 @@ private theorem paid (P : Nat → Option Refine.PStmt) (k : Policy)
     Route (code k P) (context 0) 5 (pending k rc r balance net) (rc+1+1+1+1)
       [0,cell balance,Felt.ofNat' (r.recipient.val + net.val),
         Felt.ofNat' (r.collector.val + r.fee.val)] := by
-  cases k <;> refine .step Step.align rfl rfl rfl rfl ?_
+  cases k <;> dsimp only [pending]
   all_goals
-    refine .step (Step.add (rc+1+1) room) rfl rfl rfl rfl ?_
-    refine .step Step.align rfl rfl rfl rfl ?_
-    refine .step (Step.add (rc+1+1+1) fits) rfl rfl rfl rfl ?_
-    refine .step Step.align rfl rfl rfl rfl ?_
-    refine .step (Step.tuple _) rfl rfl rfl rfl ?_
-    refine .step (Step.tuple _) rfl rfl rfl rfl ?_
-    refine .step (Step.paid _) rfl rfl rfl rfl ?_
-    refine .step (Step.store _) rfl rfl rfl rfl ?_
-    refine .step (Step.store _) rfl rfl rfl rfl ?_
+    follow [.align, .add (rc+1+1) room, .align, .add (rc+1+1+1) fits, .align, .tuple _, .tuple _, .paid _,
+      .store _, .store _]
     exact .ret rfl rfl
 
 /-- Discharge the common suffix for either policy and all pending amounts. -/
