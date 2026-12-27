@@ -178,6 +178,7 @@ test-rs: rs check-corelib
 test-runners: rs lean runners check-corelib
 	$(PYTHON) tools/test_storage_layout.py --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/test_oz_multisig.py --oracle $(HC_ORACLE)
+	$(PYTHON) tools/oz_erc20.py --oracle $(HC_ORACLE) --controls
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 	$(PYTHON) tools/check_starknet_host.py --runner $(RUNNERS)/release/host-run
 

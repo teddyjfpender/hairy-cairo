@@ -1,0 +1,76 @@
+{
+ "format": "hc-pinned-class/v1",
+ "about": "OpenZeppelin ERC20Upgradeable as hairy-cairo proves and measures it. tools/oz_erc20.py checks every field and can build the class again.",
+ "release": {
+  "repository": "https://github.com/OpenZeppelin/cairo-contracts",
+  "version": "4.0.1",
+  "revision": "bba6a71b15b2cd9b9a215b145aa49af8a6043a45",
+  "tree_sha256": "f8601d74288dc56efd2bb88ba302b2d1a324bc9d54e5c45d06cb2dcf4a157acf",
+  "licence": "MIT",
+  "module": "openzeppelin_presets::erc20::ERC20Upgradeable"
+ },
+ "build": {
+  "scarb": "2.22.0",
+  "cairo": "2.22.0",
+  "profile": "release",
+  "arguments": [
+   "--offline",
+   "--release",
+   "build",
+   "--ignore-cairo-version",
+   "-p",
+   "openzeppelin_presets",
+   "--target-kinds",
+   "starknet-contract"
+  ],
+  "changed_setting": {
+   "key": "allowed-libfuncs-list.name",
+   "source": "experimental",
+   "build": "audited"
+  },
+  "changed_tree_sha256": "bc75da8414381980ec8e8b1afbbc40426819b95731de6a59c9e866feb940dde7"
+ },
+ "class": {
+  "class_hash": "0x02dd4ae358341029b8f2d5a4dee3a36a9ae6a13aecf37a27c98754d57d0f9b3f",
+  "class_sha256": "d47967231299940aa582bddb4b1af1891f09abe3428e53a7c4386f112a1f523b",
+  "sierra_sha256": "1d5dd774b1e6154f4c6a4c3ede97d15051af653c6c033eb23391e52ef8a92c55",
+  "entries_sha256": "b5ede68649fb051c6fa3738adce34543de5b1c4b745b2c761c2f02b9bb6701a9",
+  "casm_sha256": "1890d6660ec89195dbad571d8965c517f3674673955937eb9ab759028259ebec",
+  "counts": {
+   "statements": 5946,
+   "types": 212,
+   "libfuncs": 466,
+   "functions": 65,
+   "class_felts": 3402,
+   "casm_words": 8604
+  },
+  "entry_points": [
+   {"kind": "EXTERNAL", "name": "renounce_ownership", "selector": "0x52580a92c73f4428f1a260c5d768ef462b25955307de00f99957df119865d", "function": 3},
+   {"kind": "EXTERNAL", "name": "transferFrom", "selector": "0x41b033f4a31df8067c24d1e9b550a2ce75fd4a29e1147af9752174f0e6cb20", "function": 17},
+   {"kind": "EXTERNAL", "name": "decimals", "selector": "0x4c4fb1ab068f6039d5780c68dd0fa2f8742cceb3426d19667778ca7f3518a9", "function": 14},
+   {"kind": "EXTERNAL", "name": "totalSupply", "selector": "0x80aa9fdbfaf9615e4afc7f5f722e265daca5ccc655360fa5ccacf9c267936d", "function": 15},
+   {"kind": "EXTERNAL", "name": "transfer", "selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e", "function": 9},
+   {"kind": "EXTERNAL", "name": "renounceOwnership", "selector": "0xd5d33d590e6660853069b37a2aea67c6fdaa0268626bc760350b590490feb5", "function": 5},
+   {"kind": "EXTERNAL", "name": "upgrade", "selector": "0xf2f7c15cbe06c8d94597cd91fd7f3369eae842359235712def5584f8d270cd", "function": 0},
+   {"kind": "EXTERNAL", "name": "transferOwnership", "selector": "0x14a390f291e2e1f29874769efdef47ddad94d76f77ff516fad206a385e8995f", "function": 4},
+   {"kind": "EXTERNAL", "name": "total_supply", "selector": "0x1557182e4359a1f0c6301278e8f5b35a776ab58d39892581e357578fb287836", "function": 6},
+   {"kind": "EXTERNAL", "name": "allowance", "selector": "0x1e888a1026b19c8c0b57c72d63ed1737106aa10034105b980ba117bd0c29fe1", "function": 8},
+   {"kind": "EXTERNAL", "name": "owner", "selector": "0x2016836a56b71f0d02689e69e326f4f4c1b9057164ef592671cf0d37c8040c0", "function": 1},
+   {"kind": "EXTERNAL", "name": "symbol", "selector": "0x216b05c387bab9ac31918a3e61672f4618601f3c598a2f3f2710f37053e1ea4", "function": 13},
+   {"kind": "EXTERNAL", "name": "approve", "selector": "0x219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c", "function": 11},
+   {"kind": "EXTERNAL", "name": "transfer_ownership", "selector": "0x2a3bb1eaa05b77c4b0eeee0116a3177c6d62319dd7149ae148185d9e09de74a", "function": 2},
+   {"kind": "EXTERNAL", "name": "balanceOf", "selector": "0x2e4263afad30923c891518314c3c95dbe830a16874e8abc5777a9a20b54c76e", "function": 16},
+   {"kind": "EXTERNAL", "name": "balance_of", "selector": "0x35a73cd311a05d46deda634c5ee045db92f811b4e74bca4437fcb5302b7af33", "function": 7},
+   {"kind": "EXTERNAL", "name": "name", "selector": "0x361458367e696363fbcc70777d07ebbd2394e89fd0adcaf147faccd1d294d60", "function": 12},
+   {"kind": "EXTERNAL", "name": "transfer_from", "selector": "0x3704ffe8fba161be0e994951751a5033b1462b918ff785c0a636be718dfdb68", "function": 10},
+   {"kind": "CONSTRUCTOR", "name": "constructor", "selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194", "function": 18}
+  ]
+ },
+ "same_program": [
+  {
+   "class_sha256": "b9deed4759e6720ead86829db3c034ab815f9d1671e8f2045e93112db4164ccc",
+   "setting": "sierra-replace-ids = true",
+   "about": "The same program, entry points, ABI, class hash and CASM. Only sierra_program_debug_info differs: it has the names of types, libfuncs and functions. conformance/contract-class/erc20.json and conformance/starknet-host/recorded.json were made with this file."
+  }
+ ]
+}
