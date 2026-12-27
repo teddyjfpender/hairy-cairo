@@ -52,25 +52,16 @@ theorem check_sound_performed {r : Report} (hcheck : check p c cert md = .ok r) 
   obtain ⟨hk, hent⟩ := check_kernelC hcheck hcomplete
   have ok := ((kernelC_strengthens hk).recorded (append := appendsAt p) (R := AppendStored)).watched
     (brought (p := p) (c := c) (cert := cert) (md := md) (r := r) (mem := mem) (enabled := enabled) (base := base) (s := s₀))
-  have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
   rw [entry_pc hent hfe] at hpc₀
-  have hv := kernelC_valid hk
-  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hk
-  obtain ⟨⟨⟨-, -⟩, hlen⟩, hentries⟩ := hk
-  obtain ⟨hentry, E, hE, hag⟩ := entry_agree_of (md := md) (c := c) (envs := r.envs) hlen
-    (fun x hx => by
-      have := hentries x hx
-      simp only [entryOkCB, Bool.and_eq_true] at this
-      exact this.1) hf hsizes hparams
-  obtain ⟨fe, hfe', hoff⟩ := entry_frame hlen hentries hf
+  obtain ⟨hentry, agree, fe, hfe', hoff⟩ := entry_state hcheck hcomplete (List.of_mem_zip hfe).1 hsizes hparams
   have live : ((annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) AppendStored).Live =
       (annotOf p c cert md r.envs).Live := Annot.recorded_live _
   have retPc : ((annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) AppendStored).RetPc =
       (annotOf p c cert md r.envs).RetPc := Annot.recorded_retPc _
   have sound := Annot.soundSeen
     (A := (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) AppendStored)
-    (hv.recorded annot_appends) hload (by simpa [Annot.recorded, annotOfF, annotOf] using hbase) htotal hentry
-    hpc₀ hap₀ ⟨E, hE, hag⟩ hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact hfinal) htfp
+    ((kernelC_valid hk).recorded annot_appends) hload (by simpa [Annot.recorded, annotOfF, annotOf] using hbase) htotal hentry
+    hpc₀ hap₀ agree hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact hfinal) htfp
     (by rw [live]; exact hap) (by rw [live]; exact hrc)
   rw [Annot.recorded_seen] at sound
   exact sound.imp (fun ⟨vs, h, rest⟩ => ⟨vs, ok.returns h, rest⟩) ok.illTyped
