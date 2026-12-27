@@ -8,7 +8,7 @@ The program has no gas counter and calls no system: no entry point of a contract
 
 Controls: a program that exchanges two results is no successor. A program with a hash builtin is not in the class.
 
-Usage: python3 -I tools/check_realized.py HC HC_ORACLE [--keep DIR]
+Usage: python3 -I tools/check_realized.py HC HC_ORACLE HC_CHECK HC_OPT [--keep DIR]
 """
 
 from __future__ import annotations
@@ -127,11 +127,11 @@ def test(hc: str, oracle: str, work: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    for name in ("hc", "oracle"):
+    for name in ("hc", "oracle", "check", "opt"):
         parser.add_argument(name, type=lambda text: str(Path(text).resolve()))
     parser.add_argument("--keep", type=Path)
     options = parser.parse_args()
-    os.environ["HC_ORACLE"] = options.oracle
+    os.environ.update(HC_ORACLE=options.oracle, HC_CHECK=options.check, HC_OPT=options.opt)
     with tempfile.TemporaryDirectory(prefix="hc-realized.") as scratch:
         work = Path(scratch)
         if options.keep:
