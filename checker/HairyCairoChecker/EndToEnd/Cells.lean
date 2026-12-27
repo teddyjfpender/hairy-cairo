@@ -12,7 +12,8 @@ namespace HairyCairoChecker.EndToEnd.Cells
 open Lean (Json)
 open HairyCairoSpec.EndToEnd.Cells
 
-private def kind (n : Nat) : Kind :=
+/-- A kind by its number. -/
+def kind (n : Nat) : Kind :=
   match n with
   | 0 => .number
   | 1 => .code

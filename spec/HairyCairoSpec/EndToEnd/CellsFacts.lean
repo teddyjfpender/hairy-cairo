@@ -286,7 +286,7 @@ def Kind.fits (base halt low top : Nat) (x : Felt) : Kind → Prop
   | .code => base ≤ x.val ∧ x.val ≤ top
   | .frame => 1 ≤ x.val ∧ x.val < 2 ^ 63
   | .halt => x.val = halt
-  | .region _ => low < x.val ∧ x.val ≤ top
+  | .region r => (low < x.val ∧ x.val ≤ top) ∧ r < 2 ^ 62
 
 theorem Kind.fits_mono {base halt low top top' : Nat} (le : top ≤ top') {x : Felt} {k : Kind}
     (h : k.fits base halt low top x) : k.fits base halt low top' x := by
@@ -381,8 +381,8 @@ theorem claim_sound {K : Settled} {e e' : Env} {x : Key × Fact} (wf : e.wf = tr
           back ▸ put_sound wf F look (.inl rfl) nofun, G.set (by omega) cell ?_, rfl, ?_⟩
         · rcases kind with rfl | ⟨region, listed⟩
           · trivial
-          · cases k <;> simp only [Kind.isRegion, Bool.false_eq_true] at region
-            exact given key listed x cell
+          · cases k <;> simp only [Kind.isRegion, Bool.false_eq_true, decide_eq_true_eq] at region
+            exact ⟨given key listed x cell, region⟩
         · intro k' v' eq
           exact ⟨by simp only; omega, by simp [Settled.set], nofun⟩
       · cases h

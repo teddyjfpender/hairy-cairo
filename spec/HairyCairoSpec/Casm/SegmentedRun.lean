@@ -271,7 +271,7 @@ theorem Realizable.above {on : OpcodeExtension → Bool} {mem : Memory} {n : Nat
   exact ⟨Nat.lt_of_lt_of_le (this _) (Nat.le_add_right _ _),
     Nat.lt_of_lt_of_le (this _) (Nat.le_add_right _ _), Nat.lt_of_lt_of_le (this _) (Nat.le_add_right _ _)⟩
 
-/-! ## One compiled program for both builds -/
+/-! ## Compiled programs for both builds -/
 
 /-- The words that the official compiler gives for `u8_overflowing_add`. `EndToEnd.Addition.example_words` in the
 checker proves that they are the words of the certified program, and chapter 23 runs them on cairo-vm-lean. -/
@@ -280,5 +280,16 @@ def additionWords : List Int :=
     12, 5200109446503366657, 5198420613823234047, 340282366920938463463374607431768211200, 4612389708016353278,
     5198983563776327680, 1, 5193354051357474816, 5189976364521848832, 0, 2345108766317314046, 5198983563776327680,
     1, 5193354051357474816, 5189976364521848832, 1, 2345108766317314046]
+
+/-- The words of the corpus program `recursion_fib`: `fib` calls itself twice, and starts at offset 0.
+`EndToEnd.Cells.fib_words` in the checker proves that they are the words of the compiled program. -/
+def fibWords : List Int :=
+  [290341444919459839, 1, 146226256843603965, 5, 5189976364521848832, 0,
+    2345108766317314046, 5198702088799944701, 1, 145944781866893311, 5, 5189976364521848832,
+    1, 2345108766317314046, 5198702088799944701, 1, 1226245742482522112, -16,
+    5198702088799944701, 2, 4617174774030761984, 1226245742482522112, -21, 5202361254907248640,
+    2345108766317314046, 1226245742482522112, 3, 2345108766317314046, 290341444919459839, 1,
+    5189976364521848832, 14, 1226245742482522112, -32, 5189976364521848832, 13,
+    4617174774030761984, 1226245742482522112, -37, 5202361254907248640, 2345108766317314046]
 
 end HairyCairoSpec.Casm.Segmented

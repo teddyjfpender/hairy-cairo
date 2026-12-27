@@ -600,10 +600,15 @@ class Proposal:
             elements.append(kind(k.elem[order[len(elements)]]))
         eqs = [i for o, i in p.code.items() if o in p.owner and i.op == "eq"]
         moves += [i.imm for i in eqs if i.op1 == "imm" and i.res == "add" and 0 <= i.imm < 2**15]
+
+        def arguments(row):
+            """The kinds of the cells below the saved words, up to the first one that the entry node lists."""
+            count = max([-key[1] - 2 for key in row if key[0] == "f"] + [0])
+            return [row.get(("f", j - count - 2), 0) for j in range(count)]
         self.certificate = dict(
             format="hc-cells/v1", nodes=nodes, functions=fns, regions=elements, step=max(moves),
             low=max([0] + [-i.off2 for i in eqs if i.op1 == "op0"]), tail=table and [self.prices, table],
-            given=[[o, *name(c)] for o, c in sorted(given)], entries=[[e, functions[m[0]]] for e, m in self.starts.items()])
+            given=[[o, *name(c)] for o, c in sorted(given)], entries=[[e, functions[m[0]], arguments(cells[m])] for e, m in self.starts.items()])
 
     def derived(self, n, i):
         """Lean finds the kind of the destination: a number, a copy, or an address plus a small constant."""

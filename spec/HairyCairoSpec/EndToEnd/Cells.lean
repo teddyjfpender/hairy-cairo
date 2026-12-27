@@ -252,7 +252,7 @@ def Shift.back (s : Shift) : Key → Key
 
 /-- An address into a region. -/
 def Kind.isRegion : Kind → Bool
-  | .region _ => true
+  | .region r => decide (r < 2 ^ 62)
   | _ => false
 
 /-- A cell of the frame itself, and not an argument. -/
@@ -410,5 +410,15 @@ def Cert.ok (c : Cert) (ws : List Int) : Bool :=
     match c.tail with
     | none => true
     | some (t, k) => decide (ws.length ≤ t) && k.isRegion
+
+/-- What the caller of the program has written below the first frame: the arguments and both saved words. -/
+def entryEnv (args : List Kind) : Env :=
+  ⟨some 0, (.fp (-1), .held .halt none) :: (.fp (-2), .held .frame none) ::
+    args.zipIdx.map fun x => (.fp ((x.2 : Int) - args.length - 2), .held x.1 none)⟩
+
+/-- **The check of an entry point**: function `f` starts at the offset `o`, with these arguments. -/
+def Cert.starts (c : Cert) (args : List Kind) (f o : Nat) : Bool :=
+  args.all (fun k => k == .number || k.isRegion) &&
+    c.fns[f]?.any fun fn => c.goes f ⟨0, false⟩ (entryEnv args) (·.at_ == o) fn.entry
 
 end HairyCairoSpec.EndToEnd.Cells
