@@ -356,6 +356,45 @@ The test writes `contract-applications.json` only after every step passes. Use
 the original reports for the supported path and assumptions. A successful run is
 evidence for those profiles only. It contributes zero to the release proof count.
 
+## Read a multiplication by a saved constant
+
+The [multisig preset](../reference/storage-layout.md#review-a-multisig-rotation)
+packs two integers into a storage word. Its getter and setter multiply by a
+power of two from an earlier stack cell. The equations are in the Cairo
+field. A consumer must still prove the integer bounds before interpreting
+the result as a packed storage value.
+
+Import [`MeteredStackScale`](../../tools/MeteredStackScale.lean) and call
+`MeteredPayment.Flow.stackScale k next pc ap fp ks fs` in a path reader.
+Both operands must be direct stack reads. The rule checks that one of their
+slots carries `Fact.lit slot k` in the current path facts. It passes
+`Fact.scale destination otherSlot k` and the updated registers to `next`.
+For a coefficient embedded in the instruction stream, use the original
+`MeteredPayment.scaled` rule.
+
+`MeteredPayment.Flow.stackScale_sound` proves the continuation goal under
+`Flow.Bound` for any successful execution satisfying the incoming facts.
+Those facts must already hold in that same memory. The untrusted witness
+may assign the second factor arbitrarily subject to the CPU constraints.
+The rule adds no assumption about how a hint computes that factor.
+
+To check the original `MultisigAccountUpgradeable` pair, use the VM checkout
+prepared for the metered calls above and the exact external release files
+pinned by [the multisig profile](../../tools/oz_multisig.py).
+
+```sh
+python3 -IB tools/test_metered_stack_scale.py --vm-root "$VM_ROOT" \
+  --class "$CLASS" --casm "$CASM"
+```
+
+The report gives the instruction positions and the transitive assumptions.
+The [controls](../../tools/MeteredStackScaleCheck.lean) check both operand
+orders, changed multipliers, moved operands, missing literals, the AP update,
+an FP-relative input and the immediate rule. The short continuation tests
+use an isolated instruction followed by the VM return sentinel. These local
+tests establish neither reachability in the original program nor the
+multisig permission policy.
+
 ## What a replay checks
 
 The pinned Rust runner reconstructs the metered image from Sierra and checks it against
