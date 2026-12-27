@@ -155,10 +155,39 @@ def part (n : Nat) : P Part := do
   if ← eat ";" then return .fn h none
   return .fn h (some (← body n))
 
+/-- The tokens up to the end of a declaration, `n` braces deep. -/
+def toEnd : Nat → List Token → Option (List Token × List Token)
+  | _, [] => none
+  | 0, .sym ";" :: ts => some ([.sym ";"], ts)
+  | 1, .sym "}" :: ts => some ([.sym "}"], ts)
+  | n, t :: ts =>
+      let n := match t with | .sym "{" => n + 1 | .sym "}" => n - 1 | _ => n
+      (toEnd n ts).map fun (a, b) => (t :: a, b)
+
+/-- A declaration as text. -/
+def raw (n : Nat) (e : Refusal) : P ItemC := do
+  let as ← tags n
+  let shown ← eat "pub"
+  let inner ← if shown then eat "(" else pure false
+  if inner then expect "crate"; expect ")"
+  let k ← peek
+  unless k ∈ kinds do throw e
+  skip
+  let x ← name
+  match toEnd 0 (← get) with
+  | some (ts, rest) => set rest; return .raw as inner (shown && !inner) k x ts e
+  | none => throw e
+
+/-- A declaration, or its text if the parser cannot read it. -/
+def orRaw (n : Nat) (read : P ItemC) : P ItemC := fun ts =>
+  match read ts with
+  | .ok r => .ok r
+  | .error e => raw n e ts
+
 /-- One declaration. -/
 def item : Nat → P ItemC
   | 0 => unsupported "a module that is too deep"
-  | n + 1 => do
+  | n + 1 => orRaw n do
       let as ← tags n
       let e ← eat "pub"
       if (← peek) = "(" then unsupported "scoped visibility"

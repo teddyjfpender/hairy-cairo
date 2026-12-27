@@ -125,6 +125,9 @@ inductive ItemC where
   | mod (tags : List Tag) (exported : Bool) (name : String) (items : List ItemC)
   /-- `mod x;`: a module in a file of its own. -/
   | file (tags : List Tag) (exported : Bool) (name : String)
+  /-- A declaration that the parser cannot read, such as a generic function. Only its kind and its name have a
+  meaning. `inner` is `pub(crate)`, and `rest` goes up to its end. -/
+  | raw (tags : List Tag) (inner : Bool) (exported : Bool) (kind name : String) (rest : List Token) (reason : Refusal)
 
 /-- A file. -/
 abbrev FileC := List ItemC
@@ -190,6 +193,18 @@ def balanced : Nat → List Token → Bool
   | n + 1, .sym "}" :: ts => balanced n ts
   | n, _ :: ts => balanced n ts
 
+/-- The words that begin a declaration with a name. -/
+def kinds : List String := ["struct", "enum", "fn", "trait", "impl", "const", "mod", "type"]
+
+/-- The tokens end where the declaration does: at the first `;` outside braces, or where the first braces close. So such a
+text cannot hide the next declaration. -/
+def ended : Nat → List Token → Bool
+  | 0, [.sym ";"] | 1, [.sym "}"] => true
+  | 0, .sym ";" :: _ | 0, .sym "}" :: _ | 1, .sym "}" :: _ | _, [] => false
+  | n, .sym "{" :: ts => ended (n + 1) ts
+  | n + 1, .sym "}" :: ts => ended n ts
+  | n, _ :: ts => ended n ts
+
 /-- The tokens of a body with its braces. -/
 def Body.toks : Body → Toks
   | .read b => sy "{" ++ Stmt.all b ++ sy "}"
@@ -249,6 +264,9 @@ def ItemC.toks : ItemC → Toks
       commas (args.map fun a => nm a.1 ++ sy ":" ++ pathC a.2) trail ++ sy ")" ++ sy ";"
   | .mod as e x is => tagsToks as ++ pubToks e ++ wd "mod" ++ nm x ++ sy "{" ++ ItemC.all is ++ sy "}"
   | .file as e x => tagsToks as ++ pubToks e ++ wd "mod" ++ nm x ++ sy ";"
+  | .raw as inner e k x ts _ => tagsToks as ++
+      (if inner then need (!e) (wd "pub" ++ sy "(" ++ wd "crate" ++ sy ")") else pubToks e) ++
+      need (k ∈ kinds && ended 0 ts) (wd k ++ nm x ++ some ts)
 /-- The tokens of declarations. -/
 def ItemC.all : List ItemC → Toks
   | [] => some []

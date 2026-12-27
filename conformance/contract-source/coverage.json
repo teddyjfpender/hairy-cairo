@@ -110,7 +110,7 @@
   "max_entrypoint__max_entrypoint_contract": {
    "accepted": {},
    "entry_points": 1,
-   "reason": "source: module `cairo_level_tests::contracts::max_entrypoint`: fixed-size array type is outside the fragment",
+   "reason": "source: attribute `abi` on impl `Impl` is outside the fragment",
    "refused": {},
    "source_sha256": {
     "cairo_level_tests::contracts::max_entrypoint": "bd974d24c45272909462f7e8a593ce457e2cf5b1468360916b4527f0a13876c8"
@@ -205,6 +205,7 @@
     "cairo_level_tests::components::mintable": "4c727bad9432185cf7a222cc36d3eb1f6c698cb567bdc802ed9326076f632880",
     "cairo_level_tests::components::ownable": "45f23465a2f26799d4821aa4bc406af5f13a83401c86ac08cb8c4374488ee75e",
     "cairo_level_tests::components::upgradable": "eaade3fe6b7cc9ef5e99d895747aece5fa9992d49014a91f3137ef2fe4752184",
+    "cairo_level_tests::contracts": "8c46fa52a07552a0d1fa1086f426c9f4a24b21d249443f161a46b1bd082564cc",
     "cairo_level_tests::contracts::mintable": "7b1ce8684771c733c9565323b6488677a556de2ec393e57a6f873e594d312211"
    },
    "upstream_code": true
@@ -275,7 +276,7 @@
    "entry_points": 17,
    "refused": {
     "mint": "source: macro `get_dep_component!` in the body of `mint` is outside the fragment",
-    "upgrade": "source: type `ClassHash` is outside the fragment"
+    "upgrade": "source: `replace_class_syscall`, whose declaration the reader does not know is outside the fragment"
    },
    "source_sha256": {
     "cairo_level_tests": "f60f4aa5ce729c4e16ab8eae6ed34e035e56008216cfc018899e10aaa55a1ea0",
@@ -284,6 +285,7 @@
     "cairo_level_tests::components::mintable": "4c727bad9432185cf7a222cc36d3eb1f6c698cb567bdc802ed9326076f632880",
     "cairo_level_tests::components::ownable": "45f23465a2f26799d4821aa4bc406af5f13a83401c86ac08cb8c4374488ee75e",
     "cairo_level_tests::components::upgradable": "eaade3fe6b7cc9ef5e99d895747aece5fa9992d49014a91f3137ef2fe4752184",
+    "cairo_level_tests::contracts": "8c46fa52a07552a0d1fa1086f426c9f4a24b21d249443f161a46b1bd082564cc",
     "cairo_level_tests::contracts::multi_component": "5e93cf28e9fc7aea4a330feb12e0d7df130a9b82555122dd7d342a0a0372bfd1"
    },
    "upstream_code": true
@@ -382,6 +384,7 @@
     "cairo_level_tests::components::mintable": "4c727bad9432185cf7a222cc36d3eb1f6c698cb567bdc802ed9326076f632880",
     "cairo_level_tests::components::ownable": "45f23465a2f26799d4821aa4bc406af5f13a83401c86ac08cb8c4374488ee75e",
     "cairo_level_tests::components::upgradable": "eaade3fe6b7cc9ef5e99d895747aece5fa9992d49014a91f3137ef2fe4752184",
+    "cairo_level_tests::contracts": "8c46fa52a07552a0d1fa1086f426c9f4a24b21d249443f161a46b1bd082564cc",
     "cairo_level_tests::contracts::ownable_erc20": "64f1eee6fd13f02349d8bb5bda2fde6f4fccbd6be0ca4c5c9a3c3d813db85b4c"
    },
    "upstream_code": true
@@ -399,7 +402,7 @@
   "test_contract__test_contract": {
    "accepted": {},
    "entry_points": 9,
-   "reason": "source: module `cairo_level_tests::contracts::test_contract`: fixed-size array type is outside the fragment",
+   "reason": "source: attribute `abi` on impl `Impl` is outside the fragment",
    "refused": {},
    "source_sha256": {
     "cairo_level_tests::contracts::test_contract": "559eddf8340ef33f41d467f047f39bdab46e68672c39a20ad704d35df013e6ad"
@@ -429,7 +432,7 @@
    "refused": {
     "handle_deposit": "source: attributes of this entry point is outside the fragment",
     "initiate_withdraw": "source: `:` where `)` was expected in the body of `initiate_withdraw` is outside the fragment",
-    "set_l1_bridge": "source: type `EthAddress` is outside the fragment"
+    "set_l1_bridge": "source: `L1BridgeSet`, whose declaration the reader does not know is outside the fragment"
    },
    "source_sha256": {
     "cairo_level_tests::contracts::token_bridge": "3221f7c5f26df91ed1e2d03235de3c0aaff67e4c88a69751420ebe842abb71d7"
@@ -457,7 +460,7 @@
    },
    "entry_points": 5,
    "refused": {
-    "upgrade": "source: type `ClassHash` is outside the fragment"
+    "upgrade": "source: `replace_class_syscall`, whose declaration the reader does not know is outside the fragment"
    },
    "source_sha256": {
     "cairo_level_tests": "f60f4aa5ce729c4e16ab8eae6ed34e035e56008216cfc018899e10aaa55a1ea0",
@@ -466,6 +469,7 @@
     "cairo_level_tests::components::mintable": "4c727bad9432185cf7a222cc36d3eb1f6c698cb567bdc802ed9326076f632880",
     "cairo_level_tests::components::ownable": "45f23465a2f26799d4821aa4bc406af5f13a83401c86ac08cb8c4374488ee75e",
     "cairo_level_tests::components::upgradable": "eaade3fe6b7cc9ef5e99d895747aece5fa9992d49014a91f3137ef2fe4752184",
+    "cairo_level_tests::contracts": "8c46fa52a07552a0d1fa1086f426c9f4a24b21d249443f161a46b1bd082564cc",
     "cairo_level_tests::contracts::upgradable_counter": "c3f6dcc5aafdd5b3707932dbe14b258a6a9a51abf0b09df4711aafe33d6fc341"
    },
    "upstream_code": true
@@ -530,6 +534,7 @@
     "cairo_level_tests::components::mintable": "4c727bad9432185cf7a222cc36d3eb1f6c698cb567bdc802ed9326076f632880",
     "cairo_level_tests::components::ownable": "45f23465a2f26799d4821aa4bc406af5f13a83401c86ac08cb8c4374488ee75e",
     "cairo_level_tests::components::upgradable": "eaade3fe6b7cc9ef5e99d895747aece5fa9992d49014a91f3137ef2fe4752184",
+    "cairo_level_tests::contracts": "8c46fa52a07552a0d1fa1086f426c9f4a24b21d249443f161a46b1bd082564cc",
     "cairo_level_tests::contracts::with_erc20": "1fbd887a39f75bcfec28c2d678212745b304857b1e5384951c228b2a1041e7e4"
    },
    "upstream_code": true
@@ -566,6 +571,7 @@
     "cairo_level_tests::components::mintable": "4c727bad9432185cf7a222cc36d3eb1f6c698cb567bdc802ed9326076f632880",
     "cairo_level_tests::components::ownable": "45f23465a2f26799d4821aa4bc406af5f13a83401c86ac08cb8c4374488ee75e",
     "cairo_level_tests::components::upgradable": "eaade3fe6b7cc9ef5e99d895747aece5fa9992d49014a91f3137ef2fe4752184",
+    "cairo_level_tests::contracts": "8c46fa52a07552a0d1fa1086f426c9f4a24b21d249443f161a46b1bd082564cc",
     "cairo_level_tests::contracts::with_ownable": "ad2c014f3f171330f927a70799618a2a02ae7b4f03643c80bca6e873afe7f741"
    },
    "upstream_code": true
@@ -777,18 +783,34 @@
     "constructor": "source: type `ByteArray` is outside the fragment",
     "name": "source: type `ByteArray` is outside the fragment",
     "symbol": "source: type `ByteArray` is outside the fragment",
-    "upgrade": "source: type `ClassHash` is outside the fragment"
+    "upgrade": "source: `ClassHash`, whose declaration the reader does not know is outside the fragment"
    },
    "source_sha256": {
     "openzeppelin_access": "170e7cdddd1a222003e41f9ab20caf12600300a8776e30e9a56d940853fb7ec5",
     "openzeppelin_access::ownable": "4befa5bc98129bdc3313245aa77d2d386b25e3b431f7b8c66d1175bb3495c93c",
     "openzeppelin_access::ownable::ownable": "707aa4c768294d3b3fcb3cdabca1c69205ad58aa5661b3ede3e49c3182c2632e",
+    "openzeppelin_interfaces": "e0f305c31f7c8fe2c2c66bfe16ec4c88d1d4c5c4dfe6e869c2254d7b10dc40b1",
+    "openzeppelin_interfaces::access": "f8ee43f14fffc89bdc93d008639e237ff4805f4740c4ac9bf8dc2a1fb7f6e8f8",
+    "openzeppelin_interfaces::access::ownable": "cd5a5ae59adb15ad33aa4241f884d1e8a6e9be8b64a0f2e75402ca8cf5603d5a",
+    "openzeppelin_interfaces::token": "4a0a8be15a7f54d9c7d56ba31e597c7e13b5cec8d5948d350d309db5cc17f0f6",
+    "openzeppelin_interfaces::token::erc20": "9ce11e9ec06f110283fd885b91e27b6ceb74b4ff0177aa10448c5b092a881ae3",
+    "openzeppelin_interfaces::upgrades": "54e86427094f9e6d87b07884aef7b354b898682127ba8f4b0742d9e63c6b926b",
+    "openzeppelin_interfaces::utils": "9733be27257611b1a25e3a82a7c70d780a449345118c13df3e40eca3cf26300a",
+    "openzeppelin_interfaces::utils::nonces": "5d5bc5e1b60061099a2c7f4909bac35243745e8e281e040bce890d6f38dd4a67",
+    "openzeppelin_interfaces::utils::snip12": "a2768b996a00299b72373419407ea99f62174a71ee0f398b3acb4bcd65d38397",
     "openzeppelin_presets::erc20": "afff39c4f74734bd36c1d37f1d5e83d65f723e5706339dbfe6b1b4a201d33966",
     "openzeppelin_token": "b5bb5c84ed53a5c6dfd5f251fcdf303f94ef311d91074cc3e665545e0c3a24c3",
     "openzeppelin_token::erc20": "2590dec80e43188138ed99c821139f2c7dabf4b86656520e338a229bbaeaf725",
     "openzeppelin_token::erc20::erc20": "a880f52fc3b05e3990b894537cdfc867b4aeddbad04baf908d46fe7d82194b61",
+    "openzeppelin_token::erc20::snip12_utils": "cff8d2e30883b0a2792f50756620b136d6f4f035f31024b9c817859da8bba0b6",
+    "openzeppelin_token::erc20::snip12_utils::permit": "2b2357a3bc2bc18459e036af2cf24a7236d3688028485f2934bd20cfd98ada0b",
     "openzeppelin_upgrades": "21947f4f8ca77c779757333fa1a025c060a0b0a21c354081595ed323c5a4c152",
-    "openzeppelin_upgrades::upgradeable": "49c32437151a967d5f076558be62b916075e67e77e2164b155c9d19bde46c31d"
+    "openzeppelin_upgrades::upgradeable": "49c32437151a967d5f076558be62b916075e67e77e2164b155c9d19bde46c31d",
+    "openzeppelin_utils": "7d54e88ed70ab10d714f37a3d130d127d64e50c5772971908aac3a19062e5f0b",
+    "openzeppelin_utils::cryptography": "8bce9a1571053868880490de60fbc2a84c8869d28c1803d3f68eda6db736f8d9",
+    "openzeppelin_utils::cryptography::nonces": "11cae4f2676b88ed1a270ec3bdf30682b1cab44a573a3aae230e7cdd9db8c9b6",
+    "openzeppelin_utils::cryptography::snip12": "3f4f2df594222f603da5aeb25dcb28c81b4289ed3bb6969b3cdcd573012dad65",
+    "openzeppelin_utils::execution": "7e1babd25b8328c80c075ab7bdf4673225f7b556e65687a666b615da4905a783"
    },
    "upstream_code": true
   }

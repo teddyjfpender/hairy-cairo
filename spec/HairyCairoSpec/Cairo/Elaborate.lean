@@ -78,6 +78,8 @@ structure Globals where
   imports : List String := []
   /-- Constants with their paths. Only a contract has them; the reader for programs refuses `const`. -/
   consts : List (List String × Expr × T) := []
+  /-- Names that no variable can have, because the module of a contract binds them. The reader for programs has none. -/
+  bound : List String := []
 
 /-- What the elaborator learns on its way. -/
 structure State where
@@ -543,7 +545,10 @@ def bindings (g : Globals) (nested : Bool) : Nat → Pat → T → Place → M (
   | n + 1, pat, t, p => do
       match pat with
       | .wild => return []
-      | .bind m x => nameable x; return [⟨x, t, p, m⟩]
+      | .bind m x =>
+          nameable x
+          if x ∈ g.bound then unsupported s!"the variable `{x}` with the name of a declaration"
+          return [⟨x, t, p, m⟩]
       | .tuple ps _ =>
           let ts ← ps.mapM fun _ => fresh
           same t (.tup ts)

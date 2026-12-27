@@ -39,9 +39,12 @@ This is what its sources use and the reader did not know. The order is by what e
   a choice between two. If the reader finds none or two, a use of it is refused.
 - **A body that the parser cannot read stays in the tree as text.** The tree still has all tokens of the file. The braces in the text must
   fit, so it cannot hide the next declaration. Who uses the function is refused, with the reason.
-- **An import without a meaning here is allowed, and a use of it is refused.** A name with a meaning, such as `Zero` or `Map`, must come from
-  its own path. A trait can bring a method with a known name into scope. So each known method asks for its own trait too,
-  and then Cairo refuses the other one as ambiguous.
+- **One rule for names.** Every text is read with the names of the module where it stands, and all readers get them from one place, `Scope`.
+  A module that gives a name another meaning is refused: by a declaration, a generic parameter, or an import that is not the name's own path. The first version
+  checked this separately at each place and forgot some: aliases of functions, and names in interfaces, events and constants. A review found seven
+  sources that were accepted with the class of another contract. [24.8.3](../spec/24-source-to-sierra.md#2483-how-it-works) has the rule.
+- **A file stands only where its parent says `mod x;`.** So it cannot take the place of a module that is written in the parent. This needs more files:
+  each package from its root to the module.
 
 The checker does not change, with one exception: it now sees that a path is impossible if a word is zero by one fact and not zero by
 another. This is proved like the other facts.
@@ -50,9 +53,13 @@ another. This is proved like the other facts.
 
 The meaning of these declarations is trusted text: `Project` and `Unit` in `spec/HairyCairoSpec/Contract`. We looked for more that
 could be checked. Everything that these modules say ends in the system calls and results of an entry point, and those are
-compared with the class. A wrong storage address, selector, hook or constant is refused at the comparison. So such a
-mistake of the reader matters only if the class makes the same one. The other danger is a declaration that the reader passes over in
-silence. Therefore the lists of attributes and declarations are closed.
+compared with the class. An honest class shows a wrong storage address, selector, hook or constant at the comparison. **That does not help against
+someone who supplies both the source and the class.** They can find a source that the reader misunderstands, and give the class of what it
+understood. So a mistake of the reader about the meaning of a source is a wrong acceptance, and the reader must refuse everything that it does not know for certain. The lists of
+attributes and declarations are closed, and so is the list of names with a meaning. `make test-contract-source` gives each of these names another meaning at
+each place, compiles the result with the official compiler, and requires that the reader does not take it for the plain contract.
+
+That a source is valid Cairo is assumed. The reader does not check types or traits like the compiler.
 
 ## Alternatives
 

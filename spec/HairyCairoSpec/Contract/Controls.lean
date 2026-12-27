@@ -102,7 +102,7 @@ example : ran "self.other.write(by); by" [1] [] = none := by decide +kernel
 
 /-- The entry points of the contract with one more declaration, or `none` if the reader refuses it. -/
 private def listed (more : String) : Option (List String) :=
-  match readContract short none [(["crate"], text (head ++ more ++ " }"))] with
+  match readContract short none [(["crate"], text ("trait I<T> { fn get(self: @T) -> u128; } " ++ head ++ more ++ " }"))] with
   | .ok c => some (c.entries.map (·.name))
   | .error _ => none
 
@@ -131,7 +131,7 @@ example : listed "#[cfg(test)] #[derive(Drop, starknet::Event)] struct A { }" = 
 /-- A component in a file of its own: a variable, an event, a constant, a hook and a function that a contract can embed.
 The hash of a name is its length, so `sum` has the address 3 and `Up` the selector 2. -/
 private def part : String :=
-  "#[starknet::component] pub mod part { use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
+  "pub trait Any<T> { fn limit(self: @T) -> u128; } #[starknet::component] pub mod part { use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
    #[storage] pub struct Storage { sum: u128 }
    #[event] #[derive(Drop, starknet::Event)] pub enum Event { Up: Up }
    #[derive(Drop, starknet::Event)] pub struct Up { by: u128 }
@@ -194,5 +194,41 @@ example : (listed "fn é() { }").isNone = true := by decide +kernel
 example : (Body.text [.sym "}", .sym "{"] (.unsupported "")).toks = none := by decide
 example : listed "fn odd() { [1] } #[external(v0)] fn get(self: @ContractState) -> u128 { self.sum.read() }" =
     some ["get"] := by decide +kernel
+
+/-! ## Names with another meaning
+
+Cairo accepts each of these declarations. The reader refuses the contract, or the function that uses the name. -/
+
+/-- The function `f` of a small contract, with declarations before and in it, and whether the reader knows what it does. -/
+private def told (before inside body : String) (more : List (List String × ByteArray) := []) : Option Bool :=
+  match readContract short none ((["crate"], text (before ++ " #[starknet::interface] trait IO<T> { fn g(self: @T) -> u128; }
+     #[starknet::contract] mod c { use starknet::ContractAddress; use starknet::storage::StoragePointerWriteAccess;
+     #[storage] struct Storage { sum: u128 } " ++ inside ++
+     " #[external(v0)] fn f(ref self: ContractState, a: ContractAddress) -> u128 { " ++ body ++ " } }")) :: more) with
+  | .ok c => (c.entries.find? (·.name = "f")).map (·.act.toOption.isSome)
+  | .error _ => none
+
+/-- An import gives a name its meaning only from the path of this name. -/
+example : told "" "use starknet::get_caller_address;" "let _b = get_caller_address(); 1" = some true := by decide +kernel
+example : told "" "use starknet::get_contract_address as get_caller_address;" "let _b = get_caller_address(); 1" = none := by
+  decide +kernel
+
+/-- The types of an interface have the meaning of its file. -/
+example : told "use starknet::ContractAddress;" "use super::{IODispatcher, IODispatcherTrait};" "IODispatcher { contract_address: a }.g()" =
+    some true := by decide +kernel
+example : told "use core::integer::u64 as u128;" "use super::{IODispatcher, IODispatcherTrait};"
+    "IODispatcher { contract_address: a }.g()" = some false := by decide +kernel
+
+/-- A constant has the type that its own module names. -/
+example : told "" "mod M { pub const X: u8 = 255; }" "M::X.into()" = some true := by decide +kernel
+example : told "" "mod M { use core::felt252 as u8; pub const X: u8 = 255; }" "M::X.into()" = some false := by decide +kernel
+
+/-- `None` is no constant and no import. -/
+example : told "" "const None: Option<u128> = Option::Some(9);" "1" = none := by decide +kernel
+
+/-- A file cannot take the place of a module that is written in its parent. -/
+example : told "mod N { pub const Y: u128 = 1; }" "" "1" [(["crate", "N"], text "pub const Y: u128 = 2;")] = none := by decide +kernel
+example : told "mod N;" "" "1" [(["crate", "N"], text "pub const Y: u128 = 2;")] = some true := by decide +kernel
+example : told "#[cfg(test)] mod N;" "" "1" [(["crate", "N"], text "pub const Y: u128 = 2;")] = none := by decide +kernel
 
 end HairyCairoSpec.Contract

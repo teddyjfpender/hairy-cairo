@@ -154,50 +154,64 @@ POOL_CHANGES = {
 }
 ALIAS = "impl GateInner = GateComponent::InnerImpl<ContractState>;"
 HOOKS = "    impl Hooks of"
-# Constructs in pool/ that the reader must refuse with these reasons.
+PURSE = {"constructor", "fill", "held", "total", "unit"}
+GATED = {"constructor", "fill", "hand_over"}
+# Constructs in pool/ that the reader does not know: the change, a part of the reason, and the entry points that use it. An empty
+# set stands for all of them. The compiler accepts each source, so a removed declaration has another one behind it.
 POOL_UNREAD = {
-    "a second impl for the hooks": ([(HOOKS, "    impl More of PurseComponent::HooksTrait<ContractState> {}\n\n" + HOOKS)], "Hooks::before"),
-    "no impl for the hooks": ([("of PurseComponent::HooksTrait<ContractState>", "of PurseComponent::Other<ContractState>")], "impl `Hooks`"),
-    "`#[cfg(test)]` on the impl of the hooks": ([(HOOKS, "    #[cfg(test)]\n" + HOOKS)], "attribute"),
-    "`#[cfg(test)]` on a hook": ([("        fn before(ref self: PurseComponent", "        #[cfg(test)]\n        fn before(ref self: PurseComponent")], "cfg"),
-    "`#[cfg(test)]` on a component": ([("#[starknet::component]\npub mod GateComponent", "#[cfg(test)]\n#[starknet::component]\npub mod GateComponent")], "no component"),
-    "`#[cfg(test)]` on a file": ([("pub mod gate;", "#[cfg(test)]\npub mod gate;")], "gate::GateComponent"),
-    "`#[cfg(test)]` on an export": ([("pub use gate::", "#[cfg(test)]\npub use gate::")], "attribute"),
-    "`#[cfg(test)]` on a function of a component": ([("        fn check(", "        #[cfg(test)]\n        fn check(")], "cfg"),
-    "`#[cfg(test)]` on a constant": ([("        pub const FULL", "        #[cfg(test)]\n        pub const FULL")], "cfg"),
-    "a component without `#[substorage(v0)]`": ([("        #[substorage(v0)]\n        gate", "        gate")], "attributes of member `gate`"),
-    "the storage of another component": ([("gate: GateComponent::Storage", "gate: PurseComponent::Storage")], "another type than"),
-    "the events of another component": ([("GateEvent: GateComponent::Event", "GateEvent: PurseComponent::Event")], "another type than"),
-    "an impl for another state": ([(ALIAS, ALIAS.replace("<ContractState>", "<ContractState, Hooks>"))], "self.gate."),
-    "an export of everything": ([("pub use gate::GateComponent;", "pub use gate::*;")], "`*`"),
+    "`#[cfg(test)]` on an impl of the hooks": (
+        [(HOOKS, "    #[cfg(test)]\n    impl Hooks of PurseComponent::HooksTrait<ContractState> {}\n\n" + HOOKS)], "attribute", set()),
+    "`#[cfg(test)]` on a hook": ([("        fn before(ref self: PurseComponent", "        #[cfg(test)]\n        fn before(ref self: PurseComponent")], "cfg", set()),
+    "`#[cfg(test)]` on a component": (
+        [("#[starknet::component]\npub mod GateComponent", "#[cfg(test)]\n#[starknet::component]\npub mod GateComponent {}\n#[starknet::component]\npub mod GateComponent")],
+        "GateComponent", set()),
+    "`#[cfg(test)]` on a file": ([("pub mod gate;", "#[cfg(test)]\npub mod gate;\npub mod gate;")], "does not declare as `mod gate;`", set()),
+    "`#[cfg(test)]` on an export": ([("pub use gate::", "#[cfg(test)]\npub use purse::PurseComponent as GateComponent;\npub use gate::")], "`GateComponent` twice", set()),
+    "`#[cfg(test)]` on a function of a component": (
+        [("        fn check(", "        #[cfg(test)]\n        fn check(self: @ComponentState<TContractState>) {}\n\n        fn check(")], "cfg", GATED),
+    "`#[cfg(test)]` on a constant": ([("        pub const FULL", "        #[cfg(test)]\n        pub const FULL: felt252 = 'full';\n        pub const FULL")], "cfg", PURSE),
+    "an export of everything": ([("pub use gate::GateComponent;", "pub use gate::*;")], "`*`", set()),
     "a macro in a function of a component": (
-        [("            self.keeper.write(keeper);", "            self.keeper.write(keeper); let _x = get_dep_component!(@self, Other);")], "macro"),
-    "a storage trait that is not imported": ([("    use starknet::storage::StoragePointerReadAccess;\n", "")], "without `use`"),
-    "a constant that is computed": ([("UNIT: u8 = 6", "UNIT: u8 = 5 + 1")], "Chosen::UNIT"),
+        [("            self.keeper.write(keeper);", "            self.keeper.write(keeper); let _x: u8 = consteval_int!(1 + 2);")], "macro", {"constructor", "hand_over"}),
+    "a constant that is computed": ([("UNIT: u8 = 6", "UNIT: u8 = 5 + 1")], "Chosen::UNIT", {"unit"}),
+}
+# The same for sources that the compiler rejects. The claim is not about them, but the reader sees what is wrong.
+POOL_INVALID = {
+    "a second impl for the hooks": ([(HOOKS, "    impl More of PurseComponent::HooksTrait<ContractState> {}\n\n" + HOOKS)], "Hooks::before", {"fill"}),
+    "no impl for the hooks": ([("of PurseComponent::HooksTrait<ContractState>", "of PurseComponent::Other<ContractState>")], "impl `Hooks`", set()),
+    "a component without `#[substorage(v0)]`": ([("        #[substorage(v0)]\n        gate", "        gate")], "attributes of member `gate`", GATED),
+    "the storage of another component": ([("gate: GateComponent::Storage", "gate: PurseComponent::Storage")], "another type than", GATED),
+    "the events of another component": ([("GateEvent: GateComponent::Event", "GateEvent: PurseComponent::Event")], "another type than", GATED),
+    "an impl for another state": ([(ALIAS, ALIAS.replace("<ContractState>", "<ContractState, Hooks>"))], "self.gate.", GATED),
+    "a storage trait that is not imported": ([("    use starknet::storage::StoragePointerReadAccess;\n", "")], "without `use`", {"fill"}),
 }
 INNER = "#[generate_trait]\n    impl Inner of InnerTrait {"
-# Constructs that change what the compiler makes of token.cairo. The reader must refuse each with this reason.
+SENT = "self.emit(Sent { from, to, amount });"
+# The same as POOL_UNREAD for token.cairo.
 UNREAD = {
-    "`#[cfg(test)]` on a storage variable": ([("owner: ContractAddress,\n        balances", "#[cfg(test)]\n        owner: ContractAddress,\n        balances")], "cfg"),
-    "`#[rename]` on a storage variable": ([("        balances: Map", "        #[rename(\"other\")]\n        balances: Map")], "string in double quotes"),
-    "`#[flat]` on an event": ([("        Sent: Sent", "        #[flat]\n        Sent: Sent")], "event `Sent`"),
-    "`#[cfg(test)]` on a helper": ([("        fn spend", "        #[cfg(test)]\n        fn spend")], "cfg"),
-    "`#[cfg(test)]` on the impl of the helpers": ([("#[generate_trait]\n    impl Inner", "#[cfg(test)]\n    #[generate_trait]\n    impl Inner")],
-                                                 "attribute"),
+    "`#[cfg(test)]` on a storage variable": ([("owner: ContractAddress,\n        balances", "#[cfg(test)]\n        other: ContractAddress,\n        owner: ContractAddress,\n        balances")], "cfg", set()),
+    "`#[rename]` on a storage variable": ([("        balances: Map", "        #[rename(\"other\")]\n        balances: Map")], "string in double quotes", set()),
+    "`#[flat]` on an event": (
+        [("        Sent: Sent", "        #[flat]\n        Sent: Inside"),
+         ("    #[derive(Drop, starknet::Event)]\n    struct Sent", "    #[derive(Drop, starknet::Event)]\n    enum Inside {\n        Sent: Sent,\n    }\n\n    #[derive(Drop, starknet::Event)]\n    struct Sent"),
+         ("self.emit(Sent { from: Zero::zero(), to: owner, amount: supply });", "self.emit(Inside::Sent(Sent { from: Zero::zero(), to: owner, amount: supply }));"),
+         (SENT, "self.emit(Inside::Sent(Sent { from, to, amount }));")], "`Inside`", {"constructor"} | MOVES),
+    "`#[cfg(test)]` on a helper": ([("        fn spend", "        #[cfg(test)]\n        fn spend(ref self: ContractState) {}\n\n        fn spend")], "cfg", set()),
+    "`#[cfg(test)]` on an impl of helpers": ([(INNER, "#[cfg(test)]\n    #[generate_trait]\n    impl Inner of InnerTrait {}\n\n    " + INNER)], "attribute", set()),
     "`#[cfg(test)]` on a field of an event": ([("        amount: u256,\n    }\n\n    #[constructor]",
-                                               "        #[cfg(test)]\n        amount: u256,\n    }\n\n    #[constructor]")], "cfg"),
-    "an import from outside": ([("use core::num::traits::Zero;", "use core::num::traits::Zero;\n    use super::Other;")], "Other"),
+                                               "        #[cfg(test)]\n        amount: u256,\n    }\n\n    #[constructor]")], "cfg", set()),
+    "an import of everything": ([("use core::num::traits::Zero;", "use core::num::traits::*;")], "`*`", set()),
     "a function with the name of a system function": (
         [("starknet::{ContractAddress, get_caller_address}", "starknet::ContractAddress"),
          ("    #[generate_trait]", "    fn get_caller_address() -> ContractAddress { Zero::zero() }\n\n    #[generate_trait]")],
-        "get_caller_address"),
-    "a method `is_zero` of its own": ([(INNER, INNER.replace("Inner", "Own") + "fn is_zero(self: @ContractAddress) -> bool { false } }\n    " + INNER)],
-                                     "function `is_zero`"),
-    "a helper `emit`": ([(INNER, INNER + "\n        fn emit(ref self: ContractState, x: Sent) { let _ = x; }")], "`emit`"),
-    "two helpers of one name": ([(INNER, INNER + "\n        fn spend(ref self: ContractState) {}")], "`self.spend`"),
+        "get_caller_address", set()),
+    "a method `is_zero` of its own": ([(INNER, INNER.replace("Inner", "Own") + "fn is_zero(self: @ContractState) -> bool { false } }\n    " + INNER)],
+                                     "method `is_zero`", {"constructor"} | MOVES),
+    "a helper `emit`": ([(INNER, INNER + "\n        fn emit(self: @u8) {}\n")], "`emit`", set()),
+    "two helpers of one name": ([(INNER, "#[generate_trait]\n    impl Other of OtherTrait { fn spend(self: @u8) {} }\n\n    " + INNER)], "function `spend`", set()),
     "an impl for a trait of the corelib": (
-        [(INNER, "impl Mine of core::num::traits::Zero<u8> {\n fn zero() -> u8 { 1 } fn is_zero(self: @u8) -> bool { false } "
-          "fn is_non_zero(self: @u8) -> bool { true } }\n    " + INNER)], "of impl `Mine`"),
+        [(INNER, "impl Mine of core::num::traits::Zero<Sent> {\n fn zero() -> Sent { Sent { from: Zero::zero(), to: Zero::zero(), amount: 0 } } "
+          "fn is_zero(self: @Sent) -> bool { false } fn is_non_zero(self: @Sent) -> bool { true } }\n    " + INNER)], "of impl `Mine`", set()),
 }
 # Another storage address: the variable has another name, and every entry point that uses it changes.
 RENAMED = [("last: felt252,\n    }", "final_: felt252,\n    }"), ("self.last.", "self.final_.")]
@@ -271,7 +285,7 @@ def build(args, source, work):
     (project / "cairo_project.toml").write_text(
         f'[crate_roots]\n{roots}\n[config.global]\nedition = "{source.edition}"\n{others}')
     artifact = project / "class.json"
-    artifact.write_text(call(args.runner, "class", project))
+    artifact.write_text(call(args.runner, "class", "--allow-warnings", project))
     return compile_class(args, artifact, work)
 
 
@@ -297,15 +311,19 @@ def example(name):
     file, contract = name.split("__")
     folder = upstream_crate("cairo-lang-starknet") / "cairo_level_tests"
     path = folder / f"contracts/{file}.cairo"
-    parts = ("components", *(f"components::{x}" for x in ("erc20", "mintable", "ownable", "upgradable")))
+    parts = ("contracts", "components", *(f"components::{x}" for x in ("erc20", "mintable", "ownable", "upgradable")))
     modules = package("cairo_level_tests", folder, *parts) if "use crate::components::" in path.read_text() else ()
     return Source(path, contract, at=f"cairo_level_tests::contracts::{file}", modules=modules)
 
 
 def zeppelin():
     """ERC20Upgradeable of OpenZeppelin with the files that it uses."""
-    names = {"openzeppelin_token": ("token", "erc20", "erc20::erc20"), "openzeppelin_access": ("access", "ownable", "ownable::ownable"),
-             "openzeppelin_upgrades": ("upgrades", "upgradeable")}
+    names = {"openzeppelin_token": ("token", "erc20", "erc20::erc20", "erc20::snip12_utils", "erc20::snip12_utils::permit"),
+             "openzeppelin_access": ("access", "ownable", "ownable::ownable"),
+             "openzeppelin_upgrades": ("upgrades", "upgradeable"),
+             "openzeppelin_interfaces": ("interfaces", "token", "token::erc20", "access", "access::ownable", "utils", "utils::nonces",
+                                         "utils::snip12", "upgrades"),
+             "openzeppelin_utils": ("utils", "cryptography", "cryptography::nonces", "cryptography::snip12", "execution")}
     modules = sum((package(name, ZEPPELIN / f"packages/{folder}/src", *rest) for name, (folder, *rest) in names.items()), ())
     return Source(ZEPPELIN / "packages/presets/src/erc20.cairo", "ERC20Upgradeable", at="openzeppelin_presets::erc20", modules=modules)
 
@@ -392,16 +410,31 @@ def zeppelin_controls(args, job, work):
     return len(ZEPPELIN_CHANGES)
 
 
-def unread(args, original, cases, work):
-    """The reader refuses what it does not read, and says what it is."""
-    name = original.contract
-    job, _ = build(args, original, work / f"unread-{name}")
-    for at, (case, (pairs, reason)) in enumerate(cases.items()):
-        source = rewritten(original, pairs, work / f"unread-{name}{at}")
-        answer, rows = verdict(args, source, job, source.path.parent)
-        said = [answer.get("reason", ""), *answer["unread"].values(), *(r.get("reason", "") for r in rows.values())]
-        hit = [r for r in said if reason in r and ("outside the fragment" in r or "not valid Cairo" in r)]
-        require(hit, f"{case}: not refused for `{reason}`: {said}")
+def unread(args, original, cases, work, valid=True):
+    """The reader refuses what it does not read, says what it is, and still accepts every entry point that does not use it. The compiler
+    builds each source if it is `valid`, and rejects it if not."""
+    name = f"unread-{original.contract}-{valid}"
+    base, _ = build(args, original, work / name)
+    names = set(verdict(args, original, base, work / name)[1])
+
+    def one(row):
+        at, (case, (pairs, reason, wrong)) = row
+        source = rewritten(original, pairs, work / f"{name}{at}")
+        targets = [base]
+        try:
+            targets.append(build(args, source, work / f"{name}{at}/class")[0])
+        except ValueError as error:
+            require(not valid and "Compilation failed" in str(error), f"{case}: {error}")
+        require(valid == (len(targets) == 2), f"{case}: the compiler accepts it")
+        for target in targets:
+            answer, rows = verdict(args, source, target, source.path.parent)
+            refused = {n for n in names if n not in rows or rows[n]["result"] != "accepted"}
+            require(refused == (wrong or names), f"{case}: refused {sorted(refused)}")
+            said = [answer.get("reason", ""), *answer["unread"].values(), *(r.get("reason", "") for r in rows.values())]
+            hit = [r for r in said if reason in r and ("outside the fragment" in r or "not valid Cairo" in r)]
+            require(hit, f"{case}: not refused for `{reason}`: {said}")
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        list(pool.map(one, enumerate(cases.items())))
     return len(cases)
 
 
@@ -593,20 +626,26 @@ def runs(args, name, found, work):
     return len(flat), ends["returned"], sum(len(c["calls"]) for c in flat)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def tools(doc):
+    """The options of this tool and of tools/check_contract_names.py, with the programs that they run."""
+    parser = argparse.ArgumentParser(description=doc.splitlines()[0])
     parser.add_argument("--hc", type=Path, default=ROOT / "rs/target/release/hc")
     parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
     parser.add_argument("--runner", type=Path, default=ROOT / "build/runners/release/host-run")
     parser.add_argument("--hs", type=Path, required=True)
-    parser.add_argument("--update", action="store_true", help="write the coverage record")
+    parser.add_argument("--update", action="store_true", help="write the record")
     args = parser.parse_args()
     for name in ("hc", "oracle", "checker", "runner", "hs"):
         setattr(args, name, getattr(args, name).resolve())
     args.jobs = max(1, int(os.environ.get("HC_CHECK_JOBS", "2")))
     os.environ |= {"HC_HS": str(args.hs), "HC_CHECK": str(args.checker), "HC_ORACLE": str(args.oracle)}
     os.environ.setdefault("HC_CORELIB", str(Path.home() / f".cache/hairy-cairo/cairo-{UPSTREAM_VERSION}/corelib/src"))
+    return args
+
+
+def main():
+    args = tools(__doc__)
     pins = json.loads((ROOT / "docs/spec/class-binding-fixtures.json").read_text())[UPSTREAM_VERSION]
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
@@ -631,8 +670,10 @@ def main():
         print(f"controls: {count} changed contracts and {wrappers(args, work)} changed wrappers are refused")
         count = zeppelin_controls(args, found[OPENZEPPELIN][1][3], work)
         print(f"controls: {count} changed sources of OpenZeppelin are refused")
-        print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out, and "
-              f"{unread(args, TOKEN, UNREAD, work) + unread(args, POOL, POOL_UNREAD, work)} with a construct that is not read")
+        print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out")
+        count = unread(args, TOKEN, UNREAD, work) + unread(args, POOL, POOL_UNREAD, work)
+        print(f"constructs: {count} valid sources are refused where they use what is not read, and "
+              f"{unread(args, POOL, POOL_INVALID, work, valid=False)} invalid ones")
         for name in RUNS:
             calls, returned, system = runs(args, name, found[name][1], work)
             print(f"{name}: {calls} calls of the class agree with the source, {returned} of them return, with {system} system calls")
