@@ -16,28 +16,12 @@ open HairyCairoSpec.Source.Conversions V1 ConversionFrames
 private def frame (x : Felt) (a b c : Lane) : List Felt :=
   [147,x,137,137] ++ child x a b c ++ List.replicate 10 0 ++ [a.check,b.check,c.check]
 
-private def mem (x : Felt) (a b c : Lane) : Memory := fun i =>
-  if i ≤ 109 then some (Felt.ofInt ((0 :: words)[i]?.getD 0))
-  else some ((frame x a b c)[i-110]?.getD 0)
+private def mem (x : Felt) (a b c : Lane) : Memory := imageMemory 109 words (frame x a b c)
 
 private theorem same {c : V1.Casm} (code : c.bytecode.toList = words) (x : Word) :
     Automatic.memoryAt (image c (.helper x)) =
       mem (field x) (lane (2^8) x) (lane (2^32) x) (lane (2^64) x) := by
-  funext i
-  have length : words.length = 109 := rfl
-  have stackAt : stack (.helper x) =
-      frame (field x) (lane (2^8) x) (lane (2^32) x) (lane (2^64) x) := rfl
-  simp only [Automatic.memoryAt,image,code,List.getElem?_toArray,stackAt,mem]
-  cases i with
-  | zero => rfl
-  | succ i =>
-    simp only [List.getElem?_cons_succ]
-    by_cases h : i < words.length
-    · rw [List.getElem?_append_left (by simpa),List.getElem?_map,ite_eq_left (by omega),
-        List.getElem?_eq_getElem h]
-      rfl
-    · rw [List.getElem?_append_right (by rw [List.length_map]; omega),List.length_map,length,ite_eq_right (by omega)]
-      rfl
+  unfold image; rw [code]; exact memoryAt_image rfl _
 
 private inductive Stage where
   | byte

@@ -33,6 +33,25 @@ theorem loaded_image (ws : List Int) (stack : List Felt) :
   intro i hi
   simp [Automatic.memoryAt, Nat.add_comm 1, List.getElem?_append_left, hi]
 
+/-- The memory of zero, `n` program words and a stack, as a table that reduces at each address. -/
+def imageMemory (n : Nat) (ws : List Int) (stack : List Felt) : Memory := fun i =>
+  if i ≤ n then some (Felt.ofInt ((0 :: ws)[i]?.getD 0)) else some (stack[i-(n+1)]?.getD 0)
+
+theorem memoryAt_image {n : Nat} {ws : List Int} (len : ws.length = n) (stack : List Felt) :
+    Automatic.memoryAt (0 :: (ws.map Felt.ofInt ++ stack)).toArray = imageMemory n ws stack := by
+  subst len
+  funext i
+  simp only [Automatic.memoryAt, List.getElem?_toArray, imageMemory]
+  cases i with
+  | zero => rfl
+  | succ i =>
+    simp only [List.getElem?_cons_succ, Nat.succ_le_iff, Nat.add_sub_add_right]
+    split
+    · next h =>
+      rw [List.getElem?_append_left (by simpa), List.getElem?_map, List.getElem?_eq_getElem h]
+      rfl
+    · rw [List.getElem?_append_right (by rw [List.length_map]; omega), List.length_map]
+
 /-- RET is one word. -/
 theorem loaded_ret {m : Memory} {pc : Nat} (h : m pc = some (Felt.ofInt 2345108766317314046)) :
     Loaded m pc retInstr.words

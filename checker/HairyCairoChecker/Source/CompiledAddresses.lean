@@ -14,27 +14,12 @@ namespace HairyCairoChecker.Source.CompiledAddresses
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Source
 open HairyCairoSpec.Source.Addresses HairyCairoSpec.Math.Address V1 AddressFrames
 
-private def mem (x z : Felt) (a : Buffer) : Memory := fun i =>
-  if i ≤ 105 then some (Felt.ofInt ((0 :: words)[i]?.getD 0))
-  else some ((frame x z a)[i-106]?.getD 0)
+private def mem (x z : Felt) (a : Buffer) : Memory := imageMemory 105 words (frame x z a)
 
 private theorem same {c : V1.Casm} (code : c.bytecode.toList = words) (k : Kind) (x : Raw) :
     Automatic.memoryAt (image c (.cast k x)) =
       mem (field x) (Felt.ofNat' (convert k x)) (buffer x) := by
-  funext i
-  have length : words.length = 105 := rfl
-  simp only [Automatic.memoryAt,image,code,List.getElem?_toArray,stack,mem]
-  cases i with
-  | zero => rfl
-  | succ i =>
-    simp only [List.getElem?_cons_succ]
-    by_cases h : i < words.length
-    · rw [List.getElem?_append_left (by simpa),List.getElem?_map,ite_eq_left (by omega),
-        List.getElem?_eq_getElem h]
-      rfl
-    · rw [List.getElem?_append_right (by rw [List.length_map];omega),List.length_map,length,
-        ite_eq_right (by omega)]
-      rfl
+  unfold image; rw [code]; exact memoryAt_image rfl _
 
 private def state (k : Kind) (pc ap : Nat) : Registers := ⟨1+entry k+pc,ap,110⟩
 
