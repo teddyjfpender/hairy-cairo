@@ -225,8 +225,7 @@ def trimSpan {a b : Cell} {s t : Span} {k : Int} (ha : a.span = some s) (hb : b.
   eval vs := if part (vs.headD []) 0 = Felt.ofInt k then (0, []) else (1, vs)
   valid := by
     intro _ h
-    obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
-    cases he
+    obtain ⟨x, rfl, hx⟩ := oneCell h
     by_cases hit : part ([[x]].headD []) 0 = Felt.ofInt k
     · rw [ite_eq_left hit]
       exact ⟨[], rfl, .nil, fun _ => ⟨⟨x, rfl⟩, boundedTrim_det _, x, rfl, .inl ⟨rfl, hit, rfl⟩⟩⟩
@@ -312,9 +311,7 @@ def combineSpans {a b c : Cell} {s t u : Span} (op : SpanOp) (ha : a.span = some
   single _ [scalar a, scalar b] [scalar c]
     (fun vs => [[op.field (part (vs.headD []) 0) (part (vs[1]?.getD []) 0)]])
     (felt252BinOp_det _) fun _ hv => by
-      obtain ⟨x, _, rfl, hx, h⟩ := takeCell hv
-      obtain ⟨y, _, rfl, hy, he⟩ := takeCell h
-      cases he
+      obtain ⟨x, y, rfl, hx, hy⟩ := twoCells hv
       refine ⟨.cons (.cons ?_ .nil) .nil, ⟨x, y, rfl⟩, rfl, x, y, rfl, rfl⟩
       obtain ⟨m, hm, rfl⟩ := (Cell.span_iff ha x).mp hx
       obtain ⟨n, hn, rfl⟩ := (Cell.span_iff hb y).mp hy
@@ -342,9 +339,7 @@ private def forkRule (a : Cell) (outs : List (List Ty)) (sem : LibfuncSem)
   eval vs := f (part (vs.headD []) 0) (part (vs[1]?.getD []) 0)
   valid := by
     intro _ h
-    obtain ⟨p, _, rfl, _, h⟩ := takeCell h
-    obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
-    cases he
+    obtain ⟨p, x, rfl, _, hx⟩ := twoCells h
     obtain ⟨b, ys, ts, eq, br, typed, step⟩ := law p x hx
     change ∃ ts, outs[(f p x).1]? = some ts ∧ Typed ts (f p x).2 ∧
       ∀ _ : RunContext, _ ∧ _ ∧ sem.rel (f p x).1 _ (f p x).2
@@ -486,10 +481,7 @@ private def divisionRule {a b c d : Cell} {s t q r : Span} {N D : Nat} (cost : F
       let y := (part (vs[2]?.getD []) 0).val
       [[part (vs.headD []) 0 + cost], [Felt.ofNat' (x / y)], [Felt.ofNat' (x % y)]]) det
     fun _ h => by
-      obtain ⟨p, _, rfl, _, h⟩ := takeCell h
-      obtain ⟨x, _, rfl, hx, h⟩ := takeCell h
-      obtain ⟨y, _, rfl, hy, he⟩ := takeCell h
-      cases he
+      obtain ⟨p, x, y, rfl, _, hx, hy⟩ := threeCells h
       have keep := hy
       obtain ⟨m, hm, rfl⟩ := (Cell.span_iff ha x).mp hx
       obtain ⟨n, hn, rfl⟩ := (Cell.span_iff hb y).mp hy

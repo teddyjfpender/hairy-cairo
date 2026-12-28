@@ -86,19 +86,10 @@ def fieldDowncastImpl (lo hi : Int) (T : Int) (ins : List RefExpr) : Option Comp
 theorem fieldDowncastImpl_sound {T : Int} {c : Compiled}
     (h : fieldDowncastImpl lo hi T ins = some c) :
     c.Implements (fieldDowncast lo hi) ins := by
-  unfold fieldDowncastImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i limits
+  unfold_impl fieldDowncastImpl at h with ⟨⟨rc, k⟩, hr, a, ha, limits, h⟩
   apply Guarded.sound (sem := fun _ => fieldDowncast lo hi) h
   intro mem s vs e
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   constructor
   · intro flag checks
     rw [RcUses.eval_nonzero (cell := tmp 0) flag] at e

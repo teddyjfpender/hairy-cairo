@@ -403,7 +403,7 @@ kernel for one compiled program with a branch and two calls. `preserved` has no 
 | Premises on the source | None | None for `Twin.same` | `Defined` and `Settled`, or that the semantic gate accepts the Sierra program |
 | Linearisation and slot numbering | Trusted as the definition of the source | The same | Checked |
 | Typing, linearity, stack placement, tracking of `ap` | Checked | By `LirSierra.check` | No claim |
-| Simulation proof | 242 lines in `Core/Lir` | 694 lines in `Lockstep` and `Lowered` | 833 lines in `Relocate` and `RelocateSound`, 392 in `Blocks`, 123 in `Operations`, 203 in `Accepted` |
+| Simulation proof | 242 lines in `Core/Lir` | 628 lines in `Lockstep` and `Lowered` | 833 lines in `Relocate` and `RelocateSound`, 392 in `Blocks`, 123 in `Operations`, 203 in `Accepted` |
 
 The library does not make this proof shorter. Most of the first derivation is the step relation and
 its agreement with the big-step one. The second has no big-step counterpart to compare with, and its

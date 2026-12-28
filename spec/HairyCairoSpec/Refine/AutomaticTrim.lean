@@ -21,8 +21,7 @@ def trimEndpoint (bits endpoint : Nat) (out : Cell) (small : endpoint < PRIME)
   eval vs := if (part (vs.headD []) 0).val = endpoint then (0,[]) else (1,vs)
   valid := by
     intro _ h
-    obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
-    cases he
+    obtain ⟨x, rfl, hx⟩ := oneCell h
     have same : x = Felt.ofInt endpoint ↔ x.val = endpoint := by
       rw [Fin.ext_iff, Felt.val_ofInt_of_nonneg (by omega) (by omega), Int.toNat_natCast]
     by_cases hit : (part ([[x]].headD []) 0).val = endpoint
@@ -66,9 +65,7 @@ def decrement16 : Rule (fun _ => felt252BinOp (· - ·)) :=
   single _ [scalar positive16, scalar (.positive 1 1 (by decide) false)] [scalar belowMax16]
     (fun vs => [[part (vs.headD []) 0 - part (vs[1]?.getD []) 0]]) (felt252BinOp_det _)
     fun _ hv => by
-      obtain ⟨x, _, rfl, hx, h⟩ := takeCell hv
-      obtain ⟨y, _, rfl, hy, he⟩ := takeCell h
-      cases he
+      obtain ⟨x, y, rfl, hx, hy⟩ := twoCells hv
       exact ⟨.cons (.cons (decrement_exact hx hy).2 .nil) .nil, ⟨x,y,rfl⟩, rfl,x,y,rfl,rfl⟩
 
 /-- Recover the same u16 cell from the exact positive interval. -/

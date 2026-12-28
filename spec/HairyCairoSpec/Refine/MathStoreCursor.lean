@@ -1,3 +1,4 @@
+import HairyCairoSpec.EndToEnd.Enabled
 import HairyCairoSpec.Math.StoreCursor
 import HairyCairoSpec.Refine.MathStore
 
@@ -165,55 +166,6 @@ theorem reads (fit : Fits a) (b d : Nat) : Reads a (image a b d) start b d := by
       rw [CellRef.read, (address fit.2).1]
       exact indexed fit b d
 
-private theorem op0 (fit : r.fits) :
-    addr (start.base (location r).register) (Offset.ofInt (location r).offset).val =
-      some (position r) := by
-  rw [Offset.val_ofInt (offset fit)]
-  exact (address fit).1
-
-private theorem op1 (fit : r.fits) (v : Felt) :
-    op1AddressOf (location r).register.toOp1Addr start v (Offset.ofInt (location r).offset).val =
-      some (position r) := by
-  cases r <;> exact op0 fit
-
-private theorem decodeWord (a : Access) :
-    let i := instruction a
-    decode (Felt.ofInt (encode i.repr.1)).val = some i.repr.1 := by
-  intro i
-  have lt := encode_lt_prime i.repr.1
-  rw [Felt.val_ofInt_of_nonneg (by omega) (by omega), Int.toNat_natCast,
-    decode_encode _ i.repr_wellFormed]
-
-theorem step (fit : Fits a) (ok : Admitted a b d) :
-    Step (image a b d) start (finish a) := by
-  have dst : image a b d start.ap = some (Felt.ofNat' (b+d)) := rfl
-  have lhs := base fit b d
-  have dec := decodeWord a
-  have dest : addr start.ap (Offset.ofInt 0).val = some start.ap := by decide
-  have scratch : addr start.fp (Offset.ofInt (-1)).val = some 65535 := by decide
-  cases a with
-  | cell r =>
-    have hd : d = 0 := ok.2
-    subst d
-    refine Step.mk (o := ⟨Felt.ofNat' b, Felt.ofNat' 0, Felt.ofNat' b, some (Felt.ofNat' b)⟩)
-      (dstA := start.ap) (op0A := 65535) (op1A := position r) rfl dec trivial dest scratch dst ?_
-      (op1 fit _) lhs rfl rfl ?_ rfl rfl
-    · simp [image, start, Ne.symm (address (source_fit fit)).2.2.1]
-    · cases r <;> rfl
-  | literal r k =>
-    have hd : d = k := ok.2
-    subst d
-    have imm : addr start.pc (Offset.ofInt 1).val = some 1 := by decide
-    refine Step.mk (o := ⟨Felt.ofNat' (b+k), Felt.ofNat' b, Felt.ofNat' k, some (Felt.ofNat' (b+k))⟩)
-      (dstA := start.ap) (op0A := position r) (op1A := 1) rfl dec trivial dest
-      (op0 fit.1) dst lhs imm (second fit b k) ?_ rfl rfl rfl rfl
-    exact congrArg some (sum b k).symm
-  | indexed f i =>
-    refine Step.mk (o := ⟨Felt.ofNat' (b+d), Felt.ofNat' b, Felt.ofNat' d, some (Felt.ofNat' (b+d))⟩)
-      (dstA := start.ap) (op0A := position (.frame f)) (op1A := position (.stack i))
-      rfl dec trivial dest (op0 fit.1) dst lhs (op1 fit.2 _) (indexed fit b d) ?_ rfl rfl rfl rfl
-    exact congrArg some (sum b d).symm
-
 private theorem loaded (fit : Fits a) (ok : Admitted a b d) :
     Loaded (image a b d) 0 (wordsOf [instruction a]) := by
   intro j hj
@@ -230,6 +182,18 @@ private theorem loaded (fit : Fits a) (ok : Admitted a b d) :
     · rfl
     · rw [show (wordsOf [instruction _])[1] = (k : Int) from rfl, Felt.ofInt_natCast]
       exact second fit b k
+
+/-- The source operand evaluates to the sum, so the instruction can be executed. -/
+theorem step (fit : Fits a) (ok : Admitted a b d) :
+    Step (image a b d) start (finish a) := by
+  have dst : (⟨.ap, 0⟩ : CellRef).read (image a b d) start = some (Felt.ofNat' (b+d)) := by
+    cases a <;> rfl
+  refine Instr.step_of_sem (valid fit) (loaded_cons.mp (loaded fit ok)).1 rfl (fun _ => rfl) (by decide)
+    ⟨⟨_, dst, ?_⟩, ?_, rfl, rfl⟩
+  · have := evaluate ok (reads fit b d)
+    cases a <;> simpa [refs, evalRefs, RefExpr.eval, instruction, ResOperand.eval, Operation.apply, CellExpr.eval,
+      Option.bind_eq_some_iff] using this
+  · cases a <;> rfl
 
 theorem setting (fit : Fits a) (ok : Admitted a b d) :
     (fragment a).Setting identity (refs a) (image a b d) start [[Felt.ofNat' (b+d)]] := by

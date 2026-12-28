@@ -287,10 +287,7 @@ theorem domain_exact {vs : List Value} :
     Typed domain vs ↔ ∃ rc a b, Byte a ∧ Byte b ∧ vs = inputs rc a b := by
   constructor
   · intro h
-    obtain ⟨q,_,rfl,_,h⟩ := takeCell h
-    obtain ⟨x,_,rfl,hx,h⟩ := takeCell h
-    obtain ⟨y,_,rfl,hy,h⟩ := takeCell h
-    cases h
+    obtain ⟨q, x, y, rfl, _, hx, hy⟩ := threeCells h
     obtain ⟨a,lo,hi,rfl⟩ := (signed_iff (by decide) _).mp hx
     obtain ⟨b,lo',hi',rfl⟩ := (signed_iff (by decide) _).mp hy
     exact ⟨q,a,b,⟨lo,hi⟩,⟨lo',hi'⟩,rfl⟩

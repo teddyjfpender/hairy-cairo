@@ -29,8 +29,8 @@ theorem three {v : Value} (h : v.length = 3) : ∃ x y z, v = [x, y, z] := by
 /-- A system call. Success returns the declared numbers of cells, failure one span. -/
 def call (op : SystemCall) : SRule (syscallFrame op).atRun :=
   counted _ (1 :: 1 :: op.inputs) [1 :: 1 :: op.outputs, [1, 1, 2]] fun _ _ h => by
-    obtain ⟨g, _, rfl, hg, h⟩ := lengths_cons h
-    obtain ⟨p, args, rfl, hp, hargs⟩ := lengths_cons h
+    obtain ⟨g, _, rfl, hg, rest⟩ := lengths_cons h
+    obtain ⟨p, args, rfl, hp, hargs⟩ := lengths_cons rest
     obtain ⟨g, rfl⟩ := List.length_eq_one_iff.mp hg
     obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp hp
     refine ⟨⟨g, p, args, rfl, hargs⟩, ?_⟩
@@ -98,34 +98,22 @@ def storageCall (op : SystemCall) (supported : op ∈ storageOps) (a : Nat) :
 /-- A base plus a field offset is one cell. No address bound is inferred. -/
 def addressOffset : SRule (fun _ => felt252BinOp (· + ·)) :=
   counted _ [1, 1] [[1]] fun _ _ h => by
-    obtain ⟨v, _, rfl, hv, rest⟩ := lengths_cons h
-    obtain ⟨w, rfl, hw⟩ := lengths_one rest
-    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hv
-    obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hw
+    obtain ⟨x, y, rfl⟩ := lengths_two h
     exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, rfl⟩; rfl⟩
 
 /-- `storage_base_address_from_felt252`. -/
 def storageBase : SRule (fun _ => Sierra.storageBase) := counted _ [1, 1] [[1, 1]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, rfl, hb⟩ := lengths_one h
-  obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp ha
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hb
+  obtain ⟨p, x, rfl⟩ := lengths_two h
   exact ⟨⟨p, x, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, rfl⟩; rfl⟩
 
 /-- `ec_point_try_new_nz`. That the point is on the curve is not recorded. -/
 def tryPoint : SRule (fun _ => Curve.tryNew) := counted _ [1, 1] [[2], []] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, rfl, hb⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
-  obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hb
+  obtain ⟨x, y, rfl⟩ := lengths_two h
   exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨_, _, _, ⟨rfl, rfl, _⟩ | ⟨rfl, rfl, _⟩⟩ <;> rfl⟩
 
 /-- `ec_point_from_x_nz`. -/
 def pointFromX : SRule (fun _ => Curve.fromX) := counted _ [1, 1] [[1, 2], [1]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, rfl, hb⟩ := lengths_one h
-  obtain ⟨p, rfl⟩ := List.length_eq_one_iff.mp ha
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hb
+  obtain ⟨p, x, rfl⟩ := lengths_two h
   exact ⟨⟨p, x, rfl⟩, by rintro _ _ ⟨_, _, _, ⟨rfl, _, rfl, _⟩ | ⟨rfl, rfl, _⟩⟩ <;> rfl⟩
 
 /-- `ec_state_init`. -/
@@ -135,21 +123,17 @@ def newState : SRule Curve.init.atRun := counted _ [] [[3]] fun _ _ h => by
 
 /-- `ec_state_add_mul`. -/
 def addMul : SRule Curve.addMul.atRun := counted _ [1, 3, 1, 2] [[1, 3]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, _, rfl, hb, h⟩ := lengths_cons h
-  obtain ⟨c, _, rfl, hc, h⟩ := lengths_cons h
-  obtain ⟨d, rfl, hd⟩ := lengths_one h
-  obtain ⟨r, rfl⟩ := List.length_eq_one_iff.mp ha
+  obtain ⟨r, _, rfl, rest⟩ := lengths_cell h
+  obtain ⟨b, _, rfl, hb, rest₂⟩ := lengths_cons rest
+  obtain ⟨k, _, rfl, rest₃⟩ := lengths_cell rest₂
+  obtain ⟨x, y, rfl⟩ := lengths_span rest₃
   obtain ⟨u, v, p, rfl⟩ := three hb
-  obtain ⟨k, rfl⟩ := List.length_eq_one_iff.mp hc
-  obtain ⟨x, y, rfl⟩ := two hd
   exact ⟨⟨r, u, v, p, k, x, y, rfl⟩, by
     rintro _ _ ⟨rfl, _, _, _, _, _, _, _, _, _, _, rfl, _⟩; rfl⟩
 
 /-- `ec_neg` and `ec_neg_nz`. -/
 def negatePoint : SRule (fun _ => ecNeg) := counted _ [2] [[2]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, y, rfl⟩ := two ha
+  obtain ⟨x, y, rfl⟩ := lengths_span h
   exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, rfl⟩; rfl⟩
 
 /-- `u128_to_u32_guarantees`. Before verification the limbs are any cells. -/
@@ -165,9 +149,8 @@ def splitWitness : SRule (fun _ => wordWitness) where
 
 /-- `bounded_int_guarantee_verify` for a 32-bit limb. -/
 def verifyLimb : SRule (fun _ => verifyU32) := counted _ [1, 1] [[1]] fun _ _ h => by
-  obtain ⟨a, _, rfl, _, h⟩ := lengths_cons h
-  obtain ⟨b, rfl, hb⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hb
+  obtain ⟨a, _, rfl, _, rest⟩ := lengths_cons h
+  obtain ⟨x, rfl⟩ := lengths_last rest
   exact ⟨⟨a, x, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, rfl, _⟩; rfl⟩
 
 /-- `u128_guarantee_mul`. Before verification the product is any cells. -/

@@ -111,10 +111,7 @@ theorem unspentGasImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
   obtain ⟨cell, hcell, rfl⟩ := Option.map_eq_some_iff.mp h
   apply implements_of_noCode
   intro mem s vals hvals _
-  obtain ⟨v, vs, hv, hvs, rfl⟩ := evalRefs_cons.mp hvals
-  cases hvs
-  rw [RefExpr.eval_asDeref hcell] at hv
-  obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp hv
+  obtain ⟨g, _, hg, ⟨⟩, rfl⟩ := inputCell hcell hvals
   refine ⟨[[g], [g + Felt.ofNat' k]], ?_, rfl, g, rfl, rfl⟩
   simp [evalRefs, RefExpr.eval, eval_addWithConst hg]
   simp [CellExpr.eval, hg]

@@ -53,9 +53,7 @@ theorem Tracks.get (h : Tracks x y M V) :
     ∀ {args ps}, M.get args = some ps → ∃ vs, V.get args = some vs ∧ FitList x y ps vs
   | [], ps, read => by cases read; exact ⟨[], rfl, .nil⟩
   | a :: args, ps, read => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at read
-    obtain ⟨p, hp, rest, hr, rfl⟩ := read
+    obtain ⟨p, rest, hp, hr, rfl⟩ := mapM_cons_some.mp read
     obtain ⟨v, hv, matchV⟩ := h a p hp
     obtain ⟨ws, hw, matchW⟩ := Tracks.get h (args := args) hr
     simp only [Env.get] at hw
@@ -278,17 +276,10 @@ theorem Checked.append {ls ts} (h : Checked x y ls) (k : Checked x y ts) :
 theorem Good.ret (stmt : P i = some (.ret args)) (read : V.get args = some vs)
     (fits : FitList x y ps vs) : Good x y P H i V ⟨ps, []⟩ := by
   constructor
-  · intro bad
-    cases bad with
-    | here h _ _ | invoke h _ _ _ _ _ _ | callIn h _ _ | callRet h _ _ _ _ =>
-      rw [stmt] at h; cases h
+  · exact IllTyped.not_ret stmt
   · intro ret run
-    cases run with
-    | ret h vals =>
-      rw [stmt] at h; cases h
-      rw [read] at vals; cases vals
-      exact ⟨fits, by simp [Checked]⟩
-    | invoke h _ _ _ _ _ _ | call h _ _ _ _ => rw [stmt] at h; cases h
+    cases read.symm.trans ((returns_ret stmt).mp run)
+    exact ⟨fits, by simp [Checked]⟩
 
 theorem Good.step {sem : LibfuncSem}
     (stmt : P i = some (.invoke (fun _ => sem) args [(i+1, outs)]))
@@ -303,27 +294,15 @@ theorem Good.step {sem : LibfuncSem}
     exact ⟨target.1.symm, target.2.symm⟩
   constructor
   · intro bad
-    cases bad with
-    | here h vals ne =>
-      rw [stmt] at h; cases h
-      rw [read] at vals; cases vals
-      exact ne typed
-    | invoke h vals _ rel target _ rest =>
-      rw [stmt] at h; cases h
-      rw [read] at vals; cases vals
-      obtain ⟨rfl, rfl⟩ := only _ _ _ target
-      exact (next _ _ rel).2.safe rest
-    | callIn h _ _ | callRet h _ _ _ _ => rw [stmt] at h; cases h
+    obtain ⟨_, _, _, _, rel, target, _, rest⟩ := bad.after stmt read typed
+    obtain ⟨rfl, rfl⟩ := only _ _ _ target
+    exact (next _ _ rel).2.safe rest
   · intro ret run
-    cases run with
-    | invoke h vals _ rel target _ rest =>
-      rw [stmt] at h; cases h
-      rw [read] at vals; cases vals
-      obtain ⟨rfl, rfl⟩ := only _ _ _ target
-      obtain ⟨first, tail⟩ := next _ _ rel
-      obtain ⟨fits, later⟩ := tail.post ret rest
-      exact ⟨fits, first.append later⟩
-    | ret h _ | call h _ _ _ _ => rw [stmt] at h; cases h
+    obtain ⟨_, _, _, _, _, rel, target, _, rest⟩ := (returns_invoke stmt read).mp run
+    obtain ⟨rfl, rfl⟩ := only _ _ _ target
+    obtain ⟨first, tail⟩ := next _ _ rel
+    obtain ⟨fits, later⟩ := tail.post ret rest
+    exact ⟨fits, first.append later⟩
 
 theorem Good.call (stmt : P i = some (.call entry params args outs))
     (read : V.get args = some vs) (callee : Good x y P H entry (Env.ofList params vs) a)
@@ -332,25 +311,13 @@ theorem Good.call (stmt : P i = some (.call entry params args outs))
     Good x y P H i V (a.thenDo b) := by
   constructor
   · intro bad
-    cases bad with
-    | callIn h vals bad =>
-      rw [stmt] at h; cases h
-      rw [read] at vals; cases vals
-      exact callee.safe bad
-    | callRet h vals run _ rest =>
-      rw [stmt] at h; cases h
-      rw [read] at vals; cases vals
-      exact (next _ (callee.post _ run).1).safe rest
-    | here h _ _ | invoke h _ _ _ _ _ _ => rw [stmt] at h; cases h
+    obtain ⟨_, run, _, rest⟩ := bad.afterCall stmt read callee.safe
+    exact (next _ (callee.post _ run).1).safe rest
   · intro ret run
-    cases run with
-    | call h vals inner _ rest =>
-      rw [stmt] at h; cases h
-      rw [read] at vals; cases vals
-      obtain ⟨returned, first⟩ := callee.post _ inner
-      obtain ⟨fits, later⟩ := (next _ returned).post _ rest
-      exact ⟨fits, first.append later⟩
-    | ret h _ | invoke h _ _ _ _ _ _ => rw [stmt] at h; cases h
+    obtain ⟨_, inner, _, rest⟩ := (returns_call stmt read).mp run
+    obtain ⟨returned, first⟩ := callee.post _ inner
+    obtain ⟨fits, later⟩ := (next _ returned).post _ rest
+    exact ⟨fits, first.append later⟩
 
 /-- Reads cannot alias linear arguments. -/
 def arguments (M : Env Packet) (args : List Nat) :=
@@ -479,9 +446,8 @@ theorem Bundle.valid {xs : List Nat} {ys : List Value} (plan : Bundle P xs i)
   obtain ⟨a, b, g, r, w, entry, params, src, rfl, packStmt, saveR, saveG, call, source, ok⟩ := plan
   obtain ⟨_, _, _, read, ⟨_, rfl⟩, after⟩ := tail.next packStmt (fun _ _ => trivial)
   rw [get] at read; cases read
-  simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def, Option.bind_eq_bind,
-    Option.bind_eq_some_iff, Option.some.injEq] at get
-  obtain ⟨x, _, _, ⟨y, _, _, rfl, rfl⟩, rfl⟩ := get
+  obtain ⟨x, _, _, rest, rfl⟩ := mapM_cons_some.mp get
+  obtain ⟨y, _, _, ⟨⟩, rfl⟩ := mapM_cons_some.mp rest
   have typed : Ready x y := by
     intro l
     cases l <;> exact ready _ (by simp [token])

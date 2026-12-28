@@ -302,7 +302,7 @@ theorem Known.after {G : Gauge} {n : Nat} {V : Env Value} {fs : List Fact} (h : 
   simp only [Book.after, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true',
     List.contains_eq_mem, decide_eq_false_iff_not] at hf
   refine (h f hf.1).congr ?_
-  rw [find?_setAll_of_not_mem _ _ _ hf.2.2, Env.find?_drop]
+  rw [Env.find?_setAll_of_not_mem hf.2.2, Env.find?_drop]
   simp [hf.2.1]
 
 /-- The facts that hold on each branch, from the actual relation and the result types. -/
@@ -362,7 +362,7 @@ variable {G : Gauge} {n : Nat} {p q : Felt} {V W : Env Value} {F : Dispatch}
 /-- A variable that is neither consumed nor rebound keeps its value. -/
 theorem untouched {x : Nat} (ys : List Value) (ha : x ∉ args) (hx : x ∉ xs) :
     ((V.drop args).setAll xs ys).find? x = V.find? x := by
-  rw [find?_setAll_of_not_mem _ _ _ hx, Env.find?_drop]
+  rw [Env.find?_setAll_of_not_mem hx, Env.find?_drop]
   simp [ha]
 
 theorem State.Holds.next (h : S.Holds G n p V) {ys : List Value} {fs : List Fact}
@@ -424,17 +424,13 @@ def Body.take {sem : ExecSem} {gs : Nat → List Fact} (hp : P i = some (.invoke
         cases Option.some.inj (br.symm.trans br')
         exact ((tail.valid n F ready st br (hold H ys rel typed)).2 H).1
     · intro done
-      cases done with
-      | invoke step get _ rel br' _ rest =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans he)
-        obtain ⟨rfl, typed, same⟩ := (h H).2.2 _ _ rel
-        cases Option.some.inj (br.symm.trans br')
-        have there := hold H _ rel typed
-        rw [tail.blind n F ready st here there
-          (hv.same.next ha sep hy.length typed.length same)]
-        exact (((tail.valid n F ready st br there).2 H).2 out).mp rest
-      | _ => simp [hp] at *
+      obtain ⟨_, _, _, _, _, rel, br', _, rest⟩ := (returns_invoke hp he).mp done
+      obtain ⟨rfl, typed, same⟩ := (h H).2.2 _ _ rel
+      cases Option.some.inj (br.symm.trans br')
+      have there := hold H _ rel typed
+      rw [tail.blind n F ready st here there
+        (hv.same.next ha sep hy.length typed.length same)]
+      exact (((tail.valid n F ready st br there).2 H).2 out).mp rest
     · intro shown
       exact .invoke hp he (h H).1 (h H).2.1 br (hy.length.trans len)
         ((((tail.valid n F ready st br here).2 H).2 out).mpr shown)
@@ -524,17 +520,14 @@ def Body.allocate {y : Nat} (hp : P i = some (.invoke (fun _ => arrayNew) [] [(t
         simp only [errorCells, Fin.add_zero] at this
         exact this
     · intro done
-      cases done with
-      | invoke step get _ rel br _ rest =>
-        cases Option.some.inj (step.symm.trans hp)
-        obtain ⟨rfl,_,q,rfl⟩ := rel
-        cases br
-        have h := ((go q).2 H).2 out
-        rw [← eq q] at h
-        simp only [errorCells, Fin.add_zero] at h rest ⊢
-        obtain ⟨x, _, e⟩ := h.mp rest
-        exact ⟨x, by simp [free], e⟩
-      | _ => simp [hp] at *
+      obtain ⟨_, _, _, _, _, rel, br, _, rest⟩ := (returns_invoke hp (vals := []) rfl).mp done
+      obtain ⟨rfl,_,q,rfl⟩ := rel
+      cases br
+      have h := ((go q).2 H).2 out
+      rw [← eq q] at h
+      simp only [errorCells, Fin.add_zero] at h rest ⊢
+      obtain ⟨x, _, e⟩ := h.mp rest
+      exact ⟨x, by simp [free], e⟩
     · rintro ⟨q, _, rfl⟩
       refine .invoke (vals := []) (b := 0) (outs := [[q,q]]) hp rfl rfl ⟨rfl,rfl,q,rfl⟩ rfl rfl ?_
       have h := ((go q).2 H).2 (((tail.run F ((V.drop []).set y (errorCells none 0 (0 + 0))))).render q)
@@ -555,22 +548,6 @@ structure Handles (sem : ExecSem) (b : Nat) (ls rs : List Ty) (h k : Held) (grow
     (sem H).pre (us ++ errorCells h.pad a z :: ws) ∧ (sem H).Deterministic ∧
     (sem H).rel b (us ++ errorCells h.pad a z :: ws) [errorCells k.pad a (z + Felt.ofNat' grow)]
 
-theorem get_append {α : Type} {e : Env α} : ∀ {xs ys : List Nat} {as bs : List α},
-    e.get xs = some as → e.get ys = some bs → e.get (xs ++ ys) = some (as ++ bs)
-  | [], _, _, _, h, g => by cases h; exact g
-  | x :: xs, ys, _, bs, h, g => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨a, ha, as, has, rfl⟩ := h
-    have := get_append (e := e) (xs := xs) has g
-    simp only [Env.get] at this
-    simp [Env.get, ha, this]
-
-theorem get_cons {α : Type} {e : Env α} {x : Nat} {ys : List Nat} {a : α} {bs : List α}
-    (h : e.find? x = some a) (g : e.get ys = some bs) : e.get (x :: ys) = some (a :: bs) := by
-  simp only [Env.get] at g
-  simp [Env.get, h, g]
-
 /-- One statement on the panic value, with typed operands on both sides. -/
 def Body.handle {sem : ExecSem} {l r : List Nat} {ls rs : List Ty} {x y b grow : Nat} {h k : Held}
     (hp : P i = some (.invoke sem (l ++ x :: r) brs)) (held : S.held = some (x,h))
@@ -588,21 +565,12 @@ def Body.handle {sem : ExecSem} {l r : List Nat} {ls rs : List Ty} {x y b grow :
     simp only [hx, Option.getD_some, ends_errorCells, Felt.add_assoc']
     obtain ⟨good, go⟩ := tail.valid n F ready p _ (hv.hold (args := l ++ x :: r) y k p (z + Felt.ofNat' grow))
     refine ⟨good, fun H => ?_⟩
-    have get := get_append hu (get_cons hx hw)
+    have get := Env.get_append hu (Env.get_cons hx hw)
     obtain ⟨pre, det, rel⟩ := does.law H p (p + z) us ws tu tw
     rw [Felt.add_assoc'] at rel
     refine ⟨.deterministic hp get pre det rel br rfl (go H).1, fun out => ?_⟩
     rw [held]
-    refine Iff.trans ⟨?_, fun rest => .invoke hp get pre rel br rfl rest⟩ ((go H).2 out)
-    intro done
-    cases done with
-    | invoke step get' _ rel' br' _ rest =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get'.symm.trans get)
-      obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel rel'
-      cases Option.some.inj (br.symm.trans br')
-      exact rest
-    | _ => simp [hp] at *
+    exact (returns_forced hp get pre det rel br rfl).trans ((go H).2 out)
   blind := by
     intro n F ready p q V W hv hw same
     obtain ⟨a, b, z, e, f⟩ := same.held x h held

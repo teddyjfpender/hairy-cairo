@@ -191,15 +191,141 @@ theorem apMove_sound (W : World c ws base halt first last mem) (t1 : top + c.ste
     rw [Nat.mod_eq_of_lt (by omega)] at ap'
     exact ⟨ap'.symm, by assumption⟩
 
-/-! ## Jumps -/
+/-! ## The unused cells above `ap` -/
 
-theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (t0 : first ≤ top) (t1 : top + c.step ≤ last)
-    (step2 : 2 ≤ c.step) {n : Node} {t : Registers} (G : Good base halt c.low top mem K)
-    (here : Here c ws base own bottom mem K n ⟨base + n.at_, ap, fp⟩) (apt : ap ≤ top)
-    (st : Casm.Step mem ⟨base + n.at_, ap, fp⟩ t) (given : ∀ o, t.pc = base + o → Given c mem o t.ap t.fp first)
-    (at1 : instrAt ws n.at_ = some i) (wf : n.env.wf = true) (shape : i.dedicated = true) (stone : i.opcodeExtension = .stone)
-    (size : n.at_ + i.size ≤ ws.length) (op : i.opcode = .nop) {up : Nat} (move : c.apMove ws n.at_ i = some up)
-    (h : c.jumps ws n i up = true) : Next c ws base halt last top own bottom mem K (named n.at_ ap fp) t := by
+theorem pos_ap (y : Int) : e.pos (e.canon (.ap y)) = some y := by
+  cases d : e.dist with
+  | none => simp [Env.canon, Env.pos, d]
+  | some n => simp only [Env.canon, Env.pos, d, Option.map_some, Option.some.injEq]; omega
+
+theorem from_ap {k : Nat} (y : Int) : e.from k (e.canon (.ap y)) = decide ((k : Int) ≤ y) := by
+  simp only [Env.from, pos_ap]
+
+/-- Nothing has used a cell from `ap` on. -/
+theorem low_free (low : e.low = true) {y : Int} (h : 0 ≤ y) : e.look (.ap y) = some .free := by
+  have front : e.from 0 (e.canon (.ap y)) = true := by rw [from_ap]; exact decide_eq_true h
+  unfold Env.look
+  split
+  · rename_i f hf
+    cases f with
+    | free => rfl
+    | held k v =>
+      have := List.all_eq_true.mp low _ (lookup_mem hf)
+      simp [front] at this
+  · rw [ite_eq_left front]
+
+theorem low_unused (low : e.low = true) (F : Facts base mem K e ap fp) {a : Nat} (le : ap ≤ a) : K a = none := by
+  apply Classical.byContradiction
+  intro used
+  obtain ⟨q, k, v, hx, eq⟩ := F.ahead a le used
+  have := List.all_eq_true.mp low _ hx
+  have := (F.kept.cell _ hx (by simpa using this)).1
+  simp only at this
+  omega
+
+theorem lookup_filter {cells : List (Key × Fact)} {q r : Key} (ne : r ≠ q) :
+    (cells.filter fun x => x.1 != q).lookup r = cells.lookup r := by
+  induction cells with
+  | nil => rfl
+  | cons x cells ih =>
+    obtain ⟨a, f⟩ := x
+    rw [List.filter_cons]
+    by_cases h : a = q
+    · subst h
+      simp only [bne_self_eq_false, Bool.false_eq_true, ite_false, ih, List.lookup_cons, beq_false_of_ne ne]
+    · simp only [bne_iff_ne.mpr h, ite_true, List.lookup_cons, ih]
+
+theorem look_put {q r : Key} {k : Kind} {v : Option Val} (ne : e.canon r ≠ e.canon q) : (e.put q k v).look r = e.look r := by
+  have canon : ∀ r, (e.put q k v).canon r = e.canon r := fun r => rfl
+  have front : ∀ n r, (e.put q k v).from n r = e.from n r := fun n r => rfl
+  unfold Env.look
+  rw [canon, front]
+  simp only [Env.put, List.lookup_cons, beq_false_of_ne ne, lookup_filter ne]
+
+/-! ## Coming back to a caller -/
+
+theorem back_sound {g : Option Nat} {cells : List Cell} {e' : Env} {ap' : Nat} (wf : e.wf = true)
+    (kept : Kept base mem K e ap fp) (le : ap + 2 ≤ ap')
+    (growth : ∀ x, g = some x → ap' = ap + 2 + x) (unused : ∀ a, ap' ≤ a → K a = none)
+    (result : ∀ x ∈ cells, 1 ≤ x.1 ∧ (Fact.held x.2.1 x.2.2).holds base mem K ((ap' : Int) - x.1)) (eq : e.back g cells = e') :
+    Facts base mem K e' ap' fp := by
+  have old : ∀ x ∈ e.cells.filter (fun x => !e.from 0 x.1), x.1.addr ap fp < ap ∧ x.2.holds base mem K (x.1.addr ap fp) := by
+    intro x hx
+    obtain ⟨hx, low⟩ := List.mem_filter.mp hx
+    exact kept.cell x hx (by simpa using low)
+  have part : ∀ g' : Option Nat, (∀ x, g' = some x → ap' = ap + 2 + x) → Facts base mem K
+      ⟨none, ((e.cells.filter fun x => !e.from 0 x.1).filterMap fun x => match x.1, g' with
+        | .fp _, _ => some x
+        | .ap y, some g => some (.ap (y - 2 - g), x.2)
+        | .ap _, none => none) ++ cells.map fun x => (.ap (-(x.1 : Int)), .held x.2.1 x.2.2)⟩ ap' fp := by
+    intro g' growth
+    refine ⟨by have := kept.le; omega, nofun, ?_, ?_, fun a le used => (used (unused a le)).elim⟩
+    · intro y hy
+      rcases List.mem_append.mp hy with hy | hy
+      · obtain ⟨z, hz, eq⟩ := List.mem_filterMap.mp hy
+        have h := (old z hz).2
+        obtain ⟨q, f⟩ := z
+        cases q with
+        | fp w => cases eq; exact h
+        | ap w =>
+          cases g' with
+          | none => cases eq
+          | some x =>
+            cases eq
+            have := growth x rfl
+            simp only [Key.addr] at h ⊢
+            rwa [show (ap' : Int) + (w - 2 - (x : Int)) = (ap : Int) + w by omega]
+      · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
+        have := (result z hz).2
+        simp only [Key.addr]
+        rwa [show (ap' : Int) + -(z.1 : Int) = (ap' : Int) - z.1 by omega]
+    · intro _ z f hy
+      rcases List.mem_append.mp hy with hy | hy
+      · obtain ⟨y, hy, eq⟩ := List.mem_filterMap.mp hy
+        have h := (old y hy).1
+        obtain ⟨q, f'⟩ := y
+        cases q with
+        | fp w => cases eq; simp only [Key.addr] at h; omega
+        | ap w => cases g' <;> cases eq
+      · obtain ⟨y, -, eq⟩ := List.mem_map.mp hy
+        cases eq
+  unfold Env.back at eq
+  simp only at eq
+  split at eq <;> subst eq
+  · rename_i d x hd
+    have dist := kept.dist d hd
+    have grew := growth x rfl
+    refine ⟨by omega, fun d' h => by simp only [Option.some.injEq] at h; omega, ?_, nofun, fun a le used => (used (unused a le)).elim⟩
+    intro y hy
+    rcases List.mem_append.mp hy with hy | hy
+    · have h := (old y hy).2
+      obtain ⟨q, f⟩ := y
+      cases q with
+      | fp z => exact h
+      | ap z =>
+        have := (wf_ap wf (List.mem_filter.mp hy).1).1
+        rw [hd] at this; cases this
+    · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
+      have := (result z hz).2
+      simp only [Key.addr]
+      rwa [show (fp : Int) + (((d + 2 + x : Nat) : Int) - (z.1 : Int)) = (ap' : Int) - z.1 by omega]
+  · exact part _ growth
+
+/-! ## One step from a node
+
+Control is at the node `n`, whose instruction is `i`, and the machine goes to `t`. There is one theorem for each opcode. -/
+
+variable (W : World c ws base halt first last mem) (ok : Checked c ws) (t0 : first ≤ top) (t1 : top + c.step ≤ last)
+  {n : Node} {t : Registers} (G : Good base halt c.low top mem K)
+  (here : Here c ws base own bottom mem K n ⟨base + n.at_, ap, fp⟩) (apt : ap ≤ top)
+  (st : Casm.Step mem ⟨base + n.at_, ap, fp⟩ t) (given : ∀ o, t.pc = base + o → Given c mem o t.ap t.fp first)
+  (at1 : instrAt ws n.at_ = some i) (wf : n.env.wf = true) (shape : i.dedicated = true) (stone : i.opcodeExtension = .stone)
+
+include W ok t0 t1 G here apt st given at1 wf shape stone
+
+theorem nop_step (step2 : 2 ≤ c.step) (size : n.at_ + i.size ≤ ws.length) (op : i.opcode = .nop) {up : Nat}
+    (move : c.apMove ws n.at_ i = some up) (h : c.jumps ws n i up = true) :
+    Next c ws base halt last top own bottom mem K (named n.at_ ap fp) t := by
   obtain ⟨x, dA, aA, bA, O⟩ := opened W at1 st
   have F : Facts base mem K n.env ap fp := here.facts
   have three : 3 ≤ fp := here.three
@@ -292,9 +418,8 @@ theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (
     · cases h
     rename_i k v held
     rw [Bool.and_eq_true] at h
-    have d1 := held_pos wf F G O.atD held
-    obtain ⟨kind, val⟩ := held_cell wf F rfl rfl O.atD held
-    have go := fun K0 => typed K0 (by rw [pc]; nofun) d1 (ignored_pos three ig.1 ig.2 O.reads.at0) (imm K0 src)
+    obtain ⟨kind, pos, fits, val⟩ := held_value wf F G rfl rfl O.atD held O.valD
+    have go := fun K0 => typed K0 (by rw [pc]; nofun) pos (ignored_pos three ig.1 ig.2 O.reads.at0) (imm K0 src)
     simp only [nextPc, pc, Option.some.injEq] at hpc
     split at hpc
     · -- Zero.
@@ -303,7 +428,6 @@ theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (
       split at h
       · have dAt := key_addr (s := ⟨base + n.at_, ap, fp⟩) O.atD
         simp only at dAt
-        obtain ⟨pos, y, hy, fits⟩ := G _ _ kind
         have F' := put_sound wf F (held_look held) (k := k) (v := some (.word 0)) (.inr (by simp only [dAt]; exact kind)) (by
           simp only [dAt]
           intro v' eq
@@ -311,14 +435,13 @@ theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (
           exact ⟨_, O.valD, by rw [zero]; rfl⟩)
         simp only [dAt, Int.toNat_natCast] at F'
         refine stay (up := up) W ok t0 t1 (Settled.set_grows (.inr kind) (fun no => nomatch no.symm.trans kind)) (put_wf wf _ _ _) F'
-          ((G.set pos hy fits).mono (by omega)) three here.frames apt small h hap hfp ?_ given (go _)
+          ((G.set pos O.valD fits).mono (by omega)) three here.frames apt small h hap hfp ?_ given (go _)
         intro m hm _
         simp only [Instruction.size, src, ite_true] at hpc
         have := beq_iff_eq.mp hm
         omega
       · split at h
-        · obtain ⟨y, hy, is⟩ := val _ rfl
-          cases hy.symm.trans O.valD
+        · have is := val _ rfl
           rw [zero] at is
           exact (bne_iff_ne.mp h is.symm).elim
         · cases h
@@ -330,18 +453,12 @@ theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (
         intro m hm le
         rw [← hpc]
         exact jumpTo m hm src le
-      · obtain ⟨y, hy, is⟩ := val _ (beq_iff_eq.mp h)
-        cases hy.symm.trans O.valD
-        exact (more (Fin.ext is)).elim
+      · exact (more (Fin.ext (val _ (beq_iff_eq.mp h)))).elim
   · cases h
 
-theorem assert_step (W : World c ws base halt first last mem) (ok : Checked c ws) (t0 : first ≤ top) (t1 : top + c.step ≤ last)
-    (step2 : 2 ≤ c.step) {n : Node} {t : Registers} (G : Good base halt c.low top mem K)
-    (here : Here c ws base own bottom mem K n ⟨base + n.at_, ap, fp⟩) (apt : ap ≤ top)
-    (st : Casm.Step mem ⟨base + n.at_, ap, fp⟩ t) (given : ∀ o, t.pc = base + o → Given c mem o t.ap t.fp first)
-    (at1 : instrAt ws n.at_ = some i) (wf : n.env.wf = true) (shape : i.dedicated = true) (stone : i.opcodeExtension = .stone)
-    (op : i.opcode = .assertEq) {up a : Nat} {e : Env} (move : c.apMove ws n.at_ i = some up)
-    (after : c.after ws n.at_ n.env i = some e) (h : c.goes n.owner ⟨up, false⟩ e (·.at_ == n.at_ + i.size) a = true) :
+theorem assert_step (step2 : 2 ≤ c.step) (op : i.opcode = .assertEq) {up a : Nat} {e : Env}
+    (move : c.apMove ws n.at_ i = some up) (after : c.after ws n.at_ n.env i = some e)
+    (h : c.goes n.owner ⟨up, false⟩ e (·.at_ == n.at_ + i.size) a = true) :
     Next c ws base halt last top own bottom mem K (named n.at_ ap fp) t := by
   obtain ⟨x, dA, aA, bA, O⟩ := opened W at1 st
   have F : Facts base mem K n.env ap fp := here.facts
@@ -362,63 +479,7 @@ theorem assert_step (W : World c ws base halt first last mem) (ok : Checked c ws
     exact ⟨typed_build W at1 shape stone three F.le (by omega) O d1 a1 h1 h2 (assert_clauses stone op shape h3 seg hfp' wide),
       home_plain W at1 (by rw [op]; nofun)⟩
 
-/-! ## Calls -/
-
-theorem pos_ap (y : Int) : e.pos (e.canon (.ap y)) = some y := by
-  cases d : e.dist with
-  | none => simp [Env.canon, Env.pos, d]
-  | some n => simp only [Env.canon, Env.pos, d, Option.map_some, Option.some.injEq]; omega
-
-theorem from_ap {k : Nat} (y : Int) : e.from k (e.canon (.ap y)) = decide ((k : Int) ≤ y) := by
-  simp only [Env.from, pos_ap]
-
-/-- Nothing has used a cell from `ap` on. -/
-theorem low_free (low : e.low = true) {y : Int} (h : 0 ≤ y) : e.look (.ap y) = some .free := by
-  have front : e.from 0 (e.canon (.ap y)) = true := by rw [from_ap]; exact decide_eq_true h
-  unfold Env.look
-  split
-  · rename_i f hf
-    cases f with
-    | free => rfl
-    | held k v =>
-      have := List.all_eq_true.mp low _ (lookup_mem hf)
-      simp [front] at this
-  · rw [ite_eq_left front]
-
-theorem low_unused (low : e.low = true) (F : Facts base mem K e ap fp) {a : Nat} (le : ap ≤ a) : K a = none := by
-  apply Classical.byContradiction
-  intro used
-  obtain ⟨q, k, v, hx, eq⟩ := F.ahead a le used
-  have := List.all_eq_true.mp low _ hx
-  have := (F.kept.cell _ hx (by simpa using this)).1
-  simp only at this
-  omega
-
-theorem lookup_filter {cells : List (Key × Fact)} {q r : Key} (ne : r ≠ q) :
-    (cells.filter fun x => x.1 != q).lookup r = cells.lookup r := by
-  induction cells with
-  | nil => rfl
-  | cons x cells ih =>
-    obtain ⟨a, f⟩ := x
-    rw [List.filter_cons]
-    by_cases h : a = q
-    · subst h
-      simp only [bne_self_eq_false, Bool.false_eq_true, ite_false, ih, List.lookup_cons, beq_false_of_ne ne]
-    · simp only [bne_iff_ne.mpr h, ite_true, List.lookup_cons, ih]
-
-theorem look_put {q r : Key} {k : Kind} {v : Option Val} (ne : e.canon r ≠ e.canon q) : (e.put q k v).look r = e.look r := by
-  have canon : ∀ r, (e.put q k v).canon r = e.canon r := fun r => rfl
-  have front : ∀ n r, (e.put q k v).from n r = e.from n r := fun n r => rfl
-  unfold Env.look
-  rw [canon, front]
-  simp only [Env.put, List.lookup_cons, beq_false_of_ne ne, lookup_filter ne]
-
-theorem call_step (W : World c ws base halt first last mem) (ok : Checked c ws) (t0 : first ≤ top) (t1 : top + c.step ≤ last)
-    (step2 : 2 ≤ c.step) {n : Node} {t : Registers} (G : Good base halt c.low top mem K)
-    (here : Here c ws base own bottom mem K n ⟨base + n.at_, ap, fp⟩) (apt : ap ≤ top)
-    (st : Casm.Step mem ⟨base + n.at_, ap, fp⟩ t) (given : ∀ o, t.pc = base + o → Given c mem o t.ap t.fp first)
-    (at1 : instrAt ws n.at_ = some i) (wf : n.env.wf = true) (shape : i.dedicated = true) (stone : i.opcodeExtension = .stone)
-    (size : n.at_ + i.size ≤ ws.length) (op : i.opcode = .call) (h : c.calls ws n i = true) :
+theorem call_step (step2 : 2 ≤ c.step) (size : n.at_ + i.size ≤ ws.length) (op : i.opcode = .call) (h : c.calls ws n i = true) :
     Next c ws base halt last top own bottom mem K (named n.at_ ap fp) t := by
   obtain ⟨x, dA, aA, bA, O⟩ := opened W at1 st
   have F : Facts base mem K n.env ap fp := here.facts
@@ -517,81 +578,7 @@ theorem call_step (W : World c ws base halt first last mem) (ok : Checked c ws) 
   simp only [named]
   omega
 
-/-! ## Returns -/
-
-theorem back_sound {g : Option Nat} {cells : List Cell} {e' : Env} {ap' : Nat} (wf : e.wf = true)
-    (kept : Kept base mem K e ap fp) (le : ap + 2 ≤ ap')
-    (growth : ∀ x, g = some x → ap' = ap + 2 + x) (unused : ∀ a, ap' ≤ a → K a = none)
-    (result : ∀ x ∈ cells, 1 ≤ x.1 ∧ (Fact.held x.2.1 x.2.2).holds base mem K ((ap' : Int) - x.1)) (eq : e.back g cells = e') :
-    Facts base mem K e' ap' fp := by
-  have old : ∀ x ∈ e.cells.filter (fun x => !e.from 0 x.1), x.1.addr ap fp < ap ∧ x.2.holds base mem K (x.1.addr ap fp) := by
-    intro x hx
-    obtain ⟨hx, low⟩ := List.mem_filter.mp hx
-    exact kept.cell x hx (by simpa using low)
-  have part : ∀ g' : Option Nat, (∀ x, g' = some x → ap' = ap + 2 + x) → Facts base mem K
-      ⟨none, ((e.cells.filter fun x => !e.from 0 x.1).filterMap fun x => match x.1, g' with
-        | .fp _, _ => some x
-        | .ap y, some g => some (.ap (y - 2 - g), x.2)
-        | .ap _, none => none) ++ cells.map fun x => (.ap (-(x.1 : Int)), .held x.2.1 x.2.2)⟩ ap' fp := by
-    intro g' growth
-    refine ⟨by have := kept.le; omega, nofun, ?_, ?_, fun a le used => (used (unused a le)).elim⟩
-    · intro y hy
-      rcases List.mem_append.mp hy with hy | hy
-      · obtain ⟨z, hz, eq⟩ := List.mem_filterMap.mp hy
-        have h := (old z hz).2
-        obtain ⟨q, f⟩ := z
-        cases q with
-        | fp w => cases eq; exact h
-        | ap w =>
-          cases g' with
-          | none => cases eq
-          | some x =>
-            cases eq
-            have := growth x rfl
-            simp only [Key.addr] at h ⊢
-            rwa [show (ap' : Int) + (w - 2 - (x : Int)) = (ap : Int) + w by omega]
-      · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
-        have := (result z hz).2
-        simp only [Key.addr]
-        rwa [show (ap' : Int) + -(z.1 : Int) = (ap' : Int) - z.1 by omega]
-    · intro _ z f hy
-      rcases List.mem_append.mp hy with hy | hy
-      · obtain ⟨y, hy, eq⟩ := List.mem_filterMap.mp hy
-        have h := (old y hy).1
-        obtain ⟨q, f'⟩ := y
-        cases q with
-        | fp w => cases eq; simp only [Key.addr] at h; omega
-        | ap w => cases g' <;> cases eq
-      · obtain ⟨y, -, eq⟩ := List.mem_map.mp hy
-        cases eq
-  unfold Env.back at eq
-  simp only at eq
-  split at eq <;> subst eq
-  · rename_i d x hd
-    have dist := kept.dist d hd
-    have grew := growth x rfl
-    refine ⟨by omega, fun d' h => by simp only [Option.some.injEq] at h; omega, ?_, nofun, fun a le used => (used (unused a le)).elim⟩
-    intro y hy
-    rcases List.mem_append.mp hy with hy | hy
-    · have h := (old y hy).2
-      obtain ⟨q, f⟩ := y
-      cases q with
-      | fp z => exact h
-      | ap z =>
-        have := (wf_ap wf (List.mem_filter.mp hy).1).1
-        rw [hd] at this; cases this
-    · obtain ⟨z, hz, rfl⟩ := List.mem_map.mp hy
-      have := (result z hz).2
-      simp only [Key.addr]
-      rwa [show (fp : Int) + (((d + 2 + x : Nat) : Int) - (z.1 : Int)) = (ap' : Int) - z.1 by omega]
-  · exact part _ growth
-
-theorem ret_step (W : World c ws base halt first last mem) (ok : Checked c ws) (t0 : first ≤ top) (t1 : top + c.step ≤ last)
-    {n : Node} {t : Registers} (G : Good base halt c.low top mem K)
-    (here : Here c ws base own bottom mem K n ⟨base + n.at_, ap, fp⟩) (apt : ap ≤ top)
-    (st : Casm.Step mem ⟨base + n.at_, ap, fp⟩ t) (given : ∀ o, t.pc = base + o → Given c mem o t.ap t.fp first)
-    (at1 : instrAt ws n.at_ = some i) (wf : n.env.wf = true) (shape : i.dedicated = true) (stone : i.opcodeExtension = .stone)
-    (op : i.opcode = .ret) (h : c.returns n = true) :
+theorem ret_step (op : i.opcode = .ret) (h : c.returns n = true) :
     Next c ws base halt last top own bottom mem K (named n.at_ ap fp) t := by
   obtain ⟨x, dA, aA, bA, O⟩ := opened W at1 st
   have F : Facts base mem K n.env ap fp := here.facts

@@ -388,13 +388,6 @@ theorem initial_arg (h : l.Honest code.length args.length rc) {k : Nat} (hk : k 
   congr 1
   omega
 
-private theorem mapM_total {f : Nat → Option Felt} {g : Nat → Felt} :
-    ∀ {ks : List Nat}, (∀ k ∈ ks, f k = some (g k)) → ks.mapM f = some (ks.map g)
-  | [], _ => rfl
-  | k :: ks, h => by
-    simp [List.mapM_cons, h k (List.mem_cons_self ..),
-      mapM_total fun j hj => h j (List.mem_cons_of_mem _ hj)]
-
 /-- The entry sees exactly the arguments. -/
 theorem initial_params (h : l.Honest code.length args.length rc) (e : Nat) :
     (paramCells args.length).eval (initial code args l) (l.start e) = some args := by

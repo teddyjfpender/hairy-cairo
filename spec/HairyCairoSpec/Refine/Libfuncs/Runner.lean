@@ -18,8 +18,8 @@ theorem saved_inputs {mem : Memory} {s v : Registers} {ins : List RefExpr}
     savedFp.read mem v = some (Felt.ofNat' s.fp) ∧
     savedPc.read mem v = some (Felt.ofNat' (s.pc + 2)) ∧
     evalRefs mem v (ins.map (RefExpr.shift 2)) = some vs := by
-  obtain ⟨f, _, hf, t₁, eq⟩ := inputCell (c := savedFp) (r := [.deref savedFp]) rfl input
-  obtain ⟨p, _, hp, tail, val⟩ := inputCell (c := savedPc) (r := [.deref savedPc]) rfl t₁
+  obtain ⟨f, _, hf, t₁, eq⟩ := inputCell rfl input
+  obtain ⟨p, _, hp, tail, val⟩ := inputCell rfl t₁
   simp only [values, val, List.cons.injEq, and_true] at eq
   obtain ⟨rfl, rfl, rfl⟩ := eq
   exact ⟨hf, hp, tail⟩
@@ -98,11 +98,7 @@ def pricedWithdrawalImpl (delta k : Nat) (counts : List Nat) (T : Int)
 theorem pricedWithdrawalImpl_sound {delta k : Nat} {counts : List Nat} {T : Int}
     {ins : List RefExpr} {c : Compiled} (h : pricedWithdrawalImpl delta k counts T ins = some c) :
     c.WithRet delta (pricedWithdrawal k counts) ins := by
-  unfold pricedWithdrawalImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨_, _, ⟨rc, off⟩, hr, gas, hg, _, built, wrap⟩ := h
+  unfold_impl pricedWithdrawalImpl at h with ⟨_, _, ⟨rc, off⟩, hr, gas, hg, _, built, wrap⟩
   apply ReturnCall.sound wrap
   intro s bounded _
   apply Choice.sound built
@@ -110,11 +106,8 @@ theorem pricedWithdrawalImpl_sound {delta k : Nat} {counts : List Nat} {T : Int}
   obtain ⟨_, rfl, typed, affordable⟩ := e.typed
   obtain ⟨_, hp, inputs⟩ := saved_inputs e.inputs
   obtain ⟨p, _, ptr, tail₁, rfl⟩ := inputBuffer hr inputs
-  obtain ⟨g, _, gv, tail₂, rfl⟩ := inputCell hg tail₁
-  cases tail₂
-  obtain ⟨_, _, he, bound⟩ := typed
-  simp only [List.cons.injEq, List.reverse_nil, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨g, _, gv, ⟨⟩, rfl⟩ := inputCell hg tail₁
+  obtain ⟨_, _, ⟨⟩, bound⟩ := typed
   obtain ⟨fetch, terms⟩ := Checks.holds_append checks
   have table := read_prices bounded hp fetch
   have price := Charge.accumulate_sound (terms := Price.terms counts) table
@@ -152,19 +145,14 @@ def pricedRefundImpl (query : Bool) (delta k : Nat) (counts : List Nat)
 theorem pricedRefundImpl_sound {query : Bool} {delta k : Nat} {counts : List Nat}
     {ins : List RefExpr} {c : Compiled} (h : pricedRefundImpl query delta k counts ins = some c) :
     c.WithRet delta (pricedRefund query k counts) ins := by
-  unfold pricedRefundImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨gas, hg, _, built, wrap⟩ := h
+  unfold_impl pricedRefundImpl at h with ⟨gas, hg, _, built, wrap⟩
   apply ReturnCall.sound wrap
   intro s bounded _
   apply linear_sound built
   intro mem v vs e checks
   obtain ⟨_, rfl, _⟩ := e.typed
   obtain ⟨_, hp, inputs⟩ := saved_inputs e.inputs
-  obtain ⟨g, _, gv, tail, rfl⟩ := inputCell hg inputs
-  cases tail
+  obtain ⟨g, _, gv, ⟨⟩, rfl⟩ := inputCell hg inputs
   obtain ⟨fetch, terms⟩ := Checks.holds_append checks
   have table := read_prices bounded hp fetch
   have price := Charge.accumulate_sound (terms := Price.terms counts) table

@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.Soundness
+import HairyCairoSpec.Refine.Inversion
 import HairyCairoSpec.Sierra.Libfuncs.Guarantee
 
 /-! # Deferred checks in a Sierra execution
@@ -82,6 +82,22 @@ theorem illTyped (ok : Strengthens P Q) (h : IllTyped P H i V) : IllTyped Q H i 
     · rw [stmt] at contra
       cases contra
 
+/-- Forgetting a fact that a program adds to its invocations. -/
+theorem forget {f : Nat → PStmt → PStmt}
+    (other : ∀ i s, (∀ sem args brs, s ≠ .invoke sem args brs) → f i s = s)
+    (weaker : ∀ i sem args brs, ∃ sem', f i (.invoke sem args brs) = .invoke sem' args brs ∧
+      (∀ H, (sem' H).pre = (sem H).pre) ∧ ∀ H b vs ws, (sem' H).rel b vs ws → (sem H).rel b vs ws) :
+    Strengthens (fun i => (P i).map (f i)) P := by
+  intro i
+  cases h : P i with
+  | none => exact .inl (by simp [h])
+  | some s =>
+    cases s with
+    | invoke sem args brs =>
+      obtain ⟨sem', eq, pre, rel⟩ := weaker i sem args brs
+      exact .inr ⟨sem', sem, args, brs, by simp [h, eq], h, pre, fun _ _ _ _ _ _ _ _ r _ _ _ => rel _ _ _ _ r⟩
+    | _ => exact .inl (by simp only [h, Option.map_some]; rw [other]; intro _ _ _ e; cases e)
+
 end Strengthens
 
 /-- A typed consumer at the next statement must actually execute. This
@@ -92,22 +108,11 @@ theorem Continues.checked {P : Nat → Option PStmt} {H : RunContext} {i : Nat} 
     (typed : ∀ vs, V.get args = some vs → (sem H).pre vs) :
     ∃ b vs ws, V.get args = some vs ∧ (sem H).rel b vs ws := by
   rcases tail with ⟨vs, run⟩ | bad
-  · cases run with
-    | ret x _ | call x _ _ _ _ => rw [stmt] at x; cases x
-    | invoke x vals _ rel _ _ _ =>
-      rw [stmt] at x
-      cases x
-      exact ⟨_, _, _, vals, rel⟩
-  · cases bad with
-    | here x vals ne =>
-      rw [stmt] at x
-      cases x
-      exact False.elim (ne (typed _ vals))
-    | invoke x vals _ rel _ _ _ =>
-      rw [stmt] at x
-      cases x
-      exact ⟨_, _, _, vals, rel⟩
-    | callIn x _ _ | callRet x _ _ _ _ => rw [stmt] at x; cases x
+  · obtain ⟨_, _, _, _, _, get, _, rel, _⟩ := run.ofInvoke stmt
+    exact ⟨_, _, _, get, rel⟩
+  · obtain ⟨_, get, no | ⟨_, _, _, _, _, rel, _⟩⟩ := bad.ofInvoke stmt
+    · exact absurd (typed _ get) no
+    · exact ⟨_, _, _, get, rel⟩
 
 /-- The verifier must consume exactly this token as its second argument. -/
 theorem verified_product {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
@@ -118,9 +123,9 @@ theorem verified_product {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {
     (ha : a.val < 2 ^ 128) (hb : b.val < 2 ^ 128) : MulOK a b hi lo := by
   have shape : ∀ vs, V.get [rc, token] = some vs → ∃ r, vs = [r, [a, b, hi, lo]] := by
     intro vs get
-    simp only [Env.get, List.mapM_cons, List.mapM_nil, value, Option.bind_some,
-      Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-    obtain ⟨r, _, _, ⟨_, rfl, rfl⟩, rfl⟩ := get
+    obtain ⟨r, _, _, rest, rfl⟩ := mapM_cons_some.mp get
+    obtain ⟨_, _, token, ⟨⟩, rfl⟩ := mapM_cons_some.mp rest
+    cases value.symm.trans token
     exact ⟨r, rfl⟩
   obtain ⟨_, _, _, get, _, _, _, _, _, _, he, _, result⟩ := tail.checked stmt (by
     intro vs get
@@ -142,9 +147,7 @@ theorem strengthen_mul {P Q : Nat → Option PStmt} {i rc h l token : Nat}
   refine Or.inr ⟨_, _, _, _, producer, strict, fun _ => rfl, ?_⟩
   rintro H b inputs outs t xs V typed ⟨rfl, a, y, hi, lo, rfl, rfl⟩ target _ tail
   cases target
-  obtain ⟨_, _, he, ha, hy⟩ := typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨_, _, ⟨⟩, ha, hy⟩ := typed
   exact ⟨rfl, a, y, hi, lo, rfl, rfl,
     verified_product tail consumer (by simp [Env.setAll, Env.find?_set]) ha hy⟩
 

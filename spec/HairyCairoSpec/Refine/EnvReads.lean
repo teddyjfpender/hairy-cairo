@@ -1,0 +1,114 @@
+import HairyCairoSpec.Refine.Env
+
+/-! # Reading an environment after an assignment
+
+What `find?` and `get` give after `set`, `setAll` and `drop`. The other names keep their data, and the names
+that were assigned have the new data.
+-/
+
+namespace HairyCairoSpec.Refine.Env
+
+variable {α : Type} {e e' : Env α} {x : Nat} {xs ys : List Nat} {a : α} {as bs : List α}
+
+/-! ## Several names -/
+
+theorem get_index {k : Nat} (h : e.get xs = some as) (hk : xs[k]? = some x) : as[k]? = e.find? x := by
+  rw [← (mapM_iff.mp h).2 k, hk]
+  rfl
+
+theorem get_cons (h : e.find? x = some a) (g : e.get xs = some as) : e.get (x :: xs) = some (a :: as) :=
+  mapM_cons_some.mpr ⟨a, as, h, g, rfl⟩
+
+theorem get_append (h : e.get xs = some as) (g : e.get ys = some bs) : e.get (xs ++ ys) = some (as ++ bs) :=
+  mapM_append' h g
+
+theorem get_reverse (h : e.get xs = some as) : e.get xs.reverse = some as.reverse := by
+  induction xs generalizing as with
+  | nil => cases h; rfl
+  | cons x xs ih =>
+    obtain ⟨a, as, ha, has, rfl⟩ := mapM_cons_some.mp h
+    rw [List.reverse_cons, List.reverse_cons]
+    exact get_append (ih has) (get_cons ha rfl)
+
+theorem get_congr (h : ∀ x ∈ xs, e.find? x = e'.find? x) : e.get xs = e'.get xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    have rest := ih fun y hy => h y (List.mem_cons_of_mem _ hy)
+    simp only [Env.get] at rest
+    simp only [Env.get, List.mapM_cons, h x List.mem_cons_self, rest]
+
+/-! ## Names that keep their data -/
+
+theorem find?_setAll_of_not_mem (h : x ∉ xs) : (e.setAll xs as).find? x = e.find? x := by
+  induction xs generalizing e as with
+  | nil => rfl
+  | cons y xs ih =>
+    simp only [List.mem_cons, not_or] at h
+    cases as with
+    | nil => rfl
+    | cons a as => rw [Env.setAll, ih h.2, Env.find?_set, ite_eq_right h.1]
+
+theorem get_set_of_not_mem (a : α) (h : x ∉ xs) : (e.set x a).get xs = e.get xs :=
+  get_congr fun y hy => by
+    rw [Env.find?_set, ite_eq_right (by rintro rfl; exact h hy)]
+
+theorem get_drop_of_not_mem (h : ∀ y ∈ ys, y ∉ xs) : (e.drop ys).get xs = e.get xs :=
+  get_congr fun x hx => by rw [Env.find?_drop, ite_eq_right fun m => h x (List.contains_iff_mem.mp m) hx]
+
+/-! ## Names that were assigned -/
+
+theorem find?_setAll_index {k : Nat} (nodup : xs.Nodup) (hx : xs[k]? = some x) (hk : k < as.length) :
+    (e.setAll xs as).find? x = as[k]? := by
+  induction xs generalizing e as k with
+  | nil => cases hx
+  | cons y xs ih =>
+    rw [List.nodup_cons] at nodup
+    cases as with
+    | nil => cases hk
+    | cons a as =>
+      cases k with
+      | zero =>
+        cases hx
+        rw [Env.setAll, find?_setAll_of_not_mem nodup.1, Env.find?_set, ite_eq_left rfl]
+        rfl
+      | succ k => exact ih nodup.2 hx (Nat.lt_of_succ_lt_succ hk)
+
+/-- Reading the assigned names from position `n` on. Only those names must differ. -/
+theorem get_setAll_drop (n : Nat) (len : as.length = xs.length) (nodup : (xs.drop n).Nodup) :
+    (e.setAll xs as).get (xs.drop n) = some (as.drop n) := by
+  induction xs generalizing e n as with
+  | nil => cases as with
+    | nil => cases n <;> rfl
+    | cons => cases len
+  | cons x xs ih =>
+    cases as with
+    | nil => cases len
+    | cons a as =>
+      cases n with
+      | zero =>
+        rw [List.drop_zero, List.nodup_cons] at nodup
+        exact get_cons (by rw [Env.setAll, find?_setAll_of_not_mem nodup.1, Env.find?_set, ite_eq_left rfl])
+          (ih 0 (Nat.succ.inj len) nodup.2)
+      | succ n => exact ih n (Nat.succ.inj len) nodup
+
+theorem get_setAll (len : as.length = xs.length) (nodup : xs.Nodup) : (e.setAll xs as).get xs = some as :=
+  get_setAll_drop 0 len nodup
+
+/-! ## Equal environments -/
+
+theorem setAll_concat (len : as.length = xs.length) :
+    e.setAll (xs ++ [x]) (as ++ [a]) = (e.setAll xs as).set x a := by
+  induction xs generalizing e as with
+  | nil => cases List.length_eq_zero_iff.mp len; rfl
+  | cons y xs ih =>
+    cases as with
+    | nil => cases len
+    | cons b as => exact ih (Nat.succ.inj len)
+
+theorem drop_set : (e.set x a).drop [x] = e.drop [x] := by
+  simp [Env.drop, Env.set]
+
+theorem drop_nil : e.drop [] = e := List.filter_eq_self.mpr fun _ _ => rfl
+
+end HairyCairoSpec.Refine.Env

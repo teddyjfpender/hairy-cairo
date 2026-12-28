@@ -45,25 +45,17 @@ def circuitEvalImpl (l : Circuit.Layout) (T : Int) (ins : List RefExpr) : Option
 
 theorem circuitEvalImpl_sound {ins : List RefExpr} {l : Circuit.Layout} {T : Int} {c : Compiled}
     (h : circuitEvalImpl l T ins = some c) : c.ImplementsH (Circuit.evaluate l) ins := by
-  unfold circuitEvalImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl circuitEvalImpl at h with ⟨⟨add,k⟩, hr, bound, code⟩
   rename_i ra mul ao na mo nm last a b c d zero one
-  obtain ⟨⟨add,k⟩, hr, code⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at code
-  split at code
-  case isFalse => cases code
-  rename_i bound
   apply Test.sound code
   intro mem s vs e checks flag hf
   obtain ⟨pa,_,hpa,h₁,rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨pm,_,hpm,h₂,rfl⟩ := inputCell (c := mul) rfl h₁
+  obtain ⟨pm,_,hpm,h₂,rfl⟩ := inputCell rfl h₁
   obtain ⟨p,n,q,m,_,hp,hn,hq,hm,h₃,rfl⟩ := inputFour h₂
-  obtain ⟨limit,_,hl,h₄,rfl⟩ := inputCell (c := last) rfl h₃
+  obtain ⟨limit,_,hl,h₄,rfl⟩ := inputCell rfl h₃
   obtain ⟨x,y,z,w,_,hx,hy,hz,hw,h₅,rfl⟩ := inputFour h₄
-  obtain ⟨o,_,ho,h₆,rfl⟩ := inputCell (c := zero) rfl h₅
-  obtain ⟨i,_,hi,done,rfl⟩ := inputCell (c := one) rfl h₆
-  cases done
+  obtain ⟨o,_,ho,h₆,rfl⟩ := inputCell rfl h₅
+  obtain ⟨i,_,hi,⟨⟩,rfl⟩ := inputCell rfl h₆
   have typed := e.typed
   change some [o] = some [0] ∧ some [i] = some [1] at typed
   cases typed.1

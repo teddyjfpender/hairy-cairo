@@ -15,35 +15,12 @@ open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 /-- A temporary, numbered from zero at the original ap. -/
 abbrev tmp (i : Nat) : CellRef := ⟨.ap, i⟩
 
-/-- A single dereferenced input. -/
-theorem inputCell {mem : Memory} {s : Registers} {r : RefExpr} {c : CellRef}
-    {rs : List RefExpr} {vs : List Value} (hr : r.asDeref = some c)
-    (h : evalRefs mem s (r :: rs) = some vs) :
-    ∃ x xs, c.read mem s = some x ∧ evalRefs mem s rs = some xs ∧ vs = [x] :: xs := by
-  obtain ⟨v, xs, hv, hxs, rfl⟩ := evalRefs_cons.mp h
-  rw [RefExpr.eval_asDeref hr] at hv
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hv
-  exact ⟨x, xs, hx, hxs, rfl⟩
-
-/-- A single cell input or an immediate. -/
-theorem inputOperand {mem : Memory} {s : Registers} {r : RefExpr} {c : DerefOrImm}
-    {rs : List RefExpr} {vs : List Value} (hr : r.asDerefOrImm = some c)
-    (h : evalRefs mem s (r :: rs) = some vs) :
-    ∃ x xs, c.eval mem s = some x ∧ evalRefs mem s rs = some xs ∧ vs = [x] :: xs := by
-  obtain ⟨v, xs, hv, hxs, rfl⟩ := evalRefs_cons.mp h
-  rw [RefExpr.eval_asDerefOrImm hr] at hv
-  obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hv
-  exact ⟨x, xs, hx, hxs, rfl⟩
-
-/-- A pointer with a static offset, including the offset-zero case. -/
-theorem inputBuffer {mem : Memory} {s : Registers} {r : RefExpr} {c : CellRef} {k : Nat}
-    {rs : List RefExpr} {vs : List Value} (hr : r.asBuffer = some (c, k))
-    (h : evalRefs mem s (r :: rs) = some vs) :
-    ∃ p xs, c.read mem s = some p ∧ evalRefs mem s rs = some xs ∧
-      vs = [p + Felt.ofInt k] :: xs := by
-  obtain ⟨v, xs, hv, hxs, rfl⟩ := evalRefs_cons.mp h
-  obtain ⟨p, hp, rfl⟩ := RefExpr.eval_asBuffer hr hv
-  exact ⟨p, xs, hp, hxs, rfl⟩
+/-- Read any reserved temporary from the same total memory as the run.
+Its value is arbitrary until constrained by later assertions. -/
+theorem read_tmp {mem : Memory} (s : Registers) (i : Nat) (total : ∀ a, (mem a).isSome) :
+    ∃ x, (tmp i).read mem s = some x := by
+  rw [read_ap mem s i (by omega)]
+  exact Option.isSome_iff_exists.mp (total _)
 
 /-- The encoded assertion for x = y - z. -/
 def diff (x y : CellRef) (z : DerefOrImm) (inc : Bool := true) : Check :=
@@ -106,5 +83,13 @@ theorem rcNext_eval (hp : p.read mem s = some P) :
     (rcNext p k).eval mem s = some [P + Felt.ofInt k + 1] := by
   simp [rcNext, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hp,
     Felt.add_assoc', Felt.ofInt_succ]
+
+theorem cell_eval (h : x.read mem s = some X) : RefExpr.eval mem s [.deref x] = some [X] := by
+  simp [RefExpr.eval, CellExpr.eval, h]
+
+/-- The advanced range-check pointer and one result. -/
+theorem outs_rc {r : RefExpr} {v : Value} (hp : p.read mem s = some P) (hr : r.eval mem s = some v) :
+    evalRefs mem s [rcNext p k, r] = some [[P + Felt.ofInt k + 1], v] :=
+  evalRefs_cons.mpr ⟨_, _, rcNext_eval hp, evalRefs_cons.mpr ⟨_, _, hr, rfl, rfl⟩, rfl⟩
 
 end HairyCairoSpec.Refine

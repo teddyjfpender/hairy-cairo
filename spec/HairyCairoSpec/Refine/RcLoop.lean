@@ -58,10 +58,10 @@ theorem squashOf_code {code : List Instr} {x : Squash.Inputs} (h : squashOf code
   · simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨_, _, _, _, _, _, _, _, h⟩ := h
     split at h
-    · rename_i ok
-      cases h
-      exact ok
-    · cases h
+    case isFalse => cases h
+    rename_i ok
+    cases h
+    exact ok
   · cases h
 
 namespace Squash

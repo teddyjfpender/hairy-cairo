@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Env
+import HairyCairoSpec.Refine.Follow
 import HairyCairoSpec.Sierra.Libfuncs.Locals
 import HairyCairoSpec.Sierra.Libfuncs.Gas
 
@@ -61,9 +62,7 @@ theorem eval_splitBy {mem : Memory} {s : Registers} :
       | nil => intro w hw k; cases hw; simp
       | cons e l ih =>
         intro w hw k
-        simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-          Option.pure_def, Option.some.injEq] at hw
-        obtain ⟨x, hx, w', hw', rfl⟩ := hw
+        obtain ⟨x, w', hx, hw', rfl⟩ := mapM_cons_some.mp hw
         cases k with
         | zero => simp [hx, hw']
         | succ k =>
@@ -84,14 +83,13 @@ theorem structDeconstructImpl_sound {sizes : List Nat} {ins : List RefExpr} {c :
     (h : structDeconstructImpl sizes ins = some c) : c.Implements (structDeconstruct sizes) ins := by
   unfold structDeconstructImpl at h
   split at h
-  · rename_i r
-    split at h
-    · cases h; apply implements_of_noCode
-      intro mem s vals hvals _
-      obtain ⟨v, vs, hv, hvs, rfl⟩ := evalRefs_cons.mp hvals
-      cases hvs
-      exact ⟨splitBy sizes v, eval_splitBy hv, rfl, v, rfl, rfl⟩
-    · cases h
+  case h_2 => cases h
+  rename_i r
+  split at h
+  · cases h; apply implements_of_noCode
+    intro mem s vals hvals _
+    obtain ⟨v, vs, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp hvals
+    exact ⟨splitBy sizes v, eval_splitBy hv, rfl, v, rfl, rfl⟩
   · cases h
 
 /-! ## Locals -/
@@ -128,19 +126,17 @@ theorem localCells_eval {mem : Memory} {s : Registers} (htotal : ∀ a, (mem a).
 
 theorem allocLocalImpl_sound {slot n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : allocLocalImpl slot n ins = some c) : c.Implements (allocLocal n) ins := by
-  unfold allocLocalImpl at h
-  split at h
-  · rename_i hins; subst hins; cases h
-    intro mem s t k vals hs hrun _
-    have hout : ¬ InRange s.pc (Compiled.size ⟨[], [⟨.fallthrough, 0, 0, [localCells slot n]⟩], 0, none⟩)
-        s.pc := by simp [InRange, Compiled.size, codeSize_nil]
-    obtain ⟨v, hv, hl⟩ := localCells_eval hs.total (s := s) slot n
-    have hvals : vals = [] := by have := hs.inputs; cases this; rfl
-    subst hvals
-    obtain ⟨rfl, rfl⟩ := hrun.stop hout
-    exact ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, codeSize_nil], by simp, rfl, rfl,
-      by simp [evalRefs, hv], rfl, rfl, v, rfl, hl⟩
-  · cases h
+  unfold_impl allocLocalImpl at h with h
+  rename_i hins; subst hins; cases h
+  intro mem s t k vals hs hrun _
+  have hout : ¬ InRange s.pc (Compiled.size ⟨[], [⟨.fallthrough, 0, 0, [localCells slot n]⟩], 0, none⟩)
+      s.pc := by simp [InRange, Compiled.size, codeSize_nil]
+  obtain ⟨v, hv, hl⟩ := localCells_eval hs.total (s := s) slot n
+  have hvals : vals = [] := by have := hs.inputs; cases this; rfl
+  subst hvals
+  obtain ⟨rfl, rfl⟩ := hrun.stop hout
+  exact ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, codeSize_nil], by simp, rfl, rfl,
+    by simp [evalRefs, hv], rfl, rfl, v, rfl, hl⟩
 
 /-- The instruction storing one cell expression into the local cell `d` (no `ap++`). -/
 def storeLocalCellInstr (d : CellRef) : CellExpr → Option Instr
@@ -173,44 +169,11 @@ theorem storeLocalCellInstr_sem {d : CellRef} {e : CellExpr} {i : Instr} {mem : 
     {v : Felt} (hv : e.eval mem s = some v) :
     (∃ y, d.read mem s = some y ∧ e.eval mem s = some y) ∧
       t.pc = s.pc + i.size ∧ t.ap = s.ap ∧ t.fp = s.fp := by
-  cases e with
-  | deref c =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    exact ⟨⟨x, hx, hr⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-  | doubleDeref c k =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    exact ⟨⟨x, hx, hr⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-  | imm v =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    exact ⟨⟨x, hx, hr⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-  | binOp op a b =>
-    cases op with
-    | add =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      refine ⟨⟨x, hx, ?_⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-      simpa [ResOperand.eval, CellExpr.eval, Operation.apply] using hr
-    | mul =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      refine ⟨⟨x, hx, ?_⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-      simpa [ResOperand.eval, CellExpr.eval, Operation.apply] using hr
-    | sub =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      simp only [ResOperand.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hr
-      obtain ⟨y, hy, bv, hb, hxy⟩ := hr
-      refine ⟨⟨y, hy, ?_⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-      simp only [CellExpr.eval, hx, hb, Option.bind_some, Option.map_some, Option.some.injEq]
-      rw [← hxy]; exact Felt.add_sub_cancel y bv
-    | div =>
-      simp only [storeLocalCellInstr] at h
-      split at h
-      · cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-        simp only [ResOperand.eval, Operation.apply, Option.bind_eq_some_iff,
-          Option.map_eq_some_iff] at hr
-        obtain ⟨y, hy, bv, hb, hxy⟩ := hr
-        rw [← hxy] at hx
-        obtain rfl := CellExpr.div_eq_of_mul hx hb hv
-        exact ⟨⟨y, hy, hv⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-      · cases h
+  have same : storeLocalCellInstr d e = storeInstr d false e := by
+    cases e with
+    | binOp op => cases op <;> rfl
+    | _ => rfl
+  exact storeInstr_sem (same ▸ h) hs hv
 
 /-- The run of a sequence of local stores: `ap` and `fp` stay, and each local cell ends up
 holding its expression's value. -/
@@ -244,9 +207,7 @@ theorem storeLocalCells_run {mem : Memory} {base total : Nat} {s₀ : Registers}
       Option.some.injEq] at hc
     obtain ⟨i, hi, is, his, rfl⟩ := hc
     simp only [List.all_cons, Bool.and_eq_true] at hv
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hvs
-    obtain ⟨v, hev, vs', hvs', rfl⟩ := hvs
+    obtain ⟨v, vs', hev, hvs', rfl⟩ := mapM_cons_some.mp hvs
     have hsz := i.size_pos
     rw [codeSize_cons] at he
     have hin : InRange base total s.pc := ⟨hb, by omega⟩
@@ -277,33 +238,25 @@ def storeLocalImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem storeLocalImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : storeLocalImpl ins = some c) : c.Implements storeLocal ins := by
-  unfold storeLocalImpl at h
-  split at h
-  · rename_i rd rs
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨ds, -, code, hcode, h⟩ := h
-    split at h
-    · rename_i hcond
-      simp only [Bool.and_eq_true, beq_iff_eq] at hcond
-      obtain ⟨hvalid, hrd⟩ := hcond
-      cases h
-      intro mem s u n vals hs hrun hout
-      obtain ⟨vd, vs₁, hvd, hvs₁, rfl⟩ := evalRefs_cons.mp hs.inputs
-      obtain ⟨v, vs₂, hv, hvs₂, rfl⟩ := evalRefs_cons.mp hvs₁
-      cases hvs₂
-      obtain ⟨hpc, hap, hfp, hn, hmem⟩ := storeLocalCells_run (s₀ := s) (base := s.pc)
-        (total := codeSize code) hcode hvalid (Nat.le_refl _) rfl rfl rfl hs.loaded hv hrun hout
-      refine ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, hpc], by simp [hap], hfp,
-        by simp [hn], ?_, rfl, vd, v, rfl, rfl⟩
-      have : RefExpr.eval mem u rd = some v := by
-        rw [hrd]
-        simp only [RefExpr.eval, List.mapM_map]
-        have e : (CellExpr.eval mem u ∘ CellExpr.deref) = CellRef.read mem s := by
-          funext d; simp [CellExpr.eval, CellRef.read_congr hap hfp]
-        rw [e]; exact hmem
-      simp [evalRefs, this]
-    · cases h
-  · cases h
+  unfold_impl storeLocalImpl at h with ⟨ds, -, code, hcode, hcond, h⟩
+  rename_i rd rs
+  simp only [Bool.and_eq_true, beq_iff_eq] at hcond
+  obtain ⟨hvalid, hrd⟩ := hcond
+  cases h
+  intro mem s u n vals hs hrun hout
+  obtain ⟨vd, vs₁, hvd, hvs₁, rfl⟩ := evalRefs_cons.mp hs.inputs
+  obtain ⟨v, vs₂, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp hvs₁
+  obtain ⟨hpc, hap, hfp, hn, hmem⟩ := storeLocalCells_run (s₀ := s) (base := s.pc)
+    (total := codeSize code) hcode hvalid (Nat.le_refl _) rfl rfl rfl hs.loaded hv hrun hout
+  refine ⟨0, [v], _, rfl, by simp [Exit.pc, Compiled.size, hpc], by simp [hap], hfp,
+    by simp [hn], ?_, rfl, vd, v, rfl, rfl⟩
+  have : RefExpr.eval mem u rd = some v := by
+    rw [hrd]
+    simp only [RefExpr.eval, List.mapM_map]
+    have e : (CellExpr.eval mem u ∘ CellExpr.deref) = CellRef.read mem s := by
+      funext d; simp [CellExpr.eval, CellRef.read_congr hap hfp]
+    rw [e]; exact hmem
+  simp [evalRefs, this]
 
 /-- `finalize_locals`: `ap += k`, `k` the number of local cells. -/
 def finalizeLocalsImpl (k : Nat) (ins : List RefExpr) : Option Compiled :=
@@ -314,29 +267,13 @@ def finalizeLocalsImpl (k : Nat) (ins : List RefExpr) : Option Compiled :=
 theorem finalizeLocalsImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
     (h : finalizeLocalsImpl k ins = some c) : c.Implements nothing ins := by
   unfold finalizeLocalsImpl at h
-  split at h
-  · rename_i hk
-    obtain ⟨hins, hk⟩ := hk
-    subst hins
-    cases h
-    intro mem s u n vals hs hrun hout
-    have hsz : Instr.size ⟨.addAp (.imm k), false⟩ = 2 := rfl
-    have hin : InRange s.pc (Compiled.size ⟨[⟨.addAp (.imm k), false⟩],
-        [⟨.fallthrough, k, 1, []⟩], 0, none⟩) s.pc := by
-      simp [InRange, Compiled.size, codeSize, hsz]
-    have hl := (loaded_cons.mp hs.loaded).1
-    have hv : Instr.valid ⟨.addAp (.imm k), false⟩ = true := by
-      simp [Instr.valid, Instr.rawOffsets, ResOperand.desc, offsetOk]
-    obtain ⟨t, m, rfl, hsem, hrest⟩ := hrun.stepAt hin hout hv hl
-    obtain ⟨v, hv, hpc, hap, hfp⟩ := hsem
-    simp only [ResOperand.eval, Option.some.injEq] at hv; subst hv
-    rw [apAdd_small (by have := hs.apBound; omega) (by omega) (by omega)] at hap
-    have hex : ¬ InRange s.pc 2 t.pc := by simp [InRange, hpc, hsz]
-    obtain ⟨rfl, rfl⟩ := hrest.stop (by simpa [Compiled.size, codeSize, hsz] using hex)
-    cases hs.typed
-    refine ⟨0, [], _, rfl, ?_, by simp [hap], hfp, rfl, rfl, rfl, rfl, rfl⟩
-    simp [Exit.pc, Compiled.size, codeSize, hpc, hsz]
-  · cases h
+  split at h <;> cases h
+  rename_i small
+  obtain ⟨rfl, small⟩ := small
+  refine Follow.implements (sem := fun _ => nothing) rfl fun mem s vs e =>
+    .reserve (by omega) (.fall ?_)
+  cases e.inputs
+  exact Compiled.leaves 0 (outs := []) (by rw [Nat.zero_add]; rfl) rfl ⟨[], rfl, rfl, rfl, rfl⟩
 
 /-! ## `redeposit_gas` -/
 
@@ -354,22 +291,18 @@ theorem redepositGasImpl_sound {k : Nat} {ins : List RefExpr} {c : Compiled}
     (h : redepositGasImpl k ins = some c) : c.Implements (redepositGas k) ins := by
   unfold redepositGasImpl at h
   split at h
-  · rename_i r
-    obtain ⟨cell, hcell, rfl⟩ := Option.map_eq_some_iff.mp h
-    apply implements_of_noCode
-    intro mem s vals hvals _
-    obtain ⟨v, vs, hv, hvs, rfl⟩ := evalRefs_cons.mp hvals
-    cases hvs
-    rw [RefExpr.eval_asDeref hcell] at hv
-    obtain ⟨g, hg, rfl⟩ := Option.map_eq_some_iff.mp hv
-    refine ⟨[[g + Felt.ofNat' k]], ?_, rfl, g, rfl, rfl⟩
-    unfold addWithConst
-    split
-    · rename_i hk; subst hk
-      have : g + Felt.ofNat' 0 = g := by
-        apply Fin.ext; rw [Felt.val_add, Felt.val_ofNat']; simp [Nat.mod_eq_of_lt g.isLt]
-      simp [evalRefs, RefExpr.eval, CellExpr.eval, hg, this]
-    · simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hg, Felt.ofInt_natCast]
-  · cases h
+  case h_2 => cases h
+  obtain ⟨cell, hcell, rfl⟩ := Option.map_eq_some_iff.mp h
+  apply implements_of_noCode
+  intro mem s vals hvals _
+  obtain ⟨g, _, hg, ⟨⟩, rfl⟩ := inputCell hcell hvals
+  refine ⟨[[g + Felt.ofNat' k]], ?_, rfl, g, rfl, rfl⟩
+  unfold addWithConst
+  split
+  · rename_i hk; subst hk
+    have : g + Felt.ofNat' 0 = g := by
+      apply Fin.ext; rw [Felt.val_add, Felt.val_ofNat']; simp [Nat.mod_eq_of_lt g.isLt]
+    simp [evalRefs, RefExpr.eval, CellExpr.eval, hg, this]
+  · simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hg, Felt.ofInt_natCast]
 
 end HairyCairoSpec.Refine

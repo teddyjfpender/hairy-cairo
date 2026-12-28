@@ -20,9 +20,7 @@ def storageBase : LibfuncSem where
     ws = [[p + Felt.ofNat' 3], [Felt.ofNat' (x.val % storageBound)]]
 
 theorem storageBase_det : storageBase.Deterministic := by
-  rintro _ _ _ _ _ _ ⟨rfl, p, x, rfl, rfl⟩ ⟨rfl, q, y, h, rfl⟩
-  simp only [List.cons.injEq, and_true] at h
-  obtain ⟨rfl, rfl⟩ := h
+  rintro _ _ _ _ _ _ ⟨rfl, p, x, rfl, rfl⟩ ⟨rfl, q, y, ⟨⟩, rfl⟩
   exact ⟨rfl, rfl⟩
 
 end HairyCairoSpec.Sierra

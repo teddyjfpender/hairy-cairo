@@ -57,10 +57,7 @@ theorem cheatcode_record (h : cheatcodeHint selector ins = some hint)
     (inputs : evalRefs mem s ins = some vs) (outputs : evalRefs mem s cheatcodeOutputs = some ws) :
     ∃ req, hint.eval mem s = some req ∧ req.slot = s.ap ∧
       Cheatcode.Record mem selector vs ws req := by
-  unfold cheatcodeHint at h
-  split at h
-  case h_2 => cases h
-  cases h
+  unfold_impl cheatcodeHint at h with rfl
   simp only [cheatcodeOutputs, evalRefs, RefExpr.eval, List.mapM_cons, List.mapM_nil,
     CellExpr.eval, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     Option.some.injEq] at inputs outputs

@@ -20,33 +20,6 @@ variable {P I O Q R : Type}
 
 /-! ## Argument cells -/
 
-private theorem mapM_iff {α β : Type} {g : α → Option β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM g = some ys ↔
-      xs.length = ys.length ∧ ∀ k : Nat, xs[k]?.bind g = ys[k]?
-  | [], ys => by
-    constructor
-    · intro h; cases h; simp
-    · rintro ⟨len, _⟩
-      cases ys with
-      | nil => rfl
-      | cons => cases len
-  | x :: xs, ys => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq]
-    constructor
-    · rintro ⟨y, hy, ys, rest, rfl⟩
-      obtain ⟨len, cells⟩ := mapM_iff.mp rest
-      refine ⟨by simp [len], fun k => ?_⟩
-      cases k with
-      | zero => simpa using hy
-      | succ k => simpa using cells k
-    · rintro ⟨len, cells⟩
-      cases ys with
-      | nil => cases len
-      | cons y ys =>
-        exact ⟨y, by simpa using cells 0, ys, mapM_iff.mpr
-          ⟨by simpa using len, fun k => by simpa using cells (k + 1)⟩, rfl⟩
-
 /-- **The entry reads its arguments** exactly if they are public cells below the frame. If there
 are any, they have addresses. -/
 theorem params_iff {m : Memory} {s : Registers} {vs : List Felt} (two : 2 ≤ s.fp) :

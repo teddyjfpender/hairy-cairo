@@ -34,15 +34,12 @@ def ecTryNewImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
   | _ => none
 
 theorem ecTryNewImpl_sound (h : ecTryNewImpl T ins = some c) : c.Implements Curve.tryNew ins := by
-  unfold ecTryNewImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl ecTryNewImpl at h with h
   rename_i cx cy
   apply Test.sound (sem := fun _ => Curve.tryNew) h
   intro mem s vs e checks flag hf
-  obtain ⟨x, _, hx, tail, rfl⟩ := inputCell (c := cx) rfl e.inputs
-  obtain ⟨y, _, hy, done, rfl⟩ := inputCell (c := cy) rfl tail
-  cases done
+  obtain ⟨x, _, hx, tail, rfl⟩ := inputCell rfl e.inputs
+  obtain ⟨y, _, hy, ⟨⟩, rfl⟩ := inputCell rfl tail
   obtain ⟨rhs, sub⟩ := Checks.holds_append checks.2
   have lhs := read_times checks.1 hy hy
   have eq := Option.some.inj (hf.symm.trans (read_diff sub.1 lhs (read_curveRhs hx rhs)))
@@ -66,9 +63,7 @@ def ecInitImpl (ins : List RefExpr) : Option Compiled :=
   | _ => none
 
 theorem ecInitImpl_sound (h : ecInitImpl ins = some c) : c.ImplementsH Curve.init ins := by
-  unfold ecInitImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl ecInitImpl at h with h
   apply linear_sound h
   intro mem s vs e checks
   obtain ⟨x, hx⟩ := read_tmp s 4 e.total
@@ -102,23 +97,14 @@ def ecAddMulImpl (ins : List RefExpr) : Option Compiled :=
   | _ => none
 
 theorem ecAddMulImpl_sound (h : ecAddMulImpl ins = some c) : c.ImplementsH Curve.addMul ins := by
-  unfold ecAddMulImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl ecAddMulImpl at h with ⟨⟨ec, k⟩, hr, limit, h⟩
   rename_i r cu cv cp cm cx cy
-  obtain ⟨⟨ec, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  rename_i limit
   apply linear_sound h
   intro mem s vs e checks
   obtain ⟨base, _, hb, tail₁, rfl⟩ := inputBuffer hr e.inputs
   obtain ⟨u,v,p,_,hu,hv,hp,tail₂,rfl⟩ := inputTriple tail₁
-  obtain ⟨m,_,hm,tail₃,rfl⟩ := inputCell (c := cm) rfl tail₂
-  obtain ⟨x,y,_,hx,hy,done,rfl⟩ :=
-    inputPair (r := [.deref cx, .deref cy]) (a := cx) (b := cy) rfl tail₃
-  cases done
+  obtain ⟨m,_,hm,tail₃,rfl⟩ := inputCell rfl tail₂
+  obtain ⟨x,y,_,hx,hy,⟨⟩,rfl⟩ := inputPair rfl tail₃
   have writes := cells_of_writes (xs := [u,v,x,y,m]) hb
     (by simp [hu, hv, hx, hy, hm]) checks
   obtain ⟨a, ha⟩ := Option.isSome_iff_exists.mp (e.total (base.val + (k+5)))

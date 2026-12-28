@@ -25,9 +25,7 @@ def constrainInt (bound : Int) : LibfuncSem where
     ((br = 0 ∧ asInt x < bound) ∨ (br = 1 ∧ bound ≤ asInt x))
 
 theorem constrainInt_det (bound : Int) : (constrainInt bound).Deterministic := by
-  rintro vs i j ws ws' - ⟨p, x, rfl, rfl, h⟩ ⟨p', x', he, rfl, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs i j ws ws' - ⟨p, x, rfl, rfl, h⟩ ⟨p', x', ⟨⟩, rfl, h'⟩
   rcases h with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> rcases h' with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;>
     first | exact ⟨rfl, rfl⟩ | omega
 
@@ -41,9 +39,7 @@ def downcastNonnegative (limit : Int) : LibfuncSem where
      (br = 1 ∧ asInt x < 0 ∧ ws = [[p + 1]]))
 
 theorem downcastNonnegative_det (limit : Int) : (downcastNonnegative limit).Deterministic := by
-  rintro vs i j ws ws' - ⟨p, x, rfl, h⟩ ⟨p', x', he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs i j ws ws' - ⟨p, x, rfl, h⟩ ⟨p', x', ⟨⟩, h'⟩
   rcases h with ⟨rfl, _, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     rcases h' with ⟨rfl, _, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
 

@@ -18,9 +18,9 @@ theorem State.call (state : State s start T g d V)
   obtain ⟨x,hx,_,bound⟩ := state.owner token
   obtain ⟨vs,read,ok⟩ := state.fit.get types
   refine ⟨vs,read,ok,?_⟩
-  simp only [Env.get,List.mapM_cons,hx,Option.bind_eq_bind,Option.bind_eq_some_iff,
-    Option.pure_def,Option.some.injEq] at read
-  obtain ⟨_,_,_,⟨_,rfl,_,_,rfl⟩,rfl⟩ := read
+  obtain ⟨_, _, _, rest, rfl⟩ := mapM_cons_some.mp read
+  obtain ⟨_, _, hx', _, rfl⟩ := mapM_cons_some.mp rest
+  cases hx.symm.trans hx'
   exact bound
 
 private theorem Allowed.length {o : Answer} (a : Allowed s start o) (ptr : Felt) :
@@ -129,10 +129,7 @@ def Flow.panic {entry maker : Nat} {word : Int}
     .failure none (s.data.cells.length-2)⟩
   valid := by
     intro start V state
-    obtain ⟨gas,read,small,live⟩ := state.owner hg
-    obtain ⟨_,rc,shape⟩ := state.fit r _ hr
-    cases shape with | @cons _ _ q _ _ last =>
-    cases last
+    obtain ⟨q,gas,rc,read,small,live⟩ := state.tokens hr hg
     rw [rc,read]
     refine ⟨⟨⟨rfl,rfl⟩,small,live.returned budget⟩,?_⟩
     exact .call (vals := []) hp rfl (.ofFamily (o := .payload) fun _ => payload.family)
@@ -159,13 +156,9 @@ theorem continueSuccess {entry : Nat} {ps : List Nat} {vals vs : List Value}
     rw [← next.exact H]
     constructor
     · intro done
-      cases done with
-      | call step get ret _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        obtain ⟨_,rfl⟩ := (callee.exact H _).mp ret
-        exact result
-      | _ => simp [hp] at *
+      obtain ⟨_, ret, _, result⟩ := (returns_call hp hv).mp done
+      obtain ⟨_,rfl⟩ := (callee.exact H _).mp ret
+      exact result
     · exact .call hp hv ((callee.exact H _).mpr ⟨0,rfl⟩) len
 
 theorem matchSuccess {w good bad : Nat} {v : Value} {out : Felt → List Value}
@@ -229,23 +222,18 @@ def Flow.project {a b good bad : Nat}
     cases o with
     | payload | panic | emptySpan => contradiction
     | success values =>
-      obtain ⟨rc,cells,present,shape,raw⟩ := post.success
-      cases rc with
-      | some => contradiction
-      | none =>
-        subst values
-        have both : Typed [scalar .rc,scalar .gas] [[q],[w]] :=
-          .cons (.cons trivial .nil) (.cons (.cons small .nil) .nil)
-        have data : Typed [child.data] [cells] := .cons (Ty.ofFlat flat shape) .nil
-        have fit := (((state.fit.drop (r::g::args)).setAll [a,b] both).drop [x]).setAll [good] data
-        have step := success.valid (start := start) (V := W.set good cells)
-          ⟨fit,enough,⟨w,by simp [Env.find?_set,bg,gas],by unfold Within; omega⟩⟩
-        simp
-        apply step.before
-        intro dest tail
-        refine continueSuccess (vs := [[q],[w],0::(List.replicate (2-child.data.cells.length) 0 ++ cells)])
-          hp hv fact rfl ?_
-        exact matchSuccess test shape.length tail
+      obtain ⟨cells, rfl, len, data⟩ := post.plain flat
+      have both : Typed [scalar .rc,scalar .gas] [[q],[w]] :=
+        .cons (.cons trivial .nil) (.cons (.cons small .nil) .nil)
+      have fit := (((state.fit.drop (r::g::args)).setAll [a,b] both).drop [x]).setAll [good] data
+      have step := success.valid (start := start) (V := W.set good cells)
+        ⟨fit,enough,⟨w,by simp [Env.find?_set,bg,gas],by unfold Within; omega⟩⟩
+      simp
+      apply step.before
+      intro dest tail
+      refine continueSuccess (vs := [[q],[w],0::(List.replicate (2-child.data.cells.length) 0 ++ cells)])
+        hp hv fact rfl ?_
+      exact matchSuccess test len tail
     | failure rc pad =>
       obtain ⟨present,padding⟩ := (show rc.isSome = false ∧ pad = child.data.cells.length-2 from post)
       cases rc with

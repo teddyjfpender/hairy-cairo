@@ -83,15 +83,6 @@ theorem mul_offset (i : Felt) (n : Nat) :
 
 variable {H : Heap} {n : Nat} {a b : Felt} {xs ys : List Value} {v : Value}
 
-theorem mapM_length {α : Type} {f : α → Option Felt} : ∀ {js : List α} {v : Value},
-    js.mapM f = some v → v.length = js.length
-  | [], _, h => by cases h; rfl
-  | j :: js, v, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨_, _, w, hw, rfl⟩ := h
-    simp [mapM_length hw]
-
 theorem read_length {p : Felt} (h : H.read p n = some v) : v.length = n :=
   (mapM_length h).trans List.length_range
 
@@ -128,9 +119,7 @@ theorem Elems.prefix : ∀ {xs ys : List Value} {a : Felt}, Elems H n a xs → E
 
 /-- **`array_new` returns the empty list**, at every pointer the prover picks. -/
 theorem Holds.new (h : arrayNew.rel 0 [] [[a, b]]) : Holds H n a b [] := by
-  obtain ⟨_, _, p, e⟩ := h
-  simp only [List.cons.injEq, and_true] at e
-  obtain ⟨rfl, rfl⟩ := e
+  obtain ⟨_, _, p, ⟨⟩⟩ := h
   exact ⟨trivial, by simp [add_zero']⟩
 
 /-- **`array_append` adds its element at the end.** `stored` is what
@@ -171,9 +160,7 @@ theorem Holds.pop {consume : Bool} {br : Nat} {outs : List Value} (pos : 0 < n)
     (rel : (arrayPopFront n consume).rel br [[a, b]] outs) :
     (br = 0 ∧ ∃ x rest a' p, xs = x :: rest ∧ outs = [[a', b], [p]] ∧ Holds H n a' b rest ∧
       ∀ br' ws, (unbox n H).rel br' [[p]] ws → ws = [x]) ∨ (br = 1 ∧ xs = []) := by
-  obtain ⟨_, _, e, rel⟩ := rel
-  simp only [List.cons.injEq, and_true] at e
-  obtain ⟨rfl, rfl⟩ := e
+  obtain ⟨_, _, ⟨⟩, rel⟩ := rel
   obtain ⟨cells, stop⟩ := h
   rcases rel with ⟨rfl, ne, rfl⟩ | ⟨rfl, eq, _⟩
   · cases xs with
@@ -205,9 +192,7 @@ theorem Holds.get {rc i : Felt} {br : Nat} {outs : List Value} (h : Holds H n a 
     (br = 0 ∧ ∃ hi : i.val < xs.length, ∃ rc' p, outs = [[rc'], [p]] ∧
       ∀ br' ws, (unbox n H).rel br' [[p]] ws → ws = [xs[i.val]]) ∨ (br = 1 ∧ xs.length ≤ i.val) := by
   have big : 2 ^ 128 < PRIME := by rw [PRIME_eq]; decide
-  obtain ⟨_, _, _, _, e, rel⟩ := rel
-  simp only [List.cons.injEq, and_true] at e
-  obtain ⟨rfl, ⟨rfl, rfl⟩, rfl⟩ := e
+  obtain ⟨_, _, _, _, ⟨⟩, rel⟩ := rel
   obtain ⟨cells, rfl⟩ := h
   rw [mul_offset, add_sub_self] at rel
   have vl := val_small (Nat.lt_trans small big)
@@ -235,9 +220,7 @@ theorem Holds.popBack {br : Nat} {outs : List Value} (pos : 0 < n)
     (rel : (arrayPopBack n).rel br [[a, b]] outs) :
     (br = 0 ∧ ∃ x rest b' p, xs = rest ++ [x] ∧ outs = [[a, b'], [p]] ∧ Holds H n a b' rest ∧
       H.read p n = some x) ∨ (br = 1 ∧ xs = [] ∧ outs = [[a, b]]) := by
-  obtain ⟨_, _, e, rel⟩ := rel
-  simp only [List.cons.injEq, and_true] at e
-  obtain ⟨rfl, rfl⟩ := e
+  obtain ⟨_, _, ⟨⟩, rel⟩ := rel
   obtain ⟨cells, stop⟩ := h
   rcases rel with ⟨rfl, ne, rfl⟩ | ⟨rfl, eq, rfl⟩
   · rcases List.eq_nil_or_concat xs with rfl | ⟨rest, x, rfl⟩
@@ -276,9 +259,7 @@ theorem Holds.slice {rc i k : Felt} {br : Nat} {outs : List Value} (h : Holds H 
       Holds H n a' b' ((xs.drop i.val).take k.val)) ∨
     (br = 1 ∧ xs.length < i.val + k.val ∧ ∃ rc', outs = [[rc']]) := by
   have big : 2 ^ 128 < PRIME := by rw [PRIME_eq]; decide
-  obtain ⟨_, _, _, _, _, e, rel⟩ := rel
-  simp only [List.cons.injEq, and_true] at e
-  obtain ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩ := e
+  obtain ⟨_, _, _, _, _, ⟨⟩, rel⟩ := rel
   obtain ⟨cells, rfl⟩ := h
   have sum : (i + k).val = i.val + k.val := by
     rw [Felt.val_add]
@@ -318,9 +299,7 @@ theorem Holds.length {br : Nat} {outs : List Value} (pos : 0 < n) (h : Holds H n
 /-- **`array_len` returns the length** of an array of one-cell elements. -/
 theorem Holds.len {br : Nat} {outs : List Value} (h : Holds H 1 a b xs)
     (rel : arrayLen.rel br [[a, b]] outs) : outs = [[Felt.ofNat' xs.length]] := by
-  obtain ⟨_, _, _, e, rfl⟩ := rel
-  simp only [List.cons.injEq, and_true] at e
-  obtain ⟨rfl, rfl⟩ := e
+  obtain ⟨_, _, _, ⟨⟩, rfl⟩ := rel
   rw [h.2, add_sub_self, Nat.mul_one]
 
 /-! ## The stores of `array_append` -/
@@ -333,9 +312,7 @@ theorem append_cells {mem : Memory} {ce : CellRef} {p : Felt} :
       AssertsHold mem (arrayAppendCode ce ke cells) s → Heap.Cells mem (p.val + ke) xs
   | [], xs, _, _, _, hv, _ => by cases hv; exact trivial
   | c :: cs, xs, ke, s, hp, hv, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hv
-    obtain ⟨x, hx, xs, hxs, rfl⟩ := hv
+    obtain ⟨x, xs, hx, hxs, rfl⟩ := mapM_cons_some.mp hv
     have shift : arrayAppendCode ce ke (c :: cs) =
         ⟨.assertEq c (.doubleDeref ce ke), false⟩ :: arrayAppendCode ce (ke + 1) cs := by
       simp only [arrayAppendCode, List.mapIdx_cons, Int.natCast_add, List.cons.injEq]
@@ -366,26 +343,11 @@ theorem append_found {ins : List RefExpr} {c : Compiled} {mem : Memory} {s u : R
     ∃ es ee elem ce k p, ins = [[es, ee], elem] ∧ RefExpr.asBuffer [ee] = some (ce, k) ∧
       ce.read mem s = some p ∧ b.val = (p.val + k) % PRIME ∧ Heap.Cells mem (p.val + k) v ∧
       (v = [] ∨ k < 2 ^ 15) := by
-  unfold arrayAppendImpl at built
-  split at built
-  case h_2 => cases built
+  unfold_impl arrayAppendImpl at built with ⟨⟨cs, ks⟩, -, ⟨ce, ke⟩, he, cells, hcells, valid, rfl⟩
   rename_i es ee elem
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at built
-  obtain ⟨⟨cs, ks⟩, -, ⟨ce, ke⟩, he, cells, hcells, built⟩ := built
-  split at built
-  case isFalse => cases built
-  rename_i valid
-  cases built
-  obtain ⟨arr, rest, harr, hrest, e⟩ := evalRefs_cons.mp set.inputs
-  simp only [List.cons.injEq] at e
-  obtain ⟨rfl, rfl⟩ := e
-  obtain ⟨w, rest, hw, hrest, e⟩ := evalRefs_cons.mp hrest
-  simp only [List.cons.injEq] at e
-  obtain ⟨rfl, rfl⟩ := e
-  simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, Option.bind_eq_bind,
-    Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, List.cons.injEq] at harr
-  obtain ⟨x, hx, _, ⟨y, hy, _, rfl, rfl⟩, rfl, rfl, _⟩ := harr
-  have hb : RefExpr.eval mem s [ee] = some [b] := by simp [RefExpr.eval, hy]
+  obtain ⟨arr, rest, harr, hrest, ⟨⟩⟩ := evalRefs_cons.mp set.inputs
+  obtain ⟨w, rest, hw, hrest, ⟨⟩⟩ := evalRefs_cons.mp hrest
+  obtain ⟨_, _, -, hb, ⟨⟩⟩ := RefExpr.eval_pair harr
   obtain ⟨p, hp, hv⟩ := RefExpr.eval_asBuffer he hb
   simp only [List.cons.injEq, and_true] at hv
   have size := arrayAppendCode_size ce ke cells

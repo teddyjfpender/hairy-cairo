@@ -16,6 +16,8 @@ open HairyCairoSpec.Sierra
 /-- A biased signed 16-bit integer is in the interval [0, 65536). -/
 def biased (x : Felt) := x + Felt.ofInt 32768
 
+variable {u v : Felt}
+
 theorem biased_small {c : Felt}
     (lo : (c - Felt.ofInt (-32768)).val < 2 ^ 128)
     (hi : (c + Felt.ofInt (2 ^ 128 - 32768)).val < 2 ^ 128) :
@@ -40,11 +42,9 @@ private theorem collect (a b c d e f u v r k : Felt)
 
 /-- The largest sum after biasing is below 2^146, so equality in the
 field gives the same equation over ordinary natural numbers. -/
-theorem column {a b c d e f u v : Felt}
-    (ha : a.val < 2 ^ 128) (hb : b.val < 2 ^ 128) (hc : c.val < 2 ^ 128)
-    (hd : d.val < 2 ^ 128) (he : e.val < 2 ^ 128) (hf : f.val < 2 ^ 128)
-    (hu : (biased u).val < 65536) (hv : (biased v).val < 65536)
-    (eq : a + u + b + c - d - e - f = v * Felt.ofInt (2 ^ 128)) :
+theorem column {a b c d e f : Felt} (ha : a.val < 2 ^ 128) (hb : b.val < 2 ^ 128) (hc : c.val < 2 ^ 128)
+    (hd : d.val < 2 ^ 128) (he : e.val < 2 ^ 128) (hf : f.val < 2 ^ 128) (hu : (biased u).val < 65536)
+    (hv : (biased v).val < 65536) (eq : a + u + b + c - d - e - f = v * Felt.ofInt (2 ^ 128)) :
     a.val + (biased u).val + b.val + c.val + 32768 * 2 ^ 128 =
       d.val + e.val + f.val + (biased v).val * 2 ^ 128 + 32768 := by
   have n := congrArg Fin.val (collect a b c d e f u v _ (Felt.ofInt 32768) eq)
@@ -54,7 +54,7 @@ theorem column {a b c d e f u v : Felt}
     PRIME_eq] at n hu hv ⊢
   omega
 
-theorem bit_bias {u : Felt} (h : u.val < 2) : (biased u).val = u.val + 32768 := by
+theorem bit_bias (h : u.val < 2) : (biased u).val = u.val + 32768 := by
   rw [biased, Felt.val_add, show (Felt.ofInt 32768).val = 32768 by decide,
     Nat.mod_eq_of_lt (by have := two_pow_251_lt_PRIME; omega)]
 
@@ -72,10 +72,8 @@ theorem expand (a b c d k : Nat) :
   simp only [Nat.add_mul, Nat.mul_add]
   ac_rfl
 
-theorem inverse_of_identity {x y d e r s u v : Felt}
-    (hr : r.val < 2 ^ 128) (hs : s.val < 2 ^ 128)
-    (lt : wideValue r s < wideValue d e)
-    (eq : wideValue r s * wideValue x y = 1 + wideValue d e * wideValue u v) :
+theorem inverse_of_identity {x y d e r s : Felt} (hr : r.val < 2 ^ 128) (hs : s.val < 2 ^ 128)
+    (lt : wideValue r s < wideValue d e) (eq : wideValue r s * wideValue x y = 1 + wideValue d e * wideValue u v) :
     ModInverse.Success x y d e r s := by
   have pos : 0 < wideValue r s := by
     apply Nat.pos_of_ne_zero
@@ -120,10 +118,8 @@ theorem inverse {x y d e r s u v c₀ c₁ c₂ : Felt}
 the hint's comparison being truthful. -/
 def Small (g u v a : Felt) : Prop := a = g ∨ a = u + v
 
-theorem small_pair {g u v a : Felt} (hg : g.val < 2 ^ 128)
-    (hu : u.val < 2 ^ 128) (hv : v.val < 2 ^ 128)
-    (pick : Small g u v a)
-    (bound : (a + Felt.ofInt (2 ^ 128 - 2 ^ 65)).val < 2 ^ 128) :
+theorem small_pair {g a : Felt} (hg : g.val < 2 ^ 128) (hu : u.val < 2 ^ 128) (hv : v.val < 2 ^ 128)
+    (pick : Small g u v a) (bound : (a + Felt.ofInt (2 ^ 128 - 2 ^ 65)).val < 2 ^ 128) :
     (u.val < 2 ^ 65 ∨ g.val < 2 ^ 65) ∧ (v.val < 2 ^ 65 ∨ g.val < 2 ^ 65) := by
   rcases pick with rfl | rfl
   · have := shifted_bound (limit := 2 ^ 65) (by decide) hg bound
@@ -147,11 +143,8 @@ theorem cross_product {x y : Felt} (hx : x.val < 2 ^ 128) (hy : y.val < 2 ^ 128)
 
 /-- In the zero-high arm use x1 * g0, otherwise x1 is forced to zero
 and the cross term is x0 * g1. -/
-theorem divides {z w g h u v hi : Felt}
-    (hg : g.val < 2 ^ 128) (hh : h.val < 2 ^ 128)
-    (hu : u.val < 2 ^ 128) (hv : v.val < 2 ^ 128)
-    (mul : MulOK g u hi z)
-    (eq : (h = 0 ∧ w = v * g + hi ∧ (v.val < 2 ^ 65 ∨ g.val < 2 ^ 65)) ∨
+theorem divides {z w g h hi : Felt} (hg : g.val < 2 ^ 128) (hh : h.val < 2 ^ 128) (hu : u.val < 2 ^ 128)
+    (hv : v.val < 2 ^ 128) (mul : MulOK g u hi z) (eq : (h = 0 ∧ w = v * g + hi ∧ (v.val < 2 ^ 65 ∨ g.val < 2 ^ 65)) ∨
       (v = 0 ∧ w = u * h + hi ∧ (u.val < 2 ^ 65 ∨ h.val < 2 ^ 65))) :
     wideValue g h ∣ wideValue z w := by
   refine ⟨wideValue u v, ?_⟩

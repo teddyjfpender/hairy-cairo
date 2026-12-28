@@ -34,13 +34,9 @@ theorem Family.continueSuccess (hp : P i = some (.call entry ps args xs))
     rw [← resume.exact]
     constructor
     · intro done
-      cases done with
-      | call step get ret _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        cases callee.success.mp ret
-        exact result
-      | _ => simp [hp] at *
+      obtain ⟨_, ret, _, result⟩ := (returns_call hp hv).mp done
+      cases callee.success.mp ret
+      exact result
     · exact .call hp hv (callee.success.mpr rfl) len
 
 /-- The caller consumes the unique data returned by a typed helper. The continuation can still allocate a fresh error payload. -/
@@ -117,10 +113,6 @@ represented by its two pointers. Each arm can have different padding. -/
 def ResultMatch (P : Nat → Option PStmt) (i x good j bad w : Nat) : Prop :=
   P i = some (.invoke (fun _ => enumMatch2 (max w 2) w 2) [x] [(i+1,[good]),(j,[bad])])
 
-private theorem removeHead {α : Type} (V : Env α) (x : Nat) (v : α) :
-    (V.set x v).drop [x] = V.drop [x] := by
-  simp [Env.drop, Env.set]
-
 /-- Raw success passes exactly its payload, with all padding removed. -/
 theorem ResultMatch.success {w : Nat} {v : Value} (test : ResultMatch P i x good j bad w)
     (length : v.length = w) (next : Family P H (i+1) ((V.drop [x]).set good v) out) :
@@ -133,7 +125,7 @@ theorem ResultMatch.success {w : Nat} {v : Value} (test : ResultMatch P i x good
     omega
   · have eq : max w 2 - w = 2 - w := by omega
     simp [tail, eq]
-  · rw [removeHead]
+  · rw [Env.drop_set]
     exact next
 
 /-- A recorded execution goes on with the same payload. -/
@@ -150,7 +142,7 @@ theorem ResultMatch.resumeSuccess {w : Nat} {v : Value} {append : Nat → Bool}
     ⟨0, _, rfl, .inl ⟨rfl,rfl,by simp [eq]⟩⟩
   obtain ⟨rfl, rfl⟩ := enumMatch2_det _ _ _ _ _ _ _ _ pre own rel
   cases branch
-  rwa [removeHead] at tail
+  rwa [Env.drop_set] at tail
 
 /-- Raw failure passes the actual payload, preserving the free address even
 when the second pointer wraps to zero in the field. -/
@@ -165,7 +157,7 @@ theorem ResultMatch.failure {w : Nat} {p : Felt} (test : ResultMatch P i x good 
     omega
   · have eq : max w 2 - 2 = w - 2 := by omega
     simp [tail, eq]
-  · rw [removeHead]
+  · rw [Env.drop_set]
     exact next
 
 /-- A checked failure continuation valid for every permissible pointer and
@@ -207,9 +199,7 @@ theorem FailurePath.align {pad : Nat}
   intro V q p fit read H
   refine Total.invoke (vals := []) (b := 0) (outs := []) hp rfl rfl nothing_det
     ⟨rfl,rfl,rfl⟩ rfl rfl ?_
-  have unchanged : (V.set bad [p,p+1]).drop [] = V.set bad [p,p+1] :=
-    List.filter_eq_self.mpr (by simp)
-  rw [unchanged]
+  rw [Env.drop_nil]
   exact tail V q p fit read H
 
 /-- The called function consumes its arguments. Its range-check result is
@@ -255,17 +245,12 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
       contradiction
     | success values =>
       rw [eq] at admitted run
-      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
-      cases rc with
-      | none => contradiction
-      | some q =>
-        subst values
-        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
-        have guard := (liveRc fit args r x q).setAll [good] proper
-        obtain ⟨post,cont⟩ := success.valid _ guard
-        simp
-        refine ⟨post, fun H => Family.continueSuccess hp hv (run H) rfl ?_⟩
-        exact test.success legal.length (cont H)
+      obtain ⟨q, cells, rfl, len, proper⟩ := admitted.checked flat
+      have guard := (liveRc fit args r x q).setAll [good] proper
+      obtain ⟨post,cont⟩ := success.valid _ guard
+      simp
+      refine ⟨post, fun H => Family.continueSuccess hp hv (run H) rfl ?_⟩
+      exact test.success len (cont H)
     | failure rc pad =>
       rw [eq] at admitted run
       obtain ⟨present, rfl⟩ := (show rc.isSome = true ∧ pad = data.cells.length - 2 from admitted)
@@ -288,16 +273,11 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | panic | emptySpan => rfl
     | success values =>
       rw [eq] at admitted
-      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
-      cases rc with
-      | none => contradiction
-      | some q =>
-        subst values
-        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
-        have guard := (liveRc fit args r x q).setAll [good] proper
-        simp
-        exact success.blind guard ((liveRc other args r x q).setAll [good] proper)
-          ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
+      obtain ⟨q, cells, rfl, len, proper⟩ := admitted.checked flat
+      have guard := (liveRc fit args r x q).setAll [good] proper
+      simp
+      exact success.blind guard ((liveRc other args r x q).setAll [good] proper)
+        ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
   sites := joinSites callee.sites success.sites
   says V :=
     match callee.run (Env.ofList ps ((V.get args).getD [])) with
@@ -322,15 +302,10 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | success values =>
       rw [eq] at admitted all
       cases (all H).success.mp inner.unrecorded
-      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
-      cases rc with
-      | none => contradiction
-      | some q =>
-        subst zs
-        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
-        have next := test.resumeSuccess legal.length tail
-        simp
-        exact success.told ((liveRc fit args r x q).setAll [good] proper) (joinSites_all on).2 next
+      obtain ⟨q, cells, rfl, len, proper⟩ := admitted.checked flat
+      have next := test.resumeSuccess len tail
+      simp
+      exact success.told ((liveRc fit args r x q).setAll [good] proper) (joinSites_all on).2 next
     | failure rc pad =>
       have word := callee.told (typed.env ps) (joinSites_all on).1 inner
       rw [eq] at admitted word
@@ -354,15 +329,10 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | panic | emptySpan => rfl
     | success values =>
       rw [eq] at admitted
-      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
-      cases rc with
-      | none => contradiction
-      | some q =>
-        subst values
-        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
-        have guard := (liveRc fit args r x q).setAll [good] proper
-        simp
-        exact success.mute guard ((liveRc other args r x q).setAll [good] proper)
-          ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
+      obtain ⟨q, cells, rfl, len, proper⟩ := admitted.checked flat
+      have guard := (liveRc fit args r x q).setAll [good] proper
+      simp
+      exact success.mute guard ((liveRc other args r x q).setAll [good] proper)
+        ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
 
 end HairyCairoSpec.Refine.TypedFlow

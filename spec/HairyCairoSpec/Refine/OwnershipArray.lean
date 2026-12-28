@@ -232,9 +232,7 @@ theorem derefCells_eq : ∀ {r : RefExpr} {cells : List CellRef}, r.derefCells =
     r = cells.map CellExpr.deref
   | [], cells, h => by simp [RefExpr.derefCells] at h; subst h; rfl
   | e :: r, cells, h => by
-    simp only [RefExpr.derefCells, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨c, hc, cs, hcs, rfl⟩ := h
+    obtain ⟨c, cs, hc, hcs, rfl⟩ := mapM_cons_some.mp h
     split at hc
     · cases hc
       rw [List.map_cons, ← derefCells_eq (r := r) hcs]
