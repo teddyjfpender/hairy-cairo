@@ -95,17 +95,17 @@ needs its module. From the root of the checkout:
 ```sh
 export PATH="$PWD/build/bin:$PATH"
 packages=conformance/contract-source/openzeppelin/packages
-modules=()
+extra=()
 for name in token access upgrades interfaces utils; do
   for file in $(cd "$packages/$name/src" && find . -name '*.cairo' | sort); do
-    path="${file#./}"; path="${path%.cairo}"
+    part="${file#./}"; part="${part%.cairo}"
     module="openzeppelin_$name"
-    [ "$path" = lib ] || module="$module::${path//\//::}"
-    modules+=(--source-module "$module=$packages/$name/src/${file#./}")
+    [ "$part" = lib ] || module="$module::${part//\//::}"
+    extra+=(--source-module "$module=$packages/$name/src/${file#./}")
   done
 done
 hc certify conformance/openzeppelin-erc20/class.json --source "$packages/presets/src/erc20.cairo" \
-  --source-at openzeppelin_presets::erc20 "${modules[@]}" \
+  --source-at openzeppelin_presets::erc20 "${extra[@]}" \
   --source-entry transfer,approve,transfer_from,transferFrom --json > token.json
 python3 - <<'PYTHON'
 import json

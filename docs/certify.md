@@ -478,7 +478,7 @@ NOT CERTIFIED
 | Option | Effect |
 | --- | --- |
 | `--source FILE` | Compare with the contract in this Cairo file. For a contract class only, with or without `--original`. |
-| `--source-entry NAME` | Fail unless this entry point is accepted. Repeat it, or separate names by commas. |
+| `--source-entry NAME` | Fail unless this entry point is accepted. Repeat it, or separate names by commas. An empty name is an error (exit code 2). |
 | `--source-contract NAME` | The contract, if the file has several. |
 | `--source-at NAME` | The module of the file, such as `my_package::token`. A file that uses `crate` paths or components needs it. |
 | `--source-module NAME=VALUE` | Another file that the contract uses, such as a component: its module, `=` and the file. Repeat it. |
@@ -504,7 +504,7 @@ Without `--source` the report has none of this. With it, each entry of `units` h
 | `experimental`, `proved` | Always true, and always false |
 | `meaning`, `help` | What an accepted entry point says, and for a refusal what to look at, as text |
 | `files`, `contract` | The files with `module`, `path` and `sha256`, and the name of `--source-contract` or `null` |
-| `entries` | The entry points of the source: `kind`, `selector`, `name`, `accepted`, the `reason` against it, its `premises`, and the `summary` if the source is one with a [proved summary](guide/properties.md#start-from-the-cairo-source-instead) |
+| `entries` | The entry points of the source: `kind`, `selector`, `name`, `accepted`, the `reason` against it, its `premises`, and the `summary` if the source is one with a [proved summary](guide/properties.md#start-from-the-cairo-source-instead). The reader calls each function `external` that is no constructor, also an L1 handler |
 | `required` | Each `name` of `--source-entry`, and whether it is `accepted` |
 | `not_in_source` | Entry points of the class that are not shown to be in the source, such as L1 handlers |
 | `unread` | Parts of the source that the reader left out, with the reason |

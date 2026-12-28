@@ -11,6 +11,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, ensure};
+use clap::builder::NonEmptyStringValueParser;
 use hc_core::sha256_hex;
 use num_bigint::BigUint;
 use serde_json::{Map, Value, json};
@@ -57,13 +58,14 @@ pub(super) struct Options {
     pub(super) source: Option<PathBuf>,
     /// Fail with exit code 1 unless this entry point is accepted by the comparison with --source. Repeat
     /// it, or separate names by commas.
-    #[arg(long, value_name = "NAME", value_delimiter = ',', requires = "source")]
+    #[arg(long, value_name = "NAME", value_delimiter = ',', requires = "source",
+        value_parser = NonEmptyStringValueParser::new())]
     source_entry: Vec<String>,
     /// The name of the contract, if the file of --source has several.
-    #[arg(long, value_name = "NAME", requires = "source")]
+    #[arg(long, value_name = "NAME", requires = "source", value_parser = NonEmptyStringValueParser::new())]
     source_contract: Option<String>,
     /// The module of the file of --source, such as `my_package::token`. [default: crate]
-    #[arg(long, value_name = "NAME", requires = "source")]
+    #[arg(long, value_name = "NAME", requires = "source", value_parser = NonEmptyStringValueParser::new())]
     source_at: Option<String>,
     /// Another Cairo file that the contract uses: its module, `=` and the file, such as
     /// `my_package::gate=src/gate.cairo`. Repeat it for each file.
@@ -240,7 +242,8 @@ fn rows(value: &Value) -> &[Value] {
 
 /// The kinds of `Entry` with their names in the answer, in its order.
 const KINDS: [(&str, &str); 3] =
-    [("external", "external"), ("constructor", "constructor"), ("l1-handler", "l1_handler")];
+    [("external", "external"), ("constructor", "constructor"), HANDLER];
+const HANDLER: (&str, &str) = ("l1-handler", "l1_handler");
 
 /// The only answer that fits this class and these verdicts. The verdict, the premises and the reason of an entry
 /// point come from the checker, and everything that follows from the files is made here.
@@ -378,6 +381,19 @@ fn accepted(receipt: &Value) -> usize {
     rows(&receipt["entries"]).iter().filter(|row| row["result"] == "accepted").count()
 }
 
+/// An entry point of the source by its kind and name. The reader knows no L1 handlers and calls each function
+/// external that is no constructor. So the kind is left out if the class has an L1 handler with this selector.
+fn title(row: &Value, not_in_source: &Value) -> String {
+    let name = row["name"].as_str().unwrap_or_default();
+    let mut handlers = rows(not_in_source).iter().filter(|other| {
+        other["kind"].as_str().is_some_and(|kind| kind == HANDLER.0 || kind == HANDLER.1)
+    });
+    if handlers.any(|other| other["selector"] == row["selector"]) {
+        return name.to_owned();
+    }
+    format!("{} {name}", row["kind"].as_str().unwrap_or_default())
+}
+
 /// How much of the source an accepted answer covers, if it is not all.
 fn partial(receipt: &Value) -> Option<String> {
     (receipt["scope"] != EVERY).then(|| {
@@ -397,9 +413,8 @@ fn gaps(asked: &Asked, receipt: &Value) -> Vec<String> {
     }
     let refused = |row: &&Value| row["result"] != "accepted";
     let line = |row: &Value| {
-        let [kind, name, why] =
-            ["kind", "name", "reason"].map(|key| row[key].as_str().unwrap_or_default());
-        format!("{kind} {name}: {why}")
+        let why = row["reason"].as_str().unwrap_or_default();
+        format!("{}: {why}", title(row, &receipt["not_in_source"]))
     };
     if asked.entries.is_empty() {
         return entries.iter().filter(refused).map(line).collect();
@@ -530,10 +545,6 @@ pub(super) fn print(
     if !found.is_object() {
         return;
     }
-    let name = |row: &Value| {
-        let name = row["name"].as_str().or(row["selector"].as_str()).unwrap_or_default();
-        format!("{} {name}", row["kind"].as_str().unwrap_or_default())
-    };
     out.push_str("\n  Compared with the Cairo source (experimental)\n");
     paragraph(out, "  ", 2, found["meaning"].as_str().unwrap_or_default());
     for file in rows(&found["files"]) {
@@ -543,7 +554,8 @@ pub(super) fn print(
     let (yes, no): (Vec<_>, Vec<_>) =
         rows(&found["entries"]).iter().partition(|row| row["accepted"] == true);
     if !yes.is_empty() {
-        let names: Vec<String> = yes.iter().map(|row| name(row)).collect();
+        let names: Vec<String> =
+            yes.iter().map(|row| title(row, &found["not_in_source"])).collect();
         paragraph(out, "  accepted: ", 6, &names.join(", "));
     }
     let premises: BTreeSet<&str> =
@@ -554,10 +566,20 @@ pub(super) fn print(
     }
     for row in no {
         let why = row["reason"].as_str().unwrap_or_default();
-        paragraph(out, "  not accepted: ", 6, &format!("{}: {why}", name(row)));
+        paragraph(
+            out,
+            "  not accepted: ",
+            6,
+            &format!("{}: {why}", title(row, &found["not_in_source"])),
+        );
     }
     for row in rows(&found["not_in_source"]) {
-        paragraph(out, "  not found in the source: ", 6, &name(row));
+        // The class can lack the name of an entry point.
+        let name = row["name"].as_str().or(row["selector"].as_str()).unwrap_or_default();
+        let kind = row["kind"].as_str().unwrap_or_default();
+        let why = if kind == HANDLER.0 { ". The reader knows no L1 handlers" } else { "" };
+        let line = format!("{kind} {name}{why}");
+        paragraph(out, "  in the class, and not compared with the source: ", 6, &line);
     }
     for (part, why) in found["unread"].as_object().into_iter().flatten() {
         let mut line = part.clone();
@@ -596,6 +618,16 @@ mod tests {
             gaps(&asked(&["x"]), &receipt),
             ["x: the source has no entry point with this name"]
         );
+        // The class has b as an L1 handler, and c only as another external entry point.
+        let mut handler = receipt;
+        for (row, selector) in
+            handler["entries"].as_array_mut().unwrap().iter_mut().zip(["1", "2", "3"])
+        {
+            row["selector"] = json!(selector);
+        }
+        handler["not_in_source"] =
+            json!([{"kind": "l1_handler", "selector": "2"}, {"kind": "external", "selector": "3"}]);
+        assert_eq!(gaps(&asked(&[]), &handler), ["b: why", "external c: why"]);
         let whole = json!({"entries": [], "reason": "source: no"});
         assert_eq!(gaps(&asked(&["a"]), &whole), ["source: no"]);
     }
