@@ -41,6 +41,7 @@ library
     HairyCairo.Opt.Repr.Domain
     HairyCairo.Opt.Repr.Strengthen
     HairyCairo.Opt.Sierra
+    HairyCairo.Opt.Unfold
     HairyCairo.Superopt.Code
     HairyCairo.Superopt.Compact
     HairyCairo.Superopt.Schedule
