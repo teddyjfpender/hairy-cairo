@@ -73,8 +73,8 @@ The steps are the same for every operation without a branch:
 - `inputCell` gives the value of an input, and `e.typed` is `pre`.
 - What is left are two goals. The references have these values, and the values are the ones that `rel` allows.
 
-**3. Register it.** Four lists in the checker have to name the operation. The first two have no default case, so Lean reports a
-missing line:
+**3. Register it.** Four files in the checker have to name the operation. The files in the first two rows have no default case, so Lean reports
+a missing line. Build the three modules of the second and third row before the rest:
 
 | File | Line |
 | --- | --- |
@@ -101,6 +101,15 @@ have one:
 | `source-to-sierra` | [Rule.lean](../../checker/HairyCairoChecker/SourceSierra/Rule.lean) and [Table.lean](../../checker/HairyCairoChecker/SourceSierra/Table.lean) |
 | `source-to-casm` with a run for each call | [DutyFlow.lean](../../spec/HairyCairoSpec/Target/DutyFlow.lean) and [Advise.lean](../../checker/HairyCairoChecker/Target/Advise.lean) |
 | `optimized-to-original` | [Typing.lean](../../checker/HairyCairoChecker/Improve/Typing.lean), [Join.lean](../../checker/HairyCairoChecker/Improve/Join.lean) and [JoinCases.lean](../../checker/HairyCairoChecker/Improve/JoinCases.lean) |
+
+**How long it takes.** We followed steps 1 to 3 on 28 December 2026 for a copy of this operation under another name, with 3 threads on a
+Mac with much other work. We did not time steps 4 to 6.
+
+| Build after | Time |
+| --- | --- |
+| Steps 1 and 2: `HairyCairoSpec.Refine.Libfuncs.Boolean` | 8 seconds |
+| Step 3: `HairyCairoChecker.SierraCasm.Obligations`, `HairyCairoChecker.SierraCasm.OwnershipSites` and `HairyCairoChecker.SierraCasm.Sierra` | 2 minutes. Lean named the missing lines |
+| The rest of the checker, once | 44 minutes, without another error |
 
 ## Lemmas that exist already
 
