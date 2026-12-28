@@ -230,7 +230,7 @@ def details() -> str:
             "- This holds under the [assumptions about Starknet](../assumptions.md#calls-of-a-contract), and only with"
             " `--require finished-calls-listed`.",
             f"- The claim `contract-class`, which needs a prover of its own, holds for {whole} of these contracts.", "",
-            "**Entry points as written in Cairo. This check is experimental, and `hc certify` does not run it.**", "",
+            "**Entry points as written in Cairo. This check is experimental. `hc certify` runs it only with `--source`, and it gives no claim.**", "",
             f"- For {sum(written)} of the {sum(row['entry_points'] for row in known)} entry points, `hc-check contract-source` also compares"
             " finished calls with [the entry point as written in Cairo](../spec/24-source-to-sierra.md#248-entry-points-of-contracts):"
             f" all of them in {sum(n == row['entry_points'] for n, row in zip(written, known))} contracts, and none in {written.count(0)}.",

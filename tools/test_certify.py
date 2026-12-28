@@ -29,7 +29,7 @@ import tempfile
 import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import REPO, UPSTREAM_VERSION  # noqa: E402
+from _common import REPO, UPSTREAM_VERSION, upstream_crate  # noqa: E402
 from _groups import Pool, Selection  # noqa: E402
 from _stand_in import altered, require  # noqa: E402
 import _payment_fees as fees  # noqa: E402
@@ -46,6 +46,8 @@ TOP = {"format", "hc", "cairo", "input", "frontend", "suggestion", "result", "ex
 UNIT = {"name", "metered", "edition", "warnings", "refusal", "functions", "statements", "entry_points", "sources", "sha256",
         "official_refusal", "compiled_class_hash", "proved", "assumptions", "checks"}
 CHECK = {"id", "status", "reason", "help", "place", "receipt", "claims", "offers"}
+# Only with `--source`: what the comparison with the Cairo source says. It is no claim.
+ASKED_SOURCE = {"status", "experimental", "proved", "meaning", "help", "files", "contract", "entries", "required", "not_in_source", "unread"}
 PROVED = {"claim", "strength", "checked_by", "proved", "limits", "functions", "parts", "headroom", "gas_per_site",
           "runs", "theorem", "premises", "entry_points"}
 ENTRY = {"kind", "selector", "name", "false_name", "function", "function_id", "statement", "offset", "finished_calls", "reason",
@@ -119,7 +121,10 @@ class Tests:
                 f"{where}next step: {report['next']}")
         require(result != "error" or report["next"] or report["code"] == "other", f"{where}no next step")
         for unit in report["units"]:
-            require(set(unit) == UNIT, f"{where}unit fields")
+            told = unit.get("contract_source")
+            require(set(unit) - {"contract_source"} == UNIT and (told is not None) == ("--source" in args), f"{where}unit fields")
+            require(told is None or set(told) == ASKED_SOURCE and told["experimental"] is True and told["proved"] is False
+                    and "NOT proved" in told["meaning"], f"{where}the comparison with the source: {told}")
             # Only a class has this hash, and only a class whose certified code is known.
             compiled = unit["compiled_class_hash"]
             if not unit["entry_points"] or not unit["proved"]:
@@ -160,7 +165,7 @@ class Tests:
         if result == "error":
             empty = not report["claims"] and not any(
                 u["proved"] or any(c["claims"] or c["receipt"] for c in u["checks"])
-                or any(e["finished_calls"] for e in u["entry_points"]) for u in report["units"])
+                or any(e["finished_calls"] for e in u["entry_points"]) or u.get("contract_source", {}).get("entries") for u in report["units"])
             require(empty and report["reasons"], f"{where}an error must prove nothing")
         return report
 
@@ -1958,13 +1963,171 @@ def mixed_calls(t: Tests, path: Path, other: Path) -> None:
                 f"{name}: {reasons}")
         require(answer["scope"] == "accepted-entry-points", f"{name}: scope")
         require(all(("premises" in x) != ("reason" in x) for x in answer["entries"]), f"{name}: rows")
-    for name, bad in (("an unknown table", {**tables, "l1_handler": []}), ("a missing table", {"external": [a, b]}),
+    # `hc certify` writes all three lists. An older table has no list of L1 handlers, and it gives the same answers.
+    require(tables["l1_handler"] == [], f"the class has no L1 handler: {tables}")
+    old = {key: tables[key] for key in ("external", "constructor")}
+    for given in (old, {**tables, "l1_handler": [a]}):
+        answer = ask(entries=given)
+        require(answer["entries"] == ask()["entries"] and answer["scope"] == "every-entry-point", f"with {given}: {answer}")
+    for name, bad in (("an unknown table", {**tables, "l2_handler": []}), ("a missing table", {"external": [a, b]}),
+                      ("no constructor, but L1 handlers", {"external": [a, b], "l1_handler": []}),
+                      ("L1 handlers that are no list", {**tables, "l1_handler": None}), ("a short L1 handler", {**tables, "l1_handler": [a[:2]]}),
                       ("a selector in hex", {**tables, "external": [["0x5", *a[1:]]]}),
                       ("a selector outside the field", {**tables, "external": [[str(2**251 + 17 * 2**192 + 1), *a[1:]]]}),
                       ("a short row", {**tables, "external": [a[:2]]}), ("a long row", {**tables, "external": [[*a, 0]]}),
                       ("a negative offset", {**tables, "external": [[a[0], a[1], -1]]}), ("no table", [])):
         answer = ask(entries=bad)
         require(answer["result"] == "refused" and answer["reason"] and not answer["entries"], f"{name}: {answer}")
+
+
+FROM_SOURCE = "contract-source"
+SECOND_CONTRACT = """
+#[starknet::contract]
+mod second {
+    #[storage]
+    struct Storage {}
+}
+"""
+
+
+def from_source(t: Tests) -> None:
+    """The entry points of a class against the Cairo source of the contract. It is on request, and never a claim."""
+    folder, contracts_ = t.class_file.parent, upstream_crate("cairo-lang-starknet") / "cairo_level_tests/contracts"
+    hello, text = t.class_file, (contracts_ / "hello_starknet.cairo").read_text()
+    source = program(t.work, "source/hello.cairo", text)
+    plain = t.certify(hello, result="certified")
+    require(all(c["id"] != FROM_SOURCE for c in plain["units"][0]["checks"]), "a comparison that nobody asked for")
+
+    def ask(source, *more, result="certified", of=hello, env=None):
+        report = t.certify(of, "--source", source, *more, result=result, env=env)
+        check, found = row(report, FROM_SOURCE), report["units"][0]["contract_source"]
+        require(check["offers"] == check["claims"] == [] and check["status"] == found["status"], f"a claim: {check}")
+        require(not report["source_covered"] and not any(p["checked_by"] == FROM_SOURCE for p in report["units"][0]["proved"]),
+                "the comparison counts as a proof about the source")
+        return report, check, found
+
+    # Accepted. The rest of the report is as before, with one row more in the list of what is not covered.
+    report, check, found = ask(source, "--source-entry", "get_balance,increase_balance", "-o", t.work / "source/kept")
+    require(check["reason"] is None and found["help"] is None and check["receipt"]["scope"] == "every-entry-point", f"accepted: {check}")
+    require({e["name"] for e in found["entries"] if e["accepted"]} == {"get_balance", "increase_balance"}
+            and all("class_start" in e["premises"] and e["reason"] is None for e in found["entries"]), f"accepted: {found}")
+    require({(e["kind"], e["selector"]) for e in found["entries"]}
+            == {(e["kind"], e["selector"]) for e in report["units"][0]["entry_points"]}, "the entry points of the class")
+    require(found["required"] == [{"name": n, "accepted": True} for n in ("get_balance", "increase_balance")], f"{found['required']}")
+    require(found["files"] == [{"module": "crate", "path": str(source), "sha256": hashlib.sha256(text.encode()).hexdigest()}], "files")
+    for key in ("claims", "required", "source_covered", "reasons", "result"):
+        require(report[key] == plain[key], f"{key} changed: {report[key]}")
+    mine, theirs = report["units"][0], plain["units"][0]
+    require(all(mine[key] == theirs[key] for key in theirs if key != "checks")
+            and mine["checks"] == [*theirs["checks"], check], "the option changes another part of the report")
+    require(set(report["not_covered"]) - set(plain["not_covered"]) == {next(x for x in report["not_covered"] if "what our reader" in x)},
+            "what is not covered")
+    tables = json.loads((t.work / "source/kept/class-entries.json").read_text())
+    require(tables["l1_handler"] == [] and len(tables["external"]) == 2 and tables["constructor"] == [], f"the kept table: {tables}")
+    shown = subprocess.run([t.args.hc, "certify", hello, "--source", source], env=t.tools(), capture_output=True, text=True, check=True).stdout
+    require("The Cairo source is NOT covered." in shown and "accepts 2 of 2 entry points. It is" in shown
+            and "Compared with the Cairo source (experimental)" in shown, f"the text: {shown}")
+
+    # A changed source is refused at the entry point that changed, with the name and the reason.
+    other = program(t.work, "source/changed.cairo", text.replace("read() + amount", "read() - amount"))
+    require(other.read_text() != text, "no change")
+    report, check, found = ask(other)
+    rows = {e["name"]: e for e in found["entries"]}
+    require(rows["get_balance"]["accepted"] and not rows["increase_balance"]["accepted"]
+            and rows["increase_balance"]["reason"].startswith("sierra: "), f"a changed source: {rows}")
+    require("1 of 2 entry points" in check["reason"], f"an answer in part: {check['reason']}")
+    ask(other, "--source-entry", "get_balance")
+    for names, wrong in (("increase_balance", "increase_balance: sierra: "), ("get_balance,nothing", "nothing: the source has no entry point")):
+        report, check, found = ask(other, "--source-entry", names, result="not-certified")
+        require(wrong in " ".join(report["reasons"]) and wrong in check["reason"] and report["next"] == found["help"], f"{names}: {report['reasons']}")
+        require(check["status"] == "refused" and not all(r["accepted"] for r in found["required"]), f"{names}: {found['required']}")
+    # Without a name, one accepted entry point is enough, and none is not.
+    none = program(t.work, "source/none.cairo", other.read_text().replace("            self.balance.read()\n", "            1\n"))
+    report, check, _ = ask(none, result="not-certified")
+    require(all(f"external {name}: sierra: " in " ".join(report["reasons"]) for name in ("get_balance", "increase_balance")), f"{report['reasons']}")
+
+    # Two contracts in one file: the user has to name one.
+    two = program(t.work, "source/two.cairo", text + SECOND_CONTRACT)
+    report, _, _ = ask(two, result="not-certified")
+    require("contract" in " ".join(report["reasons"]) and "--source-contract" in report["next"], f"two contracts: {report['reasons']}")
+    ask(two, "--source-contract", "hello_starknet", "--source-entry", "increase_balance")
+    ask(two, "--source-contract", "second", "--source-entry", "increase_balance", result="not-certified")
+    ask(two, "--source-contract", "third", result="not-certified")
+
+    # A class with an L1 handler. The file has it, and the report says that nothing is known about it.
+    report, check, found = ask(contracts_ / "token_bridge.cairo", "--source-at", "cairo_level_tests::contracts::token_bridge",
+                               "--source-entry", "get_version", "-o", t.work / "source/bridge", of=folder / "token_bridge__token_bridge.contract_class.json")
+    [handler] = [e for e in report["units"][0]["entry_points"] if e["kind"] == "l1-handler"]
+    tables = json.loads((t.work / "source/bridge/class-entries.json").read_text())
+    require(tables["l1_handler"] == [[str(int(handler["selector"], 16)), handler["function"], handler["offset"]]], f"the L1 handler: {tables}")
+    require({"kind": "l1-handler", "selector": handler["selector"], "name": "handle_deposit"} in found["not_in_source"]
+            and not any(e["accepted"] and e["name"] == "handle_deposit" for e in found["entries"]), f"an L1 handler: {found}")
+    shown = subprocess.run([t.args.hc, "certify", folder / "token_bridge__token_bridge.contract_class.json", "--source", contracts_ / "token_bridge.cairo",
+                            "--source-at", "cairo_level_tests::contracts::token_bridge"], env=t.tools(), capture_output=True, text=True, check=True).stdout
+    shown = " ".join(shown.split())
+    require("in the class, and not compared with the source: l1-handler handle_deposit. The reader knows no L1 handlers" in shown
+            and "not accepted: handle_deposit: " in shown and "external handle_deposit" not in shown, f"the text about an L1 handler: {shown}")
+    require(check["receipt"]["scope"] == "accepted-entry-points" and "class-entries.json" in report["units"][0]["sha256"], "scope")
+
+    # A component in another file.
+    modules = [("contracts", "contracts.cairo"), ("components", "components.cairo"), ("", "lib.cairo"),
+               *((f"components::{x}", f"components/{x}.cairo") for x in ("erc20", "mintable", "ownable", "upgradable"))]
+    more = [part for name, file in modules for part in ("--source-module",
+            f"{'::'.join(filter(None, ('cairo_level_tests', name)))}={contracts_.parent / file}")]
+    file, compiled = contracts_ / "with_ownable.cairo", folder / "with_ownable__ownable_balance.contract_class.json"
+    at = ["--source-at", "cairo_level_tests::contracts::with_ownable", "--source-entry", "owner"]
+    ask(file, *at, *more, of=compiled)
+    ask(file, *at, of=compiled, result="not-certified")
+
+    # With the original class. Here a class is its own original.
+    report, check, _ = ask(source, "--original", hello, "--source-entry", "increase_balance")
+    require(check["receipt"]["original"]["result"] == "accepted" and OWN in report["claims"], f"with an original: {check}")
+
+    # Files that are not there, and options that do not fit.
+    for args in ([t.work / "source/absent.cairo"], [t.work / "source"], [source, "--source-module", "a=/nonexistent.cairo"],
+                 [source, "--source-module", f"crate={source}"]):
+        report = t.certify(hello, "--source", *args, result="error")
+        require(report["next"] and not report["units"], f"{args}: {report['reasons']}")
+    report = t.certify(LOOP, "--source", source, result="error")
+    require(report["code"] == "usage" and "--source compares a contract class" in report["reasons"][0], f"no class: {report['reasons']}")
+    for args in (["--source-entry", "x"], ["--source-contract", "x"], ["--source-at", "x"], ["--source-module", f"x={source}"],
+                 ["--source", source, "--source-module", "x"], ["--source", source, "--source-entry", ""],
+                 ["--source", source, "--source-entry", "get_balance,"], ["--source", source, "--source-contract", ""],
+                 ["--source", source, "--source-at", ""]):
+        done = subprocess.run([t.args.hc, "certify", hello, *args], env=t.tools(), capture_output=True)
+        require(done.returncode == 2 and not done.stdout, f"usage error {args}")
+    kept = source.read_text()
+    done = subprocess.run([t.args.hc, "certify", hello, "--source", source, "--report", source, "--json"], env=t.tools(), capture_output=True)
+    require(done.returncode == 2 and source.read_text() == kept, "the report replaced the source")
+
+    # Answers that the files do not support, and no answer. The class is certified without the option.
+    receipt = ask(source)[1]["receipt"]
+    first = receipt["entries"][0]
+    changes = [[["result"], "refused"], [["scope"], "accepted-entry-points"], [["theorem"], "HairyCairoChecker.V1.Contract.other"],
+               [["production"], True], [["entries"], []], [["entries"], [first, first]], [["entries"], [first]], [["unread"], {"a": "b"}],
+               [["not_in_source"], [{"kind": "l1_handler", "selector": "1"}]], [["source_sha256"], {}], [["cross_check", "ran"], True],
+               [["limits"], {}], [["limits", "status"], "proved"], [["required"], ["get_balance"]], [["original"], {"result": "accepted"}],
+               [["entries", 0, "selector"], "1"], [["entries", 0, "kind"], "constructor"], [["entries", 0, "premises"], []],
+               [["entries", 0, "reason"], "no"], [["entries", 0, "result"], "refused"]]
+    changes += [[[key], "0" * 64] for key in receipt if key.endswith("_sha256") and key != "source_sha256"]
+    for change in changes:
+        mode = "set " + json.dumps([change])
+        t.later(untrusted, t, hello, ["--source", source], FROM_SOURCE, mode, t.fake(t.args.checker, contract_source=mode))
+    # An accepted answer about the changed source does not pass for one about the text that the user gave.
+    t.later(untrusted, t, hello, ["--source", other], FROM_SOURCE, "other", t.fake(t.args.checker, contract_source=f"other {source}"))
+    for mode in ("truncated", "twice", "extra text", "extra field", "noise", "exit 0"):
+        t.later(untrusted, t, hello, ["--source", source], FROM_SOURCE, mode, t.fake(t.args.checker, contract_source=mode))
+    for mode in ("crash", "exit 1", "exit 2", "error PANIC"):
+        env = t.tools(HC_CHECK=t.fake(t.args.checker, contract_source=mode))
+        report = t.certify(hello, "--source", source, result="error", env=env)
+        require(row(report, FROM_SOURCE)["status"] == "failed", f"{mode}: {report['reasons']}")
+        t.certify(hello, result="certified", env=env)
+    # An older checker has no such command.
+    report, check, _ = ask(source, result="not-certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, usage="usage")))
+    require("this hc-check has no command contract-source" in check["reason"], f"an older checker: {check}")
+    during = program(t.work, "source/during.cairo", text)
+    env = t.tools(HC_CHECK=t.fake(t.args.checker, contract_source=f"append {during}"))
+    require("changed during the run" in t.certify(hello, "--source", during, result="error", env=env)["reasons"][0], "a source that changes")
 
 
 OWN = "optimized-to-original"
@@ -2331,7 +2494,7 @@ GROUPS = {
     "source-adapters": source_adapters, "single-reads": single_reads, "stored-files": stored_files, "read-names": read_names, "pairing": pairing,
     "weaker-claims": weaker_claims, "odd-inputs": odd_inputs, "overrides": lambda t: overrides(t, t.class_file),
     "class-reader": lambda t: class_reader(t, t.class_file), "class-adapter": lambda t: class_adapter(t, t.class_file),
-    "class-calls": lambda t: contracts(t, t.class_file.parent),
+    "class-calls": lambda t: contracts(t, t.class_file.parent), "class-source": from_source,
     "against-original": lambda t: against_original(t, t.class_file),
     "no-answers": lambda t: no_answers(t, LOOP), "mismatches": lambda t: mismatches(t, LOOP),
 }

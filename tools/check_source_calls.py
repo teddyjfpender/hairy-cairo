@@ -57,8 +57,9 @@ class Command:
         self.checker, self.work, self.count = checker, work, 0
 
     def tables(self, folder: Path) -> dict:
-        # `hc certify` does not write the list of L1 handlers, and this class has none.
-        return {"l1_handler": [], **json.loads((folder / "class-entries.json").read_text())}
+        table = json.loads((folder / "class-entries.json").read_text())
+        require(table["l1_handler"] == [], "this class has no L1 handler, and `hc certify` has to say so")
+        return table
 
     def files(self, folder: Path, entries: dict | None = None) -> list:
         self.count += 1

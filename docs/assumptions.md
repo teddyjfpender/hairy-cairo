@@ -47,6 +47,9 @@ without a request a report has none of these assumptions. The report lists the o
 accepted entry point uses. A name with a dot is the name in the policy file. The proof in Lean states each of them
 as a premise of the theorem, so none of them is hidden, and none of them is proved.
 
+An entry point that the [comparison with the Cairo source](certify.md#compare-a-contract-with-its-cairo-source) accepts has the same premises. The report
+names them there and not in its list of assumptions, because that comparison is no claim.
+
 | Name | In plain words | If it is false |
 | --- | --- | --- |
 | `class_start` | Starknet starts the entry point with the code, the arguments, the calldata and the gas in place, after it took 10000 gas. It turns away a selector that the class does not have. For each step of the run there is room for 65536 cells below the address 2^64. | The claim says nothing about that call |

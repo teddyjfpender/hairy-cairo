@@ -20,7 +20,7 @@ All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, bec
 - This holds under the [assumptions about Starknet](../assumptions.md#calls-of-a-contract), and only with `--require finished-calls-listed`.
 - The claim `contract-class`, which needs a prover of its own, holds for 0 of these contracts.
 
-**Entry points as written in Cairo. This check is experimental, and `hc certify` does not run it.**
+**Entry points as written in Cairo. This check is experimental. `hc certify` runs it only with `--source`, and it gives no claim.**
 
 - For 88 of the 116 entry points, `hc-check contract-source` also compares finished calls with [the entry point as written in Cairo](../spec/24-source-to-sierra.md#248-entry-points-of-contracts): all of them in 7 contracts, and none in 6.
 - Four reviews found thirteen sources that it accepted wrongly before the release, and we found two more. The fourth review also found a way round the tool for the cross-check.

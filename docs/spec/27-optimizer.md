@@ -46,7 +46,7 @@ network compiles contracts from Sierra.
 | `fold` | [Loops with a closed form](../adr/0023-guarded-integer-folds.md), [sorting](../adr/0031-sorting.md), [transfers](../adr/0033-private-transfers.md) | `casm-fold` |
 | `product` | [Products with a small constant](../adr/0024-narrow-product.md) | `casm-product` |
 | `loop` | Self calls at the end as jumps, on Sierra (O1) | `o1-loop` |
-| `o2` | [Frames of hot loops](07-optimiser.o2-addendum.md) | `casm-o2` |
+| `o2` | Frames of hot loops ([design note, history](07-optimiser.o2-addendum.md)) | `casm-o2` |
 | `power` | Several steps of an affine loop at once | `casm-power` |
 | `unroll` | Loops around hash builtins | `casm-unroll` |
 | `superopt` | [Shorter sequences in loops](../adr/0030-checked-superopt.md) | `casm-superopt` |
