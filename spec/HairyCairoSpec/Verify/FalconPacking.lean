@@ -1,3 +1,4 @@
+import HairyCairoSpec.Opt.Embed
 import HairyCairoSpec.Verify.Falcon
 
 /-! # Falcon-512 channel separation and canonical public encodings
@@ -115,17 +116,9 @@ private theorem embed_mul (x y : Int) :
   apply Int.natCast_inj.mp
   rw [val_int, Felt.val_mul, Int.natCast_emod, Int.natCast_mul, val_int, val_int, Int.mul_emod]
 
-private theorem sub_of_add (x y z : Felt) (h : x + y = z) : x = z - y := by
-  have hy := y.isLt
-  apply Fin.ext
-  rw [← h, Felt.val_sub, Felt.val_add, Nat.add_mod_mod,
-      show PRIME - y.val + (x.val + y.val) = x.val + PRIME by omega,
-      Nat.add_mod_right, Nat.mod_eq_of_lt x.isLt]
-
 private theorem embed_sub (x y : Int) :
     Felt.ofInt (x - y) = Felt.ofInt x - Felt.ofInt y := by
-  apply sub_of_add
-  rw [← embed_add, Int.sub_add_cancel]
+  rw [← Felt.add_sub_right (Felt.ofInt (x - y)) (Felt.ofInt y), ← embed_add, Int.sub_add_cancel]
 
 /-- Intermediate field reductions commute with signed evaluation.
 In particular intermediate subtractions need not be nonnegative. -/

@@ -126,7 +126,7 @@ private theorem three_cells : Felt.ofNat' 3 = 3 := rfl
 theorem rcCells_sound {impl : Impl} {b n : Nat} (h : rcCells impl b = some n)
     (H : Sierra.RunContext) : Advances (strictSem impl) H b 0 0 fun _ _ => n := by
   intro vals outs p rel at_a
-  have z := HairyCairoSpec.Gas.add_ofNat'_zero p
+  have z := Felt.add_ofNat'_zero p
   unfold rcCells at h
   split at h <;> cases h <;>
     simp only [strictSem, Impl.sem, Sierra.uintOverflowingAdd, Sierra.uintOverflowingSub,
@@ -145,7 +145,7 @@ theorem rcCells_sound {impl : Impl} {b n : Nat} (h : rcCells impl b = some n)
 theorem ptrMove_sound {k : Nat} {impl : Impl} {b a o : Nat} {n : Cells}
     (h : ptrMove k impl b = some (a, o, n)) (H : Sierra.RunContext) :
     Advances (strictSem impl) H b a o n.at := by
-  have still (p : Felt) : [p] = [p + Felt.ofNat' 0] := by rw [HairyCairoSpec.Gas.add_ofNat'_zero]
+  have still (p : Felt) : [p] = [p + Felt.ofNat' 0] := by rw [Felt.add_ofNat'_zero]
   unfold ptrMove at h
   split at h
   · cases h
@@ -174,7 +174,7 @@ theorem ptrMove_sound {k : Nat} {impl : Impl} {b a o : Nat} {n : Cells}
       rintro vals outs p' ⟨-, r, g, a, d, r', g', a', p, q, u, rfl, rfl, -⟩ at_a
       cases at_a
       show some [r'] = some [p' + Felt.ofNat' (r' - p').val]
-      rw [HairyCairoSpec.Gas.ofNat'_val]; grind
+      rw [Felt.ofNat'_val]; grind
     · split at h <;> cases h
       rintro vals outs p' ⟨-, r, g, a, d, r', g', a', p, q, u, rfl, rfl, tr⟩ at_a
       obtain ⟨-, _, _, -, -, -, rfl, -⟩ := tr

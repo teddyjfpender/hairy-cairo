@@ -1,3 +1,4 @@
+import HairyCairoSpec.Opt.Embed
 import HairyCairoSpec.Refine.RcSegment
 import HairyCairoSpec.Trust.Contracts
 
@@ -173,18 +174,6 @@ theorem total_le {d : Nat → Nat} {D n : Nat} (h : ∀ i, i < n → d i ≤ D) 
     simp only [total, Nat.add_mul, Nat.one_mul]
     omega
 
-private theorem felt_add (a b : Nat) : Felt.ofNat' a + Felt.ofNat' b = Felt.ofNat' (a + b) := by
-  apply Fin.ext
-  simp only [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod, Nat.mod_add_mod]
-
-private theorem felt_val (a : Felt) : Felt.ofNat' a.val = a := by
-  apply Fin.ext
-  rw [Felt.val_ofNat', Nat.mod_eq_of_lt a.isLt]
-
-private theorem felt_mul (a : Felt) (w : Nat) : a * Felt.ofNat' w = Felt.ofNat' (a.val * w) := by
-  apply Fin.ext
-  rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Nat.mul_mod_mod]
-
 private theorem felt_sub {a b c : Felt} (h : a - b = c) : a = b + c := by
   subst h; grind
 
@@ -193,7 +182,7 @@ theorem walk {x : Nat → Felt} {d : Nat → Nat} {b n : Nat} (first : x 0 = Fel
     (next : ∀ i, i < n → x (i + 1) = x i + Felt.ofNat' (d i)) : ∀ i, i ≤ n → x i = Felt.ofNat' (b + total d i)
   | 0, _ => first
   | i + 1, le => by
-    rw [next i le, walk first next i (by omega), felt_add]
+    rw [next i le, walk first next i (by omega), ← Felt.ofNat'_add]
     simp only [total, Nat.add_assoc]
 
 /-! ## Range checks -/
@@ -249,8 +238,8 @@ theorem no_wrap (h : OsChain mem n call r) : r.split.val + total (advance r) n <
 theorem before_val (h : OsChain mem n call r) {i : Nat} (le : i ≤ n) :
     (r.before i).val = r.split.val + total (advance r) i := by
   have at_ := walk (x := r.before) (d := advance r) (b := r.split.val) (n := n)
-    (by rw [h.O4_first, felt_val]) (fun i lt => by
-      rw [h.O4_next i lt, advance, felt_val]
+    (by rw [h.O4_first, Felt.ofNat'_val]) (fun i lt => by
+      rw [h.O4_next i lt, advance, Felt.ofNat'_val]
       exact felt_sub rfl) i le
   have := total_mono (d := advance r) le
   have := h.no_wrap
@@ -318,15 +307,15 @@ theorem count_lt (range : OsChain mem n call r) (h : OsSegmentChain F K mem n ca
 theorem after_eq (h : OsSegmentChain F K mem n call r s) {i : Nat} (lt : i < n) :
     s.after i = s.before i + Felt.ofNat' (count mem s i * K.width) := by
   obtain ⟨c, at_, adv⟩ := h.O3_counted i lt
-  simp only [count, at_, Option.getD_some, ← felt_mul]
+  simp only [count, at_, Option.getD_some, ← Felt.mul_ofNat']
   exact felt_sub adv
 
 /-- **Alignment.** The pointer before call `i` is a whole number of instances from the base. -/
 theorem before_eq (h : OsSegmentChain F K mem n call r s) {i : Nat} (le : i ≤ n) :
     s.before i = Felt.ofNat' (s.base.val + place mem s i * K.width) := by
   have at_ := walk (x := s.before) (d := fun i => used mem s i * K.width) (b := s.base.val + s.own 0 * K.width) (n := n)
-    (by rw [h.O4_first, h.O1_received, ← felt_add, felt_val]) (fun i lt => by
-      rw [h.O4_next i lt, h.after_eq lt, Felt.add_assoc', felt_add, used, Nat.add_mul]) i le
+    (by rw [h.O4_first, h.O1_received, Felt.ofNat'_add, Felt.ofNat'_val]) (fun i lt => by
+      rw [h.O4_next i lt, h.after_eq lt, Felt.add_assoc', ← Felt.ofNat'_add, used, Nat.add_mul]) i le
   have scale : ∀ i, total (fun i => used mem s i * K.width) i = total (used mem s) i * K.width := by
     intro i
     induction i with
@@ -367,14 +356,14 @@ theorem order (range : OsChain mem n call r) (h : OsSegmentChain F K mem n call 
   have low := Nat.mul_le_mul_right K.width (Nat.le_add_right (place mem s i) (count mem s i))
   have P := h.before_eq (Nat.le_of_lt lt)
   have Q := h.after_eq lt
-  rw [P, felt_add, Nat.add_assoc, ← Nat.add_mul] at Q
+  rw [P, ← Felt.ofNat'_add, Nat.add_assoc, ← Nat.add_mul] at Q
   have p := congrArg Fin.val P
   have q := congrArg Fin.val Q
   rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)] at p q
   exact ⟨p, q, by omega⟩
 
 private theorem chain_chain (w : Nat) (b : Felt) (k j : Nat) : Chain w (Chain w b k) j = Chain w b (k + j) := by
-  simp only [Chain, Felt.add_assoc', felt_add, Nat.add_mul]
+  simp only [Chain, Felt.add_assoc', ← Felt.ofNat'_add, Nat.add_mul]
 
 /-- **Every call of the chain has a good segment of this builtin.** If the pointers of call `i` are `c`
 instances apart, those instances are good. -/
@@ -394,7 +383,7 @@ theorem call_segment (range : OsChain mem n call r) (h : OsSegmentChain F K mem 
     exact Nat.eq_of_mul_eq_mul_right (Kind.width_le K).1 e
   subst same
   have start : s.before i = Chain K.width s.base (place mem s i) := by
-    rw [h.before_eq (Nat.le_of_lt lt), Chain, ← felt_add, felt_val]
+    rw [h.before_eq (Nat.le_of_lt lt), Chain, Felt.ofNat'_add, Felt.ofNat'_val]
   intro j lt'
   rw [start, chain_chain]
   exact h.whole _ (q ▸ le) _ (by omega)

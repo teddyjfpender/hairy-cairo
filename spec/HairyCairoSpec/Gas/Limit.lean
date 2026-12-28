@@ -1,4 +1,5 @@
 import HairyCairoSpec.Gas.Ledger
+import HairyCairoSpec.Gas.Sums
 
 /-! # An upper limit for the gas that an execution takes from the counter
 
@@ -103,46 +104,23 @@ structure Limits where
 def runs (price : Nat → Int) (es : List Nat) (n : Nat → Nat) : Int :=
   (es.map fun e => (n e : Int) * price e).sum
 
-theorem runs_zero (price : Nat → Int) (es : List Nat) : runs price es (fun _ => 0) = 0 := by
-  unfold runs
-  induction es with
-  | nil => rfl
-  | cons e es ih => simp only [List.map_cons, List.sum_cons, ih]; simp
+theorem runs_zero (price : Nat → Int) (es : List Nat) : runs price es (fun _ => 0) = 0 :=
+  (sumBy_congr fun _ _ => Int.zero_mul _).trans (sumBy_zero es)
 
 theorem runs_add (price : Nat → Int) (es : List Nat) (n m : Nat → Nat) :
-    runs price es (fun e => n e + m e) = runs price es n + runs price es m := by
-  unfold runs
-  induction es with
-  | nil => rfl
-  | cons e es ih =>
-    simp only [Int.natCast_add, Int.add_mul] at ih
-    simp only [List.map_cons, List.sum_cons, Int.natCast_add, Int.add_mul, ih]
-    omega
+    runs price es (fun e => n e + m e) = runs price es n + runs price es m :=
+  (sumBy_congr fun _ _ => by rw [Int.natCast_add, Int.add_mul]).trans sumBy_add
 
 theorem runs_absent (price : Nat → Int) {es : List Nat} {a : Nat} (h : a ∉ es) :
-    runs price es (fun e => if e = a then 1 else 0) = 0 := by
-  unfold runs
-  induction es with
-  | nil => rfl
-  | cons e es ih =>
-    have ne : e ≠ a := fun q => h (q ▸ List.mem_cons_self)
-    simp only [List.map_cons, List.sum_cons, ih (fun m => h (List.mem_cons_of_mem _ m)), ne]
-    simp
+    runs price es (fun e => if e = a then 1 else 0) = 0 :=
+  (sumBy_congr fun e mem => by simp [show e ≠ a from fun q => h (q ▸ mem)]).trans (sumBy_zero es)
 
 theorem runs_one (price : Nat → Int) {es : List Nat} {a : Nat} (nd : es.Nodup) (h : a ∈ es) :
     runs price es (fun e => if e = a then 1 else 0) = price a := by
-  induction es with
-  | nil => cases h
-  | cons e es ih =>
-    obtain ⟨out, nd⟩ := List.nodup_cons.mp nd
-    have split : runs price (e :: es) (fun e => if e = a then 1 else 0) =
-        ((if e = a then 1 else 0 : Nat) : Int) * price e +
-          runs price es (fun e => if e = a then 1 else 0) := by
-      unfold runs; simp only [List.map_cons, List.sum_cons]
-    rw [split]
-    by_cases q : e = a
-    · subst q; rw [runs_absent price out]; simp
-    · rw [ih nd (List.mem_of_ne_of_mem (Ne.symm q) h)]; simp [q]
+  have rest := runs_absent price (nd.not_mem_erase (a := a))
+  unfold runs at rest ⊢
+  rw [← sumBy, sumBy_erase h, sumBy, rest]
+  simp
 
 variable {L : Layout} {H : RunContext} {R : Nat → Env Value → Prop}
 

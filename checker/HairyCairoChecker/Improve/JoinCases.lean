@@ -806,7 +806,7 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
       have out := word_values 1 [_] (F.pedersen [x, y]) rfl len (by simpa [number_iff] using c)
       simp only [readings] at out
       have cells : Sierra.singles [x, y] = [[x], [y]] := rfl
-      simp [Join.outcome, readings, Gas.ofNat'_val, cells, out]
+      simp [Join.outcome, readings, Felt.ofNat'_val, cells, out]
   · -- hades_permutation
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, r⟩ := h
     obtain ⟨rfl, p, xs, ys, rfl, rfl, kept⟩ := rel
@@ -819,7 +819,7 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
       have out := word_values 3 [_, _, _] (F.poseidon [x, y, z]) rfl kept.2.1 (by simpa [number_iff] using r)
       simp only [readings] at out
       have cells : Sierra.singles [x, y, z] = [[x], [y], [z]] := rfl
-      simp [Join.outcome, readings, Gas.ofNat'_val, cells, out]
+      simp [Join.outcome, readings, Felt.ofNat'_val, cells, out]
   · -- storage_base_address_from_felt252
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, p, x, rfl, rfl⟩ := rel
@@ -834,7 +834,7 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
     cases at_
-    simp [Join.outcome, readings, Gas.ofNat'_val]
+    simp [Join.outcome, readings, Felt.ofNat'_val]
   · -- wide products
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, x, y, z, rfl, rfl, eq⟩ := rel
@@ -889,12 +889,12 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
   · -- narrow intervals
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
-    exact cast_case at_ (by simp [Join.outcome, Gas.ofNat'_val])
+    exact cast_case at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr c, b⟩)
   · -- wide intervals
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
-    exact cast_case at_ (by simp [Join.outcome, Gas.ofNat'_val])
+    exact cast_case at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr c, b⟩)
   · -- casts from a zero-based type
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
@@ -909,25 +909,25 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
   · -- casts to an unsigned type
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
-    exact cast_case at_ (by simp [Join.outcome, Gas.ofNat'_val])
+    exact cast_case at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, _, c⟩ => ⟨a, b, c⟩) fun ⟨a, b, c⟩ => ⟨a, Int.not_le.mpr b, c⟩)
   · -- casts with two bounds
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
-    exact cast_case (cond := _ ≤ Sierra.asInt x ∧ Sierra.asInt x < _) at_ (by simp [Join.outcome, Gas.ofNat'_val])
+    exact cast_case (cond := _ ≤ Sierra.asInt x ∧ Sierra.asInt x < _) at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, b', c⟩ => ⟨a, ⟨b, b'⟩, c⟩) fun ⟨a, b, c⟩ => ⟨a, by omega, c⟩)
   · -- casts from the field
     simp only [decide_eq_true_eq] at h
     obtain ⟨size, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     simp only [Sierra.represents_iff size] at rel
-    exact cast_case at_ (by simp [Join.outcome, Gas.ofNat'_val])
+    exact cast_case at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, c, b⟩)
   · -- bounded_int_constrain
     obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rfl, ⟨rfl, lt⟩ | ⟨rfl, le⟩⟩ := rel <;> cases at_
-    · simp [Join.outcome, readings, Gas.ofNat'_val, lt]
-    · simp [Join.outcome, readings, Gas.ofNat'_val, Int.not_lt.mpr le]
+    · simp [Join.outcome, readings, Felt.ofNat'_val, lt]
+    · simp [Join.outcome, readings, Felt.ofNat'_val, Int.not_lt.mpr le]
   · -- array_len
     rename_i n _ _ _ _
     obtain ⟨⟨_, rfl⟩, some_⟩ := h
@@ -937,20 +937,20 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
     split at rel
     · obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
       cases at_
-      simp [Join.outcome, readings, Gas.ofNat'_val, *]
+      simp [Join.outcome, readings, Felt.ofNat'_val, *]
     · obtain ⟨rfl, x, y, q, rfl, rfl, eq⟩ := rel
       cases at_
       have quotient : Felt.div? (y - x) (Felt.ofNat' n) = some q := by
         have some_ : Felt.div? (y - x) (Felt.ofNat' n) = some ((y - x) * j) := by simp [Felt.div?, inv]
         rw [some_, Felt.div?_of_product (y := q) (by rw [eq]; exact some_)]
-      simp [Join.outcome, readings, Gas.ofNat'_val, *]
+      simp [Join.outcome, readings, Felt.ofNat'_val, *]
   · -- array_get
     obtain ⟨_, rfl⟩ := h
     obtain ⟨p, x, y, k, rfl, ⟨rfl, lt, rfl⟩ | ⟨rfl, lt, rfl⟩⟩ := rel <;> cases at_
-    · simp [Join.outcome, readings, Gas.ofNat'_val, lt]
+    · simp [Join.outcome, readings, Felt.ofNat'_val, lt]
     · have no : ¬(y - x - (k * Felt.ofNat' _ + 1)).val < 340282366920938463463374607431768211456 := fun h =>
         Sierra.not_both_small _ _ (Sierra.sub_add_sub_add_one (y - x) _) h lt
-      simp [Join.outcome, readings, Gas.ofNat'_val, no]
+      simp [Join.outcome, readings, Felt.ofNat'_val, no]
 
 /-- **The functions of the comparison are those of raw Sierra**, if the records of the builtins are right. -/
 theorem Join.agrees_function (J : Join) {F : Trust.AirFns} {R : RunContext} {refund : Nat → List Val → Nat}

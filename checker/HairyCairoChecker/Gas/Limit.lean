@@ -188,7 +188,7 @@ private theorem squash_rises {A : Arena} {H : Sierra.RunContext} {r g a d r' g' 
   obtain ⟨k, le, refund, -⟩ := squash_paid valid h (by
     rintro start ⟨info, count, closed, idx, gap, pos, hi, -, -, -, -, -, hr, -, -, hs, he, -⟩
     obtain ⟨rfl, lt⟩ := bound r g a d info idx rfl pos hi hr
-    have e := ofNat'_val idx
+    have e := Felt.ofNat'_val idx
     exact ⟨idx.val, lt, by unfold Arena.row; rw [e]; exact hs,
       by unfold Arena.row; rw [e]; exact he⟩)
   have prime := PRIME_eq

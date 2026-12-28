@@ -1,3 +1,4 @@
+import HairyCairoSpec.Gas.Sums
 import HairyCairoSpec.Sierra.Libfuncs.Runner
 
 /-! # Builtin tokens priced by the runtime table
@@ -37,77 +38,30 @@ def _root_.HairyCairoSpec.Sierra.RunContext.prices (R : RunContext) : Nat → In
 theorem price_nonneg (H : Heap) (table : Felt) (j : Nat) : 0 ≤ price H table j := by
   unfold price; omega
 
-private theorem sum_map_le {l : List Nat} {f g : Nat → Int} (h : ∀ j ∈ l, f j ≤ g j) :
-    (l.map f).sum ≤ (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons]
-    have := h a List.mem_cons_self
-    have := ih fun j hj => h j (List.mem_cons_of_mem _ hj)
-    omega
-
-private theorem sum_map_add {l : List Nat} {f g : Nat → Int} :
-    (l.map fun j => f j + g j).sum = (l.map f).sum + (l.map g).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih => simp only [List.map_cons, List.sum_cons, ih]; omega
-
-private theorem sum_map_nonneg {l : List Nat} {f : Nat → Int} (h : ∀ j ∈ l, 0 ≤ f j) :
-    0 ≤ (l.map f).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    simp only [List.map_cons, List.sum_cons]
-    have := h a List.mem_cons_self
-    have := ih fun j hj => h j (List.mem_cons_of_mem _ hj)
-    omega
-
 /-- Componentwise smaller token vectors cost less at nonnegative prices. -/
 theorem tokenSum_mono {ps f g : Nat → Int} (pos : ∀ j, 0 ≤ ps j) (le : ∀ j, j < tokenCount → f j ≤ g j) :
-    tokenSum ps f ≤ tokenSum ps g := by
-  unfold tokenSum
-  apply sum_map_le
-  intro j hj
-  have := le j (List.mem_range.mp hj)
-  exact Int.mul_le_mul_of_nonneg_left this (pos j)
+    tokenSum ps f ≤ tokenSum ps g :=
+  sumBy_le fun j hj => Int.mul_le_mul_of_nonneg_left (le j (List.mem_range.mp hj)) (pos j)
 
 /-- Componentwise lower prices cost less on nonnegative token vectors. -/
 theorem tokenSum_le_of_price {ps qs f : Nat → Int} (le : ∀ j, j < tokenCount → ps j ≤ qs j)
-    (nonneg : ∀ j, j < tokenCount → 0 ≤ f j) : tokenSum ps f ≤ tokenSum qs f := by
-  unfold tokenSum
-  apply sum_map_le
-  intro j hj
-  have lt := List.mem_range.mp hj
-  exact Int.mul_le_mul_of_nonneg_right (le j lt) (nonneg j lt)
+    (nonneg : ∀ j, j < tokenCount → 0 ≤ f j) : tokenSum ps f ≤ tokenSum qs f :=
+  sumBy_le fun j hj =>
+    Int.mul_le_mul_of_nonneg_right (le j (List.mem_range.mp hj)) (nonneg j (List.mem_range.mp hj))
 
 theorem tokenSum_add (ps f g : Nat → Int) :
-    tokenSum ps (fun j => f j + g j) = tokenSum ps f + tokenSum ps g := by
-  unfold tokenSum
-  rw [← sum_map_add]
-  congr 1
-  apply List.map_congr_left
-  intro j _
-  exact Int.mul_add _ _ _
+    tokenSum ps (fun j => f j + g j) = tokenSum ps f + tokenSum ps g :=
+  (sumBy_congr fun _ _ => Int.mul_add _ _ _).trans sumBy_add
+
+theorem tokenSum_zero (ps : Nat → Int) : tokenSum ps (fun _ => 0) = 0 :=
+  (sumBy_congr fun _ _ => Int.mul_zero _).trans (sumBy_zero _)
 
 theorem tokenSum_nonneg {ps f : Nat → Int} (pos : ∀ j, 0 ≤ ps j) (h : ∀ j, j < tokenCount → 0 ≤ f j) :
-    0 ≤ tokenSum ps f := by
-  unfold tokenSum
-  apply sum_map_nonneg
-  intro j hj
-  exact Int.mul_nonneg (pos j) (h j (List.mem_range.mp hj))
+    0 ≤ tokenSum ps f :=
+  tokenSum_zero ps ▸ tokenSum_mono pos h
 
-theorem tokenSum_zero (ps : Nat → Int) : tokenSum ps (fun _ => 0) = 0 := by
-  unfold tokenSum
-  induction List.range tokenCount with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [Int.mul_zero] at ih ⊢
-    simp only [List.map_cons, List.sum_cons, ih, Int.add_zero]
-
-theorem tokenSum_congr {ps f g : Nat → Int} (h : ∀ j, f j = g j) : tokenSum ps f = tokenSum ps g := by
-  have : f = g := funext h
-  rw [this]
+theorem tokenSum_congr {ps f g : Nat → Int} (h : ∀ j, f j = g j) : tokenSum ps f = tokenSum ps g :=
+  congrArg _ (funext h)
 
 theorem tokenSum_neg (ps f : Nat → Int) : tokenSum ps (fun j => -f j) = -tokenSum ps f := by
   have := tokenSum_add ps f (fun j => -f j)

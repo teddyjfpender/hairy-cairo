@@ -1,4 +1,4 @@
-import HairyCairoSpec.Felt
+import HairyCairoSpec.Opt.Embed
 
 /-! # Two-lane arithmetic of the public Falcon-512 SHAKE verifier
 
@@ -23,16 +23,6 @@ def pack (lo hi : Nat) : Nat := lo + hi * base
 def feltPair (lo hi : Nat) : Felt :=
   Felt.ofNat' lo + Felt.ofNat' hi * Felt.ofNat' base
 
-private theorem embed_add (a b : Nat) :
-    Felt.ofNat' a + Felt.ofNat' b = Felt.ofNat' (a + b) := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', ← Nat.add_mod]
-
-private theorem embed_mul (a b : Nat) :
-    Felt.ofNat' a * Felt.ofNat' b = Felt.ofNat' (a * b) := by
-  apply Fin.ext
-  rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', ← Nat.mul_mod]
-
 /-- A pair fits u128 and the field calculation is its exact value. -/
 theorem pack_lanes {lo hi : Nat} (hlo : lo < base) (hhi : hi < base) :
     (feltPair lo hi).val = pack lo hi ∧ pack lo hi < 2^128 := by
@@ -40,7 +30,7 @@ theorem pack_lanes {lo hi : Nat} (hlo : lo < base) (hhi : hi < base) :
     unfold pack base at *
     omega
   refine ⟨?_, small⟩
-  rw [feltPair, embed_mul, embed_add, Felt.val_ofNat']
+  rw [feltPair, ← Felt.ofNat'_mul, ← Felt.ofNat'_add, Felt.val_ofNat']
   exact Nat.mod_eq_of_lt (Nat.lt_trans small (by decide))
 
 /-- split_lanes returns low/high. The internal split_pair returns high/low. -/
@@ -211,7 +201,7 @@ theorem swap_words {xs : List Byte} (len : xs.length = 16) :
   have small : assemble (bigWords xs) < 2^128 := bound
   have safe : assemble (bigWords xs) < PRIME := Nat.lt_trans small (by decide)
   have h : swapWords (le xs) = assemble (bigWords xs) := by
-    rw [swapWords, embed_mul, embed_add, embed_mul, Felt.val_ofNat',
+    rw [swapWords, ← Felt.ofNat'_mul, ← Felt.ofNat'_add, ← Felt.ofNat'_mul, Felt.val_ofNat',
         show 0xff00ff00ff00ff00ff00ff00ff00ff = evenMask 8 by decide,
         swap_numerator 8 xs len, Nat.mul_comm 256, Nat.mul_assoc,
         ← Nat.mul_mod_mod, show 256 * inv256 % PRIME = 1 by decide,
@@ -338,8 +328,8 @@ theorem rot_pair {a b : Nat} (ha : a < base) (hb : b < base) :
     (rotPair a b).val = pack (rotate a 1) (rotate b 1) ∧ (rotPair a b).val < 2^128 := by
   have bound := (pack_lanes (rotate_lt a 1) (rotate_lt b 1)).2
   have small : pack (rotate a 1) (rotate b 1) < PRIME := Nat.lt_trans bound (by decide)
-  rw [rotPair, move_sub, embed_mul, embed_add, embed_add, correction_eq ha hb,
-      ← embed_add, cancel, Felt.val_ofNat', Nat.mod_eq_of_lt small]
+  rw [rotPair, move_sub, ← Felt.ofNat'_mul, ← Felt.ofNat'_add, ← Felt.ofNat'_add, correction_eq ha hb,
+      Felt.ofNat'_add, cancel, Felt.val_ofNat', Nat.mod_eq_of_lt small]
   exact ⟨rfl, bound⟩
 
 /-- Split at bit 65 and fold the carry bit into bit 63 of the high lane. -/

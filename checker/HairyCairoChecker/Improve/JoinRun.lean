@@ -409,7 +409,7 @@ private theorem recorded_reply {op : SystemCall} {H : Heap} (field : FieldMemory
   unfold Join.recorded
   simp only [call, kept_one, flag', Option.bind_eq_bind, Option.bind_some]
   rw [show (if r.flag = 0 then 0 else 1) = r.branch from rfl, gives]
-  simp only [Option.bind_some, List.drop_succ_cons, List.drop_zero, found, Gas.ofNat'_val]
+  simp only [Option.bind_some, List.drop_succ_cons, List.drop_zero, found, Felt.ofNat'_val]
   rfl
 
 /-! ## The gas counter -/

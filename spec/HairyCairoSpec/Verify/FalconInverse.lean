@@ -1,3 +1,4 @@
+import HairyCairoSpec.Opt.Embed
 import HairyCairoSpec.Verify.FalconTransform
 
 /-! # Field arithmetic in the public Falcon-512 inverse
@@ -15,29 +16,9 @@ of compiled instructions with the source, as separate obligations.
 
 namespace HairyCairoSpec.Verify.Falcon.RadixTwo.Cairo
 
-private theorem embed_add (a b : Nat) :
-    Felt.ofNat' a + Felt.ofNat' b = Felt.ofNat' (a+b) := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', ← Nat.add_mod]
-
-private theorem embed_mul (a b : Nat) :
-    Felt.ofNat' a * Felt.ofNat' b = Felt.ofNat' (a*b) := by
-  apply Fin.ext
-  rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', ← Nat.mul_mod]
-
-private theorem add_sub (a b : Felt) : a + b - b = a := by
-  have hb := b.isLt
-  apply Fin.ext
-  rw [Felt.val_sub, Felt.val_add, Nat.add_mod_mod,
-      show PRIME - b.val + (a.val + b.val) = a.val + PRIME by omega,
-      Nat.add_mod_right, Nat.mod_eq_of_lt a.isLt]
-
 private theorem embed_sub {a b : Nat} (h : b ≤ a) :
     Felt.ofNat' a - Felt.ofNat' b = Felt.ofNat' (a-b) := by
-  calc
-    _ = Felt.ofNat' (a-b) + Felt.ofNat' b - Felt.ofNat' b := by
-      rw [embed_add, Nat.sub_add_cancel h]
-    _ = _ := add_sub _ _
+  rw [← Felt.add_sub_right (Felt.ofNat' (a-b)) (Felt.ofNat' b), ← Felt.ofNat'_add, Nat.sub_add_cancel h]
 
 /-- The even and odd expressions in one instance of `split_level`.
 The same formulas are used at the last, size-two split. -/
@@ -54,7 +35,7 @@ theorem butterfly_eq (d bound j a b : Nat) (ha : a < bound) (hb : b < bound) :
     butterfly d bound j (a,b) =
       (Felt.ofNat' (rawSplit d bound j (a,b)).1, Felt.ofNat' (rawSplit d bound j (a,b)).2) := by
   have h := (rawSplit_bounds d bound j a b ha hb).2.2
-  simp only [butterfly, rawSplit, embed_mul, embed_add, Nat.mul_comm half.val (a+b),
+  simp only [butterfly, rawSplit, ← Felt.ofNat'_mul, ← Felt.ofNat'_add, Nat.mul_comm half.val (a+b),
              Nat.mul_comm (scaled d j).val a, Nat.mul_comm (scaled d j).val b, embed_sub h]
 
 /-- Integer representatives of the two output felts, kept between levels. -/

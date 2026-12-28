@@ -122,17 +122,11 @@ def strengthen (impl : Impl) (F : AirFns) : ExecSem := fun ctx =>
 /-! ## Moves are sound -/
 
 theorem add_zero_mul (p : Felt) (w : Nat) : p + Felt.ofNat' (0 * w) = p := by
-  have := chain_zero w p
-  simpa [Chain] using this
-
-theorem add_ofNat'_zero (p : Felt) : p + Felt.ofNat' 0 = p := by
-  simpa using add_zero_mul p 0
+  rw [Nat.zero_mul, Felt.add_ofNat'_zero]
 
 theorem mul_seven (x : Felt) : x * Felt.ofInt 7 = Felt.ofNat' (x.val * 7) := by
   have seven : Felt.ofInt 7 = Felt.ofNat' 7 := Felt.ofInt_natCast 7
-  rw [seven]
-  apply Fin.ext
-  rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (by decide : 7 < PRIME)]
+  rw [seven, Felt.mul_ofNat']
 
 private theorem cond {P : Prop} [Decidable P] {o x : Nat} (h : (if P then some x else none) = some o) :
     P ∧ o = x := by
@@ -149,12 +143,12 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, v, rfl, rfl⟩ := rel
     cases hp
-    simp [step, add_ofNat'_zero]
+    simp [step, Felt.add_ofNat'_zero]
   case storeLocal =>
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, u, v, rfl, rfl⟩ := rel
     cases hp
-    simp [step, add_ofNat'_zero]
+    simp [step, Felt.add_ofNat'_zero]
   case builtin op =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, q, xs, ys, rfl, rfl, -⟩ := rel
@@ -951,7 +945,7 @@ theorem strengthen_builtin {F : AirFns} {op : Builtin} {ctx : RunContext} {b : N
   obtain ⟨rel, post⟩ := h
   refine ⟨?_, rel⟩
   have := post (builtinKind op) 0 (by simp [needs]) p rfl 0 (by simp [step])
-  simpa [add_ofNat'_zero] using this
+  simpa [Felt.add_ofNat'_zero] using this
 
 /-- With the Pedersen contract the site output is `F.pedersen` of the actual inputs. -/
 theorem strengthen_pedersen {F : AirFns} {ctx : RunContext} {b : Nat} {p x y : Felt}
