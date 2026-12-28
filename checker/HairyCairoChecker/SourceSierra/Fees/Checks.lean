@@ -47,39 +47,31 @@ theorem sub {x y : Word} (rc : Felt) (ok : y.val ≤ x.val) :
     Step (uintOverflowingSub (2^128)) [[rc],[cell x],[cell y]] 0
       [[rc+1],[Felt.ofNat' (x.val-y.val)]] := by
   let u : Word := ⟨x.val-y.val,by omega⟩
-  refine ⟨uintOverflowingSub_det _,⟨_,_,_,rfl,fits x,fits y⟩,
-    ⟨_,_,_,cell u,rfl,rfl,.inl ⟨rfl,?_,?_⟩⟩⟩
-  · rwa [value,value]
-  · rw [value,value,value]
+  exact ⟨uintOverflowingSub_det _,⟨_,_,_,rfl,fits x,fits y⟩,
+    ⟨_,_,_,cell u,rfl,rfl,.inl ⟨rfl,by rwa [value,value],by rw [value,value,value]⟩⟩⟩
 
 /-- A successful credit. -/
 theorem add {x y : Word} (rc : Felt) (ok : x.val + y.val < 2^128) :
     Step (uintOverflowingAdd (2^128)) [[rc],[cell x],[cell y]] 0
       [[rc+1],[Felt.ofNat' (x.val+y.val)]] := by
   let u : Word := ⟨x.val+y.val,ok⟩
-  refine ⟨uintOverflowingAdd_det _,⟨_,_,_,rfl,fits x,fits y⟩,
-    ⟨_,_,_,cell u,rfl,rfl,.inl ⟨rfl,?_,?_⟩⟩⟩
-  · rwa [value,value]
-  · rw [value,value,value]
+  exact ⟨uintOverflowingAdd_det _,⟨_,_,_,rfl,fits x,fits y⟩,
+    ⟨_,_,_,cell u,rfl,rfl,.inl ⟨rfl,by rwa [value,value],by rw [value,value,value]⟩⟩⟩
 
 /-- Subtraction underflows, so the operation produces the wrapped residual. -/
 theorem underflow {x y : Word} (rc : Felt) (low : x.val < y.val) :
     Step (uintOverflowingSub (2^128)) [[rc],[cell x],[cell y]] 1
       [[rc+1],[Felt.ofNat' (x.val+2^128-y.val)]] := by
   let u : Word := ⟨x.val+2^128-y.val,by omega⟩
-  refine ⟨uintOverflowingSub_det _,⟨_,_,_,rfl,fits x,fits y⟩,
-    ⟨_,_,_,cell u,rfl,rfl,.inr ⟨rfl,?_,?_⟩⟩⟩
-  · rwa [value,value]
-  · rw [value,value,value]
+  exact ⟨uintOverflowingSub_det _,⟨_,_,_,rfl,fits x,fits y⟩,
+    ⟨_,_,_,cell u,rfl,rfl,.inr ⟨rfl,by rwa [value,value],by rw [value,value,value]⟩⟩⟩
 
 /-- Addition overflows, leaving the excess as the residual. -/
 theorem overflow {x y : Word} (rc : Felt) (full : 2^128 ≤ x.val + y.val) :
     Step (uintOverflowingAdd (2^128)) [[rc],[cell x],[cell y]] 1
       [[rc+1],[Felt.ofNat' (x.val+y.val-2^128)]] := by
   let u : Word := ⟨x.val+y.val-2^128,by omega⟩
-  refine ⟨uintOverflowingAdd_det _,⟨_,_,_,rfl,fits x,fits y⟩,
-    ⟨_,_,_,cell u,rfl,rfl,.inr ⟨rfl,?_,?_⟩⟩⟩
-  · rwa [value,value]
-  · rw [value,value,value]
+  exact ⟨uintOverflowingAdd_det _,⟨_,_,_,rfl,fits x,fits y⟩,
+    ⟨_,_,_,cell u,rfl,rfl,.inr ⟨rfl,by rwa [value,value],by rw [value,value,value]⟩⟩⟩
 
 end HairyCairoChecker.V1.SourceSierra.Fees.Step

@@ -356,6 +356,21 @@ def call : Call (bytes lessText) :=
 private theorem call_args :
     userArgs (declOf (bytes lessText) call.1.1) call.1.1 = [[0], [1]] := by decide +kernel
 
+/-- Where a link puts the call, if the program has one function with two felts. -/
+private theorem call_placed {p : V1.Sierra} (fn : p.funcs[0]? = some ⟨0, 0, [(0, 0), (1, 0)], [0]⟩)
+    (felts : Target.isRc p 0 = false) (L : Link p (bytes lessText) [(0, 0)]) :
+    (L.place call).f = ⟨0, 0, [(0, 0), (1, 0)], [0]⟩ ∧ (L.place call).args = [[0], [1]] := by
+  obtain ⟨k, at_, f⟩ := L.entry call
+  cases (show some 0 = some k from at_)
+  have f := (Option.some.inj (fn.symm.trans f)).symm
+  refine ⟨f, ?_⟩
+  have same := (L.args call).trans call_args
+  obtain ⟨ins, dom, typed⟩ := (L.place call).typed
+  have long := typed.length.trans (Automatic.inputDomains_length dom)
+  rw [f] at same long
+  match e : (L.place call).args, long with
+  | [a, b], _ => simpa [e, felts] using same
+
 /-- An accepted claim relates every Sierra run of the call to the source. -/
 theorem shows {op : String} {args : List Nat} {x : Felt}
     (v : Validated (binary op args) {} .deterministic (bytes lessText) [(0, 0)])
@@ -363,17 +378,7 @@ theorem shows {op : String} {args : List Nat} {x : Felt}
       [[0], [1]]).toOption = some [[x]]) :
     (source (bytes lessText)).possible (bytes lessText) call ⟨.returned [x], 0⟩ := by
   obtain ⟨L, follows, _⟩ := v.follows
-  obtain ⟨k, at_, f⟩ := L.entry call
-  cases (show some 0 = some k from at_)
-  have f : (L.place call).f = ⟨0, 0, [(0, 0), (1, 0)], [0]⟩ := (Option.some.inj f).symm
-  have same := (L.args call).trans call_args
-  rw [f] at same
-  have placed : (L.place call).args = [[0], [1]] := by
-    obtain ⟨ins, dom, typed⟩ := (L.place call).typed
-    rw [f] at dom
-    have long := typed.length.trans (Automatic.inputDomains_length dom)
-    match e : (L.place call).args, long with
-    | [a, b], _ => rw [e] at same; exact same
+  obtain ⟨f, placed⟩ := call_placed rfl rfl L
   cases e : Automatic.evaluate (binary op args) {} ⟨0, 0, [(0, 0), (1, 0)], [0]⟩ [[0], [1]] with
   | error _ => rw [e] at run; cases run
   | ok vs =>
@@ -426,17 +431,7 @@ theorem forever_wrong :
     ¬ Validated (forever [0, 1]) {} .deterministic (bytes lessText) [(0, 0)] := by
   intro v
   obtain ⟨L, _, _, bound⟩ := v.follows
-  obtain ⟨k, at_, f⟩ := L.entry call
-  cases (show some 0 = some k from at_)
-  have f : (L.place call).f = ⟨0, 0, [(0, 0), (1, 0)], [0]⟩ := (Option.some.inj f).symm
-  have same := (L.args call).trans call_args
-  rw [f] at same
-  have placed : (L.place call).args = [[0], [1]] := by
-    obtain ⟨ins, dom, typed⟩ := (L.place call).typed
-    rw [f] at dom
-    have long := typed.length.trans (Automatic.inputDomains_length dom)
-    match e : (L.place call).args, long with
-    | [a, b], _ => rw [e] at same; exact same
+  obtain ⟨f, placed⟩ := call_placed rfl rfl L
   have straight : Straight (bytes lessText) := by
     have ok : (Cairo.read (bytes lessText)).toOption.any (·.halts .unmetered) = true := by
       decide +kernel

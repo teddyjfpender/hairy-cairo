@@ -63,9 +63,8 @@ theorem debit_run (rc : Felt) (x y z : Word) (short : x.val < z.val) :
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   let u : Word := ⟨x.val + 2^128 - z.val, by omega⟩
   refine .invoke (b := 1) rfl rfl ⟨_, _, _, rfl, fits x, fits z⟩
-    ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, ?_, ?_⟩⟩ rfl rfl ?_
-  · rwa [value,value]
-  · rw [value,value,value]
+    ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
+    rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
@@ -84,9 +83,8 @@ private theorem funded {rc : Felt} {x y z : Word} {H : Sierra.RunContext}
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   let u : Word := ⟨x.val - z.val, by omega⟩
   refine .invoke (b := 0) rfl rfl ⟨_, _, _, rfl, fits x, fits z⟩
-    ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, ?_, ?_⟩⟩ rfl rfl ?_
-  · rwa [value,value]
-  · rw [value,value,value]
+    ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
+    rfl rfl ?_
   exact .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl next
 
 /-- The addition overflows after a funded debit. -/
@@ -97,9 +95,8 @@ theorem credit_run (rc : Felt) (x y z : Word) (ok : z.val ≤ x.val)
   refine funded ok ?_
   let u : Word := ⟨y.val + z.val - 2^128, by omega⟩
   refine .invoke (b := 1) rfl rfl ⟨_, _, _, rfl, fits y, fits z⟩
-    ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, ?_, ?_⟩⟩ rfl rfl ?_
-  · rwa [value,value]
-  · rw [value,value,value]
+    ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
+    rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
@@ -117,9 +114,8 @@ theorem paid_run (rc : Felt) (x y z : Word) (ok : z.val ≤ x.val)
   refine funded ok ?_
   let u : Word := ⟨y.val + z.val, room⟩
   refine .invoke (b := 0) rfl rfl ⟨_, _, _, rfl, fits y, fits z⟩
-    ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, ?_, ?_⟩⟩ rfl rfl ?_
-  · rwa [value,value]
-  · rw [value,value,value]
+    ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
+    rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
