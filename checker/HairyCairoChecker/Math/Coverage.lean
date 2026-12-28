@@ -934,17 +934,14 @@ private theorem layout_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
   rw [e]
   exact families_free F mem d
 
-/-- Close a rule that reports one receipt-free version: open its tests and compare the version. -/
-local macro "reported " h:ident : tactic => `(tactic| (
-  first
-    | unfold fieldArray at $h:ident | unfold product at $h:ident | unfold store at $h:ident
-    | unfold structural at $h:ident | unfold enumeration at $h:ident | unfold integer at $h:ident
-    | unfold literal at $h:ident | unfold boolean at $h:ident | unfold rawWord at $h:ident
-    | unfold bounded at $h:ident | unfold arithmetic at $h:ident | unfold conversion at $h:ident
-    | unfold scalarConstant at $h:ident | unfold pairConstant at $h:ident | unfold representation at $h:ident
-  repeat' split at $h:ident
-  all_goals cases $h:ident
-  all_goals first | (dsimp only; exact primitive_free _) | (dsimp only; decide)))
+/-- `passes rule at h` takes the first rule of the chain `h`: open its tests, and compare the version
+that it reports with the receipt-bound ones. The rest of the chain stays in `h`. -/
+local macro "passes " rule:ident " at " h:ident : tactic => `(tactic| (
+  rcases orElse_cases $h:ident with $h:ident | $h:ident
+  · unfold $rule at $h:ident
+    repeat' split at $h:ident
+    all_goals cases $h:ident
+    all_goals first | (dsimp only; exact primitive_free _) | (dsimp only; decide)))
 
 /-- Every declaration-only rule reports a receipt-free version. -/
 private theorem independent_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
@@ -952,9 +949,21 @@ private theorem independent_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
   unfold independent at h
   split at h
   · cases h; dsimp only; decide
-  iterate 15
-    rcases orElse_cases h with h | h
-    · reported h
+  passes fieldArray at h
+  passes product at h
+  passes store at h
+  passes structural at h
+  passes enumeration at h
+  passes integer at h
+  passes literal at h
+  passes boolean at h
+  passes rawWord at h
+  passes bounded at h
+  passes arithmetic at h
+  passes conversion at h
+  passes scalarConstant at h
+  passes pairConstant at h
+  passes representation at h
   obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
   dsimp only; decide
 
