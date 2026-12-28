@@ -292,9 +292,8 @@ theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (
     · cases h
     rename_i k v held
     rw [Bool.and_eq_true] at h
-    have d1 := held_pos wf F G O.atD held
-    obtain ⟨kind, val⟩ := held_cell wf F rfl rfl O.atD held
-    have go := fun K0 => typed K0 (by rw [pc]; nofun) d1 (ignored_pos three ig.1 ig.2 O.reads.at0) (imm K0 src)
+    obtain ⟨kind, pos, fits, val⟩ := held_value wf F G rfl rfl O.atD held O.valD
+    have go := fun K0 => typed K0 (by rw [pc]; nofun) pos (ignored_pos three ig.1 ig.2 O.reads.at0) (imm K0 src)
     simp only [nextPc, pc, Option.some.injEq] at hpc
     split at hpc
     · -- Zero.
@@ -303,7 +302,6 @@ theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (
       split at h
       · have dAt := key_addr (s := ⟨base + n.at_, ap, fp⟩) O.atD
         simp only at dAt
-        obtain ⟨pos, y, hy, fits⟩ := G _ _ kind
         have F' := put_sound wf F (held_look held) (k := k) (v := some (.word 0)) (.inr (by simp only [dAt]; exact kind)) (by
           simp only [dAt]
           intro v' eq
@@ -311,14 +309,13 @@ theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (
           exact ⟨_, O.valD, by rw [zero]; rfl⟩)
         simp only [dAt, Int.toNat_natCast] at F'
         refine stay (up := up) W ok t0 t1 (Settled.set_grows (.inr kind) (fun no => nomatch no.symm.trans kind)) (put_wf wf _ _ _) F'
-          ((G.set pos hy fits).mono (by omega)) three here.frames apt small h hap hfp ?_ given (go _)
+          ((G.set pos O.valD fits).mono (by omega)) three here.frames apt small h hap hfp ?_ given (go _)
         intro m hm _
         simp only [Instruction.size, src, ite_true] at hpc
         have := beq_iff_eq.mp hm
         omega
       · split at h
-        · obtain ⟨y, hy, is⟩ := val _ rfl
-          cases hy.symm.trans O.valD
+        · have is := val _ rfl
           rw [zero] at is
           exact (bne_iff_ne.mp h is.symm).elim
         · cases h
@@ -330,9 +327,7 @@ theorem nop_step (W : World c ws base halt first last mem) (ok : Checked c ws) (
         intro m hm le
         rw [← hpc]
         exact jumpTo m hm src le
-      · obtain ⟨y, hy, is⟩ := val _ (beq_iff_eq.mp h)
-        cases hy.symm.trans O.valD
-        exact (more (Fin.ext is)).elim
+      · exact (more (Fin.ext (val _ (beq_iff_eq.mp h)))).elim
   · cases h
 
 theorem assert_step (W : World c ws base halt first last mem) (ok : Checked c ws) (t0 : first ≤ top) (t1 : top + c.step ≤ last)
