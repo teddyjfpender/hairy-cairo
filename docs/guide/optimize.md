@@ -315,8 +315,8 @@ The code gets much longer. For the token the CASM grows from 8,604 to 30,592 wor
 
 Two kinds of entry points do not change: those with a loop, and those that the checker refuses. The second kind has ordinary calls too, such as `transfer_from` of an ERC721.
 
-Do not run `hc optimize` before this tool: for the token `hc certify` then refused the class against the original. We have
-not measured `hc optimize` after it. [The measurements](../spec/25-improvement.md#257-what-is-left-in-a-token-call) are in chapter 25.
+Use this tool or `hc optimize`, and not both. For the token we tried both orders, and `hc certify` refused both results
+against the original. The combination saved little more. [The measurements](../spec/25-improvement.md#257-what-is-left-in-a-token-call) are in chapter 25.
 
 ### What to expect
 

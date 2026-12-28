@@ -799,10 +799,10 @@ compares the CASM of the new class with the original Sierra. We ran it on four o
   puts these two back. The class then has 15,200 words, `transfer` is still unfolded, and `hc certify` accepts this class too.
 - A version without the refunds that return next to nothing makes a `transfer` cheaper by another 1,100. The checker refuses it, because its
   search for a graph does not pass a refund that only the old program makes.
-- The order with `hc optimize` matters. We tried `hc optimize` first and the unfolding second on the token. The four calls of the first
-  table then cost the same as with the unfolding alone, and the constructor costs 340,852 gas in place of 346,962. But `hc certify NEW --original OLD` **refuses** the
-  result against the original class, at a helper function (`the checker rejects the graph`). It accepts it only
-  against the class that `hc optimize` made. We have not measured the other order, `hc optimize` on an unfolded class.
+- **Do not combine it with `hc optimize`.** We tried both orders on the token. `hc certify NEW --original OLD` accepts the class of each tool
+  alone, and it **refuses** both combined classes against the original, at the same helper function (`the checker rejects the
+  graph`). It accepts each step against the class before it, but no command joins two such claims. The combination saves little more. With `hc optimize`
+  second, all recorded calls together cost 1,127,052 gas in place of 1,132,782. Nearly all of that is in the constructor.
 
 ### Why other classes save less
 

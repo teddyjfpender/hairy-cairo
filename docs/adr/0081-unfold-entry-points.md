@@ -44,4 +44,4 @@ unfolded entry points that have no loop, among them `transfer_from` of the pinne
 25.7](../spec/25-improvement.md#why-other-classes-save-less) has the numbers for both.
 
 `hc verify` does not cover the step. `hc certify NEW --original OLD` compares the CASM of the new class with the original
-Sierra. It accepted the four unfolded classes that we tried. It refuses the pinned ERC20 if `hc optimize` ran before the unfolding.
+Sierra. It accepted the four unfolded classes that we tried. It refuses the pinned ERC20 if `hc optimize` also ran, before or after the unfolding.
