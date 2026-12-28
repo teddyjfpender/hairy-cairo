@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 
 use crate::exit::No;
+use crate::problem;
 use crate::scratch::Scratch;
 
 pub(crate) fn absent(path: &Path) -> Result<bool> {
@@ -53,7 +54,9 @@ impl Store {
             }
             (std::env::temp_dir(), Some(files))
         } else {
-            ensure!(absent(bundle)?, "destination already exists: {}", bundle.display());
+            if !absent(bundle)? {
+                return Err(problem::taken(bundle).into());
+            }
             let dst = std::path::absolute(bundle)?;
             (dst.parent().context("missing parent directory")?.canonicalize()?, None)
         };

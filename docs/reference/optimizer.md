@@ -40,7 +40,7 @@ to explicitly use the pinned Cairo front end.
 For each complete lowering, both commands ask the Lean checker for a
 fresh receipt bound to the exact Sierra, CASM and certificate bytes. The
 driver compares the hashes with its private snapshots and prints the
-proof scopes to stderr. Add `--reject-external` together with
+proof scopes to stderr, in a terminal only with `--details`. Add `--reject-external` together with
 `--require-complete` to refuse lowerings that rely on an external
 scope. Replay recreates receipts, including for older v1 bundles. It
 needs no optimizer executables. The rewrite checks remain separate from

@@ -15,6 +15,7 @@ mod derive;
 mod diff;
 mod engine;
 mod exit;
+mod explain;
 mod facts;
 mod fresh;
 mod gas;
@@ -24,11 +25,13 @@ mod lines;
 mod lir;
 mod manifest;
 mod names;
+mod near;
 mod op;
 mod output;
 mod places;
 mod problem;
 mod process;
+mod progress;
 mod project;
 mod report;
 mod review;
@@ -47,6 +50,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command as Process, ExitCode};
 
 use anyhow::{Context, Result, anyhow};
+use clap::error::{ContextKind, ContextValue, ErrorKind};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use hc_core::CairoTarget;
 
@@ -145,11 +149,9 @@ enum Command {
         options: Backend,
     },
     /// Make a contract or an off-chain program cheaper, and check each change.
-    #[command(
-        after_help = "Choose one of --contract, --no-gas and --preserve-gas. docs/guide/optimize.md says which."
-    )]
     Optimize {
-        /// Cairo file, project, or versioned Sierra JSON with --sierra.
+        /// With --contract a contract class, a Cairo file or a project. Otherwise a Cairo file or a
+        /// project, or versioned Sierra JSON with --sierra.
         source: PathBuf,
         /// Write the new program, the inputs and the evidence to a new directory.
         #[arg(short = 'o', long, value_name = "DIR")]
@@ -200,6 +202,8 @@ enum Command {
     Rule(engine::lab::Options),
     /// Print section sizes of a textual Sierra program as compact JSON.
     SierraSections { path: PathBuf },
+    /// Explain a code of an error, a code of a check or a word of a report.
+    Explain(explain::Options),
     /// Decode one instruction word (decimal) and print it.
     Decode { word: String },
     /// Print the version and, with --json, the supported certification options.
@@ -701,6 +705,7 @@ fn execute(command: Command) -> Result<(), Failure> {
         | Command::Panics(_)
         | Command::Op(_)
         | Command::Rule(_)
+        | Command::Explain(_)
         | Command::Optimize { .. }
         | Command::Verify { .. } => {}
         Command::Build(options) => project::run(&options)?,
@@ -786,25 +791,69 @@ fn version() {
     );
 }
 
+/// What to do about an error in the arguments of `page`, the command with its subcommand.
+fn correct(error: &clap::Error, page: &str, arguments: &[String]) -> String {
+    let text = |kind| match error.get(kind) {
+        Some(ContextValue::String(text)) => Some(text.clone()),
+        Some(ContextValue::Strings(all)) => all.first().cloned(),
+        _ => None,
+    };
+    let lists = format!("`hc {page} --help` lists the arguments");
+    // The parser also suggests names that have little in common with the word.
+    let meant = |given, name| {
+        let (Some(given), Some(name)) = (text(given), text(name)) else { return lists.clone() };
+        let [word, close] = [&given, &name].map(|text| text.trim_start_matches('-'));
+        near::nearest(word, [close])
+            .map_or_else(|| lists.clone(), |_| format!("use {name}, if you mean this one. {lists}"))
+    };
+    match error.kind() {
+        ErrorKind::InvalidSubcommand if page.is_empty() || !help::is_command(page) => {
+            let all = "`hc --help` lists the commands";
+            if Path::new(page).exists() {
+                let path = process::word(page);
+                return format!(
+                    "put a command before the path, such as `hc run {path}` or `hc certify {path}`. {all}"
+                );
+            }
+            near::nearest(page, help::names())
+                .map_or_else(|| all.to_owned(), |name| format!("use `hc {name}`, if you mean this one. {all}"))
+        }
+        // A word before another command is taken for the path.
+        _ if page == "gas" && arguments.get(1).is_some_and(|word| near::nearest(word, ["diff"]).is_some()) => {
+            "use `hc gas diff OLD NEW` to compare two versions. `hc gas diff --help` lists the arguments".into()
+        }
+        ErrorKind::UnknownArgument => meant(ContextKind::InvalidArg, ContextKind::SuggestedArg),
+        ErrorKind::InvalidValue => meant(ContextKind::InvalidValue, ContextKind::SuggestedValue),
+        ErrorKind::MissingRequiredArgument => help::example(page, arguments)
+            .map_or(lists.clone(), |line| format!("write it like this: `{line}`. {lists}")),
+        _ => lists,
+    }
+}
+
 /// Print an error in the arguments. It is JSON if the caller wants JSON, and help is not an error.
 fn usage(error: &clap::Error) -> ExitCode {
-    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let arguments: Vec<String> =
+        std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
     let as_json = arguments.iter().any(|argument| argument == "--json");
-    if !error.use_stderr() || !as_json {
+    let overview = error.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand;
+    if !error.use_stderr() || overview && !as_json {
         error.exit();
     }
-    let command = arguments.first().map(|name| name.to_string_lossy()).unwrap_or_default();
+    let command = arguments.first().map_or("", String::as_str);
     // `hc gas diff` has arguments of its own.
     let part = arguments.get(1).filter(|word| command == "gas" && *word == "diff");
-    let page = part.map_or_else(|| command.to_string(), |_| format!("{command} diff"));
+    let page = part.map_or_else(|| command.to_owned(), |_| format!("{command} diff"));
     let text = error.to_string();
     // The names of missing arguments follow on lines of their own.
-    let reason: Vec<&str> =
-        text.lines().take_while(|line| !line.is_empty()).map(str::trim).collect();
-    let reason = reason.join(" ").trim_start_matches("error: ").to_owned();
-    let next = format!("`hc {page} --help` lists the arguments");
-    let problem = Problem::new(Code::Usage, reason, next);
-    problem::print(&command, true, exit::ERROR, &problem.into())
+    let lines: Vec<&str> = text.lines().take_while(|line| !line.is_empty()).collect();
+    let reason = if as_json {
+        lines.iter().map(|line| line.trim()).collect::<Vec<_>>().join(" ")
+    } else {
+        lines.join("\n")
+    };
+    let reason = reason.trim_start_matches("error: ").to_owned();
+    let problem = Problem::new(Code::Usage, reason, correct(error, &page, &arguments));
+    problem::print(command, as_json, exit::ERROR, &problem.into())
 }
 
 fn main() -> ExitCode {
@@ -813,6 +862,10 @@ fn main() -> ExitCode {
         Ok(cli) => cli.command,
         Err(error) => return usage(&error),
     };
+    // The single steps are short, or parts of other programs.
+    if let Some(name) = std::env::args().nth(1).and_then(|name| help::reporting(&name)) {
+        progress::watch(name);
+    }
     match &command {
         Command::Certify(options) => return certify::run(options),
         Command::Run(options) => return run::run(options),
@@ -827,6 +880,7 @@ fn main() -> ExitCode {
         Command::Panics(options) => return facts::run(options, facts::View::Panics),
         Command::Op(options) => return op::run(options),
         Command::Rule(options) => return engine::lab::run(options),
+        Command::Explain(options) => return explain::run(options),
         Command::Optimize { source, out, options } => {
             return engine::run(source, out, options, engine::Mode::Build);
         }

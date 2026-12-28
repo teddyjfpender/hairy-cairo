@@ -12,8 +12,8 @@ use hc_sierra::SierraProgram;
 use serde_json::Value;
 
 use crate::names::normal;
-use crate::problem::{Code, Problem};
-use crate::{oracle, process};
+use crate::problem::{self, Code, Problem};
+use crate::{oracle, process, same};
 
 /// The gas that Starknet takes before it calls an entry point.
 const ENTRY_POINT_COST: i64 = 10_000;
@@ -39,11 +39,21 @@ pub(crate) fn outdated(class: &Value) -> Result<Option<[String; 2]>> {
 
 /// The bytes of a class file, and the class in it.
 pub(crate) fn load(path: &Path) -> Result<(Vec<u8>, Value)> {
-    let bytes = std::fs::read(path).map_err(|error| {
-        let reason = format!("reading {}: {error}", path.display());
-        let next = "run `scarb build`, which writes *.contract_class.json into target/dev, and check the path";
-        Problem::new(Code::Other, reason, next)
-    })?;
+    if !path.exists() {
+        return Err(problem::missing_class(path).into());
+    }
+    if path.is_dir() {
+        // The commands for several classes have the same error for a directory without one.
+        let files: Vec<String> = same::classes(path)?
+            .values()
+            .map(|file| process::word(&file.to_string_lossy()))
+            .collect();
+        let reason =
+            format!("{} is a directory, and this has to be one class file", path.display());
+        let next = format!("give {}", files.join(" or "));
+        return Err(Problem::new(Code::Usage, reason, next).into());
+    }
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     let class = parse(path, &bytes)?;
     Ok((bytes, class))
 }

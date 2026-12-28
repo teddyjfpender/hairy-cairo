@@ -287,8 +287,14 @@ fn advise(options: &Options) -> Result<(Value, u8)> {
         // The patches must be measured on the code that the traces are about.
         let profile = project.profiles().into_iter().next();
         let only = options.filter.test.as_deref();
+        let all = good.len();
+        eprintln!(
+            "note: --measure builds the project and runs its tests in a copy: once as it is, once for each \
+             of the {all} patches, and then for all together. --limit COUNT tries fewer"
+        );
         let bench = bench.insert(measure::Bench::new(&base, &project.root, only, profile)?);
-        for one in &mut good {
+        for (at, one) in good.iter_mut().enumerate() {
+            eprintln!("note: patch {} of {all} runs now", at + 1);
             one.measured = Some(bench.run(&one.suggestion.edits, &names, &trees)?);
         }
     }

@@ -1323,14 +1323,14 @@ def check_errors(tools, base, pool):
             require(says in str(report) and "*.contract_class.json" in report["next"], f"{args}: {report}")
     # A class that is not built yet.
     for args in (("same", base, tools.tmp / "absent"), ("bound", tools.tmp / "absent")):
-        report = tools.failed(*args, code="other")
+        report = tools.failed(*args, code="missing-file")
         require("absent" in report["reason"] and "scarb build" in report["next"], f"{args}: {report}")
     for args in ([base], [base, base, "--timeout", "0"], [base, tools.tmp / "absent"], [base, empty], [empty, empty],
                  [base, base, "--entry", "absent"]):
         code, out, err = tools.same(*args)
         require(code == ERROR and err and not out, f"exit code {code} for {args}: {out}{err}")
         tools.failed("same", *args, code="usage" if args in ([base], [base, base, "--timeout", "0"]) or empty in args
-                     else "unknown-entry-point" if "absent" in args else "other")
+                     else "unknown-entry-point" if "absent" in args else "missing-file")
     # One program needs no checker, so the rest compares two.
     new = tools.pack("new", edited(CHANGED["a border"][2]))
     report = tools.failed("same", base, new, code="missing-program", env={"HC_CHECK": "/nowhere/hc-check"}.items())

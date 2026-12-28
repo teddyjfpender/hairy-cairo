@@ -493,6 +493,17 @@ pub(super) fn apart(report: &Value) -> String {
 
 pub(super) fn text(report: &Value) -> String {
     let mut out = String::new();
+    let count = |key: &str| report["counts"][key].as_u64().unwrap_or(0);
+    let _ = writeln!(
+        out,
+        "{}{}{} different (measured), {} not decided, {} without a counterpart",
+        same(report),
+        apart(report),
+        count("different"),
+        count("not decided"),
+        count("no counterpart")
+    );
+    out.push('\n');
     let mut without_places = None;
     let mut searched = None;
     for row in list(&report["classes"]) {
@@ -516,16 +527,6 @@ pub(super) fn text(report: &Value) -> String {
         out += &callbacks::text(row);
         out.push('\n');
     }
-    let count = |key: &str| report["counts"][key].as_u64().unwrap_or(0);
-    let _ = writeln!(
-        out,
-        "{}{}{} different (measured), {} not decided, {} without a counterpart",
-        same(report),
-        apart(report),
-        count("different"),
-        count("not decided"),
-        count("no counterpart")
-    );
     let lonely = report["class_counts"]["no counterpart"].as_u64().unwrap_or(0);
     if lonely > 0 {
         let rows = list(&report["classes"]).filter(|row| row["result"] == "no counterpart");

@@ -19,6 +19,11 @@ If something goes wrong, see [Troubleshooting](troubleshooting.md).
 The rest of this page leads from a question to a command. Each command says for each part of its report whether it is
 proved, measured or only estimated. `hc --help` has the same groups.
 
+| Question | Start with |
+| --- | --- |
+| What does this message mean? | `hc explain CODE`, with the code in the message, or [Troubleshooting](troubleshooting.md) |
+| Does my program do what I want? | Your own tests, with `scarb test` or `snforge test`. No command of `hc` can know what you want. |
+
 ## I write contracts
 
 | Question | Command |

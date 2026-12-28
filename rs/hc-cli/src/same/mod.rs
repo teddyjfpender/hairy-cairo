@@ -31,7 +31,7 @@ use self::claim::Scope;
 use crate::exit::{ERROR, FINDING, UNKNOWN};
 use crate::problem::{self, Code, Problem};
 use crate::report::{Basis, Sink};
-use crate::{diff, fresh, identity, names, scratch::Scratch};
+use crate::{diff, fresh, identity, names, process::word, scratch::Scratch};
 
 /// Format of the JSON report.
 const FORMAT: &str = "hc-same/v1";
@@ -216,15 +216,60 @@ pub(crate) fn classes(directory: &Path) -> Result<BTreeMap<String, PathBuf>> {
     }
     if found.is_empty() {
         let reason = format!("{} has no files *{SUFFIX}", directory.display());
-        let next = "run `scarb build`, and give the directory target/dev";
+        let next = built(directory);
         return Err(Problem::new(Code::Usage, reason, next).into());
     }
     Ok(found)
 }
 
+/// What to give in place of a directory without classes. A project has them in a directory of its own.
+fn built(directory: &Path) -> String {
+    let shown = |path: &Path| word(&path.to_string_lossy());
+    let mut places: Vec<PathBuf> = ["dev", "release"]
+        .map(|profile| directory.join("target").join(profile))
+        .into_iter()
+        .filter(|place| {
+            let files = crate::report::files(place);
+            files.iter().any(|file| file.to_string_lossy().ends_with(SUFFIX))
+        })
+        .collect();
+    if let Some(first) = places.pop() {
+        let other = places.pop();
+        let other = other.map_or(String::new(), |other| format!(" or {}", shown(&other)));
+        return format!("give {}{other}, where the classes of this project are", shown(&first));
+    }
+    if directory.join("Scarb.toml").is_file() {
+        return format!(
+            "run `scarb build` in {}, and give {}",
+            shown(directory),
+            shown(&directory.join("target/dev"))
+        );
+    }
+    "run `scarb build`, and give the directory target/dev".into()
+}
+
+/// The names of the entry points in the ABI of these class files, or of the files in a directory.
+fn known_entries(files: &[&PathBuf]) -> Vec<String> {
+    let all = files.iter().flat_map(|path| {
+        if path.is_dir() {
+            classes(path).unwrap_or_default().into_values().collect()
+        } else {
+            vec![(*path).clone()]
+        }
+    });
+    let read = all.filter_map(|path| crate::class::load(&path).ok());
+    let names =
+        read.flat_map(|(_, class)| names::interface(&crate::class::abi(&class)).into_values());
+    names.collect::<BTreeSet<String>>().into_iter().collect()
+}
+
 /// Each name of `--entry` must fit an entry point of a compared class. A name with a mistake must not
-/// hide behind a right one.
-pub(crate) fn require_entries(wanted: &[String], classes: &[Value]) -> Result<()> {
+/// hide behind a right one. `files` are the classes or directories that the command read.
+pub(crate) fn require_entries<'a>(
+    wanted: &[String],
+    classes: &[Value],
+    files: impl IntoIterator<Item = &'a PathBuf>,
+) -> Result<()> {
     let rows = || classes.iter().filter_map(|row| row["entry_points"].as_array()).flatten();
     let known = |want: &String| {
         rows().any(|row| {
@@ -235,12 +280,8 @@ pub(crate) fn require_entries(wanted: &[String], classes: &[Value]) -> Result<()
         })
     };
     let Some(name) = wanted.iter().find(|want| !known(want)) else { return Ok(()) };
-    Err(Problem::new(
-        Code::UnknownEntryPoint,
-        format!("no class has an entry point {name}"),
-        "correct the name, or leave out --entry to see all entry points",
-    )
-    .into())
+    let files: Vec<&PathBuf> = files.into_iter().collect();
+    Err(problem::unknown_entry(name, &known_entries(&files)).into())
 }
 
 /// A file cannot be compared with a directory.
@@ -274,7 +315,7 @@ fn report(options: &Options) -> Result<Value> {
     }
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
-        require_entries(&options.entry, &rows)?;
+        require_entries(&options.entry, &rows, [old, new])?;
     }
     moved::find(&mut rows);
     let mut counts = BTreeMap::from(

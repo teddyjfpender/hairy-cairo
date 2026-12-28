@@ -10,6 +10,7 @@ use anyhow::{Context, Result, bail, ensure};
 use hc_core::{CairoTarget, sha256_hex};
 use serde_json::{Value, json};
 
+use crate::problem::{Code, Problem};
 use crate::tool;
 
 #[derive(Debug, clap::Args)]
@@ -172,16 +173,23 @@ impl Selection {
         let sierra = match target {
             CairoTarget::V2_22_0 => "1.10.0",
         };
-        ensure!(
-            release.status.success()
-                && lines.next() == Some(format!("scarb {target}").as_str())
-                && lines.next() == Some(format!("cairo: {target}").as_str())
-                && lines.next() == Some(format!("sierra: {sierra}").as_str()),
-            "expected Scarb and Cairo {target} with Sierra {sierra} from {}, but it is {:?}. Install \
-             that version, or set HC_SCARB to its path",
-            tool.display(),
-            version.lines().next().unwrap_or_default()
-        );
+        let right = release.status.success()
+            && lines.next() == Some(format!("scarb {target}").as_str())
+            && lines.next() == Some(format!("cairo: {target}").as_str())
+            && lines.next() == Some(format!("sierra: {sierra}").as_str());
+        if !right {
+            let reason = format!(
+                "expected Scarb and Cairo {target} with Sierra {sierra} from {}, but it is {:?}",
+                tool.display(),
+                version.lines().next().unwrap_or_default()
+            );
+            let next = format!(
+                "set HC_SCARB to the path of Scarb {target}. In the directory of hairy-cairo, this gets it \
+                 and leaves your own scarb as it is: export HC_SCARB=\"$(python3 -I tools/fetch_scarb.py \
+                 --target-cairo {target})\""
+            );
+            return Err(Problem::new(Code::WrongVersion, reason, next).into());
+        }
         let mut command = Command::new(&tool);
         command
             .arg("--offline")
