@@ -195,7 +195,10 @@ theorem plain_strict {impl : Impl} {args : List Nat} {brs : List SBranch} (h : p
   have own := meaning_of_instAt at_
   simp only [plain, at_, Bool.and_eq_true, beq_iff_eq, Option.any_some] at h
   obtain ⟨h, same⟩ := h
-  have keep : isProduct impl = false → settled impl = impl.sem := by cases impl <;> first | (intro _; rfl) | simp [isProduct]
+  have keep (no : isProduct impl = false) : settled impl = impl.sem := by
+    unfold settled; split
+    · cases no
+    · rfl
   cases hs : sourceAt p A.md i with
   | none =>
     rw [hs] at same
@@ -207,14 +210,18 @@ theorem plain_strict {impl : Impl} {args : List Nat} {brs : List SBranch} (h : p
     have eq := own.symm.trans own'
     rw [hs] at h same
     simp only [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, hs]
-    cases impl' <;> first
-      | (cases h; done)
-      | exact own.trans (by rw [keep same.symm])
-      | (have : impl = .mulWitness := by cases impl <;> first | rfl | cases same
-         subst this
-         simp only [Option.some.injEq, PStmt.invoke.injEq] at eq
-         rw [eq.2.1, eq.2.2]
-         rfl)
+    by_cases product : isProduct impl' = true
+    · have only {k : Impl} (h : isProduct k = true) : k = .mulWitness := by
+        unfold isProduct at h; split at h
+        · rfl
+        · cases h
+      cases only product; cases only same.symm
+      simp only [Option.some.injEq, PStmt.invoke.injEq] at eq
+      rw [eq.2.1, eq.2.2]
+      rfl
+    · rw [keep (same.symm.trans (Bool.eq_false_iff.mpr product)), ← own]
+      have other : impl' ≠ .mulWitness := by rintro rfl; exact product rfl
+      split at h <;> simp_all
 
 theorem plain_other {md : Meta} (none_ : sourceAt p md i = none) : strictMeaning p md i = V1.meaning p md i := by
   simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, none_]
@@ -357,9 +364,9 @@ theorem claimsOk_sound {impl : Impl} {args : List Nat} {brs : List (Nat × List 
       obtain ⟨_, -, -, rfl, rfl, rfl, rfl⟩ := hv
       exact ⟨rc, _, _, _, _, rfl, ha, hb, ok⟩
     · cases own
-    · cases impl <;> first
-        | exact pre
-        | simp_all
+    · unfold assumes; split
+      · simp_all
+      · exact (settled_pre ..).mp pre
   · intro b outs t xs hb rel len v hv'
     have row := List.all_eq_true.mp (List.all_eq_true.mp all _ (List.mem_of_getElem? hb)) v hv'
     simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at row

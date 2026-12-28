@@ -469,7 +469,8 @@ def hostIdOf : Impl → Option HostId
 
 theorem hostGuard_of_id {impl : Impl} {d : HostId} (h : hostIdOf impl = some d)
     (ne : d ≠ .ec_init_alloc) (A : HostAnswers) : ∃ G, hostGuard A impl = some G := by
-  cases impl <;> simp [hostIdOf] at h <;> (try subst h) <;> simp_all [hostGuard]
+  unfold hostIdOf at h
+  split at h <;> cases h <;> first | exact ⟨_, rfl⟩ | exact (ne rfl).elim
 
 /-- Select the host contract for one indexed obligation, if any. -/
 def hostAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Nat × ProofScope → Option HostId
@@ -578,10 +579,10 @@ theorem host_discharged {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : R
             fun ne => ⟨host_lift p md, impl, args, brs, src, cls, hid, fun A => hostMeaning_at src hid ne A⟩
           refine ⟨sc.symm, ?_⟩
           cases e with
-          | program_tail => simp [hostIdOf] at hid; split at hid <;> simp_all
-          | returned_block => simp [hostIdOf] at hid; split at hid <;> simp_all
+          | program_tail | returned_block => unfold hostIdOf at hid; split at hid <;> cases hid
           | ec_init_alloc =>
-            obtain rfl : impl = .ecInit := by cases impl <;> simp_all [hostIdOf]
+            unfold hostIdOf at hid
+            split at hid <;> cases hid
             exact ec_init_holds src
           | syscall_io => exact body (by decide)
           | cheatcode => exact body (by decide)

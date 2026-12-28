@@ -42,11 +42,15 @@ theorem strict_of_source {p : V1.Sierra} {md : Meta} {i : Nat} {impl : Impl} {ar
     strictMeaning p md i = some (.invoke (strictSem impl) args (branchTargets i brs)) := by
   by_cases pl : plainImpl impl = true
   · rw [strict_of_plain h pl]
-    cases impl <;> simp_all [plainImpl, strictSem]
+    unfold strictSem
+    split <;> first | rfl | cases pl
   · have he : exportsAt p md i = false := by
       unfold exportsAt; rw [h]; split <;> simp_all
-    cases impl <;> simp_all [plainImpl] <;>
-      simp [strictMeaning, he, arithmeticMeaning, deferredAt, withInversion, h, strictSem]
+    unfold plainImpl at pl
+    split at pl <;> first
+      | exact (nw rfl).elim
+      | exact (pl rfl).elim
+      | simp [strictMeaning, he, arithmeticMeaning, deferredAt, withInversion, h, strictSem]
 
 /-! ## How each implementation moves a pointer -/
 
@@ -123,7 +127,8 @@ theorem rcCells_sound {impl : Impl} {b n : Nat} (h : rcCells impl b = some n)
     (H : Sierra.RunContext) : Advances (strictSem impl) H b 0 0 fun _ _ => n := by
   intro vals outs p rel at_a
   have z := HairyCairoSpec.Gas.add_ofNat'_zero p
-  cases impl <;> simp only [rcCells, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
+  unfold rcCells at h
+  split at h <;> cases h <;>
     simp only [strictSem, Impl.sem, Sierra.uintOverflowingAdd, Sierra.uintOverflowingSub,
       Sierra.downcast, Sierra.positiveCast, Sierra.arrayGet, Sierra.arraySlice,
       Sierra.intRangeTryNew, Sierra.gasReserveCreate, Sierra.intDiff, Sierra.withdrawGas,

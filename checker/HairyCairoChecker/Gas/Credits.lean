@@ -412,9 +412,15 @@ theorem branch_credit {i b t : Nat} {args xs : List Nat} {V : Env Value} {vals o
     omega
   · rename_i impl as bs ns ng src
     have d : drawAt p md A H i vals = 0 := by
-      unfold drawAt squashAt depositAt
-      rw [src]
-      cases impl <;> simp_all
+      have squash : squashAt p md i = false := by
+        unfold squashAt; split
+        · rename_i h; exact (ns (by cases src.symm.trans h; rfl)).elim
+        · rfl
+      have deposit : depositAt p md i = 0 := by
+        unfold depositAt; split
+        · rename_i h; exact (ng (by cases src.symm.trans h; rfl)).elim
+        · rfl
+      simp [drawAt, squash, deposit]
     rw [d]
     rcases mv with e | ⟨tr, bk⟩
     · rw [e, nil]; have := nn (named args (c.credAt i)) vals; omega

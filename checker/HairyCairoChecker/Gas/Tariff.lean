@@ -727,11 +727,18 @@ theorem local_le_hole (i : Nat) : localAt p cs cert md i ≤ holeAt p cs cert md
   split
   · rename_i h; simp [h, holeTerm]
   · rename_i h; rw [h]; cases e : storedSize p i <;> simp [holeTerm, e]
-  · cases h : instAt p cs cert md i with
+  · rename_i no
+    cases h : instAt p cs cert md i with
     | none => simp
     | some s =>
       obtain ⟨impl, args, brs⟩ := s
-      cases impl <;> simp_all [holeTerm]
+      simp only [Option.bind_some]
+      unfold holeTerm
+      split
+      · simp
+      · simp
+      · exact (no _ _ h).elim
+      · simp
 
 /-- The pointer of each priced builtin is accounted for. -/
 theorem Tariffed.cursors (T : Tariffed p cs cert md r C) {k : Nat} (hk : k < kinds.length)

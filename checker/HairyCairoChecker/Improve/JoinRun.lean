@@ -349,32 +349,23 @@ theorem flow {site b g : Nat} {i : Impl} {ss ts : List Shape} {tss : List (List 
       · exact (Bool.false_ne_true h).elim
     all_goals first | exact (still rfl).elim | cases pure
 
-private theorem strict_table (exported : Bool) (k : Impl) : k ≠ .wordWitness → (match k with
-      | .mulWitness => fun _ => productDeferred.strong
-      | .wordWitness => if exported then Impl.wordWitness.sem else fun _ => wordDeferred.strong
-      | .doubleDiv => fun _ => doubleDivDeferred.strong
-      | .quadDiv => fun _ => quadDivDeferred.strong
-      | .inverse => fun _ => Sierra.guaranteedInverse
-      | impl => impl.sem) = strictSem k := by
-  intro split
-  cases k <;> first | exact (split rfl).elim | rfl
-
 /-- Away from a word split the raw meaning of a statement is the strict relation of its implementation,
 with the same precondition. -/
 theorem raw_strict {lib site : Nat} {sem : Sierra.ExecSem} {i : Impl} (raw : J.raw lib site = some sem)
     (impl : J.impl lib site = some i) (split : i ≠ .wordWitness) {b : Nat} {ins outs : List Value} :
     ((sem R).pre ins ↔ (strictSem i R).pre ins) ∧ ((sem R).rel b ins outs → (strictSem i R).rel b ins outs) := by
-  simp only [Join.raw, Matching.Declarations.operation, Option.map_eq_some_iff, Option.bind_eq_some_iff] at raw
-  obtain ⟨s, ⟨d, look, k, found, rfl⟩, rfl⟩ := raw
+  simp only [Join.raw, Matching.Declarations.operation, Matching.implFor_declarations, Option.map_eq_some_iff,
+    Option.bind_eq_some_iff] at raw
+  obtain ⟨s, ⟨d, look, k, found, meaning⟩, rfl⟩ := raw
   have same : k = i := by
     simp only [Join.impl, Option.bind_eq_bind, Option.bind_eq_some_iff] at impl
     obtain ⟨d', look', found'⟩ := impl
     cases (look : J.code.libfuncs.lookup lib = some d).symm.trans look'
-    exact Option.some.inj ((found : J.code.implFor d (V1.metaCtx J.md site) = some k).symm.trans found')
+    exact Option.some.inj (found.symm.trans found')
   subst same
-  have table := congrArg (fun f => (f R).pre ins) (strict_table ((Matching.sitesOf J.code J.md).exported site) _ split)
-  exact ⟨(iff_of_eq (congrFun recorded_pre _)).trans (iff_of_eq table),
-    fun h => Eq.mp (congrArg (fun f => (f R).rel b ins outs) (strict_table ((Matching.sitesOf J.code J.md).exported site) _ split)) (recorded_rel h)⟩
+  have strict : s = strictSem k := by cases k <;> first | exact (split rfl).elim | exact meaning.symm
+  subst strict
+  exact ⟨iff_of_eq (congrFun recorded_pre _), recorded_rel⟩
 
 /-! ## System calls -/
 

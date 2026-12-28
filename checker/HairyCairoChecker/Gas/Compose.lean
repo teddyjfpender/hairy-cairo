@@ -742,7 +742,8 @@ def plainImpl : Impl → Bool
 
 theorem plain_of_move {impl : Impl} {a o : Nat} (h : moveOf impl = some (a, o)) :
     plainImpl impl = true := by
-  cases impl <;> simp_all [moveOf, plainImpl]
+  unfold moveOf at h
+  split at h <;> first | rfl | cases h
 
 /-- At a plain implementation the strict meaning is the implementation's relation. -/
 theorem strict_of_plain {i : Nat} {impl : Impl} {args : List Nat} {brs : List SBranch}
@@ -801,7 +802,8 @@ theorem Composed.arena_of_access {r : Report} (c : Composed p md r) {i : Nat}
   simp [Composed.arena, arena_of_dict (p := p) (md := md) d (.inr h)]
 
 theorem plain_of_tracked {impl : Impl} (h : tracked impl = true) : plainImpl impl = true := by
-  cases impl <;> simp_all [tracked, plainImpl]
+  unfold tracked at h
+  split at h <;> first | rfl | cases h
 
 /-- A tracked implementation's strict meaning is its relation. -/
 theorem strict_of_tracked {i : Nat} {sem : Sierra.ExecSem} {args : List Nat}
@@ -983,12 +985,13 @@ theorem plain_of_gasMove {impl : Impl} {a o : Nat} (h : gasMove impl = some (a, 
   split at h
   · rename_i m hm; exact plain_of_move hm
   · split at h
-    · rename_i m hm; cases impl <;> simp_all [resMove, plainImpl]
-    · cases impl <;> simp_all [squashMove, plainImpl]
+    · rename_i m hm; unfold resMove at hm; split at hm <;> first | rfl | cases hm
+    · unfold squashMove at h; split at h <;> first | rfl | cases h
 
 theorem resSlots_of_move {impl : Impl} {m : Nat × Nat} (h : moveOf impl = some m) (b : Nat) :
     resSlots impl b = (none, none) := by
-  cases impl <;> simp_all [moveOf, resSlots]
+  unfold moveOf at h
+  split at h <;> first | rfl | cases h
 
 /-- The relation of every counter-moving implementation, with the reserve slots of the branch and
 the net value-dependent cost `x`, moves the counter plus the reserve as the solved graph allows.
@@ -1017,37 +1020,37 @@ theorem deltaC_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat �
       fun vals outs _ _ => Int.le_of_eq (still ?_ vals outs)
     rintro rfl; cases hm
   · rename_i hm
-    have z : zeroTransfer k = true := by
-      cases impl <;> simp_all [resMove, squashMove, kindFits]
-    rw [net_zero z] at edge
-    have tm : tokMove impl b = fun _ => 0 := by
-      funext j; cases impl <;> simp_all [resMove, squashMove, tokMove]
-    rw [tm, tokenSum_zero] at tok
-    have fit : (w t + Tt) + (base k + Tf) ≤ w i + Ti := by omega
+    -- The rest moves the counter without a transfer.
+    have fit (z : zeroTransfer k = true) (tm : tokMove impl b = fun _ => 0) :
+        (w t + Tt) + (base k + Tf) ≤ w i + Ti := by
+      rw [net_zero z] at edge
+      rw [tm, tokenSum_zero] at tok
+      omega
     split at mv
     · rename_i m hr
       cases mv
       unfold resMove at hr
       split at hr
       · cases hr
+        have le := fit fits rfl
         refine DeltaR.toC ?_ fun vals outs _ _ =>
           Int.le_of_eq (still (by rintro ⟨⟩) vals outs)
         match b with
-        | 0 => exact delta_reserve_ok fit
-        | 1 => exact delta_reserve_fail fit
+        | 0 => exact delta_reserve_ok le
+        | 1 => exact delta_reserve_fail le
         | b + 2 =>
           apply Delta.toR
           rintro vals outs g ⟨rc, x, y, -, h⟩
           rcases h with ⟨h, -⟩ | ⟨h, -⟩ <;> cases h
       · cases hr
-        exact (delta_reserve_utilize fit).toC fun vals outs _ _ =>
+        exact (delta_reserve_utilize (fit fits rfl)).toC fun vals outs _ _ =>
           Int.le_of_eq (still (by rintro ⟨⟩) vals outs)
       · cases hr
     · unfold squashMove at mv
       split at mv
       · cases mv
         rw [squash rfl]
-        exact delta_squash fit
+        exact delta_squash (fit fits rfl)
       · cases mv
 
 section Reserve
@@ -1125,7 +1128,8 @@ theorem pinOut_of_src {impl : Impl} {args : List Nat} {pin : Array (List Nat)} {
 
 theorem plain_of_src {impl : Impl} {args : List Nat} {pin : Array (List Nat)} {i o : Nat}
     (src : PinSrc pin impl args i o) : plainImpl impl = true := by
-  cases impl <;> simp_all [PinSrc, plainImpl]
+  unfold PinSrc at src
+  split at src <;> first | rfl | cases src
 
 /-- The decided owner across a call is the ledger's. -/
 theorem passes_of {L : Layout} {own : Array Slot} {rp : Array (Option Nat)} {i e : Nat}
