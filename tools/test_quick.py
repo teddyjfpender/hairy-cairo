@@ -194,6 +194,8 @@ class Quick(unittest.TestCase):
         # One file needs the whole script, so all of it runs.
         self.assertIn("test_bound.py", names(["checker/HairyCairoChecker/Gas/Any.lean", "rs/hc-cli/src/gas/bound/mod.rs"]))
         self.assertIn("test_docs.py --run --only docs/certify.md", names(["docs/certify.md"]))
+        # A page of the path for a contract also runs after the pages before it.
+        self.assertIn("test_docs.py --run --only docs/guide/README.md,docs/guide/ci.md", names(["docs/guide/ci.md"]))
         self.assertIn("make test-rs", names(["rs/Cargo.lock"]))
         self.assertNotIn("make test-rs", names(["rs/hc-core/Cargo.toml"]))
 

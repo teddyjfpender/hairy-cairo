@@ -54,7 +54,7 @@ The slow test scripts have groups. `--list` shows them, and `--only` runs some o
 | `hc bound` | `tools/test_bound.py --only command,forged` |
 | `hc same` | `tools/check_same_command.py --only report` |
 | `hc diff` | `tools/check_diff_command.py --only abi`, for example |
-| A page with commands | `tools/test_docs.py --run ... --only docs/certify.md` |
+| A page with commands | `tools/test_docs.py --run ... --only docs/certify.md`. For a page of the path for a contract, add `docs/guide/README.md`, which runs the whole path. |
 
 Start them with `python3 -I`, and take the other arguments from the rule `conform` of the `Makefile`. `HC_CHECK_JOBS=4`
 runs four programs at the same time. The last line of such a run starts with `PARTIAL`. It is no result of

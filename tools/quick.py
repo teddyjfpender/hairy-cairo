@@ -28,6 +28,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO  # noqa: E402
+from test_docs import PATH, path_pages  # noqa: E402
 
 LOGS = REPO / "build/quick"
 CLI, CHECKER, SPEC = "rs/hc-cli/src", "checker/HairyCairoChecker", "spec/HairyCairoSpec"
@@ -230,6 +231,8 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
             found = True  # The lint reads every page.
             if file in pages():
                 want("test_docs.py --run", file)
+                if file in path_pages():
+                    want("test_docs.py --run", PATH)  # The pages of the path must also work one after another.
         if match := re.match(r"rs/(hc-\w+)/", file):
             if not found:
                 units.append(file)
