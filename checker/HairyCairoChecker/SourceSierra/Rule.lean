@@ -95,6 +95,25 @@ macro "take_exit " k:num : tactic => `(tactic| (
   · simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, Felt.ofInt_natCast]
     try rfl))
 
+/-- Opens the proof that a rule is sound. It names the parts of the statement and keeps the row of the rule
+that has an answer. With a name for the test of that row, it also takes the exits from the answer. -/
+syntax "open_rule " ident (" with " ident)? : tactic
+
+set_option hygiene false in
+macro_rules
+  | `(tactic| open_rule $f) => `(tactic| (
+      intro full H fs n args es w b outs r h fits pre rel
+      unfold $f at r
+      split at r
+      case h_2 => cases r))
+  | `(tactic| open_rule $f with $ok) => `(tactic| (
+      open_rule $f
+      split at r
+      case isFalse => cases r
+      rename_i $ok:ident
+      cases r
+      try simp only [Bool.and_eq_true] at $ok:ident))
+
 /-- New values from `n` on. -/
 def World.extend (w : World) (n : Nat) (xs : List Int) : World :=
   fun i => if i < n then w i else xs.getD (i - n) 0
@@ -147,28 +166,20 @@ def constRule (cs : List Int) : Rule := fun _ _ args =>
 def localRule : Rule := fun _ _ args => match args with | [_, a] => plain [a] | _ => none
 
 theorem moveRule_sound : moveRule.Sound identity := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold moveRule at r; split at r
-  · obtain ⟨rfl, v, e, rfl⟩ := rel; cases e; exact plain_of r rfl rfl
-  · cases r
+  open_rule moveRule
+  obtain ⟨rfl, v, e, rfl⟩ := rel; cases e; exact plain_of r rfl rfl
 
 theorem dupRule_sound : dupRule.Sound duplicate := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold dupRule at r; split at r
-  · obtain ⟨rfl, v, e, rfl⟩ := rel; cases e; exact plain_of r rfl rfl
-  · cases r
+  open_rule dupRule
+  obtain ⟨rfl, v, e, rfl⟩ := rel; cases e; exact plain_of r rfl rfl
 
 theorem dropRule_sound : dropRule.Sound dropValue := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold dropRule at r; split at r
-  · obtain ⟨rfl, _, rfl⟩ := rel; exact plain_of r rfl rfl
-  · cases r
+  open_rule dropRule
+  obtain ⟨rfl, _, rfl⟩ := rel; exact plain_of r rfl rfl
 
 theorem nothingRule_sound : nothingRule.Sound nothing := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold nothingRule at r; split at r
-  · obtain ⟨rfl, _, rfl⟩ := rel; exact plain_of r rfl rfl
-  · cases r
+  open_rule nothingRule
+  obtain ⟨rfl, _, rfl⟩ := rel; exact plain_of r rfl rfl
 
 theorem passRule_sound : passRule.Sound passthrough := by
   intro full H fs n args es w b outs r _ _ _ rel
@@ -199,10 +210,8 @@ def redepositRule : Rule := fun _ n args => match args with
   | _ => none
 
 theorem withdrawRule_sound (k : Nat) : withdrawRule.Sound (withdrawGas k) := by
-  intro full H fs n args es w b outs r _ fits _ rel
-  unfold withdrawRule at r; split at r
-  case h_2 => cases r
-  next p _ _ =>
+  open_rule withdrawRule
+  next p _ =>
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
   cases r
   obtain ⟨rc, _, x, e, rfl, how⟩ := rel
@@ -225,9 +234,7 @@ theorem withdrawRule_sound (k : Nat) : withdrawRule.Sound (withdrawGas k) := by
   · exact ⟨_, .tail _ (.head _), of _ rfl rfl rfl rfl⟩
 
 theorem redepositRule_sound (k : Nat) : redepositRule.Sound (redepositGas k) := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold redepositRule at r; split at r
-  case h_2 => cases r
+  open_rule redepositRule
   cases r
   obtain ⟨rfl, g, _, rfl⟩ := rel
   refine ⟨_, .head _, rfl, World.extend w n [((g + Felt.ofNat' k).val : Int)],
@@ -243,24 +250,18 @@ theorem splitBy_map {α β : Type} (f : α → β) : ∀ (ns : List Nat) (v : Li
     simp only [splitBy, List.map_cons, List.map_take, List.map_drop, ← splitBy_map f ns]
 
 theorem splitRule_sound (sizes : List Nat) : (splitRule sizes).Sound (structDeconstruct sizes) := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold splitRule at r; split at r
-  · obtain ⟨rfl, v, e, rfl⟩ := rel; cases e; exact plain_of r rfl (splitBy_map _ _ _)
-  · cases r
+  open_rule splitRule
+  obtain ⟨rfl, v, e, rfl⟩ := rel; cases e; exact plain_of r rfl (splitBy_map _ _ _)
 
 theorem constRule_sound (cs : List Int) : (constRule cs).Sound (constCells cs) := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold constRule at r; split at r
-  · obtain ⟨rfl, _, rfl⟩ := rel
-    refine plain_of r rfl ?_
-    simp only [List.map_cons, List.map_nil, words, List.map_map]; rfl
-  · cases r
+  open_rule constRule
+  obtain ⟨rfl, _, rfl⟩ := rel
+  refine plain_of r rfl ?_
+  simp only [List.map_cons, List.map_nil, words, List.map_map]; rfl
 
 theorem localRule_sound : localRule.Sound storeLocal := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold localRule at r; split at r
-  · obtain ⟨rfl, _, _, e, rfl⟩ := rel; cases e; exact plain_of r rfl rfl
-  · cases r
+  open_rule localRule
+  obtain ⟨rfl, _, _, e, rfl⟩ := rel; cases e; exact plain_of r rfl rfl
 
 /-- `alloc_local`: cells that nobody has written. -/
 def allocRule (k : Nat) : Rule := fun _ n args => match args with
@@ -268,21 +269,19 @@ def allocRule (k : Nat) : Rule := fun _ n args => match args with
   | _ => none
 
 theorem allocRule_sound (k : Nat) : (allocRule k).Sound (allocLocal k) := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold allocRule at r; split at r
-  · cases r
-    obtain ⟨rfl, _, v, rfl, len⟩ := rel
-    refine ⟨_, List.mem_singleton_self _, rfl, World.extend w n (v.map fun x => (x.val : Int)),
-      World.extend_old _ _ _, noFacts, nofun, ?_⟩
-    simp only [List.map_cons, List.map_nil, words, List.map_map, List.cons.injEq, and_true]
-    refine List.ext_getElem? fun i => ?_
-    by_cases lt : i < k
-    · simp only [List.getElem?_map, List.getElem?_range lt, Option.map_some, Function.comp,
-        Term.eval, World.extend_new, List.getD_eq_getElem?_getD]
-      rw [List.getElem?_eq_getElem (by omega)]
-      exact congrArg some (ofInt_val _).symm
-    · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
-  · cases r
+  open_rule allocRule
+  cases r
+  obtain ⟨rfl, _, v, rfl, len⟩ := rel
+  refine ⟨_, List.mem_singleton_self _, rfl, World.extend w n (v.map fun x => (x.val : Int)),
+    World.extend_old _ _ _, noFacts, nofun, ?_⟩
+  simp only [List.map_cons, List.map_nil, words, List.map_map, List.cons.injEq, and_true]
+  refine List.ext_getElem? fun i => ?_
+  by_cases lt : i < k
+  · simp only [List.getElem?_map, List.getElem?_range lt, Option.map_some, Function.comp,
+      Term.eval, World.extend_new, List.getD_eq_getElem?_getD]
+    rw [List.getElem?_eq_getElem (by omega)]
+    exact congrArg some (ofInt_val _).symm
+  · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
 
 /-! ## Felts -/
 
@@ -315,10 +314,7 @@ def fieldDivRule : Rule := fun _ n args => match args with
   | _ => none
 
 theorem fieldDivRule_sound : fieldDivRule.Sound felt252Div := by
-  intro full H fs n args es w b outs r _ fits _ rel
-  unfold fieldDivRule at r; split at r
-  case h_2 => cases r
-  next a d =>
+  open_rule fieldDivRule
   cases r
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
   obtain ⟨rfl, x, y, q, e, rfl, prod⟩ := rel
@@ -337,13 +333,11 @@ def isZeroRule : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem isZeroRule_sound : isZeroRule.Sound felt252IsZero := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold isZeroRule at r; split at r
-  · cases r
-    obtain ⟨x, e, ⟨rfl, z, rfl⟩ | ⟨rfl, z, rfl⟩⟩ := rel <;> cases e
-    · exact ⟨_, .head _, .plain rfl (zeroFacts_sound h z) rfl rfl⟩
-    · exact ⟨_, .tail _ (.head _), .plain rfl (apartFacts_sound h z) rfl rfl⟩
-  · cases r
+  open_rule isZeroRule
+  cases r
+  obtain ⟨x, e, ⟨rfl, z, rfl⟩ | ⟨rfl, z, rfl⟩⟩ := rel <;> cases e
+  · exact ⟨_, .head _, .plain rfl (zeroFacts_sound h z) rfl rfl⟩
+  · exact ⟨_, .tail _ (.head _), .plain rfl (apartFacts_sound h z) rfl rfl⟩
 
 /-- `bounded_int_trim`. -/
 def trimRule (t : Int) : Rule := fun fs _ args => match args with
@@ -352,14 +346,12 @@ def trimRule (t : Int) : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem trimRule_sound (t : Int) : (trimRule t).Sound (boundedTrim t) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold trimRule at r; split at r
-  · cases r
-    obtain ⟨x, e, ⟨rfl, z, rfl⟩ | ⟨rfl, z, rfl⟩⟩ := rel <;> cases e
-    · exact ⟨_, .head _, .plain rfl (zeroFacts_sound h (ofInt_eq_iff.mp z)) rfl rfl⟩
-    · exact ⟨_, .tail _ (.head _), .plain rfl
-        (apartFacts_sound h fun q => z (ofInt_eq_iff.mpr q)) rfl rfl⟩
-  · cases r
+  open_rule trimRule
+  cases r
+  obtain ⟨x, e, ⟨rfl, z, rfl⟩ | ⟨rfl, z, rfl⟩⟩ := rel <;> cases e
+  · exact ⟨_, .head _, .plain rfl (zeroFacts_sound h (ofInt_eq_iff.mp z)) rfl rfl⟩
+  · exact ⟨_, .tail _ (.head _), .plain rfl
+      (apartFacts_sound h fun q => z (ofInt_eq_iff.mpr q)) rfl rfl⟩
 
 /-! ## Integers -/
 
@@ -388,48 +380,34 @@ theorem next_check {p : Term} (k : Int) : Felt.ofInt ((Term.eval w p) + k) =
     Felt.ofInt (p.eval w) + Felt.ofInt k := ofInt_add _ _
 
 theorem addRule_sound (L : Nat) : (addRule L).Sound (uintOverflowingAdd L) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold addRule at r; split at r
-  · next p a d _ _ =>
-    split at r
-    · next ok =>
-      cases r
-      simp only [Bool.and_eq_true] at ok
-      have va := val_of h ok.1
-      have vd := val_of h ok.2
-      obtain ⟨_, _, _, x, e, rfl, rel⟩ := rel
-      cases e
-      dsimp only at rel
-      rcases rel with ⟨rfl, small, v⟩ | ⟨rfl, big, v⟩
-      · obtain rfl := felt_of_val (x := x) (z := a.eval w + d.eval w) (by omega)
-        take_exit 0
-      · obtain rfl := felt_of_val (x := x) (z := a.eval w + d.eval w - (L : Nat)) (by omega)
-        take_exit 1
-    · cases r
-  · cases r
+  open_rule addRule with ok
+  next p a d =>
+  have va := val_of h ok.1
+  have vd := val_of h ok.2
+  obtain ⟨_, _, _, x, e, rfl, rel⟩ := rel
+  cases e
+  dsimp only at rel
+  rcases rel with ⟨rfl, small, v⟩ | ⟨rfl, big, v⟩
+  · obtain rfl := felt_of_val (x := x) (z := a.eval w + d.eval w) (by omega)
+    take_exit 0
+  · obtain rfl := felt_of_val (x := x) (z := a.eval w + d.eval w - (L : Nat)) (by omega)
+    take_exit 1
 
 theorem subRule_sound (L : Nat) : (subRule L).Sound (uintOverflowingSub L) := by
-  intro full H fs n args es w b outs r h _ pre rel
-  unfold subRule at r; split at r
-  · next p a d _ =>
-    split at r
-    · next ok =>
-      cases r
-      simp only [Bool.and_eq_true] at ok
-      have va := val_of h ok.1
-      have vd := val_of h ok.2
-      obtain ⟨_, _, _, e, _, fit⟩ := pre
-      cases e
-      obtain ⟨_, _, _, x, e, rfl, rel⟩ := rel
-      cases e
-      dsimp only at rel fit
-      rcases rel with ⟨rfl, small, v⟩ | ⟨rfl, big, v⟩
-      · obtain rfl := felt_of_val (x := x) (z := a.eval w - d.eval w) (by omega)
-        take_exit 0
-      · obtain rfl := felt_of_val (x := x) (z := a.eval w - d.eval w + (L : Nat)) (by omega)
-        take_exit 1
-    · cases r
-  · cases r
+  open_rule subRule with ok
+  next p a d =>
+  have va := val_of h ok.1
+  have vd := val_of h ok.2
+  obtain ⟨_, _, _, e, _, fit⟩ := pre
+  cases e
+  obtain ⟨_, _, _, x, e, rfl, rel⟩ := rel
+  cases e
+  dsimp only at rel fit
+  rcases rel with ⟨rfl, small, v⟩ | ⟨rfl, big, v⟩
+  · obtain rfl := felt_of_val (x := x) (z := a.eval w - d.eval w) (by omega)
+    take_exit 0
+  · obtain rfl := felt_of_val (x := x) (z := a.eval w - d.eval w + (L : Nat)) (by omega)
+    take_exit 1
 
 /-- The cell of a signed integer of at most 128 bits, or of an unsigned one. -/
 def signedCell (fs : List Fact) (t : Term) : Bool :=
@@ -454,23 +432,16 @@ def diffRule (L : Nat) : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem diffRule_sound (L : Nat) : (diffRule L).Sound (intDiff L) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold diffRule at r; split at r
-  · next p a d _ =>
-    split at r
-    · next ok =>
-      cases r
-      simp only [Bool.and_eq_true] at ok
-      have va := signedCell_sound h ok.1
-      have vd := signedCell_sound h ok.2
-      obtain ⟨_, _, _, e, rel⟩ := rel
-      cases e
-      rw [va, vd] at rel
-      rcases rel with ⟨rfl, small, rfl⟩ | ⟨rfl, big, rfl⟩
-      · take_exit 0
-      · take_exit 1
-    · cases r
-  · cases r
+  open_rule diffRule with ok
+  next p a d =>
+  have va := signedCell_sound h ok.1
+  have vd := signedCell_sound h ok.2
+  obtain ⟨_, _, _, e, rel⟩ := rel
+  cases e
+  rw [va, vd] at rel
+  rcases rel with ⟨rfl, small, rfl⟩ | ⟨rfl, big, rfl⟩
+  · take_exit 0
+  · take_exit 1
 
 /-- The sum or the difference. -/
 def signedTerm (sub : Bool) (a b : Term) : Term := if sub then .sub a b else .add a b
@@ -491,28 +462,21 @@ def signedRule (sub : Bool) (h : Int) : Rule := fun fs _ args => match args with
 
 theorem signedRule_sound (sub : Bool) (k : Int) :
     (signedRule sub k).Sound (signedOverflow sub k) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold signedRule at r; split at r
-  · next p a d _ _ =>
-    split at r
-    · next ok =>
-      cases r
-      simp only [Bool.and_eq_true] at ok
-      have va := signedCell_sound h ok.1
-      have vd := signedCell_sound h ok.2
-      obtain ⟨_, _, _, e, rel⟩ := rel
-      cases e
-      have op : signedOp sub (Felt.ofInt (a.eval w)) (Felt.ofInt (d.eval w)) =
-          (signedTerm sub a d).eval w := by
-        cases sub <;> simp only [signedOp, signedTerm, va, vd] <;> rfl
-      dsimp only at rel
-      rw [op] at rel
-      rcases rel with ⟨rfl, low, high, rfl⟩ | ⟨rfl, low, rfl⟩ | ⟨rfl, high, rfl⟩
-      · take_exit 0
-      · take_exit 1
-      · take_exit 2
-    · cases r
-  · cases r
+  open_rule signedRule with ok
+  next p a d =>
+  have va := signedCell_sound h ok.1
+  have vd := signedCell_sound h ok.2
+  obtain ⟨_, _, _, e, rel⟩ := rel
+  cases e
+  have op : signedOp sub (Felt.ofInt (a.eval w)) (Felt.ofInt (d.eval w)) =
+      (signedTerm sub a d).eval w := by
+    cases sub <;> simp only [signedOp, signedTerm, va, vd] <;> rfl
+  dsimp only at rel
+  rw [op] at rel
+  rcases rel with ⟨rfl, low, high, rfl⟩ | ⟨rfl, low, rfl⟩ | ⟨rfl, high, rfl⟩
+  · take_exit 0
+  · take_exit 1
+  · take_exit 2
 
 /-- `bounded_int_constrain`. -/
 def constrainRule (k : Int) : Rule := fun fs _ args => match args with
@@ -524,20 +488,14 @@ def constrainRule (k : Int) : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem constrainRule_sound (k : Int) : (constrainRule k).Sound (constrainInt k) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold constrainRule at r; split at r
-  · split at r
-    · next ok =>
-      cases r
-      have va := signedCell_sound h ok
-      obtain ⟨_, _, e, rfl, rel⟩ := rel
-      cases e
-      rw [va] at rel
-      rcases rel with ⟨rfl, small⟩ | ⟨rfl, big⟩
-      · take_exit 0
-      · take_exit 1
-    · cases r
-  · cases r
+  open_rule constrainRule with ok
+  have va := signedCell_sound h ok
+  obtain ⟨_, _, e, rfl, rel⟩ := rel
+  cases e
+  rw [va] at rel
+  rcases rel with ⟨rfl, small⟩ | ⟨rfl, big⟩
+  · take_exit 0
+  · take_exit 1
 
 /-- `downcast` from a signed type to an unsigned one that has room for each positive value. -/
 def signRule : Rule := fun fs _ args => match args with
@@ -549,21 +507,15 @@ def signRule : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem signRule_sound (k : Int) : signRule.Sound (downcastNonnegative k) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold signRule at r; split at r
-  · split at r
-    · next ok =>
-      cases r
-      have va := signedCell_sound h ok
-      obtain ⟨_, _, e, rel⟩ := rel
-      cases e
-      rw [va] at rel
-      rcases rel with ⟨rfl, big, _, rfl⟩ | ⟨rfl, small, rfl⟩
-      · refine ⟨_, .head _, .plain rfl (one_fact big) rfl ?_⟩
-        simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
-      · take_exit 1
-    · cases r
-  · cases r
+  open_rule signRule with ok
+  have va := signedCell_sound h ok
+  obtain ⟨_, _, e, rel⟩ := rel
+  cases e
+  rw [va] at rel
+  rcases rel with ⟨rfl, big, _, rfl⟩ | ⟨rfl, small, rfl⟩
+  · refine ⟨_, .head _, .plain rfl (one_fact big) rfl ?_⟩
+    simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+  · take_exit 1
 
 /-- `downcast` with a check at both ends of `[lo, hi)`. The two failures share a branch. -/
 def intervalRule (lo hi : Int) : Rule := fun fs _ args => match args with
@@ -577,21 +529,15 @@ def intervalRule (lo hi : Int) : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem intervalRule_sound (lo hi : Int) : (intervalRule lo hi).Sound (downcastBoth lo hi) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold intervalRule at r; split at r
-  · split at r
-    · next ok =>
-      cases r
-      have va := signedCell_sound h ok
-      obtain ⟨_, _, e, rel⟩ := rel
-      cases e
-      rw [va] at rel
-      rcases rel with ⟨rfl, low, high, rfl⟩ | ⟨rfl, low | high, rfl⟩
-      · take_exit 0
-      · take_exit 1
-      · take_exit 2
-    · cases r
-  · cases r
+  open_rule intervalRule with ok
+  have va := signedCell_sound h ok
+  obtain ⟨_, _, e, rel⟩ := rel
+  cases e
+  rw [va] at rel
+  rcases rel with ⟨rfl, low, high, rfl⟩ | ⟨rfl, low | high, rfl⟩
+  · take_exit 0
+  · take_exit 1
+  · take_exit 2
 
 /-- `iN_wide_mul`. -/
 def signedMulRule : Rule := fun fs _ args => match args with
@@ -599,17 +545,15 @@ def signedMulRule : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem signedMulRule_sound : signedMulRule.Sound intWideMul := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold signedMulRule at r; split at r
-  · split at r
-    · next ok =>
-      simp only [Bool.and_eq_true] at ok
-      obtain ⟨rfl, _, _, e, rfl⟩ := rel
-      cases e
-      refine plain_of r rfl ?_
-      rw [signedCell_sound h ok.1, signedCell_sound h ok.2]
-      rfl
-    · cases r
+  open_rule signedMulRule
+  split at r
+  · next ok =>
+    simp only [Bool.and_eq_true] at ok
+    obtain ⟨rfl, _, _, e, rfl⟩ := rel
+    cases e
+    refine plain_of r rfl ?_
+    rw [signedCell_sound h ok.1, signedCell_sound h ok.2]
+    rfl
   · cases r
 
 /-- `uN_eq`. -/
@@ -619,15 +563,13 @@ def eqRule : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem eqRule_sound : eqRule.Sound uintEq := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold eqRule at r; split at r
-  · cases r
-    obtain ⟨x, y, e, rfl, ⟨rfl, z⟩ | ⟨rfl, z⟩⟩ := rel <;> cases e
-    · exact ⟨_, .head _, .plain rfl
-        (apartFacts_sound h fun q => z (ofInt_eq_iff.mpr q)) rfl rfl⟩
-    · exact ⟨_, .tail _ (.head _), .plain rfl
-        (zeroFacts_sound h (ofInt_eq_iff.mp z)) rfl rfl⟩
-  · cases r
+  open_rule eqRule
+  cases r
+  obtain ⟨x, y, e, rfl, ⟨rfl, z⟩ | ⟨rfl, z⟩⟩ := rel <;> cases e
+  · exact ⟨_, .head _, .plain rfl
+      (apartFacts_sound h fun q => z (ofInt_eq_iff.mpr q)) rfl rfl⟩
+  · exact ⟨_, .tail _ (.head _), .plain rfl
+      (zeroFacts_sound h (ofInt_eq_iff.mp z)) rfl rfl⟩
 
 /-- `uN_wide_mul`. The bound comes from the types. -/
 def mulRule (L : Nat) : Rule := fun fs _ args => match args with
@@ -640,28 +582,21 @@ def mulRule (L : Nat) : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem mulRule_sound (L : Nat) : (mulRule L).Sound (uintWideMul L) := by
-  intro full H fs n args es w b outs r h _ pre rel
-  unfold mulRule at r; split at r
-  · next a d _ =>
-    split at r
-    · next ok =>
-      cases r
-      simp only [Bool.and_eq_true] at ok
-      have va := val_of h ok.1
-      have vd := val_of h ok.2
-      obtain ⟨_, _, e, sa, sb⟩ := pre
-      cases e
-      obtain ⟨rfl, _, _, x, e, rfl, v⟩ := rel
-      cases e
-      dsimp only at v sa sb
-      have bound := Nat.mul_le_mul (Nat.le_sub_one_of_lt sa) (Nat.le_sub_one_of_lt sb)
-      rw [← v] at bound
-      have v : (x.val : Int) = a.eval w * d.eval w := by rw [v, Int.natCast_mul, va, vd]
-      obtain rfl := felt_of_val v
-      refine ⟨_, .head _, .plain rfl ?_ rfl rfl⟩
-      linear_facts []
-    · cases r
-  · cases r
+  open_rule mulRule with ok
+  next a d =>
+  have va := val_of h ok.1
+  have vd := val_of h ok.2
+  obtain ⟨_, _, e, sa, sb⟩ := pre
+  cases e
+  obtain ⟨rfl, _, _, x, e, rfl, v⟩ := rel
+  cases e
+  dsimp only at v sa sb
+  have bound := Nat.mul_le_mul (Nat.le_sub_one_of_lt sa) (Nat.le_sub_one_of_lt sb)
+  rw [← v] at bound
+  have v : (x.val : Int) = a.eval w * d.eval w := by rw [v, Int.natCast_mul, va, vd]
+  obtain rfl := felt_of_val v
+  refine ⟨_, .head _, .plain rfl ?_ rfl rfl⟩
+  linear_facts []
 
 /-- Division with `checks` range checks. -/
 def divRule (checks : Nat) : Rule := fun fs n args => match args with
@@ -751,17 +686,11 @@ def castRule (T : Nat) : Rule := fun fs _ args => match args with
   | _ => none
 
 theorem castRule_sound (F T : Nat) : (castRule T).Sound (Sierra.downcast F T) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold castRule at r; split at r
-  · split at r
-    · next ok =>
-      cases r
-      have v := val_of h ok
-      obtain ⟨_, _, e, ⟨rfl, s, rfl⟩ | ⟨rfl, s, rfl⟩⟩ := rel <;> cases e <;> dsimp only at s
-      · take_exit 0
-      · take_exit 1
-    · cases r
-  · cases r
+  open_rule castRule with ok
+  have v := val_of h ok
+  obtain ⟨_, _, e, ⟨rfl, s, rfl⟩ | ⟨rfl, s, rfl⟩⟩ := rel <;> cases e <;> dsimp only at s
+  · take_exit 0
+  · take_exit 1
 
 theorem castRule_positive (lo F T : Nat) : (castRule T).Sound (Sierra.positiveCast lo F T) := by
   intro full H fs n args es w b outs r h fits pre rel
@@ -793,41 +722,39 @@ def productRule (hints : List Division) : Rule := fun fs n args => match args wi
   | _ => none
 
 theorem productRule_sound (hints : List Division) : (productRule hints).Sound guaranteedMul := by
-  intro full H fs n args es w b outs r h _ pre rel
-  unfold productRule at r; split at r
-  · next a₀ d₀ _ =>
-    have ea₀ := expand_eval (remainders_sound h (among hints [a₀, d₀])) a₀
-    have ed₀ := expand_eval (remainders_sound h (among hints [a₀, d₀])) d₀
-    dsimp only at r
-    generalize expand (remainders fs (among hints [a₀, d₀])) a₀ = a at *
-    generalize expand (remainders fs (among hints [a₀, d₀])) d₀ = d at *
-    split at r
-    · next ok =>
-      cases r
-      simp only [Bool.and_eq_true] at ok
-      obtain ⟨⟨⟨ka, kd⟩, fa⟩, fd⟩ := ok
-      have va := val_of h ka
-      have vd := val_of h kd
-      obtain ⟨rfl, _, _, u, v, e, rfl, hu, hv, prod⟩ := rel
-      obtain ⟨_, _, e', sa, sd⟩ := pre
-      cases e
-      cases e'
-      have small := Nat.mul_le_mul (Nat.le_sub_one_of_lt sa) (Nat.le_sub_one_of_lt sd)
-      rw [prod] at small
-      have upper : u.val < 2 ^ 128 - 1 := by omega
-      obtain ⟨w', old, eu, ev⟩ : ∃ w' : World, (∀ i < n, w i = w' i) ∧ w' n = u.val ∧
-          w' (n + 1) = v.val :=
-        ⟨World.extend w n [(u.val : Int), (v.val : Int)], World.extend_old _ _ _,
-          World.extend_new w n 0 _, World.extend_new w n 1 _⟩
-      have ea := Term.eval_congr old fa
-      have ed := Term.eval_congr old fd
-      have prod : a.eval w * d.eval w = (u.val : Int) * ((2 ^ 128 : Nat) : Int) + v.val := by
-        rw [← va, ← vd, ea₀, ed₀]; exact_mod_cast prod
-      refine ⟨_, .head _, rfl, w', old, ?_, nofun, ?_⟩
-      · linear_facts [eu, ev, ← ea, ← ed]
-      · simp only [List.map_cons, List.map_nil, words, Term.eval, eu, ev, ← ea, ← ed, ← ea₀, ← ed₀,
-          ofInt_val]
-    · cases r
+  open_rule productRule
+  next a₀ d₀ =>
+  have ea₀ := expand_eval (remainders_sound h (among hints [a₀, d₀])) a₀
+  have ed₀ := expand_eval (remainders_sound h (among hints [a₀, d₀])) d₀
+  dsimp only at r
+  generalize expand (remainders fs (among hints [a₀, d₀])) a₀ = a at *
+  generalize expand (remainders fs (among hints [a₀, d₀])) d₀ = d at *
+  split at r
+  · next ok =>
+    cases r
+    simp only [Bool.and_eq_true] at ok
+    obtain ⟨⟨⟨ka, kd⟩, fa⟩, fd⟩ := ok
+    have va := val_of h ka
+    have vd := val_of h kd
+    obtain ⟨rfl, _, _, u, v, e, rfl, hu, hv, prod⟩ := rel
+    obtain ⟨_, _, e', sa, sd⟩ := pre
+    cases e
+    cases e'
+    have small := Nat.mul_le_mul (Nat.le_sub_one_of_lt sa) (Nat.le_sub_one_of_lt sd)
+    rw [prod] at small
+    have upper : u.val < 2 ^ 128 - 1 := by omega
+    obtain ⟨w', old, eu, ev⟩ : ∃ w' : World, (∀ i < n, w i = w' i) ∧ w' n = u.val ∧
+        w' (n + 1) = v.val :=
+      ⟨World.extend w n [(u.val : Int), (v.val : Int)], World.extend_old _ _ _,
+        World.extend_new w n 0 _, World.extend_new w n 1 _⟩
+    have ea := Term.eval_congr old fa
+    have ed := Term.eval_congr old fd
+    have prod : a.eval w * d.eval w = (u.val : Int) * ((2 ^ 128 : Nat) : Int) + v.val := by
+      rw [← va, ← vd, ea₀, ed₀]; exact_mod_cast prod
+    refine ⟨_, .head _, rfl, w', old, ?_, nofun, ?_⟩
+    · linear_facts [eu, ev, ← ea, ← ed]
+    · simp only [List.map_cons, List.map_nil, words, Term.eval, eu, ev, ← ea, ← ed, ← ea₀, ← ed₀,
+        ofInt_val]
   · cases r
 
 /-- The verifier of a product token. The producer already gave the arithmetic. -/
@@ -983,10 +910,8 @@ def limbsRule : Rule := fun fs n args => match args with
   | _ => none
 
 theorem limbsRule_sound : limbsRule.Sound Sierra.uint128sFromFelt := by
-  intro full H fs n args es w b outs r h fits _ rel
-  unfold limbsRule at r; split at r
-  case h_2 => cases r
-  next p a _ =>
+  open_rule limbsRule
+  next p a =>
   cases r
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
   obtain ⟨_, x, e, rel⟩ := rel
@@ -1064,13 +989,11 @@ def initRule (sel : Int) (pad : Nat) : Rule := fun _ _ args => match args with
   | _ => none
 
 theorem initRule_sound (sel : Int) (pad : Nat) : (initRule sel pad).Sound (enumInit sel pad) := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold initRule at r; split at r
-  · obtain ⟨rfl, v, e, rfl⟩ := rel
-    cases e
-    refine plain_of r rfl ?_
-    simp only [List.map_cons, List.map_nil, words, List.map_append, List.map_replicate]; rfl
-  · cases r
+  open_rule initRule
+  obtain ⟨rfl, v, e, rfl⟩ := rel
+  cases e
+  refine plain_of r rfl ?_
+  simp only [List.map_cons, List.map_nil, words, List.map_append, List.map_replicate]; rfl
 
 /-- `enum_match` with one variant. -/
 def matchOneRule : Rule := fun _ _ args => match args with
@@ -1078,12 +1001,10 @@ def matchOneRule : Rule := fun _ _ args => match args with
   | _ => none
 
 theorem matchOneRule_sound (k : Nat) : matchOneRule.Sound (enumMatchOne k) := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold matchOneRule at r; split at r
-  · obtain ⟨rfl, v, e, _, rfl⟩ := rel
-    simp only [List.map_cons, List.map_nil, words, List.cons.injEq, and_true] at e
-    exact plain_of r rfl (by rw [← e.2]; rfl)
-  · cases r
+  open_rule matchOneRule
+  obtain ⟨rfl, v, e, _, rfl⟩ := rel
+  simp only [List.map_cons, List.map_nil, words, List.cons.injEq, and_true] at e
+  exact plain_of r rfl (by rw [← e.2]; rfl)
 
 /-- `enum_match` with two variants. -/
 def matchTwoRule (inner s₀ s₁ : Nat) : Rule := fun fs _ args => match args with
@@ -1093,17 +1014,15 @@ def matchTwoRule (inner s₀ s₁ : Nat) : Rule := fun fs _ args => match args w
 
 theorem matchTwoRule_sound (inner s₀ s₁ : Nat) :
     (matchTwoRule inner s₀ s₁).Sound (enumMatch2 inner s₀ s₁) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold matchTwoRule at r; split at r
-  · cases r
-    obtain ⟨_, _, e, ⟨rfl, z, rfl⟩ | ⟨rfl, z, rfl⟩⟩ := rel <;>
-      simp only [List.map_cons, List.map_nil, words, List.cons.injEq, and_true] at e <;>
-      obtain ⟨rfl, rfl⟩ := e
-    · exact ⟨_, .head _, .plain rfl (zeroFacts_sound h z) rfl
-        (by simp only [List.map_cons, List.map_nil, words, List.map_drop])⟩
-    · exact ⟨_, .tail _ (.head _), .plain rfl (zeroFacts_sound h (ofInt_eq_iff.mp z)) rfl
-        (by simp only [List.map_cons, List.map_nil, words, List.map_drop])⟩
-  · cases r
+  open_rule matchTwoRule
+  cases r
+  obtain ⟨_, _, e, ⟨rfl, z, rfl⟩ | ⟨rfl, z, rfl⟩⟩ := rel <;>
+    simp only [List.map_cons, List.map_nil, words, List.cons.injEq, and_true] at e <;>
+    obtain ⟨rfl, rfl⟩ := e
+  · exact ⟨_, .head _, .plain rfl (zeroFacts_sound h z) rfl
+      (by simp only [List.map_cons, List.map_nil, words, List.map_drop])⟩
+  · exact ⟨_, .tail _ (.head _), .plain rfl (zeroFacts_sound h (ofInt_eq_iff.mp z)) rfl
+      (by simp only [List.map_cons, List.map_nil, words, List.map_drop])⟩
 
 /-- `enum_match` with a jump table. -/
 def matchRule (inner : Nat) (sizes : List Nat) : Rule := fun fs _ args => match args with
@@ -1114,16 +1033,14 @@ def matchRule (inner : Nat) (sizes : List Nat) : Rule := fun fs _ args => match 
 
 theorem matchRule_sound (inner : Nat) (sizes : List Nat) :
     (matchRule inner sizes).Sound (enumMatchN inner sizes) := by
-  intro full H fs n args es w b outs r h _ _ rel
-  unfold matchRule at r; split at r
-  · cases r
-    obtain ⟨_, _, e, lt, z, rfl⟩ := rel
-    simp only [List.map_cons, List.map_nil, words, List.cons.injEq, and_true] at e
-    obtain ⟨rfl, rfl⟩ := e
-    exact ⟨_, List.mem_map.mpr ⟨b, List.mem_range.mpr lt, rfl⟩, .plain rfl
-      (zeroFacts_sound h (ofInt_eq_iff.mp z)) rfl
-      (by simp only [List.map_cons, List.map_nil, words, List.map_drop])⟩
-  · cases r
+  open_rule matchRule
+  cases r
+  obtain ⟨_, _, e, lt, z, rfl⟩ := rel
+  simp only [List.map_cons, List.map_nil, words, List.cons.injEq, and_true] at e
+  obtain ⟨rfl, rfl⟩ := e
+  exact ⟨_, List.mem_map.mpr ⟨b, List.mem_range.mpr lt, rfl⟩, .plain rfl
+    (zeroFacts_sound h (ofInt_eq_iff.mp z)) rfl
+    (by simp only [List.map_cons, List.map_nil, words, List.map_drop])⟩
 
 /-- A function that never returns. -/
 def stopRule : Rule := fun _ _ _ => some []
@@ -1139,17 +1056,15 @@ def arrayRule : Rule := fun _ n args => match args with
   | _ => none
 
 theorem arrayRule_sound : arrayRule.Sound arrayNew := by
-  intro full H fs n args es w b outs r _ _ _ rel
-  unfold arrayRule at r; split at r
-  · cases r
-    obtain ⟨rfl, _, p, rfl⟩ := rel
-    refine ⟨_, .head _, rfl, World.extend w n [(p.val : Int)], World.extend_old _ _ _, noFacts, ?_,
-      ?_⟩
-    · intro s m _ k t e
-      cases List.mem_singleton.mp m
-      simp at e
-    · have : World.extend w n [(p.val : Int)] n = p.val := World.extend_new w n 0 _
-      simp only [List.map_cons, List.map_nil, words, Term.eval, this, ofInt_val]
-  · cases r
+  open_rule arrayRule
+  cases r
+  obtain ⟨rfl, _, p, rfl⟩ := rel
+  refine ⟨_, .head _, rfl, World.extend w n [(p.val : Int)], World.extend_old _ _ _, noFacts, ?_,
+    ?_⟩
+  · intro s m _ k t e
+    cases List.mem_singleton.mp m
+    simp at e
+  · have : World.extend w n [(p.val : Int)] n = p.val := World.extend_new w n 0 _
+    simp only [List.map_cons, List.map_nil, words, Term.eval, this, ofInt_val]
 
 end HairyCairoChecker.V1.SourceSierra
