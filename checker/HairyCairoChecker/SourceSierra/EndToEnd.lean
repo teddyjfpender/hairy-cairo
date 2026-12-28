@@ -283,6 +283,18 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
     simp only [post] at plain
     have same_ := results_covered (p := p) (mode := .family) (f := i.f) (fun _ => by
       rw [post]; nofun) vs
+    -- The selector decides which of the two outcomes was read.
+    have good : ∀ {us}, us = vs → selector p .family i.f vs = 0 →
+        blur o = Target.blurred p .family i (.outcome (.success us)) := by
+      rintro _ rfl zero
+      cases reads with
+      | returned => rw [same_]; rfl
+      | panicked _ one => exact absurd (zero.symm.trans one) (by decide +kernel)
+    have bad : selector p .family i.f vs = 1 → blur o = .panicked (gasLeft p i.f vs) := by
+      intro one
+      cases reads with
+      | returned zero => exact absurd (zero.symm.trans one) (by decide +kernel)
+      | panicked => rfl
     cases goal with
     | payload | contract => cases plain
     | ordinary data =>
@@ -291,11 +303,7 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
           ite_false]
         split <;> rfl
       cases seen with
-      | success us =>
-        cases show us = vs from same
-        cases reads with
-        | returned => rw [same_]; rfl
-        | panicked _ one => exact absurd (zero.symm.trans one) (by decide +kernel)
+      | success us => exact good same zero
       | _ => exact absurd allows id
     | result id data rc =>
       simp only [Bool.and_eq_true, beq_iff_eq] at plain
@@ -306,19 +314,11 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
       | success us =>
         cases show us = vs from same
         obtain ⟨v, tail, zero⟩ := success_selector allows
-        cases reads with
-        | returned => rw [same_]; rfl
-        | panicked _ one =>
-          rw [selector_result post last core tail, zero] at one
-          exact absurd one (by decide +kernel)
+        exact good rfl ((selector_result post last core tail).trans zero)
       | failure r n =>
-        have one : selector p .family i.f vs = 1 := by
-          have tail : vs.getLast? = some (1 :: (List.replicate n 0 ++ [x, x + 1])) := by
-            rw [← same]; exact List.getLast?_concat
-          exact (selector_result post last core tail).trans rfl
-        cases reads with
-        | returned zero => exact absurd (zero.symm.trans one) (by decide +kernel)
-        | panicked => show Blurred.panicked _ = _; rw [gasLeft_none dry]; rfl
+        have tail : vs.getLast? = some (1 :: (List.replicate n 0 ++ [x, x + 1])) := by
+          rw [← same]; exact List.getLast?_concat
+        rw [bad (selector_result post last core tail), gasLeft_none dry]; rfl
     | panicking ts r =>
       cases r with
       | none => cases plain
@@ -332,17 +332,10 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
       | success us =>
         cases show us = vs from same
         obtain ⟨v, tail, zero⟩ := panicking_selector allows
-        cases reads with
-        | returned => rw [same_]; rfl
-        | panicked _ one =>
-          rw [selector_panicking post last core tail, zero] at one
-          exact absurd one (by decide +kernel)
+        exact good rfl ((selector_panicking post last core tail).trans zero)
       | panic front pad size =>
         obtain ⟨_, rfl⟩ := (show TypedFlow.Typed ts front ∧ pad = _ from allows)
         subst same
-        have one : selector p .family i.f (front ++ [TypedFlow.errorCells
-            (some (data.cells.length - 2)) x (x + size)]) = 1 :=
-          (selector_panicking post last core List.getLast?_concat).trans rfl
         have long : (front ++ [TypedFlow.errorCells (some (data.cells.length - 2)) x
             (x + size)]).length = i.f.rets.length := by
           have := congrArg List.length sizes
@@ -350,9 +343,8 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
           refine this.trans (widths_length fun none => ?_)
           rw [none] at this
           simp [TypedFlow.Outcome.render] at this
-        cases reads with
-        | returned zero => exact absurd (zero.symm.trans one) (by decide +kernel)
-        | panicked => exact congrArg Blurred.panicked (gasLeft_front last dry long)
+        exact (bad (selector_panicking post last core List.getLast?_concat)).trans
+          (congrArg Blurred.panicked (gasLeft_front last dry long))
 
 /-- **What `Follows` says through the canonical view of a covered artifact.** -/
 theorem Follows.simulates {L : Link p src table} (h : Covered p costs A mode)
