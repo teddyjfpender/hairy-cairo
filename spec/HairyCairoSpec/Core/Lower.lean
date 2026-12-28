@@ -2,9 +2,12 @@ import HairyCairoSpec.Core.Syntax
 import HairyCairoSpec.Refine.Typing
 import HairyCairoSpec.Sierra.Libfuncs.Felt252
 
-/-! A translation validator for straight-line Core in A-normal form.
+/-! # Lowering straight-line Core
+
+A translation validator for straight-line Core in A-normal form.
 The certificate ties de Bruijn slots to actual Sierra operands. It tracks consumption,
-so a reused slot needs a separate copy. No assumption of output equivalence is needed. -/
+so a reused slot needs a separate copy. No assumption of output equivalence is needed.
+-/
 
 namespace HairyCairoSpec.Core
 

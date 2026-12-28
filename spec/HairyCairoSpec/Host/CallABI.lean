@@ -1,6 +1,9 @@
-/-! Shared with the separately built Cairo VM Lean adapter. A Starknet
+/-! # The words that an entry wrapper returns
+
+Shared with the separately built Cairo VM Lean adapter. A Starknet
 entry wrapper returns a tag and two relocatable pointers. Cell count
-alone cannot tell us whether the payload exists or distinguish failure. -/
+alone cannot tell us whether the payload exists or distinguish failure.
+-/
 namespace HairyCairoSpec.Host.CallABI
 
 /-- A field-only view of one segment. An unassigned cell or a pointer is absent. -/

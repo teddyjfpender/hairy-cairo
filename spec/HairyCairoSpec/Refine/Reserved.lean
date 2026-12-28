@@ -1,6 +1,9 @@
 import HairyCairoSpec.Refine.Follow
 
-/-! # A fixed allocation followed by assertions -/
+/-! # A fixed allocation followed by assertions
+
+`ap += d` first, so that the assertions can fill the `d` cells above the entry in any order.
+-/
 
 namespace HairyCairoSpec.Refine
 

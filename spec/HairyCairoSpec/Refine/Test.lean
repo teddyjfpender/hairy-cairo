@@ -1,6 +1,10 @@
 import HairyCairoSpec.Refine.Follow
 
-/-! # A block ending in one external conditional jump -/
+/-! # A block ending in one external conditional jump
+
+The smallest branching shape: assertions, then a jump out of the code if a cell is not zero, and a fallthrough
+if it is zero. Neither arm has code of its own.
+-/
 
 namespace HairyCairoSpec.Refine
 

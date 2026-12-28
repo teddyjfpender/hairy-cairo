@@ -1,9 +1,12 @@
 import HairyCairoSpec.Felt
 
-/-! An executable host for finite contract scripts. Code and class bindings are inputs.
+/-! # An executable host
+
+An executable host for finite contract scripts. Code and class bindings are inputs.
 World changes are transactional. Diagnostics retain attempted calls and consumed gas.
 Version 1 models the local success-path syscall prices used in the Ekubo workload.
-It does not implement guest instructions, deployment or protocol fee settlement. -/
+It does not implement guest instructions, deployment or protocol fee settlement.
+-/
 
 namespace HairyCairoSpec.Host.V1
 

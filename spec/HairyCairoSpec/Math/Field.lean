@@ -1,4 +1,7 @@
-/-! Arithmetic of canonical Cairo field representatives in the natural numbers. -/
+/-! # Field arithmetic on natural numbers
+
+Arithmetic of canonical Cairo field representatives in the natural numbers.
+-/
 
 namespace HairyCairoSpec.Math.Field
 
