@@ -29,23 +29,10 @@ theorem implementsH_of_noCode {outs : List RefExpr} {sem : HeapSem} {ins : List 
 def unboxRef (c : CellRef) (n : Nat) : RefExpr :=
   (List.range n).map fun (i : Nat) => .doubleDeref c (i : Int)
 
-theorem mapM_map_option {α β γ : Type} (f : α → β) (g : β → Option γ) :
-    ∀ l : List α, (l.map f).mapM g = l.mapM (g ∘ f)
-  | [] => rfl
-  | x :: l => by simp [List.mapM_cons, mapM_map_option f g l]
-
-theorem mapM_some_of_total {α β : Type} (g : α → Option β) :
-    ∀ l : List α, (∀ x ∈ l, (g x).isSome) → ∃ v, l.mapM g = some v
-  | [], _ => ⟨[], rfl⟩
-  | x :: l, h => by
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (h x (by simp))
-    obtain ⟨v, hv⟩ := mapM_some_of_total g l (fun z hz => h z (by simp [hz]))
-    exact ⟨y :: v, by simp [List.mapM_cons, hy, hv]⟩
-
 theorem unboxRef_eval {mem : Memory} {s : Registers} {c : CellRef} {p : Felt} (n : Nat)
     (hp : c.read mem s = some p) : (unboxRef c n).eval mem s = Heap.read mem p n := by
   unfold unboxRef RefExpr.eval Heap.read
-  rw [mapM_map_option]
+  rw [List.mapM_map]
   congr 1
   funext i
   simp only [Function.comp_def, CellExpr.eval, hp, Option.bind_some]
@@ -67,8 +54,8 @@ theorem unboxImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
   apply implementsH_of_noCode
   intro mem s vals htotal hins hpre
   obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell hcell hins
-  obtain ⟨w, hw⟩ := mapM_some_of_total (fun i => mem (x.val + i)) (List.range n)
-    (fun i _ => htotal _)
+  obtain ⟨w, hw⟩ := Option.isSome_iff_exists.mp
+    (mapM_isSome (f := fun i => mem (x.val + i)) (xs := List.range n) fun i _ => htotal _)
   have hread : Heap.read mem x n = some w := hw
   refine ⟨[w], ?_, rfl, x, w, rfl, hread, rfl⟩
   simp [evalRefs, unboxRef_eval n hx, hread]

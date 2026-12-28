@@ -329,16 +329,6 @@ def RetArea.Loaded (T : Option RetArea) (mem : Memory) (pc0 : Nat) : Prop :=
 
 /-! ## Soundness -/
 
-theorem mapM_some_mem {α β : Type} {f : α → Option β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ∀ x ∈ xs, ∃ y ∈ ys, f x = some y
-  | [], _, _, x, hx => by cases hx
-  | a :: as, ys, h, x, hx => by
-    obtain ⟨b, bs, hb, hbs, rfl⟩ := mapM_cons_some.mp h
-    rcases List.mem_cons.mp hx with rfl | hx
-    · exact ⟨b, List.mem_cons_self .., hb⟩
-    · obtain ⟨y, hy, hfy⟩ := mapM_some_mem hbs x hx
-      exact ⟨y, List.mem_cons_of_mem _ hy, hfy⟩
-
 theorem instrAt_loaded {mem : Memory} :
     ∀ {code : List Instr} {o pc : Nat} {ins : Instr}, instrAt code o = some ins →
       Loaded mem pc (wordsOf code) → Loaded mem (pc + o) ins.words
@@ -608,7 +598,7 @@ theorem walk_sound {mem : Memory} {T : Option RetArea} {code : List Instr} {pc0 
       | @step n' _ y _ hin hs hr =>
         obtain ⟨o', d', fs', hmem, hlt, hypc, hyap, hyfp, hfs'⟩ :=
           stepW_sound hstep hlx hs hpc (by omega) hin.2 hap hfp hfs
-        obtain ⟨r', hr', hwr'⟩ := mapM_some_mem hrs _ hmem
+        obtain ⟨r', hr', hwr'⟩ := mapM_some_mem hrs hmem
         obtain ⟨⟨o'', d'', fs'', hm'', h1, h2, h3, h4⟩, hrest⟩ :=
           ih o' d' fs' r' n' y t hwr' hypc hyap hyfp hfs' hr hout
         refine ⟨⟨o'', d'', fs'', List.mem_flatten.mpr ⟨r', hr', hm''⟩, h1, h2, h3, h4⟩, ?_⟩

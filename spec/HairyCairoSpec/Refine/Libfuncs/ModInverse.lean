@@ -374,9 +374,9 @@ theorem AlignedProducts.valid {n : Nat} {V : Env Value} {H : RunContext} {outs :
   obtain ⟨fresh, align, verifiers⟩ := plan
   obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, next⟩ := tail.next align (by intro vs h; cases h; rfl)
   have saved := getDropped (V := V.setAll xs outs) (xs := xs.drop n) (args := []) (by simp)
-  have values := saved.trans (getWritten n len fresh)
+  have values := saved.trans (Env.get_setAll_drop n len fresh)
   rcases verifiers with backward | forward
-  · have valid := backward.valid next (getReverse values) (by
+  · have valid := backward.valid next (Env.get_reverse values) (by
       intro t ht
       exact ready t (List.mem_reverse.mp ht))
     exact fun t ht => valid t (List.mem_reverse.mpr ht)

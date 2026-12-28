@@ -99,7 +99,7 @@ theorem Moves.withdraw {k r x a : Nat} {t₀ a₀ b₀ t₁ a₁ b₁ : Nat} {fs
   obtain ⟨g, hx, le⟩ := known.at h
   obtain ⟨rc, g', z, rfl, rfl, way⟩ := rel
   have same : g' = g := by
-    have := get_index (k := 1) he rfl
+    have := Env.get_index (k := 1) he rfl
     rw [hx] at this
     simpa using this
   subst same
@@ -143,7 +143,7 @@ theorem Moves.move {x y t : Nat} {fs : List Fact} {ins : List Ty} {outs : List (
   obtain ⟨rfl, v, rfl, rfl⟩ := rel
   cases hb
   refine .append (known.renamed ?_) (known.after _ _ _)
-  have := get_index (k := 0) he rfl
+  have := Env.get_index (k := 0) he rfl
   show ((V.drop [x]).set y v).find? y = _
   rw [Env.find?_set, ite_eq_left rfl, ← this]
   rfl
@@ -236,7 +236,7 @@ private theorem Accounted.bound {vs : List Value} {fs : List Fact} (h : Accounte
   obtain ⟨g, hg, le⟩ := known.at hf
   rw [gas (by simp [hj])] at le
   simp only [Gauge.size] at le
-  exact ⟨g, by rw [get_index get hx, hg], by omega⟩
+  exact ⟨g, by rw [Env.get_index get hx, hg], by omega⟩
 
 /-- Return a success, or ordinary data. -/
 def Body.ret (hp : P i = some (.ret args)) (ht : S.types.get args = some ts)
@@ -279,7 +279,7 @@ def Body.fail {l : List Nat} {x : Nat} {h : Held} {r : Option (Nat × Ty)}
     refine ⟨⟨?_, acc.bound gas hv.known he⟩, ?_⟩
     · rw [post]
       cases r <;> exact ⟨hs, pad⟩
-    · refine returned hp (get_append he (get_cons hx rfl)) rfl ?_
+    · refine returned hp (Env.get_append he (Env.get_cons hx rfl)) rfl ?_
       simp [held]
   blind := by
     intro _ _ _ _ _ V W hv _ same
@@ -343,7 +343,7 @@ private theorem measured {fs : List Fact} {vs : List Value} {k x a : Nat} {g : G
     (same : g = s.gauge) (he : V.get args = some vs) (known : Known s.gauge n V fs) :
     c.cost vs + a ≤ n := by
   obtain ⟨z, hz, le⟩ := known.at h
-  have := get_index he hx
+  have := Env.get_index he hx
   simp only [Sig.cost, hm, List.getD_eq_getElem?_getD, this, hz, Option.getD_some, part,
     List.getElem?_cons_zero, same]
   exact le
@@ -397,7 +397,7 @@ private theorem refunded_known {vs ys : List Value} {spare : Option Nat} {o : Ou
       obtain ⟨g, hg, small⟩ := good.2 j hj
       have here := at' j _ hg
       refine .cons ⟨g, ?_, ?_⟩ .nil
-      · rw [find?_setAll_index _ xs ys nodup hy (List.getElem?_eq_some_iff.mp here).1]
+      · rw [Env.find?_setAll_index nodup hy (List.getElem?_eq_some_iff.mp here).1]
         exact here
       · rw [gas]
         simp only [Gauge.size]
@@ -528,12 +528,6 @@ def State.failed (S : State) (c : Sig) (args l : List Nat) (y : Nat) (ts : List 
   ⟨((S.types.drop args).setAll l ts).drop [y],
     refunded c (l ++ [y]) spare ++ after args (l ++ [y]) S.facts, some (y,k)⟩
 
-private theorem setAll_snoc {α : Type} : ∀ (l : List Nat) (e : Env α) (vs : List α) (y : Nat)
-    (v : α), vs.length = l.length → e.setAll (l ++ [y]) (vs ++ [v]) = (e.setAll l vs).set y v
-  | [], _, vs, _, _, h => by cases vs <;> first | rfl | cases h
-  | x :: l, e, w :: vs, y, v, h => setAll_snoc l (e.set x w) vs y v (by simpa using h)
-  | _ :: _, _, [], _, _, h => by cases h
-
 private theorem overwrite {T : Env Ty} (h : Fits T V) (y : Nat) (v : Value) :
     Fits (T.drop [y]) (V.set y v) := by
   intro z t ht
@@ -583,7 +577,7 @@ private theorem Rescue.next {spare : Option Nat} {pad : Option Nat}
   have eq : (V.drop args).setAll xs ((Outcome.panic rets pad z).render q) =
       ((V.drop args).setAll r.l rets).set r.y (errorCells pad q (q + z)) := by
     exact (congrArg (fun ys => (V.drop args).setAll ys _) r.split).trans
-      (setAll_snoc r.l _ rets r.y _ len)
+      (Env.setAll_concat len)
   refine ⟨?_, ?_, ?_⟩
   · rw [eq]
     exact overwrite ((hv.fits.drop args).setAll r.l typed) r.y _
@@ -609,7 +603,7 @@ private theorem Rescue.same {spare : Option Nat} {pad : Option Nat}
       (V.drop args).setAll xs ((Outcome.panic rets pad z).render q) =
         ((V.drop args).setAll r.l rets).set r.y (errorCells pad q (q + z)) := by
     exact (congrArg (fun ys => (V.drop args).setAll ys _) r.split).trans
-      (setAll_snoc r.l _ rets r.y _ len)
+      (Env.setAll_concat len)
   rw [eq, eq]
   refine ⟨overwriteAlike ((same.alike.drop args).setAll r.l typed.length typed.length .refl) r.y _ _, ?_⟩
   intro x h e
@@ -737,7 +731,7 @@ theorem Sig.enter (s : Sig) (sound : s.Sound) {vs : List Value} (typed : Typed s
       | [z], _ =>
         have small : k < vs.length := (List.getElem?_eq_some_iff.mp hv).1
         refine .cons ⟨z, ?_, ?_⟩ .nil
-        · rw [Env.ofList, find?_setAll_index [] _ vs sound.1 hx small, hv]
+        · rw [Env.ofList, Env.find?_setAll_index sound.1 hx small, hv]
         · simp [Sig.cost, Sig.gauge, hm, List.getD_eq_getElem?_getD, hv, part]
     · exact .nil
   · exact .nil

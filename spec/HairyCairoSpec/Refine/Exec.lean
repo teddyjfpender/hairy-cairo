@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Implements
+import HairyCairoSpec.Refine.PartialMap
 
 /-! # Proof tools for libfunc bodies
 
@@ -63,22 +64,6 @@ theorem relJump_small {pc : Nat} {k : Int} (hpc : pc < 2 ^ 65) (h0 : 0 ≤ k) (h
 /-- `ap += k` for a small `k` from a real address. -/
 theorem apAdd_small {ap : Nat} {k : Int} (hap : ap < 2 ^ 65) (h0 : 0 ≤ k) (h1 : k < 2 ^ 32) :
     (ap + (Felt.ofInt k).val) % PRIME = ap + k.toNat := relJump_small hap h0 h1
-
-/-- Mapping a partial function over a list, one element at a time. `Env.get`, `RefExpr.eval` and
-`evalRefs` are such maps, so this takes all of them apart. -/
-theorem mapM_cons_some {α β : Type} {f : α → Option β} {x : α} {xs : List α} {ys : List β} :
-    (x :: xs).mapM f = some ys ↔ ∃ y zs, f x = some y ∧ xs.mapM f = some zs ∧ ys = y :: zs := by
-  rw [List.mapM_cons]
-  cases f x <;> cases xs.mapM f <;> simp [eq_comm]
-
-/-- The result at an index comes from the argument at that index. -/
-theorem mapM_getElem? {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β},
-    xs.mapM f = some ys → ∀ {b : Nat} {y : β}, ys[b]? = some y → ∃ x, xs[b]? = some x ∧ f x = some y
-  | [], _, h, _, _, hy => by cases h; cases hy
-  | x :: _, _, h, 0, _, hy => by obtain ⟨_, _, hz, _, rfl⟩ := mapM_cons_some.mp h; cases hy; exact ⟨x, rfl, hz⟩
-  | _ :: _, _, h, _ + 1, _, hy => by
-    obtain ⟨_, _, _, hzs, rfl⟩ := mapM_cons_some.mp h
-    exact mapM_getElem? hzs hy
 
 /-- The two cells of a pair are references of their own. -/
 theorem RefExpr.eval_pair {mem : Memory} {s : Registers} {a b : CellExpr} {v : Value}

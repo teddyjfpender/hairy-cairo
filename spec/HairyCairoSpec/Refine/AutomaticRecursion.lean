@@ -32,45 +32,6 @@ variable {P : Nat → Option PStmt}
 
 /-! ## Environment lemmas -/
 
-theorem find?_setAll_of_not_mem {α : Type} :
-    ∀ (e : Env α) (xs : List Nat) (as : List α) {y : Nat}, y ∉ xs →
-      (e.setAll xs as).find? y = e.find? y
-  | _, [], _, _, _ => rfl
-  | _, _ :: _, [], _, _ => rfl
-  | e, x :: xs, a :: as, y, h => by
-    simp only [List.mem_cons, not_or] at h
-    show ((e.set x a).setAll xs as).find? y = _
-    rw [find?_setAll_of_not_mem _ xs as h.2, Env.find?_set, ite_eq_right h.1]
-
-theorem find?_setAll_index {α : Type} :
-    ∀ (e : Env α) (xs : List Nat) (as : List α) {k y : Nat}, xs.Nodup →
-      xs[k]? = some y → k < as.length → (e.setAll xs as).find? y = as[k]?
-  | _, [], _, _, _, _, h, _ => by cases h
-  | _, _ :: _, [], _, _, _, _, hk => by cases hk
-  | e, x :: xs, a :: as, k, y, nd, h, hk => by
-    show ((e.set x a).setAll xs as).find? y = _
-    rw [List.nodup_cons] at nd
-    cases k with
-    | zero =>
-      cases h
-      rw [find?_setAll_of_not_mem _ xs as nd.1, Env.find?_set, ite_eq_left rfl]
-      rfl
-    | succ k =>
-      simp only [List.getElem?_cons_succ] at h ⊢
-      exact find?_setAll_index _ xs as nd.2 h (by simp at hk; omega)
-
-theorem get_index {α : Type} :
-    ∀ {e : Env α} {xs : List Nat} {as : List α} {k x : Nat},
-      e.get xs = some as → xs[k]? = some x → as[k]? = e.find? x
-  | _, [], _, _, _, _, h => by cases h
-  | e, y :: ys, as, k, x, he, hk => by
-    obtain ⟨a, bs, ha, hbs, rfl⟩ := mapM_cons_some.mp he
-    cases k with
-    | zero => cases hk; simp [ha]
-    | succ k =>
-      simp only [List.getElem?_cons_succ] at hk ⊢
-      exact get_index (e := e) (xs := ys) hbs hk
-
 theorem Aligned.index {α β : Type} {R : α → β → Prop} :
     ∀ {as : List α} {bs : List β} {k : Nat} {a : α}, Aligned R as bs → as[k]? = some a →
       ∃ b, bs[k]? = some b ∧ R a b
@@ -146,7 +107,7 @@ theorem Meter.after_holds {n : Nat} {V : Env Value} {m : Meter} (args xs : List 
       have h1 : x ∉ args := fun hm => hc (by simp [hm])
       have h2 : x ∉ xs := fun hm => hc (by simp [hm])
       refine ⟨g, ?_, hs⟩
-      rw [find?_setAll_of_not_mem _ _ _ h2, Env.find?_drop]
+      rw [Env.find?_setAll_of_not_mem h2, Env.find?_drop]
       simp [h1, hg]
 
 /-! ## Measured continuations -/
@@ -334,7 +295,7 @@ theorem spent_below {n x s : Nat} {args : List Nat} {V : Env Value} {vs : List V
     (he : V.get args = some vs) (hx : args[M.gas]? = some x) (slack : 0 < s)
     (hm : Meter.Holds n V (some (x, s))) : gasAt vs M.gas < n := by
   obtain ⟨g, hg, hb⟩ := hm
-  have hi := get_index he hx
+  have hi := Env.get_index he hx
   rw [hg] at hi
   simp only [gasAt, List.getD_eq_getElem?_getD, hi, Option.getD_some, part,
     List.getElem?_cons_zero]
@@ -411,7 +372,7 @@ theorem Transfer.withdraw (k : Nat) {r x t₀ a₀ b₀ t₁ a₁ b₁ s : Nat} 
   change g.val < 2 ^ 64 at hg
   obtain ⟨g', hx, hle⟩ := hm
   have same : [g] = [g'] := by
-    have := get_index (k := 1) he rfl
+    have := Env.get_index (k := 1) he rfl
     rw [hx] at this
     exact Option.some.inj this
   cases same
@@ -437,7 +398,7 @@ theorem Transfer.move {x t₀ y s : Nat} :
   obtain ⟨v, rfl, _⟩ := oneValid hs
   obtain ⟨g, hx, hle⟩ := hm
   have same : v = [g] := by
-    have := get_index (k := 0) he rfl
+    have := Env.get_index (k := 0) he rfl
     rw [hx] at this
     exact Option.some.inj this
   subst same
@@ -481,7 +442,7 @@ def Measured.redeposit {k x y t s : Nat}
   blind := by
     intro n f hn hf V W hv hw hm same
     obtain ⟨g, hfx, typed, holds⟩ := redeposited hn hk hm (y := y)
-    have ht : T.find? x = some (scalar .gas) := (get_index (k := 0) hx rfl).symm
+    have ht : T.find? x = some (scalar .gas) := (Env.get_index (k := 0) hx rfl).symm
     rw [← same _ _ ht rfl, hfx]
     exact tail.blind n f hn hf ((hv.drop [x]).setAll [y] typed) ((hw.drop [x]).setAll [y] typed)
       holds ((same.drop [x]).setAll [y] typed.length typed.length .refl)
@@ -508,7 +469,7 @@ theorem measure_input {gx : Nat} (hgx : M.params[M.gas]? = some gx) (nodup : M.p
     rw [ht.length, hlen]
     exact (List.getElem?_eq_some_iff.mp hgx).1
   refine ⟨g, ?_, ?_, hg⟩
-  · rw [Env.ofList, find?_setAll_index [] M.params vs nodup hgx hk, hv]
+  · rw [Env.ofList, Env.find?_setAll_index nodup hgx hk, hv]
   · simp [gasAt, List.getD_eq_getElem?_getD, hv, part]
 
 theorem Measured.iter_below {gx : Nat} (hgx : M.params[M.gas]? = some gx)
@@ -531,7 +492,7 @@ theorem gas_param {gx : Nat} (hgx : M.params[M.gas]? = some gx) (nodup : M.param
     (Env.ofList M.params M.ins).find? gx = some (scalar .gas) := by
   have hk : M.gas < M.ins.length := by
     rw [hlen]; exact (List.getElem?_eq_some_iff.mp hgx).1
-  rw [Env.ofList, find?_setAll_index [] M.params M.ins nodup hgx hk, hgas]
+  rw [Env.ofList, Env.find?_setAll_index nodup hgx hk, hgas]
 
 /-- Tie the knot: a body checked against the hypothesis, with the gas
 parameter metered at zero slack, is a total derivation for every typed input. -/

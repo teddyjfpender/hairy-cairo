@@ -16,28 +16,6 @@ namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
-/-- `mapM` commutes with `drop`. -/
-theorem mapM_drop {α β : Type} {f : α → Option β} :
-    ∀ {l : List α} {vs : List β} (k : Nat), l.mapM f = some vs →
-      (l.drop k).mapM f = some (vs.drop k)
-  | [], vs, k, h => by
-    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; simp
-  | a :: l, vs, k, h => by
-    obtain ⟨w, ws, hw, hws, rfl⟩ := mapM_cons_some.mp h
-    cases k with
-    | zero => simp [List.mapM_cons, hw, hws]
-    | succ k => simpa using mapM_drop k hws
-
-/-- `mapM` over an append. -/
-theorem mapM_append' {α β : Type} {f : α → Option β} :
-    ∀ {l₁ l₂ : List α} {v₁ v₂ : List β}, l₁.mapM f = some v₁ → l₂.mapM f = some v₂ →
-      (l₁ ++ l₂).mapM f = some (v₁ ++ v₂)
-  | [], _, v₁, _, h₁, h₂ => by
-    simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h₁; subst h₁; simpa using h₂
-  | a :: l, _, v₁, _, h₁, h₂ => by
-    obtain ⟨w, ws, hw, hws, rfl⟩ := mapM_cons_some.mp h₁
-    simp [List.mapM_cons, hw, mapM_append' hws h₂]
-
 /-- The padding cells evaluate to zeros. -/
 theorem mapM_zeros (mem : Memory) (s : Registers) (n : Nat) :
     (List.replicate n (CellExpr.imm 0)).mapM (CellExpr.eval mem s) = some (List.replicate n 0) := by

@@ -72,9 +72,7 @@ theorem Failure.align (hp : Next P i nothing [] []) (tail : Failure P (i+1) T r 
   intro V q w p fit read gas H
   refine Total.invoke (vals := []) (b := 0) (outs := []) hp rfl rfl nothing_det
     ⟨rfl,rfl,rfl⟩ rfl rfl ?_
-  have same : (V.set x [p,p+1]).drop [] = V.set x [p,p+1] :=
-    List.filter_eq_self.mpr (by simp)
-  rw [same]
+  rw [Env.drop_nil]
   exact tail V q w p fit read gas H
 
 /-- In a non-tail call, the callee's potential refund becomes a cumulative

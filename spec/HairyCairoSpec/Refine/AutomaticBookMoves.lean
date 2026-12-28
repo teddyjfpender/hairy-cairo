@@ -23,8 +23,8 @@ private theorem operands {args : List Nat} {vals : List Value} {x c a i j : Nat}
     (hx : args[i]? = some x) (hc : args[j]? = some c) (hu : vals[i]? = some [u]) (hv : vals[j]? = some [v]) :
     G.size u + a ≤ n ∧ v = d := by
   obtain ⟨g, read, le⟩ := known.at h
-  cases hu.symm.trans ((get_index he hx).trans read)
-  cases hv.symm.trans ((get_index he hc).trans (known.at hd))
+  cases hu.symm.trans ((Env.get_index he hx).trans read)
+  cases hv.symm.trans ((Env.get_index he hc).trans (known.at hd))
   exact ⟨le, rfl⟩
 
 /-- Both copies keep the facts of the original. -/
@@ -34,7 +34,7 @@ theorem Moves.copy {x y z t : Nat} (ne : y ≠ z) :
   intro n H V vs b ys ts t' xs he _ rel _ _ hb _ known
   obtain ⟨rfl, v, rfl, rfl⟩ := rel
   cases hb
-  have hx : V.find? x = some v := (get_index (k := 0) he rfl).symm
+  have hx : V.find? x = some v := (Env.get_index (k := 0) he rfl).symm
   refine .append (known.renamed ?_) (.append (known.renamed ?_) (known.after _ _ _))
   · show (((V.drop [x]).set y v).set z v).find? y = _
     rw [Env.find?_set, ite_eq_right ne, last, hx]
@@ -53,7 +53,7 @@ theorem Moves.cast {x y t : Nat} :
     refine .append (known.renamed ?_) (known.after _ _ _)
     show ((V.drop [x]).set y v).find? y = _
     rw [last]
-    exact get_index (k := 0) he rfl
+    exact Env.get_index (k := 0) he rfl
 
 /-- A trimmed endpoint keeps its cell on the second branch. -/
 theorem Moves.trim {k : Int} {x y t₀ t₁ : Nat} :
@@ -67,7 +67,7 @@ theorem Moves.trim {k : Int} {x y t₀ t₁ : Nat} :
     refine .append (known.renamed ?_) (known.after _ _ _)
     show ((V.drop [x]).set y [v]).find? y = _
     rw [last]
-    exact get_index (k := 0) he rfl
+    exact Env.get_index (k := 0) he rfl
 
 /-- An immediate is a known value. -/
 theorem Moves.constant {k : Int} {y t : Nat} :

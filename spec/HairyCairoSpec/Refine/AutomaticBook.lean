@@ -302,7 +302,7 @@ theorem Known.after {G : Gauge} {n : Nat} {V : Env Value} {fs : List Fact} (h : 
   simp only [Book.after, List.mem_filter, Bool.and_eq_true, Bool.not_eq_true',
     List.contains_eq_mem, decide_eq_false_iff_not] at hf
   refine (h f hf.1).congr ?_
-  rw [find?_setAll_of_not_mem _ _ _ hf.2.2, Env.find?_drop]
+  rw [Env.find?_setAll_of_not_mem hf.2.2, Env.find?_drop]
   simp [hf.2.1]
 
 /-- The facts that hold on each branch, from the actual relation and the result types. -/
@@ -362,7 +362,7 @@ variable {G : Gauge} {n : Nat} {p q : Felt} {V W : Env Value} {F : Dispatch}
 /-- A variable that is neither consumed nor rebound keeps its value. -/
 theorem untouched {x : Nat} (ys : List Value) (ha : x ∉ args) (hx : x ∉ xs) :
     ((V.drop args).setAll xs ys).find? x = V.find? x := by
-  rw [find?_setAll_of_not_mem _ _ _ hx, Env.find?_drop]
+  rw [Env.find?_setAll_of_not_mem hx, Env.find?_drop]
   simp [ha]
 
 theorem State.Holds.next (h : S.Holds G n p V) {ys : List Value} {fs : List Fact}
@@ -548,20 +548,6 @@ structure Handles (sem : ExecSem) (b : Nat) (ls rs : List Ty) (h k : Held) (grow
     (sem H).pre (us ++ errorCells h.pad a z :: ws) ∧ (sem H).Deterministic ∧
     (sem H).rel b (us ++ errorCells h.pad a z :: ws) [errorCells k.pad a (z + Felt.ofNat' grow)]
 
-theorem get_append {α : Type} {e : Env α} : ∀ {xs ys : List Nat} {as bs : List α},
-    e.get xs = some as → e.get ys = some bs → e.get (xs ++ ys) = some (as ++ bs)
-  | [], _, _, _, h, g => by cases h; exact g
-  | x :: xs, ys, _, bs, h, g => by
-    obtain ⟨a, as, ha, has, rfl⟩ := mapM_cons_some.mp h
-    have := get_append (e := e) (xs := xs) has g
-    simp only [Env.get] at this
-    simp [Env.get, ha, this]
-
-theorem get_cons {α : Type} {e : Env α} {x : Nat} {ys : List Nat} {a : α} {bs : List α}
-    (h : e.find? x = some a) (g : e.get ys = some bs) : e.get (x :: ys) = some (a :: bs) := by
-  simp only [Env.get] at g
-  simp [Env.get, h, g]
-
 /-- One statement on the panic value, with typed operands on both sides. -/
 def Body.handle {sem : ExecSem} {l r : List Nat} {ls rs : List Ty} {x y b grow : Nat} {h k : Held}
     (hp : P i = some (.invoke sem (l ++ x :: r) brs)) (held : S.held = some (x,h))
@@ -579,7 +565,7 @@ def Body.handle {sem : ExecSem} {l r : List Nat} {ls rs : List Ty} {x y b grow :
     simp only [hx, Option.getD_some, ends_errorCells, Felt.add_assoc']
     obtain ⟨good, go⟩ := tail.valid n F ready p _ (hv.hold (args := l ++ x :: r) y k p (z + Felt.ofNat' grow))
     refine ⟨good, fun H => ?_⟩
-    have get := get_append hu (get_cons hx hw)
+    have get := Env.get_append hu (Env.get_cons hx hw)
     obtain ⟨pre, det, rel⟩ := does.law H p (p + z) us ws tu tw
     rw [Felt.add_assoc'] at rel
     refine ⟨.deterministic hp get pre det rel br rfl (go H).1, fun out => ?_⟩

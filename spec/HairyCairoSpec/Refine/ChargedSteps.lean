@@ -11,17 +11,6 @@ variable {P : Nat → Option PStmt} {s : Signature} {i g k : Nat} {d : Int}
   {T : Env Ty} {V : Env Value} {args xs : List Nat} {ts : List Ty}
   {brs : List (Nat × List Nat)} {sigs : List (List Ty)} {start : Nat}
 
-private theorem find_after {xs : List Nat} {vs : List Value}
-    (h : g ∉ xs) : (V.setAll xs vs).find? g = V.find? g := by
-  induction xs generalizing V vs with
-  | nil => cases vs <;> rfl
-  | cons x xs ih =>
-    cases vs with
-    | nil => rfl
-    | cons a vs =>
-      simp only [List.mem_cons,not_or] at h
-      rw [Env.setAll,ih h.2,Env.find?_set,ite_eq_right h.1]
-
 /-- The second actual parameter is the unique declared gas binding. -/
 theorem initial {r : Nat} {ps : List Nat} {ins : List Ty} (tail : g ∉ ps)
     (params : s.ps = r :: g :: ps) (types : s.ins = scalar .rc :: scalar .gas :: ins)
@@ -32,13 +21,13 @@ theorem initial {r : Nat} {ps : List Nat} {ins : List Ty} (tail : g ∉ ps)
   obtain ⟨q,_,rfl,_,h⟩ := takeCell ok
   obtain ⟨x,rest,rfl,_,_⟩ := takeCell h
   refine ⟨x,?_,rfl⟩
-  rw [params,Env.ofList,Env.setAll,Env.setAll,find_after tail]
+  rw [params,Env.ofList,Env.setAll,Env.setAll,Env.find?_setAll_of_not_mem tail]
   simp [Env.find?_set]
 
 theorem State.ordinary (st : State s start T g d V) {vs : List Value}
     (fresh : g ∉ xs) (ok : Typed ts vs) :
     State s start (T.setAll xs ts) g d (V.setAll xs vs) :=
-  ⟨st.fit.setAll xs ok,st.funded,by rw [find_after fresh]; exact st.live⟩
+  ⟨st.fit.setAll xs ok,st.funded,by rw [Env.find?_setAll_of_not_mem fresh]; exact st.live⟩
 
 theorem State.drop (st : State s start T g d V) (h : g ∉ args) :
     State s start (T.drop args) g d (V.drop args) :=

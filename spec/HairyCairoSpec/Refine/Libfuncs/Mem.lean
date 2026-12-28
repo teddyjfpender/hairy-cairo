@@ -217,26 +217,6 @@ theorem storeCells_run {mem : Memory} {base total : Nat} {s₀ : Registers} :
       rw [hap'] at this
       simpa [Nat.add_assoc, Nat.add_comm 1 j] using this
 
-theorem mapM_length {α β : Type} {f : α → Option β} :
-    ∀ {l : List α} {vs : List β}, l.mapM f = some vs → vs.length = l.length
-  | [], vs, h => by cases h; rfl
-  | a :: l, vs, h => by
-    obtain ⟨_, ws, _, hws, rfl⟩ := mapM_cons_some.mp h
-    simp [mapM_length hws]
-
-theorem mapM_range' {β : Type} {f : Nat → Option β} :
-    ∀ {vs : List β} {s : Nat}, (∀ i (hi : i < vs.length), f (s + i) = some vs[i]) →
-      (List.range' s vs.length).mapM f = some vs
-  | [], _, _ => rfl
-  | v :: vs, s, h => by
-    rw [List.length_cons, List.range'_succ, List.mapM_cons]
-    have h0 := h 0 (by simp)
-    simp only [Nat.add_zero, List.getElem_cons_zero] at h0
-    have ih := mapM_range' (vs := vs) (s := s + 1) (fun i hi => by
-      have := h (i + 1) (by simp; omega)
-      simpa [Nat.add_assoc, Nat.add_comm 1 i] using this)
-    simp [h0, ih]
-
 /-- The stack reference `[ap - n], ..., [ap - 1]` reads the `n` cells below `ap`. -/
 theorem stackRef_eval {mem : Memory} {u : Registers} {a : Nat} {vs : List Felt}
     (hap : u.ap = a + vs.length)

@@ -113,10 +113,6 @@ represented by its two pointers. Each arm can have different padding. -/
 def ResultMatch (P : Nat → Option PStmt) (i x good j bad w : Nat) : Prop :=
   P i = some (.invoke (fun _ => enumMatch2 (max w 2) w 2) [x] [(i+1,[good]),(j,[bad])])
 
-private theorem removeHead {α : Type} (V : Env α) (x : Nat) (v : α) :
-    (V.set x v).drop [x] = V.drop [x] := by
-  simp [Env.drop, Env.set]
-
 /-- Raw success passes exactly its payload, with all padding removed. -/
 theorem ResultMatch.success {w : Nat} {v : Value} (test : ResultMatch P i x good j bad w)
     (length : v.length = w) (next : Family P H (i+1) ((V.drop [x]).set good v) out) :
@@ -129,7 +125,7 @@ theorem ResultMatch.success {w : Nat} {v : Value} (test : ResultMatch P i x good
     omega
   · have eq : max w 2 - w = 2 - w := by omega
     simp [tail, eq]
-  · rw [removeHead]
+  · rw [Env.drop_set]
     exact next
 
 /-- A recorded execution goes on with the same payload. -/
@@ -146,7 +142,7 @@ theorem ResultMatch.resumeSuccess {w : Nat} {v : Value} {append : Nat → Bool}
     ⟨0, _, rfl, .inl ⟨rfl,rfl,by simp [eq]⟩⟩
   obtain ⟨rfl, rfl⟩ := enumMatch2_det _ _ _ _ _ _ _ _ pre own rel
   cases branch
-  rwa [removeHead] at tail
+  rwa [Env.drop_set] at tail
 
 /-- Raw failure passes the actual payload, preserving the free address even
 when the second pointer wraps to zero in the field. -/
@@ -161,7 +157,7 @@ theorem ResultMatch.failure {w : Nat} {p : Felt} (test : ResultMatch P i x good 
     omega
   · have eq : max w 2 - 2 = w - 2 := by omega
     simp [tail, eq]
-  · rw [removeHead]
+  · rw [Env.drop_set]
     exact next
 
 /-- A checked failure continuation valid for every permissible pointer and
@@ -203,9 +199,7 @@ theorem FailurePath.align {pad : Nat}
   intro V q p fit read H
   refine Total.invoke (vals := []) (b := 0) (outs := []) hp rfl rfl nothing_det
     ⟨rfl,rfl,rfl⟩ rfl rfl ?_
-  have unchanged : (V.set bad [p,p+1]).drop [] = V.set bad [p,p+1] :=
-    List.filter_eq_self.mpr (by simp)
-  rw [unchanged]
+  rw [Env.drop_nil]
   exact tail V q p fit read H
 
 /-- The called function consumes its arguments. Its range-check result is

@@ -158,23 +158,6 @@ def Silent (c : Compiled) (ins : List RefExpr) : Bool :=
         br.outs.flatten.all (readsOk ins.flatten (ins.flatten.flatMap cellsOf))
     | _ => false
 
-theorem mapM_isSome {α β : Type} {f : α → Option β} :
-    ∀ {xs : List α}, (∀ x ∈ xs, (f x).isSome) → (xs.mapM f).isSome
-  | [], _ => rfl
-  | x :: xs, h => by
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (h x (List.mem_cons_self ..))
-    obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.mp (mapM_isSome fun z hz => h z (List.mem_cons_of_mem _ hz))
-    simp [hy, hys]
-
-theorem mapM_each {α β : Type} {f : α → Option β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ∀ x ∈ xs, (f x).isSome
-  | [], _, _, x, hx => by cases hx
-  | x :: xs, ys, h, z, hz => by
-    obtain ⟨y, zs, hy, hzs, _⟩ := mapM_cons_some.mp h
-    rcases List.mem_cons.mp hz with rfl | hz
-    · simp [hy]
-    · exact mapM_each hzs z hz
-
 theorem cellsOf_set {e : CellExpr} (h : (e.eval m s).isSome) : ∀ x ∈ cellsOf e, (x.read m s).isSome := by
   have bind {α β : Type} {x : Option α} {f : α → Option β} (h : (x.bind f).isSome) :
       ∃ a, x = some a ∧ (f a).isSome := by
@@ -241,7 +224,8 @@ theorem silent_serves (h : Silent c ins = true) (pre : List Sierra.Value → Pro
     simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
     obtain ⟨⟨hx, h0⟩, houts⟩ := h
     have code : c.code = [] := List.isEmpty_iff.mp nil
-    have known : ∀ e ∈ ins.flatten, (e.eval m s).isSome := mapM_each (eval_flatten hev)
+    have known : ∀ e ∈ ins.flatten, (e.eval m s).isSome := fun e he =>
+      let ⟨_, _, h⟩ := mapM_some_mem (eval_flatten hev) he; Option.isSome_of_eq_some h
     have some_ : (evalRefs m s br.outs).isSome := mapM_isSome fun r hr => mapM_isSome fun e he =>
       readsOk_sound known (houts e (List.mem_flatten.mpr ⟨r, hr, he⟩))
     obtain ⟨outs, eq⟩ := Option.isSome_iff_exists.mp some_

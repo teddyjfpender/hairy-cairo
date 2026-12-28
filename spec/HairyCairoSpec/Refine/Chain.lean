@@ -244,64 +244,13 @@ theorem Consumer.sound {k : TokenKind} {r t w : Nat} {y : Value}
 
 
 theorem untouched {t : Nat} {xs : List Nat} {ys : List Value} (h : t ∉ xs) :
-    (V.setAll xs ys).find? t = V.find? t := by
-  induction xs generalizing V ys with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mem_cons, not_or] at h
-    cases ys with
-    | nil => rfl
-    | cons y ys => rw [Env.setAll, ih h.2, Env.find?_set, ite_eq_right h.1]
+    (V.setAll xs ys).find? t = V.find? t := Env.find?_setAll_of_not_mem h
 
 theorem getAfter {t : Nat} {xs : List Nat} (v : Value) (h : t ∉ xs) :
-    (V.set t v).get xs = V.get xs := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.mem_cons, not_or] at h
-    have tail := ih h.2
-    simp only [Env.get] at tail
-    simp only [Env.get, List.mapM_cons, Env.find?_set, ite_eq_right (Ne.symm h.1), tail]
+    (V.set t v).get xs = V.get xs := Env.get_set_of_not_mem v h
 
 theorem getDropped {xs args : List Nat}
-    (fresh : ∀ x ∈ args, x ∉ xs) : (V.drop args).get xs = V.get xs := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    have absent : x ∉ args := fun h => fresh x h (by simp)
-    have tail := ih (fun t ht h => fresh t ht (List.mem_cons_of_mem _ h))
-    simp only [Env.get] at tail
-    simp [Env.get, List.mapM_cons, Env.find?_drop, tail,
-      absent]
-
-theorem getWritten {xs : List Nat} {ys : List Value} (n : Nat)
-    (len : ys.length = xs.length) (fresh : (xs.drop n).Nodup) :
-    (V.setAll xs ys).get (xs.drop n) = some (ys.drop n) := by
-  induction xs generalizing V n ys with
-  | nil => cases ys <;> simp_all [Env.get]
-  | cons x xs ih =>
-    cases ys with
-    | nil => cases len
-    | cons y ys =>
-      simp only [List.length_cons, Nat.succ.injEq] at len
-      cases n with
-      | zero =>
-        simp only [List.drop_zero, List.nodup_cons] at fresh
-        have sub := ih (V := V.set x y) 0 len fresh.2
-        simp only [Env.get, List.drop_zero] at sub
-        simp only [List.drop_zero, Env.setAll, Env.get, List.mapM_cons, untouched fresh.1,
-          Env.find?_set, ↓reduceIte, sub, Option.bind_eq_bind, Option.bind_some, Option.pure_def]
-      | succ n => exact ih n len fresh
-
-theorem getReverse {xs : List Nat} {ys : List Value} (get : V.get xs = some ys) :
-    V.get xs.reverse = some ys.reverse := by
-  induction xs generalizing ys with
-  | nil => cases get; rfl
-  | cons x xs ih =>
-    obtain ⟨y, ys, hy, hys, rfl⟩ := mapM_cons_some.mp get
-    have sub := ih hys
-    simp only [Env.get] at sub
-    simp [Env.get, List.reverse_cons, List.mapM_append, List.mapM_cons, hy, sub]
+    (fresh : ∀ x ∈ args, x ∉ xs) : (V.drop args).get xs = V.get xs := Env.get_drop_of_not_mem fresh
 
 /-- A linear sequence of verifiers. No consumer may overwrite a token
 needed later. The input range-check variable is immaterial. -/
@@ -356,11 +305,11 @@ theorem strengthen {d : Deferred} {args : List Nat}
   intro H b ins outs t ids V typed rel target len tail
   obtain ⟨rfl, _, ready, proof⟩ := d.prove _ _ _ typed rel
   cases target
-  have get := getWritten (V := V) d.offset len fresh
+  have get := Env.get_setAll_drop (e := V) d.offset len fresh
   apply proof
   rcases plan with forward | ⟨_, backward⟩
   · exact forward.valid tail get ready
-  · simpa only [List.mem_reverse] using backward.valid tail (getReverse get)
+  · simpa only [List.mem_reverse] using backward.valid tail (Env.get_reverse get)
       (by simpa only [List.mem_reverse] using ready)
 
 end Chain

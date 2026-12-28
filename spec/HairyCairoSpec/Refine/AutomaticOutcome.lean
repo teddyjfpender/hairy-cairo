@@ -466,27 +466,6 @@ def Flow.retOrdinary (hp : P i = some (.ret args)) (ht : T.get args = some ts)
     (read : ts.all Ty.readable) : Flow P i T (.ordinary ts) :=
   returnSuccess hp ht read fun _ ok => ok
 
-private theorem untouched {α : Type} {y : Nat} : ∀ (xs : List Nat) (vs : List α) (V : Env α),
-    y ∉ xs → (V.setAll xs vs).find? y = V.find? y
-  | [], _, _, _ => by simp [Env.setAll]
-  | _ :: _, [], _, _ => by simp [Env.setAll]
-  | x :: xs, v :: vs, V, h => by
-    simp only [List.mem_cons, not_or] at h
-    rw [Env.setAll, untouched xs vs _ h.2, Env.find?_set, ite_eq_right h.1]
-
-private theorem readBack (V : Env Value) (nodup : xs.Nodup) (h : vals.length = xs.length) :
-    (V.setAll xs vals).get xs = some vals := by
-  induction xs generalizing V vals with
-  | nil => cases vals <;> simp_all [Env.get]
-  | cons x xs ih =>
-    cases vals with
-    | nil => simp at h
-    | cons v vals =>
-      obtain ⟨absent, rest⟩ := List.nodup_cons.mp nodup
-      have tail := ih (V.set x v) rest (by simpa using h)
-      simp only [Env.get] at tail
-      simp [Env.get, Env.setAll, tail, untouched xs vals _ absent, Env.find?_set]
-
 variable {entry : Nat}
 
 /-- A tail call forwards every return, in order and with no leftover live data. -/
@@ -503,7 +482,7 @@ def Flow.forward (hp : P i = some (.call entry ps args xs)) (ht : T.get args = s
     obtain ⟨post, run⟩ := callee.valid _ (ok.env ps)
     have sizes := fun p => (post.length p).trans len
     exact ⟨post, fun H => .call hp hv (run H) sizes
-      (fun p => .ret hr (readBack _ nodup (sizes p)))⟩
+      (fun p => .ret hr (Env.get_setAll (sizes p) nodup))⟩
   blind _ _ same := by rw [same.get ht read]
   sites := callee.sites
   says V := callee.says (Env.ofList ps ((V.get args).getD []))
@@ -513,7 +492,7 @@ def Flow.forward (hp : P i = some (.call entry ps args xs)) (ht : T.get args = s
     simp only [hv, Option.getD_some]
     obtain ⟨_, zs, get, inner, len', tail⟩ := run.called hp
     cases hv.symm.trans get
-    have done : Total P H (i+1) ((V.drop args).setAll xs zs) zs := .ret hr (readBack _ nodup len')
+    have done : Total P H (i+1) ((V.drop args).setAll xs zs) zs := .ret hr (Env.get_setAll len' nodup)
     cases done.unique tail.unrecorded
     exact callee.told (ok.env ps) on inner
   mute _ _ same := by rw [same.get ht read]
