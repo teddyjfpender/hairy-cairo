@@ -267,5 +267,8 @@ import HairyCairoSpec.Starknet.Controls
 import HairyCairoSpec.Starknet.LinkControls
 import HairyCairoSpec.Contract.Action
 import HairyCairoSpec.Contract.Reader
+import HairyCairoSpec.Contract.Rewrite
+import HairyCairoSpec.Contract.RewriteControls
+import HairyCairoSpec.Contract.ClassControls
 import HairyCairoSpec.Contract.Entry
 import HairyCairoSpec.Contract.Controls

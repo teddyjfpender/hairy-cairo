@@ -4,8 +4,8 @@
 mod pool {
     use core::num::traits::Zero;
     use parts::{GateComponent, PurseComponent};
-    use starknet::ContractAddress;
     use starknet::storage::StoragePointerReadAccess;
+    use starknet::{ClassHash, ContractAddress, SyscallResultTrait};
 
     component!(path: PurseComponent, storage: purse, event: PurseEvent);
     component!(path: GateComponent, storage: gate, event: GateEvent);
@@ -61,6 +61,12 @@ mod pool {
         fn hand_over(ref self: ContractState, keeper: ContractAddress) {
             self.gate.check();
             self.gate.open(keeper);
+        }
+
+        #[external(v0)]
+        fn swap(ref self: ContractState, class: ClassHash) {
+            assert(class.is_non_zero(), 'no class');
+            starknet::syscalls::replace_class_syscall(class).unwrap_syscall();
         }
     }
 }
