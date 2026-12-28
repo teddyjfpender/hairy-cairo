@@ -33,12 +33,12 @@ theorem node_step (W : World c ws base halt first last mem) (ok : Checked c ws) 
   obtain ⟨i, at1, wf, shape, stone, size, h⟩ := node_parts (ok j n listed)
   cases op : i.opcode <;> simp only [op] at h
   · obtain ⟨up, move, h⟩ := h
-    exact nop_step W ok t0 t1 step2 G here apt st given at1 wf shape stone size op move h
+    exact nop_step W ok t0 t1 G here apt st given at1 wf shape stone step2 size op move h
   · rcases h with h | ⟨up, e, a, move, after, h⟩
     · obtain ⟨x, dA, aA, bA, O⟩ := opened W at1 st
       exact (fails_sound W stone O h).elim
-    · exact assert_step W ok t0 t1 step2 G here apt st given at1 wf shape stone op move after h
-  · exact call_step W ok t0 t1 step2 G here apt st given at1 wf shape stone size op h
+    · exact assert_step W ok t0 t1 G here apt st given at1 wf shape stone step2 op move after h
+  · exact call_step W ok t0 t1 G here apt st given at1 wf shape stone step2 size op h
   · exact ret_step W ok t0 t1 G here apt st given at1 wf shape stone op h
 
 theorem named_flat {o ap fp : Nat} (h1 : 1 ≤ ap) (h2 : 1 ≤ fp) : (named o ap fp).flat (bases base halt) = ⟨base + o, ap, fp⟩ := by
