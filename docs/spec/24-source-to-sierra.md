@@ -978,8 +978,10 @@ the [summaries](../../spec/HairyCairoSpec/Calls/Erc20.lean). The proof is about 
 with this source has the name of its summary in `summary`, and `summarized` is the theorem. `transfer_only_balances` is an example: `transfer` writes nothing but balances, in every finished call of the CASM. An
 accepted row without `summary` has another source text. It does not say that something is wrong.
 
-`hc certify NEW --original OLD -o DIR` writes the files for the command, but it leaves the list `l1_handler` out of `class-entries.json`. Add it, empty if the class has no such
-entry point. `make test-openzeppelin` runs [`check_source_calls.py`](../../tools/check_source_calls.py):
+`hc certify NEW --original OLD --source FILE` runs this command on the files that it checked, and
+[puts the answer into its report](../certify.md#compare-a-contract-with-its-cairo-source). The options `--source-entry`, `--source-contract`, `--source-at` and `--source-module`
+stand for `--require`, `--contract`, `--at` and `--module`. There is none for `--official`. To run the command yourself, take the files that `-o DIR` writes. `class-entries.json` has all
+three lists of entry points. A version of `hc` before this option left `l1_handler` out. `contract-source` refuses such a file, because a missing list is not an empty one. `make test-openzeppelin` runs [`check_source_calls.py`](../../tools/check_source_calls.py):
 
 - The original and the optimized class are accepted at the same 9 of 19 entry points.
 - A broken class on one side, a changed source, the optimized class of another contract, and entry points that are missing, exchanged or unknown are refused at the entry points

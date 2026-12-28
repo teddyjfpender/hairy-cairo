@@ -293,6 +293,9 @@ hc certify token.contract_class.json --require finished-calls-listed --json
 hc-check finished-calls sierra.json casm.json cert.json costs.json class-entries.json --json
 ```
 
+`class-entries.json` has the rows `[selector, function, offset]` of the lists `external`, `constructor` and `l1_handler`. This command also reads
+an older file without `l1_handler`. It has no model of a message from L1, so the answer says nothing about that list, whether it is there or not.
+
 The receipt has the digests of the five files, and for each entry point the premises of its theorem or the reason
 against it. The scope `every-entry-point` means that one certificate covers all of them. `tools/test_certify.py` forges
 the receipt in every field, and gives the checker files of two classes, exchanged offsets, an offset inside a

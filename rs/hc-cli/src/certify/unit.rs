@@ -13,6 +13,7 @@ use hc_sierra::SierraProgram;
 use num_bigint::BigUint;
 use serde_json::{Value, json};
 
+use super::cairo;
 use super::front;
 use super::place::{Map, Place};
 use super::premises::Premises;
@@ -118,6 +119,8 @@ pub(super) struct Unit {
     pub(super) contracts: Vec<String>,
     /// The official front end made the Sierra. Then no claim can be about the source.
     pub(super) official: bool,
+    /// The Cairo source of a class, if the user gives it to compare with.
+    pub(super) asked: Option<cairo::Asked>,
 }
 
 impl Unit {
@@ -164,7 +167,7 @@ impl Unit {
         for (name, bytes) in &self.files {
             ensure!(fs::read(self.path(name))? == *bytes, "{name} changed during the checks");
         }
-        Ok(())
+        self.asked.as_ref().map_or(Ok(()), cairo::Asked::unchanged)
     }
 
     /// Ask the oracle for the gas costs of this Sierra. An unmetered program needs them only
@@ -210,7 +213,8 @@ impl Unit {
     }
 
     /// Give each entry point the offset that its function has in the CASM, and stage the tables of both
-    /// classes for the checker. It has no model of a message from L1.
+    /// classes for the checker. All three lists of the class are there, also an empty one, because a check
+    /// must not take a list that nobody wrote for a class without such entry points.
     fn tables(&mut self) -> Result<()> {
         let cert: Value = serde_json::from_slice(self.bytes(CERT).context("missing certificate")?)?;
         for entry in &mut self.entries {
@@ -221,7 +225,10 @@ impl Unit {
             let rows = self.entries.iter().filter(|e| e.kind == kind);
             rows.map(|e| json!([e.number.to_string(), e.function, e.offset])).collect::<Vec<_>>()
         };
-        let tables = json!({"external": rows("external"), "constructor": rows("constructor")});
+        let tables = json!({
+            "external": rows("external"), "constructor": rows("constructor"),
+            "l1_handler": rows("l1-handler"),
+        });
         self.put(ENTRIES, canonical(&tables)?)
     }
 
@@ -298,6 +305,7 @@ pub(super) fn class(path: &Path, bytes: Vec<u8>, class: &Value) -> Result<Unit, 
         premises: None,
         contracts: Vec::new(),
         official: false,
+        asked: None,
     };
     unit.put(CLASS, bytes)?;
     unit.put(SIERRA, serde_json::to_vec(&sierra).context("encoding Sierra")?)?;

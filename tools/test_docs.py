@@ -188,7 +188,7 @@ def table() -> str:
              f" all of them in {sum(n == row['entry_points'] for n, row in zip(written, known))} contracts, and none in"
              f" {written.count(0)}. This check is experimental: four reviews found thirteen sources that it accepted wrongly before the release, we found two more, and the fourth review a way round the tool for the cross-check;"
              " its reading of Cairo is tested and not proved, and it is no defence against someone who writes the source to deceive you."
-             " `hc certify` does not run it.")
+             " `hc certify` runs it only with `--source`, and it gives no claim.")
     big, small = (list(record[group].values()) for group in ("official-front-end", "official-small"))
     good = [sum("sierra-to-casm" in row["claims"] for row in rows) for rows in (big, small)]
     note += (" With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the"

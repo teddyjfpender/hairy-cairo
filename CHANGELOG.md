@@ -27,7 +27,7 @@ This file lists what changed for people who use hairy-cairo.
   same calls to Starknet and the same result, for all calldata, callers and replies. It reads maps, events, the caller, and components from other
   files and packages. It covers most entry points of the example contracts of the Cairo compiler, and of `ERC20Upgradeable` of
   OpenZeppelin 4.0.1 among others `transfer`, `approve` and `transfer_from`. `ByteArray` and `ClassHash` are still missing. See [what it covers](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts).
-  `hc certify` does not use it yet. It is experimental: four reviews found thirteen sources that it accepted wrongly before the release, we found two more, and the fourth review a way round the tool for the cross-check; its reading of Cairo is tested and not proved, and a
+  It is experimental: four reviews found thirteen sources that it accepted wrongly before the release, we found two more, and the fourth review a way round the tool for the cross-check; its reading of Cairo is tested and not proved, and a
   positive answer is no defence against someone who writes the source to deceive you. With `--official` it also compares the class that the official
   compiler makes from the same files, and accepts only what both classes do. `tools/cross_check_contract.py` makes that class.
 - A property that follows from the Cairo source of an entry point holds for the CASM of a class at each entry point whose row `hc-check contract-source`
@@ -35,11 +35,16 @@ This file lists what changed for people who use hairy-cairo.
   accepted. The sources of `transfer`, `approve`, `transfer_from` and `transferFrom` of OpenZeppelin's
   `ERC20Upgradeable` 4.0.1 are proved to run the summaries above. This is experimental, like the reader of the source. See
   [From the source to optimized CASM](docs/spec/24-source-to-sierra.md#2485-from-the-source-to-optimized-casm).
+- `hc certify CLASS --source FILE` runs this comparison on the files that it checks, also with `--original`. `--source-entry NAME` fails the run unless that entry
+  point is accepted. The result is experimental and no claim, because our reader of Cairo is tested and not proved. The report has it in the new field
+  `contract_source`, only with this option. See [Compare a contract with its Cairo source](docs/certify.md#compare-a-contract-with-its-cairo-source).
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
 
 ### Changed
 
+- `class-entries.json`, which `hc certify -o` writes for a contract class, now also has the list `l1_handler`. So the file has another digest.
+  `hc-check finished-calls` still reads files without this list.
 - In the Lean model of `optimized-to-original`, an array whose two pointers are in the wrong order was empty. Now its length is the
   difference of the pointers in the field, so it wraps round and is long. For all other arrays nothing changes. The change is in
   `Shape.content`, and the theorems about optimized contracts hold with the new meaning.

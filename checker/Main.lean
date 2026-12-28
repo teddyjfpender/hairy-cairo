@@ -69,13 +69,14 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check finished-calls <program.sierra.json> <casm.json> <cert.json> <costs.json> <entries.json> --json`: which
   entry points of a contract class are covered by the theorem about calls that end
   (`HairyCairoChecker/Starknet/Report.lean`). It does not say that a call ends.
-  `entries.json` has the rows `[selector, function, offset]` of the lists `external` and `constructor`.
+  `entries.json` has the rows `[selector, function, offset]` of the lists `external` and `constructor`. It can also have the list
+  `l1_handler`. The answer has no row for these entry points and says nothing about them.
 * `hc-check contract-source <contract.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json> <entries.json>
   [--contract NAME] [--at MODULE] [--module MODULE FILE].. [--official SIERRA CASM CERT COSTS ENTRIES]
   [--original SIERRA COSTS SIGNATURES] [--require NAME].. --json`: which entry points of a contract, as written in Cairo,
   agree with the compiled class. `--at` is the module of the first file, and `--module` gives a file with components. The
   wrappers and the storage access are derived from the source (`HairyCairoChecker/Contract/Report.lean`). The claim is
-  about calls that end. Here `entries.json` also has the list `l1_handler`. `--official` gives the class that the official compiler makes from
+  about calls that end. Here `entries.json` must also have the list `l1_handler`. `--official` gives the class that the official compiler makes from
   the same files, and then only what is accepted for that class too is accepted. Experimental: that our reading of the source is that of
   the official compiler is tested and not proved. The class can be an optimized one. `--original` gives the program from which it was made,
   and then nothing is accepted if the CASM does not fit that program too, as `optimized-casm` checks it. A property that is
@@ -545,6 +546,13 @@ private def checkSourceCasm (metered : Bool) (source sierra casm cert costs : St
     IO.println (Json.mkObj ([("result", .str "refused"), ("reason", .str e)] ++ digests)).compress
     return 1
 
+/-- The external entry points and the constructor in a table of entry points. The theorem about calls that end is not about L1 handlers.
+A table can list them, as `hc certify` does, and then their rows must be readable. Older tables have no such list. -/
+private def callTables (entries : Json) : Except String (List V1.Starknet.Point × List V1.Starknet.Point) := do
+  unless (entries.getObjVal? "l1_handler").isOk do return ← V1.Starknet.tables entries
+  let (external, constructor, _) ← V1.Contract.tables entries
+  return (external, constructor)
+
 /-- Checks every entry point of a contract class. The answer has one row for each, with the premises of its
 theorem or the reason against it. It is accepted if one row is. -/
 private def checkClass (sierra casm cert costs entries : String) : IO UInt32 := do
@@ -559,7 +567,7 @@ private def checkClass (sierra casm cert costs entries : String) : IO UInt32 := 
     let cert ← V1.Cert.parse t
     let table ← Gas.Costs.parse k cert.upstream
     unless table.sierraSha256 == digest do throw "OBL-COST-BIND: the gas costs belong to another Sierra program"
-    let (external, constructor) ← V1.Starknet.tables e
+    let (external, constructor) ← callTables e
     V1.Starknet.answer p (← V1.Casm.parse c) cert table external constructor
   let (accepted, whole, rows, reason) := match result with
     | .ok (n, whole, rows) => (n != 0, whole, rows, if n != 0 then [] else ["no entry point is accepted"])

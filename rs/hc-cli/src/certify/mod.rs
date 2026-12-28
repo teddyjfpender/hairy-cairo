@@ -4,6 +4,7 @@
 //! in every byte.
 
 mod adapters;
+mod cairo;
 mod calls;
 mod checks;
 mod claims;
@@ -46,7 +47,7 @@ use crate::{Failure, upstream};
 pub(crate) fn capabilities() -> Value {
     use clap::ValueEnum;
     let names: Vec<_> = Claim::value_variants().iter().map(|c| c.name()).collect();
-    json!({"format": FORMAT, "capabilities": ["certify.casm"], "claims": names})
+    json!({"format": FORMAT, "capabilities": ["certify.casm", "certify.contract-source"], "claims": names})
 }
 
 #[derive(Debug, clap::Args)]
@@ -80,6 +81,8 @@ pub(crate) struct Options {
     /// Select one method for --require contract-entry by kind and hex selector, e.g. external:0x123.
     #[arg(long, value_name = "NAME", value_parser = adapters::entry_target)]
     entry: Option<String>,
+    #[command(flatten)]
+    cairo: cairo::Options,
     /// Print the full report as JSON.
     #[arg(long)]
     json: bool,
@@ -207,6 +210,19 @@ impl Options {
             claims.push(Claim::OptimizedToOriginal);
         }
         claims
+    }
+
+    /// The Cairo source to compare with, if there is one.
+    fn source_files(&self, input: &Input) -> Result<Option<cairo::Asked>> {
+        let asked = self.cairo.read()?;
+        if asked.is_some() && !matches!(input, Input::Class(..)) {
+            let kind = input.kind();
+            let reason = format!(
+                "--source compares a contract class with its Cairo source. The input is a {kind}"
+            );
+            return Err(Problem::new(Code::Usage, reason, CLASS_FILE).into());
+        }
+        Ok(asked)
     }
 
     /// The class to compare with, if there is one.
@@ -347,6 +363,7 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
         return Err(Problem::new(Code::Usage, "--casm needs a contract class", CLASS_FILE).into());
     }
     let (compared, required) = (options.compared(input)?, options.required());
+    let asked = options.source_files(input)?;
     let name = options.path.display().to_string();
     let front = options.frontend.unwrap_or(Front::Native);
     if let Some(dir) = &options.out {
@@ -414,6 +431,8 @@ fn examine(options: &Options, input: &Input) -> Result<Vec<Outcome>> {
                 Session { unit: &mut unit, checker: &checker, required: &options.require };
             checks.push(session.storage_safe(&checks, options.reject_external));
         }
+        unit.asked.clone_from(&asked);
+        checks.extend(cairo::check(&unit, &checker, &checks));
         unit.unchanged()?;
         let notes = program.map(Program::notes).unwrap_or_default();
         rows.push(Outcome::Checked(Box::new(unit), checks, notes));
@@ -487,8 +506,10 @@ fn judge(
         let needed = check.offers.iter().any(|claim| {
             (*claim == Claim::SierraToCasm || required.contains(claim)) && !claims.contains(claim)
         });
-        // A certified program needs the agreement of the second backend, which offers no claim.
-        check.status == Status::Failed && (needed || check.id == "second-backend")
+        // A certified program needs the agreement of the second backend, which offers no claim. The comparison
+        // with the source offers none either, and it runs only if the user asks for it.
+        check.status == Status::Failed
+            && (needed || matches!(check.id, "second-backend" | cairo::ID))
     };
     for check in checks {
         let why = check.reason.as_deref().unwrap_or("no reason given");
@@ -568,6 +589,13 @@ fn summarize(options: &Options, rows: &[Outcome]) -> Summary {
             Outcome::Checked(unit, checks, _) => {
                 let (one, mut why) =
                     judge(&unit.name, checks, &options.required(), options.reject_external);
+                let lacking = cairo::reasons(unit, checks);
+                let one = if one == Verdict::Certified && !lacking.is_empty() {
+                    Verdict::NotCertified
+                } else {
+                    one
+                };
+                why.extend(lacking.iter().map(|text| format!("{}: {text}", unit.name)));
                 let reached = granted(checks);
                 if unit.official && !official_claims(&reached) {
                     why.push(format!(
@@ -781,7 +809,8 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     } else if let Some(command) = suggestion["command"].as_str() {
         (Value::Null, json!(format!("use the official front end: {command}")))
     } else {
-        (Value::Null, next(summary.verdict, &units, &missing))
+        let help = next(summary.verdict, &units, &missing);
+        (Value::Null, if help.is_null() { cairo::advice(&units) } else { help })
     };
     let front = options.frontend.unwrap_or(Front::Native);
     let source = match kind {
@@ -809,6 +838,8 @@ fn render(options: &Options, kind: &str, summary: &Summary, rows: &[Outcome]) ->
     } else {
         report::gaps(claims, source, compared, known, &left)
     };
+    let gaps: Vec<&str> =
+        gaps.into_iter().chain(cairo::used(&units).then_some(cairo::GAP)).collect();
     json!({
         "format": FORMAT, "hc": env!("CARGO_PKG_VERSION"), "cairo": TARGET.version(),
         "input": {"path": options.path.display().to_string(), "kind": kind, "versions": null,
@@ -861,7 +892,7 @@ fn publish(options: &Options, report: &Value, rows: &[Outcome]) -> Result<()> {
 fn save(options: &Options, text: &str) -> Result<()> {
     if let Some(path) = &options.report {
         let inputs = [Some(&options.path), options.casm.as_ref(), options.original.as_ref()];
-        let inputs = inputs.into_iter().flatten();
+        let inputs = inputs.into_iter().flatten().chain(options.cairo.paths());
         let inputs: Vec<_> = inputs.filter(|path| path.is_file()).cloned().collect();
         let files = vec![(path.clone(), text.into())];
         crate::output::reports(&inputs, files).context("writing the report")?;
