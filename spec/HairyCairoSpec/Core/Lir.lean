@@ -411,8 +411,8 @@ theorem realizes_related (g : Scope) (v : Env Refine.Value) :
       exact h key.1 cells found
     · cases found
 
-
-private theorem read_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
+/-- Reading by resolved name is reading by slot. -/
+theorem read_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
     read (related g v) (names g xs) = v.get xs := by
   induction xs with
   | nil => rfl
@@ -421,7 +421,8 @@ private theorem read_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) 
     simp only [read, names, Env.get, List.map_cons, List.mapM_cons] at ih ⊢
     rw [here, ih]
 
-private theorem consume_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
+/-- Consuming by resolved name is dropping the slots. -/
+theorem consume_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
     consume (related g v) (names g xs) = related g (v.drop xs) := by
   funext x
   unfold consume related
@@ -452,7 +453,8 @@ private theorem replace_related (g : Scope) (v : Env Refine.Value) (x : Nat) (a 
   · have neq : y ≠ bindName g x := fun e => h (congrArg Prod.fst e)
     simp [h,neq]
 
-private theorem assign_related (g : Scope) (v : Env Refine.Value) (xs : List Nat)
+/-- Binding by resolved name is binding the slots. -/
+theorem assign_related (g : Scope) (v : Env Refine.Value) (xs : List Nat)
     (vs : List Refine.Value) :
     assign (related g v) (names g xs) vs = related g (v.setAll xs vs) := by
   induction xs generalizing v vs with
@@ -579,7 +581,8 @@ theorem backward_ill {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i
 /-! The converse simulation. Resolving the local names cannot introduce a new
 return value or a failing precondition, including in a nested call. -/
 
-private theorem mapped_edge {l : Layout} {g : Scope} {edges : List (Nat × List Nat)}
+/-- An edge of a resolved branch comes from an edge of the statement. -/
+theorem mapped_edge {l : Layout} {g : Scope} {edges : List (Nat × List Nat)}
     {b : Nat} {dst : Point} {xs : List Binder}
     (e : (edges.map fun r => (l.point r.1,names g r.2))[b]? = some (dst,xs)) :
     ∃ pc vars, edges[b]? = some (pc, vars) ∧ dst = l.point pc ∧ xs = names g vars := by
