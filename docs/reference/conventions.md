@@ -65,9 +65,10 @@ The report goes to standard output. Messages go to standard error and start with
 | `refused:` | The answer is no, and there is no report. The exit code is 1. |
 | `unknown:` | The command does not support the input and stops, with exit code 3 |
 | `warning:` | The command goes on |
-| `note:` | What the command starts now, and why it takes longer |
+| `note:` | What the command starts now, and why it takes longer. In a terminal, a command that works for more than 10 seconds also says so, with the program that runs now. A log does not get these lines. |
 
-[Errors with a code](../errors.md) lists the codes and next steps that can follow. Do not read the text with a program.
+The lines `next:`, `code:` and `help:` can follow: what to do now, the [code of the error](../errors.md), and the `hc explain` command that
+says what it means. Do not read the text with a program.
 It can change at any time.
 
 ## JSON

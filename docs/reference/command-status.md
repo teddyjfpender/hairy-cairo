@@ -59,6 +59,7 @@ production-ready (`production: false`). A state on this page is about the comman
 | `hc assemble-ir` | `internal` | Structured CASM to bytecode | `check_ir.py` | It checks no optimization. |
 | `hc sierra-text` | `internal` | Print Sierra as text | - | Only used by other tests |
 | `hc sierra-sections` | `internal` | Sizes of the parts of a Sierra text | the differential test | - |
+| [`hc explain`](../errors.md) | `usable` | The tables of [Errors with a code](../errors.md), [Read a report](../guide/read-a-report.md) and [Troubleshooting](../guide/troubleshooting.md), built into `hc`. It reads no program and checks nothing. | `test_run.py` | It has no `--json`. It knows a message only if a table has a part of it. |
 | `hc decode`, `hc version` | `internal` | One instruction word, and the versions of the programs for a bug report | - | No test of their own |
 
 ## Not a command yet

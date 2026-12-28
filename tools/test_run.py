@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Test `hc run`: arguments, results, panics, the choice of the function, and the files of a report.
+"""Test `hc run`: arguments, results, panics, the choice of the function, and the files of a report. Also test
+what `hc` says after the first mistakes of a new user, with each command, and `hc explain`.
 
 `hc run` takes values as they are written in Cairo, and CASM does not check what a caller passes. So
 wrong values must stop before the program starts. The files of `hc certify -o` must be the ones that
@@ -327,6 +328,58 @@ def choices(t: Tests, source: Path) -> None:
     t.refuse(contract, text="does not call contracts")
 
 
+def mistakes(t: Tests) -> None:
+    """The first mistakes of a new user. The message must name what the user meant."""
+    here = t.work / "mistakes"
+    here.mkdir()
+    (here / "total.cairo").write_text("fn main(x: u8) -> u8 { x }\nfn other() -> u8 { 1 }\n")
+    (here / "build/target/dev").mkdir(parents=True)
+    (here / "build/target/dev/a_A.contract_class.json").write_text("{}")
+
+    def say(*args, code: str | None, says: str, status: int = 2) -> str:
+        done = subprocess.run([t.hc, *args], env=t.env, cwd=here, capture_output=True, text=True, timeout=600)
+        want = done.returncode == status and says in done.stderr and "\nnext: " in done.stderr
+        require(want and (code is None or f"\ncode: {code}\n" in done.stderr), f"hc {args}: expected `{says}`: {done}")
+        return done.stderr
+
+    say("runn", "total.cairo", code="usage", says="use `hc run`")
+    say("optimise", "total.cairo", code="usage", says="use `hc optimize`")
+    say("total.cairo", code="usage", says="`hc run total.cairo`")
+    say("gas", "dif", "a", "b", code="usage", says="use `hc gas diff OLD NEW`")
+    say("run", code="usage", says="`hc run total.cairo`")
+    say("optimize", "total.cairo", code="usage", says="--no-gas -o")
+    say("optimize", "total.cairo", "-o", "out", code="usage", says="--no-gas for a program")
+    say("optimize", "a_A.contract_class.json", "-o", "out", code="usage", says="next: add --contract")
+    say("certify", "total.cairo", "--requre", "typed", code="usage", says="use --require,")
+    say("certify", "total.cairo", "--require", "typd", code="usage", says="use typed,")
+    for command in ("run", "facts", "panics", "bound"):
+        text = say(command, "total.cario", code="missing-file", says="next: use total.cairo, if you mean this one")
+        require("\nhelp: hc explain missing-file\n" in text, text)
+    say("diff", "total.cario", "total.cairo", code="missing-file", says="next: use total.cairo,")
+    say("run", "nothing-like-it.cairo", code="missing-file", says=str(here))
+    say("run", "total.cairo", "--entry", "mian", code="usage", says="next: use --entry main,")
+    say("run", "total.cairo", "--entry", "main", code="usage", says="one value for each parameter")
+    (here / "build/Scarb.toml").write_text("")
+    say("facts", "build", code="usage", says="next: give build/target/dev, ")
+    say("bound", "build/target/dev", code="usage", says="next: give build/target/dev/a_A.contract_class.json")
+    say("optimize", "total.cairo", "--no-gas", "-o", "build", code="output-exists", says="nothing in it was changed".capitalize())
+    # Another version of Scarb is no answer about the bundle or the program.
+    (here / "scarb").write_text("#!/bin/sh\necho 'scarb 2.1.0 (x)'\n")
+    (here / "scarb").chmod(0o755)
+    before, t.env = t.env, t.env | {"HC_SCARB": str(here / "scarb")}
+    say("run", "build", code="wrong-version", says="set HC_SCARB")
+    done = t.call("certify", here / "build", "--json")
+    require(done.returncode == 2 and json.loads(done.stdout)["code"] == "wrong-version", f"another Scarb: {done}")
+    t.env = before
+    # The text of an explanation is the one of the page.
+    done = t.call("explain", "wrong-version")
+    require(done.returncode == 0 and done.stdout.startswith("wrong-version\n") and "docs/errors.md" in done.stdout, f"{done}")
+    require("OBL-COMPLETE" in t.call("explain", "refused: OBL-COMPLETE: x").stdout, "a code in a message")
+    require("stale-class" in t.call("explain").stdout, "the list of codes")
+    say("explain", "stale-clas", code="usage", says="use `hc explain stale-class`")
+    say("explain", "nothing like that", code="usage", says="no page explains")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hc", "hs", "checker"):
@@ -336,6 +389,7 @@ def main() -> None:
         t = Tests(args, Path(folder).resolve())
         source = t.work / "values.cairo"
         source.write_text(VALUES)
+        mistakes(t)
         choices(t, source)
         calls(t, source)
         calls(t, source, "--no-gas")

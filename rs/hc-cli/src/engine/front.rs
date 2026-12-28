@@ -76,17 +76,18 @@ fn run(
     settings: &[String],
 ) -> Result<(Vec<u8>, Vec<u8>, String), Failure> {
     let [out, facts] = ["front.next.json", "front.facts.json"].map(|f| store.path(f));
-    let done = Command::new(tool("HC_HS", "hc-hs"))
-        .arg("compile-cairo")
-        .arg(std::path::absolute(source).context("finding the source")?)
-        .arg("-o")
-        .arg(&out)
-        .arg("--facts")
-        .arg(&facts)
-        .arg("--allow-warnings")
-        .args(settings)
-        .output()
-        .context("cannot run hc-hs (set HC_HS)")?;
+    let done = crate::process::output(
+        Command::new(tool("HC_HS", "hc-hs"))
+            .arg("compile-cairo")
+            .arg(std::path::absolute(source).context("finding the source")?)
+            .arg("-o")
+            .arg(&out)
+            .arg("--facts")
+            .arg(&facts)
+            .arg("--allow-warnings")
+            .args(settings),
+    )
+    .context("cannot run hc-hs (set HC_HS)")?;
     if !done.status.success() {
         return Err(crate::refused("hc-hs", &done));
     }
@@ -123,7 +124,7 @@ pub(super) fn entries(store: &Store, origin: &Origin<'_>) -> Result<(Costs, Vec<
             out.insert(f.entry, need.gas);
         } else {
             let name = program.function_names.get(&f.id).map_or("an entry point", String::as_str);
-            eprintln!("{NAME}: not compared: {name} uses a builtin before it withdraws gas");
+            eprintln!("note: {NAME}: not compared: {name} uses a builtin before it withdraws gas");
             left.push(name.to_owned());
         }
     }
@@ -153,11 +154,11 @@ impl Search<'_> {
         let bytes = match run(self.store, self.path, &args) {
             Ok((bytes, ..)) => bytes,
             Err(why) => {
-                eprintln!(
+                super::detail(format_args!(
                     "{NAME}: skipped {}: {}",
                     settings(below, passes),
                     first_line(&why.error())
-                );
+                ));
                 return Ok(());
             }
         };
@@ -219,14 +220,18 @@ pub(super) fn versions(
         match made {
             Ok(made) => out.extend((made.price < now).then_some(made)),
             Err(why) => {
-                eprintln!("{NAME}: skipped {}: {}", settings(below, &passes), first_line(&why));
+                super::detail(format_args!(
+                    "{NAME}: skipped {}: {}",
+                    settings(below, &passes),
+                    first_line(&why)
+                ));
             }
         }
     }
     let cheaper = out.len();
-    eprintln!(
+    super::detail(format_args!(
         "{NAME}: {tried} settings, {different} different programs, {cheaper} cheaper by the estimate"
-    );
+    ));
     out.sort_by_key(|c| c.price);
     out.truncate(REFUSED);
     Ok(out)

@@ -288,7 +288,10 @@ pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Produ
         match valid(&candidate) {
             Ok(()) => return Ok(candidate),
             Err(err) if std::env::var_os("HC_TRACE_CANDIDATES").is_some() => {
-                eprintln!("multiplication specialization declined ({} sites): {err}", sites.len());
+                super::detail(format_args!(
+                    "multiplication specialization declined ({} sites): {err}",
+                    sites.len()
+                ));
             }
             Err(_) => {}
         }

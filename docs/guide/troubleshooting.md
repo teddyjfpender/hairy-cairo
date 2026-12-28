@@ -1,9 +1,22 @@
 # Troubleshooting
 
-Find your message in a table. For problems with the build, see
-[When something fails](install.md#when-something-fails) on the installation page. If the report says
-`NOT CERTIFIED`, see [Refusals](read-a-report.md#refusals). If it has a code, such as `code: stale-class`,
-see [Errors with a code](../errors.md).
+If the message has a code, ask `hc`. It knows the codes of [errors](../errors.md) and of [refusals](read-a-report.md#refusals),
+the [claims](read-a-report.md#claims), and the messages on this page:
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+hc explain OBL-COMPLETE
+```
+
+```text
+OBL-COMPLETE
+  Why: The compiler has no proof rule for one or more operations. The report lists the first ones.
+  What to do: Avoid the operation, or wait for a rule
+  From docs/guide/read-a-report.md, The step from Sierra to CASM was refused
+```
+
+Without a code, find your message in a table below. For problems with the build, see
+[When something fails](install.md#when-something-fails) on the installation page.
 
 ## The command does not start
 

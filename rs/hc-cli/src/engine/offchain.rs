@@ -45,7 +45,7 @@ pub(super) struct State {
 fn propose(args: impl FnOnce(&mut Command)) -> Result<Result<Value, String>> {
     let mut cmd = Command::new(tool("HC_OPT", "hc-opt"));
     args(&mut cmd);
-    let output = cmd.output().context("cannot run hc-opt (set HC_OPT)")?;
+    let output = crate::process::output(&mut cmd).context("cannot run hc-opt (set HC_OPT)")?;
     match output.status.code() {
         Some(0) => Ok(Ok(serde_json::from_slice(&output.stdout).context("invalid proposal")?)),
         Some(3) => Ok(Err(String::from_utf8_lossy(&output.stderr).trim().to_owned())),
@@ -226,12 +226,15 @@ impl Space for Program<'_> {
     fn lost(&self, site: &String, why: &str) {
         // Each step of a sequence ends with candidates that did not help.
         if self.rule.limits.rounds == 1 {
-            eprintln!("{}: refused {site}: {why}", self.rule.name);
+            super::detail(format_args!("{}: refused {site}: {why}", self.rule.name));
         }
     }
 
     fn stopped(&self, left: usize, checks: usize) {
-        eprintln!("{}: {left} sites left untried after {checks} checks", self.rule.name);
+        super::detail(format_args!(
+            "{}: {left} sites left untried after {checks} checks",
+            self.rule.name
+        ));
     }
 }
 
@@ -248,14 +251,18 @@ fn plan(store: &Store, rule: &Offchain, state: &State) -> Result<bool> {
     if rule.name == "product" {
         cmd.arg(store.path(&state.code));
     }
-    let output = cmd.output().context("cannot run hc-check (set HC_CHECK)")?;
+    let output = crate::process::output(&mut cmd).context("cannot run hc-check (set HC_CHECK)")?;
     match output.status.code() {
         Some(0) => {
             fs::write(store.path("rule.plan"), output.stdout)?;
             Ok(true)
         }
         Some(3) => {
-            eprintln!("{}: {}", rule.name, String::from_utf8_lossy(&output.stderr).trim());
+            super::detail(format_args!(
+                "{}: {}",
+                rule.name,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
             Ok(false)
         }
         _ => bail!("hc-check {command}: {}", String::from_utf8_lossy(&output.stderr).trim()),
@@ -376,7 +383,7 @@ fn cheapest(store: &Store, options: &Options<'_>, versions: &[State]) -> Result<
         ensure!(*expected.get_or_insert_with(|| results.clone()) == results, "a sample differs");
         let words = usize::try_from(v.doc["code_size"].as_u64().context("missing code size")?)?;
         let price = Price { cost, words };
-        eprintln!("{}: {cost} steps, {words} words", v.code);
+        super::detail(format_args!("{}: {cost} steps, {words} words", v.code));
         if best.is_none_or(|(least, _)| price < least) {
             best = Some((price, at));
         }

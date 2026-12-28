@@ -245,9 +245,8 @@ fn next(result: &str, open: &[&Value], unused: bool) -> Option<String> {
 
 fn review(options: &Options) -> Result<Value> {
     if let Some(gone) = [&options.old, &options.new].into_iter().find(|path| !path.exists()) {
-        let reason = format!("{} does not exist", gone.display());
-        let next = "give two projects, two class files or two directories with class files";
-        return Err(Problem::new(Code::Usage, reason, next).into());
+        // This command has had the code `usage` for it from the start.
+        return Err(Problem { code: Code::Usage, ..problem::missing(gone) }.into());
     }
     // Without this, a pair that is given twice would look like none.
     for (name, pair) in [("--classes", &options.classes), ("--gas", &options.gas)] {

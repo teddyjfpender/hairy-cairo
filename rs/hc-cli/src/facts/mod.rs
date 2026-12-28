@@ -105,7 +105,7 @@ pub(crate) fn run(options: &Options, view: View) -> ExitCode {
 fn classes(options: &Options, view: View) -> Result<Value> {
     let path = &options.class;
     if !path.exists() {
-        bail!("{} does not exist", path.display());
+        return Err(problem::missing(path).into());
     }
     let files: BTreeMap<String, PathBuf> = if path.is_dir() {
         same::classes(path)?
@@ -124,7 +124,7 @@ fn classes(options: &Options, view: View) -> Result<Value> {
     }
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
-        same::require_entries(&options.entry, &rows)?;
+        same::require_entries(&options.entry, &rows, files.values())?;
     }
     let result = summary(&rows);
     let unknown = result == "unknown";

@@ -668,7 +668,8 @@ def check_errors(tools, base):
         require(base.read_bytes() == kept, f"{args} replaced an input")
         wrong = args == [base] or empty in args or args[-1] in broken[:2]
         tools.failed("diff", *args, code="usage" if wrong else
-                     "unknown-entry-point" if "absent" in args else "other")
+                     "unknown-entry-point" if "absent" in args else
+                     "missing-file" if tools.tmp / "absent" in args else "other")
 
 
 GROUPS = {"programs": check_programs, "edits": check_edits, "abi": check_abis, "text": check_text, "builds": check_builds,

@@ -12,7 +12,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | What does my program return? | `hc run total.cairo`, in [Run it](first-program.md#run-it). One run proves nothing. |
 | Does my program do what I want? | Your own tests, with `scarb test` or `snforge test`. No command of `hc` can know what you want. |
 | What does the report mean? | [Read a report](read-a-report.md) |
-| What does this message mean? | [Troubleshooting](troubleshooting.md) |
+| What does this message mean? | `hc explain CODE`, with the code in the message, or [Troubleshooting](troubleshooting.md) |
 
 ## I write contracts
 

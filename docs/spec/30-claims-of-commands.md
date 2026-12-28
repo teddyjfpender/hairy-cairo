@@ -98,6 +98,7 @@ It cannot judge whether a row is right. A reviewer has to compare the row with w
 
 | Text | Basis | What is behind it | What it does not say |
 | --- | --- | --- | --- |
+| `note: --measure builds the project and runs its tests in a copy: once as it is, once for each of the … patches, and then for all together. --limit COUNT tries fewer` | - | `gas/advise/mod.rs`: what the command starts now, on the error output | That a patch helps. The report says what was measured. |
 | `Propose patches that save gas in Starknet Foundry tests` | estimated | The rows below | That a call which no test makes gets cheaper |
 | `estimated: rules on the source text found the places, and each saving comes from the measured gas of the lines`, `Nothing is proved, and no file was changed`, `estimated: rules on the source text found it. Nothing is proved`, `place` | estimated | `gas/advise/rules.rs`, `gas/advise/suggest.rs`, `gas/advise/flow.rs`: names and declarations in the source text. `tools/test_advise.py` has places where the edit would be wrong. | That the edit keeps the behaviour. Read `safe if`, and compare with `hc same`. |
 | `estimated: from the measured gas of the lines that the edit removes`, `estimated: … of … gas in a call of`, `(mean of the … calls that get cheaper)`, `saving`, `estimate`, `all_calls` | estimated | `gas/advise/cost.rs`: the gas of the lines in the saved traces, less what the new lines should cost. In the test package each estimate is within 15% of the measurement. | An upper or a lower limit. The compiler can inline in another way after the edit. |
@@ -444,6 +445,7 @@ The result, the steps and the gas are measured: they come from one run in the of
 | --- | --- | --- | --- |
 | `This was the certified code in …. A run shows one case and proves nothing`, `certified` | compared | `run.rs kept`: `report.json` in the directory says `certified`, and the Sierra and the CASM have the digests of that report | That nobody changed the report and the files together. Run `hc certify` again if you do not trust the directory. |
 | `Nothing checked the code: hc certify does that` | - | `certify/mod.rs compile_only`: `hc` compiled the source, and `hc-check` did not run | That the code is wrong |
+| `test the contract with snforge test or scarb test. hc certify reads the class file that scarb build makes, and hc gas --run shows the gas of the tests` | - | `run.rs contract`: the next step after a contract project was refused | That the contract passes any of them |
 | `raised` | measured | `call.rs raised`: the same call runs again, and each return of a panic in its trace belongs to a function of the Sierra | That the fault is in this function. The compiler can put a small function into its caller, and then the caller is named. |
 | `Compile without a gas counter. This is another program, and more checks can accept it`, `A directory from hc certify -o, a .cairo file or a Scarb project` | - | What an option or an argument does | - |
 

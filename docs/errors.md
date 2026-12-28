@@ -7,7 +7,12 @@ exit code says: `error:`, `refused:` or `unknown:`, as in all [commands](referen
 error: target/dev/app_Vault.contract_class.json is older than src/lib.cairo, and `scarb build` makes another class now. An answer about this file would not be about your source
 next: run `scarb build` in /work/app and then this command again. To use the old file on purpose, add --allow-stale
 code: stale-class
+help: hc explain stale-class
 ```
+
+`hc explain stale-class` prints the row of this table. It also explains a code of a check, such as `hc explain OBL-COMPLETE`, a
+claim, such as `hc explain typed-family`, and a message in quotes. The text comes from this page, [Read a
+report](guide/read-a-report.md) and [Troubleshooting](guide/troubleshooting.md). `hc explain` alone lists the codes.
 
 | Code | Meaning | What to do |
 | --- | --- | --- |
@@ -23,6 +28,9 @@ code: stale-class
 | `foundry-failed` | Starknet Foundry ran no test or stopped early, and the source is not to blame. | The reason has the messages of Foundry. An old `universal-sierra-compiler` is a common cause. |
 | `check-failed` | A check of `hc certify` crashed, ran out of time, or gave an answer that does not fit. | `next` says it for a time limit. [Troubleshooting](guide/troubleshooting.md#the-report-starts-with-error) has the other reasons. |
 | `missing-program` | A program that `hc` starts is not there. | `next` says which one and how to get it. For a program of hairy-cairo run `make install`, and do not move `hc` alone. |
+| `wrong-version` | A program that `hc` starts is there, and it has another version than the command needs. Most often it is `scarb`. | Set the variable that `next` names, such as `HC_SCARB`, to the right version. See [Build a Scarb project](guide/install.md#build-a-scarb-project). |
+| `missing-file` | A file or a directory is not there. Most often the path on the command line has a mistake. | `next` names a file with almost the same name, if there is one. |
+| `output-exists` | The directory for the results is there already. Nothing in it was changed. | Name a new directory, or remove this one if you do not need it. |
 | `refused` | A check refused a bundle or a program, or no change was accepted. The answer is no. The text form has no line `code:` then. | Read the reason. |
 | `unsupported` | The input is valid, and this command does not support it. | The reason names the part. It is not an error of the input. |
 | `other` | Everything else. The text form has no line `code:` then. | Read the reason. |
@@ -72,6 +80,7 @@ build would give another class of any source. Then nothing is built, and the err
 error: target/dev/app_Vault.contract_class.json is older than src/lib.cairo, and a new build cannot show whether it is still the class of your source: the class names Cairo 2.22.0, and `scarb` has Cairo 2.18.0
 next: set HC_SCARB to the program of a Scarb with Cairo 2.22.0 and run this command again. If your source is for Cairo 2.18.0 now, run `scarb build` in /work/app first. To use the old file on purpose, add --allow-stale
 code: stale-class
+help: hc explain stale-class
 ```
 
 Do not just run `scarb build` in this case. It replaces the class with one of the other compiler, which has another class

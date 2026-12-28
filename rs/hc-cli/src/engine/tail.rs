@@ -227,7 +227,10 @@ pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
                 Ok(()) => best = Some(product),
                 Err(err) => {
                     if std::env::var_os("HC_TRACE_CANDIDATES").is_some() {
-                        eprintln!("tail conversion declined ({} sites): {err}", selected.len());
+                        super::detail(format_args!(
+                            "tail conversion declined ({} sites): {err}",
+                            selected.len()
+                        ));
                     }
                     selected.truncate(previous);
                     if group.len() > 1 {

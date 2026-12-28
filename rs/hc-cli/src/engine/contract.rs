@@ -270,7 +270,10 @@ impl Space for Program<'_> {
     }
 
     fn stopped(&self, left: usize, checks: usize) {
-        eprintln!("{}: {left} sites left untried after {checks} checks", self.rule.name);
+        super::detail(format_args!(
+            "{}: {left} sites left untried after {checks} checks",
+            self.rule.name
+        ));
     }
 }
 
@@ -346,10 +349,10 @@ fn first_version(
         price::oracle("gas-costs", &sierra, &entries, &charges)?;
         let old = ["base.sierra.json", "base.charges.json"].map(|f| store.path(f));
         if let Some(why) = certificate::improves([&old[0], &sierra], [&old[1], &charges])? {
-            eprintln!("{}: refused {}: {why}", front::NAME, made.settings);
+            super::detail(format_args!("{}: refused {}: {why}", front::NAME, made.settings));
             continue;
         }
-        eprintln!("{}: kept {}", front::NAME, made.settings);
+        super::detail(format_args!("{}: kept {}", front::NAME, made.settings));
         let program = "front.sierra.json".to_owned();
         store.json(&program, &made.doc)?;
         store.json("front.cert.json", &made.cert)?;
@@ -416,7 +419,7 @@ fn build(
         };
         let kept = search::run(&mut space, limits)?;
         for (row, why) in space.lost.take().iter().filter(|_| !options.quiet) {
-            eprintln!("{}: refused the call at row {row}: {why}", rule.name);
+            super::detail(format_args!("{}: refused the call at row {row}: {why}", rule.name));
         }
         if kept.is_empty() {
             continue;
@@ -443,7 +446,10 @@ fn build(
     // Each version was accepted against the original, but not against the others. The cheapest
     // wins, and an equal price goes to the later one.
     for v in versions.iter().filter(|_| !options.quiet) {
-        eprintln!("{}: {} gas by the estimate, {} words", v.program, v.price.cost, v.price.words);
+        super::detail(format_args!(
+            "{}: {} gas by the estimate, {} words",
+            v.program, v.price.cost, v.price.words
+        ));
     }
     // Without the comparison of gas the last one is kept, whatever its price.
     let all = versions.into_iter().rev();

@@ -38,8 +38,22 @@ This file lists what changed for people who use hairy-cairo.
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
 
+- `hc explain CODE` says what an error, a refusal or a claim means and what to do. The text is the one of these pages, so it
+  works without the repository and cannot differ from them. An error names the command to run in its line `help:`.
+- An error names what you probably meant: a command, an option, a file or an entry point that differs in a few letters. A wrong
+  path, a wrong version of Scarb and a directory for results that is there already have codes: `missing-file`, `wrong-version` and
+  `output-exists`. They had the code `other` before.
+- `hc COMMAND --help` ends with examples for every command with a report.
+- In a terminal, a command that works for more than 10 seconds says so, and names the program that runs. `hc advise --measure` says
+  which patch it tries.
+- `hc optimize --details`, also for `hc verify`.
+
 ### Changed
 
+- In a terminal, `hc optimize` and `hc verify` no longer print what the search tried and refused, because it looked like errors.
+  `--details` shows it. A log has it as before.
+- The text report of `hc same` starts with the number of entry points for each answer. The JSON is as before.
+- `hc verify` with a wrong version of Scarb ends with 2 and not with 1: nothing was checked, so the answer is not no.
 - In the Lean model of `optimized-to-original`, an array whose two pointers are in the wrong order was empty. Now its length is the
   difference of the pointers in the field, so it wraps round and is long. For all other arrays nothing changes. The change is in
   `Shape.content`, and the theorems about optimized contracts hold with the new meaning.

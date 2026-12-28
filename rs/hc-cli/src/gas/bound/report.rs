@@ -16,9 +16,9 @@ use super::caps::{Caps, Path};
 use super::count::{self, Cost, Counter, Item, Step};
 use super::program::{Entry, Program};
 use super::{Options, proof};
-use crate::fresh;
 use crate::problem::{Code, Problem};
 use crate::report::Basis;
+use crate::{fresh, problem};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-bound/v1";
@@ -326,17 +326,12 @@ fn wanted<'a>(program: &'a Program, options: &Options) -> Result<Vec<&'a Entry>>
             })
             .collect();
         if found.is_empty() {
-            let names: Vec<&str> = program
+            let names: Vec<String> = program
                 .entries
                 .iter()
-                .map(|entry| entry.name.as_deref().unwrap_or(&entry.selector))
+                .map(|entry| entry.name.as_ref().unwrap_or(&entry.selector).clone())
                 .collect();
-            return Err(Problem::new(
-                Code::UnknownEntryPoint,
-                format!("the class has no entry point {wanted}. It has: {}", names.join(", ")),
-                "use one of these names, or leave out --entry to see all entry points",
-            )
-            .into());
+            return Err(problem::unknown_entry(wanted, &names).into());
         }
         out.extend(found);
     }

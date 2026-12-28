@@ -42,15 +42,16 @@ fn ask(
     entries: Option<&Path>,
     out: &Path,
 ) -> Result<()> {
-    let run = Command::new(tool("HC_ORACLE", "hc-oracle"))
-        .arg(command)
-        .arg(sierra)
-        .args(flags)
-        .args(entries.into_iter().flat_map(|f| [Path::new("--entry-costs"), f]))
-        .arg("-o")
-        .arg(out)
-        .output()
-        .context("cannot run hc-oracle (set HC_ORACLE)")?;
+    let run = crate::process::output(
+        Command::new(tool("HC_ORACLE", "hc-oracle"))
+            .arg(command)
+            .arg(sierra)
+            .args(flags)
+            .args(entries.into_iter().flat_map(|f| [Path::new("--entry-costs"), f]))
+            .arg("-o")
+            .arg(out),
+    )
+    .context("cannot run hc-oracle (set HC_ORACLE)")?;
     ensure!(
         run.status.success(),
         "hc-oracle {command}: {}",
@@ -154,7 +155,7 @@ pub(super) fn sampled(sierra: &Path, code: &Path, samples: &[String]) -> Result<
         for arg in sample.split(',').filter(|a| !a.is_empty()) {
             cmd.args(["--arg", arg]);
         }
-        let run = cmd.output().context("cannot run o2-run (set O2_RUN)")?;
+        let run = crate::process::output(&mut cmd).context("cannot run o2-run (set O2_RUN)")?;
         ensure!(
             run.status.success(),
             "o2-run failed on sample {sample}: {}",

@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, ensure};
 
+use crate::progress::Running;
+
 static LIMIT: OnceLock<Duration> = OnceLock::new();
 
 /// Stop every child process that runs longer than this. Only the first call has an effect.
@@ -19,6 +21,7 @@ pub(crate) fn set_limit(limit: Duration) {
 /// Run a program without input and collect its output. A program over the limit is killed,
 /// and the error has the kind `TimedOut`.
 pub(crate) fn output(command: &mut Command) -> io::Result<Output> {
+    let _running = Running::new(command, false);
     match LIMIT.get() {
         Some(&limit) => bounded(command, limit),
         None => command.output(),
@@ -49,6 +52,7 @@ pub(crate) fn word(text: &str) -> String {
 /// Run a program that takes long, and show what it says on the error output while it runs. The answer has
 /// that text too, unless a person sees it in a terminal, where the program can show its progress.
 pub(crate) fn watched(command: &mut Command) -> io::Result<Output> {
+    let _running = Running::new(command, true);
     if io::stderr().is_terminal() {
         return command.stderr(Stdio::inherit()).output();
     }

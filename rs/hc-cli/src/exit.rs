@@ -29,7 +29,15 @@ impl No {
     /// Read an error of a check as the answer no, unless a file, a program or an option could not
     /// be used, or a front end refuses or does not support the source. Then nothing was checked.
     pub(crate) fn from_check(error: anyhow::Error) -> anyhow::Error {
-        let unusable = |p: &Problem| matches!(p.code, Code::Usage | Code::Unsupported);
+        let unusable = |p: &Problem| {
+            use Code::{
+                MissingFile, MissingProgram, OutputExists, Unsupported, Usage, WrongVersion,
+            };
+            matches!(
+                p.code,
+                Usage | Unsupported | MissingFile | MissingProgram | OutputExists | WrongVersion
+            )
+        };
         let asked = |cause: &(dyn std::error::Error + 'static)| {
             !cause.is::<std::io::Error>() && !cause.is::<Self>() && !cause.is::<Rejected>()
         };
@@ -66,6 +74,8 @@ mod tests {
         assert!(!No::from_check(gone).is::<No>());
         let wrong = Problem::new(Code::Usage, "unknown rule o3", "correct the names");
         assert!(!No::from_check(wrong.into()).is::<No>());
+        let version = Problem::new(Code::WrongVersion, "it is scarb 2.18.0", "install the other");
+        assert!(!No::from_check(version.into()).is::<No>());
         let unsupported = Problem::new(Code::Unsupported, "no rule for this syntax", "none");
         assert!(!No::from_check(unsupported.into()).is::<No>());
     }
