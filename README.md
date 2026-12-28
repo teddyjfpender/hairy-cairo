@@ -101,7 +101,7 @@ number, with the weaker claims and their limits.
 
 | You want to | Read |
 | --- | --- |
-| Get a checked and cheaper contract, from nothing to CI | [The path for a contract](docs/guide/README.md) |
+| Check a contract, and look for a cheaper class, from nothing to CI | [The path for a contract](docs/guide/README.md) |
 | Find the command for a question, such as "what changed?" or "where does the gas go?" | [Which command do I need?](docs/guide/README.md#i-write-contracts) |
 | Understand a report | [Read a report](docs/guide/read-a-report.md) |
 | Decide whether to rely on it | [Assumptions](docs/assumptions.md), and [what is ready, command by command](docs/reference/command-status.md) |

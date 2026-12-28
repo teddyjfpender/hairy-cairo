@@ -38,8 +38,8 @@ This file lists what changed for people who use hairy-cairo.
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
 
-- An [example workflow for a contract](docs/guide/examples/contract.yml): it certifies the class, makes a cheaper one and checks that
-  against the first one. Our tests run its commands. We have not run it on GitHub.
+- An [example workflow for a contract](docs/guide/examples/contract.yml): it certifies the class, looks for a cheaper one and checks
+  that against the first one. Our tests run its commands. We have not run it on GitHub.
 
 ### Changed
 

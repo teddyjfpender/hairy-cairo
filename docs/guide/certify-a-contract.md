@@ -158,4 +158,4 @@ also checks structured hints and the compiler version. It ignores the legacy `py
 The option `--reject-external` refuses a program whose proof relies on replies from outside, such as those of Starknet. Every contract
 that reads or writes storage relies on them. So the option helps for libraries, and hardly for contracts.
 
-Next: [make the contract cheaper](optimize.md), and check the new class against this one.
+Next: [look for a cheaper class](optimize.md), and check it against this one.

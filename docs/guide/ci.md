@@ -1,6 +1,6 @@
 # Use hc certify in CI
 
-*Step 5 of [the path for a contract](README.md). Before: [make a contract cheaper](optimize.md).*
+*Step 5 of [the path for a contract](README.md). Before: [look for a cheaper class](optimize.md).*
 
 You get a job that fails when a change loses a proof. CI is a service that runs checks on each change of a repository. `hc certify` fits
 in because it answers with an exit code:
@@ -39,7 +39,7 @@ Do not require more than you have:
 | Your input | Start with | Then |
 | --- | --- | --- |
 | A contract class | `--require finished-calls` | If it fails, only some entry points are covered. `--require finished-calls-listed` accepts that. Without one of the two, calls are not checked. |
-| An optimized class | `--original OLD --require optimized-to-original` | See [Make a contract cheaper](optimize.md#verify-it) |
+| An optimized class | `--original OLD --require optimized-to-original` | See [Look for a cheaper class](optimize.md#verify-it) |
 | A library or an executable | No `--require` | Copy a claim from the line `Claims:`, such as `typed-family`. A project with several targets gets the claims that all targets have. With the [official front end](first-program.md#the-official-front-end) (`--frontend upstream`), only claims that start at Sierra are possible. |
 
 `finished-calls-listed` does not notice if one more entry point is refused. The report lists the covered ones, so compare them if that matters.
@@ -63,7 +63,7 @@ Copy one of these to `.github/workflows/certify.yml` in your own repository, and
 
 | File | For |
 | --- | --- |
-| [examples/contract.yml](examples/contract.yml) | A contract. It certifies the class, makes a cheaper one and checks that. Change the name of the class. |
+| [examples/contract.yml](examples/contract.yml) | A contract. It certifies the class and requires `finished-calls`. Then it looks for a cheaper class and checks the result. Change the name of the class. Delete the second part if you do not declare an optimized class. |
 | [examples/certify.yml](examples/certify.yml) | A library or an executable |
 
 They install the toolchains, build hairy-cairo once and keep the result in the cache.

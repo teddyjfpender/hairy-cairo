@@ -1,8 +1,8 @@
 # Optimize an off-chain program
 
-You get CASM that takes fewer steps in the Cairo virtual machine (VM), and a check of each change. **You cannot deploy it.** It is
-for programs that you run and prove yourself. Starknet compiles a contract from its Sierra and ignores other CASM, so nothing here
-lowers a transaction fee. For a contract, read [Make a contract cheaper](optimize.md).
+You get CASM that can take fewer steps in the Cairo virtual machine (VM), and a check of each change. The optimizer knows a limited set
+of patterns, so it can also find nothing. **You cannot deploy the result.** It is for programs that you run and prove yourself. Starknet
+compiles a contract from its Sierra and ignores other CASM, so nothing here lowers a transaction fee. For a contract, read [Look for a cheaper class](optimize.md).
 
 `hc optimize` keeps a change only if the checker accepts it. `hc verify` checks the result again, for somebody who does not
 trust the optimizer. **Use them only on projects whose build you would run.** For a Scarb project they start Scarb, and that
@@ -108,7 +108,7 @@ numbers.
 
 | Your input | What to do |
 | --- | --- |
-| A contract | Build it with Scarb, and optimize the Sierra of its class, as in [Make a contract cheaper](optimize.md). Scarb uses the official front end. |
+| A contract | Build it with Scarb, and optimize the Sierra of its class, as in [Look for a cheaper class](optimize.md). Scarb uses the official front end. |
 | A Cairo file or a Scarb project with one target, with `--no-gas` or `--preserve-gas` | Add `--frontend upstream` to `hc optimize` and to `hc verify` |
 | A program that our front end refuses | The same. Without the option, `hc optimize` stops and prints the command to use. |
 | A Cairo file with `--contract` | This always starts from our front end, and "never dearer" compares with the output of *that*. The option `--frontend` is refused. |

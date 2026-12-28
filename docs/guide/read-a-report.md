@@ -274,4 +274,4 @@ accepts is enough. The program can still be certified without any of them.
 | `OBL-REPEAT` | Never in a report of `hc certify`. It comes from the Lean function `Improve.repeats`, which [carries a property of the CASM of the original](keep-a-property.md) to the optimized one. The original is outside the small class for which that is proved. The text after the code says why. | Prove the property about the Sierra of the original instead |
 | `the checker did not accept the step from Sierra to CASM` | See [above](#the-step-from-sierra-to-casm-was-refused) | |
 
-Next: [check a program with `hc certify`](../certify.md) is the reference for all options and for the JSON report.
+Next: [Check a program with `hc certify`](../certify.md), the reference for all options and for the JSON report.

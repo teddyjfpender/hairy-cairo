@@ -1,7 +1,8 @@
 # Documentation
 
 Find your question, and read one page. You do not need the rest. If you are new and have a contract, follow
-[the path for a contract](guide/README.md): six short steps from nothing to a checked, cheaper class in CI.
+[the path for a contract](guide/README.md): six short steps from nothing to a class that is
+checked in CI. One step looks for a cheaper class, which often saves little or nothing.
 
 ## I want to get started
 
@@ -17,8 +18,8 @@ Find your question, and read one page. You do not need the rest. If you are new 
 | I want to | Page |
 | --- | --- |
 | Know what is proved about the compiled code | [Certify a contract](guide/certify-a-contract.md) |
-| Get a cheaper class without changing the source | [Make a contract cheaper](guide/optimize.md) |
-| Get patches for the source that save gas in my tests | [Make a contract cheaper by an edit](advise.md) |
+| Know if there is a cheaper class without a change of the source | [Look for a cheaper class](guide/optimize.md) |
+| Look for edits of the source that save gas in my tests | [Get patches from `hc advise`](advise.md) |
 | See which source lines use the gas, and why a version is dearer | [Find where gas goes](gas.md) |
 | Know the most gas that a call takes, for all inputs | [Limit the gas of an entry point](bound.md) |
 | Fail a build when a proof is lost | [Use hc certify in CI](guide/ci.md) |
@@ -57,7 +58,7 @@ Find your question, and read one page. You do not need the rest. If you are new 
 | How a script or an agent should act on each answer | [Use hc from a script or a coding agent](guide/agents.md) |
 | Single compiler steps, the choice of the front end, strict builds | [Compiler commands and policies](reference/commands.md) |
 | Each rewrite of the optimizer, its check and its limits | [Optimizer reference](reference/optimizer.md) |
-| How to make an off-chain program take fewer steps | [Optimize an off-chain program](guide/optimize-off-chain.md) |
+| How to look for fewer steps in an off-chain program | [Optimize an off-chain program](guide/optimize-off-chain.md) |
 | How to connect one fresh class to named storage fields | [Storage layout](reference/storage-layout.md) |
 | What the claim `storage-safe` covers | [Check intermediate types](reference/storage-safe.md) |
 | What the package of `make package` says about itself | [Local package](preview.md) |

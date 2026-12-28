@@ -1,15 +1,15 @@
-# Make a contract cheaper
+# Look for a cheaper class
 
 *Step 4 of [the path for a contract](README.md). Before: [certify a contract](certify-a-contract.md).*
 
-You get a second class file for your contract, and you change no source. `hc certify` then checks its compiled code against the class that
-you started from: the same calls to Starknet, the same result and never more gas, up to the point where the old class runs out of gas.
-That is proved [under assumptions](../assumptions.md#original) which the report names. **How much you save depends on the contract, and
+You find out if the optimizer can make a cheaper class from your contract, without a change of the source. If it can, you get a second
+class file. `hc certify` then checks its compiled code against the class that you started from: the same calls to Starknet, the same
+result and never more gas, up to the point where the old class runs out of gas. That is proved [under assumptions](../assumptions.md#original) which the report names. **How much you save depends on the contract, and
 often it is nothing.** See [what to expect](#what-to-expect).
 
 `hc optimize` has three modes, and you have to choose one:
 
-| Your program | Option | What gets cheaper |
+| Your program | Option | What can get cheaper |
 | --- | --- | --- |
 | A Starknet contract | `--contract` | Gas. The [rest of this page](#contracts-and-never-dearer) is about it. |
 | A program that you run and prove yourself, compiled without gas | `--no-gas` | Steps of the virtual machine. See [off-chain programs](optimize-off-chain.md). |
@@ -76,6 +76,7 @@ next: measure your own calls with `hc gas diff DIR --run --replace CONTRACT=FILE
 - `proved` is the verdict of the checker for these entry points, and says where it stops. If you give Cairo source in place of a class,
   a line `unknown` names the entry points that it leaves out, because they need a builtin before they first withdraw gas.
 - `estimated` is not a measurement.
+- For a script, `--json` prints the same as JSON. [The reference](../reference/optimizer.md#the-json-report-for-a-contract) explains the fields.
 - `compared` names the class file. **Always give `--class`.** Without it the verdict is about the bundle only, and a class that somebody
   gave you could have another program in it. The command fails and names the difference if the program, the ABI, an entry point or the
   function behind a selector is another one.

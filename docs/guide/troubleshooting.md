@@ -60,10 +60,10 @@ no variable starts with HC_
 
 | Message | What to do |
 | --- | --- |
-| `say what the program is for` | Add `--no-gas`, `--preserve-gas` or `--contract`. [Make a contract cheaper](optimize.md) says which one fits. |
+| `say what the program is for` | Add `--no-gas`, `--preserve-gas` or `--contract`. [Look for a cheaper class](optimize.md) says which one fits. |
 | `use the official front end` | Our front end does not support the program. Use the command in the line `next:`. |
 | `is not Cairo source` | You gave a Sierra file. Add `--sierra`. |
-| `is a contract class` | Add `--contract`. See [Make a contract cheaper](optimize.md). |
+| `is a contract class` | Add `--contract`. See [Look for a cheaper class](optimize.md). |
 | `has 2 targets, and this command takes one` | Give the directory of one package, and not the workspace. |
 | `expected ident at line 1 column 2`, from `o2-run` | `o2-run` runs Sierra and not Cairo. [Compile the program first](first-program.md#certify-a-program) with `-o`, and give it the file `sierra.json`. |
 

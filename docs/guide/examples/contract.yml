@@ -64,8 +64,10 @@ jobs:
           (cd project && "$HC_SCARB" --release build)
           # The class of your contract: PACKAGE_CONTRACT.contract_class.json
           class=project/target/release/vault_Vault.contract_class.json
-          hc certify "$class" --require finished-calls-listed --report certify.json
+          # If only some entry points are covered, use finished-calls-listed. It does not notice when one more is refused.
+          hc certify "$class" --require finished-calls --report certify.json
           # Only if you declare the optimized class. Otherwise delete the rest of this step.
+          # Often this saves little or nothing. If hc optimize says `unchanged`, there is nothing new to declare.
           hc optimize "$class" --contract -o cheaper
           hc-oracle class-repack "$class" cheaper/program.sierra.json --pass-gas --compute -o cheaper.contract_class.json
           hc verify cheaper --against "$class" --contract --class cheaper.contract_class.json

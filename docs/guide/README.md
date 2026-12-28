@@ -2,14 +2,15 @@
 
 ## The path for a contract
 
-You start with nothing and end with a cheaper contract class that is checked in CI. Follow the pages in this order:
+You start with nothing and end with a contract class that is checked in CI, and with a cheaper one if the optimizer finds something.
+**Often it saves little or nothing.** Follow the pages in this order:
 
 | Step | Page | What you have after it |
 | --- | --- | --- |
 | 1 | [Download](download.md) or [install](install.md) | The command `hc` |
 | 2 | [Certify your first program](first-program.md) | A first report, and a program that you ran |
 | 3 | [Certify a contract](certify-a-contract.md) | A proof about the compiled code of a contract class |
-| 4 | [Make a contract cheaper](optimize.md) | A second class, checked against the first one, if the optimizer finds something |
+| 4 | [Look for a cheaper class](optimize.md) | If the optimizer finds something, a second class that is checked against the first one |
 | 5 | [Use it in CI](ci.md) | A job that fails when a proof is lost |
 | 6 | [Read a report](read-a-report.md) | The meaning of every word of a report |
 
@@ -26,7 +27,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Does my contract do what I want? | Your own tests, with `scarb test` or `snforge test`. No command of `hc` can know what you want. |
 | What does a function return? | [`hc run`](first-program.md#run-it), for a program that is no contract. One run proves nothing. |
 | Which lines use the gas of my tests? | [`hc gas`](../gas.md) |
-| Which edits make my contract cheaper? | [`hc advise`](../advise.md). It proposes patches, and you review them. |
+| Which edits could make my contract cheaper? | [`hc advise`](../advise.md). It proposes patches if it finds some, and you review them. |
 | Can the compiled contract get cheaper without an edit? | [`hc optimize --contract`](optimize.md), and `hc verify` to check the result |
 | What is the most that an entry point can use, for all inputs? | [`hc bound`](../bound.md) |
 | How do I prove in Lean what my contract should do? | [State a property of a contract](properties.md), and [keep it after the optimizer](keep-a-property.md). For people who write proofs. |

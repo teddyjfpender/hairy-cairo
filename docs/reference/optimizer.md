@@ -1,6 +1,6 @@
 # Optimizer reference
 
-For users, there are two pages: [Make a contract cheaper](../guide/optimize.md) and
+For users, there are two pages: [Look for a cheaper class](../guide/optimize.md) and
 [Optimize an off-chain program](../guide/optimize-off-chain.md). This page lists the rewrites,
 the policies and the limits of each one.
 
@@ -115,6 +115,22 @@ gets a new hash and new withdrawal thresholds.
 [The results page](../spec/28-results.md) has the measured calls, the limits of the proof and the open work,
 and [the measurements](../../bench/contracts/REPRICE.md) have the details. Most of the gain is in contracts with
 much wide arithmetic. For many other classes, successful calls save nothing.
+
+### The JSON report for a contract
+
+`hc optimize --contract --json` and `hc verify --contract --json` print these fields, among others:
+
+| Field | Meaning |
+| --- | --- |
+| `never_dearer` | The line `proved` of the text: `entries` are the function ids of the compared entry points, `until` says where the promise stops, and `theorem` names the theorem. With `--allow-dearer` it is `null`, and then nothing is promised. |
+| `not_compared` | The entry points that are left out, if you gave Cairo source. For a class or a Sierra file it is `null`, because there the class or the price file lists the entry points. |
+| `estimated_gas` | The old and the new estimate. It ranks versions. It is no measurement and predicts no call. |
+| `words`, `statements` | The old and the new size, in words of CASM and in Sierra statements |
+| `class` | Only from `hc verify`: the comparison with the file of `--class`. `equal` lists the parts that are equal, and `class_hash` is the hash of that file. Without `--class` it is `not compared`. Then the verdict is about the bundle only. |
+| `rewrites` | How often each rule changed something |
+| `result` | `optimized` or `unchanged` |
+
+[What stands behind each claim](../spec/30-claims-of-commands.md) has the exact statements.
 
 ### Optimize metered code
 
