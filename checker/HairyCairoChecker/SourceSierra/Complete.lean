@@ -215,8 +215,7 @@ theorem invoke_steps (src : sourceAt cx.p cx.md s.pc = some (op, args, brs)) (e 
   have code := recorded_relation (full := full) src (by simpa using plain)
   have have_ := tr.get (Refine.Env.get_map (cellsDen w) got)
   cases run with
-  | ret a => rw [code] at a; cases a
-  | call a => rw [code] at a; cases a
+  | ret a | call a => rw [code] at a; cases a
   | @invoke _ _ sem _ _ b vals outs t xs _ n a g pre rel br len rest =>
     rw [code] at a; cases a
     rw [have_] at g; cases g
@@ -661,8 +660,7 @@ theorem call_covered {gs : Guess} {T : List Point} {f : SFunc} {args xs : List N
   have code := recorded_call (full := full) none call
   have have_ := tr.get (Refine.Env.get_map (cellsDen w) got)
   cases run with
-  | ret a => rw [code] at a; cases a
-  | invoke a => rw [code] at a; cases a
+  | ret a | invoke a => rw [code] at a; cases a
   | @call _ _ entry ps _ _ cs rets _ n k a g' inner len rest =>
     rw [code] at a; cases a
     rw [have_] at g'; cases g'
@@ -819,8 +817,7 @@ theorem explore_sound {gs : Guess} {T : List Point}
         intro ⟨w, v, least, most⟩ ⟨kn, ow⟩ V tr k le vs run
         have code := recorded_ret (full := full) (md := cx.md) at_
         cases run with
-        | invoke a => cases code.symm.trans a
-        | call a => cases code.symm.trans a
+        | invoke a | call a => cases code.symm.trans a
         | ret a b =>
           cases code.symm.trans a
           rw [tr.get (Refine.Env.get_map (cellsDen w) got)] at b; cases b

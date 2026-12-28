@@ -270,8 +270,7 @@ theorem binds_sound {d : Decl} {lib : Nat} (hd : decl lib = some d) {act : Act V
   obtain ⟨m, host, price, site, w, ev, w', does⟩ := may
   cases d with
   | sure k f _ => cases h
-  | syscall ws => cases h; exact news_sound len
-  | squash => cases h; exact news_sound len
+  | syscall ws | squash => cases h; exact news_sound len
   | withdraw =>
     cases h
     simp only [model, hd, Option.some.injEq] at hact

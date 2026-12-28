@@ -557,13 +557,7 @@ theorem distinct (b : Checked v bytes p c t md) (x y : b.kind.Input)
       · obtain ⟨rfl, rfl⟩ := eq
         rfl
       · rfl
-    | boolean =>
-      cases x <;> cases y
-      · rfl
-      · contradiction
-      · contradiction
-      · exact congrArg some (h.distinct _ _ eq)
-    | bounded =>
+    | boolean | bounded =>
       cases x <;> cases y
       · rfl
       · contradiction

@@ -44,8 +44,7 @@ theorem DerefOrImm.eval_congr {mem : Memory} {s t : Registers} (hap : t.ap = s.a
 theorem CellExpr.eval_congr {mem : Memory} {s t : Registers} (hap : t.ap = s.ap)
     (hfp : t.fp = s.fp) (e : CellExpr) : e.eval mem t = e.eval mem s := by
   cases e with
-  | deref c => simp [CellExpr.eval, CellRef.read_congr hap hfp]
-  | doubleDeref c k => simp [CellExpr.eval, CellRef.read_congr hap hfp]
+  | deref c | doubleDeref c k => simp [CellExpr.eval, CellRef.read_congr hap hfp]
   | imm v => rfl
   | binOp op a b =>
     cases op <;> simp [CellExpr.eval, CellRef.read_congr hap hfp, DerefOrImm.eval_congr hap hfp]
@@ -81,8 +80,6 @@ theorem evalRefs_single_deref {mem : Memory} {s : Registers} {c : CellRef} {vs :
   constructor
   · rintro ⟨_, ⟨x, hx, _, rfl, rfl⟩, _, rfl, rfl⟩; exact ⟨x, hx, rfl⟩
   · rintro ⟨x, hx, rfl⟩; exact ⟨[x], ⟨x, hx, [], rfl, rfl⟩, [], rfl, rfl⟩
-
-theorem evalRefs_nil (mem : Memory) (s : Registers) : evalRefs mem s [] = some [] := rfl
 
 theorem evalRefs_cons {mem : Memory} {s : Registers} {r : RefExpr} {rs : List RefExpr}
     {vs : List Value} :

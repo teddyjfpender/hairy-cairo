@@ -275,16 +275,14 @@ private theorem returns {H : RunContext} {x : Felt} {vs : List Refine.Value} {j 
     (add : stmtOf d j = some (.invoke (fun _ => plus k) [5] [(j + 1, [6])]) := by rfl)
     (back : stmtOf d (j + 1) = some (.ret [6]) := by rfl) : vs = [[x + Felt.ofInt k]] := by
   cases h with
-  | ret st => cases add.symm.trans st
-  | call st => cases add.symm.trans st
+  | ret st | call st => cases add.symm.trans st
   | invoke st get _ rel br _ rest =>
     cases add.symm.trans st; cases get
     obtain ⟨rfl, z, eq, rfl⟩ := rel
     cases eq; cases br
     cases rest with
     | ret st get => cases back.symm.trans st; cases get; rfl
-    | call st => cases back.symm.trans st
-    | invoke st => cases back.symm.trans st
+    | call st | invoke st => cases back.symm.trans st
 
 /-- `g` and `h` have no ill-typed execution on one cell. -/
 private theorem typed {H : RunContext} {x : Felt} {j : Nat} (hj : j = 4 ∨ j = 6) :
@@ -293,17 +291,13 @@ private theorem typed {H : RunContext} {x : Felt} {j : Nat} (hj : j = 4 ∨ j = 
   rcases hj with rfl | rfl <;>
   · cases h with
     | here st get bad => cases st; cases get; exact bad ⟨x, rfl⟩
-    | callIn st => cases st
-    | callRet st => cases st
+    | callIn st | callRet st => cases st
     | invoke st get _ rel br _ rest =>
       cases st; cases get
       obtain ⟨rfl, z, eq, rfl⟩ := rel
       cases eq; cases br
       cases rest with
-      | here st => cases st
-      | callIn st => cases st
-      | callRet st => cases st
-      | invoke st => cases st
+      | here st | callIn st | callRet st | invoke st => cases st
 
 /-- **The premises hold together and the claim has content.** `g` is entered with `6`, returns `7`, the
 stack grows by three cells, and the next statement finds both the result and the kept `40`. -/
@@ -371,8 +365,7 @@ theorem refused_claim : refused.ValidC ∧
     | i + 8, h => exact absurd h (by omega)
   · intro H vs h
     cases h with
-    | ret st => cases st
-    | call st => cases st
+    | ret st | call st => cases st
     | invoke st _ pre => cases st; exact pre
 
 /-! ## Broken variants -/

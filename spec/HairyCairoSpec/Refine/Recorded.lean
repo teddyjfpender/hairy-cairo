@@ -263,8 +263,7 @@ theorem Annot.ValidC.recorded {A : Annot} (h : A.ValidC) (appends : A.Appends ap
     | some s =>
       rw [hs] at ok
       cases s with
-      | ret => exact ok
-      | call => exact ok
+      | ret | call => exact ok
       | invoke sem args brs =>
         obtain ⟨E, c, ins, account, hE, hc, hins, ⟨helper, place, cert⟩, rest⟩ := ok
         refine ⟨E, c, ins, account, hE, hc, hins, ⟨helper, place, ?_⟩, rest⟩

@@ -92,9 +92,7 @@ theorem metered_ended {o : EndToEnd.Outcome} (h : (sourceMetered src price).poss
   rcases ends with ⟨free, no⟩ | ⟨rfl, _⟩
   · have := free.free
     cases x with
-    | returned => trivial
-    | panicked => trivial
-    | outOfGas => trivial
+    | returned | panicked | outOfGas => trivial
     | refused => exact absurd rfl this.1
     | diverged => exact absurd rfl no
   · trivial

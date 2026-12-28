@@ -816,8 +816,7 @@ theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.cod
     obtain ⟨brs', rfl, rfl⟩ := row_op eq
     refine .inl ⟨lib, at_, ?_⟩
     simp only [Join.raw, raw, Option.map_some, V1.appendsAt, stmt]
-  | call => cases code; cases eq
-  | ret => cases code; cases eq
+  | call | ret => cases code; cases eq
   | skip to =>
     cases code
     simp only [PStmt.recorded, PStmt.invoke.injEq] at eq
@@ -833,8 +832,7 @@ theorem program_call (same : J.pair.new.listing.rows = (Matching.listing J.code)
   cases row with
   | op => obtain ⟨s, raw, rfl⟩ := Option.map_eq_some_iff.mp code; cases eq
   | call => cases code; cases eq; exact at_
-  | ret => cases code; cases eq
-  | skip => cases code; cases eq
+  | ret | skip => cases code; cases eq
 
 theorem program_ret (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
     {args : List Nat} (h : J.program i = some (.ret args)) : J.pair.new.listing.rows[i]? = some (.ret args) := by

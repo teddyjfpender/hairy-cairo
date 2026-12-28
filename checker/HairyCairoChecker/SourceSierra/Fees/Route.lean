@@ -43,8 +43,7 @@ theorem Route.ret (pc : P i = some (.ret args)) (data : V.get args = some [[stop
   intro H' vs run
   cases run with
   | ret p r => cases Option.some.inj (p.symm.trans pc); rw [Option.some.inj (r.symm.trans data)]; rfl
-  | invoke p => rw [pc] at p; cases p
-  | call p => rw [pc] at p; cases p
+  | invoke p | call p => rw [pc] at p; cases p
 
 /-- Prefix a route by one typed deterministic operation. -/
 theorem Route.step {sem : LibfuncSem} {ins outs : List Value} {b t : Nat}
@@ -55,8 +54,7 @@ theorem Route.step {sem : LibfuncSem} {ins outs : List Value} {b t : Nat}
   refine ⟨.invoke pc inputs op.typed op.rel branch arity next.run,?_⟩
   intro H' vs run
   cases run with
-  | ret p => rw [pc] at p; cases p
-  | call p => rw [pc] at p; cases p
+  | ret p | call p => rw [pc] at p; cases p
   | invoke p r _ choice br _ rest =>
     cases Option.some.inj (p.symm.trans pc)
     cases Option.some.inj (r.symm.trans inputs)
@@ -74,8 +72,7 @@ theorem Route.call {entry x : Nat} {payload : Value} (pack : Value → Value)
   refine ⟨.call pc rfl helper rfl (next payload).run,?_⟩
   intro H' vs run
   cases run with
-  | ret p => rw [pc] at p; cases p
-  | invoke p => rw [pc] at p; cases p
+  | ret p | invoke p => rw [pc] at p; cases p
   | @call _ _ _ _ _ _ _ rets _ p _ _ len rest =>
     cases Option.some.inj (p.symm.trans pc)
     rcases rets with _ | ⟨v,_ | tail⟩ <;> first | exact (next v).forced H' vs rest | cases len

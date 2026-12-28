@@ -390,8 +390,7 @@ theorem assertFacts_holds {e : Registers} {d : Nat} (hap : x.ap = e.ap + d) (hfp
             refine addFact_holds hap hfp hfs hc ?_
             rw [ha, ← hr, ← Felt.ofInt_natCast, Int.toNat_of_nonneg hn]
         · exact hfs
-  | doubleDeref _ _ => exact hfs
-  | imm _ => exact hfs
+  | doubleDeref _ _ | imm _ => exact hfs
 
 theorem lt_prime_of_lt_64 {x : Nat} (h : x < 2 ^ 64) : x < PRIME := by
   rw [PRIME_eq]; omega

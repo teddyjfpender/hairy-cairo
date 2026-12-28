@@ -80,8 +80,7 @@ theorem placed_runs {envs : Array (Option Env)} (ok : appendsPlaced p md envs = 
   | @invoke i _ _ _ _ _ _ _ _ _ _ a b c d e f _ ih =>
     obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp a
     cases st with
-    | ret => cases eq
-    | call => cases eq
+    | ret | call => cases eq
     | invoke sem args brs =>
       cases eq
       have pre := Refine.recorded_pre ▸ c

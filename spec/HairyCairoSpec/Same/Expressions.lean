@@ -400,8 +400,7 @@ theorem Ex.popped_sound {e r a : Ex} (h : e.popped = some (r, a)) :
     show Same.snoc (x.val o φ) (y.val o φ) = _
     rw [ih hx, snoc_val]; rfl
   | case3 y hx ih => cases h; rfl
-  | case4 x y hx z ih => cases h
-  | case5 e _ _ => cases h
+  | case4 x y hx z ih | case5 e _ _ => cases h
 
 /-- The number of elements of an array. -/
 def Ex.long : Ex → Ex

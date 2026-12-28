@@ -66,8 +66,7 @@ private theorem large (h : Layout w) (run : w.At n 130 (a+5) (f+9)) :
   refine ⟨m-5, route, ?_, ?_, ?_, by rwa [Nat.sub_add_cancel len]⟩
   · cases route with
     | small => simp [Pair] at pair
-    | long => simp [Comparison.steps]; omega
-    | short => simp [Comparison.steps]; omega
+    | long | short => simp [Comparison.steps]; omega
   · simp only [part135, Facts, Rhs.Fact, Slot.pos] at e
     obtain ⟨a₀, a₁, p, u, b₀, b₁, q, v, s, t, _⟩ := e
     refine ⟨_, _, _, _, Walk.atGet a₀, Walk.atGet a₁, Walk.atGet b₀, Walk.atGet b₁, ne, ?_⟩
