@@ -58,7 +58,6 @@ def modelId : String := "model.builtin_segments"
 policy's `implies` list is checked against these labels by `make audit-axioms`. -/
 def modelImplies : List String := Kind.all.map Kind.contractId
 
-/-- The list leaves no kind out. -/
 theorem mem_modelImplies (K : Kind) : K.contractId ∈ modelImplies :=
   List.mem_map_of_mem (Kind.mem_all K)
 
