@@ -176,8 +176,7 @@ theorem executed {i : Impl} (impl : D.impl l = i) {rs : List RefExpr} {cells : L
 /-- The heap version of `derive_frame`. -/
 macro "derive_heap_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max
     &" steps " n:term:max &" typed " typed:term:max : tactic => `(tactic|
-  exact HeapRelation.executed (i := $i) (rs := $rs) (cells := $m) (t := $t) (n := $n) rfl $typed
-   )
+  exact HeapRelation.executed (i := $i) (rs := $rs) (cells := $m) (t := $t) (n := $n) rfl $typed)
 
 /-- `derive_heap_frame` with the frame moved behind the longest fragments. -/
 macro "derive_far_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max

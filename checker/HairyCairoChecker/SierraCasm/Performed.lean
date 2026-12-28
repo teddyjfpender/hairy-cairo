@@ -60,7 +60,8 @@ theorem check_sound_performed {r : Report} (hcheck : check p c cert md = .ok r) 
       (annotOf p c cert md r.envs).RetPc := Annot.recorded_retPc _
   have sound := Annot.soundSeen
     (A := (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) AppendStored)
-    ((kernelC_valid hk).recorded annot_appends) hload (by simpa [Annot.recorded, annotOfF, annotOf] using hbase) htotal hentry
+    ((kernelC_valid hk).recorded annot_appends) hload
+    (by simpa [Annot.recorded, annotOfF, annotOf] using hbase) htotal hentry
     hpc₀ hap₀ agree hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact hfinal) htfp
     (by rw [live]; exact hap) (by rw [live]; exact hrc)
   rw [Annot.recorded_seen] at sound

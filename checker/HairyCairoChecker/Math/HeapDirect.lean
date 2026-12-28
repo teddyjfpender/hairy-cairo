@@ -1,6 +1,5 @@
 import HairyCairoChecker.Math.Layout
 import HairyCairoChecker.Math.Selection
-import HairyCairoChecker.Source.Construct
 
 /-! # Fixed-layout families whose relation reads the heap
 

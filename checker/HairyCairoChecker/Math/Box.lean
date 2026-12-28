@@ -197,7 +197,8 @@ allocation hint's pointer 100 and the two stored cells are explicit. -/
 theorem witness_into : HeapDirect.Realized rule (Shape.into 2) [[7, 9]] := by
   exact HeapDirect.realized (T := 1000) (rs := [Direct.slots 0])
     (s := ⟨1, 60, 50⟩) (t := ⟨3, 61, 50⟩) (n := 2)
-    (mem := Direct.image (Direct.codeOf (.intoBox 2) [Direct.slots 0]) [(50, 7), (51, 9), (60, 100), (100, 7), (101, 9)])
+    (mem := Direct.image (Direct.codeOf (.intoBox 2) [Direct.slots 0])
+      [(50, 7), (51, 9), (60, 100), (100, 7), (101, 9)])
     trivial rfl
     ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨[7, 9], rfl, rfl⟩,
       by simp [RcHyp], fun _ => rfl⟩ (Direct.followed (by decide)) (by decide)

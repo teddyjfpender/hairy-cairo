@@ -259,8 +259,8 @@ def propose (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
   let known := contentTable p
   let start := p.funcs.map fun f =>
     (f.entry, Refine.Env.ofList (f.params.map (·.1)) (slotsOf p known (f.params.map (·.2))), f.entry)
-  let pass := fun returned => follow (successors p c cert md envs known returned) (32 * p.stmts.size + p.funcs.length + 1)
-    start (Array.replicate p.stmts.size none) returned
+  let pass := fun returned => follow (successors p c cert md envs known returned)
+    (32 * p.stmts.size + p.funcs.length + 1) start (Array.replicate p.stmts.size none) returned
   let (claims, returned) := settle pass 16 (p.funcs.map fun f => (f.entry, slotsOf p known f.rets))
   flowOf p c cert md envs known claims returned
 

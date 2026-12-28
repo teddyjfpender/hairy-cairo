@@ -7,7 +7,8 @@ import HairyCairoChecker.SierraCasm.Executable
 A rule reads a candidate from a declaration and keeps it only if a complete check passes
 (`resolved`). It answers only for its own rules version (`versioned`). If its answer is the exact
 result of the Sierra relation, then every exiting run of the lowered code gives this answer
-(`Exact.outcome`), and the typed rule computes it (`Rule.exact`). These steps are the same for every family of rules, so they are proved here.
+(`Exact.outcome`), and the typed rule computes it (`Rule.exact`). These steps are the same for
+every family of rules, so they are proved here.
 -/
 
 namespace HairyCairoChecker.Math

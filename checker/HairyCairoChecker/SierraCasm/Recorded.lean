@@ -138,7 +138,8 @@ private theorem recorded_local {r : Report} {R : Record} (hcheck : check p c cer
   have retPc : ((annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) R).RetPc =
       (annotOf p c cert md r.envs).RetPc := Annot.recorded_retPc _
   exact Annot.soundC (A := (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) R)
-    ((kernelC_valid hk).recorded (appends _)) hload (by simpa [Annot.recorded, annotOfF, annotOf] using hbase) htotal hentry
+    ((kernelC_valid hk).recorded (appends _)) hload
+    (by simpa [Annot.recorded, annotOfF, annotOf] using hbase) htotal hentry
     hpc₀ hap₀ agree hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact hfinal) htfp
     (by rw [live]; exact hap) (by rw [live]; exact hrc)
 
