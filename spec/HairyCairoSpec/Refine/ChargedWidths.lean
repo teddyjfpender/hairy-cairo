@@ -63,9 +63,7 @@ def decrement : Rule (fun _ => felt252BinOp (· - ·)) :=
   single _ [scalar w.high,scalar (.positive 1 1 (by decide) false)] [scalar w.low]
     (fun vs => [[part (vs.headD []) 0 - part (vs[1]?.getD []) 0]]) (felt252BinOp_det _)
     fun _ typed => by
-      obtain ⟨x,_,rfl,hx,h⟩ := takeCell typed
-      obtain ⟨y,_,rfl,hy,he⟩ := takeCell h
-      cases he
+      obtain ⟨x, y, rfl, hx, hy⟩ := twoCells typed
       exact ⟨.cons (.cons (w.subtract_one hx hy).2 .nil) .nil,⟨x,y,rfl⟩,rfl,x,y,rfl,rfl⟩
 
 /-- Restore the same word after an exact increment. -/

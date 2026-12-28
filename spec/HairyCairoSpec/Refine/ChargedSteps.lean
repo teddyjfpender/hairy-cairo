@@ -98,6 +98,40 @@ theorem State.owner (state : State s start T g d V)
   cases got
   cases ok with | cons h _ => exact ⟨x,read,h,live⟩
 
+/-- The range pointer and the owned gas, as an operation on both reads them. -/
+theorem State.tokens {r : Nat} (state : State s start T g d V) (hr : T.find? r = some (scalar .rc))
+    (hg : T.find? g = some (scalar .gas)) : ∃ q x, V.find? r = some [q] ∧ V.find? g = some [x] ∧
+      x.val < 2^64 ∧ Within start d x.val := by
+  obtain ⟨x,read,small,live⟩ := state.owner hg
+  obtain ⟨_,rc,shape⟩ := state.fit r _ hr
+  cases shape with | @cons _ _ q _ _ last =>
+  cases last
+  exact ⟨q,x,rc,read,small,live⟩
+
+/-- A withdrawal that succeeds, and the owner that it leaves. -/
+theorem State.debited {r a b k : Nat} {q x : Felt} (state : State s start T g d V) (small : x.val < 2^64)
+    (live : Within start d x.val) (enough : k ≤ x.val) :
+    let left := Felt.ofNat' (x.val-k)
+    State s start ((T.drop [r,g]).setAll [a,b] [scalar .rc,scalar .gas]) b (d-k)
+      ((V.drop [r,g]).setAll [a,b] [[q+1],[left]]) ∧
+    (withdrawGas k).rel 0 [[q],[x]] [[q+1],[left]] := by
+  intro left
+  have eq : left.val = x.val - k := by
+    rw [Felt.val_ofNat',Nat.mod_eq_of_lt (Nat.lt_trans (Nat.lt_of_le_of_lt (Nat.sub_le ..) small) (by decide))]
+  have ok : Typed [scalar .rc,scalar .gas] [[q+1],[left]] :=
+    .cons (.cons trivial .nil) (.cons (.cons (show left.val < 2^64 by omega) .nil) .nil)
+  exact ⟨⟨(state.fit.drop [r,g]).setAll [a,b] ok,state.funded,left,by simp [Env.setAll,Env.find?_set],
+    by rw [eq]; exact live.debit enough⟩,q,x,_,rfl,rfl,.inl ⟨rfl,enough,eq⟩⟩
+
+/-- A withdrawal that fails keeps the gas. -/
+theorem State.refused {r a b k : Nat} {q x : Felt} (state : State s start T g d V) (small : x.val < 2^64)
+    (live : Within start d x.val) (short : ¬ k ≤ x.val) :
+    State s start ((T.drop [r,g]).setAll [a,b] [scalar .rc,scalar .gas]) b d
+      ((V.drop [r,g]).setAll [a,b] [[q+1],[x]]) ∧
+    (withdrawGas k).rel 1 [[q],[x]] [[q+1],[x]] :=
+  ⟨⟨(state.fit.drop [r,g]).setAll [a,b] (.cons (.cons trivial .nil) (.cons (.cons small .nil) .nil)),
+    state.funded,x,by simp [Env.setAll,Env.find?_set],live⟩,q,x,x,rfl,rfl,.inr ⟨rfl,by omega,rfl⟩⟩
+
 /-- A store moves the same gas, with no change to the credit bound. -/
 def Flow.store {y : Nat} (hp : OutcomeSteps.Next P i identity [g] [y])
     (ht : T.find? g = some (scalar .gas))
@@ -151,36 +185,20 @@ def Flow.debit {r a b j u v : Nat}
     else low.run (rest.setAll [u,v] [[q+1],[x]])
   valid := by
     intro start V state
-    obtain ⟨x,read,small,live⟩ := state.owner hg
-    obtain ⟨_,rc,shape⟩ := state.fit r _ hr
-    cases shape with | @cons _ _ q _ _ last =>
-    cases last
+    obtain ⟨q,x,rc,read,small,live⟩ := state.tokens hr hg
     rw [rc,read]
     have pre : (withdrawGas k).pre [[q],[x]] := ⟨_,_,rfl,by omega⟩
     have get : V.get [r,g] = some [[q],[x]] := by simp [Env.get,rc,read]
     change Exit.Sound _ _ _ _ _ (if k ≤ x.val then _ else _)
     split
     · rename_i enough
-      let y := Felt.ofNat' (x.val-k)
-      have eq : y.val = x.val - k := by
-        rw [show y = Felt.ofNat' _ from rfl,Felt.val_ofNat',Nat.mod_eq_of_lt (Nat.lt_trans
-          (Nat.lt_of_le_of_lt (Nat.sub_le ..) small) (by decide))]
-      let ys := [[q+1],[y]]
-      have ok : Typed [scalar .rc,scalar .gas] ys :=
-        .cons (.cons trivial .nil) (.cons (.cons (show y.val < 2^64 by omega) .nil) .nil)
-      have next := paid.valid (start := start) (V := (V.drop [r,g]).setAll [a,b] ys)
-        ⟨(state.fit.drop [r,g]).setAll [a,b] ok,state.funded,⟨y,by simp [ys,Env.setAll,Env.find?_set],
-          by rw [eq]; exact live.debit enough⟩⟩
-      exact next.before fun _ tail => .invoke (b := 0) (ys := ys) hp get
-        (fun _ => ⟨pre,withdrawGas_det _,q,x,y,rfl,rfl,.inl ⟨rfl,enough,eq⟩⟩) rfl rfl tail
+      obtain ⟨after,rel⟩ := state.debited (r := r) (a := a) (b := b) (q := q) small live enough
+      exact (paid.valid after).before fun _ tail =>
+        .invoke (b := 0) hp get (fun _ => ⟨pre,withdrawGas_det _,rel⟩) rfl rfl tail
     · rename_i short
-      let ys := [[q+1],[x]]
-      have ok : Typed [scalar .rc,scalar .gas] ys :=
-        .cons (.cons trivial .nil) (.cons (.cons small .nil) .nil)
-      have next := low.valid (start := start) (V := (V.drop [r,g]).setAll [u,v] ys)
-        ⟨(state.fit.drop [r,g]).setAll [u,v] ok,state.funded,⟨x,by simp [ys,Env.setAll,Env.find?_set],live⟩⟩
-      exact next.before fun _ tail => .invoke (b := 1) (ys := ys) hp get
-        (fun _ => ⟨pre,withdrawGas_det _,q,x,x,rfl,rfl,.inr ⟨rfl,by omega,rfl⟩⟩) rfl rfl tail
+      obtain ⟨after,rel⟩ := state.refused (r := r) (a := u) (b := v) (q := q) small live short
+      exact (low.valid after).before fun _ tail =>
+        .invoke (b := 1) hp get (fun _ => ⟨pre,withdrawGas_det _,rel⟩) rfl rfl tail
 
 /-- An actual successful return owns precisely the range pointer,
 gas token and named success enum. -/
@@ -192,10 +210,7 @@ def Flow.ret {r x : Nat}
     .success [(V.find? x).getD []]⟩
   valid := by
     intro start V state
-    obtain ⟨gas,read,small,live⟩ := state.owner hg
-    obtain ⟨_,rc,shape⟩ := state.fit r _ hr
-    cases shape with | @cons _ _ q _ _ last =>
-    cases last
+    obtain ⟨q,gas,rc,read,small,live⟩ := state.tokens hr hg
     obtain ⟨v,raw,ok⟩ := state.fit x _ hx
     rw [rc,read,raw]
     have next : ∀ H, Family P H i V (.success [[q],[gas],v]) :=

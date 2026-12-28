@@ -571,9 +571,29 @@ theorem lengths_cons {vs : List Value} {k : Nat} {ks : List Nat} (h : vs.map Lis
 
 theorem lengths_one {vs : List Value} {k : Nat} (h : vs.map List.length = [k]) :
     ∃ v, vs = [v] ∧ v.length = k := by
-  obtain ⟨v, _, rfl, hv, h⟩ := lengths_cons h
-  cases lengths_nil h
+  obtain ⟨v, _, rfl, hv, rest⟩ := lengths_cons h
+  cases lengths_nil rest
   exact ⟨v, rfl, hv⟩
+
+theorem lengths_cell {vs : List Value} {ks : List Nat} (h : vs.map List.length = 1 :: ks) :
+    ∃ x ws, vs = [x] :: ws ∧ ws.map List.length = ks := by
+  obtain ⟨_, ws, rfl, hv, rest⟩ := lengths_cons h
+  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hv
+  exact ⟨x, ws, rfl, rest⟩
+
+theorem lengths_last {vs : List Value} (h : vs.map List.length = [1]) : ∃ x, vs = [[x]] := by
+  obtain ⟨x, _, rfl, rest⟩ := lengths_cell h
+  exact ⟨x, by rw [lengths_nil rest]⟩
+
+theorem lengths_two {vs : List Value} (h : vs.map List.length = [1, 1]) : ∃ x y, vs = [[x], [y]] := by
+  obtain ⟨x, _, rfl, rest⟩ := lengths_cell h
+  obtain ⟨y, rfl⟩ := lengths_last rest
+  exact ⟨x, y, rfl⟩
+
+theorem lengths_span {vs : List Value} (h : vs.map List.length = [2]) : ∃ x y, vs = [[x, y]] := by
+  obtain ⟨_, rfl, hv⟩ := lengths_one h
+  obtain ⟨x, y, rfl⟩ := two hv
+  exact ⟨x, y, rfl⟩
 
 /-- `array_new`. -/
 def newArray : SRule (fun _ => arrayNew) := counted _ [] [[2]] fun _ _ h => by
@@ -582,16 +602,15 @@ def newArray : SRule (fun _ => arrayNew) := counted _ [] [[2]] fun _ _ h => by
 
 /-- `array_append`. The relation does not say that the element was stored. -/
 def append (k : Nat) : SRule (fun _ => arrayAppend) := counted _ [2, k] [[2]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨v, rfl, _⟩ := lengths_one h
+  obtain ⟨a, _, rfl, ha, rest⟩ := lengths_cons h
+  obtain ⟨v, rfl, _⟩ := lengths_one rest
   obtain ⟨x, y, rfl⟩ := two ha
   exact ⟨⟨x, y, v, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, _, rfl⟩; rfl⟩
 
 /-- `array_pop_front` and its snapshot and consuming forms. -/
 def popFront (k : Nat) (consume : Bool) : SRule (fun _ => arrayPopFront k consume) :=
   counted _ [2] [[2, 1], if consume then [] else [2]] fun _ _ h => by
-    obtain ⟨a, rfl, ha⟩ := lengths_one h
-    obtain ⟨x, y, rfl⟩ := two ha
+    obtain ⟨x, y, rfl⟩ := lengths_span h
     refine ⟨⟨x, y, rfl⟩, ?_⟩
     rintro _ _ ⟨_, _, _, ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩⟩
     · rfl
@@ -599,15 +618,13 @@ def popFront (k : Nat) (consume : Bool) : SRule (fun _ => arrayPopFront k consum
 
 /-- `array_snapshot_pop_back`. -/
 def popBack (k : Nat) : SRule (fun _ => arrayPopBack k) := counted _ [2] [[2, 1], [2]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, y, rfl⟩ := two ha
+  obtain ⟨x, y, rfl⟩ := lengths_span h
   exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨_, _, _, ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩⟩ <;> rfl⟩
 
 /-- `array_len`. The relation returns a difference of two addresses, and nothing
 bounds it, so the result is a field element and not a `u32`. -/
 def length (k : Nat) : SRule (fun _ => arrayLength k) := counted _ [2] [[1]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, y, rfl⟩ := two ha
+  obtain ⟨x, y, rfl⟩ := lengths_span h
   unfold arrayLength
   split
   · exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, rfl⟩; rfl⟩
@@ -639,8 +656,7 @@ def slice (k : Nat) : SRule (fun _ => arraySlice k) where
     obtain ⟨rc, rfl⟩ := cell hr
     obtain ⟨x, y, rfl⟩ := span ha
     obtain ⟨i, _, rfl, hi, rest⟩ := takeCell (ts := [scalar (.word 32)]) (lowered t)
-    obtain ⟨l, _, rfl, hl, rest⟩ := takeCell rest
-    cases rest
+    obtain ⟨l, rfl, hl⟩ := oneCell rest
     refine ⟨⟨rc, x, y, i, l, rfl, hi, hl⟩, ?_⟩
     rintro _ _ ⟨_, _, _, _, _, _, ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩⟩
     · exact ⟨_, rfl, .cons rfl (.cons rfl .nil)⟩
@@ -648,14 +664,12 @@ def slice (k : Nat) : SRule (fun _ => arraySlice k) where
 
 /-- `span_from_tuple`. -/
 def spanOf (k : Nat) : SRule (fun _ => spanFromTuple k) := counted _ [1] [[2]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
+  obtain ⟨x, rfl⟩ := lengths_last h
   exact ⟨⟨x, rfl⟩, by rintro _ _ ⟨rfl, _, _, rfl⟩; rfl⟩
 
 /-- `tuple_from_span`. -/
 def tupleOf (k : Nat) : SRule (fun _ => tupleFromSpan k) := counted _ [2] [[1], []] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, y, rfl⟩ := two ha
+  obtain ⟨x, y, rfl⟩ := lengths_span h
   exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨_, _, _, ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩⟩ <;> rfl⟩
 
 theorem read_length {H : Heap} {p : Felt} {k : Nat} {v : Value} (h : H.read p k = some v) :
@@ -664,8 +678,7 @@ theorem read_length {H : Heap} {p : Felt} {k : Nat} {v : Value} (h : H.read p k 
 
 /-- `unbox`. The cells come from memory, so nothing but their number is known. -/
 def unboxed (k : Nat) : SRule (Sierra.unbox k).atRun := counted _ [1] [[k]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
+  obtain ⟨x, rfl⟩ := lengths_last h
   exact ⟨⟨x, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, r, rfl⟩; simp [read_length r]⟩
 
 /-- `into_box`. -/
@@ -681,8 +694,7 @@ def constant (ks : List Int) : SRule (Sierra.constBox ks).atRun := counted _ [] 
 /-- `struct_boxed_deconstruct`: one box for each field. -/
 def fields (ks : List Nat) : SRule (fun _ => boxedStruct ks) :=
   counted _ [1] [List.replicate ks.length 1] fun _ _ h => by
-    obtain ⟨a, rfl, ha⟩ := lengths_one h
-    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
+    obtain ⟨x, rfl⟩ := lengths_last h
     refine ⟨⟨x, rfl⟩, ?_⟩
     rintro _ _ ⟨rfl, _, _, rfl⟩
     have len : ∀ (ks : List Nat) (p : Felt),
@@ -698,8 +710,7 @@ theorem lengths_singles {vs : List Value} {k : Nat} (h : vs.map List.length = Li
   induction k generalizing vs with
   | zero => exact ⟨[], lengths_nil h, rfl⟩
   | succ k ih =>
-    obtain ⟨v, ws, rfl, hv, tail⟩ := lengths_cons h
-    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hv
+    obtain ⟨x, _, rfl, tail⟩ := lengths_cell h
     obtain ⟨xs, rfl, hl⟩ := ih tail
     exact ⟨x :: xs, rfl, by simp [hl]⟩
 
@@ -712,8 +723,7 @@ theorem singles_lengths : ∀ ys : Value,
 builtin contract, which the relation does not assume. -/
 def record (op : Builtin) : SRule (Sierra.builtin op).atRun :=
   counted _ (1 :: List.replicate op.inputs 1) [1 :: List.replicate op.outputs 1] fun _ _ h => by
-    obtain ⟨p, _, rfl, hp, tail⟩ := lengths_cons h
-    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hp
+    obtain ⟨x, _, rfl, tail⟩ := lengths_cell h
     obtain ⟨xs, rfl, hl⟩ := lengths_singles tail
     refine ⟨⟨x, xs, rfl, hl⟩, ?_⟩
     rintro _ _ ⟨rfl, _, _, ys, _, rfl, _, len, _⟩
@@ -726,8 +736,7 @@ def costs : SRule Sierra.getBuiltinCosts := counted _ [] [[1]] fun _ _ h => by
 
 /-- `match_nullable`: null, or the box itself. -/
 def nullable : SRule (fun _ => felt252IsZero) := counted _ [1] [[], [1]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
+  obtain ⟨x, rfl⟩ := lengths_last h
   exact ⟨⟨x, rfl⟩, by rintro _ _ ⟨_, _, ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩⟩ <;> rfl⟩
 
 /-- `null`. -/
@@ -738,50 +747,37 @@ def null (k : Int) : SRule (fun _ => felt252Const k) := counted _ [] [[1]] fun _
 /-- A cheatcode returns a span chosen by the host. -/
 def cheat (selector : Int) : SRule (Cheatcode.meaning selector).atRun :=
   counted _ [2] [[2]] fun _ _ h => by
-    obtain ⟨a, rfl, ha⟩ := lengths_one h
-    obtain ⟨x, y, rfl⟩ := two ha
+    obtain ⟨x, y, rfl⟩ := lengths_span h
     exact ⟨⟨⟨x, y⟩, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, _, _, rfl⟩; rfl⟩
 
 /-- `felt252_dict_new`. -/
 def newDict : SRule Sierra.dictNew.atRun := counted _ [1] [[1, 1]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
+  obtain ⟨x, rfl⟩ := lengths_last h
   exact ⟨⟨x, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, _, _, _, _, _, _, rfl⟩; rfl⟩
 
 /-- `felt252_dict_entry_get`. The previous value comes from memory. -/
 def entry : SRule Sierra.dictGet.atRun := counted _ [1, 1] [[1, 1]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, rfl, hb⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
-  obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hb
+  obtain ⟨x, y, rfl⟩ := lengths_two h
   exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, _, _, _, _, rfl⟩; rfl⟩
 
 /-- `felt252_dict_entry_finalize`. -/
 def finalizeEntry : SRule Sierra.dictFinalize.atRun := counted _ [1, 1] [[1]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, rfl, hb⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
-  obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hb
+  obtain ⟨x, y, rfl⟩ := lengths_two h
   exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, _, _, _, rfl⟩; rfl⟩
 
 /-- `felt252_dict_squash`. The refund depends on the accesses recorded in memory,
 so the returned counter is only a cell. -/
 def squash : SRule Sierra.dictSquash.atRun := counted _ [1, 1, 1, 1] [[1, 1, 1, 2]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, _, rfl, hb, h⟩ := lengths_cons h
-  obtain ⟨c, _, rfl, hc, h⟩ := lengths_cons h
-  obtain ⟨d, rfl, hd⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
-  obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hb
-  obtain ⟨z, rfl⟩ := List.length_eq_one_iff.mp hc
-  obtain ⟨w, rfl⟩ := List.length_eq_one_iff.mp hd
+  obtain ⟨x, _, rfl, rest⟩ := lengths_cell h
+  obtain ⟨y, _, rfl, rest₂⟩ := lengths_cell rest
+  obtain ⟨z, _, rfl, rest₃⟩ := lengths_cell rest₂
+  obtain ⟨w, rfl⟩ := lengths_last rest₃
   exact ⟨⟨x, y, z, w, rfl⟩, by
     rintro _ _ ⟨rfl, _, _, _, _, _, _, _, _, _, _, _, rfl, _⟩; rfl⟩
 
 /-- `print`. -/
 def print : SRule (fun _ => Diagnostic.meaning .print) := counted _ [2] [[]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, y, rfl⟩ := two ha
+  obtain ⟨x, y, rfl⟩ := lengths_span h
   exact ⟨⟨_, rfl⟩, by rintro _ _ ⟨rfl, rfl, _⟩; rfl⟩
 
 /-- `trace`. -/
@@ -792,12 +788,9 @@ def trace (flag : Int) : SRule (fun _ => Diagnostic.meaning (.trace flag)) :=
 
 /-- One Blake2s compression. The result is a box of the new state. -/
 def blake (last : Bool) : SRule (Blake2s.update last).atRun := counted _ [1, 1, 1] [[1]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, _, rfl, hb, h⟩ := lengths_cons h
-  obtain ⟨c, rfl, hc⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
-  obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hb
-  obtain ⟨z, rfl⟩ := List.length_eq_one_iff.mp hc
+  obtain ⟨x, _, rfl, rest⟩ := lengths_cell h
+  obtain ⟨y, _, rfl, rest₂⟩ := lengths_cell rest
+  obtain ⟨z, rfl⟩ := lengths_last rest₂
   exact ⟨⟨x, y, z, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, _, _, _, _, _, rfl, _⟩; rfl⟩
 
 /-! ## Circuits -/
@@ -813,14 +806,13 @@ def modulus : SRule (fun _ => Circuit.modulus) := counted _ [4] [[4], []] fun _ 
 /-- `init_circuit_data`. -/
 def openCircuit (l : Circuit.Layout) : SRule (fun _ => Circuit.init l) :=
   counted _ [1] [[1, 2]] fun _ _ h => by
-    obtain ⟨a, rfl, ha⟩ := lengths_one h
-    obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
+    obtain ⟨x, rfl⟩ := lengths_last h
     exact ⟨⟨x, rfl⟩, by rintro _ _ ⟨rfl, _, _, rfl⟩; rfl⟩
 
 /-- `add_circuit_input`. -/
 def input : SRule Circuit.input.atRun := counted _ [2, 4] [[1], [2]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨v, rfl, hv⟩ := lengths_one h
+  obtain ⟨a, _, rfl, ha, rest⟩ := lengths_cons h
+  obtain ⟨v, rfl, hv⟩ := lengths_one rest
   obtain ⟨x, y, rfl⟩ := two ha
   exact ⟨⟨x, y, v, rfl, hv⟩, by
     rintro _ _ ⟨_, _, _, _, _, _, ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩⟩ <;> rfl⟩
@@ -844,16 +836,12 @@ def output (offset : Nat) : SRule (Circuit.output offset).atRun :=
 
 /-- `u96_guarantee_verify`. -/
 def verify96 : SRule Circuit.verify.atRun := counted _ [1, 1] [[1]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨b, rfl, hb⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
-  obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hb
+  obtain ⟨x, y, rfl⟩ := lengths_two h
   exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, rfl, _⟩; rfl⟩
 
 /-- The last limb of a comparison. -/
 def single96 : SRule (fun _ => Circuit.single) := counted _ [2] [[1]] fun _ _ h => by
-  obtain ⟨a, rfl, ha⟩ := lengths_one h
-  obtain ⟨x, y, rfl⟩ := two ha
+  obtain ⟨x, y, rfl⟩ := lengths_span h
   exact ⟨⟨x, y, rfl⟩, by rintro _ _ ⟨rfl, _, _, _, rfl⟩; rfl⟩
 
 /-- One limb of a comparison. -/
@@ -870,9 +858,8 @@ def peel96 (k : Nat) : SRule (fun _ => Circuit.peel k) :=
 
 /-- The complete comparison. -/
 def compare96 (k : Nat) : SRule (Circuit.compareAll k).atRun := counted _ [1, 2 * k] [[1]] fun _ _ h => by
-  obtain ⟨a, _, rfl, ha, h⟩ := lengths_cons h
-  obtain ⟨v, rfl, hv⟩ := lengths_one h
-  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp ha
+  obtain ⟨x, _, rfl, rest⟩ := lengths_cell h
+  obtain ⟨v, rfl, hv⟩ := lengths_one rest
   exact ⟨⟨x, v, rfl, hv⟩, by rintro _ _ ⟨rfl, _, _, _, rfl, _⟩; rfl⟩
 
 /-- A shape with one value. -/

@@ -70,10 +70,7 @@ def create (id : Nat) : Rule (fun _ => intRangeTryNew) where
     if asInt x ≤ asInt y then (0,[[p+1],[x,y]]) else (1,[[p+1],[y,y]])
   valid := by
     intro vs typed
-    obtain ⟨p,_,rfl,_,rest⟩ := takeCell typed
-    obtain ⟨x,_,rfl,hx,rest⟩ := takeCell rest
-    obtain ⟨y,_,rfl,hy,rest⟩ := takeCell rest
-    cases rest
+    obtain ⟨p, x, y, rfl, _, hx, hy⟩ := threeCells typed
     obtain ⟨xl,xh⟩ := (k.endpoint x).mp hx
     obtain ⟨yl,yh⟩ := (k.endpoint y).mp hy
     have pre : intRangeTryNew.pre [[p],[x],[y]] := by

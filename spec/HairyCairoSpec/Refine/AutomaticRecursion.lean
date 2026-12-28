@@ -64,9 +64,7 @@ theorem get_index {α : Type} :
       e.get xs = some as → xs[k]? = some x → as[k]? = e.find? x
   | _, [], _, _, _, _, h => by cases h
   | e, y :: ys, as, k, x, he, hk => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at he
-    obtain ⟨a, ha, bs, hbs, rfl⟩ := he
+    obtain ⟨a, bs, ha, hbs, rfl⟩ := mapM_cons_some.mp he
     cases k with
     | zero => cases hk; simp [ha]
     | succ k =>

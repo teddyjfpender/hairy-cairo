@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.Soundness
+import HairyCairoSpec.Refine.Inversion
 
 /-! A semantic typing certificate is an invariant per program point. Its obligations
 are local, including the two edges of each call. It need not establish termination. -/

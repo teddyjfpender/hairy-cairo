@@ -186,18 +186,9 @@ def Body.redeposit {id k x y a : Nat}
       obtain ⟨good, go⟩ := tail.valid n F ready p _ next
       refine ⟨good, fun H => ?_⟩
       have get : V.get [x] = some [[g]] := by simp [Env.get, hg]
-      refine ⟨.deterministic hp get ⟨_, rfl⟩ (redepositGas_det k) ⟨rfl, g, rfl, rfl⟩ rfl rfl
-        (go H).1, fun out => Iff.trans ⟨?_, ?_⟩ ((go H).2 out)⟩
-      · intro done
-        cases done with
-        | invoke step get' _ rel br _ rest =>
-          cases Option.some.inj (step.symm.trans hp)
-          cases Option.some.inj (get'.symm.trans get)
-          obtain ⟨rfl, _, ⟨⟩, rfl⟩ := rel
-          cases br
-          exact rest
-        | _ => simp [hp] at *
-      · exact .invoke hp get ⟨_, rfl⟩ (outs := [[g + Felt.ofNat' k]]) ⟨rfl, g, rfl, rfl⟩ rfl rfl
+      exact ⟨.deterministic hp get ⟨_, rfl⟩ (redepositGas_det k) ⟨rfl, g, rfl, rfl⟩ rfl rfl (go H).1,
+        fun out => (returns_forced hp get ⟨_, rfl⟩ (redepositGas_det k) ⟨rfl, g, rfl, rfl⟩ rfl rfl).trans
+          ((go H).2 out)⟩
     blind := by
       intro n F ready p q V W hv hw same
       obtain ⟨g, hg, typed, next⟩ := step ready.room hv
@@ -216,12 +207,8 @@ private theorem returned {vs : List Value} {held : Bool} {o : Outcome}
     Claim P H i V held p o := by
   refine ⟨.ret hp get, fun out => ⟨?_, ?_⟩⟩
   · intro done
-    cases done with
-    | ret step get' =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get'.symm.trans get)
-      exact ⟨p, fun _ => rfl, eq⟩
-    | _ => simp [hp] at *
+    cases get.symm.trans ((returns_ret hp).mp done)
+    exact ⟨p, fun _ => rfl, eq⟩
   · rintro ⟨x, hx, rfl⟩
     refine .ret hp (get.trans ?_)
     cases held with
@@ -436,13 +423,9 @@ private theorem Claim.success {vs rets : List Value} {held : Bool} {o : Outcome}
     cases callee.success.mp r
     exact resume.1
   · intro done
-    cases done with
-    | call step get ret _ rest =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans he)
-      cases callee.success.mp ret
-      exact rest
-    | _ => simp [hp] at *
+    obtain ⟨_, ret, _, rest⟩ := (returns_call hp he).mp done
+    cases callee.success.mp ret
+    exact rest
   · exact .call hp he (callee.success.mpr rfl) len
 
 private theorem Claim.panic {vs : List Value} {ret o : Outcome} {H : RunContext}
@@ -459,14 +442,10 @@ private theorem Claim.panic {vs : List Value} {ret o : Outcome} {H : RunContext}
     obtain ⟨q, rfl⟩ := (callee.exact _).mp r
     exact (resume q).1
   · intro done
-    cases done with
-    | call step get ret _ rest =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans he)
-      obtain ⟨q, rfl⟩ := (callee.exact _).mp ret
-      obtain ⟨x, _, eq⟩ := ((resume q).2 out).mp rest
-      exact ⟨x, by simp, eq⟩
-    | _ => simp [hp] at *
+    obtain ⟨_, ret, _, rest⟩ := (returns_call hp he).mp done
+    obtain ⟨q, rfl⟩ := (callee.exact _).mp ret
+    obtain ⟨x, _, eq⟩ := ((resume q).2 out).mp rest
+    exact ⟨x, by simp, eq⟩
   · rintro ⟨q, _, rfl⟩
     exact .call hp he ((callee.exact _).mpr ⟨q, rfl⟩) (len q)
       (((resume q).2 _).mpr ⟨q, fun _ => rfl, rfl⟩)

@@ -94,8 +94,7 @@ def trimSigned (bits : Nat) (fit : 2 ≤ signedBound bits ∧ signedBound bits �
     if part (vs.headD []) 0 = Felt.ofInt (-signedBound bits) then (0,[]) else (1,vs)
   valid := by
     intro _ h
-    obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
-    cases he
+    obtain ⟨x, rfl, hx⟩ := oneCell h
     by_cases hit : part ([[x]].headD []) 0 = Felt.ofInt (-signedBound bits)
     · rw [ite_eq_left hit]
       exact ⟨[], rfl, .nil, fun _ =>
@@ -124,9 +123,7 @@ private def multiplyMinusOne (src dst : Cell)
   single _ [scalar src,scalar minusOne] [scalar dst]
     (fun vs => [[part (vs.headD []) 0 * part (vs[1]?.getD []) 0]]) (felt252BinOp_det _)
     fun _ hv => by
-      obtain ⟨x, _, rfl, hx, h⟩ := takeCell hv
-      obtain ⟨y, _, rfl, hy, he⟩ := takeCell h
-      cases he
+      obtain ⟨x, y, rfl, hx, hy⟩ := twoCells hv
       have prod : dst.ok (x*y) := by rw [minusOneProduct hy]; exact law x hx
       exact ⟨.cons (.cons prod .nil) .nil, ⟨x,y,rfl⟩, rfl,x,y,rfl,rfl⟩
 

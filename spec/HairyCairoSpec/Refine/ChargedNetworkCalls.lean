@@ -127,20 +127,15 @@ def Flow.project {a b good bad : Nat}
     cases o with
     | payload | panic | emptySpan => contradiction
     | success values =>
-      obtain ⟨rc,cells,present,shape,raw⟩ := post.success
-      cases rc with
-      | some => contradiction
-      | none =>
-        subst values
-        have data : Typed [child.data] [cells] := .cons (Ty.ofFlat flat shape) .nil
-        have step := success.valid prev (start := start) (V := W.set good cells)
-          ⟨fit.setAll [good] data,state.funded,⟨w,by simp [Env.find?_set,bg,gas],budget⟩⟩ cap
-        simp
-        apply step.before
-        intro dest tail
-        refine continueSuccess (vs := [[q],[w],0::(List.replicate (2-child.data.cells.length) 0 ++ cells)])
-          hp hv fact rfl ?_
-        exact matchSuccess test shape.length tail
+      obtain ⟨cells, rfl, len, data⟩ := post.plain flat
+      have step := success.valid prev (start := start) (V := W.set good cells)
+        ⟨fit.setAll [good] data,state.funded,⟨w,by simp [Env.find?_set,bg,gas],budget⟩⟩ cap
+      simp
+      apply step.before
+      intro dest tail
+      refine continueSuccess (vs := [[q],[w],0::(List.replicate (2-child.data.cells.length) 0 ++ cells)])
+        hp hv fact rfl ?_
+      exact matchSuccess test len tail
     | failure rc pad =>
       obtain ⟨present,padding⟩ := (show rc.isSome = false ∧ pad = child.data.cells.length-2 from post)
       cases rc with

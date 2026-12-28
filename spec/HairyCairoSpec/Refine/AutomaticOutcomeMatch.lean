@@ -34,13 +34,9 @@ theorem Family.continueSuccess (hp : P i = some (.call entry ps args xs))
     rw [← resume.exact]
     constructor
     · intro done
-      cases done with
-      | call step get ret _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        cases callee.success.mp ret
-        exact result
-      | _ => simp [hp] at *
+      obtain ⟨_, ret, _, result⟩ := (returns_call hp hv).mp done
+      cases callee.success.mp ret
+      exact result
     · exact .call hp hv (callee.success.mpr rfl) len
 
 /-- The caller consumes the unique data returned by a typed helper. The continuation can still allocate a fresh error payload. -/
@@ -255,17 +251,12 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
       contradiction
     | success values =>
       rw [eq] at admitted run
-      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
-      cases rc with
-      | none => contradiction
-      | some q =>
-        subst values
-        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
-        have guard := (liveRc fit args r x q).setAll [good] proper
-        obtain ⟨post,cont⟩ := success.valid _ guard
-        simp
-        refine ⟨post, fun H => Family.continueSuccess hp hv (run H) rfl ?_⟩
-        exact test.success legal.length (cont H)
+      obtain ⟨q, cells, rfl, len, proper⟩ := admitted.checked flat
+      have guard := (liveRc fit args r x q).setAll [good] proper
+      obtain ⟨post,cont⟩ := success.valid _ guard
+      simp
+      refine ⟨post, fun H => Family.continueSuccess hp hv (run H) rfl ?_⟩
+      exact test.success len (cont H)
     | failure rc pad =>
       rw [eq] at admitted run
       obtain ⟨present, rfl⟩ := (show rc.isSome = true ∧ pad = data.cells.length - 2 from admitted)
@@ -288,16 +279,11 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | panic | emptySpan => rfl
     | success values =>
       rw [eq] at admitted
-      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
-      cases rc with
-      | none => contradiction
-      | some q =>
-        subst values
-        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
-        have guard := (liveRc fit args r x q).setAll [good] proper
-        simp
-        exact success.blind guard ((liveRc other args r x q).setAll [good] proper)
-          ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
+      obtain ⟨q, cells, rfl, len, proper⟩ := admitted.checked flat
+      have guard := (liveRc fit args r x q).setAll [good] proper
+      simp
+      exact success.blind guard ((liveRc other args r x q).setAll [good] proper)
+        ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
   sites := joinSites callee.sites success.sites
   says V :=
     match callee.run (Env.ofList ps ((V.get args).getD [])) with
@@ -322,15 +308,10 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | success values =>
       rw [eq] at admitted all
       cases (all H).success.mp inner.unrecorded
-      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
-      cases rc with
-      | none => contradiction
-      | some q =>
-        subst zs
-        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
-        have next := test.resumeSuccess legal.length tail
-        simp
-        exact success.told ((liveRc fit args r x q).setAll [good] proper) (joinSites_all on).2 next
+      obtain ⟨q, cells, rfl, len, proper⟩ := admitted.checked flat
+      have next := test.resumeSuccess len tail
+      simp
+      exact success.told ((liveRc fit args r x q).setAll [good] proper) (joinSites_all on).2 next
     | failure rc pad =>
       have word := callee.told (typed.env ps) (joinSites_all on).1 inner
       rw [eq] at admitted word
@@ -354,15 +335,10 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | panic | emptySpan => rfl
     | success values =>
       rw [eq] at admitted
-      obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
-      cases rc with
-      | none => contradiction
-      | some q =>
-        subst values
-        have proper : Typed [data] [cells] := .cons (Ty.ofFlat flat legal) .nil
-        have guard := (liveRc fit args r x q).setAll [good] proper
-        simp
-        exact success.mute guard ((liveRc other args r x q).setAll [good] proper)
-          ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
+      obtain ⟨q, cells, rfl, len, proper⟩ := admitted.checked flat
+      have guard := (liveRc fit args r x q).setAll [good] proper
+      simp
+      exact success.mute guard ((liveRc other args r x q).setAll [good] proper)
+        ((((same.drop args).set _ _ fun _ => rfl).drop [x]).set _ _ fun _ => rfl)
 
 end HairyCairoSpec.Refine.TypedFlow

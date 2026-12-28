@@ -43,31 +43,15 @@ variable {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
 /-- The complete tree rules out ill-typed paths, including paths inside a call. -/
 theorem AllPaths.safe (h : AllPaths P H i V) : ¬ IllTyped P H i V := by
   induction h with
-  | ret hp _ => intro bad; cases bad <;> simp [hp] at *
+  | ret hp _ => exact IllTyped.not_ret hp
   | invoke hp hv pre _ _ _ ih =>
     intro bad
-    cases bad with
-    | here step get fail =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact fail pre
-    | invoke step get _ allowed target _ next =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact ih _ _ _ _ allowed target next
-    | _ => simp [hp] at *
+    obtain ⟨_, _, _, _, allowed, target, _, next⟩ := bad.after hp hv pre
+    exact ih _ _ _ _ allowed target next
   | call hp hv _ _ _ inside resume =>
     intro bad
-    cases bad with
-    | callIn step get fail =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact inside fail
-    | callRet step get done _ next =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact resume _ done next
-    | _ => simp [hp] at *
+    obtain ⟨_, done, _, next⟩ := bad.afterCall hp hv inside
+    exact resume _ done next
 
 /-- One path can always be extracted without an external fuel bound. -/
 theorem AllPaths.returns (h : AllPaths P H i V) : ∃ vs, Returns P H i V vs := by

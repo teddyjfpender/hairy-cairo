@@ -126,24 +126,13 @@ theorem Continues.next {sem : ExecSem} {args xs : List Nat}
     cases b <;> simp at h
     exact ⟨h.1.symm, h.2.symm⟩
   rcases tail with ⟨vs, run⟩ | bad
-  · cases run with
-    | ret x _ | call x _ _ _ _ => rw [stmt] at x; cases x
-    | invoke x vals _ rel target _ rest =>
-      rw [stmt] at x
-      cases x
-      obtain ⟨rfl, rfl⟩ := only _ _ _ target
-      exact ⟨_, _, _, vals, rel, .inl ⟨_, rest⟩⟩
-  · cases bad with
-    | here x vals ne =>
-      rw [stmt] at x
-      cases x
-      exact False.elim (ne (typed _ vals))
-    | invoke x vals _ rel target _ rest =>
-      rw [stmt] at x
-      cases x
-      obtain ⟨rfl, rfl⟩ := only _ _ _ target
-      exact ⟨_, _, _, vals, rel, .inr rest⟩
-    | callIn x _ _ | callRet x _ _ _ _ => rw [stmt] at x; cases x
+  · obtain ⟨_, _, _, _, _, get, _, rel, target, _, rest⟩ := run.ofInvoke stmt
+    obtain ⟨rfl, rfl⟩ := only _ _ _ target
+    exact ⟨_, _, _, get, rel, .inl ⟨_, rest⟩⟩
+  · obtain ⟨_, get, no | ⟨_, _, _, _, _, rel, target, _, rest⟩⟩ := bad.ofInvoke stmt
+    · exact absurd (typed _ get) no
+    obtain ⟨rfl, rfl⟩ := only _ _ _ target
+    exact ⟨_, _, _, get, rel, .inr rest⟩
 
 /-- An ill-typed continuation can only pass a total single-exit instruction
 by reaching the successor. This is needed for calls into verifier helpers. -/
@@ -151,18 +140,11 @@ theorem IllTyped.nextOf {sem : ExecSem} {args xs : List Nat}
     (bad : IllTyped P H i V) (stmt : P i = some (.invoke sem args [(i+1, xs)]))
     (typed : ∀ vs, V.get args = some vs → (sem H).pre vs) :
     ∃ W, IllTyped P H (i+1) W := by
-  cases bad with
-  | here x vals ne =>
-    rw [stmt] at x
-    cases x
-    exact False.elim (ne (typed _ vals))
-  | @invoke _ _ _ _ _ b _ _ _ _ x _ _ _ target _ rest =>
-    rw [stmt] at x
-    cases x
-    cases b <;> simp at target
-    obtain ⟨rfl, rfl⟩ := target
-    exact ⟨_, rest⟩
-  | callIn x _ _ | callRet x _ _ _ _ => rw [stmt] at x; cases x
+  obtain ⟨_, get, no | ⟨b, _, _, _, _, _, target, _, rest⟩⟩ := bad.ofInvoke stmt
+  · exact absurd (typed _ get) no
+  cases b <;> simp at target
+  obtain ⟨rfl, rfl⟩ := target
+  exact ⟨_, rest⟩
 
 /-- An exact call whose callee cannot be ill-typed has to return, even on
 a path that becomes ill-typed later in the caller. -/
@@ -172,39 +154,23 @@ theorem Continues.call {entry : Nat} {ps args xs : List Nat}
     ∃ vs rets, V.get args = some vs ∧ Returns P H entry (Env.ofList ps vs) rets ∧
       rets.length = xs.length ∧ Continues P H (i+1) ((V.drop args).setAll xs rets) := by
   rcases tail with ⟨_, run⟩ | bad
-  · cases run with
-    | ret x _ | invoke x _ _ _ _ _ _ => rw [stmt] at x; cases x
-    | call x vals callee len rest =>
-      rw [stmt] at x
-      cases x
-      exact ⟨_, _, vals, callee, len, .inl ⟨_, rest⟩⟩
-  · cases bad with
-    | here x _ _ | invoke x _ _ _ _ _ _ => rw [stmt] at x; cases x
-    | callIn x vals callee =>
-      rw [stmt] at x
-      cases x
-      exact False.elim (safe _ vals callee)
-    | callRet x vals callee len rest =>
-      rw [stmt] at x
-      cases x
-      exact ⟨_, _, vals, callee, len, .inr rest⟩
+  · obtain ⟨_, _, get, callee, len, rest⟩ := run.ofCall stmt
+    exact ⟨_, _, get, callee, len, .inl ⟨_, rest⟩⟩
+  · obtain ⟨_, get, inside | ⟨_, callee, len, rest⟩⟩ := bad.ofCall stmt
+    · exact absurd inside (safe _ get)
+    · exact ⟨_, _, get, callee, len, .inr rest⟩
 
 namespace Chain
 
 theorem identity_typed {x : Nat} (vs : List Value) (get : V.get [x] = some vs) :
     identity.pre vs := by
-  simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-    Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-  obtain ⟨v, _, _, rfl, rfl⟩ := get
+  obtain ⟨v, _, _, ⟨⟩, rfl⟩ := mapM_cons_some.mp get
   exact ⟨v, rfl⟩
 
 theorem restored {x : Nat} {v : Value} (h : V.get [x] = some [v]) (xs : List Nat) :
     ((V.drop [x]).set x v).get xs = V.get xs := by
   have actual : V.find? x = some v := by
-    simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-      Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at h
-    obtain ⟨_, read, _, rfl, eq⟩ := h
-    cases eq
+    obtain ⟨_, _, read, _, ⟨⟩⟩ := mapM_cons_some.mp h
     exact read
   have same : ((V.drop [x]).set x v).find? = V.find? := by
     funext z
@@ -238,9 +204,7 @@ theorem VerifyBody.sound {entry p q : Nat} {k : TokenKind} {y : Value}
   · intro bad
     obtain ⟨_, bad⟩ := bad.nextOf verify typed
     obtain ⟨_, bad⟩ := bad.nextOf store identity_typed
-    cases bad with
-    | here x _ _ | invoke x _ _ _ _ _ _ | callIn x _ _ | callRet x _ _ _ _ =>
-      rw [done] at x; cases x
+    exact IllTyped.not_ret done bad
   · intro ret run
     have tail : Continues P H entry W := .inl ⟨_, run⟩
     obtain ⟨_, _, _, read, rel, _⟩ := tail.next verify typed
@@ -258,9 +222,9 @@ theorem Consumer.sound {k : TokenKind} {r t w : Nat} {y : Value}
     k.Valid y ∧ ∃ v, Continues P H (i+1) ((V.drop [r,t]).set w v) := by
   have shape : ∀ vs, V.get [r, t] = some vs → ∃ arg, vs = [arg, y] := by
     intro vs get
-    simp only [Env.get, List.mapM_cons, List.mapM_nil, hy, Option.bind_some,
-      Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-    obtain ⟨arg, _, _, ⟨_, rfl, rfl⟩, rfl⟩ := get
+    obtain ⟨arg, _, _, rest, rfl⟩ := mapM_cons_some.mp get
+    obtain ⟨_, _, hy', ⟨⟩, rfl⟩ := mapM_cons_some.mp rest
+    cases hy.symm.trans hy'
     exact ⟨arg, rfl⟩
   rcases stmt with ⟨short, direct⟩ | ⟨entry, p, q, call, body⟩
   · obtain ⟨_, _, _, read, rel, after⟩ := tail.next direct (by
@@ -334,9 +298,7 @@ theorem getReverse {xs : List Nat} {ys : List Value} (get : V.get xs = some ys) 
   induction xs generalizing ys with
   | nil => cases get; rfl
   | cons x xs ih =>
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at get
-    obtain ⟨y, hy, ys, hys, rfl⟩ := get
+    obtain ⟨y, ys, hy, hys, rfl⟩ := mapM_cons_some.mp get
     have sub := ih hys
     simp only [Env.get] at sub
     simp [Env.get, List.reverse_cons, List.mapM_append, List.mapM_cons, hy, sub]
@@ -370,18 +332,11 @@ theorem Checks.valid (plan : Checks P k i xs) (tail : Continues P H i V)
     obtain ⟨_, _, _, input, ⟨_, v, rfl, rfl⟩, after⟩ := tail.next stmt identity_typed
     exact ih after ((restored input xs).trans get) ready
   | @discard i x xs fresh stmt _ ih =>
-    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, after⟩ := tail.next stmt (by
-      intro vs get
-      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-      obtain ⟨v, _, _, rfl, rfl⟩ := get
-      exact ⟨v, rfl⟩)
+    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, after⟩ := tail.next stmt identity_typed
     have kept := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
     exact ih after (kept.trans get) ready
   | @step i r t w rest stmt fresh _ ih =>
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at get
-    obtain ⟨y, hy, ys, hys, rfl⟩ := get
+    obtain ⟨y, ys, hy, hys, rfl⟩ := mapM_cons_some.mp get
     simp only [List.forall_mem_cons] at ready ⊢
     obtain ⟨ok, v, after⟩ := stmt.sound tail hy ready.1
     have kept := getDropped (V := V) (xs := rest) (args := [r, t])
