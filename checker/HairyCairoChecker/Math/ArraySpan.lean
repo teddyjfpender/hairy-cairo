@@ -122,8 +122,7 @@ private theorem sample (l : Shape) (legal : Legal l) :
   | group back n =>
     exact ⟨[[0], [0, 0]], 1, _, ⟨0, 0, 0, rfl, Nat.le_refl _, by decide⟩, 0, 0, 0, rfl,
       .inr ⟨rfl, by have := legal.1; change 0 < 0 + n; omega, rfl⟩⟩
-  | span n => exact ⟨[[0]], 0, _, ⟨0, rfl⟩, rfl, 0, rfl, rfl⟩
-  | fields sizes => exact ⟨[[0]], 0, _, ⟨0, rfl⟩, rfl, 0, rfl, rfl⟩
+  | span n | fields sizes => exact ⟨[[0]], 0, _, ⟨0, rfl⟩, rfl, 0, rfl, rfl⟩
   | tuple n =>
     by_cases h : (0 : Felt) - 0 = Felt.ofNat' n
     · exact ⟨[[0, 0]], 0, _, ⟨0, 0, rfl⟩, 0, 0, rfl, .inl ⟨rfl, h, rfl⟩⟩
@@ -159,10 +158,7 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
       if fit : x.val + n ≤ y.val then some _ else some _ else none) = true
     rw [dite_eq_left_of_eq_true (eq_true bound)]
     split <;> rfl
-  | span n =>
-    obtain ⟨x, rfl⟩ := pre
-    rfl
-  | fields sizes =>
+  | span n | fields sizes =>
     obtain ⟨x, rfl⟩ := pre
     rfl
   | tuple n =>
@@ -171,11 +167,10 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
     split <;> rfl
 
 /-- The family record. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "arraySpan"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["array_slice", "array_snapshot_pop_back", "array_snapshot_multi_pop_front",
     "array_snapshot_multi_pop_back", "span_from_tuple", "tuple_from_span",
     "struct_boxed_deconstruct"]
@@ -183,15 +178,11 @@ def relation : Direct.Relation where
   arity := fun _ => 1
   select := select
   Legal := Legal
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := fun l _ => det l
   sample := sample
-  total := fun l _ => total l
+  total := fun l _ => total l }
 
 /-- The fixed-layout rule. -/
 def rule : Direct.Rule := relation.rule

@@ -130,9 +130,7 @@ theorem demo_reads {H : Sierra.RunContext} (field : FieldMemory H.heap) {x y z :
     fun W e small => (Plan.contents demo_checked (demo_sound H) field run _ W (e ▸ rfl) (e ▸ rfl) rfl (by
       intro k s hk
       match k with
-      | 0 => cases hk; exact ⟨_, rfl, rfl, trivial⟩
-      | 1 => cases hk; exact ⟨_, rfl, rfl, trivial⟩
-      | 2 => cases hk; exact ⟨_, rfl, rfl, trivial⟩
+      | 0 | 1 | 2 => cases hk; exact ⟨_, rfl, rfl, trivial⟩
       | k + 3 => simp [Env.find?] at hk) small).1
   have told := told _ rfl
   have now := step run rfl; clear run
@@ -157,8 +155,7 @@ theorem demo_reads {H : Sierra.RunContext} (field : FieldMemory H.heap) {x y z :
     obtain ⟨_, _, _, _, _, _, hv, ⟨rfl, _, _, rfl, rfl⟩, hb, run, rfl⟩ := now
     cases hb; cases hv
     cases run with
-    | invoke h => cases h
-    | call h => cases h
+    | invoke h | call h => cases h
     | ret h hv =>
     cases h; cases hv
     obtain ⟨e₀, e₁, e₂, -, e₄, -, e₆, -⟩ :=
@@ -180,8 +177,7 @@ theorem demo_reads {H : Sierra.RunContext} (field : FieldMemory H.heap) {x y z :
     · cases h
   · cases hb; cases hv
     cases run with
-    | invoke h => cases h
-    | call h => cases h
+    | invoke h | call h => cases h
     | ret h hv =>
     cases h; cases hv
     obtain ⟨e₀, e₁, e₂, -, e₄, -⟩ :=

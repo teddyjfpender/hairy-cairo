@@ -127,8 +127,7 @@ theorem spin_long : (∀ n, Runs spin H n 0 []) ∧ ∀ vs, ¬ Returns spin H 0 
       | _ n ih =>
         intro i V vs run
         cases run with
-        | ret at_ => cases at_
-        | invoke at_ => cases at_
+        | ret at_ | invoke at_ => cases at_
         | call _ _ inner => exact ih _ (by omega) _ _ _ inner
     exact never _ _ _ _ run
 

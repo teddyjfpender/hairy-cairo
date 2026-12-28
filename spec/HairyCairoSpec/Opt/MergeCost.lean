@@ -198,8 +198,7 @@ private theorem Scan.result {x xs f k} (scan : Scan x xs f k) :
     (f = false → k = xs.length ∧ (x::xs).Pairwise (· ≤ ·)) ∧
     (f = true → k < xs.length) := by
   induction scan with
-  | done => simp
-  | stop => simp
+  | done | stop => simp
   | @next x y ys f k le _ ih =>
     constructor
     · intro clean

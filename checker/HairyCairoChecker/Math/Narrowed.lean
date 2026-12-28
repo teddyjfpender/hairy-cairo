@@ -51,22 +51,17 @@ private theorem run (R : RunContext) (fresh : Felt) (F T : Nat) (p x : Felt) (hx
   split <;> rfl
 
 /-- The family record. -/
-def rule : Direct.Rule where
+def rule : Direct.Rule := uniform_rule {
   key := "downcast"
   names := ["downcast"]
   version := HairyCairoSpec.Math.Narrowing.version
   L := Nat × Nat
-  deq := inferInstance
   specialize := specialize
   Nominal := fun _ d _ => d.generic = "downcast"
   nominal := fun _ _ _ => inferInstance
   Legal := fun l => Legal l.1 l.2
-  legal := fun _ => inferInstance
   impl := fun l => .downcast l.1 l.2
   sem := fun l => downcast l.1 l.2
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   exact := true
   det := fun l _ _ => downcast_det l.1 l.2
   Dom := fun l xs => ∃ p x, xs = [[p], [x]] ∧ x.val < l.1
@@ -83,7 +78,7 @@ def rule : Direct.Rule where
     obtain ⟨rfl, rfl⟩ := e'
     rcases h with ⟨rfl, lt, rfl⟩ | ⟨rfl, ge, rfl⟩
     · simp [branch, lt]
-    · simp [branch, Nat.not_lt.mpr ge]
+    · simp [branch, Nat.not_lt.mpr ge] }
 
 /-- The layout family. -/
 def family : Layout.Family := Direct.family rule

@@ -99,25 +99,20 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
     exact Executable.table_total R fresh table len small tag
 
 /-- The family record. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "snapshotMatch"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["enum_snapshot_match"]
   names := fun _ => ["enum_snapshot_match"]
   arity := fun _ => 1
   select := select
   Legal := Legal
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := det
   sample := sample
-  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre
+  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule

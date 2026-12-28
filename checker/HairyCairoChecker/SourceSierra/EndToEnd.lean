@@ -414,9 +414,7 @@ theorem spoken_withWords {ws : List Felt}
   | outcome o =>
     cases o with
     | success | emptySpan => rfl
-    | payload => rw [h _ rfl]; rfl
-    | failure => rw [h _ rfl]; rfl
-    | panic => rw [h _ rfl]; rfl
+    | payload | failure | panic => rw [h _ rfl]; rfl
   | _ => rfl
 
 /-- **An accepted run of the machine is a Sierra run that has its appends in memory.** This is what

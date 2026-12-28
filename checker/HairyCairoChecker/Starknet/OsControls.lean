@@ -474,8 +474,6 @@ def roundCall (i : Nat) : OsCall := if i = 0 then toyCall 0 else ⟨⟨0, 0, 0�
 def roundMemory : Memory :=
   paint [(10, 3), (11, Felt.ofNat' (2 ^ 127)), (12, 4), (500, 13), (505, Felt.ofNat' (13 + 2 ^ 127))]
 
-private theorem around_ne (i : Nat) : ¬ (i + 1 ≤ around ∧ ¬ i < around) := by omega
-
 theorem round_control : RangeControl .calls roundMemory (around + 1) roundCall roundRange := by
   constructor
   · intro y

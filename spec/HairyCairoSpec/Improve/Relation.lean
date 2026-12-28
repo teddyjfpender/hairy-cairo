@@ -208,8 +208,7 @@ theorem Upto.solvent {x y : Seen} (h : Upto σ x y) : Solvent σ x.1 → Solvent
     · rcases v with v | ⟨o, o', e, e', v⟩
       · exact .inl v
       · exact .inr ⟨o, o', e, e', .ask a b v⟩
-  | short _ _ => exact fun s => (s _ (List.mem_cons_self ..)).elim
-  | lacked => exact fun s => (s _ (List.mem_cons_self ..)).elim
+  | short _ _ | lacked => exact fun s => (s _ (List.mem_cons_self ..)).elim
   | starved _ e =>
     intro s
     have := s _ (List.mem_cons_self ..)

@@ -168,22 +168,17 @@ private theorem total (l : Shape) (H : Heap) (vs : List Value) (pre : (sem l).pr
     rfl
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := layout_rule {
   key := "wideDivision"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["u256_safe_divmod", "u512_safe_divmod_by_u256"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := fun l _ => sem l
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   sample := fun l _ => by
     cases l with
     | double =>
@@ -197,7 +192,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun l _ H xs _ _ pre _ => ⟨0, total l H xs pre⟩
   Law := fun l _ xs b ys => (sem l).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

@@ -555,8 +555,7 @@ theorem explained {H : Memory} {p : Felt} (env : ArenaCondition op H es p M.aren
   have seen := track.recorded closed e he o hg
   cases o with
   | move => trivial
-  | new => exact seen
-  | finalize => exact seen
+  | new | finalize => exact seen
   | get =>
     obtain ⟨d, i, D, a, hd, hi, ins, outs⟩ := seen
     obtain ⟨lt, rfl⟩ := List.getElem?_eq_some_iff.mp hi
@@ -641,8 +640,7 @@ theorem Plan.consistent {F : Plan} {P : Nat → Option PStmt} {H : RunContext} (
     obtain ⟨start, log, status⟩ := D
     cases status with
     | done k => exact ⟨k, rfl⟩
-    | idle => simp [Dict.tokens] at this
-    | inside => simp [Dict.tokens] at this
+    | idle | inside => simp [Dict.tokens] at this
   exact ⟨p, M.arena, hp, hq, fit', fun env =>
     ⟨M, track, rfl, dictionaries env track closed, closed, explained env track closed⟩⟩
 

@@ -235,8 +235,6 @@ theorem code_cell {p : Nat} (lt : p < ws.length) (load : Loaded mem l.base ws) :
     typedMemory l ws.length f width g mem ⟨0, p⟩ = some (.number (Felt.ofInt ws[p])) := by
   simp [typedMemory, lt, load p lt]
 
-private theorem need_ok {b : Bool} {c : Clause} (h : b = true) : need b c = [] := need_nil.mpr h
-
 private theorem next_width (small : l.fp + f.room < 2 ^ 63) (code : ws.length < 2 ^ 63) (dle' : d' ≤ f.room)
     (olt : o' < ws.length) : (at_ l o' d').pc.Small ∧ (at_ l o' d').ap < 2 ^ 64 ∧ (at_ l o' d').fp < 2 ^ 64 := by
   simp only [at_, Pointer.Small]

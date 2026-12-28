@@ -89,25 +89,20 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
     rfl
 
 /-- The family record. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "wordPair"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["u256_is_zero", "u256_sqrt"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := fun l _ => det l
   sample := fun l _ => sample l
-  total := fun l _ => total l
+  total := fun l _ => total l }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule

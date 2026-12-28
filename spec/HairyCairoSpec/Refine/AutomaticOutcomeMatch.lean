@@ -237,10 +237,7 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     simp only [hv, Option.getD_some]
     obtain ⟨admitted,run⟩ := callee.valid _ (typed.env ps)
     cases eq : callee.run (Env.ofList ps vs) with
-    | payload =>
-      rw [eq] at admitted
-      contradiction
-    | panic | emptySpan =>
+    | payload | panic | emptySpan =>
       rw [eq] at admitted
       contradiction
     | success values =>
@@ -293,10 +290,7 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     obtain ⟨_, zs, get, inner, _, tail⟩ := run.called hp
     cases hv.symm.trans get
     cases eq : callee.run (Env.ofList ps inputs) with
-    | payload =>
-      rw [eq] at admitted
-      contradiction
-    | panic | emptySpan =>
+    | payload | panic | emptySpan =>
       rw [eq] at admitted
       contradiction
     | success values =>

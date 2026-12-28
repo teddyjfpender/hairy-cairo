@@ -57,22 +57,17 @@ private theorem run (R : RunContext) (fresh : Felt) (p a b hi lo : Felt)
   rfl
 
 /-- The family record. -/
-def rule : Direct.Rule where
+def rule : Direct.Rule := uniform_rule {
   key := "mulVerify"
   names := ["u128_mul_guarantee_verify"]
   version := version
   L := Unit
-  deq := inferInstance
   specialize := specialize
   Nominal := fun _ d _ => d.generic = "u128_mul_guarantee_verify" ∧ d.args = []
   nominal := fun _ _ _ => inferInstance
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := fun _ => .verifyMul
   sem := fun _ => verifyMul
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   exact := true
   det := fun _ _ _ => det
   Dom := Dom
@@ -93,7 +88,7 @@ def rule : Direct.Rule where
     refine ⟨rfl, fun rc' a' b' hi' lo' e => ?_⟩
     simp only [List.cons.injEq, and_true] at e
     obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := e
-    exact ⟨rfl, ok.2.2⟩
+    exact ⟨rfl, ok.2.2⟩ }
 
 /-- The layout family. -/
 def family : Layout.Family := Direct.family rule

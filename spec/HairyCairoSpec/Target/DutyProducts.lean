@@ -83,21 +83,7 @@ private theorem verify_holds {rc a b hi lo : CellRef} {P : Felt} {x y u v : Felt
     (rh : hi.read m s = some u) (rl : lo.read m s = some v) (split : a₁ * 2 ^ 64 + a₀ = x.val)
     (part : upper * 2 ^ 64 + bottom = a₁ * y.val) (low : carry * 2 ^ 128 + v.val = a₀ * y.val + bottom * 2 ^ 64)
     (high : upper + carry = u.val) : (verifyMulChecks rc k a b hi lo).Holds m s := by
-  have c0 := w.tmp (k := 0) rfl
-  have c1 := w.tmp (k := 1) rfl
-  have c2 := w.tmp (k := 2) rfl
-  have c3 := w.tmp (k := 3) rfl
-  have c4 := w.tmp (k := 4) rfl
-  have c5 := w.tmp (k := 5) rfl
-  have c6 := w.tmp (k := 6) rfl
-  have c7 := w.tmp (k := 7) rfl
-  have c8 := w.tmp (k := 8) rfl
-  have c9 := w.tmp (k := 9) rfl
-  have c10 := w.tmp (k := 10) rfl
-  have c11 := w.tmp (k := 11) rfl
-  have c12 := w.tmp (k := 12) rfl
-  have c13 := w.tmp (k := 13) rfl
-  have c14 := w.tmp (k := 14) rfl
+  obtain ⟨c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, -⟩ := w.cells
   have i64 : DerefOrImm.eval m s (.imm (2 ^ 64)) = some (Felt.ofNat' (2 ^ 64)) :=
     congrArg some (show Felt.ofInt (2 ^ 64) = Felt.ofNat' (2 ^ 64) by decide)
   have i128 : DerefOrImm.eval m s (.imm (2 ^ 128)) = some (Felt.ofNat' (2 ^ 128)) :=

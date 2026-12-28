@@ -134,11 +134,10 @@ private theorem total (H : Heap) (xs : List Value) (pre : inverseWitness.pre xs)
   split <;> rfl
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "modularInverse"
   version := version
   L := Unit
-  deq := inferInstance
   inventory := ["u256_guarantee_inv_mod_n"]
   names := fun _ => ["u256_guarantee_inv_mod_n"]
   arity := fun _ => 0
@@ -146,12 +145,8 @@ def relation : HeapRelation where
     | .inverse => some ()
     | _ => none
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := fun _ => .inverse
   sem := fun _ _ => inverseWitness
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun _ _ =>
     have pre : inverseWitness.pre [[0], [0, 0], [1, 0]] := ⟨0, 0, 0, 1, 0, rfl, by decide⟩
     let ⟨w, _⟩ := Option.isSome_iff_exists.mp (total (fun _ => none) _ pre)
@@ -159,7 +154,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun _ _ H xs _ _ pre _ => ⟨0, total H xs pre⟩
   Law := fun _ _ xs b ys => inverseWitness.rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

@@ -47,22 +47,17 @@ private theorem total (op : Diagnostic.Op) (H : Heap) (xs : List Value)
   · next none => rw [h] at none; cases none
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "hostRequest"
   version := version
   L := Diagnostic.Op
-  deq := inferInstance
   inventory := ["print", "trace"]
   names := names
   arity := arity
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := .diagnostic
   sem := fun op _ => Diagnostic.meaning op
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun op _ => by
     cases op with
     | trace n => exact ⟨fun _ => none, [], 0, _, ⟨.trace n, rfl⟩, rfl, rfl, .trace n, rfl⟩
@@ -70,7 +65,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun op _ H xs _ _ pre _ => ⟨0, total op H xs pre⟩
   Law := fun op _ xs b ys => b = 0 ∧ ys = [] ∧ ∃ r, Diagnostic.request op xs = some r
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

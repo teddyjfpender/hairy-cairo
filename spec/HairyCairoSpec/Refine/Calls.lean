@@ -78,10 +78,7 @@ theorem CellRef.read_fp {mem : Memory} {s t : Registers} (hfp : t.fp = s.fp) {c 
 theorem CellExpr.eval_noAp {mem : Memory} {s t : Registers} (hfp : t.fp = s.fp) {e : CellExpr}
     (h : e.noAp = true) : e.eval mem t = e.eval mem s := by
   cases e with
-  | deref c =>
-    simp only [CellExpr.noAp, beq_iff_eq] at h
-    simp [CellExpr.eval, CellRef.read_fp hfp h]
-  | doubleDeref c k =>
+  | deref c | doubleDeref c k =>
     simp only [CellExpr.noAp, beq_iff_eq] at h
     simp [CellExpr.eval, CellRef.read_fp hfp h]
   | imm v => rfl
@@ -512,9 +509,7 @@ theorem IllTyped.arrives {H : RunContext} {V : Env Value} (h : IllTyped (A.seen 
     have := not_or.mp pre
     obtain ⟨m, u, arrives⟩ := Classical.not_not.mp this.2
     exact ⟨_, m, u, _, _, _, _, arrives, hs, this.1⟩
-  | invoke _ _ _ _ _ _ _ ih => exact ih
-  | callIn _ _ _ ih => exact ih
-  | callRet _ _ _ _ _ ih => exact ih
+  | invoke _ _ _ _ _ _ _ ih | callIn _ _ _ ih | callRet _ _ _ _ _ ih => exact ih
 
 end Seen
 

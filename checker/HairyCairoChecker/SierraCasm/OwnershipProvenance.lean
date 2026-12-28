@@ -177,12 +177,7 @@ theorem of_closed {base : Nat} {sites : List AllocSite} {tr : Nat → Registers}
       obtain ⟨_, site, ms, sz, hit, hd⟩ := o
       have := List.all_eq_true.mp opens site ms
       simpa [sz, hit.1, hd] using this
-    | copy e hcp _ ih =>
-      obtain ⟨a, ho, h1, h2⟩ := copy_cells (tr_ok _ e.1) e.2.1 e.2.2 hcp
-      have := at_step e.1 ho
-      simp only [stepOk, h1, h2, Bool.and_eq_true] at this
-      simpa [ih] using this.1.1
-    | store e hcp _ ih =>
+    | copy e hcp _ ih | store e hcp _ ih =>
       obtain ⟨a, ho, h1, h2⟩ := copy_cells (tr_ok _ e.1) e.2.1 e.2.2 hcp
       have := at_step e.1 ho
       simp only [stepOk, h1, h2, Bool.and_eq_true] at this

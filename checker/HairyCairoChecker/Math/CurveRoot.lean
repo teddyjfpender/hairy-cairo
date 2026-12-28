@@ -187,11 +187,10 @@ private theorem total (H : Heap) (xs : List Value) (pre : Curve.fromX.pre xs) :
   split <;> rfl
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "curveRoot"
   version := version
   L := Unit
-  deq := inferInstance
   inventory := ["ec_point_from_x_nz"]
   names := fun _ => ["ec_point_from_x_nz"]
   arity := fun _ => 0
@@ -199,12 +198,8 @@ def relation : HeapRelation where
     | .ecFromX => some ()
     | _ => none
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := fun _ => .ecFromX
   sem := fun _ _ => Curve.fromX
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun _ _ =>
     have pre : Curve.fromX.pre [[0], [0]] := ⟨0, 0, rfl⟩
     let ⟨w, _⟩ := Option.isSome_iff_exists.mp (total (fun _ => none) _ pre)
@@ -212,7 +207,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun _ _ H xs _ _ pre _ => ⟨0, total H xs pre⟩
   Law := fun _ _ xs b ys => Curve.fromX.rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

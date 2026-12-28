@@ -53,22 +53,17 @@ private theorem run (R : RunContext) (fresh : Felt) (k : Nat) (p g : Felt) (boun
   split <;> rfl
 
 /-- The family record. -/
-def rule : Direct.Rule where
+def rule : Direct.Rule := uniform_rule {
   key := "withdraw"
   names := ["withdraw_gas"]
   version := version
   L := Nat
-  deq := inferInstance
   specialize := specialize
   Nominal := fun _ d _ => d.generic = "withdraw_gas" ∧ d.args = []
   nominal := fun _ _ _ => inferInstance
   Legal := fun k => k < 2 ^ 128
-  legal := fun _ => inferInstance
   impl := fun k => .withdrawGas k
   sem := fun k => withdrawGas k
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   exact := true
   det := fun k _ _ => withdrawGas_det k
   Dom := fun _ xs => ∃ rc g, xs = [[rc], [g]] ∧ g.val < 2 ^ 128
@@ -86,7 +81,7 @@ def rule : Direct.Rule where
     rcases h with ⟨rfl, le, hr⟩ | ⟨rfl, lt, rfl⟩
     · exact ⟨⟨fun _ => le, fun _ => rfl⟩, r, rfl, by simp [le, hr]⟩
     · exact ⟨⟨nofun, fun le => absurd lt (Nat.not_lt.mpr le)⟩, _, rfl,
-        by simp [Nat.not_le.mpr lt]⟩
+        by simp [Nat.not_le.mpr lt]⟩ }
 
 /-- The layout family. -/
 def family : Layout.Family := Direct.family rule

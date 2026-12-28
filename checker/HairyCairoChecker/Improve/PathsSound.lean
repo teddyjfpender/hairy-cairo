@@ -263,26 +263,17 @@ private theorem opOf_right {op : Op} {args : List Term} {vs outs : List Val} {b 
         cases List.mem_singleton.mp mem
         exact Nat.not_lt.mp ‹_›
     · cases h
-  · obtain ⟨v, w, u, rfl, -, is, is'⟩ := three_is all
-    cases (show w = _ from is); cases (show u = _ from is')
-    simp only [Op.accept, Op.run] at h
-    split at h
-    · split at h <;> cases h
-      all_goals
-        refine ⟨⟨trivial, rfl, trivial⟩, fun f mem => ?_⟩
-        cases List.mem_singleton.mp mem
-        first | assumption | exact Nat.not_lt.mp ‹_›
-    · cases h
-  · obtain ⟨v, w, u, rfl, -, is, is'⟩ := three_is all
-    cases (show w = _ from is); cases (show u = _ from is')
-    simp only [Op.accept, Op.run] at h
-    split at h
-    · split at h <;> cases h
-      all_goals
-        refine ⟨⟨trivial, rfl, trivial⟩, fun f mem => ?_⟩
-        cases List.mem_singleton.mp mem
-        first | assumption | exact Nat.not_lt.mp ‹_›
-    · cases h
+  iterate 2
+    · obtain ⟨v, w, u, rfl, -, is, is'⟩ := three_is all
+      cases (show w = _ from is); cases (show u = _ from is')
+      simp only [Op.accept, Op.run] at h
+      split at h
+      · split at h <;> cases h
+        all_goals
+          refine ⟨⟨trivial, rfl, trivial⟩, fun f mem => ?_⟩
+          cases List.mem_singleton.mp mem
+          first | assumption | exact Nat.not_lt.mp ‹_›
+      · cases h
   · obtain ⟨v, w, rfl, is, is'⟩ := two_is all
     cases (show v = _ from is); cases (show w = _ from is')
     cases h
@@ -703,90 +694,66 @@ private theorem replied_is {H : Heap} (heap : C.heap = H) {k : Nat} {all : List 
       simpa [Shape.read, Shape.content, Shape.kept, Val.list, Val.numbers, heap] using head
     all_goals exact ⟨trivial, tail⟩
 
-/-- A success gives the data of the answer. -/
-private theorem reply_success {lib : Nat} {vs outs : List Val} {a : Answer} {ts : List Shape} (gives : J.gives lib 0 = some ts)
-    (h : J.reply R.heap lib vs a = some (0, outs)) : ∃ p q data at_,
+/-- A reply is the one in the record, or a failure without data. -/
+private theorem reply_cases {lib b : Nat} {vs outs : List Val} {a : Answer} {ts : List Shape}
+    (gives : J.gives lib b = some ts) (h : J.reply R.heap lib vs a = some (b, outs)) :
+    (b = 1 ∧ ∃ n, outs = List.replicate n Val.token) ∨ ∃ p q data at_,
       outs = p :: q :: readings (ts.drop 2) data ∧ Join.valuesAt R.heap at_ (ts.drop 2) = some data ∧
-        a = .done (Join.contents R.heap (ts.drop 2) (readings (ts.drop 2) data)) := by
-  have never {n : Nat} {o : List Val} : ¬ some (1, List.replicate n Val.token) = some (0, o) := by simp
+        a = Join.answer R.heap (ts.drop 2) b (readings (ts.drop 2) data) := by
+  have other {n c : Nat} {o : List Val} (e : some (1, List.replicate n Val.token) = some (c, o)) :
+      c = 1 ∧ ∃ n, o = List.replicate n Val.token := by cases e; exact ⟨rfl, _, rfl⟩
   unfold Join.reply at h
   split at h
   · split at h
-    · rename_i b outs' rec_
+    · rename_i rec_
       split at h
-      · rename_i ss look
+      · rename_i look
         split at h
         · rename_i good
-          simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
+          cases h
           cases gives.symm.trans look
           simp only [Join.recorded, Option.bind_eq_bind, Option.bind_eq_some_iff] at rec_
           obtain ⟨op, -, rec_⟩ := rec_
           split at rec_
           · split at rec_
             · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at rec_
-              obtain ⟨flag, -, us, look', data, read, zero, eq⟩ := rec_
-              rw [zero] at look'
+              obtain ⟨flag, -, us, look', data, read, branch, eq⟩ := rec_
+              rw [branch] at look'
               cases gives.symm.trans look'
               subst eq
-              refine ⟨_, _, data, _, rfl, read, ?_⟩
-              simpa [Join.answer] using good.2.symm
+              exact .inr ⟨_, _, data, _, rfl, read, good.2.symm⟩
             · simp at rec_
           · simp at rec_
-        · exact (never h).elim
-      · exact (never h).elim
-    · exact (never h).elim
+        · exact .inl (other h)
+      · exact .inl (other h)
+    · exact .inl (other h)
   · cases h
+
+/-- A success gives the data of the answer. -/
+private theorem reply_success {lib : Nat} {vs outs : List Val} {a : Answer} {ts : List Shape} (gives : J.gives lib 0 = some ts)
+    (h : J.reply R.heap lib vs a = some (0, outs)) : ∃ p q data at_,
+      outs = p :: q :: readings (ts.drop 2) data ∧ Join.valuesAt R.heap at_ (ts.drop 2) = some data ∧
+        a = .done (Join.contents R.heap (ts.drop 2) (readings (ts.drop 2) data)) :=
+  (reply_cases gives h).resolve_left fun other => absurd other.1 (by decide)
 
 /-- A failure gives its reason, or a token if the reply is not the one in the record. -/
 private theorem reply_failure {lib : Nat} {vs outs : List Val} {a : Answer} {s t : Shape} {n : Nat}
     (gives : J.gives lib 1 = some [s, t, .array n]) (len : outs.length = 3)
     (h : J.reply R.heap lib vs a = some (1, outs)) : ∃ p q v, outs = [p, q, v] ∧
       (v = .token ∨ ∃ x y : Felt, v = Shape.kept [x, y] ∧ a = .failed (Shape.span R.heap x.val y.val)) := by
-  have other {m : Nat} {o : List Val} (len : o.length = 3) (h : some (1, List.replicate m Val.token) = some (1, o)) :
-      ∃ p q v, o = [p, q, v] ∧
-        (v = .token ∨ ∃ x y : Felt, v = Shape.kept [x, y] ∧ a = .failed (Shape.span R.heap x.val y.val)) := by
-    simp only [Option.some.injEq, Prod.mk.injEq, true_and] at h
-    subst h
-    simp only [List.length_replicate] at len
+  rcases reply_cases gives h with ⟨_, m, rfl⟩ | ⟨_, _, data, _, rfl, read, rfl⟩
+  · rw [List.length_replicate] at len
     subst len
     exact ⟨_, _, _, rfl, .inl rfl⟩
-  unfold Join.reply at h
-  split at h
-  · split at h
-    · rename_i b outs' rec_
-      split at h
-      · rename_i ss look
-        split at h
-        · rename_i good
-          simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
-          cases gives.symm.trans look
-          simp only [Join.recorded, Option.bind_eq_bind, Option.bind_eq_some_iff] at rec_
-          obtain ⟨op, -, rec_⟩ := rec_
-          split at rec_
-          · split at rec_
-            · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at rec_
-              obtain ⟨flag, -, us, look', data, read, one, eq⟩ := rec_
-              rw [one] at look'
-              cases gives.symm.trans look'
-              subst eq
-              simp only [List.drop_succ_cons, List.drop_zero, Join.valuesAt, Option.bind_eq_bind, Option.bind_eq_some_iff,
-                Option.pure_def, Option.some.injEq] at read
-              obtain ⟨v, cells, _, rfl, rfl⟩ := read
-              obtain ⟨x, y, rfl⟩ : ∃ x y, v = [x, y] := by
-                have := HairyCairoSpec.Refine.mapM_length cells
-                match v, this with
-                | [x, y], _ => exact ⟨x, y, rfl⟩
-              refine ⟨_, _, _, rfl, .inr ⟨x, y, rfl, ?_⟩⟩
-              simpa [Join.answer, Join.contents, readings, Shape.read, Shape.content, Shape.kept, Val.list, Val.numbers] using
-                good.2.symm
-            · simp at rec_
-          · simp at rec_
-        · exact other len h
-      · exact other len h
-    · exact other len h
-  · cases h
+  · simp only [List.drop_succ_cons, List.drop_zero, Join.valuesAt, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at read
+    obtain ⟨v, cells, _, rfl, rfl⟩ := read
+    obtain ⟨x, y, rfl⟩ : ∃ x y, v = [x, y] := by
+      have := HairyCairoSpec.Refine.mapM_length cells
+      match v, this with
+      | [x, y], _ => exact ⟨x, y, rfl⟩
+    refine ⟨_, _, _, rfl, .inr ⟨x, y, rfl, ?_⟩⟩
+    simp [Join.answer, Join.contents, readings, Shape.read, Shape.content, Shape.kept, Val.list, Val.numbers]
 
 private theorem ask_right {l : Lib} {op : SystemCall} {act_ : Act Val} {args : List Term} {vs outs : List Val} {b m k : Nat}
     {mode : Mode} {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {site : Nat} {w w' : Wallet} {es : List Mark}
@@ -943,9 +910,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
           cases row'.symm.trans r
           refine explore_all reads air heap field fuel _ ps _ _ _ _ _ o h ?_ rest fin ans
           exact ⟨rfl, is.env, is.stack, is.facts, by simpa [asks] using is.asks⟩
-        | op r known got does br len => cases row'.symm.trans r
-        | call r got len => cases row'.symm.trans r
-        | ret r got st len => cases row'.symm.trans r
+        | op r | call r | ret r => cases row'.symm.trans r
     · rename_i row
       have row' := reads.row _ _ row
       rw [is.pc] at row'
@@ -965,9 +930,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
             · exact env_set (fun _ _ no => by cases no) (env_get is.env look got)
             · exact ⟨⟨by rw [is.pc], rfl, env_drop is.env _⟩, is.stack⟩
             · simpa [asks] using is.asks
-        | op r known got does br len => cases row'.symm.trans r
-        | ret r got st len => cases row'.symm.trans r
-        | skip r => cases row'.symm.trans r
+        | op r | ret r | skip r => cases row'.symm.trans r
     · rename_i row
       have row' := reads.row _ _ row
       rw [is.pc] at row'
@@ -1002,9 +965,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
               · show EnvIs C (Refine.Env.setAll _ _ _) (Refine.Env.setAll _ _ _)
                 rw [same.1.2.1]; exact env_set same.1.2.2 (env_get is.env look got)
               · simpa [asks] using is.asks
-        | op r known got does br len => cases row'.symm.trans r
-        | call r got len => cases row'.symm.trans r
-        | skip r => cases row'.symm.trans r
+        | op r | call r | skip r => cases row'.symm.trans r
     · rename_i lib site args brs row
       have row' := reads.row _ _ row
       rw [is.pc] at row'
@@ -1079,9 +1040,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
               · obtain ⟨q, mem, more⟩ := finish go ⟨rfl, env_ (allIs_any len), is.stack, is.facts, is.asks⟩
                 exact ⟨q, sub q mem, more⟩
           · cases h
-        | call r got len => cases row'.symm.trans r
-        | ret r got st len => cases row'.symm.trans r
-        | skip r => cases row'.symm.trans r
+        | call r | ret r | skip r => cases row'.symm.trans r
 
 /-- **Every finished run of the original takes one of the paths.** The run may be one of any prover, at any gas, and a gas
 test in it may go either way. -/

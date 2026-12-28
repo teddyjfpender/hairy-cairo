@@ -112,8 +112,7 @@ private theorem good_ret {args : List Nat} {vs : List Sierra.Value} (hp : P i = 
   refine ⟨.ret hp hv, fun vs h => ?_⟩
   cases h with
   | ret p v' => cases hp.symm.trans p; cases hv.symm.trans v'; exact q
-  | invoke p => cases hp.symm.trans p
-  | call p => cases hp.symm.trans p
+  | invoke p | call p => cases hp.symm.trans p
 
 private theorem good_op {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
     {vals : List Sierra.Value} (hp : P i = some (.invoke sem args brs))
@@ -124,8 +123,7 @@ private theorem good_op {sem : ExecSem} {args : List Nat} {brs : List (Nat × Li
   · obtain ⟨t, xs, e, l, _⟩ := next b outs r; exact ⟨t, xs, e, l⟩
   · obtain ⟨t', xs', e', _, g⟩ := next b outs r; cases e.symm.trans e'; exact g.1
   · cases h with
-    | ret p => cases hp.symm.trans p
-    | call p => cases hp.symm.trans p
+    | ret p | call p => cases hp.symm.trans p
     | invoke p v' _ r e _ rest =>
       cases hp.symm.trans p; cases hv.symm.trans v'
       obtain ⟨t', xs', e', _, g⟩ := next _ _ r
@@ -140,8 +138,7 @@ private theorem good_call {entry x : Nat} {ps args : List Nat} {vals : List Sier
   · obtain ⟨v, rfl⟩ := callee.2 rets r; rfl
   · obtain ⟨v, rfl⟩ := callee.2 rets r; exact (next _ ⟨v, rfl⟩).1
   · cases h with
-    | ret p => cases hp.symm.trans p
-    | invoke p => cases hp.symm.trans p
+    | ret p | invoke p => cases hp.symm.trans p
     | call p v' r l rest =>
       cases hp.symm.trans p; cases hv.symm.trans v'
       obtain ⟨v, rfl⟩ := callee.2 _ r

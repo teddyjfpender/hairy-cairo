@@ -886,8 +886,7 @@ private theorem cells_eval {v : SVal} {x : Val} {ts : List Term} (h : Rep e v x)
   | felt t => cases c; simp [Val.cells]
   | int r eq => cases c; simp [Val.cells, eq]
   | bool b => cases c; cases b <;> simp [Val.cells, Term.eval]
-  | none => simp [cells, cell] at c
-  | some r => simp [cells, cell] at c
+  | none | some r => simp [cells, cell] at c
 
 /-- For every typed input the source value is defined, and one listed path has
 valid conditions, the same cells and the same range consumption. -/

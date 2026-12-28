@@ -125,11 +125,7 @@ theorem divmod_serves (h : uintSafeDivmodImpl ins = some c) {pre : List Sierra.V
     simp only [refs_cons, cell_of ha, cell_of hb] at hev
     obtain ⟨-, ra, rb, -⟩ := hev
     obtain ⟨P, hP, at_⟩ := ptr _ _ rfl
-    have c0 := w.tmp (k := 0) rfl
-    have c1 := w.tmp (k := 1) rfl
-    have c2 := w.tmp (k := 2) rfl
-    have c3 := w.tmp (k := 3) rfl
-    have c4 := w.tmp (k := 4) rfl
+    obtain ⟨c0, c1, c2, c3, c4, -⟩ := w.cells
     refine .first (q := atPtr (tmp 4) rc k true) (holds_ptr w hP at_ (j := 0) c4 rfl) ?_
     exact walk_end (qs := [plus (tmp 0) (tmp 4) (.imm 1), diff (tmp 1) b (.deref (tmp 0)),
         atPtr (tmp 1) rc (k + 1) true, atPtr (tmp 3) rc (k + 2) true, times (tmp 2) b (.deref (tmp 3)) false,

@@ -132,10 +132,7 @@ theorem edge_holds {H : Heap} {k : Nat} {r : Registers} {σ : Rights} {o a : Nat
     (h : Holds H k r (next H.sites o ins (σ.at o))) : Holds H k r (σ.at a) := by
   rcases ins with ⟨body, inc⟩
   cases body with
-  | assertEq _ _ => exact h.covers (e ▸ ok)
-  | qm31 _ _ _ _ => exact h.covers (e ▸ ok)
-  | blake _ _ _ _ => exact h.covers (e ▸ ok)
-  | addAp _ => exact h.covers (e ▸ ok)
+  | assertEq _ _ | qm31 _ _ _ _ | blake _ _ _ _ | addAp _ => exact h.covers (e ▸ ok)
   | ret => exact e.elim
   | jump tg _ =>
     cases tg with

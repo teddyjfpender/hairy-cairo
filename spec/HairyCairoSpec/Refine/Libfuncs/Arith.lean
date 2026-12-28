@@ -146,9 +146,6 @@ def downcastImpl (Tb : Nat) (T : Int) (ins : List RefExpr) : Option Compiled :=
     else none
   | _ => none
 
-theorem downcastCode_size (rc : CellRef) (k : Nat) (v : CellRef) (Tb : Nat) (T : Int) :
-    codeSize (downcastCode rc k v Tb T) = 10 := rfl
-
 theorem downcastImpl_sound {F Tb : Nat} (hF : F ≤ 2 ^ 128) (hT : Tb < 2 ^ 128) {T : Int}
     {ins : List RefExpr} {c : Compiled} (h : downcastImpl Tb T ins = some c) :
     c.Implements (downcast F Tb) ins := by

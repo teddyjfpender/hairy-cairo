@@ -108,14 +108,6 @@ theorem rdAp (mem : Memory) (pc a f : Nat) (o : Int) (n : Nat) (h : (a : Int) + 
   simp only [CellRef.read, CellRef.addr, Registers.base]
   rw [addr_eq (by omega)]; congr 1; simp only [Option.bind_some]; congr 1; omega
 
-theorem rdShift {mem : Memory} {s : Registers} (pc : Nat) (d : Nat) (c : CellRef) :
-    (c.shift d).read mem ⟨pc, s.ap + d, s.fp⟩ = c.read mem s :=
-  CellRef.read_shift (s := s) (t := ⟨pc, s.ap + d, s.fp⟩) rfl rfl c
-
-theorem rdSame {mem : Memory} {s : Registers} (pc : Nat) (c : CellRef) :
-    c.read mem ⟨pc, s.ap, s.fp⟩ = c.read mem s :=
-  CellRef.read_congr (s := s) (t := ⟨pc, s.ap, s.fp⟩) rfl rfl c
-
 end HairyCairoSpec.Refine
 
 namespace HairyCairoSpec.Refine

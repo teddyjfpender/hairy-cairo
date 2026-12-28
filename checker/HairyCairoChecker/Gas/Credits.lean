@@ -151,8 +151,7 @@ theorem outWidth_sound {impl : Impl} {b o n : Nat} {ws : List (Option Nat)}
     · obtain ⟨w, hv, hn⟩ := arg 0 h
       cases hv
       match o with
-      | 0 => exact ⟨_, rfl, hn⟩
-      | 1 => exact ⟨_, rfl, hn⟩
+      | 0 | 1 => exact ⟨_, rfl, hn⟩
     · cases h
   · obtain ⟨-, u, v, rfl, rfl⟩ := rel
     split at h
@@ -200,8 +199,7 @@ theorem outWidth_sound {impl : Impl} {b o n : Nat} {ws : List (Option Nat)}
   · obtain ⟨-, p, a, i, c, f, s, rfl, -, -, rfl⟩ := rel
     split at h <;> cases h
     match o with
-    | 0 => exact ⟨_, rfl, rfl⟩
-    | 1 => exact ⟨_, rfl, rfl⟩
+    | 0 | 1 => exact ⟨_, rfl, rfl⟩
   · obtain ⟨-, p, k, a, q, rfl, -, -, rfl⟩ := rel
     split at h <;> cases h
     rename_i e; subst e; exact ⟨_, rfl, rfl⟩

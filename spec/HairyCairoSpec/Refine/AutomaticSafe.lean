@@ -234,12 +234,6 @@ theorem subs_valid {n : Nat} : ∀ {ss ts : List Shape} {vs : List Value}, subs 
     simp only [subs, Bool.and_eq_true] at h
     exact .cons (Shape.sub_valid h.1 hv) (subs_valid h.2 rest)
 
-theorem all_mono {n m : Nat} (le : n ≤ m) {ss : List Shape} {vs : List Value} (h : All n ss vs) :
-    All m ss vs := by
-  induction h with
-  | nil => exact .nil
-  | cons h _ ih => exact .cons (h.mono le) ih
-
 theorem all_inhabited (n : Nat) : ∀ {ss : List Shape}, ss.all Shape.lives → ∃ vs, All n ss vs
   | [], _ => ⟨[], .nil⟩
   | s :: ss, h => by

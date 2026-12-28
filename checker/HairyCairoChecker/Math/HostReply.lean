@@ -43,11 +43,10 @@ private theorem total {selector : Int} {H : Heap} {xs ys : List Value} {b : Nat}
   · next no => exact absurd last (no _ _ first)
 
 /-- The family record. The layout is the selector. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "hostReply"
   version := version
   L := Int
-  deq := inferInstance
   inventory := ["cheatcode"]
   names := fun _ => ["cheatcode"]
   arity := fun _ => 1
@@ -55,12 +54,8 @@ def relation : HeapRelation where
     | .cheatcode s => some s
     | _ => none
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := .cheatcode
   sem := Cheatcode.meaning
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun s _ => ⟨fun _ => some 0, [[0, 0]], 0, [[0, 0]], ⟨⟨0, 0⟩, rfl⟩, rfl,
     ⟨s, ⟨0, 0⟩, 0⟩, rfl, rfl, ⟨0, 0⟩, ⟨rfl, rfl⟩, rfl⟩
   Choice := Nat
@@ -70,7 +65,7 @@ def relation : HeapRelation where
     H slot = some x ∧ H (slot + 1) = some y
   law := by
     rintro _ _ _ _ _ _ ⟨zero, req, _, rfl, reply, ⟨first, last⟩, rfl⟩
-    exact ⟨zero, _, _, _, _, req.slot, rfl, rfl, first, last⟩
+    exact ⟨zero, _, _, _, _, req.slot, rfl, rfl, first, last⟩ }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

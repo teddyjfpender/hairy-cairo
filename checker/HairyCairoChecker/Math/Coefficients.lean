@@ -117,22 +117,17 @@ private theorem total (l : Shape) (H : Heap) (vs : List Value) (b : Nat) (ws : L
     rfl
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := layout_rule {
   key := "coefficients"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["qm31_pack", "qm31_unpack"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := fun l _ => sem l
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   sample := fun l _ => by
     cases l with
     | pack => exact ⟨fun _ => none, _, 0, _, ⟨base 0, rfl⟩, rfl, base 0, rfl, rfl⟩
@@ -140,7 +135,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun l _ H xs b ys _ rel => ⟨0, total l H xs b ys rel⟩
   Law := fun l _ xs b ys => (sem l).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

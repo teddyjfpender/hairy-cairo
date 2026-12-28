@@ -81,6 +81,7 @@ theorem Stores.sorted (h : Stores H t out ks) : ks.Pairwise (fun a b => a.val < 
   | nil => exact .nil
   | cons _ lt _ ih => exact .cons lt ih
 
+/-- Record `i` of a summary lies at `out + 3 * i` and holds the final value of the `i`-th key. -/
 theorem Stores.at_index {i : Nat} (h : Stores H t out ks)
     (address : out.val + ks.length * 3 < PRIME) (mem : ks[i]? = some key) :
     ∃ p : Felt, p.val = out.val + i*3 ∧ Record H p key 0 (t key) := by

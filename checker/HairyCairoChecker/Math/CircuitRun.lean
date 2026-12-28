@@ -264,22 +264,17 @@ private theorem law (s : Shape) (H : Heap) (xs : List Value) (b : Nat) (ys : Lis
     exact ⟨f, xs, rfl, rfl, pos, rc.1, rc.2.1, rc.2.2.1, rc.2.2.2.1, trivial⟩
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := layout_rule {
   key := "circuitRun"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["eval_circuit", "circuit_failure_guarantee_verify"]
   names := names
   arity := arity
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun s _ => by cases s <;> rfl
-  helper := fun s => by cases s <;> rfl
-  account := fun s => by cases s <;> rfl
   sample := fun s _ => sample s
   answer := answer
   total := fun s _ H xs b ys _ rel => ⟨0, by
@@ -287,7 +282,7 @@ def relation : HeapRelation where
     | eval l => exact eval_total rel
     | failure => exact fail_total rel⟩
   Law := Law
-  law := fun s H xs b ys _ rel => law s H xs b ys rel
+  law := fun s H xs b ys _ rel => law s H xs b ys rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation
