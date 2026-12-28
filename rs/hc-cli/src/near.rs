@@ -36,6 +36,21 @@ pub(crate) fn nearest<'a>(word: &str, names: impl IntoIterator<Item = &'a str>) 
     longer.next().filter(|_| longer.next().is_none())
 }
 
+/// The closest name of a file. An ending that both names share is no sign that they are close.
+fn file(wanted: &str, names: &[String]) -> Option<String> {
+    let names = || names.iter().map(String::as_str);
+    if let Some(at) = wanted.find('.').filter(|at| *at > 0) {
+        let (stem, end) = wanted.split_at(at);
+        let same = names().filter_map(|name| name.strip_suffix(end));
+        if let Some(name) = nearest(stem, same) {
+            return Some(format!("{name}{end}"));
+        }
+        let others = names().filter(|name| !name.ends_with(end));
+        return nearest(wanted, others).map(str::to_owned);
+    }
+    nearest(wanted, names()).map(str::to_owned)
+}
+
 /// A path that exists and differs from `wanted` in a few letters, or in a missing extension.
 pub(crate) fn path(wanted: &Path) -> Option<PathBuf> {
     let mut found = PathBuf::new();
@@ -54,7 +69,7 @@ pub(crate) fn path(wanted: &Path) -> Option<PathBuf> {
             .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
             .filter(|name| !name.starts_with('.') || part.starts_with('.'))
             .collect();
-        found.push(nearest(part, names.iter().map(String::as_str))?);
+        found.push(file(part, &names)?);
     }
     (!found.as_os_str().is_empty() && found != wanted).then_some(found)
 }
@@ -91,6 +106,12 @@ mod tests {
             assert_eq!(path(&root.join(wrong)), real, "{wrong}");
         }
         assert_eq!(path(&root.join("target/dev/shop.cairo")), None);
+        std::fs::write(root.join("base.contract_class.json"), "")?;
+        assert_eq!(path(&root.join("gone.contract_class.json")), None);
+        assert_eq!(
+            path(&root.join("bsae.contract_class.json")),
+            Some(root.join("base.contract_class.json"))
+        );
         std::fs::remove_dir_all(root)
     }
 }

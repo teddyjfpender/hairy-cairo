@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn a_line_names_the_program_and_no_path() {
         let mut command = Command::new("/x/bin/hc-check");
-        command.args(["sierra-same", "/tmp/a.json"]);
+        command.args(["sierra-same", "/x/a.json"]);
         assert_eq!(name(&command), "hc-check sierra-same");
         let mut command = Command::new("scarb");
         command.args(["--offline", "build"]);
