@@ -4,6 +4,9 @@ import HairyCairoSpec.Sierra.Libfuncs.Felt252
 
 /-! # Post-placement Lowered blocks
 
+The syntax and the meaning of the Lowered program that our front end saves just before it writes Sierra. The claim
+`lowered-to-sierra` compares Sierra with this meaning.
+
 An operation consumes its operands and introduces the bindings of just
 the chosen edge. Calls start a fresh frame, including recursive loop
 helpers. Builtin cursors are ordinary linear operands. Effects share one

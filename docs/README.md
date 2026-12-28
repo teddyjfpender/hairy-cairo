@@ -24,6 +24,7 @@ checked in CI. One step looks for a cheaper class, which often saves little or n
 | Know the most gas that a call takes, for all inputs | [Limit the gas of an entry point](bound.md) |
 | Fail a build when a proof is lost | [Use hc certify in CI](guide/ci.md) |
 | Prove in Lean what one call does | [State a property of a contract](guide/properties.md), then [keep it after the optimizer](guide/keep-a-property.md) |
+| Use the theorems in a Lean project of my own | [A small project on our theorems](guide/lean-project.md) |
 
 ## I want to compare two versions
 
@@ -70,6 +71,8 @@ checked in CI. One step looks for a cheaper class, which often saves little or n
 | Build, test and propose a change | [Contributing](../CONTRIBUTING.md) |
 | Test and price a new Sierra operation | [Operation workbench](operation-workbench.md) |
 | Try a rewrite rule | [Optimization lab](optimization-lab.md) |
+| Find my way in the Lean code, and know what to read to trust a result | [Map of the Lean code](reference/lean-map.md) |
+| Build a part of the proofs, or add an operation | [Work on the proofs](reference/proofs.md) |
 | Know why something is as it is | [Decisions](adr/README.md) |
 | Read the exact definitions | [Specification](../SPEC.md), with a map of the numbered chapters. The table below has the most used ones. |
 | See the numbered requirements | [Requirements](../REQUIREMENTS.md) |

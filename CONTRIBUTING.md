@@ -45,6 +45,9 @@ You can also run one part yourself:
 | A text or a JSON field of `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `optimize` or `verify` | `python3 -I tools/test_claims.py`. A new claim needs a row in [the table](docs/spec/30-claims-of-commands.md) |
 | The layout, a Makefile rule or a tool | `make lint-structure` |
 
+For Lean, [Work on the proofs](docs/reference/proofs.md) shows how to build one module, add an operation and find the lemmas, and
+[the map of the Lean code](docs/reference/lean-map.md) says what each folder is for.
+
 The slow test scripts have groups. `--list` shows them, and `--only` runs some of them on the tools that you built:
 
 | You changed | Run |

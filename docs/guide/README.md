@@ -22,7 +22,6 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Question | Start with |
 | --- | --- |
 | What does this message mean? | `hc explain CODE`, with the code in the message, or [Troubleshooting](troubleshooting.md) |
-| Does my program do what I want? | Your own tests, with `scarb test` or `snforge test`. No command of `hc` can know what you want. |
 
 ## I write contracts
 
@@ -36,6 +35,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Can the compiled contract get cheaper without an edit? | [`hc optimize --contract`](optimize.md), and `hc verify` to check the result |
 | What is the most that an entry point can use, for all inputs? | [`hc bound`](../bound.md) |
 | How do I prove in Lean what my contract should do? | [State a property of a contract](properties.md), and [keep it after the optimizer](keep-a-property.md). For people who write proofs. |
+| How do I use these theorems in a Lean project of my own? | [A complete small project](lean-project.md) |
 
 ## I change or upgrade a contract
 

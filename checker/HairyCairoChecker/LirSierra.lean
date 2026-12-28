@@ -3,6 +3,9 @@ import HairyCairoChecker.SierraCasm.Closed
 
 /-! # Acceptance and composition at the post-placement boundary
 
+This is the check `hc-check lir-sierra`, behind the claim `lowered-to-sierra`: the Sierra program is the one that the
+Lowered blocks give. `backward` says what acceptance means. `check_sound_typed` joins it with the check of the CASM.
+
 The executable check compares the independently reconstructed stream and
 function table by decidable equality. The two sides share the concrete
 declaration vocabulary checked in Format.lean. Gas amounts are *not*

@@ -1,0 +1,17 @@
+name = "MyToken"
+defaultTargets = ["MyToken", "Check"]
+
+# The checker with its theorems. It brings the specification, HairyCairoSpec, with it.
+# lean-toolchain has to name the Lean release that this commit names.
+[[require]]
+name = "HairyCairoChecker"
+git = "https://github.com/teddyjfpender/hairy-cairo"
+rev = "a55b5d063587a12b7b7b35b8268de7480d7b3ffe"
+subDir = "checker"
+
+[[lean_lib]]
+name = "MyToken"
+
+# The program for `lake env lean --run`. As a library, it makes Lake build what it imports.
+[[lean_lib]]
+name = "Check"

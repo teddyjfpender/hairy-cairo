@@ -14,6 +14,9 @@ This file lists what changed for people who use hairy-cairo.
   --original OLD` accepts and that passes a second check. They have premises about the run, and one of them is that the data about the caller has
   its type. They are about one call, and not about a history of calls. See [State a property of a contract](docs/guide/properties.md), which has
   the command for your own class, the premises, and the format for your own properties.
+- A small Lean project that uses these theorems from outside, at a fixed commit. See
+  [Use the theorems in your own Lean project](docs/guide/lean-project.md). [A map of the Lean code](docs/reference/lean-map.md) lists the
+  main theorems, and what to read to trust a result.
 - The argument about the builtins across the calls of a contract is now a theorem with six conditions on the operating system
   of Starknet. [The assumptions](docs/assumptions.md) list them. Nobody has proved them for the deployed system.
 - `make test-vm-agreement` compares our machine model with the one of cairo-vm-lean in Lean. It is optional and needs a
