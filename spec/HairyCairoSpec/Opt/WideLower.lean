@@ -28,6 +28,9 @@ def compactVerifyMulSem (short : Bool) : LibfuncSem where
     vs = [[rc], [a, b, hi, lo]] ∧
     ws = [[rc + Felt.ofNat' (compactVerifyMulUses short)]] ∧ MulOK a b hi lo
 
+/-- Without the short form the meaning is exactly the one of Sierra. -/
+theorem compactVerifyMulSem_false : compactVerifyMulSem false = Sierra.verifyMul := rfl
+
 /-- Entry-relative assertions. Temporaries 0 and 1 hold the split,
 7 holds the unbiased residual, 8 its biased value and 9 the product
 of the residual with the radix. The optional tail does not move AP. -/
@@ -45,6 +48,29 @@ def compactVerifyMulChecks (short : Bool) (rc : CellRef) (k : Nat)
    atPtr (tmp 8) rc (k+3), atPtr hi rc (k+4), atPtr lo rc (k+5)] ++
   (if short then [] else
     [atPtr (tmp 8) rc (k+6), atPtr hi rc (k+7), atPtr lo rc (k+8)])
+
+/-- Both forms use ten cells above AP. -/
+theorem compactVerifyMulChecks_apIncs (short : Bool) (rc : CellRef) (k : Nat)
+    (a b hi lo : CellRef) :
+    apIncs ((compactVerifyMulChecks short rc k a b hi lo).emit 0) = 10 := by
+  have count : ∀ (qs : Checks) (d : Nat),
+      apIncs (qs.emit d) = (qs.map fun q => incApBy q.inc).sum := by
+    intro qs
+    induction qs with
+    | nil => intro _; rfl
+    | cons q qs ih =>
+      intro d
+      simp only [apIncs, Checks.emit, Check.emit, List.map_cons, List.sum_cons]
+      exact congrArg (incApBy q.inc + ·) (ih _)
+  rw [count]
+  cases short <;> simp [compactVerifyMulChecks, plus, atPtr, times, incApBy, List.sum_cons]
+
+/-- The short form has 16 instructions and the compatible one 19. -/
+theorem compactVerifyMulChecks_steps (short : Bool) (rc : CellRef) (k : Nat)
+    (a b hi lo : CellRef) :
+    ((compactVerifyMulChecks short rc k a b hi lo).emit 0).length =
+      (if short then 16 else 19) := by
+  cases short <;> rfl
 
 /-- The same input reference shape as the stock verifier. -/
 def compactVerifyMulImpl (short : Bool) (ins : List RefExpr) : Option Compiled :=

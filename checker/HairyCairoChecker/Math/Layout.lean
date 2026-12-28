@@ -111,4 +111,7 @@ def gate {α : Type} (w : Withhold) (name : String) (x : Option α) : Option α 
   | true => none
   | false => x
 
+/-- Nothing is withheld by the empty withholding, which the production classifier uses. -/
+theorem gate_nil {α : Type} (name : String) (x : Option α) : gate {} name x = x := rfl
+
 end HairyCairoChecker.Math.Layout

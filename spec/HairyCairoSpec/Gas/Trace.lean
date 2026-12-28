@@ -72,6 +72,8 @@ section Total
 
 variable {f g : Nat → Nat → Int} {F G : Took → Int} {π κ : List Took}
 
+@[simp] theorem amount_nil : amount F [] = 0 := rfl
+
 @[simp] theorem amount_cons {q : Took} : amount F (q :: π) = F q + amount F π := sumBy_cons
 
 @[simp] theorem amount_append : amount F (κ ++ π) = amount F κ + amount F π := sumBy_append
