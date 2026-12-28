@@ -1,15 +1,18 @@
 # Certify your first program
 
-In this page you compile a small program, read what is proved about it, run it, see a refusal, and use the
-official front end.
-It takes about five minutes after [the installation](install.md) or [the download](download.md).
+*Step 2 of [the path for a contract](README.md). Before: [install](install.md) or [download](download.md).*
 
-Run the commands from the root of the hairy-cairo checkout or of the unpacked download:
+You get a small program that is compiled and checked, and you learn to read the first lines of a report. You also run the program and see
+a refusal. It takes about five minutes.
+
+Run the commands from the root of the hairy-cairo checkout or of the unpacked download. The page works in a directory of its own, and
+you can start it again at any time:
 
 ```sh
 export PATH="$PWD/build/bin:$PATH"
-mkdir -p build/guide
-cd build/guide
+rm -rf build/guide/first
+mkdir -p build/guide/first
+cd build/guide/first
 ```
 
 ## Certify a program
@@ -28,8 +31,7 @@ fn main() -> felt252 {
 }
 ```
 
-`hc certify` compiles it and runs every check. The option `-o` keeps the compiled files in a new directory. If you
-repeat this page, remove the old one first with `rm -r total`, because nothing is overwritten.
+`hc certify` compiles it and runs every check. The option `-o` keeps the compiled files in a new directory. It never overwrites one.
 
 ```sh
 hc certify total.cairo -o total
@@ -52,13 +54,14 @@ CERTIFIED: Sierra to CASM
 ```
 
 *Sierra* is the form of a program between Cairo and machine code. *CASM* is the machine code that the
-Cairo virtual machine (VM) runs. So the main proof is about the second half of the compilation. This program is
-simple, so there is also a proof about the first half: `source-to-sierra`. No theorem joins the two here, and with
+Cairo virtual machine (VM) runs. So the main proof is about the second half of the compilation.
+
+This program is simple, so there is also a proof about the first half: `source-to-sierra`. No theorem joins the two here, and with
 a gas counter the first one needs a run that starts with enough gas. For most programs the report says that the
 Cairo source is not covered.
 
-The first note is important. `hc` compiled your file itself, and the report is about that code. If you deploy what
-`scarb build` makes from the same file, this report says nothing about it.
+**The first note is important.** The report is about the code that `hc` made. It says nothing about what `scarb build` makes from
+the same file. For a contract, you [check the file that Scarb made](certify-a-contract.md).
 
 The other parts are:
 
@@ -124,27 +127,9 @@ Starknet Foundry (`snforge test`).
 `println!("{x:?}")` shows a value inside a function while you look for a fault. It works for numbers, texts, arrays,
 tuples, `Option`, `Result`, and your own types with `#[derive(Debug)]`.
 
-The directory `total` has all the files:
-
-```sh
-ls total
-```
-
-```text
-casm.json
-cert.json
-costs.json
-gas.json
-lir-cert.json
-lir.json
-program.cairo
-report.json
-sierra.json
-```
-
 ## Check it again without the compiler
 
-The proof does not depend on the compiler. Anybody who has the files can ask the checker alone:
+The proof does not depend on the compiler. Anybody who has the files in `total` can ask the checker alone:
 
 ```sh
 hc-check sierra-casm-complete total/sierra.json total/casm.json total/cert.json \
@@ -279,6 +264,7 @@ memory, so `typed` fails and `typed-family` holds:
 ```sh
 hc certify total.cairo --require typed-family > /dev/null; echo "exit code $?"
 hc certify total.cairo --require typed | head -n 2
+cd ../../..
 ```
 
 ```text
@@ -287,8 +273,4 @@ NOT CERTIFIED
   total.cairo: the required claim typed was not reached
 ```
 
-## Next
-
-* [Certify a contract](certify-a-contract.md)
-* [Use hc certify in CI](ci.md)
-* [Optimize for gas](optimize.md)
+Next: [certify a contract](certify-a-contract.md).

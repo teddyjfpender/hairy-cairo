@@ -188,7 +188,8 @@ class Commands(TestCase):
         self.assertIn("rm -r hairy-cairo", bodies[-1])
 
     def test_pages_without_the_network(self):
-        self.assertGreater(len(check_dist.commands("docs/guide/optimize.md", False)), 2)
+        self.assertGreater(len(check_dist.commands("docs/guide/optimize-off-chain.md", False)), 2)
+        self.assertGreater(len(check_dist.commands("docs/guide/optimize.md", True)), 2)
         self.assertEqual(check_dist.commands("docs/guide/ci.md", False), [])
 
 

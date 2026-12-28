@@ -5,7 +5,7 @@ Usage: python3 -I tools/test_docs.py [--write]
 
 Without `--run`, which needs no build:
   * every link between files of this repository leads to a file and to a heading that exists
-  * the README stays short, and its coverage table is the one that the records give
+  * the README stays short, and the coverage numbers in it and in docs/reference/coverage.md are the ones that the records give
   * no other page of the user documentation states a coverage number
   * the pages explain every claim, strength, state, assumption and refusal that `hc certify` can print, and
     docs/errors.md every code of an error
@@ -13,7 +13,8 @@ Without `--run`, which needs no build:
 With `--run`, each page of the guide is one shell session in a new directory that looks like a
 checkout, with TOOL... as its build/bin. A block of commands must exit with 0 and print exactly the
 `text` block that follows it, or nothing if there is none. A line `...` stands for any lines. In
-docs/reference, a block without a `text` block may print anything. These comments change one block:
+docs/reference, a block without a `text` block may print anything. The pages of the path for a contract, which the first table of
+docs/guide/README.md lists, also run one after another in one shell, as a reader follows them. These comments change one block:
 
   <!-- not run: REASON -->     only for the reasons in NOT_RUN
   <!-- needs: hc optimize --contract -->
@@ -21,7 +22,7 @@ docs/reference, a block without a `text` block may print anything. These comment
                               must say so. Afterwards it must not.
 
 A block that starts with ```cairo file=NAME is saved under that name, which the text must mention.
-`--write` replaces the coverage table and the printed output. Review the change.
+`--write` replaces the coverage numbers and the printed output. Review the change.
 HC_CHECK_JOBS pages run at the same time (2 if it is not set). `--only` is for work on some pages. The gate runs all.
 """
 
@@ -53,8 +54,11 @@ EXAMPLES = "docs/guide/examples"
 # The CI examples: the step that uses hc, what its other steps make, its report, and the result that it must have.
 WORKFLOWS = {
     f"{EXAMPLES}/certify.yml": ("Certify", {"project": "library"}, "certify.json", "certified"),
+    f"{EXAMPLES}/contract.yml": ("Certify", {"project": "vault"}, "cheaper.json", "certified"),
     f"{EXAMPLES}/review.yml": ("Review", {"old": "vault", "new": "vault"}, "review.json", "clear"),
 }
+# Its first table is the path for a contract: the pages that a reader follows in one terminal.
+PATH = "docs/guide/README.md"
 USER_PAGES = GUIDE + ["docs/README.md", "docs/how-it-works.md", "docs/assumptions.md", "docs/honest-runs.md",
                       "CHANGELOG.md", "CONTRIBUTING.md"]
 NOT_RUN = {
@@ -151,8 +155,49 @@ def kind(row: dict) -> str:
     return name
 
 
-def table() -> str:
-    record = json.loads(RECORD.read_text())
+def records() -> tuple[dict, list[dict], list[dict]]:
+    """The records of `hc certify`, of the entry points as written in Cairo, and of the optimized contracts."""
+    return (json.loads(RECORD.read_text()), list(json.loads(CONTRACTS.read_text())["examples"].values()),
+            list(json.loads(ORIGINAL.read_text())["classes"].values()))
+
+
+def counts(group: dict) -> tuple[Counter, Counter]:
+    """How many inputs have each claim, and how many programs have each kind of proof from the source to CASM."""
+    has = Counter(claim for row in group.values() for claim in row["claims"])
+    return has, Counter(kind(row) for row in group.values() if any(c.startswith("source-to-casm") for c in row["claims"]))
+
+
+def calls(record: dict) -> tuple[list[int], list[int]]:
+    """For each example contract, the entry points whose calls are covered, and all entry points."""
+    answers = [row["entry_points"].values() for row in record["classes"].values()]
+    return [sum(answer == "accepted" for answer in row) for row in answers], [len(row) for row in answers]
+
+
+def summary() -> str:
+    """The few numbers of the README. The page about coverage has all of them, with their limits."""
+    record, _, classes = records()
+    (gas, gas_source), (free, free_source), (contracts, _) = (counts(record[g]) for g in ("with-gas", "without-gas", "classes"))
+    total, without = len(record["with-gas"]), len(record["without-gas"])
+    covered, entries = calls(record)
+    accepted, same = sum(row["accepted"] for row in classes), sum(row["accepted"] and not row["changed"] for row in classes)
+    return "\n".join([
+        "| What we checked | Result |",
+        "| --- | --- |",
+        f"| Test programs, from Sierra to CASM | {gas['sierra-to-casm']} of {total} certified with gas, and"
+        f" {free['sierra-to-casm']} of {without} without gas |",
+        f"| The same programs, from the Cairo source to CASM | {gas_source['read']} of {total} have the strongest claim with gas, and"
+        f" {free_source['read']} of {without} without gas. Some others have a weaker one. |",
+        f"| Starknet example contracts, from Sierra to CASM | {contracts['sierra-to-casm']} of {len(record['classes'])} certified."
+        " The report covers nothing of their Cairo source. |",
+        f"| Calls of these contracts that end | Covered for {sum(covered)} of {sum(entries)} entry points, only on request and under"
+        " [assumptions about Starknet](docs/assumptions.md#calls-of-a-contract) |",
+        f"| Optimized contracts, against the original | {accepted} of {len(classes)} have the claim, under"
+        f" [more assumptions](docs/assumptions.md#original). In {same} of them the optimizer had changed nothing. |"])
+
+
+def details() -> str:
+    """Every number, for docs/reference/coverage.md."""
+    record, known, classes = records()
     rows = [("Test programs, compiled with gas (the default)", record["with-gas"]),
             ("The same programs, compiled without gas", record["without-gas"]),
             ("Starknet example contracts", record["classes"])]
@@ -162,8 +207,7 @@ def table() -> str:
            "Source to CASM: the same if the run starts with enough gas | Source to CASM: only for this exact file |",
            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for title, group in rows:
-        has = Counter(claim for row in group.values() for claim in row["claims"])
-        proofs = Counter(kind(row) for row in group.values() if any(c.startswith("source-to-casm") for c in row["claims"]))
+        has, proofs = counts(group)
         # A class has no source, and nothing compares the official front end with the source.
         own = group in (record["with-gas"], record["without-gas"])
         source = " | ".join(str(proofs[k]) for k in SOURCE) if own else " | ".join("-" * len(SOURCE))
@@ -174,67 +218,69 @@ def table() -> str:
     note = f"All inputs are for Cairo {record['cairo']}."
     if refused:
         note += f" The compiler refuses {len(refused)} of them without gas, because the program asks for its gas."
-    calls = [row["entry_points"].values() for row in record["classes"].values()]
-    covered = [sum(answer == "accepted" for answer in answers) for answers in calls]
-    whole = sum("contract-class" in row["claims"] for row in record["classes"].values())
-    note += (f" In the example contracts, calls that end are covered for {sum(covered)} of {sum(map(len, calls))} entry points, under the"
-             " [assumptions about Starknet](docs/assumptions.md#calls-of-a-contract) and only with `--require finished-calls-listed`:"
-             f" all of them in {sum(n == len(c) for n, c in zip(covered, calls))} contracts, and none in {covered.count(0)}."
-             f" The claim `contract-class`, which needs a prover of its own, holds for {whole} of these contracts.")
-    known = json.loads(CONTRACTS.read_text())["examples"].values()
+    covered, entries = calls(record)
+    whole = counts(record["classes"])[0]["contract-class"]
     written = [len(row["accepted"]) for row in known]
-    note += (f" For {sum(written)} of the {sum(row['entry_points'] for row in known)}, `hc-check contract-source` also compares"
-             " finished calls with [the entry point as written in Cairo](docs/spec/24-source-to-sierra.md#248-entry-points-of-contracts):"
-             f" all of them in {sum(n == row['entry_points'] for n, row in zip(written, known))} contracts, and none in"
-             f" {written.count(0)}. This check is experimental: four reviews found thirteen sources that it accepted wrongly before the release, we found two more, and the fourth review a way round the tool for the cross-check;"
-             " its reading of Cairo is tested and not proved, and it is no defence against someone who writes the source to deceive you."
-             " `hc certify` does not run it.")
     big, small = (list(record[group].values()) for group in ("official-front-end", "official-small"))
     good = [sum("sierra-to-casm" in row["claims"] for row in rows) for rows in (big, small)]
-    note += (" With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the"
-             f" source: {good[0]} of {len(big)} test programs with gas are certified, and {good[1]} of {len(small)} small"
-             f" programs, of which our own front end compiles {sum(row['native'] is None for row in small)}.")
-    out += ["", f"{note} {compared()}"]
+    out += ["", note, "",
+            "**Calls of the example contracts.**", "",
+            f"- Calls that end are covered for {sum(covered)} of {sum(entries)} entry points: all of them in"
+            f" {sum(n == total for n, total in zip(covered, entries))} contracts, and none in {covered.count(0)}.",
+            "- This holds under the [assumptions about Starknet](../assumptions.md#calls-of-a-contract), and only with"
+            " `--require finished-calls-listed`.",
+            f"- The claim `contract-class`, which needs a prover of its own, holds for {whole} of these contracts.", "",
+            "**Entry points as written in Cairo. This check is experimental, and `hc certify` does not run it.**", "",
+            f"- For {sum(written)} of the {sum(row['entry_points'] for row in known)} entry points, `hc-check contract-source` also compares"
+            " finished calls with [the entry point as written in Cairo](../spec/24-source-to-sierra.md#248-entry-points-of-contracts):"
+            f" all of them in {sum(n == row['entry_points'] for n, row in zip(written, known))} contracts, and none in {written.count(0)}.",
+            "- Four reviews found thirteen sources that it accepted wrongly before the release, and we found two more. The fourth review"
+            " also found a way round the tool for the cross-check.",
+            "- Its reading of Cairo is tested and not proved. It is no defence against someone who writes the source to deceive you.", "",
+            "**The official front end.**", "",
+            "- With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source.",
+            f"- {good[0]} of {len(big)} test programs with gas are certified, and {good[1]} of {len(small)} small programs. Our own front"
+            f" end compiles {sum(row['native'] is None for row in small)} of these small ones.", "",
+            *compared(classes)]
     return "\n".join(out)
 
 
-def compared() -> str:
+def compared(rows: list[dict]) -> list[str]:
     """Optimized contracts against their originals, from the record of bench/contracts/original.py."""
-    rows = json.loads(ORIGINAL.read_text())["classes"].values()
     entries = [entry for row in rows if row["accepted"] for entry in row["entries"].values()]
     examples = sum(row["example"] for row in rows)
     same = sum(row["accepted"] and not row["changed"] for row in rows)
-    changed = sum(entry["changed"] for entry in entries)
-    return (f"`hc certify NEW --original OLD` compares an optimized contract with the original. {sum(r['accepted'] for r in rows)}"
-            f" of {len(rows)} classes have the claim `optimized-to-original`: {len(rows) - examples} public ones and"
-            f" {examples} examples, with {len(entries)} entry points. In {same} of these classes the optimizer changed"
-            f" nothing, so the claim compares equal programs there. {changed} of the entry points can reach code that it"
-            f" changed. All of the entry points need"
-            f" [assumptions about Starknet and the caller](docs/assumptions.md#original)."
-            f" {sum(not entry['types'] for entry in entries)} need no assumption about types inside the contract.")
+    return ["**Optimized contracts.** `hc certify NEW --original OLD` compares an optimized contract with the original.", "",
+            f"- {sum(r['accepted'] for r in rows)} of {len(rows)} classes have the claim `optimized-to-original`: {len(rows) - examples}"
+            f" public ones and {examples} examples, with {len(entries)} entry points.",
+            f"- In {same} of these classes the optimizer changed nothing, so the claim compares equal programs there."
+            f" {sum(entry['changed'] for entry in entries)} of the entry points can reach code that it changed.",
+            "- All of the entry points need [assumptions about Starknet and the caller](../assumptions.md#original)."
+            f" {sum(not entry['types'] for entry in entries)} need no assumption about types inside the contract."]
 
 
 def coverage(write: bool) -> None:
-    text = read("README.md")
-    parts = re.split(r"(<!-- coverage: .*? -->\n|\n<!-- end of coverage -->)", text)
-    if len(parts) != 5:
-        fail("README.md", "the marks around the coverage table are missing")
-        return
-    if parts[2] != table():
-        if write:
-            parts[2] = table()
-            (REPO / "README.md").write_text("".join(parts), encoding="utf-8")
-        else:
-            fail("README.md", "the coverage table is not the one that conformance/certify-coverage.json and "
-                 "bench/contracts/original.json give. Run tools/test_docs.py --write")
-    if len(text.splitlines()) > README_LINES:
-        fail("README.md", f"{len(text.splitlines())} lines, the limit is {README_LINES}")
+    for page, make in (("README.md", summary), ("docs/reference/coverage.md", details)):
+        parts = re.split(r"(<!-- coverage: .*? -->\n|\n<!-- end of coverage -->)", read(page))
+        if len(parts) != 5:
+            fail(page, "the marks around the coverage numbers are missing")
+        elif parts[2] != make():
+            if write:
+                parts[2] = make()
+                (REPO / page).write_text("".join(parts), encoding="utf-8")
+            else:
+                fail(page, "the coverage numbers are not the ones that the records in conformance/ and bench/contracts/ give."
+                     " Run tools/test_docs.py --write")
+    length = len(read("README.md").splitlines())
+    if length > README_LINES:
+        fail("README.md", f"{length} lines, the limit is {README_LINES}")
     for page in USER_PAGES:
         body = read(page)
         if page == "README.md":
-            body = parts[0] + parts[4]
+            body = re.sub(r"<!-- coverage: .*?<!-- end of coverage -->", "", body, flags=re.S)
         for found in NUMBER.finditer(re.sub(r"^```.*?^```", "", body, flags=re.S | re.M)):
-            fail(page, f"states the number \"{found[0]}\". Coverage numbers belong to the table in the README")
+            fail(page, f"states the number \"{found[0]}\". Coverage numbers belong between the marks in the README and in"
+                 " docs/reference/coverage.md")
 
 
 # --- words of the report --------------------------------------------------------------------------
@@ -429,6 +475,28 @@ def run_page(page: str, tools: list[Path], write: bool) -> int:
         return len(steps)
 
 
+def path_pages() -> list[str]:
+    """The pages in the numbered rows of the first table of docs/guide/README.md, in their order."""
+    rows = re.findall(r"^\| \d+ \| (.*?) \|", read(PATH), re.M)
+    return [f"docs/guide/{name}" for row in rows for name in re.findall(r"\]\(([\w-]+\.md)\)", row)]
+
+
+def run_path(tools: list[Path]) -> int:
+    """Each page works alone. Here they share one shell, so a page also has to lead back to where the next one starts."""
+    pages = path_pages()
+    if not {"docs/guide/certify-a-contract.md", "docs/guide/optimize.md", "docs/guide/ci.md"} <= set(pages):
+        fail(PATH, "the first table does not list the pages of the path for a contract")
+    steps = [block for page in pages for block in blocks(page) if not not_run(block)]
+    with tempfile.TemporaryDirectory(prefix="hc-docs-") as work:
+        root = Path(work).resolve()
+        checkout(root, tools)
+        for block, (code, printed) in zip(steps, session(root, steps)):
+            if problem := wrong(block, code, printed.replace(str(root), "/path/to/hairy-cairo")):
+                fail(PATH, f"after the pages before it, {block.where} fails. {problem}")
+                break
+    return len(steps)
+
+
 def run_workflow(page: str, tools: list[Path]) -> int:
     """The step of a CI example that uses hc, with the directories that its other steps make."""
     name, projects, report, result = WORKFLOWS[page]
@@ -475,7 +543,7 @@ def versions() -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     selection = Selection(parser, [*GUIDE, *REFERENCE, *WORKFLOWS])
-    parser.add_argument("--write", action="store_true", help="replace the coverage table and the printed output")
+    parser.add_argument("--write", action="store_true", help="replace the coverage numbers and the printed output")
     parser.add_argument("--run", nargs="+", type=lambda text: Path(text).resolve(), metavar="TOOL")
     args = parser.parse_args()
     selection.read(args.only)
@@ -485,6 +553,8 @@ def main() -> int:
         fail(RECORD.relative_to(REPO), "the record is for another version of Cairo")
     if args.run:
         def run(page: str) -> int:
+            if page == PATH:
+                return run_path(args.run)
             return run_workflow(page, args.run) if page in WORKFLOWS else run_page(page, args.run, args.write)
 
         # Each page has a directory of its own. The errors are printed in the order of the pages.
@@ -499,7 +569,7 @@ def main() -> int:
         for page in GUIDE + REFERENCE:
             for block in blocks(page):
                 not_run(block)
-        summary = f"docs: {links()} links, the coverage table and the words of the report are correct"
+        summary = f"docs: {links()} links, the coverage numbers and the words of the report are correct"
     for text in errors:
         print(f"error: {text}", file=sys.stderr)
     if not errors:

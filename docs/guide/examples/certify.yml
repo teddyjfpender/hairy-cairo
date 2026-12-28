@@ -1,4 +1,4 @@
-# Copy this file to .github/workflows/certify.yml in your repository.
+# For a library or an executable. Copy this file to .github/workflows/certify.yml in your repository.
 # https://github.com/teddyjfpender/hairy-cairo/blob/main/docs/guide/ci.md explains it.
 name: certify
 

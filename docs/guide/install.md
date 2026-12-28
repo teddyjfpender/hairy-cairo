@@ -1,10 +1,12 @@
 # Install hairy-cairo
 
-This page builds hairy-cairo from source. On a Mac with Apple silicon, you can take the
-[download](download.md) in place of a build. To change the tools, also read [Contributing](../../CONTRIBUTING.md).
+*Step 1 of [the path for a contract](README.md).*
 
-hairy-cairo is experimental. [The README](../../README.md#what-hairy-cairo-is-and-is-not)
-says what its proofs cover.
+You get the command `hc` and its checker, built from source. The first build took 42 and 47 minutes in our two tests and needs about
+10 GiB of disk space. **On a Mac with Apple silicon, the [download](download.md) needs no build.** To change the tools, also read
+[Contributing](../../CONTRIBUTING.md).
+
+hairy-cairo is experimental. [The README](../../README.md#what-a-certificate-means) says what its proofs cover.
 
 ## The short version
 
@@ -22,8 +24,6 @@ Lean checker and runs it. Only then does it report success.
 
 The `export` line lasts until you close the terminal. To keep it, add it to the
 startup file of your shell, with the full path in place of `$PWD`.
-
-Next, [check your first program](first-program.md).
 
 ## Platforms
 
@@ -71,25 +71,6 @@ library is compared with a pinned SHA-256 digest.
 Outside the checkout, the build writes only to the download caches: `~/.cache/hairy-cairo`
 for the core library, and the usual caches of cargo and cabal.
 
-## Check the installed checker
-
-After an upgrade, run the checker from the same directory as `hc`.
-An older checker may lack a command that the compiler offers.
-
-```sh
-export PATH="$PWD/build/bin:$PATH"
-hc-check capabilities --json
-```
-
-```text
-{"commands":["source-sierra-transfer","source-sierra-split","source-sierra-surcharge"],"format":"hc-check-capabilities/v1"}
-```
-
-This lists the commands for recorded Sierra calls in this checker. It does
-not check a program. Use `hc version --tools --json` to find the paths and
-digests of the selected programs. That inventory does not run the checker.
-If you have a certificate file named `capabilities`, pass `./capabilities`.
-
 ## Options
 
 | Command | Effect |
@@ -135,6 +116,25 @@ runs, and `hc gas --run` ends with the [code](../errors.md) `foundry-failed` and
 
 If the programs are not on your `PATH`, set `SNFORGE` and `UNIVERSAL_SIERRA_COMPILER` to them. No other command needs Foundry.
 
+## Check the installed checker
+
+After an upgrade, run the checker from the same directory as `hc`.
+An older checker may lack a command that the compiler offers.
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+hc-check capabilities --json
+```
+
+```text
+{"commands":["source-sierra-transfer","source-sierra-split","source-sierra-surcharge"],"format":"hc-check-capabilities/v1"}
+```
+
+This lists the commands for recorded Sierra calls in this checker. It does
+not check a program. Use `hc version --tools --json` to find the paths and
+digests of the selected programs. That inventory does not run the checker.
+If you have a certificate file named `capabilities`, pass `./capabilities`.
+
 ## When something fails
 
 | Message | What to do |
@@ -151,3 +151,5 @@ If the programs are not on your `PATH`, set `SNFORGE` and `UNIVERSAL_SIERRA_COMP
 
 Delete the checkout, the `PREFIX/bin` programs if you chose a `PREFIX`, and
 `~/.cache/hairy-cairo`.
+
+Next: [certify your first program](first-program.md).

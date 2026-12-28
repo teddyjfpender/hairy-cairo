@@ -1,6 +1,7 @@
 # Optimizer reference
 
-[Optimize for gas](../guide/optimize.md) explains the optimizer for users. This page lists the rewrites,
+For users, there are two pages: [Make a contract cheaper](../guide/optimize.md) and
+[Optimize an off-chain program](../guide/optimize-off-chain.md). This page lists the rewrites,
 the policies and the limits of each one.
 
 **Use them only on projects whose build you would run.** For a Scarb project `hc optimize` and `hc verify` start Scarb, and that [can start programs](conventions.md#projects-from-somebody-else) that the project

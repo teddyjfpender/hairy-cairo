@@ -87,12 +87,13 @@ reader can do.
 
 - Every link must lead to a file and a heading.
 - Commands in the guide run during `make check`, and must print what the page shows.
-- The coverage table in the README comes from `conformance/certify-coverage.json`.
-  `tools/certify_coverage.py --write` measures it again.
+- The six pages of [the path for a contract](docs/guide/README.md) must also work one after another in one terminal.
+- The coverage numbers in the README and in [What verification covers](docs/reference/coverage.md) come from the records, such as
+  `conformance/certify-coverage.json`. `tools/certify_coverage.py --write` measures that one again.
 - [Read a report](docs/guide/read-a-report.md) and [Assumptions](docs/assumptions.md) must explain every word that
   `hc certify` can print.
 
-`make write-docs` replaces the coverage record, the table and the printed output. Review what it changed.
+`make write-docs` replaces the coverage record, the numbers and the printed output. Review what it changed.
 
 ## Details of the setup
 

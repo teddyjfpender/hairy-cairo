@@ -38,8 +38,15 @@ This file lists what changed for people who use hairy-cairo.
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
 
+- An [example workflow for a contract](docs/guide/examples/contract.yml): it certifies the class, makes a cheaper one and checks that
+  against the first one. Our tests run its commands. We have not run it on GitHub.
+
 ### Changed
 
+- The guide has [one path for a contract](docs/guide/README.md), from the installation to CI. Its pages now work one after another in
+  one terminal, and a test runs them like that. [Off-chain programs](docs/guide/optimize-off-chain.md),
+  [properties after the optimizer](docs/guide/keep-a-property.md) and [`storage-safe`](docs/reference/storage-safe.md) have pages of
+  their own. The README has fewer numbers, and [What verification covers](docs/reference/coverage.md) has all of them.
 - In the Lean model of `optimized-to-original`, an array whose two pointers are in the wrong order was empty. Now its length is the
   difference of the pointers in the field, so it wraps round and is long. For all other arrays nothing changes. The change is in
   `Shape.content`, and the theorems about optimized contracts hold with the new meaning.

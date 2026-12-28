@@ -60,12 +60,12 @@ no variable starts with HC_
 
 | Message | What to do |
 | --- | --- |
-| `say what the program is for` | Add `--no-gas`, `--preserve-gas` or `--contract`. [Optimize for gas](optimize.md) says which one fits. |
+| `say what the program is for` | Add `--no-gas`, `--preserve-gas` or `--contract`. [Make a contract cheaper](optimize.md) says which one fits. |
 | `use the official front end` | Our front end does not support the program. Use the command in the line `next:`. |
 | `is not Cairo source` | You gave a Sierra file. Add `--sierra`. |
-| `is a contract class` | Add `--contract`. See [Contracts](optimize.md#contracts-and-never-dearer). |
+| `is a contract class` | Add `--contract`. See [Make a contract cheaper](optimize.md). |
 | `has 2 targets, and this command takes one` | Give the directory of one package, and not the workspace. |
-| `expected ident at line 1 column 2`, from `o2-run` | `o2-run` runs Sierra and not Cairo. [Compile the program first](first-program.md#run-it), and give it the file `sierra.json`. |
+| `expected ident at line 1 column 2`, from `o2-run` | `o2-run` runs Sierra and not Cairo. [Compile the program first](first-program.md#certify-a-program) with `-o`, and give it the file `sierra.json`. |
 
 ## The result is not what I expected
 
@@ -93,7 +93,7 @@ another one if the file compiles there.
 **`hc certify` refuses a program that Scarb accepts.** The front end `hc-hs` is our own, and it does not know all of
 Cairo. See [The compiler refused](read-a-report.md#the-compiler-refused).
 
-**The optimizer changed nothing.** That is a normal result. See [Optimize for gas](optimize.md#when-nothing-changes).
+**The optimizer changed nothing.** That is a normal result. See [When nothing changes](optimize.md#when-nothing-changes).
 
 ## Report a fault
 

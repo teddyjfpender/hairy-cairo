@@ -1,8 +1,17 @@
 # Read a report
 
-This page explains every word that a report of `hc certify` can use: the claims, their strengths, the
-states of a check, and the refusals with what to do about each. [Assumptions](../assumptions.md) explains the
-names under "What the proofs assume".
+*Step 6 of [the path for a contract](README.md). You can also open this page at any time with a report next to it.*
+
+You get the meaning of every word that a report of `hc certify` can use. **Do not read this page from top to bottom.** Read these five
+things in your report, and look up only what you do not know:
+
+1. The [first line](#start-at-the-first-line): certified, not certified, or an error.
+2. The line `Claims:`. Look up each [claim](#claims) and its [strength](#strengths).
+3. The line under it about the Cairo source. For most programs and for every contract, the source is **not** covered.
+4. `What the proofs assume`. [Somebody has to accept](#what-the-proofs-assume) each name there.
+5. `What this report does not cover`, at the end.
+
+If something was refused, find its text under [Refusals](#refusals).
 
 ## Start at the first line
 
@@ -28,7 +37,7 @@ A claim is one fact that a check has proved.
 | `sierra-to-casm` | If the CASM returns, its result is one that the Sierra allows. One other case stays open: the Sierra reaches an operation with a value of the wrong type. Every certified program has this claim. |
 | `typed-family` | That other case cannot happen for [admissible inputs](#admissible-inputs). The possible results of each function are known exactly, and they differ only in the addresses of new memory. |
 | `typed` | The same, and there is exactly one result. It includes `typed-family`. |
-| `storage-safe` | All invocations and returns satisfy the checked shapes under `external_storage_gas`. Some shapes give cell counts only. [Check the conditions](certify-a-contract.md#check-intermediate-types). |
+| `storage-safe` | All invocations and returns satisfy the checked shapes under `external_storage_gas`. Some shapes give cell counts only. [Check the conditions](../reference/storage-safe.md). |
 | `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
 | `source-to-sierra` | The Sierra follows the Cairo source. The line `Runs:` says if this includes that every run stops, or only speaks about runs that end. |
@@ -262,7 +271,7 @@ accepts is enough. The program can still be certified without any of them.
 | `is not the certified code` | You used `--casm`, and that compiled class has other words, entry points or segments. The text names the first difference. | The claims do not cover that file. A class from another compiler version often differs. Compile the same Sierra with Cairo 2.22.0 and compare again. |
 | `the required claim ... was not reached` | You used `--require` and the program does not have the claim | Find the check of that claim in the report, and read its reason |
 | `--reject-external refuses the assumption` | The proof uses an assumption whose name starts with `external_` | Read about it in [Assumptions](../assumptions.md). Leave the option out if you accept it. |
-| `OBL-REPEAT` | Never in a report of `hc certify`. It comes from the Lean function `Improve.repeats`, which [carries a property of the CASM of the original](optimize.md#keep-a-property-that-you-proved) to the optimized one. The original is outside the small class for which that is proved. The text after the code says why. | Prove the property about the Sierra of the original instead |
+| `OBL-REPEAT` | Never in a report of `hc certify`. It comes from the Lean function `Improve.repeats`, which [carries a property of the CASM of the original](keep-a-property.md) to the optimized one. The original is outside the small class for which that is proved. The text after the code says why. | Prove the property about the Sierra of the original instead |
 | `the checker did not accept the step from Sierra to CASM` | See [above](#the-step-from-sierra-to-casm-was-refused) | |
 
-[Check a program with `hc certify`](../certify.md) is the reference for all options and for the JSON report.
+Next: [check a program with `hc certify`](../certify.md) is the reference for all options and for the JSON report.
