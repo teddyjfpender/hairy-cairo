@@ -307,8 +307,16 @@ hc certify NEW.contract_class.json --original OLD.contract_class.json --require 
 ```
 
 The report of the first command says which functions changed and why the others did not. **The last command is the check**,
-as above. The code gets much longer, for a token more than three times, so look at `words` in the report and at the price of a declaration.
-Entry points with a loop do not change. We have not measured this tool together with `hc optimize`. [The measurements](../spec/25-improvement.md#257-what-is-left-in-a-token-call) are in chapter 25.
+as above. We ran it on four unfolded classes, a token, an account, an ERC721 and a multisig, and it certified all four.
+
+The code gets much longer. For the token the CASM grows from 8,604 to 30,592 words and the Sierra from 3,402 to 18,917 felts, so look at `words` in the report and at the price of a declaration.
+`--words` sets a limit. With `--words 20000` the token has 15,200 words: `transfer` is still unfolded, and only
+`transfer_from` and its second name `transferFrom` go back.
+
+Two kinds of entry points do not change: those with a loop, and those that the checker refuses. The second kind has ordinary calls too, such as `transfer_from` of an ERC721.
+
+Do not run `hc optimize` before this tool: for the token `hc certify` then refused the class against the original. We have
+not measured `hc optimize` after it. [The measurements](../spec/25-improvement.md#257-what-is-left-in-a-token-call) are in chapter 25.
 
 ### What to expect
 

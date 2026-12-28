@@ -42,13 +42,14 @@ def measure(args, calls, files, work):
 
 
 def table(record):
-    out = ["| Class | Entry points unfolded | Calls | Gas before | Gas after | Saved | CASM words |",
-           "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    out = ["| Class | Entry points unfolded | Calls | Gas before | Gas after | Saved | Sierra felts | CASM words |",
+           "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for name, row in sorted(record["contracts"].items()):
         old, new = (sum(c["gas_consumed"][i] for c in row["calls"]) for i in (0, 1))
         done, left = len(row["unfolded"]), len(row["kept"])
         out.append(f"| {name} | {done} of {done + left} | {len(row['calls'])} | {old:,} | {new:,} | "
-                   f"{100 * (old - new) / old:.2f}% | {row['words'][0]:,} to {row['words'][1]:,} |")
+                   f"{100 * (old - new) / old:.2f}% | {row['sierra_felts'][0]:,} to {row['sierra_felts'][1]:,} | "
+                   f"{row['words'][0]:,} to {row['words'][1]:,} |")
     return "\n".join(out)
 
 

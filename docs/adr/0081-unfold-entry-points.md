@@ -36,9 +36,12 @@ The checker needs some help from the program, and none of it costs gas:
 
 ## Consequences
 
-The code gets much longer, for the pinned ERC20 more than three times. That costs more when the class is declared, and the
+The code gets much longer. For the pinned ERC20 the CASM grows from 8,604 to 30,592 words and the Sierra from 3,402 to 18,917 felts. That costs more when the class is declared, and the
 network has a limit. The old helper functions stay in the class, although nothing may call them any more.
 
-Entry points with a loop stay as they are. In classes with much of that the step changes little.
+Other classes gain little, for two reasons. Entry points with a loop stay as they are. And the checker refuses some
+unfolded entry points that have no loop, among them `transfer_from` of the pinned ERC721. [Section
+25.7](../spec/25-improvement.md#why-other-classes-save-less) has the numbers for both.
 
-`hc verify` does not cover the step. `hc certify NEW --original OLD` does.
+`hc verify` does not cover the step. `hc certify NEW --original OLD` compares the CASM of the new class with the original
+Sierra. It accepted the four unfolded classes that we tried. It refuses the pinned ERC20 if `hc optimize` ran before the unfolding.
