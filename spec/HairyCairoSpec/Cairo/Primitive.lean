@@ -563,13 +563,6 @@ theorem Ty.has_nonzero {t : Ty} {v : Val} :
     (Ty.nonzero t).has v = true ↔ t.has v = true ∧ v.zero = false := by
   simp only [Ty.has, Bool.and_eq_true, Bool.not_eq_true']
 
-/-- The value of a `NonZero` integer operand. -/
-theorem Ty.has_nonzero_int {t : IntTy} {v : Val} (h : (Ty.nonzero (.int t)).has v = true) :
-    ∃ z, v = .int t z ∧ t.has z = true ∧ z ≠ 0 := by
-  obtain ⟨h, no⟩ := Ty.has_nonzero.mp h
-  cases v <;> simp [Ty.has] at h
-  case int s z => exact ⟨s, by rw [h.1], h.2, by simpa [Val.zero] using no⟩
-
 /-- The value of a `felt252` operand. -/
 theorem Ty.has_felt {v : Val} (h : Ty.felt.has v = true) : ∃ x, v = .felt x := by
   cases v <;> simp [Ty.has] at h
@@ -685,6 +678,20 @@ theorem Val.option_typed {t : Ty} {o : Option Val} (h : ∀ v, o = some v → t.
   | none => rfl
   | some v => exact Ty.has_option_iff.mpr (.inr ⟨v, rfl, h v rfl⟩)
 
+theorem Val.option_map_typed {α : Type} {t : Ty} {o : Option α} {f : α → Val}
+    (h : ∀ a, o = some a → t.has (f a) = true) : (Ty.option t).has (.option (o.map f)) = true :=
+  Val.option_typed fun _ e => by obtain ⟨a, q, rfl⟩ := Option.map_eq_some_iff.mp e; exact h a q
+
+theorem Val.option_ite_typed {t : Ty} {c : Prop} [Decidable c] {v : Val} (h : c → t.has v = true) :
+    (Ty.option t).has (.option (if c then some v else none)) = true := by
+  split
+  · next q => exact Val.option_typed fun _ e => Option.some.inj e ▸ h q
+  · rfl
+
+theorem Ty.has_pair {s t : Ty} {v w : Val} (hv : s.has v = true) (hw : t.has w = true) :
+    (Ty.tup [s, t]).has (.tup [v, w]) = true := by
+  simp only [Ty.has.eq_def (.tup _), Ty.hasAll, hv, hw, Bool.and_self]
+
 theorem IntTy.has_wrap (t : IntTy) (r : Int) : t.has (t.wrap r) = true := by
   have pos : (0 : Int) < ((2 ^ t.width.bits : Nat) : Int) := by
     exact_mod_cast Nat.two_pow_pos _
@@ -696,17 +703,22 @@ theorem IntTy.has_wrap (t : IntTy) (r : Int) : t.has (t.wrap r) = true := by
 
 theorem IntTy.has_double {t w : IntTy} (d : t.double = some w) {a b : Int} (ha : t.has a = true)
     (hb : t.has b = true) : w.has (a * b) = true := by
-  rw [IntTy.has_iff] at *
-  have size : (a * b).natAbs = a.natAbs * b.natAbs := Int.natAbs_mul a b
-  have bound := Nat.mul_le_mul (show a.natAbs ≤ max t.lo.natAbs t.hi.natAbs by omega)
-    (show b.natAbs ≤ max t.lo.natAbs t.hi.natAbs by omega)
-  have sign : t.signed = false → 0 ≤ a * b := fun u => by
-    have z : t.lo = 0 := by simp [IntTy.lo, u]
-    exact Int.mul_nonneg (by omega) (by omega)
-  rw [← size] at bound
-  obtain ⟨s, v⟩ := t
-  cases s <;> cases v <;> cases d <;>
-    simp [IntTy.lo, IntTy.hi, Width.bits] at bound sign ⊢ <;> omega
+  have size {x : Int} (h : t.has x = true) : x.natAbs ≤ max t.lo.natAbs t.hi.natAbs := by
+    rw [IntTy.has_iff] at h; omega
+  have sign (u : t.signed = false) {x : Int} (h : t.has x = true) : 0 ≤ x := by
+    simpa [IntTy.lo, u] using (IntTy.has_iff.mp h).1
+  have bound := Nat.mul_le_mul (size ha) (size hb)
+  rw [← Int.natAbs_mul] at bound
+  have room : ∀ m, m = max t.lo.natAbs t.hi.natAbs →
+      ((m * m : Nat) : Int) ≤ w.hi ∧ w.lo ≤ if t.signed then -((m * m : Nat) : Int) else 0 := by
+    rintro _ rfl
+    obtain ⟨s, v⟩ := t
+    cases s <;> cases v <;> cases d <;> decide
+  have room := room _ rfl
+  rw [IntTy.has_iff]
+  cases s : t.signed <;> simp only [s, Bool.false_eq_true, ite_false, ite_true] at room
+  · have := Int.mul_nonneg (sign s ha) (sign s hb); omega
+  · omega
 
 theorem IntTy.has_bit {t : IntTy} (u : t.signed = false) (o : BoolOp) {a b : Int}
     (ha : t.has a = true) (hb : t.has b = true) : t.has (o.evalNat a.toNat b.toNat) = true := by
@@ -757,6 +769,13 @@ theorem Ty.has_limbs {n : Nat} {v : Val} (h : (Ty.tup (.replicate n (.int u128))
   cases v <;> simp only [Ty.has, Bool.false_eq_true] at h
   case tup a => exact ⟨a, rfl, whole_typed h⟩
 
+theorem Ty.has_u256 {v : Val} (h : Ty.u256.has v = true) :
+    ∃ a, v = .tup a ∧ 0 ≤ whole a ∧ whole a < limbSize ^ 2 := by
+  obtain ⟨a, e, lo, hi, _⟩ := Ty.has_limbs (n := 2) h; exact ⟨a, e, lo, hi⟩
+
+theorem Ty.has_u512 {v : Val} (h : Ty.u512.has v = true) : ∃ a, v = .tup a := by
+  obtain ⟨a, e, _⟩ := Ty.has_limbs (n := 4) h; exact ⟨a, e⟩
+
 /-- A wide value is typed. -/
 theorem Val.wide_typed (n : Nat) (z : Int) : (Ty.tup (.replicate n (.int u128))).has (.wide n z) = true :=
   limbs_typed n z
@@ -799,331 +818,139 @@ theorem inverse_typed {a n : List Val} {r : Int} (small : whole n < limbSize ^ 2
     rw [whole_limbs (by omega) (by omega)] at this
     omega
 
+/-- Writes a typed operand as a value of its type. What typing says about the value stays in the context.
+The guards only choose the lemma: they are cheaper than a lemma that does not fit. -/
+local syntax "operand " ident : tactic
+macro_rules
+  | `(tactic| operand $x) => `(tactic| first
+    | (guard_hyp $x :~ (Ty.int _).has _ = true; obtain ⟨_, e, _⟩ := Ty.has_int $x; subst e; clear $x)
+    | (guard_hyp $x :~ Ty.u256.has _ = true; obtain ⟨_, e, _, _⟩ := Ty.has_u256 $x; subst e; clear $x)
+    | (guard_hyp $x :~ Ty.felt.has _ = true; obtain ⟨_, e⟩ := Ty.has_felt $x; subst e; clear $x)
+    | (guard_hyp $x :~ Ty.bool.has _ = true; obtain ⟨_, e⟩ := Ty.has_bool_iff.mp $x; subst e; clear $x)
+    | (guard_hyp $x :~ (Ty.arr _).has _ = true; obtain ⟨_, e, _⟩ := Ty.has_arr $x; subst e; clear $x)
+    | (guard_hyp $x :~ Ty.u512.has _ = true; obtain ⟨_, e⟩ := Ty.has_u512 $x; subst e; clear $x)
+    | (guard_hyp $x :~ (Ty.nonzero _).has _ = true
+       obtain ⟨y, _⟩ := Ty.has_nonzero.mp $x; clear $x; operand y)
+    | skip)
+
+/-- Reads the operand types and the result type off the equation of a signature. -/
+macro "signature " s:ident : tactic => `(tactic| first
+  | cases $s:ident
+  | (simp only [WideOp.sig, Prim.sig, Option.ite_none_left_eq_some, Option.ite_none_right_eq_some,
+      Option.map_eq_some_iff, Option.some.injEq, Prod.mk.injEq, Bool.not_eq_true] at $s:ident
+     first
+     | (obtain ⟨_, e, r⟩ := $s; subst e r)
+     | (obtain ⟨_, _, e, r⟩ := $s; subst e r)))
+
+/-- Reads a signature and then every operand. -/
+local macro "operands " s:ident h:ident : tactic => `(tactic| (
+  signature $s
+  first
+  | (guard_hyp $h :~ Ty.hasAll [_] _ = true
+     obtain ⟨_, e, x⟩ := Ty.hasAll_one $h; subst e; clear $h; operand x)
+  | (guard_hyp $h :~ Ty.hasAll [_, _] _ = true
+     obtain ⟨_, _, e, x, y⟩ := Ty.hasAll_two $h; subst e; clear $h; operand x; operand y)
+  | (obtain ⟨_, _, _, e, x, y, z⟩ := Ty.hasAll_three $h; subst e; clear $h
+     operand x; operand y; operand z)))
+
 /-- **An operation on wide numbers is total and typed on its signature.** -/
 theorem WideOp.row_typed (o : WideOp) {ts : List Ty} {out : Ty} (s : o.sig = some (ts, out))
     {vs : List Val} (h : Ty.hasAll ts vs = true) : (o.row vs).Typed out := by
   have two := fun z => Val.wide_typed 2 z
   have four := fun z => Val.wide_typed 4 z
-  have take : ∀ {v : Val}, Ty.u256.has v = true → ∃ a, v = .tup a ∧ 0 ≤ whole a ∧
-      whole a < limbSize ^ 2 := fun h => by
-    obtain ⟨a, e, x, y, _⟩ := Ty.has_limbs (n := 2) h; exact ⟨a, e, x, y⟩
-  have long : ∀ {v : Val}, Ty.u512.has v = true → ∃ a, v = .tup a := fun h => by
-    obtain ⟨a, e, _⟩ := Ty.has_limbs (n := 4) h; exact ⟨a, e⟩
-  cases o <;> simp only [WideOp.sig, Option.ite_none_left_eq_some, Option.map_eq_some_iff,
-    Option.some.injEq, Prod.mk.injEq, Bool.not_eq_true] at s
-  case ar | div | rem | cmp | mulLong | wrapping | bit =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, _⟩ := take x
-    obtain ⟨b, rfl, _⟩ := take y
-    first
-    | exact Ty.has_bool _
-    | exact four _
-    | exact two _
-    | show Reply.Typed _ (ite _ _ _)
-      split <;> first | exact two _ | trivial
-  case divRem =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, _⟩ := take x
-    obtain ⟨b, rfl, _⟩ := take (Ty.has_nonzero.mp y).1
-    show Ty.has (.tup [.u256, .u256]) _ = true
-    simp only [Ty.has, Ty.hasAll, Bool.and_true, Bool.and_eq_true]
-    exact ⟨two _, two _⟩
-  case overflowing o =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, _⟩ := take x
-    obtain ⟨b, rfl, _⟩ := take y
-    show Ty.has (.tup [.u256, .bool]) _ = true
-    simp only [Ty.has.eq_def (.tup _), Ty.hasAll, Bool.and_true, Bool.and_eq_true]
-    exact ⟨two _, Ty.has_bool _⟩
-  case mulMod | divMod =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, _, rfl, x, y, z⟩ := Ty.hasAll_three h
-    obtain ⟨a, rfl, _⟩ := take x
-    obtain ⟨b, rfl, _⟩ := take y
-    obtain ⟨n, rfl, _⟩ := take (Ty.has_nonzero.mp z).1
-    first
-    | exact two _
-    | refine Val.option_typed fun v e => ?_
-      obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp e
-      exact two _
-  case inverse =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, _⟩ := take x
-    obtain ⟨n, rfl, _, small⟩ := take (Ty.has_nonzero.mp y).1
-    refine Val.option_typed fun v e => ?_
-    obtain ⟨_, found, rfl⟩ := Option.map_eq_some_iff.mp e
-    exact inverse_typed small found
-  case divRemLong =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl⟩ := long x
-    obtain ⟨b, rfl, _⟩ := take (Ty.has_nonzero.mp y).1
-    show Ty.has (.tup [.u512, .u256]) _ = true
-    simp only [Ty.has, Ty.hasAll, Bool.and_true, Bool.and_eq_true]
-    exact ⟨four _, two _⟩
-  case into =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl, _⟩ := Ty.has_int x
-    exact two _
-  case tryInto t =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl, _⟩ := take x
-    refine Val.option_typed fun v e => ?_
-    split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
-    next r => subst e; simpa [Ty.has] using r
-  case ofFelt =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl⟩ := Ty.has_felt x
-    exact two _
-  case toFelt =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl, _⟩ := take x
-    refine Val.option_typed fun v e => ?_
-    split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
-    subst e; rfl
-  case mul =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, _⟩ := Ty.has_int x
-    obtain ⟨b, rfl, _⟩ := Ty.has_int y
-    exact two _
-  case narrow =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl⟩ := long x
-    refine Val.option_typed fun v e => ?_
-    split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
-    subst e; exact two _
-  case sqrt t =>
-    obtain ⟨r, d, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl, hx⟩ := Ty.has_int x
+  cases o <;> operands s h
+  case ar | div | rem =>
+    show Reply.Typed _ (ite _ _ _)
+    split <;> first | exact two _ | trivial
+  case wrapping | bit | mulMod | into | ofFelt | mul => exact two _
+  case mulLong => exact four _
+  case cmp => exact Ty.has_bool _
+  case divRem => exact Ty.has_pair (two _) (two _)
+  case divRemLong => exact Ty.has_pair (four _) (two _)
+  case overflowing => exact Ty.has_pair (two _) (Ty.has_bool _)
+  case divMod => exact Val.option_map_typed fun _ _ => two _
+  case inverse => exact Val.option_map_typed fun _ found => inverse_typed ‹_› found
+  case tryInto => exact Val.option_ite_typed Ty.int_has
+  case toFelt => exact Val.option_ite_typed fun _ => rfl
+  case narrow => exact Val.option_ite_typed fun _ => two _
+  case sqrt t r d a ha =>
     unfold WideOp.row
-    simp [d, Reply.Typed, Ty.has, IntTy.has_root d hx]
-  case sqrtWide =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl, lo, hi⟩ := take x
+    simp only [d]; exact Ty.int_has (IntTy.has_root d ha)
+  case sqrtWide a lo hi =>
     have small : (whole a).toNat < 2 ^ 128 * 2 ^ 128 := by
       have : limbSize ^ 2 = ((2 ^ 128 * 2 ^ 128 : Nat) : Int) := by decide
       omega
     have := root_lt (k := 128) (by simpa using small) small
     exact Ty.int_has (u128_has_iff.mpr (by simp only [limbSize]; omega))
 
-/-- Integer rows with two integer operands. -/
-theorem Prim.row_typed_ints {t : IntTy} {a b : Int} (ha : t.has a = true) :
-    (∀ o, (Prim.row (.ar o t) [.int t a, .int t b]).Typed (.int t)) ∧
-    (Prim.row (.div t) [.int t a, .int t b]).Typed (.int t) ∧
-    (Prim.row (.rem t) [.int t a, .int t b]).Typed (.int t) ∧
-    (Prim.row (.divRem t) [.int t a, .int t b]).Typed (.tup [.int t, .int t]) := by
-  refine ⟨fun o => checked_typed _ _ _, dividedChecked_typed ha ?_, dividedChecked_typed ha ?_, ?_⟩
-  · intro q r hq _; simpa [Ty.has] using hq
-  · intro q r _ hr; simpa [Ty.has] using hr
-  · unfold Prim.row
-    exact divided_typed ha fun q r hq hr => by simp [Ty.has, Ty.hasAll, hq, hr]
-
-/-- **An operation is total and typed on its signature.** The table has no missing row.
-The proof is long because it has one short case for each operation. -/
+/-- **An operation is total and typed on its signature.** The table has no missing row. -/
 theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (ts, out))
     {vs : List Val} (h : Ty.hasAll ts vs = true) : (p.row vs).Typed out := by
   cases p
   case wide o => exact o.row_typed s h
-  all_goals simp only [Prim.sig, Option.ite_none_left_eq_some, Option.ite_none_right_eq_some,
-    Option.map_eq_some_iff, Option.some.injEq, Prod.mk.injEq, Bool.not_eq_true] at s
-  case ar | div | rem =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, ha⟩ := Ty.has_int x
-    obtain ⟨b, rfl, _⟩ := Ty.has_int y
-    first
-    | exact (Prim.row_typed_ints ha).1 _
-    | exact (Prim.row_typed_ints ha).2.1
-    | exact (Prim.row_typed_ints ha).2.2.1
-  case divRem t =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, ha⟩ := Ty.has_int x
-    obtain ⟨b, rfl, _⟩ := Ty.has_nonzero_int y
-    exact (Prim.row_typed_ints ha).2.2.2
-  case neg t =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl, _⟩ := Ty.has_int x
-    exact checked_typed _ _ _
-  case overflowing o t =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, _⟩ := Ty.has_int x
-    obtain ⟨b, rfl, _⟩ := Ty.has_int y
-    show Ty.has (.tup [.int t, .bool]) _ = true
-    simp only [Ty.has.eq_def (.tup _), Ty.hasAll, Bool.and_true, Bool.and_eq_true]
-    exact ⟨Ty.int_has (IntTy.has_wrap t _), Ty.has_bool _⟩
-  case wrapping o t =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, _⟩ := Ty.has_int x
-    obtain ⟨b, rfl, _⟩ := Ty.has_int y
-    exact Ty.int_has (IntTy.has_wrap t _)
-  case wideMul t =>
-    obtain ⟨w, d, rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, ha⟩ := Ty.has_int x
-    obtain ⟨b, rfl, hb⟩ := Ty.has_int y
+  case array t n =>
+    cases s
     unfold Prim.row
-    simp [d, Reply.Typed, Ty.has, IntTy.has_double d ha hb]
-  case bit o t =>
-    obtain ⟨u, rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, ha⟩ := Ty.has_int x
-    obtain ⟨b, rfl, hb⟩ := Ty.has_int y
-    exact Ty.int_has (IntTy.has_bit u o ha hb)
-  case cmp c t =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl, _⟩ := Ty.has_int x
-    obtain ⟨b, rfl, _⟩ := Ty.has_int y
-    exact Ty.has_bool _
-  case feltAr o =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl⟩ := Ty.has_felt x
-    obtain ⟨b, rfl⟩ := Ty.has_felt y
-    rfl
-  case feltDiv =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl⟩ := Ty.has_felt x
-    obtain ⟨y, no⟩ := Ty.has_nonzero.mp y
-    obtain ⟨b, rfl⟩ := Ty.has_felt y
+    simpa [Reply.Typed, Ty.has] using Ty.hasAll_replicate h
+  all_goals operands s h
+  case ar | neg => exact checked_typed _ _ _
+  case div => exact dividedChecked_typed ‹_› fun _ _ q _ => Ty.int_has q
+  case rem => exact dividedChecked_typed ‹_› fun _ _ _ r => Ty.int_has r
+  case divRem => exact divided_typed ‹_› fun _ _ q r => Ty.has_pair (Ty.int_has q) (Ty.int_has r)
+  case overflowing => exact Ty.has_pair (Ty.int_has (IntTy.has_wrap _ _)) (Ty.has_bool _)
+  case wrapping => exact Ty.int_has (IntTy.has_wrap _ _)
+  case wideMul t w d a ha b hb =>
+    unfold Prim.row
+    simp only [d]; exact Ty.int_has (IntTy.has_double d ha hb)
+  case bit => exact Ty.int_has (IntTy.has_bit ‹_› _ ‹_› ‹_›)
+  case cmp | eq | not | boolOp => exact Ty.has_bool _
+  case feltAr | feltNeg | toFelt | boolToFelt => rfl
+  case feltDiv a b no =>
     have nz : b ≠ 0 := by simpa [Val.zero] using no
     have ⟨q, e⟩ := quotient_value a nz
     show (quotient a b).Typed .felt
     rw [e]; rfl
-  case feltNeg =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl⟩ := Ty.has_felt x
-    rfl
-  case eq t =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, _, _⟩ := Ty.hasAll_two h
-    exact Ty.has_bool _
-  case not =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl⟩ := Ty.has_bool_iff.mp x
-    exact Ty.has_bool _
-  case boolOp o =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨a, rfl⟩ := Ty.has_bool_iff.mp x
-    obtain ⟨b, rfl⟩ := Ty.has_bool_iff.mp y
-    exact Ty.has_bool _
-  case into a b =>
-    obtain ⟨⟨_, fits⟩, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨z, rfl, hz⟩ := Ty.has_int x
-    exact Ty.int_has (IntTy.has_of_fits fits hz)
-  case tryInto a b =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨z, rfl, _⟩ := Ty.has_int x
-    refine Val.option_typed fun v e => ?_
-    split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
-    next r => subst e; simpa [Ty.has] using r
-  case toFelt t =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨z, rfl, _⟩ := Ty.has_int x
-    rfl
-  case boolToFelt =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨a, rfl⟩ := Ty.has_bool_iff.mp x
-    rfl
-  case ofFelt t =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨z, rfl⟩ := Ty.has_felt x
-    refine Val.option_typed fun v e => ?_
-    simp only [IntTy.ofFelt] at e
+  case into fits _ _ => exact Ty.int_has (IntTy.has_of_fits fits.2 ‹_›)
+  case tryInto => exact Val.option_ite_typed Ty.int_has
+  case ofFelt =>
+    refine Val.option_map_typed fun v e => Ty.int_has ?_
+    unfold IntTy.ofFelt at e
     split at e
-    · next r => cases e; simpa [Ty.has] using r
+    · next r => cases e; exact r
     · split at e
-      · next r => cases e; simpa [Ty.has] using r
+      · next r => cases e; exact r
       · cases e
-  case toNonZero t =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
+  case toNonZero x =>
     refine Val.option_typed fun v e => ?_
     split at e <;> simp only [Option.some.injEq, reduceCtorEq] at e
     next r => subst e; exact Ty.has_nonzero.mpr ⟨x, by simpa using r⟩
-  case ofNonZero t =>
-    obtain ⟨_, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    exact (Ty.has_nonzero.mp x).1
-  case expect t =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨e, rfl⟩ := Ty.has_felt y
+  case ofNonZero => assumption
+  case expect x _ =>
     rcases Ty.has_option_iff.mp x with rfl | ⟨w, rfl, hw⟩
     · trivial
     · exact hw
-  case unwrapOr t =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+  case unwrapOr x y =>
     rcases Ty.has_option_iff.mp x with rfl | ⟨w, rfl, hw⟩
     · exact y
     · exact hw
-  case assert =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨b, rfl⟩ := Ty.has_bool_iff.mp x
-    obtain ⟨e, rfl⟩ := Ty.has_felt y
-    cases b <;> trivial
-  case variant us k =>
-    obtain ⟨t, e, rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    exact Ty.hasAt_iff.mpr ⟨t, e, x⟩
-  case proj us k =>
-    obtain ⟨t, e, rfl, rfl⟩ := s
-    obtain ⟨v, rfl, x⟩ := Ty.hasAll_one h
+  case assert b _ => cases b <;> trivial
+  case variant => exact Ty.hasAt_iff.mpr ⟨_, ‹_›, ‹_›⟩
+  case proj t e v x =>
     cases v <;> simp only [Ty.has, Bool.false_eq_true] at x
     case tup ws =>
       obtain ⟨v, g, hv⟩ := Ty.hasAll_get x e
       unfold Prim.row
-      simpa [g, Reply.Typed] using hv
-  case desnap t =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    exact x
-  case array t n =>
-    obtain ⟨rfl, rfl⟩ := s
-    unfold Prim.row
-    simpa [Reply.Typed, Ty.has] using Ty.hasAll_replicate h
-  case append t =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨v, _, rfl, x, y⟩ := Ty.hasAll_two h
-    obtain ⟨ws, rfl, hw⟩ := Ty.has_arr y
+      simp only [g]; exact hv
+  case desnap => assumption
+  case append x _ hw =>
     unfold Prim.row
     simp only [Reply.Typed, Ty.has, List.all_append, List.all_cons, List.all_nil,
       Bool.and_true, Bool.and_eq_true, List.all_eq_true]
     exact ⟨hw, x⟩
-  case panic =>
-    obtain ⟨rfl, rfl⟩ := s
-    obtain ⟨_, rfl, x⟩ := Ty.hasAll_one h
-    obtain ⟨ws, rfl, hw⟩ := Ty.has_arr x
+  case panic ws hw =>
     obtain ⟨d, e⟩ := feltList_total hw
     unfold Prim.row
-    simp [e, Reply.Typed]
+    simp only [e]; trivial
 
 /-- On operands of the signature the operation is its row. -/
 theorem Prim.eval_row {p : Prim} {ts : List Ty} {out : Ty} {vs : List Val}
