@@ -43,8 +43,7 @@ private theorem builds (word : Felt) :
   refine .invoke (b := 0) (outs := [[100,101]]) rfl rfl
     ⟨_, _, _, rfl⟩ ⟨⟨rfl, _, _, _, rfl, rfl⟩, fun _ a e v same => ?_⟩ rfl rfl ?_
   · cases same; rfl
-  refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
+  iterate 2 refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .ret rfl rfl
 
@@ -68,13 +67,9 @@ theorem debit_run (rc : Felt) (x y z : Word) (short : x.val < z.val) :
     ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
     rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
+  iterate 3 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
   refine .call rfl rfl insufficient rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
+  iterate 3 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .ret rfl rfl
 
 private theorem funded {rc : Felt} {x y z : Word} {H : Sierra.RunContext}
@@ -100,12 +95,9 @@ theorem credit_run (rc : Felt) (x y z : Word) (ok : z.val ≤ x.val)
     ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
     rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
+  iterate 2 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
   refine .call rfl rfl full rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
+  iterate 3 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .ret rfl rfl
 
 /-- On success the two returned cells give the new balances. -/
@@ -119,11 +111,8 @@ theorem paid_run (rc : Felt) (x y z : Word) (ok : z.val ≤ x.val)
     ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
     rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
+  iterate 2 refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
+  iterate 3 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .ret rfl rfl
 
 end HairyCairoChecker.V1.SourceSierra.Transfer

@@ -24,8 +24,7 @@ private theorem array (k : Policy) (word : Felt) :
     refine .invoke (b := 0) (outs := [[100,101]]) rfl rfl
       ⟨_,_,_,rfl⟩ ⟨⟨rfl,_,_,_,rfl,rfl⟩,fun _ a e v same => ?_⟩ rfl rfl ?_
     · cases same; rfl
-    refine .invoke (b := 0) rfl rfl trivial ⟨rfl,rfl⟩ rfl rfl ?_
-    refine .invoke (b := 0) rfl rfl trivial ⟨rfl,rfl⟩ rfl rfl ?_
+    iterate 2 refine .invoke (b := 0) rfl rfl trivial ⟨rfl,rfl⟩ rfl rfl ?_
     refine .invoke (b := 0) rfl rfl ⟨_,rfl⟩ ⟨rfl,_,rfl,rfl⟩ rfl rfl ?_
     exact .ret rfl rfl
 
