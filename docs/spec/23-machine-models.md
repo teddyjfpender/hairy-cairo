@@ -35,10 +35,17 @@ make test-vm-agreement HC_CAIRO_VM_LEAN="$HOME/code/starknet/cairo-vm-lean"
 
 compiles, with the toolchain of cairo-vm-lean and in a temporary directory:
 
-1. the 91 modules of cairo-vm-lean that are needed, after comparing their SHA-256 digest with a pinned one,
+1. the 90 or 91 modules from the selected cairo-vm-lean source set,
 2. eleven **unchanged** modules of `spec/`: `Felt`, nine of `Casm`, and `Air.Step`,
 3. the **unchanged** [bridge](../../tools/cairo_vm_lean.lean) of [`make test-cairo-vm-lean`](cairo-vm-lean.md),
 4. the proofs in [tools/vm_agreement](../../tools/vm_agreement), and an axiom audit of them.
+
+The command prints the module count and SHA-256 digest before it builds. The
+[agreement tool](../../tools/check_vm_agreement.py) pins a separate digest for each set.
+It checks the contents and paths of all imported VM sources, the Lean toolchain file,
+the Lake build file and the dependency manifest. A changed file fails the check even
+when the module count stays the same. The execution and metered contract checks keep
+their own pins.
 
 Both models are compiled from their own files. The proofs refer to cairo-vm-lean by import and contain no copy
 of its definitions. A witness about given cells runs its step on every store with those cells.
