@@ -84,19 +84,23 @@ example : swapped imports replacement 12 "fifty: u128" = none := by decide +kern
 
 /-! ## A method of a component with the name of an entry point -/
 
-/-- What the entry point `go` does with 4 if it calls `self.p.go` of a component. `others` stand in front, and `inner` in the component. -/
-private def both (call : String) (others : String := "") (inner : String := "") (contract : String := "") (more : String := "") :
-    Option (List (List (List Felt)) × Final) :=
-  match readSource short none [(["crate"], text ("mod p { #[starknet::component] pub mod part { use starknet::storage::StoragePointerWriteAccess;
+/-- A contract with the entry point `go`, whose body is `call`, and a component with a function `go`. `others` stand in front, and `inner` in the component. -/
+private def namesake (call others inner contract more : String) (alias_ : String := "impl I = part::Inner<ContractState>;") : Except Refusal Elab.Contract :=
+  readSource short none [(["crate"], text ("mod p { #[starknet::component] pub mod part { use starknet::storage::StoragePointerWriteAccess;
       #[storage] pub struct Storage { sum: u8 } #[event] #[derive(Drop, starknet::Event)] pub enum Event { }
       #[generate_trait] pub impl Inner<T, +HasComponent<T>> of InnerTrait<T> { fn go(ref self: ComponentState<T>, x: u8) { self.sum.write(x); }
         fn twice(ref self: ComponentState<T>, x: u8) { self.go(x); } } " ++ inner ++ " } }
     #[starknet::interface] pub trait IGo<T> { fn go(ref self: T, x: u8); fn stop(self: @T) -> u8 " ++ more ++ " } " ++ others ++ "
-    #[starknet::contract] mod c { use super::p::part; component!(path: part, storage: p, event: PartEvent); impl I = part::Inner<ContractState>;
+    #[starknet::contract] mod c { use super::p::part; component!(path: part, storage: p, event: PartEvent); " ++ alias_ ++ "
       #[storage] struct Storage { #[substorage(v0)] p: part::Storage }
       #[event] #[derive(Drop, starknet::Event)] enum Event { PartEvent: part::Event } " ++ contract ++ "
       #[abi(embed_v0)] impl Go of super::IGo<ContractState> { fn go(ref self: ContractState, x: u8) { " ++ call ++ " }
-        fn stop(self: @ContractState) -> u8 { 1 } } }"))] with
+        fn stop(self: @ContractState) -> u8 { 1 } } }"))]
+
+/-- What the entry point `go` of `namesake` does with 4. -/
+private def both (call : String) (others : String := "") (inner : String := "") (contract : String := "") (more : String := "") :
+    Option (List (List (List Felt)) × Final) :=
+  match namesake call others inner contract more with
   | .ok c => (c.entries.find? (·.name = "go")).bind fun e => match e.act with
       | .ok a => (a.run pair c.program 60 cells [] [4] []).map fun (t, r, _) => (t.map (·.request.args), r)
       | .error _ => none
@@ -105,9 +109,12 @@ private def both (call : String) (others : String := "") (inner : String := "") 
 private def once : Option (List (List (List Felt)) × Final) := some ([[[0], [3], [4]]], .returned [])
 
 example : both "self.p.go(x);" "" "" "" ";" = once := by decide +kernel
-/-- Not read: a call at another place, one through another function of the component, and one that calls the contract itself. -/
+/-- A function of the component that calls the other one there. In its text the name has one meaning, also if the contract calls both. -/
+example : both "self.p.twice(x);" "" "" "" ";" = once := by decide +kernel
+example : both "self.p.go(x); self.p.twice(x);" "" "" "" ";" = some ([[[0], [3], [4]], [[0], [3], [4]]], .returned []) := by decide +kernel
+/-- Not read: a call at another place, and one that calls the contract itself. -/
 example : both "let _y = self.p.go(x);" "" "" "" ";" = none := by decide +kernel
-example : both "self.p.twice(x);" "" "" "" ";" = none := by decide +kernel
+example : both "if x == 4 { self.p.go(x); }" "" "" "" ";" = none := by decide +kernel
 example : both "self.go(x);" "" "" "" ";" = none := by decide +kernel
 /-- The interface has another impl, which can be one for the storage of the component. -/
 example : both "self.p.go(x);" "mod q { impl More<T> of super::IGo<T> { fn go(ref self: T, x: u8) { } fn stop(self: @T) -> u8 { 2 } } }" "" "" ";" = none := by
@@ -119,6 +126,23 @@ example : both "self.p.go(x);" "mod q { pub(crate) impl More<T> of super::IGo<T>
 /-- Two functions of this name in the component. -/
 example : both "self.p.go(x);" "" "#[generate_trait] pub impl Second<T, +HasComponent<T>> of SecondTrait<T> { fn go(ref self: ComponentState<T>, x: u8) { } }" ""
     ";" = none := by decide +kernel
+example : both "self.p.twice(x);" "" "#[generate_trait] pub impl Second<T, +HasComponent<T>> of SecondTrait<T> { fn go(ref self: ComponentState<T>, x: u8) { } }" ""
+    ";" = none := by decide +kernel
+/-- A trait for the state of the contract whose function has another `self`: the state of the component, or its storage. With the state itself it is read. -/
+private def more (self_ : String → String) : Option (List (List (List Felt)) × Final) :=
+  both "self.p.go(x);" ("mod q { use super::p::part; use starknet::storage::{FlattenedStorage, Mutable}; pub trait IMore<T> { fn go(" ++ self_ "T" ++ ", x: u8); } }
+    mod d { use super::p::part; use starknet::storage::{FlattenedStorage, Mutable}; impl More of super::q::IMore<ContractState> { fn go(" ++ self_ "ContractState" ++ ", x: u8) { } } }")
+    "" "" ";"
+example : more ("ref self: " ++ ·) = once := by decide +kernel
+example : more ("self: @" ++ ·) = once := by decide +kernel
+example : more ("ref self: part::ComponentState<" ++ · ++ ">") = none := by decide +kernel
+example : more ("self: @part::ComponentState<" ++ · ++ ">") = none := by decide +kernel
+example : more (fun _ => "self: FlattenedStorage<Mutable<part::Storage>>") = none := by decide +kernel
+
+/-- The reason has no name that the reader made. Here the contract does not name the impl of the component. -/
+example : (match namesake "self.p.go(x);" "" "" "" ";" "" with
+  | .ok c => c.entries.filterMap fun e => match e.act with | .error why => some (e.name, why) | .ok _ => none
+  | .error _ => []) = [("go", .unsupported "`self.p.go`")] := by decide +kernel
 
 /-! ## The request to replace the class -/
 

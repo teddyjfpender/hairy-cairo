@@ -164,6 +164,25 @@ HOOKS = "    impl Hooks of"
 CONFIG_ = "    impl Config of PurseComponent::Config {"
 PURSE = {"constructor", "fill", "held", "total", "unit"}
 GATED = {"constructor", "fill", "hand_over"}
+# A function of a component with the name of the entry point `fill`, and an impl for the contract with a third function of this name.
+NAMESAKE = [("fn open(ref self: ComponentState", "fn fill(ref self: ComponentState"), ("self.gate.open(", "self.gate.fill(")]
+AGAIN = [("        fn check(self: @ComponentState", "        fn again(ref self: ComponentState<TContractState>, keeper: ContractAddress) {\n            self.fill(keeper);\n        }\n\n        fn check(self: @ComponentState")]
+
+
+def third(state):
+    """The changes for this third function, whose `self` has this type."""
+    head = f"fn fill(self: {state}, keeper: starknet::ContractAddress)"
+    return NAMESAKE + [("/// Lets one caller in.\n", f"pub trait IThird<T> {{\n    {head};\n}}\n/// Lets one caller in.\n"),
+                       (CONFIG_, f"    impl Third of parts::gate::IThird<ContractState> {{\n        {head} {{}}\n    }}\n\n" + CONFIG_)]
+
+
+# Changes of pool/ after which the reader still accepts every entry point with the class of the changed source.
+POOL_READ = {
+    "a function of a component with the name of an entry point": NAMESAKE,
+    "the same, and another function of the component calls it": (
+        NAMESAKE + AGAIN + [("self.gate.check();\n            self.gate.fill(keeper);", "self.gate.check();\n            self.gate.again(keeper);")]),
+    "the same, and the contract never calls it itself": NAMESAKE + AGAIN + [("self.gate.fill(keeper);", "self.gate.again(keeper);")],
+}
 # Constructs in pool/ that the reader does not know: the change, a part of the reason, and the entry points that use it. An empty
 # set stands for all of them. The compiler accepts each source, so a removed declaration has another one behind it.
 POOL_UNREAD = {
@@ -183,6 +202,11 @@ POOL_UNREAD = {
         [("            self.keeper.write(keeper);", "            self.keeper.write(keeper); let _x: u8 = consteval_int!(1 + 2);")], "macro", {"constructor", "hand_over"}),
     "a second impl for a constant, where the compiler does not look": (
         [("pub mod gate;", "pub mod gate;\nmod spare {\n    impl Spare of super::PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n}")], "`Chosen::UNIT`", {"unit"}),
+    "the same behind an import of everything": (
+        [("pub mod gate;", "pub mod gate;\nmod names {\n    pub use super::PurseComponent::Config as Other;\n}\nmod spare {\n    use super::names::*;\n    pub impl Spare of Other {\n        const UNIT: u8 = 9;\n    }\n}")],
+        "`Chosen::UNIT`", {"unit"}),
+    "a function for the storage of a component with the name of an entry point": (
+        third("starknet::storage::FlattenedStorage<starknet::storage::Mutable<GateComponent::Storage>>"), "two traits have", {"constructor", "hand_over"}),
     "`#[cfg(test)]` on an impl for a constant": (
         [(CONFIG_, "    #[cfg(test)]\n    impl Spare of PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n\n" + CONFIG_)], "attribute", set()),
     "an impl of `Drop` for another type": (
@@ -197,6 +221,8 @@ POOL_INVALID = {
     "no impl for the hooks": ([("of PurseComponent::HooksTrait<ContractState>", "of PurseComponent::Other<ContractState>")], "impl `Hooks`", set()),
     "a second impl for a constant": ([(CONFIG_, "    impl Spare of PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n\n" + CONFIG_)], "`Chosen::UNIT`", {"unit"}),
     "no impl for a constant": ([(CONFIG_, CONFIG_.replace("::Config", "::Other"))], "impl `Config`", set()),
+    "a function for the state of a component with the name of an entry point": (
+        third("@GateComponent::ComponentState<ContractState>"), "two traits have", {"constructor", "hand_over"}),
     "a component without `#[substorage(v0)]`": ([("        #[substorage(v0)]\n        gate", "        gate")], "attributes of member `gate`", GATED),
     "the storage of another component": ([("gate: GateComponent::Storage", "gate: PurseComponent::Storage")], "another type than", GATED),
     "the events of another component": ([("GateEvent: GateComponent::Event", "GateEvent: PurseComponent::Event")], "another type than", GATED),
@@ -570,6 +596,18 @@ def unread(args, original, cases, work, valid=True):
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         list(pool.map(one, enumerate(cases.items())))
     return len(cases)
+
+
+def still_read(args, work):
+    """Every entry point of a source of `POOL_READ` is accepted with its own class."""
+    def one(row):
+        at, (case, pairs) = row
+        source = rewritten(POOL, pairs, work / f"read{at}")
+        answer, rows = verdict(args, source, build(args, source, work / f"read{at}/class")[0], source.path.parent)
+        require(answer["scope"] == "every-entry-point", f"{case}: {rows}")
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        list(pool.map(one, enumerate(POOL_READ.items())))
+    return len(POOL_READ)
 
 
 def split(choice, rest, x, number):
@@ -972,6 +1010,7 @@ def main():
         print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out")
         print(f"meaning: {misread(args, work)} sources that were once accepted with another class are not any more, and an L1 handler and an unknown component are named")
         print(f"cross-check: {crossed(args, work)} other classes in the place of the official one take exactly the changed entry points away")
+        print(f"namesakes: {still_read(args, work)} sources with a function of a component that has the name of an entry point are read")
         count = unread(args, TOKEN, UNREAD, work) + unread(args, POOL, POOL_UNREAD, work)
         print(f"constructs: {count} valid sources are refused where they use what is not read, and "
               f"{unread(args, POOL, POOL_INVALID, work, valid=False)} invalid ones")

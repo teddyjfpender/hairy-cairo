@@ -9,8 +9,8 @@ way that it reads, and leaves every other text as it is:
 * **A condition `+Drop<S>` on the state of the contract** goes away (`undropped`). `Drop` has no functions, so no run depends on the impl.
 * **A trait of constants without arguments** gets the state as its argument (`stated`). Then `bounds` decides which impl a component gets,
   with the rule for hooks: the given files have exactly one.
-* **A function of a component with the name of an entry point** (`renamed`), such as `upgrade`, gets a name of its own, if the given files leave one
-  meaning for `self.a.upgrade()`.
+* **A function of a component with the name of an entry point** (`renamed`), such as `upgrade`, gets a second name, and a statement
+  `self.a.upgrade(..);` uses it, if the given files leave one meaning for this call.
 * **`ClassHash` and `replace_class_syscall(x).unwrap_syscall()`** (`classed`). A class hash has the cell, the range and the functions of a
   `ContractAddress`. The call becomes a write to a storage variable that no program can name, and `restored` turns the request to write
   into the request to replace the class.
@@ -75,12 +75,36 @@ def undropped : ItemC → ItemC
 /-- The members are constants, and there is one. -/
 def onlyConstants (ps : List Part) : Bool := !ps.isEmpty && ps.all fun | .const .. => true | .fn .. => false
 
-/-- One impl in the given files belongs to this trait, and no impl that the parser cannot read has the name of the trait. With another number the trait stays as it is, and only who uses its constants is refused. -/
-def Project.once (p : Project) (home : Home) (x : String) : Bool := (p.all.filter fun
-  | (m, .impl _ _ _ _ t _) => (traitOf p m t).any fun (m, y, _) => m = home && y = x
-  | _ => false).length = 1 && p.all.all fun
-  | (_, .raw _ _ _ kind _ ts _) => kind ∉ ["impl", "mod"] || !ts.contains (.word x)
-  | _ => true
+/-- A path that leads to no declaration of the given files, as `p.resolve` says, starts at the corelib or is a name that the module does not bind, as those of
+the prelude. The parser reads no import with `*`, so a module that it can read shows all names that it binds. -/
+def Project.foreign (p : Project) (m : Home) : TyC → Bool
+  | .path (x :: xs) _ _ =>
+      let corelib := ["core", "starknet"]
+      match p.items m with
+      | .error _ => false
+      | .ok is => match (uses is).lookup x with
+          | some path => path.head?.any fun y => y ∈ corelib && y ∉ boundNames is
+          | none => x ∉ boundNames is && (xs.isEmpty || x ∈ corelib)
+  | _ => false
+
+/-- **The given files have exactly one impl of this trait**, without parameters and attributes and without a second name. Every other impl belongs to a trait that
+the reader finds, or to none of the project (`foreign`). An impl that the parser cannot read, also one inside a module that it cannot read,
+could be of any trait. Without all this the trait stays as it is, and only who uses its constants is refused. -/
+def Project.once (p : Project) (home : Home) (x : String) : Bool :=
+  let ours := p.all.filter fun
+    | (m, .impl _ _ _ _ t _) => (traitOf p m t).any fun (m, y, _) => m = home && y = x
+    | _ => false
+  match ours with
+  | [(at_, .impl [] _ y ([], _) _ _)] => p.all.all fun (m, i) => match i with
+      | .impl _ _ _ _ t@(.path xs _ _) _ => (p.resolve 40 m xs).toOption.isSome || p.foreign m t && xs.getLast? ≠ some x
+      | .impl .. => false
+      | .alias _ _ _ t@(.path xs _ _) => match p.resolve 40 m xs with
+          | .ok (m, i) => m ≠ at_ || nameOf i ≠ y
+          | .error _ => p.foreign m t
+      | .alias .. => false
+      | .raw _ _ _ kind _ ts _ => kind ≠ "impl" && (kind ≠ "mod" || !ts.contains (.word "impl"))
+      | _ => true
+  | _ => false
 
 /-- The type names a trait of the project that has only constants and no parameter, and one impl. -/
 def isConfig (p : Project) (m : Home) : TyC → Bool
@@ -109,38 +133,57 @@ def stated (p : Project) (m : Home) : ItemC → ItemC
 
 /-! ## A method of a component with the name of an entry point -/
 
-/-- The name of a function of a component that a contract has too. No program can write it. -/
+/-- The second name of a function of a component that a contract has too. No program can write it. -/
 def apart (f : String) : String := f ++ "$"
 
-/-- The impl gives its trait to the state of a contract and to no other type. -/
-def forContract : List Generic × Bool → TyC → Bool
-  | ([], _), .path _ [.path ["ContractState"] [] _] _ => true
+/-- The impl gives its trait to the state of a contract and to no other type, and `self` of its function `f` is this state. So `f` is no method of
+another type. A trait for the state can also have a function whose `self` is the storage or the state of a component. -/
+def forContract (gs : List Generic × Bool) (t : TyC) (ps : List Part) (f : String) : Bool := match gs, t with
+  | ([], _), .path _ [.path ["ContractState"] [] _] _ => (fnsOf ps).all fun (h, _) => h.name ≠ f || h.params.head?.any (isSelf ownState)
   | _, _ => false
 
-/-- **In the given files `f` has two meanings: the function of the impl `x` in the module `home`, and one for the state of a contract alone.** So
-`self.a.f()` for a component `a` can only be the first one: no type behind `self.a` is the state of a contract. A trait with a body for `f`, or
+/-- **In the given files `f` has two meanings: the function of the impl `x` in the module `home`, and one for the state of a contract alone.** Then
+`self.a.f()` for a component `a` is the first one. The compiler gives `self.a` the type `ComponentState<ContractState>` and first looks for methods of this
+type. Only if there is none does it go on to the storage of the component, by `Deref`. The function of `x` is such a method, because the
+reader asks for `impl X = a::x<ContractState>;`, and a second one there is an error of the compiler. The condition here is stronger: no other function `f`
+has a `self` of another type than the state of a contract. A trait with a body for `f`, or
 a text with this word that the parser cannot read, leaves the question open. -/
 def Project.two (p : Project) (home : Home) (x f : String) : Bool := p.all.all fun (m, i) => match i with
-  | .impl _ _ y gs t ps => !(fnsOf ps).any (·.1.name = f) || (m = home && y = x) || forContract gs t
+  | .impl _ _ y gs t ps => !(fnsOf ps).any (·.1.name = f) || (m = home && y = x) || forContract gs t ps f
   | .trait _ _ _ _ ps => (fnsOf ps).all fun (h, b) => h.name ≠ f || b.isNone
   | .raw _ _ _ kind _ ts _ => kind ∉ ["impl", "trait", "mod"] || !ts.contains (.word f)
   | _ => true
 
-/-- The functions of a component that a contract calls by a name of its own: the module of the component, the storage member and the name. The corelib
-has no method of this name. -/
+/-- The body of each function of a declaration. -/
+def bodiesOf : ItemC → List Body
+  | .fn _ b => [b]
+  | .impl _ _ _ _ _ ps => (fnsOf ps).filterMap (·.2)
+  | _ => []
+
+/-- The statements `self.a.f(..);` of the bodies themselves: `a` and `f`. -/
+def calledIn (is : List ItemC) : List (String × String) := (is.flatMap bodiesOf).flatMap fun
+  | .read ss => ss.filterMap fun
+      | .expr (.method (.field (.path [s]) a) f _ _) _ => if s = me then some (a, f) else none
+      | _ => none
+  | .text .. => []
+
+/-- The functions of a component with the name of a function of the contract that the contract calls in a statement: the module of the component, the storage
+member and the name. The corelib has no method of this name. -/
 def namesakes (p : Project) (m : Home) (is : List ItemC) : List (Home × String × String) := is.flatMap fun
   | .component [("path", path), ("storage", [s]), _] _ => match componentAt p m path with
       | .error _ => []
       | .ok (home, inner) =>
         let own := is.flatMap fun | .impl _ _ _ _ _ ps => (fnsOf ps).map (·.1.name) | _ => []
+        let calls := calledIn is
         inner.flatMap fun
           | .impl as _ x _ _ ps => if !tagged as ["generate_trait"] then [] else (fnsOf ps).filterMap fun (h, _) =>
-              if h.name ∈ own && h.name ∉ methods && corelibTraits.all (h.name ∉ ·.2.2) && p.two home x h.name then some (home, s, h.name) else none
+              if (s, h.name) ∈ calls && h.name ∈ own && h.name ∉ methods && corelibTraits.all (h.name ∉ ·.2.2) && p.two home x h.name then
+                some (home, s, h.name) else none
           | _ => []
   | _ => []
 
 /-- The body with `self.a.f(..);` written as a call of `apart f`, if `(a, f)` is in the list. Only the statements of the body itself are looked at. A call
-at another place keeps its name, and then no function has it. -/
+at another place keeps its name, which has two meanings in the contract, and is refused. -/
 def renamedBody (calls : List (String × String)) : Body → Body
   | .read ss => .read (ss.map fun
       | .expr (.method (.field (.path [s]) a) f args trail) semi =>
@@ -148,15 +191,18 @@ def renamedBody (calls : List (String × String)) : Body → Body
       | s => s)
   | b => b
 
-/-- The declarations of a module with the other names: of the functions if it is the module of the component, and of the calls if it is the one of the
-contract. `all` has the modules of the contracts with their `namesakes`. -/
+/-- The declarations of a module with the second names. In the module of the component each function of the list is there twice, with the old name and with the
+second one, so its own text, as `self.f(..)` in another function, keeps its meaning and all checks. In the module of the contract the calls change. `all` has
+the modules of the contracts with their `namesakes`. -/
 def renamed (all : List (Home × Home × String × String)) (m : Home) : ItemC → ItemC
   | .impl as e x gs t ps =>
       let fs := (all.filter (·.2.1 = m)).map (·.2.2.2)
       let calls := (all.filter (·.1 = m)).map (·.2.2)
-      .impl as e x gs t (ps.map fun
-        | .fn h b => .fn (if tagged as ["generate_trait"] && h.name ∈ fs then { h with name := apart h.name } else h) (b.map (renamedBody calls))
-        | part => part)
+      .impl as e x gs t (ps.flatMap fun
+        | .fn h b =>
+            let b := b.map (renamedBody calls)
+            .fn h b :: if tagged as ["generate_trait"] && h.name ∈ fs then [.fn { h with name := apart h.name } b] else []
+        | part => [part])
   | .fn h b => .fn h (renamedBody ((all.filter (·.1 = m)).map (·.2.2)) b)
   | i => i
 
@@ -203,12 +249,6 @@ def fnClassed (is : List ItemC) (h : Head) (b : Body) : Head × Body :=
 def replaces (is : List ItemC) : Body → Bool
   | .read ss => ss.any fun | .expr e _ => (replacing is e).isSome | _ => false
   | .text .. => false
-
-/-- The body of each function of a declaration. -/
-def bodiesOf : ItemC → List Body
-  | .fn _ b => [b]
-  | .impl _ _ _ _ _ ps => (fnsOf ps).filterMap (·.2)
-  | _ => []
 
 /-- **Class hashes as addresses, and the replacement of the class as a write**, in the parameters and bodies of functions and in the fields of events.
 A stored class hash, one in a result and one in an interface stay, since a failed read of it has another text. -/
@@ -271,13 +311,22 @@ def Project.variables (p : Project) : List String := p.all.flatMap fun
   | (_, .struct as _ _ ms _) => if tagged as ["storage"] then ms.map (·.name) else []
   | _ => []
 
+/-- The reason without the character `$`, which only names of the reader have (`apart`, `className`, `stateName`, `me`). -/
+def plainly : Refusal → Refusal
+  | .unsupported why => .unsupported (strip why)
+  | .invalid why => .invalid (strip why)
+  | .mismatch why => .mismatch (strip why)
+where strip (why : String) : String := String.ofList (why.toList.filter (· ≠ '$'))
+
 /-- `contract` for the rewritten project. A hash that gives a variable of the source the address of the class is refused. A variable has at most two cells. -/
 def contractOf (hash : String → Nat) (p : Project) (at_ : List String) (which : Option String) (fuel : Nat) : Except Refusal Contract := do
-  let c ← contract hash p.rewritten at_ which fuel
+  let c ← (contract hash p.rewritten at_ which fuel).mapError plainly
   let word (x : String) : Felt := Felt.ofNat' (hash x)
   if p.variables.any fun x => word x = word className ∨ word x + 1 = word className then
     throw (.unsupported "a storage variable at the address that stands for the class")
-  return { c with entries := c.entries.map fun e => { e with act := e.act.map (restored (word className)) } }
+  return { c with
+    entries := c.entries.map fun e => { e with act := (e.act.map (restored (word className))).mapError plainly }
+    unread := c.unread.map fun (x, why) => (x, plainly why) }
 
 end HairyCairoSpec.Contract.Elab
 
