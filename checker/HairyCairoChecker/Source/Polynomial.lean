@@ -1,7 +1,13 @@
 import HairyCairoSpec.Refine.SymbolicStep
 import HairyCairoChecker.Opt.Canon
 
-/-! # Reuse the loop optimizer's checked algebra at source and branch boundaries -/
+/-!
+# Comparing terms as polynomials
+
+The replay of a derived program has to decide whether two terms are equal, or whether they vanish together, under
+the facts of a path. If the facts of the path do not settle this, the tests here compare the polynomials of the
+terms, with the checked algebra of the loop optimizer.
+-/
 
 namespace HairyCairoChecker.Source.Infer
 

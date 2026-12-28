@@ -1,13 +1,15 @@
 import HairyCairoChecker.Source.Construct
+import HairyCairoChecker.Source.Frame
 import HairyCairoSpec.Source.Contract
 import HairyCairoSpec.Source.FieldMix
 import HairyCairoSpec.Refine.MathField
 
-/-! # End-to-end execution of the two pinned felt_arith entry points
+/-!
+# The machine runs of `felt_arith`
 
-The arithmetic specification is an equality of natural-number residues.
-The code has a single division constraint and no hints. The witness fixes
-every temporary, both tag and padding, and the complete nested call frame.
+The specification of the division is an equation between natural numbers modulo the prime. The code has one
+constraint for it and no hints. The image fixes every temporary, both the tag and the padding of the result, and
+the frame of the nested call.
 -/
 
 namespace HairyCairoChecker.Source.CompiledField
@@ -20,11 +22,11 @@ def literal (raw : Int) : Option Felt :=
   let r := (raw % (PRIME : Int)).toNat
   if r = 0 then none else some (Felt.ofNat' r)
 
+private theorem canonical (x : Felt) : Felt.ofNat' x.val = x := Fin.ext (Nat.mod_eq_of_lt x.isLt)
+
 private theorem literal_normal (raw : Int) :
     literal raw = if (Felt.ofInt raw).val = 0 then none else some (Felt.ofInt raw) := by
-  have rep (x : Felt) : Felt.ofNat' x.val = x :=
-    Fin.ext ((Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt x.isLt))
-  simp only [literal, ← Felt.val_ofInt, rep]
+  simp only [literal, ← Felt.val_ofInt, canonical]
 
 /-- Exactly the value carried by the nonzero arm can replace the pair of operations. -/
 theorem literal_iff (raw : Int) (y : Felt) :
@@ -150,9 +152,7 @@ theorem meaning_eq (w : Case) : meaning w = some (answer w) := by
     | caller => simp only [FieldMix.main, caller_inputs, Case.pair]
   unfold meaning
   rw [inputs, eval_eq]
-  have encode (f : Felt) : Felt.ofNat' f.val = f :=
-    Fin.ext ((Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt f.isLt))
-  simp only [Option.map_some, encode, answer]
+  simp only [Option.map_some, canonical, answer]
 
 /-- Admission fixes every source byte. No caller input is selected by a producer. -/
 def model : Semantics ByteArray Case (List Sierra.Value) where
@@ -227,7 +227,6 @@ private abbrev live (w : Case) (s : Registers) : Prop :=
 -- The body must also prove the return to its caller. Computing the
 -- instruction prefix alone does not constrain the saved return address.
 set_option maxRecDepth 6000 in
-set_option maxHeartbeats 1000000 in
 private theorem body (w : Case) :
     let k := inner w
     RunS (mem w) (live w) 9 ⟨1, k, k⟩ ⟨14, k + 9, k⟩ ∧
@@ -264,81 +263,24 @@ def ready (A : Annot) : Bool :=
     (List.range A.n).all fun i =>
       (A.comp i).all fun c => decide (c.rcBase = none ∧ c.rcUses = 0)
 
-private theorem across {m : Memory} {P Q : Registers → Prop} {k : Nat} {s t : Registers}
-    (h : RunS m P k s t) (stop : ¬ Q t) :
-    ∀ i u, RunS m Q i s u → P u ∨ u = t := by
-  induction h with
-  | done =>
-    intro i u r
-    cases r with
-    | done => exact .inr rfl
-    | step inside => exact (stop inside).elim
-  | step inside hs _ ih =>
-    intro i u r
-    cases r with
-    | done => exact .inl inside
-    | step _ next rest =>
-      cases V1.Automatic.uniqueStep hs next
-      exact ih stop _ _ rest
-
 private theorem path {A : Annot} (ok : ready A) (w : Case) :
     V1.Automatic.Path A (mem w) (start w).fp w.steps (start w) w.final := by
   simp only [ready, Bool.and_eq_true, beq_iff_eq] at ok
   obtain ⟨⟨⟨-, len⟩, rets⟩, ranges⟩ := ok
-  have retPc : ∀ pc, pc ≤ 21 → (A.RetPc 1 pc ↔ pc = 14 ∨ pc = 21) := by
-    intro pc hp
-    have hit := List.all_eq_true.mp rets pc (List.mem_range.mpr (Nat.lt_succ_of_le hp))
-    rw [← V1.Automatic.atReturn_iff]
-    simp [beq_iff_eq.mp hit]
-  have last : A.RetPc 1 w.final.pc := by
-    apply (retPc _ (by cases w <;> simp [Case.final, Case.offset])).mpr
-    cases w <;> simp [Case.final, Case.offset]
-  refine ⟨RunS.mono ?_ (trace w), last, rfl, ?_⟩
-  · intro u hu
-    exact ⟨.inl ⟨hu.1, by have := hu.2.1; omega⟩, fun h =>
-      hu.2.2.2 ⟨(retPc _ hu.2.1).mp h.1, h.2⟩⟩
-  intro i u hr
-  have stop : ¬ A.Live (mem w) false 1 (start w).fp w.final := fun h => h.2 ⟨last, rfl⟩
-  have bound : w.final.ap < 2^64 := by cases w <;> simp [Case.final, inner]
-  constructor
-  · rcases across (trace w) stop i u hr with hu | rfl
-    · exact Nat.lt_of_le_of_lt hu.2.2.1 bound
-    · exact bound
-  intro j c _ hj hc ref off hb
-  have g := List.all_eq_true.mp ranges j (List.mem_range.mpr hj)
-  simp only [hc, Option.all_some, decide_eq_true_eq] at g
-  rw [g.1] at hb
-  contradiction
-
-private structure Frame (A : Annot) (m : Memory) (ws : List Int) (s : Registers) (w : Case) : Prop where
-  path : V1.Automatic.Path A m s.fp w.steps s w.final
-  loaded : Loaded m 1 ws
-  params : (paramCells w.args.flatten.length).eval m s = some w.args.flatten
-  result : (stackRef 3).eval m w.final = some (answer w).flatten
-  ret : Loaded m w.final.pc retInstr.words
-  savedFrame : m (w.final.fp - 2) = some (Felt.ofNat' w.final.ap)
-  savedPc : m (w.final.fp - 1) = some (Felt.ofNat' w.final.ap)
-  last : Step m w.final (V1.Automatic.exit w.final)
+  have retPc : ∀ pc, pc ≤ 21 → (A.RetPc 1 pc ↔ pc = 14 ∨ pc = 21) := fun pc hp =>
+    (retPc_iff rets (by omega)).trans (by simp)
+  refine path_of (trace w) (fun u ⟨lo, hi, top, before⟩ => ⟨lo, by omega, top, fun h => ?_⟩)
+    ((retPc _ ?_).mpr ?_) rfl ?_ fun _ _ _ _ _ => all_unranged ranges
+  · exact before ⟨(retPc _ hi).mp h.1, h.2⟩
+  all_goals cases w <;> simp [Case.final, Case.offset, inner]
 
 private theorem completeFrame {A : Annot} (ok : ready A) (w : Case) :
-    Frame A (mem w) words (start w) w := by
-  refine ⟨path ok w, ?_, ?_, ?_, ?_, ?_, ?_, ret w⟩
-  · intro i hi
-    have count : words.length = 21 := rfl
+    Frame A (mem w) words w.steps (start w) w.final w.args.flatten (answer w).flatten := by
+  refine ⟨path ok w, loaded_code fun i hi => ?_, ?_, ?_, loaded_ret ?_, ?_, ?_, ret w⟩
+  · have hi : i ≤ 21 := hi
     have fit : 21 < w.final.ap := by cases w <;> simp [Case.final, inner]
-    simp only [mem, cell, ite_eq_left (show 1 + i < w.final.ap by omega),
-      ite_eq_left (show 1 + i ≤ 21 by omega)]
-    rw [Nat.add_comm 1, List.getElem?_cons_succ, List.getElem?_eq_getElem hi]
-    rfl
-  · cases w <;> rfl
-  · cases w <;> rfl
-  · intro i hi
-    change i < 1 at hi
-    have : i = 0 := by omega
-    subst i
-    cases w <;> rfl
-  · cases w <;> rfl
-  · cases w <;> rfl
+    simp only [mem, cell, hi, Nat.lt_of_le_of_lt hi fit, ite_true]
+  all_goals cases w <;> rfl
 
 /-- Artifact conditions used for the concrete machine witness. A valid
 layout on its own does not confer semantic typing or source provenance. -/
@@ -381,28 +323,23 @@ private theorem Layout.entry (l : Layout p c cert md r) (w : Case) :
   rw [l.funcs, l.locations.2.2]
   cases w <;> simp [Layout.function, Case.offset]
 
-private theorem Layout.evidence (l : Layout p c cert md r) (w : Case) :
-    let m := V1.Automatic.memoryAt (image c w)
-    let s := V1.Automatic.start c w.offset w.args
-    V1.Automatic.Run p c cert md r (l.function w) w.args m 1 s w.final ∧
-      Frame (annotOf p c cert md r.envs) m c.bytecode.toList s w := by
-  intro m s
+private theorem Layout.bound (l : Layout p c cert md r) : 1 + c.bytecode.size < 2^64 := by
+  rw [← Array.length_toList, l.code.1]
+  decide
+
+private theorem Layout.frame (l : Layout p c cert md r) (w : Case) :
+    Frame (annotOf p c cert md r.envs) (V1.Automatic.memoryAt (image c w)) c.bytecode.toList w.steps
+      (V1.Automatic.start c w.offset w.args) w.final w.args.flatten (answer w).flatten := by
   have len : c.bytecode.size = 21 := by rw [← Array.length_toList, l.code.1]; rfl
-  have first : s = start w := by
-    unfold s V1.Automatic.start
+  have first : V1.Automatic.start c w.offset w.args = start w := by
+    unfold V1.Automatic.start
     rw [len]
     cases w <;> rfl
-  have same : m = mem w := by
-    funext i
-    simp only [m, V1.Automatic.memoryAt, image, l.code.1, Array.getElem?_ofFn, mem]
-    by_cases h : i < w.final.ap <;> simp only [h, ↓reduceDIte, ↓reduceIte] <;> rfl
-  have f : Frame (annotOf p c cert md r.envs) m c.bytecode.toList s w := by
-    rw [same, first, l.code.1]
-    exact completeFrame l.annotations w
-  exact ⟨⟨⟨w.offset, l.entry w, rfl⟩, f.loaded, by rw [len]; decide, fun _ => rfl,
-    rfl, f.params, f.path.ret, f.path.frame, false, w.steps, f.path.steps,
-    fun i u hr => (f.path.safe i u hr).1,
-    fun i u j comp hr => (f.path.safe i u hr).2 j comp⟩, f⟩
+  have same : V1.Automatic.memoryAt (image c w) = mem w := by
+    unfold image mem
+    rw [l.code.1, memoryAt_ofFn _ (cell words w)]
+  rw [same, first, l.code.1]
+  exact completeFrame l.annotations w
 
 /-- Actual machine run through RET and the exact three cells before it. -/
 theorem Layout.execute (l : Layout p c cert md r) (w : Case) :
@@ -410,9 +347,9 @@ theorem Layout.execute (l : Layout p c cert md r) (w : Case) :
     let s := V1.Automatic.start c w.offset w.args
     V1.Automatic.Run p c cert md r (l.function w) w.args m 1 s w.final ∧
       Casm.Run m (w.steps + 1) s (V1.Automatic.exit w.final) ∧
-      (stackRef 3).eval m w.final = some (answer w).flatten := by
-  obtain ⟨machine, f⟩ := l.evidence w
-  exact ⟨machine, V1.Automatic.finish f.path.steps f.last, f.result⟩
+      (stackRef 3).eval m w.final = some (answer w).flatten :=
+  have f := l.frame w
+  ⟨f.run (l.entry w) l.bound, V1.Automatic.finish f.path.steps f.last, f.result⟩
 
 /-- The checked layout and semantic typing of the same parsed function pair. -/
 structure Verified (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) where
@@ -450,19 +387,15 @@ theorem Verified.admits (v : Verified p c cert md) (w : Case) :
 
 /-- Match the typed evaluation to the independent result via the constructed stack. -/
 theorem Verified.value (v : Verified p c cert md) (w : Case) :
-    V1.Automatic.evaluate p md (v.layout.function w) w.args = .ok (answer w) := by
-  obtain ⟨machine, _, stack⟩ := v.layout.execute w
-  exact (V1.Automatic.evaluate_iff_stack (vs := answer w) v.accepted (v.admits w)
-    machine (v.shape w)).mpr stack
+    V1.Automatic.evaluate p md (v.layout.function w) w.args = .ok (answer w) :=
+  (v.layout.frame w).evaluated (v.layout.entry w) v.layout.bound v.accepted (v.admits w) (v.shape w)
 
 /-- The actual named frame is live until its final, enabled RET. This evidence
 also supplies V1.Automatic.Execution.progress at every prefix, including the inner RET. -/
 theorem Verified.execution (v : Verified p c cert md) (w : Case) :
     V1.Automatic.Execution p c cert md (v.layout.function w) w.args (image c w)
-      w.steps (answer w) v.r w.offset w.final := by
-  obtain ⟨machine, f⟩ := v.layout.evidence w
-  exact ⟨v.accepted, v.value w, v.layout.entry w, machine, f.path.steps, f.result, f.ret,
-    f.savedFrame, f.savedPc, f.last⟩
+      w.steps (answer w) v.r w.offset w.final :=
+  (v.layout.frame w).execution (v.layout.entry w) v.layout.bound v.accepted (v.value w)
 
 /-- Every returning run under the same backend premises has the identical
 success marker, padding and payload and restores the same frame. -/

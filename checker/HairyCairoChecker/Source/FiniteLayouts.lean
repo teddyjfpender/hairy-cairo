@@ -1,9 +1,10 @@
 import HairyCairoChecker.Source.FiniteTranslation
 
-/-! # Artifact expectations for boolean_ops and bounded_nonzero
+/-!
+# The images of `boolean_ops` and `bounded_nonzero`
 
-Construct the VM images by following the machine arithmetic and copying
-frame slots. No memory cell is filled from the expected source result.
+The two templates that `FiniteTranslation` uses: the ABI, the code and the frame of each input. The frames follow
+the arithmetic of the machine code. No cell is filled in from the expected result of the source.
 -/
 
 namespace HairyCairoChecker.Source.FiniteTranslation

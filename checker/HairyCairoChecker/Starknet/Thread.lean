@@ -119,10 +119,6 @@ theorem set_at {α : Type} : ∀ {xs : List Nat} {vs : List α} {V : Refine.Env 
     refine set_at (xs := xs) (k := k) ?_ (by simpa using hv)
     simpa [bound] using h
 
-private theorem unused {V : Refine.Env Value} {args : List Nat} {x : Nat} (h : x ∉ args) :
-    (V.drop args).find? x = V.find? x := by
-  rw [Refine.Env.find?_drop]; simp [h]
-
 private theorem index {args : List Nat} {x : Nat} (h : args.contains x = true) :
     args[args.idxOf x]? = some x := by
   have mem : x ∈ args := by simpa using h
@@ -247,7 +243,7 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.linked
         have h := List.all_eq_true.mp h _ mem
         simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at h
         obtain ⟨r, last, link⟩ := ih _ (lands_eq h.2) p
-          (by rw [other h.1, unused (by simpa using outside), hp])
+          (by rw [other h.1, Lift.find_drop_not (by simpa using outside), hp])
         exact ⟨r, last, same no link⟩
   | @call i V entry ps args xs vals rets vs L₁ L₂ stmt get _ _ _ callee rest =>
     intro here at_
@@ -279,7 +275,7 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.linked
           decide_eq_false_iff_not] at h
         obtain ⟨⟨rfl, away⟩, next⟩ := h
         obtain ⟨r, last, more⟩ := rest _ (lands_eq next) p
-          (by rw [other away, unused (by simpa using outside), hp])
+          (by rw [other away, Lift.find_drop_not (by simpa using outside), hp])
         exact ⟨r, last, (quiet first p).append more⟩
     · cases h
 

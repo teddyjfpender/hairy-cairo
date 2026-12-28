@@ -607,15 +607,10 @@ def wideRow (fs : List Fact) (hints : List Division) : WideOp → List SV → SR
 
 /-- The limbs of a typed operand. -/
 private theorem wide_typed {n : Nat} {a : List SV}
-    (h : Ty.has (.tup (.replicate n (.int u128))) (.tup (SV.dens w a)) = true) :
+    (h : Ty.hasAll (.replicate n (.int u128)) (SV.dens w a) = true) :
     0 ≤ (wholeTerm a).eval w ∧ (wholeTerm a).eval w < limbSize ^ n ∧
       limbs n ((wholeTerm a).eval w) = SV.dens w a := by
   rw [wholeTerm_eval]; exact whole_typed h
-
-private theorem one_typed {t : IntTy} {s : IntTy} {x : Term}
-    (h : (Ty.int t).has (.int s (x.eval w)) = true) : s = t ∧ t.has (x.eval w) = true := by
-  simp only [Ty.has, Bool.and_eq_true, decide_eq_true_eq] at h
-  exact ⟨h.1.symm, h.2⟩
 
 private theorem hi_small (t : IntTy) : t.hi < limbSize := by
   obtain ⟨s, v⟩ := t; cases s <;> cases v <;> decide
@@ -648,31 +643,38 @@ private theorem inverse_small {a n r : Int} (small : n < limbSize ^ 2)
   have := (Refine.TypedFlow.modInverse_some found).2.1
   omega
 
+/-- Computes one row of both tables. -/
+local macro "one_wide_row" : tactic => `(tactic| (unfold wideRow WideOp.row; dsimp only [SV.dens, SV.den]))
+
 /-- **The rows agree with the specification** on operands of the signature. -/
 theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : List SV)
     {ts : List Ty} {out : Ty} (s : o.sig = some (ts, out)) (typed : Ty.hasAll ts (SV.dens w vs) = true) :
     (wideRow fs hints o vs).Of w (o.row (SV.dens w vs)) := by
-  unfold wideRow
-  split <;> simp only [SV.dens, SV.den, WideOp.row] <;>
-    simp only [WideOp.sig, Option.some.injEq, Prod.mk.injEq, Option.ite_none_left_eq_some,
-      Option.map_eq_some_iff] at s
-  case h_1 o a b =>
+  cases o
+  all_goals
+    signature s
+    replace typed := SV.forms_of typed
+    operand_forms typed
+  case ar o a _ b _ =>
+    one_wide_row
     refine cut_of h fun v top z e z0 z1 eq => ?_
     rw [arTerm_eval, wholeTerm_eval, wholeTerm_eval] at e eq
     refine Test.pick_of (nothing_sound h hints _) (fun q => ?_) fun q => ?_ <;>
       simp only [Term.eval, top_zero z0 z1 eq] at q
     · simp only [SReply.Of, q, and_self, ite_true, e]
     · simp only [SReply.Of, q, ite_false, message_eval]
-  case h_2 o a b =>
+  case overflowing o a _ b _ =>
+    one_wide_row
     refine cut_of h fun v top z e z0 z1 eq => ?_
     rw [arTerm_eval, wholeTerm_eval, wholeTerm_eval] at e eq
     refine Test.pick_of (nothing_sound h hints _) (fun q => ?_) fun q => ?_ <;>
       simp only [Term.eval, top_zero z0 z1 eq] at q <;>
       simp only [SReply.Of, q, and_self, decide_true, decide_false, SV.den, SV.dens, e] <;> rfl
-  case h_3 o a b =>
+  case wrapping o a _ b _ =>
     have := limbReply_of (n := 2) h (hints := hints) (r := arTerm o (wholeTerm a) (wholeTerm b))
     rwa [arTerm_eval, wholeTerm_eval, wholeTerm_eval] at this
-  case h_4 a b | h_5 a b =>
+  case div | rem =>
+    one_wide_row
     refine Test.pick_of (equal_sound h _ _) (fun q => ?_) fun q => ?_ <;>
       simp only [Term.eval, wholeTerm_eval] at q
     · simp only [SReply.Of, q, ite_true, message_eval]
@@ -680,35 +682,37 @@ theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : L
       refine splitDivision_of h fun x y hx hy => ?_
       simp only [wholeTerm_eval] at hx hy
       first | (simp only [SReply.Of, hx]; done) | simp only [SReply.Of, hy]
-  case h_6 a b | h_7 a b =>
+  case divRem | divRemLong =>
+    one_wide_row
     refine splitDivision_of h fun x y hx hy => ?_
     simp only [wholeTerm_eval] at hx hy
     simp only [SReply.Of, SV.den, SV.dens, hx, hy]
-  case h_8 c a b =>
+  case cmp c a _ b _ =>
     have := cmpReply_of h c (wholeTerm a) (wholeTerm b)
     rwa [wholeTerm_eval, wholeTerm_eval] at this
-  case h_9 => exact limbReply_of h
-  case h_10 t _ low _ high =>
-    obtain ⟨_, rfl, _⟩ := s
-    simp only [SV.dens, SV.den, Ty.hasAll, Bool.and_true] at typed
-    have ok := typed
-    simp only [Ty.has, Ty.hasAll, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, u128_has_iff] at ok
+  case into | mul => exact limbReply_of h
+  case tryInto t _ _ limbs =>
+    replace limbs := SV.forms_of limbs
+    operand_forms limbs
+    rename_i low lo high hi
+    rw [u128_has_iff] at lo hi
+    one_wide_row
     have small := hi_small t
     simp only [whole, Int.mul_zero, Int.add_zero]
     refine lowReply_of h (fun q => ?_) fun ⟨x, m, q⟩ => ?_
     · have q := q high (List.mem_singleton_self _)
       rw [q, Int.mul_zero, Int.add_zero]
-      refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
+      refine ranged_or h (fun q => ?_) fun q => ?_
       · simp only [SReply.Of, q, ite_true, SV.den]
-      · simp only [SReply.Of, has_false (.inl q), Bool.false_eq_true, ite_false]; rfl
-      · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
+      · simp only [SReply.Of, q, Bool.false_eq_true, ite_false]; rfl
     · cases List.mem_singleton.mp m
       have : t.has (low.eval w + limbSize * high.eval w) = false := has_false (.inr (by
         have : limbSize * 1 ≤ limbSize * high.eval w :=
           Int.mul_le_mul_of_nonneg_left (by omega) (by decide)
         omega))
       simp only [this, Bool.false_eq_true, ite_false]
-  case h_11 x =>
+  case ofFelt x =>
+    one_wide_row
     split
     · next c e =>
       obtain ⟨same, lo, hi⟩ := stands_sound h (List.find?_some e)
@@ -717,26 +721,25 @@ theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : L
       rw [same, v]
       exact limbReply_of h
     · trivial
-  case h_12 a =>
+  case toFelt a _ =>
+    one_wide_row
     refine Test.pick_of (sign_sound h _) (fun q => ?_) fun q => ?_ <;>
       simp only [Term.eval, wholeTerm_eval] at q
     · simp only [SReply.Of, show whole (SV.dens w a) < PRIME by omega, ite_true, SV.den, wholeTerm_eval]
     · simp only [SReply.Of, show ¬ whole (SV.dens w a) < PRIME by omega, ite_false]; rfl
-  case h_13 => exact limbReply_of h
-  case h_14 a b =>
+  case mulLong a _ b _ =>
     have := limbReply_of (n := 4) h (hints := hints) (r := .mul (wholeTerm a) (wholeTerm b))
-    simpa only [Term.eval, wholeTerm_eval] using this
-  case h_15 a _ b _ c _ d =>
-    obtain ⟨rfl, _⟩ := s
-    simp only [SV.dens, SV.den, Ty.hasAll, Bool.and_true] at typed
-    have ok := typed
-    simp only [Ty.has, Ty.hasAll, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq, u128_has_iff] at ok
+    simp only [Term.eval, wholeTerm_eval] at this
+    exact this
+  case narrow _ limbs =>
+    replace limbs := SV.forms_of limbs
+    operand_forms limbs
+    rename_i a ha b hb c hc d hd
+    one_wide_row
     have pair : Ty.hasAll (.replicate 2 (.int u128)) [.int u128 (a.eval w), .int u128 (b.eval w)] = true := by
-      simp only [Ty.hasAll, Ty.has, List.replicate, u128_has_iff, decide_true, Bool.true_and, Bool.and_true,
-        Bool.and_eq_true]
-      exact ⟨ok.1.2, ok.2.1.2⟩
+      simp only [Ty.hasAll, Ty.has, List.replicate, ha, hb, decide_true, Bool.and_self]
     obtain ⟨_, less, same⟩ := whole_typed pair
-    obtain ⟨⟨rfl, _⟩, ⟨rfl, b0, _⟩, ⟨rfl, _⟩, ⟨rfl, d0, _⟩⟩ := ok
+    rw [u128_has_iff] at ha hb hc hd
     refine lowReply_of h (fun q => ?_) fun ⟨x, m, q⟩ => ?_
     · have e : whole [.int u128 (a.eval w), .int u128 (b.eval w), .int u128 (c.eval w), .int u128 (d.eval w)] =
           whole [.int u128 (a.eval w), .int u128 (b.eval w)] := by
@@ -748,12 +751,12 @@ theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : L
         have high : 1 ≤ c.eval w + limbSize * d.eval w := by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at m
           rcases m with rfl | rfl
-          · have := Int.mul_nonneg (show 0 ≤ limbSize by decide) d0; omega
+          · have := Int.mul_nonneg (show 0 ≤ limbSize by decide) hd.1; omega
           · have := Int.mul_le_mul_of_nonneg_left (show 1 ≤ x.eval w by omega)
               (show 0 ≤ limbSize by decide)
             omega
         have := Int.mul_le_mul_of_nonneg_left high (show 0 ≤ limbSize ^ 2 by decide)
-        have low := Int.mul_nonneg (show 0 ≤ limbSize by decide) b0
+        have low := Int.mul_nonneg (show 0 ≤ limbSize by decide) hb.1
         simp only [whole, Int.mul_zero, Int.add_zero]
         rw [show a.eval w + limbSize * (b.eval w + limbSize * (c.eval w + limbSize * d.eval w)) =
           a.eval w + limbSize * b.eval w + limbSize ^ 2 * (c.eval w + limbSize * d.eval w) by
@@ -761,44 +764,38 @@ theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : L
               Int.pow_succ, Int.pow_zero, Int.one_mul]; omega]
         omega
       simp only [big, ite_false]
-  case h_16 t _ x =>
-    obtain ⟨r, d, rfl, _⟩ := s
+  case sqrt d x ok =>
+    one_wide_row
     split
     · next r' y e found =>
       cases d.symm.trans e
-      simp only [SV.dens, SV.den, Ty.hasAll, Bool.and_true] at typed
-      obtain ⟨rfl, ok⟩ := one_typed typed
-      have ok := IntTy.has_iff.mp ok
-      have ok := Int.lt_of_le_of_lt ok.2 (hi_small _)
+      have ok := Int.lt_of_le_of_lt (IntTy.has_iff.mp ok).2 (hi_small _)
       simp only [SReply.Of, d, SV.den, findRoot_sound h found (k := 64)
         (by have : (4 : Nat) ^ 64 = limbSize.toNat := by decide
             omega)]
     · trivial
-  case h_17 a =>
-    obtain ⟨rfl, _⟩ := s
-    simp only [SV.dens, SV.den, Ty.hasAll, Bool.and_true] at typed
-    obtain ⟨_, small, _⟩ := wide_typed (n := 2) typed
+  case sqrtWide a ha =>
+    obtain ⟨_, small, _⟩ := wide_typed (n := 2) ha
+    one_wide_row
     split
     · next y found =>
       simp only [SReply.Of, SV.den, ← wholeTerm_eval, findRoot_sound h found (k := 128)
         (by have : (4 : Nat) ^ 128 = (limbSize ^ 2).toNat := by decide
             omega)]
     · trivial
-  case h_18 a b n =>
-    obtain ⟨rfl, _⟩ := s
-    simp only [SV.dens, SV.den, Ty.hasAll, Bool.and_true, Bool.and_eq_true] at typed
-    obtain ⟨a0, a1, _⟩ := wide_typed (n := 2) typed.1
-    obtain ⟨b0, b1, _⟩ := wide_typed (n := 2) typed.2.1
+  case mulMod a ha b hb n _ =>
+    obtain ⟨a0, a1, _⟩ := wide_typed (n := 2) ha
+    obtain ⟨b0, b1, _⟩ := wide_typed (n := 2) hb
+    one_wide_row
     refine mulMod_of h (use := .value) (Int.mul_nonneg a0 b0) (product_small a0 a1 b0 b1) fun v e => ?_
     simp only [Term.eval, wholeTerm_eval] at e
     simp only [SReply.Of, e]
-  case h_19 a n =>
-    obtain ⟨rfl, _⟩ := s
-    simp only [SV.dens, SV.den, Ty.hasAll, Bool.and_true, Bool.and_eq_true] at typed
-    obtain ⟨a0, _⟩ := wide_typed (n := 2) typed.1
-    obtain ⟨n0, _⟩ := wide_typed (n := 2) (Ty.has_nonzero.mp typed.2).1
+  case inverse a ha n hn =>
+    obtain ⟨a0, _⟩ := wide_typed (n := 2) ha
+    obtain ⟨n0, _⟩ := wide_typed (n := 2) hn
     have known := fun r e => findInverse_sound (r := r) (hints := hints) h a0 n0 e
     simp only [wholeTerm_eval] at known
+    one_wide_row
     split
     · next found =>
       rw [show inverseOf (SV.dens w a) (SV.dens w n) = _ from known _ found]; rfl
@@ -806,13 +803,12 @@ theorem wideRow_of (h : Holds w fs) (hints : List Division) (o : WideOp) (vs : L
       rw [show inverseOf (SV.dens w a) (SV.dens w n) = _ from known _ found]
       exact cut_of h fun v _ _ e _ _ _ => by simp only [SReply.Of, SV.den, e, Option.map_some]
     · trivial
-  case h_20 a b n =>
-    obtain ⟨rfl, _⟩ := s
-    simp only [SV.dens, SV.den, Ty.hasAll, Bool.and_true, Bool.and_eq_true] at typed
-    obtain ⟨a0, a1, _⟩ := wide_typed (n := 2) typed.1
-    obtain ⟨b0, _⟩ := wide_typed (n := 2) typed.2.1
-    obtain ⟨n0, n1, _⟩ := wide_typed (n := 2) (Ty.has_nonzero.mp typed.2.2).1
+  case divMod a ha b hb n hn =>
+    obtain ⟨a0, a1, _⟩ := wide_typed (n := 2) ha
+    obtain ⟨b0, _⟩ := wide_typed (n := 2) hb
+    obtain ⟨n0, n1, _⟩ := wide_typed (n := 2) hn
     have known := fun r e => findInverse_sound (r := r) (hints := hints) h b0 n0 e
+    one_wide_row
     split
     · next found =>
       have found := known _ found

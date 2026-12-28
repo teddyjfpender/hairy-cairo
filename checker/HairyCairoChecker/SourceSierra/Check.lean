@@ -182,9 +182,10 @@ theorem filter_plain {p : V1.Sierra} {l : List (Nat × List Felt)} (h : ∀ x �
   | cons a l ih =>
     simp only [List.filterMap_cons, h a (.head _), Bool.or_false, ih fun x m => h x (.tail _ m)]
 
+variable {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
+
 /-- What was checked for this program holds for the source in the claim. -/
-theorem stops_straight {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
-    {P : Cairo.Program} {i : Input p} {e : Nat} (r : Cairo.read src = .ok P)
+theorem stops_straight {P : Cairo.Program} {i : Input p} {e : Nat} (r : Cairo.read src = .ok P)
     (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) (straight : Straight src)
     (linked : ∃ k, table.lookup e = some k ∧ p.funcs[k]? = some i.f) : Stops p md i := by
   obtain ⟨Q, q, halts⟩ := straight
@@ -202,13 +203,10 @@ def checkStops (p : V1.Sierra) (md : Meta) (table : List (Nat × Nat)) (P : Cair
   else .ok ⟨fun yes => absurd yes halts⟩
 
 /-- From the entries to the claim. -/
-theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
-    {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)} (r : Cairo.read src = .ok P)
-    {i : Cairo.Invocation} (sampled : P.admits .unmetered i = true)
-    (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
-      ∃ f, EntryRight ⟨p, md, P, roles, cycles, false, 0⟩ mode table x.1 x.2 f)
-    (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) :
-    Validated p md mode src table := by
+theorem validated {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)}
+    (r : Cairo.read src = .ok P) {i : Cairo.Invocation} (sampled : P.admits .unmetered i = true)
+    (all : ∀ x ∈ P.zipIdx, x.1.entry = true → ∃ f, EntryRight ⟨p, md, P, roles, cycles, false, 0⟩ mode table x.1 x.2 f)
+    (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) : Validated p md mode src table := by
   refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩⟩, ?_⟩
   -- The Sierra call of each source call.
   have one : ∀ j : Call src, ∃ I : Input p, I.rc = j.2.1 ∧
@@ -279,14 +277,11 @@ def priceOf (p : V1.Sierra) (md : Meta) : Nat :=
     | _ => n
 
 /-- `validated` for a program with a gas counter. -/
-theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
-    {price : Nat}
-    {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)}
-    (r : Cairo.read src = .ok P) {i : Cairo.Invocation} (sampled : P.admits .metered i = true)
-    (empty : i.gas = 0) (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
+theorem validated_metered {price : Nat} {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)}
+    (r : Cairo.read src = .ok P) {i : Cairo.Invocation} (sampled : P.admits .metered i = true) (empty : i.gas = 0)
+    (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
       ∃ f, EntryRight ⟨p, md, P, roles, cycles, true, price⟩ .family table x.1 x.2 f)
-    (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) :
-    ValidatedMetered p md src price table := by
+    (short : P.halts .unmetered = true → ∃ w, stops p md table w = true) : ValidatedMetered p md src price table := by
   refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩, empty⟩, ?_⟩
   have one : ∀ j : MeteredCall src, ∃ I : Input p, I.rc = j.2.1 ∧
       (∃ k, table.lookup j.1.1.entry = some k ∧ p.funcs[k]? = some I.f) ∧

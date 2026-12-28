@@ -2,12 +2,12 @@ import HairyCairoSpec.Source.Conversions
 import HairyCairoChecker.Math.Downcast
 import HairyCairoChecker.Source.RangeTrace
 
-/-! # Exact frame layout for all three checked integer casts
+/-!
+# The images of `conversions`
 
-One memory contains the program, the optional child call frame, the
-complete stack and the range-check cells. Each branch gets the same
-allocation width. The three hint values are witnesses to be checked
-against the range segment.
+One memory holds the program, the frame of the nested call if there is one, the stack and the range-check cells.
+Both outcomes of a cast allocate the same number of cells. The three hint values are witnesses, which the proofs
+check against the range-check cells.
 -/
 
 namespace HairyCairoChecker.Source.ConversionFrames

@@ -310,6 +310,7 @@ inductive Chain (H : Heap) : Felt → Trace Request Reply → Felt → Prop wher
   | cons {p q z : Felt} {e : Event Request Reply} {t : Trace Request Reply} :
       recordAt H p = some (e, q) → Chain H q t z → Chain H p (e :: t) z
 
+/-- Two chains that meet are one chain. -/
 theorem Chain.append {p q z : Felt} {t u : Trace Request Reply} (h : Chain H p t q) (g : Chain H q u z) :
     Chain H p (t ++ u) z := by
   induction h with

@@ -346,9 +346,6 @@ theorem smaller_zero (x : Val) : smaller x (.word 0) = false := by
 theorem smaller_self (x : Val) : smaller x x = false := by
   cases x <;> simp [smaller]
 
-theorem snoc_cons (x y : Val) : ∃ a xs, snoc x y = .cons a xs := by
-  cases x <;> exact ⟨_, _, rfl⟩
-
 theorem count_snoc (x y : Val) : count (snoc x y) = count x + 1 := by
   fun_induction Same.snoc x y with
   | case1 x xs y ih => simp [count, ih]

@@ -3,12 +3,12 @@ import HairyCairoChecker.Source.CompiledGas
 import HairyCairoChecker.SierraCasm.EntryRuns
 import HairyCairoChecker.Math.Coverage
 
-/-! # Metered source preservation for gas_balance
+/-!
+# Validating `gas_balance`
 
-The independent wallet-read law fixes all three result cells. Admission
-checks the exact ABI, operation sequence, local prices and full solver
-wallet against that law. The index of the gas metadata obligation is
-retained. The native route needs metered placed-LIR evidence.
+The source model fixes all three result cells by its own law of the wallet. `check` compares the ABI, the sequence
+of operations, the local prices and the whole wallet of the solver with that law, and keeps the statement index of
+the open obligation about gas metadata. The native route also needs evidence for the metered LIR.
 -/
 
 namespace HairyCairoChecker.Source.GasBalance

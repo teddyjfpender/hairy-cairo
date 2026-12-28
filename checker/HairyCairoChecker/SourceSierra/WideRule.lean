@@ -30,9 +30,7 @@ def limbFacts (t : Term) : List Fact := [.nonneg t, .nonneg (.sub (.num (limbSiz
 
 theorem limbFacts_sound {t : Term} {x : Nat} (e : t.eval w = x) (small : x < 2 ^ 128) :
     Holds w (limbFacts t) := by
-  intro f m
-  simp only [limbFacts, List.mem_cons, List.not_mem_nil, or_false] at m
-  rcases m with rfl | rfl <;> simp only [Fact.holds, Term.eval, e, limbSize] <;> omega
+  linear_facts [limbFacts, e, limbSize]
 
 /-- `a = q * b + r` and `r < b`. -/
 def divisionFacts (a b q r : Term) : List Fact :=
@@ -47,29 +45,19 @@ theorem divisionFacts_sound {a b q r : Term} {A B Q R : Nat} (pos : 0 < B) (hq :
   rw [← hq, ← hr, Nat.mul_comm] at split
   rw [← hr] at less
   have split : (Q : Int) * B + R = A := by exact_mod_cast split
-  intro f m
-  simp only [divisionFacts, List.mem_cons, List.not_mem_nil, or_false] at m
-  rcases m with rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval, ea, eb, eq, er] <;> omega
+  linear_facts [divisionFacts, ea, eb, eq, er]
 
 theorem holds_append {fs gs : List Fact} (a : Holds w fs) (b : Holds w gs) : Holds w (fs ++ gs) :=
   fun f m => (List.mem_append.mp m).elim (a f) (b f)
 
-theorem holds_nil : Holds w [] := nofun
+theorem wide_eval {x y : Term} {a b : Felt} (ex : x.eval w = a.val) (ey : y.eval w = b.val) :
+    (limbTerm [x, y]).eval w = (wideValue a b : Nat) := by
+  simp only [limbTerm, Term.eval, ex, ey, wideValue, limbSize]; omega
 
-theorem wideValue_cast (x y : Felt) : ((wideValue x y : Nat) : Int) = x.val + limbSize * y.val := by
-  simp only [wideValue, limbSize]; omega
-
-theorem quadValue_cast (x y z v : Felt) : ((quadValue x y z v : Nat) : Int) =
-    x.val + limbSize * (y.val + limbSize * (z.val + limbSize * v.val)) := by
-  simp only [quadValue, limbSize]; omega
-
-/-- A felt from its canonical integer. -/
-theorem ofNat_val (x : Felt) : Felt.ofNat' x.val = x := by rw [← Felt.ofInt_natCast, ofInt_val]
-
-/-- The values of new variables, one by one. -/
-theorem extend_at (w : World) (n k : Nat) (xs : List Int) {x : Int} (e : xs[k]? = some x) :
-    World.extend w n xs (n + k) = x := by
-  rw [World.extend_new, List.getD_eq_getElem?_getD, e]; rfl
+theorem quad_eval {x y z u : Term} {a b c d : Felt} (ex : x.eval w = a.val) (ey : y.eval w = b.val)
+    (ez : z.eval w = c.val) (eu : u.eval w = d.val) :
+    (limbTerm [x, y, z, u]).eval w = (quadValue a b c d : Nat) := by
+  simp only [limbTerm, Term.eval, ex, ey, ez, eu, quadValue, limbSize]; omega
 
 /-! ## Zero -/
 
@@ -87,15 +75,8 @@ where
   limbZero (t : Term) : List Fact := [.nonneg t, .nonneg (.neg t)]
 
 theorem wideZeroRule_sound : wideZeroRule.Sound doubleIsZero := by
-  intro full H fs n args es w b outs r h fits pre rel
-  unfold wideZeroRule at r; split at r
-  case h_2 => cases r
+  open_rule wideZeroRule with ok
   next x y =>
-  split at r
-  case isFalse => cases r
-  next ok =>
-  cases r
-  simp only [Bool.and_eq_true] at ok
   have vx := val_of h ok.1
   have vy := val_of h ok.2
   have zero : (Felt.ofInt (x.eval w)).val = 0 ∧ (Felt.ofInt (y.eval w)).val = 0 ↔
@@ -104,14 +85,11 @@ theorem wideZeroRule_sound : wideZeroRule.Sound doubleIsZero := by
     exact and_congr ⟨fun q => Fin.ext q, congrArg Fin.val⟩ ⟨fun q => Fin.ext q, congrArg Fin.val⟩
   rcases rel with ⟨rfl, z, rfl⟩ | ⟨rfl, z, rfl⟩
   · obtain ⟨zx, zy⟩ := zero.mpr z
-    refine ⟨_, .head _, .plain rfl (fun f m => ?_) rfl rfl⟩
-    simp only [wideZeroRule.limbZero, List.cons_append, List.nil_append, List.mem_cons,
-      List.not_mem_nil, or_false] at m
-    rcases m with rfl | rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval] <;> omega
+    refine ⟨_, .head _, .plain rfl ?_ rfl rfl⟩
+    linear_facts [wideZeroRule.limbZero, List.cons_append, List.nil_append]
   · have some_ := mt zero.mp z
-    refine ⟨_, .tail _ (.head _), .plain rfl (fun f m => ?_) rfl rfl⟩
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-    rcases m with rfl | rfl <;> simp only [Fact.holds, Term.eval, limbTerm, limbSize] <;> omega
+    refine ⟨_, .tail _ (.head _), .plain rfl ?_ rfl rfl⟩
+    linear_facts [limbTerm, limbSize]
 
 /-! ## Division -/
 
@@ -133,37 +111,26 @@ def wideDivRule : Rule := fun fs n args => match args with
   | _ => none
 
 theorem wideDivRule_sound : wideDivRule.Sound guaranteedDoubleDiv := by
-  intro full H fs n args es w b outs r h fits pre rel
-  unfold wideDivRule at r; split at r
-  case h_2 => cases r
+  open_rule wideDivRule with ok
   next p x y d e =>
-  split at r
-  case isFalse => cases r
-  next ok =>
-  cases r
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at ok fits
   obtain ⟨_, _, _, _, _, same, _, _, _, _, pos⟩ := pre
   obtain ⟨rfl, _, _, _, _, _, q, t, r, s, hi, lo, e', rfl, -, qs, ts, rs, ss, hq, hr⟩ := rel
   cases e'
   cases same
   let xs : List Int := [q.val, t.val, r.val, s.val, hi.val, lo.val]
-  have old := World.extend_old w n xs
   have at_ := fun k x e => extend_at w n k xs (x := x) e
   have v0 := at_ 0 _ rfl; have v1 := at_ 1 _ rfl; have v2 := at_ 2 _ rfl
   have v3 := at_ 3 _ rfl; have v4 := at_ 4 _ rfl; have v5 := at_ 5 _ rfl
-  have ex := Term.eval_congr old fits.2.1.1
-  have ey := Term.eval_congr old fits.2.1.2
-  have ed := Term.eval_congr old fits.2.2.1
-  have ee := Term.eval_congr old fits.2.2.2
-  refine ⟨_, .head _, rfl, _, old, holds_append (divisionFacts_sound pos hq hr ?_ ?_ ?_ ?_)
+  obtain ⟨bp, ⟨bx, by_⟩, bd, be⟩ := fits
+  obtain ⟨cx, cy, cd, ce⟩ := ok
+  refine ⟨_, .head _, rfl, _, World.extend_old w n xs, holds_append (divisionFacts_sound pos hq hr
+      (wide_eval (old_val h cx bx xs) (old_val h cy by_ xs)) (wide_eval (old_val h cd bd xs) (old_val h ce be xs))
+      (wide_eval v0 v1) (wide_eval v2 v3))
     (holds_append (holds_append (holds_append (limbFacts_sound v0 qs) (limbFacts_sound v1 ts))
       (limbFacts_sound v2 rs)) (limbFacts_sound v3 ss)), nofun, ?_⟩
-  · simp only [limbTerm, Term.eval, wideValue_cast, ← ex, ← ey, val_of h ok.1, val_of h ok.2.1]
-  · simp only [limbTerm, Term.eval, wideValue_cast, ← ed, ← ee, val_of h ok.2.2.1, val_of h ok.2.2.2]
-  · simp only [limbTerm, Term.eval, wideValue_cast, v0, v1]
-  · simp only [limbTerm, Term.eval, wideValue_cast, v2, v3]
-  · simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, v2, v3, v4, v5, ofNat_val,
-      next_check, Felt.ofInt_natCast, ← ed, ← Term.eval_congr old fits.1]
+  simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, v2, v3, v4, v5, ofNat_val,
+    next_check, Felt.ofInt_natCast, old_eval bp, old_eval bd]
 
 /-- `u512_safe_divmod_by_u256`, with verified tokens. -/
 def longDivRule : Rule := fun fs n args => match args with
@@ -185,48 +152,34 @@ def longDivRule : Rule := fun fs n args => match args with
   | _ => none
 
 theorem longDivRule_sound : longDivRule.Sound guaranteedQuadDiv := by
-  intro full H fs n args es w b outs r h fits pre rel
-  unfold longDivRule at r; split at r
-  case h_2 => cases r
+  open_rule longDivRule with ok
   next p x y z u d e =>
-  split at r
-  case isFalse => cases r
-  next ok =>
-  cases r
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at ok fits
   obtain ⟨_, _, _, _, _, _, _, same, _, _, _, _, _, _, pos⟩ := pre
-  obtain ⟨rfl, _, _, _, _, _, _, _, q₀, q₁, q₂, q₃, r, s, h₀, l₀, h₁, l₁, h₂, l₂, h₃, l₃, h₄, l₄, e', rfl, -,
+  obtain ⟨rfl, rel⟩ := rel
+  have ⟨_, _, _, _, _, _, _, q₀, q₁, q₂, q₃, r, s, h₀, l₀, h₁, l₁, h₂, l₂, h₃, l₃, h₄, l₄, e', out, _,
     a₀, a₁, a₂, a₃, rs, ss, hq, hr⟩ := rel
   cases e'
+  subst out
   cases same
   let xs : List Int := [q₀.val, q₁.val, q₂.val, q₃.val, r.val, s.val, h₀.val, l₀.val, h₂.val, l₂.val,
     h₁.val, l₁.val, h₃.val, l₃.val, h₄.val, l₄.val]
-  have old := World.extend_old w n xs
   have at_ := fun k x e => extend_at w n k xs (x := x) e
   have v0 := at_ 0 _ rfl; have v1 := at_ 1 _ rfl; have v2 := at_ 2 _ rfl; have v3 := at_ 3 _ rfl
   have v4 := at_ 4 _ rfl; have v5 := at_ 5 _ rfl; have v6 := at_ 6 _ rfl; have v7 := at_ 7 _ rfl
   have v8 := at_ 8 _ rfl; have v9 := at_ 9 _ rfl; have v10 := at_ 10 _ rfl; have v11 := at_ 11 _ rfl
   have v12 := at_ 12 _ rfl; have v13 := at_ 13 _ rfl; have v14 := at_ 14 _ rfl
   have v15 := at_ 15 _ rfl
-  have ex := Term.eval_congr old fits.2.1.1
-  have ey := Term.eval_congr old fits.2.1.2.1
-  have ez := Term.eval_congr old fits.2.1.2.2.1
-  have eu := Term.eval_congr old fits.2.1.2.2.2
-  have ed := Term.eval_congr old fits.2.2.1
-  have ee := Term.eval_congr old fits.2.2.2
-  refine ⟨_, .head _, rfl, _, old, holds_append (divisionFacts_sound pos hq hr ?_ ?_ ?_ ?_)
+  obtain ⟨bp, ⟨bx, by_, bz, bu⟩, bd, be⟩ := fits
+  obtain ⟨cx, cy, cz, cu, cd, ce⟩ := ok
+  refine ⟨_, .head _, rfl, _, World.extend_old w n xs, holds_append (divisionFacts_sound pos hq hr
+      (quad_eval (old_val h cx bx xs) (old_val h cy by_ xs) (old_val h cz bz xs) (old_val h cu bu xs))
+      (wide_eval (old_val h cd bd xs) (old_val h ce be xs)) (quad_eval v0 v1 v2 v3) (wide_eval v4 v5))
     (holds_append (holds_append (holds_append (holds_append (holds_append (limbFacts_sound v0 a₀)
       (limbFacts_sound v1 a₁)) (limbFacts_sound v2 a₂)) (limbFacts_sound v3 a₃))
       (limbFacts_sound v4 rs)) (limbFacts_sound v5 ss)), nofun, ?_⟩
-  · simp only [limbTerm, Term.eval, quadValue_cast, ← ex, ← ey, ← ez, ← eu, val_of h ok.1,
-      val_of h ok.2.1, val_of h ok.2.2.1, val_of h ok.2.2.2.1]
-  · simp only [limbTerm, Term.eval, wideValue_cast, ← ed, ← ee, val_of h ok.2.2.2.2.1,
-      val_of h ok.2.2.2.2.2]
-  · simp only [limbTerm, Term.eval, quadValue_cast, v0, v1, v2, v3]
-  · simp only [limbTerm, Term.eval, wideValue_cast, v4, v5]
-  · simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10,
-      v11, v12, v13, v14, v15, ofNat_val, next_check, Felt.ofInt_natCast, ← ed, ← ee,
-      ← Term.eval_congr old fits.1]
+  simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10,
+    v11, v12, v13, v14, v15, ofNat_val, next_check, Felt.ofInt_natCast, old_eval bp, old_eval bd, old_eval be]
 
 /-! ## Square roots -/
 
@@ -245,9 +198,8 @@ theorem rootFacts_sound {w' : World} (h : Holds w fs) {x r : Term} {X R : Nat} (
     (e : x.eval w = X) (ex : x.eval w' = X) (er : r.eval w' = R) : Holds w' (rootFacts fs x r) := by
   have lo : (R : Int) * R ≤ X := by exact_mod_cast root.1
   have hi : (X : Int) < (R + 1) * (R + 1) := by exact_mod_cast root.2
-  refine holds_append (fun f m => ?_) fun f m => ?_
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-    rcases m with rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval, ex, er] <;> omega
+  refine holds_append ?_ fun f m => ?_
+  · linear_facts [ex, er]
   · obtain ⟨k, found, rfl⟩ := List.mem_map.mp m
     have found := Option.mem_toList.mp found
     have found := List.find?_some found
@@ -276,24 +228,16 @@ def rootRule : Rule := fun fs n args => match args with
   | _ => none
 
 theorem rootRule_sound : rootRule.Sound uintSqrt := by
-  intro full H fs n args es w b outs r h fits pre rel
-  unfold rootRule at r; split at r
-  case h_2 => cases r
+  open_rule rootRule with ok
   next p x =>
-  split at r
-  case isFalse => cases r
-  next ok =>
-  cases r
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
   obtain ⟨rfl, _, _, r, e, rfl, root⟩ := rel
   cases e
-  have old := World.extend_old w n [(r.val : Int)]
   have new : World.extend w n [(r.val : Int)] n = r.val := World.extend_new w n 0 _
-  have v := (val_of h ok).symm
-  exact ⟨_, .head _, rfl, _, old,
-    rootFacts_sound h root v ((Term.eval_congr old fits.2).symm.trans v) new, nofun, by
+  exact ⟨_, .head _, rfl, _, World.extend_old w n _,
+    rootFacts_sound h root (val_of h ok).symm (old_val h ok fits.2 _) new, nofun, by
     simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofNat_val, next_check,
-      Felt.ofInt_natCast, ← Term.eval_congr old fits.1]⟩
+      Felt.ofInt_natCast, old_eval fits.1]⟩
 
 /-- `u256_sqrt`. -/
 def wideRootRule : Rule := fun fs n args => match args with
@@ -306,30 +250,17 @@ def wideRootRule : Rule := fun fs n args => match args with
   | _ => none
 
 theorem wideRootRule_sound : wideRootRule.Sound doubleRoot := by
-  intro full H fs n args es w b outs r h fits pre rel
-  unfold wideRootRule at r; split at r
-  case h_2 => cases r
+  open_rule wideRootRule with ok
   next p x y =>
-  split at r
-  case isFalse => cases r
-  next ok =>
-  cases r
-  simp only [Bool.and_eq_true] at ok
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
   obtain ⟨rfl, _, _, _, r, e, rfl, _, root⟩ := rel
   cases e
-  have old := World.extend_old w n [(r.val : Int)]
   have new : World.extend w n [(r.val : Int)] n = r.val := World.extend_new w n 0 _
-  have value : (limbTerm [x, y]).eval w =
-      (wideValue (Felt.ofInt (x.eval w)) (Felt.ofInt (y.eval w)) : Nat) := by
-    simp only [limbTerm, Term.eval, wideValue_cast, val_of h ok.1, val_of h ok.2]
-  have value' : (limbTerm [x, y]).eval (World.extend w n [(r.val : Int)]) =
-      (wideValue (Felt.ofInt (x.eval w)) (Felt.ofInt (y.eval w)) : Nat) := by
-    rw [← value]
-    simp only [limbTerm, Term.eval, ← Term.eval_congr old fits.2.1, ← Term.eval_congr old fits.2.2]
-  exact ⟨_, .head _, rfl, _, old, rootFacts_sound h root value value' new, nofun, by
+  exact ⟨_, .head _, rfl, _, World.extend_old w n _,
+    rootFacts_sound h root (wide_eval (val_of h ok.1).symm (val_of h ok.2).symm)
+      (wide_eval (old_val h ok.1 fits.2.1 _) (old_val h ok.2 fits.2.2 _)) new, nofun, by
     simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofNat_val, next_check,
-      Felt.ofInt_natCast, ← Term.eval_congr old fits.1]⟩
+      Felt.ofInt_natCast, old_eval fits.1]⟩
 
 /-! ## The inverse -/
 
@@ -387,29 +318,16 @@ def inverseRule : Rule := fun fs n args => match args with
   | _ => none
 
 theorem inverseRule_sound : inverseRule.Sound guaranteedInverse := by
-  intro full H fs n args es w b outs r h fits pre rel
-  unfold inverseRule at r; split at r
-  case h_2 => cases r
+  open_rule inverseRule with ok
   next p x y d e =>
-  split at r
-  case isFalse => cases r
-  next ok =>
-  cases r
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at ok fits
   obtain ⟨⟨_, _, _, _, _, ts, e', how⟩, len, ready⟩ := rel
   cases e'
-  have ea : ∀ xs, (limbTerm [x, y]).eval (World.extend w n xs) =
-      (wideValue (Felt.ofInt (x.eval w)) (Felt.ofInt (y.eval w)) : Nat) := fun xs => by
-    have old := World.extend_old w n xs
-    simp only [limbTerm, Term.eval, wideValue_cast, ← Term.eval_congr old fits.2.1.1,
-      ← Term.eval_congr old fits.2.1.2, val_of h ok.1, val_of h ok.2.1]
-  have em : ∀ xs, (limbTerm [d, e]).eval (World.extend w n xs) =
-      (wideValue (Felt.ofInt (d.eval w)) (Felt.ofInt (e.eval w)) : Nat) := fun xs => by
-    have old := World.extend_old w n xs
-    simp only [limbTerm, Term.eval, wideValue_cast, ← Term.eval_congr old fits.2.2.1,
-      ← Term.eval_congr old fits.2.2.2, val_of h ok.2.2.1, val_of h ok.2.2.2]
-  have ep : ∀ xs, p.eval (World.extend w n xs) = p.eval w := fun xs =>
-    (Term.eval_congr (World.extend_old w n xs) fits.1).symm
+  obtain ⟨bp, ⟨bx, by_⟩, bd, be⟩ := fits
+  obtain ⟨cx, cy, cd, ce⟩ := ok
+  have ea := fun xs => wide_eval (old_val h cx bx xs) (old_val h cy by_ xs)
+  have em := fun xs => wide_eval (old_val h cd bd xs) (old_val h ce be xs)
+  have ep := old_eval (w := w) bp
   -- The cells of the tokens, after `m` other new values.
   have tokens : ∀ (vs : List Int) (k : Nat), ts.length = k → (∀ t ∈ ts, ModInverse.Ready t) →
       ts = (freeTokens (n + vs.length) k).map (cellsDen (World.extend w n (vs ++ tokenCells ts))) := by
@@ -434,14 +352,11 @@ theorem inverseRule_sound : inverseRule.Sound guaranteedInverse := by
     have v1 := extend_at w n 1 ([(r.val : Int), s.val, k] ++ tokenCells ts) rfl
     have v2 := extend_at w n 2 ([(r.val : Int), s.val, k] ++ tokenCells ts) rfl
     have er : (limbTerm [.var (n + 0), .var (n + 1)]).eval
-        (World.extend w n ([(r.val : Int), s.val, k] ++ tokenCells ts)) = (wideValue r s : Nat) := by
-      simp only [limbTerm, Term.eval, wideValue_cast, v0, v1]
+        (World.extend w n ([(r.val : Int), s.val, k] ++ tokenCells ts)) = _ := wide_eval v0 v1
     have some_ : 0 < r.val + s.val := by simp only [wideValue] at pos; omega
-    refine ⟨_, .head _, rfl, _, old, holds_append (fun f m => ?_)
+    refine ⟨_, .head _, rfl, _, old, holds_append ?_
       (holds_append (limbFacts_sound v0 rs) (limbFacts_sound v1 ss)), nofun, ?_⟩
-    · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-      rcases m with rfl | rfl | rfl | rfl | rfl <;>
-        simp only [Fact.holds, Term.eval, er, ea, em, v0, v1, v2] <;> omega
+    · linear_facts [er, ea, em, v0, v1, v2]
     · simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, ofNat_val, next_check,
         Felt.ofInt_natCast, ep]
       exact congrArg _ (congrArg _ cells)
@@ -459,11 +374,10 @@ theorem inverseRule_sound : inverseRule.Sound guaranteedInverse := by
       have v1 := extend_at w n 1 ([(g : Int), u, v] ++ tokenCells ts) rfl
       have v2 := extend_at w n 2 ([(g : Int), u, v] ++ tokenCells ts) rfl
       refine ⟨_, .tail _ (.tail _ (.head _)), rfl, _, World.extend_old w n ([(g : Int), u, v] ++ tokenCells ts),
-        holds_append (holds_append (equalFacts_sound ?_) (equalFacts_sound ?_)) (fun f m => ?_), nofun, ?_⟩
+        holds_append (holds_append (equalFacts_sound ?_) (equalFacts_sound ?_)) ?_, nofun, ?_⟩
       · rw [em, hu]; simp only [Term.eval, v0, v1, Int.natCast_mul]
       · rw [ea, hv]; simp only [Term.eval, v0, v2, Int.natCast_mul]
-      · simp only [List.mem_cons, List.not_mem_nil, or_false] at m
-        rcases m with rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval, v0, v1, v2] <;> omega
+      · linear_facts [v0, v1, v2]
       · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, ep]
         exact congrArg _ cells
 

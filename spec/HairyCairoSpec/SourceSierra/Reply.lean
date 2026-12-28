@@ -285,6 +285,12 @@ theorem has_false {t : IntTy} {z : Int} (h : z < t.lo ∨ t.hi < z) : t.has z = 
   | false => rfl
   | true => have := IntTy.has_iff.mp e; omega
 
+/-- One reply in the range and one outside. -/
+theorem ranged_or (h : Holds w fs) {t : IntTy} {r : Term} {a b : SReply} {x : Reply}
+    (inside : t.has (r.eval w) = true → a.Of w x) (outside : t.has (r.eval w) = false → b.Of w x) :
+    (ranged fs t r a b b).Of w x :=
+  ranged_of h inside (fun q => outside (has_false (.inl q))) fun q => outside (has_false (.inr q))
+
 /-- `+`, `-` and `*` with the exact message. -/
 def checkedReply (fs : List Fact) (o : Ar) (t : IntTy) (r : Term) : SReply :=
   ranged fs t r (.value (.int t r)) (.panic [message (o.message t (t.lo - 1))])
@@ -369,7 +375,7 @@ theorem wrappedReply_of (h : Holds w fs) {hints : List Division} {t : IntTy} {r 
     (wrappedReply fs hints t r).Of w (.value (.int t (t.wrap (r.eval w)))) := by
   unfold wrappedReply; split
   · next x e => simp only [SReply.Of, unwind_sound h e, SV.den]
-  · exact ranged_of h (fun _ => trivial) (fun _ => trivial) fun _ => trivial
+  · exact ranged_or h (fun _ => trivial) fun _ => trivial
 
 /-- The wrapped result, and whether it differs from the exact one. -/
 def overflowingReply (fs : List Fact) (hints : List Division) (t : IntTy) (r : Term) : SReply :=
@@ -381,19 +387,12 @@ def overflowingReply (fs : List Fact) (hints : List Division) (t : IntTy) (r : T
 theorem overflowingReply_of (h : Holds w fs) {hints : List Division} {t : IntTy} {r : Term} :
     (overflowingReply fs hints t r).Of w
       (.value (.tup [.int t (t.wrap (r.eval w)), .bool (!t.has (r.eval w))])) := by
-  have outer : t.has (r.eval w) = false →
-      (match unwind fs hints t r with
-        | some x => SReply.value (.tup [.int t x.1, .bool true])
-        | none => .refuse "a result wraps more than once").Of w
-      (.value (.tup [.int t (t.wrap (r.eval w)), .bool (!t.has (r.eval w))])) := by
-    intro no
-    split
+  refine ranged_or h (fun q => ?_) fun no => ?_
+  · have e : t.wrap (r.eval w) = r.eval w := wrap_eq (k := 0) q (by simp)
+    simp only [SReply.Of, e, q, Bool.not_true]; rfl
+  · split
     · next x e => simp only [SReply.Of, unwind_sound h e, no, Bool.not_false]; rfl
     · trivial
-  refine ranged_of h (fun q => ?_) (fun q => outer (has_false (.inl q)))
-    fun q => outer (has_false (.inr q))
-  have e : t.wrap (r.eval w) = r.eval w := wrap_eq (k := 0) q (by simp)
-  simp only [SReply.Of, e, q, Bool.not_true]; rfl
 
 /-- Are these the quotient and the remainder of `a` by `b`, rounded to zero? The remainder has the
 sign of `a` and is smaller than `b` in size. -/
@@ -663,10 +662,9 @@ theorem dividedReply_of (h : Holds w fs) {hints : List Division} {t : IntTy} {a 
   · next d e =>
     obtain ⟨q, r⟩ := divides_sound h (List.find?_some e)
     simp only [divided, q, r]
-    refine ranged_of h (fun i => ?_) (fun i => ?_) fun i => ?_
+    refine ranged_or h (fun i => ?_) fun i => ?_
     · simp only [SReply.Of, i, ite_true, same]
-    · simp only [SReply.Of, has_false (.inl i), Bool.false_eq_true, ite_false, message_eval]
-    · simp only [SReply.Of, has_false (.inr i), Bool.false_eq_true, ite_false, message_eval]
+    · simp only [SReply.Of, i, Bool.false_eq_true, ite_false, message_eval]
   · trivial
 
 /-! ## Division in the field -/
@@ -761,10 +759,9 @@ theorem ofFeltReply_of (h : Holds w fs) (t : IntTy) (x : Term) : (ofFeltReply fs
   · next c e =>
     obtain ⟨same, lo, hi⟩ := stands_sound h (List.find?_some e)
     rw [same, ofFelt_stands lo hi]
-    refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
+    refine ranged_or h (fun q => ?_) fun q => ?_
     · simp only [SReply.Of, q, ite_true, SV.den, Option.map_some]
-    · simp only [SReply.Of, has_false (.inl q), Bool.false_eq_true, ite_false]; rfl
-    · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
+    · simp only [SReply.Of, q, Bool.false_eq_true, ite_false]; rfl
   · trivial
 
 /-! ## Controls -/

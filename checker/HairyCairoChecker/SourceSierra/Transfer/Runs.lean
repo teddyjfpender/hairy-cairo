@@ -19,11 +19,15 @@ abbrev Word := Fin (2^128)
 /-- A u128 value occupies one felt. -/
 def cell (n : Word) : Felt := Felt.ofNat' n.val
 
+/-- A number below 2^128 is its own field element. -/
+theorem small (n : Nat) (bound : n < 2^128) : (Felt.ofNat' n).val = n := by
+  rw [Felt.val_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans bound (by decide))]
+
 /-- A u128 fits in the field. -/
-theorem value (n : Word) : (cell n).val = n.val := by
-  rw [cell, Felt.val_ofNat', Nat.mod_eq_of_lt]
-  have := n.isLt
-  rw [PRIME_eq]; omega
+theorem value (n : Word) : (cell n).val = n.val := small n.val n.isLt
+
+/-- The premise of each checked operation. -/
+theorem fits (n : Word) : (cell n).val < 2^128 := (value n).symm ▸ n.isLt
 
 /-- The four parameters at the entry of the checked program. -/
 def arguments (rc : Felt) (payer payee amount : Word) : List Sierra.Value :=
@@ -39,8 +43,7 @@ private theorem builds (word : Felt) :
   refine .invoke (b := 0) (outs := [[100,101]]) rfl rfl
     ⟨_, _, _, rfl⟩ ⟨⟨rfl, _, _, _, rfl, rfl⟩, fun _ a e v same => ?_⟩ rfl rfl ?_
   · cases same; rfl
-  refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
+  iterate 2 refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .ret rfl rfl
 
@@ -54,8 +57,6 @@ private theorem full : Returns code (context credit) 28 [] [[100,101]] := by
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .call rfl rfl (builds credit) rfl (.ret rfl rfl)
 
-private theorem fits (x : Word) : (cell x).val < 2^128 := (value x).symm ▸ x.isLt
-
 /-- The debit check is first, even if the credit would fail too. -/
 theorem debit_run (rc : Felt) (x y z : Word) (short : x.val < z.val) :
     Returns code (context debit) 0 (Env.ofList [0,1,2,3] (arguments rc x y z))
@@ -63,17 +64,12 @@ theorem debit_run (rc : Felt) (x y z : Word) (short : x.val < z.val) :
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   let u : Word := ⟨x.val + 2^128 - z.val, by omega⟩
   refine .invoke (b := 1) rfl rfl ⟨_, _, _, rfl, fits x, fits z⟩
-    ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, ?_, ?_⟩⟩ rfl rfl ?_
-  · rwa [value,value]
-  · rw [value,value,value]
+    ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
+    rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
+  iterate 3 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
   refine .call rfl rfl insufficient rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
+  iterate 3 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .ret rfl rfl
 
 private theorem funded {rc : Felt} {x y z : Word} {H : Sierra.RunContext}
@@ -84,9 +80,8 @@ private theorem funded {rc : Felt} {x y z : Word} {H : Sierra.RunContext}
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   let u : Word := ⟨x.val - z.val, by omega⟩
   refine .invoke (b := 0) rfl rfl ⟨_, _, _, rfl, fits x, fits z⟩
-    ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, ?_, ?_⟩⟩ rfl rfl ?_
-  · rwa [value,value]
-  · rw [value,value,value]
+    ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
+    rfl rfl ?_
   exact .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl next
 
 /-- The addition overflows after a funded debit. -/
@@ -97,16 +92,12 @@ theorem credit_run (rc : Felt) (x y z : Word) (ok : z.val ≤ x.val)
   refine funded ok ?_
   let u : Word := ⟨y.val + z.val - 2^128, by omega⟩
   refine .invoke (b := 1) rfl rfl ⟨_, _, _, rfl, fits y, fits z⟩
-    ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, ?_, ?_⟩⟩ rfl rfl ?_
-  · rwa [value,value]
-  · rw [value,value,value]
+    ⟨_, _, _, cell u, rfl, rfl, .inr ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
+    rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
+  iterate 2 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, ⟨_, rfl⟩, rfl⟩ rfl rfl ?_
   refine .call rfl rfl full rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
+  iterate 3 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .ret rfl rfl
 
 /-- On success the two returned cells give the new balances. -/
@@ -117,15 +108,11 @@ theorem paid_run (rc : Felt) (x y z : Word) (ok : z.val ≤ x.val)
   refine funded ok ?_
   let u : Word := ⟨y.val + z.val, room⟩
   refine .invoke (b := 0) rfl rfl ⟨_, _, _, rfl, fits y, fits z⟩
-    ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, ?_, ?_⟩⟩ rfl rfl ?_
-  · rwa [value,value]
-  · rw [value,value,value]
+    ⟨_, _, _, cell u, rfl, rfl, .inl ⟨rfl, by rwa [value,value], by rw [value,value,value]⟩⟩
+    rfl rfl ?_
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
+  iterate 2 refine .invoke (b := 0) rfl rfl trivial ⟨rfl, rfl⟩ rfl rfl ?_
+  iterate 3 refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .ret rfl rfl
 
 end HairyCairoChecker.V1.SourceSierra.Transfer

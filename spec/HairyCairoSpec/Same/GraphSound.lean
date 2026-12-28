@@ -16,7 +16,8 @@ open HairyCairoSpec.Improve
 open HairyCairoSpec.Simulation (Row Listing)
 
 variable {o : Others} {decl : Nat → Option Decl} {p q : Listing} {posts : Array (List Deal)}
-  {nodes : Array Node} {φ ψ : Nat → Val}
+variable {ps : Places} {ks : Known} {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
+variable {nodes : Array Node} {φ ψ : Nat → Val}
 
 /-! ## Places -/
 
@@ -42,8 +43,7 @@ theorem reads_sound {ps : Places} {e : Refine.Env Val} {t : List (Refine.Env Val
       · exact ⟨_, mem, rfl⟩
       · exact m d md
 
-private theorem look_stays {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
-    {outs : List Val} {x : Slot} (h : stays args xs x = true) :
+private theorem look_stays {outs : List Val} {x : Slot} (h : stays args xs x = true) :
     look ((e.drop args).setAll xs outs :: t) x = look (e :: t) x := by
   obtain ⟨d, x⟩ := x
   cases d with
@@ -53,9 +53,9 @@ private theorem look_stays {e : Refine.Env Val} {t : List (Refine.Env Val)} {arg
     simp only [look, List.getElem?_cons_zero, Option.bind_some]
     rw [find_setAll_not h.2, find_drop h.1]
 
-private theorem zip_places {xs : List Nat} {rs : List Ex} {outs : List Val} {e : Refine.Env Val}
-    {t : List (Refine.Env Val)} (res : rs.map (·.val o φ) = outs) (len : outs.length = xs.length)
-    (d : xs.Nodup) : Valued o φ ((xs.zip rs).map fun x => ((0, x.1), x.2)) (e.setAll xs outs :: t) := by
+private theorem zip_places {rs : List Ex} {outs : List Val} (res : rs.map (·.val o φ) = outs)
+    (len : outs.length = xs.length) (d : xs.Nodup) :
+    Valued o φ ((xs.zip rs).map fun x => ((0, x.1), x.2)) (e.setAll xs outs :: t) := by
   intro c m
   obtain ⟨⟨x, r⟩, m', rfl⟩ := List.mem_map.mp m
   obtain ⟨i, lt, eq⟩ := List.mem_iff_getElem.mp m'
@@ -69,8 +69,7 @@ private theorem zip_places {xs : List Nat} {rs : List Ex} {outs : List Val} {e :
   exact value
 
 /-- Binding results keeps the places right. -/
-theorem bind_sound {ps : Places} {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
-    {rs : List Ex} {outs : List Val} (v : Valued o φ ps (e :: t)) (res : rs.map (·.val o φ) = outs)
+theorem bind_sound {rs : List Ex} {outs : List Val} (v : Valued o φ ps (e :: t)) (res : rs.map (·.val o φ) = outs)
     (len : outs.length = xs.length) (d : xs.Nodup) :
     Valued o φ (ps.bind args xs rs) ((e.drop args).setAll xs outs :: t) := by
   intro c m
@@ -80,12 +79,12 @@ theorem bind_sound {ps : Places} {e : Refine.Env Val} {t : List (Refine.Env Val)
     rw [look_stays st]; exact v c m
 
 /-- Other atoms above those of the places. -/
-theorem Valued.congr {ps : Places} {es : List (Refine.Env Val)} {n : Nat} (v : Valued o φ ps es)
-    (below : ∀ x ∈ ps, x.2.top ≤ n) (same : ∀ c < n, ψ c = φ c) : Valued o ψ ps es := fun x m => by
+theorem Valued.congr {es : List (Refine.Env Val)} {n : Nat} (v : Valued o φ ps es) (below : ∀ x ∈ ps, x.2.top ≤ n)
+    (same : ∀ c < n, ψ c = φ c) : Valued o ψ ps es := fun x m => by
   rw [Ex.val_congr (below x m) same]; exact v x m
 
-theorem Known.Hold.congr {ks : Known} {n : Nat} (h : ks.Hold o φ) (below : ∀ x ∈ ks, x.1.top ≤ n)
-    (same : ∀ c < n, ψ c = φ c) : ks.Hold o ψ := fun x m => by
+theorem Known.Hold.congr {n : Nat} (h : ks.Hold o φ) (below : ∀ x ∈ ks, x.1.top ≤ n) (same : ∀ c < n, ψ c = φ c) :
+    ks.Hold o ψ := fun x m => by
   rw [Ex.val_congr (below x m) same]; exact h x m
 
 theorem params_sound {ps : List Nat} {es : List Ex} {vs : List Val} (d : ps.Nodup)
@@ -93,13 +92,46 @@ theorem params_sound {ps : List Nat} {es : List Ex} {vs : List Val} (d : ps.Nodu
     Valued o φ (params ps es) [.ofList ps vs] :=
   zip_places (e := []) res len d
 
+/-- A call moves the values of its operands to the parameters and opens an activation. -/
+theorem look_enter {params : List Nat} {vs : List Val} (get : e.get args = some vs) (len : args.length = params.length)
+    (nodup : params.Nodup) : ∀ {x y : Slot}, (Shift.enter args params).slot x = some y →
+      look (.ofList params vs :: e.drop args :: t) y = look (e :: t) x
+  | (0, x), y, s => by
+    simp only [Shift.slot] at s
+    split at s
+    · next i hi =>
+      obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
+      exact (find_setAll nodup (e := []) ((get_length get).trans len) hz).trans (get_at get (idxOf_at hi)).symm
+    · next hi => cases s; exact find_drop (idxOf_none hi)
+  | (_ + 1, _), _, s => by cases s; rfl
+
+/-- A return moves the values of its operands to the results and closes the activation. -/
+theorem look_leave {saved : Refine.Env Val} {vs : List Val} (get : e.get args = some vs) (len : args.length = xs.length)
+    (nodup : xs.Nodup) : ∀ {x y : Slot}, (Shift.leave args xs).slot x = some y →
+      look (saved.setAll xs vs :: t) y = look (e :: saved :: t) x
+  | (0, x), y, s => by
+    obtain ⟨i, hi, s⟩ := Option.bind_eq_some_iff.mp s
+    obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
+    exact (find_setAll nodup ((get_length get).trans len) hz).trans (get_at get (idxOf_at hi)).symm
+  | (1, x), y, s => by
+    simp only [Shift.slot] at s
+    split at s
+    · cases s
+    · next no => cases s; exact find_setAll_not no
+  | (_ + 2, _), _, s => by cases s; rfl
+
+/-- A shift keeps the places right if it keeps what they hold. -/
+theorem Valued.shift {es es' : List (Refine.Env Val)} {m : Shift} (v : Valued o φ ps es)
+    (same : ∀ {x y : Slot}, m.slot x = some y → look es' y = look es x) : Valued o φ (ps.shift m) es' := fun _ mem => by
+  obtain ⟨x, mx, eq⟩ := List.mem_filterMap.mp mem
+  obtain ⟨y, slot, rfl⟩ := Option.map_eq_some_iff.mp eq
+  exact (same slot).trans (v x mx)
+
 /-! ## A move of one program alone -/
 
-private theorem branched_sound {k h : Nat} {f : Fn} {es : List Ex} {args : List Nat} {ps : Places}
-    {ks : Known} {held : Opened} {e : Refine.Env Val} {t : List (Refine.Env Val)}
-    {brs : List (Nat × List Nat)} (hk : ks.Hold o φ) (v : Valued o φ ps (e :: t))
-    (shape : brs.map (·.2.length) = f.widths.map (k + ·)) (full : f.widths ≠ []) (le : k ≤ es.length)
-    (nd : ∀ x ∈ brs, x.2.Nodup) :
+private theorem branched_sound {k h : Nat} {f : Fn} {es : List Ex} {held : Opened} {brs : List (Nat × List Nat)}
+    (hk : ks.Hold o φ) (v : Valued o φ ps (e :: t)) (shape : brs.map (·.2.length) = f.widths.map (k + ·))
+    (full : f.widths ≠ []) (le : k ≤ es.length) (nd : ∀ x ∈ brs, x.2.Nodup) :
     ∃ to xs outs, f.call o k h (es.map (·.val o φ)) = ((f.run o ((es.drop h).map (·.val o φ))).1, outs) ∧
       brs[(f.run o ((es.drop h).map (·.val o φ))).1]? = some (to, xs) ∧ outs.length = xs.length ∧
       let a := branched ks k h f es args ps held (f.run o ((es.drop h).map (·.val o φ))).1 (to, xs)
@@ -133,10 +165,9 @@ private theorem branched_sound {k h : Nat} {f : Fn} {es : List Ex} {args : List 
       rfl
 
 /-- One of the outcomes happens. -/
-theorem alone_sound {i : Nat} {held : Opened} {ps : Places} {ks : Known} {as : List Alone}
-    (h : alone decl p i held ps ks = some as) {e : Refine.Env Val} {k r : List (Frame Val)}
-    {es : List (Refine.Env Val)} (side : Side held e k r es) (v : Valued o φ ps es) (hk : ks.Hold o φ) :
-    ∃ a ∈ as, ∃ e2 k2 es2, (Glide (model o decl) p i e k a.to e2 k2 ∨
+theorem alone_sound {i : Nat} {held : Opened} {as : List Alone} (h : alone decl p i held ps ks = some as)
+    {e : Refine.Env Val} {k r : List (Frame Val)} {es : List (Refine.Env Val)} (side : Side held e k r es)
+    (v : Valued o φ ps es) (hk : ks.Hold o φ) : ∃ a ∈ as, ∃ e2 k2 es2, (Glide (model o decl) p i e k a.to e2 k2 ∨
         ∃ site, k2 = k ∧ Regain (model o decl) p i e site a.to e2) ∧
       Side a.held e2 k2 r es2 ∧ Valued o φ a.places es2 ∧ a.known.Hold o φ := by
   obtain ⟨fs, rfl, rfl, rfl⟩ := side
@@ -198,29 +229,9 @@ theorem alone_sound {i : Nat} {held : Opened} {ps : Places} {ks : Known} {as : L
       obtain ⟨len, nodup, hr⟩ := c
       cases h
       obtain ⟨cs, hr⟩ := Option.isSome_iff_exists.mp hr
-      obtain ⟨get, _⟩ := reads_sound v hr
-      have width := get_length get
-      refine ⟨_, .head _, _, _, _, .inl (.call row get (width.trans len)),
-        ⟨⟨i + 1, e.drop args, xs⟩ :: fs, rfl, rfl, rfl⟩, fun y m => ?_, nofun⟩
-      obtain ⟨⟨⟨d, x⟩, c⟩, mx, eq⟩ := List.mem_filterMap.mp m
-      obtain ⟨z, s, rfl⟩ := Option.map_eq_some_iff.mp eq
-      have l := v _ mx
-      cases d with
-      | succ d => cases s; exact l
-      | zero =>
-        simp only [Shift.slot] at s
-        split at s
-        · rename_i i hi
-          obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
-          have a := get_at get (idxOf_at hi)
-          have b := find_setAll nodup (e := []) (width.trans len) hz
-          simp only [look, List.getElem?_cons_zero, Option.bind_some, Refine.Env.ofList] at l ⊢
-          rw [b, ← a, l]
-        · rename_i hi
-          cases s
-          simp only [look, List.getElem?_cons_zero, Option.bind_some, List.map_cons,
-            List.getElem?_cons_succ] at l ⊢
-          rw [find_drop (idxOf_none hi), l]
+      have get := (reads_sound v hr).1
+      exact ⟨_, .head _, _, _, _, .inl (.call row get ((get_length get).trans len)),
+        ⟨⟨i + 1, e.drop args, xs⟩ :: fs, rfl, rfl, rfl⟩, v.shift (look_enter get len nodup), nofun⟩
     · cases h
   · rename_i args row
     cases fs with
@@ -232,32 +243,9 @@ theorem alone_sound {i : Nat} {held : Opened} {ps : Places} {ks : Known} {as : L
         obtain ⟨len, nodup, hr⟩ := c
         cases h
         obtain ⟨cs, hr⟩ := Option.isSome_iff_exists.mp hr
-        obtain ⟨get, _⟩ := reads_sound v hr
-        have width := get_length get
-        refine ⟨_, .head _, _, _, _, .inl (.ret row get (width.trans len)), ⟨fs, rfl, rfl, rfl⟩,
-          fun y m => ?_, nofun⟩
-        obtain ⟨⟨⟨d, x⟩, c⟩, mx, eq⟩ := List.mem_filterMap.mp m
-        obtain ⟨z, s, rfl⟩ := Option.map_eq_some_iff.mp eq
-        have l := v _ mx
-        match d with
-        | 0 =>
-          simp only [Shift.slot, Option.bind_eq_some_iff] at s
-          obtain ⟨i, hi, s⟩ := s
-          obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
-          have a := get_at get (idxOf_at hi)
-          have b := find_setAll nodup (e := f.saved) (width.trans len) hz
-          simp only [look, List.getElem?_cons_zero, Option.bind_some] at l ⊢
-          rw [b, ← a, l]
-        | 1 =>
-          simp only [Shift.slot] at s
-          split at s
-          · cases s
-          · rename_i no
-            cases s
-            simp only [look, List.getElem?_cons_zero, Option.bind_some, List.map_cons,
-              List.getElem?_cons_succ] at l ⊢
-            rw [find_setAll_not no, l]
-        | d + 2 => cases s; exact l
+        have get := (reads_sound v hr).1
+        exact ⟨_, .head _, _, _, _, .inl (.ret row get ((get_length get).trans len)), ⟨fs, rfl, rfl, rfl⟩,
+          v.shift (look_leave get len nodup), nofun⟩
       · cases h
   · cases h
 
@@ -280,7 +268,7 @@ theorem Go.put_val (g : Go) (e : Ex) : (g.put e).val o φ = e.val o fun c => (g.
   · exact Ex.sub_val (fun _ => rfl) e
   · rename_i h; simp only [Go.ex, h]; rfl
 
-theorem claims_sound {ks claimed : Known} (hk : ks.Hold o φ) {g : Go} (h : ks.claims g claimed = true) :
+theorem claims_sound {claimed : Known} (hk : ks.Hold o φ) {g : Go} (h : ks.claims g claimed = true) :
     claimed.Hold o fun c => (g.ex c).val o φ := fun x mx => by
   rw [← g.put_val]
   rcases (Bool.or_eq_true ..).mp h with h | h
@@ -291,11 +279,10 @@ theorem claims_sound {ks claimed : Known} (hk : ks.Hold o φ) {g : Go} (h : ks.c
     simp only [decide_eq_true_eq] at this
     exact ks.decide_sound hk this
 
-theorem fits_sound {g : Go} {i j : Nat} {old new : Places} {held held' : Opened} {ks : Known}
-    (h : fits nodes g i j old new held held' ks = true) {e e' : Refine.Env Val}
-    {k k' r r' : List (Frame Val)} {es es' : List (Refine.Env Val)} (s : Side held e k r es)
-    (s' : Side held' e' k' r' es') (hk : ks.Hold o φ) (v : Valued o φ old es) (v' : Valued o φ new es') :
-    related o nodes g.to i e k j e' k' r r' := by
+theorem fits_sound {g : Go} {i j : Nat} {old new : Places} {held held' : Opened}
+    (h : fits nodes g i j old new held held' ks = true) {e e' : Refine.Env Val} {k k' r r' : List (Frame Val)}
+    {es es' : List (Refine.Env Val)} (s : Side held e k r es) (s' : Side held' e' k' r' es') (hk : ks.Hold o φ)
+    (v : Valued o φ old es) (v' : Valued o φ new es') : related o nodes g.to i e k j e' k' r r' := by
   unfold fits at h
   split at h
   · rename_i m at_
@@ -325,22 +312,12 @@ theorem stay_sound {n : Node} {c : Nat} (at_ : nodes[c]? = some n) {g : Go}
   simp only [decide_eq_true_eq] at eq
   simpa only [deals, at_, hm, Option.bind_some, eq] using m
 
-private theorem foldl_top {α : Type} (f : α → Nat) : ∀ (xs : List α) (m : Nat),
-    m ≤ xs.foldl (fun m x => max m (f x)) m ∧ ∀ x ∈ xs, f x ≤ xs.foldl (fun m x => max m (f x)) m
-  | [], m => ⟨Nat.le_refl _, nofun⟩
-  | x :: xs, m => by
-    obtain ⟨a, b⟩ := foldl_top f xs (max m (f x))
-    exact ⟨Nat.le_trans (Nat.le_max_left ..) a, fun y my => by
-      rcases List.mem_cons.mp my with rfl | my
-      · exact Nat.le_trans (Nat.le_max_right ..) a
-      · exact b y my⟩
-
 theorem below_sound {n : Node} {m : Nat} (h : n.below m = true) :
     (∀ x ∈ n.old, x.2.top ≤ m) ∧ (∀ x ∈ n.new, x.2.top ≤ m) ∧ ∀ x ∈ n.known, x.1.top ≤ m := by
   simp only [Node.below, decide_eq_true_eq, List.all_eq_true] at h
   exact h
 
-theorem equals_sound {ks : Known} (h : ks.Hold o φ) : ∀ {as bs : List Ex}, ks.equals as bs = true →
+theorem equals_sound (h : ks.Hold o φ) : ∀ {as bs : List Ex}, ks.equals as bs = true →
     as.map (·.val o φ) = bs.map (·.val o φ)
   | [], [], _ => rfl
   | a :: as, b :: bs, e => by
@@ -480,6 +457,19 @@ theorem resumes_sound {n : Node} (below : n.below n.fresh = true) {args args' xs
 
 /-! ## The theorem -/
 
+/-- Lists of the same length pair every member. -/
+private theorem paired {α β : Type} {as : List α} {bs : List β} (len : bs.length = as.length) {a : α}
+    (m : a ∈ as) : ∃ b, (a, b) ∈ as.zip bs := by
+  obtain ⟨i, lt, rfl⟩ := List.mem_iff_getElem.mp m
+  exact ⟨bs[i], List.mem_iff_getElem.mpr ⟨i, by rw [List.length_zip]; omega, List.getElem_zip⟩⟩
+
+/-- A smaller rank in a graph. -/
+private theorem lower {rank : Node → Nat} {n : Node} {c d : Nat} (at_ : nodes[c]? = some n)
+    (h : (nodes[d]?).any (rank · < rank n) = true) :
+    (nodes[d]?.map rank).getD 0 < (nodes[c]?.map rank).getD 0 := by
+  obtain ⟨m, hm, l⟩ := (Option.any_eq_true ..).mp h
+  simpa only [hm, at_, Option.map_some, Option.getD_some, decide_eq_true_eq] using l
+
 /-- Every paired configuration has a move. -/
 theorem steps (hn : nodesOk decl p q posts nodes = true) (shaped : o.Shaped decl)
     (decode : List Val → Ending) :
@@ -557,13 +547,11 @@ theorem steps (hn : nodesOk decl p q posts nodes = true) (shaped : o.Shaped decl
           (fun K K' => fits_sound fit ⟨[], rfl, rfl, rfl⟩ ⟨[], rfl, rfl, rfl⟩ hk
             (params_sound nps rfl width) (params_sound nps' rfl width')) ?_
         rintro outs outs' ⟨d, md, χ, rfl, rfl, hd⟩
-        obtain ⟨b, lt, eq⟩ := List.mem_iff_getElem.mp md
-        have := List.all_eq_true.mp all (d, resumes[b]) (List.mem_iff_getElem?.mpr ⟨b, by
-          simp [List.getElem?_eq_getElem lt, List.getElem?_eq_getElem (count ▸ lt),
-            List.getElem?_zip_eq_some, eq]⟩)
+        obtain ⟨g, mg⟩ := paired count md
+        have := List.all_eq_true.mp all _ mg
         have parts := this
         simp only [Node.resumes, decide_eq_true_eq] at parts
-        refine ⟨by simp [parts.1, parts.2.1], fun _ => ⟨resumes[b].to, trivial,
+        refine ⟨by simp [parts.1, parts.2.1], fun _ => ⟨g.to, trivial,
           stay_sound at_ parts.2.2.1, resumes_sound below this nxs nxs' s s' hk v v' hd⟩⟩
       · cases ok
     · cases ok
@@ -599,44 +587,32 @@ theorem steps (hn : nodesOk decl p q posts nodes = true) (shaped : o.Shaped decl
     split at ok
     · rename_i as ha
       simp only [decide_eq_true_eq] at ok
-      obtain ⟨count, all⟩ := ok
       obtain ⟨a, ma, e2, k2, es2, glide, side, vals, knows⟩ := alone_sound ha s v hk
-      obtain ⟨b, lt, eq⟩ := List.mem_iff_getElem.mp ma
-      have := List.all_eq_true.mp all (a, next[b]) (List.mem_iff_getElem?.mpr ⟨b, by
-        simp [List.getElem?_eq_getElem lt, List.getElem?_eq_getElem (count ▸ lt),
-          List.getElem?_zip_eq_some, eq]⟩)
+      obtain ⟨g, mg⟩ := paired ok.1 ma
+      have := List.all_eq_true.mp ok.2 _ mg
       simp only [decide_eq_true_eq] at this
       obtain ⟨st, rk, fit⟩ := this
-      have rk : (nodes[next[b].to]?.map (·.rank)).getD 0 < (nodes[c]?.map (·.rank)).getD 0 := by
-        obtain ⟨m, hm, l⟩ := (Option.any_eq_true ..).mp rk
-        simp only [hm, at_, Option.map_some, Option.getD_some]; simpa using l
       have there := fits_sound (φ := φ) fit side s'
         (fun x m => (List.mem_append.mp m).elim (knows x) (hk x)) vals v'
       rcases glide with glide | ⟨site, rfl, glide⟩
-      · exact .left glide rk ⟨trivial, stay_sound at_ st⟩ there
-      · exact .regainLeft glide rk ⟨trivial, stay_sound at_ st⟩ there
+      · exact .left glide (lower at_ rk) ⟨trivial, stay_sound at_ st⟩ there
+      · exact .regainLeft glide (lower at_ rk) ⟨trivial, stay_sound at_ st⟩ there
     · cases ok
   · -- the new program alone
     rename_i next _
     split at ok
     · rename_i as ha
       simp only [decide_eq_true_eq] at ok
-      obtain ⟨count, all⟩ := ok
       obtain ⟨a, ma, e2, k2, es2, glide, side, vals, knows⟩ := alone_sound ha s' v' hk
-      obtain ⟨b, lt, eq⟩ := List.mem_iff_getElem.mp ma
-      have := List.all_eq_true.mp all (a, next[b]) (List.mem_iff_getElem?.mpr ⟨b, by
-        simp [List.getElem?_eq_getElem lt, List.getElem?_eq_getElem (count ▸ lt),
-          List.getElem?_zip_eq_some, eq]⟩)
+      obtain ⟨g, mg⟩ := paired ok.1 ma
+      have := List.all_eq_true.mp ok.2 _ mg
       simp only [decide_eq_true_eq] at this
       obtain ⟨st, rk, fit⟩ := this
-      have rk : (nodes[next[b].to]?.map (·.rank')).getD 0 < (nodes[c]?.map (·.rank')).getD 0 := by
-        obtain ⟨m, hm, l⟩ := (Option.any_eq_true ..).mp rk
-        simp only [hm, at_, Option.map_some, Option.getD_some]; simpa using l
       have there := fits_sound (φ := φ) fit s side
         (fun x m => (List.mem_append.mp m).elim (knows x) (hk x)) v vals
       rcases glide with glide | ⟨site, rfl, glide⟩
-      · exact .right glide rk ⟨trivial, stay_sound at_ st⟩ there
-      · exact .regainRight glide rk ⟨trivial, stay_sound at_ st⟩ there
+      · exact .right glide (lower at_ rk) ⟨trivial, stay_sound at_ st⟩ there
+      · exact .regainRight glide (lower at_ rk) ⟨trivial, stay_sound at_ st⟩ there
     · cases ok
 
 /-- A reader who does not look at the data of a panic. -/

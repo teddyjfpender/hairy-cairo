@@ -1,14 +1,16 @@
 import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.SierraCasm.OutcomeRun
+import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # The terminal, single-field panic helper
+/-!
+# The run of a panic helper with one word
 
-Bind the actual six Sierra statements and the terminal seven machine words.
-All returning traces read the argument from the cell named by the descriptor.
-Fresh allocation requires additional evidence about the earlier heap. The
-constructive run below supplies one such placement for every field value.
+The helper has six Sierra statements and seven machine words. Every returning run stores the argument in the cell
+that the returned descriptor names. That this cell is new does not follow from the run: it needs evidence about
+the heap before the call (`allocated`), and `alias_possible` shows a run without it. The run constructed below
+(`execute`) has a new cell, for every field element.
 -/
 
 namespace HairyCairoChecker.Source.CompiledPayload
@@ -369,11 +371,8 @@ def image (c : V1.Casm) (x ptr : Felt) : Array Felt :=
   (0 :: c.bytecode.toList.map Felt.ofInt ++ frame x ptr (sentinel c)).toArray
 
 private theorem loaded (c : V1.Casm) (x ptr : Felt) :
-    Loaded (Automatic.memoryAt (image c x ptr)) 1 c.bytecode.toList := by
-  intro k hk
-  rw [Nat.one_add]
-  simp [Automatic.memoryAt,image,List.getElem?_append_left (show k <
-    (c.bytecode.toList.map Felt.ofInt).length by simpa using hk),List.getElem?_eq_getElem hk]
+    Loaded (Automatic.memoryAt (image c x ptr)) 1 c.bytecode.toList :=
+  loaded_image c.bytecode.toList (frame x ptr (sentinel c))
 
 private theorem atFrame (c : V1.Casm) (x ptr : Felt) (j : Nat) :
     Automatic.memoryAt (image c x ptr) (c.bytecode.size+1+j) =
@@ -381,17 +380,16 @@ private theorem atFrame (c : V1.Casm) (x ptr : Felt) (j : Nat) :
   rw [show c.bytecode.size+1+j = (c.bytecode.size+j)+1 by omega]
   simp [Automatic.memoryAt,image,List.getElem?_append_right]
 
+/-- An address below 2^64 is its own field element. -/
+private theorem field_room : 2^64 < PRIME := by decide
+
 private theorem sentinel_val (h : Verified p c cert md f) :
-    (sentinel c).val = c.bytecode.size+7 := by
-  have := h.size.2
-  have lt : 2^64 < PRIME := by decide
-  rw [sentinel,Felt.val_ofNat',Nat.mod_eq_of_lt (by omega)]
+    (sentinel c).val = c.bytecode.size+7 :=
+  WriteOnce.val_small (Nat.lt_trans (by have := h.size.2; omega) field_room)
 
 private theorem fresh_val (h : Verified p c cert md f) :
-    (fresh c).val = c.bytecode.size+8 := by
-  have := h.size.2
-  have lt : 2^64 < PRIME := by decide
-  rw [fresh,Felt.val_ofNat',Nat.mod_eq_of_lt (by omega)]
+    (fresh c).val = c.bytecode.size+8 :=
+  WriteOnce.val_small (Nat.lt_trans (by have := h.size.2; omega) field_room)
 
 private def inside (pc fp : Nat) (u : Registers) : Prop :=
   pc ≤ u.pc ∧ u.pc < pc + 6 ∧ u.ap ≤ fp + 3
@@ -400,10 +398,6 @@ private theorem back (n j : Nat) : addr (n+j) (-(j : Int)) = some n := by
   rw [addr_eq (by omega)]
   congr 1
   omega
-
-private theorem next (n : Nat) : addr n 1 = some (n+1) := by
-  rw [addr_eq (by omega)]
-  congr 1
 
 private theorem trace {pc n : Nat} {r : Felt} (code : Loaded m pc words)
     (small : n+4 < 2^64) (slot : ∀ j, m (n+1+j) = some ((frame x ptr r)[j]?.getD 0))
@@ -415,7 +409,7 @@ private theorem trace {pc n : Nat} {r : Felt} (code : Loaded m pc words)
   · refine Step.mk (w := Felt.ofInt (encode arrayNewInstr.repr.1)) (i := arrayNewInstr.repr.1)
       (o := ⟨r,r,1,some 1⟩) (dstA := n+3) (op0A := n+3) (op1A := pc+1)
       (code 0 (by decide)) rfl trivial (back (n+3) 1) (back (n+3) 1) (slot 2) (slot 2)
-      (next pc) (code 1 (by decide))
+      (addr_pc_one pc) (code 1 (by decide))
       rfl trivial rfl ?_ rfl
     exact congrArg some (apAdd_small (ap := n+4) (k := 1) (by omega) (by decide) (by decide))
   · exact Step.mk (w := Felt.ofInt (encode appendInstr.repr.1)) (i := appendInstr.repr.1)
@@ -429,27 +423,8 @@ private theorem trace {pc n : Nat} {r : Felt} (code : Loaded m pc words)
   · exact Step.mk (w := Felt.ofInt (encode keepEnd.repr.1)) (i := keepEnd.repr.1)
       (o := ⟨ptr+1,ptr,1,some (ptr+1)⟩) (dstA := n+6) (op0A := n+4) (op1A := pc+5)
       (code 4 (by decide)) rfl trivial rfl (back (n+4) 2) (slot 5) (slot 3)
-      (next (pc+4)) (code 5 (by decide))
+      (addr_pc_one (pc+4)) (code 5 (by decide))
       rfl rfl rfl rfl rfl
-
--- Determinism and the RET stop condition cover every possible prefix.
-private theorem bounded {pc fp n : Nat} {P : Registers → Prop}
-    (run : RunS m (inside pc fp) n s t) (stop : ¬P t)
-    (endPos : pc ≤ t.pc ∧ t.ap ≤ fp+3) :
-    ∀ k u, RunS m P k s u → pc ≤ u.pc ∧ u.ap ≤ fp+3 := by
-  induction run with
-  | done =>
-    intro k u path
-    cases path with
-    | done => exact endPos
-    | step h => exact (stop h).elim
-  | step h step _ ih =>
-    intro k u path
-    cases path with
-    | done => exact ⟨h.1,h.2.2⟩
-    | step _ head tail =>
-      cases Automatic.uniqueStep step head
-      exact ih stop endPos _ _ tail
 
 private theorem livePath {A : Annot} {pc fp : Nat} (layout : ready A pc)
     (small : fp+3 < 2^64) (path : RunS m (inside (1+pc) fp) 4
@@ -459,24 +434,16 @@ private theorem livePath {A : Annot} {pc fp : Nat} (layout : ready A pc)
   have h := layout
   simp only [ready,Bool.and_eq_true,beq_iff_eq] at h
   obtain ⟨⟨size,_⟩,rows⟩ := h
-  refine ⟨RunS.mono ?_ path,ret,rfl,?_⟩
-  · rintro u ⟨lo,hi,_⟩
-    refine ⟨.inl ⟨by omega,by omega⟩,?_⟩
-    rintro ⟨stop,_⟩
-    rw [show u.pc = 1+pc+(u.pc-(1+pc)) by omega] at stop
+  refine path_of path (fun u ⟨lo,hi,top⟩ => ⟨by omega,by omega,top,fun ⟨stop,_⟩ => ?_⟩)
+    ret rfl small ?_
+  · rw [show u.pc = 1+pc+(u.pc-(1+pc)) by omega] at stop
     have := (returns layout (by omega)).mp stop
     omega
-  intro n u run
-  have stop : ¬A.Live m false 1 fp (last (1+pc) fp) := fun h => h.2 ⟨ret,rfl⟩
-  obtain ⟨lo,upper⟩ := bounded path stop (by simp [last]) n u run
-  refine ⟨Nat.lt_of_le_of_lt upper small,?_⟩
-  intro i c eq hi hc ref k hb
+  intro u seen i c eq hi hc
+  have lo : 1+pc ≤ u.pc := seen.elim (·.1) (· ▸ Nat.le_add_right ..)
   have row := List.all_eq_true.mp rows i (List.mem_range.mpr hi)
   simp only [hc,Option.all_some,Bool.or_eq_true,decide_eq_true_eq] at row
-  rcases row with earlier | ⟨base,_⟩
-  · omega
-  · rw [base] at hb
-    contradiction
+  exact row.elim (fun earlier => by omega) (unranged ·.1)
 
 /-- Every candidate pointer to an actual copy of the argument in this
 image works, including an alias. This theorem contains no ownership claim. -/
@@ -506,9 +473,7 @@ theorem possible (h : Verified p c cert md f)
       show addr (n+4) (-3) = some (n+1) from back (n+1) 3,
       show mem (n+1) = some x from atFrame c x ptr 0]
   have machine : Automatic.Run p c cert md h.report f [[x]] mem 1 entry final :=
-    ⟨⟨_,h.entry,rfl⟩,loaded c x ptr,by unfold n at size; omega,fun _ => rfl,rfl,params,
-      path.ret,path.frame,false,4,path.steps,fun i u hr => (path.safe i u hr).1,
-      fun i u j comp hr => (path.safe i u hr).2 j comp⟩
+    run_of path h.entry rfl rfl (loaded c x ptr) (by unfold n at size; omega) (fun _ => rfl) params
   obtain ⟨ptr',out,ret,_⟩ := all_returns h machine
   have eq : some ptr = some ptr' := (show mem entry.fp = some ptr from atFrame c x ptr 3).symm.trans
     out.choice
@@ -584,10 +549,8 @@ theorem alias_possible (h : Verified p c cert md f) (x : Felt) :
       Casm.Run mem 5 entry (Automatic.exit final) ∧ Returned mem entry final ptr x ∧
       ∀ prior : Memory, ∀ other cap, ¬Owned prior
         (reserved 1 c.bytecode.size entry.fp other) ptr.val cap [] := by
-  have eq : (aliasInput c).val = c.bytecode.size+1 := by
-    have := h.size.2
-    have lt : 2^64 < PRIME := by decide
-    rw [aliasInput,Felt.val_ofNat',Nat.mod_eq_of_lt (by omega)]
+  have eq : (aliasInput c).val = c.bytecode.size+1 :=
+    WriteOnce.val_small (Nat.lt_trans (by have := h.size.2; omega) field_room)
   have place : Automatic.memoryAt (image c x (aliasInput c)) (aliasInput c).val = some x := by
     rw [eq]
     exact atFrame c x (aliasInput c) 0
@@ -597,9 +560,6 @@ theorem alias_possible (h : Verified p c cert md f) (x : Felt) :
   apply free.separate 0 free.positive
   rw [eq]
   exact .inr (.inl ⟨Nat.le_refl _,by change c.bytecode.size+1 < c.bytecode.size+7; omega⟩)
-
-
-
 
 /-- The fresh witness satisfies the common checked-outcome execution
 contract, including the word at the independently checked image index. -/
@@ -623,7 +583,7 @@ theorem execution (h : Verified p c cert md f) (x : Felt) :
     rw [Array.getElem?_eq_getElem bound]
     simpa [Automatic.memoryAt,Array.getElem?_eq_getElem bound] using out.element
   have small := h.size.2
-  have lt : 2^64 < PRIME := by decide
+  have lt := field_room
   change c.bytecode.size+7 ≤ (fresh c).val ∧ _
   exact ⟨by rw [fresh_val h]; omega,by rw [fresh_val h]; omega,bound,here⟩
 

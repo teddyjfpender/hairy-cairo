@@ -1,11 +1,12 @@
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Nominal invocation plans for exact-source proofs
+/-!
+# Reading the statements of a Sierra program by name
 
-Type and function identifiers remain those of the parsed program. The plan
-resolves the declaration at every original index before comparing generic
-arguments, variable identities, branch order and destinations. Unsupported
-argument kinds and undeclared or unused operations are refused.
+A plan lists the expected statements of a program. `Matches` compares it with the parsed program: each statement
+is resolved through the declarations, and then the generic arguments, the variables, the order of the branches and
+their targets are compared. The identifiers stay those of the program. An argument of an unknown kind is refused,
+and so is an operation without a declaration.
 -/
 
 namespace HairyCairoChecker.Source.InvocationPlan

@@ -1,8 +1,11 @@
 import HairyCairoSpec.Source.Reader
 
 /-!
-Compatibility is a second judgement. No choice of policy can change the
-mathematical answer. This module is scoped to closed Boolean observations.
+# Accepting the results of a closed Boolean program
+
+The caller chooses a policy. Every policy asks that the program is legal and that the candidate's results are those
+of the source model, so no choice can change the mathematical answer (`Policy.sound`). `strict` asks the same of a
+reference compiler. The second half is about charges: a change of price is not visible in the results alone.
 -/
 
 namespace HairyCairoSpec.Source.Closed

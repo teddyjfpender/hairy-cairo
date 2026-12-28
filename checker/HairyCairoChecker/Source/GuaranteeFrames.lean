@@ -2,11 +2,12 @@ import HairyCairoChecker.Source.CompiledSplit
 import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Verified entry layout and concrete images of bounded_guarantees
+/-!
+# The images of `bounded_guarantees`
 
-The source specifies signed results and range usage. Witnesses are made
-separately using the branch condition and the three Euclidean divisions
-suggested by the hints. They receive no authority to choose a result.
+The entries, the ABI and the memory of each call. The source model fixes the signed results and the use of the
+range-check builtin. The witnesses are computed separately, from the condition of the branch and the three
+divisions that the hints suggest, and they cannot choose a result.
 -/
 
 namespace HairyCairoChecker.Source.GuaranteeProof
@@ -41,9 +42,6 @@ theorem zero_injective (i j : Fin 11) (h : args (.zero i) = args (.zero j)) : i 
 /-- No wrap or alias is possible at the split's input boundary. -/
 theorem split_input (x : Word) : (Felt.ofNat' x.val).val = x.val :=
   (Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt (Nat.lt_trans x.isLt (by decide)))
-
-/-- The split consumes exactly the eight cells prescribed by the source. -/
-theorem split_result (x : Word) : result (.split x) = [[90]] := rfl
 
 /-- Metered source semantics, including the closed caller and both open functions. -/
 def model (_ : Upstream) : Semantics ByteArray Call (List Sierra.Value) where

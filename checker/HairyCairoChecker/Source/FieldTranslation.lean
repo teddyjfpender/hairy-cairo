@@ -1,7 +1,12 @@
 import HairyCairoChecker.Source.CompiledField
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Nominal ABI and preservation for the pinned felt_arith pair -/
+/-!
+# Validating `felt_arith`
+
+The ABI, the policy and the checks for the field file with two entries. `CompiledField` has the runs of
+the machine. An accepted artifact runs both entries as the source model says, for all field elements.
+-/
 
 namespace HairyCairoChecker.Source.FieldTranslation
 
