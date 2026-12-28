@@ -521,6 +521,15 @@ theorem run_first {v : Val} (row : f.raw vs = (b, v :: outs)) (fits : f.widths[b
     (Head.result (.fn f) 0).run o vs = v := by
   simp only [Head.run, run_fn row fits, List.getElem?_cons_zero, Option.getD_some]
 
+/-- The value of a function whose table has a test, when the test holds and when it fails. -/
+theorem run_yes {v : Val} {c : Prop} {_ : Decidable c} {other : Nat × List Val} (holds : c)
+    (row : f.raw vs = if c then (b, v :: outs) else other) (fits : f.widths[b]? = some (outs.length + 1)) :
+    v = (Head.result (.fn f) 0).run o vs := (run_first (row.trans (ite_eq_left holds)) fits).symm
+
+theorem run_no {v : Val} {c : Prop} {_ : Decidable c} {other : Nat × List Val} (fails : ¬c)
+    (row : f.raw vs = if c then other else (b, v :: outs)) (fits : f.widths[b]? = some (outs.length + 1)) :
+    v = (Head.result (.fn f) 0).run o vs := (run_first (row.trans (ite_eq_right fails)) fits).symm
+
 theorem run_build (n : Nat) (vs : List Val) :
     (Fn.fn (.build (n + 1))).run o vs = (0, [join n vs]) := run_fn rfl rfl
 
@@ -929,35 +938,35 @@ theorem Known.close_sound (h : ks.Hold o φ) (e : Ex) : (ks.close e).val o φ = 
   -- The facts decide the test that the function makes, and so the row of its table.
   case h_2 =>
     split
-    · next d => rw [Ex.minus_val, Ex.val_two]; exact .symm (run_first (by exact ite_eq_right (Bool.eq_false_iff.mp (less_no h d))) (by rfl))
-    · next d => rw [Ex.plus_val, Ex.minus_val, Ex.val_two]; exact .symm (run_first (by exact ite_eq_left (less_yes h d)) (by rfl))
+    · next d => rw [Ex.minus_val, Ex.val_two]; exact run_no (Bool.eq_false_iff.mp (less_no h d)) rfl rfl
+    · next d => rw [Ex.plus_val, Ex.minus_val, Ex.val_two]; exact run_yes (less_yes h d) rfl rfl
     · rfl
   case h_3 =>
     split
     · next d =>
       have z := less_yes h d
       rw [Ex.plus_val] at z ⊢
-      rw [Ex.val_two]; exact .symm (run_first (by exact ite_eq_left z) (by rfl))
+      rw [Ex.val_two]; exact run_yes z rfl rfl
     · next d =>
       have z := less_no h d
       rw [Ex.plus_val] at z
       rw [Ex.minus_val, Ex.plus_val]
-      rw [Ex.val_two]; exact .symm (run_first (by exact ite_eq_right (Bool.eq_false_iff.mp z)) (by rfl))
+      rw [Ex.val_two]; exact run_no (Bool.eq_false_iff.mp z) rfl rfl
     · rfl
   case h_4 | h_6 =>
     split
-    · next d => rw [Ex.val_one]; exact .symm (run_first (by exact ite_eq_left (less_yes h d)) (by rfl))
+    · next d => rw [Ex.val_one]; exact run_yes (less_yes h d) rfl rfl
     · rfl
   case h_5 =>
     split
     · next d =>
       have z := less_yes h d
       rw [Ex.plus_val] at z
-      rw [Ex.val_one]; exact .symm (run_first (by exact ite_eq_left z) (by rfl))
+      rw [Ex.val_one]; exact run_yes z rfl rfl
     · rfl
   case h_7 | h_8 | h_9 =>
     split
-    · next d => rw [Ex.val_one]; exact .symm (run_first (by exact ite_eq_right (same_no h d)) (by rfl))
+    · next d => rw [Ex.val_one]; exact run_no (same_no h d) rfl rfl
     · rfl
   case h_10 => rfl
 
