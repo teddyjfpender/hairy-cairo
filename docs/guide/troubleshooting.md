@@ -10,7 +10,8 @@ hc explain OBL-COMPLETE
 
 ```text
 OBL-COMPLETE
-  Why: The compiler has no proof rule for one or more operations. The report lists the first ones.
+  Why: The compiler has no proof rule for one or more operations. The report lists the first
+    ones.
   What to do: Avoid the operation, or wait for a rule
   From docs/guide/read-a-report.md, The step from Sierra to CASM was refused
 ```
