@@ -13,14 +13,6 @@ namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
-theorem Check.back_emit (q : Check) (d : Nat) :
-    (⟨(q.lhs.shift d).back d, (adjust d q.rhs).back d, q.inc⟩ : Check) = q := by
-  rcases q with ⟨a, r, inc⟩
-  cases r with
-  | binOp op a b => cases b <;> simp only [adjust, ResOperand.back, DerefOrImm.shift,
-      DerefOrImm.back, CellRef.back_shift]
-  | _ => simp only [adjust, ResOperand.back, CellRef.back_shift]
-
 /-- The rest `code` of a fragment of `size` words lies at word `pc` and can be executed there. -/
 structure Ready (mem : Memory) (s : Registers) (size pc : Nat) (code : List Instr) : Prop where
   /-- The code reaches the end of the fragment. -/
@@ -31,7 +23,7 @@ structure Ready (mem : Memory) (s : Registers) (size pc : Nat) (code : List Inst
   loaded : Loaded mem (s.pc + pc) (wordsOf code)
   /-- Every cell has a value. -/
   total : ∀ a, (mem a).isSome
-  /-- The two cells below `fp` exist. -/
+  /-- The cell just below `fp` exists. -/
   frame : 1 ≤ s.fp
   /-- Offsets in the fragment do not wrap. -/
   small : s.pc + size < 2 ^ 64

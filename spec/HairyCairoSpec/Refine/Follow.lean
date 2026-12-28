@@ -114,6 +114,15 @@ theorem Check.back_zero (q : Check) : (⟨q.lhs.back 0, q.rhs.back 0, q.inc⟩ :
   | binOp op a b => cases b <;> simp only [ResOperand.back, DerefOrImm.back, CellRef.back_zero]
   | _ => simp only [ResOperand.back, CellRef.back_zero]
 
+/-- An equation that was moved into the code, named from the entry again. -/
+theorem Check.back_emit (q : Check) (d : Nat) :
+    (⟨(q.lhs.shift d).back d, (adjust d q.rhs).back d, q.inc⟩ : Check) = q := by
+  rcases q with ⟨a, r, inc⟩
+  cases r with
+  | binOp op a b => cases b <;> simp only [adjust, ResOperand.back, DerefOrImm.shift,
+      DerefOrImm.back, CellRef.back_shift]
+  | _ => simp only [adjust, ResOperand.back, CellRef.back_shift]
+
 /-- Names the cells of a step from the entry, where `ap` has moved by a number. -/
 macro "at_entry" h:Lean.Parser.Tactic.location : tactic => `(tactic| simp only [CellRef.back_shift,
   CellRef.back_zero, CellRef.back_ap, CellRef.back_fp, DerefOrImm.back, ResOperand.back, CellExpr.back,
@@ -183,13 +192,7 @@ theorem block (qs : Checks)
   | nil => exact h trivial
   | cons q qs ih =>
     refine .assert fun holds => ih fun more => ?_
-    have same : (⟨(q.lhs.shift d).back d, (adjust d q.rhs).back d, q.inc⟩ : Check) = q := by
-      rcases q with ⟨a, r, inc⟩
-      cases r with
-      | binOp op a b => cases b <;> simp only [adjust, ResOperand.back, DerefOrImm.shift,
-          DerefOrImm.back, CellRef.back_shift]
-      | _ => simp only [adjust, ResOperand.back, CellRef.back_shift]
-    have := h ⟨same ▸ holds, more⟩
+    have := h ⟨Check.back_emit q d ▸ holds, more⟩
     simp only [Checks.emit, codeSize_cons, apIncs, List.map_cons, List.sum_cons, List.length_cons]
       at this
     simpa only [Check.emit, Nat.add_assoc, Nat.add_comm 1, apIncs] using this
