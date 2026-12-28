@@ -18,13 +18,18 @@ import tempfile
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-from lean_execution import BRIDGE, prepare  # noqa: E402
+from lean_execution import BRIDGE, prepare, sources  # noqa: E402
 
 VM_ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Memory.Relocation",
             "CairoVM.Execution.Dispatch", "CairoVM.Refinement.Base", "CairoVM.Hints.Relation",
             "CairoVM.Refinement.Air.BlakeOpcodeExecution", "CairoVM.Refinement.Air.QM31OpcodeExecution.Transition",
             "CairoVM.Refinement.Air.ResolvedReads")
-VM_SHA256 = "15c2eb12bd158e366108efd825d7bc03ae9c25436c5cbb8174962405ab90b250"
+# These digests include the module paths, source bytes and toolchain files.
+# Only the agreement check supports two releases. Execution uses its own pins.
+VM_PINS = {
+    91: "15c2eb12bd158e366108efd825d7bc03ae9c25436c5cbb8174962405ab90b250",
+    90: "9cae92aecfb6f480bcdab57a056456a33fa23b8fac30aba6717c6491dbde3290",
+}
 FOLDERS = {"HairyCairoSpec": TOOLS.parent / "spec", "VMAgreement": TOOLS / "vm_agreement",
            BRIDGE.stem: BRIDGE.parent}
 MODULES = tuple(f"VMAgreement.{p.stem}" for p in sorted((TOOLS / "vm_agreement/VMAgreement").glob("*.lean")))
@@ -152,13 +157,23 @@ def check_mutant(lean, env, graph, work, mutant):
         require(target in stale, f"{target} does not depend on {module}")
 
 
+def prepare_vm(root, work):
+    graph, actual = sources(root, VM_ROOTS)
+    expected = VM_PINS.get(len(graph))
+    require(expected is not None and actual == expected,
+            f"unexpected cairo-vm-lean source set: {actual} ({len(graph)} modules)")
+    print(f"cairo-vm-lean agreement: {len(graph)} modules, SHA-256 {expected}", flush=True)
+    # prepare recomputes the digest immediately before compiling.
+    return prepare(root, work, VM_ROOTS, expected, timeout=1500)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="prepared cairo-vm-lean checkout")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="hc-vm-agreement-") as tmp:
         work = Path(tmp)
-        lean, env = prepare(args.root.resolve(strict=True), work, VM_ROOTS, VM_SHA256, timeout=1500)
+        lean, env = prepare_vm(args.root.resolve(strict=True), work)
         graph = closure(MODULES)
         for module in graph:
             code, output = compile_module(lean, env, folder(module), module, work)
