@@ -262,15 +262,6 @@ inductive Twin.Rel (l : Layout) : State → SierraSteps.State → Prop
 
 variable {l : Layout} {p : Nat → Option PStmt} {H : RunContext}
 
-private theorem at_point {g pc} : resolve l p g (l.point pc) = match p pc with
-    | some (.ret xs) => some (.finish (names g xs))
-    | some (.invoke sem args edges) =>
-        some (.apply sem (names g args) (edges.map fun e => (l.point e.1, names g e.2)))
-    | some (.call entry ps args xs) =>
-        some (.call (l.scope entry) (l.point entry) (names (l.scope entry) ps)
-          (names g args) (names g xs) (l.point (pc + 1)))
-    | none => none := rfl
-
 theorem Twin.Rel.right {x y y'} (m : Twin.Rel l x y) (a : SierraSteps.Step p H y y') :
     ∃ x', Lowered.Step (resolve l p) H x x' ∧ Twin.Rel l x' y' := by
   cases m with

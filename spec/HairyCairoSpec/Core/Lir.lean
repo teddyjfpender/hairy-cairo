@@ -474,37 +474,33 @@ theorem parameters_related (g : Scope) (xs : List Nat) (vs : List Refine.Value) 
 
 variable {l : Layout}
 
+/-- The resolved code at the point of a statement is the statement with resolved names. -/
+theorem at_point {p : Nat → Option PStmt} {g : Scope} {pc : Nat} : resolve l p g (l.point pc) = match p pc with
+    | some (.ret xs) => some (.finish (names g xs))
+    | some (.invoke sem args edges) =>
+        some (.apply sem (names g args) (edges.map fun e => (l.point e.1, names g e.2)))
+    | some (.call entry ps args xs) =>
+        some (.call (l.scope entry) (l.point entry) (names (l.scope entry) ps)
+          (names g args) (names g xs) (l.point (pc + 1)))
+    | none => none := rfl
+
 /-- Backward simulation for a replayed layout. This works for arbitrary
 effectful primitive relations and for unbounded call depth. -/
 theorem backward {p : Nat → Option PStmt} {h : RunContext} {i : Nat} {v : Env Refine.Value}
     {vs : List Refine.Value} (run : Refine.Returns p h i v vs) (g : Scope) :
     Returns (resolve l p) h g (l.point i) (related g v) vs := by
   induction run generalizing g with
-  | @ret i v args vals code got =>
-    apply Returns.finish (xs := names g args)
-    · simp only [resolve, Layout.point, code]
-    · rw [read_related, got]
-  | @invoke i v sem args edges b ins outs dst xs vals code got pre rel edge len _ ih =>
-    refine Returns.apply (sem := sem) (args := names g args)
-      (edges := edges.map fun e => (l.point e.1,names g e.2)) (b := b)
-      (ins := ins) (outs := outs) (dst := l.point dst) (xs := names g xs) ?_ ?_ pre rel ?_ ?_ ?_
-    · simp only [resolve, Layout.point, code]
-    · rw [read_related, got]
-    · simp [List.getElem?_map, edge]
-    · simpa [names] using len
-    · rw [consume_related, assign_related]
-      exact ih g
-  | @call i v entry ps args xs ins outs vals code got _ len _ inner outer =>
-    refine Returns.call (k := l.scope entry) (entry := l.point entry) (next := l.point (i+1))
-      (ps := names (l.scope entry) ps) (args := names g args) (xs := names g xs)
-      (ins := ins) (outs := outs) ?_ ?_ ?_ ?_ ?_
-    · simp only [resolve, Layout.point, code]
-    · rw [read_related, got]
-    · rw [parameters_related]
-      exact inner _
-    · simpa [names] using len
-    · rw [consume_related, assign_related]
-      exact outer g
+  | ret code got => exact .finish (by rw [at_point, code]) (by rw [read_related, got])
+  | invoke code got pre rel edge len _ ih =>
+    refine .apply (by rw [at_point, code]) (by rw [read_related, got]) pre rel
+      (by rw [List.getElem?_map, edge]; rfl) (by simpa [names] using len) ?_
+    rw [consume_related, assign_related]
+    exact ih g
+  | call code got _ len _ inner outer =>
+    refine .call (by rw [at_point, code]) (by rw [read_related, got])
+      (by rw [parameters_related]; exact inner _) (by simpa [names] using len) ?_
+    rw [consume_related, assign_related]
+    exact outer g
 
 /-- A finite Lowered execution prefix that attempts to apply a primitive
 outside its semantic domain. A panic result is an ordinary return, never
@@ -542,40 +538,22 @@ theorem backward_ill {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i
     {v : Env Refine.Value} (bad : Refine.IllTyped p h i v) (g : Scope) :
     IllTyped (resolve l p) h g (l.point i) (related g v) := by
   induction bad generalizing g with
-  | @here i v sem args edges ins code got invalid =>
-    refine IllTyped.here (sem := sem) (args := names g args)
-      (edges := edges.map fun e => (l.point e.1,names g e.2)) (ins := ins) ?_ ?_ invalid
-    · simp only [resolve, Layout.point, code]
-    · rw [read_related, got]
-  | @invoke i v sem args edges b ins outs dst xs code got pre rel edge len _ ih =>
-    refine IllTyped.apply (sem := sem) (args := names g args)
-      (edges := edges.map fun e => (l.point e.1,names g e.2)) (b := b)
-      (ins := ins) (outs := outs) (dst := l.point dst) (xs := names g xs) ?_ ?_ pre rel ?_ ?_ ?_
-    · simp only [resolve, Layout.point, code]
-    · rw [read_related, got]
-    · simp [List.getElem?_map, edge]
-    · simpa [names] using len
-    · rw [consume_related, assign_related]
-      exact ih g
-  | @callIn i v entry ps args xs ins code got _ ih =>
-    refine IllTyped.callIn (k := l.scope entry) (entry := l.point entry) (next := l.point (i+1))
-      (ps := names (l.scope entry) ps) (args := names g args) (xs := names g xs)
-      (ins := ins) ?_ ?_ ?_
-    · simp only [resolve, Layout.point, code]
-    · rw [read_related, got]
-    · rw [parameters_related]
-      exact ih _
-  | @callRet i v entry ps args xs ins outs code got run len _ ih =>
-    refine IllTyped.callRet (k := l.scope entry) (entry := l.point entry) (next := l.point (i+1))
-      (ps := names (l.scope entry) ps) (args := names g args) (xs := names g xs)
-      (ins := ins) (outs := outs) ?_ ?_ ?_ ?_ ?_
-    · simp only [resolve, Layout.point, code]
-    · rw [read_related, got]
-    · rw [parameters_related]
-      exact backward run _
-    · simpa [names] using len
-    · rw [consume_related, assign_related]
-      exact ih g
+  | here code got invalid =>
+    exact .here (by rw [at_point, code]) (by rw [read_related, got]) invalid
+  | invoke code got pre rel edge len _ ih =>
+    refine .apply (by rw [at_point, code]) (by rw [read_related, got]) pre rel
+      (by rw [List.getElem?_map, edge]; rfl) (by simpa [names] using len) ?_
+    rw [consume_related, assign_related]
+    exact ih g
+  | callIn code got _ ih =>
+    refine .callIn (by rw [at_point, code]) (by rw [read_related, got]) ?_
+    rw [parameters_related]
+    exact ih _
+  | callRet code got run len _ ih =>
+    refine .callRet (by rw [at_point, code]) (by rw [read_related, got])
+      (by rw [parameters_related]; exact backward run _) (by simpa [names] using len) ?_
+    rw [consume_related, assign_related]
+    exact ih g
 
 /-! The converse simulation. Resolving the local names cannot introduce a new
 return value or a failing precondition, including in a nested call. -/
@@ -593,29 +571,28 @@ theorem mapped_edge {g : Scope} {edges : List (Nat × List Nat)} {b : Nat} {dst 
     cases e
     exact ⟨pc, vars, rfl, rfl, rfl⟩
 
+/-- `source_of eq op got`: the store is the related one, so the operation `op` comes from a statement of
+the program and `got` reads the environment. -/
+local macro "source_of " eq:ident op:ident got:ident : tactic => `(tactic| (
+  subst $eq
+  unfold resolve at $op:ident
+  split at $op:ident <;> cases $op:ident
+  rw [read_related] at $got:ident))
+
 theorem forward {p : Nat → Option PStmt} {h : RunContext} {i : Point} {g : Scope} {s : Store}
     {v : Env Refine.Value} {vs : List Refine.Value} (run : Returns (resolve l p) h g i s vs)
     (eq : s = related g v) : Refine.Returns p h i.1 v vs := by
   induction run generalizing v with
   | @finish g i s xs vs op got =>
-    subst s
-    unfold resolve at op
-    split at op <;> cases op
-    rw [read_related] at got
+    source_of eq op got
     exact .ret (by assumption) got
   | @apply g i s sem args edges b ins outs dst xs vs op got pre rel edge len _ ih =>
-    subst s
-    unfold resolve at op
-    split at op <;> cases op
-    rw [read_related] at got
+    source_of eq op got
     obtain ⟨pc, vars, branch, rfl, rfl⟩ := mapped_edge edge
     refine .invoke (by assumption) got pre rel branch (by simpa [names] using len) ?_
     exact ih (by rw [consume_related, assign_related])
   | @call g k i entry next s ps args xs ins outs vs op got _ len _ inner outer =>
-    subst s
-    unfold resolve at op
-    split at op <;> cases op
-    rw [read_related] at got
+    source_of eq op got
     refine .call (by assumption) got (inner (parameters_related ..)) (by simpa [names] using len) ?_
     exact outer (by rw [consume_related, assign_related])
 
@@ -624,30 +601,18 @@ theorem forward_ill {p : Nat → Option PStmt} {h : RunContext} {i : Point} {g :
     Refine.IllTyped p h i.1 v := by
   induction bad generalizing v with
   | @here g i s sem args edges ins op got invalid =>
-    subst s
-    unfold resolve at op
-    split at op <;> cases op
-    rw [read_related] at got
+    source_of eq op got
     exact .here (by assumption) got invalid
   | @apply g i s sem args edges b ins outs dst xs op got pre rel edge len _ ih =>
-    subst s
-    unfold resolve at op
-    split at op <;> cases op
-    rw [read_related] at got
+    source_of eq op got
     obtain ⟨pc, vars, branch, rfl, rfl⟩ := mapped_edge edge
     refine .invoke (by assumption) got pre rel branch (by simpa [names] using len) ?_
     exact ih (by rw [consume_related, assign_related])
   | @callIn g k i entry next s ps args xs ins op got _ ih =>
-    subst s
-    unfold resolve at op
-    split at op <;> cases op
-    rw [read_related] at got
+    source_of eq op got
     exact .callIn (by assumption) got (ih (parameters_related ..))
   | @callRet g k i entry next s ps args xs ins outs op got run len _ ih =>
-    subst s
-    unfold resolve at op
-    split at op <;> cases op
-    rw [read_related] at got
+    source_of eq op got
     refine .callRet (by assumption) got (forward run (parameters_related ..))
       (by simpa [names] using len) ?_
     exact ih (by rw [consume_related, assign_related])
