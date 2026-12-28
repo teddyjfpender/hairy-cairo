@@ -39,7 +39,8 @@ This file lists what changed for people who use hairy-cairo.
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
 
 - `hc explain CODE` says what an error, a refusal or a claim means and what to do. The text is the one of these pages, so it
-  works without the repository and cannot differ from them. An error names the command to run in its line `help:`.
+  works without the repository and cannot differ from them. Many errors name the command to run in a
+  line `help:`. The text report of `hc certify` has no such line, and it shows the code of an error only with `--json`.
 - An error names what you probably meant: a command, an option, a file or an entry point that differs in a few letters. A wrong
   path, a wrong version of Scarb and a directory for results that is there already have codes: `missing-file`, `wrong-version` and
   `output-exists`. They had the code `other` before.

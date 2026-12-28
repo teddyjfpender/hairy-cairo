@@ -17,8 +17,8 @@ const PAGES: [(&str, &str); 3] = [
     ("docs/guide/troubleshooting.md", include_str!("../../../docs/guide/troubleshooting.md")),
 ];
 /// A table whose first column has one of these titles explains the words in that column.
-const TITLES: [&str; 7] =
-    ["Code", "Text", "Message", "Text in the report", "Claim", "Strength", "State"];
+const TITLES: [&str; 8] =
+    ["Code", "Text", "Message", "Text in the report", "Claim", "Strength", "State", "First line"];
 const WIDTH: usize = 96;
 
 #[derive(Debug, clap::Args)]
@@ -86,18 +86,38 @@ fn keys(row: &Row) -> impl Iterator<Item = &'static str> {
     row.cells[0].split('`').skip(1).step_by(2)
 }
 
-/// How well a row fits, or `None`. The whole word is best, then the longest part.
+/// Whether the text has the parts of this key in their order. `...` in a key stands for any text.
+fn has(text: &str, key: &str) -> bool {
+    key.split("...").try_fold(text, |rest, part| Some(rest.split_once(part)?.1)).is_some()
+}
+
+/// How well a row fits, or `None`. The whole word is best, then the code at the start of a message
+/// together with the row for all codes of its kind, then the longest part.
 fn fit(row: &Row, wanted: &str) -> Option<usize> {
     let whole = |key: &str| key.eq_ignore_ascii_case(wanted);
+    let code = |key: &str| {
+        key.split_once(':').is_some_and(|(code, _)| whole(code))
+            || key
+                .strip_suffix('*')
+                .is_some_and(|start| wanted.starts_with(start) && !wanted.contains([' ', ':']))
+    };
     let part = |key: &str| {
-        let found = match key.strip_suffix('*') {
-            Some(start) => wanted.split([' ', ':']).any(|word| word.starts_with(start)),
+        let found = if let Some(start) = key.strip_suffix('*') {
+            wanted.split([' ', ':']).any(|word| word.starts_with(start))
+        } else {
             // A short word such as `other` is in many messages.
-            None => (key.contains([' ', '-', '_']) && wanted.contains(key)) && key.len() > 6,
+            let long = key.replace("...", "").len() > 6;
+            long && (key.contains([' ', '-', '_']) || key.contains("...")) && has(wanted, key)
         };
         found.then_some(key.len())
     };
-    if keys(row).any(whole) { Some(usize::MAX) } else { keys(row).filter_map(part).max() }
+    if keys(row).any(whole) {
+        Some(usize::MAX)
+    } else if keys(row).any(code) {
+        Some(usize::MAX - 1)
+    } else {
+        keys(row).filter_map(part).max()
+    }
 }
 
 /// The rows that fit best.
@@ -211,7 +231,8 @@ fn list() -> String {
 }
 
 pub(crate) fn run(options: &Options) -> ExitCode {
-    let Some(wanted) = options.code.as_deref().map(str::trim) else { return show(&list()) };
+    let wanted = options.code.as_deref().map(str::trim).filter(|word| !word.is_empty());
+    let Some(wanted) = wanted else { return show(&list()) };
     let found = find(wanted);
     if !found.is_empty() {
         return show(&text(&found));
@@ -266,6 +287,45 @@ mod tests {
             Some("OBL-PROJECT-PLUGIN")
         );
         assert_eq!(code_in("no code at all"), None);
+    }
+
+    #[test]
+    fn a_part_of_a_message_finds_its_row() {
+        let all = |word: &str| find(word).iter().map(|row| row.cells[0]).collect::<Vec<_>>();
+        assert_eq!(all("E3001"), ["`E3001: use after move`"]);
+        assert_eq!(all("FE-SYN-6"), ["`FE-SYN-*`", "`FE-SYN-6: the file ... does not exist`"]);
+        assert_eq!(all("FE-SYN-6: the file x.cairo does not exist"), all("FE-SYN-6")[1..]);
+        assert_eq!(all("NOT CERTIFIED"), ["`NOT CERTIFIED`"]);
+        assert_eq!(all("CERTIFIED").len(), 2);
+        assert_eq!(all("CERTIFIED: Cairo source to CASM (exact)").len(), 1);
+        assert_eq!(
+            all("the required claim typed was not reached"),
+            ["`the required claim ... was not reached`"]
+        );
+        assert!(has("a b c", "a ... c") && !has("c b a", "a ... c"));
+    }
+
+    /// `hc explain` prints one row, so no cell can lean on the row above it.
+    #[test]
+    fn every_row_stands_on_its_own() {
+        for row in rows() {
+            for cell in &row.cells {
+                let leans = cell.starts_with("The same")
+                    && !cell.starts_with("The same results as")
+                    || ["As the line", "That other"].iter().any(|start| cell.starts_with(start))
+                    || [
+                        "line above",
+                        "row above",
+                        "this table",
+                        "Do the same",
+                        "[above]",
+                        "[below]",
+                    ]
+                    .iter()
+                    .any(|text| cell.contains(text));
+                assert!(!leans, "{}, {}: {cell}", row.page, row.cells[0]);
+            }
+        }
     }
 
     #[test]

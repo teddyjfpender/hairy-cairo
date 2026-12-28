@@ -127,10 +127,7 @@ pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Produ
         match valid(&product) {
             Ok(()) => return Ok(product),
             Err(err) if std::env::var_os("HC_TRACE_CANDIDATES").is_some() => {
-                super::detail(format_args!(
-                    "divisor sharing declined ({} cuts): {err}",
-                    omit.len()
-                ));
+                eprintln!("divisor sharing declined ({} cuts): {err}", omit.len());
             }
             Err(_) => {}
         }

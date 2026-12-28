@@ -214,7 +214,13 @@ fn correct(text: &str, options: &Options) -> String {
         );
     }
     if first.contains(" argument") && first.contains(", not ") {
+        if first.contains(" takes 0 arguments") {
+            return "leave out the values after the path".into();
+        }
         return format!("put one value for each parameter after the path, and {values}");
+    }
+    if options.entry.is_some() && !first.contains("Choose one with --entry") {
+        return values.into();
     }
     format!("choose the function with --entry, and {values}")
 }

@@ -36,8 +36,8 @@ Without a code, find your message in a table below. For problems with the build,
 | `no gas costs. Install hc-oracle` | `hc-oracle` is missing. Run `make install`, or use `--no-gas` to check the program without a gas counter. That is another program. |
 | `stopped after the time limit` | Give more time: `--timeout 3600`. Large contracts and a busy machine need it. |
 | `gave an untrusted answer` | The answer of a tool does not fit the files. Run `unset` for each variable that starts with `HC_`, because it can name another version of a tool. Then run `make install` again. If it stays, report it. |
-| `the list of files from the front end hc-hs does not fit the program` | `hc-hs` read other files than the ones that belong to your program. Nothing was proved. Do the same as for an untrusted answer. |
-| `hc-oracle gave another Sierra program` | The two programs that read a contract class do not agree. Nothing was proved. Do the same as for an untrusted answer. |
+| `the list of files from the front end hc-hs does not fit the program` | `hc-hs` read other files than the ones that belong to your program. Nothing was proved. Run `unset` for each variable that starts with `HC_`, because it can name another version of a tool. Then run `make install` again. If it stays, report it. |
+| `hc-oracle gave another Sierra program` | The two programs that read a contract class do not agree. Nothing was proved. Run `unset` for each variable that starts with `HC_`, because it can name another version of a tool. Then run `make install` again. If it stays, report it. |
 | `the official front end in hc-oracle failed` | `hc-oracle` crashed on your program, or it comes from another version. Run `unset HC_ORACLE`. If it stays, please report it, with the program. |
 | `the official front end allows no claim about the source` | `--require` names a claim that `--frontend upstream` can never reach. Leave out one of the two. |
 | `second-backend failed` | Our two compilers made different CASM. Nothing was proved. This is a fault in one of them. Please report it, with the program. |

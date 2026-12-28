@@ -12,7 +12,17 @@ const SINGLE_STEPS: &str = "Single steps, for people who need more control";
 const GROUPS: [(&str, &[&str]); 4] = [
     (
         "Run a program, know what is proved, and what a change does",
-        &["run", "certify", "diff", "same", "upgrade-check", "review", "facts", "panics"],
+        &[
+            "run",
+            "certify",
+            "diff",
+            "same",
+            "upgrade-check",
+            "review",
+            "facts",
+            "panics",
+            "explain",
+        ],
     ),
     ("Use less gas", &["gas", "advise", "bound", "optimize", "verify"]),
     ("Work on the compiler", &["op", "rule"]),
@@ -30,14 +40,12 @@ const GROUPS: [(&str, &[&str]); 4] = [
             "sierra-sections",
             "decode",
             "version",
-            "explain",
         ],
     ),
 ];
 
 const END: &str = "\
 Exit codes: 0 yes or complete, 1 no, 2 error, 3 unknown. The single steps use 1 for every error.
-`hc COMMAND --help` has options and examples, `hc explain CODE` explains an error. See docs/guide.
 ";
 
 /// A command with its page, and its common uses. The first one is the shortest that works for most users.
@@ -242,7 +250,7 @@ fn examples((command, page, lines): &Examples) -> String {
 fn overview(command: &Command) -> String {
     let mut out = String::from(
         "hc checks, compares and improves programs for Cairo 2.22.0. It is experimental, and not audited.\n\
-         Usage: hc COMMAND [OPTIONS]\n",
+         Usage: hc COMMAND [OPTIONS]. `hc COMMAND --help` has options and examples. See docs/guide.\n",
     );
     for (title, names) in GROUPS {
         let _ = writeln!(out, "\n{title}:");
@@ -285,10 +293,13 @@ mod tests {
 
     use super::*;
 
+    /// `hc explain` prints a text for people, and no answer about a program.
+    const NO_REPORT: &str = "explain";
+
     /// The commands with a report. They share their options, exit codes and words.
     fn with_report(command: &Command) -> Vec<&Command> {
         let groups = GROUPS.iter().filter(|(title, _)| *title != SINGLE_STEPS);
-        let names = groups.flat_map(|(_, names)| *names);
+        let names = groups.flat_map(|(_, names)| *names).filter(|name| **name != NO_REPORT);
         let mut out: Vec<_> = names.filter_map(|name| command.find_subcommand(name)).collect();
         let nested: Vec<_> = out.iter().flat_map(|command| command.get_subcommands()).collect();
         out.extend(nested);

@@ -799,7 +799,13 @@ fn correct(error: &clap::Error, page: &str, arguments: &[String]) -> String {
         _ => None,
     };
     let lists = format!("`hc {page} --help` lists the arguments");
-    let meant = |name: &str| format!("use {name}, if you mean this one. {lists}");
+    // The parser also suggests names that have little in common with the word.
+    let meant = |given, name| {
+        let (Some(given), Some(name)) = (text(given), text(name)) else { return lists.clone() };
+        let [word, close] = [&given, &name].map(|text| text.trim_start_matches('-'));
+        near::nearest(word, [close])
+            .map_or_else(|| lists.clone(), |_| format!("use {name}, if you mean this one. {lists}"))
+    };
     match error.kind() {
         ErrorKind::InvalidSubcommand if page.is_empty() || !help::is_command(page) => {
             let all = "`hc --help` lists the commands";
@@ -816,8 +822,8 @@ fn correct(error: &clap::Error, page: &str, arguments: &[String]) -> String {
         _ if page == "gas" && arguments.get(1).is_some_and(|word| near::nearest(word, ["diff"]).is_some()) => {
             "use `hc gas diff OLD NEW` to compare two versions. `hc gas diff --help` lists the arguments".into()
         }
-        ErrorKind::UnknownArgument => text(ContextKind::SuggestedArg).map_or(lists.clone(), |name| meant(&name)),
-        ErrorKind::InvalidValue => text(ContextKind::SuggestedValue).map_or(lists.clone(), |name| meant(&name)),
+        ErrorKind::UnknownArgument => meant(ContextKind::InvalidArg, ContextKind::SuggestedArg),
+        ErrorKind::InvalidValue => meant(ContextKind::InvalidValue, ContextKind::SuggestedValue),
         ErrorKind::MissingRequiredArgument => help::example(page, arguments)
             .map_or(lists.clone(), |line| format!("write it like this: `{line}`. {lists}")),
         _ => lists,

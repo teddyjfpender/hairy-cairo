@@ -26,8 +26,8 @@ A claim is one fact that a check has proved.
 | Claim | In plain words |
 | --- | --- |
 | `sierra-to-casm` | If the CASM returns, its result is one that the Sierra allows. One other case stays open: the Sierra reaches an operation with a value of the wrong type. Every certified program has this claim. |
-| `typed-family` | That other case cannot happen for [admissible inputs](#admissible-inputs). The possible results of each function are known exactly, and they differ only in the addresses of new memory. |
-| `typed` | The same, and there is exactly one result. It includes `typed-family`. |
+| `typed-family` | The case that `sierra-to-casm` leaves open (an operation with a value of the wrong type) cannot happen for [admissible inputs](#admissible-inputs). The possible results of each function are known exactly, and they differ only in the addresses of new memory. |
+| `typed` | The case that `sierra-to-casm` leaves open (an operation with a value of the wrong type) cannot happen for [admissible inputs](#admissible-inputs). Each function has exactly one result for each of them, and it is known exactly. It includes `typed-family`. |
 | `storage-safe` | All invocations and returns satisfy the checked shapes under `external_storage_gas`. Some shapes give cell counts only. [Check the conditions](certify-a-contract.md#check-intermediate-types). |
 | `safe-typing` | No value has the wrong type. It does not say that a result exists, or that there is only one. |
 | `lowered-to-sierra` | The Sierra matches the last form of the program inside the compiler. That form is not compared with your source. |
@@ -36,10 +36,10 @@ A claim is one fact that a check has proved.
 | `source-to-sierra-surcharge` | [Add a fee](../certify.md#check-a-split-fee-or-a-surcharge) to the payer's debit. This proof ends at Sierra. |
 | `source-to-sierra-transfer` | A [u128 transfer](../certify.md#check-the-panic-words-of-a-transfer) returns both new balances or one exact panic word. The debit check comes first. This proof ends at Sierra. |
 | `source-to-casm` | The CASM follows the Cairo source, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
-| `source-to-casm-exact` | The same, with exact results |
+| `source-to-casm-exact` | The CASM follows the Cairo source with exact results, at the strength that the report prints. It covers every run that a verifier accepts and that meets the assumptions. |
 | `source-to-casm-honest` | A weaker form of `source-to-casm`, **only for runs with an [honest placement of memory](#honest-placement)**. A report has it only next to `source-to-casm`, in a row of its own. |
 | `finished-calls` | Take any call of the contract that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for every entry point, all calldata and every caller. |
-| `finished-calls-listed` | The same, but only for the entry points that the report lists under the claim. `finished-calls` includes it. |
+| `finished-calls-listed` | Only for the entry points that the report lists under the claim: take any call of one of them that ends and meets the assumptions. The Sierra program has a run with the same system calls in the same order, with the same gas, and with the same result or panic. This holds for all calldata and every caller. `finished-calls` includes this claim. |
 | `contract-entry` | The selected metered call in the stated domain of the entry proof |
 | `contract-class` | A prover for whole classes accepts every entry point of the class against its model of a Starknet call. This is another claim than `finished-calls`. It needs a separate prover, which is off by default. |
 | `optimized-to-original` | The machine code of an optimized contract does what the **original** Sierra does, and never costs more gas, **up to where the original runs out of gas**. You get it only with `--original`. |
@@ -77,22 +77,22 @@ The word in brackets after a claim is its strength.
 | Strength | Meaning | Good enough for |
 | --- | --- | --- |
 | `same calls and result, never dearer, until out of gas` | For `optimized-to-original`: the same calls to Starknet, the same result, and at each of these places at least as much gas left. All of this ends where the original runs out of gas. | Replacing a contract by its optimized form, if nobody relies on a call that fails for lack of gas |
-| `conditional` | For `sierra-to-casm` it holds for each run that returns and meets the assumptions, with the open case about types. For `contract-entry` and `contract-class` the theorem, domain and premises come from the separate class prover. | Trusting the step to machine code, or the metered call proof in its stated domain |
-| `safe-typed-returns` | Values keep their types. Nothing about how many results there are. | Ruling out the open case |
+| `conditional` | For `sierra-to-casm` it holds for each run that returns and meets the assumptions, with one case left open: the Sierra reaches an operation with a value of the wrong type. For `contract-entry` and `contract-class` the theorem, domain and premises come from the separate class prover. | Trusting the step to machine code, or the metered call proof in its stated domain |
+| `safe-typed-returns` | Values keep their types. Nothing about how many results there are. | Ruling out the case that `sierra-to-casm` leaves open: an operation with a value of the wrong type |
 | `exact-up-to-allocation` | All possible results are known. Only addresses of new memory can differ. The contents of panic data can be left out. | Most programs that use panics, loops or arrays |
 | `deterministic` | Exactly one result for each admissible input | Programs whose result must be unique |
 | `exact` | For a claim about the source: a run exists for each input, and every run that returns gives the result of the source. For `source-to-sierra`, see the line `Runs:`. For `lowered-to-sierra`: the two forms match. | The best that this tool gives |
-| `exact, stored file` | As the line above, but for a program that the checker knows: the same results as a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
+| `exact, stored file` | For a program that the checker knows: a run exists for each input, and every run that returns gives the result of a specification that we wrote by hand for this one file. The checker knows a few files by their exact text. It did not work out the meaning of your source. | Examples of ours. After any change of the file, also of a comment, this proof is gone. |
 | `exact, one run` | The program has no input. Its only run was replayed and has the result of the source. | Programs without input |
 | `recorded-split-fee` | Every input has a recorded run. Every recorded return gives the exact balances or first panic word and the range-check stop. | Unmetered split fees |
-| `recorded-surcharge-fee` | The same guarantee with the fee paid on top of the amount. | Unmetered surcharges |
+| `recorded-surcharge-fee` | Every input has a recorded run. Every recorded return gives the exact balances or first panic word and the range-check stop. The fee is paid on top of the amount. | Unmetered surcharges |
 | `recorded-transfer-words` | A Sierra run that records each array append in memory exists for every input. Every such run that returns shows the exact success data or panic word. | The unmetered u128 transfer only |
 | `exact-words` | As `exact`, for a program that can panic. A panic has the same words as in the source. | The best that this tool gives for a program that can panic |
 | `panic-results` | The same results as the source. If one panics, the other one panics, but the panic data is not compared. For a claim down to CASM, a run exists for each input. | Programs whose callers do not read panic data |
 | `exact, no run shown` | Every run that a verifier accepts gives the result of the source. The proof does not say that such a run exists, because the checker does not know how a prover finds all values. | Trusting a result that somebody proved. Run the program once to see that it can be proved. |
-| `exact-words, no run shown` | The same, for a program that can panic. A panic has the same words as in the source. | The same |
-| `panic-results, no run shown` | The same, but the panic data is not compared | The same, if nobody reads the panic data |
-| `exact, honest placement`, `exact-words, honest placement`, `panic-results, honest placement` | The strengths of `source-to-casm-honest`. They hold only for runs with an [honest placement of memory](#honest-placement). The row of `source-to-casm` above it covers the other runs too. | Nothing more than the row above it |
+| `exact-words, no run shown` | For a program that can panic. Every run that a verifier accepts gives the result of the source, and a panic has the same words as in the source. The proof does not say that such a run exists, because the checker does not know how a prover finds all values. | Trusting a result that somebody proved. Run the program once to see that it can be proved. |
+| `panic-results, no run shown` | Every run that a verifier accepts gives the result of the source. If one panics, the other one panics, but the panic data is not compared. The proof does not say that such a run exists, because the checker does not know how a prover finds all values. | Trusting a result that somebody proved, if nobody reads the panic data. Run the program once to see that it can be proved. |
+| `exact, honest placement`, `exact-words, honest placement`, `panic-results, honest placement` | The strengths of `source-to-casm-honest`. They hold only for runs with an [honest placement of memory](#honest-placement). The claim `source-to-casm` in the same report covers the other runs too. | Nothing more than the claim `source-to-casm` in the same report |
 | `sound-only-words` | For a program with a gas counter. A result without a panic is the result of the source. A panic has the words of the source's panic, or the words `Out of gas` if the run started with too little gas for the places of the source that ask for gas. | Trusting a result and the words of a panic. With enough gas, also `Out of gas` |
 | `calls that end` | For the claims `finished-calls` and `finished-calls-listed`. Every call that ends and meets the assumptions is a call of the Sierra program. | Trusting that the compiler added no behavior to the calls. It says nothing about whether the contract is right. |
 | `sound-only` | A result without a panic is the result of the source. A panic can stand for any panic of the source, or for a run that has no gas left. | Trusting a successful result, and nothing about a failed one |
@@ -201,7 +201,7 @@ Without this step the program is not certified.
 | `OBL-JOIN` | Only with `--original`. The checker cannot compare this CASM with the original Sierra. | Check that both classes belong together. If they do, use `hc verify` on the Sierra. |
 | `OBL-COMPLETE` | The compiler has no proof rule for one or more operations. The report lists the first ones. | Avoid the operation, or wait for a rule |
 | `OBL-GLUE-*`, `OBL-LF-*`, `OBL-CERT-SHAPE`, `OBL-SOUND` | The CASM or the certificate does not fit the Sierra | This is a fault in our compiler. The checker caught it. Please report it, with the program. |
-| `OBL-META-*`, `OBL-ENTRY` | The amounts of gas do not fit the program or the table of costs | The same. If you gave your own table of costs, make it again from this exact Sierra. |
+| `OBL-META-*`, `OBL-ENTRY` | The amounts of gas do not fit the program or the table of costs | This is a fault in our compiler. The checker caught it. Please report it, with the program. If you gave your own table of costs, make it again from this exact Sierra. |
 | `OBL-SIERRA-*` | The checker cannot read this form of Sierra | For a contract class this is expected, but only from the checks `sierra-casm-typed` and `sierra-casm-outcomes` |
 
 ### A claim about results or types was refused
@@ -218,7 +218,7 @@ The check of the strongest claim runs first, so a report can show one refusal fo
 | `unsupported result layout`, `only a terminal error wrap or a direct return is allowed` | The check for `typed-family` follows only some ways to return a panic | Nothing is wrong. Handling the error close to where it happens can help. |
 | `incorrect inputs for`, `incorrect call arguments`, `incorrect return types` | An earlier value has no known type, so the checker cannot go on from here | Look at how the program makes that value. An array, a dictionary or a system call is a common reason. |
 | `recursive call: needs gas measure` | The program has a loop, and the check needs a limit for it. The limit comes from the gas counter. | Leave out `--no-gas` |
-| `OBL-SEMANTIC`, `OBL-AUTO-*` | The names of these checks. The text after them is the reason. The report joins two reasons by `/` if both the check for `typed` and the one for `typed-family` refused. | Find the text in this table |
+| `OBL-SEMANTIC`, `OBL-AUTO-*` | The names of these checks. The text after them is the reason. The report joins two reasons by `/` if both the check for `typed` and the one for `typed-family` refused. | Find that text under [A claim about results or types was refused](#a-claim-about-results-or-types-was-refused) |
 
 ### A call of a contract was refused
 
@@ -229,10 +229,10 @@ in any case.
 | Text | Why | What to do |
 | --- | --- | --- |
 | `no known bound` | The code asks for gas after a system call returned the gas counter, most often in a loop that reads or writes storage. The checker finds no limit for the counter there. | Nothing is wrong. No change of the contract is needed. |
-| `HOST-TYPE` | The checker cannot show that a value has the right type. Often it is an integer from the block, the caller or the transaction, whose range the checker does not know. | The same |
-| `HOST-CLASS: control flow` | The checker has no rule for a jump or a call somewhere in this code, for example before a table of constants. Then it refuses the whole class. | The same |
-| `HOST-CLASS` | The model of a call does not cover something in the class, such as a system call that it does not have, a dictionary, or a result type of its own. | The same |
-| `the model of a call has no messages from L1` | An L1 handler. The claims cover only external entry points and the constructor. | The same |
+| `HOST-TYPE` | The checker cannot show that a value has the right type. Often it is an integer from the block, the caller or the transaction, whose range the checker does not know. | Nothing is wrong. No change of the contract is needed. |
+| `HOST-CLASS: control flow` | The checker has no rule for a jump or a call somewhere in this code, for example before a table of constants. Then it refuses the whole class. | Nothing is wrong. No change of the contract is needed. |
+| `HOST-CLASS` | The model of a call does not cover something in the class, such as a system call that it does not have, a dictionary, or a result type of its own. | Nothing is wrong. No change of the contract is needed. |
+| `the model of a call has no messages from L1` | An L1 handler. The claims cover only external entry points and the constructor. | Nothing is wrong. No change of the contract is needed. |
 | `OBL-CLASS-TABLE`, `OBL-COST-BIND` | The table of entry points or the gas costs do not fit the class | This is a fault in `hc`. Please report it, with the class. |
 
 ### A claim about the Cairo source was refused
@@ -245,15 +245,15 @@ accepts is enough. The program can still be certified without any of them.
 | `OBL-SRC-SCOPE`, `OBL-SRC-FRAGMENT` | The checker can read only a small part of Cairo, and it knows a few stored files by their exact text. Your program is neither. | Nothing is wrong. Functions on `felt252` without loops have the best chance. |
 | `cannot list the functions of the source` | The file has a form that hides which functions it makes, such as a module of its own, a macro or an attribute like `#[test]`. Then nothing can compare the names, and no claim about the source is given. | Move the functions to a file without that form, if you need the claim |
 | `OBL-SRC-NAMES` | The compiled program does not have exactly the functions of your source under their names | If your file is named `core.cairo`, give it another name. Otherwise your program is not at fault. Look for a line `Set in the environment: HC_HS`. Without one, report it. |
-| `OBL-SRC-*` | The source and the compiled program do not fit the narrow form that the check expects | The same. If the check accepted an earlier build of the same source, report it. |
+| `OBL-SRC-*` | The source and the compiled program do not fit the narrow form that the check expects | Nothing is wrong. If the check accepted an earlier build of the same source, report it. |
 | `the source reader refuses the file` | The checker reads only a part of Cairo. The text ends with the first thing that it cannot read, such as a `for` loop, a string or a function of the core library. | Nothing is wrong. If you need the claim, move the logic into a file that avoids it. |
-| `do not match the source arguments` | The check cannot compare a parameter of a function, such as an enum with several forms | The same. Types such as integers, `felt252`, `bool` and tuples have the best chance. |
+| `do not match the source arguments` | The check cannot compare a parameter of a function, such as an enum with several forms | Nothing is wrong. If you need the claim, move the logic into a file that avoids it. Types such as integers, `felt252`, `bool` and tuples have the best chance. |
 | `OBL-TARGET*`, `OBL-CHARGED`, `OBL-NETWORK` | `source-casm` read the source, but one of its checks of the CASM or of the gas does not support the program. The report can still have `source-to-sierra`. | Nothing is wrong |
-| `unsupported character`, `expected fn, found`, `expected inline, found` | The reader of the check without gas knows only simple functions, without `use`, types in angle brackets or strings | The same |
-| `noncanonical word`, `incomplete instruction list` | The check does not read all instructions in this CASM | The same |
-| `hints are outside the closed fragment`, `unable to construct a closed execution witness` | This check replays only programs without input whose run needs no help from the runner | The same |
+| `unsupported character`, `expected fn, found`, `expected inline, found` | The reader of the check without gas knows only simple functions, without `use`, types in angle brackets or strings | Nothing is wrong |
+| `noncanonical word`, `incomplete instruction list` | The check does not read all instructions in this CASM | Nothing is wrong |
+| `hints are outside the closed fragment`, `unable to construct a closed execution witness` | This check replays only programs without input whose run needs no help from the runner | Nothing is wrong |
 | `unsupported charged program` | The gas proof of `source-casm` does not support this program | Nothing is wrong |
-| `no known bound` | The same check found no limit for the gas counter | Nothing is wrong |
+| `no known bound` | The gas proof of `source-casm` found no limit for the gas counter | Nothing is wrong |
 
 ## Reasons that you asked for
 
@@ -263,6 +263,6 @@ accepts is enough. The program can still be certified without any of them.
 | `the required claim ... was not reached` | You used `--require` and the program does not have the claim | Find the check of that claim in the report, and read its reason |
 | `--reject-external refuses the assumption` | The proof uses an assumption whose name starts with `external_` | Read about it in [Assumptions](../assumptions.md). Leave the option out if you accept it. |
 | `OBL-REPEAT` | Never in a report of `hc certify`. It comes from the Lean function `Improve.repeats`, which [carries a property of the CASM of the original](optimize.md#keep-a-property-that-you-proved) to the optimized one. The original is outside the small class for which that is proved. The text after the code says why. | Prove the property about the Sierra of the original instead |
-| `the checker did not accept the step from Sierra to CASM` | See [above](#the-step-from-sierra-to-casm-was-refused) | |
+| `the checker did not accept the step from Sierra to CASM` | See [The step from Sierra to CASM was refused](#the-step-from-sierra-to-casm-was-refused) | |
 
 [Check a program with `hc certify`](../certify.md) is the reference for all options and for the JSON report.

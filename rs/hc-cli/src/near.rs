@@ -51,8 +51,16 @@ fn file(wanted: &str, names: &[String]) -> Option<String> {
     nearest(wanted, names()).map(str::to_owned)
 }
 
-/// A path that exists and differs from `wanted` in a few letters, or in a missing extension.
+/// A path that exists and differs from `wanted` in a few letters, or in a missing extension. A path that the
+/// command line names too is another input, such as the other one of two versions.
 pub(crate) fn path(wanted: &Path) -> Option<PathBuf> {
+    let given = std::env::args_os().skip(1).filter_map(|word| Path::new(&word).canonicalize().ok());
+    path_except(wanted, &given.collect::<Vec<_>>())
+}
+
+/// The same without the paths in `given`, which are canonical.
+fn path_except(wanted: &Path, given: &[PathBuf]) -> Option<PathBuf> {
+    let free = |path: &Path| path.canonicalize().map_or(true, |path| !given.contains(&path));
     let mut found = PathBuf::new();
     for part in wanted.components() {
         let next = found.join(part);
@@ -68,10 +76,11 @@ pub(crate) fn path(wanted: &Path) -> Option<PathBuf> {
             .ok()?
             .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
             .filter(|name| !name.starts_with('.') || part.starts_with('.'))
+            .filter(|name| free(&found.join(name)))
             .collect();
         found.push(file(part, &names)?);
     }
-    (!found.as_os_str().is_empty() && found != wanted).then_some(found)
+    (!found.as_os_str().is_empty() && found != wanted && free(&found)).then_some(found)
 }
 
 #[cfg(test)]
@@ -112,6 +121,15 @@ mod tests {
             path(&root.join("bsae.contract_class.json")),
             Some(root.join("base.contract_class.json"))
         );
+        // The other version of two is not what the user meant.
+        for name in ["proj", "proj2/target"] {
+            std::fs::create_dir_all(root.join(name))?;
+        }
+        let given = [root.join("proj").canonicalize()?];
+        assert_eq!(path_except(&root.join("proj3"), &[]), Some(root.join("proj")));
+        assert_eq!(path_except(&root.join("proj3"), &given), Some(root.join("proj2")));
+        let given = [root.join("proj2/target").canonicalize()?];
+        assert_eq!(path_except(&root.join("proj2/tarjet"), &given), None);
         std::fs::remove_dir_all(root)
     }
 }

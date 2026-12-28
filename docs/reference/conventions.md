@@ -24,6 +24,8 @@ error that says so. `hc run` takes no class.
 The [single steps](commands.md), such as `hc compile`, use 0, 1 for every error, and 3 for a program that they do
 not support. A wrong option is 2 there too.
 
+`hc explain` has no report. It ends with 0, or with 2 if no page explains the word.
+
 ## Options
 
 | Option | Meaning |

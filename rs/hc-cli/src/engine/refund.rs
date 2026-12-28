@@ -902,7 +902,7 @@ pub(super) fn apply(found: &Sites, input: &Value, entries: &Costs, keep: &Keep) 
         Ok((doc, moved)) => Ok((doc, moved, json!({"format":"hc-refund/v1","sites":sites}))),
         Err(why) => {
             if std::env::var_os("HC_TRACE_CANDIDATES").is_some() {
-                super::detail(format_args!("refund proposal declined ({count} sites): {why}"));
+                eprintln!("refund proposal declined ({count} sites): {why}");
             }
             Ok(none())
         }

@@ -355,10 +355,21 @@ def mistakes(t: Tests) -> None:
     for command in ("run", "facts", "panics", "bound"):
         text = say(command, "total.cario", code="missing-file", says="next: use total.cairo, if you mean this one")
         require("\nhelp: hc explain missing-file\n" in text, text)
-    say("diff", "total.cario", "total.cairo", code="missing-file", says="next: use total.cairo,")
+    (here / "old.cairo").write_text("fn main() {}\n")
+    say("diff", "total.cario", "old.cairo", code="missing-file", says="next: use total.cairo,")
+    # The other version is not what the user meant: that would compare a file with itself.
+    text = say("diff", "total.cario", "total.cairo", code="missing-file", says="total.cario does not exist")
+    require("use total.cairo," not in text, text)
     say("run", "nothing-like-it.cairo", code="missing-file", says=str(here))
     say("run", "total.cairo", "--entry", "mian", code="usage", says="next: use --entry main,")
     say("run", "total.cairo", "--entry", "main", code="usage", says="one value for each parameter")
+    say("run", "total.cairo", "--entry", "main", "700", code="usage", says="next: write each value as in Cairo")
+    say("run", "total.cairo", "--entry", "other", "7", code="usage", says="next: leave out the values")
+    # Little in common with --no-gas, which compiles another program.
+    say("run", "total.cairo", "--bogus", code="usage", says="next: `hc run --help` lists the arguments")
+    (here / "proj").mkdir()
+    text = say("review", "proj", "proj3", code="usage", says="proj3 does not exist")
+    require("use proj," not in text, text)
     (here / "build/Scarb.toml").write_text("")
     say("facts", "build", code="usage", says="next: give build/target/dev, ")
     say("bound", "build/target/dev", code="usage", says="next: give build/target/dev/a_A.contract_class.json")
@@ -376,6 +387,9 @@ def mistakes(t: Tests) -> None:
     require(done.returncode == 0 and done.stdout.startswith("wrong-version\n") and "docs/errors.md" in done.stdout, f"{done}")
     require("OBL-COMPLETE" in t.call("explain", "refused: OBL-COMPLETE: x").stdout, "a code in a message")
     require("stale-class" in t.call("explain").stdout, "the list of codes")
+    require(t.call("explain", "").stdout == t.call("explain").stdout, "an empty word is no word")
+    require("use after move" in t.call("explain", "E3001").stdout, "a code of the compiler")
+    require("sierra-to-casm" in t.call("explain", "typed-family").stdout, "a claim that stands on its own")
     say("explain", "stale-clas", code="usage", says="use `hc explain stale-class`")
     say("explain", "nothing like that", code="usage", says="no page explains")
 

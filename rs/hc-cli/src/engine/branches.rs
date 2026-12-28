@@ -496,10 +496,10 @@ pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Produ
         let selected = select(&p, &index, &constructors, entries, keep);
         let explain = std::env::var_os("HC_TRACE_CANDIDATES").is_some();
         if explain {
-            super::detail(format_args!(
+            eprintln!(
                 "branch candidates {:?}",
                 selected.iter().map(|s| (s.call, s.callee)).collect::<Vec<_>>()
-            ));
+            );
         }
         let mut sites = selected.as_slice();
         while !sites.is_empty() {
@@ -511,10 +511,10 @@ pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Produ
                     rewrite((input, &p), entries, &constructors, sites, index.largest, strip)?;
                 match valid(&candidate) {
                     Ok(()) => return Ok(candidate),
-                    Err(err) if explain => super::detail(format_args!(
+                    Err(err) if explain => eprintln!(
                         "branch proposal declined ({} sites, strip={strip}): {err}",
                         sites.len()
-                    )),
+                    ),
                     Err(_) => {}
                 }
             }
