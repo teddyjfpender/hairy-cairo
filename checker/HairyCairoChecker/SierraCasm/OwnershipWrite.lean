@@ -87,13 +87,6 @@ def guardOk (t : Table) (g : Guards) (entries : List Nat) : Bool :=
 theorem prot_of_mem {g : Guards} {a b : Nat} (h : (a, b) ∈ g) : prot g a = true :=
   List.any_eq_true.mpr ⟨_, h, by simp⟩
 
-theorem guard_start {t : Table} {g : Guards} {entries : List Nat} (gk : guardOk t g entries = true)
-    {a : Nat} (pa : prot g a = true) : t.start a = true := by
-  simp only [guardOk, Bool.and_eq_true, List.all_eq_true] at gk
-  obtain ⟨e, mem, ea⟩ := List.any_eq_true.mp pa
-  simp only [beq_iff_eq] at ea
-  exact ea ▸ (gk.1.1 e mem).1
-
 theorem guard_func {t : Table} {g : Guards} {entries : List Nat} (gk : guardOk t g entries = true)
     {a b b' : Nat} (h : (a, b) ∈ g) (h' : (a, b') ∈ g) : b = b' := by
   simp only [guardOk, Bool.and_eq_true, List.all_eq_true] at gk
@@ -156,8 +149,7 @@ theorem back_step {ws : List Int} {t : Table} {rets : Nat → Bool} {entries : L
       cases body <;> first | exact tk | cases falls
     | jump hb to _ => exact away (far tk hb to)
     | pass _ to _ => exact fall (Bool.and_eq_true_iff.mp tk).1 to
-    | taken _ _ hb to _ => exact away (far (Bool.and_eq_true_iff.mp tk).2 hb to)
-    | call hb to => exact away (far (Bool.and_eq_true_iff.mp tk).2 hb to)
+    | taken _ _ hb to _ | call hb to => exact away (far (Bool.and_eq_true_iff.mp tk).2 hb to)
     | ret sem => exact away (viaRet (inv.frame.callee (retPc o so pc)) sem)
   · exact away (viaRet cal (Instr.sem_of_step (by decide) (runtime rt) step))
 

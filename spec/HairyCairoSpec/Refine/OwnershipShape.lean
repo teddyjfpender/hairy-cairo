@@ -182,11 +182,6 @@ def Has (H : Heap) (k : Nat) : Shape → Bool → List Word → List Token → P
 
 variable {H : Heap} {k k' : Nat} {own : Bool} {s t : Shape} {ws ws' : List Word} {ts : List Token}
 
-theorem tokensOf_nil {cnt : Nat} {of : Nat → List Token} (h : ∀ j, j < cnt → of j = []) :
-    tokensOf cnt of = [] := by
-  simp only [tokensOf, List.flatMap_eq_nil_iff, List.mem_range]
-  exact h
-
 theorem Has.length (h : Has H k s own ws ts) : ws.length = s.size := by
   induction s generalizing own ws ts with
   | word n => exact h.1

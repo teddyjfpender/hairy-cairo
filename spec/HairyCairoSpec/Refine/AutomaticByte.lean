@@ -299,13 +299,6 @@ theorem Three.exact {heap : Heap} (h : Three heap p x y z w) :
   obtain ⟨one,two,three⟩ := h
   simp [Success,one.middle,two.middle,three.middle]
 
-theorem lane_byte (hx : x.val < 2^8) (hy : y.val < 2^8) :
-    (lane x y).val = x.val ^^^ y.val ∧ (lane x y).val < 2^8 := by
-  have small := Nat.xor_lt_two_pow hx hy
-  unfold lane
-  rw [MathUnsigned.read_nat small (by decide)]
-  exact ⟨rfl, small⟩
-
 /-- Empty memory admits no successful bitwise invocation. -/
 theorem missing_first {heap : Heap}
     (absent : ∀ ys, ¬ Builtin.bitwise.Record heap p [x,y] ys) :
@@ -351,8 +344,6 @@ def records (a b c d : Felt) : List Felt :=
   let y := lane x c
   [a,b] ++ bitwiseOutputs [a,b] ++ [x,c] ++ bitwiseOutputs [x,c] ++
     [y,d] ++ bitwiseOutputs [y,d]
-
-theorem records_length (a b c d : Felt) : (records a b c d).length = 15 := rfl
 
 /-- No nonemptiness postulate is needed. Fifteen cells realize the three
 exact records for arbitrary inputs at a zero segment base. -/

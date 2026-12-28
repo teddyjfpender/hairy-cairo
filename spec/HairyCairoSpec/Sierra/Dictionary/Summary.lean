@@ -81,21 +81,4 @@ theorem Stores.sorted (h : Stores H t out ks) : ks.Pairwise (fun a b => a.val < 
   | nil => exact .nil
   | cons _ lt _ ih => exact .cons lt ih
 
-theorem Stores.at_index {i : Nat} (h : Stores H t out ks)
-    (address : out.val + ks.length * 3 < PRIME) (mem : ks[i]? = some key) :
-    ∃ p : Felt, p.val = out.val + i*3 ∧ Record H p key 0 (t key) := by
-  induction h generalizing i with
-  | nil => simp at mem
-  | @cons p k keys record _ _ ih =>
-    simp only [List.length_cons] at address
-    cases i with
-    | zero =>
-      cases mem
-      exact ⟨p, rfl, record⟩
-    | succ i =>
-      have next : (p+3).val = p.val+3 := by
-        rw [Felt.val_add, show (3 : Felt).val = 3 by decide, Nat.mod_eq_of_lt (by omega)]
-      obtain ⟨q, eq, h⟩ := ih (i := i) (by omega) mem
-      exact ⟨q, by omega, h⟩
-
 end HairyCairoSpec.Sierra.Dictionary
