@@ -554,7 +554,8 @@ def main() -> int:
     if args.run:
         def run(page: str) -> int:
             if page == PATH:
-                return run_path(args.run)
+                # With --write, the pages can change while this runs. Their own test then shows what is left.
+                return 0 if args.write else run_path(args.run)
             return run_workflow(page, args.run) if page in WORKFLOWS else run_page(page, args.run, args.write)
 
         # Each page has a directory of its own. The errors are printed in the order of the pages.
