@@ -322,9 +322,10 @@ program has the run described above. It rests on four parts:
 - `Ty.Good` (`Improve/Types.lean` in the specification) says when cells are a value of a declared type, together
   with everything that their pointers lead to: the elements of an array, the content of a box. Memory never changes,
   so such a value stays one.
-- `Infer.infer` (`checker/HairyCairoChecker/Improve/Infer.lean`) computes types of the results of an operation from
+- `Infer.infer` (`checker/HairyCairoChecker/Improve/Typing.lean`) computes types of the results of an operation from
   the types of its operands, and `Infer.ready` decides whether the types of the operands imply the
-  precondition. Both are proved against the raw relations of Sierra (`infer_sound`, `ready_sound`).
+  precondition. Both are proved against the raw relations of Sierra (`infer_sound` in `Improve/Infer.lean`, `ready_sound`
+  in `Improve/Ready.lean`).
 - `Join.banked` (`Improve/Account.lean`) bounds the gas counter. A refund adds to it, but returns only what the
   program withdrew before or had at the start. The check gives each statement an amount that covers the refunds after it,
   up to the next withdrawals. The counter and the amount together never grow, so the counter stays below `2^128`

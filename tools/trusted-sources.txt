@@ -275,7 +275,8 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # that it finds all of them.
 # Improve/Join states how the CASM of the new program relates to the old one (Joined).
 # To review: Honest, others and Joined. Improve/JoinCases and JoinRun are proof.
-# Improve/Infer types the results of raw operations and Improve/Account bounds the gas counter. Both are proof.
+# Improve/Typing has the tables about the types of raw operations. Improve/Infer proves the types of their results, Improve/Ready
+# their preconditions, and Improve/Account bounds the gas counter. All are proof.
 # Improve/JoinTyped states JoinedTyped, which is Joined with fewer premises. To review: tyOf, Supplied,
 # Hosted, EveryRun, Replaces and JoinedTyped, and Ty.Good in the specification. Arrived and Performed in SierraCasm/Performed
 # say what the machine run does.
@@ -289,7 +290,7 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # Improve/Erc20 proves a property of `transfer` of a real token. To review: Transferred and Transfer. Improve/Erc20Code is the copy.
 # Improve/Realized carries a property of all accepted runs of the CASM of the original. To review: Tells, Join.Realized and Repeats.
 # Improve/Repeat runs the checks of Repeats on files. Its Grips.propose is not trusted.
-checker/HairyCairoChecker/Improve Account Build Carry Cover Erc20 Erc20Code Excerpt Infer Join JoinCases JoinRun JoinTyped Optimized Paths PathsSound Read Realized Repeat Run Verdict
+checker/HairyCairoChecker/Improve Account Build Carry Cover Erc20 Erc20Code Excerpt Infer Join JoinCases JoinRun JoinTyped Optimized Paths PathsSound Read Ready Realized Repeat Run Typing Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
 # premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
 # graphs and are not trusted. Same/Report writes the answer.

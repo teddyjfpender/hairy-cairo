@@ -6,8 +6,8 @@ import HairyCairoSpec.Improve.Region
 `Line.run` follows a few statements without gas and host requests, and writes the value of each
 variable as a term over the classes at the start. It goes through a call if the call returns before
 the line ends, and through a branch if the terms decide it. A term without classes is computed. So a
-call on constants has known results. `Line.crosses` proves that the program does what the terms say. Two straight lines that need the same types and give the same
-terms can replace each other (`Move.line`).
+call on constants has known results. `Line.crosses` proves that the program does what the terms say. Two
+straight lines that need the same types and give the same terms can replace each other (`Move.line`).
 
 A `u256` division by a constant and the check of its claim count as one statement. In between only
 drops are allowed, because a dishonest prover may hold any quotient there. The same holds for a
