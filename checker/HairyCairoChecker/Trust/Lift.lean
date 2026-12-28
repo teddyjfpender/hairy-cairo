@@ -1,3 +1,4 @@
+import HairyCairoSpec.Opt.Embed
 import HairyCairoSpec.Refine.Soundness
 import HairyCairoSpec.Trust.Contracts
 
@@ -113,14 +114,7 @@ theorem get_index {V : Env Value} {args : List Nat} {vals : List Value} {a v : N
       exact ih hrest at_
 
 theorem get_length {V : Env Value} {args : List Nat} {vals : List Value}
-    (get : V.get args = some vals) : vals.length = args.length := by
-  induction args generalizing vals with
-  | nil => simp only [Env.get, List.mapM_nil, Option.pure_def, Option.some.injEq] at get; subst get; rfl
-  | cons y ys ih =>
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at get
-    obtain ⟨x, -, rest, hrest, rfl⟩ := get
-    simp [ih hrest]
+    (get : V.get args = some vals) : vals.length = args.length := mapM_length get
 
 theorem find_setAll_not {e : Env Value} {xs : List Nat} {as : List Value} {y : Nat}
     (h : y ∉ xs) : (e.setAll xs as).find? y = e.find? y := by
@@ -176,18 +170,12 @@ theorem find_drop_not {V : Env Value} {args : List Nat} {y : Nat} (h : y ∉ arg
   rfl
 
 theorem chain_zero (w : Nat) (b : Felt) : Chain w b 0 = b := by
-  simp only [Chain, Nat.zero_mul]
-  apply Fin.ext
-  simp [Felt.val_add, Felt.val_ofNat', Nat.mod_eq_of_lt b.isLt]
-
-theorem ofNat'_add (x y : Nat) : Felt.ofNat' x + Felt.ofNat' y = Felt.ofNat' (x + y) := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', ← Nat.add_mod]
+  rw [Chain, Nat.zero_mul, HairyCairoSpec.Felt.add_ofNat'_zero]
 
 theorem chain_add (w : Nat) (b : Felt) (k s : Nat) :
     Chain w b k + Felt.ofNat' (s * w) = Chain w b (k + s) := by
   simp only [Chain]
-  rw [HairyCairoSpec.Felt.add_assoc', ofNat'_add, Nat.add_mul]
+  rw [HairyCairoSpec.Felt.add_assoc', ← HairyCairoSpec.Felt.ofNat'_add, Nat.add_mul]
 
 /-- **Provenance lift.** -/
 theorem lift {F : AirFns} {T : Table} {P Q : Nat → Option PStmt}

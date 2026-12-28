@@ -25,8 +25,10 @@ def Agrees (i : Impl) (ss : List Shape) (tss : List (List Shape)) (op : Op) : Pr
     (strictSem i R).pre ins → (strictSem i R).rel b ins outs → AllFit ss ins → AllFit ts outs →
     V1.Provenance.Post i F R.heap b ins outs → op.accept (readings ss ins) b (readings ts outs)
 
-private theorem of_number {s : Shape} (h : Join.number s = true) : ∃ l, s = .word l := by
-  cases s <;> simp_all [Join.number]
+private theorem number_iff {s : Shape} : Join.number s = true ↔ ∃ l, s = .word l := by
+  cases s <;> simp [Join.number]
+
+private theorem of_number {s : Shape} (h : Join.number s = true) : ∃ l, s = .word l := number_iff.mp h
 
 @[simp] private theorem read_word (l : Option Nat) (c : Felt) : (Shape.word l).read [c] = .word c.val := by
   simp [Shape.read]
@@ -36,27 +38,6 @@ private theorem of_number {s : Shape} (h : Join.number s = true) : ∃ l, s = .w
 
 @[simp] private theorem read_due (a b c d : Felt) : Shape.due.read [a, b, c, d] = .due a.val b.val c.val d.val := by
   simp [Shape.read]
-
-private theorem add_over {l₁ l₂ l₃ l₄ : Option Nat} :
-    Agrees .u128Add [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]] .addOver := by
-  rintro R F b _ _ ts at_ ⟨rc, x, y, rfl, ha, hb⟩ ⟨_, _, _, r, same, rfl, h⟩ - - -
-  cases same
-  rcases h with ⟨rfl, lt, eq⟩ | ⟨rfl, le, eq⟩ <;> cases at_ <;>
-    simp only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank, wordBound, ha, hb,
-      and_self, ite_true, eq]
-  · simp [lt, Nat.mod_eq_of_lt lt]
-  · rw [ite_eq_right (by omega), show (x.val + y.val) % 2 ^ 128 = x.val + y.val - 2 ^ 128 from by omega]
-
-private theorem sub_over {l₁ l₂ l₃ l₄ : Option Nat} :
-    Agrees (.sub (2 ^ 128)) [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]]
-      .subOver := by
-  rintro R F b _ _ ts at_ ⟨rc, x, y, rfl, ha, hb⟩ ⟨_, _, _, r, same, rfl, h⟩ - - -
-  cases same
-  rcases h with ⟨rfl, le, eq⟩ | ⟨rfl, lt, eq⟩ <;> cases at_ <;>
-    simp only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank, wordBound, ha, hb,
-      and_self, ite_true, eq]
-  · rw [ite_eq_right (by omega), show (2 ^ 128 + x.val - y.val) % 2 ^ 128 = x.val - y.val from by omega]
-  · rw [ite_eq_left lt, show (2 ^ 128 + x.val - y.val) % 2 ^ 128 = x.val + 2 ^ 128 - y.val from by omega]
 
 private theorem add_word {w : Nat} {l₁ l₂ l₃ l₄ : Option Nat} :
     Agrees (.smallAdd (2 ^ w)) [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]]
@@ -80,6 +61,22 @@ private theorem sub_word {w : Nat} {l₁ l₂ l₃ l₄ : Option Nat} :
   · rw [ite_eq_right (by omega), Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega),
       show 2 ^ w + x.val - y.val - 2 ^ w = x.val - y.val from by omega]
   · rw [ite_eq_left lt, Nat.mod_eq_of_lt (by omega), Nat.add_comm (2 ^ w)]
+
+/-- The operations on 128 bits are those on words, by another name. -/
+private theorem add_over {l₁ l₂ l₃ l₄ : Option Nat} :
+    Agrees .u128Add [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]] .addOver := by
+  intro R F b ins outs ts at_ pre rel fit fits _
+  have := add_word (w := 128) R F b ins outs ts at_ pre rel fit fits (by simp [V1.Provenance.Post, V1.Provenance.needs])
+  obtain ⟨rc, x, y, rfl, -⟩ := pre
+  simpa only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank] using this
+
+private theorem sub_over {l₁ l₂ l₃ l₄ : Option Nat} :
+    Agrees (.sub (2 ^ 128)) [.blank 1, .word l₁, .word l₂] [[.blank 1, .word l₃], [.blank 1, .word l₄]]
+      .subOver := by
+  intro R F b ins outs ts at_ pre rel fit fits post
+  have := sub_word (w := 128) R F b ins outs ts at_ pre rel fit fits post
+  obtain ⟨rc, x, y, rfl, -⟩ := pre
+  simpa only [Op.accept, Op.run, readings, List.zipWith, read_word, read_blank] using this
 
 private theorem felt_add {l₁ l₂ l₃ : Option Nat} :
     Agrees (.feltBinOp .add) [.word l₁, .word l₂] [[.word l₃]] .feltAdd := by
@@ -239,56 +236,50 @@ private theorem pair {lo hi : Shape} {x y : Felt} (a : Join.small lo = true) (b 
   obtain ⟨_, rfl, ly⟩ := below b fit.2.1
   exact ⟨lx, ly, by simp [Shape.read, Shape.readAll, Shape.size, Val.list]⟩
 
-private theorem wide_read {a b : Shape} (ha : Join.number a = true) (hb : Join.number b = true) (x y : Felt) :
-    (Shape.struct [a, b]).read [x, y] = .wide x.val y.val := by
-  obtain ⟨_, rfl⟩ := of_number ha; obtain ⟨_, rfl⟩ := of_number hb
+private theorem wide_read (l m : Option Nat) (x y : Felt) :
+    (Shape.struct [.word l, .word m]).read [x, y] = .wide x.val y.val := by
   simp [Shape.read, Shape.readAll, Shape.size, Val.list]
 
 theorem first {s : Shape} {ss : List Shape} {v : Sierra.Value} {vs : List Sierra.Value}
     (h : AllFit (s :: ss) (v :: vs)) : s.Fits v ∧ AllFit ss vs :=
   ⟨h.2 (s, v) (by simp), by simpa using h.1, fun p mem => h.2 p (by simp [mem])⟩
 
-private theorem split_limbs {lo hi a b : Shape} (hl : Join.small lo = true) (hh : Join.small hi = true)
-    (ha : Join.number a = true) (hb : Join.number b = true) :
-    Agrees (.structDeconstruct [1, 1]) [.struct [lo, hi]] [[a, b]] .limbs := by
+private theorem split_limbs {lo hi : Shape} {l m : Option Nat} (hl : Join.small lo = true)
+    (hh : Join.small hi = true) :
+    Agrees (.structDeconstruct [1, 1]) [.struct [lo, hi]] [[.word l, .word m]] .limbs := by
   rintro R F b _ _ ts at_ ⟨v, rfl, len⟩ ⟨rfl, _, same, rfl⟩ fit - -
   cases same
   cases at_
   match v, len with
   | [x, y], _ =>
     obtain ⟨lx, ly, eq⟩ := pair hl hh (first fit).1
-    obtain ⟨_, rfl⟩ := of_number ha; obtain ⟨_, rfl⟩ := of_number hb
     simp [Op.accept, Op.run, readings, eq, Sierra.splitBy, Val.limbs, wordBound, lx, ly]
 
-private theorem is_zero {a b : Shape} (ha : Join.small a = true) (hb : Join.number b = true) :
-    Agrees .feltIsZero [a] [[], [b]] .isZero := by
+private theorem is_zero {a : Shape} {l : Option Nat} (ha : Join.small a = true) :
+    Agrees .feltIsZero [a] [[], [.word l]] .isZero := by
   rintro R F n _ _ ts at_ - ⟨x, rfl, h⟩ fit - -
   obtain ⟨_, rfl, lt⟩ := below ha (first fit).1
-  obtain ⟨_, rfl⟩ := of_number hb
   have zero : x.val = 0 ↔ x = 0 := ⟨fun h => Fin.ext h, fun h => by rw [h]; rfl⟩
   rcases h with ⟨rfl, eq, rfl⟩ | ⟨rfl, ne, rfl⟩ <;> cases at_
   · subst eq; simp [Op.accept, Op.run, readings, wordBound]
   · simp [Op.accept, Op.run, readings, wordBound, lt, zero, ne]
 
-private theorem wide_zero {a b c d : Shape} (ha : Join.small a = true) (hb : Join.small b = true)
-    (hc : Join.number c = true) (hd : Join.number d = true) :
-    Agrees .doubleIsZero [.struct [a, b]] [[], [.struct [c, d]]] .wideZero := by
+private theorem wide_zero {a b : Shape} {l m : Option Nat} (ha : Join.small a = true)
+    (hb : Join.small b = true) :
+    Agrees .doubleIsZero [.struct [a, b]] [[], [.struct [.word l, .word m]]] .wideZero := by
   rintro R F n _ _ ts at_ ⟨x, y, rfl⟩ h fit - -
   obtain ⟨lx, ly, eq⟩ := pair ha hb (first fit).1
-  have out := wide_read hc hd x y
   rcases h with ⟨rfl, same, rfl⟩ | ⟨rfl, ne, rfl⟩ <;> cases at_
   · cases same
     simp [Op.accept, Op.run, readings, eq, Val.limbs, wordBound]
   · have ne : ¬(x.val = 0 ∧ y.val = 0) := fun ⟨a, b⟩ => ne (by rw [show x = 0 from Fin.ext a, show y = 0 from Fin.ext b])
     have pair : ¬(x.val, y.val) = (0, 0) := fun h => ne (Prod.mk.inj h)
-    simp only [Op.accept, Op.run, readings, List.zipWith, eq, out, Val.limbs, wordBound, lx, ly, and_self,
+    simp only [Op.accept, Op.run, readings, List.zipWith, eq, wide_read, Val.limbs, wordBound, lx, ly, and_self,
       ite_true, Option.map_some, ite_eq_right pair]
 
-private theorem wide_div {a b c d x y z w : Shape} (ha : Join.number a = true) (hb : Join.number b = true)
-    (hc : Join.number c = true) (hd : Join.number d = true) (hx : Join.number x = true)
-    (hy : Join.number y = true) (hz : Join.number z = true) (hw : Join.number w = true) :
-    Agrees .doubleDiv [.blank 1, .struct [a, b], .struct [c, d]]
-      [[.blank 1, .struct [x, y], .struct [z, w], .due]] .wideDiv := by
+private theorem wide_div {a b c d x y z w : Option Nat} :
+    Agrees .doubleDiv [.blank 1, .struct [.word a, .word b], .struct [.word c, .word d]]
+      [[.blank 1, .struct [.word x, .word y], .struct [.word z, .word w], .due]] .wideDiv := by
   rintro R F n _ _ ts at_ ⟨p, n0, n1, d0, d1, rfl, bn0, bn1, bd0, bd1, pos⟩
     ⟨rfl, _, _, _, _, _, q0, q1, r0, r1, hi, lo, same, rfl, ok, result⟩ - - -
   cases same
@@ -296,8 +287,8 @@ private theorem wide_div {a b c d x y z w : Shape} (ha : Join.number a = true) (
   obtain ⟨bq0, bq1, br0, br1, quotient, remainder⟩ := result
   simp only [Sierra.wideValue] at quotient remainder pos
   refine ⟨.token, n0.val, n1.val, d0.val, d1.val, q0.val, q1.val, r0.val, r1.val, hi.val, lo.val,
-    by simp [readings, wide_read ha hb, wide_read hc hd], bn0, bn1, bd0, bd1, bq0, bq1, br0, br1, ?_, rfl,
-    by simp [readings, wide_read hx hy, wide_read hz hw], fun _ => ?_⟩
+    by simp [readings, wide_read], bn0, bn1, bd0, bd1, bq0, bq1, br0, br1, ?_, rfl,
+    by simp [readings, wide_read], fun _ => ?_⟩
   · have := Nat.mod_lt (n0.val + n1.val * 2 ^ 128) pos
     unfold Opt.Limbs.pack
     omega
@@ -307,9 +298,8 @@ private theorem wide_div {a b c d x y z w : Shape} (ha : Join.number a = true) (
     simp only [Nat.mul_comm (2 ^ 128)]
     exact this.symm
 
-private theorem bits {a b x y z : Shape} (ha : Join.small a = true) (hb : Join.small b = true)
-    (hx : Join.number x = true) (hy : Join.number y = true) (hz : Join.number z = true) :
-    Agrees (.builtin .bitwise) [.blank 1, a, b] [[.blank 1, x, y, z]] .bits := by
+private theorem bits {a b : Shape} {x y z : Option Nat} (ha : Join.small a = true) (hb : Join.small b = true) :
+    Agrees (.builtin .bitwise) [.blank 1, a, b] [[.blank 1, .word x, .word y, .word z]] .bits := by
   rintro R F n _ _ ts at_ ⟨p, xs, rfl, len⟩ rel fit - post
   match xs, len with
   | [u, v], _ =>
@@ -320,7 +310,6 @@ private theorem bits {a b x y z : Shape} (ha : Join.small a = true) (hb : Join.s
     cases at_
     obtain ⟨_, rfl, lu⟩ := below ha (first (first fit).2).1
     obtain ⟨_, rfl, lv⟩ := below hb (first (first (first fit).2).2).1
-    obtain ⟨_, rfl⟩ := of_number hx; obtain ⟨_, rfl⟩ := of_number hy; obtain ⟨_, rfl⟩ := of_number hz
     have big : 2 ^ 128 < PRIME := by rw [PRIME_eq]; decide
     have fits {m : Nat} (h : m < 2 ^ 128) : (Felt.ofNat' m).val = m := by
       rw [Felt.val_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans h big)]
@@ -485,6 +474,14 @@ def Pure : Op → Bool
   | .withdraw | .refund => false
   | _ => true
 
+/-- Of a check `match .. with | shapes => test | _ => false` that passed: the shapes, and the parts of the
+test as facts. -/
+local macro "passed " h:ident : tactic => `(tactic| (
+  split at $h:ident
+  rotate_left
+  · cases $h:ident
+  simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true, number_iff] at $h:ident))
+
 /-- **Every operation on values that the check accepts agrees with raw Sierra.** What is left of
 `Join.agrees` are the two operations on gas. -/
 theorem Join.agrees_pure (J : Join) {site : Nat} {i : Impl} {ss : List Shape}
@@ -494,9 +491,7 @@ theorem Join.agrees_pure (J : Join) {site : Nat} {i : Impl} {ss : List Shape}
   case keep => split at h <;> first | exact keep h (by simp) | cases h
   case store => split at h <;> first | exact store h | cases h
   case dup =>
-    split at h
-    · simp only [Bool.and_eq_true] at h; exact dup h.1.2 h.2
-    · cases h
+    passed h; exact dup h.1.2 h.2
   case drop => split at h <;> first | exact drop | cases h
   case nothing => split at h <;> first | exact nothing rfl | cases h
   case const v =>
@@ -506,21 +501,17 @@ theorem Join.agrees_pure (J : Join) {site : Nat} {i : Impl} {ss : List Shape}
     · simp only [beq_iff_eq] at h; subst h; exact slot
     · cases h
   case build n =>
-    split at h
-    · simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨rfl, same⟩, -⟩ := h
-      exact build same
-    · cases h
+    passed h
+    obtain ⟨⟨rfl, same⟩, -⟩ := h
+    exact build same
   case split n =>
-    split at h
-    · simp only [Bool.and_eq_true, beq_iff_eq] at h
-      obtain ⟨⟨⟨rfl, rfl⟩, same⟩, -⟩ := h
-      exact split same
-    · cases h
+    passed h
+    obtain ⟨⟨⟨rfl, rfl⟩, same⟩, -⟩ := h
+    exact split same
   case limbs =>
-    split at h
-    · simp only [Bool.and_eq_true] at h; exact split_limbs h.1.1.1 h.1.1.2 h.1.2 h.2
-    · cases h
+    passed h
+    obtain ⟨⟨⟨hl, hh⟩, _, rfl⟩, _, rfl⟩ := h
+    exact split_limbs hl hh
   case init k =>
     split at h
     · rename_i vs
@@ -544,71 +535,45 @@ theorem Join.agrees_pure (J : Join) {site : Nat} {i : Impl} {ss : List Shape}
   case not => split at h <;> first | exact not_ | cases h
   case mulCheck => split at h <;> first | exact mul_check (by simp) | cases h
   case isZero =>
-    split at h
-    · simp only [Bool.and_eq_true] at h; exact is_zero h.1 h.2
-    · cases h
+    passed h
+    obtain ⟨small, _, rfl⟩ := h
+    exact is_zero small
   case wideZero =>
-    split at h
-    · simp only [Bool.and_eq_true] at h; exact wide_zero h.1.1.1 h.1.1.2 h.1.2 h.2
-    · cases h
+    passed h
+    obtain ⟨⟨⟨ha, hb⟩, _, rfl⟩, _, rfl⟩ := h
+    exact wide_zero ha hb
   case wideDiv =>
-    split at h
-    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨a, b, c, d, x, y, z, w⟩ := h
-      exact wide_div a b c d x y z w
-    · cases h
+    passed h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
+    exact wide_div
   case bits =>
-    split at h
-    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
-      exact bits h.1.1 h.1.2 h.2.1 h.2.2.1 h.2.2.2
-    · cases h
+    passed h
+    obtain ⟨⟨ha, hb⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
+    exact bits ha hb
   case subOver =>
-    split at h
-    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨rfl, a, b, c, d⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
-      exact sub_over
-    · cases h
+    passed h
+    obtain ⟨rfl, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
+    exact sub_over
   case addWord w =>
-    split at h
-    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨rfl, a, b, c, d⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
-      exact add_word
-    · cases h
+    passed h
+    obtain ⟨rfl, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
+    exact add_word
   case subWord w =>
-    split at h
-    · simp only [Bool.and_eq_true, beq_iff_eq, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨rfl, a, b, c, d⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
-      exact sub_word
-    · cases h
+    passed h
+    obtain ⟨rfl, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
+    exact sub_word
   case divRem =>
-    split at h
-    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨⟨a, b, c, d⟩, impl⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
-      exact div_rem impl
-    · cases h
+    passed h
+    obtain ⟨⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩, impl⟩ := h
+    exact div_rem impl
   case feltAdd | feltMul =>
-    split at h
-    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨a, b, c⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b; obtain ⟨_, rfl⟩ := of_number c
-      first | exact felt_add | exact felt_mul
-    · cases h
+    passed h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
+    first | exact felt_add | exact felt_mul
   case addOver | feltSplit | mulClaim =>
-    split at h
-    · simp only [Bool.and_eq_true, List.all_cons, List.all_nil, Bool.and_true] at h
-      obtain ⟨a, b, c, d⟩ := h
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b
-      obtain ⟨_, rfl⟩ := of_number c; obtain ⟨_, rfl⟩ := of_number d
-      first | exact add_over | exact felt_split | exact mul_claim
-    · cases h
+    passed h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
+    first | exact add_over | exact felt_split | exact mul_claim
 
 /-! ## Gas -/
 
@@ -758,9 +723,6 @@ theorem Join.agrees_refund (J : Join) {R : RunContext} {site b : Nat} {i : Impl}
 
 /-! ## Functions of the operands -/
 
-private theorem back (c : Felt) : Felt.ofNat' c.val = c :=
-  Fin.ext (by rw [Felt.val_ofNat', Nat.mod_eq_of_lt c.isLt])
-
 private theorem word_values : ∀ (n : Nat) (ts : List Shape) (xs : Sierra.Value), ts.length = n → xs.length = n →
     (∀ t ∈ ts, Join.number t = true) → readings ts (Sierra.singles xs) = xs.map (.word ·.val)
   | 0, [], [], _, _, _ => rfl
@@ -829,9 +791,10 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
   split at h <;> first
     | exact (Bool.false_ne_true h).elim
     | (split at h; rotate_left; exact (Bool.false_ne_true h).elim)
+  -- The check says which shapes are numbers.
+  all_goals try simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, number_iff] at h
   · -- pedersen
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨a, b', c⟩ := h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, c⟩ := h
     obtain ⟨rfl, p, xs, ys, rfl, rfl, kept⟩ := rel
     have right := record (K := .pedersen) (by simp [V1.Provenance.needs, V1.Provenance.builtinKind])
       (fun _ _ _ _ => by simp [V1.Provenance.step]) rfl _ _ kept
@@ -840,14 +803,12 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
     | [x, y], _ =>
       subst right
       have len := kept.2.1
-      have out := word_values 1 [_] (F.pedersen [x, y]) rfl len (by simpa using c)
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'
+      have out := word_values 1 [_] (F.pedersen [x, y]) rfl len (by simpa [number_iff] using c)
       simp only [readings] at out
       have cells : Sierra.singles [x, y] = [[x], [y]] := rfl
-      simp [Join.outcome, readings, back, cells, out]
+      simp [Join.outcome, readings, Felt.ofNat'_val, cells, out]
   · -- hades_permutation
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨a, b', c, r⟩ := h
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩, r⟩ := h
     obtain ⟨rfl, p, xs, ys, rfl, rfl, kept⟩ := rel
     have right := record (K := .poseidon) (by simp [V1.Provenance.needs, V1.Provenance.builtinKind])
       (fun _ _ _ _ => by simp [V1.Provenance.step]) rfl _ _ kept
@@ -855,38 +816,32 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
     match xs, kept.1 with
     | [x, y, z], _ =>
       subst right
-      have out := word_values 3 [_, _, _] (F.poseidon [x, y, z]) rfl kept.2.1 (by simpa using r)
-      obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
+      have out := word_values 3 [_, _, _] (F.poseidon [x, y, z]) rfl kept.2.1 (by simpa [number_iff] using r)
       simp only [readings] at out
       have cells : Sierra.singles [x, y, z] = [[x], [y], [z]] := rfl
-      simp [Join.outcome, readings, back, cells, out]
+      simp [Join.outcome, readings, Felt.ofNat'_val, cells, out]
   · -- storage_base_address_from_felt252
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, p, x, rfl, rfl⟩ := rel
     cases at_
     simp [Join.outcome, readings]
   · -- constants
-    obtain ⟨_, rfl⟩ := of_number h
+    obtain ⟨_, rfl⟩ := h
     obtain ⟨rfl, rfl, rfl⟩ := rel
     cases at_
     simp [Join.outcome, readings]
   · -- sums and differences in the field
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨a, b', c⟩ := h
-    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
     cases at_
-    simp [Join.outcome, readings, back]
+    simp [Join.outcome, readings, Felt.ofNat'_val]
   · -- wide products
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨a, b', c⟩ := h
-    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨rfl, x, y, z, rfl, rfl, eq⟩ := rel
     cases at_
     simp [Join.outcome, readings, eq]
   · -- bool_to_felt252
-    obtain ⟨_, rfl⟩ := of_number h
+    obtain ⟨_, rfl⟩ := h
     obtain ⟨rfl, rfl⟩ := rel
     cases at_
     match outs, fit.1 with
@@ -915,8 +870,7 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
         simp [Join.outcome, readings, Shape.read, zero, one, Shape.readVariant,
           Shape.readAll, Val.list, value]
   · -- tests against zero
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨x, rfl, ⟨rfl, eq, rfl⟩ | ⟨rfl, ne, rfl⟩⟩ := rel <;> cases at_
     · simp [Join.outcome, readings, eq]
     · simp [Join.outcome, readings, ne]
@@ -927,87 +881,76 @@ theorem outcome_agrees {F : Trust.AirFns} {R : RunContext} {b : Nat} {i : Impl} 
     have test : ∀ z : Bool, (z.toNat == 1) = z := by decide
     simp [Join.outcome, readings, read_bit, test]
   · -- equality of numbers
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨x, y, rfl, rfl, ⟨rfl, ne⟩ | ⟨rfl, rfl⟩⟩ := rel <;> cases at_
     · have ne : x.val ≠ y.val := fun h => ne (Fin.ext h)
       simp [Join.outcome, readings, ne]
     · simp [Join.outcome, readings]
   · -- narrow intervals
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
-    exact cast_case at_ (by simp [Join.outcome, back])
+    exact cast_case at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr c, b⟩)
   · -- wide intervals
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
-    exact cast_case at_ (by simp [Join.outcome, back])
+    exact cast_case at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr c, b⟩)
   · -- casts from a zero-based type
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     exact cast_case at_ (by simp [Join.outcome])
       (rel.imp id fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr b, c⟩)
   · -- casts from a positive type
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, -, rel⟩ := rel
     exact cast_case at_ (by simp [Join.outcome])
       (rel.imp id fun ⟨a, b, c⟩ => ⟨a, Nat.not_lt.mpr b, c⟩)
   · -- casts to an unsigned type
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
-    exact cast_case at_ (by simp [Join.outcome, back])
+    exact cast_case at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, _, c⟩ => ⟨a, b, c⟩) fun ⟨a, b, c⟩ => ⟨a, Int.not_le.mpr b, c⟩)
   · -- casts with two bounds
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1; obtain ⟨_, rfl⟩ := of_number h.2
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
-    exact cast_case (cond := _ ≤ Sierra.asInt x ∧ Sierra.asInt x < _) at_ (by simp [Join.outcome, back])
+    exact cast_case (cond := _ ≤ Sierra.asInt x ∧ Sierra.asInt x < _) at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, b', c⟩ => ⟨a, ⟨b, b'⟩, c⟩) fun ⟨a, b, c⟩ => ⟨a, by omega, c⟩)
   · -- casts from the field
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, decide_eq_true_eq] at h
-    obtain ⟨size, a, b'⟩ := h
-    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'
+    simp only [decide_eq_true_eq] at h
+    obtain ⟨size, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rel⟩ := rel
     simp only [Sierra.represents_iff size] at rel
-    exact cast_case at_ (by simp [Join.outcome, back])
+    exact cast_case at_ (by simp [Join.outcome, Felt.ofNat'_val])
       (rel.imp (fun ⟨a, b, c⟩ => ⟨a, c, b⟩) fun ⟨a, b, c⟩ => ⟨a, c, b⟩)
   · -- bounded_int_constrain
-    simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at h
-    obtain ⟨a, b', c⟩ := h
-    obtain ⟨_, rfl⟩ := of_number a; obtain ⟨_, rfl⟩ := of_number b'; obtain ⟨_, rfl⟩ := of_number c
+    obtain ⟨⟨_, rfl⟩, ⟨_, rfl⟩, ⟨_, rfl⟩⟩ := h
     obtain ⟨p, x, rfl, rfl, ⟨rfl, lt⟩ | ⟨rfl, le⟩⟩ := rel <;> cases at_
-    · simp [Join.outcome, readings, back, lt]
-    · simp [Join.outcome, readings, back, Int.not_lt.mpr le]
+    · simp [Join.outcome, readings, Felt.ofNat'_val, lt]
+    · simp [Join.outcome, readings, Felt.ofNat'_val, Int.not_lt.mpr le]
   · -- array_len
     rename_i n _ _ _ _
-    simp only [Bool.and_eq_true] at h
-    obtain ⟨_, rfl⟩ := of_number h.1
-    obtain ⟨j, inv⟩ := Option.isSome_iff_exists.mp h.2
+    obtain ⟨⟨_, rfl⟩, some_⟩ := h
+    obtain ⟨j, inv⟩ := Option.isSome_iff_exists.mp some_
     replace rel : (Sierra.arrayLength n).rel b ins outs := rel
     unfold Sierra.arrayLength at rel
     split at rel
     · obtain ⟨rfl, x, y, rfl, rfl⟩ := rel
       cases at_
-      simp [Join.outcome, readings, back, *]
+      simp [Join.outcome, readings, Felt.ofNat'_val, *]
     · obtain ⟨rfl, x, y, q, rfl, rfl, eq⟩ := rel
       cases at_
       have quotient : Felt.div? (y - x) (Felt.ofNat' n) = some q := by
         have some_ : Felt.div? (y - x) (Felt.ofNat' n) = some ((y - x) * j) := by simp [Felt.div?, inv]
         rw [some_, Felt.div?_of_product (y := q) (by rw [eq]; exact some_)]
-      simp [Join.outcome, readings, back, *]
+      simp [Join.outcome, readings, Felt.ofNat'_val, *]
   · -- array_get
-    obtain ⟨_, rfl⟩ := of_number h
+    obtain ⟨_, rfl⟩ := h
     obtain ⟨p, x, y, k, rfl, ⟨rfl, lt, rfl⟩ | ⟨rfl, lt, rfl⟩⟩ := rel <;> cases at_
-    · simp [Join.outcome, readings, back, lt]
+    · simp [Join.outcome, readings, Felt.ofNat'_val, lt]
     · have no : ¬(y - x - (k * Felt.ofNat' _ + 1)).val < 340282366920938463463374607431768211456 := fun h =>
         Sierra.not_both_small _ _ (Sierra.sub_add_sub_add_one (y - x) _) h lt
-      simp [Join.outcome, readings, back, no]
+      simp [Join.outcome, readings, Felt.ofNat'_val, no]
 
 /-- **The functions of the comparison are those of raw Sierra**, if the records of the builtins are right. -/
 theorem Join.agrees_function (J : Join) {F : Trust.AirFns} {R : RunContext} {refund : Nat → List Val → Nat}

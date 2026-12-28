@@ -399,15 +399,6 @@ structure Near (T : Grips) (root : Nat) (s s' : State Val) : Prop where
 
 variable {M M' : Model Val} {kinds : Nat → Option Kind} {p : Listing} {root : Nat}
 
-private theorem get_length {α : Type} {e : Refine.Env α} : ∀ {xs : List Nat} {vs : List α}, e.get xs = some vs →
-    vs.length = xs.length
-  | [], vs, h => by cases (show vs = [] by simpa [Refine.Env.get] using h.symm); rfl
-  | x :: xs, vs, h => by
-    simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨_, _, ws, h, rfl⟩ := h
-    simp [get_length (e := e) h]
-
 /-- One move of each run. -/
 private theorem step_near (rows : ∀ i x r, T.here[i]? = some (some x) → p.rows[i]? = some r → T.row kinds i r x = true)
     (fits : ∀ lib k a a', kinds lib = some k → M lib = some a → M' lib = some a' → k.Fits a a')

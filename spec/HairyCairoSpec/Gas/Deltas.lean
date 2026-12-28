@@ -99,9 +99,7 @@ theorem copies_unspent (k : Nat) : Copies (fun _ => unspentGas k) 0 0 := by
 theorem delta_withdraw_ok {H : RunContext} {ok : List Value → Prop} {k : Nat} {wi wt c : Int}
     (fit : wt + c - k ≤ wi) : Delta (fun _ => withdrawGas k) H ok 0 1 1 wi wt c := by
   rintro vals outs g ⟨rc, g0, r, rfl, rfl, h⟩ _ at_a _
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-    List.cons.injEq, and_true] at at_a
-  subst at_a
+  cases at_a
   rcases h with ⟨-, le, hr⟩ | ⟨h, -, -⟩
   · refine ⟨r, by simp, ?_⟩
     omega
@@ -111,9 +109,7 @@ theorem delta_withdraw_ok {H : RunContext} {ok : List Value → Prop} {k : Nat} 
 theorem delta_withdraw_fail {H : RunContext} {ok : List Value → Prop} {k : Nat} {wi wt c : Int}
     (fit : c + wt ≤ wi) : Delta (fun _ => withdrawGas k) H ok 1 1 1 wi wt c := by
   rintro vals outs g ⟨rc, g0, r, rfl, rfl, h⟩ _ at_a _
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-    List.cons.injEq, and_true] at at_a
-  subst at_a
+  cases at_a
   rcases h with ⟨h, -, -⟩ | ⟨-, -, rfl⟩
   · cases h
   · exact ⟨_, rfl, by omega⟩
@@ -124,12 +120,11 @@ theorem delta_redeposit {H : RunContext} {ok : List Value → Prop} {k b : Nat} 
     (fit : (k : Int) + wt + c ≤ wi) (rest : 0 ≤ wt + c) :
     Delta (fun _ => redepositGas k) H ok b 0 0 wi wt c := by
   rintro vals outs g ⟨-, g0, rfl, rfl⟩ _ at_a room
-  simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a
-  subst at_a
-  have admits : HairyCairoSpec.Math.Redeposit.Admits k g0.val := by
+  cases at_a
+  have admits : HairyCairoSpec.Math.Redeposit.Admits k g.val := by
     unfold HairyCairoSpec.Math.Redeposit.Admits; omega
   have val := (HairyCairoSpec.Refine.MathRedeposit.no_wrap admits).1
-  refine ⟨g0 + Felt.ofNat' k, by simp, ?_⟩
+  refine ⟨g + Felt.ofNat' k, by simp, ?_⟩
   rw [val]
   unfold HairyCairoSpec.Math.Redeposit.credit
   omega
@@ -162,12 +157,11 @@ theorem delta_refund {H : RunContext} {ok : List Value → Prop} {k b : Nat} {co
   rintro vals outs g ⟨-, g0, rfl, h⟩ _ at_a room
   simp only [Bool.false_eq_true, ↓reduceIte] at h
   subst h
-  simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a
-  subst at_a
-  have admits : HairyCairoSpec.Math.Redeposit.Admits (H.charge k counts) g0.val := by
+  cases at_a
+  have admits : HairyCairoSpec.Math.Redeposit.Admits (H.charge k counts) g.val := by
     unfold HairyCairoSpec.Math.Redeposit.Admits; omega
   have val := (HairyCairoSpec.Refine.MathRedeposit.no_wrap admits).1
-  refine ⟨g0 + Felt.ofNat' (H.charge k counts), by simp, ?_⟩
+  refine ⟨g + Felt.ofNat' (H.charge k counts), by simp, ?_⟩
   rw [val]
   unfold HairyCairoSpec.Math.Redeposit.credit
   omega
@@ -180,21 +174,17 @@ theorem delta_all_ok {H : RunContext} {k : Nat} {counts : List Nat} {wi wt c : I
     (fit : wt + c - H.charge k counts ≤ wi) :
     Delta (withdrawGasAll k counts).atRun H (TableArg H) 0 1 1 wi wt c := by
   rintro vals outs g ⟨rc, g0, tb, rfl, rel⟩ hok at_a room
-  simp only [TableArg, List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-    List.cons.injEq, and_true] at hok
-  subst hok
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero] at at_a
+  cases hok
   exact delta_withdraw_ok (H := H) (ok := fun _ => True) (k := H.charge k counts) fit
-    [[rc], [g0]] outs g rel trivial (by simpa using at_a) room
+    [[rc], [g0]] outs g rel trivial at_a room
 
 /-- A failed `withdraw_gas_all` leaves the counter unchanged, whatever the table. -/
 theorem delta_all_fail {H : RunContext} {ok : List Value → Prop} {k : Nat} {counts : List Nat}
     {wi wt c : Int} (fit : c + wt ≤ wi) :
     Delta (withdrawGasAll k counts).atRun H ok 1 1 1 wi wt c := by
   rintro vals outs g ⟨rc, g0, tb, rfl, rel⟩ _ at_a room
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero] at at_a
   exact delta_withdraw_fail (H := H) (ok := fun _ => True)
     (k := HairyCairoSpec.Sierra.Price.total H.heap tb k (HairyCairoSpec.Sierra.Price.terms counts)) fit [[rc], [g0]] outs g rel trivial
-    (by simpa using at_a) room
+    at_a room
 
 end HairyCairoSpec.Gas

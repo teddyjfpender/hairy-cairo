@@ -232,6 +232,26 @@ structure Contained (p : V1.Sierra) (A : Artifact) : Prop where
 
 variable {p : V1.Sierra} {A : Artifact} {i : Input p} {l : Layout} {e n : Nat} {z : Registers}
 
+/-- The code that keeps the range-check pointer passed its check. -/
+theorem Contained.segment (h : Contained p A) :
+    rcSegmentB p A.casm A.cert A.md A.report.envs A.report.rcTail = true := by
+  have cls := h.inside
+  simp only [contained, Bool.and_eq_true] at cls
+  exact check_rcSegment h.checked h.complete ▸ cls.2
+
+/-- An accepted run starts inside the code. -/
+theorem Contained.starts (h : Contained p A) (acc : Accepts (abi p) A i l e m n z)
+    (entry : (abi p).entry A i e) :
+    Inside m l.base A.casm.bytecode.toList (tableOf p A) l.fp (l.start e) := by
+  have ok := h.inside
+  simp only [contained, flowOk, Bool.and_eq_true, List.all_eq_true] at ok
+  have st : (tableOf p A).start e = true :=
+    ok.1.1.1.1.1.2 e (List.mem_filterMap.mpr ⟨some e, (List.of_mem_zip entry).2, rfl⟩)
+  have caller := acc.ok.caller
+  have frame := acc.ok.frame
+  have big := prime_big
+  exact ⟨⟨by simp only [Layout.start]; omega, .entry, .inl ⟨e, rfl, st⟩⟩, e, rfl, st⟩
+
 /-- A `return` statement is found by the boolean test on its offset. -/
 theorem retAt_complete {c : V1.Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
     {pc : Nat} (h : (annotOf p c cert md envs).RetPc base pc) :
@@ -299,11 +319,7 @@ theorem Contained.backend (h : Contained p A) (acc : Accepts (abi p) A i l e m n
   rw [code] at caller
   have frame := acc.ok.frame
   have big := prime_big
-  have st : (tableOf p A).start e = true := by
-    simp only [flowOk, Bool.and_eq_true, List.all_eq_true] at ok
-    exact ok.2 e (List.mem_filterMap.mpr ⟨some e, (List.of_mem_zip entry).2, rfl⟩)
-  have start : Inside m l.base A.casm.bytecode.toList (tableOf p A) l.fp (l.start e) :=
-    ⟨⟨by simp only [Layout.start]; omega, .entry, .inl ⟨e, rfl, st⟩⟩, e, rfl, st⟩
+  have start := h.starts acc entry
   obtain ⟨k, u, v, le, live, there, ⟨⟨o, ho, upc⟩, ufp⟩, ua, last, rest⟩ :=
     first_return ok small tail hl hb (by omega) acc.run acc.done start acc.short
   have ret : (annotOf p A.casm A.cert A.md A.report.envs).RetPc l.base u.pc := upc ▸ retAt_sound ho _

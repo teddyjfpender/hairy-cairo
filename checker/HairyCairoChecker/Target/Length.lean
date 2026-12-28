@@ -283,11 +283,7 @@ theorem Contained.paced {ns : Array Nat} (h : Contained p A) (pace : paced p A n
   rw [show ((abi p).code A).length = A.casm.bytecode.toList.length from rfl] at region caller
   have frame := acc.ok.frame
   have big := prime_big
-  have st : (tableOf p A).start e = true := by
-    simp only [flowOk, Bool.and_eq_true, List.all_eq_true] at ok
-    exact ok.2 e (List.mem_filterMap.mpr ⟨some e, (List.of_mem_zip entry).2, rfl⟩)
-  have start : Inside m l.base A.casm.bytecode.toList (tableOf p A) l.fp (l.start e) :=
-    ⟨⟨by simp only [Layout.start]; omega, .entry, .inl ⟨e, rfl, st⟩⟩, e, rfl, st⟩
+  have start := h.starts acc entry
   have long := run_length (w := fun o => ns[o]?.getD 0) ok pace small tail hl (by omega)
     (fun u v _ ⟨⟨o, ho, upc⟩, ufp⟩ ua last =>
       (Refine.ret_step (h.ret_loaded hl (upc ▸ retAt_sound (c := A.casm) (md := A.md)

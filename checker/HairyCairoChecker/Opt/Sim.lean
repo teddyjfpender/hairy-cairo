@@ -223,6 +223,14 @@ theorem outSim_sound (R : Rel) (args : Int → Felt) (σ : Int → Felt) (χ : S
       simp only [outSim, Bool.and_eq_true, List.all_eq_true] at h
       obtain ⟨⟨hdom, hal⟩, hin⟩ := h
       simp only [List.all_eq_true] at hα hI
+      -- A cell that the test compares with a relation at the end of the old segment.
+      have cell {cs : List (Int × Poly)} {k : Int} {p v : Poly} (found : cs.lookup k = some p)
+          (eq : eqP p (Poly.subst (fCells co) v) = true) (pure : Poly.noEv v = true) :
+          stateOf (env σ args χ) cs k =
+            Poly.eval (env (stateOf (env σ args χ) co) args fun _ => 0) v := by
+        simp only [stateOf, found]
+        rw [eqP_sound _ p _ eq, Poly.eval_subst, funext (fCells_env σ args χ co)]
+        exact Poly.eval_noEv _ _ v pure (env_agree _ _ _ _)
       simp only [Out.eval, ResRel, Rel.Holds]
       constructor
       · intro k v hk
@@ -231,13 +239,7 @@ theorem outSim_sound (R : Rel) (args : Int → Felt) (σ : Int → Felt) (χ : S
         simp only at hc
         split at hc
         · next p hp =>
-          rw [show stateOf (env σ args χ) co k = Poly.eval (env σ args χ) p by
-            simp [stateOf, hp]]
-          rw [eqP_sound _ p _ hc, Poly.eval_subst]
-          have : (fun a => Poly.eval (env σ args χ) (fCells co a)) =
-              env (stateOf (env σ args χ) co) args χ := funext (fCells_env σ args χ co)
-          rw [this]
-          exact Poly.eval_noEv _ _ v (hI (k, v) hm) (env_agree _ _ _ _)
+          exact cell hp hc (hI (k, v) hm)
         · simp at hc
       · intro q
         cases hq : R.alpha.lookup q with
@@ -256,13 +258,7 @@ theorem outSim_sound (R : Rel) (args : Int → Felt) (σ : Int → Felt) (χ : S
           split at hc
           · next p hp =>
             simp only [alphaOf, hq, Option.getD_some]
-            rw [show stateOf (env σ args χ) cn q = Poly.eval (env σ args χ) p by
-              simp [stateOf, hp]]
-            rw [eqP_sound _ p _ hc, Poly.eval_subst]
-            have : (fun a => Poly.eval (env σ args χ) (fCells co a)) =
-                env (stateOf (env σ args χ) co) args χ := funext (fCells_env σ args χ co)
-            rw [this]
-            exact Poly.eval_noEv _ _ a (hα (q, a) hm) (env_agree _ _ _ _)
+            exact cell hp hc (hα (q, a) hm)
           · simp at hc
 
 theorem treeSim_sound (R : Rel) (args : Int → Felt) (σ : Int → Felt) (χ : String → Felt)
