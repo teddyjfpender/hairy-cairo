@@ -218,6 +218,7 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.rules_of_chain
 #print axioms HairyCairoChecker.V1.Starknet.Certified.sound_in_chain
 #print axioms HairyCairoSpec.Contract.readContract_sound
+#print axioms HairyCairoSpec.Contract.readSource_sound
 #print axioms HairyCairoSpec.Contract.Act.run_shows
 #print axioms HairyCairoSpec.Contract.Runs.twin
 #print axioms HairyCairoChecker.V1.Contract.compare_sound

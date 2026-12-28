@@ -731,8 +731,8 @@ The fragment is small. Storage variables, parameters, event members and results 
 addresses and dispatchers. Storage can also have a `Map`, with one key, a tuple of keys or a map as its value, and `u256` in two cells. Events can have
 members with `#[key]`, and the keys come in the order of the members. `Zero::zero()`, `is_zero` and `is_non_zero` need `use
 core::num::traits::Zero`. Pure code between the system calls is the language of [chapter 20](20-cairo-source-semantics.md).
-Constants are literals or other constants. `Bounded::MAX` works for unsigned types.
-Outside are the block and the transaction in the execution information, arrays and `ByteArray`, `ClassHash`, system calls inside `match`
+Constants are literals or other constants. `Bounded::MAX` works for unsigned types. A `ClassHash` can be a parameter or a member of an event.
+Outside are the block and the transaction in the execution information, arrays and `ByteArray`, a `ClassHash` in storage or in a result, system calls inside `match`
 or a loop, recursive functions with `self`, structs in storage, and generic code except in components. If the parser cannot
 read the body of a function, only the entry points that use it are refused.
 
@@ -746,12 +746,17 @@ that no run reaches, behind `return`, is read for its equations too. If the comm
 same with the two branches exchanged is not.
 
 **What depends on a search is refused.** Cairo finds the impl of a trait by a search: in the module of the caller and its imports, in the module of the trait, and in the modules of the types among its
-arguments. The reader does not repeat this search. It accepts only what cannot depend on it, and there are two such cases.
+arguments. The reader does not repeat this search. It accepts only what cannot depend on it, and there are four such cases.
 
 - *An impl that a component asks for*, as `impl Hooks: HooksTrait<TContractState>`. The trait stands in the component and has the state as its only argument. Every function on the way from the
   contract has a parameter for the same trait. And **all given files together have exactly one impl of it**, which stands in the contract, in the component, or is imported by the contract.
-  Otherwise the functions that need it are refused. So are the ones with a condition on a trait that is not in the given files, such as `+Drop<TContractState>`, and constants
-  of a trait without the state among its arguments.
+  Otherwise the functions that need it are refused. So are the ones with a condition on a trait that is not in the given files, except the next case.
+- *The condition `+Drop<TContractState>`.* `Drop` has no functions, so no run depends on the impl that Cairo finds. The compiler makes one for the state of every contract. The reader leaves the condition
+  out if no given file has another impl of `Drop`, `Destruct` or `PanicDestruct` for any type, an import with one of these names, or text with one of them that the parser cannot read.
+  A `derive` is no such impl. A condition with a name (`impl D: Drop<..>`), a negative one (`-Drop<..>`), and one on another type or trait are refused.
+- *A constant that the contract chooses*, as `impl Immutable: ImmutableConfig`. The trait stands in the component, has only constants and has no argument. Then Cairo looks only in the module of the trait and
+  in the one of the caller with its imports, and both are given. The rule is the one for hooks: one impl in all given files, in the contract, in the component, or imported by the contract, and
+  every function on the way asks for it. With a second impl anywhere, only the functions that use the constant are refused.
 - *A dispatcher.* It has a meaning only if the module of its interface has nothing that the reader does not know. An impl of `Hash` there would change the key of a map.
 
 No other type of the project can be a key, a stored value or a result. A struct can be an event only with its own `derive`.
@@ -759,6 +764,15 @@ No other type of the project can be a key, a stored value or a result. A struct 
 **Components.** The body of a function of a component takes the place of its call, and its names keep the meaning of their own
 module. Its storage variables have the addresses of variables of the contract, as `#[substorage(v0)]` says. An event has the
 selector of the variant of the contract in front, unless that variant is `#[flat]`. `get_dep_component!` and `get_contract` are outside.
+
+**Rewriting.** The two rules for `Drop` and for constants, and the next two, are in [`Rewrite`](../../spec/HairyCairoSpec/Contract/Rewrite.lean). It writes a declaration in another
+way that `Unit` already reads, if the conditions hold. Otherwise the text stays, and `Unit` refuses who uses it. `readSource` does this, and `readSource_sound` says that the trees
+in front of the rewriting have the tokens of the files. That a rewritten declaration means the same is trusted and tested, not proved.
+
+- *A new class.* `starknet::syscalls::replace_class_syscall(x).unwrap_syscall();` as a statement of a function with `self` is the system call `ReplaceClass`. It has to stand in the body itself and not inside a block.
+  The module imports `SyscallResultTrait` from `starknet`, and no given file has another function `unwrap_syscall`. A failure gives the panic data of the host. `ClassHash` has the range and the methods of an address.
+- *A method with two meanings.* A contract often has an entry point `upgrade` and calls `self.upgradeable.upgrade(x)`. The call means the function of the component if every other
+  impl with a function of this name, in all given files, is for `ContractState` alone. Otherwise it is refused, as before.
 
 **Names.** A mistake about the meaning of a name is dangerous. Whoever supplies a contract also picks the class, and can pick one that does
 what the reader wrongly understood. The comparison would then accept it. So there is one rule for all places:
@@ -792,7 +806,7 @@ its functions, and one with `#[abi(per_item)]` those with `#[external(v0)]` or `
 
 ### 24.8.4 Measurements
 
-`make test-contract-source` runs [`check_contract_source.py`](../../tools/check_contract_source.py). On 27 December 2026:
+`make test-contract-source` runs [`check_contract_source.py`](../../tools/check_contract_source.py). The numbers for coverage and changed contracts are of 28 December 2026, the others of 27 December:
 
 **Coverage** ([`coverage.json`](../../conformance/contract-source/coverage.json) has every entry point with its reason). The classes are
 the 17 pinned ones of `cairo-lang-starknet` 2.22.0, and the sources are the files from which upstream made them.
@@ -807,7 +821,7 @@ the 17 pinned ones of `cairo-lang-starknet` 2.22.0, and the sources are the file
 | `with_ownable` | 5 | **5** | |
 | `ownable_erc20` | 14 | **14** | |
 | `mintable` | 16 | 15 | `mint`: a condition on a trait of the corelib, and `get_dep_component!` |
-| `multi_component` | 17 | 15 | `mint` as above; `upgrade`: such a condition, and `ClassHash` |
+| `multi_component` | 17 | 15 | `mint` as above; `upgrade`: a condition on another component (`ownable_comp::HasComponent`), and `ClassHash` in storage |
 | `upgradable_counter` | 5 | 4 | `upgrade`: as above |
 | `token_bridge` | 7 | 4 | `EthAddress`, a call with named arguments, and an L1 handler |
 | `account`, `circuit_contract`, `libfuncs_coverage`, `max_entrypoint`, `proxy`, `test_contract` | 21 | 0 | The reader refuses the file: an attribute of the contract, strings in double quotes, arrays of fixed size |
@@ -817,12 +831,11 @@ So 7 of the 17 contracts are covered completely, and 28 entry points are not cov
 
 **OpenZeppelin.** `ERC20Upgradeable` of OpenZeppelin Contracts for Cairo 4.0.1, with class hash
 `0x02dd4ae358341029b8f2d5a4dee3a36a9ae6a13aecf37a27c98754d57d0f9b3f`, is read from 25 files of 6 packages.
-[Its folder](../../conformance/contract-source/openzeppelin/README.md) has the files and the class. **9 of its 19 entry points** are
-accepted from the Cairo source down to CASM: `transfer`, `approve`, `transfer_from`, `transferFrom`, and the ones that read balances, supply and
-allowances. Not covered are the constructor, `name` and `symbol`, which use `ByteArray`,
-`upgrade`, which uses `ClassHash` and replaces the class, the five functions about the owner, whose impl has the condition `+Drop<TContractState>`, and `decimals`, whose constant comes from a trait
-without arguments. An earlier version accepted these last six. They are outside now because the reader does not repeat the search for an impl. This is the class from upstream's compiler. The class that `hc optimize --contract` makes from it is
-accepted at the same 9 entry points (24.8.5).
+[Its folder](../../conformance/contract-source/openzeppelin/README.md) has the files and the class. **16 of its 19 entry points** are
+accepted from the Cairo source down to CASM: `transfer`, `approve`, `transfer_from`, `transferFrom`, the ones that read balances, supply,
+allowances and `decimals`, the five functions about the owner, and `upgrade`. Not covered are the constructor, `name` and `symbol`. They use `ByteArray`, whose code has loops, and the walk has no cut points.
+It was 9 before the rules for `Drop`, for constants and for a new class. An earlier version accepted `decimals` and the functions about the owner without a rule for the search. This is the class from upstream's compiler.
+The class that `hc optimize --contract` makes from it is accepted at the same 16 entry points (24.8.5).
 
 **Changed contracts.** The tool makes 15 changes to [`counter.cairo`](../../conformance/contract-source/counter.cairo), among them swapped
 operands, another storage address, a write left out, a write before a panic and two writes in the other order. The compiler builds
@@ -832,12 +845,14 @@ It makes 21 changes to [`token.cairo`](../../conformance/contract-source/token.c
 functions: the keys of a map in another order, a wrong key, maps nested in another order, the halves of a `u256` swapped, a field of an
 event left out, moved or no longer a key, another name of an event, an event left out or before the write, a constant or the contract in the place of the caller, a
 test for zero left out or turned round, a helper left out, and the arguments of a helper swapped.
-And it makes 15 changes to [`pool`](../../conformance/contract-source/pool/pool.cairo), a contract of ours with two components from another
+And it makes 19 changes to [`pool`](../../conformance/contract-source/pool/pool.cairo), a contract of ours with two components from another
 package: a hook left out, moved or changed, another storage variable of a component, a call of a component left out, `#[flat]` left out or added, other names of
-event variants, and another constant.
-For OpenZeppelin it changes only the source, 9 times, and compares it with the pinned class: the keys of the allowance in the other order, an allowance that is
-not spent, another balance, a check left out, an event with its parties swapped or not flat, another caller. Each is refused at the entry points that
-use the changed place and only there.
+event variants, another constant, and a new class that is not checked, not set or set twice.
+For OpenZeppelin it changes only the source, 25 times, and compares it with the pinned class: the keys of the allowance in the other order, an allowance that is
+not spent, another balance, a check left out, an event with its parties swapped or not flat, another caller, an owner who is not checked, another number of decimals, and an upgrade by anyone, to zero, without an event or
+before the check. Each is refused at the entry points that use the changed place and only there.
+Another 14 changes leave the reader without an answer, and it refuses exactly the entry points that need one: a second impl for the decimals, also in a module that nobody uses, a trait of the same name, an impl of `Drop`
+or one of `Destruct` under another name, `-Drop<..>`, a second method `upgrade` or `unwrap_syscall`, and another type as `ClassHash`.
 The compiler cannot make a wrong wrapper, so [`wrapper.cairo`](../../conformance/contract-source/wrapper.cairo) is one written by
 hand. It is accepted for the constructor. It is refused if it accepts calldata that is too long, does not check the
 parameter, has another panic text or address, or returns a word: 7 changes.
@@ -846,10 +861,10 @@ parameter, has another panic text or address, or returns a word: 7 changes.
 entry points than functions that look like one: an impl without `#[abi(per_item)]`, and `#[cfg(test)]` on an impl, on an
 external function and on the constructor. The reader refuses each source, with its own class and with the class that has all entry
 points. With `#[abi(per_item)]` the same contract is accepted completely.
-Another 21 sources, which the compiler accepts too, have a construct that the reader does not know, such as `#[rename(..)]` on a storage variable, a
+Another 27 sources, which the compiler accepts too, have a construct that the reader does not know, such as `#[rename(..)]` on a storage variable, a
 method `is_zero` of the contract itself, or `#[cfg(test)]` on a file, a component, a hook or an export.
 Each is refused with its reason at exactly the entry points that use it, with its own class and with the unchanged one. If the construct can change every entry point,
-all are refused. The compiler rejects 7 more, such as a second impl for the hooks of a component, and the reader refuses them too.
+all are refused. The compiler rejects 9 more, such as a second impl for the hooks or for a constant of a component, and the reader refuses them too.
 
 **Names with another meaning.** [`check_contract_names.py`](../../tools/check_contract_names.py) takes each name that the reader knows and each place where a source can use it: the contract, a component, the file of
 an interface, the module of an event, a module of constants, a parameter, a local variable and a generic parameter. There it gives the name another meaning, by a
@@ -881,6 +896,8 @@ same. The evaluator of the source also gets three random calls for each entry po
 On 27 December 2026, 1600 contracts from seed 10 gave this. The compiler rejects 350 of them. The reader refuses 197 as a whole, because a module is there twice or has an attribute. The other 1053 have 9316 entry points: 8445 are
 accepted, 843 use something that the reader refuses, and the comparison refuses 28, each for a limit in the table below. All 25419 calls agree, and 14800 of them return.
 An earlier run with the same seed led to the rule on a `return` in a field of a struct (24.8.3).
+On 28 December the generator also learned a constant that an impl gives to a component, with the impls in random modules, and conditions on `Drop`. Then 400 contracts from seed 10 had 127 with such a constant.
+The compiler rejects 124 of the 400. The other 276 have 2223 entry points, also counting 46 contracts that the reader refuses as a whole. Of these entry points 1820 are accepted, and the comparison refuses 3, each for a limit in the table. All 5469 calls agree.
 The search fails if a call differs, or if the comparison refuses for a reason that is not one of these limits of the walk. The tool compiles a function for each limit, and shows that it is refused and that its calls agree:
 
 | Limit | Example |
@@ -983,7 +1000,7 @@ accepted row without `summary` has another source text. It does not say that som
 stand for `--require`, `--contract`, `--at` and `--module`. There is none for `--official`. To run the command yourself, take the files that `-o DIR` writes. `class-entries.json` has all
 three lists of entry points. A version of `hc` before this option left `l1_handler` out. `contract-source` refuses such a file, because a missing list is not an empty one. `make test-openzeppelin` runs [`check_source_calls.py`](../../tools/check_source_calls.py):
 
-- The original and the optimized class are accepted at the same 9 of 19 entry points.
+- The original and the optimized class are accepted at the same 16 of 19 entry points.
 - A broken class on one side, a changed source, the optimized class of another contract, and entry points that are missing, exchanged or unknown are refused at the entry points
   that they change. If the comparison with `--original` fails, every entry point is refused.
 - Seven finished runs of the optimized class, from the runner of cairo-lang 2.22.0, meet all premises of `summarized`. Compiled Lean checks this (`Keeps.shown`), and not the kernel. So the theorem is

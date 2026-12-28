@@ -134,13 +134,13 @@ TOKEN_CHANGES = {
     "arguments of a helper swapped": ([("self.move(caller, to, amount)", "self.move(to, caller, amount)")], {"send"}),
 }
 BEFORE = "            Hooks::before(ref self, to, amount);\n"
+REPLACE = "            starknet::syscalls::replace_class_syscall(class).unwrap_syscall();\n"
 # The same for the contract in pool/, which is made of components.
 POOL_CHANGES = {
     "a hook left out": ([(BEFORE, "")], {"fill"}),
     "a hook behind the writes": ([(BEFORE, ""), ("            Hooks::after", BEFORE + "            Hooks::after")], {"fill"}),
     "another hook": ([("fn before(ref self: PurseComponent", "fn after(ref self: PurseComponent")], {"fill"}),
-    "a check left out of the hook": (
-        [("            assert(!to.is_zero(), 'to nobody');\n", ""), ("mod pool {\n    use core::num::traits::Zero;\n", "mod pool {\n")], {"fill"}),
+    "a check left out of the hook": ([("            assert(!to.is_zero(), 'to nobody');\n", "")], {"fill"}),
     "another storage variable of the component": ([("self.limit.read()", "self.total.read()")], {"fill"}),
     "a storage variable of the component with another name": (
         [("pub total: u256", "pub sum: u256"), ("self.total.", "self.sum.")], {"fill", "total"}),
@@ -154,10 +154,15 @@ POOL_CHANGES = {
     "zero for the largest number": ([("num::traits::Bounded", "num::traits::Zero"), ("Bounded::MAX", "Zero::zero()")], {"fill"}),
     "another function behind an embedded one": ([("            Purse::total(self)\n", "            Purse::held(self, starknet::get_contract_address())\n")],
                                                {"total"}),
+    "another constant of the contract for a component": ([("const UNIT: u8 = 6", "const UNIT: u8 = 7")], {"unit"}),
+    "a class that is not checked": ([("            assert(class.is_non_zero(), 'no class');\n", "")], {"swap"}),
+    "a class that is not replaced": ([(REPLACE, "")], {"swap"}),
+    "a class that is replaced twice": ([(REPLACE, REPLACE + REPLACE)], {"swap"}),
 }
 ALIAS = "impl GateInner = GateComponent::InnerImpl<ContractState>;"
 HOOKS = "    impl Hooks of"
-PURSE = {"constructor", "fill", "held", "total"}
+CONFIG_ = "    impl Config of PurseComponent::Config {"
+PURSE = {"constructor", "fill", "held", "total", "unit"}
 GATED = {"constructor", "fill", "hand_over"}
 # Constructs in pool/ that the reader does not know: the change, a part of the reason, and the entry points that use it. An empty
 # set stands for all of them. The compiler accepts each source, so a removed declaration has another one behind it.
@@ -176,11 +181,22 @@ POOL_UNREAD = {
     "an export of everything": ([("pub use gate::GateComponent;", "pub use gate::*;")], "`*`", set()),
     "a macro in a function of a component": (
         [("            self.keeper.write(keeper);", "            self.keeper.write(keeper); let _x: u8 = consteval_int!(1 + 2);")], "macro", {"constructor", "hand_over"}),
+    "a second impl for a constant, where the compiler does not look": (
+        [("pub mod gate;", "pub mod gate;\nmod spare {\n    impl Spare of super::PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n}")], "`Chosen::UNIT`", {"unit"}),
+    "`#[cfg(test)]` on an impl for a constant": (
+        [(CONFIG_, "    #[cfg(test)]\n    impl Spare of PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n\n" + CONFIG_)], "attribute", set()),
+    "an impl of `Drop` for another type": (
+        [("pub mod gate;", "pub mod gate;\nmod spare {\n    struct Spare {}\n    impl Dropped of Drop<Spare> {}\n}")], "a condition", GATED),
+    "a class that replaces only sometimes": ([(REPLACE, "            if class.is_non_zero() {\n    " + REPLACE + "            }\n")], "", {"swap"}),
+    "a result of a replaced class that nobody looks at": ([(REPLACE, REPLACE.replace("starknet::", "let _done = starknet::", 1).replace(".unwrap_syscall()", ""))], "", {"swap"}),
+    "`unwrap` for a replaced class": ([(REPLACE, REPLACE.replace("unwrap_syscall", "unwrap"))], "", {"swap"}),
 }
 # The same for sources that the compiler rejects. The claim is not about them, but the reader sees what is wrong.
 POOL_INVALID = {
     "a second impl for the hooks": ([(HOOKS, "    impl More of PurseComponent::HooksTrait<ContractState> {}\n\n" + HOOKS)], "needs an impl of", {"constructor", "fill"}),
     "no impl for the hooks": ([("of PurseComponent::HooksTrait<ContractState>", "of PurseComponent::Other<ContractState>")], "impl `Hooks`", set()),
+    "a second impl for a constant": ([(CONFIG_, "    impl Spare of PurseComponent::Config {\n        const UNIT: u8 = 9;\n    }\n\n" + CONFIG_)], "`Chosen::UNIT`", {"unit"}),
+    "no impl for a constant": ([(CONFIG_, CONFIG_.replace("::Config", "::Other"))], "impl `Config`", set()),
     "a component without `#[substorage(v0)]`": ([("        #[substorage(v0)]\n        gate", "        gate")], "attributes of member `gate`", GATED),
     "the storage of another component": ([("gate: GateComponent::Storage", "gate: PurseComponent::Storage")], "another type than", GATED),
     "the events of another component": ([("GateEvent: GateComponent::Event", "GateEvent: PurseComponent::Event")], "another type than", GATED),
@@ -436,6 +452,10 @@ def controls(args, name, cases, work):
 
 
 SPENDS = {"transfer_from", "transferFrom"}
+GIVES, RENOUNCES = {"transfer_ownership", "transferOwnership"}, {"renounce_ownership", "renounceOwnership"}
+OWNS = {"owner"} | GIVES | RENOUNCES
+ONLY = "self.assert_only_owner();"
+SWAP = "            starknet::syscalls::replace_class_syscall(new_class_hash).unwrap_syscall();"
 MOVES = {"transfer"} | SPENDS
 # Changes of the sources of OpenZeppelin. The class stays the pinned one, because these files are not enough to compile them.
 ZEPPELIN_CHANGES = {
@@ -452,19 +472,76 @@ ZEPPELIN_CHANGES = {
     "an event that is not flat": ([("        #[flat]\n        ERC20Event:", "        ERC20Event:")], {"approve"} | MOVES),
     "another caller": ([("            let sender = starknet::get_caller_address();\n            self._transfer(sender, recipient",
                          "            let sender = starknet::get_contract_address();\n            self._transfer(sender, recipient")], {"transfer"}),
+    "an owner who is not checked": (
+        [(f"{ONLY}\n            self._transfer_ownership(new_owner);", "self._transfer_ownership(new_owner);")], GIVES),
+    "anyone can renounce": ([(f"{ONLY}\n            self._transfer_ownership(Zero::zero());", "self._transfer_ownership(Zero::zero());")], RENOUNCES),
+    "the pending owner in the check": (
+        [("let owner = self.Ownable_owner.read();", "let owner = self.Ownable_pending_owner.read();")], GIVES | RENOUNCES | {"upgrade"}),
+    "zero as an owner": ([("            assert(!new_owner.is_zero(), Errors::ZERO_ADDRESS_OWNER);\n", "")], GIVES),
+    "the pending owner stays": ([("            self.Ownable_pending_owner.write(Zero::zero());\n", "")], GIVES | RENOUNCES),
+    "the owners of the event swapped": (
+        [("OwnershipTransferred { previous_owner, new_owner }", "OwnershipTransferred { previous_owner: new_owner, new_owner: previous_owner }")], GIVES | RENOUNCES),
+    "the owner is another variable": ([("Ownable::owner(self)", "OwnableTwoStep::pending_owner(self)")], {"owner"}),
+    "another number of decimals": ([("DEFAULT_DECIMALS: u8 = 18", "DEFAULT_DECIMALS: u8 = 6")], {"decimals"}),
+    "another number of decimals in the impl": ([("DECIMALS: u8 = ERC20Component::DEFAULT_DECIMALS", "DECIMALS: u8 = 6")], {"decimals"}),
+    "an upgrade by anyone": ([("            self.ownable.assert_only_owner();\n            self.upgradeable", "            self.upgradeable")], {"upgrade"}),
+    "an upgrade before the check": (
+        [("self.ownable.assert_only_owner();\n            self.upgradeable.upgrade(new_class_hash);",
+          "self.upgradeable.upgrade(new_class_hash);\n            self.ownable.assert_only_owner();")], {"upgrade"}),
+    "an upgrade to zero": ([("            assert(new_class_hash.is_non_zero(), Errors::INVALID_CLASS);\n", "")], {"upgrade"}),
+    "an upgrade without an event": ([("            self.emit(Upgraded { class_hash: new_class_hash });\n", "")], {"upgrade"}),
+    "the event before the upgrade": ([(f"{SWAP}\n", ""), ("            self.emit(Upgraded { class_hash: new_class_hash });\n",
+                                                          f"            self.emit(Upgraded {{ class_hash: new_class_hash }});\n{SWAP}\n")], {"upgrade"}),
+    "an upgrade that replaces nothing": ([(f"{SWAP}\n", "")], {"upgrade"}),
+    "two upgrades": ([(SWAP, f"{SWAP}\n{SWAP}")], {"upgrade"}),
+}
+CONFIG = "pub impl DefaultConfig of ERC20Component::ImmutableConfig {"
+MODULE = "#[starknet::component]\npub mod UpgradeableComponent {"
+CALL = "starknet::syscalls::replace_class_syscall(new_class_hash).unwrap_syscall();"
+# Changes with which the reader cannot tell what these sources mean, a part of the reason, and the entry points that it refuses. An impl is looked for
+# in all given files, also where the compiler would not look.
+ZEPPELIN_UNREAD = {
+    "a second impl for the decimals": ([(CONFIG, "pub impl More of ERC20Component::ImmutableConfig {\n    const DECIMALS: u8 = 6;\n}\n" + CONFIG)], "`Immutable::DECIMALS`", {"decimals"}),
+    "a second impl for the decimals in a module that nobody uses": (
+        [(CONFIG, "mod more {\n    impl More of super::ERC20Component::ImmutableConfig {\n        const DECIMALS: u8 = 6;\n    }\n}\n" + CONFIG)], "`Immutable::DECIMALS`", {"decimals"}),
+    "a trait of the same name in front of the one for the decimals": (
+        [(CONFIG, "pub trait ImmutableConfig {\n    const DECIMALS: u8;\n}\n" + CONFIG.replace("ERC20Component::", ""))], "`Immutable::DECIMALS`", {"decimals"}),
+    "a function in the trait for the decimals": ([("        const DECIMALS: u8;\n    }", "        const DECIMALS: u8;\n        fn more() {}\n    }")], "`Immutable::DECIMALS`", {"decimals"}),
+    "an impl of `Drop`": ([(MODULE, "impl More<T> of Drop<T> {}\n" + MODULE)], "a condition", OWNS),
+    "an impl of `Destruct` under another name": (
+        [(MODULE, "use core::traits::Destruct as Other;\nimpl More<T> of Other<T> {\n    fn destruct(self: T) nopanic {}\n}\n" + MODULE)], "a condition", OWNS),
+    "a condition that the state is not `Drop`": ([("+Drop<TContractState>", "-Drop<TContractState>")], "", None),
+    "a condition on another trait": ([("+Drop<TContractState>", "+Copy<TContractState>")], "a condition", OWNS),
+    "a condition on `Drop` with a name": ([("+Drop<TContractState>", "impl D: Drop<TContractState>")], "a condition", OWNS),
+    "another method `upgrade` for every type": (
+        [(MODULE, "impl More<T> of openzeppelin_interfaces::upgrades::IUpgradeable<T> {\n    fn upgrade(ref self: T, new_class_hash: starknet::ClassHash) {}\n}\n" + MODULE)],
+        "`upgrade`", {"upgrade"}),
+    "another method `unwrap_syscall`": ([(MODULE, "trait More<T> {\n    fn unwrap_syscall(self: T);\n}\n" + MODULE)], "", {"upgrade"}),
+    "another function for the system call": ([(CALL, "super::replace_class_syscall(new_class_hash).unwrap_syscall();"), (MODULE, "fn replace_class_syscall(x: starknet::ClassHash) -> starknet::SyscallResult<()> {\n    Ok(())\n}\n" + MODULE)],
+                                            "", {"upgrade"}),
+    "a result of the system call that nobody looks at": ([(CALL, "let _done = starknet::syscalls::replace_class_syscall(new_class_hash);")], "", {"upgrade"}),
+    "a class hash that is another type": ([("use starknet::{ClassHash, SyscallResultTrait};", "use starknet::{EthAddress as ClassHash, SyscallResultTrait};")], "", {"upgrade"}),
 }
 
 
 def zeppelin_controls(args, job, work):
     """A changed source of OpenZeppelin is refused where it is changed, and nowhere else."""
     base = {n for n, r in verdict(args, zeppelin(), job, work / OPENZEPPELIN)[1].items() if r["result"] == "accepted"}
-    for at, (case, (pairs, wrong)) in enumerate(ZEPPELIN_CHANGES.items()):
+    cases = [(case, pairs, "sierra: ", wrong) for case, (pairs, wrong) in ZEPPELIN_CHANGES.items()]
+    cases += [(case, pairs, reason, wrong) for case, (pairs, reason, wrong) in ZEPPELIN_UNREAD.items()]
+
+    def one(row):
+        at, (case, pairs, reason, wrong) = row
         source = rewritten(zeppelin(), pairs, work / f"zeppelin-source{at}")
-        rows = verdict(args, source, job, source.path.parent)[1]
-        refused = {n for n in base if rows[n]["result"] != "accepted"}
+        answer, rows = verdict(args, source, job, source.path.parent)
+        wrong = wrong or base
+        refused = {n for n in base if n not in rows or rows[n]["result"] != "accepted"}
         require(refused == wrong, f"{case}: refused {sorted(refused)}, expected {sorted(wrong)}")
-        require(all(rows[n]["reason"].startswith("sierra: ") for n in wrong), f"{case}: refused for another reason")
-    return len(ZEPPELIN_CHANGES)
+        said = [rows[n]["reason"] if n in rows else answer["reason"] for n in refused]
+        require(all(reason in x and x.startswith("sierra: " if reason == "sierra: " else "source: ") for x in said), f"{case}: refused for another reason: {said}")
+    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        list(pool.map(one, enumerate(cases)))
+    return len(ZEPPELIN_CHANGES), len(ZEPPELIN_UNREAD)
 
 
 def unread(args, original, cases, work, valid=True):
@@ -739,7 +816,7 @@ RUNS = {
     "pool": [
         [("constructor", [12, 100, 0]), ("fill", [13, 40, 0]), ("fill", [13, 101, 0]), ("fill", [0, 1, 0]), ("fill", [14, 5, 0], 13),
          ("held", [13]), ("total", []), ("unit", []), ("hand_over", [13]), ("fill", [13, 1, 0]), ("fill", [13, 1, 0], 13),
-         ("held", [13]), ("hand_over", [0]), ("hand_over", [0], 13), ("total", [])],
+         ("held", [13]), ("hand_over", [0]), ("hand_over", [0], 13), ("total", []), ("swap", [0]), ("swap", [CLASS_HASH + 1]), ("swap", [2**251]), ("swap", [CLASS_HASH])],
         [("constructor", [12, BIG, BIG]), ("fill", [13, BIG, BIG]), ("fill", [13, 1, 0]), ("total", [])],
         [("constructor", [12, BIG, BIG]), ("fill", [13, 5, BIG]), ("fill", [13, 0, 1]), ("total", []), ("fill", [2**251, 0, 1])],
     ],
@@ -763,6 +840,10 @@ RUNS = {
         [("constructor", [0, 84, 1, 0, 84, 1, 5, 0, 12, 99]), ("owner", []), ("transfer_ownership", [98]), ("transfer_ownership", [98], 99),
          ("owner", []), ("transferOwnership", [0], 98), ("transferOwnership", [97], 98), ("renounce_ownership", [], 98),
          ("renounce_ownership", [], 97), ("owner", []), ("renounceOwnership", [], 97), ("renounceOwnership", [], 0)],
+        [("constructor", [0, 84, 1, 0, 84, 1, 5, 0, 12, 99]), ("upgrade", [CLASS_HASH]), ("upgrade", [0], 99), ("upgrade", [2**251], 99),
+         ("upgrade", [CLASS_HASH + 1], 99), ("upgrade", [], 99), ("transferOwnership", [98], 99), ("upgrade", [CLASS_HASH], 99),
+         ("renounceOwnership", [], 98), ("renounceOwnership", [], 0), ("upgrade", [CLASS_HASH], 98)],
+        [("constructor", [0, 84, 1, 0, 84, 1, 5, 0, 12, 99]), ("upgrade", [CLASS_HASH], 99)],
     ],
     "hello_starknet__hello_starknet": [
         [("get_balance", []), ("increase_balance", [5]), ("increase_balance", [6]), ("get_balance", []),
@@ -800,6 +881,9 @@ def runs(args, name, found, work):
     known, first_steps, places = [], [], {}
     if name == EXAMPLE:
         artifact, known, first_steps, places = answering(args, artifact, work)
+    if name in (OPENZEPPELIN, "pool"):
+        # The class that `upgrade` and `swap` can choose.
+        known = [dict(hash=str(CLASS_HASH), entries=[], constructor=False)]
     table = {n: ("constructor" if r["kind"] == "constructor" else r["selector"]) for n, r in rows.items()}
     given = [[(n, [places.get(x, x) for x in data], *caller) for n, data, *caller in run] for run in RUNS[name]]
     read = {n for n, r in rows.items() if r["result"] == "accepted"}
@@ -883,8 +967,8 @@ def main():
         count = sum(controls(args, name, cases, work) for name, cases in
                     {"counter": cases, "token": TOKEN_CHANGES, "pool": POOL_CHANGES}.items())
         print(f"controls: {count} changed contracts and {wrappers(args, work)} changed wrappers are refused")
-        count = zeppelin_controls(args, found[OPENZEPPELIN][1][3], work)
-        print(f"controls: {count} changed sources of OpenZeppelin are refused")
+        count, more = zeppelin_controls(args, found[OPENZEPPELIN][1][3], work)
+        print(f"controls: {count} changed sources of OpenZeppelin are refused, and {more} that the reader cannot decide")
         print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out")
         print(f"meaning: {misread(args, work)} sources that were once accepted with another class are not any more, and an L1 handler and an unknown component are named")
         print(f"cross-check: {crossed(args, work)} other classes in the place of the official one take exactly the changed entry points away")

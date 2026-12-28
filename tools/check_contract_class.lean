@@ -1,5 +1,6 @@
 import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Contract.OpenZeppelin
+import HairyCairoSpec.Contract.Rewrite
 import HairyCairoChecker.Gas.Solve
 import Lean.Data.Json
 
@@ -213,7 +214,7 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
   need (y.2.1 == shown.2 && y.1.map (·.request) == shown.1.map (·.request)) "another run under the real selector"
   -- The property of the source, for the same run.
   let call ← f.source.mapM fun (contract, files) => do
-    let k ← (Contract.readContract Keccak.starknet (some contract) files).mapError fun _ => "the source is not read"
+    let k ← (Contract.readSource Keccak.starknet (some contract) files).mapError fun _ => "the source is not read"
     let some e := k.entries.find? fun e => e.selector == own && e.make == (i.kind matches .constructor) | throw "not in the source"
     let l ← V1.Contract.link (survey whole external constructor) k.program e
     if listed : l.gap = none then

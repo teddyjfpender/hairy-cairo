@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.Keccak
 import HairyCairoSpec.Contract.Entry
+import HairyCairoSpec.Contract.Rewrite
 import Lean.Data.Json
 
 /-! Run the entry points of a contract as its source says, next to finished runs of the compiled class on the testing
@@ -128,7 +129,7 @@ private def modules : List String → IO (List (List String × ByteArray))
 calls agree. -/
 def main (args : List String) : IO UInt32 := do
   let job :: contract :: files := args | throw (.userError "usage: JOB CONTRACT MODULE FILE..")
-  let .ok k := readContract HairyCairoChecker.Keccak.starknet (some contract) (← modules files)
+  let .ok k := readSource HairyCairoChecker.Keccak.starknet (some contract) (← modules files)
     | throw (.userError "the source is refused")
   let text ← IO.FS.readFile job
   let sequences ← IO.ofExcept do (← Json.parse text).getArr?

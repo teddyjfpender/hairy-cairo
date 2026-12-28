@@ -656,7 +656,7 @@ private def sourceVerdict (q : SourceQuery) (files : List (String × ByteArray))
     unless table.sierraSha256 == digest do throw "OBL-COST-BIND: the gas costs belong to another Sierra program"
     let (external, constructor, handlers) ← V1.Contract.tables e
     let casm ← V1.Casm.parse c
-    let v ← V1.Contract.answer q.name (files.map fun (m, x) => (m.splitOn "::", x)) p casm cert table external constructor handlers
+    let v ← V1.Contract.answerSource q.name (files.map fun (m, x) => (m.splitOn "::", x)) p casm cert table external constructor handlers
     let compared := original.map fun o => do
       let ⟨x, _⟩ ← Improve.accept (← V1.Sierra.parse o.sierra) p (← Gas.Costs.parse o.costs cert.upstream) table o.digest digest
         (← Improve.Signature.table o.signatures) casm cert

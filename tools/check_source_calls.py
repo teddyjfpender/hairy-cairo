@@ -36,7 +36,8 @@ from check_contract_source import ZEPPELIN_CHANGES, rewritten, zeppelin  # noqa:
 from check_property import CLASS, RELEASE, certify, require, run  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-ACCEPTED = {"transfer", "approve", "transfer_from", "transferFrom", "total_supply", "totalSupply", "balance_of", "balanceOf", "allowance"}
+ACCEPTED = {"transfer", "approve", "transfer_from", "transferFrom", "total_supply", "totalSupply", "balance_of", "balanceOf", "allowance",
+            "decimals", "owner", "transfer_ownership", "transferOwnership", "renounce_ownership", "renounceOwnership", "upgrade"}
 SUMMARIES = {name: f"HairyCairoSpec.Calls.Erc20.{program}" for name, program in (
     ("transfer", "transfer"), ("approve", "approve"), ("transfer_from", "transferFrom"), ("transferFrom", "transferFrom"))}
 CARRY = "HairyCairoChecker.V1.Contract.Link.carry"
@@ -133,7 +134,8 @@ def commands(command: Command, options, env: dict, keep: Path, work: Path) -> No
             reason={None: comparison + "OBL-IMPROVE", **dict.fromkeys(moves, "sierra: ")})
     refused("a broken class as its own original", moves, source, command.files(broken), *itself(broken), reason="sierra: ")
     refused("the optimized class and a broken original", everything, source, files, *original(broken, better), reason=comparison)
-    refused("a class without events", moves | {"approve"}, source, command.files(keep / "event"), reason="sierra: ")
+    silent = moves | {"approve", "transfer_ownership", "transferOwnership", "renounce_ownership", "renounceOwnership", "upgrade"}
+    refused("a class without events", silent, source, command.files(keep / "event"), reason="sierra: ")
     refused("the optimized class, and a broken class for the official one", moves, source, files, *original(better, better), "--official",
             *command.files(broken), reason="cross-check")
     mixed = [same / "sierra.json", *files[1:]]

@@ -1,4 +1,5 @@
 import HairyCairoChecker.Contract.Claim
+import HairyCairoSpec.Contract.Rewrite
 import HairyCairoChecker.SierraCasm.Keccak
 
 /-!
@@ -220,10 +221,31 @@ def answer (which : Option String) (files : List (List String × ByteArray)) (p 
   return ⟨rows.all (·.reason.isNone) && extra.isEmpty && k.unread.isEmpty, rows, extra,
     k.unread.map fun (x, r) => (x, describe r)⟩
 
-/-- The verdict with the summary in each accepted row whose source has one. The files are those of `answer`. -/
+/-- **Check a contract against its source.** The first file has the contract, and each file comes with the path of its
+module. `readSource` reads more than `readContract` in `answer`: some declarations are written in another way first
+(`Contract/Rewrite.lean` in the specification). `hc-check` uses this one. -/
+def answerSource (which : Option String) (files : List (List String × ByteArray)) (p : V1.Sierra) (casm : V1.Casm) (cert : V1.Cert) (table : Gas.Costs)
+    (external constructor handlers : List Point) : Except String Verdict := do
+  let k ← (readSource Keccak.starknet which files).mapError fun r => s!"source: {describe r}"
+  let ⟨A, whole, _⟩ ← V1.Starknet.certifyCode p casm cert table
+  let s := V1.Starknet.survey whole external constructor
+  let rows := k.entries.map fun e =>
+    let r := link s k.program e
+    let point := (if e.make then constructor else external).lookup e.selector
+    rowOf (point.elim [] fun x => V1.Starknet.premises p A.md x.1) e r
+  -- Entry points of the class that the source does not have.
+  let extra := (((external.map (false, ·.1)) ++ constructor.map (true, ·.1)).filter fun (make, s) =>
+    !k.entries.any fun e => e.make == make && e.selector == s).map fun (make, s) =>
+      (if make then "constructor" else "external", toString s.val)
+  -- The reader knows no L1 handler, so each one of the class counts as missing.
+  let extra := extra ++ handlers.map fun x => ("l1_handler", toString x.1.val)
+  return ⟨rows.all (·.reason.isNone) && extra.isEmpty && k.unread.isEmpty, rows, extra,
+    k.unread.map fun (x, r) => (x, describe r)⟩
+
+/-- The verdict with the summary in each accepted row whose source has one. The files are those of `answerSource`. -/
 def Verdict.summarized (v : Verdict) (which : Option String) (files : List (List String × ByteArray)) (known : Act → Option Lean.Name) :
     Verdict :=
-  match readContract Keccak.starknet which files with
+  match readSource Keccak.starknet which files with
   | .error _ => v
   | .ok k => { v with rows := v.rows.map fun r =>
       let entry := k.entries.find? fun e => e.name == r.name && e.make == r.make && e.selector == r.selector

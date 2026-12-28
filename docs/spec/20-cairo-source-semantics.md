@@ -548,6 +548,7 @@ second layer on it: an entry point is an `Act`, with pure expressions of this ch
 | `Act.Shows` | The traces of requests and replies that an entry point can have for some calldata, and how each ends |
 | `readContract` | From the bytes of a file, and of the files with its components, to the entry points of one contract. What the Starknet plugin generates is derived here: the wrapper, storage addresses and conversions, entries of maps, events and dispatcher calls. A function with `self` stands in the place of its call. An attribute outside the list of its place refuses the contract. **Trusted specification** |
 | `readContract_sound` | An accepted contract comes from trees whose tokens are those of the files. The parser is not trusted |
+| `readSource`, `readSource_sound` | The same for `hc-check`, after `Project.rewritten` has written some declarations in another way ([24.8.3](24-source-to-sierra.md#2483-how-it-works)). **Trusted specification** |
 | `Act.Shows.twin` | The source fixes everything but the replies: two runs make the same requests until a reply differs |
 | `Act.run_shows` | A run of the executable `Act.run` against any host is one that `Act.Shows` allows |
 
