@@ -426,21 +426,19 @@ theorem rcAdvance_value {comp : Compiled} {br : BranchImpl} {a : Nat} {cell : Ce
 
 /-! ## The row of a statement -/
 
-/-- What `StmtWithin` says, by the kind of the row. -/
+/-- What `StmtWithin` says, by the kind of the row. The conditions on the constants stay as the check
+states them, so that the theorem that needs one reads it off the check. -/
 inductive Row (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
     (G : Array GStmt) (F : Flow) (i : Nat) : Prop
   /-- A return has no fragment. -/
   | ret : G[i]? = some none → instAt p cs cert md i = none → Row p cs cert md envs G F i
   /-- A call pays for its two steps. -/
-  | call {t e : Nat} {c : Int} : G[i]? = some (some [(t, .call e c false)]) →
-      instAt p cs cert md i = none → realCost 2 0 ≤ c → F.cells p md 0 i 0 = .fixed 0 →
-      RecordsAgree p md F i 0 → squashAt p md i = false → newsAt p md i = 0 →
-      Row p cs cert md envs G F i
+  | call {t e : Nat} {c : Int} {add : Bool} : G[i]? = some (some [(t, .call e c add)]) →
+      instAt p cs cert md i = none → StmtWithin p cs cert md envs G F i → Row p cs cert md envs G F i
   /-- A dictionary squash pays its fixed cost. -/
-  | squash {t : Nat} {k : BCost} {args : List Nat} {brs : List SBranch} :
+  | squash {t : Nat} {k : BCost} {args : List Nat} {brs : List SBranch} {comp : Compiled} :
       G[i]? = some (some [(t, k)]) → instAt p cs cert md i = some (.dictSquash, args, brs) →
-      squashAt p md i = true → isCall k = false → (squashFixed : Int) ≤ base k →
-      F.cells p md 0 i 0 = .squash → RecordsAgree p md F i 0 → Row p cs cert md envs G F i
+      SquashWithin p md F i .dictSquash comp [(t, k)] → Row p cs cert md envs G F i
   /-- Each branch of another fragment pays for its steps, range checks and holes. -/
   | plain {impl : Impl} {args : List Nat} {brs : List SBranch} {comp : Compiled}
       {bs : List (Nat × BCost)} {h : Int} : G[i]? = some (some bs) →
@@ -448,27 +446,27 @@ inductive Row (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Arra
       impl.account = none → holeTerm p i impl = some h → squashAt p md i = false →
       comp.branches.length = bs.length → TokAgree p md i impl bs.length = true →
       (∀ b (q : Nat × BCost), bs[b]? = some q → RecordsAgree p md F i b ∧ ∃ br a, comp.branches[b]? = some br ∧
-        rcAdvance comp br = some a ∧ isCall q.2 = false ∧ F.cells p md 0 i b = .fixed a ∧
-        realCost br.steps.upper a + 10 * h + asideAt p md i ≤ base q.2) → Row p cs cert md envs G F i
+        rcAdvance comp br = some a ∧
+        branchWithin comp h (asideAt p md i) (F.cells p md 0 i b) b q.2 = true) → Row p cs cert md envs G F i
 
 theorem StmtWithin.row {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta}
     {envs : Array (Option Env)} {G : Array GStmt} {F : Flow} {i : Nat}
     (ok : StmtWithin p cs cert md envs G F i) : Row p cs cert md envs G F i := by
+  have whole := ok
   unfold StmtWithin at ok
   split at ok
   · rename_i hrow; exact .ret hrow (Option.isNone_iff_eq_none.mp ok)
-  · rename_i hrow
-    obtain ⟨no, rfl, le, zero, recs, nsq, nnew⟩ := ok
-    exact .call hrow (Option.isNone_iff_eq_none.mp no) le zero recs nsq nnew
+  · rename_i hrow; exact .call hrow (Option.isNone_iff_eq_none.mp ok.1) whole
   · rename_i bs _ hrow
     split at ok
     case h_2 => exact ok.elim
     rename_i impl args brs comp hi hc
     split at ok
-    · unfold SquashWithin at ok
+    · have row := ok
+      unfold SquashWithin at ok
       split at ok
-      · obtain ⟨sq, rfl, -, nc, le, cells, recs, -⟩ := ok
-        exact .squash hrow hi sq nc le cells recs
+      · obtain ⟨-, rfl, -⟩ := ok
+        exact .squash hrow hi row
       · exact ok.elim
     · rename_i fixed
       split at ok
@@ -477,7 +475,8 @@ theorem StmtWithin.row {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta}
       obtain ⟨nsq, len, tok, all⟩ := ok
       refine .plain hrow hi hc (by simpa using fixed) hh nsq len tok fun b q hq => ?_
       obtain ⟨recs, w⟩ := all b (List.getElem?_eq_some_iff.mp hq).choose
-      have w := w q hq
+      have within := w q hq
+      have w := within
       unfold branchWithin at w
       split at w
       case h_2 => cases w
@@ -485,8 +484,7 @@ theorem StmtWithin.row {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta}
       split at w
       case h_2 => cases w
       rename_i a adv
-      simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, beq_iff_eq] at w
-      exact ⟨recs, br, a, hbr, adv, w.1.1, w.1.2, w.2⟩
+      exact ⟨recs, br, a, hbr, adv, within⟩
   · exact ok.elim
 
 private theorem inGraph {p : V1.Sierra} {md : Meta} {r : Report} {C : Composed p md r} {i : Nat}
@@ -549,8 +547,10 @@ theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r
     obtain ⟨br, hbr, _, hap, hfp, steps, ev, _⟩ := id out
     have lt : b < bs.length := len ▸ (List.getElem?_eq_some_iff.mp hbr).choose
     obtain ⟨q, hq⟩ : ∃ q, bs[b]? = some q := ⟨_, List.getElem?_eq_getElem lt⟩
-    obtain ⟨-, br', a, hbr', adv, nc, same, w⟩ := all b _ hq
+    obtain ⟨-, br', a, hbr', adv, w⟩ := all b _ hq
     cases hbr.symm.trans hbr'
+    simp only [branchWithin, hbr, adv, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, beq_iff_eq] at w
+    obtain ⟨⟨nc, same⟩, w⟩ := w
     have le := StepCount.eval_le_upper br.steps mem s
     have at_ : stepsAt p cs cert md r.envs i b = br.steps.upper := by simp [stepsAt, hc, hbr]
     refine ⟨b, outs, a, out, by omega, same, ?_, fun cell k x hbase hx => rcAdvance_value adv hbase hap hfp ev hx⟩
@@ -595,7 +595,8 @@ theorem Tariffed.squashed {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} 
   cases T.at dom with
   | ret _ no | call _ no => cases hi.symm.trans no
   | plain _ hi' _ fixed => cases hi.symm.trans hi'; cases fixed
-  | squash hrow _ sq nc le =>
+  | squash hrow _ ok =>
+    obtain ⟨sq, -, -, nc, le, -⟩ := ok
     show _ ≤ feeOf C.graph C.w i 0 - depositAt p md i + _ + dynAt p md A ⟨mem, limit⟩ i vals outs
     rw [feeOf_of hrow rfl nc]
     simp only [dynAt, sq, ↓reduceIte, (squash_aside sq).1]
@@ -668,7 +669,9 @@ theorem Tariffed.row (T : Tariffed p cs cert md r C) (H : Sierra.RunContext) (A 
     rcases tk with ⟨sem, args, brs, hp, -⟩ | ⟨e, ps, args, xs, hp, -⟩
     · simp only at hp; simp only [hp, InvokeCheck, hrow] at comp
     · simp only at hp; simp only [hp, CallCheck, hrow] at comp
-  | @call t e c hrow no le zero recs nsq nnew =>
+  | @call t e c _ hrow no ok =>
+    simp only [StmtWithin, hrow] at ok
+    obtain ⟨-, rfl, le, zero, recs, nsq, nnew⟩ := ok
     have lt := fits _ hrow
     obtain rfl : b = 0 := by simpa using lt
     have steps : stepsAt p cs cert md r.envs i 0 = 2 := by simp [stepsAt, compAt, no]
@@ -692,7 +695,8 @@ theorem Tariffed.row (T : Tariffed p cs cert md r C) (H : Sierra.RunContext) (A 
     show 100 * _ + 70 * ((0 : Nat) : Int) + _ + _ + _ ≤ _
     unfold realCost at le
     omega
-  | squash hrow hi sq nc le cells recs =>
+  | squash hrow hi ok =>
+    obtain ⟨sq, -, -, nc, le, cells, recs, -⟩ := ok
     obtain rfl : b = 0 := by simpa using fits _ hrow
     refine ⟨?_, recs⟩
     have holes : holeAt p cs cert md i = 0 := by simp [holeAt, hi, holeTerm]
@@ -712,7 +716,9 @@ theorem Tariffed.row (T : Tariffed p cs cert md r C) (H : Sierra.RunContext) (A 
     omega
   | @plain _ _ _ _ bs h hrow hi hc _ hh nsq _ _ all =>
     obtain ⟨q, hq⟩ : ∃ q, bs[b]? = some q := ⟨_, List.getElem?_eq_getElem (fits _ hrow)⟩
-    obtain ⟨recs, br, a, hbr, -, nc, same, w⟩ := all b _ hq
+    obtain ⟨recs, br, a, hbr, adv, w⟩ := all b _ hq
+    simp only [branchWithin, hbr, adv, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, beq_iff_eq] at w
+    obtain ⟨⟨nc, same⟩, w⟩ := w
     refine ⟨?_, recs⟩
     have steps : stepsAt p cs cert md r.envs i b = br.steps.upper := by simp [stepsAt, hc, hbr]
     have holes : holeAt p cs cert md i = h := by simp [holeAt, hi, hh]
@@ -922,12 +928,18 @@ theorem Tariffed.call (T : Tariffed p cs cert md r C) {i e : Nat} {ps args xs : 
       show depositAt p md i = 0 from ok.2.2.2.2.2.2.2.2.2.2.2.2]
     cases T.at d with
     | ret row => cases hrow.symm.trans row
-    | call row _ le => cases hrow.symm.trans row; unfold realCost at le; omega
-    | squash row _ _ nc => cases hrow.symm.trans row; cases nc
+    | call row _ ok =>
+      cases hrow.symm.trans row
+      simp only [StmtWithin, row] at ok
+      have le := ok.2.2.1
+      unfold realCost at le
+      omega
+    | squash row _ ok => cases hrow.symm.trans row; cases ok.2.2.2.1
     | plain row _ _ _ _ _ _ _ all =>
       cases hrow.symm.trans row
-      obtain ⟨-, _, _, -, -, nc, -⟩ := all 0 _ rfl
-      cases nc
+      obtain ⟨-, _, _, hbr, adv, w⟩ := all 0 _ rfl
+      simp only [branchWithin, hbr, adv, Bool.and_eq_true] at w
+      cases w.1.1
   intro mem origin s t load bound pc fp step
   have at_i : Loaded mem s.pc (callInstr ((pcOfCert cert e : Int) - pcOfCert cert i)).words := by
     rw [pc]; exact Loaded.slice load words
