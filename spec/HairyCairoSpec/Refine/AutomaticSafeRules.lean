@@ -288,6 +288,24 @@ def Selects (sem : LibfuncSem) (size : Nat) (sizes : List Nat) : Prop :=
     sem.pre [s :: inner] ∧ ∀ b ys, sem.rel b [s :: inner] ys →
       b < sizes.length ∧ s = tag sizes.length b ∧ ys = [inner.drop (size - sizes.getD b 0)]
 
+/-- A value of a variant whose sizes agree takes the branch of that variant. -/
+theorem Selects.valid {sem : LibfuncSem} {size : Nat} {sizes : List Nat} (sel : Selects sem size sizes)
+    {xs : List (Felt × Nat × Shape)} (len : xs.length = sizes.length) {k : Nat} (lt : k < xs.length)
+    {s : Felt} {pad : Nat} {x : Shape} (hk : xs[k]? = some (s, pad, x)) (hs : s = tag sizes.length k)
+    (u : x.uniform = true) (hx : x.size = sizes.getD k 0) (hp : pad + x.size = size)
+    (inj : ∀ j < xs.length, tag sizes.length k ≠ tag sizes.length j ∨ k = j) {n : Nat} {q w : Value}
+    (hq : q.length = pad) (hw : x.Valid n w) : sem.pre [s :: (q ++ w)] ∧
+      ∀ b ys, sem.rel b [s :: (q ++ w)] ys → ∃ ts, (xs.map fun x => [x.2.2])[b]? = some ts ∧ All n ts ys := by
+  have wl := hw.length u
+  obtain ⟨pre, all⟩ := sel k s (q ++ w) (len ▸ lt) hs (by rw [List.length_append]; omega)
+  refine ⟨pre, fun b ys rel => ?_⟩
+  obtain ⟨hb, eq, rfl⟩ := all b ys rel
+  have kb := (inj b (len ▸ hb)).resolve_left (fun ne => ne (hs ▸ eq))
+  subst b
+  refine ⟨[x], by rw [List.getElem?_map, hk]; rfl, ?_⟩
+  rw [← hx, show size - x.size = q.length by omega, List.drop_left]
+  exact .cons hw .nil
+
 /-- Match on an enum with any payloads. -/
 def choose {sem : LibfuncSem} {size : Nat} {sizes : List Nat} (sel : Selects sem size sizes)
     (e : Shape) (xs : List (Felt × Nat × Shape)) (he : e.variants = some xs)
@@ -303,15 +321,7 @@ def choose {sem : LibfuncSem} {size : Nat} {sizes : List Nat} (sel : Selects sem
     have at' := ok k lt
     simp only [hk, Option.any_some, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, bne_iff_ne] at at'
     obtain ⟨⟨⟨⟨hs, u⟩, hx⟩, hp⟩, inj⟩ := at'
-    have wl := hw.length u
-    obtain ⟨pre, all⟩ := sel k s (q ++ w) (len ▸ lt) hs (by rw [List.length_append]; omega)
-    refine ⟨pre, fun b ys rel => ?_⟩
-    obtain ⟨hb, eq, rfl⟩ := all b ys rel
-    have kb := (inj b (len ▸ hb)).resolve_left (fun ne => ne (hs ▸ eq))
-    subst b
-    refine ⟨[x], by rw [List.getElem?_map, hk]; rfl, ?_⟩
-    rw [← hx, show size - x.size = q.length by omega, List.drop_left]
-    exact .cons hw .nil
+    exact sel.valid len lt hk hs u hx hp inj hq hw
 
 /-- A constructor-free enum selected by its index. -/
 def index (count : Nat) (t : Ty) (e : Shape)

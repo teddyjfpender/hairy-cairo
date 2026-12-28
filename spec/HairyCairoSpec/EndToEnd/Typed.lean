@@ -665,16 +665,6 @@ private theorem body (low : f.low < l.fp) (small : l.fp + f.room < 2 ^ 63) (code
     simp only [at_, cell, at1]
     rcases parts.2.2 with e | e <;> simp [e]
 
-private theorem lookup_mem {x : Int} {k : Kind} (h : g.lookup x = some k) : (x, k) ∈ g := by
-  induction g with
-  | nil => cases h
-  | cons e g ih =>
-    obtain ⟨y, k'⟩ := e
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i eq; cases h; rw [beq_iff_eq.mp eq]; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (ih h)
-
 -- The flat memory agrees with the typed one.
 private theorem typed_covers (hold : Holds l f mem g) :
     Covers (bases l) (typedMemory l ws.length f width g mem) mem := by
@@ -732,7 +722,7 @@ private theorem typed_real (small : l.fp + f.room < 2 ^ 63) (code : ws.length < 
       cases e : g.lookup (1 + (j : Int) - l.fp) with
       | none => trivial
       | some k =>
-        have := List.all_eq_true.mp fit _ (lookup_mem e)
+        have := List.all_eq_true.mp fit _ (Refine.mem_of_lookup e)
         cases k with
         | number => trivial
         | cursor c =>
@@ -804,7 +794,7 @@ theorem Accepts.names {I : Type} {e : Entry I} {b : Artifact} {i : I} {n fuel : 
   -- What the caller has settled.
   have hold : Holds l f mem (entryKinds (e.args i)) := by
     intro x k h
-    have h := lookup_mem h
+    have h := Refine.mem_of_lookup h
     simp only [entryKinds, List.mem_cons, Prod.mk.injEq, List.mem_filterMap, List.mem_range] at h
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨j, lt, h⟩
     · refine ⟨by omega, _, by rw [show ((l.fp : Int) + -1).toNat = l.fp - 1 by omega]; exact frame.2, ?_⟩

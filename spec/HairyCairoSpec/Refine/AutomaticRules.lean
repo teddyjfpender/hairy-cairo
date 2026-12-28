@@ -4,6 +4,7 @@ import HairyCairoSpec.Refine.Libfuncs.Scalar
 import HairyCairoSpec.Refine.MathField
 import HairyCairoSpec.Sierra.Libfuncs.Enum
 import HairyCairoSpec.Sierra.Libfuncs.Boolean
+import HairyCairoSpec.Opt.Embed
 
 /-! # Executable typing rules for scalar arithmetic and small aggregates -/
 
@@ -352,7 +353,7 @@ def checkedNarrow (src dst : Cell) (bound success failure : Nat) (sem : LibfuncS
   checkedUnary src [[scalar .rc, scalar dst], [scalar .rc]] _
     (fun p x => fromField bound p x success failure) law fun _ x _ => by
       by_cases h : x.val < bound
-      · have e : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
+      · have e : Felt.ofNat' x.val = x := Felt.ofNat'_val x
         simp only [fromField, narrow, h, ite_true, e]
         exact ⟨_, rfl, .cons (.cons trivial .nil) (.cons (.cons (fits x h) .nil) .nil)⟩
       · simp only [fromField, narrow, h, ite_false]

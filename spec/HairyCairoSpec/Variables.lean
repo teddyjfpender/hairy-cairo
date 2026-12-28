@@ -25,27 +25,6 @@ theorem get_at (h : e.get xs = some as) (hk : xs[k]? = some x) : ∃ a, e.find? 
 theorem find?_drop_of_not_mem (h : x ∉ xs) : (e.drop xs).find? x = e.find? x := by
   rw [Env.find?_drop, ite_eq_right fun m => h (List.contains_iff_mem.mp m)]
 
-/-! ## Variables that get a value -/
-
-/-- A name that is bound once has the value at its position. The other names may repeat. -/
-theorem find?_setAll_unique (hx : xs[k]? = some x) (only : ∀ j : Nat, xs[j]? = some x → j = k) (hk : k < as.length) :
-    (e.setAll xs as).find? x = as[k]? := by
-  induction xs generalizing e as k with
-  | nil => cases hx
-  | cons y xs ih =>
-    cases as with
-    | nil => cases hk
-    | cons a as =>
-      cases k with
-      | zero =>
-        cases hx
-        have last : x ∉ xs := fun m => by
-          obtain ⟨j, at_⟩ := List.mem_iff_getElem?.mp m
-          cases only (j + 1) at_
-        rw [Env.setAll, find?_setAll_of_not_mem last, Env.find?_set, ite_eq_left rfl]
-        rfl
-      | succ k => exact ih hx (fun j at_ => Nat.succ.inj (only (j + 1) at_)) (Nat.lt_of_succ_lt_succ hk)
-
 /-! ## The same function on every value -/
 
 theorem map_drop (f : α → β) (e : Env α) (xs : List Nat) : (e.drop xs).map f = (e.map f).drop xs := by

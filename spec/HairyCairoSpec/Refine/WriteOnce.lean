@@ -2,6 +2,7 @@ import HairyCairoSpec.Refine.Libfuncs.Segments
 import HairyCairoSpec.Refine.Libfuncs.Stride
 import HairyCairoSpec.Refine.Libfuncs.Slice
 import HairyCairoSpec.Refine.Squash.Arena
+import HairyCairoSpec.Opt.Embed
 
 /-! # What write-once memory guarantees without an allocator
 
@@ -50,13 +51,9 @@ open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
 /-! ## Field arithmetic of element offsets -/
 
-theorem ofNat'_add (j k : Nat) : Felt.ofNat' (j + k) = Felt.ofNat' j + Felt.ofNat' k := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
+export HairyCairoSpec.Felt (ofNat'_add)
 
-theorem add_zero' (a : Felt) : a + Felt.ofNat' 0 = a := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Nat.zero_mod, Nat.add_zero, Nat.mod_eq_of_lt a.isLt]
+theorem add_zero' (a : Felt) : a + Felt.ofNat' 0 = a := Felt.add_ofNat'_zero a
 
 theorem add_sub_self (a d : Felt) : a + d - a = d := by
   apply Fin.ext

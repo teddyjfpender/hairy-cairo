@@ -90,7 +90,7 @@ private theorem calldata_read {H : Heap} {a : Nat} {xs : List Felt} (small : a +
     content H [Felt.ofNat' a, Felt.ofNat' (a + xs.length)] = some xs := by
   have start : (Felt.ofNat' a).val = a := by rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
   have len : (Felt.ofNat' (a + xs.length) - Felt.ofNat' a).val = xs.length := by
-    rw [HairyCairoSpec.Felt.ofNat'_add, Felt.add_distance _ (by omega)]
+    rw [Felt.ofNat'_add, Felt.add_distance _ (by omega)]
   simp only [content, len, Heap.read, start]
   exact list_read h
 

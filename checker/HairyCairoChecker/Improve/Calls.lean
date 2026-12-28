@@ -218,7 +218,7 @@ private theorem Join.replies_sound {J : Join} (h : J.replies = true) {lib : Nat}
   have there : ∃ d, (lib, d) ∈ J.code.libfuncs := by
     cases found : J.code.libfuncs.lookup lib with
     | none => simp [Join.call, Join.impl, found] at named
-    | some d => exact ⟨d, mem_of_lookup found⟩
+    | some d => exact ⟨d, Refine.mem_of_lookup found⟩
   obtain ⟨d, mem⟩ := there
   simpa [named, gives] using List.all_eq_true.mp h _ mem
 

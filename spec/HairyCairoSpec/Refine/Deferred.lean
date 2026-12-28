@@ -35,52 +35,48 @@ namespace Strengthens
 
 variable {P Q : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
 
+theorem ret {xs : List Nat} (ok : Strengthens P Q) (h : P i = some (.ret xs)) : Q i = some (.ret xs) := by
+  rcases ok i with same | ⟨_, _, _, _, contra, _⟩
+  · exact same.symm.trans h
+  · cases h.symm.trans contra
+
+theorem call {fn : Nat} {params args xs : List Nat} (ok : Strengthens P Q)
+    (h : P i = some (.call fn params args xs)) : Q i = some (.call fn params args xs) := by
+  rcases ok i with same | ⟨_, _, _, _, contra, _⟩
+  · exact same.symm.trans h
+  · cases h.symm.trans contra
+
+/-- An invocation keeps its operands, its branches and its precondition. Its relation holds of every branch
+from which the execution goes on. -/
+theorem invoke {weak : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)} (ok : Strengthens P Q)
+    (h : P i = some (.invoke weak args brs)) : ∃ strong : ExecSem, Q i = some (.invoke strong args brs) ∧
+      (∀ H, (weak H).pre = (strong H).pre) ∧ ∀ H b inputs outs t xs (V : Env Value), (weak H).pre inputs →
+        (weak H).rel b inputs outs → brs[b]? = some (t, xs) → outs.length = xs.length →
+        Continues P H t (V.setAll xs outs) → (strong H).rel b inputs outs := by
+  rcases ok i with same | ⟨_, strong, _, _, hw, hs, rest⟩
+  · exact ⟨weak, same.symm.trans h, fun _ => rfl, fun _ _ _ _ _ _ _ _ rel _ _ _ => rel⟩
+  · cases h.symm.trans hw
+    exact ⟨strong, hs, rest⟩
+
 theorem returns {vs : List Value} (ok : Strengthens P Q) (h : Returns P H i V vs) :
     Returns Q H i V vs := by
   induction h with
-  | ret stmt args =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .ret (same.symm.trans stmt) args
-    · rw [stmt] at contra
-      cases contra
+  | ret stmt args => exact .ret (ok.ret stmt) args
   | invoke stmt args typed rel target len tail ih =>
-    rcases ok _ with same | ⟨weak, strong, _, _, hw, hs, pre, proof⟩
-    · exact .invoke (same.symm.trans stmt) args typed rel target len ih
-    · rw [stmt] at hw
-      cases hw
-      exact .invoke hs args (by rw [← pre]; exact typed)
-        (proof _ _ _ _ _ _ _ typed rel target len (.inl ⟨_, tail⟩)) target len ih
-  | call stmt args _ len _ first rest =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .call (same.symm.trans stmt) args first len rest
-    · rw [stmt] at contra
-      cases contra
+    obtain ⟨_, there, pre, proof⟩ := ok.invoke stmt
+    exact .invoke there args (pre _ ▸ typed) (proof _ _ _ _ _ _ _ typed rel target len (.inl ⟨_, tail⟩)) target len ih
+  | call stmt args _ len _ first rest => exact .call (ok.call stmt) args first len rest
 
 theorem illTyped (ok : Strengthens P Q) (h : IllTyped P H i V) : IllTyped Q H i V := by
   induction h with
   | here stmt args bad =>
-    rcases ok _ with same | ⟨_, _, _, _, hw, hs, pre, _⟩
-    · exact .here (same.symm.trans stmt) args bad
-    · rw [stmt] at hw
-      cases hw
-      exact .here hs args (by rw [← pre]; exact bad)
+    obtain ⟨_, there, pre, _⟩ := ok.invoke stmt
+    exact .here there args (pre _ ▸ bad)
   | invoke stmt args typed rel target len tail ih =>
-    rcases ok _ with same | ⟨weak, strong, _, _, hw, hs, pre, proof⟩
-    · exact .invoke (same.symm.trans stmt) args typed rel target len ih
-    · rw [stmt] at hw
-      cases hw
-      exact .invoke hs args (by rw [← pre]; exact typed)
-        (proof _ _ _ _ _ _ _ typed rel target len (.inr tail)) target len ih
-  | callIn stmt args _ ih =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .callIn (same.symm.trans stmt) args ih
-    · rw [stmt] at contra
-      cases contra
-  | callRet stmt args first len _ rest =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .callRet (same.symm.trans stmt) args (ok.returns first) len rest
-    · rw [stmt] at contra
-      cases contra
+    obtain ⟨_, there, pre, proof⟩ := ok.invoke stmt
+    exact .invoke there args (pre _ ▸ typed) (proof _ _ _ _ _ _ _ typed rel target len (.inr tail)) target len ih
+  | callIn stmt args _ ih => exact .callIn (ok.call stmt) args ih
+  | callRet stmt args first len _ rest => exact .callRet (ok.call stmt) args (ok.returns first) len rest
 
 /-- Forgetting a fact that a program adds to its invocations. -/
 theorem forget {f : Nat → PStmt → PStmt}

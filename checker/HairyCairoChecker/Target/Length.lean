@@ -219,7 +219,8 @@ theorem run_length (ok : flowOk ws t rets entries = true) (pace : paceOk t w = t
       have one := pace_pos paid (flowOk_entry ok e).2.2
       rw [show x.pc - base = o' by omega]
       omega
-    · have grow := ap_step ok small hl start a
+    · obtain ⟨_, pc, st⟩ := start.pc
+      have grow := ap_step ok small hl pc st a
       obtain ⟨k', owes', le⟩ := pace_step ok pace hl hb l start ap owes a
       have := ih done (inside_step ok tail hl hb l start ap a) (by omega) owes'
       omega

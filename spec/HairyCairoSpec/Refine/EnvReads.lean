@@ -58,21 +58,29 @@ theorem get_drop_of_not_mem (h : ∀ y ∈ ys, y ∉ xs) : (e.drop ys).get xs = 
 
 /-! ## Names that were assigned -/
 
-theorem find?_setAll_index {k : Nat} (nodup : xs.Nodup) (hx : xs[k]? = some x) (hk : k < as.length) :
-    (e.setAll xs as).find? x = as[k]? := by
+/-- A name that is bound once has the value at its position. The other names may repeat. -/
+theorem find?_setAll_unique {k : Nat} (hx : xs[k]? = some x) (only : ∀ j : Nat, xs[j]? = some x → j = k)
+    (hk : k < as.length) : (e.setAll xs as).find? x = as[k]? := by
   induction xs generalizing e as k with
   | nil => cases hx
   | cons y xs ih =>
-    rw [List.nodup_cons] at nodup
     cases as with
     | nil => cases hk
     | cons a as =>
       cases k with
       | zero =>
         cases hx
-        rw [Env.setAll, find?_setAll_of_not_mem nodup.1, Env.find?_set, ite_eq_left rfl]
+        have last : x ∉ xs := fun m => by
+          obtain ⟨j, at_⟩ := List.mem_iff_getElem?.mp m
+          cases only (j + 1) at_
+        rw [Env.setAll, find?_setAll_of_not_mem last, Env.find?_set, ite_eq_left rfl]
         rfl
-      | succ k => exact ih nodup.2 hx (Nat.lt_of_succ_lt_succ hk)
+      | succ k => exact ih hx (fun j at_ => Nat.succ.inj (only (j + 1) at_)) (Nat.lt_of_succ_lt_succ hk)
+
+theorem find?_setAll_index {k : Nat} (nodup : xs.Nodup) (hx : xs[k]? = some x) (hk : k < as.length) :
+    (e.setAll xs as).find? x = as[k]? :=
+  find?_setAll_unique hx (fun _ at_ =>
+    (nodup.getElem?_inj (List.getElem?_eq_some_iff.mp at_).1).mp (at_.trans hx.symm)) hk
 
 /-- Reading the assigned names from position `n` on. Only those names must differ. -/
 theorem get_setAll_drop (n : Nat) (len : as.length = xs.length) (nodup : (xs.drop n).Nodup) :

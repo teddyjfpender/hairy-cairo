@@ -37,21 +37,12 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.returns (t : Traced P g H i V vs
 theorem _root_.HairyCairoChecker.V1.Host.Traced.strengthen (ok : Strengthens P Q)
     (t : Traced P g H i V vs L) : Traced Q g H i V vs L := by
   induction t with
-  | ret stmt args =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .ret (same.symm.trans stmt) args
-    · rw [stmt] at contra; cases contra
+  | ret stmt args => exact .ret (ok.ret stmt) args
   | invoke stmt args typed rel target len tail ih =>
-    rcases ok _ with same | ⟨weak, strong, _, _, hw, hs, pre, proof⟩
-    · exact .invoke (same.symm.trans stmt) args typed rel target len ih
-    · rw [stmt] at hw
-      cases hw
-      exact .invoke hs args (by rw [← pre]; exact typed)
-        (proof _ _ _ _ _ _ _ typed rel target len (.inl ⟨_, tail.returns⟩)) target len ih
-  | call stmt args _ len _ first rest =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .call (same.symm.trans stmt) args first len rest
-    · rw [stmt] at contra; cases contra
+    obtain ⟨_, there, pre, proof⟩ := ok.invoke stmt
+    exact .invoke there args (pre _ ▸ typed)
+      (proof _ _ _ _ _ _ _ typed rel target len (.inl ⟨_, tail.returns⟩)) target len ih
+  | call stmt args _ len _ first rest => exact .call (ok.call stmt) args first len rest
 
 variable {A : Annot} {mem : Memory} {enabled : Bool} {base : Nat} {s₀ : Registers}
 

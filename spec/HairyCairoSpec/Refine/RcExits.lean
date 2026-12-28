@@ -1,5 +1,6 @@
 import HairyCairoSpec.Refine.Calls
 import HairyCairoSpec.Casm.Deterministic
+import HairyCairoSpec.Opt.Embed
 
 /-! # Where a fragment can leave, from its code alone
 
@@ -132,10 +133,6 @@ theorem read_toEntry {e : Registers} {d : Nat} (hap : x.ap = e.ap + d) (hfp : x.
     have : ((e.ap : Int) + (o + (d : Int))) = (((e.ap + d : Nat) : Int) + o) := by push_cast; omega
     simp only [Casm.addr, this]
   · simp [toEntry, CellRef.read, CellRef.addr, Registers.base, hfp]
-
-theorem Felt.ofNat'_add (m n : Nat) : Felt.ofNat' (m + n) = Felt.ofNat' m + Felt.ofNat' n := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
 
 /-- What a path establishes about cells, named in the entry's frame. -/
 inductive ExitFact where

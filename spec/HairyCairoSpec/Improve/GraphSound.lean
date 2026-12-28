@@ -51,11 +51,6 @@ variable {α : Type} {val : α → Val} {ps : List (Slot × α)} {e saved : Refi
 def Placed (val : α → Val) (ps : List (Slot × α)) (es : List (Refine.Env Val)) : Prop :=
   ∀ x ∈ ps, look es x.1 = some (val x.2)
 
-theorem mem_of_lookup {κ β : Type} [BEq κ] [LawfulBEq κ] {a : κ} {b : β} {l : List (κ × β)}
-    (h : l.lookup a = some b) : (a, b) ∈ l := by
-  obtain ⟨_, _, rfl, _⟩ := List.lookup_eq_some_iff.mp h
-  exact List.mem_append_right _ List.mem_cons_self
-
 theorem Placed.reads (v : Placed val ps (e :: t)) : ∀ {args : List Nat} {cs : List α},
     args.mapM (fun x => ps.lookup (0, x)) = some cs →
       e.get args = some (cs.map val) ∧ ∀ c ∈ cs, ∃ x ∈ ps, x.2 = c
@@ -64,7 +59,7 @@ theorem Placed.reads (v : Placed val ps (e :: t)) : ∀ {args : List Nat} {cs : 
     simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
     obtain ⟨c, hc, ds, hd, eq⟩ := h
     cases eq
-    have mem := mem_of_lookup hc
+    have mem := Refine.mem_of_lookup hc
     have x := v _ mem
     simp only [look, List.getElem?_cons_zero, Option.bind_some] at x
     obtain ⟨g, m⟩ := v.reads hd
@@ -383,7 +378,7 @@ theorem Names.one_eval {φ : Nat → Val} {ns : Names} (hn : ns.Hold o φ) (c : 
   cases h : ns.twins.lookup c with
   | none => rfl
   | some d =>
-    obtain ⟨x, mx, hx⟩ := List.mem_filterMap.mp (mem_of_lookup h)
+    obtain ⟨x, mx, hx⟩ := List.mem_filterMap.mp (Refine.mem_of_lookup h)
     split at hx
     · rename_i y hy
       split at hx
@@ -717,7 +712,7 @@ private theorem after_look {ps : Places} {e e2 : Refine.Env Val} {t : List (Refi
     exact rep _ _ h
   · rename_i z
     obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
-    have mem := mem_of_lookup hc
+    have mem := Refine.mem_of_lookup hc
     rw [start_eval hn (small _ mem)]
     cases d with
     | zero => exact (z rfl).elim

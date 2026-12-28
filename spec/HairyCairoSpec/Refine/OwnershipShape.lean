@@ -65,6 +65,13 @@ theorem Les.refl : ∀ ws : List Word, Les ws ws
   | [] => .nil
   | w :: ws => .cons (.refl w) (Les.refl ws)
 
+theorem Les.trans {x y z : List Word} (h : Les x y) (g : Les y z) : Les x z := by
+  induction h generalizing z with
+  | nil => exact g
+  | cons w _ ih =>
+    cases g with
+    | cons w' g => exact .cons ⟨w'.1.trans w.1, fun i o => w'.2 i (w.2 i o)⟩ (ih g)
+
 theorem Les.length {ws ws' : List Word} (h : Les ws ws') : ws'.length = ws.length := by
   induction h with
   | nil => rfl

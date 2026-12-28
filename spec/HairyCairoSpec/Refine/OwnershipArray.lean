@@ -248,13 +248,7 @@ theorem stored (v : H.Valid) (a : AppendSite H k arr elem es ee er c ce ke pe) {
   have len : c.code.length = cells.length := by rw [code, arrayAppendCode_length]
   have el := a.element
   rw [er_eq] at el
-  have trans : ∀ {x y z : List Word}, Les x y → Les y z → Les x z := by
-    intro x y z h g
-    induction h generalizing z with
-    | nil => exact g
-    | cons w _ ih => cases g with
-      | cons w' g => exact .cons ⟨w'.1.trans w.1, fun i o => w'.2 i (w.2 i o)⟩ (ih g)
-  refine trans el (.of_getElem (by simp [heapWords_length, refWords, len]) fun j hj hj' => ?_)
+  refine el.trans (.of_getElem (by simp [heapWords_length, refWords, len]) fun j hj hj' => ?_)
   have hj : j < c.code.length := by simpa [heapWords_length] using hj'
   have hjc : j < cells.length := by omega
   obtain ⟨ex, st, cell⟩ := s.step v hj (by omega)

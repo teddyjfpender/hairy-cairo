@@ -58,26 +58,7 @@ theorem correct {bound : Nat} {v : Felt} (inside : v.val < bound) (small : bound
         Nat.lt_of_lt_of_le (Nat.mod_lt _ room.1) room.2,?_,by simp [parts,full]⟩
       rw [Nat.mul_comm,Nat.div_add_mod]
   rw [witness]
-  have prime := two_pow_251_lt_PRIME
-  have max : top < 2^128 := by decide
-  have rem : bound % top < 2^128 := Nat.lt_trans (Nat.mod_lt bound (by decide : 0 < top)) max
-  have high : (Felt.ofNat' a).val = a := Nat.mod_eq_of_lt (by omega)
-  have low : (Felt.ofNat' b).val = b := Nat.mod_eq_of_lt (by omega)
-  change (Felt.ofNat' a).val < 2^128 ∧ (Felt.ofNat' b).val < 2^128 ∧
-    (Felt.ofNat' b + shift bound).val < 2^128 ∧ Felt.ofNat' a * factor bound + Felt.ofNat' b = v
-  refine ⟨by omega,by omega,?_,?_⟩
-  · have h : (shift bound).val = 2^128 - bound % top := by
-      unfold shift
-      rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]
-      omega
-    rw [Felt.val_add_of_lt (by omega)]
-    omega
-  · have lt : bound / top < PRIME := Nat.lt_of_le_of_lt (Nat.div_le_self ..) small
-    have prod : a * (bound / top) < PRIME := by omega
-    apply Fin.ext
-    unfold factor
-    rw [Felt.val_add,Felt.val_mul,high,low,Felt.ofInt_natCast,Felt.val_ofNat',Nat.mod_eq_of_lt lt,
-      Nat.mod_eq_of_lt prod,← eq,Nat.mod_eq_of_lt v.isLt]
+  exact MathAddress.split_columns small ha hb eq
 
 /-- The unchecked part of the field on a failed conversion. -/
 def residue (x : Raw) := Felt.ofNat' (x.val-limit)

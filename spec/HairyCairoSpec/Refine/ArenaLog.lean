@@ -1,5 +1,6 @@
 import HairyCairoSpec.Refine.ArenaCheck
 import HairyCairoSpec.Refine.WriteOnce
+import HairyCairoSpec.Opt.Embed
 
 /-! # What the arena check gives a program's dictionaries
 
@@ -186,7 +187,7 @@ theorem Log.closes (h : Log H info p starts ends) (fits : info.val + starts.leng
         rwa [val_small (by omega), Felt.val_add, Felt.val_add, show (1 : Felt).val = 1 by decide,
           Nat.mod_eq_of_lt (show gap.val + idx.val < PRIME by omega), Nat.mod_eq_of_lt (by omega)] at e
       have address := slot_val (info := info) (show idx.val ≤ starts.length by omega) fits
-      rw [show Felt.ofNat' idx.val = idx from Fin.ext (val_small idx.isLt)] at address
+      rw [Felt.ofNat'_val] at address
       rw [address] at hs he hf
       obtain ⟨c, hc, eq⟩ := core_forward core (by simp only at space; omega)
       exact ⟨idx.val, s, c, by omega, hs, by simpa using he, by simpa using hf, hc, by simpa using eq⟩

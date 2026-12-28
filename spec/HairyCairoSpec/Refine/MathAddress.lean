@@ -2,6 +2,7 @@ import HairyCairoSpec.Math.Address
 import HairyCairoSpec.Refine.MathNarrowing
 import HairyCairoSpec.Refine.Libfuncs.Interval
 import HairyCairoSpec.Refine.Libfuncs.Locals
+import HairyCairoSpec.Opt.Embed
 
 /-! # Actual 251-bit checked address conversions
 
@@ -141,26 +142,27 @@ theorem flag {p x : Felt} {mem : Memory} {s t : Registers} {n : Nat}
 private def factor (bound : Nat) := Felt.ofInt (bound / top : Nat)
 private def shift (bound : Nat) := Felt.ofInt (2^128 - (bound % top : Nat) : Int)
 
+/-- The columns of a split are in range, and the constraint gives the value back. -/
+theorem split_columns {bound a b : Nat} {v : Felt} (small : bound < PRIME) (ha : a ≤ top) (hb : b < bound % top)
+    (eq : v.val = a * (bound / top) + b) : (Felt.ofNat' a).val < 2^128 ∧ (Felt.ofNat' b).val < 2^128 ∧
+      (Felt.ofNat' b + Felt.ofInt (2^128 - (bound % top : Nat) : Int)).val < 2^128 ∧
+      Felt.ofNat' a * Felt.ofInt (bound / top : Nat) + Felt.ofNat' b = v := by
+  have prime := two_pow_251_lt_PRIME
+  have max : top < 2^128 := by decide
+  have rem : bound % top < 2^128 := Nat.lt_trans (Nat.mod_lt bound (by decide : 0 < top)) max
+  have low : (Felt.ofNat' b).val = b := Nat.mod_eq_of_lt (by omega)
+  refine ⟨by rw [Felt.val_ofNat', Nat.mod_eq_of_lt] <;> omega, by omega, ?_, ?_⟩
+  · have h : (Felt.ofInt (2^128 - (bound % top : Nat) : Int)).val = 2^128 - bound % top := bias rem
+    rw [Felt.val_add_of_lt (by omega)]
+    omega
+  · rw [Felt.ofInt_natCast, ← Felt.ofNat'_mul, ← Felt.ofNat'_add, ← eq, Felt.ofNat'_val]
+
 private theorem advice {bound : Nat} {v : Felt} (inside : v.val < bound) (small : bound < PRIME)
     (room : 0 < bound / top ∧ bound / top ≤ bound % top) :
     ∃ hi lo : Felt, hi.val < 2^128 ∧ lo.val < 2^128 ∧ (lo + shift bound).val < 2^128 ∧
       hi * factor bound + lo = v := by
-  obtain ⟨a,b,c,ha,hb,eq,shifted,valid⟩ := exists_split inside room
-  have prime := two_pow_251_lt_PRIME
-  have max : top < 2^128 := by decide
-  have rem : bound % top < 2^128 := Nat.lt_trans (Nat.mod_lt bound (by decide : 0 < top)) max
-  have high : (Felt.ofNat' a).val = a := Nat.mod_eq_of_lt (by omega)
-  have low : (Felt.ofNat' b).val = b := Nat.mod_eq_of_lt (by omega)
-  refine ⟨Felt.ofNat' a, Felt.ofNat' b, by omega, by omega, ?_, ?_⟩
-  · have h : (shift bound).val = 2^128 - bound % top := bias rem
-    rw [Felt.val_add_of_lt (by omega)]
-    omega
-  · have lt : bound / top < PRIME := Nat.lt_of_le_of_lt (Nat.div_le_self ..) small
-    have prod : a * (bound / top) < PRIME := by omega
-    apply Fin.ext
-    unfold factor
-    rw [Felt.val_add, Felt.val_mul, high, low, Felt.ofInt_natCast, Felt.val_ofNat', Nat.mod_eq_of_lt lt,
-      Nat.mod_eq_of_lt prod, ← eq, Nat.mod_eq_of_lt v.isLt]
+  obtain ⟨a, b, _, ha, hb, eq, _, _⟩ := exists_split inside room
+  exact ⟨_, _, split_columns small ha hb eq⟩
 
 /-- All field elements, including the partial final quotient block, have
 one explicit execution of the actual 22-word fragment. -/

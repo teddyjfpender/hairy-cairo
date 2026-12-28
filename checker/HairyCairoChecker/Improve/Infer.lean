@@ -37,22 +37,11 @@ structure Whole (R : RunContext) : Prop where
   /-- Two addresses that agree in the field name one cell. -/
   field : FieldMemory R.heap
 
-/-- A product lies between the products of the ends. -/
-private theorem line {l h x : Int} (y : Int) (a : l ≤ x) (b : x ≤ h) :
-    min (l * y) (h * y) ≤ x * y ∧ x * y ≤ max (l * y) (h * y) := by
-  rcases Int.le_total 0 y with p | n
-  · have := Int.mul_le_mul_of_nonneg_right a p
-    have := Int.mul_le_mul_of_nonneg_right b p
-    omega
-  · have := Int.mul_le_mul_of_nonpos_right a n
-    have := Int.mul_le_mul_of_nonpos_right b n
-    omega
-
 theorem times_sound {a b : Int × Int} {x y : Int} (l₁ : a.1 ≤ x) (h₁ : x ≤ a.2) (l₂ : b.1 ≤ y) (h₂ : y ≤ b.2) :
     (times a b).1 ≤ x * y ∧ x * y ≤ (times a b).2 := by
-  have main := line y l₁ h₁
-  have left := line a.1 l₂ h₂
-  have right := line a.2 l₂ h₂
+  have main := TypedFlow.mul_between y l₁ h₁
+  have left := TypedFlow.mul_between a.1 l₂ h₂
+  have right := TypedFlow.mul_between a.2 l₂ h₂
   simp only [Int.mul_comm b.1, Int.mul_comm b.2, Int.mul_comm y] at left right
   simp only [times]
   omega
@@ -66,10 +55,10 @@ theorem arith_sound {op : Refine.CellOp} {a b : Ty} {x y : Felt} (ga : a.Good R 
     obtain ⟨v, l₂, h₂, e₂⟩ := range_sound es gb
     cases e₁; cases e₂
     cases op
-    · exact ⟨u + v, by omega, by omega, by rw [TypedFlow.ofInt_add]; rfl⟩
-    · exact ⟨u - v, by omega, by omega, by rw [TypedFlow.ofInt_sub]; rfl⟩
+    · exact ⟨u + v, by omega, by omega, by rw [Felt.ofInt_add]; rfl⟩
+    · exact ⟨u - v, by omega, by omega, by rw [Felt.ofInt_sub]; rfl⟩
     · have := times_sound l₁ h₁ l₂ h₂
-      exact ⟨u * v, this.1, this.2, by rw [TypedFlow.ofInt_mul]; rfl⟩
+      exact ⟨u * v, this.1, this.2, by rw [Felt.ofInt_mul]; rfl⟩
     · exact rfl
   · exact rfl
 
@@ -663,7 +652,7 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
     cases h
     obtain ⟨_, x, rfl, ⟨rfl, rfl, small⟩ | ⟨rfl, rfl, -⟩⟩ := rel
     · have same : Felt.ofInt ((x + Felt.ofInt s).val - s) = x := by
-        rw [TypedFlow.ofInt_sub, Felt.ofInt_natCast, Felt.ofNat'_val, Felt.add_sub_right]
+        rw [Felt.ofInt_sub, Felt.ofInt_natCast, Felt.ofNat'_val, Felt.add_sub_right]
       generalize (x + Felt.ofInt s).val = w at small same
       exact at_zero ⟨rfl, ⟨w - s, by omega, by omega, by rw [same]⟩, trivial⟩
     · exact at_one ⟨rfl, trivial⟩
@@ -798,7 +787,7 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
     · cases e
       have : a ≠ b := fun same => ne (by rw [same])
       refine at_one ⟨⟨a + 1, b, by omega, by omega, lb, ?_⟩, ⟨a, la, by omega, rfl⟩, trivial⟩
-      rw [TypedFlow.ofInt_add]; rfl
+      rw [Felt.ofInt_add]; rfl
   · split at h
     · rename_i c
       cases h

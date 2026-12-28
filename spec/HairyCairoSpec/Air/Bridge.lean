@@ -1,6 +1,7 @@
 import HairyCairoSpec.Air.Step
 import HairyCairoSpec.Casm.Access
 import HairyCairoSpec.Casm.Deterministic
+import HairyCairoSpec.Opt.Embed
 
 /-!
 # `Casm.Step` and `Air.Step`, one step at a time
@@ -35,13 +36,7 @@ def State.regs (s : State) : Registers := ⟨s.pc.val, s.ap.val, s.fp.val⟩
 /-- The field memory at every natural number, repeating with period `PRIME`. It is total. -/
 def Memory.lower (m : Memory) : Casm.Memory := fun a => some (m (Felt.ofNat' a))
 
-theorem ofNat'_val (x : Felt) : Felt.ofNat' x.val = x := by
-  apply Fin.ext
-  rw [Felt.val_ofNat', Nat.mod_eq_of_lt x.isLt]
-
-theorem ofNat'_add (a b : Nat) : Felt.ofNat' (a + b) = Felt.ofNat' a + Felt.ofNat' b := by
-  apply Fin.ext
-  simp only [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod, Nat.mod_add_mod]
+open HairyCairoSpec.Felt (ofNat'_val ofNat'_add)
 
 theorem ofNat'_mod (a : Nat) : Felt.ofNat' (a % PRIME) = Felt.ofNat' a := by
   apply Fin.ext

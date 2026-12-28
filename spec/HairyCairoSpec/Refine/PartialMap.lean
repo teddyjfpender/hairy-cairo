@@ -8,6 +8,12 @@ namespace HairyCairoSpec.Refine
 
 variable {α β : Type} {f g : α → Option β} {x : α} {xs : List α} {ys : List β}
 
+/-- An association list is a partial map too. What it gives for a key stands in it. -/
+theorem mem_of_lookup {κ β : Type} [BEq κ] [LawfulBEq κ] {a : κ} {b : β} {l : List (κ × β)}
+    (h : l.lookup a = some b) : (a, b) ∈ l := by
+  obtain ⟨_, _, rfl, _⟩ := List.lookup_eq_some_iff.mp h
+  exact List.mem_append_right _ List.mem_cons_self
+
 theorem mapM_cons_some :
     (x :: xs).mapM f = some ys ↔ ∃ y zs, f x = some y ∧ xs.mapM f = some zs ∧ ys = y :: zs := by
   rw [List.mapM_cons]

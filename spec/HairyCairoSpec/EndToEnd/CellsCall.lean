@@ -210,7 +210,7 @@ theorem low_free (low : e.low = true) {y : Int} (h : 0 ≤ y) : e.look (.ap y) =
     cases f with
     | free => rfl
     | held k v =>
-      have := List.all_eq_true.mp low _ (lookup_mem hf)
+      have := List.all_eq_true.mp low _ (Refine.mem_of_lookup hf)
       simp [front] at this
   · rw [ite_eq_left front]
 

@@ -1,6 +1,7 @@
 import HairyCairoSpec.Math.Narrowing
 import HairyCairoSpec.Refine.MathUnsigned
 import HairyCairoSpec.Refine.Construct
+import HairyCairoSpec.Opt.Embed
 
 /-! # A checked branch and its range-check columns
 
@@ -21,7 +22,7 @@ theorem answer_eq (limit uses : Nat) (p x : Felt) :
     answer limit uses p x =
       ⟨branch limit x.val, if x.val < limit then [[p + Felt.ofNat' uses], [x]]
         else [[p + Felt.ofNat' uses]]⟩ := by
-  have exactValue : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
+  have exactValue : Felt.ofNat' x.val = x := Felt.ofNat'_val x
   by_cases h : x.val < limit <;> simp [answer, fromField, Math.Unsigned.narrow, branch, h, exactValue]
 
 /-- A statement about the actual cells starting at the unadvanced pointer. -/
