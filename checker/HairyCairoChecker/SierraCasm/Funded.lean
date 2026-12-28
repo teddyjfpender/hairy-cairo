@@ -191,12 +191,7 @@ theorem Checked.sound (a : Checked rates c t r) (hf : f ∈ p.funcs)
   obtain ⟨size,⟨goal,post,valid⟩,sem⟩ := a.semantics f hf args o ok
   refine ⟨goal,o,post,valid,ok,sem,?_⟩
   intro mem base s u run
-  obtain ⟨e,entry,pc⟩ := run.entry
-  obtain ⟨enabled,n,hr,ap,rc⟩ := run.trace
-  obtain ⟨vs,ret,stack,fp⟩ :=
-    check_sound_typed p c t md r a.complete f e entry args size mem base s u n
-      run.loaded run.bound run.total pc run.frame run.params enabled hr run.ret run.fp ap rc
-      (safeTyping _ _) (sem.safe _)
+  obtain ⟨vs,ret,stack,fp⟩ := run.returns a.complete size (sem.safe _)
   obtain ⟨ptr,rfl⟩ := (sem.exact _ _).mp ret
   exact ⟨ptr,stack,fp⟩
 
@@ -239,15 +234,7 @@ theorem Checked.placed {l s k : Lean.Json} {lh sh : String} {tr : LirSierra.Tran
       ∀ ys, Core.Lir.Returns (tr.code md) H g (layout.point f.entry) V ys ↔
         ∃ ptr, ys = o.render ptr := by
   obtain ⟨_,o,_,_,ev,sem,machine⟩ := a.sound hf typed space
-  refine ⟨o,ev,machine,fun H => ⟨fun bad => sem.safe H ?_,fun ys => ?_⟩⟩
-  · simp only [LirSierra.Translation.code,LirSierra.exact_image ok] at bad
-    exact Core.Lir.forward_ill bad (Core.Lir.parameters_related _ (f.params.map Prod.fst) args)
-  rw [← sem.exact H ys]
-  constructor
-  · intro run
-    simp only [LirSierra.Translation.code,LirSierra.exact_image ok] at run
-    exact Core.Lir.forward run (Core.Lir.parameters_related _ (f.params.map Prod.fst) args)
-  · exact LirSierra.backward ok (md := md) (params := f.params.map Prod.fst)
-      (entry := f.entry) (args := args)
+  refine ⟨o,ev,machine,fun H => ⟨fun bad => sem.safe H ((LirSierra.illTyped_iff ok).mp bad),fun ys => ?_⟩⟩
+  exact (LirSierra.returns_iff ok).trans (sem.exact H ys)
 
 end HairyCairoChecker.V1.Funded

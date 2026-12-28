@@ -1,6 +1,8 @@
 import HairyCairoChecker.SierraCasm.Semantic
 
-/-! Prove a concrete obstruction to totality with the same semantic rules
+/-! # Inputs that must panic
+
+Prove a concrete obstruction to totality with the same semantic rules
 as the positive interpreter. An unsuccessful search is never a proof. -/
 
 open HairyCairoChecker HairyCairoChecker.V1 HairyCairoSpec
@@ -321,18 +323,8 @@ theorem Analysis.machine (a : Analysis p md f)
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s.fp ∧
       ∀ ctx, Linear.Execution (strictMeaning p md) ctx f.entry V vs := by
   obtain ⟨size,result⟩ := a.sound legal
-  obtain ⟨e,fe,pc⟩ := run.entry
-  obtain ⟨enabled,n,hr,ap,rc⟩ := run.trace
-  obtain ⟨vs,ret,stack,fp⟩ := check_sound_typed p c cert md r full f e fe inputs size
-    mem base s t n run.loaded run.bound run.total pc run.frame run.params enabled hr run.ret
-    run.fp ap rc (invariant _ _) (result.safe _)
+  obtain ⟨vs,ret,stack,fp⟩ := run.returns full size ((invariant _ _).safe (result.safe _))
   obtain ⟨ok,complete⟩ := checkComplete_ok full
-  have arity : inputs.length = f.params.length := by
-    obtain ⟨_,params,typed⟩ := legal
-    have k := Automatic.inputDomains_length params
-    have j := congrArg List.length typed.sizes
-    simp only [List.length_map] at k j
-    omega
   dsimp only
   generalize a.runner.run _ = z at result ⊢
   cases result with
@@ -340,7 +332,7 @@ theorem Analysis.machine (a : Analysis p md f)
   | success valid total =>
     cases (total _).unique ret
     exact ⟨_,rfl,valid,stack,fp,fun ctx => Linear.at_entry (check_linear ok complete)
-      (List.of_mem_zip fe).1 arity (total ctx).returns⟩
+      run.member legal.arity (total ctx).returns⟩
 
 /-- A terminal input is a counterexample to any total semantic policy,
 irrespective of which compiler or CASM certificate was proposed. -/

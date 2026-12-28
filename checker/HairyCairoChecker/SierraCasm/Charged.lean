@@ -257,13 +257,8 @@ theorem check_sound {mem : Memory} {base : Nat} {s₀ t : Registers}
         (Refine.Env.ofList (f.params.map Prod.fst) args) (o.render ptr) ∧
       (stackRef (o.render ptr).flatten.length).eval mem t = some (o.render ptr).flatten ∧
       t.fp = s₀.fp := by
-  obtain ⟨e,hfe,pc⟩ := run.entry
-  obtain ⟨enabled,N,hr,ap,rc⟩ := run.trace
-  obtain ⟨size,_,o,_,_,eval,proof,_⟩ := progress h (List.of_mem_zip hfe).1 ha
-  obtain ⟨vs,ret,stack,fp⟩ :=
-    check_sound_typed p c cert md r (complete h) f e hfe args size mem base s₀ t N
-      run.loaded run.bound run.total pc run.frame run.params enabled hr run.ret run.fp ap rc
-      (safeTyping _ _) (proof.safe _)
+  obtain ⟨size,_,o,_,_,eval,proof,_⟩ := progress h run.member ha
+  obtain ⟨vs,ret,stack,fp⟩ := run.returns (complete h) size (proof.safe _)
   obtain ⟨ptr,rfl⟩ := (proof.exact _ _).mp ret
   exact ⟨o,ptr,eval,ret,stack,fp⟩
 
