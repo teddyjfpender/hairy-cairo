@@ -1,10 +1,12 @@
 import HairyCairoSpec.Casm.Packed
 import HairyCairoSpec.Refine.Fermat
+import HairyCairoSpec.Refine.Field
 
 /-! # The Mersenne base field
 
-The certificate excludes small divisors in a balanced tree. Fermat's
-theorem then rules out the two possible obstructions to cancellation
+The primality certificate is a residue of order `151 * 331`, as `CairoPrime` uses one of order `2 ^ 128`.
+It keeps this order modulo every divisor above one, so such a divisor is larger than the square
+root of the modulus. Fermat's theorem then rules out the two possible obstructions to cancellation
 in the quadratic extensions.
 -/
 
@@ -12,40 +14,60 @@ namespace HairyCairoSpec.Casm.Packed
 
 open HairyCairoSpec.Refine
 
-private def test : Nat → Nat → Bool
-  | 0, start => modulus % start != 0
-  | n+1, start => test n start && test n (start + 2 ^ n)
+/-- `5 ^ ((modulus - 1) / (151 * 331))`. -/
+private def witness : Nat := 1590226117
 
-private theorem excludes {n start d : Nat} (h : test n start = true)
-    (lo : start ≤ d) (hi : d < start + 2 ^ n) : ¬d ∣ modulus := by
-  induction n generalizing start with
-  | zero =>
-    have eq : d = start := by omega
-    rw [test, bne_iff_ne] at h
-    exact fun dvd => h (Nat.mod_eq_zero_of_dvd (eq ▸ dvd))
-  | succ n ih =>
-    rw [test, Bool.and_eq_true] at h
-    rw [Nat.pow_succ] at hi
-    by_cases lt : d < start + 2 ^ n
-    · exact ih h.1 lo lt
-    · exact ih h.2 (by omega) (by omega)
+set_option exponentiation.threshold 331 in
+private theorem powers : witness ^ 151 % modulus = 1902378714 ∧ witness ^ 331 % modulus = 987968077 ∧
+    1902378714 ^ 331 % modulus = 1 := by decide
 
-set_option maxHeartbeats 3000000 in
-private theorem trial : test 16 2 = true := by decide
+/-- A residue that differs from one by a unit is not one modulo any divisor. -/
+private theorem residue {n r d : Nat} (hd : 1 < d) (dvd : d ∣ modulus) (power : witness ^ n % modulus = r)
+    (unit : Nat.gcd (r - 1) modulus = 1 ∧ 0 < r) : witness ^ n % d ≠ 1 := by
+  intro one
+  rw [← Nat.mod_mod_of_dvd _ dvd, power] at one
+  have less : d ∣ r - 1 := ⟨r / d, by have := Nat.div_add_mod r d; omega⟩
+  have := Nat.le_of_dvd Nat.one_pos (unit.1 ▸ Nat.dvd_gcd less dvd)
+  omega
+
+/-- A period is found in two stages, so no large power is computed. -/
+private theorem period {a r m n N d : Nat} (hN : m * n = N) (hd : 1 < d) (dvd : d ∣ modulus) (inner : a ^ m % modulus = r)
+    (outer : r ^ n % modulus = 1) : a ^ N % d = 1 := by
+  rw [← hN, ← Nat.mod_mod_of_dvd _ dvd, Nat.pow_mul, Nat.pow_mod, inner, outer, Nat.mod_eq_of_lt hd]
+
+/-- The proper divisors of the order divide one of its two prime factors. -/
+private theorem proper {g : Nat} (dvd : g ∣ 151 * 331) (lt : g < 151 * 331) : g ∣ 151 ∨ g ∣ 331 := by
+  have table : ∀ i < 14, ∀ j < 16, 16 * i + j ∣ 151 * 331 → 16 * i + j = 1 ∨ 16 * i + j = 151 := by decide
+  have small : ∀ x < 224, x ∣ 151 * 331 → x = 1 ∨ x = 151 := fun x lt => by
+    simpa only [Nat.div_add_mod] using table (x / 16) (by omega) (x % 16) (Nat.mod_lt _ (by decide))
+  obtain ⟨c, eq⟩ := dvd
+  by_cases low : g < 224
+  · rcases small g low ⟨c, eq⟩ with rfl | rfl <;> decide
+  · have : c < 224 := by
+      refine Nat.lt_of_not_le fun high => ?_
+      have := Nat.mul_le_mul (Nat.le_of_not_lt low) high
+      omega
+    rcases small c this ⟨g, by rw [eq, Nat.mul_comm]⟩ with rfl | rfl
+    · omega
+    · exact .inr ⟨1, by omega⟩
+
+private theorem large {d : Nat} (hd : 1 < d) (dvd : d ∣ modulus) : 151 * 331 ≤ d := by
+  obtain ⟨p, q, full⟩ := powers
+  generalize order : 151 * 331 = N
+  refine CairoPrime.order_bound hd (period order hd dvd p full) fun g part lt one => ?_
+  rcases proper (order ▸ part) (order ▸ lt) with ⟨k, eq⟩ | ⟨k, eq⟩
+  · exact residue hd dvd p (by decide) (by rw [eq, Nat.pow_mul, CairoPrime.one_pow hd one])
+  · exact residue hd dvd q (by decide) (by rw [eq, Nat.pow_mul, CairoPrime.one_pow hd one])
 
 /-- A prime certificate for the 31-bit modulus. -/
 theorem factors {a b : Nat} (eq : modulus = a * b) : a = 1 ∨ b = 1 := by
-  by_cases ha : a ≤ 1
-  · have : a ≠ 0 := by intro e; rw [e, Nat.zero_mul] at eq; exact absurd eq (by decide)
-    omega
-  by_cases hb : b ≤ 1
-  · have : b ≠ 0 := by intro e; rw [e, Nat.mul_zero] at eq; exact absurd eq (by decide)
-    omega
-  by_cases la : a < 2 + 2 ^ 16
-  · exact False.elim (excludes trial (by omega) la ⟨b, eq⟩)
-  by_cases lb : b < 2 + 2 ^ 16
-  · exact False.elim (excludes trial (by omega) lb ⟨a, eq.trans (Nat.mul_comm ..)⟩)
-  have big := Nat.mul_le_mul (Nat.le_of_not_gt la) (Nat.le_of_not_gt lb)
+  have pos : 0 < a * b := eq ▸ (by decide : 0 < modulus)
+  have ha := Nat.pos_of_mul_pos_right pos
+  have hb := Nat.pos_of_mul_pos_left pos
+  apply Classical.byContradiction
+  intro no
+  have big := Nat.mul_le_mul (large (d := a) (by omega) ⟨b, eq⟩)
+    (large (d := b) (by omega) ⟨a, eq.trans (Nat.mul_comm ..)⟩)
   rw [← eq] at big
   exact absurd big (by decide)
 

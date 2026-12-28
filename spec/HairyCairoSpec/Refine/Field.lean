@@ -46,67 +46,51 @@ variable {a d n : Nat}
 theorem one_pow (hd : 1 < d) (h : a % d = 1) (k : Nat) : a ^ k % d = 1 := by
   rw [Nat.pow_mod, h, Nat.one_pow, Nat.mod_eq_of_lt hd]
 
-/-- A square root of one other than one supplies the last factor of
-two in the order. An odd period would retain that square root. -/
-theorem no_period (hd : 1 < d)
-    (half : a ^ (2 ^ n) % d ≠ 1) (full : a ^ (2 ^ (n+1)) % d = 1)
-    (k : Nat) (pos : 0 < k) (small : k < 2 ^ (n+1)) : a ^ k % d ≠ 1 := by
-  induction n generalizing a k with
-  | zero =>
-    have h : k = 1 := by omega
-    subst k
-    exact half
-  | succ n ih =>
-    intro bad
-    obtain even | odd := Nat.mod_two_eq_zero_or_one k
-    · have h : k = 2 * (k / 2) := by omega
-      have h' : (a ^ 2) ^ (2 ^ n) % d ≠ 1 := by
-        rw [← Nat.pow_mul, Nat.mul_comm 2, ← Nat.pow_succ]
-        exact half
-      have f' : (a ^ 2) ^ (2 ^ (n+1)) % d = 1 := by
-        rw [← Nat.pow_mul, Nat.mul_comm 2, ← Nat.pow_succ]
-        exact full
-      rw [Nat.pow_succ 2 (n+1)] at small
-      apply ih h' f' (k/2) (by omega) (by omega)
-      rw [← Nat.pow_mul, ← h]
-      exact bad
-    · have unit := one_pow hd bad (2 ^ (n+1))
-      have step := one_pow hd full (k/2)
-      have h : k = 2 * (k/2) + 1 := by omega
-      rw [← Nat.pow_mul, Nat.mul_comm k, h, Nat.mul_add, Nat.mul_one,
-        ← Nat.mul_assoc, ← Nat.pow_succ, Nat.pow_add, Nat.pow_mul, Nat.mul_mod, step,
-        Nat.one_mul, Nat.mod_mod] at unit
-      exact half unit
+/-- The exponents with residue one are closed under the greatest common divisor. -/
+theorem pow_gcd (hd : 1 < d) (k N : Nat) (hk : a ^ k % d = 1) (hN : a ^ N % d = 1) :
+    a ^ k.gcd N % d = 1 := by
+  induction k, N using Nat.gcd.induction with
+  | H0 N => rwa [Nat.gcd_zero_left]
+  | H1 k N _ ih =>
+    rw [Nat.gcd_rec]
+    refine ih ?_ hk
+    rwa [← Nat.div_add_mod N k, Nat.pow_add, Nat.pow_mul, Nat.mul_mod, one_pow hd hk, Nat.one_mul,
+      Nat.mod_mod] at hN
 
-/-- Distinct exponents before one full cycle yield distinct residues. -/
-theorem distinct (hd : 1 < d) (half : a ^ (2 ^ n) % d ≠ 1)
-    (full : a ^ (2 ^ (n+1)) % d = 1) {i j : Nat}
-    (lt : i < j) (small : j < 2 ^ (n+1)) : a ^ i % d ≠ a ^ j % d := by
-  intro same
-  let N := 2 ^ (n+1)
-  have unit : a ^ (j + (N - i)) % d = 1 := by
-    rw [Nat.pow_add, Nat.mul_mod, ← same, ← Nat.mul_mod, ← Nat.pow_add,
-      Nat.add_sub_of_le (show i ≤ N by unfold N; omega)]
-    exact full
-  rw [show j + (N-i) = 2 ^ (n+1) + (j-i) by unfold N; omega, Nat.pow_add,
-    Nat.mul_mod, full, Nat.one_mul, Nat.mod_mod] at unit
-  exact no_period hd half full (j-i) (by omega) (by omega) unit
-
-/-- A list of distinct residues fits into the interval of size d. -/
-theorem order_bound (hd : 1 < d) (half : a ^ (2 ^ n) % d ≠ 1)
-    (full : a ^ (2 ^ (n+1)) % d = 1) : 2 ^ (n+1) ≤ d := by
-  let values := (List.range (2 ^ (n+1))).map (fun i => a ^ i % d)
+/-- **An element of order `N` needs `N` residues.** It suffices to test the proper divisors of `N`:
+otherwise two of the first `N` powers agree, and their distance gives a smaller period. -/
+theorem order_bound {N : Nat} (hd : 1 < d) (full : a ^ N % d = 1)
+    (proper : ∀ g, g ∣ N → g < N → a ^ g % d ≠ 1) : N ≤ d := by
+  let values := (List.range N).map (fun i => a ^ i % d)
   have unique : values.Nodup := by
     rw [List.Nodup, List.pairwise_iff_getElem]
-    intro i j hi hj lt
+    intro i j hi hj lt same
     simp only [values, List.length_map, List.length_range] at hi hj
-    simp only [values, List.getElem_map, List.getElem_range]
-    exact distinct hd half full lt hj
+    simp only [values, List.getElem_map, List.getElem_range] at same
+    have unit : a ^ (N + (j - i)) % d = 1 := by
+      rw [show N + (j - i) = (N - i) + j by omega, Nat.pow_add, Nat.mul_mod, ← same, ← Nat.mul_mod,
+        ← Nat.pow_add, Nat.sub_add_cancel (Nat.le_of_lt hi), full]
+    rw [Nat.pow_add, Nat.mul_mod, full, Nat.one_mul, Nat.mod_mod] at unit
+    have small := Nat.gcd_le_left N (show 0 < j - i by omega)
+    exact proper _ (Nat.gcd_dvd_right (j - i) N) (by omega) (pow_gcd hd _ _ unit full)
   have subset : values ⊆ List.range d := by
     intro x mem
     obtain ⟨i, _, rfl⟩ := List.mem_map.mp mem
     exact List.mem_range.mpr (Nat.mod_lt _ (by omega))
   simpa [values] using unique.length_le_of_subset subset
+
+/-- A proper divisor of a power of two divides the previous power. -/
+theorem half_dvd {g : Nat} (dvd : g ∣ 2 ^ (n + 1)) (lt : g < 2 ^ (n + 1)) : g ∣ 2 ^ n := by
+  obtain ⟨c, eq⟩ := dvd
+  rcases Nat.mod_two_eq_zero_or_one c with even | odd
+  · refine ⟨c / 2, ?_⟩
+    rw [Nat.pow_succ, ← Nat.div_add_mod c 2, even, Nat.add_zero, Nat.mul_left_comm, Nat.mul_comm] at eq
+    exact Nat.eq_of_mul_eq_mul_left Nat.two_pos eq
+  · have coprime : c.Coprime (2 ^ (n + 1)) :=
+      Nat.Coprime.pow_right _ (by rw [Nat.coprime_comm, Nat.Coprime, Nat.gcd_rec, odd]; rfl)
+    have unit := Nat.Coprime.eq_one_of_dvd coprime ⟨g, by rw [eq, Nat.mul_comm]⟩
+    rw [unit, Nat.mul_one] at eq
+    omega
 
 /-- A nontrivial divisor inherits the minus-one residue. -/
 theorem minus_one {p : Nat} (hp : 0 < p) (hd : 1 < d) (divisor : d ∣ p) :
@@ -136,8 +120,11 @@ theorem divisor_bound {p : Nat} (hp : 0 < p) (odd : p % 2 = 1)
     omega
   have half : a ^ (2 ^ n) % d = d - 1 := by
     rw [← Nat.mod_mod_of_dvd _ divisor, cert, minus_one hp hd divisor]
-  apply order_bound (a := a) hd (by rw [half]; omega)
-  rw [Nat.pow_succ, Nat.pow_mul, Nat.pow_two, Nat.mul_mod, half, square_minus_one hd]
+  refine order_bound (a := a) hd ?_ fun g dvd lt unit => ?_
+  · rw [Nat.pow_succ, Nat.pow_mul, Nat.pow_two, Nat.mul_mod, half, square_minus_one hd]
+  · obtain ⟨k, eq⟩ := half_dvd dvd lt
+    rw [eq, Nat.pow_mul, one_pow hd unit] at half
+    omega
 
 theorem large (hd : 1 < d) (divisor : d ∣ PRIME) : 2 ^ 128 ≤ d :=
   divisor_bound (a := witness) (n := 127) (p := PRIME) (by decide) (by decide) certificate hd divisor
