@@ -1981,7 +1981,7 @@ def mixed_calls(t: Tests, path: Path, other: Path) -> None:
 
 
 FROM_SOURCE = "contract-source"
-SECOND = """
+SECOND_CONTRACT = """
 #[starknet::contract]
 mod second {
     #[storage]
@@ -2047,7 +2047,7 @@ def from_source(t: Tests) -> None:
     require(all(f"external {name}: sierra: " in " ".join(report["reasons"]) for name in ("get_balance", "increase_balance")), f"{report['reasons']}")
 
     # Two contracts in one file: the user has to name one.
-    two = program(t.work, "source/two.cairo", text + SECOND)
+    two = program(t.work, "source/two.cairo", text + SECOND_CONTRACT)
     report, _, _ = ask(two, result="not-certified")
     require("contract" in " ".join(report["reasons"]) and "--source-contract" in report["next"], f"two contracts: {report['reasons']}")
     ask(two, "--source-contract", "hello_starknet", "--source-entry", "increase_balance")
@@ -2062,6 +2062,11 @@ def from_source(t: Tests) -> None:
     require(tables["l1_handler"] == [[str(int(handler["selector"], 16)), handler["function"], handler["offset"]]], f"the L1 handler: {tables}")
     require({"kind": "l1-handler", "selector": handler["selector"], "name": "handle_deposit"} in found["not_in_source"]
             and not any(e["accepted"] and e["name"] == "handle_deposit" for e in found["entries"]), f"an L1 handler: {found}")
+    shown = subprocess.run([t.args.hc, "certify", folder / "token_bridge__token_bridge.contract_class.json", "--source", contracts_ / "token_bridge.cairo",
+                            "--source-at", "cairo_level_tests::contracts::token_bridge"], env=t.tools(), capture_output=True, text=True, check=True).stdout
+    shown = " ".join(shown.split())
+    require("in the class, and not compared with the source: l1-handler handle_deposit. The reader knows no L1 handlers" in shown
+            and "not accepted: handle_deposit: " in shown and "external handle_deposit" not in shown, f"the text about an L1 handler: {shown}")
     require(check["receipt"]["scope"] == "accepted-entry-points" and "class-entries.json" in report["units"][0]["sha256"], "scope")
 
     # A component in another file.
@@ -2086,7 +2091,9 @@ def from_source(t: Tests) -> None:
     report = t.certify(LOOP, "--source", source, result="error")
     require(report["code"] == "usage" and "--source compares a contract class" in report["reasons"][0], f"no class: {report['reasons']}")
     for args in (["--source-entry", "x"], ["--source-contract", "x"], ["--source-at", "x"], ["--source-module", f"x={source}"],
-                 ["--source", source, "--source-module", "x"]):
+                 ["--source", source, "--source-module", "x"], ["--source", source, "--source-entry", ""],
+                 ["--source", source, "--source-entry", "get_balance,"], ["--source", source, "--source-contract", ""],
+                 ["--source", source, "--source-at", ""]):
         done = subprocess.run([t.args.hc, "certify", hello, *args], env=t.tools(), capture_output=True)
         require(done.returncode == 2 and not done.stdout, f"usage error {args}")
     kept = source.read_text()
@@ -2115,6 +2122,9 @@ def from_source(t: Tests) -> None:
         report = t.certify(hello, "--source", source, result="error", env=env)
         require(row(report, FROM_SOURCE)["status"] == "failed", f"{mode}: {report['reasons']}")
         t.certify(hello, result="certified", env=env)
+    # An older checker has no such command.
+    report, check, _ = ask(source, result="not-certified", env=t.tools(HC_CHECK=t.fake(t.args.checker, usage="usage")))
+    require("this hc-check has no command contract-source" in check["reason"], f"an older checker: {check}")
     during = program(t.work, "source/during.cairo", text)
     env = t.tools(HC_CHECK=t.fake(t.args.checker, contract_source=f"append {during}"))
     require("changed during the run" in t.certify(hello, "--source", during, result="error", env=env)["reasons"][0], "a source that changes")

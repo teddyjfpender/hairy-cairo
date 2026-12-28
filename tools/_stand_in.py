@@ -28,7 +28,7 @@ def stand_in(plan_file: str, args: list[str]) -> int:
     if mode == "usage":
         # A checker of another version, without the commands that read any source.
         real = subprocess.run([plan["real"]], capture_output=True, text=True)
-        print(re.sub(r"hc-check (source-(names|sierra|casm)|optimized-casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
+        print(re.sub(r"hc-check (source-(names|sierra|casm)|contract-source|optimized-casm) ", "hc-check ", real.stderr), end="", file=sys.stderr)
         return 2
     if mode.startswith("status "):
         # The honest files with another exit code.
