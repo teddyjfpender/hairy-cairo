@@ -15,7 +15,7 @@ through the complete backend check, which accepts it.
 
 | Run | Memory | Contracts | Returned values |
 |-----|--------|-----------|-----------------|
-| `twice`, shared | two arrays at one address | `alloc.segments` holds, never both (`shared_contracts`) | right (`shared_result`) |
+| `twice`, shared | two arrays at one address | each holds alone (`shared_segments`, `shared_provenance`), never both (`shared_contracts`) | right (`shared_result`) |
 | `twice`, framed | both arrays at the argument, in the caller's frame | `alloc.segments` fails for every layout (`framed_contract`) | right (`framed_result`) |
 | `boxed` | a box inside another box, an array at the same cell | `alloc.segments` fails for every layout (`boxed_contract`) | right (`boxed_result`) |
 | `dict` | a dictionary directly behind another | both hold (`dict_contracts`) | **wrong**: a new dictionary reads the other one's value (`dict_read`) |
@@ -210,6 +210,13 @@ empty segment at the address of the first. -/
 theorem shared_segments : AllocatorContract sharedReloc 1 twiceCode twiceSites [] sharedMemory
     (traceOf sharedStates) 9 [⟨0, ⟨64, 65⟩⟩, ⟨2, ⟨64, 64⟩⟩] :=
   contractB_sound (by decide)
+
+set_option maxRecDepth 8000 in
+/-- Provenance alone admits the run too, if both arrays claim the shared cell. The listed
+cells hold the pointers derived from each array. -/
+theorem shared_provenance : SegmentProvenance 1 twiceSites sharedMemory (traceOf sharedStates) 9
+    [⟨0, ⟨64, 65⟩⟩, ⟨2, ⟨64, 65⟩⟩] :=
+  Prov.provB_sound (taints := [[17, 19, 20], [18, 21, 22]]) shared_run.2 (by decide)
 
 /-- **The two contracts exclude it**, for every layout and every list of allocations. -/
 theorem shared_contracts (R : Relocation) (makers : List Nat) (allocs : List Allocation) :
