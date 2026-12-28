@@ -247,13 +247,10 @@ private theorem storeCell_walk {e : CellExpr} {i : Instr} (h : storeCellInstr e 
     ∃ a r, i = ⟨.assertEq a r, true⟩ ∧ ∃ x, a.read m s = some x ∧ r.eval m s = some x := by
   have top : CellRef.read m s ⟨.ap, 0⟩ = some v := by rw [CellRef.read_ap0]; exact hc
   cases e with
-  | deref c => cases h; exact ⟨_, _, rfl, v, top, hv⟩
-  | doubleDeref c k => cases h; exact ⟨_, _, rfl, v, top, hv⟩
-  | imm => cases h; exact ⟨_, _, rfl, v, top, hv⟩
+  | deref c | doubleDeref c k | imm => cases h; exact ⟨_, _, rfl, v, top, hv⟩
   | binOp op a b =>
     cases op with
-    | add => cases h; exact ⟨_, _, rfl, v, top, hv⟩
-    | mul => cases h; exact ⟨_, _, rfl, v, top, hv⟩
+    | add | mul => cases h; exact ⟨_, _, rfl, v, top, hv⟩
     | sub =>
       cases h
       simp only [CellExpr.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hv
@@ -386,6 +383,22 @@ theorem operand_of {r : RefExpr} {a : DerefOrImm} (h : r.asDerefOrImm = some a) 
 theorem Advice.Written.tmp {a : Advice} {cur : Nat} (w : a.Written m s.ap cur) {k : Nat} {x : Felt}
     (h : a.stack[k]? = some x) : (Refine.tmp k).read m s = some x := by
   rw [read_tmp]; exact w.stack k x h
+
+/-- The values in the temporary cells from cell `k` on. -/
+def Cells (m : Memory) (s : Registers) : List Felt → Nat → Prop
+  | [], _ => True
+  | x :: xs, k => (Refine.tmp k).read m s = some x ∧ Cells m s xs (k + 1)
+
+/-- All cells from the stack advice. -/
+theorem Advice.Written.cells {a : Advice} {cur : Nat} (w : a.Written m s.ap cur) : Cells m s a.stack 0 := by
+  have later : ∀ xs k, (∀ i x, xs[i]? = some x → a.stack[k + i]? = some x) → Cells m s xs k := by
+    intro xs
+    induction xs with
+    | nil => exact fun _ _ => trivial
+    | cons x xs ih =>
+      exact fun k h => ⟨w.tmp (h 0 x rfl), ih (k + 1) fun i y e => by
+        rw [Nat.add_assoc, Nat.add_comm 1]; exact h (i + 1) y e⟩
+  exact later _ 0 fun i x e => by rwa [Nat.zero_add]
 
 theorem holds_plus {x y : CellRef} {z : DerefOrImm} {b : Bool} {p q : Felt} (hx : x.read m s = some (p + q))
     (hy : y.read m s = some p) (hz : z.eval m s = some q) : (plus x y z b).Holds m s :=

@@ -93,13 +93,7 @@ theorem splitDiv_serves (h : uint128DivmodImpl ins = some c) :
     by_cases lt : y.val < 2 ^ 64
     all_goals
       simp only [splitDivAdvice, lt, ite_true, ite_false] at w ⊢
-      have c0 := w.tmp (k := 0) rfl
-      have c1 := w.tmp (k := 1) rfl
-      have c2 := w.tmp (k := 2) rfl
-      have c3 := w.tmp (k := 3) rfl
-      have c4 := w.tmp (k := 4) rfl
-      have c5 := w.tmp (k := 5) rfl
-      have c6 := w.tmp (k := 6) rfl
+      obtain ⟨c0, c1, c2, c3, c4, c5, c6, -⟩ := w.cells
       refine ⟨⟨holds_ptr w hP at_ (j := 0) c5 rfl, holds_ptr w hP at_ (j := 1) c6 rfl, holds_plus c0 c6 rfl,
         holds_diff c1 rb c0, holds_ptr w hP at_ (j := 2) c1 rfl, trivial⟩, ?_,
         ⟨holds_ptr w hP at_ (j := 3) c3 rfl, holds_times c4 rb c5,
@@ -183,12 +177,7 @@ theorem sqrt_serves (h : uintSqrtImpl ins = some c) : Serves c uintSqrt.pre ins 
     simp only [refs_cons, cell_of ha] at hev
     obtain ⟨-, ra, -⟩ := hev
     obtain ⟨P, hP, at_⟩ := ptr _ _ rfl
-    have c0 := w.tmp (k := 0) rfl
-    have c1 := w.tmp (k := 1) rfl
-    have c2 := w.tmp (k := 2) rfl
-    have c3 := w.tmp (k := 3) rfl
-    have c4 := w.tmp (k := 4) rfl
-    have c5 := w.tmp (k := 5) rfl
+    obtain ⟨c0, c1, c2, c3, c4, c5, -⟩ := w.cells
     refine ⟨Nat.le_of_ble_eq_true rfl, ⟨holds_plus c0 c5 rfl, holds_ptr w hP at_ (j := 0) c5 rfl,
       holds_ptr w hP at_ (j := 1) c0 rfl, holds_times c1 c5 c5, holds_diff c2 ra c1,
       holds_ptr w hP at_ (j := 2) c2 rfl, holds_plus c3 c5 c5, holds_diff c4 c3 c2,
