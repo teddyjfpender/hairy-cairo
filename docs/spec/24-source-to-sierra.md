@@ -896,6 +896,8 @@ same. The evaluator of the source also gets three random calls for each entry po
 On 27 December 2026, 1600 contracts from seed 10 gave this. The compiler rejects 350 of them. The reader refuses 197 as a whole, because a module is there twice or has an attribute. The other 1053 have 9316 entry points: 8445 are
 accepted, 843 use something that the reader refuses, and the comparison refuses 28, each for a limit in the table below. All 25419 calls agree, and 14800 of them return.
 An earlier run with the same seed led to the rule on a `return` in a field of a struct (24.8.3).
+On 28 December the generator also learned a constant that an impl gives to a component, with the impls in random modules, and conditions on `Drop`. Then 400 contracts from seed 10 had 127 with such a constant.
+The compiler rejects 124 of the 400. The other 276 have 2223 entry points, also counting 46 contracts that the reader refuses as a whole. Of these entry points 1820 are accepted, and the comparison refuses 3, each for a limit in the table. All 5469 calls agree.
 The search fails if a call differs, or if the comparison refuses for a reason that is not one of these limits of the walk. The tool compiles a function for each limit, and shows that it is refused and that its calls agree:
 
 | Limit | Example |
