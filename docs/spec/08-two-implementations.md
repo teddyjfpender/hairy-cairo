@@ -9,7 +9,7 @@
 | Depends on upstream crates | No | `hc-oracle` only; production crates do not link the oracle |
 | Executables | `hc-hs` (package `hc-cli`) | `hc` (crate `hc-cli`), `hc-oracle`, `hc-conform`, `hc-bench` |
 | Cairo source | The native front end | `hc` starts `hc-hs` for it, so the two do not check each other there |
-| Optimisation | Rules on CASM, for off-chain programs (`hc-opt`) | Rules on Sierra for contracts, the search and the certificate. See [chapter 27](27-optimizer.md) |
+| Optimisation | Rules for off-chain programs, on CASM and for loops on Sierra (`hc-opt`) | Rules on Sierra for contracts, the search and the certificate. See [chapter 27](27-optimizer.md) |
 
 ## 8.2 What "identical" means
 

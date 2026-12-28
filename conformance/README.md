@@ -86,7 +86,7 @@ integer constants, narrow arithmetic, signed conversions, storage, contract call
 events, execution information and elliptic curve syscalls.
 
 The [breadth checkpoint](../docs/milestones/BREADTH-status.md) distinguishes libfunc
-invocations in the source Sierra from support in the compilers and checker.
+invocations in the source Sierra from support in the compilers and checker. It is history, for Cairo 2.19.6.
 
 The additional 24 Cairo cases exercise AP revocation, gas reserves, both
 BLAKE2s opcodes, M31 and QM31, circuit inversion and failure, deferred array

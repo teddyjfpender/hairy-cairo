@@ -128,7 +128,7 @@ rules here:
 3. **Every hint output must be constrained.** An unconstrained prover-supplied value is a
    soundness bug; `hc-check` rejects such CASM ([04](docs/spec/04-certificates.md), ADR 0006).
 4. **Reproduce upstream byte for byte first, then improve**; give every kernel a lower bound
-   ([13](docs/spec/13-roadmap.md), [07](docs/spec/07-optimiser.md)).
+   ([13](docs/spec/13-roadmap.md) and [07](docs/spec/07-optimiser.md), the first plans). The lower bounds are not done.
 5. **Forgery and mutation corpora run in CI; numbers are honest, reproducible and carry
    provenance** ([09](docs/spec/09-conformance-and-forgeries.md), [10](docs/spec/10-benchmarks.md)).
 

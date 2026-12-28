@@ -9,7 +9,7 @@ python3 -I tools/obligation_frontier.py build/conform/metered-coverage.pr36-v2.j
 > **History.** This page still counts Cairo 2.19.6, and nothing here is a present number. [Release status](release-status.md) is newer.
 
 **Which report this is.** A historical one, which still includes Cairo 2.19.6 (no longer supported), older than the merges that
-followed: its counts are not the current totals, which are in
+followed. The totals of 23 December 2026 are in
 [release status](release-status.md). It is an `hc-automatic-coverage/v2` metered report for
 PR #36, built in the `codex/obligation-frontier` worktree at 2b23301e with
 `make -j3 HC_CHECK_JOBS=3 assurance-coverage`. The 2.19.6 and 2.22.0 profiles

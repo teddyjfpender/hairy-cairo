@@ -120,11 +120,13 @@ lists the programs with a claim down to CASM, by strength, and ranks what blocks
 
 ## Status reports
 
-The historical [compatibility report](../milestones/BREADTH-status.md) tracks what runs,
-which results agree with the official compiler, and which claims the checker can prove.
-The [release status](../spec/release-status.md) lists what the release gate still finds open.
-The [feature completeness plan](../spec/16-feature-completeness.md) lists
-the remaining work and acceptance tests for Haskell, Rust and Lean.
+For the present state and the open points of each command, read [What is ready](command-status.md).
+
+The [release status](../spec/release-status.md) is what the release gate found open on 23 December 2026. Later proofs are not in it.
+Two other reports are history, and none of their numbers is a present one: the
+[compatibility report](../milestones/BREADTH-status.md) for Cairo 2.19.6, and the
+[feature completeness plan](../spec/16-feature-completeness.md) for one commit of December 2026.
+
 The [source assurance specification](../spec/17-source-assurance.md) defines
 the release obligations. For a small, unmetered language of closed comparisons,
 the [independent Lean checker](../spec/18-independent-assurance.md) reads the
@@ -153,13 +155,11 @@ budgets that they try. That is a test and not a proof.
 The corpus was used to develop this front end. On 113 random programs with a lot of nested field arithmetic, it
 did worse: its Sierra used more gas than the official one in all 226 runs, 24% more in total and 63% more in the
 worst run. The results were the same. That was an ad hoc test on 24 December 2026, whose generator is not in this
-repository. For gas-sensitive builds, select `--frontend upstream` and then use [the
-optimizer](../guide/optimize.md). See the
+repository. For gas-sensitive builds, select `--frontend upstream` and then use the
+optimizer, as in [Which front end to use](../guide/optimize-off-chain.md#which-front-end-to-use). See the
 [measured transitions](../../bench/portfolio/README.md#metered-compatibility).
 
 The [metered backend benchmarks](../../bench/backend/README.md) include repeatable
 compiler timings, bytecode and hint checks, and contract entry budgets.
 
-This compiler is experimental. See the [checkpoint](../milestones/BREADTH-status.md)
-for an older coverage report, the [benchmark board](../../bench/board/BOARD.md) for off-chain
-measurements and the [roadmap](../spec/13-roadmap.md) for later stages.
+This compiler is experimental. The [benchmark board](../../bench/board/BOARD.md) has the off-chain measurements.

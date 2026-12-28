@@ -20,8 +20,9 @@ Requirements due at M0 must have a Where entry.
 Work item IDs in the Where column refer to the
 [feature completeness plan](docs/spec/16-feature-completeness.md).
 The [baseline](docs/milestones/completeness-baseline.md) records the
-tested scope and reproduction commands. A partial entry leaves the
-requirement open.
+tested scope and reproduction commands. Both are history, of December 2026: they explain
+the IDs, and are no list of what is open now. That is in [What is ready](docs/reference/command-status.md).
+A partial entry leaves the requirement open.
 
 ## Functional
 

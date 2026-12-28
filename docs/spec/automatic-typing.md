@@ -445,7 +445,8 @@ choose the address of a terminal allocation.
   payload must come from one shared helper. A program with a call cycle or with
   several allocation sites uses a
   [book of all functions](#loops-and-recursive-functions) instead, which has
-  neither limit. [What each program needs](semantic-needs.md) lists the rest.
+  neither limit. [What each program needs](semantic-needs.md) lists the rest, as
+  measured at commit `f7c273d2` with later notes.
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
@@ -670,7 +671,7 @@ checker also knows. For other types they rely on the backend check.
 `tools/safe_coverage.py` checks the receipts on both routes. It keeps them apart
 from the two stronger levels, and it fails if a reviewed program is lost.
 [What the other programs need](semantic-needs.md#safe-typed-returns) lists the
-blockers.
+blockers of that time.
 
 ### Goals from the operation descriptions
 

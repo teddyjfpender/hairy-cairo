@@ -1,7 +1,7 @@
 # What each unproved program still needs
 
-> **History.** This is a measurement at commit `f7c273d2`, with notes on what came later. [What is missing](source-frontier.md) is the list
-> that `make conform` keeps up to date.
+> **History.** This is a measurement at commit `f7c273d2`, with notes on what came later. For what is missing from the
+> Cairo source to CASM, which is another question, see [What is missing](source-frontier.md).
 
 A semantic refusal names only the first obstacle. This page lists all of them.
 It covers the 71 programs of the 2.22.0 corpus that had no proved semantic

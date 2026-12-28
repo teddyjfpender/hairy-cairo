@@ -66,7 +66,7 @@ The board takes candidates from the rule `o2` of `hc-opt` and calls the checker
 itself so it can record each attempt and retry without the refused functions. A rejected O2
 candidate never contributes its timings. A row labelled `certified` refers to
 the O2 comparison only. The checker assumes the CASM lift is faithful. Complete
-Sierra-to-CASM certificates have a separate [coverage report](../../docs/milestones/BREADTH-status.md).
+Sierra-to-CASM certificates are counted in [What verification covers](../../docs/reference/coverage.md).
 
 The [final superoptimizer](../../docs/adr/0030-checked-superopt.md)
 may combine adjacent stack reservations or simplify a loop after

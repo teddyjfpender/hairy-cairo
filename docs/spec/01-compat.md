@@ -12,9 +12,10 @@
 | CairoVM used by the oracle runner | `cairo-vm` 3.2.0, feature `mod_builtin` | `cairo-lang-runner-2.22.0/Cargo.toml` |
 | Scarb for projects and contracts | 2.22.0, with Cairo 2.22.0 | `tools/scarb-pins.json`, downloaded by `tools/fetch_scarb.py` |
 
-**Another Scarb on your machine.** The commands that read a project accept only Scarb 2.22.0, and `HC_SCARB` names it for
-them. So the Scarb on your `PATH` can have another version. Corpus artifacts are always produced by `rs/hc-oracle`
-(2.22.0), never by `scarb build`.
+**Another Scarb on your machine.** `hc build` and `hc certify` read a project only with Scarb 2.22.0, and so do `hc optimize`
+and `hc verify` with `--frontend upstream`. `HC_SCARB` names it for them, so the Scarb on your `PATH` can have another version.
+`hc gas` and `hc advise` run Starknet Foundry, which can need [another Scarb](../gas.md#prepare-a-package).
+Corpus artifacts are always produced by `rs/hc-oracle` (2.22.0), never by `scarb build`.
 
 **Build notes.** Recorded while building `rs/` at M0:
 
