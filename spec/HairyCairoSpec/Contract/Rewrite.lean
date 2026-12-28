@@ -75,10 +75,12 @@ def undropped : ItemC → ItemC
 /-- The members are constants, and there is one. -/
 def onlyConstants (ps : List Part) : Bool := !ps.isEmpty && ps.all fun | .const .. => true | .fn .. => false
 
-/-- One impl in the given files belongs to this trait. With another number the trait stays as it is, and only who uses its constants is refused. -/
+/-- One impl in the given files belongs to this trait, and no impl that the parser cannot read has the name of the trait. With another number the trait stays as it is, and only who uses its constants is refused. -/
 def Project.once (p : Project) (home : Home) (x : String) : Bool := (p.all.filter fun
   | (m, .impl _ _ _ _ t _) => (traitOf p m t).any fun (m, y, _) => m = home && y = x
-  | _ => false).length = 1
+  | _ => false).length = 1 && p.all.all fun
+  | (_, .raw _ _ _ kind _ ts _) => kind ∉ ["impl", "mod"] || !ts.contains (.word x)
+  | _ => true
 
 /-- The type names a trait of the project that has only constants and no parameter, and one impl. -/
 def isConfig (p : Project) (m : Home) : TyC → Bool

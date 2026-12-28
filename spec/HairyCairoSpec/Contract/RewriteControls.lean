@@ -109,6 +109,8 @@ example : config "" = none := by decide +kernel
 example : config (mine "7" ++ " impl Two of part::Config { const UNIT: u128 = 8; }") = none := by decide +kernel
 example : config (mine "7") "" ", impl X: Config" (trait_ ++ " impl Two of Config { const UNIT: u128 = 8; }") = none := by decide +kernel
 example : config (mine "7") "mod q { impl Two of super::p::part::Config { const UNIT: u128 = 8; } }" = none := by decide +kernel
+example : config (mine "7") "mod q { impl Two of super::p::part::Config { #[cfg(test)] const UNIT: u128 = 8; const UNIT: u128 = 9; } }" = none := by
+  decide +kernel
 example : config (mine "7") "mod q { impl Two<S> of super::p::part::Config { const UNIT: u128 = 8; } }" = none := by decide +kernel
 
 /-- One impl that the contract does not have in scope, that has another name too, or that can be absent. -/
