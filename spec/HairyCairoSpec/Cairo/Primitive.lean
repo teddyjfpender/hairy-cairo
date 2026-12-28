@@ -550,13 +550,14 @@ def Prim.upstream : Prim → List Item
 /-! ## Every operation is total on its signature -/
 
 /-- The value of an integer operand. -/
-theorem Ty.int_has {t : IntTy} {z : Int} (h : t.has z = true) : (Ty.int t).has (.int t z) = true := by
-  simpa [Ty.has] using h
-
 theorem Ty.has_int {t : IntTy} {v : Val} (h : (Ty.int t).has v = true) :
     ∃ z, v = .int t z ∧ t.has z = true := by
   cases v <;> simp [Ty.has] at h
   case int s z => exact ⟨z, by rw [h.1], h.2⟩
+
+/-- An integer in the range of its type is an operand of it. -/
+theorem Ty.int_has {t : IntTy} {z : Int} (h : t.has z = true) : (Ty.int t).has (.int t z) = true := by
+  simpa [Ty.has] using h
 
 /-- The value of a `NonZero` operand. -/
 theorem Ty.has_nonzero {t : Ty} {v : Val} :

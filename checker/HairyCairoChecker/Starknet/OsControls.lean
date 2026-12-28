@@ -83,6 +83,7 @@ def RangeRule.Holds (m : Memory) (n : Nat) (call : Nat → OsCall) (r : OsRange)
   | .o6Moved => r.received ≠ r.returned
   | .o6First => m r.received.val = some (r.returned - r.split)
   | .calls => n ≤ 2 ^ 64
+
 variable {F : AirFns} {K : Trust.Kind} {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange}
 
 theorem osChain_iff : OsChain m n call r ↔ ∀ x, RangeRule.Holds m n call r x := by

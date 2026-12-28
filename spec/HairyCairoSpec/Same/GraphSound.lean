@@ -17,7 +17,7 @@ open HairyCairoSpec.Simulation (Row Listing)
 
 variable {o : Others} {decl : Nat → Option Decl} {p q : Listing} {posts : Array (List Deal)}
 variable {ps : Places} {ks : Known} {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
-  {nodes : Array Node} {φ ψ : Nat → Val}
+variable {nodes : Array Node} {φ ψ : Nat → Val}
 
 /-! ## Places -/
 

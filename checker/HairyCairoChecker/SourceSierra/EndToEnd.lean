@@ -139,9 +139,7 @@ theorem source_unique {src : ByteArray} (j : Call src) (x y : EndToEnd.Outcome)
 
 variable {p : V1.Sierra} {costs : Gas.Costs} {A : Target.Artifact} {mode : Semantic.Mode}
 variable {f : SFunc} {id : Nat} {data : TypedFlow.Ty} {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outcome}
-  {m : Memory} {cells : List Felt}
-
-  {src : ByteArray} {table : List (Nat × Nat)} {ns : Array Nat}
+variable {m : Memory} {cells : List Felt} {src : ByteArray} {table : List (Nat × Nat)} {ns : Array Nat}
 
 /-- What the canonical view reads has the declared sizes. -/
 theorem readout_render_eq {o : TypedFlow.Outcome} (sizes : vs.map List.length = widths p i.f)
