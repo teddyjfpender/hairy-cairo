@@ -203,14 +203,18 @@ theorem readsOk_sound {known : List CellExpr} (hk : ∀ e ∈ known, (e.eval m s
     · rfl
     · cases h
     · cases h
-    · rename_i op a b _
+    · rename_i op a b notDiv
       simp only [Bool.and_eq_true] at h
       obtain ⟨v, hv⟩ := cell h.1
       obtain ⟨w, hw⟩ := cell h.2
-      cases op <;> simp_all [CellExpr.eval, DerefOrImm.eval]
-    · rename_i op a k _
+      cases op with
+      | div => exact (notDiv rfl).elim
+      | _ => simp only [CellExpr.eval, DerefOrImm.eval, hv, hw, Option.bind_some, Option.map_some, Option.isSome_some]
+    · rename_i op a k notDiv
       obtain ⟨v, hv⟩ := cell h
-      cases op <;> simp_all [CellExpr.eval, DerefOrImm.eval]
+      cases op with
+      | div => exact (notDiv rfl).elim
+      | _ => simp only [CellExpr.eval, DerefOrImm.eval, hv, Option.bind_some, Option.map_some, Option.isSome_some]
 
 theorem silent_serves (h : Silent c ins = true) (pre : List Sierra.Value → Prop) :
     Serves c pre ins (fun _ _ => {}) NoClaim where
@@ -454,14 +458,20 @@ theorem leaves_plain {a : Advice} {vals : List Sierra.Value} {cur d pc : Nat} {b
     (hpc : pc = br.exit.pc s.pc c.size := by rfl) : Leaves c m s a cur (NoClaim vals) pc d :=
   hd ▸ Outs.leaves ⟨len, vs, shown, by simp, by simp [fresh], trivial⟩ base hb rfl out hpc
 
-/-- Outputs where `ap` has not moved. -/
-theorem outs_still (rs : List RefExpr) : rs = rs.map (RefExpr.shift 0) := by
+/-- `leaves_plain` where `ap` has not moved. -/
+theorem leaves_still {a : Advice} {vals : List Sierra.Value} {cur d pc : Nat} {br : BranchImpl}
+    {rs : List RefExpr} {vs : List Sierra.Value} (b : Nat) (shown : evalRefs m s rs = some vs)
+    (hb : c.branches[b]? = some br := by rfl) (still : br.apChange = 0 := by rfl) (hd : d = 0 := by rfl)
+    (out : br.outs = rs := by rfl) (stack : a.stack = [] := by rfl) (base : c.rcBase = none := by rfl)
+    (fresh : a.fresh = none := by rfl) (hpc : pc = br.exit.pc s.pc c.size := by rfl) :
+    Leaves c m s a cur (NoClaim vals) pc d := by
   have cell : CellExpr.shift 0 = id := funext fun e => by
     cases e with
     | binOp op a b => cases b <;> simp [CellExpr.shift, DerefOrImm.shift, CellRef.shift_zero]
     | _ => simp [CellExpr.shift, CellRef.shift_zero]
   have ref : RefExpr.shift 0 = id := funext fun r => by simp [RefExpr.shift, cell]
-  rw [ref, List.map_id]
+  exact leaves_plain b shown hb base fresh (still.trans hd.symm) (by simp [stack])
+    (by rw [still, ref, List.map_id, out]) hpc
 
 theorem feltIsZero_serves {T : Int} (h : felt252IsZeroImpl T ins = some c)
     (pre : List Sierra.Value → Prop) : Serves c pre ins (fun _ _ => {}) NoClaim := by
@@ -470,8 +480,8 @@ theorem feltIsZero_serves {T : Int} (h : felt252IsZeroImpl T ins = some c)
   obtain ⟨y, _, hy, _, rfl⟩ := inputCell hx hev
   by_cases zero : y = 0
   · subst zero
-    exact .zero hy (leaves_plain 0 (rs := []) rfl) (CellRef.shift_zero x).symm
-  · exact .leave hy zero (leaves_plain 1 (rs := [[.deref x]]) (evalRefs_single_deref.mpr ⟨y, hy, rfl⟩) (out := outs_still _)) (CellRef.shift_zero x).symm
+    exact .zero hy (leaves_still 0 (rs := []) rfl) (CellRef.shift_zero x).symm
+  · exact .leave hy zero (leaves_still 1 (evalRefs_single_deref.mpr ⟨y, hy, rfl⟩)) (CellRef.shift_zero x).symm
 
 /-- The quotient. -/
 def divAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=

@@ -137,9 +137,8 @@ theorem trim_serves {t T : Int} (h : trimImpl t T ins = some c) :
       simp only [trimCode, t0, ite_true, trimAdvice]
       by_cases zero : x = 0
       · subst zero
-        exact .zero hev.1 (.finish (leaves_plain 0 (rs := []) rfl)) (CellRef.shift_zero a).symm
-      · exact .leave hev.1 zero (leaves_plain 1 (rs := [[.deref a]]) (refs_cons.mpr ⟨(cell_of rfl).mpr hev.1, rfl⟩)
-          (out := outs_still _)) (CellRef.shift_zero a).symm
+        exact .zero hev.1 (.finish (leaves_still 0 (rs := []) rfl)) (CellRef.shift_zero a).symm
+      · exact .leave hev.1 zero (leaves_still 1 (evalRefs_single_deref.mpr ⟨x, hev.1, rfl⟩)) (CellRef.shift_zero a).symm
   · constructor
     · rintro _ ap ⟨x, rfl⟩ _ _
       simp only [trimAdvice, trimCode, t0, ite_false]
@@ -153,7 +152,7 @@ theorem trim_serves {t T : Int} (h : trimImpl t T ins = some c) :
       by_cases zero : x - Felt.ofInt t = 0
       · exact .zero (a := tmp 0) (cell.trans (congrArg some zero)) (.finish (leaves_plain 0 (rs := []) rfl))
       · exact .leave (a := tmp 0) cell zero
-          (leaves_plain 1 (rs := [[.deref a]]) (refs_cons.mpr ⟨(cell_of rfl).mpr hev.1, rfl⟩))
+          (leaves_plain 1 (rs := [[.deref a]]) (evalRefs_single_deref.mpr ⟨x, hev.1, rfl⟩))
 
 /-! ## Enums -/
 
@@ -177,8 +176,8 @@ theorem enumMatch2_serves {n a b : Nat} {T : Int} (h : enumMatch2Impl n a b T in
       evalRefs_cons.mpr ⟨_, [], mapM_drop k hv, rfl, rfl⟩
     by_cases zero : y = 0
     · subst zero
-      exact .zero hx (leaves_plain 0 (out _) (out := outs_still _)) (CellRef.shift_zero cell).symm
-    · exact .leave hx zero (leaves_plain 1 (out _) (out := outs_still _)) (CellRef.shift_zero cell).symm
+      exact .zero hx (leaves_still 0 (out _)) (CellRef.shift_zero cell).symm
+    · exact .leave hx zero (leaves_still 1 (out _)) (CellRef.shift_zero cell).symm
 
 /-! ## Arrays -/
 
