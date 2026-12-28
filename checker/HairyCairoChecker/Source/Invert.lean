@@ -1,6 +1,12 @@
 import HairyCairoChecker.SierraCasm.AutomaticRun
 
-/-! # Generate exact path constraints over arbitrary immutable memory -/
+/-!
+# What a run says about an arbitrary memory
+
+`expand` turns "the machine halts in this state" into a formula about the cells, with a proof in both directions.
+Only the code words are fixed; every other cell is unknown. It follows a bounded number of steps and splits the
+formula at a conditional jump. Where it cannot go on, the statement about the run stays in the formula.
+-/
 
 namespace HairyCairoChecker.Source.Invert
 

@@ -1,12 +1,12 @@
 import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Reusable execution proof for straight-line functions
+/-!
+# Runs of straight-line functions
 
-A verifier supplies an open trace in a bounded PC interval. This module
-proves the interval is live for its original frame, covers every prefix,
-and transfers the observed result to the strict evaluator. Functions with
-builtins need their own range and environment proofs.
+A function without builtins runs in one interval of the code. For a given trace in that interval, this file
+proves that the frame stays live, that every prefix of the trace is covered, and that the strict evaluator gives
+the same result. `RangeTrace` does the same for a function with range checks.
 -/
 
 namespace HairyCairoChecker.Source.Leaf

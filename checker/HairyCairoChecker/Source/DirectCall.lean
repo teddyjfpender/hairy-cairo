@@ -1,12 +1,12 @@
 import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # A direct function call inside a realized parent trace
+/-!
+# A direct call inside the run of its caller
 
-Resolve the actual Sierra declaration and fallthrough. Replay from the parent's
-start in its own memory, enter the child with its real frame, and check the
-child's return through the continuation. Determinism then identifies the
-replayed segment inside the already realized execution of the parent.
+`verify` finds the Sierra declaration of the callee and the statement after the call. It replays the caller from
+its start in its own memory, enters the callee with the real frame, and follows the return into the caller. The
+machine is deterministic, so the replayed part is a part of the run that the caller already has.
 -/
 
 namespace HairyCairoChecker.Source.DirectCall

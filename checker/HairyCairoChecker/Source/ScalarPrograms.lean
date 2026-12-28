@@ -1,10 +1,11 @@
 import HairyCairoChecker.Source.CompiledScalar
 
-/-! # Field entry points and closed callers
+/-!
+# Validating field preservation and integer constants
 
-One symbolic execution covers the open entry of each file. Closed entries
-use exact evaluation and machine replay. Every entry has a fixed signature,
-statement, PC, word image, input domain and input-independent step count.
+The checks for two source files. An open entry uses the symbolic run of `CompiledScalar`, and a closed entry is
+evaluated and replayed. Every entry has a fixed signature, statement, program counter, set of inputs and number of
+steps, and the number of steps does not depend on the input.
 -/
 
 namespace HairyCairoChecker.Source.ScalarPrograms

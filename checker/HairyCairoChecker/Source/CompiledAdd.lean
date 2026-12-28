@@ -1,11 +1,12 @@
 import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.Frame
 
-/-! # A complete unmetered unsigned-add run
+/-!
+# The machine run of an unsigned addition
 
-The body uses the same two instruction builders as the standalone proofs.
-Here they reference the incoming stack, jump to the real epilogue, and
-run at address one in the entire parsed image, through the final RET.
+The whole parsed image runs at address one, through the last `ret`, for all operands of the width. The body
+uses the instruction builders of the proofs about a single addition, here with the operands of the stack and the
+jump to the real epilogue. `AddTranslation` turns the run into a theorem about the source.
 -/
 
 namespace HairyCairoChecker.Source.CompiledAdd

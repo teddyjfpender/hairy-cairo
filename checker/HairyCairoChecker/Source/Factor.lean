@@ -1,10 +1,12 @@
 import HairyCairoSpec.Refine.Field
 import HairyCairoSpec.Source.FieldProgram
 
-/-! # Proof-producing field rewrites
+/-!
+# Suggesting a cheaper source
 
-Rendering, recompilation and the performance hypothesis remain untrusted.
-Product replay checks the resulting machine against the original source.
+`optimize` factors products in the body of a field program and proves that the value stays the same. `suggest`
+prints the result as Cairo source. The printed file, its compilation and the hope that it is faster are not
+trusted: `Products` compares the compiled result with the original source.
 -/
 
 namespace HairyCairoChecker.Source.Factor

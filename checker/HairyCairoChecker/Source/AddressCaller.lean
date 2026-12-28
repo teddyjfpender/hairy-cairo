@@ -1,11 +1,11 @@
 import HairyCairoChecker.Source.AddressLaw
 
-/-! # All five conversions in the original closed caller
+/-!
+# What every run of the closed caller of `sn_addresses` has checked
 
-The actual run supplies the argument pushes, CALL frame and child RET.
-Thread the returned pointer through the next four calls. Each conversion
-must have a valid selector and three independently constrained range cells.
-The two addresses and the three failure results remain on the same stack.
+The caller makes five conversions. The run itself supplies the arguments, the frame of each call and the return
+of each callee, and the pointer that one call returns goes into the next. Each conversion has a valid selector and
+three range-check cells of its own. Two addresses and three failures are on the stack at the end.
 -/
 
 namespace HairyCairoChecker.Source.AddressCaller

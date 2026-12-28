@@ -1,6 +1,10 @@
 import HairyCairoSpec.Math.Field
 
-/-! The exact two-entry field arithmetic program. Inputs are canonical residues. -/
+/-!
+# The source model of `felt_arith`
+
+The bytes of the file and the meaning of its two entries. Inputs are canonical residues.
+-/
 
 namespace HairyCairoSpec.Source.FieldMix
 

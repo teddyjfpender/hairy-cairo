@@ -1,12 +1,12 @@
 import HairyCairoChecker.Source.ConversionFrames
 import HairyCairoChecker.Source.RangeRun
 
-/-! # Exact builtin cells for every returning conversions execution
+/-!
+# What every run of `conversions` has checked
 
-No honest witness is assumed here. Cut the actual machine trace at
-each choice and apply the checked downcast theorem to that prefix.
-Both join arms materialize the advanced pointer in the same stack
-slot. The caller is handled by following its own CALL into this body.
+This file assumes no honest witness. It cuts an arbitrary returning run at each branch and applies the
+theorem about a checked downcast to the part before it. Both arms store the advanced range-check pointer in the
+same stack cell. For the caller, the run is followed through its `call` into this body.
 -/
 
 namespace HairyCairoChecker.Source.ConversionLaw

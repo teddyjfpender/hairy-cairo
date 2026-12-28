@@ -9,12 +9,12 @@ import HairyCairoChecker.Source.Addresses
 import HairyCairoChecker.Source.Derived
 import HairyCairoChecker.Source.IntDerived
 
-/-! # Closed selection of exact-source metered proofs
+/-!
+# Choosing the proof for a source file
 
-The verifier selects a program by the complete source bytes and the chosen
-release. Each branch retains its original dependent proof. The common
-projection supplies the same safety, reflection and realization statements
-for every program, including the native LIR boundary where applicable.
+`select` maps the bytes of a file and a release to one of the exact-source programs, or to a derived family. Each
+kind keeps its own proof with its own type. The projections at the end give the same statements for all of them:
+safety, agreement with the source, existence of a run and, where it applies, the native LIR boundary.
 -/
 
 namespace HairyCairoChecker.Source.Metered

@@ -1,10 +1,12 @@
 import HairyCairoChecker.SierraCasm.AutomaticRun
 
-/-! # Derive proof obligations for a symbolic memory by reduction
+/-!
+# Building a run by computation
 
-A concrete control skeleton can be followed even when the assertion
-equations in that memory are open. All addresses and successors come
-from the instruction table, with fetch and decode checked against memory. Failure to compute a step leaves an impossible goal.
+A validator has a memory and wants a run in it. `run` follows the instruction table from one state to another
+and leaves, for each step, only the equation that the instruction asserts. The memory may be symbolic: the
+control flow has to be concrete, and the fetch and the decoding are checked against the memory. If a step cannot
+be computed, the goal that remains cannot be proved.
 -/
 
 namespace HairyCairoChecker.Source.Construct

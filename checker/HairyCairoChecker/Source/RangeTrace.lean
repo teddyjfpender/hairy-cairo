@@ -1,13 +1,13 @@
 import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Symbolic execution with checked range accesses
+/-!
+# Runs of functions with range checks
 
-A frame puts the original arguments, saved return links, temporaries
-and range segment in one finite image. The checker matches every
-range-dependent operation against its site, starting registers and
-access width. The trace proves those premises on every live prefix,
-including at the returning frame.
+The counterpart of `Leaf` for a function that uses the range-check builtin. One finite image holds the arguments,
+the saved links, the temporaries and the range-check cells. The checker compares every operation that depends on a
+range with its site, its registers at the start and the width of its access. The trace then proves these premises
+on every live prefix, up to the state in which the function returns.
 -/
 
 namespace HairyCairoChecker.Source.RangeTrace

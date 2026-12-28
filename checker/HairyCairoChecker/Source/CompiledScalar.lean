@@ -3,11 +3,11 @@ import HairyCairoChecker.Source.Leaf
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Refine.MathField
 
-/-! # Open symbolic traces for field preservation and integer constants
+/-!
+# The machine runs of field preservation and integer constants
 
-The independent source evaluator uses natural representatives. A single
-symbolic trace covers the full input space of each open entry. Each closed
-entry will use the same checked machine with a concrete frame.
+The source model uses natural numbers. Here each open entry gets one symbolic run for all inputs, and the sums of
+the constants are evaluated from the signed words of the code. `ScalarPrograms` uses both for its two files.
 -/
 
 namespace HairyCairoChecker.Source.CompiledScalar

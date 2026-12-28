@@ -1,11 +1,11 @@
 import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.Frame
 
-/-! # A complete execution of the split into four bounded words
+/-!
+# The machine run of the split into four words
 
-The full 63-word image binds the calling convention and the code offsets.
-Only the split at offset 7 executes here. Its four verifiers consume eight
-explicitly stored range-check cells before the top-level RET.
+The image has all 63 words of `bounded_guarantees`, which fixes the calling convention and the offsets. Here only
+the split at offset 7 runs. Its four verifiers use eight stored range-check cells before the last `ret`.
 -/
 
 namespace HairyCairoChecker.Source.CompiledSplit

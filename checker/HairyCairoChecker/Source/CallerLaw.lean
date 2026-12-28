@@ -2,10 +2,12 @@ import HairyCairoChecker.Source.SplitLaw
 import HairyCairoChecker.Source.RangeRun
 import HairyCairoSpec.Source.GuaranteeSource
 
-/-! # Both calls to the compiled split in every returning execution of main
+/-!
+# What every run of the caller of the split has checked
 
-The caller's own trace supplies both nested runs, including every range
-obligation. The second pointer is the value returned on the first stack.
+`main` of `bounded_guarantees` calls the split twice. The run of the caller contains both runs of the callee, with
+all their range checks, and the second call gets the pointer that the first one returned. So every returning run
+has sixteen checked cells, which are contiguous if the pointer does not wrap.
 -/
 
 namespace HairyCairoChecker.Source.CallerLaw

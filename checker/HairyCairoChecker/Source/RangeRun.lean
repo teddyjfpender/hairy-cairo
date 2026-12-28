@@ -1,10 +1,11 @@
 import HairyCairoChecker.Source.RangeTrace
 
-/-! # Recovering real machine segments and builtin equations
+/-!
+# Cutting a run that a prover chose
 
-These lemmas concern arbitrary returning runs, independently of the
-constructive image. They retain the original memory, bounds and range
-hypotheses when cutting a prefix or following a branch or direct call.
+`Tail` is the rest of an arbitrary returning run, with its memory, its bounds and its range checks. The lemmas
+advance it by a step, by an instruction or by a push, and split it where a call returns. The files `*Law` use
+them to show what every accepted run must have checked, so nothing here refers to a constructed image.
 -/
 
 namespace HairyCairoChecker.Source.RangeRun

@@ -3,12 +3,12 @@ import HairyCairoChecker.Source.Frame
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.Contract
 
-/-! # Symbolic machine execution of both gas reads
+/-!
+# The machine run of `gas_balance`
 
-One argument represents all 64-bit counters. The memory witness contains
-the original five machine words, the input, both saved pointers and all
-three result cells. The no-wrap proof uses the wider u128 observation
-domain. The last transition executes the actual RET.
+One symbolic run covers all counters of 64 bits. The image has the machine words, the argument, both saved links
+and the three result cells. The sum does not wrap, because the counter and the reserve are far below the prime.
+The last step executes the real `ret`.
 -/
 
 namespace HairyCairoChecker.Source.CompiledGas

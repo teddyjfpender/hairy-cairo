@@ -2,11 +2,12 @@ import HairyCairoChecker.Source.AddressCaller
 import HairyCairoChecker.Source.CompiledAddresses
 import HairyCairoChecker.Math.Coverage
 
-/-! # Match the six address sites to their exact local mathematics
+/-!
+# The local rules at the six address operations
 
-Both nominal cast checks and all four projections must have their
-own specialized proof using the complete report of this translation.
-The other local operations are covered under the same receipt.
+`check` looks up one operation in the coverage table of this translation. It asks for the rule about addresses
+at the two checked casts and at the four projections. The receipt has to cover all other operations too, except the
+six calls.
 -/
 
 namespace HairyCairoChecker.Source.AddressChecks

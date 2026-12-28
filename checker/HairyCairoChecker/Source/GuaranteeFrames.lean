@@ -2,11 +2,12 @@ import HairyCairoChecker.Source.CompiledSplit
 import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Verified entry layout and concrete images of bounded_guarantees
+/-!
+# The images of `bounded_guarantees`
 
-The source specifies signed results and range usage. Witnesses are made
-separately using the branch condition and the three Euclidean divisions
-suggested by the hints. They receive no authority to choose a result.
+The entries, the ABI and the memory of each call. The source model fixes the signed results and the use of the
+range-check builtin. The witnesses are computed separately, from the condition of the branch and the three
+divisions that the hints suggest, and they cannot choose a result.
 -/
 
 namespace HairyCairoChecker.Source.GuaranteeProof

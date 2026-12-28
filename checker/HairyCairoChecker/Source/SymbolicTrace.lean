@@ -2,13 +2,13 @@ import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 import HairyCairoSpec.Refine.SymbolicStep
 
-/-! # Parametric replay with concrete range-check and return evidence
+/-!
+# One replay for all inputs
 
-A template holds the expressions occupying the immutable memory of one
-control-flow shape. The verifier decodes the loaded code and validates
-every active range-check reference, even at shared PCs. Instantiating a
-successful template with proofs of its explicit conditions supplies all
-the machine evidence used by the ordinary concrete program checker.
+A plan gives the cells of the memory as terms over the arguments, for one path of the control flow. `verify`
+decodes the loaded code, replays the path and checks every active range-check reference, also where two of them
+share a program counter. For arguments that satisfy the conditions of the plan, the result is the same machine
+evidence that the checker needs for a concrete run.
 -/
 
 namespace HairyCairoChecker.Source.SymbolicTrace

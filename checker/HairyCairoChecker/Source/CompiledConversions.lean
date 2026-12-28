@@ -1,11 +1,11 @@
 import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.ConversionFrames
 
-/-! # A symbolic VM execution of the complete open narrow helper
+/-!
+# The machine run of the open entry of `conversions`
 
-All three local proofs run on the same memory. Each join consumes
-seven steps and five stack cells on either outcome. The range check
-and final result for each lane use the same operand and witness.
+Three casts run one after the other in one memory. Each of them takes seven steps and five stack cells, whatever
+its outcome, so the paths join. The range check and the result of a cast use the same operand and witness.
 -/
 
 namespace HairyCairoChecker.Source.CompiledConversions
