@@ -35,7 +35,7 @@ make test-vm-agreement HC_CAIRO_VM_LEAN="$HOME/code/starknet/cairo-vm-lean"
 
 compiles, with the toolchain of cairo-vm-lean and in a temporary directory:
 
-1. the 90 or 91 modules from the selected cairo-vm-lean source set,
+1. the 87, 90 or 91 modules from the selected cairo-vm-lean source set,
 2. eleven **unchanged** modules of `spec/`: `Felt`, nine of `Casm`, and `Air.Step`,
 3. the **unchanged** [bridge](../../tools/cairo_vm_lean.lean) of [`make test-cairo-vm-lean`](cairo-vm-lean.md),
 4. the proofs in [tools/vm_agreement](../../tools/vm_agreement), and an axiom audit of them.

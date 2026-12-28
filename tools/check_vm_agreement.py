@@ -25,10 +25,11 @@ VM_ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Me
             "CairoVM.Refinement.Air.BlakeOpcodeExecution", "CairoVM.Refinement.Air.QM31OpcodeExecution.Transition",
             "CairoVM.Refinement.Air.ResolvedReads")
 # These digests include the module paths, source bytes and toolchain files.
-# Only the agreement check supports two releases. Execution uses its own pins.
+# These pins apply only to agreement. Execution uses its own pins.
 VM_PINS = {
     91: "15c2eb12bd158e366108efd825d7bc03ae9c25436c5cbb8174962405ab90b250",
     90: "9cae92aecfb6f480bcdab57a056456a33fa23b8fac30aba6717c6491dbde3290",
+    87: "5f2da80f718b21dc3f47b64416c0b63a9ffc2dc2e4158c7139fb970451235442",
 }
 FOLDERS = {"HairyCairoSpec": TOOLS.parent / "spec", "VMAgreement": TOOLS / "vm_agreement",
            BRIDGE.stem: BRIDGE.parent}
