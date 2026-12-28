@@ -63,11 +63,11 @@ pub(super) struct Options {
     #[arg(long, value_name = "NAME", requires = "source")]
     source_contract: Option<String>,
     /// The module of the file of --source, such as `my_package::token`. [default: crate]
-    #[arg(long, value_name = "MODULE", requires = "source")]
+    #[arg(long, value_name = "NAME", requires = "source")]
     source_at: Option<String>,
-    /// Another Cairo file that the contract uses, with its module, such as
+    /// Another Cairo file that the contract uses: its module, `=` and the file, such as
     /// `my_package::gate=src/gate.cairo`. Repeat it for each file.
-    #[arg(long, value_name = "MODULE=FILE", value_parser = module, requires = "source")]
+    #[arg(long, value_name = "NAME=VALUE", value_parser = module, requires = "source")]
     source_module: Vec<(String, PathBuf)>,
 }
 
@@ -76,7 +76,9 @@ fn module(text: &str) -> Result<(String, PathBuf), String> {
         Some((name, file)) if !name.is_empty() && !file.is_empty() => {
             Ok((name.to_owned(), file.into()))
         }
-        _ => Err("expected MODULE=FILE, such as my_package::gate=src/gate.cairo".into()),
+        _ => {
+            Err("expected the module and its file, such as my_package::gate=src/gate.cairo".into())
+        }
     }
 }
 

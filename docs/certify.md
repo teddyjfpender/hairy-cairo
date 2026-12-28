@@ -480,8 +480,8 @@ NOT CERTIFIED
 | `--source FILE` | Compare with the contract in this Cairo file. For a contract class only, with or without `--original`. |
 | `--source-entry NAME` | Fail unless this entry point is accepted. Repeat it, or separate names by commas. |
 | `--source-contract NAME` | The contract, if the file has several. |
-| `--source-at MODULE` | The module of the file, such as `my_package::token`. A file that uses `crate` paths or components needs it. |
-| `--source-module MODULE=FILE` | Another file that the contract uses, such as a component. Repeat it. |
+| `--source-at NAME` | The module of the file, such as `my_package::token`. A file that uses `crate` paths or components needs it. |
+| `--source-module NAME=VALUE` | Another file that the contract uses, such as a component: its module, `=` and the file. Repeat it. |
 
 The exit code is 0 only if the class is certified and
 
