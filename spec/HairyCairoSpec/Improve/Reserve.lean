@@ -351,7 +351,8 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {T : Yiel
   rcases meets.advance st carries_open run with
     ⟨_, _, live⟩ | ⟨x, _, ok⟩ | ⟨_, _, _, _, _, _, _, _, less, next, run', go, _, _⟩
   · exact live rfl (fun rel does => let ⟨_, _, d, _⟩ := does.other (Eq.symm rel); ⟨_, _, d⟩) safe
-  · cases (ok none).ended.symm.trans (ok (some ⟨.exhausted, 0⟩)).ended
+  · -- One observation cannot be the same as an unfinished one and as a finished one.
+    cases (ok none).ended.symm.trans (ok (some ⟨.exhausted, 0⟩)).ended
   · exact unstuck st next (safe.after go) run'
 termination_by (len, rank' c)
 decreasing_by simp only [Prod.lex_def]; omega

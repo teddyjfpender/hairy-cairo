@@ -188,6 +188,11 @@ theorem rcTail_iff_programTail {r : Report} {c : Casm} {mem : Casm.Memory} {base
     (need : r.rcTail = true) : RcTail r c mem base ↔ ProgramTail mem base c.bytecode.toList := by
   simp [RcTail, ProgramTail, need]
 
+/-- `ProgramTail` gives the premise of `check_rc` for every artifact. -/
+theorem rcTail_of_programTail {r : Report} {c : Casm} {mem : Casm.Memory} {base : Nat}
+    (tail : ProgramTail mem base c.bytecode.toList) : RcTail r c mem base := fun need =>
+  (rcTail_iff_programTail need).mpr tail need
+
 /-! ## A generic guarded lift -/
 
 /-- A site guard: a Prop over the run context, branch, inputs and outputs. -/
