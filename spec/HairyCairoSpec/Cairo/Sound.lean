@@ -202,6 +202,15 @@ theorem pure {a : α} (h : ∀ env, pre env → post a env) : Meets pre (Pure.pu
 theorem jump {j : Jump} (h : ∀ env, pre env → esc j env) : Meets pre (M.jump j : M α) post esc :=
   fun s x => h s.env x
 
+/-- A weaker postcondition. -/
+theorem mono {post' : α → List Val → Prop} {m : M α} (h : Meets pre m post esc)
+    (le : ∀ a env, post a env → post' a env) : Meets pre m post' esc := by
+  intro s x
+  have y := h s x
+  cases r : m s <;> rw [r] at y
+  case ok => exact le _ _ y
+  all_goals exact y
+
 /-- A fact that holds in every start frame may be used in the proof. -/
 theorem given {m : M α} (h : ∀ env, pre env → Meets (fun e => e = env) m post esc) :
     Meets pre m post esc := fun s x => h s.env x s rfl

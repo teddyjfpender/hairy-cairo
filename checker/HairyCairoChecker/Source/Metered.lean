@@ -101,6 +101,15 @@ def Route.of (c : V1.Casm) : Route :=
   | some _ => .reference
   | none => .native
 
+/-- A pinned release is the reference route. -/
+theorem Route.of_pinned {version : Upstream} {c : V1.Casm} (label : c.upstream = some version) :
+    Route.of c = .reference := by
+  simp [Route.of, label]
+
+/-- A placed release is the native route. -/
+theorem Route.of_placed {c : V1.Casm} (label : c.upstream = none) : Route.of c = .native := by
+  simp [Route.of, label]
+
 /-- The split proof covers the witness and range cells. The gas proof
 requires the solved reserve on the unspent reading alone. The policy is keyed
 by producer route; every closed program has the same list on both routes. An

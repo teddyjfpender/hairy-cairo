@@ -42,6 +42,13 @@ def converted (w : Width) (x : Felt) : Option Int := narrow w.half (centered x)
 /-- Source match on a single conversion, with the literal failure alternative. -/
 def choose (w : Width) (x k : Felt) := ((converted w x).map Felt.ofInt).getD k
 
+/-- The closed form: a value that fits is kept. -/
+theorem choose_eq (w : Width) (x k : Felt) :
+    choose w x k = if fits w x then x else k := by
+  unfold choose converted narrow fits
+  simp only [decide_eq_true_eq]
+  split <;> simp [centered_exact]
+
 /-- Both complete conversion functions. -/
 def conversion (mode : Mode) (x : Felt) : Felt :=
   match mode with

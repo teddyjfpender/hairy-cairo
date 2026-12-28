@@ -31,6 +31,7 @@ variable {Q R : Type} {src : ByteArray} {price : Nat} {p : V1.Sierra} {costs : G
 variable {A : Target.Artifact} {rates : Charged.Pricing p A.md} {k : Funded.Policy} {j : MeteredCall src}
   {P : Cairo.Program}
 
+/-- **The comparison of Sierra results gives the comparison of cells.** -/
 theorem Reads.metered {full : Prop} {i : Input p} {heap : Sierra.Heap} {vs : List Sierra.Value}
     {o : EndToEnd.Outcome} (sizes : vs.map List.length = widths p i.f)
     (h : Reads full p .family i.f heap vs o) : meteredView p i (some vs.flatten) = blur o := by
