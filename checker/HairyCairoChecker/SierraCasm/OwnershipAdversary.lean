@@ -1,5 +1,5 @@
 import HairyCairoChecker.SierraCasm.OwnershipComposed
-import HairyCairoChecker.SierraCasm.OwnershipProvenance
+import HairyCairoChecker.SierraCasm.OwnershipTrace
 import HairyCairoSpec.Refine.WriteOnce
 
 /-! # Accepted executions with a dishonest allocator
@@ -45,6 +45,11 @@ def image (code : List Int) (cells : List Nat) : Array Felt :=
 
 /-- The committed memory of a run. Cells beyond the image are zero. -/
 def memory (code : List Int) (cells : List Nat) : Memory := Automatic.memoryAt (image code cells)
+
+/-- The bytecode stays in place, whatever the cells behind it hold. -/
+theorem memory_loaded (code : List Int) (cells : List Nat) : Loaded (memory code cells) 1 code := by
+  intro i h
+  simp [memory, Automatic.memoryAt, image, Nat.add_comm 1 i, List.getElem?_append_left, h]
 
 /-! ## Two arrays -/
 
@@ -188,7 +193,7 @@ def framedMemory : Memory := memory twiceCode framedCells
 set_option maxRecDepth 8000 in
 /-- **An accepted execution with two arrays at one address.** -/
 theorem shared_run : Loaded sharedMemory 1 twiceCode ∧ Trace sharedMemory 9 (traceOf sharedStates) :=
-  ⟨Automatic.loaded (by decide), traceB_sound (by decide)⟩
+  ⟨memory_loaded _ _, traceB_sound (by decide)⟩
 
 /-- Both returned arrays are `[64, 65]`, and denote the list `[7]`, as the source says. -/
 theorem shared_result :
@@ -236,7 +241,7 @@ theorem shared_contracts (R : Relocation) (makers : List Nat) (allocs : List All
 set_option maxRecDepth 8000 in
 /-- **An accepted execution with both arrays inside the caller's frame.** -/
 theorem framed_run : Loaded framedMemory 1 twiceCode ∧ Trace framedMemory 9 (traceOf framedStates) :=
-  ⟨Automatic.loaded (by decide), traceB_sound (by decide)⟩
+  ⟨memory_loaded _ _, traceB_sound (by decide)⟩
 
 /-- Both returned arrays still denote the list `[7]`. -/
 theorem framed_result :
@@ -287,7 +292,7 @@ def boxedMemory : Memory := memory boxedCode boxedCells
 set_option maxRecDepth 8000 in
 /-- **An accepted execution with a box inside another box.** -/
 theorem boxed_run : Loaded boxedMemory 1 boxedCode ∧ Trace boxedMemory 12 (traceOf boxedStates) :=
-  ⟨Automatic.loaded (by decide), traceB_sound (by decide)⟩
+  ⟨memory_loaded _ _, traceB_sound (by decide)⟩
 
 /-- The returned boxes open to `(7, 7)` and `7`, and the array denotes `[7]`. -/
 theorem boxed_result :
@@ -442,9 +447,13 @@ def dictReloc : Relocation := ⟨1, 242, 257, [17], [23, 20]⟩
 def dictAllocs : List Allocation :=
   [⟨1, ⟨560, 563⟩⟩, ⟨13, ⟨563, 566⟩⟩, ⟨59, ⟨600, 606⟩⟩, ⟨113, ⟨610, 616⟩⟩]
 
-/-- Cells that may hold a pointer derived from each output segment. -/
-def dictTaints : List (List Nat) :=
-  [[], [], [296, 298, 299, 307, 308, 312, 313], [344, 351, 374, 375, 383, 384, 388, 389]]
+/-- The four allocations, the cells that each one holds, and the cells with a pointer from an output segment. -/
+def dictWitness : Traced.Witness where
+  reloc := dictReloc
+  allocs := dictAllocs.toArray
+  who c := dictAllocs.findIdx (·.seg.has c) + 1
+  own c := if c ∈ [296, 298, 299, 307, 308, 312, 313] then 3
+    else if c ∈ [344, 351, 374, 375, 383, 384, 388, 389] then 4 else 0
 
 /-- The memory of the run. -/
 def dictMemory : Memory := memory dictCode dictCells
@@ -460,7 +469,7 @@ theorem dict_read : Loaded dictMemory 1 dictCode ∧ Trace dictMemory 179 (trace
     (paramCells 5).eval dictMemory (traceOf dictStates 0) = some [500, 520, 1000000, 5, 42] ∧
     (stackRef 1).eval dictMemory (traceOf dictStates 178) = some [42] ∧
     ¬∃ s, Sierra.Dictionary.History dictMemory 563 1 s := by
-  refine ⟨Automatic.loaded (by decide +kernel), dict_trace, by decide +kernel, by decide +kernel, ?_⟩
+  refine ⟨memory_loaded _ _, dict_trace, by decide +kernel, by decide +kernel, ?_⟩
   have key : dictMemory 563 = some 5 := by decide +kernel
   have prev : dictMemory 564 = some 42 := by decide +kernel
   rintro ⟨s, h⟩
@@ -476,8 +485,8 @@ theorem dict_read : Loaded dictMemory 1 dictCode ∧ Trace dictMemory 179 (trace
 theorem dict_contracts :
     AllocatorContract dictReloc 1 dictCode dictSites dictMakers dictMemory (traceOf dictStates) 179 dictAllocs ∧
       SegmentProvenance 1 dictSites dictMemory (traceOf dictStates) 179 dictAllocs :=
-  ⟨contractB_sound (by decide +kernel),
-    Prov.provB_sound (taints := dictTaints) dict_trace (by decide +kernel)⟩
+  ⟨Traced.contractB_sound (W := dictWitness) dict_trace (by decide +kernel),
+    Traced.provenanceB_sound (W := dictWitness) dict_trace (by decide +kernel)⟩
 
 /-- **The arena link names the wrong dictionary.** The first dictionary starts at
 560 and ends at 563. Its squash reads the slot index stored at 500, which is the
