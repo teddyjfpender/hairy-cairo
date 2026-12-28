@@ -138,22 +138,17 @@ private theorem det (l : Shape) (e : (match l with | .unbox _ => true | .into _ 
 /-- The family record. `into_box` leaves the pointer to the allocation
 hint, so the family is not exact as a whole; `unbox` is deterministic in
 each heap (`unbox_det`). -/
-def rule : HeapDirect.Rule where
+def rule : HeapDirect.Rule := layout_rule {
   key := "box"
   names := ["unbox", "into_box"]
   version := version
   L := Shape
-  deq := inferInstance
   specialize := specialize
   Nominal := fun _ d l => d.generic = name l ∧ d.args.length = 1
   nominal := fun _ _ _ => inferInstance
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   exact := false
   det := fun _ _ e => absurd e (by decide)
   Dom := Dom
@@ -175,7 +170,7 @@ def rule : HeapDirect.Rule where
       | succ k ih => simp [List.range_succ, List.mapM_append, ih, List.replicate_succ']
   total := fun l _ R xs inside => total l R xs inside
   Law := Law
-  law := fun l _ H xs b ys _ rel => law l H xs b ys rel
+  law := fun l _ H xs b ys _ rel => law l H xs b ys rel }
 
 /-- The unbox rule is deterministic in every heap. -/
 theorem unbox_exact (n : Nat) (H : Heap) : (rule.sem (.unbox n) H).Deterministic := det (.unbox n) rfl H

@@ -64,17 +64,14 @@ def select (name : String) : Impl → Option Shape
 
 private theorem det (l : Shape) : (sem l).Deterministic := by
   cases l with
-  | address => exact intoInterval_det _ _ _ _
-  | bytes => exact intoInterval_det _ _ _ _
+  | address | bytes => exact intoInterval_det _ _ _ _
   | base => exact storageBase_det
   | offset => exact felt252BinOp_det _
 
 private theorem sample (l : Shape) : ∃ xs b ys, (sem l).pre xs ∧ (sem l).rel b xs ys := by
   cases l with
-  | address => exact ⟨[[0], [0]], 0, _, ⟨0, 0, rfl⟩, 0, 0, rfl, .inl ⟨rfl, rfl, by decide⟩⟩
-  | bytes => exact ⟨[[0], [0]], 0, _, ⟨0, 0, rfl⟩, 0, 0, rfl, .inl ⟨rfl, rfl, by decide⟩⟩
-  | base => exact ⟨[[0], [0]], 0, _, ⟨0, 0, rfl⟩, rfl, 0, 0, rfl, rfl⟩
-  | offset => exact ⟨[[0], [0]], 0, _, ⟨0, 0, rfl⟩, rfl, 0, 0, rfl, rfl⟩
+  | address | bytes => exact ⟨[[0], [0]], 0, _, ⟨0, 0, rfl⟩, 0, 0, rfl, .inl ⟨rfl, rfl, by decide⟩⟩
+  | base | offset => exact ⟨[[0], [0]], 0, _, ⟨0, 0, rfl⟩, rfl, 0, 0, rfl, rfl⟩
 
 private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Value)
     (pre : (sem l).pre xs) : (Executable.step R fresh (impl l) xs).isSome := by
@@ -91,26 +88,21 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
   | offset => obtain ⟨x, y, rfl⟩ := pre; rfl
 
 /-- The family record. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "storageKey"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["storage_address_try_from_felt252", "bytes31_try_from_felt252",
     "storage_base_address_from_felt252", "storage_address_from_base_and_offset"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := fun l _ => det l
   sample := fun l _ => sample l
-  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre
+  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule

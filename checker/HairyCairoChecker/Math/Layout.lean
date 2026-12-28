@@ -17,6 +17,32 @@ namespace HairyCairoChecker.Math.Layout
 
 open HairyCairoChecker.V1
 
+/-- `layout_rule { fields }` is the structure instance of a rule or a relation with a direct lowering. It
+adds the fields that are alike in all of them: layouts have an ordinary equality, instance search decides
+the side condition, and in each case of the layout the registry entry has the stated relation, no helper
+and fixed accounting. -/
+syntax:lead "layout_rule " term:max : term
+
+/-- `uniform_rule { fields }` is a `layout_rule` that needs no cases: the same facts hold by unfolding
+for all layouts together. -/
+syntax:lead "uniform_rule " term:max : term
+
+macro_rules
+  | `(layout_rule { $[$fields:structInstField],* }) => `({
+      $[$fields:structInstField],*,
+      deq := inferInstance
+      legal := fun _ => inferInstance
+      sem_eq := fun l _ => by cases l <;> rfl
+      helper := fun l => by cases l <;> rfl
+      account := fun l => by cases l <;> rfl })
+  | `(uniform_rule { $[$fields:structInstField],* }) => `({
+      $[$fields:structInstField],*,
+      deq := inferInstance
+      legal := fun _ => inferInstance
+      sem_eq := fun _ _ => rfl
+      helper := fun _ => rfl
+      account := fun _ => rfl })
+
 /-- One generic rule. `Declared` must be decidable from the program, the
 declaration and the builder's statement context alone. -/
 structure Family where
@@ -84,7 +110,5 @@ def gate {α : Type} (w : Withhold) (name : String) (x : Option α) : Option α 
   match w.rules.contains name with
   | true => none
   | false => x
-
-theorem gate_nil {α : Type} (name : String) (x : Option α) : gate {} name x = x := rfl
 
 end HairyCairoChecker.Math.Layout

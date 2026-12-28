@@ -26,22 +26,17 @@ namespace LocalCells
 def version := "hc-math/local-cells/v1"
 
 /-- The rule for a value of any width. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := uniform_rule {
   key := "localCells"
   version := version
   L := Unit
-  deq := inferInstance
   inventory := ["store_local"]
   names := fun _ => ["store_local"]
   arity := fun _ => 1
   select := fun _ i => match i with | .storeLocal => some () | _ => none
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := fun _ => .storeLocal
   sem := fun _ => storeLocal
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   det := fun _ _ => by
     rintro xs b b' ys ys' - ⟨rfl, u, a, rfl, rfl⟩ ⟨rfl, u', a', e, rfl⟩
     simp only [List.cons.injEq, and_true] at e
@@ -51,7 +46,7 @@ def relation : Direct.Relation where
     obtain ⟨u, a, rfl, len⟩ := (show storeLocal.pre xs from pre)
     change Option.isSome (if h : u.length = a.length then some _ else none) = true
     rw [dite_eq_left_of_eq_true (eq_true len)]
-    rfl
+    rfl }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule
@@ -150,29 +145,24 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
     · split <;> rfl
 
 /-- The rule for every short cast. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "shortCast"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["downcast"]
   names := fun _ => ["downcast"]
   arity := fun _ => 2
   select := select
   Legal := Legal
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := fun l _ => by
     cases l with
     | upper F T => exact downcast_det F T
     | sign hi => exact downcastNonnegative_det hi
     | both lo hi => exact downcastBoth_det lo hi
   sample := sample
-  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre
+  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule
@@ -233,23 +223,18 @@ def select (_ : String) : Impl → Option Shape
   | _ => none
 
 /-- The rule for both address kinds. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "addressSite"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["contract_address_to_felt252", "class_hash_to_felt252",
     "contract_address_try_from_felt252", "class_hash_try_from_felt252"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := fun l _ => by
     cases l with
     | project => exact passthrough_det
@@ -264,7 +249,7 @@ def relation : Direct.Relation where
     | convert =>
       obtain ⟨p, x, rfl⟩ := pre
       change Option.isSome (if h : (x + Felt.ofInt (0 : Nat)).val < 2 ^ 251 then some _ else some _) = true
-      split <;> rfl
+      split <;> rfl }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule

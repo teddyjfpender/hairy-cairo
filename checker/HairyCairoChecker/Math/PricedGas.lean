@@ -65,22 +65,17 @@ private theorem free (k : Nat) : ∀ terms : List (Nat × Nat), Price.total (fun
     exact free k ts
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "pricedGas"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["withdraw_gas_all"]
   names := fun _ => ["withdraw_gas_all"]
   arity := fun _ => 0
   select := fun _ i => match i with | .withdrawGasAll k counts => some ⟨k, counts⟩ | _ => none
   Legal := fun l => l.constant < 2 ^ 128
-  legal := fun _ => inferInstance
   impl := fun l => .withdrawGasAll l.constant l.counts
   sem := fun l => withdrawGasAll l.constant l.counts
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun l legal => by
     have pre : (withdrawGasAll l.constant l.counts (fun _ => some 0)).pre [[0], [0], [0]] :=
       ⟨0, 0, 0, rfl, by decide, by rw [free]; exact legal⟩
@@ -95,7 +90,7 @@ def relation : HeapRelation where
     obtain ⟨rc, g, table, rfl, rc', g', r, e, rfl, cases⟩ := rel
     simp only [List.cons.injEq, and_true] at e
     obtain ⟨rfl, rfl⟩ := e
-    exact ⟨rc, g, table, rfl, r, rfl, cases⟩
+    exact ⟨rc, g, table, rfl, r, rfl, cases⟩ }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

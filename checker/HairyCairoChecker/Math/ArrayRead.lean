@@ -177,8 +177,7 @@ private theorem total (l : Shape) (legal : Legal l) (R : RunContext) (fresh : Fe
 
 private theorem inhabited (l : Shape) : ∃ xs, Dom l xs := by
   cases l with
-  | pop => exact ⟨[[0, 0]], 0, 0, rfl⟩
-  | len => exact ⟨[[0, 0]], 0, 0, rfl⟩
+  | pop | len => exact ⟨[[0, 0]], 0, 0, rfl⟩
   | get n =>
     refine ⟨[[0], [0, 0], [0]], 0, 0, 0, 0, rfl, by decide, .inr ?_⟩
     rw [Felt.val_sub, Felt.val_mul]
@@ -186,22 +185,17 @@ private theorem inhabited (l : Shape) : ∃ xs, Dom l xs := by
 
 /-- The family record. Its law is the Sierra relation itself: the
 descriptor arithmetic is the whole claim. -/
-def rule : Direct.Rule where
+def rule : Direct.Rule := layout_rule {
   key := "arrayRead"
   names := inventory
   version := version
   L := Shape
-  deq := inferInstance
   specialize := specialize
   Nominal := fun _ d l => d.generic ∈ names l ∧ d.args.length = 1
   nominal := fun _ _ _ => inferInstance
   Legal := Legal
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   exact := true
   det := fun l legal _ => det l legal
   Dom := Dom
@@ -209,7 +203,7 @@ def rule : Direct.Rule where
   inhabited := fun l _ => inhabited l
   total := total
   Law := fun l xs b ys => (sem l).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := Direct.family rule

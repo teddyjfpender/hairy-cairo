@@ -143,22 +143,17 @@ private theorem sampled : ∀ op ∈ table.map (·.2), (answer op (blank op) 0 (
   decide +kernel
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "syscallRecord"
   version := version
   L := SystemCall
-  deq := inferInstance
   inventory := table.map (·.1)
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun op => op ∈ table.map (·.2)
-  legal := fun _ => inferInstance
   impl := .syscallFrame
   sem := syscallFrame
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun op h =>
     let ⟨w, _⟩ := Option.isSome_iff_exists.mp (sampled op h)
     ⟨blank op, zeros op, w.branch, w.outputs, w.typed, w.valid⟩
@@ -169,7 +164,7 @@ def relation : HeapRelation where
   law := fun op H xs b ys _ rel => by
     obtain ⟨gas, p, args, a, r, e, addr, input, output, rfl, out⟩ := rel
     refine ⟨gas, p, args, a, r, e, addr, input, output, ?_, ?_, out⟩ <;>
-      unfold SystemCall.Reply.branch <;> split <;> simp_all
+      unfold SystemCall.Reply.branch <;> split <;> simp_all }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

@@ -72,23 +72,18 @@ private theorem zero_cells : ∀ (n a : Nat), Heap.Cells (fun _ => some 0) a (ze
   | n + 1, a => ⟨rfl, zero_cells n (a + 1)⟩
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "builtinRecord"
   version := version
   L := Builtin
-  deq := inferInstance
   inventory := ["bitwise", "u8_bitwise", "u16_bitwise", "u32_bitwise", "u64_bitwise", "pedersen",
     "hades_permutation"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := .builtin
   sem := builtin
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun op _ =>
     ⟨fun _ => some 0, [0] :: singles (zeros op.inputs), 0, _, ⟨0, _, rfl, List.length_replicate⟩,
       rfl, 0, _, zeros op.outputs, rfl, rfl, List.length_replicate, List.length_replicate,
@@ -98,7 +93,7 @@ def relation : HeapRelation where
   Law := fun op H vs b ws => (builtin op H).rel b vs ws ∧
     ∀ p xs f, vs = [p] :: singles xs → op.Contract H p f →
       b = 0 ∧ ws = [p + Felt.ofNat' op.width] :: singles (f xs)
-  law := fun _ _ _ _ _ _ rel => ⟨rel, fun _ _ _ e contract => builtin_result contract (e ▸ rel)⟩
+  law := fun _ _ _ _ _ _ rel => ⟨rel, fun _ _ _ e contract => builtin_result contract (e ▸ rel)⟩ }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

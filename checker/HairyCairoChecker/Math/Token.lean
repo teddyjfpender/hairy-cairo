@@ -83,8 +83,7 @@ private theorem sample (l : Shape) : ∃ xs b ys, (sem l).pre xs ∧ (sem l).rel
   cases l with
   | null => exact ⟨[], 0, _, rfl, rfl, rfl, rfl⟩
   | isZero _ => exact ⟨[[0]], 0, _, ⟨0, rfl⟩, 0, rfl, .inl ⟨rfl, rfl, rfl⟩⟩
-  | packed c => exact ⟨[], 0, _, rfl, rfl, rfl, rfl⟩
-  | buy => exact ⟨[], 0, _, rfl, rfl, rfl, rfl⟩
+  | packed c | buy => exact ⟨[], 0, _, rfl, rfl, rfl, rfl⟩
   | refund => exact ⟨[[]], 0, _, ⟨[], rfl⟩, rfl, ⟨[], rfl⟩, rfl⟩
 
 private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Value)
@@ -95,30 +94,24 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
     obtain ⟨x, rfl⟩ := pre
     change Option.isSome (if h : x = 0 then some _ else some _) = true
     split <;> rfl
-  | packed c => cases pre; rfl
-  | buy => cases pre; rfl
+  | packed c | buy => cases pre; rfl
   | refund => obtain ⟨x, rfl⟩ := pre; rfl
 
 /-- The family record. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "token"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["null", "match_nullable", "qm31_is_zero", "qm31_const", "coupon_buy", "coupon_refund"]
   names := names
   arity := fun l => match l with | .isZero false => 0 | .packed _ => 4 | _ => 1
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := fun l _ => det l
   sample := fun l _ => sample l
-  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre
+  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule
