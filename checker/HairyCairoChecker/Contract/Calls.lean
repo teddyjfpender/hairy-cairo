@@ -7,8 +7,8 @@ import HairyCairoChecker.Starknet.Witness
 `Improve/Calls.lean` carries a property from the original Sierra to optimized CASM. Here it starts one step earlier: at the
 source of the entry point. `Allows` is the source as a property of a call (`Calls/Call.lean` of the specification).
 
-`Link.carry` is the result. If `contract-source` accepts an entry point of a class, then every property that the source
-guarantees holds for every finished call of the CASM of **that class**. The class can be an optimized one. The proof compares the
+`Link.carry` is the result. If `contract-source` accepts the row of an entry point, then every property that the source
+guarantees holds for every finished call of the CASM **at that entry point**. The class can be an optimized one. The proof compares the
 optimized Sierra with the source itself, so it needs neither the original class nor a proof about the optimizer.
 `carry_optimized` adds what a comparison with the original gives: never more gas.
 See docs/spec/24-source-to-sierra.md, section 24.8.5.
@@ -21,25 +21,19 @@ open HairyCairoSpec.Contract.Elab (Entry)
 open HairyCairoSpec.EndToEnd (Trace Request Answer)
 open HairyCairoChecker.V1.Starknet (Class Enters platform Seat)
 open HairyCairoChecker.V1.Target (Artifact)
-open HairyCairoChecker.Improve (hashes wordsOf codeOf requestOf endedAs words_small request_small ended_small)
+open HairyCairoChecker.Improve (hashes wordsOf codeOf requestOf endedAs exchangesBy exchangesBy_good words_small lists_small ended_small)
 
 /-! ## How a call is read -/
 
 /-- An answer as a person reads it. The host of chapter 26 answers `get_execution_info` with eleven lists. The last one has the caller,
-the contract and the selector, and a `Call` shows only these. -/
+the contract and the selector, and a `Call` shows only these. So a property cannot speak about the block or the transaction. -/
 def answerIn (request : Calls.Request) : Answer → Option Calls.Answer
   | .done data => some (.done (if request = .info then [wordsOf (data.getD 10 [])] else data.map wordsOf))
   | .failed reason => some (.failed (wordsOf reason))
   | .garbled => none
 
 /-- The exchanges, or nothing if one of the replies is no reply. -/
-def exchangesIn : Trace Request EndToEnd.Reply → Option (List Calls.Exchange)
-  | [] => some []
-  | e :: rest =>
-    let request := requestOf e.request.selector e.request.args
-    match answerIn request e.response.answer, exchangesIn rest with
-    | some answer, some more => some (⟨request, answer⟩ :: more)
-    | _, _ => none
+def exchangesIn : Trace Request EndToEnd.Reply → Option (List Calls.Exchange) := exchangesBy answerIn
 
 /-- **A finished call as a person reads it.** It has no gas. A frame that Starknet turns away is no call. -/
 def readCall (calldata : List Felt) (t : Trace Request EndToEnd.Reply) (e : EndToEnd.Ending) : Option Calls.Call :=
@@ -139,17 +133,13 @@ private theorem answer_shaped {cap : Nat} {i : Frame cap} {h : Trace Request End
   · trivial
 
 /-- The exchanges of a run whose replies keep the contract of the host. -/
-private theorem exchanges_good {cap : Nat} {i : Frame cap} : ∀ {t h : Trace Request EndToEnd.Reply}, (starknet cap).Conforms i h t →
-    ∃ xs, exchangesIn t = some xs ∧
-      ∀ x ∈ xs, (∀ w ∈ x.request.words, w < Calls.prime) ∧ (∀ w ∈ x.answer.words, w < Calls.prime) ∧ x.Shaped
-  | [], _, _ => ⟨[], rfl, nofun⟩
-  | e :: t, h, ok => by
-    obtain ⟨xs, read, good⟩ := exchanges_good ok.2
-    have here := ok.1.2
-    have one : ∃ answer, answerIn (requestOf e.request.selector e.request.args) e.response.answer = some answer ∧
-        (∀ w ∈ answer.words, w < Calls.prime) ∧
-        (Calls.Exchange.mk (requestOf e.request.selector e.request.args) answer).Shaped := by
-      cases a : e.response.answer with
+private theorem answers_good {cap : Nat} {i : Frame cap} : ∀ {t h : Trace Request EndToEnd.Reply}, (starknet cap).Conforms i h t →
+    ∀ e ∈ t, ∃ answer, answerIn (requestOf e.request.selector e.request.args) e.response.answer = some answer ∧
+      (∀ w ∈ answer.words, w < Calls.prime) ∧ (Calls.Exchange.mk (requestOf e.request.selector e.request.args) answer).Shaped
+  | e :: t, h, ok, e', mem => by
+    rcases List.mem_cons.mp mem with rfl | mem
+    · have here := ok.1.2
+      cases a : e'.response.answer with
       | garbled => rw [a] at here; exact here.elim
       | failed reason => exact ⟨_, rfl, words_small, trivial⟩
       | done data =>
@@ -157,14 +147,8 @@ private theorem exchanges_good {cap : Nat} {i : Frame cap} : ∀ {t h : Trace Re
         refine ⟨_, rfl, fun w mem => ?_, answer_shaped here rfl⟩
         split at mem
         · exact words_small w (by simpa [Calls.Answer.words] using mem)
-        · obtain ⟨_, there, mem⟩ := List.mem_flatten.mp mem
-          obtain ⟨v, -, rfl⟩ := List.mem_map.mp there
-          exact words_small w mem
-    obtain ⟨answer, is, small, shaped⟩ := one
-    refine ⟨⟨requestOf e.request.selector e.request.args, answer⟩ :: xs, by simp only [exchangesIn, is, read], fun x mem => ?_⟩
-    rcases List.mem_cons.mp mem with rfl | mem
-    · exact ⟨request_small, small, shaped⟩
-    · exact good x mem
+        · exact lists_small w mem
+    · exact answers_good ok.2 e' mem
 
 /-! ## The bridge -/
 
@@ -179,7 +163,7 @@ theorem Follows.keeps (h : Follows p b P a price make s) {φ : Calls.Property}
   · next lt => rwa [ite_eq_left lt] at runs
   · next lt =>
     rw [ite_eq_right lt] at runs
-    obtain ⟨xs, read, good⟩ := exchanges_good conforms
+    obtain ⟨xs, (read : exchangesIn t = some xs), good⟩ := exchangesBy_good (answers_good conforms)
     have finish : ∀ e, endedAs o.ending = some e → Allows P a (hashes F) ⟨wordsOf i.calldata.val, xs, e⟩ →
         ∃ call, readCall i.calldata.val t o.ending = some call ∧ call.WellFormed ∧ φ (hashes F) call := fun e ended allowed => by
       have whole : Calls.Call.WellFormed ⟨wordsOf i.calldata.val, xs, e⟩ := ⟨words_small, fun x mem => (good x mem).1,
@@ -206,7 +190,7 @@ theorem Keeps.mono {φ ψ : Calls.Property} (h : Keeps p b make s φ)
     obtain ⟨call, read, whole, holds⟩ := keeps
     exact ⟨call, read, whole, sub _ (hashes_small F) _ whole holds⟩
 
-/-- **From the source to the CASM of an accepted class.** `l` is what `contract-source` found out about one entry point, and `listed`
+/-- **From the source to the CASM at an accepted entry point.** `l` is what `contract-source` found out about one entry point, and `listed`
 says that its row is `accepted`. -/
 theorem Link.carry {c : Class Gas.Costs} {e : Entry} (l : Link p c b P e) (listed : l.gap = none) {φ : Calls.Property}
     (proved : ∀ a, e.act = .ok a → ∀ H, Small H → ∀ call, call.WellFormed → Allows P a H call → φ H call) :

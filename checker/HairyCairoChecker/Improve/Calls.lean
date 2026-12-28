@@ -148,30 +148,20 @@ private theorem array_read {n : Nat} {v : Value} (h : Shape.Fits (.array n) v) :
     | [a, b], _ => exact ⟨a, b, rfl⟩
   exact ⟨a.val, b.val, ite_eq_left ⟨a.isLt, b.isLt⟩⟩
 
-private theorem answered_all : ∀ {t : Trace Request Reply}, (∀ e ∈ t, e.response.answer ≠ .garbled) →
-    ∃ xs, exchangesOf t = some xs
-  | [], _ => ⟨[], rfl⟩
-  | e :: t, h => by
-    obtain ⟨xs, eq⟩ := answered_all fun e mem => h e (List.mem_cons_of_mem _ mem)
-    have here := h e (List.mem_cons_self ..)
-    simp only [exchangesOf, eq]
-    cases a : e.response.answer with
-    | garbled => exact (here a).elim
-    | done | failed => exact ⟨_, rfl⟩
-
 /-- Words of a run are field elements. -/
 theorem words_small {v : List Felt} : ∀ w ∈ wordsOf v, w < Calls.prime := by
   intro w mem
   obtain ⟨c, -, rfl⟩ := List.mem_map.mp mem
   exact c.isLt
 
-private theorem lists_small {vs : List (List Felt)} : ∀ w ∈ (vs.map wordsOf).flatten, w < Calls.prime := by
+/-- So are those of several lists. -/
+theorem lists_small {vs : List (List Felt)} : ∀ w ∈ (vs.map wordsOf).flatten, w < Calls.prime := by
   intro w mem
   obtain ⟨_, there, mem⟩ := List.mem_flatten.mp mem
   obtain ⟨v, -, rfl⟩ := List.mem_map.mp there
   exact words_small w mem
 
-/-- So are the words of a request. -/
+/-- And the words of a request. -/
 theorem request_small {selector : Felt} {args : List (List Felt)} :
     ∀ w ∈ (requestOf selector args).words, w < Calls.prime := by
   have other : ∀ w ∈ (Calls.Request.other selector.val (args.map wordsOf)).words, w < Calls.prime := by
@@ -290,33 +280,46 @@ private theorem shaped {H : Heap} {selector : Felt} {args : List (List Felt)} {t
     · trivial
   · trivial
 
-private theorem exchanges_good : ∀ {t : Trace Request Reply} {xs : List Calls.Exchange}, exchangesOf t = some xs →
-    (∀ e ∈ t, ∀ answer, answerOf (requestOf e.request.selector e.request.args) e.response.answer = some answer →
-      (Calls.Exchange.mk (requestOf e.request.selector e.request.args) answer).Shaped) →
-    ∀ x ∈ xs, (∀ w ∈ x.request.words, w < Calls.prime) ∧ (∀ w ∈ x.answer.words, w < Calls.prime) ∧ x.Shaped
-  | [], xs, h, _ => by cases h; intro x mem; cases mem
-  | e :: t, xs, h, good => by
-    simp only [exchangesOf] at h
-    split at h
-    · rename_i answer more first rest
-      cases h
-      intro x mem
-      rcases List.mem_cons.mp mem with rfl | mem
-      · refine ⟨request_small, ?_, good e (List.mem_cons_self ..) _ first⟩
-        dsimp only
-        cases a : e.response.answer with
-        | garbled => rw [a] at first; cases first
-        | failed reason => rw [a] at first; cases first; exact words_small
-        | done data =>
-          rw [a] at first
-          simp only [answerOf, Option.some.injEq] at first
-          subst first
-          intro w mem
-          obtain ⟨_, there, mem⟩ := List.mem_flatten.mp mem
-          obtain ⟨v, -, rfl⟩ := List.mem_map.mp there
-          exact words_small w mem
-      · exact exchanges_good rest (fun e mem => good e (List.mem_cons_of_mem _ mem)) x mem
-    · cases h
+/-- The exchanges, for any way to read an answer: `exchangesOf` with `answerOf`. -/
+def exchangesBy (read : Calls.Request → Answer → Option Calls.Answer) : Trace Request Reply → Option (List Calls.Exchange)
+  | [] => some []
+  | e :: rest =>
+    let request := requestOf e.request.selector e.request.args
+    match read request e.response.answer, exchangesBy read rest with
+    | some answer, some more => some (⟨request, answer⟩ :: more)
+    | _, _ => none
+
+private theorem exchangesOf_by : ∀ t, exchangesOf t = exchangesBy answerOf t
+  | [] => rfl
+  | _ :: t => by simp only [exchangesOf, exchangesBy, exchangesOf_by t]
+
+/-- **If each answer can be read, then the exchanges can.** They have small words, and each has its form if the answer has it. -/
+theorem exchangesBy_good {read : Calls.Request → Answer → Option Calls.Answer} : ∀ {t : Trace Request Reply},
+    (∀ e ∈ t, ∃ answer, read (requestOf e.request.selector e.request.args) e.response.answer = some answer ∧
+      (∀ w ∈ answer.words, w < Calls.prime) ∧ (Calls.Exchange.mk (requestOf e.request.selector e.request.args) answer).Shaped) →
+    ∃ xs, exchangesBy read t = some xs ∧
+      ∀ x ∈ xs, (∀ w ∈ x.request.words, w < Calls.prime) ∧ (∀ w ∈ x.answer.words, w < Calls.prime) ∧ x.Shaped
+  | [], _ => ⟨[], rfl, nofun⟩
+  | e :: t, good => by
+    obtain ⟨xs, rest, all⟩ := exchangesBy_good fun e mem => good e (List.mem_cons_of_mem _ mem)
+    obtain ⟨answer, first, here⟩ := good e (List.mem_cons_self ..)
+    refine ⟨⟨requestOf e.request.selector e.request.args, answer⟩ :: xs, by simp only [exchangesBy, first, rest], fun x mem => ?_⟩
+    rcases List.mem_cons.mp mem with rfl | mem
+    · exact ⟨request_small, here⟩
+    · exact all x mem
+
+/-- The words of an answer are small. -/
+private theorem answerOf_small {request : Calls.Request} {a : Answer} {answer : Calls.Answer} (h : answerOf request a = some answer) :
+    ∀ w ∈ answer.words, w < Calls.prime := by
+  cases a with
+  | garbled => cases h
+  | failed => cases h; exact words_small
+  | done data =>
+    cases h
+    intro w mem
+    obtain ⟨_, there, mem⟩ := List.mem_flatten.mp mem
+    obtain ⟨v, -, rfl⟩ := List.mem_map.mp there
+    exact words_small w mem
 
 /-- And those of an ending. -/
 theorem ended_small {z : Ending} {e : Calls.Ending} (h : endedAs z = some e) : ∀ w ∈ e.words, w < Calls.prime := by
@@ -327,16 +330,27 @@ theorem Join.Genuine.call {J : Join} {R : RunContext} {i : Input Val} {y : Shown
     (wraps : J.wraps i.entry = true) (replies : J.replies = true) :
     ∃ call, callOf R.heap i.args (observed y) = some call ∧ call.WellFormed := by
   obtain ⟨⟨f, mem, named, ss, ts, args, vs, takes, gives, fit, fits, same, ending⟩, replied⟩ := h
-  have answered : ∀ e ∈ asks y.1, e.response.answer ≠ .garbled := by
+  have answered : ∀ e ∈ asks y.1, ∃ answer, answerOf (requestOf e.request.selector e.request.args) e.response.answer = some answer ∧
+      (Calls.Exchange.mk (requestOf e.request.selector e.request.args) answer).Shaped := by
     intro e mem
-    obtain ⟨H, lib, op, b, ts, outs, -, -, -, -, is⟩ := replied e mem
-    rw [is]; unfold Join.answer; dsimp only; split <;> exact nofun
+    obtain ⟨H, lib, op, b, ts, outs, named, selector, gives, fit, is⟩ := replied e mem
+    rw [is]
+    unfold Join.answer
+    dsimp only
+    split
+    · rename_i zero
+      subst zero
+      exact ⟨_, rfl, shaped (selector ▸ Join.replies_sound replies named gives) fit rfl⟩
+    · exact ⟨_, rfl, trivial⟩
   have form := List.all_eq_true.mp wraps f mem
   rw [named, takes, gives] at form
   simp only [bne_self_eq_false, Bool.false_or, Option.bind_some] at form
   split at form
   · rename_i p a q s b last_in last_out
-    obtain ⟨xs, exchanges⟩ := answered_all (t := (observed y).1) answered
+    obtain ⟨xs, exchanges, all⟩ := exchangesBy_good (t := (observed y).1) fun e mem =>
+      let ⟨answer, is, form⟩ := answered e mem
+      ⟨answer, is, answerOf_small is, form⟩
+    rw [← exchangesOf_by] at exchanges
     obtain ⟨v, eq, good⟩ := last_read fit last_in
     obtain ⟨w, eq', good'⟩ := last_read fits last_out
     have calldata : ∃ d, calldataIn R.heap i.args = some d := by
@@ -368,20 +382,8 @@ theorem Join.Genuine.call {J : Join} {R : RunContext} {i : Input Val} {y : Shown
       · simp [Shape.FitsVariant] at good'
     obtain ⟨d, calldata⟩ := calldata
     obtain ⟨e, ended⟩ := ended
-    have good := exchanges_good exchanges fun e mem answer h => by
-      obtain ⟨H, lib, op, b, ts, outs, named, selector, gives, fit, is⟩ := replied e mem
-      rw [is] at h
-      unfold Join.answer at h
-      dsimp only at h
-      split at h
-      · rename_i zero
-        subst zero
-        exact shaped (selector ▸ Join.replies_sound replies named gives) fit h
-      · simp only [answerOf, Option.some.injEq] at h
-        subst h
-        trivial
-    exact ⟨⟨wordsOf d, xs, e⟩, by simp only [callOf, calldata, exchanges, ended], words_small, fun x mem => (good x mem).1,
-      fun x mem => (good x mem).2.1, ended_small ended, fun x mem => (good x mem).2.2⟩
+    exact ⟨⟨wordsOf d, xs, e⟩, by simp only [callOf, calldata, exchanges, ended], words_small, fun x mem => (all x mem).1,
+      fun x mem => (all x mem).2.1, ended_small ended, fun x mem => (all x mem).2.2⟩
   · cases form
 
 /-! ## The bridge -/

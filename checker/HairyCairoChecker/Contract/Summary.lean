@@ -14,7 +14,7 @@ namespace HairyCairoChecker.V1.Contract
 
 open HairyCairoSpec HairyCairoSpec.Cairo HairyCairoSpec.Contract
 open HairyCairoSpec.Calls (Behaviour Hashes Word)
-open HairyCairoChecker.Improve (wordsOf requestOf endedAs codeOf)
+open HairyCairoChecker.Improve (wordsOf requestOf endedAs codeOf exchangesBy)
 
 variable {H : Hashes} {P : Program} {env : List Val} {inp : List Felt} {next : Act} {B : Behaviour}
 
@@ -354,7 +354,7 @@ private theorem Meets.ask {op : Sierra.SystemCall} {args : List (List Contract.A
   unfold Act.Shows at shows
   obtain ⟨cells', gas, left, answer, rest, same, rfl, shows⟩ := shows
   cases groups.symm.trans same
-  simp only [exchangesIn, is] at exchanges
+  simp only [exchangesIn, exchangesBy, is] at exchanges
   cases answer with
   | garbled => exact shows.elim
   | failed reason =>
