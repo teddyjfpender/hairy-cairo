@@ -43,6 +43,52 @@ def dens (w : World) : List SV → List Val
   | v :: vs => v.den w :: dens w vs
 end
 
+/-- The shape of a value whose meaning has a type, and what typing says about its parts. -/
+def Form (w : World) : Ty → SV → Prop
+  | .felt, v => ∃ a, v = .felt a
+  | .int t, v => ∃ a, v = .int t a ∧ t.has (a.eval w) = true
+  | .tup ts, v => ∃ vs, v = .tup vs ∧ Ty.hasAll ts (dens w vs) = true
+  | .enm _, v => ∃ k x, v = .enm k x
+  | .arr _, v => ∃ vs, v = .arr vs
+  | .nonzero t, v => Form w t v
+
+/-- `Form` for each operand. -/
+def Forms (w : World) : List Ty → List SV → Prop
+  | [], vs => vs = []
+  | t :: ts, vs => ∃ v us, vs = v :: us ∧ Form w t v ∧ Forms w ts us
+
+theorem form_of {w : World} : ∀ {t : Ty} {v : SV}, t.has (v.den w) = true → Form w t v
+  | .nonzero t, v, h => form_of (t := t) (by simp only [Ty.has, Bool.and_eq_true] at h; exact h.1)
+  | .felt, v, h | .int _, v, h | .tup _, v, h | .enm _, v, h | .arr _, v, h => by
+    cases v <;> simp only [den, Ty.has, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+    all_goals first
+      | exact ⟨_, rfl⟩
+      | exact ⟨_, _, rfl⟩
+      | exact ⟨_, rfl, h⟩
+      | (obtain ⟨rfl, h⟩ := h; exact ⟨_, rfl, h⟩)
+
+theorem forms_of {w : World} : ∀ {ts : List Ty} {vs : List SV}, Ty.hasAll ts (dens w vs) = true →
+    Forms w ts vs
+  | [], [], _ => rfl
+  | [], _ :: _, h | _ :: _, [], h => by simp [dens, Ty.hasAll] at h
+  | t :: ts, v :: vs, h => by
+    simp only [dens, Ty.hasAll, Bool.and_eq_true] at h
+    exact ⟨v, vs, rfl, form_of h.1, forms_of h.2⟩
+
+/-- Writes operands in the shape that `Forms` gives them. -/
+syntax "operand_forms " ident : tactic
+macro_rules
+  | `(tactic| operand_forms $h) => `(tactic| first
+    | subst $h
+    | (obtain ⟨_, _, e, x, r⟩ := $h
+       subst e
+       first
+       | (obtain ⟨_, e, _⟩ := x; subst e)
+       | (obtain ⟨_, _, e⟩ := x; subst e)
+       | (obtain ⟨_, e⟩ := x; subst e)
+       | skip
+       operand_forms r))
+
 mutual
 /-- Replaces the variables. -/
 def subst (g : Nat → Term) : SV → SV
