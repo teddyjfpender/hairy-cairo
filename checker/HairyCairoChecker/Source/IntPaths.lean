@@ -700,48 +700,44 @@ theorem sym_sound (fs : List Fn) : ∀ (x : Expr) {env : List SVal} {xs : List V
     Covers e (Rep e) s out (eval fs xs x)
   | .lit .felt n, _, _, s, _, run, _, h => by cases run; exact .one rfl (.felt _) h rfl
   | .lit (.int (.i w)) n, _, _, s, _, run, _, h => by
-    simp only [sym] at run
-    split at run <;> cases run
-    next r =>
+    obtain ⟨r, run⟩ := guarded run
+    cases run
     have r' : (Core.Int.Word.i w).lo ≤ n ∧ n < (Core.Int.Word.i w).hi := r
     exact .one (k := 0) (by simp only [eval, Core.Int.literal, r', and_self, ite_true, Option.map_some]) (.int r rfl) h rfl
   | .lit .bool n, _, _, s, _, run, _, h => by
-    simp only [sym] at run
+    change (if n = 0 then _ else if n = 1 then _ else _) = _ at run
     split at run
     · next z => cases run; subst z; exact .one rfl (.bool _) h rfl
     · split at run <;> cases run
       next z => subst z; exact .one rfl (.bool _) h rfl
-  | .lit (.int (.u _)) _, _, _, _, _, run, _, _ => by simp [sym] at run
-  | .lit (.tuple _) _, _, _, _, _, run, _, _ => by simp [sym] at run
-  | .lit (.option _) _, _, _, _, _, run, _, _ => by simp [sym] at run
+  | .lit (.int (.u _)) _, _, _, _, _, run, _, _ => by cases run
+  | .lit (.tuple _) _, _, _, _, _, run, _, _ => by cases run
+  | .lit (.option _) _, _, _, _, _, run, _, _ => by cases run
   | .var i, env, _, s, _, run, he, h => by
-    simp only [sym, Option.map_eq_some_iff] at run
-    obtain ⟨v, hv, rfl⟩ := run
+    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp run
     obtain ⟨x, hx, rep⟩ := he.get hv
     exact .one (k := 0) (by simp only [eval, hx, Option.map_some]) rep h rfl
   | .tuple ys, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (symList_sound fs ys · he h) fun ev rep ht used run => ?_
     cases run
     exact .one (by rw [eval, ev]; rfl) (.tuple rep) ht used
   | .add x y, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     refine .seq run (sym_sound fs y · he ht) fun ev' rep' ht' used' run => ?_
-    cases rep <;> cases rep' <;> cases run
+    cases rep <;> try (cases run; done)
+    cases rep' <;> cases run
     exact .one (by rw [eval, ev, ev']; rfl) (by rw [← Term.eval_add]; exact .felt _) ht' (by omega)
   | .cmp op x y, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     refine .seq run (sym_sound fs y · he ht) fun ev' rep' ht' used' run => ?_
-    cases rep <;> cases rep' <;> try (cases run; done)
+    cases rep <;> try (cases run; done)
+    cases rep' <;> try (cases run; done)
     next ra ea _ _ _ _ rb eb =>
     replace run := guarded run
     obtain ⟨rfl, run⟩ := run
     exact (compare_sound op ht' ra rb ea eb run).last (used'.trans (by rw [used, Nat.add_assoc]))
       (by rintro _ _ ⟨⟩; rw [eval, ev, ev']; simp)
   | .cond c x y, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs c · he h) fun ev rep ht used run => ?_
     cases rep <;> try (cases run; done)
     next b =>
@@ -749,20 +745,20 @@ theorem sym_sound (fs : List Fn) : ∀ (x : Expr) {env : List SVal} {xs : List V
     · exact (sym_sound fs y run he ht).last used fun ev' => by rw [eval, ev]; simp [ev']
     · exact (sym_sound fs x run he ht).last used fun ev' => by rw [eval, ev]; simp [ev']
   | .ovf q x y, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     refine .seq run (sym_sound fs y · he ht) fun ev' rep' ht' used' run => ?_
-    cases rep <;> cases rep' <;> try (cases run; done)
+    cases rep <;> try (cases run; done)
+    cases rep' <;> try (cases run; done)
     next ra ea _ _ _ _ rb eb =>
     replace run := guarded run
     obtain ⟨rfl, run⟩ := run
     exact (checked_sound q ht' ra rb ea eb run).last (used'.trans (by rw [used, Nat.add_assoc]))
       (by rintro _ _ ⟨⟩; rw [eval, ev, ev']; simp [Core.Int.Word.overflowing])
   | .wide x y, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     refine .seq run (sym_sound fs y · he ht) fun ev' rep' ht' used' run => ?_
-    cases rep <;> cases rep' <;> try (cases run; done)
+    cases rep <;> try (cases run; done)
+    cases rep' <;> try (cases run; done)
     next w _ _ ra ea _ _ _ _ rb eb =>
     replace run := guarded run
     obtain ⟨rfl, run⟩ := run
@@ -774,31 +770,26 @@ theorem sym_sound (fs : List Fn) : ∀ (x : Expr) {env : List SVal} {xs : List V
       rw [asInt_mul, word ra ea, word rb eb]
       rfl
   | .into x, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     cases rep <;> cases run
     next ea => exact .one (by rw [eval, ev]; rfl) (by rw [← ea]; exact .felt _) ht used
   | .tryInto (.i w) x, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     cases rep <;> try (cases run; done)
     obtain ⟨param, run⟩ := guarded run
     exact (convert_sound ht (congrArg (Term.eval e) param).symm run).last used
       (by rintro _ _ ⟨⟩; rw [eval, ev]; simp [Core.Int.Word.convert])
-  | .tryInto (.u _) _, _, _, _, _, run, _, _ => by simp [sym] at run
+  | .tryInto (.u _) _, _, _, _, _, run, _, _ => by cases run
   | .opt x y z, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     cases rep <;> try (cases run; done)
     · exact (sym_sound fs z run he ht).last used fun ev' => by rw [eval, ev]; simp [ev']
     · next rep => exact (sym_sound fs y run (.cons rep he) ht).last used fun ev' => by rw [eval, ev]; simp [ev']
-  | .call _ _, _, _, _, _, run, _, _ => by simp [sym] at run
+  | .call _ _, _, _, _, _, run, _, _ => by cases run
   | .bind 0 x body, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     exact (sym_sound fs body run (.cons rep he) ht).last used fun ev' => by rw [eval, ev]; simp [ev']
   | .bind (n+1) x body, _, _, s, _, run, he, h => by
-    simp only [sym] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     cases rep <;> try (cases run; done)
     next reps =>
@@ -813,7 +804,6 @@ theorem symList_sound (fs : List Fn) : ∀ (ys : Exprs) {env : List SVal} {xs : 
     Covers e (Reps e) s out (evalList fs xs ys)
   | .nil, _, _, s, _, run, _, h => by cases run; exact .one rfl .nil h rfl
   | .cons x ys, _, _, s, _, run, he, h => by
-    simp only [symList] at run
     refine .seq run (sym_sound fs x · he h) fun ev rep ht used run => ?_
     refine .seq run (symList_sound fs ys · he ht) fun ev' rep' ht' used' run => ?_
     cases run
