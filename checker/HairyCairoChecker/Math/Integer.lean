@@ -323,7 +323,11 @@ variable {k : Primitive} {xs : List Value} {a : Answer}
 
 /-- Every admissible tuple has an independently computed answer. -/
 theorem total (d : Domain k xs) : ∃ e, evaluate k xs = some e := by
-  cases d <;> simp_all [evaluate, onDomain, Width.admits]
+  cases d <;> first
+    | exact ⟨_, rfl⟩
+    | exact ⟨_, dite_eq_left ‹_›⟩
+    | exact ⟨_, dite_eq_left ⟨‹_›, ‹_›⟩⟩
+    | exact ⟨_, dite_eq_left ⟨‹_›, ‹_›, ‹_›⟩⟩
 
 /-- The resulting function is exactly the actual primitive relation on the
 specified domain. In particular, a success cannot hide an invalid shape. -/
@@ -427,18 +431,18 @@ theorem agreement {rules : String} {b : Answer}
 generic ID. Sierra program details and layout metadata are arbitrary. -/
 theorem resolve_of_mem (program : V1.Sierra) (ctx : V1.ImplCtx) (registered : k ∈ inventory) :
     resolve program ⟨k.name, []⟩ ctx = some k := by
-  have row : lookup ⟨k.name, []⟩ = some k ∧
-      program.implFor ⟨k.name, []⟩ ctx = some (k.implAt (highPC ctx)) := by
+  have found : lookup ⟨k.name, []⟩ = some k := find_unique inventory_unique registered
+  have dispatched : program.implFor ⟨k.name, []⟩ ctx = some (k.implAt (highPC ctx)) := by
     cases k with
     | immediate _ _ => simp [inventory] at registered
-    | fieldDiv | fieldZero => exact ⟨rfl, rfl⟩
-    | field op => cases op <;> exact ⟨rfl, rfl⟩
+    | fieldDiv | fieldZero => rfl
+    | field op => cases op <;> rfl
     | mk w op => cases w <;> cases op <;> first
-      | exact ⟨rfl, rfl⟩
-      | rename_i sub; cases sub <;> exact ⟨rfl, rfl⟩
+      | rfl
+      | rename_i sub; cases sub <;> rfl
       | exact False.elim ((by decide : Primitive.mk .u128 .mul ∉ inventory) registered)
       | exact False.elim ((by decide : Primitive.mk .u128 .signedMul ∉ inventory) registered)
-  simp [resolve, row.1, row.2]
+  simp [resolve, found, dispatched]
 
 /-- Exact reduction of both dispatch tables for arbitrary decoded signed integer operands. -/
 theorem resolve_immediate (program : V1.Sierra) (ctx : V1.ImplCtx) (op : CellOp)
@@ -670,11 +674,14 @@ theorem equality_natural (program : V1.Sierra) (ctx : V1.ImplCtx)
   have resolved := resolve_of_mem program ctx mem
   have ex := read_nat hx w.fits
   have ey := read_nat hy w.fits
-  refine ⟨?_, ?_⟩
-  · unfold check
-    rw [decide_eq_true_iff]
-    simp [expected, resolved, predict, evaluate, onDomain, ex, ey, hx, hy, equal, Primitive.rules, Primitive.signed]
-  · refine realize ?_ (equality_constructed _ _)
-    simp [predict, evaluate, onDomain, ex, ey, hx, hy, equal]
+  have predicted : predict (.mk w .eq) [[Felt.ofNat' x], [Felt.ofNat' y]] =
+      some ⟨if equalNat x y then 1 else 0, []⟩ := by
+    have computed : predict (.mk w .eq) [[Felt.ofNat' x], [Felt.ofNat' y]] = some (equal _ _) :=
+      congrArg (Option.map Evaluation.answer) (dite_eq_left ⟨ex.symm ▸ hx, ey.symm ▸ hy⟩)
+    simp [computed, equal, ex, ey]
+  refine ⟨?_, realize predicted (equality_constructed _ _)⟩
+  unfold check
+  rw [decide_eq_true_iff]
+  simp [expected, resolved, predicted, Primitive.rules, Primitive.signed]
 
 end HairyCairoChecker.Math.Integer

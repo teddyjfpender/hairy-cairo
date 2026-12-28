@@ -28,6 +28,16 @@ theorem resolved {R : α → Prop} [DecidablePred R] {P : Prop} (sound : R a →
   simp only [Option.bind_eq_some_iff, Option.ite_none_right_eq_some, Option.some.injEq]
   exact ⟨fun ⟨_, _, ok, same⟩ => sound (same ▸ ok), fun h => ⟨a, (complete h).1, (complete h).2, rfl⟩⟩
 
+/-- A search by a key that no two entries share finds the entry itself. -/
+theorem find_unique [BEq β] [LawfulBEq β] {f : α → β} :
+    ∀ {l : List α}, (l.map f).Nodup → a ∈ l → l.find? (fun x => f x == f a) = some a
+  | x :: l, unique, mem => by
+    obtain ⟨fresh, unique⟩ := List.nodup_cons.mp unique
+    rcases List.mem_cons.mp mem with rfl | mem
+    · simp
+    · rw [List.find?_cons_of_neg, find_unique unique mem]
+      exact fun same => fresh (beq_iff_eq.mp same ▸ List.mem_map_of_mem mem)
+
 /-- An answer under a condition on the request alone, such as its rules version. -/
 theorem versioned {q : Prop} [Decidable q] {f : α → Option β} {b : β} :
     (o.bind fun a => if q then f a else none) = some b ↔ q ∧ ∃ a, o = some a ∧ f a = some b := by
