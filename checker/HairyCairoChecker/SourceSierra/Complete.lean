@@ -1,4 +1,5 @@
 import HairyCairoChecker.SourceSierra.Explore
+import HairyCairoSpec.Variables
 
 /-!
 # An exploration lists every ending
@@ -13,28 +14,6 @@ namespace HairyCairoChecker.V1.SourceSierra
 
 open HairyCairoSpec HairyCairoSpec.SourceSierra
 open HairyCairoSpec.Sierra (RunContext)
-
-/-! ## Environments -/
-
-theorem map_set_all {α β : Type} (f : α → β) : ∀ {xs : List Nat} {vs : List α} {E : Refine.Env α},
-    (E.setAll xs vs).map f = (E.map f).setAll xs (vs.map f)
-  | [], _, _ => by simp only [Refine.Env.setAll]
-  | _ :: _, [], _ => by simp only [Refine.Env.setAll, List.map_nil]
-  | x :: xs, v :: vs, E => by
-    simp only [Refine.Env.setAll, List.map_cons]; exact map_set_all f
-
-theorem map_drop {α β : Type} (f : α → β) (E : Refine.Env α) (xs : List Nat) :
-    (E.drop xs).map f = (E.map f).drop xs := by
-  simp only [Refine.Env.drop, Refine.Env.map, List.filter_map]; rfl
-
-theorem get_map {α β : Type} (f : α → β) {E : Refine.Env α} : ∀ {xs : List Nat} {vs : List α},
-    E.get xs = some vs → (E.map f).get xs = some (vs.map f)
-  | [], _, e => by simp only [Refine.Env.get, List.mapM_nil] at e ⊢; cases e; rfl
-  | x :: xs, vs, e => by
-    simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at e ⊢
-    obtain ⟨a, ha, as, has, rfl⟩ := e
-    exact ⟨f a, by rw [Refine.Env.find?_map, ha]; rfl, as.map f, get_map f has, rfl⟩
 
 /-! ## What scoping gives -/
 
@@ -233,18 +212,8 @@ theorem invoke_steps (src : sourceAt cx.p cx.md s.pc = some (op, args, brs)) (e 
   next es he =>
   cases e
   simp only [Bool.and_eq_true] at ok
-  have code : recorded full cx.p cx.md s.pc = some (.invoke (relation full op) args
-      (branchTargets s.pc brs)) := by
-    have free : checkedSem op = none → op ≠ .inverse ∧ deferredAt cx.p cx.md s.pc = none := fun no =>
-      ⟨by rintro rfl; exact (nomatch no), by simpa [unverified, no] using plain⟩
-    unfold relation
-    split
-    · next q => subst q; exact recorded_append src (free rfl).2
-    · next q =>
-      split
-      · next m => exact recorded_checked m src
-      · next m => exact recorded_invoke src (free m).2 (free m).1 q
-  have have_ := tr.get (get_map (cellsDen w) got)
+  have code := recorded_relation (full := full) src (by simpa using plain)
+  have have_ := tr.get (Refine.Env.get_map (cellsDen w) got)
   cases run with
   | ret a => rw [code] at a; cases a
   | call a => rw [code] at a; cases a
@@ -267,7 +236,7 @@ theorem invoke_steps (src : sourceAt cx.p cx.md s.pc = some (op, args, brs)) (e 
         nofun⟩ known,
       ⟨_, ?_, n, by omega, rest⟩, fun v => (SCfg.den_congr old scope.2 v).symm⟩
     simp only [State.next]
-    rw [map_set_all, map_drop, ← store_agree old scope.1.2]
+    rw [Refine.Env.map_setAll, Refine.Env.map_drop, ← store_agree old scope.1.2]
     exact (tr.drop _).setAll
 
 /-- What `State.after` does with the counter and the source. -/
@@ -690,7 +659,7 @@ theorem call_covered {gs : Guess} {T : List Point} {f : SFunc} {args xs : List N
   simp only [Point.applies, Bool.and_eq_true, beq_iff_eq] at ok
   obtain ⟨_, ⟨⟨⟨⟨⟨pc, names⟩, small⟩, params⟩, facts⟩, source⟩, takes⟩ := ok
   have code := recorded_call (full := full) none call
-  have have_ := tr.get (get_map (cellsDen w) got)
+  have have_ := tr.get (Refine.Env.get_map (cellsDen w) got)
   cases run with
   | ret a => rw [code] at a; cases a
   | invoke a => rw [code] at a; cases a
@@ -709,7 +678,7 @@ theorem call_covered {gs : Guess} {T : List Point} {f : SFunc} {args xs : List N
     obtain ⟨r, ⟨a, am, w₁, v', old, known, rfl, rfl, after⟩, sh⟩ :=
       table c mem n (by omega) (w₀, v, least, base) ⟨inv, owes⟩ _ (fun _ _ q => q) n (Nat.le_refl _) rets (by
         show ReturnsIn _ _ _ c.pc ((Refine.Env.ofList c.names c.params).map _) _
-        rw [Refine.Env.ofList, map_set_all, ← start, pc, names]; exact inner)
+        rw [Refine.Env.ofList, Refine.Env.map_setAll, ← start, pc, names]; exact inner)
     obtain ⟨w₂, keep, seen⟩ := names_seen small old
     refine ⟨_, List.mem_map_of_mem am, w₂, ?_⟩
     have facts' := returned_known (args := args) (xs := xs) scope kn keep seen known
@@ -717,7 +686,7 @@ theorem call_covered {gs : Guess} {T : List Point} {f : SFunc} {args xs : List N
     have track : Tracks ((V.drop args).setAll xs (a.outs.map (cellsDen w₁)))
         ((s.back c vals args xs a).store.map (cellsDen w₂)) := by
       simp only [State.back]
-      rw [map_set_all, map_drop, ← store_agree keep scope.1.2, List.map_map]
+      rw [Refine.Env.map_setAll, Refine.Env.map_drop, ← store_agree keep scope.1.2, List.map_map]
       have : a.outs.map (cellsDen w₂ ∘ fun x => x.map (Term.subst (c.names' s vals))) =
           a.outs.map (cellsDen w₁) :=
         List.map_congr_left fun x _ => by
@@ -854,7 +823,7 @@ theorem explore_sound {gs : Guess} {T : List Point}
         | call a => cases code.symm.trans a
         | ret a b =>
           cases code.symm.trans a
-          rw [tr.get (get_map (cellsDen w) got)] at b; cases b
+          rw [tr.get (Refine.Env.get_map (cellsDen w) got)] at b; cases b
           have fin := fun cut => SCfg.ending_sound (P := cx.P) (cut := cut) done w v
           refine ⟨x.den w v, ⟨_, .head _, w, v, fun _ _ => rfl, kn,
               (results_den kn.1 _).symm, rfl, fun i rise e => ?_⟩,

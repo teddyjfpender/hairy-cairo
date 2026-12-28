@@ -116,13 +116,13 @@ private theorem implFor_steady (p : Sierra) (d : V1.Decl) (ctx ctx' : ImplCtx) :
   unfold V1.Sierra.implFor
   rcases V1.families.lookup d.generic with _ | fam
   · rfl
-  · cases fam <;> first | rfl | simp [steady, Option.bind_assoc]
+  · cases fam <;> first | rfl | simp only [Option.bind_eq_bind, Option.bind_assoc, Option.pure_def, Option.bind_some]
+    -- What the statement gives is under `steady` now, so most sides agree by calculation.
     all_goals try rfl
-    all_goals try (simp only [apply_ite (Option.bind · steady), Option.bind_some, steady, ite_self, bind_nothing])
-    · congr 1; funext x; congr 1; funext y; congr 1; funext sizes
-      split <;> simp [steady, Option.bind_assoc]
-    · congr 1; funext x; congr 1; funext y; congr 1; funext l
-      split <;> simp [steady, Option.bind_assoc]
+    all_goals try simp only [apply_ite (Option.bind · steady), Option.bind_some, steady, ite_self, bind_nothing]
+    all_goals
+      congr 1; funext x; congr 1; funext y; congr 1; funext z
+      split <;> first | rfl | simp only [Option.bind_assoc, Option.bind_some, steady]
 
 private theorem impl_steady {J : Join} {lib site : Nat} {i k : Impl} (zero : J.impl lib 0 = some i)
     (fixed : steady i = some i) (here : J.impl lib site = some k) : k = i := by
@@ -378,13 +378,6 @@ private theorem kept_inj : ∀ {v w : Value}, Shape.kept v = Shape.kept w → v 
     rw [Fin.ext h.1, kept_inj (v := v) (w := w) h.2]
   | [], _ :: _, h | _ :: _, [], h => by simp [Shape.kept, Val.list] at h
 
-private theorem back (c : Felt) : Felt.ofNat' c.val = c :=
-  Fin.ext (by rw [Felt.val_ofNat', Nat.mod_eq_of_lt c.isLt])
-
-private theorem next_cell (c : Felt) (k : Nat) : c + Felt.ofNat' k + Felt.ofNat' 1 = c + Felt.ofNat' (k + 1) := by
-  rw [Felt.add_assoc']
-  exact congrArg (c + ·) (Fin.ext (sum_mod k 1))
-
 private theorem mapM_get {H : Heap} : ∀ {l : List Nat} {f : Nat → Nat} {v : Value}, l.mapM (fun i => H (f i)) = some v →
     v = l.map fun i => (H (f i)).getD 0
   | [], _, v, h => by simpa using h.symm
@@ -420,11 +413,6 @@ private theorem opened_is {at_ : Nat → Num} : ∀ {ss : List Shape} {i : Nat} 
       simp [Term.Is, Shape.read, Shape.size, this]
     all_goals exact ⟨_, _, rfl, trivial, tail⟩
 
-private theorem reading_one {s : Shape} {ins : List Value} {v : Val} (h : readings [s] ins = [v]) (len : ins.length = 1) :
-    ∃ x, ins = [x] ∧ s.read x = v := by
-  match ins, len with
-  | [x], _ => exact ⟨x, rfl, by simpa [readings] using h⟩
-
 /-- An array that is one longer. -/
 private theorem built_is {xs : List Num} {x : Num} {p : Felt}
     (cells : ∀ j n, xs[j]? = some n → C.heap (p.val + j) = some (Felt.ofNat' (n.eval C)))
@@ -451,7 +439,7 @@ private theorem otherOf_right {i : Impl} {takes : List Shape} {gives : List (Lis
     rcases h with ⟨rfl, ne, rfl⟩ | ⟨rfl, eq, rfl⟩
     · cases at_ _ rfl
       subst ho
-      refine ⟨⟨congrArg (fun z => Shape.kept [z, C.last]) (next_cell _ _), rfl, trivial⟩, fun f mem => ?_⟩
+      refine ⟨⟨congrArg (fun z => Shape.kept [z, C.last]) (Felt.add_offset _ _ _), rfl, trivial⟩, fun f mem => ?_⟩
       cases List.mem_singleton.mp mem
       exact ne
     · cases at_ _ rfl
@@ -516,14 +504,14 @@ private theorem otherOf_right {i : Impl} {takes : List Shape} {gives : List (Lis
     have stored := (kept_ rfl _ _ _ rfl).read field
     subst ho
     refine ⟨⟨⟨a, ?_, built_is cells ?_⟩, trivial⟩, no_facts⟩
-    · exact congrArg (fun q => Shape.kept [a, q]) (by rw [List.length_append]; exact next_cell _ _)
+    · exact congrArg (fun q => Shape.kept [a, q]) (by rw [List.length_append]; exact Felt.add_offset _ _ _)
     · have look : R.heap ((a + Felt.ofNat' xs.length).val) = some c := by
         cases at_end : R.heap ((a + Felt.ofNat' xs.length).val) with
         | none => simp [Heap.read, at_end] at stored
         | some d => simpa [Heap.read, at_end] using stored
       have cell : (a + Felt.ofNat' xs.length).val = (a.val + xs.length) % PRIME := by
         rw [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod]
-      rw [heap, field, ← cell, look, ← Val.word.inj word, back]
+      rw [heap, field, ← cell, look, ← Val.word.inj word, Felt.ofNat'_val]
 
 
 /-! ## One statement -/
@@ -707,7 +695,7 @@ private theorem replied_is {H : Heap} (heap : C.heap = H) {k : Nat} {all : List 
     case word l =>
       obtain ⟨c, rfl⟩ := cell rfl
       refine ⟨?_, tail⟩
-      simp only [Shape.read, Shape.content, Val.numbers, List.map_cons, List.map_nil, back, Nat.add_zero] at head
+      simp only [Shape.read, Shape.content, Val.numbers, List.map_cons, List.map_nil, Felt.ofNat'_val, Nat.add_zero] at head
       simp [Term.Is, Shape.read, Num.eval, Scene.told, told, head]
     case box n =>
       obtain ⟨c, rfl⟩ := cell rfl

@@ -795,14 +795,8 @@ def Known.decide (ks : Known) (e : Ex) : Option Nat :=
       | some [x] => (ks.lookup x).map fun b => if b = 1 then 0 else 1
       | _ => none
 
-theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] {a : α} {b : β} :
-    ∀ {xs : List (α × β)}, xs.lookup a = some b → (a, b) ∈ xs
-  | (x, y) :: xs, h => by
-    simp only [List.lookup] at h
-    split at h
-    · rename_i e
-      cases h; rw [eq_of_beq e]; exact .head _
-    · exact .tail _ (lookup_mem h)
+theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] {a : α} {b : β} {xs : List (α × β)}
+    (h : xs.lookup a = some b) : (a, b) ∈ xs := Improve.mem_of_lookup h
 
 theorem Known.decide_sound (h : ks.Hold o φ) {e : Ex} {b : Nat} (d : ks.decide e = some b) : e.val o φ = .word b := by
   unfold decide at d

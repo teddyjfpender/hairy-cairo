@@ -1,4 +1,5 @@
 import HairyCairoSpec.Improve.Lockstep
+import HairyCairoSpec.Variables
 
 /-!
 # The gas reserve
@@ -105,9 +106,6 @@ section Gas
 variable {p q : Listing} {k k' : Nat → Nat} {v : Reserve} {hon : Bool}
   {host : EndToEnd.Env Request Reply} {σ : Starved}
 
-theorem get_length {α : Type} {env : Refine.Env α} {xs : List Nat} {vs : List α} (h : env.get xs = some vs) :
-    vs.length = xs.length := Refine.mapM_length h
-
 theorem Owes.call {c a m : Nat} {ms : List Nat} {w w' : Wallet}
     (ar : v.Pays k k' (.call m : Arrow V) c a) (h : Owes v c ms w w') : Owes v a (m :: ms) w w' := by
   obtain ⟨s, h, le, held, ahead⟩ := h
@@ -170,7 +168,7 @@ theorem carries_back (good : Lossless σ host) :
         simp only; omega
       · obtain ⟨u, ys, row1, width⟩ := ready 1 (by decide)
         refine .inr ⟨([.short], none), ⟨1, _, .one (m := values M decode ⟨hon, false⟩ host k p)
-          (.op row hact get (.short (.inr (by simp only; omega))) row1 (width _ (get_length get))), nofun⟩,
+          (.op row hact get (.short (.inr (by simp only; omega))) row1 (width _ (Refine.Env.get_length get))), nofun⟩,
           fun _ => .lacked⟩
     | short g =>
       simp only [Bool.false_eq_true, false_or, Act.Pays] at g pay
@@ -414,10 +412,10 @@ theorem defined_of_steady {price : Nat → Nat} (inhabited : Nonempty {i // D i}
     | paid _ | short _ =>
       by_cases c : price site ≤ t.wallet.gas
       · obtain ⟨_, _, br, width⟩ := ready 0 (by decide)
-        exact stuck.2 _ _ (.op row hact get (.paid (.inr c)) br (width _ (get_length get)))
+        exact stuck.2 _ _ (.op row hact get (.paid (.inr c)) br (width _ (Refine.Env.get_length get)))
       · obtain ⟨_, _, br, width⟩ := ready 1 (by decide)
         exact stuck.2 _ _ (.op row hact get (.short (.inr (Nat.lt_of_not_le c))) br
-          (width _ (get_length get)))
+          (width _ (Refine.Env.get_length get)))
     | @ask request reply _ _ _ _ _ q asked _ _ =>
       obtain ⟨_, _, _, _, r, br, width⟩ := ready vs (i.1.host t.wallet.history { q with gas := t.wallet.gas }).answer
         (by simp [asked]) (clear _ _ _)

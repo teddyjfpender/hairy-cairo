@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Prefix
+import HairyCairoSpec.Variables
 
 /-! # Whole-program gas ledger
 
@@ -101,81 +102,6 @@ structure Layout where
 /-- The value-dependent cost of a branch less the credit it draws. -/
 def Layout.net (L : Layout) (i b : Nat) (vals outs : List Value) : Int :=
   L.dyn i b vals outs - L.draw i b vals outs
-
-/-! ## Environment facts -/
-
-section Env
-
-variable {α : Type}
-
-theorem find?_setAll_not_mem (e : Env α) {x : Nat} {xs : List Nat} (as : List α) (h : x ∉ xs) :
-    (e.setAll xs as).find? x = e.find? x := by
-  induction xs generalizing e as with
-  | nil => cases as <;> rfl
-  | cons y ys ih =>
-    cases as with
-    | nil => rfl
-    | cons a as =>
-      simp only [Env.setAll]
-      rw [ih _ _ (fun m => h (List.mem_cons_of_mem _ m)), Env.find?_set]
-      have : x ≠ y := fun e => h (e ▸ List.mem_cons_self)
-      simp [this]
-
-theorem find?_setAll_unique (e : Env α) {y : Nat} {xs : List Nat} {as : List α} {o : Nat}
-    (at_o : xs[o]? = some y) (only : ∀ j, xs[j]? = some y → j = o) (len : o < as.length) :
-    (e.setAll xs as).find? y = as[o]? := by
-  induction xs generalizing e as o with
-  | nil => simp at at_o
-  | cons x xs ih =>
-    cases as with
-    | nil => simp at len
-    | cons a as =>
-      simp only [Env.setAll]
-      cases o with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at at_o
-        subst at_o
-        have notIn : x ∉ xs := by
-          intro m
-          obtain ⟨j, hj, hx⟩ := List.mem_iff_getElem.mp m
-          have := only (j + 1) (by simp [List.getElem?_eq_getElem hj, hx])
-          omega
-        rw [find?_setAll_not_mem _ _ notIn, Env.find?_set]
-        simp
-      | succ o =>
-        simp only [List.getElem?_cons_succ] at at_o
-        have rest : ∀ j, xs[j]? = some y → j = o := fun j hj => by
-          have := only (j + 1) (by simpa using hj)
-          omega
-        rw [ih _ at_o rest (by simpa using len)]
-        simp
-
-theorem get_at {V : Env α} {args : List Nat} {vals : List α} (h : V.get args = some vals)
-    {a x : Nat} (at_a : args[a]? = some x) : ∃ v, V.find? x = some v ∧ vals[a]? = some v := by
-  induction args generalizing vals a with
-  | nil => simp at at_a
-  | cons y ys ih =>
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨v, hv, vs, hvs, rfl⟩ := h
-    cases a with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at at_a
-      subst at_a
-      exact ⟨v, hv, rfl⟩
-    | succ a =>
-      simp only [List.getElem?_cons_succ] at at_a
-      exact ih hvs at_a
-
-theorem get_length {V : Env α} {args : List Nat} {vals : List α} (h : V.get args = some vals) :
-    vals.length = args.length := mapM_length h
-
-theorem find?_drop_not_mem (V : Env α) {x : Nat} {args : List Nat} (h : x ∉ args) :
-    (V.drop args).find? x = V.find? x := by
-  rw [Env.find?_drop]
-  split <;> simp_all
-
-end Env
 
 /-! ## Levels and local conditions -/
 
@@ -508,7 +434,7 @@ theorem Costed.returns {i : Nat} {V : Env Value} {vs : List Value} {s : Int}
 theorem level_silent {i t : Nat} {V : Env Value} {args xs : List Nat} {outs : List Value} {x : Nat}
     (hi : L.owner i = some x) (ht : L.owner t = some x) (na : x ∉ args) (nx : x ∉ xs) :
     level L t ((V.drop args).setAll xs outs) = level L i V := by
-  simp only [level, hi, ht, find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]
+  simp only [level, hi, ht, Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]
 
 /-- The owner is the result in slot `o`: its binding is the value there. -/
 theorem find?_moved {V : Env Value} {args xs : List Nat} {outs : List Value} {o y : Nat}
@@ -516,20 +442,20 @@ theorem find?_moved {V : Env Value} {args xs : List Nat} {outs : List Value} {o 
     ((V.drop args).setAll xs outs).find? y = outs[o]? := by
   have : o < outs.length := by
     rw [len]; exact (List.getElem?_eq_some_iff.mp at_o).choose
-  exact find?_setAll_unique _ at_o only this
+  exact Env.find?_setAll_unique at_o only this
 
 /-- A parameter has the value of the variable that is passed for it. -/
 theorem find?_passed {V : Env Value} {ps args : List Nat} {vals : List Value} {a x z : Nat}
     (hv : V.get args = some vals) (at_a : args[a]? = some x) (at_p : ps[a]? = some z)
     (only : ∀ j, ps[j]? = some z → j = a) : (Env.ofList ps vals).find? z = V.find? x := by
-  obtain ⟨v, hx, hva⟩ := get_at hv at_a
-  rw [Env.ofList, find?_setAll_unique _ at_p only (List.getElem?_eq_some_iff.mp hva).choose, hva, hx]
+  obtain ⟨v, hx, hva⟩ := Env.get_at hv at_a
+  rw [Env.ofList, Env.find?_setAll_unique at_p only (List.getElem?_eq_some_iff.mp hva).choose, hva, hx]
 
 /-- Pinned arguments hold `table`. -/
 theorem argsPinned_of {i : Nat} {V : Env Value} {args : List Nat} {vals : List Value}
     (pins : PinsHold L i V) (hv : V.get args = some vals) : ArgsPinned L i args vals := by
   intro q x at_q mem
-  obtain ⟨v, hx, hvq⟩ := get_at hv at_q
+  obtain ⟨v, hx, hvq⟩ := Env.get_at hv at_q
   rw [pins x mem] at hx
   cases hx
   exact hvq
@@ -541,7 +467,7 @@ theorem pins_step {i t : Nat} {V : Env Value} {sem : ExecSem} {args : List Nat} 
     (pins : PinsHold L i V) : PinsHold L t ((V.drop args).setAll xs outs) := by
   intro y hy
   rcases ok y hy with ⟨mi, na, nx⟩ | ⟨o, at_o, only, out⟩
-  · rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]; exact pins y mi
+  · rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]; exact pins y mi
   · rw [find?_moved at_o only len]; exact out vals outs rel (argsPinned_of pins hv)
 
 /-- A callee's pinned parameters hold `table` at its entry. -/
@@ -558,7 +484,7 @@ theorem pins_return {i e : Nat} {V : Env Value} {ps args xs : List Nat} {rets : 
     PinsHold L (i + 1) ((V.drop args).setAll xs rets) := by
   intro y hy
   obtain ⟨mi, na, nx⟩ := cp.2 y hy
-  rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]
+  rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]
   exact pins y mi
 
 /-- A reserve that is kept stays at most what it was. -/
@@ -566,7 +492,7 @@ theorem resKeep_le {i t : Nat} {V : Env Value} {args xs : List Nat} {outs : List
     (k : ResKeep L i t args xs) : resVal L t ((V.drop args).setAll xs outs) ≤ resVal L i V := by
   rcases k with h | ⟨r, ht, hi, na, nx⟩
   · rw [resVal_none h]; exact resVal_nonneg
-  · simp only [resVal, ht, hi, find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]
+  · simp only [resVal, ht, hi, Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]
     exact Int.le_refl _
 
 /-- The reserve a step consumes is the live reserve. -/
@@ -577,7 +503,7 @@ theorem resIn_le {i : Nat} {V : Env Value} {args : List Nat} {vals : List Value}
   | none => exact resVal_nonneg
   | some q =>
     obtain ⟨r, at_q, hr⟩ := h
-    obtain ⟨v, hx, hvq⟩ := get_at hv at_q
+    obtain ⟨v, hx, hvq⟩ := Env.get_at hv at_q
     simp only [cellAt, resVal, hr, hx, hvq]
     exact Int.le_refl _
 
@@ -658,7 +584,7 @@ theorem Sound.step (S : Sound L H R) {i : Nat} {V : Env Value} {sem : ExecSem} {
       · rename_i cell hx
         simp only [Option.some.injEq] at lv
         subst lv
-        obtain ⟨v, hx', hva⟩ := get_at hv at_a
+        obtain ⟨v, hx', hva⟩ := Env.get_at hv at_a
         rw [hx] at hx'
         cases hx'
         have le := resIn_le hv hin
@@ -747,7 +673,7 @@ theorem Sound.at_ret (S : Sound L H R) {i : Nat} {V : Env Value} {args : List Na
   | some x =>
     rw [ho] at rk
     obtain ⟨o, hro, at_o⟩ := rk
-    obtain ⟨v, hx, hvo⟩ := get_at hv at_o
+    obtain ⟨v, hx, hvo⟩ := Env.get_at hv at_o
     obtain ⟨c, hc, rfl⟩ := (level_some ho).mp lv
     cases hx.symm.trans hc
     simp [outLevel, ho, hro, hvo]

@@ -88,7 +88,7 @@
 # core::panics::PanicResult name as the core type. No proof depends on the
 # name. See the exactness section of docs/spec/02-trust-base.md.
 spec HairyCairoSpec
-spec/HairyCairoSpec Felt
+spec/HairyCairoSpec Felt Variables
 # Cairo is the source semantics: values, the corelib operation table, the core
 # syntax, the evaluator and the behaviours are specification. Laws holds only
 # theorems, and the Examples files only controls; they add no assumption.

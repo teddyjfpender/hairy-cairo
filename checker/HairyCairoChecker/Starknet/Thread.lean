@@ -84,26 +84,6 @@ def stmtOk (F : Plan) (port : Port) (keep : Keep) (i : Nat) (here : Place) : PSt
 
 /-! ## Values of variables -/
 
-private theorem get_at {V : Refine.Env Value} : ∀ {xs : List Nat} {vs : List Value} {k x : Nat},
-    V.get xs = some vs → xs[k]? = some x → vs[k]? = V.find? x
-  | [], _, _, _, _, h => by simp at h
-  | y :: xs, _, k, x, h, hx => by
-    simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨v, hv, ws, rest, rfl⟩ := h
-    cases k with
-    | zero => simp only [List.getElem?_cons_zero, Option.some.injEq] at hx ⊢; rw [← hx, hv]
-    | succ k => simpa using get_at (xs := xs) rest (by simpa using hx)
-
-private theorem other {α : Type} : ∀ {xs : List Nat} {vs : List α} {V : Refine.Env α} {x : Nat},
-    x ∉ xs → (V.setAll xs vs).find? x = V.find? x
-  | [], _, _, _, _ => by simp [Refine.Env.setAll]
-  | _ :: _, [], _, _, _ => rfl
-  | y :: xs, v :: vs, V, x, h => by
-    simp only [List.mem_cons, not_or] at h
-    rw [Refine.Env.setAll, other h.2, Refine.Env.find?_set]
-    simp [h.1]
-
 /-- The value at a position whose variable is not overwritten. -/
 theorem set_at {α : Type} : ∀ {xs : List Nat} {vs : List α} {V : Refine.Env α} {k y : Nat} {v : α},
     bound xs k = some y → vs[k]? = some v → (V.setAll xs vs).find? y = some v
@@ -113,7 +93,7 @@ theorem set_at {α : Type} : ∀ {xs : List Nat} {vs : List α} {V : Refine.Env 
     simp only [bound, List.getElem?_cons_zero, Option.bind_some, Nat.zero_add, List.drop_succ_cons,
       List.drop_zero, Option.ite_none_left_eq_some, Option.some.injEq] at h hv
     obtain ⟨last, rfl⟩ := h
-    rw [Refine.Env.setAll, other (by simpa using last), Refine.Env.find?_set, hv]
+    rw [Refine.Env.setAll, Env.find?_setAll_of_not_mem (by simpa using last), Refine.Env.find?_set, hv]
     simp
   | x :: xs, w :: vs, V, k + 1, y, v, h, hv => by
     refine set_at (xs := xs) (k := k) ?_ (by simpa using hv)
@@ -187,7 +167,7 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.linked
     split at h
     · intro x m; cases m
     · intro p hp
-      exact ⟨p, by rw [get_at get (by simpa using h), hp], .nil⟩
+      exact ⟨p, by rw [Env.get_index get (by simpa using h), hp], .nil⟩
   | @invoke i V sem args brs b vals outs t xs vs L stmt get _ rel target _ _ ih =>
     intro here at_
     have h := ok _ _ _ at_ stmt
@@ -208,12 +188,12 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.linked
       unfold Kept at kept ⊢
       rw [var]
       intro p' hp'
-      rw [get_at get h.1, hp'] at hp
+      rw [Env.get_index get h.1, hp'] at hp
       cases hp
       obtain ⟨r, last, link⟩ := kept q (set_at last hq)
       refine ⟨r, last, ?_⟩
       rw [ite_eq_left (logs i (by rw [use]; rfl))]
-      exact .step use (by rw [get_at get h.1, hp']) hq link
+      exact .step use (by rw [Env.get_index get h.1, hp']) hq link
     · cases h
     · next no var =>
       have kept := ih _ (lands_eq (List.all_eq_true.mp h _ mem))
@@ -235,7 +215,7 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.linked
         · next j move =>
           obtain ⟨y, last, next⟩ := branch_eq (List.all_eq_true.mp h _ mem)
           have out := means.moves move stmt rel
-          rw [get_at get (index inside), hp] at out
+          rw [Env.get_index get (index inside), hp] at out
           obtain ⟨r, last, link⟩ := ih _ next p (set_at last out)
           exact ⟨r, last, same no link⟩
         · cases h
@@ -243,7 +223,7 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.linked
         have h := List.all_eq_true.mp h _ mem
         simp only [Bool.and_eq_true, Bool.not_eq_true', List.contains_eq_mem, decide_eq_false_iff_not] at h
         obtain ⟨r, last, link⟩ := ih _ (lands_eq h.2) p
-          (by rw [other h.1, Lift.find_drop_not (by simpa using outside), hp])
+          (by rw [Env.find?_setAll_of_not_mem h.1, Env.find?_drop_of_not_mem (by simpa using outside), hp])
         exact ⟨r, last, same no link⟩
   | @call i V entry ps args xs vals rets vs L₁ L₂ stmt get _ _ _ callee rest =>
     intro here at_
@@ -267,7 +247,7 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.linked
         simp only [Bool.and_eq_true, beq_iff_eq, Option.isSome_iff_exists] at h
         obtain ⟨⟨⟨y, rfl⟩, formal⟩, h⟩ := h
         obtain ⟨z, last, next⟩ := branch_eq h
-        obtain ⟨q, back, link⟩ := first p (set_at formal (by rw [get_at get (index inside), hp]))
+        obtain ⟨q, back, link⟩ := first p (set_at formal (by rw [Env.get_index get (index inside), hp]))
         obtain ⟨r, last, more⟩ := rest _ next q (set_at last back)
         exact ⟨r, last, link.append more⟩
       · next outside =>
@@ -275,7 +255,7 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.linked
           decide_eq_false_iff_not] at h
         obtain ⟨⟨rfl, away⟩, next⟩ := h
         obtain ⟨r, last, more⟩ := rest _ (lands_eq next) p
-          (by rw [other away, Lift.find_drop_not (by simpa using outside), hp])
+          (by rw [Env.find?_setAll_of_not_mem away, Env.find?_drop_of_not_mem (by simpa using outside), hp])
         exact ⟨r, last, (quiet first p).append more⟩
     · cases h
 

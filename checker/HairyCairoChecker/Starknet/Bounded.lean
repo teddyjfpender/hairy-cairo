@@ -149,7 +149,7 @@ private theorem Linked.starts (h : Linked port p L q) : Advances port L → ∀ 
         · obtain ⟨e, he, rfl⟩ := List.mem_map.mp m
           obtain ⟨a, y, hy, at_⟩ := all e he
           refine ⟨by omega, y, List.mem_cons_of_mem _ hy, ?_⟩
-          rwa [HairyCairoSpec.Starknet.add_offset] at at_
+          rwa [Felt.add_offset] at at_
 
 /-- **Few calls.** If every use in the chain is performed at one of the first `N` steps of a run, and
 the program has `n` statements, there are at most `(N + 1) * n` uses. -/
@@ -195,6 +195,6 @@ theorem Linked.few {A : Annot} {mem : Memory} {enabled : Bool} {base N : Nat} {s
     rw [← Option.some.inj vals', hp] at hp'
     simp only [Option.some.injEq, List.cons.injEq, and_true] at hp'
     have := congrArg (fun z => (z - p).val) hp'
-    simpa only [HairyCairoSpec.Starknet.add_distance sd, HairyCairoSpec.Starknet.add_distance se] using this
+    simpa only [Felt.add_distance _ sd, Felt.add_distance _ se] using this
 
 end HairyCairoChecker.V1.Starknet

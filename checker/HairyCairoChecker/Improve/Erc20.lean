@@ -160,16 +160,13 @@ theorem transfer_checked : checks transferCode = true := by decide +kernel
 
 variable {C : Scene}
 
-private theorem back (c : Felt) : Felt.ofNat' c.val = c :=
-  Fin.ext (by rw [Felt.val_ofNat', Nat.mod_eq_of_lt c.isLt])
-
 private theorem slot_eval {n : Num} {who : Felt} (h : n.eval C = who.val) :
     Felt.ofNat' ((slotN n).eval C) = slot C.air who := by
-  simp only [slotN, Num.eval, h, back]; rfl
+  simp only [slotN, Num.eval, h, Felt.ofNat'_val]; rfl
 
 private theorem next_eval {n : Num} {cell : Felt} (h : Felt.ofNat' (n.eval C) = cell) :
     Felt.ofNat' ((nextN n).eval C) = cell + 1 := by
-  simp only [nextN, Num.eval, h, back]; rfl
+  simp only [nextN, Num.eval, h, Felt.ofNat'_val]; rfl
 
 /-- These are requests of the list, where it says what the arguments are. -/
 private def Asked (C : Scene) : List (SystemCall × List (Option (List Num))) → List (Felt × List (List Felt)) → Prop

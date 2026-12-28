@@ -2,8 +2,8 @@ import HairyCairoSpec.Felt
 
 /-! # Numbers as field elements
 
-`Felt.ofNat'` keeps sums and products, and gives back an element from its value. The proofs about pointers,
-range checks and limbs all calculate with numbers and return to the field by these laws. -/
+`Felt.ofNat'` and `Felt.ofInt` keep sums and products, and give back an element from its value. The proofs about
+pointers, range checks and limbs all calculate with numbers and return to the field by these laws. -/
 
 namespace HairyCairoSpec.Felt
 
@@ -33,5 +33,36 @@ theorem add_sub_right (a b : Felt) : a + b - b = a := by
 
 theorem add_sub_left (a b : Felt) : a + b - a = b := by
   rw [show a + b = b + a from Fin.ext (by rw [val_add, val_add, Nat.add_comm]), add_sub_right]
+
+/-- Two offsets of a pointer add up. -/
+theorem add_offset (a : Felt) (m n : Nat) : a + ofNat' m + ofNat' n = a + ofNat' (m + n) := by
+  rw [add_assoc', ofNat'_add]
+
+/-- The distance of an offset pointer, also across the end of the field. -/
+theorem add_distance (a : Felt) {n : Nat} (small : n < PRIME) : (a + ofNat' n - a).val = n := by
+  rw [add_sub_left, val_ofNat', Nat.mod_eq_of_lt small]
+
+/-! ## Integers -/
+
+/-- The canonical integer, as a remainder. -/
+theorem val_int (z : Int) : ((ofInt z).val : Int) = z % PRIME := by
+  rw [val_ofInt, Int.toNat_of_nonneg (Int.emod_nonneg _ (by rw [PRIME_eq]; decide))]
+
+/-- A field element is the embedding of its canonical integer. -/
+theorem ofInt_val (a : Felt) : ofInt a.val = a := by
+  rw [ofInt_natCast, ofNat'_val]
+
+theorem ofInt_add (x y : Int) : ofInt (x + y) = ofInt x + ofInt y := by
+  apply Fin.ext
+  apply Int.natCast_inj.mp
+  rw [val_int, val_add, Int.natCast_emod, Int.natCast_add, val_int, val_int, Int.add_emod]
+
+theorem ofInt_mul (x y : Int) : ofInt (x * y) = ofInt x * ofInt y := by
+  apply Fin.ext
+  apply Int.natCast_inj.mp
+  rw [val_int, val_mul, Int.natCast_emod, Int.natCast_mul, val_int, val_int, Int.mul_emod]
+
+theorem ofInt_sub (x y : Int) : ofInt (x - y) = ofInt x - ofInt y := by
+  rw [← add_sub_right (ofInt (x - y)) (ofInt y), ← ofInt_add, Int.sub_add_cancel]
 
 end HairyCairoSpec.Felt

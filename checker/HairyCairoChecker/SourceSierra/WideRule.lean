@@ -129,7 +129,7 @@ theorem wideDivRule_sound : wideDivRule.Sound guaranteedDoubleDiv := by
       (wide_eval v0 v1) (wide_eval v2 v3))
     (holds_append (holds_append (holds_append (limbFacts_sound v0 qs) (limbFacts_sound v1 ts))
       (limbFacts_sound v2 rs)) (limbFacts_sound v3 ss)), nofun, ?_⟩
-  simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, v2, v3, v4, v5, ofNat_val,
+  simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, v2, v3, v4, v5, Felt.ofNat'_val,
     next_check, Felt.ofInt_natCast, old_eval bp, old_eval bd]
 
 /-- `u512_safe_divmod_by_u256`, with verified tokens. -/
@@ -179,7 +179,7 @@ theorem longDivRule_sound : longDivRule.Sound guaranteedQuadDiv := by
       (limbFacts_sound v1 a₁)) (limbFacts_sound v2 a₂)) (limbFacts_sound v3 a₃))
       (limbFacts_sound v4 rs)) (limbFacts_sound v5 ss)), nofun, ?_⟩
   simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, v2, v3, v4, v5, v6, v7, v8, v9, v10,
-    v11, v12, v13, v14, v15, ofNat_val, next_check, Felt.ofInt_natCast, old_eval bp, old_eval bd, old_eval be]
+    v11, v12, v13, v14, v15, Felt.ofNat'_val, next_check, Felt.ofInt_natCast, old_eval bp, old_eval bd, old_eval be]
 
 /-! ## Square roots -/
 
@@ -236,7 +236,7 @@ theorem rootRule_sound : rootRule.Sound uintSqrt := by
   have new : World.extend w n [(r.val : Int)] n = r.val := World.extend_new w n 0 _
   exact ⟨_, .head _, rfl, _, World.extend_old w n _,
     rootFacts_sound h root (val_of h ok).symm (old_val h ok fits.2 _) new, nofun, by
-    simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofNat_val, next_check,
+    simp only [List.map_cons, List.map_nil, words, Term.eval, new, Felt.ofNat'_val, next_check,
       Felt.ofInt_natCast, old_eval fits.1]⟩
 
 /-- `u256_sqrt`. -/
@@ -259,7 +259,7 @@ theorem wideRootRule_sound : wideRootRule.Sound doubleRoot := by
   exact ⟨_, .head _, rfl, _, World.extend_old w n _,
     rootFacts_sound h root (wide_eval (val_of h ok.1).symm (val_of h ok.2).symm)
       (wide_eval (old_val h ok.1 fits.2.1 _) (old_val h ok.2 fits.2.2 _)) new, nofun, by
-    simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofNat_val, next_check,
+    simp only [List.map_cons, List.map_nil, words, Term.eval, new, Felt.ofNat'_val, next_check,
       Felt.ofInt_natCast, old_eval fits.1]⟩
 
 /-! ## The inverse -/
@@ -357,7 +357,7 @@ theorem inverseRule_sound : inverseRule.Sound guaranteedInverse := by
     refine ⟨_, .head _, rfl, _, old, holds_append ?_
       (holds_append (limbFacts_sound v0 rs) (limbFacts_sound v1 ss)), nofun, ?_⟩
     · linear_facts [er, ea, em, v0, v1, v2]
-    · simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, ofNat_val, next_check,
+    · simp only [List.map_cons, List.map_nil, words, Term.eval, v0, v1, Felt.ofNat'_val, next_check,
         Felt.ofInt_natCast, ep]
       exact congrArg _ (congrArg _ cells)
   · have len : ts.length = 2 := by

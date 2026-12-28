@@ -266,7 +266,7 @@ theorem Cursors.Sound.advance {C : Cursors} {dom : Nat → Prop} (S : C.Sound P 
     have rk := S.ret d hp
     simp only [RetOk, Cursors.layout, hx] at rk
     obtain ⟨o, hro, at_o⟩ := rk
-    obtain ⟨v, hv', hvo⟩ := get_at hv at_o
+    obtain ⟨v, hv', hvo⟩ := Env.get_at hv at_o
     rw [hp'] at hv'
     cases hv'
     refine ⟨o, hro, ?_⟩
@@ -283,9 +283,9 @@ theorem Cursors.Sound.advance {C : Cursors} {dom : Nat → Prop} (S : C.Sound P 
     · rw [hx] at mv
       rcases mv with ⟨na, nx, ht, z⟩ | ⟨a, o, y, at_a, at_o, only, ht, adv⟩
       · obtain ⟨o, hro, out⟩ := ih1 x p ht (by
-          rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]; exact hp')
+          rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]; exact hp')
         exact ⟨o, by rw [← rp]; exact hro, by rw [cons, z, Nat.zero_add]; exact out⟩
-      · obtain ⟨v, hv', hva⟩ := get_at hv at_a
+      · obtain ⟨v, hv', hva⟩ := Env.get_at hv at_a
         rw [hp'] at hv'
         cases hv'
         have out := adv vals outs p rel hva
@@ -311,7 +311,7 @@ theorem Cursors.Sound.advance {C : Cursors} {dom : Nat → Prop} (S : C.Sound P 
         rw [he] at pass
         obtain ⟨na, nx, ht⟩ := pass
         obtain ⟨o, hro, out⟩ := r1 x p ht (by
-          rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]; exact hp')
+          rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]; exact hp')
         exact ⟨o, by rw [← rp]; exact hro, by rw [cons, c0 he, Nat.zero_add]; exact out⟩
       | some z =>
         rw [he] at pass

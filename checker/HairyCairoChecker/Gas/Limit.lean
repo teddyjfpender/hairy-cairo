@@ -408,7 +408,7 @@ theorem limited (c : Capped p md r) {H : Sierra.RunContext} {A : Arena}
       · rw [ite_eq_left mem, src] at hd
         obtain ⟨cell, hc, rfl⟩ := (level_some (L := c.composed.L H A) ho).mp lv
         obtain ⟨cell', hc', rfl⟩ := (level_some (L := c.composed.L H A) ht).mp lt
-        obtain ⟨v, hx, hva⟩ := get_at hv at_a
+        obtain ⟨v, hx, hva⟩ := Env.get_at hv at_a
         rw [hc] at hx
         cases hx
         rw [find?_moved at_o only len] at hc'

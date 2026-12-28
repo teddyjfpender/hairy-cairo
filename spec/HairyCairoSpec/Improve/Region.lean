@@ -1,5 +1,6 @@
 import HairyCairoSpec.Improve.Lockstep
 import HairyCairoSpec.Improve.Operations
+import HairyCairoSpec.Variables
 
 /-!
 # Symbolic execution of a loop-free function
@@ -379,36 +380,6 @@ def tree (fuel entry : Nat) (params : List Nat) : Option Dec :=
 
 /-! ## Soundness -/
 
-section Environments
-
-variable {α β : Type}
-
-theorem map_drop (f : α → β) (e : Refine.Env α) (xs : List Nat) :
-    (e.drop xs).map f = (e.map f).drop xs := by
-  induction e with
-  | nil => rfl
-  | cons a e ih =>
-    simp only [Refine.Env.drop, Refine.Env.map, List.filter_cons, List.map_cons] at ih ⊢
-    split <;> simp_all
-
-theorem map_setAll (f : α → β) : ∀ (xs : List Nat) (as : List α) (e : Refine.Env α),
-    (e.setAll xs as).map f = (e.map f).setAll xs (as.map f)
-  | [], _, _ => by simp [Refine.Env.setAll]
-  | _ :: _, [], _ => by simp [Refine.Env.setAll]
-  | x :: xs, a :: as, e => by
-    simp only [Refine.Env.setAll, List.map_cons, map_setAll f xs as]; rfl
-
-theorem get_map (f : α → β) (e : Refine.Env α) : ∀ {xs : List Nat} {as : List α},
-    e.get xs = some as → (e.map f).get xs = some (as.map f)
-  | [], as, h => by cases h; rfl
-  | x :: xs, as, h => by
-    simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h ⊢
-    obtain ⟨a, ha, bs, hbs, eq⟩ := h
-    cases eq
-    exact ⟨f a, by rw [Refine.Env.find?_map, ha]; rfl, _, get_map f e hbs, rfl⟩
-
-end Environments
-
 variable {ops p} {M : Model Val} {decode : List Val → Ending}
 
 /-- What the value `r` of a tree says about a state. -/
@@ -579,7 +550,7 @@ theorem explore_says (known : ∀ lib op, ops lib = some op → M lib = some op.
         | some (b, outs) => ∃ t ys, brs[b]? = some (t, ys) ∧ outs.length = ys.length ∧
             Says decode M p m host price ⟨t, ((env.map (Sv.eval ρ)).drop args).setAll ys outs, k, w⟩ q) :
       Says decode M p m host price ⟨pc, env.map (Sv.eval ρ), k, w⟩ q :=
-    .op row (known _ _ hop) hs (get_map (Sv.eval ρ) env get) (Op.sym_run ρ hs) next
+    .op row (known _ _ hop) hs (Refine.Env.get_map (Sv.eval ρ) get) (Op.sym_run ρ hs) next
   have on {brs args r d} (h : follow (explore ops p fuel) brs env args r = some d) :
       ∃ t ys, brs[r.1]? = some (t, ys) ∧ (r.2.map (Sv.eval ρ)).length = ys.length ∧
         Says decode M p m host price ⟨t, ((env.map (Sv.eval ρ)).drop args).setAll ys
@@ -591,7 +562,7 @@ theorem explore_says (known : ∀ lib op, ops lib = some op → M lib = some op.
       · rename_i len
         refine ⟨t, ys, br, by simpa using len, ?_⟩
         have := ih _ _ _ h k w
-        rwa [map_setAll, map_drop] at this
+        rwa [Refine.Env.map_setAll, Refine.Env.map_drop] at this
       · cases h
     · cases h
   unfold explore at h
@@ -599,7 +570,7 @@ theorem explore_says (known : ∀ lib op, ops lib = some op → M lib = some op.
   · -- return
     rename_i args row
     obtain ⟨outs, get, rfl⟩ := Option.map_eq_some_iff.mp h
-    exact .ret row (get_map (Sv.eval ρ) env get) rfl
+    exact .ret row (Refine.Env.get_map (Sv.eval ρ) get) rfl
   · -- silent move
     rename_i to row
     exact .move (.skip row) (fun e u a => a.at_skip row) rfl rfl (ih _ _ _ h k w)
@@ -617,12 +588,12 @@ theorem explore_says (known : ∀ lib op, ops lib = some op → M lib = some op.
             simp only at h
             split at h
             · rename_i r find
-              refine claimed known row hop (get_map (Sv.eval ρ) env get) (Tm.small_lt ρ sa)
+              refine claimed known row hop (Refine.Env.get_map (Sv.eval ρ) get) (Tm.small_lt ρ sa)
                 (Tm.small_lt ρ sb) row' check (r := r.eval ρ) ?_ ?_
               · have := Refine.Env.find?_map (Sv.eval ρ) _ rc |>.trans (congrArg (Option.map _) find)
-                rwa [map_setAll, map_drop] at this
+                rwa [Refine.Env.map_setAll, Refine.Env.map_drop] at this
               · have := ih _ _ _ h k w
-                rwa [map_setAll, map_drop, map_setAll, map_drop] at this
+                rwa [Refine.Env.map_setAll, Refine.Env.map_drop, Refine.Env.map_setAll, Refine.Env.map_drop] at this
             · cases h
           · cases h
         · cases h
@@ -661,7 +632,7 @@ theorem tree_computes (known : ∀ lib op, ops lib = some op → M lib = some op
   have env : (Refine.Env.ofList params ((List.range params.length).map Sv.param)).map (Sv.eval vs) =
       .ofList params vs := by
     unfold Refine.Env.ofList
-    rw [map_setAll]
+    rw [Refine.Env.map_setAll]
     congr 1
     refine List.ext_getElem? fun i => ?_
     simp only [List.map_map, List.getElem?_map]

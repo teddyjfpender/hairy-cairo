@@ -1,4 +1,5 @@
 import HairyCairoChecker.Source.CompiledScalar
+import HairyCairoSpec.Opt.Embed
 
 /-!
 # Validating field preservation and integer constants
@@ -17,9 +18,6 @@ private def fieldId (p : V1.Sierra) : Option Nat := do
   let n ← Automatic.uniqueType p "felt252" typeArg []
   guard (plainType p n "felt252" && p.declared.lookup n == some [true,true,true,false])
   return n
-
-private theorem canonical (x : Felt) : Felt.ofNat' x.val = x :=
-  Fin.ext ((Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt x.isLt))
 
 private def scalar (x : Option Nat) : Option (List Sierra.Value) :=
   x.map fun v => [[Felt.ofNat' v]]
@@ -110,7 +108,7 @@ def answer : Input → List Sierra.Value
   | .main => [[retained 14 6]]
 
 theorem meaning_eq (i : Input) : meaning i = some (answer i) := by
-  cases i <;> simp only [meaning, scalar, preserve_eq, preserve_main, Option.map_some, canonical, answer]
+  cases i <;> simp only [meaning, scalar, preserve_eq, preserve_main, Option.map_some, Felt.ofNat'_val, answer]
 
 /-- Exact independent source semantics. -/
 def model (v : Upstream) := independent (text v) meaning
@@ -251,7 +249,7 @@ def answer : Input → List Sierra.Value
 
 theorem meaning_eq (i : Input) : meaning i = some (answer i) := by
   cases i <;> simp only [meaning, scalar, unsigned_eq, signed_eq, expression_eq, constants_main,
-    Option.map_some, List.map_cons, List.map_nil, canonical, answer]
+    Option.map_some, List.map_cons, List.map_nil, Felt.ofNat'_val, answer]
 
 /-- Exact independent source semantics. -/
 def model (v : Upstream) := independent (text v) meaning

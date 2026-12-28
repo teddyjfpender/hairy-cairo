@@ -444,7 +444,7 @@ theorem call_credit {i e : Nat} {ps args xs : List Nat} {V : Env Value} {vals : 
   obtain ⟨-, lens, ⟨ndp, nde, all, sub⟩, ⟨⟨ndx, nd, carry⟩, ndr, from_⟩, -⟩ := ok
   have split := envVal_split (φ := A.credit H.heap) hv (c.credAt i)
   have enter := envVal_enter (φ := A.credit H.heap) (vals := vals)
-    ((get_length hv).trans lens.symm) ndp nde all sub
+    ((Env.get_length hv).trans lens.symm) ndp nde all sub
   refine ⟨envVal (A.credit H.heap) (rest args (c.credAt i)) V, envVal_nonneg,
     by unfold Proposal.held; omega, fun rets len => ?_⟩
   have after := envVal_after (φ := A.credit H.heap) (V := V) (args := args) len
@@ -484,7 +484,7 @@ theorem branch_widths {i b t : Nat} {args xs : List Nat} {V : Env Value} {vals o
     · rename_i impl as bs src
       obtain rfl := same _ _ _ src h.1
       exact outWidth_sound (hasWidths_of hW hv)
-        (by rw [argWidths, List.length_map, get_length hv]) pre rel h.2
+        (by rw [argWidths, List.length_map, Env.get_length hv]) pre rel h.2
     · exact h.elim
 
 /-- **Widths are an invariant** of every execution from a state where they hold. -/

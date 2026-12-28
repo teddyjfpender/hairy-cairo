@@ -3,6 +3,7 @@ import HairyCairoChecker.Source.Frame
 import HairyCairoSpec.Source.Contract
 import HairyCairoSpec.Source.FieldMix
 import HairyCairoSpec.Refine.MathField
+import HairyCairoSpec.Opt.Embed
 
 /-!
 # The machine runs of `felt_arith`
@@ -22,11 +23,9 @@ def literal (raw : Int) : Option Felt :=
   let r := (raw % (PRIME : Int)).toNat
   if r = 0 then none else some (Felt.ofNat' r)
 
-private theorem canonical (x : Felt) : Felt.ofNat' x.val = x := Fin.ext (Nat.mod_eq_of_lt x.isLt)
-
 private theorem literal_normal (raw : Int) :
     literal raw = if (Felt.ofInt raw).val = 0 then none else some (Felt.ofInt raw) := by
-  simp only [literal, ← Felt.val_ofInt, canonical]
+  simp only [literal, ← Felt.val_ofInt, Felt.ofNat'_val]
 
 /-- Exactly the value carried by the nonzero arm can replace the pair of operations. -/
 theorem literal_iff (raw : Int) (y : Felt) :
@@ -152,7 +151,7 @@ theorem meaning_eq (w : Case) : meaning w = some (answer w) := by
     | caller => simp only [FieldMix.main, caller_inputs, Case.pair]
   unfold meaning
   rw [inputs, eval_eq]
-  simp only [Option.map_some, canonical, answer]
+  simp only [Option.map_some, Felt.ofNat'_val, answer]
 
 /-- Admission fixes every source byte. No caller input is selected by a producer. -/
 def model : Semantics ByteArray Case (List Sierra.Value) where

@@ -360,14 +360,6 @@ private theorem env_drop {G : Refine.Env Grip} {V W : Refine.Env Val} (h : EnvRe
     exact ⟨v, w, by rw [Refine.Env.find?_drop]; simp only [no]; exact a,
       by rw [Refine.Env.find?_drop]; simp only [no]; exact b, rel⟩
 
-private theorem find_mem {α : Type} {x : Nat} {a : α} : ∀ {e : Refine.Env α}, e.find? x = some a → (x, a) ∈ e
-  | [], h => by cases h
-  | (y, b) :: e, h => by
-    simp only [Refine.Env.find?] at h
-    split at h
-    · rename_i eq; cases h; subst eq; exact List.mem_cons_self ..
-    · exact List.mem_cons_of_mem _ (find_mem h)
-
 variable {T}
 
 private theorem lands_sound {f t : Nat} {G : Refine.Env Grip} (h : T.lands f G t = true) {V W : Refine.Env Val}
@@ -378,7 +370,7 @@ private theorem lands_sound {f t : Nat} {G : Refine.Env Grip} (h : T.lands f G t
     simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, Option.any_eq_true] at h
     obtain ⟨rfl, all⟩ := h
     refine ⟨H, at_, fun x k look => ?_⟩
-    obtain ⟨g', found, le⟩ := all _ (find_mem look)
+    obtain ⟨g', found, le⟩ := all _ (Refine.Env.mem_of_find? look)
     obtain ⟨v, w, a, b, r⟩ := rel x g' found
     exact ⟨v, w, a, b, Grip.rel_le le r⟩
   · cases h

@@ -1,6 +1,7 @@
 import HairyCairoSpec.Improve.Carry
 import HairyCairoChecker.Improve.Account
 import HairyCairoChecker.Improve.Infer
+import HairyCairoChecker.Improve.Ready
 import HairyCairoChecker.SierraCasm.Performed
 
 /-! # The join without a premise about types
@@ -476,7 +477,7 @@ private theorem operands_ok (left : J.Supplied D R F arrived performed) {i lib :
     split at ready
     · rename_i k ss' impl same
       cases same
-      have split : k ≠ .wordWitness := by rintro rfl; simp [Infer.ready, Infer.readyRare] at ready
+      have split : k ≠ .wordWitness := by rintro rfl; exact nomatch ready
       exact (raw_strict (R := R) (b := 0) (outs := []) raw impl split).1.mpr (Infer.ready_sound ready good left.costs)
     · cases ready
 
@@ -516,7 +517,7 @@ private theorem results_ok (whole : Infer.Whole R) (left : J.Supplied D R F arri
       simp only [Join.answers, sig, known, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq,
         exists_eq_left'] at answer
       obtain ⟨op, impl, answer⟩ := answer
-      have split : op ≠ .wordWitness := by rintro rfl; simp [Infer.infer, Infer.inferRare] at answer
+      have split : op ≠ .wordWitness := by rintro rfl; exact nomatch answer
       have strict := raw_strict (R := R) (b := b) (ins := ins) (outs := outs) raw impl split
       obtain ⟨vs, at_, fine⟩ := Infer.infer_sound (F := F) whole answer good (strict.1.mp pre) (strict.2 rel)
         (raw_stored raw rel) (left.builtins i b ins outs lib op did named impl) left.curve
@@ -542,11 +543,6 @@ private theorem typable_op (known : J.typable D = true) {i lib site : Nat} {args
   simp only [at_, row, sig, Bool.and_eq_true, List.all_eq_true, Option.isSome_iff_exists] at this
   exact this
 
-private theorem typable_func (known : J.typable D = true) {f : SFunc} (mem : f ∈ J.code.funcs) :
-    (∃ ss, J.tys D (f.params.map (·.2)) = some ss) ∧ ∃ ts, J.tys D f.rets = some ts := by
-  simp only [Join.typable, Bool.and_eq_true] at known
-  simpa only [Bool.and_eq_true, Option.isSome_iff_exists] using List.all_eq_true.mp known.1 f mem
-
 /-- The variables of a function at its entry. -/
 private theorem kept_entry (ok : Checked J J.typing) {f : SFunc} {k : Nat} (inside : J.code.funcs[k]? = some f)
     {ss : List Ty} {args : List Value} (known : J.tys D (f.params.map (·.2)) = some ss) (good : Ty.Goods R ss args) :
@@ -554,11 +550,7 @@ private theorem kept_entry (ok : Checked J J.typing) {f : SFunc} {k : Nat} (insi
       J.Kept D R live (Refine.Env.ofList (f.params.map (·.1)) args) ∧ J.counters (List.map (·.2) live) ≤ 1 ∧
       ∀ {Q : Value → Prop}, Cells J Q (f.params.map (·.2)) args →
         J.Metering Q live (Refine.Env.ofList (f.params.map (·.1)) args) := by
-  have begins := ok.starts
-  simp only [Join.starts, Bool.and_eq_true] at begins
-  have begins := List.all_eq_true.mp begins.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
-  simp only [Bool.and_eq_true] at begins
-  obtain ⟨live, at_, sub, one⟩ := lands_to begins.1.1.1
+  obtain ⟨live, at_, sub, one⟩ := lands_to (ok.begins inside).1
   have nil : J.Kept D R [] [] := fun v ty look => by cases look
   have len : args.length = (f.params.map (·.2)).length :=
     (goods_length good).trans (HairyCairoSpec.Refine.mapM_length known)
@@ -568,12 +560,8 @@ private theorem kept_entry (ok : Checked J J.typing) {f : SFunc} {k : Nat} (insi
 
 /-- A function without a gas counter among its parameters returns none. -/
 private theorem unmetered (ok : Checked J J.typing) {f : SFunc} {k : Nat} (inside : J.code.funcs[k]? = some f)
-    (no : ¬ ∃ t ∈ f.params.map (·.2), J.shapes[t]? = some .gas) : ¬ ∃ t ∈ f.rets, J.shapes[t]? = some .gas := by
-  have begins := ok.starts
-  simp only [Join.starts, Bool.and_eq_true] at begins
-  have begins := List.all_eq_true.mp begins.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
-  simp only [Bool.and_eq_true, beq_iff_eq] at begins
-  exact counters_zero.mp (begins.2 ▸ counters_zero.mpr no)
+    (no : ¬ ∃ t ∈ f.params.map (·.2), J.shapes[t]? = some .gas) : ¬ ∃ t ∈ f.rets, J.shapes[t]? = some .gas :=
+  counters_zero.mp ((ok.begins inside).2.2 ▸ counters_zero.mpr no)
 
 /-- The counter during a call and after it. -/
 private theorem call_account (banked : J.banked = true) {i fn : Nat} {live : Refine.Env Nat} {V : Refine.Env Value}

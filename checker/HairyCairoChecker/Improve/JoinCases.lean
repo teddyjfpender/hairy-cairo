@@ -376,10 +376,6 @@ private theorem read_split : ∀ {ms ts : List Shape} (v : Sierra.Value), Join.a
     simp only [List.map_cons, Sierra.splitBy, readings, List.zipWith, Shape.readAll, alike_read here]
     exact congrArg _ (read_split _ rest)
 
-private theorem members_list : ∀ xs : List Val, (Val.list xs).members xs.length = some xs
-  | [] => rfl
-  | x :: xs => by simp [Val.list, Val.members, members_list xs]
-
 private theorem readAll_length : ∀ (ms : List Shape) (v : Sierra.Value), (Shape.readAll ms v).length = ms.length
   | [], _ => by simp [Shape.readAll]
   | m :: ms, v => by simp [Shape.readAll, readAll_length ms]
@@ -396,7 +392,7 @@ private theorem split {ms ts : List Shape} (h : Join.allAlike ms ts = true) :
     Agrees (.structDeconstruct (ms.map (·.size))) [.struct ms] [ts] (.split ms.length) := by
   rintro R F b _ _ us at_ - ⟨rfl, v, rfl, rfl⟩ - - -
   cases at_
-  have get := members_list (Shape.readAll ms v)
+  have get := Val.members_of_list (Shape.readAll ms v)
   rw [readAll_length] at get
   simp [Op.accept, Op.run, readings, Shape.read, get]
   exact (read_split v h).symm

@@ -684,34 +684,6 @@ def Line.run (cap : Caps) (n : Nat) (l : Line) : Option Line :=
 
 /-! ## Soundness -/
 
-theorem find_setAll_not {xs : List Nat} {v : Nat} (h : v ∉ xs) :
-    ∀ {vs : List Val} {e : Refine.Env Val}, (e.setAll xs vs).find? v = e.find? v := by
-  induction xs with
-  | nil => intro vs e; simp [Refine.Env.setAll]
-  | cons x xs ih =>
-    intro vs e
-    simp only [List.mem_cons, not_or] at h
-    cases vs with
-    | nil => simp [Refine.Env.setAll]
-    | cons a vs => rw [Refine.Env.setAll, ih h.2, Refine.Env.find?_set]; simp [h.1]
-
-theorem find_setAll {xs : List Nat} (nodup : xs.Nodup) : ∀ {vs : List Val} {e : Refine.Env Val}
-    {i x : Nat}, vs.length = xs.length → xs[i]? = some x → (e.setAll xs vs).find? x = vs[i]? := by
-  induction xs with
-  | nil => intro _ _ _ _ _ h; cases h
-  | cons y xs ih =>
-    intro vs e i x len h
-    obtain ⟨no, nodup⟩ := List.nodup_cons.mp nodup
-    cases vs with
-    | nil => cases len
-    | cons a vs =>
-      cases i with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at h
-        subst h
-        rw [Refine.Env.setAll, find_setAll_not no, Refine.Env.find?_set]; simp
-      | succ i => exact ih nodup (by simpa using len) (by simpa using h)
-
 /-- The variables have the values that the terms say. -/
 def Rep (ρ : Actuals) (env : Vars) (e : Refine.Env Val) : Prop :=
   ∀ x s, env.find? x = some s → e.find? x = some (s.eval ρ)
@@ -1048,7 +1020,8 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
               (decode := decode) (live := live) (E := E) known (a := a) (g := g) (rc := rc)
               (by simp_all : a ≠ g) (x := x) (y := y) (hi := hi) (lo := lo) (k := k) (w := w) hs
               (e := (e.drop args).setAll [a, q, r, g] [rc.eval ρ, vq, vr, .due x y hi lo])
-              (find_setAll nodup (i := 0) rfl rfl) (find_setAll nodup (i := 3) rfl rfl)
+              (Refine.Env.find?_setAll_index nodup (k := 0) rfl (by simp))
+              (Refine.Env.find?_setAll_index nodup (k := 3) rfl (by simp))
             refine claim_sound stay honest (fun hon => ⟨_, .op (b := 0) row (known _ _ hop) get' (.pure (by
               rw [ite_eq_left hon]; exact divided_run (rc.eval ρ) b0 b1 a0 a1 pos l0 l2 eq er)) rfl rfl⟩) fun es u st => ?_
             obtain ⟨rfl, _, _, _, _, acc, run, br, _, rfl⟩ := st.at_pure row get' (known _ _ hop)
@@ -1091,7 +1064,7 @@ theorem Line.step_sound (known : ∀ lib op, ops lib = some op → M lib = some 
               .due a b]
           simp only [List.map_cons, List.map_nil, Sv.compute_eval, Sv.eval, Tm.eval] at base
           have fc (x y z : Val) : ((e.drop args).setAll [hh, o, g] [x, y, z]).find? c = some (rc.eval ρ) := by
-            rw [find_setAll_not (by simp [ch, co, cg])]; exact rep.drop args c rc hrc
+            rw [Refine.Env.find?_setAll_of_not_mem (by simp [ch, co, cg])]; exact rep.drop args c rc hrc
           have fg (x y z : Val) : ((e.drop args).setAll [hh, o, g] [x, y, z]).find? g = some z := by
             simp [Refine.Env.setAll, Refine.Env.find?_set]
           have right {hi lo : Nat} (cl : a.eval ρ * b.eval ρ = hi * wordBound + lo ∧ lo < wordBound) :

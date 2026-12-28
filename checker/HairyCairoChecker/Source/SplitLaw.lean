@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.AutomaticRun
 import HairyCairoChecker.Source.CompiledSplit
+import HairyCairoSpec.Opt.Embed
 
 /-!
 # What every run of the split has checked
@@ -46,8 +47,7 @@ theorem guaranteed_iff (x : Felt) (branch : Nat) (ys : List Sierra.Value) :
     obtain ⟨bound, split⟩ := (limbs_iff ..).mpr law
     refine ⟨bound, rfl, ?_⟩
     rw [outputs, split]
-    have read (v : Felt) : Felt.ofNat' v.val = v := Fin.ext (Nat.mod_eq_of_lt v.isLt)
-    simp [read]
+    simp [Felt.ofNat'_val]
   · rintro ⟨bound, rfl, rfl⟩
     have read (n : Nat) : (Felt.ofNat' (n % 2^32)).val = n % 2^32 :=
       Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide : 0 < 2^32)) (by decide))

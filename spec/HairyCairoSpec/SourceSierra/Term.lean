@@ -1,4 +1,4 @@
-import HairyCairoSpec.Felt
+import HairyCairoSpec.Opt.Embed
 
 /-!
 # Integer terms and checked arithmetic
@@ -298,45 +298,12 @@ theorem ofInt_eq_iff {a b : Int} : Felt.ofInt a = Felt.ofInt b ↔ Felt.ofInt (a
     rw [Felt.val_ofInt, Felt.val_ofInt, show a = b + PRIME * k by omega,
       Int.add_mul_emod_self_left]
 
-private theorem prime_pos : (0 : Int) < PRIME := by rw [PRIME_eq]; decide
+export HairyCairoSpec.Felt (val_int ofInt_mul ofInt_sub)
 
 /-- The canonical integer of a residue. -/
-theorem ofInt_val (x : Felt) : Felt.ofInt x.val = x :=
-  Fin.ext (by rw [Felt.val_ofInt_of_nonneg (Int.natCast_nonneg _) (by exact_mod_cast x.isLt)]; rfl)
+theorem ofInt_val (x : Felt) : Felt.ofInt x.val = x := Felt.ofInt_val x
 
-/-- The canonical integer, as a remainder. -/
-theorem val_int (z : Int) : ((Felt.ofInt z).val : Int) = z % PRIME := by
-  rw [Felt.val_ofInt, Int.toNat_of_nonneg (Int.emod_nonneg _ (Int.ne_of_gt prime_pos))]
-
-theorem ofInt_mod (z : Int) : Felt.ofInt (z % PRIME) = Felt.ofInt z := by
-  rw [← val_int, ofInt_val]
-
-theorem ofInt_add (a b : Int) : Felt.ofInt (a + b) = Felt.ofInt a + Felt.ofInt b := by
-  rw [← ofInt_val (Felt.ofInt a + Felt.ofInt b), Felt.val_add, Int.natCast_emod, Int.natCast_add,
-    val_int, val_int, ofInt_mod, ofInt_eq_iff, ofInt_zero_iff]
-  have x := Int.dvd_self_sub_emod (x := a) (m := PRIME)
-  have y := Int.dvd_self_sub_emod (x := b) (m := PRIME)
-  have := Int.dvd_add x y
-  rwa [show a - a % (PRIME : Int) + (b - b % PRIME) = a + b - (a % PRIME + b % PRIME) by omega]
-    at this
-
-theorem ofInt_mul (a b : Int) : Felt.ofInt (a * b) = Felt.ofInt a * Felt.ofInt b := by
-  rw [← ofInt_val (Felt.ofInt a * Felt.ofInt b), Felt.val_mul, Int.natCast_emod, Int.natCast_mul,
-    val_int, val_int, ofInt_mod, ← ofInt_mod (a * b), Int.mul_emod, ofInt_mod]
-
-theorem ofInt_sub (a b : Int) : Felt.ofInt (a - b) = Felt.ofInt a - Felt.ofInt b := by
-  have h : Felt.ofInt a = Felt.ofInt (a - b) + Felt.ofInt b := by
-    rw [← ofInt_add, Int.sub_add_cancel]
-  apply Fin.ext
-  have v := congrArg Fin.val h
-  rw [Felt.val_add] at v
-  rw [Felt.val_sub, v]
-  have := (Felt.ofInt (a - b)).isLt
-  have := (Felt.ofInt b).isLt
-  generalize (Felt.ofInt (a - b)).val = x at *
-  generalize (Felt.ofInt b).val = y at *
-  simp only [PRIME_eq] at *
-  omega
+theorem ofInt_add (a b : Int) : Felt.ofInt (a + b) = Felt.ofInt a + Felt.ofInt b := Felt.ofInt_add a b
 
 /-- A small residue of zero is zero. This is the only way from the field back to the integers. -/
 theorem small {z : Int} (h : Felt.ofInt z = 0) (lo : -(PRIME : Int) < z) (hi : z < PRIME) :

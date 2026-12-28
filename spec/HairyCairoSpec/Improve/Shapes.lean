@@ -42,6 +42,10 @@ theorem Val.members_list : ∀ {n : Nat} {v : Val} {vs : List Val}, v.members n 
       exact ⟨rfl, by simp [len]⟩
     · cases h
 
+theorem Val.members_of_list : ∀ vs : List Val, (Val.list vs).members vs.length = some vs
+  | [] => rfl
+  | v :: vs => by simp [Val.list, Val.members, members_of_list vs]
+
 theorem Ex.variant_sound {e e' : Ex} {i : Nat} {v : Val} (h : e.variant = some (i, e'))
     (ev : e.eval o φ = some v) : ∃ w, v = .variant i w ∧ e'.eval o φ = some w := by
   unfold variant at h

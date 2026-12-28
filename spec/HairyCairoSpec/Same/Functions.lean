@@ -41,10 +41,6 @@ def join (n : Nat) (vs : List Val) : Val :=
     else .list vs
   | vs => .list vs
 
-theorem members_of_list : ∀ vs : List Val, (Val.list vs).members vs.length = some vs
-  | [] => rfl
-  | v :: vs => by simp [Val.list, Val.members, members_of_list vs]
-
 theorem apart_length (n : Nat) (x : Val) : (apart n x).length = n + 1 := by
   unfold apart
   split
@@ -83,14 +79,14 @@ theorem apart_join {n : Nat} {vs : List Val} (len : vs.length = n + 1) : apart n
         exact (List.eq_replicate_iff.mpr ⟨by simpa using len, s'.2⟩).symm
       · rename_i k
         have : (Val.list (.junk k y :: rest)).members (n + 1) = some (.junk k y :: rest) := by
-          rw [← show (Val.junk k y :: rest).length = n + 1 by simpa using len]; exact members_of_list _
+          rw [← show (Val.junk k y :: rest).length = n + 1 by simpa using len]; exact Val.members_of_list _
         simp only [apart, this, s, ite_true]
     · rename_i s
       have : (Val.list (.junk k y :: rest)).members (n + 1) = some (.junk k y :: rest) := by
-        rw [← len]; exact members_of_list _
+        rw [← len]; exact Val.members_of_list _
       simp only [apart, this, s]; rfl
   · rename_i no
-    have : (Val.list vs).members (n + 1) = some vs := by rw [← len]; exact members_of_list _
+    have : (Val.list vs).members (n + 1) = some vs := by rw [← len]; exact Val.members_of_list _
     unfold apart
     rw [this]
     split

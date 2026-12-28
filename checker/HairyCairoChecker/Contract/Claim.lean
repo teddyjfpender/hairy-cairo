@@ -109,7 +109,7 @@ theorem compare_sound {p : V1.Sierra} {md : Meta} {P : Cairo.Program} {f : SFunc
     simp only [Region.holds, Term.eval, h₂, h₃]
     exact data
   · intro x v h
-    simp only [start, Refine.Env.ofList, map_set_all, args] at h
+    simp only [start, Refine.Env.ofList, Refine.Env.map_setAll, args] at h
     exact h
 
 /-- **What an accepted entry point means for the compiled class.** Take any frame that enters there, any placement

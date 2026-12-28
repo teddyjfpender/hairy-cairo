@@ -100,35 +100,15 @@ theorem Expr.linear (e : Expr) (x y : Signed) :
     rw [Int.mul_sub]
     omega
 
-private theorem val_int (x : Int) :
-    ((Felt.ofInt x).val : Int) = x % (PRIME : Int) := by
-  rw [Felt.val_ofInt, Int.toNat_of_nonneg (Int.emod_nonneg _ (by rw [PRIME_eq]; decide))]
-
-private theorem embed_add (x y : Int) :
-    Felt.ofInt (x + y) = Felt.ofInt x + Felt.ofInt y := by
-  apply Fin.ext
-  apply Int.natCast_inj.mp
-  rw [val_int, Felt.val_add, Int.natCast_emod, Int.natCast_add, val_int, val_int, Int.add_emod]
-
-private theorem embed_mul (x y : Int) :
-    Felt.ofInt (x * y) = Felt.ofInt x * Felt.ofInt y := by
-  apply Fin.ext
-  apply Int.natCast_inj.mp
-  rw [val_int, Felt.val_mul, Int.natCast_emod, Int.natCast_mul, val_int, val_int, Int.mul_emod]
-
-private theorem embed_sub (x y : Int) :
-    Felt.ofInt (x - y) = Felt.ofInt x - Felt.ofInt y := by
-  rw [← Felt.add_sub_right (Felt.ofInt (x - y)) (Felt.ofInt y), ← embed_add, Int.sub_add_cancel]
-
 /-- Intermediate field reductions commute with signed evaluation.
 In particular intermediate subtractions need not be nonnegative. -/
 theorem Expr.field_eq (e : Expr) (x : Signed) :
     e.evalF (fun i => Felt.ofInt (x i)) = Felt.ofInt (e.eval x) := by
   induction e with
   | input i => rfl
-  | scale k u ih => rw [evalF, eval, ih, embed_mul, Felt.ofInt_natCast]
-  | plus u v hu hv => rw [evalF, eval, hu, hv, embed_add]
-  | minus u v hu hv => rw [evalF, eval, hu, hv, embed_sub]
+  | scale k u ih => rw [evalF, eval, ih, Felt.ofInt_mul, Felt.ofInt_natCast]
+  | plus u v hu hv => rw [evalF, eval, hu, hv, Felt.ofInt_add]
+  | minus u v hu hv => rw [evalF, eval, hu, hv, Felt.ofInt_sub]
 
 /-- Single-channel field input. -/
 def singleInput (a : Poly) : Fin 512 → Felt := fun i => Felt.ofNat' (a i).val
@@ -162,15 +142,15 @@ private theorem single_eq (e : Expr) (a : Poly) :
   have eq : singleInput a = fun i => Felt.ofInt (signed a i) := by
     funext i
     exact (Felt.ofInt_natCast _).symm
-  rw [singleWord, eq, Expr.field_eq, embed_add, Felt.ofInt_natCast]
+  rw [singleWord, eq, Expr.field_eq, Felt.ofInt_add, Felt.ofInt_natCast]
 
 private theorem pair_eq (e : Expr) (a b : Poly) :
     pairWord e a b = Felt.ofInt (e.eval (combine (signed a) (signed b)) + (packedShift : Int)) := by
   have eq : pairInput a b = fun i => Felt.ofInt (combine (signed a) (signed b) i) := by
     funext i
     unfold pairInput singleInput combine signed
-    rw [embed_add, embed_mul, Felt.ofInt_natCast, Felt.ofInt_natCast, Felt.ofInt_natCast]
-  rw [pairWord, eq, Expr.field_eq, embed_add, Felt.ofInt_natCast]
+    rw [Felt.ofInt_add, Felt.ofInt_mul, Felt.ofInt_natCast, Felt.ofInt_natCast, Felt.ofInt_natCast]
+  rw [pairWord, eq, Expr.field_eq, Felt.ofInt_add, Felt.ofInt_natCast]
 
 /-- The generated packed shift gives precisely the same linear combination
 of the two shifted single-channel evaluations. This is a field identity
@@ -182,7 +162,7 @@ theorem pairWord_linear (e : Expr) (a b : Poly) :
       (e.eval (signed a) + (shift : Int)) + (radix : Int) * (e.eval (signed b) + (shift : Int)) := by
     rw [Expr.linear, shifted, Int.mul_add]
     omega
-  rw [pair_eq, eq, embed_add, embed_mul, Felt.ofInt_natCast, single_eq, single_eq]
+  rw [pair_eq, eq, Felt.ofInt_add, Felt.ofInt_mul, Felt.ofInt_natCast, single_eq, single_eq]
 
 /-! ## Reconstruct channel agreement from the implementation boundaries -/
 

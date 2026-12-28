@@ -1,4 +1,5 @@
-import HairyCairoChecker.Improve.Ready
+import HairyCairoChecker.Improve.JoinCases
+import HairyCairoChecker.Improve.Typing
 
 /-! # The types of the results of an operation
 
@@ -163,13 +164,13 @@ theorem front_sound {t : Ty} {a b : Felt} (good : (Ty.array t).Good R [a, b]) (n
   obtain ⟨_, k, e, items⟩ := good
   cases e
   match k with
-  | 0 => exact (ne (by rw [Nat.zero_mul, shift_zero])).elim
+  | 0 => exact (ne (by rw [Nat.zero_mul, Felt.add_ofNat'_zero])).elim
   | k + 1 =>
-    refine ⟨⟨_, k, by rw [shift, Nat.succ_mul, Nat.add_comm], fun j lt => ?_⟩, ?_⟩
+    refine ⟨⟨_, k, by rw [Felt.add_offset, Nat.succ_mul, Nat.add_comm], fun j lt => ?_⟩, ?_⟩
     · obtain ⟨w, cells, good⟩ := items (j + 1) (by omega)
-      exact ⟨w, by rw [shift]; rw [Nat.succ_mul, Nat.add_comm] at cells; exact cells, good⟩
+      exact ⟨w, by rw [Felt.add_offset]; rw [Nat.succ_mul, Nat.add_comm] at cells; exact cells, good⟩
     · obtain ⟨w, cells, good⟩ := items 0 (by omega)
-      rw [Nat.zero_mul, shift_zero] at cells
+      rw [Nat.zero_mul, Felt.add_ofNat'_zero] at cells
       exact ⟨a, w, rfl, cells, good⟩
 
 /-- An array without its last element, and the box of that element. -/
@@ -178,10 +179,10 @@ theorem back_sound {t : Ty} {a b : Felt} (good : (Ty.array t).Good R [a, b]) (ne
   obtain ⟨_, k, e, items⟩ := good
   cases e
   match k with
-  | 0 => exact (ne (by rw [Nat.zero_mul, shift_zero])).elim
+  | 0 => exact (ne (by rw [Nat.zero_mul, Felt.add_ofNat'_zero])).elim
   | k + 1 =>
     have same : a + Felt.ofNat' ((k + 1) * t.size) - Felt.ofNat' t.size = a + Felt.ofNat' (k * t.size) := by
-      rw [Nat.succ_mul, ← shift, Felt.add_sub_right]
+      rw [Nat.succ_mul, ← Felt.add_offset, Felt.add_sub_right]
     rw [same]
     refine ⟨⟨a, k, rfl, fun j lt => items j (by omega)⟩, ?_⟩
     obtain ⟨w, cells, good⟩ := items k (by omega)
@@ -193,7 +194,7 @@ theorem append_sound (whole : Whole R) {s t : Ty} {a b : Felt} {v : Value} (good
     (Ty.array t).Good R [a, b + Felt.ofNat' v.length] := by
   obtain ⟨_, k, e, items⟩ := good
   cases e
-  refine ⟨a, k + 1, by rw [shift, item.length, size, Nat.succ_mul], fun j lt => ?_⟩
+  refine ⟨a, k + 1, by rw [Felt.add_offset, item.length, size, Nat.succ_mul], fun j lt => ?_⟩
   by_cases old : j < k
   · exact items j old
   · cases (show j = k by omega)
@@ -240,9 +241,9 @@ theorem slice_sound {t : Ty} {a b i l : Felt} (good : (Ty.array t).Good R [a, b]
   rw [Felt.mul_ofNat', sum] at h
   rw [Felt.mul_ofNat', Felt.mul_ofNat', sum]
   have le := Nat.le_of_mul_le_mul_right (stop_le (narrow (by omega) ln) h) pos
-  refine ⟨_, l.val, by rw [shift, Nat.add_mul], fun j lt => ?_⟩
+  refine ⟨_, l.val, by rw [Felt.add_offset, Nat.add_mul], fun j lt => ?_⟩
   obtain ⟨w, cells, good⟩ := items (i.val + j) (by omega)
-  exact ⟨w, by rw [shift, ← Nat.add_mul]; exact cells, good⟩
+  exact ⟨w, by rw [Felt.add_offset, ← Nat.add_mul]; exact cells, good⟩
 
 /-! ## Enums and structs -/
 
@@ -332,10 +333,10 @@ theorem members_sound (total : ∀ a, (R.heap a).isSome) {t : Ty} : ∀ {ts : Li
     rw [g.length, all.1.1] at rest
     intro j lt
     match j with
-    | 0 => exact ⟨v, by rw [Nat.zero_mul, shift_zero]; exact here, Ty.le_sound total all.1.2 g⟩
+    | 0 => exact ⟨v, by rw [Nat.zero_mul, Felt.add_ofNat'_zero]; exact here, Ty.le_sound total all.1.2 g⟩
     | j + 1 =>
       obtain ⟨u, c, good⟩ := members_sound total all.2 rest gs j (Nat.lt_of_succ_lt_succ lt)
-      exact ⟨u, by rw [Nat.succ_mul, Nat.add_comm, ← shift]; exact c, good⟩
+      exact ⟨u, by rw [Nat.succ_mul, Nat.add_comm, ← Felt.add_offset]; exact c, good⟩
 
 /-- The first elements of an array are a tuple in memory. -/
 theorem elements_sound {t : Ty} : ∀ (m : Nat) {a : Felt},
@@ -344,10 +345,10 @@ theorem elements_sound {t : Ty} : ∀ (m : Nat) {a : Felt},
   | 0, _, _ => ⟨[], trivial, rfl⟩
   | m + 1, a, items => by
     obtain ⟨v, here, g⟩ := items 0 (by omega)
-    rw [Nat.zero_mul, shift_zero] at here
+    rw [Nat.zero_mul, Felt.add_ofNat'_zero] at here
     obtain ⟨w, rest, gs⟩ := elements_sound m (a := a + Felt.ofNat' t.size) fun j lt => by
       obtain ⟨u, cells, good⟩ := items (j + 1) (by omega)
-      exact ⟨u, by rw [shift]; rw [Nat.succ_mul, Nat.add_comm] at cells; exact cells, good⟩
+      exact ⟨u, by rw [Felt.add_offset]; rw [Nat.succ_mul, Nat.add_comm] at cells; exact cells, good⟩
     exact ⟨v ++ w, At.append.mpr ⟨here, by rw [g.length]; exact rest⟩, v, w, rfl, g, gs⟩
 
 /-- An array with the length of the tuple has all members of the tuple. A longer array has them too. -/
@@ -656,7 +657,7 @@ theorem infer_sound {stored : Bool} {i : Impl} {ss : List Ty} {tss : List (List 
   · cases h
     obtain ⟨_, x, rfl, ⟨rfl, rfl, small⟩ | ⟨rfl, rfl, -⟩⟩ := rel
     · refine at_zero ⟨rfl, good_nat ?_, trivial⟩
-      rwa [show Felt.ofInt ((0 : Nat) : Int) = Felt.ofNat' 0 from Felt.ofInt_natCast 0, shift_zero] at small
+      rwa [show Felt.ofInt ((0 : Nat) : Int) = Felt.ofNat' 0 from Felt.ofInt_natCast 0, Felt.add_ofNat'_zero] at small
     · exact at_one ⟨rfl, trivial⟩
   · rename_i s n _ _
     cases h

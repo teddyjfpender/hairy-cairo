@@ -133,9 +133,6 @@ theorem val_of (h : Holds w fs) {t : Term} (ok : canonical fs t = true) :
 theorem felt_of_val {x : Felt} {z : Int} (h : (x.val : Int) = z) : x = Felt.ofInt z := by
   rw [← h, ofInt_val]
 
-/-- A felt from its canonical integer. -/
-theorem ofNat_val (x : Felt) : Felt.ofNat' x.val = x := by rw [← Felt.ofInt_natCast, ofInt_val]
-
 /-- The values of new variables, one by one. -/
 theorem extend_at (w : World) (n k : Nat) (xs : List Int) {x : Int} (e : xs[k]? = some x) :
     World.extend w n xs (n + k) = x := by
@@ -950,13 +947,13 @@ theorem limbsRule_sound : limbsRule.Sound Sierra.uint128sFromFelt := by
     refine ⟨_, .head _, rfl, _, World.extend_old w n [(x.val : Int), 0, 0], ?_, nofun, ?_⟩
     · linear_facts [List.cons_append, List.nil_append, c, ea, same]
     · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, c,
-        ep, ofNat_val]
+        ep, Felt.ofNat'_val]
   · obtain ⟨c, ea, ep, eu, ev⟩ := canon u.val v.val
     refine ⟨_, .tail _ (.head _), rfl, _, World.extend_old w n [(x.val : Int), u.val, v.val], ?_,
       nofun, ?_⟩
     · linear_facts [List.cons_append, List.nil_append, c, ea, same, eu, ev]
     · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, ep,
-        eu, ev, ofNat_val]
+        eu, ev, Felt.ofNat'_val]
 
 /-! ## Booleans and enums -/
 

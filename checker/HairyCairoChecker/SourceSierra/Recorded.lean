@@ -160,4 +160,18 @@ theorem recorded_append {args : List Nat} {brs : List SBranch}
   simp only [recorded, Automatic.ordinary src hd (by decide), Option.map_some, this, ite_true,
     recordStmt]
 
+/-- A library function whose accepted relation is known. -/
+theorem recorded_relation {op : Impl} {args : List Nat} {brs : List SBranch}
+    (src : sourceAt p md i = some (op, args, brs)) (known : unverified p md i op = false) :
+    recorded full p md i = some (.invoke (relation full op) args (branchTargets i brs)) := by
+  have free : checkedSem op = none → op ≠ .inverse ∧ deferredAt p md i = none := fun no =>
+    ⟨by rintro rfl; exact (nomatch no), by simpa [unverified, no] using known⟩
+  unfold relation
+  split
+  · next q => subst q; exact recorded_append src (free rfl).2
+  · next q =>
+    split
+    · next m => exact recorded_checked m src
+    · next m => exact recorded_invoke src (free m).2 (free m).1 q
+
 end HairyCairoChecker.V1.SourceSierra

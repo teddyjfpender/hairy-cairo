@@ -212,23 +212,13 @@ def Join.replies (J : Join) : Bool := J.code.libfuncs.all fun (lib, _) => match 
   | some op, some ts => Shape.repliesTo (Felt.ofInt op.selector) (ts.drop 2)
   | _, _ => true
 
-private theorem lookup_mem {α : Type} {a : Nat} {b : α} : ∀ {xs : List (Nat × α)}, xs.lookup a = some b → (a, b) ∈ xs
-  | [], h => by cases h
-  | (k, v) :: xs, h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i eq
-      cases h
-      rw [beq_iff_eq.mp eq]; exact List.mem_cons_self ..
-    · exact List.mem_cons_of_mem _ (lookup_mem h)
-
 private theorem Join.replies_sound {J : Join} (h : J.replies = true) {lib : Nat} {op : SystemCall} {ts : List Shape}
     (named : J.call lib = some op) (gives : J.gives lib 0 = some ts) :
     Shape.repliesTo (Felt.ofInt op.selector) (ts.drop 2) = true := by
   have there : ∃ d, (lib, d) ∈ J.code.libfuncs := by
     cases found : J.code.libfuncs.lookup lib with
     | none => simp [Join.call, Join.impl, found] at named
-    | some d => exact ⟨d, lookup_mem found⟩
+    | some d => exact ⟨d, mem_of_lookup found⟩
   obtain ⟨d, mem⟩ := there
   simpa [named, gives] using List.all_eq_true.mp h _ mem
 

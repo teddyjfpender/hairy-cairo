@@ -46,16 +46,9 @@ theorem Backend.traced (checked : V1.check p A.casm A.cert A.md = .ok A.report)
   rw [entry_pc hent entry] at pc
   have hv := kernelC_valid hk
   have ok := (kernelC_strengthens hk).recorded (append := appendsAt p) (R := AppendStored)
-  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hk
-  obtain ⟨⟨⟨-, -⟩, hlen⟩, hentries⟩ := hk
-  obtain ⟨hentry, E, hE, hag⟩ := entry_agree_of (md := A.md) (c := A.casm) (envs := A.report.envs) hlen
-    (fun x hx => by
-      have := hentries x hx
-      simp only [entryOkCB, Bool.and_eq_true] at this
-      exact this.1) hf sizes params
-  obtain ⟨fe, hfe', hoff⟩ := entry_frame hlen hentries hf
+  obtain ⟨hentry, start, fe, hfe', hoff⟩ := entry_state checked complete hf sizes params
   rcases Annot.soundSeen (A := notes p A) (hv.recorded annot_appends) load region total hentry
-    pc ap ⟨E, hE, hag⟩ hfe' hoff h.run h.ret h.fp h.ap h.rc with ⟨vs, ret, stack, -⟩ | bad
+    pc ap start hfe' hoff h.run h.ret h.fp h.ap h.rc with ⟨vs, ret, stack, -⟩ | bad
   · obtain ⟨L, t⟩ := traced_of_returns (g := both p A.md) ret
     exact .inl ⟨vs, L, t, stack⟩
   · exact .inr (recorded_strict.2 (ok.illTyped bad.unseen))
@@ -97,9 +90,7 @@ private theorem calldata_read {H : Heap} {a : Nat} {xs : List Felt} (small : a +
     content H [Felt.ofNat' a, Felt.ofNat' (a + xs.length)] = some xs := by
   have start : (Felt.ofNat' a).val = a := by rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
   have len : (Felt.ofNat' (a + xs.length) - Felt.ofNat' a).val = xs.length := by
-    have : Felt.ofNat' (a + xs.length) = Felt.ofNat' a + Felt.ofNat' xs.length := by
-      apply Fin.ext; rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
-    rw [this, add_distance (by omega)]
+    rw [HairyCairoSpec.Felt.ofNat'_add, Felt.add_distance _ (by omega)]
   simp only [content, len, Heap.read, start]
   exact list_read h
 

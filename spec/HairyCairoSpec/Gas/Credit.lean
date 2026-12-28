@@ -105,7 +105,7 @@ theorem envVal_split {φ : Felt → Nat} {V : Env Value} {args : List Nat} {vals
   apply sumBy_congr
   intro a ha
   have mem : a.1 ∈ args := by simpa using (List.mem_filter.mp ha).2
-  obtain ⟨v, hx, hv'⟩ := get_at hv (idxOf_get mem)
+  obtain ⟨v, hx, hv'⟩ := Env.get_at hv (idxOf_get mem)
   simp only [Function.comp, hx, hv']
 
 /-- The credit after a statement: results and untouched variables. -/
@@ -140,7 +140,7 @@ theorem envVal_after {φ : Felt → Nat} {V : Env Value} {args xs : List Nat} {o
     have na : a.1 ∉ args := by
       have := (sub a mem).resolve_left nx
       simpa using (List.mem_filter.mp this).2
-    rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]
+    rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]
   rw [results, untouched]
   have := sumBy_subset (f := fun a : Atom => a.2.val φ (V.find? a.1))
     (fun a => a.2.val_nonneg _) (nd.filter fun a => !xs.contains a.1) (m := rest args C)
@@ -164,7 +164,7 @@ theorem envVal_enter {φ : Felt → Nat} {ps : List Nat} {vals : List Value} {D 
     have at_ := idxOf_get (all a ha)
     have lt : ps.idxOf a.1 < vals.length := len ▸ (List.getElem?_eq_some_iff.mp at_).choose
     simp only [Function.comp, Env.ofList,
-      find?_setAll_unique ([] : Env Value) at_ (nodup_only ndp at_) lt]
+      Env.find?_setAll_unique at_ (nodup_only ndp at_) lt]
   rw [e]
   exact sumBy_subset (fun a => a.2.val_nonneg _) nd sub
 
@@ -636,7 +636,7 @@ theorem hasWidths_of {W : List (Nat × Nat)} {V : Env Value} {args : List Nat} {
   rw [List.getElem?_map] at ha
   obtain ⟨x, hx, hn⟩ := Option.map_eq_some_iff.mp ha
   obtain ⟨v, hf, len⟩ := hW x n (widthOf_mem hn)
-  obtain ⟨v', hf', hv'⟩ := get_at hv hx
+  obtain ⟨v', hf', hv'⟩ := Env.get_at hv hx
   rw [hf] at hf'; cases hf'
   exact ⟨v, hv', len⟩
 
@@ -648,7 +648,7 @@ theorem widths_after {W W' : List (Nat × Nat)} {V : Env Value} {args xs : List 
     WidthsHold W' ((V.drop args).setAll xs outs) := by
   intro x n h
   rcases ok _ h with ⟨mem, na, nx⟩ | ⟨nd, mem, v, hv, hn⟩
-  · rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]; exact hW x n mem
+  · rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]; exact hW x n mem
   · have at_ := idxOf_get mem
     rw [find?_moved at_ (nodup_only nd at_) len]
     exact ⟨v, hv, hn⟩
@@ -663,11 +663,11 @@ theorem widths_enter {W W' : List (Nat × Nat)} {V : Env Value} {ps args : List 
   obtain ⟨nd, mem, hw⟩ := ok _ h
   obtain ⟨y, hy, hn⟩ := Option.bind_eq_some_iff.mp hw
   obtain ⟨v, hf, len⟩ := hW y n (widthOf_mem hn)
-  obtain ⟨v', hf', hv'⟩ := get_at hv hy
+  obtain ⟨v', hf', hv'⟩ := Env.get_at hv hy
   rw [hf] at hf'; cases hf'
   have at_ := idxOf_get mem
   refine ⟨v, ?_, len⟩
-  rw [Env.ofList, find?_setAll_unique ([] : Env Value) at_ (nodup_only nd at_)
+  rw [Env.ofList, Env.find?_setAll_unique at_ (nodup_only nd at_)
     (List.getElem?_eq_some_iff.mp hv').choose, hv']
 
 end HairyCairoSpec.Gas

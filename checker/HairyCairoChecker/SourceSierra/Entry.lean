@@ -571,7 +571,7 @@ theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {s : 
   obtain ⟨r, ⟨a, am, u', v, keep, k, rfl, rfl, after⟩, sh⟩ := Goal.all_runs (c.right full H)
     (w := (u, 0, i.gas, i.gas)) ⟨⟨holds, nofun⟩, owes⟩ (vs := vs) (by
       show Refine.Returns _ _ f.entry ((Refine.Env.ofList (f.params.map Prod.fst) args).map _) _
-      rw [Refine.Env.ofList, map_set_all]; exact run)
+      rw [Refine.Env.ofList, Refine.Env.map_setAll]; exact run)
   have fin := List.all_eq_true.mp c.endings a am
   obtain ⟨e, he, ok⟩ := Option.any_eq_true .. |>.mp fin
   have ends := fun cut => finish_sound k.1 he v cut

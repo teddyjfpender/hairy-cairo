@@ -1,5 +1,6 @@
 import HairyCairoSpec.Refine.MathArray
 import HairyCairoChecker.Math.Structural
+import HairyCairoSpec.Opt.Embed
 
 /-! # Single-field allocation and append at a concrete declaration
 
@@ -146,13 +147,10 @@ private def embed (e : Effect Nat) : Effect Felt :=
   ⟨e.branch,e.outputs.map (·.map Felt.ofNat'),e.words,e.advance,e.steps⟩
 
 private theorem recover (e : Effect Felt) : embed (erase e) = e := by
-  have cell (x : Felt) : Felt.ofNat' x.val = x := by
-    apply Fin.ext
-    rw [Felt.val_ofNat',Nat.mod_eq_of_lt x.isLt]
   have one (v : List Felt) : (v.map Fin.val).map Felt.ofNat' = v := by
     induction v with
     | nil => rfl
-    | cons h t ih => simp only [List.map_cons,cell,ih]
+    | cons h t ih => simp only [List.map_cons,Felt.ofNat'_val,ih]
   have many (vs : List (List Felt)) :
       (vs.map (·.map Fin.val)).map (·.map Felt.ofNat') = vs := by
     induction vs with

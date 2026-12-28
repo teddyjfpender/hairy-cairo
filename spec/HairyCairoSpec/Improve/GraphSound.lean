@@ -28,17 +28,6 @@ theorem Side.top {held : Opened} {e : Refine.Env Val} {k r : List (Frame Val)} {
   obtain ⟨fs, hk, hh, rfl⟩ := s
   exact ⟨_, rfl, fun _ => ⟨fs, hk, hh, rfl⟩⟩
 
-theorem get_at {e : Refine.Env Val} : ∀ {args : List Nat} {vs : List Val} {i x : Nat},
-    e.get args = some vs → args[i]? = some x → e.find? x = vs[i]?
-  | [], _, _, _, _, h => by cases h
-  | a :: as, vs, i, x, g, h => by
-    simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at g
-    obtain ⟨b, hb, bs, rest, eq⟩ := g
-    cases eq
-    cases i with
-    | zero => cases h; simpa using hb
-    | succ i => simpa using get_at (args := as) rest (by simpa using h)
-
 theorem idxOf_at {xs : List Nat} {v i : Nat} (h : xs.idxOf? v = some i) : xs[i]? = some v := by
   rw [List.idxOf?, List.findIdx?_eq_some_iff_getElem] at h
   obtain ⟨lt, eq, _⟩ := h
@@ -48,9 +37,117 @@ theorem idxOf_none {xs : List Nat} {v : Nat} (h : xs.idxOf? v = none) : v ∉ xs
   rw [List.idxOf?, List.findIdx?_eq_none_iff] at h
   intro m; simpa using h v m
 
-theorem find_drop {e : Refine.Env Val} {xs : List Nat} {v : Nat} (h : v ∉ xs) :
-    (e.drop xs).find? v = e.find? v := by
-  rw [Refine.Env.find?_drop]; simp [h]
+/-! ## Places
+
+A place names a variable and what it holds: a class here, an expression in `Same/GraphSound`. The laws of a
+binding, a call and a return do not depend on which. -/
+
+section Places
+
+variable {α : Type} {val : α → Val} {ps : List (Slot × α)} {e saved : Refine.Env Val} {t : List (Refine.Env Val)}
+  {args xs params : List Nat} {vs outs : List Val}
+
+/-- The variables have the values that their places say. -/
+def Placed (val : α → Val) (ps : List (Slot × α)) (es : List (Refine.Env Val)) : Prop :=
+  ∀ x ∈ ps, look es x.1 = some (val x.2)
+
+theorem mem_of_lookup {κ β : Type} [BEq κ] [LawfulBEq κ] {a : κ} {b : β} {l : List (κ × β)}
+    (h : l.lookup a = some b) : (a, b) ∈ l := by
+  obtain ⟨_, _, rfl, _⟩ := List.lookup_eq_some_iff.mp h
+  exact List.mem_append_right _ List.mem_cons_self
+
+theorem Placed.reads (v : Placed val ps (e :: t)) : ∀ {args : List Nat} {cs : List α},
+    args.mapM (fun x => ps.lookup (0, x)) = some cs →
+      e.get args = some (cs.map val) ∧ ∀ c ∈ cs, ∃ x ∈ ps, x.2 = c
+  | [], cs, h => by cases h; exact ⟨rfl, nofun⟩
+  | a :: as, cs, h => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+    obtain ⟨c, hc, ds, hd, eq⟩ := h
+    cases eq
+    have mem := mem_of_lookup hc
+    have x := v _ mem
+    simp only [look, List.getElem?_cons_zero, Option.bind_some] at x
+    obtain ⟨g, m⟩ := v.reads hd
+    refine ⟨?_, fun d md => ?_⟩
+    · simp only [Refine.Env.get, List.mapM_cons, x] at g ⊢; simp [g]
+    · rcases List.mem_cons.mp md with rfl | md
+      · exact ⟨_, mem, rfl⟩
+      · exact m d md
+
+/-- Results have the places of the variables that they are bound to. -/
+theorem Placed.zip {rs : List α} (res : rs.map val = outs) (len : outs.length = xs.length) (d : xs.Nodup) :
+    Placed val ((xs.zip rs).map fun x => ((0, x.1), x.2)) (e.setAll xs outs :: t) := by
+  intro c m
+  obtain ⟨⟨x, r⟩, m', rfl⟩ := List.mem_map.mp m
+  obtain ⟨i, lt, eq⟩ := List.mem_iff_getElem.mp m'
+  rw [List.length_zip] at lt
+  rw [List.getElem_zip] at eq
+  obtain ⟨e1, e2⟩ := Prod.mk.injEq .. ▸ eq
+  simp only [look, List.getElem?_cons_zero, Option.bind_some]
+  rw [Refine.Env.find?_setAll_index d (k := i) (by rw [List.getElem?_eq_getElem (by omega), e1]) (by omega),
+    ← res, List.getElem?_map, List.getElem?_eq_getElem (by omega), e2]
+  rfl
+
+private theorem look_stays {x : Slot} (h : stays args xs x = true) :
+    look ((e.drop args).setAll xs outs :: t) x = look (e :: t) x := by
+  obtain ⟨d, x⟩ := x
+  cases d with
+  | succ d => rfl
+  | zero =>
+    simp only [stays, ne_eq, not_true_eq_false, false_or, decide_eq_true_eq] at h
+    exact (Refine.Env.find?_setAll_of_not_mem h.2).trans (Refine.Env.find?_drop_of_not_mem h.1)
+
+/-- Binding results keeps the places right. -/
+theorem Placed.bind {rs : List α} (v : Placed val ps (e :: t)) (res : rs.map val = outs)
+    (len : outs.length = xs.length) (d : xs.Nodup) :
+    Placed val ((xs.zip rs).map (fun x => ((0, x.1), x.2)) ++ ps.filter fun p => stays args xs p.1)
+      ((e.drop args).setAll xs outs :: t) := by
+  intro c m
+  rcases List.mem_append.mp m with m | m
+  · exact Placed.zip res len d c m
+  · obtain ⟨m, st⟩ := List.mem_filter.mp m
+    rw [look_stays st]; exact v c m
+
+/-- A call moves the values of its operands to the parameters and opens an activation. -/
+theorem look_enter (get : e.get args = some vs) (len : args.length = params.length) (nodup : params.Nodup) :
+    ∀ {x y : Slot}, (Shift.enter args params).slot x = some y →
+      look (.ofList params vs :: e.drop args :: t) y = look (e :: t) x
+  | (0, x), y, s => by
+    simp only [Shift.slot] at s
+    split at s
+    · next i hi =>
+      obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
+      have lt : i < vs.length :=
+        (Refine.Env.get_length get).trans len ▸ (List.getElem?_eq_some_iff.mp hz).1
+      exact (Refine.Env.find?_setAll_index nodup hz lt).trans (Refine.Env.get_index get (idxOf_at hi))
+    · next hi => cases s; exact Refine.Env.find?_drop_of_not_mem (idxOf_none hi)
+  | (_ + 1, _), _, s => by cases s; rfl
+
+/-- A return moves the values of its operands to the results and closes the activation. -/
+theorem look_leave (get : e.get args = some vs) (len : args.length = xs.length) (nodup : xs.Nodup) :
+    ∀ {x y : Slot}, (Shift.leave args xs).slot x = some y →
+      look (saved.setAll xs vs :: t) y = look (e :: saved :: t) x
+  | (0, x), y, s => by
+    obtain ⟨i, hi, s⟩ := Option.bind_eq_some_iff.mp s
+    obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
+    have lt : i < vs.length := (Refine.Env.get_length get).trans len ▸ (List.getElem?_eq_some_iff.mp hz).1
+    exact (Refine.Env.find?_setAll_index nodup hz lt).trans (Refine.Env.get_index get (idxOf_at hi))
+  | (1, x), y, s => by
+    simp only [Shift.slot] at s
+    split at s
+    · cases s
+    · next no => cases s; exact Refine.Env.find?_setAll_of_not_mem no
+  | (_ + 2, _), _, s => by cases s; rfl
+
+/-- A shift keeps the places right if it keeps what they hold. -/
+theorem Placed.shift {es es' : List (Refine.Env Val)} {m : Shift} (v : Placed val ps es)
+    (same : ∀ {x y : Slot}, m.slot x = some y → look es' y = look es x) :
+    Placed val (ps.filterMap fun p => (m.slot p.1).map (·, p.2)) es' := fun _ mem => by
+  obtain ⟨x, mx, eq⟩ := List.mem_filterMap.mp mem
+  obtain ⟨y, slot, rfl⟩ := Option.map_eq_some_iff.mp eq
+  exact (same slot).trans (v x mx)
+
+end Places
 
 /-! ## Silent moves -/
 
@@ -60,32 +157,10 @@ variable {o : Others} {decl : Nat → Option Decl} {p q : Listing}
 def Valued (φ : Nat → Val) (ps : Places) (es : List (Refine.Env Val)) : Prop :=
   ∀ x ∈ ps, look es x.1 = some (φ x.2)
 
-private theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] {a : α} {b : β} :
-    ∀ {xs : List (α × β)}, xs.lookup a = some b → (a, b) ∈ xs
-  | (x, y) :: xs, h => by
-    simp only [List.lookup] at h
-    split at h
-    · rename_i e
-      cases h; rw [eq_of_beq e]; exact .head _
-    · exact .tail _ (lookup_mem h)
-
 theorem reads_sound {φ : Nat → Val} {ps : Places} {e : Refine.Env Val} {t : List (Refine.Env Val)}
     (v : Valued φ ps (e :: t)) : ∀ {args cs : List Nat}, ps.reads args = some cs →
-      e.get args = some (cs.map φ) ∧ ∀ c ∈ cs, ∃ x ∈ ps, x.2 = c
-  | [], cs, h => by cases h; exact ⟨rfl, nofun⟩
-  | a :: as, cs, h => by
-    simp only [Places.reads, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨c, hc, ds, hd, eq⟩ := h
-    cases eq
-    have mem := lookup_mem hc
-    have x := v _ mem
-    simp only [look, List.getElem?_cons_zero, Option.bind_some] at x
-    obtain ⟨g, m⟩ := reads_sound v hd
-    refine ⟨?_, fun d md => ?_⟩
-    · simp only [Refine.Env.get, List.mapM_cons, x] at g ⊢; simp [g]
-    · rcases List.mem_cons.mp md with rfl | md
-      · exact ⟨_, mem, rfl⟩
-      · exact m d md
+      e.get args = some (cs.map φ) ∧ ∀ c ∈ cs, ∃ x ∈ ps, x.2 = c :=
+  Placed.reads v
 
 theorem Side.reads {φ : Nat → Val} {held : Opened} {e : Refine.Env Val} {k r : List (Frame Val)}
     {es : List (Refine.Env Val)} {ps : Places} {args cs : List Nat} (s : Side held e k r es) (v : Valued φ ps es)
@@ -93,38 +168,13 @@ theorem Side.reads {φ : Nat → Val} {held : Opened} {e : Refine.Env Val} {k r 
   obtain ⟨_, _, _, rfl⟩ := s
   exact (reads_sound v h).1
 
-private theorem look_stays {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
-    {outs : List Val} {x : Slot} (h : stays args xs x = true) :
-    look ((e.drop args).setAll xs outs :: t) x = look (e :: t) x := by
-  obtain ⟨d, x⟩ := x
-  cases d with
-  | succ d => rfl
-  | zero =>
-    simp only [stays, ne_eq, not_true_eq_false, false_or, decide_eq_true_eq] at h
-    simp only [look, List.getElem?_cons_zero, Option.bind_some]
-    rw [find_setAll_not h.2, find_drop h.1]
-
 /-- Binding results keeps the places right. -/
 theorem bind_sound {φ ψ : Nat → Val} {n : Nat} {ps : Places} {e : Refine.Env Val}
     {t : List (Refine.Env Val)} {args xs rs : List Nat} {outs : List Val}
     (v : Valued φ ps (e :: t)) (below : ∀ x ∈ ps, x.2 < n)
     (same : ∀ c < n, ψ c = φ c) (res : rs.map ψ = outs) (len : outs.length = xs.length)
-    (d : xs.Nodup) : Valued ψ (ps.bind args xs rs) ((e.drop args).setAll xs outs :: t) := by
-  intro c m
-  rcases List.mem_append.mp m with m | m
-  · obtain ⟨⟨x, r⟩, m', rfl⟩ := List.mem_map.mp m
-    obtain ⟨i, lt, eq⟩ := List.mem_iff_getElem.mp m'
-    rw [List.length_zip] at lt
-    rw [List.getElem_zip] at eq
-    obtain ⟨e1, e2⟩ := Prod.mk.injEq .. ▸ eq
-    have value : outs[i]? = some (ψ r) := by
-      rw [← res, List.getElem?_map, List.getElem?_eq_getElem (by omega), e2]; rfl
-    simp only [look, List.getElem?_cons_zero, Option.bind_some]
-    rw [find_setAll d len (i := i) (by rw [List.getElem?_eq_getElem (by omega), e1])]
-    exact value
-  · obtain ⟨m, st⟩ := List.mem_filter.mp m
-    rw [look_stays st, same _ (below c m)]
-    exact v c m
+    (d : xs.Nodup) : Valued ψ (ps.bind args xs rs) ((e.drop args).setAll xs outs :: t) :=
+  Placed.bind (fun x m => (v x m).trans (congrArg some (same _ (below x m)).symm)) res len d
 
 /-- What a silent move gives. -/
 private def Moved (o : Others) (φ : Nat → Val) (fresh : Nat) (names : Names) (facts : Facts) (a : Alone)
@@ -175,28 +225,9 @@ theorem alone_glide {eqs : List Equation} {i fresh : Nat} {held : Opened} {ps : 
       cases h
       obtain ⟨cs, hr⟩ := Option.isSome_iff_exists.mp hr
       obtain ⟨get, _⟩ := reads_sound v hr
-      have width := get_length get
-      refine ⟨_, _, .call row get (width.trans len), _, φ,
-        ⟨⟨i + 1, e.drop args, xs⟩ :: fs, rfl, rfl, rfl⟩, fun _ _ => rfl, fun y m => ?_, hold, hf⟩
-      obtain ⟨⟨⟨d, x⟩, c⟩, mx, eq⟩ := List.mem_filterMap.mp m
-      obtain ⟨z, s, rfl⟩ := Option.map_eq_some_iff.mp eq
-      have l := v _ mx
-      cases d with
-      | succ d => cases s; exact l
-      | zero =>
-        simp only [Shift.slot] at s
-        split at s
-        · rename_i i hi
-          obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
-          have a := get_at get (idxOf_at hi)
-          have b := find_setAll nodup (e := []) (width.trans len) hz
-          simp only [look, List.getElem?_cons_zero, Option.bind_some, Refine.Env.ofList] at l ⊢
-          rw [b, ← a, l]
-        · rename_i hi
-          cases s
-          simp only [look, List.getElem?_cons_zero, Option.bind_some, List.map_cons,
-            List.getElem?_cons_succ] at l ⊢
-          rw [find_drop (idxOf_none hi), l]
+      exact ⟨_, _, .call row get ((Refine.Env.get_length get).trans len), _, φ,
+        ⟨⟨i + 1, e.drop args, xs⟩ :: fs, rfl, rfl, rfl⟩, fun _ _ => rfl,
+        Placed.shift v (look_enter get len nodup), hold, hf⟩
     · cases h
   · rename_i args row
     cases fs with
@@ -209,31 +240,8 @@ theorem alone_glide {eqs : List Equation} {i fresh : Nat} {held : Opened} {ps : 
         cases h
         obtain ⟨cs, hr⟩ := Option.isSome_iff_exists.mp hr
         obtain ⟨get, _⟩ := reads_sound v hr
-        have width := get_length get
-        refine ⟨_, _, .ret row get (width.trans len), _, φ, ⟨fs, rfl, rfl, rfl⟩, fun _ _ => rfl,
-          fun y m => ?_, hold, hf⟩
-        obtain ⟨⟨⟨d, x⟩, c⟩, mx, eq⟩ := List.mem_filterMap.mp m
-        obtain ⟨z, s, rfl⟩ := Option.map_eq_some_iff.mp eq
-        have l := v _ mx
-        match d with
-        | 0 =>
-          simp only [Shift.slot, Option.bind_eq_some_iff] at s
-          obtain ⟨i, hi, s⟩ := s
-          obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
-          have a := get_at get (idxOf_at hi)
-          have b := find_setAll nodup (e := f.saved) (width.trans len) hz
-          simp only [look, List.getElem?_cons_zero, Option.bind_some] at l ⊢
-          rw [b, ← a, l]
-        | 1 =>
-          simp only [Shift.slot] at s
-          split at s
-          · cases s
-          · rename_i no
-            cases s
-            simp only [look, List.getElem?_cons_zero, Option.bind_some, List.map_cons,
-              List.getElem?_cons_succ] at l ⊢
-            rw [find_setAll_not no, l]
-        | d + 2 => cases s; exact l
+        exact ⟨_, _, .ret row get ((Refine.Env.get_length get).trans len), _, φ, ⟨fs, rfl, rfl, rfl⟩,
+          fun _ _ => rfl, Placed.shift v (look_leave get len nodup), hold, hf⟩
       · cases h
   · cases h
 
@@ -255,7 +263,7 @@ theorem regains_sound {i site : Nat} {held : Opened} {ps : Places} {a : Alone}
       obtain ⟨known, len, nodup⟩ := c
       cases h
       obtain ⟨get, _⟩ := reads_sound v hr
-      have width := (get_length get).trans len
+      have width := (Refine.Env.get_length get).trans len
       exact ⟨_, _, .mk row (by simp [model, known, Op.act]) get width,
         now _, bind_sound v small (fun _ _ => rfl) rfl width nodup⟩
     · cases h
@@ -375,7 +383,7 @@ theorem Names.one_eval {φ : Nat → Val} {ns : Names} (hn : ns.Hold o φ) (c : 
   cases h : ns.twins.lookup c with
   | none => rfl
   | some d =>
-    obtain ⟨x, mx, hx⟩ := List.mem_filterMap.mp (lookup_mem h)
+    obtain ⟨x, mx, hx⟩ := List.mem_filterMap.mp (mem_of_lookup h)
     split at hx
     · rename_i y hy
       split at hx
@@ -559,7 +567,7 @@ private theorem params_sound {ps : List Nat} {vs : List Val} (d : ps.Nodup) (len
   have ha := List.mk_mem_zipIdx_iff_getElem?.mp m'
   have lt : i < vs.length := len ▸ (List.getElem?_eq_some_iff.mp ha).1
   simp only [look, List.getElem?_cons_zero, Option.bind_some, Refine.Env.ofList]
-  rw [find_setAll d len ha, List.getElem?_eq_getElem lt]; rfl
+  rw [Refine.Env.find?_setAll_index d ha lt, List.getElem?_eq_getElem lt]; rfl
 
 theorem enters_sound {nodes : Array Node} {c : Nat} {n : Node} (at_ : nodes[c]? = some n)
     {entry entry' : Nat} {ps ps' : List Nat} (h : n.enters entry entry' ps ps' = true) {vs : List Val}
@@ -709,7 +717,7 @@ private theorem after_look {ps : Places} {e e2 : Refine.Env Val} {t : List (Refi
     exact rep _ _ h
   · rename_i z
     obtain ⟨c, hc, rfl⟩ := Option.map_eq_some_iff.mp h
-    have mem := lookup_mem hc
+    have mem := mem_of_lookup hc
     rw [start_eval hn (small _ mem)]
     cases d with
     | zero => exact (z rfl).elim
@@ -939,7 +947,7 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
         obtain ⟨cs, hr⟩ := Option.isSome_iff_exists.mp hr
         have g := s.reads v hr
         have g' := s'.reads v' (hr'.trans hr)
-        have width := (get_length g).trans len
+        have width := (Refine.Env.get_length g).trans len
         have ent' := ent
         simp only [Node.enters, decide_eq_true_eq] at ent'
         have res' := res
@@ -965,8 +973,8 @@ theorem accepted {eqs : List Equation} {t t' : Tariff} {laws : Array Law} {swaps
           obtain ⟨hr', rfl, rfl, rfl, rfl, len, len', wid, app, res, pay⟩ := ok
           have g := s.reads v hr
           have g' := s'.reads v' hr'
-          have width := (get_length g).trans len
-          have width' := (get_length g).trans len'
+          have width := (Refine.Env.get_length g).trans len
+          have width' := (Refine.Env.get_length g).trans len'
           obtain ⟨lt2, eqs⟩ := Array.getElem?_eq_some_iff.mp hsw
           have sok := Array.all_eq_true.mp hs item lt2
           rw [eqs] at sok

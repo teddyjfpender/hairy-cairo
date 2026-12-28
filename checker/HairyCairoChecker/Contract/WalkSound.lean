@@ -362,11 +362,6 @@ theorem stored_read {H : Heap} (field : FieldMemory H) {h : Stored} (kn : h.hold
     rw [field]; exact kn trivial k t m
   simpa only [words, List.length_map] using this
 
-/-- The distance of two pointers. -/
-theorem distance (s : Felt) {n : Nat} (h : n < PRIME) : (s + Felt.ofNat' n - s).val = n := by
-  rw [Felt.val_sub, Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod, ← Nat.add_assoc, Nat.add_mod_mod,
-    show PRIME - s.val + s.val + n = n + PRIME by have := s.isLt; omega, Nat.add_mod_right, Nat.mod_eq_of_lt h]
-
 /-- The content of an array that the code built. -/
 theorem built_sound {H : Heap} (field : FieldMemory H) {fs : List Fact} {hs : List Stored} (hf : Holds w fs)
     (hk : ∀ h ∈ hs, h.holds True H w) {a b : Term} {ts : List Term} (e : built fs hs a b = some ts) :
@@ -379,7 +374,7 @@ theorem built_sound {H : Heap} (field : FieldMemory H) {fs : List Fact} {hs : Li
   have y := ofInt_eq_iff.mpr (vanishes_sound hf ok.2)
   simp only [Term.eval, ofInt_add, SourceSierra.Felt.ofInt_natCast] at y
   simp only [content]
-  rw [y, x, distance _ (by have := ok.1.1; rw [PRIME_eq]; omega)]
+  rw [y, x, Felt.add_distance _ (by have := ok.1.1; rw [PRIME_eq]; omega)]
   exact stored_read field kn
 
 /-! ## One way of a statement -/
@@ -432,7 +427,7 @@ theorem after_sound {xs : List Way} {targets : List (Nat × List Nat)} {args : L
   · exact fun d m => (List.mem_append.mp m).elim (of.hashes d) fun m => Digest.agree old (sh d m) (kn.hashes d m)
   · exact fun b m => (List.mem_append.mp m).elim (of.bases b) fun m => Base.agree old (sb b m) (kn.bases b m)
   · simp only [Path.next, State.next]
-    rw [map_set_all, map_drop, ← store_agree old sw.1.2, of.outs]
+    rw [Refine.Env.map_setAll, Refine.Env.map_drop, ← store_agree old sw.1.2, of.outs]
     exact (tr.drop _).setAll
 
 /-- The same source with new values shows the same. -/
@@ -520,11 +515,6 @@ theorem content_cells {H : Heap} (field : FieldMemory H) {a b : Felt} {xs : List
   have := at_ k k (by rw [List.getElem?_range (by omega)])
   rw [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod, ← field, this, List.getElem?_eq_getElem lt]
 
-theorem add_ofNat_succ (a : Felt) (k : Nat) : a + Felt.ofNat' k + Felt.ofNat' 1 = a + Felt.ofNat' (k + 1) := by
-  refine Fin.ext ?_
-  show (a + Felt.ofNat' k + Felt.ofNat' 1).val = (a + Felt.ofNat' (k + 1)).val
-  simp only [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod, Nat.mod_add_mod, Nat.add_assoc]
-
 theorem pop_sound {cells : List Cells} {xs : List Way} (field : FieldMemory H.heap) (kn : q.Known F H w l)
     (fit : (cells.all fun c => c.all (Term.below q.s.ints)) = true)
     (e : q.pop cells = some xs) {b : Nat} {outs : List Value}
@@ -558,7 +548,7 @@ theorem pop_sound {cells : List Cells} {xs : List Way} (field : FieldMemory H.he
     constructor
     · intro h
       have := congrArg (fun x => (x - Felt.ofInt (r.start.eval w)).val) h
-      simp only [distance _ small, distance _ (Nat.lt_of_le_of_lt most small)] at this
+      simp only [Felt.add_distance _ small, Felt.add_distance _ (Nat.lt_of_le_of_lt most small)] at this
       exact this.symm
     · intro h; rw [h]
   obtain ⟨a', z', ins, how⟩ := rel
@@ -1260,16 +1250,8 @@ theorem ends_sound {outs : List Cells} (e : q.ends outs = true) (field : FieldMe
 /-- The statement of a library function that the walk accepts. -/
 theorem code_of {i : Nat} {op : Impl} {args : List Nat} {brs : List SBranch}
     (src : sourceAt cx.p cx.md i = some (op, args, brs)) (plain : unverified cx.p cx.md i op = false) :
-    recorded True cx.p cx.md i = some (.invoke (relation True op) args (branchTargets i brs)) := by
-  have free : checkedSem op = none → op ≠ .inverse ∧ deferredAt cx.p cx.md i = none := fun no =>
-    ⟨by rintro rfl; exact (nomatch no), by simpa [unverified, no] using plain⟩
-  unfold relation
-  split
-  · next q => subst q; exact recorded_append src (free rfl).2
-  · next q =>
-    split
-    · next m => exact recorded_checked m src
-    · next m => exact recorded_invoke src (free m).2 (free m).1 q
+    recorded True cx.p cx.md i = some (.invoke (relation True op) args (branchTargets i brs)) :=
+  recorded_relation src plain
 
 /-- **A path is good if its next paths are.** -/
 theorem step_sound {qs : List Path} (e : q.step cx = .ok qs) (good : ∀ q' ∈ qs, q'.Good F cx) : q.Good F cx := by
@@ -1290,9 +1272,9 @@ theorem step_sound {qs : List Path} (e : q.step cx = .ok qs) (good : ∀ q' ∈ 
       obtain ⟨rets, have_, rest⟩ := Runs.ret (guarded_ret (recorded_ret stmt)) run
       rw [callers] at rest
       obtain ⟨V', tr', _, more⟩ := rest
-      cases have_.symm.trans (tr.get (get_map (cellsDen w) got))
+      cases have_.symm.trans (tr.get (Refine.Env.get_map (cellsDen w) got))
       refine good _ (.head _) H field total tab w l ⟨kn.cells, kn.regions, kn.elems, kn.hashes, kn.bases⟩ _ ?_ vs L t more ev
-      simp only [map_set_all]
+      simp only [Refine.Env.map_setAll]
       exact tr'.setAll
     · next callers =>
       split at e
@@ -1303,7 +1285,7 @@ theorem step_sound {qs : List Path} (e : q.step cx = .ok qs) (good : ∀ q' ∈ 
           obtain ⟨rets, have_, rest⟩ := Runs.ret (guarded_ret (recorded_ret stmt)) run
           rw [callers] at rest
           obtain ⟨rfl, rfl⟩ := rest
-          cases have_.symm.trans (tr.get (get_map (cellsDen w) got))
+          cases have_.symm.trans (tr.get (Refine.Env.get_map (cellsDen w) got))
           cases ev
           exact ends_sound done field kn
         · cases e
@@ -1330,7 +1312,7 @@ theorem step_sound {qs : List Path} (e : q.step cx = .ok qs) (good : ∀ q' ∈ 
             cases e
             intro H field total tab w l kn V tr vs L t run ev
             obtain ⟨vals, b, outs, t', ys, L', have_, pre, rel, br, _, more, rfl⟩ := Runs.library stmt' run
-            cases have_.symm.trans (tr.get (get_map (cellsDen w) got))
+            cases have_.symm.trans (tr.get (Refine.Env.get_map (cellsDen w) got))
             exact call_sound scope.1 scope.2 good call field total tab kn tr rel.1 br more ev
           · cases e
         · cases e
@@ -1343,7 +1325,7 @@ theorem step_sound {qs : List Path} (e : q.step cx = .ok qs) (good : ∀ q' ∈ 
           cases e
           intro H field total tab w l kn V tr vs L t run ev
           obtain ⟨vals, b, outs, t', ys, L', have_, pre, rel, br, _, more, rfl⟩ := Runs.library stmt' run
-          cases have_.symm.trans (tr.get (get_map (cellsDen w) got))
+          cases have_.symm.trans (tr.get (Refine.Env.get_map (cellsDen w) got))
           rw [silent src no] at ev
           obtain ⟨pre, rel⟩ := withdrawn_sound tab drawn pre rel.1
           exact pay_sound scope.1 scope.2 good pay field total tab kn tr pre rel br more ev
@@ -1353,7 +1335,7 @@ theorem step_sound {qs : List Path} (e : q.step cx = .ok qs) (good : ∀ q' ∈ 
           cases e
           intro H field total tab w l kn V tr vs L t run ev
           obtain ⟨vals, b, outs, t', ys, L', have_, pre, rel, br, _, more, rfl⟩ := Runs.library stmt' run
-          cases have_.symm.trans (tr.get (get_map (cellsDen w) got))
+          cases have_.symm.trans (tr.get (Refine.Env.get_map (cellsDen w) got))
           rw [silent src no] at ev
           obtain ⟨x, mem, same, w', of⟩ := ways_sound field kn scope.2 ways ⟨_, _, src⟩ pre rel
           exact shows_back scope.1 of.agree same (after_sound scope.1 good field total tab kn tr mem of br more ev)
@@ -1368,11 +1350,11 @@ theorem step_sound {qs : List Path} (e : q.step cx = .ok qs) (good : ∀ q' ∈ 
       cases e
       intro H field total tab w l kn V tr vs L t run ev
       obtain ⟨vals, have_, more⟩ := Runs.call (guarded_call (recorded_call src call)) run
-      cases have_.symm.trans (tr.get (get_map (cellsDen w) got))
+      cases have_.symm.trans (tr.get (Refine.Env.get_map (cellsDen w) got))
       refine good _ (.head _) H field total tab w l ⟨kn.cells, kn.regions, kn.elems, kn.hashes, kn.bases⟩ _ ?_ vs L t
-        (more _ (by rw [map_drop]; exact tr.drop _)) ev
+        (more _ (by rw [Refine.Env.map_drop]; exact tr.drop _)) ev
       intro x v h
-      simp only [Refine.Env.ofList, map_set_all] at h
+      simp only [Refine.Env.ofList, Refine.Env.map_setAll] at h
       exact h
 
 theorem impossible_sound {q : Path} {w : World} (ok : q.impossible = true) : ¬ Holds w q.s.facts := by

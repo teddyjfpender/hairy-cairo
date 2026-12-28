@@ -583,7 +583,7 @@ theorem branch_step {T : Table} {impl : Impl} {args : List Nat} {i br t : Nat} {
       have olt : o < outs.length := by
         rw [len]; exact (List.getElem?_eq_some_iff.mp hu').1
       rw [find_setAll_at once' hu' olt]
-      obtain ⟨x, hx, hv⟩ := get_index get (indexIn_get ha)
+      obtain ⟨x, hx, hv⟩ := Env.get_at get (indexIn_get ha)
       rw [inv K v _ hi] at hx
       cases hx
       have relI := rel ⟨K, v, _, hi, List.mem_of_getElem? (indexIn_get ha)⟩
@@ -592,7 +592,7 @@ theorem branch_step {T : Table} {impl : Impl} {args : List Nat} {i br t : Nat} {
       rw [ad, move_sound ho relI hv, chain_add]
     · cases hu.symm.trans ht
       have ad : advance T impl args i br vals outs k K = k K := by simp [advance, hi, ha]
-      rw [ad, find_setAll_not notx, find_drop_not (indexIn_none ha)]
+      rw [ad, Env.find?_setAll_of_not_mem notx, Env.find?_drop_of_not_mem (indexIn_none ha)]
       exact inv K _ _ hi
 
 theorem post_holds {T : Table} {impl : Impl} {args : List Nat} {i br : Nat}
@@ -608,7 +608,7 @@ theorem post_holds {T : Table} {impl : Impl} {args : List Nat} {i br : Nat}
   | some vr =>
     obtain ⟨v, r⟩ := vr
     simp only [hi, beq_iff_eq] at h
-    obtain ⟨x, hx, hv⟩ := get_index get h
+    obtain ⟨x, hx, hv⟩ := Env.get_at get h
     rw [inv K v r hi] at hx
     cases hx
     rw [hp] at hv
@@ -740,11 +740,11 @@ theorem okAt_covers {T : Table} {p : Sierra} {md : Meta} {i : Nat} (F : AirFns)
             @⟨u', r'', v, r, a, w, he, hi, once, ha, pos, -, -, -⟩ | ⟨he, -, -, -, -⟩
         · rw [he] at hu; cases hu
         · cases he.symm.trans hu
-          obtain ⟨x, hx, hval⟩ := get_index get pos
+          obtain ⟨x, hx, hval⟩ := Env.get_at get pos
           rw [inv K v r hi] at hx
           cases hx
           have lt : a < vals.length := by
-            rw [get_length get]; exact (List.getElem?_eq_some_iff.mp pos).1
+            rw [Env.get_length get]; exact (List.getElem?_eq_some_iff.mp pos).1
           unfold Env.ofList
           rw [find_setAll_at once (indexIn_get ha) lt, hval]
         · rw [he] at hu; cases hu
@@ -759,7 +759,7 @@ theorem okAt_covers {T : Table} {p : Sierra} {md : Meta} {i : Nat} (F : AirFns)
           rw [find_setAll_at once hw' lt]
           exact rets_ok K u r' he
         · cases ht.symm.trans hw
-          rw [find_setAll_not nxs, find_drop_not nargs, inv K _ _ hi, offs K he]
+          rw [Env.find?_setAll_of_not_mem nxs, Env.find?_drop_of_not_mem nargs, inv K _ _ hi, offs K he]
   · rename_i hv
     unfold Covers
     rw [view_none hv]
