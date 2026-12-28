@@ -5,8 +5,9 @@
 test asks it about the pinned class in `conformance/openzeppelin-erc20/` and the sources in `conformance/contract-source/openzeppelin/`
 (docs/spec/24-source-to-sierra.md, section 24.8.5):
 
-* The original and the optimized class are accepted at the same entry points, and the source of `transfer`, `approve` and
-  `transfer_from` runs the summary in `spec/HairyCairoSpec/Calls/Erc20.lean`.
+* The original and the optimized class are accepted at the same entry points, and the source of `transfer`, `approve`, `transfer_from`
+  and `transferFrom` runs the summary in `spec/HairyCairoSpec/Calls/Erc20.lean`.
+* One accepted entry point is enough for exit code 0, also if a broken class is compared with itself. `--require` asks for more.
 * These are refused: another class on one side, a changed source, an optimized class of another contract, and entry points that are not
   listed, are exchanged or that the reader does not read.
 * With `--runner`, finished runs of the optimized class from the runner of cairo-lang 2.22.0 meet all premises of the theorem. Lean checks
@@ -37,14 +38,15 @@ from check_property import CLASS, RELEASE, certify, require, run  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 ACCEPTED = {"transfer", "approve", "transfer_from", "transferFrom", "total_supply", "totalSupply", "balance_of", "balanceOf", "allowance"}
 SUMMARIES = {name: f"HairyCairoSpec.Calls.Erc20.{program}" for name, program in (
-    ("transfer", "transfer"), ("approve", "approve"), ("transfer_from", "transferFrom"))}
+    ("transfer", "transfer"), ("approve", "approve"), ("transfer_from", "transferFrom"), ("transferFrom", "transferFrom"))}
 CARRY = "HairyCairoChecker.V1.Contract.Link.carry"
 FILES = ("sierra", "casm", "cert", "costs")
 GAS = 10**7
 # After the constructor, which gives 1000 to account 12: the call, and how it ends.
 RUNS = [(("transfer", [99, 30, 0], GAS), "returned"), (("transfer", [99, 5000, 0], GAS), "panicked"),
         (("transfer", [99, 30], GAS), "panicked"), (("transfer", [99, 30, 0], 10500), "panicked"),
-        (("approve", [12, 500, 0], GAS), "returned"), (("transfer_from", [12, 99, 100, 0], GAS), "returned")]
+        (("approve", [12, 500, 0], GAS), "returned"), (("transfer_from", [12, 99, 100, 0], GAS), "returned"),
+        (("transferFrom", [12, 99, 100, 0], GAS), "returned")]
 CONSTRUCTOR = ("constructor", [0, 362025277806, 5, 0, 5524302, 3, 1000, 0, 12, 12], GAS)
 
 
@@ -78,7 +80,13 @@ class Command:
         found = {row["name"]: row["summary"] for row in answer["entries"] if "summary" in row}
         require(found == {name: x for name, x in SUMMARIES.items() if name in accepted}, f"other summaries: {found}")
         require(("original" in answer) == ("--original" in more), "the answer does not say whether it compared with the original")
+        require(("properties" in answer) == bool(accepted), "a refused answer speaks about properties, or an accepted one does not")
         return answer, accepted
+
+
+def itself(folder: Path) -> list:
+    """The option for a class that is its own original."""
+    return ["--original", *(folder / f"{name}.json" for name in ("sierra", "costs", "signatures"))]
 
 
 def original(folder: Path, signatures: Path) -> list:
@@ -103,11 +111,13 @@ def commands(command: Command, options, env: dict, keep: Path, work: Path) -> No
     require(fourth == ACCEPTED and crossed["cross_check"]["ran"] and crossed["original"]["result"] == "accepted", "not with both options")
     print(f"the optimized class: {len(ACCEPTED)} of {len(both['entries'])} entry points are accepted from the source, as for the original class")
 
-    def refused(what: str, wrong: set, source, files: list, *more, reason: str = "") -> None:
+    def refused(what: str, wrong: set, source, files: list, *more, reason: str | dict) -> None:
+        """`reason` is a part of the reason in each row, or a part for some rows and, under the name `None`, for the others."""
         answer, accepted = command.ask(source, files, *more)
         require(accepted == ACCEPTED - wrong, f"{what}: accepted {sorted(accepted)}")
-        why = [row.get("reason", "") for row in answer["entries"] if row["name"] in wrong]
-        require(all(reason in x for x in why) and why, f"{what}: refused for another reason: {why}")
+        parts = reason if isinstance(reason, dict) else {None: reason}
+        why = {row["name"]: row.get("reason", "") for row in answer["entries"] if row["name"] in wrong}
+        require(why.keys() == wrong and all(parts.get(name, parts[None]) in x for name, x in why.items()), f"{what}: refused for another reason: {why}")
         require(all("premises" not in row and "summary" not in row for row in answer["entries"] if row["result"] != "accepted"),
                 f"{what}: a refused row makes a claim")
         cases.append(what)
@@ -118,7 +128,9 @@ def commands(command: Command, options, env: dict, keep: Path, work: Path) -> No
     # Another class on one side. The broken classes have a balance check the wrong way round, or no event.
     broken = keep / "subtraction"
     refused("a broken class", moves, source, command.files(broken), reason="sierra: ")
-    refused("a broken class as a successor of the original", everything, source, command.files(broken), *original(better, broken), reason="")
+    refused("a broken class as a successor of the original", everything, source, command.files(broken), *original(better, broken),
+            reason={None: comparison + "OBL-IMPROVE", **dict.fromkeys(moves, "sierra: ")})
+    refused("a broken class as its own original", moves, source, command.files(broken), *itself(broken), reason="sierra: ")
     refused("the optimized class and a broken original", everything, source, files, *original(broken, better), reason=comparison)
     refused("a class without events", moves | {"approve"}, source, command.files(keep / "event"), reason="sierra: ")
     refused("the optimized class, and a broken class for the official one", moves, source, files, *original(better, better), "--official",
@@ -126,6 +138,8 @@ def commands(command: Command, options, env: dict, keep: Path, work: Path) -> No
     mixed = [same / "sierra.json", *files[1:]]
     answer, accepted = command.ask(source, mixed)
     require(not accepted and "OBL-COST-BIND" in answer["reason"], "accepted the CASM of one class with the Sierra of another")
+    answer, _ = command.ask(source, mixed, *original(better, better))
+    require(answer["original"]["result"] == "not-run" and "reason" not in answer["original"], "an earlier error counts as a comparison")
     refused("the costs of another program", everything, source, files, "--original", better / "original.sierra.json", better / "costs.json",
             better / "signatures.json", reason=comparison)
 
@@ -141,7 +155,8 @@ def commands(command: Command, options, env: dict, keep: Path, work: Path) -> No
     theirs = command.files(stranger)
     for what, more in (("another contract", original(stranger, stranger)), ("another contract as a successor", original(better, stranger))):
         answer, accepted = command.ask(source, theirs, *more)
-        require(not accepted & set(SUMMARIES), f"{what}: accepted {sorted(accepted)}")
+        why = {row["name"]: row.get("reason", "") for row in answer["entries"] if row["name"] in SUMMARIES}
+        require(why.keys() == SUMMARIES.keys() and all(x.startswith(("sierra: ", "class: ")) for x in why.values()), f"{what}: other reasons: {why}")
         cases.append(what)
     require(not accepted and answer["original"]["result"] == "refused", "another contract is a successor of this one")
 
@@ -155,15 +170,27 @@ def commands(command: Command, options, env: dict, keep: Path, work: Path) -> No
         return command.files(better, dict(tables, external=[row for row in rows if row]))
     refused("`transfer` is not listed", {"transfer"}, source, table({selector["transfer"]: None}), reason="no entry point with this selector")
     a, b = selector["transfer"], selector["approve"]
-    refused("two entry points exchanged", {"transfer", "approve"}, source, table({a: [a, *where[b][1:]], b: [b, *where[a][1:]]}))
+    refused("two entry points exchanged", {"transfer", "approve"}, source, table({a: [a, *where[b][1:]], b: [b, *where[a][1:]]}), reason="sierra: ")
     [extra] = [row for row in both["entries"] if row["name"] == "name"]
     require(extra["result"] == "refused" and "summary" not in extra, "`name` is accepted")
     unknown = str(int(a) + 1)
     answer, accepted = command.ask(source, table({a: [unknown, *where[a][1:]]}))
     require("transfer" not in accepted and {"kind": "external", "selector": unknown} in answer["not_in_source"], "an unknown entry point is not named")
 
+    # The exit code for the entry points that somebody needs. `name` is refused, and nothing has the name `transfers`.
+    def needs(files: list, *names: str) -> tuple:
+        done = command.start(source, files, *(x for name in names for x in ("--require", name)))
+        answer = json.loads(done.stdout)
+        require(answer["required"] == list(names) and ("properties" in answer) == (done.returncode == 0), "the answer forgets what is required")
+        return done.returncode, answer["result"], answer.get("reason")
+    require(needs(files, "transfer", "approve") == (0, "accepted", None), "refused what is accepted")
+    require(needs(command.files(broken), "approve") == (0, "accepted", None), "refused what is accepted for a broken class")
+    for names, some, bad in ((("approve", "transfer"), command.files(broken), "transfer"), (("name", "transfer", "transfers"), files, "name, transfers")):
+        require(needs(some, *names) == (1, "refused", f"required and not accepted: {bad}"), f"accepted without {bad}")
+
     # Options that do not fit.
-    for more in (["--original", better / "original.sierra.json"], [*original(better, better), *original(better, better)]):
+    for more in (["--original", better / "original.sierra.json"], [*original(better, better), *original(better, better)], ["--require"],
+                 ["--at", source.at]):
         done = command.start(source, files, *more)
         require(done.returncode == 2 and not done.stdout, "accepted wrong options")
     print(f"{len(cases)} changes are refused at the right entry points: {', '.join(cases)}")

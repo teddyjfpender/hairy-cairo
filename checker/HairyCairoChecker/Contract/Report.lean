@@ -97,11 +97,10 @@ structure Shown where
   facts : Option (List (String × Json))
 
 /-- The row of an entry point. -/
-private def rowOf (premises : List String) (known : Act → Option Lean.Name) (e : Entry) : Except String (Link p c b P e) → Shown
+private def rowOf (premises : List String) (e : Entry) : Except String (Link p c b P e) → Shown
   | .error why => ⟨e.name, e.make, e.selector, some why, none⟩
   | .ok l => ⟨e.name, e.make, e.selector, l.gap, some <| [("price", .num l.price), ("steps", .num l.steps)] ++
-      if l.gap.isNone then ("premises", Lean.toJson premises) ::
-        (e.act.toOption.bind known).toList.map fun n => ("summary", .str n.toString) else []⟩
+      if l.gap.isNone then [("premises", Lean.toJson premises)] else []⟩
 
 /-- The row as JSON. -/
 def Shown.json (r : Shown) : Json := Json.mkObj <|
@@ -123,17 +122,24 @@ structure Verdict where
 /-- The number of entry points that are accepted down to CASM. -/
 def Verdict.accepted (v : Verdict) : Nat := (v.rows.filter (·.reason.isNone)).length
 
-/-- The answer after another check. `why` has the reason if that check does not allow an entry point. -/
-private def Verdict.narrowed (v : Verdict) (whole : Bool) (why : Shown → Option String) : Verdict :=
+/-- **The cross-check.** `w` is the answer about the same files and the class that the official compiler makes from them. An entry
+point that is not accepted there is refused, and so is every one if there is no answer. Nothing becomes accepted. -/
+def Verdict.crossed (v : Verdict) (w : Except String Verdict) : Verdict :=
+  let there (r : Shown) : Option String := match w with
+    | .error why => some why
+    | .ok w => match w.rows.find? fun x => x.make == r.make && x.selector == r.selector with
+      | none => some "no such entry point"
+      | some x => x.reason
   { v with
-    whole := v.whole && whole
-    rows := v.rows.map fun r => if r.reason.isSome then r else match why r with
+    whole := v.whole && match w with | .ok w => w.whole | .error _ => false
+    rows := v.rows.map fun r => if r.reason.isSome then r else match there r with
       | none => r
-      | some why => { r with reason := some why, facts := none } }
+      | some why => { r with reason := some s!"cross-check with the class of the official compiler: {why}", facts := none } }
 
-private theorem Verdict.narrowed_only_refuses {v : Verdict} {whole : Bool} {why : Shown → Option String} {r : Shown}
-    (h : r ∈ (v.narrowed whole why).rows) (ok : r.reason = none) : r ∈ v.rows := by
-  simp only [narrowed, List.mem_map] at h
+/-- What the cross-check accepts was accepted before. -/
+theorem Verdict.crossed_only_refuses (v : Verdict) (w : Except String Verdict) {r : Shown} (h : r ∈ (v.crossed w).rows)
+    (ok : r.reason = none) : r ∈ v.rows := by
+  simp only [crossed, List.mem_map] at h
   obtain ⟨x, m, e⟩ := h
   split at e
   · exact e ▸ m
@@ -141,32 +147,31 @@ private theorem Verdict.narrowed_only_refuses {v : Verdict} {whole : Bool} {why 
     · exact e ▸ m
     · subst e; cases ok
 
-/-- **The cross-check.** `w` is the answer about the same files and the class that the official compiler makes from them. An entry
-point that is not accepted there is refused, and so is every one if there is no answer. Nothing becomes accepted. -/
-def Verdict.crossed (v : Verdict) (w : Except String Verdict) : Verdict :=
-  v.narrowed (match w with | .ok w => w.whole | .error _ => false) fun r =>
-    let there : Option String := match w with
-      | .error why => some why
-      | .ok w => match w.rows.find? fun x : Shown => x.make == r.make && x.selector == r.selector with
-        | none => some "no such entry point"
-        | some x => x.reason
-    there.map ("cross-check with the class of the official compiler: " ++ ·)
-
-/-- What the cross-check accepts was accepted before. -/
-theorem Verdict.crossed_only_refuses (v : Verdict) (w : Except String Verdict) {r : Shown} (h : r ∈ (v.crossed w).rows)
-    (ok : r.reason = none) : r ∈ v.rows := v.narrowed_only_refuses h ok
-
-/-- **The comparison with the original class.** If it fails, no entry point is accepted. -/
+/-- **The comparison with the original program.** If it fails, no entry point is accepted. -/
 def Verdict.compared {α : Type} (v : Verdict) : Except String α → Verdict
   | .ok _ => v
-  | .error why => v.narrowed false fun _ => some s!"comparison with the original program: {why}"
+  | .error why =>
+    { v with
+      whole := false
+      rows := v.rows.map fun r =>
+        if r.reason.isSome then r else { r with reason := some s!"comparison with the original program: {why}", facts := none } }
 
 /-- What the comparison accepts was accepted before. -/
 theorem Verdict.compared_only_refuses {α : Type} (v : Verdict) (w : Except String α) {r : Shown} (h : r ∈ (v.compared w).rows)
     (ok : r.reason = none) : r ∈ v.rows := by
   cases w with
   | ok => exact h
-  | error => exact v.narrowed_only_refuses h ok
+  | error =>
+    simp only [compared, List.mem_map] at h
+    obtain ⟨x, m, e⟩ := h
+    split at e
+    · exact e ▸ m
+    · subst e; cases ok
+
+/-- The names that somebody requires and that have no accepted entry point, or also one that is not accepted. -/
+def Verdict.missing (v : Verdict) (names : List String) : List String := names.filter fun name =>
+  let rows := v.rows.filter (·.name == name)
+  rows.isEmpty || rows.any (·.reason.isSome)
 
 /-- The three tables of entry points of a class: the external ones, the constructor and the L1 handlers. All three have to be given. -/
 def tables (j : Json) : Except String (List Point × List Point × List Point) := do
@@ -184,6 +189,10 @@ found two more. The answer is no defence against someone who writes the source i
 not do what our reader understood. Whoever makes that class has to be trusted. The fourth review found a way round our tool that makes it."),
   ("edition", "The reader is not told the edition and does not check that the source compiles. The answer is about editions in which it does.")]
 
+/-- One more limit. -/
+def entriesLimit : String × String := ("entries", "The table of entry points is the file of whoever asks. It is not compared with a \
+class file. entries_sha256 only names it.")
+
 /-- What the answer says about the cross-check. -/
 def crossText (ran : Bool) : String :=
   if ran then "Every accepted entry point is also accepted for a second class. Who asked says that the official compiler of this version made it \
@@ -192,16 +201,16 @@ misunderstands is refused, unless the class of the official compiler also does w
   else "The cross-check with the official compiler did not run. That the source means what the answer is about rests on our reader alone."
 
 /-- **Check a contract against its source.** The first file has the contract, and each file comes with the path of its
-module. `known` names the summary of a source, if there is one. -/
+module. -/
 def answer (which : Option String) (files : List (List String × ByteArray)) (p : V1.Sierra) (casm : V1.Casm) (cert : V1.Cert) (table : Gas.Costs)
-    (external constructor handlers : List Point) (known : Act → Option Lean.Name := fun _ => none) : Except String Verdict := do
+    (external constructor handlers : List Point) : Except String Verdict := do
   let k ← (readContract Keccak.starknet which files).mapError fun r => s!"source: {describe r}"
   let ⟨A, whole, _⟩ ← V1.Starknet.certifyCode p casm cert table
   let s := V1.Starknet.survey whole external constructor
   let rows := k.entries.map fun e =>
     let r := link s k.program e
     let point := (if e.make then constructor else external).lookup e.selector
-    rowOf (point.elim [] fun x => V1.Starknet.premises p A.md x.1) known e r
+    rowOf (point.elim [] fun x => V1.Starknet.premises p A.md x.1) e r
   -- Entry points of the class that the source does not have.
   let extra := (((external.map (false, ·.1)) ++ constructor.map (true, ·.1)).filter fun (make, s) =>
     !k.entries.any fun e => e.make == make && e.selector == s).map fun (make, s) =>
@@ -210,5 +219,16 @@ def answer (which : Option String) (files : List (List String × ByteArray)) (p 
   let extra := extra ++ handlers.map fun x => ("l1_handler", toString x.1.val)
   return ⟨rows.all (·.reason.isNone) && extra.isEmpty && k.unread.isEmpty, rows, extra,
     k.unread.map fun (x, r) => (x, describe r)⟩
+
+/-- The verdict with the summary in each accepted row whose source has one. The files are those of `answer`. -/
+def Verdict.summarized (v : Verdict) (which : Option String) (files : List (List String × ByteArray)) (known : Act → Option Lean.Name) :
+    Verdict :=
+  match readContract Keccak.starknet which files with
+  | .error _ => v
+  | .ok k => { v with rows := v.rows.map fun r =>
+      let entry := k.entries.find? fun e => e.name == r.name && e.make == r.make && e.selector == r.selector
+      match r.reason, entry.bind (·.act.toOption.bind known) with
+      | none, some n => { r with facts := r.facts.map (· ++ [("summary", .str n.toString)]) }
+      | _, _ => r }
 
 end HairyCairoChecker.V1.Contract
