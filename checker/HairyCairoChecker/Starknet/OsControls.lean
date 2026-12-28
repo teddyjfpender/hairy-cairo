@@ -763,9 +763,11 @@ theorem segmentControl {K : Trust.Kind} {x : SegmentRule} {d : Side} (i : Nat) (
 /-- **No condition on another segment can be dropped**, for each of the five builtins. The conditions on the range
 checks all hold. -/
 theorem segment_needed (K : Trust.Kind) (is : K ∈ plain) (x : SegmentRule) : ∃ m r s, SegmentControl K x m r s := by
-  refine ⟨_, _, _, segmentControl (d := spoiled K x) (target x) is ?_⟩
-  simp only [plain, List.mem_cons, List.not_mem_nil, or_false] at is
-  rcases is with rfl | rfl | rfl | rfl | rfl <;> cases x <;> decide +kernel
+  have h : ∀ K ∈ plain, ∀ x ∈ SegmentRule.all, let m := (spoiled K x).memory
+      (RangeRule.all.all fun y => rangeB m 2 toyCall beside.range y) = true ∧
+      (SegmentRule.all.all fun y => segmentB zeros K m 2 toyCall beside.range (spoiled K x).segment y == (y != x)) = true ∧
+      target x < 2 ∧ segmentBad zeros K m toyCall (target x) = true := by decide +kernel
+  exact ⟨_, _, _, segmentControl (target x) is (h K is x x.mem_all)⟩
 
 /-- **Alignment is part of the condition O3.** The first call moves the pointer forward by one cell, which is no
 whole instance. Then the second call uses cells that lie across two instances, and nothing checks them as one. This
@@ -787,20 +789,18 @@ theorem segment_needs_range (K : Trust.Kind) (is : K ∈ plain) : ∃ m r s,
     (∀ y, RangeRule.Holds m 2 toyCall r y ↔ y ≠ .o6First) ∧ OsSegmentChain zeros K m 2 toyCall r s ∧
       ¬ SegmentGood zeros K m 2 toyCall := by
   let t : Toy := { stop := 12, split := 15, before := [15, 16, 12], after := [16, 12], cells := [(10, 0)] }
-  let d : Side := { spoiled K .o5Cells with second := 14 }
-  have h : (RangeRule.all.all fun y => rangeB (d.memory t) 2 toyCall t.range y == (y != .o6First)) = true ∧
-      (SegmentRule.all.all fun y => segmentB zeros K (d.memory t) 2 toyCall t.range d.segment y) = true ∧
-      segmentBad zeros K (d.memory t) toyCall 0 = true := by
-    have is := is
-    simp only [plain, List.mem_cons, List.not_mem_nil, or_false] at is
-    rcases is with rfl | rfl | rfl | rfl | rfl <;> decide +kernel
-  refine ⟨d.memory t, t.range, d.segment, fun y => ?_, osSegmentChain_iff.mpr fun y => ?_,
-    segmentBad_sound is (by decide) h.2.2⟩
-  · have := List.all_eq_true.mp h.1 y y.mem_all
+  let d (K : Trust.Kind) : Side := { spoiled K .o5Cells with second := 14 }
+  have h : ∀ K ∈ plain, (RangeRule.all.all fun y => rangeB ((d K).memory t) 2 toyCall t.range y == (y != .o6First)) = true ∧
+      (SegmentRule.all.all fun y => segmentB zeros K ((d K).memory t) 2 toyCall t.range (d K).segment y) = true ∧
+      segmentBad zeros K ((d K).memory t) toyCall 0 = true := by decide +kernel
+  obtain ⟨range, segment, bad⟩ := h K is
+  refine ⟨(d K).memory t, t.range, (d K).segment, fun y => ?_, osSegmentChain_iff.mpr fun y => ?_,
+    segmentBad_sound is (by decide) bad⟩
+  · have := List.all_eq_true.mp range y y.mem_all
     rw [beq_iff_eq] at this
     rw [← rangeB_iff, this]
     simp
-  · exact (segmentB_iff is (paint_field _) y).mp (List.all_eq_true.mp h.2.1 y y.mem_all)
+  · exact (segmentB_iff is (paint_field _) y).mp (List.all_eq_true.mp segment y y.mem_all)
 
 /-! ## A chain that meets all conditions -/
 
@@ -891,11 +891,9 @@ theorem block_chain : OsChain blockMemory 2 blockCall blockRange := by
 /-- **All conditions on the five other segments hold**, in the same memory and for the same calls. -/
 theorem block_segments {K : Trust.Kind} (is : K ∈ plain) :
     OsSegmentChain someFns K blockMemory 2 blockCall blockRange (blockSegment K) := by
-  have h : (SegmentRule.all.all fun x => segmentB someFns K blockMemory 2 blockCall blockRange (blockSegment K) x) = true := by
-    have is := is
-    simp only [plain, List.mem_cons, List.not_mem_nil, or_false] at is
-    rcases is with rfl | rfl | rfl | rfl | rfl <;> decide +kernel
-  exact osSegmentChain_iff.mpr fun x => (segmentB_iff is (paint_field _) x).mp (List.all_eq_true.mp h x x.mem_all)
+  have h : ∀ K ∈ plain, ∀ x ∈ SegmentRule.all,
+      segmentB someFns K blockMemory 2 blockCall blockRange (blockSegment K) x = true := by decide +kernel
+  exact osSegmentChain_iff.mpr fun x => (segmentB_iff is (paint_field _) x).mp (h K is x x.mem_all)
 
 /-- The calls do use the builtins: each call takes and returns the six pointers. -/
 theorem block_ports : (List.range 2).all (fun i => (blockCall i).range.isSome &&
