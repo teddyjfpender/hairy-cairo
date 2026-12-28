@@ -6,7 +6,11 @@ import HairyCairoSpec.Sierra.Libfuncs.Enum
 import HairyCairoSpec.Sierra.Libfuncs.Boolean
 import HairyCairoSpec.Opt.Embed
 
-/-! # Executable typing rules for scalar arithmetic and small aggregates -/
+/-! # Executable typing rules for scalar arithmetic and small aggregates
+
+One `Rule` for each operation: it computes the results from the inputs, and proves that the types are kept and that no other
+result is possible. The checks behind the claims `typed` and `typed-family` look the rules up in
+`SierraCasm/AutomaticRegistry.lean` of the checker. -/
 
 namespace HairyCairoSpec.Refine.TypedFlow
 

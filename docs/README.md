@@ -14,6 +14,7 @@ user to a command.
 | [Read a report](guide/read-a-report.md) | Understand every claim, strength, state and refusal |
 | [Optimize for gas](guide/optimize.md) | Get fewer steps off-chain or a cheaper contract, and know what "never dearer" means |
 | [State a property of a contract](guide/properties.md) | Prove in Lean what one call does, and get it for the compiled code |
+| [Use the theorems in your own Lean project](guide/lean-project.md) | Build a small project on our theorems, at a fixed commit |
 | [Find where gas goes](gas.md) | See the gas of your tests by source line, and why a version is dearer |
 | [Make a contract cheaper](advise.md) | Get patches that save gas in your tests |
 | [Limit the gas of an entry point](bound.md) | Know the most gas that a call takes, for all inputs |
@@ -48,6 +49,8 @@ user to a command.
 | [Operation workbench](operation-workbench.md) | Test and price a new Sierra operation with `hc op` |
 | [Optimization lab](optimization-lab.md) | Try a rewrite rule for Sierra with `hc rule` |
 | [What verification covers](reference/coverage.md) | How the project measures its proofs, and the status reports |
+| [Map of the Lean code](reference/lean-map.md) | What each folder is for, its main theorems, and what to read to trust a result |
+| [Work on the proofs](reference/proofs.md) | Build a part, add an operation, and the checks before a pull request |
 | [Persona loops](reference/persona-loops.md) | How agents use the tools as different users, compare them with others and improve them |
 | [Local package](preview.md) | The text that ships in the package of `make package` |
 

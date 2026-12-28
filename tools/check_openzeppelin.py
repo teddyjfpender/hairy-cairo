@@ -498,6 +498,11 @@ def test(options: argparse.Namespace, env: dict, work: Path) -> None:
         require(not mixed["accepted"], f"the class with another {name} is a successor of the real one")
         controls[name] = dict(refused=sorted(refused), as_successor=mixed["error"])
 
+    # The example for users, docs/guide/lean-project.md. Its property is about the event, so the class without events is the control.
+    silent_one = folders[2 + 2 * list(BROKEN).index("event")]
+    print(run([sys.executable, "-I", ROOT / "tools/test_lean_project.py", "--evidence", same, "--evidence", better,
+               "--refused", silent_one], env).strip())
+
     results = dict(
         format="hc-openzeppelin-summaries/v1",
         about="What tools/check_openzeppelin.py found. `proved_for` is proved in Lean from premises that compiled Lean "

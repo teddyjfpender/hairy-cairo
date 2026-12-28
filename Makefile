@@ -151,6 +151,7 @@ lint-structure:
 	$(PYTHON) tools/test_lean_policy.py
 	$(PYTHON) tools/test_vm_agreement.py
 	$(PYTHON) tools/test_docs.py
+	$(PYTHON) tools/check_lean_map.py
 	$(PYTHON) tools/test_claims.py
 
 lint-rs:
@@ -206,6 +207,8 @@ test-lean: lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_described.lean
 	$(PYTHON) tools/test_calls.py
+	$(PYTHON) tools/check_lean_map.py --lean
+	$(PYTHON) tools/test_lean_project.py
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
 

@@ -3,6 +3,10 @@ import HairyCairoChecker.LirSierra
 
 /-! # A common semantic typing contract for the two whole-program policies
 
+This is the check `hc-check sierra-casm-semantic`, behind the claims `typed` and `typed-family` for programs with gas. It
+tries `Automatic` first, which gives one result for each input, and then `AutomaticOutcome`, which allows other addresses.
+`Accepted.sound` says what acceptance means.
+
 Both policies must supply a typed return family on every legal argument
 at every function. Raw deterministic results use a singleton family.
 Terminal allocation can change the rendered pointer, never the outcome.

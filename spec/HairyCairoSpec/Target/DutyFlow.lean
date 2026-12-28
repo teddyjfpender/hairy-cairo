@@ -5,7 +5,8 @@ import HairyCairoSpec.Target.Duty
 
 /-! # The local duty of the Boolean, branching and array libfuncs
 
-HONEST ONLY.
+HONEST ONLY. Each lemma gives the cells that the reference prover writes for one operation, and proves with `Serves` that the
+code then runs. This shows that a run exists. It says nothing about other provers. `Target/Duty.lean` has the format.
 -/
 
 namespace HairyCairoSpec.Target

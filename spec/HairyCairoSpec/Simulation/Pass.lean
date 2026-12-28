@@ -3,6 +3,9 @@ import HairyCairoSpec.Simulation.Transfer
 
 /-! # Evidence for one pass
 
+A pass turns a source program into a target program. This file says what one has to show about it, step by step, and
+`preserves` concludes that the target means the same as the source.
+
 Three kinds of evidence, each a proposition over an explicit order and relation. The premise that
 the order is well founded is an argument of the theorems and not a field. `Controls` can therefore
 show for each premise that dropping it makes the conclusion false.

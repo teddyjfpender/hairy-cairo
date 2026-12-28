@@ -60,6 +60,7 @@ USER_PAGES = GUIDE + ["docs/README.md", "docs/how-it-works.md", "docs/assumption
 NOT_RUN = {
     "tools/test_install.py tests this command",
     "tools/check_dist.py tests this command",
+    "tools/test_lean_project.py tests this project",
     "it needs a published release",
     "it names a file of yours",
     "it changes your toolchains",
