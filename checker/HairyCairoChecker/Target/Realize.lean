@@ -1,7 +1,7 @@
 import HairyCairoChecker.Target.Advise
 import HairyCairoChecker.Target.Reflect
 import HairyCairoSpec.Target.Forward
-import HairyCairoSpec.Variables
+import HairyCairoSpec.Refine.EnvReads
 
 /-! # The reference prover completes
 

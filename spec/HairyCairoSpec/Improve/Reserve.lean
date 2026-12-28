@@ -1,5 +1,5 @@
 import HairyCairoSpec.Improve.Lockstep
-import HairyCairoSpec.Variables
+import HairyCairoSpec.Refine.EnvReads
 
 /-!
 # The gas reserve

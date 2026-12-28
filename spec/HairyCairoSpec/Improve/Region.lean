@@ -1,6 +1,6 @@
 import HairyCairoSpec.Improve.Lockstep
 import HairyCairoSpec.Improve.Operations
-import HairyCairoSpec.Variables
+import HairyCairoSpec.Refine.EnvReads
 
 /-!
 # Symbolic execution of a loop-free function

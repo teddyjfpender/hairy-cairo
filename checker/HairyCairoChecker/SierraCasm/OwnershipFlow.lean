@@ -32,12 +32,10 @@ control-flow check and an invariant over the backend's live run.
   its frame pointer is `FrameOk`. `leaves` lists the ways a step can leave an
   entry. With it `inv_step` proves that a live step keeps the invariant, and
   `flow_trace` that every state of the live run satisfies it.
-* `flow_claim`: in every run of a program that passes `flowOk` and fits,
+* `program_flow_sound`: in every run of a program that passes `verifyFlow`,
   every first heap access is the `[[c] + k]` operand of the entry at the
-  step's `pc`. No claim is at an immediate slot or in the middle of an
-  instruction. `program_flow_sound` restates `Own.program_sound` this way,
-  and, with `modeledOk`, puts every claim at an entry of a modeled
-  statement.
+  step's `pc`, and that entry belongs to a modeled statement. No claim is at
+  an immediate slot or in the middle of an instruction.
 
 The runtime code after the image is only ever a `ret` in a live state
 (`programPc`), and is entered only by a `call` from an entry, so it returns

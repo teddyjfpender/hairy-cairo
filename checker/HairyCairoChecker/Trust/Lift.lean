@@ -1,7 +1,7 @@
 import HairyCairoSpec.Opt.Embed
 import HairyCairoSpec.Refine.Soundness
 import HairyCairoSpec.Trust.Contracts
-import HairyCairoSpec.Variables
+import HairyCairoSpec.Refine.EnvReads
 
 /-! # Lifting a Sierra execution through builtin-pointer provenance
 

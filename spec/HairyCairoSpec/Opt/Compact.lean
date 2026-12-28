@@ -63,4 +63,12 @@ theorem increment (mem : Memory) (s t : Registers) (a : CellRef) (x : ResOperand
     rw [ap, Nat.mod_eq_of_lt h] at ap'
     exact ⟨value, by omega, ap', fp'.trans fp⟩
 
+/-- The two relative displacements in a builtin cost read. A header
+may precede the program, and a return instruction occupies its end.
+The second displacement starts at the address saved by the call. -/
+theorem costLocation (header pc size : Nat) (inside : pc + 4 ≤ size) :
+    header + pc + (size - pc) = header + size ∧
+    header + pc + 2 + (size + 1 - (pc + 2)) = header + size + 1 := by
+  omega
+
 end HairyCairoSpec.Opt.Compact

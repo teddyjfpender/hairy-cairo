@@ -159,4 +159,12 @@ theorem crossSum (a b c d : Nat) :
     Nat.div_pos_iff]
   simp
 
+/-- A two-limb numerator whose high limb is at most one becomes narrow
+after exact unsigned division by two, independently of its low bit. -/
+theorem half_high_zero {a b : Nat} (ha : a < D) (hb : b ≤ 1) :
+    (pack a b / 2) / D = 0 := by
+  apply Nat.div_eq_of_lt
+  unfold pack
+  omega
+
 end HairyCairoSpec.Opt.Limbs

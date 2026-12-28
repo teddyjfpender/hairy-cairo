@@ -1,5 +1,5 @@
 import HairyCairoSpec.Refine.Prefix
-import HairyCairoSpec.Variables
+import HairyCairoSpec.Refine.EnvReads
 
 /-! # Whole-program gas ledger
 

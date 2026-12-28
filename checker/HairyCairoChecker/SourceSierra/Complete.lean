@@ -1,5 +1,5 @@
 import HairyCairoChecker.SourceSierra.Explore
-import HairyCairoSpec.Variables
+import HairyCairoSpec.Refine.EnvReads
 
 /-!
 # An exploration lists every ending

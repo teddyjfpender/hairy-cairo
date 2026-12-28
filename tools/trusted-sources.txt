@@ -88,7 +88,7 @@
 # core::panics::PanicResult name as the core type. No proof depends on the
 # name. See the exactness section of docs/spec/02-trust-base.md.
 spec HairyCairoSpec
-spec/HairyCairoSpec Felt Variables
+spec/HairyCairoSpec Felt
 # Cairo is the source semantics: values, the corelib operation table, the core
 # syntax, the evaluator and the behaviours are specification. Laws holds only
 # theorems, and the Examples files only controls; they add no assumption.
@@ -280,8 +280,8 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # that it finds all of them.
 # Improve/Join states how the CASM of the new program relates to the old one (Joined).
 # To review: Honest, others and Joined. Improve/JoinCases and JoinRun are proof.
-# Improve/Typing has the tables about the types of raw operations. Improve/Infer proves the types of their results, Improve/Ready
-# their preconditions, and Improve/Account bounds the gas counter. All are proof.
+# Improve/Typing computes the types of raw operations. Improve/Infer proves the types of their results and Improve/Ready
+# their preconditions, so Typing need not be trusted. Improve/Account bounds the gas counter and is proof.
 # Improve/JoinTyped states JoinedTyped, which is Joined with fewer premises. To review: tyOf, Supplied,
 # Hosted, EveryRun, Replaces and JoinedTyped, and Ty.Good in the specification. Arrived and Performed in SierraCasm/Performed
 # say what the machine run does.

@@ -1551,6 +1551,11 @@ theorem entry_credit (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) (H :
   rw [(c.entryCredit f hf).1, no]
   rfl
 
+/-- Returned credit is never negative. -/
+theorem credOut_nonneg (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) (i : Nat)
+    (vs : List Value) : 0 ≤ (c.L H A).credOut i vs :=
+  HairyCairoSpec.Gas.slotVal_nonneg
+
 /-- What a reachable `gas_metadata` site satisfies, with the wallet `W` of the run. -/
 def SiteSafe (p : V1.Sierra) (md : Meta) (H : Sierra.RunContext) (W : Nat → Int)
     (owner : Nat → Option Nat) (j : Nat) (Wv : Env Value) : Prop :=
@@ -1670,6 +1675,12 @@ theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : S
       simp only [hs]
       omega
   next => exact kind.elim
+
+/-- The level at an entry is the gas argument (or `0` without gas). -/
+theorem entry_level (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) {e x : Nat} {V : Env Value}
+    {g : Felt} (owner : ownerOf c.own e = some x) (bound : V.find? x = some [g]) :
+    level (c.L H A) e V = some (g.val : Int) :=
+  (HairyCairoSpec.Gas.level_some (L := c.L H A) owner).mpr ⟨g, bound, rfl⟩
 
 end Composed
 
