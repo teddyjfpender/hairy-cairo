@@ -73,6 +73,49 @@ def member (n : Nat) : P Member := do
   expect ":"
   return ⟨as, e, how, x, ← type n⟩
 
+/-- What a `use` names. -/
+def use : Nat → P Use
+  | 0 => unsupported "a `use` that is too deep"
+  | n + 1 => do
+      let (xs, more) ← path n
+      if more then
+        expect "{"
+        let (us, trail) ← list "}" (use n) n
+        return .group xs us trail
+      return .one xs (← if ← eat "as" then some <$> name else pure none)
+
+/-- Generic parameters, if there are any. -/
+def generics (n : Nat) : P (List Generic × Bool) := do
+  unless ← eat "<" do return ([], false)
+  let (gs, trail) ← list ">" (do
+    if ← eat "+" then return .impl none (← type n)
+    if ← eat "impl" then
+      let x ← name
+      expect ":"
+      return .impl (some x) (← type n)
+    if (← peek) ∈ ["const", "-"] then unsupported s!"generic parameter with `{← peek}`"
+    return .type (← name)) n
+  if gs.isEmpty then unsupported "empty generic parameters"
+  return (gs, trail)
+
+/-- The tokens up to the brace that closes a body. -/
+def upTo : Nat → List Token → Option (List Token × List Token)
+  | _, [] => none
+  | 0, .sym "}" :: ts => some ([], ts)
+  | n, t :: ts =>
+      let n := match t with | .sym "{" => n + 1 | .sym "}" => n - 1 | _ => n
+      (upTo n ts).map fun (a, b) => (t :: a, b)
+
+/-- A body. One that the parser cannot read stays as text. -/
+def body (n : Nat) : P Body := fun ts =>
+  match Cairo.Parser.body n ts with
+  | .ok (b, rest) => .ok (.read b, rest)
+  | .error e => match ts with
+    | .sym "{" :: ts => match upTo 0 ts with
+      | some (a, rest) => .ok (.text a e, rest)
+      | none => .error e
+    | _ => .error e
+
 /-- The rest of the head of a function after `fn`. -/
 def head (n : Nat) (as : List Tag) (e : Bool) : P Head := do
   let x ← name
@@ -91,24 +134,73 @@ def braced {α : Type} (item : P α) : Nat → P (List α)
       let x ← item
       return x :: (← braced item n)
 
+/-- A constant after `const`: name, type and value. -/
+def constant (n : Nat) : P (String × TyC × Option Ex) := do
+  let x ← name
+  expect ":"
+  let t ← type n
+  let e ← if ← eat "=" then some <$> Cairo.Parser.expr n 100 true else pure none
+  expect ";"
+  return (x, t, e)
+
+/-- A member of a trait or an impl. -/
+def part (n : Nat) : P Part := do
+  let as ← tags n
+  if (← peek) = "const" ∧ as.isEmpty then
+    skip
+    let (x, t, e) ← constant n
+    return .const x t e
+  expect "fn"
+  let h ← head n as false
+  if ← eat ";" then return .fn h none
+  return .fn h (some (← body n))
+
+/-- The tokens up to the end of a declaration, `n` braces deep. -/
+def toEnd : Nat → List Token → Option (List Token × List Token)
+  | _, [] => none
+  | 0, .sym ";" :: ts => some ([.sym ";"], ts)
+  | 1, .sym "}" :: ts => some ([.sym "}"], ts)
+  | n, t :: ts =>
+      let n := match t with | .sym "{" => n + 1 | .sym "}" => n - 1 | _ => n
+      (toEnd n ts).map fun (a, b) => (t :: a, b)
+
+/-- A declaration as text. -/
+def raw (n : Nat) (e : Refusal) : P ItemC := do
+  let as ← tags n
+  let shown ← eat "pub"
+  let inner ← if shown then eat "(" else pure false
+  if inner then expect "crate"; expect ")"
+  let k ← peek
+  unless k ∈ kinds do throw e
+  skip
+  let x ← name
+  match toEnd 0 (← get) with
+  | some (ts, rest) => set rest; return .raw as inner (shown && !inner) k x ts e
+  | none => throw e
+
+/-- A declaration, or its text if the parser cannot read it. -/
+def orRaw (n : Nat) (read : P ItemC) : P ItemC := fun ts =>
+  match read ts with
+  | .ok r => .ok r
+  | .error e => raw n e ts
+
 /-- One declaration. -/
 def item : Nat → P ItemC
   | 0 => unsupported "a module that is too deep"
-  | n + 1 => do
+  | n + 1 => orRaw n do
       let as ← tags n
       let e ← eat "pub"
       if (← peek) = "(" then unsupported "scoped visibility"
       match ← peek with
       | "use" =>
           skip
-          if let a :: _ := as then unsupported s!"attribute `{"::".intercalate a.name}` on `use`"
-          let (xs, more) ← path n
-          let names ← if more then do
-              expect "{"
-              some <$> list "}" name n
-            else pure none
+          let u ← use n
           expect ";"
-          return .use e xs names
+          return .use as e u
+      | "const" =>
+          skip
+          let (x, t, some v) ← constant n | unsupported "a constant without a value"
+          return .const as e x t v
       | "struct" =>
           skip
           let x ← name
@@ -129,22 +221,13 @@ def item : Nat → P ItemC
       | "fn" =>
           skip
           let h ← head n as e
-          return .fn h (← Cairo.Parser.body n)
+          return .fn h (← body n)
       | "trait" =>
           skip
           let x ← name
-          expect "<"
-          let t ← name
-          expect ">"
+          let gs ← generics n
           expect "{"
-          let fs ← braced (do
-            let as ← tags n
-            expect "fn"
-            let h ← head n as false
-            if (← peek) = "{" then unsupported "a default implementation"
-            expect ";"
-            return h) n
-          return .trait as e x t fs
+          return .trait as e x gs (← braced (part n) n)
       | "impl" =>
           skip
           let x ← name
@@ -152,15 +235,12 @@ def item : Nat → P ItemC
             let t ← type n
             expect ";"
             return .alias as e x t
+          let gs ← generics n
           expect "of"
           let t ← type n
+          if (← peek) = ";" then unsupported "an impl without a body"
           expect "{"
-          let fs ← braced (do
-            let as ← tags n
-            expect "fn"
-            let h ← head n as false
-            return (h, ← Cairo.Parser.body n)) n
-          return .impl as e x t fs
+          return .impl as e x gs t (← braced (part n) n)
       | "component" =>
           skip
           expect "!"
@@ -173,7 +253,7 @@ def item : Nat → P ItemC
       | "mod" =>
           skip
           let x ← name
-          if (← peek) = ";" then unsupported "a module in another file"
+          if ← eat ";" then return .file as e x
           expect "{"
           return .mod as e x (← braced (item n) n)
       | other => unsupported s!"`{other}` declaration"

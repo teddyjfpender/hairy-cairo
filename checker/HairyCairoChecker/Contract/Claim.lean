@@ -46,8 +46,8 @@ calldata, every amount of gas and all replies of the host. -/
 theorem compare_sound {p : V1.Sierra} {md : Meta} {P : Cairo.Program} {f : SFunc} {a : Act} {fuel price n : Nat}
     (ok : named p md = true) (e : compare p md P f a fuel = .ok (price, n)) {F : Trust.AirFns} {cap : Nat}
     {i : Frame cap} {t : Trace Request EndToEnd.Reply} {o : EndToEnd.Outcome} (h : Performs F p md f i t o) :
-    HairyCairoSpec.Contract.Runs P a price i t o.ending := by
-  obtain ⟨H, q, vs, L, sizes, total, field, _, data, run, ev, rfl⟩ := h
+    HairyCairoSpec.Contract.Runs (pedersen F) P a price i t o.ending := by
+  obtain ⟨H, q, vs, L, sizes, total, field, tab, data, run, ev, rfl⟩ := h
   unfold compare at e
   dsimp only at e
   cases hw : walk ⟨p, md, P, firstPrice p md 16 f.entry⟩ fuel (start f (f.params.length - 3) a) with
@@ -92,7 +92,7 @@ theorem compare_sound {p : V1.Sierra} {md : Meta} {P : Cairo.Program} {f : SFunc
         low j lt]
     · simp only [h₀, h₁, h₂, h₃]
   clear_value w
-  have good := walk_sound hw H field total w l ⟨⟨noFacts, nofun⟩, ?_, nofun⟩ _ ?_ vs L t (traced_recorded ok field run) ev
+  have good := walk_sound (F := F) hw H field total tab w l ⟨⟨noFacts, nofun⟩, ?_, nofun, nofun, nofun⟩ _ ?_ vs L t (traced_recorded ok field run) ev
   · unfold Path.Shows at good
     simp only [start, Term.eval, h₀, Felt.val_ofNat'] at good
     have small : (i.gas.val - entryCost) % PRIME = i.gas.val - entryCost :=
@@ -122,7 +122,7 @@ def Follows (p : V1.Sierra) (b : Class Artifact) (P : Cairo.Program) (a : Act) (
     (t : Trace Request EndToEnd.Reply) (o : EndToEnd.Outcome) (c : Nat), (starknet cap).Conforms i [] t →
     (platform F p cap).fits b i seat → EndToEnd.Shows (platform F p cap) b i seat m t o c →
     if i.gas.val < entryCost then t = [] ∧ o.ending = .refused [text "Out of gas"]
-    else HairyCairoSpec.Contract.Runs P a price i t o.ending
+    else HairyCairoSpec.Contract.Runs (pedersen F) P a price i t o.ending
 
 /-- The row of an entry point in the Sierra class. -/
 def Row (p : V1.Sierra) (c : Class Gas.Costs) (make : Bool) (s : Felt) (f : SFunc) : Prop :=

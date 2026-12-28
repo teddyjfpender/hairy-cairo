@@ -268,3 +268,4 @@ import HairyCairoSpec.Starknet.LinkControls
 import HairyCairoSpec.Contract.Action
 import HairyCairoSpec.Contract.Reader
 import HairyCairoSpec.Contract.Entry
+import HairyCairoSpec.Contract.Controls

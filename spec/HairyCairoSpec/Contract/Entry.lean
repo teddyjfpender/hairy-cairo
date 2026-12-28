@@ -1,5 +1,6 @@
 import HairyCairoSpec.Contract.Reader
 import HairyCairoSpec.Starknet.Host
+import HairyCairoSpec.Trust.Contracts
 
 /-!
 # Calls of an entry point
@@ -15,19 +16,22 @@ namespace HairyCairoSpec.Contract
 open HairyCairoSpec.EndToEnd (Trace Request Reply Ending)
 open HairyCairoSpec.Starknet (Frame entryCost text)
 
+/-- The hash that the Pedersen builtin computes. -/
+def pedersen (F : Trust.AirFns) : Hash := fun x y => (F.pedersen [x, y]).headD 0
+
 /-- **What a call of the entry point `a` may show.** With at least `price` gas after the entry charge it asks
 the host what the source asks, in the same order and with the same arguments, and it ends with the data of the
 source. With less gas it asks nothing and panics with `'Out of gas'`. The gas of requests and the gas that is
-left are not part of the claim. -/
-def Runs (P : Cairo.Program) (a : Act) (price : Nat) {cap : Nat} (i : Frame cap) (t : Trace Request Reply) (e : Ending) :
+left are not part of the claim. `hash` is the hash of storage addresses. -/
+def Runs (hash : Hash) (P : Cairo.Program) (a : Act) (price : Nat) {cap : Nat} (i : Frame cap) (t : Trace Request Reply) (e : Ending) :
     Prop :=
   if i.gas.val - entryCost < price then t = [] ∧ e = .panicked [text "Out of gas"]
-  else ∃ r, a.Shows P [] i.calldata.val t r ∧ e = r.ending
+  else ∃ r, a.Shows hash P [] i.calldata.val t r ∧ e = r.ending
 
 /-- **The source fixes everything but the replies.** Two runs of one call make the same requests until the host
 answers differently, and end alike if it never does. -/
-theorem Runs.twin {P : Cairo.Program} {a : Act} {price cap : Nat} {i : Frame cap} {s t : Trace Request Reply} {e e' : Ending}
-    (h : Runs P a price i s e) (h' : Runs P a price i t e') :
+theorem Runs.twin {hash : Hash} {P : Cairo.Program} {a : Act} {price cap : Nat} {i : Frame cap} {s t : Trace Request Reply} {e e' : Ending}
+    (h : Runs hash P a price i s e) (h' : Runs hash P a price i t e') :
     (s = [] ∧ t = [] ∧ e = e') ∨ ∃ q r, e = q.ending ∧ e' = r.ending ∧ Twin s q t r := by
   unfold Runs at h h'
   split at h
