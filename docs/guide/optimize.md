@@ -207,6 +207,30 @@ the check.** `hc verify` compares with `known.contract_class.json` and not with 
 
 Few contracts have such calls. [We found](../../bench/contracts/REPRICE.md#calls-on-constants) them in three of the 12 measured classes.
 
+### Entry points as one tree
+
+For the calls of a token, one more tool saves more than `hc optimize`. It opens all calls of an entry point and removes the
+work that is done twice or only passes results along:
+
+<!-- not run: it names a file of yours -->
+```sh
+python3 -I tools/unfold_class.py "$(command -v hc-oracle)" "$(command -v hc-check)" "$(command -v hc-opt)" \
+  OLD.contract_class.json -o NEW.contract_class.json
+hc certify NEW.contract_class.json --original OLD.contract_class.json --require optimized-to-original
+```
+
+The report of the first command says which functions changed and why the others did not. **The last command is the check**,
+as above. We ran it on four unfolded classes, a token, an account, an ERC721 and a multisig, and it certified all four.
+
+The code gets much longer. For the token the CASM grows from 8,604 to 30,592 words and the Sierra from 3,402 to 18,917 felts, so look at `words` in the report and at the price of a declaration.
+`--words` sets a limit. With `--words 20000` the token has 15,200 words: `transfer` is still unfolded, and only
+`transfer_from` and its second name `transferFrom` go back.
+
+Two kinds of entry points do not change: those with a loop, and those that the checker refuses. The second kind has ordinary calls too, such as `transfer_from` of an ERC721.
+
+Use this tool or `hc optimize`, and not both. For the token we tried both orders, and `hc certify` refused both results
+against the original. The combination saved little more. [The measurements](../spec/25-improvement.md#257-what-is-left-in-a-token-call) are in chapter 25.
+
 ### Keep a property that you proved
 
 If you proved a property of the original contract in Lean, it can hold for the optimized class without a new proof. This depends on

@@ -40,6 +40,11 @@ This file lists what changed for people who use hairy-cairo.
   `contract_source`, only with this option. See [Compare a contract with its Cairo source](docs/certify.md#compare-a-contract-with-its-cairo-source).
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
+- `hc-opt unfold` and `tools/unfold_class.py` write entry points without loops as one tree, as a separate step
+  from `hc optimize`. The unchanged checker compares the result with the original. A `transfer` of the pinned ERC20 of
+  OpenZeppelin costs 173,800 gas in place of 196,330, if amounts and balances are below 2^128. The code of the class gets
+  more than three times as long. Other classes save little or nothing, for two reasons: entry points with a loop stay as they
+  are, and the checker refuses some others, such as `transfer_from` of the pinned ERC721. See [Optimize](docs/guide/optimize.md#entry-points-as-one-tree).
 
 - An [example workflow for a contract](docs/guide/examples/contract.yml): it certifies the class, looks for a cheaper one and checks
   that against the first one. Our tests run its commands. We have not run it on GitHub.

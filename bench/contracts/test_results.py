@@ -19,6 +19,7 @@ from budgets import plan  # noqa: E402
 import original  # noqa: E402
 import spending  # noqa: E402
 import swaps  # noqa: E402
+import unfolded  # noqa: E402
 
 # The default rules of `hc optimize --contract` for Sierra, in their order.
 RULES = ("products", "narrow", "divisions", "share", "reuse", "joins", "refund")
@@ -327,6 +328,19 @@ class Repriced(unittest.TestCase):
             self.assertEqual([[side["gas"] for side in pair] for pair in rows],
                              [c["gas_consumed"] for c in calls[name]["calls"]])
             self.assertTrue(all(sum(side["groups"].values()) == side["gas"] for pair in rows for side in pair))
+
+    def test_unfolded(self):
+        """The two tables about unfolded entry points in chapter 25. No call costs more."""
+        chapter = (HERE.parents[1] / "docs/spec/25-improvement.md").read_text()
+        doc, spent, before = (read(HERE / f"{name}.json") for name in ("unfolded", "unfolded-spending", "spending"))
+        self.assertIn(unfolded.table(doc), chapter)
+        self.assertIn(spending.ceiling(before, spent), chapter)
+        for name, row in doc["contracts"].items():
+            self.assertTrue(all(new <= old for old, new in (c["gas_consumed"] for c in row["calls"])))
+            self.assertEqual([c["gas_consumed"][0] for c in row["calls"]],
+                             [old["gas"] for old, _ in before["contracts"][name]])
+        self.assertEqual([[side["gas"] for side in p] for p in spent["contracts"]["openzeppelin"]],
+                         [c["gas_consumed"] for c in doc["contracts"]["openzeppelin"]["calls"]])
 
     def test_heldout(self):
         """Classes that no setting was chosen on, with synthetic calls. None costs more."""

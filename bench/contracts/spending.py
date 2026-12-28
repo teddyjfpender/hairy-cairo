@@ -156,6 +156,28 @@ CHOSEN = [("ERC20 `transfer`", "openzeppelin", "transfer"), ("ERC20 `transfer_fr
           ("Vesu V2", "vesu-v2", None), ("Renderer", "death-mountain-renderer", None)]
 
 
+TOKEN = ("transfer", "approve", "transfer_from", "balance_of")
+
+
+def ceiling(now, unfolded):
+    """What a compiler could save at most in each token call, from the records of `hc optimize` and of `unfolded.py`.
+    The requests have to stay. The last column is the saving if all else cost nothing."""
+    out = ["| Call | Class | Gas | Requests | Of it paid at the host | Hashes | Rest | If hashes and rest were free |",
+           "| --- | --- |" + " ---: |" * 6]
+    first = lambda record, name: next(p for p in record["contracts"]["openzeppelin"]
+                                      if p[0]["name"] == name and p[0]["status"] == "success")
+    for name in TOKEN:
+        old, new = first(now, name)
+        again, best = first(unfolded, name)
+        require(old["gas"] == again["gas"], f"{name}: the records are about different classes")
+        for label, row in (("original", old), ("`hc optimize`", new), ("unfolded", best)):
+            asked, hashes = row["groups"]["requests"], row["groups"]["hashes"]
+            rest = row["gas"] - asked - hashes
+            out.append(f"| `{name}` | {label} | {row['gas']:,} | {asked:,} | {row['host']:,} | {hashes:,} | {rest:,} | "
+                       f"{100 * (hashes + rest) / row['gas']:.1f}% |")
+    return "\n".join(out)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--ekubo", type=Path)
@@ -166,6 +188,9 @@ def main():
     parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
     parser.add_argument("--suite", choices=["contracts", "clob"], default="contracts")
     parser.add_argument("--only", action="append")
+    parser.add_argument("--ceiling", type=Path, metavar="RECORD",
+                        help="print what a compiler could save at most in each token call. RECORD is an earlier output "
+                             "for the classes of `hc optimize`, and --saved is the folder of unfolded.py")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     index, rows = replay.load(), {}
@@ -186,6 +211,8 @@ def main():
     args.out.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
     if args.saved and all(c in rows for _, c, _ in CHOSEN):
         print(table(record, CHOSEN))
+    if args.ceiling:
+        print(ceiling(read(args.ceiling), record))
 
 
 if __name__ == "__main__":

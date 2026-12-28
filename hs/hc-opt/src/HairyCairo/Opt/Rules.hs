@@ -9,6 +9,7 @@
 -- > hc-opt offer RULE <sierra> [<casm>] [options]
 -- > hc-opt make  RULE <sierra> [<casm>] [--sites <json>] [options]
 -- > hc-opt known-calls <sierra> -o <sierra>
+-- > hc-opt unfold <sierra> --signatures <file> --costs <file> -o <sierra> [--only <json list of functions>]
 --
 -- Options: @--plan <json file>@ (the plan of @hc-check plan-fold@ or @plan-product@),
 -- @--no-gas@ or @--allow-metered@ (Sierra rules), @--v1 <certificate>@ (o2 only: carries a
@@ -50,6 +51,7 @@ import HairyCairo.Opt.O2.Rewrite (Rewritten, sizeOf)
 import HairyCairo.Opt.O2.Unroll (unrollProgram)
 import HairyCairo.Opt.Repr (reprCertificate)
 import HairyCairo.Opt.Source
+import HairyCairo.Opt.Unfold (Unfolded (..), decodePrices, decodeSignatures, unfold)
 import HairyCairo.Sierra.Json (decodeProgram, encodeProgram)
 import HairyCairo.Sierra.Program
 import HairyCairo.Superopt.Code (assemble, fromDoc)
@@ -373,6 +375,15 @@ main = getArgs >>= \case
     BS.writeFile out (encodeProgram new)
     let shown (Folded i (FunctionId f) (FunctionId g)) = object ["statement" .= i, "caller" .= f, "callee" .= g]
     say (object ["format" .= String "hc-known-calls/v1", "calls" .= map shown folds])
+  "unfold" : sierra : "--signatures" : table : "--costs" : costs : "-o" : out : more | Just ids <- choice more -> do
+    program <- BS.readFile sierra >>= either (stop 2) pure . decodeProgram
+    sigs <- BS.readFile table >>= either (stop 2) pure . decodeSignatures
+    prices <- BS.readFile costs >>= either (stop 2) pure . decodePrices
+    (new, done, left) <- either (stop 2) pure (unfold sigs prices ids 6000 program)
+    BS.writeFile out (encodeProgram new)
+    let shown (Unfolded (FunctionId f) a b) = object ["function" .= f, "statements" .= [a, b]]
+        kept (FunctionId f, why) = object ["function" .= f, "reason" .= why]
+    say (object ["format" .= String "hc-unfold/v1", "unfolded" .= map shown done, "kept" .= map kept left])
   verb : name : rest | verb `elem` ["offer", "make"], Just r <- find name -> do
     (files, flags) <- either (stop 2) pure (split rest)
     let known = ["--sites", "--plan", "--v1", "--no-gas", "--allow-metered", "--allow-growth"]
@@ -397,6 +408,10 @@ main = getArgs >>= \case
       else either (stop 3) (\m -> say (object ["program" .= madeProgram m, "witness" .= madeWitness m, "report" .= madeReport m])) (ruleMake r input sites)
   _ -> stop 2 usage
   where
+    choice = \case
+      [] -> Just Nothing
+      ["--only", ids] -> Just . Set.fromList . map FunctionId <$> either (const Nothing) Just (eitherDecodeStrict' (encodeUtf8 (T.pack ids)))
+      _ -> Nothing
     json f = BS.readFile f >>= either (stop 2 . ((f <> ": ") <>)) pure . eitherDecodeStrict'
     say = BL.putStrLn . encode
     split args = go args [] []
@@ -407,7 +422,7 @@ main = getArgs >>= \case
       | otherwise = go rest (o : fs) os
 
 usage :: String
-usage = "usage: hc-opt rules | hc-opt known-calls <sierra> -o <sierra> | hc-opt (offer|make) RULE <sierra> [<casm>] [--sites <json>] [--plan <file>] [--no-gas|--allow-metered] [--v1 <file>] [--allow-growth]"
+usage = "usage: hc-opt rules | hc-opt known-calls <sierra> -o <sierra> | hc-opt unfold <sierra> --signatures <file> --costs <file> -o <sierra> [--only <json>] | hc-opt (offer|make) RULE <sierra> [<casm>] [--sites <json>] [--plan <file>] [--no-gas|--allow-metered] [--v1 <file>] [--allow-growth]"
 
 stop :: Int -> String -> IO a
 stop n msg = hPutStrLn stderr ("hc-opt: " <> msg) >> exitWith (ExitFailure n)
