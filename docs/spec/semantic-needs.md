@@ -1,5 +1,8 @@
 # What each unproved program still needs
 
+> **History.** This is a measurement at commit `f7c273d2`, with notes on what came later. [What is missing](source-frontier.md) is the list
+> that `make conform` keeps up to date.
+
 A semantic refusal names only the first obstacle. This page lists all of them.
 It covers the 71 programs of the 2.22.0 corpus that had no proved semantic
 typing on either route at revision `f7c273d2`. The method asks the checker's own

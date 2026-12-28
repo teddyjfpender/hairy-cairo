@@ -1,5 +1,8 @@
 # 04 Certificates: addendum for the O1 pilot (`hc-cert/sierra-opt/v0`)
 
+> **History.** This was the proposal for the first optimizer pilot. Today `hc optimize` keeps a loop rewrite only if
+> `hc-check o1-loop` accepts it. No checker covers the rule for ranges, and `hc optimize` does not use it. [Chapter 27](27-optimizer.md) describes the present certificate and what each check covers.
+
 Status: proposed addendum to [04-certificates](04-certificates.md), written on branch
 `o1/pilot` for the O1 parity pilot (`bench/o1/`, `hs/hc-opt`). It coordinates the certificate
 obligations of the two path-S rule families the pilot implements from

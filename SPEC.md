@@ -1,6 +1,8 @@
 # hairy-cairo engineering specification
 
-Status: draft for M0. Owner: the hairy-cairo maintainers. Every number in this
+Owner: the hairy-cairo maintainers. This page has the goals, the limits and the map of the chapters.
+The goals and milestones are from the start of the project. For the present state, see
+[what is ready](docs/reference/command-status.md) and [the numbers](docs/reference/coverage.md). Every number in this
 specification was produced by a command recorded next to it, or is marked
 UNMEASURED. Claims about Starknet protocol behaviour, security or regulation are
 marked NEEDS-VERIFICATION until checked against a primary source.
@@ -73,7 +75,7 @@ Honest expectations, so nobody is surprised later.
 | Axis | Expected gain | Basis |
 |------|---------------|-------|
 | **Assurance** | Large (the "orders of magnitude" axis) | The upstream code that must currently be trusted for Sierra→CASM alone is cairo-lang-sierra-to-casm (10,444 non-test lines), cairo-lang-casm (3,425), cairo-lang-sierra-gas (3,010), cairo-lang-sierra-ap-change (1,249) and much of cairo-lang-sierra (15,291). Command in [02-trust-base](docs/spec/02-trust-base.md). The replacement trusted base is the Lean spec plus checker, target size UNMEASURED until M2. Gains here are qualitative (bugs that can no longer reach a prover) more than a single ratio. |
-| **Generated-code cost** | Modest: estimated 1.3x to 3x on proving cost for arithmetic-heavy programs, **unproven** | Sources: per-value representation choice removes range checks; cross-statement fusion removes `store_temp` traffic; superoptimised libfunc bodies. No measurement exists yet. The lower bounds (G5) will tell us how much room is actually there. |
+| **Generated-code cost** | Modest: estimated 1.3x to 3x on proving cost for arithmetic-heavy programs, **unproven** | Sources: per-value representation choice removes range checks; cross-statement fusion removes `store_temp` traffic; superoptimised libfunc bodies. This was the first estimate. [Measured on contracts](docs/spec/28-results.md) that no setting was tuned on, the median successful call saves nothing. The lower bounds (G5) are not done. |
 | **Compile speed** | Small | Sierra→CASM is close to linear in program size upstream; we might win constant factors in the Haskell or Rust path, but it is not a goal. |
 
 ## 5. Chapter map
@@ -81,27 +83,29 @@ Honest expectations, so nobody is surprised later.
 | Chapter | Summary |
 |---------|---------|
 | [00-overview](docs/spec/00-overview.md) | Architecture in one page; data flow; who produces and who checks what. |
-| [01-compat](docs/spec/01-compat.md) | Pinned upstream (2.22.0), version skew with installed Scarb 2.18.0, Starknet deployment model, allowed-libfunc lists, measured upstream facts. |
+| [01-compat](docs/spec/01-compat.md) | Pinned upstream (2.22.0), the Scarb that projects need, Starknet deployment model, allowed-libfunc lists, measured upstream facts. |
 | [02-trust-base](docs/spec/02-trust-base.md) | What is trusted, what is checked, what is merely tested. The soundness theorem we owe. |
 | [03-pipeline-and-IRs](docs/spec/03-pipeline-and-IRs.md) | Each IR: definition, invariants, who checks them. Cairo AST, Core, LIR, Sierra, CASM-IR, CASM bytes. |
 | [04-certificates](docs/spec/04-certificates.md) | Certificate formats per stage, starting with Sierra→CASM: per-libfunc proof references plus per-program glue obligations. |
 | [05-lean-spec](docs/spec/05-lean-spec.md) | Lean module map for `spec/` and `checker/`; axiom policy; proof obligations per libfunc. |
 | [06-cost-model](docs/spec/06-cost-model.md) | Metrics, versioned cost tables with provenance, calibration procedure. No hand weights. |
-| [07-optimiser](docs/spec/07-optimiser.md) | E-graph over LIR/Sierra with extraction by measured cost, per-value representation, superoptimised sequences, lower bounds. |
+| [07-optimiser](docs/spec/07-optimiser.md) | History: the first plan of the optimizer, which chapter 27 replaces. E-graph over LIR/Sierra with extraction by measured cost, per-value representation, superoptimised sequences, lower bounds. |
 | [08-two-implementations](docs/spec/08-two-implementations.md) | Haskell and Rust roles; how improvements flow; what "identical" means. |
 | [09-conformance-and-forgeries](docs/spec/09-conformance-and-forgeries.md) | Corpus, manifests, forgery classes, mutation operators, CI policy. |
 | [10-benchmarks](docs/spec/10-benchmarks.md) | Programs, scoreboard schema, provenance, honesty rules. |
 | [11-layout-and-dependency-rules](docs/spec/11-layout-and-dependency-rules.md) | Canonical tree, dependency rules, the lint that enforces them. |
 | [12-coding-standards](docs/spec/12-coding-standards.md) | Lean, Haskell, Rust and Python standards. |
-| [13-roadmap](docs/spec/13-roadmap.md) | Milestones M0 to M6 with exit criteria. |
+| [13-roadmap](docs/spec/13-roadmap.md) | History: the first plan, with the milestones M0 to M6 and their exit criteria. |
 | [14-risks](docs/spec/14-risks.md) | Risk register with owners, triggers and mitigations. |
 | [15-front-end](docs/spec/15-front-end.md) | Front-end pipeline, IRs (Syntax, Core, Lowered), module boundaries and fidelity ladder. |
-| [16-feature-completeness](docs/spec/16-feature-completeness.md) | Remaining work, dependencies and acceptance criteria for Haskell, Rust and Lean, with a reproducible baseline. |
+| [16-feature-completeness](docs/spec/16-feature-completeness.md) | History: the work that was open at one commit of December 2026, with acceptance criteria for Haskell, Rust and Lean. |
 | [17-source-assurance](docs/spec/17-source-assurance.md) | Source legality, semantic preservation, constant evaluation, executable Lean controls and conditions for a source-level claim. |
+| [18-independent-assurance](docs/spec/18-independent-assurance.md) | A checker that reads the original Cairo file of a small language, and follows it to a return of the VM. |
 | [19-end-to-end](docs/spec/19-end-to-end.md) | One claim from source to the Cairo machine: observations, refinement order, resources, admissible inputs, the host contract and their controls. |
 | [20-cairo-source-semantics](docs/spec/20-cairo-source-semantics.md) | A reader and an executable semantics for a Cairo fragment: from source bytes to a core program, values, corelib operations, evaluation order, outcomes, soundness of the checker, termination, gas and the comparison with upstream. |
 | [21-target-progress](docs/spec/21-target-progress.md) | Whole programs from Sierra to CASM: accepted runs of any prover, honest runs that must return, the view of the result, the classes with proved soundness for every accepted memory, and what is open. |
 | [22-simulation](docs/spec/22-simulation.md) | Transition systems with adversarial choices, measured matching, the evidence each pass supplies to obtain semantic preservation, and the shared witness format with its local checks. |
+| [23-machine-models](docs/spec/23-machine-models.md) | The models of the Cairo machine: which runs a proof system accepts, what an honest VM does, and which theorems connect them. |
 | [24-source-to-sierra](docs/spec/24-source-to-sierra.md) | One proved checker from Cairo source bytes to the Sierra of any front end: the statement, the symbolic exploration, loops and recursion, exact panic words, gas counters, the composition down to accepted CASM runs, measurements and limits. |
 | [25-improvement](docs/spec/25-improvement.md) | The claim that a rewritten contract never costs more gas, its limits and its checker. |
 | [26-starknet-host](docs/spec/26-starknet-host.md) | The model of a Starknet call, the theorem about calls of a contract class that end, and which real contracts it covers. |

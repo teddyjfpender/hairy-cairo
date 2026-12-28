@@ -5,11 +5,11 @@
 | | Haskell (`hs/`) | Rust (`rs/`) |
 |-|-----------------|--------------|
 | Purpose | Reference compiler; optimiser research; independent certificate producer | Production compiler; Scarb and language-server integration; oracle wrapper; conformance and benchmark harness |
-| Packages | `hc-core` (IR types), `hc-sierra` (parse, typecheck), `hc-casm` (encode, emit), `hc-compile` (Sierra→CASM), `hc-cert` (certificate emit), `hc-opt` (optimiser), `hc-front` (placeholder until M5), `hc-cli` | `hc-core`, `hc-sierra`, `hc-casm`, `hc-oracle` (wraps cairo-lang 2.22.0: Cairo→Sierra, Sierra→CASM, run with resource counts), `hc-conform` (differential and forgery runner), `hc-bench` (benchmark harness), `hc-cli` |
+| Packages | `hc-core` (IR types), `hc-sierra` (parse, typecheck), `hc-casm` (encode, emit), `hc-compile` (Sierra→CASM), `hc-cert` (certificate emit), `hc-opt` (optimiser), `hc-front` (Cairo to Sierra), `hc-cli` | `hc-core`, `hc-sierra`, `hc-casm`, `hc-oracle` (wraps cairo-lang 2.22.0: Cairo→Sierra, Sierra→CASM, run with resource counts), `hc-conform` (differential and forgery runner), `hc-bench` (benchmark harness), `hc-cli` |
 | Depends on upstream crates | No | `hc-oracle` only; production crates do not link the oracle |
 | Executables | `hc-hs` (package `hc-cli`) | `hc` (crate `hc-cli`), `hc-oracle`, `hc-conform`, `hc-bench` |
-| M0 state | Sierra reader (JSON and text), CASM encoder/decoder, precursor certificate emitter (`hc-hs cert-casm`); other packages are typed skeletons with tests | Sierra reader, CASM encoder/decoder, the oracle, conformance and bench harnesses; `hc` is a skeleton |
-| Optimisation lands | First | After it wins on the scoreboard in `hs/`, as data |
+| Cairo source | The native front end | `hc` starts `hc-hs` for it, so the two do not check each other there |
+| Optimisation | Rules on CASM, for off-chain programs (`hc-opt`) | Rules on Sierra for contracts, the search and the certificate. See [chapter 27](27-optimizer.md) |
 
 ## 8.2 What "identical" means
 
@@ -32,7 +32,7 @@ Not by porting code. Through shared, reviewed artefacts:
 |----------|----------|-------------|
 | Libfunc implementations and variants | `spec/…/Refine/Libfuncs/` (definition), `libfuncs/<id>/` (metadata) | Both producers emit the same instructions; the checker verifies |
 | Operation descriptions | `libfuncs/operations.sierra-ops` | Both producers, each with its own reader and evaluator |
-| Rewrite rules | `hs/hc-opt/rules/` (data + Lean justification; created at M3) | Rust reads the same rule files from M6 |
+| Rewrite rules | `hs/hc-opt` and `rs/hc-cli/src/engine/` ([chapter 27](27-optimizer.md)) | `hc optimize`, which asks the checker about each result |
 | Cost tables | `bench/cost-tables/` | Both optimisers |
 | Certificate formats | `docs/spec/04-certificates.md`, `checker/` parsers | Both emitters |
 
@@ -51,8 +51,8 @@ variants, rules and cost tables.
   **Rust is where users are** (Scarb, the language server, upstream crate ecosystem).
 - Maintenance cost is the real risk (R-05 in [14-risks](14-risks.md)). The mitigation is
   that most of the per-libfunc knowledge lives once in Lean and data, not twice in code.
-  At M0 the plan is that each producer's per-libfunc code is a mechanical instantiation of
-  the Lean definition; whether that holds is UNMEASURED.
+  Whether each producer's per-libfunc code is a mechanical instantiation of the Lean
+  definition is UNMEASURED.
 
 ## 8.5 Rule for disagreements
 

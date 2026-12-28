@@ -7,15 +7,16 @@ compiler bug, reported with the invariant id.
 
 Invariant ids are `INV-<IR>-<n>` and are referenced from tests and certificates.
 
-## 3.1 Cairo AST (hc-front, M5)
+## 3.1 Cairo AST (hc-front)
 
 The front end (3.1 to 3.3) is specified in detail by [15-front-end](15-front-end.md), which wins
 where the two differ.
 
 The parsed and name-resolved surface program. No invariants beyond "parses and resolves
-under cairo-lang 2.22.0 rules". Until M5 we take Sierra from the oracle instead.
+under cairo-lang 2.22.0 rules". With
+`--frontend upstream`, the Sierra comes from the oracle instead.
 
-## 3.2 Core (M5)
+## 3.2 Core
 
 A typed, monomorphic core calculus.
 
@@ -37,10 +38,10 @@ Expr     ::= var | lit | let x = Expr; Expr | call f(args) | extern g(args)
 | INV-CORE-5 | Panics explicit: panicking functions return `PanicResult<T>`. |
 | INV-CORE-6 | Every `extern` call names a libfunc in the pinned libfunc registry. |
 
-The **Core lint** (M5) checks INV-CORE-1 to 6 plus style rules (unused bindings,
+The **Core lint** checks INV-CORE-1 to 6 plus style rules (unused bindings,
 redundant `dup`, unreachable arms).
 
-## 3.3 LIR: Lowered IR (M4)
+## 3.3 LIR: Lowered IR
 
 Modelled on upstream `cairo-lang-lowering` (`objects.rs`: `Lowered`, `Block`,
 `BlockEnd { Return, Panic, Goto, Match }`, `Statement { Const, Call, StructConstruct,
@@ -117,8 +118,8 @@ are not part of the bytecode and travel in a side table indexed by pc.
 
 | Stage | Input invariants assumed | Output invariants guaranteed | Certified from |
 |-------|--------------------------|------------------------------|----------------|
-| front | none | INV-CORE-* | never before M6 (tested only) |
+| front | none | INV-CORE-* | not certified as a stage. For some programs, [chapter 24](24-source-to-sierra.md) checks the Sierra against the source directly |
 | lower | INV-CORE-* | INV-LIR-* | not certified; LIR is validated |
-| gen | INV-LIR-* | INV-SIERRA-* | M4 (cert LIR→Sierra) |
-| compile | INV-SIERRA-* | INV-CASM-* | M1 (cert Sierra→CASM) |
-| encode | INV-CASM-* | INV-BYTES-1 | M1 (checker decodes) |
+| gen | INV-LIR-* | INV-SIERRA-* | `hc-check lir-sierra` (cert LIR→Sierra) |
+| compile | INV-SIERRA-* | INV-CASM-* | `hc-check sierra-casm` (cert Sierra→CASM) |
+| encode | INV-CASM-* | INV-BYTES-1 | the checker decodes |

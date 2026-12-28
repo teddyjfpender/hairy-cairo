@@ -1,5 +1,8 @@
 # 07 Optimiser: addendum for the O2 pilot (path C, a CASM back end for hot loops)
 
+> **History.** This is the design note of the pilot for the rule `o2`. The rule still exists, and
+> `hc optimize` keeps a rewrite only if `hc-check casm-o2` accepts it. [Chapter 27](27-optimizer.md) describes the present optimizer and what each check covers.
+
 Status: proposed addendum to [07-optimiser](07-optimiser.md) and
 [07-optimiser.addendum](07-optimiser.addendum.md), written on branch `o2/casm` for the O2 pilot
 (`bench/o2/`, the rule `o2` of `hs/hc-opt`). It implements part of A.5 (global ap/fp

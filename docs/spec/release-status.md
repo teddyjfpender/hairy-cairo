@@ -1,5 +1,7 @@
 # Release gate status on Cairo 2.22.0
 
+**This is a measurement of 23 December 2026. It is not repeated for each commit, so later proofs are not in it.**
+
 Measured on 2026-12-23 at commit `cf3f6b4b` of the integration branch, with the
 checker below. The gate counts the direct calls that are proved to return. **The
 complete `make check` passed on that commit** (exit code 0), and so did

@@ -1,5 +1,8 @@
 # 16 Feature completeness for Haskell, Rust and Lean
 
+> **History.** This plan describes the code at commit `902d1b1` of December 2026. [What is ready](../reference/command-status.md) has the
+> present state. [Requirements](../../REQUIREMENTS.md) still use the names of the work items below.
+
 **Proposed acceptance criteria.** This chapter applies the [requirements](../../REQUIREMENTS.md)
 and [M2–M6 roadmap](13-roadmap.md) to the implementation at `902d1b1`.
 The [baseline and reproduction commands](../milestones/completeness-baseline.md)
