@@ -644,6 +644,46 @@ theorem back_owes {price v least : Nat} {most : Int} {w₁ w₂ : World} {c : Po
       cases (a.ending.subst (c.names' s values)).focus <;> rfl
     rw [value, on]; exact owed.leave
 
+/-- One world serves both sides of a call. It keeps the variables of the caller, and the new names of the
+callee have the values from the world `w₁` at the return. -/
+theorem names_seen {s : State} {c : Point} {vals : List Term} {w w₁ : World}
+    (small : vals.all (Term.below s.ints) = true) (old : ∀ i < c.ints, (vals.getD i (.num 0)).eval w = w₁ i) :
+    ∃ w₂ : World, (∀ i < s.ints, w i = w₂ i) ∧ (fun i => (c.names' s vals i).eval w₂) = w₁ := by
+  let w₂ : World := fun i => if i < s.ints then w i else w₁ (c.ints + (i - s.ints))
+  have keep : ∀ i < s.ints, w i = w₂ i := fun i h => by simp only [w₂, h, ite_true]
+  refine ⟨w₂, keep, funext fun i => ?_⟩
+  by_cases h : i < c.ints
+  · rw [← old i h]
+    simp only [Point.names', h, ite_true]
+    refine (Term.eval_congr keep ?_).symm
+    rw [List.getD_eq_getElem?_getD]
+    cases q : vals[i]? with
+    | none => rfl
+    | some t => exact List.all_eq_true.mp small t (List.mem_of_getElem? q)
+  · simp only [Point.names', h, ite_false, Term.eval, w₂]
+    rw [ite_eq_right (by omega)]
+    congr 1; omega
+
+/-- After a call the caller still has its knowledge, and it has the knowledge of the callee under new names. -/
+theorem returned_known {s : State} {c : Point} {vals : List Term} {args xs : List Nat} {a : Alt} {w w₁ w₂ : World}
+    (scope : s.within = true) (kn : Known full H w s.facts s.heap) (keep : ∀ i < s.ints, w i = w₂ i)
+    (seen : (fun i => (c.names' s vals i).eval w₂) = w₁) (known : Known full H w₁ a.facts a.heap) :
+    Known full H w₂ (s.back c vals args xs a).facts (s.back c vals args xs a).heap := by
+  simp only [State.within, Bool.and_eq_true] at scope
+  suffices all : Known full H w₂ (novel s.facts (a.facts.map (Fact.subst (c.names' s vals))) ++ s.facts)
+      (s.back c vals args xs a).heap from
+    ⟨fun f m => (List.mem_append.mp m).elim (novel_sound (callFacts_sound all.1 _ _) f) (all.1 f), all.2⟩
+  refine Known.append ⟨fun f m => ?_, fun h m => ?_⟩
+    ⟨Holds.agree keep scope.1.1.1 kn.1, fun h m => Stored.agree keep (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
+  · obtain ⟨f, m', rfl⟩ := List.mem_map.mp (List.mem_filter.mp m).1
+    rw [Fact.holds_subst, seen]; exact known.1 f m'
+  · obtain ⟨h, m', rfl⟩ := List.mem_map.mp m
+    intro fl i t at_
+    rw [List.getElem?_map, Option.map_eq_some_iff] at at_
+    obtain ⟨t, at_, rfl⟩ := at_
+    rw [Term.eval_subst, Term.eval_subst, seen]
+    exact known.2 h m' fl i t at_
+
 theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args xs : List Nat}
     {g : Option Role} {ss : List State} (none : sourceAt cx.p cx.md s.pc = none)
     (call : directCallAt cx.p cx.md s.pc = some (f, args, xs))
@@ -688,39 +728,10 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
       table c mem n (by omega) (w₀, v, least, base) ⟨inv, owes⟩ _ (fun _ _ q => q) n (Nat.le_refl _) rets (by
         show ReturnsIn _ _ _ c.pc ((Refine.Env.ofList c.names c.params).map _) _
         rw [Refine.Env.ofList, map_set_all, ← start, pc, names]; exact inner)
-    simp only [State.within, Bool.and_eq_true] at scope
-    let w₂ : World := fun i => if i < s.ints then w i else w₁ (c.ints + (i - s.ints))
-    have keep : ∀ i < s.ints, w i = w₂ i := fun i h => by simp only [w₂, h, ite_true]
-    have seen : (fun i => (c.names' s vals i).eval w₂) = w₁ := by
-      funext i
-      by_cases h : i < c.ints
-      · rw [← old i h]
-        simp only [Point.names', h, ite_true, w₀]
-        refine (Term.eval_congr keep ?_).symm
-        rw [List.getD_eq_getElem?_getD]
-        cases q : vals[i]? with
-        | none => rfl
-        | some t => exact List.all_eq_true.mp small t (List.mem_of_getElem? q)
-      · simp only [Point.names', h, ite_false, Term.eval, w₂]
-        rw [ite_eq_right (by omega)]
-        congr 1; omega
+    obtain ⟨w₂, keep, seen⟩ := names_seen small old
     refine ⟨_, List.mem_map_of_mem am, w₂, ?_⟩
-    have facts' : Known full H w₂ (s.back c vals args xs a).facts (s.back c vals args xs a).heap
-      := by
-      suffices all : Known full H w₂ (novel s.facts (a.facts.map (Fact.subst (c.names' s vals))) ++ s.facts)
-          (s.back c vals args xs a).heap from
-        ⟨fun f m => (List.mem_append.mp m).elim (novel_sound (callFacts_sound all.1 _ _) f) (all.1 f), all.2⟩
-      refine Known.append ⟨fun f m => ?_, fun h m => ?_⟩
-        ⟨Holds.agree keep scope.1.1.1 kn.1,
-          fun h m => Stored.agree keep (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
-      · obtain ⟨f, m', rfl⟩ := List.mem_map.mp (List.mem_filter.mp m).1
-        rw [Fact.holds_subst, seen]; exact known.1 f m'
-      · obtain ⟨h, m', rfl⟩ := List.mem_map.mp m
-        intro fl i t at_
-        rw [List.getElem?_map, Option.map_eq_some_iff] at at_
-        obtain ⟨t, at_, rfl⟩ := at_
-        rw [Term.eval_subst, Term.eval_subst, seen]
-        exact known.2 h m' fl i t at_
+    have facts' := returned_known (args := args) (xs := xs) scope kn keep seen known
+    simp only [State.within, Bool.and_eq_true] at scope
     have track : Tracks ((V.drop args).setAll xs (a.outs.map (cellsDen w₁)))
         ((s.back c vals args xs a).store.map (cellsDen w₂)) := by
       simp only [State.back]
