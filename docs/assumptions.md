@@ -2,7 +2,7 @@
 
 The owner of the project approved the [list of `v0.1.0`](https://github.com/teddyjfpender/hairy-cairo/blob/v0.1.0/docs/assumptions.md)
 on 25 December 2026. The owner approved this list for `v0.2.0` on 26 December
-2026. **No independent expert has reviewed either list.**
+2026. What is new since then is in the [release notes](release-notes.md#new-assumptions), and the owner has not approved it yet. **No independent expert has reviewed any of it.**
 [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
 A proof uses some facts that it does not prove. We call them assumptions. This page names each one, says it in

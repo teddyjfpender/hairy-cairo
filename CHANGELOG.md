@@ -2,7 +2,10 @@
 
 This file lists what changed for people who use hairy-cairo.
 
-## Unreleased
+## v1.0.0-rc-alpha
+
+An early candidate for v1.0.0, as source code only. The complete check has not passed on it. [The release notes](docs/release-notes.md) say what was
+checked and what remains.
 
 ### Added
 

@@ -77,7 +77,7 @@ checked in CI. One step looks for a cheaper class, which often saves little or n
 | Read the exact definitions | [Specification](../SPEC.md), with a map of the numbered chapters. The table below has the most used ones. |
 | See the numbered requirements | [Requirements](../REQUIREMENTS.md) |
 | Let agents test the tools as different users | [Persona loops](reference/persona-loops.md) |
-| Publish a release | [Release checklist](release-checklist.md), [release notes of v0.2.0](release-notes.md), [changes](../CHANGELOG.md) |
+| Publish a release | [Release checklist](release-checklist.md), [release notes](release-notes.md), [changes](../CHANGELOG.md) |
 
 These chapters describe the present state:
 
