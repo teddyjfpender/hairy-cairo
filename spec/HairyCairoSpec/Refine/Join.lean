@@ -134,6 +134,24 @@ theorem run {a : Fork} {mem : Memory} {s t u : Registers} {inside : Nat → Prop
     · simp only [steps, StepCount.eval, hf, Option.some.injEq, zeroFlag, ↓reduceIte]
       omega
 
+/-- Following a fork gives the equations of the arm that was executed, and goes on behind the join. -/
+theorem follow {a : Fork} {mem : Memory} {s : Registers} {post : Exit → Nat → Nat → Prop}
+    {pc d n : Nat} {rest : List Instr} (join : apIncs (a.left d) = apIncs (a.right d))
+    (small : pc + codeSize (a.code d) < 2 ^ 32)
+    (next : a.Holds mem s → Follow mem s post (pc + codeSize (a.code d)) (a.finish d)
+      (n + (a.steps d 0).eval mem s) rest) : Follow mem s post pc d n (a.code d ++ rest) := by
+  have over : codeSize (a.left d ++ [a.skip d]) = codeSize (a.left d) + 2 := size_append _ _
+  have jump : Instr.size ⟨.jump (.imm (2 + codeSize (a.right d) : Int)) true, false⟩ = 2 := rfl
+  rw [size] at small next
+  rw [show a.code d ++ rest = a.test d :: (a.left d ++ a.skip d :: (a.right d ++ rest)) by simp [code]]
+  refine .fork (a.left d ++ [a.skip d]) (dest := a.right d ++ rest) (by simp) (by omega) (by omega)
+    (fun z => ?_) (fun x hx nz => ?_)
+  · refine .block a.z fun held => .jump (a.right d) rfl rfl rfl ?_
+      ((next (.inl ⟨z, held⟩)).at_ ?_ rfl ?_) <;>
+      simp only [steps, StepCount.eval, z, ↓reduceIte, left, start, jump] at small ⊢ <;> omega
+  · refine .block a.nz fun held => (next (.inr ⟨x, hx, nz, held⟩)).at_ ?_ (congrArg _ join) ?_ <;>
+      simp only [steps, StepCount.eval, hx, Option.some.injEq, nz, ↓reduceIte, right, start] at over ⊢ <;> omega
+
 end Fork
 
 /-- A straight-line prefix, one internal fork, and a straight-line suffix. -/
@@ -185,33 +203,13 @@ theorem sound {a : Joined} {sem : HeapSem} {ins : List RefExpr} {c : Compiled}
   rename_i valid
   cases h
   obtain ⟨valid, small, join⟩ := valid
-  intro mem s t n vs hs run exit
-  have load := hs.loaded
-  have bound := hs.pcBound
-  simp only [code, List.all_append, Bool.and_eq_true] at valid
-  simp only [code, loaded_appendCode] at load
-  simp only [Compiled.size, code, size_append] at small run exit
-  obtain ⟨h₁, m, rfl, r₁⟩ := RunIn.asserts (code := a.first) (a.pre.isAssert 0) valid.1 load.1
-    (fun j hj => ⟨by omega, by omega⟩) run exit
-  have p₁ := s.afterAsserts_pc a.first
-  obtain ⟨hf, v, k, pf, af, ff, rfl, r₂⟩ := Fork.run (a := a.fork) (d := a.d)
-    (s.afterAsserts_ap a.first) (s.afterAsserts_fp a.first) (by omega) (by omega)
-    join valid.2.1 (by rw [p₁]; exact load.2.1) (fun j hj => ⟨by omega, by omega⟩) r₁ exit
-  obtain ⟨h₂, k', rfl, r₃⟩ := RunIn.asserts (code := a.last) (a.post.isAssert _) valid.2.2
-    (by rw [pf, p₁]; exact load.2.2) (fun j hj => ⟨by omega, by omega⟩) r₂ exit
-  have p₂ := v.afterAsserts_pc a.last
-  obtain ⟨rfl, he⟩ := r₃.stop (by unfold InRange; omega)
-  subst t
-  obtain ⟨ws, hws, rel⟩ := proof mem s vs hs.entry (Checks.of_run rfl rfl h₁) hf
-    (Checks.of_run af ff h₂)
-  have ap : (v.afterAsserts a.last).ap = s.ap + (a.fork.finish a.d + apIncs a.last) := by
-    rw [Registers.afterAsserts_ap, af, Nat.add_assoc]
-  have fp := (v.afterAsserts_fp a.last).trans ff
-  refine ⟨0, ws, _, rfl, ?_, ap, fp, ?_, (evalRefs_shift ap fp a.outs).trans hws, rel⟩
-  · simp only [branch, Compiled.size, code, Exit.pc, size_append]
-    omega
-  · simp only [branch, Fork.steps, StepCount.eval]
-    split <;> omega
+  simp only [code, size_append] at small
+  refine Follow.implements valid fun mem s vs e => .start a.pre fun pre => ?_
+  refine .at_ (pc := codeSize a.first) (d := a.d) (n := a.first.length) ?_ rfl rfl rfl
+  refine Fork.follow join (by omega) fun fork => .last a.post fun post => ?_
+  refine Compiled.leaves 0 rfl ?_ (proof mem s vs e pre fork post)
+  simp only [Fork.steps, StepCount.eval, last]
+  split <;> omega
 
 end Joined
 
