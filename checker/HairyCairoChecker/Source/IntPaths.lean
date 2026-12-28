@@ -567,7 +567,7 @@ private theorem seq_inv {m : Paths α} {f : α → State → Paths β} {out : Li
       simp only [hm] at h
       split at h
       · cases h
-        obtain ⟨y, hy, eq⟩ := mapM_some_mem hm (a, t) mem
+        obtain ⟨y, hy, eq⟩ := mapM_some_mem hm mem
         exact ⟨y, eq, fun z hz => List.mem_flatten.mpr ⟨y, hy, hz⟩⟩
       · cases h
 
@@ -903,7 +903,7 @@ theorem paths_sound {d : Core.Int.Function} {ps : List Path} (h : paths d = .som
     rw [valuation_operand, Nat.zero_add]
     simp [List.getD_eq_getElem?_getD, hj]
   obtain ⟨v, k, a, t, ev, mem, ra, ht, used⟩ := sym_sound fs d.body run rep.reverse (by simp [State.Holds])
-  obtain ⟨q, hq, eq⟩ := mapM_some_mem conv _ mem
+  obtain ⟨q, hq, eq⟩ := mapM_some_mem conv mem
   simp only [Option.map_eq_some_iff] at eq
   obtain ⟨ts, ht', rfl⟩ := eq
   refine ⟨v, _, hq, ?_, State.valid (valuation_split _) ht, cells_eval ra ht'⟩
