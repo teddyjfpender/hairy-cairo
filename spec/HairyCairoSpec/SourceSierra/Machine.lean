@@ -267,6 +267,12 @@ end Run
 theorem force_ok (h : o.force s.env = some v) : force o s = .ok v s := by
   simp only [force, getEnv, bind, M.seq, h]; rfl
 
+/-- A context that reads the value it receives. -/
+theorem give_forced {f : Frame} {k : Val → M Opd} (reads : f.run P cut (.val o) = force o >>= k)
+    (r : o.force s.env = some v) :
+    (⟨.give (.val o), f :: fs, s⟩ : Cfg).den P cut = resume P cut fs (k v s) := by
+  rw [give_den, reads, bind_ok (force_ok r)]
+
 /-- Writing a place that exists. -/
 theorem writePlace_ok {p : Place} {old new : Val} (found : s.env[p.slot]? = some old)
     (put : old.set p.path v = some new) :
@@ -278,13 +284,8 @@ theorem args_next {h : Head} {done : List Val} {e : Expr} {es : List Expr}
     (r : o.force s.env = some v) :
     (⟨.give (.val o), .args h done (e :: es) :: fs, s⟩ : Cfg).den P cut =
       (⟨.eval e, .args h (done ++ [v]) es :: fs, s⟩ : Cfg).den P cut := by
-  rw [give_den]
-  show _ = resume P cut fs (M.seq (den P cut e) (Frame.run P cut _) s)
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]
-  refine congrFun ?_ s
-  simp only [values, value, bind]
+  refine (give_forced rfl r).trans (congrArg _ (congrFun (g := M.seq (den P cut e) (Frame.run P cut _)) ?_ s))
+  simp only [values, value, bind, Frame.run]
   steps
 
 /-- The result of an operation, in a state. -/
@@ -297,9 +298,7 @@ def result (s : St) : Reply → Res Opd
 theorem args_prim {p : Prim} {done : List Val} (r : o.force s.env = some v) :
     (⟨.give (.val o), .args (.prim p) done [] :: fs, s⟩ : Cfg).den P cut =
       resume P cut fs (result s (p.eval (done ++ [v]))) := by
-  rw [give_den]
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]
+  refine (give_forced rfl r).trans ?_
   simp only [values, Head.run, pure_run]
   cases p.eval (done ++ [v]) <;> rfl
 
@@ -398,13 +397,8 @@ theorem fields_next {n k l : Nat} {done : List (Nat × Val)} {e : Expr} {es : Li
     (r : o.force s.env = some v) :
     (⟨.give (.val o), .fields n done k ((l, e) :: es) :: fs, s⟩ : Cfg).den P cut =
       (⟨.eval e, .fields n (done ++ [(k, v)]) l es :: fs, s⟩ : Cfg).den P cut := by
-  rw [give_den]
-  show _ = resume P cut fs (M.seq (den P cut e) (Frame.run P cut _) s)
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]
-  refine congrFun ?_ s
-  simp only [fieldValues, value, bind]
+  refine (give_forced rfl r).trans (congrArg _ (congrFun (g := M.seq (den P cut e) (Frame.run P cut _)) ?_ s))
+  simp only [fieldValues, value, bind, Frame.run]
   steps
 
 /-- The last field. -/
@@ -412,10 +406,7 @@ theorem fields_last {n k : Nat} {done : List (Nat × Val)} {vs : List Val}
     (r : o.force s.env = some v) (all : inOrder n (done ++ [(k, v)]) = some vs) :
     (⟨.give (.val o), .fields n done k [] :: fs, s⟩ : Cfg).den P cut =
       (⟨.give (.val (.val (.tup vs))), fs, s⟩ : Cfg).den P cut := by
-  rw [give_den]
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]
+  refine (give_forced rfl r).trans (congrArg _ ?_)
   simp only [fieldValues, pure_run, all, lift_run]; rfl
 
 /-- The arm of a variant. -/
@@ -424,12 +415,9 @@ theorem mat_arm {arms : List Expr} {k : Nat} {x : Val} {a : Expr}
     (⟨.give (.val o), .mat arms :: fs, s⟩ : Cfg).den P cut =
       (⟨.eval a, .scope s.env.length :: .read :: fs, ⟨s.env ++ [x], s.visits⟩⟩ :
         Cfg).den P cut := by
-  rw [give_den]
-  show _ = resume P cut fs (M.seq (M.seq (den P cut a) (Frame.run P cut (.scope s.env.length)))
-    (Frame.run P cut .read) _)
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]
+  refine (give_forced rfl r).trans (congrArg _ (a₂ := M.seq (M.seq (den P cut a)
+    (Frame.run P cut (.scope s.env.length))) (Frame.run P cut .read) _) ?_)
+  simp only [Frame.run]
   simp only [arm, lift_run]
   have body : inScope x (den P cut a) s = M.seq (den P cut a) (leaveScope s.env.length)
       ⟨s.env ++ [x], s.visits⟩ := rfl
@@ -442,20 +430,14 @@ theorem mat_arm {arms : List Expr} {k : Nat} {x : Val} {a : Expr}
 /-- The value is read. -/
 theorem read_val (r : o.force s.env = some v) :
     (⟨.give (.val o), .read :: fs, s⟩ : Cfg).den P cut =
-      (⟨.give (.val (.val v)), fs, s⟩ : Cfg).den P cut := by
-  rw [give_den]
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]; rfl
+      (⟨.give (.val (.val v)), fs, s⟩ : Cfg).den P cut :=
+  (give_forced rfl r).trans rfl
 
 /-- The body of a `let`. -/
 theorem let_body {b : Expr} (r : o.force s.env = some v) :
     (⟨.give (.val o), .letB b :: fs, s⟩ : Cfg).den P cut =
-      (⟨.eval b, .scope s.env.length :: fs, ⟨s.env ++ [v], s.visits⟩⟩ : Cfg).den P cut := by
-  rw [give_den]
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]; rfl
+      (⟨.eval b, .scope s.env.length :: fs, ⟨s.env ++ [v], s.visits⟩⟩ : Cfg).den P cut :=
+  (give_forced rfl r).trans rfl
 
 /-- The end of a scope. -/
 theorem scope_val {n : Nat} {p : Opd} (r : o.close s.env n = some p) :
@@ -476,29 +458,20 @@ theorem assign_val {p : Place} {old new : Val} (r : o.force s.env = some v)
     (found : s.env[p.slot]? = some old) (put : old.set p.path v = some new) :
     (⟨.give (.val o), .assign p :: fs, s⟩ : Cfg).den P cut =
       (⟨.give (.val (.val .unit)), fs, ⟨s.env.set p.slot new, s.visits⟩⟩ : Cfg).den P cut := by
-  rw [give_den]
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]
+  refine (give_forced rfl r).trans (congrArg _ ?_)
   rw [bind_ok (writePlace_ok found put)]; rfl
 
 /-- `break`. -/
 theorem brk_val (r : o.force s.env = some v) :
     (⟨.give (.val o), .brk :: fs, s⟩ : Cfg).den P cut =
-      (⟨.give (.jump (.brk v)), fs, s⟩ : Cfg).den P cut := by
-  rw [give_den]
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]; rfl
+      (⟨.give (.jump (.brk v)), fs, s⟩ : Cfg).den P cut :=
+  (give_forced rfl r).trans rfl
 
 /-- `return`. -/
 theorem ret_val (r : o.force s.env = some v) :
     (⟨.give (.val o), .ret :: fs, s⟩ : Cfg).den P cut =
-      (⟨.give (.jump (.ret v)), fs, s⟩ : Cfg).den P cut := by
-  rw [give_den]
-  refine congrArg _ ?_
-  simp only [Frame.run, onVal]
-  rw [bind_ok (force_ok r)]; rfl
+      (⟨.give (.jump (.ret v)), fs, s⟩ : Cfg).den P cut :=
+  (give_forced rfl r).trans rfl
 
 /-- The end of a function body, by its value or by `return`. -/
 theorem leave_val {d : Decl} {caller env : List Val} {rs : List Place} {x : Flow Opd}
