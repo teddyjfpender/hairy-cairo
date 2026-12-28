@@ -55,13 +55,6 @@ def digits (n : Nat) : Option Q :=
     some ⟨⟨⟨_, h.1⟩, ⟨_, h.2.1⟩⟩, ⟨⟨_, h.2.2.1⟩, ⟨_, h.2.2.2⟩⟩⟩
   else none
 
-theorem pack_val (a : Q) : a.pack.val =
-    a.x.a.val + a.x.b.val * 2 ^ 36 + a.y.a.val * 2 ^ 72 + a.y.b.val * 2 ^ 108 := by
-  have h₁ := a.x.a.isLt; have h₂ := a.x.b.isLt; have h₃ := a.y.a.isLt; have h₄ := a.y.b.isLt
-  unfold modulus at h₁ h₂ h₃ h₄
-  unfold Q.pack
-  rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by rw [PRIME_eq]; omega)]
-
 /-- Unpacking inverts packing. -/
 theorem digits_pack (a : Q) : digits a.pack.val = some a := by
   rw [pack_val]

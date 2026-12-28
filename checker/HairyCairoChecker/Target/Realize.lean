@@ -1,6 +1,7 @@
 import HairyCairoChecker.Target.Advise
 import HairyCairoChecker.Target.Reflect
 import HairyCairoSpec.Target.Forward
+import HairyCairoSpec.Refine.EnvReads
 
 /-! # The reference prover completes
 
@@ -195,7 +196,10 @@ theorem plain_strict {impl : Impl} {args : List Nat} {brs : List SBranch} (h : p
   have own := meaning_of_instAt at_
   simp only [plain, at_, Bool.and_eq_true, beq_iff_eq, Option.any_some] at h
   obtain ⟨h, same⟩ := h
-  have keep : isProduct impl = false → settled impl = impl.sem := by cases impl <;> first | (intro _; rfl) | simp [isProduct]
+  have keep (no : isProduct impl = false) : settled impl = impl.sem := by
+    unfold settled; split
+    · cases no
+    · rfl
   cases hs : sourceAt p A.md i with
   | none =>
     rw [hs] at same
@@ -207,14 +211,18 @@ theorem plain_strict {impl : Impl} {args : List Nat} {brs : List SBranch} (h : p
     have eq := own.symm.trans own'
     rw [hs] at h same
     simp only [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, hs]
-    cases impl' <;> first
-      | (cases h; done)
-      | exact own.trans (by rw [keep same.symm])
-      | (have : impl = .mulWitness := by cases impl <;> first | rfl | cases same
-         subst this
-         simp only [Option.some.injEq, PStmt.invoke.injEq] at eq
-         rw [eq.2.1, eq.2.2]
-         rfl)
+    by_cases product : isProduct impl' = true
+    · have only {k : Impl} (h : isProduct k = true) : k = .mulWitness := by
+        unfold isProduct at h; split at h
+        · rfl
+        · cases h
+      cases only product; cases only same.symm
+      simp only [Option.some.injEq, PStmt.invoke.injEq] at eq
+      rw [eq.2.1, eq.2.2]
+      rfl
+    · rw [keep (same.symm.trans (Bool.eq_false_iff.mpr product)), ← own]
+      have other : impl' ≠ .mulWitness := by rintro rfl; exact product rfl
+      split at h <;> simp_all
 
 theorem plain_other {md : Meta} (none_ : sourceAt p md i = none) : strictMeaning p md i = V1.meaning p md i := by
   simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, none_]
@@ -230,14 +238,6 @@ private theorem duty_heap {impl : Impl} {adv : Adviser} (h : duty impl = some ad
         downcastAdvice, splitDivAdvice, sqrtAdvice, wideAdvice, intDiffAdvice, signAdvice, nonnegativeAdvice,
         shiftAdvice, productAdvice, verifyAdvice, verifyCells, signedAdvice, treeAdvice]; (repeat' split) <;> rfl)
 
-theorem find?_setAll_ne {α : Type} {v : Nat} : ∀ {xs : List Nat} {ys : List α} {e : Refine.Env α},
-    xs.contains v = false → (e.setAll xs ys).find? v = e.find? v
-  | [], ys, e, _ => by cases ys <;> rfl
-  | x :: xs, [], e, _ => rfl
-  | x :: xs, y :: ys, e, h => by
-    simp only [List.contains_cons, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at h
-    rw [Refine.Env.setAll, find?_setAll_ne h.2, Refine.Env.find?_set, ite_eq_right h.1]
-
 private theorem opens_kept {args xs : List Nat} {t b v r v₀ r₀ : Nat} {V : Refine.Env Sierra.Value} {a : Advice}
     {outs : List Sierra.Value} (now : Q.opens i = some (v₀, r₀)) (then_ : Q.opens t = some (v, r))
     (same : v₀ = v) (le : r ≤ r₀) (na : args.contains v = false) (nx : xs.contains v = false)
@@ -248,7 +248,7 @@ private theorem opens_kept {args xs : List Nat} {t b v r v₀ r₀ : Nat} {V : R
   subst same
   obtain ⟨s, e, he⟩ := is
   refine ⟨s, e, ?_, .inr ⟨v₀, r₀, 0, s, e, now, he, fun _ => rfl, by omega, .inl nil⟩⟩
-  rw [find?_setAll_ne nx, Refine.Env.find?_drop, na]
+  rw [Refine.Env.find?_setAll_of_not_mem (by simpa using nx), Refine.Env.find?_drop, na]
   exact he
 
 /-- Growth of the cursor of an array by `n` cells, as numbers. -/
@@ -357,15 +357,15 @@ theorem claimsOk_sound {impl : Impl} {args : List Nat} {brs : List (Nat × List 
       obtain ⟨_, -, -, rfl, rfl, rfl, rfl⟩ := hv
       exact ⟨rc, _, _, _, _, rfl, ha, hb, ok⟩
     · cases own
-    · cases impl <;> first
-        | exact pre
-        | simp_all
+    · unfold assumes; split
+      · simp_all
+      · exact (settled_pre ..).mp pre
   · intro b outs t xs hb rel len v hv'
     have row := List.all_eq_true.mp (List.all_eq_true.mp all _ (List.mem_of_getElem? hb)) v hv'
     simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at row
     rcases row with ⟨⟨now, na⟩, nx⟩ | row
     · obtain ⟨a, b, hi, lo, hf, ok⟩ := claimed v (List.contains_iff_mem.mp now)
-      exact ⟨a, b, hi, lo, by rw [find?_setAll_ne nx, Refine.Env.find?_drop, na]; exact hf, ok⟩
+      exact ⟨a, b, hi, lo, by rw [Refine.Env.find?_setAll_of_not_mem (by simpa using nx), Refine.Env.find?_drop, na]; exact hf, ok⟩
     · split at row
       · simp only [Bool.and_eq_true, beq_iff_eq] at row
         obtain ⟨rfl, now⟩ := row
@@ -499,10 +499,7 @@ theorem planned_world (h : Contained p A) (ok : planned p A = true)
     (honest : l.Honest A.casm.bytecode.toList.length i.args.flatten.length i.rc) :
     World (annotA p A) (strictMeaning p A.md) (script p A) l.base l.fin l.fp i.rc := by
   have valid : (annotA p A).ValidC := kernelC_valid (check_kernelC h.checked h.complete).1
-  have cls := h.inside
-  simp only [contained, Bool.and_eq_true] at cls
-  have seg := cls.2
-  rw [check_rcSegment h.checked h.complete] at seg
+  have seg := h.segment
   simp only [planned, Bool.and_eq_true, List.all_eq_true, List.mem_range] at ok
   have region := honest.ok.region
   have caller := honest.ok.caller
@@ -526,10 +523,7 @@ theorem planned_start (h : Contained p A) (ok : planned p A = true)
     ∃ f, At (annotA p A) (script p A) l.base l.fp i.rc (initial A.casm.bytecode.toList i.args.flatten l) (l.start e)
       i.f.entry (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) l.fp i.f.entry i.rc f := by
   obtain ⟨kernel, entries⟩ := check_kernelC h.checked h.complete
-  have cls := h.inside
-  simp only [contained, Bool.and_eq_true] at cls
-  have seg := cls.2
-  rw [check_rcSegment h.checked h.complete] at seg
+  have seg := h.segment
   obtain ⟨owner, off, car⟩ := rcEntryOkB_parts ((rcSegmentB_parts seg).2 i.f i.declared)
   simp only [kernelC, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at kernel
   obtain ⟨⟨-, len⟩, rows⟩ := kernel
@@ -609,10 +603,7 @@ theorem planned_run (h : Contained p A) (ok : planned p A = true) {render : Felt
   have entryOk := checks.2 i.f i.declared
   simp only [Target.entryOk, Bool.and_eq_true, decide_eq_true_eq, Bool.or_eq_true, Bool.not_eq_true'] at entryOk
   obtain ⟨⟨⟨light, -⟩, carried⟩, -⟩ := entryOk
-  have cls := h.inside
-  simp only [contained, Bool.and_eq_true] at cls
-  have seg := cls.2
-  rw [check_rcSegment h.checked h.complete] at seg
+  have seg := h.segment
   obtain ⟨-, -, car⟩ := rcEntryOkB_parts ((rcSegmentB_parts seg).2 i.f i.declared)
   have small := i.bound
   have frame := honest.ok.frame

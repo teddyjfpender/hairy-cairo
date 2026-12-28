@@ -1,6 +1,12 @@
 import HairyCairoChecker.SierraCasm.AutomaticRun
 
-/-! # Generate exact path constraints over arbitrary immutable memory -/
+/-!
+# What a run says about an arbitrary memory
+
+`expand` turns "the machine halts in this state" into a formula about the cells, with a proof in both directions.
+Only the code words are fixed; every other cell is unknown. It follows a bounded number of steps and splits the
+formula at a conditional jump. Where it cannot go on, the statement about the run stays in the formula.
+-/
 
 namespace HairyCairoChecker.Source.Invert
 
@@ -40,12 +46,10 @@ private theorem rule (m : Cells) {s t : Registers} {w : Felt} {i : Instruction}
       subst_vars
       exact ⟨ok,pc,ap,fp⟩
   · rintro ⟨ok,pc,ap,fp⟩
-    exact .mk (congrArg some fetch) dec (by simp [extensionHolds,base]) dst op0 rfl rfl op1
+    exact .mk (o := ⟨m d,m a,m b,computeRes i.res (m a) (m b)⟩) (congrArg some fetch) dec (by simp [extensionHolds,base]) dst op0 rfl rfl op1
       rfl (by simp [vmRes,base]) ok pc ap fp
 
 private theorem zeroAddr (n : Nat) : addr n 0 = some n := by simp [addr]
-
-
 
 /-- Run up to the first execution of the caller's sentinel. -/
 def Halt (m : Nat → Felt) (s t : Registers) : Prop :=

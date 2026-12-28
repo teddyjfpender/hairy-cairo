@@ -50,10 +50,27 @@ def layout (p : V1.Sierra) (f : SFunc) : Prop :=
 instance (p : V1.Sierra) (f : SFunc) : Decidable (layout p f) := by
   unfold layout; infer_instance
 
-private theorem typed (x : Word) : word.has (.int unsigned x.val) = true := by
+/-- A word is a value of the parameter type. -/
+theorem word_typed (x : Word) : Cairo.Ty.has (.int ⟨false, .w128⟩) (.int ⟨false, .w128⟩ x.val) = true := by
   change (true && decide (0 ≤ (x.val : Int) ∧ (x.val : Int) ≤ (2^128 : Nat) - (1 : Int))) = true
   rw [Bool.true_and]
   exact decide_eq_true (by omega)
+
+/-- The call of the only function of a source with one declaration. -/
+theorem called {p : V1.Sierra} {f : SFunc} {src : ByteArray} {d : Cairo.Decl} {i : Cairo.Invocation}
+    (read : Cairo.read src = .ok [d]) (first : i.entry = 0) (entry : d.entry = true)
+    (args : Cairo.Ty.hasAll d.args i.args = true) (refs : Cairo.Ty.hasAll d.refs i.refs = true)
+    (gas : i.gas = 0) (fn : p.funcs[0]? = some f) (L : Link p src [(0,0)]) (rc : Fin (2^63)) :
+    ∃ j : Call src, j.1.val = i ∧ j.2.val = rc.val ∧ (L.place j).f = f ∧ declOf src j.1.val = d := by
+  have legal : Cairo.Program.admits [d] .unmetered i = true :=
+    admits_iff.mpr ⟨d,by rw [first]; rfl,entry,args,refs,gas⟩
+  let j : Call src := ⟨⟨i, [d], read, legal⟩, rc.val, rc.isLt⟩
+  obtain ⟨k, pos, atK⟩ := L.entry j
+  rw [show j.1.val.entry = 0 from first] at pos
+  cases (show some 0 = some k from pos)
+  refine ⟨j,rfl,rfl,(Option.some.inj (fn.symm.trans atK)).symm,?_⟩
+  change declOf src i = d
+  rw [declOf,read,first]; rfl
 
 private theorem place {p : V1.Sierra} {f : SFunc} (shape : layout p f)
     (I : Input p) (same : I.f = f) {rc : Nat} (base : I.rc = rc) {x y z : Word}
@@ -83,23 +100,11 @@ theorem linked {p : V1.Sierra} {f : SFunc} {src : ByteArray} (file : File src)
     ∃ j : Call src, j.1.val = invocation x y z ∧ j.2.val = rc.val ∧ (L.place j).f = f ∧
       (L.place j).args = arguments (Felt.ofNat' rc.val) x y z := by
   obtain ⟨d, read, entry, params, refs, _⟩ := file
-  have legal : Cairo.Program.admits [d] .unmetered (invocation x y z) = true := by
-    apply admits_iff.mpr
-    refine ⟨d,rfl,entry,?_,?_,rfl⟩
-    · rw [params]
-      simp only [invocation, Cairo.Ty.hasAll, typed, Bool.true_and]
-    · rw [refs]; rfl
-  let j : Call src := ⟨⟨invocation x y z, [d], read, legal⟩, rc.val, rc.isLt⟩
-  obtain ⟨k, pos, atK⟩ := L.entry j
-  have zero : k = 0 := Option.some.inj pos.symm
-  rw [zero,fn] at atK
-  have same := Option.some.inj atK.symm
-  refine ⟨j,rfl,rfl,same,place shape (L.place j) same (L.base j) ?_⟩
-  rw [L.args]
-  have known : declOf src j.1.val = d := by
-    change declOf src (invocation x y z) = d
-    rw [declOf,read]; rfl
-  rw [known,userArgs,params,refs]
+  obtain ⟨j, call, base, same, known⟩ := called (i := invocation x y z) read rfl entry
+    (by rw [params]; simp only [invocation, Cairo.Ty.hasAll, word, unsigned, word_typed, Bool.true_and])
+    (by rw [refs]; rfl) rfl fn L rc
+  refine ⟨j,call,base,same,place shape (L.place j) same ((L.base j).trans base) ?_⟩
+  rw [L.args,known,call,userArgs,params,refs]
   change [[Felt.ofInt x.val], [Felt.ofInt y.val], [Felt.ofInt z.val]] = _
   simp only [Felt.ofInt_natCast,cell]
 

@@ -40,9 +40,7 @@ def fieldDowncast (lo hi : Int) : LibfuncSem where
      (br = 1 ∧ ws = [[rc + Felt.ofNat' 3]] ∧ ¬represents x lo hi))
 
 theorem fieldDowncast_det (lo hi : Int) : (fieldDowncast lo hi).Deterministic := by
-  rintro vs b b' ws ws' - ⟨rc, x, rfl, h⟩ ⟨rc', y, he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨rc, x, rfl, h⟩ ⟨rc', y, ⟨⟩, h'⟩
   rcases h with ⟨rfl, rfl, ok⟩ | ⟨rfl, rfl, fail⟩ <;>
     rcases h' with ⟨rfl, rfl, ok'⟩ | ⟨rfl, rfl, fail'⟩
   · exact ⟨rfl, rfl⟩

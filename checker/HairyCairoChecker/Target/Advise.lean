@@ -87,19 +87,11 @@ variable {impl : Impl} {c : Compiled} {ins : List RefExpr} {T : Int} {adv : Advi
 /-- No meaning in the class reads the heap. -/
 theorem heapless (h : silent impl = true ∨ (duty impl).isSome = true) (H H' : RunContext) :
     impl.sem H = impl.sem H' := by
-  cases impl <;> first
-    | rfl
-    | (simp [silent, duty] at h; done)
-    | skip
-  rename_i boxed sizes words
-  match boxed, sizes, h with
-  | _, [], _ => cases boxed <;> rfl
-  | false, [_], _ => rfl
-  | false, [_, _], _ => rfl
-  | true, [_], h => simp [silent, duty] at h
-  | true, [_, _], h => simp [silent, duty] at h
-  | true, _ :: _ :: _ :: _, h => simp [silent, duty] at h
-  | false, _ :: _ :: _ :: _, _ => rfl
+  rcases h with h | h
+  · unfold silent at h
+    split at h <;> first | rfl | cases h
+  · unfold duty at h
+    split at h <;> first | rfl | cases h
 
 /-- A guarded builder succeeds only when its guard holds. -/
 private theorem guard_eq {ok : Prop} [Decidable ok] {o : Option Compiled} (h : (if ok then o else none) = some c) :

@@ -341,6 +341,14 @@ private def analyse (p : Sierra) (md : Meta) (f : SFunc) : Except String (Analys
 def Admissible (p : Sierra) (f : SFunc) (args : List Sierra.Value) : Prop :=
   ∃ ins, inputDomains p f = some ins ∧ Typed ins args
 
+theorem Admissible.arity {p : Sierra} {f : SFunc} {args : List Sierra.Value} (h : Admissible p f args) :
+    args.length = f.params.length := by
+  obtain ⟨ins, params, typed⟩ := h
+  have n := congrArg List.length typed.sizes
+  have k := inputDomains_length params
+  simp only [List.length_map] at n k
+  omega
+
 /-- Evaluate an open function, checking the actual input values including every range bound. -/
 def evaluate (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) :
     Except String (List Sierra.Value) :=
@@ -517,6 +525,25 @@ structure Run (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report) (f 
 
 variable {mem : Memory} {base : Nat} {s₀ t : Registers}
 
+theorem Run.member (run : Run p c cert md r f args mem base s₀ t) : f ∈ p.funcs :=
+  (List.of_mem_zip run.entry.choose_spec.1).1
+
+/-- **A run of a complete artifact returns.** If the entry has no ill-typed execution on these
+arguments, then the stack holds a return of the Sierra function. -/
+theorem Run.returns (run : Run p c cert md r f args mem base s₀ t)
+    (complete : checkComplete p c cert md = .ok r)
+    (size : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
+    (safe : ¬ IllTyped (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
+      (Refine.Env.ofList (f.params.map (·.1)) args)) :
+    ∃ vs, Returns (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
+      (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+      (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp := by
+  obtain ⟨e, hfe, pc⟩ := run.entry
+  obtain ⟨enabled, N, hr, ap, rc⟩ := run.trace
+  obtain ⟨ok, whole⟩ := checkComplete_ok complete
+  exact (V1.check_sound p c cert md r ok whole f e hfe args size mem base s₀ t N run.loaded run.bound
+    run.total pc run.frame run.params enabled hr run.ret run.fp ap rc).resolve_right safe
+
 /-- The actual typed backend theorem with both the signature size and the invariant supplied
 by the automatic analysis. -/
 theorem check_sound (h : check p c cert md = .ok r) (ha : Admissible p f args)
@@ -524,13 +551,8 @@ theorem check_sound (h : check p c cert md = .ok r) (ha : Admissible p f args)
     ∃ vs, Returns (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
       (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp := by
-  obtain ⟨e, hfe, pc⟩ := run.entry
-  obtain ⟨enabled, N, hr, ap, rc⟩ := run.trace
-  obtain ⟨size, _, vs, _, total, _⟩ := progress h (List.of_mem_zip hfe).1 ha
-    ⟨mem, base + c.bytecode.toList.length⟩
-  exact check_sound_typed p c cert md r (complete h) f e hfe args size mem base s₀ t N
-    run.loaded run.bound run.total pc run.frame run.params enabled hr run.ret run.fp ap rc
-    (typing _ _) ⟨vs, total⟩
+  obtain ⟨size, safe, _⟩ := progress h run.member ha ⟨mem, base + c.bytecode.toList.length⟩
+  exact run.returns (complete h) size safe
 
 /-- All successful machine runs on evaluated inputs produce the exact computed cells. -/
 theorem check_evaluated_sound (h : check p c cert md = .ok r) (out : evaluate p md f args = .ok vs)

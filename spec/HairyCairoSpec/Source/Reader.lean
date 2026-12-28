@@ -1,9 +1,11 @@
 import HairyCairoSpec.Source.Closed
 
 /-!
-Independent reader for the closed comparison language. Every input byte must belong
-to this grammar. A refusal outside this fragment says nothing about Cairo legality.
-The reader accepts neither compiler-provided ASTs nor a choice of implementation.
+# Reading the closed comparison language
+
+An independent reader from bytes to a program of `Source.Closed`. Every byte of the file must belong to this
+grammar. A refusal says that the file is outside this fragment, and nothing about whether Cairo accepts it. The
+reader takes neither a syntax tree of the compiler nor a choice of implementation.
 -/
 
 namespace HairyCairoSpec.Source.Closed

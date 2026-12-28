@@ -123,10 +123,6 @@ theorem fall_back {g : Guards} {o : Nat} {ins : Instr} (h : fallOk g o ins = tru
   simp only [fallOk, pa, Bool.not_true, Bool.false_or] at h
   exact List.contains_iff_mem.mp h
 
-theorem far_not {g : Guards} {o : Nat} {v : Int} (h : farOk g o v = true) (h0 : 0 ≤ (o : Int) + v) :
-    prot g ((o : Int) + v).toNat = false := by
-  simpa [farOk, target, h0] using h
-
 /-! ## Backward steps -/
 
 /-- **A step onto a guarded offset comes from its predecessor.** -/
@@ -137,132 +133,33 @@ theorem back_step {ws : List Int} {t : Table} {rets : Nat → Bool} {entries : L
     (runtime : base + ws.length ≤ x.pc → Loaded m x.pc retInstr.words)
     (inv : Inv m base ws t F₀ x) (step : Step m x y) {a : Nat} (hy : y.pc = base + a)
     (pa : prot g a = true) : ∃ b, (a, b) ∈ g ∧ x.pc = base + b := by
-  have alt : a < ws.length := flowOk_lt ok (guard_start gk pa)
-  have viaRet : ∀ {r : Felt}, Good base t r.val → y.pc = r.val → False := by
-    intro r good e
-    obtain ⟨o₁, ho, _, rs⟩ := good
-    obtain ⟨o', ins', f', e', ic, so⟩ := Table.retSite_call rs
-    have np := transfer_call (transfer_at gk e') ic
-    have : a = o₁ := by omega
-    rw [this, ← so, np] at pa
-    contradiction
+  have away : prot g a = false → ∃ b, (a, b) ∈ g ∧ x.pc = base + b := fun h => by
+    rw [pa] at h; contradiction
+  -- A `ret` lands behind a `call`, which is not guarded.
+  have viaRet : Callee m base t F₀ x.fp → retInstr.Sem m x y → prot g a = false := fun cal sem => by
+    obtain ⟨_, _, _, e, ic, rfl⟩ := Table.retSite_call (cal.lands sem hy)
+    exact transfer_call (transfer_at gk e) ic
   rcases inv.pc with ⟨o, pc, st⟩ | ⟨rt, cal⟩
   · obtain ⟨⟨ins, f⟩, e⟩ := Table.start_iff.mp st
-    obtain ⟨sl, hv, so⟩ := flowOk_entry ok e
+    obtain ⟨_, _, so⟩ := flowOk_entry ok e
     have tk := transfer_at gk e
-    have hlo : o < ws.length := flowOk_lt ok st
-    have hl' : Loaded m x.pc ins.words := pc ▸ loaded_slice hl sl
-    have sem := Instr.sem_of_step hv hl' step
-    have fall : ∀ (ins : Instr), fallOk g o ins = true → y.pc = x.pc + ins.size →
-        ∃ b, (a, b) ∈ g ∧ x.pc = base + b :=
-      fun ins fk hpc => ⟨o, fall_back fk (by omega) pa, pc⟩
-    have big := prime_big
-    rcases ins with ⟨body, inc⟩
-    cases body with
-    | assertEq a' r =>
-      obtain ⟨_, hpc, _, _⟩ := sem
-      exact fall _ tk hpc
-    | qm31 d op a' b' =>
-      obtain ⟨_, hpc, _, _⟩ := sem
-      exact fall _ tk hpc
-    | blake s c b' l =>
-      obtain ⟨_, hpc, _, _⟩ := sem
-      exact fall _ tk hpc
-    | addAp r =>
-      obtain ⟨_, _, hpc, _, _⟩ := sem
-      exact fall _ tk hpc
-    | jump tg rel =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        cases rel
-        · simp [succOk] at so
-        · obtain ⟨w, hw, hpc, _, _⟩ := sem
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          simp only [transferOk, tgtOk] at tk
-          simp only [succOk, target] at so
-          split at so
-          · next h0 =>
-            simp only [Option.any_some] at so
-            have lt := flowOk_lt ok so
-            have e2 : y.pc = base + ((o : Int) + v).toNat := by
-              rw [hpc]; simp only [jumpTarget, ↓reduceIte]; rw [rel_target (by omega) (by omega), pc]
-              omega
-            have : a = ((o : Int) + v).toNat := by omega
-            rw [this, far_not tk h0] at pa
-            contradiction
-          · simp at so
-    | jnz tg c =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        obtain ⟨xv, _, z, nz, _, _⟩ := sem
-        simp only [transferOk, tgtOk, Bool.and_eq_true] at tk
-        simp only [succOk, target, Bool.and_eq_true] at so
-        obtain ⟨_, s2⟩ := so
-        by_cases h : xv = 0
-        · exact fall _ tk.1 (z h)
-        · obtain ⟨w, hw, hpc⟩ := nz h
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          split at s2
-          · next h0 =>
-            simp only [Option.any_some] at s2
-            have lt := flowOk_lt ok s2
-            have e2 : y.pc = base + ((o : Int) + v).toNat := by
-              rw [hpc, rel_target (by omega) (by omega), pc]
-              omega
-            have : a = ((o : Int) + v).toNat := by omega
-            rw [this, far_not tk.2 h0] at pa
-            contradiction
-          · simp at s2
-    | call tg rel =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        cases rel
-        · simp [succOk] at so
-        · obtain ⟨w, hw, _, _, hpc, _, _⟩ := sem
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          simp only [transferOk, tgtOk, Bool.and_eq_true] at tk
-          simp only [succOk, target, Bool.and_eq_true] at so
-          obtain ⟨_, s2⟩ := so
-          split at s2
-          · next h0 =>
-            simp only [Option.any_some, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at s2
-            rcases s2 with s2 | ⟨s3, _⟩
-            · have lt := flowOk_lt ok s2
-              have e2 : y.pc = base + ((o : Int) + v).toNat := by
-                rw [hpc]; simp only [jumpTarget, ↓reduceIte]; rw [rel_target (by omega) (by omega), pc]
-                omega
-              have : a = ((o : Int) + v).toNat := by omega
-              rw [this, far_not tk.2 h0] at pa
-              contradiction
-            · have e2 : y.pc = base + ((o : Int) + v).toNat := by
-                rw [hpc]; simp only [jumpTarget, ↓reduceIte]; rw [rel_target (by omega) (by omega), pc]
-                omega
-              omega
-          · simp at s2
-    | ret =>
-      have hr : rets o = true := by simpa [succOk] using so
-      have ne := retPc o hr pc
-      have hi : (⟨.ret, inc⟩ : Instr) = retInstr := by
-        cases inc
-        · rfl
-        · simp [Instr.valid, Instr.rawOffsets] at hv
-      rw [hi] at sem
-      obtain ⟨r, g', h1, good, _, _⟩ := inv.frame.callee ne
-      obtain ⟨r', g'', e1, _, hpc, _, _⟩ := sem
-      rw [read_fp, h1] at e1
-      cases e1
-      exact (viaRet good hpc).elim
-  · obtain ⟨r, g', h1, good, _, _⟩ := cal
-    obtain ⟨r', g'', e1, _, hpc, _, _⟩ := Instr.sem_of_step (by decide) (runtime rt) step
-    rw [read_fp, h1] at e1
-    cases e1
-    exact (viaRet good hpc).elim
+    have fall : ∀ {ins : Instr}, fallOk g o ins = true → y.pc = base + (o + ins.size) →
+        ∃ b, (a, b) ∈ g ∧ x.pc = base + b := fun fk to => ⟨o, fall_back fk (by omega) pa, pc⟩
+    have far : ∀ {v : Int} {b : Nat}, farOk g o v = true → target o v = some b → y.pc = base + b →
+        prot g a = false := fun fk hb to => by
+      obtain rfl := Nat.add_left_cancel (hy.symm.trans to)
+      simpa [farOk, hb] using fk
+    cases (leaves ok hl hb e pc step).2 with
+    | next falls to _ =>
+      refine fall ?_ to
+      rcases ins with ⟨body, _⟩
+      cases body <;> first | exact tk | cases falls
+    | jump hb to _ => exact away (far tk hb to)
+    | pass _ to _ => exact fall (Bool.and_eq_true_iff.mp tk).1 to
+    | taken _ _ hb to _ => exact away (far (Bool.and_eq_true_iff.mp tk).2 hb to)
+    | call hb to => exact away (far (Bool.and_eq_true_iff.mp tk).2 hb to)
+    | ret sem => exact away (viaRet (inv.frame.callee (retPc o so pc)) sem)
+  · exact away (viaRet cal (Instr.sem_of_step (by decide) (runtime rt) step))
 
 /-! ## Following a block back to its first word -/
 

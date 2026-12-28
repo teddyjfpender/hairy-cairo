@@ -288,24 +288,11 @@ theorem Layout.of_loaded {w : Walk} (sz : w.size = 184)
     (loaded : Loaded w.mem (w.base+4) (wordsOf body)) : Layout w :=
   ⟨sz, loaded_rows sz checked loaded⟩
 
-private theorem lookup_mem {α : Type} {xs : List (Nat × α)} {p : Nat} {x : α}
-    (found : xs.lookup p = some x) : (p, x) ∈ xs := by
-  induction xs with
-  | nil => cases found
-  | cons row _ ih =>
-    obtain ⟨q, y⟩ := row
-    rw [List.lookup_cons] at found
-    cases eq : p == q <;> rw [eq] at found
-    · exact .tail _ (ih found)
-    · cases Nat.eq_of_beq_eq_true eq
-      cases found
-      exact .head _
-
 /-- Fetch the checked block at a program counter. The proof of presence is
 computed at each concrete use, so an omitted block cannot become empty code. -/
 theorem Layout.atPC {w : Walk} (h : Layout w) (pc : Nat)
     (present : (schedule.lookup pc).isSome := by rfl) :
     w.Has pc ((schedule.lookup pc).get present) :=
-  h.has _ (lookup_mem (Option.eq_some_of_isSome present))
+  h.has _ (mem_of_lookup (Option.eq_some_of_isSome present))
 
 end HairyCairoSpec.Refine.Squash

@@ -81,12 +81,6 @@ theorem resolves_iff (k : Kind) (x : Raw) (y : Nat) :
   · simp [Resolves,convert,embed,h,Nat.not_le.mpr h]
   · simp [Resolves,convert,embed,h,Nat.le_of_not_lt h]
 
-theorem convert_lt (k : Kind) (x : Raw) : convert k x < modulus := by
-  unfold convert embed
-  split
-  · exact x.isLt
-  · cases k <;> decide
-
 /-- Interpret signed source expressions modulo the field order. -/
 def raw (n : Int) : Raw := ⟨literal n,literal_lt n⟩
 
@@ -156,11 +150,5 @@ theorem returns_iff (i : Input) (y : Nat) : Returns i y ↔ y = i.value := by
       exact h.symm
     · rintro rfl
       exact ⟨_,_,_,_,_,_,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
-
-theorem value_lt (i : Input) : i.value < modulus := by
-  cases i with
-  | cast k x => exact convert_lt k x
-  | consts => exact bounded .add _ _
-  | caller => exact bounded .add _ _
 
 end HairyCairoSpec.Source.Addresses

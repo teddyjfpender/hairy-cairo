@@ -120,8 +120,6 @@ def Call.rangeCells : Call → List Nat
   | .split x => checks x
   | .caller => checks sample ++ checks 0
 
-theorem eight (x : Word) : (Call.split x).rangeCells.length = 8 := rfl
-
 theorem caller : Call.caller.values = [1000, -3, 4] ∧ Call.caller.rangeCells.length = 16 ∧
     digits sample = [0x44556677, 0x00112233, 0x89abcdef, 0x01234567] := by decide
 

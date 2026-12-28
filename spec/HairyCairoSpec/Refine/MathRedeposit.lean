@@ -13,6 +13,21 @@ namespace HairyCairoSpec.Refine.MathRedeposit
 
 open HairyCairoSpec.Math.Redeposit Casm Sierra MathUnsigned TypedFlow
 
+/-- Every run of code that only names its outputs stays where it is and gives the answer. -/
+theorem _root_.HairyCairoSpec.Refine.MathUnsigned.Exact.named {sem : LibfuncSem} {xs ys : List Value}
+    {outs ins : List RefExpr} {mem : Memory} {s t : Registers} {n : Nat} (proof : Exact sem xs ⟨0, ys⟩)
+    (sound : (Compiled.names outs).Implements sem ins)
+    (setup : (Compiled.names outs).Setting sem ins mem s xs)
+    (run : RunIn mem (InRange s.pc (Compiled.names outs).size) n s t) :
+    t = s ∧
+      n = 0 ∧ evalRefs mem t outs = some ys ∧ (Compiled.names outs).Outcome sem mem s t n xs 0 ys := by
+  obtain ⟨rfl, rfl⟩ := run.stop (Compiled.names_outside _ _ _)
+  obtain ⟨b, ys, br, hb, pc, ap, fp, ticks, result, rel⟩ :=
+    sound mem _ _ 0 xs setup (.done _) (Compiled.names_outside _ _ _)
+  obtain ⟨rfl, rfl⟩ := (proof.iff b ys).mp rel
+  cases hb
+  exact ⟨rfl, rfl, result, _, rfl, pc, ap, fp, ticks, result, rel⟩
+
 /-- One output counter, with its amount computed in the naturals first. -/
 def answer (k : Nat) (g : Felt) : Answer :=
   ⟨0, [[Felt.ofNat' (credit k g.val)]]⟩
@@ -65,8 +80,7 @@ theorem all_inputs (k : Nat) : (∀ x : Felt, Cell.gas.ok x →
 /-- The zero-credit specialization can be applied to an arbitrary input gas token. -/
 def unchanged : Rule (fun _ => redepositGas 0) :=
   single _ [scalar .gas] [scalar .gas] id (redepositGas_det 0) fun _ hv => by
-    obtain ⟨x, _, rfl, _, rest⟩ := takeCell hv
-    cases rest
+    obtain ⟨x, rfl, _⟩ := oneCell hv
     have zero : x + Felt.ofNat' 0 = x := by
       apply Fin.ext
       rw [Felt.val_add, Felt.val_ofNat']
@@ -96,20 +110,17 @@ theorem exited {mem : Memory} {s t : Registers} {n : Nat} (h : Admits k g.val)
     (run : RunIn mem (InRange s.pc (fragment cell k).size) n s t) :
     t = s ∧ n = 0 ∧ evalRefs mem t (output cell k) = some (answer k g).outputs ∧
       (fragment cell k).Outcome (redepositGas k) mem s t n [[g]] 0 (answer k g).outputs := by
-  have out : ¬ InRange s.pc (fragment cell k).size s.pc := by
-    simp [fragment, InRange, Compiled.size, codeSize]
-  obtain ⟨rfl,rfl⟩ := run.stop out
-  obtain ⟨b, ys, br, hb, pc, ap, fp, ticks, result, rel⟩ :=
-    redepositGasImpl_sound (built cell k) mem _ _ 0 [[g]] setup (.done _) out
-  obtain ⟨atZero,rfl⟩ := ((exact_result h).iff b ys).mp rel
-  change b = 0 at atZero
-  subst b
-  cases hb
-  exact ⟨rfl,rfl,result,_,rfl,pc,ap,fp,ticks,result,rel⟩
+  exact (exact_result h).named (redepositGasImpl_sound (built cell k)) setup run
 
 /-- The source address and register bounds required by the machine model. -/
 abbrev Placed (c : CellRef) (s : Registers) :=
   s.pc < 2^64 ∧ s.ap < 2^64 ∧ c.addr s ≠ none
+
+/-- An input that evaluates has an address. -/
+theorem placed_of_input {mem : Memory} {s : Registers} (pc : s.pc < 2^64) (ap : s.ap < 2^64)
+    (inputs : evalRefs mem s (refs cell) = some [[g]]) : Placed cell s := by
+  refine ⟨pc,ap,fun missing => ?_⟩
+  simp [refs,evalRefs,RefExpr.eval,CellExpr.eval,CellRef.read,missing] at inputs
 
 /-- A witness at the actual program counter, for either register kind. -/
 def start (pc : Nat) : Registers := ⟨pc,2^15,2^15⟩
@@ -124,9 +135,7 @@ theorem start_placed {pc : Nat} (hpc : pc < 2^64) (fit : Fits cell) :
 theorem setting_placed {mem : Memory} {s : Registers}
     (setup : (fragment cell k).Setting (redepositGas k) (refs cell) mem s [[g]]) :
     Placed cell s := by
-  refine ⟨setup.pcBound,setup.apBound,fun missing => ?_⟩
-  have inputs := setup.inputs
-  simp [refs,evalRefs,RefExpr.eval,CellExpr.eval,CellRef.read,missing] at inputs
+  exact placed_of_input setup.pcBound setup.apBound setup.inputs
 
 /-- A complete standalone execution of the selected concrete reference. -/
 def Realized (c : CellRef) (k : Nat) (g : Felt) (s : Registers) : Prop :=
@@ -142,16 +151,8 @@ theorem realized {s : Registers} (place : Placed cell s) (h : Admits k g.val) :
     obtain ⟨_, ok⟩ := Option.ne_none_iff_exists'.mp place.2.2
     rw [CellRef.read,ok]
     rfl
-  have outside (pc : Nat) : ¬ InRange s.pc (fragment cell k).size pc := by
-    simp only [fragment, Compiled.size, codeSize_nil, InRange]
-    omega
-  have setup : (fragment cell k).Setting (redepositGas k) (refs cell) mem s [[g]] := by
-    refine ⟨?_,place.1,place.2.1,fun _ _ => outside _,?_,⟨[g],rfl⟩,?_,fun _ => rfl⟩
-    · intro i hi
-      cases hi
-    · simp [refs,evalRefs,RefExpr.eval,CellExpr.eval,read]
-    · intro _ _ none
-      cases none
-  exact ⟨mem,setup,.done _,outside _,(exited h setup (.done _)).2.2.2⟩
+  have setup : (fragment cell k).Setting (redepositGas k) (refs cell) mem s [[g]] :=
+    .names place.1 place.2.1 (evalRefs_single_deref.mpr ⟨g,read,rfl⟩) ⟨[g],rfl⟩ fun _ => rfl
+  exact ⟨mem,setup,.done _,Compiled.names_outside _ _ _,(exited h setup (.done _)).2.2.2⟩
 
 end HairyCairoSpec.Refine.MathRedeposit

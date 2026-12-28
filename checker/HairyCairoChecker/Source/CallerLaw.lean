@@ -1,17 +1,20 @@
 import HairyCairoChecker.Source.SplitLaw
+import HairyCairoChecker.Source.RangeRun
 import HairyCairoSpec.Source.GuaranteeSource
 
-/-! # Both calls to the compiled split in every returning execution of main
+/-!
+# What every run of the caller of the split has checked
 
-The caller's own trace supplies both nested runs, including every range
-obligation. The second pointer is the value returned on the first stack.
+`main` of `bounded_guarantees` calls the split twice. The run of the caller contains both runs of the callee, with
+all their range checks, and the second call gets the pointer that the first one returned. So every returning run
+has sixteen checked cells, which are contiguous if the pointer does not wrap.
 -/
 
 namespace HairyCairoChecker.Source.CallerLaw
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoSpec.Source.GuaranteeSource
-open HairyCairoChecker HairyCairoChecker.V1
+open HairyCairoChecker HairyCairoChecker.V1 RangeRun
 
 /-- No early RET marker on the caller path through the two calls. -/
 def ready (A : Annot) : Bool :=
@@ -32,27 +35,6 @@ private structure Program (A : Annot) (mem : Memory) (base : Nat) (t : Registers
   caller : ready A
   last : A.RetPc base t.pc
 
--- A suffix still inherits all prefix obligations of the original run.
-private structure Tail (A : Annot) (mem : Memory) (base : Nat)
-    (live : Registers → Prop) (s t : Registers) : Prop where
-  steps : ∃ n, RunS mem live n s t
-  ap : ∀ m u, RunS mem live m s u → u.ap < 2^64
-  rc : ∀ m u i comp, RunS mem live m s u → u.pc = base + A.pcOf i →
-    i < A.n → A.comp i = some comp → RcHyp mem u comp
-
-private theorem Tail.after {n k : Nat} (h : Tail A mem base live s t)
-    (front : RunS mem live n s u) (rest : RunS mem live k u t) :
-    Tail A mem base live u t :=
-  ⟨⟨k, rest⟩, fun _ _ run => h.ap _ _ (front.append run),
-    fun _ _ i c run => h.rc _ _ i c (front.append run)⟩
-
-private theorem Tail.next (h : Tail A mem base live s t) (ne : s ≠ t) :
-    ∃ v, Step mem s v ∧ Tail A mem base live v t := by
-  obtain ⟨_, path⟩ := h.steps
-  cases path with
-  | done => exact (ne rfl).elim
-  | step inside step more => exact ⟨_, step, h.after (.step inside step (.done _)) more⟩
-
 private theorem Program.distinct {o : Nat} (p : Program A mem base t)
     (pos : s.pc = base + o) (lo : 37 ≤ o) (hi : o ≤ 45) : s ≠ t := by
   rintro rfl
@@ -63,23 +45,6 @@ private theorem Program.distinct {o : Nat} (p : Program A mem base t)
     simpa only [Annot.RetPc, Nat.add_left_cancel_iff] using ret
   rw [Nat.add_sub_of_le lo, (Automatic.atReturn_iff _ _).mpr endPc] at h
   contradiction
-
-private def push (v : ResOperand) : Instr := ⟨.assertEq ⟨.ap, 0⟩ v, true⟩
-
-private theorem pushed {o : Nat} {v : ResOperand} {x : Felt}
-    (p : Program A mem base t) (h : Tail A mem base live s t)
-    (pos : s.pc = base + o) (lo : 37 ≤ o) (hi : o ≤ 45)
-    (sl : Slice CompiledSplit.words o (push v).words) (valid : (push v).valid)
-    (value : v.eval mem s = some x) :
-    ∃ w, Tail A mem base live w t ∧ w.pc = s.pc + (push v).size ∧
-      w.ap = s.ap + 1 ∧ w.fp = s.fp ∧ CellRef.read mem w ⟨.ap,-1⟩ = some x := by
-  obtain ⟨w, step, rest⟩ := h.next (p.distinct pos lo hi)
-  have load : Loaded mem s.pc (push v).words := by rw [pos]; exact Loaded.slice p.loaded sl
-  obtain ⟨⟨_, read, eq⟩, pc, ap, fp⟩ := Instr.sem_of_step valid load step
-  have shifted : w.ap = s.ap + 1 := ap
-  refine ⟨w, rest, pc, shifted, fp, ?_⟩
-  exact (CellRef.read_shift shifted fp ⟨.ap, 0⟩).trans (read.trans (eq.symm.trans value))
-
 
 -- Split exactly when the child frame is at a return. If the trace were
 -- exhausted earlier, toReturn would force the same child frame at its end,
@@ -145,14 +110,15 @@ private theorem nested {o : Nat} {k n : Int}
     SplitLaw.readCells mem rc = some (SplitLaw.cells (Felt.ofInt n).val) ∧
     ∃ v, Tail A mem base live v t ∧ v.pc = base + (o+4) ∧ v.fp = t.fp ∧
       v.fp ≤ v.ap ∧ CellRef.read mem v ⟨.ap,-1⟩ = some (rc + 8) := by
-  obtain ⟨w, afterPush, pc, ap, fp, value⟩ :=
-    pushed p h pos lo (by omega) literal (by rfl) (x := Felt.ofInt n) rfl
+  obtain ⟨w, z, afterPush, pc, ap, fp, value, same⟩ :=
+    h.pushed (p.distinct pos lo (by omega)) (by rw [pos]; exact Loaded.slice p.loaded literal) (by rfl)
+  obtain rfl : Felt.ofInt n = z := Option.some.inj same
   have here : w.pc = base + (o+2) := by
     change w.pc = s.pc + 2 at pc
     omega
   have params : (stackRef 2).eval mem w = some [rc, Felt.ofInt n] := by
     have pointer : CellRef.read mem w ⟨.ap,-2⟩ = some rc :=
-      (CellRef.read_shift ap fp ⟨.ap,-1⟩).trans ptr
+      (read_moved ap fp (by decide)).trans ptr
     change RefExpr.eval mem w [.deref ⟨.ap,-2⟩, .deref ⟨.ap,-1⟩] = _
     simp [RefExpr.eval, CellExpr.eval, List.mapM_cons, pointer, value]
   obtain ⟨cells, v, tail, next, back, height, out⟩ := invoke p afterPush here
@@ -179,9 +145,10 @@ theorem runs {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report
   have input := run.params
   change RefExpr.eval mem s [.deref ⟨.fp,-3⟩] = some [rc] at input
   simp [RefExpr.eval, CellExpr.eval, List.mapM_cons, Option.bind_eq_some_iff] at input
-  obtain ⟨w, rest, pc, ap, fp, pointer⟩ :=
-    pushed (v := .deref ⟨.fp,-3⟩) (x := rc) program path start (by decide) (by decide)
-      (by unfold Slice; decide +kernel) (by decide) input
+  obtain ⟨w, z, rest, pc, ap, fp, pointer, same⟩ :=
+    path.pushed (v := .deref ⟨.fp,-3⟩) (program.distinct start (by decide) (by decide))
+      (by rw [start]; exact Loaded.slice program.loaded (by unfold Slice; decide +kernel)) (by decide)
+  obtain rfl : z = rc := Option.some.inj (same.symm.trans input)
   have here : w.pc = base + 38 := by rw [pc, start]; rfl
   have firstFrame := run.frame
   obtain ⟨left, v, last, atSecond, vf, va, next⟩ :=

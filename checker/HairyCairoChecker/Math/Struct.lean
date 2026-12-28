@@ -133,15 +133,8 @@ def resolve (p : V1.Sierra) (d : V1.Decl) : Option Signature := do
 
 variable {p : V1.Sierra} {d : V1.Decl} {k : Signature} {ms : List (Packet Felt)}
 
-theorem resolve_iff : resolve p d = some k ↔ Declared p d k := by
-  constructor
-  · intro h
-    obtain ⟨a, _, ha⟩ := Option.bind_eq_some_iff.mp h
-    split at ha <;> try contradiction
-    cases ha
-    assumption
-  · intro h
-    simp [resolve, h.1, h]
+theorem resolve_iff : resolve p d = some k ↔ Declared p d k :=
+  resolved id fun hd => ⟨hd.1, hd⟩
 
 private theorem type_ids {args : List Lean.Json} {ids : List Nat} (h : args.mapM strictType = some ids) :
     args.mapM V1.typeArg = some ids := by
@@ -427,13 +420,9 @@ theorem typed_execution (hd : Declared p d k) (h : Domain k ms) :
   simp only [registered, Option.any_eq_true] at sig
   obtain ⟨r, found, shapes⟩ := sig
   obtain ⟨args, outs⟩ := of_decide_eq_true shapes
-  obtain ⟨_, _, _, exactStep⟩ := r.valid _ (args.symm ▸ typed)
-  have result := (exactStep ⟨fun _ => none, 0⟩).2.2
-  refine ⟨r, found, args, outs, ?_, typed, typed_outputs h⟩
-  rw [sem_eq, MathStruct.input_cells] at result
-  rw [MathStruct.input_cells, MathStruct.output_cells]
-  obtain ⟨b, ys⟩ := (MathStruct.relation k.op h.lengths).2 _ _ |>.mp result
-  exact Prod.ext b ys
+  refine ⟨r, found, args, outs, (r.exact (args.symm ▸ typed) ?_).1, typed, typed_outputs h⟩
+  rw [sem_eq, MathStruct.input_cells, MathStruct.output_cells]
+  exact (MathStruct.relation k.op h.lengths).2
 
 /-- The selected implementation has the exact reference effect in all exiting CASM runs. -/
 theorem check_casm {ctx : V1.ImplCtx} {i : Impl} {target : Int} {rs : List RefExpr}

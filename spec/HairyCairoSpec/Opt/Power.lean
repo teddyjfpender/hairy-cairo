@@ -1,4 +1,4 @@
-import HairyCairoSpec.Felt
+import HairyCairoSpec.Opt.Embed
 
 /-! # Binary iteration over a canonical Cairo field element
 
@@ -111,10 +111,7 @@ theorem trace_induction {α : Type} {r : Nat} {bad : Bool} {q : Felt} {f : α �
     · rw [hz, binaryStep, hv]
     · have half : q.val / 2 = q'.val := by cases b <;> simp [digit] at hv <;> omega
       have odd : (q.val % 2 == 1) = b := by cases b <;> simp [digit] at hv ⊢ <;> omega
-      have same : Felt.ofNat' q'.val = q' := by
-        apply Fin.ext
-        rw [Felt.val_ofNat', Nat.mod_eq_of_lt q'.isLt]
-      rw [canonical, ite_eq_right hn', half, odd, same, witness]
+      rw [canonical, ite_eq_right hn', half, odd, Felt.ofNat'_val, witness]
 
 /-- A successful run computes exactly the requested number of applications
 and the entire sequence of hint outputs is uniquely determined. -/
@@ -167,10 +164,7 @@ theorem trace_total {α : Type} (r : Nat) (bad : Bool) (q : Felt) (f : α → α
       rw [Felt.val_add, Felt.val_add_of_lt (by omega : u.val + u.val < PRIME), Felt.val_ofNat' (digit b),
           Nat.mod_eq_of_lt hb, ← Nat.two_mul, ← hv, Nat.mod_eq_of_lt this]
     rw [canonical, ite_eq_right hz, ← hu, hv, ← binaryStep]
-    have hq : Felt.ofNat' u.val = u := by
-      apply Fin.ext
-      rw [Felt.val_ofNat', Nat.mod_eq_of_lt u.isLt]
-    rw [hq, ← hv]
+    rw [Felt.ofNat'_val, ← hv]
     exact .more (fun e => hz (e ▸ rfl)) he (ih _ _ _ _ (next_cap (b := b) (by omega)))
 
 /-- Honest division always completes the powered path. -/

@@ -14,16 +14,6 @@ namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
-/-- Two dereferenced cells in one argument. -/
-theorem inputPair {mem : Memory} {s : Registers} {r : RefExpr} {a b : CellRef}
-    {rs : List RefExpr} {vs : List Value} (hr : r.asArray = some (a, b))
-    (h : evalRefs mem s (r :: rs) = some vs) :
-    ∃ x y xs, a.read mem s = some x ∧ b.read mem s = some y ∧
-      evalRefs mem s rs = some xs ∧ vs = [x, y] :: xs := by
-  obtain ⟨v, xs, hv, hxs, rfl⟩ := evalRefs_cons.mp h
-  obtain ⟨x, y, hx, hy, rfl⟩ := RefExpr.eval_asArray hr hv
-  exact ⟨x, y, xs, hx, hy, hxs, rfl⟩
-
 /-- Skip multiplication by one, just as the reference builder does. -/
 def scaleBy (n : Nat) (i out : CellRef) : Checks :=
   if n = 1 then [] else [times out i (.imm n)]
@@ -69,17 +59,12 @@ def arrayGetImpl (n : Nat) (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem arrayGetImpl_sound {n : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : arrayGetImpl n T ins = some c) : c.Implements (arrayGet n) ins := by
-  unfold arrayGetImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, ⟨a, b⟩, ha, i, hi, h⟩ := h
+  unfold_impl arrayGetImpl at h with ⟨⟨rc, k⟩, hr, ⟨a, b⟩, ha, i, hi, h⟩
   apply Choice.sound (sem := fun _ => arrayGet n) h
   intro mem s vs e start _ _
   obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
   obtain ⟨x, y, vs, hx, hy, h₂, rfl⟩ := inputPair ha h₁
-  obtain ⟨z, vs, hz, hvs, rfl⟩ := inputCell hi h₂
-  cases hvs
+  obtain ⟨z, vs, hz, ⟨⟩, rfl⟩ := inputCell hi h₂
   simp only [getChoice, Checks.Holds, and_true] at start ⊢
   have len := read_diff start.1 hy hx
   have off := read_scaled hz start.2
@@ -129,18 +114,13 @@ def arraySliceImpl (n : Nat) (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem arraySliceImpl_sound {n : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : arraySliceImpl n T ins = some c) : c.Implements (arraySlice n) ins := by
-  unfold arraySliceImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, ⟨a, b⟩, ha, i, hi, l, hl, h⟩ := h
+  unfold_impl arraySliceImpl at h with ⟨⟨rc, k⟩, hr, ⟨a, b⟩, ha, i, hi, l, hl, h⟩
   apply Choice.sound (sem := fun _ => arraySlice n) h
   intro mem s vs e start _ _
   obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
   obtain ⟨x, y, vs, hx, hy, h₂, rfl⟩ := inputPair ha h₁
   obtain ⟨z, vs, hz, h₃, rfl⟩ := inputCell hi h₂
-  obtain ⟨w, vs, hw, hvs, rfl⟩ := inputOperand hl h₃
-  cases hvs
+  obtain ⟨w, vs, hw, ⟨⟩, rfl⟩ := inputOperand hl h₃
   simp only [sliceChoice, Checks.Holds, and_true] at start ⊢
   have len := read_diff start.1 hy hx
   have stop := read_scaled (read_plus start.2.1 hz hw) start.2.2
@@ -169,14 +149,10 @@ def spanFromTupleImpl (n : Nat) (ins : List RefExpr) : Option Compiled :=
 
 theorem spanFromTupleImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : spanFromTupleImpl n ins = some c) : c.Implements (spanFromTuple n) ins := by
-  unfold spanFromTupleImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl spanFromTupleImpl at h with ⟨a, ha, h⟩
   apply linear_sound (sem := fun _ => spanFromTuple n) h
   intro mem s vs e _
-  obtain ⟨x, vs, hx, hvs, rfl⟩ := inputCell ha e.inputs
-  cases hvs
+  obtain ⟨x, vs, hx, ⟨⟩, rfl⟩ := inputCell ha e.inputs
   refine ⟨[[x, x + Felt.ofNat' n]], ?_, rfl, x, rfl, rfl⟩
   simp [evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval, hx, Felt.ofInt_natCast]
 
@@ -203,14 +179,10 @@ def tupleFromSpanImpl (n : Nat) (T : Int) (ins : List RefExpr) : Option Compiled
 
 theorem tupleFromSpanImpl_sound {n : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : tupleFromSpanImpl n T ins = some c) : c.Implements (tupleFromSpan n) ins := by
-  unfold tupleFromSpanImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨a, b⟩, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl tupleFromSpanImpl at h with ⟨⟨a, b⟩, ha, h⟩
   apply Test.sound (sem := fun _ => tupleFromSpan n) h
   intro mem s vs e holds flag hf
-  obtain ⟨x, y, vs, hx, hy, hvs, rfl⟩ := inputPair ha e.inputs
-  cases hvs
+  obtain ⟨x, y, vs, hx, hy, ⟨⟩, rfl⟩ := inputPair ha e.inputs
   have hd := read_diff holds.2.1 (read_diff holds.1 hy hx) rfl
   rw [Felt.ofInt_natCast] at hd
   cases hf.symm.trans hd
@@ -231,14 +203,10 @@ def arrayPopBackImpl (n : Nat) (T : Int) (ins : List RefExpr) : Option Compiled 
 
 theorem arrayPopBackImpl_sound {n : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : arrayPopBackImpl n T ins = some c) : c.Implements (arrayPopBack n) ins := by
-  unfold arrayPopBackImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨a, b⟩, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl arrayPopBackImpl at h with ⟨⟨a, b⟩, ha, h⟩
   apply Choice.sound (sem := fun _ => arrayPopBack n) h
   intro mem s vs e holds flag hf
-  obtain ⟨x, y, vs, hx, hy, hvs, rfl⟩ := inputPair ha e.inputs
-  cases hvs
+  obtain ⟨x, y, vs, hx, hy, ⟨⟩, rfl⟩ := inputPair ha e.inputs
   have hd := read_diff holds.1 hy hx
   cases hf.symm.trans hd
   constructor

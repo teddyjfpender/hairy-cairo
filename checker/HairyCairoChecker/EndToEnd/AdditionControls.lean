@@ -228,12 +228,6 @@ theorem caller_run : ∃ mem u, (∀ a, (mem a).isSome) ∧
   exact ⟨_, _, fun _ => rfl, call, trace, rfl, 9, back, le, acc (segment (by decide +kernel)
     (by decide +kernel) (by decide +kernel)), rest, by decide +kernel⟩
 
-private theorem toRun {mem : Memory} {inside : Registers → Prop} {n : Nat} {s t : Registers}
-    (h : RunS mem inside n s t) : Run mem n s t := by
-  induction h with
-  | done => exact .refl _
-  | step _ st _ ih => exact .step st ih
-
 /-- **`part` is not vacuous**, for every accepted receipt, operand pair and legal placement. A memory
 and a trace meet all of its premises, the range rule holds at the return, and the conclusion
 follows. -/
@@ -252,9 +246,9 @@ theorem part_applies {bits : Nat} {bytes : ByteArray} {version : Upstream} {p : 
     have := acc.halted; have := legal.outside
     simp only [direct, InRange] at *; omega
   obtain ⟨k, t', -, pc, -, first, -, good⟩ :=
-    part v extra i legal acc.total acc.loaded (toRun acc.run) out
+    part v extra i legal acc.total acc.loaded acc.run.toRun out
   obtain ⟨rfl, rfl⟩ := first.arrival_unique pc acc.run acc.halted
-  exact ⟨mem, _, _, acc.total, acc.loaded, toRun acc.run, out, acc.rules, good acc.rules⟩
+  exact ⟨mem, _, _, acc.total, acc.loaded, acc.run.toRun, out, acc.rules, good acc.rules⟩
 
 /-- **The rule speaks about the real return state only.** In the same memory it is false for
 another final `ap`: two cells above `fp`, the slot of the returned pointer is the return address. A

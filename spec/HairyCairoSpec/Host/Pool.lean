@@ -1,9 +1,12 @@
 import HairyCairoSpec.Host.Semantics
 
-/-! A bounded concentrated-liquidity challenge. This specification operates on
+/-! # A bounded concentrated-liquidity pool
+
+A bounded concentrated-liquidity challenge. This specification operates on
 mathematical integers with explicit rounding. It supports externally supplied
 tick boundaries, contiguous active bands, and a final inactive band. The host
-replay tests validate the band list and tick prices independently. -/
+replay tests validate the band list and tick prices independently.
+-/
 
 namespace HairyCairoSpec.Host.V1.Pool
 

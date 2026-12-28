@@ -98,17 +98,9 @@ def resolve (p : V1.Sierra) (d : V1.Decl) : Option Signature := do
   if Declared p d k then return k else none
 
 theorem resolve_iff : resolve p d = some k ↔ Declared p d k := by
-  constructor
-  · intro h
-    obtain ⟨a, _, ha⟩ := Option.bind_eq_some_iff.mp h
-    split at ha <;> try contradiction
-    cases ha
-    assumption
-  · intro hd
-    obtain ⟨ref, arms, ok, err, _⟩ := hd.2.1
-    have found : candidate p d = some k := by
-      simp [candidate, hd.1, guard, ref, arms, ok, err]
-    simp [resolve, found, hd]
+  refine resolved id fun hd => ⟨?_, hd⟩
+  obtain ⟨ref, arms, ok, err, _⟩ := hd.2.1
+  simp [candidate, hd.1, guard, ref, arms, ok, err]
 
 theorem selected (ctx : V1.ImplCtx) (hd : Declared p d k) :
     p.implFor d ctx = some .storeTemp := by

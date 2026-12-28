@@ -54,17 +54,14 @@ private def unitTy (v : Variant) := Ty.mk (some v.unit) []
 private def first (v : Variant) : Rule (fun _ => enumInit 5 1) :=
   single _ [scalar (.word v.bits)] [v.ty] (fun vs => [5 :: 0 :: vs.headD []])
     (enumInit_det _ _) fun _ h => by
-      obtain ⟨x, _, rfl, hx, ht⟩ := takeCell h
-      cases ht
+      obtain ⟨x, rfl, hx⟩ := oneCell h
       exact ⟨.cons (variant_iff.mpr (.inl ⟨x,hx,rfl⟩)) .nil, ⟨[x],rfl⟩, rfl, [x], rfl, rfl⟩
 
 private def second (v : Variant) : Rule (fun _ => enumInit 3 0) :=
   single _ [v.pairTy] [v.ty] (fun vs => [3 :: vs.headD []]) (enumInit_det _ _)
     fun _ h => by
       obtain ⟨_, rfl, hv⟩ := one h
-      cases hv with | @cons _ _ x _ hx ht =>
-      cases ht with | @cons _ _ y _ hy ht =>
-      cases ht
+      obtain ⟨x, y, rfl, hx, hy⟩ := Good.two hv
       exact ⟨.cons (variant_iff.mpr (.inr (.inl ⟨x,y,hx,hy,rfl⟩))) .nil,
         ⟨[x,y],rfl⟩, rfl, [x,y], rfl, rfl⟩
 

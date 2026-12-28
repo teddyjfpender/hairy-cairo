@@ -238,13 +238,11 @@ theorem constructed (h : Legal k l tag v) (bound : v.length ≤ maxTypeSize) :
   | first special =>
     let pad := if special then 2 - l.width else 0
     let out := CellExpr.imm 0 :: (List.replicate pad (.imm 0) ++ MathStructural.slots v.length)
-    let c : Compiled := ⟨[],[⟨.fallthrough,0,0,[out]⟩],0,none⟩
-    exact ⟨c,_,0,rfl,ready _ _ _ _ bound h (by simp [Compiled.size,codeSize_nil,InRange]),
-      .done _,by simp [c,Compiled.size,codeSize_nil,InRange]⟩
+    exact ⟨.names [out],_,0,rfl,ready _ _ _ _ bound h fun _ _ => Compiled.names_outside _ _ _,
+      .done _,Compiled.names_outside _ _ _⟩
   | second =>
     let out := CellExpr.imm 1 :: (List.replicate l.width (.imm 0) ++ MathStructural.slots v.length)
-    let c : Compiled := ⟨[],[⟨.fallthrough,0,0,[out]⟩],0,none⟩
-    exact ⟨c,_,0,rfl,ready _ _ _ _ bound h (by simp [Compiled.size,codeSize_nil,InRange]),
-      .done _,by simp [c,Compiled.size,codeSize_nil,InRange]⟩
+    exact ⟨.names [out],_,0,rfl,ready _ _ _ _ bound h fun _ _ => Compiled.names_outside _ _ _,
+      .done _,Compiled.names_outside _ _ _⟩
 
 end HairyCairoSpec.Refine.MathEnumeration

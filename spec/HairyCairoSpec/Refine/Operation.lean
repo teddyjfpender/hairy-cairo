@@ -572,9 +572,7 @@ theorem Computes.of_tree {tree : Tree} (hw : c.wellFormed = true) (ht : c.tree =
       | nil => intro zs h; simpa using h
       | cons a l ih =>
         intro zs h
-        simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-          Option.some.injEq] at h
-        obtain ⟨y, hy, ys, hys, rfl⟩ := h
+        obtain ⟨y, ys, hy, hys, rfl⟩ := mapM_cons_some.mp h
         rw [List.map_cons, ih ys hys, view_entry, hy]; rfl
     exact all _ _ hins
   have done := tree_sound loaded hpc hap room total hw outside hrc hout _ 0 0 0 0 n s

@@ -1,6 +1,6 @@
 import HairyCairoSpec.Refine.MathStructural
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
-import HairyCairoChecker.SierraCasm.Executable
+import HairyCairoChecker.Math.Selection
 
 /-! # Exact structural operations on a declared value
 
@@ -144,17 +144,8 @@ private theorem found (hd : Declared p d s) : findSpec p d = some s := by
   rw [hn,ha]
   cases k <;> simp [inventory,name,ht]
 
-theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s := by
-  unfold resolve
-  constructor
-  · intro ok
-    obtain ⟨k,_,res⟩ := Option.bind_eq_some_iff.mp ok
-    split at res
-    · cases res
-      exact (by assumption : Declared p d s ∧ p.implFor d ctx = some (impl s.op)).1
-    · cases res
-  · intro hd
-    simp [found hd,hd,selected ctx hd]
+theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s :=
+  resolved And.left fun hd => ⟨found hd, hd, selected ctx hd⟩
 
 /-- A legal input always exists. The proof uses the semantic domain, including
 all relations between the cells. -/
@@ -242,15 +233,8 @@ def check (rules : String) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx)
 
 private theorem checked : check rules p d ctx xs a = true ↔
     rules = version ∧ ∃ s, Declared p d s ∧ predict s.op s.id s.ty xs = some a := by
-  rw [check, decide_eq_true_eq]
-  simp only [expected, Option.bind_eq_bind, Option.bind_eq_some_iff, resolve_iff]
-  constructor
-  · rintro ⟨s, hd, pred⟩
-    split at pred
-    · exact ⟨by assumption, s, hd, pred⟩
-    · contradiction
-  · rintro ⟨rfl, s, hd, pred⟩
-    exact ⟨s, hd, by simp [pred]⟩
+  rw [check, decide_eq_true_iff, expected]
+  simp only [Option.bind_eq_bind, versioned, resolve_iff]
 
 private theorem sem_eq (k : Op) (R : RunContext) : (impl k).sem R = sem k := by
   cases k <;> rfl
@@ -292,11 +276,8 @@ theorem typed_execution (hd : Declared p d s) (pred : predict s.op s.id s.ty xs 
   obtain ⟨v, rfl, hv, rfl⟩ := predict_iff.mp pred
   rw [erase_effect]
   have typedArg : Typed [s.ty] [v] := .cons hv .nil
-  obtain ⟨_, _, _, valid⟩ := r.valid _ (args.symm ▸ typedArg)
-  have rel := (valid ⟨fun _ => none, 0⟩).2.2
-  rw [sem_eq] at rel
-  obtain ⟨b, ys⟩ := ((exact_result s.op v).iff _ _).mp rel
-  exact ⟨r, used, args, results, Prod.ext b ys, typed s.op hv⟩
+  exact ⟨r, used, args, results, (r.exact (args.symm ▸ typedArg)
+    (by rw [sem_eq]; exact (exact_result s.op v).iff)).1, typed s.op hv⟩
 
 
 private theorem builder_eq (k : Op) (target : Int) : (impl k).build target = builder k := by
@@ -327,13 +308,9 @@ theorem check_casm {i : Impl} {T : Int} {rs : List RefExpr} {c : Compiled}
   have out (pc : Nat) : ¬ InRange u.pc c.size pc := by
     simp [InRange, Compiled.size, empty, codeSize_nil]
   obtain ⟨stopped, same⟩ := run.stop (out _)
-  obtain ⟨b, ys, res⟩ := Impl.direct_sound (i := impl s.op) (by cases s.op <;> rfl)
-    (by cases s.op <;> rfl) lower limit mem u t steps _ setting run (out _)
-  have rel : ((impl s.op).sem ⟨mem, limit⟩).rel b [v] ys := by
-    obtain ⟨_, _, _, _, _, _, _, h⟩ := res
-    exact h
-  obtain ⟨rfl, rfl⟩ := ((evaluator s.op v ⟨mem, limit⟩ 0).1.iff _ _).mp rel
-  exact ⟨stopped, same, empty, res⟩
+  exact ⟨stopped, same, empty, (evaluator s.op v ⟨mem, limit⟩ 0).1.outcome
+    (Impl.direct_sound (i := impl s.op) (by cases s.op <;> rfl) (by cases s.op <;> rfl)
+      lower limit mem u t steps _ setting run (out _))⟩
 
 /-- Actual lowering at a fixed standalone frame. Both the memory and
 references are specified for the input, including when it occupies zero cells. -/

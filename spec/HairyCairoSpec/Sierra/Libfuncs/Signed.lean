@@ -60,9 +60,7 @@ def intDiff (L : Nat) : LibfuncSem where
      (br = 1 ∧ asInt x < asInt y ∧ ws = [[rc + 1], [Felt.ofInt (asInt x - asInt y + L)]]))
 
 theorem intDiff_det (L : Nat) : (intDiff L).Deterministic := by
-  rintro vs b b' ws ws' - ⟨p, x, y, rfl, h⟩ ⟨p', x', y', he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨p, x, y, rfl, h⟩ ⟨p', x', y', ⟨⟩, h'⟩
   rcases h with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     rcases h' with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
 
@@ -75,9 +73,7 @@ def intRangeTryNew : LibfuncSem where
      (br = 1 ∧ asInt y < asInt x ∧ ws = [[rc + 1], [y, y]]))
 
 theorem intRangeTryNew_det : intRangeTryNew.Deterministic := by
-  rintro vs b b' ws ws' - ⟨p, x, y, rfl, h⟩ ⟨p', x', y', he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨p, x, y, rfl, h⟩ ⟨p', x', y', ⟨⟩, h'⟩
   rcases h with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     rcases h' with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
 
@@ -97,9 +93,7 @@ def gasReserveCreate : LibfuncSem where
      (br = 1 ∧ x.val < y.val ∧ ws = [[rc + 1], [x]]))
 
 theorem gasReserveCreate_det : gasReserveCreate.Deterministic := by
-  rintro vs b b' ws ws' - ⟨p, x, y, rfl, h⟩ ⟨p', x', y', he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨p, x, y, rfl, h⟩ ⟨p', x', y', ⟨⟩, h'⟩
   rcases h with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     rcases h' with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
 

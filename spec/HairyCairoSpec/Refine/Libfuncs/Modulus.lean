@@ -65,22 +65,6 @@ theorem proceed {r : CellRef} {ap delta : Nat} {inc : Bool} {x : Felt}
   rw [relJump_small (by omega) (by omega) (by omega)] at pc
   exact Or.inr ⟨h, by simpa using pc⟩
 
-theorem finish_reject {T : Int} {j : Nat} (valid : (reject T j).valid = true)
-    (load : Loaded mem u.pc (reject T j).words)
-    (pos : u.pc = s.pc + j) (small : j < 16) (ua : u.ap = s.ap + 1) (uf : u.fp = s.fp)
-    (out : ¬ InRange s.pc 16 (Exit.pc s.pc 16 (.jump 8 (T-8))))
-    (run : RunIn mem (InRange s.pc 16) n u t) (exit : ¬ InRange s.pc 16 t.pc) :
-    n = 1 ∧ t.pc = Exit.pc s.pc 16 (.jump 8 (T-8)) ∧ t.ap = s.ap + 1 ∧ t.fp = s.fp := by
-  obtain ⟨v,m,rfl,⟨_,imm,pc,va,vf⟩,rest⟩ :=
-    run.stepAt (by unfold InRange; omega) exit valid load
-  cases imm
-  have endpc : v.pc = Exit.pc s.pc 16 (.jump 8 (T-8)) := by
-    rw [pc, pos]
-    simp only [jumpTarget, ite_true, Exit.pc, Felt.val_ofInt, PRIME_eq]
-    omega
-  obtain ⟨rfl,rfl⟩ := rest.stop (endpc ▸ out)
-  exact ⟨rfl, endpc, va.trans ua, vf.trans uf⟩
-
 theorem positive {x : Felt} (h : x ≠ 0) : 0 < x.val :=
   Nat.pos_of_ne_zero fun e => h (Fin.ext e)
 
@@ -96,7 +80,6 @@ def circuitModulusImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
     if code.code.all Instr.valid then some code else none
   | _ => none
 
-set_option maxHeartbeats 1000000 in
 theorem circuitModulusImpl_sound {ins : List RefExpr} {T : Int} {comp : Compiled}
     (h : circuitModulusImpl T ins = some comp) : comp.Implements Circuit.modulus ins := by
   unfold circuitModulusImpl at h
@@ -104,85 +87,52 @@ theorem circuitModulusImpl_sound {ins : List RefExpr} {T : Int} {comp : Compiled
   case h_2 => cases h
   rename_i a b c d
   dsimp only at h
-  split at h
-  case isFalse => cases h
+  split at h <;> cases h
   rename_i valid
-  cases h
-  intro mem s t n vs e run exit
-  change RunIn mem (InRange s.pc 16) n s t at run
-  change ¬ InRange s.pc 16 t.pc at exit
-  obtain ⟨x,y,z,w,_,hx,hy,hz,hw,done,rfl⟩ := inputFour e.inputs
-  cases done
-  have out := e.exitsOutside ⟨.jump 8 (T-8), 1, .test a 5 7, []⟩ (by simp [block])
-  change ¬ InRange s.pc 16 (Exit.pc s.pc 16 (.jump 8 (T-8))) at out
-  have load := e.loaded
-  simp only [block, List.all_cons, List.all_nil, Bool.and_eq_true, and_true] at valid
-  obtain ⟨v₀,v₁,v₂,v₃,v₄,v₅,v₆,v₇⟩ := valid
-  have st (r : CellRef) (k n : Nat) (inc : Bool) : (test r k n inc).size = 2 := rfl
-  have sr (j : Nat) : (reject T j).size = 2 := rfl
-  have sd : ((diff (tmp 0) a (.imm 1) false).emit 1).size = 2 := rfl
-  simp only [block, loaded_cons, st, sr, sd] at load
-  obtain ⟨l₀,l₁,l₂,l₃,l₄,l₅,l₆,l₇,-⟩ := load
-  have ok (pc : t.pc = s.pc + 16) (ap : t.ap = s.ap+1) (fp : t.fp = s.fp)
-      (len : n = (.fork d (.fork c (.test b 4 1) 0) 0 : StepCount).eval mem s)
-      (gt : 1 < Circuit.word [x,y,z,w]) :
-      ∃ i ws, (block a b c d T).Outcome Circuit.modulus mem s t n [[x,y,z,w]] i ws :=
-    ⟨0, _, _, rfl, pc, ap, fp, len, (evalRefs_shift ap fp _).trans e.inputs,
-      _, rfl, rfl, Or.inl ⟨rfl,gt,rfl⟩⟩
-  obtain ⟨s₁,_,rfl,a₁,f₁,r₁,⟨wz,p₁⟩ | ⟨wn,p₁⟩⟩ :=
-    proceed v₀ l₀ (by simp [InRange]) e.pcBound (by decide) rfl rfl hw run exit
-  case inr =>
-    obtain ⟨rfl,rfl⟩ := r₁.stop (by unfold InRange; omega)
-    exact ok p₁ a₁ f₁ (by simp [StepCount.eval, hw, wn])
-      (by have := positive wn; simp only [Circuit.word]; omega)
-  rw [← p₁] at l₁ l₂ l₃ l₄ l₅ l₆ l₇
-  obtain ⟨s₂,_,rfl,a₂,f₂,r₂,⟨zz,p₂⟩ | ⟨zn,p₂⟩⟩ :=
-    proceed v₁ l₁ (by unfold InRange; omega) e.pcBound (by decide) a₁ f₁ hz r₁ exit
-  case inr =>
-    obtain ⟨rfl,rfl⟩ := r₂.stop (by unfold InRange; omega)
-    exact ok (by omega) a₂ f₂ (by simp [StepCount.eval, hw, wz, hz, zn])
-      (by have := positive zn; simp only [Circuit.word]; omega)
-  rw [← p₂] at l₂ l₃ l₄ l₅ l₆ l₇
-  obtain ⟨s₃,_,rfl,a₃,f₃,r₃,⟨yz,p₃⟩ | ⟨yn,p₃⟩⟩ :=
-    proceed v₂ l₂ (by unfold InRange; omega) e.pcBound (by decide) a₂ f₂ hy r₂ exit
-  case inr =>
-    obtain ⟨rfl,rfl⟩ := r₃.stop (by unfold InRange; omega)
-    exact ok (by omega) a₃ f₃ (by simp [StepCount.eval, hw, wz, hz, zz, hy, yn])
-      (by have := positive yn; simp only [Circuit.word]; omega)
-  rw [← p₃] at l₃ l₄ l₅ l₆ l₇
-  obtain ⟨s₄,_,rfl,a₄,f₄,r₄,⟨xz,p₄⟩ | ⟨xn,p₄⟩⟩ :=
-    proceed v₃ l₃ (by unfold InRange; omega) e.pcBound (by decide) a₃ f₃ hx r₃ exit
-  · rw [← p₄] at l₄
-    obtain ⟨rfl,pc,ap,fp⟩ := finish_reject v₄ l₄ (by omega) (by decide) a₄ f₄ out r₄ exit
-    exact ⟨1, [], _, rfl, pc, ap, fp, by simp [StepCount.eval, hx, xz],
-      rfl, _, rfl, rfl, Or.inr ⟨rfl, by rw [xz,yz,zz,wz]; decide, rfl⟩⟩
-  have active : s₄.pc = s₃.pc + 2 + 2 := by omega
-  rw [← active] at l₅ l₆ l₇
-  obtain ⟨s₅,_,rfl,eq,r₅⟩ := r₄.stepAt (by unfold InRange; omega) exit v₅ l₅
-  obtain ⟨⟨_,lhs,rhs⟩,p₅,a₅,f₅⟩ := eq
-  change s₅.pc = s₄.pc+2 at p₅
-  change s₄.ap = s.ap+1 at a₄
-  have check : (diff (tmp 0) a (.imm 1) false).Holds mem s := by
-    rw [CellRef.read_shift a₄ f₄] at lhs
-    rw [eval_adjust a₄ f₄] at rhs
-    exact ⟨_,lhs,rhs⟩
-  have hd := read_diff check hx rfl
-  have ap : s₅.ap = s.ap+1 := a₅.trans a₄
-  have fp := f₅.trans f₄
-  rw [← p₅] at l₆ l₇
-  obtain ⟨s₆,_,rfl,a₆,f₆,r₆,⟨zero,p₆⟩ | ⟨nz,p₆⟩⟩ :=
-    proceed v₆ l₆ (by unfold InRange; omega) e.pcBound (by decide) ap fp hd r₅ exit
-  · rw [← p₆] at l₇
-    obtain ⟨rfl,pc,ap,fp⟩ := finish_reject v₇ l₇ (by omega) (by decide) a₆ f₆ out r₆ exit
-    have one : x = Felt.ofInt 1 := by grind
-    exact ⟨1, [], _, rfl, pc, ap, fp, by simp [StepCount.eval, hx, xn],
-      rfl, _, rfl, rfl, Or.inr ⟨rfl, by rw [one,yz,zz,wz]; decide, rfl⟩⟩
-  · obtain ⟨rfl,rfl⟩ := r₆.stop (by unfold InRange; omega)
-    have ne : x.val ≠ 1 := fun he => nz (by
-      have h : x = Felt.ofInt 1 := Fin.ext (he.trans (by decide))
-      rw [h, Fin.sub_self])
-    have gt := positive xn
-    exact ok (by omega) a₆ f₆ (by simp [StepCount.eval, hw, wz, hz, zz, hy, yz])
-      (by simp only [Circuit.word]; omega)
+  refine Follow.implements (sem := fun _ => Circuit.modulus) valid fun mem s vs e => ?_
+  obtain ⟨x, y, z, w, _, hx, hy, hz, hw, ⟨⟩, rfl⟩ := inputFour e.inputs
+  have accept {n : Nat}
+      (len : (.fork d (.fork c (.test b 4 1) 0) 0 : StepCount).eval mem s = n)
+      (gt : 1 < Circuit.word [x, y, z, w]) :
+      (block a b c d T).Leaves Circuit.modulus mem s [[x, y, z, w]] .fallthrough 1 n :=
+    Compiled.leaves 0 rfl len ⟨_, e.inputs, _, rfl, rfl, Or.inl ⟨rfl, gt, rfl⟩⟩
+  have refuse {n j : Nat} {k : Int} (len : (StepCount.test a 5 7).eval mem s = n)
+      (le : Circuit.word [x, y, z, w] ≤ 1) (target : (8 : Nat) + (T - 8) = j + k) :
+      (block a b c d T).Leaves Circuit.modulus mem s [[x, y, z, w]] (.jump j k) 1 n :=
+    (Compiled.leaves (sem := Circuit.modulus) 1 (outs := []) rfl len
+      ⟨[], rfl, _, rfl, rfl, Or.inr ⟨rfl, le, rfl⟩⟩).from target
+  refine .skip 7 (a := d) (fun top => ?_) fun v read nz => .fall ?_
+  case refine_2 =>
+    cases hw.symm.trans read
+    exact accept (by simp [StepCount.eval, hw, nz])
+      (by have := positive nz; simp only [Circuit.word]; omega)
+  cases hw.symm.trans top
+  refine .skip 6 (a := c) (fun third => ?_) fun v read nz => .fall ?_
+  case refine_2 =>
+    cases hz.symm.trans read
+    exact accept (by simp [StepCount.eval, hw, hz, nz])
+      (by have := positive nz; simp only [Circuit.word]; omega)
+  cases hz.symm.trans third
+  refine .skip 5 (a := b) (fun second => ?_) fun v read nz => .fall ?_
+  case refine_2 =>
+    cases hy.symm.trans read
+    exact accept (by simp [StepCount.eval, hw, hz, hy, nz])
+      (by have := positive nz; simp only [Circuit.word]; omega)
+  cases hy.symm.trans second
+  refine .skip 1 (a := a) (fun low => .leave ?_) fun v read nz =>
+    .block [diff (tmp 0) a (.imm 1) false] fun ⟨sub, _⟩ =>
+    .skip 1 (a := tmp 0) (fun one => .leave ?_) fun _ apart ne => .fall ?_
+  · cases hx.symm.trans low
+    exact refuse (by simp [StepCount.eval, hx]) (by decide) rfl
+  all_goals
+    cases hx.symm.trans read
+    have hd := read_diff sub hx rfl
+  · have eq : x = Felt.ofInt 1 := by have := hd.symm.trans one; grind
+    exact refuse (n := 7) (j := 14) (by simp [StepCount.eval, hx, nz]) (by rw [eq]; decide) (by omega)
+  · have big : x.val ≠ 1 := fun he => ne (by
+      have eq : x = Felt.ofInt 1 := Fin.ext (he.trans (by decide))
+      have := hd.symm.trans apart; grind)
+    have := positive nz
+    exact accept (n := 6) (by simp [StepCount.eval, hw, hz, hy]) (by simp only [Circuit.word]; omega)
 
 end HairyCairoSpec.Refine

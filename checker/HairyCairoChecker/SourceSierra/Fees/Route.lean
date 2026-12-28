@@ -80,4 +80,16 @@ theorem Route.call {entry x : Nat} {payload : Value} (pack : Value → Value)
     cases Option.some.inj (p.symm.trans pc)
     rcases rets with _ | ⟨v,_ | tail⟩ <;> first | exact (next v).forced H' vs rest | cases len
 
+/-- Take these steps, one after the other. After each one the environment is
+again a plain list of variables, so the lookups of the next step stay cheap. -/
+syntax "follow" "[" term,+ "]" : tactic
+
+macro_rules
+  | `(tactic| follow [$op]) => `(tactic| (
+      refine .step $op rfl rfl rfl rfl ?_
+      simp only [Refine.Env.drop, Refine.Env.setAll, Refine.Env.set, List.filter_cons, List.filter_nil,
+        List.contains_cons, List.contains_nil, Nat.reduceBEq, Bool.or_false, Bool.false_or, Bool.not_true,
+        Bool.not_false, Bool.false_eq_true, ite_true, ite_false]))
+  | `(tactic| follow [$op, $ops,*]) => `(tactic| (follow [$op]; follow [$ops,*]))
+
 end HairyCairoChecker.V1.SourceSierra.Fees

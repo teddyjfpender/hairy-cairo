@@ -61,9 +61,11 @@ inductive Traced (P : Nat → Option PStmt) (H : RunContext) :
       Traced P H entry (Env.ofList ps vals) rets es₁ → rets.length = xs.length →
       Traced P H (i + 1) ((V.drop args).setAll xs rets) vs es₂ → Traced P H i V vs (es₁ ++ es₂)
 
+variable {n : Nat} {v : Value} {V : Env Value} {H : Heap}
+
 /-- Every returning execution has its list of invocations. -/
-theorem traced {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value} {vs : List Value}
-    (h : Returns P H i V vs) : ∃ es, Traced P H i V vs es := by
+theorem traced {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {vs : List Value} (h : Returns P H i V vs) :
+    ∃ es, Traced P H i V vs es := by
   induction h with
   | ret hp hv => exact ⟨_, .ret hp hv⟩
   | invoke hp hv pre rel br len _ ih => exact ⟨_, .invoke hp hv pre rel br len ih.choose_spec⟩
@@ -213,8 +215,9 @@ inductive Made (W : World) (n : Nat) : Value → List Value → Prop where
 def Held (W : World) (n : Nat) (v : Value) (xs : List Value) : Prop :=
   ∃ a b, v = [a, b] ∧ Holds W.heap n a b xs ∧ xs.length * n ≤ W.bound ∧ Made W n v xs
 
-theorem Made.after {W : World} {n : Nat} {v : Value} {xs : List Value} (es : List Call) (h : Made W n v xs) :
-    Made (W.after es) n v xs := by
+variable {W : World}
+
+theorem Made.after {xs : List Value} (es : List Call) (h : Made W n v xs) : Made (W.after es) n v xs := by
   have old : ∀ {e : Call}, e ∈ W.calls → e ∈ (W.after es).calls := fun h => List.mem_append_left _ h
   induction h with
   | given h => exact .given h
@@ -236,15 +239,13 @@ theorem World.bound_le (W : World) (es : List Call) : W.bound ≤ (W.after es).b
 theorem World.after_after (W : World) (es fs : List Call) : (W.after es).after fs = W.after (es ++ fs) := by
   simp [World.after]
 
-theorem Held.after {W : World} {n : Nat} {v : Value} {xs : List Value} (es : List Call) (h : Held W n v xs) :
-    Held (W.after es) n v xs := by
+theorem Held.after {xs : List Value} (es : List Call) (h : Held W n v xs) : Held (W.after es) n v xs := by
   obtain ⟨a, b, rfl, holds, small, made⟩ := h
   exact ⟨a, b, rfl, holds, Nat.le_trans small (W.bound_le es), made.after es⟩
 
 /-- **One value has one list**, whatever the history of the two claims. -/
-theorem Held.unique {W W' : World} {n : Nat} {v : Value} {xs ys : List Value} (pos : 0 < n)
-    (same : W'.heap = W.heap) (small : W.bound < PRIME) (small' : W'.bound < PRIME)
-    (hx : Held W n v xs) (hy : Held W' n v ys) : xs = ys := by
+theorem Held.unique {W' : World} {xs ys : List Value} (pos : 0 < n) (same : W'.heap = W.heap)
+    (small : W.bound < PRIME) (small' : W'.bound < PRIME) (hx : Held W n v xs) (hy : Held W' n v ys) : xs = ys := by
   obtain ⟨a, b, rfl, hx, lx, -⟩ := hx
   obtain ⟨_, _, e, hy, ly, -⟩ := hy
   cases e
@@ -279,33 +280,21 @@ def Op.Effect (W W' : World) : Op → List Value → List Value → Prop
   | .unbox n, ins, outs => ∃ p x, ins = [[p]] ∧ outs = [x] ∧ W.heap.read p n = some x
   | _, _, _ => True
 
-private theorem mapM_get {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β},
-    xs.mapM f = some ys → ∀ {b : Nat} {y : β}, ys[b]? = some y → ∃ x, xs[b]? = some x ∧ f x = some y
-  | [], ys, h, b, y, hy => by simp at h; subst h; simp at hy
-  | x :: xs, ys, h, b, y, hy => by
-    simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.some.injEq] at h
-    obtain ⟨z, hz, zs, hzs, rfl⟩ := h
-    cases b with
-    | zero => simp at hy; subst hy; exact ⟨x, rfl, hz⟩
-    | succ b => simpa using mapM_get hzs (by simpa using hy)
-
-private theorem cells_of {H : Heap} : ∀ {x : Value} {a : Nat}, (∀ i y, x[i]? = some y → H (a + i) = some y) →
+private theorem cells_of : ∀ {x : Value} {a : Nat}, (∀ i y, x[i]? = some y → H (a + i) = some y) →
     H.Cells a x
   | [], _, _ => trivial
   | y :: x, a, h => ⟨h 0 y rfl, cells_of fun i z hz => by
       have := h (i + 1) z (by simpa using hz)
       rwa [show a + (i + 1) = a + 1 + i by omega] at this⟩
 
-private theorem read_get {H : Heap} {p : Felt} {n : Nat} {x : Value} (h : H.read p n = some x) :
+private theorem read_get {p : Felt} {x : Value} (h : H.read p n = some x) :
     ∀ {i : Nat} {y : Felt}, x[i]? = some y → H (p.val + i) = some y := fun {i y} hy => by
-  obtain ⟨j, hj, hf⟩ := mapM_get h hy
+  obtain ⟨j, hj, hf⟩ := mapM_getElem? h hy
   obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp hj
   simpa using hf
 
 /-- A read of consecutive cells, cut in two. -/
-private theorem read_split {H : Heap} (field : FieldMemory H) {p : Felt} {j k : Nat} {x : Value}
-    (h : H.read p (j + k) = some x) :
+private theorem read_split (field : FieldMemory H) {p : Felt} {j k : Nat} {x : Value} (h : H.read p (j + k) = some x) :
     H.read p j = some (x.take j) ∧ H.read (p + Felt.ofNat' j) k = some (x.drop j) := by
   have len := read_length h
   constructor
@@ -326,7 +315,7 @@ private theorem read_split {H : Heap} (field : FieldMemory H) {p : Felt} {j k : 
     rwa [List.length_drop, show x.length - j = k by omega] at this
 
 /-- The members of a tuple are consecutive elements. -/
-theorem elems_split {H : Heap} (field : FieldMemory H) {n : Nat} : ∀ {m : Nat} {p : Felt} {x : Value},
+theorem elems_split (field : FieldMemory H) : ∀ {m : Nat} {p : Felt} {x : Value},
     H.read p (m * n) = some x → Elems H n p (splitBy (List.replicate m n) x)
   | 0, _, _, _ => trivial
   | m + 1, p, x, h => by
@@ -334,14 +323,14 @@ theorem elems_split {H : Heap} (field : FieldMemory H) {n : Nat} : ∀ {m : Nat}
     obtain ⟨one, rest⟩ := read_split field h
     exact ⟨one, elems_split field rest⟩
 
-private theorem split_length {m n : Nat} : ∀ {x : Value}, (splitBy (List.replicate m n) x).length = m := by
+private theorem split_length {m : Nat} : ∀ {x : Value}, (splitBy (List.replicate m n) x).length = m := by
   induction m with
   | zero => intro x; rfl
   | succ m ih => intro x; simp [List.replicate_succ, splitBy, ih]
 
 private theorem big : 2 ^ 128 < PRIME := by rw [PRIME_eq]; decide
 
-private theorem product {i n : Nat} (hi : i < 2 ^ 33) (hn : n < 2 ^ 64) : i * n < 2 ^ 128 :=
+private theorem product {i : Nat} (hi : i < 2 ^ 33) (hn : n < 2 ^ 64) : i * n < 2 ^ 128 :=
   Nat.lt_of_le_of_lt (Nat.mul_le_mul (Nat.le_of_lt hi) (Nat.le_of_lt hn)) (by decide)
 
 /-- **Every operation has its effect on the lists.** The memory is arbitrary
@@ -466,7 +455,7 @@ def Content.Valid (W : World) : Content → Value → Prop
   | .variant sel pad a b, v =>
     (v.head? = some sel → a.Valid W (v.drop (pad + 1))) ∧ (v.head? ≠ some sel → b.Valid W v)
 
-theorem Content.Valid.after {W : World} (es : List Call) : ∀ {c : Content} {v : Value}, c.Valid W v →
+theorem Content.Valid.after (es : List Call) : ∀ {c : Content} {v : Value}, c.Valid W v →
     c.Valid (W.after es) v
   | .plain, _, _ => trivial
   | .array .., _, ⟨xs, held, all⟩ => ⟨xs, held.after es, fun x hx => (all x hx).after es⟩
@@ -483,7 +472,7 @@ def Content.le : Content → Content → Bool
   | .variant s p a b, .variant t q c d => s == t && p == q && a.le c && b.le d
   | _, _ => false
 
-theorem Content.le_valid {W : World} : ∀ {a b : Content}, a.le b = true → ∀ {v : Value}, b.Valid W v → a.Valid W v
+theorem Content.le_valid : ∀ {a b : Content}, a.le b = true → ∀ {v : Value}, b.Valid W v → a.Valid W v
   | .plain, _, _, _, _ => trivial
   | .array n a, .array m b, h, v, ⟨xs, held, all⟩ => by
     simp only [Content.le, Bool.and_eq_true, beq_iff_eq] at h
@@ -540,14 +529,16 @@ def Slots (W : World) : List Slot → List Value → Prop
   | s :: ss, v :: vs => (v.length = s.1 ∧ s.2.Valid W v) ∧ Slots W ss vs
   | _, _ => False
 
-theorem Slots.after {W : World} (es : List Call) : ∀ {ss : List Slot} {vs : List Value}, Slots W ss vs →
+variable {c : Env Slot}
+
+theorem Slots.after (es : List Call) : ∀ {ss : List Slot} {vs : List Value}, Slots W ss vs →
     Slots (W.after es) ss vs
   | [], [], _ => trivial
   | _ :: _, _ :: _, ⟨⟨l, h⟩, t⟩ => ⟨⟨l, h.after es⟩, t.after es⟩
   | [], _ :: _, h => h.elim
   | _ :: _, [], h => h.elim
 
-theorem Slots.append {W : World} : ∀ {ss ts : List Slot} {vs ws : List Value}, Slots W ss vs → Slots W ts ws →
+theorem Slots.append : ∀ {ss ts : List Slot} {vs ws : List Value}, Slots W ss vs → Slots W ts ws →
     Slots W (ss ++ ts) (vs ++ ws)
   | [], _, [], _, _, g => g
   | _ :: _, _, _ :: _, _, ⟨a, h⟩, g => ⟨a, h.append g⟩
@@ -557,7 +548,7 @@ theorem Slots.append {W : World} : ∀ {ss ts : List Slot} {vs ws : List Value},
 /-- Slots of these widths that claim nothing. -/
 def plains (ws : List Nat) : List Slot := ws.map (·, .plain)
 
-theorem slots_plains {W : World} : ∀ (vs : List Value), Slots W (plains (vs.map List.length)) vs
+theorem slots_plains : ∀ (vs : List Value), Slots W (plains (vs.map List.length)) vs
   | [] => trivial
   | _ :: vs => ⟨⟨rfl, trivial⟩, slots_plains vs⟩
 
@@ -567,7 +558,7 @@ def slotsLe : List Slot → List Slot → Bool
   | s :: ss, t :: ts => s.1 == t.1 && s.2.le t.2 && slotsLe ss ts
   | _, _ => false
 
-theorem slotsLe_valid {W : World} : ∀ {ss ts : List Slot} {vs : List Value}, slotsLe ss ts = true → Slots W ts vs →
+theorem slotsLe_valid : ∀ {ss ts : List Slot} {vs : List Value}, slotsLe ss ts = true → Slots W ts vs →
     Slots W ss vs
   | [], [], _, _, h => h
   | s :: ss, t :: ts, v :: vs, h, ⟨⟨l, g⟩, r⟩ => by
@@ -639,7 +630,7 @@ def Op.outs (op : Op) (ss : List Slot) (widths : List (List Nat)) (b : Nat) : Li
   let ws := widths.getD b []
   if (op.give ss b).map Prod.fst = ws then op.give ss b else plains ws
 
-private theorem join_valid {W : World} : ∀ {ss : List Slot} {vs : List Value}, Slots W ss vs →
+private theorem join_valid : ∀ {ss : List Slot} {vs : List Value}, Slots W ss vs →
     (joinContent ss).Valid W vs.flatten
   | [], [], _ => trivial
   | s :: ss, v :: vs, ⟨⟨l, h⟩, t⟩ => by
@@ -650,10 +641,10 @@ private theorem join_valid {W : World} : ∀ {ss : List Slot} {vs : List Value},
   | [], _ :: _, h => h.elim
   | _ :: _, [], h => h.elim
 
-private theorem plains_valid {W : World} {ws : List Nat} {vs : List Value} (h : ws = vs.map List.length) :
+private theorem plains_valid {ws : List Nat} {vs : List Value} (h : ws = vs.map List.length) :
     Slots W (plains ws) vs := h ▸ slots_plains vs
 
-private theorem cut_valid {W : World} : ∀ {ns : List Nat} {c : Content} {v : Value}, c.Valid W v →
+private theorem cut_valid : ∀ {ns : List Nat} {c : Content} {v : Value}, c.Valid W v →
     ns = (splitBy ns v).map List.length → Slots W (cutContent ns c) (splitBy ns v)
   | [], c, v, _, _ => by cases c <;> trivial
   | n :: ns, .pair m a b, v, h, len => by
@@ -667,7 +658,7 @@ private theorem cut_valid {W : World} : ∀ {ns : List Nat} {c : Content} {v : V
   | _ :: _, .plain, _, _, len | _ :: _, .array .., _, _, len | _ :: _, .box .., _, _, len
   | _ :: _, .variant .., _, _, len => plains_valid len
 
-private theorem payload_valid {W : World} {sel : Felt} {pad : Nat} {v : Value} : ∀ {c : Content},
+private theorem payload_valid {sel : Felt} {pad : Nat} : ∀ {c : Content},
     c.Valid W (sel :: v) → (c.payload sel pad).Valid W (v.drop pad)
   | .variant s p a b, h => by
     simp only [Content.payload]
@@ -679,7 +670,7 @@ private theorem payload_valid {W : World} {sel : Felt} {pad : Nat} {v : Value} :
     · next ne => exact payload_valid (h.2 (by simpa [eq_comm] using ne))
   | .plain, _ | .array .., _ | .box .., _ | .pair .., _ => trivial
 
-private theorem inject_valid {W : World} {sel : Felt} {pad : Nat} {c : Content} {v : Value} (h : c.Valid W v) :
+private theorem inject_valid {sel : Felt} {pad : Nat} {c : Content} (h : c.Valid W v) :
     ∀ (shape : Content), (Content.inject sel pad c shape).Valid W (sel :: (List.replicate pad 0 ++ v))
   | .variant s p a b => by
     simp only [Content.inject]
@@ -887,7 +878,7 @@ structure Told (F : Plan) (P : Nat → Option PStmt) (W : World) (e : Call) : Pr
   effect : ∃ op, F.op e.site = some op ∧ op.Effect W (W.after [e]) e.ins e.outs
 
 /-- The effect at a statement whose operation is known. -/
-theorem Told.at {F : Plan} {P : Nat → Option PStmt} {W : World} {e : Call} {op : Op} (h : Told F P W e)
+theorem Told.at {F : Plan} {P : Nat → Option PStmt} {e : Call} {op : Op} (h : Told F P W e)
     (known : F.op e.site = some op) : op.Effect W (W.after [e]) e.ins e.outs := by
   obtain ⟨_, eq, effect⟩ := h.effect
   cases known.symm.trans eq
@@ -917,31 +908,27 @@ theorem AllTold.at : ∀ {es fs : List Call} {e : Call} {W : World}, AllTold F P
 def Live (W : World) (c : Env Slot) (V : Env Value) : Prop :=
   ∀ x s, c.find? x = some s → ∃ v, V.find? x = some v ∧ v.length = s.1 ∧ s.2.Valid W v
 
-theorem Live.after {W : World} {c : Env Slot} {V : Env Value} (h : Live W c V) (es : List Call) :
-    Live (W.after es) c V := fun x s hx => by
+theorem Live.after (h : Live W c V) (es : List Call) : Live (W.after es) c V := fun x s hx => by
   obtain ⟨v, hv, l, g⟩ := h x s hx
   exact ⟨v, hv, l, g.after es⟩
 
-theorem Live.get {W : World} {c : Env Slot} {V : Env Value} (h : Live W c V) : ∀ {xs : List Nat} {ss : List Slot}
+theorem Live.get (h : Live W c V) : ∀ {xs : List Nat} {ss : List Slot}
     {vs : List Value}, c.get xs = some ss → V.get xs = some vs → Slots W ss vs
   | [], ss, vs, hs, hv => by cases hs; cases hv; trivial
   | x :: xs, ss, vs, hs, hv => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hs hv
-    obtain ⟨s, hs, ss, hss, rfl⟩ := hs
-    obtain ⟨v, hv, vs, hvs, rfl⟩ := hv
-    obtain ⟨w, hw, l, g⟩ := h x s hs
-    cases hv.symm.trans hw
+    obtain ⟨s, ss, hs₀, hss, rfl⟩ := mapM_cons_some.mp hs
+    obtain ⟨v, vs, hv₀, hvs, rfl⟩ := mapM_cons_some.mp hv
+    obtain ⟨w, hw, l, g⟩ := h x s hs₀
+    cases hv₀.symm.trans hw
     exact ⟨⟨l, g⟩, h.get hss hvs⟩
 
-theorem Live.drop {W : World} {c : Env Slot} {V : Env Value} (h : Live W c V) (xs : List Nat) :
-    Live W (c.drop xs) (V.drop xs) := fun x s hx => by
+theorem Live.drop (h : Live W c V) (xs : List Nat) : Live W (c.drop xs) (V.drop xs) := fun x s hx => by
   rw [Env.find?_drop] at hx ⊢
   split at hx
   · cases hx
   · next no => rw [ite_eq_right no]; exact h x s hx
 
-theorem Live.setAll {W : World} : ∀ {xs : List Nat} {ss : List Slot} {vs : List Value} {c : Env Slot} {V : Env Value},
+theorem Live.setAll : ∀ {xs : List Nat} {ss : List Slot} {vs : List Value} {c : Env Slot} {V : Env Value},
     Live W c V → Slots W ss vs → Live W (c.setAll xs ss) (V.setAll xs vs)
   | [], _, _, _, _, h, _ => h
   | _ :: _, [], [], _, _, h, _ => h
@@ -965,7 +952,7 @@ theorem Live.covers {W : World} {c c' : Env Slot} {V : Env Value} (h : Live W c 
     exact ⟨v, hv, l.trans this.1.symm, Content.le_valid this.2 g⟩
   · cases this
 
-private theorem Plan.lands_ok {c : Env Slot} {i : Nat} {r : List Slot} (h : F.lands c i r = true) :
+private theorem Plan.lands_ok {i : Nat} {r : List Slot} (h : F.lands c i r = true) :
     ∃ c', F.ctx i = some c' ∧ ArrayFlow.covers c c' = true ∧ F.ret i = r := by
   unfold Plan.lands at h
   split at h

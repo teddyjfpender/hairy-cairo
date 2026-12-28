@@ -5,6 +5,12 @@ import HairyCairoSpec.Sierra.Libfuncs.Guarantee
 
 namespace HairyCairoSpec.Sierra
 
+/-- Two digits below the radix are determined by their value. -/
+theorem wideValue_inj {a b c d : Felt} (ha : a.val < 2 ^ 128) (hc : c.val < 2 ^ 128)
+    (h : wideValue a b = wideValue c d) : a = c ∧ b = d := by
+  simp only [wideValue] at h
+  exact ⟨Fin.ext (by omega), Fin.ext (by omega)⟩
+
 /-- Natural division and remainder with bounded output limbs. -/
 def DoubleDivResult (x y d e q t r s : Felt) : Prop :=
   q.val < 2 ^ 128 ∧ t.val < 2 ^ 128 ∧ r.val < 2 ^ 128 ∧ s.val < 2 ^ 128 ∧
@@ -37,13 +43,11 @@ theorem guaranteedDoubleDiv_det : guaranteedDoubleDiv.Deterministic := by
     ⟨rfl, p, x, y, d, e, q, t, r, s, hi, lo, rfl, rfl, ok, result⟩
     ⟨rfl, _, _, _, _, _, q', t', r', s', hi', lo', same, rfl, ok', result'⟩
   cases same
-  simp only [DoubleDivResult, wideValue] at result result'
-  have eq : q = q' := Fin.ext (by omega)
-  have et : t = t' := Fin.ext (by omega)
-  have er : r = r' := Fin.ext (by omega)
-  have es : s = s' := Fin.ext (by omega)
-  subst q'
+  obtain ⟨hq, -, hr, -, quot, rem⟩ := result
+  obtain ⟨hq', -, hr', -, quot', rem'⟩ := result'
+  obtain ⟨rfl, rfl⟩ := wideValue_inj hq hq' (quot.trans quot'.symm)
+  obtain ⟨rfl, rfl⟩ := wideValue_inj hr hr' (rem.trans rem'.symm)
   obtain ⟨rfl, rfl⟩ := ok.unique ok'
-  simp [et, er, es]
+  exact ⟨rfl, rfl⟩
 
 end HairyCairoSpec.Sierra

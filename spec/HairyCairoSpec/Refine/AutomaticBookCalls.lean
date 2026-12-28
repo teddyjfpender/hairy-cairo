@@ -22,8 +22,9 @@ refund can lift a counter over the 64-bit bound of an entry argument. It always 
 in the 128-bit range that `withdraw_gas` requires. -/
 def counter (id : Nat) : Ty := .mk (some id) [.carry (2 ^ 128 - 1) (by decide)]
 
-theorem counter_iff {id : Nat} {v : Value} :
-    (counter id).Valid v ↔ ∃ g : Felt, v = [g] ∧ g.val < 2 ^ 128 := by
+variable {vs rets : List Value} {fs : List Fact} {spare : Option Nat} {id : Nat} {o : Outcome}
+
+theorem counter_iff {v : Value} : (counter id).Valid v ↔ ∃ g : Felt, v = [g] ∧ g.val < 2 ^ 128 := by
   constructor
   · intro h
     cases h with
@@ -34,7 +35,7 @@ theorem counter_iff {id : Nat} {v : Value} :
 /-- An entry counter is an internal counter. All other types are unchanged. -/
 def widen (id : Nat) (t : Ty) : Ty := if t = scalar .gas then counter id else t
 
-theorem widen_valid {id : Nat} {t : Ty} {v : Value} (h : t.Valid v) : (widen id t).Valid v := by
+theorem widen_valid {t : Ty} {v : Value} (h : t.Valid v) : (widen id t).Valid v := by
   unfold widen
   split
   · rename_i eq
@@ -43,13 +44,12 @@ theorem widen_valid {id : Nat} {t : Ty} {v : Value} (h : t.Valid v) : (widen id 
     exact counter_iff.mpr ⟨g, rfl, Nat.lt_trans hg (by decide)⟩
   · exact h
 
-theorem widen_typed {id : Nat} {vs : List Value} (h : Typed ts vs) :
-    Typed (ts.map (widen id)) vs := by
+theorem widen_typed (h : Typed ts vs) : Typed (ts.map (widen id)) vs := by
   induction h with
   | nil => exact .nil
   | cons h _ ih => exact .cons (widen_valid h) ih
 
-private theorem takeCounter {id : Nat} {vs : List Value} (h : Typed (counter id :: ts) vs) :
+private theorem takeCounter (h : Typed (counter id :: ts) vs) :
     ∃ (g : Felt) (ws : List Value), vs = [g] :: ws ∧ g.val < 2 ^ 128 ∧ Typed ts ws := by
   cases h with
   | cons h rest =>
@@ -79,14 +79,13 @@ def withdraw (id k : Nat) : Rule (fun _ => withdrawGas k) where
       exact ⟨_, rfl, ok hg, fun _ => ⟨⟨rc, g, rfl, hg⟩, withdrawGas_det k,
         rc, g, g, rfl, rfl, .inr ⟨rfl, by omega, rfl⟩⟩⟩
 
-theorem Known.cons {f : Fact} {fs : List Fact} (h : f.Holds G n V) (g : Known G n V fs) :
-    Known G n V (f :: fs) := by
+theorem Known.cons {f : Fact} (h : f.Holds G n V) (g : Known G n V fs) : Known G n V (f :: fs) := by
   intro x hx
   rcases List.mem_cons.mp hx with rfl | hx
   · exact h
   · exact g x hx
 
-theorem Known.at {f : Fact} {fs : List Fact} (h : Known G n V fs) (m : f ∈ fs) : f.Holds G n V :=
+theorem Known.at {f : Fact} (h : Known G n V fs) (m : f ∈ fs) : f.Holds G n V :=
   h f m
 
 /-- Only a successful withdrawal earns its amount. -/
@@ -99,7 +98,7 @@ theorem Moves.withdraw {k r x a : Nat} {t₀ a₀ b₀ t₁ a₁ b₁ : Nat} {fs
   obtain ⟨g, hx, le⟩ := known.at h
   obtain ⟨rc, g', z, rfl, rfl, way⟩ := rel
   have same : g' = g := by
-    have := get_index (k := 1) he rfl
+    have := Env.get_index (k := 1) he rfl
     rw [hx] at this
     simpa using this
   subst same
@@ -122,8 +121,8 @@ def Fact.renamed (x y : Nat) (f : Fact) : List Fact :=
     | .value _ v => [.value y v]
   else []
 
-theorem Known.renamed {fs : List Fact} {x y : Nat} (h : Known G n V fs)
-    (eq : W.find? y = V.find? x) : Known G n W (fs.flatMap (Fact.renamed x y)) := by
+theorem Known.renamed {x y : Nat} (h : Known G n V fs) (eq : W.find? y = V.find? x) :
+    Known G n W (fs.flatMap (Fact.renamed x y)) := by
   intro f hf
   obtain ⟨g, hg, hf⟩ := List.mem_flatMap.mp hf
   have known := h g hg
@@ -143,7 +142,7 @@ theorem Moves.move {x y t : Nat} {fs : List Fact} {ins : List Ty} {outs : List (
   obtain ⟨rfl, v, rfl, rfl⟩ := rel
   cases hb
   refine .append (known.renamed ?_) (known.after _ _ _)
-  have := get_index (k := 0) he rfl
+  have := Env.get_index (k := 0) he rfl
   show ((V.drop [x]).set y v).find? y = _
   rw [Env.find?_set, ite_eq_left rfl, ← this]
   rfl
@@ -186,19 +185,9 @@ def Body.redeposit {id k x y a : Nat}
       obtain ⟨good, go⟩ := tail.valid n F ready p _ next
       refine ⟨good, fun H => ?_⟩
       have get : V.get [x] = some [[g]] := by simp [Env.get, hg]
-      refine ⟨.deterministic hp get ⟨_, rfl⟩ (redepositGas_det k) ⟨rfl, g, rfl, rfl⟩ rfl rfl
-        (go H).1, fun out => Iff.trans ⟨?_, ?_⟩ ((go H).2 out)⟩
-      · intro done
-        cases done with
-        | invoke step get' _ rel br _ rest =>
-          cases Option.some.inj (step.symm.trans hp)
-          cases Option.some.inj (get'.symm.trans get)
-          obtain ⟨rfl, _, e, rfl⟩ := rel
-          cases e
-          cases br
-          exact rest
-        | _ => simp [hp] at *
-      · exact .invoke hp get ⟨_, rfl⟩ (outs := [[g + Felt.ofNat' k]]) ⟨rfl, g, rfl, rfl⟩ rfl rfl
+      exact ⟨.deterministic hp get ⟨_, rfl⟩ (redepositGas_det k) ⟨rfl, g, rfl, rfl⟩ rfl rfl (go H).1,
+        fun out => (returns_forced hp get ⟨_, rfl⟩ (redepositGas_det k) ⟨rfl, g, rfl, rfl⟩ rfl rfl).trans
+          ((go H).2 out)⟩
     blind := by
       intro n F ready p q V W hv hw same
       obtain ⟨g, hg, typed, next⟩ := step ready.room hv
@@ -211,18 +200,13 @@ def Body.redeposit {id k x y a : Nat}
 
 /-! ## Returns -/
 
-private theorem returned {vs : List Value} {held : Bool} {o : Outcome}
-    (hp : P i = some (.ret args)) (get : V.get args = some vs)
+private theorem returned {held : Bool} (hp : P i = some (.ret args)) (get : V.get args = some vs)
     (eq : vs = o.render p) (only : held = false → ∀ x, o.render x = o.render p) (H : RunContext) :
     Claim P H i V held p o := by
   refine ⟨.ret hp get, fun out => ⟨?_, ?_⟩⟩
   · intro done
-    cases done with
-    | ret step get' =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get'.symm.trans get)
-      exact ⟨p, fun _ => rfl, eq⟩
-    | _ => simp [hp] at *
+    cases get.symm.trans ((returns_ret hp).mp done)
+    exact ⟨p, fun _ => rfl, eq⟩
   · rintro ⟨x, hx, rfl⟩
     refine .ret hp (get.trans ?_)
     cases held with
@@ -241,16 +225,15 @@ instance : Decidable (Accounted s args S.facts) :=
       and_congr_right fun _ => exists_congr fun f => and_congr_right fun _ => ?_
     cases f <;> simp
 
-private theorem Accounted.bound {vs : List Value} {fs : List Fact} (h : Accounted s args fs)
-    (gas : s.refund.isSome → s.gauge = .gas) (known : Known s.gauge n V fs)
-    (get : V.get args = some vs) :
+private theorem Accounted.bound (h : Accounted s args fs) (gas : s.refund.isSome → s.gauge = .gas)
+    (known : Known s.gauge n V fs) (get : V.get args = some vs) :
     ∀ j, s.refund = some j → ∃ g : Felt, vs[j]? = some [g] ∧ g.val ≤ n := by
   intro j hj
   obtain ⟨x, hx, f, hf, a, rfl⟩ := h j hj
   obtain ⟨g, hg, le⟩ := known.at hf
   rw [gas (by simp [hj])] at le
   simp only [Gauge.size] at le
-  exact ⟨g, by rw [get_index get hx, hg], by omega⟩
+  exact ⟨g, by rw [Env.get_index get hx, hg], by omega⟩
 
 /-- Return a success, or ordinary data. -/
 def Body.ret (hp : P i = some (.ret args)) (ht : S.types.get args = some ts)
@@ -293,7 +276,7 @@ def Body.fail {l : List Nat} {x : Nat} {h : Held} {r : Option (Nat × Ty)}
     refine ⟨⟨?_, acc.bound gas hv.known he⟩, ?_⟩
     · rw [post]
       cases r <;> exact ⟨hs, pad⟩
-    · refine returned hp (get_append he (get_cons hx rfl)) rfl ?_
+    · refine returned hp (Env.get_append he (Env.get_cons hx rfl)) rfl ?_
       simp [held]
   blind := by
     intro _ _ _ _ _ V W hv _ same
@@ -352,12 +335,11 @@ theorem Funded.lower {fs : List Fact} (level : c.level < s.level) (rank : c.rank
   rw [Nat.succ_mul] at this
   omega
 
-private theorem measured {fs : List Fact} {vs : List Value} {k x a : Nat} {g : Gauge}
-    (hm : c.measure = some (k,g)) (hx : args[k]? = some x) (h : .spare x a ∈ fs)
-    (same : g = s.gauge) (he : V.get args = some vs) (known : Known s.gauge n V fs) :
+private theorem measured {k x a : Nat} {g : Gauge} (hm : c.measure = some (k,g)) (hx : args[k]? = some x)
+    (h : .spare x a ∈ fs) (same : g = s.gauge) (he : V.get args = some vs) (known : Known s.gauge n V fs) :
     c.cost vs + a ≤ n := by
   obtain ⟨z, hz, le⟩ := known.at h
-  have := get_index he hx
+  have := Env.get_index he hx
   simp only [Sig.cost, hm, List.getD_eq_getElem?_getD, this, hz, Option.getD_some, part,
     List.getElem?_cons_zero, same]
   exact le
@@ -396,10 +378,9 @@ def refunded (c : Sig) (xs : List Nat) (spare : Option Nat) : List Fact :=
     | none => []
   | _, _ => []
 
-private theorem refunded_known {vs ys : List Value} {spare : Option Nat} {o : Outcome}
-    {fs : List Fact} (fund : Funded R s c args fs spare) (room : n < s.gauge.room)
-    (he : V.get args = some vs) (hs : Typed c.ins vs) (known : Known s.gauge n V fs)
-    (good : Ends c (c.cost vs + c.credit) o) (nodup : xs.Nodup)
+private theorem refunded_known {ys : List Value} (fund : Funded R s c args fs spare)
+    (room : n < s.gauge.room) (he : V.get args = some vs) (hs : Typed c.ins vs)
+    (known : Known s.gauge n V fs) (good : Ends c (c.cost vs + c.credit) o) (nodup : xs.Nodup)
     (at' : ∀ (j : Nat) (v : Value), o.values[j]? = some v → ys[j]? = some v) :
     Known s.gauge n ((V.drop args).setAll xs ys) (refunded c xs spare) := by
   unfold refunded
@@ -411,7 +392,7 @@ private theorem refunded_known {vs ys : List Value} {spare : Option Nat} {o : Ou
       obtain ⟨g, hg, small⟩ := good.2 j hj
       have here := at' j _ hg
       refine .cons ⟨g, ?_, ?_⟩ .nil
-      · rw [find?_setAll_index _ xs ys nodup hy (List.getElem?_eq_some_iff.mp here).1]
+      · rw [Env.find?_setAll_index nodup hy (List.getElem?_eq_some_iff.mp here).1]
         exact here
       · rw [gas]
         simp only [Gauge.size]
@@ -424,11 +405,11 @@ def State.called (S : State) (c : Sig) (args xs : List Nat) (ts : List Ty) (spar
     State :=
   ⟨(S.types.drop args).setAll xs ts, refunded c xs spare ++ after args xs S.facts, S.held⟩
 
-private theorem Claim.success {vs rets : List Value} {held : Bool} {o : Outcome} {H : RunContext}
+private theorem Claim.success {held : Bool} {H : RunContext}
     (hp : P i = some (.call c.entry c.params args xs)) (he : V.get args = some vs)
     (callee : Family P H c.entry (Env.ofList c.params vs) (.success rets))
-    (len : rets.length = xs.length)
-    (resume : Claim P H (i+1) ((V.drop args).setAll xs rets) held p o) : Claim P H i V held p o := by
+    (len : rets.length = xs.length) (resume : Claim P H (i+1) ((V.drop args).setAll xs rets) held p o) :
+    Claim P H i V held p o := by
   refine ⟨.call hp he callee.allPaths ?_ ?_, fun out => Iff.trans ⟨?_, ?_⟩ (resume.2 out)⟩
   · intro _ r
     cases callee.success.mp r
@@ -437,16 +418,12 @@ private theorem Claim.success {vs rets : List Value} {held : Bool} {o : Outcome}
     cases callee.success.mp r
     exact resume.1
   · intro done
-    cases done with
-    | call step get ret _ rest =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans he)
-      cases callee.success.mp ret
-      exact rest
-    | _ => simp [hp] at *
+    obtain ⟨_, ret, _, rest⟩ := (returns_call hp he).mp done
+    cases callee.success.mp ret
+    exact rest
   · exact .call hp he (callee.success.mpr rfl) len
 
-private theorem Claim.panic {vs : List Value} {ret o : Outcome} {H : RunContext}
+private theorem Claim.panic {ret : Outcome} {H : RunContext}
     (hp : P i = some (.call c.entry c.params args xs)) (he : V.get args = some vs)
     (callee : Family P H c.entry (Env.ofList c.params vs) ret)
     (len : ∀ q, (ret.render q).length = xs.length)
@@ -460,14 +437,10 @@ private theorem Claim.panic {vs : List Value} {ret o : Outcome} {H : RunContext}
     obtain ⟨q, rfl⟩ := (callee.exact _).mp r
     exact (resume q).1
   · intro done
-    cases done with
-    | call step get ret _ rest =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans he)
-      obtain ⟨q, rfl⟩ := (callee.exact _).mp ret
-      obtain ⟨x, _, eq⟩ := ((resume q).2 out).mp rest
-      exact ⟨x, by simp, eq⟩
-    | _ => simp [hp] at *
+    obtain ⟨_, ret, _, rest⟩ := (returns_call hp he).mp done
+    obtain ⟨q, rfl⟩ := (callee.exact _).mp ret
+    obtain ⟨x, _, eq⟩ := ((resume q).2 out).mp rest
+    exact ⟨x, by simp, eq⟩
   · rintro ⟨q, _, rfl⟩
     exact .call hp he ((callee.exact _).mpr ⟨q, rfl⟩) (len q)
       (((resume q).2 _).mpr ⟨q, fun _ => rfl, rfl⟩)
@@ -494,16 +467,15 @@ structure Site (P : Nat → Option PStmt) (book : List Sig) (R : Nat) (s c : Sig
   /-- The panic value is not overwritten. -/
   fresh : S.Apart xs
 
-private theorem Site.enter {spare : Option Nat} (h : Site P book R s c i S args xs spare)
-    (ready : Ready P book R s n F) (hv : S.Holds s.gauge n p V) :
+private theorem Site.enter (h : Site P book R s c i S args xs spare) (ready : Ready P book R s n F)
+    (hv : S.Holds s.gauge n p V) :
     ∃ vs, V.get args = some vs ∧ Typed c.ins vs ∧ Correct P c vs (F c vs) := by
   obtain ⟨vs, he, hs⟩ := hv.fits.get h.types
   obtain ⟨room, less, _⟩ := h.fund.pay n V vs ready.room he hs hv.known
   exact ⟨vs, he, hs, ready.calls c h.member vs ⟨hs, room⟩ less⟩
 
-private theorem Site.next {spare : Option Nat} (h : Site P book R s c i S args xs spare)
-    (ready : Ready P book R s n F) (hv : S.Holds s.gauge n p V) {vs rets : List Value}
-    (he : V.get args = some vs) (hs : Typed c.ins vs)
+private theorem Site.next (h : Site P book R s c i S args xs spare) (ready : Ready P book R s n F)
+    (hv : S.Holds s.gauge n p V) (he : V.get args = some vs) (hs : Typed c.ins vs)
     (good : Ends c (c.cost vs + c.credit) (.success rets)) (typed : Typed ts rets) :
     (S.called c args xs ts spare).Holds s.gauge n p ((V.drop args).setAll xs rets) :=
   hv.next h.outside h.fresh typed
@@ -550,12 +522,6 @@ def State.failed (S : State) (c : Sig) (args l : List Nat) (y : Nat) (ts : List 
   ⟨((S.types.drop args).setAll l ts).drop [y],
     refunded c (l ++ [y]) spare ++ after args (l ++ [y]) S.facts, some (y,k)⟩
 
-private theorem setAll_snoc {α : Type} : ∀ (l : List Nat) (e : Env α) (vs : List α) (y : Nat)
-    (v : α), vs.length = l.length → e.setAll (l ++ [y]) (vs ++ [v]) = (e.setAll l vs).set y v
-  | [], _, vs, _, _, h => by cases vs <;> first | rfl | cases h
-  | x :: l, e, w :: vs, y, v, h => setAll_snoc l (e.set x w) vs y v (by simpa using h)
-  | _ :: _, _, [], _, _, h => by cases h
-
 private theorem overwrite {T : Env Ty} (h : Fits T V) (y : Nat) (v : Value) :
     Fits (T.drop [y]) (V.set y v) := by
   intro z t ht
@@ -594,18 +560,17 @@ structure Rescue (P : Nat → Option PStmt) (book : List Sig) (R : Nat) (s c : S
   /-- The continuation. -/
   body : Body P book R s (i+1) (S.failed c args l y ts spare ⟨id,pad⟩)
 
-private theorem Rescue.next {spare : Option Nat} {pad : Option Nat}
-    (r : Rescue P book R s c i S args xs spare ts pad)
+private theorem Rescue.next {pad : Option Nat} (r : Rescue P book R s c i S args xs spare ts pad)
     (site : Site P book R s c i S args xs spare) (ready : Ready P book R s n F)
-    (hv : S.Holds s.gauge n p V) {vs rets : List Value} {z : Felt} (he : V.get args = some vs)
-    (hs : Typed c.ins vs) (good : Ends c (c.cost vs + c.credit) (.panic rets pad z))
-    (typed : Typed ts rets) (len : rets.length = r.l.length) (q : Felt) :
+    (hv : S.Holds s.gauge n p V) {z : Felt} (he : V.get args = some vs) (hs : Typed c.ins vs)
+    (good : Ends c (c.cost vs + c.credit) (.panic rets pad z)) (typed : Typed ts rets)
+    (len : rets.length = r.l.length) (q : Felt) :
     (S.failed c args r.l r.y ts spare ⟨r.id,pad⟩).Holds s.gauge n q
       ((V.drop args).setAll xs ((Outcome.panic rets pad z).render q)) := by
   have eq : (V.drop args).setAll xs ((Outcome.panic rets pad z).render q) =
       ((V.drop args).setAll r.l rets).set r.y (errorCells pad q (q + z)) := by
     exact (congrArg (fun ys => (V.drop args).setAll ys _) r.split).trans
-      (setAll_snoc r.l _ rets r.y _ len)
+      (Env.setAll_concat len)
   refine ⟨?_, ?_, ?_⟩
   · rw [eq]
     exact overwrite ((hv.fits.drop args).setAll r.l typed) r.y _
@@ -620,10 +585,8 @@ private theorem Rescue.next {spare : Option Nat} {pad : Option Nat}
     cases e
     exact ⟨z, by rw [eq, Env.find?_set, ite_eq_left rfl]⟩
 
-private theorem Rescue.same {spare : Option Nat} {pad : Option Nat}
-    (r : Rescue P book R s c i S args xs spare ts pad) (same : S.Same V W)
-    {rets : List Value} {z : Felt} (typed : Typed ts rets) (len : rets.length = r.l.length)
-    (a b : Felt) :
+private theorem Rescue.same {pad : Option Nat} (r : Rescue P book R s c i S args xs spare ts pad)
+    (same : S.Same V W) {z : Felt} (typed : Typed ts rets) (len : rets.length = r.l.length) (a b : Felt) :
     (S.failed c args r.l r.y ts spare ⟨r.id,pad⟩).Same
       ((V.drop args).setAll xs ((Outcome.panic rets pad z).render a))
       ((W.drop args).setAll xs ((Outcome.panic rets pad z).render b)) := by
@@ -631,7 +594,7 @@ private theorem Rescue.same {spare : Option Nat} {pad : Option Nat}
       (V.drop args).setAll xs ((Outcome.panic rets pad z).render q) =
         ((V.drop args).setAll r.l rets).set r.y (errorCells pad q (q + z)) := by
     exact (congrArg (fun ys => (V.drop args).setAll ys _) r.split).trans
-      (setAll_snoc r.l _ rets r.y _ len)
+      (Env.setAll_concat len)
   rw [eq, eq]
   refine ⟨overwriteAlike ((same.alike.drop args).setAll r.l typed.length typed.length .refl) r.y _ _, ?_⟩
   intro x h e
@@ -759,7 +722,7 @@ theorem Sig.enter (s : Sig) (sound : s.Sound) {vs : List Value} (typed : Typed s
       | [z], _ =>
         have small : k < vs.length := (List.getElem?_eq_some_iff.mp hv).1
         refine .cons ⟨z, ?_, ?_⟩ .nil
-        · rw [Env.ofList, find?_setAll_index [] _ vs sound.1 hx small, hv]
+        · rw [Env.ofList, Env.find?_setAll_index sound.1 hx small, hv]
         · simp [Sig.cost, Sig.gauge, hm, List.getD_eq_getElem?_getD, hv, part]
     · exact .nil
   · exact .nil

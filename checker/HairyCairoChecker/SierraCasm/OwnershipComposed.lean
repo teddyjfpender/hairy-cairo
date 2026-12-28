@@ -58,22 +58,8 @@ theorem pointerCell_complete {m : Memory} {s : Registers} {c : Nat} (h : Accesse
 theorem pointerCell_through {m : Memory} {s t : Registers} (h : Casm.Step m s t) {ins : Instr}
     (hl : Loaded m s.pc ins.words) (hv : ins.valid = true) {c : Nat}
     (hc : ins.throughCell m s = some c) : pointerCell m s = some c := by
-  cases ht : ins.through with
-  | none => rw [Instr.throughCell_none ht] at hc; contradiction
-  | some pk =>
-    obtain ⟨p, k⟩ := pk
-    cases h with
-    | mk fetch dec hx dstAddr op0Addr dstVal op0Val op1Addr op1Val resDef asserts hpc hap hfp =>
-      rename_i w i o dstA op0A op1A
-      have hi := fetch_decode hl fetch dec
-      subst hi
-      obtain ⟨e, hreg, h1, h2, m1, m2⟩ := Instr.repr_through ht
-      have ok := Instr.offsetOk_of_valid hv
-      have ha := op0Addr
-      rw [hreg, h1, Offset.val_ofInt (ok _ m1)] at ha
-      have hr : p.read m s = some o.op0 := by simp [CellRef.read, CellRef.addr, ha, op0Val]
-      rw [Instr.throughCell_some ht hr] at hc
-      simp [pointerCell, fetch, dec, op0Addr, op0Val, e, h2, Offset.val_ofInt (ok _ m2), hc]
+  obtain ⟨_, _, _, _, fetch, dec, e, cell, holds, there⟩ := Step.pointer h hl hv hc
+  simp [pointerCell, fetch, dec, cell, holds, e, there]
 
 /-- Decides `Quiet`. -/
 def quietB (H : Heap) (k₀ k₁ : Nat) : Bool :=
@@ -409,13 +395,7 @@ theorem reach_callee : ∃ v w, Reach demoProg run runStart ⟨17, 11, v, [⟨�
     (vals' := v₁) (fn := demoCallee) rfl rfl (quietB_sound (by decide)) ?_))
     (.flow (b := 0) (t := ⟨11, [5]⟩) rfl rfl (quietB_sound (by decide)) (fun ns e => by cases e; rfl)
       (bind_keeps _ _ _)), rfl, rfl⟩
-  have trans : ∀ {x y z : List Word}, Les x y → Les y z → Les x z := by
-    intro x y z h g
-    induction h generalizing z with
-    | nil => exact g
-    | cons w _ ih => cases g with
-      | cons w' g => exact .cons ⟨w'.1.trans w.1, fun i o => w'.2 i (w.2 i o)⟩ (ih g)
-  refine .cons (trans h0 (two_le ?_ ?_)) .nil
+  refine .cons (h0.trans (two_le ?_ ?_)) .nil
   · exact word_le (a := 37) (b := 39) rfl rfl (by decide) (by decide) (by decide)
       (moved (k := 13) (ins := ⟨.assertEq ⟨.ap, 0⟩ (.deref ⟨.ap, -2⟩), true⟩) (by decide)
         (by unfold Loaded; decide) (by decide) (.inl (by decide)))

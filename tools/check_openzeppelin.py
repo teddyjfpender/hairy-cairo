@@ -21,6 +21,7 @@ optimized class.
   be right for other words too, so for those the test only counts.
 * With `--runner` the original and the optimized class run all calls again. The original must repeat the recordings. The optimized
   class must too, except where the gas is low: there the summaries must admit what it does.
+* `tools/check_source_calls.py` starts at the Cairo source instead of the original class, with the evidence of this test.
 
 Usage: python3 -I tools/check_openzeppelin.py HC HC_ORACLE HC_HS HC_CHECK HC_OPT [--runner HOST_RUN] [--keep DIR] [--write]
 
@@ -511,6 +512,10 @@ def test(options: argparse.Namespace, env: dict, work: Path) -> None:
     require(json.loads(RESULTS.read_text()) == results, f"other results than in {RESULTS.relative_to(ROOT)}: {results}")
     print(f"the summaries of {', '.join(ENTRIES)} hold for the CASM of the original and of the optimized class; "
           f"{len(controls)} broken classes are refused; {sum(sum(part['calls'].values()) for part in results['compared'].values())} recorded calls agree")
+
+    # From the Cairo source of the same contract to the optimized class.
+    from check_source_calls import check
+    check(options, env, work)
 
 
 if __name__ == "__main__":

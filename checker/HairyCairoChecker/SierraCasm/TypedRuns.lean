@@ -124,16 +124,21 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
   let ⟨traces⟩ ← each (fun w => ∃ f, Realized p c cert md r w f) (checkOne accepted) rows
   return ⟨r, release, accepted, shape.1, shape.2, traces⟩
 
+/-- If the rows cover every position and each row is for the function at its position, then every
+function has a row. -/
+theorem covering {α : Type} {rows : List α} {index : α → Nat} {R : α → SFunc → Prop}
+    (covered : ∀ i < p.funcs.length, ∃ w ∈ rows, index w = i) (every : ∀ w ∈ rows, ∃ f, R w f)
+    (selected : ∀ {w f}, R w f → p.funcs[index w]? = some f) (hf : f ∈ p.funcs) :
+    ∃ w ∈ rows, R w f := by
+  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hf
+  obtain ⟨w, hw, rfl⟩ := covered i (List.getElem?_eq_some_iff.mp hi).choose
+  obtain ⟨g, row⟩ := every w hw
+  exact ⟨w, hw, Option.some.inj ((selected row).symm.trans hi) ▸ row⟩
+
 /-- Every function has an actual checked invocation. -/
 theorem Batch.total (b : Batch p c cert md r rows) (hf : f ∈ p.funcs) :
     ∃ w ∈ rows, Realized p c cert md r w f := by
-  obtain ⟨i, hi⟩ := List.mem_iff_getElem?.mp hf
-  obtain ⟨w, hw, eq⟩ := b.covered i (List.getElem?_eq_some_iff.mp hi).choose
-  obtain ⟨g, trace⟩ := b.every w hw
-  have same := trace.selected
-  rw [eq, hi] at same
-  cases same
-  exact ⟨w, hw, trace⟩
+  exact covering b.covered b.every (·.selected) hf
 
 /-- The witness realizes the exact grouped Sierra result in every context.
 The stack is observed before RET restores the caller's saved registers. -/
@@ -166,13 +171,8 @@ theorem Realized.placed {l s k : Lean.Json} {lh sh : String} {tr : LirSierra.Tra
     Placed tr md w f := by
   intro H
   obtain ⟨_, safe, returns⟩ := a.total.2.2.2 H
-  refine ⟨fun bad => safe ?_, fun vs => ⟨fun run => (returns vs).mp ?_, fun eq => ?_⟩⟩
-  · simp only [LirSierra.Translation.code, LirSierra.exact_image replay] at bad
-    exact Core.Lir.forward_ill bad (Core.Lir.parameters_related _ (f.params.map Prod.fst) w.args)
-  · simp only [LirSierra.Translation.code, LirSierra.exact_image replay] at run
-    exact Core.Lir.forward run (Core.Lir.parameters_related _ (f.params.map Prod.fst) w.args)
-  · exact LirSierra.backward replay (md := md) (params := f.params.map Prod.fst)
-      (entry := f.entry) (args := w.args) ((returns vs).mpr eq)
+  exact ⟨fun bad => safe ((LirSierra.illTyped_iff replay).mp bad),
+    fun vs => (LirSierra.returns_iff replay).trans (returns vs)⟩
 
 /-- Untagged code requires a metered native translation for this exact target.
 The same translation realizes every row, including calls to helpers. -/

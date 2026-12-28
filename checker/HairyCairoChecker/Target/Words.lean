@@ -67,8 +67,10 @@ theorem told_blurred (word : Felt) (o : TypedFlow.Outcome) :
 theorem spoken_told {o : TypedFlow.Outcome} {word x : Felt} (allowed : Typing.Allowed p i.f o mode)
     (shape : (o.render x).map List.length = widths p i.f) (speaks : o.Speaks m (o.render x) word) :
     spoken p mode i m (some (o.render x).flatten) = told p mode i word (.outcome o) := by
-  have words : ∀ cells : List Felt, m x.val = some word → lastWords m (cells ++ [x, x + 1]) = some [word] :=
-    fun cells h => (lastWords_append ..).trans (payload_one h)
+  have words {cells : List Felt} {y : Felt} (same : cells ++ [x, x + 1] = cells ++ [y, y + 1])
+      (own : m y.val = some word) : lastWords m (cells ++ [x, x + 1]) = some [word] := by
+    cases List.append_cancel_left same
+    exact (lastWords_append ..).trans (payload_one own)
   unfold spoken
   rw [readout_render allowed x shape]
   cases o with
@@ -76,22 +78,17 @@ theorem spoken_told {o : TypedFlow.Outcome} {word x : Felt} (allowed : Typing.Al
   | emptySpan => rfl
   | payload =>
     obtain ⟨y, same, own⟩ := speaks
-    have : x = y := (List.cons.inj (congrArg List.flatten same)).1
-    subst this
     simp only [Option.bind_some]
-    rw [show (TypedFlow.Outcome.payload.render x).flatten = [] ++ [x, x + 1] from rfl, words _ own]
+    rw [show (TypedFlow.Outcome.payload.render x).flatten = [] ++ [x, x + 1] from rfl,
+      words (congrArg List.flatten same) own]
     rfl
   | failure rc pad =>
     obtain ⟨y, same, own⟩ := speaks
     have shape : ∀ q, ((TypedFlow.Outcome.failure rc pad).render q).flatten =
         (rc.toList ++ 1 :: List.replicate pad 0) ++ [q, q + 1] := by
       intro q; cases rc <;> simp [Outcome.render]
-    have flat := congrArg List.flatten same
-    rw [shape, shape] at flat
-    have : x = y := (List.cons.inj (List.append_cancel_left flat)).1
-    subst this
     simp only [Option.bind_some]
-    rw [shape, words _ own]
+    rw [shape, words (by simpa only [shape] using congrArg List.flatten same) own]
     rfl
   | panic front pad size =>
     obtain ⟨rfl, y, same, own⟩ := speaks
@@ -101,12 +98,8 @@ theorem spoken_told {o : TypedFlow.Outcome} {word x : Felt} (allowed : Typing.Al
       | none => exact ⟨front.flatten, fun q => by simp [Outcome.render, errorCells]⟩
       | some n => exact ⟨front.flatten ++ 1 :: List.replicate n 0, fun q => by simp [Outcome.render, errorCells]⟩
     obtain ⟨cells, shape⟩ := shape
-    have flat := congrArg List.flatten same
-    rw [shape, shape] at flat
-    have : x = y := (List.cons.inj (List.append_cancel_left flat)).1
-    subst this
     simp only [Option.bind_some]
-    rw [shape, words _ own]
+    rw [shape, words (by simpa only [shape] using congrArg List.flatten same) own]
     rfl
 
 /-! ## The source with its appends recorded -/

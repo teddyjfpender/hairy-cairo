@@ -47,9 +47,6 @@ def Covered (M M' : Model V) : Prop := ∀ lib, (M lib ≠ some .withdraw ∧ M'
 private def Near (s t : State V) : Prop :=
   s.pc = t.pc ∧ s.env = t.env ∧ s.stack = t.stack ∧ s.wallet.history = t.wallet.history
 
-private theorem Near.symm {s t : State V} (h : Near s t) : Near t s :=
-  ⟨h.1.symm, h.2.1.symm, h.2.2.1.symm, h.2.2.2.symm⟩
-
 private theorem Told.near {m : Mode} {w w' : Wallet} {g : Nat} {h : Trace Request Reply} (open_ : m.free = true)
     (same : w.history = w'.history) (t : Told m w g h) : Told m w' g h := by
   refine .inr ⟨open_, ?_⟩

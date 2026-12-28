@@ -1,8 +1,11 @@
 import HairyCairoSpec.Host.Spending
 
-/-! Economics of the single-owner Payment contract in the allowance example.
+/-! # Economics of the Payment contract
+
+Economics of the single-owner Payment contract in the allowance example.
 This decision uses the prestate only. It does not predict that the host will
-admit or fund an authorized transfer. -/
+admit or fund an authorized transfer.
+-/
 namespace HairyCairoSpec.Host.Payment
 open CallJournal
 

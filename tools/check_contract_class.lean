@@ -1,4 +1,5 @@
 import HairyCairoChecker.Starknet.OsWitness
+import HairyCairoChecker.Contract.OpenZeppelin
 import HairyCairoChecker.Gas.Solve
 import Lean.Data.Json
 
@@ -11,13 +12,17 @@ a job also has a finished run of one entry point. Then
 in turn. A run with another system call record must be refused or show other calls. A run with another
 builtin record or price must be refused.
 
+With `source` a job also has the Cairo files of the contract. If they agree with the class and run a summary, then `Keeps.shown` finds
+all premises of `Contract.OpenZeppelin.summarized` for the run, and the answer has the call with that summary.
+
 With `chain` a job has several calls of one class in one run. `chain` must accept the memory for all conditions on
 the operating system, and `inChain` gives all premises of `Certified.sound_in_chain` for each call. The program that
 makes the calls is `bench/host/runner/src/chain.rs`. It is not the operating system of Starknet. -/
 
 open HairyCairoSpec HairyCairoSpec.EndToEnd HairyCairoSpec.Starknet
 open HairyCairoSpec.Trust (Ports OsCall OsRange OsSegment)
-open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.V1.Starknet
+open HairyCairoChecker HairyCairoChecker.V1
+open HairyCairoChecker.V1.Starknet hiding point
 open Lean (Json)
 
 private abbrev cap : Nat := 65536
@@ -54,13 +59,20 @@ private structure Files where
   casm : Casm
   cert : Cert
   costs : Gas.Costs
+  /-- The name of the contract and its Cairo files with their modules. -/
+  source : Option (String × List (List String × ByteArray))
 
 private def load (j : Json) : IO Files := do
   let read := fun k => do
     IO.ofExcept (Json.parse (← IO.FS.readFile (← IO.ofExcept (j.getObjValAs? String k))))
   let cert ← IO.ofExcept (Cert.parse (← read "cert"))
+  let source ← (j.getObjVal? "source").toOption.mapM fun x => do
+    let files ← (← IO.ofExcept (key (list (list Json.getStr?)) x "files")).mapM fun
+      | [m, file] => return (m.splitOn "::", ← IO.FS.readBinFile file)
+      | _ => throw (IO.userError "expected a module and a file")
+    return (← IO.ofExcept (x.getObjValAs? String "contract"), files)
   return ⟨← IO.ofExcept (V1.Sierra.parse (← read "sierra")), ← IO.ofExcept (Casm.parse (← read "casm")), cert,
-    ← IO.ofExcept (Gas.Costs.parse (← read "costs") cert.upstream)⟩
+    ← IO.ofExcept (Gas.Costs.parse (← read "costs") cert.upstream), source⟩
 
 /-- The frame of a run on the testing host, whose transaction is empty. -/
 private def frame (j : Json) : Except String (Frame cap) := do
@@ -199,6 +211,21 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
     ⟨A, inCasm external, inCasm constructor⟩ ⟨rfl, rfl⟩ { i with selector := own } s
     (withSelector cells s.pointers.system shown.1.length own) 100000
   need (y.2.1 == shown.2 && y.1.map (·.request) == shown.1.map (·.request)) "another run under the real selector"
+  -- The property of the source, for the same run.
+  let call ← f.source.mapM fun (contract, files) => do
+    let k ← (Contract.readContract Keccak.starknet (some contract) files).mapError fun _ => "the source is not read"
+    let some e := k.entries.find? fun e => e.selector == own && e.make == (i.kind matches .constructor) | throw "not in the source"
+    let l ← V1.Contract.link (survey whole external constructor) k.program e
+    if listed : l.gap = none then
+      match is : e.act with
+      | .error _ => throw "the entry point is not read"
+      | .ok a =>
+        let some known := V1.Contract.OpenZeppelin.summaryOf a | throw "no summary"
+        let ⟨call, _⟩ ← (V1.Contract.OpenZeppelin.summarized l listed is known).shown F { i with selector := own } s
+          (withSelector cells s.pointers.system shown.1.length own) 100000
+        return Json.mkObj [("summary", known.name.toString), ("exchanges", call.exchanges.length),
+          ("returned", call.ending matches .returned _)]
+    else throw s!"the entry point is not accepted: {l.gap.getD ""}"
   -- A frame that is turned away is no evidence that the entry point runs.
   let poor : Frame cap := { i with gas := ⟨entryCost - 1, by decide⟩ }
   let away : Except String Unit := (answered F h poor s cells 100000).map fun _ => ()
@@ -214,7 +241,7 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
   let poisoned ← poison go cells (priced ++ used.flatMap fun (K, a) => (List.range K.width).map (a + ·))
   let lied ← lies go cells (used.filterMap fun (K, a) => if K == .pedersen then some (a + 2) else none)
   let count := fun (K : Trust.Kind) => (used.filter (·.1 == K)).length
-  return Json.mkObj [("ok", true), ("calls", shown.1.length), ("refused", refused), ("other", other),
+  return Json.mkObj <| (call.toList.map (("call", ·)) : List (String × Json)) ++ [("ok", (true : Json)), ("calls", shown.1.length), ("refused", refused), ("other", other),
     ("poisoned", poisoned), ("prices", priced.length), ("lies", lied), ("pedersen", count .pedersen),
     ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
 

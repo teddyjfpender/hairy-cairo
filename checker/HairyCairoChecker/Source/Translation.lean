@@ -3,12 +3,11 @@ import HairyCairoChecker.LirSierra
 import HairyCairoChecker.SierraCasm.AutomaticRun
 
 /-!
-# Translation validation from a closed source file
+# Validating a closed comparison program
 
-The observer fixes the source profile. Read the original file, evaluate typed
-Core, and compare the entire ABI result with a total Sierra interpreter. The
-same Sierra program must be accepted by the complete typed backend. No feature
-flag or producer assertion can supply a missing proof.
+The source is read from its bytes and evaluated by the source model, in the profile that the observer fixes. The
+result has to equal what a total Sierra interpreter gives for the whole ABI, and the complete typed backend has to
+accept the same Sierra program. A missing proof cannot be replaced by a flag or a claim of the producer.
 -/
 
 namespace HairyCairoChecker.Source.Translation

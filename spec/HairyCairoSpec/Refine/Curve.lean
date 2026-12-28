@@ -189,9 +189,7 @@ theorem canonical_unique {x y z : Felt} (hy : Canonical x y) (hz : Canonical x z
   omega
 
 theorem fromX_det : fromX.Deterministic := by
-  rintro vs b b' ws ws' - ⟨p,x,rfl,h⟩ ⟨p',x',he,h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨p,x,rfl,h⟩ ⟨p',x',⟨⟩,h'⟩
   rcases h with ⟨rfl, y, rfl, ok⟩ | ⟨rfl, rfl, fail⟩ <;>
     rcases h' with ⟨rfl, z, rfl, ok'⟩ | ⟨rfl, rfl, fail'⟩
   · rw [canonical_unique ok ok']

@@ -636,6 +636,7 @@ hc-check contract-source counter.cairo sierra.json casm.json cert.json costs.jso
 hc-check contract-source ... --contract NAME --json    # if the file has several contracts
 hc-check contract-source ... --at MODULE --module MODULE FILE .. --json    # with components from other files
 hc-check contract-source ... --official SIERRA CASM CERT COSTS ENTRIES --json    # the cross-check
+hc-check contract-source ... --require NAME --json     # refused unless NAME is accepted
 make test-contract-source                              # 24.8.4
 ```
 
@@ -820,8 +821,8 @@ So 7 of the 17 contracts are covered completely, and 28 entry points are not cov
 accepted from the Cairo source down to CASM: `transfer`, `approve`, `transfer_from`, `transferFrom`, and the ones that read balances, supply and
 allowances. Not covered are the constructor, `name` and `symbol`, which use `ByteArray`,
 `upgrade`, which uses `ClassHash` and replaces the class, the five functions about the owner, whose impl has the condition `+Drop<TContractState>`, and `decimals`, whose constant comes from a trait
-without arguments. An earlier version accepted these last six. They are outside now because the reader does not repeat the search for an impl. This is the class from upstream's compiler. The claim
-does not speak about a class that `hc optimize` changed.
+without arguments. An earlier version accepted these last six. They are outside now because the reader does not repeat the search for an impl. This is the class from upstream's compiler. The class that `hc optimize --contract` makes from it is
+accepted at the same 9 entry points (24.8.5).
 
 **Changed contracts.** The tool makes 15 changes to [`counter.cairo`](../../conformance/contract-source/counter.cairo), among them swapped
 operands, another storage address, a write left out, a write before a panic and two writes in the other order. The compiler builds
@@ -934,3 +935,54 @@ contract does not exist, and with an amount that is too large.
 The claim is about something for this class: `check_contract_class.py --class counter_contract.contract_class.json --scenario`
 replayed one finished run of each of its four entry points, and one with calldata that is too long. Each met the premises of
 the class theorem. Three of the four returned. `decrease_counter` panicked, because the other contract did not exist there.
+
+### 24.8.5 From the source to optimized CASM
+
+The claim of 24.8.2 is about the class that you give, and that can be an optimized one. The checker compares the optimized Sierra with the source itself. So a
+property that is proved once for the source of an entry point holds for the CASM at each entry point whose row is accepted, and no proof about the optimizer is needed.
+[Decision 0080](../adr/0080-source-to-optimized-casm.md) says why this way was chosen.
+
+[`Contract/Calls`](../../checker/HairyCairoChecker/Contract/Calls.lean) states it with the calls of [`Calls/Call`](../../spec/HairyCairoSpec/Calls/Call.lean), as in
+[State a property of a contract](../guide/properties.md):
+
+```lean
+theorem Link.carry (l : Link p c b P e) (listed : l.gap = none) {φ : Calls.Property}
+    (proved : ∀ a, e.act = .ok a → ∀ H, Small H → ∀ call, call.WellFormed → Allows P a H call → φ H call) :
+    Keeps p b e.make e.selector φ
+```
+
+- `l` and `listed` say that the row of the entry point `e` is `accepted`, for the Sierra program `p` and the class `b`.
+- `proved` is about the source alone. `Allows` says that the source shows this call, or that the call ran out of gas before its first request. `Small` says that each hash is
+  a word.
+- `Keeps` is the result. Take any frame that enters at this selector, any placement, and any memory of an accepted run whose replies keep the contract of the host. Then
+  the run is a well-formed call with the property. A frame with less than 10000 gas is turned away, and that is no call.
+
+The premises about a run are those of 24.8.2, which the row lists as `premises`. They are not those of
+[the comparison with the original](../guide/properties.md#the-premises-about-a-run). The theorem does not say that a call ends, that a run exists, or how much gas it uses. That the text means what the
+reader says is tested and not proved, as in all of 24.8.
+
+One accepted entry point is enough for the result `accepted` and exit code 0. So look at the rows, or name the entry points that you need: with `--require NAME`, which can be
+repeated, the answer is `refused` unless every entry point with this name is accepted, and there is one. A broken class can have an accepted answer. The test has a class whose
+transfers subtract the wrong way round: compared with itself as `--original`, it gives exit code 0, and `transfer`, `transfer_from` and `transferFrom` are refused.
+
+A property cannot speak about the block or the transaction. `answerIn` drops ten of the eleven lists of the execution information, and only the caller, the contract and the
+selector stay.
+
+**The original class.** `--original SIERRA COSTS SIGNATURES` gives the program from which the class was optimized. Then the same Sierra, CASM and certificate must also pass the
+check of [chapter 25](25-improvement.md), and if they do not, no entry point is accepted. `original` in the answer has the result: `accepted`, `refused`, or `not-run` if an earlier
+check failed. This adds that the CASM never costs more than the
+original, under the premises of that chapter. `Link.carry_optimized` has both parts. The comparison goes by function ids and does not look at the entry points of the original class. The part about the source does not need it.
+
+**OpenZeppelin.** [`Contract/OpenZeppelin`](../../checker/HairyCairoChecker/Contract/OpenZeppelin.lean) proves that the source of `transfer`, `approve`, `transfer_from` and `transferFrom` runs
+the [summaries](../../spec/HairyCairoSpec/Calls/Erc20.lean). The proof is about a copy of what the reader gives, and each run compares the copy with the source. A row
+with this source has the name of its summary in `summary`, and `summarized` is the theorem. `transfer_only_balances` is an example: `transfer` writes nothing but balances, in every finished call of the CASM. An
+accepted row without `summary` has another source text. It does not say that something is wrong.
+
+`hc certify NEW --original OLD -o DIR` writes the files for the command, but it leaves the list `l1_handler` out of `class-entries.json`. Add it, empty if the class has no such
+entry point. `make test-openzeppelin` runs [`check_source_calls.py`](../../tools/check_source_calls.py):
+
+- The original and the optimized class are accepted at the same 9 of 19 entry points.
+- A broken class on one side, a changed source, the optimized class of another contract, and entry points that are missing, exchanged or unknown are refused at the entry points
+  that they change. If the comparison with `--original` fails, every entry point is refused.
+- Seven finished runs of the optimized class, from the runner of cairo-lang 2.22.0, meet all premises of `summarized`. Compiled Lean checks this (`Keeps.shown`), and not the kernel. So the theorem is
+  not empty for `transfer`, `approve`, `transfer_from` and `transferFrom`.

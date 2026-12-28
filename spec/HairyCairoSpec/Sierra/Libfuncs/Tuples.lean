@@ -28,9 +28,7 @@ def multiPop (back : Bool) (n : Nat) : LibfuncSem where
      (br = 1 ∧ b.val < a.val + n ∧ ws = [[p + 1], [a, b]]))
 
 theorem multiPop_det (back : Bool) (n : Nat) : (multiPop back n).Deterministic := by
-  rintro vs i j ws ws' - ⟨p, x, y, rfl, h⟩ ⟨p', x', y', he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, ⟨rfl, rfl⟩⟩ := he
+  rintro vs i j ws ws' - ⟨p, x, y, rfl, h⟩ ⟨p', x', y', ⟨⟩, h'⟩
   rcases h with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     rcases h' with ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;> first | exact ⟨rfl, rfl⟩ | omega
 

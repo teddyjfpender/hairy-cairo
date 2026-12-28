@@ -90,4 +90,17 @@ theorem keep {x y : Nat} (v : Sierra.Value) (hp : OutcomeSteps.Next P i identity
     Forced P H i V (i+1) ((V.drop [x]).set y v) :=
   next (ys := [v]) hp get ⟨v,rfl⟩ identity_det ⟨rfl,v,rfl,rfl⟩ rfl
 
+/-- `next` before a run whose every outcome is known. -/
+theorem total_next {s : LibfuncSem} {args xs : List Nat} {ins ys vs : List Sierra.Value}
+    (hp : OutcomeSteps.Next P i s args xs) (get : V.get args = some ins)
+    (pre : s.pre ins) (det : s.Deterministic) (rel : s.rel 0 ins ys) (len : ys.length = xs.length)
+    (tail : Total P H (i+1) ((V.drop args).setAll xs ys) vs) : Total P H i V vs :=
+  .invoke hp get pre det rel rfl len tail
+
+/-- `keep` under the same name, before a run whose every outcome is known. -/
+theorem total_keep {x : Nat} {vs : List Sierra.Value} (v : Sierra.Value) (hp : Bind P i identity [x] x)
+    (get : V.get [x] = some [v]) (tail : Total P H (i+1) ((V.drop [x]).set x v) vs) :
+    Total P H i V vs :=
+  total_next (ys := [v]) hp get ⟨v,rfl⟩ identity_det ⟨rfl,v,rfl,rfl⟩ rfl tail
+
 end HairyCairoChecker.V1.MeteredRead

@@ -14,9 +14,7 @@ def uint128sFromFelt : LibfuncSem where
        hi.val ≠ 0 ∧ lo.val < 2 ^ 128 ∧ x.val = hi.val * 2 ^ 128 + lo.val))
 
 theorem uint128sFromFelt_det : uint128sFromFelt.Deterministic := by
-  rintro vs b b' ws ws' - ⟨rc, x, rfl, h⟩ ⟨rc', y, he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨rc, x, rfl, h⟩ ⟨rc', y, ⟨⟩, h'⟩
   rcases h with ⟨rfl, rfl, _⟩ | ⟨rfl, a, b, rfl, _, _, _⟩ <;>
     rcases h' with ⟨rfl, rfl, _⟩ | ⟨rfl, c, d, rfl, _, _, _⟩
   · exact ⟨rfl, rfl⟩
@@ -37,9 +35,7 @@ def intoInterval (shift len s f : Nat) : LibfuncSem where
      (br = 1 ∧ ws = [[rc + Felt.ofNat' f]] ∧ len ≤ (x + Felt.ofInt shift).val))
 
 theorem intoInterval_det (shift len s f : Nat) : (intoInterval shift len s f).Deterministic := by
-  rintro vs b b' ws ws' - ⟨rc, x, rfl, h⟩ ⟨rc', y, he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨rc, x, rfl, h⟩ ⟨rc', y, ⟨⟩, h'⟩
   rcases h with ⟨rfl, rfl, _⟩ | ⟨rfl, rfl, _⟩ <;>
     rcases h' with ⟨rfl, rfl, _⟩ | ⟨rfl, rfl, _⟩
   · exact ⟨rfl, rfl⟩

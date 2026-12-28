@@ -1,10 +1,11 @@
 import HairyCairoChecker.Source.Addresses
 
-/-! # Entry domains and physical range checks for both nominal address kinds
+/-!
+# Consequences of a receipt for `sn_addresses`
 
-A caller and a direct helper observe the same range constraints. A closed
-source call uses five separate triples. No theorem fixes a particular
-split when more than one split satisfies the arithmetic constraints.
+The inputs of each entry are exactly those of the source, and every returning run has the source result and the
+range-check cells of its conversions. The closed caller has five separate groups of three cells. No theorem fixes a
+split where more than one satisfies the constraints.
 -/
 
 namespace HairyCairoChecker.Source.Addresses

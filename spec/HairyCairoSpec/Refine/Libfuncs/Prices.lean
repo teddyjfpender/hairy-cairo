@@ -149,20 +149,11 @@ def withdrawGasAllImpl (k : Nat) (counts : List Nat) (T : Int) (ins : List RefEx
 theorem withdrawGasAllImpl_sound {k : Nat} {counts : List Nat} {T : Int} {ins : List RefExpr}
     {c : Compiled} (h : withdrawGasAllImpl k counts T ins = some c) :
     c.ImplementsH (withdrawGasAll k counts) ins := by
-  unfold withdrawGasAllImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, off⟩, hr, gas, hg, table, ht, h⟩ := h
+  unfold_impl withdrawGasAllImpl at h with ⟨⟨rc, off⟩, hr, gas, hg, table, ht, h⟩
   apply Choice.sound h
   intro mem s vs e checks _ _
-  obtain ⟨p, _, hp, tail₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨g, _, hv, tail₂, rfl⟩ := inputCell hg tail₁
-  obtain ⟨t, _, tp, tail₃, rfl⟩ := inputCell ht tail₂
-  cases tail₃
-  obtain ⟨_, _, _, he, gv, affordable⟩ := e.typed
-  simp only [List.cons.injEq, List.reverse_nil, and_true] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  obtain ⟨p, g, t, hp, hv, tp, rfl⟩ := inputs_rc hr hg ht e.inputs
+  obtain ⟨_, _, _, ⟨⟩, gv, affordable⟩ := e.typed
   have price := Charge.accumulate_sound (terms := Price.terms counts) tp
     (Charge.start_has mem s 0 k) checks
   let total := Price.total mem t k (Price.terms counts)

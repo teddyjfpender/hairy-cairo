@@ -83,18 +83,7 @@ theorem Exact.invoke {sem : ExecSem} {brs : List (Nat × List Nat)} {b t : Nat} 
     exact .deterministic hp hv pre det rel br len (next.allPaths H)
   · intro H vs
     obtain ⟨pre,det,rel⟩ := step H
-    rw [← next.exact H]
-    constructor
-    · intro result
-      cases result with
-      | invoke code got _ other branch _ done =>
-        cases Option.some.inj (code.symm.trans hp)
-        cases Option.some.inj (got.symm.trans hv)
-        obtain ⟨rfl,rfl⟩ := det _ _ _ _ _ pre rel other
-        cases Option.some.inj (branch.symm.trans br)
-        exact done
-      | _ => simp [hp] at *
-    · exact .invoke hp hv pre rel br len
+    exact (returns_forced hp hv pre det rel br len).trans (next.exact H vs)
 
 /-- One checked call preserves the very same allocation address. -/
 theorem Exact.call {entry : Nat} {returned : Felt → List Value}
@@ -115,13 +104,9 @@ theorem Exact.call {entry : Nat} {returned : Felt → List Value}
   · intro H vs
     constructor
     · intro done
-      cases done with
-      | call step get r _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        obtain ⟨p,rfl⟩ := (callee.exact H _).mp r
-        exact ⟨p,(resume H p).unique result⟩
-      | _ => simp [hp] at *
+      obtain ⟨_, r, _, result⟩ := (returns_call hp hv).mp done
+      obtain ⟨p,rfl⟩ := (callee.exact H _).mp r
+      exact ⟨p,(resume H p).unique result⟩
     · rintro ⟨p,rfl⟩
       exact .call hp hv ((callee.exact H _).mpr ⟨p,rfl⟩) (len p) (resume H p).returns
 

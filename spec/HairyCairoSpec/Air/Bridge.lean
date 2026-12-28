@@ -1,6 +1,7 @@
 import HairyCairoSpec.Air.Step
 import HairyCairoSpec.Casm.Access
 import HairyCairoSpec.Casm.Deterministic
+import HairyCairoSpec.Opt.Embed
 
 /-!
 # `Casm.Step` and `Air.Step`, one step at a time
@@ -35,13 +36,7 @@ def State.regs (s : State) : Registers := ⟨s.pc.val, s.ap.val, s.fp.val⟩
 /-- The field memory at every natural number, repeating with period `PRIME`. It is total. -/
 def Memory.lower (m : Memory) : Casm.Memory := fun a => some (m (Felt.ofNat' a))
 
-theorem ofNat'_val (x : Felt) : Felt.ofNat' x.val = x := by
-  apply Fin.ext
-  rw [Felt.val_ofNat', Nat.mod_eq_of_lt x.isLt]
-
-theorem ofNat'_add (a b : Nat) : Felt.ofNat' (a + b) = Felt.ofNat' a + Felt.ofNat' b := by
-  apply Fin.ext
-  simp only [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod, Nat.mod_add_mod]
+open HairyCairoSpec.Felt (ofNat'_val ofNat'_add)
 
 theorem ofNat'_mod (a : Nat) : Felt.ofNat' (a % PRIME) = Felt.ofNat' a := by
   apply Fin.ext
@@ -97,14 +92,38 @@ def Word.of (i : Instruction) : Word where
   opcodeRet := i.opcode = .ret
   opcodeAssertEq := i.opcode = .assertEq
 
-theorem Word.flags_lt (w : Word) : w.flags < 2 ^ 15 := by
-  have b := fun x : Bool => x.toNat_le
-  have := b w.dstReg; have := b w.op0Reg; have := b w.op1Imm; have := b w.op1Fp
-  have := b w.op1Ap; have := b w.resAdd; have := b w.resMul; have := b w.pcJumpAbs
-  have := b w.pcJumpRel; have := b w.pcJnz; have := b w.apAdd; have := b w.apAdd1
-  have := b w.opcodeCall; have := b w.opcodeRet; have := b w.opcodeAssertEq
-  unfold Word.flags
-  omega
+/-- Bits as a number, lowest first. -/
+private def value : List Bool → Nat
+  | [] => 0
+  | b :: bs => b.toNat + 2 * value bs
+
+private theorem value_lt : ∀ bs : List Bool, value bs < 2 ^ bs.length
+  | [] => Nat.one_pos
+  | b :: bs => by
+    have := value_lt bs
+    have := b.toNat_le
+    rw [value, List.length_cons, Nat.pow_succ]
+    omega
+
+private theorem value_inj : ∀ {as bs : List Bool}, as.length = bs.length → value as = value bs → as = bs
+  | [], [], _, _ => rfl
+  | a :: as, b :: bs, len, eq => by
+    have ha := a.toNat_le
+    have hb := b.toNat_le
+    rw [value, value] at eq
+    have head : ∀ x y : Bool, x.toNat = y.toNat → x = y := by decide
+    rw [head a b (by omega), value_inj (Nat.succ.inj len) (show value as = value bs by omega)]
+
+/-- The flag bits, lowest first. -/
+private def Word.bits (w : Word) : List Bool :=
+  [w.dstReg, w.op0Reg, w.op1Imm, w.op1Fp, w.op1Ap, w.resAdd, w.resMul, w.pcJumpAbs, w.pcJumpRel,
+    w.pcJnz, w.apAdd, w.apAdd1, w.opcodeCall, w.opcodeRet, w.opcodeAssertEq]
+
+private theorem Word.flags_eq (w : Word) : w.flags = value w.bits := by
+  simp only [Word.flags, Word.bits, value, Nat.mul_add, ← Nat.mul_assoc, ← Nat.add_assoc, Nat.reduceMul,
+    Nat.reducePow, Nat.mul_zero, Nat.add_zero]
+
+theorem Word.flags_lt (w : Word) : w.flags < 2 ^ 15 := w.flags_eq ▸ value_lt w.bits
 
 theorem Word.toNat_lt (w : Word) : w.toNat < 2 ^ 63 := by
   have := w.flags_lt
@@ -114,55 +133,25 @@ theorem Word.toNat_lt (w : Word) : w.toNat < 2 ^ 63 := by
 
 /-- A cell holds at most one instruction. -/
 theorem Word.toNat_inj {v w : Word} (h : v.toNat = w.toNat) : v = w := by
-  have fv := v.flags_lt
-  have fw := w.flags_lt
-  have := v.offDst.isLt; have := v.offOp0.isLt; have := v.offOp1.isLt
-  have := w.offDst.isLt; have := w.offOp0.isLt; have := w.offOp1.isLt
-  unfold Word.toNat at h
-  have e0 : v.offDst.toNat = w.offDst.toNat := by omega
-  have e1 : v.offOp0.toNat = w.offOp0.toNat := by omega
-  have e2 : v.offOp1.toNat = w.offOp1.toNat := by omega
-  have ef : v.flags = w.flags := by omega
-  clear h
-  have b := fun x : Bool => x.toNat_le
-  have bit : ∀ x y : Bool, x.toNat = y.toNat → x = y := by decide
-  obtain ⟨_, _, _, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14⟩ := v
-  obtain ⟨_, _, _, b0, b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14⟩ := w
-  simp only [Word.flags] at ef
-  have := b a0; have := b b0
-  have h0 : a0.toNat = b0.toNat := by omega
-  have := b a1; have := b b1
-  have h1 : a1.toNat = b1.toNat := by omega
-  have := b a2; have := b b2
-  have h2 : a2.toNat = b2.toNat := by omega
-  have := b a3; have := b b3
-  have h3 : a3.toNat = b3.toNat := by omega
-  have := b a4; have := b b4
-  have h4 : a4.toNat = b4.toNat := by omega
-  have := b a5; have := b b5
-  have h5 : a5.toNat = b5.toNat := by omega
-  have := b a6; have := b b6
-  have h6 : a6.toNat = b6.toNat := by omega
-  have := b a7; have := b b7
-  have h7 : a7.toNat = b7.toNat := by omega
-  have := b a8; have := b b8
-  have h8 : a8.toNat = b8.toNat := by omega
-  have := b a9; have := b b9
-  have h9 : a9.toNat = b9.toNat := by omega
-  have := b a10; have := b b10
-  have h10 : a10.toNat = b10.toNat := by omega
-  have := b a11; have := b b11
-  have h11 : a11.toNat = b11.toNat := by omega
-  have := b a12; have := b b12
-  have h12 : a12.toNat = b12.toNat := by omega
-  have := b a13; have := b b13
-  have h13 : a13.toNat = b13.toNat := by omega
-  have h14 : a14.toNat = b14.toNat := by omega
-  simp only at e0 e1 e2
-  rw [BitVec.eq_of_toNat_eq e0, BitVec.eq_of_toNat_eq e1, BitVec.eq_of_toNat_eq e2,
-    bit _ _ h0, bit _ _ h1, bit _ _ h2, bit _ _ h3, bit _ _ h4, bit _ _ h5, bit _ _ h6,
-    bit _ _ h7, bit _ _ h8, bit _ _ h9, bit _ _ h10, bit _ _ h11, bit _ _ h12, bit _ _ h13,
-    bit _ _ h14]
+  have digit : ∀ {a b : BitVec 16} {m n : Nat}, a.toNat + 2 ^ 16 * m = b.toNat + 2 ^ 16 * n → a = b ∧ m = n :=
+    fun {a b _ _} h => by
+      have := a.isLt
+      have := b.isLt
+      exact ⟨BitVec.eq_of_toNat_eq (by omega), by omega⟩
+  have nested : ∀ u : Word, u.toNat =
+      u.offDst.toNat + 2 ^ 16 * (u.offOp0.toNat + 2 ^ 16 * (u.offOp1.toNat + 2 ^ 16 * u.flags)) := by
+    intro u
+    unfold Word.toNat
+    omega
+  rw [nested, nested] at h
+  obtain ⟨e0, h⟩ := digit h
+  obtain ⟨e1, h⟩ := digit h
+  obtain ⟨e2, h⟩ := digit h
+  rw [flags_eq, flags_eq] at h
+  have bits := value_inj (as := v.bits) (bs := w.bits) rfl h
+  simp only [Word.bits, List.cons.injEq, and_true] at bits
+  obtain ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14⟩ := bits
+  exact Word.ext e0 e1 e2 h0 h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14
 
 theorem Word.flags_of (i : Instruction) : (Word.of i).flags = i.flags := by
   obtain ⟨_, _, _, d, p, q, r, c, a, o, _⟩ := i

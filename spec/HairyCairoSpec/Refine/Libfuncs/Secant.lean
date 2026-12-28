@@ -69,16 +69,12 @@ def ecAddImpl (ins : List RefExpr) : Option Compiled :=
   | _ => none
 
 theorem ecAddImpl_sound (h : ecAddImpl ins = some c) : c.Implements Curve.add ins := by
-  unfold ecAddImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl ecAddImpl at h with h
   rename_i cu cv cp cx cy
   apply Flow.sound (sem := fun _ => Curve.add) h
   intro mem s vs e run
   obtain ⟨u,v,p,_,hu,hv,hp,tail,rfl⟩ := inputTriple e.inputs
-  obtain ⟨x,y,_,hx,hy,done,rfl⟩ :=
-    inputPair (r := [.deref cx, .deref cy]) (a := cx) (b := cy) rfl tail
-  cases done
+  obtain ⟨x,y,_,hx,hy,⟨⟩,rfl⟩ := inputPair rfl tail
   obtain ⟨_, _, _, _, _, he, second, first⟩ := e.typed
   simp only [List.cons.injEq, List.reverse_nil, and_true] at he
   obtain ⟨⟨rfl,rfl,rfl⟩,rfl,rfl⟩ := he
@@ -107,13 +103,10 @@ def ecFinalizeImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem ecFinalizeImpl_sound (h : ecFinalizeImpl T ins = some c) :
     c.ImplementsH Curve.finalize ins := by
-  unfold ecFinalizeImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl ecFinalizeImpl at h with h
   apply Choice.sound h
   intro mem s vs e checks flag hf
-  obtain ⟨x,y,p,_,hx,hy,hp,done,rfl⟩ := inputTriple e.inputs
-  cases done
+  obtain ⟨x,y,p,_,hx,hy,hp,⟨⟩,rfl⟩ := inputTriple e.inputs
   obtain ⟨_, _, _, u, v, he, first, saved, second⟩ := e.typed
   simp only [List.cons.injEq, List.reverse_nil, and_true] at he
   obtain ⟨rfl,rfl,rfl⟩ := he

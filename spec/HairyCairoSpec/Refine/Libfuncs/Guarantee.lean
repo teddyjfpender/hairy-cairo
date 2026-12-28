@@ -107,17 +107,12 @@ theorem fourCells_read {mem : Memory} {s : Registers} {a b c d : CellRef} {vals 
 
 theorem verifyMulImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : verifyMulImpl ins = some c) : c.Implements verifyMul ins := by
-  unfold verifyMulImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨rc, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl verifyMulImpl at h with ⟨⟨rc, k⟩, hr, h⟩
   apply linear_sound (sem := fun _ => verifyMul) h
   intro mem s vs e checks
   obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
   obtain ⟨a, b, hi, lo, ha, hb, hh, hl, rfl⟩ := fourCells_read h₁
-  obtain ⟨_, _, _, _, _, he, haSmall, hbSmall⟩ := e.typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl, rfl, rfl⟩ := he
+  obtain ⟨_, _, _, _, _, ⟨⟩, haSmall, hbSmall⟩ := e.typed
   obtain ⟨a₀, h₀⟩ := read_tmp s 0 e.total
   obtain ⟨a₁, h₁⟩ := read_tmp s 1 e.total
   obtain ⟨upper, hu⟩ := read_tmp s 6 e.total
@@ -153,15 +148,12 @@ def mulWitnessImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem mulWitnessImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : mulWitnessImpl ins = some c) : c.Implements mulWitness ins := by
-  unfold mulWitnessImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl mulWitnessImpl at h with h
   rename_i x y
   apply reserved_sound (sem := fun _ => mulWitness) h
   intro mem s vs e _
-  obtain ⟨a, rest, ha, tail, rfl⟩ := inputCell (c := x) rfl e.inputs
-  obtain ⟨b, _, hb, done, rfl⟩ := inputCell (c := y) rfl tail
-  cases done
+  obtain ⟨a, rest, ha, tail, rfl⟩ := inputCell rfl e.inputs
+  obtain ⟨b, _, hb, ⟨⟩, rfl⟩ := inputCell rfl tail
   obtain ⟨hi, hh⟩ := read_tmp s 0 e.total
   obtain ⟨lo, hl⟩ := read_tmp s 1 e.total
   exact ⟨[[hi], [lo], [a, b, hi, lo]],

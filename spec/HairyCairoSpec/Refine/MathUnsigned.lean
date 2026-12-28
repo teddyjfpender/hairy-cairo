@@ -6,6 +6,7 @@ import HairyCairoSpec.Sierra.Libfuncs.Felt252
 import HairyCairoSpec.Sierra.Libfuncs.Sqrt
 import HairyCairoSpec.Sierra.Libfuncs.FromFelt
 import HairyCairoSpec.Sierra.Libfuncs.Locals
+import HairyCairoSpec.Opt.Embed
 
 /-! # Exact unsigned mathematical results for Sierra primitives
 
@@ -206,7 +207,7 @@ theorem sqrt_exact (hx : x.val < 2^128) : Exact uintSqrt [[p], [x]] (root p x) :
 
 /-- The canonical field embedding preserves the ordinary unsigned value. -/
 theorem toField_exact : Exact passthrough [[x]] ⟨0, [[Felt.ofNat' x.val]]⟩ := by
-  rw [show Felt.ofNat' x.val = x from Fin.ext (read_nat x.isLt (Nat.le_refl _))]
+  rw [Felt.ofNat'_val]
   exact ⟨trivial, Nat.zero_lt_one, ⟨rfl, rfl⟩, passthrough_det⟩
 
 /-- A failed checked cast returns only the advanced range-check pointer. -/
@@ -217,7 +218,7 @@ def fromField (m : Nat) (p x : Felt) (success : Nat := 2) (failure : Nat := 3) :
 
 theorem fromField_exact {uses : Nat} :
     Exact (intoInterval 0 n uses 3) [[p], [x]] (fromField n p x uses) := by
-  have e : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
+  have e : Felt.ofNat' x.val = x := Felt.ofNat'_val x
   have z : x + Felt.ofInt (0 : Nat) = x := by change x + 0 = x; simp
   by_cases h : x.val < n
   · simp only [fromField, narrow, h, ite_true, e]
@@ -229,7 +230,7 @@ theorem fromField_exact {uses : Nat} :
 
 theorem downcast_exact {source : Nat} (hx : x.val < source) :
     Exact (downcast source n) [[p], [x]] (fromField n p x 1 1) := by
-  have e : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
+  have e : Felt.ofNat' x.val = x := Felt.ofNat'_val x
   by_cases h : x.val < n
   · simp only [fromField, narrow, h, ite_true, e]
     exact ⟨⟨p, x, rfl, hx⟩, (by decide : 0 < 2), ⟨p, x, rfl, .inl ⟨rfl, h, rfl⟩⟩, downcast_det _ _⟩

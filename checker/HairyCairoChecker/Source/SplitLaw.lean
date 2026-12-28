@@ -1,11 +1,13 @@
 import HairyCairoChecker.SierraCasm.AutomaticRun
 import HairyCairoChecker.Source.CompiledSplit
+import HairyCairoSpec.Opt.Embed
 
-/-! # What every returning execution of the split must have checked
+/-!
+# What every run of the split has checked
 
-The arithmetic law uses only natural division, remainder and addition.
-The machine argument accepts any memory and any returning trace allowed by
-the automatic backend. It does not require the instructed hints to be run.
+The split writes a number below `2 ^ 128` as four words of 32 bits. The first theorems are arithmetic on natural
+numbers. The others accept any memory and any returning run that the backend allows, so they do not assume that the
+hints of the compiler were run.
 -/
 
 namespace HairyCairoChecker.Source.SplitLaw
@@ -45,8 +47,7 @@ theorem guaranteed_iff (x : Felt) (branch : Nat) (ys : List Sierra.Value) :
     obtain ⟨bound, split⟩ := (limbs_iff ..).mpr law
     refine ⟨bound, rfl, ?_⟩
     rw [outputs, split]
-    have read (v : Felt) : Felt.ofNat' v.val = v := Fin.ext (Nat.mod_eq_of_lt v.isLt)
-    simp [read]
+    simp [Felt.ofNat'_val]
   · rintro ⟨bound, rfl, rfl⟩
     have read (n : Nat) : (Felt.ofNat' (n % 2^32)).val = n % 2^32 :=
       Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le (Nat.mod_lt _ (by decide : 0 < 2^32)) (by decide))
@@ -278,7 +279,7 @@ theorem toReturn {A : Annot} {base N : Nat} {live : Registers → Prop}
   have law := verified hp hx ranges passed.equations
   refine ⟨law, by omega, passed.fp, ap, ?_, machine⟩
   have stored : CellRef.read mem v ⟨.ap, -1⟩ = some (rc + 8) :=
-    (CellRef.read_shift ap passed.fp (tmp 13)).trans law.stored
+    (read_moved ap passed.fp (by decide)).trans law.stored
   change RefExpr.eval mem v [.deref ⟨.ap,-1⟩] = some [rc + 8]
   simp [RefExpr.eval, CellExpr.eval, List.mapM_cons, stored]
 

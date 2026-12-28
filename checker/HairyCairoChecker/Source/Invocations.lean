@@ -3,13 +3,13 @@ import HairyCairoChecker.SierraCasm.EntryRuns
 import HairyCairoChecker.Source.Metered
 import HairyCairoChecker.Math.Coverage
 
-/-! # Whole-program invocation evidence for metered source checks
+/-!
+# Every statement of a program is accounted for
 
-Every original statement is classified. A local site needs mathematical
-evidence under its actual declaration and context. Every direct call must
-occur in the designated source caller's execution with the source child's
-own operands, result groups, and exact range pointer displacement. A call
-to a different entry with equal output cells is insufficient.
+The metered checks need evidence for all statements, not only for the entry. A local statement needs its
+mathematical rule at its own declaration and context. A direct call has to occur in the run of the designated
+caller, with the operands, the result cells and the range-check advance of the callee's own source function. A call
+of another entry with equal output cells does not count.
 -/
 
 namespace HairyCairoChecker.Source.Invocations
@@ -138,20 +138,8 @@ theorem move_only {k : Kind} (e : Site k) (declared : e ∈ plan k)
     (changed : e.shift ≠ 0) :
     (k = .guarantees ∧ (e.index,e.shift) ∈ [(20,36),(23,44)]) ∨
     (k = .addresses ∧ (e.index,e.shift) ∈ [(33,61),(37,64),(41,67),(45,70),(49,73)]) := by
-  cases k <;> simp [plan] at declared ⊢
-  · subst e; exact False.elim (changed rfl)
-  · rcases declared with rfl | rfl <;> exact False.elim (changed rfl)
-  · subst e; exact False.elim (changed rfl)
-  · rcases declared with rfl | rfl | rfl | rfl | rfl
-    · decide
-    · decide
-    all_goals exact False.elim (changed rfl)
-  · subst e; exact False.elim (changed rfl)
-  · rcases declared with rfl | rfl | rfl <;> exact False.elim (changed rfl)
-  · subst e; exact False.elim (changed rfl)
-
-  · rcases declared with rfl | rfl | rfl | rfl | rfl | rfl
-    all_goals first | exact False.elim (changed rfl) | decide
+  revert e
+  cases k <;> first | decide | nofun
 
 /-- Original Sierra call declarations, including unsupported call families. -/
 def callsAt (p : V1.Sierra) (i : Nat) : Bool :=
@@ -244,10 +232,11 @@ def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete
       e.index (d.function l e.input) e.args e.outs) (sites b)
   return ⟨exact,children,entries,locals⟩
 
+variable {b : Metered.Checked v raw p c t md}
+
 /-- Every declared function is covered by an actual, admissible source
 call. The source proof still quantifies over every legal source input. -/
-theorem Complete.executions {b : Metered.Checked v raw p c t md} (h : Complete b) :
-    EntryRuns.Covered p c t md (report b.kind b.binding) .deterministic := by
+theorem Complete.executions (h : Complete b) : EntryRuns.Covered p c t md (report b.kind b.binding) .deterministic := by
   intro f hf
   have mem : f ∈ selectedEntries b := List.all_eq_true.mp h.allEntries f hf |> of_decide_eq_true
   obtain ⟨i,_,rfl⟩ := List.mem_map.mp mem
@@ -256,7 +245,7 @@ theorem Complete.executions {b : Metered.Checked v raw p c t md} (h : Complete b
 
 /-- A call cannot be left off the plan, added twice, or replaced by a
 different site while preserving the number of calls. -/
-theorem Complete.call_iff {b : Metered.Checked v raw p c t md} (h : Complete b) (i : Nat) :
+theorem Complete.call_iff (h : Complete b) (i : Nat) :
     i < p.stmts.size ∧ callsAt p i = true ↔ ∃ e ∈ sites b, e.index = i ∧ Nested b e := by
   have sites : i ∈ calls p ↔ i < p.stmts.size ∧ callsAt p i = true := by
     simp [calls]
@@ -269,8 +258,7 @@ theorem Complete.call_iff {b : Metered.Checked v raw p c t md} (h : Complete b) 
 
 /-- Every static invocation has the precise local proof or a real embedded
 call of the source-selected child. This quantifies over unexecuted rows too. -/
-theorem Complete.invocation {b : Metered.Checked v raw p c t md} (h : Complete b)
-    {i lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
+theorem Complete.invocation (h : Complete b) {i lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
     (callsAt p i = false ∧ ∃ d version,
       p.libfuncs.lookup lf = some d ∧ Math.Coverage.Evidence p d (implCtx md c t i) version) ∨
     (callsAt p i = true ∧ ∃ e ∈ sites b, e.index = i ∧ Nested b e) := by
@@ -291,8 +279,7 @@ theorem Complete.invocation {b : Metered.Checked v raw p c t md} (h : Complete b
 
 /-- One proof includes source preservation on all Sierra contexts and
 admitted machine executions, and the checked obligations for every site. -/
-theorem sound {b : Metered.Checked v raw p c t md} (h : Complete b) :
-    let r := report b.kind b.binding
+theorem sound (h : Complete b) : let r := report b.kind b.binding
     let d := policy v p c t md r b.kind
     let l := layout b.kind b.binding
     (∀ H, Preserves (b.kind.specification v) (d.sierra p md H) raw l) ∧
@@ -320,8 +307,7 @@ theorem runs (b : Metered.Checked v raw p c t md) (i : b.kind.Input) :
 
 /-- A caller may change the entire machine witness. Every qualifying returning
 child still delivers the same stack as the independent source expression. -/
-theorem Nested.all_returns {b : Metered.Checked v raw p c t md} {e : Site b.kind} (h : Nested b e) :
-    let r := report b.kind b.binding
+theorem Nested.all_returns {e : Site b.kind} (h : Nested b e) : let r := report b.kind b.binding
     let d := policy v p c t md r b.kind
     let l := layout b.kind b.binding
     let child := d.function l e.input
@@ -337,8 +323,7 @@ def coordinates (b : Metered.Checked v raw p c t md) : List (Nat × Nat) :=
   (sites b).map fun e => (e.index, (d.function (layout b.kind b.binding) e.input).entry)
 
 /-- All reported targets are the actual direct callees in the checked Sierra. -/
-theorem Complete.coordinates_exact {b : Metered.Checked v raw p c t md} (h : Complete b) :
-    (coordinates b).map Prod.fst = calls p ∧
+theorem Complete.coordinates_exact (h : Complete b) : (coordinates b).map Prod.fst = calls p ∧
     ∀ i j, (i,j) ∈ coordinates b →
       ∃ f a r, directCallAt p md i = some (f,a,r) ∧ f.entry = j ∧
         strictMeaning p md i = some (.call j (f.params.map Prod.fst) a r) := by

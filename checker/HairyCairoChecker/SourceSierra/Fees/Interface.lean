@@ -13,7 +13,7 @@ result type must expose three user cells inside a corelib panic result.
 namespace HairyCairoChecker.V1.SourceSierra.Fees
 
 open CairoFee128 (Request Word Policy)
-open Transfer (typeAt cell)
+open Transfer (typeAt cell called word_typed)
 
 open HairyCairoSpec
 open HairyCairoChecker.V1.Target (isRc isGas Input)
@@ -65,11 +65,6 @@ def layout (p : V1.Sierra) (f : SFunc) : Prop :=
 instance (p : V1.Sierra) (f : SFunc) : Decidable (layout p f) := by
   unfold layout; infer_instance
 
-private theorem typed (x : Word) : word.has (.int unsigned x.val) = true := by
-  change (true && decide (0 ≤ (x.val : Int) ∧ (x.val : Int) ≤ (2^128 : Nat) - (1 : Int))) = true
-  rw [Bool.true_and]
-  exact decide_eq_true (by omega)
-
 private theorem place {p : V1.Sierra} {f : SFunc} (shape : layout p f)
     (I : Input p) (same : I.f = f) {rc : Nat} (base : I.rc = rc) {r : Request}
     (args : ((I.f.params.map Prod.snd).zip I.args).filterMap
@@ -98,23 +93,11 @@ theorem linked {p : V1.Sierra} {f : SFunc} {src : ByteArray} {k : Policy} (file 
     ∃ j : Call src, j.1.val = invocation r ∧ j.2.val = rc.val ∧ (L.place j).f = f ∧
       (L.place j).args = arguments (Felt.ofNat' rc.val) r := by
   obtain ⟨d, read, ⟨entry, params, refs, _⟩, _⟩ := file
-  have legal : Cairo.Program.admits [d] .unmetered (invocation r) = true := by
-    apply admits_iff.mpr
-    refine ⟨d,rfl,entry,?_,?_,rfl⟩
-    · rw [params]
-      simp only [invocation, Cairo.Ty.hasAll, typed, Bool.true_and]
-    · rw [refs]; rfl
-  let j : Call src := ⟨⟨invocation r, [d], read, legal⟩, rc.val, rc.isLt⟩
-  obtain ⟨k, pos, atK⟩ := L.entry j
-  have zero : k = 0 := Option.some.inj pos.symm
-  rw [zero,fn] at atK
-  have same := Option.some.inj atK.symm
-  refine ⟨j,rfl,rfl,same,place shape (L.place j) same (L.base j) ?_⟩
-  rw [L.args]
-  have known : declOf src j.1.val = d := by
-    change declOf src (invocation r) = d
-    rw [declOf,read]; rfl
-  rw [known,userArgs,params,refs]
+  obtain ⟨j, call, base, same, known⟩ := called (i := invocation r) read rfl entry
+    (by rw [params]; simp only [invocation, Cairo.Ty.hasAll, word, unsigned, word_typed, Bool.true_and])
+    (by rw [refs]; rfl) rfl fn L rc
+  refine ⟨j,call,base,same,place shape (L.place j) same ((L.base j).trans base) ?_⟩
+  rw [L.args,known,call,userArgs,params,refs]
   change [[Felt.ofInt r.payer.val],[Felt.ofInt r.recipient.val],[Felt.ofInt r.collector.val],
     [Felt.ofInt r.amount.val],[Felt.ofInt r.fee.val]] = _
   simp only [Felt.ofInt_natCast,cell]

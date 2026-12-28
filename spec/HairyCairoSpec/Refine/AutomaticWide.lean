@@ -18,9 +18,7 @@ private def boundedAddition (a b c : Cell)
   single _ [scalar a, scalar b] [scalar c]
     (fun vs => [[part (vs.headD []) 0 + part (vs[1]?.getD []) 0]]) (felt252BinOp_det _)
     fun _ hv => by
-      obtain ⟨x, _, rfl, hx, h⟩ := takeCell hv
-      obtain ⟨y, _, rfl, hy, he⟩ := takeCell h
-      cases he
+      obtain ⟨x, y, rfl, hx, hy⟩ := twoCells hv
       exact ⟨.cons (.cons (fits x y hx hy) .nil) .nil, ⟨x,y,rfl⟩, rfl,x,y,rfl,rfl⟩
 
 /-- Addition of bounded nonnegative carries, before any widening. -/
@@ -61,8 +59,7 @@ def trimMaximum : Rule (fun _ => boundedTrim (2^128-1)) where
   eval vs := if (part (vs.headD []) 0).val = 2^128-1 then (0,[]) else (1,vs)
   valid := by
     intro _ h
-    obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
-    cases he
+    obtain ⟨x, rfl, hx⟩ := oneCell h
     change x.val < 2^128 at hx
     have atMax : x = Felt.ofInt (2^128-1) ↔ x.val = 2^128-1 := by
       rw [Fin.ext_iff, Felt.val_ofInt_of_nonneg (by decide) (by decide)]
@@ -127,9 +124,7 @@ def produceProduct (id : Nat) : Rule (fun _ => guaranteedMul) :=
       let a := part (vs.headD []) 0
       let b := part (vs[1]?.getD []) 0
       [[hi a b], [lo a b], token a b]) guaranteedMul_det fun _ hv => by
-    obtain ⟨a, _, rfl, ha, h⟩ := takeCell hv
-    obtain ⟨b, _, rfl, hb, he⟩ := takeCell h
-    cases he
+    obtain ⟨a, b, rfl, ha, hb⟩ := twoCells hv
     have m := product (a := a) (b := b) ha hb
     exact ⟨.cons (.cons m.1 .nil) (.cons (.cons m.2.1 .nil)
       (.cons (token_valid id (a := a) (b := b) ha hb) .nil)),
@@ -197,9 +192,7 @@ def zeroPair (pair divisor : Nat) : Rule (fun _ => doubleIsZero) where
   valid := by
     intro _ typed
     obtain ⟨_, rfl, limbs⟩ := one typed
-    cases limbs with | @cons _ _ lo _ low rest =>
-    cases rest with | @cons _ _ hi _ high tail =>
-    cases tail
+    obtain ⟨lo, hi, rfl, low, high⟩ := Good.two limbs
     by_cases zero : [[lo,hi]] = [[0,0]]
     · rw [ite_eq_left zero]
       exact ⟨[],rfl,.nil,fun _ =>
@@ -225,9 +218,7 @@ def rootPair (pair : Nat) : Rule (fun _ => doubleRoot) :=
     doubleRoot_det fun _ h => by
       obtain ⟨p, _, rfl, _, hs⟩ := takeCell h
       obtain ⟨_, rfl, limbs⟩ := one hs
-      cases limbs with | @cons _ _ x _ hx rest =>
-      cases rest with | @cons _ _ y _ hy endCells =>
-      cases endCells
+      obtain ⟨x, y, rfl, hx, hy⟩ := Good.two limbs
       change x.val < 2^128 at hx
       change y.val < 2^128 at hy
       let n := wideValue x y
@@ -276,13 +267,9 @@ def dividePair (pair divisor id : Nat) : Rule (fun _ => guaranteedDoubleDiv) :=
     fun _ hv => by
       obtain ⟨p, _, rfl, _, h⟩ := takeCell hv
       cases h with | cons limbs rest =>
-      cases limbs with | @cons _ _ x _ hx hs =>
-      cases hs with | @cons _ _ y _ hy hs =>
-      cases hs
+      obtain ⟨x, y, rfl, hx, hy⟩ := Good.two limbs
       obtain ⟨_, rfl, shape, pos⟩ := oneValid rest
-      cases shape with | @cons _ _ d _ hd hs =>
-      cases hs with | @cons _ _ e _ he hs =>
-      cases hs
+      obtain ⟨d, e, rfl, hd, he⟩ := Good.two shape
       let q := wideValue x y / wideValue d e
       let r := wideValue x y % wideValue d e
       exact ⟨.cons (.cons trivial .nil)
@@ -305,10 +292,7 @@ def divideIntervals (n d : Nat) (input denominator : Cell) (q r : Nat)
       let y := (part (vs[2]?.getD []) 0).val
       [[part (vs.headD []) 0 + 3],[Felt.ofNat' (x / y)],[Felt.ofNat' (x % y)]])
     (rangedDivmod_det _ _) fun _ ht => by
-      obtain ⟨p,_,rfl,_,ht⟩ := takeCell ht
-      obtain ⟨x,_,rfl,hx,ht⟩ := takeCell ht
-      obtain ⟨y,_,rfl,hy,done⟩ := takeCell ht
-      cases done
+      obtain ⟨p, x, y, rfl, _, hx, hy⟩ := threeCells ht
       obtain ⟨left,right,pos,hq,hr⟩ := bounds x y hx hy
       have qread := MathUnsigned.read_nat (Nat.lt_of_le_of_lt (Nat.div_le_self x.val y.val) x.isLt)
         (Nat.le_refl _)
@@ -382,9 +366,7 @@ def divideQuad (pair quad divisor id : Nat) : Rule (fun _ => guaranteedQuadDiv) 
     cases hs with | @cons _ _ w _ hw hs =>
     cases hs
     obtain ⟨_, rfl, shape, pos⟩ := oneValid rest
-    cases shape with | @cons _ _ d _ hd hs =>
-    cases hs with | @cons _ _ e _ he hs =>
-    cases hs
+    obtain ⟨d, e, rfl, hd, he⟩ := Good.two shape
     exact ⟨quadTyped pair quad id (d := d) (e := e) hd he p _ _,
       quadLaw p x y z w d e hx hy hz hw hd he pos⟩
 

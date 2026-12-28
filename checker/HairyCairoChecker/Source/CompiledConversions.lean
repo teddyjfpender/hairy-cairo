@@ -1,11 +1,11 @@
 import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.ConversionFrames
 
-/-! # A symbolic VM execution of the complete open narrow helper
+/-!
+# The machine run of the open entry of `conversions`
 
-All three local proofs run on the same memory. Each join consumes
-seven steps and five stack cells on either outcome. The range check
-and final result for each lane use the same operand and witness.
+Three casts run one after the other in one memory. Each of them takes seven steps and five stack cells, whatever
+its outcome, so the paths join. The range check and the result of a cast use the same operand and witness.
 -/
 
 namespace HairyCairoChecker.Source.CompiledConversions
@@ -16,28 +16,12 @@ open HairyCairoSpec.Source.Conversions V1 ConversionFrames
 private def frame (x : Felt) (a b c : Lane) : List Felt :=
   [147,x,137,137] ++ child x a b c ++ List.replicate 10 0 ++ [a.check,b.check,c.check]
 
-private def mem (x : Felt) (a b c : Lane) : Memory := fun i =>
-  if i ≤ 109 then some (Felt.ofInt ((0 :: words)[i]?.getD 0))
-  else some ((frame x a b c)[i-110]?.getD 0)
+private def mem (x : Felt) (a b c : Lane) : Memory := imageMemory 109 words (frame x a b c)
 
 private theorem same {c : V1.Casm} (code : c.bytecode.toList = words) (x : Word) :
     Automatic.memoryAt (image c (.helper x)) =
       mem (field x) (lane (2^8) x) (lane (2^32) x) (lane (2^64) x) := by
-  funext i
-  have length : words.length = 109 := rfl
-  have stackAt : stack (.helper x) =
-      frame (field x) (lane (2^8) x) (lane (2^32) x) (lane (2^64) x) := rfl
-  simp only [Automatic.memoryAt,image,code,List.getElem?_toArray,stackAt,mem]
-  cases i with
-  | zero => rfl
-  | succ i =>
-    simp only [List.getElem?_cons_succ]
-    by_cases h : i < words.length
-    · rw [List.getElem?_append_left (by simpa),List.getElem?_map,ite_eq_left (by omega),
-        List.getElem?_eq_getElem h]
-      rfl
-    · rw [List.getElem?_append_right (by rw [List.length_map]; omega),List.length_map,length,ite_eq_right (by omega)]
-      rfl
+  unfold image; rw [code]; exact memoryAt_image rfl _
 
 private inductive Stage where
   | byte
@@ -65,13 +49,11 @@ private def shift (j : Stage) := Felt.ofInt (2^128 - (j.dst : Int))
 private abbrev live := body.live final.ap
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1200000 in
 private theorem success (j : Stage) (x : Felt) (a b : Lane) :
     RunS (j.memory x ⟨1,x + shift j,0,x⟩ a b) live 7 (j.state 0 0) (j.state 23 5) := by
   cases j <;> derive_casm conversionCode using rfl
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1200000 in
 private theorem rejected (j : Stage) (x z : Felt) (a b : Lane) (eq : z + Felt.ofInt j.dst = x) :
     RunS (j.memory x ⟨0,z,1,0⟩ a b) live 7 (j.state 0 0) (j.state 23 5) := by
   cases j <;> (
@@ -138,12 +120,9 @@ set_option maxRecDepth 4096 in
 theorem constructed (code : c.bytecode.toList = words) (x : Word) :
     RangeTrace.Trace body (args (.helper x)) (result (.helper x)) (image c (.helper x)) 29 final := by
   refine ⟨?_,by decide,?_,?_,available code x,?_,?_,?_,?_,?_,?_⟩
-  · intro i hi
-    change i < words.length at hi
-    change _ = some (Felt.ofInt (words[i]'hi))
-    rw [same code x,mem,ite_eq_left (show 1+i ≤ 109 by have : words.length = 109 := rfl;omega),
-      Nat.add_comm 1,List.getElem?_cons_succ,List.getElem?_eq_getElem hi]
-    rfl
+  · unfold image
+    rw [code]
+    exact loaded_image words _
   · rw [same code x]
     exact trace x
   · unfold image
@@ -156,9 +135,7 @@ theorem constructed (code : c.bytecode.toList = words) (x : Word) :
     rfl
   · rw [same code x,helper_result]
     rfl
-  · intro i hi
-    have zero : i = 0 := by change i < 1 at hi;omega
-    subst i
+  · refine loaded_ret ?_
     rw [same code x]
     rfl
   · rw [same code x]

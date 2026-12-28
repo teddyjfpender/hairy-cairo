@@ -305,13 +305,8 @@ theorem check_sound (h : check p c cert md = .ok (d,r))
       Returns (strictMeaning p md) ⟨mem,base+c.bytecode.toList.length⟩ d.caller.entry
         (Refine.Env.ofList (d.caller.params.map Prod.fst) [[rc],[ptr]]) vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp := by
-  obtain ⟨e,hfe,pc⟩ := run.entry
-  obtain ⟨enabled,N,hr,ap,range⟩ := run.trace
   obtain ⟨size,o,ev,all⟩ := progress h rc ptr ⟨mem,base+c.bytecode.toList.length⟩
-  obtain ⟨vs,ret,stack,fp⟩ :=
-    check_sound_typed p c cert md r (components h).1 d.caller e hfe [[rc],[ptr]] size mem base s₀ t N
-      run.loaded run.bound run.total pc run.frame run.params enabled hr run.ret run.fp ap range
-      (safeTyping _ _) all.safe
+  obtain ⟨vs,ret,stack,fp⟩ := run.returns (components h).1 size all.safe
   exact ⟨o,vs,ev,(all.exact vs).mp ret,ret,stack,fp⟩
 
 /-- For the exact three records, the checked machine stack has the folded
@@ -338,15 +333,10 @@ theorem remaining_sound {f : SFunc} {args : List Sierra.Value}
         (Refine.Env.ofList (f.params.map Prod.fst) args) (o.render ptr) ∧
       (stackRef (o.render ptr).flatten.length).eval mem t = some (o.render ptr).flatten ∧
       t.fp = s₀.fp := by
-  obtain ⟨e,hfe,pc⟩ := run.entry
-  obtain ⟨enabled,N,hr,ap,range⟩ := run.trace
-  have ready := ((accepted h).remaining f (List.of_mem_zip hfe).1).resolve_left other
+  have ready := ((accepted h).remaining f run.member).resolve_left other
   obtain ⟨size,o,ev⟩ := (AutomaticOutcome.entry_progress ready).2 _ ha
   have family := (AutomaticOutcome.evaluate_sound ev ⟨mem,base+c.bytecode.toList.length⟩).2.2
-  obtain ⟨vs,ret,stack,fp⟩ :=
-    check_sound_typed p c cert md r (components h).1 f e hfe args size mem base s₀ t N
-      run.loaded run.bound run.total pc run.frame run.params enabled hr run.ret run.fp ap range
-      (safeTyping _ _) family.safe
+  obtain ⟨vs,ret,stack,fp⟩ := run.returns (components h).1 size family.safe
   obtain ⟨ptr,rfl⟩ := (family.exact vs).mp ret
   exact ⟨o,ptr,ev,ret,stack,fp⟩
 

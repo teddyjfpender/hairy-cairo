@@ -120,13 +120,13 @@ def Newer (W : World) (k : Nat) (I I' : List Label) : Prop := ∀ l ∈ I', l �
 
 variable {W : World} {k k' : Nat} {I I' : List Label} {r y : Registers} {s s' : Frame}
   {ts cur kept : List Right}
+variable {u : Option Nat} {p : Nat} {t : Right}
 
 theorem Newer.refl : Newer W k I I := fun _ h => .inl h
 
 theorem Newer.of_sub (h : ∀ l ∈ I', l ∈ I) : Newer W k I I' := fun l m => .inl (h l m)
 
-theorem KindOk.mono {p : Nat} {x : Kind} (h : KindOk W k I p x) (le : k ≤ k') (n : Newer W k I I') :
-    KindOk W k' I' p x := by
+theorem KindOk.mono {x : Kind} (h : KindOk W k I p x) (le : k ≤ k') (n : Newer W k I I') : KindOk W k' I' p x := by
   have keep : ∀ {l}, W.Made k l → l ∉ I → l ∉ I' := fun m a b => (n _ b).elim a (· m)
   have away : ∀ {s}, Away W k I s → Away W k' I' s :=
     Or.imp id fun ⟨l, m, a, b⟩ => ⟨l, m.mono le, keep m a, b⟩
@@ -139,20 +139,18 @@ theorem KindOk.mono {p : Nat} {x : Kind} (h : KindOk W k I p x) (le : k ≤ k') 
 theorem Holds.mono (h : Holds W k I r s ts) (le : k ≤ k') (n : Newer W k I I') : Holds W k' I' r s ts :=
   ⟨h.rights, fun e m => let ⟨p, a, b⟩ := h.safe e m; ⟨p, a, b.mono le n⟩, h.tags, h.up⟩
 
-theorem DistOk.ptr {t : Right} {p : Nat} {x : Dist} (h : DistOk W r t p x) (e : x.ptr = true) :
-    From W (W.Source t.label) p := by
+theorem DistOk.ptr {x : Dist} (h : DistOk W r t p x) (e : x.ptr = true) : From W (W.Source t.label) p := by
   cases x with
   | gap => simp [Dist.ptr] at e
   | any => exact h
   | _ => exact h.1
 
-theorem DistOk.regs {t : Right} {p : Nat} {x : Dist} (h : DistOk W r t p x) (e : x.ptr = true) :
-    DistOk W y t p x := by
+theorem DistOk.regs {x : Dist} (h : DistOk W r t p x) (e : x.ptr = true) : DistOk W y t p x := by
   cases x with
   | gap => simp [Dist.ptr] at e
   | _ => exact h
 
-theorem addr_norm {u : Option Nat} (h : UpOk r u) (c : CellRef) : (norm u c).addr r = c.addr r := by
+theorem addr_norm (h : UpOk r u) (c : CellRef) : (norm u c).addr r = c.addr r := by
   rcases c with ⟨rg, o⟩
   cases u with
   | none => rfl
@@ -163,7 +161,7 @@ theorem addr_norm {u : Option Nat} (h : UpOk r u) (c : CellRef) : (norm u c).add
       congr 1 <;> simp <;> omega
     · rfl
 
-theorem read_norm {u : Option Nat} (h : UpOk r u) (c : CellRef) :
+theorem read_norm (h : UpOk r u) (c : CellRef) :
     (norm u c).read W.heap.mem r = c.read W.heap.mem r := by simp [CellRef.read, addr_norm h]
 
 theorem seg_bound (v : W.Valid) (l : Label) : (W.seg l).stop ≤ 2 ^ 64 := by
@@ -205,14 +203,18 @@ theorem Owns.outside {gone rest : List Right} (h : Owns W k ts) (p : ts.Perm (re
   rw [List.map_append] at this
   exact (List.nodup_append.mp this).2.2 _ bad _ (List.mem_map_of_mem m) rfl
 
+/-- What is given up can stand behind the kept rights too. -/
+private theorem perm_rest {cur cur' gone : List Right} (pm : cur.Perm (cur' ++ gone)) (kept : List Right) :
+    (cur ++ kept).Perm ((cur' ++ kept) ++ gone) := by
+  refine (pm.append_right kept).trans ?_
+  rw [List.append_assoc, List.append_assoc]
+  exact List.perm_append_comm.append_left cur'
+
 theorem Holds.release (own : Owns W k (cur ++ kept)) (h : Holds W k' (labels (cur ++ kept)) r s cur)
     (le : k ≤ k') (p : Cells → Bool) : ∃ cur' gone, cur.Perm (cur' ++ gone) ∧
       Each (Rep W r) (s.rights.filter p) gone ∧ Holds W k' (labels (cur' ++ kept)) r (s.release p) cur' := by
   obtain ⟨gone, cur', pm, hg, hk⟩ := h.rights.split p
-  have pm' : (cur ++ kept).Perm ((cur' ++ kept) ++ gone) := by
-    refine (pm.append_right kept).trans ?_
-    rw [List.append_assoc, List.append_assoc]
-    exact List.perm_append_comm.append_left cur'
+  have pm' := perm_rest pm kept
   have out := own.outside pm'
   have less : Newer W k' (labels (cur ++ kept)) (labels (cur' ++ kept)) := .of_sub fun l m => by
     obtain ⟨t, mt, rfl⟩ := List.mem_map.mp m
@@ -256,7 +258,7 @@ theorem growAt_ok {c : CellRef} {off : Int} : ∀ {rs rs' : List Cells} {ts : Li
       exact ⟨t :: l, t', l', p, rfl, h0, hp, d, .cons x reps⟩
 
 /-- The cell a step reads through a pointer cell. -/
-theorem through_cell {ins : Instr} {b : CellRef} {off : Int} (thr : ins.through = some (b, off)) {p c : Nat}
+theorem through_cell {ins : Instr} {b : CellRef} {off : Int} (thr : ins.through = some (b, off)) {c : Nat}
     (hp : b.addr r = some p) (hc : ins.throughCell W.heap.mem r = some c) :
     ∃ P, W.heap.mem p = some P ∧ addr P.val off = some c := by
   cases e : W.heap.mem p with
@@ -290,10 +292,7 @@ theorem Holds.read (v : W.Valid) {ins : Instr} (ex : W.Exec k ins) {b : CellRef}
         ∀ l ∈ labels (cur' ++ kept), l ∈ labels (cur ++ kept) := by
     intro p reads
     obtain ⟨cur', gone, pm, hg, hh⟩ := h.release own (by omega) p
-    have sub : (cur ++ kept).Perm ((cur' ++ kept) ++ gone) := by
-      refine (pm.append_right kept).trans ?_
-      rw [List.append_assoc, List.append_assoc]
-      exact List.perm_append_comm.append_left cur'
+    have sub := perm_rest pm kept
     have own' := (own.perm sub).sub (List.sublist_append_left _ _)
     refine ⟨cur', own'.step v ex (reads cur' gone pm hg hh.rights), hh, fun l m => ?_⟩
     obtain ⟨t, mt, rfl⟩ := List.mem_map.mp m
@@ -374,10 +373,7 @@ theorem Holds.read (v : W.Valid) {ins : Instr} (ex : W.Exec k ins) {b : CellRef}
         obtain ⟨p, hp, d⟩ := rep e me
         rw [hc] at hp
         have eq := v.seg_unique (v.lands ex thr hp (d.ptr pt) hx) ht
-        have sub : (cur ++ kept).Perm ((cur' ++ kept) ++ gone) := by
-          refine (pm.append_right kept).trans ?_
-          rw [List.append_assoc, List.append_assoc]
-          exact List.perm_append_comm.append_left cur'
+        have sub := perm_rest pm kept
         exact ((own.outside sub t' mt').2 (eq ▸ List.mem_map_of_mem mt)).elim
       · next n1 n2 =>
         have kn : kept = [] := by
@@ -481,15 +477,14 @@ theorem mem_add {α : Type} [BEq α] {new old : List α} {e : α} (h : e ∈ add
   · exact .inr h
 
 /-- The rule of `carried`, for any meaning `Good` of an entry at a cell. -/
-theorem carried_ok {α : Type} {Good : Nat → α → Prop} {plus : Int → α → Option α} {weak : α → Option α}
-    {ins : Instr} (sem : ins.Sem W.heap.mem r y) {u : Option Nat} (hu : UpOk r u)
+theorem carried_ok {α : Type} {Good : Nat → α → Prop} {plus : Int → α → Option α} {weak : α → Option α} {ins : Instr}
+    (sem : ins.Sem W.heap.mem r y) (hu : UpOk r u)
     (hc : ∀ a b x, ins.copies W.heap.mem r = some (a, b) → W.heap.mem a = W.heap.mem b →
       (Good b x → Good a x) ∧ (Good a x → Good b x))
     (ho : ∀ a b v X x z, ins.offsets r = some (a, b) → W.heap.mem b = some X →
       W.heap.mem a = some (X + Felt.ofInt v) →
       (plus v x = some z → Good b x → Good a z) ∧ (weak x = some z → Good a x → Good b z))
-    (hs : ∀ a b c x z, ins.sums r = some (a, b, c) → weak x = some z →
-      (Good b x → Good a z) ∧ (Good c x → Good a z))
+    (hs : ∀ a b c x z, ins.sums r = some (a, b, c) → weak x = some z → (Good b x → Good a z) ∧ (Good c x → Good a z))
     {t : List (CellRef × α)} (h : ∀ e ∈ t, ∃ p, e.1.addr r = some p ∧ Good p e.2) :
     ∀ e ∈ carried ins u plus weak t, ∃ p, e.1.addr r = some p ∧ Good p e.2 := by
   intro e m
@@ -580,8 +575,7 @@ end From
 theorem weak_ptr {x z : Dist} (h : x.weak = some z) : x.ptr = true ∧ z = .any := by
   cases x <;> simp [Dist.weak, Dist.ptr] at h ⊢ <;> exact h.symm
 
-theorem weak_from {p : Nat} {x z : Kind} (h : x.weak = some z) (d : KindOk W k I p x) :
-    From W (Away W k I) p ∧ z = .any := by
+theorem weak_from {x z : Kind} (h : x.weak = some z) (d : KindOk W k I p x) : From W (Away W k I) p ∧ z = .any := by
   cases x <;> simp only [Kind.weak, Option.some.injEq, reduceCtorEq] at h
   · exact ⟨d, h.symm⟩
   · exact ⟨d.1, h.symm⟩
@@ -594,8 +588,8 @@ theorem add_val {X : Felt} {v : Int} (h0 : 0 ≤ v) (h : X.val + v.toNat < PRIME
 theorem prime_large : 2 ^ 66 < PRIME := by rw [PRIME_eq]; decide
 
 theorem Rep.carried {ins : Instr} (ex : W.Exec k ins) (sem : ins.Sem W.heap.mem (W.heap.tr k) y)
-    {u : Option Nat} (hu : UpOk (W.heap.tr k) u) {cs : Cells} {t : Right} (bd : t.stop ≤ 2 ^ 64)
-    (h : Rep W (W.heap.tr k) cs t) : Rep W (W.heap.tr k) (carried ins u Dist.plus Dist.weak cs) t := by
+    (hu : UpOk (W.heap.tr k) u) {cs : Cells} (bd : t.stop ≤ 2 ^ 64) (h : Rep W (W.heap.tr k) cs t) :
+    Rep W (W.heap.tr k) (carried ins u Dist.plus Dist.weak cs) t := by
   have big := prime_large
   refine carried_ok (Good := DistOk W (W.heap.tr k) t) sem hu (fun a b x e me => ?_)
     (fun a b w X x z e mb ma => ⟨fun hz d => ?_, fun hz d => ?_⟩)
@@ -630,8 +624,8 @@ theorem Rep.carried {ins : Instr} (ex : W.Exec k ins) (sem : ins.Sem W.heap.mem 
   · obtain ⟨pt, rfl⟩ := weak_ptr hz
     exact (From.sum ex e).2 (d.ptr pt)
 
-theorem Rep.gaps {ins : Instr} (sem : ins.Sem W.heap.mem r y) {u : Option Nat} (hu : UpOk r u)
-    {cs : Cells} {t : Right} (h : Rep W r cs t) : Rep W r (gaps ins u cs) t := by
+theorem Rep.gaps {ins : Instr} (sem : ins.Sem W.heap.mem r y) (hu : UpOk r u) {cs : Cells} (h : Rep W r cs t) :
+    Rep W r (gaps ins u cs) t := by
   intro e m
   rcases ins with ⟨body, inc⟩
   unfold Calls.gaps at m
@@ -699,9 +693,8 @@ theorem base_small (v : W.Valid) : W.heap.base + W.heap.image.length < 2 ^ 64 :=
   simp only [Relocation.floor, Relocation.builtinBase, Relocation.execBase] at c
   omega
 
-theorem safe_carried (v : W.Valid) {ins : Instr} (ex : W.Exec k ins)
-    (sem : ins.Sem W.heap.mem (W.heap.tr k) y) {u : Option Nat} (hu : UpOk (W.heap.tr k) u) {cs : Safes}
-    (h : ∀ e ∈ cs, ∃ p, e.1.addr (W.heap.tr k) = some p ∧ KindOk W k' I p e.2) :
+theorem safe_carried (v : W.Valid) {ins : Instr} (ex : W.Exec k ins) (sem : ins.Sem W.heap.mem (W.heap.tr k) y)
+    (hu : UpOk (W.heap.tr k) u) {cs : Safes} (h : ∀ e ∈ cs, ∃ p, e.1.addr (W.heap.tr k) = some p ∧ KindOk W k' I p e.2) :
     ∀ e ∈ carried ins u Kind.plus Kind.weak cs, ∃ p, e.1.addr (W.heap.tr k) = some p ∧ KindOk W k' I p e.2 := by
   have big := prime_large
   refine carried_ok (Good := KindOk W k' I) sem hu (fun a b x e me => ?_)
@@ -743,8 +736,7 @@ theorem safe_carried (v : W.Valid) {ins : Instr} (ex : W.Exec k ins)
     exact (From.sum ex e).2 src
 
 theorem costs_ok {ins : Instr} (ex : W.Exec k ins) (sem : ins.Sem W.heap.mem (W.heap.tr k) y)
-    {u : Option Nat} (hu : UpOk (W.heap.tr k) u) {cs : Safes}
-    (h : ∀ e ∈ cs, ∃ p, e.1.addr (W.heap.tr k) = some p ∧ KindOk W k' I p e.2) :
+    (hu : UpOk (W.heap.tr k) u) {cs : Safes} (h : ∀ e ∈ cs, ∃ p, e.1.addr (W.heap.tr k) = some p ∧ KindOk W k' I p e.2) :
     ∀ e ∈ costs W.heap.image.length ins u cs, ∃ p, e.1.addr (W.heap.tr k) = some p ∧ KindOk W k' I p e.2 := by
   intro e m
   rcases ins with ⟨body, inc⟩
@@ -775,8 +767,8 @@ theorem costs_ok {ins : Instr} (ex : W.Exec k ins) (sem : ins.Sem W.heap.mem (W.
     · simp at m
   · simp at m
 
-theorem zeros_ok {ins : Instr} (sem : ins.Sem W.heap.mem r y) {u : Option Nat} (hu : UpOk r u)
-    {ts : List (CellRef × Bool)} (h : ∀ e ∈ ts, TagOk W r e) : ∀ e ∈ zeros ins u ts, TagOk W r e := by
+theorem zeros_ok {ins : Instr} (sem : ins.Sem W.heap.mem r y) (hu : UpOk r u) {ts : List (CellRef × Bool)}
+    (h : ∀ e ∈ ts, TagOk W r e) : ∀ e ∈ zeros ins u ts, TagOk W r e := by
   intro e m
   rcases ins with ⟨body, inc⟩
   unfold zeros at m
@@ -976,7 +968,7 @@ theorem Holds.assume (h : Holds W k I r s ts) {c : CellRef} {zero : Bool}
 
 /-! ## Forgetting -/
 
-theorem Dist.le_ok {u : Option Nat} (hu : UpOk r u) {t : Right} {p : Nat} : ∀ {x x' : Dist},
+theorem Dist.le_ok (hu : UpOk r u) : ∀ {x x' : Dist},
     x.le u x' = true → DistOk W r t p x' → DistOk W r t p x
   | .any, _, h, d => d.ptr h
   | .at _, .at _, h, d => by obtain rfl := eq_of_beq h; exact d
@@ -999,7 +991,7 @@ theorem Dist.le_ok {u : Option Nat} (hu : UpOk r u) {t : Right} {p : Nat} : ∀ 
   | .mul .., .any, h, _ | .gap _, .at _, h, _ | .gap _, .mul .., h, _ | .gap _, .any, h, _ => by
     simp [Dist.le] at h
 
-theorem Kind.le_ok {p : Nat} : ∀ {x x' : Kind}, x.le x' = true → KindOk W k I p x' → KindOk W k I p x
+theorem Kind.le_ok : ∀ {x x' : Kind}, x.le x' = true → KindOk W k I p x' → KindOk W k I p x
   | .any, .any, _, d => d
   | .any, .code _, _, d => d.1
   | .room _, .room _, h, ⟨P, l, hP, m, a, b, c⟩ => by
@@ -1009,8 +1001,8 @@ theorem Kind.le_ok {p : Nat} : ∀ {x x' : Kind}, x.le x' = true → KindOk W k 
   | .any, .room _, h, _ | .room _, .any, h, _ | .room _, .code _, h, _ | .code _, .any, h, _
   | .code _, .room _, h, _ => by simp [Kind.le] at h
 
-theorem follows_ok {u : Option Nat} (hu : UpOk r u) {cs cs' : Cells} {t : Right}
-    (h : follows u cs cs' = true) (rep : Rep W r cs t) : Rep W r cs' t := by
+theorem follows_ok (hu : UpOk r u) {cs cs' : Cells} (h : follows u cs cs' = true) (rep : Rep W r cs t) :
+    Rep W r cs' t := by
   intro e m
   have := List.all_eq_true.mp h e m
   simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at this
@@ -1018,7 +1010,7 @@ theorem follows_ok {u : Option Nat} (hu : UpOk r u) {cs cs' : Cells} {t : Right}
   obtain ⟨p, hp, d⟩ := rep e' me
   exact ⟨p, by rw [← addr_norm hu, eq, hp], Dist.le_ok hu le d⟩
 
-theorem take_ok {u : Option Nat} (hu : UpOk r u) {cs : Cells} : ∀ {ss l : List Cells} {ts : List Right},
+theorem take_ok (hu : UpOk r u) {cs : Cells} : ∀ {ss l : List Cells} {ts : List Right},
     take u cs ss = some l → Each (Rep W r) ss ts →
       ∃ t ts', ts.Perm (t :: ts') ∧ Rep W r cs t ∧ Each (Rep W r) l ts'
   | [], _, _, h, _ => by simp [take] at h
@@ -1032,7 +1024,7 @@ theorem take_ok {u : Option Nat} (hu : UpOk r u) {cs : Cells} : ∀ {ss l : List
       exact ⟨t', t :: ts', (pm.cons t).trans (.swap _ _ _), rep, .cons x rest⟩
 
 /-- **Each right wanted is a different right owned.** -/
-theorem takeAll_ok {u : Option Nat} (hu : UpOk r u) : ∀ {cs ss l : List Cells} {ts : List Right},
+theorem takeAll_ok (hu : UpOk r u) : ∀ {cs ss l : List Cells} {ts : List Right},
     takeAll u cs ss = some l → Each (Rep W r) ss ts →
       ∃ xs ts', ts.Perm (xs ++ ts') ∧ Each (Rep W r) cs xs ∧ Each (Rep W r) l ts'
   | [], _, _, ts, h, e => by
@@ -1045,8 +1037,8 @@ theorem takeAll_ok {u : Option Nat} (hu : UpOk r u) : ∀ {cs ss l : List Cells}
     obtain ⟨xs, ts2, p2, r2, e2⟩ := takeAll_ok hu h2 e1
     exact ⟨t :: xs, ts2, p1.trans (p2.cons t), .cons rep r2, e2⟩
 
-theorem hasSafe_ok {u : Option Nat} (hu : UpOk r u) {ss : Safes} {e : CellRef × Kind}
-    (h : hasSafe u ss e = true) (all : ∀ e ∈ ss, ∃ p, e.1.addr r = some p ∧ KindOk W k I p e.2) :
+theorem hasSafe_ok (hu : UpOk r u) {ss : Safes} {e : CellRef × Kind} (h : hasSafe u ss e = true)
+    (all : ∀ e ∈ ss, ∃ p, e.1.addr r = some p ∧ KindOk W k I p e.2) :
     ∃ p, e.1.addr r = some p ∧ KindOk W k I p e.2 := by
   simp only [hasSafe, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨e', me, eq, le⟩ := h
@@ -1244,7 +1236,7 @@ theorem take_count {u : Option Nat} {t : Cells} : ∀ {ss l : List Cells}, take 
     · obtain ⟨l', h', rfl⟩ := Option.map_eq_some_iff.mp h
       simpa using take_count h'
 
-theorem takeAll_count {u : Option Nat} : ∀ {ts ss l : List Cells}, takeAll u ts ss = some l →
+theorem takeAll_count : ∀ {ts ss l : List Cells}, takeAll u ts ss = some l →
     l.length + ts.length = ss.length
   | [], _, _, h => by simp [takeAll] at h; simp [h]
   | t :: ts, ss, l, h => by
@@ -1255,7 +1247,7 @@ theorem takeAll_count {u : Option Nat} : ∀ {ts ss l : List Cells}, takeAll u t
     omega
 
 /-- **A join makes no right.** -/
-theorem Frame.covers_count {s t : Frame} (h : s.covers t = true) : t.rights.length ≤ s.rights.length := by
+theorem Frame.covers_count {t : Frame} (h : s.covers t = true) : t.rights.length ≤ s.rights.length := by
   simp only [Frame.covers, Bool.and_eq_true] at h
   have h := h.2
   split at h
@@ -1264,7 +1256,7 @@ theorem Frame.covers_count {s t : Frame} (h : s.covers t = true) : t.rights.leng
 
 /-- **A call site supplies one right for each array the callee owns**, and
 keeps at most the others. -/
-theorem Frame.give_count {s k : Frame} {w : Wants} {clean : Bool} (h : s.give w clean = some k) :
+theorem Frame.give_count {k : Frame} {w : Wants} {clean : Bool} (h : s.give w clean = some k) :
     k.rights.length + w.rights.length ≤ s.rights.length := by
   unfold Frame.give at h
   simp only at h
@@ -1284,15 +1276,15 @@ theorem Frame.give_count {s k : Frame} {w : Wants} {clean : Bool} (h : s.give w 
 
 /-- **Refused: an array passed twice**, or not at all. A caller with fewer
 rights than the callee has owned arrays has no accepted call. -/
-theorem Frame.give_refused {s : Frame} {w : Wants} {clean : Bool}
-    (h : s.rights.length < w.rights.length) : s.give w clean = none := by
+theorem Frame.give_refused {w : Wants} {clean : Bool} (h : s.rights.length < w.rights.length) :
+    s.give w clean = none := by
   cases e : s.give w clean with
   | none => rfl
   | some k => have := Frame.give_count e; omega
 
 /-- **Refused: an array used after it was given away.** A caller that gave its
 only right has none left, so no later store of its own can pass and it can give no other. -/
-theorem Frame.give_spent {s k : Frame} {w : Wants} {clean : Bool} (h : s.give w clean = some k)
+theorem Frame.give_spent {k : Frame} {w : Wants} {clean : Bool} (h : s.give w clean = some k)
     (all : s.rights.length = w.rights.length) : k.rights = [] := by
   have := Frame.give_count h
   exact List.eq_nil_of_length_eq_zero (by omega)

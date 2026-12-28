@@ -3,11 +3,12 @@ import HairyCairoChecker.Source.Translation
 import HairyCairoChecker.Source.ProgramProof
 import HairyCairoSpec.Source.Addition
 
-/-! # Translation validation for open unsigned addition
+/-!
+# Validating an unsigned addition
 
-The verifier chooses the source file, unsigned width and language version.
-A successful check relates every input to the same parsed Sierra and machine
-code. A native translation must also replay LIR against that Sierra.
+The verifier chooses the source file, the width and the version of the language. A successful check relates every
+input to one parsed Sierra program and one machine program. For a native translation the LIR is also replayed
+against that Sierra program.
 -/
 
 namespace HairyCairoChecker.Source.AddTranslation

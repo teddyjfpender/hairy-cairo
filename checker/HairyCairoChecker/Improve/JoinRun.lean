@@ -111,6 +111,11 @@ private theorem helds_to {g : Nat} : ∀ {ts : List Nat} {ws : List Value} {xs :
       · exact f.2 p mem
   | [], [], _ :: _, h | [], _ :: _, _, h | _ :: _, [], _, h | _ :: _, _ :: _, [], h => by cases h
 
+private theorem helds_length {g : Nat} {ts : List Nat} {ws : List Value} {xs : List Val} (h : J.Helds R g ts ws xs) :
+    xs.length = ts.length := by
+  obtain ⟨ss, shapes, fit, -, rfl⟩ := helds_to h
+  simp [readings, ← fit.1, HairyCairoSpec.Refine.mapM_length shapes]
+
 /-! ## Live variables -/
 
 variable (J R) in
@@ -344,32 +349,23 @@ theorem flow {site b g : Nat} {i : Impl} {ss ts : List Shape} {tss : List (List 
       · exact (Bool.false_ne_true h).elim
     all_goals first | exact (still rfl).elim | cases pure
 
-private theorem strict_table (exported : Bool) (k : Impl) : k ≠ .wordWitness → (match k with
-      | .mulWitness => fun _ => productDeferred.strong
-      | .wordWitness => if exported then Impl.wordWitness.sem else fun _ => wordDeferred.strong
-      | .doubleDiv => fun _ => doubleDivDeferred.strong
-      | .quadDiv => fun _ => quadDivDeferred.strong
-      | .inverse => fun _ => Sierra.guaranteedInverse
-      | impl => impl.sem) = strictSem k := by
-  intro split
-  cases k <;> first | exact (split rfl).elim | rfl
-
 /-- Away from a word split the raw meaning of a statement is the strict relation of its implementation,
 with the same precondition. -/
 theorem raw_strict {lib site : Nat} {sem : Sierra.ExecSem} {i : Impl} (raw : J.raw lib site = some sem)
     (impl : J.impl lib site = some i) (split : i ≠ .wordWitness) {b : Nat} {ins outs : List Value} :
     ((sem R).pre ins ↔ (strictSem i R).pre ins) ∧ ((sem R).rel b ins outs → (strictSem i R).rel b ins outs) := by
-  simp only [Join.raw, Matching.Declarations.operation, Option.map_eq_some_iff, Option.bind_eq_some_iff] at raw
-  obtain ⟨s, ⟨d, look, k, found, rfl⟩, rfl⟩ := raw
+  simp only [Join.raw, Matching.Declarations.operation, Matching.implFor_declarations, Option.map_eq_some_iff,
+    Option.bind_eq_some_iff] at raw
+  obtain ⟨s, ⟨d, look, k, found, meaning⟩, rfl⟩ := raw
   have same : k = i := by
     simp only [Join.impl, Option.bind_eq_bind, Option.bind_eq_some_iff] at impl
     obtain ⟨d', look', found'⟩ := impl
     cases (look : J.code.libfuncs.lookup lib = some d).symm.trans look'
-    exact Option.some.inj ((found : J.code.implFor d (V1.metaCtx J.md site) = some k).symm.trans found')
+    exact Option.some.inj (found.symm.trans found')
   subst same
-  have table := congrArg (fun f => (f R).pre ins) (strict_table ((Matching.sitesOf J.code J.md).exported site) _ split)
-  exact ⟨(iff_of_eq (congrFun recorded_pre _)).trans (iff_of_eq table),
-    fun h => Eq.mp (congrArg (fun f => (f R).rel b ins outs) (strict_table ((Matching.sitesOf J.code J.md).exported site) _ split)) (recorded_rel h)⟩
+  have strict : s = strictSem k := by cases k <;> first | exact (split rfl).elim | exact meaning.symm
+  subst strict
+  exact ⟨iff_of_eq (congrFun recorded_pre _), recorded_rel⟩
 
 /-! ## System calls -/
 
@@ -388,9 +384,6 @@ private theorem values_at {H : Heap} : ∀ {ts : List Shape} {data : List Value}
 
 private theorem kept_one (c : Felt) : (Shape.kept [c]).numbers = [c.val] := by
   simp [Shape.kept, Val.list, Val.numbers]
-
-private theorem back (c : Felt) : Felt.ofNat' c.val = c :=
-  Fin.ext (by rw [Felt.val_ofNat', Nat.mod_eq_of_lt c.isLt])
 
 /-- The comparison finds the reply where raw Sierra found it. -/
 private theorem recorded_reply {op : SystemCall} {H : Heap} (field : FieldMemory H) {ptr : Felt} {a : Nat}
@@ -416,7 +409,7 @@ private theorem recorded_reply {op : SystemCall} {H : Heap} (field : FieldMemory
   unfold Join.recorded
   simp only [call, kept_one, flag', Option.bind_eq_bind, Option.bind_some]
   rw [show (if r.flag = 0 then 0 else 1) = r.branch from rfl, gives]
-  simp only [Option.bind_some, List.drop_succ_cons, List.drop_zero, found, back]
+  simp only [Option.bind_some, List.drop_succ_cons, List.drop_zero, found, Felt.ofNat'_val]
   rfl
 
 /-! ## The gas counter -/
@@ -793,6 +786,16 @@ private theorem row_op {p : V1.Sierra} {i lib site : Nat} {st : V1.SStmt} {args 
     · cases h; exact ⟨_, rfl, rfl⟩
     · split at h <;> split at h <;> cases h <;> exact ⟨_, rfl, rfl⟩
 
+/-- A statement of the program comes from a row of the listing. -/
+private theorem program_row (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
+    {st : PStmt} (h : J.program i = some st) : ∃ row, J.pair.new.listing.rows[i]? = some row ∧
+      ∃ st', row.code ((Matching.declarationsOf J.code).operation (Matching.sitesOf J.code J.md)) = some st' ∧ st'.recorded (V1.appendsAt J.code i) = st := by
+  simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
+    ← same] at h
+  obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨row, at_, code⟩ := Option.bind_eq_some_iff.mp code
+  exact ⟨row, at_, st, code, eq⟩
+
 /-- An invocation of the raw program is an operation of the listing or a silent move. -/
 theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
     {sem : Sierra.ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
@@ -800,10 +803,7 @@ theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.cod
     (∃ lib, J.pair.new.listing.rows[i]? = some (.op lib i args brs) ∧ J.raw lib i = some sem) ∨
       ∃ to, J.pair.new.listing.rows[i]? = some (.skip to) ∧ args = [] ∧ brs = [(to, [])] ∧
         (∀ b ins outs, (sem R).rel b ins outs → b = 0 ∧ outs = []) ∧ (sem R).pre [] := by
-  simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
-    ← same] at h
-  obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
-  obtain ⟨row, at_, code⟩ := Option.bind_eq_some_iff.mp code
+  obtain ⟨row, at_, st, code, eq⟩ := program_row same h
   cases row with
   | op lib site as bs =>
     obtain ⟨s, raw, rfl⟩ := Option.map_eq_some_iff.mp code
@@ -829,10 +829,7 @@ theorem program_invoke (same : J.pair.new.listing.rows = (Matching.listing J.cod
 theorem program_call (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i entry : Nat}
     {ps args xs : List Nat} (h : J.program i = some (.call entry ps args xs)) :
     J.pair.new.listing.rows[i]? = some (.call entry ps args xs) := by
-  simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
-    ← same] at h
-  obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
-  obtain ⟨row, at_, code⟩ := Option.bind_eq_some_iff.mp code
+  obtain ⟨row, at_, st, code, eq⟩ := program_row same h
   cases row with
   | op => obtain ⟨s, raw, rfl⟩ := Option.map_eq_some_iff.mp code; cases eq
   | call => cases code; cases eq; exact at_
@@ -841,10 +838,7 @@ theorem program_call (same : J.pair.new.listing.rows = (Matching.listing J.code)
 
 theorem program_ret (same : J.pair.new.listing.rows = (Matching.listing J.code).rows) {i : Nat}
     {args : List Nat} (h : J.program i = some (.ret args)) : J.pair.new.listing.rows[i]? = some (.ret args) := by
-  simp only [Join.program, V1.recordedStrict, recordedProgram, ← Matching.listing_code, Simulation.Listing.code,
-    ← same] at h
-  obtain ⟨st, code, eq⟩ := Option.map_eq_some_iff.mp h
-  obtain ⟨row, at_, code⟩ := Option.bind_eq_some_iff.mp code
+  obtain ⟨row, at_, st, code, eq⟩ := program_row same h
   cases row with
   | op => obtain ⟨s, raw, rfl⟩ := Option.map_eq_some_iff.mp code; cases eq
   | call => cases code; cases eq
@@ -970,6 +964,17 @@ structure Checked (T : Array (Option Join.Typing)) : Prop where
   /-- Each interpreted operation agrees with its raw relation. -/
   joins : ∀ i < J.pair.new.listing.rows.size, J.joins T i = true
 
+/-- Each function starts with its parameters, and the counter that it gets comes back, once. -/
+theorem Checked.begins {T : Array (Option Join.Typing)} (ok : Checked (J := J) T) {f : V1.SFunc} {k : Nat}
+    (inside : J.code.funcs[k]? = some f) :
+    J.lands T k (Refine.Env.ofList (f.params.map (·.1)) (f.params.map (·.2))) f.entry = true ∧
+      J.counters (f.params.map (·.2)) ≤ 1 ∧ J.counters (f.params.map (·.2)) = J.counters f.rets := by
+  have starts := ok.starts
+  simp only [Join.starts, Bool.and_eq_true] at starts
+  have begins := List.all_eq_true.mp starts.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
+  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at begins
+  exact ⟨begins.1.1.1, begins.1.1.2, begins.2⟩
+
 variable (J R) in
 /-- What a raw run from a statement of function `f` becomes on the machine of the comparison. -/
 private def Runs (F : Trust.AirFns) (refund : Nat → List Val → Nat) (e : EndToEnd.Env Request Reply)
@@ -1088,11 +1093,7 @@ private theorem lifted {T : Array (Option Join.Typing)} (ok : Checked J T) (fiel
       simp only [Bool.and_eq_true, beq_iff_eq] at is
       obtain ⟨rfl, rfl⟩ := is
       obtain ⟨k, inside⟩ := List.getElem?_of_mem (List.mem_of_find?_eq_some found)
-      have begins := ok.starts
-      simp only [Join.starts, Bool.and_eq_true] at begins
-      have begins := List.all_eq_true.mp begins.2 (callee, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
-      simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at begins
-      obtain ⟨⟨⟨enter, -⟩, -⟩, balance⟩ := begins
+      obtain ⟨enter, -, balance⟩ := ok.begins inside
       obtain ⟨live₁, at₁, sub₁, one₁⟩ := lands_to enter
       obtain ⟨live₂, at₂, sub₂, one₂⟩ := lands_to next
       obtain ⟨ws, ins, a1, a2, helds⟩ := holds_get holds args_
@@ -1115,15 +1116,8 @@ private theorem lifted {T : Array (Option Join.Typing)} (ok : Checked J T) (fiel
       rw [← hist₁] at after
       obtain ⟨n₂, pc₂, env₂, w₂, as₂, ys₂, steps₂, ret₂, get₂, out₂, hist₂, still₂⟩ :=
         ih₂ at₂ fun_ one₂ (stack := stack) (w := w₁) back (fun x mem => clean x (List.mem_append_right _ mem)) after
-      have lens : ins.length = (callee.params.map (·.1)).length := by
-        obtain ⟨ss, sh, fit, -, rfl⟩ := helds_to helds
-        have a := HairyCairoSpec.Refine.mapM_length sh
-        simp only [List.length_map] at a ⊢
-        simp [readings, ← fit.1, a]
-      have outs : ys₁.length = xs.length := by
-        obtain ⟨ss, sh, fit, -, rfl⟩ := helds_to out₁
-        have a := HairyCairoSpec.Refine.mapM_length sh
-        simp [readings, ← fit.1, a, width]
+      have lens : ins.length = (callee.params.map (·.1)).length := by simp [helds_length helds]
+      have outs : ys₁.length = xs.length := (helds_length out₁).trans width.symm
       refine ⟨n₁ + (n₂ + 1) + 1, pc₂, env₂, w₂, as₂, ys₂, ?_, ret₂, get₂, out₂, ?_, fun none => ?_⟩
       · rw [marks]
         exact .cons (e := []) (.call row a2 lens) (steps₁.trans (.cons (e := []) (.ret ret₁ get₁ rfl outs) steps₂))
@@ -1156,12 +1150,8 @@ theorem counters_shapes : ∀ {ts : List Nat} {ss : List Shape}, J.shapesOf ts =
 
 /-- A function has at most one gas counter among its parameters. -/
 theorem entry_counters (ok : Checked J J.typing) {f : V1.SFunc} {k : Nat} (inside : J.code.funcs[k]? = some f) :
-    J.counters (f.params.map (·.2)) ≤ 1 := by
-  have begins := ok.starts
-  simp only [Join.starts, Bool.and_eq_true] at begins
-  have begins := List.all_eq_true.mp begins.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
-  simp only [Bool.and_eq_true, decide_eq_true_eq] at begins
-  exact begins.1.1.2
+    J.counters (f.params.map (·.2)) ≤ 1 :=
+  (ok.begins inside).2.1
 
 /-- An entry point takes no pointer to prices. -/
 theorem entry_prices (ok : Checked J J.typing) {f : V1.SFunc} {j : Nat} {ss : List Shape} (member : f ∈ J.code.funcs)
@@ -1184,11 +1174,7 @@ theorem Join.lifts (J : Join) (ok : J.ok = true) : J.Lifts := by
   intro R F refund e f j ss ts args vs L decode member named takes gives fit field traced honest
   have good := checked ok
   obtain ⟨k, inside⟩ := List.getElem?_of_mem member
-  have begins := good.starts
-  simp only [Join.starts, Bool.and_eq_true] at begins
-  have begins := List.all_eq_true.mp begins.2 (f, k) (List.mem_zipIdx_iff_getElem?.mpr inside)
-  simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at begins
-  obtain ⟨⟨⟨enter, few⟩, -⟩, balance⟩ := begins
+  obtain ⟨enter, few, balance⟩ := good.begins inside
   obtain ⟨live, at_, sub, one⟩ := lands_to enter
   have carry := carry_self (R := R) fit (entry_prices good member named takes) (counters_shapes takes ▸ few)
   have nil : J.Holds R (gasIn ss args) [] [] [] := fun v ty look => by cases look
@@ -1200,9 +1186,7 @@ theorem Join.lifts (J : Join) (ok : J.ok = true) : J.Lifts := by
   obtain ⟨ts', gives', fits, carry', rfl⟩ := helds_to out
   cases gives.symm.trans gives'
   have lens : (readings ss args).length = (f.params.map (·.1)).length := by
-    have a := HairyCairoSpec.Refine.mapM_length takes
-    simp only [List.length_map] at a ⊢
-    simp [readings, ← fit.1, a]
+    simp [helds_length (helds_of takes fit carry)]
   refine ⟨false, _, ⟨_, named, lens, rfl⟩, n, _, steps, ?_⟩
   rintro _ ⟨⟩
   refine ⟨as, _, ret, get, rfl, ?_⟩

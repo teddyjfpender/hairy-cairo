@@ -54,15 +54,10 @@ theorem diagnosticHint_request (h : diagnosticHint op ins = some hint)
     simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at h
     obtain ⟨⟨f, i⟩, hf, ⟨l, j⟩, hl, rfl⟩ := h
-    simp only [evalRefs, RefExpr.eval, List.mapM_cons, List.mapM_nil, Option.bind_eq_bind,
-      Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at inputs
-    obtain ⟨_, ⟨u, hu, _, ⟨v, hv, _, rfl, rfl⟩, rfl⟩, _, rfl, rfl⟩ := inputs
-    have sing {e : CellExpr} {x} (h : e.eval mem s = some x) :
-        RefExpr.eval mem s [e] = some [x] := by simp [RefExpr.eval, h]
-    obtain ⟨p, hp, h₁⟩ := RefExpr.eval_asBuffer hf (sing hu)
-    obtain ⟨q, hq, h₂⟩ := RefExpr.eval_asBuffer hl (sing hv)
-    cases h₁
-    cases h₂
+    obtain ⟨_, _, pair, ⟨⟩, rfl⟩ := evalRefs_cons.mp inputs
+    obtain ⟨u, v, hu, hv, rfl⟩ := RefExpr.eval_pair pair
+    obtain ⟨p, hp, ⟨⟩⟩ := RefExpr.eval_asBuffer hf hu
+    obtain ⟨q, hq, ⟨⟩⟩ := RefExpr.eval_asBuffer hl hv
     refine ⟨_, ?_, rfl⟩
     simp [DiagnosticHint.eval, hp, hq]
   · cases h

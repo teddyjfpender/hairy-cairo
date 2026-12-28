@@ -45,7 +45,7 @@ private theorem complete {xs args : List Nat} {ws vs : List Value} {b : Nat}
     (rel : wordWitness.rel b vs ws) (run : Returns P H i ((V.drop args).setAll xs ws) ret)
     (verified : Checked H ret) : guaranteedWords.rel b vs ws := by
   have get : ((V.drop args).setAll xs ws).get xs = some ws :=
-    Chain.getWritten 0 len fresh
+    Env.get_setAll len fresh
   have small := plan.valid get run verified
   obtain ⟨rfl, x, a, b, c, d, rfl, rfl, eq⟩ := rel
   have ha := small a (by simp)
@@ -84,7 +84,7 @@ theorem Links.settle (link : Links P Q track) (run : Returns P H i V ret)
       intro p eq
       subst rets
       have got : ((V.drop args).setAll [token] [[p]]).get [token] = some [[p]] :=
-        Chain.getWritten 0 len (by simp)
+        Env.get_setAll len (by simp)
       exact consumer.checked got tail _ rfl
     rcases link.sites i with same | ⟨_, _, _, _, bad, _⟩
     · exact .call (same.symm.trans stmt) get callee len rest

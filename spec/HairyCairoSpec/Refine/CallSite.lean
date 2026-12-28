@@ -134,35 +134,22 @@ theorem Annot.ValidC.callSite (hv : A.ValidC) (hload : Loaded mem base A.words)
   have hwords := hv.inWords
   have hl : Loaded mem u.pc (callInstr k).words := by rw [W.site]; exact Loaded.slice hload hslice
   obtain ⟨hm0, hm1, hapc, haap, hafp⟩ := call_step hcv hl W.enter
-  have hmono := hv.mono (i := entry) (j := A.n) (by omega) (Nat.le_refl _)
-  have hapc' : a.pc = base + A.pcOf entry := by
-    rw [hapc, W.site]
-    apply exit_jump_pc (by omega) (by omega)
-    push_cast; omega
+  have hapc' := hapc.trans (hv.lands hbase hi hentry hk W.site)
   have hap₀ := B.ap 0 a (.done a)
-  -- The `ret` that ends the window.
-  obtain ⟨r, hr, ⟨rargs, hrst⟩, hrpc⟩ := W.atRet
-  have hrok := hv.stmts r hr
-  unfold Annot.StmtOkC at hrok
-  rw [hrst] at hrok
-  obtain ⟨-, -, -, -, -, -, hrslice, -⟩ := hrok
-  have hlr : Loaded mem w.pc retInstr.words := by rw [hrpc]; exact Loaded.slice hload hrslice
-  obtain ⟨hvpc, hvfp, hvap⟩ := call_ret hcv hl W.enter (by rw [W.site]; omega) W.frame W.own hlr W.leave
+  obtain ⟨hvpc, hvfp, hvap⟩ := call_ret hcv hl W.enter (by rw [W.site]; omega) W.frame W.own
+    (hv.ret_loaded hload W.atRet) W.leave
   refine ⟨fe, hfe, ⟨hapc', ⟨hafp, haap⟩, ⟨hm0, hm1⟩, ?_, hvfp, hvap⟩, ?_⟩
   · rw [hvpc, W.site, hv.layout i hi, hsize]; omega
   -- The callee's run is a run of the backend simulation.
-  have callee := Annot.simC hv hbase hload htotal B.ap B.rc N _ entry a (Env.ofList ps vals) a.fp fe w rfl
+  have callee := Annot.simC hv hbase hload htotal B.ap B.rc N entry a (Env.ofList ps vals) a.fp fe w
     { lt := hentry, pc := hapc', fp := rfl, apLe := by omega, agree := given, frm := hfe
       off := by intro x hx; rcases hfe0 with h | h <;> rw [h] at hx <;> cases hx; omega
       reached := ⟨0, .done a⟩ }
     (W.body.mono fun _ h => ⟨h, h⟩) W.atRet (Nat.le_of_eq W.own)
   rcases callee with ⟨rets, hret, hrsz, hrstk, -, hwap, hwapD⟩ | bad
   case inr => exact .inr bad.unseen
-  have hlen : rets.length = xs.length := by
-    have h1 := congrArg List.length hosz
-    have h2 := congrArg List.length hrsz
-    simp only [List.length_map] at h1 h2
-    omega
+  have hlen : rets.length = xs.length :=
+    (by simpa using congrArg List.length (hrsz.trans hosz.symm) : rets.length = outs.length).trans holen
   have hstk : (stackRef rets.flatten.length).eval mem v = some rets.flatten :=
     (stackRef_eval_ap hvap _).trans hrstk
   have hexact : ∀ d, fe.apRet = some d → v.ap = u.ap + 2 + d := by
@@ -170,14 +157,8 @@ theorem Annot.ValidC.callSite (hv : A.ValidC) (hload : Loaded mem base A.words)
   refine .inl ⟨rets, hret.unseen, ⟨hrsz, hlen⟩, hstk, by omega, hexact, ?_⟩
   intro E' V hE' hag
   rw [hE] at hE'; cases hE'
-  have hevo : evalRefs mem v outs = some rets := by
-    apply evalRefs_of_flatten (by rw [hosz, hrsz])
-    have hol : outs.flatten.length = rets.flatten.length := by
-      apply flatten_length_of_shape; rw [hosz, hrsz]
-    rw [hostk, hol]
-    exact hstk
-  exact ⟨E₁, hE₁, (((hag.drop args).keepAcross hvfp fe.apRet
-    (fun d hd => by rw [hexact d hd]; omega)).setAll hevo).sub hsub⟩
+  exact ⟨E₁, hE₁, (hag.drop args).results hvfp (fun d hd => by rw [hexact d hd]; omega) hstk
+    (hosz.trans hrsz.symm) hostk hsub⟩
 
 /-- The values that a right caller environment passes are on the callee's side of the frame. -/
 theorem Annot.ValidC.passes (hv : A.ValidC) (hload : Loaded mem base A.words)
@@ -194,12 +175,8 @@ theorem Annot.ValidC.passes (hv : A.ValidC) (hload : Loaded mem base A.words)
   obtain ⟨vals, hvals, hevals⟩ := hag.get hrs
   have hl : Loaded mem u.pc (callInstr k).words := by rw [W.site]; exact Loaded.slice hload hslice
   obtain ⟨-, -, -, -, hafp⟩ := call_step hcv hl W.enter
-  refine ⟨vals, hvals, stackRef_flatten_eval hstk hevals, Ee, hEe, ?_⟩
-  have hev : evalRefs mem a ps' = some vals := by
-    apply evalRefs_of_flatten (by rw [hpsl, evalRefs_shape hevals])
-    rw [hps', paramCells_eval hafp, flatten_length_of_shape hpsl, ← hstk]
-    exact eval_flatten hevals
-  exact (Agree.setAll (E := []) (V := []) (fun _ _ h => by cases h) hev).sub hEsub
+  exact ⟨vals, hvals, stackRef_flatten_eval hstk hevals, Ee, hEe,
+    Agree.callee hevals hstk hps' hpsl hEsub hafp⟩
 
 /-- The caller's view: from a right environment at the call to the callee's results and a right
 environment at the next statement, or to an ill-typed execution of the callee. -/

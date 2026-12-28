@@ -527,10 +527,8 @@ theorem Fits.get (h : Fits T V) : ∀ {xs : List Nat} {us : List Ty}, T.get xs =
     ∃ vs, V.get xs = some vs ∧ Typed us vs
   | [], _, ht => by cases ht; exact ⟨[], rfl, .nil⟩
   | x :: xs, _, ht => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at ht
-    obtain ⟨t, ht, _, hts, rfl⟩ := ht
-    obtain ⟨v, hv, he⟩ := h x t ht
+    obtain ⟨t, _, ht₀, hts, rfl⟩ := mapM_cons_some.mp ht
+    obtain ⟨v, hv, he⟩ := h x t ht₀
     obtain ⟨vs, hvs, hevs⟩ := Fits.get h (xs := xs) hts
     refine ⟨v :: vs, ?_, .cons he hevs⟩
     simp only [Env.get] at hvs
@@ -597,28 +595,24 @@ theorem Alike.get {W : Env Value} (same : Alike T V W) : ∀ {xs : List Nat} {us
     T.get xs = some us → us.all Ty.readable → V.get xs = W.get xs
   | [], _, _, _ => rfl
   | x :: xs, _, ht, ok => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at ht
-    obtain ⟨t, ht, _, hts, rfl⟩ := ht
+    obtain ⟨t, _, ht₀, hts, rfl⟩ := mapM_cons_some.mp ht
     simp only [List.all_cons, Bool.and_eq_true] at ok
     have rest := Alike.get same (xs := xs) hts ok.2
     simp only [Env.get] at rest
-    simp only [Env.get, List.mapM_cons, same _ _ ht ok.1, rest]
+    simp only [Env.get, List.mapM_cons, same _ _ ht₀ ok.1, rest]
 
 theorem Alike.values {W : Env Value} (same : Alike T V W) : ∀ {xs : List Nat} {us : List Ty}
     {vs ws : List Value}, T.get xs = some us → V.get xs = some vs → W.get xs = some ws →
     Same us vs ws
   | [], _, _, _, ht, hv, hw => by cases ht; cases hv; cases hw; exact .refl
   | x :: xs, _, _, _, ht, hv, hw => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at ht hv hw
-    obtain ⟨t, ht, _, hts, rfl⟩ := ht
-    obtain ⟨v, hv, _, hvs, rfl⟩ := hv
-    obtain ⟨w, hw, _, hws, rfl⟩ := hw
+    obtain ⟨t, _, ht₀, hts, rfl⟩ := mapM_cons_some.mp ht
+    obtain ⟨v, _, hv₀, hvs, rfl⟩ := mapM_cons_some.mp hv
+    obtain ⟨w, _, hw₀, hws, rfl⟩ := mapM_cons_some.mp hw
     rintro (_ | i) u hu read
     · cases hu
-      have eq := same x t ht read
-      rw [hv, hw] at eq
+      have eq := same x t ht₀ read
+      rw [hv₀, hw₀] at eq
       exact eq
     · exact Alike.values same (xs := xs) hts hvs hws i u hu read
 
@@ -726,6 +720,15 @@ def Runner.ret (hp : P i = some (.ret args)) (ht : T.get args = some post)
     exact ⟨hs, fun _ => .ret hp he⟩
   blind _ _ same := by rw [same.get ht read]
 
+/-- Environments that agree on readable data give a step the same choice. -/
+theorem Step.alike {sem : ExecSem} {W : Env Value} (r : Step sem) (ht : T.get args = some r.inputs) (hv : Fits T V)
+    (hw : Fits T W) (same : Alike T V W) : ∃ vs ws, V.get args = some vs ∧ W.get args = some ws ∧
+      r.eval vs = r.eval ws ∧ ∃ ts, r.outputs[(r.eval ws).1]? = some ts ∧ Typed ts (r.eval ws).2 := by
+  obtain ⟨vs, he, hs⟩ := hv.get ht
+  obtain ⟨ws, hf, hr⟩ := hw.get ht
+  obtain ⟨ts, hb, hy, _⟩ := r.valid ws hr
+  exact ⟨vs, ws, he, hf, r.blind vs ws hs hr (same.values ht he hf), ts, hb, hy⟩
+
 /-- Interpret one step and use the continuation for its selected branch. The
 continuation gives the same return for every other permitted choice. -/
 def Runner.take {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Step sem)
@@ -755,12 +758,8 @@ def Runner.take {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : St
       exact runs H
   blind := by
     intro V W hv hw same
-    obtain ⟨vs, he, hs⟩ := hv.get ht
-    obtain ⟨ws, hf, hr⟩ := hw.get ht
-    obtain ⟨_, hb, hy, _⟩ := r.valid vs hs
-    rw [he, hf]
-    simp only [Option.getD_some]
-    rw [← r.blind vs ws hs hr (same.values ht he hf)]
+    obtain ⟨_, _, he, hf, eq, _, hb, hy⟩ := r.alike ht hv hw same
+    simp only [he, hf, Option.getD_some, eq]
     exact tail.blind hb (hv.drop args) (hw.drop args) hy hy (same.drop args) .refl
 
 /-- Interpret one instruction and use the continuation for its selected branch. -/

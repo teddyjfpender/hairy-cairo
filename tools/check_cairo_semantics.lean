@@ -288,7 +288,7 @@ def texts (dir : System.FilePath) : IO Unit := do
 /-- How each function of an accepted file passes its parameters. -/
 def passing (src : ByteArray) : Except Refusal (List (List Passing)) := do
   let u ← Parser.parse (← tokenize (← decode src))
-  return u.filterMap fun | .fn _ _ ps _ _ _ => some (ps.map (·.how)) | _ => none
+  return u.filterMap fun | .fn _ _ _ ps _ _ _ => some (ps.map (·.how)) | _ => none
 
 /-- `files CAP FUEL FILE...`. -/
 def files (cap fuel : Nat) (paths : List String) : IO Unit := do
@@ -347,11 +347,11 @@ def trees : IO Unit := do
       let file : List Token := [.word "fn", .word "f", .sym "(", .sym ")", .sym "{"] ++ ts ++
         [.sym ";", .sym "}"]
       match Parser.parse file with
-      | .ok [.fn [] "f" [] false none [.expr e' true]] =>
+      | .ok [.fn false [] "f" [] false none [.expr e' true]] =>
           unless toString (repr e') = toString (repr e) do
             throw (IO.userError s!"two trees for one text: {repr e} and {repr e'}")
       | .ok u => match u with
-          | [.fn _ _ _ _ _ b] => throw (IO.userError s!"{repr e} is read as {repr b}")
+          | [.fn _ _ _ _ _ _ b] => throw (IO.userError s!"{repr e} is read as {repr b}")
           | _ => throw (IO.userError s!"{repr e} is not read")
       | .error r => throw (IO.userError s!"{repr e} is refused: {repr r}")
   IO.println (Json.mkObj [("trees", all.length), ("written", written)]).compress

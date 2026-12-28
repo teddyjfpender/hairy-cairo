@@ -81,7 +81,17 @@ hc certify NEW --original conformance/openzeppelin-erc20/class.json \
 The second command prints `"proved":true` for each of the four entry points, and ends with 0 only if all four are proved. Lean checks
 the theorems with its kernel. It runs these checks of files as ordinary code.
 
+### Start from the Cairo source instead
+
+The same summaries are also proved from the Cairo source of these four entry points. `hc-check contract-source` compares the source with your class, and then your property holds for its CASM at each
+entry point whose row is `accepted`. Exit code 0 means only that at least one entry point is accepted. So look at the row of yours, or add `--require NAME` for each entry point that you
+need. For the OpenZeppelin summaries look at `summary` in the row. A missing `summary` means "not this source text", and not "wrong". The class can be an optimized one, and the proof does not use the original. This way has other premises about a run: it does not need `typed_caller` and `open_types`, but it needs the
+[assumptions about Starknet](../assumptions.md#calls-of-a-contract), and it trusts our reader of Cairo. It is experimental. [Section 24.8.5](../spec/24-source-to-sierra.md#2485-from-the-source-to-optimized-casm) has the
+theorem and the command.
+
 ### The premises about a run
+
+These are the premises of the first way, with `hc certify`.
 
 If one of them is false for a run, the theorem says nothing about that run. The names are those of the [list of assumptions](../assumptions.md#original).
 

@@ -43,6 +43,18 @@ abbrev Constructed := ConstructedAt start
 /-- Frame for a primitive with two scalar inputs at most and no range checks. -/
 def plain : Registers := ⟨0, 12, 10⟩
 
+/-- The range-check segment holds the given cells, and zero behind them. -/
+theorem image_checks {code : List Instr} {cells checks : List Felt} {n : Nat}
+    (range : ∀ v ∈ checks, v.val < 2^128) : RcValid (image code cells checks) pointer n := by
+  intro j _ v hv
+  change image _ _ _ (128 + j) = some v at hv
+  have hv' : checks[j]?.getD 0 = v := by
+    simpa [image, show ¬128 + j < 64 by omega, show ¬128 + j < 128 by omega] using hv
+  rw [← hv']
+  cases he : checks[j]? with
+  | none => decide
+  | some x => exact range x (List.mem_of_getElem? he)
+
 theorem construct {c : Compiled} {rs : List RefExpr} {xs : List Sierra.Value}
     (cells checks : List Felt)
     (short : (wordsOf c.code).length ≤ 64)
@@ -62,13 +74,6 @@ theorem construct {c : Compiled} {rs : List RefExpr} {xs : List Sierra.Value}
     cases h
     change some pointer = some p at hp
     cases hp
-    intro j _ v hv
-    change image _ _ _ (128 + j) = some v at hv
-    have hv' : checks[j]?.getD 0 = v := by
-      simpa [image, show ¬128 + j < 64 by omega, show ¬128 + j < 128 by omega] using hv
-    rw [← hv']
-    cases he : checks[j]? with
-    | none => decide
-    | some x => exact range x (List.mem_of_getElem? he)
+    exact image_checks range
 
 end HairyCairoSpec.Refine.LocalWitness
