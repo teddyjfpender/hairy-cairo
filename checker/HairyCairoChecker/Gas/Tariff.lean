@@ -246,7 +246,7 @@ def SquashWithin (p : V1.Sierra) (md : Meta) (F : Flow) (i : Nat) (impl : Impl) 
     (bs : List (Nat × BCost)) : Prop :=
   match bs with
   | [(_, k)] => squashAt p md i = true ∧ impl = .dictSquash ∧ comp.branches.length = 1 ∧
-      isCall k = false ∧ (squashFixed : Int) ≤ base k ∧
+      isCall k = false ∧ (HairyCairoSpec.Gas.squashFixed : Int) ≤ base k ∧
       F.cells p md 0 i 0 = .squash ∧ RecordsAgree p md F i 0 ∧ TokAgree p md i impl 1 = true
   | _ => False
 
