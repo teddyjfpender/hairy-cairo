@@ -33,18 +33,17 @@ namespace HairyCairoSpec.Casm
 namespace RunS
 
 variable {mem : Memory}
+variable {P : Registers → Prop} {n : Nat} {s t : Registers}
 
 /-- Forgetting the predicate gives a VM run. -/
-theorem toRun {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS mem P n s t) :
-    Run mem n s t := by
+theorem toRun (h : RunS mem P n s t) : Run mem n s t := by
   induction h with
   | done s => exact .refl s
   | step _ hs _ ih => exact .step hs ih
 
 /-- Every state a VM run from `s` reaches strictly before the end of a predicated run from `s`
 satisfies the predicate. -/
-theorem at_of_run {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS mem P n s t) :
-    ∀ {m : Nat} {u : Registers}, Run mem m s u → m < n → P u := by
+theorem at_of_run (h : RunS mem P n s t) : ∀ {m : Nat} {u : Registers}, Run mem m s u → m < n → P u := by
   induction h with
   | done => intro m u _ hm; omega
   | step hin hs _ ih =>
@@ -57,7 +56,7 @@ theorem at_of_run {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS
       exact ih hu' (by omega)
 
 /-- **Prefix.** A predicated run continues from every state a shorter VM run reaches. -/
-theorem suffix {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS mem P n s t) :
+theorem suffix (h : RunS mem P n s t) :
     ∀ {m : Nat} {u : Registers}, Run mem m s u → m ≤ n → RunS mem P (n - m) u t := by
   induction h with
   | done => intro m u hu hm; cases hu with
@@ -75,8 +74,7 @@ theorem suffix {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS me
 
 /-- **Live stop.** A run whose last state fails the predicate is the longest run from its
 start under that predicate. -/
-theorem live_stop {P : Registers → Prop} {n m : Nat} {s t u : Registers} (h : RunS mem P n s t)
-    (ht : ¬ P t) (hu : RunS mem P m s u) : m ≤ n :=
+theorem live_stop {m : Nat} {u : Registers} (h : RunS mem P n s t) (ht : ¬ P t) (hu : RunS mem P m s u) : m ≤ n :=
   Nat.le_of_not_lt fun hlt => ht (hu.at_of_run h.toRun hlt)
 
 /-- Two predicated runs of the same length between the same states are one run, whose states
@@ -94,17 +92,15 @@ theorem both {P Q : Registers → Prop} {n : Nat} {s t : Registers} (hp : RunS m
       exact .step ⟨hin, hin'⟩ hs (ih hr')
 
 /-- The first state of a predicated run satisfies the predicate, unless it is the last. -/
-theorem first_or_end {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS mem P n s t) :
-    P s ∨ s = t := by
+theorem first_or_end (h : RunS mem P n s t) : P s ∨ s = t := by
   cases h with
   | done => exact .inr rfl
   | step hin _ _ => exact .inl hin
 
 /-- A state some predicated run from `s` reaches is a state of the terminal run from `s`: either
 one of its states before the end, or the end itself. -/
-theorem on_terminal {P Q : Registers → Prop} {n m : Nat} {s t u : Registers}
-    (h : RunS mem Q n s t) (hlive : RunS mem P n s t) (ht : ¬ P t) (hu : RunS mem P m s u) :
-    Q u ∨ u = t := by
+theorem on_terminal {Q : Registers → Prop} {m : Nat} {u : Registers} (h : RunS mem Q n s t) (hlive : RunS mem P n s t)
+    (ht : ¬ P t) (hu : RunS mem P m s u) : Q u ∨ u = t := by
   have hm := hlive.live_stop ht hu
   rcases Nat.lt_or_ge m n with hlt | hge
   · exact .inl (h.at_of_run hu.toRun hlt)
@@ -126,8 +122,10 @@ def toEntry (d : Nat) (c : CellRef) : CellRef :=
   | .ap => ⟨.ap, c.offset + d⟩
   | .fp => c
 
-theorem read_toEntry {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
-    (hfp : x.fp = e.fp) (c : CellRef) : (toEntry d c).read mem e = c.read mem x := by
+variable {mem : Memory} {x : Registers}
+
+theorem read_toEntry {e : Registers} {d : Nat} (hap : x.ap = e.ap + d) (hfp : x.fp = e.fp) (c : CellRef) :
+    (toEntry d c).read mem e = c.read mem x := by
   rcases c with ⟨r, o⟩
   cases r
   · simp only [toEntry, CellRef.read, CellRef.addr, Registers.base, hap]
@@ -329,7 +327,7 @@ def RetArea.Loaded (T : Option RetArea) (mem : Memory) (pc0 : Nat) : Prop :=
 
 /-! ## Soundness -/
 
-theorem instrAt_loaded {mem : Memory} :
+theorem instrAt_loaded :
     ∀ {code : List Instr} {o pc : Nat} {ins : Instr}, instrAt code o = some ins →
       Loaded mem pc (wordsOf code) → Loaded mem (pc + o) ins.words
   | [], _, _, _, h, _ => by cases h
@@ -347,11 +345,9 @@ theorem instrAt_loaded {mem : Memory} :
         have := instrAt_loaded (pc := pc + i.size) h hl'.2
         rwa [show pc + i.size + (o - i.size) = pc + o by omega] at this
 
-theorem addFact_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
-    (hfp : x.fp = e.fp) {dst src : CellRef} {n : Nat} {fs : List ExitFact}
-    (hfs : ∀ f ∈ fs, f.Holds mem e) {v : Felt} (hsrc : src.read mem x = some v)
-    (hdst : dst.read mem x = some (v + Felt.ofNat' n)) :
-    ∀ f ∈ addFact d dst src n fs, f.Holds mem e := by
+theorem addFact_holds {e : Registers} {d : Nat} (hap : x.ap = e.ap + d) (hfp : x.fp = e.fp) {dst src : CellRef}
+    {n : Nat} {fs : List ExitFact} (hfs : ∀ f ∈ fs, f.Holds mem e) {v : Felt} (hsrc : src.read mem x = some v)
+    (hdst : dst.read mem x = some (v + Felt.ofNat' n)) : ∀ f ∈ addFact d dst src n fs, f.Holds mem e := by
   have hs := read_toEntry (mem := mem) hap hfp src
   have hd := read_toEntry (mem := mem) hap hfp dst
   unfold addFact
@@ -370,10 +366,9 @@ theorem addFact_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e
     · exact ⟨v, by rw [hs, hsrc], by rw [hd, hdst]⟩
     · exact hfs f hf
 
-theorem assertFacts_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
-    (hfp : x.fp = e.fp) {a : CellRef} {r : ResOperand} {fs : List ExitFact}
-    (hfs : ∀ f ∈ fs, f.Holds mem e) (h : ∃ v, a.read mem x = some v ∧ r.eval mem x = some v) :
-    ∀ f ∈ assertFacts d a r fs, f.Holds mem e := by
+theorem assertFacts_holds {e : Registers} {d : Nat} (hap : x.ap = e.ap + d) (hfp : x.fp = e.fp) {a : CellRef}
+    {r : ResOperand} {fs : List ExitFact} (hfs : ∀ f ∈ fs, f.Holds mem e)
+    (h : ∃ v, a.read mem x = some v ∧ r.eval mem x = some v) : ∀ f ∈ assertFacts d a r fs, f.Holds mem e := by
   obtain ⟨v, ha, hr⟩ := h
   cases r with
   | deref c =>
@@ -608,11 +603,9 @@ theorem walk_sound {mem : Memory} {T : Option RetArea} {code : List Instr} {pc0 
         · exact .inr (by omega)
 
 /-- The exits of a whole fragment, from its entry: the `walk_sound` statement at offset `0`. -/
-theorem exitsOf_sound {mem : Memory} {T : Option RetArea} {code : List Instr}
-    {exits : List (Nat × Nat × List ExitFact)} {n : Nat} {x t : Registers}
-    (hw : exitsOf code T = some exits) (hl : Loaded mem x.pc (wordsOf code))
-    (hb : x.pc + codeSize code + 2 ^ 32 < 2 ^ 64) (hfb : x.fp < 2 ^ 64)
-    (hret : RetArea.Loaded T mem x.pc)
+theorem exitsOf_sound {T : Option RetArea} {code : List Instr} {exits : List (Nat × Nat × List ExitFact)} {n : Nat}
+    {t : Registers} (hw : exitsOf code T = some exits) (hl : Loaded mem x.pc (wordsOf code))
+    (hb : x.pc + codeSize code + 2 ^ 32 < 2 ^ 64) (hfb : x.fp < 2 ^ 64) (hret : RetArea.Loaded T mem x.pc)
     (hrun : RunS mem (fun y => Within T x.pc (codeSize code) y.pc ∧ y.ap < 2 ^ 64) n x t)
     (hout : ¬ Within T x.pc (codeSize code) t.pc) :
     (∃ o d fs, (o, d, fs) ∈ exits ∧ t.pc = x.pc + o ∧ t.ap = x.ap + d ∧ t.fp = x.fp ∧

@@ -210,21 +210,21 @@ def rcStmtOkB (A : Annot) (R : RcCert) (i : Nat) : Bool :=
 /-- **The check.** Every statement passes. -/
 def rcValidB (A : Annot) (R : RcCert) : Bool := (List.range A.n).all (rcStmtOkB A R)
 
+variable {c : Compiled} {B : Nat} {x : Registers}
+
 theorem rcValidB_stmt {A : Annot} {R : RcCert} (h : rcValidB A R = true) {i : Nat} (hi : i < A.n) :
     rcStmtOkB A R i = true :=
   List.all_eq_true.mp h i (List.mem_range.mpr hi)
 
 /-! ## What the check says -/
 
-theorem rcClear_window {A : Annot} {i : Nat} (h : rcClear A i = true) {c : Compiled}
-    (hc : A.comp i = some c) : rcWindow c = 0 := by
+theorem rcClear_window {A : Annot} {i : Nat} (h : rcClear A i = true) (hc : A.comp i = some c) : rcWindow c = 0 := by
   simp only [rcClear, hc, Option.all_some, beq_iff_eq] at h
   exact h
 
 /-- Only invocations carry windows, and a site reads through its carrier and has code. -/
-theorem rcSite_of_valid {A : Annot} {R : RcCert} (h : rcValidB A R = true) {j : Nat}
-    (hj : j < A.n) {c : Compiled} (hc : A.comp j = some c) (hw : rcWindow c ≠ 0) :
-    R.car j = c.rcBase ∧ 0 < A.size j := by
+theorem rcSite_of_valid {A : Annot} {R : RcCert} (h : rcValidB A R = true) {j : Nat} (hj : j < A.n)
+    (hc : A.comp j = some c) (hw : rcWindow c ≠ 0) : R.car j = c.rcBase ∧ 0 < A.size j := by
   have hb := rcValidB_stmt h hj
   unfold rcStmtOkB at hb
   split at hb
@@ -308,8 +308,7 @@ theorem rcTarget_facts {A : Annot} {i o t : Nat} {brs : List (Nat × List Nat)}
   · exact absurd h0 h1
   · exact h1
 
-theorem rcExitOk_facts {A : Annot} {R : RcCert} {i : Nat} {c : Compiled}
-    {brs : List (Nat × List Nat)} {o d : Nat} {fs : List ExitFact}
+theorem rcExitOk_facts {A : Annot} {R : RcCert} {i : Nat} {brs : List (Nat × List Nat)} {o d : Nat} {fs : List ExitFact}
     (h : rcExitOk A R i c brs (o, d, fs) = true) :
     ∃ t, t < A.n ∧ A.pcOf t = A.pcOf i + o ∧ (o = 0 → t = i + 1) ∧ R.owner t = R.owner i ∧
       rcOffOk (R.off i) (R.off t) d = true ∧ rcCarOk c fs d (R.car i) (R.car t) = true := by
@@ -540,18 +539,16 @@ larger per step, in that statement's carrier. At a site, `q'` is past every cell
 relies on, and the run never comes back to the site's first word. The code is either walked
 (`exitsOf`, helper calls into `rcArea` included) or a dictionary squash (`squash_pointer`), whose
 advance depends on the data. -/
-theorem rcInvoke_step {A : Annot} {R : RcCert} {i : Nat} {c : Compiled}
-    {brs : List (Nat × List Nat)} {mem : Memory} (htotal : ∀ a, (mem a).isSome)
-    (hb : (match exitsOf c.code (rcArea A R i c.code) with
+theorem rcInvoke_step {A : Annot} {R : RcCert} {i : Nat} {brs : List (Nat × List Nat)} {mem : Memory}
+    (htotal : ∀ a, (mem a).isSome) (hb : (match exitsOf c.code (rcArea A R i c.code) with
       | none => rcSquashOk A R i c brs
       | some exits => exits.all (rcExitOk A R i c brs)) = true)
     {u w : Registers} {m start q : Nat} (hl : Loaded mem u.pc (wordsOf c.code))
-    (hret : RetArea.Loaded (rcArea A R i c.code) mem u.pc)
-    (hfit : u.pc + c.size + 2 ^ 32 < 2 ^ 64) (hframe : u.fp < 2 ^ 64)
+    (hret : RetArea.Loaded (rcArea A R i c.code) mem u.pc) (hfit : u.pc + c.size + 2 ^ 32 < 2 ^ 64)
+    (hframe : u.fp < 2 ^ 64)
     (path : RunS mem (fun y => Within (rcArea A R i c.code) u.pc c.size y.pc ∧ y.ap < 2 ^ 64) m u w)
     (hout : ¬ Within (rcArea A R i c.code) u.pc c.size w.pc)
-    (hptr : ∀ cell k, R.car i = some (cell, k) →
-      ∃ p : Felt, cell.read mem u = some p ∧ start ≤ p.val ∧ p.val + k = q)
+    (hptr : ∀ cell k, R.car i = some (cell, k) → ∃ p : Felt, cell.read mem u = some p ∧ start ≤ p.val ∧ p.val + k = q)
     (hq : q + (m + 1) * rcStep < PRIME) :
     ∃ t q', t < A.n ∧ w.pc = u.pc + (A.pcOf t - A.pcOf i) ∧ A.pcOf i ≤ A.pcOf t ∧
       (m = 0 → t = i + 1) ∧ R.owner t = R.owner i ∧ w.fp = u.fp ∧ u.ap ≤ w.ap ∧
@@ -630,30 +627,27 @@ def RcWin (mem : Memory) (start B : Nat) (x : Registers) (c : Compiled) : Prop :
 def RcGood (A : Annot) (mem : Memory) (base start B : Nat) (x : Registers) : Prop :=
   ∀ j c, j < A.n → x.pc = base + A.pcOf j → A.comp j = some c → RcWin mem start B x c
 
-theorem RcGood.mono {A : Annot} {mem : Memory} {base start B B' : Nat} {x : Registers}
-    (h : RcGood A mem base start B x) (hB : B ≤ B') : RcGood A mem base start B' x := by
+theorem RcGood.mono {A : Annot} {mem : Memory} {base start B' : Nat} (h : RcGood A mem base start B x) (hB : B ≤ B') :
+    RcGood A mem base start B' x := by
   intro j c hj hpc hc cell k hb hk
   obtain ⟨p, hp, h1, h2⟩ := h j c hj hpc hc cell k hb hk
   exact ⟨p, hp, h1, by omega⟩
 
-theorem rcWin_of_window {mem : Memory} {start B : Nat} {x : Registers} {c : Compiled}
-    (h : rcWindow c = 0) : RcWin mem start B x c := by
+theorem rcWin_of_window {mem : Memory} {start : Nat} (h : rcWindow c = 0) : RcWin mem start B x c := by
   intro cell k hb hk
   simp only [rcWindow, hb] at h
   have := c.rcUses.eval_le_upper mem x
   omega
 
 /-- A state between a statement's first word and its end is at no site. -/
-theorem rcGood_inside {A : Annot} (layout : A.Contiguous) {mem : Memory} {base start B : Nat}
-    {i : Nat} {x : Registers} (hi : i < A.n) (h1 : base + A.pcOf i < x.pc)
-    (h2 : x.pc < base + A.pcOf i + A.size i) : RcGood A mem base start B x := by
+theorem rcGood_inside {A : Annot} (layout : A.Contiguous) {mem : Memory} {base start : Nat} {i : Nat} (hi : i < A.n)
+    (h1 : base + A.pcOf i < x.pc) (h2 : x.pc < base + A.pcOf i + A.size i) : RcGood A mem base start B x := by
   intro j c hj hpc _
   exact (pc_between layout hi hj (by omega) (by omega)).elim
 
 /-- A state past all Sierra code, as in a helper call, is at no site. -/
-theorem rcGood_outside {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
-    {mem : Memory} {base start B : Nat} {x : Registers} (h : base + A.pcOf A.n ≤ x.pc) :
-    RcGood A mem base start B x := by
+theorem rcGood_outside {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true) {mem : Memory}
+    {base start : Nat} (h : base + A.pcOf A.n ≤ x.pc) : RcGood A mem base start B x := by
   intro j c hj hpc hc
   by_cases hw : rcWindow c = 0
   · exact rcWin_of_window hw
@@ -662,11 +656,9 @@ theorem rcGood_outside {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A
     omega
 
 /-- At the first word of a statement `i` with code, the only site is `i` itself. -/
-theorem rcGood_visit {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
-    {mem : Memory} {base start B : Nat} {i : Nat} {x : Registers} (hi : i < A.n)
-    (hpc : x.pc = base + A.pcOf i) (hsz : 0 < A.size i)
-    (hself : ∀ c, A.comp i = some c → rcWindow c ≠ 0 → RcWin mem start B x c) :
-    RcGood A mem base start B x := by
+theorem rcGood_visit {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true) {mem : Memory}
+    {base start : Nat} {i : Nat} (hi : i < A.n) (hpc : x.pc = base + A.pcOf i) (hsz : 0 < A.size i)
+    (hself : ∀ c, A.comp i = some c → rcWindow c ≠ 0 → RcWin mem start B x c) : RcGood A mem base start B x := by
   intro j c hj hpcj hc
   by_cases hw : rcWindow c = 0
   · exact rcWin_of_window hw

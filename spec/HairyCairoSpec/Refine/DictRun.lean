@@ -67,7 +67,9 @@ private structure Inv (H : Heap) (info : Felt) (L : Ledger) : Prop where
   once : ∀ (d e : Nat) (D E : Dict) (k : Nat), L.dicts[d]? = some D → L.dicts[e]? = some E →
     D.status = .done k → E.status = .done k → d = e
 
-private theorem Kept.at_val {H : Heap} {D : Dict} {ends : List (Felt × Felt)} (h : Kept H D ends) :
+variable {H : Heap} {M L : Ledger} {D : Dict} {op : Nat → Option Op} {es : List Call} {d : Nat} {vals outs : List Value}
+
+private theorem Kept.at_val {ends : List (Felt × Felt)} (h : Kept H D ends) :
     (D.at D.log.length).val = D.start.val + D.log.length * 3 := by
   have prime := PRIME_eq
   have : D.start.val + D.log.length * 3 < 2 ^ 64 + 3 := by
@@ -77,7 +79,7 @@ private theorem Kept.at_val {H : Heap} {D : Dict} {ends : List (Felt × Felt)} (
     · have := h.bound (D.log.length - 1) (by omega); omega
   exact Squash.plus_val (by omega)
 
-private theorem set_get {ds : List Dict} {d e : Nat} {E F : Dict} (h : (ds.set d E)[e]? = some F) :
+private theorem set_get {ds : List Dict} {e : Nat} {E F : Dict} (h : (ds.set d E)[e]? = some F) :
     e = d ∧ F = E ∨ e ≠ d ∧ ds[e]? = some F := by
   rw [List.getElem?_set] at h
   split at h
@@ -87,16 +89,16 @@ private theorem set_get {ds : List Dict} {d e : Nat} {E F : Dict} (h : (ds.set d
   · next ne => exact .inr ⟨Ne.symm ne, h⟩
 
 /-- An address in the field is one of two naturals. -/
-private theorem reduce {H : Heap} (field : ∀ a, H a = H (a % PRIME)) {p : Felt} {a : Nat} (h : Address p a) (i : Nat) :
+private theorem reduce (field : ∀ a, H a = H (a % PRIME)) {p : Felt} {a : Nat} (h : Address p a) (i : Nat) :
     H (a + i) = H (p.val + i) := by
   rw [field (a + i), field (p.val + i), h.1, Nat.mod_add_mod]
 
-private theorem reduce_sub {H : Heap} (field : ∀ a, H a = H (a % PRIME)) {p : Felt} {a i : Nat} (h : Address p a)
-    (lo : i ≤ p.val) : H (a - i) = H (p.val - i) := by
+private theorem reduce_sub (field : ∀ a, H a = H (a % PRIME)) {p : Felt} {a i : Nat} (h : Address p a) (lo : i ≤ p.val) :
+    H (a - i) = H (p.val - i) := by
   have e : a = p.val + PRIME * (a / PRIME) := by rw [h.1]; exact (Nat.mod_add_div ..).symm
   rw [field (a - i), show a - i = (p.val - i) + PRIME * (a / PRIME) by omega, Nat.add_mul_mod_self_left, ← field]
 
-private theorem map_set {ds : List Dict} {d : Nat} {D E : Dict} (h : ds[d]? = some D) (s : E.start = D.start) :
+private theorem map_set {ds : List Dict} {E : Dict} (h : ds[d]? = some D) (s : E.start = D.start) :
     (ds.set d E).map Dict.start = ds.map Dict.start := by
   rw [List.map_set, s]
   obtain ⟨hd, rfl⟩ := List.getElem?_eq_some_iff.mp h
@@ -105,9 +107,8 @@ private theorem map_set {ds : List Dict} {d : Nat} {D E : Dict} (h : ds[d]? = so
     · next e => subst e; simp [hd]
     · rfl)
 
-private theorem Inv.step {H : Heap} {info : Felt} (field : ∀ a, H a = H (a % PRIME)) {op : Op}
-    {vals outs : List Value} {L M : Ledger} (inv : Inv H info L) (st : Step H op vals outs L M)
-    (real : Trust.RealCells H op vals outs) : Inv H info M := by
+private theorem Inv.step {info : Felt} (field : ∀ a, H a = H (a % PRIME)) {op : Op} (inv : Inv H info L)
+    (st : Step H op vals outs L M) (real : Trust.RealCells H op vals outs) : Inv H info M := by
   have prime := PRIME_eq
   cases st with
   | move => exact inv
@@ -224,9 +225,9 @@ private theorem Inv.step {H : Heap} {info : Felt} (field : ∀ a, H a = H (a % P
       · cases sf; exact absurd se (fresh e E he')
       · exact inv.once e f E F k he' hf' se sf
 
-private theorem Inv.track {H : Heap} {info : Felt} (field : ∀ a, H a = H (a % PRIME)) {op : Nat → Option Op}
-    {es : List Call} {L M : Ledger} (track : Track op H es L M) (inv : Inv H info L)
-    (real : ∀ e ∈ es, ∀ o, op e.site = some o → Trust.RealCells H o e.ins e.outs) : Inv H info M := by
+private theorem Inv.track {info : Felt} (field : ∀ a, H a = H (a % PRIME)) (track : Track op H es L M)
+    (inv : Inv H info L) (real : ∀ e ∈ es, ∀ o, op e.site = some o → Trust.RealCells H o e.ins e.outs) :
+    Inv H info M := by
   induction track with
   | nil => exact inv
   | cons ho st _ ih =>
@@ -234,7 +235,7 @@ private theorem Inv.track {H : Heap} {info : Felt} (field : ∀ a, H a = H (a % 
 
 /-! ## Histories -/
 
-private theorem History.log {H : Heap} {start n : Nat} {state : State} (h : History H start n state) :
+private theorem History.log {start n : Nat} {state : State} (h : History H start n state) :
     ∀ {log : List Access}, log.length = n → (∀ i (hi : i < log.length), Cells H (start + i * 3) log[i]) →
       state = lastWrite log ∧ ∀ i (hi : i < log.length), log[i].previous = lastWrite (log.take i) log[i].key := by
   induction h with
@@ -400,7 +401,7 @@ private def Grows (D E : Dict) : Prop :=
 
 private theorem Grows.refl (D : Dict) : Grows D D := ⟨rfl, ⟨[], by simp⟩, fun _ _ _ => .inl rfl⟩
 
-private theorem Grows.trans {D E F : Dict} (h : Grows D E) (g : Grows E F) : Grows D F := by
+private theorem Grows.trans {E F : Dict} (h : Grows D E) (g : Grows E F) : Grows D F := by
   obtain ⟨s, ⟨m, l⟩, o⟩ := h
   obtain ⟨s', ⟨m', l'⟩, o'⟩ := g
   refine ⟨s'.trans s, ⟨m ++ m', by rw [l', l, List.append_assoc]⟩, fun key prev st => ?_⟩
@@ -408,8 +409,7 @@ private theorem Grows.trans {D E F : Dict} (h : Grows D E) (g : Grows E F) : Gro
   · exact o' key prev st
   · exact .inr ⟨v, more ++ m', by rw [l', e]; simp⟩
 
-private theorem Step.grows {H : Heap} {op : Op} {vals outs : List Value} {L M : Ledger}
-    (st : Step H op vals outs L M) {d : Nat} {D : Dict} (h : L.dicts[d]? = some D) :
+private theorem Step.grows {op : Op} (st : Step H op vals outs L M) (h : L.dicts[d]? = some D) :
     ∃ E, M.dicts[d]? = some E ∧ Grows D E := by
   have other : ∀ (e : Nat) (F G : Dict), L.dicts[e]? = some F → Grows F G →
       ∃ E, (L.dicts.set e G)[d]? = some E ∧ Grows D E := fun e F G hf g => by
@@ -427,8 +427,7 @@ private theorem Step.grows {H : Heap} {op : Op} {vals outs : List Value} {L M : 
     exact other _ _ _ hf ⟨rfl, ⟨_, rfl⟩, fun _ _ e => by rw [inside] at e; cases e; exact .inr ⟨_, [], rfl⟩⟩
   | squash hf idle => exact other _ _ _ hf ⟨rfl, ⟨[], by simp⟩, fun _ _ e => by rw [idle] at e; cases e⟩
 
-private theorem Track.grows {op : Nat → Option Op} {H : Heap} {es : List Call} {L M : Ledger}
-    (track : Track op H es L M) : ∀ {d : Nat} {D : Dict}, L.dicts[d]? = some D →
+private theorem Track.grows (track : Track op H es L M) : ∀ {d : Nat} {D : Dict}, L.dicts[d]? = some D →
       ∃ E, M.dicts[d]? = some E ∧ Grows D E := by
   induction track with
   | nil => exact fun h => ⟨_, h, .refl _⟩
@@ -438,14 +437,12 @@ private theorem Track.grows {op : Nat → Option Op} {H : Heap} {es : List Call}
     obtain ⟨F, hF, g'⟩ := ih hE
     exact ⟨F, hF, g.trans g'⟩
 
-private theorem Step.ends {H : Heap} {op : Op} {vals outs : List Value} {L M : Ledger}
-    (st : Step H op vals outs L M) : ∃ more, M.ends = L.ends ++ more := by
+private theorem Step.ends {op : Op} (st : Step H op vals outs L M) : ∃ more, M.ends = L.ends ++ more := by
   cases st with
   | squash => exact ⟨_, rfl⟩
   | _ => exact ⟨[], (List.append_nil _).symm⟩
 
-private theorem Track.ends {op : Nat → Option Op} {H : Heap} {es : List Call} {L M : Ledger}
-    (track : Track op H es L M) : ∃ more, M.ends = L.ends ++ more := by
+private theorem Track.ends (track : Track op H es L M) : ∃ more, M.ends = L.ends ++ more := by
   induction track with
   | nil => exact ⟨[], (List.append_nil _).symm⟩
   | cons _ st _ ih =>
@@ -468,9 +465,8 @@ private def Recorded (H : Heap) (M : Ledger) : Op → Call → Prop
       (dictSquash H).rel 0 e.ins e.outs
 
 /-- A squashed dictionary does not change. -/
-private theorem Step.still {H : Heap} {op : Op} {vals outs : List Value} {L M : Ledger}
-    (st : Step H op vals outs L M) {d k : Nat} {D : Dict} (h : L.dicts[d]? = some D) (s : D.status = .done k) :
-    M.dicts[d]? = some D := by
+private theorem Step.still {op : Op} (st : Step H op vals outs L M) {k : Nat} (h : L.dicts[d]? = some D)
+    (s : D.status = .done k) : M.dicts[d]? = some D := by
   have other : ∀ (e : Nat) (F G : Dict), L.dicts[e]? = some F → F.status ≠ .done k →
       (L.dicts.set e G)[d]? = some D := fun e F G hf ne => by
     rw [List.getElem?_set_ne (fun eq => by subst eq; cases h.symm.trans hf; exact ne s)]; exact h
@@ -481,15 +477,13 @@ private theorem Step.still {H : Heap} {op : Op} {vals outs : List Value} {L M : 
   | finalize hf inside => exact other _ _ _ hf (by rw [inside]; intro e; cases e)
   | squash hf idle => exact other _ _ _ hf (by rw [idle]; intro e; cases e)
 
-private theorem Track.still {op : Nat → Option Op} {H : Heap} {es : List Call} {L M : Ledger}
-    (track : Track op H es L M) {d k : Nat} {D : Dict} (h : L.dicts[d]? = some D) (s : D.status = .done k) :
+private theorem Track.still (track : Track op H es L M) {k : Nat} (h : L.dicts[d]? = some D) (s : D.status = .done k) :
     M.dicts[d]? = some D := by
   induction track with
   | nil => exact h
   | cons _ st _ ih => exact ih (st.still h s)
 
-private theorem Track.recorded {op : Nat → Option Op} {H : Heap} {es : List Call} {L M : Ledger}
-    (track : Track op H es L M) (closed : ∀ D ∈ M.dicts, ∃ k, D.status = .done k) :
+private theorem Track.recorded (track : Track op H es L M) (closed : ∀ D ∈ M.dicts, ∃ k, D.status = .done k) :
     ∀ e ∈ es, ∀ o, op e.site = some o → Recorded H M o e := by
   induction track with
   | nil => intro e he; cases he
@@ -554,10 +548,8 @@ def Explained (H : Heap) (M : Ledger) : Op → Call → Prop
       gas'.val = gas.val + u.repeated * 4050
 
 /-- **Every dictionary invocation of the run is explained by the ledger.** -/
-theorem explained {op : Nat → Option Op} {H : Memory} {es : List Call} {p : Felt} {M : Ledger}
-    (env : ArenaCondition op H es p M.arena) (track : Track op H es ⟨p, [], []⟩ M)
-    (closed : ∀ D ∈ M.dicts, ∃ k, D.status = .done k) :
-    ∀ e ∈ es, ∀ o, op e.site = some o → Explained H M o e := by
+theorem explained {H : Memory} {p : Felt} (env : ArenaCondition op H es p M.arena) (track : Track op H es ⟨p, [], []⟩ M)
+    (closed : ∀ D ∈ M.dicts, ∃ k, D.status = .done k) : ∀ e ∈ es, ∀ o, op e.site = some o → Explained H M o e := by
   intro e he o hg
   obtain ⟨info, all⟩ := dictionaries env track closed
   have seen := track.recorded closed e he o hg

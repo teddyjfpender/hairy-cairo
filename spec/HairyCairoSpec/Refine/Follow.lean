@@ -16,6 +16,8 @@ namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 
+variable {c : Compiled} {sem : LibfuncSem} {vs : List Value} {n : Nat}
+
 theorem size_append (a b : List Instr) : codeSize (a ++ b) = codeSize a + codeSize b := by
   simp [codeSize]
 
@@ -165,16 +167,18 @@ inductive Follow (mem : Memory) (s : Registers) (post : Exit → Nat → Nat →
 namespace Follow
 
 variable {mem : Memory} {s : Registers} {post : Exit → Nat → Nat → Prop}
+variable {pc n d : Nat} {rest : List Instr} {a : CellRef} {inc : Bool} {k : Int}
 
 /-- The same place, counted in another way. -/
-theorem at_ {code : List Instr} {pc pc' d d' n n' : Nat} (h : Follow mem s post pc d n code)
-    (pos : pc = pc') (ap : d = d') (len : n = n') : Follow mem s post pc' d' n' code :=
+theorem at_ {code : List Instr} {pc' d' n' : Nat} (h : Follow mem s post pc d n code) (pos : pc = pc')
+    (ap : d = d') (len : n = n') : Follow mem s post pc' d' n' code :=
   pos ▸ ap ▸ len ▸ h
 
 /-- A block of assertions gives all its equations. -/
-theorem block (qs : Checks) {rest : List Instr} {pc d n : Nat}
+theorem block (qs : Checks)
     (h : qs.Holds mem s → Follow mem s post (pc + codeSize (qs.emit d)) (d + apIncs (qs.emit d))
-      (n + (qs.emit d).length) rest) : Follow mem s post pc d n (qs.emit d ++ rest) := by
+      (n + (qs.emit d).length) rest) :
+    Follow mem s post pc d n (qs.emit d ++ rest) := by
   induction qs generalizing pc d n with
   | nil => exact h trivial
   | cons q qs ih =>
@@ -191,21 +195,20 @@ theorem block (qs : Checks) {rest : List Instr} {pc d n : Nat}
     simpa only [Check.emit, Nat.add_assoc, Nat.add_comm 1, apIncs] using this
 
 /-- `block` at the entry. -/
-theorem start (qs : Checks) {rest : List Instr}
-    (h : qs.Holds mem s → Follow mem s post (codeSize (qs.emit 0)) (apIncs (qs.emit 0))
-      (qs.emit 0).length rest) : Follow mem s post 0 0 0 (qs.emit 0 ++ rest) :=
+theorem start (qs : Checks) (h : qs.Holds mem s → Follow mem s post (codeSize (qs.emit 0)) (apIncs (qs.emit 0))
+      (qs.emit 0).length rest) :
+    Follow mem s post 0 0 0 (qs.emit 0 ++ rest) :=
   block qs (by simpa only [Nat.zero_add] using h)
 
 /-- `block` at the end of the code. -/
-theorem last (qs : Checks) {pc d n : Nat}
+theorem last (qs : Checks)
     (h : qs.Holds mem s → post .fallthrough (d + apIncs (qs.emit d)) (n + (qs.emit d).length)) :
     Follow mem s post pc d n (qs.emit d) := by
   simpa only [List.append_nil] using block qs (rest := []) fun holds => .fall (h holds)
 
 /-- `test` on a cell that is named from the entry. -/
-theorem fork {a : CellRef} {inc : Bool} {rest : List Instr} {pc d n : Nat} {k : Int}
-    (skip : List Instr) {dest : List Instr} (split : rest = skip ++ dest)
-    (far : k = 2 + codeSize skip) (small : pc + 2 + codeSize skip < 2 ^ 32)
+theorem fork (skip : List Instr) {dest : List Instr} (split : rest = skip ++ dest) (far : k = 2 + codeSize skip)
+    (small : pc + 2 + codeSize skip < 2 ^ 32)
     (zero : a.read mem s = some 0 → Follow mem s post (pc + 2) (d + incApBy inc) (n + 1) rest)
     (nonzero : ∀ x, a.read mem s = some x → x ≠ 0 →
       Follow mem s post (pc + 2 + codeSize skip) (d + incApBy inc) (n + 1) dest) :
@@ -213,7 +216,7 @@ theorem fork {a : CellRef} {inc : Bool} {rest : List Instr} {pc d n : Nat} {k : 
   .test skip split far small (by rwa [CellRef.back_shift]) (by rwa [CellRef.back_shift])
 
 /-- `fork` over the next `m` instructions of concrete code, where both conditions compute. -/
-theorem skip (m : Nat) {a : CellRef} {inc : Bool} {rest : List Instr} {pc d n : Nat} {k : Int}
+theorem skip (m : Nat)
     (zero : a.read mem s = some 0 → Follow mem s post (pc + 2) (d + incApBy inc) (n + 1) rest)
     (nonzero : ∀ x, a.read mem s = some x → x ≠ 0 →
       Follow mem s post (pc + 2 + codeSize (rest.take m)) (d + incApBy inc) (n + 1) (rest.drop m))
@@ -223,7 +226,7 @@ theorem skip (m : Nat) {a : CellRef} {inc : Bool} {rest : List Instr} {pc d n : 
   .fork _ (List.take_append_drop m rest).symm far (of_decide_eq_true small) zero nonzero
 
 /-- An assertion before `ap` has moved. -/
-theorem first (q : Check) {rest : List Instr} {pc n : Nat} (h : q.Holds mem s →
+theorem first (q : Check) (h : q.Holds mem s →
       Follow mem s post (pc + Instr.size ⟨.assertEq q.lhs q.rhs, q.inc⟩) (incApBy q.inc) (n + 1) rest) :
     Follow mem s post pc 0 n (⟨.assertEq q.lhs q.rhs, q.inc⟩ :: rest) :=
   .assert fun holds => by
@@ -231,25 +234,21 @@ theorem first (q : Check) {rest : List Instr} {pc n : Nat} (h : q.Holds mem s �
     exact h (Check.back_zero q ▸ holds)
 
 /-- `testLeave` before `ap` has moved. -/
-theorem firstLeave {a : CellRef} {inc : Bool} {rest : List Instr} {pc n : Nat} {k : Int}
-    (zero : a.read mem s = some 0 → Follow mem s post (pc + 2) (incApBy inc) (n + 1) rest)
+theorem firstLeave (zero : a.read mem s = some 0 → Follow mem s post (pc + 2) (incApBy inc) (n + 1) rest)
     (nonzero : ∀ x, a.read mem s = some x → x ≠ 0 → post (.jump pc k) (incApBy inc) (n + 1)) :
     Follow mem s post pc 0 n (⟨.jnz (.imm k) a, inc⟩ :: rest) :=
   .testLeave (by rwa [CellRef.back_zero, Nat.zero_add]) (by rwa [CellRef.back_zero, Nat.zero_add])
 
 /-- `testLeave` on a cell that is named from the entry. -/
-theorem forkLeave {a : CellRef} {inc : Bool} {rest : List Instr} {pc d n : Nat} {k : Int}
-    (zero : a.read mem s = some 0 → Follow mem s post (pc + 2) (d + incApBy inc) (n + 1) rest)
-    (nonzero : ∀ x, a.read mem s = some x → x ≠ 0 →
-      post (.jump pc k) (d + incApBy inc) (n + 1)) :
+theorem forkLeave (zero : a.read mem s = some 0 → Follow mem s post (pc + 2) (d + incApBy inc) (n + 1) rest)
+    (nonzero : ∀ x, a.read mem s = some x → x ≠ 0 → post (.jump pc k) (d + incApBy inc) (n + 1)) :
     Follow mem s post pc d n (⟨.jnz (.imm k) (a.shift d), inc⟩ :: rest) :=
   .testLeave (by rwa [CellRef.back_shift]) (by rwa [CellRef.back_shift])
 
 /-- **A proof that follows the code speaks about every run.** -/
-theorem run {code : List Instr} {pc d n size : Nat} (h : Follow mem s post pc d n code)
-    (pcBound : s.pc < 2 ^ 64) (apBound : s.ap < 2 ^ 64)
-    (outside : ∀ e d n, post e d n → ¬ InRange s.pc size (e.pc s.pc size)) {u : Registers}
-    (out : ¬ InRange s.pc size u.pc) {m : Nat} :
+theorem run {code : List Instr} {size : Nat} (h : Follow mem s post pc d n code) (pcBound : s.pc < 2 ^ 64)
+    (apBound : s.ap < 2 ^ 64) (outside : ∀ e d n, post e d n → ¬ InRange s.pc size (e.pc s.pc size))
+    {u : Registers} (out : ¬ InRange s.pc size u.pc) {m : Nat} :
     ∀ {t : Registers} {k : Nat}, n + k = m → pc + codeSize code = size → code.all Instr.valid = true →
       Loaded mem t.pc (wordsOf code) → t.pc = s.pc + pc → t.ap = s.ap + d → t.fp = s.fp →
       RunIn mem (InRange s.pc size) k t u →
@@ -362,36 +361,32 @@ def Compiled.Leaves (c : Compiled) (sem : LibfuncSem) (mem : Memory) (s : Regist
     br.apChange = d ∧ br.steps.eval mem s = n ∧ Result mem s sem b vs (br.outs.map (List.map (CellExpr.back d)))
 
 /-- Leaving through a branch whose outputs were named from the entry and then shifted. -/
-theorem Compiled.leaves {c : Compiled} {sem : LibfuncSem} {mem : Memory} {s : Registers}
-    {vs : List Value} {e : Exit} {d n : Nat} (b : Nat) {steps : StepCount} {outs : List RefExpr}
-    (branch : c.branches[b]? = some ⟨e, d, steps, outs.map (RefExpr.shift d)⟩)
+theorem Compiled.leaves {mem : Memory} {s : Registers} {e : Exit} {d : Nat} (b : Nat) {steps : StepCount}
+    {outs : List RefExpr} (branch : c.branches[b]? = some ⟨e, d, steps, outs.map (RefExpr.shift d)⟩)
     (len : steps.eval mem s = n) (result : Result mem s sem b vs outs) : c.Leaves sem mem s vs e d n :=
   ⟨b, _, branch, fun _ => rfl, rfl, len, by rw [back_shift_refs]; exact result⟩
 
 /-- Leaving through a branch that has not moved `ap`. -/
-theorem Compiled.leaves_unmoved {c : Compiled} {sem : LibfuncSem} {mem : Memory} {s : Registers}
-    {vs : List Value} {e : Exit} {n : Nat} (b : Nat) {steps : StepCount} {outs : List RefExpr}
-    (branch : c.branches[b]? = some ⟨e, 0, steps, outs⟩)
-    (len : steps.eval mem s = n) (result : Result mem s sem b vs outs) : c.Leaves sem mem s vs e 0 n :=
+theorem Compiled.leaves_unmoved {mem : Memory} {s : Registers} {e : Exit} (b : Nat) {steps : StepCount}
+    {outs : List RefExpr} (branch : c.branches[b]? = some ⟨e, 0, steps, outs⟩) (len : steps.eval mem s = n)
+    (result : Result mem s sem b vs outs) : c.Leaves sem mem s vs e 0 n :=
   have ⟨ws, hws, rel⟩ := result
   ⟨b, _, branch, fun _ => rfl, rfl, len, ws, (evalRefs_back (t := s) rfl rfl outs).trans hws, rel⟩
 
 /-- Two jumps from different places to the same target are the same way to leave. -/
-theorem Compiled.Leaves.from {c : Compiled} {sem : LibfuncSem} {mem : Memory} {s : Registers}
-    {vs : List Value} {d n i j : Nat} {T U : Int} (left : c.Leaves sem mem s vs (.jump i T) d n)
-    (same : i + T = j + U := by omega) : c.Leaves sem mem s vs (.jump j U) d n :=
+theorem Compiled.Leaves.from {mem : Memory} {s : Registers} {d i j : Nat} {T U : Int}
+    (left : c.Leaves sem mem s vs (.jump i T) d n) (same : i + T = j + U := by omega) :
+    c.Leaves sem mem s vs (.jump j U) d n :=
   have ⟨b, br, hb, exit, rest⟩ := left
   ⟨b, br, hb, fun pc => (exit pc).trans (by
     simp only [Exit.pc, Felt.val_ofInt, PRIME_eq]
     omega), rest⟩
 
 /-- **A proof that follows the code of an implementation is a refinement**, for one run. -/
-theorem Compiled.Setting.follow {c : Compiled} {sem : LibfuncSem} {ins : List RefExpr} {mem : Memory}
-    {s t : Registers} {n : Nat} {vs : List Value} (hs : c.Setting sem ins mem s vs)
-    (valid : c.code.all Instr.valid = true)
-    (h : Follow mem s (c.Leaves sem mem s vs) 0 0 0 c.code)
-    (run : RunIn mem (InRange s.pc c.size) n s t) (exit : ¬ InRange s.pc c.size t.pc) :
-    ∃ b outs, c.Outcome sem mem s t n vs b outs := by
+theorem Compiled.Setting.follow {ins : List RefExpr} {mem : Memory} {s t : Registers}
+    (hs : c.Setting sem ins mem s vs) (valid : c.code.all Instr.valid = true)
+    (h : Follow mem s (c.Leaves sem mem s vs) 0 0 0 c.code) (run : RunIn mem (InRange s.pc c.size) n s t)
+    (exit : ¬ InRange s.pc c.size t.pc) : ∃ b outs, c.Outcome sem mem s t n vs b outs := by
   obtain ⟨e, d, ⟨b, br, hb, same, rfl, len, ws, hws, rel⟩, pc, ap, fp⟩ := h.run hs.pcBound hs.apBound
     (by rintro _ _ _ ⟨b, br, hb, same, -⟩; rw [← same]
         exact hs.exitsOutside br (List.mem_of_getElem? hb))
@@ -400,10 +395,10 @@ theorem Compiled.Setting.follow {c : Compiled} {sem : LibfuncSem} {ins : List Re
     (evalRefs_back ap fp _).symm.trans hws, rel⟩
 
 /-- **A proof that follows the code of an implementation is a refinement.** -/
-theorem Follow.implements {c : Compiled} {sem : HeapSem} {ins : List RefExpr}
-    (valid : c.code.all Instr.valid = true)
+theorem Follow.implements {sem : HeapSem} {ins : List RefExpr} (valid : c.code.all Instr.valid = true)
     (h : ∀ mem s vs, Entry mem s (sem mem) ins vs c.rcBase (c.rcUses.eval mem s) →
-      Follow mem s (c.Leaves (sem mem) mem s vs) 0 0 0 c.code) : c.ImplementsH sem ins :=
+      Follow mem s (c.Leaves (sem mem) mem s vs) 0 0 0 c.code) :
+    c.ImplementsH sem ins :=
   fun mem s _ _ vs hs run exit => hs.follow valid (h mem s vs hs.entry) run exit
 
 end HairyCairoSpec.Refine

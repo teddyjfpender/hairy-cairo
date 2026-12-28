@@ -11,12 +11,13 @@ namespace HairyCairoSpec.Target
 
 open HairyCairoSpec.Casm HairyCairoSpec.Refine
 
+variable {m : Memory} {s : Registers} {k : Int}
+
 /-- An assertion that holds makes one step. The VM also reads `[fp - 1]` when the operand names no
 first cell, so that cell must be set. -/
-theorem step_assert {a : CellRef} {r : ResOperand} {inc : Bool} {m : Memory} {s : Registers} {x : Felt}
+theorem step_assert {a : CellRef} {r : ResOperand} {inc : Bool} {x : Felt}
     (hv : Instr.valid ⟨.assertEq a r, inc⟩ = true) (hl : Loaded m s.pc (Instr.words ⟨.assertEq a r, inc⟩))
-    (ha : a.read m s = some x) (hr : r.eval m s = some x)
-    (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) :
+    (ha : a.read m s = some x) (hr : r.eval m s = some x) (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) :
     Step m s ⟨s.pc + Instr.size ⟨.assertEq a r, inc⟩, s.ap + incApBy inc, s.fp⟩ := by
   have hok := Instr.offsetOk_of_valid hv
   have h0 := Offset.val_ofInt (hok a.offset (by simp [Instr.rawOffsets]))
@@ -76,9 +77,8 @@ theorem step_assert {a : CellRef} {r : ResOperand} {inc : Bool} {m : Memory} {s 
   · simp [Instr.repr, mkInstruction, nextFp]
 
 /-- `ret` steps as soon as both saved cells are set. -/
-theorem step_ret {m : Memory} {s : Registers} {r f : Felt} (hl : Loaded m s.pc retInstr.words)
-    (two : 2 ≤ s.fp) (hr : m (s.fp - 1) = some r) (hf : m (s.fp - 2) = some f) :
-    Step m s ⟨r.val, s.ap, f.val⟩ := by
+theorem step_ret {r f : Felt} (hl : Loaded m s.pc retInstr.words) (two : 2 ≤ s.fp) (hr : m (s.fp - 1) = some r)
+    (hf : m (s.fp - 2) = some f) : Step m s ⟨r.val, s.ap, f.val⟩ := by
   have f0 := hl 0 (by simp [Instr.words])
   simp only [Nat.add_zero, Instr.words, List.getElem_cons_zero] at f0
   have hd : decode (Felt.ofInt (encode retInstr.repr.1 : Int)).val = some retInstr.repr.1 := by
@@ -95,7 +95,7 @@ theorem step_ret {m : Memory} {s : Registers} {r f : Felt} (hl : Loaded m s.pc r
     op1Address, op1AddressOf, vmRes, computeRes, opcodeHolds, nextPc, nextAp, nextFp]
 
 /-- The first word of a loaded instruction decodes to it. -/
-private theorem fetch {m : Memory} {pc : Nat} {i : Instr} (hl : Loaded m pc i.words) :
+private theorem fetch {pc : Nat} {i : Instr} (hl : Loaded m pc i.words) :
     ∃ w, m pc = some w ∧ decode w.val = some i.repr.1 := by
   have f0 := hl 0 (by simp [Instr.words])
   simp only [Nat.add_zero, Instr.words, List.getElem_cons_zero] at f0
@@ -108,10 +108,8 @@ private theorem addr_link {fp : Nat} (h : 1 ≤ fp) : Casm.addr fp (-1) = some (
   rw [addr_eq (by omega)]; congr 1; omega
 
 /-- `ap += k` steps as soon as `[fp - 1]` is set, which the encoding reads. -/
-theorem step_addAp {k : Int} {m : Memory} {s : Registers}
-    (hl : Loaded m s.pc (Instr.words ⟨.addAp (.imm k), false⟩))
-    (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) :
-    Step m s ⟨s.pc + 2, (s.ap + (Felt.ofInt k).val) % PRIME, s.fp⟩ := by
+theorem step_addAp (hl : Loaded m s.pc (Instr.words ⟨.addAp (.imm k), false⟩))
+    (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) : Step m s ⟨s.pc + 2, (s.ap + (Felt.ofInt k).val) % PRIME, s.fp⟩ := by
   obtain ⟨w, f0, hd⟩ := fetch hl
   obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp dummy.2
   have im := loaded_imm hl k rfl
@@ -124,8 +122,7 @@ theorem step_addAp {k : Int} {m : Memory} {s : Registers}
     nextAp, nextFp, Instruction.size]
 
 /-- `jmp rel k`. -/
-theorem step_jump {k : Int} {inc : Bool} {m : Memory} {s : Registers}
-    (hl : Loaded m s.pc (Instr.words ⟨.jump (.imm k) true, inc⟩))
+theorem step_jump {inc : Bool} (hl : Loaded m s.pc (Instr.words ⟨.jump (.imm k) true, inc⟩))
     (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) :
     Step m s ⟨(s.pc + (Felt.ofInt k).val) % PRIME, s.ap + incApBy inc, s.fp⟩ := by
   obtain ⟨w, f0, hd⟩ := fetch hl
@@ -140,8 +137,7 @@ theorem step_jump {k : Int} {inc : Bool} {m : Memory} {s : Registers}
     vmRes, computeRes, opcodeHolds, nextPc, nextAp, nextFp, incApUpdate, incApBy]
 
 /-- `jmp rel k if [c] != 0`. -/
-theorem step_jnz {k : Int} {c : CellRef} {inc : Bool} {m : Memory} {s : Registers} {x : Felt}
-    (hv : Instr.valid ⟨.jnz (.imm k) c, inc⟩ = true)
+theorem step_jnz {c : CellRef} {inc : Bool} {x : Felt} (hv : Instr.valid ⟨.jnz (.imm k) c, inc⟩ = true)
     (hl : Loaded m s.pc (Instr.words ⟨.jnz (.imm k) c, inc⟩)) (hc : c.read m s = some x)
     (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) :
     Step m s ⟨if x = 0 then s.pc + 2 else (s.pc + (Felt.ofInt k).val) % PRIME, s.ap + incApBy inc,
@@ -161,8 +157,8 @@ theorem step_jnz {k : Int} {c : CellRef} {inc : Bool} {m : Memory} {s : Register
     vmRes, computeRes, opcodeHolds, nextPc, nextAp, nextFp, incApUpdate, incApBy, Instruction.size]
 
 /-- A `call` steps as soon as the two link cells hold what it asserts. -/
-theorem step_call {k : Int} {m : Memory} {s : Registers} (hl : Loaded m s.pc (callInstr k).words)
-    (h0 : m s.ap = some (Felt.ofNat' s.fp)) (h1 : m (s.ap + 1) = some (Felt.ofNat' (s.pc + 2))) :
+theorem step_call (hl : Loaded m s.pc (callInstr k).words) (h0 : m s.ap = some (Felt.ofNat' s.fp))
+    (h1 : m (s.ap + 1) = some (Felt.ofNat' (s.pc + 2))) :
     Step m s ⟨(s.pc + (Felt.ofInt k).val) % PRIME, s.ap + 2, s.ap + 2⟩ := by
   obtain ⟨w, f0, hd⟩ := fetch hl
   have im := loaded_imm hl k rfl
