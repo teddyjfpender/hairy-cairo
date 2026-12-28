@@ -239,6 +239,9 @@ import HairyCairoSpec.Air.Controls
 import HairyCairoSpec.Air.Run
 import HairyCairoSpec.Air.Code
 import HairyCairoSpec.EndToEnd.Field
+import HairyCairoSpec.Calls.Call
+import HairyCairoSpec.Calls.Behaviour
+import HairyCairoSpec.Calls.Erc20
 import HairyCairoSpec.Improve.Cells
 import HairyCairoSpec.Improve.Alike
 import HairyCairoSpec.Same.Controls

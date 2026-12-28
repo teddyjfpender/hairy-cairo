@@ -9,6 +9,11 @@ This file lists what changed for people who use hairy-cairo.
 - A first property of a real contract that is proved once and holds for the original and for the optimized code: `transfer` of an
   ERC20 contract writes only the two balances, with the right amounts. See
   [Keep a property that you proved](docs/guide/optimize.md#keep-a-property-that-you-proved).
+- Summaries of `transfer`, `approve` and `transfer_from` of OpenZeppelin's `ERC20Upgradeable` 4.0.1: every check in its order, every
+  storage cell, the events and the panic words. They are proved for the CASM of the original, and of each optimized class that `hc certify NEW
+  --original OLD` accepts and that passes a second check. They have premises about the run, and one of them is that the data about the caller has
+  its type. They are about one call, and not about a history of calls. See [State a property of a contract](docs/guide/properties.md), which has
+  the command for your own class, the premises, and the format for your own properties.
 - The argument about the builtins across the calls of a contract is now a theorem with six conditions on the operating system
   of Starknet. [The assumptions](docs/assumptions.md) list them. Nobody has proved them for the deployed system.
 - `make test-vm-agreement` compares our machine model with the one of cairo-vm-lean in Lean. It is optional and needs a
@@ -24,6 +29,12 @@ This file lists what changed for people who use hairy-cairo.
   `hc certify` does not use it yet.
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
+
+### Changed
+
+- In the Lean model of `optimized-to-original`, an array whose two pointers are in the wrong order was empty. Now its length is the
+  difference of the pointers in the field, so it wraps round and is long. For all other arrays nothing changes. The change is in
+  `Shape.content`, and the theorems about optimized contracts hold with the new meaning.
 
 ## v0.2.0
 

@@ -66,6 +66,7 @@ RULES = [
     ("conformance/advice/*", "test_advise.py"),
     (f"{CLI}/engine/*", "check_improvement.py check_sierra_traces.py"),
     (f"{CHECKER}/Improve/* {SPEC}/Improve/* {CHECKER}/Opt/Sierra*", "check_improvement.py check_sierra_traces.py"),
+    (f"{SPEC}/Calls/*", "test_calls.py"),
     (f"{CHECKER}/Same/* {SPEC}/Same/*", "check_same.py check_same_command.py"),
     (f"{CHECKER}/Gas/*", "test_bound.py:command,forged"),
     (f"{CHECKER}/Source/* {CHECKER}/SourceSierra/* {SPEC}/Source/* {SPEC}/SourceSierra/* {SPEC}/Cairo/*",
@@ -89,7 +90,7 @@ SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py":
            "test_docs.py --run": 32, "test_advise.py": 37, "test_gas.py": 43, "check_facts_command.py": 53, "check_same.py": 115,
            "check_same_command.py": 156, "check_improvement.py": 173, "test_bound.py": 207, "test_certify.py": 366,
            # Storage tests measured separately on 26 December 2026, one job.
-           "test_oz_multisig.py": 1, "test_storage_layout.py": 41,
+           "test_oz_multisig.py": 1, "test_storage_layout.py": 41, "test_calls.py": 3,
            # Source pin selection only, measured separately on 27 December 2026.
            "test_vm_agreement.py": 1}
 # A changed script that takes longer does not run either.

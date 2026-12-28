@@ -27,6 +27,8 @@ Everything hairy-cairo emits is compared against something it does not control.
 * `bound/` holds two contracts for `tools/test_bound.py`: functions named `fixed_...` have a gas limit
   for all inputs, and functions named `open_...` have a parameter. `tools/gen_bound_fixture.py` writes
   `saved.json.gz`. `runner-prices.json` has the system call prices of the Cairo runner.
+* [`openzeppelin-erc20/`](openzeppelin-erc20/README.md) holds the OpenZeppelin ERC20 class that the proofs about a real
+  token use, with its build settings and digests. `tools/oz_erc20.py` checks it and builds it again.
 * `operations/` holds the samples and hand-written proofs of the
   [operation workbench](../docs/operation-workbench.md). `make check-operations` runs them.
 * `rules/` holds the samples of the [optimization lab](../docs/optimization-lab.md). `make check-rules`

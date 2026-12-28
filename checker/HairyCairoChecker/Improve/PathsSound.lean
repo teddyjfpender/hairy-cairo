@@ -23,10 +23,11 @@ structure Reads (J : Join) (P : Excerpt) : Prop where
   /-- The entry point. -/
   start : J.pair.old.listing.funcs[P.entry]? = some P.start
   /-- The rows. -/
-  row : ∀ i r, rowIn P.code i = some r → J.pair.old.listing.rows[i]? = some r
+  row : ∀ i r, P.code.at i = some r → J.pair.old.listing.rows[i]? = some r
   /-- The libfuncs. -/
   lib : ∀ id l, libIn P.libs id = some l → J.pair.decl id = some l.decl ∧ (∀ i, l.impl = some i → J.impl id 0 = some i) ∧
-    (l.plain = false → J.takes id = some l.takes) ∧ ∀ b ts, l.gives[b]? = some ts → J.gives id b = some ts
+    (l.plain = false → J.takes id = some l.takes) ∧ (∀ b ts, l.gives[b]? = some ts → J.gives id b = some ts) ∧
+    (l.impl = some .arrayAppend → (J.code.libfuncs.lookup id).any (·.generic == "array_append") = true)
 
 mutual
 theorem shape_eq : ∀ {s t : Shape}, s.beq t = true → s = t
@@ -46,41 +47,57 @@ end
 def libOk (J : Join) (l : Lib) : Bool :=
   J.pair.decl l.id == some l.decl && l.impl.all (fun i => J.impl l.id 0 == some i) &&
     (l.plain || (J.takes l.id).any (Shape.beqs · l.takes)) &&
-      l.gives.zipIdx.all fun (ts, b) => (J.gives l.id b).any (Shape.beqs · ts)
+      (l.gives.zipIdx.all fun (ts, b) => (J.gives l.id b).any (Shape.beqs · ts)) &&
+      (l.impl != some .arrayAppend || (J.code.libfuncs.lookup l.id).any (·.generic == "array_append"))
 
 /-- **Compare the literal with an accepted pair of programs.** This runs outside the kernel. -/
 def _root_.HairyCairoChecker.Improve.Join.reads (J : Join) (P : Excerpt) : Bool :=
   J.pair.old.listing.funcs[P.entry]? == some P.start &&
-    (P.code.all fun (a, rows) => rows.zipIdx.all fun (r, k) => J.pair.old.listing.rows[a + k]? == some r) &&
-      P.libs.all (libOk J)
+    (P.code.parts.all fun (a, rows) => rows.zipIdx.all fun (r, k) => J.pair.old.listing.rows[a + k]? == some r) &&
+      P.libs.all fun (_, libs) => libs.all (libOk J)
 
-private theorem rowIn_mem : ∀ {code : List (Nat × List Row)} {i : Nat} {r : Row}, rowIn code i = some r →
-    ∃ a rows k, (a, rows) ∈ code ∧ rows[k]? = some r ∧ i = a + k
-  | (a, rows) :: rest, i, r, h => by
-    unfold rowIn at h
+private theorem Rows.at_mem : ∀ {code : Rows} {i : Nat} {r : Row}, code.at i = some r →
+    ∃ a rows k, (a, rows) ∈ code.parts ∧ rows[k]? = some r ∧ i = a + k
+  | .leaf a rows, i, r, h => by
+    unfold Rows.at at h
     split at h
     · exact ⟨a, rows, i - a, List.mem_cons_self .., h, by omega⟩
-    · obtain ⟨a, rows, k, mem, at_, eq⟩ := rowIn_mem h
-      exact ⟨a, rows, k, List.mem_cons_of_mem _ mem, at_, eq⟩
+    · cases h
+  | .node _ below above, i, r, h => by
+    unfold Rows.at at h
+    split at h <;> obtain ⟨a, rows, k, mem, at_, eq⟩ := Rows.at_mem h
+    · exact ⟨a, rows, k, List.mem_append_left _ mem, at_, eq⟩
+    · exact ⟨a, rows, k, List.mem_append_right _ mem, at_, eq⟩
+
+private theorem libIn_mem : ∀ {libs : List (Nat × List Lib)} {id : Nat} {l : Lib}, libIn libs id = some l →
+    l.id = id ∧ ∃ p ∈ libs, l ∈ p.2
+  | (a, ls) :: rest, id, l, h => by
+    unfold libIn at h
+    split at h
+    · exact ⟨by simpa using List.find?_some h, _, List.mem_cons_self .., List.mem_of_find?_eq_some h⟩
+    · obtain ⟨same, p, mem, inside⟩ := libIn_mem h
+      exact ⟨same, p, List.mem_cons_of_mem _ mem, inside⟩
 
 theorem reads_sound {J : Join} {P : Excerpt} (h : J.reads P = true) : Reads J P := by
   simp only [Join.reads, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at h
   obtain ⟨⟨start, rows⟩, libs⟩ := h
   refine ⟨start, fun i r at_ => ?_, fun id l found => ?_⟩
-  · obtain ⟨a, rs, k, mem, look, rfl⟩ := rowIn_mem at_
+  · obtain ⟨a, rs, k, mem, look, rfl⟩ := Rows.at_mem at_
     exact rows _ mem (r, k) (List.mem_zipIdx_iff_getElem?.mpr look)
-  · have same : l.id = id := by simpa using List.find?_some found
-    have ok := libs l (List.mem_of_find?_eq_some found)
+  · obtain ⟨same, p, mem, inside⟩ := libIn_mem found
+    have ok := libs p mem l inside
     subst same
     simp only [libOk, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, List.all_eq_true, Option.any_eq_true, Option.all_eq_true_iff_get] at ok
-    obtain ⟨⟨⟨decl, impl⟩, takes⟩, gives⟩ := ok
-    refine ⟨decl, fun i some_ => ?_, fun some_ => ?_, fun b ts at_ => ?_⟩
+    obtain ⟨⟨⟨⟨decl, impl⟩, takes⟩, gives⟩, append⟩ := ok
+    refine ⟨decl, fun i some_ => ?_, fun some_ => ?_, fun b ts at_ => ?_, fun is => ?_⟩
     · have := impl (by simp [some_]); simpa [some_] using this
     · rcases takes with yes | ⟨ss, takes, eq⟩
       · rw [some_] at yes; cases yes
       · rw [takes, shapes_eq eq]
     · obtain ⟨us, has, eq⟩ := gives (ts, b) (List.mem_zipIdx_iff_getElem?.mpr at_)
       rw [has, shapes_eq eq]
+    · obtain ⟨d, look, named⟩ := append.resolve_left (by simp [is])
+      simp [look, named]
 
 /-! ## Implementations that do not depend on the statement -/
 
@@ -88,6 +105,8 @@ private def steady : Impl → Option Impl
   | .arrayPopFront n c => some (.arrayPopFront n c)
   | .unbox n => some (.unbox n)
   | .trim t => some (.trim t)
+  | .arrayNew => some .arrayNew
+  | .arrayAppend => some .arrayAppend
   | _ => none
 
 private theorem bind_nothing {α β : Type} (o : Option α) : (o.bind fun _ => (none : Option β)) = none := by cases o <;> rfl
@@ -240,7 +259,9 @@ private theorem opOf_right {op : Op} {args : List Term} {vs outs : List Val} {b 
       · refine ⟨⟨trivial, rfl, trivial⟩, fun f mem => ?_⟩
         cases List.mem_singleton.mp mem
         assumption
-      · trivial
+      · refine ⟨⟨trivial, trivial, trivial, trivial⟩, fun f mem => ?_⟩
+        cases List.mem_singleton.mp mem
+        exact Nat.not_lt.mp ‹_›
     · cases h
   · obtain ⟨v, w, u, rfl, -, is, is'⟩ := three_is all
     cases (show w = _ from is); cases (show u = _ from is')
@@ -267,6 +288,10 @@ private theorem opOf_right {op : Op} {args : List Term} {vs outs : List Val} {b 
     cases h
     exact ⟨⟨congrArg Val.word (sum_mod ..).symm, trivial⟩, no_facts⟩
 
+private theorem isWord_lt : ∀ {n : Num}, n.isWord = true → n.eval C < PRIME := by
+  intro n h
+  cases n <;> first | exact Fin.isLt _ | cases h
+
 private theorem functionOf_right {i : Impl} {args : List Term} {vs outs : List Val} {b : Nat} (all : AllIs C args vs)
     (len : ∀ ts fs, functionOf i args b = .gives ts fs → outs.length = ts.length)
     (h : Join.outcome C.air i vs = some (b, outs)) : (functionOf i args b).Right C outs := by
@@ -291,21 +316,57 @@ private theorem functionOf_right {i : Impl} {args : List Term} {vs outs : List V
   · obtain ⟨v, w, rfl, is, is'⟩ := two_is all
     cases (show v = _ from is); cases (show w = _ from is')
     cases h
-    exact ⟨⟨rfl, trivial⟩, no_facts⟩
+    refine ⟨⟨?_, trivial⟩, no_facts⟩
+    split
+    · rename_i zero
+      obtain ⟨w, rfl⟩ := zero
+      refine congrArg Val.word ?_
+      show (Felt.ofNat' _ - Felt.ofNat' 0).val = _
+      rw [Felt.val_sub, Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (a := Num.eval C _) (isWord_lt w), Nat.zero_mod,
+        Nat.sub_zero, Nat.add_mod_left, Nat.mod_eq_of_lt (isWord_lt w)]
+    · rfl
   · obtain ⟨v, rfl, is⟩ := one_is all
     cases (show v = _ from is)
     simp only [Join.outcome] at h
     split at h <;> cases h
-    · exact ⟨trivial, no_facts⟩
+    · refine ⟨trivial, fun f mem => ?_⟩
+      cases List.mem_singleton.mp mem
+      assumption
     · refine ⟨⟨rfl, trivial⟩, fun f mem => ?_⟩
       cases List.mem_singleton.mp mem
       assumption
   · obtain ⟨v, rfl, is⟩ := one_is all
     cases (show v = _ from is)
-    simp only [Join.outcome] at h
+    rename_i len_ x
+    have same (w : x.isWord = true) : (Felt.ofNat' (x.eval C) + Felt.ofInt ((0 : Nat) : Int)).val = x.eval C := by
+      rw [show Felt.ofInt ((0 : Nat) : Int) = Felt.ofNat' 0 from rfl, sum_mod, Nat.add_zero, Nat.mod_eq_of_lt (isWord_lt w)]
+    simp only [Join.outcome, decide_eq_true_eq] at h
     split at h <;> cases h
-    · exact ⟨⟨rfl, trivial⟩, no_facts⟩
-    · trivial
+    all_goals
+      first
+      | refine ⟨⟨rfl, trivial⟩, fun f mem => ?_⟩
+      | refine ⟨trivial, fun f mem => ?_⟩
+      split at mem
+      · rename_i w
+        cases List.mem_singleton.mp mem
+        rename_i test
+        rw [same w] at test
+        first | exact test | exact Nat.not_lt.mp test
+      · cases mem
+  · obtain ⟨v, w, rfl, is, is'⟩ := two_is all
+    cases (show v = _ from is); cases (show w = _ from is')
+    simp only [Join.outcome, Option.some.injEq, Prod.mk.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    rename_i x y
+    by_cases same : x.eval C = y.eval C
+    all_goals
+      simp only [same, ite_true, ite_false, Nat.one_ne_zero]
+      refine ⟨trivial, fun f mem => ?_⟩
+      cases List.mem_singleton.mp mem
+      exact same
+  · cases none_is all
+    cases h
+    exact ⟨⟨rfl, trivial⟩, no_facts⟩
 
 
 /-! ## Boxes, arrays and replies -/
@@ -364,24 +425,40 @@ private theorem reading_one {s : Shape} {ins : List Value} {v : Val} (h : readin
   match ins, len with
   | [x], _ => exact ⟨x, rfl, by simpa [readings] using h⟩
 
+/-- An array that is one longer. -/
+private theorem built_is {xs : List Num} {x : Num} {p : Felt}
+    (cells : ∀ j n, xs[j]? = some n → C.heap (p.val + j) = some (Felt.ofNat' (n.eval C)))
+    (last : C.heap (p.val + xs.length) = some (Felt.ofNat' (x.eval C))) :
+    ∀ j n, (xs ++ [x])[j]? = some n → C.heap (p.val + j) = some (Felt.ofNat' (n.eval C)) := by
+  intro j n look
+  rcases Nat.lt_trichotomy j xs.length with lt | rfl | gt
+  · exact cells j n (by rwa [List.getElem?_append_left lt] at look)
+  · simp at look; exact look ▸ last
+  · rw [List.getElem?_eq_none (by simp; omega)] at look; cases look
+
 private theorem otherOf_right {i : Impl} {takes : List Shape} {gives : List (List Shape)} {args : List Term}
-    {vs outs : List Val} {b : Nat} {R : RunContext} (heap : C.heap = R.heap) (all : AllIs C args vs) {ts : List Shape}
-    (at_ : ∀ us, gives[b]? = some us → us = ts) {ins res : List Value} (rel : (i.sem R).rel b ins res)
+    {vs outs : List Val} {b : Nat} {R : RunContext} (heap : C.heap = R.heap) (field : Refine.FieldMemory R.heap)
+    (all : AllIs C args vs) {ts : List Shape} (at_ : ∀ us, gives[b]? = some us → us = ts) {ins res : List Value} (rel : (i.sem R).rel b ins res)
+    (kept_ : i = .arrayAppend → Refine.AppendStored R.heap ins)
     (hi : readings takes ins = vs) (ho : readings ts res = outs) : (otherOf i takes gives args b).Right C outs := by
   unfold otherOf
   split <;> try trivial
-  · split <;> try trivial
-    rename_i zero; subst zero
-    cases at_ _ rfl
-    obtain ⟨v, rfl, is⟩ := one_is all
+  · obtain ⟨v, rfl, is⟩ := one_is all
     obtain ⟨x, y, rfl, h⟩ := rel
-    rcases h with ⟨-, -, rfl⟩ | ⟨h, -⟩
-    · have := kept_inj ((List.cons.inj hi).1.trans is)
-      simp only [List.cons.injEq, and_true] at this
-      obtain ⟨rfl, rfl⟩ := this
+    have := kept_inj ((List.cons.inj hi).1.trans is)
+    simp only [List.cons.injEq, and_true] at this
+    obtain ⟨rfl, rfl⟩ := this
+    rcases h with ⟨rfl, ne, rfl⟩ | ⟨rfl, eq, rfl⟩
+    · cases at_ _ rfl
       subst ho
-      exact ⟨⟨congrArg (fun z => Shape.kept [z, C.last]) (next_cell _ _), rfl, trivial⟩, no_facts⟩
-    · cases h
+      refine ⟨⟨congrArg (fun z => Shape.kept [z, C.last]) (next_cell _ _), rfl, trivial⟩, fun f mem => ?_⟩
+      cases List.mem_singleton.mp mem
+      exact ne
+    · cases at_ _ rfl
+      subst ho
+      refine ⟨⟨rfl, trivial⟩, fun f mem => ?_⟩
+      cases List.mem_singleton.mp mem
+      exact eq
   · obtain ⟨rfl, p, v, rfl, read, rfl⟩ := rel
     cases at_ _ rfl
     obtain ⟨w, rfl, is⟩ := one_is all
@@ -404,18 +481,49 @@ private theorem otherOf_right {i : Impl} {takes : List Shape} {gives : List (Lis
     refine ⟨⟨opened_is (fun j c look => ?_) ((read_length read).trans size.symm), trivial⟩, no_facts⟩
     rw [read_between read, ← heap] at look
     simp [Num.eval, Scene.told, told, cell, look]
-  · split <;> try trivial
-    rename_i one; subst one
-    cases at_ _ rfl
-    obtain ⟨v, rfl, is⟩ := one_is all
+  · obtain ⟨v, rfl, is⟩ := one_is all
     obtain ⟨x, rfl, h⟩ := rel
-    rcases h with ⟨h, -⟩ | ⟨-, ne, rfl⟩
-    · cases h
-    · have same := Val.word.inj ((List.cons.inj hi).1.trans is)
+    have same := Val.word.inj ((List.cons.inj hi).1.trans is)
+    rcases h with ⟨rfl, eq, rfl⟩ | ⟨rfl, ne, rfl⟩
+    · subst ho
+      refine ⟨by cases ts <;> trivial, fun f mem => ?_⟩
+      cases List.mem_singleton.mp mem
+      exact same.symm.trans (congrArg Fin.val eq)
+    · cases at_ _ rfl
       subst ho
       refine ⟨⟨by simp [Term.Is, Shape.read, same], trivial⟩, fun f mem => ?_⟩
       cases List.mem_singleton.mp mem
       exact fun eq => ne (Fin.ext (same.trans eq))
+  · obtain ⟨rfl, rfl, p, rfl⟩ := rel
+    cases at_ _ rfl
+    subst ho
+    exact ⟨⟨⟨p, congrArg (fun q => Shape.kept [p, q]) (Fin.ext (by
+      rw [Felt.val_add]; exact (Nat.mod_eq_of_lt p.isLt).symm)), nofun⟩, trivial⟩, no_facts⟩
+  · obtain ⟨rfl, a, e, w, rfl, rfl⟩ := rel
+    cases at_ _ rfl
+    obtain ⟨u, u', eq, ⟨p, is, cells⟩, is'⟩ := two_is all
+    rw [eq] at hi
+    simp only [readings, List.zipWith_cons_cons, List.zipWith_nil_left, List.cons.injEq, and_true] at hi
+    have := kept_inj (hi.1.trans is)
+    simp only [List.cons.injEq, and_true] at this
+    obtain ⟨rfl, rfl⟩ := this
+    have word := hi.2.trans is'
+    obtain ⟨c, rfl⟩ : ∃ c, w = [c] := by
+      match w, word with
+      | [c], _ => exact ⟨c, rfl⟩
+      | [], h | _ :: _ :: _, h => cases h
+    rename_i xs x
+    have stored := (kept_ rfl _ _ _ rfl).read field
+    subst ho
+    refine ⟨⟨⟨a, ?_, built_is cells ?_⟩, trivial⟩, no_facts⟩
+    · exact congrArg (fun q => Shape.kept [a, q]) (by rw [List.length_append]; exact next_cell _ _)
+    · have look : R.heap ((a + Felt.ofNat' xs.length).val) = some c := by
+        cases at_end : R.heap ((a + Felt.ofNat' xs.length).val) with
+        | none => simp [Heap.read, at_end] at stored
+        | some d => simpa [Heap.read, at_end] using stored
+      have cell : (a + Felt.ofNat' xs.length).val = (a.val + xs.length) % PRIME := by
+        rw [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod]
+      rw [heap, field, ← cell, look, ← Val.word.inj word, back]
 
 
 /-! ## One statement -/
@@ -423,7 +531,8 @@ private theorem otherOf_right {i : Impl} {takes : List Shape} {gives : List (Lis
 variable {J : Join} {P : Excerpt} {F : AirFns} {R : RunContext} {refund : Nat → List Val → Nat}
 
 private theorem allows_right {l : Lib} {i : Impl} {args : List Term} {vs outs : List Val} {b : Nat}
-    (heap : C.heap = R.heap) (all : AllIs C args vs) (impl : J.impl l.id 0 = some i) (takes : J.takes l.id = some l.takes)
+    (heap : C.heap = R.heap) (field : Refine.FieldMemory R.heap)
+    (append : i = .arrayAppend → (J.code.libfuncs.lookup l.id).any (·.generic == "array_append") = true) (all : AllIs C args vs) (impl : J.impl l.id 0 = some i) (takes : J.takes l.id = some l.takes)
     (gives : ∀ b ts, l.gives[b]? = some ts → J.gives l.id b = some ts) (h : J.Allows F R l.id vs b outs) :
     (otherOf i l.takes l.gives args b).Right C outs := by
   obtain ⟨site, sem, op, ins, res, ss, ts, raw, here, hs, ht, -, rel, -, -, -, hi, ho⟩ := h
@@ -431,9 +540,12 @@ private theorem allows_right {l : Lib} {i : Impl} {args : List Term} {vs outs : 
   by_cases fixed : steady i = some i
   · cases impl_steady impl fixed here
     have strict := (raw_strict (R := R) (b := b) (ins := ins) (outs := res) raw here (by rintro rfl; cases fixed)).2 rel
-    refine otherOf_right heap all (fun us at_ => ?_) ?_ hi ho
+    refine otherOf_right heap field all (fun us at_ => ?_) ?_ (fun is => ?_) hi ho
     · exact Option.some.inj ((gives _ _ at_).symm.trans ht)
     · cases i <;> first | exact strict | cases fixed
+    · simp only [Join.raw, append is, ite_true, Option.map_eq_some_iff] at raw
+      obtain ⟨_, -, rfl⟩ := raw
+      exact rel.2
   · unfold otherOf
     split <;> first | trivial | exact (fixed rfl).elim
 
@@ -443,7 +555,9 @@ private theorem outcome_gives {n : Nat} {args ts : List Term} {vs outs : List Va
 
 private theorem act_right {l : Lib} {act_ : Act Val} {args : List Term} {vs outs : List Val} {b m : Nat}
     {mode : Mode} {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {site : Nat} {w w' : Wallet} {es : List Mark}
-    (air : C.air = F) (heap : C.heap = R.heap) (all : AllIs C args vs) (decl : J.pair.decl l.id = some l.decl)
+    (air : C.air = F) (heap : C.heap = R.heap) (field : Refine.FieldMemory R.heap) (all : AllIs C args vs)
+    (decl : J.pair.decl l.id = some l.decl)
+    (append : l.impl = some .arrayAppend → (J.code.libfuncs.lookup l.id).any (·.generic == "array_append") = true)
     (impl : ∀ i, l.impl = some i → J.impl l.id 0 = some i) (takes : l.plain = false → J.takes l.id = some l.takes)
     (gives : ∀ b ts, l.gives[b]? = some ts → J.gives l.id b = some ts)
     (known : model (J.others F R refund) J.pair.decl l.id = some act_) (quiet : ∀ ws, l.decl ≠ .syscall ws)
@@ -518,7 +632,7 @@ private theorem act_right {l : Lib} {act_ : Act Val} {args : List Term} {vs outs
       cases some_ : l.impl with
       | none => trivial
       | some i =>
-        refine allows_right (F := F) heap all (impl i some_) (takes (by simp [Lib.plain, Option.some.inj same])) gives ?_
+        refine allows_right (F := F) heap field (fun is => append (is ▸ some_)) all (impl i some_) (takes (by simp [Lib.plain, Option.some.inj same])) gives ?_
         split at h
         · cases h
         · exact h
@@ -527,16 +641,48 @@ private theorem act_right {l : Lib} {act_ : Act Val} {args : List Term} {vs outs
 
 /-! ## System calls -/
 
-private theorem sent_is {H : Heap} : ∀ {ss : List Shape} {ts : List Term} {vs : List Val}, AllIs C ts vs →
+/-- The host sees the array that the program made, also where it wraps around the end of the field. -/
+theorem built_span {H : Heap} (heap : C.heap = H) {xs : List Num} (small : xs.length < PRIME) {p : Felt}
+    (cells : ∀ j n, xs[j]? = some n → C.heap (p.val + j) = some (Felt.ofNat' (n.eval C))) :
+    Shape.span H p.val (p + Felt.ofNat' xs.length).val = xs.map fun n => Felt.ofNat' (n.eval C) := by
+  have len : ((p + Felt.ofNat' xs.length).val + PRIME - p.val) % PRIME = xs.length := by
+    have := p.isLt
+    rw [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod]
+    rcases Nat.lt_or_ge (p.val + xs.length) PRIME with lt | ge
+    · rw [Nat.mod_eq_of_lt lt, show p.val + xs.length + PRIME - p.val = xs.length + PRIME by omega, Nat.add_mod_right,
+        Nat.mod_eq_of_lt small]
+    · rw [Nat.mod_eq_sub_mod ge, Nat.mod_eq_of_lt (a := p.val + xs.length - PRIME) (by omega),
+        show p.val + xs.length - PRIME + PRIME - p.val = xs.length by omega, Nat.mod_eq_of_lt small]
+  refine List.ext_getElem? fun j => ?_
+  simp only [Shape.span, len, List.getElem?_map, ← heap]
+  by_cases lt : j < xs.length
+  · rw [List.getElem?_range lt, List.getElem?_eq_getElem lt]
+    simp [cells j _ (List.getElem?_eq_getElem lt)]
+  · rw [List.getElem?_eq_none (by simpa using lt), List.getElem?_eq_none (by omega)]; rfl
+
+/-- The host sees the numbers that the path knows. -/
+private theorem sent_one {H : Heap} (heap : C.heap = H) {s : Shape} {t : Term} {v : Val} {ns : List Num}
+    (eq : sent s t = some ns) (is : t.Is C v) : Shape.content H s v = ns.map fun n => Felt.ofNat' (n.eval C) := by
+  unfold sent at eq
+  split at eq
+  · cases eq
+    cases (show v = _ from is)
+    simp [Shape.content, Val.numbers]
+  · split at eq <;> cases eq
+    obtain ⟨p, rfl, cells⟩ := is
+    simpa [Shape.content, Shape.kept, Val.list, Val.numbers] using built_span heap ‹_› cells
+  · split at eq <;> cases eq
+    obtain ⟨_, _, rfl, ⟨p, rfl, cells⟩, nil⟩ := is
+    cases (show _ = Val.nil from nil)
+    simpa [Shape.content, Shape.contentAll, Shape.kept, Val.list, Val.numbers] using built_span heap ‹_› cells
+  · cases eq
+
+private theorem sent_is {H : Heap} (heap : C.heap = H) : ∀ {ss : List Shape} {ts : List Term} {vs : List Val}, AllIs C ts vs →
     Sent C (List.zipWith sent ss ts) (Join.contents H ss vs)
   | [], _, _, _ => trivial
   | _ :: _, [], [], _ => trivial
   | s :: ss, t :: ts, v :: vs, h => by
-    refine ⟨fun ns eq => ?_, sent_is h.2⟩
-    unfold sent at eq
-    split at eq <;> cases eq
-    cases (show v = _ from h.1)
-    simp [Shape.content, Val.numbers]
+    exact ⟨fun ns eq => sent_one heap eq h.1, sent_is heap h.2⟩
 
 private theorem replied_is {H : Heap} (heap : C.heap = H) {k : Nat} {all : List (List Felt)}
     (told : C.answers[k]? = some (.done all)) : ∀ {ss : List Shape} {data : List Value} {a j : Nat},
@@ -604,6 +750,56 @@ private theorem reply_success {lib : Nat} {vs outs : List Val} {a : Answer} {ts 
     · exact (never h).elim
   · cases h
 
+/-- A failure gives its reason, or a token if the reply is not the one in the record. -/
+private theorem reply_failure {lib : Nat} {vs outs : List Val} {a : Answer} {s t : Shape} {n : Nat}
+    (gives : J.gives lib 1 = some [s, t, .array n]) (len : outs.length = 3)
+    (h : J.reply R.heap lib vs a = some (1, outs)) : ∃ p q v, outs = [p, q, v] ∧
+      (v = .token ∨ ∃ x y : Felt, v = Shape.kept [x, y] ∧ a = .failed (Shape.span R.heap x.val y.val)) := by
+  have other {m : Nat} {o : List Val} (len : o.length = 3) (h : some (1, List.replicate m Val.token) = some (1, o)) :
+      ∃ p q v, o = [p, q, v] ∧
+        (v = .token ∨ ∃ x y : Felt, v = Shape.kept [x, y] ∧ a = .failed (Shape.span R.heap x.val y.val)) := by
+    simp only [Option.some.injEq, Prod.mk.injEq, true_and] at h
+    subst h
+    simp only [List.length_replicate] at len
+    subst len
+    exact ⟨_, _, _, rfl, .inl rfl⟩
+  unfold Join.reply at h
+  split at h
+  · split at h
+    · rename_i b outs' rec_
+      split at h
+      · rename_i ss look
+        split at h
+        · rename_i good
+          simp only [Option.pure_def, Option.some.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, rfl⟩ := h
+          cases gives.symm.trans look
+          simp only [Join.recorded, Option.bind_eq_bind, Option.bind_eq_some_iff] at rec_
+          obtain ⟨op, -, rec_⟩ := rec_
+          split at rec_
+          · split at rec_
+            · simp only [Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, Prod.mk.injEq] at rec_
+              obtain ⟨flag, -, us, look', data, read, one, eq⟩ := rec_
+              rw [one] at look'
+              cases gives.symm.trans look'
+              subst eq
+              simp only [List.drop_succ_cons, List.drop_zero, Join.valuesAt, Option.bind_eq_bind, Option.bind_eq_some_iff,
+                Option.pure_def, Option.some.injEq] at read
+              obtain ⟨v, cells, _, rfl, rfl⟩ := read
+              obtain ⟨x, y, rfl⟩ : ∃ x y, v = [x, y] := by
+                have := HairyCairoSpec.Refine.mapM_length cells
+                match v, this with
+                | [x, y], _ => exact ⟨x, y, rfl⟩
+              refine ⟨_, _, _, rfl, .inr ⟨x, y, rfl, ?_⟩⟩
+              simpa [Join.answer, Join.contents, readings, Shape.read, Shape.content, Shape.kept, Val.list, Val.numbers] using
+                good.2.symm
+            · simp at rec_
+          · simp at rec_
+        · exact other len h
+      · exact other len h
+    · exact other len h
+  · cases h
+
 private theorem ask_right {l : Lib} {op : SystemCall} {act_ : Act Val} {args : List Term} {vs outs : List Val} {b m k : Nat}
     {mode : Mode} {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {site : Nat} {w w' : Wallet} {es : List Mark}
     {ws : List Nat} (heap : C.heap = R.heap) (all : AllIs C args vs) (decl : J.pair.decl l.id = some (.syscall ws))
@@ -613,7 +809,7 @@ private theorem ask_right {l : Lib} {op : SystemCall} {act_ : Act Val} {args : L
     (len : outs.length = m) (does : Does mode host price site act_ w vs es b outs w') :
     ∃ e, asks es = [e] ∧ Ask.Is C ⟨op, List.zipWith sent (l.takes.drop 2) (args.drop 2), b == 0⟩ e ∧
       (C.answers[k]? = some e.response.answer →
-        AllIs C (if b = 0 then .any :: .any :: replied k ((l.gives.headD []).drop 2) 0 else List.replicate m .any) outs) := by
+        AllIs C (l.results k b m) outs) := by
   simp only [model, decl, Option.some.injEq] at known
   subst known
   cases does with
@@ -629,13 +825,27 @@ private theorem ask_right {l : Lib} {op : SystemCall} {act_ : Act Val} {args : L
       by_cases zero : b = 0
       · subst zero
         obtain ⟨p, r, data, at_, rfl, read, ans⟩ := reply_success first reply
-        refine ⟨⟨sent.1.symm, sent.2 ▸ sent_is (allIs_drop all), fun _ => ⟨_, ans⟩⟩, fun here => ?_⟩
-        rw [ite_eq_left rfl]
+        refine ⟨⟨sent.1.symm, sent.2 ▸ sent_is heap (allIs_drop all), fun _ => ⟨_, ans⟩⟩, fun here => ?_⟩
+        rw [Lib.results, ite_eq_left rfl]
         exact ⟨trivial, trivial, replied_is heap (here.trans (congrArg some ans)) read
           fun i x at_ => by simpa using at_⟩
-      · refine ⟨⟨sent.1.symm, sent.2 ▸ sent_is (allIs_drop all), fun yes => (zero (by simpa using yes)).elim⟩, fun _ => ?_⟩
-        rw [ite_eq_right zero]
-        exact allIs_any len
+      · refine ⟨⟨sent.1.symm, sent.2 ▸ sent_is heap (allIs_drop all), fun yes => (zero (by simpa using yes)).elim⟩, fun here => ?_⟩
+        rw [Lib.results, ite_eq_right zero]
+        split
+        · rename_i one; subst one
+          split
+          · rename_i s t n at_
+            have failure := gives _ _ at_
+            split
+            · rename_i three; subst three
+              obtain ⟨p, q, v, rfl, is⟩ := reply_failure failure len reply
+              refine ⟨trivial, trivial, ?_, trivial⟩
+              rcases is with rfl | ⟨x, y, rfl, eq⟩
+              · exact .inl rfl
+              · exact .inr ⟨x, y, rfl, by rw [here, eq, heap]⟩
+            · exact allIs_any len
+          · exact allIs_any len
+        · exact allIs_any len
     · cases sent
 
 /-! ## All paths -/
@@ -717,11 +927,8 @@ private theorem asks_append : ∀ (a b : List Mark), asks (a ++ b) = asks a ++ a
   | .ask .. :: a, b => by simp [asks, asks_append a b]
   | .short :: a, b => by simp [asks, asks_append a b]
 
-
-private theorem libIn_id {libs : List Lib} {id : Nat} {l : Lib} (h : libIn libs id = some l) : l.id = id := by
-  simpa using List.find?_some h
-
-private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap = R.heap) {mode : Mode}
+private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap = R.heap) (field : Refine.FieldMemory R.heap)
+    {mode : Mode}
     {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {decode : List Val → Ending} :
     ∀ (fuel : Nat) (p : Place) (ps : List Path) (n : Nat) (s t : State Val) (es : List Mark)
       (before : List (EndToEnd.Event Request Reply)) (o : EndToEnd.Outcome), explore P fuel p = some ps → p.Is C s before →
@@ -746,7 +953,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
         cases move with
         | skip r =>
           cases row'.symm.trans r
-          refine explore_all reads air heap fuel _ ps _ _ _ _ _ o h ?_ rest fin ans
+          refine explore_all reads air heap field fuel _ ps _ _ _ _ _ o h ?_ rest fin ans
           exact ⟨rfl, is.env, is.stack, is.facts, by simpa [asks] using is.asks⟩
         | op r known got does br len => cases row'.symm.trans r
         | call r got len => cases row'.symm.trans r
@@ -766,7 +973,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
           split at h
           · cases h
           · rename_i ts look
-            refine explore_all reads air heap fuel _ ps _ _ _ _ _ o h ⟨rfl, ?_, ?_, is.facts, ?_⟩ rest fin ans
+            refine explore_all reads air heap field fuel _ ps _ _ _ _ _ o h ⟨rfl, ?_, ?_, is.facts, ?_⟩ rest fin ans
             · exact env_set (fun _ _ no => by cases no) (env_get is.env look got)
             · exact ⟨⟨by rw [is.pc], rfl, env_drop is.env _⟩, is.stack⟩
             · simpa [asks] using is.asks
@@ -803,7 +1010,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
             split at h
             · rename_i eq; rw [eq] at same; exact same.elim
             · rename_i eq; rw [eq] at same
-              refine explore_all reads air heap fuel _ ps _ _ _ _ _ o h ⟨same.1.1, ?_, same.2, is.facts, ?_⟩ rest fin ans
+              refine explore_all reads air heap field fuel _ ps _ _ _ _ _ o h ⟨same.1.1, ?_, same.2, is.facts, ?_⟩ rest fin ans
               · show EnvIs C (Refine.Env.setAll _ _ _) (Refine.Env.setAll _ _ _)
                 rw [same.1.2.1]; exact env_set same.1.2.2 (env_get is.env look got)
               · simpa [asks] using is.asks
@@ -825,9 +1032,9 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
           rename_i act_ vs b outs w to xs
           split at h
           · rename_i l ts found look
-            have id_ := libIn_id found
+            have id_ := (libIn_mem found).1
             subst id_
-            obtain ⟨decl, impl, takes, gives⟩ := reads.lib _ _ found
+            obtain ⟨decl, impl, takes, gives, append⟩ := reads.lib _ _ found
             have all := env_get is.env look got
             have env_ {us : List Term} (g : AllIs C us outs) : EnvIs C ((p.env.drop args).setAll xs us)
                 ((s.env.drop args).setAll xs outs) := env_set (env_drop is.env _) g
@@ -852,20 +1059,20 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
                 have at_ : Place.Is C ⟨to, _, p.stack, p.facts, _ :: p.asks⟩ ⟨to, _, s.stack, w⟩ (before ++ [e']) :=
                   ⟨rfl, env_ here, is.stack, is.facts, by
                     simpa using askIs_append is.asks (bs := [_]) (fs := [e']) ⟨ask, trivial⟩⟩
-                obtain ⟨q, mem, more⟩ := explore_all reads air heap fuel _ qs _ _ _ _ _ o go at_ rest fin ans
+                obtain ⟨q, mem, more⟩ := explore_all reads air heap field fuel _ qs _ _ _ _ _ o go at_ rest fin ans
                 exact ⟨q, sub q mem, more⟩
             · cases h
             · rename_i no _
               obtain ⟨qs, go, sub⟩ := branches_mem h br
               rw [Nat.zero_add] at go
-              obtain ⟨silent, right⟩ := act_right (F := F) (refund := refund) (m := xs.length) air heap all decl impl takes gives known
+              obtain ⟨silent, right⟩ := act_right (F := F) (refund := refund) (m := xs.length) air heap field all decl append impl takes gives known
                 (fun ws eq => by
                   cases f : l.impl with
                   | none => exact no ws eq
                   | some i => exact no ws eq) len does
               rw [silent, List.append_nil] at ans ⊢
               have finish {q : Place} (go : explore P fuel q = some qs) (at_ : q.Is C _ before) :=
-                explore_all reads air heap fuel q qs _ _ _ _ _ o go at_ rest fin ans
+                explore_all reads air heap field fuel q qs _ _ _ _ _ o go at_ rest fin ans
               split at go
               · rename_i what; rw [what] at right; exact (right nofun).elim
               · rename_i us fs what
@@ -873,9 +1080,13 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
                 · rename_i size
                   rw [what] at right
                   have right := right fun ts fs e => by cases e; exact size
-                  obtain ⟨q, mem, more⟩ := finish go ⟨rfl, env_ right.1, is.stack, fun f mem =>
-                    (List.mem_append.mp mem).elim (right.2 f) (is.facts f), is.asks⟩
-                  exact ⟨q, sub q mem, more⟩
+                  split at go
+                  · rename_i clash
+                    obtain ⟨f, mem, no⟩ := List.any_eq_true.mp clash
+                    exact (Found.no_iff.mp (is.facts _ (List.contains_iff_mem.mp no)) (right.2 f mem)).elim
+                  · obtain ⟨q, mem, more⟩ := finish go ⟨rfl, env_ right.1, is.stack, fun f mem =>
+                      (List.mem_append.mp mem).elim (fun mem => right.2 f (List.mem_filter.mp mem).1) (is.facts f), is.asks⟩
+                    exact ⟨q, sub q mem, more⟩
                 · cases go
               · obtain ⟨q, mem, more⟩ := finish go ⟨rfl, env_ (allIs_any len), is.stack, is.facts, is.asks⟩
                 exact ⟨q, sub q mem, more⟩
@@ -887,7 +1098,7 @@ private theorem explore_all (reads : Reads J P) (air : C.air = F) (heap : C.heap
 /-- **Every finished run of the original takes one of the paths.** The run may be one of any prover, at any gas, and a gas
 test in it may go either way. -/
 theorem explore_sound {J : Join} {P : Excerpt} {F : AirFns} {R : RunContext} {refund : Nat → List Val → Nat}
-    {decode : List Val → Ending} (reads : Reads J P) {fuel : Nat} {args : List Term} {ps : List Path}
+    {decode : List Val → Ending} (field : Refine.FieldMemory R.heap) (reads : Reads J P) {fuel : Nat} {args : List Term} {ps : List Path}
     (paths : P.paths fuel args = some ps) {i : Input Val} (here : i.entry = P.entry) {first last : Felt} {y : Shown}
     (fits : AllIs ⟨F, R.heap, first, last, (observed y).1.map (·.response.answer)⟩ args i.args)
     (run : (J.original F R refund decode).free J.pair.old.listing ⟨i, trivial⟩ (y.1, some y.2)) :
@@ -901,7 +1112,7 @@ theorem explore_sound {J : Join} {P : Excerpt} {F : AirFns} {R : RunContext} {re
   have empty : EnvIs C [] [] := fun _ _ no => by cases no
   have at_ : Place.Is C ⟨P.start.1, .ofList P.start.2 args, [], [], []⟩ ⟨P.start.1, .ofList P.start.2 i.args, [], ⟨i.gas, []⟩⟩ [] :=
     ⟨rfl, env_set empty fits, trivial, nofun, trivial⟩
-  exact explore_all (C := C) (before := []) reads rfl rfl fuel _ ps n _ t y.1 y.2 paths at_ steps (fin _ rfl) rfl
+  exact explore_all (C := C) (before := []) reads rfl rfl field fuel _ ps n _ t y.1 y.2 paths at_ steps (fin _ rfl) rfl
 
 /-! ## The CASM -/
 
@@ -928,7 +1139,7 @@ theorem _root_.HairyCairoChecker.Improve.Optimized.Valid.on_paths {x : Optimized
     (fun F R decode i y z same has here first last fits =>
       blind F R decode i first last y z same (has here first last fits))
     fun F R _ decode i sane y run here first last fits => by
-      obtain ⟨q, mem, vs, is, ending⟩ := explore_sound (reads_sound reads) paths here (fits _) run
+      obtain ⟨q, mem, vs, is, ending⟩ := explore_sound sane.1.2 (reads_sound reads) paths here (fits _) run
       exact each F R decode i first last _ vs sane q mem is ending
 
 end HairyCairoChecker.Improve.Paths
