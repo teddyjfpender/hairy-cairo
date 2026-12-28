@@ -1,7 +1,9 @@
 import HairyCairoChecker.TokenMachine
 import HairyCairoSpec.Refine.SymbolicStep
 
-/-! Symbolic constructions for stateful calls. A witness is an untrusted
+/-! # Symbolic families of token calls
+
+Symbolic constructions for stateful calls. A witness is an untrusted
 proposal for immutable cells. No instruction path is supplied. -/
 
 namespace HairyCairoChecker.TokenTrace.Family

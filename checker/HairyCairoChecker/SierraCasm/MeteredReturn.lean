@@ -1,7 +1,9 @@
 import HairyCairoChecker.SierraCasm.MeteredPath
 import HairyCairoChecker.SierraCasm.MeteredWrapper
 
-/-! Exact Sierra result families of the metered wrapper. Every legal context and
+/-! # Results of the metered wrapper
+
+Exact Sierra result families of the metered wrapper. Every legal context and
 every permitted allocation are covered. No cell is read through calldata. -/
 
 namespace HairyCairoChecker.V1.MeteredWrapper
