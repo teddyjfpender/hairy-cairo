@@ -141,7 +141,7 @@ theorem Annot.ValidC.callSite (hv : A.ValidC) (hload : Loaded mem base A.words)
   refine ⟨fe, hfe, ⟨hapc', ⟨hafp, haap⟩, ⟨hm0, hm1⟩, ?_, hvfp, hvap⟩, ?_⟩
   · rw [hvpc, W.site, hv.layout i hi, hsize]; omega
   -- The callee's run is a run of the backend simulation.
-  have callee := Annot.simC hv hbase hload htotal B.ap B.rc N _ entry a (Env.ofList ps vals) a.fp fe w rfl
+  have callee := Annot.simC hv hbase hload htotal B.ap B.rc N entry a (Env.ofList ps vals) a.fp fe w
     { lt := hentry, pc := hapc', fp := rfl, apLe := by omega, agree := given, frm := hfe
       off := by intro x hx; rcases hfe0 with h | h <;> rw [h] at hx <;> cases hx; omega
       reached := ⟨0, .done a⟩ }

@@ -722,20 +722,16 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     (htail : R.tail = true → Loaded mem (base + A.words.length) retInstr.words)
     (htotal : ∀ a, (mem a).isSome)
     (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64) :
-    ∀ (N k i : Nat) (u : Registers) (F e q : Nat) (t : Registers),
-      A.n - i = k → q + (N + 1) * rcStep < PRIME →
+    ∀ (N i : Nat) (u : Registers) (F e q : Nat) (t : Registers), q + (N + 1) * rcStep < PRIME →
       RcAt A R mem enabled base start s₀ i u F e q →
       RunS mem (fun x => A.Live mem enabled base s₀.fp x ∧ A.Live mem enabled base F x) N u t →
       A.RetPc base t.pc → t.fp ≤ F → RcConcl A R mem base start u t N F e q := by
   have codeBound : base + A.pcOf A.n + 2 ^ 32 < 2 ^ 64 :=
     Nat.lt_of_le_of_lt (Nat.add_le_add_right (Nat.add_le_add_left hv.inWords _) _) hbase
-  intro N
-  induction N using Nat.strongRecOn with
-  | ind N ihN =>
-  intro k
-  induction k using Nat.strongRecOn with
-  | ind k ihk =>
-  intro i u F e q t hk hbound hat hrun hfinal htfp
+  intro N i
+  induction N, i using runInduction (n := A.n) with
+  | step N i ih =>
+  intro u F e q t hbound hat hrun hfinal htfp
   simp only [rcStep] at hbound ⊢
   obtain ⟨hi, hpc, hfp, hapLe, howner, hsame, hptr, hoffI, ⟨m₀, hreach⟩⟩ := hat
   have hok := hv.stmts i hi
@@ -789,23 +785,9 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     have past : ∀ {pc a}, rcArea A R i c.code = some a → u.pc + a.stop ≤ pc →
         base + A.pcOf A.n ≤ pc ∧ 0 < codeSize c.code := fun ha h =>
       rcArea_outside hipc ha (by rw [← hpc]; exact h)
-    obtain ⟨m, w, hmN, hp, hrest, hwout⟩ :=
-      hrun.split (fun x => Within (rcArea A R i c.code) u.pc c.size x.pc)
-    have hwout' : ¬ Within (rcArea A R i c.code) u.pc c.size w.pc := by
-      rcases hwout with h | ⟨rfl, rfl⟩
-      · exact h
-      · intro hin
-        rcases hin with hin | ⟨a, ha, h⟩
-        case inr =>
-          obtain ⟨r, hr, hret, htr⟩ := hfinal
-          have := (past ha h).1
-          have := hv.end_le hr
-          rw [Annot.size_ret hret] at this
-          omega
-        have := Annot.Contiguous.ret_past hv.layout hi (by simp [Annot.IsRet, hst]) hfinal
-        rw [hsize] at this
-        simp only [InRange, hpc] at hin
-        omega
+    obtain ⟨m, w, hmN, hwu, hwout, hp, hrest⟩ :=
+      hv.through_invoke (inside := Within (rcArea A R i c.code) u.pc c.size) hi (by simp [Annot.IsRet, hst]) hpc
+        (fun pc => Or.imp (hsize ▸ ·) fun ⟨_, ha, h⟩ => (past ha h).1) hrun hfinal
     have path := hp.bounded (live := A.Live mem enabled base s₀.fp) (fun _ h => h.2.1)
       (fun k v trail => hap (m₀ + k) v (hreach.append trail))
     have hl : Loaded mem u.pc (wordsOf c.code) := by rw [hpc]; exact Loaded.slice hload hslice
@@ -815,7 +797,7 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     obtain ⟨t', q', ht', hwpc, hpcle, ht0, htown, hwfp, hwap, hoffb, hq1, hq2, hqn, hsome, hptr',
         hwin⟩ :=
       rcInvoke_step (start := start) htotal hexb hl harea (by omega) (by omega)
-        (path.mono fun _ h => ⟨h.1.1, h.2⟩) hwout' hptr hroom
+        (path.mono fun _ h => ⟨h.1.1, h.2⟩) hwout hptr hroom
     simp only [rcStep] at hq2
     have hat' : RcAt A R mem enabled base start s₀ t' w F e q' := {
       lt := ht'
@@ -831,19 +813,13 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
         have := hoffI a ha
         omega
       reached := ⟨m₀ + m, hreach.append (hp.mono fun _ h => h.2.1)⟩ }
-    have hconcl : RcConcl A R mem base start w t (N - m) F e q' := by
+    have later : N - m < N ∨ (N - m = N ∧ A.n - t' < A.n - i) := by
       by_cases hm : m = 0
-      · subst hm
-        have hwu : w = u := by cases hp; rfl
-        subst hwu
-        have hqq : q' = q := by omega
-        subst hqq
-        have := ht0 rfl
-        exact ihk (A.n - t') (by omega) t' w F e q' t rfl (by simp only [rcStep]; omega) hat' (by simpa using hrest)
-          hfinal htfp
-      · exact ihN (N - m) (by omega) _ t' w F e q' t rfl
-          (by simp only [rcStep]; omega) hat' hrest hfinal htfp
-    obtain ⟨htf, htap, hret, B, hB1, hB2, hBn, hslot, hgood, hgoodt⟩ := hconcl
+      · have := ht0 hm
+        omega
+      · omega
+    obtain ⟨htf, htap, hret, B, hB1, hB2, hBn, hslot, hgood, hgoodt⟩ :=
+      ih (N - m) t' later w F e q' t (by simp only [rcStep]; omega) hat' hrest hfinal htfp
     simp only [rcStep] at hB2
     have hgu : RcGood A mem base start B u := by
       by_cases hsz : c.size = 0
@@ -856,9 +832,7 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
             · have := (past ha h).2
               simp only [Compiled.size] at hsz
               omega
-        subst hm
-        have hwu : w = u := by cases hp; rfl
-        subst hwu
+        obtain rfl := hwu hm
         rcases hgood.first_or_end with h | h
         · exact h
         · rw [h]; exact hgoodt
@@ -930,7 +904,7 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
         omega
       reached := ⟨m₀ + 1, hreach.append (.step live hstep (.done _))⟩ }
     obtain ⟨hwfp, hwapLe, hretc, Bc, hBc1, hBc2, hBcn, hslotc, hgoodc, hgoodcw⟩ :=
-      ihN m hmN (A.n - entry) entry w₀ (u.ap + 2) entry q w rfl
+      ih m entry (.inl hmN) w₀ (u.ap + 2) entry q w
         (Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) q) hbound)
         hatE callee hwret hwle
     simp only [rcStep] at hBc2
@@ -951,7 +925,7 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
         omega
       reached := ⟨m₀ + 1 + m + 1, ((hreach.append (.step live hstep (.done _))).append
         (callee.mono fun _ h => h.1)).append (.step live' hstep' (.done _))⟩ }
-    have hcont := ihN n' (by omega) (A.n - (i + 1)) (i + 1) v F e Bc t rfl
+    have hcont := ih n' (i + 1) (.inl (by omega)) v F e Bc t
       (by simp only [rcStep]; omega) hat₁ hrest hfinal htfp
     obtain ⟨htf, htap, hretf, Bf, hBf1, hBf2, hBfn, hslotf, hgoodf, hgoodft⟩ := hcont
     simp only [rcStep] at hBf2
@@ -987,7 +961,7 @@ theorem Annot.rcFlow {cell : CellRef} {k : Nat} {p : Felt}
       p.val + k ≤ r.val ∧ RunS mem (RcGood A mem base p.val r.val) N s₀ t ∧
       RcGood A mem base p.val r.val t := by
   obtain ⟨-, -, -, B, hB1, -, -, hslot, hgood, hgoodt⟩ :=
-    Annot.rcFlowAux hv hR (start := p.val) hbase hload htail htotal hap N _ e₀ s₀ s₀.fp e₀ (p.val + k) t rfl
+    Annot.rcFlowAux hv hR (start := p.val) hbase hload htail htotal hap N e₀ s₀ s₀.fp e₀ (p.val + k) t
       hbound
       { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, owner := howner, same := rfl
         off := fun a ha => by have := hoff₀ a ha; omega
@@ -1042,7 +1016,7 @@ theorem Annot.rc_of_none (hcar : R.car e₀ = none) (hbound : (N + 1) * rcStep <
     ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
       i < A.n → A.comp i = some c → RcHyp mem u c := by
   obtain ⟨-, -, -, B, -, -, hB0, -, hgood, hgoodt⟩ :=
-    Annot.rcFlowAux hv hR (start := 0) hbase hload htail htotal hap N _ e₀ s₀ s₀.fp e₀ 0 t rfl
+    Annot.rcFlowAux hv hR (start := 0) hbase hload htail htotal hap N e₀ s₀ s₀.fp e₀ 0 t
       (by omega)
       { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, owner := howner, same := rfl
         off := fun a ha => by have := hoff₀ a ha; omega

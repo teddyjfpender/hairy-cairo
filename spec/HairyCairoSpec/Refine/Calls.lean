@@ -327,6 +327,37 @@ def Annot.Live (A : Annot) (mem : Memory) (enabled : Bool) (base F : Nat) (x : R
   programPc mem enabled base (A.pcOf A.n) (base + A.words.length) x.pc ∧
     ¬ (A.RetPc base x.pc ∧ x.fp = F)
 
+/-- Induction along a run of `N` steps at statement `i`. The rest of the run is shorter, or it is the
+same run at a later statement, behind one without code. -/
+theorem runInduction {n : Nat} {motive : Nat → Nat → Prop}
+    (step : ∀ N i, (∀ M j, M < N ∨ (M = N ∧ n - j < n - i) → motive M j) → motive N i) (N i : Nat) :
+    motive N i :=
+  step N i fun M j _ => runInduction step M j
+termination_by (N, n - i)
+decreasing_by all_goals simp_wf; simp only [Prod.lex_def]; assumption
+
+/-- **A run through an invocation.** `inside` holds in the code of statement `i`, and perhaps behind all
+statements. The run to a `return` leaves it. -/
+theorem Annot.ValidC.through_invoke {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {base N F G i : Nat}
+    {u t : Registers} {inside : Nat → Prop} (hi : i < A.n) (other : ¬A.IsRet i) (hpc : u.pc = base + A.pcOf i)
+    (code : ∀ pc, inside pc → InRange u.pc (A.size i) pc ∨ base + A.pcOf A.n ≤ pc)
+    (hrun : RunS mem (fun x => A.Live mem enabled base G x ∧ A.Live mem enabled base F x) N u t)
+    (hfinal : A.RetPc base t.pc) :
+    ∃ m w, m ≤ N ∧ (m = 0 → w = u) ∧ ¬ inside w.pc ∧
+      RunS mem (fun x => inside x.pc ∧ A.Live mem enabled base G x ∧ A.Live mem enabled base F x) m u w ∧
+      RunS mem (fun x => A.Live mem enabled base G x ∧ A.Live mem enabled base F x) (N - m) w t := by
+  obtain ⟨m, w, hmN, run, rest, out⟩ := hrun.split (fun x => inside x.pc)
+  refine ⟨m, w, hmN, fun zero => ?_, ?_, run, rest⟩
+  · subst zero; cases run; rfl
+  · rcases out with out | ⟨rfl, rfl⟩
+    · exact out
+    · intro hin
+      have past := Annot.Contiguous.ret_past hv.layout hi other hfinal
+      obtain ⟨r, hr, hret, at_⟩ := hfinal
+      have last := hv.end_le hr
+      rw [Annot.size_ret hret] at last
+      rcases code _ hin with ⟨_, _⟩ | _ <;> omega
+
 /-- **A run through a call.** A run in frame `F` from a call to a `return` at or below that frame
 steps into the callee, whose own run ends at a `return` at or below the callee's frame. If that is the
 frame of the callee itself, the next step goes back behind the call, with the caller's `fp`. -/
@@ -526,19 +557,15 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
     (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
     (hrc : ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i → i < A.n →
       A.comp i = some c → RcHyp mem u c) :
-    ∀ (N k i : Nat) (u : Registers) (V : Env Value) (F : Nat) (f : Frm) (t : Registers),
-      A.n - i = k →
+    ∀ (N i : Nat) (u : Registers) (V : Env Value) (F : Nat) (f : Frm) (t : Registers),
       A.AtC mem enabled base s₀ i u V F f →
       RunS mem (fun x => A.Live mem enabled base s₀.fp x ∧ A.Live mem enabled base F x) N u t →
       A.RetPc base t.pc → t.fp ≤ F → A.ConclC mem enabled base s₀ t F f.ret f.apRet i V := by
   have codeBound : base + A.pcOf A.n < 2 ^ 64 := Nat.lt_of_le_of_lt (Nat.add_le_add_left hv.inWords _) hbase
-  intro N
-  induction N using Nat.strongRecOn with
-  | ind N ihN =>
-  intro k
-  induction k using Nat.strongRecOn with
-  | ind k ihk =>
-  intro i u V F f t hk hat hrun hfinal htfp
+  intro N i
+  induction N, i using runInduction (n := A.n) with
+  | step N i ih =>
+  intro u V F f t hat hrun hfinal htfp
   obtain ⟨hi, hpc, hfp, hapLe, ⟨E, hE, hag⟩, hfrm, hoff, ⟨m₀, hreach⟩⟩ := hat
   have hok := hv.stmts i hi
   unfold Annot.StmtOkC at hok
@@ -575,24 +602,15 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       (fun b br t xs hb ht => by
         obtain ⟨lt, exit, _⟩ := (hbr b br t xs hb ht).1
         exact ⟨lt, exit⟩)
-    obtain ⟨m, w, hmN, hp, hrest, hwout⟩ := hrun.split (fun x => fragmentPc helper u.pc c.size x.pc)
-    have hwout' : ¬ fragmentPc helper u.pc c.size w.pc := by
-      rcases hwout with h | ⟨rfl, rfl⟩
-      · exact h
-      · intro hin
-        have := Annot.Contiguous.ret_past hv.layout hi (by simp [Annot.IsRet, hst]) hfinal
-        rw [hsize] at this
-        rcases hin with inside | ⟨k, eq, outside⟩
-        · simp only [InRange, hpc] at inside
-          omega
-        · obtain ⟨r, hr, hret, htr⟩ := hfinal
-          have last := hv.end_le hr
-          rw [Annot.size_ret hret] at last
-          rw [eq] at place
-          have atEnd := RetSite.bounds (r := k) (size := A.pcOf A.n)
-            (offset := A.pcOf i) (ws := A.words) place
-          have := hv.inWords
-          omega
+    obtain ⟨m, w, hmN, hwu, hwout, hp, hrest⟩ :=
+      hv.through_invoke (inside := fragmentPc helper u.pc c.size) hi (by simp [Annot.IsRet, hst]) hpc
+        (by
+          rintro pc (inside | ⟨k, eq, rfl⟩)
+          · exact .inl (hsize ▸ inside)
+          · rw [eq] at place
+            have := RetSite.bounds (r := k) (size := A.pcOf A.n) (offset := A.pcOf i) (ws := A.words) place
+            exact .inr (by omega))
+        hrun hfinal
     have hsetting : c.Setting (sem ⟨mem, base + A.words.length⟩) ins mem u vals := {
       loaded := by rw [hpc]; exact Loaded.slice hload hslice
       pcBound := by rw [hpc]; omega
@@ -607,7 +625,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       have live : A.Live mem enabled base s₀.fp u := by
         cases hp with
         | done => exact absurd (Or.inl (show InRange u.pc c.size u.pc from
-            ⟨Nat.le_refl _, by omega⟩)) hwout'
+            ⟨Nat.le_refl _, by omega⟩)) hwout
         | step h _ _ => exact h.2.1
       exact hap (m₀+1) v (hreach.append (.step live step (.done v)))
     have path := hp.bounded (live := A.Live mem enabled base s₀.fp) (fun _ h => h.2.1)
@@ -615,7 +633,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
     obtain ⟨b, outs, br, hb, hwpc, advance, hwap, hwfp, houts, hrel⟩ :=
       himpl.transfer (enabled := enabled) place hpc hload hbase (by omega) hsetting
         (by have := hsetting.apBound; omega) hafter
-        (path.mono fun _ h => ⟨⟨h.1.1, h.1.2.1.1⟩, h.2⟩) hwout'
+        (path.mono fun _ h => ⟨⟨h.1.1, h.1.2.1.1⟩, h.2⟩) hwout
     obtain ⟨t', xs, hbrs, hpc'⟩ := hexit b br hb
     obtain ⟨⟨ht', hex, hxs, E', hE', hsub⟩, hfs⟩ := hbr b br t' xs hb hbrs
     obtain ⟨f₁, f', hf₁, hf', hret', hapr', hoffs⟩ := hfs
@@ -633,14 +651,12 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       frm := hf'
       off := fun a => hoffs.exact hoff hwap
       reached := ⟨m₀ + m, hreach.append (hp.mono fun _ h => h.2.1)⟩ }
-    have hconcl : A.ConclC mem enabled base s₀ t F f'.ret f'.apRet t' ((V.drop args).setAll xs outs) := by
+    have later : N - m < N ∨ (N - m = N ∧ A.n - t' < A.n - i) := by
       by_cases hm : m = 0
-      · subst hm
-        have hwu : w = u := by cases hp; rfl
-        subst hwu
-        have ht'i := hex.fallthrough (by omega)
-        exact ihk (A.n - t') (by omega) t' w _ F f' t rfl hat' (by simpa using hrest) hfinal htfp
-      · exact ihN (N - m) (by omega) _ t' w _ F f' t rfl hat' hrest hfinal htfp
+      · have := hex.fallthrough (by have := hwu hm; subst this; omega)
+        omega
+      · omega
+    have hconcl := ih (N - m) t' later w _ F f' t hat' hrest hfinal htfp
     rw [hret', hapr'] at hconcl
     have visit : A.Visit mem enabled base s₀ i b vals outs :=
       ⟨m₀, u, m, w, c, br, sem, args, brs, t', xs, arrives, hreach.append (hp.mono fun _ h => h.2.1), hc, hb,
@@ -675,7 +691,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
         rcases hfe0 with h | h <;> rw [h] at ha <;> cases ha
         omega
       reached := ⟨m₀ + 1, hreach.append (.step live hstep (.done _))⟩ }
-    rcases ihN m hmN (A.n - entry) entry w₀ _ (u.ap + 2) fe w rfl hatE callee hwret hwle with
+    rcases ih m entry (.inl hmN) w₀ _ (u.ap + 2) fe w hatE callee hwret hwle with
       ⟨rets, hretsC, hrsz, hrstk, hwfp, hwapLe, hwapD⟩ | hill
     case inr => exact Or.inr (.callIn hseen hvals hill)
     obtain ⟨v, n', hN, live', hstep', hvpc, hvfp, hvap, hrest⟩ := back hwfp
@@ -698,7 +714,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       off := fun a => hoffs.exact hoff (across_link hvap')
       reached := ⟨m₀ + 1 + m + 1, ((hreach.append (.step live hstep (.done _))).append
         (callee.mono fun _ h => h.1)).append (.step live' hstep' (.done _))⟩ }
-    have hconcl := ihN n' (by omega) (A.n - (i + 1)) (i + 1) v _ F f' t rfl hat₁ hrest hfinal htfp
+    have hconcl := ih n' (i + 1) (.inl (by omega)) v _ F f' t hat₁ hrest hfinal htfp
     rw [hret', hapr'] at hconcl
     rcases hconcl with ⟨vs, hret, hrest⟩ | hill
     · exact Or.inl ⟨vs, .call hseen hvals hretsC hlenR hret, hrest⟩
@@ -728,7 +744,7 @@ theorem Annot.soundSeen :
     (∃ vs, Returns (A.seen mem enabled base s₀) ⟨mem, base + A.words.length⟩ entry V₀ vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
     IllTyped (A.seen mem enabled base s₀) ⟨mem, base + A.words.length⟩ entry V₀ := by
-  have h := Annot.simC hv hbase hload htotal hap hrc N _ entry s₀ V₀ s₀.fp f t rfl
+  have h := Annot.simC hv hbase hload htotal hap hrc N entry s₀ V₀ s₀.fp f t
     { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, agree := hagree, frm := hfrm
       off := by intro a ha; rcases hoff with h | h <;> rw [h] at ha <;> cases ha; omega
       reached := ⟨0, .done s₀⟩ }
