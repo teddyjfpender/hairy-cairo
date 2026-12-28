@@ -167,11 +167,7 @@ private theorem append_exact {a e x : Felt}
     change t = ⟨s.pc+1,s.ap+0,s.fp⟩
     rw [← pc, ← ap, ← fp]
   -- The end reference is a buffer. Its field value may have wrapped.
-  simp only [RefExpr.eval,List.mapM_cons,List.mapM_nil,Option.bind_eq_bind,
-    Option.bind_eq_some_iff,Option.pure_def,Option.some.injEq] at arr
-  obtain ⟨p,_,_,⟨q,read,_,rfl,rfl⟩,eq⟩ := arr
-  cases eq
-  have single : RefExpr.eval m s [ee] = some [e] := by simp [RefExpr.eval,read]
+  obtain ⟨_, _, -, single, ⟨⟩⟩ := RefExpr.eval_pair arr
   obtain ⟨base,atBase,eq⟩ := RefExpr.eval_asBuffer buf single
   simp only [List.cons.injEq, and_true] at eq
   -- Inspect the assertion itself, not merely its descriptor output.

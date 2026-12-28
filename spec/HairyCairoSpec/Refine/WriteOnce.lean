@@ -83,15 +83,6 @@ theorem mul_offset (i : Felt) (n : Nat) :
 
 variable {H : Heap} {n : Nat} {a b : Felt} {xs ys : List Value} {v : Value}
 
-theorem mapM_length {α : Type} {f : α → Option Felt} : ∀ {js : List α} {v : Value},
-    js.mapM f = some v → v.length = js.length
-  | [], _, h => by cases h; rfl
-  | j :: js, v, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨_, _, w, hw, rfl⟩ := h
-    simp [mapM_length hw]
-
 theorem read_length {p : Felt} (h : H.read p n = some v) : v.length = n :=
   (mapM_length h).trans List.length_range
 
@@ -321,9 +312,7 @@ theorem append_cells {mem : Memory} {ce : CellRef} {p : Felt} :
       AssertsHold mem (arrayAppendCode ce ke cells) s → Heap.Cells mem (p.val + ke) xs
   | [], xs, _, _, _, hv, _ => by cases hv; exact trivial
   | c :: cs, xs, ke, s, hp, hv, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hv
-    obtain ⟨x, hx, xs, hxs, rfl⟩ := hv
+    obtain ⟨x, xs, hx, hxs, rfl⟩ := mapM_cons_some.mp hv
     have shift : arrayAppendCode ce ke (c :: cs) =
         ⟨.assertEq c (.doubleDeref ce ke), false⟩ :: arrayAppendCode ce (ke + 1) cs := by
       simp only [arrayAppendCode, List.mapIdx_cons, Int.natCast_add, List.cons.injEq]
@@ -358,10 +347,7 @@ theorem append_found {ins : List RefExpr} {c : Compiled} {mem : Memory} {s u : R
   rename_i es ee elem
   obtain ⟨arr, rest, harr, hrest, ⟨⟩⟩ := evalRefs_cons.mp set.inputs
   obtain ⟨w, rest, hw, hrest, ⟨⟩⟩ := evalRefs_cons.mp hrest
-  simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, Option.bind_eq_bind,
-    Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, List.cons.injEq] at harr
-  obtain ⟨x, hx, _, ⟨y, hy, _, rfl, rfl⟩, rfl, rfl, _⟩ := harr
-  have hb : RefExpr.eval mem s [ee] = some [b] := by simp [RefExpr.eval, hy]
+  obtain ⟨_, _, -, hb, ⟨⟩⟩ := RefExpr.eval_pair harr
   obtain ⟨p, hp, hv⟩ := RefExpr.eval_asBuffer he hb
   simp only [List.cons.injEq, and_true] at hv
   have size := arrayAppendCode_size ce ke cells

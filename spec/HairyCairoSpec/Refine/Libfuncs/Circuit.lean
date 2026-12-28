@@ -56,11 +56,9 @@ theorem circuitInputImpl_sound (h : circuitInputImpl T ins = some c) :
   intro mem s vs e checks flag hf
   obtain ⟨pair,_,hpair,tail,rfl⟩ := evalRefs_cons.mp e.inputs
   obtain ⟨xs,_,hv,⟨⟩,rfl⟩ := evalRefs_cons.mp tail
-  simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, CellExpr.eval, Option.bind_eq_bind,
-    Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hpair
-  obtain ⟨start, hs, _, ⟨limit, hl, _, rfl, rfl⟩, rfl⟩ := hpair
-  change es.eval mem s = some start at hs
-  have startRef : RefExpr.eval mem s [es] = some [start] := by simp [RefExpr.eval, hs]
+  obtain ⟨start, limit, startRef, limitRef, rfl⟩ := RefExpr.eval_pair hpair
+  obtain ⟨_, _, hl, _, ⟨⟩⟩ := mapM_cons_some.mp limitRef
+  change cl.read mem s = some limit at hl
   obtain ⟨base, hp, eq⟩ := RefExpr.eval_asBuffer hr startRef
   cases eq
   obtain ⟨writes, add, sub, -⟩ := Checks.holds_append checks

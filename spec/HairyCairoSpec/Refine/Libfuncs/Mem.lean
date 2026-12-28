@@ -102,56 +102,61 @@ theorem Felt.add_sub_cancel (y b : Felt) : (y + b) - b = y := by
   simp only [PRIME_eq] at *
   omega
 
+/-- The instruction after which `d` holds `e`. A difference and a quotient are asserted the other way
+round, as a sum and a product. -/
+def storeInstr (d : CellRef) (inc : Bool) : CellExpr → Option Instr
+  | .deref c => some ⟨.assertEq d (.deref c), inc⟩
+  | .doubleDeref c k => some ⟨.assertEq d (.doubleDeref c k), inc⟩
+  | .imm v => some ⟨.assertEq d (.imm v), inc⟩
+  | .binOp .add a b => some ⟨.assertEq d (.binOp .add a b), inc⟩
+  | .binOp .mul a b => some ⟨.assertEq d (.binOp .mul a b), inc⟩
+  | .binOp .sub a b => some ⟨.assertEq a (.binOp .add d b), inc⟩
+  | .binOp .div a b => if validDivisor b then some ⟨.assertEq a (.binOp .mul d b), inc⟩ else none
+
+theorem storeInstr_sem {d : CellRef} {inc : Bool} {e : CellExpr} {i : Instr} {mem : Memory}
+    {s t : Registers} (h : storeInstr d inc e = some i) (hs : i.Sem mem s t)
+    {v : Felt} (hv : e.eval mem s = some v) :
+    (∃ y, d.read mem s = some y ∧ e.eval mem s = some y) ∧
+      t.pc = s.pc + i.size ∧ t.ap = s.ap + incApBy inc ∧ t.fp = s.fp := by
+  cases e with
+  | deref | doubleDeref | imm => cases h; exact hs
+  | binOp op a b =>
+    cases op with
+    | add | mul =>
+      cases h; obtain ⟨⟨x, hx, hr⟩, regs⟩ := hs
+      refine ⟨⟨x, hx, ?_⟩, regs⟩
+      simpa [ResOperand.eval, CellExpr.eval, Operation.apply] using hr
+    | sub =>
+      cases h; obtain ⟨⟨x, hx, hr⟩, regs⟩ := hs
+      simp only [ResOperand.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hr
+      obtain ⟨y, hy, bv, hb, hxy⟩ := hr
+      refine ⟨⟨y, hy, ?_⟩, regs⟩
+      simp only [CellExpr.eval, hx, hb, Option.bind_some, Option.map_some, Option.some.injEq]
+      rw [← hxy]; exact Felt.add_sub_cancel y bv
+    | div =>
+      simp only [storeInstr] at h
+      split at h
+      · cases h; obtain ⟨⟨x, hx, hr⟩, regs⟩ := hs
+        simp only [ResOperand.eval, Operation.apply, Option.bind_eq_some_iff,
+          Option.map_eq_some_iff] at hr
+        obtain ⟨y, hy, bv, hb, hxy⟩ := hr
+        rw [← hxy] at hx
+        obtain rfl := CellExpr.div_eq_of_mul hx hb hv
+        exact ⟨⟨y, hy, hv⟩, regs⟩
+      · cases h
+
 /-- One stored cell: `[ap]` gets the value, and the registers move as `ap++` says. -/
 theorem storeCellInstr_sem {e : CellExpr} {i : Instr} {mem : Memory} {s t : Registers}
     (h : storeCellInstr e = some i) (hs : i.Sem mem s t)
     {v : Felt} (hv : e.eval mem s = some v) :
     (∃ y, mem s.ap = some y ∧ e.eval mem s = some y) ∧
       t.pc = s.pc + i.size ∧ t.ap = s.ap + 1 ∧ t.fp = s.fp := by
-  cases e with
-  | deref c =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    rw [CellRef.read_ap0] at hx
-    exact ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩
-  | doubleDeref c k =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    rw [CellRef.read_ap0] at hx
-    exact ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩
-  | imm v =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    rw [CellRef.read_ap0] at hx
-    exact ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩
-  | binOp op a b =>
-    cases op with
-    | add =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      rw [CellRef.read_ap0] at hx
-      refine ⟨⟨x, hx, ?_⟩, hpc, hap, hfp⟩
-      simpa [ResOperand.eval, CellExpr.eval, Operation.apply] using hr
-    | mul =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      rw [CellRef.read_ap0] at hx
-      refine ⟨⟨x, hx, ?_⟩, hpc, hap, hfp⟩
-      simpa [ResOperand.eval, CellExpr.eval, Operation.apply] using hr
-    | sub =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      simp only [ResOperand.eval, CellRef.read_ap0, Option.bind_eq_some_iff,
-        Option.map_eq_some_iff] at hr
-      obtain ⟨y, hy, bv, hb, hxy⟩ := hr
-      refine ⟨⟨y, hy, ?_⟩, hpc, hap, hfp⟩
-      simp only [CellExpr.eval, hx, hb, Option.bind_some, Option.map_some, Option.some.injEq]
-      rw [← hxy]; exact Felt.add_sub_cancel y bv
-    | div =>
-      simp only [storeCellInstr] at h
-      split at h
-      · cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-        simp only [ResOperand.eval, Operation.apply, CellRef.read_ap0, Option.bind_eq_some_iff,
-          Option.map_eq_some_iff] at hr
-        obtain ⟨y, hy, bv, hb, hxy⟩ := hr
-        rw [← hxy] at hx
-        obtain rfl := CellExpr.div_eq_of_mul hx hb hv
-        exact ⟨⟨y, hy, hv⟩, hpc, hap, hfp⟩
-      · cases h
+  have same : storeCellInstr e = storeInstr ⟨.ap, 0⟩ true e := by
+    cases e with
+    | binOp op => cases op <;> rfl
+    | _ => rfl
+  have made := storeInstr_sem (same ▸ h) hs hv
+  rwa [CellRef.read_ap0] at made
 
 theorem storeCells_length {d : Nat} {es : List CellExpr} {code : List Instr}
     (h : storeCells d es = some code) : code.length = es.length := by
@@ -189,9 +194,7 @@ theorem storeCells_run {mem : Memory} {base total : Nat} {s₀ : Registers} :
       Option.some.injEq] at hc
     obtain ⟨i, hi, is, his, rfl⟩ := hc
     simp only [List.all_cons, Bool.and_eq_true] at hv
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hvs
-    obtain ⟨v, hev, vs', hvs', rfl⟩ := hvs
+    obtain ⟨v, vs', hev, hvs', rfl⟩ := mapM_cons_some.mp hvs
     have hsz := i.size_pos
     rw [codeSize_cons] at he
     have hin : InRange base total s.pc := ⟨hb, by omega⟩
@@ -218,9 +221,7 @@ theorem mapM_length {α β : Type} {f : α → Option β} :
     ∀ {l : List α} {vs : List β}, l.mapM f = some vs → vs.length = l.length
   | [], vs, h => by cases h; rfl
   | a :: l, vs, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨_, _, ws, hws, rfl⟩ := h
+    obtain ⟨_, ws, _, hws, rfl⟩ := mapM_cons_some.mp h
     simp [mapM_length hws]
 
 theorem mapM_range' {β : Type} {f : Nat → Option β} :

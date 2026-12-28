@@ -23,9 +23,7 @@ theorem mapM_drop {α β : Type} {f : α → Option β} :
   | [], vs, k, h => by
     simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h; subst h; simp
   | a :: l, vs, k, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨w, hw, ws, hws, rfl⟩ := h
+    obtain ⟨w, ws, hw, hws, rfl⟩ := mapM_cons_some.mp h
     cases k with
     | zero => simp [List.mapM_cons, hw, hws]
     | succ k => simpa using mapM_drop k hws
@@ -37,9 +35,7 @@ theorem mapM_append' {α β : Type} {f : α → Option β} :
   | [], _, v₁, _, h₁, h₂ => by
     simp only [List.mapM_nil, Option.pure_def, Option.some.injEq] at h₁; subst h₁; simpa using h₂
   | a :: l, _, v₁, _, h₁, h₂ => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h₁
-    obtain ⟨w, hw, ws, hws, rfl⟩ := h₁
+    obtain ⟨w, ws, hw, hws, rfl⟩ := mapM_cons_some.mp h₁
     simp [List.mapM_cons, hw, mapM_append' hws h₂]
 
 /-- The padding cells evaluate to zeros. -/
@@ -78,9 +74,7 @@ theorem inputEnum {mem : Memory} {s : Registers} {cell : CellRef} {inner : RefEx
     (h : evalRefs mem s [.deref cell :: inner] = some vs) :
     ∃ x iv, cell.read mem s = some x ∧ inner.eval mem s = some iv ∧ vs = [x :: iv] := by
   obtain ⟨v, _, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp h
-  simp only [RefExpr.eval, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-    Option.pure_def, Option.some.injEq] at hv
-  obtain ⟨x, hx, iv, hiv, rfl⟩ := hv
+  obtain ⟨x, iv, hx, hiv, rfl⟩ := mapM_cons_some.mp hv
   exact ⟨x, iv, hx, hiv, rfl⟩
 
 /-- `enum_match` on a two-variant enum: `jmp rel T if [selector] != 0`. -/

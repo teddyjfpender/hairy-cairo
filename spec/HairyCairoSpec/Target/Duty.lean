@@ -120,8 +120,7 @@ theorem mapM_each {α β : Type} {f : α → Option β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ∀ x ∈ xs, (f x).isSome
   | [], _, _, x, hx => by cases hx
   | x :: xs, ys, h, z, hz => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨y, hy, zs, hzs, _⟩ := h
+    obtain ⟨y, zs, hy, hzs, _⟩ := mapM_cons_some.mp h
     rcases List.mem_cons.mp hz with rfl | hz
     · simp [hy]
     · exact mapM_each hzs z hz
@@ -253,9 +252,7 @@ theorem storeCells_walk {s₀ : Registers} : ∀ {d o : Nat} {es : List CellExpr
     simp only [storeCells, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hc
     obtain ⟨i, hi, is, his, rfl⟩ := hc
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hv
-    obtain ⟨v, hev, vs', hvs', rfl⟩ := hv
+    obtain ⟨v, vs', hev, hvs', rfl⟩ := mapM_cons_some.mp hv
     have first := hm 0 v rfl
     obtain ⟨a, r, rfl, holds⟩ := storeCell_walk (s := ⟨s.pc + o, s.ap + d, s.fp⟩) hi
       ((CellExpr.eval_shift (s := s) (t := ⟨s.pc + o, s.ap + d, s.fp⟩) rfl rfl _).trans hev) (by simpa using first)

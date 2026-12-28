@@ -333,9 +333,7 @@ theorem mapM_some_mem {α β : Type} {f : α → Option β} :
     ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ∀ x ∈ xs, ∃ y ∈ ys, f x = some y
   | [], _, _, x, hx => by cases hx
   | a :: as, ys, h, x, hx => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨b, hb, bs, hbs, rfl⟩ := h
+    obtain ⟨b, bs, hb, hbs, rfl⟩ := mapM_cons_some.mp h
     rcases List.mem_cons.mp hx with rfl | hx
     · exact ⟨b, List.mem_cons_self .., hb⟩
     · obtain ⟨y, hy, hfy⟩ := mapM_some_mem hbs x hx

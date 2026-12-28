@@ -87,12 +87,9 @@ private theorem zeroStep {k : LibfuncSem} {builder : List RefExpr → Option Com
     exact ⟨h,by simp [size],rfl,rfl,rfl,by simp⟩
   · let s := MathStructural.start x.length
     refine ⟨_,_,MathStructural.image x,s,s,built (MathStructural.slots x.length),?_,.done _,
-      by simp [MathStruct.empty,InRange,Compiled.size,codeSize_nil]⟩
-    exact ⟨by simp [MathStruct.empty,Loaded,wordsOf], by simp [s,MathStructural.start],
-      by simp [s,MathStructural.start]; omega,
-      by simp [MathStruct.empty,InRange,Compiled.size,codeSize_nil,Exit.pc],
-      by simp [evalRefs, s, MathStructural.input], pred.typed, by simp [MathStruct.empty,RcHyp],
-      fun _ => rfl⟩
+      Compiled.names_outside _ _ _⟩
+    exact .names (by simp [s,MathStructural.start]) (by simp [s,MathStructural.start]; omega)
+      (by simp [evalRefs, s, MathStructural.input]) pred.typed fun _ => rfl
 
 private theorem moved (k : Math.Structural.Op) {x : Value} (size : x.length ≤ 32767)
     (outs : List (Packet Felt)) (cells : outs.map Prod.snd = Math.Structural.result k x) :

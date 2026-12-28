@@ -250,26 +250,21 @@ theorem preserved {l : Placement} {x : Nat} (inside : Admitted l x) : Preserved 
   refine ⟨embed_iff.mpr ⟨inside.1,rfl⟩, read_nat inside.1 (Nat.le_of_lt bound),
     ⟨trivial, Nat.zero_lt_one, ⟨rfl,rfl⟩, passthrough_det⟩, ?_⟩
   intro mem s t n setting run _
-  have outside : ¬ InRange s.pc (projection l).size s.pc := by
-    simp [projection, Compiled.size, InRange, codeSize_nil]
-  obtain ⟨rfl, rfl⟩ := run.stop outside
+  obtain ⟨rfl, rfl⟩ := run.stop (Compiled.names_outside _ _ _)
   exact ⟨rfl,rfl,_,rfl,rfl,rfl,rfl,rfl,setting.inputs,rfl,rfl⟩
 
 theorem projected {l : Placement} {x : Nat} (inside : Admitted l x) : Projected l x := by
   let c := projection l
   let mem := frame c (Felt.ofNat' x) [] []
   have entry : c.Setting passthrough [l.ref] mem start [[Felt.ofNat' x]] := by
-    refine ⟨by simp [c, projection, Loaded, wordsOf], by decide, by decide,
-      by simp [c, projection, InRange, Compiled.size, codeSize_nil, Exit.pc], ?_, trivial,
-      by simp [c, projection, RcHyp], fun _ => rfl⟩
+    refine .names (by decide) (by decide) ?_ trivial fun _ => rfl
     cases l with
     | parameter => rfl
     | literal n =>
       have eq : x = n := inside.2
       subst n
       simp [Placement.ref, evalRefs, RefExpr.eval, CellExpr.eval, Felt.ofInt_natCast]
-  have exit : ¬ InRange 0 c.size start.pc := by
-    simp [start, c, projection, Compiled.size, InRange, codeSize_nil]
+  have exit : ¬ InRange 0 c.size start.pc := Compiled.names_outside _ _ _
   exact ⟨mem,entry,.done _,exit,((preserved inside).2.2.2 _ _ _ _ entry (.done _) exit).2.2⟩
 
 end HairyCairoSpec.Refine.MathAddress

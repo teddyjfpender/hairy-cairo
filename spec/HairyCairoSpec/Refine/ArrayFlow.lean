@@ -279,17 +279,6 @@ def Op.Effect (W W' : World) : Op → List Value → List Value → Prop
   | .unbox n, ins, outs => ∃ p x, ins = [[p]] ∧ outs = [x] ∧ W.heap.read p n = some x
   | _, _, _ => True
 
-private theorem mapM_get {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β},
-    xs.mapM f = some ys → ∀ {b : Nat} {y : β}, ys[b]? = some y → ∃ x, xs[b]? = some x ∧ f x = some y
-  | [], ys, h, b, y, hy => by simp at h; subst h; simp at hy
-  | x :: xs, ys, h, b, y, hy => by
-    simp only [List.mapM_cons, Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.some.injEq] at h
-    obtain ⟨z, hz, zs, hzs, rfl⟩ := h
-    cases b with
-    | zero => simp at hy; subst hy; exact ⟨x, rfl, hz⟩
-    | succ b => simpa using mapM_get hzs (by simpa using hy)
-
 private theorem cells_of {H : Heap} : ∀ {x : Value} {a : Nat}, (∀ i y, x[i]? = some y → H (a + i) = some y) →
     H.Cells a x
   | [], _, _ => trivial
@@ -299,7 +288,7 @@ private theorem cells_of {H : Heap} : ∀ {x : Value} {a : Nat}, (∀ i y, x[i]?
 
 private theorem read_get {H : Heap} {p : Felt} {n : Nat} {x : Value} (h : H.read p n = some x) :
     ∀ {i : Nat} {y : Felt}, x[i]? = some y → H (p.val + i) = some y := fun {i y} hy => by
-  obtain ⟨j, hj, hf⟩ := mapM_get h hy
+  obtain ⟨j, hj, hf⟩ := mapM_getElem? h hy
   obtain ⟨_, rfl⟩ := List.getElem?_eq_some_iff.mp hj
   simpa using hf
 
@@ -926,12 +915,10 @@ theorem Live.get {W : World} {c : Env Slot} {V : Env Value} (h : Live W c V) : �
     {vs : List Value}, c.get xs = some ss → V.get xs = some vs → Slots W ss vs
   | [], ss, vs, hs, hv => by cases hs; cases hv; trivial
   | x :: xs, ss, vs, hs, hv => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hs hv
-    obtain ⟨s, hs, ss, hss, rfl⟩ := hs
-    obtain ⟨v, hv, vs, hvs, rfl⟩ := hv
-    obtain ⟨w, hw, l, g⟩ := h x s hs
-    cases hv.symm.trans hw
+    obtain ⟨s, ss, hs₀, hss, rfl⟩ := mapM_cons_some.mp hs
+    obtain ⟨v, vs, hv₀, hvs, rfl⟩ := mapM_cons_some.mp hv
+    obtain ⟨w, hw, l, g⟩ := h x s hs₀
+    cases hv₀.symm.trans hw
     exact ⟨⟨l, g⟩, h.get hss hvs⟩
 
 theorem Live.drop {W : World} {c : Env Slot} {V : Env Value} (h : Live W c V) (xs : List Nat) :

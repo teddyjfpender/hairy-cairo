@@ -62,9 +62,7 @@ theorem eval_splitBy {mem : Memory} {s : Registers} :
       | nil => intro w hw k; cases hw; simp
       | cons e l ih =>
         intro w hw k
-        simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-          Option.pure_def, Option.some.injEq] at hw
-        obtain ⟨x, hx, w', hw', rfl⟩ := hw
+        obtain ⟨x, w', hx, hw', rfl⟩ := mapM_cons_some.mp hw
         cases k with
         | zero => simp [hx, hw']
         | succ k =>
@@ -171,44 +169,11 @@ theorem storeLocalCellInstr_sem {d : CellRef} {e : CellExpr} {i : Instr} {mem : 
     {v : Felt} (hv : e.eval mem s = some v) :
     (∃ y, d.read mem s = some y ∧ e.eval mem s = some y) ∧
       t.pc = s.pc + i.size ∧ t.ap = s.ap ∧ t.fp = s.fp := by
-  cases e with
-  | deref c =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    exact ⟨⟨x, hx, hr⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-  | doubleDeref c k =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    exact ⟨⟨x, hx, hr⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-  | imm v =>
-    cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-    exact ⟨⟨x, hx, hr⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-  | binOp op a b =>
-    cases op with
-    | add =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      refine ⟨⟨x, hx, ?_⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-      simpa [ResOperand.eval, CellExpr.eval, Operation.apply] using hr
-    | mul =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      refine ⟨⟨x, hx, ?_⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-      simpa [ResOperand.eval, CellExpr.eval, Operation.apply] using hr
-    | sub =>
-      cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-      simp only [ResOperand.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hr
-      obtain ⟨y, hy, bv, hb, hxy⟩ := hr
-      refine ⟨⟨y, hy, ?_⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-      simp only [CellExpr.eval, hx, hb, Option.bind_some, Option.map_some, Option.some.injEq]
-      rw [← hxy]; exact Felt.add_sub_cancel y bv
-    | div =>
-      simp only [storeLocalCellInstr] at h
-      split at h
-      · cases h; obtain ⟨⟨x, hx, hr⟩, hpc, hap, hfp⟩ := hs
-        simp only [ResOperand.eval, Operation.apply, Option.bind_eq_some_iff,
-          Option.map_eq_some_iff] at hr
-        obtain ⟨y, hy, bv, hb, hxy⟩ := hr
-        rw [← hxy] at hx
-        obtain rfl := CellExpr.div_eq_of_mul hx hb hv
-        exact ⟨⟨y, hy, hv⟩, hpc, by simpa [incApBy] using hap, hfp⟩
-      · cases h
+  have same : storeLocalCellInstr d e = storeInstr d false e := by
+    cases e with
+    | binOp op => cases op <;> rfl
+    | _ => rfl
+  exact storeInstr_sem (same ▸ h) hs hv
 
 /-- The run of a sequence of local stores: `ap` and `fp` stay, and each local cell ends up
 holding its expression's value. -/
@@ -242,9 +207,7 @@ theorem storeLocalCells_run {mem : Memory} {base total : Nat} {s₀ : Registers}
       Option.some.injEq] at hc
     obtain ⟨i, hi, is, his, rfl⟩ := hc
     simp only [List.all_cons, Bool.and_eq_true] at hv
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hvs
-    obtain ⟨v, hev, vs', hvs', rfl⟩ := hvs
+    obtain ⟨v, vs', hev, hvs', rfl⟩ := mapM_cons_some.mp hvs
     have hsz := i.size_pos
     rw [codeSize_cons] at he
     have hin : InRange base total s.pc := ⟨hb, by omega⟩

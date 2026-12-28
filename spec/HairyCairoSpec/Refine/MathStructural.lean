@@ -138,10 +138,9 @@ theorem constructed (k : Op) (v : Sierra.Value) (width : v.length ≤ 32768) :
       c.Setting (sem k) rs (image v) s [v] ∧
       c.Outcome (sem k) (image v) s s 0 [v] (answer k v).branch (answer k v).outputs := by
   have h := input v
-  refine ⟨_,built k _,rfl,.done _,by simp [InRange, Compiled.size,codeSize_nil],?_,?_⟩
-  · exact ⟨by simp [Loaded,wordsOf], by simp [start], by simp [start]; omega,
-      by simp [InRange, Compiled.size,codeSize_nil, Exit.pc], by simp [evalRefs,h],
-      (exact_result k v).typed, by simp [RcHyp], fun _ => rfl⟩
+  refine ⟨_,built k _,rfl,.done _,Compiled.names_outside _ _ _,?_,?_⟩
+  · exact .names (by simp [start]) (by simp [start]; omega) (by simp [evalRefs,h])
+      (exact_result k v).typed fun _ => rfl
   · refine ⟨_,rfl,by simp [Exit.pc, Compiled.size,codeSize_nil],rfl,rfl,rfl,?_,(exact_result k v).valid⟩
     cases k <;> simp [answer, result, evalRefs,h]
 

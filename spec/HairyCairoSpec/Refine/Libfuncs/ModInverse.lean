@@ -347,20 +347,13 @@ theorem AfterDrops.valid {V : Env Value} {H : RunContext} {ys : List Value}
   | now checks => exact checks.valid tail get ready
   | bundle plan => exact plan.valid tail get ready
   | @drop i x fresh stmt _ ih =>
-    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, next⟩ := tail.next stmt (by
-      intro vs get
-      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-      obtain ⟨v, _, _, rfl, rfl⟩ := get
-      exact ⟨v, rfl⟩)
+    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, next⟩ := tail.next stmt Chain.identity_typed
     have saved := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
     exact ih next (saved.trans get)
   | @unary i x y sem read write typed stmt _ ih =>
     obtain ⟨_, _, ws, _, _, next⟩ := tail.next stmt (by
       intro vs vals
-      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at vals
-      obtain ⟨v, _, _, rfl, rfl⟩ := vals
+      obtain ⟨v, _, _, ⟨⟩, rfl⟩ := mapM_cons_some.mp vals
       exact typed _ v)
     have saved := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
     apply ih next

@@ -102,12 +102,8 @@ theorem derefCells_eval {mem : Memory} {s : Registers} :
     simp [RefExpr.derefCells] at hc; subst hc
     simp [RefExpr.eval] at hv; subst hv; rfl
   | e :: r, cells, v, hc, hv => by
-    simp only [RefExpr.derefCells, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at hc
-    obtain ⟨c, -, cs, hcs, rfl⟩ := hc
-    simp only [RefExpr.eval, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at hv
-    obtain ⟨x, -, xs, hxs, rfl⟩ := hv
+    obtain ⟨c, cs, -, hcs, rfl⟩ := mapM_cons_some.mp hc
+    obtain ⟨x, xs, -, hxs, rfl⟩ := mapM_cons_some.mp hv
     simp only [List.length_cons, Nat.add_right_cancel_iff]
     exact derefCells_eval (r := r) hcs hxs
 
@@ -155,11 +151,7 @@ theorem arrayAppendImpl_sound {ins : List RefExpr} {c : Compiled}
   -- The inputs.
   obtain ⟨varr, vs₁, hvarr, hvs₁, rfl⟩ := evalRefs_cons.mp hs.inputs
   obtain ⟨vel, vs₂, hvel, ⟨⟩, rfl⟩ := evalRefs_cons.mp hvs₁
-  simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, Option.bind_eq_bind,
-    Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hvarr
-  obtain ⟨x, hx, _, ⟨y, hy, _, rfl, rfl⟩, rfl⟩ := hvarr
-  have hx' : RefExpr.eval mem s [es] = some [x] := by simp [RefExpr.eval, hx]
-  have hy' : RefExpr.eval mem s [ee] = some [y] := by simp [RefExpr.eval, hy]
+  obtain ⟨x, y, hx', hy', rfl⟩ := RefExpr.eval_pair hvarr
   obtain ⟨ps, hps, hxv⟩ := RefExpr.eval_asBuffer hs' hx'
   obtain ⟨pe, hpe, hyv⟩ := RefExpr.eval_asBuffer he' hy'
   simp only [List.cons.injEq, and_true] at hxv hyv

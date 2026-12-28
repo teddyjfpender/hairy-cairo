@@ -283,15 +283,9 @@ theorem arrayAppend_serves (h : arrayAppendImpl ins = some c) :
   · rintro m s _ cur hev ⟨a, b, v, rfl⟩ _ _ _ _ w
     simp only [refs_cons] at hev
     obtain ⟨pair, elt, -⟩ := hev
-    have split : RefExpr.eval m s [es] = some [a] ∧ RefExpr.eval m s [ee] = some [b] := by
-      simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, Option.bind_eq_bind, Option.bind_eq_some_iff,
-        Option.pure_def, Option.some.injEq, List.cons.injEq] at pair ⊢
-      obtain ⟨x, hx, _, ⟨y, hy, _, rfl, rfl⟩, e₁, e₂⟩ := pair
-      simp only [List.cons.injEq, and_true] at e₂
-      subst e₁ e₂
-      exact ⟨⟨_, hx, _, rfl, rfl, rfl⟩, ⟨_, hy, _, rfl, rfl, rfl⟩⟩
-    obtain ⟨p, hp, e⟩ := RefExpr.eval_asBuffer h2 split.2
-    obtain ⟨q, hq, e'⟩ := RefExpr.eval_asBuffer h1 split.1
+    obtain ⟨_, _, start, stop, ⟨⟩⟩ := RefExpr.eval_pair pair
+    obtain ⟨p, hp, e⟩ := RefExpr.eval_asBuffer h2 stop
+    obtain ⟨q, hq, e'⟩ := RefExpr.eval_asBuffer h1 start
     simp only [List.cons.injEq, and_true] at e e'
     have len : v.length = cells.length := derefCells_eval h3 elt
     refine append_walk hp h3 elt ?_ ?_

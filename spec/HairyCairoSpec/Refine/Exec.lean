@@ -64,6 +64,30 @@ theorem relJump_small {pc : Nat} {k : Int} (hpc : pc < 2 ^ 65) (h0 : 0 ≤ k) (h
 theorem apAdd_small {ap : Nat} {k : Int} (hap : ap < 2 ^ 65) (h0 : 0 ≤ k) (h1 : k < 2 ^ 32) :
     (ap + (Felt.ofInt k).val) % PRIME = ap + k.toNat := relJump_small hap h0 h1
 
+/-- Mapping a partial function over a list, one element at a time. `Env.get`, `RefExpr.eval` and
+`evalRefs` are such maps, so this takes all of them apart. -/
+theorem mapM_cons_some {α β : Type} {f : α → Option β} {x : α} {xs : List α} {ys : List β} :
+    (x :: xs).mapM f = some ys ↔ ∃ y zs, f x = some y ∧ xs.mapM f = some zs ∧ ys = y :: zs := by
+  rw [List.mapM_cons]
+  cases f x <;> cases xs.mapM f <;> simp [eq_comm]
+
+/-- The result at an index comes from the argument at that index. -/
+theorem mapM_getElem? {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β},
+    xs.mapM f = some ys → ∀ {b : Nat} {y : β}, ys[b]? = some y → ∃ x, xs[b]? = some x ∧ f x = some y
+  | [], _, h, _, _, hy => by cases h; cases hy
+  | x :: _, _, h, 0, _, hy => by obtain ⟨_, _, hz, _, rfl⟩ := mapM_cons_some.mp h; cases hy; exact ⟨x, rfl, hz⟩
+  | _ :: _, _, h, _ + 1, _, hy => by
+    obtain ⟨_, _, _, hzs, rfl⟩ := mapM_cons_some.mp h
+    exact mapM_getElem? hzs hy
+
+/-- The two cells of a pair are references of their own. -/
+theorem RefExpr.eval_pair {mem : Memory} {s : Registers} {a b : CellExpr} {v : Value}
+    (h : RefExpr.eval mem s [a, b] = some v) :
+    ∃ x y, RefExpr.eval mem s [a] = some [x] ∧ RefExpr.eval mem s [b] = some [y] ∧ v = [x, y] := by
+  obtain ⟨x, _, hx, rest, rfl⟩ := mapM_cons_some.mp h
+  obtain ⟨y, _, hy, ⟨⟩, rfl⟩ := mapM_cons_some.mp rest
+  exact ⟨x, y, mapM_cons_some.mpr ⟨x, [], hx, rfl, rfl⟩, mapM_cons_some.mpr ⟨y, [], hy, rfl, rfl⟩, rfl⟩
+
 /-- Reading the value of a one-cell deref reference. -/
 theorem evalRefs_single_deref {mem : Memory} {s : Registers} {c : CellRef} {vs : List Value} :
     evalRefs mem s [[.deref c]] = some vs ↔ ∃ x, c.read mem s = some x ∧ vs = [[x]] := by
@@ -78,12 +102,7 @@ theorem evalRefs_nil (mem : Memory) (s : Registers) : evalRefs mem s [] = some [
 theorem evalRefs_cons {mem : Memory} {s : Registers} {r : RefExpr} {rs : List RefExpr}
     {vs : List Value} :
     evalRefs mem s (r :: rs) = some vs ↔
-      ∃ v vs', r.eval mem s = some v ∧ evalRefs mem s rs = some vs' ∧ vs = v :: vs' := by
-  simp only [evalRefs, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-    Option.pure_def, Option.some.injEq]
-  constructor
-  · rintro ⟨v, hv, vs', hvs, rfl⟩; exact ⟨v, vs', hv, hvs, rfl⟩
-  · rintro ⟨v, vs', hv, hvs, rfl⟩; exact ⟨v, hv, vs', hvs, rfl⟩
+      ∃ v vs', r.eval mem s = some v ∧ evalRefs mem s rs = some vs' ∧ vs = v :: vs' := mapM_cons_some
 
 /-- Reading a buffer reference `[c] + k`: the pointer value plus `k`. -/
 theorem RefExpr.eval_asBuffer {mem : Memory} {s : Registers} {r : RefExpr} {c : CellRef} {k : Nat}
@@ -92,9 +111,7 @@ theorem RefExpr.eval_asBuffer {mem : Memory} {s : Registers} {r : RefExpr} {c : 
   unfold RefExpr.asBuffer at h
   split at h
   · cases h
-    simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, CellExpr.eval, Option.bind_eq_bind,
-      Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hv
-    obtain ⟨p, hp, _, rfl, rfl⟩ := hv
+    obtain ⟨p, _, hp, ⟨⟩, rfl⟩ := mapM_cons_some.mp hv
     refine ⟨p, hp, ?_⟩
     have : Felt.ofInt ((0 : Nat) : Int) = 0 := by decide
     rw [this]; simp
@@ -102,12 +119,12 @@ theorem RefExpr.eval_asBuffer {mem : Memory} {s : Registers} {r : RefExpr} {c : 
     split at h
     · rename_i hk
       cases h
-      simp only [RefExpr.eval, List.mapM_cons, List.mapM_nil, CellExpr.eval, DerefOrImm.eval,
-        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq,
-        Option.map_some] at hv
-      obtain ⟨_, ⟨p, hp, rfl⟩, _, rfl, rfl⟩ := hv
+      obtain ⟨_, _, sum, ⟨⟩, rfl⟩ := mapM_cons_some.mp hv
+      simp only [CellExpr.eval, DerefOrImm.eval, Option.bind_eq_some_iff, Option.map_some, Option.some.injEq] at sum
+      obtain ⟨p, hp, rfl⟩ := sum
       refine ⟨p, hp, ?_⟩
       rw [Int.toNat_of_nonneg hk]
+      rfl
     · cases h
   · cases h
 
@@ -184,5 +201,28 @@ theorem inputs_rc {rrc ra rb : RefExpr} {rc a b : CellRef} {k : Nat} {vs : List 
   exact ⟨p, x, y, hp, hx, hy, rfl⟩
 
 end
+
+/-! ## Code without instructions -/
+
+/-- No instructions, and a fallthrough that only names its outputs. -/
+abbrev Compiled.names (outs : List RefExpr) : Compiled := ⟨[], [⟨.fallthrough, 0, 0, outs⟩], 0, none⟩
+
+theorem Compiled.names_outside (outs : List RefExpr) (base pc : Nat) :
+    ¬ InRange base (Compiled.names outs).size pc := by
+  simp only [Compiled.size, codeSize_nil, InRange]
+  omega
+
+theorem Compiled.Setting.names {outs ins : List RefExpr} {sem : LibfuncSem} {mem : Memory} {s : Registers}
+    {vals : List Value} (pc : s.pc < 2 ^ 64) (ap : s.ap < 2 ^ 64) (inputs : evalRefs mem s ins = some vals)
+    (typed : sem.pre vals) (total : ∀ a, (mem a).isSome) :
+    (Compiled.names outs).Setting sem ins mem s vals where
+  loaded i hi := by cases hi
+  pcBound := pc
+  apBound := ap
+  exitsOutside _ _ := Compiled.names_outside _ _ _
+  inputs := inputs
+  typed := typed
+  rc _ _ h := by cases h
+  total := total
 
 end HairyCairoSpec.Refine
