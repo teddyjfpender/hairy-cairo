@@ -14,12 +14,13 @@ We want one statement: what follows from the source holds for the optimized CASM
 ## Decision
 
 **Compare the optimized class with the source directly.** `contract-source` never asked who made the class. It accepts the optimized class of the OpenZeppelin ERC20 at the same entry points
-as the original. So one theorem is enough. `Link.carry` states it for properties of [`Calls/Call.lean`](../../spec/HairyCairoSpec/Calls/Call.lean).
+as the original. So one theorem is enough. `Link.carry` states it for one entry point whose row is accepted, and for properties of
+[`Calls/Call.lean`](../../spec/HairyCairoSpec/Calls/Call.lean). It says nothing about the other entry points of the class.
 
 **The comparison with the original is an addition.** With `--original` the command runs both checks on the same bytes and gives one answer. It can only refuse more. It adds that the class
 never costs more, with the premises of that theorem. `Link.carry_optimized` keeps the two parts apart, because their premises are different.
 
-**The source runs a summary.** For `transfer`, `approve` and `transfer_from` of OpenZeppelin the summaries of decision 0078 are now also proved from the source. A property of a summary needs no new
+**The source runs a summary.** For `transfer`, `approve`, `transfer_from` and `transferFrom` of OpenZeppelin the summaries of decision 0078 are now also proved from the source. A property of a summary needs no new
 proof.
 
 ## The other way
@@ -34,7 +35,10 @@ We did not need it for the contract that we have. If the optimizer makes code th
 
 ## Consequences
 
-- No new assumption. New text to review: `readCall`, `hashIn`, `Small`, `Allows` and `Keeps` in [`Contract/Calls`](../../checker/HairyCairoChecker/Contract/Calls.lean).
+- No new assumption. New text to review: `answerIn`, `exchangesIn` (with `exchangesBy`), `readCall`, `hashIn`, `Small`, `Allows` and `Keeps` in
+  [`Contract/Calls`](../../checker/HairyCairoChecker/Contract/Calls.lean).
+- A property cannot see block or transaction data. `answerIn` drops ten of the eleven lists of the execution information, and keeps the caller, the contract and the selector.
 - The reader of Cairo is trusted as before ([decision 0079](0079-components-from-source.md)). Its answer is still experimental.
-- `contract-source` has the new option `--original`, and new fields: `properties`, `original` with this option, and `summary` in a row. `hc certify` does not call it.
+- `contract-source` has the new options `--original` and `--require`, and new fields: `properties` in an accepted answer, `original` and `required` with these options, and `summary` in a
+  row. `hc certify` does not call it.
 - One call at a time. Histories of calls, storage between calls and rollback are not part of this.
