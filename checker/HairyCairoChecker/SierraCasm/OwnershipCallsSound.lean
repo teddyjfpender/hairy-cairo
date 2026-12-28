@@ -120,18 +120,6 @@ theorem returnOk_ok {c : Claim} {s : Frame} {r : Registers} (own : Owns W k (cur
         exact h'.coversAny own this
     · contradiction
 
-/-- A relative target is the offset `target` computes. -/
-theorem goes {base o z pc pc' : Nat} {v : Int} {len : Nat} (hb : base + len < 2 ^ 64) (ho : o < len)
-    (hz : target o v = some z) (le : z ≤ len + 2 ^ 32) (pc_at : pc = base + o)
-    (hpc : pc' = (pc + (Felt.ofInt v).val) % PRIME) : pc' = base + z := by
-  unfold target at hz
-  split at hz
-  · next h0 =>
-    cases hz
-    rw [hpc, rel_target (by omega) (by omega), pc_at]
-    omega
-  · contradiction
-
 /-- **A call.** -/
 theorem at_call {ws : List Int} (v : W.Valid) (hb : W.heap.base + ws.length < 2 ^ 64)
     (fpl : (W.heap.tr k).fp < PRIME) {o a : Nat} {w : Int} {inc : Bool}
@@ -193,9 +181,8 @@ theorem at_step {ws : List Int} (v : W.Valid) {rets : Nat → Bool} {entries : L
   rcases pcs with ⟨o, pc, so, fn, s, ms, hs⟩ | ⟨far, sx, ap⟩
   · obtain ⟨⟨ins, fo⟩, e⟩ := Table.start_iff.mp so
     obtain ⟨sl, hv, succ⟩ := flowOk_entry flow e
-    have lo := flowOk_lt flow so
     have ex : W.Exec k ins := ⟨hk, pc ▸ loaded_slice hl sl, hv⟩
-    have sem := Instr.sem_of_step ex.2.2 ex.2.1 (v.trace k hk)
+    obtain ⟨sem, lv⟩ := leaves flow hl hb e pc (v.trace k hk)
     have edge : edgeOk W.heap.image.length t W.heap.sites π o ins = true := by
       simpa [e] using List.all_eq_true.mp ok o (List.mem_range.mpr (Table.at_lt e))
     -- Every instruction but `call` and `ret` stays in the frame.
@@ -216,114 +203,58 @@ theorem at_step {ws : List Int} (v : W.Valid) {rets : Nat → Bool} {entries : L
           exact good.1.imp id st.unclean
         obtain ⟨cur', own', h', n⟩ := hs.exec v ex pc hap (.inr fp) own placed
         exact ⟨cur', _, own', fp ▸ st.mono (Nat.le_succ k) n, h', rfl, good⟩
-    rcases ins with ⟨body, inc⟩
     unfold edgeOk at edge
     simp only [fn] at edge
-    cases body with
-    | assertEq a b =>
-      obtain ⟨cur', s', own', st', h', rfl, good⟩ := plain edge sem.2.2.2
-      simp only [stepOk, Bool.and_eq_true] at good
-      exact at_arrive own' st' h' good.2 succ (by have := sem.2.1; omega)
-    | qm31 a b c d =>
-      obtain ⟨cur', s', own', st', h', rfl, good⟩ := plain edge sem.2.2.2
-      simp only [stepOk, Bool.and_eq_true] at good
-      exact at_arrive own' st' h' good.2 succ (by have := sem.2.1; omega)
-    | blake a b c d =>
-      obtain ⟨cur', s', own', st', h', rfl, good⟩ := plain edge sem.2.2.2
-      simp only [stepOk, Bool.and_eq_true] at good
-      exact at_arrive own' st' h' good.2 succ (by have := sem.2.1; omega)
-    | addAp a =>
-      obtain ⟨_, _, hpc, _, hfp⟩ := sem
+    -- After a `jnz` the frame also knows whether the tested cell was zero.
+    have tested : ∀ {w c inc z a}, ins = ⟨.jnz (.imm w) c, inc⟩ →
+        c.read W.heap.mem (W.heap.tr k) = some z → (W.heap.tr (k + 1)).fp = (W.heap.tr k).fp →
+        (W.heap.tr (k + 1)).pc = W.heap.base + a → t.start a = true →
+        (z = 0 → a = o + ins.size) → (z ≠ 0 → target o w = some a) → At W ws t π F₀ (k + 1) := by
+      rintro w c inc z a rfl read hfp to sa zero nonzero
       obtain ⟨cur', s', own', st', h', rfl, good⟩ := plain edge hfp
       simp only [stepOk, Bool.and_eq_true] at good
-      exact at_arrive own' st' h' good.2 succ (by omega)
-    | jump tg rel =>
-      cases tg with
-      | deref _ => simp [succOk] at succ
-      | imm w =>
-        cases rel with
-        | false => simp [succOk] at succ
-        | true =>
-          obtain ⟨_, hw, hpc, _, hfp⟩ := sem
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          obtain ⟨cur', s', own', st', h', rfl, good⟩ := plain edge hfp
-          simp only [succOk] at succ
-          cases hz : target o w with
-          | none => simp [hz] at succ
-          | some z =>
-            simp only [hz, Option.any_some] at succ
-            simp only [stepOk, hz, Option.all_some, Bool.and_eq_true] at good
-            have := flowOk_lt flow succ
-            exact at_arrive own' st' h' good.2 succ (goes hb lo hz (by omega) pc hpc)
-    | jnz tg c =>
-      cases tg with
-      | deref _ => simp [succOk] at succ
-      | imm w =>
-        obtain ⟨xv, hx, z0, z1, hap', hfp⟩ := sem
+      obtain ⟨c', hc, good⟩ := (Option.any_eq_true ..).mp good.2
+      have moved : c'.read W.heap.mem (W.heap.tr (k + 1)) = some z := by
+        rw [← read]
+        simp only [CellRef.read]
+        rw [moveCell_ok (r := W.heap.tr k) (fun n hn => ?_) hfp hc]
+        obtain ⟨_, _, _, _, hap', _⟩ := sem
+        cases hn; exact hap'
+      obtain ⟨s'', e', h''⟩ := h'.assume (c := c') (zero := decide (z = 0)) (by simp [moved])
+      refine at_arrive own' st' h'' ?_ sa to
+      by_cases h : z = 0
+      · simp only [h, decide_true] at e'
+        simpa [e', zero h] using (Bool.and_eq_true_iff.mp good).1
+      · simp only [h, decide_false] at e'
+        simpa [e', nonzero h] using (Bool.and_eq_true_iff.mp good).2
+    cases lv with
+    | next fall to hfp =>
+      rcases ins with ⟨body, inc⟩
+      cases body with
+      | assertEq | qm31 | blake | addAp =>
         obtain ⟨cur', s', own', st', h', rfl, good⟩ := plain edge hfp
-        simp only [succOk, Bool.and_eq_true] at succ
         simp only [stepOk, Bool.and_eq_true] at good
-        have good := good.2
-        cases hc : moveCell (moves ⟨.jnz (.imm w) c, inc⟩) c with
-        | none => simp [hc] at good
-        | some c' =>
-          simp only [hc, Option.any_some, Bool.and_eq_true] at good
-          have rd : c'.read W.heap.mem (W.heap.tr (k + 1)) = some xv := by
-            rw [← hx]
-            simp only [CellRef.read]
-            rw [moveCell_ok (r := W.heap.tr k) (fun n hn => ?_) hfp hc]
-            simp only [moves, Option.some.injEq] at hn
-            subst hn; exact hap'
-          by_cases zero : xv = 0
-          · obtain ⟨s'', e', h''⟩ := h'.assume (c := c') (zero := true) (by simp [rd, zero])
-            have := good.1
-            simp only [e', Option.all_some] at this
-            exact at_arrive own' st' h'' this succ.1 (by have := z0 zero; omega)
-          · obtain ⟨s'', e', h''⟩ := h'.assume (c := c') (zero := false) (by simp [rd, zero])
-            obtain ⟨_, hw, hpc⟩ := z1 zero
-            simp only [DerefOrImm.eval, Option.some.injEq] at hw
-            subst hw
-            cases hz : target o w with
-            | none => simp [hz] at succ
-            | some z =>
-              have s2 := succ.2
-              have g2 := good.2
-              simp only [hz, Option.any_some] at s2
-              simp only [hz, Option.all_some, e'] at g2
-              have := flowOk_lt flow s2
-              exact at_arrive own' st' h'' g2 s2 (goes hb lo hz (by omega) pc hpc)
-    | call tg rel =>
-      cases tg with
-      | deref _ => simp [succOk] at succ
-      | imm w =>
-        cases rel with
-        | false => simp [succOk] at succ
-        | true =>
-          obtain ⟨_, hw, _, _, hpc, _, _⟩ := sem
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          simp only [succOk, Bool.and_eq_true] at succ
-          cases hz : target o w with
-          | none => simp [hz] at succ
-          | some z =>
-            have s2 := succ.2
-            simp only [hz, Option.any_some, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at s2
-            simp only [hz, Option.all_some, Bool.and_eq_true] at edge
-            have le : z ≤ ws.length + 2 ^ 32 := by
-              rcases s2 with s2 | s2
-              · have := flowOk_lt flow s2; omega
-              · exact s2.2
-            refine at_call v hb fpl ex pc succ.1 (flowOk_lt flow succ.1) (goes hb lo hz le pc hpc)
-              (fun n => ?_) own st hs edge.1.1 edge.1.2 (List.all_eq_true.mp edge.2 s ms)
-            rcases s2 with s2 | s2
-            · rw [n] at s2; contradiction
-            · exact s2.1
-    | ret =>
-      have hr : rets o = true := by simpa [succOk] using succ
+        exact at_arrive own' st' h' good.2 succ to
+      | _ => cases fall
+    | jump hz to hfp =>
+      obtain ⟨cur', s', own', st', h', rfl, good⟩ := plain edge hfp
+      simp only [stepOk, hz, Option.all_some, Bool.and_eq_true] at good
+      exact at_arrive own' st' h' good.2 (by simpa [succOk, hz] using succ) to
+    | pass read to hfp =>
+      exact tested rfl read hfp to (Bool.and_eq_true_iff.mp succ).1 (fun _ => rfl) (absurd rfl)
+    | taken read z hz to hfp =>
+      exact tested rfl read hfp to (by simpa [hz] using (Bool.and_eq_true_iff.mp succ).2)
+        (fun h => absurd h z) (fun _ => hz)
+    | call hz to =>
+      simp only [succOk, hz, Option.any_some, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at succ
+      simp only [hz, Option.all_some, Bool.and_eq_true] at edge
+      exact at_call v hb fpl ex pc succ.1 (flowOk_lt flow succ.1) to
+        (fun n => (succ.2.resolve_left (by simp [n])).1) own st hs edge.1.1 edge.1.2
+        (List.all_eq_true.mp edge.2 s ms)
+    | ret sem =>
       obtain ⟨q, mq, cur', own', h', sub⟩ := returnOk_ok own hs (List.all_eq_true.mp edge s ms)
       exact at_return v ex rfl sem own' (st.mono (Nat.le_refl k) (.of_sub sub))
-        (fun _ => retPc o hr pc) mq h'
+        (fun _ => retPc o succ pc) mq h'
   · have ex : W.Exec k retInstr := ⟨hk, runtime far, by decide⟩
     have sem := Instr.sem_of_step ex.2.2 ex.2.1 (v.trace k hk)
     have less : ∀ l ∈ labels ([] ++ kept), l ∈ labels (cur ++ kept) := fun l m => by

@@ -1,7 +1,9 @@
 import HairyCairoChecker.SierraCasm.Automatic
 import HairyCairoSpec.Refine.OutcomeSteps
 
-/-! Match the actual metered Sierra statements, costs, operand order and control
+/-! # Statements of the metered wrapper
+
+Match the actual metered Sierra statements, costs, operand order and control
 flow of the minimal class. The specification below uses the ordinary libfunc
 relations. It has no premise about a particular runner, memory or compiler. -/
 

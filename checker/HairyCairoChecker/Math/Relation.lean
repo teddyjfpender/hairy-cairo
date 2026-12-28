@@ -107,8 +107,8 @@ theorem Relation.named {D : Relation} {p : V1.Sierra} {d : V1.Decl} {ctx : V1.Im
 
 /-! ## Standalone frames
 
-An executable range-check test and one theorem that assembles a concrete
-frame, so that a witness only lists its cells, its end state and its steps.
+One executable test covers a whole concrete frame, so that a witness only
+lists its cells, its end state and its steps.
 -/
 
 /-- Every range-check cell the fragment may read is below `2^128`. -/
@@ -131,7 +131,7 @@ theorem checkedCells_sound {mem : Memory} {s : Registers} {c : Compiled}
   simpa using at_j
 
 /-- A concrete frame: the built code from word one, explicit cells and the
-run that `derive_family` replays. -/
+run between two register states. -/
 theorem frame {D : Rule} {l : D.L} (legal : D.Legal l) {T : Int} {rs : List RefExpr} {c : Compiled}
     {cells : List (Nat × Felt)} {ap fp : Nat} {t : Registers} {n : Nat} {xs : List Value}
     (built : (D.impl l).build T rs = some c) (loaded : Loaded (image c.code cells) 1 (wordsOf c.code))
@@ -153,13 +153,33 @@ abbrev slot (n : Int) : RefExpr := [.deref ⟨.fp, n⟩]
 /-- Two consecutive frame cells. -/
 abbrev slots (n : Int) : RefExpr := [.deref ⟨.fp, n⟩, .deref ⟨.fp, n + 1⟩]
 
-/-- Close every executable premise of `frame` with the entry registers
-`ap = 60`, `fp = 50` and the target 1000, then follow the built code. -/
+/-- The executable premises of a frame for the code built at the target 1000:
+the cells lie behind the code, the exits leave it, the operands read `xs`, the range-check
+cells are in range, and `n` instructions lead from `s` out of the code to `t`. -/
+def replays (i : Impl) (rs : List RefExpr) (cells : List (Nat × Felt)) (s t : Registers) (n : Nat)
+    (xs : List Value) : Bool :=
+  (i.build 1000 rs).any fun c =>
+    let mem := image c.code cells
+    cells.all (fun c' => decide ((wordsOf c.code).length < c'.1)) && decide (s.ap < 2 ^ 64) &&
+      decide (∀ br ∈ c.branches, ¬ InRange 1 c.size (br.exit.pc 1 c.size)) &&
+      evalRefs mem s rs == some xs && checkedCells mem s c &&
+      reaches mem (fun r => InRange 1 c.size r.pc) n s t && decide (¬ InRange 1 c.size t.pc)
+
+/-- A frame whose test succeeds is a complete execution. The entry registers
+are `ap = 60` and `fp = 50` unless a longer fragment needs more room. -/
+theorem executed {D : Rule} {l : D.L} {i : Impl} (impl : D.impl l = i) {rs : List RefExpr}
+    {cells : List (Nat × Felt)} {t : Registers} {n : Nat} {xs : List Value} (legal : D.Legal l)
+    (typed : (D.sem l).pre xs) (ap : Nat := 60) (fp : Nat := 50)
+    (ok : replays i rs cells ⟨1, ap, fp⟩ t n xs = true := by decide) : Realized D l xs := by
+  subst impl
+  obtain ⟨c, built, ok⟩ := (Option.any_eq_true ..).mp ok
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ok
+  obtain ⟨⟨⟨⟨⟨⟨behind, small⟩, outside⟩, inputs⟩, rc⟩, run⟩, exit⟩ := ok
+  exact frame legal built (image_loaded behind) small outside inputs typed rc (followed run) exit
+
+/-- Test a frame of the built code with explicit cells. -/
 macro "derive_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max
-    &" steps " n:term:max &" legal " legal:term:max &" typed " typed:term:max : tactic => `(tactic| (
-  refine frame (T := 1000) (rs := $rs) (cells := $m) (ap := 60) (fp := 50) (t := $t) (n := $n)
-    $legal rfl (by unfold Loaded; decide +kernel) (by decide) (by decide +kernel) rfl $typed
-    (by decide +kernel) ?_ (by decide +kernel)
-  derive_family (codeOf $i $rs)))
+    &" steps " n:term:max &" legal " legal:term:max &" typed " typed:term:max : tactic => `(tactic|
+  exact executed (i := $i) (rs := $rs) (cells := $m) (t := $t) (n := $n) rfl $legal $typed)
 
 end HairyCairoChecker.Math.Direct

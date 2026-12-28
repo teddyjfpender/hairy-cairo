@@ -769,12 +769,8 @@ theorem machineUnder (h : checkUnder storage p c cert md = .ok r) (ha : Admissib
     ∃ vs, Returns (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
       (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧ Declared p f vs ∧
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp := by
-  obtain ⟨e, hfe, pc⟩ := run.entry
-  obtain ⟨enabled, N, hr, ap, rc⟩ := run.trace
-  obtain ⟨size, safe⟩ := soundUnder h (List.of_mem_zip hfe).1 ha
-  obtain ⟨vs, ret, stack⟩ := check_sound_typed p c cert md r (complete h) f e hfe args size mem base s₀ t N
-    run.loaded run.bound run.total pc run.frame run.params enabled hr run.ret run.fp ap rc
-    (safeTyping _ _) (safe _ law).1
+  obtain ⟨size, safe⟩ := soundUnder h run.member ha
+  obtain ⟨vs, ret, stack⟩ := run.returns (complete h) size (safe _ law).1
   exact ⟨vs, ret, (safe _ law).2 vs ret, stack⟩
 
 /-- The unrestricted result follows by supplying the trivial condition. -/
@@ -803,15 +799,8 @@ theorem placed {lir s w : Lean.Json} {lh sh : String} {tr : LirSierra.Translatio
       ∀ vs, Core.Lir.Returns (tr.code md) H g (layout.point f.entry) V vs → Declared tr.target f vs := by
   intro layout g V H
   obtain ⟨bad, typed⟩ := (sound h hf ha).2 H
-  constructor
-  · intro ill
-    apply bad
-    simp only [LirSierra.Translation.code, LirSierra.exact_image replay] at ill
-    exact Core.Lir.forward_ill ill (Core.Lir.parameters_related _ (f.params.map Prod.fst) args)
-  · intro vs ret
-    apply typed
-    simp only [LirSierra.Translation.code, LirSierra.exact_image replay] at ret
-    exact Core.Lir.forward ret (Core.Lir.parameters_related _ (f.params.map Prod.fst) args)
+  exact ⟨fun ill => bad ((LirSierra.illTyped_iff replay).mp ill),
+    fun vs ret => typed vs ((LirSierra.returns_iff replay).mp ret)⟩
 
 /-- The value of the receipt field `exactness`. It differs from both labels of
 `Semantic.Exactness`, because neither existence nor uniqueness is claimed. -/

@@ -1,7 +1,9 @@
 import HairyCairoChecker.SierraCasm.RcSound
 import HairyCairoSpec.Core.Lower
 
-/-! A separate entry point that never accepts partial certificates.
+/-! # Complete artifacts only
+
+A separate entry point that never accepts partial certificates.
 Type invariants and Core evidence are additional Lean witnesses, not CLI flags. -/
 
 namespace HairyCairoChecker.V1

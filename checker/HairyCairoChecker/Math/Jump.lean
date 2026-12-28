@@ -1,6 +1,6 @@
 import HairyCairoSpec.Refine.MathJump
 import HairyCairoChecker.SierraCasm.Kernel
-import HairyCairoChecker.SierraCasm.Executable
+import HairyCairoChecker.Math.Selection
 
 /-! # Exact signed relocation, dispatch and realization of an unconditional jump -/
 
@@ -52,15 +52,8 @@ theorem displacement_eq {t : Cert} {index : Nat} {args : List Nat} {brs : List S
     obtain ⟨_, second, h⟩ := Option.bind_eq_some_iff.mp h
     obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
     cases h
-    have input : args = [] := by
-      by_cases yes : args = []
-      · exact yes
-      · simp [guard,yes] at first
-    have valid : j < p.stmts.size := by
-      by_cases yes : j < p.stmts.size
-      · exact yes
-      · simp [guard,yes] at second
-    exact ⟨rfl, rfl, rfl, input, j, rfl, valid, rfl⟩
+    simp only [guard_iff, Bool.and_eq_true, List.isEmpty_iff, decide_eq_true_eq] at first second
+    exact ⟨rfl, rfl, rfl, first.1.1, j, rfl, second.1.1, rfl⟩
 
 /-- A jump must target another instruction and must carry the exact
 signed immediate in the artifact. Comparing field residues would permit

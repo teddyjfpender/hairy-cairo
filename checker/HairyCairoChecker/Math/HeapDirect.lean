@@ -1,6 +1,5 @@
 import HairyCairoChecker.Math.Layout
-import HairyCairoChecker.SierraCasm.Executable
-import HairyCairoChecker.Source.Construct
+import HairyCairoChecker.Math.Selection
 
 /-! # Fixed-layout families whose relation reads the heap
 
@@ -111,11 +110,8 @@ variable {D} {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {l : D.L}
 
 /-- The builder's refinement at the rule's heap relation. -/
 theorem refines {T : Int} {ins : List RefExpr} {c : Compiled}
-    (built : (D.impl l).build T ins = some c) : c.ImplementsH (D.sem l) ins := by
-  have proof := Impl.direct_sound (D.helper l) (D.account l) built 0
-  have same : (fun H => (D.impl l).sem ⟨H, 0⟩) = D.sem l := funext fun H => D.sem_eq l ⟨H, 0⟩
-  rw [same] at proof
-  exact proof
+    (built : (D.impl l).build T ins = some c) : c.ImplementsH (D.sem l) ins :=
+  Impl.refines (D.helper l) (D.account l) (D.sem_eq l) built
 
 /-- One proof for every rule and every layout. -/
 theorem agree (h : Declared D p d ctx l) : Meaning D p d ctx l := by
@@ -157,10 +153,7 @@ theorem realized (legal : D.Legal l) {T : Int} {rs : List RefExpr} {c : Compiled
     Realized D l xs := by
   have run' := run.toRunIn (P := InRange s.pc c.size) fun _ h => h
   obtain ⟨b, ys, out⟩ := refines built mem s t n xs setting run' exit
-  have rel : (D.sem l mem).rel b xs ys := by
-    obtain ⟨_, _, _, _, _, _, _, r⟩ := out
-    exact r
   exact ⟨T, rs, c, mem, s, t, n, built, setting, run', exit, b, ys, out,
-    D.law l legal mem xs b ys (D.dom l legal mem xs b ys setting.typed rel) rel⟩
+    D.law l legal mem xs b ys (D.dom l legal mem xs b ys setting.typed out.rel) out.rel⟩
 
 end HairyCairoChecker.Math.HeapDirect

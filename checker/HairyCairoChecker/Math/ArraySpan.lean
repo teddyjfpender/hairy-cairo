@@ -98,28 +98,17 @@ private theorem det (l : Shape) : (sem l).Deterministic := by
   cases l with
   | slice n => exact arraySlice_det n
   | group back n => exact multiPop_det back n
-  | popBack n =>
+  | popBack _ | tuple _ =>
     rintro vs b b' ws ws' - ⟨x, y, rfl, h⟩ ⟨x', y', e, h'⟩
     simp only [List.cons.injEq, and_true] at e
     obtain ⟨rfl, rfl⟩ := e
     rcases h with ⟨rfl, c, rfl⟩ | ⟨rfl, c, rfl⟩ <;> rcases h' with ⟨rfl, c', rfl⟩ | ⟨rfl, c', rfl⟩ <;>
       first | exact ⟨rfl, rfl⟩ | exact absurd c c' | exact absurd c' c
-  | span n =>
+  | span _ | fields _ =>
     rintro vs b b' ws ws' - ⟨rfl, x, rfl, rfl⟩ ⟨rfl, x', e, rfl⟩
     simp only [List.cons.injEq, and_true] at e
     subst e
     exact ⟨rfl, rfl⟩
-  | fields sizes =>
-    rintro vs b b' ws ws' - ⟨rfl, x, rfl, rfl⟩ ⟨rfl, x', e, rfl⟩
-    simp only [List.cons.injEq, and_true] at e
-    subst e
-    exact ⟨rfl, rfl⟩
-  | tuple n =>
-    rintro vs b b' ws ws' - ⟨x, y, rfl, h⟩ ⟨x', y', e, h'⟩
-    simp only [List.cons.injEq, and_true] at e
-    obtain ⟨rfl, rfl⟩ := e
-    rcases h with ⟨rfl, c, rfl⟩ | ⟨rfl, c, rfl⟩ <;> rcases h' with ⟨rfl, c', rfl⟩ | ⟨rfl, c', rfl⟩ <;>
-      first | exact ⟨rfl, rfl⟩ | exact absurd c c' | exact absurd c' c
 
 private theorem sample (l : Shape) (legal : Legal l) :
     ∃ xs b ys, (sem l).pre xs ∧ (sem l).rel b xs ys := by

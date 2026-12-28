@@ -1265,9 +1265,9 @@ input reference list and relative target, so FP/AP offsets, range-check
 cells and buffer offsets and displacements are all covered. Per site the
 checker evaluates only the nominal check, the side condition and agreement
 with the real registry. [DirectRun.lean](../../checker/HairyCairoChecker/Math/DirectRun.lean)
-turns one concrete frame into a standalone execution: `derive_family`
-follows the builder output and the generic theorem supplies the outcome
-and the law. The inventory counts a generic ID only with an execution at
+turns one concrete frame into a standalone execution: `follow` executes
+the builder output with the verified machine step and the generic theorem
+supplies the outcome and the law. The inventory counts a generic ID only with an execution at
 the layout its own fixture declaration admits, so an execution of one
 operation cannot stand in for another of the same family. Both pop modes
 run on the nonempty and the empty descriptor, `array_get` in and out of

@@ -330,9 +330,9 @@ private theorem realized {c : Compiled} {cells : List (Nat × Felt)} {t : Regist
 local macro "squash_frame " cs:term:max " to " t:term:max " steps " n:term:max " typed " ty:term:max : tactic =>
   `(tactic| (
   refine realized (cells := $cs) (t := $t) (n := $n) rfl
-    ⟨by unfold Loaded; decide +kernel, by decide, by decide, by decide +kernel, rfl, $ty,
-      Direct.checkedCells_sound (by decide +kernel), fun _ => rfl⟩ (by decide +kernel) ?_ (by decide +kernel)
-  derive_family (Direct.codeOf .dictSquash refs)))
+    ⟨Direct.image_loaded (by decide), by decide, by decide, by decide +kernel, rfl, $ty,
+      Direct.checkedCells_sound (by decide +kernel), fun _ => rfl⟩ (by decide +kernel)
+    (Direct.followed (by decide)) (by decide +kernel)))
 
 set_option maxRecDepth 8192 in
 /-- An empty dictionary in the only arena slot. -/

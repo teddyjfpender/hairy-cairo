@@ -29,8 +29,9 @@ control-flow check and an invariant over the backend's live run.
   statement reaches (`felt252_dict_squash`). `Depth` proves that such code
   never runs in the entry frame, so its `ret` returns to its `call`.
 * `Inv`: a state is at an entry (or at the runtime code after a `call`), and
-  its frame pointer is `FrameOk`. `inv_step` proves that a live step keeps
-  it, and `flow_trace` that every state of the live run satisfies it.
+  its frame pointer is `FrameOk`. `leaves` lists the ways a step can leave an
+  entry. With it `inv_step` proves that a live step keeps the invariant, and
+  `flow_trace` that every state of the live run satisfies it.
 * `flow_claim`: in every run of a program that passes `flowOk` and fits,
   every first heap access is the `[[c] + k]` operand of the entry at the
   step's `pc`. No claim is at an immediate slot or in the middle of an
@@ -66,14 +67,9 @@ theorem loaded_slice {m : Memory} {base : Nat} {ws : List Int} (hl : Loaded m ba
     {L : List Int} (h : slice ws o L = true) : Loaded m (base + o) L := by
   simp only [slice, beq_iff_eq] at h
   intro k hk
-  have hk' : k < ((ws.drop o).take L.length).length := by rw [h]; exact hk
-  have idx : o + k < ws.length := by simp at hk'; omega
-  have e : L[k] = ws[o + k] := by
-    have := List.getElem_take (xs := ws.drop o) (j := L.length) (i := k) (h := hk')
-    simp only [h] at this
-    rw [this, List.getElem_drop]
-  rw [e, Nat.add_assoc]
-  exact hl (o + k) idx
+  have fits := congrArg List.length h
+  simp only [List.length_take, List.length_drop] at fits
+  exact Loaded.slice hl ⟨by omega, h⟩ k hk
 
 theorem slice_lt {ws : List Int} {o : Nat} {L : List Int} (h : slice ws o L = true) (ne : L ≠ []) :
     o < ws.length := by
@@ -224,6 +220,105 @@ theorem next_step {m : Memory} {base : Nat} {ws : List Int} {t : Table} {F₀ : 
     Inv m base ws t F₀ y :=
   ⟨hfp ▸ inv.fp, hfp ▸ inv.frame, .inl ⟨o + ins.size, by rw [hpc, pc]; omega, st⟩⟩
 
+/-- The instructions that only fall through. -/
+def falls (ins : Instr) : Bool :=
+  match ins.body with
+  | .assertEq .. | .qm31 .. | .blake .. | .addAp _ => true
+  | _ => false
+
+/-- **How a step leaves the entry `ins` at offset `o`.** Every proof about a live step is by these cases. -/
+inductive Leaves (m : Memory) (base : Nat) (x y : Registers) (o : Nat) : Instr → Prop
+  /-- To the next instruction. -/
+  | next {ins : Instr} : falls ins = true → y.pc = base + (o + ins.size) → y.fp = x.fp →
+      Leaves m base x y o ins
+  /-- Along a relative jump. -/
+  | jump {v : Int} {inc : Bool} {a : Nat} : target o v = some a → y.pc = base + a → y.fp = x.fp →
+      Leaves m base x y o ⟨.jump (.imm v) true, inc⟩
+  /-- Past a `jnz` whose cell is zero. -/
+  | pass {v : Int} {c : CellRef} {inc : Bool} : c.read m x = some 0 →
+      y.pc = base + (o + Instr.size ⟨.jnz (.imm v) c, inc⟩) → y.fp = x.fp →
+      Leaves m base x y o ⟨.jnz (.imm v) c, inc⟩
+  /-- Along a `jnz` whose cell is not zero. -/
+  | taken {v : Int} {c : CellRef} {inc : Bool} {a : Nat} {z : Felt} : c.read m x = some z → z ≠ 0 →
+      target o v = some a → y.pc = base + a → y.fp = x.fp → Leaves m base x y o ⟨.jnz (.imm v) c, inc⟩
+  /-- Into a function. -/
+  | call {v : Int} {inc : Bool} {a : Nat} : target o v = some a → y.pc = base + a →
+      Leaves m base x y o ⟨.call (.imm v) true, inc⟩
+  /-- Back to a caller. -/
+  | ret {inc : Bool} : retInstr.Sem m x y → Leaves m base x y o ⟨.ret, inc⟩
+
+/-- A step from a checked entry executes it and leaves it in one of these ways. -/
+theorem leaves {m : Memory} {base : Nat} {ws : List Int} {t : Table} {rets : Nat → Bool}
+    {entries : List Nat} (ok : flowOk ws t rets entries = true) (hl : Loaded m base ws)
+    (hb : base + ws.length < 2 ^ 64) {x y : Registers} {o : Nat} {ins : Instr} {f : Option Footprint}
+    (e : t.at o = some (ins, f)) (pc : x.pc = base + o) (step : Step m x y) :
+    ins.Sem m x y ∧ Leaves m base x y o ins := by
+  obtain ⟨sl, hv, so⟩ := flowOk_entry ok e
+  have lo := flowOk_lt ok (Table.start_iff.mpr ⟨_, e⟩)
+  have sem := Instr.sem_of_step hv (pc ▸ loaded_slice hl sl) step
+  refine ⟨sem, ?_⟩
+  -- A relative target is the offset `target` computes.
+  have far : ∀ {v : Int} {q : Nat → Bool}, (target o v).any q = true →
+      (∀ a, q a = true → a ≤ ws.length + 2 ^ 32) → y.pc = (x.pc + (Felt.ofInt v).val) % PRIME →
+      ∃ a, target o v = some a ∧ y.pc = base + a := by
+    intro v q h le hpc
+    obtain ⟨a, ha, qa⟩ := (Option.any_eq_true ..).mp h
+    have := le a qa
+    refine ⟨a, ha, ?_⟩
+    unfold target at ha
+    split at ha
+    · cases ha
+      rw [hpc, rel_target (by omega) (by omega), pc]
+      omega
+    · contradiction
+  have near : ∀ a, t.start a = true → a ≤ ws.length + 2 ^ 32 := fun a h => by
+    have := flowOk_lt ok h; omega
+  rcases ins with ⟨body, inc⟩
+  match body, so, sem with
+  | .assertEq .., _, ⟨_, hpc, _, hfp⟩ | .qm31 .., _, ⟨_, hpc, _, hfp⟩ | .blake .., _, ⟨_, hpc, _, hfp⟩
+  | .addAp _, _, ⟨_, _, hpc, _, hfp⟩ => exact .next rfl (by omega) hfp
+  | .jump (.imm v) true, so, ⟨_, hw, hpc, _, hfp⟩ =>
+    cases Option.some.inj hw
+    obtain ⟨a, ha, to⟩ := far so near hpc
+    exact .jump ha to hfp
+  | .jnz (.imm v) c, so, ⟨z, read, zero, nonzero, _, hfp⟩ =>
+    by_cases h : z = 0
+    · exact .pass (h ▸ read) (by have := zero h; omega) hfp
+    · obtain ⟨_, hw, hpc⟩ := nonzero h
+      cases Option.some.inj hw
+      obtain ⟨a, ha, to⟩ := far (Bool.and_eq_true_iff.mp so).2 near hpc
+      exact .taken read h ha to hfp
+  | .call (.imm v) true, so, ⟨_, hw, _, _, hpc, _⟩ =>
+    cases Option.some.inj hw
+    obtain ⟨a, ha, to⟩ := far (Bool.and_eq_true_iff.mp so).2 (fun a h => by
+      simp only [Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
+      exact h.elim (near a) And.right) hpc
+    exact .call ha to
+  | .ret, _, sem => exact .ret sem
+
+/-- The two cells a `call` saves below the new frame. -/
+theorem call_frame {m : Memory} {x y : Registers} {tg : DerefOrImm} {rel inc : Bool}
+    (sem : Instr.Sem ⟨.call tg rel, inc⟩ m x y) (hap : x.ap < 2 ^ 64) :
+    frameRead m y.fp (-1) = some (Felt.ofNat' (x.pc + Instr.size ⟨.call tg rel, inc⟩)) ∧
+      frameRead m y.fp (-2) = some (Felt.ofNat' x.fp) := by
+  obtain ⟨_, _, m0, m1, _, _, hfp⟩ := sem
+  have big := prime_big
+  simp only [frameRead, CellRef.read, CellRef.addr, Registers.base, hfp]
+  rw [addr_eq (by omega), addr_eq (by omega)]
+  exact ⟨by simpa [show ((x.ap : Int) + 2 + -1).toNat = x.ap + 1 by omega] using m1,
+    by simpa [show ((x.ap : Int) + 2 + -2).toNat = x.ap by omega] using m0⟩
+
+/-- A `ret` with a `call` frame lands on a return site. -/
+theorem Callee.lands {m : Memory} {base : Nat} {t : Table} {F₀ a : Nat} {x y : Registers}
+    (cal : Callee m base t F₀ x.fp) (sem : retInstr.Sem m x y) (hy : y.pc = base + a) :
+    t.retSite a = true := by
+  obtain ⟨r, _, h, ⟨o, ho, _, site⟩, _⟩ := cal
+  obtain ⟨r', _, e, _, hpc, _⟩ := sem
+  rw [read_fp, h] at e
+  cases e
+  obtain rfl : a = o := by omega
+  exact site
+
 /-- **A live step keeps the invariant.** -/
 theorem inv_step {m : Memory} {base : Nat} {ws : List Int} {t : Table} {rets : Nat → Bool}
     {entries : List Nat} (ok : flowOk ws t rets entries = true) (hl : Loaded m base ws)
@@ -234,117 +329,33 @@ theorem inv_step {m : Memory} {base : Nat} {ws : List Int} {t : Table} {rets : N
     (step : Step m x y) : Inv m base ws t F₀ y := by
   rcases inv.pc with ⟨o, pc, st⟩ | ⟨rt, cal⟩
   · obtain ⟨⟨ins, f⟩, e⟩ := Table.start_iff.mp st
-    obtain ⟨sl, hv, so⟩ := flowOk_entry ok e
-    have hlo : o < ws.length := flowOk_lt ok st
-    have hl' : Loaded m x.pc ins.words := pc ▸ loaded_slice hl sl
-    have sem := Instr.sem_of_step hv hl' step
-    have hsz : ins.size ≤ 2 := by unfold Instr.size; split <;> omega
-    rcases ins with ⟨body, inc⟩
-    cases body with
-    | assertEq a r =>
-      obtain ⟨_, hpc, _, hfp⟩ := sem
-      exact next_step inv pc so hpc hfp
-    | qm31 d op a b =>
-      obtain ⟨_, hpc, _, hfp⟩ := sem
-      exact next_step inv pc so hpc hfp
-    | blake s c b l =>
-      obtain ⟨_, hpc, _, hfp⟩ := sem
-      exact next_step inv pc so hpc hfp
-    | addAp r =>
-      obtain ⟨_, _, hpc, _, hfp⟩ := sem
-      exact next_step inv pc so hpc hfp
-    | jump tg rel =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        cases rel
-        · simp [succOk] at so
-        · obtain ⟨w, hw, hpc, _, hfp⟩ := sem
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          simp only [succOk, target] at so
-          split at so
-          · next h0 =>
-            simp only [Option.any_some] at so
-            have lt := flowOk_lt ok so
-            refine ⟨hfp ▸ inv.fp, hfp ▸ inv.frame, .inl ⟨_, ?_, so⟩⟩
-            rw [hpc]; simp only [jumpTarget, ↓reduceIte]; rw [rel_target (by omega) (by omega), pc]
-            omega
-          · simp at so
-    | jnz tg c =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        obtain ⟨xv, _, z, nz, _, hfp⟩ := sem
-        simp only [succOk, target, Bool.and_eq_true] at so
-        obtain ⟨s1, s2⟩ := so
-        by_cases h : xv = 0
-        · exact next_step inv pc s1 (z h) hfp
-        · obtain ⟨w, hw, hpc⟩ := nz h
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          split at s2
-          · next h0 =>
-            simp only [Option.any_some] at s2
-            have lt := flowOk_lt ok s2
-            refine ⟨hfp ▸ inv.fp, hfp ▸ inv.frame, .inl ⟨_, ?_, s2⟩⟩
-            rw [hpc, rel_target (by omega) (by omega), pc]
-            omega
-          · simp at s2
-    | call tg rel =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        cases rel
-        · simp [succOk] at so
-        · obtain ⟨w, hw, m0, m1, hpc, _, hfp⟩ := sem
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          simp only [succOk, target, Bool.and_eq_true] at so
-          obtain ⟨s1, s2⟩ := so
-          have lt1 := flowOk_lt ok s1
-          have big := prime_big
-          have r1 : frameRead m y.fp (-1) = some (Felt.ofNat' (x.pc + Instr.size ⟨.call (.imm v) true, inc⟩)) := by
-            simp only [frameRead, CellRef.read, CellRef.addr, Registers.base, hfp]
-            rw [addr_eq (by omega)]
-            simpa [show ((x.ap : Int) + 2 + -1).toNat = x.ap + 1 by omega] using m1
-          have r2 : frameRead m y.fp (-2) = some (Felt.ofNat' x.fp) := by
-            simp only [frameRead, CellRef.read, CellRef.addr, Registers.base, hfp]
-            rw [addr_eq (by omega)]
-            simpa [show ((x.ap : Int) + 2 + -2).toNat = x.ap by omega] using m0
-          have g1 : Good base t (Felt.ofNat' (x.pc + Instr.size ⟨.call (.imm v) true, inc⟩)).val := by
-            refine ⟨o + Instr.size ⟨.call (.imm v) true, inc⟩, ?_, s1, Table.retSite_of e⟩
-            rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
-            omega
-          have v2 : (Felt.ofNat' x.fp).val = x.fp := by
-            rw [Felt.val_ofNat', Nat.mod_eq_of_lt inv.fp]
-          have fr0 : FrameOk m base t F₀ (Felt.ofNat' x.fp).val := by rw [v2]; exact inv.frame
-          have cal : Callee m base t F₀ y.fp := ⟨_, _, r1, g1, r2, fr0⟩
-          have fr : FrameOk m base t F₀ y.fp := .call r1 g1 r2 fr0
-          have fpl : y.fp < PRIME := by omega
-          split at s2
-          · next h0 =>
-            simp only [Option.any_some, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at s2
-            have e : y.pc = base + ((o : Int) + v).toNat := by
-              rcases s2 with s2 | ⟨_, s3⟩
-              · have := flowOk_lt ok s2
-                rw [hpc]; simp only [jumpTarget, ↓reduceIte]; rw [rel_target (by omega) (by omega), pc]
-                omega
-              · rw [hpc]; simp only [jumpTarget, ↓reduceIte]; rw [rel_target (by omega) (by omega), pc]
-                omega
-            rcases s2 with s2 | ⟨s3, _⟩
-            · exact ⟨fpl, fr, .inl ⟨_, e, s2⟩⟩
-            · exact ⟨fpl, fr, .inr ⟨by omega, cal⟩⟩
-          · simp at s2
-    | ret =>
-      have hr : rets o = true := by simpa [succOk] using so
-      have ne := retPc o hr pc
-      have hi : (⟨.ret, inc⟩ : Instr) = retInstr := by
-        cases inc
-        · rfl
-        · simp [Instr.valid, Instr.rawOffsets] at hv
-      rw [hi] at sem
-      exact ret_step (inv.frame.callee ne) sem
+    obtain ⟨_, _, so⟩ := flowOk_entry ok e
+    obtain ⟨sem, lv⟩ := leaves ok hl hb e pc step
+    have stay : ∀ {a}, y.fp = x.fp → y.pc = base + a → t.start a = true → Inv m base ws t F₀ y :=
+      fun hfp to s => ⟨hfp ▸ inv.fp, hfp ▸ inv.frame, .inl ⟨_, to, s⟩⟩
+    cases lv with
+    | next fall to hfp =>
+      refine next_step (ins := ins) inv pc ?_ (by omega) hfp
+      rcases ins with ⟨body, _⟩
+      cases body <;> first | exact so | cases fall
+    | jump ha to hfp => exact stay hfp to (by simpa [succOk, ha] using so)
+    | @pass v c inc _ to hfp =>
+      exact next_step (ins := ⟨.jnz (.imm v) c, inc⟩) inv pc (Bool.and_eq_true_iff.mp so).1 (by omega) hfp
+    | taken _ _ ha to hfp => exact stay hfp to (by simpa [ha] using (Bool.and_eq_true_iff.mp so).2)
+    | @call v inc a ha to =>
+      simp only [succOk, ha, Option.any_some, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at so
+      obtain ⟨s1, s2⟩ := so
+      have big := prime_big
+      have lt := flowOk_lt ok s1
+      obtain ⟨r1, r2⟩ := call_frame sem hap
+      obtain ⟨_, _, _, _, _, _, hfp⟩ := sem
+      have site : Good base t (Felt.ofNat' (x.pc + Instr.size ⟨.call (.imm v) true, inc⟩)).val :=
+        ⟨_, by rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]; omega, s1, Table.retSite_of e⟩
+      have saved : FrameOk m base t F₀ (Felt.ofNat' x.fp).val := by
+        rw [Felt.val_ofNat', Nat.mod_eq_of_lt inv.fp]; exact inv.frame
+      refine ⟨by omega, .call r1 site r2 saved, ?_⟩
+      exact s2.imp (fun s => ⟨a, to, s⟩) fun s => ⟨by omega, _, _, r1, site, r2, saved⟩
+    | ret sem => exact ret_step (inv.frame.callee (retPc o so pc)) sem
   · exact ret_step cal (Instr.sem_of_step (by decide) (runtime rt) step)
 
 /-! ## Code only a `call` reaches
@@ -420,6 +431,20 @@ theorem Depth.ret {m : Memory} {base : Nat} {inner : Nat → Bool} {F₀ : Nat} 
     cases e1; cases e2
     exact ⟨hap ▸ ap, hfp ▸ h4, fun o ho i => hfp ▸ h3 o (hpc ▸ ho) i⟩
 
+/-- No checked entry lowers `ap`. -/
+theorem innerEdge_ap {inner : Nat → Bool} {o : Nat} {ins : Instr} (ie : innerEdge inner o ins = true)
+    {m : Memory} {x y : Registers} (sem : ins.Sem m x y) (hap : x.ap < 2 ^ 64) : x.ap ≤ y.ap := by
+  rcases ins with ⟨body, inc⟩
+  match body, ie, sem with
+  | .assertEq .., _, ⟨_, _, h, _⟩ | .qm31 .., _, ⟨_, _, h, _⟩ | .blake .., _, ⟨_, _, h, _⟩
+  | .jump .., _, ⟨_, _, _, h, _⟩ | .jnz .., _, ⟨_, _, _, _, h, _⟩ | .call .., _, ⟨_, _, _, _, _, h, _⟩
+  | .ret, _, ⟨_, _, _, _, _, h, _⟩ => omega
+  | .addAp (.imm v), ie, ⟨_, hw, _, h, _⟩ =>
+    cases Option.some.inj hw
+    simp only [innerEdge, Bool.and_eq_true, decide_eq_true_eq] at ie
+    rw [h, rel_target (by omega) (by omega)]
+    omega
+
 /-- **A live step keeps the invariant of inner code.** -/
 theorem depth_step {m : Memory} {base : Nat} {ws : List Int} {t : Table} {rets : Nat → Bool}
     {inner : Nat → Bool} {entries : List Nat} (ok : flowOk ws t rets entries = true)
@@ -429,14 +454,12 @@ theorem depth_step {m : Memory} {base : Nat} {ws : List Int} {t : Table} {rets :
     (inv : Inv m base ws t F₀ x) (hap : x.ap < 2 ^ 64)
     (d : Depth m base (outside ws inner) F₀ x) (step : Step m x y) :
     Depth m base (outside ws inner) F₀ y := by
-  have big := prime_big
   rcases inv.pc with ⟨o, pc, st⟩ | ⟨rt, _⟩
   · obtain ⟨⟨ins, f⟩, e⟩ := Table.start_iff.mp st
-    obtain ⟨sl, hv, so⟩ := flowOk_entry ok e
+    obtain ⟨_, _, so⟩ := flowOk_entry ok e
     have ie := innerOk_edge io e
-    have hlo : o < ws.length := flowOk_lt ok st
-    have hl' : Loaded m x.pc ins.words := pc ▸ loaded_slice hl sl
-    have sem := Instr.sem_of_step hv hl' step
+    obtain ⟨sem, lv⟩ := leaves ok hl hb e pc step
+    have up := Nat.le_trans d.ap (innerEdge_ap ie sem hap)
     -- Along an edge in the same frame, inner code is entered from inner code only.
     have back : ∀ {a}, t.start a = true → stays inner o a = true → outside ws inner a = true →
         x.fp ≠ F₀ := by
@@ -446,116 +469,39 @@ theorem depth_step {m : Memory} {base : Nat} {ws : List Int} {t : Table} {rets :
       have ia : inner a = true := i.resolve_right (by omega)
       simp only [stays, ia, Bool.not_true, Bool.false_or] at h
       exact d.inner o pc (by simp [outside, h])
-    have same : ∀ {a}, y.pc = base + a → t.start a = true → stays inner o a = true → y.fp = x.fp →
-        ∀ o', y.pc = base + o' → outside ws inner o' = true → y.fp ≠ F₀ := by
-      intro a ha sa h hfp o' ho' i
-      have : o' = a := by omega
-      subst this
+    have stay : ∀ {a}, y.fp = x.fp → y.pc = base + a → t.start a = true → stays inner o a = true →
+        Depth m base (outside ws inner) F₀ y := by
+      refine fun hfp to sa h => ⟨up, hfp ▸ d.frame, fun o' ho i => ?_⟩
+      obtain rfl := Nat.add_left_cancel (to.symm.trans ho)
       exact hfp ▸ back sa h i
-    -- A relative target is the offset `target` computes.
-    have far : ∀ {v : Int}, (target o v).any t.start = true →
-        (target o v).all (stays inner o) = true → y.pc = (x.pc + (Felt.ofInt v).val) % PRIME →
-        ∃ a, y.pc = base + a ∧ t.start a = true ∧ stays inner o a = true := by
-      intro v h h' hpc
-      unfold target at h h'
-      split at h
-      · next h0 =>
-        rw [ite_eq_left h0] at h'
-        simp only [Option.any_some] at h
-        simp only [Option.all_some] at h'
-        have lt := flowOk_lt ok h
-        refine ⟨_, ?_, h, h'⟩
-        rw [hpc, rel_target (by omega) (by omega), pc]
-        omega
-      · simp at h
-    rcases ins with ⟨body, inc⟩
-    cases body with
-    | assertEq a r =>
-      obtain ⟨_, hpc, h3, hfp⟩ := sem
-      exact ⟨by have := d.ap; omega, hfp ▸ d.frame, same (by omega) so ie hfp⟩
-    | qm31 dst op a b =>
-      obtain ⟨_, hpc, h3, hfp⟩ := sem
-      exact ⟨by have := d.ap; omega, hfp ▸ d.frame, same (by omega) so ie hfp⟩
-    | blake s c b l =>
-      obtain ⟨_, hpc, h3, hfp⟩ := sem
-      exact ⟨by have := d.ap; omega, hfp ▸ d.frame, same (by omega) so ie hfp⟩
-    | addAp r =>
-      cases r with
-      | imm v =>
-        obtain ⟨w, hw, hpc, h3, hfp⟩ := sem
-        simp only [ResOperand.eval, Option.some.injEq] at hw
-        subst hw
-        simp only [innerEdge, Bool.and_eq_true, decide_eq_true_eq] at ie
-        obtain ⟨⟨v0, v1⟩, ie⟩ := ie
-        refine ⟨?_, hfp ▸ d.frame, same (by omega) so ie hfp⟩
-        have := d.ap
-        rw [h3, rel_target (by omega) (by omega)]
-        omega
-      | _ => simp [innerEdge] at ie
-    | jump tg rel =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        cases rel
-        · simp [succOk] at so
-        · obtain ⟨w, hw, hpc, h3, hfp⟩ := sem
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          obtain ⟨a, ha, ta, sa⟩ := far (by simpa [succOk] using so) ie hpc
-          exact ⟨by have := d.ap; omega, hfp ▸ d.frame, same ha ta sa hfp⟩
-    | jnz tg c =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        obtain ⟨xv, _, z, nz, h3, hfp⟩ := sem
-        simp only [succOk, Bool.and_eq_true] at so
-        simp only [innerEdge, Bool.and_eq_true] at ie
-        refine ⟨by have := d.ap; omega, hfp ▸ d.frame, ?_⟩
-        by_cases h : xv = 0
-        · have := z h
-          exact same (by omega) so.1 ie.1 hfp
-        · obtain ⟨w, hw, hpc⟩ := nz h
-          simp only [DerefOrImm.eval, Option.some.injEq] at hw
-          subst hw
-          obtain ⟨a, ha, ta, sa⟩ := far so.2 ie.2 hpc
-          exact same ha ta sa hfp
-    | call tg rel =>
-      cases tg with
-      | deref _ => simp [succOk] at so
-      | imm v =>
-        obtain ⟨w, hw, m0, m1, hpc, h3, hfp⟩ := sem
-        have da := d.ap
-        have v2 : (Felt.ofNat' x.fp).val = x.fp := by
-          rw [Felt.val_ofNat', Nat.mod_eq_of_lt inv.fp]
-        have hs : Instr.size ⟨.call (.imm v) rel, inc⟩ ≤ 2 := by unfold Instr.size; split <;> omega
-        have r1 : frameRead m y.fp (-1) =
-            some (Felt.ofNat' (x.pc + Instr.size ⟨.call (.imm v) rel, inc⟩)) := by
-          simp only [frameRead, CellRef.read, CellRef.addr, Registers.base, hfp]
-          rw [addr_eq (by omega)]
-          simpa [show ((x.ap : Int) + 2 + -1).toNat = x.ap + 1 by omega] using m1
-        have r2 : frameRead m y.fp (-2) = some (Felt.ofNat' x.fp) := by
-          simp only [frameRead, CellRef.read, CellRef.addr, Registers.base, hfp]
-          rw [addr_eq (by omega)]
-          simpa [show ((x.ap : Int) + 2 + -2).toNat = x.ap by omega] using m0
-        refine ⟨by omega, .call r1 r2 (fun o' ho i => ?_) (by rw [v2]; exact d.frame),
-          fun _ _ _ => by omega⟩
-        rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)] at ho
-        have : o' = o + Instr.size ⟨.call (.imm v) rel, inc⟩ := by omega
-        subst this
-        have s1 : t.start (o + Instr.size ⟨.call (.imm v) rel, inc⟩) = true := by
-          cases rel
-          · simp [succOk] at so
-          · simp only [succOk, Bool.and_eq_true] at so; exact so.1
-        rw [v2]
-        exact back s1 ie i
-    | ret =>
-      have hr : rets o = true := by simpa [succOk] using so
-      have hi : (⟨.ret, inc⟩ : Instr) = retInstr := by
-        cases inc
-        · rfl
-        · simp [Instr.valid, Instr.rawOffsets] at hv
-      rw [hi] at sem
-      exact d.ret (retPc o hr pc) sem
+    cases lv with
+    | next fall to hfp =>
+      rcases ins with ⟨body, _⟩
+      cases body with
+      | assertEq | qm31 | blake => exact stay hfp to so ie
+      | addAp r =>
+        cases r with
+        | imm v => exact stay hfp to so (Bool.and_eq_true_iff.mp ie).2
+        | _ => cases ie
+      | _ => cases fall
+    | jump ha to hfp => exact stay hfp to (by simpa [succOk, ha] using so) (by simpa [innerEdge, ha] using ie)
+    | pass _ to hfp => exact stay hfp to (Bool.and_eq_true_iff.mp so).1 (Bool.and_eq_true_iff.mp ie).1
+    | taken _ _ ha to hfp =>
+      exact stay hfp to (by simpa [ha] using (Bool.and_eq_true_iff.mp so).2)
+        (by simpa [ha] using (Bool.and_eq_true_iff.mp ie).2)
+    | call _ _ =>
+      have s1 := (Bool.and_eq_true_iff.mp so).1
+      have := flowOk_lt ok s1
+      have big := prime_big
+      have saved : (Felt.ofNat' x.fp).val = x.fp := by rw [Felt.val_ofNat', Nat.mod_eq_of_lt inv.fp]
+      obtain ⟨r1, r2⟩ := call_frame sem hap
+      obtain ⟨_, _, _, _, _, _, hfp⟩ := sem
+      have above : y.fp ≠ F₀ := by have := d.ap; omega
+      refine ⟨up, .call r1 r2 (fun o' ho i => ?_) (saved.symm ▸ d.frame), fun _ _ _ => above⟩
+      rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega), pc, Nat.add_assoc] at ho
+      obtain rfl := Nat.add_left_cancel ho
+      exact saved.symm ▸ back s1 ie i
+    | ret sem => exact d.ret (retPc o so pc) sem
   · refine d.ret (d.inner (x.pc - base) (by omega) ?_) (Instr.sem_of_step (by decide) (runtime rt) step)
     simp only [outside, Bool.or_eq_true, decide_eq_true_eq]
     omega

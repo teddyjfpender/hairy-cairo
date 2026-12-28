@@ -238,12 +238,7 @@ externally supplied assumptions concerning its actual machine trace. -/
 theorem Batch.sound {rows : List Claim} (b : Batch p c cert md r mode rows) :
     Covered p c cert md r mode := by
   intro g hg
-  obtain ⟨i,hi⟩ := List.mem_iff_getElem?.mp hg
-  obtain ⟨w,hw,eq⟩ := b.covered i (List.getElem?_eq_some_iff.mp hi).choose
-  obtain ⟨f,trace⟩ := b.every w hw
-  have same := trace.selected
-  rw [eq,hi] at same
-  cases same
+  obtain ⟨w,_,trace⟩ := TypedRuns.covering b.covered b.every (·.selected) hg
   exact ⟨_,_,_,_,_,_,trace.live⟩
 
 /-- Connect each typed execution, its control-flow ownership proof, and the
@@ -256,20 +251,11 @@ theorem Batch.owned {rows : List Claim} (b : Batch p c cert md r mode rows) :
            ¬ IllTyped (strictMeaning p md) H f.entry V ∧
            Linear.Execution (strictMeaning p md) H f.entry V w.results := by
   intro f member
-  obtain ⟨i,hi⟩ := List.mem_iff_getElem?.mp member
-  obtain ⟨w,hw,eq⟩ := b.covered i (List.getElem?_eq_some_iff.mp hi).choose
-  obtain ⟨g,trace⟩ := b.every w hw
-  have same := trace.selected
-  rw [eq,hi] at same
-  cases same
+  obtain ⟨w,hw,trace⟩ := TypedRuns.covering b.covered b.every (·.selected) member
   refine ⟨w,hw,b.generated w hw,trace,b.isolated w hw,fun H => ?_⟩
   obtain ⟨ha,_,_,_,_,_,o,ptr,_,exactness,_,out⟩ := trace.live
-  obtain ⟨ins,params,typed⟩ := ha
-  have n := congrArg List.length typed.sizes
-  have k := Automatic.inputDomains_length params
-  simp only [List.length_map] at n k
   obtain ⟨ok,full⟩ := checkComplete_ok b.accepted.complete.1
-  exact ⟨(exactness H).1,Linear.at_entry (check_linear ok full) member (by omega)
+  exact ⟨(exactness H).1,Linear.at_entry (check_linear ok full) member ha.arity
     (((exactness H).2 _).mpr ⟨ptr,out⟩)⟩
 
 -- Sparse, canonical, zero-default images. The input format bounds one
