@@ -159,7 +159,8 @@ private theorem answered_all : ∀ {t : Trace Request Reply}, (∀ e ∈ t, e.re
     | garbled => exact (here a).elim
     | done | failed => exact ⟨_, rfl⟩
 
-private theorem words_small {v : List Felt} : ∀ w ∈ wordsOf v, w < Calls.prime := by
+/-- Words of a run are field elements. -/
+theorem words_small {v : List Felt} : ∀ w ∈ wordsOf v, w < Calls.prime := by
   intro w mem
   obtain ⟨c, -, rfl⟩ := List.mem_map.mp mem
   exact c.isLt
@@ -170,7 +171,8 @@ private theorem lists_small {vs : List (List Felt)} : ∀ w ∈ (vs.map wordsOf)
   obtain ⟨v, -, rfl⟩ := List.mem_map.mp there
   exact words_small w mem
 
-private theorem request_small {selector : Felt} {args : List (List Felt)} :
+/-- So are the words of a request. -/
+theorem request_small {selector : Felt} {args : List (List Felt)} :
     ∀ w ∈ (requestOf selector args).words, w < Calls.prime := by
   have other : ∀ w ∈ (Calls.Request.other selector.val (args.map wordsOf)).words, w < Calls.prime := by
     intro w mem
@@ -316,7 +318,8 @@ private theorem exchanges_good : ∀ {t : Trace Request Reply} {xs : List Calls.
       · exact exchanges_good rest (fun e mem => good e (List.mem_cons_of_mem _ mem)) x mem
     · cases h
 
-private theorem ended_small {z : Ending} {e : Calls.Ending} (h : endedAs z = some e) : ∀ w ∈ e.words, w < Calls.prime := by
+/-- And those of an ending. -/
+theorem ended_small {z : Ending} {e : Calls.Ending} (h : endedAs z = some e) : ∀ w ∈ e.words, w < Calls.prime := by
   cases z <;> simp only [endedAs, Option.some.injEq, reduceCtorEq] at h <;> subst h <;> exact words_small
 
 /-- Every accepted run of a function with the form of an entry point is a call, and the call is well formed. -/

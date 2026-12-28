@@ -365,7 +365,10 @@ checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance Qua
 checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Gaps Purse Recorded Report Rule Solve Stops Table Whole WholeMetered WideRule Widen
 # Contract compares entry points in Cairo with a compiled class. To review: Follows in Claim, with Enters of
 # Starknet/Report. The rest is a search and its proof, and the report. Nothing here is assumed beyond the premises of Starknet.
-checker/HairyCairoChecker/Contract Claim Report Source Walk WalkSound
+# Contract/Calls reads a run and its source as a call of the format in Calls/Call. To review: answerIn, exchangesIn, readCall, hashIn, Small,
+# Allows and Keeps. Keeps has the premises of Follows, and Allows says what a source can do, so a mistake there changes a claim.
+# Summary, OpenZeppelin and the rest of Calls are proofs. The literals in OpenZeppelin are compared with the source in each run.
+checker/HairyCairoChecker/Contract Calls Claim OpenZeppelin Report Source Summary Walk WalkSound
 # Exact transfer receipt. Review Exact in Claim, argument and cell readers in
 # Interface, the recorded append relation from Recorded and the report in Report.
 # Declarations checks references on the actual IDs without renumbering.
