@@ -646,6 +646,7 @@ def check_errors(tools, base):
     summary.write_text("equal")
     code, _, err = tools.command("diff", base, tools.tmp / "absent", "--markdown", summary)
     require(code == ERROR and "absent does not exist" in err, f"exit code {code}: {err}")
+    require("scarb build" in err, f"no way to get the class: {err}")
     require("hc diff: no report" in summary.read_text(), f"unexpected:\n{summary.read_text()}")
     empty = tools.tmp / "empty"
     empty.mkdir()

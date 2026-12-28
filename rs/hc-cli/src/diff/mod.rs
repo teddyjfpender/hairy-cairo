@@ -141,7 +141,7 @@ fn report(options: &Options) -> Result<Value> {
             });
         }
     } else if let Some(gone) = [old, new].into_iter().find(|path| !path.exists()) {
-        return Err(problem::missing(gone).into());
+        return Err(problem::missing_class(gone).into());
     } else if old.is_dir() || new.is_dir() {
         return Err(same::mixed().into());
     } else {

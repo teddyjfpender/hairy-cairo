@@ -156,13 +156,17 @@ const TAKEN: &str = "destination already exists";
 const ANOTHER: &str =
     "name a new directory, or remove this one if you do not need it. Nothing in it was changed";
 
+/// What to do about a class, or a directory of classes, that is not there.
+const BUILD: &str =
+    "run `scarb build`, which writes *.contract_class.json into target/dev, and check the path";
+
 /// What to do about a path that is not there. A path with a slip of the hand gets the right one.
 fn find(path: &Path) -> String {
     if let Some(near) = near::path(path) {
         return format!("use {}, if you mean this one", process::word(&near.to_string_lossy()));
     }
     if path.to_string_lossy().ends_with(same::SUFFIX) {
-        return "run `scarb build`, which writes *.contract_class.json into target/dev, and check the path".into();
+        return BUILD.into();
     }
     match std::env::current_dir() {
         Ok(here) if path.is_relative() => {
@@ -175,6 +179,16 @@ fn find(path: &Path) -> String {
 /// The error for a path on the command line that is not there.
 pub(crate) fn missing(path: &Path) -> Problem {
     Problem::new(Code::MissingFile, format!("{} does not exist", path.display()), find(path))
+}
+
+/// The same for a class or a directory of classes. Most often it is not built yet.
+pub(crate) fn missing_class(path: &Path) -> Problem {
+    let problem = missing(path);
+    if near::path(path).is_some() {
+        problem
+    } else {
+        Problem { next: Some(BUILD.into()), ..problem }
+    }
 }
 
 /// The error for a directory for results that is there already.

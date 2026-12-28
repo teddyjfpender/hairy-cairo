@@ -105,7 +105,7 @@ pub(crate) fn run(options: &Options, view: View) -> ExitCode {
 fn classes(options: &Options, view: View) -> Result<Value> {
     let path = &options.class;
     if !path.exists() {
-        return Err(problem::missing(path).into());
+        return Err(problem::missing_class(path).into());
     }
     let files: BTreeMap<String, PathBuf> = if path.is_dir() {
         same::classes(path)?

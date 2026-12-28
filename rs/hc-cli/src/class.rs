@@ -40,7 +40,7 @@ pub(crate) fn outdated(class: &Value) -> Result<Option<[String; 2]>> {
 /// The bytes of a class file, and the class in it.
 pub(crate) fn load(path: &Path) -> Result<(Vec<u8>, Value)> {
     if !path.exists() {
-        return Err(problem::missing(path).into());
+        return Err(problem::missing_class(path).into());
     }
     if path.is_dir() {
         // The commands for several classes have the same error for a directory without one.
