@@ -1,4 +1,5 @@
 import HairyCairoSpec.Gas.Arena
+import HairyCairoSpec.Gas.Sums
 import HairyCairoSpec.Sierra.Libfuncs.EnumV2
 import HairyCairoSpec.Sierra.Libfuncs.Array
 import HairyCairoSpec.Sierra.Libfuncs.Locals
@@ -58,67 +59,6 @@ theorem Item.val_nonneg {φ : Felt → Nat} (it : Item) (v : Option Value) : 0 �
     · exact Int.le_refl _
   · exact Int.le_refl _
 
-/-- Sum over a list. -/
-def sumBy {α : Type} (f : α → Int) (l : List α) : Int := (l.map f).sum
-
-section Sums
-
-variable {α : Type} {f g : α → Int}
-
-@[simp] theorem sumBy_nil : sumBy f [] = 0 := rfl
-
-@[simp] theorem sumBy_cons {a : α} {l : List α} : sumBy f (a :: l) = f a + sumBy f l := by
-  simp [sumBy]
-
-theorem sumBy_nonneg (pos : ∀ a, 0 ≤ f a) (l : List α) : 0 ≤ sumBy f l := by
-  induction l with
-  | nil => exact Int.le_refl _
-  | cons a l ih => have := pos a; simp only [sumBy_cons]; omega
-
-theorem sumBy_congr {l : List α} (h : ∀ a ∈ l, f a = g a) : sumBy f l = sumBy g l := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    simp only [sumBy_cons, h a List.mem_cons_self, ih fun b hb => h b (List.mem_cons_of_mem _ hb)]
-
-theorem sumBy_map {β : Type} {h : β → α} {l : List β} : sumBy f (l.map h) = sumBy (f ∘ h) l := by
-  simp [sumBy]
-
-theorem sumBy_filter (p : α → Bool) (l : List α) :
-    sumBy f l = sumBy f (l.filter p) + sumBy f (l.filter fun a => !p a) := by
-  induction l with
-  | nil => rfl
-  | cons a l ih =>
-    cases h : p a <;> simp only [List.filter_cons, h, sumBy_cons, ih, Bool.not_true, Bool.not_false,
-      Bool.false_eq_true, ↓reduceIte] <;> omega
-
-variable [DecidableEq α]
-
-theorem sumBy_erase {a : α} {l : List α} (mem : a ∈ l) : sumBy f l = f a + sumBy f (l.erase a) := by
-  induction l with
-  | nil => cases mem
-  | cons b l ih =>
-    by_cases e : b = a
-    · subst e; simp
-    · have := ih ((List.mem_cons.mp mem).resolve_left fun (h : a = b) => e h.symm)
-      rw [List.erase_cons_tail (by simpa using e)]
-      simp only [sumBy_cons, this]
-      omega
-
-/-- Distinct members of a list sum to at most the list. -/
-theorem sumBy_subset (pos : ∀ a, 0 ≤ f a) {l m : List α} (nd : l.Nodup) (sub : ∀ a ∈ l, a ∈ m) :
-    sumBy f l ≤ sumBy f m := by
-  induction l generalizing m with
-  | nil => exact sumBy_nonneg pos m
-  | cons a l ih =>
-    obtain ⟨na, nd⟩ := List.nodup_cons.mp nd
-    have := ih (m := m.erase a) nd fun b hb =>
-      (List.mem_erase_of_ne (fun (e : b = a) => na (e ▸ hb))).mpr (sub b (List.mem_cons_of_mem _ hb))
-    rw [sumBy_erase (sub a List.mem_cons_self), sumBy_cons]
-    omega
-
-end Sums
-
 /-- The credit of atoms naming slots of a value list. -/
 def slotVal (φ : Felt → Nat) (l : List Atom) (vs : List Value) : Int :=
   sumBy (fun a => a.2.val φ vs[a.1]?) l
@@ -165,7 +105,7 @@ theorem envVal_split {φ : Felt → Nat} {V : Env Value} {args : List Nat} {vals
   apply sumBy_congr
   intro a ha
   have mem : a.1 ∈ args := by simpa using (List.mem_filter.mp ha).2
-  obtain ⟨v, hx, hv'⟩ := get_at hv (idxOf_get mem)
+  obtain ⟨v, hx, hv'⟩ := Env.get_at hv (idxOf_get mem)
   simp only [Function.comp, hx, hv']
 
 /-- The credit after a statement: results and untouched variables. -/
@@ -200,7 +140,7 @@ theorem envVal_after {φ : Felt → Nat} {V : Env Value} {args xs : List Nat} {o
     have na : a.1 ∉ args := by
       have := (sub a mem).resolve_left nx
       simpa using (List.mem_filter.mp this).2
-    rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]
+    rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]
   rw [results, untouched]
   have := sumBy_subset (f := fun a : Atom => a.2.val φ (V.find? a.1))
     (fun a => a.2.val_nonneg _) (nd.filter fun a => !xs.contains a.1) (m := rest args C)
@@ -224,7 +164,7 @@ theorem envVal_enter {φ : Felt → Nat} {ps : List Nat} {vals : List Value} {D 
     have at_ := idxOf_get (all a ha)
     have lt : ps.idxOf a.1 < vals.length := len ▸ (List.getElem?_eq_some_iff.mp at_).choose
     simp only [Function.comp, Env.ofList,
-      find?_setAll_unique ([] : Env Value) at_ (nodup_only ndp at_) lt]
+      Env.find?_setAll_unique at_ (nodup_only ndp at_) lt]
   rw [e]
   exact sumBy_subset (fun a => a.2.val_nonneg _) nd sub
 
@@ -496,8 +436,7 @@ theorem locate_le : ∀ {ws : List (Option Nat)} {k : Nat} {it : Item} {s : Atom
     cases vals with
     | nil => cases hv
     | cons v' vals =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at hv
-      subst hv
+      cases hv
       unfold Item.locate at h
       split at h
       · rename_i inside
@@ -645,9 +584,7 @@ theorem delta_squash {ok : List Value → Prop} {wi wt c : Int} (fit : wt + c �
     DeltaC dictSquash.atRun H ok b 1 1 none none wi wt c
       (fun vals outs => squashDyn A H.heap vals outs - squashDraw (A.credit H.heap) vals) := by
   rintro vals outs g ⟨-, r, g₀, a, d, r', g', a', p, q, u, rfl, rfl, -⟩ - at_a -
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-    List.cons.injEq, and_true] at at_a
-  subst at_a
+  cases at_a
   refine ⟨g', rfl, ?_⟩
   simp only [cellAt, squashDyn, squashDraw, squashLeft]
   omega
@@ -699,7 +636,7 @@ theorem hasWidths_of {W : List (Nat × Nat)} {V : Env Value} {args : List Nat} {
   rw [List.getElem?_map] at ha
   obtain ⟨x, hx, hn⟩ := Option.map_eq_some_iff.mp ha
   obtain ⟨v, hf, len⟩ := hW x n (widthOf_mem hn)
-  obtain ⟨v', hf', hv'⟩ := get_at hv hx
+  obtain ⟨v', hf', hv'⟩ := Env.get_at hv hx
   rw [hf] at hf'; cases hf'
   exact ⟨v, hv', len⟩
 
@@ -711,7 +648,7 @@ theorem widths_after {W W' : List (Nat × Nat)} {V : Env Value} {args xs : List 
     WidthsHold W' ((V.drop args).setAll xs outs) := by
   intro x n h
   rcases ok _ h with ⟨mem, na, nx⟩ | ⟨nd, mem, v, hv, hn⟩
-  · rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]; exact hW x n mem
+  · rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]; exact hW x n mem
   · have at_ := idxOf_get mem
     rw [find?_moved at_ (nodup_only nd at_) len]
     exact ⟨v, hv, hn⟩
@@ -726,11 +663,11 @@ theorem widths_enter {W W' : List (Nat × Nat)} {V : Env Value} {ps args : List 
   obtain ⟨nd, mem, hw⟩ := ok _ h
   obtain ⟨y, hy, hn⟩ := Option.bind_eq_some_iff.mp hw
   obtain ⟨v, hf, len⟩ := hW y n (widthOf_mem hn)
-  obtain ⟨v', hf', hv'⟩ := get_at hv hy
+  obtain ⟨v', hf', hv'⟩ := Env.get_at hv hy
   rw [hf] at hf'; cases hf'
   have at_ := idxOf_get mem
   refine ⟨v, ?_, len⟩
-  rw [Env.ofList, find?_setAll_unique ([] : Env Value) at_ (nodup_only nd at_)
+  rw [Env.ofList, Env.find?_setAll_unique at_ (nodup_only nd at_)
     (List.getElem?_eq_some_iff.mp hv').choose, hv']
 
 end HairyCairoSpec.Gas

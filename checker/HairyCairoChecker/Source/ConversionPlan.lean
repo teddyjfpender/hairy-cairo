@@ -1,11 +1,11 @@
 import HairyCairoChecker.Source.InvocationPlan
 import HairyCairoSpec.Source.Conversions
 
-/-! # Exact declarations and dataflow of conversions
+/-!
+# The Sierra program expected for `conversions`
 
-Use the identifiers of the parsed artifact, whether dense or sparse.
-All four constant types, all option user types, tuple fields, usage flags
-and branch destinations are part of the checked plan.
+The four constant types, the option types, the tuple fields, the usage flags and the targets of all branches are
+part of the plan. It uses the identifiers of the parsed program, which may be dense or sparse.
 -/
 
 namespace HairyCairoChecker.Source.ConversionPlan

@@ -1,7 +1,7 @@
 import HairyCairoSpec.Math.Narrowing
 import HairyCairoSpec.Refine.MathUnsigned
-import HairyCairoSpec.Refine.LocalWitness
-import HairyCairoSpec.Refine.Equations
+import HairyCairoSpec.Refine.Construct
+import HairyCairoSpec.Opt.Embed
 
 /-! # A checked branch and its range-check columns
 
@@ -22,7 +22,7 @@ theorem answer_eq (limit uses : Nat) (p x : Felt) :
     answer limit uses p x =
       ⟨branch limit x.val, if x.val < limit then [[p + Felt.ofNat' uses], [x]]
         else [[p + Felt.ofNat' uses]]⟩ := by
-  have exactValue : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
+  have exactValue : Felt.ofNat' x.val = x := Felt.ofNat'_val x
   by_cases h : x.val < limit <;> simp [answer, fromField, Math.Unsigned.narrow, branch, h, exactValue]
 
 /-- A statement about the actual cells starting at the unadvanced pointer. -/
@@ -50,11 +50,9 @@ theorem all_of_observed (exactSem : Exact sem [[p],[x]] (answer limit uses p x))
     (h : c.ImplementsH (observed sem limit uses cells) rs) :
     AllExits c rs sem limit uses cells p x := by
   intro mem s t n entry run exit
-  obtain ⟨b, ys, br, hb, pc, ap, fp, steps, values, q, a, ins, eq, check⟩ :=
+  obtain ⟨b, ys, br, hb, pc, ap, fp, steps, values, q, a, ⟨⟩, eq, check⟩ :=
     h mem s t n [[p],[x]] ⟨entry.loaded, entry.pcBound, entry.apBound,
       entry.exitsOutside, entry.inputs, entry.typed, entry.rc, entry.total⟩ run exit
-  simp only [List.cons.injEq, and_true] at ins
-  obtain ⟨rfl, rfl⟩ := ins
   refine ⟨⟨br, ?_, pc, ap, fp, steps, ?_, exactSem.valid⟩, check⟩
   · rw [eq]; exact hb
   · rw [eq]; exact values
@@ -77,36 +75,34 @@ def frame (code : Compiled) (v : Felt) (temps checks : List Felt) :=
   image code.code ([v, 0, 0, pointer, 0, 0] ++ temps) checks
 
 /-- Assemble the common standalone premises from a concrete immutable
-memory, a bounded list of RC cells and a complete CPU trace. -/
+memory, a bounded list of RC cells and a run along one path. -/
 theorem realize (temps checks : List Felt)
     (exactSem : Exact sem [[pointer],[x]] (answer limit uses pointer x))
     (all : AllExits c rs sem limit uses cells pointer x)
-    (short : (wordsOf c.code).length ≤ 64)
-    (outside : ∀ br ∈ c.branches, ¬ InRange 0 c.size (br.exit.pc 0 c.size))
     (inputs : evalRefs (frame c x temps checks) start rs = some [[pointer],[x]])
     (rc : ∃ a, c.rcBase = some (a, 0) ∧ a.read (frame c x temps checks) start = some pointer)
     (range : ∀ v ∈ checks, v.val < 2^128)
-    (trace : ∃ t n, RunIn (frame c x temps checks) (InRange 0 c.size) n start t ∧
-      ¬ InRange 0 c.size t.pc) : Realized c rs sem limit uses cells x := by
-  obtain ⟨t, n, run, exit⟩ := trace
+    (valid : c.code.all Instr.valid = true)
+    (run : CanRun (frame c x temps checks) start c.size 0 0 c.code)
+    (short : decide (c.code.length ≤ 32) = true := by rfl)
+    (outside : c.branches.all (·.exit.leaves c.size) = true := by rfl) :
+    Realized c rs sem limit uses cells x := by
+  have small : c.size ≤ 64 := size_short short
+  have loaded : Loaded (frame c x temps checks) start.pc (wordsOf c.code) := by
+    intro i hi
+    have : i < 64 := by rw [wordsOf_length] at hi; exact Nat.lt_of_lt_of_le hi small
+    simp [start, frame, image, this, List.getElem?_eq_getElem hi]
+  obtain ⟨t, n, run, exit⟩ := run ⟨Nat.zero_add _, valid, loaded, fun _ => rfl, by decide, by
+    change 0 + c.size < _; omega⟩
   have entry : c.Setting sem rs (frame c x temps checks) start [[pointer],[x]] := by
-    refine ⟨?_, by decide, by decide, outside, inputs, exactSem.typed, ?_, fun _ => rfl⟩
-    · intro i hi
-      simp [start, frame, image, Nat.lt_of_lt_of_le hi short, List.getElem?_eq_getElem hi]
-    · obtain ⟨a, ha, read⟩ := rc
-      rintro cell k h q hq
-      rw [ha] at h
-      cases h
-      rw [read] at hq
-      cases hq
-      intro j _ v hv
-      change frame _ _ _ _ (128 + j) = some v at hv
-      have hv' : checks[j]?.getD 0 = v := by
-        simpa [frame, image, show ¬128 + j < 64 by omega, show ¬128 + j < 128 by omega] using hv
-      rw [← hv']
-      cases he : checks[j]? with
-      | none => decide
-      | some z => exact range z (List.mem_of_getElem? he)
+    refine ⟨loaded, by decide, by decide, Exit.leaves_all outside, inputs, exactSem.typed, ?_, fun _ => rfl⟩
+    obtain ⟨a, ha, read⟩ := rc
+    rintro cell k h q hq
+    rw [ha] at h
+    cases h
+    rw [read] at hq
+    cases hq
+    exact image_checks range
   exact ⟨_, t, n, entry, run, exit, all _ _ _ _ entry run exit⟩
 
 -- A proof-only observation. The actual code is identical. Read the

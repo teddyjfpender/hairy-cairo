@@ -1,5 +1,5 @@
 import HairyCairoChecker.Math.Layout
-import HairyCairoChecker.SierraCasm.Executable
+import HairyCairoChecker.Math.Selection
 
 /-! # Fixed-layout families over directly lowered builders
 
@@ -119,11 +119,8 @@ variable {D} {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {l : D.L}
 
 /-- The builder's refinement at the rule's relation. -/
 theorem refines {T : Int} {ins : List RefExpr} {c : Compiled}
-    (built : (D.impl l).build T ins = some c) : c.Implements (D.sem l) ins := by
-  have proof := Impl.direct_sound (D.helper l) (D.account l) built 0
-  have same : (fun H => (D.impl l).sem ⟨H, 0⟩) = fun _ => D.sem l := funext fun _ => D.sem_eq l _
-  rw [same] at proof
-  exact proof
+    (built : (D.impl l).build T ins = some c) : c.Implements (D.sem l) ins :=
+  Impl.refines (D.helper l) (D.account l) (D.sem_eq l) built
 
 /-- One proof for every rule and every layout. -/
 theorem agree (h : Declared D p d ctx l) : Meaning D p d ctx l := by

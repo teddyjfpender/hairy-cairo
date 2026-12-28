@@ -20,27 +20,7 @@ def start (c : Casm) (e : Nat) (args : List Sierra.Value := []) : Registers :=
   ⟨1 + e, fp, fp⟩
 
 theorem uniqueStep {mem : Memory} {s t u : Registers}
-    (h : Step mem s t) (g : Step mem s u) : t = u := by
-  cases h with
-  | @mk _ _ o _ _ _ fetch dec _ dst op0 hd h0 op1 h1 res _ pc ap fp =>
-    cases g with
-    | @mk _ _ p _ _ _ fetch' dec' _ dst' op0' hd' h0' op1' h1' res' _ pc' ap' fp' =>
-      rw [fetch] at fetch'; cases fetch'
-      rw [dec] at dec'; cases dec'
-      rw [dst] at dst'; cases dst'
-      rw [op0] at op0'; cases op0'
-      cases o; cases p
-      rw [hd] at hd'; cases hd'
-      rw [h0] at h0'; cases h0'
-      rw [op1] at op1'; cases op1'
-      rw [h1] at h1'; cases h1'
-      have hr := res.trans res'.symm
-      cases hr
-      cases t; cases u
-      rw [pc] at pc'; cases pc'
-      rw [ap] at ap'; cases ap'
-      cases fp.symm.trans fp'
-      rfl
+    (h : Step mem s t) (g : Step mem s u) : t = u := h.det g
 
 private instance (i : Instruction) (s : Registers) (o : Operands) :
     Decidable (opcodeHolds i s o) := by

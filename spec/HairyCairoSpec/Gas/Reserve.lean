@@ -33,14 +33,12 @@ theorem delta_reserve_ok {H : RunContext} {ok : List Value → Prop} {wi wt c : 
     (fit : wt + c ≤ wi) :
     DeltaR (fun _ => gasReserveCreate) H ok 0 1 1 none (some 2) wi wt c := by
   rintro vals outs g ⟨rc, x, y, rfl, h⟩ _ at_a _
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-    List.cons.injEq, and_true] at at_a
-  subst at_a
+  cases at_a
   rcases h with ⟨-, le, rfl⟩ | ⟨h, -, -⟩
-  · refine ⟨Felt.ofNat' (x.val - y.val), by simp, ?_⟩
-    have hv : (Felt.ofNat' (x.val - y.val)).val = x.val - y.val := by
+  · refine ⟨Felt.ofNat' (g.val - y.val), by simp, ?_⟩
+    have hv : (Felt.ofNat' (g.val - y.val)).val = g.val - y.val := by
       rw [Felt.val_ofNat']
-      exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) x.isLt)
+      exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) g.isLt)
     simp only [cellAt, cellVal, List.getElem?_cons_succ, List.getElem?_cons_zero, hv]
     omega
   · cases h
@@ -51,12 +49,10 @@ theorem delta_reserve_fail {H : RunContext} {ok : List Value → Prop} {wi wt c 
     DeltaR (fun _ => gasReserveCreate) H ok 1 1 1 none none wi wt c := by
   apply Delta.toR
   rintro vals outs g ⟨rc, x, y, rfl, h⟩ _ at_a _
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
-    List.cons.injEq, and_true] at at_a
-  subst at_a
+  cases at_a
   rcases h with ⟨h, -, -⟩ | ⟨-, -, rfl⟩
   · cases h
-  · exact ⟨x, rfl, by omega⟩
+  · exact ⟨g, rfl, by omega⟩
 
 /-- `gas_reserve_utilize` (a field addition) returns the reserve in argument slot 1 to the
 counter: the result is at most the counter plus the reserve (the field sum never exceeds the
@@ -65,10 +61,9 @@ theorem delta_reserve_utilize {H : RunContext} {ok : List Value → Prop} {b : N
     (fit : wt + c ≤ wi) :
     DeltaR (fun _ => felt252BinOp (· + ·)) H ok b 0 0 (some 1) none wi wt c := by
   rintro vals outs g ⟨-, x, y, rfl, rfl⟩ _ at_a _
-  simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a
-  subst at_a
-  refine ⟨x + y, rfl, ?_⟩
-  have hv : (x + y).val ≤ x.val + y.val := by
+  cases at_a
+  refine ⟨g + y, rfl, ?_⟩
+  have hv : (g + y).val ≤ g.val + y.val := by
     rw [Felt.val_add]; exact Nat.mod_le _ _
   simp only [cellAt, cellVal, List.getElem?_cons_succ, List.getElem?_cons_zero]
   omega

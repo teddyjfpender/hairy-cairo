@@ -1,4 +1,4 @@
-import HairyCairoSpec.Felt
+import HairyCairoSpec.Opt.Embed
 
 /-! # Arithmetic of guarded integer folds
 
@@ -12,13 +12,8 @@ open HairyCairoSpec
 
 private abbrev lift := Felt.ofNat'
 
-private theorem lift_add (x y : Nat) : lift (x + y) = lift x + lift y := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
-
-private theorem lift_mul (x y : Nat) : lift (x * y) = lift x * lift y := by
-  apply Fin.ext
-  rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.mul_mod]
+private theorem lift_add : ∀ x y, lift (x + y) = lift x + lift y := Felt.ofNat'_add
+private theorem lift_mul : ∀ x y, lift (x * y) = lift x * lift y := Felt.ofNat'_mul
 
 /-- The value placed in the true arm's range check cell. This is also
 the constraint used to bound the remainder of a division hint. -/

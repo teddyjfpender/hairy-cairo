@@ -330,15 +330,8 @@ def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) : Option Signature 
   let s ← candidate p d
   if Declared p d s ∧ p.implFor d ctx = some (.const s.raw) then some s else none
 
-theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s := by
-  constructor
-  · intro h
-    obtain ⟨_, _, ok⟩ := Option.bind_eq_some_iff.mp h
-    split at ok
-    next valid => cases ok; exact valid.1
-    next => contradiction
-  · intro hd
-    simp [resolve, found hd, hd, selected ctx hd]
+theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s :=
+  resolved And.left fun hd => ⟨found hd, hd, selected ctx hd⟩
 
 /-- The unreduced payload and the entire type chain are unique at the
 chosen declaration, including when the field residue has two raw names. -/
@@ -360,13 +353,7 @@ def check (rules : String) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx)
 theorem binding : check rules p d ctx xs a = true ↔
     rules = version ∧ xs = [] ∧ ∃ s, Declared p d s ∧ a = answer s.raw := by
   rw [check, decide_eq_true_iff, expected]
-  split
-  next h =>
-    simp only [Option.map_eq_some_iff, resolve_iff]
-    exact ⟨fun ⟨s, hd, eq⟩ => ⟨h.1, h.2, s, hd, eq.symm⟩,
-      fun ⟨_, _, s, hd, eq⟩ => ⟨s, hd, eq.symm⟩⟩
-  next h =>
-    exact ⟨fun impossible => by contradiction, fun ⟨v, args, _⟩ => False.elim (h ⟨v, args⟩)⟩
+  simp only [Option.ite_none_right_eq_some, Option.map_eq_some_iff, resolve_iff, and_assoc, eq_comm (b := a)]
 
 /-- Exact two-way relation at the declared nominal type. -/
 theorem check_iff (R : RunContext) : check rules p d ctx xs a = true ↔
@@ -407,13 +394,8 @@ theorem check_casm {i : Impl} {T : Int} {rs : List RefExpr} {c : Compiled}
     c.Outcome (i.sem ⟨mem, limit⟩) mem start finish steps xs a.branch a.outputs := by
   obtain ⟨_, rfl, s, hd, rfl⟩ := binding.mp ok
   cases Option.some.inj (chosen.symm.trans (selected ctx hd))
-  obtain ⟨b, ys, result⟩ := Impl.direct_sound (i := .const s.raw) rfl rfl
-    built limit mem start finish steps _ setting run exit
-  have rel : (felt252Const s.raw).rel b [] ys := by
-    obtain ⟨_, _, _, _, _, _, _, h⟩ := result
-    exact h
-  obtain ⟨rfl, rfl⟩ := ((Literal.exact_result s.raw).iff _ _).mp rel
-  exact result
+  exact (Literal.exact_result s.raw).outcome (Impl.direct_sound (i := .const s.raw) rfl rfl
+    built limit mem start finish steps _ setting run exit)
 
 open LocalWitness
 
@@ -446,11 +428,7 @@ theorem automatic_complete (ctx : V1.ImplCtx) (hd : Declared p d s)
     ∃ r, V1.Automatic.ruleFor p d (.const s.raw) = some r ∧ r.eval [] = (a.branch, a.outputs) ∧
       ∃ ts, r.outputs[a.branch]? = some ts ∧ TypedFlow.Typed ts a.outputs := by
   obtain ⟨r, actual, validArgs⟩ := (Option.any_eq_true ..).mp matched
-  have empty := of_decide_eq_true validArgs
-  have input : TypedFlow.Typed r.inputs [] := empty.symm ▸ TypedFlow.Aligned.nil
-  obtain ⟨ts, branch, good, valid⟩ := r.valid _ input
-  let R : RunContext := ⟨fun _ => none, 0⟩
-  obtain ⟨b, ys⟩ := ((Literal.exact_result s.raw).iff _ _).mp (valid R).2.2
-  exact ⟨selected ctx hd, r, actual, Prod.ext b ys, ts, b ▸ branch, ys ▸ good⟩
+  have input : TypedFlow.Typed r.inputs [] := (of_decide_eq_true validArgs).symm ▸ .nil
+  exact ⟨selected ctx hd, r, actual, r.exact input (Literal.exact_result s.raw).iff⟩
 
 end HairyCairoChecker.Math.ScalarConstant

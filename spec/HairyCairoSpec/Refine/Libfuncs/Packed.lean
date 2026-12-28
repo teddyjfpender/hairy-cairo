@@ -47,21 +47,12 @@ def qmBinaryImpl (op : Qm.Op) (ins : List RefExpr) : Option Compiled :=
 
 theorem qmBinaryImpl_sound (scalar : Bool) {op : Qm.Op} {ins : List RefExpr} {c : Compiled}
     (h : qmBinaryImpl op ins = some c) : c.Implements (Qm.binary scalar op) ins := by
-  unfold qmBinaryImpl at h
-  split at h
-  case h_2 => cases h
-  rename_i x r
-  obtain ⟨y, hmem, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl qmBinaryImpl at h with ⟨y, hmem, h⟩
   apply singleOutput_sound (sem := fun _ => Qm.binary scalar op) h
   intro mem s t vs entry step
   obtain ⟨a, b, rfl, A, B, nz⟩ := entry.typed
-  obtain ⟨_, _, ha, tail, eq⟩ := inputCell (c := x) rfl entry.inputs
-  cases eq
-  obtain ⟨_, _, hv, _, eq⟩ := evalRefs_cons.mp tail
-  cases eq
-  rw [RefExpr.eval_asDerefOrImm hmem] at hv
-  obtain ⟨_, hb, eq⟩ := Option.map_eq_some_iff.mp hv
-  cases eq
+  obtain ⟨_, _, ha, tail, ⟨⟩⟩ := inputCell rfl entry.inputs
+  obtain ⟨_, _, hb, _, ⟨⟩⟩ := inputOperand hmem tail
   obtain ⟨pc, ap, fp, out⟩ := qmInstr_sound ha hb nz step
   exact ⟨pc, ap, fp, _, out, rfl, a, b, rfl, rfl, Packed.domain_closed A B nz⟩
 
@@ -78,17 +69,14 @@ def qmPackImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem qmPackImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : qmPackImpl ins = some c) : c.Implements Qm.pack ins := by
-  unfold qmPackImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl qmPackImpl at h with h
   rename_i ca cb cc cd
   apply linear_sound (sem := fun _ => Qm.pack) h
   intro mem s vs entry checks
-  obtain ⟨_, _, ha, t₁, rfl⟩ := inputCell (c := ca) rfl entry.inputs
-  obtain ⟨_, _, hb, t₂, rfl⟩ := inputCell (c := cb) rfl t₁
-  obtain ⟨_, _, hc, t₃, rfl⟩ := inputCell (c := cc) rfl t₂
-  obtain ⟨_, _, hd, done, rfl⟩ := inputCell (c := cd) rfl t₃
-  cases done
+  obtain ⟨_, _, ha, t₁, rfl⟩ := inputCell rfl entry.inputs
+  obtain ⟨_, _, hb, t₂, rfl⟩ := inputCell rfl t₁
+  obtain ⟨_, _, hc, t₃, rfl⟩ := inputCell rfl t₂
+  obtain ⟨_, _, hd, ⟨⟩, rfl⟩ := inputCell rfl t₃
   obtain ⟨q, eq⟩ := entry.typed
   cases eq
   obtain ⟨m, c, n, b, p, a, -⟩ := checks
@@ -120,16 +108,12 @@ def qmUnpackImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem qmUnpackImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : qmUnpackImpl ins = some c) : c.Implements Qm.unpack ins := by
-  unfold qmUnpackImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl qmUnpackImpl at h with ⟨⟨rc, k⟩, hr, h⟩
   rename_i r x
-  obtain ⟨⟨rc, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
   apply linear_sound (sem := fun _ => Qm.unpack) h
   intro mem s vs entry checks
   obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hr entry.inputs
-  obtain ⟨v, _, hv, done, rfl⟩ := inputCell (c := x) rfl tail
-  cases done
+  obtain ⟨v, _, hv, ⟨⟩, rfl⟩ := inputCell rfl tail
   obtain ⟨_, q, eq⟩ := entry.typed
   cases eq
   obtain ⟨a, ha⟩ := read_tmp s 0 entry.total

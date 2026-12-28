@@ -140,36 +140,20 @@ def Flow.debit {r a b j u v : Nat}
     · exact low.blind call (Agree.setAll (same.drop [r,g]) (by rfl))
   valid := by
     intro n call prev start V state cap
-    obtain ⟨x,read,small,live⟩ := state.owner hg
-    obtain ⟨_,rc,shape⟩ := state.fit r _ hr
-    cases shape with | @cons _ _ q _ _ last =>
-    cases last
+    obtain ⟨q,x,rc,read,small,live⟩ := state.tokens hr hg
     rw [rc,read]
     have pre : (withdrawGas k).pre [[q],[x]] := ⟨_,_,rfl,by omega⟩
     have get : V.get [r,g] = some [[q],[x]] := by simp [Env.get,rc,read]
     change Correct _ _ _ _ _ (if k ≤ x.val then _ else _)
     split
     · rename_i enough
-      let y := Felt.ofNat' (x.val-k)
-      have eq : y.val = x.val - k := by
-        rw [show y = Felt.ofNat' _ from rfl,Felt.val_ofNat',Nat.mod_eq_of_lt (Nat.lt_trans
-          (Nat.lt_of_le_of_lt (Nat.sub_le ..) small) (by decide))]
-      let ys := [[q+1],[y]]
-      have ok : Typed [scalar .rc,scalar .gas] ys :=
-        .cons (.cons trivial .nil) (.cons (.cons (show y.val < 2^64 by omega) .nil) .nil)
-      have next := paid.valid prev (start := start) (V := (V.drop [r,g]).setAll [a,b] ys)
-        ⟨(state.fit.drop [r,g]).setAll [a,b] ok,state.funded,⟨y,by simp [ys,Env.setAll,Env.find?_set],
-          by rw [eq]; exact live.debit enough⟩⟩ cap
-      exact next.before fun _ tail => .invoke (b := 0) (ys := ys) hp get
-        (fun _ => ⟨pre,withdrawGas_det _,q,x,y,rfl,rfl,.inl ⟨rfl,enough,eq⟩⟩) rfl rfl tail
+      obtain ⟨after,rel⟩ := state.debited (r := r) (a := a) (b := b) (q := q) small live enough
+      exact (paid.valid prev after cap).before fun _ tail =>
+        .invoke (b := 0) hp get (fun _ => ⟨pre,withdrawGas_det _,rel⟩) rfl rfl tail
     · rename_i short
-      let ys := [[q+1],[x]]
-      have ok : Typed [scalar .rc,scalar .gas] ys :=
-        .cons (.cons trivial .nil) (.cons (.cons small .nil) .nil)
-      have next := low.valid prev (start := start) (V := (V.drop [r,g]).setAll [u,v] ys)
-        ⟨(state.fit.drop [r,g]).setAll [u,v] ok,state.funded,⟨x,by simp [ys,Env.setAll,Env.find?_set],live⟩⟩ cap
-      exact next.before fun _ tail => .invoke (b := 1) (ys := ys) hp get
-        (fun _ => ⟨pre,withdrawGas_det _,q,x,x,rfl,rfl,.inr ⟨rfl,by omega,rfl⟩⟩) rfl rfl tail
+      obtain ⟨after,rel⟩ := state.refused (r := r) (a := u) (b := v) (q := q) small live short
+      exact (low.valid prev after cap).before fun _ tail =>
+        .invoke (b := 1) hp get (fun _ => ⟨pre,withdrawGas_det _,rel⟩) rfl rfl tail
 
 /-- An actual successful return owns precisely the range pointer,
 gas token and named success enum. -/

@@ -1,9 +1,11 @@
 import HairyCairoChecker.Source.Derive
 
-/-! # Compare two independently certified products against one consumer source
+/-!
+# Two compiled programs for one source
 
-No simulation between the two producers is trusted. Run lengths describe
-constructed executions only. They are not gas charges or timing estimates.
+Each of two compiled programs is checked against the same source, so both give the same results. No simulation
+between the two is needed or trusted. A policy then compares the lengths of the constructed runs. These lengths
+are numbers of steps: they are neither gas charges nor times.
 -/
 
 namespace HairyCairoChecker.Source.Infer

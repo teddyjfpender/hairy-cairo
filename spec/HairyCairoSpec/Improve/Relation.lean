@@ -163,6 +163,9 @@ theorem Same.refl : ∀ x : Seen, Same x x
   | (.ask _ _ :: t, o) => .ask rfl rfl rfl (Same.refl (t, o))
   | (.short :: t, o) => .short (Same.refl (t, o))
 
+theorem Same.ended {x y : Seen} (h : Same x y) : x.2.isSome = y.2.isSome := by
+  induction h <;> first | rfl | assumption
+
 theorem Same.trans {x y z : Seen} (h : Same x y) (g : Same y z) : Same x z := by
   induction h generalizing z with
   | cut => exact g

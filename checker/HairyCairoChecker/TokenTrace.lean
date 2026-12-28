@@ -1,6 +1,13 @@
 import HairyCairoSpec.Host.Footprint
 import Lean.Data.Json
 
+/-! # Recorded token calls against the ERC20 model
+
+`call` derives the storage requests and events that one specified call must make from the state before
+it, and compares them with the record. `Journal` replays a record cell by cell. Its theorems relate
+the journal to the state, and `balanceOf` and `transfer` are the results for one call.
+-/
+
 namespace HairyCairoChecker.TokenTrace
 
 open HairyCairoSpec.Host.Token HairyCairoSpec.Host.Token.Cells

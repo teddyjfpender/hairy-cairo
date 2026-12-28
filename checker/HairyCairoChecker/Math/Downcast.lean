@@ -1,5 +1,6 @@
 import HairyCairoChecker.Math.NarrowSite
 import HairyCairoSpec.Refine.MathDowncast
+import HairyCairoSpec.Opt.Embed
 
 /-! # Strict unsigned downcast at an actual checked two-way site -/
 
@@ -120,9 +121,7 @@ theorem complete {b : LocalStore.Bound p site} {row : NarrowSite.Row} {k : Signa
   refine ⟨placed, inputs, both legal, ?_⟩
   intro ptr x hx
   refine ⟨MathUnsigned.downcast_exact hx, ?_, allExits l legal ptr hx, realized l legal hx⟩
-  have identity : Felt.ofNat' x.val = x :=
-    Fin.ext (MathUnsigned.read_nat x.isLt (Nat.le_refl _))
-  simp only [check, decide_eq_true_eq, identity, hx, and_self]
+  simp only [check, decide_eq_true_eq, Felt.ofNat'_val, hx, and_self]
 
 /-- First demand the exact artifact. Only then traverse incoming edges. -/
 def resolve (b : LocalStore.Bound p site) (d : V1.Decl) (ctx : ImplCtx) :

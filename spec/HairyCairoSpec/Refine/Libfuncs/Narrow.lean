@@ -21,10 +21,7 @@ an assertion that a VM trap would occur. -/
 theorem enumMatchZeroImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : enumMatchZeroImpl ins = some c) :
     c = ⟨[], [], 0, none⟩ ∧ c.Implements (enumMatchN 0 []) ins := by
-  unfold enumMatchZeroImpl at h
-  split at h
-  case h_2 => cases h
-  cases h
+  unfold_impl enumMatchZeroImpl at h with rfl
   refine ⟨rfl, ?_⟩
   intro mem s t n vs hs
   obtain ⟨_, _, _, _, k, hk, _⟩ := hs.typed
@@ -41,12 +38,7 @@ def enumMatchOneImpl (n : Nat) : List RefExpr → Option Compiled
 
 theorem enumMatchOneImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : enumMatchOneImpl n ins = some c) : c.Implements (enumMatchOne n) ins := by
-  unfold enumMatchOneImpl at h
-  split at h
-  case h_2 => cases h
-  split at h
-  case isFalse => cases h
-  cases h
+  unfold_impl enumMatchOneImpl at h with ⟨_, rfl⟩
   apply implements_of_noCode
   intro mem s vs inputs typed
   obtain ⟨xs, rfl, len⟩ := typed

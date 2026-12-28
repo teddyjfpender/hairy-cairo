@@ -63,6 +63,15 @@ theorem run {a : Middle} {mem : Memory} {s t u : Registers} {inside : Nat → Pr
   | fork a =>
     exact Fork.run hap hfp pc small (eq_of_beq join) valid loaded hin hr hout
 
+/-- `Fork.follow`, or nothing at all. -/
+theorem follow {a : Middle} {mem : Memory} {s : Registers} {post : Exit → Nat → Nat → Prop}
+    {pc d n : Nat} {rest : List Instr} (join : a.joins d = true) (small : pc + codeSize (a.code d) < 2 ^ 32)
+    (next : a.Holds mem s → Follow mem s post (pc + codeSize (a.code d)) (a.finish d)
+      (n + (a.steps d 0).eval mem s) rest) : Follow mem s post pc d n (a.code d ++ rest) := by
+  cases a with
+  | empty => exact next trivial
+  | fork a => exact Fork.follow (eq_of_beq join) small next
+
 theorem eval_steps (a : Middle) (d e : Nat) (mem : Memory) (s : Registers) :
     (a.steps d e).eval mem s = (a.steps d 0).eval mem s + e := by
   cases a with
@@ -159,92 +168,30 @@ theorem sound {a : Guarded} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : 
   case isFalse => cases h
   rename_i valid
   cases h
-  intro mem s t n vs hs run exit
-  have bound := hs.pcBound
-  have load := hs.loaded
-  simp only [Compiled.size, size, InRange] at run exit
   simp only [Bool.and_eq_true, decide_eq_true_eq, size] at valid
   obtain ⟨⟨valid, small⟩, join⟩ := valid
-  simp only [code, List.all_append, List.all_cons, Bool.and_eq_true] at valid
-  obtain ⟨vt, vl, vm, vr, vj, -, vg⟩ := valid
-  simp only [code, loaded_appendCode, loaded_cons] at load
-  obtain ⟨lt, ll, lm, lr, lj, lp, lg⟩ := load
-  have st : a.test.size = 2 := rfl
-  have sj : (a.go T).size = 2 := rfl
-  have sp : unsafePanicInstr.size = 2 := rfl
-  rw [st] at ll lm lr lj lp lg
-  rw [sj] at lp lg
-  rw [sp] at lg
-  obtain ⟨u, m, rfl, ⟨x, hx, hz, hn, ha, hf⟩, rest⟩ := run.stepAt (ins := a.test)
-    ⟨by omega, by omega⟩ exit vt lt
-  obtain ⟨ok, fail⟩ := proof mem s vs hs.entry
-  have ap : u.ap = s.ap + 1 := ha
-  by_cases z : x = 0
-  · have pc := hz z
-    rw [st] at pc
-    rw [← pc] at ll lm lr lj lp
-    obtain ⟨h₁, k, rfl, rest₁⟩ := RunIn.asserts (code := a.first) (a.pre.isAssert 1) vl ll
-      (fun _ _ => ⟨by omega, by omega⟩) rest exit
-    have p₁ := u.afterAsserts_pc a.first
-    have a₁ : (u.afterAsserts a.first).ap = s.ap + a.d := by
-      rw [Registers.afterAsserts_ap, ap, Nat.add_assoc]
-      rfl
-    obtain ⟨h₂, v, k, pf, af, ff, rfl, rest₂⟩ := Middle.run (a := a.middle) (d := a.d)
-      a₁ ((u.afterAsserts_fp a.first).trans hf) (by omega) (by omega)
-      join vm (by rw [p₁]; exact lm) (fun _ _ => ⟨by omega, by omega⟩) rest₁ exit
-    obtain ⟨h₃, k, rfl, rest₃⟩ := RunIn.asserts (code := a.last) (a.fail.checks.isAssert _) vr
-      (by rw [pf, p₁]; exact lr) (fun _ _ => ⟨by omega, by omega⟩) rest₂ exit
-    have p₂ := v.afterAsserts_pc a.last
-    have a₂ : (v.afterAsserts a.last).ap = s.ap + a.ap := by
-      rw [Registers.afterAsserts_ap, af, Nat.add_assoc]
-      rfl
-    have f₂ := (v.afterAsserts_fp a.last).trans ff
-    obtain ⟨w, m, rfl, ⟨y, hy, hzero, hnz, wa, wf⟩, rest₄⟩ := rest₃.stepAt (ins := a.go T)
-      ⟨by omega, by omega⟩ exit vj (by rw [p₂, pf, p₁]; exact lj)
-    rw [CellRef.read_shift a₂ f₂] at hy
-    have nz : y ≠ 0 := by
-      intro isZero
-      have pw := hzero isZero
-      rw [sj] at pw
-      exact panic_absurd ⟨by omega, by omega⟩ (by rw [pw, p₂, pf, p₁]; exact lp) rest₄ exit
-    obtain ⟨ws, hws, rel⟩ := fail (hx.trans (congrArg some z)) (Checks.of_run ap hf h₁) h₂ (Checks.of_run af ff h₃)
-      (by rw [hy]; exact fun he => nz (Option.some.inj he))
-    obtain ⟨off, ho, hw⟩ := hnz nz
-    cases ho
-    have hw' : w.pc = Exit.pc s.pc (codeSize (a.code T)) (a.failure T).exit := by
-      rw [hw, p₂, pf, p₁, pc]
-      simp only [failure, Exit.pc, j, Nat.add_assoc]
-    have outside := hs.exitsOutside (a.failure T) (by simp)
-    change ¬ InRange s.pc (codeSize (a.code T)) (Exit.pc s.pc (codeSize (a.code T)) (a.failure T).exit) at outside
-    rw [← hw', size] at outside
-    obtain ⟨rfl, rfl⟩ := rest₄.stop outside
-    have hap : t.ap = s.ap + a.ap := by
-      rw [wa, show incApBy (a.go T).incAp = 0 from rfl, Nat.add_zero, a₂]
-    have hfp : t.fp = s.fp := wf.trans f₂
-    refine ⟨1, ws, _, rfl, hw', hap, hfp, ?_, ?_, rel⟩
-    · simp only [failure, Middle.eval_steps a.middle _ (2 + _ + _)]; omega
-    · exact (evalRefs_shift hap hfp a.fail.outs).trans hws
-  · obtain ⟨off, ho, pc⟩ := hn z
-    cases ho
-    unfold j at pc
-    rw [relJump_small (by omega) (by omega) (by omega)] at pc
-    have pc' : u.pc = s.pc + 2 + codeSize a.first + codeSize (a.middle.code a.d)
-        + codeSize a.last + 2 + 2 := by omega
-    rw [← pc'] at lg
-    obtain ⟨hg, k, rfl, rest₄⟩ := RunIn.asserts (code := a.good) (a.ok.checks.isAssert 1) vg lg
-      (fun _ _ => ⟨by omega, by omega⟩) rest exit
-    obtain ⟨ws, hws, rel⟩ := ok (fun e => z (Option.some.inj (hx.symm.trans e)))
-      (Checks.of_run ap hf hg)
-    have pc₂ := u.afterAsserts_pc a.good
-    obtain ⟨rfl, he⟩ := rest₄.stop (by unfold InRange; omega)
-    subst t
-    have hap : (u.afterAsserts a.good).ap = s.ap + (1 + apIncs a.good) := by
-      rw [Registers.afterAsserts_ap, ap, Nat.add_assoc]
-    have hfp := (u.afterAsserts_fp a.good).trans hf
-    refine ⟨0, ws, _, rfl, ?_, hap, hfp, ?_, ?_, rel⟩
-    · simp only [success, Exit.pc, Compiled.size, size]; omega
-    · simp only [success, StepCount.eval_fixed]; omega
-    · exact (evalRefs_shift hap hfp a.ok.outs).trans hws
+  have over : codeSize (a.first ++ (a.middle.code a.d ++ (a.last ++ [a.go T, unsafePanicInstr]))) =
+      a.j + 2 := by
+    simp only [size_append, j, show codeSize [a.go T, unsafePanicInstr] = 4 from rfl]
+    omega
+  have place : a.j = 2 + codeSize a.first + codeSize (a.middle.code a.d) + codeSize a.last := rfl
+  refine Follow.implements valid fun mem s vs e => ?_
+  obtain ⟨ok, fail⟩ := proof mem s vs e
+  refine .test (a.first ++ (a.middle.code a.d ++ (a.last ++ [a.go T, unsafePanicInstr])))
+    (dest := a.good) (by simp) (by omega) (by omega) ?_ ?_ <;> rw [CellRef.back_zero]
+  · refine fun z => .at_ (d := 1) (.block a.pre fun pre => ?_) rfl rfl rfl
+    refine .at_ (pc := 2 + codeSize a.first) (d := a.d) (n := 1 + a.first.length) ?_ rfl rfl rfl
+    refine Middle.follow join (by omega) fun middle =>
+      .block a.fail.checks fun last => ?_
+    refine .at_ (pc := a.j) (d := a.ap) (.forkLeave (fun _ => .assert fun dead => (panic_false dead).elim)
+      fun y hy nz => ?_) rfl rfl rfl
+    refine Compiled.leaves 1 rfl ?_ (fail z pre middle last fun zero =>
+      nz (Option.some.inj (hy.symm.trans zero)))
+    rw [Middle.eval_steps]
+    simp only [Guarded.last]
+    omega
+  · refine fun x hx nz => .at_ (d := 1) (.last a.ok.checks fun held => ?_) rfl rfl rfl
+    exact Compiled.leaves 0 rfl rfl (ok (fun zero => nz (Option.some.inj (hx.symm.trans zero))) held)
 
 end Guarded
 

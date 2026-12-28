@@ -1,5 +1,6 @@
 import HairyCairoSpec.Math.Boolean
 import HairyCairoSpec.Refine.AutomaticRules
+import HairyCairoSpec.Refine.CanRun
 import HairyCairoSpec.Refine.Libfuncs.Boolean
 
 /-! # Boolean truth tables, Sierra relations and execution of the actual fragments -/
@@ -131,54 +132,36 @@ private def frame (c : Compiled) (cells : List Felt) : Memory := fun i =>
   some (if i < 10 then Felt.ofInt ((wordsOf c.code)[i]?.getD 0) else cells[i-10]?.getD 0)
 
 private theorem construct {rs : List RefExpr} {xs : List Sierra.Value} {c : Compiled}
-    (cells : List Felt) (short : (wordsOf c.code).length ≤ 10)
-    (outside : ∀ br ∈ c.branches, ¬ InRange plain.pc c.size (br.exit.pc plain.pc c.size))
-    (args : evalRefs (frame c cells) plain rs = some xs) (noRC : c.rcBase = none)
-    (trace : ∃ t n, RunIn (frame c cells) (InRange plain.pc c.size) n plain t ∧
-        ¬ InRange plain.pc c.size t.pc) : ConstructedAt plain c rs xs := by
-  obtain ⟨t, n, run, exited⟩ := trace
-  refine ⟨_, t, n, run, exited, fun _ pre =>
-    ⟨?_, by decide, by decide, outside, args, pre, by simp [RcHyp, noRC], fun _ => rfl⟩⟩
-  intro i hi
-  simp [frame, plain, Nat.lt_of_lt_of_le hi short, List.getElem?_eq_getElem hi]
-
-private def disjCode := ((boolBinaryImpl .disj unary).get (by decide)).code
+    (cells : List Felt) (run : CanRun (frame c cells) plain c.size 0 0 c.code)
+    (args : evalRefs (frame c cells) plain rs = some xs := by rfl)
+    (noRC : c.rcBase = none := by rfl)
+    (short : decide (c.code.length ≤ 5) = true := by rfl)
+    (valid : c.code.all Instr.valid = true := by rfl)
+    (outside : c.branches.all (·.exit.leaves c.size) = true := by rfl) : ConstructedAt plain c rs xs := by
+  have small : c.size ≤ 10 := Nat.le_trans (codeSize_le _) (Nat.mul_le_mul_left 2 (of_decide_eq_true short))
+  have loaded : Loaded (frame c cells) plain.pc (wordsOf c.code) := by
+    intro i hi
+    have : i < 10 := by rw [wordsOf_length] at hi; exact Nat.lt_of_lt_of_le hi small
+    simp [frame, plain, this, List.getElem?_eq_getElem hi]
+  obtain ⟨t, n, run, exited⟩ := run ⟨Nat.zero_add _, valid, loaded, fun _ => rfl, by decide, by
+    change 0 + c.size < _; omega⟩
+  exact ⟨_, t, n, run, exited, fun _ pre => ⟨loaded, by decide, by decide, Exit.leaves_all outside, args,
+    pre, by simp [RcHyp, noRC], fun _ => rfl⟩⟩
 
 private theorem disjunction (x y : Felt) :
-    ∃ c, boolBinaryImpl .disj unary = some c ∧ ConstructedAt plain c unary [[x], [y]] := by
-  refine ⟨_, rfl, construct [x, y, x + y, x * y] (by decide) (by decide) rfl rfl
-    ⟨⟨2, 14, 10⟩, 2, .step (t := ⟨1, 13, 10⟩) (by decide) ?_
-      (.step (by decide) ?_ (.done _)), by decide⟩⟩
-  · refine Step.mk (w := Felt.ofInt (wordsOf disjCode)[0]) (i := disjCode[0].repr.1)
-      (o := ⟨x+y, x, y, some (x+y)⟩) (dstA := 12) (op0A := 10) (op1A := 11)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  · refine Step.mk (w := Felt.ofInt (wordsOf disjCode)[1]) (i := disjCode[1].repr.1)
-      (o := ⟨x*y, x, y, some (x*y)⟩) (dstA := 13) (op0A := 10) (op1A := 11)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-
-private def xorCode := ((boolBinaryImpl .xor unary).get (by decide)).code
+    ∃ c, boolBinaryImpl .disj unary = some c ∧ ConstructedAt plain c unary [[x], [y]] :=
+  ⟨_, rfl, construct [x, y, x + y, x * y] <| .last
+    [plus (tmp 0) ⟨.fp, 0⟩ (.deref ⟨.fp, 1⟩), times (tmp 1) ⟨.fp, 0⟩ (.deref ⟨.fp, 1⟩)]
+    ⟨⟨_, rfl, rfl⟩, ⟨_, rfl, rfl⟩, trivial⟩⟩
 
 private theorem difference (x y : Felt) :
-    ∃ c, boolBinaryImpl .xor unary = some c ∧ ConstructedAt plain c unary [[x], [y]] := by
-  refine ⟨_, rfl, construct [x, y, x - y] (by decide) (by decide) rfl rfl
-    ⟨⟨1, 13, 10⟩, 1, .step (by decide) ?_ (.done _), by decide⟩⟩
-  refine Step.mk (w := Felt.ofInt (wordsOf xorCode)[0]) (i := xorCode[0].repr.1)
-    (o := ⟨x, x - y, y, some (x - y + y)⟩) (dstA := 10) (op0A := 12) (op1A := 11)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some (CairoPrime.sub_add x y)) rfl rfl rfl
-  all_goals rfl
-
-private def notCode := ((boolNotImpl (unary.take 1)).get (by decide)).code
+    ∃ c, boolBinaryImpl .xor unary = some c ∧ ConstructedAt plain c unary [[x], [y]] :=
+  ⟨_, rfl, construct [x, y, x - y] <| .last [diff (tmp 0) ⟨.fp, 0⟩ (.deref ⟨.fp, 1⟩)]
+    ⟨⟨x, rfl, congrArg some (CairoPrime.sub_add x y)⟩, trivial⟩⟩
 
 private theorem negation (x : Felt) :
-    ∃ c, boolNotImpl (unary.take 1) = some c ∧ ConstructedAt plain c (unary.take 1) [[x]] := by
-  refine ⟨_, rfl, construct [x, 0, 1] (by decide) (by decide) rfl rfl
-    ⟨⟨2, 13, 10⟩, 1, .step (by decide) ?_ (.done _), by decide⟩⟩
-  refine Step.mk (w := Felt.ofInt (wordsOf notCode)[0]) (i := notCode[0].repr.1)
-    (o := ⟨1, 0, 1, some 1⟩) (dstA := 12) (op0A := 9) (op1A := 1)
-    rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-  all_goals rfl
+    ∃ c, boolNotImpl (unary.take 1) = some c ∧ ConstructedAt plain c (unary.take 1) [[x]] :=
+  ⟨_, rfl, construct [x, 0, 1] <| .last [⟨tmp 0, .imm 1, true⟩] ⟨⟨1, rfl, rfl⟩, trivial⟩⟩
 
 /-- Concrete traces of the actual fragments. Conjunction and field embedding
 are deferred expressions, with zero instructions before reading the result. -/

@@ -1,6 +1,5 @@
-import HairyCairoSpec.Refine.Equations
+import HairyCairoSpec.Refine.CanRun
 import HairyCairoSpec.Refine.Libfuncs.Array
-import HairyCairoSpec.Refine.LocalWitness
 import HairyCairoSpec.Sierra.Libfuncs.Sqrt
 
 /-! # Constraining the integer square-root hint
@@ -47,13 +46,6 @@ theorem sqrt_constraints {x r : Felt} (hr : r.val < 2 ^ 128)
   rw [Nat.succ_mul_succ_eq]
   omega
 
-/-- Read any reserved temporary from the same total memory as the run.
-Its value is arbitrary until constrained by later assertions. -/
-theorem read_tmp {mem : Memory} (s : Registers) (i : Nat) (total : ∀ a, (mem a).isSome) :
-    ∃ x, (tmp i).read mem s = some x := by
-  rw [read_ap mem s i (by omega)]
-  exact Option.isSome_iff_exists.mp (total _)
-
 /-- Advance a buffer by n cells. -/
 def advance (p : CellRef) (k n : Nat) : RefExpr :=
   [.binOp .add p (.imm ((k + n : Nat) : Int))]
@@ -81,16 +73,10 @@ def uintSqrtImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem uintSqrtImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : uintSqrtImpl ins = some c) : c.Implements uintSqrt ins := by
-  unfold uintSqrtImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  unfold_impl uintSqrtImpl at h with ⟨⟨rc, k⟩, hr, a, ha, h⟩
   apply linear_sound (sem := fun _ => uintSqrt) h
   intro mem s vs e checks
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   obtain ⟨hf, hr, hrf, hsq, hd, hrd, htwice, he, hre, -⟩ := checks
   obtain ⟨root, hroot⟩ := read_tmp s 5 e.total
   have fix := read_plus hf hroot rfl
@@ -117,16 +103,10 @@ def verifyU32Impl (ins : List RefExpr) : Option Compiled :=
 
 theorem verifyU32Impl_sound {ins : List RefExpr} {c : Compiled}
     (h : verifyU32Impl ins = some c) : c.Implements verifyU32 ins := by
-  unfold verifyU32Impl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  unfold_impl verifyU32Impl at h with ⟨⟨rc, k⟩, hr, a, ha, h⟩
   apply linear_sound (sem := fun _ => verifyU32) h
   intro mem s vs e checks
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
   obtain ⟨lo, add, hi, -⟩ := checks
   have small := shifted_bound (limit := 2 ^ 32) (by decide)
     (check_bound e hp lo hx) (check_bound e hp hi (read_plus add hx rfl))
@@ -136,8 +116,6 @@ theorem verifyU32Impl_sound {ins : List RefExpr} {c : Compiled}
 /-! ## A terminating execution of the unsigned square-root body -/
 
 open LocalWitness
-
-private def sqrtCompiled : Compiled := (uintSqrtImpl unary).get (by decide)
 
 /-- All five widths use this body. Place the mathematical floor root in the
 hint slot, its two residuals in temporaries and all four checks in memory. -/
@@ -176,72 +154,18 @@ theorem sqrt_constructed {x : Felt} (hx : x.val < 2^128) :
     apply Fin.ext
     rw [Felt.val_add_of_lt (by omega), Felt.val_add_of_lt (by omega)]
     omega
+  generalize shifted : r + k = f at hf
+  have rc : ∀ v ∈ [r, f, d, e], v.val < 2^128 := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    rintro v (rfl | rfl | rfl | rfl) <;> omega
   -- Cell 66 is unused. The six temporaries occupy cells 67 through 72.
-  refine ⟨sqrtCompiled, rfl, construct [x, 0, r + k, r * r, d, r + r, e, r] [r, r + k, d, e]
-    (by decide) ?_ rfl rfl ?_ ?_⟩
-  · intro br h
-    cases h with
-    | head => decide
-    | tail _ t => cases t
-  · intro v hv
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
-    rcases hv with rfl | rfl | rfl | rfl <;> omega
-  -- The immediate occupies word 1, so nine instructions end at PC 10.
-  refine ⟨⟨10, 73, 64⟩, 9, ?_, by decide⟩
-  refine .step (t := ⟨2, 68, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[0]'(by decide)))
-      (i := (sqrtCompiled.code[0]'(by decide)).repr.1)
-      (o := ⟨r + k, r, k, some (r + k)⟩) (dstA := 67) (op0A := 72) (op1A := 1)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨3, 69, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[2]'(by decide)))
-      (i := (sqrtCompiled.code[1]'(by decide)).repr.1)
-      (o := ⟨r, pointer, r, some r⟩) (dstA := 72) (op0A := 64) (op1A := 128)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨4, 70, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[3]'(by decide)))
-      (i := (sqrtCompiled.code[2]'(by decide)).repr.1)
-      (o := ⟨r + k, pointer, r + k, some (r + k)⟩) (dstA := 67) (op0A := 64) (op1A := 129)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨5, 71, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[4]'(by decide)))
-      (i := (sqrtCompiled.code[3]'(by decide)).repr.1)
-      (o := ⟨r * r, r, r, some (r * r)⟩) (dstA := 68) (op0A := 72) (op1A := 72)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨6, 72, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[5]'(by decide)))
-      (i := (sqrtCompiled.code[4]'(by decide)).repr.1)
-      (o := ⟨x, d, r * r, some (d + r * r)⟩) (dstA := 65) (op0A := 69) (op1A := 68)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some lower) rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨7, 73, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[6]'(by decide)))
-      (i := (sqrtCompiled.code[5]'(by decide)).repr.1)
-      (o := ⟨d, pointer, d, some d⟩) (dstA := 69) (op0A := 64) (op1A := 130)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨8, 73, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[7]'(by decide)))
-      (i := (sqrtCompiled.code[6]'(by decide)).repr.1)
-      (o := ⟨r + r, r, r, some (r + r)⟩) (dstA := 70) (op0A := 72) (op1A := 72)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨9, 73, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[8]'(by decide)))
-      (i := (sqrtCompiled.code[7]'(by decide)).repr.1)
-      (o := ⟨r + r, e, d, some (e + d)⟩) (dstA := 70) (op0A := 71) (op1A := 69)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some upper) rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨10, 73, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[9]'(by decide)))
-      (i := (sqrtCompiled.code[8]'(by decide)).repr.1)
-      (o := ⟨e, pointer, e, some e⟩) (dstA := 71) (op0A := 64) (op1A := 131)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  exact .done _
+  exact ⟨_, rfl, CanRun.construct [x, 0, f, r * r, d, r + r, e, r] [r, f, d, e] rfl rc <| .first
+    (plus (tmp 0) (tmp 5) (.imm (2^128 - 2^125))) ⟨_, rfl, congrArg some shifted⟩ <| .last
+    [atPtr (tmp 5) ⟨.fp, 0⟩ 0 true, atPtr (tmp 0) ⟨.fp, 0⟩ 1 true,
+      times (tmp 1) (tmp 5) (.deref (tmp 5)), diff (tmp 2) ⟨.fp, 1⟩ (.deref (tmp 1)),
+      atPtr (tmp 2) ⟨.fp, 0⟩ 2 true, plus (tmp 3) (tmp 5) (.deref (tmp 5)) false,
+      diff (tmp 4) (tmp 3) (.deref (tmp 2)) false, atPtr (tmp 4) ⟨.fp, 0⟩ 3]
+    ⟨checked rfl rfl, checked rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, congrArg some lower⟩,
+      checked rfl rfl, ⟨_, rfl, rfl⟩, ⟨_, rfl, congrArg some upper⟩, checked rfl rfl, trivial⟩⟩
 
 end HairyCairoSpec.Refine

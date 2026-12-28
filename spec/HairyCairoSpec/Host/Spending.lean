@@ -1,7 +1,10 @@
 import HairyCairoSpec.Host.CallJournal
 
-/-! A postcondition on a concrete frame. It reads the prestate independently
-of the contract's own tests. It need not know where any branch occurred. -/
+/-! # A postcondition of one spending call
+
+A postcondition on a concrete frame. It reads the prestate independently
+of the contract's own tests. It need not know where any branch occurred.
+-/
 
 namespace HairyCairoSpec.Host.Spending
 

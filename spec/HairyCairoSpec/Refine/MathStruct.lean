@@ -128,7 +128,7 @@ theorem all_exits (layout : Layout) {ms : List (Packet Felt)}
     obtain ⟨_, _, _, _, _, _, _, rel⟩ := result
     exact rel)
   obtain ⟨refs, rfl, cells⟩ := preserves built
-  obtain ⟨rfl, rfl⟩ := trace.stop (by simp [empty, InRange, Compiled.size, codeSize_nil])
+  obtain ⟨rfl, rfl⟩ := trace.stop (Compiled.names_outside _ _ _)
   refine ⟨?_, rfl, rfl, rfl, ⟨rfl,rfl⟩, refs, rfl, cells, ?_⟩
   · rw [output_cells]
     exact result
@@ -168,19 +168,13 @@ theorem ready (op : Op) (size : vs.map List.length = widths) (fit : widths.sum �
     apply stackRef_eval (a := 1) rfl
     intro i h
     simp [image, Nat.add_comm 1, List.getElem?_eq_getElem h]
-  refine ⟨?_, by change (0 : Nat) < 2^64; decide, ?_, ?_, ?_, (relation op size).1,
-    ?_, fun _ => rfl⟩
-  · intro i h
-    cases h
+  refine .names (by change (0 : Nat) < 2^64; decide) ?_ ?_ (relation op size).1 fun _ => rfl
   · change 1 + widths.sum < 2^64
     omega
-  · simp [fragment, empty, InRange, Compiled.size, codeSize_nil, Exit.pc]
   · unfold operands inputs
     split
     · rw [eval_splitBy read, ← size, partition]
     · simp [evalRefs, read]
-  · intro cell k h
-    contradiction
 
 /-- Actual selected builder, a physical stack and the full agreement of the exiting run. -/
 def Realized (op : Op) (layout : Layout) (ms : List (Packet Felt)) : Prop :=
@@ -203,9 +197,7 @@ theorem realized (op : Op) {layout : Layout} {ms : List (Packet Felt)}
     rfl
   have setting := ready op size fit
   rw [← input_cells op layout] at setting
-  have outside : ¬ InRange (state (layout.fields.map Prod.snd).sum).pc
-      (fragment op (layout.fields.map Prod.snd)).size (state (layout.fields.map Prod.snd).sum).pc := by
-    simp [InRange, fragment, empty, Compiled.size, codeSize_nil]
-  exact ⟨built .., setting, .done _, outside, all_exits layout size (built ..) setting (.done _) outside⟩
+  exact ⟨built .., setting, .done _, Compiled.names_outside _ _ _,
+    all_exits layout size (built ..) setting (.done _) (Compiled.names_outside _ _ _)⟩
 
 end HairyCairoSpec.Refine.MathStruct

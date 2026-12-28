@@ -169,41 +169,18 @@ theorem recorded_rel {b : Bool} {sem : ExecSem} {br : Nat} {vals outs : List Val
   · exact h
   · exact h.1
 
+/-- Without the records, the recorded program is the original one. -/
+theorem recorded_strengthens : Strengthens (recordedProgram append P R) P :=
+  .forget (f := fun i => PStmt.recorded (append i) R)
+    (fun _ s h => by cases s <;> first | rfl | exact absurd rfl (h _ _ _))
+    fun _ _ _ _ => ⟨_, rfl, fun _ => recorded_pre, fun _ _ _ _ h => recorded_rel h⟩
+
 /-- **A recorded execution is an execution of the original program.** -/
 theorem Returns.unrecorded {vs : List Value} (h : Returns (recordedProgram append P R) H i V vs) :
-    Returns P H i V vs := by
-  induction h with
-  | ret hp hv =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .ret hs hv
-  | invoke hp hv pre rel hb len _ ih =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .invoke hs hv (recorded_pre ▸ pre) (recorded_rel rel) hb len ih
-  | call hp hv _ len _ l r =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .call hs hv l len r
+    Returns P H i V vs := recorded_strengthens.returns h
 
-theorem IllTyped.unrecorded (h : IllTyped (recordedProgram append P R) H i V) : IllTyped P H i V := by
-  induction h with
-  | here hp hv pre =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .here hs hv (recorded_pre ▸ pre)
-  | invoke hp hv pre rel hb len _ ih =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .invoke hs hv (recorded_pre ▸ pre) (recorded_rel rel) hb len ih
-  | callIn hp hv _ ih =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .callIn hs hv ih
-  | callRet hp hv ret len _ ih =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .callRet hs hv ret.unrecorded len ih
+theorem IllTyped.unrecorded (h : IllTyped (recordedProgram append P R) H i V) : IllTyped P H i V :=
+  recorded_strengthens.illTyped h
 
 /-- A recorded execution through an invocation of the original program, with the recorded fact. -/
 theorem Returns.invoked {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)} {vs : List Value}
@@ -213,14 +190,10 @@ theorem Returns.invoked {sem : ExecSem} {args : List Nat} {brs : List (Nat × Li
       Returns (recordedProgram append P R) H t ((V.drop args).setAll xs outs) vs := by
   have own : recordedProgram append P R i = some (.invoke (if append i then recordSem sem R else sem) args brs) := by
     simp only [recordedProgram, hp, Option.map_some, PStmt.recorded]
-  cases h with
-  | invoke step get pre rel branch len tail =>
-    cases own.symm.trans step
-    refine ⟨_, _, _, _, _, get, recorded_pre ▸ pre, recorded_rel rel, fun on => ?_, branch, len, tail⟩
-    rw [on] at rel
-    exact rel.2
-  | ret step => cases own.symm.trans step
-  | call step => cases own.symm.trans step
+  obtain ⟨_, _, _, _, _, get, pre, rel, branch, len, tail⟩ := h.ofInvoke own
+  refine ⟨_, _, _, _, _, get, recorded_pre ▸ pre, recorded_rel rel, fun on => ?_, branch, len, tail⟩
+  rw [on] at rel
+  exact rel.2
 
 /-- A recorded execution through a call of the original program. -/
 theorem Returns.called {entry : Nat} {ps args xs : List Nat} {vs : List Value}
@@ -229,12 +202,7 @@ theorem Returns.called {entry : Nat} {ps args xs : List Nat} {vs : List Value}
       ws.length = xs.length ∧ Returns (recordedProgram append P R) H (i + 1) ((V.drop args).setAll xs ws) vs := by
   have own : recordedProgram append P R i = some (.call entry ps args xs) := by
     simp only [recordedProgram, hp, Option.map_some, PStmt.recorded]
-  cases h with
-  | call step get callee len tail =>
-    cases own.symm.trans step
-    exact ⟨_, _, get, callee, len, tail⟩
-  | ret step => cases own.symm.trans step
-  | invoke step => cases own.symm.trans step
+  exact h.ofCall own
 
 /-- A strengthening of the original program is one of the recorded program. -/
 theorem Strengthens.recorded (ok : Strengthens P Q) :

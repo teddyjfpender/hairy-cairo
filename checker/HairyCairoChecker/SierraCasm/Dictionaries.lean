@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.Automatic
+import HairyCairoChecker.SierraCasm.Entry
 import HairyCairoSpec.Refine.DictRun
 import HairyCairoSpec.Refine.Sized
 
@@ -286,21 +287,12 @@ theorem run_seen {r : Report} {f : SFunc} {args : List Refine.Value} {mem : Memo
   obtain ⟨e, hfe, hpc⟩ := run.entry
   obtain ⟨enabled, N, hrun, hap, hrc⟩ := run.trace
   obtain ⟨hk, hent⟩ := check_kernelC accepted complete
-  have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
   rw [entry_pc hent hfe] at hpc
-  have hv := kernelC_valid hk
-  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hk
-  obtain ⟨⟨⟨-, -⟩, hlen⟩, hentries⟩ := hk
-  obtain ⟨hentry, E, hE, hag⟩ := entry_agree_of (md := md) (c := c) (envs := r.envs) hlen
-    (fun x hx => by
-      have := hentries x hx
-      simp only [entryOkCB, Bool.and_eq_true] at this
-      exact this.1) hf sizes run.params
-  obtain ⟨fe, hfe', hoff⟩ := entry_frame hlen hentries hf
+  obtain ⟨hentry, agree, fe, hfe', hoff⟩ := entry_state accepted complete (List.of_mem_zip hfe).1 sizes run.params
   refine ⟨enabled, ?_⟩
-  rcases Annot.soundSeen (A := annot p c cert md r.envs) hv.sized
+  rcases Annot.soundSeen (A := annot p c cert md r.envs) (kernelC_valid hk).sized
     run.loaded (by simpa [annot, Annot.sized, annotOfF, annotOf] using run.bound) run.total hentry hpc run.frame
-    ⟨E, hE, hag⟩ hfe' hoff (by rw [annot_live]; exact hrun) (by rw [annot_retPc]; exact run.ret) run.fp
+    agree hfe' hoff (by rw [annot_live]; exact hrun) (by rw [annot_retPc]; exact run.ret) run.fp
     (by rw [annot_live]; exact hap) (by rw [annot_live]; exact hrc) with ⟨vs, ret, stack, -⟩ | bad
   · exact .inl ⟨vs, ret, stack⟩
   · exact .inr bad

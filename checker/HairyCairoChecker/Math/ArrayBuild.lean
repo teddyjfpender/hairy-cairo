@@ -1,5 +1,5 @@
 import HairyCairoChecker.Math.CompositeShape
-import HairyCairoChecker.Math.DirectRun
+import HairyCairoChecker.Math.Relation
 
 /-! # Array allocation and append, generic over the element type
 
@@ -223,29 +223,15 @@ def family : Layout.Family :=
 
 /-! ## Standalone executions -/
 
-private def newCode : List Instr := ((arrayNewImpl []).map (·.code)).getD []
-
 /-- An allocation at the hint's pointer 100. -/
 theorem witness_new : Direct.Realized rule (⟨false,1,2,2⟩ : Shape) [] := by
-  refine Direct.realized (T := 1000) (rs := []) (s := ⟨1,60,50⟩) (t := ⟨3,61,50⟩) (n := 1)
-    (mem := Direct.image newCode [(60,100)]) (show 0 < 2 by decide) rfl
-    ⟨by unfold Loaded; decide,by decide,by decide,by decide,rfl,rfl,by simp [RcHyp],
-      fun _ => rfl⟩ ?_ (by decide)
-  derive_family newCode
-
-private def appendCode : List Instr :=
-  ((arrayAppendImpl [[.deref ⟨.fp,0⟩,.deref ⟨.fp,1⟩],[.deref ⟨.fp,2⟩,.deref ⟨.fp,3⟩]]).map
-    (·.code)).getD []
+  derive_frame (.arrayNew) on [] cells [(60,100)] to ⟨3,61,50⟩ steps 1
+    legal (show 0 < 2 by decide) typed rfl
 
 /-- The two-cell element `[7, 9]` appended to the descriptor `[100, 104]`. -/
 theorem witness_append : Direct.Realized rule (⟨true,1,2,2⟩ : Shape) [[100,104],[7,9]] := by
-  refine Direct.realized (T := 1000)
-    (rs := [[.deref ⟨.fp,0⟩,.deref ⟨.fp,1⟩],[.deref ⟨.fp,2⟩,.deref ⟨.fp,3⟩]])
-    (s := ⟨1,60,50⟩) (t := ⟨3,60,50⟩) (n := 2)
-    (mem := Direct.image appendCode [(50,100),(51,104),(52,7),(53,9),(104,7),(105,9)])
-    (show 0 < 2 by decide) rfl
-    ⟨by unfold Loaded; decide,by decide,by decide,by decide,rfl,⟨100,104,[7,9],rfl⟩,
-      by simp [RcHyp],fun _ => rfl⟩ ?_ (by decide)
-  derive_family appendCode
+  derive_frame (.arrayAppend) on [Direct.slots 0,Direct.slots 2]
+    cells [(50,100),(51,104),(52,7),(53,9),(104,7),(105,9)] to ⟨3,60,50⟩ steps 2
+    legal (show 0 < 2 by decide) typed ⟨100,104,[7,9],rfl⟩
 
 end HairyCairoChecker.Math.ArrayBuild

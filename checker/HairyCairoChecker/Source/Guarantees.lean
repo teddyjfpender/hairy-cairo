@@ -1,11 +1,12 @@
 import HairyCairoChecker.Source.GuaranteeFrames
 import HairyCairoChecker.Source.CallerLaw
 
-/-! # Total translation of the three bounded_guarantees entries
+/-!
+# Validating `bounded_guarantees`
 
-Finite replay discharges every signed input and the nested caller. The
-open split instead uses a symbolic construction for all 2^128 inputs.
-Every returning split and caller is also constrained by the physical range cells.
+The signed inputs and the nested caller are finitely many and are replayed. The open split takes any `u128`, and
+its run is the one of `CompiledSplit`. `SplitLaw` and `CallerLaw` say what every returning run has in its range-check
+cells.
 -/
 
 namespace HairyCairoChecker.Source.GuaranteeProof

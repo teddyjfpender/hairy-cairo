@@ -56,21 +56,21 @@ def Interval.mul (a b : Interval) : Interval :=
   ⟨min (min (a.lo*b.lo) (a.lo*b.hi)) (min (a.hi*b.lo) (a.hi*b.hi)),
    max (max (a.lo*b.lo) (a.lo*b.hi)) (max (a.hi*b.lo) (a.hi*b.hi))⟩
 
+variable {a b : Interval} {x y : Int}
+
 /-- Sound transfer for a bounded sum. -/
-theorem Interval.add_contains {a b : Interval} {x y : Int}
-    (hx : a.contains x) (hy : b.contains y) : (a.add b).contains (x+y) := by
+theorem Interval.add_contains (hx : a.contains x) (hy : b.contains y) : (a.add b).contains (x+y) := by
   unfold contains at *
   simp only [add]
   omega
 
 /-- Sound transfer for a bounded difference. -/
-theorem Interval.sub_contains {a b : Interval} {x y : Int}
-    (hx : a.contains x) (hy : b.contains y) : (a.sub b).contains (x-y) := by
+theorem Interval.sub_contains (hx : a.contains x) (hy : b.contains y) : (a.sub b).contains (x-y) := by
   unfold contains at *
   simp only [sub]
   omega
 
-private theorem scale {a : Interval} {x : Int} (c : Int) (hx : a.contains x) :
+private theorem scale (c : Int) (hx : a.contains x) :
     min (c*a.lo) (c*a.hi) ≤ c*x ∧ c*x ≤ max (c*a.lo) (c*a.hi) := by
   rcases Int.le_total 0 c with h|h
   · exact ⟨Int.le_trans (Int.min_le_left ..) (Int.mul_le_mul_of_nonneg_left hx.1 h),
@@ -81,8 +81,7 @@ private theorem scale {a : Interval} {x : Int} (c : Int) (hx : a.contains x) :
 /-- Sound transfer for a bounded product, without sign restrictions.
 The checker additionally requires the resulting interval to fit the
 field representation before assigning a result type. -/
-theorem Interval.mul_contains {a b : Interval} {x y : Int}
-    (hx : a.contains x) (hy : b.contains y) : (a.mul b).contains (x*y) := by
+theorem Interval.mul_contains (hx : a.contains x) (hy : b.contains y) : (a.mul b).contains (x*y) := by
   have l := scale a.lo hy
   have r := scale a.hi hy
   have outer := scale y hx
@@ -99,8 +98,8 @@ def Interval.valid (r : Interval) : Bool :=
 
 /-- A well-formed bounded cell determines a unique mathematical integer,
 including in ranges spanning both signs. -/
-theorem Interval.decode_unique {a : Interval} (valid : a.valid = true) {x y : Int}
-    (hx : a.contains x) (hy : a.contains y) (eq : Felt.ofInt x = Felt.ofInt y) : x = y := by
+theorem Interval.decode_unique (valid : a.valid = true) (hx : a.contains x) (hy : a.contains y)
+    (eq : Felt.ofInt x = Felt.ofInt y) : x = y := by
   unfold Interval.valid at valid
   have bounds := of_decide_eq_true valid
   unfold contains at hx hy
@@ -134,9 +133,8 @@ private theorem div_weaken {n lo hi : Int} (hn : 0 ≤ n) (hlo : 0 < lo) (h : lo
 
 /-- Sound result bounds for bounded division. The separate hypotheses on
 both intervals are exactly the nonnegative-domain tests in replay. -/
-theorem Interval.div_rem_contains {a b : Interval} {x y : Int}
-    (ha : 0 ≤ a.lo) (hb : 0 ≤ b.lo) (hx : a.contains x) (hy : b.contains y) (nz : y ≠ 0) :
-    (a.quotient b).contains (x/y) ∧ b.remainder.contains (x%y) := by
+theorem Interval.div_rem_contains (ha : 0 ≤ a.lo) (hb : 0 ≤ b.lo) (hx : a.contains x) (hy : b.contains y)
+    (nz : y ≠ 0) : (a.quotient b).contains (x/y) ∧ b.remainder.contains (x%y) := by
   unfold contains at *
   have positive : 0 < y := by omega
   have right : 0 < max 1 b.lo := Int.lt_of_lt_of_le (show (0:Int) < 1 by decide) (Int.le_max_left 1 b.lo)
@@ -153,7 +151,7 @@ def Interval.splitAt (a : Interval) (k : Int) : Interval × Interval :=
   (⟨a.lo,k-1⟩,⟨k,a.hi⟩)
 
 /-- The two comparison branches refine the same integer without changing it. -/
-theorem Interval.split_contains {a : Interval} {x : Int} (hx : a.contains x) (k : Int) :
+theorem Interval.split_contains (hx : a.contains x) (k : Int) :
     (x < k → (a.splitAt k).1.contains x) ∧ (k ≤ x → (a.splitAt k).2.contains x) := by
   unfold contains at *
   simp only [splitAt]
@@ -164,8 +162,7 @@ def Interval.trim (a : Interval) (upper : Bool) : Interval :=
   if upper then ⟨a.lo,a.hi-1⟩ else ⟨a.lo+1,a.hi⟩
 
 /-- The surviving branch of a trim operation has the tighter bounds. -/
-theorem Interval.trim_contains {a : Interval} {x : Int} (hx : a.contains x)
-    (upper : Bool) (ne : x ≠ if upper then a.hi else a.lo) :
+theorem Interval.trim_contains (hx : a.contains x) (upper : Bool) (ne : x ≠ if upper then a.hi else a.lo) :
     (a.trim upper).contains x := by
   cases upper <;> simp [contains, trim] at * <;> omega
 
@@ -411,8 +408,8 @@ theorem realizes_related (g : Scope) (v : Env Refine.Value) :
       exact h key.1 cells found
     · cases found
 
-
-private theorem read_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
+/-- Reading by resolved name is reading by slot. -/
+theorem read_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
     read (related g v) (names g xs) = v.get xs := by
   induction xs with
   | nil => rfl
@@ -421,7 +418,8 @@ private theorem read_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) 
     simp only [read, names, Env.get, List.map_cons, List.mapM_cons] at ih ⊢
     rw [here, ih]
 
-private theorem consume_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
+/-- Consuming by resolved name is dropping the slots. -/
+theorem consume_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
     consume (related g v) (names g xs) = related g (v.drop xs) := by
   funext x
   unfold consume related
@@ -452,7 +450,8 @@ private theorem replace_related (g : Scope) (v : Env Refine.Value) (x : Nat) (a 
   · have neq : y ≠ bindName g x := fun e => h (congrArg Prod.fst e)
     simp [h,neq]
 
-private theorem assign_related (g : Scope) (v : Env Refine.Value) (xs : List Nat)
+/-- Binding by resolved name is binding the slots. -/
+theorem assign_related (g : Scope) (v : Env Refine.Value) (xs : List Nat)
     (vs : List Refine.Value) :
     assign (related g v) (names g xs) vs = related g (v.setAll xs vs) := by
   induction xs generalizing v vs with
@@ -473,10 +472,12 @@ theorem parameters_related (g : Scope) (xs : List Nat) (vs : List Refine.Value) 
   unfold parameters Env.ofList
   rw [empty, assign_related]
 
+variable {l : Layout}
+
 /-- Backward simulation for a replayed layout. This works for arbitrary
 effectful primitive relations and for unbounded call depth. -/
-theorem backward {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i : Nat}
-    {v : Env Refine.Value} {vs : List Refine.Value} (run : Refine.Returns p h i v vs) (g : Scope) :
+theorem backward {p : Nat → Option PStmt} {h : RunContext} {i : Nat} {v : Env Refine.Value}
+    {vs : List Refine.Value} (run : Refine.Returns p h i v vs) (g : Scope) :
     Returns (resolve l p) h g (l.point i) (related g v) vs := by
   induction run generalizing g with
   | @ret i v args vals code got =>
@@ -579,8 +580,8 @@ theorem backward_ill {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i
 /-! The converse simulation. Resolving the local names cannot introduce a new
 return value or a failing precondition, including in a nested call. -/
 
-private theorem mapped_edge {l : Layout} {g : Scope} {edges : List (Nat × List Nat)}
-    {b : Nat} {dst : Point} {xs : List Binder}
+/-- An edge of a resolved branch comes from an edge of the statement. -/
+theorem mapped_edge {g : Scope} {edges : List (Nat × List Nat)} {b : Nat} {dst : Point} {xs : List Binder}
     (e : (edges.map fun r => (l.point r.1,names g r.2))[b]? = some (dst,xs)) :
     ∃ pc vars, edges[b]? = some (pc, vars) ∧ dst = l.point pc ∧ xs = names g vars := by
   rw [List.getElem?_map] at e
@@ -592,10 +593,9 @@ private theorem mapped_edge {l : Layout} {g : Scope} {edges : List (Nat × List 
     cases e
     exact ⟨pc, vars, rfl, rfl, rfl⟩
 
-theorem forward {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i : Point}
-    {g : Scope} {s : Store} {v : Env Refine.Value} {vs : List Refine.Value}
-    (run : Returns (resolve l p) h g i s vs) (eq : s = related g v) :
-    Refine.Returns p h i.1 v vs := by
+theorem forward {p : Nat → Option PStmt} {h : RunContext} {i : Point} {g : Scope} {s : Store}
+    {v : Env Refine.Value} {vs : List Refine.Value} (run : Returns (resolve l p) h g i s vs)
+    (eq : s = related g v) : Refine.Returns p h i.1 v vs := by
   induction run generalizing v with
   | @finish g i s xs vs op got =>
     subst s
@@ -619,9 +619,8 @@ theorem forward {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i : Po
     refine .call (by assumption) got (inner (parameters_related ..)) (by simpa [names] using len) ?_
     exact outer (by rw [consume_related, assign_related])
 
-theorem forward_ill {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i : Point}
-    {g : Scope} {s : Store} {v : Env Refine.Value}
-    (bad : IllTyped (resolve l p) h g i s) (eq : s = related g v) :
+theorem forward_ill {p : Nat → Option PStmt} {h : RunContext} {i : Point} {g : Scope} {s : Store}
+    {v : Env Refine.Value} (bad : IllTyped (resolve l p) h g i s) (eq : s = related g v) :
     Refine.IllTyped p h i.1 v := by
   induction bad generalizing v with
   | @here g i s sem args edges ins op got invalid =>

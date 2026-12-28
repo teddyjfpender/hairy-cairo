@@ -2,6 +2,12 @@ import HairyCairoSpec.Math.Field
 import HairyCairoSpec.Refine.MathUnsigned
 import HairyCairoSpec.Refine.Libfuncs.Scalar
 
+/-! # Exact field results for Sierra primitives
+
+The arithmetic of `Math.Field` on natural numbers is what `felt252_add`, `felt252_sub`, `felt252_mul`,
+`felt252_div` and `felt252_const` return. The division certificate says that its answer is the only quotient.
+-/
+
 namespace HairyCairoSpec.Refine.MathField
 
 open Math.Field MathUnsigned Sierra

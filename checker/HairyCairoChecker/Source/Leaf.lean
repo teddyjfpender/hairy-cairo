@@ -1,11 +1,12 @@
+import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Reusable execution proof for straight-line functions
+/-!
+# Runs of straight-line functions
 
-A verifier supplies an open trace in a bounded PC interval. This module
-proves the interval is live for its original frame, covers every prefix,
-and transfers the observed result to the strict evaluator. Functions with
-builtins need their own range and environment proofs.
+A function without builtins runs in one interval of the code. For a given trace in that interval, this file
+proves that the frame stays live, that every prefix of the trace is covered, and that the strict evaluator gives
+the same result. `RangeTrace` does the same for a function with range checks.
 -/
 
 namespace HairyCairoChecker.Source.Leaf
@@ -67,52 +68,20 @@ structure Trace (b : Body) (args vs : List Sierra.Value) (stack : List Felt) (st
 variable {b : Body} {args vs : List Sierra.Value} {stack : List Felt} {steps : Nat} {stop : Registers}
 
 theorem Body.loaded (b : Body) (xs : List Felt) :
-    Loaded (Automatic.memoryAt (b.image xs)) 1 b.words := by
-  intro i hi
-  simp [Automatic.memoryAt, Body.image, Nat.add_comm 1, List.getElem?_append_left, hi]
-
-private theorem prefixState {m : Memory} {P Q : Registers → Prop} {n : Nat} {s t : Registers}
-    (run : RunS m P n s t) (endAt : ¬ Q t) :
-    ∀ k u, RunS m Q k s u → P u ∨ u = t := by
-  induction run with
-  | done =>
-    intro _ _ other
-    cases other with
-    | done => exact .inr rfl
-    | step live => exact (endAt live).elim
-  | step live hs _ ih =>
-    intro _ _ other
-    cases other with
-    | done => exact .inl live
-    | step _ step rest =>
-      cases Automatic.uniqueStep hs step
-      exact ih endAt _ _ rest
+    Loaded (Automatic.memoryAt (b.image xs)) 1 b.words :=
+  loaded_image b.words xs
 
 theorem Trace.safe {A : Annot} (x : Trace b args vs stack steps stop) (ok : b.ready A) :
     Automatic.Path A (Automatic.memoryAt (b.image stack)) (b.start args).fp steps (b.start args) stop := by
   simp only [Body.ready, Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨⟨⟨bound,atRet⟩,before⟩,ranges⟩ := ok
   have ret : A.RetPc 1 stop.pc := x.endAt.1.symm ▸ (Automatic.atReturn_iff _ _).mp atRet
-  refine ⟨RunS.mono ?_ x.path, ret, x.endAt.2.1, ?_⟩
-  · intro u hu
-    obtain ⟨lo,hi,_⟩ := hu
-    have own := List.all_eq_true.mp before u.pc (List.mem_range.mpr hi)
-    simp only [Bool.or_eq_true, decide_eq_true_eq] at own
-    have no := own.resolve_left (Nat.not_lt_of_le lo)
-    refine ⟨.inl ⟨by omega, by omega⟩, fun h => ?_⟩
-    simp [(Automatic.atReturn_iff _ _).mpr h.1] at no
-  intro i u run
-  have done : ¬ A.Live (Automatic.memoryAt (b.image stack)) false 1 (b.start args).fp stop :=
-    fun h => h.2 ⟨ret,x.endAt.2.1⟩
-  constructor
-  · rcases prefixState x.path done i u run with hu | rfl
-    · exact Nat.lt_of_le_of_lt hu.2.2 x.endAt.2.2
-    · exact x.endAt.2.2
-  intro j c _ hj hc ref k base
-  have h := List.all_eq_true.mp ranges j (List.mem_range.mpr hj)
-  simp only [hc, Option.all_some, decide_eq_true_eq] at h
-  rw [h.1] at base
-  contradiction
+  refine path_of x.path (fun u ⟨lo, hi, top⟩ => ⟨by omega, by omega, top, fun h => ?_⟩)
+    ret x.endAt.2.1 x.endAt.2.2 fun _ _ _ _ _ => all_unranged ranges
+  have own := List.all_eq_true.mp before u.pc (List.mem_range.mpr hi)
+  simp only [Bool.or_eq_true, decide_eq_true_eq] at own
+  have no := own.resolve_left (Nat.not_lt_of_le lo)
+  simp [(Automatic.atReturn_iff _ _).mpr h.1] at no
 
 /-- From one symbolic VM construction obtain actual evaluation and total
 execution at any legal input. The typed checker fixes the output groups
@@ -129,14 +98,11 @@ theorem Trace.execution {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta} {r 
   have len : c.bytecode.size = b.words.length := by rw [← Array.length_toList, code]
   have start : Automatic.start c b.offset args = b.start args := by
     simp only [Automatic.start, Body.start, len]
-  have path := x.safe ready
-  have run : Automatic.Run p c t md r f args (Automatic.memoryAt (b.image stack))
-      1 (Automatic.start c b.offset args) stop := by
-    rw [start]
-    exact ⟨⟨b.offset,entry,rfl⟩, code.symm ▸ b.loaded stack, by rw [len]; exact fits,
-      fun _ => rfl, rfl, x.params, path.ret, path.frame, false, steps, path.steps,
-      fun i u h => (path.safe i u h).1, fun i u j k h => (path.safe i u h).2 j k⟩
-  exact ⟨ok,(Automatic.evaluate_iff_stack ok input run output).mpr x.result,
-    entry,run,by rw [start]; exact path.steps,x.result,x.ret,x.frame,x.pc,x.last⟩
+  have frame : Frame (annotOf p c t md r.envs) (Automatic.memoryAt (b.image stack)) c.bytecode.toList
+      steps (Automatic.start c b.offset args) stop args.flatten vs.flatten := by
+    rw [start, code]
+    exact ⟨x.safe ready, b.loaded stack, x.params, x.result, x.ret, x.frame, x.pc, x.last⟩
+  have bound : 1 + c.bytecode.size < 2^64 := by rwa [len]
+  exact frame.execution entry bound ok (frame.evaluated entry bound ok input output)
 
 end HairyCairoChecker.Source.Leaf

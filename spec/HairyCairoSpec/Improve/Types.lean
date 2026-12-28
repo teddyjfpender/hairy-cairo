@@ -3,6 +3,7 @@ import HairyCairoSpec.Refine.Recorded
 import HairyCairoSpec.Refine.AutomaticInterval
 import HairyCairoSpec.Sierra.Libfuncs.Curve
 import HairyCairoSpec.Sierra.Libfuncs.Runner
+import HairyCairoSpec.Opt.Embed
 
 /-!
 # Types of cells, with what a pointer leads to
@@ -27,22 +28,12 @@ def At (H : Heap) : Felt → Value → Prop
   | _, [] => True
   | a, x :: xs => H a.val = some x ∧ At H (a + 1) xs
 
-theorem shift (a : Felt) (i j : Nat) : a + Felt.ofNat' i + Felt.ofNat' j = a + Felt.ofNat' (i + j) := by
-  apply Fin.ext
-  simp only [Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod, Nat.mod_add_mod]
-  rw [Nat.add_assoc]
-
-theorem shift_zero (a : Felt) : a + Felt.ofNat' 0 = a := by
-  apply Fin.ext
-  simp only [Felt.val_add, Felt.val_ofNat', Nat.zero_mod, Nat.add_zero]
-  exact Nat.mod_eq_of_lt a.isLt
-
 theorem shift_one (a : Felt) (n : Nat) : a + 1 + Felt.ofNat' n = a + Felt.ofNat' (n + 1) := by
-  rw [show (1 : Felt) = Felt.ofNat' 1 by decide, shift, Nat.add_comm]
+  rw [show (1 : Felt) = Felt.ofNat' 1 by decide, Felt.add_offset, Nat.add_comm]
 
 theorem At.append {H : Heap} : ∀ {a : Felt} {v w : Value},
     At H a (v ++ w) ↔ At H a v ∧ At H (a + Felt.ofNat' v.length) w
-  | a, [], w => by simp [At, shift_zero]
+  | a, [], w => by simp [At, Felt.add_ofNat'_zero]
   | a, x :: v, w => by
     simp only [List.cons_append, At, At.append (a := a + 1) (v := v), List.length_cons, shift_one, and_assoc]
 
@@ -54,7 +45,7 @@ private theorem read_at {H : Heap} (field : FieldMemory H) : ∀ {v : Value} {a 
     have here : H (a.val + i) = H (a + Felt.ofNat' i).val := by
       rw [field (a.val + i), Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod]
     have next : a + Felt.ofNat' i + 1 = a + Felt.ofNat' (i + 1) := by
-      rw [show (1 : Felt) = Felt.ofNat' 1 by decide, shift]
+      rw [show (1 : Felt) = Felt.ofNat' 1 by decide, Felt.add_offset]
     simp only [List.range'_succ, List.mapM_cons, here, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.pure_def, Option.some.injEq, read_at field (n := n) (i := i + 1)]
     constructor
@@ -69,7 +60,7 @@ private theorem read_at {H : Heap} (field : FieldMemory H) : ∀ {v : Value} {a 
 theorem read_iff {H : Heap} (field : FieldMemory H) {a : Felt} {n : Nat} {v : Value} :
     H.read a n = some v ↔ v.length = n ∧ At H a v := by
   have := read_at field (v := v) (a := a) (n := n) (i := 0)
-  rw [shift_zero] at this
+  rw [Felt.add_ofNat'_zero] at this
   rw [← this, List.range_eq_range'.symm]
   rfl
 
@@ -468,7 +459,7 @@ theorem le_sound (total_ : ∀ a, (R.heap a).isSome) : ∀ {s t : Ty} {v : Value
       obtain ⟨w, cells, good⟩ := items j lt
       exact ⟨w, by rw [← h.1]; exact cells, le_sound total_ h.2 good⟩
     · obtain ⟨p, rfl⟩ := good
-      exact ⟨p, 0, by rw [Nat.zero_mul, shift_zero], fun j lt => (Nat.not_lt_zero _ lt).elim⟩
+      exact ⟨p, 0, by rw [Nat.zero_mul, Felt.add_ofNat'_zero], fun j lt => (Nat.not_lt_zero _ lt).elim⟩
     · exact les_sound total_ h good
     · simp only [Bool.and_eq_true, beq_iff_eq] at h
       obtain ⟨k, pad, w, rfl, len, good⟩ := good

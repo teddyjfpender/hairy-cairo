@@ -11,7 +11,7 @@ of the checked artifacts. No value supplied by the less-than hint is trusted.
 namespace HairyCairoSpec.Refine.MathDowncast
 
 open Casm Sierra MathUnsigned Math.Narrowing MathNarrowing
-open LocalWitness (pointer)
+open LocalWitness (pointer checkedAt)
 
 /-- The initial RC argument, or the RC argument materialized at a join. -/
 inductive Layout where
@@ -79,8 +79,7 @@ private theorem observation (l : Layout) (legal : Legal src dst) :
   apply Choice.sound (bridge l dst)
   intro mem s vs e _ _ _
   obtain ⟨p, vs, hp, h, rfl⟩ := inputCell (c := l.rc) rfl e.inputs
-  obtain ⟨x, ys, hx, tail, rfl⟩ := inputCell (c := ⟨.fp, -3⟩) rfl h
-  cases tail
+  obtain ⟨x, ys, hx, ⟨⟩, rfl⟩ := inputCell (c := ⟨.fp, -3⟩) rfl h
   obtain ⟨p0, x0, a, inside⟩ := e.typed
   simp only [List.cons.injEq, List.reverse_nil, and_true] at a
   obtain ⟨hp0, hx0⟩ := a
@@ -135,28 +134,6 @@ theorem flag (l : Layout) (legal : Legal src dst) {p : Felt} (hx : x.val < src)
   rw [read_ap _ _ _ (by omega)] at read
   exact ⟨f, by simpa using read, state⟩
 
-private def header (l : Layout) (pc : Fin 10) : Felt :=
-  Felt.ofInt ((wordsOf (compiled l 256).code)[pc.val]'pc.isLt)
-
-private def instr (l : Layout) (i : Fin 6) : Instruction :=
-  ((compiled l 256).code[i.val]'i.isLt).repr.1
-
-private def cursor : Layout → Nat
-  | .initial => 64
-  | .joined => 68
-
-private theorem outside (l : Layout) (n : Nat) :
-    ∀ br ∈ (compiled l n).branches,
-      ¬ InRange 0 (compiled l n).size (br.exit.pc 0 (compiled l n).size) := by
-  intro br member
-  change br ∈ [(choice l n).success, (choice l n).failure 17] at member
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl
-  · exact (by decide : ¬ InRange 0 10 10)
-  · exact (by decide : ¬ InRange 0 10 17)
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 1000000 in
 /-- Every admitted integer has a concrete execution of this exact site,
 including the failure path. Each CPU operand is read from one memory. -/
 theorem realized (l : Layout) (legal : Legal src dst) (hx : x.val < src) :
@@ -164,39 +141,22 @@ theorem realized (l : Layout) (legal : Legal src dst) (hx : x.val < src) :
   have prime := two_pow_251_lt_PRIME
   have upper := legal.2.2
   have inner := legal.2.1
-  have short : (wordsOf (compiled l dst).code).length ≤ 64 := (by decide : 10 ≤ 64)
   have exactSem := downcast_exact (n := dst) (p := pointer) hx
   have all := allExits l legal pointer hx
   have inputs : ∀ temps checks, evalRefs (frame (compiled l dst) x temps checks) start (refs l) =
       some [[pointer],[x]] := by intros; cases l <;> rfl
   have rc : ∀ temps checks, l.rc.read (frame (compiled l dst) x temps checks) start =
       some pointer := by intros; cases l <;> rfl
+  have valid := Choice.valid_of_build (bridge l dst)
   by_cases success : x.val < dst
   · let k := Felt.ofInt (2^128 - (dst : Int))
     have fit : (x + k).val < 2^128 := by
       have hk : k.val = 2^128 - dst := shift_val legal
       rw [Felt.val_add_of_lt (by omega)]
       omega
-    refine realize [1, x + k] [x + k] exactSem all short (outside l dst) (inputs _ _)
-      ⟨l.rc, rfl, rc _ _⟩ (by simpa) ?_
-    refine ⟨⟨10, 73, 68⟩, 3, ?_, (by decide : ¬ InRange 0 10 10)⟩
-    change RunIn _ (InRange 0 10) _ _ _
-    refine .step (t := ⟨7,72,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header .initial 0) (i := instr .initial 0)
-        (o := ⟨1, 0, Felt.ofInt 7, none⟩) (dstA := 71) (op0A := 67) (op1A := 1)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨9,73,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header .initial 7) (i := instr .initial 4)
-        (o := ⟨x + k, x, k, some (x + k)⟩) (dstA := 72) (op0A := 65) (op1A := 8)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨10,73,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header l 9) (i := instr l 5)
-        (o := ⟨x + k, pointer, x + k, some (x + k)⟩) (dstA := 72) (op0A := cursor l) (op1A := 128)
-        rfl ?_ ?_ ?_ ?_ rfl ?_ ?_ rfl ?_ ?_ ?_ ?_ ?_
-      all_goals cases l <;> first | rfl | trivial
-    exact .done _
+    exact realize [1, x + k] [x + k] exactSem all (inputs _ _) ⟨l.rc, rfl, rc _ _⟩ (by simpa) valid <|
+      Choice.canRun (a := choice l dst) (T := 17) rfl trivial
+        (.inl ⟨1, rfl, by decide, ⟨_, rfl, rfl⟩, checkedAt (rc _ _) rfl rfl, trivial⟩)
   · let k := Felt.ofInt dst
     let y := Felt.ofNat' (x.val - dst)
     have actual : y.val = x.val - dst := Nat.mod_eq_of_lt (by omega)
@@ -206,30 +166,8 @@ theorem realized (l : Layout) (legal : Legal src dst) (hx : x.val < src) :
       apply Fin.ext
       rw [Felt.val_add_of_lt (by omega)]
       omega
-    refine realize [0,y] [y] exactSem all short (outside l dst) (inputs _ _)
-      ⟨l.rc, rfl, rc _ _⟩ (by simpa) ?_
-    refine ⟨⟨17,73,68⟩, 4, ?_, (by decide : ¬ InRange 0 10 17)⟩
-    change RunIn _ (InRange 0 10) _ _ _
-    refine .step (t := ⟨2,72,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header .initial 0) (i := instr .initial 0)
-        (o := ⟨0, 0, Felt.ofInt 7, none⟩) (dstA := 71) (op0A := 67) (op1A := 1)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨4,73,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header .initial 2) (i := instr .initial 1)
-        (o := ⟨x, y, k, some (y + k)⟩) (dstA := 65) (op0A := 72) (op1A := 3)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some subtract) rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨5,73,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header l 4) (i := instr l 2)
-        (o := ⟨y, pointer, y, some y⟩) (dstA := 72) (op0A := cursor l) (op1A := 128)
-        rfl ?_ ?_ ?_ ?_ rfl ?_ ?_ rfl ?_ ?_ ?_ ?_ ?_
-      all_goals cases l <;> first | rfl | trivial
-    refine .step (t := ⟨17,73,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header .initial 5) (i := instr .initial 3)
-        (o := ⟨0, 0, Felt.ofInt 12, some (Felt.ofInt 12)⟩) (dstA := 67) (op0A := 67) (op1A := 6)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-      all_goals rfl
-    exact .done _
+    exact realize [0,y] [y] exactSem all (inputs _ _) ⟨l.rc, rfl, rc _ _⟩ (by simpa) valid <|
+      Choice.canRun (a := choice l dst) (T := 17) rfl trivial
+        (.inr ⟨rfl, ⟨x, rfl, congrArg some subtract⟩, checkedAt (rc _ _) rfl rfl, trivial⟩)
 
 end HairyCairoSpec.Refine.MathDowncast

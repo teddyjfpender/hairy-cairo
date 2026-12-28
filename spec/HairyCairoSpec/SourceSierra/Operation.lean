@@ -102,71 +102,81 @@ def SV.apply (fs : List Fact) (hints : List Division) (p : Prim) (vs : List SV) 
 
 theorem bool_den (b : Bool) : (SV.bool b).den w = .bool b := rfl
 
-/-- The rows agree with the specification. The proof is long because it has one short case for each
-operation. -/
+/-- Computes one row of both tables. -/
+local macro "one_row" : tactic => `(tactic| (unfold SV.row Prim.row; dsimp only [SV.dens, SV.den]))
+
+/-- The rows agree with the specification. The proof has one short case for each operation. -/
 theorem SV.row_of (h : Holds w fs) (hints : List Division) (p : Prim) (vs : List SV) {ts : List Ty}
     {out : Ty} (s : p.sig = some (ts, out)) (typed : Ty.hasAll ts (SV.dens w vs) = true) :
     (SV.row fs hints p vs).Of w (p.row (SV.dens w vs)) := by
-  unfold SV.row
-  split
-  case h_1 => exact wideRow_of h hints _ _ s typed
-  all_goals clear s typed
-  all_goals simp only [dens, den, Prim.row]
-  case h_2 o t _ a _ b =>
+  cases p
+  case wide o => exact wideRow_of h hints o vs s typed
+  case array => rfl
+  all_goals
+    signature s
+    replace typed := SV.forms_of typed
+    operand_forms typed
+  case ar o t a _ b _ =>
     have := checkedReply_of h o t (arTerm o a b); rwa [arTerm_eval] at this
-  case h_3 | h_4 =>
+  case div | rem =>
+    one_row
     refine Test.pick_of (equal_sound h _ _) (fun e => ?_) fun e => ?_ <;>
       simp only [Term.eval] at e
     · simp only [SReply.Of, message_eval, dividedChecked, e, ite_true]
     · simp only [dividedChecked, e, ite_false]
       exact dividedReply_of h fun _ _ => rfl
-  case h_5 => exact dividedReply_of h fun _ _ => rfl
-  case h_6 t _ a =>
-    refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_ <;> simp only [Term.eval] at q
+  case divRem => one_row; exact dividedReply_of h fun _ _ => rfl
+  case neg =>
+    one_row
+    refine ranged_or h (fun q => ?_) fun q => ?_ <;> simp only [Term.eval] at q
     · simp only [SReply.Of, checked, q, ite_true, den, Term.eval]
-    · simp only [SReply.Of, checked, has_false (.inl q), message_eval]; rfl
-    · simp only [SReply.Of, checked, has_false (.inr q), message_eval]; rfl
-  case h_7 o t _ a _ b =>
+    · simp only [SReply.Of, checked, q, message_eval]; rfl
+  case overflowing o t _ a _ b _ =>
     have := overflowingReply_of h (hints := hints) (t := t) (r := arTerm o a b)
     rwa [arTerm_eval] at this
-  case h_8 o t _ a _ b =>
+  case wrapping o t _ a _ b _ =>
     have := wrappedReply_of h (hints := hints) (t := t) (r := arTerm o a b)
     rwa [arTerm_eval] at this
-  case h_9 => split <;> simp only [SReply.Of, den, Term.eval, *]
-  case h_10 | h_11 | h_12 | h_13 =>
-    refine Test.pick_of (sign_sound h _) (fun e => ?_) fun e => ?_ <;>
+  case wideMul d _ _ _ _ => one_row; simp only [d, SReply.Of, den, Term.eval]
+  case cmp c _ _ _ _ _ =>
+    cases c <;> one_row <;> refine Test.pick_of (sign_sound h _) (fun e => ?_) fun e => ?_ <;>
       simp only [Term.eval] at e <;>
       simp only [SReply.Of, bool_den, Cmp.eval, Reply.value.injEq] <;>
       congr 1 <;> first | exact decide_eq_true (by omega) | exact decide_eq_false (by omega)
-  case h_14 => simp only [SReply.Of, den, arTerm_felt]
-  case h_15 a b => exact quotientReply_of h hints a b
-  case h_16 => simp only [SReply.Of, den, Term.eval, ofInt_sub]; rfl
-  case h_17 a b =>
+  case feltAr => one_row; simp only [SReply.Of, den, arTerm_felt]
+  case feltDiv a b => exact quotientReply_of h hints a b
+  case feltNeg => one_row; simp only [SReply.Of, den, Term.eval, ofInt_sub]; rfl
+  case eq =>
+    one_row
     split
     · next e =>
       refine Test.pick_of (equalValues_sound h e) (fun e => ?_) fun e => ?_ <;>
         simp only [SReply.Of, bool_den, e, decide_true, decide_false]
     · trivial
-  case h_21 =>
-    refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
+  case tryInto =>
+    one_row
+    refine ranged_or h (fun q => ?_) fun q => ?_
     · simp only [SReply.Of, q, ite_true, den]
-    · simp only [SReply.Of, has_false (.inl q), Bool.false_eq_true, ite_false]; rfl
-    · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
-  case h_23 k _ => simp only [SReply.Of, den, Term.eval]; split <;> rfl
-  case h_24 t x => exact ofFeltReply_of h t x
-  case h_25 =>
+    · simp only [SReply.Of, q, Bool.false_eq_true, ite_false]; rfl
+  case boolToFelt => one_row; simp only [SReply.Of, den, Term.eval]; split <;> rfl
+  case ofFelt t x => exact ofFeltReply_of h t x
+  case toNonZero =>
+    one_row
     split
     · next e =>
       refine Test.pick_of (zeroTest_sound h e) (fun e => ?_) fun e => ?_ <;>
         simp only [SReply.Of, e] <;> rfl
     · trivial
-  case h_31 => split <;> rfl
-  case h_33 =>
+  case expect k _ _ | unwrapOr k _ _ _ => cases k <;> rfl
+  case assert => one_row; split <;> rfl
+  case proj =>
+    one_row
     split
     · next e => simp only [SV.dens_get e]; rfl
     · trivial
-  case h_36 => simp only [SReply.Of, den, dens_eq, List.map_append, List.map_cons, List.map_nil]
-  case h_37 =>
+  case append => one_row; simp only [SReply.Of, den, dens_eq, List.map_append, List.map_cons, List.map_nil]
+  case panic =>
+    one_row
     split
     · next e => simp only [feltTerms_sound e]; rfl
     · trivial

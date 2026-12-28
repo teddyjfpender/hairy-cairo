@@ -119,11 +119,6 @@ def storage (p : V1.Sierra) (ty : Nat) : Option (Nat × Nat) := do
     (p.declared.lookup u).all (· == [false, true, false, false]))
   return (u, base.width)
 
-private theorem passed {q : Prop} [Decidable q] {u : Unit} :
-    (guard q : Option Unit) = some u ↔ q := by
-  cases u
-  by_cases h : q <;> simp [guard, h]
-
 theorem layouts {p : V1.Sierra} {x : Local}
     (h : storage p x.ty = some (x.wrapper, x.width)) :
     p.sizes.lookup x.ty = some ⟨x.width, true⟩ ∧
@@ -135,7 +130,7 @@ theorem layouts {p : V1.Sierra} {x : Local}
   obtain ⟨u, named, rest⟩ := Option.bind_eq_some_iff.mp rest
   obtain ⟨_, flags, eq⟩ := Option.bind_eq_some_iff.mp rest
   obtain ⟨rfl, same⟩ := Prod.mk.inj (Option.some.inj eq)
-  simp only [passed, Bool.and_eq_true, beq_iff_eq] at flags
+  simp only [guard_iff, Bool.and_eq_true, beq_iff_eq] at flags
   rw [← same]
   refine ⟨?_, flags.1.2, flags.2, ?_⟩
   · unfold layout at packed
@@ -144,7 +139,7 @@ theorem layouts {p : V1.Sierra} {x : Local}
     obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
     obtain ⟨_, yes, eq⟩ := Option.bind_eq_some_iff.mp h
     cases eq
-    simp only [passed, Bool.and_eq_true, beq_iff_eq] at yes
+    simp only [guard_iff, Bool.and_eq_true, beq_iff_eq] at yes
     exact yes.1.2
   · unfold uniqueUnary at named
     split at named <;> try contradiction
@@ -156,6 +151,6 @@ theorem layouts {p : V1.Sierra} {x : Local}
         simp
       obtain ⟨mem, kind⟩ := List.mem_filter.mp hit
       simp only [identifies, Bool.and_eq_true, beq_iff_eq] at kind
-      exact ⟨d, mem, kind.1, eq_of_beq (passed.mp tag)⟩
+      exact ⟨d, mem, kind.1, eq_of_beq (guard_iff.mp tag)⟩
 
 end HairyCairoChecker.Math.Frame

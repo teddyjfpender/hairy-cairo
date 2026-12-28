@@ -91,12 +91,8 @@ theorem conditional {n : Int} {c : Compiled} {mem : Memory} {s t : Registers} {j
     (setting : c.Setting (felt252Const n) [] mem s [])
     (run : RunIn mem (InRange s.pc c.size) j s t) (exit : ¬ InRange s.pc c.size t.pc) :
     c.Outcome (felt252Const n) mem s t j [] (answer n).branch (answer n).outputs := by
-  obtain ⟨b, ys, out⟩ := felt252ConstImpl_sound (c := n) (ins := []) (cc := c) built mem s t j [] setting run exit
-  have rel : (felt252Const n).rel b [] ys := by
-    obtain ⟨_, _, _, _, _, _, _, h⟩ := out
-    exact h
-  obtain ⟨rfl, rfl⟩ := ((exact_result n).iff b ys).mp rel
-  exact out
+  exact (exact_result n).outcome
+    (felt252ConstImpl_sound (c := n) (ins := []) (cc := c) built mem s t j [] setting run exit)
 
 /-- A complete local execution with exactly the empty operand frame and a total memory. -/
 theorem realized (n : Int) :

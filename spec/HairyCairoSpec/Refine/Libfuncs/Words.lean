@@ -62,14 +62,11 @@ def wordWitnessImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem wordWitnessImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : wordWitnessImpl ins = some c) : c.Implements wordWitness ins := by
-  unfold wordWitnessImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl wordWitnessImpl at h with h
   rename_i cell
   apply reserved_sound (sem := fun _ => wordWitness) h
   intro mem s vs e checks
-  obtain ⟨x, _, hx, done, rfl⟩ := inputCell (c := cell) rfl e.inputs
-  cases done
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell rfl e.inputs
   obtain ⟨a, ha⟩ := read_tmp s 5 e.total
   obtain ⟨b, hb⟩ := read_tmp s 6 e.total
   obtain ⟨c, hc⟩ := read_tmp s 7 e.total

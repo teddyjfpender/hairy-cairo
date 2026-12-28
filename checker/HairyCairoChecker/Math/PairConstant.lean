@@ -274,15 +274,8 @@ def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) : Option Signature 
   let s ← candidate p d
   if Declared p d s ∧ p.implFor d ctx = some (.constCells [s.lo, s.hi]) then some s else none
 
-theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s := by
-  constructor
-  · intro h
-    obtain ⟨_, _, ok⟩ := Option.bind_eq_some_iff.mp h
-    split at ok
-    next valid => cases ok; exact valid.1
-    next => contradiction
-  · intro hd
-    simp [resolve, found hd, hd, selected ctx hd]
+theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s :=
+  resolved And.left fun hd => ⟨found hd, hd, selected ctx hd⟩
 
 theorem unique {other : Signature} (hd : Declared p d s) (hd' : Declared p d other) :
     s = other := Option.some.inj ((found hd).symm.trans (found hd'))
@@ -308,13 +301,7 @@ def check (rules : String) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx)
 theorem binding : check rules p d ctx xs a = true ↔
     rules = version ∧ xs = [] ∧ ∃ s, Declared p d s ∧ a = answer s.lo s.hi := by
   rw [check, decide_eq_true_iff, expected]
-  split
-  next h =>
-    simp only [Option.map_eq_some_iff, resolve_iff]
-    exact ⟨fun ⟨s, hd, eq⟩ => ⟨h.1, h.2, s, hd, eq.symm⟩,
-      fun ⟨_, _, s, hd, eq⟩ => ⟨s, hd, eq.symm⟩⟩
-  next h =>
-    exact ⟨fun bad => by contradiction, fun ⟨v, args, _⟩ => False.elim (h ⟨v, args⟩)⟩
+  simp only [Option.ite_none_right_eq_some, Option.map_eq_some_iff, resolve_iff, and_assoc, eq_comm (b := a)]
 
 theorem check_iff (R : RunContext) : check rules p d ctx xs a = true ↔
     rules = version ∧ xs = [] ∧ ∃ s, Declared p d s ∧
@@ -367,11 +354,7 @@ theorem automatic_complete (ctx : V1.ImplCtx) (hd : Declared p d s) (matched : a
       r.eval [] = (a.branch, a.outputs) ∧
       ∃ ts, r.outputs[a.branch]? = some ts ∧ TypedFlow.Typed ts a.outputs := by
   obtain ⟨r, actual, validArgs⟩ := (Option.any_eq_true ..).mp matched
-  have empty := of_decide_eq_true validArgs
-  have input : TypedFlow.Typed r.inputs [] := empty.symm ▸ TypedFlow.Aligned.nil
-  obtain ⟨ts, branch, good, valid⟩ := r.valid _ input
-  let R : RunContext := ⟨fun _ => none, 0⟩
-  obtain ⟨b, ys⟩ := ((exact_result hd.2.2.2.2.2.1).iff _ _).mp (valid R).2.2
-  exact ⟨selected ctx hd, r, actual, Prod.ext b ys, ts, b ▸ branch, ys ▸ good⟩
+  have input : TypedFlow.Typed r.inputs [] := (of_decide_eq_true validArgs).symm ▸ .nil
+  exact ⟨selected ctx hd, r, actual, r.exact input (exact_result hd.2.2.2.2.2.1).iff⟩
 
 end HairyCairoChecker.Math.PairConstant

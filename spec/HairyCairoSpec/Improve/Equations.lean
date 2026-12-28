@@ -282,7 +282,7 @@ theorem Equation.outcome_sound {q : Equation} {d : Decl} {lib : Nat} {cs : List 
   rw [← List.map_append, List.take_append_drop] at ran
   refine ⟨q.op.act, ys, by simp only [model, hd], ?_, ?_, ?_⟩
   · rw [Op.settled_act q.settled]
-    exact ⟨ran, fun b outs g => by cases ran.symm.trans g; exact ⟨rfl, rfl⟩⟩
+    exact .of_run ran
   · exact forward (fun _ _ _ hs ev => Ex.eval_subst value hs ev) (substAll_iff.mp hes) res
   · intro e m
     have : some e ∈ es.map some := List.mem_map.mpr ⟨e, m, rfl⟩

@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.Soundness
+import HairyCairoSpec.Refine.Inversion
 import HairyCairoSpec.Sierra.Libfuncs.Guarantee
 
 /-! # Deferred checks in a Sierra execution
@@ -35,52 +35,64 @@ namespace Strengthens
 
 variable {P Q : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
 
+theorem ret {xs : List Nat} (ok : Strengthens P Q) (h : P i = some (.ret xs)) : Q i = some (.ret xs) := by
+  rcases ok i with same | ⟨_, _, _, _, contra, _⟩
+  · exact same.symm.trans h
+  · cases h.symm.trans contra
+
+theorem call {fn : Nat} {params args xs : List Nat} (ok : Strengthens P Q)
+    (h : P i = some (.call fn params args xs)) : Q i = some (.call fn params args xs) := by
+  rcases ok i with same | ⟨_, _, _, _, contra, _⟩
+  · exact same.symm.trans h
+  · cases h.symm.trans contra
+
+/-- An invocation keeps its operands, its branches and its precondition. Its relation holds of every branch
+from which the execution goes on. -/
+theorem invoke {weak : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)} (ok : Strengthens P Q)
+    (h : P i = some (.invoke weak args brs)) : ∃ strong : ExecSem, Q i = some (.invoke strong args brs) ∧
+      (∀ H, (weak H).pre = (strong H).pre) ∧ ∀ H b inputs outs t xs (V : Env Value), (weak H).pre inputs →
+        (weak H).rel b inputs outs → brs[b]? = some (t, xs) → outs.length = xs.length →
+        Continues P H t (V.setAll xs outs) → (strong H).rel b inputs outs := by
+  rcases ok i with same | ⟨_, strong, _, _, hw, hs, rest⟩
+  · exact ⟨weak, same.symm.trans h, fun _ => rfl, fun _ _ _ _ _ _ _ _ rel _ _ _ => rel⟩
+  · cases h.symm.trans hw
+    exact ⟨strong, hs, rest⟩
+
 theorem returns {vs : List Value} (ok : Strengthens P Q) (h : Returns P H i V vs) :
     Returns Q H i V vs := by
   induction h with
-  | ret stmt args =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .ret (same.symm.trans stmt) args
-    · rw [stmt] at contra
-      cases contra
+  | ret stmt args => exact .ret (ok.ret stmt) args
   | invoke stmt args typed rel target len tail ih =>
-    rcases ok _ with same | ⟨weak, strong, _, _, hw, hs, pre, proof⟩
-    · exact .invoke (same.symm.trans stmt) args typed rel target len ih
-    · rw [stmt] at hw
-      cases hw
-      exact .invoke hs args (by rw [← pre]; exact typed)
-        (proof _ _ _ _ _ _ _ typed rel target len (.inl ⟨_, tail⟩)) target len ih
-  | call stmt args _ len _ first rest =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .call (same.symm.trans stmt) args first len rest
-    · rw [stmt] at contra
-      cases contra
+    obtain ⟨_, there, pre, proof⟩ := ok.invoke stmt
+    exact .invoke there args (pre _ ▸ typed) (proof _ _ _ _ _ _ _ typed rel target len (.inl ⟨_, tail⟩)) target len ih
+  | call stmt args _ len _ first rest => exact .call (ok.call stmt) args first len rest
 
 theorem illTyped (ok : Strengthens P Q) (h : IllTyped P H i V) : IllTyped Q H i V := by
   induction h with
   | here stmt args bad =>
-    rcases ok _ with same | ⟨_, _, _, _, hw, hs, pre, _⟩
-    · exact .here (same.symm.trans stmt) args bad
-    · rw [stmt] at hw
-      cases hw
-      exact .here hs args (by rw [← pre]; exact bad)
+    obtain ⟨_, there, pre, _⟩ := ok.invoke stmt
+    exact .here there args (pre _ ▸ bad)
   | invoke stmt args typed rel target len tail ih =>
-    rcases ok _ with same | ⟨weak, strong, _, _, hw, hs, pre, proof⟩
-    · exact .invoke (same.symm.trans stmt) args typed rel target len ih
-    · rw [stmt] at hw
-      cases hw
-      exact .invoke hs args (by rw [← pre]; exact typed)
-        (proof _ _ _ _ _ _ _ typed rel target len (.inr tail)) target len ih
-  | callIn stmt args _ ih =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .callIn (same.symm.trans stmt) args ih
-    · rw [stmt] at contra
-      cases contra
-  | callRet stmt args first len _ rest =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .callRet (same.symm.trans stmt) args (ok.returns first) len rest
-    · rw [stmt] at contra
-      cases contra
+    obtain ⟨_, there, pre, proof⟩ := ok.invoke stmt
+    exact .invoke there args (pre _ ▸ typed) (proof _ _ _ _ _ _ _ typed rel target len (.inr tail)) target len ih
+  | callIn stmt args _ ih => exact .callIn (ok.call stmt) args ih
+  | callRet stmt args first len _ rest => exact .callRet (ok.call stmt) args (ok.returns first) len rest
+
+/-- Forgetting a fact that a program adds to its invocations. -/
+theorem forget {f : Nat → PStmt → PStmt}
+    (other : ∀ i s, (∀ sem args brs, s ≠ .invoke sem args brs) → f i s = s)
+    (weaker : ∀ i sem args brs, ∃ sem', f i (.invoke sem args brs) = .invoke sem' args brs ∧
+      (∀ H, (sem' H).pre = (sem H).pre) ∧ ∀ H b vs ws, (sem' H).rel b vs ws → (sem H).rel b vs ws) :
+    Strengthens (fun i => (P i).map (f i)) P := by
+  intro i
+  cases h : P i with
+  | none => exact .inl (by simp [h])
+  | some s =>
+    cases s with
+    | invoke sem args brs =>
+      obtain ⟨sem', eq, pre, rel⟩ := weaker i sem args brs
+      exact .inr ⟨sem', sem, args, brs, by simp [h, eq], h, pre, fun _ _ _ _ _ _ _ _ r _ _ _ => rel _ _ _ _ r⟩
+    | _ => exact .inl (by simp only [h, Option.map_some]; rw [other]; intro _ _ _ e; cases e)
 
 end Strengthens
 
@@ -92,22 +104,11 @@ theorem Continues.checked {P : Nat → Option PStmt} {H : RunContext} {i : Nat} 
     (typed : ∀ vs, V.get args = some vs → (sem H).pre vs) :
     ∃ b vs ws, V.get args = some vs ∧ (sem H).rel b vs ws := by
   rcases tail with ⟨vs, run⟩ | bad
-  · cases run with
-    | ret x _ | call x _ _ _ _ => rw [stmt] at x; cases x
-    | invoke x vals _ rel _ _ _ =>
-      rw [stmt] at x
-      cases x
-      exact ⟨_, _, _, vals, rel⟩
-  · cases bad with
-    | here x vals ne =>
-      rw [stmt] at x
-      cases x
-      exact False.elim (ne (typed _ vals))
-    | invoke x vals _ rel _ _ _ =>
-      rw [stmt] at x
-      cases x
-      exact ⟨_, _, _, vals, rel⟩
-    | callIn x _ _ | callRet x _ _ _ _ => rw [stmt] at x; cases x
+  · obtain ⟨_, _, _, _, _, get, _, rel, _⟩ := run.ofInvoke stmt
+    exact ⟨_, _, _, get, rel⟩
+  · obtain ⟨_, get, no | ⟨_, _, _, _, _, rel, _⟩⟩ := bad.ofInvoke stmt
+    · exact absurd (typed _ get) no
+    · exact ⟨_, _, _, get, rel⟩
 
 /-- The verifier must consume exactly this token as its second argument. -/
 theorem verified_product {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
@@ -118,9 +119,9 @@ theorem verified_product {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {
     (ha : a.val < 2 ^ 128) (hb : b.val < 2 ^ 128) : MulOK a b hi lo := by
   have shape : ∀ vs, V.get [rc, token] = some vs → ∃ r, vs = [r, [a, b, hi, lo]] := by
     intro vs get
-    simp only [Env.get, List.mapM_cons, List.mapM_nil, value, Option.bind_some,
-      Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-    obtain ⟨r, _, _, ⟨_, rfl, rfl⟩, rfl⟩ := get
+    obtain ⟨r, _, _, rest, rfl⟩ := mapM_cons_some.mp get
+    obtain ⟨_, _, token, ⟨⟩, rfl⟩ := mapM_cons_some.mp rest
+    cases value.symm.trans token
     exact ⟨r, rfl⟩
   obtain ⟨_, _, _, get, _, _, _, _, _, _, he, _, result⟩ := tail.checked stmt (by
     intro vs get
@@ -142,9 +143,7 @@ theorem strengthen_mul {P Q : Nat → Option PStmt} {i rc h l token : Nat}
   refine Or.inr ⟨_, _, _, _, producer, strict, fun _ => rfl, ?_⟩
   rintro H b inputs outs t xs V typed ⟨rfl, a, y, hi, lo, rfl, rfl⟩ target _ tail
   cases target
-  obtain ⟨_, _, he, ha, hy⟩ := typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨_, _, ⟨⟩, ha, hy⟩ := typed
   exact ⟨rfl, a, y, hi, lo, rfl, rfl,
     verified_product tail consumer (by simp [Env.setAll, Env.find?_set]) ha hy⟩
 

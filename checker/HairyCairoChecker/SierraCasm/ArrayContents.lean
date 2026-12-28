@@ -259,8 +259,8 @@ def propose (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
   let known := contentTable p
   let start := p.funcs.map fun f =>
     (f.entry, Refine.Env.ofList (f.params.map (·.1)) (slotsOf p known (f.params.map (·.2))), f.entry)
-  let pass := fun returned => follow (successors p c cert md envs known returned) (32 * p.stmts.size + p.funcs.length + 1)
-    start (Array.replicate p.stmts.size none) returned
+  let pass := fun returned => follow (successors p c cert md envs known returned)
+    (32 * p.stmts.size + p.funcs.length + 1) start (Array.replicate p.stmts.size none) returned
   let (claims, returned) := settle pass 16 (p.funcs.map fun f => (f.entry, slotsOf p known f.rets))
   flowOf p c cert md envs known claims returned
 
@@ -377,23 +377,15 @@ theorem run_sound {r : Report} {f : SFunc} {args : List Refine.Value} {mem : Mem
   obtain ⟨hk, hent⟩ := check_kernelC accepted complete
   have strong := kernelC_strengthens hk
   rw [entry_pc hent hfe] at hpc
-  have hv := kernelC_valid hk
-  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hk
-  obtain ⟨⟨⟨-, -⟩, hlen⟩, hentries⟩ := hk
-  obtain ⟨hentry, E, hE, hag⟩ := entry_agree_of (md := md) (c := c) (envs := r.envs) hlen
-    (fun x hx => by
-      have := hentries x hx
-      simp only [entryOkCB, Bool.and_eq_true] at this
-      exact this.1) member sizes run.params
-  obtain ⟨fe, hfe', hoff⟩ := entry_frame hlen hentries member
+  obtain ⟨hentry, agree, fe, hfe', hoff⟩ := entry_state accepted complete member sizes run.params
   let A := ((annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p)).sized
   have live : A.Live = (annotOf p c cert md r.envs).Live :=
     (Annot.sized_live _).trans (Annot.recorded_live _)
   have retPc : A.RetPc = (annotOf p c cert md r.envs).RetPc :=
     (Annot.sized_retPc _).trans (Annot.recorded_retPc _)
-  have base' := Annot.soundC (A := A) (hv.recorded annot_appends).sized
+  have base' := Annot.soundC (A := A) ((kernelC_valid hk).recorded annot_appends).sized
     run.loaded (by simpa [A, Annot.sized, Annot.recorded, annotOfF, annotOf] using run.bound) run.total hentry hpc
-    run.frame ⟨E, hE, hag⟩ hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact run.ret) run.fp
+    run.frame agree hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact run.ret) run.fp
     (by rw [live]; exact hap) (by rw [live]; exact hrc)
   rcases base' with ⟨vs, ret, stack, -⟩ | bad
   · obtain ⟨es, traced⟩ := ArrayFlow.traced ret

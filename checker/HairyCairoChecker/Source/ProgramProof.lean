@@ -4,11 +4,12 @@ import HairyCairoChecker.LirSierra
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.LirSierra.Format
 
-/-! # Uniform obligations for exact-source, metered translation checks
+/-!
+# What a proof about one source program needs
 
-The verifier supplies both the independent source meaning and the ABI. An
-accepted artifact must then supply a checked execution through the final RET
-for every input. No assumption about the size of the input domain is needed.
+The interface that the exact-source files share. The verifier supplies the meaning of the source and the ABI. An
+accepted artifact has to supply, for every input, a checked run through the last `ret`. The set of inputs may have
+any size, so nothing here depends on an enumeration.
 -/
 
 namespace HairyCairoChecker.Source.ProgramProof

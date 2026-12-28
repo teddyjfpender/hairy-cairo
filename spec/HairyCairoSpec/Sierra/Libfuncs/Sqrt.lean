@@ -22,9 +22,7 @@ def uintSqrt : LibfuncSem where
     vs = [[rc], [x]] ∧ ws = [[rc + Felt.ofNat' 4], [r]] ∧ FloorRoot x.val r.val
 
 theorem uintSqrt_det : uintSqrt.Deterministic := by
-  rintro vs b b' ws ws' - ⟨rfl, rc, x, r, rfl, rfl, hr⟩ ⟨rfl, rc', x', s, he, rfl, hs⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨rfl, rc, x, r, rfl, rfl, hr⟩ ⟨rfl, rc', x', s, ⟨⟩, rfl, hs⟩
   have eq : r = s := Fin.ext (hr.unique hs)
   subst s
   exact ⟨rfl, rfl⟩

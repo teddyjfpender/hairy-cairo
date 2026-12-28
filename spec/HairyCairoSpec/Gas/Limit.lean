@@ -1,4 +1,5 @@
 import HairyCairoSpec.Gas.Ledger
+import HairyCairoSpec.Gas.Sums
 
 /-! # An upper limit for the gas that an execution takes from the counter
 
@@ -103,46 +104,23 @@ structure Limits where
 def runs (price : Nat → Int) (es : List Nat) (n : Nat → Nat) : Int :=
   (es.map fun e => (n e : Int) * price e).sum
 
-theorem runs_zero (price : Nat → Int) (es : List Nat) : runs price es (fun _ => 0) = 0 := by
-  unfold runs
-  induction es with
-  | nil => rfl
-  | cons e es ih => simp only [List.map_cons, List.sum_cons, ih]; simp
+theorem runs_zero (price : Nat → Int) (es : List Nat) : runs price es (fun _ => 0) = 0 :=
+  (sumBy_congr fun _ _ => Int.zero_mul _).trans (sumBy_zero es)
 
 theorem runs_add (price : Nat → Int) (es : List Nat) (n m : Nat → Nat) :
-    runs price es (fun e => n e + m e) = runs price es n + runs price es m := by
-  unfold runs
-  induction es with
-  | nil => rfl
-  | cons e es ih =>
-    simp only [Int.natCast_add, Int.add_mul] at ih
-    simp only [List.map_cons, List.sum_cons, Int.natCast_add, Int.add_mul, ih]
-    omega
+    runs price es (fun e => n e + m e) = runs price es n + runs price es m :=
+  (sumBy_congr fun _ _ => by rw [Int.natCast_add, Int.add_mul]).trans sumBy_add
 
 theorem runs_absent (price : Nat → Int) {es : List Nat} {a : Nat} (h : a ∉ es) :
-    runs price es (fun e => if e = a then 1 else 0) = 0 := by
-  unfold runs
-  induction es with
-  | nil => rfl
-  | cons e es ih =>
-    have ne : e ≠ a := fun q => h (q ▸ List.mem_cons_self)
-    simp only [List.map_cons, List.sum_cons, ih (fun m => h (List.mem_cons_of_mem _ m)), ne]
-    simp
+    runs price es (fun e => if e = a then 1 else 0) = 0 :=
+  (sumBy_congr fun e mem => by simp [show e ≠ a from fun q => h (q ▸ mem)]).trans (sumBy_zero es)
 
 theorem runs_one (price : Nat → Int) {es : List Nat} {a : Nat} (nd : es.Nodup) (h : a ∈ es) :
     runs price es (fun e => if e = a then 1 else 0) = price a := by
-  induction es with
-  | nil => cases h
-  | cons e es ih =>
-    obtain ⟨out, nd⟩ := List.nodup_cons.mp nd
-    have split : runs price (e :: es) (fun e => if e = a then 1 else 0) =
-        ((if e = a then 1 else 0 : Nat) : Int) * price e +
-          runs price es (fun e => if e = a then 1 else 0) := by
-      unfold runs; simp only [List.map_cons, List.sum_cons]
-    rw [split]
-    by_cases q : e = a
-    · subst q; rw [runs_absent price out]; simp
-    · rw [ih nd (List.mem_of_ne_of_mem (Ne.symm q) h)]; simp [q]
+  have rest := runs_absent price (nd.not_mem_erase (a := a))
+  unfold runs at rest ⊢
+  rw [← sumBy, sumBy_erase h, sumBy, rest]
+  simp
 
 variable {L : Layout} {H : RunContext} {R : Nat → Env Value → Prop}
 
@@ -185,11 +163,7 @@ theorem level_enter_same {i e : Nat} {V : Env Value} {ps args xs : List Nat} {va
     obtain ⟨a, o, y, at_a, at_p, only, _, _, _, _⟩ := pass
     obtain ⟨c, hc, rfl⟩ := (level_some hi).mp lv
     obtain ⟨c', hc', rfl⟩ := (level_some he).mp le
-    obtain ⟨v, hx, hva⟩ := get_at hv at_a
-    rw [hc] at hx
-    cases hx
-    have alen : a < vals.length := (List.getElem?_eq_some_iff.mp hva).choose
-    rw [Env.ofList, find?_setAll_unique ([] : Env Value) at_p only alen, hva] at hc'
+    rw [find?_passed hv at_a at_p only, hc] at hc'
     cases hc'
     rfl
 
@@ -205,27 +179,8 @@ theorem Sound.limit (S : Sound L H R) (cl : Closed L.P H R) {T : Limits} (ok : L
     ∃ out, outLevel L i vs = some out ∧ g ≤ out + T.cap i + runs T.price T.counted n + x := by
   induction h generalizing g with
   | @ret i V args vs hp hv =>
-    obtain ⟨-, out, ol, -, -⟩ := S.costed cl (.ret hp hv) dom lv room wi pins rch
-    refine ⟨out, ol, ?_⟩
-    have pos := ok.ret dom hp
-    have same : g = out := by
-      have rk := S.ret dom hp
-      unfold RetOk at rk
-      cases ho : L.owner i with
-      | none =>
-        rw [level_none ho] at lv
-        simp [outLevel, ho] at ol
-        cases lv; omega
-      | some z =>
-        rw [ho] at rk
-        obtain ⟨o, hro, at_o⟩ := rk
-        obtain ⟨v, hx, hvo⟩ := get_at hv at_o
-        obtain ⟨c, hc, rfl⟩ := (level_some ho).mp lv
-        rw [hx] at hc
-        cases hc
-        simpa [outLevel, ho, hro, hvo] using ol
-    rw [runs_zero]
-    omega
+    have := ok.ret dom hp
+    exact ⟨g, S.at_ret dom hp hv lv, by rw [runs_zero]; omega⟩
   | @invoke i V sem args brs b vals outs t xs vs n x hp hv pre rel br len _ ih =>
     obtain ⟨dt, fee, wt, rp, co, same, pt, g', lt, _, bound⟩ :=
       S.step dom hp hv rel br len lv room pins rch
@@ -236,36 +191,24 @@ theorem Sound.limit (S : Sound L H R) (cl : Closed L.P H R) {T : Limits} (ok : L
     refine ⟨out, ?_, by omega⟩
     rw [← outLevel_congr rp same, ol]
   | @call i V e ps args xs vals rets vs n m x y hp hv cc len _ ihc ihr =>
-    obtain ⟨de, dn, fee, we, wn, rp, cost, pass, cp, rese, keep, co, cc'⟩ := S.call dom hp
-    obtain ⟨k, k0, enter, after⟩ := cc' V vals rch hv
-    have after := after rets len
-    obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
-    have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
-    have ri := resVal_nonneg (L := L) (i := i) (V := V)
+    obtain ⟨de, dn, fee, we, wn, rp, cost, pass, -, empty, -⟩ := S.call dom hp
+    have := resVal_nonneg (L := L) (i := i) (V := V)
+    have := resVal_none (V := Env.ofList ps vals) empty
+    obtain ⟨pe, ge, le, enter⟩ := S.enter dom hp hv lv pins rch
     have inner : R e (Env.ofList ps vals) := cl rch (.callIn hp hv .here)
     obtain ⟨s, c⟩ := Costed.of_returns (L := L) cc.returns
-    obtain ⟨scp, outc, olc, ocpos, ocb⟩ :=
-      S.costed cl c de le (by omega) we (pins_enter cp hv pins) inner
-    rw [r0] at ocb
-    obtain ⟨outc', olc', first⟩ := ihc de le (by omega) we (pins_enter cp hv pins) inner
-    rw [olc] at olc'
-    cases olc'
-    obtain ⟨same, g', ln, gpos', which⟩ := level_return pass len lv olc
-    have ce := S.credit e (Env.ofList ps vals)
-    have g'b : g' + L.credOut e rets + s ≤ g + L.cred e (Env.ofList ps vals) + L.w e := by
-      by_cases hn : L.owner e = none
-      · rw [which.1 hn]
-        have : outc = 0 := by simp [outLevel, hn] at olc; omega
-        have : ge = 0 := by simp [level, hn] at le; omega
-        omega
-      · rw [which.2 hn]; omega
-    have rk := resKeep_le (V := V) (outs := rets) keep
-    obtain ⟨out, ol, rest⟩ := ihr dn ln (by omega) wn (pins_return cp pins)
-      (cl rch (.callRet hp hv cc.returns len .here))
+    obtain ⟨scp, outc, olc, ocpos, ocb⟩ := S.costed cl c de le (by omega) we pe inner
+    obtain ⟨_, olc', first⟩ := ihc de le (by omega) we pe inner
+    cases olc.symm.trans olc'
+    obtain ⟨same, pn, g', ln, bound⟩ := S.leave dom hp hv len lv pins rch le olc
+    obtain ⟨out, ol, rest⟩ := ihr dn ln (by omega) wn pn (cl rch (.callRet hp hv cc.returns len .here))
+    obtain ⟨-, g₂, ln₂, -, which⟩ := level_return pass len lv olc
+    cases ln.symm.trans ln₂
     have callee : g ≤ g' + T.cap e + runs T.price T.counted n + x := by
       by_cases hn : L.owner e = none
       · rw [which.1 hn]
         have : outc = 0 := by simp [outLevel, hn] at olc; omega
+        have := level_nonneg le
         omega
       · rw [which.2 hn, ← level_enter_same pass hv lv le hn]; exact first
     have fit := ok.call dom hp

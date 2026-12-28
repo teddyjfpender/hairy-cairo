@@ -163,15 +163,6 @@ private theorem alike_length {t t' : Trace Request Reply} (h : Alike t t') : t.l
   | nil => rfl
   | cons _ _ ih => rw [List.length_cons, List.length_cons, ih]
 
-private theorem mapM_length {α β : Type} {f : α → Option β} : ∀ {xs : List α} {ys : List β},
-    xs.mapM f = some ys → ys.length = xs.length
-  | [], _, h => by cases h; rfl
-  | _ :: _, _, h => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨_, _, _, rest, rfl⟩ := h
-    rw [List.length_cons, List.length_cons, mapM_length rest]
-
 /-- Every system call advances the pointer by a few cells. -/
 theorem logged_advances {H : RunContext} {L : List Inst}
     (all : ∀ x ∈ L, Logged (recordedStrict p md) (logged p md) H x) : Advances (port p md) L := by

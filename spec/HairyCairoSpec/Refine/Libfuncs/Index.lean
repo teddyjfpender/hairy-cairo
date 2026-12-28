@@ -39,16 +39,12 @@ def indexEnumImpl (n : Nat) (ins : List RefExpr) : Option Compiled :=
 
 theorem indexEnumImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : indexEnumImpl n ins = some c) : c.Implements (indexEnum n) ins := by
-  unfold indexEnumImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨a, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl indexEnumImpl at h with ⟨a, ha, h⟩
   split at h
   · rename_i small
     apply linear_sound (sem := fun _ => indexEnum n) h
     intro mem s vs e _
-    obtain ⟨x, _, hx, tail, rfl⟩ := inputCell ha e.inputs
-    cases tail
+    obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell ha e.inputs
     exact ⟨[[x]], by simp [evalRefs, RefExpr.eval, CellExpr.eval, hx], rfl, x, rfl,
       by simp [small]⟩
   rename_i long
@@ -57,8 +53,7 @@ theorem indexEnumImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
   rename_i hn
   apply linear_sound (sem := fun _ => indexEnum n) h
   intro mem s vs e checks
-  obtain ⟨x, _, hx, tail, rfl⟩ := inputCell ha e.inputs
-  cases tail
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell ha e.inputs
   obtain ⟨_, he, lt⟩ := e.typed
   simp only [List.cons.injEq, List.reverse_nil, and_true] at he
   subst he
@@ -111,22 +106,11 @@ def constrainIntImpl (bound T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem constrainIntImpl_sound {bound T : Int} {ins : List RefExpr} {c : Compiled}
     (h : constrainIntImpl bound T ins = some c) : c.Implements (constrainInt bound) ins := by
-  unfold constrainIntImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i limits
+  unfold_impl constrainIntImpl at h with ⟨⟨rc, k⟩, hr, a, ha, limits, h⟩
   apply Choice.sound (sem := fun _ => constrainInt bound) h
   intro mem s vs e _ _ _
-  obtain ⟨p, _, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, _, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
-  obtain ⟨_, _, he, typed⟩ := e.typed
-  simp only [List.cons.injEq, List.reverse_nil, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
+  obtain ⟨_, _, ⟨⟩, typed⟩ := e.typed
   have outputs : evalRefs mem s [rcNext rc k, [.deref a]] =
       some [[p + Felt.ofInt k + 1], [x]] := by
     simp [evalRefs, rcNext_eval hp]
@@ -155,19 +139,11 @@ def downcastNonnegativeImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 theorem downcastNonnegativeImpl_sound (limit : Int) {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : downcastNonnegativeImpl T ins = some c) :
     c.Implements (downcastNonnegative limit) ins := by
-  unfold downcastNonnegativeImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, h⟩ := h
+  unfold_impl downcastNonnegativeImpl at h with ⟨⟨rc, k⟩, hr, a, ha, h⟩
   apply Choice.sound (sem := fun _ => downcastNonnegative limit) h
   intro mem s vs e _ _ _
-  obtain ⟨p, _, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, _, hx, h₂, rfl⟩ := inputCell ha h₁
-  cases h₂
-  obtain ⟨_, _, he, typed, upper⟩ := e.typed
-  simp only [List.cons.injEq, List.reverse_nil, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨p, x, hp, hx, rfl⟩ := input_rc hr ha e.inputs
+  obtain ⟨_, _, ⟨⟩, typed, upper⟩ := e.typed
   constructor
   · intro _ checks
     have h := range_shift (d := 0) typed (by decide) (by decide) (shiftedCheck_bound e hp hx checks)

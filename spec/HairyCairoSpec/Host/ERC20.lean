@@ -1,8 +1,11 @@
 import HairyCairoSpec.Host.Cells
 
-/-! The storage footprint of the OpenZeppelin 4.0.1 test at two distinct
+/-! # The storage footprint of a token
+
+The storage footprint of the OpenZeppelin 4.0.1 test at two distinct
 addresses. The runner independently derives the bases from storage paths.
-Separation is proved here by integer arithmetic on this footprint only. -/
+Separation is proved here by integer arithmetic on this footprint only.
+-/
 
 namespace HairyCairoSpec.Host.Token.ERC20
 open Cells

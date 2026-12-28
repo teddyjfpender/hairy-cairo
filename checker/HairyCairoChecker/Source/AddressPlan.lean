@@ -1,11 +1,12 @@
 import HairyCairoChecker.Source.InvocationPlan
 import HairyCairoSpec.Source.Addresses
 
-/-! # Four nominal source signatures, every address operation and all six calls
+/-!
+# The Sierra program expected for `sn_addresses`
 
-Exact signed source literals, branch results, joins and user-function IDs
-are resolved against the original declarations in each translation.
-The alignment policy is independently fixed by the two equalized paths.
+Four signatures, all operations and all six calls. The literals, the results of branches, the joins and the user
+functions are resolved in the declarations of the program at hand. The two paths that need equal `ap` changes fix
+the alignment policy.
 -/
 
 namespace HairyCairoChecker.Source.AddressPlan

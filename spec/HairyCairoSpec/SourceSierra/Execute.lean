@@ -67,10 +67,12 @@ def SFrame.den (w : World) : SFrame → Frame
 /-- `SFrame.den` for each context. -/
 def SFrame.dens (w : World) (fs : List SFrame) : List Frame := fs.map (·.den w)
 
-theorem SFrame.dens_cons {w : World} {f : SFrame} {fs : List SFrame} :
+variable {n : Nat} {w w' : World} {g : Nat → Term}
+
+theorem SFrame.dens_cons {f : SFrame} {fs : List SFrame} :
     SFrame.dens w (f :: fs) = f.den w :: SFrame.dens w fs := rfl
 
-theorem SFrame.dens_append {w : World} {as bs : List SFrame} :
+theorem SFrame.dens_append {as bs : List SFrame} :
     SFrame.dens w (as ++ bs) = SFrame.dens w as ++ SFrame.dens w bs := List.map_append
 
 /-- All variables are below `n`. -/
@@ -81,8 +83,8 @@ def SFrame.within (n : Nat) : SFrame → Bool
   | .leave _ c _ => SV.withins n c
   | _ => true
 
-theorem SFrame.den_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) {f : SFrame}
-    (b : f.within n = true) : f.den w = f.den w' := by
+theorem SFrame.den_congr (h : ∀ i < n, w i = w' i) {f : SFrame} (b : f.within n = true) :
+    f.den w = f.den w' := by
   cases f <;> simp only [within] at b <;> simp only [den]
   case args => rw [SV.dens_congr h b]
   case tup => rw [SOpd.dens_congr h b]
@@ -141,21 +143,19 @@ def SFocus.within (n : Nat) : SFocus → Bool
   | .brk v | .ret v => v.within n
   | .stop d => d.all (Term.below n)
 
-theorem words_subst {w : World} {g : Nat → Term} (d : List Term) :
-    words w (d.map (Term.subst g)) = words (fun i => (g i).eval w) d := by
+theorem words_subst (d : List Term) : words w (d.map (Term.subst g)) = words (fun i => (g i).eval w) d := by
   simp only [words, List.map_map]
   exact List.map_congr_left fun t _ => by simp only [Function.comp, Term.eval_subst]
 
-theorem words_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) {d : List Term}
-    (b : d.all (Term.below n) = true) : words w d = words w' d :=
+theorem words_congr (h : ∀ i < n, w i = w' i) {d : List Term} (b : d.all (Term.below n) = true) :
+    words w d = words w' d :=
   List.map_congr_left fun t m => by rw [Term.eval_congr h (List.all_eq_true.mp b t m)]
 
-theorem SFocus.den_subst {w : World} {g : Nat → Term} (f : SFocus) :
-    (f.subst g).den w = f.den fun i => (g i).eval w := by
+theorem SFocus.den_subst (f : SFocus) : (f.subst g).den w = f.den fun i => (g i).eval w := by
   cases f <;> simp only [subst, den, SOpd.den_subst, SV.den_subst, words_subst]
 
-theorem SFocus.den_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) {f : SFocus}
-    (b : f.within n = true) : f.den w = f.den w' := by
+theorem SFocus.den_congr (h : ∀ i < n, w i = w' i) {f : SFocus} (b : f.within n = true) :
+    f.den w = f.den w' := by
   cases f <;> simp only [within] at b <;> simp only [den]
   case give => rw [SOpd.den_congr h b]
   case brk | ret => rw [SV.den_congr h b]
@@ -178,8 +178,8 @@ def SCfg.den (w : World) (v : Nat) (c : SCfg) : Cfg :=
 def SCfg.within (n : Nat) (c : SCfg) : Bool :=
   c.focus.within n && c.stack.all (·.within n) && SV.withins n c.env
 
-theorem SCfg.den_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) {c : SCfg}
-    (b : c.within n = true) (v : Nat) : c.den w v = c.den w' v := by
+theorem SCfg.den_congr (h : ∀ i < n, w i = w' i) {c : SCfg} (b : c.within n = true) (v : Nat) :
+    c.den w v = c.den w' v := by
   simp only [within, Bool.and_eq_true] at b
   simp only [den, SFocus.den_congr h b.1.1, SV.dens_congr h b.2]
   congr 1
@@ -208,8 +208,7 @@ def SEnd.den (w : World) (v : Nat) (e : SEnd) : Res Opd :=
 /-- Replaces the variables. -/
 def SEnd.subst (g : Nat → Term) (e : SEnd) : SEnd := ⟨e.focus.subst g, SV.substs g e.env⟩
 
-theorem SEnd.den_subst {w : World} {g : Nat → Term} (v : Nat) (e : SEnd) :
-    (e.subst g).den w v = e.den (fun i => (g i).eval w) v := by
+theorem SEnd.den_subst (v : Nat) (e : SEnd) : (e.subst g).den w v = e.den (fun i => (g i).eval w) v := by
   obtain ⟨f, env⟩ := e
   cases f <;> simp only [subst, SFocus.subst, den, SOpd.den_subst, SV.den_subst, SV.dens_substs,
     words_subst]
@@ -231,12 +230,12 @@ def SV.ofVals : List Val → List SV
 end
 
 mutual
-theorem SV.den_ofVal {w : World} : ∀ v : Val, (SV.ofVal v).den w = v
+theorem SV.den_ofVal : ∀ v : Val, (SV.ofVal v).den w = v
   | .felt x => by simp only [ofVal, den, Term.eval, ofInt_val]
   | .int t z => rfl
   | .tup vs | .arr vs => by simp only [ofVal, den, SV.dens_ofVals vs]
   | .enm k v => by simp only [ofVal, den, SV.den_ofVal v]
-theorem SV.dens_ofVals {w : World} : ∀ vs : List Val, SV.dens w (SV.ofVals vs) = vs
+theorem SV.dens_ofVals : ∀ vs : List Val, SV.dens w (SV.ofVals vs) = vs
   | [] => rfl
   | v :: vs => by simp only [ofVals, dens, SV.den_ofVal v, SV.dens_ofVals vs]
 end

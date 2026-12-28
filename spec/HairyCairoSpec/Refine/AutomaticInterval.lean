@@ -2,6 +2,7 @@ import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Sierra.Libfuncs.FieldCast
 import HairyCairoSpec.Sierra.Libfuncs.Divmod
 import HairyCairoSpec.Sierra.Libfuncs.Narrow
+import HairyCairoSpec.Opt.Embed
 
 /-! # Interval arithmetic on bounded integers
 
@@ -168,26 +169,7 @@ theorem Cell.span_iff {c : Cell} {s : Span} (h : c.span = some s) (x : Felt) :
 
 /-! ## The encoding is a ring homomorphism, injective on short intervals -/
 
-theorem ofInt_add (x y : Int) : Felt.ofInt (x + y) = Felt.ofInt x + Felt.ofInt y := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofInt, Felt.val_ofInt, Felt.val_ofInt]
-  simp only [PRIME_eq]
-  omega
-
-theorem ofInt_sub (x y : Int) : Felt.ofInt (x - y) = Felt.ofInt x - Felt.ofInt y := by
-  apply Fin.ext
-  rw [Felt.val_sub, Felt.val_ofInt, Felt.val_ofInt, Felt.val_ofInt]
-  simp only [PRIME_eq]
-  omega
-
-theorem ofInt_mul (x y : Int) : Felt.ofInt (x * y) = Felt.ofInt x * Felt.ofInt y := by
-  apply Fin.ext
-  have pos : (0 : Int) < PRIME := by decide
-  rw [Felt.val_mul, Felt.val_ofInt, Felt.val_ofInt, Felt.val_ofInt, Int.mul_emod]
-  have hx := Int.toNat_of_nonneg (Int.emod_nonneg x (Int.ne_of_gt pos))
-  have hy := Int.toNat_of_nonneg (Int.emod_nonneg y (Int.ne_of_gt pos))
-  rw [← hx, ← hy, ← Int.natCast_mul, ← Int.natCast_emod, Int.toNat_natCast]
-  simp only [Int.toNat_natCast]
+theorem ofInt_add (x y : Int) : Felt.ofInt (x + y) = Felt.ofInt x + Felt.ofInt y := Felt.ofInt_add x y
 
 theorem ofInt_inj {x y : Int} (close : x - y < PRIME ∧ y - x < PRIME)
     (h : Felt.ofInt x = Felt.ofInt y) : x = y := by
@@ -225,8 +207,7 @@ def trimSpan {a b : Cell} {s t : Span} {k : Int} (ha : a.span = some s) (hb : b.
   eval vs := if part (vs.headD []) 0 = Felt.ofInt k then (0, []) else (1, vs)
   valid := by
     intro _ h
-    obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
-    cases he
+    obtain ⟨x, rfl, hx⟩ := oneCell h
     by_cases hit : part ([[x]].headD []) 0 = Felt.ofInt k
     · rw [ite_eq_left hit]
       exact ⟨[], rfl, .nil, fun _ => ⟨⟨x, rfl⟩, boundedTrim_det _, x, rfl, .inl ⟨rfl, hit, rfl⟩⟩⟩
@@ -273,15 +254,16 @@ theorem SpanOp.exact (op : SpanOp) (x y : Int) :
     op.field (Felt.ofInt x) (Felt.ofInt y) = Felt.ofInt (op.int x y) := by
   cases op
   · exact (ofInt_add x y).symm
-  · exact (ofInt_sub x y).symm
-  · exact (ofInt_mul x y).symm
+  · exact (Felt.ofInt_sub x y).symm
+  · exact (Felt.ofInt_mul x y).symm
 
 /-- The least and greatest results over the endpoints. -/
 def SpanOp.range (op : SpanOp) (s t : Span) : Int × Int :=
   let corners := [op.int s.lo t.lo, op.int s.lo t.hi, op.int s.hi t.lo, op.int s.hi t.hi]
   (corners.foldl min (op.int s.lo t.lo), corners.foldl max (op.int s.lo t.lo))
 
-private theorem between {l h x : Int} (y : Int) (lo : l ≤ x) (hi : x ≤ h) :
+/-- A product lies between the products of the ends. -/
+theorem mul_between {l h x : Int} (y : Int) (lo : l ≤ x) (hi : x ≤ h) :
     min (l * y) (h * y) ≤ x * y ∧ x * y ≤ max (l * y) (h * y) := by
   rcases Int.le_total 0 y with p | n
   · have := Int.mul_le_mul_of_nonneg_right lo p
@@ -298,9 +280,9 @@ theorem SpanOp.bounds (op : SpanOp) {s t : Span} {x y : Int}
   · simp only [SpanOp.range, SpanOp.int, List.foldl_cons, List.foldl_nil]; omega
   · simp only [SpanOp.range, SpanOp.int, List.foldl_cons, List.foldl_nil]; omega
   · simp only [SpanOp.range, SpanOp.int, List.foldl_cons, List.foldl_nil]
-    have a := between y hx.1 hx.2
-    have b := between s.lo hy.1 hy.2
-    have c := between s.hi hy.1 hy.2
+    have a := mul_between y hx.1 hx.2
+    have b := mul_between s.lo hy.1 hy.2
+    have c := mul_between s.hi hy.1 hy.2
     simp only [Int.mul_comm _ s.lo, Int.mul_comm _ s.hi] at b c
     omega
 
@@ -312,9 +294,7 @@ def combineSpans {a b c : Cell} {s t u : Span} (op : SpanOp) (ha : a.span = some
   single _ [scalar a, scalar b] [scalar c]
     (fun vs => [[op.field (part (vs.headD []) 0) (part (vs[1]?.getD []) 0)]])
     (felt252BinOp_det _) fun _ hv => by
-      obtain ⟨x, _, rfl, hx, h⟩ := takeCell hv
-      obtain ⟨y, _, rfl, hy, he⟩ := takeCell h
-      cases he
+      obtain ⟨x, y, rfl, hx, hy⟩ := twoCells hv
       refine ⟨.cons (.cons ?_ .nil) .nil, ⟨x, y, rfl⟩, rfl, x, y, rfl, rfl⟩
       obtain ⟨m, hm, rfl⟩ := (Cell.span_iff ha x).mp hx
       obtain ⟨n, hn, rfl⟩ := (Cell.span_iff hb y).mp hy
@@ -342,9 +322,7 @@ private def forkRule (a : Cell) (outs : List (List Ty)) (sem : LibfuncSem)
   eval vs := f (part (vs.headD []) 0) (part (vs[1]?.getD []) 0)
   valid := by
     intro _ h
-    obtain ⟨p, _, rfl, _, h⟩ := takeCell h
-    obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
-    cases he
+    obtain ⟨p, x, rfl, _, hx⟩ := twoCells h
     obtain ⟨b, ys, ts, eq, br, typed, step⟩ := law p x hx
     change ∃ ts, outs[(f p x).1]? = some ts ∧ Typed ts (f p x).2 ∧
       ∀ _ : RunContext, _ ∧ _ ∧ sem.rel (f p x).1 _ (f p x).2
@@ -486,10 +464,7 @@ private def divisionRule {a b c d : Cell} {s t q r : Span} {N D : Nat} (cost : F
       let y := (part (vs[2]?.getD []) 0).val
       [[part (vs.headD []) 0 + cost], [Felt.ofNat' (x / y)], [Felt.ofNat' (x % y)]]) det
     fun _ h => by
-      obtain ⟨p, _, rfl, _, h⟩ := takeCell h
-      obtain ⟨x, _, rfl, hx, h⟩ := takeCell h
-      obtain ⟨y, _, rfl, hy, he⟩ := takeCell h
-      cases he
+      obtain ⟨p, x, y, rfl, _, hx, hy⟩ := threeCells h
       have keep := hy
       obtain ⟨m, hm, rfl⟩ := (Cell.span_iff ha x).mp hx
       obtain ⟨n, hn, rfl⟩ := (Cell.span_iff hb y).mp hy

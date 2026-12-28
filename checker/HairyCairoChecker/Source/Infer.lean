@@ -1,10 +1,11 @@
 import HairyCairoChecker.Source.SymbolicTrace
 
-/-! # Synthesize immutable memory and branch covers from loaded instructions
+/-!
+# Proposing the memory of a derived program
 
-Search is deliberately separate from acceptance. In particular the dummy links,
-padding and guessed frame size below carry no authority. Replay reconstructs
-the links and rechecks all reads, writes, control transfers and result widths.
+`propose` runs the loaded code on symbolic arguments. It guesses the cells that the code asserts and splits at
+each branch, and gives a tree of frames (`Cover`). The search has no authority: the links, the padding and the
+size of the frame are guesses. `Derive` replays the tree and checks all reads, writes, jumps and result widths.
 -/
 
 namespace HairyCairoChecker.Source.Infer

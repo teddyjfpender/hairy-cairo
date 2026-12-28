@@ -32,16 +32,14 @@ def middle (i : Nat) (rc : CellRef) (j : Nat) (a u b c d e f : CellRef) : Flow :
     plus (tmp (i+8)) (tmp (i+6)) (.imm (2 ^ 128 - 32768)), atPtr (tmp (i+8)) rc (j+1)]
 
 variable {mem : Memory} {s : Registers}
+variable {cd ce : CellRef} {d e : Felt}
 
-theorem middle_sound {rc ca cu cb cc cd ce cf : CellRef} {k n i j : Nat}
-    {p a u b c d e f v : Felt} {vs : List Value} {sem : LibfuncSem} {ins : List RefExpr}
-    (entry : Entry mem s sem ins vs (some (rc, k)) n) (hp : rc.read mem s = some p)
-    (lt : j + 1 < k + n)
-    (ha : ca.read mem s = some a) (hu : cu.read mem s = some u)
-    (hb : cb.read mem s = some b) (hc : cc.read mem s = some c)
-    (hd : cd.read mem s = some d) (he : ce.read mem s = some e)
-    (hf : cf.read mem s = some f) (hv : (tmp (i+6)).read mem s = some v)
-    (code : (middle i rc j ca cu cb cc cd ce cf).Holds mem s) :
+theorem middle_sound {rc ca cu cb cc cf : CellRef} {k n i j : Nat} {p a u b c f v : Felt} {vs : List Value}
+    {sem : LibfuncSem} {ins : List RefExpr} (entry : Entry mem s sem ins vs (some (rc, k)) n)
+    (hp : rc.read mem s = some p) (lt : j + 1 < k + n) (ha : ca.read mem s = some a)
+    (hu : cu.read mem s = some u) (hb : cb.read mem s = some b) (hc : cc.read mem s = some c)
+    (hd : cd.read mem s = some d) (he : ce.read mem s = some e) (hf : cf.read mem s = some f)
+    (hv : (tmp (i+6)).read mem s = some v) (code : (middle i rc j ca cu cb cc cd ce cf).Holds mem s) :
     a + u + b + c - d - e - f = v * Felt.ofInt (2 ^ 128) ∧ (biased v).val < 65536 := by
   obtain ⟨x, y, z, t, w, m, eq, sub, lo, add, hi, -⟩ := code
   have sum := read_plus z (read_plus y (read_plus x ha hu) hb) hc
@@ -71,11 +69,9 @@ def nontrivial (d e : CellRef) : Flow :=
   let one := Flow.checks 7 [⟨e, .imm 0, false⟩, ⟨d, .imm 1, false⟩]
   Flow.fork (tmp 1) 6 true (diff.seq (.fork (tmp 6) 7 false one (.checks 7 []))) (.checks 7 [])
 
-theorem nontrivial_sound {cd ce : CellRef} {d e g h : Felt}
-    (hd : cd.read mem s = some d) (he : ce.read mem s = some e)
-    (hg : (tmp 0).read mem s = some g) (hh : (tmp 1).read mem s = some h)
-    (ne : g ≠ 0) (code : (nontrivial cd ce).Holds mem s) :
-    wideValue d e = 1 ∨ 1 < wideValue g h := by
+theorem nontrivial_sound {g h : Felt} (hd : cd.read mem s = some d) (he : ce.read mem s = some e)
+    (hg : (tmp 0).read mem s = some g) (hh : (tmp 1).read mem s = some h) (ne : g ≠ 0)
+    (code : (nontrivial cd ce).Holds mem s) : wideValue d e = 1 ∨ 1 < wideValue g h := by
   have pos : g.val ≠ 0 := fun x => ne (Fin.ext x)
   rcases code with ⟨_, ⟨sub, -⟩, ⟨_, a, b, -⟩ | ⟨_, val, nz, -⟩⟩ | ⟨_, val, nz, -⟩
   · cases hd.symm.trans (read_imm b)
@@ -166,11 +162,10 @@ def decision (rc : CellRef) (k : Nat) (x y d e : CellRef) : Decision where
     [.deref (tmp 0), .deref (tmp 4), .deref (tmp 8), .deref d]]
 
 set_option maxHeartbeats 900000 in
-theorem success_sound {rc cx cy cd ce : CellRef} {k : Nat} {p x y d e : Felt} {ins : List RefExpr}
+theorem success_sound {rc cx cy : CellRef} {k : Nat} {p x y : Felt} {ins : List RefExpr}
     (entry : Entry mem s inverseWitness ins [[p + Felt.ofInt k], [x, y], [d, e]] (some (rc, k)) 9)
     (hp : rc.read mem s = some p) (hx : cx.read mem s = some x) (hy : cy.read mem s = some y)
-    (hd : cd.read mem s = some d) (he : ce.read mem s = some e)
-    (checks : (success rc k cd ce).Holds mem s) :
+    (hd : cd.read mem s = some d) (he : ce.read mem s = some e) (checks : (success rc k cd ce).Holds mem s) :
     Result mem s inverseWitness 0 [[p + Felt.ofInt k], [x, y], [d, e]]
       (decision rc k cx cy cd ce).ok := by
   obtain ⟨_, _, _, _, _, eq, X, Y, D, E, -⟩ := entry.typed
@@ -233,12 +228,11 @@ theorem success_sound {rc cx cy cd ce : CellRef} {k : Nat} {p x y d e : Felt} {i
       (valid_product p₄) (valid_product p₅) (valid_product p₆) (valid_product p₇)⟩⟩
 
 set_option maxHeartbeats 420000 in
-theorem failure_sound {rc cx cy cd ce : CellRef} {k : Nat} {p x y d e g : Felt} {ins : List RefExpr}
+theorem failure_sound {rc cx cy : CellRef} {k : Nat} {p x y g : Felt} {ins : List RefExpr}
     (entry : Entry mem s inverseWitness ins [[p + Felt.ofInt k], [x, y], [d, e]] (some (rc, k)) 7)
     (hp : rc.read mem s = some p) (hx : cx.read mem s = some x) (hy : cy.read mem s = some y)
-    (hd : cd.read mem s = some d) (he : ce.read mem s = some e)
-    (hg : (tmp 0).read mem s = some g) (ne : g ≠ 0)
-    (checks : (failure rc k cy cd ce).Holds mem s) :
+    (hd : cd.read mem s = some d) (he : ce.read mem s = some e) (hg : (tmp 0).read mem s = some g)
+    (ne : g ≠ 0) (checks : (failure rc k cy cd ce).Holds mem s) :
     Result mem s inverseWitness 1 [[p + Felt.ofInt k], [x, y], [d, e]]
       (decision rc k cx cy cd ce).fail := by
   obtain ⟨h, hh⟩ := read_tmp s 1 entry.total
@@ -301,19 +295,13 @@ def inverseImpl (offset : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem inverseImpl_sound {offset : Int} {ins : List RefExpr} {c : Compiled}
     (h : inverseImpl offset ins = some c) : c.Implements inverseWitness ins := by
-  unfold inverseImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl inverseImpl at h with ⟨⟨rc, k⟩, hr, h⟩
   rename_i r cx cy cd ce
-  obtain ⟨⟨rc, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
   apply Decision.sound (sem := fun _ => inverseWitness) h
   intro mem s vs entry _ g hg
   obtain ⟨p, _, hp, tail, rfl⟩ := inputBuffer hr entry.inputs
-  obtain ⟨x, y, _, hx, hy, h₂, rfl⟩ :=
-    inputPair (r := [.deref cx, .deref cy]) (a := cx) (b := cy) rfl tail
-  obtain ⟨d, e, _, hd, he, done, rfl⟩ :=
-    inputPair (r := [.deref cd, .deref ce]) (a := cd) (b := ce) rfl h₂
-  cases done
+  obtain ⟨x, y, _, hx, hy, h₂, rfl⟩ := inputPair rfl tail
+  obtain ⟨d, e, _, hd, he, ⟨⟩, rfl⟩ := inputPair rfl h₂
   constructor
   · intro zero holds _
     rw [RcUses.eval_zero (cell := tmp 0) (hg.trans (congrArg some zero))] at entry
@@ -353,20 +341,13 @@ theorem AfterDrops.valid {V : Env Value} {H : RunContext} {ys : List Value}
   | now checks => exact checks.valid tail get ready
   | bundle plan => exact plan.valid tail get ready
   | @drop i x fresh stmt _ ih =>
-    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, next⟩ := tail.next stmt (by
-      intro vs get
-      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-      obtain ⟨v, _, _, rfl, rfl⟩ := get
-      exact ⟨v, rfl⟩)
+    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, next⟩ := tail.next stmt Chain.identity_typed
     have saved := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
     exact ih next (saved.trans get)
   | @unary i x y sem read write typed stmt _ ih =>
     obtain ⟨_, _, ws, _, _, next⟩ := tail.next stmt (by
       intro vs vals
-      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at vals
-      obtain ⟨v, _, _, rfl, rfl⟩ := vals
+      obtain ⟨v, _, _, ⟨⟩, rfl⟩ := mapM_cons_some.mp vals
       exact typed _ v)
     have saved := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
     apply ih next
@@ -387,9 +368,9 @@ theorem AlignedProducts.valid {n : Nat} {V : Env Value} {H : RunContext} {outs :
   obtain ⟨fresh, align, verifiers⟩ := plan
   obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, next⟩ := tail.next align (by intro vs h; cases h; rfl)
   have saved := getDropped (V := V.setAll xs outs) (xs := xs.drop n) (args := []) (by simp)
-  have values := saved.trans (getWritten n len fresh)
+  have values := saved.trans (Env.get_setAll_drop n len fresh)
   rcases verifiers with backward | forward
-  · have valid := backward.valid next (getReverse values) (by
+  · have valid := backward.valid next (Env.get_reverse values) (by
       intro t ht
       exact ready t (List.mem_reverse.mp ht))
     exact fun t ht => valid t (List.mem_reverse.mpr ht)

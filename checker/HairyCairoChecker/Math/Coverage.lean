@@ -668,6 +668,18 @@ theorem supported {lf : Nat} {name rules : String}
       obtain ⟨proof, _, rfl⟩ := Option.map_eq_some_iff.mp ver
       exact ⟨args, brs, d, step, decl, rfl, proof.property⟩
 
+/-- A published version at a statement is what the classifier answers there. -/
+private theorem classified {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
+    ∃ v, classify p d (implCtx m c t i) (Jump.edge p t i args brs) (some ⟨c, t, i, args, brs⟩)
+      (receipt.map fun h => ⟨⟨c, t, i, args, brs⟩, rfl, m, h⟩)
+      (receipt.bind fun h => pricing.map fun paid => ⟨⟨⟨c,t,i,args,brs⟩, rfl, m, h⟩,paid⟩)
+      (Composite.graph p) = some v ∧ v.val = rules := by
+  rw [row_at (Array.getElem?_eq_some_iff.mp inv).choose] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and] at h
+  exact Option.map_eq_some_iff.mp h
+
 /-- Every jump report recovers the actual Sierra target index, the word
 addresses in the certificate and the exact signed kernel displacement. -/
 theorem jump_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
@@ -678,11 +690,8 @@ theorem jump_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Strin
     ∃ pos, Jump.Evidence p d (implCtx m c t i) pos ∧ pos.displacement = jumpOffset t i brs ∧
       pos.pc = pcOfCert t i ∧ pos.next = pcOfCert t (i+1) ∧ args = [] ∧
       ∃ j, brs = [⟨some j,[]⟩] ∧ j < p.stmts.size ∧ pos.target = pcOfCert t j := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
-  rw [row_at hi] at h
-  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and,
-    classify, ite_eq_left name] at h
-  obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
+  rw [classify, ite_eq_left name] at hv
   obtain ⟨pos, edge, found⟩ := Option.bind_eq_some_iff.mp hv
   split at found <;> try contradiction
   next ok =>
@@ -698,14 +707,13 @@ theorem tracking_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
     (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
     rules = HairyCairoSpec.Math.Tracking.version ∧
     Tracking.Evidence p d (implCtx m c t i) op ∧ Tracking.Located p ⟨c, t, i, args, brs⟩ op := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
   have notJump : d.generic ≠ "jump" := by rw [name]; cases op <;> decide
-  rw [row_at hi] at h
-  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
-    notJump, (Tracking.identify _ op).mpr name, tracking, Option.bind_eq_bind, Option.bind_some, ↓reduceIte] at h
-  split at h <;> try contradiction
+  simp only [classify, notJump, (Tracking.identify _ op).mpr name, tracking, Option.bind_eq_bind,
+    Option.bind_some, ↓reduceIte] at hv
+  split at hv <;> try contradiction
   next ok =>
-    cases h
+    cases hv
     exact ⟨rfl, Tracking.complete p ok.1, ok.2⟩
 
 /-- Recover the whole checked prefix from any one covered row in it. -/
@@ -715,14 +723,10 @@ theorem frame_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Stri
     (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
     rules = HairyCairoSpec.Math.Frame.version ∧
       ∃ u, Frame.Evidence p d (implCtx m c t i) ⟨c, t, i, args, brs⟩ u := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
-  have notJump : d.generic ≠ "jump" := by rcases name with a|b <;> simp [*]
-  have notTracking : Tracking.ofName d.generic = none := by
-    rcases name with a|b <;> simp only [*] <;> decide
-  rw [row_at hi] at h
-  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
-    notJump, notTracking, name, frame, Option.bind_eq_bind, Option.bind_some, ↓reduceIte] at h
-  obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
+  have route : d.generic ≠ "jump" ∧ Tracking.ofName d.generic = none := by
+    rcases name with n | n <;> rw [n] <;> decide
+  simp only [classify, route, name, ↓reduceIte] at hv
   obtain ⟨u, _, eq⟩ := Option.bind_eq_some_iff.mp hv
   cases eq
   exact ⟨rfl, u.val, Frame.complete u.property⟩
@@ -744,13 +748,14 @@ def SitedAt (D : Direct.Rule) (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta
     ∃ q, Sited.Evidence D u d (implCtx m c t i) q ∧
       compAt p c t m checked.val.envs i = some q.compiled
 
-private theorem sited_at {args : List Nat} {brs : List SBranch} {checked : LocalStore.Checked p c t m}
+private theorem sited_at {args : List Nat} {brs : List SBranch}
     {D : Direct.Rule} (named : Sited.rules.lookup d.generic = some D)
     {v : {v // Evidence p d (implCtx m c t i) v}}
     (h : sited p d (implCtx m c t i) (site := some ⟨c,t,i,args,brs⟩)
-      (some ⟨⟨c,t,i,args,brs⟩,rfl,m,checked⟩) (Composite.graph p) = some v) :
-    v.val = D.version ∧ SitedAt D p c t m (some checked) i args brs d := by
-  simp only [sited, Option.bind_eq_bind, Option.bind_some] at h
+      (receipt.map fun h => ⟨⟨c,t,i,args,brs⟩,rfl,m,h⟩) (Composite.graph p) = some v) :
+    v.val = D.version ∧ SitedAt D p c t m receipt i args brs d := by
+  obtain ⟨_, bound, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨checked, rfl, rfl⟩ := Option.map_eq_some_iff.mp bound
   split at h
   · cases h
   next E found =>
@@ -775,34 +780,24 @@ theorem local_store_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules 
       compAt p c t m checked.val.envs i = some (MathLocalBox.fragment q.access) ∧
       compAt p c t m checked.val.envs q.source.producer = some (LocalBox.deferred q.access))) ∨
     (rules = LocalCells.version ∧ SitedAt LocalCells.rule p c t m receipt i args brs d) := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
-  have notJump : d.generic ≠ "jump" := by rw [name]; decide
-  have notFrame : ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") := by
-    rw [name]; decide
-  have notTracking : Tracking.ofName d.generic = none := by rw [name]; decide
-  rw [row_at hi] at h
-  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
-    notJump, notTracking, notFrame, ite_eq_left name, ↓reduceIte] at h
-  cases receipt with
-  | none => contradiction
-  | some checked =>
-    simp only [Option.map_some] at h
-    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
-    rcases orElse_cases hv with hv | hv
-    · refine .inl ?_
-      simp only [localStore, Option.bind_eq_bind, Option.bind_some] at hv
-      split at hv
-      next q _ =>
-        cases hv
-        exact ⟨rfl, checked, rfl, .inl ⟨q.val, LocalStore.complete q.property.1 q.property.2,
-          LocalStore.compiled q.property.1 q.property.2 inv decl⟩⟩
-      next =>
-        obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
-        cases eq
-        obtain ⟨_,_,_,_,_,_,_,_,_,_,opened⟩ := LocalBox.guarantees q.property.1
-        exact ⟨rfl, checked, rfl, .inr ⟨q.val, LocalBox.complete q.property.1 q.property.2,
-          LocalBox.compiled q.property.1 q.property.2 inv decl, opened⟩⟩
-    · exact .inr (sited_at (by rw [name]; rfl) hv)
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
+  simp only [classify, name, String.reduceEq, or_self, ↓reduceIte] at hv
+  rcases orElse_cases hv with hv | hv
+  · refine .inl ?_
+    obtain ⟨_, bound, hv⟩ := Option.bind_eq_some_iff.mp hv
+    obtain ⟨checked, rfl, rfl⟩ := Option.map_eq_some_iff.mp bound
+    split at hv
+    next q _ =>
+      cases hv
+      exact ⟨rfl, checked, rfl, .inl ⟨q.val, LocalStore.complete q.property.1 q.property.2,
+        LocalStore.compiled q.property.1 q.property.2 inv decl⟩⟩
+    next =>
+      obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+      cases eq
+      obtain ⟨_,_,_,_,_,_,_,_,_,_,opened⟩ := LocalBox.guarantees q.property.1
+      exact ⟨rfl, checked, rfl, .inr ⟨q.val, LocalBox.complete q.property.1 q.property.2,
+        LocalBox.compiled q.property.1 q.property.2 inv decl, opened⟩⟩
+  · exact .inr (sited_at (by rw [name]; rfl) hv)
 
 /-- Recover a complete verifier receipt, the actual meter solution, source meaning,
 and kernel fragment at this statement. Neither receipt can be omitted. -/
@@ -818,30 +813,17 @@ theorem redeposit_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : 
       compAt p c t m checked.val.envs i = some (MathRedeposit.fragment q.cell q.amount) ∧
       strictMeaning p m i = some (.invoke (fun _ => Sierra.redepositGas q.amount)
         [q.input] [(i+1,[q.result])]) := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
-  have notJump : d.generic ≠ "jump" := by rw [name]; decide
-  have notFrame : ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") := by
-    rw [name]; decide
-  have notTracking : Tracking.ofName d.generic = none := by rw [name]; decide
-  have notStore : d.generic ≠ "store_local" := by rw [name]; decide
-  rw [row_at hi] at h
-  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
-    notJump, notTracking, notFrame, notStore, ite_eq_left name, redeposit, ↓reduceIte] at h
-  cases receipt with
-  | none => contradiction
-  | some checked =>
-    cases pricing with
-    | none => contradiction
-    | some paid =>
-      simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some] at h
-      obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
-      obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
-      cases eq
-      exact ⟨rfl,checked,rfl,paid,rfl,q.val,Redeposit.complete q.property,
-        Redeposit.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
-          q.property.2.1 inv decl,
-        Redeposit.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
-          q.property.2.1 q.property.2.2 inv decl⟩
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
+  simp only [classify, name, String.reduceEq, or_self, ↓reduceIte] at hv
+  obtain ⟨_, bound, hv⟩ := Option.bind_eq_some_iff.mp hv
+  obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+  cases eq
+  obtain ⟨checked, rfl, bound⟩ := Option.bind_eq_some_iff.mp bound
+  obtain ⟨paid, rfl, rfl⟩ := Option.map_eq_some_iff.mp bound
+  exact ⟨rfl,checked,rfl,paid,rfl,q.val,Redeposit.complete q.property,
+    Redeposit.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m) q.property.2.1 inv decl,
+    Redeposit.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
+      q.property.2.1 q.property.2.2 inv decl⟩
 
 /-- A cursor specialization has no unchecked store fallback. Recover the
 kernel's actual fragment, the complete receipt and the verified use path. -/
@@ -854,30 +836,19 @@ theorem cursor_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Str
     let b : LocalStore.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨c,t,i,args,brs⟩, rfl, m, checked⟩
     ∃ q, StoreCursor.Evidence p d (implCtx m c t i) b q ∧
       compAt p c t m checked.val.envs i = some (MathStoreCursor.fragment q.access) := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
   have name : d.generic = "store_temp" := by
     have h := cursor
     simp only [StoreCursor.applies, Bool.and_eq_true, beq_iff_eq] at h
     exact h.1
-  have notJump : d.generic ≠ "jump" := by rw [name]; decide
-  have notRefund : d.generic ≠ "redeposit_gas" := by rw [name]; decide
-  have notLocal : d.generic ≠ "store_local" := by rw [name]; decide
-  have notFrame : ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") := by
-    rw [name]; decide
-  have notTracking : Tracking.ofName d.generic = none := by rw [name]; decide
-  rw [row_at hi] at h
-  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
-    notJump, notTracking, notFrame, notLocal, notRefund, cursor, cursorStore, ↓reduceIte] at h
-  cases receipt with
-  | none => contradiction
-  | some checked =>
-    simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some] at h
-    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
-    obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
-    cases eq
-    exact ⟨rfl, checked, rfl, q.val, StoreCursor.complete q.property,
-      StoreCursor.compiled (s := ⟨c,t,i,args,brs⟩) (md := m) (r := checked.val)
-        (q := q.val) q.property.2.2.1 inv decl⟩
+  simp only [classify, cursor, name, String.reduceEq, or_self, ↓reduceIte] at hv
+  obtain ⟨_, bound, hv⟩ := Option.bind_eq_some_iff.mp hv
+  obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+  cases eq
+  obtain ⟨checked, rfl, rfl⟩ := Option.map_eq_some_iff.mp bound
+  exact ⟨rfl, checked, rfl, q.val, StoreCursor.complete q.property,
+    StoreCursor.compiled (s := ⟨c,t,i,args,brs⟩) (md := m) (r := checked.val)
+      (q := q.val) q.property.2.2.1 inv decl⟩
 
 /-- Both gas observations require the actual solver and replay receipts.
 The theorem recovers the selected rule and checked operands at the site. -/
@@ -893,38 +864,22 @@ theorem gas_read_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
       compAt p c t m checked.val.envs i = some (MathGasRead.fragment q.cell q.op) ∧
       strictMeaning p m i = some (.invoke (fun _ => MathGasRead.sem q.op)
         [q.input] [(i+1,[q.token,q.value])]) := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
-  have exclusions : d.generic ≠ "jump" ∧ Tracking.ofName d.generic = none ∧
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
+  have route : d.generic ≠ "jump" ∧ Tracking.ofName d.generic = none ∧
       ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") ∧
       d.generic ≠ "store_local" ∧ d.generic ≠ "redeposit_gas" ∧ d.generic ≠ "store_temp" := by
     rcases name with n | n <;> rw [n] <;> decide
-  obtain ⟨jump,tracking,frame,store,refund,temp⟩ := exclusions
-  have notCursor : StoreCursor.applies p d = false := by
-    simp [StoreCursor.applies,temp]
-  rw [row_at hi] at h
-  simp only [atIndex,inv,decl,Option.some.injEq,Row.invoked.injEq,true_and,classify,
-    jump,tracking,frame,store,refund,notCursor,ite_eq_left name,gasRead,↓reduceIte] at h
-  cases receipt with
-  | none => contradiction
-  | some checked =>
-    cases pricing with
-    | none => contradiction
-    | some paid =>
-      simp only [Option.map_some,Option.bind_eq_bind,Option.bind_some] at h
-      obtain ⟨v,hv,rfl⟩ := Option.map_eq_some_iff.mp h
-      obtain ⟨q,_,eq⟩ := Option.bind_eq_some_iff.mp hv
-      cases eq
-      exact ⟨rfl,checked,rfl,paid,rfl,q.val,GasRead.complete q.property,
-        GasRead.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
-          q.property.2.1 inv decl,
-        GasRead.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
-          q.property.2.1 q.property.2.2 inv decl⟩
-
-private theorem orElse_some {α : Type} {a b : Option α} {v : α} (h : (a <|> b) = some v) :
-    a = some v ∨ b = some v := by
-  cases a with
-  | none => exact .inr h
-  | some _ => exact .inl h
+  have notCursor : StoreCursor.applies p d = false := by simp [StoreCursor.applies, route]
+  simp only [classify, route, notCursor, name, Bool.false_eq_true, ↓reduceIte] at hv
+  obtain ⟨_, bound, hv⟩ := Option.bind_eq_some_iff.mp hv
+  obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+  cases eq
+  obtain ⟨checked, rfl, bound⟩ := Option.bind_eq_some_iff.mp bound
+  obtain ⟨paid, rfl, rfl⟩ := Option.map_eq_some_iff.mp bound
+  exact ⟨rfl,checked,rfl,paid,rfl,q.val,GasRead.complete q.property,
+    GasRead.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m) q.property.2.1 inv decl,
+    GasRead.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
+      q.property.2.1 q.property.2.2 inv decl⟩
 
 private theorem gate_some {α : Type} {w : Layout.Withhold} {name : String} {x : Option α} {v : α}
     (h : Layout.gate w name x = some v) : x = some v := by
@@ -940,7 +895,7 @@ theorem layoutFrom_sound {w : Layout.Withhold} {ctx : ImplCtx} {fs : List Layout
   induction fs with
   | nil => cases h
   | cons F rest ih =>
-    rcases orElse_some h with hg | hr
+    rcases orElse_cases h with hg | hr
     · obtain ⟨l, _, rfl⟩ := Option.map_eq_some_iff.mp (gate_some hg)
       exact ⟨F, .head _, l.val, l.property, rfl⟩
     · obtain ⟨G, mem, l, ad, e⟩ := ih hr
@@ -966,47 +921,12 @@ private theorem primitive_free (k : Integer.Primitive) : k.rules ∉ receiptBoun
 
 /-- No layout family can report a receipt-bound version, on any declaration. -/
 theorem families_free : ∀ F ∈ families, ∀ d, F.version d ∉ receiptBound := by
-  intro F mem d
-  simp only [families, List.mem_cons, List.not_mem_nil, or_false] at mem
-  rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl
-  · exact (by decide : Dispatch.version ∉ receiptBound)
-  · exact (by decide : Trim.version ∉ receiptBound)
-  · exact (by decide : Withdraw.version ∉ receiptBound)
-  · exact (by decide : MulVerify.version ∉ receiptBound)
-  · exact (by decide : MulWitness.version ∉ receiptBound)
-  · exact (by decide : ArrayRead.version ∉ receiptBound)
-  · exact (by decide : ArrayBuild.version ∉ receiptBound)
-  · exact (by decide : Box.version ∉ receiptBound)
-  · exact (by decide : ArraySpan.version ∉ receiptBound)
-  · exact (by decide : Interval.version ∉ receiptBound)
-  · exact (by decide : Division.version ∉ receiptBound)
-  · exact (by decide : WordPair.version ∉ receiptBound)
-  · exact (by decide : CurvePoint.version ∉ receiptBound)
-  · exact (by decide : Token.version ∉ receiptBound)
-  · exact (by decide : StorageKey.version ∉ receiptBound)
-  · exact (by decide : Reserve.version ∉ receiptBound)
-  · exact (by decide : SnapshotMatch.version ∉ receiptBound)
-  · exact (by decide : BuiltinRecord.version ∉ receiptBound)
-  · exact (by decide : DictAccess.version ∉ receiptBound)
-  · exact (by decide : BoxedMatch.version ∉ receiptBound)
-  · exact (by decide : Accumulator.version ∉ receiptBound)
-  · exact (by decide : CircuitData.version ∉ receiptBound)
-  · exact (by decide : Coefficients.version ∉ receiptBound)
-  · exact (by decide : HostRequest.version ∉ receiptBound)
-  · exact (by decide : WideDivision.version ∉ receiptBound)
-  · exact (by decide : BlakeRound.version ∉ receiptBound)
-  · exact (by decide : ByteOrder.version ∉ receiptBound)
-  · exact (by decide : PricedGas.version ∉ receiptBound)
-  · exact (by decide : ProgramPointer.version ∉ receiptBound)
-  · exact (by decide : SyscallRecord.version ∉ receiptBound)
-  · exact (by decide : CircuitRun.version ∉ receiptBound)
-  · exact (by decide : CurveRoot.version ∉ receiptBound)
-  · exact (by decide : ModularInverse.version ∉ receiptBound)
-  · exact (by decide : DictSquash.version ∉ receiptBound)
-  · exact (by decide : HostReply.version ∉ receiptBound)
-  · exact (by decide : Unwrap.version ∉ receiptBound)
+  have constant : ∀ F ∈ families, F.version = fun _ => F.version ⟨"", []⟩ := by
+    simp only [families, List.forall_mem_cons]
+    repeat' apply And.intro
+    all_goals first | rfl | exact fun _ h => nomatch h
+  have free : ∀ F ∈ families, F.version ⟨"", []⟩ ∉ receiptBound := by decide
+  exact fun F mem d => constant F mem ▸ free F mem
 
 private theorem layout_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
     (h : layout p d ctx = some v) : v.val ∉ receiptBound := by
@@ -1014,80 +934,36 @@ private theorem layout_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
   rw [e]
   exact families_free F mem d
 
+/-- `passes rule at h` takes the first rule of the chain `h`: open its tests, and compare the version
+that it reports with the receipt-bound ones. The rest of the chain stays in `h`. -/
+local macro "passes " rule:ident " at " h:ident : tactic => `(tactic| (
+  rcases orElse_cases $h:ident with $h:ident | $h:ident
+  · unfold $rule at $h:ident
+    repeat' split at $h:ident
+    all_goals cases $h:ident
+    all_goals first | (dsimp only; exact primitive_free _) | (dsimp only; decide)))
+
 /-- Every declaration-only rule reports a receipt-free version. -/
 private theorem independent_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
     (h : independent p d ctx = some v) : v.val ∉ receiptBound := by
   unfold independent at h
   split at h
   · cases h; dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold fieldArray at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold product at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold store at h
-    split at h
-    · split at h <;> cases h
-      dsimp only; decide
-    · cases h; dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold structural at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold enumeration at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold integer at h
-    split at h
-    · split at h <;> cases h
-      dsimp only [Integer.Primitive.rules]; decide
-    · split at h <;> cases h
-      exact primitive_free _
-    · cases h
-  rcases orElse_some h with h | h
-  · unfold literal at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold boolean at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold rawWord at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold bounded at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold arithmetic at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold conversion at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold scalarConstant at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold pairConstant at h
-    split at h <;> cases h
-    dsimp only; decide
-  rcases orElse_some h with h | h
-  · unfold representation at h
-    split at h
-    · cases h
-    · split at h <;> cases h
-      dsimp only; decide
+  passes fieldArray at h
+  passes product at h
+  passes store at h
+  passes structural at h
+  passes enumeration at h
+  passes integer at h
+  passes literal at h
+  passes boolean at h
+  passes rawWord at h
+  passes bounded at h
+  passes arithmetic at h
+  passes conversion at h
+  passes scalarConstant at h
+  passes pairConstant at h
+  passes representation at h
   obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
   dsimp only; decide
 
@@ -1155,7 +1031,7 @@ theorem classify_strength {ctx : ImplCtx} {position : Option Jump.Edge} {site : 
   split at h
   next name =>
     refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
-    rcases orElse_some h with h | h
+    rcases orElse_cases h with h | h
     · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       split at h
       · cases h; dsimp only; decide
@@ -1191,7 +1067,7 @@ theorem classify_strength {ctx : ImplCtx} {position : Option Jump.Edge} {site : 
   split at h
   next name =>
     refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
-    rcases orElse_some h with h | h
+    rcases orElse_cases h with h | h
     · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       cases h; dsimp only; decide
@@ -1201,7 +1077,7 @@ theorem classify_strength {ctx : ImplCtx} {position : Option Jump.Edge} {site : 
   split at h
   next name =>
     refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
-    rcases orElse_some h with h | h
+    rcases orElse_cases h with h | h
     · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
       cases h; dsimp only; decide
@@ -1269,32 +1145,17 @@ theorem downcast_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
     ∃ row k l, Downcast.Evidence p d (implCtx m c t i) b row k l ∧
       compAt p c t m checked.val.envs i = some (MathDowncast.compiled l (2^k.output))) ∨
     (rules = ShortCast.version ∧ SitedAt ShortCast.rule p c t m receipt i args brs d) := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
-  have notJump : d.generic ≠ "jump" := by rw [name]; decide
-  have notRefund : d.generic ≠ "redeposit_gas" := by rw [name]; decide
-  have notLocal : d.generic ≠ "store_local" := by rw [name]; decide
-  have notFrame : ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") := by
-    rw [name]; decide
-  have notTracking : Tracking.ofName d.generic = none := by rw [name]; decide
-  have notRead : ¬ (d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas") := by
-    rw [name]; decide
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
   have notCursor : StoreCursor.applies p d = false := by simp [StoreCursor.applies, name]
-  rw [row_at hi] at h
-  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
-    notJump, notTracking, notFrame, notLocal, notRefund, notCursor, notRead, ite_eq_left name,
-    ↓reduceIte] at h
-  cases receipt with
-  | none => contradiction
-  | some checked =>
-    simp only [Option.map_some] at h
-    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
-    rcases orElse_cases hv with hv | hv
-    · simp only [narrowing, Option.bind_eq_bind, Option.bind_some] at hv
-      obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
-      cases eq
-      exact .inl ⟨rfl, checked, rfl, _, _, _, q.property,
-        NarrowSite.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) q.property.1.2.2.2⟩
-    · exact .inr (sited_at (by rw [name]; rfl) hv)
+  simp only [classify, name, notCursor, String.reduceEq, or_self, Bool.false_eq_true, ↓reduceIte] at hv
+  rcases orElse_cases hv with hv | hv
+  · obtain ⟨_, bound, hv⟩ := Option.bind_eq_some_iff.mp hv
+    obtain ⟨checked, rfl, rfl⟩ := Option.map_eq_some_iff.mp bound
+    obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+    cases eq
+    exact .inl ⟨rfl, checked, rfl, _, _, _, q.property,
+      NarrowSite.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) q.property.1.2.2.2⟩
+  · exact .inr (sited_at (by rw [name]; rfl) hv)
 
 /-- Neither address family nor either projection can use an unrelated
 identity proof. Recover the exact location and producer evidence. -/
@@ -1308,7 +1169,6 @@ theorem address_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : St
     let b : LocalStore.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨c,t,i,args,brs⟩, rfl, m, checked⟩
     Address.Evidence p d (implCtx m c t i) b) ∨
     (rules = AddressSite.version ∧ SitedAt AddressSite.rule p c t m receipt i args brs d) := by
-  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
   have route : d.generic ≠ "jump" ∧ Tracking.ofName d.generic = none ∧
       ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") ∧
       d.generic ≠ "store_local" ∧ d.generic ≠ "redeposit_gas" ∧ d.generic ≠ "store_temp" ∧
@@ -1323,21 +1183,16 @@ theorem address_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : St
     simp only [List.mem_cons, List.not_mem_nil, or_false] at name
     rcases name with rfl | rfl | rfl | rfl <;> rfl
   have notCursor : StoreCursor.applies p d = false := by simp [StoreCursor.applies, notStore]
-  rw [row_at hi] at h
-  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
-    notJump, notTracking, notFrame, notLocal, notRefund, notCursor, notRead, notDowncast,
-    cast, ↓reduceIte] at h
-  cases receipt with
-  | none => contradiction
-  | some checked =>
-    simp only [Option.map_some] at h
-    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
-    rcases orElse_cases hv with hv | hv
-    · simp only [address, Option.bind_eq_bind, Option.bind_some] at hv
-      obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
-      cases eq
-      exact .inl ⟨rfl, checked, rfl, q.down⟩
-    · exact .inr (sited_at named hv)
+  obtain ⟨v, hv, rfl⟩ := classified inv decl h
+  simp only [classify, notJump, notTracking, notFrame, notLocal, notRefund, notCursor, notRead,
+    notDowncast, cast, Bool.false_eq_true, ↓reduceIte] at hv
+  rcases orElse_cases hv with hv | hv
+  · obtain ⟨_, bound, hv⟩ := Option.bind_eq_some_iff.mp hv
+    obtain ⟨checked, rfl, rfl⟩ := Option.map_eq_some_iff.mp bound
+    obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+    cases eq
+    exact .inl ⟨rfl, checked, rfl, q.down⟩
+  · exact .inr (sited_at named hv)
 
 /-- Recover a packet proof at the reported position when no existing
 ordinary declaration rule applies. Cursor stores have their own theorem. -/

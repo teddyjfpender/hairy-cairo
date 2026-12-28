@@ -285,12 +285,10 @@ theorem Fits.get (h : Fits n T V) : ∀ {xs : List Nat} {us : List Shape} {vs : 
     T.get xs = some us → V.get xs = some vs → All n us vs
   | [], _, _, ht, hv => by cases ht; cases hv; exact .nil
   | x :: xs, _, _, ht, hv => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at ht hv
-    obtain ⟨s, hs, _, hss, rfl⟩ := ht
-    obtain ⟨v, hv, _, hvs, rfl⟩ := hv
+    obtain ⟨s, _, hs, hss, rfl⟩ := mapM_cons_some.mp ht
+    obtain ⟨v, _, hv₀, hvs, rfl⟩ := mapM_cons_some.mp hv
     obtain ⟨w, hw, ok⟩ := h x s hs
-    cases Option.some.inj (hw.symm.trans hv)
+    cases Option.some.inj (hw.symm.trans hv₀)
     exact .cons ok (Fits.get h (xs := xs) hss hvs)
 
 /-- The first environment promises no more than the second. -/
@@ -475,6 +473,38 @@ def Consistent (P : Nat → Option PStmt) (tab : Table)
 
 variable {K : Condition} {P : Nat → Option PStmt} {H : RunContext} {tab : Table} {i : Nat} {f : Fun}
 
+/-- An invocation is admissible, and the table covers the target of each branch it takes. -/
+theorem Consistent.invoked {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)} {vals : List Value}
+    (ok : Consistent P tab K) (law : OnPrefixes K P H i V) (hp : P i = some (.invoke sem args brs))
+    (hv : V.get args = some vals) {n : Nat} {T : Env Shape} (small : n < limit) (at' : tab i = some (f,T))
+    (fits : Fits n T V) : (sem H).pre vals ∧ ∀ {b outs t xs}, (sem H).rel b vals outs → brs[b]? = some (t,xs) →
+      ∃ U, tab t = some (f,U) ∧ Fits n U ((V.drop args).setAll xs outs) := by
+  cases ok _ _ _ at' with
+  | invoke r hp' ht sub next =>
+    cases Option.some.inj (hp.symm.trans hp')
+    obtain ⟨pre, all⟩ := r.valid n small _ _ (law .here hp hv) (subs_valid sub (fits.get ht hv))
+    refine ⟨pre, fun rel br => ?_⟩
+    obtain ⟨ts, hb, typed⟩ := all _ _ rel
+    obtain ⟨U, there, w⟩ := next _ _ hb _ _ br
+    exact ⟨U, there, ((fits.drop _).setAll _ typed).below w⟩
+  | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
+
+/-- The table covers the callee of a call, and what follows a return with the declared shapes. -/
+theorem Consistent.called {entry : Nat} {ps args xs : List Nat} {vals : List Value}
+    (ok : Consistent P tab K) (hp : P i = some (.call entry ps args xs)) (hv : V.get args = some vals)
+    {n : Nat} {T : Env Shape} (small : n < limit) (at' : tab i = some (f,T)) (fits : Fits n T V) :
+    ∃ m g U, m < limit ∧ tab entry = some (g,U) ∧ Fits m U (Env.ofList ps vals) ∧ ∀ {rets}, All m g.outs rets →
+      ∃ W, tab (i+1) = some (f,W) ∧ Fits n W ((V.drop args).setAll xs rets) := by
+  cases ok _ _ _ at' with
+  | call d hp' ht pass keep lifts enter next =>
+    cases Option.some.inj (hp.symm.trans hp')
+    have typed := fits.get ht hv
+    obtain ⟨U, there, w⟩ := enter
+    obtain ⟨W, after, w'⟩ := next
+    exact ⟨n - d, _, U, by omega, there, (env (passed_valid pass typed) _).below w, fun outs =>
+      ⟨W, after, ((fits.drop _).setAll _ (lift_valid (keeps_le keep typed) lifts outs)).below w'⟩⟩
+  | ret hp' | invoke _ hp' => cases Option.some.inj (hp.symm.trans hp')
+
 /-- Every return of a checked program has the declared shapes. -/
 theorem Consistent.returns (ok : Consistent P tab K) (law : OnPrefixes K P H i V) (r : Returns P H i V vs) :
     ∀ {n f T}, n < limit → tab i = some (f,T) → Fits n T V → All n f.outs vs := by
@@ -488,71 +518,32 @@ theorem Consistent.returns (ok : Consistent P tab K) (law : OnPrefixes K P H i V
     | invoke _ hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
   | invoke hp hv pre rel br len _ ih =>
     intro n f T small at' fits
-    cases ok _ _ _ at' with
-    | invoke r hp' ht sub next =>
-      cases Option.some.inj (hp.symm.trans hp')
-      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ (law .here hp hv) (subs_valid sub (fits.get ht hv))).2 _ _ rel
-      obtain ⟨U, there, w⟩ := next _ _ hb _ _ br
-      exact ih (law.after (.step hp hv pre rel br len)) small there
-        (((fits.drop _).setAll _ typed).below w)
-    | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
+    obtain ⟨_, there, fits⟩ := (ok.invoked law hp hv small at' fits).2 rel br
+    exact ih (law.after (.step hp hv pre rel br len)) small there fits
   | call hp hv returned len _ callee resume =>
     intro n f T small at' fits
-    cases ok _ _ _ at' with
-    | call d hp' ht pass keep lifts enter next =>
-      cases Option.some.inj (hp.symm.trans hp')
-      have typed := fits.get ht hv
-      obtain ⟨U, there, w⟩ := enter
-      have outs := callee (law.after (.callIn hp hv .here)) (n := _ - d) (by omega) there
-        ((env (passed_valid pass typed) _).below w)
-      obtain ⟨W, after, w'⟩ := next
-      exact resume (law.after (.callRet hp hv returned len .here)) small after
-        (((fits.drop _).setAll _ (lift_valid (keeps_le keep typed) lifts outs)).below w')
-    | ret hp' | invoke _ hp' => cases Option.some.inj (hp.symm.trans hp')
+    obtain ⟨_, _, _, small', there, enters, next⟩ := ok.called hp hv small at' fits
+    obtain ⟨_, after, fits⟩ := next (callee (law.after (.callIn hp hv .here)) small' there enters)
+    exact resume (law.after (.callRet hp hv returned len .here)) small after fits
 
 /-- No execution of a checked program reaches an ill-typed invocation. -/
 theorem Consistent.safe (ok : Consistent P tab K) (law : OnPrefixes K P H i V) (bad : IllTyped P H i V) :
     ∀ {n f T}, n < limit → tab i = some (f,T) → ¬ Fits n T V := by
   induction bad with
-  | here hp hv no =>
-    intro n f T small at' fits
-    cases ok _ _ _ at' with
-    | invoke r hp' ht sub _ =>
-      cases Option.some.inj (hp.symm.trans hp')
-      exact no (r.valid n small _ _ (law .here hp hv) (subs_valid sub (fits.get ht hv))).1
-    | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
+  | here hp hv no => exact fun small at' fits => no (ok.invoked law hp hv small at' fits).1
   | invoke hp hv pre rel br len _ ih =>
     intro n f T small at' fits
-    cases ok _ _ _ at' with
-    | invoke r hp' ht sub next =>
-      cases Option.some.inj (hp.symm.trans hp')
-      obtain ⟨ts, hb, typed⟩ := (r.valid n small _ _ (law .here hp hv) (subs_valid sub (fits.get ht hv))).2 _ _ rel
-      obtain ⟨U, there, w⟩ := next _ _ hb _ _ br
-      exact ih (law.after (.step hp hv pre rel br len)) small there
-        (((fits.drop _).setAll _ typed).below w)
-    | ret hp' | call _ hp' => cases Option.some.inj (hp.symm.trans hp')
+    obtain ⟨_, there, fits⟩ := (ok.invoked law hp hv small at' fits).2 rel br
+    exact ih (law.after (.step hp hv pre rel br len)) small there fits
   | callIn hp hv _ ih =>
     intro n f T small at' fits
-    cases ok _ _ _ at' with
-    | call d hp' ht pass _ _ enter _ =>
-      cases Option.some.inj (hp.symm.trans hp')
-      obtain ⟨U, there, w⟩ := enter
-      exact ih (law.after (.callIn hp hv .here)) (n := n - d) (by omega) there
-        ((env (passed_valid pass (fits.get ht hv)) _).below w)
-    | ret hp' | invoke _ hp' => cases Option.some.inj (hp.symm.trans hp')
+    obtain ⟨_, _, _, small', there, enters, _⟩ := ok.called hp hv small at' fits
+    exact ih (law.after (.callIn hp hv .here)) small' there enters
   | callRet hp hv ret len _ ih =>
     intro n f T small at' fits
-    cases ok _ _ _ at' with
-    | call d hp' ht pass keep lifts enter next =>
-      cases Option.some.inj (hp.symm.trans hp')
-      have typed := fits.get ht hv
-      obtain ⟨U, there, w⟩ := enter
-      have outs := ok.returns (law.after (.callIn hp hv .here)) ret (n := n - d) (by omega) there
-        ((env (passed_valid pass typed) _).below w)
-      obtain ⟨W, after, w'⟩ := next
-      exact ih (law.after (.callRet hp hv ret len .here)) small after
-        (((fits.drop _).setAll _ (lift_valid (keeps_le keep typed) lifts outs)).below w')
-    | ret hp' | invoke _ hp' => cases Option.some.inj (hp.symm.trans hp')
+    obtain ⟨_, _, _, small', there, enters, next⟩ := ok.called hp hv small at' fits
+    obtain ⟨_, after, fits⟩ := next (ok.returns (law.after (.callIn hp hv .here)) ret small' there enters)
+    exact ih (law.after (.callRet hp hv ret len .here)) small after fits
 
 /-- The relational contract of a function, on every argument vector that meets its
 shapes under some bound. -/

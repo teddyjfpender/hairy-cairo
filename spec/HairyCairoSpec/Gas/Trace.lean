@@ -1,4 +1,6 @@
 import HairyCairoSpec.Gas.Ledger
+import HairyCairoSpec.Gas.Sums
+import HairyCairoSpec.Opt.Embed
 
 /-! # Executions with the branches they took
 
@@ -72,30 +74,15 @@ variable {f g : Nat → Nat → Int} {F G : Took → Int} {π κ : List Took}
 
 @[simp] theorem amount_nil : amount F [] = 0 := rfl
 
-@[simp] theorem amount_cons {q : Took} : amount F (q :: π) = F q + amount F π := by
-  simp [amount]
+@[simp] theorem amount_cons {q : Took} : amount F (q :: π) = F q + amount F π := sumBy_cons
 
-@[simp] theorem amount_append : amount F (κ ++ π) = amount F κ + amount F π := by
-  simp [amount]
+@[simp] theorem amount_append : amount F (κ ++ π) = amount F κ + amount F π := sumBy_append
 
-theorem amount_le (h : ∀ q ∈ π, F q ≤ G q) : amount F π ≤ amount G π := by
-  induction π with
-  | nil => exact Int.le_refl _
-  | cons q π ih =>
-    have := h q List.mem_cons_self
-    have := ih fun r hr => h r (List.mem_cons_of_mem _ hr)
-    simp only [amount_cons]
-    omega
+theorem amount_le (h : ∀ q ∈ π, F q ≤ G q) : amount F π ≤ amount G π := sumBy_le h
 
-theorem amount_add : amount (fun q => F q + G q) π = amount F π + amount G π := by
-  induction π with
-  | nil => rfl
-  | cons q π ih => simp only [amount_cons, ih]; omega
+theorem amount_add : amount (fun q => F q + G q) π = amount F π + amount G π := sumBy_add
 
-theorem amount_mul (k : Int) : amount (fun q => k * F q) π = k * amount F π := by
-  induction π with
-  | nil => simp
-  | cons q π ih => simp only [amount_cons, ih, Int.mul_add]
+theorem amount_mul (k : Int) : amount (fun q => k * F q) π = k * amount F π := sumBy_mul k
 
 @[simp] theorem total_nil : total f [] = 0 := rfl
 
@@ -106,8 +93,6 @@ theorem amount_mul (k : Int) : amount (fun q => k * F q) π = k * amount F π :=
 
 theorem total_le (h : ∀ q ∈ π, f q.stmt q.branch ≤ g q.stmt q.branch) : total f π ≤ total g π :=
   amount_le h
-
-theorem total_add : total (fun i b => f i b + g i b) π = total f π + total g π := amount_add
 
 theorem total_mul (k : Int) : total (fun i b => k * f i b) π = k * total f π := amount_mul k
 
@@ -264,13 +249,7 @@ theorem Cursors.uses_total (C : Cursors) (π : List Took) :
     simp only [amount_cons, ← ih]
     simp [Cursors.uses]
 
-theorem ofNat'_add (a b : Nat) : Felt.ofNat' (a + b) = Felt.ofNat' a + Felt.ofNat' b := by
-  apply Fin.ext
-  rw [Felt.val_ofNat', Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', ← Nat.add_mod]
-
-theorem add_ofNat'_zero (p : Felt) : p + Felt.ofNat' 0 = p := by
-  have : Felt.ofNat' 0 = 0 := by decide
-  rw [this]; simp
+export HairyCairoSpec.Felt (ofNat'_add ofNat'_val add_ofNat'_zero)
 
 /-- **Builtin pointer accounting.** On every returning execution, a function whose frame holds the
 pointer `p` returns `p` plus the cells declared along the execution; one that holds none declares
@@ -287,7 +266,7 @@ theorem Cursors.Sound.advance {C : Cursors} {dom : Nat → Prop} (S : C.Sound P 
     have rk := S.ret d hp
     simp only [RetOk, Cursors.layout, hx] at rk
     obtain ⟨o, hro, at_o⟩ := rk
-    obtain ⟨v, hv', hvo⟩ := get_at hv at_o
+    obtain ⟨v, hv', hvo⟩ := Env.get_at hv at_o
     rw [hp'] at hv'
     cases hv'
     refine ⟨o, hro, ?_⟩
@@ -304,9 +283,9 @@ theorem Cursors.Sound.advance {C : Cursors} {dom : Nat → Prop} (S : C.Sound P 
     · rw [hx] at mv
       rcases mv with ⟨na, nx, ht, z⟩ | ⟨a, o, y, at_a, at_o, only, ht, adv⟩
       · obtain ⟨o, hro, out⟩ := ih1 x p ht (by
-          rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]; exact hp')
+          rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]; exact hp')
         exact ⟨o, by rw [← rp]; exact hro, by rw [cons, z, Nat.zero_add]; exact out⟩
-      · obtain ⟨v, hv', hva⟩ := get_at hv at_a
+      · obtain ⟨v, hv', hva⟩ := Env.get_at hv at_a
         rw [hp'] at hv'
         cases hv'
         have out := adv vals outs p rel hva
@@ -332,17 +311,12 @@ theorem Cursors.Sound.advance {C : Cursors} {dom : Nat → Prop} (S : C.Sound P 
         rw [he] at pass
         obtain ⟨na, nx, ht⟩ := pass
         obtain ⟨o, hro, out⟩ := r1 x p ht (by
-          rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]; exact hp')
+          rw [Env.find?_setAll_of_not_mem nx, Env.find?_drop_of_not_mem na]; exact hp')
         exact ⟨o, by rw [← rp]; exact hro, by rw [cons, c0 he, Nat.zero_add]; exact out⟩
       | some z =>
         rw [he] at pass
         obtain ⟨a, o, y, at_a, at_p, only, hro, at_o, onlyX, ht⟩ := pass
-        obtain ⟨v, hv', hva⟩ := get_at hv at_a
-        rw [hp'] at hv'
-        cases hv'
-        have alen : a < vals.length := (List.getElem?_eq_some_iff.mp hva).choose
-        have bound := find?_setAll_unique ([] : Env Value) at_p only alen
-        obtain ⟨o', hro', ret⟩ := c1 z p he (by simp only [Env.ofList, bound, hva])
+        obtain ⟨o', hro', ret⟩ := c1 z p he ((find?_passed hv at_a at_p only).trans hp')
         rw [hro] at hro'
         cases hro'
         obtain ⟨r, hrr, res⟩ := r1 y _ ht (by rw [find?_moved at_o onlyX len]; exact ret)

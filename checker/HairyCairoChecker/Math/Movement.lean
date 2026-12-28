@@ -89,13 +89,8 @@ theorem outcome (k : Op) (x : Felt) {T : Int} {rs : List RefExpr} {c : Compiled}
     (run : RunIn mem (InRange s.pc c.size) steps s t) (exit : ¬ InRange s.pc c.size t.pc) :
     c.Outcome ((impl k).sem ⟨mem, limit⟩) mem s t steps [[x]]
       (answer k x).branch (answer k x).outputs := by
-  obtain ⟨b, ys, result⟩ := Impl.direct_sound (i := impl k) (by cases k <;> rfl)
-    (by cases k <;> rfl) built limit mem s t steps _ setting run exit
-  have rel : ((impl k).sem ⟨mem, limit⟩).rel b [[x]] ys := by
-    obtain ⟨_, _, _, _, _, _, _, h⟩ := result
-    exact h
-  obtain ⟨rfl, rfl⟩ := ((exact_result k x ⟨mem, limit⟩).iff _ _).mp rel
-  exact result
+  exact (exact_result k x ⟨mem, limit⟩).outcome (Impl.direct_sound (i := impl k)
+    (by cases k <;> rfl) (by cases k <;> rfl) built limit mem s t steps _ setting run exit)
 
 /-- Non-vacuity for the actual builder, including the output reference. -/
 def Realized (k : Op) (x : Felt) : Prop :=

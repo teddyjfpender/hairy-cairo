@@ -187,7 +187,9 @@ theorem countdown_round (P : Program) {k : Nat} (h : k < 256) (m : Nat) :
   have one : u8.has 1 = true := by decide
   have equal : (Prim.eq (.int u8)).eval [.int u8 k, .int u8 0] =
       .value (.bool (decide (k = 0))) := by
-    simp [Prim.eval, Prim.sig, Ty.comparable, Ty.hasAll, Ty.has, u8_has h, zero, Prim.row]
+    rw [Prim.eval_row rfl (by simp [Ty.hasAll, Ty.has, u8_has h, zero])]
+    unfold Prim.row
+    simp
   have negate : ∀ b, Prim.not.eval [.bool b] = .value (.bool !b) := by decide +kernel
   by_cases z : k = 0
   · subst z
@@ -195,8 +197,9 @@ theorem countdown_round (P : Program) {k : Nat} (h : k < 256) (m : Nat) :
   · have less : (Prim.ar .sub u8).eval [.int u8 k, .int u8 1] =
         .value (.int u8 ((k - 1 : Nat) : Int)) := by
       have same : (k : Int) - 1 = ((k - 1 : Nat) : Int) := by omega
-      simp [Prim.eval, Prim.sig, Ty.hasAll, Ty.has, u8_has h, one, Prim.row, checked, Ar.eval,
-        same, u8_has (show k - 1 < 256 by omega)]
+      rw [Prim.eval_row rfl (by simp [Ty.hasAll, Ty.has, u8_has h, one])]
+      unfold Prim.row
+      simp [checked, Ar.eval, same, u8_has (show k - 1 < 256 by omega)]
     simp only [z, decide_false] at equal
     refine den_of_eval (n := 10) ?_ (by split <;> nofun)
     simp [eval, step, values, value, force, Opd.force, Opd.close, Place.read, Val.get, Val.set,

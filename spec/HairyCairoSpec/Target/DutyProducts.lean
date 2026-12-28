@@ -1,5 +1,6 @@
 import HairyCairoSpec.Refine.Libfuncs.Guarantee
 import HairyCairoSpec.Target.DutyHints
+import HairyCairoSpec.Opt.Embed
 
 /-! # The local duty of a product and its verifier
 
@@ -14,18 +15,6 @@ open HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Sierra
 
 variable {m : Memory} {s : Registers} {c : Compiled} {ins : List RefExpr} {cur k : Nat}
 
-theorem ofNat_add (a b : Nat) : Felt.ofNat' (a + b) = Felt.ofNat' a + Felt.ofNat' b := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', ← Nat.add_mod]
-
-theorem ofNat_mul (a b : Nat) : Felt.ofNat' (a * b) = Felt.ofNat' a * Felt.ofNat' b := by
-  apply Fin.ext
-  rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', ← Nat.mul_mod]
-
-theorem ofNat_val (a : Felt) : Felt.ofNat' a.val = a := by
-  apply Fin.ext
-  rw [Felt.val_ofNat', Nat.mod_eq_of_lt a.isLt]
-
 /-- Both limbs. -/
 def productAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
   match vals with
@@ -38,9 +27,7 @@ def ProductClaim (vals : List Sierra.Value) (_ : Nat) (outs : List Sierra.Value)
 
 theorem product_serves (h : mulWitnessImpl ins = some c) :
     Serves c mulWitness.pre ins productAdvice ProductClaim := by
-  unfold mulWitnessImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl mulWitnessImpl at h with h
   rename_i x y
   refine reserved_serves h ?_ ?_
   · rintro _ ap ⟨a, b, rfl, _⟩ _ _
@@ -115,17 +102,17 @@ private theorem verify_holds {rc a b hi lo : CellRef} {P : Felt} {x y u v : Felt
     congrArg some (show Felt.ofInt (2 ^ 64) = Felt.ofNat' (2 ^ 64) by decide)
   have i128 : DerefOrImm.eval m s (.imm (2 ^ 128)) = some (Felt.ofNat' (2 ^ 128)) :=
     congrArg some (show Felt.ofInt (2 ^ 128) = Felt.ofNat' (2 ^ 128) by decide)
-  have rb' := rb.trans (congrArg some (ofNat_val _).symm)
-  have rl' := rl.trans (congrArg some (ofNat_val _).symm)
-  have ra' := ra.trans (congrArg some ((ofNat_val x).symm.trans (congrArg Felt.ofNat' split.symm)))
-  have rh' := rh.trans (congrArg some ((ofNat_val u).symm.trans (congrArg Felt.ofNat' high.symm)))
+  have rb' := rb.trans (congrArg some (Felt.ofNat'_val _).symm)
+  have rl' := rl.trans (congrArg some (Felt.ofNat'_val _).symm)
+  have ra' := ra.trans (congrArg some ((Felt.ofNat'_val x).symm.trans (congrArg Felt.ofNat' split.symm)))
+  have rh' := rh.trans (congrArg some ((Felt.ofNat'_val u).symm.trans (congrArg Felt.ofNat' high.symm)))
   have c5' := c5.trans (congrArg (some <| Felt.ofNat' ·) part.symm)
   have c14' := c14.trans (congrArg (some <| Felt.ofNat' ·) low.symm)
-  rw [ofNat_mul] at c3 c4 c5 c9 c10 c13
-  rw [ofNat_add] at ra' rh' c14
-  simp only [ofNat_add] at c5' c14'
-  rw [ofNat_mul] at ra'
-  simp only [ofNat_mul] at c5' c14' c14
+  rw [Felt.ofNat'_mul] at c3 c4 c5 c9 c10 c13
+  rw [Felt.ofNat'_add] at ra' rh' c14
+  simp only [Felt.ofNat'_add] at c5' c14'
+  rw [Felt.ofNat'_mul] at ra'
+  simp only [Felt.ofNat'_mul] at c5' c14' c14
   exact ⟨holds_plus c2 c0 rfl, holds_ptr w hP at_ (j := 0) c2 rfl,
     holds_ptr w hP at_ (j := 1) c0 rfl, holds_ptr w hP at_ (j := 2) c1 rfl,
     holds_times c3 c1 i64, holds_plus ra' c3 c0,
@@ -169,11 +156,8 @@ private theorem verify_ap (rc : CellRef) (k : Nat) (a b hi lo : CellRef) :
   simp [verifyMulChecks, Checks.emit, Check.emit, apIncs, plus, times, atPtr, incApBy]
 
 theorem verify_serves (h : verifyMulImpl ins = some c) : Serves c VerifyPre ins verifyAdvice NoClaim := by
-  unfold verifyMulImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl verifyMulImpl at h with ⟨⟨rc, k⟩, hrc, h⟩
   rename_i r a b hi lo
-  obtain ⟨⟨rc, k⟩, hrc, h⟩ := Option.bind_eq_some_iff.mp h
   have b64 : (Felt.ofInt (2 ^ 128 - 2 ^ 64)).val = 2 ^ 128 - 2 ^ 64 := by decide
   have b65 : (Felt.ofInt (2 ^ 128 - 2 ^ 65)).val = 2 ^ 128 - 2 ^ 65 := by decide
   have big := PRIME_eq

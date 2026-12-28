@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.MathInspect
+import HairyCairoChecker.Math.Selection
 import HairyCairoChecker.Math.CompositeShape
 
 /-! # Resolving an unboxed match, including exact snapshot results -/
@@ -84,10 +85,7 @@ theorem sound {ctx : ImplCtx} {T : Int} {ins : List RefExpr} {c : Compiled}
     c.Implements (relation l.widths) ins := by
   have pos : 0 < l.widths.length := by simpa [Layout.widths,Layout.count] using fit.1
   have dir := ordinary ctx l.modern l.widths pos ⟨fun _ => none,0⟩
-  have proof := Impl.direct_sound dir.1 dir.2.1 h 0
-  change c.ImplementsH (fun H => (impl ctx l).sem ⟨H,0⟩) ins at proof
-  simp only [sem_eq ctx fit] at proof
-  exact proof
+  exact Impl.refines dir.1 dir.2.1 (sem_eq ctx fit) h
 
 private theorem selected {n : Nat} (many : 2 < n) (bound : n ≤ 127) (hk : k < n) :
     ((List.range n).find? fun j => tag n k == Felt.ofInt (longSelector n j)) = some k := by

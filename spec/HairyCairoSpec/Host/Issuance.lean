@@ -1,9 +1,12 @@
 import HairyCairoSpec.Host.Contract
 import HairyCairoSpec.Host.Supply
 
-/-! Application laws for a logical u256 ledger. Transfers and delegated
+/-! # Issuing and burning a token
+
+Application laws for a logical u256 ledger. Transfers and delegated
 spending use the existing ordered instruction interpreter. Issuance is
-modelled separately with an issuer and a burn by the owner. -/
+modelled separately with an issuer and a burn by the owner.
+-/
 namespace HairyCairoSpec.Host.Token.Issuance
 open HairyCairoSpec.Host.Contract
 

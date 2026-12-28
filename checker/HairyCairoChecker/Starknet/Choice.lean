@@ -39,15 +39,7 @@ def chooseOrNone {sem : LibfuncSem} {size : Nat} {sizes : List Nat} (sel : Selec
     simp only [hk, Option.any_some, Bool.and_eq_true, beq_iff_eq, Bool.or_eq_true, bne_iff_ne] at at'
     obtain ⟨rfl | ⟨⟨⟨hs, u⟩, hx⟩, hp⟩, inj⟩ := at'
     · exact hw.elim
-    have wl := hw.length u
-    obtain ⟨pre, all⟩ := sel k s (q ++ w) (len ▸ lt) hs (by rw [List.length_append]; omega)
-    refine ⟨pre, fun b ys rel => ?_⟩
-    obtain ⟨hb, eq, rfl⟩ := all b ys rel
-    have kb := (inj b (len ▸ hb)).resolve_left (fun ne => ne (hs ▸ eq))
-    subst b
-    refine ⟨[x], by rw [List.getElem?_map, hk]; rfl, ?_⟩
-    rw [← hx, show size - x.size = q.length by omega, List.drop_left]
-    exact .cons hw .nil
+    exact sel.valid len lt hk hs u hx hp inj hq hw
 
 private def matching {sem : LibfuncSem} {size : Nat} {sizes : List Nat} (sel : Selects sem size sizes) :
     List Shape → List (SRule (fun _ => sem))

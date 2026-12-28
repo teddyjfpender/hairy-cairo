@@ -13,13 +13,8 @@ namespace HairyCairoSpec.Opt.SquareCost
 
 private abbrev lift := Felt.ofNat'
 
-private theorem lift_add (x y : Nat) : lift (x + y) = lift x + lift y := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
-
-private theorem lift_mul (x y : Nat) : lift (x * y) = lift x * lift y := by
-  apply Fin.ext
-  rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.mul_mod]
+private theorem lift_add : ∀ x y, lift (x + y) = lift x + lift y := Felt.ofNat'_add
+private theorem lift_mul : ∀ x y, lift (x * y) = lift x * lift y := Felt.ofNat'_mul
 
 /-- TestLessThan supplies a field element. The fixed point assertion and
 a single actual range check determine the only permitted result. -/

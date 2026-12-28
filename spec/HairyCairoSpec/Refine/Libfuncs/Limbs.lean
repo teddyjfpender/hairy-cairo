@@ -22,20 +22,12 @@ def u96VerifyImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem u96VerifyImpl_sound (h : u96VerifyImpl ins = some c) :
     c.ImplementsH Circuit.verify ins := by
-  unfold u96VerifyImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl u96VerifyImpl at h with ⟨⟨p,k⟩, hr, hk, h⟩
   rename_i r cx
-  obtain ⟨⟨p,k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at h
-  split at h
-  case isFalse => cases h
-  rename_i hk
   apply linear_sound h
   intro mem s vs e checks
   obtain ⟨base, _, hp, tail, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, _, hx, done, rfl⟩ := inputCell (c := cx) rfl tail
-  cases done
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell rfl tail
   exact ⟨[[base + Felt.ofInt k + Felt.ofNat' 1]],
     evalRefs_cons.mpr ⟨_, _, eval_advance _ _ hp, rfl, rfl⟩, rfl, _, x, rfl, rfl,
     base, k, hk, rfl, read_atPtr checks.1 hp hx⟩
@@ -48,15 +40,11 @@ def u96SingleImpl (ins : List RefExpr) : Option Compiled :=
 
 theorem u96SingleImpl_sound (h : u96SingleImpl ins = some c) :
     c.Implements Circuit.single ins := by
-  unfold u96SingleImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl u96SingleImpl at h with h
   rename_i cx cy
   apply linear_sound (sem := fun _ => Circuit.single) h
   intro mem s vs e _
-  obtain ⟨x,y,_,hx,hy,done,rfl⟩ :=
-    inputPair (r := [.deref cx,.deref cy]) (a := cx) (b := cy) rfl e.inputs
-  cases done
+  obtain ⟨x,y,_,hx,hy,⟨⟩,rfl⟩ := inputPair rfl e.inputs
   exact ⟨[[y-x]], by simp [evalRefs, RefExpr.eval, CellExpr.eval, hx, hy, DerefOrImm.eval],
     rfl, x, y, rfl, rfl⟩
 
@@ -113,8 +101,7 @@ theorem u96PeelImpl_sound (h : u96PeelImpl n T ins = some c) :
   obtain ⟨rfl, hl, hr⟩ := shape
   apply Test.sound (sem := fun _ => Circuit.peel n) h
   intro mem s vs e checks flag hf
-  obtain ⟨v, _, hv, done, rfl⟩ := evalRefs_cons.mp e.inputs
-  cases done
+  obtain ⟨v, _, hv, ⟨⟩, rfl⟩ := evalRefs_cons.mp e.inputs
   obtain ⟨as, bs, x, y, rfl, ha, hb, hx, hy⟩ := read_limb_pair (xs := p.left)
     (ys := p.right) (a := p.x) (b := p.y) hv
   have len₁ := (congrArg Nat.succ (mapM_length ha)).trans hl

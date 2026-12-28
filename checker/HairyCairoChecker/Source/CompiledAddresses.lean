@@ -1,12 +1,12 @@
 import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.AddressFrames
 
-/-! # Symbolic executions for both open address conversions
+/-!
+# The machine runs of the two address conversions
 
-The two input domains are the entire field. The success and failure
-proofs use the actual signed code words, distinct terminal instructions
-and the same allocated stack height. An earlier RET on the other arm
-can never interrupt the failure path.
+Each conversion takes any field element. The proofs of the two outcomes use the signed words of the code. The
+outcomes end at different instructions with the same height of the stack, and the `ret` of one arm cannot end
+the run of the other.
 -/
 
 namespace HairyCairoChecker.Source.CompiledAddresses
@@ -14,34 +14,18 @@ namespace HairyCairoChecker.Source.CompiledAddresses
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Source
 open HairyCairoSpec.Source.Addresses HairyCairoSpec.Math.Address V1 AddressFrames
 
-private def mem (x z : Felt) (a : Buffer) : Memory := fun i =>
-  if i ≤ 105 then some (Felt.ofInt ((0 :: words)[i]?.getD 0))
-  else some ((frame x z a)[i-106]?.getD 0)
+private def mem (x z : Felt) (a : Buffer) : Memory := imageMemory 105 words (frame x z a)
 
 private theorem same {c : V1.Casm} (code : c.bytecode.toList = words) (k : Kind) (x : Raw) :
     Automatic.memoryAt (image c (.cast k x)) =
       mem (field x) (Felt.ofNat' (convert k x)) (buffer x) := by
-  funext i
-  have length : words.length = 105 := rfl
-  simp only [Automatic.memoryAt,image,code,List.getElem?_toArray,stack,mem]
-  cases i with
-  | zero => rfl
-  | succ i =>
-    simp only [List.getElem?_cons_succ]
-    by_cases h : i < words.length
-    · rw [List.getElem?_append_left (by simpa),List.getElem?_map,ite_eq_left (by omega),
-        List.getElem?_eq_getElem h]
-      rfl
-    · rw [List.getElem?_append_right (by rw [List.length_map];omega),List.length_map,length,
-        ite_eq_right (by omega)]
-      rfl
+  unfold image; rw [code]; exact memoryAt_image rfl _
 
 private def state (k : Kind) (pc ap : Nat) : Registers := ⟨1+entry k+pc,ap,110⟩
 
 private abbrev live (k : Kind) (good : Bool) := (body k good).live 118
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1200000 in
 private theorem success (k : Kind) (x : Felt) (a : Parts)
     (eq : a.hi*factor limit+a.lo = x) :
     RunS (mem x x (pack limit a 1 0)) (live k true) 10 (state k 0 110) (final k true) := by
@@ -53,7 +37,6 @@ private theorem success (k : Kind) (x : Felt) (a : Parts)
     all_goals first | rfl | trivial)
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1400000 in
 private theorem rejected (k : Kind) (x v : Felt) (a : Parts)
     (eq : a.hi*factor (PRIME-limit)+a.lo = v) (restore : v + Felt.ofInt limit = x) :
     RunS (mem x (Felt.ofNat' k.fallback) (pack (PRIME-limit) a 0 v))
@@ -77,9 +60,7 @@ private theorem path (k : Kind) (x : Raw) :
     RunS (mem (field x) (Felt.ofNat' (convert k x)) (buffer x))
       (live k (accepted x)) (steps (.cast k x)) (state k 0 110) (final k (accepted x)) := by
   rcases buffer_valid x with ⟨h,a,w,ok⟩ | ⟨h,a,w,ok,restore⟩
-  · have unchanged : Felt.ofNat' x.val = field x :=
-      Fin.ext (Nat.mod_eq_of_lt (show x.val < PRIME from x.isLt))
-    simp only [w,convert,embed,h,↓reduceIte,Option.getD_some,unchanged,accepted,decide_true,steps]
+  · simp only [w,convert,embed,h,↓reduceIte,Option.getD_some,ofNat_field,accepted,decide_true,steps]
     exact success k _ _ ok.2.2.2
   · simp only [w,convert,embed,h,↓reduceIte,Option.getD_none,accepted,decide_false,steps]
     exact rejected k _ _ _ ok.2.2.2 restore
@@ -119,12 +100,9 @@ private theorem trace (code : c.bytecode.toList = words) (k : Kind) (x : Raw) :
       (steps i) (final k (accepted x)) := by
   have size : (image c (.cast k x)).size = 121 := by unfold image; rw [code];rfl
   refine ⟨?_,by cases k <;> cases accepted x <;> decide,?_,?_,available code k x _,?_,?_,?_,?_,?_,?_⟩
-  · intro i hi
-    change i < words.length at hi
-    change _ = some (Felt.ofInt (words[i]'hi))
-    rw [same code k x,mem,ite_eq_left (show 1+i ≤ 105 by have : words.length = 105 := rfl;omega),
-      Nat.add_comm 1,List.getElem?_cons_succ,List.getElem?_eq_getElem hi]
-    rfl
+  · unfold image
+    rw [code]
+    exact loaded_image words _
   · rw [same code k x]
     exact path k x
   · rw [size]
@@ -133,9 +111,7 @@ private theorem trace (code : c.bytecode.toList = words) (k : Kind) (x : Raw) :
     rfl
   · rw [same code k x]
     rfl
-  · intro i hi
-    have zero : i = 0 := by change i < 1 at hi;omega
-    subst i
+  · refine loaded_ret ?_
     rw [same code k x]
     cases k <;> cases accepted x <;> rfl
   · rw [same code k x]

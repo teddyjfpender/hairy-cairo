@@ -5,12 +5,12 @@ import HairyCairoChecker.Source.DirectCall
 import HairyCairoChecker.SierraCasm.EntryRuns
 import HairyCairoChecker.Math.Coverage
 
-/-! # Complete source preservation for conversions
+/-!
+# Validating `conversions`
 
-The open helper ranges over all unsigned 128-bit inputs. Its proof
-constructs a complete execution symbolically. The closed caller has a
-single replay with a nested call on the source operand. Both entries
-use the same three-cell range segment in their respective images.
+The open entry takes any `u128`, and its run is the symbolic one of `CompiledConversions`. The closed caller is
+replayed once, with its nested call. Both use a segment of three range-check cells, and `ConversionLaw` says what
+every other returning run has in them.
 -/
 
 namespace HairyCairoChecker.Source.Conversions

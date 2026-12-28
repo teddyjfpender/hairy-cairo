@@ -71,13 +71,9 @@ def invertPair (pair divisor id : Nat) : Step (fun _ => guaranteedInverse) where
     intro _ hv
     obtain ⟨p, _, rfl, _, h⟩ := takeCell hv
     cases h with | cons limbs rest =>
-    cases limbs with | @cons _ _ x _ hx hs =>
-    cases hs with | @cons _ _ y _ hy hs =>
-    cases hs
+    obtain ⟨x, y, rfl, hx, hy⟩ := Good.two limbs
     obtain ⟨_, rfl, shape, pos⟩ := oneValid rest
-    cases shape with | @cons _ _ d _ hd hs =>
-    cases hs with | @cons _ _ e _ he hs =>
-    cases hs
+    obtain ⟨d, e, rfl, hd, he⟩ := Good.two shape
     change 0 < wideValue d e at pos
     have bound : wideValue d e < 2^256 := by
       have hd : d.val < 2^128 := hd

@@ -1,8 +1,11 @@
 import HairyCairoSpec.Host.Batch
 
-/-! Composing token calls with account policy and two-asset pool quotes.
+/-! # Token calls with account policy and pool quotes
+
+Composing token calls with account policy and two-asset pool quotes.
 Approvals are identities authenticated for this exact transaction upstream
-of this model. No signature verification or cross-transaction replay claim. -/
+of this model. No signature verification or cross-transaction replay claim.
+-/
 namespace HairyCairoSpec.Host.Token
 
 open HairyCairoSpec.Source
