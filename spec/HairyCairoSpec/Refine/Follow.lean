@@ -19,6 +19,14 @@ open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 theorem size_append (a b : List Instr) : codeSize (a ++ b) = codeSize a + codeSize b := by
   simp [codeSize]
 
+theorem length_le_codeSize : ∀ code : List Instr, code.length ≤ codeSize code
+  | [] => Nat.le_refl _
+  | i :: is => by
+    have := i.size_pos
+    have := length_le_codeSize is
+    rw [codeSize_cons, List.length_cons]
+    omega
+
 /-! ## Cells of an instruction, named from the entry -/
 
 /-- A cell of an instruction where `ap` has moved by `d`, named from the entry. It undoes `shift`. -/

@@ -171,14 +171,6 @@ theorem Tail.small {m : Memory} {ap e n : Nat} (z : Zones F₀ rc) (h : Tail F�
   have := (heapAt_small z h3).1
   omega
 
-theorem length_le_codeSize : ∀ code : List Instr, code.length ≤ codeSize code
-  | [] => Nat.le_refl _
-  | i :: is => by
-    have := i.size_pos
-    have := length_le_codeSize is
-    rw [codeSize_cons, List.length_cons]
-    omega
-
 /-- **One invocation.** The prover writes, the code runs, and the next state is one that the Sierra
 relation allows. -/
 theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Registers} {i F e cur : Nat}

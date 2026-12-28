@@ -24,13 +24,11 @@ def boolAdvice (op : BoolOp) (vals : List Sierra.Value) (_ : Nat) : Advice :=
   | _, _ => {}
 
 theorem emit_size (qs : Checks) (d : Nat) : qs.length ≤ codeSize (qs.emit d) := by
-  induction qs generalizing d with
-  | nil => exact Nat.zero_le _
-  | cons q qs ih =>
-    have := ih (d + incApBy q.inc)
-    have := (q.emit d).size_pos
-    rw [Checks.emit, codeSize_cons, List.length_cons]
-    omega
+  have same : (qs.emit d).length = qs.length := by
+    induction qs generalizing d with
+    | nil => rfl
+    | cons q qs ih => simp [Checks.emit, ih]
+  exact same ▸ length_le_codeSize _
 
 /-- `linear` succeeds only with a program of the length of its equations. -/
 theorem linear_size {qs : Checks} {outs : List RefExpr} {rc : Option (CellRef × Nat)} {uses : Nat}
@@ -110,30 +108,15 @@ theorem uintEq_serves {T : Int} (h : uintEqImpl T ins = some c) :
   unfold_impl uintEqImpl at h with ⟨a, ha, b, hb, _, rfl⟩
   constructor
   · rintro _ ap ⟨x, y, rfl⟩ _ _
-    refine Advice.fits_stack ?_ ap
-    have := Instr.size_pos ⟨.assertEq a (.binOp .add ⟨.ap, 0⟩ b), true⟩
-    simp only [Compiled.size, eqCode, codeSize_cons]
-    show 1 ≤ _
-    omega
+    exact Advice.fits_stack (Nat.le_trans (Nat.le_of_ble_eq_true rfl) (length_le_codeSize (eqCode a b T))) ap
   · rintro m s _ cur hev ⟨x, y, rfl⟩ _ _ _ _ w
     simp only [refs_cons, cell_of ha, operand_of hb] at hev
-    obtain ⟨hx, hy, -⟩ := hev
-    have cell : m s.ap = some (x - y) := w.stack 0 _ rfl
-    have k2 : (4 : Int).toNat - 2 = 2 := rfl
-    simp only [eqCode, Walk, k2]
-    refine ⟨assert_bin (p := x - y) (q := y) ?_ ((read_at m _ _ _ _ s.ap (by omega)).trans cell)
-      ((DerefOrImm.eval_congr (s := s) rfl rfl b).trans hy), x - y, (read_prev m _ _ _).trans cell, fun _ => ?_,
-      fun _ => .inr ⟨by omega, ?_⟩⟩
-    · rw [show Operation.add.apply (x - y) y = x from sub_add_back x y]
-      exact (CellRef.read_congr (s := s) rfl rfl a).trans hx
-    · refine .inl ⟨1, _, [], rfl, ?_, rfl, Nat.le_refl _, rfl, by simp, by simp [eqAdvice], trivial⟩
-      simp only [Exit.pc, Nat.zero_add]
-      rfl
-    · rw [ite_eq_left (by decide)]
-      refine ⟨by rw [jump_size]; exact Nat.le_refl _, 0, _, [], rfl, ?_, rfl, Nat.le_refl _, rfl, by simp, by simp [eqAdvice], trivial⟩
-      simp only [Exit.pc, Compiled.size, codeSize_cons, jump_size, jnz_size]
-      simp only [codeSize, List.map_nil, List.sum_nil]
-      omega
+    have cell := w.tmp (k := 0) rfl
+    refine .first (q := diff (tmp 0) a b) (holds_diff cell hev.1 hev.2.1) ?_
+    rw [Nat.zero_add]
+    by_cases same : x - y = 0
+    · refine .zero (a := tmp 0) (cell.trans (congrArg some same)) (.inl (leaves_plain 1 (rs := []) rfl))
+    · refine .past 1 (a := tmp 0) cell same (.finish (leaves_plain 0 (rs := []) rfl))
 
 /-- The difference from the bound. -/
 def trimAdvice (t : Int) (vals : List Sierra.Value) (_ : Nat) : Advice :=
@@ -144,41 +127,33 @@ def trimAdvice (t : Int) (vals : List Sierra.Value) (_ : Nat) : Advice :=
 theorem trim_serves {t T : Int} (h : trimImpl t T ins = some c) :
     Serves c (boundedTrim t).pre ins (trimAdvice t) NoClaim := by
   unfold_impl trimImpl at h with ⟨a, ha, _, h⟩
-  split at h <;> cases h
-  · rename_i t0
-    constructor
+  split at h <;> cases h <;> rename_i t0
+  · constructor
     · rintro _ ap ⟨x, rfl⟩ _ _
       simp only [trimAdvice, t0, ite_true]
       exact Advice.fits_nil _ ap
     · rintro m s _ cur hev ⟨x, rfl⟩ _ _ _ _ w
       simp only [refs_cons, cell_of ha] at hev
-      have hx : ∀ pc, a.read m ⟨pc, s.ap + 0, s.fp⟩ = some x := fun _ => (CellRef.read_congr rfl rfl a).trans hev.1
-      simp only [trimCode, t0, ite_true, trimAdvice, Walk]
-      refine ⟨x, hx _, fun _ => ?_, fun _ => .inl ?_⟩
-      · exact ⟨0, _, [], rfl, rfl, rfl, Nat.zero_le _, rfl, by simp, by simp, trivial⟩
-      · exact ⟨1, _, [[x]], rfl, by simp [Exit.pc], rfl, Nat.zero_le _, evalRefs_single_deref.mpr ⟨x, hx _, rfl⟩,
-          by simp, by simp, trivial⟩
-  · rename_i t0
-    have size : Instr.size ⟨.assertEq a (.binOp .add ⟨.ap, 0⟩ (.imm t)), true⟩ = 2 := rfl
-    constructor
+      simp only [trimCode, t0, ite_true, trimAdvice]
+      by_cases zero : x = 0
+      · subst zero
+        exact .zero hev.1 (.finish (leaves_plain 0 (rs := []) rfl)) (CellRef.shift_zero a).symm
+      · exact .leave hev.1 zero (leaves_plain 1 (rs := [[.deref a]]) (refs_cons.mpr ⟨(cell_of rfl).mpr hev.1, rfl⟩)
+          (out := outs_still _)) (CellRef.shift_zero a).symm
+  · constructor
     · rintro _ ap ⟨x, rfl⟩ _ _
-      simp only [trimAdvice, t0, ite_false]
-      refine Advice.fits_stack ?_ ap
-      simp only [Compiled.size, trimCode, t0, ite_false, codeSize_cons, size, List.length_singleton]
-      omega
+      simp only [trimAdvice, trimCode, t0, ite_false]
+      exact Advice.fits_stack (Nat.le_trans (Nat.le_of_ble_eq_true rfl) (length_le_codeSize _)) ap
     · rintro m s _ cur hev ⟨x, rfl⟩ _ _ _ _ w
       simp only [refs_cons, cell_of ha] at hev
       simp only [trimAdvice, t0, ite_false] at w
-      have cell : m s.ap = some (x - Felt.ofInt t) := w.stack 0 _ rfl
-      simp only [trimCode, t0, ite_false, trimAdvice, Walk]
-      refine ⟨assert_bin (p := x - Felt.ofInt t) (q := Felt.ofInt t) ?_ ((read_at m _ _ _ _ s.ap (by omega)).trans cell) rfl,
-        x - Felt.ofInt t, (read_prev m _ _ _).trans cell, fun _ => ?_, fun _ => .inl ?_⟩
-      · rw [show Operation.add.apply (x - Felt.ofInt t) (Felt.ofInt t) = x from sub_add_back ..]
-        exact (CellRef.read_congr (s := s) rfl rfl a).trans hev.1
-      · exact ⟨0, _, [], rfl, rfl, rfl, Nat.le_refl _, rfl, by simp, by simp, trivial⟩
-      · exact ⟨1, _, [[x]], rfl, by simp [Exit.pc, size], rfl, Nat.le_refl _, evalRefs_single_deref.mpr ⟨x,
-          (CellRef.read_shift (s := s) (t := ⟨_, s.ap + 1, s.fp⟩) rfl rfl a).trans hev.1, rfl⟩,
-          by simp, by simp, trivial⟩
+      simp only [trimCode, t0, ite_false, trimAdvice]
+      have cell := w.tmp (k := 0) rfl
+      refine .first (q := diff (tmp 0) a (.imm t)) (holds_diff cell hev.1 rfl) ?_
+      by_cases zero : x - Felt.ofInt t = 0
+      · exact .zero (a := tmp 0) (cell.trans (congrArg some zero)) (.finish (leaves_plain 0 (rs := []) rfl))
+      · exact .leave (a := tmp 0) cell zero
+          (leaves_plain 1 (rs := [[.deref a]]) (refs_cons.mpr ⟨(cell_of rfl).mpr hev.1, rfl⟩))
 
 /-! ## Enums -/
 
@@ -198,11 +173,12 @@ theorem enumMatch2_serves {n a b : Nat} {T : Int} (h : enumMatch2Impl n a b T in
       Option.some.injEq, List.cons.injEq, CellExpr.eval] at hev
     obtain ⟨y, hx, w, hv, e₁, e₂⟩ := hev
     subst e₁ e₂
-    have out : ∀ k pc, evalRefs m ⟨pc, s.ap + 0, s.fp⟩ [inner.drop k] = some [w.drop k] := fun k _ =>
-      (evalRefs_congr (s := s) rfl rfl _).trans (evalRefs_cons.mpr ⟨_, [], mapM_drop k hv, rfl, rfl⟩)
-    refine ⟨y, (CellRef.read_congr rfl rfl cell).trans hx, fun _ => ?_, fun _ => .inl ?_⟩
-    · exact ⟨0, _, _, rfl, rfl, rfl, Nat.zero_le _, out _ _, by simp, by simp, trivial⟩
-    · exact ⟨1, _, _, rfl, by simp [Exit.pc], rfl, Nat.zero_le _, out _ _, by simp, by simp, trivial⟩
+    have out : ∀ k, evalRefs m s [inner.drop k] = some [w.drop k] := fun k =>
+      evalRefs_cons.mpr ⟨_, [], mapM_drop k hv, rfl, rfl⟩
+    by_cases zero : y = 0
+    · subst zero
+      exact .zero hx (leaves_plain 0 (out _) (out := outs_still _)) (CellRef.shift_zero cell).symm
+    · exact .leave hx zero (leaves_plain 1 (out _) (out := outs_still _)) (CellRef.shift_zero cell).symm
 
 /-! ## Arrays -/
 

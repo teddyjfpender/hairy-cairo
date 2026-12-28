@@ -19,28 +19,6 @@ variable {m : Memory} {s : Registers} {c : Compiled} {ins : List RefExpr} {cur k
 
 /-! ## Tools -/
 
-/-- A checked cell in the entry frame. -/
-theorem holds_ptr {a : Advice} (w : a.Written m s.ap cur) (hp : rc.read m s = some P) (at_ : P.val + k = cur)
-    {j n : Nat} {b : Bool} {x : Felt} {t : CellRef} (ht : t.read m s = some x) (hx : a.checks[j]? = some x)
-    (hn : n = k + j := by rfl) : (atPtr t rc n b).Holds m s := by
-  refine ⟨x, ht, ?_⟩
-  have := read_check w hp at_ (d := 0) (o := (n : Nat)) (by omega) hx s.pc
-  rw [CellRef.shift_zero] at this
-  exact this
-
-/-- The returned pointer in the entry frame. -/
-theorem pointer_here (small : cur < 2 ^ 64) (hp : rc.read m s = some P) (at_ : P.val + k = cur) (n : Nat) :
-    (advance rc k n).eval m s = some [Felt.ofNat' (cur + n)] := by
-  have := pointer_out (d := 0) (n := n) (o := ((k + n : Nat) : Int)) small hp at_ (by omega) s.pc
-  rw [CellRef.shift_zero] at this
-  exact this
-
-theorem next_here (small : cur < 2 ^ 64) (hp : rc.read m s = some P) (at_ : P.val + k = cur) :
-    (rcNext rc k).eval m s = some [Felt.ofNat' (cur + 1)] := by
-  have := pointer_out (d := 0) (n := 1) (o := ((k : Nat) : Int) + 1) small hp at_ (by omega) s.pc
-  rw [CellRef.shift_zero] at this
-  exact this
-
 theorem add_swap (x y : Felt) : x + y = y + x := by
   apply Fin.ext
   rw [Felt.val_add, Felt.val_add, Nat.add_comm]
@@ -215,7 +193,7 @@ theorem sqrt_serves (h : uintSqrtImpl ins = some c) : Serves c uintSqrt.pre ins 
       holds_ptr w hP at_ (j := 1) c0 rfl, holds_times c1 c5 c5, holds_diff c2 ra c1,
       holds_ptr w hP at_ (j := 2) c2 rfl, holds_plus c3 c5 c5, holds_diff c4 c3 c2,
       holds_ptr w hP at_ (j := 3) c4 rfl, trivial⟩, ?_⟩
-    exact (outs_checks (rc := some (rc, k)) (vals := [[p], [x]]) (b := 0) (n := 4) (d := 6) (a := sqrtAdvice [[p], [x]] s.ap)
+    exact (outs_checks (base := some (rc, k)) (vals := [[p], [x]]) (b := 0) (n := 4) (d := 6) (a := sqrtAdvice [[p], [x]] s.ap)
       (Nat.le_refl _) rfl (pointer_here small hP at_ 4) (refs_cons.mpr ⟨ref_deref c5, rfl⟩) rfl).2
 
 /-! ## Membership in a wide interval -/

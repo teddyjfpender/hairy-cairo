@@ -40,15 +40,7 @@ def Inputs.push (x : Inputs) : Checks :=
 /-- Length of the initial block in words. -/
 def Inputs.width (x : Inputs) : Nat := codeSize (x.push.emit 0)
 
-private theorem length_bound (xs : List Instr) : xs.length ≤ codeSize xs := by
-  induction xs with
-  | nil => exact Nat.le_refl _
-  | cons i xs ih =>
-    rw [List.length_cons, codeSize_cons]
-    have := i.size_pos
-    omega
-
-theorem Inputs.range (x : Inputs) : 4 ≤ x.width := length_bound (x.push.emit 0)
+theorem Inputs.range (x : Inputs) : 4 ≤ x.width := length_le_codeSize (x.push.emit 0)
 
 /-- A pushed pointer holds the value of its cell plus its offset. -/
 theorem put_value {mem : Memory} {s : Registers} {i k : Nat} {c : CellRef} {v : Felt}

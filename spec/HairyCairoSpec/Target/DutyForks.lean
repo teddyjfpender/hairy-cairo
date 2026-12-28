@@ -19,29 +19,6 @@ variable {m : Memory} {s : Registers} {K : Nat → Nat → Prop} {c : Compiled} 
   {rc : Option (CellRef × Nat)} {uses : Nat} {pre : List Sierra.Value → Prop} {adv : List Sierra.Value → Nat → Advice}
   {G : List Sierra.Value → Nat → List Sierra.Value → Prop}
 
-/-- The outputs of branch `b` after `ap` has grown by `d`, read in the entry frame. -/
-def Outs (m : Memory) (s : Registers) (rc : Option (CellRef × Nat)) (a : Advice) (cur : Nat)
-    (G : Nat → List Sierra.Value → Prop) (b : Nat) (outs : List RefExpr) (d : Nat) : Prop :=
-  a.stack.length ≤ d ∧ ∃ ws, evalRefs m s outs = some ws ∧
-    (rc.isSome = true → ws.head? = some [Felt.ofNat' (cur + a.checks.length)]) ∧
-    (∀ p, a.fresh = some p → ws = [[p, p]]) ∧ G b ws
-
-theorem Outs.leaves {a : Advice} {G : Nat → List Sierra.Value → Prop} {b d pc : Nat} {outs : List RefExpr}
-    {br : BranchImpl} (h : Outs m s rc a cur G b outs d) (hrc : c.rcBase = rc) (hb : c.branches[b]? = some br)
-    (hd : br.apChange = d) (ho : br.outs = outs.map (RefExpr.shift d)) (hpc : pc = br.exit.pc s.pc c.size) :
-    Leaves c m s a cur G pc d := by
-  obtain ⟨len, ws, hws, head, fresh, g⟩ := h
-  refine ⟨b, br, ws, hb, hpc, hd.symm, len, ?_, by rw [hrc]; exact head, fresh, g⟩
-  rw [ho]
-  exact (evalRefs_shift (s := s) (t := ⟨pc, s.ap + d, s.fp⟩) rfl rfl outs).trans hws
-
-/-- The outputs of an arm that returns the pointer first and makes no claim. -/
-theorem outs_checks {a : Advice} {vals : List Sierra.Value} {b d n : Nat} {r : RefExpr} {rs : List RefExpr}
-    {vs : List Sierra.Value} (len : a.stack.length ≤ d) (count : a.checks.length = n)
-    (head : r.eval m s = some [Felt.ofNat' (cur + n)]) (rest : evalRefs m s rs = some vs) (fresh : a.fresh = none) :
-    Outs m s rc a cur (NoClaim vals) b (r :: rs) d :=
-  ⟨len, _, refs_cons.mpr ⟨head, rest⟩, fun _ => by rw [count]; rfl, by simp [fresh], trivial⟩
-
 /-- What a proof of a duty may use about the memory and the pointer. -/
 def Given (m : Memory) (s : Registers) (ins : List RefExpr) (pre : List Sierra.Value → Prop)
     (rc : Option (CellRef × Nat)) (a : Advice) (vals : List Sierra.Value) (cur : Nat) : Prop :=
@@ -69,39 +46,19 @@ theorem choice_serves {a : Choice} {T : Int} (h : a.build T rc uses = some c)
   cases h
   obtain ⟨start, x, hx, arms⟩ := proof m s vals cur ⟨hev, hpre, small, ptr, w⟩
   refine walk_emit (d := 0) (o := 0) start ?_
-  have flag : ∀ pc, (a.flag.shift (apIncs a.pre)).read m ⟨pc, s.ap + (0 + apIncs a.pre), s.fp⟩ = some x := fun pc =>
-    (CellRef.read_shift (s := s) (t := ⟨pc, s.ap + (0 + apIncs a.pre), s.fp⟩) (by simp only [Nat.zero_add]) rfl _).trans hx
-  have ap : 0 + apIncs (a.start.emit 0) + incApBy a.inc = a.d := by rw [Nat.zero_add]; rfl
-  refine ⟨x, flag _, fun z => ?_, fun nz => .inr ⟨⟨by omega, by omega⟩, ?_⟩⟩
-  · rcases arms with ⟨nz, _⟩ | ⟨_, checks, shows_⟩
-    · exact absurd z nz
-    show Walk m s _ _ 0 _ (0 + apIncs (a.start.emit 0) + incApBy a.inc)
-    rw [ap]
-    refine walk_emit (d := a.d) checks (.inl (shows_.leaves rfl (br := a.failure T) rfl rfl rfl ?_))
-    simp only [Exit.pc, Choice.failure, Choice.j, Choice.bad, Choice.pre, Nat.zero_add]
-  · rcases arms with ⟨_, checks, shows_⟩ | ⟨z, _⟩
-    case inr => exact absurd z nz
-    show Walk m s _ _ _ _ (0 + apIncs (a.start.emit 0) + incApBy a.inc)
-    rw [ap, show ((4 + codeSize a.bad : Int)).toNat - 2 = codeSize a.bad + 2 by omega]
-    refine Walk.skip (by omega) ?_
-    rw [Nat.add_sub_cancel_left]
-    refine ⟨by rw [Choice.go, jump_size]; exact Nat.le_refl _, ?_⟩
-    have := walk_emit (d := a.d) (rest := []) (K := Leaves ⟨a.code T, [a.success, a.failure T], uses, rc⟩ m s
-      (adv vals s.ap) cur (G vals)) (o := 0 + codeSize a.pre + 2 + codeSize a.bad + 2) checks
-      (shows_.leaves rfl (br := a.success) rfl rfl rfl (by
-        simp only [Exit.pc, Choice.success, Compiled.size, a.size, Choice.good]; omega))
-    rw [List.append_nil] at this
-    exact this
+  rw [Nat.zero_add, Nat.zero_add]
+  have go : codeSize [a.go T] = 2 := rfl
+  rcases arms with ⟨nz, checks, shows_⟩ | ⟨rfl, checks, shows_⟩
+  · show Walk m s _ (a.test :: (a.bad ++ ([a.go T] ++ a.good))) 0 _ _
+    rw [← List.append_assoc]
+    refine Walk.skipOver hx nz (by rw [size_append]; omega) (by rw [size_append]; omega) (walk_end checks ?_)
+    refine shows_.leaves rfl rfl rfl rfl ?_
+    simp only [Exit.pc, Choice.success, Compiled.size, a.size, size_append]
+    simp only [Choice.good, Choice.d, Choice.pre]
+    omega
+  · exact Walk.zero hx (walk_emit checks (.inl (shows_.leaves rfl rfl rfl rfl rfl)))
 
 /-! ## Three exits -/
-
-/-- The run through the instructions of an arm that ends in a jump to an exit. -/
-private theorem arm_out {bs : Checks} {rest : List Instr} {o d j : Nat} {T : Int} (holds : bs.Holds m s)
-    (out : K ((s.pc + j + (Felt.ofInt (T - j)).val) % PRIME) (d + apIncs (bs.emit d)))
-    (hj : j = o + codeSize (bs.emit d)) : Walk m s K (bs.emit d ++ ThreeWay.go j T :: rest) 0 o d := by
-  refine walk_emit holds (.inl ?_)
-  rw [← hj]
-  exact out
 
 theorem threeway_serves {uses : RcUses} {a : ThreeWay} {T U : Int} (h : a.build T U rc uses = some c)
     (fits : ∀ vals ap, pre vals → vals.map List.length = ins.map List.length → ap < 2 ^ 64 →
@@ -125,51 +82,27 @@ theorem threeway_serves {uses : RcUses} {a : ThreeWay} {T U : Int} (h : a.build 
   cases h
   obtain ⟨start, x, hx, arms⟩ := proof m s vals cur ⟨hev, hpre, small, ptr, w⟩
   refine walk_emit (d := 0) (o := 0) start ?_
-  have ap : 0 + apIncs (a.start.emit 0) + 1 = a.d := by rw [Nat.zero_add]; rfl
-  have flag : ∀ pc, (a.first.shift (apIncs a.pre)).read m ⟨pc, s.ap + (0 + apIncs a.pre), s.fp⟩ = some x := fun pc =>
-    (CellRef.read_shift (s := s) (t := ⟨pc, s.ap + (0 + apIncs a.pre), s.fp⟩) (by simp only [Nat.zero_add]) rfl _).trans hx
-  have go2 : ∀ j T, (ThreeWay.go j T).size = 2 := fun _ _ => rfl
-  refine ⟨x, flag _, fun z => ?_, fun nz => .inr ⟨⟨by omega, by omega⟩, ?_⟩⟩
-  · rcases arms with ⟨nz, _⟩ | ⟨_, y, hy, arms⟩
-    · exact absurd z nz
-    show Walk m s _ _ 0 _ (0 + apIncs (a.start.emit 0) + 1)
-    rw [ap]
-    have flag₂ : ∀ pc, (a.second.shift a.d).read m ⟨pc, s.ap + a.d, s.fp⟩ = some y := fun pc =>
-      (CellRef.read_shift (s := s) (t := ⟨pc, s.ap + a.d, s.fp⟩) rfl rfl _).trans hy
-    refine ⟨y, flag₂ _, fun z₂ => ?_, fun nz => .inr ⟨⟨by omega, by omega⟩, ?_⟩⟩
-    · rcases arms with ⟨_, checks, shows_⟩ | ⟨nz, _⟩
-      case inr => exact absurd z₂ nz
-      exact arm_out checks (shows_.leaves rfl (br := a.below T) rfl rfl rfl rfl)
-        (by simp only [ThreeWay.j, ThreeWay.left, ThreeWay.pre, Nat.zero_add])
-    · rcases arms with ⟨z₂, _⟩ | ⟨_, checks, shows_⟩
-      · exact absurd z₂ nz
-      rw [show ((4 + codeSize a.left : Int)).toNat - 2 = codeSize a.left + 2 by omega]
-      refine Walk.skip (by omega) ?_
-      rw [Nat.add_sub_cancel_left]
-      refine ⟨by rw [go2]; exact Nat.le_refl _, ?_⟩
-      exact arm_out checks (shows_.leaves rfl (br := a.above U) rfl rfl rfl rfl)
-        (by simp only [ThreeWay.k, ThreeWay.j, ThreeWay.right, ThreeWay.pre, go2, Nat.zero_add])
-  · rcases arms with ⟨_, checks, shows_⟩ | ⟨z, _⟩
-    case inr => exact absurd z nz
-    show Walk m s _ _ _ _ (0 + apIncs (a.start.emit 0) + 1)
-    rw [ap, show ((8 + codeSize a.left + codeSize a.right : Int)).toNat - 2 =
-      2 + (codeSize a.left + (2 + (codeSize a.right + 2))) by omega]
-    have t2 : a.test₂.size = 2 := rfl
-    refine ⟨by rw [t2]; omega, ?_⟩
-    rw [t2, Nat.add_sub_cancel_left]
-    refine Walk.skip (by omega) ?_
-    rw [Nat.add_sub_cancel_left]
-    refine ⟨by rw [go2]; omega, ?_⟩
-    rw [go2, Nat.add_sub_cancel_left]
-    refine Walk.skip (by omega) ?_
-    rw [Nat.add_sub_cancel_left]
-    refine ⟨by rw [go2]; exact Nat.le_refl _, ?_⟩
-    have := walk_emit (d := a.d) (rest := []) (K := Leaves ⟨a.code T U, [a.success, a.below T, a.above U], uses, rc⟩ m s
-      (adv vals s.ap) cur (G vals)) (o := 0 + codeSize a.pre + 2 + 2 + codeSize a.left + 2 + codeSize a.right + 2) checks
-      (shows_.leaves rfl (br := a.success) rfl rfl rfl (by
-        simp only [Exit.pc, ThreeWay.success, Compiled.size, a.size, ThreeWay.good]; omega))
-    rw [List.append_nil] at this
-    exact this
+  rw [Nat.zero_add, Nat.zero_add]
+  have go : ∀ j T, codeSize [ThreeWay.go j T] = 2 := fun _ _ => rfl
+  rcases arms with ⟨nz, checks, shows_⟩ | ⟨rfl, y, hy, arms⟩
+  · have skipped : codeSize (a.test₂ :: (a.left ++ [ThreeWay.go a.j T] ++ a.right ++ [ThreeWay.go a.k U])) =
+        2 + codeSize a.left + 2 + codeSize a.right + 2 := by
+      simp only [codeSize_cons, size_append, go, show a.test₂.size = 2 from rfl]; omega
+    rw [show a.test₂ :: (a.left ++ ThreeWay.go a.j T :: (a.right ++ ThreeWay.go a.k U :: a.good)) =
+      a.test₂ :: (a.left ++ [ThreeWay.go a.j T] ++ a.right ++ [ThreeWay.go a.k U]) ++ a.good by simp]
+    refine Walk.skipOver hx nz (by rw [skipped]; omega) (by omega) (walk_end checks (shows_.leaves rfl rfl rfl rfl ?_))
+    simp only [Exit.pc, ThreeWay.success, Compiled.size, a.size, skipped]
+    simp only [ThreeWay.good, ThreeWay.d, ThreeWay.pre]
+    omega
+  refine Walk.zero hx ?_
+  rcases arms with ⟨rfl, checks, shows_⟩ | ⟨nz, checks, shows_⟩
+  · exact Walk.zero hy (walk_emit checks (.inl (shows_.leaves rfl rfl rfl rfl rfl)))
+  · show Walk m s _ (a.test₂ :: (a.left ++ ([ThreeWay.go a.j T] ++ (a.right ++ _)))) 0 _ _
+    rw [← List.append_assoc]
+    refine Walk.skipOver hy nz (by rw [size_append, go]; omega) (by rw [size_append, go]; omega) (walk_emit checks (.inl ?_))
+    refine shows_.leaves rfl rfl rfl rfl ?_
+    simp only [Exit.pc, ThreeWay.above, ThreeWay.k, ThreeWay.j, ThreeWay.right, size_append, go]
+    congr 2
 
 /-! ## A fork that joins -/
 
@@ -190,47 +123,29 @@ theorem joined_serves {a : Joined} (h : a.build rc uses = some c)
   cases h
   obtain ⟨start, fork, post, shows_⟩ := proof m s vals cur ⟨hev, hpre, small, ptr, w⟩
   refine walk_emit (d := 0) (o := 0) start ?_
-  have d0 : 0 + apIncs (a.pre.emit 0) = a.d := Nat.zero_add _
-  have o0 : 0 + codeSize (a.pre.emit 0) = codeSize a.first := Nat.zero_add _
-  rw [d0, o0]
+  rw [Nat.zero_add, Nat.zero_add]
+  have skip : codeSize [a.fork.skip a.d] = 2 := rfl
   -- The common continuation.
-  have rest : Walk m s (Leaves ⟨a.code, [a.branch], uses, rc⟩ m s (adv vals s.ap) cur (G vals)) a.last 0
-      (codeSize a.first + codeSize (a.fork.code a.d)) (a.fork.finish a.d) := by
-    have := walk_emit (d := a.fork.finish a.d) (rest := []) (K := Leaves ⟨a.code, [a.branch], uses, rc⟩ m s
-      (adv vals s.ap) cur (G vals)) (o := codeSize a.first + codeSize (a.fork.code a.d)) post
-      (shows_.leaves rfl (br := a.branch) rfl rfl rfl (by
-        simp only [Exit.pc, Joined.branch, Compiled.size, Joined.code, size_append, Joined.last]; omega))
-    rw [List.append_nil] at this
-    exact this
+  have rest : ∀ o, o = codeSize a.first + codeSize (a.fork.code a.d) →
+      Walk m s (Leaves ⟨a.code, [a.branch], uses, rc⟩ m s (adv vals s.ap) cur (G vals)) a.last 0 o (a.fork.finish a.d) := by
+    rintro _ rfl
+    refine walk_end post (shows_.leaves rfl rfl rfl rfl ?_)
+    simp only [Exit.pc, Joined.branch, Compiled.size, Joined.code, size_append, Joined.last]
+    omega
   rw [Fork.size] at rest
-  have flag : ∀ {x} pc, a.fork.flag.read m s = some x →
-      (a.fork.flag.shift a.d).read m ⟨pc, s.ap + a.d, s.fp⟩ = some x := fun pc h =>
-    (CellRef.read_shift (s := s) (t := ⟨pc, s.ap + a.d, s.fp⟩) rfl rfl _).trans h
-  have code : a.fork.code a.d ++ a.last =
-      a.fork.test a.d :: (a.fork.left a.d ++ (a.fork.skip a.d :: (a.fork.right a.d ++ a.last))) := by
-    simp [Fork.code]
-  show Walk m s _ (a.fork.code a.d ++ a.last) 0 _ _
-  rw [code]
+  rw [show a.fork.code a.d ++ a.last =
+    a.fork.test a.d :: (a.fork.left a.d ++ a.fork.skip a.d :: (a.fork.right a.d ++ a.last)) by simp [Fork.code]]
   rcases fork with ⟨hx, checks⟩ | ⟨x, hx, nz, checks⟩
-  · refine ⟨0, flag _ hx, fun _ => ?_, fun nz => absurd rfl nz⟩
-    refine walk_emit (d := a.fork.start a.d) checks (.inr ⟨⟨by omega, by omega⟩, ?_⟩)
-    refine Walk.skip (by omega) ?_
-    rw [show ((2 + codeSize (a.fork.right a.d) : Int)).toNat - 2 - codeSize (a.fork.right a.d) = 0 by omega]
-    rw [show codeSize a.first + (2 + (codeSize (a.fork.left a.d) + (2 + codeSize (a.fork.right a.d)))) =
-      codeSize a.first + 2 + codeSize (a.fork.z.emit (a.fork.start a.d)) + 2 + codeSize (a.fork.right a.d) by
-        simp only [Fork.left]; omega] at rest
-    exact rest
-  · refine ⟨x, flag _ hx, fun z => absurd z nz, fun _ => .inr ⟨⟨by omega, by omega⟩, ?_⟩⟩
-    rw [show ((4 + codeSize (a.fork.left a.d) : Int)).toNat - 2 = codeSize (a.fork.left a.d) + 2 by omega]
-    refine Walk.skip (by omega) ?_
-    rw [Nat.add_sub_cancel_left]
-    refine ⟨by rw [Fork.skip, jump_size]; exact Nat.le_refl _, ?_⟩
-    refine walk_emit (d := a.fork.start a.d) checks ?_
-    rw [show codeSize a.first + (2 + (codeSize (a.fork.left a.d) + (2 + codeSize (a.fork.right a.d)))) =
-      codeSize a.first + 2 + codeSize (a.fork.left a.d) + 2 + codeSize (a.fork.nz.emit (a.fork.start a.d)) by
-        simp only [Fork.right]; omega] at rest
+  · refine Walk.zero hx (walk_emit checks (Walk.jumpOver (pre := a.fork.right a.d) rfl (by omega) (rest _ ?_)))
+    simp only [Fork.left, Joined.first]
+    omega
+  · show Walk m s _ (a.fork.test a.d :: (a.fork.left a.d ++ ([a.fork.skip a.d] ++ (a.fork.right a.d ++ a.last)))) 0 _ _
+    rw [← List.append_assoc]
+    refine Walk.skipOver hx nz (by rw [size_append, skip]; omega) (by rw [size_append, skip]; omega) (walk_emit checks ?_)
     rw [Fork.finish, join] at rest
-    exact rest
+    refine rest _ ?_
+    simp only [size_append, skip, Fork.right, Joined.first]
+    omega
 
 /-! ## Reserved cells -/
 
@@ -250,12 +165,8 @@ theorem reserved_serves {d : Nat} {body : Checks} {outs : List RefExpr} (h : res
   obtain ⟨holds, shows_⟩ := proof m s vals cur ⟨hev, hpre, small, ptr, w⟩
   refine ⟨⟨by omega, by omega⟩, ?_⟩
   rw [Int.toNat_natCast, Nat.zero_add d]
-  have := walk_emit (d := d) (rest := []) (K := Leaves ⟨reserveInstr d :: body.emit d,
-    [⟨.fallthrough, d + apIncs (body.emit d), (reserveInstr d :: body.emit d).length,
-      outs.map (RefExpr.shift (d + apIncs (body.emit d)))⟩], uses, rc⟩ m s (adv vals s.ap) cur (G vals)) (o := 0 + 2) holds
-    (shows_.leaves rfl rfl rfl rfl (by
-      simp only [Exit.pc, Compiled.size, codeSize_cons, show (reserveInstr d).size = 2 from rfl]; omega))
-  rw [List.append_nil] at this
-  exact this
+  refine walk_end holds (shows_.leaves rfl rfl rfl rfl ?_)
+  simp only [Exit.pc, Compiled.size, codeSize_cons]
+  rfl
 
 end HairyCairoSpec.Target
