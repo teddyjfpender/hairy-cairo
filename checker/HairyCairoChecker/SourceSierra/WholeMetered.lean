@@ -28,19 +28,13 @@ open HairyCairoChecker.V1.Target
 open Lean (Json)
 
 variable {Q R : Type} {src : ByteArray} {price : Nat} {p : V1.Sierra} {costs : Gas.Costs} {casm : V1.Casm}
+variable {A : Target.Artifact} {rates : Charged.Pricing p A.md} {k : Funded.Policy} {j : MeteredCall src}
+  {P : Cairo.Program}
 
-theorem splitBy_flatten {α : Type} : ∀ vs : List (List α),
-    Sierra.splitBy (vs.map List.length) vs.flatten = vs
-  | [] => rfl
-  | v :: vs => by
-    simp only [List.map_cons, List.flatten_cons, Sierra.splitBy, List.take_left, List.drop_left,
-      splitBy_flatten vs]
-
-/-- **The comparison of Sierra results gives the comparison of cells.** -/
 theorem Reads.metered {full : Prop} {i : Input p} {heap : Sierra.Heap} {vs : List Sierra.Value}
     {o : EndToEnd.Outcome} (sizes : vs.map List.length = widths p i.f)
     (h : Reads full p .family i.f heap vs o) : meteredView p i (some vs.flatten) = blur o := by
-  simp only [meteredView, ← sizes, splitBy_flatten]
+  simp only [meteredView, ← sizes, Refine.MathStruct.partition]
   cases h with
   | returned zero =>
     rw [zero, ite_eq_right (by decide +kernel)]
@@ -51,7 +45,7 @@ theorem Reads.metered {full : Prop} {i : Input p} {heap : Sierra.Heap} {vs : Lis
 theorem Reads.meteredWords {i : Input p} {m : Casm.Memory} {vs : List Sierra.Value}
     {o : EndToEnd.Outcome} (sizes : vs.map List.length = widths p i.f)
     (h : Reads True p .family i.f m vs o) : meteredLook p i m (some vs.flatten) = o := by
-  simp only [meteredLook, ← sizes, splitBy_flatten]
+  simp only [meteredLook, ← sizes, Refine.MathStruct.partition]
   cases h with
   | returned zero =>
     rw [zero, ite_eq_right (by decide +kernel)]
@@ -59,8 +53,8 @@ theorem Reads.meteredWords {i : Input p} {m : Casm.Memory} {vs : List Sierra.Val
   | panicked _ one told => rw [one, (told trivial).last]; rfl
 
 /-- The headroom of a call. -/
-def Roomy {A : Target.Artifact} (rates : Charged.Pricing p A.md) (k : Funded.Policy)
-    {table : List (Nat × Nat)} (L : MeteredLink p src table) (j : MeteredCall src) : Prop :=
+def Roomy (rates : Charged.Pricing p A.md) (k : Funded.Policy) {table : List (Nat × Nat)} (L : MeteredLink p src table)
+    (j : MeteredCall src) : Prop :=
   Math.Charged.Admits (headroom rates k (L.place j).f) (Refine.Charged.counter (L.place j).args)
 
 /-- The platform for calls that are given in source values. -/
@@ -69,15 +63,14 @@ abbrev meteredCalls (p : V1.Sierra) {table : List (Nat × Nat)} (L : MeteredLink
 
 /-- A call with an empty counter and its Sierra function, whose counter is the second parameter. It
 shows that the headroom premise can be met. -/
-def SomeRoom {A : Target.Artifact} (rates : Charged.Pricing p A.md) (k : Funded.Policy)
-    (src : ByteArray) (table : List (Nat × Nat)) (i : Cairo.Invocation) : Prop :=
+def SomeRoom (rates : Charged.Pricing p A.md) (k : Funded.Policy) (src : ByteArray) (table : List (Nat × Nat))
+    (i : Cairo.Invocation) : Prop :=
   (∃ P, Cairo.read src = .ok P ∧ P.admits .metered i = true) ∧ i.gas = 0 ∧
     ∃ n f t, table.lookup i.entry = some n ∧ p.funcs[n]? = some f ∧
       (f.params.map Prod.snd)[1]? = some t ∧ isRc p t = false ∧ isGas p t = true ∧
       headroom rates k f < 2 ^ 64
 
-theorem SomeRoom.roomy {A : Target.Artifact} {rates : Charged.Pricing p A.md} {k : Funded.Policy}
-    {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : SomeRoom rates k src table i)
+theorem SomeRoom.roomy {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : SomeRoom rates k src table i)
     (L : MeteredLink p src table) : ∃ j, Roomy rates k L j := by
   obtain ⟨adm, empty, n, f, t, look, found, second, plain, gas, room⟩ := h
   let j : MeteredCall src := ⟨⟨i, adm⟩, 0, by decide⟩
@@ -93,8 +86,7 @@ theorem SomeRoom.roomy {A : Target.Artifact} {rates : Charged.Pricing p A.md} {k
   exact room
 
 /-- What an ending of a metered run looks like. -/
-theorem metered_ended {j : MeteredCall src} {o : EndToEnd.Outcome}
-    (h : (sourceMetered src price).possible src j o) : o.Settled := by
+theorem metered_ended {o : EndToEnd.Outcome} (h : (sourceMetered src price).possible src j o) : o.Settled := by
   obtain ⟨_, P, _, x, g, ends, rfl⟩ := h
   rcases ends with ⟨free, no⟩ | ⟨rfl, _⟩
   · have := free.free
@@ -110,8 +102,7 @@ theorem metered_ended {j : MeteredCall src} {o : EndToEnd.Outcome}
 gas site and the call has less than `price` for each site up to this one. The words `w` and the counter `g` do
 not matter. So for a call with too little gas the claim allows a wrong panic, although the source may return a
 value. -/
-theorem panic_allowed {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read src = .ok P)
-    (w : List Felt) (g : Nat) :
+theorem panic_allowed (r : Cairo.read src = .ok P) (w : List Felt) (g : Nat) :
     ((sourceMetered src price).map blur).possible src j (blur ⟨.panicked w, g⟩) ↔
       (∃ v, Cairo.Behaves P .free j.1.1 (some (.panicked v))) ∨
         ∃ k, Cairo.Behaves P (stopAt k) j.1.1 (some .outOfGas) ∧ j.1.1.gas < (k + 1) * price := by
@@ -134,8 +125,7 @@ theorem panic_allowed {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read 
 /-- **When the claim with words allows a panic**: with the words of the source's own panic, or with the
 words "Out of gas" if the source reaches a gas site and the call has less than `price` for each site up to this
 one. Any other message is wrong. The counter `g` does not matter. -/
-theorem panic_told {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read src = .ok P)
-    (w : List Felt) (g : Nat) :
+theorem panic_told (r : Cairo.read src = .ok P) (w : List Felt) (g : Nat) :
     (sourceMetered src price).possible src j ⟨.panicked w, g⟩ ↔
       Cairo.Behaves P .free j.1.1 (some (.panicked w)) ∨
         w = Cairo.gasMessage ∧
@@ -159,9 +149,8 @@ theorem panic_told {j : MeteredCall src} {P : Cairo.Program} (r : Cairo.read src
 
 /-- **No wrong panic with enough gas.** If the source ends after `n` gas sites and the call has `n * price`,
 the claim allows a panic only with the words of the source's own panic. -/
-theorem panic_funded {j : MeteredCall src} {P : Cairo.Program} {n : Nat} (r : Cairo.read src = .ok P)
-    (passes : EndsAfter P j.1.1 n) (gas : n * price ≤ j.1.1.gas) (w : List Felt) (g : Nat) :
-    (sourceMetered src price).possible src j ⟨.panicked w, g⟩ ↔
+theorem panic_funded {n : Nat} (r : Cairo.read src = .ok P) (passes : EndsAfter P j.1.1 n) (gas : n * price ≤ j.1.1.gas)
+    (w : List Felt) (g : Nat) : (sourceMetered src price).possible src j ⟨.panicked w, g⟩ ↔
       Cairo.Behaves P .free j.1.1 (some (.panicked w)) := by
   rw [panic_told r]
   refine or_iff_left fun ⟨_, k, out, low⟩ => ?_
@@ -169,9 +158,8 @@ theorem panic_funded {j : MeteredCall src} {P : Cairo.Program} {n : Nat} (r : Ca
   omega
 
 /-- A run of the Sierra program of a call shows an ending of the source. -/
-theorem FollowsMetered.simulates {A : Target.Artifact} {rates : Charged.Pricing p A.md}
-    {table : List (Nat × Nat)} {L : MeteredLink p src table} (follows : FollowsMetered False p A.md src price L)
-    {j : MeteredCall src} {o : Blurred}
+theorem FollowsMetered.simulates {table : List (Nat × Nat)} {L : MeteredLink p src table}
+    (follows : FollowsMetered False p A.md src price L) {j : MeteredCall src} {o : Blurred}
     (run : (sierra (Target.meaning p) (meteredView p)).possible rates.table (L.place j) o) :
     ∃ x, (sourceMetered src price).possible src j x ∧ blur x = o := by
   obtain ⟨G, vs, run, rfl⟩ := run
@@ -183,11 +171,9 @@ theorem FollowsMetered.simulates {A : Target.Artifact} {rates : Charged.Pricing 
 
 /-- **From source bytes to every accepted CASM run, with a gas counter and the words of each panic.**
 Read it with `panic_told`. `placed` is a check on the artifact. -/
-theorem ValidatedMetered.wordsSoundOnly {A : Target.Artifact} {rates : Charged.Pricing p A.md}
-    {k : Funded.Policy} {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : Metered p A rates k)
-    (placed : appendsPlaced p A.md A.report.envs = true)
-    (v : ValidatedMetered p A.md src price table) (some_ : SomeRoom rates k src table i)
-    (H : Interface (MeteredCall src) Q R) :
+theorem ValidatedMetered.wordsSoundOnly {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : Metered p A rates k)
+    (placed : appendsPlaced p A.md A.report.envs = true) (v : ValidatedMetered p A.md src price table)
+    (some_ : SomeRoom rates k src table i) (H : Interface (MeteredCall src) Q R) :
     ∃ L : MeteredLink p src table, SoundOnly H atMost EndToEnd.Outcome.Settled
       (tariff (sourceMetered src price) fun _ _ => 2 ^ 48)
       (platformWith (meteredCalls p L) (fun j => meteredLook p (L.place j)) anywhere)
@@ -210,11 +196,9 @@ theorem ValidatedMetered.wordsSoundOnly {A : Target.Artifact} {rates : Charged.P
 
 /-- **From source bytes to every accepted CASM run, with a gas counter.** Read it with
 `panic_allowed`. -/
-theorem ValidatedMetered.soundOnly {A : Target.Artifact} {rates : Charged.Pricing p A.md}
-    {k : Funded.Policy} {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : Metered p A rates k)
+theorem ValidatedMetered.soundOnly {table : List (Nat × Nat)} {i : Cairo.Invocation} (h : Metered p A rates k)
     (v : ValidatedMetered p A.md src price table) (some_ : SomeRoom rates k src table i)
-    (H : Interface (MeteredCall src) Q R) :
-    ∃ L : MeteredLink p src table, SoundOnly H atMost Blurred.Settled
+    (H : Interface (MeteredCall src) Q R) : ∃ L : MeteredLink p src table, SoundOnly H atMost Blurred.Settled
       (tariff ((sourceMetered src price).map blur) fun _ _ => 2 ^ 48)
       (platform (meteredCalls p L) (fun j => meteredView p (L.place j)) anywhere)
       (Roomy rates k L) src A := by
@@ -278,8 +262,7 @@ theorem WholeMetered.soundOnly (w : WholeMetered src p casm) (H : Interface (Met
   w.valid.soundOnly w.low w.room H
 
 /-- Decides `SomeRoom` for some entry. -/
-def findRoom {A : Target.Artifact} (rates : Charged.Pricing p A.md) (k : Funded.Policy)
-    (src : ByteArray) (table : List (Nat × Nat)) :
+def findRoom (rates : Charged.Pricing p A.md) (k : Funded.Policy) (src : ByteArray) (table : List (Nat × Nat)) :
     Except String { i // SomeRoom rates k src table i } :=
   match r : Cairo.read src with
   | .error _ => .error "the source reader refuses the file"

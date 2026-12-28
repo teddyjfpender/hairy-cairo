@@ -504,19 +504,21 @@ def Ex.make (h : Head) (es : List Ex) : Ex :=
 
 /-! ## The laws are right -/
 
+variable {f : Fun} {es : List Ex} {vs outs : List Val} {b : Nat}
+
 theorem Ex.val_one {h : Head} {y : Ex} : (Ex.app h (.cons y .nil)).val o φ = h.run o [y.val o φ] := rfl
 
 theorem Ex.val_two {h : Head} {x y : Ex} :
     (Ex.app h (.cons x (.cons y .nil))).val o φ = h.run o [x.val o φ, y.val o φ] := rfl
 
 /-- A function gives what its table says, if this fits the declared branch. -/
-theorem run_fn {f : Fun} {vs outs : List Val} {b : Nat} (row : f.raw vs = (b, outs))
-    (fits : f.widths[b]? = some outs.length) : (Fn.fn f).run o vs = (b, outs) := by
+theorem run_fn (row : f.raw vs = (b, outs)) (fits : f.widths[b]? = some outs.length) :
+    (Fn.fn f).run o vs = (b, outs) := by
   show fitted f.widths (f.raw vs) = _
   rw [row]; exact ite_eq_left fits
 
-theorem run_first {f : Fun} {vs outs : List Val} {b : Nat} {v : Val} (row : f.raw vs = (b, v :: outs))
-    (fits : f.widths[b]? = some (outs.length + 1)) : (Head.result (.fn f) 0).run o vs = v := by
+theorem run_first {v : Val} (row : f.raw vs = (b, v :: outs)) (fits : f.widths[b]? = some (outs.length + 1)) :
+    (Head.result (.fn f) 0).run o vs = v := by
   simp only [Head.run, run_fn row fits, List.getElem?_cons_zero, Option.getD_some]
 
 theorem run_build (n : Nat) (vs : List Val) :
@@ -548,7 +550,7 @@ theorem run_less (v w : Val) : Head.less.run o [v, w] = .word (if smaller v w th
 theorem run_flip (c : Prop) [Decidable c] :
     Head.flip.run o [.word (if c then 1 else 0)] = .word (if c then 0 else 1) := by split <;> rfl
 
-theorem Fun.branch_sound {f : Fun} {es : List Ex} {e : Ex} (h : f.branch es = some e) :
+theorem Fun.branch_sound {e : Ex} (h : f.branch es = some e) :
     e.val o φ = (Head.index (.fn f)).run o (es.map (·.val o φ)) := by
   unfold branch at h
   split at h
@@ -584,7 +586,7 @@ theorem Fun.branch_sound {f : Fun} {es : List Ex} {e : Ex} (h : f.branch es = so
     simp only [List.map_cons, List.map_nil]
     split <;> first | rfl | split <;> rfl
 
-theorem Fun.value_sound {f : Fun} {es : List Ex} {j : Nat} {e : Ex} (h : f.value es j = some e) :
+theorem Fun.value_sound {j : Nat} {e : Ex} (h : f.value es j = some e) :
     e.val o φ = (Head.result (.fn f) j).run o (es.map (·.val o φ)) := by
   unfold value at h
   split at h
@@ -768,6 +770,8 @@ theorem Ex.val_congr {e : Ex} {n : Nat} (le : e.top ≤ n) (h : ∀ c < n, ψ c 
 /-- Expressions whose value is this number. -/
 abbrev Known := List (Ex × Nat)
 
+variable {ks : Known} {e : Ex}
+
 /-- All of it is right. -/
 def Known.Hold (o : Others) (φ : Nat → Val) (ks : Known) : Prop :=
   ∀ x ∈ ks, x.1.val o φ = .word x.2
@@ -791,8 +795,7 @@ theorem lookup_mem {α β : Type} [BEq α] [LawfulBEq α] {a : α} {b : β} :
       cases h; rw [eq_of_beq e]; exact .head _
     · exact .tail _ (lookup_mem h)
 
-theorem Known.decide_sound {ks : Known} (h : ks.Hold o φ) {e : Ex} {b : Nat}
-    (d : ks.decide e = some b) : e.val o φ = .word b := by
+theorem Known.decide_sound (h : ks.Hold o φ) {e : Ex} {b : Nat} (d : ks.decide e = some b) : e.val o φ = .word b := by
   unfold decide at d
   split at d
   · cases d; rfl
@@ -812,7 +815,7 @@ def Ex.bit : Ex → Bool
   | .app (.index f) _ => f.widths.length = 2
   | _ => false
 
-theorem Ex.bit_sound {e : Ex} (h : e.bit = true) : e.val o φ = .word 0 ∨ e.val o φ = .word 1 := by
+theorem Ex.bit_sound (h : e.bit = true) : e.val o φ = .word 0 ∨ e.val o φ = .word 1 := by
   unfold bit at h
   split at h
   · rename_i x y
@@ -836,8 +839,7 @@ def learned (e : Ex) (b : Nat) : Ex × Nat :=
   | some [x] => if b < 2 ∧ x.bit then (x, 1 - b) else (e, b)
   | _ => (e, b)
 
-theorem learned_sound {e : Ex} {b : Nat} (h : e.val o φ = .word b) :
-    (learned e b).1.val o φ = .word (learned e b).2 := by
+theorem learned_sound {b : Nat} (h : e.val o φ = .word b) : (learned e b).1.val o φ = .word (learned e b).2 := by
   unfold learned
   split
   · rename_i x u
@@ -855,17 +857,17 @@ theorem same_yes {v w : Val} (h : Head.same.run o [v, w] = .word 1) : v = w := b
   · assumption
   · cases h
 
-theorem Known.same_no {ks : Known} (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.same y) = some 0) :
+theorem Known.same_no (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.same y) = some 0) :
     x.val o φ ≠ y.val o φ := fun e => by
   have d := decide_sound h d
   rw [Ex.same_val, e] at d
   simp [Head.run] at d
 
-theorem Known.less_yes {ks : Known} (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.less y) = some 1) :
+theorem Known.less_yes (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.less y) = some 1) :
     smaller (x.val o φ) (y.val o φ) = true := by
   simpa [Ex.less_val, Head.run] using decide_sound h d
 
-theorem Known.less_no {ks : Known} (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.less y) = some 0) :
+theorem Known.less_no (h : ks.Hold o φ) {x y : Ex} (d : ks.decide (x.less y) = some 0) :
     smaller (x.val o φ) (y.val o φ) = false := by
   simpa [Ex.less_val, Head.run] using decide_sound h d
 
@@ -873,8 +875,7 @@ theorem Known.less_no {ks : Known} (h : ks.Hold o φ) {x y : Ex} (d : ks.decide 
 def Known.equal (ks : Known) (a b : Ex) : Bool :=
   a = b ∨ ks.decide (a.same b) = some 1 ∨ ((ks.decide a).isSome ∧ ks.decide a = ks.decide b)
 
-theorem Known.equal_sound {ks : Known} (h : ks.Hold o φ) {a b : Ex} (e : ks.equal a b = true) :
-    a.val o φ = b.val o φ := by
+theorem Known.equal_sound (h : ks.Hold o φ) {a b : Ex} (e : ks.equal a b = true) : a.val o φ = b.val o φ := by
   simp only [equal, decide_eq_true_eq] at e
   rcases e with rfl | d | ⟨s, d⟩
   · rfl
@@ -911,8 +912,7 @@ def Known.close (ks : Known) (e : Ex) : Ex :=
   | .app (.result (.fn .wideZero) 0) (.cons x .nil) => if ks.decide (x.same (.lit (.wide 0 0))) = some 0 then x else e
   | e => e
 
-theorem Known.close_sound {ks : Known} (h : ks.Hold o φ) (e : Ex) :
-    (ks.close e).val o φ = e.val o φ := by
+theorem Known.close_sound (h : ks.Hold o φ) (e : Ex) : (ks.close e).val o φ = e.val o φ := by
   unfold close
   split
   · rename_i n i m x
@@ -967,8 +967,8 @@ def constantOf (e : Ex) : Ex × Nat → Option Val
   | (.app .same (.cons y (.cons (.lit v) .nil)), 1) => if y = e then some v else none
   | _ => none
 
-theorem constantOf_sound {e : Ex} {f : Ex × Nat} {v : Val} (h : f.1.val o φ = .word f.2)
-    (c : constantOf e f = some v) : e.val o φ = v := by
+theorem constantOf_sound {f : Ex × Nat} {v : Val} (h : f.1.val o φ = .word f.2) (c : constantOf e f = some v) :
+    e.val o φ = v := by
   unfold constantOf at c
   split at c
   · split at c
@@ -987,8 +987,7 @@ def Known.settled (ks : Known) (e : Ex) : Ex :=
     | some v => .lit v
     | none => e
 
-theorem Known.settled_sound {ks : Known} (h : ks.Hold o φ) (e : Ex) :
-    (ks.settled e).val o φ = e.val o φ := by
+theorem Known.settled_sound (h : ks.Hold o φ) (e : Ex) : (ks.settled e).val o φ = e.val o φ := by
   unfold settled
   split
   · rename_i d; exact (decide_sound h d).symm

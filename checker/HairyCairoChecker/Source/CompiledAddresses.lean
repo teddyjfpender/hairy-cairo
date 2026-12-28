@@ -1,12 +1,12 @@
 import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.AddressFrames
 
-/-! # Symbolic executions for both open address conversions
+/-!
+# The machine runs of the two address conversions
 
-The two input domains are the entire field. The success and failure
-proofs use the actual signed code words, distinct terminal instructions
-and the same allocated stack height. An earlier RET on the other arm
-can never interrupt the failure path.
+Each conversion takes any field element. The proofs of the two outcomes use the signed words of the code. The
+outcomes end at different instructions with the same height of the stack, and the `ret` of one arm cannot end
+the run of the other.
 -/
 
 namespace HairyCairoChecker.Source.CompiledAddresses
@@ -60,9 +60,7 @@ private theorem path (k : Kind) (x : Raw) :
     RunS (mem (field x) (Felt.ofNat' (convert k x)) (buffer x))
       (live k (accepted x)) (steps (.cast k x)) (state k 0 110) (final k (accepted x)) := by
   rcases buffer_valid x with ⟨h,a,w,ok⟩ | ⟨h,a,w,ok,restore⟩
-  · have unchanged : Felt.ofNat' x.val = field x :=
-      Fin.ext (Nat.mod_eq_of_lt (show x.val < PRIME from x.isLt))
-    simp only [w,convert,embed,h,↓reduceIte,Option.getD_some,unchanged,accepted,decide_true,steps]
+  · simp only [w,convert,embed,h,↓reduceIte,Option.getD_some,ofNat_field,accepted,decide_true,steps]
     exact success k _ _ ok.2.2.2
   · simp only [w,convert,embed,h,↓reduceIte,Option.getD_none,accepted,decide_false,steps]
     exact rejected k _ _ _ ok.2.2.2 restore

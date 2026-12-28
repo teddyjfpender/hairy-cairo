@@ -1,11 +1,11 @@
 import HairyCairoChecker.Source.AddressFrames
 
-/-! # Every returning execution of a checked address conversion
+/-!
+# What every run of an address conversion has checked
 
-Cut the actual run at the first exit of the 22-word check. The local
-math theorem constrains all three range columns and the untrusted flag.
-Each continuation must restore the correct cursor and source result at
-its own RET. This argument works inside a call or at the outer entry.
+The run is cut where the check of 22 words ends. The arithmetic of the check constrains its three range-check cells
+and the untrusted flag. The rest of each arm has to give the right pointer and the right result at its own `ret`.
+The argument holds for a call inside a program and for an outer entry.
 -/
 
 namespace HairyCairoChecker.Source.AddressLaw
@@ -181,9 +181,7 @@ private theorem store (pg : Program a mem base t) (path : Tail a mem base live s
     · rw [selected,decide_eq_true success] at eq
       have exactInput : CellRef.read mem v ⟨.fp,-3⟩ = some (field x) :=
         (read_frame fp _).trans input
-      have unchanged : Felt.ofNat' x.val = field x :=
-        Fin.ext (Nat.mod_eq_of_lt (show x.val < PRIME from x.isLt))
-      rw [convert,embed,ite_eq_left success,Option.getD_some,unchanged]
+      rw [convert,embed,ite_eq_left success,Option.getD_some,ofNat_field]
       exact Option.some.inj (eq.symm.trans exactInput)
     · rw [selected,decide_eq_false success] at eq
       change some (Felt.ofInt k.fallback) = some y at eq

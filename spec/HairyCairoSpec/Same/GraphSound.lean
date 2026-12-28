@@ -16,6 +16,7 @@ open HairyCairoSpec.Improve
 open HairyCairoSpec.Simulation (Row Listing)
 
 variable {o : Others} {decl : Nat → Option Decl} {p q : Listing} {posts : Array (List Deal)}
+variable {ps : Places} {ks : Known} {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
   {nodes : Array Node} {φ ψ : Nat → Val}
 
 /-! ## Places -/
@@ -42,8 +43,7 @@ theorem reads_sound {ps : Places} {e : Refine.Env Val} {t : List (Refine.Env Val
       · exact ⟨_, mem, rfl⟩
       · exact m d md
 
-private theorem look_stays {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
-    {outs : List Val} {x : Slot} (h : stays args xs x = true) :
+private theorem look_stays {outs : List Val} {x : Slot} (h : stays args xs x = true) :
     look ((e.drop args).setAll xs outs :: t) x = look (e :: t) x := by
   obtain ⟨d, x⟩ := x
   cases d with
@@ -53,9 +53,9 @@ private theorem look_stays {e : Refine.Env Val} {t : List (Refine.Env Val)} {arg
     simp only [look, List.getElem?_cons_zero, Option.bind_some]
     rw [find_setAll_not h.2, find_drop h.1]
 
-private theorem zip_places {xs : List Nat} {rs : List Ex} {outs : List Val} {e : Refine.Env Val}
-    {t : List (Refine.Env Val)} (res : rs.map (·.val o φ) = outs) (len : outs.length = xs.length)
-    (d : xs.Nodup) : Valued o φ ((xs.zip rs).map fun x => ((0, x.1), x.2)) (e.setAll xs outs :: t) := by
+private theorem zip_places {rs : List Ex} {outs : List Val} (res : rs.map (·.val o φ) = outs)
+    (len : outs.length = xs.length) (d : xs.Nodup) :
+    Valued o φ ((xs.zip rs).map fun x => ((0, x.1), x.2)) (e.setAll xs outs :: t) := by
   intro c m
   obtain ⟨⟨x, r⟩, m', rfl⟩ := List.mem_map.mp m
   obtain ⟨i, lt, eq⟩ := List.mem_iff_getElem.mp m'
@@ -69,8 +69,7 @@ private theorem zip_places {xs : List Nat} {rs : List Ex} {outs : List Val} {e :
   exact value
 
 /-- Binding results keeps the places right. -/
-theorem bind_sound {ps : Places} {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
-    {rs : List Ex} {outs : List Val} (v : Valued o φ ps (e :: t)) (res : rs.map (·.val o φ) = outs)
+theorem bind_sound {rs : List Ex} {outs : List Val} (v : Valued o φ ps (e :: t)) (res : rs.map (·.val o φ) = outs)
     (len : outs.length = xs.length) (d : xs.Nodup) :
     Valued o φ (ps.bind args xs rs) ((e.drop args).setAll xs outs :: t) := by
   intro c m
@@ -80,12 +79,12 @@ theorem bind_sound {ps : Places} {e : Refine.Env Val} {t : List (Refine.Env Val)
     rw [look_stays st]; exact v c m
 
 /-- Other atoms above those of the places. -/
-theorem Valued.congr {ps : Places} {es : List (Refine.Env Val)} {n : Nat} (v : Valued o φ ps es)
-    (below : ∀ x ∈ ps, x.2.top ≤ n) (same : ∀ c < n, ψ c = φ c) : Valued o ψ ps es := fun x m => by
+theorem Valued.congr {es : List (Refine.Env Val)} {n : Nat} (v : Valued o φ ps es) (below : ∀ x ∈ ps, x.2.top ≤ n)
+    (same : ∀ c < n, ψ c = φ c) : Valued o ψ ps es := fun x m => by
   rw [Ex.val_congr (below x m) same]; exact v x m
 
-theorem Known.Hold.congr {ks : Known} {n : Nat} (h : ks.Hold o φ) (below : ∀ x ∈ ks, x.1.top ≤ n)
-    (same : ∀ c < n, ψ c = φ c) : ks.Hold o ψ := fun x m => by
+theorem Known.Hold.congr {n : Nat} (h : ks.Hold o φ) (below : ∀ x ∈ ks, x.1.top ≤ n) (same : ∀ c < n, ψ c = φ c) :
+    ks.Hold o ψ := fun x m => by
   rw [Ex.val_congr (below x m) same]; exact h x m
 
 theorem params_sound {ps : List Nat} {es : List Ex} {vs : List Val} (d : ps.Nodup)
@@ -94,9 +93,8 @@ theorem params_sound {ps : List Nat} {es : List Ex} {vs : List Val} (d : ps.Nodu
   zip_places (e := []) res len d
 
 /-- A call moves the values of its operands to the parameters and opens an activation. -/
-theorem look_enter {e : Refine.Env Val} {t : List (Refine.Env Val)} {args params : List Nat} {vs : List Val}
-    (get : e.get args = some vs) (len : args.length = params.length) (nodup : params.Nodup) :
-    ∀ {x y : Slot}, (Shift.enter args params).slot x = some y →
+theorem look_enter {params : List Nat} {vs : List Val} (get : e.get args = some vs) (len : args.length = params.length)
+    (nodup : params.Nodup) : ∀ {x y : Slot}, (Shift.enter args params).slot x = some y →
       look (.ofList params vs :: e.drop args :: t) y = look (e :: t) x
   | (0, x), y, s => by
     simp only [Shift.slot] at s
@@ -108,9 +106,8 @@ theorem look_enter {e : Refine.Env Val} {t : List (Refine.Env Val)} {args params
   | (_ + 1, _), _, s => by cases s; rfl
 
 /-- A return moves the values of its operands to the results and closes the activation. -/
-theorem look_leave {e saved : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat} {vs : List Val}
-    (get : e.get args = some vs) (len : args.length = xs.length) (nodup : xs.Nodup) :
-    ∀ {x y : Slot}, (Shift.leave args xs).slot x = some y →
+theorem look_leave {saved : Refine.Env Val} {vs : List Val} (get : e.get args = some vs) (len : args.length = xs.length)
+    (nodup : xs.Nodup) : ∀ {x y : Slot}, (Shift.leave args xs).slot x = some y →
       look (saved.setAll xs vs :: t) y = look (e :: saved :: t) x
   | (0, x), y, s => by
     obtain ⟨i, hi, s⟩ := Option.bind_eq_some_iff.mp s
@@ -124,20 +121,17 @@ theorem look_leave {e saved : Refine.Env Val} {t : List (Refine.Env Val)} {args 
   | (_ + 2, _), _, s => by cases s; rfl
 
 /-- A shift keeps the places right if it keeps what they hold. -/
-theorem Valued.shift {ps : Places} {es es' : List (Refine.Env Val)} {m : Shift} (v : Valued o φ ps es)
-    (same : ∀ {x y : Slot}, m.slot x = some y → look es' y = look es x) :
-    Valued o φ (ps.shift m) es' := fun _ mem => by
+theorem Valued.shift {es es' : List (Refine.Env Val)} {m : Shift} (v : Valued o φ ps es)
+    (same : ∀ {x y : Slot}, m.slot x = some y → look es' y = look es x) : Valued o φ (ps.shift m) es' := fun _ mem => by
   obtain ⟨x, mx, eq⟩ := List.mem_filterMap.mp mem
   obtain ⟨y, slot, rfl⟩ := Option.map_eq_some_iff.mp eq
   exact (same slot).trans (v x mx)
 
 /-! ## A move of one program alone -/
 
-private theorem branched_sound {k h : Nat} {f : Fn} {es : List Ex} {args : List Nat} {ps : Places}
-    {ks : Known} {held : Opened} {e : Refine.Env Val} {t : List (Refine.Env Val)}
-    {brs : List (Nat × List Nat)} (hk : ks.Hold o φ) (v : Valued o φ ps (e :: t))
-    (shape : brs.map (·.2.length) = f.widths.map (k + ·)) (full : f.widths ≠ []) (le : k ≤ es.length)
-    (nd : ∀ x ∈ brs, x.2.Nodup) :
+private theorem branched_sound {k h : Nat} {f : Fn} {es : List Ex} {held : Opened} {brs : List (Nat × List Nat)}
+    (hk : ks.Hold o φ) (v : Valued o φ ps (e :: t)) (shape : brs.map (·.2.length) = f.widths.map (k + ·))
+    (full : f.widths ≠ []) (le : k ≤ es.length) (nd : ∀ x ∈ brs, x.2.Nodup) :
     ∃ to xs outs, f.call o k h (es.map (·.val o φ)) = ((f.run o ((es.drop h).map (·.val o φ))).1, outs) ∧
       brs[(f.run o ((es.drop h).map (·.val o φ))).1]? = some (to, xs) ∧ outs.length = xs.length ∧
       let a := branched ks k h f es args ps held (f.run o ((es.drop h).map (·.val o φ))).1 (to, xs)
@@ -171,10 +165,9 @@ private theorem branched_sound {k h : Nat} {f : Fn} {es : List Ex} {args : List 
       rfl
 
 /-- One of the outcomes happens. -/
-theorem alone_sound {i : Nat} {held : Opened} {ps : Places} {ks : Known} {as : List Alone}
-    (h : alone decl p i held ps ks = some as) {e : Refine.Env Val} {k r : List (Frame Val)}
-    {es : List (Refine.Env Val)} (side : Side held e k r es) (v : Valued o φ ps es) (hk : ks.Hold o φ) :
-    ∃ a ∈ as, ∃ e2 k2 es2, (Glide (model o decl) p i e k a.to e2 k2 ∨
+theorem alone_sound {i : Nat} {held : Opened} {as : List Alone} (h : alone decl p i held ps ks = some as)
+    {e : Refine.Env Val} {k r : List (Frame Val)} {es : List (Refine.Env Val)} (side : Side held e k r es)
+    (v : Valued o φ ps es) (hk : ks.Hold o φ) : ∃ a ∈ as, ∃ e2 k2 es2, (Glide (model o decl) p i e k a.to e2 k2 ∨
         ∃ site, k2 = k ∧ Regain (model o decl) p i e site a.to e2) ∧
       Side a.held e2 k2 r es2 ∧ Valued o φ a.places es2 ∧ a.known.Hold o φ := by
   obtain ⟨fs, rfl, rfl, rfl⟩ := side
@@ -275,7 +268,7 @@ theorem Go.put_val (g : Go) (e : Ex) : (g.put e).val o φ = e.val o fun c => (g.
   · exact Ex.sub_val (fun _ => rfl) e
   · rename_i h; simp only [Go.ex, h]; rfl
 
-theorem claims_sound {ks claimed : Known} (hk : ks.Hold o φ) {g : Go} (h : ks.claims g claimed = true) :
+theorem claims_sound {claimed : Known} (hk : ks.Hold o φ) {g : Go} (h : ks.claims g claimed = true) :
     claimed.Hold o fun c => (g.ex c).val o φ := fun x mx => by
   rw [← g.put_val]
   rcases (Bool.or_eq_true ..).mp h with h | h
@@ -286,11 +279,10 @@ theorem claims_sound {ks claimed : Known} (hk : ks.Hold o φ) {g : Go} (h : ks.c
     simp only [decide_eq_true_eq] at this
     exact ks.decide_sound hk this
 
-theorem fits_sound {g : Go} {i j : Nat} {old new : Places} {held held' : Opened} {ks : Known}
-    (h : fits nodes g i j old new held held' ks = true) {e e' : Refine.Env Val}
-    {k k' r r' : List (Frame Val)} {es es' : List (Refine.Env Val)} (s : Side held e k r es)
-    (s' : Side held' e' k' r' es') (hk : ks.Hold o φ) (v : Valued o φ old es) (v' : Valued o φ new es') :
-    related o nodes g.to i e k j e' k' r r' := by
+theorem fits_sound {g : Go} {i j : Nat} {old new : Places} {held held' : Opened}
+    (h : fits nodes g i j old new held held' ks = true) {e e' : Refine.Env Val} {k k' r r' : List (Frame Val)}
+    {es es' : List (Refine.Env Val)} (s : Side held e k r es) (s' : Side held' e' k' r' es') (hk : ks.Hold o φ)
+    (v : Valued o φ old es) (v' : Valued o φ new es') : related o nodes g.to i e k j e' k' r r' := by
   unfold fits at h
   split at h
   · rename_i m at_
@@ -325,7 +317,7 @@ theorem below_sound {n : Node} {m : Nat} (h : n.below m = true) :
   simp only [Node.below, decide_eq_true_eq, List.all_eq_true] at h
   exact h
 
-theorem equals_sound {ks : Known} (h : ks.Hold o φ) : ∀ {as bs : List Ex}, ks.equals as bs = true →
+theorem equals_sound (h : ks.Hold o φ) : ∀ {as bs : List Ex}, ks.equals as bs = true →
     as.map (·.val o φ) = bs.map (·.val o φ)
   | [], [], _ => rfl
   | a :: as, b :: bs, e => by

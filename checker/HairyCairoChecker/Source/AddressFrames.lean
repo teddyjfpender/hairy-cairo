@@ -2,12 +2,12 @@ import HairyCairoChecker.Source.AddressPlan
 import HairyCairoChecker.Source.RangeRun
 import HairyCairoChecker.Math.Address
 
-/-! # Address conversion frames and a constructive range witness
+/-!
+# The images of `sn_addresses`
 
-The two partial last blocks may admit more than one legal split.
-The witness below saturates the high part and proves its own integer
-bounds. Every returning run is checked separately against the more
-general split relation.
+The frames of the address conversions, and a range witness for each input. A value can have more than one split
+that the code accepts. `correct` proves the bounds of the split that is constructed here. `AddressLaw` speaks about
+every returning run and every permitted split.
 -/
 
 namespace HairyCairoChecker.Source.AddressFrames
@@ -18,6 +18,8 @@ open RangeRun (push)
 
 /-- An unreduced address or any source field representative at entry. -/
 def field (x : Raw) : Felt := ⟨x.val,x.isLt⟩
+
+theorem ofNat_field (x : Raw) : Felt.ofNat' x.val = field x := Fin.ext (Nat.mod_eq_of_lt x.isLt)
 
 /-- The original high and low cells. -/
 structure Parts where

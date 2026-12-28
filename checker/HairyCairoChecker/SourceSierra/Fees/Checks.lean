@@ -11,7 +11,7 @@ namespace HairyCairoChecker.V1.SourceSierra.Fees.Step
 
 open HairyCairoSpec
 open HairyCairoSpec.Sierra
-open Transfer (Word cell value)
+open Transfer (Word cell value fits)
 
 /-- Duplicate a pending input for a later operation. -/
 theorem dup (v : Value) : Step duplicate [v] 0 [v,v] :=
@@ -39,8 +39,6 @@ theorem paid (v : Value) : Step (enumInit 0 0) [v] 0 [0::v] :=
 /-- The error variant has a padding cell before the two array pointers. -/
 theorem failed (v : Value) : Step (enumInit 1 1) [v] 0 [1::0::v] :=
   ⟨enumInit_det _ _,⟨_,rfl⟩,⟨rfl,_,rfl,rfl⟩⟩
-
-private theorem fits (x : Word) : (cell x).val < 2^128 := (value x).symm ▸ x.isLt
 
 /-- A funded debit. -/
 theorem sub {x y : Word} (rc : Felt) (ok : y.val ≤ x.val) :

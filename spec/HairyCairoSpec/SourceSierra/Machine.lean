@@ -143,48 +143,46 @@ def resume : List Frame → Res Opd → Res Opd
 def Cfg.den (c : Cfg) : Res Opd := resume P cut c.stack (c.focus.mean P cut c.st)
 
 variable {P cut}
+variable {f : Nat} {d : Decl} {fs : List Frame} {s : St}
 
 theorem after_seq (f : Frame) (m : M Opd) (s : St) :
     f.after P cut (m s) = M.seq m (f.run P cut) s := rfl
 
-theorem resume_halt {fs : List Frame} {h : Halt} {n : Nat} :
-    resume P cut fs (.halt h n) = .halt h n := by
+theorem resume_halt {h : Halt} {n : Nat} : resume P cut fs (.halt h n) = .halt h n := by
   induction fs with
   | nil => rfl
   | cons f fs ih => exact ih
 
-theorem give_den {x : Flow Opd} {f : Frame} {fs : List Frame} {s : St} :
+theorem give_den {x : Flow Opd} {f : Frame} :
     (⟨.give x, f :: fs, s⟩ : Cfg).den P cut = resume P cut fs (f.run P cut x s) := by
   cases x <;> rfl
 
-theorem stop_den {d : List Felt} {fs : List Frame} {s : St} :
+theorem stop_den {d : List Felt} :
     (⟨.stop d, fs, s⟩ : Cfg).den P cut = .halt (.panic d) s.visits := resume_halt
 
-theorem out_den {fs : List Frame} {s : St} :
-    (⟨.out, fs, s⟩ : Cfg).den P cut = .halt .outOfGas s.visits := resume_halt
+theorem out_den : (⟨.out, fs, s⟩ : Cfg).den P cut = .halt .outOfGas s.visits := resume_halt
 
 /-- The body of a function without a gas site. -/
-theorem enter_den {f : Nat} {d : Decl} {fs : List Frame} {s : St} (h : P[f]? = some d)
-    (free : d.site = false) :
+theorem enter_den (h : P[f]? = some d) (free : d.site = false) :
     (⟨.enter f, fs, s⟩ : Cfg).den P cut = (⟨.eval d.body, fs, s⟩ : Cfg).den P cut := by
   simp only [Cfg.den, Focus.mean, h, free]; rfl
 
 /-- The body of a function on a call cycle, after a withdrawal that does not fail. -/
-theorem enter_site {f : Nat} {d : Decl} {fs : List Frame} {s : St} (h : P[f]? = some d)
-    (site : d.site = true) (here : cut ≠ some s.visits) :
+theorem enter_site (h : P[f]? = some d) (site : d.site = true) (here : cut ≠ some s.visits) :
     (⟨.enter f, fs, s⟩ : Cfg).den P cut =
       (⟨.eval d.body, fs, { s with visits := s.visits + 1 }⟩ : Cfg).den P cut := by
   simp only [Cfg.den, Focus.mean, h, site, Cairo.enter, ite_true, bind, M.seq, visit, here,
     ite_false]
 
 /-- The withdrawal that fails. -/
-theorem enter_fail {f : Nat} {d : Decl} {fs : List Frame} {s : St} (h : P[f]? = some d)
-    (site : d.site = true) :
+theorem enter_fail (h : P[f]? = some d) (site : d.site = true) :
     (⟨.enter f, fs, s⟩ : Cfg).den P (some s.visits) = .halt .outOfGas s.visits := by
   simp only [Cfg.den, Focus.mean, h, site, Cairo.enter, ite_true, bind, M.seq, visit,
     resume_halt]
 
 /-! ## Entering an expression -/
+
+variable {α β : Type}
 
 /-- The first step of an expression. -/
 def push : Expr → Option (Focus × List Frame)
@@ -204,17 +202,16 @@ def push : Expr → Option (Focus × List Frame)
   | .cont => some (.give (.jump .cont), [])
   | _ => none
 
-theorem seq_assoc {α β γ : Type} (m : M α) (k : Flow α → M β) (l : Flow β → M γ) :
+theorem seq_assoc {γ : Type} (m : M α) (k : Flow α → M β) (l : Flow β → M γ) :
     M.seq (M.seq m k) l = M.seq m fun x => M.seq (k x) l := by
   funext s; simp only [M.seq]; cases m s <;> rfl
 
-theorem seq_ext {α β : Type} {m : M α} {k k' : Flow α → M β} (h : ∀ x, k x = k' x) :
+theorem seq_ext {m : M α} {k k' : Flow α → M β} (h : ∀ x, k x = k' x) :
     M.seq m k = M.seq m k' := congrArg _ (funext h)
 
-theorem some_seq {α β : Type} (a : α) (k : Flow α → M β) :
-    M.seq (lift (some a)) k = k (.val a) := rfl
+theorem some_seq (a : α) (k : Flow α → M β) : M.seq (lift (some a)) k = k (.val a) := rfl
 
-theorem pure_seq {α β : Type} (a : α) (k : Flow α → M β) : M.seq (pure a) k = k (.val a) := rfl
+theorem pure_seq (a : α) (k : Flow α → M β) : M.seq (pure a) k = k (.val a) := rfl
 
 /-- Closes an equation between two sequences of the same steps. -/
 macro "steps" : tactic => `(tactic| repeat' first
@@ -514,9 +511,10 @@ end Give
 
 /-! ## Loops -/
 
+variable {t : Ty} {b : Expr} {fs : List Frame} {s : St}
+
 /-- Entering a loop round, at a gas site that does not fail. -/
-theorem loop_den {t : Ty} {b : Expr} {fs : List Frame} {s : St} (here : cut ≠ some s.visits) :
-    (⟨.eval (.loop t b), fs, s⟩ : Cfg).den P cut =
+theorem loop_den (here : cut ≠ some s.visits) : (⟨.eval (.loop t b), fs, s⟩ : Cfg).den P cut =
       (⟨.eval b, .loop t b :: fs, { s with visits := s.visits + 1 }⟩ : Cfg).den P cut := by
   simp only [Cfg.den, resume, Focus.mean, after_seq]
   refine congrArg _ ?_
@@ -528,25 +526,21 @@ theorem loop_den {t : Ty} {b : Expr} {fs : List Frame} {s : St} (here : cut ≠ 
   | _ => rfl
 
 /-- The next round, and the end of a loop by `break`. -/
-theorem loop_next {t : Ty} {b : Expr} {fs : List Frame} {s : St} {x : Flow Opd}
-    (go : (∃ o, x = .val o) ∨ x = .jump .cont) :
+theorem loop_next {x : Flow Opd} (go : (∃ o, x = .val o) ∨ x = .jump .cont) :
     (⟨.give x, .loop t b :: fs, s⟩ : Cfg).den P cut =
       (⟨.eval (.loop t b), fs, s⟩ : Cfg).den P cut := by
   rw [give_den]; rcases go with ⟨o, rfl⟩ | rfl <;> rfl
 
-theorem loop_break {t : Ty} {b : Expr} {fs : List Frame} {s : St} {v : Val} :
-    (⟨.give (.jump (.brk v)), .loop t b :: fs, s⟩ : Cfg).den P cut =
+theorem loop_break {v : Val} : (⟨.give (.jump (.brk v)), .loop t b :: fs, s⟩ : Cfg).den P cut =
       (⟨.give (.val (.val v)), fs, s⟩ : Cfg).den P cut := by
   rw [give_den]; rfl
 
-theorem loop_return {t : Ty} {b : Expr} {fs : List Frame} {s : St} {v : Val} :
-    (⟨.give (.jump (.ret v)), .loop t b :: fs, s⟩ : Cfg).den P cut =
+theorem loop_return {v : Val} : (⟨.give (.jump (.ret v)), .loop t b :: fs, s⟩ : Cfg).den P cut =
       (⟨.give (.jump (.ret v)), fs, s⟩ : Cfg).den P cut := by
   rw [give_den]; rfl
 
 /-- The withdrawal that fails. -/
-theorem loop_fail {t : Ty} {b : Expr} {fs : List Frame} {s : St} :
-    (⟨.eval (.loop t b), fs, s⟩ : Cfg).den P (some s.visits) = .halt .outOfGas s.visits := by
+theorem loop_fail : (⟨.eval (.loop t b), fs, s⟩ : Cfg).den P (some s.visits) = .halt .outOfGas s.visits := by
   have : den P (some s.visits) (.loop t b) s = .halt .outOfGas s.visits := by
     rw [den_unfold]; simp [step, bind, M.seq, visit]
   simp only [Cfg.den, Focus.mean, this, resume_halt]

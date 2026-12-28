@@ -133,6 +133,24 @@ theorem val_of (h : Holds w fs) {t : Term} (ok : canonical fs t = true) :
 theorem felt_of_val {x : Felt} {z : Int} (h : (x.val : Int) = z) : x = Felt.ofInt z := by
   rw [← h, ofInt_val]
 
+/-- A felt from its canonical integer. -/
+theorem ofNat_val (x : Felt) : Felt.ofNat' x.val = x := by rw [← Felt.ofInt_natCast, ofInt_val]
+
+/-- The values of new variables, one by one. -/
+theorem extend_at (w : World) (n k : Nat) (xs : List Int) {x : Int} (e : xs[k]? = some x) :
+    World.extend w n xs (n + k) = x := by
+  rw [World.extend_new, List.getD_eq_getElem?_getD, e]; rfl
+
+/-- New variables change no old term. -/
+theorem old_eval {t : Term} (below : t.below n = true) (xs : List Int) :
+    t.eval (World.extend w n xs) = t.eval w :=
+  (Term.eval_congr (World.extend_old w n xs) below).symm
+
+/-- The canonical integer of an old cell, after new variables. -/
+theorem old_val (h : Holds w fs) {t : Term} (ok : canonical fs t = true) (below : t.below n = true)
+    (xs : List Int) : t.eval (World.extend w n xs) = (Felt.ofInt (t.eval w)).val :=
+  (old_eval below xs).trans (val_of h ok).symm
+
 /-! ## Moving cells -/
 
 /-- One exit with these results. -/
@@ -224,10 +242,8 @@ theorem withdrawRule_sound (k : Nat) : withdrawRule.Sound (withdrawGas k) := by
     refine ⟨br, World.extend w n [(x.val : Int)], World.extend_old w n _, by rw [none]; exact noFacts,
       by rw [none']; nofun, ?_⟩
     rw [same]
-    have new := World.extend_new w n 0 [(x.val : Int)]
-    simp only [Nat.add_zero, List.getD_cons_zero] at new
-    simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofInt_val,
-      ← Term.eval_congr (World.extend_old w n [(x.val : Int)]) fits.1, ofInt_add]
+    have new : World.extend w n [(x.val : Int)] n = x.val := World.extend_new w n 0 _
+    simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofInt_val, old_eval fits.1, ofInt_add]
     rfl
   rcases how with ⟨rfl, _⟩ | ⟨rfl, _⟩
   · exact ⟨_, .head _, of _ rfl rfl rfl rfl⟩
@@ -237,10 +253,10 @@ theorem redepositRule_sound (k : Nat) : redepositRule.Sound (redepositGas k) := 
   open_rule redepositRule
   cases r
   obtain ⟨rfl, g, _, rfl⟩ := rel
+  have new : World.extend w n [((g + Felt.ofNat' k).val : Int)] n = (g + Felt.ofNat' k).val :=
+    World.extend_new w n 0 _
   refine ⟨_, .head _, rfl, World.extend w n [((g + Felt.ofNat' k).val : Int)],
     World.extend_old w n _, noFacts, nofun, ?_⟩
-  have new := World.extend_new w n 0 [((g + Felt.ofNat' k).val : Int)]
-  simp only [Nat.add_zero, List.getD_cons_zero] at new
   simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofInt_val]
 
 theorem splitBy_map {α β : Type} (f : α → β) : ∀ (ns : List Nat) (v : List α),
@@ -319,10 +335,9 @@ theorem fieldDivRule_sound : fieldDivRule.Sound felt252Div := by
   simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
   obtain ⟨rfl, x, y, q, e, rfl, prod⟩ := rel
   cases e
-  have old := World.extend_old w n [(q.val : Int)]
   have new : World.extend w n [(q.val : Int)] n = q.val := World.extend_new w n 0 _
-  refine ⟨_, .head _, rfl, World.extend w n [(q.val : Int)], old, one_fact ?_, nofun, ?_⟩
-  · simp only [Fact.holds, Term.eval, new, ← Term.eval_congr old fits.1, ← Term.eval_congr old fits.2,
+  refine ⟨_, .head _, rfl, World.extend w n [(q.val : Int)], World.extend_old w n _, one_fact ?_, nofun, ?_⟩
+  · simp only [Fact.holds, Term.eval, new, old_eval fits.1, old_eval fits.2,
       ← ofInt_eq_iff, ofInt_mul, ofInt_val, prod]
   · simp only [List.map_cons, List.map_nil, words, Term.eval, new, ofInt_val]
 
@@ -853,8 +868,7 @@ theorem residueRule_sound (lo hi : Int) (yes no : Nat) {sem : LibfuncSem}
     have fresh : ∀ c : Int, World.extend w n [c] n = c := fun c => World.extend_new w n 0 _
     have kept : ∀ c : Int, a.eval (World.extend w n [c]) = a.eval w ∧
         p.eval (World.extend w n [c]) = p.eval w := fun c =>
-      ⟨(Term.eval_congr (World.extend_old w n [c]) fits.2).symm,
-        (Term.eval_congr (World.extend_old w n [c]) fits.1).symm⟩
+      ⟨old_eval fits.2 _, old_eval fits.1 _⟩
     rcases rel with ⟨rfl, rfl, i, i0, i1, same⟩ | ⟨rfl, rfl, out⟩
     · refine ⟨_, .head _, rfl, World.extend w n [i], World.extend_old _ _ _, ?_, nofun, ?_⟩
       · simp only [holds_cons, holds_nothing, and_true, Fact.holds, Term.eval, fresh, (kept i).1]
@@ -919,17 +933,15 @@ theorem limbsRule_sound : limbsRule.Sound Sierra.uint128sFromFelt := by
   obtain ⟨x, ex⟩ : ∃ x, x = Felt.ofInt (a.eval w) := ⟨_, rfl⟩
   simp only [← ex] at rel
   have lt := x.isLt
-  have whole : ∀ y : Felt, Felt.ofNat' y.val = y := fun y => by rw [← Felt.ofInt_natCast, ofInt_val]
   -- The canonical integer of the felt, in a world with values for the limbs.
   have canon : ∀ (u v : Int), let w' := World.extend w n [x.val, u, v]
       (if canonical fs a then a else (.var n : Term)).eval w' = x.val ∧ a.eval w' = a.eval w ∧
       p.eval w' = p.eval w ∧ w' (n + 1) = u ∧ w' (n + 2) = v := by
     intro u v
-    have old := World.extend_old w n [(x.val : Int), u, v]
-    refine ⟨?_, (Term.eval_congr old fits.2).symm, (Term.eval_congr old fits.1).symm,
+    refine ⟨?_, old_eval fits.2 _, old_eval fits.1 _,
       World.extend_new w n 1 _, World.extend_new w n 2 _⟩
     split
-    · next ok => rw [← Term.eval_congr old fits.2, ← val_of h ok, ← ex]
+    · next ok => rw [old_val h ok fits.2, ← ex]
     · exact World.extend_new w n 0 _
   have same : Felt.ofInt (a.eval w - x.val) = 0 := by
     rw [← ofInt_eq_iff, ofInt_val, ex]
@@ -938,13 +950,13 @@ theorem limbsRule_sound : limbsRule.Sound Sierra.uint128sFromFelt := by
     refine ⟨_, .head _, rfl, _, World.extend_old w n [(x.val : Int), 0, 0], ?_, nofun, ?_⟩
     · linear_facts [List.cons_append, List.nil_append, c, ea, same]
     · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, c,
-        ep, whole]
+        ep, ofNat_val]
   · obtain ⟨c, ea, ep, eu, ev⟩ := canon u.val v.val
     refine ⟨_, .tail _ (.head _), rfl, _, World.extend_old w n [(x.val : Int), u.val, v.val], ?_,
       nofun, ?_⟩
     · linear_facts [List.cons_append, List.nil_append, c, ea, same, eu, ev]
     · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, ep,
-        eu, ev, whole]
+        eu, ev, ofNat_val]
 
 /-! ## Booleans and enums -/
 

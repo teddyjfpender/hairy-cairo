@@ -53,31 +53,20 @@ def acomap (a : Abi P I) (g : J → I) : Abi P J where
 /-- Reading the artifact at another index is the same semantics. -/
 theorem casm_comap (a : Abi P I) (view : View I O) (π : Prover P) (g : J → I) :
     (casm a view π).comap g = casm (acomap a g) (fun j => view (g j)) π := by
-  refine Semantics.ext (fun _ => Iff.rfl) ?_ ?_ ?_
-  · intro b j o
-    constructor
-    · rintro ⟨l, m, t, e, n, z, en, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-      exact ⟨l, m, t, e, n, z, en, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-    · rintro ⟨l, m, t, e, n, z, en, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-      exact ⟨l, m, t, e, n, z, en, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-  · intro b j o
-    constructor
-    · rintro ⟨l, e, hon, en, n, σ, c, pl, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-      exact ⟨l, e, hon, en, n, σ, c, pl, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-    · rintro ⟨l, e, hon, en, n, σ, c, pl, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-      exact ⟨l, e, hon, en, n, σ, c, pl, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-  · intro b j
-    constructor
-    · rintro ⟨l, hon, no | ⟨e, en, no⟩⟩
-      · exact ⟨l, hon, .inl no⟩
-      · refine ⟨l, hon, .inr ⟨e, en, fun o => ?_⟩⟩
-        rintro ⟨n, σ, c, pl, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-        exact no o ⟨n, σ, c, pl, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-    · rintro ⟨l, hon, no | ⟨e, en, no⟩⟩
-      · exact ⟨l, hon, .inl no⟩
-      · refine ⟨l, hon, .inr ⟨e, en, fun o => ?_⟩⟩
-        rintro ⟨n, σ, c, pl, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
-        exact no o ⟨n, σ, c, pl, ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩, r⟩
+  have accepts {b j l e m n z} : Accepts a b (g j) l e m n z ↔ Accepts (acomap a g) b j l e m n z :=
+    ⟨fun ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩ => ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩,
+      fun ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩ => ⟨a1,a2,a3,a4,a5,a6,a7,a8,a9⟩⟩
+  have completes {b j l e o} : Completes a view π b (g j) l e o ↔
+      Completes (acomap a g) (fun j => view (g j)) π b j l e o :=
+    ⟨fun ⟨n, σ, c, pl, h, r⟩ => ⟨n, σ, c, pl, accepts.mp h, r⟩,
+      fun ⟨n, σ, c, pl, h, r⟩ => ⟨n, σ, c, pl, accepts.mpr h, r⟩⟩
+  refine Semantics.ext (fun _ => Iff.rfl) (fun b j o => ?_) (fun b j o => ?_) fun b j => ?_
+  · exact ⟨fun ⟨l, m, t, e, n, z, en, h, r⟩ => ⟨l, m, t, e, n, z, en, accepts.mp h, r⟩,
+      fun ⟨l, m, t, e, n, z, en, h, r⟩ => ⟨l, m, t, e, n, z, en, accepts.mpr h, r⟩⟩
+  · exact ⟨fun ⟨l, e, hon, en, h⟩ => ⟨l, e, hon, en, completes.mp h⟩,
+      fun ⟨l, e, hon, en, h⟩ => ⟨l, e, hon, en, completes.mpr h⟩⟩
+  · exact ⟨fun ⟨l, hon, h⟩ => ⟨l, hon, h.imp id fun ⟨e, en, no⟩ => ⟨e, en, fun o c => no o (completes.mpr c)⟩⟩,
+      fun ⟨l, hon, h⟩ => ⟨l, hon, h.imp id fun ⟨e, en, no⟩ => ⟨e, en, fun o c => no o (completes.mp c)⟩⟩⟩
 
 /-- One common observation for each input is enough when each side has only one. -/
 theorem of_one {s : Semantics S J O} {t : Semantics P J O} {a : S} {b : P}
@@ -149,11 +138,13 @@ theorem source_unique {src : ByteArray} (j : Call src) (x y : EndToEnd.Outcome)
 /-! ## From cells to views -/
 
 variable {p : V1.Sierra} {costs : Gas.Costs} {A : Target.Artifact} {mode : Semantic.Mode}
+variable {f : SFunc} {id : Nat} {data : TypedFlow.Ty} {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outcome}
+  {m : Memory} {cells : List Felt}
+
   {src : ByteArray} {table : List (Nat × Nat)} {ns : Array Nat}
 
 /-- What the canonical view reads has the declared sizes. -/
-theorem readout_render_eq {i : Input p} {vs : List Sierra.Value} {o : TypedFlow.Outcome}
-    (sizes : vs.map List.length = widths p i.f)
+theorem readout_render_eq {o : TypedFlow.Outcome} (sizes : vs.map List.length = widths p i.f)
     (h : readout p mode i (some vs.flatten) = .outcome o) : ∃ x, o.render x = vs := by
   unfold readout Target.decode at h
   dsimp only at h
@@ -166,8 +157,8 @@ theorem readout_render_eq {i : Input p} {vs : List Sierra.Value} {o : TypedFlow.
   · cases h
 
 /-- The class of the CASM pass has one reader. -/
-theorem size_covered {f : SFunc} (h : mode = .family → Typing.declaredPost p f ≠ none)
-    (t : Nat) : valueSize p mode f t = wrapped p mode f t := by
+theorem size_covered (h : mode = .family → Typing.declaredPost p f ≠ none) (t : Nat) :
+    valueSize p mode f t = wrapped p mode f t := by
   cases mode with
   | deterministic => rfl
   | family =>
@@ -176,30 +167,28 @@ theorem size_covered {f : SFunc} (h : mode = .family → Typing.declaredPost p f
     · rfl
     · next no => exact absurd no (h rfl)
 
-theorem results_covered {f : SFunc}
-    (h : mode = .family → Typing.declaredPost p f ≠ none) (vs : List Sierra.Value) :
+theorem results_covered (h : mode = .family → Typing.declaredPost p f ≠ none) (vs : List Sierra.Value) :
     results p mode f vs = returned p mode f vs := by
   unfold results returned
   simp only [size_covered h]
 
 /-- The last value of a panic result begins with its selector. -/
-theorem selector_result {f : SFunc} {id : Nat} {data : TypedFlow.Ty} {rc : Bool}
-    (post : Typing.declaredPost p f = some (.result id data rc))
-    (last : f.rets.getLast? = some id) (core : panics p id = true) {vs : List Sierra.Value}
-    {v : Sierra.Value} (tail : vs.getLast? = some v) : selector p .family f vs = v.headD 0 := by
+theorem selector_result {rc : Bool} (post : Typing.declaredPost p f = some (.result id data rc))
+    (last : f.rets.getLast? = some id) (core : panics p id = true) {vs : List Sierra.Value} {v : Sierra.Value}
+    (tail : vs.getLast? = some v) : selector p .family f vs = v.headD 0 := by
   simp only [panics] at core
   simp only [selector, last, tail, valueSize, wrapped, post, core, ite_true, Option.isSome_some]
 
 /-- The same next to leading results, such as the gas counter. -/
-theorem selector_panicking {f : SFunc} {id : Nat} {data : TypedFlow.Ty} {ts : List TypedFlow.Ty}
-    (post : Typing.declaredPost p f = some (.panicking ts (some (id, data))))
-    (last : f.rets.getLast? = some id) (core : panics p id = true) {vs : List Sierra.Value}
-    {v : Sierra.Value} (tail : vs.getLast? = some v) : selector p .family f vs = v.headD 0 := by
+theorem selector_panicking {ts : List TypedFlow.Ty}
+    (post : Typing.declaredPost p f = some (.panicking ts (some (id, data)))) (last : f.rets.getLast? = some id)
+    (core : panics p id = true) {vs : List Sierra.Value} {v : Sierra.Value} (tail : vs.getLast? = some v) :
+    selector p .family f vs = v.headD 0 := by
   simp only [panics] at core
   simp only [selector, last, tail, valueSize, wrapped, post, core, ite_true, Option.isSome_some]
 
 /-- One size for each result, if the types have sizes at all. -/
-theorem widths_length {f : SFunc} (some_ : widths p f ≠ []) : (widths p f).length = f.rets.length := by
+theorem widths_length (some_ : widths p f ≠ []) : (widths p f).length = f.rets.length := by
   have go : ∀ (ts ns : List Nat), p.sizesOf ts = .ok ns → ns.length = ts.length := by
     intro ts
     induction ts with
@@ -221,9 +210,8 @@ theorem widths_length {f : SFunc} (some_ : widths p f ≠ []) : (widths p f).len
   · next e => rw [e] at some_; exact absurd rfl some_
 
 /-- The gas counter is one of the leading results. -/
-theorem gasLeft_front {f : SFunc} {id : Nat} (last : f.rets.getLast? = some id)
-    (plain : isGas p id = false) {vs : List Sierra.Value} {v : Sierra.Value}
-    (long : (vs ++ [v]).length = f.rets.length) : gasLeft p f (vs ++ [v]) = gasLeft p f vs := by
+theorem gasLeft_front (last : f.rets.getLast? = some id) (plain : isGas p id = false) {vs : List Sierra.Value}
+    {v : Sierra.Value} (long : (vs ++ [v]).length = f.rets.length) : gasLeft p f (vs ++ [v]) = gasLeft p f vs := by
   obtain ⟨front, eq⟩ := List.getLast?_eq_some_iff.mp last
   have same : front.length = vs.length := by
     rw [eq] at long; simpa using long.symm
@@ -236,8 +224,7 @@ theorem gasLeft_front {f : SFunc} {id : Nat} (last : f.rets.getLast? = some id)
   cases (front.zip vs).find? fun x => isGas p x.1 <;> simp [plain]
 
 /-- A success result has the selector 0. -/
-theorem success_selector {id : Nat} {data : TypedFlow.Ty} {rc : Bool} {vs : List Sierra.Value}
-    (h : TypedFlow.Typed (TypedFlow.successPost id data rc) vs) :
+theorem success_selector {rc : Bool} (h : TypedFlow.Typed (TypedFlow.successPost id data rc) vs) :
     ∃ v, vs.getLast? = some v ∧ v.headD 0 = 0 := by
   have one : ∀ {v}, (TypedFlow.successTy id data).Valid v → v.headD 0 = 0 := by
     intro v h
@@ -259,11 +246,10 @@ theorem panicking_selector {id : Nat} {data : TypedFlow.Ty} {vs : List Sierra.Va
       exact ⟨v, by rw [List.getLast?_cons, tail]; rfl, zero⟩
 
 /-- **The comparison of cells gives the comparison of views**, for a covered artifact. -/
-theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outcome}
-    {seen : TypedFlow.Outcome} {full : Prop} {heap : Sierra.Heap} (plain : readable p mode i.f = true)
+theorem Reads.blurred {seen : TypedFlow.Outcome} {full : Prop} {heap : Sierra.Heap} (plain : readable p mode i.f = true)
     (allowed : Typing.Allowed p i.f seen mode) (sizes : vs.map List.length = widths p i.f)
-    (h : readout p mode i (some vs.flatten) = .outcome seen)
-    (reads : Reads full p mode i.f heap vs o) : blur o = blurredView p mode i (some vs.flatten)
+    (h : readout p mode i (some vs.flatten) = .outcome seen) (reads : Reads full p mode i.f heap vs o) :
+    blur o = blurredView p mode i (some vs.flatten)
       := by
   obtain ⟨x, same⟩ := readout_render_eq sizes h
   show _ = Target.blurred p mode i (readout p mode i (some vs.flatten))
@@ -360,7 +346,7 @@ theorem Follows.simulates {L : Link p src table} (h : Covered p costs A mode)
   obtain ⟨sizes, o, possible, reads⟩ := f j H vs (recorded_runs run)
   exact ⟨o, possible, reads.blurred (plain j) allowed sizes saw⟩
 
-theorem blur_exactly {o x : EndToEnd.Outcome} (h : blur o = .exactly x) : o = x := by
+theorem blur_exactly {x : EndToEnd.Outcome} (h : blur o = .exactly x) : o = x := by
   unfold blur at h
   split at h <;> cases h
   rfl
@@ -368,8 +354,7 @@ theorem blur_exactly {o x : EndToEnd.Outcome} (h : blur o = .exactly x) : o = x 
 /-! ## Words in memory -/
 
 /-- The words that the two pointers of a panic enclose are those that `lastWords` reads. -/
-theorem PanicWords.last {m : Memory} {cells words : List Felt} (h : PanicWords m cells words) :
-    lastWords m cells = some words := by
+theorem PanicWords.last {words : List Felt} (h : PanicWords m cells words) : lastWords m cells = some words := by
   obtain ⟨few, front, a, b, rfl, rfl, holds⟩ := h
   rw [lastWords_append]
   unfold payload
@@ -402,8 +387,8 @@ theorem PanicWords.last {m : Memory} {cells words : List Felt} (h : PanicWords m
     rfl
 
 /-- **One memory shows one message**, so a run cannot stand for two sources with different messages. -/
-theorem PanicWords.unique {m : Memory} {cells a b : List Felt} (h : PanicWords m cells a)
-    (g : PanicWords m cells b) : a = b := Option.some.inj (h.last.symm.trans g.last)
+theorem PanicWords.unique {a b : List Felt} (h : PanicWords m cells a) (g : PanicWords m cells b) :
+    a = b := Option.some.inj (h.last.symm.trans g.last)
 
 /-- The words of an outcome. Any other ending has none. -/
 def wordsIn (o : EndToEnd.Outcome) : List Felt :=
@@ -421,7 +406,7 @@ theorem withWords_blur (o : EndToEnd.Outcome) : withWords (wordsIn o) (blur o) =
   cases e <;> rfl
 
 /-- **`spoken` reads what `blurredView` reads, and the words from the memory.** -/
-theorem spoken_withWords {i : Input p} {m : Memory} {cells ws : List Felt}
+theorem spoken_withWords {ws : List Felt}
     (h : ∀ g, blurredView p mode i (some cells) = .panicked g → lastWords m cells = some ws) :
     spoken p mode i m (some cells) = withWords ws (blurredView p mode i (some cells)) := by
   unfold spoken blurredView at *
@@ -438,9 +423,8 @@ theorem spoken_withWords {i : Input p} {m : Memory} {cells ws : List Felt}
 
 /-- **An accepted run of the machine is a Sierra run that has its appends in memory.** This is what
 `Follows True` speaks about. It rests on the checked code of `array_append` and on no assumption. -/
-theorem accepted_recorded {i : Input p} {l : Layout} {e n : Nat} {m : Memory} {z : Registers}
-    (h : Contained p A) (ok : appendsPlaced p A.md A.report.envs = true)
-    {render : Felt → List Sierra.Value} (a : Answers p A.md i render)
+theorem accepted_recorded {l : Layout} {e n : Nat} {z : Registers} (h : Contained p A)
+    (ok : appendsPlaced p A.md A.report.envs = true) {render : Felt → List Sierra.Value} (a : Answers p A.md i render)
     (total : ∀ a, (m a).isSome) (entry : (abi p).entry A i e) (acc : Accepts (abi p) A i l e m n z) :
     ∃ vs, Returns (recorded True p A.md) ⟨m, l.base + A.casm.bytecode.toList.length⟩ i.f.entry
         (Refine.Env.ofList (i.f.params.map Prod.fst) i.args) vs ∧
@@ -586,7 +570,7 @@ theorem Follows.settled (h : Covered p costs A mode) {L : Link p src table}
   rw [source_unique j o x possible shows]
   cases reads <;> trivial
 
-theorem blur_settled {o : EndToEnd.Outcome} (h : o.Settled) : (blur o).Settled := by
+theorem blur_settled (h : o.Settled) : (blur o).Settled := by
   obtain ⟨e, g⟩ := o
   cases e <;> first | exact trivial | exact ⟨h, rfl⟩
 

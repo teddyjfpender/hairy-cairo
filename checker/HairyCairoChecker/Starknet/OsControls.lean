@@ -83,9 +83,9 @@ def RangeRule.Holds (m : Memory) (n : Nat) (call : Nat → OsCall) (r : OsRange)
   | .o6Moved => r.received ≠ r.returned
   | .o6First => m r.received.val = some (r.returned - r.split)
   | .calls => n ≤ 2 ^ 64
+variable {F : AirFns} {K : Trust.Kind} {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange}
 
-theorem osChain_iff {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange} :
-    OsChain m n call r ↔ ∀ x, RangeRule.Holds m n call r x := by
+theorem osChain_iff : OsChain m n call r ↔ ∀ x, RangeRule.Holds m n call r x := by
   constructor
   · intro h x
     cases x
@@ -156,8 +156,8 @@ def SegmentRule.Holds (F : AirFns) (K : Trust.Kind) (m : Memory) (n : Nat) (call
   | .o4Short => ∀ i, i ≤ n → s.own i < 2 ^ 64
   | .o5Cells => ∀ i, i < n → r.received.val ≤ s.cell i ∧ s.cell i < r.split.val
 
-theorem osSegmentChain_iff {F : AirFns} {K : Trust.Kind} {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange}
-    {s : OsSegment} : OsSegmentChain F K m n call r s ↔ ∀ x, SegmentRule.Holds F K m n call r s x := by
+theorem osSegmentChain_iff {s : OsSegment} :
+    OsSegmentChain F K m n call r s ↔ ∀ x, SegmentRule.Holds F K m n call r s x := by
   constructor
   · intro h x
     cases x
@@ -184,7 +184,7 @@ def RangeGood (m : Memory) (n : Nat) (call : Nat → OsCall) : Prop := ∀ i, i 
   ∃ P : Felt, c.given.read m (call i).start = some P ∧ P.val < 2 ^ 64 ∧
     ∀ Q : Felt, c.back.read m (call i).stop = some Q → RcSegment m P.val Q.val
 
-theorem rangeGood_rcAir {m : Memory} {p : Sierra} {f : SFunc} {s z : Registers} :
+theorem rangeGood_rcAir {p : Sierra} {f : SFunc} {s z : Registers} :
     RangeGood m 1 (fun _ => callOf p f s z) ↔ RcAir p f m s z := by
   constructor
   · intro h cell q abi
@@ -199,11 +199,10 @@ def SegmentGood (F : AirFns) (K : Trust.Kind) (m : Memory) (n : Nat) (call : Nat
   ∀ i, i < n → ∀ c, (call i).segment K = some c → ∀ P Q, c.given.read m (call i).start = some P →
     c.back.read m (call i).stop = some Q → Served F K m P Q
 
-theorem rangeGood {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange} (h : OsChain m n call r) :
-    RangeGood m n call := fun _ lt _ port => h.call_cells lt port
+theorem rangeGood (h : OsChain m n call r) : RangeGood m n call := fun _ lt _ port => h.call_cells lt port
 
-theorem segmentGood {F : AirFns} {K : Trust.Kind} {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange}
-    {s : OsSegment} (range : OsChain m n call r) (h : OsSegmentChain F K m n call r s) : SegmentGood F K m n call :=
+theorem segmentGood {s : OsSegment} (range : OsChain m n call r) (h : OsSegmentChain F K m n call r s) :
+    SegmentGood F K m n call :=
   fun _ lt _ port _ _ given back => h.call_cells range lt port given back
 
 /-! ## Memories -/
@@ -284,8 +283,7 @@ private theorem all_ports {o : Option Ports} {q : Ports → Bool} {R : Ports →
     o.all q = true ↔ ∀ c, o = some c → R c := by
   cases o <;> simp [h]
 
-theorem rangeB_iff {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange} (x : RangeRule) :
-    rangeB m n call r x = true ↔ RangeRule.Holds m n call r x := by
+theorem rangeB_iff (x : RangeRule) : rangeB m n call r x = true ↔ RangeRule.Holds m n call r x := by
   cases x <;> simp only [rangeB, RangeRule.Holds, decide_eq_true_eq, List.all_eq_true, List.mem_range, beq_iff_eq,
     Bool.and_eq_true, forward_iff, ne_eq]
   case wholeValues =>
@@ -305,7 +303,7 @@ theorem rangeB_iff {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange} 
 def goodB (m : Memory) (P Q : Felt) : Bool := P.val ≤ Q.val && Q.val < 2 ^ 64 &&
   (List.range (Q.val - P.val)).all fun k => (m (P.val + k)).all fun v => v.val < 2 ^ 128
 
-theorem goodB_complete {m : Memory} {P Q : Felt} (h : RcSegment m P.val Q.val) : goodB m P Q = true := by
+theorem goodB_complete {P Q : Felt} (h : RcSegment m P.val Q.val) : goodB m P Q = true := by
   simp only [goodB, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true, List.mem_range]
   refine ⟨⟨h.le, h.bound⟩, fun k lt => ?_⟩
   cases e : m (P.val + k) with
@@ -319,8 +317,7 @@ def rangeBad (m : Memory) (call : Nat → OsCall) (i : Nat) : Bool := match (cal
     | _, _ => false
   | none => false
 
-theorem rangeBad_sound {m : Memory} {n i : Nat} {call : Nat → OsCall} (lt : i < n) (bad : rangeBad m call i = true) :
-    ¬ RangeGood m n call := by
+theorem rangeBad_sound {i : Nat} (lt : i < n) (bad : rangeBad m call i = true) : ¬ RangeGood m n call := by
   intro h
   unfold rangeBad at bad
   split at bad
@@ -340,7 +337,7 @@ theorem rangeBad_sound {m : Memory} {n i : Nat} {call : Nat → OsCall} (lt : i 
 def RangeControl (x : RangeRule) (m : Memory) (n : Nat) (call : Nat → OsCall) (r : OsRange) : Prop :=
   (∀ y, RangeRule.Holds m n call r y ↔ y ≠ x) ∧ ¬ RangeGood m n call
 
-theorem rangeControl {x : RangeRule} {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange} (i : Nat)
+theorem rangeControl {x : RangeRule} (i : Nat)
     (h : (RangeRule.all.all fun y => rangeB m n call r y == (y != x)) = true ∧ i < n ∧ rangeBad m call i = true) :
     RangeControl x m n call r := by
   refine ⟨fun y => ?_, rangeBad_sound h.2.1 h.2.2⟩
@@ -551,8 +548,8 @@ private theorem plus_zero (p : Felt) : p = p + Felt.ofInt (0 : Nat) := by
   apply Fin.ext
   rw [Felt.val_add, Felt.val_ofNat', Nat.zero_mod, Nat.add_zero, Nat.mod_eq_of_lt p.isLt]
 
-theorem instanceOk_complete {F : AirFns} {K : Trust.Kind} {H : HairyCairoSpec.Sierra.Heap} {p : Felt} (is : K ∈ plain)
-    (h : K.Instance F H p) : instanceOk F K H p = true := by
+theorem instanceOk_complete {H : HairyCairoSpec.Sierra.Heap} {p : Felt} (is : K ∈ plain) (h : K.Instance F H p) :
+    instanceOk F K H p = true := by
   have go : ∀ (op : HairyCairoSpec.Sierra.Builtin) (f : List Felt → List Felt), op.Contract H p f →
       (match (List.range op.inputs).mapM (fun k => H (p.val + k)),
         (List.range op.outputs).mapM (fun k => H (p.val + op.inputs + k)) with
@@ -578,8 +575,8 @@ theorem instanceOk_complete {F : AirFns} {K : Trust.Kind} {H : HairyCairoSpec.Si
     | some x => simpa using h x ⟨p, 0, by decide, plus_zero p, e⟩
   all_goals exact absurd is (by decide)
 
-theorem servedOk_complete {F : AirFns} {K : Trust.Kind} {H : HairyCairoSpec.Sierra.Heap} {start stop : Felt}
-    (is : K ∈ plain) (h : Served F K H start stop) : servedOk F K H start stop = true := by
+theorem servedOk_complete {H : HairyCairoSpec.Sierra.Heap} {start stop : Felt} (is : K ∈ plain)
+    (h : Served F K H start stop) : servedOk F K H start stop = true := by
   unfold servedOk
   by_cases whole : (stop - start).val % K.width = 0
   · simp only [whole, bne_self_eq_false, Bool.false_or, List.all_eq_true, List.mem_range]
@@ -610,8 +607,7 @@ def segmentB (F : AirFns) (K : Trust.Kind) (m : Memory) (n : Nat) (call : Nat �
   | .o4Short => (List.range (n + 1)).all fun i => s.own i < 2 ^ 64
   | .o5Cells => (List.range n).all fun i => r.received.val ≤ s.cell i && s.cell i < r.split.val
 
-theorem segmentB_iff {F : AirFns} {K : Trust.Kind} {m : Memory} {n : Nat} {call : Nat → OsCall} {r : OsRange}
-    {s : OsSegment} (is : K ∈ plain) (field : FieldMemory m) (x : SegmentRule) :
+theorem segmentB_iff {s : OsSegment} (is : K ∈ plain) (field : FieldMemory m) (x : SegmentRule) :
     segmentB F K m n call r s x = true ↔ SegmentRule.Holds F K m n call r s x := by
   cases x <;> simp only [segmentB, SegmentRule.Holds, decide_eq_true_eq, List.all_eq_true, List.mem_range, beq_iff_eq,
     Bool.and_eq_true, Nat.lt_succ_iff]
@@ -640,8 +636,8 @@ def segmentBad (F : AirFns) (K : Trust.Kind) (m : Memory) (call : Nat → OsCall
     | _, _ => false
   | none => false
 
-theorem segmentBad_sound {F : AirFns} {K : Trust.Kind} {m : Memory} {n i : Nat} {call : Nat → OsCall} (is : K ∈ plain)
-    (lt : i < n) (bad : segmentBad F K m call i = true) : ¬ SegmentGood F K m n call := by
+theorem segmentBad_sound {i : Nat} (is : K ∈ plain) (lt : i < n) (bad : segmentBad F K m call i = true) :
+    ¬ SegmentGood F K m n call := by
   intro h
   unfold segmentBad at bad
   split at bad
@@ -748,11 +744,10 @@ segment. -/
 def SegmentControl (K : Trust.Kind) (x : SegmentRule) (m : Memory) (r : OsRange) (s : OsSegment) : Prop :=
   OsChain m 2 toyCall r ∧ (∀ y, SegmentRule.Holds zeros K m 2 toyCall r s y ↔ y ≠ x) ∧ ¬ SegmentGood zeros K m 2 toyCall
 
-theorem segmentControl {K : Trust.Kind} {x : SegmentRule} {d : Side} (i : Nat) (is : K ∈ plain)
+theorem segmentControl {x : SegmentRule} {d : Side} (i : Nat) (is : K ∈ plain)
     (h : (RangeRule.all.all fun y => rangeB d.memory 2 toyCall beside.range y) = true ∧
       (SegmentRule.all.all fun y => segmentB zeros K d.memory 2 toyCall beside.range d.segment y == (y != x)) = true ∧
-      i < 2 ∧ segmentBad zeros K d.memory toyCall i = true) :
-    SegmentControl K x d.memory beside.range d.segment := by
+      i < 2 ∧ segmentBad zeros K d.memory toyCall i = true) : SegmentControl K x d.memory beside.range d.segment := by
   refine ⟨osChain_iff.mpr fun y => rangeB_iff y |>.mp (List.all_eq_true.mp h.1 y y.mem_all), fun y => ?_,
     segmentBad_sound is h.2.2.1 h.2.2.2⟩
   have := List.all_eq_true.mp h.2.1 y y.mem_all
@@ -889,7 +884,7 @@ theorem block_chain : OsChain blockMemory 2 blockCall blockRange := by
   exact osChain_iff.mpr fun x => (rangeB_iff x).mp (List.all_eq_true.mp h x x.mem_all)
 
 /-- **All conditions on the five other segments hold**, in the same memory and for the same calls. -/
-theorem block_segments {K : Trust.Kind} (is : K ∈ plain) :
+theorem block_segments (is : K ∈ plain) :
     OsSegmentChain someFns K blockMemory 2 blockCall blockRange (blockSegment K) := by
   have h : ∀ K ∈ plain, ∀ x ∈ SegmentRule.all,
       segmentB someFns K blockMemory 2 blockCall blockRange (blockSegment K) x = true := by decide +kernel
@@ -900,7 +895,7 @@ theorem block_ports : (List.range 2).all (fun i => (blockCall i).range.isSome &&
     plain.all fun K => ((blockCall i).segment K).isSome) = true := by decide +kernel
 
 /-- The entry point takes only builtins of `plain`. -/
-theorem block_takes {K : Trust.Kind} (h : Takes blockTypes blockEntry K) : K ∈ plain := by
+theorem block_takes (h : Takes blockTypes blockEntry K) : K ∈ plain := by
   cases K
   case addMod => exact absurd h.1 (by decide +kernel)
   case mulMod => exact absurd h.1 (by decide +kernel)

@@ -31,8 +31,9 @@ def Ends (cut : Option Nat) (v : Nat) (m : M α) : Prop :=
 
 namespace Ends
 
-theorem seq {m : M α} {k : Flow α → M β} (hm : Ends cut v m) (hk : ∀ x, Ends cut v (k x)) :
-    Ends cut v (M.seq m k) := by
+variable {m : M α} {ev : Expr → M Opd}
+
+theorem seq {k : Flow α → M β} (hm : Ends cut v m) (hk : ∀ x, Ends cut v (k x)) : Ends cut v (M.seq m k) := by
   intro s le w
   have x := hm s le w
   have next : ∀ (f : Flow α) (t : St), s.visits ≤ t.visits ∧ Within cut t.visits →
@@ -52,7 +53,7 @@ theorem seq {m : M α} {k : Flow α → M β} (hm : Ends cut v m) (hk : ∀ x, E
   | jump j t => rw [r] at x; exact next (.jump j) t x
   | _ => rw [r] at x; exact x
 
-theorem quiet {m : M α} (q : Quiet m) : Ends cut v m := by
+theorem quiet (q : Quiet m) : Ends cut v m := by
   intro s _ w
   have x := q s
   cases r : m s <;> rw [r] at x
@@ -60,22 +61,22 @@ theorem quiet {m : M α} (q : Quiet m) : Ends cut v m := by
   case jump => exact ⟨Nat.le_of_eq x.symm, x.symm ▸ w⟩
   all_goals trivial
 
-theorem bind {m : M α} {k : α → M β} (hm : Ends cut v m) (hk : ∀ a, Ends cut v (k a)) :
+theorem bind {k : α → M β} (hm : Ends cut v m) (hk : ∀ a, Ends cut v (k a)) :
     Ends cut v (m >>= k) := hm.seq fun
   | .val a => hk a
   | .jump _ => quiet (.jump _)
 
-theorem after {m : M α} {k : α → M β} (hm : Quiet m) (hk : ∀ a, Ends cut v (k a)) :
+theorem after {k : α → M β} (hm : Quiet m) (hk : ∀ a, Ends cut v (k a)) :
     Ends cut v (m >>= k) := (quiet hm).bind hk
 
-theorem andThen {m : M α} {k : α → M β} (hm : Ends cut v m) (hk : ∀ a, Quiet (k a)) :
+theorem andThen {k : α → M β} (hm : Ends cut v m) (hk : ∀ a, Quiet (k a)) :
     Ends cut v (m >>= k) := hm.bind fun a => quiet (hk a)
 
 theorem value {m : M Opd} (hm : Ends cut v m) : Ends cut v (value m) :=
   hm.andThen fun _ => .force _
 
 /-- More passed sites are a special case. -/
-theorem succ {m : M α} (h : Ends cut v m) : Ends cut (v + 1) m :=
+theorem succ (h : Ends cut v m) : Ends cut (v + 1) m :=
   fun s le => h s (Nat.le_of_succ_le le)
 
 /-- After a gas site, one more site has been passed. -/
@@ -94,7 +95,7 @@ theorem visit_bind {k : Unit → M β} (hk : ∀ u, Ends cut (v + 1) (k u)) :
     all_goals exact x
 
 /-- No state is left once more sites have been passed than the counter allows. -/
-theorem spent {k : Nat} {m : M α} (cut_eq : cut = some k) : Ends cut (k + 1) m :=
+theorem spent {k : Nat} (cut_eq : cut = some k) : Ends cut (k + 1) m :=
   fun _ le w => absurd (w k cut_eq) (Nat.not_le.mpr le)
 
 theorem lifted {o : Option α} {k : α → M β} (h : ∀ a, o = some a → Ends cut v (k a)) :
@@ -106,19 +107,19 @@ theorem lifted {o : Option α} {k : α → M β} (h : ∀ a, o = some a → Ends
 theorem inScope {w : Val} {m : M Opd} (hm : Ends cut v m) : Ends cut v (inScope w m) :=
   after .getEnv fun _ => after (.setEnv _) fun _ => hm.seq fun x => quiet (.leaveScope _ x)
 
-theorem values {ev : Expr → M Opd} : ∀ {es : List Expr}, (∀ e ∈ es, Ends cut v (ev e)) →
+theorem values : ∀ {es : List Expr}, (∀ e ∈ es, Ends cut v (ev e)) →
     Ends cut v (values ev es)
   | [], _ => quiet (.pure _)
   | e :: es, h => (h e (by simp)).value.bind fun _ =>
       (values (es := es) fun x m => h x (by simp [m])).andThen fun _ => .pure _
 
-theorem operands {ev : Expr → M Opd} : ∀ {es : List Expr}, (∀ e ∈ es, Ends cut v (ev e)) →
+theorem operands : ∀ {es : List Expr}, (∀ e ∈ es, Ends cut v (ev e)) →
     Ends cut v (operands ev es)
   | [], _ => quiet (.pure _)
   | e :: es, h => (h e (by simp)).bind fun _ =>
       (operands (es := es) fun x m => h x (by simp [m])).andThen fun _ => .pure _
 
-theorem fieldValues {ev : Expr → M Opd} : ∀ {fs : List (Nat × Expr)},
+theorem fieldValues : ∀ {fs : List (Nat × Expr)},
     (∀ f ∈ fs, Ends cut v (ev f.2)) → Ends cut v (fieldValues ev fs)
   | [], _ => quiet (.pure _)
   | (k, e) :: fs, h => (h (k, e) (by simp)).value.bind fun _ =>
@@ -126,9 +127,8 @@ theorem fieldValues {ev : Expr → M Opd} : ∀ {fs : List (Nat × Expr)},
 
 /-- A call ends if its arguments end and its body ends. The body may count the gas site of the
 function. -/
-theorem call {ev : Expr → M Opd} {f : Nat} {as : List Expr} {rs : List Place}
-    (ha : ∀ e ∈ as, Ends cut v (ev e)) (body : ∀ d, P[f]? = some d →
-      if d.site then Ends cut (v + 1) (ev d.body) else Ends cut v (ev d.body)) :
+theorem call {f : Nat} {as : List Expr} {rs : List Place} (ha : ∀ e ∈ as, Ends cut v (ev e))
+    (body : ∀ d, P[f]? = some d → if d.site then Ends cut (v + 1) (ev d.body) else Ends cut v (ev d.body)) :
     Ends cut v (step P (visit cut) ev (.call f as rs)) := by
   refine .lifted fun d found => (values ha).bind fun vs => after .getEnv fun caller =>
     after (.lift _) fun ws => after (.require _) fun _ => ?_

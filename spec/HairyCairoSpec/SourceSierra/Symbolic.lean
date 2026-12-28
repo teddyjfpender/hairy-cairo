@@ -27,6 +27,8 @@ inductive SV where
   /-- An array with a known length. -/
   | arr (vs : List SV)
 
+variable {w : World} {fs : List Fact} {env : List SV} {base : Nat} {g : Nat → Term}
+
 namespace SV
 
 mutual
@@ -57,7 +59,7 @@ def Forms (w : World) : List Ty → List SV → Prop
   | [], vs => vs = []
   | t :: ts, vs => ∃ v us, vs = v :: us ∧ Form w t v ∧ Forms w ts us
 
-theorem form_of {w : World} : ∀ {t : Ty} {v : SV}, t.has (v.den w) = true → Form w t v
+theorem form_of : ∀ {t : Ty} {v : SV}, t.has (v.den w) = true → Form w t v
   | .nonzero t, v, h => form_of (t := t) (by simp only [Ty.has, Bool.and_eq_true] at h; exact h.1)
   | .felt, v, h | .int _, v, h | .tup _, v, h | .enm _, v, h | .arr _, v, h => by
     cases v <;> simp only [den, Ty.has, Bool.false_eq_true, Bool.and_eq_true, decide_eq_true_eq] at h
@@ -67,7 +69,7 @@ theorem form_of {w : World} : ∀ {t : Ty} {v : SV}, t.has (v.den w) = true → 
       | exact ⟨_, rfl, h⟩
       | (obtain ⟨rfl, h⟩ := h; exact ⟨_, rfl, h⟩)
 
-theorem forms_of {w : World} : ∀ {ts : List Ty} {vs : List SV}, Ty.hasAll ts (dens w vs) = true →
+theorem forms_of : ∀ {ts : List Ty} {vs : List SV}, Ty.hasAll ts (dens w vs) = true →
     Forms w ts vs
   | [], [], _ => rfl
   | [], _ :: _, h | _ :: _, [], h => by simp [dens, Ty.hasAll] at h
@@ -125,24 +127,24 @@ theorem dens_eq (w : World) : ∀ vs : List SV, dens w vs = vs.map (den w)
   | v :: vs => by rw [dens, dens_eq w vs, List.map_cons]
 
 mutual
-theorem den_subst {w : World} {g : Nat → Term} : ∀ v : SV,
+theorem den_subst : ∀ v : SV,
     (v.subst g).den w = v.den fun i => (g i).eval w
   | .felt t | .int _ t => by simp only [subst, den, Term.eval_subst]
   | .tup vs | .arr vs => by simp only [subst, den, dens_substs vs]
   | .enm k v => by simp only [subst, den, den_subst v]
-theorem dens_substs {w : World} {g : Nat → Term} : ∀ vs : List SV,
+theorem dens_substs : ∀ vs : List SV,
     dens w (substs g vs) = dens (fun i => (g i).eval w) vs
   | [] => rfl
   | v :: vs => by simp only [substs, dens, den_subst v, dens_substs vs]
 end
 
 mutual
-theorem den_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) : ∀ {v : SV},
+theorem den_congr {n : Nat} {w' : World} (h : ∀ i < n, w i = w' i) : ∀ {v : SV},
     v.within n = true → v.den w = v.den w'
   | .felt t, b | .int _ t, b => by simp only [den, Term.eval_congr h b]
   | .tup vs, b | .arr vs, b => by simp only [den, dens_congr h (vs := vs) b]
   | .enm k v, b => by simp only [den, den_congr h (v := v) b]
-theorem dens_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) : ∀ {vs : List SV},
+theorem dens_congr {n : Nat} {w' : World} (h : ∀ i < n, w i = w' i) : ∀ {vs : List SV},
     withins n vs = true → dens w vs = dens w' vs
   | [], _ => rfl
   | v :: vs, b => by
@@ -167,10 +169,10 @@ def set : SV → List Nat → SV → Option SV
       some (.tup (vs.set k v'))
   | _, _ :: _, _ => none
 
-theorem dens_get {w : World} {vs : List SV} {k : Nat} {v : SV} (h : vs[k]? = some v) :
+theorem dens_get {vs : List SV} {k : Nat} {v : SV} (h : vs[k]? = some v) :
     (dens w vs)[k]? = some (v.den w) := by rw [dens_eq, List.getElem?_map, h]; rfl
 
-theorem get_den {w : World} : ∀ {ks : List Nat} {v x : SV}, v.get ks = some x →
+theorem get_den : ∀ {ks : List Nat} {v x : SV}, v.get ks = some x →
     (v.den w).get ks = some (x.den w)
   | [], v, x, h => by
     have : v = x := by cases v <;> simpa [get] using h
@@ -181,7 +183,7 @@ theorem get_den {w : World} : ∀ {ks : List Nat} {v x : SV}, v.get ks = some x 
       obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
       simp only [den, Val.get, dens_get hu, Option.bind_some, get_den h]
 
-theorem set_den {w : World} {x : SV} : ∀ {ks : List Nat} {v y : SV}, v.set ks x = some y →
+theorem set_den {x : SV} : ∀ {ks : List Nat} {v y : SV}, v.set ks x = some y →
     (v.den w).set ks (x.den w) = some (y.den w)
   | [], v, y, h => by
     have : x = y := by cases v <;> simpa [set] using h
@@ -203,8 +205,7 @@ def notZero (fs : List Fact) : SV → Bool
   | .tup [.int _ a, .int _ b] => atLeast fs (.sub (.add a b) (.num 1))
   | _ => false
 
-theorem notZero_sound {w : World} {fs : List Fact} (h : Holds w fs) {v : SV}
-    (ok : notZero fs v = true) : (v.den w).zero = false := by
+theorem notZero_sound (h : Holds w fs) {v : SV} (ok : notZero fs v = true) : (v.den w).zero = false := by
   unfold notZero at ok; split at ok
   · simpa [den, Val.zero] using apart_sound h ok
   · next t => simpa [den, Val.zero] using fun e : t.eval w = 0 => apart_sound h ok (by rw [e]; rfl)
@@ -239,16 +240,15 @@ def hasAt (fs : List Fact) : List Ty → Nat → SV → Bool
   | [], _, _ => false
 end
 
-theorem int_has {w : World} {fs : List Fact} (h : Holds w fs) {t : IntTy} {z : Term}
-    (lo : atLeast fs (.sub z (.num t.lo)) = true) (hi : atLeast fs (.sub (.num t.hi) z) = true) :
-    t.has (z.eval w) = true := by
+theorem int_has (h : Holds w fs) {t : IntTy} {z : Term} (lo : atLeast fs (.sub z (.num t.lo)) = true)
+    (hi : atLeast fs (.sub (.num t.hi) z) = true) : t.has (z.eval w) = true := by
   have a := atLeast_sound h lo
   have b := atLeast_sound h hi
   simp only [Term.eval] at a b
   exact IntTy.has_iff.mpr (by omega)
 
 mutual
-theorem has_sound {w : World} {fs : List Fact} (h : Holds w fs) : ∀ {t : Ty} {v : SV},
+theorem has_sound (h : Holds w fs) : ∀ {t : Ty} {v : SV},
     has fs t v = true → t.has (v.den w) = true
   | .felt, .felt _, _ => rfl
   | .int t, .int s z, a => by
@@ -272,14 +272,14 @@ theorem has_sound {w : World} {fs : List Fact} (h : Holds w fs) : ∀ {t : Ty} {
   | .enm _, .felt _, a | .enm _, .int .., a | .enm _, .tup _, a | .enm _, .arr _, a
   | .arr _, .felt _, a | .arr _, .int .., a | .arr _, .tup _, a | .arr _, .enm .., a => by
     simp [has] at a
-theorem hasAll_sound {w : World} {fs : List Fact} (h : Holds w fs) :
+theorem hasAll_sound (h : Holds w fs) :
     ∀ {ts : List Ty} {vs : List SV}, hasAll fs ts vs = true → Ty.hasAll ts (dens w vs) = true
   | [], [], _ => rfl
   | t :: ts, v :: vs, a => by
     simp only [hasAll, Bool.and_eq_true] at a
     simp only [dens, Ty.hasAll, has_sound h a.1, hasAll_sound h a.2, Bool.and_self]
   | [], _ :: _, a | _ :: _, [], a => by simp [hasAll] at a
-theorem hasAt_sound {w : World} {fs : List Fact} (h : Holds w fs) :
+theorem hasAt_sound (h : Holds w fs) :
     ∀ {ts : List Ty} {k : Nat} {v : SV}, hasAt fs ts k v = true → Ty.hasAt ts k (v.den w) = true
   | t :: _, 0, v, a => by simp only [hasAt] at a; exact has_sound h a
   | _ :: ts, k + 1, v, a => by simp only [hasAt] at a; exact hasAt_sound h (ts := ts) a
@@ -305,7 +305,7 @@ def agrees (fs : List Fact) : List SV → List SV → Bool
 end
 
 mutual
-theorem agree_sound {w : World} {fs : List Fact} (h : Holds w fs) : ∀ {a b : SV},
+theorem agree_sound (h : Holds w fs) : ∀ {a b : SV},
     agree fs a b = true → a.den w = b.den w
   | .felt a, .felt b, e => by
     simp only [agree] at e
@@ -331,7 +331,7 @@ theorem agree_sound {w : World} {fs : List Fact} (h : Holds w fs) : ∀ {a b : S
   | .enm .., .felt _, e | .enm .., .int .., e | .enm .., .tup _, e | .enm .., .arr _, e
   | .arr _, .felt _, e | .arr _, .int .., e | .arr _, .tup _, e | .arr _, .enm .., e => by
     simp [agree] at e
-theorem agrees_sound {w : World} {fs : List Fact} (h : Holds w fs) : ∀ {as bs : List SV},
+theorem agrees_sound (h : Holds w fs) : ∀ {as bs : List SV},
     agrees fs as bs = true → dens w as = dens w bs
   | [], [], _ => rfl
   | a :: as, b :: bs, e => by
@@ -392,24 +392,24 @@ def withins (n : Nat) : List SOpd → Bool
 end
 
 mutual
-theorem den_subst {w : World} {g : Nat → Term} : ∀ o : SOpd,
+theorem den_subst : ∀ o : SOpd,
     (o.subst g).den w = o.den fun i => (g i).eval w
   | .val v => by simp only [subst, den, SV.den_subst]
   | .place p => rfl
   | .tup os => by simp only [subst, den, dens_substs os]
-theorem dens_substs {w : World} {g : Nat → Term} : ∀ os : List SOpd,
+theorem dens_substs : ∀ os : List SOpd,
     dens w (substs g os) = dens (fun i => (g i).eval w) os
   | [] => rfl
   | o :: os => by simp only [substs, dens, den_subst o, dens_substs os]
 end
 
 mutual
-theorem den_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) : ∀ {o : SOpd},
+theorem den_congr {n : Nat} {w' : World} (h : ∀ i < n, w i = w' i) : ∀ {o : SOpd},
     o.within n = true → o.den w = o.den w'
   | .val v, b => by simp only [den, SV.den_congr h (v := v) b]
   | .place _, _ => rfl
   | .tup os, b => by simp only [den, dens_congr h (os := os) b]
-theorem dens_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) : ∀ {os : List SOpd},
+theorem dens_congr {n : Nat} {w' : World} (h : ∀ i < n, w i = w' i) : ∀ {os : List SOpd},
     withins n os = true → dens w os = dens w' os
   | [], _ => rfl
   | o :: os, b => by
@@ -417,7 +417,7 @@ theorem dens_congr {n : Nat} {w w' : World} (h : ∀ i < n, w i = w' i) : ∀ {o
     simp only [dens, den_congr h b.1, dens_congr h b.2]
 end
 
-theorem dens_append {w : World} : ∀ {as bs : List SOpd},
+theorem dens_append : ∀ {as bs : List SOpd},
     dens w (as ++ bs) = dens w as ++ dens w bs
   | [], _ => rfl
   | a :: as, bs => by simp only [List.cons_append, dens, dens_append (as := as)]
@@ -425,8 +425,8 @@ theorem dens_append {w : World} : ∀ {as bs : List SOpd},
 /-- Reads a place. -/
 def readPlace (env : List SV) (p : Place) : Option SV := env[p.slot]?.bind (·.get p.path)
 
-theorem readPlace_sound {w : World} {env : List SV} {p : Place} {v : SV}
-    (h : readPlace env p = some v) : p.read (SV.dens w env) = some (v.den w) := by
+theorem readPlace_sound {p : Place} {v : SV} (h : readPlace env p = some v) :
+    p.read (SV.dens w env) = some (v.den w) := by
   obtain ⟨u, hu, h⟩ := Option.bind_eq_some_iff.mp h
   simp only [Place.read, SV.dens_get hu, Option.bind_some, SV.get_den h]
 
@@ -435,7 +435,7 @@ def readPlaces (env : List SV) : List Place → Option (List SV)
   | [] => some []
   | p :: ps => do some ((← readPlace env p) :: (← readPlaces env ps))
 
-theorem readPlaces_sound {w : World} {env : List SV} : ∀ {ps : List Place} {vs : List SV},
+theorem readPlaces_sound : ∀ {ps : List Place} {vs : List SV},
     readPlaces env ps = some vs → Place.readAll (SV.dens w env) ps = some (SV.dens w vs)
   | [], vs, h => by cases h; rfl
   | p :: ps, vs, h => by
@@ -457,7 +457,7 @@ def forceAll (env : List SV) : List SOpd → Option (List SV)
 end
 
 mutual
-theorem force_sound {w : World} {env : List SV} : ∀ {o : SOpd} {v : SV}, o.force env = some v →
+theorem force_sound : ∀ {o : SOpd} {v : SV}, o.force env = some v →
     (o.den w).force (SV.dens w env) = some (v.den w)
   | .val _, _, h => by simp only [force, Option.some.injEq] at h; subst h; rfl
   | .place p, _, h => by
@@ -466,7 +466,7 @@ theorem force_sound {w : World} {env : List SV} : ∀ {o : SOpd} {v : SV}, o.for
     simp only [force, Option.map_eq_some_iff] at h
     obtain ⟨vs, h, rfl⟩ := h
     simp only [den, Opd.force, forceAll_sound h, Option.map_some, SV.den]
-theorem forceAll_sound {w : World} {env : List SV} : ∀ {os : List SOpd} {vs : List SV},
+theorem forceAll_sound : ∀ {os : List SOpd} {vs : List SV},
     forceAll env os = some vs → Opd.forceAll (SV.dens w env) (dens w os) = some (SV.dens w vs)
   | [], _, h => by simp only [forceAll, Option.some.injEq] at h; subst h; rfl
   | o :: os, _, h => by
@@ -489,7 +489,7 @@ def closeAll (env : List SV) (base : Nat) : List SOpd → Option (List SOpd)
 end
 
 mutual
-theorem close_sound {w : World} {env : List SV} {base : Nat} : ∀ {o p : SOpd},
+theorem close_sound : ∀ {o p : SOpd},
     o.close env base = some p → (o.den w).close (SV.dens w env) base = some (p.den w)
   | .val _, _, h => by simp only [close, Option.some.injEq] at h; subst h; rfl
   | .place p, _, h => by
@@ -504,7 +504,7 @@ theorem close_sound {w : World} {env : List SV} {base : Nat} : ∀ {o p : SOpd},
     simp only [close, Option.map_eq_some_iff] at h
     obtain ⟨vs, h, rfl⟩ := h
     simp only [den, Opd.close, closeAll_sound h, Option.map_some]
-theorem closeAll_sound {w : World} {env : List SV} {base : Nat} : ∀ {os ps : List SOpd},
+theorem closeAll_sound : ∀ {os ps : List SOpd},
     closeAll env base os = some ps →
       Opd.closeAll (SV.dens w env) base (dens w os) = some (dens w ps)
   | [], _, h => by simp only [closeAll, Option.some.injEq] at h; subst h; rfl

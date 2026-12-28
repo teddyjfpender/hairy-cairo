@@ -110,6 +110,9 @@ theorem fill_implicit {α : Type} {rc gas : α} : ∀ {ts : List Nat} {us as : L
 
 /-! ## Sierra types of the arguments -/
 
+variable {P : Cairo.Program} {i : Cairo.Invocation} {d : Cairo.Decl} {full : Prop} {H : RunContext} {w : World}
+  {fs : List Fact}
+
 /-- The cell is shown to be in the domain. -/
 def cellOk (fs : List Fact) : Refine.TypedFlow.Cell → Term → Bool
   | .field, _ | .rc, _ => true
@@ -125,9 +128,8 @@ def cellOk (fs : List Fact) : Refine.TypedFlow.Cell → Term → Bool
   | .bit, t => vanishes fs t || vanishes fs (.sub t (.num 1))
   | _, _ => false
 
-theorem cellOk_sound {w : World} {fs : List Fact} (h : Holds w fs)
-    {c : Refine.TypedFlow.Cell} {t : Term}
-    (ok : cellOk fs c t = true) : c.ok (Felt.ofInt (t.eval w)) := by
+theorem cellOk_sound (h : Holds w fs) {c : Refine.TypedFlow.Cell} {t : Term} (ok : cellOk fs c t = true) :
+    c.ok (Felt.ofInt (t.eval w)) := by
   cases c <;> simp only [cellOk, Bool.false_eq_true, Bool.and_eq_true, Bool.or_eq_true,
     decide_eq_true_eq] at ok <;> simp only [Refine.TypedFlow.Cell.ok]
   case word b =>
@@ -163,8 +165,7 @@ def cellsOk (fs : List Fact) : List Refine.TypedFlow.Cell → Cells → Bool
   | c :: cs, t :: ts => cellOk fs c t && cellsOk fs cs ts
   | _, _ => false
 
-theorem cellsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
-    ∀ {cs : List Refine.TypedFlow.Cell} {ts : Cells}, cellsOk fs cs ts = true →
+theorem cellsOk_sound (h : Holds w fs) : ∀ {cs : List Refine.TypedFlow.Cell} {ts : Cells}, cellsOk fs cs ts = true →
       Refine.TypedFlow.Good cs (cellsDen w ts)
   | [], [], _ => .nil
   | [], _ :: _, e | _ :: _, [], e => by cases e
@@ -177,8 +178,8 @@ def variantOk (fs : List Fact) (s x y : Term) : Bool :=
   (vanishes fs (.sub s (.num 5)) && vanishes fs x) || vanishes fs (.sub s (.num 3)) ||
     (vanishes fs (.sub s (.num 1)) && vanishes fs x && vanishes fs y)
 
-theorem variantOk_sound {w : World} {fs : List Fact} (h : Holds w fs) {s x y : Term}
-    (ok : variantOk fs s x y = true) : Refine.TypedFlow.VariantOK (Felt.ofInt (s.eval w))
+theorem variantOk_sound (h : Holds w fs) {s x y : Term} (ok : variantOk fs s x y = true) :
+    Refine.TypedFlow.VariantOK (Felt.ofInt (s.eval w))
       (Felt.ofInt (x.eval w)) (Felt.ofInt (y.eval w)) := by
   have tag : ∀ {k : Int}, vanishes fs (.sub s (.num k)) = true →
       Felt.ofInt (s.eval w) = Felt.ofInt k := fun e => ofInt_eq_iff.mpr (vanishes_sound h e)
@@ -201,8 +202,7 @@ def argsOk (fs : List Fact) : List Refine.TypedFlow.Ty → List Cells → Bool
       atLeast fs (.sub (.add x y) (.num 1)) && argsOk fs ts vs
   | _, _ => false
 
-theorem argsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
-    ∀ {ts : List Refine.TypedFlow.Ty} {vs : List Cells}, argsOk fs ts vs = true →
+theorem argsOk_sound (h : Holds w fs) : ∀ {ts : List Refine.TypedFlow.Ty} {vs : List Cells}, argsOk fs ts vs = true →
       Refine.TypedFlow.Typed ts (vs.map (cellsDen w))
   | [], [], _ => .nil
   | [], _ :: _, e => by cases e
@@ -284,10 +284,8 @@ def showsWords (fs : List Fact) (heap : List Stored) (cells : Cells) (d : List T
       heap.any fun h => vanishes fs (.sub a h.start) && sameCells fs h.cells d
   | _ => false
 
-theorem showsWords_sound {full : Prop} {H : RunContext} {w : World} {fs : List Fact}
-    {heap : List Stored} (k : Known full H w fs heap) {cells : Cells} {d : List Term}
-    (ok : showsWords fs heap cells d = true) (f : full) :
-    PanicWords H.heap (cellsDen w cells) (words w d) := by
+theorem showsWords_sound {heap : List Stored} (k : Known full H w fs heap) {cells : Cells} {d : List Term}
+    (ok : showsWords fs heap cells d = true) (f : full) : PanicWords H.heap (cellsDen w cells) (words w d) := by
   unfold showsWords at ok
   split at ok
   case h_2 => cases ok
@@ -339,8 +337,7 @@ def SEnd.shownAs (w : World) (e : SEnd) : Option Cairo.Ending :=
   | .out => some .outOfGas
   | _ => none
 
-theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semantic.Mode}
-    {metered : Bool} {price : Nat} {f : SFunc} {d : Cairo.Decl} {a : Alt} {e : SEnd}
+theorem endingOk_sound {mode : Semantic.Mode} {metered : Bool} {price : Nat} {f : SFunc} {a : Alt} {e : SEnd}
     (k : Known full H w a.facts a.heap) (ok : endingOk p mode metered price f d a e = true) :
     (a.outs.map (cellsDen w)).map List.length = widths p f ∧
     ∃ x g, SEnd.shownAs w e = some x ∧ (x = .outOfGas → metered = true ∧ 1 ≤ price ∧
@@ -392,9 +389,9 @@ theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semant
 noncomputable def start (P : Cairo.Program) (i : Cairo.Invocation) : Run := fun cut =>
   Cairo.den P cut (.call i.entry (i.args.map .lit) (Cairo.Place.slots 0 i.refs.length)) ⟨i.refs, 0⟩
 
-theorem behaves_of_run {P : Cairo.Program} {i : Cairo.Invocation} {r : Cairo.Res Cairo.Opd}
-    {e : Option Cairo.Ending} {τ : Cairo.Tariff} (runs : τ.refuses i = false)
-    (run : start P i (τ.cut i) = r) (ending : r.ending? = some e) : Cairo.Behaves P τ i e := by
+theorem behaves_of_run {r : Cairo.Res Cairo.Opd} {e : Option Cairo.Ending} {τ : Cairo.Tariff}
+    (runs : τ.refuses i = false) (run : start P i (τ.cut i) = r) (ending : r.ending? = some e) :
+    Cairo.Behaves P τ i e := by
   obtain ⟨N, hN⟩ := Cairo.den_limit P (τ.cut i)
     (.call i.entry (i.args.map .lit) (Cairo.Place.slots 0 i.refs.length)) ⟨i.refs, 0⟩
   exact .done N e runs (by
@@ -417,10 +414,8 @@ arguments. -/
 def outer (d : Cairo.Decl) (e : Nat) (vals : List SV) : SCfg :=
   ⟨.enter e, [.leave d (vals.drop d.args.length) (Cairo.Place.slots 0 d.refs.length)], vals⟩
 
-theorem outer_start {P : Cairo.Program} {i : Cairo.Invocation} {d : Cairo.Decl} {w : World}
-    {vals : List SV} (known : P[i.entry]? = some d)
-    (ta : Cairo.Ty.hasAll d.args i.args = true) (tr : Cairo.Ty.hasAll d.refs i.refs = true)
-    (same : SV.dens w vals = i.args ++ i.refs) (cut : Option Nat) :
+theorem outer_start {vals : List SV} (known : P[i.entry]? = some d) (ta : Cairo.Ty.hasAll d.args i.args = true)
+    (tr : Cairo.Ty.hasAll d.refs i.refs = true) (same : SV.dens w vals = i.args ++ i.refs) (cut : Option Nat) :
     start P i cut = ((outer d i.entry vals).den w 0).den P cut := by
   have la := Cairo.Ty.hasAll_length ta
   have lr := Cairo.Ty.hasAll_length tr
@@ -455,8 +450,7 @@ def CallRight (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl)
 def shapeArgs (d : Cairo.Decl) (vals : List SV) : List Cells :=
   ((d.args ++ d.refs).zip vals).map fun x => SV.cells x.1 x.2
 
-theorem shapeArgs_den {d : Cairo.Decl} {w : World} {vals : List SV} {i : Cairo.Invocation}
-    (same : SV.dens w vals = i.args ++ i.refs) :
+theorem shapeArgs_den {vals : List SV} (same : SV.dens w vals = i.args ++ i.refs) :
     (shapeArgs d vals).map (cellsDen w) = userArgs d i := by
   unfold shapeArgs userArgs
   rw [← same, SV.dens_eq, List.zip_map_right, List.map_map, List.map_map]
@@ -487,8 +481,7 @@ structure ShapeCheck (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cair
   endings : (alts.all fun a => (finish cx.P a.facts (resumeAt (outer d e s.vals) a.ending
     (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode cx.metered cx.price f d a x) = true
 
-theorem finish_sound {P : Cairo.Program} {w : World} {fs : List Fact} (h : Holds w fs) {c : SCfg}
-    {e : SEnd} (ok : finish P fs c = some e) (v : Nat) (cut : Option Nat) :
+theorem finish_sound (h : Holds w fs) {c : SCfg} {e : SEnd} (ok : finish P fs c = some e) (v : Nat) (cut : Option Nat) :
     (c.den w v).den P cut = e.den w v ∧ (e.den w v).visits = some v := by
   unfold finish at ok
   split at ok
@@ -502,8 +495,8 @@ theorem finish_sound {P : Cairo.Program} {w : World} {fs : List Fact} (h : Holds
     · cases ok
 
 /-- The ending of the whole run. -/
-theorem shownAs_ending {w : World} {e : SEnd} {x : Cairo.Ending} (h : SEnd.shownAs w e = some x)
-    (v : Nat) : (e.den w v).ending? = some (some x) := by
+theorem shownAs_ending {e : SEnd} {x : Cairo.Ending} (h : SEnd.shownAs w e = some x) (v : Nat) :
+    (e.den w v).ending? = some (some x) := by
   obtain ⟨f, env⟩ := e
   unfold SEnd.shownAs at h
   split at h <;> cases h
@@ -511,8 +504,7 @@ theorem shownAs_ending {w : World} {e : SEnd} {x : Cairo.Ending} (h : SEnd.shown
   · next q => simp only at q; subst q; rfl
   · next q => simp only at q; subst q; rfl
 
-theorem shownAs_ends {w : World} {e : SEnd} {x : Cairo.Ending} (h : SEnd.shownAs w e = some x) :
-    x ≠ .diverged := by
+theorem shownAs_ends {e : SEnd} {x : Cairo.Ending} (h : SEnd.shownAs w e = some x) : x ≠ .diverged := by
   unfold SEnd.shownAs at h
   split at h <;> cases h <;> exact nofun
 
@@ -525,14 +517,11 @@ theorem withins_drop {n : Nat} : ∀ {k : Nat} {vs : List SV}, SV.withins n vs =
     exact withins_drop (k := k) h.2
 
 /-- **A checked shape is right for each of its calls.** -/
-theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : Cairo.Decl}
-    {i : Cairo.Invocation} {s : Shape} {args : List Cells} {alts : List Alt} {w : World}
-    (c : ShapeCheck cx mode f d i.entry s args alts) (known : cx.P[i.entry]? = some d)
-    (low : i.gas < 2 ^ 64) (ta : Cairo.Ty.hasAll d.args i.args = true)
-    (tr : Cairo.Ty.hasAll d.refs i.refs = true)
-    (scope : (s.facts.all fun x => x.term.below s.ints) = true)
-    (vals : SV.withins s.ints s.vals = true) (holds : Holds w s.facts)
-    (same : SV.dens w s.vals = i.args ++ i.refs) (rc : Nat) : CallRight cx mode f d i rc := by
+theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {s : Shape} {args : List Cells}
+    {alts : List Alt} (c : ShapeCheck cx mode f d i.entry s args alts) (known : cx.P[i.entry]? = some d)
+    (low : i.gas < 2 ^ 64) (ta : Cairo.Ty.hasAll d.args i.args = true) (tr : Cairo.Ty.hasAll d.refs i.refs = true)
+    (scope : (s.facts.all fun x => x.term.below s.ints) = true) (vals : SV.withins s.ints s.vals = true)
+    (holds : Holds w s.facts) (same : SV.dens w s.vals = i.args ++ i.refs) (rc : Nat) : CallRight cx mode f d i rc := by
   -- Two more variables hold the base of the range-check segment and the gas counter.
   let u := World.put (World.put w s.ints rc) (s.ints + 1) i.gas
   have old : ∀ j < s.ints, w j = u j := fun j lt =>

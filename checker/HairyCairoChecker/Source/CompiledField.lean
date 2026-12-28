@@ -4,11 +4,12 @@ import HairyCairoSpec.Source.Contract
 import HairyCairoSpec.Source.FieldMix
 import HairyCairoSpec.Refine.MathField
 
-/-! # End-to-end execution of the two pinned felt_arith entry points
+/-!
+# The machine runs of `felt_arith`
 
-The arithmetic specification is an equality of natural-number residues.
-The code has a single division constraint and no hints. The witness fixes
-every temporary, both tag and padding, and the complete nested call frame.
+The specification of the division is an equation between natural numbers modulo the prime. The code has one
+constraint for it and no hints. The image fixes every temporary, both the tag and the padding of the result, and
+the frame of the nested call.
 -/
 
 namespace HairyCairoChecker.Source.CompiledField
@@ -21,11 +22,11 @@ def literal (raw : Int) : Option Felt :=
   let r := (raw % (PRIME : Int)).toNat
   if r = 0 then none else some (Felt.ofNat' r)
 
+private theorem canonical (x : Felt) : Felt.ofNat' x.val = x := Fin.ext (Nat.mod_eq_of_lt x.isLt)
+
 private theorem literal_normal (raw : Int) :
     literal raw = if (Felt.ofInt raw).val = 0 then none else some (Felt.ofInt raw) := by
-  have rep (x : Felt) : Felt.ofNat' x.val = x :=
-    Fin.ext ((Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt x.isLt))
-  simp only [literal, ← Felt.val_ofInt, rep]
+  simp only [literal, ← Felt.val_ofInt, canonical]
 
 /-- Exactly the value carried by the nonzero arm can replace the pair of operations. -/
 theorem literal_iff (raw : Int) (y : Felt) :
@@ -151,9 +152,7 @@ theorem meaning_eq (w : Case) : meaning w = some (answer w) := by
     | caller => simp only [FieldMix.main, caller_inputs, Case.pair]
   unfold meaning
   rw [inputs, eval_eq]
-  have encode (f : Felt) : Felt.ofNat' f.val = f :=
-    Fin.ext ((Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt f.isLt))
-  simp only [Option.map_some, encode, answer]
+  simp only [Option.map_some, canonical, answer]
 
 /-- Admission fixes every source byte. No caller input is selected by a producer. -/
 def model : Semantics ByteArray Case (List Sierra.Value) where

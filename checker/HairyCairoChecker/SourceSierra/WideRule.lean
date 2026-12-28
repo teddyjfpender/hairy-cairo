@@ -59,24 +59,6 @@ theorem quad_eval {x y z u : Term} {a b c d : Felt} (ex : x.eval w = a.val) (ey 
     (limbTerm [x, y, z, u]).eval w = (quadValue a b c d : Nat) := by
   simp only [limbTerm, Term.eval, ex, ey, ez, eu, quadValue, limbSize]; omega
 
-/-- A felt from its canonical integer. -/
-theorem ofNat_val (x : Felt) : Felt.ofNat' x.val = x := by rw [← Felt.ofInt_natCast, ofInt_val]
-
-/-- The values of new variables, one by one. -/
-theorem extend_at (w : World) (n k : Nat) (xs : List Int) {x : Int} (e : xs[k]? = some x) :
-    World.extend w n xs (n + k) = x := by
-  rw [World.extend_new, List.getD_eq_getElem?_getD, e]; rfl
-
-/-- New variables change no old term. -/
-theorem old_eval {t : Term} (below : t.below n = true) (xs : List Int) :
-    t.eval (World.extend w n xs) = t.eval w :=
-  (Term.eval_congr (World.extend_old w n xs) below).symm
-
-/-- The canonical integer of an old cell, after new variables. -/
-theorem old_val (h : Holds w fs) {t : Term} (ok : canonical fs t = true) (below : t.below n = true)
-    (xs : List Int) : t.eval (World.extend w n xs) = (Felt.ofInt (t.eval w)).val :=
-  (old_eval below xs).trans (val_of h ok).symm
-
 /-! ## Zero -/
 
 /-- `u256_is_zero`. Neither limb is negative, so the number is zero exactly if both limbs are. -/

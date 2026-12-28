@@ -19,11 +19,15 @@ abbrev Word := Fin (2^128)
 /-- A u128 value occupies one felt. -/
 def cell (n : Word) : Felt := Felt.ofNat' n.val
 
+/-- A number below 2^128 is its own field element. -/
+theorem small (n : Nat) (bound : n < 2^128) : (Felt.ofNat' n).val = n := by
+  rw [Felt.val_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans bound (by decide))]
+
 /-- A u128 fits in the field. -/
-theorem value (n : Word) : (cell n).val = n.val := by
-  rw [cell, Felt.val_ofNat', Nat.mod_eq_of_lt]
-  have := n.isLt
-  rw [PRIME_eq]; omega
+theorem value (n : Word) : (cell n).val = n.val := small n.val n.isLt
+
+/-- The premise of each checked operation. -/
+theorem fits (n : Word) : (cell n).val < 2^128 := (value n).symm ▸ n.isLt
 
 /-- The four parameters at the entry of the checked program. -/
 def arguments (rc : Felt) (payer payee amount : Word) : List Sierra.Value :=
@@ -53,8 +57,6 @@ private theorem full : Returns code (context credit) 28 [] [[100,101]] := by
   refine .invoke (b := 0) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl rfl ?_
   refine .invoke (b := 0) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl rfl ?_
   exact .call rfl rfl (builds credit) rfl (.ret rfl rfl)
-
-private theorem fits (x : Word) : (cell x).val < 2^128 := (value x).symm ▸ x.isLt
 
 /-- The debit check is first, even if the credit would fail too. -/
 theorem debit_run (rc : Felt) (x y z : Word) (short : x.val < z.val) :
