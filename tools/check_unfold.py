@@ -1,6 +1,6 @@
 """Test `hc-opt unfold` and `tools/unfold_class.py` on the pinned ERC20 of OpenZeppelin.
 
-The checker has to accept the new class, no recorded call may cost more, each has to give the same results and effects
+The checker has to accept the new class and its CASM, no recorded call may cost more, each has to give the same results and effects
 in the pinned compiler's VM, and `transfer` has to save at least a tenth. Then the new program is changed in one place
 at a time: a constant, the order of two operands, or of two words in an array. The checker has to refuse each of
 these programs. Run after building hc-oracle, hc-check, hc-opt and o2-run.
@@ -92,7 +92,17 @@ def main():
         a, b = next(r["gas_consumed"] for r in rows if r["name"] == "transfer" and r["status"] == "success")
         require(10 * b <= 9 * a, f"transfer costs {b} in place of {a}")
 
-        doc = read(work / "new/input.sierra.json")
+        # The verdict behind `hc certify NEW --original OLD`, about the CASM of the new class.
+        sierra, entries, signatures = work / "new/input.sierra.json", work / "new/input.entries.json", work / "types.json"
+        casm, cert = work / "casm.json", work / "cert.json"
+        run([args.oracle, "casm", sierra, "--entry-costs", entries, "-o", casm])
+        run([args.oracle, "cert", sierra, "--entry-costs", entries, "--claims", "registry", "-o", cert])
+        signatures.write_text(run([args.oracle, "signatures", sierra]).stdout)
+        out = run([args.checker, "optimized-casm", work / "old/input.sierra.json", sierra, casm, cert,
+                   work / "old.costs.json", work / "new.costs.json", signatures, "--json"]).stdout
+        require(TRANSFER in json.loads(out)["entries"], "no verdict on the CASM")
+
+        doc = read(sierra)
         starts = sorted(f["entry_point"] for f in doc["funcs"]) + [len(doc["statements"])]
         start = next(f["entry_point"] for f in doc["funcs"] if f["id"]["id"] == TRANSFER)
         forged, costs, refused = work / "forged.json", work / "forged.costs.json", {}

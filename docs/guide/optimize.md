@@ -294,6 +294,22 @@ the check.** `hc verify` compares with `known.contract_class.json` and not with 
 
 Few contracts have such calls. [We found](../../bench/contracts/REPRICE.md#calls-on-constants) them in three of the 12 measured classes.
 
+### Entry points as one tree
+
+For the calls of a token, one more tool saves more than `hc optimize`. It opens all calls of an entry point and removes the
+work that is done twice or only passes results along:
+
+<!-- not run: it names a file of yours -->
+```sh
+python3 -I tools/unfold_class.py "$(command -v hc-oracle)" "$(command -v hc-check)" "$(command -v hc-opt)" \
+  OLD.contract_class.json -o NEW.contract_class.json
+hc certify NEW.contract_class.json --original OLD.contract_class.json --require optimized-to-original
+```
+
+The report of the first command says which functions changed and why the others did not. **The last command is the check**,
+as above. The code gets much longer, for a token more than three times, so look at `words` in the report and at the price of a declaration.
+Entry points with a loop do not change. We have not measured this tool together with `hc optimize`. [The measurements](../spec/25-improvement.md#257-what-is-left-in-a-token-call) are in chapter 25.
+
 ### What to expect
 
 On contracts that we did not use to tune the optimizer, the typical successful call saved **nothing or very little**.

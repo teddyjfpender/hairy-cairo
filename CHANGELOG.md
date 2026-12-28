@@ -37,6 +37,10 @@ This file lists what changed for people who use hairy-cairo.
   [From the source to optimized CASM](docs/spec/24-source-to-sierra.md#2485-from-the-source-to-optimized-casm).
 - `hc-opt known-calls` computes calls whose arguments are all constants, and the checker follows such a call itself. Few
   contracts have one. See [Optimize](docs/guide/optimize.md) and [the measurements](bench/contracts/REPRICE.md).
+- `hc-opt unfold` and `tools/unfold_class.py` write entry points without loops as one tree, before `hc optimize`. The unchanged checker
+  compares the result with the original. A `transfer` of the pinned ERC20 of
+  OpenZeppelin costs 173,800 gas in place of 196,330, and the code of the class gets more than three times as long. In classes with many
+  loops little changes. See [Optimize](docs/guide/optimize.md#entry-points-as-one-tree).
 
 ### Changed
 

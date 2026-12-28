@@ -743,3 +743,67 @@ The claim is about two class files and one call. A statement about a contract on
 7. **The source.** It starts at the Sierra of the original. That this Sierra does what its Cairo source says is another question.
 8. **The check itself.** The theorem is about the Lean definitions. You trust the compiled `hc-check`, and the table of types and
    prices from `hc-oracle`.
+
+## 25.7 What is left in a token call
+
+An ordinary token call pays mostly for requests to Starknet. The claim keeps their number, order and data, so no accepted
+rewrite can save that part. The table splits the measured gas of the successful calls of the pinned ERC20 of
+OpenZeppelin (`conformance/openzeppelin-erc20`). A request pays about 10,000 for itself, and the host charges
+extra for storage and events. "Rest" is all that is no request and no hash.
+
+| Call | Class | Gas | Requests | Of it paid at the host | Hashes | Rest | If hashes and rest were free |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `transfer` | original | 196,330 | 149,400 | 42,000 | 21,840 | 25,090 | 23.9% |
+| `transfer` | `hc optimize` | 184,650 | 149,400 | 42,000 | 10,920 | 24,330 | 19.1% |
+| `transfer` | unfolded | 173,800 | 149,400 | 42,000 | 10,920 | 13,480 | 14.0% |
+| `approve` | original | 76,430 | 55,000 | 12,000 | 9,710 | 11,720 | 28.0% |
+| `approve` | `hc optimize` | 76,430 | 55,000 | 12,000 | 9,710 | 11,720 | 28.0% |
+| `approve` | unfolded | 72,830 | 55,000 | 12,000 | 9,710 | 8,120 | 24.5% |
+| `transfer_from` | original | 306,170 | 224,300 | 63,000 | 41,260 | 40,610 | 26.7% |
+| `transfer_from` | `hc optimize` | 294,250 | 224,300 | 63,000 | 30,340 | 39,610 | 23.8% |
+| `transfer_from` | unfolded | 278,110 | 224,300 | 63,000 | 30,340 | 23,470 | 19.3% |
+| `balance_of` | original | 43,540 | 31,400 | 10,000 | 5,460 | 6,680 | 27.9% |
+| `balance_of` | `hc optimize` | 43,510 | 31,400 | 10,000 | 5,460 | 6,650 | 27.8% |
+| `balance_of` | unfolded | 41,980 | 31,400 | 10,000 | 5,460 | 5,120 | 25.2% |
+
+The last column is the ceiling: the saving if only the requests cost anything. No compiler reaches it. The hashes of
+storage addresses have to be computed, amounts and addresses have to be checked, and an operand of a request has to be in a cell.
+
+`hc optimize` drops the hashes that a transfer computes twice, and little else. `hc-opt unfold`
+([ADR 0081](../adr/0081-unfold-entry-points.md)) writes an entry point as one tree. In a `transfer` it saves the same hashes, and
+45% of what `hc optimize` leaves as rest. The call costs 11.5% less than the original and 5.9% less than after `hc optimize`.
+
+The unchanged checker accepts the whole new class, and `hc-check optimized-casm` accepts its CASM against the original
+Sierra. The next table has the recorded calls of nine classes. All give the same results, requests and effects, and none costs more.
+`hc optimize` did not run on these classes.
+
+| Class | Entry points unfolded | Calls | Gas before | Gas after | Saved | CASM words |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| death-mountain-renderer | 6 of 20 | 9 | 2,349,643 | 2,342,963 | 0.28% | 15,167 to 16,447 |
+| golden-token | 18 of 38 | 11 | 1,137,103 | 1,125,603 | 1.01% | 32,648 to 35,852 |
+| number-guess | 18 of 40 | 10 | 2,015,488 | 2,015,488 | 0.00% | 35,777 to 36,560 |
+| openzeppelin | 16 of 19 | 11 | 1,195,932 | 1,132,782 | 5.28% | 8,604 to 30,592 |
+| openzeppelin-account | 10 of 15 | 5 | 237,510 | 234,210 | 1.39% | 6,118 to 10,303 |
+| openzeppelin-erc721 | 13 of 27 | 12 | 2,001,704 | 1,986,864 | 0.74% | 13,866 to 16,332 |
+| openzeppelin-multisig | 5 of 22 | 14 | 1,750,370 | 1,728,700 | 1.24% | 10,787 to 12,931 |
+| vesu | 14 of 53 | 14 | 998,410 | 954,910 | 4.36% | 70,551 to 72,646 |
+| vesu-v2 | 17 of 53 | 15 | 1,083,080 | 1,052,080 | 2.86% | 62,881 to 65,433 |
+
+- **The code gets longer**, for the token from 8,604 to 30,592 words. Such a class costs more to declare. The limit of the
+  network is 81,920.
+- An entry point with a loop stays as it is, also if the loop is in a function that it calls. For that reason the
+  step changes little in most other classes. A later version could keep the loop as a call.
+- The checker refuses some entry points. The report of `tools/unfold_class.py` names the reason for each.
+- A version without the refunds that return next to nothing makes a `transfer` cheaper by another 1,100. The checker refuses it, because its
+  search for a graph does not pass a refund that only the old program makes.
+- We have not measured `hc optimize` on the unfolded classes.
+
+To repeat it, with the files of [the measurements](../../bench/contracts/REPRICE.md#reproduce) and `HC_OPT` set:
+
+<!-- not run: it needs the public classes -->
+```sh
+python3 -I bench/contracts/unfolded.py --ekubo "$CLASSES" --decoded build/decoded-ekubo --ecosystem "$work" \
+  --only openzeppelin --save build/unfolded --out build/unfolded.json
+python3 -I bench/contracts/spending.py --ekubo "$CLASSES" --decoded build/decoded-ekubo --ecosystem "$work" \
+  --only openzeppelin --saved build/unfolded --ceiling bench/contracts/spending.json --out build/unfolded-spending.json
+```
