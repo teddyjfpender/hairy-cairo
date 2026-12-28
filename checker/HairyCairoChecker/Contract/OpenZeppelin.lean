@@ -1,11 +1,11 @@
 import HairyCairoChecker.Contract.Summary
 
-/-! # The Cairo source of three entry points of the OpenZeppelin ERC20
+/-! # The Cairo source of four entry points of the OpenZeppelin ERC20
 
-`transferAct`, `approveAct` and `transferFromAct` are what the reader gives for the source of `ERC20Upgradeable` 4.0.1. They are written
-by hand here, and `summaryOf` compares them with what the reader gives in each run. The theorems say that this source runs the summaries
-of `Calls/Erc20.lean` in the specification. So every property that follows from a summary holds for the CASM of every class that
-`contract-source` accepts for the same source (`Link.carry`).
+`transferAct`, `approveAct`, `transferFromAct` and `transferFromCamelAct` are what the reader gives for the source of
+`ERC20Upgradeable` 4.0.1. They are written by hand here, and `summaryOf` compares them with what the reader gives in each run. The
+theorems say that this source runs the summaries of `Calls/Erc20.lean` in the specification. So every property that follows from a
+summary holds for the CASM of a class at each entry point with this source whose row `contract-source` accepts (`Link.carry`).
 
 The numbers are places in the frame. The source copies its values often, because each function that is called gets its own places.
 -/
@@ -86,7 +86,7 @@ private abbrev allowAct (x : Nat) (next : Act) : Act :=
   notZero x (Fin.ofNat _ approveFromZero) <| notZero (x + 1) (Fin.ofNat _ approveToZero) <| .letE (.tuple [at_ x, at_ (x + 1)]) <|
   copy (x + 2) <| store (allowed (x + 5)) (x + 6) <| nothing <| copies x <| emit (Fin.ofNat _ approvalName) (x + 8) <| nothing next
 
-/-! ## The three entry points -/
+/-! ## The four entry points -/
 
 /-- `transfer`. -/
 def transferAct : Act :=
@@ -96,14 +96,21 @@ def transferAct : Act :=
 def approveAct : Act :=
   address 1 <| amount 2 1 <| copy 0 <| copy 3 <| caller 6 <| copy 7 <| copy 4 <| copy 5 <| allowAct 8 <| nothing <| yes_ 21
 
-/-- `transfer_from`. The entry point `transferFrom` calls it and has a different frame, so it is not listed here. -/
-def transferFromAct : Act :=
-  address 1 <| address 2 <| amount 3 2 <| copy 0 <| copy 1 <| copy 4 <| caller 8 <| copy 5 <| copy 9 <| copy 7 <|
-  .letE (.tuple [at_ 10, at_ 11]) <| load (allowed 13) 14 <|
-  .letE (.prim .not [.prim (.eq .u256) [at_ 16, .lit (amountVal (2 ^ 256 - 1))]]) <| .test ⟨17, []⟩
-    (enough 16 12 (Fin.ofNat _ notAllowed) <| copy 10 <| copy 11 <| arith .sub 16 12 <| allowAct 19 <| nothing <| nothing <|
-      copies 5 <| moveAct 33)
-    (nothing <| copies 5 <| moveAct 19)
+/-- `transfer_from` after its arguments. Its own copies of them stand at `x`. -/
+private abbrev spendAct (x : Nat) : Act :=
+  caller (x + 3) <| copy x <| copy (x + 4) <| copy (x + 2) <| .letE (.tuple [at_ (x + 5), at_ (x + 6)]) <| load (allowed (x + 8)) (x + 9) <|
+  .letE (.prim .not [.prim (.eq .u256) [at_ (x + 11), .lit (amountVal (2 ^ 256 - 1))]]) <| .test ⟨x + 12, []⟩
+    (enough (x + 11) (x + 7) (Fin.ofNat _ notAllowed) <| copy (x + 5) <| copy (x + 6) <| arith .sub (x + 11) (x + 7) <|
+      allowAct (x + 14) <| nothing <| nothing <| copies x <| moveAct (x + 28))
+    (nothing <| copies x <| moveAct (x + 14))
+
+private abbrev spendArgs (next : Act) : Act := address 1 <| address 2 <| amount 3 2 <| copy 0 <| copy 1 <| copy 4 next
+
+/-- `transfer_from`. -/
+def transferFromAct : Act := spendArgs <| spendAct 5
+
+/-- `transferFrom`. It calls `transfer_from`, so there is one more copy of the arguments. -/
+def transferFromCamelAct : Act := spendArgs <| copies 5 <| spendAct 8
 
 /-! ## The source runs the summaries -/
 
@@ -152,6 +159,30 @@ local macro "allows" hash:term:max small:term:max : tactic => `(tactic| (
   refine .emitAmount rfl rfl rfl $small ?_
   skips))
 
+/-- Both forms of `transfer_from` run `transferFrom`. -/
+local macro "spends" hash:term:max : tactic => `(tactic| (
+  refine ⟨_, rfl, fun calldata => ?_⟩
+  refine .addressParam (by decide +kernel) fun sender rest _ => ?_
+  refine .addressParam (by decide +kernel) fun recipient rest _ => ?_
+  refine .amountParam (by decide +kernel) (fun _ _ => rfl) (fun _ _ => rfl) fun _ _ amount rest small => ?_
+  refine .lastParam (by decide +kernel) ?_
+  skips
+  refine .caller (fun _ => rfl) fun who _ => ?_
+  skips
+  refine .pure (.run rfl rfl) ?_; frame
+  refine .readAmount (fun _ => rfl) (hash_val₂ $hash _ _ _) (by decide +kernel) (fun _ _ => rfl) (fun _ _ => rfl)
+    fun _ _ allowance less => ?_
+  frame
+  refine .unlimited rfl less (fun _ => rfl) (fun _ => ?_) fun _ => ?_
+  · skips
+    moves $hash small
+  · frame
+    refine .enough rfl rfl less small (by decide +kernel) fun le => ?_
+    skips
+    refine .subtract rfl rfl less le ?_; frame
+    allows $hash (Nat.lt_of_le_of_lt (Nat.sub_le ..) less)
+    moves $hash small))
+
 include hash
 
 /-- **The source of `transfer` runs its summary.** -/
@@ -178,51 +209,50 @@ theorem approve_meets : Summarizes H P approveAct Calls.Erc20.approve := by
   exact .yes rfl rfl
 
 /-- **The source of `transfer_from` runs its summary.** -/
-theorem transferFrom_meets : Summarizes H P transferFromAct Calls.Erc20.transferFrom := by
-  refine ⟨_, rfl, fun calldata => ?_⟩
-  refine .addressParam (by decide +kernel) fun sender rest _ => ?_
-  refine .addressParam (by decide +kernel) fun recipient rest _ => ?_
-  refine .amountParam (by decide +kernel) (fun _ _ => rfl) (fun _ _ => rfl) fun _ _ amount rest small => ?_
-  refine .lastParam (by decide +kernel) ?_
-  skips
-  refine .caller (fun _ => rfl) fun who _ => ?_
-  skips
-  refine .pure (.run rfl rfl) ?_; frame
-  refine .readAmount (fun _ => rfl) (hash_val₂ hash _ _ _) (by decide +kernel) (fun _ _ => rfl) (fun _ _ => rfl)
-    fun _ _ allowance less => ?_
-  frame
-  refine .unlimited rfl less (fun _ => rfl) (fun _ => ?_) fun _ => ?_
-  · skips
-    moves hash small
-  · frame
-    refine .enough rfl rfl less small (by decide +kernel) fun le => ?_
-    skips
-    refine .subtract rfl rfl less le ?_; frame
-    allows hash (Nat.lt_of_le_of_lt (Nat.sub_le ..) less)
-    moves hash small
+theorem transferFrom_meets : Summarizes H P transferFromAct Calls.Erc20.transferFrom := by spends hash
+
+/-- **The source of `transferFrom` runs the same summary.** -/
+theorem transferFromCamel_meets : Summarizes H P transferFromCamelAct Calls.Erc20.transferFrom := by spends hash
 
 omit hash
 
 /-! ## For compiled classes -/
 
+/-- The summaries. -/
+inductive Summary where
+  /-- `transfer`. -/
+  | transfer
+  /-- `approve`. -/
+  | approve
+  /-- `transfer_from` and `transferFrom`. -/
+  | transferFrom
+
+/-- The name for the receipt, and what it names. -/
+def Summary.named : Summary → Lean.Name × (Hashes → List Calls.Word → Calls.Behaviour)
+  | .transfer => (``Calls.Erc20.transfer, Calls.Erc20.transfer)
+  | .approve => (``Calls.Erc20.approve, Calls.Erc20.approve)
+  | .transferFrom => (``Calls.Erc20.transferFrom, Calls.Erc20.transferFrom)
+
 /-- A summary that a source is known to run. -/
 structure Known (a : Act) where
-  /-- The name of the summary, for the receipt. -/
-  name : Lean.Name
-  /-- The summary. -/
-  program : Hashes → List Calls.Word → Calls.Behaviour
+  /-- The summary, which has its name. -/
+  summary : Summary
   /-- The source runs it. -/
-  sound : ∀ H, Small H → ∀ P, Summarizes H P a program
+  sound : ∀ H, Small H → ∀ P, Summarizes H P a summary.named.2
 
-/-- The summary for this source, if it is one of the three above. The comparison looks at the whole source. -/
+/-- The name of the summary. -/
+def Known.name {a : Act} (k : Known a) : Lean.Name := k.summary.named.1
+
+/-- The summary. -/
+def Known.program {a : Act} (k : Known a) : Hashes → List Calls.Word → Calls.Behaviour := k.summary.named.2
+
+private def isKnown (a : Act) {a' : Act} (s : Summary) (sound : ∀ H, Small H → ∀ P, Summarizes H P a' s.named.2) : Option (Known a) :=
+  if h : sameAct a a' = true then some ⟨s, eq_of_sameAct h ▸ sound⟩ else none
+
+/-- The summary for this source, if it is one of the four above. The comparison looks at the whole source. -/
 def summaryOf (a : Act) : Option (Known a) :=
-  if h : sameAct a transferAct = true then
-    some ⟨``Calls.Erc20.transfer, Calls.Erc20.transfer, fun _ hash P => eq_of_sameAct h ▸ transfer_meets hash P⟩
-  else if h : sameAct a approveAct = true then
-    some ⟨``Calls.Erc20.approve, Calls.Erc20.approve, fun _ hash P => eq_of_sameAct h ▸ approve_meets hash P⟩
-  else if h : sameAct a transferFromAct = true then
-    some ⟨``Calls.Erc20.transferFrom, Calls.Erc20.transferFrom, fun _ hash P => eq_of_sameAct h ▸ transferFrom_meets hash P⟩
-  else none
+  isKnown a .transfer (fun _ => transfer_meets) <|> isKnown a .approve (fun _ => approve_meets) <|>
+  isKnown a .transferFrom (fun _ => transferFrom_meets) <|> isKnown a .transferFrom fun _ => transferFromCamel_meets
 
 variable {p : V1.Sierra} {c : V1.Starknet.Class Gas.Costs} {b : V1.Starknet.Class V1.Target.Artifact} {P : Cairo.Program} {e : Elab.Entry}
 
@@ -238,6 +268,6 @@ the summary of the source (`Calls.Erc20.transfer_writes`), and no proof looks at
 theorem transfer_only_balances (l : Link p c b P e) (listed : l.gap = none) (is : e.act = .ok transferAct) :
     Keeps p b e.make e.selector fun H call =>
       ∀ x ∈ call.exchanges, ∀ a v, x.request = .write a v → BalanceCell H a :=
-  (summarized l listed is ⟨``Calls.Erc20.transfer, _, fun _ => transfer_meets⟩).mono fun _ _ _ _ runs => transfer_writes runs
+  (summarized l listed is ⟨.transfer, fun _ => transfer_meets⟩).mono fun _ _ _ _ runs => transfer_writes runs
 
 end HairyCairoChecker.V1.Contract.OpenZeppelin
