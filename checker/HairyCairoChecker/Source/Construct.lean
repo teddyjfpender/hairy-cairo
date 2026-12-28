@@ -3,10 +3,13 @@ import HairyCairoChecker.SierraCasm.AutomaticRun
 /-!
 # Building a run by computation
 
-A validator has a memory and wants a run in it. `run` follows the instruction table from one state to another
-and leaves, for each step, only the equation that the instruction asserts. The memory may be symbolic: the
-control flow has to be concrete, and the fetch and the decoding are checked against the memory. If a step cannot
-be computed, the goal that remains cannot be proved.
+A validator has a memory and wants a run in it. The tactic `derive_assertions` follows the instruction table
+from one state to another with `Along.step` and leaves, for each step, only the equation that the instruction
+asserts. The memory may be symbolic: the control flow has to be concrete, and the fetch and the decoding are
+checked against the memory. If a step cannot be computed, the tactic fails.
+
+`run` states the obligations of all steps as one proposition. The tactics go step by step instead, because that
+keeps each state small.
 -/
 
 namespace HairyCairoChecker.Source.Construct
