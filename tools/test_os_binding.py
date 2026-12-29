@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_os_binding as binding  # noqa: E402
@@ -11,6 +12,8 @@ import check_os_binding as binding  # noqa: E402
 class OuterPage(unittest.TestCase):
     def setUp(self):
         pin = json.loads(binding.BINDING.read_text())
+        self.core = json.loads(binding.SNAPSHOT.read_text())
+        self.output = [int(x, 16) for x in pin["output"]]
         self.tasks = [int(x, 16) for x in pin["task_metadata"]]
         self.aux = [int(x, 16) for x in pin["aux_input"]]
         self.config = int(pin["loader_config"], 16)
@@ -79,6 +82,128 @@ class OuterPage(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.page()
                 self.tasks[index] -= 1
+
+    def test_core_program_selection(self):
+        os_hash = int(self.core["os"], 16)
+        prefixed = int(self.core["aggregator_with_prefix"], 16)
+        unprefixed = int(self.core["aggregator"], 16)
+        self.assertEqual(binding.fact_program(self.core, 0), os_hash)
+        self.assertEqual(binding.fact_program(self.core, self.output[6]), prefixed)
+        for marker in (os_hash+1, prefixed, unprefixed):
+            with self.assertRaisesRegex(ValueError, "embedded OS"):
+                binding.fact_program(self.core, marker)
+        transition = self.aux[38]
+        self.assertEqual(binding.match_task(self.tasks, self.aux, prefixed, 22, transition), 5)
+        for wrong in (os_hash, unprefixed):
+            with self.assertRaisesRegex(ValueError, "missing or ambiguous"):
+                binding.match_task(self.tasks, self.aux, wrong, 22, transition)
+        with self.assertRaisesRegex(ValueError, "unpacked size"):
+            binding.match_task(self.tasks, self.aux, prefixed, 24, transition)
+        # Synthetic direct-OS metadata exercises the branch absent in the observations.
+        self.tasks[22] = os_hash
+        self.assertEqual(binding.match_task(self.tasks, self.aux, os_hash, 22, transition), 5)
+        self.tasks[12] = os_hash
+        self.aux[32] = transition
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            binding.match_task(self.tasks, self.aux, os_hash, 22, transition)
+
+    def test_continuous_product(self):
+        start = self.aux[36]
+        z, alpha = self.aux[-2:]
+        product = self.aux[44]
+        self.assertEqual(binding.page_product(enumerate(self.output, start), z, alpha), product)
+        self.assertNotEqual(binding.page_product(enumerate(self.output, start+1), z, alpha), product)
+        for i in range(len(self.output)):
+            values = self.output.copy()
+            values[i] ^= 1
+            self.assertNotEqual(binding.page_product(enumerate(values, start), z, alpha), product)
+        for addr, val in ((2**64, 0), (0, binding.P), (0, -1)):
+            with self.assertRaisesRegex(ValueError, "noncanonical"):
+                binding.page_product([(addr, val)], z, alpha)
+        with self.assertRaisesRegex(ValueError, "challenge"):
+            binding.page_product([], binding.P, alpha)
+
+    def test_observed_route_requires_both_layers(self):
+        pin = json.loads(binding.BINDING.read_text())
+        program = int(self.core["aggregator_with_prefix"], 16)
+        expected = {binding.packed(self.output): pin["transition"],
+                    binding.packed([program, self.aux[38]]): pin["sharp"]}
+        with patch.object(binding, "digest", side_effect=expected.__getitem__):
+            def check(i=5):
+                return binding.check_output(pin, self.core, self.tasks, self.aux, i, self.output)
+
+            self.assertEqual(check(), pin["sharp"])
+            with self.assertRaisesRegex(ValueError, "unique unpacked task"):
+                check(3)
+            self.aux[44] += 1
+            with self.assertRaisesRegex(ValueError, "page product"):
+                check()
+            self.aux[44] -= 1
+            self.output[6] = 0
+            self.tasks[22] = int(self.core["os"], 16)
+            expected[binding.packed(self.output)] = pin["transition"]
+            with self.assertRaisesRegex(ValueError, "observed route"):
+                check()
+
+    def test_batch_abi(self):
+        # Project the last observed page into a one-entry batch. The two known Keccaks
+        # are fixtures here. --task-facts and --rpc recompute them with actual Keccak.
+        z, alpha = self.aux[-2:]
+        start, size, transition = self.aux[36:39]
+        prod = self.aux[44]
+        page_key = 0x4da745b4489e61cbb2c13525fe64c09e169d5a406bbbfcffe375a26e269f0952
+        aux = self.aux[:21]+[2, 0, 0, start, size, transition, 0, prod, z, alpha]
+        data = [32, 1, 32, start, 160, z, alpha, binding.P, size]+self.output
+        known = {binding.packed(self.output): hex(transition),
+                 binding.packed([1, binding.P, size, z, alpha, prod, transition, start]): hex(page_key)}
+        with patch.object(binding, "digest", side_effect=known.__getitem__):
+            self.assertEqual(binding.continuous_pages(data, aux),
+                             ({1: self.output}, [[page_key, transition, prod]]))
+            for i in range(len(data)):
+                bad = data.copy()
+                bad[i] ^= 1
+                with self.subTest(i=i), self.assertRaises(ValueError):
+                    binding.continuous_pages(bad, aux)
+            for bad in [data[:-1], data+[0]]:
+                with self.assertRaises(ValueError):
+                    binding.continuous_pages(bad, aux)
+
+    def test_kzg_envelope(self):
+        hashes = ["0x012e0f173da68da6d5dc033737f1b0d4e0c20dfc8e01c3e7d62e094dec394f6c",
+                  "0x015d85703cba7287b7afdcdcc8bb81e63af87596058d89573568bcf2455b055b"]
+        self.assertEqual(binding.blob_hashes(self.output), hashes)
+        for i, value in ((11, 0), (12, 2**192), (17, 2**128), (20, 1), (21, 1)):
+            bad = self.output.copy()
+            bad[i] = value
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                binding.blob_hashes(bad)
+        tx = dict(blobVersionedHashes=hashes)
+        data = [64, 800, 22]+self.output+[2, 64, 160, 48, 0, 0, 48, 0, 0]
+        with patch.object(binding, "calldata", return_value=data):
+            self.assertEqual(binding.update_output(tx), self.output)
+            for i in [1, 15, 25, 26, 27, 28, 30, 31, 33]:
+                data[i] ^= 1
+                with self.subTest(i=i), self.assertRaises(ValueError):
+                    binding.update_output(tx)
+                data[i] ^= 1
+
+    def test_receipt_boundaries(self):
+        fields = dict(blockHash="A", blockNumber="0x1", transactionIndex="0x2", transactionHash="B")
+        logs = [dict(fields, logIndex=hex(i), removed=False) for i in [6, 7]]
+        binding.check_log_context(fields, dict(fields, logs=logs))
+        for field, value in [("removed", True), ("logIndex", "0x6"), *[(key, "other") for key in fields]]:
+            altered = [logs[0], {**logs[1], field: value}]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                binding.check_log_context(fields, dict(fields, logs=altered))
+
+    def test_segment_separation(self):
+        self.aux[11] -= 3
+        with self.assertRaisesRegex(ValueError, "overlaps"):
+            self.page()
+        self.aux[11] += 3
+        self.aux[7] -= 1
+        with self.assertRaisesRegex(ValueError, "program overlaps"):
+            self.page()
 
     def test_bad_abi_offsets_and_lengths(self):
         for start, length in [(0, 1), (33, 1), (64, 9), (128, 0)]:

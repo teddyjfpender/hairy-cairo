@@ -1,10 +1,11 @@
-"""Reproduce one registration, public main page and Core update in docs/spec/os-binding.md.
+"""Reproduce the five published pages, one proof registration and three Core updates.
 
 Use the cairo-lang environment of check_os_snapshot.py. The RPCs are read-only.
 Only the observed layout, one-page tasks and KZG update are supported. No proof verification.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 from importlib.metadata import version
 import io
 import json
@@ -26,6 +27,19 @@ SLOTS = ["output", "pedersen", "range_check", None, "bitwise", None, None, "pose
 RATIOS = {"pedersen": (3, 128), "range_check": (1, 8), "bitwise": (5, 8), "poseidon": (6, 8)}
 OFFSET = 21
 MASK = sum(1 << i for i, name in enumerate(SLOTS) if name)
+# Additional transactions adjacent to the existing registration and update pins.
+# Task numbers are one-based and refer to unpacked public output, not execution frames.
+PAGES = dict(blockNumber="0x197dd90",
+             hash="0x17b5c7bf0c6609011b663e2f5822dc0c1830e83f95429bb1ca7e693c223de191",
+             blockHash="0xca10c33f9f636a865e0d2bd2ab9ca12104e1efe7cd51ffbd424b751a973fbcdb")
+EARLIER = {
+    2: dict(blockNumber="0x197dd9e",
+            hash="0xdd0a61c32ec1de0761648e23575e0c1d0140673408321246428a79cb17fd10db",
+            blockHash="0xf64303b72a63b72153aad56d3d3bad976f8bb2274df4e31a6db4e1261c61a06e"),
+    3: dict(blockNumber="0x197dda0",
+            hash="0xdf79788f7bb4a22e6ebddcc34f61a7186756a8370c55faadf720176918c6981b",
+            blockHash="0xeb934e8ca7b2a426d9e83946eb8832a3b3a1b52eafb726afa9af108edce0ba2d"),
+}
 
 
 def require(ok, why):
@@ -66,8 +80,8 @@ def layout(aux):
     require(len(aux) >= OFFSET + 1, "missing public input")
     same("layout", aux[4], int.from_bytes(b"recursive_large_output", "big"))
     same("PCs", aux[5:7], [1, 5])
-    require(aux[1] < 50 and aux[2] <= aux[3] < 2**16, "invalid step count or range limits")
-    require(2 <= aux[7] <= aux[8] - 11 < 2**64 - 11, "execution bounds")
+    require(0 <= aux[1] < 50 and 0 <= aux[2] <= aux[3] < 2**16, "invalid step count or range limits")
+    require(2 <= aux[7] and aux[7] + 22 <= aux[8] < 2**64, "execution bounds")
     steps = 2**aux[1]
     starts, stops = [], []
     j = 9
@@ -85,31 +99,46 @@ def layout(aux):
             require((hi - lo) % width == 0, f"{name} alignment")
         starts.append(lo)
         stops.append(hi)
+    end = aux[8]
+    for name, lo, hi in zip(SLOTS, starts, stops):
+        if name:
+            require(end <= lo, f"{name} overlaps preceding segment")
+            end = hi
     return starts, stops
 
 
-def main_page(program, config, tasks, aux):
-    """GPS registerPublicMemoryMainPage plus one-page task bookkeeping in registerGpsFacts."""
-    starts, stops = layout(aux)
+def task_headers(tasks, aux):
+    """One-page tree shape, headers and exact extent in registerGpsFacts."""
+    require(tasks and len(aux) > OFFSET, "missing task metadata")
     count = tasks[0]
     require(0 < count < 10000 and len(tasks) == 1 + 5 * count, "task count or metadata shape")
     pages = count + 1
     require(aux[OFFSET] == pages and len(aux) == OFFSET + 4 * pages + 2, "page count or length")
-    fp, ap, out = aux[7:10]
-    pairs = [*enumerate(program, 1), (fp - 2, fp), (fp - 1, 0)]
-    pairs.extend(enumerate(starts, fp))
-    pairs.extend(enumerate(stops, ap - 11))
-    pairs.extend([(out, config), (out + 1, count)])
-    out += 2
+    pairs = []
+    out = aux[9] + 2
     for i in range(count):
         size, program_hash, tree_pairs, leaves, nodes = tasks[1+5*i:6+5*i]
         same("one-page tree", (tree_pairs, leaves, nodes), (1, 1, 0))
-        require(2 <= size < 2**30, "invalid output size")
+        require(2 < size < 2**20 + 2 and 0 < program_hash < P, "invalid output size or program")
         pos = OFFSET + 3 * (1 + i)
         same("task output page", aux[pos:pos+2], [out + 2, size - 2])
         pairs.extend([(out, size), (out + 1, program_hash)])
         out += size
     same("output stop", out, aux[10])
+    return pairs
+
+
+def main_page(program, config, tasks, aux):
+    """GPS registerPublicMemoryMainPage plus one-page task bookkeeping in registerGpsFacts."""
+    starts, stops = layout(aux)
+    headers = task_headers(tasks, aux)
+    fp, ap, out = aux[7:10]
+    require(len(program) < fp - 2, "program overlaps initial frame")
+    pairs = [*enumerate(program, 1), (fp - 2, fp), (fp - 1, 0)]
+    pairs.extend(enumerate(starts, fp))
+    pairs.extend(enumerate(stops, ap - 11))
+    pairs.extend([(out, config), (out + 1, tasks[0])])
+    pairs.extend(headers)
     same("main page length", len(pairs), aux[OFFSET + 1])
     return pairs
 
@@ -128,11 +157,155 @@ def check_loader_fragments(pin, program=None):
             same(f"loader word sequence at {start}", program[start:stop], expected)
 
 
+def page_product(pairs, z, alpha):
+    require(0 <= z < P and 0 <= alpha < P, "invalid page challenge")
+    prod = 1
+    for addr, val in pairs:
+        require(0 <= addr < 2**64 and 0 <= val < P, "noncanonical public cell")
+        prod = (prod * (z - addr - alpha * val)) % P
+    return prod
+
+
+def fact(program, transition):
+    return digest(packed([program, transition]))
+
+
+def fact_program(core, marker):
+    """Starknet.updateStateInternal selects the fact program from output word 6."""
+    os_hash = int(core["os"], 16)
+    if marker == 0:
+        return os_hash
+    same("embedded OS", marker, os_hash)
+    return int(core["aggregator_with_prefix"], 16)
+
+
+def match_task(tasks, aux, program, size, transition):
+    """Resolve the program + output fact uniquely, before testing the observed index."""
+    matches = [i for i in range(1, tasks[0]+1)
+               if tasks[5*i-3] == program and aux[OFFSET+3*i+2] == transition]
+    require(len(matches) == 1, "missing or ambiguous program and output pair")
+    i = matches[0]
+    same("unpacked size", tasks[5*i-4], size+2)
+    return i
+
+
+def check_output(pin, core, tasks, aux, i, output):
+    require(len(output) >= 12 and all(0 <= x < P for x in output), "invalid Core words")
+    require(output[2] < output[3], "non-increasing Core height")
+    same("config and flags", output[7:10], [int(pin["core_config"], 16), 1, 0])
+    program = fact_program(core, output[6])
+    transition = int(digest(packed(output)), 16)
+    same("unique unpacked task", match_task(tasks, aux, program, len(output), transition), i)
+    same("observed route", program, int(core["aggregator_with_prefix"], 16))
+    addr = aux[OFFSET+3*i]
+    same("Core output page product", page_product(enumerate(output, addr), *aux[-2:]),
+         aux[OFFSET + 3*aux[OFFSET] + i])
+    return fact(program, transition)
+
+
+def task_facts(pin, core):
+    """Derive GPS keys from pinned public inputs. Only the final preimage is in the pin."""
+    tasks, aux, output = ([int(x, 16) for x in pin[key]]
+                          for key in ("task_metadata", "aux_input", "output"))
+    layout(aux)
+    task_headers(tasks, aux)
+    identifiers = [int(core[k], 16) for k in ("os", "aggregator", "aggregator_with_prefix")]
+    require(len(set(identifiers)) == 3 and all(0 < x < P for x in identifiers),
+            "invalid or indistinguishable program identifiers")
+    same("unpacked output count", tasks[0], 5)
+    keys = {i: fact(tasks[5*i-3], aux[OFFSET+3*i+2]) for i in range(1, tasks[0]+1)}
+    require(len(set(keys.values())) == len(keys), "ambiguous GPS facts")
+    same("aggregator pages", [i for i in keys if tasks[5*i-3] == int(core["aggregator_with_prefix"], 16)],
+         [2, 3, 5])
+    same("transition", digest(packed(output)), pin["transition"])
+    same("SHARP fact", check_output(pin, core, tasks, aux, 5, output), pin["sharp"])
+    return keys
+
+
+def continuous_pages(data, aux):
+    """Decode the observed registerContinuousPageBatch ABI in order, without aliasing."""
+    n = aux[OFFSET]-1
+    require(data[:2] == [32, n] and len(data) >= 2+n, "batch length or offset")
+    cursor = 2+n
+    outputs, events = {}, []
+    z, alpha = aux[-2:]
+    for i in range(1, n+1):
+        same("page tuple offset", data[1+i], 32*(cursor-2))
+        pos = OFFSET+3*i
+        addr, size, encoded_hash = aux[pos:pos+3]
+        same("page header", data[cursor:cursor+6], [addr, 160, z, alpha, P, size])
+        cursor += 6
+        values = data[cursor:cursor+size]
+        same("continuous page size", len(values), size)
+        prod = page_product(enumerate(values, addr), z, alpha)
+        same("continuous page product", prod, aux[OFFSET+3*(n+1)+i])
+        same("continuous page hash", int(digest(packed(values)), 16), encoded_hash)
+        key = digest(packed([1, P, size, z, alpha, prod, encoded_hash, addr]))
+        events.append([int(key, 16), encoded_hash, prod])
+        outputs[i] = values
+        cursor += size
+    same("batch end", cursor, len(data))
+    return outputs, events
+
+
+def blob_hashes(output):
+    """Compare commitment encodings with tx.blobVersionedHashes. No proof evaluation."""
+    n = output[11]
+    same("observed blob count", n, 2)
+    end = 12+4*n
+    require(len(output) >= end+2, "truncated KZG segment")
+    require(all(0 <= x < 2**128 for x in output[12+2*n:end]), "evaluation limb")
+    require(end + 1 + output[end] < len(output), "truncated messages")
+    next_offset = end + 1 + output[end]
+    same("message extent", next_offset + 1 + output[next_offset], len(output))
+    hashes = []
+    for j in range(12, 12+2*n, 2):
+        lo, hi = output[j:j+2]
+        require(0 <= lo < 2**192 and 0 <= hi < 2**192, "commitment limb")
+        commitment = hi.to_bytes(24, "big") + lo.to_bytes(24, "big")
+        hashes.append("0x01" + hashlib.sha256(commitment).hexdigest()[2:])
+    return hashes
+
+
+def update_output(tx):
+    data = calldata(tx, "updateStateKzgDA(uint256[],bytes[])")
+    output = array(data, 0, 2)
+    require(len(output) >= 12, "short Core output")
+    same("blob commitments", blob_hashes(output), tx["blobVersionedHashes"])
+    n = output[11]
+    head = 3+len(output)
+    same("KZG offsets", data[:2], [64, head*32])
+    same("KZG array size", len(data)-head, 1+4*n)
+    same("proof count", data[head], n)
+    for i in range(n):
+        offset = n+3*i
+        same("proof offset", data[head+1+i], 32*offset)
+        start = head+1+offset
+        require(data[start] == 48 and data[start+2] % (1 << 128) == 0, "proof length or padding")
+    return output
+
+
+def check_log_context(tx, receipt):
+    same("receipt index", receipt["transactionIndex"], tx["transactionIndex"])
+    previous = -1
+    for event in receipt["logs"]:
+        for key in ("blockHash", "blockNumber", "transactionIndex", "transactionHash"):
+            same("log "+key, event[key], receipt[key])
+        index = int(event["logIndex"], 16)
+        require(event["removed"] is False and previous < index, "removed or unordered log")
+        previous = index
+
+
+def boundary(output, side):
+    """The previous or new root, height and block hash from a Core output."""
+    return output[side:6:2]
+
+
 def validate(pin, core, program):
     def read(key):
         return [int(x, 16) for x in pin[key]]
 
-    tasks, aux, output = map(read, ("task_metadata", "aux_input", "output"))
+    tasks, aux = map(read, ("task_metadata", "aux_input"))
     same("checkpoint", pin["checkpoint"], core["block_hash"])
     same("Core", pin["addresses"]["core"], core["proxy"])
     same("implementation", pin["addresses"]["impl"], core["implementation"])
@@ -140,31 +313,29 @@ def validate(pin, core, program):
     same("registered program", digest(packed(program)), pin["loader_words_keccak"])
     check_loader_fragments(pin, program)
     pairs = main_page(program, int(pin["loader_config"], 16), tasks, aux)
+    same("padding pair", aux[19:21], list(pairs[0]))
     page_hash = int(digest(packed(x for pair in pairs for x in pair)), 16)
     same("main page hash", page_hash, aux[OFFSET + 2])
     z, alpha = aux[-2:]
-    prod = 1
-    for addr, val in pairs:
-        prod = (prod * (z - addr - alpha * val)) % P
+    prod = page_product(pairs, z, alpha)
     same("main page product", prod, aux[OFFSET + 3 * aux[OFFSET]])
     fact = int(digest(packed([0, P, len(pairs), z, alpha, prod, page_hash, 0])), 16)
-    same("OS, config and flags", output[6:10], [int(core["os"], 16), int(pin["core_config"], 16), 1, 0])
-    same("last unpacked task", tasks[-5:-3], [len(output) + 2, int(core["aggregator_with_prefix"], 16)])
-    transition = digest(packed(output))
-    same("transition", transition, pin["transition"])
-    same("last output page", aux[OFFSET + 3 * tasks[0] + 2], int(transition, 16))
-    same("SHARP fact", digest(packed([tasks[-4], int(transition, 16)])), pin["sharp"])
+    task_facts(pin, core)
     return [fact, page_hash, prod]
 
 
 def check_rpc(pin, core, url):
     addresses = pin["addresses"]
+    updates = {**EARLIER, 5: pin["update"]}
+    stamps = {"pages": PAGES, "registration": pin["registration"], **updates}
+    heights = [int(stamp["blockNumber"], 16) for stamp in stamps.values()]
+    require(heights == sorted(set(heights)) and heights[-1] <= core["block"], "transaction order")
 
     def get(method, *args):
         return rpc(url, "eth_" + method, list(args))
 
     def transaction(key, to):
-        stamp = pin[key]
+        stamp = stamps[key]
         tx = get("getTransactionByHash", stamp["hash"])
         receipt = get("getTransactionReceipt", stamp["hash"])
         block = get("getBlockByNumber", stamp["blockNumber"], False)
@@ -172,9 +343,12 @@ def check_rpc(pin, core, url):
             same(key, tx[field], expected)
             same(key, receipt["transactionHash" if field == "hash" else field], expected)
         same("canonical block", block["hash"], stamp["blockHash"])
+        same("block number", block["number"], stamp["blockNumber"])
         same("included transaction", block["transactions"][int(tx["transactionIndex"], 16)], tx["hash"])
         same(key, tx["to"].lower(), addresses[to].lower())
+        same("receipt destination", receipt["to"].lower(), addresses[to].lower())
         same(key, receipt["status"], "0x1")
+        check_log_context(tx, receipt)
         return tx, receipt["logs"], block["parentHash"]
 
     def events(logs, emitter, signature):
@@ -182,14 +356,37 @@ def check_rpc(pin, core, url):
                 and row["topics"] == [digest(signature.encode())]]
 
     same("chain", int(get("chainId"), 16), core["chain_id"])
-    proof, registrations, parent = transaction("registration", "proxy")
-    update, changes, _ = transaction("update", "core")
+    with ThreadPoolExecutor(4) as pool:
+        pages = pool.submit(transaction, "pages", "page")
+        proof_tx = pool.submit(transaction, "registration", "proxy")
+        changes = {i: pool.submit(transaction, i, "core") for i in updates}
+        batch, page_logs, _ = pages.result()
+        proof, registrations, parent = proof_tx.result()
+        changes = {i: job.result() for i, job in changes.items()}
+    same("page batch immediately precedes registration", batch["blockHash"], parent)
     data = calldata(proof, "verifyProofAndRegister(uint256[],uint256[],uint256[],uint256[],uint256)")
     same("CPU ID", data[4], pin["cpu_index"])
     tasks, aux = array(data, 2, 5), array(data, 3, 5)
-    output = array(calldata(update, "updateStateKzgDA(uint256[],bytes[])"), 0, 2)
-    for name, values in [("task_metadata", tasks), ("aux_input", aux), ("output", output)]:
+    for name, values in [("task_metadata", tasks), ("aux_input", aux)]:
         same(name, list(map(hex, values)), pin[name])
+    keys = task_facts(pin, core)
+    entries = calldata(batch, "registerContinuousPageBatch((uint256,uint256[],uint256,uint256,uint256)[])")
+    outputs, continuous = continuous_pages(entries, aux)
+    same("continuous page events", events(page_logs, "page",
+         "LogMemoryPageFactContinuous(bytes32,uint256,uint256)"), continuous)
+    same("last output", list(map(hex, outputs[5])), pin["output"])
+    prior = None
+    for i, (tx, logs, _) in changes.items():
+        output = update_output(tx)
+        same(f"task {i} output words", output, outputs[i])
+        same(f"task {i} key", check_output(pin, core, tasks, aux, i, output), keys[i])
+        same("Core transition", events(logs, "core", "LogStateTransitionFact(bytes32)"),
+             [[aux[OFFSET+3*i+2]]])
+        same("Core update", events(logs, "core", "LogStateUpdate(uint256,int256,uint256)"),
+             [boundary(output, 1)])
+        if prior is not None:
+            same("Core update continuity", boundary(output, 0), prior)
+        prior = boundary(output, 1)
 
     def ref(block):
         return {"blockHash": block, "requireCanonical": True}
@@ -209,9 +406,6 @@ def check_rpc(pin, core, url):
     hashes = [aux[OFFSET + 3*i + 2] for i in range(1, aux[OFFSET])]
     same("GPS outputs", events(registrations, "gps", "LogMemoryPagesHashes(bytes32,bytes32[])"),
          [[value, 64, 1, value] for value in hashes])
-    same("Core transition", events(changes, "core", "LogStateTransitionFact(bytes32)"), [[hashes[-1]]])
-    same("Core update", events(changes, "core", "LogStateUpdate(uint256,int256,uint256)"),
-         [[output[1], output[3], output[5]]])
 
     def check_code(name):
         code = get("getCode", addresses[name], ref(at))
@@ -220,23 +414,35 @@ def check_rpc(pin, core, url):
     def addr(name):
         return int(addresses[name], 16)
 
-    sharp = pin["sharp"][2:]
+    def state(block, expected):
+        for fn, value in zip(("stateRoot()", "stateBlockNumber()", "stateBlockHash()"), expected, strict=True):
+            same(fn, call("core", fn, block), [value])
 
-    def routing(block):
+    def routing(block, i=None):
         same("SHARP logic", call("proxy", "implementation()", block), [addr("callproxy")])
         same("GPS target", call("proxy", "callProxyImplementation()", block), [addr("gps")])
-        if block != at:
+        if i is not None:
             pos = int(digest(b"STARKNET_1.0_INIT_VERIFIER_ADDRESS"), 16)
             same("Core verifier", slot("core", pos, block), addr("proxy"))
             for fn, expected in [("implementation()", addr("impl")), ("programHash()", int(core["os"], 16)),
                                  ("aggregatorProgramHash()", int(core["aggregator_with_prefix"], 16)),
-                                 ("configHash()", int(pin["core_config"], 16)), ("stateBlockNumber()", output[3])]:
+                                 ("configHash()", int(pin["core_config"], 16))]:
                 same(fn, call("core", fn, block), [expected])
-            same("Core registry query", call("proxy", "isValid(bytes32)", block, sharp), [1])
+            state(block, boundary(outputs[i], 1))
+            same("Core registry query", call("proxy", "isValid(bytes32)", block, keys[i][2:]), [1])
+
+    def page_registry(i):
+        page_key = f"{continuous[i-1][0]:064x}"
+        same("registered continuous page", call("page", "isValid(bytes32)", parent, page_key), [1])
+        same("prior registration", call("gps", "localIsValid(bytes32)", parent, keys[i][2:]), [0])
+        same("local registration", call("gps", "localIsValid(bytes32)", at, keys[i][2:]), [1])
+        if i in updates:
+            for alternative in ("os", "aggregator"):
+                other = fact(int(core[alternative], 16), hashes[i-1])
+                same("substituted program", call("gps", "localIsValid(bytes32)", at, other[2:]), [0])
 
     def registry():
-        same("prior registration", call("gps", "localIsValid(bytes32)", parent, sharp), [0])
-        same("local registration", call("gps", "localIsValid(bytes32)", at, sharp), [1])
+        same("registered main page", call("page", "isValid(bytes32)", at, f"{expected_page[0]:064x}"), [1])
         same("bootloader", slot("gps", 3, at), addr("boot"))
         same("memory pages", slot("gps", 4, at), addr("page"))
         require(data[4] < slot("gps", 5, at), "CPU ID outside registry")
@@ -246,10 +452,15 @@ def check_rpc(pin, core, url):
 
     with ThreadPoolExecutor(5) as pool:
         checks = [pool.submit(check_code, name) for name in addresses] + [pool.submit(registry)]
-        checks.extend(pool.submit(routing, block) for block in [at, update["blockHash"], pin["checkpoint"]])
+        checks.extend(pool.submit(page_registry, i) for i in keys)
+        checks.extend([pool.submit(routing, at), pool.submit(routing, pin["checkpoint"], 5)])
+        for i, stamp in updates.items():
+            checks.append(pool.submit(routing, stamp["blockHash"], i))
+            checks.append(pool.submit(state, changes[i][2], boundary(outputs[i], 0)))
         for check in checks:
             check.result()
-    print(f"Verified registration, main page and update through Starknet block {output[3]} against RPC.")
+    print(f"Matched 5 continuous pages, main page, 5 local GPS facts and 3 prefixed aggregator "
+          f"updates through Starknet block {outputs[5][3]} against RPC.")
     return program
 
 
@@ -350,11 +561,15 @@ def main():
     parser.add_argument("--cairo-lang", type=Path, help="local cairo-lang repository with the pinned commit")
     parser.add_argument("--solc-dir", type=Path, help="local compilers and Sourcify records (see docs)")
     parser.add_argument("--rpc", action="append", help="Ethereum archive RPC URL, repeat for another source")
+    parser.add_argument("--task-facts", action="store_true", help="derive GPS keys from pinned public inputs")
     args = parser.parse_args()
-    if not (args.cairo_lang or args.rpc or args.solc_dir):
-        parser.error("give --cairo-lang, --rpc or --solc-dir")
+    if not (args.cairo_lang or args.rpc or args.solc_dir or args.task_facts):
+        parser.error("give --cairo-lang, --rpc, --task-facts or --solc-dir")
     pin = json.loads(BINDING.read_text())
     core = json.loads(SNAPSHOT.read_text())
+    if args.task_facts:
+        print("GPS keys derived from the pin. Only task 5 includes its preimage in this file.")
+        print(json.dumps(task_facts(pin, core), sort_keys=True))
     if args.solc_dir:
         solidity(pin, args.solc_dir)
     first = rebuild(pin, core, args.cairo_lang) if args.cairo_lang else None

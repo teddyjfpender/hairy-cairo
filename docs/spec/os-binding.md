@@ -1,27 +1,68 @@
-# One SHARP registration and Starknet Core update
+# Five task outputs, one SHARP registration and three Starknet Core updates
 
-**O1, evidence for the outer proof.** We matched one Ethereum registration to the state update
-that set Core's state at the [December 28 checkpoint](os-assumptions.md#what-the-deployment-evidence-establishes).
+**O1, evidence for the outer proof.** Three of the five public outputs match successive
+Starknet Core updates spanning 4,500 blocks. All three select the prefixed aggregator.
+The last update set Core's state at the [December 28 checkpoint](os-assumptions.md#what-the-deployment-evidence-establishes).
 This resolves the identity of the outer loader, its configuration and its public builtin intervals for this
 example. The unresolved question is how an inner OS execution obtained its own intervals. No owner decision
 or independent review follows from this check.
 
 | Ethereum mainnet | Observation |
 | --- | --- |
+| [26,729,872, pages][pages] | The memory registry received all five continuous output pages in one batch, 152 words in total. |
 | [26,729,873, registration][registration] | Successful `verifyProofAndRegister` call through the SHARP proxy. CPU ID 7, `recursive_large_output`, 2^22 steps. Five unpacked tasks. |
-| [26,729,890, update][update] | A successful direct `updateStateKzgDA` call to Core with 22 output words. Its before and after Starknet block numbers are 20,216,428 and 20,217,928. |
-| [26,730,172, checkpoint][checkpoint] | Core still reported 20,217,928 and the same OS, aggregator, config and registry. |
+| [26,729,886, task 2][update2] | Core received 32 words covering 20,213,428 → 20,214,928. |
+| [26,729,888, task 3][update3] | Core received 30 words covering 20,214,928 → 20,216,428. |
+| [26,729,890, task 5][update] | Core received 22 words covering 20,216,428 → 20,217,928. |
+| [26,730,172, checkpoint][checkpoint] | Core still reported 20,217,928 and the same state root, block hash, OS, aggregator, config and registry. |
 
-The [pinned inputs](../../conformance/starknet-host/os-binding.json) include both transaction and block
-hashes, task metadata, auxiliary input, Core output, addresses and runtime digests. The
-[checker](../../tools/check_os_binding.py) uses canonical block hashes for state queries and verifies
-the transactions and receipts against the selected blocks. Both archive services in the
+The [pinned inputs](../../conformance/starknet-host/os-binding.json) include transaction and block
+hashes for registration and the last update, task metadata, auxiliary input, the last Core output,
+addresses and runtime digests. The [checker](../../tools/check_os_binding.py) pins the page batch
+and two earlier updates in `PAGES` and `EARLIER`. It uses canonical block hashes for state
+queries, verifies transactions and receipts against selected blocks and rejects removed,
+reordered or cross-transaction logs. Both archive services in the
 [OS snapshot](../../conformance/starknet-host/os-snapshot.json) returned matching observations.
 These are observations of block-end state. The tool trusts the providers for inclusion, ordering and
 state. It does not independently validate Ethereum consensus, replay the EVM transaction, check the blob
 proofs or rerun the STARK verifier.
 
-## Connecting the two transactions
+## Connecting the public outputs to Core
+
+The [page batch][pages] precedes registration by one block. For each entry the checker
+compares the start, length, field prime and challenges with the selected CPU inputs,
+recomputes Keccak-256 of the values and multiplies `z − address − α × value` over the page
+modulo the Cairo prime. It then checks each continuous-page fact, including the start address,
+against the emitted event and the memory registry. The registration adds the regular main
+page. Together they account for 1,370 public memory cells before padding.
+
+| Unpacked task | First value address | Output words | Relation to this Core |
+| ---: | ---: | ---: | --- |
+| 1 | 3,286,806 | 26 | Different program identifier |
+| 2 | 3,286,834 | 32 | Exact calldata match, prefixed aggregator |
+| 3 | 3,286,868 | 30 | Exact calldata match, prefixed aggregator |
+| 4 | 3,286,900 | 42 | Different program identifier |
+| 5 | 3,286,944 | 22 | Exact calldata match, prefixed aggregator |
+
+For all five tasks the GPS local fact lookup changed from false at the page block to true
+at the registration block. The checker requires a unique program-and-output match for each
+Core update. For tasks 2, 3 and 5 the previous root, height and block hash agree with Core
+at the update's Ethereum parent block. The new triple agrees with both the event and Core
+at block end. The triples also connect across successive updates. Each update supplies two
+blob commitments. The checker compares their versioned SHA-256 hashes in order with the
+transaction, checks proof lengths and message extents and leaves KZG evaluation unverified.
+
+### Direct OS and aggregator branches
+
+Core uses output word 6 to select the program in the registry key. Zero selects the registered
+OS. A nonzero value must equal the registered OS and selects the configured aggregator.
+Each observed Core call has a nonzero marker. Holding each output digest fixed and substituting
+the OS hash or the unprefixed aggregator hash gives six negative GPS local lookups at the
+registration block. These controls test the program identifier. A zero-marker output would
+have different bytes and its own digest. Only synthetic controls exercise that branch.
+Either registry-key branch leaves open how the outer loader obtained the result.
+
+### Checking the last update
 
 1. The Core implementation's `Starknet.sol` lines 315–344 and 479–503 check the configuration,
    determine the program, and query the registry. Word 6 of the output (zero-based) is the
@@ -55,7 +96,9 @@ include 1,182 program words at address 1, two frame cells, eleven inputs at 1,18
 pointers at 3,286,791, the config, task count and ten task header words. The main page hash
 `0xcc1ed4de5262dc43a96f3895fc07167f68ddefb66bbbb9f3853d6f6811e2bdc0`,
 length and cumulative product agree with the auxiliary input. The regular-page event includes the
-same hash and product and the recomputed page fact.
+same hash and product and the recomputed page fact. The padding pair is the first program cell.
+The checker also checks separation of the program, initial and final frame cells and selected
+builtin intervals for this sample.
 
 | Public builtin | Base | Exclusive stop | Whole instances in this example |
 | --- | ---: | ---: | ---: |
@@ -115,10 +158,14 @@ and prove the pointer handoffs before using the [task lemmas](../../spec/HairyCa
 ## Reproduction
 
 Use the Python environment from the [OS rebuild](os-assumptions.md#reproduce-the-comparison).
-The options can be run separately. Combining the source and RPC options also compares all words directly.
+The options can be run separately. `--task-facts` derives the five GPS keys offline from pinned
+metadata and page hashes. It also recomputes task 5's output digest and product. Only `--rpc`
+fetches the remaining output words and checks the registrations, Core calls and state.
+Combining the source and RPC options also compares all loader words directly.
 
 ```sh
 git clone https://github.com/starkware-libs/cairo-lang.git "$work/cairo"
+"$work/env/bin/python" -I tools/check_os_binding.py --task-facts
 "$work/env/bin/python" -I tools/check_os_binding.py --cairo-lang "$work/cairo" \
   --rpc https://eth.drpc.org --rpc https://eth-mainnet.public.blastapi.io
 python3 -I tools/test_os_binding.py
@@ -164,7 +211,10 @@ Recheck the entire route when a proxy target, code digest, loader config, select
 program changes. The historical comparison intentionally rejects different metadata or task trees.
 An unavailable archive or source is inconclusive.
 
+[pages]: https://etherscan.io/tx/0x17b5c7bf0c6609011b663e2f5822dc0c1830e83f95429bb1ca7e693c223de191
 [registration]: https://etherscan.io/tx/0x5c257f606ce8a19196a0f7e4fffde959476df4c20de674dbd3acb8f44d255431
+[update2]: https://etherscan.io/tx/0xdd0a61c32ec1de0761648e23575e0c1d0140673408321246428a79cb17fd10db
+[update3]: https://etherscan.io/tx/0xdf79788f7bb4a22e6ebddcc34f61a7186756a8370c55faadf720176918c6981b
 [update]: https://etherscan.io/tx/0x20da9a56bfd98bf936ff217076186dcb1542fbea80fa3bbb5d6e560bace261a9
 [checkpoint]: https://etherscan.io/block/26730172
 [loader]: https://github.com/starkware-libs/cairo-lang/blob/d435ed7003919b3842a48fc07bbb06a08ed9bbad/src/starkware/cairo/bootloaders/bootloader/bootloader.cairo#L18-L35
