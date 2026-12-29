@@ -22,7 +22,7 @@ theorem exited {mem : Memory} {s t : Registers} {n : Nat}
     (run : RunIn mem (InRange s.pc fragment.size) n s t) :
     fragment.Outcome passthrough mem s t n [] 0 [] ∧
       (t.pc, t.ap, t.fp, n) = transfer s.pc s.ap s.fp := by
-  obtain ⟨rfl, rfl⟩ := run.stop (by simp [InRange, fragment, Compiled.size, codeSize])
+  obtain ⟨rfl, rfl⟩ := run.stop (Compiled.names_outside _ _ _)
   exact ⟨⟨_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
 /-- A full local execution with the required setting and exact outcome. -/
@@ -33,15 +33,7 @@ def Execution (mem : Memory) (s : Registers) : Prop :=
 
 theorem progress (mem : Memory) (s : Registers) (pc : s.pc < 2^64) (ap : s.ap < 2^64)
     (total : ∀ a, (mem a).isSome) : Execution mem s := by
-  have outside (i : Nat) : ¬ InRange s.pc fragment.size i := by
-    simp only [InRange, fragment, Compiled.size, codeSize_nil]
-    omega
-  refine ⟨⟨?_, pc, ap, fun _ _ => outside _, rfl, trivial, ?_, total⟩, .done _, outside _,
-    (exited (.done _)).1⟩
-  · intro i hi
-    cases hi
-  · intro _ _ h
-    cases h
+  exact ⟨.names pc ap rfl trivial total, .done _, Compiled.names_outside _ _ _, (exited (.done _)).1⟩
 
 theorem realized : ∃ mem s, Execution mem s :=
   ⟨fun _ => some 0, ⟨0, 0, 0⟩, progress _ _ (by decide) (by decide) (fun _ => rfl)⟩

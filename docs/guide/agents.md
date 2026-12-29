@@ -13,7 +13,7 @@ Add `--json`. A report and an error then both come on the standard output. Read 
 | `result` | The answer in one word |
 | `exit_code` | [The exit code](../reference/conventions.md#exit-codes): 0 yes or complete, 1 no, 2 error, 3 unknown |
 | `next` | What to do now, or `null` if nothing is left to do |
-| `code` | For an error, a word that does not change. [The table](../errors.md) explains it. |
+| `code` | For an error, a word that does not change. `hc explain CODE` prints its row of [the table](../errors.md). |
 
 The JSON has every detail, and with many source lines or calls it is long. If you have little room, let the command write it to a
 file and read the text. It has the next step after `next:`, if there is one, and the code of an error after `code:`:

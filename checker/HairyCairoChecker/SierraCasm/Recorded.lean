@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.Kernel
+import HairyCairoChecker.SierraCasm.Entry
 import HairyCairoSpec.Refine.Recorded
 
 /-! # Accepted artifacts record what their appends stored
@@ -115,6 +115,14 @@ def SoundAs (P : Nat → Option PStmt) (p : Sierra) (c : Casm) (cert : Cert) (md
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
     IllTyped P ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
 
+/-- Runs of a program are runs of a program with stronger statements. -/
+private theorem SoundAs.strengthen {P Q : Nat → Option PStmt} {r : Report} (h : SoundAs P p c cert md r)
+    (ok : Strengthens P Q) : SoundAs Q p c cert md r := by
+  intro f e hfe args hsizes mem base s₀ t N hload hbase htotal
+    hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc
+  exact (h f e hfe args hsizes mem base s₀ t N hload hbase htotal hpc₀ hap₀ hparams enabled hrun
+    hfinal htfp hap hrc).imp (fun ⟨vs, out, rest⟩ => ⟨vs, ok.returns out, rest⟩) ok.illTyped
+
 /-- Every run of an accepted artifact is an execution that records what its appends give. -/
 private theorem recorded_local {r : Report} {R : Record} (hcheck : check p c cert md = .ok r)
     (hcomplete : cert.complete = true)
@@ -123,24 +131,16 @@ private theorem recorded_local {r : Report} {R : Record} (hcheck : check p c cer
   intro f e hfe args hsizes mem base s₀ t N hload hbase htotal
     hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc
   obtain ⟨hk, hent⟩ := check_kernelC hcheck hcomplete
-  have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
   rw [entry_pc hent hfe] at hpc₀
-  have hv := kernelC_valid hk
-  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hk
-  obtain ⟨⟨⟨-, -⟩, hlen⟩, hentries⟩ := hk
-  obtain ⟨hentry, E, hE, hag⟩ := entry_agree_of (md := md) (c := c) (envs := r.envs) hlen
-    (fun x hx => by
-      have := hentries x hx
-      simp only [entryOkCB, Bool.and_eq_true] at this
-      exact this.1) hf hsizes hparams
-  obtain ⟨fe, hfe', hoff⟩ := entry_frame hlen hentries hf
+  obtain ⟨hentry, agree, fe, hfe', hoff⟩ := entry_state hcheck hcomplete (List.of_mem_zip hfe).1 hsizes hparams
   have live : ((annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) R).Live =
       (annotOf p c cert md r.envs).Live := Annot.recorded_live _
   have retPc : ((annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) R).RetPc =
       (annotOf p c cert md r.envs).RetPc := Annot.recorded_retPc _
   exact Annot.soundC (A := (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).recorded (appendsAt p) R)
-    (hv.recorded (appends _)) hload (by simpa [Annot.recorded, annotOfF, annotOf] using hbase) htotal hentry
-    hpc₀ hap₀ ⟨E, hE, hag⟩ hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact hfinal) htfp
+    ((kernelC_valid hk).recorded (appends _)) hload
+    (by simpa [Annot.recorded, annotOfF, annotOf] using hbase) htotal hentry
+    hpc₀ hap₀ agree hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact hfinal) htfp
     (by rw [live]; exact hap) (by rw [live]; exact hrc)
 
 /-- Every run of an accepted artifact is an execution of the recorded meaning. -/
@@ -154,29 +154,15 @@ def placedStrict (p : Sierra) (md : Meta) : Nat → Option PStmt :=
 /-- **Accepted artifacts put each element where the end pointer says**, in every memory, if no
 append in the code has an offset. -/
 theorem check_sound_placed {r : Report} (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
-    (fixed : fixedAppends p r.envs = true) : SoundAs (placedStrict p md) p c cert md r := by
-  intro f e hfe args hsizes mem base s₀ t N hload hbase htotal
-    hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc
-  have ok := (kernelC_strengthens (check_kernelC hcheck hcomplete).1).recorded (append := appendsAt p)
-    (R := AppendPlaced)
-  rcases recorded_local hcheck hcomplete (fun _ => annot_placed fixed) f e hfe args hsizes mem base s₀ t N
-      hload hbase htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc with
-    ⟨vs, h, rest⟩ | bad
-  · exact Or.inl ⟨vs, ok.returns h, rest⟩
-  · exact Or.inr (ok.illTyped bad)
+    (fixed : fixedAppends p r.envs = true) : SoundAs (placedStrict p md) p c cert md r :=
+  (recorded_local hcheck hcomplete fun _ => annot_placed fixed).strengthen
+    (kernelC_strengthens (check_kernelC hcheck hcomplete).1).recorded
 
 /-- **Accepted artifacts store what they append.** The statement of
 `check_sound`, about the strict meaning with recorded appends. -/
-theorem check_sound_recorded : CheckSoundFor recordedStrict := by
-  intro p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload hbase htotal
-    hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc
-  have ok := (kernelC_strengthens (check_kernelC hcheck hcomplete).1).recorded (append := appendsAt p)
-    (R := AppendStored)
-  rcases check_sound_recorded_local p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N
-      hload hbase htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hrc with
-    ⟨vs, h, rest⟩ | bad
-  · exact Or.inl ⟨vs, ok.returns h, rest⟩
-  · exact Or.inr (ok.illTyped bad)
+theorem check_sound_recorded : CheckSoundFor recordedStrict :=
+  fun _ _ _ _ _ hcheck hcomplete => (recorded_local hcheck hcomplete fun _ => annot_appends).strengthen
+    (kernelC_strengthens (check_kernelC hcheck hcomplete).1).recorded
 
 /-- **The recorded meaning refines the meaning the receipts speak of.** An
 execution of one, or an ill-typed one, is an execution of the other. -/

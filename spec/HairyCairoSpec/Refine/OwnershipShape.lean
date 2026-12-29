@@ -65,6 +65,13 @@ theorem Les.refl : ∀ ws : List Word, Les ws ws
   | [] => .nil
   | w :: ws => .cons (.refl w) (Les.refl ws)
 
+theorem Les.trans {x y z : List Word} (h : Les x y) (g : Les y z) : Les x z := by
+  induction h generalizing z with
+  | nil => exact g
+  | cons w _ ih =>
+    cases g with
+    | cons w' g => exact .cons ⟨w'.1.trans w.1, fun i o => w'.2 i (w.2 i o)⟩ (ih g)
+
 theorem Les.length {ws ws' : List Word} (h : Les ws ws') : ws'.length = ws.length := by
   induction h with
   | nil => rfl
@@ -174,11 +181,6 @@ def Has (H : Heap) (k : Nat) : Shape → Bool → List Word → List Token → P
         Has H k rest own ws ts)
 
 variable {H : Heap} {k k' : Nat} {own : Bool} {s t : Shape} {ws ws' : List Word} {ts : List Token}
-
-theorem tokensOf_nil {cnt : Nat} {of : Nat → List Token} (h : ∀ j, j < cnt → of j = []) :
-    tokensOf cnt of = [] := by
-  simp only [tokensOf, List.flatMap_eq_nil_iff, List.mem_range]
-  exact h
 
 theorem Has.length (h : Has H k s own ws ts) : ws.length = s.size := by
   induction s generalizing own ws ts with

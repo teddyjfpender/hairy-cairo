@@ -119,14 +119,8 @@ def batch (accepted : check p c cert md rates = .ok r)
     exact ⟨x,member,e⟩,all⟩
 
 theorem Batch.total (b : Batch p c cert md rates r rows) (hf : f ∈ p.funcs) :
-    ∃ w ∈ rows, Realized p c cert md rates r w f := by
-  obtain ⟨i,hi⟩ := List.mem_iff_getElem?.mp hf
-  obtain ⟨w,hw,eq⟩ := b.covered i (List.getElem?_eq_some_iff.mp hi).choose
-  obtain ⟨g,trace⟩ := b.every w hw
-  have same := trace.selected
-  rw [eq,hi] at same
-  cases same
-  exact ⟨w,hw,trace⟩
+    ∃ w ∈ rows, Realized p c cert md rates r w f :=
+  TypedRuns.covering b.covered b.every (·.selected) hf
 
 /-- Exact placed-LIR return family for every admissible input on a
 verified native translation. No frontend equivalence premise. -/
@@ -143,15 +137,7 @@ theorem placed {l s k : Lean.Json} {lh sh : String} {tr : LirSierra.Translation}
       ∀ ys, Core.Lir.Returns (tr.code md) H g (layout.point f.entry) V ys ↔
         ∃ ptr, ys = o.render ptr := by
   obtain ⟨_,_,o,_,_,ev,sem,_⟩ := progress accepted hf ha
-  refine ⟨o,ev,fun H => ⟨fun bad => sem.safe H ?_,fun ys => ?_⟩⟩
-  · simp only [LirSierra.Translation.code,LirSierra.exact_image ok] at bad
-    exact Core.Lir.forward_ill bad (Core.Lir.parameters_related _ (f.params.map Prod.fst) vs)
-  rw [← sem.exact H ys]
-  constructor
-  · intro run
-    simp only [LirSierra.Translation.code,LirSierra.exact_image ok] at run
-    exact Core.Lir.forward run (Core.Lir.parameters_related _ (f.params.map Prod.fst) vs)
-  · exact LirSierra.backward ok (md := md) (params := f.params.map Prod.fst)
-      (entry := f.entry) (args := vs)
+  refine ⟨o,ev,fun H => ⟨fun bad => sem.safe H ((LirSierra.illTyped_iff ok).mp bad),fun ys => ?_⟩⟩
+  exact (LirSierra.returns_iff ok).trans (sem.exact H ys)
 
 end HairyCairoChecker.V1.Charged.Network

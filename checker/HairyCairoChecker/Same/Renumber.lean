@@ -110,6 +110,8 @@ theorem add_sound {t u : Table} {row : String × List Slot} {k : Nat} (h : t.add
 
 /-! ## The types of a program -/
 
+variable {t u : Table} {ids : Std.HashMap Nat Nat} {names : Nat → Option Term}
+
 /-- An argument as an entry, where `ids` numbers the types of the program. -/
 def argument (ids : Std.HashMap Nat Nat) (j : Json) : Option Slot :=
   match typeArg j with
@@ -126,8 +128,7 @@ def enter (t : Table) (ids : Std.HashMap Nat Nat) (d : V1.Decl) : Option (Table 
 def Numbers (t : Table) (ids : Std.HashMap Nat Nat) (names : Nat → Option Term) : Prop :=
   ∀ i, (ids[i]?).bind (fun k : Nat => t.terms[k]?) = names i ∧ ∀ k, ids[i]? = some k → k < t.terms.size
 
-theorem Numbers.grows {t u : Table} {ids : Std.HashMap Nat Nat} {names : Nat → Option Term}
-    (h : t.Numbers ids names) (g : Grows t u) : u.Numbers ids names := by
+theorem Numbers.grows (h : t.Numbers ids names) (g : Grows t u) : u.Numbers ids names := by
   intro i
   obtain ⟨a, b⟩ := h i
   cases e : ids[i]? with
@@ -140,8 +141,7 @@ theorem Numbers.grows {t u : Table} {ids : Std.HashMap Nat Nat} {names : Nat →
     cases eq
     exact (Array.getElem?_eq_some_iff.mp (g _ _ at_)).1
 
-private theorem argument_sound {t : Table} {ids : Std.HashMap Nat Nat} {names : Nat → Option Term}
-    (h : t.Numbers ids names) (j : Json) :
+private theorem argument_sound (h : t.Numbers ids names) (j : Json) :
     (argument ids j).bind (slot t.terms) = Same.argument names j := by
   unfold argument Same.argument
   cases typeArg j with
@@ -154,8 +154,7 @@ private theorem argument_sound {t : Table} {ids : Std.HashMap Nat Nat} {names : 
     | some n => rfl
     | none => simp only; split <;> rfl
 
-private theorem argument_bound {t : Table} {ids : Std.HashMap Nat Nat} {names : Nat → Option Term}
-    (h : t.Numbers ids names) {j : Json} {s : Slot} (e : argument ids j = some s) :
+private theorem argument_bound (h : t.Numbers ids names) {j : Json} {s : Slot} (e : argument ids j = some s) :
     ∃ x, slot t.terms s = some x := by
   unfold argument at e
   split at e
@@ -166,8 +165,7 @@ private theorem argument_bound {t : Table} {ids : Std.HashMap Nat Nat} {names : 
     · cases e; exact ⟨_, rfl⟩
     · split at e <;> cases e; exact ⟨_, rfl⟩
 
-private theorem arguments_sound {t : Table} {ids : Std.HashMap Nat Nat} {names : Nat → Option Term}
-    (h : t.Numbers ids names) : ∀ js : List Json,
+private theorem arguments_sound (h : t.Numbers ids names) : ∀ js : List Json,
     (js.mapM (argument ids)).bind (·.mapM (slot t.terms)) = js.mapM (Same.argument names) ∧
       ∀ ss, js.mapM (argument ids) = some ss → ∃ ts, ss.mapM (slot t.terms) = some ts
   | [] => ⟨rfl, fun _ e => by cases e; exact ⟨_, rfl⟩⟩
@@ -195,8 +193,7 @@ private theorem arguments_sound {t : Table} {ids : Std.HashMap Nat Nat} {names :
 
 /-- The entry of a declaration spells the declaration out. A declaration without an entry has no
 term either. -/
-theorem enter_sound {t : Table} {ids : Std.HashMap Nat Nat} {names : Nat → Option Term}
-    (r : Right t) (h : t.Numbers ids names) (d : V1.Decl) : match t.enter ids d with
+theorem enter_sound (r : Right t) (h : t.Numbers ids names) (d : V1.Decl) : match t.enter ids d with
       | some (u, k) => Right u ∧ Grows t u ∧ ∃ x, u.terms[k]? = some x ∧ spell names d = some x
       | none => spell names d = none := by
   obtain ⟨a, b⟩ := arguments_sound h d.args
@@ -282,8 +279,7 @@ def libs (t : Table) (ids : Std.HashMap Nat Nat) : List (Nat × V1.Decl) →
     | some (u, k) => let (v, more) := libs u ids ds; (v, more.insert i k)
     | none => let (v, more) := libs t ids ds; (v, more.erase i)
 
-theorem libs_sound {ids : Std.HashMap Nat Nat} {names : Nat → Option Term} :
-    ∀ {ds : List (Nat × V1.Decl)} {t : Table}, Right t → t.Numbers ids names →
+theorem libs_sound : ∀ {ds : List (Nat × V1.Decl)} {t : Table}, Right t → t.Numbers ids names →
       Right (t.libs ids ds).1 ∧ Grows t (t.libs ids ds).1 ∧
         (t.libs ids ds).1.Numbers (t.libs ids ds).2 fun i => ds.lookup i >>= spell names
   | [], t, r, _ => ⟨r, .refl _, fun i => by simp [libs]⟩

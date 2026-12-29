@@ -218,10 +218,16 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.rules_of_chain
 #print axioms HairyCairoChecker.V1.Starknet.Certified.sound_in_chain
 #print axioms HairyCairoSpec.Contract.readContract_sound
+#print axioms HairyCairoSpec.Contract.readSource_sound
 #print axioms HairyCairoSpec.Contract.Act.run_shows
 #print axioms HairyCairoSpec.Contract.Runs.twin
 #print axioms HairyCairoChecker.V1.Contract.compare_sound
 #print axioms HairyCairoChecker.V1.Contract.follows
+#print axioms HairyCairoChecker.V1.Contract.Link.carry
+#print axioms HairyCairoChecker.V1.Contract.Link.carry_optimized
+#print axioms HairyCairoChecker.V1.Contract.Keeps.shown
+#print axioms HairyCairoChecker.V1.Contract.OpenZeppelin.summarized
+#print axioms HairyCairoChecker.V1.Contract.OpenZeppelin.transfer_only_balances
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.range_needed
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_needed
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_misaligned

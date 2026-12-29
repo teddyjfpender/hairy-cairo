@@ -82,15 +82,7 @@ section
 variable {base : Nat} {mem : Memory} {K : Settled} {e : Env} {ap fp : Nat}
 
 theorem lookup_mem {cells : List (Key × Fact)} {key : Key} {f : Fact} (h : cells.lookup key = some f) :
-    (key, f) ∈ cells := by
-  induction cells with
-  | nil => cases h
-  | cons c cells ih =>
-    obtain ⟨key', f'⟩ := c
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i eq; cases h; rw [beq_iff_eq.mp eq]; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (ih h)
+    (key, f) ∈ cells := Refine.mem_of_lookup h
 
 theorem canon_addr (dist : ∀ d, e.dist = some d → ap = fp + d) (key : Key) :
     (e.canon key).addr ap fp = key.addr ap fp := by

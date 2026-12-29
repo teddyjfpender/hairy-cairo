@@ -3,14 +3,15 @@
 //! never has to read two forms. `docs/errors.md` explains the codes.
 
 use std::io::{ErrorKind, Write};
+use std::path::Path;
 use std::process::ExitCode;
 
 use anyhow::Error;
 use serde_json::{Value, json};
 
 use crate::exit::{FINDING, No, UNKNOWN};
-use crate::process;
 use crate::report::printable;
+use crate::{explain, near, process, same};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 pub(crate) const FORMAT: &str = "hc-error/v1";
@@ -42,6 +43,12 @@ pub(crate) enum Code {
     CheckFailed,
     /// A program that this command starts is not there.
     MissingProgram,
+    /// A program that this command starts is there in another version than it needs.
+    WrongVersion,
+    /// A file or a directory is not there. Most often the command line has a wrong path.
+    MissingFile,
+    /// The place for the results is taken, and nothing replaces what is there.
+    OutputExists,
     /// A check refused the bundle or the program. This is an answer and not a fault.
     Refused,
     /// The input is well formed, and this command does not support it.
@@ -51,6 +58,29 @@ pub(crate) enum Code {
 }
 
 impl Code {
+    /// Every code, for the tests of `docs/errors.md`.
+    #[cfg(test)]
+    pub(crate) const ALL: [Self; 18] = [
+        Self::Usage,
+        Self::StaleClass,
+        Self::StaleTraces,
+        Self::MissingTraces,
+        Self::UnknownEntryPoint,
+        Self::UnknownTest,
+        Self::UnknownParameter,
+        Self::OtherInput,
+        Self::BuildFailed,
+        Self::FoundryFailed,
+        Self::CheckFailed,
+        Self::MissingProgram,
+        Self::WrongVersion,
+        Self::MissingFile,
+        Self::OutputExists,
+        Self::Refused,
+        Self::Unsupported,
+        Self::Other,
+    ];
+
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::Usage => "usage",
@@ -65,6 +95,9 @@ impl Code {
             Self::FoundryFailed => "foundry-failed",
             Self::CheckFailed => "check-failed",
             Self::MissingProgram => "missing-program",
+            Self::WrongVersion => "wrong-version",
+            Self::MissingFile => "missing-file",
+            Self::OutputExists => "output-exists",
             Self::Refused => "refused",
             Self::Unsupported => "unsupported",
             Self::Other => "other",
@@ -97,6 +130,10 @@ impl std::error::Error for Problem {}
 /// The context that says that a program could not be started begins like this.
 const START: &str = "cannot run ";
 const INSTALL: &str = "install all programs of hairy-cairo in one directory with `make install`";
+/// The end of the reason if the program of a check is not there. The path before it is the program.
+const GONE: &str = ": No such file or directory (os error 2)";
+const UNSET: &str = "unset the variable that starts with HC_ and names this path, or install all programs of \
+                     hairy-cairo in one directory with `make install`";
 /// Programs of others, by the variable in the message, with the step that gets them.
 const OTHERS: [(&str, &str); 2] = [
     (
@@ -112,11 +149,79 @@ fn install(message: &str) -> &'static str {
     other.map_or(INSTALL, |(_, step)| step)
 }
 
+/// The context of an error about a file begins with one of these, and the path follows.
+const FILES: [&str; 2] = ["opening ", "reading "];
+/// The error for a directory that cannot be made because it is there contains this.
+const TAKEN: &str = "destination already exists";
+const ANOTHER: &str =
+    "name a new directory, or remove this one if you do not need it. Nothing in it was changed";
+
+/// What to do about a class, or a directory of classes, that is not there.
+const BUILD: &str =
+    "run `scarb build`, which writes *.contract_class.json into target/dev, and check the path";
+
+/// What to do about a path that is not there. A path with a slip of the hand gets the right one.
+fn find(path: &Path) -> String {
+    if let Some(near) = near::path(path) {
+        return format!("use {}, if you mean this one", process::word(&near.to_string_lossy()));
+    }
+    if path.to_string_lossy().ends_with(same::SUFFIX) {
+        return BUILD.into();
+    }
+    match std::env::current_dir() {
+        Ok(here) if path.is_relative() => {
+            format!("check the path. It starts at the current directory, {}", here.display())
+        }
+        _ => "check the path".into(),
+    }
+}
+
+/// The error for a path on the command line that is not there.
+pub(crate) fn missing(path: &Path) -> Problem {
+    Problem::new(Code::MissingFile, format!("{} does not exist", path.display()), find(path))
+}
+
+/// The same for a class or a directory of classes. Most often it is not built yet.
+pub(crate) fn missing_class(path: &Path) -> Problem {
+    let problem = missing(path);
+    if near::path(path).is_some() {
+        problem
+    } else {
+        Problem { next: Some(BUILD.into()), ..problem }
+    }
+}
+
+/// The error for a directory for results that is there already.
+pub(crate) fn taken(path: &Path) -> Problem {
+    Problem::new(Code::OutputExists, format!("{TAKEN}: {}", path.display()), ANOTHER)
+}
+
+/// How many names an error lists.
+const MOST_NAMES: usize = 20;
+
+/// The error for a name of `--entry` that no class has.
+pub(crate) fn unknown_entry(wanted: &str, known: &[String]) -> Problem {
+    let all = "leave out --entry to see all entry points";
+    let list = match known.len() {
+        0 => String::new(),
+        n if n <= MOST_NAMES => format!(". The names are: {}", known.join(", ")),
+        n => format!(". The first of {n} names are: {}", known[..MOST_NAMES].join(", ")),
+    };
+    let next = near::nearest(wanted, known.iter().map(String::as_str)).map_or_else(
+        || format!("correct the name, or {all}"),
+        |near| format!("use --entry {}, if you mean this one, or {all}", process::word(near)),
+    );
+    let reason = format!("no class has an entry point {wanted}{list}");
+    Problem::new(Code::UnknownEntryPoint, reason, next)
+}
+
 /// The code and the next step for a failed check of `hc certify`, of which only the text is left.
 pub(crate) fn check(reasons: &[String]) -> (Code, &'static str) {
     let has = |text: &str| reasons.iter().any(|reason| reason.contains(text));
     if let Some(reason) = reasons.iter().find(|reason| reason.contains(START)) {
         (Code::MissingProgram, install(reason))
+    } else if reasons.iter().any(|reason| reason.contains(" failed: /") && reason.ends_with(GONE)) {
+        (Code::CheckFailed, UNSET)
     } else if has(process::LATE) {
         (Code::CheckFailed, "give more time with --timeout SECONDS")
     } else {
@@ -134,9 +239,19 @@ pub(crate) fn code(error: &Error) -> (Code, Option<String>) {
     }
     let missing = error.downcast_ref::<std::io::Error>().map(std::io::Error::kind)
         == Some(ErrorKind::NotFound);
-    let program = error.chain().map(ToString::to_string).find(|cause| cause.starts_with(START));
+    let causes: Vec<String> = error.chain().map(ToString::to_string).collect();
+    let program = causes.iter().find(|cause| cause.starts_with(START));
     if let Some(program) = program.filter(|_| missing) {
-        return (Code::MissingProgram, Some(install(&program).into()));
+        return (Code::MissingProgram, Some(install(program).into()));
+    }
+    let file = |cause: &String| {
+        FILES.iter().find_map(|start| Some(find(cause.strip_prefix(start)?.as_ref())))
+    };
+    if let Some(next) = causes.iter().find_map(file).filter(|_| missing) {
+        return (Code::MissingFile, Some(next));
+    }
+    if causes.iter().any(|cause| cause.contains(TAKEN)) {
+        return (Code::OutputExists, Some(ANOTHER.into()));
     }
     (Code::Other, None)
 }
@@ -191,8 +306,14 @@ pub(crate) fn print(command: &str, as_json: bool, exit: u8, error: &Error) -> Ex
     if let Some(next) = next {
         eprintln!("next: {}", printable(&next, true));
     }
-    if !matches!(code, Code::Other | Code::Refused) {
+    let known = !matches!(code, Code::Other | Code::Refused);
+    if known {
         eprintln!("code: {}", code.name());
+    }
+    // A code of a check says more than ours. After a wrong command line, `next` says it all.
+    let ours = (known && code != Code::Usage).then(|| code.name());
+    if let Some(word) = explain::code_in(&reason).or(ours) {
+        eprintln!("help: hc explain {word}");
     }
     ExitCode::from(exit)
 }
@@ -230,7 +351,14 @@ mod tests {
         );
         let reasons = ["cannot run /x/scarb (set HC_SCARB): no such file".to_owned()];
         assert!(check(&reasons).1.contains("install Scarb"));
+        let reasons =
+            ["a.cairo: sierra-casm failed: /no/hc-check: No such file or directory (os error 2)"
+                .to_owned()];
+        assert_eq!(check(&reasons), (Code::CheckFailed, UNSET));
         let file = gone().context("reading a.json").expect_err("gone");
-        assert_eq!(code(&file).0, Code::Other);
+        assert_eq!(code(&file).0, Code::MissingFile);
+        let other = Err::<(), _>(std::io::Error::from(ErrorKind::PermissionDenied));
+        assert_eq!(code(&other.context("reading a.json").expect_err("denied")).0, Code::Other);
+        assert_eq!(code(&anyhow!("writing x: destination already exists")).0, Code::OutputExists);
     }
 }

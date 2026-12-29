@@ -45,6 +45,9 @@ You can also run one part yourself:
 | A text or a JSON field of `hc gas`, `advise`, `bound`, `op`, `rule`, `same`, `diff`, `optimize` or `verify` | `python3 -I tools/test_claims.py`. A new claim needs a row in [the table](docs/spec/30-claims-of-commands.md) |
 | The layout, a Makefile rule or a tool | `make lint-structure` |
 
+For Lean, [Work on the proofs](docs/reference/proofs.md) shows how to build one module, add an operation and find the lemmas, and
+[the map of the Lean code](docs/reference/lean-map.md) says what each folder is for.
+
 The slow test scripts have groups. `--list` shows them, and `--only` runs some of them on the tools that you built:
 
 | You changed | Run |
@@ -54,7 +57,7 @@ The slow test scripts have groups. `--list` shows them, and `--only` runs some o
 | `hc bound` | `tools/test_bound.py --only command,forged` |
 | `hc same` | `tools/check_same_command.py --only report` |
 | `hc diff` | `tools/check_diff_command.py --only abi`, for example |
-| A page with commands | `tools/test_docs.py --run ... --only docs/certify.md` |
+| A page with commands | `tools/test_docs.py --run ... --only docs/certify.md`. For a page of the path for a contract, add `docs/guide/README.md`, which runs the whole path. |
 
 Start them with `python3 -I`, and take the other arguments from the rule `conform` of the `Makefile`. `HC_CHECK_JOBS=4`
 runs four programs at the same time. The last line of such a run starts with `PARTIAL`. It is no result of
@@ -87,12 +90,13 @@ reader can do.
 
 - Every link must lead to a file and a heading.
 - Commands in the guide run during `make check`, and must print what the page shows.
-- The coverage table in the README comes from `conformance/certify-coverage.json`.
-  `tools/certify_coverage.py --write` measures it again.
+- The six pages of [the path for a contract](docs/guide/README.md) must also work one after another in one terminal.
+- The coverage numbers in the README and in [What verification covers](docs/reference/coverage.md) come from the records, such as
+  `conformance/certify-coverage.json`. `tools/certify_coverage.py --write` measures that one again.
 - [Read a report](docs/guide/read-a-report.md) and [Assumptions](docs/assumptions.md) must explain every word that
   `hc certify` can print.
 
-`make write-docs` replaces the coverage record, the table and the printed output. Review what it changed.
+`make write-docs` replaces the coverage record, the numbers and the printed output. Review what it changed.
 
 ## Details of the setup
 

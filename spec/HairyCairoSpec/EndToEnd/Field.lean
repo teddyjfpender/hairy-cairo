@@ -84,6 +84,7 @@ theorem Correct.field {A : Interface I Q R} {rel : I → K → K → Prop} {fine
 /-! ## Every field-level run of checked code -/
 
 variable {e : Entry I} {b : Artifact} {i : I} {l : Placement} {n : Nat}
+variable {mem : Memory}
 
 /-- The placement rules give everything that `Air.Layout.covers` needs to know about addresses. -/
 theorem Placement.Legal.placed {words args room : Nat} (legal : l.Legal words args room)
@@ -147,11 +148,10 @@ theorem field_part {mem : Air.Memory}
   exact ⟨k, t, le, pc, fp, rest, fun rule => ⟨cells, first, pc, rule⟩⟩
 
 /-- Forward code ends within its fuel, or it is at its return address earlier. -/
-theorem forward_short {f : Bounds} {fuel : Nat} {mem : Memory}
-    (legal : l.Legal b.words.length (e.args i).length (e.room i))
+theorem forward_short {f : Bounds} {fuel : Nat} (legal : l.Legal b.words.length (e.args i).length (e.room i))
     (long : f.size ≤ b.words.length) (room : f.room ≤ e.room i)
-    (fwd : forward f b.words fuel (b.offset (e.index i)) 0 = true)
-    (load : Loaded mem l.base b.words) (frame : Air.Saved mem l.fp l.saved l.halt) {t : Registers}
+    (fwd : forward f b.words fuel (b.offset (e.index i)) 0 = true) (load : Loaded mem l.base b.words)
+    (frame : Air.Saved mem l.fp l.saved l.halt) {t : Registers}
     (run : RunS mem (fun x => x.pc ≠ l.halt) n (e.start b i l) t) : n ≤ fuel := by
   have big : (2 : Nat) ^ 64 < PRIME := by rw [PRIME_eq]; decide
   obtain ⟨code, above, outside, stack, hh, hs, hc⟩ := legal
@@ -203,14 +203,12 @@ theorem FieldAccepts.casm_forward {mem : Air.Memory} {t : Air.State}
 /-- The field memory with the cells below `PRIME`. -/
 def _root_.HairyCairoSpec.Casm.Memory.field (mem : Memory) : Air.Memory := fun x => (mem x.val).getD 0
 
-theorem field_lower {mem : Memory} (total : ∀ a, (mem a).isSome) {a : Nat} (h : a < PRIME) :
-    mem.field.lower a = mem a := by
+theorem field_lower (total : ∀ a, (mem a).isSome) {a : Nat} (h : a < PRIME) : mem.field.lower a = mem a := by
   obtain ⟨v, hv⟩ := Option.isSome_iff_exists.mp (total a)
   simp [Air.Memory.lower, Memory.field, Felt.val_ofNat', Nat.mod_eq_of_lt h, hv]
 
 /-- A step of an ordinary instruction depends only on the cells it reads. -/
-theorem _root_.HairyCairoSpec.Casm.Step.congr {mem mem' : Memory} {s t : Registers}
-    (h : Step mem s t)
+theorem _root_.HairyCairoSpec.Casm.Step.congr {mem' : Memory} {s t : Registers} (h : Step mem s t)
     (stone : ∀ w j, mem s.pc = some w → decode w.val = some j → j.opcodeExtension = .stone)
     (same : ∀ c, Accesses mem s c → mem' c = mem c) : Step mem' s t := by
   cases h with
@@ -220,8 +218,8 @@ theorem _root_.HairyCairoSpec.Casm.Step.congr {mem mem' : Memory} {s t : Registe
       op1Addr ((same _ (.op1 fetch dec op0Addr op0Val op1Addr)).trans op1Val) resDef asserts pc ap fp
     simp [extensionHolds, stone _ _ fetch dec]
 
-private theorem forward_stone {f : Bounds} {ws : List Int} {mem : Memory} {base o d k : Nat}
-    (load : Loaded mem base ws) (long : f.size ≤ ws.length) (h : forward f ws k o d = true) :
+private theorem forward_stone {f : Bounds} {ws : List Int} {base o d k : Nat} (load : Loaded mem base ws)
+    (long : f.size ≤ ws.length) (h : forward f ws k o d = true) :
     ∀ w j, mem (base + o) = some w → decode w.val = some j → j.opcodeExtension = .stone := by
   intro w j hw dec
   obtain ⟨k, rfl, lt, -⟩ := forward_here h
@@ -234,17 +232,15 @@ private theorem forward_stone {f : Bounds} {ws : List Int} {mem : Memory} {base 
   simp only [Bool.and_eq_true, beq_iff_eq] at h
   exact h.1.1
 
-private theorem read_congr {mem mem' : Memory} (same : ∀ a, a < PRIME → mem' a = mem a)
-    {s : Registers} {c : CellRef} (off : c.offset ≤ 0) (base : s.base c.register < PRIME) :
-    c.read mem' s = c.read mem s := by
+private theorem read_congr {mem' : Memory} (same : ∀ a, a < PRIME → mem' a = mem a) {s : Registers} {c : CellRef}
+    (off : c.offset ≤ 0) (base : s.base c.register < PRIME) : c.read mem' s = c.read mem s := by
   simp only [CellRef.read, CellRef.addr, addr]
   split
   · rfl
   · exact same _ (by omega)
 
-private theorem stack_congr {mem mem' : Memory} (same : ∀ a, a < PRIME → mem' a = mem a)
-    {s : Registers} (ap : s.ap < PRIME) (w : Nat) :
-    (stackRef w).eval mem' s = (stackRef w).eval mem s := by
+private theorem stack_congr {mem' : Memory} (same : ∀ a, a < PRIME → mem' a = mem a) {s : Registers} (ap : s.ap < PRIME)
+    (w : Nat) : (stackRef w).eval mem' s = (stackRef w).eval mem s := by
   have go : ∀ xs : List Nat, (∀ x ∈ xs, x < w) →
       (xs.map fun k : Nat => CellExpr.deref ⟨.ap, (k : Int) - (w : Int)⟩).mapM (CellExpr.eval mem' s) =
         (xs.map fun k : Nat => CellExpr.deref ⟨.ap, (k : Int) - (w : Int)⟩).mapM

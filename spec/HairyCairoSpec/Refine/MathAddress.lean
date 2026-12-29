@@ -2,6 +2,7 @@ import HairyCairoSpec.Math.Address
 import HairyCairoSpec.Refine.MathNarrowing
 import HairyCairoSpec.Refine.Libfuncs.Interval
 import HairyCairoSpec.Refine.Libfuncs.Locals
+import HairyCairoSpec.Opt.Embed
 
 /-! # Actual 251-bit checked address conversions
 
@@ -15,7 +16,7 @@ namespace HairyCairoSpec.Refine.MathAddress
 
 open Casm Sierra MathUnsigned Math.Address MathNarrowing
 open Math.Narrowing (branch)
-open LocalWitness (pointer)
+open LocalWitness (pointer checkedAt)
 
 /-- RC at FP−4, field input at FP−3. -/
 def refs : List RefExpr := [[.deref ⟨.fp,-4⟩], [.deref ⟨.fp,-3⟩]]
@@ -28,6 +29,8 @@ def compiled : Compiled :=
 
 set_option maxRecDepth 4096 in
 theorem build : wideIntervalImpl limit 28 refs = some compiled := by decide +kernel
+
+private theorem bridge : choice.build 28 (some (⟨.fp,-4⟩,0)) 3 = some compiled := build
 
 /-- Exact RC-cell observations, without imposing an arbitrary canonical split. -/
 def columns : Columns := fun mem p x =>
@@ -89,12 +92,10 @@ private theorem residue {x : Felt} (fit : (x - Felt.ofInt limit).val < PRIME - l
 chosen arm with genuine range-check words. -/
 theorem observation :
     compiled.ImplementsH (observed (intoInterval 0 limit 3 3) limit 3 columns) refs := by
-  have bridge : choice.build 28 (some (⟨.fp,-4⟩,0)) 3 = some compiled := build
   apply Choice.sound bridge
   intro mem s vs e _ _ _
   obtain ⟨p, vs, hp, h, rfl⟩ := inputCell (c := ⟨.fp,-4⟩) rfl e.inputs
-  obtain ⟨x, _, hx, tail, rfl⟩ := inputCell (c := ⟨.fp,-3⟩) rfl h
-  cases tail
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell (c := ⟨.fp,-3⟩) rfl h
   have next : (advance ⟨.fp,-4⟩ 0 3).eval mem s = some [p + Felt.ofNat' 3] := by
     rw [eval_advance _ _ hp, show Felt.ofInt (0 : Nat) = 0 by rfl, Fin.add_zero]
   constructor
@@ -133,8 +134,7 @@ theorem flag {p x : Felt} {mem : Memory} {s t : Registers} {n : Nat}
     ∃ f, mem (s.ap+4) = some f ∧ (f = 0 ↔ limit ≤ x.val) := by
   have actual := (allExits p x _ _ _ _ entry run exit).1
   rw [answer_eq] at actual
-  have built : choice.build 28 (some (⟨.fp,-4⟩,0)) 3 = some compiled := build
-  obtain ⟨f, read, state⟩ := selector built (by decide : 7 ≠ 9) entry run exit actual
+  obtain ⟨f, read, state⟩ := selector bridge (by decide : 7 ≠ 9) entry run exit actual
   change CellRef.read mem s ⟨.ap,4⟩ = some f at read
   rw [read_ap _ _ _ (by omega), show ((s.ap : Int)+4).toNat = s.ap+4 by omega] at read
   exact ⟨f, read, state⟩
@@ -142,96 +142,46 @@ theorem flag {p x : Felt} {mem : Memory} {s t : Registers} {n : Nat}
 private def factor (bound : Nat) := Felt.ofInt (bound / top : Nat)
 private def shift (bound : Nat) := Felt.ofInt (2^128 - (bound % top : Nat) : Int)
 
+/-- The columns of a split are in range, and the constraint gives the value back. -/
+theorem split_columns {bound a b : Nat} {v : Felt} (small : bound < PRIME) (ha : a ≤ top) (hb : b < bound % top)
+    (eq : v.val = a * (bound / top) + b) : (Felt.ofNat' a).val < 2^128 ∧ (Felt.ofNat' b).val < 2^128 ∧
+      (Felt.ofNat' b + Felt.ofInt (2^128 - (bound % top : Nat) : Int)).val < 2^128 ∧
+      Felt.ofNat' a * Felt.ofInt (bound / top : Nat) + Felt.ofNat' b = v := by
+  have prime := two_pow_251_lt_PRIME
+  have max : top < 2^128 := by decide
+  have rem : bound % top < 2^128 := Nat.lt_trans (Nat.mod_lt bound (by decide : 0 < top)) max
+  have low : (Felt.ofNat' b).val = b := Nat.mod_eq_of_lt (by omega)
+  refine ⟨by rw [Felt.val_ofNat', Nat.mod_eq_of_lt] <;> omega, by omega, ?_, ?_⟩
+  · have h : (Felt.ofInt (2^128 - (bound % top : Nat) : Int)).val = 2^128 - bound % top := bias rem
+    rw [Felt.val_add_of_lt (by omega)]
+    omega
+  · rw [Felt.ofInt_natCast, ← Felt.ofNat'_mul, ← Felt.ofNat'_add, ← eq, Felt.ofNat'_val]
+
 private theorem advice {bound : Nat} {v : Felt} (inside : v.val < bound) (small : bound < PRIME)
     (room : 0 < bound / top ∧ bound / top ≤ bound % top) :
     ∃ hi lo : Felt, hi.val < 2^128 ∧ lo.val < 2^128 ∧ (lo + shift bound).val < 2^128 ∧
       hi * factor bound + lo = v := by
-  obtain ⟨a,b,c,ha,hb,eq,shifted,valid⟩ := exists_split inside room
-  have prime := two_pow_251_lt_PRIME
-  have max : top < 2^128 := by decide
-  have rem : bound % top < 2^128 := Nat.lt_trans (Nat.mod_lt bound (by decide : 0 < top)) max
-  have high : (Felt.ofNat' a).val = a := Nat.mod_eq_of_lt (by omega)
-  have low : (Felt.ofNat' b).val = b := Nat.mod_eq_of_lt (by omega)
-  refine ⟨Felt.ofNat' a, Felt.ofNat' b, by omega, by omega, ?_, ?_⟩
-  · have h : (shift bound).val = 2^128 - bound % top := bias rem
-    rw [Felt.val_add_of_lt (by omega)]
-    omega
-  · have lt : bound / top < PRIME := Nat.lt_of_le_of_lt (Nat.div_le_self ..) small
-    have prod : a * (bound / top) < PRIME := by omega
-    apply Fin.ext
-    unfold factor
-    rw [Felt.val_add, Felt.val_mul, high, low, Felt.ofInt_natCast, Felt.val_ofNat', Nat.mod_eq_of_lt lt,
-      Nat.mod_eq_of_lt prod, ← eq, Nat.mod_eq_of_lt v.isLt]
+  obtain ⟨a, b, _, ha, hb, eq, _, _⟩ := exists_split inside room
+  exact ⟨_, _, split_columns small ha hb eq⟩
 
-private def header (pc : Fin 22) : Felt :=
-  Felt.ofInt ((wordsOf compiled.code)[pc.val]'pc.isLt)
-
-private def instr (i : Fin 15) : Instruction := (compiled.code[i.val]'i.isLt).repr.1
-
-private theorem outside : ∀ br ∈ compiled.branches,
-    ¬ InRange 0 compiled.size (br.exit.pc 0 compiled.size) := by
-  intro br member
-  change br ∈ [choice.success, choice.failure 28] at member
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-  rcases member with rfl | rfl
-  · exact (by decide : ¬ InRange 0 22 22)
-  · exact (by decide : ¬ InRange 0 22 28)
-
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 1500000 in
 /-- All field elements, including the partial final quotient block, have
 one explicit execution of the actual 22-word fragment. -/
 theorem realized (x : Felt) :
     Realized compiled refs (intoInterval 0 limit 3 3) limit 3 columns x := by
   have prime : limit < PRIME := two_pow_251_lt_PRIME
-  have short : (wordsOf compiled.code).length ≤ 64 := (by decide : 22 ≤ 64)
   have exactSem := fromField_exact (n := limit) (uses := 3) (p := pointer) (x := x)
   have all := allExits pointer x
+  have valid := Choice.valid_of_build bridge
   by_cases success : x.val < limit
-  · obtain ⟨hi,lo,high,low,valid,reconstruct⟩ := advice success prime (by decide)
+  · obtain ⟨hi,lo,high,low,fits,reconstruct⟩ := advice success prime (by decide)
     let q := factor limit
     let d := shift limit
-    refine realize [hi, lo, hi * q, lo + d, 1] [hi, lo, lo + d] exactSem all short outside rfl
-      ⟨⟨.fp,-4⟩, rfl, rfl⟩ ?_ ?_
-    · simpa [d] using And.intro high (And.intro low valid)
-    refine ⟨⟨22,76,68⟩, 7, ?_, (by decide : ¬ InRange 0 22 22)⟩
-    change RunIn _ (InRange 0 22) _ _ _
-    refine .step (t := ⟨14,72,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 0) (i := instr 0)
-        (o := ⟨1, 0, Felt.ofInt 14, none⟩) (dstA := 75) (op0A := 67) (op1A := 1)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨16,73,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 14) (i := instr 9)
-        (o := ⟨hi * q, hi, q, some (hi * q)⟩) (dstA := 73) (op0A := 71) (op1A := 15)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨17,74,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 16) (i := instr 10)
-        (o := ⟨x, hi * q, lo, some (hi * q + lo)⟩) (dstA := 65) (op0A := 73) (op1A := 72)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some reconstruct) rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨18,75,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 17) (i := instr 11)
-        (o := ⟨hi, pointer, hi, some hi⟩) (dstA := 71) (op0A := 64) (op1A := 128)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨19,76,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 18) (i := instr 12)
-        (o := ⟨lo, pointer, lo, some lo⟩) (dstA := 72) (op0A := 64) (op1A := 129)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨21,76,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 19) (i := instr 13)
-        (o := ⟨lo + d, lo, d, some (lo + d)⟩) (dstA := 74) (op0A := 72) (op1A := 20)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨22,76,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 21) (i := instr 14)
-        (o := ⟨lo + d, pointer, lo + d, some (lo + d)⟩) (dstA := 74) (op0A := 64) (op1A := 130)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    exact .done _
+    refine realize [hi, lo, hi * q, lo + d, 1] [hi, lo, lo + d] exactSem all rfl
+      ⟨⟨.fp,-4⟩, rfl, rfl⟩ (by simpa [d] using And.intro high (And.intro low fits)) valid <|
+      Choice.canRun (a := choice) (T := 28) rfl trivial (.inl ⟨1, rfl, by decide, ?_⟩)
+    exact ⟨⟨hi * q, rfl, rfl⟩, ⟨x, rfl, congrArg some reconstruct⟩,
+      checkedAt (v := hi) rfl rfl rfl, checkedAt (v := lo) rfl rfl rfl, ⟨lo + d, rfl, rfl⟩,
+      checkedAt (v := lo + d) rfl rfl rfl, trivial⟩
   · let v := Felt.ofNat' (x.val - limit)
     let k := Felt.ofInt limit
     have original := x.isLt
@@ -243,61 +193,16 @@ theorem realized (x : Felt) :
       apply Fin.ext
       rw [Felt.val_add_of_lt (by omega)]
       omega
-    obtain ⟨hi,lo,high,low,valid,reconstruct⟩ := advice (v := v) (bound := PRIME-limit)
+    obtain ⟨hi,lo,high,low,fits,reconstruct⟩ := advice (v := v) (bound := PRIME-limit)
       (by omega) (by decide) (by decide)
     let q := factor (PRIME-limit)
     let d := shift (PRIME-limit)
-    refine realize [hi, lo, hi * q, lo + d, 0, v] [hi, lo, lo + d] exactSem all short outside rfl
-      ⟨⟨.fp,-4⟩, rfl, rfl⟩ ?_ ?_
-    · simpa [d] using And.intro high (And.intro low valid)
-    refine ⟨⟨28,77,68⟩, 9, ?_, (by decide : ¬ InRange 0 22 28)⟩
-    change RunIn _ (InRange 0 22) _ _ _
-    refine .step (t := ⟨2,72,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 0) (i := instr 0)
-        (o := ⟨0, 0, Felt.ofInt 14, none⟩) (dstA := 75) (op0A := 67) (op1A := 1)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨4,73,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 2) (i := instr 1)
-        (o := ⟨x, v, k, some (v + k)⟩) (dstA := 65) (op0A := 76) (op1A := 3)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some restore) rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨6,74,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 4) (i := instr 2)
-        (o := ⟨hi * q, hi, q, some (hi * q)⟩) (dstA := 73) (op0A := 71) (op1A := 5)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨7,75,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 6) (i := instr 3)
-        (o := ⟨v, hi * q, lo, some (hi * q + lo)⟩) (dstA := 76) (op0A := 73) (op1A := 72)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some reconstruct) rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨8,76,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 7) (i := instr 4)
-        (o := ⟨hi, pointer, hi, some hi⟩) (dstA := 71) (op0A := 64) (op1A := 128)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨9,77,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 8) (i := instr 5)
-        (o := ⟨lo, pointer, lo, some lo⟩) (dstA := 72) (op0A := 64) (op1A := 129)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨11,77,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 9) (i := instr 6)
-        (o := ⟨lo + d, lo, d, some (lo + d)⟩) (dstA := 74) (op0A := 72) (op1A := 10)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨12,77,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 11) (i := instr 7)
-        (o := ⟨lo + d, pointer, lo + d, some (lo + d)⟩) (dstA := 74) (op0A := 64) (op1A := 130)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-      all_goals rfl
-    refine .step (t := ⟨28,77,68⟩) (by decide) ?_ ?_
-    · refine Step.mk (w := header 12) (i := instr 8)
-        (o := ⟨0, 0, Felt.ofInt 16, some (Felt.ofInt 16)⟩) (dstA := 67) (op0A := 67) (op1A := 13)
-        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
-      all_goals rfl
-    exact .done _
+    refine realize [hi, lo, hi * q, lo + d, 0, v] [hi, lo, lo + d] exactSem all rfl
+      ⟨⟨.fp,-4⟩, rfl, rfl⟩ (by simpa [d] using And.intro high (And.intro low fits)) valid <|
+      Choice.canRun (a := choice) (T := 28) rfl trivial (.inr ⟨rfl, ?_⟩)
+    exact ⟨⟨x, rfl, congrArg some restore⟩, ⟨hi * q, rfl, rfl⟩, ⟨v, rfl, congrArg some reconstruct⟩,
+      checkedAt (v := hi) rfl rfl rfl, checkedAt (v := lo) rfl rfl rfl, ⟨lo + d, rfl, rfl⟩,
+      checkedAt (v := lo + d) rfl rfl rfl, trivial⟩
 
 /-- An address from the successful field cast or an admitted raw literal. -/
 inductive Placement where
@@ -347,26 +252,21 @@ theorem preserved {l : Placement} {x : Nat} (inside : Admitted l x) : Preserved 
   refine ⟨embed_iff.mpr ⟨inside.1,rfl⟩, read_nat inside.1 (Nat.le_of_lt bound),
     ⟨trivial, Nat.zero_lt_one, ⟨rfl,rfl⟩, passthrough_det⟩, ?_⟩
   intro mem s t n setting run _
-  have outside : ¬ InRange s.pc (projection l).size s.pc := by
-    simp [projection, Compiled.size, InRange, codeSize_nil]
-  obtain ⟨rfl, rfl⟩ := run.stop outside
+  obtain ⟨rfl, rfl⟩ := run.stop (Compiled.names_outside _ _ _)
   exact ⟨rfl,rfl,_,rfl,rfl,rfl,rfl,rfl,setting.inputs,rfl,rfl⟩
 
 theorem projected {l : Placement} {x : Nat} (inside : Admitted l x) : Projected l x := by
   let c := projection l
   let mem := frame c (Felt.ofNat' x) [] []
   have entry : c.Setting passthrough [l.ref] mem start [[Felt.ofNat' x]] := by
-    refine ⟨by simp [c, projection, Loaded, wordsOf], by decide, by decide,
-      by simp [c, projection, InRange, Compiled.size, codeSize_nil, Exit.pc], ?_, trivial,
-      by simp [c, projection, RcHyp], fun _ => rfl⟩
+    refine .names (by decide) (by decide) ?_ trivial fun _ => rfl
     cases l with
     | parameter => rfl
     | literal n =>
       have eq : x = n := inside.2
       subst n
       simp [Placement.ref, evalRefs, RefExpr.eval, CellExpr.eval, Felt.ofInt_natCast]
-  have exit : ¬ InRange 0 c.size start.pc := by
-    simp [start, c, projection, Compiled.size, InRange, codeSize_nil]
+  have exit : ¬ InRange 0 c.size start.pc := Compiled.names_outside _ _ _
   exact ⟨mem,entry,.done _,exit,((preserved inside).2.2.2 _ _ _ _ entry (.done _) exit).2.2⟩
 
 end HairyCairoSpec.Refine.MathAddress

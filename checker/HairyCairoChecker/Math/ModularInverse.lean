@@ -18,7 +18,7 @@ namespace HairyCairoChecker.Math.ModularInverse
 open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Casm
 open HairyCairoSpec.Refine hiding Value
 open HairyCairoChecker.V1
-open WideDivision (limb limb_lt wide_limbs high low)
+open WideDivision (limb limb_lt wide_bound wide_limbs high low)
 
 /-- Rules version. -/
 def version := "hc-math/modular-inverse/v1"
@@ -80,11 +80,6 @@ private theorem token_ready {a b : Felt} (ha : a.val < 2 ^ 128) (hb : b.val < 2 
 theorem token_valid {a b : Felt} (ha : a.val < 2 ^ 128) (hb : b.val < 2 ^ 128) :
     ModInverse.Valid (token a b) := ⟨a, b, _, _, rfl, WideDivision.product ha hb⟩
 
-private theorem wide_bound {x y : Felt} (hx : x.val < 2 ^ 128) (hy : y.val < 2 ^ 128) :
-    wideValue x y < 2 ^ 256 := by
-  unfold wideValue
-  omega
-
 private def solve (p x y d e : Felt) : Option (Executable.Witness inverseWitness [[p], [x, y], [d, e]]) :=
   if h : x.val < 2 ^ 128 ∧ y.val < 2 ^ 128 ∧ d.val < 2 ^ 128 ∧ e.val < 2 ^ 128 ∧ 0 < wideValue d e then
     let n := wideValue x y
@@ -139,11 +134,10 @@ private theorem total (H : Heap) (xs : List Value) (pre : inverseWitness.pre xs)
   split <;> rfl
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "modularInverse"
   version := version
   L := Unit
-  deq := inferInstance
   inventory := ["u256_guarantee_inv_mod_n"]
   names := fun _ => ["u256_guarantee_inv_mod_n"]
   arity := fun _ => 0
@@ -151,12 +145,8 @@ def relation : HeapRelation where
     | .inverse => some ()
     | _ => none
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := fun _ => .inverse
   sem := fun _ _ => inverseWitness
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun _ _ =>
     have pre : inverseWitness.pre [[0], [0, 0], [1, 0]] := ⟨0, 0, 0, 1, 0, rfl, by decide⟩
     let ⟨w, _⟩ := Option.isSome_iff_exists.mp (total (fun _ => none) _ pre)
@@ -164,7 +154,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun _ _ H xs _ _ pre _ => ⟨0, total H xs pre⟩
   Law := fun _ _ xs b ys => inverseWitness.rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation
@@ -182,14 +172,6 @@ theorem reading {H : Heap} {p x y d e : Felt} {b : Nat} {ws : List Value}
   rcases h with ⟨rfl, r, s, eq, ok⟩ | ⟨rfl, _, no⟩
   · exact .inl ⟨rfl, r, s, ts, eq, ok⟩
   · exact .inr ⟨rfl, no.no_inverse⟩
-
-/-- `derive_heap_frame` with the frame moved behind this longer fragment. -/
-local macro "derive_far_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max
-    &" steps " n:term:max &" typed " typed:term:max : tactic => `(tactic| (
-  refine HeapRelation.frame (T := 1000) (rs := $rs) (cells := $m) (ap := 160) (fp := 150) (t := $t)
-    (n := $n) rfl (by unfold Loaded; decide +kernel) (by decide) (by decide +kernel) rfl $typed
-    (by decide +kernel) ?_ (by decide +kernel)
-  derive_family (Direct.codeOf $i $rs)))
 
 open Direct (slot slots)
 

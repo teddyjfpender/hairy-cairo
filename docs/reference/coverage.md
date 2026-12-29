@@ -1,7 +1,53 @@
 # What verification covers
 
-The [README](../../README.md#coverage) has the current numbers for `hc certify`. This page explains how the
-project measures its own proofs, and lists the longer reports.
+This page has the numbers behind the table in the [README](../../README.md#coverage), then explains how the project measures its own
+proofs, and lists the longer reports. We chose the inputs, so the numbers say little about your program.
+
+## The numbers for `hc certify`
+
+<!-- coverage: made from conformance/certify-coverage.json and bench/contracts/original.json by tools/test_docs.py --write -->
+| Input | Total | Certified (Sierra to CASM) | Also a proof about the possible results | Source to CASM: same results in every accepted run that returns | Source to CASM: the same, but the proof does not show that a run exists | Source to CASM: the same if the run starts with enough gas | Source to CASM: only for this exact file |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Test programs, compiled with gas (the default) | 100 | 100 | 39 | 14 | 8 | 7 | 7 |
+| The same programs, compiled without gas | 100 | 99 | 34 | 11 | 9 | 0 | 0 |
+| Starknet example contracts | 17 | 17 | 1 | - | - | - | - |
+
+All inputs are for Cairo 2.22.0. The compiler refuses 1 of them without gas, because the program asks for its gas.
+
+**Calls of the example contracts.**
+
+- Calls that end are covered for 99 of 116 entry points: all of them in 11 contracts, and none in 4.
+- This holds under the [assumptions about Starknet](../assumptions.md#calls-of-a-contract), and only with `--require finished-calls-listed`.
+- The claim `contract-class`, which needs a prover of its own, holds for 0 of these contracts.
+
+**Entry points as written in Cairo. This check is experimental. `hc certify` runs it only with `--source`, and it gives no claim.**
+
+- For 88 of the 116 entry points, `hc-check contract-source` also compares finished calls with [the entry point as written in Cairo](../spec/24-source-to-sierra.md#248-entry-points-of-contracts): all of them in 7 contracts, and none in 6.
+- Four reviews found thirteen sources that it accepted wrongly before the release, and we found two more. The fourth review also found a way round the tool for the cross-check.
+- Its reading of Cairo is tested and not proved. It is no defence against someone who writes the source to deceive you.
+
+**The official front end.**
+
+- With `--frontend upstream`, the official Cairo compiler makes the Sierra, and nothing is claimed about the source.
+- 100 of 100 test programs with gas are certified, and 12 of 12 small programs. Our own front end compiles 12 of these small ones.
+
+**Optimized contracts.** `hc certify NEW --original OLD` compares an optimized contract with the original.
+
+- 29 of 29 classes have the claim `optimized-to-original`: 12 public ones and 17 examples, with 522 entry points.
+- In 11 of these classes the optimizer changed nothing, so the claim compares equal programs there. 292 of the entry points can reach code that it changed.
+- All of the entry points need [assumptions about Starknet and the caller](../assumptions.md#original). 221 need no assumption about types inside the contract.
+<!-- end of coverage -->
+
+The default build has no [optional class prover](../spec/metered-calls.md#require-a-call-proof), and the table is for that build.
+
+What the columns mean:
+
+- **A proof about the possible results** is the claim [`typed-family`](../guide/read-a-report.md#claims).
+- **The four columns from source to CASM are different claims, so do not add them up.** Each program counts in one of them.
+- **A run exists:** shown only for [memory with much room between its parts](../assumptions.md#honest-runs-only).
+- **Enough gas:** the report prints a bound for each turn of a loop and each recursive call. A run that starts with less may
+  panic with `Out of gas`, and the proof does not say if it really needed more. It also does not show that a run exists.
+- **Only for this exact file:** we wrote a specification for this text. Any change of the file ends the proof.
 
 ## Complete and partial certificates
 
@@ -74,11 +120,13 @@ lists the programs with a claim down to CASM, by strength, and ranks what blocks
 
 ## Status reports
 
-The historical [compatibility report](../milestones/BREADTH-status.md) tracks what runs,
-which results agree with the official compiler, and which claims the checker can prove.
-The [release status](../spec/release-status.md) lists what the release gate still finds open.
-The [feature completeness plan](../spec/16-feature-completeness.md) lists
-the remaining work and acceptance tests for Haskell, Rust and Lean.
+For the present state and the open points of each command, read [What is ready](command-status.md).
+
+The [release status](../spec/release-status.md) is what the release gate found open on 23 December 2026. Later proofs are not in it.
+Two other reports are history, and none of their numbers is a present one: the
+[compatibility report](../milestones/BREADTH-status.md) for Cairo 2.19.6, and the
+[feature completeness plan](../spec/16-feature-completeness.md) for one commit of December 2026.
+
 The [source assurance specification](../spec/17-source-assurance.md) defines
 the release obligations. For a small, unmetered language of closed comparisons,
 the [independent Lean checker](../spec/18-independent-assurance.md) reads the
@@ -107,13 +155,11 @@ budgets that they try. That is a test and not a proof.
 The corpus was used to develop this front end. On 113 random programs with a lot of nested field arithmetic, it
 did worse: its Sierra used more gas than the official one in all 226 runs, 24% more in total and 63% more in the
 worst run. The results were the same. That was an ad hoc test on 24 December 2026, whose generator is not in this
-repository. For gas-sensitive builds, select `--frontend upstream` and then use [the
-optimizer](../guide/optimize.md). See the
+repository. For gas-sensitive builds, select `--frontend upstream` and then use the
+optimizer, as in [Which front end to use](../guide/optimize-off-chain.md#which-front-end-to-use). See the
 [measured transitions](../../bench/portfolio/README.md#metered-compatibility).
 
 The [metered backend benchmarks](../../bench/backend/README.md) include repeatable
 compiler timings, bytecode and hint checks, and contract entry budgets.
 
-This compiler is experimental. See the [checkpoint](../milestones/BREADTH-status.md)
-for an older coverage report, the [benchmark board](../../bench/board/BOARD.md) for off-chain
-measurements and the [roadmap](../spec/13-roadmap.md) for later stages.
+This compiler is experimental. The [benchmark board](../../bench/board/BOARD.md) has the off-chain measurements.

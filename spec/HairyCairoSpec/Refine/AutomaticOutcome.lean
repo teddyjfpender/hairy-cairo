@@ -143,6 +143,24 @@ theorem Post.Admit.success {id : Nat} {t : Ty} {rc : Bool} {vs : List Value}
     obtain ⟨v,rfl,shape⟩ := (success_iff (id := id) (t := t)).mp ok
     exact ⟨some q,v,rfl,shape,rfl⟩
 
+/-- A success that carries the range pointer, with typed data. -/
+theorem Post.Admit.checked {id : Nat} {t : Ty} {vs : List Value} (flat : t.flat)
+    (h : (Post.result id t true).Admit (.success vs)) : ∃ (q : Felt) (data : Value),
+      vs = [[q], 0 :: (List.replicate (2-t.cells.length) 0 ++ data)] ∧ data.length = t.cells.length ∧
+      Typed [t] [data] := by
+  obtain ⟨_ | q, data, present, legal, rfl⟩ := h.success
+  · contradiction
+  · exact ⟨q, data, rfl, legal.length, .cons (Ty.ofFlat flat legal) .nil⟩
+
+/-- A success without a range pointer, with typed data. -/
+theorem Post.Admit.plain {id : Nat} {t : Ty} {vs : List Value} (flat : t.flat)
+    (h : (Post.result id t false).Admit (.success vs)) : ∃ data : Value,
+      vs = [0 :: (List.replicate (2-t.cells.length) 0 ++ data)] ∧ data.length = t.cells.length ∧
+      Typed [t] [data] := by
+  obtain ⟨_ | q, data, present, legal, rfl⟩ := h.success
+  · exact ⟨data, rfl, legal.length, .cons (Ty.ofFlat flat legal) .nil⟩
+  · contradiction
+
 variable {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
 
 /-- No bad input on any path, with exactly the displayed set of returns. -/
@@ -175,19 +193,7 @@ theorem Family.invoke {sem : ExecSem} {brs : List (Nat × List Nat)} {b t : Nat}
     (tail : Family P H t ((V.drop args).setAll xs ys) out) : Family P H i V out := by
   constructor
   · exact .deterministic hp hv pre det rel br len tail.allPaths
-  · intro vs
-    rw [← tail.exact]
-    constructor
-    · intro result
-      cases result with
-      | invoke step get _ allowed branch _ done =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel allowed
-        cases Option.some.inj (branch.symm.trans br)
-        exact done
-      | _ => simp [hp] at *
-    · exact .invoke hp hv pre rel br len
+  · exact fun vs => (returns_forced hp hv pre det rel br len).trans (tail.exact vs)
 
 /-- The callee may allocate once. Its continuation must be deterministic
 for each raw return and must preserve the very same choice of address. -/
@@ -208,13 +214,9 @@ theorem Family.call {entry : Nat} {ret : Outcome}
   · intro vs
     constructor
     · intro done
-      cases done with
-      | call step get r _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        obtain ⟨p, rfl⟩ := (callee.exact _).mp r
-        exact ⟨p, (resume p).unique result⟩
-      | _ => simp [hp] at *
+      obtain ⟨_, r, _, result⟩ := (returns_call hp hv).mp done
+      obtain ⟨p, rfl⟩ := (callee.exact _).mp r
+      exact ⟨p, (resume p).unique result⟩
     · rintro ⟨p, rfl⟩
       exact .call hp hv ((callee.exact _).mpr ⟨p,rfl⟩) (len p) (resume p).returns
 
@@ -231,12 +233,8 @@ theorem Family.choose {sem : ExecSem} {brs : List (Nat × List Nat)}
   · intro vs
     constructor
     · intro done
-      cases done with
-      | invoke step get _ rel br _ rest =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        exact ((tails _ _ _ _ rel br).exact _).mp rest
-      | _ => simp [hp] at *
+      obtain ⟨_, _, _, _, _, rel, br, _, rest⟩ := (returns_invoke hp hv).mp done
+      exact ((tails _ _ _ _ rel br).exact _).mp rest
     · intro shown
       obtain ⟨_,_,rel⟩ := real
       obtain ⟨_,_,br,len⟩ := shape _ _ rel
@@ -264,13 +262,10 @@ theorem Family.allocate {x : Nat} (hp : Bind P i arrayNew [] x)
   · intro vs
     constructor
     · intro done
-      cases done with
-      | invoke step _ _ rel branch _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        obtain ⟨rfl, _, p, rfl⟩ := rel
-        cases branch
-        exact ⟨p, (body p).unique result⟩
-      | _ => simp [hp] at *
+      obtain ⟨_, _, _, _, _, rel, branch, _, result⟩ := (returns_invoke hp (vals := []) rfl).mp done
+      obtain ⟨rfl, _, p, rfl⟩ := rel
+      cases branch
+      exact ⟨p, (body p).unique result⟩
     · rintro ⟨p, rfl⟩
       exact .invoke hp (vals := []) (outs := [[p,p]]) rfl rfl ⟨rfl,rfl,p,rfl⟩ rfl rfl (body p).returns
 
@@ -471,27 +466,6 @@ def Flow.retOrdinary (hp : P i = some (.ret args)) (ht : T.get args = some ts)
     (read : ts.all Ty.readable) : Flow P i T (.ordinary ts) :=
   returnSuccess hp ht read fun _ ok => ok
 
-private theorem untouched {α : Type} {y : Nat} : ∀ (xs : List Nat) (vs : List α) (V : Env α),
-    y ∉ xs → (V.setAll xs vs).find? y = V.find? y
-  | [], _, _, _ => by simp [Env.setAll]
-  | _ :: _, [], _, _ => by simp [Env.setAll]
-  | x :: xs, v :: vs, V, h => by
-    simp only [List.mem_cons, not_or] at h
-    rw [Env.setAll, untouched xs vs _ h.2, Env.find?_set, ite_eq_right h.1]
-
-private theorem readBack (V : Env Value) (nodup : xs.Nodup) (h : vals.length = xs.length) :
-    (V.setAll xs vals).get xs = some vals := by
-  induction xs generalizing V vals with
-  | nil => cases vals <;> simp_all [Env.get]
-  | cons x xs ih =>
-    cases vals with
-    | nil => simp at h
-    | cons v vals =>
-      obtain ⟨absent, rest⟩ := List.nodup_cons.mp nodup
-      have tail := ih (V.set x v) rest (by simpa using h)
-      simp only [Env.get] at tail
-      simp [Env.get, Env.setAll, tail, untouched xs vals _ absent, Env.find?_set]
-
 variable {entry : Nat}
 
 /-- A tail call forwards every return, in order and with no leftover live data. -/
@@ -508,7 +482,7 @@ def Flow.forward (hp : P i = some (.call entry ps args xs)) (ht : T.get args = s
     obtain ⟨post, run⟩ := callee.valid _ (ok.env ps)
     have sizes := fun p => (post.length p).trans len
     exact ⟨post, fun H => .call hp hv (run H) sizes
-      (fun p => .ret hr (readBack _ nodup (sizes p)))⟩
+      (fun p => .ret hr (Env.get_setAll (sizes p) nodup))⟩
   blind _ _ same := by rw [same.get ht read]
   sites := callee.sites
   says V := callee.says (Env.ofList ps ((V.get args).getD []))
@@ -518,7 +492,7 @@ def Flow.forward (hp : P i = some (.call entry ps args xs)) (ht : T.get args = s
     simp only [hv, Option.getD_some]
     obtain ⟨_, zs, get, inner, len', tail⟩ := run.called hp
     cases hv.symm.trans get
-    have done : Total P H (i+1) ((V.drop args).setAll xs zs) zs := .ret hr (readBack _ nodup len')
+    have done : Total P H (i+1) ((V.drop args).setAll xs zs) zs := .ret hr (Env.get_setAll len' nodup)
     cases done.unique tail.unrecorded
     exact callee.told (ok.env ps) on inner
   mute _ _ same := by rw [same.get ht read]
@@ -664,12 +638,8 @@ def Flow.take {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Step
       exact runs H
   blind := by
     intro V W hv hw same
-    obtain ⟨vs, he, hs⟩ := hv.get ht
-    obtain ⟨ws, hf, hr⟩ := hw.get ht
-    obtain ⟨_, hb, hy, _⟩ := r.valid vs hs
-    rw [he, hf]
-    simp only [Option.getD_some]
-    rw [← r.blind vs ws hs hr (same.values ht he hf)]
+    obtain ⟨_, _, he, hf, eq, _, hb, hy⟩ := r.alike ht hv hw same
+    simp only [he, hf, Option.getD_some, eq]
     exact arms.blind hb (hv.drop args) (hw.drop args) hy hy (same.drop args) .refl
   sites := arms.sites
   says V :=
@@ -688,12 +658,8 @@ def Flow.take {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Step
     exact arms.told hb live typed branch on tail
   mute := by
     intro V W hv hw same
-    obtain ⟨vs, he, hs⟩ := hv.get ht
-    obtain ⟨ws, hf, hr⟩ := hw.get ht
-    obtain ⟨_, hb, hy, _⟩ := r.valid vs hs
-    rw [he, hf]
-    simp only [Option.getD_some]
-    rw [← r.blind vs ws hs hr (same.values ht he hf)]
+    obtain ⟨_, _, he, hf, eq, _, hb, hy⟩ := r.alike ht hv hw same
+    simp only [he, hf, Option.getD_some, eq]
     exact arms.mute hb (hv.drop args) (hw.drop args) hy hy (same.drop args) .refl
 
 /-- Every ordinary instruction uses the existing deterministic rule unchanged. -/

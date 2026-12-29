@@ -59,22 +59,17 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
   | utilize => obtain ⟨x, y, rfl⟩ := pre; rfl
 
 /-- The family record. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "reserve"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["gas_reserve_create", "gas_reserve_utilize"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := fun l _ => by
     cases l with
     | create => exact gasReserveCreate_det
@@ -85,7 +80,7 @@ def relation : Direct.Relation where
       exact ⟨[[0], [0], [0]], 0, _, ⟨0, 0, 0, rfl, by decide, by decide⟩, 0, 0, 0, rfl,
         .inl ⟨rfl, Nat.le_refl _, rfl⟩⟩
     | utilize => exact ⟨[[0], [0]], 0, _, ⟨0, 0, rfl⟩, rfl, 0, 0, rfl, rfl⟩
-  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre
+  total := fun l _ R fresh xs _ _ pre _ => total l R fresh xs pre }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule

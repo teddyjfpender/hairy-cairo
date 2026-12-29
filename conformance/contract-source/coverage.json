@@ -714,20 +714,26 @@
      "kind": "external",
      "price": 25620
     },
+    "swap": {
+     "kind": "external",
+     "price": 3580
+    },
     "total": {
      "kind": "external",
      "price": 17850
+    },
+    "unit": {
+     "kind": "external",
+     "price": 0
     }
    },
-   "entry_points": 6,
-   "refused": {
-    "unit": "source: name `Chosen::UNIT` is outside the fragment"
-   },
+   "entry_points": 7,
+   "refused": {},
    "source_sha256": {
     "parts": "45109008bcb75304ecdeda78c0a979a7b0a393dbd1839793e8d0361a2f4ced30",
-    "parts::gate": "b371b1ea3ac8f71db919400ba07b2917f4cdd3217400e1c7f6ecd0c0067eb508",
+    "parts::gate": "c8bcfa007f4b5eb6c48ccfa57026238df2823881f59958d13556767e0e4b3d65",
     "parts::purse": "a2be2cae42b2436de5c516d669fc04d397220d38c83af60db40e9ca0a9783e40",
-    "unit": "17555533cc14c268c65af02eb720731930fcd23ff1c3f494fa686fd8df0e76f0"
+    "unit": "df84c967d130fbb0e6fb546937daecdfd91573fe4dc62263182d1637737949d0"
    },
    "upstream_code": true
   },
@@ -793,6 +799,22 @@
      "kind": "external",
      "price": 25620
     },
+    "decimals": {
+     "kind": "external",
+     "price": 0
+    },
+    "owner": {
+     "kind": "external",
+     "price": 4280
+    },
+    "renounceOwnership": {
+     "kind": "external",
+     "price": 65500
+    },
+    "renounce_ownership": {
+     "kind": "external",
+     "price": 65500
+    },
     "totalSupply": {
      "kind": "external",
      "price": 17850
@@ -809,23 +831,28 @@
      "kind": "external",
      "price": 239880
     },
+    "transferOwnership": {
+     "kind": "external",
+     "price": 66510
+    },
     "transfer_from": {
      "kind": "external",
      "price": 239880
+    },
+    "transfer_ownership": {
+     "kind": "external",
+     "price": 66510
+    },
+    "upgrade": {
+     "kind": "external",
+     "price": 42300
     }
    },
    "entry_points": 19,
    "refused": {
     "constructor": "source: type `ByteArray` is outside the fragment",
-    "decimals": "source: name `Immutable::DECIMALS` is outside the fragment",
     "name": "source: type `ByteArray` is outside the fragment",
-    "owner": "source: an impl with a condition that is not in the project is outside the fragment",
-    "renounceOwnership": "source: an impl with a condition that is not in the project is outside the fragment",
-    "renounce_ownership": "source: an impl with a condition that is not in the project is outside the fragment",
-    "symbol": "source: type `ByteArray` is outside the fragment",
-    "transferOwnership": "source: an impl with a condition that is not in the project is outside the fragment",
-    "transfer_ownership": "source: an impl with a condition that is not in the project is outside the fragment",
-    "upgrade": "source: `ClassHash`, whose declaration the reader does not know is outside the fragment"
+    "symbol": "source: type `ByteArray` is outside the fragment"
    },
    "source_sha256": {
     "openzeppelin_access": "170e7cdddd1a222003e41f9ab20caf12600300a8776e30e9a56d940853fb7ec5",

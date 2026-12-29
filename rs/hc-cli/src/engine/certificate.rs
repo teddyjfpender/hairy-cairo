@@ -72,7 +72,7 @@ pub(super) fn write(
 fn run(args: impl FnOnce(&mut Command)) -> Result<Output> {
     let mut cmd = Command::new(tool("HC_CHECK", "hc-check"));
     args(&mut cmd);
-    cmd.output().context("cannot run hc-check (set HC_CHECK)")
+    crate::process::output(&mut cmd).context("cannot run hc-check (set HC_CHECK)")
 }
 
 /// The reason for a refusal, or nothing for acceptance. Exit status 0 without the exact verdict

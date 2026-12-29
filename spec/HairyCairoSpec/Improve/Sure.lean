@@ -360,14 +360,6 @@ private theorem env_drop {G : Refine.Env Grip} {V W : Refine.Env Val} (h : EnvRe
     exact ⟨v, w, by rw [Refine.Env.find?_drop]; simp only [no]; exact a,
       by rw [Refine.Env.find?_drop]; simp only [no]; exact b, rel⟩
 
-private theorem find_mem {α : Type} {x : Nat} {a : α} : ∀ {e : Refine.Env α}, e.find? x = some a → (x, a) ∈ e
-  | [], h => by cases h
-  | (y, b) :: e, h => by
-    simp only [Refine.Env.find?] at h
-    split at h
-    · rename_i eq; cases h; subst eq; exact List.mem_cons_self ..
-    · exact List.mem_cons_of_mem _ (find_mem h)
-
 variable {T}
 
 private theorem lands_sound {f t : Nat} {G : Refine.Env Grip} (h : T.lands f G t = true) {V W : Refine.Env Val}
@@ -378,7 +370,7 @@ private theorem lands_sound {f t : Nat} {G : Refine.Env Grip} (h : T.lands f G t
     simp only [Bool.and_eq_true, beq_iff_eq, List.all_eq_true, Option.any_eq_true] at h
     obtain ⟨rfl, all⟩ := h
     refine ⟨H, at_, fun x k look => ?_⟩
-    obtain ⟨g', found, le⟩ := all _ (find_mem look)
+    obtain ⟨g', found, le⟩ := all _ (Refine.Env.mem_of_find? look)
     obtain ⟨v, w, a, b, r⟩ := rel x g' found
     exact ⟨v, w, a, b, Grip.rel_le le r⟩
   · cases h
@@ -398,15 +390,6 @@ structure Near (T : Grips) (root : Nat) (s s' : State Val) : Prop where
   rest : ∃ f G, T.here[s.pc]? = some (some (f, G)) ∧ EnvRel G s.env s'.env ∧ StackRel T root f s.stack s'.stack
 
 variable {M M' : Model Val} {kinds : Nat → Option Kind} {p : Listing} {root : Nat}
-
-private theorem get_length {α : Type} {e : Refine.Env α} : ∀ {xs : List Nat} {vs : List α}, e.get xs = some vs →
-    vs.length = xs.length
-  | [], vs, h => by cases (show vs = [] by simpa [Refine.Env.get] using h.symm); rfl
-  | x :: xs, vs, h => by
-    simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at h
-    obtain ⟨_, _, ws, h, rfl⟩ := h
-    simp [get_length (e := e) h]
 
 /-- One move of each run. -/
 private theorem step_near (rows : ∀ i x r, T.here[i]? = some (some x) → p.rows[i]? = some r → T.row kinds i r x = true)

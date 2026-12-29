@@ -142,69 +142,52 @@ private theorem twin_step {M : Model V} {host : EndToEnd.Env Request Reply} (bli
   simp only at h1 h2 h3 echo
   subst h1 h2 h3
   cases a with
-  | skip row =>
-    cases b with
-    | skip row' => cases Option.some.inj (row.symm.trans row'); exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
-    | op row' | call row' | ret row' => cases row.symm.trans row'
-  | call row get len =>
-    cases b with
-    | call row' get' =>
-      cases Option.some.inj (row.symm.trans row')
-      cases Option.some.inj (get.symm.trans get')
-      exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
-    | op row' | skip row' | ret row' => cases row.symm.trans row'
+  | skip row => obtain ⟨rfl, rfl⟩ := b.at_skip row; exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
+  | call row get len => obtain ⟨rfl, rfl⟩ := b.at_call row get; exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
   | ret row get top len =>
-    cases b with
-    | ret row' get' top' =>
-      cases Option.some.inj (row.symm.trans row')
-      cases Option.some.inj (get.symm.trans get')
-      cases top.symm.trans top'
-      exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
-    | op row' | skip row' | call row' => cases row.symm.trans row'
+    obtain ⟨_, _, top', _, rfl, rfl⟩ := b.at_ret row get
+    cases top.symm.trans top'
+    exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
   | op row act get does br len =>
-    cases b with
-    | op row' act' get' does' br' len' =>
-      cases Option.some.inj (row.symm.trans row')
-      cases Option.some.inj (act.symm.trans act')
-      cases Option.some.inj (get.symm.trans get')
-      cases does with
-      | pure g =>
-        cases does' with
-        | pure g' =>
-          simp only [ite_true] at g g'
-          cases g.symm.trans g'
-          cases br.symm.trans br'
-          exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
-      | earn g =>
-        cases does' with
-        | earn g' =>
-          simp only [ite_true] at g g'
-          cases g.symm.trans g'
-          cases br.symm.trans br'
-          exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
-      | paid _ =>
-        cases does' with
-        | paid _ => cases br.symm.trans br'; exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
-        | short _ => exact (fe' (List.mem_cons_self ..)).elim
-      | short _ => exact (fe (List.mem_cons_self ..)).elim
-      | refund =>
-        cases does' with
-        | refund => cases br.symm.trans br'; exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
-      | @ask _ _ _ _ _ _ h q asked told answered =>
-        cases does' with
-        | @ask _ _ _ _ _ _ h' q' asked' told' answered' =>
-          obtain ⟨sel, arg⟩ := Prod.mk.inj (Option.some.inj (asked.symm.trans asked'))
-          have heard {w : Wallet} {g : Nat} {h : Trace Request Reply}
-              (t : Told ⟨true, true⟩ w g h) : Echo h w.history := by
-            rcases t with ⟨_, rfl⟩ | ⟨_, e⟩
-            · rfl
-            · exact e
-          have same := blind h h' q q' (((heard told).trans echo).trans (heard told').symm) sel arg
-          rw [same] at answered
-          cases answered.symm.trans answered'
-          cases br.symm.trans br'
-          exact ⟨⟨rfl, rfl, rfl, echo.push₂ sel arg same⟩, fun _ _ => .ask sel arg same⟩
-    | call row' | skip row' | ret row' => cases row.symm.trans row'
+    obtain ⟨_, _, _, _, _, _, act', does', br', _, rfl⟩ := b.at_op row get
+    cases act.symm.trans act'
+    cases does with
+    | pure g =>
+      cases does' with
+      | pure g' =>
+        simp only [ite_true] at g g'
+        cases g.symm.trans g'
+        cases br.symm.trans br'
+        exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
+    | earn g =>
+      cases does' with
+      | earn g' =>
+        simp only [ite_true] at g g'
+        cases g.symm.trans g'
+        cases br.symm.trans br'
+        exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
+    | paid _ =>
+      cases does' with
+      | paid _ => cases br.symm.trans br'; exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
+      | short _ => exact (fe' (List.mem_cons_self ..)).elim
+    | short _ => exact (fe (List.mem_cons_self ..)).elim
+    | refund =>
+      cases does' with
+      | refund => cases br.symm.trans br'; exact ⟨⟨rfl, rfl, rfl, echo⟩, fun _ _ => id⟩
+    | @ask _ _ _ _ _ _ h q asked told answered =>
+      cases does' with
+      | @ask _ _ _ _ _ _ h' q' asked' told' answered' =>
+        obtain ⟨sel, arg⟩ := Prod.mk.inj (Option.some.inj (asked.symm.trans asked'))
+        have heard {w : Wallet} {g : Nat} {h : Trace Request Reply}
+            (t : Told ⟨true, true⟩ w g h) : Echo h w.history := by
+          rcases t with ⟨_, rfl⟩ | ⟨_, e⟩
+          · rfl
+          · exact e
+        have same := blind h h' q q' (((heard told).trans echo).trans (heard told').symm) sel arg
+        rw [same] at answered
+        cases answered.symm.trans answered'
+        cases br.symm.trans br'
+        exact ⟨⟨rfl, rfl, rfl, echo.push₂ sel arg same⟩, fun _ _ => .ask sel arg same⟩
 
 private theorem twin_final {M : Model V} {host : EndToEnd.Env Request Reply} {m : Mode}
     {k k' : Nat → Nat} {p : Listing} {s s' : State V} {o : Outcome} (tw : Twin s s')
@@ -231,8 +214,7 @@ private theorem twin_run {M : Model V} {host : EndToEnd.Env Request Reply} (blin
     | refl =>
       obtain ⟨args, vs, row, get, _, rfl⟩ := fin'
       obtain ⟨args2, vs2, row2, get2, _, e⟩ := fin2
-      cases Option.some.inj (row.symm.trans row2)
-      cases Option.some.inj (get.symm.trans get2)
+      cases row.symm.trans row2; cases get.symm.trans get2
       obtain ⟨_, _⟩ := o
       simp only [Outcome.mk.injEq] at e
       rw [e.1]
@@ -317,24 +299,23 @@ theorem Steps.alike {p q : Listing} {A : Arrow V → Nat → Nat → Prop} {T : 
     (start : ∀ args : List V, args.length = f.2.length →
       S c f.1 (.ofList f.2 args) [] f'.1 (.ofList f'.2 args) [] [] []) :
     Alike decode ⟨M, p, f.1, f.2⟩ ⟨M, q, f'.1, f'.2⟩ := by
+  have met {args gas gas'} (len : args.length = f.2.length) : Meets decode S A T (fun _ _ w w' => Echo w.history w'.history)
+      c ⟨f.1, .ofList f.2 args, [], ⟨gas, []⟩⟩ ⟨f'.1, .ofList f'.2 args, [], ⟨gas', []⟩⟩ :=
+    .entry (start args len) same rfl
+  have back {args gas gas'} (len : args.length = f.2.length) : Meets decode S.flip (fun a => A a.flip) (fun c x y => T c y x)
+      (fun _ _ w w' => Echo w.history w'.history)
+      c ⟨f'.1, .ofList f'.2 args, [], ⟨gas', []⟩⟩ ⟨f.1, .ofList f.2 args, [], ⟨gas, []⟩⟩ :=
+    .entry (start args len) (fun x y t => (same y x t).symm) rfl
   refine ⟨arity, ?_, ?_, ?_⟩
   · rintro honest host args price gas price' gas' x len ⟨n, t, run, fin⟩
-    obtain ⟨y, sy, r⟩ := simulate (pf := price') h
-      (carries_open (hon := honest)) n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ _
-      (start args len) (.nil same) (fun _ _ => id) rfl x t run fin
+    obtain ⟨y, sy, r⟩ := simulate h carries_open (met len) run fin
     exact ⟨y, sy, r.symm⟩
   · rintro honest host args price gas price' gas' y len ⟨n, t, run, fin⟩
-    exact simulate (pf := price') (Steps.flip h)
-      (carries_open (hon := honest)) n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ _
-      (start args len) (.nil fun x y t => (same y x t).symm) (fun _ _ => id) rfl y t run fin
+    exact simulate (Steps.flip h) carries_open (back len) run fin
   · intro host args price gas price' gas' len
-    constructor
-    · intro safe n es t run
-      exact unstuck (Steps.flip h) n c [] _ _ _ _ _ _ _ _ ⟨gas', []⟩ ⟨gas, []⟩ _ (start args len)
-        (.nil fun x y t => (same y x t).symm) (fun _ _ => id) rfl safe es t run
-    · intro safe n es t run
-      exact unstuck h n c [] _ _ _ _ _ _ _ _ ⟨gas, []⟩ ⟨gas', []⟩ _ (start args len)
-        (.nil same) (fun _ _ => id) rfl safe es t run
+    constructor <;> intro safe n es t run
+    · exact unstuck (Steps.flip h) (back len) safe run
+    · exact unstuck h (met len) safe run
 
 /-- Evidence for one pair of functions, whatever it says about gas, shows the same behaviour. -/
 theorem Matched.alike {p q : Listing} (h : Matched M decode p q k k' S v rank rank') {j : Nat}
@@ -371,6 +352,8 @@ theorem values_renumber {M M' : Model V} {f : Nat → Nat} (same : ∀ lib, M li
     (rows : q.rows = p.rows.map (renumber f)) :
     values M decode m host price p = values M' decode m host price q := by
   have at_ (i : Nat) : q.rows[i]? = (p.rows[i]?).map (renumber f) := by simp [rows]
+  have back {i : Nat} {r' : Row} (row : q.rows[i]? = some r') : ∃ r, p.rows[i]? = some r ∧ renumber f r = r' :=
+    Option.map_eq_some_iff.mp (at_ i ▸ row)
   have stepped (s : State V) (e : List Mark) (t : State V) : Step M m host price p s e t ↔
       Step M' m host price q s e t := by
     constructor
@@ -384,23 +367,19 @@ theorem values_renumber {M M' : Model V} {f : Nat → Nat} (same : ∀ lib, M li
     · intro h
       cases h with
       | op row act get does br len =>
-        rw [at_] at row
-        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        obtain ⟨r, hr, eq⟩ := back row
         cases r <;> cases eq
         exact .op hr (same _ ▸ act) get does br len
       | call row get len =>
-        rw [at_] at row
-        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        obtain ⟨r, hr, eq⟩ := back row
         cases r <;> cases eq
         exact .call hr get len
       | ret row get top len =>
-        rw [at_] at row
-        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        obtain ⟨r, hr, eq⟩ := back row
         cases r <;> cases eq
         exact .ret hr get top len
       | skip row =>
-        rw [at_] at row
-        obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+        obtain ⟨r, hr, eq⟩ := back row
         cases r <;> cases eq
         exact .skip hr
   have ended (s : State V) (o : Outcome) : (values M decode m host price p).final s o ↔
@@ -409,8 +388,7 @@ theorem values_renumber {M M' : Model V} {f : Nat → Nat} (same : ∀ lib, M li
     · rintro ⟨args, vs, row, rest⟩
       exact ⟨args, vs, by rw [at_, row]; rfl, rest⟩
     · rintro ⟨args, vs, row, rest⟩
-      rw [at_] at row
-      obtain ⟨r, hr, eq⟩ := Option.map_eq_some_iff.mp row
+      obtain ⟨r, hr, eq⟩ := back row
       cases r <;> cases eq
       exact ⟨_, vs, hr, rest⟩
   have eq (L L' : Lts (State V) Mark Outcome) (a : L.step = L'.step) (b : L.final = L'.final) :

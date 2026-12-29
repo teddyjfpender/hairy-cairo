@@ -47,9 +47,10 @@ remains a modeling obligation.
 
 ## Base field
 
-The checked primality certificate tests all integers from 2 to 65,537
-with a balanced tree. At least one factor in a nontrivial factorization
-of 2^31 − 1 would be in this range. The cancellation and permutation
+The checked primality certificate is a residue of order 151 · 331
+modulo 2^31 − 1. The order is the same modulo each divisor above 1, so
+such a divisor is larger than the square root of 2^31 − 1, and a
+nontrivial factorization is impossible. The cancellation and permutation
 argument in `Refine.Fermat` now serves both the Cairo and Mersenne
 moduli. Both uses prove cancellation for their own modulus.
 

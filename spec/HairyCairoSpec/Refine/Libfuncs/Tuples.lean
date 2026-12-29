@@ -40,17 +40,10 @@ def boxedStructImpl (sizes : List Nat) (ins : List RefExpr) : Option Compiled :=
 
 theorem boxedStructImpl_sound {sizes : List Nat} {ins : List RefExpr} {c : Compiled}
     (h : boxedStructImpl sizes ins = some c) : c.Implements (boxedStruct sizes) ins := by
-  unfold boxedStructImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨p, k⟩, hp, h⟩ := h
-  split at h
-  case isFalse => cases h
+  unfold_impl boxedStructImpl at h with ⟨⟨p, k⟩, hp, _, h⟩
   apply linear_sound (sem := fun _ => boxedStruct sizes) h
   intro mem s vals e _
-  obtain ⟨x, _, hx, tail, rfl⟩ := inputBuffer hp e.inputs
-  cases tail
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputBuffer hp e.inputs
   exact ⟨_, fieldRefs_eval hx k sizes, rfl, x + Felt.ofInt k, rfl, rfl⟩
 
 /-- The success test measures the length of the shortened array. -/
@@ -79,22 +72,12 @@ def multiPopImpl (back : Bool) (n : Nat) (T : Int) (ins : List RefExpr) : Option
 
 theorem multiPopImpl_sound {back : Bool} {n : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : multiPopImpl back n T ins = some c) : c.Implements (multiPop back n) ins := by
-  unfold multiPopImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, ⟨a, b⟩, ha, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i limits
+  unfold_impl multiPopImpl at h with ⟨⟨rc, k⟩, hr, ⟨a, b⟩, ha, limits, h⟩
   apply Choice.sound (sem := fun _ => multiPop back n) h
   intro mem s vs e _ _ _
   obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, y, _, hx, hy, tail, rfl⟩ := inputPair ha h₁
-  cases tail
-  obtain ⟨_, _, _, he, le, lt⟩ := e.typed
-  simp only [List.cons.injEq, List.reverse_nil, and_true] at he
-  obtain ⟨rfl, ⟨rfl, rfl⟩⟩ := he
+  obtain ⟨x, y, _, hx, hy, ⟨⟩, rfl⟩ := inputPair ha h₁
+  obtain ⟨_, _, _, ⟨⟩, le, lt⟩ := e.typed
   have prime := two_pow_251_lt_PRIME
   have val : (Felt.ofInt n).val = n := by
     rw [Felt.ofInt_natCast, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]

@@ -29,9 +29,7 @@ theorem cells_of_writes {mem : Memory} {s : Registers} {p : CellRef} {P : Felt}
   induction cs generalizing k inc xs with
   | nil => cases hc; exact trivial
   | cons c cs ih =>
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at hc
-    obtain ⟨x, hx, xs, hxs, rfl⟩ := hc
+    obtain ⟨x, xs, hx, hxs, rfl⟩ := mapM_cons_some.mp hc
     refine ⟨read_atPtr h.1 hp hx, ?_⟩
     rw [Nat.add_assoc]
     exact ih hxs h.2
@@ -46,9 +44,7 @@ theorem derefCells_read {mem : Memory} {s : Registers} {r : RefExpr} {xs : Value
     subst cs
     exact hv
   | cons e r ih =>
-    simp only [RefExpr.derefCells, List.mapM_cons, Option.bind_eq_bind,
-      Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at h
-    obtain ⟨c, hc, cells, hcs, rfl⟩ := h
+    obtain ⟨c, cells, hc, hcs, rfl⟩ := mapM_cons_some.mp h
     cases e <;> cases hc
     simp only [RefExpr.eval, List.mapM_cons, CellExpr.eval, Option.bind_eq_bind,
       Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq] at hv
@@ -71,18 +67,10 @@ def intoBoxImpl (n : Nat) (ins : List RefExpr) : Option Compiled :=
 
 theorem intoBoxImpl_sound {n : Nat} {ins : List RefExpr} {c : Compiled}
     (h : intoBoxImpl n ins = some c) : c.ImplementsH (intoBox n) ins := by
-  unfold intoBoxImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨cells, hc, hb⟩ := Option.bind_eq_some_iff.mp h
-  split at hb
-  case isFalse => cases hb
-  rename_i hn
-  subst n
+  unfold_impl intoBoxImpl at h with ⟨cells, hc, rfl, hb⟩
   apply linear_sound hb
   intro mem s vs e checks
-  obtain ⟨xs, rest, hxs, tail, rfl⟩ := evalRefs_cons.mp e.inputs
-  cases tail
+  obtain ⟨xs, rest, hxs, ⟨⟩, rfl⟩ := evalRefs_cons.mp e.inputs
   have len := derefCells_eval hc hxs
   have vals := derefCells_read hc hxs
   cases cells with
@@ -114,9 +102,7 @@ theorem singleCells_read {mem : Memory} {s : Registers} {rs : List RefExpr}
     cases hv
     exact ⟨[], rfl, rfl, rfl⟩
   | cons r rs ih =>
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨c, hc, cells, hcs, rfl⟩ := h
+    obtain ⟨c, cells, hc, hcs, rfl⟩ := mapM_cons_some.mp h
     obtain ⟨x, rest, hx, tail, rfl⟩ := inputCell hc hv
     obtain ⟨xs, rfl, len, hxs⟩ := ih hcs tail
     exact ⟨x :: xs, rfl, by simp [len], by simp [List.mapM_cons, hx, hxs]⟩

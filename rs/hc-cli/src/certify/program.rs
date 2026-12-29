@@ -79,6 +79,7 @@ impl Lowered {
             premises: None,
             contracts: input.contracts(),
             official: false,
+            asked: None,
         };
         // The source checks read one file. A program with more files or crates does not reach them.
         // The text of that file is what `hc` read, whatever the front end compiled.
@@ -429,6 +430,7 @@ impl<'a> Program<'a> {
             premises: None,
             contracts: self.contracts(),
             official: true,
+            asked: None,
         };
         unit.put(SIERRA, sierra)?;
         unit.finish()

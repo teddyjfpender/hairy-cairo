@@ -6,6 +6,8 @@
 /hs/dist-newstyle/
 /spec/.lake/
 /checker/.lake/
+/docs/guide/examples/lean-project/.lake/
+/docs/guide/examples/lean-project/lake-manifest.json
 __pycache__/
 *.pyc
 .DS_Store

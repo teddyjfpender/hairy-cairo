@@ -28,9 +28,7 @@ def signedOverflow (sub : Bool) (h : Int) : LibfuncSem where
      (br = 2 ∧ h ≤ z ∧ ws = [[p + 1], [Felt.ofInt (z - 2*h)]]))
 
 theorem signedOverflow_det (sub : Bool) (h : Int) (pos : 0 < h) : (signedOverflow sub h).Deterministic := by
-  rintro vs i j ws ws' - ⟨p, x, y, rfl, v⟩ ⟨p', x', y', he, v'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  rintro vs i j ws ws' - ⟨p, x, y, rfl, v⟩ ⟨p', x', y', ⟨⟩, v'⟩
   rcases v with ⟨rfl, _, _, rfl⟩ | ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     rcases v' with ⟨rfl, _, _, rfl⟩ | ⟨rfl, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     first | exact ⟨rfl, rfl⟩ | omega
@@ -44,9 +42,7 @@ def downcastBoth (lo hi : Int) : LibfuncSem where
      (br = 1 ∧ (asInt x < lo ∨ hi ≤ asInt x) ∧ ws = [[p + 1]]))
 
 theorem downcastBoth_det (lo hi : Int) : (downcastBoth lo hi).Deterministic := by
-  rintro vs i j ws ws' - ⟨p, x, rfl, v⟩ ⟨p', x', he, v'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl⟩ := he
+  rintro vs i j ws ws' - ⟨p, x, rfl, v⟩ ⟨p', x', ⟨⟩, v'⟩
   rcases v with ⟨rfl, _, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     rcases v' with ⟨rfl, _, _, rfl⟩ | ⟨rfl, _, rfl⟩ <;>
     first | exact ⟨rfl, rfl⟩ | omega

@@ -28,6 +28,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import REPO  # noqa: E402
+from test_docs import PATH, path_pages  # noqa: E402
 
 LOGS = REPO / "build/quick"
 CLI, CHECKER, SPEC = "rs/hc-cli/src", "checker/HairyCairoChecker", "spec/HairyCairoSpec"
@@ -66,7 +67,10 @@ RULES = [
     ("conformance/advice/*", "test_advise.py"),
     (f"{CLI}/engine/*", "check_improvement.py check_sierra_traces.py"),
     (f"{CHECKER}/Improve/* {SPEC}/Improve/* {CHECKER}/Opt/Sierra*", "check_improvement.py check_sierra_traces.py"),
-    (f"{SPEC}/Calls/*", "test_calls.py"),
+    (f"{SPEC}/Calls/*", "test_calls.py test_lean_project.py"),
+    (f"docs/guide/examples/lean-project/* docs/guide/lean-project.md {CHECKER}/Contract/Calls.lean {CHECKER}/Improve/OpenZeppelin/*",
+     "test_lean_project.py"),
+    ("docs/reference/lean-map.md docs/reference/proofs.md checker/* spec/*", "check_lean_map.py"),
     (f"{CHECKER}/Same/* {SPEC}/Same/*", "check_same.py check_same_command.py"),
     (f"{CHECKER}/Gas/*", "test_bound.py:command,forged"),
     (f"{CHECKER}/Source/* {CHECKER}/SourceSierra/* {SPEC}/Source/* {SPEC}/SourceSierra/* {SPEC}/Cairo/*",
@@ -91,6 +95,8 @@ SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py":
            "check_same_command.py": 156, "check_improvement.py": 173, "test_bound.py": 207, "test_certify.py": 366,
            # Storage tests measured separately on 26 December 2026, one job.
            "test_oz_multisig.py": 1, "test_storage_layout.py": 41, "test_calls.py": 3,
+           # Measured on 28 December 2026 with 3 threads. The second one took 7 seconds after `make lean`, and 10 puts it after that build.
+           "check_lean_map.py": 2, "test_lean_project.py": 10,
            # Source pin selection only, measured separately on 27 December 2026.
            "test_vm_agreement.py": 1}
 # A changed script that takes longer does not run either.
@@ -230,6 +236,8 @@ def plan(files: list[str], known: dict[str, str], values: dict[str, str]) -> tup
             found = True  # The lint reads every page.
             if file in pages():
                 want("test_docs.py --run", file)
+                if file in path_pages():
+                    want("test_docs.py --run", PATH)  # The pages of the path must also work one after another.
         if match := re.match(r"rs/(hc-\w+)/", file):
             if not found:
                 units.append(file)

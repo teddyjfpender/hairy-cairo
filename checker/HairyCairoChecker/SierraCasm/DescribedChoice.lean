@@ -62,6 +62,12 @@ theorem passed {c : Prop} [Decidable c] {u : Unit}
   · assumption
   · cases h
 
+/-- The last step of most choices: a test and then the implementation. -/
+theorem guarded {α : Type} {c : Prop} [Decidable c] {x y : α}
+    (h : ((if c then some () else failure : Option Unit).bind fun _ => some x) = some y) : c ∧ x = y := by
+  obtain ⟨_, ok, h⟩ := Option.bind_eq_some_iff.mp h
+  exact ⟨passed ok, Option.some.inj h⟩
+
 theorem head_size {p : Sierra} {d : Decl} {ty n : Nat} (h : (d.args.head? >>= typeArg) = some ty)
     (hn : p.typeSize ty = some n) :
     ∃ rest, (d.args.filterMap fun a => typeArg a >>= p.typeSize) = n :: rest := by
@@ -163,27 +169,21 @@ theorem covered {p : Sierra} {d : Decl} {ctx : ImplCtx} {i : Impl} {f : Family}
   case qmConst =>
     obtain ⟨vs, hv, h⟩ := h
     split at h <;> try contradiction
-    obtain ⟨_, ok, h⟩ := Option.bind_eq_some_iff.mp h
-    have ok := passed ok
-    cases h
+    obtain ⟨ok, rfl⟩ := guarded h
     simp only [argValues, filterMap_of hv]
     refine ⟨fun v hv => ?_, rfl⟩
     simpa using List.all_eq_true.mp ok v hv
   case feltOpConst op =>
     obtain ⟨vs, hv, h⟩ := h
     split at h <;> try contradiction
-    obtain ⟨_, ok, h⟩ := Option.bind_eq_some_iff.mp h
-    have ok := passed ok
-    cases h
+    obtain ⟨ok, rfl⟩ := guarded h
     simp only [argValues, filterMap_of hv]
     refine ⟨fun e => ?_, rfl⟩
     simpa [e] using ok
   case verifyU32 =>
     obtain ⟨vs, hv, h⟩ := h
     split at h <;> try contradiction
-    obtain ⟨_, ok, h⟩ := Option.bind_eq_some_iff.mp h
-    have ok := passed ok
-    cases h
+    obtain ⟨ok, rfl⟩ := guarded h
     simp only [argValues, filterMap_of hv]
     simp only [Bool.and_eq_true, beq_iff_eq] at ok
     exact ⟨ok.1, ok.2, rfl⟩
@@ -196,9 +196,7 @@ theorem covered {p : Sierra} {d : Decl} {ctx : ImplCtx} {i : Impl} {f : Family}
     obtain ⟨ts, ht, h⟩ := h
     split at h <;> try contradiction
     obtain ⟨sizes, hs, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨_, ok, h⟩ := Option.bind_eq_some_iff.mp h
-    have ok := passed ok
-    cases h
+    obtain ⟨ok, rfl⟩ := guarded h
     obtain ⟨_, args, one⟩ := mapM_single ht
     simp only [argSizes, args, List.head?_cons, Option.bind_eq_bind, Option.bind_some, one, hs,
       Option.getD_some]
@@ -235,10 +233,8 @@ theorem covered {p : Sierra} {d : Decl} {ctx : ImplCtx} {i : Impl} {f : Family}
   case limbCount strict =>
     obtain ⟨vs, hv, h⟩ := h
     split at h <;> try contradiction
-    obtain ⟨_, ok, h⟩ := Option.bind_eq_some_iff.mp h
-    have ok := passed ok
+    obtain ⟨ok, rfl⟩ := guarded h
     simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
-    cases h
     simp only [argValues, filterMap_of hv]
     exact ⟨ok.1, ok.2, rfl⟩
   case circuit =>
@@ -257,10 +253,8 @@ theorem covered {p : Sierra} {d : Decl} {ctx : ImplCtx} {i : Impl} {f : Family}
     obtain ⟨ts, ht, h⟩ := h
     split at h <;> try contradiction
     obtain ⟨n, hn, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨_, ok, h⟩ := Option.bind_eq_some_iff.mp h
-    have ok := passed ok
+    obtain ⟨ok, rfl⟩ := guarded h
     simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
-    cases h
     obtain ⟨a, args, one⟩ := mapM_single ht
     simp only [argSizes, args, List.filterMap_cons, Option.bind_eq_bind, one, Option.bind_some, hn,
       List.filterMap_nil]

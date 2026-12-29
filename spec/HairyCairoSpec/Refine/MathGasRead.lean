@@ -12,7 +12,7 @@ and preserve the resource. Only the second result includes a reserve.
 namespace HairyCairoSpec.Refine.MathGasRead
 
 open HairyCairoSpec.Math.GasRead Casm Sierra MathUnsigned
-open MathRedeposit (refs Placed)
+open MathRedeposit (refs Placed placed_of_input)
 open TypedFlow (Cell Typed scalar Rule)
 
 variable {op : Op} {g : Felt} {cell : CellRef}
@@ -91,22 +91,11 @@ theorem exited {mem : Memory} {s t : Registers} {n : Nat}
     (run : RunIn mem (InRange s.pc (fragment cell op).size) n s t) :
     t = s ∧ n = 0 ∧ evalRefs mem t (output cell op) = some (answer op g).outputs ∧
       (fragment cell op).Outcome (sem op) mem s t n [[g]] 0 (answer op g).outputs := by
-  have out : ¬ InRange s.pc (fragment cell op).size s.pc := by
-    simp [fragment, InRange, Compiled.size, codeSize]
-  obtain ⟨rfl,rfl⟩ := run.stop out
-  obtain ⟨b, ys, br, hb, pc, ap, fp, ticks, result, rel⟩ :=
-    sound cell op mem _ _ 0 [[g]] setup (.done _) out
-  obtain ⟨atZero,rfl⟩ := ((exact_result fits h).iff b ys).mp rel
-  change b = 0 at atZero
-  subst b
-  cases hb
-  exact ⟨rfl,rfl,result,_,rfl,pc,ap,fp,ticks,result,rel⟩
+  exact (exact_result fits h).named (sound cell op) setup run
 
 theorem setting_placed {mem : Memory} {s : Registers}
     (setup : (fragment cell op).Setting (sem op) (refs cell) mem s [[g]]) : Placed cell s := by
-  refine ⟨setup.pcBound,setup.apBound,fun missing => ?_⟩
-  have inputs := setup.inputs
-  simp [refs,evalRefs,RefExpr.eval,CellExpr.eval,CellRef.read,missing] at inputs
+  exact placed_of_input setup.pcBound setup.apBound setup.inputs
 
 /-- A realized setting and outcome, even for the largest admissible input. -/
 def Realized (c : CellRef) (op : Op) (g : Felt) (s : Registers) : Prop :=
@@ -122,16 +111,8 @@ theorem realized {s : Registers} (place : Placed cell s) (fits : Fits op) (h : C
     obtain ⟨_, ok⟩ := Option.ne_none_iff_exists'.mp place.2.2
     rw [CellRef.read,ok]
     rfl
-  have outside (pc : Nat) : ¬ InRange s.pc (fragment cell op).size pc := by
-    simp only [fragment, Compiled.size, codeSize_nil, InRange]
-    omega
-  have setup : (fragment cell op).Setting (sem op) (refs cell) mem s [[g]] := by
-    refine ⟨?_,place.1,place.2.1,fun _ _ => outside _,?_,(exact_result fits h).1,?_,fun _ => rfl⟩
-    · intro i hi
-      cases hi
-    · simp [refs,evalRefs,RefExpr.eval,CellExpr.eval,read]
-    · intro _ _ none
-      cases none
-  exact ⟨mem,setup,.done _,outside _,(exited fits h setup (.done _)).2.2.2⟩
+  have setup : (fragment cell op).Setting (sem op) (refs cell) mem s [[g]] :=
+    .names place.1 place.2.1 (evalRefs_single_deref.mpr ⟨g,read,rfl⟩) (exact_result fits h).1 fun _ => rfl
+  exact ⟨mem,setup,.done _,Compiled.names_outside _ _ _,(exited fits h setup (.done _)).2.2.2⟩
 
 end HairyCairoSpec.Refine.MathGasRead

@@ -490,7 +490,7 @@ CELL = "ComponentState<TContractState>"
 
 
 def component(rng):
-    """A component with a hook, and a contract part that uses it. Where the impls of the hook stand, how many there are, what each impl of
+    """A component with a hook and a constant, and a contract part that uses it. Where the impls of the hook stand, how many there are, what each impl of
     the component asks for, and the arguments of the trait are random. Many choices are not valid Cairo."""
     wild = rng.random() < 0.6
     second = wild and rng.random() < 0.35
@@ -556,14 +556,51 @@ def component(rng):
             world.helpers.append((f"self.passed{at}", ["u128"], None, True, hard))
         impls.append(f"#[generate_trait] pub impl {name}Impl<TContractState, +HasComponent<TContractState>{', ' + more if more else ''}> of {name}Trait<TContractState> {{\n"
                      + "\n".join(fns) + "\n}\n")
+    fixed, chosen, far, seen, taken, asks, numbers = constants(rng)
     mark = "impl Marked of crate::c::Mark<ContractState> {}\n" if "Mark<S>" in places["other"] + places["component"] and rng.random() < 0.9 else ""
-    text = (f"#[starknet::component] pub mod c {{\n{uses}{inside}#[storage] pub struct Storage {{ {storage(PART)} }}\n{events()}"
+    text = (f"#[starknet::component] pub mod c {{\n{uses}{inside}{seen}#[storage] pub struct Storage {{ {storage(PART)} }}\n{events()}"
             f"pub trait Mark<S> {{}}\npub trait HT<{generics}> {{ fn before(ref self: ComponentState<S>, by: u128, who: ContractAddress) {{}}\n"
-            f"fn after(ref self: ComponentState<S>, by: u128) {{}} }}\n{''.join(impls)}{places['component']}}}\n"
-            f"pub mod t {{ {uses if places['types'] else ''}pub struct Tag {{}}\n{places['types']} }}\npub mod o {{ {uses if places['other'] else ''}{places['other']} }}\n")
+            f"fn after(ref self: ComponentState<S>, by: u128) {{}} }}\n{''.join(impls)}{places['component']}{fixed}}}\n"
+            f"pub mod t {{ {uses if places['types'] else ''}pub struct Tag {{}}\n{places['types']} }}\npub mod o {{ {uses if places['other'] else ''}{places['other']}{far} }}\n")
     aliases = "".join(f"impl {x} = crate::c::{x}Impl<ContractState>;\n" for x in ("One", "Two", "Three"))
     calls = [(c.replace("self.", "self.part.", 1), *rest) for c, *rest in world.helpers]
-    return text, outside + "component!(path: crate::c, storage: part, event: PartEvent);\n" + aliases + mark + places["contract"], calls, wild
+    return text, outside + "component!(path: crate::c, storage: part, event: PartEvent);\n" + aliases + mark + places["contract"] + taken + chosen, calls, wild, [(c, numbers) for c in asks]
+
+
+def constants(rng):
+    """A trait of constants without an argument for the component, and impls that ask for one, for `Drop` of the state, or for nothing. Where the impls of the trait
+    stand, how many there are and which numbers they have is random. Gives texts for the component, the contract and the module `o`, imports of the
+    component and the contract, the calls, and the numbers."""
+    if rng.random() < 0.3:
+        return "", "", "", "", "", [], []
+    contract_, inside, other, uses, outside, numbers = "", "", "", "", "", []
+    kinds = rng.choices(["own", "import", "component", "far", "seen"], [6, 4, 1, 1, 1], k=rng.choice((1, 1, 1, 1, 2)))
+    for at, kind in enumerate(kinds):
+        numbers.append(rng.randrange(1, 99))
+        name = f"Unit{at}"
+        text = f"impl {name} of crate::c::Config {{ const UNIT: u128 = {numbers[-1]}; }}\n"
+        if kind == "own":
+            contract_ += text
+        elif kind == "component":
+            inside += f"pub {text}"
+        else:
+            other += f"pub {text}"
+            if kind == "import":
+                outside += f"use crate::o::{name};\n"
+            elif kind == "seen":
+                uses += f"use crate::o::{name};\n"
+    head_ = "TContractState, +HasComponent<TContractState>"
+    drop = [rng.choice(["", ", +Drop<TContractState>"]) for _ in range(2)]
+    more = rng.choice([", +Config"] * 4 + [", impl Again: Config", ""])
+    inside += (f"pub trait Config {{ const UNIT: u128; }}\n"
+               f"#[generate_trait] pub impl FourImpl<{head_}, impl Unit: Config{drop[0]}> of FourTrait<TContractState> {{\n"
+               f"fn unit(self: @{CELL}) -> u128 {{ Unit::UNIT }} }}\n"
+               f"#[generate_trait] pub impl FiveImpl<{head_}{more}{drop[1]}> of FiveTrait<TContractState> {{\n"
+               f"fn units(self: @{CELL}) -> u128 {{ self.unit() }} }}\n")
+    if rng.random() < 0.05:
+        other += "pub impl Dropped of Drop<crate::k::ContractState> {}\n"
+    outside += "impl Four = crate::c::FourImpl<ContractState>;\nimpl Five = crate::c::FiveImpl<ContractState>;\n"
+    return inside, contract_, other, uses, outside, ["self.part.unit", "self.part.units"], numbers
 
 
 HASH = """impl Hashed<S, +core::hash::HashStateTrait<S>, +Drop<S>> of core::hash::Hash<IODispatcher, S> {
@@ -599,7 +636,7 @@ NUMBERS = [("N1", "u128"), ("N2", "u8"), ("N3", "u64")]
 def contract(rng, size=10):
     """The text of a contract, its entry points with the types of their parameters, those that `Body.hard` is about, and the other files of
     its package by their modules. With other files the contract is the module `unit::a::n`, and without them `unit`."""
-    front, inner, calls, wild = component(rng) if rng.random() < 0.4 else ("", "", [], False)
+    front, inner, calls, wild, units = component(rng) if rng.random() < 0.4 else ("", "", [], False, [])
     others, numbers = {}, []
     if rng.random() < 0.3:
         others = package(rng, front.replace("crate::k::", "crate::a::n::k::"))
@@ -627,6 +664,10 @@ def contract(rng, size=10):
         first = [c for c in calls if ".hooked" in c[0] or ".passed" in c[0]] if wild and writes and rng.random() < 0.7 else []
         hook = f"{rng.choice(first)[0]}({made.literal('u128')}); " if first else ""
         made.hard |= bool(first and first[0][4])
+        if units and rng.random() < 0.5:
+            # A comparison with one of the numbers, so that it matters which impl gives the constant.
+            asked, numbers_ = rng.choice(units)
+            hook += f"assert({asked}() != {rng.choice(numbers_)}, 'unit'); "
         body.append(f"{head(name, 'ContractState', given, out, writes)} {{ {hook}{made.text(rng.choice((2, 3, 3)))} }}")
         if made.hard:
             hard.add(name)

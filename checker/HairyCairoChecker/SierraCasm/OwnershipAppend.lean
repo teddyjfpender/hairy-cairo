@@ -104,107 +104,25 @@ theorem land {ws : List Int} {t : Table} {rets : Nat → Bool} {entries : List N
     (hb : base + ws.length < 2 ^ 64) {F₀ : Nat} {x y : Registers}
     (retPc : ∀ o, rets o = true → x.pc = base + o → x.fp ≠ F₀)
     (runtime : base + ws.length ≤ x.pc → Loaded m x.pc retInstr.words)
-    (inv : Inv m base ws t F₀ x) (step : Step m x y) {a : Nat} (hy : y.pc = base + a)
-    (sa : t.start a = true) :
+    (inv : Inv m base ws t F₀ x) (step : Step m x y) {a : Nat} (hy : y.pc = base + a) :
     (∃ o ins f, x.pc = base + o ∧ t.at o = some (ins, f) ∧ Edge o ins a) ∨ t.retSite a = true := by
-  have alt : a < ws.length := flowOk_lt ok sa
-  have big := prime_big
-  have viaRet : ∀ {r : Felt}, Good base t r.val → y.pc = r.val → t.retSite a = true := by
-    rintro r ⟨o₁, ho, _, rs⟩ e
-    have : a = o₁ := by omega
-    exact this ▸ rs
   rcases inv.pc with ⟨o, pc, st⟩ | ⟨rt, cal⟩
   · obtain ⟨⟨ins, f⟩, e⟩ := Table.start_iff.mp st
-    obtain ⟨sl, hv, so⟩ := flowOk_entry ok e
-    have hlo : o < ws.length := flowOk_lt ok st
-    have hl' : Loaded m x.pc ins.words := pc ▸ loaded_slice hl sl
-    have sem := Instr.sem_of_step hv hl' step
-    -- A relative target is the offset `target` computes.
-    have rel : ∀ {v : Int}, (∃ z, target o v = some z ∧ z ≤ ws.length + 2 ^ 32) →
-        y.pc = (x.pc + (Felt.ofInt v).val) % PRIME → target o v = some a := by
-      rintro v ⟨z, hz, le⟩ hpc
-      unfold target at hz ⊢
-      split at hz
-      · next h0 =>
-        cases hz
-        rw [ite_eq_left h0]
-        rw [rel_target (by omega) (by omega)] at hpc
-        congr 1; omega
-      · contradiction
-    have inTable : ∀ {v : Int}, (target o v).any t.start = true →
-        ∃ z, target o v = some z ∧ z ≤ ws.length + 2 ^ 32 := by
-      intro v h
-      cases hz : target o v with
-      | none => simp [hz] at h
-      | some z =>
-        have := flowOk_lt ok (by simpa [hz] using h : t.start z = true)
-        exact ⟨z, rfl, by omega⟩
-    by_cases isRet : ins.body = .ret
-    · rcases ins with ⟨body, inc⟩
-      simp only at isRet
-      subst isRet
-      have hr : rets o = true := by simpa [succOk] using so
-      have ne := retPc o hr pc
-      obtain ⟨r, g, h1, good, _, _⟩ := inv.frame.callee ne
-      obtain ⟨r', g', e1, _, hpc, _, _⟩ := sem
-      rw [read_fp, h1] at e1
-      cases e1
-      exact .inr (viaRet good hpc)
-    · refine .inl ⟨o, ins, f, pc, e, ?_⟩
-      rcases ins with ⟨body, inc⟩
-      cases body with
-      | assertEq a' r => have := sem.2.1; simp only [Edge]; omega
-      | qm31 d op a' b' => have := sem.2.1; simp only [Edge]; omega
-      | blake s c b' l => have := sem.2.1; simp only [Edge]; omega
-      | addAp r => obtain ⟨_, _, hpc, _, _⟩ := sem; simp only [Edge]; omega
-      | ret => exact absurd rfl isRet
-      | jump tg rl =>
-        cases tg with
-        | deref _ => simp [succOk] at so
-        | imm v =>
-          cases rl
-          · simp [succOk] at so
-          · obtain ⟨w, hw, hpc, _, _⟩ := sem
-            simp only [DerefOrImm.eval, Option.some.injEq] at hw
-            subst hw
-            exact rel (inTable (by simpa [succOk] using so)) hpc
-      | jnz tg c =>
-        cases tg with
-        | deref _ => simp [succOk] at so
-        | imm v =>
-          obtain ⟨xv, _, z, nz, _, _⟩ := sem
-          simp only [succOk, Bool.and_eq_true] at so
-          by_cases h : xv = 0
-          · have := z h; exact .inl (by omega)
-          · obtain ⟨w, hw, hpc⟩ := nz h
-            simp only [DerefOrImm.eval, Option.some.injEq] at hw
-            subst hw
-            exact .inr (rel (inTable so.2) hpc)
-      | call tg rl =>
-        cases tg with
-        | deref _ => simp [succOk] at so
-        | imm v =>
-          cases rl
-          · simp [succOk] at so
-          · obtain ⟨w, hw, _, _, hpc, _, _⟩ := sem
-            simp only [DerefOrImm.eval, Option.some.injEq] at hw
-            subst hw
-            simp only [succOk, Bool.and_eq_true] at so
-            refine rel ?_ hpc
-            cases hz : target o v with
-            | none => simp [hz] at so
-            | some z =>
-              have s2 := so.2
-              simp only [hz, Option.any_some, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at s2
-              refine ⟨z, rfl, ?_⟩
-              rcases s2 with s2 | ⟨_, s2⟩
-              · have := flowOk_lt ok s2; omega
-              · exact s2
-  · obtain ⟨r, g, h1, good, _, _⟩ := cal
-    obtain ⟨r', g', e1, _, hpc, _, _⟩ := Instr.sem_of_step (by decide) (runtime rt) step
-    rw [read_fp, h1] at e1
-    cases e1
-    exact .inr (viaRet good hpc)
+    obtain ⟨_, _, so⟩ := flowOk_entry ok e
+    have along : ∀ {b}, y.pc = base + b → b = a := fun to => Nat.add_left_cancel (to.symm.trans hy)
+    have edge (ed : Edge o ins a) : (∃ o ins f, x.pc = base + o ∧ t.at o = some (ins, f) ∧ Edge o ins a) ∨
+        t.retSite a = true := .inl ⟨o, ins, f, pc, e, ed⟩
+    cases (leaves ok hl hb e pc step).2 with
+    | next falls to _ =>
+      refine edge ?_
+      rcases ins with ⟨body, _⟩
+      cases body <;> first | exact (along to).symm | cases falls
+    | jump hz to _ => exact edge (along to ▸ hz)
+    | pass _ to _ => exact edge (.inl (along to).symm)
+    | taken _ _ hz to _ => exact edge (.inr (along to ▸ hz))
+    | call hz to => exact edge (along to ▸ hz)
+    | ret sem => exact .inr ((inv.frame.callee (retPc o so pc)).lands sem hy)
+  · exact .inr (cal.lands (Instr.sem_of_step (by decide) (runtime rt) step) hy)
 
 /-! ## The rights hold along a run -/
 
@@ -214,10 +132,7 @@ theorem edge_holds {H : Heap} {k : Nat} {r : Registers} {σ : Rights} {o a : Nat
     (h : Holds H k r (next H.sites o ins (σ.at o))) : Holds H k r (σ.at a) := by
   rcases ins with ⟨body, inc⟩
   cases body with
-  | assertEq _ _ => exact h.covers (e ▸ ok)
-  | qm31 _ _ _ _ => exact h.covers (e ▸ ok)
-  | blake _ _ _ _ => exact h.covers (e ▸ ok)
-  | addAp _ => exact h.covers (e ▸ ok)
+  | assertEq _ _ | qm31 _ _ _ _ | blake _ _ _ _ | addAp _ => exact h.covers (e ▸ ok)
   | ret => exact e.elim
   | jump tg _ =>
     cases tg with
@@ -264,7 +179,7 @@ theorem rights_trace {H : Heap} (v : H.Valid) {t : Table} {rets : Nat → Bool} 
     exact ok.1 a he ▸ .nil
   | k + 1, hk, a, pc, sa => by
     have hk' : k < H.n := by omega
-    rcases land flow hl hb (retPc k hk') (runtime k hk') (inv k (by omega)) (v.trace k hk') pc sa with
+    rcases land flow hl hb (retPc k hk') (runtime k hk') (inv k (by omega)) (v.trace k hk') pc with
       ⟨o, ins, f, po, eo, ed⟩ | rs
     · have ih := rights_trace v flow ok hl hb runtime inv retPc hap he init k (by omega) o po
         (Table.start_iff.mpr ⟨_, eo⟩)

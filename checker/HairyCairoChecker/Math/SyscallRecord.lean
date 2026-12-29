@@ -143,22 +143,17 @@ private theorem sampled : ∀ op ∈ table.map (·.2), (answer op (blank op) 0 (
   decide +kernel
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "syscallRecord"
   version := version
   L := SystemCall
-  deq := inferInstance
   inventory := table.map (·.1)
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun op => op ∈ table.map (·.2)
-  legal := fun _ => inferInstance
   impl := .syscallFrame
   sem := syscallFrame
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun op h =>
     let ⟨w, _⟩ := Option.isSome_iff_exists.mp (sampled op h)
     ⟨blank op, zeros op, w.branch, w.outputs, w.typed, w.valid⟩
@@ -169,7 +164,7 @@ def relation : HeapRelation where
   law := fun op H xs b ys _ rel => by
     obtain ⟨gas, p, args, a, r, e, addr, input, output, rfl, out⟩ := rel
     refine ⟨gas, p, args, a, r, e, addr, input, output, ?_, ?_, out⟩ <;>
-      unfold SystemCall.Reply.branch <;> split <;> simp_all
+      unfold SystemCall.Reply.branch <;> split <;> simp_all }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation
@@ -199,42 +194,11 @@ def frameCells (op : SystemCall) : List (Nat × Felt) :=
 /-- The Sierra operands in that frame. -/
 def frameValues (op : SystemCall) : List Value := [100] :: [200] :: op.inputs.map (List.replicate · 7)
 
-local macro "syscall_frame " op:term:max " cells " n:term:max : tactic => `(tactic| (
-  derive_heap_frame (.syscallFrame $op) on (Direct.slot 0 :: Direct.slot 1 :: frameRefs 2 (SystemCall.inputs $op))
-    cells (frameCells $op) to ⟨$n + 8, 62, 50⟩ steps ($n + 5) typed ⟨100, 200, _, rfl, rfl⟩))
-
 /-- A complete execution of every record in the table. -/
 theorem witness : ∀ e ∈ table, HeapRelation.Realized relation e.2 (frameValues e.2) := by
-  intro e mem
-  simp only [table, List.mem_cons, List.not_mem_nil, or_false] at mem
-  rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · syscall_frame ⟨"CallContract", [1, 1, 2], [2]⟩ cells 4
-  · syscall_frame ⟨"Deploy", [1, 1, 2, 1], [1, 2]⟩ cells 5
-  · syscall_frame ⟨"EmitEvent", [2, 2], []⟩ cells 4
-  · syscall_frame ⟨"GetBlockHash", [1], [1]⟩ cells 1
-  · syscall_frame ⟨"GetClassHashAt", [1], [1]⟩ cells 1
-  · syscall_frame ⟨"GetExecutionInfo", [], [1]⟩ cells 0
-  · syscall_frame ⟨"GetExecutionInfo", [], [1]⟩ cells 0
-  · syscall_frame ⟨"GetExecutionInfo", [], [1]⟩ cells 0
-  · syscall_frame ⟨"Keccak", [2], [2]⟩ cells 2
-  · syscall_frame ⟨"LibraryCall", [1, 1, 2], [2]⟩ cells 4
-  · syscall_frame ⟨"MetaTxV0", [1, 1, 2, 2], [2]⟩ cells 6
-  · syscall_frame ⟨"ReplaceClass", [1], []⟩ cells 1
-  · syscall_frame ⟨"Secp256k1Add", [1, 1], [1]⟩ cells 2
-  · syscall_frame ⟨"Secp256k1GetPointFromX", [2, 1], [2]⟩ cells 3
-  · syscall_frame ⟨"Secp256k1GetXy", [1], [2, 2]⟩ cells 1
-  · syscall_frame ⟨"Secp256k1Mul", [1, 2], [1]⟩ cells 3
-  · syscall_frame ⟨"Secp256k1New", [2, 2], [2]⟩ cells 4
-  · syscall_frame ⟨"Secp256r1Add", [1, 1], [1]⟩ cells 2
-  · syscall_frame ⟨"Secp256r1GetPointFromX", [2, 1], [2]⟩ cells 3
-  · syscall_frame ⟨"Secp256r1GetXy", [1], [2, 2]⟩ cells 1
-  · syscall_frame ⟨"Secp256r1Mul", [1, 2], [1]⟩ cells 3
-  · syscall_frame ⟨"Secp256r1New", [2, 2], [2]⟩ cells 4
-  · syscall_frame ⟨"SendMessageToL1", [1, 2], []⟩ cells 3
-  · syscall_frame ⟨"Sha256ProcessBlock", [1, 1], [1]⟩ cells 2
-  · syscall_frame ⟨"Sha512ProcessBlock", [1, 1], [1]⟩ cells 2
-  · syscall_frame ⟨"StorageRead", [1, 1], [1]⟩ cells 2
-  · syscall_frame ⟨"StorageWrite", [1, 1, 1], []⟩ cells 3
+  have runs : ∀ e ∈ table, Direct.replays (.syscallFrame e.2)
+      (Direct.slot 0 :: Direct.slot 1 :: frameRefs 2 e.2.inputs) (frameCells e.2) ⟨1, 60, 50⟩
+      ⟨e.2.inputs.sum + 8, 62, 50⟩ (e.2.inputs.sum + 5) (frameValues e.2) = true := by decide
+  exact fun e mem => HeapRelation.executed rfl ⟨100, 200, _, rfl, by simp [Function.comp_def]⟩ (ok := runs e mem)
 
 end HairyCairoChecker.Math.SyscallRecord

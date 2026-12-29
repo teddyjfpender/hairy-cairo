@@ -2,7 +2,7 @@
 
 `hc advise` reads the traces of your Starknet Foundry tests and lists changes to the source that
 save gas. Each one has the line, the reason, the expected saving, the assumption under which it is
-safe, and a patch.
+safe, and a patch. It knows [a limited set of patterns](#what-it-finds), so it can also find nothing.
 
 ```sh
 hc advise path/to/package --run

@@ -19,17 +19,11 @@ open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 /-- The unsigned and signed wide products share the deferred expression. -/
 theorem intWideMulImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : uintWideMulImpl ins = some c) : c.Implements intWideMul ins := by
-  unfold uintWideMulImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-    Option.some.injEq] at h
-  obtain ⟨a, ha, b, hb, rfl⟩ := h
+  unfold_impl uintWideMulImpl at h with ⟨a, ha, b, hb, rfl⟩
   apply implements_of_noCode
   intro mem s vs hvs _
   obtain ⟨x, vs, hx, h₁, rfl⟩ := inputCell ha hvs
-  obtain ⟨y, vs, hy, h₂, rfl⟩ := inputOperand hb h₁
-  cases h₂
+  obtain ⟨y, vs, hy, ⟨⟩, rfl⟩ := inputOperand hb h₁
   refine ⟨[[x * y]], ?_, rfl, x, y, rfl, by rw [asInt_mul]⟩
   simp [evalRefs, RefExpr.eval, CellExpr.eval, hx, hy]
 
@@ -68,23 +62,11 @@ def intDiffImpl (L : Nat) (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem intDiffImpl_sound {L : Nat} {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : intDiffImpl L T ins = some c) : c.Implements (intDiff L) ins := by
-  unfold intDiffImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i hL
+  unfold_impl intDiffImpl at h with ⟨⟨rc, k⟩, hr, a, ha, b, hb, hL, h⟩
   apply Choice.sound (sem := fun _ => intDiff L) h
   intro mem s vs e holds _ _
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  obtain ⟨y, vs, hy, h₃, rfl⟩ := inputCell hb h₂
-  cases h₃
-  obtain ⟨_, _, _, he, near⟩ := e.typed
-  simp only [List.cons.injEq, and_true, List.reverse_nil] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  obtain ⟨p, x, y, hp, hx, hy, rfl⟩ := inputs_rc hr ha hb e.inputs
+  obtain ⟨_, _, _, ⟨⟩, near⟩ := e.typed
   have hd := read_diff holds.1 hx hy
   constructor
   · intro _ checks
@@ -142,20 +124,11 @@ def intRangeTryNewImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem intRangeTryNewImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : intRangeTryNewImpl T ins = some c) : c.Implements intRangeTryNew ins := by
-  unfold intRangeTryNewImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩ := h
+  unfold_impl intRangeTryNewImpl at h with ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩
   apply Choice.sound (sem := fun _ => intRangeTryNew) h
   intro mem s vs e holds _ _
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  obtain ⟨y, vs, hy, h₃, rfl⟩ := inputCell hb h₂
-  cases h₃
-  obtain ⟨_, _, _, he, near⟩ := e.typed
-  simp only [List.cons.injEq, and_true, List.reverse_nil] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  obtain ⟨p, x, y, hp, hx, hy, rfl⟩ := inputs_rc hr ha hb e.inputs
+  obtain ⟨_, _, _, ⟨⟩, near⟩ := e.typed
   have hd := read_diff holds.1 hy hx
   constructor
   · intro _ checks
@@ -184,14 +157,10 @@ def intRangePopImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem intRangePopImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : intRangePopImpl T ins = some c) : c.Implements intRangePop ins := by
-  unfold intRangePopImpl at h
-  split at h
-  case h_2 => cases h
-  obtain ⟨⟨a, b⟩, ha, h⟩ := Option.bind_eq_some_iff.mp h
+  unfold_impl intRangePopImpl at h with ⟨⟨a, b⟩, ha, h⟩
   apply Test.sound (sem := fun _ => intRangePop) h
   intro mem s vs e holds flag hf
-  obtain ⟨x, y, vs, hx, hy, hvs, rfl⟩ := inputPair ha e.inputs
-  cases hvs
+  obtain ⟨x, y, vs, hx, hy, ⟨⟩, rfl⟩ := inputPair ha e.inputs
   cases hf.symm.trans (read_diff holds.1 hy hx)
   constructor
   · exact fun z => ⟨[], rfl, x, y, rfl, Or.inl ⟨rfl, (delta_zero.mp z).symm, rfl⟩⟩
@@ -217,20 +186,11 @@ def gasReserveCreateImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem gasReserveCreateImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : gasReserveCreateImpl T ins = some c) : c.Implements gasReserveCreate ins := by
-  unfold gasReserveCreateImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩ := h
+  unfold_impl gasReserveCreateImpl at h with ⟨⟨rc, k⟩, hr, a, ha, b, hb, h⟩
   apply Choice.sound (sem := fun _ => gasReserveCreate) h
   intro mem s vs e holds _ _
-  obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
-  obtain ⟨y, vs, hy, h₃, rfl⟩ := inputCell hb h₂
-  cases h₃
-  obtain ⟨_, _, _, he, smallX, smallY⟩ := e.typed
-  simp only [List.cons.injEq, and_true, List.reverse_nil] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  obtain ⟨p, x, y, hp, hx, hy, rfl⟩ := inputs_rc hr ha hb e.inputs
+  obtain ⟨_, _, _, ⟨⟩, smallX, smallY⟩ := e.typed
   have near : Near (2 ^ 128) x y := by
     simp [Near, asInt, smallX, smallY]
     omega

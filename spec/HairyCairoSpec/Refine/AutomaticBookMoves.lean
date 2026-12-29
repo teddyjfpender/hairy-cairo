@@ -17,6 +17,16 @@ variable {G : Gauge} {n : Nat} {V W : Env Value} {fs : List Fact} {ins : List Ty
 private theorem last {x : Nat} {v : Value} (E : Env Value) : (E.set x v).find? x = some v := by
   rw [Env.find?_set, ite_eq_left rfl]
 
+/-- The operands of an operation on a tracked cell and a known constant. -/
+private theorem operands {args : List Nat} {vals : List Value} {x c a i j : Nat} {d u v : Felt}
+    (known : Known G n V fs) (h : .spare x a ∈ fs) (hd : .value c [d] ∈ fs) (he : V.get args = some vals)
+    (hx : args[i]? = some x) (hc : args[j]? = some c) (hu : vals[i]? = some [u]) (hv : vals[j]? = some [v]) :
+    G.size u + a ≤ n ∧ v = d := by
+  obtain ⟨g, read, le⟩ := known.at h
+  cases hu.symm.trans ((Env.get_index he hx).trans read)
+  cases hv.symm.trans ((Env.get_index he hc).trans (known.at hd))
+  exact ⟨le, rfl⟩
+
 /-- Both copies keep the facts of the original. -/
 theorem Moves.copy {x y z t : Nat} (ne : y ≠ z) :
     Moves (fun _ => duplicate) G ins outs [x] [(t,[y,z])] fs fun _ =>
@@ -24,7 +34,7 @@ theorem Moves.copy {x y z t : Nat} (ne : y ≠ z) :
   intro n H V vs b ys ts t' xs he _ rel _ _ hb _ known
   obtain ⟨rfl, v, rfl, rfl⟩ := rel
   cases hb
-  have hx : V.find? x = some v := (get_index (k := 0) he rfl).symm
+  have hx : V.find? x = some v := (Env.get_index (k := 0) he rfl).symm
   refine .append (known.renamed ?_) (.append (known.renamed ?_) (known.after _ _ _))
   · show (((V.drop [x]).set y v).set z v).find? y = _
     rw [Env.find?_set, ite_eq_right ne, last, hx]
@@ -43,7 +53,7 @@ theorem Moves.cast {x y t : Nat} :
     refine .append (known.renamed ?_) (known.after _ _ _)
     show ((V.drop [x]).set y v).find? y = _
     rw [last]
-    exact get_index (k := 0) he rfl
+    exact Env.get_index (k := 0) he rfl
 
 /-- A trimmed endpoint keeps its cell on the second branch. -/
 theorem Moves.trim {k : Int} {x y t₀ t₁ : Nat} :
@@ -57,7 +67,7 @@ theorem Moves.trim {k : Int} {x y t₀ t₁ : Nat} :
     refine .append (known.renamed ?_) (known.after _ _ _)
     show ((V.drop [x]).set y [v]).find? y = _
     rw [last]
-    exact get_index (k := 0) he rfl
+    exact Env.get_index (k := 0) he rfl
 
 /-- An immediate is a known value. -/
 theorem Moves.constant {k : Int} {y t : Nat} :
@@ -76,16 +86,8 @@ theorem Moves.lower {limit r x c a t₀ a₀ b₀ t₁ a₁ b₁ : Nat} {d : Fel
         if b = 0 then .spare b₀ (a + d.val) :: after [r,x,c] [a₀,b₀] fs
         else after [r,x,c] [a₁,b₁] fs := by
   intro n H V vs b ys ts t xs he _ rel _ _ hb _ known
-  obtain ⟨g, hx, le⟩ := known.at h
-  have hc : V.find? c = some [d] := known.at hd
   obtain ⟨rc, u, v, z, rfl, rfl, way⟩ := rel
-  have e1 := get_index (k := 1) he rfl
-  have e2 := get_index (k := 2) he rfl
-  rw [hx] at e1
-  rw [hc] at e2
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq,
-    and_true] at e1 e2
-  subst e1 e2
+  obtain ⟨le, rfl⟩ := operands (i := 1) (j := 2) known h hd he rfl rfl rfl rfl
   simp only [Gauge.size] at le
   rcases way with ⟨rfl, le', eq⟩ | ⟨rfl, _, _⟩
   · cases hb
@@ -101,16 +103,8 @@ theorem Moves.raise {limit top r x c a t₀ a₀ b₀ t₁ a₁ b₁ : Nat} {d :
         if b = 0 then .spare b₀ (a + d.val) :: after [r,x,c] [a₀,b₀] fs
         else after [r,x,c] [a₁,b₁] fs := by
   intro n H V vs b ys ts t xs he _ rel _ _ hb _ known
-  obtain ⟨g, hx, le⟩ := known.at h
-  have hc : V.find? c = some [d] := known.at hd
   obtain ⟨rc, u, v, z, rfl, rfl, way⟩ := rel
-  have e1 := get_index (k := 1) he rfl
-  have e2 := get_index (k := 2) he rfl
-  rw [hx] at e1
-  rw [hc] at e2
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq,
-    and_true] at e1 e2
-  subst e1 e2
+  obtain ⟨le, rfl⟩ := operands (i := 1) (j := 2) known h hd he rfl rfl rfl rfl
   simp only [Gauge.size] at le
   rcases way with ⟨rfl, small, eq⟩ | ⟨rfl, _, _⟩
   · cases hb
@@ -145,16 +139,8 @@ theorem Moves.lowerInterval {x c a t y lo hi : Nat} {d : Felt} {u w : Ty}
     Moves (fun _ => felt252BinOp (· - ·)) .falls [u,w] outs [x,c] [(t,[y])] fs
       fun _ => .spare y (a + d.val) :: after [x,c] [y] fs := by
   intro n H V vs b ys ts t xs he typed rel _ _ hb _ known
-  obtain ⟨g, hx, le⟩ := known.at h
-  have hc : V.find? c = some [d] := known.at hd
   obtain ⟨rfl, p, q, rfl, rfl⟩ := rel
-  have e1 := get_index (k := 0) he rfl
-  have e2 := get_index (k := 1) he rfl
-  rw [hx] at e1
-  rw [hc] at e2
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq,
-    and_true] at e1 e2
-  subst e1 e2
+  obtain ⟨le, rfl⟩ := operands (i := 0) (j := 1) known h hd he rfl rfl rfl rfl
   cases typed with | cons ok _ =>
   obtain ⟨_, e, low, _⟩ := range_ok fit ok
   cases e
@@ -174,16 +160,8 @@ theorem Moves.raiseInterval {top x c a t y lo hi : Nat} {d : Felt} {u w : Ty}
     Moves (fun _ => felt252BinOp (· + ·)) (.rises top) [u,w] outs [x,c] [(t,[y])] fs
       fun _ => .spare y (a + d.val) :: after [x,c] [y] fs := by
   intro n H V vs b ys ts t xs he typed rel _ _ hb _ known
-  obtain ⟨g, hx, le⟩ := known.at h
-  have hc : V.find? c = some [d] := known.at hd
   obtain ⟨rfl, p, q, rfl, rfl⟩ := rel
-  have e1 := get_index (k := 0) he rfl
-  have e2 := get_index (k := 1) he rfl
-  rw [hx] at e1
-  rw [hc] at e2
-  simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq,
-    and_true] at e1 e2
-  subst e1 e2
+  obtain ⟨le, rfl⟩ := operands (i := 0) (j := 1) known h hd he rfl rfl rfl rfl
   cases typed with | cons ok _ =>
   obtain ⟨_, e, _, high⟩ := range_ok fit ok
   cases e

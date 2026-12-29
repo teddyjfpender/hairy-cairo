@@ -75,6 +75,19 @@ theorem held_cell (wf : e.wf = true) (F : Facts base mem K e ap fp) {s : Registe
   rw [key_addr at_] at this
   exact this.2
 
+/-- The value of an operand that the environment knows. -/
+theorem held_value (wf : e.wf = true) (F : Facts base mem K e ap fp) (G : Good base halt c.low top mem K) {s : Registers}
+    (sa : s.ap = ap) (sf : s.fp = fp) {r : Register} {off : Offset} {A : Nat} (at_ : addr (s.base r) off.val = some A)
+    {k : Kind} {v : Option Val} (h : e.held (key r off) = some (k, v)) {x : Felt} (value : mem A = some x) :
+    K A = some k ∧ 1 ≤ A ∧ k.fits base halt c.low top x ∧ ∀ v', v = some v' → v'.is base x := by
+  obtain ⟨kind, val⟩ := held_cell wf F sa sf at_ h
+  obtain ⟨pos, y, hy, fits⟩ := G _ _ kind
+  cases hy.symm.trans value
+  refine ⟨kind, pos, fits, fun v' eq => ?_⟩
+  obtain ⟨y, hy, is⟩ := val v' eq
+  cases hy.symm.trans value
+  exact is
+
 /-- What the check finds is true of the value `x`, and the typed machine finds the same kind. -/
 structure Finds (c : Cert) (base halt top last : Nat) (mem : Memory) (K : Settled) (f : Found) (x : Felt)
     (typed : Settled → Prop) : Prop where
@@ -117,17 +130,11 @@ theorem source_sound (W : World c ws base halt first last mem) (wf : e.wf = true
     obtain ⟨⟨k, v⟩, held, rfl⟩ := Option.map_eq_some_iff.mp h
     have at_ : addr ((⟨base + o, ap, fp⟩ : Registers).base r) i.off2.val = some bA := by
       cases r <;> simp only [src] at bAt <;> exact bAt
-    obtain ⟨kind, val⟩ := held_cell wf F rfl rfl at_ held
-    obtain ⟨pos, y, hy, fits⟩ := G _ _ kind
-    cases hy.symm.trans R.val1
-    refine ⟨fun v' eq => ?_, fun _ => fits, fun K' later G' _ => ?_⟩
-    · obtain ⟨y, hy, is⟩ := val v' eq
-      cases hy.symm.trans R.val1
-      exact is
-    · refine ⟨⟨1, (⟨base + o, ap, fp⟩ : Registers).base r - 1⟩, _, ?_,
-        stack_cell (by cases r <;> simp only [Registers.base] <;> omega) (by cases r <;> simp only [Registers.base] <;> omega) at_ R.val1 pos,
-        kind_of W G' (later _ _ kind) R.val1⟩
-      rw [src]; cases r <;> rfl
+    obtain ⟨kind, pos, fits, val⟩ := held_value wf F G rfl rfl at_ held R.val1
+    refine ⟨val, fun _ => fits, fun K' later G' _ => ⟨⟨1, (⟨base + o, ap, fp⟩ : Registers).base r - 1⟩, _, ?_,
+      stack_cell (by cases r <;> simp only [Registers.base] <;> omega) (by cases r <;> simp only [Registers.base] <;> omega) at_ R.val1 pos,
+      kind_of W G' (later _ _ kind) R.val1⟩⟩
+    rw [src]; cases r <;> rfl
   split at h <;> rename_i src
   · -- An immediate.
     have one := imm1 src
@@ -151,16 +158,11 @@ theorem source_sound (W : World c ws base halt first last mem) (wf : e.wf = true
         k.fits base halt c.low top a ∧ (∀ v', v = some v' → v'.is base a) ∧ ∀ K', Later K K' → Good base halt c.low last mem K' →
           (named o ap fp).source (stackCell base halt K' aA a) i.op1Addr = some ⟨s, a.val - bases base halt s⟩ := by
       intro k v s held seg
-      obtain ⟨kind, val⟩ := held_cell wf F rfl rfl R.at0 held
-      obtain ⟨pos, y, hy, fits⟩ := G _ _ kind
-      cases hy.symm.trans R.val0
-      refine ⟨fits, fun v' eq => ?_, fun K' later _ => ?_⟩
-      · obtain ⟨y, hy, is⟩ := val v' eq
-        cases hy.symm.trans R.val0
-        exact is
-      · unfold stackCell
-        rw [later _ _ kind, Option.getD_some, (view_pointer W.last63 ⟨c2, by omega⟩ W.halt0 (Kind.fits_mono t1 fits) seg).1, src]
-        rfl
+      obtain ⟨kind, -, fits, val⟩ := held_value wf F G rfl rfl R.at0 held R.val0
+      refine ⟨fits, val, fun K' later _ => ?_⟩
+      unfold stackCell
+      rw [later _ _ kind, Option.getD_some, (view_pointer W.last63 ⟨c2, by omega⟩ W.halt0 (Kind.fits_mono t1 fits) seg).1, src]
+      rfl
     split at h
     · rename_i r v held
       obtain ⟨fits, -, go⟩ := deref held (s := 4 + r) rfl
@@ -257,13 +259,8 @@ theorem result_sound (W : World c ws base halt first last mem) (wf : e.wf = true
       (∀ v', v = some v' → v'.is base a) ∧ ∀ K', Later K K' → Good base halt c.low last mem K' →
         (stackCell base halt K' aA a).kind = k.typed := by
     intro k v held
-    obtain ⟨kind, val⟩ := held_cell wf F rfl rfl R.at0 held
-    obtain ⟨pos, y, hy, fits⟩ := G _ _ kind
-    cases hy.symm.trans R.val0
-    refine ⟨fits, fun v' eq => ?_, fun K' later G' => kind_of W G' (later _ _ kind) R.val0⟩
-    obtain ⟨y, hy, is⟩ := val v' eq
-    cases hy.symm.trans R.val0
-    exact is
+    obtain ⟨kind, -, fits, val⟩ := held_value wf F G rfl rfl R.at0 held R.val0
+    exact ⟨fits, val, fun K' later G' => kind_of W G' (later _ _ kind) R.val0⟩
   -- Both operands, when the second one is sure.
   have both : ∀ {k v g}, i.res ≠ .op1 → e.held (key i.op0Register i.off1) = some (k, v) → c.source ws o e i = some g → ∀ K',
       Later K K' → Good base halt c.low last mem K' → ∃ p b,

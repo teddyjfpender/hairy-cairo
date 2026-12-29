@@ -43,8 +43,7 @@ theorem Route.ret (pc : P i = some (.ret args)) (data : V.get args = some [[stop
   intro H' vs run
   cases run with
   | ret p r => cases Option.some.inj (p.symm.trans pc); rw [Option.some.inj (r.symm.trans data)]; rfl
-  | invoke p => rw [pc] at p; cases p
-  | call p => rw [pc] at p; cases p
+  | invoke p | call p => rw [pc] at p; cases p
 
 /-- Prefix a route by one typed deterministic operation. -/
 theorem Route.step {sem : LibfuncSem} {ins outs : List Value} {b t : Nat}
@@ -55,8 +54,7 @@ theorem Route.step {sem : LibfuncSem} {ins outs : List Value} {b t : Nat}
   refine ⟨.invoke pc inputs op.typed op.rel branch arity next.run,?_⟩
   intro H' vs run
   cases run with
-  | ret p => rw [pc] at p; cases p
-  | call p => rw [pc] at p; cases p
+  | ret p | call p => rw [pc] at p; cases p
   | invoke p r _ choice br _ rest =>
     cases Option.some.inj (p.symm.trans pc)
     cases Option.some.inj (r.symm.trans inputs)
@@ -74,10 +72,21 @@ theorem Route.call {entry x : Nat} {payload : Value} (pack : Value → Value)
   refine ⟨.call pc rfl helper rfl (next payload).run,?_⟩
   intro H' vs run
   cases run with
-  | ret p => rw [pc] at p; cases p
-  | invoke p => rw [pc] at p; cases p
+  | ret p | invoke p => rw [pc] at p; cases p
   | @call _ _ _ _ _ _ _ rets _ p _ _ len rest =>
     cases Option.some.inj (p.symm.trans pc)
     rcases rets with _ | ⟨v,_ | tail⟩ <;> first | exact (next v).forced H' vs rest | cases len
+
+/-- Take these steps, one after the other. After each one the environment is
+again a plain list of variables, so the lookups of the next step stay cheap. -/
+syntax "follow" "[" term,+ "]" : tactic
+
+macro_rules
+  | `(tactic| follow [$op]) => `(tactic| (
+      refine .step $op rfl rfl rfl rfl ?_
+      simp only [Refine.Env.drop, Refine.Env.setAll, Refine.Env.set, List.filter_cons, List.filter_nil,
+        List.contains_cons, List.contains_nil, Nat.reduceBEq, Bool.or_false, Bool.false_or, Bool.not_true,
+        Bool.not_false, Bool.false_eq_true, ite_true, ite_false]))
+  | `(tactic| follow [$op, $ops,*]) => `(tactic| (follow [$op]; follow [$ops,*]))
 
 end HairyCairoChecker.V1.SourceSierra.Fees

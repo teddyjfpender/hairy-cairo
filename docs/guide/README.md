@@ -1,29 +1,41 @@
 # Which command do I need?
 
-Find the question that you have. Each command prints a text report, and says for each part whether it is
-proved, measured or only estimated. `hc --help` has the same groups.
+## The path for a contract
 
-## I am new to this
+You start with nothing and end with a contract class that is checked in CI, and with a cheaper one if the optimizer finds something.
+**Often it saves little or nothing.** Follow the pages in this order:
+
+| Step | Page | What you have after it |
+| --- | --- | --- |
+| 1 | [Download](download.md) or [install](install.md) | The command `hc` |
+| 2 | [Certify your first program](first-program.md) | A first report, and a program that you ran |
+| 3 | [Certify a contract](certify-a-contract.md) | A proof about the compiled code of a contract class |
+| 4 | [Look for a cheaper class](optimize.md) | If the optimizer finds something, a second class that is checked against the first one |
+| 5 | [Use it in CI](ci.md) | A job that fails when a proof is lost |
+| 6 | [Read a report](read-a-report.md) | The meaning of every word of a report |
+
+If something goes wrong, see [Troubleshooting](troubleshooting.md).
+
+The rest of this page leads from a question to a command. Each command says for each part of its report whether it is
+proved, measured or only estimated. `hc --help` has the same groups.
 
 | Question | Start with |
 | --- | --- |
-| How do I install it? | [Install](install.md) |
-| What does it prove about my Cairo file? | `hc certify total.cairo`, in [Certify your first program](first-program.md) |
-| What does my program return? | `hc run total.cairo`, in [Run it](first-program.md#run-it). One run proves nothing. |
-| Does my program do what I want? | Your own tests, with `scarb test` or `snforge test`. No command of `hc` can know what you want. |
-| What does the report mean? | [Read a report](read-a-report.md) |
-| What does this message mean? | [Troubleshooting](troubleshooting.md) |
+| What does this message mean? | `hc explain CODE`, with the code in the message, or [Troubleshooting](troubleshooting.md) |
 
 ## I write contracts
 
 | Question | Command |
 | --- | --- |
 | What is proved about my contract? | [`hc certify`](certify-a-contract.md) |
+| Does my contract do what I want? | Your own tests, with `scarb test` or `snforge test`. No command of `hc` can know what you want. |
+| What does a function return? | [`hc run`](first-program.md#run-it), for a program that is no contract. One run proves nothing. |
 | Which lines use the gas of my tests? | [`hc gas`](../gas.md) |
-| Which edits make my contract cheaper? | [`hc advise`](../advise.md). It proposes patches, and you review them. |
+| Which edits could make my contract cheaper? | [`hc advise`](../advise.md). It proposes patches if it finds some, and you review them. |
+| Can the compiled contract get cheaper without an edit? | [`hc optimize --contract`](optimize.md), and `hc verify` to check the result |
 | What is the most that an entry point can use, for all inputs? | [`hc bound`](../bound.md) |
-| How do I prove in Lean what my contract should do? | [State a property of a contract](properties.md). For people who write proofs. |
-| Can the compiled contract get cheaper without an edit? | [`hc optimize --contract`](optimize.md#contracts-and-never-dearer), and `hc verify` to check the result |
+| How do I prove in Lean what my contract should do? | [State a property of a contract](properties.md), and [keep it after the optimizer](keep-a-property.md). For people who write proofs. |
+| How do I use these theorems in a Lean project of my own? | [A complete small project](lean-project.md) |
 
 ## I change or upgrade a contract
 
@@ -49,7 +61,7 @@ proved, measured or only estimated. `hc --help` has the same groups.
 | Is the new text of an error the only change? | [`hc same --ignore-panic-data`](../same.md#a-version-with-other-error-texts) |
 | Did the new Cairo version change the behaviour? | [`hc same --ignore-out-of-gas`](../same.md#a-version-from-another-compiler) |
 | Is the certified code the code on the network? | The compiled class hash in the report of [`hc certify`](certify-a-contract.md#compare-the-compiled-class) |
-| Does the checker accept each change of an optimized program? | [`hc verify`](optimize.md), with a source that I choose |
+| Does the checker accept each change of an optimized program? | [`hc verify`](optimize.md#verify-it), with a source that I choose |
 
 No command says that a contract is safe or does what you want. [What is ready](../reference/command-status.md) lists the
 state, the evidence and the open points of every command.
@@ -65,6 +77,7 @@ same in all commands: [Conventions](../reference/conventions.md). [Use hc certif
 | Question | Command |
 | --- | --- |
 | Is my new Sierra operation right, and what does it cost? | [`hc op`](../operation-workbench.md) |
+| How do I make a program for off-chain use faster? | [`hc optimize --no-gas`](optimize-off-chain.md) |
 | Is my rewrite rule right, and does it save gas? | [`hc rule`](../optimization-lab.md) |
 | Does my compiler pass keep the behaviour? | [`hc same`](../same.md#for-compiler-engineers) |
 | How do I run one step of the compiler? | [Compiler commands](../reference/commands.md) |

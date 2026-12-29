@@ -1,6 +1,7 @@
 import HairyCairoSpec.Refine.Recorded
 import HairyCairoSpec.Sierra.Libfuncs.System
 import HairyCairoSpec.Starknet.Host
+import HairyCairoSpec.Opt.Embed
 
 /-!
 # System calls in memory
@@ -310,6 +311,7 @@ inductive Chain (H : Heap) : Felt → Trace Request Reply → Felt → Prop wher
   | cons {p q z : Felt} {e : Event Request Reply} {t : Trace Request Reply} :
       recordAt H p = some (e, q) → Chain H q t z → Chain H p (e :: t) z
 
+/-- Two chains that meet are one chain. -/
 theorem Chain.append {p q z : Felt} {t u : Trace Request Reply} (h : Chain H p t q) (g : Chain H q u z) :
     Chain H p (t ++ u) z := by
   induction h with
@@ -327,25 +329,6 @@ theorem recordAt_step {p q : Felt} {e : Event Request Reply} (h : recordAt H p =
   simp only [SystemCall.cells, SystemCall.request]
   omega
 
-/-- Two offsets add up in the field. -/
-theorem add_offset (p : Felt) (a b : Nat) :
-    p + Felt.ofNat' a + Felt.ofNat' b = p + Felt.ofNat' (a + b) := by
-  rw [Felt.add_assoc']
-  congr 1
-  apply Fin.ext
-  simp only [Felt.val_add, Felt.val_ofNat', ← Nat.add_mod]
-
-/-- The distance of an offset pointer, also across the end of the field. -/
-theorem add_distance {p : Felt} {d : Nat} (small : d < PRIME) : (p + Felt.ofNat' d - p).val = d := by
-  have low := p.val_lt
-  rw [Felt.val_sub, Felt.val_add, Felt.val_ofNat', Nat.mod_eq_of_lt small]
-  by_cases h : p.val + d < PRIME
-  · rw [Nat.mod_eq_of_lt h, show PRIME - p.val + (p.val + d) = d + PRIME by omega, Nat.add_mod_right,
-      Nat.mod_eq_of_lt small]
-  · have wrap : (p.val + d) % PRIME = p.val + d - PRIME := by
-      rw [Nat.mod_eq_sub_mod (Nat.le_of_not_lt h), Nat.mod_eq_of_lt (by omega)]
-    rw [wrap, show PRIME - p.val + (p.val + d - PRIME) = d by omega, Nat.mod_eq_of_lt small]
-
 /-- The distance between the ends of a chain. -/
 theorem Chain.distance {p z : Felt} {t : Trace Request Reply} (h : Chain H p t z) :
     ∃ d, 4 * t.length ≤ d ∧ d ≤ 2 ^ 6 * t.length ∧ z = p + Felt.ofNat' d := by
@@ -358,7 +341,7 @@ theorem Chain.distance {p z : Felt} {t : Trace Request Reply} (h : Chain H p t z
     obtain ⟨k, low, high, rfl⟩ := recordAt_step r
     obtain ⟨d, lo, hi, rfl⟩ := ih
     exact ⟨k + d, by simp only [List.length_cons]; omega, by simp only [List.length_cons]; omega,
-      add_offset _ _ _⟩
+      Felt.add_offset _ _ _⟩
 
 /-- Chains this long cannot come back to their start in the field. -/
 def chainLimit : Nat := 2 ^ 128
@@ -381,7 +364,7 @@ theorem Chain.read {p z : Felt} {t : Trace Request Reply} (h : Chain H p t z) (s
         omega
       have ne : p ≠ z := by
         intro same
-        have dist := add_distance (p := p) big
+        have dist := Felt.add_distance p big
         rw [← eq, ← same, Felt.val_sub] at dist
         have := p.val_lt
         rw [Nat.sub_add_cancel (Nat.le_of_lt this), Nat.mod_self] at dist
@@ -397,6 +380,6 @@ theorem Chain.read {p z : Felt} {t : Trace Request Reply} (h : Chain H p t z) (s
     have : 2 ^ 6 * t.length < 2 ^ 6 * 2 ^ 128 := Nat.mul_lt_mul_of_pos_left short (by decide)
     have : (2 : Nat) ^ 6 * 2 ^ 128 < PRIME := by rw [PRIME_eq]; decide
     omega
-  exact go h short _ (by rw [eq, add_distance big]; omega)
+  exact go h short _ (by rw [eq, Felt.add_distance _ big]; omega)
 
 end HairyCairoSpec.Starknet

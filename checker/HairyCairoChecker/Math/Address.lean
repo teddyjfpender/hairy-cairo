@@ -1,5 +1,6 @@
 import HairyCairoChecker.Math.NarrowSite
 import HairyCairoSpec.Refine.MathAddress
+import HairyCairoSpec.Opt.Embed
 
 /-! # Nominal checked conversions for ContractAddress and ClassHash
 
@@ -128,10 +129,9 @@ theorem checkedCast (k : Signature) (rc : Nat) : CheckedCast k rc := by
   have run := realized x
   refine ⟨MathUnsigned.fromField_exact, ?_, allExits ptr x, run⟩
   obtain ⟨_, _, _, _, _, _, _, hi, lo, z, _, _, _, cells⟩ := run
-  have identity : Felt.ofNat' x.val = x := Fin.ext (MathUnsigned.read_nat x.isLt (Nat.le_refl _))
   refine ⟨[hi.val,lo.val,z.val], ?_⟩
   unfold a
-  simp only [checkCast, decide_eq_true_eq, identity, MathNarrowing.answer_eq, true_and]
+  simp only [checkCast, decide_eq_true_eq, Felt.ofNat'_val, MathNarrowing.answer_eq, true_and]
   exact cells
 
 /-- Exact address, field result and full single-branch effect. -/

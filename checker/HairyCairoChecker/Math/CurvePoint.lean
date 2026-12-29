@@ -167,26 +167,21 @@ private theorem total (l : Shape) (R : RunContext) (fresh : Felt) (xs : List Val
     exact Executable.add_total R fresh left right apart sum on
 
 /-- The family record. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := layout_rule {
   key := "curvePoint"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["ec_point_zero", "ec_neg", "ec_neg_nz", "ec_point_is_zero", "ec_point_unwrap",
     "ec_point_try_new_nz", "ec_state_add"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   det := fun l _ => det l
   sample := fun l _ => sample l
-  total := fun l _ => total l
+  total := fun l _ => total l }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule

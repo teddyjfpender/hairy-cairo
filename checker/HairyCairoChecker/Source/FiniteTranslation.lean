@@ -1,11 +1,12 @@
 import HairyCairoSpec.Source.FiniteSource
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Turn complete finite replay into a proof for every source input
+/-!
+# Validating a program by running every input
 
-The artifact cannot supply the domain, its enumeration, the ABI, the entry
-map or the source meaning. The memory witness can be untrusted. It must
-actually execute the checked program and restore the sentinel pointers.
+For a source with finitely many inputs, `validate` replays the machine on each of them and turns the replays into
+one theorem. The verifier's template fixes the inputs, their enumeration, the ABI, the entries and the meaning.
+The memory is an untrusted witness: it has to run the checked program and to restore the saved pointers.
 -/
 
 namespace HairyCairoChecker.Source.FiniteTranslation

@@ -1,4 +1,4 @@
-import HairyCairoChecker.Math.DirectRun
+import HairyCairoChecker.Math.Relation
 
 /-! # Trimming one endpoint of an integer interval, generic over its layout
 
@@ -129,21 +129,13 @@ def rule : Direct.Rule where
 def family : Layout.Family := Direct.family rule
 
 /-- Standalone execution of `bounded_int_trim_max<u8>` at a non-trimmed operand. -/
-theorem witness_max : Direct.Realized rule ⟨0, 256, true⟩ [[5]] := by
-  refine Direct.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩]]) (s := ⟨1, 12, 10⟩) (t := ⟨1001, 13, 10⟩)
-    (n := 2) (mem := Direct.image (trimCode 255 ⟨.fp, 0⟩ 1000) [(10, 5), (12, 5 - Felt.ofInt 255)])
-    (by change Legal _; unfold Legal; decide) rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨5, rfl⟩, by simp [RcHyp],
-      fun _ => rfl⟩ ?_ (by decide)
-  derive_family (trimCode 255 ⟨.fp, 0⟩ 1000)
+theorem witness_max : Direct.Realized rule ⟨0, 256, true⟩ [[5]] :=
+  Direct.executed (rs := [Direct.slot 0]) (cells := [(10, 5), (12, 5 - Felt.ofInt 255)])
+    (t := ⟨1001, 13, 10⟩) (n := 2) (ap := 12) (fp := 10) rfl (by change Legal _; unfold Legal; decide) ⟨5, rfl⟩
 
 /-- Standalone execution of `bounded_int_trim_min<u8>` at a non-trimmed operand. -/
-theorem witness_min : Direct.Realized rule ⟨0, 256, false⟩ [[5]] := by
-  refine Direct.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩]]) (s := ⟨1, 12, 10⟩) (t := ⟨1001, 12, 10⟩)
-    (n := 1) (mem := Direct.image (trimCode 0 ⟨.fp, 0⟩ 1000) [(10, 5)])
-    (by change Legal _; unfold Legal; decide) rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨5, rfl⟩, by simp [RcHyp],
-      fun _ => rfl⟩ ?_ (by decide)
-  derive_family (trimCode 0 ⟨.fp, 0⟩ 1000)
+theorem witness_min : Direct.Realized rule ⟨0, 256, false⟩ [[5]] :=
+  Direct.executed (rs := [Direct.slot 0]) (cells := [(10, 5)])
+    (t := ⟨1001, 12, 10⟩) (n := 1) (ap := 12) (fp := 10) rfl (by change Legal _; unfold Legal; decide) ⟨5, rfl⟩
 
 end HairyCairoChecker.Math.Trim

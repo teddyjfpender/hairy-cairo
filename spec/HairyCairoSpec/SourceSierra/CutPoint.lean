@@ -93,8 +93,7 @@ theorem Shows.seq {v : Nat} {m₁ : Run} {k : Option Nat → Res Opd → Res Opd
     (rest : ∀ n, r₁.visits = some n → (∀ h, r₁ ≠ .halt h n) → Shows n (fun cut => k cut r₁) r) :
     Shows v (fun cut => k cut (m₁ cut)) r := by
   cases r₁ with
-  | timeout => obtain ⟨_, a, _⟩ := h₁; cases a
-  | stuck => obtain ⟨_, a, _⟩ := h₁; cases a
+  | timeout | stuck => obtain ⟨_, a, _⟩ := h₁; cases a
   | halt h n =>
     obtain ⟨rfl, same⟩ := stop h n rfl
     cases h with

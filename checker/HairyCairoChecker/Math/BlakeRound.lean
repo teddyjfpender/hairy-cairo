@@ -97,28 +97,23 @@ private theorem sample (last : Bool) (_ : True) : ∃ H xs b ys, (Blake2s.update
     ?_, rfl, ?_, ?_⟩ <;> cases last <;> decide +kernel
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "blakeRound"
   version := version
   L := Bool
-  deq := inferInstance
   inventory := ["blake2s_compress", "blake2s_compress_guarantees", "blake2s_finalize",
     "blake2s_finalize_guarantees"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := .blake
   sem := Blake2s.update
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := sample
   answer := answer
   total := fun last _ H xs b ys _ rel => total last H xs b ys rel
   Law := fun last H xs b ys => (Blake2s.update last H).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

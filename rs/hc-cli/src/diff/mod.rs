@@ -20,7 +20,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Result, anyhow, bail};
+use anyhow::{Result, anyhow};
 use serde_json::{Value, json};
 
 use self::class::{Class, Key};
@@ -141,7 +141,7 @@ fn report(options: &Options) -> Result<Value> {
             });
         }
     } else if let Some(gone) = [old, new].into_iter().find(|path| !path.exists()) {
-        bail!("{} does not exist", gone.display());
+        return Err(problem::missing_class(gone).into());
     } else if old.is_dir() || new.is_dir() {
         return Err(same::mixed().into());
     } else {
@@ -156,7 +156,7 @@ fn report(options: &Options) -> Result<Value> {
     };
     if !options.entry.is_empty() {
         rows.retain(|row| row["entry_points"].as_array().is_some_and(|list| !list.is_empty()));
-        same::require_entries(&options.entry, &rows)?;
+        same::require_entries(&options.entry, &rows, [old, new])?;
     }
     let results = |row: &Value| row["result"].as_str().unwrap_or("unknown").to_owned();
     let mut counts = BTreeMap::from(

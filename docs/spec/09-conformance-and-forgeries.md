@@ -67,7 +67,7 @@ registry claims and the checker receives upstream's gas metadata for the Sierra 
 The M0 precursor envelope forgeries remain single certificate files
 (`forgeries/encoding/`, `forgeries/envelope/`) whose expected outcome is exit status 1.
 `conformance/forgeries/README.md` tracks which classes are caught;
-[docs/milestones/M1-status.md](../milestones/M1-status.md) has the measured verdicts.
+[docs/milestones/M1-status.md](../milestones/M1-status.md) has older verdicts, measured for Cairo 2.19.6.
 
 Classes:
 

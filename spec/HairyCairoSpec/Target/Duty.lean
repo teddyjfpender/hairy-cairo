@@ -43,10 +43,6 @@ theorem read_prev (m : Memory) (pc a fp : Nat) : CellRef.read m ⟨pc, a + 1, fp
   simp only
   omega
 
-theorem jnz_size (k : Int) (c : CellRef) (f : Bool) : Instr.size ⟨.jnz (.imm k) c, f⟩ = 2 := rfl
-
-theorem jump_size (k : Int) (r f : Bool) : Instr.size ⟨.jump (.imm k) r, f⟩ = 2 := rfl
-
 /-- A cell given by its distance from `ap`. -/
 theorem read_at (m : Memory) (pc a fp : Nat) (o : Int) (k : Nat) (h : (a : Int) + o = k) :
     CellRef.read m ⟨pc, a, fp⟩ ⟨.ap, o⟩ = m k := by
@@ -54,12 +50,6 @@ theorem read_at (m : Memory) (pc a fp : Nat) (o : Int) (k : Nat) (h : (a : Int) 
   congr 1
   simp only
   omega
-
-/-- The two sides of an assertion with an operation. -/
-theorem assert_bin {u : Registers} {a t : CellRef} {b : DerefOrImm} {op : Operation} {p q : Felt}
-    (ha : a.read m u = some (op.apply p q)) (ht : t.read m u = some p) (hb : b.eval m u = some q) :
-    ∃ x, a.read m u = some x ∧ ResOperand.eval m u (.binOp op t b) = some x :=
-  ⟨_, ha, by simp [ResOperand.eval, ht, hb]⟩
 
 /-- Assertions in the entry frame are walked through. -/
 theorem walk_emit {rest : List Instr} : ∀ {qs : Checks} {o d : Nat}, qs.Holds m s →
@@ -73,6 +63,66 @@ theorem walk_emit {rest : List Instr} : ∀ {qs : Checks} {o d : Nat}, qs.Holds 
     · exact (CellRef.read_shift (s := s) (t := ⟨s.pc + o, s.ap + d, s.fp⟩) rfl rfl _).trans hl
     · exact (eval_adjust (s := s) (t := ⟨s.pc + o, s.ap + d, s.fp⟩) rfl rfl _).trans hr
     · simpa [Checks.emit, codeSize_cons, apIncs, Check.emit, Nat.add_assoc] using w
+
+/-- `walk_emit` for the last instructions. -/
+theorem walk_end {qs : Checks} {o d : Nat} (holds : qs.Holds m s)
+    (out : K (s.pc + (o + codeSize (qs.emit d))) (d + apIncs (qs.emit d))) : Walk m s K (qs.emit d) 0 o d := by
+  have := walk_emit (K := K) (rest := []) holds out
+  rwa [List.append_nil] at this
+
+namespace Walk
+variable {rest : List Instr} {o d : Nat} {inc : Bool} {a : CellRef} {k : Int} {x : Felt}
+
+/-- Past the last instruction. -/
+theorem finish (out : K (s.pc + o) d) : Walk m s K [] 0 o d := out
+
+/-- An assertion before `ap` has moved. -/
+theorem first {q : Check} (holds : q.Holds m s)
+    (next : Walk m s K rest 0 (o + Instr.size ⟨.assertEq q.lhs q.rhs, q.inc⟩) (incApBy q.inc)) :
+    Walk m s K (⟨.assertEq q.lhs q.rhs, q.inc⟩ :: rest) 0 o 0 :=
+  ⟨holds, by rwa [Nat.zero_add]⟩
+
+/-- A test of a cell that is zero. -/
+theorem zero {t : CellRef} (read : a.read m s = some 0) (next : Walk m s K rest 0 (o + 2) (d + incApBy inc))
+    (cell : t = a.shift d := by rfl) : Walk m s K (⟨.jnz (.imm k) t, inc⟩ :: rest) 0 o d :=
+  ⟨0, cell ▸ (CellRef.read_shift (s := s) (t := ⟨s.pc + o, s.ap + d, s.fp⟩) rfl rfl a).trans read,
+    fun _ => next, fun nz => absurd rfl nz⟩
+
+/-- A test of a cell that is not zero leaves the fragment. -/
+theorem leave {t : CellRef} (read : a.read m s = some x) (nz : x ≠ 0)
+    (out : K ((s.pc + o + (Felt.ofInt k).val) % PRIME) (d + incApBy inc)) (cell : t = a.shift d := by rfl) :
+    Walk m s K (⟨.jnz (.imm k) t, inc⟩ :: rest) 0 o d :=
+  ⟨x, cell ▸ (CellRef.read_shift (s := s) (t := ⟨s.pc + o, s.ap + d, s.fp⟩) rfl rfl a).trans read,
+    fun z => absurd z nz, fun _ => .inl out⟩
+
+/-- A test of a cell that is not zero jumps over the instructions `pre`. -/
+theorem skipOver {pre dest : List Instr} (read : a.read m s = some x) (nz : x ≠ 0)
+    (far : k = (2 + codeSize pre : Nat)) (small : 2 + codeSize pre < 2 ^ 32)
+    (next : Walk m s K dest 0 (o + 2 + codeSize pre) (d + incApBy inc)) :
+    Walk m s K (⟨.jnz (.imm k) (a.shift d), inc⟩ :: (pre ++ dest)) 0 o d := by
+  refine ⟨x, (CellRef.read_shift (s := s) (t := ⟨s.pc + o, s.ap + d, s.fp⟩) rfl rfl a).trans read,
+    fun z => absurd z nz, fun _ => .inr ⟨⟨by omega, by omega⟩, ?_⟩⟩
+  rw [far, Int.toNat_natCast, Nat.add_sub_cancel_left]
+  exact .skip (Nat.le_refl _) (by rwa [Nat.sub_self])
+
+/-- A jump over the instructions `pre`. -/
+theorem jumpOver {pre dest : List Instr} (far : k = (2 + codeSize pre : Nat)) (small : 2 + codeSize pre < 2 ^ 32)
+    (next : Walk m s K dest 0 (o + 2 + codeSize pre) d) :
+    Walk m s K (⟨.jump (.imm k) true, false⟩ :: (pre ++ dest)) 0 o d := by
+  refine .inr ⟨⟨by omega, by omega⟩, ?_⟩
+  rw [far, Int.toNat_natCast, Nat.add_sub_cancel_left]
+  exact .skip (Nat.le_refl _) (by rwa [Nat.sub_self])
+
+/-- `skipOver` for the first `n` instructions of a given code. -/
+theorem past (n : Nat) (read : a.read m s = some x) (nz : x ≠ 0)
+    (next : Walk m s K (rest.drop n) 0 (o + 2 + codeSize (rest.take n)) (d + incApBy inc))
+    (far : k = (2 + codeSize (rest.take n) : Nat) := by rfl)
+    (small : decide (2 + codeSize (rest.take n) < 2 ^ 32) = true := by rfl) :
+    Walk m s K (⟨.jnz (.imm k) (a.shift d), inc⟩ :: rest) 0 o d := by
+  have := skipOver (inc := inc) read nz far (of_decide_eq_true small) next
+  rwa [List.take_append_drop] at this
+
+end Walk
 
 /-- An invocation that no well-typed state reaches. -/
 theorem Serves.unreached {pre : List Sierra.Value → Prop} {adv : List Sierra.Value → Nat → Advice}
@@ -107,24 +157,6 @@ def Silent (c : Compiled) (ins : List RefExpr) : Bool :=
     | [br] => decide (br.exit = .fallthrough) && br.apChange == 0 &&
         br.outs.flatten.all (readsOk ins.flatten (ins.flatten.flatMap cellsOf))
     | _ => false
-
-theorem mapM_isSome {α β : Type} {f : α → Option β} :
-    ∀ {xs : List α}, (∀ x ∈ xs, (f x).isSome) → (xs.mapM f).isSome
-  | [], _ => rfl
-  | x :: xs, h => by
-    obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp (h x (List.mem_cons_self ..))
-    obtain ⟨ys, hys⟩ := Option.isSome_iff_exists.mp (mapM_isSome fun z hz => h z (List.mem_cons_of_mem _ hz))
-    simp [hy, hys]
-
-theorem mapM_each {α β : Type} {f : α → Option β} :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ∀ x ∈ xs, (f x).isSome
-  | [], _, _, x, hx => by cases hx
-  | x :: xs, ys, h, z, hz => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨y, hy, zs, hzs, _⟩ := h
-    rcases List.mem_cons.mp hz with rfl | hz
-    · simp [hy]
-    · exact mapM_each hzs z hz
 
 theorem cellsOf_set {e : CellExpr} (h : (e.eval m s).isSome) : ∀ x ∈ cellsOf e, (x.read m s).isSome := by
   have bind {α β : Type} {x : Option α} {f : α → Option β} (h : (x.bind f).isSome) :
@@ -171,14 +203,18 @@ theorem readsOk_sound {known : List CellExpr} (hk : ∀ e ∈ known, (e.eval m s
     · rfl
     · cases h
     · cases h
-    · rename_i op a b _
+    · rename_i op a b notDiv
       simp only [Bool.and_eq_true] at h
       obtain ⟨v, hv⟩ := cell h.1
       obtain ⟨w, hw⟩ := cell h.2
-      cases op <;> simp_all [CellExpr.eval, DerefOrImm.eval]
-    · rename_i op a k _
+      cases op with
+      | div => exact (notDiv rfl).elim
+      | _ => simp only [CellExpr.eval, DerefOrImm.eval, hv, hw, Option.bind_some, Option.map_some, Option.isSome_some]
+    · rename_i op a k notDiv
       obtain ⟨v, hv⟩ := cell h
-      cases op <;> simp_all [CellExpr.eval, DerefOrImm.eval]
+      cases op with
+      | div => exact (notDiv rfl).elim
+      | _ => simp only [CellExpr.eval, DerefOrImm.eval, hv, Option.bind_some, Option.map_some, Option.isSome_some]
 
 theorem silent_serves (h : Silent c ins = true) (pre : List Sierra.Value → Prop) :
     Serves c pre ins (fun _ _ => {}) NoClaim where
@@ -187,21 +223,22 @@ theorem silent_serves (h : Silent c ins = true) (pre : List Sierra.Value → Pro
     simp only [Silent, Bool.and_eq_true] at h
     obtain ⟨⟨nil, norc⟩, h⟩ := h
     split at h
-    · rename_i br hbr
-      simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
-      obtain ⟨⟨hx, h0⟩, houts⟩ := h
-      have code : c.code = [] := List.isEmpty_iff.mp nil
-      have known : ∀ e ∈ ins.flatten, (e.eval m s).isSome := mapM_each (eval_flatten hev)
-      have some_ : (evalRefs m s br.outs).isSome := mapM_isSome fun r hr => mapM_isSome fun e he =>
-        readsOk_sound known (houts e (List.mem_flatten.mpr ⟨r, hr, he⟩))
-      obtain ⟨outs, eq⟩ := Option.isSome_iff_exists.mp some_
-      rw [code]
-      refine ⟨0, br, outs, by rw [hbr]; rfl, by simp [hx, Exit.pc, Compiled.size, code, codeSize], h0.symm,
-        Nat.zero_le _, ?_, ?_, by simp, trivial⟩
-      · exact (evalRefs_congr (s := s) rfl rfl _).trans eq
-      · intro site
-        rw [Option.isNone_iff_eq_none.mp norc] at site; cases site
-    · cases h
+    case h_2 => cases h
+    rename_i br hbr
+    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
+    obtain ⟨⟨hx, h0⟩, houts⟩ := h
+    have code : c.code = [] := List.isEmpty_iff.mp nil
+    have known : ∀ e ∈ ins.flatten, (e.eval m s).isSome := fun e he =>
+      let ⟨_, _, h⟩ := mapM_some_mem (eval_flatten hev) he; Option.isSome_of_eq_some h
+    have some_ : (evalRefs m s br.outs).isSome := mapM_isSome fun r hr => mapM_isSome fun e he =>
+      readsOk_sound known (houts e (List.mem_flatten.mpr ⟨r, hr, he⟩))
+    obtain ⟨outs, eq⟩ := Option.isSome_iff_exists.mp some_
+    rw [code]
+    refine ⟨0, br, outs, by rw [hbr]; rfl, by simp [hx, Exit.pc, Compiled.size, code, codeSize], h0.symm,
+      Nat.zero_le _, ?_, ?_, by simp, trivial⟩
+    · exact (evalRefs_congr (s := s) rfl rfl _).trans eq
+    · intro site
+      rw [Option.isNone_iff_eq_none.mp norc] at site; cases site
 
 /-! ## `store_temp` -/
 
@@ -210,13 +247,10 @@ private theorem storeCell_walk {e : CellExpr} {i : Instr} (h : storeCellInstr e 
     ∃ a r, i = ⟨.assertEq a r, true⟩ ∧ ∃ x, a.read m s = some x ∧ r.eval m s = some x := by
   have top : CellRef.read m s ⟨.ap, 0⟩ = some v := by rw [CellRef.read_ap0]; exact hc
   cases e with
-  | deref c => cases h; exact ⟨_, _, rfl, v, top, hv⟩
-  | doubleDeref c k => cases h; exact ⟨_, _, rfl, v, top, hv⟩
-  | imm => cases h; exact ⟨_, _, rfl, v, top, hv⟩
+  | deref c | doubleDeref c k | imm => cases h; exact ⟨_, _, rfl, v, top, hv⟩
   | binOp op a b =>
     cases op with
-    | add => cases h; exact ⟨_, _, rfl, v, top, hv⟩
-    | mul => cases h; exact ⟨_, _, rfl, v, top, hv⟩
+    | add | mul => cases h; exact ⟨_, _, rfl, v, top, hv⟩
     | sub =>
       cases h
       simp only [CellExpr.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff] at hv
@@ -253,9 +287,7 @@ theorem storeCells_walk {s₀ : Registers} : ∀ {d o : Nat} {es : List CellExpr
     simp only [storeCells, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
       Option.some.injEq] at hc
     obtain ⟨i, hi, is, his, rfl⟩ := hc
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
-      Option.some.injEq] at hv
-    obtain ⟨v, hev, vs', hvs', rfl⟩ := hv
+    obtain ⟨v, vs', hev, hvs', rfl⟩ := mapM_cons_some.mp hv
     have first := hm 0 v rfl
     obtain ⟨a, r, rfl, holds⟩ := storeCell_walk (s := ⟨s.pc + o, s.ap + d, s.fp⟩) hi
       ((CellExpr.eval_shift (s := s) (t := ⟨s.pc + o, s.ap + d, s.fp⟩) rfl rfl _).trans hev) (by simpa using first)
@@ -270,27 +302,14 @@ def storeAdvice (vals : List Sierra.Value) (_ : Nat) : Advice := { stack := vals
 
 theorem storeTemp_serves (h : storeTempImpl ins = some c) (pre : List Sierra.Value → Prop) :
     Serves c pre ins storeAdvice NoClaim := by
-  unfold storeTempImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl storeTempImpl at h with ⟨code, hcode, valid, rfl⟩
   rename_i r
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨code, hcode, h⟩ := h
-  split at h
-  case isFalse => cases h
-  cases h
   constructor
   · intro vals ap _ shape _
     apply Advice.fits_stack
     have : vals.flatten.length = r.length := by rw [List.length_flatten, shape]; simp
     rw [this, ← storeCells_length hcode]
-    have := storeCells_length hcode
-    have size : ∀ code : List Instr, code.length ≤ codeSize code := by
-      intro code
-      induction code with
-      | nil => exact Nat.le_refl _
-      | cons i is ih => have := i.size_pos; rw [codeSize_cons, List.length_cons]; omega
-    exact size code
+    exact length_le_codeSize code
   · intro m s vals cur hev _ _ _ _ _ w
     obtain ⟨v, vs', hv, hvs', rfl⟩ := evalRefs_cons.mp hev
     cases hvs'
@@ -333,70 +352,6 @@ theorem branchAlign_serves {k : Nat} (h : branchAlignImpl k ins = some c) (pre :
     · intro m s vals cur _ _ _ _ _ _ _
       refine ⟨⟨by omega, by omega⟩, 0, _, [], rfl, rfl, by simp, Nat.zero_le _, rfl, by simp, by simp, trivial⟩
 
-theorem feltIsZero_serves {T : Int} (h : felt252IsZeroImpl T ins = some c)
-    (pre : List Sierra.Value → Prop) : Serves c pre ins (fun _ _ => {}) NoClaim := by
-  unfold felt252IsZeroImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨x, hx, h⟩ := h
-  split at h <;> cases h
-  constructor
-  · exact fun _ ap _ _ _ => Advice.fits_nil _ ap
-  · intro m s vals cur hev _ _ _ _ _ _
-    obtain ⟨v, _, hv, _, rfl⟩ := evalRefs_cons.mp hev
-    rw [RefExpr.eval_asDeref hx] at hv
-    obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hv
-    have hy' : ∀ pc, x.read m ⟨pc, s.ap + 0, s.fp⟩ = some y := fun _ => (CellRef.read_congr rfl rfl x).trans hy
-    refine ⟨y, hy' _, fun _ => ?_, fun _ => .inl ?_⟩
-    · exact ⟨0, _, [], rfl, rfl, rfl, Nat.zero_le _, rfl, by simp, by simp, trivial⟩
-    · refine ⟨1, _, [[y]], rfl, by simp [Exit.pc], rfl, Nat.zero_le _, ?_, by simp, by simp, trivial⟩
-      exact evalRefs_single_deref.mpr ⟨y, hy' _, rfl⟩
-
-/-! ## Field division -/
-
-/-- The quotient. -/
-def divAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
-  match vals with
-  | [[a], [b]] => { stack := [(Felt.div? a b).getD 0] }
-  | _ => {}
-
-theorem feltDiv_serves (h : felt252DivImpl ins = some c) :
-    Serves c felt252Div.pre ins divAdvice NoClaim := by
-  unfold felt252DivImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨a, ha, b, hb, h⟩ := h
-  split at h <;> cases h
-  constructor
-  · rintro _ ap ⟨x, y, rfl, _⟩ _ _
-    exact Advice.fits_stack (by simp only [Compiled.size, codeSize_cons, List.length_singleton]; exact Nat.le_trans (Instr.size_pos _) (Nat.le_add_right _ _)) _
-  · rintro m s _ cur hev ⟨x, y, rfl, nz⟩ _ _ _ _ w
-    obtain ⟨_, _, hx, h2, e⟩ := evalRefs_cons.mp hev
-    simp only [List.cons.injEq] at e
-    obtain ⟨rfl, rfl⟩ := e
-    obtain ⟨_, _, hy, _, e⟩ := evalRefs_cons.mp h2
-    simp only [List.cons.injEq] at e
-    obtain ⟨rfl, rfl⟩ := e
-    rw [RefExpr.eval_asDeref ha] at hx
-    rw [RefExpr.eval_asDerefOrImm hb] at hy
-    obtain ⟨_, hx, e⟩ := Option.map_eq_some_iff.mp hx; cases e
-    obtain ⟨_, hy, e⟩ := Option.map_eq_some_iff.mp hy; cases e
-    obtain ⟨i, hi⟩ := CairoPrime.inverse_complete nz
-    have cell := w.stack 0 _ rfl
-    simp only [Felt.div?, hi, Option.map_some, Option.getD_some, Nat.add_zero] at cell
-    have top : ∀ pc, CellRef.read m ⟨pc, s.ap + 0, s.fp⟩ ⟨.ap, 0⟩ = some (x * i) := fun _ => by
-      rw [CellRef.read_ap0]; exact cell
-    have arg : ∀ pc, b.eval m ⟨pc, s.ap + 0, s.fp⟩ = some y :=
-      fun _ => (DerefOrImm.eval_congr (s := s) rfl rfl b).trans hy
-    simp only [felt252DivInstr, Walk]
-    refine ⟨⟨x, (CellRef.read_congr (s := s) rfl rfl a).trans hx, ?_⟩, ?_⟩
-    · simp only [ResOperand.eval, top, arg, Option.bind_some, Option.map_some, Operation.apply, Option.some.injEq]
-      rw [Fin.mul_assoc, Fin.mul_comm i y, Felt.inverse?_sound hi, Fin.mul_one]
-    · exact ⟨0, _, [[x * i]], rfl, by simp [Exit.pc, Compiled.size, codeSize], rfl, Nat.le_refl _,
-        evalRefs_single_deref.mpr ⟨_, (read_prev m _ _ _).trans cell, rfl⟩, by simp, by simp [divAdvice], trivial⟩
-
 /-! ## Straight code -/
 
 theorem refs_cons {r : RefExpr} {rs : List RefExpr} {v : Sierra.Value} {vs : List Sierra.Value} :
@@ -429,6 +384,22 @@ theorem Advice.Written.tmp {a : Advice} {cur : Nat} (w : a.Written m s.ap cur) {
     (h : a.stack[k]? = some x) : (Refine.tmp k).read m s = some x := by
   rw [read_tmp]; exact w.stack k x h
 
+/-- The values in the temporary cells from cell `k` on. -/
+def Cells (m : Memory) (s : Registers) : List Felt → Nat → Prop
+  | [], _ => True
+  | x :: xs, k => (Refine.tmp k).read m s = some x ∧ Cells m s xs (k + 1)
+
+/-- All cells from the stack advice. -/
+theorem Advice.Written.cells {a : Advice} {cur : Nat} (w : a.Written m s.ap cur) : Cells m s a.stack 0 := by
+  have later : ∀ xs k, (∀ i x, xs[i]? = some x → a.stack[k + i]? = some x) → Cells m s xs k := by
+    intro xs
+    induction xs with
+    | nil => exact fun _ _ => trivial
+    | cons x xs ih =>
+      exact fun k h => ⟨w.tmp (h 0 x rfl), ih (k + 1) fun i y e => by
+        rw [Nat.add_assoc, Nat.add_comm 1]; exact h (i + 1) y e⟩
+  exact later _ 0 fun i x e => by rwa [Nat.zero_add]
+
 theorem holds_plus {x y : CellRef} {z : DerefOrImm} {b : Bool} {p q : Felt} (hx : x.read m s = some (p + q))
     (hy : y.read m s = some p) (hz : z.eval m s = some q) : (plus x y z b).Holds m s :=
   ⟨_, hx, by simp [plus, ResOperand.eval, hy, hz, Operation.apply]⟩
@@ -447,6 +418,22 @@ theorem sub_add_back (x y : Felt) : x - y + y = x := by
 theorem holds_diff {x y : CellRef} {z : DerefOrImm} {b : Bool} {p q : Felt} (hx : x.read m s = some (p - q))
     (hy : y.read m s = some p) (hz : z.eval m s = some q) : (Refine.diff x y z b).Holds m s :=
   ⟨p, hy, by simp [Refine.diff, ResOperand.eval, hx, hz, Operation.apply, sub_add_back]⟩
+
+/-- The outputs of branch `b` after `ap` has grown by `d`, read in the entry frame. -/
+def Outs (m : Memory) (s : Registers) (rc : Option (CellRef × Nat)) (a : Advice) (cur : Nat)
+    (G : Nat → List Sierra.Value → Prop) (b : Nat) (outs : List RefExpr) (d : Nat) : Prop :=
+  a.stack.length ≤ d ∧ ∃ ws, evalRefs m s outs = some ws ∧
+    (rc.isSome = true → ws.head? = some [Felt.ofNat' (cur + a.checks.length)]) ∧
+    (∀ p, a.fresh = some p → ws = [[p, p]]) ∧ G b ws
+
+theorem Outs.leaves {cur : Nat} {rc : Option (CellRef × Nat)} {a : Advice} {G : Nat → List Sierra.Value → Prop}
+    {b d pc : Nat} {outs : List RefExpr} {br : BranchImpl} (h : Outs m s rc a cur G b outs d) (hrc : c.rcBase = rc)
+    (hb : c.branches[b]? = some br) (hd : br.apChange = d) (ho : br.outs = outs.map (RefExpr.shift d))
+    (hpc : pc = br.exit.pc s.pc c.size) : Leaves c m s a cur G pc d := by
+  obtain ⟨len, ws, hws, head, fresh, g⟩ := h
+  refine ⟨b, br, ws, hb, hpc, hd.symm, len, ?_, by rw [hrc]; exact head, fresh, g⟩
+  rw [ho]
+  exact (evalRefs_shift (s := s) (t := ⟨pc, s.ap + d, s.fp⟩) rfl rfl outs).trans hws
 
 /-- **Straight code.** Its equations must hold on the written cells, in the entry frame. -/
 theorem linear_serves {qs : Checks} {outs : List RefExpr} {rc : Option (CellRef × Nat)} {uses : Nat}
@@ -468,14 +455,68 @@ theorem linear_serves {qs : Checks} {outs : List RefExpr} {rc : Option (CellRef 
   split at h
   case isFalse => cases h
   cases h
-  obtain ⟨len, holds, ws, hws, hhead, hfresh, hG⟩ := proof m s vals cur hev hpre small ptr w
-  have := walk_emit (K := Leaves ⟨qs.emit 0, [⟨.fallthrough, apIncs (qs.emit 0), (qs.emit 0).length,
-    outs.map (RefExpr.shift (apIncs (qs.emit 0)))⟩], uses, rc⟩ m s (adv vals s.ap) cur (G vals))
-    (rest := []) (o := 0) (d := 0) holds (by
-      refine ⟨0, _, ws, rfl, by rw [Nat.zero_add]; rfl, Nat.zero_add _, by rw [Nat.zero_add]; exact len, ?_, hhead,
-        hfresh, hG⟩
-      exact (evalRefs_shift (s := s) (t := ⟨_, s.ap + (0 + apIncs (qs.emit 0)), s.fp⟩)
-        (by simp only [Nat.zero_add]) rfl outs).trans hws)
-  simpa using this
+  obtain ⟨len, holds, shows_⟩ := proof m s vals cur hev hpre small ptr w
+  refine walk_end holds ?_
+  rw [Nat.zero_add, Nat.zero_add]
+  exact Outs.leaves ⟨len, shows_⟩ rfl rfl rfl rfl rfl
+
+/-! ## Division and tests in the field -/
+
+/-- The exit `b` with the outputs `rs` of an invocation without range checks. -/
+theorem leaves_plain {a : Advice} {vals : List Sierra.Value} {cur d pc : Nat} {br : BranchImpl}
+    {rs : List RefExpr} {vs : List Sierra.Value} (b : Nat) (shown : evalRefs m s rs = some vs)
+    (hb : c.branches[b]? = some br := by rfl) (base : c.rcBase = none := by rfl) (fresh : a.fresh = none := by rfl)
+    (hd : br.apChange = d := by rfl) (len : a.stack.length ≤ br.apChange := by exact Nat.le_of_ble_eq_true rfl)
+    (out : br.outs = rs.map (RefExpr.shift br.apChange) := by rfl)
+    (hpc : pc = br.exit.pc s.pc c.size := by rfl) : Leaves c m s a cur (NoClaim vals) pc d :=
+  hd ▸ Outs.leaves ⟨len, vs, shown, by simp, by simp [fresh], trivial⟩ base hb rfl out hpc
+
+/-- `leaves_plain` where `ap` has not moved. -/
+theorem leaves_still {a : Advice} {vals : List Sierra.Value} {cur d pc : Nat} {br : BranchImpl}
+    {rs : List RefExpr} {vs : List Sierra.Value} (b : Nat) (shown : evalRefs m s rs = some vs)
+    (hb : c.branches[b]? = some br := by rfl) (still : br.apChange = 0 := by rfl) (hd : d = 0 := by rfl)
+    (out : br.outs = rs := by rfl) (stack : a.stack = [] := by rfl) (base : c.rcBase = none := by rfl)
+    (fresh : a.fresh = none := by rfl) (hpc : pc = br.exit.pc s.pc c.size := by rfl) :
+    Leaves c m s a cur (NoClaim vals) pc d := by
+  have cell : CellExpr.shift 0 = id := funext fun e => by
+    cases e with
+    | binOp op a b => cases b <;> simp [CellExpr.shift, DerefOrImm.shift, CellRef.shift_zero]
+    | _ => simp [CellExpr.shift, CellRef.shift_zero]
+  have ref : RefExpr.shift 0 = id := funext fun r => by simp [RefExpr.shift, cell]
+  exact leaves_plain b shown hb base fresh (still.trans hd.symm) (by simp [stack])
+    (by rw [still, ref, List.map_id, out]) hpc
+
+theorem feltIsZero_serves {T : Int} (h : felt252IsZeroImpl T ins = some c)
+    (pre : List Sierra.Value → Prop) : Serves c pre ins (fun _ _ => {}) NoClaim := by
+  unfold_impl felt252IsZeroImpl at h with ⟨x, hx, _, rfl⟩
+  refine ⟨fun _ ap _ _ _ => Advice.fits_nil _ ap, fun m s vals cur hev _ _ _ _ _ _ => ?_⟩
+  obtain ⟨y, _, hy, _, rfl⟩ := inputCell hx hev
+  by_cases zero : y = 0
+  · subst zero
+    exact .zero hy (leaves_still 0 (rs := []) rfl) (CellRef.shift_zero x).symm
+  · exact .leave hy zero (leaves_still 1 (evalRefs_single_deref.mpr ⟨y, hy, rfl⟩)) (CellRef.shift_zero x).symm
+
+/-- The quotient. -/
+def divAdvice (vals : List Sierra.Value) (_ : Nat) : Advice :=
+  match vals with
+  | [[a], [b]] => { stack := [(Felt.div? a b).getD 0] }
+  | _ => {}
+
+theorem feltDiv_serves (h : felt252DivImpl ins = some c) :
+    Serves c felt252Div.pre ins divAdvice NoClaim := by
+  unfold_impl felt252DivImpl at h with ⟨a, ha, b, hb, _, rfl⟩
+  constructor
+  · rintro _ ap ⟨x, y, rfl, _⟩ _ _
+    exact Advice.fits_stack (Nat.le_trans (Nat.le_of_ble_eq_true rfl) (length_le_codeSize [felt252DivInstr a b])) ap
+  · rintro m s _ cur hev ⟨x, y, rfl, nz⟩ _ _ _ _ w
+    simp only [refs_cons, cell_of ha, operand_of hb] at hev
+    obtain ⟨i, hi⟩ := CairoPrime.inverse_complete nz
+    have cell := w.tmp (k := 0) rfl
+    simp only [Felt.div?, hi, Option.map_some, Option.getD_some] at cell
+    have product : x * i * y = x := by
+      rw [Fin.mul_assoc, Fin.mul_comm i y, Felt.inverse?_sound hi, Fin.mul_one]
+    refine .first (q := times a (tmp 0) b) (holds_times (hev.1.trans (congrArg some product.symm)) cell hev.2.1) ?_
+    rw [Nat.zero_add]
+    exact .finish (leaves_plain 0 (rs := [[.deref (tmp 0)]]) (evalRefs_single_deref.mpr ⟨_, cell, rfl⟩))
 
 end HairyCairoSpec.Target

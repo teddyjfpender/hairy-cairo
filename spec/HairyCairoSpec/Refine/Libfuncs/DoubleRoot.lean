@@ -186,20 +186,13 @@ def doubleRootImpl (ins : List RefExpr) : Option Compiled :=
 set_option maxHeartbeats 600000 in
 theorem doubleRootImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : doubleRootImpl ins = some c) : c.Implements doubleRoot ins := by
-  unfold doubleRootImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl doubleRootImpl at h with ⟨⟨rc, k⟩, hr, h⟩
   rename_i r lo hi
-  obtain ⟨⟨rc, k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
   apply Joined.sound (sem := fun _ => doubleRoot) h
   intro mem s vs e checks fork _
   obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
-  obtain ⟨x, y, _, hx, hy, done, rfl⟩ :=
-    inputPair (r := [.deref lo, .deref hi]) (a := lo) (b := hi) rfl h₁
-  cases done
-  obtain ⟨_, _, _, he, X, Y⟩ := e.typed
-  simp only [List.cons.injEq, and_true, List.reverse_nil] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  obtain ⟨x, y, _, hx, hy, ⟨⟩, rfl⟩ := inputPair rfl h₁
+  obtain ⟨_, _, _, ⟨⟩, X, Y⟩ := e.typed
   obtain ⟨a, ha⟩ := read_tmp s 0 e.total
   obtain ⟨b, hb⟩ := read_tmp s 1 e.total
   obtain ⟨r, hrem⟩ := read_tmp s 2 e.total

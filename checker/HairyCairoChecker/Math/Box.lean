@@ -1,5 +1,5 @@
-import HairyCairoChecker.Math.DirectRun
 import HairyCairoChecker.Math.HeapDirect
+import HairyCairoChecker.Math.Relation
 
 /-! # Boxes, generic over the payload width
 
@@ -138,22 +138,17 @@ private theorem det (l : Shape) (e : (match l with | .unbox _ => true | .into _ 
 /-- The family record. `into_box` leaves the pointer to the allocation
 hint, so the family is not exact as a whole; `unbox` is deterministic in
 each heap (`unbox_det`). -/
-def rule : HeapDirect.Rule where
+def rule : HeapDirect.Rule := layout_rule {
   key := "box"
   names := ["unbox", "into_box"]
   version := version
   L := Shape
-  deq := inferInstance
   specialize := specialize
   Nominal := fun _ d l => d.generic = name l ∧ d.args.length = 1
   nominal := fun _ _ _ => inferInstance
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   exact := false
   det := fun _ _ e => absurd e (by decide)
   Dom := Dom
@@ -175,7 +170,7 @@ def rule : HeapDirect.Rule where
       | succ k ih => simp [List.range_succ, List.mapM_append, ih, List.replicate_succ']
   total := fun l _ R xs inside => total l R xs inside
   Law := Law
-  law := fun l _ H xs b ys _ rel => law l H xs b ys rel
+  law := fun l _ H xs b ys _ rel => law l H xs b ys rel }
 
 /-- The unbox rule is deterministic in every heap. -/
 theorem unbox_exact (n : Nat) (H : Heap) : (rule.sem (.unbox n) H).Deterministic := det (.unbox n) rfl H
@@ -192,18 +187,15 @@ theorem witness_unbox : HeapDirect.Realized rule (Shape.unbox 2) [[100]] := by
     ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨100, rfl⟩,
       by simp [RcHyp], fun _ => rfl⟩ (.done _) (by decide)
 
-private def intoCode : List Instr :=
-  ((intoBoxImpl 2 [[.deref ⟨.fp, 0⟩, .deref ⟨.fp, 1⟩]]).map (·.code)).getD []
-
 /-- Standalone execution of `into_box` on the two cells `[7, 9]`. The
 allocation hint's pointer 100 and the two stored cells are explicit. -/
 theorem witness_into : HeapDirect.Realized rule (Shape.into 2) [[7, 9]] := by
-  refine HeapDirect.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩, .deref ⟨.fp, 1⟩]])
+  exact HeapDirect.realized (T := 1000) (rs := [Direct.slots 0])
     (s := ⟨1, 60, 50⟩) (t := ⟨3, 61, 50⟩) (n := 2)
-    (mem := Direct.image intoCode [(50, 7), (51, 9), (60, 100), (100, 7), (101, 9)])
+    (mem := Direct.image (Direct.codeOf (.intoBox 2) [Direct.slots 0])
+      [(50, 7), (51, 9), (60, 100), (100, 7), (101, 9)])
     trivial rfl
     ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨[7, 9], rfl, rfl⟩,
-      by simp [RcHyp], fun _ => rfl⟩ ?_ (by decide)
-  derive_family intoCode
+      by simp [RcHyp], fun _ => rfl⟩ (Direct.followed (by decide)) (by decide)
 
 end HairyCairoChecker.Math.Box

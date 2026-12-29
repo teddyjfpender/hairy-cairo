@@ -1,5 +1,8 @@
 # hairy-cairo requirements: addendum for efficiency (Cairo 0 parity)
 
+> **History.** This is a proposal of 17 December 2026. Its rows were never moved into [REQUIREMENTS.md](REQUIREMENTS.md), and the
+> column Where is of that date.
+
 Status: proposed, branch `eff/cairo0`, 2026-12-17. Adds area **EFF** (efficiency against the
 Cairo 0 north star) to [REQUIREMENTS.md](REQUIREMENTS.md), with the same conventions: ids are never
 reused, each requirement has a verification method from REQUIREMENTS.md and a milestone, and

@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.AutomaticRun
+import HairyCairoChecker.SierraCasm.Entry
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoSpec.Refine.CallSite
 
@@ -143,15 +144,9 @@ theorem returned (h : Evidence p c cert md r i f args xs)
   obtain ⟨k, valid, slice, -⟩ := h.valid.callCode h.stmt hi
   have hl : Loaded mem u.pc (callInstr k).words := by rw [W.site]; exact Loaded.slice load slice
   obtain ⟨-, -, -, -, hafp⟩ := call_step valid hl W.enter
-  have hk := (check_kernelC h.accepted.1 h.accepted.2).1
-  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hk
-  obtain ⟨-, E, hE, agree⟩ := entry_agree_of (md := md) (c := c) (envs := r.envs) hk.1.2
-    (fun x hx => by
-      have := hk.2 x hx
-      simp only [entryOkCB, Bool.and_eq_true] at this
-      exact this.1) h.member sizes (by rw [paramCells_eval hafp]; exact stack)
-  exact h.strict (h.valid.callSite load (by simpa [annotOfF, annotOf] using bound) total h.stmt hi W B
-    ⟨E, hE, agree⟩)
+  obtain ⟨-, agree, -⟩ := entry_state h.accepted.1 h.accepted.2 h.member sizes
+    (by rw [paramCells_eval hafp]; exact stack)
+  exact h.strict (h.valid.callSite load (by simpa [annotOfF, annotOf] using bound) total h.stmt hi W B agree)
 
 /-- The same from the caller's side. A caller environment that is right at the call supplies the
 arguments, whatever run led to it. -/

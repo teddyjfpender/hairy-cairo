@@ -2,12 +2,12 @@ import HairyCairoChecker.Source.AddressChecks
 import HairyCairoChecker.Source.DirectCall
 import HairyCairoChecker.SierraCasm.EntryRuns
 
-/-! # Exact source correctness for the four sn_addresses entries
+/-!
+# Validating `sn_addresses`
 
-Both open conversions have a symbolic execution for every field input.
-Every caller and constant helper runs through its own final RET. The six
-nested executions use the caller's original memory. No range witness or
-branch flag is accepted merely because it produced the expected result.
+Both open conversions run symbolically, for every field element. The caller and the constant helper run through
+their own `ret`, and the six nested runs use the memory of the caller. A range witness or a branch flag is not
+accepted because it leads to the expected result: it has to satisfy the constraints.
 -/
 
 namespace HairyCairoChecker.Source.Addresses

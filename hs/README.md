@@ -1,6 +1,7 @@
 # Haskell compiler and optimizer
 
-The [compatibility report](../docs/milestones/BREADTH-status.md) separates
+[What verification covers](../docs/reference/coverage.md) has the present numbers. An older
+[compatibility report](../docs/milestones/BREADTH-status.md), for Cairo 2.19.6, separates
 native Cairo compilation, lowering of pinned Sierra, and proof coverage.
 Each test answers a different question. Exact CASM agreement for a Sierra
 program says nothing about how a front end chose that program.

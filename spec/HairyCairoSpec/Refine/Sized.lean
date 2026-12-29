@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Calls
+import HairyCairoSpec.Refine.Deferred
 
 /-! # The widths of the values an execution produces
 
@@ -109,8 +110,7 @@ theorem Annot.ValidC.sized {A : Annot} (h : A.ValidC) : A.sized.ValidC where
     | some s =>
       rw [hs] at ok
       cases s with
-      | ret => exact ok
-      | call => exact ok
+      | ret | call => exact ok
       | invoke sem args brs =>
         obtain ⟨E, c, ins, account, hE, hc, hins, ⟨helper, place, cert⟩, rest⟩ := ok
         refine ⟨E, c, ins, account, hE, hc, hins, ⟨helper, place, ?_⟩, rest⟩
@@ -128,41 +128,20 @@ theorem Annot.sized_retPc (A : Annot) : A.sized.RetPc = A.RetPc := by
   simp only [Annot.RetPc, A.sized_isRet]
   rfl
 
-/-- An ill-typed execution of the sized program is one of the program. -/
-theorem Returns.unsized {P : Nat → Option PStmt} {comp : Nat → Option Compiled} {H : RunContext} {i : Nat}
-    {V : Env Value} {vs : List Value} (h : Returns (sizedProgram P comp) H i V vs) : Returns P H i V vs := by
-  induction h with
-  | ret hp hv =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .ret hs hv
-  | invoke hp hv pre rel hb len _ ih =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .invoke hs hv pre rel.1 hb len ih
-  | call hp hv _ len _ l r =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .call hs hv l len r
+/-- Without the widths, the sized program is the program. -/
+theorem sized_strengthens {P : Nat → Option PStmt} {comp : Nat → Option Compiled} :
+    Strengthens (sizedProgram P comp) P :=
+  .forget (f := fun i => PStmt.sized (widthsOf (comp i)))
+    (fun _ s h => by cases s <;> first | rfl | exact absurd rfl (h _ _ _))
+    fun _ _ _ _ => ⟨_, rfl, fun _ => rfl, fun _ _ _ _ h => h.1⟩
 
+theorem Returns.unsized {P : Nat → Option PStmt} {comp : Nat → Option Compiled} {H : RunContext} {i : Nat}
+    {V : Env Value} {vs : List Value} (h : Returns (sizedProgram P comp) H i V vs) : Returns P H i V vs :=
+  sized_strengthens.returns h
+
+/-- An ill-typed execution of the sized program is one of the program. -/
 theorem IllTyped.unsized {P : Nat → Option PStmt} {comp : Nat → Option Compiled} {H : RunContext} {i : Nat}
-    {V : Env Value} (h : IllTyped (sizedProgram P comp) H i V) : IllTyped P H i V := by
-  induction h with
-  | here hp hv pre =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .here hs hv pre
-  | invoke hp hv pre rel hb len _ ih =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .invoke hs hv pre rel.1 hb len ih
-  | callIn hp hv _ ih =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .callIn hs hv ih
-  | callRet hp hv ret len _ ih =>
-    obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp hp
-    cases st <;> cases eq
-    exact .callRet hs hv ret.unsized len ih
+    {V : Env Value} (h : IllTyped (sizedProgram P comp) H i V) : IllTyped P H i V :=
+  sized_strengthens.illTyped h
 
 end HairyCairoSpec.Refine

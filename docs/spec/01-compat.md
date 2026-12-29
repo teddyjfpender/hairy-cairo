@@ -10,14 +10,12 @@
 | Oracle crates | `cairo-lang-*` **=2.22.0** | cargo dependencies of `rs/hc-oracle`; source cached at `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cairo-lang-*-2.22.0` |
 | Sierra version emitted by 2.22.0 | 1.10.0 | `cairo-lang-starknet-classes-2.22.0/src/compiler_version.rs`, `current_sierra_version_id()` |
 | CairoVM used by the oracle runner | `cairo-vm` 3.2.0, feature `mod_builtin` | `cairo-lang-runner-2.22.0/Cargo.toml` |
-| Installed CLI | scarb 2.18.0, cairo 2.18.0, sierra 1.8.0 | `scarb --version` |
+| Scarb for projects and contracts | 2.22.0, with Cairo 2.22.0 | `tools/scarb-pins.json`, downloaded by `tools/fetch_scarb.py` |
 
-**Version skew.** The installed Scarb compiles with cairo 2.18.0 and reports Sierra 1.8.0,
-while the oracle crates are 2.22.0 (Sierra 1.10.0). Corpus artifacts are always produced
-by `rs/hc-oracle` (2.22.0), never by `scarb build`, so the skew cannot leak into pinned
-outputs. Scarb is used only for project scaffolding and for M6 integration tests, where
-the skew must be resolved by pinning a Scarb release whose bundled cairo matches the
-oracle. Resolving it is tracked as risk R-07 in [14-risks](14-risks.md).
+**Another Scarb on your machine.** `hc build` and `hc certify` read a project only with Scarb 2.22.0, and so do `hc optimize`
+and `hc verify` with `--frontend upstream`. `HC_SCARB` names it for them, so the Scarb on your `PATH` can have another version.
+`hc gas` and `hc advise` run Starknet Foundry, which can need [another Scarb](../gas.md#prepare-a-package).
+Corpus artifacts are always produced by `rs/hc-oracle` (2.22.0), never by `scarb build`.
 
 **Build notes.** Recorded while building `rs/` at M0:
 

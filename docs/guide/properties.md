@@ -81,7 +81,56 @@ hc certify NEW --original conformance/openzeppelin-erc20/class.json \
 The second command prints `"proved":true` for each of the four entry points, and ends with 0 only if all four are proved. Lean checks
 the theorems with its kernel. It runs these checks of files as ordinary code.
 
+### Start from the Cairo source instead
+
+The same summaries are also proved from the Cairo source of these four entry points. `hc-check contract-source` compares the source with your class, and then your property holds for its CASM at each
+entry point whose row is `accepted`. Exit code 0 means only that at least one entry point is accepted. So look at the row of yours, or add `--require NAME` for each entry point that you
+need. For the OpenZeppelin summaries look at `summary` in the row. A missing `summary` means "not this source text", and not "wrong". The class can be an optimized one, and the proof does not use the original. This way has other premises about a run: it does not need `typed_caller` and `open_types`, but it needs the
+[assumptions about Starknet](../assumptions.md#calls-of-a-contract), and it trusts our reader of Cairo. That reader is tested and not proved. This is experimental. [Section 24.8.5](../spec/24-source-to-sierra.md#2485-from-the-source-to-optimized-casm) has the
+theorem and the command.
+
+`hc certify` runs the comparison with [`--source`](../certify.md#compare-a-contract-with-its-cairo-source). This contract uses components from other packages, so each file
+needs its module. From the root of the checkout:
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+packages=conformance/contract-source/openzeppelin/packages
+extra=()
+for name in token access upgrades interfaces utils; do
+  for file in $(cd "$packages/$name/src" && find . -name '*.cairo' | sort); do
+    part="${file#./}"; part="${part%.cairo}"
+    module="openzeppelin_$name"
+    [ "$part" = lib ] || module="$module::${part//\//::}"
+    extra+=(--source-module "$module=$packages/$name/src/${file#./}")
+  done
+done
+hc certify conformance/openzeppelin-erc20/class.json --source "$packages/presets/src/erc20.cairo" \
+  --source-at openzeppelin_presets::erc20 "${extra[@]}" \
+  --source-entry transfer,approve,transfer_from,transferFrom --json > token.json
+python3 - <<'PYTHON'
+import json
+with open('token.json') as f:
+    report = json.load(f)
+print(report['result'])
+for entry in report['units'][0]['contract_source']['entries']:
+    if entry['summary']:
+        print(entry['name'], entry['accepted'], entry['summary'])
+PYTHON
+```
+
+```text
+certified
+transfer True HairyCairoSpec.Calls.Erc20.transfer
+transfer_from True HairyCairoSpec.Calls.Erc20.transferFrom
+approve True HairyCairoSpec.Calls.Erc20.approve
+transferFrom True HairyCairoSpec.Calls.Erc20.transferFrom
+```
+
+For an optimized class, add `--original` with the class from before the optimizer. The exit code is 1 if one of the named entry points is not accepted.
+
 ### The premises about a run
+
+These are the premises of the first way, with `hc certify`.
 
 If one of them is false for a run, the theorem says nothing about that run. The names are those of the [list of assumptions](../assumptions.md#original).
 
@@ -115,3 +164,5 @@ the theorems.
 
 For another contract without loops, use `Improve/OpenZeppelin/Erc20.lean` of the checker as a pattern. To check the summaries again, run
 `make test-openzeppelin`.
+
+Next: [keep the property after the optimizer](keep-a-property.md).

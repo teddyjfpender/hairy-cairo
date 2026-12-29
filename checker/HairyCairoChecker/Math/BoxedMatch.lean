@@ -37,22 +37,17 @@ def Legal (l : Shape) : Prop := 0 < l.sizes.length ∧ l.sizes.length < 2 ^ 30
 instance (l : Shape) : Decidable (Legal l) := by unfold Legal; infer_instance
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "boxedMatch"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["enum_boxed_match"]
   names := fun _ => ["enum_boxed_match"]
   arity := fun _ => 1
   select := select
   Legal := Legal
-  legal := fun _ => inferInstance
   impl := fun l => .boxedEnum l.sizes l.table
   sem := fun l => boxedEnum l.sizes
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun l legal =>
     ⟨fun _ => some (variantTag l.sizes.length 0), [[0]], 0, _, ⟨0, rfl, 0, legal.1, rfl⟩,
       0, rfl, legal.1, rfl, rfl⟩
@@ -61,7 +56,7 @@ def relation : HeapRelation where
     obtain ⟨p, rfl, small, tag, _⟩ := rel
     exact ⟨0, Executable.boxed_total ⟨H, 0⟩ 0 l.table small tag⟩
   Law := fun l H xs b ys => (boxedEnum l.sizes H).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

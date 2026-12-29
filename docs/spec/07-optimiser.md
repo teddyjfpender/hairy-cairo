@@ -1,5 +1,7 @@
 # 07 Optimiser
 
+> **History.** This was the first plan of the optimizer, and much of it was never built. [Chapter 27](27-optimizer.md) describes the optimizer that exists.
+
 Lives in `hs/hc-opt` first (research), ported to `rs/` only through data (libfunc
 variants, rewrite rules, cost tables) and only after the Haskell version wins on the
 scoreboard.

@@ -43,9 +43,7 @@ def felt252IsZero : LibfuncSem where
     ((b = 0 ∧ x = 0 ∧ outs = []) ∨ (b = 1 ∧ x ≠ 0 ∧ outs = [[x]]))
 
 theorem felt252BinOp_det (f : Felt → Felt → Felt) : (felt252BinOp f).Deterministic := by
-  rintro ins b b' outs outs' - ⟨rfl, x, y, rfl, rfl⟩ ⟨rfl, x', y', h, rfl⟩
-  simp only [List.cons.injEq, and_true] at h
-  obtain ⟨rfl, rfl⟩ := h
+  rintro ins b b' outs outs' - ⟨rfl, x, y, rfl, rfl⟩ ⟨rfl, x', y', ⟨⟩, rfl⟩
   exact ⟨rfl, rfl⟩
 
 theorem felt252Const_det (c : Int) : (felt252Const c).Deterministic := by

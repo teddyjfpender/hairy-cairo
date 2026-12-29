@@ -101,6 +101,14 @@ def Decl.head (lib b : Nat) : Decl → Option (Nat × Head)
   | .total k n => if b = 0 then some (k, .full lib n) else none
   | _ => none
 
+/-- An operation on values binds what `run` gives. -/
+theorem Decl.shown {o : Others} {decl : Nat → Option Decl} {lib b : Nat} {op : Op} (hd : decl lib = some (.known op))
+    {act : Act Val} (hact : model o decl lib = some act)
+    (pure : op.act = .pure (fun vs b outs => op.run vs = some (b, outs)) op.run id) {vs outs : List Val}
+    (may : May act vs b outs) : op.run vs = some (b, outs) := by
+  simp only [model, hd, Option.some.injEq] at hact
+  exact ((hact.symm.trans pure) ▸ may).accepted
+
 theorem Decl.head_gives {o : Others} {decl : Nat → Option Decl} {lib b k : Nat} {d : Decl} {h : Head}
     (hd : decl lib = some d) (e : d.head lib b = some (k, h)) {pre vs ys : List Val}
     (len : pre.length = k) (c : h.compute o vs = some ys) :
@@ -118,7 +126,7 @@ theorem Decl.head_gives {o : Others} {decl : Nat → Option Decl} {lib b k : Nat
           simp [Others.call, ← len, eq]
         · cases c
       · cases c
-    exact ⟨this, fun b outs g => by cases this.symm.trans g; exact ⟨rfl, rfl⟩⟩
+    exact .of_run this
   · split at e
     · rename_i op settled
       cases e
@@ -135,7 +143,7 @@ theorem Decl.head_gives {o : Others} {decl : Nat → Option Decl} {lib b k : Nat
           · cases c
         · cases c
       rw [Op.settled_act settled]
-      exact ⟨run, fun b outs g => by cases run.symm.trans g; exact ⟨rfl, rfl⟩⟩
+      exact .of_run run
     · cases e
   · split at e
     · rename_i n z
@@ -145,7 +153,7 @@ theorem Decl.head_gives {o : Others} {decl : Nat → Option Decl} {lib b k : Nat
       have : (o.full n).call lib k (pre ++ vs) = some (0, pre ++ ys) := by
         simp only [Head.compute, Option.some.injEq] at c
         simp [Others.call, Others.full, ← len, c]
-      exact ⟨this, fun b outs g => by cases this.symm.trans g; exact ⟨rfl, rfl⟩⟩
+      exact .of_run this
     · cases e
   · cases e
 
@@ -869,7 +877,7 @@ theorem Decl.folded_sound {d : Decl} {lib : Nat} {cs : List Nat} {r : Nat × Lis
       refine ⟨op.act, (cs.take op.cursors).map φ ++ ys, extend φ fresh ys, by simp only [model, hd], ?_, ?_,
         fun c lt => extend_old lt, ?_, facts_flat fun y m => Val.facts_hold (here y m)⟩
       · rw [Op.settled_act settled]
-        exact ⟨ran, fun b outs g => by cases ran.symm.trans g; exact ⟨rfl, rfl⟩⟩
+        exact .of_run ran
       · have same : ys.zipIdx.map (fun y => ns.class (fresh + y.2) (.lit y.1)) =
             (List.range ys.length).map fun j => ns.class (fresh + j) (.lit (ys[j]?.getD .token)) := by
           refine List.ext_getElem (by simp) fun j l1 l2 => ?_
@@ -902,25 +910,13 @@ theorem Decl.solo_sound {d : Decl} {lib b : Nat} {cs rs widths : List Nat} {new 
     · rw [extend_old lt, e]
   unfold solo at h
   split at h
-  · cases h
-    exact ⟨_, _, φ, known rfl, ⟨rfl, fun _ _ g => by cases g; exact ⟨rfl, rfl⟩⟩, rfl, fun _ _ => rfl,
-      Names.hold_nil, Facts.hold_nil⟩
-  · cases h
-    exact ⟨_, _, φ, known rfl, ⟨rfl, fun _ _ g => by cases g; exact ⟨rfl, rfl⟩⟩, rfl, fun _ _ => rfl,
-      Names.hold_nil, Facts.hold_nil⟩
-  · cases h
-    exact ⟨_, _, φ, known rfl, ⟨rfl, fun _ _ g => by cases g; exact ⟨rfl, rfl⟩⟩, rfl, fun _ _ => rfl,
-      Names.hold_nil, Facts.hold_nil⟩
-  · cases h
-    exact ⟨_, _, φ, known rfl, ⟨rfl, fun _ _ g => by cases g; exact ⟨rfl, rfl⟩⟩, rfl, fun _ _ => rfl,
-      Names.hold_nil, Facts.hold_nil⟩
-  · cases h
-    exact ⟨_, _, φ, known rfl, ⟨rfl, fun _ _ g => by cases g; exact ⟨rfl, rfl⟩⟩, rfl, fun _ _ => rfl,
-      Names.hold_nil, Facts.hold_nil⟩
+  iterate 5
+    · cases h
+      exact ⟨_, _, φ, known rfl, .of_run rfl, rfl, fun _ _ => rfl, Names.hold_nil, Facts.hold_nil⟩
   · rename_i v
     cases h
     obtain ⟨a, b⟩ := one (e := .lit v) (v := v) rfl rfl
-    exact ⟨_, _, _, known rfl, ⟨rfl, fun _ _ g => by cases g; exact ⟨rfl, rfl⟩⟩,
+    exact ⟨_, _, _, known rfl, .of_run rfl,
       by simp only [List.map_cons, List.map_nil, a], fun c lt => extend_old lt, b,
       (Op.learn_sound (op := .const v) (cs := []) (b := 0) (n := 1) facts nofun belowFs rfl rfl).2⟩
   · rename_i k
@@ -930,7 +926,7 @@ theorem Decl.solo_sound {d : Decl} {lib b : Nat} {cs rs widths : List Nat} {new 
       obtain ⟨a, b⟩ := one (Names.list_eval hold cs) (names_below small below)
       have run : Op.run (.build k) (cs.map φ) = some (0, [.list (cs.map φ)]) := by
         simp [Op.run, width]
-      exact ⟨_, _, _, known rfl, ⟨run, fun _ _ g => by cases run.symm.trans g; exact ⟨rfl, rfl⟩⟩,
+      exact ⟨_, _, _, known rfl, .of_run run,
         by simp only [List.map_cons, List.map_nil, a], fun c lt => extend_old lt, b,
         (Op.learn_sound (op := .build k) facts small belowFs run rfl).2⟩
     · cases h
@@ -941,25 +937,15 @@ private theorem made_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl
     (small : ∀ c ∈ cs, c < fresh) (below : ∀ x ∈ ns, x.1 < fresh ∧ x.2.under fresh = true)
     {outs : List Val} (may : May act (cs.map φ) b outs) (len : outs.length = n) :
     (d.made lib b cs ns fresh n).Hold o (extend φ fresh outs) := by
-  obtain ⟨m, _, _, _, _, _, _, does⟩ := may
-  have shown {op : Op} (e : d = .known op)
-      (h : op.act = .pure (fun vs b outs => op.run vs = some (b, outs)) op.run id) :
-      op.run (cs.map φ) = some (b, outs) := by
-    subst e
-    simp only [model, hd, Option.some.injEq] at hact
-    subst hact
-    rw [h] at does
-    cases does with
-    | pure g => split at g <;> exact g
   have args : (Ex.list (cs.map ns.of)).under fresh = true := names_below small below
   have first (v : Val) : extend φ fresh [v] fresh = v := extend_new (j := 0) rfl
   unfold Decl.made
   split
-  · have := shown rfl rfl
+  · have := Decl.shown hd hact rfl may
     cases this
     exact Names.new_hold (by rw [first]; rfl)
   · rename_i k
-    have := shown rfl rfl
+    have := Decl.shown hd hact rfl may
     simp only [Op.run] at this
     split at this
     · cases this
@@ -968,7 +954,7 @@ private theorem made_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl
           Names.list_eval hold])
     · cases this
   · rename_i i c
-    have := shown rfl rfl
+    have := Decl.shown hd hact rfl may
     cases this
     refine Names.new_hold ?_
     have under : (ns.of c).under fresh = true := by
@@ -989,9 +975,7 @@ private theorem made_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl
           cases he
           simp only [model, hd, Option.some.injEq] at hact
           subst hact
-          have call : o.call lib k (cs.map φ) = some (b, outs) := by
-            cases does with
-            | pure g => split at g <;> exact g
+          have call : o.call lib k (cs.map φ) = some (b, outs) := may.accepted (sound := id)
           obtain ⟨⟨b', ys⟩, hy, e⟩ := Option.map_eq_some_iff.mp call
           cases e
           exact ⟨ys, by rw [List.map_take], by simp only [Head.compute, List.map_drop, hy, ite_true]⟩
@@ -999,7 +983,7 @@ private theorem made_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl
           split at he
           · rename_i settled
             cases he
-            have run := shown rfl (Op.settled_act settled)
+            have run := Decl.shown hd hact (Op.settled_act settled) may
             rw [← List.take_append_drop op.cursors cs, List.map_append] at run
             obtain ⟨ys, e, run⟩ := Op.cursors_run settled (pre' := List.replicate op.cursors .token)
               (by simp; omega) (List.length_replicate ..) run
@@ -1013,9 +997,7 @@ private theorem made_sound {d : Decl} {lib n b : Nat} {cs : List Nat} (hd : decl
             simp only [model, hd, Option.some.injEq] at hact
             subst hact
             obtain ⟨r, hy, e⟩ := Option.map_eq_some_iff.mp
-              (show Others.call _ lib k (cs.map φ) = some (0, outs) by
-                cases does with
-                | pure g => split at g <;> exact g)
+              (show Others.call _ lib k (cs.map φ) = some (0, outs) from may.accepted (sound := id))
             simp only [Others.full, Option.some.injEq] at hy
             subst hy
             cases e

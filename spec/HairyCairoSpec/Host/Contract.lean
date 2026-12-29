@@ -1,9 +1,12 @@
 import HairyCairoSpec.Source.Contract
 import HairyCairoSpec.Host.Semantics
 
-/-! A consumer supplies the application law separately from the program.
+/-! # A law of a contract, along a history
+
+A consumer supplies the application law separately from the program.
 The history result includes failed calls. Progress is an obligation on the
-meaning of the code, independent of the law or witness provider. -/
+meaning of the code, independent of the law or witness provider.
+-/
 
 namespace HairyCairoSpec.Host.Contract
 open Source V1

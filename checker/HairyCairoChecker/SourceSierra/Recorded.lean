@@ -80,8 +80,7 @@ theorem placed_runs {envs : Array (Option Env)} (ok : appendsPlaced p md envs = 
   | @invoke i _ _ _ _ _ _ _ _ _ _ a b c d e f _ ih =>
     obtain ⟨st, hs, eq⟩ := Option.map_eq_some_iff.mp a
     cases st with
-    | ret => cases eq
-    | call => cases eq
+    | ret | call => cases eq
     | invoke sem args brs =>
       cases eq
       have pre := Refine.recorded_pre ▸ c
@@ -159,5 +158,19 @@ theorem recorded_append {args : List Nat} {brs : List SBranch}
   have : isAppend p md i = true := by unfold isAppend; rw [src]
   simp only [recorded, Automatic.ordinary src hd (by decide), Option.map_some, this, ite_true,
     recordStmt]
+
+/-- A library function whose accepted relation is known. -/
+theorem recorded_relation {op : Impl} {args : List Nat} {brs : List SBranch}
+    (src : sourceAt p md i = some (op, args, brs)) (known : unverified p md i op = false) :
+    recorded full p md i = some (.invoke (relation full op) args (branchTargets i brs)) := by
+  have free : checkedSem op = none → op ≠ .inverse ∧ deferredAt p md i = none := fun no =>
+    ⟨by rintro rfl; exact (nomatch no), by simpa [unverified, no] using known⟩
+  unfold relation
+  split
+  · next q => subst q; exact recorded_append src (free rfl).2
+  · next q =>
+    split
+    · next m => exact recorded_checked m src
+    · next m => exact recorded_invoke src (free m).2 (free m).1 q
 
 end HairyCairoChecker.V1.SourceSierra

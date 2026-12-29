@@ -82,10 +82,12 @@ theorem Instr.ext_of_assert {ins : Instr} (h : ins.isAssert = true) :
   cases b <;> simp [Instr.isAssert] at h
   simp [Instr.repr, mkInstruction]
 
-/-- **A step reads its instruction's pointer operand.** -/
-theorem Step.accesses_through {s t : Registers} (h : Step m s t) {ins : Instr}
+/-- The pointer operand of an instruction, as a step finds it: a cell holds the pointer, and its offset gives
+the address. -/
+theorem Step.pointer {s t : Registers} (h : Step m s t) {ins : Instr}
     (hl : Loaded m s.pc ins.words) (hv : ins.valid = true) {c : Nat}
-    (hc : ins.throughCell m s = some c) : Accesses m s c := by
+    (hc : ins.throughCell m s = some c) : ∃ w i b y, m s.pc = some w ∧ decode w.val = some i ∧ i.op1Addr = .op0 ∧
+      addr (s.base i.op0Register) i.off1.val = some b ∧ m b = some y ∧ addr y.val i.off2.val = some c := by
   cases ht : ins.through with
   | none => rw [Instr.throughCell_none ht] at hc; contradiction
   | some pk =>
@@ -97,14 +99,18 @@ theorem Step.accesses_through {s t : Registers} (h : Step m s t) {ins : Instr}
       subst hi
       obtain ⟨e, hreg, h1, h2, m1, m2⟩ := Instr.repr_through ht
       have ok := Instr.offsetOk_of_valid hv
-      have acc := Accesses.op1 fetch dec op0Addr op0Val op1Addr
-      rw [hreg, h1, Offset.val_ofInt (ok _ m1)] at op0Addr
-      have hr : p.read m s = some o.op0 := by simp [CellRef.read, CellRef.addr, op0Addr, op0Val]
+      have ha := op0Addr
+      rw [hreg, h1, Offset.val_ofInt (ok _ m1)] at ha
+      have hr : p.read m s = some o.op0 := by simp [CellRef.read, CellRef.addr, ha, op0Val]
       rw [Instr.throughCell_some ht hr] at hc
-      unfold op1Address op1AddressOf at op1Addr
-      rw [e, h2, Offset.val_ofInt (ok _ m2), hc] at op1Addr
-      cases op1Addr
-      exact acc
+      exact ⟨w, _, op0A, o.op0, fetch, dec, e, op0Addr, op0Val, by rw [h2, Offset.val_ofInt (ok _ m2)]; exact hc⟩
+
+/-- **A step reads its instruction's pointer operand.** -/
+theorem Step.accesses_through {s t : Registers} (h : Step m s t) {ins : Instr}
+    (hl : Loaded m s.pc ins.words) (hv : ins.valid = true) {c : Nat}
+    (hc : ins.throughCell m s = some c) : Accesses m s c := by
+  obtain ⟨_, i, _, y, fetch, dec, e, cell, holds, there⟩ := Step.pointer h hl hv hc
+  exact .op1 fetch dec cell holds (by simpa only [op1Address, op1AddressOf, e] using there)
 
 /-! ## Straight blocks of assertions -/
 

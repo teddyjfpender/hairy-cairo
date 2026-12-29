@@ -202,3 +202,6 @@ import HairyCairoChecker.Starknet.OsControls
 import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.Report
 import HairyCairoChecker.Contract.Report
+import HairyCairoChecker.Contract.Calls
+import HairyCairoChecker.Contract.Summary
+import HairyCairoChecker.Contract.OpenZeppelin

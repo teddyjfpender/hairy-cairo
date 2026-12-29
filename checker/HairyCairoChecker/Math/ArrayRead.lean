@@ -1,4 +1,4 @@
-import HairyCairoChecker.Math.DirectRun
+import HairyCairoChecker.Math.Relation
 
 /-! # Array descriptor reads, generic over the element width
 
@@ -177,8 +177,7 @@ private theorem total (l : Shape) (legal : Legal l) (R : RunContext) (fresh : Fe
 
 private theorem inhabited (l : Shape) : ∃ xs, Dom l xs := by
   cases l with
-  | pop => exact ⟨[[0, 0]], 0, 0, rfl⟩
-  | len => exact ⟨[[0, 0]], 0, 0, rfl⟩
+  | pop | len => exact ⟨[[0, 0]], 0, 0, rfl⟩
   | get n =>
     refine ⟨[[0], [0, 0], [0]], 0, 0, 0, 0, rfl, by decide, .inr ?_⟩
     rw [Felt.val_sub, Felt.val_mul]
@@ -186,22 +185,17 @@ private theorem inhabited (l : Shape) : ∃ xs, Dom l xs := by
 
 /-- The family record. Its law is the Sierra relation itself: the
 descriptor arithmetic is the whole claim. -/
-def rule : Direct.Rule where
+def rule : Direct.Rule := layout_rule {
   key := "arrayRead"
   names := inventory
   version := version
   L := Shape
-  deq := inferInstance
   specialize := specialize
   Nominal := fun _ d l => d.generic ∈ names l ∧ d.args.length = 1
   nominal := fun _ _ _ => inferInstance
   Legal := Legal
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   exact := true
   det := fun l legal _ => det l legal
   Dom := Dom
@@ -209,103 +203,50 @@ def rule : Direct.Rule where
   inhabited := fun l _ => inhabited l
   total := total
   Law := fun l xs b ys => (sem l).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := Direct.family rule
 
-private def popCode := eqCode ⟨.fp, 1⟩ (.deref ⟨.fp, 0⟩) 1000
+open Direct (slot slots)
 
 /-- Standalone execution of the nonempty pop of a two-cell element from the
 descriptor `[10, 14]`. The difference cell holds the nonzero length. -/
 theorem witness_pop (consume : Bool) : Direct.Realized rule (Shape.pop 2 consume) [[10, 14]] := by
   cases consume <;>
-  · refine Direct.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩, .deref ⟨.fp, 1⟩]])
-      (s := ⟨1, 60, 50⟩) (t := ⟨6, 61, 50⟩) (n := 2)
-      (mem := Direct.image popCode [(50, 10), (51, 14), (60, 4)])
-      trivial rfl
-      ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨10, 14, rfl⟩,
-        by simp [RcHyp], fun _ => rfl⟩ ?_ (by decide)
-    derive_family popCode
+  exact Direct.executed (rs := [slots 0]) (cells := [(50, 10), (51, 14), (60, 4)])
+    (t := ⟨6, 61, 50⟩) (n := 2) rfl trivial ⟨10, 14, rfl⟩
 
 /-- Standalone execution of the pop from the empty descriptor `[10, 10]`,
 which takes the relative jump to the failure target. -/
 theorem witness_empty (consume : Bool) : Direct.Realized rule (Shape.pop 2 consume) [[10, 10]] := by
   cases consume <;>
-  · refine Direct.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩, .deref ⟨.fp, 1⟩]])
-      (s := ⟨1, 60, 50⟩) (t := ⟨1001, 61, 50⟩) (n := 3)
-      (mem := Direct.image popCode [(50, 10), (51, 10), (60, 0)])
-      trivial rfl
-      ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨10, 10, rfl⟩,
-        by simp [RcHyp], fun _ => rfl⟩ ?_ (by decide)
-    derive_family popCode
-
-private def getRefs : List RefExpr :=
-  [[.deref ⟨.fp, 0⟩], [.deref ⟨.fp, 1⟩, .deref ⟨.fp, 2⟩], [.deref ⟨.fp, 3⟩]]
-
-private def getCode : List Instr := ((arrayGetImpl 2 1000 getRefs).map (·.code)).getD []
+  exact Direct.executed (rs := [slots 0]) (cells := [(50, 10), (51, 10), (60, 0)])
+    (t := ⟨1001, 61, 50⟩) (n := 3) rfl trivial ⟨10, 10, rfl⟩
 
 /-- Standalone execution of `array_get` at index one of the two-element
 descriptor `[10, 14]`, with the range-checked difference at the pointer 200. -/
-theorem witness_get : Direct.Realized rule (Shape.get 2) [[200], [10, 14], [1]] := by
-  refine Direct.realized (T := 1000) (rs := getRefs) (s := ⟨1, 60, 50⟩) (t := ⟨14, 65, 50⟩) (n := 6)
-    (mem := Direct.image getCode [(50, 200), (51, 10), (52, 14), (53, 1),
+theorem witness_get : Direct.Realized rule (Shape.get 2) [[200], [10, 14], [1]] :=
+  Direct.executed (rs := [slot 0, slots 1, slot 3])
+    (cells := [(50, 200), (51, 10), (52, 14), (53, 1),
       (60, 4), (61, 2), (62, 1), (63, 3), (64, 1), (200, 1)])
-    trivial rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl,
-      ⟨200, 10, 14, 1, rfl, by decide⟩, ?_, fun _ => rfl⟩ ?_ (by decide)
-  · intro cell k h p hp j hj v hv
-    cases h
-    cases hp
-    change j < 1 at hj
-    change some _ = some v at hv
-    cases hv
-    revert hj
-    revert j
-    decide
-  · derive_family getCode
+    (t := ⟨14, 65, 50⟩) (n := 6) rfl trivial ⟨200, 10, 14, 1, rfl, by decide⟩
 
 /-- Standalone execution of `array_get` one past the end of the same descriptor. -/
-theorem witness_outside : Direct.Realized rule (Shape.get 2) [[200], [10, 14], [2]] := by
-  refine Direct.realized (T := 1000) (rs := getRefs) (s := ⟨1, 60, 50⟩) (t := ⟨1001, 64, 50⟩) (n := 6)
-    (mem := Direct.image getCode [(50, 200), (51, 10), (52, 14), (53, 2),
+theorem witness_outside : Direct.Realized rule (Shape.get 2) [[200], [10, 14], [2]] :=
+  Direct.executed (rs := [slot 0, slots 1, slot 3])
+    (cells := [(50, 200), (51, 10), (52, 14), (53, 2),
       (60, 4), (61, 4), (62, 0), (63, 0), (200, 0)])
-    trivial rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl,
-      ⟨200, 10, 14, 2, rfl, by decide⟩, ?_, fun _ => rfl⟩ ?_ (by decide)
-  · intro cell k h p hp j hj v hv
-    cases h
-    cases hp
-    change j < 1 at hj
-    change some _ = some v at hv
-    cases hv
-    revert hj
-    revert j
-    decide
-  · derive_family getCode
+    (t := ⟨1001, 64, 50⟩) (n := 6) rfl trivial ⟨200, 10, 14, 2, rfl, by decide⟩
 
 /-- Standalone execution of `array_len` on a one-cell descriptor `[10, 13]`. No code runs. -/
-theorem witness_len : Direct.Realized rule (Shape.len 1) [[10, 13]] := by
-  refine Direct.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩, .deref ⟨.fp, 1⟩]])
-    (s := ⟨1, 60, 50⟩) (t := ⟨1, 60, 50⟩) (n := 0)
-    (mem := Direct.image [] [(50, 10), (51, 13)])
-    (show 0 < 1 ∧ 1 < PRIME by decide) rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨10, 13, rfl⟩,
-      by simp [RcHyp], fun _ => rfl⟩ ?_ (by decide)
-  exact .done _
-
-private def lenRefs : List RefExpr := [[.deref ⟨.fp, 0⟩, .deref ⟨.fp, 1⟩]]
-
-private def lenCode : List Instr := ((arrayLengthImpl 3 lenRefs).map (·.code)).getD []
+theorem witness_len : Direct.Realized rule (Shape.len 1) [[10, 13]] :=
+  Direct.executed (rs := [slots 0]) (cells := [(50, 10), (51, 13)]) (t := ⟨1, 60, 50⟩) (n := 0)
+    rfl (show 0 < 1 ∧ 1 < PRIME by decide) ⟨10, 13, rfl⟩
 
 /-- Standalone execution of `array_len` on two elements of three cells, `[10, 16]`. -/
-theorem witness_wide : Direct.Realized rule (Shape.len 3) [[10, 16]] := by
-  refine Direct.realized (T := 1000) (rs := lenRefs)
-    (s := ⟨1, 60, 50⟩) (t := ⟨2, 61, 50⟩) (n := 1)
-    (mem := Direct.image lenCode [(50, 10), (51, 16), (60, 6)])
-    (show 0 < 3 ∧ 3 < PRIME by decide) rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨10, 16, rfl⟩,
-      by simp [RcHyp], fun _ => rfl⟩ ?_ (by decide)
-  derive_family lenCode
+theorem witness_wide : Direct.Realized rule (Shape.len 3) [[10, 16]] :=
+  Direct.executed (rs := [slots 0]) (cells := [(50, 10), (51, 16), (60, 6)]) (t := ⟨2, 61, 50⟩) (n := 1)
+    rfl (show 0 < 3 ∧ 3 < PRIME by decide) ⟨10, 16, rfl⟩
 
 end HairyCairoChecker.Math.ArrayRead

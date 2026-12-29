@@ -237,72 +237,6 @@ end BigStep
 
 namespace Lowered
 
--- These five facts are private in `Core.Lir`.
-private theorem read_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
-    Core.Lir.read (related g v) (names g xs) = v.get xs := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih =>
-    have here : related g v (bindName g x) = v.find? x := by simp [related, bindName]
-    simp only [Core.Lir.read, names, Env.get, List.map_cons, List.mapM_cons] at ih ⊢
-    rw [here, ih]
-
-private theorem consume_related (g : Scope) (v : Env Refine.Value) (xs : List Nat) :
-    consume (related g v) (names g xs) = related g (v.drop xs) := by
-  funext x
-  unfold consume related
-  rw [Env.find?_drop]
-  by_cases same : x = bindName g x.1
-  · have mem : x ∈ names g xs ↔ x.1 ∈ xs := by
-      constructor
-      · intro h
-        obtain ⟨y,hy,rfl⟩ := List.mem_map.mp h
-        exact hy
-      · intro h
-        exact List.mem_map.mpr ⟨x.1,h,same.symm⟩
-    simp only [ite_eq_left same]
-    simp [mem]
-  · simp [same]
-
-private theorem replace_related (g : Scope) (v : Env Refine.Value) (x : Nat) (a : Refine.Value) :
-    (fun y => if y = bindName g x then some a else related g v y) =
-      related g (v.set x a) := by
-  funext y
-  unfold related
-  rw [Env.find?_set]
-  by_cases h : y.1 = x
-  · subst x
-    by_cases e : y = bindName g y.1
-    · simp only [ite_eq_left e, ↓reduceIte]
-    · simp only [ite_eq_right e]
-  · have neq : y ≠ bindName g x := fun e => h (congrArg Prod.fst e)
-    simp [h,neq]
-
-private theorem assign_related (g : Scope) (v : Env Refine.Value) (xs : List Nat)
-    (vs : List Refine.Value) :
-    assign (related g v) (names g xs) vs = related g (v.setAll xs vs) := by
-  induction xs generalizing v vs with
-  | nil => rfl
-  | cons x xs ih =>
-    cases vs with
-    | nil => rfl
-    | cons a vs =>
-      simp only [names, List.map_cons, assign, Env.setAll, replace_related]
-      exact ih _ _
-
-private theorem mapped_edge {l : Layout} {g : Scope} {edges : List (Nat × List Nat)}
-    {b : Nat} {dst : Point} {xs : List Binder}
-    (e : (edges.map fun r => (l.point r.1,names g r.2))[b]? = some (dst,xs)) :
-    ∃ pc vars, edges[b]? = some (pc, vars) ∧ dst = l.point pc ∧ xs = names g vars := by
-  rw [List.getElem?_map] at e
-  cases h : edges[b]? with
-  | none => simp [h] at e
-  | some pair =>
-    rcases pair with ⟨pc, vars⟩
-    rw [h] at e
-    cases e
-    exact ⟨pc, vars, rfl, rfl, rfl⟩
-
 /-- One suspended caller on both sides. -/
 def Twin.Frame (l : Layout) (f : Lowered.Frame) (f' : SierraSteps.Frame) : Prop :=
   f = ⟨f.scope, l.point f'.pc, related f.scope f'.saved, names f.scope f'.results⟩
@@ -327,15 +261,6 @@ inductive Twin.Rel (l : Layout) : State → SierraSteps.State → Prop
   | reply {vs k k'} : Twin.Stack l k k' → Rel l (.reply vs k) (.reply vs k')
 
 variable {l : Layout} {p : Nat → Option PStmt} {H : RunContext}
-
-private theorem at_point {g pc} : resolve l p g (l.point pc) = match p pc with
-    | some (.ret xs) => some (.finish (names g xs))
-    | some (.invoke sem args edges) =>
-        some (.apply sem (names g args) (edges.map fun e => (l.point e.1, names g e.2)))
-    | some (.call entry ps args xs) =>
-        some (.call (l.scope entry) (l.point entry) (names (l.scope entry) ps)
-          (names g args) (names g xs) (l.point (pc + 1)))
-    | none => none := rfl
 
 theorem Twin.Rel.right {x y y'} (m : Twin.Rel l x y) (a : SierraSteps.Step p H y y') :
     ∃ x', Lowered.Step (resolve l p) H x x' ∧ Twin.Rel l x' y' := by

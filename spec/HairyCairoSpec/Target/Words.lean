@@ -1,5 +1,6 @@
 import HairyCairoSpec.Refine.ArrayFlow
 import HairyCairoSpec.Target.EndToEnd
+import HairyCairoSpec.Opt.Embed
 
 /-! # Reading what a returned pointer points to
 
@@ -47,13 +48,8 @@ theorem lastWords_append (m : Memory) (cells : List Felt) (a b : Felt) :
     lastWords m (cells ++ [a, b]) = payload m a b := by
   simp [lastWords]
 
-private theorem distance (a : Felt) (n : Nat) : (a + Felt.ofNat' n - a).val = n % PRIME := by
-  have := a.isLt
-  rw [Felt.val_sub, Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod,
-    show PRIME - a.val + (a.val + n % PRIME) = PRIME + n % PRIME by omega, Nat.add_mod_left, Nat.mod_mod]
-
 theorem payload_one {m : Memory} {a w : Felt} (h : m a.val = some w) : payload m a (a + 1) = some [w] := by
-  have one : (a + 1 - a).val = 1 := distance a 1
+  have one : (a + 1 - a).val = 1 := Felt.add_distance a (n := 1) (by decide)
   simp [payload, one, List.range_succ, add_zero', h]
 
 /-- Elements of one cell are the cells themselves. -/
@@ -84,7 +80,7 @@ theorem payload_holds {m : Memory} {a b : Felt} {xs : List Sierra.Value} (h : Ho
   obtain ⟨elems, rfl⟩ := h
   rw [Nat.mul_one]
   unfold payload
-  rw [distance, Nat.mod_eq_of_lt small]
+  rw [Felt.add_distance _ small]
   exact elems_cells elems
 
 /-- A stored element need not be where `payload` looks, unless memory is indexed by the field. Here

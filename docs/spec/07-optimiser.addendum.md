@@ -1,5 +1,8 @@
 # 07 Optimiser: addendum for Cairo 0 parity
 
+> **History.** This was a plan from December 2026, and much of it was never built. [Chapter 27](27-optimizer.md) describes the
+> optimizer that exists.
+
 Status: proposed addendum to [07-optimiser](07-optimiser.md), written on branch `eff/cairo0`.
 It does not change chapter 07; it extends it with the architecture needed for the north star of
 ADR 0009 (modern Cairo at or below Cairo 0 cost) and the second back end of ADR 0010

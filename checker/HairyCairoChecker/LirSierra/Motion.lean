@@ -25,10 +25,7 @@ private theorem invoked {code : Code} {h : RunContext} {g : Scope} {i : Point}
       edges[b]? = some (dst,xs) ∧ outs.length = xs.length ∧
       Returns code h g dst (assign (consume s args) xs outs) vs := by
   cases run with
-  | finish here _ =>
-    rw [located] at here
-    cases Option.some.inj here
-  | call here _ _ _ _ =>
+  | finish here _ | call here _ _ _ _ =>
     rw [located] at here
     cases Option.some.inj here
   | apply here got pre rel dest len next =>

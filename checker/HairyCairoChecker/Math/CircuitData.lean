@@ -344,11 +344,10 @@ private theorem sample (l : Shape) (legal : Legal l) :
       rfl, rfl, rfl, rfl, rfl, trivial⟩
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := layout_rule {
   key := "circuitData"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["u96_single_limb_less_than_guarantee_verify", "u96_limbs_less_than_guarantee_verify",
     "u96_limbs_less_than_guarantee_verify_v2", "u96_guarantee_verify", "try_into_circuit_modulus",
     "init_circuit_data", "add_circuit_input", "get_circuit_output"]
@@ -356,17 +355,13 @@ def relation : HeapRelation where
   arity := arity
   select := select
   Legal := Legal
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   sample := sample
   answer := answer
   total := fun l _ H xs b ys pre rel => ⟨0, total l H xs b ys pre rel⟩
   Law := fun l H xs b ys => (sem l H).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

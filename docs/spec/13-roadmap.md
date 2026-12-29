@@ -1,5 +1,8 @@
 # 13 Roadmap
 
+> **History.** This was the first plan of the project, and it is not the present list of work. [What is ready](../reference/command-status.md) has
+> the state and the open points of each command, and [What is missing](source-frontier.md) the open work for proofs from the Cairo source.
+
 Milestones are ordered; each has exit criteria that are checkable by a command. No
 dates: the exit criteria are the contract. Requirement ids refer to
 [REQUIREMENTS.md](../../REQUIREMENTS.md).

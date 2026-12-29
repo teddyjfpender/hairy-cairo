@@ -1,4 +1,4 @@
-import HairyCairoChecker.Math.DirectRun
+import HairyCairoChecker.Math.Relation
 
 /-! # The raw u128 product witness, generic over its layout
 
@@ -43,22 +43,17 @@ private theorem run (R : RunContext) (fresh a b : Felt) (h : a.val < 2 ^ 128 ∧
   rfl
 
 /-- The family record. -/
-def rule : Direct.Rule where
+def rule : Direct.Rule := uniform_rule {
   key := "mulWitness"
   names := ["u128_guarantee_mul"]
   version := version
   L := Unit
-  deq := inferInstance
   specialize := specialize
   Nominal := fun _ d _ => d.generic = "u128_guarantee_mul" ∧ d.args = []
   nominal := fun _ _ _ => inferInstance
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := fun _ => .mulWitness
   sem := fun _ => mulWitness
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   exact := false
   det := fun _ _ e => absurd e (by decide)
   Dom := fun _ xs => ∃ a b, xs = [[a], [b]] ∧ a.val < 2 ^ 128 ∧ b.val < 2 ^ 128
@@ -73,21 +68,14 @@ def rule : Direct.Rule where
     refine ⟨rfl, fun a' b' e => ?_⟩
     simp only [List.cons.injEq, and_true] at e
     obtain ⟨rfl, rfl⟩ := e
-    exact ⟨hi, lo, rfl⟩
+    exact ⟨hi, lo, rfl⟩ }
 
 /-- The layout family. -/
 def family : Layout.Family := Direct.family rule
 
-private def code := [reserveInstr 2]
-
 /-- Standalone execution for 3 * 5: the two reserved cells hold the hint limbs. -/
-theorem witness : Direct.Realized rule () [[3], [5]] := by
-  refine Direct.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩], [.deref ⟨.fp, 1⟩]])
-    (s := ⟨1, 60, 50⟩) (t := ⟨3, 62, 50⟩) (n := 1)
-    (mem := Direct.image code [(50, 3), (51, 5), (60, 0), (61, 15)])
-    trivial rfl
-    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨3, 5, rfl, by decide, by decide⟩,
-      by simp [RcHyp], fun _ => rfl⟩ ?_ (by decide)
-  derive_family code
+theorem witness : Direct.Realized rule () [[3], [5]] :=
+  Direct.executed (rs := [Direct.slot 0, Direct.slot 1]) (cells := [(50, 3), (51, 5), (60, 0), (61, 15)])
+    (t := ⟨3, 62, 50⟩) (n := 1) rfl trivial ⟨3, 5, rfl, by decide, by decide⟩
 
 end HairyCairoChecker.Math.MulWitness

@@ -113,7 +113,7 @@ Every certified program has `sierra-to-casm`. The other claims are extra.
 
 `optimized-to-original` is about two programs, and all other claims are about one. No other claim follows from it, and it
 follows from none of them. It has one strength, `same calls and result, never dearer, until out of gas`.
-If you proved a property of the original in Lean, [the guide](guide/optimize.md#keep-a-property-that-you-proved) says when it
+If you proved a property of the original in Lean, [the guide](guide/keep-a-property.md) says when it
 also holds for the optimized contract. That is no claim of a report.
 
 The claims `finished-calls` and `finished-calls-listed` have the strength `calls that end`, and `contract-entry` and `contract-class` have `conditional`. The claims about the source have these strengths:
@@ -167,6 +167,7 @@ says if the check also proved that every run stops. If not, the claim is only ab
 | `contract-entry` | contract classes, on request with `--entry` and `--casm` | `contract-entry` |
 | `contract-class` | contract classes, only with an [external class prover](#the-claim-contract-class) | `contract-class` |
 | `optimized-casm` | contract classes, with `--original` | `optimized-to-original` |
+| `contract-source` | contract classes, only with [`--source`](#compare-a-contract-with-its-cairo-source) | None. It is experimental, and its reader of Cairo is tested and not proved. |
 
 Each check has one of these states: `accepted`, `refused`, `not applicable`, `not available`,
 `not run`, `failed` or `untrusted answer`.
@@ -211,7 +212,7 @@ See [the opt-in metered prover](spec/metered-calls.md#require-a-call-proof) for 
 [What you trust](#what-you-trust) has the rules for such a program.
 
 `make require-contract-proofs` requires typed, outcome and whole-class acceptance together for every class.
-Neither a selected entry nor `finished-calls` counts towards that gate.
+Neither a selected entry nor `finished-calls` counts towards that gate, and `contract-source` does not either.
 
 The command does not run `sierra-casm-funded` or the optimizer.
 
@@ -421,6 +422,95 @@ The claim has [assumptions of its own](assumptions.md#original). One of them has
 functions. It also counts, for each entry point, how many of these statements it can reach. An entry point with none
 needs no assumption about types inside the contract.
 
+## Compare a contract with its Cairo source
+
+**This is experimental, and it gives no claim.** With `--source FILE`, `hc certify` also compares the entry points of a class with the
+contract as you wrote it in Cairo. It gives `hc-check contract-source` the same Sierra, CASM, certificate, gas costs and entry points
+that the other checks got.
+
+Take an entry point that is accepted, and a call of it that ends and meets the [premises](assumptions.md#calls-of-a-contract) in its row.
+The CASM then does what our reader of Cairo understood from the source. That step is proved in Lean. **That the reader understands Cairo as
+the official compiler does is trusted and tested, and not proved.** An accepted answer is no defence against somebody who writes a source to
+deceive you.
+
+Try it with the counter of the [guide](guide/certify-a-contract.md), from the root of the checkout or of the download:
+
+```sh
+export HC_SCARB="$(python3 -I tools/fetch_scarb.py --target-cairo 2.22.0)"
+cp -R docs/guide/examples/counter counter
+(cd counter && "$HC_SCARB" --quiet build)
+hc certify counter/target/dev/counter_Counter.contract_class.json --source counter/src/lib.cairo \
+  --source-entry get,increase --json > counter.json
+python3 - <<'PYTHON'
+import json
+with open('counter.json') as f:
+    report = json.load(f)
+found = report['units'][0]['contract_source']
+print(report['result'], report['source_covered'], found['proved'])
+for entry in found['entries']:
+    print(entry['kind'], entry['name'], entry['accepted'], entry['reason'])
+PYTHON
+```
+
+```text
+certified False False
+external get True None
+external increase True None
+```
+
+If the source says something else, the exit code is 1, and the report names the entry point and the reason:
+
+```sh
+sed 's/self.value.read() + amount/self.value.read() - amount/' counter/src/lib.cairo > other.cairo
+hc certify counter/target/dev/counter_Counter.contract_class.json --source other.cairo --source-entry get,increase > other.txt \
+  || echo "exit code $?"
+head -n 4 other.txt
+```
+
+```text
+exit code 1
+NOT CERTIFIED
+  counter/target/dev/counter_Counter.contract_class.json: not accepted from the source:
+  external increase: sierra: statement 208: system call `StorageWrite` differs from the one
+  of the source
+```
+
+| Option | Effect |
+| --- | --- |
+| `--source FILE` | Compare with the contract in this Cairo file. For a contract class only, with or without `--original`. |
+| `--source-entry NAME` | Fail unless this entry point is accepted. Repeat it, or separate names by commas. An empty name is an error (exit code 2). |
+| `--source-contract NAME` | The contract, if the file has several. |
+| `--source-at NAME` | The module of the file, such as `my_package::token`. A file that uses `crate` paths or components needs it. |
+| `--source-module NAME=VALUE` | Another file that the contract uses, such as a component: its module, `=` and the file. Repeat it. |
+
+The exit code is 0 only if the class is certified and
+
+* each entry point that you name with `--source-entry` is accepted, or
+* at least one entry point is accepted, if you name none. **So name the ones that you need.**
+
+A name that the source does not have, or that has a refused entry point, gives exit code 1. So does a checker without this check. A file that
+is missing gives exit code 2. The reader refuses parts of Cairo that it does not know, and it knows no L1 handlers. That is no fault in your
+contract. [Section 24.8](spec/24-source-to-sierra.md#248-entry-points-of-contracts) says what it reads.
+
+With `--original`, the same class must also fit the original, or no entry point is accepted. This command does not ask the official
+compiler whether it reads the source in the same way. The tool
+[`cross_check_contract.py`](../tools/cross_check_contract.py) does that for a class that is not optimized.
+
+Without `--source` the report has none of this. With it, each entry of `units` has the field `contract_source`:
+
+| Field | Content |
+| --- | --- |
+| `status` | The state of the check `contract-source`, whose row in `checks` has the complete receipt |
+| `experimental`, `proved` | Always true, and always false |
+| `meaning`, `help` | What an accepted entry point says, and for a refusal what to look at, as text |
+| `files`, `contract` | The files with `module`, `path` and `sha256`, and the name of `--source-contract` or `null` |
+| `entries` | The entry points of the source: `kind`, `selector`, `name`, `accepted`, the `reason` against it, its `premises`, and the `summary` if the source is one with a [proved summary](guide/properties.md#start-from-the-cairo-source-instead). The reader calls each function `external` that is no constructor, also an L1 handler |
+| `required` | Each `name` of `--source-entry`, and whether it is `accepted` |
+| `not_in_source` | Entry points of the class that are not shown to be in the source, such as L1 handlers |
+| `unread` | Parts of the source that the reader left out, with the reason |
+
+The check offers no claim. `claims`, `source_covered` and `proved` are as without the option.
+
 ## The official front end
 
 A front end turns Cairo source into Sierra. The one of hairy-cairo, `hc-hs`, is the default. It refuses programs that use
@@ -455,12 +545,14 @@ Name the claims that you need. The exit code is 1 when one of them is not reache
 hc certify . --require typed-family --report certify.json
 ```
 
-[Use hc certify in CI](guide/ci.md) has a complete example file.
+[Use hc certify in CI](guide/ci.md) has a complete example file. For a contract, start from
+[examples/contract.yml](guide/examples/contract.yml).
 
 | Option | Effect |
 | --- | --- |
 | `--require CLAIM` | Fail when the claim is not reached. Repeat it, or separate names by commas. |
 | `--original FILE` | Compare the contract class with this one, from before it was optimized. This also requires the claim `optimized-to-original`. |
+| `--source FILE` | Experimental: also compare the class with the [Cairo source](#compare-a-contract-with-its-cairo-source). This gives no claim. The options `--source-*` belong to it. |
 | `--reject-external` | Fail when the proof uses an assumption named `external_*`, such as the replies of system calls. |
 | `--edition NAME` | The edition of a single file: `2023_01` (the default), `2023_10`, `2023_11`, `2024_07` or `2025_12`. |
 | `--frontend FRONTEND` | `native`, which is the default, or `upstream` for the [official front end](#the-official-front-end). Not for a class. |
@@ -526,6 +618,7 @@ Each entry of `units` has these fields:
 | `proved` | For each accepted check, with a second row for `source-to-casm-honest` if the check gives that claim: `claim`, `strength`, `checked_by`, `proved`, `limits`, `premises`, `functions`, `headroom`, `gas_per_site`, `runs`, `theorem`, `entry_points`. `premises` names the assumptions that only this claim needs. `entry_points` lists what a claim about calls covers. |
 | `assumptions` | For each assumption: `name`, `external`, `text`, and for one with places also `count`, `closed` and [`places`](#the-places-of-the-assumptions) |
 | `checks` | For each check: `id`, `status`, `reason`, `help`, `place`, `claims`, `offers`, `receipt` |
+| `contract_source` | Only with `--source`: the [comparison with the Cairo source](#compare-a-contract-with-its-cairo-source). It is no claim. |
 
 A `place` has `file`, `line`, `column`, `function` and `inside`. Lines and columns start at 1.
 `inside` names a library function when the place is a call to it.
@@ -580,5 +673,6 @@ These limits remain:
   output on standard error.
 * The receipt of `optimized-casm` has the digests of the Sierra programs, and not of the classes. `hc` read them from the
   two classes, whose digests are in the report. It does not compare the ABI, which is a description for callers.
+* With `--source`, you trust our reader of Cairo. Tests compare it with the official compiler, and nothing proves it.
 * The report lists the assumptions of the proof by name. [Assumptions](assumptions.md) explains each
   one. The [trust base](spec/02-trust-base.md#runtime-and-host-contracts) has the exact definitions.

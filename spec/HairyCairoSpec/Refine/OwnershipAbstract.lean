@@ -347,8 +347,7 @@ theorem moves_sound {ins : Instr} {m : Memory} {x y : Registers} (sem : ins.Sem 
     (hap : x.ap < 2 ^ 64) {d : Nat} (h : moves ins = some d) : y.ap = x.ap + d ∧ y.fp = x.fp := by
   rcases ins with ⟨body, inc⟩
   cases body with
-  | assertEq a b => cases h; exact ⟨sem.2.2.1, sem.2.2.2⟩
-  | qm31 a b c d => cases h; exact ⟨sem.2.2.1, sem.2.2.2⟩
+  | assertEq a b | qm31 a b c d => cases h; exact ⟨sem.2.2.1, sem.2.2.2⟩
   | jump a b => cases h; obtain ⟨_, _, _, h1, h2⟩ := sem; exact ⟨h1, h2⟩
   | jnz a b => cases h; obtain ⟨_, _, _, _, h1, h2⟩ := sem; exact ⟨h1, h2⟩
   | addAp a =>

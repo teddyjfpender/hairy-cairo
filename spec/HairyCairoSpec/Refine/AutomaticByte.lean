@@ -35,31 +35,11 @@ private theorem Answers.step {sem : ExecSem} {brs : List (Nat × List Nat)} {b :
     (tail : Answers P H j ((V.drop args).setAll xs outs) post) : Answers P H i V post := by
   constructor
   · intro bad
-    cases bad with
-    | here step get no =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact no pre
-    | invoke step get _ allowed branch _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      obtain ⟨rfl,rfl⟩ := det _ _ _ _ _ pre rel allowed
-      cases Option.some.inj (branch.symm.trans br)
-      exact tail.safe bad
-    | _ => simp [hp] at *
-  · intro ys
-    rw [← tail.exact]
-    constructor
-    · intro done
-      cases done with
-      | invoke step get _ allowed branch _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        obtain ⟨rfl,rfl⟩ := det _ _ _ _ _ pre rel allowed
-        cases Option.some.inj (branch.symm.trans br)
-        exact result
-      | _ => simp [hp] at *
-    · exact .invoke hp hv pre rel br len
+    obtain ⟨_, _, _, _, allowed, branch, _, bad⟩ := bad.after hp hv pre
+    obtain ⟨rfl,rfl⟩ := det _ _ _ _ _ pre rel allowed
+    cases Option.some.inj (branch.symm.trans br)
+    exact tail.safe bad
+  · exact fun ys => (returns_forced hp hv pre det rel br len).trans (tail.exact ys)
 
 private theorem Answers.call {o : Outcome} {resume : Felt → List Value → Prop}
     (hp : P i = some (.call entry ps args xs)) (hv : V.get args = some ins)
@@ -69,27 +49,15 @@ private theorem Answers.call {o : Outcome} {resume : Felt → List Value → Pro
     Answers P H i V (fun ys => ∃ p, resume p ys) := by
   constructor
   · intro bad
-    cases bad with
-    | callIn step get bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact callee.safe bad
-    | callRet step get done _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      obtain ⟨p,rfl⟩ := (callee.exact _).mp done
-      exact (tail p).safe bad
-    | _ => simp [hp] at *
+    obtain ⟨_, done, _, bad⟩ := bad.afterCall hp hv callee.safe
+    obtain ⟨p,rfl⟩ := (callee.exact _).mp done
+    exact (tail p).safe bad
   · intro ys
     constructor
     · intro done
-      cases done with
-      | call step get ret _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        obtain ⟨p,rfl⟩ := (callee.exact _).mp ret
-        exact ⟨p, ((tail p).exact _).mp result⟩
-      | _ => simp [hp] at *
+      obtain ⟨_, ret, _, result⟩ := (returns_call hp hv).mp done
+      obtain ⟨p,rfl⟩ := (callee.exact _).mp ret
+      exact ⟨p, ((tail p).exact _).mp result⟩
     · rintro ⟨p,h⟩
       exact .call hp hv ((callee.exact _).mpr ⟨p,rfl⟩) (len p) (((tail p).exact _).mpr h)
 
@@ -121,29 +89,17 @@ private theorem Answers.record {p x y : Felt} {k : Felt → List Value → Prop}
   have pre : (builtin .bitwise H.heap).pre [[p],[x],[y]] := ⟨p,[x,y],rfl,rfl⟩
   constructor
   · intro bad
-    cases bad with
-    | here step get no =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact no pre
-    | invoke step get _ allowed branch _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      obtain ⟨rfl,a,z,b,rfl,_⟩ := decompose (H := H) (p := p) (x := x) (y := y) allowed
-      cases branch
-      exact (tail a z b).safe bad
-    | _ => simp [hp] at *
+    obtain ⟨_, _, _, _, allowed, branch, _, bad⟩ := bad.after hp hv pre
+    obtain ⟨rfl,a,z,b,rfl,_⟩ := decompose (H := H) (p := p) (x := x) (y := y) allowed
+    cases branch
+    exact (tail a z b).safe bad
   · intro ys
     constructor
     · intro done
-      cases done with
-      | invoke step get _ allowed branch _ result =>
-        cases Option.some.inj (step.symm.trans hp)
-        cases Option.some.inj (get.symm.trans hv)
-        obtain ⟨rfl,a,z,b,rfl,ok⟩ := decompose (H := H) (p := p) (x := x) (y := y) allowed
-        cases branch
-        exact ⟨z,⟨a,b,ok⟩,((tail a z b).exact _).mp result⟩
-      | _ => simp [hp] at *
+      obtain ⟨_, _, _, _, _, allowed, branch, _, result⟩ := (returns_invoke hp hv).mp done
+      obtain ⟨rfl,a,z,b,rfl,ok⟩ := decompose (H := H) (p := p) (x := x) (y := y) allowed
+      cases branch
+      exact ⟨z,⟨a,b,ok⟩,((tail a z b).exact _).mp result⟩
     · rintro ⟨z,⟨a,b,ok⟩,hs⟩
       exact .invoke (b := 0) (outs := [[p + Felt.ofNat' 5],[a],[z],[b]]) hp hv pre
         ⟨rfl,p,[x,y],[a,z,b],rfl,rfl,ok⟩ rfl len (((tail a z b).exact _).mpr hs)
@@ -306,17 +262,11 @@ theorem Body.answers {id tuple : Nat} {o : Outcome} (body : Body P i entry a b)
     | none => contradiction
     | some r => exact body.failure callee
   | success values =>
-    obtain ⟨q,cells,present,legal,raw⟩ := admitted.success
-    cases q with
-    | none => contradiction
-    | some r =>
-      have len : cells.length = 4 := legal.length
-      match cells with
-      | [x,y,z,w] =>
-        subst values
-        have h := body.success (rc := rc) (p := p) (r := r) (x := x) (y := y) (z := z) (w := w) callee
-        exact ⟨h.safe, fun ys => by simpa [Result, Outcome.render, fourBytes, Ty.cells] using h.exact ys⟩
-      | [] | [_] | [_,_] | [_,_,_] | _ :: _ :: _ :: _ :: _ :: _ => simp at len
+    obtain ⟨r, cells, rfl, len, _⟩ := admitted.checked rfl
+    match cells, len with
+    | [x,y,z,w], _ =>
+      have h := body.success (rc := rc) (p := p) (r := r) (x := x) (y := y) (z := z) (w := w) callee
+      exact ⟨h.safe, fun ys => by simpa [Result, Outcome.render, fourBytes, Ty.cells] using h.exact ys⟩
 
 
 /-- Mathematical middle lane. -/
@@ -348,13 +298,6 @@ theorem Three.exact {heap : Heap} (h : Three heap p x y z w) :
       vs = [[r],[p+5+5+5],[0,0,lane (lane (lane x y) z) w]] := by
   obtain ⟨one,two,three⟩ := h
   simp [Success,one.middle,two.middle,three.middle]
-
-theorem lane_byte (hx : x.val < 2^8) (hy : y.val < 2^8) :
-    (lane x y).val = x.val ^^^ y.val ∧ (lane x y).val < 2^8 := by
-  have small := Nat.xor_lt_two_pow hx hy
-  unfold lane
-  rw [MathUnsigned.read_nat small (by decide)]
-  exact ⟨rfl, small⟩
 
 /-- Empty memory admits no successful bitwise invocation. -/
 theorem missing_first {heap : Heap}
@@ -401,8 +344,6 @@ def records (a b c d : Felt) : List Felt :=
   let y := lane x c
   [a,b] ++ bitwiseOutputs [a,b] ++ [x,c] ++ bitwiseOutputs [x,c] ++
     [y,d] ++ bitwiseOutputs [y,d]
-
-theorem records_length (a b c d : Felt) : (records a b c d).length = 15 := rfl
 
 /-- No nonemptiness postulate is needed. Fifteen cells realize the three
 exact records for arbitrary inputs at a zero segment base. -/

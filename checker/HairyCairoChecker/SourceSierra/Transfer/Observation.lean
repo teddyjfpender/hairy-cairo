@@ -32,9 +32,6 @@ def SierraView (p : V1.Sierra) (rc : Fin (2^63)) (r : Request) (answer : Observa
   ∃ f : SFunc, ∃ H vs o, p.funcs[0]? = some f ∧ Run p rc r.payer r.payee r.amount H vs ∧
     Reads True p .family f H.heap vs o ∧ observe o = some answer
 
-private theorem small (n : Nat) (bound : n < 2^128) : (Felt.ofNat' n).val = n := by
-  rw [Felt.val_ofNat', Nat.mod_eq_of_lt (Nat.lt_trans bound (show 2^128 < PRIME by decide))]
-
 /-- The successful values are natural balances. Neither addition nor
 subtraction uses a field reduction on the payment branch. -/
 theorem observe_outcome (r : Request) :

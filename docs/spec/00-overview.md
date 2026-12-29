@@ -34,18 +34,18 @@
 | CASM refines Sierra (results, panics, gas bound, builtin pointers) | `hc-check` + Lean proof of checker soundness | Proof |
 | Every hint output constrained | `hc-check` (per-libfunc lemma + glue rule) | Proof |
 | CASM bytes decode to the CASM-IR in the certificate | `hc-check` | Proof (decoder is in spec) |
-| LIR refines to Sierra (from M4) | `hc-check` | Proof |
+| Sierra matches LIR, the last form inside our front end | `hc-check lir-sierra` | Proof, only for the LIR. Nothing in this check compares the LIR with the source |
+| Sierra follows the Cairo source, for the programs that [chapter 24](24-source-to-sierra.md) supports | `hc-check` | Proof, about our own model of Cairo |
 | Our output equals upstream output | `rs/hc-conform` against the oracle | Test (corpus) |
 | Haskell output equals Rust output | `rs/hc-conform` | Test (corpus + generated programs) |
 | Front end agrees with upstream front end | `rs/hc-conform` on Sierra semantics (execution) | Test |
 | Cost metrics are honest | `rs/hc-bench` with provenance; reruns in CI | Reproduction |
 
-## Milestone view
+## What exists today
 
-M0 scaffold → M1 certified Sierra→CASM for a libfunc subset, byte-identical to upstream
-→ M2 all libfuncs + forgeries in CI → M3 cost-driven optimiser with lower bounds → M4
-certified LIR→Sierra → M5 own front end with Core lint → M6 Rust production parity.
-Details and exit criteria in [13-roadmap](13-roadmap.md).
+[What is ready, command by command](../reference/command-status.md) has the state of each command, and
+[What verification covers](../reference/coverage.md) the numbers. The first plan, with the milestones M0 to M6 that some
+chapters name, is in [the roadmap](13-roadmap.md). It is history.
 
 ## Why Sierra→CASM first
 

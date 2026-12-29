@@ -117,12 +117,10 @@ theorem realized {op : Op} {v : Sierra.Value} (h : Input op v) : Realized v := b
   have width := (typed h).2
   let s := start v.length
   let rs := [slots v.length]
-  let c : Compiled := ⟨[], [⟨.fallthrough, 0, 0, rs⟩], 0, none⟩
-  have setting : c.Setting passthrough rs (image v) s [v] := by
-    exact ⟨by simp [c, Loaded, wordsOf], by simp [s, start], by simp [s, start]; omega,
-      by simp [c, InRange, Compiled.size, codeSize_nil, Exit.pc],
-      by simp [rs, s, evalRefs, MathStructural.input], trivial, by simp [c, RcHyp], fun _ => rfl⟩
-  have exit : ¬ InRange s.pc c.size s.pc := by simp [c, InRange, Compiled.size, codeSize_nil]
-  exact ⟨c,rfl,rfl,setting,.done _,exit,conditional rfl setting (.done _) exit⟩
+  have setting : (Compiled.names rs).Setting passthrough rs (image v) s [v] :=
+    .names (by simp [s, start]) (by simp [s, start]; omega)
+      (by simp [rs, s, evalRefs, MathStructural.input]) trivial fun _ => rfl
+  have exit := Compiled.names_outside rs s.pc s.pc
+  exact ⟨_,rfl,rfl,setting,.done _,exit,conditional rfl setting (.done _) exit⟩
 
 end HairyCairoSpec.Refine.MathReinterpret

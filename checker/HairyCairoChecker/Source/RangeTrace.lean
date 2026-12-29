@@ -1,12 +1,13 @@
+import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Symbolic execution with checked range accesses
+/-!
+# Runs of functions with range checks
 
-A frame puts the original arguments, saved return links, temporaries
-and range segment in one finite image. The checker matches every
-range-dependent operation against its site, starting registers and
-access width. The trace proves those premises on every live prefix,
-including at the returning frame.
+The counterpart of `Leaf` for a function that uses the range-check builtin. One finite image holds the arguments,
+the saved links, the temporaries and the range-check cells. The checker compares every operation that depends on a
+range with its site, its registers at the start and the width of its access. The trace then proves these premises
+on every live prefix, up to the state in which the function returns.
 -/
 
 namespace HairyCairoChecker.Source.RangeTrace
@@ -131,23 +132,6 @@ structure Trace (b : Body) (args vs : List Sierra.Value) (image : Array Felt) (s
 
 variable {b : Body} {args vs : List Sierra.Value} {image : Array Felt} {steps : Nat} {stop : Registers}
 
-private theorem prefixState {m : Memory} {P Q : Registers → Prop} {n : Nat} {s t : Registers}
-    (run : RunS m P n s t) (endAt : ¬ Q t) :
-    ∀ k u, RunS m Q k s u → P u ∨ u = t := by
-  induction run with
-  | done =>
-    intro _ _ other
-    cases other with
-    | done => exact .inr rfl
-    | step live => exact (endAt live).elim
-  | step live hs _ ih =>
-    intro _ _ other
-    cases other with
-    | done => exact .inl live
-    | step _ step rest =>
-      cases Automatic.uniqueStep hs step
-      exact ih endAt _ _ rest
-
 /-- On the actual execution of this image, the range assumption for
 any matching statement holds at every visited machine state. -/
 private theorem rangeAt {u : Registers} {c : Compiled} (x : Trace b args vs image steps stop)
@@ -171,34 +155,24 @@ theorem Trace.safe {A : Annot} (x : Trace b args vs image steps stop) (ok : b.re
   simp only [Body.ready,Bool.and_eq_true,decide_eq_true_eq] at ok
   obtain ⟨⟨⟨bound,atRet⟩,before⟩,ranges⟩ := ok
   have ret : A.RetPc 1 stop.pc := x.endAt.1.symm ▸ (Automatic.atReturn_iff _ _).mp atRet
-  refine ⟨RunS.mono ?_ x.path,ret,x.endAt.2.1,?_⟩
-  · intro u hu
-    obtain ⟨lo,hi,_,atPC⟩ := hu
-    have skip := (Bool.and_eq_true_iff.mp atPC).1
+  refine path_of x.path (fun u ⟨lo,hi,top,atPC⟩ => ⟨by omega,by omega,top,fun h => ?_⟩)
+    ret x.endAt.2.1 x.endAt.2.2.1 fun u seen j c pc hj hc => ?_
+  · have skip := (Bool.and_eq_true_iff.mp atPC).1
     have own := List.all_eq_true.mp before u.pc (List.mem_range.mpr hi)
     simp only [Bool.or_eq_true,decide_eq_true_eq] at own
     have no := own.resolve_left (fun h => by
       rcases h with early | excluded
       · exact Nat.not_lt_of_le lo early
       · rw [excluded] at skip; contradiction)
-    refine ⟨.inl ⟨by omega,by omega⟩,fun h => ?_⟩
     simp [(Automatic.atReturn_iff _ _).mpr h.1] at no
-  intro i u run
-  have done : ¬ A.Live (Automatic.memoryAt image) false 1 (b.start args).fp stop :=
-    fun h => h.2 ⟨ret,x.endAt.2.1⟩
-  have state : u.ap < 2^64 ∧ u.pc ≤ b.last ∧ b.position u := by
-    rcases prefixState x.path done i u run with hu | rfl
-    · exact ⟨Nat.lt_of_le_of_lt hu.2.2.1 x.endAt.2.2.1,Nat.le_of_lt hu.2.1,hu.2.2.2⟩
-    · exact ⟨x.endAt.2.2.1,Nat.le_of_eq x.endAt.1,x.endAt.2.2.2.2⟩
-  refine ⟨state.1,fun j c pc hj hc => ?_⟩
-  have h := List.all_eq_true.mp ranges j (List.mem_range.mpr hj)
-  have extra : 1 + b.entry ≤ u.pc := by
-    rcases prefixState x.path done i u run with hu | rfl
-    · exact hu.1
-    · rw [x.endAt.1]
-      exact x.fromEntry
-  simp only [← pc,ite_eq_left (And.intro extra state.2.1),hc,Option.all_some] at h
-  exact rangeAt x h state.2.2
+  · have state : (1 + b.entry ≤ u.pc ∧ u.pc ≤ b.last) ∧ b.position u := by
+      rcases seen with hu | rfl
+      · exact ⟨⟨hu.1,Nat.le_of_lt hu.2.1⟩,hu.2.2.2⟩
+      · rw [x.endAt.1]
+        exact ⟨⟨x.fromEntry,Nat.le_refl _⟩,x.endAt.2.2.2.2⟩
+    have h := List.all_eq_true.mp ranges j (List.mem_range.mpr hj)
+    simp only [← pc,ite_eq_left state.1,hc,Option.all_some] at h
+    exact rangeAt x h state.2
 
 /-- Lift a symbolic body to the original typed program and its actual
 execution. The checker fixes grouping and Sierra semantics. -/
@@ -214,14 +188,11 @@ theorem Trace.execution {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta} {r 
   have len : c.bytecode.size = b.words.length := by rw [← Array.length_toList,code]
   have entryAt : Automatic.start c b.entry args = b.start args := by
     simp only [Automatic.start,Body.start,len]
-  have path := x.safe ready
-  have run : Automatic.Run p c t md r f args (Automatic.memoryAt image)
-      1 (Automatic.start c b.entry args) stop := by
-    rw [entryAt]
-    exact ⟨⟨b.entry,entry,rfl⟩,code.symm ▸ x.code,by rw [len];exact fits,
-      fun _ => rfl,rfl,x.params,path.ret,path.frame,false,steps,path.steps,
-      fun i u h => (path.safe i u h).1,fun i u j k h => (path.safe i u h).2 j k⟩
-  exact ⟨ok,(Automatic.evaluate_iff_stack ok input run output).mpr x.result,
-    entry,run,by rw [entryAt];exact path.steps,x.result,x.ret,x.frame,x.pc,x.last⟩
+  have frame : Frame (annotOf p c t md r.envs) (Automatic.memoryAt image) c.bytecode.toList
+      steps (Automatic.start c b.entry args) stop args.flatten vs.flatten := by
+    rw [entryAt,code]
+    exact ⟨x.safe ready,x.code,x.params,x.result,x.ret,x.frame,x.pc,x.last⟩
+  have bound : 1 + c.bytecode.size < 2^64 := by rwa [len]
+  exact frame.execution entry bound ok (frame.evaluated entry bound ok input output)
 
 end HairyCairoChecker.Source.RangeTrace

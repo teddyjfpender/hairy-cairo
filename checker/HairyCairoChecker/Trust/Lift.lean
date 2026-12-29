@@ -1,5 +1,7 @@
+import HairyCairoSpec.Opt.Embed
 import HairyCairoSpec.Refine.Soundness
 import HairyCairoSpec.Trust.Contracts
+import HairyCairoSpec.Refine.EnvReads
 
 /-! # Lifting a Sierra execution through builtin-pointer provenance
 
@@ -94,100 +96,30 @@ theorem Contracts.right {F : AirFns} {H : Heap} {b : Kind → Felt} {lo mid hi :
     (h : Contracts F H b lo hi) (le : ∀ K, lo K ≤ mid K) : Contracts F H b mid hi :=
   fun K j a z => h K j (Nat.le_trans (le K) a) z
 
-theorem get_index {V : Env Value} {args : List Nat} {vals : List Value} {a v : Nat}
-    (get : V.get args = some vals) (at_ : args[a]? = some v) :
-    ∃ x, V.find? v = some x ∧ vals[a]? = some x := by
-  induction args generalizing vals a with
-  | nil => cases at_
-  | cons y ys ih =>
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at get
-    obtain ⟨x, hx, rest, hrest, rfl⟩ := get
-    cases a with
-    | zero =>
-      simp only [List.getElem?_cons_zero, Option.some.injEq] at at_
-      subst at_
-      exact ⟨x, hx, rfl⟩
-    | succ a =>
-      simp only [List.getElem?_cons_succ] at at_ ⊢
-      exact ih hrest at_
-
-theorem get_length {V : Env Value} {args : List Nat} {vals : List Value}
-    (get : V.get args = some vals) : vals.length = args.length := by
-  induction args generalizing vals with
-  | nil => simp only [Env.get, List.mapM_nil, Option.pure_def, Option.some.injEq] at get; subst get; rfl
-  | cons y ys ih =>
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at get
-    obtain ⟨x, -, rest, hrest, rfl⟩ := get
-    simp [ih hrest]
-
-theorem find_setAll_not {e : Env Value} {xs : List Nat} {as : List Value} {y : Nat}
-    (h : y ∉ xs) : (e.setAll xs as).find? y = e.find? y := by
-  induction xs generalizing e as with
-  | nil => cases as <;> rfl
-  | cons x xs ih =>
-    cases as with
-    | nil => rfl
-    | cons a as =>
-      simp only [List.mem_cons, not_or] at h
-      simp only [Env.setAll]
-      rw [ih h.2, Env.find?_set, ite_eq_right_iff.mpr (fun e => absurd e h.1)]
+private theorem same_place {y : Nat} : ∀ {xs : List Nat} {i j : Nat}, xs.count y = 1 → xs[i]? = some y → xs[j]? = some y → i = j
+  | [], _, _, _, h, _ => by cases h
+  | _ :: _, 0, 0, _, _, _ => rfl
+  | x :: xs, i, j, once, hi, hj => by
+    have later {k : Nat} (h : (x :: xs)[k + 1]? = some y) : 0 < xs.count y :=
+      List.count_pos_iff.mpr (List.mem_of_getElem? h)
+    rw [List.count_cons] at once
+    match i, j with
+    | 0, 0 => rfl
+    | 0, j + 1 => cases hi; have := later hj; simp at once; omega
+    | i + 1, 0 => cases hj; have := later hi; simp at once; omega
+    | i + 1, j + 1 => exact congrArg (· + 1) (same_place (by have := later hi; omega) hi hj)
 
 theorem find_setAll_at {e : Env Value} {xs : List Nat} {as : List Value} {y j : Nat}
     (once : xs.count y = 1) (at_ : xs[j]? = some y) (len : j < as.length) :
-    (e.setAll xs as).find? y = as[j]? := by
-  induction xs generalizing e as j with
-  | nil => cases at_
-  | cons x xs ih =>
-    cases as with
-    | nil => cases len
-    | cons a as =>
-      simp only [Env.setAll]
-      cases j with
-      | zero =>
-        simp only [List.getElem?_cons_zero, Option.some.injEq] at at_
-        subst at_
-        have none : x ∉ xs := by
-          intro m
-          have := List.count_pos_iff.mpr m
-          simp only [List.count_cons_self] at once
-          omega
-        rw [find_setAll_not none, Env.find?_set, ite_eq_left_iff.mpr (fun h => absurd rfl h)]
-        rfl
-      | succ j =>
-        simp only [List.getElem?_cons_succ] at at_ ⊢
-        have ne : y ≠ x := by
-          rintro rfl
-          have m : y ∈ xs := List.mem_of_getElem? at_
-          have := List.count_pos_iff.mpr m
-          simp only [List.count_cons_self] at once
-          omega
-        have once' : xs.count y = 1 := by
-          rw [List.count_cons] at once
-          simpa [beq_iff_eq, ne, Ne.symm ne] using once
-        exact ih once' at_ (by simpa using len)
-
-theorem find_drop_not {V : Env Value} {args : List Nat} {y : Nat} (h : y ∉ args) :
-    (V.drop args).find? y = V.find? y := by
-  rw [Env.find?_drop]
-  have : args.contains y = false := by simpa using h
-  rw [this]
-  rfl
+    (e.setAll xs as).find? y = as[j]? :=
+  Env.find?_setAll_unique at_ (fun _ h => same_place once h at_) len
 
 theorem chain_zero (w : Nat) (b : Felt) : Chain w b 0 = b := by
-  simp only [Chain, Nat.zero_mul]
-  apply Fin.ext
-  simp [Felt.val_add, Felt.val_ofNat', Nat.mod_eq_of_lt b.isLt]
-
-theorem ofNat'_add (x y : Nat) : Felt.ofNat' x + Felt.ofNat' y = Felt.ofNat' (x + y) := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', ← Nat.add_mod]
+  rw [Chain, Nat.zero_mul, HairyCairoSpec.Felt.add_ofNat'_zero]
 
 theorem chain_add (w : Nat) (b : Felt) (k s : Nat) :
     Chain w b k + Felt.ofNat' (s * w) = Chain w b (k + s) := by
-  simp only [Chain]
-  rw [HairyCairoSpec.Felt.add_assoc', ofNat'_add, Nat.add_mul]
+  rw [Chain, HairyCairoSpec.Felt.add_offset, ← Nat.add_mul, ← Chain]
 
 /-- **Provenance lift.** -/
 theorem lift {F : AirFns} {T : Table} {P Q : Nat → Option PStmt}
@@ -205,7 +137,7 @@ theorem lift {F : AirFns} {T : Table} {P Q : Nat → Option PStmt}
     obtain ⟨same, rets⟩ := h
     refine ⟨k, fun _ => Nat.le_refl _, fun _ _ => rfl, ?_, fun _ => .ret same get⟩
     intro K v r hv
-    obtain ⟨x, hx, hr⟩ := get_index get (rets K v r hv)
+    obtain ⟨x, hx, hr⟩ := Env.get_at get (rets K v r hv)
     rw [inv K v r hv] at hx
     cases hx
     exact hr

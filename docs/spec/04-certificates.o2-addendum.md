@@ -1,5 +1,8 @@
 # 04 Certificates: addendum for the O2 pilot (`hc-cert/casm-o2/v0`)
 
+> **History.** This was the proposal for the second optimizer pilot. Today `hc optimize` keeps a rewrite only if
+> `hc-check casm-o2` accepts it. The program `hc-o2` is now the rule `o2` of `hc-opt`. [Chapter 27](27-optimizer.md) describes the present certificate and what each check covers.
+
 Status: proposed addendum to [04-certificates](04-certificates.md), written on branch `o2/casm`
 for the O2 pilot ([07-optimiser.o2-addendum](07-optimiser.o2-addendum.md)). It does not change
 chapter 04 or the checker.

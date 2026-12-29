@@ -47,14 +47,6 @@ private theorem cell_mono (le : m.Le m') {c : CellExpr} {v : Felt} (h : c.eval m
     cases op <;> simp only [CellExpr.eval, Option.bind_eq_some_iff, Option.map_eq_some_iff] at * <;>
       (obtain ⟨p, hp, a, ha, hv⟩ := h; exact ⟨p, read_mono le hp, a, operand_mono le ha, hv⟩)
 
-private theorem mapM_mono {α β : Type} {f g : α → Option β} (h : ∀ a b, f a = some b → g a = some b) :
-    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → xs.mapM g = some ys
-  | [], _, e => e
-  | x :: xs, ys, e => by
-    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def] at *
-    obtain ⟨y, hy, zs, hz, r⟩ := e
-    exact ⟨y, h _ _ hy, zs, mapM_mono h hz, r⟩
-
 theorem refs_mono (le : m.Le m') {rs : List RefExpr} {vs : List Sierra.Value} (h : evalRefs m s rs = some vs) :
     evalRefs m' s rs = some vs :=
   mapM_mono (fun _ _ => mapM_mono fun _ _ => cell_mono le) h

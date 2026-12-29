@@ -23,9 +23,7 @@ def arraySlice (n : Nat) : LibfuncSem where
      (br = 1 ∧ (stop - (b - a + 1)).val < 2 ^ 128 ∧ ws = [[rc + 1]]))
 
 theorem arraySlice_det (n : Nat) : (arraySlice n).Deterministic := by
-  rintro vs b b' ws ws' - ⟨p, a, e, i, l, rfl, h⟩ ⟨q, a', e', i', l', he, h'⟩
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩ := he
+  rintro vs b b' ws ws' - ⟨p, a, e, i, l, rfl, h⟩ ⟨q, a', e', i', l', ⟨⟩, h'⟩
   have k := sub_add_sub_add_one ((i + l) * Felt.ofNat' n) (e - a)
   rcases h with ⟨rfl, h₀, rfl⟩ | ⟨rfl, h₁, rfl⟩ <;>
     rcases h' with ⟨rfl, h₂, rfl⟩ | ⟨rfl, h₃, rfl⟩

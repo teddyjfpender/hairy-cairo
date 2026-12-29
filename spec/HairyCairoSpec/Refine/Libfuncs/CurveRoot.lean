@@ -37,18 +37,14 @@ def ecFromXImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
 
 theorem ecFromXImpl_sound {ins : List RefExpr} {c : Compiled} {T : Int}
     (h : ecFromXImpl T ins = some c) : c.Implements Curve.fromX ins := by
-  unfold ecFromXImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl ecFromXImpl at h with ⟨⟨rc,k⟩, hr, h⟩
   rename_i r cx
-  obtain ⟨⟨rc,k⟩, hr, h⟩ := Option.bind_eq_some_iff.mp h
   apply Decision.sound (sem := fun _ => Curve.fromX) h
   intro mem s vs e checks flag hf
   have hflag := hf
   obtain ⟨v, _, hv, tail, rfl⟩ := evalRefs_cons.mp e.inputs
   obtain ⟨p, hp, rfl⟩ := RefExpr.eval_asBuffer hr hv
-  obtain ⟨x, _, hx, done, rfl⟩ := inputCell (c := cx) rfl tail
-  cases done
+  obtain ⟨x, _, hx, ⟨⟩, rfl⟩ := inputCell rfl tail
   obtain ⟨y, hy⟩ := read_tmp s 4 e.total
   obtain ⟨rhs, square, sub, -⟩ := Checks.holds_append checks
   have sum := read_curveRhs hx rhs

@@ -1,0 +1,2998 @@
+{
+ "cairo": "2.22.0",
+ "contracts": {
+  "death-mountain-renderer": {
+   "calls": [
+    {
+     "effects_sha256": "d00583268c0dc8377921dddb8c4cf0e0edb08e5a5ba98f9ec008b72264e1cb74",
+     "gas_consumed": [
+      188633,
+      188633
+     ],
+     "name": "constructor",
+     "status": "success",
+     "steps": [
+      687,
+      687
+     ]
+    },
+    {
+     "effects_sha256": "d8f70c1bd243e60d0b5c5b40077b98994b630dfcbf18172cb84ce4e36752d276",
+     "gas_consumed": [
+      225900,
+      225900
+     ],
+     "name": "mint",
+     "status": "success",
+     "steps": [
+      359,
+      359
+     ]
+    },
+    {
+     "effects_sha256": "68cd699ec6afd59aa6341b64b981af4025d8d559dca1d72a19e7eacbfe09e657",
+     "gas_consumed": [
+      32710,
+      30930
+     ],
+     "name": "owner_of",
+     "status": "success",
+     "steps": [
+      90,
+      73
+     ]
+    },
+    {
+     "effects_sha256": "ba50500274ab0415e93004294bf1f7d6ff5bf6a220431991620e2fe414ab6b51",
+     "gas_consumed": [
+      43640,
+      42080
+     ],
+     "name": "balance_of",
+     "status": "success",
+     "steps": [
+      89,
+      75
+     ]
+    },
+    {
+     "effects_sha256": "68cd699ec6afd59aa6341b64b981af4025d8d559dca1d72a19e7eacbfe09e657",
+     "gas_consumed": [
+      1328930,
+      1328930
+     ],
+     "name": "token_uri",
+     "status": "success",
+     "steps": [
+      10813,
+      10813
+     ]
+    },
+    {
+     "effects_sha256": "acb9a4f40a41e534e9c2007a836f6bdf325232cab6b64a7b4d4c0c8fa10e4a62",
+     "gas_consumed": [
+      91600,
+      91600
+     ],
+     "name": "approve",
+     "status": "success",
+     "steps": [
+      222,
+      222
+     ]
+    },
+    {
+     "effects_sha256": "8a8b4d1d6bf2400713da50d6b4f87c519ac15b2894b2509919336d845cd08f3a",
+     "gas_consumed": [
+      361880,
+      361880
+     ],
+     "name": "transfer_from",
+     "status": "success",
+     "steps": [
+      605,
+      605
+     ]
+    },
+    {
+     "effects_sha256": "3789028dde6522e4bc501274f6da14d7e46c333d00a2d5a931b0275131820ba2",
+     "gas_consumed": [
+      32710,
+      30930
+     ],
+     "name": "owner_of",
+     "status": "success",
+     "steps": [
+      90,
+      73
+     ]
+    },
+    {
+     "effects_sha256": "a687183aab1815bf79d886e8c095bb9100bab4e0ba577480c2e9519bfb00fb23",
+     "gas_consumed": [
+      43640,
+      42080
+     ],
+     "name": "balance_of",
+     "status": "success",
+     "steps": [
+      89,
+      75
+     ]
+    }
+   ],
+   "class_id": [
+    "ed794d8da0d4b08fef213c71366885ac2d34ace701378a9e97d8e04f40d3c24f",
+    "fc2d14e832edb26095a2d02c12a1bc5f17eeb42b5d3408aa12704992a9c27252"
+   ],
+   "kept": [
+    {
+     "function": 0,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 21, old row 3506, new row 36779"
+    },
+    {
+     "function": 1,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 2,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 3,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 6,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 7,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 7, old row 1289, new row 2949"
+    },
+    {
+     "function": 8,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 38, old row 7408, new row 1503"
+    },
+    {
+     "function": 10,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 40, old row 7878, new row 1944"
+    },
+    {
+     "function": 11,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 11, old row 1859, new row 1859"
+    },
+    {
+     "function": 14,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 15,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 15, old row 2752, new row 4412"
+    },
+    {
+     "function": 17,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 40, old row 7878, new row 3233"
+    },
+    {
+     "function": 18,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 18, old row 3148, new row 3148"
+    },
+    {
+     "function": 19,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    6715,
+    7148
+   ],
+   "unfolded": [
+    {
+     "function": 4,
+     "statements": [
+      122,
+      223
+     ]
+    },
+    {
+     "function": 5,
+     "statements": [
+      119,
+      223
+     ]
+    },
+    {
+     "function": 9,
+     "statements": [
+      125,
+      425
+     ]
+    },
+    {
+     "function": 12,
+     "statements": [
+      122,
+      223
+     ]
+    },
+    {
+     "function": 13,
+     "statements": [
+      119,
+      223
+     ]
+    },
+    {
+     "function": 16,
+     "statements": [
+      125,
+      425
+     ]
+    }
+   ],
+   "words": [
+    15167,
+    16447
+   ]
+  },
+  "golden-token": {
+   "calls": [
+    {
+     "effects_sha256": "a1cdf677515745c9a68d0eb5b950deb9f167490903e39a96c1f905e0366748cf",
+     "gas_consumed": [
+      323913,
+      323913
+     ],
+     "name": "constructor",
+     "status": "success",
+     "steps": [
+      833,
+      833
+     ]
+    },
+    {
+     "effects_sha256": "b68c50d35a93f7195f7481ce3a2829ea44213bfc9037fc031efb65218058b2ad",
+     "gas_consumed": [
+      108090,
+      108090
+     ],
+     "name": "royalty_info",
+     "status": "success",
+     "steps": [
+      347,
+      347
+     ]
+    },
+    {
+     "effects_sha256": "d9812d30ba6a3602971ee9074ff81a99b031aba3e52b1e994696caa6d291fa0a",
+     "gas_consumed": [
+      81080,
+      77580
+     ],
+     "name": "set_token_royalty",
+     "status": "success",
+     "steps": [
+      161,
+      126
+     ]
+    },
+    {
+     "effects_sha256": "a67955a34c1ca0b39327792d6c9d4a27c29e9f7e0d9fe626f60e1d1bc3ddd81d",
+     "gas_consumed": [
+      73600,
+      73600
+     ],
+     "name": "royalty_info",
+     "status": "success",
+     "steps": [
+      302,
+      302
+     ]
+    },
+    {
+     "effects_sha256": "e89d19cc8eab8496d2a7ca6a4d0640740b6ab6d0f3c398a0850d2b2b0a21bcf8",
+     "gas_consumed": [
+      98700,
+      93900
+     ],
+     "name": "transfer_ownership",
+     "status": "success",
+     "steps": [
+      153,
+      113
+     ]
+    },
+    {
+     "effects_sha256": "7609698e0ba0335c39131435a9563d0b4b619f7f4e2231e23725262d0e9f2ba1",
+     "gas_consumed": [
+      18480,
+      18480
+     ],
+     "name": "owner",
+     "status": "success",
+     "steps": [
+      33,
+      33
+     ]
+    },
+    {
+     "effects_sha256": "6d908b4ce7a88b7624127bf1beb8e2496b2f3fd22cd86b8ce13e866810f69e94",
+     "gas_consumed": [
+      66830,
+      65330
+     ],
+     "name": "set_default_royalty",
+     "status": "success",
+     "steps": [
+      103,
+      88
+     ]
+    },
+    {
+     "effects_sha256": "0ee7dbc6aea26df41fd4061f60ad7b97198541fc29b6ae0575b57ecc8949f833",
+     "gas_consumed": [
+      108090,
+      108090
+     ],
+     "name": "royalty_info",
+     "status": "success",
+     "steps": [
+      347,
+      347
+     ]
+    },
+    {
+     "effects_sha256": "a67955a34c1ca0b39327792d6c9d4a27c29e9f7e0d9fe626f60e1d1bc3ddd81d",
+     "gas_consumed": [
+      73600,
+      73600
+     ],
+     "name": "royalty_info",
+     "status": "success",
+     "steps": [
+      302,
+      302
+     ]
+    },
+    {
+     "effects_sha256": "b5b59a47ccbc47b8581328279389611a4010500bcaec54adb86aecc9e3e49283",
+     "gas_consumed": [
+      76630,
+      74930
+     ],
+     "name": "reset_token_royalty",
+     "status": "success",
+     "steps": [
+      120,
+      103
+     ]
+    },
+    {
+     "effects_sha256": "6d67afdff7815ca99fcb72eb19b9375eb65115ae21a25e8f2c8e93ee68b294b3",
+     "gas_consumed": [
+      108090,
+      108090
+     ],
+     "name": "royalty_info",
+     "status": "success",
+     "steps": [
+      347,
+      347
+     ]
+    }
+   ],
+   "class_id": [
+    "9d5751187dc6b0823b7524039883319dbea6862713ab4ffdfbbcf4096abd62dd",
+    "f994f34a1bfffee6d8d512e67a3a57aeba1481f6df1979c43ff55380de77ed42"
+   ],
+   "kept": [
+    {
+     "function": 0,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 1,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 2,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 3,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 11,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 12,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 13,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 59, old row 8052, new row 2053"
+    },
+    {
+     "function": 15,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 61, old row 8340, new row 2197"
+    },
+    {
+     "function": 16,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 16, old row 2112, new row 2112"
+    },
+    {
+     "function": 19,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 20,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 22,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 61, old row 8340, new row 3411"
+    },
+    {
+     "function": 23,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 23, old row 3326, new row 3326"
+    },
+    {
+     "function": 25,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 26,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 27,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 29,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 30,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 32,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 68, old row 9752, new row 5293"
+    },
+    {
+     "function": 37,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    14995,
+    16218
+   ],
+   "unfolded": [
+    {
+     "function": 4,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 5,
+     "statements": [
+      81,
+      331
+     ]
+    },
+    {
+     "function": 6,
+     "statements": [
+      59,
+      262
+     ]
+    },
+    {
+     "function": 7,
+     "statements": [
+      81,
+      331
+     ]
+    },
+    {
+     "function": 8,
+     "statements": [
+      59,
+      262
+     ]
+    },
+    {
+     "function": 9,
+     "statements": [
+      122,
+      223
+     ]
+    },
+    {
+     "function": 10,
+     "statements": [
+      119,
+      223
+     ]
+    },
+    {
+     "function": 14,
+     "statements": [
+      148,
+      409
+     ]
+    },
+    {
+     "function": 17,
+     "statements": [
+      122,
+      223
+     ]
+    },
+    {
+     "function": 18,
+     "statements": [
+      119,
+      223
+     ]
+    },
+    {
+     "function": 21,
+     "statements": [
+      148,
+      409
+     ]
+    },
+    {
+     "function": 24,
+     "statements": [
+      147,
+      177
+     ]
+    },
+    {
+     "function": 28,
+     "statements": [
+      114,
+      142
+     ]
+    },
+    {
+     "function": 31,
+     "statements": [
+      102,
+      125
+     ]
+    },
+    {
+     "function": 33,
+     "statements": [
+      113,
+      313
+     ]
+    },
+    {
+     "function": 34,
+     "statements": [
+      53,
+      176
+     ]
+    },
+    {
+     "function": 35,
+     "statements": [
+      191,
+      455
+     ]
+    },
+    {
+     "function": 36,
+     "statements": [
+      115,
+      296
+     ]
+    }
+   ],
+   "words": [
+    32648,
+    35852
+   ]
+  },
+  "number-guess": {
+   "calls": [
+    {
+     "effects_sha256": "c725877291f1cac6594184b2e7a0828f64df0ec9ddbe693f3debe9c9fda37189",
+     "gas_consumed": [
+      18110,
+      18110
+     ],
+     "name": "settings_count",
+     "status": "success",
+     "steps": [
+      30,
+      30
+     ]
+    },
+    {
+     "effects_sha256": "003305b2f089de663fdbb7263eee837da05892c5c926d58aeefe8698d1498660",
+     "gas_consumed": [
+      240112,
+      240112
+     ],
+     "name": "create_settings",
+     "status": "success",
+     "steps": [
+      657,
+      657
+     ]
+    },
+    {
+     "effects_sha256": "c7b084649845259f50c125119a1fe78a1cc0e1798aa322b95437c567d7a35c17",
+     "gas_consumed": [
+      218362,
+      218362
+     ],
+     "name": "create_settings",
+     "status": "success",
+     "steps": [
+      593,
+      593
+     ]
+    },
+    {
+     "effects_sha256": "0bf418592668b3189151c69c761bc7b05828db2d4021ad1829e836c1a71da2b6",
+     "gas_consumed": [
+      18110,
+      18110
+     ],
+     "name": "settings_count",
+     "status": "success",
+     "steps": [
+      30,
+      30
+     ]
+    },
+    {
+     "effects_sha256": "2cf25156f647bfaa629df2edd13303635d2446e897f002161bc3bad99ae17ba4",
+     "gas_consumed": [
+      668928,
+      668928
+     ],
+     "name": "settings_exist_batch",
+     "status": "success",
+     "steps": [
+      1995,
+      1995
+     ]
+    },
+    {
+     "effects_sha256": "6891b218f18a7c91f6a099d9a45e16dd4ce863640ab04f781489d2723af35ad2",
+     "gas_consumed": [
+      291752,
+      291752
+     ],
+     "name": "settings_details",
+     "status": "success",
+     "steps": [
+      1373,
+      1373
+     ]
+    },
+    {
+     "effects_sha256": "8a79f4bd62858eb8e386929aedd97fb92d79627d5fd7a01743972cecfbe9ddd4",
+     "gas_consumed": [
+      205682,
+      205682
+     ],
+     "name": "create_objective",
+     "status": "success",
+     "steps": [
+      575,
+      575
+     ]
+    },
+    {
+     "effects_sha256": "bc2b7b89baf2532bd867f4e687fe6420e6b9c42f8298b4223d305867a9c5cce9",
+     "gas_consumed": [
+      18110,
+      18110
+     ],
+     "name": "objectives_count",
+     "status": "success",
+     "steps": [
+      30,
+      30
+     ]
+    },
+    {
+     "effects_sha256": "696f8db89f4bc2499c863881653282bc1160085bb2e58a44ffd5e4c84e28dfb2",
+     "gas_consumed": [
+      140770,
+      140770
+     ],
+     "name": "objective_exists_batch",
+     "status": "success",
+     "steps": [
+      404,
+      404
+     ]
+    },
+    {
+     "effects_sha256": "5249622518c50171ec5f1782f7ac8826678ed6023e0093c8490b3b6ed9d1d321",
+     "gas_consumed": [
+      195552,
+      195552
+     ],
+     "name": "objectives_details",
+     "status": "success",
+     "steps": [
+      756,
+      756
+     ]
+    }
+   ],
+   "class_id": [
+    "db2d26da9144c0ee6350705e4ff66c187f766d21ef29264e8ddbd4447345163e",
+    "e903d832bf4da8f7af36cb7237d46caca01c0dfca7df63f361992ec5602f4459"
+   ],
+   "kept": [
+    {
+     "function": 2,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 3,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 5,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 6,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 7,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 8,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 9,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 10,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 11,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 12,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 13,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 16,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 68, old row 13220, new row 2588"
+    },
+    {
+     "function": 17,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 18,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 19,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 21,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 22,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 31,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 32,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 33,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 37,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 38,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    15759,
+    15994
+   ],
+   "unfolded": [
+    {
+     "function": 0,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 1,
+     "statements": [
+      97,
+      187
+     ]
+    },
+    {
+     "function": 4,
+     "statements": [
+      79,
+      104
+     ]
+    },
+    {
+     "function": 14,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 15,
+     "statements": [
+      117,
+      248
+     ]
+    },
+    {
+     "function": 20,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 23,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 24,
+     "statements": [
+      90,
+      176
+     ]
+    },
+    {
+     "function": 25,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 26,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 27,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 28,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 29,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 30,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 34,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 35,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 36,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 39,
+     "statements": [
+      147,
+      177
+     ]
+    }
+   ],
+   "words": [
+    35777,
+    36560
+   ]
+  },
+  "openzeppelin": {
+   "calls": [
+    {
+     "effects_sha256": "837b80ef1c794e7b6cb92fef54e153998ded38a260d29afa4104eb3edf7826db",
+     "gas_consumed": [
+      346962,
+      346962
+     ],
+     "name": "constructor",
+     "status": "success",
+     "steps": [
+      854,
+      854
+     ]
+    },
+    {
+     "effects_sha256": "ce3e873f014e686b8cb62b108957600b59386a0331829e982d318591d3944ae1",
+     "gas_consumed": [
+      35770,
+      34410
+     ],
+     "name": "total_supply",
+     "status": "success",
+     "steps": [
+      55,
+      43
+     ]
+    },
+    {
+     "effects_sha256": "8e0d09fb846d7c51283952a53bd1d460c71ed983a502f2f3da4afb60571cdd54",
+     "gas_consumed": [
+      43540,
+      41980
+     ],
+     "name": "balance_of",
+     "status": "success",
+     "steps": [
+      88,
+      74
+     ]
+    },
+    {
+     "effects_sha256": "7491a1c5e1a58fd0f16949babd22bc387eddccd1cad5687f91095b3bfb937f3d",
+     "gas_consumed": [
+      18480,
+      18480
+     ],
+     "name": "owner",
+     "status": "success",
+     "steps": [
+      33,
+      33
+     ]
+    },
+    {
+     "effects_sha256": "a74b10a3d8e168813e67daf1f6cfbc3ea3fc10c836ecd58969e655138e4f09cc",
+     "gas_consumed": [
+      196330,
+      173800
+     ],
+     "name": "transfer",
+     "status": "success",
+     "steps": [
+      359,
+      224
+     ]
+    },
+    {
+     "effects_sha256": "b7bd764e56daaff558efa108a3c41ad5fa1a9105278d0ea0001fc5028a88898a",
+     "gas_consumed": [
+      76430,
+      72830
+     ],
+     "name": "approve",
+     "status": "success",
+     "steps": [
+      158,
+      122
+     ]
+    },
+    {
+     "effects_sha256": "2c7439c0be92bca72d1de5bed1b02e66cc5f8f8f59f8142d7998d131f72d4b3b",
+     "gas_consumed": [
+      306170,
+      278110
+     ],
+     "name": "transfer_from",
+     "status": "success",
+     "steps": [
+      573,
+      386
+     ]
+    },
+    {
+     "effects_sha256": "fd6e48f56821de053d968eca54cdce385b835bd9b8c53bdfe0cf0a261ddd62db",
+     "gas_consumed": [
+      49400,
+      47840
+     ],
+     "name": "allowance",
+     "status": "success",
+     "steps": [
+      104,
+      90
+     ]
+    },
+    {
+     "effects_sha256": "8317db3e04a2fd3424236fb69c698ee6486f3ce4b99c84608bf13e549d06359a",
+     "gas_consumed": [
+      43540,
+      41980
+     ],
+     "name": "balance_of",
+     "status": "success",
+     "steps": [
+      88,
+      74
+     ]
+    },
+    {
+     "effects_sha256": "f07b2ff5badaeae07de7b7fac33b0f34c2bc6d92d5438d9e2e3b02ddd68093af",
+     "gas_consumed": [
+      43540,
+      41980
+     ],
+     "name": "balance_of",
+     "status": "success",
+     "steps": [
+      88,
+      74
+     ]
+    },
+    {
+     "effects_sha256": "ce3e873f014e686b8cb62b108957600b59386a0331829e982d318591d3944ae1",
+     "gas_consumed": [
+      35770,
+      34410
+     ],
+     "name": "total_supply",
+     "status": "success",
+     "steps": [
+      55,
+      43
+     ]
+    }
+   ],
+   "class_id": [
+    "65ef4efbd70fc2a63d722bdb106e3b803940a7c9a7ee830bd5c940a37cece5a5",
+    "c2c01425f0f39634d6322338c6d1ca1f42c4ba1ad20c1d2543f2971f5dae6a29"
+   ],
+   "kept": [
+    {
+     "function": 12,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 13,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 18,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    3402,
+    18917
+   ],
+   "unfolded": [
+    {
+     "function": 0,
+     "statements": [
+      84,
+      248
+     ]
+    },
+    {
+     "function": 1,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 2,
+     "statements": [
+      81,
+      339
+     ]
+    },
+    {
+     "function": 3,
+     "statements": [
+      56,
+      270
+     ]
+    },
+    {
+     "function": 4,
+     "statements": [
+      81,
+      339
+     ]
+    },
+    {
+     "function": 5,
+     "statements": [
+      56,
+      270
+     ]
+    },
+    {
+     "function": 6,
+     "statements": [
+      66,
+      149
+     ]
+    },
+    {
+     "function": 7,
+     "statements": [
+      107,
+      204
+     ]
+    },
+    {
+     "function": 8,
+     "statements": [
+      140,
+      253
+     ]
+    },
+    {
+     "function": 9,
+     "statements": [
+      211,
+      4992
+     ]
+    },
+    {
+     "function": 10,
+     "statements": [
+      270,
+      8424
+     ]
+    },
+    {
+     "function": 11,
+     "statements": [
+      174,
+      396
+     ]
+    },
+    {
+     "function": 14,
+     "statements": [
+      41,
+      53
+     ]
+    },
+    {
+     "function": 15,
+     "statements": [
+      66,
+      149
+     ]
+    },
+    {
+     "function": 16,
+     "statements": [
+      107,
+      204
+     ]
+    },
+    {
+     "function": 17,
+     "statements": [
+      270,
+      8424
+     ]
+    }
+   ],
+   "words": [
+    8604,
+    30592
+   ]
+  },
+  "openzeppelin-account": {
+   "calls": [
+    {
+     "effects_sha256": "a709ca650cab9bc159305efe23fa44ceaa36c35afc1e4c30297edec5cb9eb9cd",
+     "gas_consumed": [
+      78590,
+      75290
+     ],
+     "name": "constructor",
+     "status": "success",
+     "steps": [
+      141,
+      108
+     ]
+    },
+    {
+     "effects_sha256": "b35e5a31bb4b7aa212289c1777eedb37e9d99fbc75eef59034e97a30fe14312e",
+     "gas_consumed": [
+      17570,
+      17570
+     ],
+     "name": "get_public_key",
+     "status": "success",
+     "steps": [
+      26,
+      26
+     ]
+    },
+    {
+     "effects_sha256": "b35e5a31bb4b7aa212289c1777eedb37e9d99fbc75eef59034e97a30fe14312e",
+     "gas_consumed": [
+      57025,
+      57025
+     ],
+     "name": "is_valid_signature",
+     "status": "success",
+     "steps": [
+      290,
+      290
+     ]
+    },
+    {
+     "effects_sha256": "b35e5a31bb4b7aa212289c1777eedb37e9d99fbc75eef59034e97a30fe14312e",
+     "gas_consumed": [
+      57025,
+      57025
+     ],
+     "name": "is_valid_signature",
+     "status": "success",
+     "steps": [
+      291,
+      291
+     ]
+    },
+    {
+     "effects_sha256": "b35e5a31bb4b7aa212289c1777eedb37e9d99fbc75eef59034e97a30fe14312e",
+     "gas_consumed": [
+      27300,
+      27300
+     ],
+     "name": "is_valid_signature",
+     "status": "success",
+     "steps": [
+      109,
+      109
+     ]
+    }
+   ],
+   "class_id": [
+    "eb71ea1f869fbfca7a456eaabaee51bfd4a909d2a93dac9cb805d6e7829129fc",
+    "20224513e85bfb5fc77d1974487351138b4805227ce800bdf133cea4b5cd5497"
+   ],
+   "kept": [
+    {
+     "function": 1,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 2,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 3,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 4,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 12,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    2614,
+    4650
+   ],
+   "unfolded": [
+    {
+     "function": 0,
+     "statements": [
+      138,
+      227
+     ]
+    },
+    {
+     "function": 5,
+     "statements": [
+      75,
+      595
+     ]
+    },
+    {
+     "function": 6,
+     "statements": [
+      103,
+      633
+     ]
+    },
+    {
+     "function": 7,
+     "statements": [
+      62,
+      72
+     ]
+    },
+    {
+     "function": 8,
+     "statements": [
+      156,
+      1198
+     ]
+    },
+    {
+     "function": 9,
+     "statements": [
+      62,
+      72
+     ]
+    },
+    {
+     "function": 10,
+     "statements": [
+      156,
+      1198
+     ]
+    },
+    {
+     "function": 11,
+     "statements": [
+      147,
+      177
+     ]
+    },
+    {
+     "function": 13,
+     "statements": [
+      125,
+      141
+     ]
+    },
+    {
+     "function": 14,
+     "statements": [
+      79,
+      192
+     ]
+    }
+   ],
+   "words": [
+    6118,
+    10303
+   ]
+  },
+  "openzeppelin-erc721": {
+   "calls": [
+    {
+     "effects_sha256": "e3c493d5aa5544c61c248e123eba920cdcd3a482c2f54f0f59119e93ac42c2f7",
+     "gas_consumed": [
+      761003,
+      761003
+     ],
+     "name": "constructor",
+     "status": "success",
+     "steps": [
+      1788,
+      1788
+     ]
+    },
+    {
+     "effects_sha256": "f4d39e1526fa31bf71f10919a50579280b54ffa086de6c3b474be6e207d9e774",
+     "gas_consumed": [
+      43640,
+      42080
+     ],
+     "name": "balance_of",
+     "status": "success",
+     "steps": [
+      89,
+      75
+     ]
+    },
+    {
+     "effects_sha256": "979c293cf3c0c1a09a43eb7200789a13756899b650a285dba271e94ef8b75123",
+     "gas_consumed": [
+      555231,
+      555231
+     ],
+     "name": "token_uri",
+     "status": "success",
+     "steps": [
+      4389,
+      4389
+     ]
+    },
+    {
+     "effects_sha256": "9ebd4f5399be5c8018c3a93ba8cba0c2728396327365a6bb6d300f286463984a",
+     "gas_consumed": [
+      59290,
+      55590
+     ],
+     "name": "set_approval_for_all",
+     "status": "success",
+     "steps": [
+      137,
+      101
+     ]
+    },
+    {
+     "effects_sha256": "a75af7d6cdede3c402ab3dbb0db781654fa3ff1521bb57f28ed0bea1e8bb8238",
+     "gas_consumed": [
+      31900,
+      31900
+     ],
+     "name": "is_approved_for_all",
+     "status": "success",
+     "steps": [
+      82,
+      82
+     ]
+    },
+    {
+     "effects_sha256": "66278d17c6beae32d43c1dfb62701f6d23a6713688c6594af984b524a27bf5cc",
+     "gas_consumed": [
+      306450,
+      306450
+     ],
+     "name": "transfer_from",
+     "status": "success",
+     "steps": [
+      512,
+      512
+     ]
+    },
+    {
+     "effects_sha256": "3060afea0b02927add1d1b556551f575a2686411a56748a2be9d3a178d22abbb",
+     "gas_consumed": [
+      32710,
+      30930
+     ],
+     "name": "owner_of",
+     "status": "success",
+     "steps": [
+      90,
+      73
+     ]
+    },
+    {
+     "effects_sha256": "fd6fba87681d56787b00d9f257ccf7cb53d392308dc1f3f1bf51c25ab8fb7ad4",
+     "gas_consumed": [
+      32710,
+      30930
+     ],
+     "name": "owner_of",
+     "status": "success",
+     "steps": [
+      90,
+      73
+     ]
+    },
+    {
+     "effects_sha256": "089fca6ec63f75f999c86a05809726749c050b8ccd6b52f959e39b5d3fc9fc0f",
+     "gas_consumed": [
+      43640,
+      42080
+     ],
+     "name": "balance_of",
+     "status": "success",
+     "steps": [
+      89,
+      75
+     ]
+    },
+    {
+     "effects_sha256": "ca383b8dabc9575c37a804729a61b2c7b9c513c2e361eb2a7dfac4bc3c389ecb",
+     "gas_consumed": [
+      43640,
+      42080
+     ],
+     "name": "balance_of",
+     "status": "success",
+     "steps": [
+      89,
+      75
+     ]
+    },
+    {
+     "effects_sha256": "6e4ad1eab6e6250e46b8fd03347f84dba8c5cdb5ef2ed4a3dcc03e3124dd2ffa",
+     "gas_consumed": [
+      59390,
+      56490
+     ],
+     "name": "set_approval_for_all",
+     "status": "success",
+     "steps": [
+      139,
+      110
+     ]
+    },
+    {
+     "effects_sha256": "a21a04f032fd9842d0179de1737890694b6298087105f2d8b8da9379f8cf04a1",
+     "gas_consumed": [
+      32100,
+      32100
+     ],
+     "name": "is_approved_for_all",
+     "status": "success",
+     "steps": [
+      84,
+      84
+     ]
+    }
+   ],
+   "class_id": [
+    "fa9cf7ecd505f79371aaacac7c6df3ec66c2dbd7fd2132cf7f83e65848f87545",
+    "db994af5e009869d53e8e84a77c49176d702d5bcda72819529f465b7d6b188bc"
+   ],
+   "kept": [
+    {
+     "function": 8,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 9,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 9, old row 1160, new row 2816"
+    },
+    {
+     "function": 10,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 46, old row 5981, new row 1691"
+    },
+    {
+     "function": 12,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 48, old row 6269, new row 1835"
+    },
+    {
+     "function": 13,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 13, old row 1750, new row 1750"
+    },
+    {
+     "function": 14,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 15,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 16,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 19,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 20,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 20, old row 3109, new row 4765"
+    },
+    {
+     "function": 22,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 48, old row 6269, new row 3613"
+    },
+    {
+     "function": 23,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 23, old row 3528, new row 3528"
+    },
+    {
+     "function": 24,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 26,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    5236,
+    6040
+   ],
+   "unfolded": [
+    {
+     "function": 0,
+     "statements": [
+      85,
+      240
+     ]
+    },
+    {
+     "function": 1,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 2,
+     "statements": [
+      81,
+      331
+     ]
+    },
+    {
+     "function": 3,
+     "statements": [
+      57,
+      262
+     ]
+    },
+    {
+     "function": 4,
+     "statements": [
+      81,
+      331
+     ]
+    },
+    {
+     "function": 5,
+     "statements": [
+      57,
+      262
+     ]
+    },
+    {
+     "function": 6,
+     "statements": [
+      122,
+      223
+     ]
+    },
+    {
+     "function": 7,
+     "statements": [
+      119,
+      223
+     ]
+    },
+    {
+     "function": 11,
+     "statements": [
+      148,
+      409
+     ]
+    },
+    {
+     "function": 17,
+     "statements": [
+      122,
+      223
+     ]
+    },
+    {
+     "function": 18,
+     "statements": [
+      119,
+      223
+     ]
+    },
+    {
+     "function": 21,
+     "statements": [
+      148,
+      409
+     ]
+    },
+    {
+     "function": 25,
+     "statements": [
+      147,
+      177
+     ]
+    }
+   ],
+   "words": [
+    13866,
+    16332
+   ]
+  },
+  "openzeppelin-multisig": {
+   "calls": [
+    {
+     "effects_sha256": "5d5ca7c3b535bc2ef3cd3e91e2a4317266c8d740dfe66ba45268b9ad309fcd0f",
+     "gas_consumed": [
+      438530,
+      438530
+     ],
+     "name": "constructor",
+     "status": "success",
+     "steps": [
+      932,
+      932
+     ]
+    },
+    {
+     "effects_sha256": "b300647704290c824cf21b4889f12d5c8b6b0750c4b9224efd5f6aa11edd31d3",
+     "gas_consumed": [
+      23600,
+      20630
+     ],
+     "name": "get_quorum",
+     "status": "success",
+     "steps": [
+      68,
+      50
+     ]
+    },
+    {
+     "effects_sha256": "bbc8702fecab5f3b04213b3cf0b7e04a296b3e9db190186a01e7763575a59468",
+     "gas_consumed": [
+      26240,
+      26240
+     ],
+     "name": "is_signer",
+     "status": "success",
+     "steps": [
+      68,
+      68
+     ]
+    },
+    {
+     "effects_sha256": "89d217252afb14b8850d5aacc890968df58bfb90b68adf4f6fea7e9507123d4b",
+     "gas_consumed": [
+      354740,
+      354740
+     ],
+     "name": "add_signers",
+     "status": "success",
+     "steps": [
+      789,
+      789
+     ]
+    },
+    {
+     "effects_sha256": "2c5a3f4ff6c5730059a1d4c6fffa9b4a02aa14a988c76f234f0c1d79e61e1e6e",
+     "gas_consumed": [
+      23600,
+      20630
+     ],
+     "name": "get_quorum",
+     "status": "success",
+     "steps": [
+      68,
+      50
+     ]
+    },
+    {
+     "effects_sha256": "35c967ba11cd6c6ec1a0d5839b911522d7eacc7e43f46686cddf76e7c274d465",
+     "gas_consumed": [
+      26040,
+      26040
+     ],
+     "name": "is_signer",
+     "status": "success",
+     "steps": [
+      66,
+      66
+     ]
+    },
+    {
+     "effects_sha256": "7b4697da9cd869d955a68a5b49d8d1a2b6e5ba446a33842ba380d00aeefaeb21",
+     "gas_consumed": [
+      235410,
+      222650
+     ],
+     "name": "replace_signer",
+     "status": "success",
+     "steps": [
+      365,
+      283
+     ]
+    },
+    {
+     "effects_sha256": "37c951a938de2011e6148d4c02f9af22b17e32083fd6b298be10a7db2e680422",
+     "gas_consumed": [
+      26240,
+      26240
+     ],
+     "name": "is_signer",
+     "status": "success",
+     "steps": [
+      68,
+      68
+     ]
+    },
+    {
+     "effects_sha256": "57ce74dce455cd631a04e2d1decb6b84195899679a2de237a43fab1fbb0cb890",
+     "gas_consumed": [
+      26040,
+      26040
+     ],
+     "name": "is_signer",
+     "status": "success",
+     "steps": [
+      66,
+      66
+     ]
+    },
+    {
+     "effects_sha256": "3a1f74bae06ef4e040b9ecf8438947472c0c12ae528afbfad4da668907dec409",
+     "gas_consumed": [
+      467810,
+      467810
+     ],
+     "name": "remove_signers",
+     "status": "success",
+     "steps": [
+      950,
+      950
+     ]
+    },
+    {
+     "effects_sha256": "6bd4517b41ff8cf37b8a18788597b414ea3f4c2d8af40a6bdb7a903f15b20454",
+     "gas_consumed": [
+      26240,
+      26240
+     ],
+     "name": "is_signer",
+     "status": "success",
+     "steps": [
+      68,
+      68
+     ]
+    },
+    {
+     "effects_sha256": "bbc8702fecab5f3b04213b3cf0b7e04a296b3e9db190186a01e7763575a59468",
+     "gas_consumed": [
+      26240,
+      26240
+     ],
+     "name": "is_signer",
+     "status": "success",
+     "steps": [
+      68,
+      68
+     ]
+    },
+    {
+     "effects_sha256": "7a07c6cfe6e17544518744225c037d7646ad85444e6292b22102d70cdf7b9482",
+     "gas_consumed": [
+      26040,
+      26040
+     ],
+     "name": "is_signer",
+     "status": "success",
+     "steps": [
+      66,
+      66
+     ]
+    },
+    {
+     "effects_sha256": "b300647704290c824cf21b4889f12d5c8b6b0750c4b9224efd5f6aa11edd31d3",
+     "gas_consumed": [
+      23600,
+      20630
+     ],
+     "name": "get_quorum",
+     "status": "success",
+     "steps": [
+      68,
+      50
+     ]
+    }
+   ],
+   "class_id": [
+    "c6648c7f44696524b29c105cd1883c61478c74fd3e7e5ecf3a119d77b93e1611",
+    "f6e5ab303e18240a24ca66d42dc7d283ffa859f04eb056b5d4d4192eaa9233d6"
+   ],
+   "kept": [
+    {
+     "function": 1,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 1, old row 91, new row 91"
+    },
+    {
+     "function": 2,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 3,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 4,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 6 places, by up to 100 gas at function 4, old row 439, new row 439"
+    },
+    {
+     "function": 7,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 8,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 9,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 10,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 11,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 12,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 15,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 16,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 17,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 17, old row 2501, new row 3004"
+    },
+    {
+     "function": 18,
+     "reason": "the checker refuses it: OBL-IMPROVE: the programs differ at function 18, old row 2576, new row 3018"
+    },
+    {
+     "function": 19,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 20,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 21,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    4181,
+    5065
+   ],
+   "unfolded": [
+    {
+     "function": 0,
+     "statements": [
+      90,
+      230
+     ]
+    },
+    {
+     "function": 5,
+     "statements": [
+      104,
+      204
+     ]
+    },
+    {
+     "function": 6,
+     "statements": [
+      90,
+      204
+     ]
+    },
+    {
+     "function": 13,
+     "statements": [
+      182,
+      628
+     ]
+    },
+    {
+     "function": 14,
+     "statements": [
+      139,
+      987
+     ]
+    }
+   ],
+   "words": [
+    10787,
+    12931
+   ]
+  },
+  "vesu": {
+   "calls": [
+    {
+     "effects_sha256": "ce2088036c49d12dd8f1b55026505f5e953313e5c04a5832da5bee5c8fab6354",
+     "gas_consumed": [
+      114810,
+      99910
+     ],
+     "name": "constructor",
+     "status": "success",
+     "steps": [
+      220,
+      131
+     ]
+    },
+    {
+     "effects_sha256": "d4107648aeb1ccacd34fec3060150cc7a0f9202cd8a33306c89065d89f9a4f85",
+     "gas_consumed": [
+      18480,
+      18480
+     ],
+     "name": "singleton_v1",
+     "status": "success",
+     "steps": [
+      33,
+      33
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      76130,
+      76130
+     ],
+     "name": "calculate_debt",
+     "status": "success",
+     "steps": [
+      631,
+      631
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      78180,
+      78180
+     ],
+     "name": "calculate_nominal_debt",
+     "status": "success",
+     "steps": [
+      644,
+      644
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      76330,
+      76330
+     ],
+     "name": "calculate_debt",
+     "status": "success",
+     "steps": [
+      632,
+      632
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      77980,
+      77980
+     ],
+     "name": "calculate_nominal_debt",
+     "status": "success",
+     "steps": [
+      641,
+      641
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      76130,
+      76130
+     ],
+     "name": "calculate_debt",
+     "status": "success",
+     "steps": [
+      637,
+      637
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      78180,
+      78180
+     ],
+     "name": "calculate_nominal_debt",
+     "status": "success",
+     "steps": [
+      650,
+      650
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      76330,
+      76330
+     ],
+     "name": "calculate_debt",
+     "status": "success",
+     "steps": [
+      638,
+      638
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      77980,
+      77980
+     ],
+     "name": "calculate_nominal_debt",
+     "status": "success",
+     "steps": [
+      647,
+      647
+     ]
+    },
+    {
+     "effects_sha256": "58fc5aab8d03d90e6999689b26a6bebacd114544708f8713d1a12c7b93ec4916",
+     "gas_consumed": [
+      87040,
+      72340
+     ],
+     "name": "modify_delegation",
+     "status": "success",
+     "steps": [
+      213,
+      118
+     ]
+    },
+    {
+     "effects_sha256": "c3fcb34ae86edb3b97588b5f4594c47adb8978fab31b0f8727ea732a00c26ea1",
+     "gas_consumed": [
+      36750,
+      36750
+     ],
+     "name": "delegation",
+     "status": "success",
+     "steps": [
+      90,
+      90
+     ]
+    },
+    {
+     "effects_sha256": "0d938ff4c43a2e1c0b74cf041742a79123302c34c47be23e26b6cd0209d69365",
+     "gas_consumed": [
+      87140,
+      73240
+     ],
+     "name": "modify_delegation",
+     "status": "success",
+     "steps": [
+      214,
+      127
+     ]
+    },
+    {
+     "effects_sha256": "653883a622e23a585e914a9390a9011d7938260c4adebfe1c82098ba62dc7403",
+     "gas_consumed": [
+      36950,
+      36950
+     ],
+     "name": "delegation",
+     "status": "success",
+     "steps": [
+      92,
+      92
+     ]
+    }
+   ],
+   "class_id": [
+    "43f7e05abe8a6eeda62221f0b51ec404ebe103da793d0c24037eb1feab17ba82",
+    "239fb3a99a766364fbc588f5f30e4d816e9403d83e41101b1798eec13408657a"
+   ],
+   "kept": [
+    {
+     "function": 3,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 3, old row 278, new row 278"
+    },
+    {
+     "function": 4,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 5,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 7,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 8,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 9,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 10,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 11,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 12,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 13,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 14,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 15,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 6 places, by up to 100 gas at function 15, old row 2426, new row 2426"
+    },
+    {
+     "function": 16,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 17,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 18,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 19,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 20,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 21,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 22,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 23,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 24,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 25,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 26,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 27,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 28,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 29,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 30,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 31,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 32,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 33,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 35,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 36,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 37,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 38,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 39,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 40,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 42,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 43,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 44,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    29301,
+    30126
+   ],
+   "unfolded": [
+    {
+     "function": 0,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 1,
+     "statements": [
+      102,
+      125
+     ]
+    },
+    {
+     "function": 2,
+     "statements": [
+      102,
+      118
+     ]
+    },
+    {
+     "function": 6,
+     "statements": [
+      175,
+      220
+     ]
+    },
+    {
+     "function": 34,
+     "statements": [
+      146,
+      457
+     ]
+    },
+    {
+     "function": 41,
+     "statements": [
+      126,
+      489
+     ]
+    },
+    {
+     "function": 45,
+     "statements": [
+      41,
+      53
+     ]
+    },
+    {
+     "function": 46,
+     "statements": [
+      82,
+      312
+     ]
+    },
+    {
+     "function": 47,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 48,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 49,
+     "statements": [
+      54,
+      267
+     ]
+    },
+    {
+     "function": 50,
+     "statements": [
+      81,
+      280
+     ]
+    },
+    {
+     "function": 51,
+     "statements": [
+      54,
+      266
+     ]
+    },
+    {
+     "function": 52,
+     "statements": [
+      194,
+      368
+     ]
+    }
+   ],
+   "words": [
+    70551,
+    72646
+   ]
+  },
+  "vesu-v2": {
+   "calls": [
+    {
+     "effects_sha256": "60b7e3bb6cb14c013c5b212d3f2bd49ef69edf5e8c02f2cde8d90a58064f0c29",
+     "gas_consumed": [
+      166710,
+      166710
+     ],
+     "name": "constructor",
+     "status": "success",
+     "steps": [
+      286,
+      286
+     ]
+    },
+    {
+     "effects_sha256": "dd53e516874a48f1ede240ef8acc7af6e1b02f0f29e3e7be77345478e77bbd10",
+     "gas_consumed": [
+      17570,
+      17570
+     ],
+     "name": "pool_name",
+     "status": "success",
+     "steps": [
+      26,
+      26
+     ]
+    },
+    {
+     "effects_sha256": "676bcd7489c7427ee2d0e7cb5e1a2b589106bce894f8c65581a702a49a06743a",
+     "gas_consumed": [
+      18480,
+      18480
+     ],
+     "name": "oracle",
+     "status": "success",
+     "steps": [
+      33,
+      33
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      76130,
+      76130
+     ],
+     "name": "calculate_debt",
+     "status": "success",
+     "steps": [
+      631,
+      631
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      78180,
+      78180
+     ],
+     "name": "calculate_nominal_debt",
+     "status": "success",
+     "steps": [
+      644,
+      644
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      76330,
+      76330
+     ],
+     "name": "calculate_debt",
+     "status": "success",
+     "steps": [
+      632,
+      632
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      77980,
+      77980
+     ],
+     "name": "calculate_nominal_debt",
+     "status": "success",
+     "steps": [
+      641,
+      641
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      76130,
+      76130
+     ],
+     "name": "calculate_debt",
+     "status": "success",
+     "steps": [
+      637,
+      637
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      78180,
+      78180
+     ],
+     "name": "calculate_nominal_debt",
+     "status": "success",
+     "steps": [
+      650,
+      650
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      76330,
+      76330
+     ],
+     "name": "calculate_debt",
+     "status": "success",
+     "steps": [
+      638,
+      638
+     ]
+    },
+    {
+     "effects_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+     "gas_consumed": [
+      77980,
+      77980
+     ],
+     "name": "calculate_nominal_debt",
+     "status": "success",
+     "steps": [
+      647,
+      647
+     ]
+    },
+    {
+     "effects_sha256": "194acac9a5aafa4fb199332a9afc5ca5091ef888119ee3ecb6ee66b7c833b45a",
+     "gas_consumed": [
+      99490,
+      83590
+     ],
+     "name": "modify_delegation",
+     "status": "success",
+     "steps": [
+      222,
+      121
+     ]
+    },
+    {
+     "effects_sha256": "741ea13498e2aa7811e2257d724ac567e5233e8bcc85560d2e032171d3fc8b33",
+     "gas_consumed": [
+      31900,
+      31900
+     ],
+     "name": "delegation",
+     "status": "success",
+     "steps": [
+      82,
+      82
+     ]
+    },
+    {
+     "effects_sha256": "2010c7a3ccb7bfa80a5f151a3d4a29a1e50758d22c371a2f15832caa34f00637",
+     "gas_consumed": [
+      99590,
+      84490
+     ],
+     "name": "modify_delegation",
+     "status": "success",
+     "steps": [
+      224,
+      130
+     ]
+    },
+    {
+     "effects_sha256": "a358e5a14aa3c9b0548c4d1928b76156f64e4e54b952b7f56a42460f427f81eb",
+     "gas_consumed": [
+      32100,
+      32100
+     ],
+     "name": "delegation",
+     "status": "success",
+     "steps": [
+      84,
+      84
+     ]
+    }
+   ],
+   "class_id": [
+    "e1785dab418f436135c2dd234d7130af1035c76b2b286995387bd9bab7c83c4f",
+    "5d0cbbf868c42ce54cbb62a6b310c721202383c73e963e0146f0c5a3aff0e12d"
+   ],
+   "kept": [
+    {
+     "function": 1,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 2,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 3,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 4,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 5,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 6,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 7,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 9,
+     "reason": "the checker refuses it: OBL-IMPROVE: can cost more at 5 places, by up to 100 gas at function 9, old row 2087, new row 2087"
+    },
+    {
+     "function": 10,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 11,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 12,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 13,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 14,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 17,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 19,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 20,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 21,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 22,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 23,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 24,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 25,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 27,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 28,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 30,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 31,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 32,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 33,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 34,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 35,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 38,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 39,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 40,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 42,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 43,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 46,
+     "reason": "a loop, or calls that are too deep"
+    },
+    {
+     "function": 52,
+     "reason": "a loop, or calls that are too deep"
+    }
+   ],
+   "sierra_felts": [
+    25017,
+    25880
+   ],
+   "unfolded": [
+    {
+     "function": 0,
+     "statements": [
+      62,
+      72
+     ]
+    },
+    {
+     "function": 8,
+     "statements": [
+      127,
+      527
+     ]
+    },
+    {
+     "function": 15,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 16,
+     "statements": [
+      112,
+      309
+     ]
+    },
+    {
+     "function": 18,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 26,
+     "statements": [
+      142,
+      569
+     ]
+    },
+    {
+     "function": 29,
+     "statements": [
+      159,
+      308
+     ]
+    },
+    {
+     "function": 36,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 37,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 41,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 44,
+     "statements": [
+      95,
+      110
+     ]
+    },
+    {
+     "function": 45,
+     "statements": [
+      41,
+      53
+     ]
+    },
+    {
+     "function": 47,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 48,
+     "statements": [
+      73,
+      88
+     ]
+    },
+    {
+     "function": 49,
+     "statements": [
+      55,
+      267
+     ]
+    },
+    {
+     "function": 50,
+     "statements": [
+      81,
+      280
+     ]
+    },
+    {
+     "function": 51,
+     "statements": [
+      55,
+      266
+     ]
+    }
+   ],
+   "words": [
+    62881,
+    65433
+   ]
+  }
+ },
+ "format": "hc-bench/unfolded/v1"
+}

@@ -185,12 +185,12 @@ fn read(output: &str) -> Run {
 /// The run of all tests, or the reason why none ran.
 fn test(package: &Path, arguments: &[String]) -> Result<Result<Run, Problem>> {
     let program = std::env::var_os("SNFORGE").unwrap_or_else(|| "snforge".into());
-    let output = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .current_dir(package)
         .args(["test", "--tracked-resource", "sierra-gas", "--fuzzer-seed", "1"])
-        .args(arguments)
-        .output()
-        .context("cannot run snforge (set SNFORGE)")?;
+        .args(arguments);
+    let output = process::output(&mut command).context("cannot run snforge (set SNFORGE)")?;
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let run = read(&text);
     if run.passed.is_empty() && run.failed.is_empty() {

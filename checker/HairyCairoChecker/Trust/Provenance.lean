@@ -122,17 +122,11 @@ def strengthen (impl : Impl) (F : AirFns) : ExecSem := fun ctx =>
 /-! ## Moves are sound -/
 
 theorem add_zero_mul (p : Felt) (w : Nat) : p + Felt.ofNat' (0 * w) = p := by
-  have := chain_zero w p
-  simpa [Chain] using this
-
-theorem add_ofNat'_zero (p : Felt) : p + Felt.ofNat' 0 = p := by
-  simpa using add_zero_mul p 0
+  rw [Nat.zero_mul, Felt.add_ofNat'_zero]
 
 theorem mul_seven (x : Felt) : x * Felt.ofInt 7 = Felt.ofNat' (x.val * 7) := by
   have seven : Felt.ofInt 7 = Felt.ofNat' 7 := Felt.ofInt_natCast 7
-  rw [seven]
-  apply Fin.ext
-  rw [Felt.val_mul, Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (by decide : 7 < PRIME)]
+  rw [seven, Felt.mul_ofNat']
 
 private theorem cond {P : Prop} [Decidable P] {o x : Nat} (h : (if P then some x else none) = some o) :
     P ∧ o = x := by
@@ -148,50 +142,42 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
   case rename | storeTemp =>
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, v, rfl, rfl⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq] at hp
-    subst hp
-    simp [step, add_ofNat'_zero]
+    cases hp
+    simp [step, Felt.add_ofNat'_zero]
   case storeLocal =>
     obtain ⟨⟨rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, u, v, rfl, rfl⟩ := rel
-    simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq] at hp
-    subst hp
-    simp [step, add_ofNat'_zero]
+    cases hp
+    simp [step, Felt.add_ofNat'_zero]
   case builtin op =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, q, xs, ys, rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     simp [step, builtinKind_width]
   case byteReverse =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, q, x, y, z, w, u, rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     rfl
   case ecAddMul =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, r, u, v, q, k, x, y, a', b', rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     rfl
   case u96Verify =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, r, x, rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     rfl
   case u96All n =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, r, v, rfl, rfl, -⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     rfl
   case circuitInit l =>
     obtain ⟨⟨rfl, rfl, rfl⟩, rfl⟩ := cond h
     obtain ⟨-, q, rfl, rfl⟩ := rel
-    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at hp
-    subst hp
+    cases hp
     simp [step, Kind.width]
   case circuitEval l =>
     simp only [moveOf] at h
@@ -200,9 +186,7 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
     · rename_i k
       obtain ⟨rfl, rfl, -⟩ := k
       cases h
-      simp only [Sierra.Circuit.Query.args, List.getElem?_cons_zero, Option.some.injEq,
-        List.cons.injEq, and_true] at hp
-      subst hp
+      cases hp
       rcases run with ⟨rfl, -, rfl⟩ | ⟨rfl, actual, -, -, rfl⟩ <;>
         simp [Sierra.Circuit.Query.outputs, Sierra.Circuit.Query.failure, Sierra.Circuit.Query.next, step,
           Kind.width, Nat.mul_comm]
@@ -210,9 +194,7 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
       · rename_i k
         obtain ⟨rfl, rfl, -⟩ := k
         cases h
-        simp only [Sierra.Circuit.Query.args, List.getElem?_cons_succ, List.getElem?_cons_zero,
-          Option.some.injEq, List.cons.injEq, and_true] at hp
-        subst hp
+        cases hp
         rcases run with ⟨rfl, -, rfl⟩ | ⟨rfl, actual, -, -, rfl⟩
         · simp [Sierra.Circuit.Query.outputs, Sierra.Circuit.Query.next, step, Kind.width, cellAt,
             Sierra.Circuit.Query.args, Sierra.Circuit.Query.header, mul_seven]
@@ -226,17 +208,13 @@ theorem move_sound {impl : Impl} {K : Kind} {a br o : Nat} (h : moveOf impl K a 
     · rename_i k
       obtain ⟨rfl, rfl, -⟩ := k
       cases h
-      simp only [Sierra.Circuit.Failure.args, List.getElem?_cons_zero, Option.some.injEq,
-        List.cons.injEq, and_true] at hp
-      subst hp
+      cases hp
       rfl
     · split at h
       · rename_i k
         obtain ⟨rfl, rfl, -⟩ := k
         cases h
-        simp only [Sierra.Circuit.Failure.args, List.getElem?_cons_succ, List.getElem?_cons_zero,
-          Option.some.injEq, List.cons.injEq, and_true] at hp
-        subst hp
+        cases hp
         rfl
       · cases h
   all_goals simp [moveOf] at h
@@ -447,34 +425,6 @@ theorem indexIn_none {v : Nat} {xs : List Nat} (h : indexIn v xs = none) : v ∉
       simp only [List.mem_cons, not_or]
       exact ⟨fun e' => e e'.symm, ih h⟩
 
-theorem indexIn_unique {v : Nat} {xs : List Nat} {a b : Nat} (h : indexIn v xs = some a)
-    (once : xs.count v = 1) (g : xs[b]? = some v) : b = a := by
-  induction xs generalizing a b with
-  | nil => cases g
-  | cons x xs ih =>
-    simp only [indexIn] at h
-    split at h
-    · rename_i e
-      subst e
-      cases h
-      cases b with
-      | zero => rfl
-      | succ b =>
-        simp only [List.getElem?_cons_succ] at g
-        have := List.count_pos_iff.mpr (List.mem_of_getElem? g)
-        simp only [List.count_cons_self] at once
-        omega
-    · rename_i e
-      obtain ⟨a', h', rfl⟩ := Option.map_eq_some_iff.mp h
-      have once' : xs.count v = 1 := by
-        rw [List.count_cons] at once
-        simpa [beq_iff_eq, e] using once
-      cases b with
-      | zero => simp at g; exact absurd g e
-      | succ b =>
-        simp only [List.getElem?_cons_succ] at g
-        rw [ih h' once' g]
-
 /-! ## The local check -/
 
 /-- One kind across one branch of a registry invocation. -/
@@ -629,24 +579,20 @@ theorem branch_step {T : Table} {impl : Impl} {args : List Nat} {i br t : Nat} {
     rcases branchCase (ok K) with ⟨hi, ht⟩ | @⟨v, r0, a, o, u', hi, ha, once, ho, hu', once', ht⟩ |
         @⟨v, r0, hi, ha, notx, ht⟩
     · rw [ht] at hu; cases hu
-    · rw [ht] at hu
-      simp only [Option.some.injEq, Prod.mk.injEq] at hu
-      obtain ⟨rfl, rfl⟩ := hu
+    · cases hu.symm.trans ht
       have olt : o < outs.length := by
         rw [len]; exact (List.getElem?_eq_some_iff.mp hu').1
       rw [find_setAll_at once' hu' olt]
-      obtain ⟨x, hx, hv⟩ := get_index get (indexIn_get ha)
-      rw [inv K v r0 hi] at hx
+      obtain ⟨x, hx, hv⟩ := Env.get_at get (indexIn_get ha)
+      rw [inv K v _ hi] at hx
       cases hx
-      have relI := rel ⟨K, v, r0, hi, List.mem_of_getElem? (indexIn_get ha)⟩
+      have relI := rel ⟨K, v, _, hi, List.mem_of_getElem? (indexIn_get ha)⟩
       have ad : advance T impl args i br vals outs k K = k K + step impl K br vals outs := by
         simp [advance, hi, ha]
       rw [ad, move_sound ho relI hv, chain_add]
-    · rw [ht] at hu
-      simp only [Option.some.injEq, Prod.mk.injEq] at hu
-      obtain ⟨rfl, rfl⟩ := hu
+    · cases hu.symm.trans ht
       have ad : advance T impl args i br vals outs k K = k K := by simp [advance, hi, ha]
-      rw [ad, find_setAll_not notx, find_drop_not (indexIn_none ha)]
+      rw [ad, Env.find?_setAll_of_not_mem notx, Env.find?_drop_of_not_mem (indexIn_none ha)]
       exact inv K _ _ hi
 
 theorem post_holds {T : Table} {impl : Impl} {args : List Nat} {i br : Nat}
@@ -662,7 +608,7 @@ theorem post_holds {T : Table} {impl : Impl} {args : List Nat} {i br : Nat}
   | some vr =>
     obtain ⟨v, r⟩ := vr
     simp only [hi, beq_iff_eq] at h
-    obtain ⟨x, hx, hv⟩ := get_index get h
+    obtain ⟨x, hx, hv⟩ := Env.get_at get h
     rw [inv K v r hi] at hx
     cases hx
     rw [hp] at hv
@@ -759,9 +705,7 @@ theorem okAt_covers {T : Table} {p : Sierra} {md : Meta} {i : Nat} (F : AirFns)
             ⟨hi', ha, -, -⟩
         · rw [hi] at hi'; cases hi'
         · rw [← plain (plain_of_move ho)]; exact rel
-        · rw [hi] at hi'
-          simp only [Option.some.injEq, Prod.mk.injEq] at hi'
-          obtain ⟨rfl, rfl⟩ := hi'
+        · cases hi.symm.trans hi'
           exact absurd mem (indexIn_none ha)
       obtain ⟨same, up, off, inv'⟩ := branch_step (branchOk br sb g) get len relI inv
       exact ⟨same, _, up, off, inv', fun _ => rel⟩
@@ -795,14 +739,12 @@ theorem okAt_covers {T : Table} {p : Sierra} {md : Meta} {i : Nat} (F : AirFns)
         rcases callCase (allKinds ok K) with ⟨he, -, -⟩ |
             @⟨u', r'', v, r, a, w, he, hi, once, ha, pos, -, -, -⟩ | ⟨he, -, -, -, -⟩
         · rw [he] at hu; cases hu
-        · rw [he] at hu
-          simp only [Option.some.injEq, Prod.mk.injEq] at hu
-          obtain ⟨rfl, rfl⟩ := hu
-          obtain ⟨x, hx, hval⟩ := get_index get pos
+        · cases he.symm.trans hu
+          obtain ⟨x, hx, hval⟩ := Env.get_at get pos
           rw [inv K v r hi] at hx
           cases hx
           have lt : a < vals.length := by
-            rw [get_length get]; exact (List.getElem?_eq_some_iff.mp pos).1
+            rw [Env.get_length get]; exact (List.getElem?_eq_some_iff.mp pos).1
           unfold Env.ofList
           rw [find_setAll_at once (indexIn_get ha) lt, hval]
         · rw [he] at hu; cases hu
@@ -811,17 +753,13 @@ theorem okAt_covers {T : Table} {p : Sierra} {md : Meta} {i : Nat} (F : AirFns)
             @⟨u, r', v, r0, a, w', he, hi, -, -, -, hw', once, ht⟩ |
             @⟨v, r0, he, hi, nargs, nxs, ht⟩
         · rw [ht] at hw; cases hw
-        · rw [ht] at hw
-          simp only [Option.some.injEq, Prod.mk.injEq] at hw
-          obtain ⟨rfl, rfl⟩ := hw
+        · cases ht.symm.trans hw
           have lt : r' < rets.length := by
             rw [rlen]; exact (List.getElem?_eq_some_iff.mp hw').1
           rw [find_setAll_at once hw' lt]
           exact rets_ok K u r' he
-        · rw [ht] at hw
-          simp only [Option.some.injEq, Prod.mk.injEq] at hw
-          obtain ⟨rfl, rfl⟩ := hw
-          rw [find_setAll_not nxs, find_drop_not nargs, inv K _ _ hi, offs K he]
+        · cases ht.symm.trans hw
+          rw [Env.find?_setAll_of_not_mem nxs, Env.find?_drop_of_not_mem nargs, inv K _ _ hi, offs K he]
   · rename_i hv
     unfold Covers
     rw [view_none hv]
@@ -1007,7 +945,7 @@ theorem strengthen_builtin {F : AirFns} {op : Builtin} {ctx : RunContext} {b : N
   obtain ⟨rel, post⟩ := h
   refine ⟨?_, rel⟩
   have := post (builtinKind op) 0 (by simp [needs]) p rfl 0 (by simp [step])
-  simpa [add_ofNat'_zero] using this
+  simpa [Felt.add_ofNat'_zero] using this
 
 /-- With the Pedersen contract the site output is `F.pedersen` of the actual inputs. -/
 theorem strengthen_pedersen {F : AirFns} {ctx : RunContext} {b : Nat} {p x y : Felt}

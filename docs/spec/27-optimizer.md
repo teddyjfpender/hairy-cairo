@@ -46,7 +46,7 @@ network compiles contracts from Sierra.
 | `fold` | [Loops with a closed form](../adr/0023-guarded-integer-folds.md), [sorting](../adr/0031-sorting.md), [transfers](../adr/0033-private-transfers.md) | `casm-fold` |
 | `product` | [Products with a small constant](../adr/0024-narrow-product.md) | `casm-product` |
 | `loop` | Self calls at the end as jumps, on Sierra (O1) | `o1-loop` |
-| `o2` | [Frames of hot loops](07-optimiser.o2-addendum.md) | `casm-o2` |
+| `o2` | Frames of hot loops ([design note, history](07-optimiser.o2-addendum.md)) | `casm-o2` |
 | `power` | Several steps of an affine loop at once | `casm-power` |
 | `unroll` | Loops around hash builtins | `casm-unroll` |
 | `superopt` | [Shorter sequences in loops](../adr/0030-checked-superopt.md) | `casm-superopt` |
@@ -74,6 +74,19 @@ Nothing trusts this step. Run it before `hc optimize`, and check the last class 
 `hc certify NEW --original OLD` ([guide](../guide/optimize.md#calls-on-constants)). `hc verify` is not enough here,
 because its original is the program after this step. `tools/check_known_calls.py` changes each new constant and
 the variant of each result, and requires a refusal.
+
+### Entry points as one tree
+
+`hc-opt unfold OLD --signatures FILE --costs FILE -o NEW` is a separate step too
+([ADR 0081](../adr/0081-unfold-entry-points.md)). It rewrites each entry point that no other function calls. The two files
+come from `hc-oracle signatures` and `hc-oracle gas-costs`. It opens all calls, follows each path with what it knows
+there, and writes the operations that are left. `--only` takes a list of function ids. A function stays as it is if it has a
+loop, needs an operation that moves the stack by an unknown amount, or gets more than 6,000 operations.
+
+Nothing trusts this step. `tools/unfold_class.py` runs it on a class file and keeps the functions that
+`hc-check sierra-improves` accepts together. `tools/check_unfold.py` does that with the pinned ERC20 of OpenZeppelin, runs its
+recorded calls with both classes, then changes the new program in one place at a time and requires a refusal.
+[Section 25.7](25-improvement.md#257-what-is-left-in-a-token-call) has the measurements.
 
 ## 27.2 Search
 

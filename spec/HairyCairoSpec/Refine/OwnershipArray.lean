@@ -232,9 +232,7 @@ theorem derefCells_eq : ∀ {r : RefExpr} {cells : List CellRef}, r.derefCells =
     r = cells.map CellExpr.deref
   | [], cells, h => by simp [RefExpr.derefCells] at h; subst h; rfl
   | e :: r, cells, h => by
-    simp only [RefExpr.derefCells, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at h
-    obtain ⟨c, hc, cs, hcs, rfl⟩ := h
+    obtain ⟨c, cs, hc, hcs, rfl⟩ := mapM_cons_some.mp h
     split at hc
     · cases hc
       rw [List.map_cons, ← derefCells_eq (r := r) hcs]
@@ -250,13 +248,7 @@ theorem stored (v : H.Valid) (a : AppendSite H k arr elem es ee er c ce ke pe) {
   have len : c.code.length = cells.length := by rw [code, arrayAppendCode_length]
   have el := a.element
   rw [er_eq] at el
-  have trans : ∀ {x y z : List Word}, Les x y → Les y z → Les x z := by
-    intro x y z h g
-    induction h generalizing z with
-    | nil => exact g
-    | cons w _ ih => cases g with
-      | cons w' g => exact .cons ⟨w'.1.trans w.1, fun i o => w'.2 i (w.2 i o)⟩ (ih g)
-  refine trans el (.of_getElem (by simp [heapWords_length, refWords, len]) fun j hj hj' => ?_)
+  refine el.trans (.of_getElem (by simp [heapWords_length, refWords, len]) fun j hj hj' => ?_)
   have hj : j < c.code.length := by simpa [heapWords_length] using hj'
   have hjc : j < cells.length := by omega
   obtain ⟨ex, st, cell⟩ := s.step v hj (by omega)

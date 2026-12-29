@@ -3,10 +3,12 @@ import HairyCairoChecker.Source.Infer
 import HairyCairoChecker.Source.Polynomial
 import HairyCairoSpec.Source.FieldProgram
 
-/-! # Replay an arbitrary proposal and eliminate every path premise
+/-!
+# Replaying a proposal for a derived program
 
-Proofs below do not inspect the search algorithm. In particular, a missing arm
-cannot be justified by a producer-supplied fact, execution or sample.
+`checkCover` takes any tree of frames, from `Infer.propose` or from elsewhere, and proves that every input runs as
+the source says. The proofs do not look at the search. Each branch of the tree is replayed under its own fact, and
+the two arms cover every input, so no premise about the path remains in the theorem.
 -/
 
 namespace HairyCairoChecker.Source.Infer

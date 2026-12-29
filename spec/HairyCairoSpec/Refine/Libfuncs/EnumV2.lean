@@ -28,9 +28,7 @@ theorem direct_sound {sizes : List Nat} {words : Array Int} {tag : CellRef} {inn
   intro mem s u n vals hs run exit
   obtain ⟨v, vs', hv, hvs', rfl⟩ := evalRefs_cons.mp hs.inputs
   cases hvs'
-  simp only [RefExpr.eval, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-    Option.pure_def, Option.some.injEq] at hv
-  obtain ⟨x, read, iv, fields, rfl⟩ := hv
+  obtain ⟨x, iv, read, fields, rfl⟩ := mapM_cons_some.mp hv
   obtain ⟨k, hk, sel, outcome⟩ := Layout.run valid hs rfl rfl rfl read run exit
   refine ⟨k, [iv.drop (sizes.foldl max 0 - sizes.getD k 0)], outcome _ ?_ ?_⟩
   · simp [direct, evalRefs, RefExpr.eval, mapM_drop _ fields]
@@ -123,10 +121,7 @@ def emptyEnumImpl : List RefExpr → Option Compiled
 
 theorem emptyEnumImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : emptyEnumImpl ins = some c) : c.Implements emptyEnum ins := by
-  unfold emptyEnumImpl at h
-  split at h
-  case h_2 => cases h
-  cases h
+  unfold_impl emptyEnumImpl at h with rfl
   intro mem s t n vs hs run exit
   have e : codeSize [unsafePanicInstr] = 2 := rfl
   simp only [Compiled.size, e] at run exit

@@ -1,4 +1,5 @@
 import HairyCairoChecker.Contract.Claim
+import HairyCairoSpec.Contract.Rewrite
 import HairyCairoChecker.SierraCasm.Keccak
 
 /-!
@@ -147,6 +148,32 @@ theorem Verdict.crossed_only_refuses (v : Verdict) (w : Except String Verdict) {
     · exact e ▸ m
     · subst e; cases ok
 
+/-- **The comparison with the original program.** If it fails, no entry point is accepted. -/
+def Verdict.compared {α : Type} (v : Verdict) : Except String α → Verdict
+  | .ok _ => v
+  | .error why =>
+    { v with
+      whole := false
+      rows := v.rows.map fun r =>
+        if r.reason.isSome then r else { r with reason := some s!"comparison with the original program: {why}", facts := none } }
+
+/-- What the comparison accepts was accepted before. -/
+theorem Verdict.compared_only_refuses {α : Type} (v : Verdict) (w : Except String α) {r : Shown} (h : r ∈ (v.compared w).rows)
+    (ok : r.reason = none) : r ∈ v.rows := by
+  cases w with
+  | ok => exact h
+  | error =>
+    simp only [compared, List.mem_map] at h
+    obtain ⟨x, m, e⟩ := h
+    split at e
+    · exact e ▸ m
+    · subst e; cases ok
+
+/-- The names that somebody requires and that have no accepted entry point, or also one that is not accepted. -/
+def Verdict.missing (v : Verdict) (names : List String) : List String := names.filter fun name =>
+  let rows := v.rows.filter (·.name == name)
+  rows.isEmpty || rows.any (·.reason.isSome)
+
 /-- The three tables of entry points of a class: the external ones, the constructor and the L1 handlers. All three have to be given. -/
 def tables (j : Json) : Except String (List Point × List Point × List Point) := do
   certFields j "entry points" ["external", "constructor", "l1_handler"]
@@ -162,6 +189,10 @@ found two more. The answer is no defence against someone who writes the source i
   ("cross_check", "The cross-check adds one thing: an entry point is refused if the class that the official compiler makes from the same files does \
 not do what our reader understood. Whoever makes that class has to be trusted. The fourth review found a way round our tool that makes it."),
   ("edition", "The reader is not told the edition and does not check that the source compiles. The answer is about editions in which it does.")]
+
+/-- One more limit. -/
+def entriesLimit : String × String := ("entries", "The table of entry points is the file of whoever asks. It is not compared with a \
+class file. entries_sha256 only names it.")
 
 /-- What the answer says about the cross-check. -/
 def crossText (ran : Bool) : String :=
@@ -189,5 +220,37 @@ def answer (which : Option String) (files : List (List String × ByteArray)) (p 
   let extra := extra ++ handlers.map fun x => ("l1_handler", toString x.1.val)
   return ⟨rows.all (·.reason.isNone) && extra.isEmpty && k.unread.isEmpty, rows, extra,
     k.unread.map fun (x, r) => (x, describe r)⟩
+
+/-- **Check a contract against its source.** The first file has the contract, and each file comes with the path of its
+module. `readSource` reads more than `readContract` in `answer`: some declarations are written in another way first
+(`Contract/Rewrite.lean` in the specification). `hc-check` uses this one. -/
+def answerSource (which : Option String) (files : List (List String × ByteArray)) (p : V1.Sierra) (casm : V1.Casm) (cert : V1.Cert) (table : Gas.Costs)
+    (external constructor handlers : List Point) : Except String Verdict := do
+  let k ← (readSource Keccak.starknet which files).mapError fun r => s!"source: {describe r}"
+  let ⟨A, whole, _⟩ ← V1.Starknet.certifyCode p casm cert table
+  let s := V1.Starknet.survey whole external constructor
+  let rows := k.entries.map fun e =>
+    let r := link s k.program e
+    let point := (if e.make then constructor else external).lookup e.selector
+    rowOf (point.elim [] fun x => V1.Starknet.premises p A.md x.1) e r
+  -- Entry points of the class that the source does not have.
+  let extra := (((external.map (false, ·.1)) ++ constructor.map (true, ·.1)).filter fun (make, s) =>
+    !k.entries.any fun e => e.make == make && e.selector == s).map fun (make, s) =>
+      (if make then "constructor" else "external", toString s.val)
+  -- The reader knows no L1 handler, so each one of the class counts as missing.
+  let extra := extra ++ handlers.map fun x => ("l1_handler", toString x.1.val)
+  return ⟨rows.all (·.reason.isNone) && extra.isEmpty && k.unread.isEmpty, rows, extra,
+    k.unread.map fun (x, r) => (x, describe r)⟩
+
+/-- The verdict with the summary in each accepted row whose source has one. The files are those of `answerSource`. -/
+def Verdict.summarized (v : Verdict) (which : Option String) (files : List (List String × ByteArray)) (known : Act → Option Lean.Name) :
+    Verdict :=
+  match readSource Keccak.starknet which files with
+  | .error _ => v
+  | .ok k => { v with rows := v.rows.map fun r =>
+      let entry := k.entries.find? fun e => e.name == r.name && e.make == r.make && e.selector == r.selector
+      match r.reason, entry.bind (·.act.toOption.bind known) with
+      | none, some n => { r with facts := r.facts.map (· ++ [("summary", .str n.toString)]) }
+      | _, _ => r }
 
 end HairyCairoChecker.V1.Contract

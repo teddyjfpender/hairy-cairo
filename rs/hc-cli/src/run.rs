@@ -16,7 +16,7 @@ use crate::exit::{ERROR, FINDING};
 use crate::problem::{self, Code, Problem};
 use crate::report::{self, Sink};
 use crate::scratch::Scratch;
-use crate::{EDITIONS, certify, oracle, process};
+use crate::{EDITIONS, certify, near, oracle, process};
 
 /// Changes when a field is removed or gets another meaning. New fields can appear without that.
 const FORMAT: &str = "hc-run/v1";
@@ -104,6 +104,21 @@ pub(crate) fn no_contracts() -> Problem {
     )
 }
 
+/// The error for a project that has only a contract says what to do with a contract.
+fn contract(path: &Path, error: anyhow::Error) -> anyhow::Error {
+    let text = format!("{error:#}");
+    if !(text.contains("OBL-PROJECT-PLUGIN") && text.ends_with(": starknet")) {
+        return error;
+    }
+    let next = "test the contract with `snforge test` or `scarb test`. `hc certify` reads \
+                the class file that `scarb build` makes, and `hc gas --run` shows the gas of the tests";
+    let reason = format!(
+        "{} is a Starknet contract, and hc run does not call contracts ({text})",
+        path.display()
+    );
+    Problem::new(Code::BuildFailed, reason, next).into()
+}
+
 /// The error for a program that does not compile. If only our front end does not know a part of it,
 /// the answer is unknown, with exit code 3.
 pub(crate) fn refused(reason: String, next: Option<String>, unsupported: bool) -> anyhow::Error {
@@ -174,13 +189,40 @@ fn answer(options: &Options, code: &Compiled) -> Result<Value> {
     let answer: Value =
         serde_json::from_slice(&fs::read(out)?).context("invalid answer from hc-oracle")?;
     if answer["result"] == "usage" {
-        let next = "choose the function with --entry, and write each value as in Cairo, such as 7, \
-                    true, 'abc' or '[1, 2]'";
-        return Err(
-            Problem::new(Code::Usage, answer["text"].as_str().unwrap_or_default(), next).into()
-        );
+        let text = answer["text"].as_str().unwrap_or_default();
+        return Err(Problem::new(Code::Usage, text, correct(text, options)).into());
     }
     Ok(answer)
+}
+
+/// What to do about a call that cannot start. `text` is the reason from `hc-oracle`, which lists the
+/// functions of the program below its first line.
+fn correct(text: &str, options: &Options) -> String {
+    let values = "write each value as in Cairo, such as 7, true, 'abc' or '[1, 2]'";
+    let mut lines = text.lines();
+    let first = lines.next().unwrap_or_default();
+    if first.contains("Use --available-gas") {
+        return "leave out --available-gas, or give that much or more".into();
+    }
+    if let Some(wanted) = options.entry.as_deref().filter(|_| first.starts_with("no function")) {
+        let paths = lines.filter_map(|line| line.trim().split('(').next());
+        let names: Vec<&str> = paths.filter_map(|path| path.rsplit("::").next()).collect();
+        let name = wanted.rsplit("::").next().unwrap_or(wanted);
+        return near::nearest(name, names).map_or_else(
+            || "choose one of these functions with --entry".to_owned(),
+            |near| format!("use --entry {near}, if you mean this one"),
+        );
+    }
+    if first.contains(" argument") && first.contains(", not ") {
+        if first.contains(" takes 0 arguments") {
+            return "leave out the values after the path".into();
+        }
+        return format!("put one value for each parameter after the path, and {values}");
+    }
+    if options.entry.is_some() && !first.contains("Choose one with --entry") {
+        return values.into();
+    }
+    format!("choose the function with --entry, and {values}")
 }
 
 /// Texts of the core library for an operation that has no result.
@@ -279,7 +321,8 @@ fn execute(options: &Options) -> Result<(Value, u8)> {
         kept(&options.path)?
     } else {
         let (package, edition) = (options.package.as_deref(), options.edition.as_deref());
-        certify::compile_only(&options.path, package, !options.no_gas, edition)?
+        let codes = certify::compile_only(&options.path, package, !options.no_gas, edition);
+        codes.map_err(|error| contract(&options.path, error))?
     };
     let code = choose(codes, options.package.as_deref())?;
     let mut answer = answer(options, &code)?;

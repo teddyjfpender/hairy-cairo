@@ -37,21 +37,12 @@ theorem _root_.HairyCairoChecker.V1.Host.Traced.returns (t : Traced P g H i V vs
 theorem _root_.HairyCairoChecker.V1.Host.Traced.strengthen (ok : Strengthens P Q)
     (t : Traced P g H i V vs L) : Traced Q g H i V vs L := by
   induction t with
-  | ret stmt args =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .ret (same.symm.trans stmt) args
-    · rw [stmt] at contra; cases contra
+  | ret stmt args => exact .ret (ok.ret stmt) args
   | invoke stmt args typed rel target len tail ih =>
-    rcases ok _ with same | ⟨weak, strong, _, _, hw, hs, pre, proof⟩
-    · exact .invoke (same.symm.trans stmt) args typed rel target len ih
-    · rw [stmt] at hw
-      cases hw
-      exact .invoke hs args (by rw [← pre]; exact typed)
-        (proof _ _ _ _ _ _ _ typed rel target len (.inl ⟨_, tail.returns⟩)) target len ih
-  | call stmt args _ len _ first rest =>
-    rcases ok _ with same | ⟨_, _, _, _, contra, _⟩
-    · exact .call (same.symm.trans stmt) args first len rest
-    · rw [stmt] at contra; cases contra
+    obtain ⟨_, there, pre, proof⟩ := ok.invoke stmt
+    exact .invoke there args (pre _ ▸ typed)
+      (proof _ _ _ _ _ _ _ typed rel target len (.inl ⟨_, tail.returns⟩)) target len ih
+  | call stmt args _ len _ first rest => exact .call (ok.call stmt) args first len rest
 
 variable {A : Annot} {mem : Memory} {enabled : Bool} {base : Nat} {s₀ : Registers}
 
@@ -149,7 +140,7 @@ private theorem Linked.starts (h : Linked port p L q) : Advances port L → ∀ 
         · obtain ⟨e, he, rfl⟩ := List.mem_map.mp m
           obtain ⟨a, y, hy, at_⟩ := all e he
           refine ⟨by omega, y, List.mem_cons_of_mem _ hy, ?_⟩
-          rwa [HairyCairoSpec.Starknet.add_offset] at at_
+          rwa [Felt.add_offset] at at_
 
 /-- **Few calls.** If every use in the chain is performed at one of the first `N` steps of a run, and
 the program has `n` statements, there are at most `(N + 1) * n` uses. -/
@@ -195,6 +186,6 @@ theorem Linked.few {A : Annot} {mem : Memory} {enabled : Bool} {base N : Nat} {s
     rw [← Option.some.inj vals', hp] at hp'
     simp only [Option.some.injEq, List.cons.injEq, and_true] at hp'
     have := congrArg (fun z => (z - p).val) hp'
-    simpa only [HairyCairoSpec.Starknet.add_distance sd, HairyCairoSpec.Starknet.add_distance se] using this
+    simpa only [Felt.add_distance _ sd, Felt.add_distance _ se] using this
 
 end HairyCairoChecker.V1.Starknet

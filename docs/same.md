@@ -76,8 +76,8 @@ can call a contract of another class that changed.
 
 ## Which files
 
-The report starts with the class hash and the SHA-256 digest of each file, and ends with the digests of the three
-programs that made it. Keep them with your notes: with other digests it is another comparison. The class hash
+The first line of the report counts the answers. For each class, the class hash and the SHA-256 digest of each file follow. The
+report ends with the digests of the three programs that made it. Keep them with your notes: with other digests it is another comparison. The class hash
 covers the ABI as `sncast` writes it.
 
 A name such as `set_limit` is only shown for a selector that is the hash of this name. A class file can give a function any

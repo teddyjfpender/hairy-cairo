@@ -28,9 +28,10 @@ This is what its sources use and the reader did not know. The order is by what e
 | | `#[flat]` on the events of a component |
 | `approve` | Nothing more |
 | `transfer_from` | `Bounded::MAX` |
-| `decimals` | A constant that the contract chooses: `Immutable::DECIMALS` from `DefaultConfig`. **Open**, because its trait has no argument |
+| `decimals` | A constant that the contract chooses: `Immutable::DECIMALS` from `DefaultConfig`, whose trait has no argument |
+| The owner | The condition `+Drop<TContractState>` |
 | `name`, `symbol`, `constructor` | `ByteArray` in storage, calldata and results. Its code has loops, so it needs cut points or a rule of its own. **Open** |
-| `upgrade` | `ClassHash`, and `replace_class_syscall` with its result. **Open** |
+| `upgrade` | `ClassHash`, and `replace_class_syscall` with its result, and a method of a component with the name of an entry point |
 
 ## Decision
 
@@ -45,7 +46,11 @@ This is what its sources use and the reader did not know. The order is by what e
 - **An impl that a component asks for has a meaning only if there is nothing to search.** Cairo looks for it at every call: in the module of the caller, in the one of the trait and in those of
   the types among its arguments. The first version took the one that the contract has in scope, and a second review found two sources where Cairo takes another one. Now
   all given files together must have exactly one impl of the trait, its only argument is the state, and every function on the way must ask for it too.
-  This costs six entry points of OpenZeppelin that the first version accepted.
+  This cost six entry points of OpenZeppelin that the first version accepted.
+- **Two more searches have one answer**, and the six are back with a rule for each. `Drop` has no functions, so its impl changes no run: `+Drop<TContractState>` is left out if no given file has an impl of `Drop` or `Destruct`.
+  A trait of constants without arguments has no other modules to search than the ones that are given, so the rule for hooks holds for it.
+- **New declarations are written in the old form before they are read** (`Rewrite`). The state becomes the argument of a trait of constants, and a new class becomes a write to a storage variable that no program can name,
+  which is turned back into the system call at the end. So `Unit` and what is proved about it did not change. The price is a second place to review, with conditions of its own.
 - **The same holds for a type.** A dispatcher is refused if the module of its interface has an impl that the reader does not know, also if nothing calls it: a `Hash` there changes the key of a map.
 - **An element of a tuple is read when the tuple is used**, as the evaluator of [chapter 20](../spec/20-cairo-source-semantics.md) says. The first version read it at once.
 - **A body that the parser cannot read stays in the tree as text.** The tree still has all tokens of the file. The braces in the text must

@@ -7,6 +7,7 @@ use std::fmt::Write;
 use serde_json::{Value, json};
 
 use super::adapters;
+use super::cairo;
 use super::calls;
 use super::checks::{Check, Status};
 use super::claims::{self, Claim};
@@ -159,7 +160,7 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
     } else {
         (Vec::new(), Vec::new())
     };
-    json!({
+    let mut row = json!({
         "name": unit.name, "metered": unit.metered, "edition": unit.edition,
         "warnings": warnings, "refusal": null,
         "functions": unit.program.functions.len(), "statements": unit.program.statements.len(),
@@ -172,7 +173,12 @@ pub(super) fn unit(unit: &Unit, checks: &[Check], trusted: bool) -> Value {
             .iter()
             .map(|c| check(c, trusted, unit.official_refusal.is_none()))
             .collect::<Vec<_>>(),
-    })
+    });
+    // Only a report that was asked about the source has this field.
+    if let Some(found) = cairo::section(unit, checks, trusted) {
+        row["contract_source"] = found;
+    }
+    row
 }
 
 /// A unit that the compiler refused has the same fields, and they are empty.
@@ -476,6 +482,7 @@ fn unit_text(out: &mut String, unit: &Value, certified: bool) {
     assumptions(out, unit);
     checks(out, list(unit, "checks"), certified && unit["official_refusal"].is_null());
     entry_points(out, list(unit, "entry_points"));
+    cairo::print(out, unit, paragraph);
 }
 
 fn assumptions(out: &mut String, unit: &Value) {
@@ -658,6 +665,9 @@ pub(super) fn text(report: &Value) -> String {
         } else if !to_casm(report) {
             let text = "The Cairo source is covered only up to Sierra, by a proof of its own.";
             paragraph(&mut out, "  ", 2, text);
+        }
+        if let Some(text) = cairo::headline(list(report, "units")) {
+            paragraph(&mut out, "  ", 2, &text);
         }
     }
     if let Some(command) = report["suggestion"]["command"].as_str() {

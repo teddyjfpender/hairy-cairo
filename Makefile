@@ -151,6 +151,7 @@ lint-structure:
 	$(PYTHON) tools/test_lean_policy.py
 	$(PYTHON) tools/test_vm_agreement.py
 	$(PYTHON) tools/test_docs.py
+	$(PYTHON) tools/check_lean_map.py
 	$(PYTHON) tools/test_claims.py
 
 lint-rs:
@@ -206,6 +207,8 @@ test-lean: lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_described.lean
 	$(PYTHON) tools/test_calls.py
+	$(PYTHON) tools/check_lean_map.py --lean
+	$(PYTHON) tools/test_lean_project.py
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
 
@@ -501,6 +504,7 @@ conform: rs hs lean runners check-corelib corpus test-contract-coverage $(if $(s
 	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_improvement.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_known_calls.py $(HC_ORACLE) $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_unfold.py $(HC_ORACLE) $(HC_CHECK) $(HC_OPT) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/check_join.py $(HC_ORACLE) --corpus $(CORPUS)
 	$(PYTHON) tools/check_versions.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/check_same.py $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)

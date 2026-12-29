@@ -250,9 +250,9 @@ tool rebuilds the bridge evidence from the live Lean inventory, as the gate
 does. With `--rules report` or a v1 report, it reads the committed snapshot
 instead. Use `--current-corpus` to read a pinned 2.22.0 corpus from another
 checkout. A v1 report has only typing, paired proof and bridge gaps, so its
-count of clean rows is an upper bound. The latest run is in
-[obligation-frontier.md](obligation-frontier.md). It is a planning aid and
-certifies nothing.
+count of clean rows is an upper bound. A saved run in
+[obligation-frontier.md](obligation-frontier.md) is history and still counts Cairo 2.19.6.
+The list is a planning aid and certifies nothing.
 
 ## Complete invocation coverage
 

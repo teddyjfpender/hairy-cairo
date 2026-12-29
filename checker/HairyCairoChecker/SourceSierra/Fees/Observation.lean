@@ -14,7 +14,7 @@ namespace HairyCairoChecker.V1.SourceSierra.Fees
 open HairyCairoSpec
 open CairoFee128 (Policy Request Outcome Meets expected)
 open CairoTransfer128 (Observation)
-open Transfer (observe)
+open Transfer (observe small)
 
 /-- Omit the implicit builtin when comparing to the source result. -/
 def data : Outcome → Observation
@@ -35,9 +35,6 @@ private theorem data_inj {x y : Outcome} (h : data x = data y) (count : x.checks
     x = y := by
   cases x <;> cases y <;> simp_all only [data,Outcome.checks,Observation.returned.injEq,
     Observation.panicked.injEq,reduceCtorEq]
-
-private theorem small (x : Nat) (bound : x < 2^128) : (Felt.ofNat' x).val = x :=
-  Transfer.value ⟨x,bound⟩
 
 private theorem observe_expected (k : Policy) (r : Request) :
     observe (answer (expected k r)) = some (data (expected k r)) := by

@@ -97,9 +97,11 @@ it.
 
 ## 10.4 Current numbers
 
-The scoreboard (`bench/results/baseline-upstream-2.22.0.json`) measures **upstream only**:
+For our own results, see [the results of the optimizer](28-results.md) for contracts and the
+[benchmark board](../../bench/board/BOARD.md) for off-chain programs. The scoreboard of this chapter
+(`bench/results/baseline-upstream-2.22.0.json`) measures **upstream only**:
 deterministic counts (steps, holes, builtins, bytecode length) from the oracle runner
-on the benchmark programs and the corpus, and machine-dependent compile wall times (see
-[docs/milestones/M1-status.md](../milestones/M1-status.md) for the current totals). There is nothing of ours to
-compare yet, so every comparison metric is UNMEASURED, and `estimated_cells` must not be
+on the benchmark programs and the corpus, and machine-dependent compile wall times. The
+totals in [M1-status](../milestones/M1-status.md) are older, for Cairo 2.19.6. It has no
+numbers of ours, and `estimated_cells` must not be
 quoted as a cell count.

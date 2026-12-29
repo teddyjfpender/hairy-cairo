@@ -2,12 +2,12 @@ import HairyCairoChecker.Source.AddressPlan
 import HairyCairoChecker.Source.RangeRun
 import HairyCairoChecker.Math.Address
 
-/-! # Address conversion frames and a constructive range witness
+/-!
+# The images of `sn_addresses`
 
-The two partial last blocks may admit more than one legal split.
-The witness below saturates the high part and proves its own integer
-bounds. Every returning run is checked separately against the more
-general split relation.
+The frames of the address conversions, and a range witness for each input. A value can have more than one split
+that the code accepts. `correct` proves the bounds of the split that is constructed here. `AddressLaw` speaks about
+every returning run and every permitted split.
 -/
 
 namespace HairyCairoChecker.Source.AddressFrames
@@ -18,6 +18,8 @@ open RangeRun (push)
 
 /-- An unreduced address or any source field representative at entry. -/
 def field (x : Raw) : Felt := ⟨x.val,x.isLt⟩
+
+theorem ofNat_field (x : Raw) : Felt.ofNat' x.val = field x := Fin.ext (Nat.mod_eq_of_lt x.isLt)
 
 /-- The original high and low cells. -/
 structure Parts where
@@ -56,26 +58,7 @@ theorem correct {bound : Nat} {v : Felt} (inside : v.val < bound) (small : bound
         Nat.lt_of_lt_of_le (Nat.mod_lt _ room.1) room.2,?_,by simp [parts,full]⟩
       rw [Nat.mul_comm,Nat.div_add_mod]
   rw [witness]
-  have prime := two_pow_251_lt_PRIME
-  have max : top < 2^128 := by decide
-  have rem : bound % top < 2^128 := Nat.lt_trans (Nat.mod_lt bound (by decide : 0 < top)) max
-  have high : (Felt.ofNat' a).val = a := Nat.mod_eq_of_lt (by omega)
-  have low : (Felt.ofNat' b).val = b := Nat.mod_eq_of_lt (by omega)
-  change (Felt.ofNat' a).val < 2^128 ∧ (Felt.ofNat' b).val < 2^128 ∧
-    (Felt.ofNat' b + shift bound).val < 2^128 ∧ Felt.ofNat' a * factor bound + Felt.ofNat' b = v
-  refine ⟨by omega,by omega,?_,?_⟩
-  · have h : (shift bound).val = 2^128 - bound % top := by
-      unfold shift
-      rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]
-      omega
-    rw [Felt.val_add_of_lt (by omega)]
-    omega
-  · have lt : bound / top < PRIME := Nat.lt_of_le_of_lt (Nat.div_le_self ..) small
-    have prod : a * (bound / top) < PRIME := by omega
-    apply Fin.ext
-    unfold factor
-    rw [Felt.val_add,Felt.val_mul,high,low,Felt.ofInt_natCast,Felt.val_ofNat',Nat.mod_eq_of_lt lt,
-      Nat.mod_eq_of_lt prod,← eq,Nat.mod_eq_of_lt v.isLt]
+  exact MathAddress.split_columns small ha hb eq
 
 /-- The unchecked part of the field on a failed conversion. -/
 def residue (x : Raw) := Felt.ofNat' (x.val-limit)

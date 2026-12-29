@@ -1,10 +1,11 @@
 import HairyCairoChecker.Source.ProgramProof
 
-/-! # Exact-source proof of a constant pair
+/-!
+# Validating a constant pair
 
-A single closed call returns a felt and a bytes31 in one tuple. The source
-model uses the mathematical residue. The execution witness takes its values
-from the signed immediates of the actual code, independently of that model.
+A closed call returns a felt and a `bytes31` in one tuple. The source model takes the residues from the literals of
+the file. The witness of the run takes its values from the signed immediates of the code, independently of the
+model.
 -/
 
 namespace HairyCairoChecker.Source.Constants

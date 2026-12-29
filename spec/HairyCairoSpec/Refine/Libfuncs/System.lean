@@ -105,21 +105,12 @@ theorem syscallOuts_result {op : SystemCall} {k : Nat} {gas flag : Felt}
 
 theorem syscallFrameImpl_sound {op : SystemCall} {T : Int} {ins : List RefExpr} {c : Compiled}
     (h : syscallFrameImpl op T ins = some c) : c.ImplementsH (syscallFrame op) ins := by
-  unfold syscallFrameImpl at h
-  split at h
-  case h_2 => cases h
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-  obtain ⟨gas, hg, ⟨p, k⟩, hp, cells, hcells, h⟩ := h
-  split at h
-  case isFalse => cases h
-  rename_i limits
+  unfold_impl syscallFrameImpl at h with ⟨gas, hg, ⟨p, k⟩, hp, cells, hcells, limits, h⟩
   apply Test.sound h
   intro mem s vs e checks flag hflag
   obtain ⟨g, rest, hg, tail, rfl⟩ := inputCell hg e.inputs
   obtain ⟨P, args, hp, vals, rfl⟩ := inputBuffer hp tail
-  obtain ⟨_, _, _, he, widths⟩ := e.typed
-  simp only [List.cons.injEq, and_true] at he
-  obtain ⟨rfl, rfl, rfl⟩ := he
+  obtain ⟨_, _, _, ⟨⟩, widths⟩ := e.typed
   obtain ⟨imm, sel, cost, rest⟩ := checks
   obtain ⟨written, last⟩ := Checks.holds_append rest
   have req : op.InputAt mem (P.val + k) g args := by

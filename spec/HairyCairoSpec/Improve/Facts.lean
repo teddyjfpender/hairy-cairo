@@ -77,15 +77,19 @@ def Facts.high (fs : Facts) (c : Nat) : Nat × Option Nat :=
 /-- `n` lies in the range `r`. -/
 def Within (r : Nat × Option Nat) (n : Nat) : Prop := r.1 ≤ n ∧ ∀ m, r.2 = some m → n ≤ m
 
+/-- A fact that a search found holds for the class that it was looking for. -/
+theorem Facts.found {φ : Nat → Val} {fs : Facts} (h : fs.Hold φ) {c : Nat} {q : Nat × Fact → Prop}
+    [∀ x, Decidable (x.1 = c ∧ q x)] {x : Nat × Fact} (hf : fs.find? (fun x => x.1 = c ∧ q x) = some x) : x.2.Holds φ (φ c) := by
+  have p := List.find?_some hf
+  simp only [decide_eq_true_eq] at p
+  exact p.1 ▸ h _ (List.mem_of_find?_eq_some hf)
+
 theorem Facts.low_sound {φ : Nat → Val} {fs : Facts} (h : fs.Hold φ) {c n : Nat}
     (e : (φ c).first = some n) : Within (fs.low c) n := by
   unfold low
   split
-  · rename_i d a b hf
-    have p := List.find?_some hf
-    simp only [decide_eq_true_eq] at p
-    obtain ⟨rfl, _⟩ := p
-    obtain ⟨x, y⟩ := h _ (List.mem_of_find?_eq_some hf) n e
+  · rename_i hf
+    obtain ⟨x, y⟩ := Facts.found h hf n e
     exact ⟨x, fun _ g => by cases g; exact y⟩
   · exact ⟨Nat.zero_le _, nofun⟩
 
@@ -93,11 +97,8 @@ theorem Facts.high_sound {φ : Nat → Val} {fs : Facts} (h : fs.Hold φ) {c n :
     (e : (φ c).second = some n) : Within (fs.high c) n := by
   unfold high
   split
-  · rename_i d a b hf
-    have p := List.find?_some hf
-    simp only [decide_eq_true_eq] at p
-    obtain ⟨rfl, _⟩ := p
-    obtain ⟨x, y⟩ := h _ (List.mem_of_find?_eq_some hf) n e
+  · rename_i hf
+    obtain ⟨x, y⟩ := Facts.found h hf n e
     exact ⟨x, fun _ g => by cases g; exact y⟩
   · exact ⟨Nat.zero_le _, nofun⟩
 

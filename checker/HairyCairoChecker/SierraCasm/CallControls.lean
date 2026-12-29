@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.CallCounted
+import HairyCairoSpec.Target.Steps
 
 /-! # Controls for the meaning of a call site
 
@@ -122,8 +123,6 @@ private theorem slice_of {ws : List Int} {a : Nat} {vs : List Int}
     (h : (decide (a + vs.length ≤ ws.length) && (ws.drop a).take vs.length == vs) = true) : Slice ws a vs := by
   simpa [Slice] using h
 
-private theorem off_of {o d o' : Option Nat} (h : offStepB o d o' = true) : OffStep o d o' := offStepB_ok h
-
 /-- One stored cell keeps the promise of a fall-through invocation. -/
 private theorem store_ok {A : Annot} {i : Nat} {sem : LibfuncSem} {arg res : Nat} {co : Compiled}
     {E E' : Refine.Env RefExpr} {ins : List RefExpr} {f f' : Frm}
@@ -146,7 +145,7 @@ private theorem store_ok {A : Annot} {i : Nat} {sem : LibfuncSem} {arg res : Nat
   | zero =>
     cases hb
     cases hx
-    exact ⟨⟨lt, rfl, rfl, E', env', subB_sub sub⟩, f, f', frm, frm', keeps.1, keeps.2.1, off_of keeps.2.2⟩
+    exact ⟨⟨lt, rfl, rfl, E', env', subB_sub sub⟩, f, f', frm, frm', keeps.1, keeps.2.1, offStepB_ok keeps.2.2⟩
 
 private theorem ret_ok {A : Annot} {i : Nat} {args : List Nat} {E : Refine.Env RefExpr}
     {rs : List RefExpr} {f : Frm} (st : A.stmt i = some (.ret args)) (env : A.env i = some E)
@@ -175,7 +174,7 @@ theorem good_valid : (program good).ValidC where
       exact ⟨_, _, 4, [paramCells 1], _, [stackRef 1], _, rfl, rfl, by decide +kernel, by decide +kernel,
         slice_of (by decide +kernel), by decide +kernel, by decide, by decide, by decide +kernel, rfl,
         ⟨_, rfl, subB_sub (by decide +kernel)⟩, rfl, .inr rfl,
-        ⟨_, _, rfl, rfl, rfl, rfl, off_of (by decide +kernel)⟩, by decide +kernel, rfl, rfl, rfl,
+        ⟨_, _, rfl, rfl, rfl, rfl, offStepB_ok (by decide +kernel)⟩, by decide +kernel, rfl, rfl, rfl,
         subB_sub (by decide +kernel)⟩
     | 2, _ =>
       exact store_ok rfl rfl rfl rfl rfl (storeTempImpl_sound (by decide +kernel))
@@ -270,35 +269,20 @@ theorem claim_of_valid (valid : (program d).ValidC) (run : Runs d y)
   cases get
   exact ans
 
-/-- What `g` returns. -/
-private theorem g_returns {H : RunContext} {x : Felt} {vs : List Refine.Value}
-    (h : Returns (stmtOf d) H 4 (Refine.Env.ofList [5] [[x]]) vs) : vs = [[x + Felt.ofInt 1]] := by
+/-- What `g` and `h` return: they add `k` to the argument and return the sum. -/
+private theorem returns {H : RunContext} {x : Felt} {vs : List Refine.Value} {j : Nat} {k : Int}
+    (h : Returns (stmtOf d) H j (Refine.Env.ofList [5] [[x]]) vs)
+    (add : stmtOf d j = some (.invoke (fun _ => plus k) [5] [(j + 1, [6])]) := by rfl)
+    (back : stmtOf d (j + 1) = some (.ret [6]) := by rfl) : vs = [[x + Felt.ofInt k]] := by
   cases h with
-  | ret st => cases st
-  | call st => cases st
+  | ret st | call st => cases add.symm.trans st
   | invoke st get _ rel br _ rest =>
-    cases st; cases get
+    cases add.symm.trans st; cases get
     obtain ⟨rfl, z, eq, rfl⟩ := rel
     cases eq; cases br
     cases rest with
-    | ret st get => cases st; cases get; rfl
-    | call st => cases st
-    | invoke st => cases st
-
-/-- What `h` returns. -/
-private theorem h_returns {H : RunContext} {x : Felt} {vs : List Refine.Value}
-    (h : Returns (stmtOf d) H 6 (Refine.Env.ofList [5] [[x]]) vs) : vs = [[x + Felt.ofInt 2]] := by
-  cases h with
-  | ret st => cases st
-  | call st => cases st
-  | invoke st get _ rel br _ rest =>
-    cases st; cases get
-    obtain ⟨rfl, z, eq, rfl⟩ := rel
-    cases eq; cases br
-    cases rest with
-    | ret st get => cases st; cases get; rfl
-    | call st => cases st
-    | invoke st => cases st
+    | ret st get => cases back.symm.trans st; cases get; rfl
+    | call st | invoke st => cases back.symm.trans st
 
 /-- `g` and `h` have no ill-typed execution on one cell. -/
 private theorem typed {H : RunContext} {x : Felt} {j : Nat} (hj : j = 4 ∨ j = 6) :
@@ -307,17 +291,13 @@ private theorem typed {H : RunContext} {x : Felt} {j : Nat} (hj : j = 4 ∨ j = 
   rcases hj with rfl | rfl <;>
   · cases h with
     | here st get bad => cases st; cases get; exact bad ⟨x, rfl⟩
-    | callIn st => cases st
-    | callRet st => cases st
+    | callIn st | callRet st => cases st
     | invoke st get _ rel br _ rest =>
       cases st; cases get
       obtain ⟨rfl, z, eq, rfl⟩ := rel
       cases eq; cases br
       cases rest with
-      | here st => cases st
-      | callIn st => cases st
-      | callRet st => cases st
-      | invoke st => cases st
+      | here st | callIn st | callRet st | invoke st => cases st
 
 /-- **The premises hold together and the claim has content.** `g` is entered with `6`, returns `7`, the
 stack grows by three cells, and the next statement finds both the result and the kept `40`. -/
@@ -336,7 +316,7 @@ theorem good_claim :
       ⟨rfl, 6, rfl, by decide +kernel⟩ rfl rfl (.ret rfl rfl)
   refine ⟨window run, bounds run, right cells, claim, ret, ?_⟩
   obtain ⟨_, -, -, ⟨rets, back, held⟩ | bad⟩ := claim
-  · obtain rfl := g_returns back
+  · obtain rfl := returns (k := 1) back
     obtain ⟨E, hE, agree⟩ := held.resume _ V rfl (by
       obtain ⟨E, hE, agree⟩ := right (d := good) cells
       cases hE; exact agree)
@@ -385,8 +365,7 @@ theorem refused_claim : refused.ValidC ∧
     | i + 8, h => exact absurd h (by omega)
   · intro H vs h
     cases h with
-    | ret st => cases st
-    | call st => cases st
+    | ret st | call st => cases st
     | invoke st _ pre => cases st; exact pre
 
 /-! ## Broken variants -/
@@ -404,7 +383,7 @@ def wrongResult : Plan := { result := -2 }
 theorem wrongCallee_fails : Runs wrongCallee 7 ∧ ¬ Claim wrongCallee 7 := by
   refine ⟨by decide +kernel, ?_⟩
   rintro ⟨fe, -, -, ⟨rets, back, held⟩ | bad⟩
-  · obtain rfl := h_returns back
+  · obtain rfl := returns (k := 2) back
     have := held.cells
     revert this; decide +kernel
   · exact typed (.inr rfl) bad
@@ -413,7 +392,7 @@ theorem wrongCallee_fails : Runs wrongCallee 7 ∧ ¬ Claim wrongCallee 7 := by
 theorem wrongFrame_fails : Runs wrongFrame 10 ∧ ¬ Claim wrongFrame 10 := by
   refine ⟨by decide +kernel, ?_⟩
   rintro ⟨fe, -, -, ⟨rets, back, held⟩ | bad⟩
-  · obtain rfl := g_returns back
+  · obtain rfl := returns (k := 1) back
     have := held.cells
     revert this; decide +kernel
   · exact typed (.inl rfl) bad
@@ -431,7 +410,7 @@ theorem wrongResult_fails : Runs wrongResult 7 ∧ ¬ Claim wrongResult 7 := by
   have cells : memory wrongResult 7 16 = some 6 ∧ memory wrongResult 7 12 = some 40 := by decide +kernel
   refine ⟨by decide +kernel, ?_⟩
   rintro ⟨fe, -, -, ⟨rets, back, held⟩ | bad⟩
-  · obtain rfl := g_returns back
+  · obtain rfl := returns (k := 1) back
     obtain ⟨E, hE, agree⟩ := held.resume _ V rfl (by
       obtain ⟨E, hE, agree⟩ := right (d := wrongResult) cells
       cases hE; exact agree)
@@ -585,26 +564,6 @@ theorem endless_noWindow {two : Bool} {mem : Memory} {enabled : Bool} {base N : 
     | 2, _ => first | exact none.2 rfl rfl | (revert eq; decide)
     | 3, _ => revert eq; decide
 
-/-- A `call` steps when its two saved cells hold what it asserts. -/
-private theorem calls {k : Int} {mem : Memory} {s : Registers} (code : Loaded mem s.pc (callInstr k).words)
-    (h0 : mem s.ap = some (Felt.ofNat' s.fp)) (h1 : mem (s.ap + 1) = some (Felt.ofNat' (s.pc + 2))) :
-    Step mem s ⟨(s.pc + (Felt.ofInt k).val) % PRIME, s.ap + 2, s.ap + 2⟩ := by
-  have word := code 0 (by simp [Instr.words])
-  simp only [Nat.add_zero, Instr.words, List.getElem_cons_zero] at word
-  have decoded : decode (Felt.ofInt (encode (callInstr k).repr.1 : Int)).val = some (callInstr k).repr.1 := by
-    have small := encode_lt_prime (callInstr k).repr.1
-    rw [Felt.val_ofInt_of_nonneg (by omega) (by omega), Int.toNat_natCast,
-      decode_encode _ (Instr.repr_wellFormed _)]
-  have imm := loaded_imm code k rfl
-  have z0 := Offset.val_ofInt (show offsetOk 0 = true by decide)
-  have p1 := Offset.val_ofInt (show offsetOk 1 = true by decide)
-  have a0 : Casm.addr s.ap 0 = some s.ap := by rw [addr_eq (by omega)]; congr 1
-  refine .mk (o := ⟨Felt.ofNat' s.fp, Felt.ofNat' (s.pc + 2), Felt.ofInt k, some (Felt.ofInt k)⟩) word decoded ?_
-    (dstA := s.ap) (op0A := s.ap + 1) (op1A := s.pc + 1) ?_ ?_ h0 h1 ?_ imm ?_ ?_ ?_ ?_ ?_
-  all_goals simp [callInstr, Instr.repr, DerefOrImm.toRes, ResOperand.desc, mkInstruction,
-    extensionHolds, z0, p1, a0, Registers.base, op1Address, op1AddressOf, addr_pc_one, vmRes,
-    computeRes, opcodeHolds, nextPc, nextAp, nextFp, Instruction.size]
-
 /-- Memory in which `f() { f() }` runs: each frame saves its caller's frame pointer and address 3. -/
 def tower : Memory := fun x =>
   some (if x < 4 then ((0 :: (endless false).words).map Felt.ofInt)[x]?.getD 0 else
@@ -618,7 +577,7 @@ theorem endless_runs (n : Nat) : ∃ t, RunS tower ((endless false).Live tower f
       simp [tower, show ¬ 6 + 2 * m < 4 by omega, even.1]
     have back : tower (6 + 2 * m + 1) = some 3 := by
       simp [tower, show ¬ 6 + 2 * m + 1 < 4 by omega, even.2]
-    have go := calls (mem := tower) (s := ⟨1, 6 + 2 * m, 6 + 2 * m⟩) (k := 0)
+    have go := Target.step_call (m := tower) (s := ⟨1, 6 + 2 * m, 6 + 2 * m⟩) (k := 0)
       (Automatic.loaded (base := 1) (by decide +kernel)) saved back
     have pc : (1 + (Felt.ofInt 0).val) % PRIME = 1 := by decide +kernel
     rw [pc] at go
@@ -659,7 +618,7 @@ theorem good_ends {H : RunContext} : CallCounted.Ends (stmtOf good) H (at_ 4 [5]
   returns := ⟨_, .invoke (sem := fun _ => plus 1) (b := 0) rfl rfl ⟨6, rfl⟩ ⟨rfl, 6, rfl, rfl⟩ rfl rfl (.ret rfl rfl)⟩
   binds := by
     intro rets back
-    obtain rfl := g_returns back
+    obtain rfl := returns (k := 1) back
     rfl
 
 /-- The replayed call of `refused` returns on the machine, but it can never count: the callee has no

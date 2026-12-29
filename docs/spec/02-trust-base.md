@@ -303,7 +303,9 @@ unless that class makes it too. That the second class was made in this way is no
 | [Contract/Project.lean](../../spec/HairyCairoSpec/Contract/Project.lean) | `step`: the only way from a module to a module inside it. `items` and `placed`: the declarations of a module, and which file can stand for which module. `find` and `resolve`: the declaration that a path names, through the files of a project |
 | [Contract/Scope.lean](../../spec/HairyCairoSpec/Contract/Scope.lean), [Corelib.lean](../../spec/HairyCairoSpec/Contract/Corelib.lean) | `meanings`, `Project.scope` and `Names.reads`: the names that a module can use, and the ones that nobody can give another meaning. `Scope.one_meaning` and `Names.reads_sound` prove what a scope and an accepted text have. That `meanings` has every name that matters is tested, not proved |
 | [Contract/Unit.lean](../../spec/HairyCairoSpec/Contract/Unit.lean) | What a contract and its components declare: storage, events, constants, functions, the impls that a component gets from the contract, and which functions are entry points. Closed lists of attributes. Tested like `Elaborate`, not proved |
+| [Contract/Rewrite.lean](../../spec/HairyCairoSpec/Contract/Rewrite.lean) | `Project.rewritten`, `restored` and `readSource`: conditions on `Drop`, traits of constants, class hashes, and methods of a component with the name of an entry point, written in a way that `Unit` reads. When this keeps the meaning is a list of conditions there. Tested like `Unit`, not proved |
 | [Contract/Entry.lean](../../spec/HairyCairoSpec/Contract/Entry.lean), [Claim.lean](../../checker/HairyCairoChecker/Contract/Claim.lean) | `pedersen`, `Runs` and `Follows`, the claim |
+| [Contract/Calls.lean](../../checker/HairyCairoChecker/Contract/Calls.lean) | `answerIn`, `exchangesIn` (with `exchangesBy` of [Improve/Calls.lean](../../checker/HairyCairoChecker/Improve/Calls.lean)), `readCall`, `hashIn`, `Small`, `Allows` and `Keeps`: a run and its source as a call, for properties of the source ([24.8.5](24-source-to-sierra.md#2485-from-the-source-to-optimized-casm)). `answerIn` drops ten of the eleven lists of the execution information, so a property cannot see block or transaction data |
 | [Cairo/Elaborate.lean](../../spec/HairyCairoSpec/Cairo/Elaborate.lean) | `zero`: what `Zero::zero()`, `is_zero` and `is_non_zero` mean. Only contracts can use them |
 
 The selectors and addresses come from the compiled Keccak function of the checker, as for the class theorem. The premises about Starknet are
@@ -1136,7 +1138,7 @@ these two contracts in any case: it may be the root of a run, and then no
 allocation of the run backs its argument. [The next section](#arrays-that-cross-calls-allocentry-opt-in)
 covers these programs under a third premise.
 
-Historical: measured on the ownership branch alone (current totals are in
+Historical: measured on the ownership branch alone (the totals of 23 December 2026 are in
 [release status](release-status.md)) with
 `hc-check/ownership/v8` receipts. The array-ownership
 counts below are lower than the current gate's, which also counts array
@@ -1286,7 +1288,7 @@ receives builtin pointers and gas, never an array. So those runs test the
 clauses about pointers, and `demo_entry` alone tests the promise about arrays.
 
 **Measured on the ownership branch alone**, where the gate did not yet list array
-reads (current totals are in [release status](release-status.md)). On 2.22.0 the 22 array-ownership lines that the two other memory
+reads (the totals of 23 December 2026 are in [release status](release-status.md)). On 2.22.0 the 22 array-ownership lines that the two other memory
 ids leave open (11 programs on each route) close under all three, and no
 array-ownership line is left. No other line changes, and with any of the three
 ids off the counts are those without `alloc.entry`.
@@ -1645,7 +1647,7 @@ its kernel, computes them. The wrapper's own code is not certified. The tool
 compares its arena check with `arenaCheck` and leaves the rest of it to
 upstream. A cell the VM left empty counts as zero.
 
-Historical: measured on the ownership branch alone (current totals are in
+Historical: measured on the ownership branch alone (the totals of 23 December 2026 are in
 [release status](release-status.md)), on Cairo 2.22.0 (coverage regenerated with that checker, gate views
 from `gaps_both`, so without the native replay step). The field is verified for
 all 7 programs with dictionaries, on both routes:
@@ -2083,7 +2085,7 @@ not a production contract. The lines that rest on it (`word settlement`,
 open in the all-contracts view, and the gate names the program routes.
 
 Historical: open lines of the contract branch alone, before the merges that
-added the later discharges. The current totals are in
+added the later discharges. The totals of 23 December 2026 are in
 [release status](release-status.md). Only the first column is the release
 criterion:
 

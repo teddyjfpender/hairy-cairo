@@ -11,19 +11,7 @@ open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Sierra
 open HairyCairoSpec.Refine.TypedFlow
 
 variable {P : Nat → Option PStmt} {H : RunContext} {sys owner : Felt} {b : Nat} {s : Storage}
-  {i : Nat} {V : Refine.Env Sierra.Value} {vs : List Sierra.Value}
-
-private theorem step {a : LibfuncSem} {args xs : List Nat} {ins ys : List Sierra.Value}
-    (hp : OutcomeSteps.Next P i a args xs) (get : V.get args = some ins)
-    (pre : a.pre ins) (det : a.Deterministic) (rel : a.rel 0 ins ys)
-    (len : ys.length = xs.length)
-    (tail : Total P H (i+1) ((V.drop args).setAll xs ys) vs) : Total P H i V vs :=
-  .invoke hp get pre det rel rfl len tail
-
-private theorem save {x : Nat} (v : Sierra.Value) (hp : Bind P i identity [x] x)
-    (get : V.get [x] = some [v])
-    (tail : Total P H (i+1) ((V.drop [x]).set x v) vs) : Total P H i V vs :=
-  step (ys := [v]) hp get ⟨v,rfl⟩ identity_det ⟨rfl,v,rfl,rfl⟩ rfl tail
+  {vs : List Sierra.Value}
 
 /-- Raw success return with its actual allocation pointer. -/
 def span (rc g sys p : Felt) : List Sierra.Value := [[rc],[g],[sys],[0,p,p+1]]
@@ -31,22 +19,22 @@ def span (rc g sys p : Felt) : List Sierra.Value := [[rc],[g],[sys],[0,p,p+1]]
 private theorem emit (m : Success P) (rc g sys v p : Felt) :
     Total P H 36 ((ready rc g sys v).set 35 [p,p]) (span rc g sys p) := by
   let x := [p,p+1]
-  refine step (a := arrayAppend) (args := [35,34]) (xs := [36]) (ins := [[p,p],[v]]) (ys := [x])
+  refine total_next (s := arrayAppend) (args := [35,34]) (xs := [36]) (ins := [[p,p],[v]]) (ys := [x])
     (m.resume 36 (by decide)) rfl ⟨_,_,_,rfl⟩ arrayAppend_det ⟨rfl,p,p,[v],rfl,rfl⟩ rfl ?_
-  refine step (a := duplicate) (args := [36]) (xs := [37,38]) (ins := [x]) (ys := [x,x])
+  refine total_next (s := duplicate) (args := [36]) (xs := [37,38]) (ins := [x]) (ys := [x,x])
     (m.resume 37 (by decide)) rfl ⟨_,rfl⟩ duplicate_det ⟨rfl,_,rfl,rfl⟩ rfl ?_
-  refine step (a := dropValue) (args := [37]) (xs := []) (ins := [x]) (ys := [])
+  refine total_next (s := dropValue) (args := [37]) (xs := []) (ins := [x]) (ys := [])
     (m.resume 38 (by decide)) rfl ⟨_,rfl⟩ dropValue_det ⟨rfl,⟨_,rfl⟩,rfl⟩ rfl ?_
-  refine step (a := structConstruct) (args := [38]) (xs := [39]) (ins := [x]) (ys := [x])
+  refine total_next (s := structConstruct) (args := [38]) (xs := [39]) (ins := [x]) (ys := [x])
     (m.resume 39 (by decide)) rfl trivial structConstruct_det ⟨rfl,rfl⟩ rfl ?_
-  refine step (a := structConstruct) (args := [39]) (xs := [40]) (ins := [x]) (ys := [x])
+  refine total_next (s := structConstruct) (args := [39]) (xs := [40]) (ins := [x]) (ys := [x])
     (m.resume 40 (by decide)) rfl trivial structConstruct_det ⟨rfl,rfl⟩ rfl ?_
-  refine step (a := enumInit 0 0) (args := [40]) (xs := [41]) (ins := [x]) (ys := [[0,p,p+1]])
+  refine total_next (s := enumInit 0 0) (args := [40]) (xs := [41]) (ins := [x]) (ys := [[0,p,p+1]])
     (m.resume 41 (by decide)) rfl ⟨_,rfl⟩ (enumInit_det _ _) ⟨rfl,_,rfl,rfl⟩ rfl ?_
-  refine save (x := 28) [rc] (m.resume 42 (by decide)) rfl ?_
-  refine save (x := 33) [g] (m.resume 43 (by decide)) rfl ?_
-  refine save (x := 23) [sys] (m.resume 44 (by decide)) rfl ?_
-  refine save (x := 41) [0,p,p+1] (m.resume 45 (by decide)) rfl ?_
+  refine total_keep (x := 28) [rc] (m.resume 42 (by decide)) rfl ?_
+  refine total_keep (x := 33) [g] (m.resume 43 (by decide)) rfl ?_
+  refine total_keep (x := 23) [sys] (m.resume 44 (by decide)) rfl ?_
+  refine total_keep (x := 41) [0,p,p+1] (m.resume 45 (by decide)) rfl ?_
   exact .ret m.done rfl
 
 private theorem allocate (m : Success P) (rc g sys v : Felt) :

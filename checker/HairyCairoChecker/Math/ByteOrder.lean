@@ -113,22 +113,17 @@ private theorem sample : ∃ H xs b ys, (byteReverse H).pre xs ∧ (byteReverse 
     step 10 (by decide) _ _ _ (by decide +kernel), step 15 (by decide) _ _ _ (by decide +kernel)⟩
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := uniform_rule {
   key := "byteOrder"
   version := version
   L := Unit
-  deq := inferInstance
   inventory := ["u128_byte_reverse"]
   names := fun _ => ["u128_byte_reverse"]
   arity := fun _ => 0
   select := fun _ i => match i with | .byteReverse => some () | _ => none
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := fun _ => .byteReverse
   sem := fun _ => byteReverse
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   sample := fun _ _ => sample
   answer := answer
   total := fun _ _ H xs b ys pre rel => ⟨0, total H xs b ys pre rel⟩
@@ -136,7 +131,7 @@ def relation : HeapRelation where
     ∀ p x, xs = [[p], [x]] → x.val < 2 ^ 128 → ByteReverseContract H p → b = 0 ∧ ∃ v : Felt,
       ys = [[p + Felt.ofNat' 20], [v]] ∧ v.val < 2 ^ 128 ∧
         ∀ i, i < 128 → v.val.testBit i = x.val.testBit ((15 - i / 8) * 8 + i % 8)
-  law := fun _ _ _ _ _ _ rel => ⟨rel, fun _ _ e small contract => byteReverse_result small contract (e ▸ rel)⟩
+  law := fun _ _ _ _ _ _ rel => ⟨rel, fun _ _ e small contract => byteReverse_result small contract (e ▸ rel)⟩ }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

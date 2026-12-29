@@ -27,6 +27,7 @@ production-ready (`production: false`). A state on this page is about the comman
 | [`hc review`](../guide/review-a-pull-request.md) | `partial` | One page from `hc same`, `hc diff`, `hc upgrade-check` and `hc gas diff`. Each line keeps the word of its command, such as **Proved** or **Measured**, and nothing adds them up. | `check_review_command.py` | It says no more than its parts. It does not include `hc facts`. One change can have a line in three parts. Nobody has run the example for GitHub Actions on GitHub. |
 | [`hc facts`](../facts.md) | `usable` | **Proved** for the Sierra program: which kinds of system calls an entry point never makes. **Estimated:** everything else, such as variables, targets and checks of the caller | `check_facts_command.py`, with many runs in the official runner | It reads one class. A computed address or code of another class gives `unknown`. A condition in the report does not say that the check is enough. |
 | [`hc panics`](../facts.md#panics) | `usable` | **Estimated:** the panics on all paths of this class, with their texts and lines | `check_facts_command.py` | A line can be that of other code nearby. Panics of called contracts are not listed. |
+| [`hc explain`](../errors.md) | `usable` | It prints the tables of [Errors with a code](../errors.md), [Read a report](../guide/read-a-report.md) and [Troubleshooting](../guide/troubleshooting.md), built into `hc`. It reads no program and checks nothing. | `test_run.py` | It has no `--json`. It knows a message only if a table has a part of it. |
 
 ## Use less gas
 

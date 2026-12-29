@@ -31,11 +31,10 @@ def typed (p : V1.Sierra) (d : V1.Decl) : Bool :=
   | _ => false
 
 /-- The family record. -/
-def relation : Direct.Relation where
+def relation : Direct.Relation := uniform_rule {
   key := "unwrap"
   version := version
   L := Unit
-  deq := inferInstance
   inventory := ["unwrap_non_zero"]
   names := fun _ => ["unwrap_non_zero"]
   arity := fun _ => 1
@@ -44,17 +43,13 @@ def relation : Direct.Relation where
     | .passthrough => some ()
     | _ => none
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := fun _ => .passthrough
   sem := fun _ => passthrough
-  sem_eq := fun _ _ => rfl
-  helper := fun _ => rfl
-  account := fun _ => rfl
   det := by
     rintro _ - vs b b' ws ws' - ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
     exact ⟨rfl, rfl⟩
   sample := fun _ _ => ⟨[[0, 0]], 0, _, trivial, rfl, rfl⟩
-  total := fun _ _ _ _ _ _ _ _ _ => rfl
+  total := fun _ _ _ _ _ _ _ _ _ => rfl }
 
 /-- The rule. -/
 def rule : Direct.Rule := relation.rule

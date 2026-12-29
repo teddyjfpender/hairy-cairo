@@ -57,8 +57,9 @@ theorem decode_request (op : Op) (g : Nat) : decode (op.request g) = some op := 
 
 /-! ## Moves -/
 
-theorem host_child {i j : Frame cap} {w v : World} {q : Request} :
-    (host cap n).child i w q = some (j, v) ↔ step n i w q = .enter j v := by
+variable {i j : Frame cap} {q : Request} {g : Nat} {op : Op} {w v : World}
+
+theorem host_child : (host cap n).child i w q = some (j, v) ↔ step n i w q = .enter j v := by
   simp only [host]
   cases step n i w q <;> simp
 
@@ -78,15 +79,13 @@ theorem zero_hash : (0 : Felt) = Hash.felt ⟨0, by decide⟩ := by
   simp [Hash.felt, Felt.val_ofNat']
 
 /-- `fail` and `quit` are allowed replies, and `enter` starts a good frame or quits. -/
-theorem fail_good {i : Frame cap} {q : Request} {g : Nat} {op : Op} {w : World} {why : List String}
-    (short : why.length ≤ cap) : (fail g w why : Move cap).Good i q g op :=
+theorem fail_good {why : List String} (short : why.length ≤ cap) :
+    (fail g w why : Move cap).Good i q g op :=
   ⟨rfl, by simpa using short⟩
 
-theorem quit_good {i : Frame cap} {q : Request} {g : Nat} {op : Op} {w : World} {why : Stop} :
-    (quit g w why : Move cap).Good i q g op := ⟨rfl, Nat.zero_le _⟩
+theorem quit_good {why : Stop} : (quit g w why : Move cap).Good i q g op := ⟨rfl, Nat.zero_le _⟩
 
-theorem enter_good {i : Frame cap} {q : Request} {g : Nat} {op : Op} {w : World} {k : Kind}
-    {c f a : Hash} {s : Felt} {d : List Felt} (dear : 61000 ≤ op.price)
+theorem enter_good {k : Kind} {c f a : Hash} {s : Felt} {d : List Felt} (dear : 61000 ≤ op.price)
     (which : (∃ a s d, op = .call a s d) ∨ (∃ a s d, op = .library a s d) ∨
       ∃ c s d z h, op = .deploy c s d z ∧ Hash.read c = some h) :
     (enter i w g k c f a s d).Good i q g op := by
@@ -101,8 +100,7 @@ theorem Net.find_read {c : Felt} {x : Hash × List Felt × Bool} (h : n.find c =
   obtain ⟨_, read, _, _, rfl⟩ := h
   exact read
 
-theorem act_good {i : Frame cap} {w : World} {q : Request} {g : Nat} {op : Op} (two : 2 ≤ cap)
-    (dec : decode q = some op) : (act n i w g op).Good i q g op := by
+theorem act_good (two : 2 ≤ cap) (dec : decode q = some op) : (act n i w g op).Good i q g op := by
   have one : 1 ≤ cap := Nat.le_of_succ_le two
   cases op with
   | deploy c s d z =>
@@ -264,7 +262,7 @@ theorem World.read_other (w : World) {a b : Hash} {k j : Felt} (v : Felt)
 
 /-! ## Failure -/
 
-theorem remove_assign {w : World} {a c : Hash} (free : w.classes.lookup a = none) :
+theorem remove_assign {a c : Hash} (free : w.classes.lookup a = none) :
     (w.assign a c).remove a = w := by
   have keep : w.classes.filter (·.1 ≠ a) = w.classes := by
     rw [List.filter_eq_self]
@@ -276,8 +274,8 @@ theorem remove_assign {w : World} {a c : Hash} (free : w.classes.lookup a = none
     Bool.not_true, Bool.false_eq_true, ite_false] at keep ⊢
   rw [keep]
 
-theorem enter_eq {i j : Frame cap} {w v : World} {g : Nat} {k : Kind} {c f a : Hash} {s : Felt}
-    {d : List Felt} (h : enter i w g k c f a s d = .enter j v) :
+theorem enter_eq {k : Kind} {c f a : Hash} {s : Felt} {d : List Felt}
+    (h : enter i w g k c f a s d = .enter j v) :
     v = w ∧ j.kind = k ∧ j.cls = c ∧ j.caller = f ∧ j.address = a ∧ j.tx = i.tx := by
   unfold enter at h
   split at h
@@ -321,13 +319,11 @@ theorem rollback (two : 2 ≤ cap) {i j : Frame cap} {w u v : World} {q : Reques
 /-! ## Stops -/
 
 /-- A stopped world stays as it is. No request changes it or starts a frame. -/
-theorem stopped {i : Frame cap} {w : World} {q : Request} (h : w.stop.isSome) :
-    step n i w q = .answer ⟨q.gas, .failed []⟩ w := by
+theorem stopped (h : w.stop.isSome) : step n i w q = .answer ⟨q.gas, .failed []⟩ w := by
   simp [step, h]
 
 /-- A stop in a callee reaches the caller, whatever the callee did afterwards. -/
-theorem stop_survives {i : Frame cap} {w v : World} {o : Outcome} (h : v.stop.isSome) :
-    (host cap n).commit i w v o = v := by
+theorem stop_survives {o : Outcome} (h : v.stop.isSome) : (host cap n).commit i w v o = v := by
   simp [host, commit, h]
 
 mutual

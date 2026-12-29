@@ -4,8 +4,13 @@ import HairyCairoSpec.Refine.Libfuncs.Scalar
 import HairyCairoSpec.Refine.MathField
 import HairyCairoSpec.Sierra.Libfuncs.Enum
 import HairyCairoSpec.Sierra.Libfuncs.Boolean
+import HairyCairoSpec.Opt.Embed
 
-/-! # Executable typing rules for scalar arithmetic and small aggregates -/
+/-! # Executable typing rules for scalar arithmetic and small aggregates
+
+One `Rule` for each operation: it computes the results from the inputs, and proves that the types are kept and that no other
+result is possible. The checks behind the claims `typed` and `typed-family` look the rules up in
+`SierraCasm/AutomaticRegistry.lean` of the checker. -/
 
 namespace HairyCairoSpec.Refine.TypedFlow
 
@@ -30,6 +35,32 @@ theorem takeCell {c : Cell} {ts : List Ty} {vs : List Value}
   | cons hv ht =>
     cases hv with
     | cons hx he => cases he; exact ⟨_, _, rfl, hx, ht⟩
+
+/-- Exactly one scalar input. -/
+theorem oneCell {c : Cell} {vs : List Value} (h : Typed [scalar c] vs) : ∃ x, vs = [[x]] ∧ c.ok x := by
+  obtain ⟨x, _, rfl, hx, ⟨⟩⟩ := takeCell h
+  exact ⟨x, rfl, hx⟩
+
+/-- Exactly two scalar inputs. -/
+theorem twoCells {c d : Cell} {vs : List Value} (h : Typed [scalar c, scalar d] vs) :
+    ∃ x y, vs = [[x], [y]] ∧ c.ok x ∧ d.ok y := by
+  obtain ⟨x, _, rfl, hx, h⟩ := takeCell h
+  obtain ⟨y, rfl, hy⟩ := oneCell h
+  exact ⟨x, y, rfl, hx, hy⟩
+
+/-- Exactly three scalar inputs. -/
+theorem threeCells {c d e : Cell} {vs : List Value} (h : Typed [scalar c, scalar d, scalar e] vs) :
+    ∃ x y z, vs = [[x], [y], [z]] ∧ c.ok x ∧ d.ok y ∧ e.ok z := by
+  obtain ⟨x, _, rfl, hx, h⟩ := takeCell h
+  obtain ⟨y, z, rfl, hy, hz⟩ := twoCells h
+  exact ⟨x, y, z, rfl, hx, hy, hz⟩
+
+/-- The two cells of one value. -/
+theorem Good.two {c d : Cell} {v : Value} (h : Good [c, d] v) : ∃ x y, v = [x, y] ∧ c.ok x ∧ d.ok y := by
+  cases h with | @cons _ _ x _ hx h =>
+  cases h with | @cons _ _ y _ hy h =>
+  cases h
+  exact ⟨x, y, rfl, hx, hy⟩
 
 /-- A single-branch rule proved on the entire input domain. -/
 def single (sem : LibfuncSem) (ins outs : List Ty) (f : List Value → List Value)
@@ -61,8 +92,7 @@ def copy (t : Ty) : Rule (fun _ => duplicate) :=
 def availableGas : Rule (fun _ => duplicate) :=
   single duplicate [scalar .gas] [scalar .gas, scalar (.word 128)]
     (fun vs => vs ++ vs) duplicate_det fun _ h => by
-      obtain ⟨g, _, rfl, hg, he⟩ := takeCell h
-      cases he
+      obtain ⟨g, rfl, hg⟩ := oneCell h
       have bound := Nat.lt_trans (show g.val < 2^64 from hg) (by decide : 2^64 < 2^128)
       exact ⟨.cons (.cons hg .nil) (.cons (.cons bound .nil) .nil),
         ⟨[g], rfl⟩, rfl, [g], rfl, rfl⟩
@@ -93,8 +123,7 @@ def unspent (k : Nat) (safe : k + 2^64 ≤ 2^128) : Rule (fun _ => unspentGas k)
   single (unspentGas k) [scalar .gas] [scalar .gas, scalar (.word 128)]
     (fun vs => vs ++ [[((vs.headD []).headD 0) + Felt.ofNat' k]])
     (unspentGas_det k) fun _ h => by
-      obtain ⟨g, _, rfl, hg, he⟩ := takeCell h
-      cases he
+      obtain ⟨g, rfl, hg⟩ := oneCell h
       exact ⟨.cons (.cons hg .nil) (.cons (.cons (gas_read hg safe).2 .nil) .nil),
         ⟨g, rfl⟩, rfl, g, rfl, rfl⟩
 
@@ -144,9 +173,7 @@ def binaryRule (a b : Cell) (outs : List (List Ty)) (sem : LibfuncSem)
   eval vs := fromAnswer (f ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0))
   valid := by
     intro _ h
-    obtain ⟨x, _, rfl, hx, ht⟩ := takeCell h
-    obtain ⟨y, _, rfl, hy, he⟩ := takeCell ht
-    cases he
+    obtain ⟨x, y, rfl, hx, hy⟩ := twoCells h
     obtain ⟨r, ts, hb, hy⟩ := law x y hx hy
     exact ⟨ts, hb, hy, fun _ => ⟨r.typed, r.det, r.valid⟩⟩
 
@@ -162,10 +189,7 @@ def checkedPair (a b : Cell) (outs : List Ty) (sem : LibfuncSem)
     ((vs[1]?.getD []).headD 0) ((vs[2]?.getD []).headD 0))
   valid := by
     intro _ h
-    obtain ⟨p, _, rfl, _, ht⟩ := takeCell h
-    obtain ⟨x, _, rfl, hx, ht⟩ := takeCell ht
-    obtain ⟨y, _, rfl, hy, he⟩ := takeCell ht
-    cases he
+    obtain ⟨p, x, y, rfl, _, hx, hy⟩ := threeCells h
     obtain ⟨r, ht⟩ := law p x y hx hy
     refine ⟨outs, ?_, ht, fun _ => ⟨r.typed, r.det, r.valid⟩⟩
     change (List.replicate sem.branches _)[(f p x y).branch]? = _
@@ -215,8 +239,7 @@ def zero (a nz : Cell) (valid : ∀ x, a.ok x → x.val ≠ 0 → nz.ok x) :
   eval vs := fromAnswer (isZero ((vs.headD []).headD 0))
   valid := by
     intro vs h
-    obtain ⟨x, _, rfl, ha, he⟩ := takeCell h
-    cases he
+    obtain ⟨x, rfl, ha⟩ := oneCell h
     have r := zero_exact (x := x)
     refine ⟨if x.val = 0 then [] else [scalar nz], ?_, ?_,
       fun _ => ⟨r.typed, r.det, r.valid⟩⟩
@@ -232,7 +255,7 @@ def same (a : Cell) : Rule (fun _ => uintEq) :=
     refine ⟨eq_exact, [], ?_, .nil⟩
     simp [equal]; split <;> rfl
 
-private def wraps (bits : Nat) (sem : LibfuncSem) (f : Nat → Nat → Result)
+private def wraps (bits : Nat) (sem : LibfuncSem) (f : Nat → Nat → Math.Unsigned.Result)
     (fits : 2 ^ bits ≤ PRIME)
     (exactResult : ∀ p x y : Felt, x.val < 2 ^ bits → y.val < 2 ^ bits →
       Exact sem [[p], [x], [y]] (wrap p (f x.val y.val)))
@@ -273,8 +296,7 @@ def wide (bits : Nat) (fits : 2 ^ bits * 2 ^ bits ≤ PRIME) :
 /-- A representation-preserving coercion with a semantic inclusion proof. -/
 def coerce (a b : Cell) (incl : ∀ x, a.ok x → b.ok x) : Rule (fun _ => passthrough) :=
   single _ [scalar a] [scalar b] id passthrough_det fun _ h => by
-    obtain ⟨x, _, rfl, hx, ht⟩ := takeCell h
-    cases ht
+    obtain ⟨x, rfl, hx⟩ := oneCell h
     exact ⟨.cons (.cons (incl x hx) .nil) .nil, trivial, rfl, rfl⟩
 
 private theorem wordOfNat {bits v : Nat} (h : v < 2 ^ bits) :
@@ -335,7 +357,7 @@ def checkedNarrow (src dst : Cell) (bound success failure : Nat) (sem : LibfuncS
   checkedUnary src [[scalar .rc, scalar dst], [scalar .rc]] _
     (fun p x => fromField bound p x success failure) law fun _ x _ => by
       by_cases h : x.val < bound
-      · have e : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
+      · have e : Felt.ofNat' x.val = x := Felt.ofNat'_val x
         simp only [fromField, narrow, h, ite_true, e]
         exact ⟨_, rfl, .cons (.cons trivial .nil) (.cons (.cons (fits x h) .nil) .nil)⟩
       · simp only [fromField, narrow, h, ite_false]
@@ -380,8 +402,7 @@ def produceWords (id : Nat) : Rule (fun _ => guaranteedWords) :=
       let x := ((vs.headD []).headD 0).val
       [[limb x], [limb (x / 2^32)], [limb (x / 2^64)], [limb (x / 2^96)]])
     guaranteedWords_det fun _ h => by
-      obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
-      cases he
+      obtain ⟨x, rfl, hx⟩ := oneCell h
       have good (v : Nat) : Good (token32 id).cells [limb v] :=
         .cons (Nat.mod_lt _ (by decide : 0 < 2^32)) .nil
       refine ⟨.cons (good _) (.cons (good _) (.cons (good _) (.cons (good _) .nil))),

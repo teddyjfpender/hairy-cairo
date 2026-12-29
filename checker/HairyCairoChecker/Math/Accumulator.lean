@@ -170,22 +170,17 @@ private theorem boxed_cells : boxed.Cells (100 : Felt).val [gx, gy] := ⟨rfl, r
 private theorem on_g : Curve.On gx gy := by decide +kernel
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := layout_rule {
   key := "accumulator"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["ec_state_init", "ec_state_add_mul", "ec_state_try_finalize_nz"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   sample := fun l _ => by
     cases l with
     | init => exact ⟨boxed, [], 0, _, rfl, rfl, rfl, gx, gy, 100, rfl, on_g, boxed_cells⟩
@@ -199,7 +194,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun l _ H xs b ys pre rel => total l H xs b ys pre rel
   Law := fun l H xs b ys => (sem l H).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

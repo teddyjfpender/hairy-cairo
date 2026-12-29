@@ -1,8 +1,11 @@
 import HairyCairoSpec.Host.CallABI
 
-/-! Replay the storage and ordered publications of a single frame. Each read
+/-! # Replaying one frame
+
+Replay the storage and ordered publications of a single frame. Each read
 is checked against the provisional state before a later write can hide it.
-The result records committed effects separately from the syscall transcript. -/
+The result records committed effects separately from the syscall transcript.
+-/
 
 namespace HairyCairoSpec.Host.CallJournal
 

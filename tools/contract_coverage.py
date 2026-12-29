@@ -131,7 +131,8 @@ def inspect(args, cls, casm, rows):
         seen = by_selector[row["kind"], row["selector"]]
         require(all(seen[k] == row[k] for k in ("function_id", "statement", "offset")), "changed dispatch")
     # `finished-calls` is a weaker claim with premises of its own. It runs only on request, and nobody asks for it here.
-    require("finished-calls" not in checks, "a weaker claim among the results of the gate")
+    # `contract-source` is no claim at all: its reader of Cairo is tested and not proved.
+    require(not {"finished-calls", "contract-source"} & set(checks), "a weaker claim among the results of the gate")
     names = ("sierra-casm-typed", "sierra-casm-outcomes", "contract-class")
     evidence = {n: {k: checks[n][k] for k in ("status", "reason")} for n in names if n in checks}
     contract = checks["contract-class"]["status"] == "accepted"
@@ -208,8 +209,9 @@ def coverage(inventory, observed):
         # to the original dispatch even when no class proof is available.
         bound = proof_inputs(facts["sha256"])
         ordered = sorted(rows, key=lambda e: int(e["selector"], 16))
-        tables = {kind: [[str(int(e["selector"], 16)), e["function_id"], e["offset"]]
-                         for e in ordered if e["kind"] == kind] for kind in ("constructor", "external")}
+        tables = {name: [[str(int(e["selector"], 16)), e["function_id"], e["offset"]]
+                         for e in ordered if e["kind"] == kind]
+                  for name, kind in (("constructor", "constructor"), ("external", "external"), ("l1_handler", "l1-handler"))}
         same(facts["sha256"]["class-entries.json"], digest(canonical(tables) + b"\n"),
              "wrong class dispatch digest")
         if set(REQUIRED) <= accepted:

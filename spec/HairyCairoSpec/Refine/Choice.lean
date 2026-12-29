@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.Paths
+import HairyCairoSpec.Refine.Follow
 
 /-! # Two-way libfuncs
 
@@ -12,11 +12,6 @@ hint at the conditional jump has no semantics here.
 namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
-
-theorem size_append (a b : List Instr) : codeSize (a ++ b) = codeSize a + codeSize b := by
-  induction a with
-  | nil => simp [codeSize_nil]
-  | cons i a ih => simp [codeSize_cons, ih, Nat.add_assoc]
 
 /-- The operands and output references on an arm of a branch. -/
 structure Arm where
@@ -103,77 +98,18 @@ theorem sound {a : Choice} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : C
   unfold build at h
   split at h
   case isFalse => cases h
-  rename_i valid
+  rename_i ready
   cases h
-  intro mem s t n vs hs run exit
-  have bound := hs.pcBound
-  have load := hs.loaded
-  simp only [Compiled.size, size, InRange] at run exit
-  simp only [Bool.and_eq_true, decide_eq_true_eq, size] at valid
-  obtain ⟨valid, small⟩ := valid
-  simp only [code, List.all_append, List.all_cons, Bool.and_eq_true] at valid
-  obtain ⟨vp, vt, vb, vj, vg⟩ := valid
-  simp only [code, loaded_appendCode, loaded_cons] at load
-  obtain ⟨lp, lt, lb, lj, lg⟩ := load
-  have st : a.test.size = 2 := rfl
-  have sj : (a.go T).size = 2 := rfl
-  rw [st] at lb lj lg
-  rw [sj] at lg
-  obtain ⟨hpre, k, rfl, rest₁⟩ := RunIn.asserts (code := a.pre) (a.start.isAssert 0) vp lp
-    (fun _ _ => ⟨by omega, by omega⟩) run exit
-  have first := proof mem s vs hs.entry (Checks.of_run (qs := a.start) rfl rfl hpre)
-  have pc₁ := s.afterAsserts_pc a.pre
-  obtain ⟨u, m, rfl, ⟨x, hx, hz, hn, ha, hf⟩, rest⟩ := rest₁.stepAt (ins := a.test)
-    ⟨by omega, by omega⟩ exit vt (by rw [pc₁]; exact lt)
-  rw [CellRef.read_shift (s.afterAsserts_ap a.pre) (s.afterAsserts_fp a.pre)] at hx
-  obtain ⟨ok, fail⟩ := first x hx
-  have ap : u.ap = s.ap + a.d := by
-    rw [ha, Registers.afterAsserts_ap, Nat.add_assoc]
-    rfl
-  have fp : u.fp = s.fp := hf.trans (s.afterAsserts_fp a.pre)
-  by_cases z : x = 0
-  · have pc := hz z
-    rw [pc₁, st] at pc
-    rw [← pc] at lb lj
-    obtain ⟨hb, k, rfl, rest₂⟩ := RunIn.asserts (code := a.bad) (a.fail.checks.isAssert a.d) vb lb
-      (fun _ _ => ⟨by omega, by omega⟩) rest exit
-    obtain ⟨ws, hws, rel⟩ := fail z (Checks.of_run ap fp hb)
-    have pc₂ := u.afterAsserts_pc a.bad
-    obtain ⟨v, m, rfl, ⟨off, ho, hv, hA, hF⟩, rest₃⟩ := rest₂.stepAt (ins := a.go T)
-      ⟨by omega, by omega⟩ exit vj (by rw [pc₂]; exact lj)
-    cases ho
-    have hv' : v.pc = Exit.pc s.pc (codeSize (a.code T)) (a.failure T).exit := by
-      rw [hv, pc₂, pc]
-      simp only [failure, Exit.pc, jumpTarget, j, ite_true, Nat.add_assoc]
-    have outside := hs.exitsOutside (a.failure T) (by simp)
-    change ¬ InRange s.pc (codeSize (a.code T)) (Exit.pc s.pc (codeSize (a.code T)) (a.failure T).exit) at outside
-    rw [← hv', size] at outside
-    obtain ⟨rfl, rfl⟩ := rest₃.stop outside
-    have hap : t.ap = s.ap + (a.d + apIncs a.bad) := by
-      rw [hA, show incApBy (a.go T).incAp = 0 from rfl, Nat.add_zero,
-        Registers.afterAsserts_ap, ap, Nat.add_assoc]
-    have hfp : t.fp = s.fp := hF.trans ((u.afterAsserts_fp a.bad).trans fp)
-    refine ⟨1, ws, _, rfl, hv', hap, hfp, ?_, ?_, rel⟩
-    · simp only [failure, StepCount.eval_fixed]; omega
-    · exact (evalRefs_shift hap hfp a.fail.outs).trans hws
-  · obtain ⟨off, ho, pc⟩ := hn z
-    cases ho
-    rw [relJump_small (by omega) (by omega) (by omega), pc₁] at pc
-    have pc' : u.pc = s.pc + codeSize a.pre + 2 + codeSize a.bad + 2 := by omega
-    rw [← pc'] at lg
-    obtain ⟨hg, k, rfl, rest₄⟩ := RunIn.asserts (code := a.good) (a.ok.checks.isAssert a.d) vg lg
-      (fun _ _ => ⟨by omega, by omega⟩) rest exit
-    obtain ⟨ws, hws, rel⟩ := ok z (Checks.of_run ap fp hg)
-    have pc₂ := u.afterAsserts_pc a.good
-    obtain ⟨rfl, he⟩ := rest₄.stop (by unfold InRange; omega)
-    subst t
-    have hap : (u.afterAsserts a.good).ap = s.ap + (a.d + apIncs a.good) := by
-      rw [Registers.afterAsserts_ap, ap, Nat.add_assoc]
-    have hfp := (u.afterAsserts_fp a.good).trans fp
-    refine ⟨0, ws, _, rfl, ?_, hap, hfp, ?_, ?_, rel⟩
-    · simp only [success, Exit.pc, Compiled.size, size]; omega
-    · simp only [success, StepCount.eval_fixed]; omega
-    · exact (evalRefs_shift hap hfp a.ok.outs).trans hws
+  simp only [Bool.and_eq_true, decide_eq_true_eq, size, pre] at ready
+  obtain ⟨valid, small⟩ := ready
+  have over : codeSize (a.bad ++ [a.go T]) = codeSize a.bad + 2 := size_append _ _
+  refine Follow.implements valid fun mem s vs e => .start a.start fun start => ?_
+  refine .fork (a.bad ++ [a.go T]) (dest := a.good) (by simp) (by omega) (by omega)
+    (fun z => ?_) (fun x hx nz => ?_)
+  · exact .block a.fail.checks fun held =>
+      .leave (Compiled.leaves 1 rfl rfl ((proof mem s vs e start 0 z).2 rfl held))
+  · exact .last a.ok.checks fun held =>
+      Compiled.leaves 0 rfl rfl ((proof mem s vs e start x hx).1 nz held)
 
 end Choice
 

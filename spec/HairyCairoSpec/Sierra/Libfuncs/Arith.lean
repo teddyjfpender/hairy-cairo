@@ -31,9 +31,7 @@ def uintWideMul (limit : Nat) : LibfuncSem where
   rel br ins outs := br = 0 ∧ ∃ a b c, ins = [[a], [b]] ∧ outs = [[c]] ∧ c.val = a.val * b.val
 
 theorem uintWideMul_det (limit : Nat) : (uintWideMul limit).Deterministic := by
-  rintro ins b b' outs outs' - ⟨rfl, x, y, c, rfl, rfl, hc⟩ ⟨rfl, x', y', c', h, rfl, hc'⟩
-  simp only [List.cons.injEq, and_true] at h
-  obtain ⟨rfl, rfl⟩ := h
+  rintro ins b b' outs outs' - ⟨rfl, x, y, c, rfl, rfl, hc⟩ ⟨rfl, x', y', c', ⟨⟩, rfl, hc'⟩
   have : c = c' := Fin.ext (by rw [hc, hc'])
   subst this; exact ⟨rfl, rfl⟩
 

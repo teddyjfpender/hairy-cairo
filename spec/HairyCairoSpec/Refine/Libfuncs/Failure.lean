@@ -130,23 +130,15 @@ def circuitFailureImpl (ins : List RefExpr) : Option Compiled :=
 set_option maxHeartbeats 800000 in
 theorem circuitFailureImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : circuitFailureImpl ins = some c) : c.ImplementsH Circuit.failure ins := by
-  unfold circuitFailureImpl at h
-  split at h
-  case h_2 => cases h
+  unfold_impl circuitFailureImpl at h with ⟨⟨mul,k⟩, hm, bound, code⟩
   rename_i rc rm table count index base a b c d zero one
-  obtain ⟨⟨mul,k⟩, hm, code⟩ := Option.bind_eq_some_iff.mp h
-  dsimp only at code
-  split at code
-  case isFalse => cases code
-  rename_i bound
   apply Flow.sound code
   intro mem s vs e run
-  obtain ⟨r,_,hr,h₁,rfl⟩ := inputCell (c := rc) rfl e.inputs
+  obtain ⟨r,_,hr,h₁,rfl⟩ := inputCell rfl e.inputs
   obtain ⟨pm,_,hpm,h₂,rfl⟩ := inputBuffer hm h₁
   obtain ⟨p,n,i,v,x,y,z,w,_,hp,hn,hi,hv,hx,hy,hz,hw,h₃,rfl⟩ := readToken h₂
-  obtain ⟨o,_,ho,h₄,rfl⟩ := inputCell (c := zero) rfl h₃
-  obtain ⟨u,_,hu,done,rfl⟩ := inputCell (c := one) rfl h₄
-  cases done
+  obtain ⟨o,_,ho,h₄,rfl⟩ := inputCell rfl h₃
+  obtain ⟨u,_,hu,⟨⟩,rfl⟩ := inputCell rfl h₄
   have typed := e.typed
   change some [o] = some [0] ∧ some [u] = some [1] at typed
   cases typed.1

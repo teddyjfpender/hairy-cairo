@@ -2,7 +2,7 @@
 
 The owner of the project approved the [list of `v0.1.0`](https://github.com/teddyjfpender/hairy-cairo/blob/v0.1.0/docs/assumptions.md)
 on 25 December 2026. The owner approved this list for `v0.2.0` on 26 December
-2026. **No independent expert has reviewed either list.**
+2026. What is new since then is in the [release notes](release-notes.md#new-assumptions), and the owner has not approved it yet. **No independent expert has reviewed any of it.**
 [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
 A proof uses some facts that it does not prove. We call them assumptions. This page names each one, says it in
@@ -46,6 +46,9 @@ The claims `finished-calls` and `finished-calls-listed` need these in addition. 
 without a request a report has none of these assumptions. The report lists the ones that an
 accepted entry point uses. A name with a dot is the name in the policy file. The proof in Lean states each of them
 as a premise of the theorem, so none of them is hidden, and none of them is proved.
+
+An entry point that the [comparison with the Cairo source](certify.md#compare-a-contract-with-its-cairo-source) accepts has the same premises. The report
+names them there and not in its list of assumptions, because that comparison is no claim.
 
 | Name | In plain words | If it is false |
 | --- | --- | --- |

@@ -46,14 +46,7 @@ private theorem threeway_size {a : ThreeWay} {T U : Int} {o : Option (CellRef ×
 
 theorem signed_serves {sub : Bool} {h T U : Int} (hc : signedOverflowImpl sub h T U ins = some c) :
     Serves c (signedOverflow sub h).pre ins (signedAdvice sub h) NoClaim := by
-  unfold signedOverflowImpl at hc
-  split at hc
-  case h_2 => cases hc
-  simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at hc
-  obtain ⟨⟨rc, k⟩, hrc, a, ha, b, hb, hc⟩ := hc
-  split at hc
-  case isFalse => cases hc
-  rename_i limits
+  unfold_impl signedOverflowImpl at hc with ⟨⟨rc, k⟩, hrc, a, ha, b, hb, limits, hc⟩
   have bounds : ∀ x y : Felt, -h ≤ asInt x ∧ asInt x < h ∧ -h ≤ asInt y ∧ asInt y < h →
       -(2 * h) ≤ signedOp sub x y ∧ signedOp sub x y < 2 * h := by
     intro x y _; unfold signedOp; split <;> omega

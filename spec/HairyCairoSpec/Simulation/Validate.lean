@@ -35,9 +35,6 @@ def refusals (p : P) (q : Q) (w : Witness A) : List Refusal :=
 
 variable {c} {p : P} {q : Q} {w : Witness A}
 
-theorem format_ok (h : c.refusals p q w = []) : w.format = c.format :=
-  require_nil.mp (List.append_eq_nil_iff.mp h).1
-
 theorem graph_ok (h : c.refusals p q w = []) : w.faults = [] :=
   (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp h).2).1
 

@@ -41,28 +41,18 @@ theorem CellExpr.eval_binOp {mem : Memory} {s : Registers} {op : CellOp} (hop : 
 
 theorem felt252BinOpImpl_sound {op : CellOp} {ins : List RefExpr} {c : Compiled}
     (h : felt252BinOpImpl op ins = some c) : c.Implements (felt252BinOp op.fn) ins := by
-  unfold felt252BinOpImpl at h
+  unfold_impl felt252BinOpImpl at h with ⟨a, ha, b, hb, h⟩
   split at h
-  · rename_i ra rb
-    simp only [Option.bind_eq_bind, Option.bind_eq_some_iff] at h
-    obtain ⟨a, ha, b, hb, h⟩ := h
-    split at h
-    · cases h
-    · rename_i hop
-      simp only [Option.pure_def, Option.some.injEq] at h
-      subst h
-      apply implements_of_noCode
-      intro mem s vals hvals _
-      obtain ⟨va, vs, hva, hvs, rfl⟩ := evalRefs_cons.mp hvals
-      obtain ⟨vb, vs', hvb, hvs', rfl⟩ := evalRefs_cons.mp hvs
-      cases hvs'
-      rw [RefExpr.eval_asDeref ha] at hva
-      rw [RefExpr.eval_asDerefOrImm hb] at hvb
-      obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.mp hva
-      obtain ⟨y, hy, rfl⟩ := Option.map_eq_some_iff.mp hvb
-      refine ⟨[[op.fn x y]], ?_, rfl, x, y, rfl, rfl⟩
-      simp [evalRefs, RefExpr.eval, CellExpr.eval_binOp hop, hx, hy]
   · cases h
+  · rename_i hop
+    simp only [Option.some.injEq] at h
+    subst h
+    apply implements_of_noCode
+    intro mem s vals hvals _
+    obtain ⟨x, _, hx, tail, rfl⟩ := inputCell ha hvals
+    obtain ⟨y, _, hy, ⟨⟩, rfl⟩ := inputOperand hb tail
+    refine ⟨[[op.fn x y]], ?_, rfl, x, y, rfl, rfl⟩
+    simp [evalRefs, RefExpr.eval, CellExpr.eval_binOp hop, hx, hy]
 
 theorem felt252ConstImpl_sound {c : Int} {ins : List RefExpr} {cc : Compiled}
     (h : felt252ConstImpl c ins = some cc) : cc.Implements (felt252Const c) ins := by

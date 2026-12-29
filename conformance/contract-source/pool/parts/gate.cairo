@@ -22,7 +22,9 @@ pub mod GateComponent {
     }
 
     #[generate_trait]
-    pub impl InnerImpl<TContractState, +HasComponent<TContractState>> of InnerTrait<TContractState> {
+    pub impl InnerImpl<
+        TContractState, +HasComponent<TContractState>, +Drop<TContractState>,
+    > of InnerTrait<TContractState> {
         fn open(ref self: ComponentState<TContractState>, keeper: ContractAddress) {
             self.keeper.write(keeper);
             self.emit(Opened { keeper });

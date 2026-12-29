@@ -2,11 +2,12 @@ import HairyCairoChecker.Source.Validator
 import HairyCairoSpec.Source.Equality
 
 /-!
-# Validation of closed comparison folds
+# Validating folded comparisons
 
-First reconstruct a comparator from the entire method tree. Only then apply it to
-the source operands. This order checks even an unselected payload or a short-circuited
-component and never executes a user body. No producer-supplied purity bit is read.
+A compiler may replace `==` on constants by its value. `check` first builds the comparison function from the whole
+tree of methods, and only then applies it to the operands. So a method without a permitted implementation is
+refused even in a component that the comparison would not reach. No user code is run, and no claim of the producer
+about purity is read.
 -/
 
 namespace HairyCairoChecker.Source.Equality

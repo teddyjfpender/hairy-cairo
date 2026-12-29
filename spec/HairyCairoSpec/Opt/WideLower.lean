@@ -28,6 +28,7 @@ def compactVerifyMulSem (short : Bool) : LibfuncSem where
     vs = [[rc], [a, b, hi, lo]] ∧
     ws = [[rc + Felt.ofNat' (compactVerifyMulUses short)]] ∧ MulOK a b hi lo
 
+/-- Without the short form the meaning is exactly the one of Sierra. -/
 theorem compactVerifyMulSem_false : compactVerifyMulSem false = Sierra.verifyMul := rfl
 
 /-- Entry-relative assertions. Temporaries 0 and 1 hold the split,
@@ -48,6 +49,7 @@ def compactVerifyMulChecks (short : Bool) (rc : CellRef) (k : Nat)
   (if short then [] else
     [atPtr (tmp 8) rc (k+6), atPtr hi rc (k+7), atPtr lo rc (k+8)])
 
+/-- Both forms use ten cells above AP. -/
 theorem compactVerifyMulChecks_apIncs (short : Bool) (rc : CellRef) (k : Nat)
     (a b hi lo : CellRef) :
     apIncs ((compactVerifyMulChecks short rc k a b hi lo).emit 0) = 10 := by
@@ -63,6 +65,7 @@ theorem compactVerifyMulChecks_apIncs (short : Bool) (rc : CellRef) (k : Nat)
   rw [count]
   cases short <;> simp [compactVerifyMulChecks, plus, atPtr, times, incApBy, List.sum_cons]
 
+/-- The short form has 16 instructions and the compatible one 19. -/
 theorem compactVerifyMulChecks_steps (short : Bool) (rc : CellRef) (k : Nat)
     (a b hi lo : CellRef) :
     ((compactVerifyMulChecks short rc k a b hi lo).emit 0).length =

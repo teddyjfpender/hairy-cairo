@@ -3,6 +3,10 @@ import HairyCairoChecker.LirSierra
 
 /-! # A common semantic typing contract for the two whole-program policies
 
+This is the check `hc-check sierra-casm-semantic`, behind the claims `typed` and `typed-family` for programs with gas. It
+tries `Automatic` first, which gives one result for each input, and then `AutomaticOutcome`, which allows other addresses.
+`Accepted.sound` says what acceptance means.
+
 Both policies must supply a typed return family on every legal argument
 at every function. Raw deterministic results use a singleton family.
 Terminal allocation can change the rendered pointer, never the outcome.
@@ -140,13 +144,9 @@ theorem Accepted.linear (h : Accepted p c t md r mode)
            ¬ IllTyped P H f.entry V ∧
            ∀ vs, Linear.Execution P H f.entry V vs ↔ ∃ ptr, vs = o.render ptr := by
   obtain ⟨_,o,allowed,exactness,machine⟩ := h.sound hf ha
-  obtain ⟨ins,params,typed⟩ := ha
-  have n := congrArg List.length typed.sizes
-  have k := Automatic.inputDomains_length params
-  simp only [List.length_map] at n k
   refine ⟨o,allowed,machine,fun H => ⟨(exactness H).1,fun vs => ⟨?_,?_⟩⟩⟩
   · exact fun run => ((exactness H).2 vs).mp run.returns
-  · exact fun ret => Linear.at_entry h.frames hf (by omega)
+  · exact fun ret => Linear.at_entry h.frames hf ha.arity
       (((exactness H).2 vs).mpr ret)
 
 /-- Each reachable invocation has a complete, nonrepeated operand vector
@@ -160,11 +160,7 @@ theorem Accepted.ready {H : RunContext} {i : Nat} {V : Refine.Env Refine.Value}
     (code : strictMeaning p md i = some (.invoke sem xs brs)) :
     xs.Nodup ∧ ∃ vals, V.get xs = some vals ∧ (sem H).pre vals := by
   obtain ⟨_,_,_,runs⟩ := h.linear hf ha
-  obtain ⟨ins,params,typed⟩ := ha
-  have n := congrArg List.length typed.sizes
-  have k := Automatic.inputDomains_length params
-  simp only [List.length_map] at n k
-  obtain ⟨st,vals,atSite,get,_,nd,_⟩ := path.ready h.frames hf (by omega)
+  obtain ⟨st,vals,atSite,get,_,nd,_⟩ := path.ready h.frames hf ha.arity
   cases Option.some.inj (atSite.symm.trans code)
   refine ⟨nd,vals,get,?_⟩
   exact Classical.byContradiction fun bad => path.safe (runs H).1 (.here code get bad)
@@ -194,18 +190,8 @@ theorem Accepted.placed {lir s w : Lean.Json} {lh sh : String} {tr : LirSierra.T
         ∀ ys, Core.Lir.Returns (tr.code md) H g (layout.point f.entry) V ys ↔
           ∃ x, ys = o.render x := by
   obtain ⟨_,o,allowed,eq,machine⟩ := h.sound hf ha
-  refine ⟨o,allowed,eq,machine,fun H => ⟨?_,fun ys => ⟨?_,?_⟩⟩⟩
-  · intro bad
-    apply (eq H).1
-    simp only [LirSierra.Translation.code, LirSierra.exact_image replay] at bad
-    exact Core.Lir.forward_ill bad (Core.Lir.parameters_related _ (f.params.map Prod.fst) args)
-  · intro ret
-    apply ((eq H).2 ys).mp
-    simp only [LirSierra.Translation.code, LirSierra.exact_image replay] at ret
-    exact Core.Lir.forward ret (Core.Lir.parameters_related _ (f.params.map Prod.fst) args)
-  · intro possible
-    exact LirSierra.backward replay (md := md) (entry := f.entry)
-      (params := f.params.map Prod.fst) (args := args) (((eq H).2 ys).mpr possible)
+  exact ⟨o,allowed,eq,machine,fun H => ⟨fun bad => (eq H).1 ((LirSierra.illTyped_iff replay).mp bad),
+    fun ys => (LirSierra.returns_iff replay).trans ((eq H).2 ys)⟩⟩
 
 /-! ## Exactness of the receipt
 

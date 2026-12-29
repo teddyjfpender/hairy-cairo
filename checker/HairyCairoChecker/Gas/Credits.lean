@@ -26,8 +26,7 @@ with that dictionary's credit (`dictParams`).
 namespace HairyCairoChecker.Gas.Credits
 
 open HairyCairoSpec HairyCairoSpec.Refine
-open HairyCairoSpec.Gas (Atom Item Arena named rest slotVal envVal Backed pointer HasWidths
-  WidthsHold widthOf argWidths NewBound SquashBound squashDyn squashDraw recordCredit Edges Took)
+open HairyCairoSpec.Gas
 open HairyCairoChecker.V1
 
 /-- The proposed atoms and widths: at each statement the credit atoms held, the atoms among the
@@ -71,27 +70,27 @@ def backOf (impl : Impl) (b : Nat) (ws : List (Option Nat)) : Atom → Option (O
   | .enumInit sel pad => Item.backInit sel pad
   | .enumMatch n s₀ s₁ => Item.backMatch n s₀ s₁ b
   | .enumV2 false [s₀, s₁] _ => Item.backMatch (max s₀ s₁) s₀ s₁ b
-  | .dictNew => HairyCairoSpec.Gas.newBack
-  | .dictFinalize => HairyCairoSpec.Gas.keepBack
+  | .dictNew => newBack
+  | .dictFinalize => keepBack
   | _ => fun _ => none
 
 theorem backOf_sound {impl : Impl} {b : Nat} {ws : List (Option Nat)} {A : Arena}
     {H : Sierra.RunContext} {vals outs : List Value} (hw : HasWidths ws vals)
     (new : impl = .dictNew → NewBound A H.heap vals) (rel : (impl.sem H).rel b vals outs)
     {a : Atom} {r : Option Atom} (h : backOf impl b ws a = some r) :
-    a.2.val (A.credit H.heap) outs[a.1]? ≤ HairyCairoSpec.Gas.srcVal (A.credit H.heap) vals r := by
+    a.2.val (A.credit H.heap) outs[a.1]? ≤ srcVal (A.credit H.heap) vals r := by
   unfold backOf at h
   split at h
-  · exact HairyCairoSpec.Gas.back_identity rel h
-  · exact HairyCairoSpec.Gas.back_identity rel h
-  · exact HairyCairoSpec.Gas.back_storeLocal rel h
-  · exact HairyCairoSpec.Gas.back_structConstruct hw rel h
-  · exact HairyCairoSpec.Gas.back_structDeconstruct rel h
-  · exact HairyCairoSpec.Gas.back_enumInit rel h
-  · exact HairyCairoSpec.Gas.back_enumMatch2 rel h
-  · exact HairyCairoSpec.Gas.back_enumMatch2 rel h
-  · exact HairyCairoSpec.Gas.back_dictNew (new rfl) rel h
-  · exact HairyCairoSpec.Gas.back_dictFinalize rel h
+  · exact back_identity rel h
+  · exact back_identity rel h
+  · exact back_storeLocal rel h
+  · exact back_structConstruct hw rel h
+  · exact back_structDeconstruct rel h
+  · exact back_enumInit rel h
+  · exact back_enumMatch2 rel h
+  · exact back_enumMatch2 rel h
+  · exact back_dictNew (new rfl) rel h
+  · exact back_dictFinalize rel h
   · cases h
 
 /-- The sum of known widths. -/
@@ -152,8 +151,7 @@ theorem outWidth_sound {impl : Impl} {b o n : Nat} {ws : List (Option Nat)}
     · obtain ⟨w, hv, hn⟩ := arg 0 h
       cases hv
       match o with
-      | 0 => exact ⟨_, rfl, hn⟩
-      | 1 => exact ⟨_, rfl, hn⟩
+      | 0 | 1 => exact ⟨_, rfl, hn⟩
     · cases h
   · obtain ⟨-, u, v, rfl, rfl⟩ := rel
     split at h
@@ -167,7 +165,7 @@ theorem outWidth_sound {impl : Impl} {b o n : Nat} {ws : List (Option Nat)}
     obtain ⟨-, v, rfl, rfl⟩ := rel
     obtain ⟨v', hv, total⟩ := pre
     cases hv
-    refine ⟨_, by rw [HairyCairoSpec.Gas.splitBy_get, h]; rfl, ?_⟩
+    refine ⟨_, by rw [splitBy_get, h]; rfl, ?_⟩
     have split : sizes.sum = (sizes.take o).sum + (sizes.drop o).sum := by
       rw [← List.sum_append, List.take_append_drop]
     have head : sizes.drop o = n :: sizes.drop (o + 1) := by
@@ -201,8 +199,7 @@ theorem outWidth_sound {impl : Impl} {b o n : Nat} {ws : List (Option Nat)}
   · obtain ⟨-, p, a, i, c, f, s, rfl, -, -, rfl⟩ := rel
     split at h <;> cases h
     match o with
-    | 0 => exact ⟨_, rfl, rfl⟩
-    | 1 => exact ⟨_, rfl, rfl⟩
+    | 0 | 1 => exact ⟨_, rfl, rfl⟩
   · obtain ⟨-, p, k, a, q, rfl, -, -, rfl⟩ := rel
     split at h <;> cases h
     rename_i e; subst e; exact ⟨_, rfl, rfl⟩
@@ -274,7 +271,7 @@ instance (args xs : List Nat) (C D : List Atom) : Decidable (Carry args xs C D) 
 def MoveAtoms (i b : Nat) (args : List Nat) (O I : List Atom) : Prop :=
   match sourceAt p md i with
   | some (.dictSquash, _, _) => O = [] ∧ ((3, pointer) : Atom) ∈ I
-  | some (.dictGet, _, _) => O.Nodup ∧ Backed HairyCairoSpec.Gas.keepBack O I
+  | some (.dictGet, _, _) => O.Nodup ∧ Backed keepBack O I
   | some (impl, _, _) => O = [] ∨
       (tracked impl = true ∧ Backed (backOf impl b (argWidths (c.widAt i) args)) O I)
   | none => O = []
@@ -386,14 +383,14 @@ theorem branch_credit {i b t : Nat} {args xs : List Nat} {V : Env Value} {vals o
     c.held A H t ((V.drop args).setAll xs outs) + drawAt p md A H i vals ≤ c.held A H i V := by
   obtain ⟨-, ⟨ndx, nd, sub⟩, mv, -⟩ := ok
   dsimp only at ndx nd sub mv
-  have after := HairyCairoSpec.Gas.envVal_after (φ := A.credit H.heap) (V := V) (args := args) len
+  have after := envVal_after (φ := A.credit H.heap) (V := V) (args := args) len
     ndx nd sub
-  have split := HairyCairoSpec.Gas.envVal_split (φ := A.credit H.heap) hv (c.credAt i)
+  have split := envVal_split (φ := A.credit H.heap) hv (c.credAt i)
   suffices h : slotVal (A.credit H.heap) (named xs (c.credAt t)) outs + drawAt p md A H i vals ≤
       slotVal (A.credit H.heap) (named args (c.credAt i)) vals by
     unfold Proposal.held; omega
   have nn : ∀ (l : List Atom) (vs : List Value), 0 ≤ slotVal (A.credit H.heap) l vs :=
-    fun _ _ => HairyCairoSpec.Gas.slotVal_nonneg
+    fun _ _ => slotVal_nonneg
   have nil : ∀ vs : List Value, slotVal (A.credit H.heap) [] vs = 0 := fun _ => rfl
   unfold MoveAtoms at mv
   split at mv
@@ -402,26 +399,32 @@ theorem branch_credit {i b t : Nat} {args xs : List Nat} {V : Env Value} {vals o
     have d : drawAt p md A H i vals = squashDraw (A.credit H.heap) vals := by
       simp [drawAt, squashAt, src]
     rw [mv.1, nil, d]
-    have := HairyCairoSpec.Gas.squashDraw_le (φ := A.credit H.heap) mv.2 rel
+    have := squashDraw_le (φ := A.credit H.heap) mv.2 rel
     omega
   · rename_i as bs src
     obtain rfl := same _ _ _ src rfl
     have d : drawAt p md A H i vals = -(recordCredit : Int) := by
       simp [drawAt, squashAt, depositAt, src]
-    have := HairyCairoSpec.Gas.slots_dictGet (A := A) rel mv.1 mv.2
+    have := slots_dictGet (A := A) rel mv.1 mv.2
     rw [d]
     omega
   · rename_i impl as bs ns ng src
     have d : drawAt p md A H i vals = 0 := by
-      unfold drawAt squashAt depositAt
-      rw [src]
-      cases impl <;> simp_all
+      have squash : squashAt p md i = false := by
+        unfold squashAt; split
+        · rename_i h; exact (ns (by cases src.symm.trans h; rfl)).elim
+        · rfl
+      have deposit : depositAt p md i = 0 := by
+        unfold depositAt; split
+        · rename_i h; exact (ng (by cases src.symm.trans h; rfl)).elim
+        · rfl
+      simp [drawAt, squash, deposit]
     rw [d]
     rcases mv with e | ⟨tr, bk⟩
     · rw [e, nil]; have := nn (named args (c.credAt i)) vals; omega
     · obtain rfl := same _ _ _ src tr
-      have := HairyCairoSpec.Gas.backed_le bk (φ := A.credit H.heap) (vals := vals) (outs := outs)
-        fun a r h => backOf_sound (HairyCairoSpec.Gas.hasWidths_of hW hv)
+      have := backed_le bk (φ := A.credit H.heap) (vals := vals) (outs := outs)
+        fun a r h => backOf_sound (hasWidths_of hW hv)
           (fun e => new (by subst e; simp [newAt, src])) rel h
       omega
   · rename_i src
@@ -437,14 +440,14 @@ theorem call_credit {i e : Nat} {ps args xs : List Nat} {V : Env Value} {vals : 
       ∀ rets : List Value, rets.length = xs.length →
         c.held A H (i + 1) ((V.drop args).setAll xs rets) ≤ k + c.returned A H e rets := by
   obtain ⟨-, lens, ⟨ndp, nde, all, sub⟩, ⟨⟨ndx, nd, carry⟩, ndr, from_⟩, -⟩ := ok
-  have split := HairyCairoSpec.Gas.envVal_split (φ := A.credit H.heap) hv (c.credAt i)
-  have enter := HairyCairoSpec.Gas.envVal_enter (φ := A.credit H.heap) (vals := vals)
-    ((HairyCairoSpec.Gas.get_length hv).trans lens.symm) ndp nde all sub
-  refine ⟨envVal (A.credit H.heap) (rest args (c.credAt i)) V, HairyCairoSpec.Gas.envVal_nonneg,
+  have split := envVal_split (φ := A.credit H.heap) hv (c.credAt i)
+  have enter := envVal_enter (φ := A.credit H.heap) (vals := vals)
+    ((Env.get_length hv).trans lens.symm) ndp nde all sub
+  refine ⟨envVal (A.credit H.heap) (rest args (c.credAt i)) V, envVal_nonneg,
     by unfold Proposal.held; omega, fun rets len => ?_⟩
-  have after := HairyCairoSpec.Gas.envVal_after (φ := A.credit H.heap) (V := V) (args := args) len
+  have after := envVal_after (φ := A.credit H.heap) (V := V) (args := args) len
     ndx nd carry
-  have back := HairyCairoSpec.Gas.sumBy_subset
+  have back := sumBy_subset
     (f := fun a : Atom => a.2.val (A.credit H.heap) rets[a.1]?) (fun a => a.2.val_nonneg _) ndr from_
   unfold Proposal.held Proposal.returned
   unfold slotVal at after ⊢
@@ -454,9 +457,9 @@ theorem call_credit {i e : Nat} {ps args xs : List Nat} {V : Env Value} {vals : 
 theorem ret_credit {i : Nat} {args : List Nat} {V : Env Value} {vs : List Value}
     (ok : RetAtoms c i args) (hv : V.get args = some vs) :
     c.returned A H i vs ≤ c.held A H i V := by
-  have split := HairyCairoSpec.Gas.envVal_split (φ := A.credit H.heap) hv (c.credAt i)
-  have nn := HairyCairoSpec.Gas.envVal_nonneg (φ := A.credit H.heap) (l := rest args (c.credAt i)) (V := V)
-  have back := HairyCairoSpec.Gas.sumBy_subset
+  have split := envVal_split (φ := A.credit H.heap) hv (c.credAt i)
+  have nn := envVal_nonneg (φ := A.credit H.heap) (l := rest args (c.credAt i)) (V := V)
+  have back := sumBy_subset
     (f := fun a : Atom => a.2.val (A.credit H.heap) vs[a.1]?) (fun a => a.2.val_nonneg _) ok.1 ok.2
   unfold Proposal.held Proposal.returned
   unfold slotVal at split ⊢
@@ -470,7 +473,7 @@ theorem branch_widths {i b t : Nat} {args xs : List Nat} {V : Env Value} {vals o
     (hW : WidthsHold (c.widAt i) V) (hv : V.get args = some vals) (pre : (sem H).pre vals)
     (rel : (sem H).rel b vals outs) (len : outs.length = xs.length) :
     WidthsHold (c.widAt t) ((V.drop args).setAll xs outs) := by
-  refine HairyCairoSpec.Gas.widths_after hW len fun q hq => ?_
+  refine widths_after hW len fun q hq => ?_
   rcases ok.2.2.2 q hq with h | ⟨nd, mem, h⟩
   · exact .inl h
   · right
@@ -478,8 +481,8 @@ theorem branch_widths {i b t : Nat} {args xs : List Nat} {V : Env Value} {vals o
     split at h
     · rename_i impl as bs src
       obtain rfl := same _ _ _ src h.1
-      exact outWidth_sound (HairyCairoSpec.Gas.hasWidths_of hW hv)
-        (by rw [argWidths, List.length_map, HairyCairoSpec.Gas.get_length hv]) pre rel h.2
+      exact outWidth_sound (hasWidths_of hW hv)
+        (by rw [argWidths, List.length_map, Env.get_length hv]) pre rel h.2
     · exact h.elim
 
 /-- **Widths are an invariant** of every execution from a state where they hold. -/
@@ -501,12 +504,12 @@ theorem widths_reach {dom : Nat → Prop} (E : Edges (strictMeaning p md) dom)
     have o := ok i d
     unfold CreditOk at o
     simp only [hp] at o
-    exact ih (E.call d hp).1 (HairyCairoSpec.Gas.widths_enter hW hv o.2.2.2.2.1)
+    exact ih (E.call d hp).1 (widths_enter hW hv o.2.2.2.2.1)
   | @callRet i V e ps args xs vals rets j W hp hv _ len _ ih =>
     have o := ok i d
     unfold CreditOk at o
     simp only [hp] at o
-    exact ih (E.call d hp).2 (HairyCairoSpec.Gas.widths_after hW len
+    exact ih (E.call d hp).2 (widths_after hW len
       fun q hq => .inl (o.2.2.2.2.2 q hq))
 
 end Proofs
@@ -590,7 +593,7 @@ def propose (p : V1.Sierra) (md : Meta) (n : Nat) : Proposal := Id.run do
             let ws := argWidths W args
             let I := named args C
             let back := match impl with
-              | .dictGet => HairyCairoSpec.Gas.keepBack
+              | .dictGet => keepBack
               | _ => backOf impl b ws
             let O := (atSlots (candidates p i b impl)).filter fun a => match back a with
               | some none => true

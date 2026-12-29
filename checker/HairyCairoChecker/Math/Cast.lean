@@ -140,15 +140,8 @@ def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) : Option Signature 
   let s ← candidate p d
   if Declared p d s ∧ p.implFor d ctx = some .passthrough then some s else none
 
-theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s := by
-  constructor
-  · intro h
-    obtain ⟨_, _, ok⟩ := Option.bind_eq_some_iff.mp h
-    split at ok
-    next valid => cases ok; exact valid.1
-    next => contradiction
-  · intro hd
-    simp [resolve, found hd, hd, selected ctx hd]
+theorem resolve_iff : resolve p d ctx = some s ↔ Declared p d s :=
+  resolved And.left fun hd => ⟨found hd, hd, selected ctx hd⟩
 
 theorem unique {other : Signature} (hd : Declared p d s) (hd' : Declared p d other) :
     s = other := Option.some.inj ((found hd).symm.trans (found hd'))
@@ -269,14 +262,11 @@ theorem automatic_complete (hd : Declared p d s) (matched : automatic p d s z) :
   obtain ⟨t, src, rest⟩ := (Option.any_eq_true ..).mp rest
   obtain ⟨u, dst, rest⟩ := (Option.any_eq_true ..).mp rest
   obtain ⟨args, outs, typed⟩ := of_decide_eq_true rest
-  have inputsOk : TypedFlow.Typed r.inputs [cells s.rule.source z] := args.symm ▸ .cons typed .nil
-  obtain ⟨ts, branch, good, valid⟩ := r.valid _ inputsOk
-  let R : RunContext := ⟨fun _ => none, 0⟩
-  obtain ⟨b, ys⟩ := ((exact_result (z := z) hd.2.2.2.2.1).iff _ _).mp (valid R).2.2
-  rw [outs, b] at branch
-  rw [ys] at good
+  obtain ⟨value, _, branch, good⟩ := r.exact (xs := [cells s.rule.source z])
+    (args.symm ▸ .cons typed .nil) (exact_result (z := z) hd.2.2.2.2.1).iff
+  rw [outs] at branch
   cases branch
   cases good with
-  | cons h _ => exact ⟨r, t, u, hit, src, dst, args, outs, typed, Prod.ext b ys, h⟩
+  | cons h _ => exact ⟨r, t, u, hit, src, dst, args, outs, typed, value, h⟩
 
 end HairyCairoChecker.Math.Cast

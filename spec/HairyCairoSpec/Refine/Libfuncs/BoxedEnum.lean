@@ -22,29 +22,35 @@ def fetch (ptr : CellRef) : Instr :=
 /-- The loaded selector at the beginning of the branch instruction. -/
 def tag : CellRef := ⟨.ap, -1⟩
 
+theorem fetch_tag {mem : Memory} {s : Registers} {ptr : CellRef} {p sel : Felt}
+    (load : Check.Holds mem s ⟨(tmp 0).back 0, (ResOperand.doubleDeref ptr 0).back 0, true⟩)
+    (read : ptr.read mem s = some p) (which : mem p.val = some sel) :
+    (tag.back 1).read mem s = some sel := by
+  simp only [ResOperand.back, CellRef.back_zero] at load
+  obtain ⟨x, hx, hd⟩ := load
+  have value := read_atPtr (k := 0) (inc := true) (p := ptr) (x := tmp 0) ⟨x, hx, hd⟩ read hx
+  cases which.symm.trans value
+  exact hx
+
 theorem fetch_sem {mem : Memory} {s v : Registers} {ptr : CellRef} {p sel : Felt}
     (step : (fetch ptr).Sem mem s v) (read : ptr.read mem s = some p)
     (which : mem p.val = some sel) :
     tag.read mem v = some sel ∧ v.pc = s.pc + 1 ∧ v.ap = s.ap + 1 ∧ v.fp = s.fp := by
-  obtain ⟨⟨x, hx, hd⟩, pc, ap, fp⟩ := step
-  change v.ap = s.ap + 1 at ap
-  have value := read_atPtr (k := 0) (inc := true) (p := ptr) (x := tmp 0) ⟨x, hx, hd⟩ read hx
-  rw [Nat.add_zero, which] at value
-  cases value
-  refine ⟨?_, pc, ap, fp⟩
-  rw [tag, read_ap _ _ _ (by omega), show ((v.ap : Int) + -1).toNat = s.ap by omega]
-  rw [← CellRef.read_ap0 mem s]
-  exact hx
+  obtain ⟨load, pc, ap, fp⟩ := step
+  refine ⟨(CellRef.read_back ap fp tag).symm.trans (fetch_tag ?_ read which), pc, ap, fp⟩
+  simp only [ResOperand.back, CellRef.back_zero]
+  exact load
 
 /-- Advance a dereferenced base by a fixed number of cells. -/
 def payload (ptr : CellRef) (k : Nat) : List RefExpr :=
   [[.binOp .add (ptr.shift 1) (.imm k)]]
 
-theorem payload_eval {mem : Memory} {s t : Registers} {ptr : CellRef} {p : Felt} (k : Nat)
-    (read : ptr.read mem s = some p) (ap : t.ap = s.ap + 1) (fp : t.fp = s.fp) :
-    evalRefs mem t (payload ptr k) = some [[p + Felt.ofNat' k]] := by
-  simp [payload, evalRefs, RefExpr.eval, CellExpr.eval, DerefOrImm.eval,
-    CellRef.read_shift ap fp, read, Felt.ofInt_natCast]
+theorem payload_result {mem : Memory} {s : Registers} {ptr : CellRef} {p : Felt} {sizes : List Nat}
+    {k : Nat} (read : ptr.read mem s = some p) (hk : k < sizes.length)
+    (value : mem p.val = some (variantTag sizes.length k)) :
+    Result mem s (boxedEnum sizes mem) k [[p]] [[.binOp .add ptr (.imm (variantOffset sizes k))]] :=
+  ⟨[[p + Felt.ofNat' (variantOffset sizes k)]], by simp [evalRefs, RefExpr.eval, CellExpr.eval,
+    DerefOrImm.eval, read, Felt.ofInt_natCast], p, rfl, hk, value, rfl⟩
 
 /-- The address of a long table entry is one word later due to fetch. -/
 def branch (ptr : CellRef) (sizes : List Nat) (tbl : List Int) (k : Nat) : BranchImpl :=
@@ -70,68 +76,26 @@ theorem long_sound {ptr : CellRef} {sizes : List Nat} {tbl : List Int} {c : Comp
   rename_i good
   obtain ⟨valid, len, many, bound⟩ := good
   cases h
-  intro mem s u n vs hs run exit
-  have size : Compiled.size ⟨fetch ptr :: dispatch :: tbl.map tableJump,
-      (List.range sizes.length).map (branch ptr sizes tbl), 0, none⟩ = 2 * sizes.length := by
-    rw [Compiled.size, codeSize_cons, codeSize_cons, codeSize_table]
-    change 1 + (1 + 2 * tbl.length) = _
-    omega
-  simp only [size] at run exit ⊢
-  obtain ⟨p, read, rfl⟩ := evalRefs_single_deref.mp hs.inputs
-  obtain ⟨q, eq, k, hk, sel⟩ := hs.typed
-  simp only [List.cons.injEq, and_true] at eq
-  subst q
-  obtain ⟨load, next⟩ := loaded_cons.mp hs.loaded
-  obtain ⟨v, _, rfl, fetchStep, rest⟩ := run.stepAt (by simp only [InRange]; omega) exit valid load
-  obtain ⟨tagValue, pc, ap, fp⟩ := fetch_sem fetchStep read sel
-  change Loaded mem (s.pc + 1) _ at next
-  rw [← pc] at next
-  obtain ⟨loadJump, table⟩ := loaded_cons.mp next
-  obtain ⟨t, _, rfl, jump, remaining⟩ :=
-    rest.stepAt (by simp only [InRange]; omega) exit (show dispatch.valid = true by decide) loadJump
-  obtain ⟨x, val, tpc, tap, tfp⟩ := jump
-  change tag.read mem v = some x at val
-  rw [tagValue] at val
-  cases val
-  have ap' : t.ap = s.ap + 1 := by simpa [dispatch, incApBy, ap] using tap
-  have fp' := tfp.trans fp
-  have pos : t.pc = s.pc + 2 * (sizes.length - k) := by
-    rw [tpc]
-    simp only [jumpTarget, ite_true, variantTag, ite_eq_right (show ¬sizes.length ≤ 2 by omega)]
-    have b : v.pc < 2 ^ 65 := by have := hs.pcBound; omega
-    rw [relJump_small b (by unfold longSelector; omega) (by unfold longSelector; omega)]
-    unfold longSelector
-    omega
-  have choice : ((List.range sizes.length).map (branch ptr sizes tbl))[k]? =
+  refine Follow.implements ?_ fun mem s vs e => .assert fun load => ?_
+  · simp only [List.all_cons, valid, Bool.true_and, List.all_map]
+    exact List.all_eq_true.mpr fun T _ => tableJump_valid T
+  obtain ⟨p, read, rfl⟩ := evalRefs_single_deref.mp e.inputs
+  obtain ⟨q, eq, k, hk, sel⟩ := e.typed
+  cases eq
+  have row : ((List.range sizes.length).map (branch ptr sizes tbl))[k]? =
       some (branch ptr sizes tbl k) := by simp [hk]
-  by_cases zero : k = 0
-  · subst k
-    have outside : ¬ InRange s.pc (2 * sizes.length) t.pc := by simp only [InRange]; omega
-    obtain ⟨rfl, rfl⟩ := remaining.stop outside
-    exact ⟨0, _, _, choice, by simp [branch, Exit.pc, size, pos], ap', fp', rfl,
-      payload_eval _ read ap' fp', p, rfl, hk, sel, rfl⟩
-  · have j : sizes.length - 1 - k < tbl.length := by omega
-    have inside : InRange s.pc (2 * sizes.length) t.pc := by simp only [InRange]; omega
-    have loadTable := loaded_table j table
-    change Loaded mem (v.pc + 1 + 2 * (sizes.length - 1 - k)) _ at loadTable
-    rw [show v.pc + 1 + 2 * (sizes.length - 1 - k) = t.pc by omega] at loadTable
-    obtain ⟨w, _, rfl, step, suffixRun⟩ := remaining.stepAt inside exit (tableJump_valid _) loadTable
-    obtain ⟨off, hv, wpc, wap, wfp⟩ := step
-    simp only [DerefOrImm.eval, Option.some.injEq] at hv
-    subst hv
-    have ap'' : w.ap = s.ap + 1 := by simpa [tableJump, incApBy, ap'] using wap
-    have fp'' := wfp.trans fp'
-    have goal : w.pc = (branch ptr sizes tbl k).exit.pc s.pc (2 * sizes.length) := by
-      simp [wpc, jumpTarget, branch, zero, Exit.pc, pos, List.getD, j]
-    have outside := hs.exitsOutside (branch ptr sizes tbl k)
-      (List.mem_map.mpr ⟨k, List.mem_range.mpr hk, rfl⟩)
-    simp only [size] at outside
-    obtain ⟨rfl, rfl⟩ := suffixRun.stop (goal ▸ outside)
-    refine ⟨k, _, _, choice, by rw [size]; exact goal, ?_, fp'', ?_, ?_, p, rfl, hk, sel, rfl⟩
-    · simp [branch, zero, ap'']
-    · simp [branch, zero]; rfl
-    · simp only [branch, zero, ↓reduceIte]
-      exact payload_eval _ read ap'' fp''
+  have done := payload_result read hk sel
+  have value := fetch_tag load read sel
+  rw [variantTag, ite_eq_right (show ¬sizes.length ≤ 2 by omega)] at value
+  refine Follow.table len hk (by change 0 + 1 + _ < _; omega) value (fun z => ?_) (fun z => ?_)
+  · subst z
+    refine Compiled.leaves (steps := 2) 0 ?_ rfl done
+    exact row
+  · refine Compiled.leaves (steps := 3) k ?_ rfl done
+    have place : 0 + 1 + 2 * (sizes.length - k) - 1 = 2 * (sizes.length - k) := by omega
+    change _ = some (BranchImpl.mk (.jump (0 + 1 + 2 * (sizes.length - k) - 1) _) 1 3 (payload ptr _))
+    rw [place]
+    simpa only [branch, z, ↓reduceIte] using row
 
 /-- The selector load occupies one word before the conditional jump. -/
 def choose (T : Int) : Instr := ⟨.jnz (.imm (T - 1)) tag, false⟩
@@ -151,49 +115,20 @@ theorem short_sound {ptr : CellRef} {a b : Nat} {T : Int} {c : Compiled}
   case isFalse => cases h
   rename_i valid
   cases h
-  intro mem s u n vs hs run exit
-  have size : ∀ brs, Compiled.size ⟨[fetch ptr, choose T], brs, 0, none⟩ = 3 := by
-    intro _
-    rfl
-  simp only [size] at run exit
-  obtain ⟨p, read, rfl⟩ := evalRefs_single_deref.mp hs.inputs
-  obtain ⟨q, eq, k, hk, sel⟩ := hs.typed
-  simp only [List.cons.injEq, and_true] at eq
-  subst q
-  obtain ⟨load, next⟩ := loaded_cons.mp hs.loaded
-  obtain ⟨v, _, rfl, fetchStep, rest⟩ := run.stepAt (by simp [InRange]) exit valid load
-  obtain ⟨tagValue, pc, ap, fp⟩ := fetch_sem fetchStep read sel
-  change Loaded mem (s.pc + 1) _ at next
-  rw [← pc] at next
-  obtain ⟨t, _, rfl, jump, remaining⟩ :=
-    rest.stepAt (by simp only [InRange]; omega) exit
-      (show (choose T).valid = true by rfl) (loaded_cons.mp next).1
-  obtain ⟨x, val, zero, nonzero, tap, tfp⟩ := jump
-  change tag.read mem v = some x at val
-  rw [tagValue] at val
-  cases val
-  have ap' : t.ap = s.ap + 1 := by simpa [choose, incApBy, ap] using tap
-  have fp' := tfp.trans fp
-  change k < 2 at hk
-  by_cases isZero : k = 0
-  · subst k
-    have pos := zero (by change variantTag 2 0 = 0; decide)
-    change t.pc = v.pc + 2 at pos
-    have outside : ¬ InRange s.pc 3 t.pc := by simp only [InRange]; omega
-    obtain ⟨rfl, rfl⟩ := remaining.stop outside
-    exact ⟨0, _, _, rfl, by simp only [size, Exit.pc]; omega, ap', fp', rfl,
-      payload_eval _ read ap' fp', p, rfl, hk, sel, rfl⟩
-  · have isOne : k = 1 := by omega
-    subst k
-    obtain ⟨_, hv, pos⟩ := nonzero (by change variantTag 2 1 ≠ 0; decide)
-    simp only [DerefOrImm.eval, Option.some.injEq] at hv
-    subst hv
-    rw [pc] at pos
-    have outside := hs.exitsOutside ⟨.jump 1 (T-1), 1, 2, payload ptr (variantOffset [a,b] 1)⟩
-      (by simp)
-    simp only [size, Exit.pc, ← pos] at outside
-    obtain ⟨rfl, rfl⟩ := remaining.stop outside
-    exact ⟨1, _, _, rfl, pos, ap', fp', rfl, payload_eval _ read ap' fp', p, rfl, hk, sel, rfl⟩
+  refine Follow.implements (by simp only [List.all_cons, valid]; rfl) fun mem s vs e => .assert fun load => ?_
+  obtain ⟨p, read, rfl⟩ := evalRefs_single_deref.mp e.inputs
+  obtain ⟨q, eq, k, hk, sel⟩ := e.typed
+  cases eq
+  have value := fetch_tag load read sel
+  have done := payload_result read hk sel
+  refine .testLeave (fun z => .fall ?_) fun x hx nz => ?_
+  all_goals match k, hk with
+    | 0, _ => ?_
+    | 1, _ => ?_
+  · exact Compiled.leaves 0 rfl rfl done
+  · exact absurd (Option.some.inj (value.symm.trans z)) (by change variantTag 2 1 ≠ 0; decide)
+  · exact absurd (Option.some.inj (hx.symm.trans value)) nz
+  · exact Compiled.leaves 1 rfl rfl done
 
 end BoxDispatch
 

@@ -1,13 +1,14 @@
+import HairyCairoChecker.Source.Frame
 import HairyCairoChecker.Source.ProgramProof
 import HairyCairoSpec.Refine.SymbolicStep
 
-/-! # Parametric replay with concrete range-check and return evidence
+/-!
+# One replay for all inputs
 
-A template holds the expressions occupying the immutable memory of one
-control-flow shape. The verifier decodes the loaded code and validates
-every active range-check reference, even at shared PCs. Instantiating a
-successful template with proofs of its explicit conditions supplies all
-the machine evidence used by the ordinary concrete program checker.
+A plan gives the cells of the memory as terms over the arguments, for one path of the control flow. `verify`
+decodes the loaded code, replays the path and checks every active range-check reference, also where two of them
+share a program counter. For arguments that satisfy the conditions of the plan, the result is the same machine
+evidence that the checker needs for a concrete run.
 -/
 
 namespace HairyCairoChecker.Source.SymbolicTrace
@@ -247,9 +248,7 @@ def verify (q : Plan) (f : SFunc) (accepted : Automatic.check p c cert md = .ok 
     have mem := path e valid
     have hin : (f,some q.offset) ∈ p.funcs.zip cert.entries := offset ▸ entry
     have machine : Automatic.Run p c cert md r f (values e q.args) (m.memory e) 1 s t :=
-      ⟨⟨q.offset,hin,rfl⟩,words_loaded load.1 e,load.2,fun _ => rfl,rfl,param,mem.ret,mem.frame,
-        false,q.steps,mem.steps,fun n v run => (mem.safe n v run).1,
-        fun n v i comp run => (mem.safe n v run).2 i comp⟩
+      run_of mem hin rfl rfl (words_loaded load.1 e) load.2 (fun _ => rfl) param
     refine ⟨t,accepted,(Automatic.evaluate_iff_stack accepted adm machine shape).mpr result,
       hin,?_,?_,result,words_loaded ret.1 e,m.read ret.2.2.1 e,m.read ret.2.2.2.1 e,?_⟩
     · rw [start]

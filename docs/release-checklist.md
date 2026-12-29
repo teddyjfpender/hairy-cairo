@@ -104,6 +104,9 @@ The release also gets the source code of both versions of GNU MP, as published b
 4. Publish the draft. Then download both files from the public address, and compare the digest with the one of step 5
    under *Build*.
 5. Follow the download page once more, with the real `curl` commands.
+6. Put the new commit into `rev` in [the example of a Lean project](guide/examples/lean-project/lakefile.toml) and on
+   [its page](guide/lean-project.md). Copy the example to an empty folder and run `lake build` there, because no test downloads
+   the pinned commit.
 
 ## If something is wrong afterwards
 

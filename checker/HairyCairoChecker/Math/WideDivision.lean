@@ -66,7 +66,7 @@ theorem quad_limbs {n : Nat} (h : n < 2 ^ 512) :
     show (2 : Nat) ^ 256 * 2 ^ 128 = 2 ^ 384 by decide]
   omega
 
-private theorem wide_bound {x y : Felt} (hx : x.val < 2 ^ 128) (hy : y.val < 2 ^ 128) :
+theorem wide_bound {x y : Felt} (hx : x.val < 2 ^ 128) (hy : y.val < 2 ^ 128) :
     wideValue x y < 2 ^ 256 := by
   unfold wideValue
   omega
@@ -168,22 +168,17 @@ private theorem total (l : Shape) (H : Heap) (vs : List Value) (pre : (sem l).pr
     rfl
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := layout_rule {
   key := "wideDivision"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["u256_safe_divmod", "u512_safe_divmod_by_u256"]
   names := names
   arity := fun _ => 0
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := fun l _ => sem l
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   sample := fun l _ => by
     cases l with
     | double =>
@@ -197,7 +192,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun l _ H xs _ _ pre _ => ⟨0, total l H xs pre⟩
   Law := fun l _ xs b ys => (sem l).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation
@@ -212,14 +207,6 @@ theorem double_reading {H : Heap} {p x y d e : Felt} {b : Nat} {ws : List Value}
   obtain ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩ := same
   exact ⟨q, t, r, s, hi, lo, rfl, result⟩
 
-/-- `derive_heap_frame` with the frame moved behind these longer fragments. -/
-local macro "derive_far_frame " i:term:max &" on " rs:term:max &" cells " m:term:max &" to " t:term:max
-    &" steps " n:term:max &" typed " typed:term:max : tactic => `(tactic| (
-  refine HeapRelation.frame (T := 1000) (rs := $rs) (cells := $m) (ap := 160) (fp := 150) (t := $t)
-    (n := $n) rfl (by unfold Loaded; decide +kernel) (by decide) (by decide +kernel) rfl $typed
-    (by decide +kernel) ?_ (by decide +kernel)
-  derive_family (Direct.codeOf $i $rs)))
-
 open Direct (slot slots)
 
 /-- 17 by 5 with the honest carries. -/
@@ -233,7 +220,6 @@ theorem witness_double :
       (305, 340282366920938463444927863358058659840), (176, 0), (177, 0), (178, 0)]
     to ⟨51, 179, 150⟩ steps 25 typed ⟨300, 17, 0, 5, 0, rfl, by decide⟩
 
-set_option maxHeartbeats 1000000 in
 /-- The same division in the four-limb code. -/
 theorem witness_quad :
     HeapRelation.Realized relation Shape.quad [[300], [17, 0, 0, 0], [5, 0]] := by

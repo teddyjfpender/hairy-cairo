@@ -1,9 +1,23 @@
 # Troubleshooting
 
-Find your message in a table. For problems with the build, see
-[When something fails](install.md#when-something-fails) on the installation page. If the report says
-`NOT CERTIFIED`, see [Refusals](read-a-report.md#refusals). If it has a code, such as `code: stale-class`,
-see [Errors with a code](../errors.md).
+If the message has a code, ask `hc`. It knows the codes of [errors](../errors.md) and of [refusals](read-a-report.md#refusals),
+the [claims](read-a-report.md#claims), and the messages on this page:
+
+```sh
+export PATH="$PWD/build/bin:$PATH"
+hc explain OBL-COMPLETE
+```
+
+```text
+OBL-COMPLETE
+  Why: The compiler has no proof rule for one or more operations. The report lists the first
+    ones.
+  What to do: Avoid the operation, or wait for a rule
+  From docs/guide/read-a-report.md, The step from Sierra to CASM was refused
+```
+
+Without a code, find your message in a table below. For problems with the build, see
+[When something fails](install.md#when-something-fails) on the installation page.
 
 ## The command does not start
 
@@ -22,8 +36,8 @@ see [Errors with a code](../errors.md).
 | `no gas costs. Install hc-oracle` | `hc-oracle` is missing. Run `make install`, or use `--no-gas` to check the program without a gas counter. That is another program. |
 | `stopped after the time limit` | Give more time: `--timeout 3600`. Large contracts and a busy machine need it. |
 | `gave an untrusted answer` | The answer of a tool does not fit the files. Run `unset` for each variable that starts with `HC_`, because it can name another version of a tool. Then run `make install` again. If it stays, report it. |
-| `the list of files from the front end hc-hs does not fit the program` | `hc-hs` read other files than the ones that belong to your program. Nothing was proved. Do the same as for an untrusted answer. |
-| `hc-oracle gave another Sierra program` | The two programs that read a contract class do not agree. Nothing was proved. Do the same as for an untrusted answer. |
+| `the list of files from the front end hc-hs does not fit the program` | `hc-hs` read other files than the ones that belong to your program. Nothing was proved. Run `unset` for each variable that starts with `HC_`, because it can name another version of a tool. Then run `make install` again. If it stays, report it. |
+| `hc-oracle gave another Sierra program` | The two programs that read a contract class do not agree. Nothing was proved. Run `unset` for each variable that starts with `HC_`, because it can name another version of a tool. Then run `make install` again. If it stays, report it. |
 | `the official front end in hc-oracle failed` | `hc-oracle` crashed on your program, or it comes from another version. Run `unset HC_ORACLE`. If it stays, please report it, with the program. |
 | `the official front end allows no claim about the source` | `--require` names a claim that `--frontend upstream` can never reach. Leave out one of the two. |
 | `second-backend failed` | Our two compilers made different CASM. Nothing was proved. This is a fault in one of them. Please report it, with the program. |
@@ -60,12 +74,12 @@ no variable starts with HC_
 
 | Message | What to do |
 | --- | --- |
-| `say what the program is for` | Add `--no-gas`, `--preserve-gas` or `--contract`. [Optimize for gas](optimize.md) says which one fits. |
+| `say what the program is for` | Add `--no-gas`, `--preserve-gas` or `--contract`. [Look for a cheaper class](optimize.md) says which one fits. |
 | `use the official front end` | Our front end does not support the program. Use the command in the line `next:`. |
 | `is not Cairo source` | You gave a Sierra file. Add `--sierra`. |
-| `is a contract class` | Add `--contract`. See [Contracts](optimize.md#contracts-and-never-dearer). |
+| `is a contract class` | Add `--contract`. See [Look for a cheaper class](optimize.md). |
 | `has 2 targets, and this command takes one` | Give the directory of one package, and not the workspace. |
-| `expected ident at line 1 column 2`, from `o2-run` | `o2-run` runs Sierra and not Cairo. [Compile the program first](first-program.md#run-it), and give it the file `sierra.json`. |
+| `expected ident at line 1 column 2`, from `o2-run` | `o2-run` runs Sierra and not Cairo. [Compile the program first](first-program.md#certify-a-program) with `-o`, and give it the file `sierra.json`. |
 
 ## The result is not what I expected
 
@@ -93,7 +107,7 @@ another one if the file compiles there.
 **`hc certify` refuses a program that Scarb accepts.** The front end `hc-hs` is our own, and it does not know all of
 Cairo. See [The compiler refused](read-a-report.md#the-compiler-refused).
 
-**The optimizer changed nothing.** That is a normal result. See [Optimize for gas](optimize.md#when-nothing-changes).
+**The optimizer changed nothing.** That is a normal result. See [When nothing changes](optimize.md#when-nothing-changes).
 
 ## Report a fault
 

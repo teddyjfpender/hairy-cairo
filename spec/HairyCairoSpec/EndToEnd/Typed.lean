@@ -196,12 +196,12 @@ theorem Holds.settle {l : Placement} {f : Bounds} {mem : Memory} {g g' : Kinds} 
 section Step
 
 variable {l : Placement} {f : Bounds} {ws : List Int} {width : Nat} {mem : Memory} {g g' : Kinds}
+variable {o d o' d' : Nat}
 
 /-- A cell of the frame in the typed memory. -/
-theorem frame_cell (low : f.low < l.fp) {o d A : Nat} {r : Register} {off : Offset} {v : Felt}
+theorem frame_cell (low : f.low < l.fp) {A : Nat} {r : Register} {off : Offset} {v : Felt}
     (window : f.inFrame d r off.val = true)
-    (address : addr (Registers.base ⟨l.base + o, l.fp + d, l.fp⟩ r) off.val = some A)
-    (value : mem A = some v) :
+    (address : addr (Registers.base ⟨l.base + o, l.fp + d, l.fp⟩ r) off.val = some A) (value : mem A = some v) :
     (typedMemory l ws.length f width g mem).at ((at_ l o d).base r) off.val =
         some (((g.lookup (distance d r off)).getD .number).cell l v) ∧
       (-(f.low : Int) ≤ distance d r off ∧ distance d r off < f.room) ∧
@@ -235,18 +235,14 @@ theorem code_cell {p : Nat} (lt : p < ws.length) (load : Loaded mem l.base ws) :
     typedMemory l ws.length f width g mem ⟨0, p⟩ = some (.number (Felt.ofInt ws[p])) := by
   simp [typedMemory, lt, load p lt]
 
-private theorem need_ok {b : Bool} {c : Clause} (h : b = true) : need b c = [] := need_nil.mpr h
-
-private theorem next_width {o' d' : Nat} (small : l.fp + f.room < 2 ^ 63) (code : ws.length < 2 ^ 63)
-    (dle' : d' ≤ f.room) (olt : o' < ws.length) :
-    (at_ l o' d').pc.Small ∧ (at_ l o' d').ap < 2 ^ 64 ∧ (at_ l o' d').fp < 2 ^ 64 := by
+private theorem next_width (small : l.fp + f.room < 2 ^ 63) (code : ws.length < 2 ^ 63) (dle' : d' ≤ f.room)
+    (olt : o' < ws.length) : (at_ l o' d').pc.Small ∧ (at_ l o' d').ap < 2 ^ 64 ∧ (at_ l o' d').fp < 2 ^ 64 := by
   simp only [at_, Pointer.Small]
   omega
 
 -- Jumps and `ap +=` with an immediate.
-private theorem plain_clauses {m : Store} {i : Instruction} {o d o' d' : Nat} {x y b : Cell}
-    (stone : i.opcodeExtension = .stone) (nop : i.opcode = .nop) (shape : i.dedicated = true)
-    (notJump : i.pcUpdate ≠ .jump) (number : b.kind = none)
+private theorem plain_clauses {m : Store} {i : Instruction} {x y b : Cell} (stone : i.opcodeExtension = .stone)
+    (nop : i.opcode = .nop) (shape : i.dedicated = true) (notJump : i.pcUpdate ≠ .jump) (number : b.kind = none)
     (width : (at_ l o' d').pc.Small ∧ (at_ l o' d').ap < 2 ^ 64 ∧ (at_ l o' d').fp < 2 ^ 64) :
     operandClauses m i (at_ l o d) (at_ l o' d') x y b = [] := by
   have same : (at_ l o' d').pc.segment = (at_ l o d).pc.segment ∧ (at_ l o' d').fp = (at_ l o d).fp := ⟨rfl, rfl⟩
@@ -259,9 +255,8 @@ private theorem plain_clauses {m : Store} {i : Instruction} {o d o' d' : Nat} {x
     exact width
 
 -- An assertion whose sides have one kind.
-private theorem assert_clauses {m : Store} {i : Instruction} {o d o' d' : Nat} {x y b : Cell}
-    (stone : i.opcodeExtension = .stone) (eq : i.opcode = .assertEq) (shape : i.dedicated = true)
-    (kinds : resultKind i.res y.kind b.kind = some x.kind)
+private theorem assert_clauses {m : Store} {i : Instruction} {x y b : Cell} (stone : i.opcodeExtension = .stone)
+    (eq : i.opcode = .assertEq) (shape : i.dedicated = true) (kinds : resultKind i.res y.kind b.kind = some x.kind)
     (width : (at_ l o' d').pc.Small ∧ (at_ l o' d').ap < 2 ^ 64 ∧ (at_ l o' d').fp < 2 ^ 64) :
     operandClauses m i (at_ l o d) (at_ l o' d') x y b = [] := by
   have same : (at_ l o' d').pc.segment = (at_ l o d).pc.segment ∧ (at_ l o' d').fp = (at_ l o d).fp := ⟨rfl, rfl⟩
@@ -283,13 +278,11 @@ private def Settled (l : Placement) (f : Bounds) (ws : List Int) (width : Nat) (
 /-- **One instruction of checked code is a step of typed cells**, in every typed memory that keeps what
 the instruction settles. -/
 theorem typed_step (load : Loaded mem l.base ws) (total : ∀ a, (mem a).isSome) (low : f.low < l.fp)
-    (small : l.fp + f.room < 2 ^ 63) (code : ws.length < 2 ^ 63)
-    {i : Instruction} {o d o' d' : Nat} {os : List Nat} (at1 : instrAt ws o = some i) (lt : o < ws.length)
-    (stone : i.opcodeExtension = .stone) (shape : i.dedicated = true)
-    (plain : i.opcode = .nop ∨ i.opcode = .assertEq) (reads : f.reads ws i o d = true)
-    (hold : Holds l f mem g) (after : kindsAfter ws width i o d g = some g')
-    (ap : apAfter ws i o d = some d') (pc : offsetsAfter ws i o = some os)
-    (dle' : d' ≤ f.room) (olt : o' < ws.length)
+    (small : l.fp + f.room < 2 ^ 63) (code : ws.length < 2 ^ 63) {i : Instruction} {os : List Nat}
+    (at1 : instrAt ws o = some i) (lt : o < ws.length) (stone : i.opcodeExtension = .stone) (shape : i.dedicated = true)
+    (plain : i.opcode = .nop ∨ i.opcode = .assertEq) (reads : f.reads ws i o d = true) (hold : Holds l f mem g)
+    (after : kindsAfter ws width i o d g = some g') (ap : apAfter ws i o d = some d')
+    (pc : offsetsAfter ws i o = some os) (dle' : d' ≤ f.room) (olt : o' < ws.length)
     (st : Casm.Step mem ⟨l.base + o, l.fp + d, l.fp⟩ ⟨l.base + o', l.fp + d', l.fp⟩) :
     Holds l f mem g' ∧ Grows g g' ∧ ∀ g'', Grows g' g'' →
       Typed (· == .stone) (typedMemory l ws.length f width g'' mem) (at_ l o d) (at_ l o' d') := by
@@ -525,10 +518,11 @@ end Step
 section Run
 
 variable {l : Placement} {f : Bounds} {ws : List Int} {width : Nat} {mem : Memory}
+variable {g : Kinds}
 
 private theorem prime : (2 : Nat) ^ 65 < PRIME := by rw [PRIME_eq]; decide
 
-private theorem kinds_here {n o d : Nat} {g : Kinds} (h : kinds ws width n o d g = true) :
+private theorem kinds_here {n o d : Nat} (h : kinds ws width n o d g = true) :
     ∃ k i, n = k + 1 ∧ instrAt ws o = some i ∧ i.dedicated = true ∧ g.all (·.2.fits) = true ∧
       (ws[o]? ≠ retInstr.words[0]? → ∃ g' d' os, kindsAfter ws width i o d g = some g' ∧
         apAfter ws i o d = some d' ∧ offsetsAfter ws i o = some os ∧
@@ -554,9 +548,8 @@ private theorem at_flat (pos : 0 < l.fp) {o d : Nat} :
   congr 1 <;> omega
 
 -- A settled cell of the frame.
-private theorem settled_cell {g : Kinds} {x : Int} {j a : Nat} {k : Kind} {v : Felt}
-    (at_ : 1 + (j : Int) - l.fp = x) (eq : 1 + j = a) (window : -(f.low : Int) ≤ x ∧ x < f.room)
-    (kind : g.lookup x = some k) (value : mem a = some v) :
+private theorem settled_cell {x : Int} {j a : Nat} {k : Kind} {v : Felt} (at_ : 1 + (j : Int) - l.fp = x)
+    (eq : 1 + j = a) (window : -(f.low : Int) ≤ x ∧ x < f.room) (kind : g.lookup x = some k) (value : mem a = some v) :
     typedMemory l ws.length f width g mem ⟨1, j⟩ = some (k.cell l v) := by
   subst at_ eq
   simp only [typedMemory]
@@ -574,12 +567,12 @@ private theorem back_by {x k : Nat} (h : k ≤ x) (m : Store) :
   simp only [Store.at, this, Option.bind_some]
 
 -- The last step: the only `ret` of the function.
-private theorem last_step (above : Above l) (small : l.fp + f.room < 2 ^ 63) (three : 3 ≤ l.fp)
-    (low : 2 ≤ f.low) (saved : l.saved < 2 ^ 63) (load : Loaded mem l.base ws) {o d : Nat} {g : Kinds}
-    (lt : o < ws.length) (word : ws[o]? = retInstr.words[0]?) (dle : d ≤ f.room)
+private theorem last_step (above : Above l) (small : l.fp + f.room < 2 ^ 63) (three : 3 ≤ l.fp) (low : 2 ≤ f.low)
+    (saved : l.saved < 2 ^ 63) (load : Loaded mem l.base ws) {o d : Nat} (lt : o < ws.length)
+    (word : ws[o]? = retInstr.words[0]?) (dle : d ≤ f.room)
     (frame : mem (l.fp - 2) = some (Felt.ofNat' l.saved) ∧ mem (l.fp - 1) = some (Felt.ofNat' l.halt))
-    (st : Casm.Step mem ⟨l.base + o, l.fp + d, l.fp⟩ ⟨l.halt, l.fp + d, l.saved⟩)
-    (back : g.lookup (-1) = some .back) (caller : g.lookup (-2) = some .caller) :
+    (st : Casm.Step mem ⟨l.base + o, l.fp + d, l.fp⟩ ⟨l.halt, l.fp + d, l.saved⟩) (back : g.lookup (-1) = some .back)
+    (caller : g.lookup (-2) = some .caller) :
     TypedRun (· == .stone) (bases l) (typedMemory l ws.length f width g mem) mem ⟨3, 0⟩ 1 (at_ l o d)
       ⟨⟨3, 0⟩, l.fp + d - 1, l.saved - 1⟩ := by
   have := above.saved
@@ -670,18 +663,9 @@ private theorem body (low : f.low < l.fp) (small : l.fp + f.room < 2 ^ 63) (code
     simp only [at_, cell, at1]
     rcases parts.2.2 with e | e <;> simp [e]
 
-private theorem lookup_mem {g : Kinds} {x : Int} {k : Kind} (h : g.lookup x = some k) : (x, k) ∈ g := by
-  induction g with
-  | nil => cases h
-  | cons e g ih =>
-    obtain ⟨y, k'⟩ := e
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i eq; cases h; rw [beq_iff_eq.mp eq]; exact List.mem_cons_self
-    · exact List.mem_cons_of_mem _ (ih h)
-
 -- The flat memory agrees with the typed one.
-private theorem typed_covers {g : Kinds} (hold : Holds l f mem g) : Covers (bases l) (typedMemory l ws.length f width g mem) mem := by
+private theorem typed_covers (hold : Holds l f mem g) :
+    Covers (bases l) (typedMemory l ws.length f width g mem) mem := by
   rintro ⟨seg, j⟩ c h
   simp only [typedMemory] at h
   split at h
@@ -710,9 +694,8 @@ private theorem typed_covers {g : Kinds} (hold : Holds l f mem g) : Covers (base
   · cases h
 
 -- Finitely many small cells.
-private theorem typed_real {g : Kinds} (small : l.fp + f.room < 2 ^ 63) (code : ws.length < 2 ^ 63)
-    (cap : width ≤ 2 ^ 32) (saved : l.saved < 2 ^ 63) (fit : g.all (·.2.fits) = true) :
-    (typedMemory l ws.length f width g mem).Real := by
+private theorem typed_real (small : l.fp + f.room < 2 ^ 63) (code : ws.length < 2 ^ 63) (cap : width ≤ 2 ^ 32)
+    (saved : l.saved < 2 ^ 63) (fit : g.all (·.2.fits) = true) : (typedMemory l ws.length f width g mem).Real := by
   refine ⟨(List.range (2 ^ 63)).flatMap fun j => [⟨0, j⟩, ⟨1, j⟩, ⟨2, j⟩], ?_⟩
   rintro ⟨seg, j⟩ c h
   have listed : ∀ z : Int, (z = 0 ∨ z = 1 ∨ z = 2) → j < 2 ^ 63 →
@@ -737,7 +720,7 @@ private theorem typed_real {g : Kinds} (small : l.fp + f.room < 2 ^ 63) (code : 
       cases e : g.lookup (1 + (j : Int) - l.fp) with
       | none => trivial
       | some k =>
-        have := List.all_eq_true.mp fit _ (lookup_mem e)
+        have := List.all_eq_true.mp fit _ (Refine.mem_of_lookup e)
         cases k with
         | number => trivial
         | cursor c =>
@@ -756,7 +739,7 @@ private theorem typed_real {g : Kinds} (small : l.fp + f.room < 2 ^ 63) (code : 
   · cases h
 
 -- Every cell lies between the start of the code and the end of the first `width` range-check cells.
-private theorem typed_inside {args room : Nat} {g : Kinds} (legal : l.Legal ws.length args room)
+private theorem typed_inside {args room : Nat} (legal : l.Legal ws.length args room)
     (low : f.low ≤ ws.length + args + 2) (fr : f.room ≤ room) {p : Pointer} {c : Cell}
     (h : typedMemory l ws.length f width g mem p = some c) :
     l.base ≤ p.flat (bases l) ∧ p.flat (bases l) < l.cursor + width := by
@@ -809,7 +792,7 @@ theorem Accepts.names {I : Type} {e : Entry I} {b : Artifact} {i : I} {n fuel : 
   -- What the caller has settled.
   have hold : Holds l f mem (entryKinds (e.args i)) := by
     intro x k h
-    have h := lookup_mem h
+    have h := Refine.mem_of_lookup h
     simp only [entryKinds, List.mem_cons, Prod.mk.injEq, List.mem_filterMap, List.mem_range] at h
     rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨j, lt, h⟩
     · refine ⟨by omega, _, by rw [show ((l.fp : Int) + -1).toNat = l.fp - 1 by omega]; exact frame.2, ?_⟩

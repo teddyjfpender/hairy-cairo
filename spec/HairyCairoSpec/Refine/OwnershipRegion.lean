@@ -122,8 +122,6 @@ theorem World.Points.copy {l : Label} {ins : Instr} {a b : Nat} (ex : W.Exec k i
     (e : ins.copies W.heap.mem (W.heap.tr k) = some (a, b)) (h : W.Points l b) : W.Points l a :=
   let ⟨s, hs, f⟩ := h; ⟨s, hs, .copy ex e f⟩
 
-private theorem no_has {c : Nat} : ¬(Segment.mk 0 0).has c = true := by simp [Segment.has]
-
 /-- **One label per cell.** -/
 theorem World.Valid.seg_unique (v : W.Valid) {l l' : Label} {c : Nat} (h : (W.seg l).has c = true)
     (h' : (W.seg l').has c = true) : l = l' := by

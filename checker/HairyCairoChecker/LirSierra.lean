@@ -3,6 +3,9 @@ import HairyCairoChecker.SierraCasm.Closed
 
 /-! # Acceptance and composition at the post-placement boundary
 
+This is the check `hc-check lir-sierra`, behind the claim `lowered-to-sierra`: the Sierra program is the one that the
+Lowered blocks give. `backward` says what acceptance means. `check_sound_typed` joins it with the check of the CASM.
+
 The executable check compares the independently reconstructed stream and
 function table by decidable equality. The two sides share the concrete
 declaration vocabulary checked in Format.lean. Gas amounts are *not*
@@ -118,11 +121,37 @@ theorem backward_ill {lir sierra cert : Json} {lh sh : String} {v : Translation}
   rw [exact_image ok, Core.Lir.parameters_related]
   exact Core.Lir.backward_ill bad _
 
-/-- Composition under the same assumptions as the complete Sierra kernel.
-A VM return gives either a matching Lowered return, or a reachable failed
-primitive precondition in both Sierra and Lowered. No semantic typing
-invariant is inferred from a structural receipt. -/
-theorem check_sound {lir sierra witness : Json} {lh sh : String} {v : Translation}
+/-- The checked Sierra and the Lowered blocks have the same returns from a function entry. -/
+theorem returns_iff {lir sierra cert : Json} {lh sh : String} {v : Translation}
+    (ok : check lir sierra cert lh sh = .ok v) {md : Meta} {h : RunContext}
+    {entry : Nat} {params : List Nat} {args vs : List Refine.Value} :
+    Core.Lir.Returns (v.code md) h (v.source.layout.scope entry) (v.source.layout.point entry)
+      (Core.Lir.parameters (Core.Lir.names (v.source.layout.scope entry) params) args) vs ↔
+      Refine.Returns (strictMeaning v.target md) h entry (Env.ofList params args) vs := by
+  refine ⟨fun run => ?_, backward ok⟩
+  rw [Translation.code, exact_image ok] at run
+  exact Core.Lir.forward run (Core.Lir.parameters_related _ params args)
+
+/-- They also have the same failed preconditions. -/
+theorem illTyped_iff {lir sierra cert : Json} {lh sh : String} {v : Translation}
+    (ok : check lir sierra cert lh sh = .ok v) {md : Meta} {h : RunContext}
+    {entry : Nat} {params : List Nat} {args : List Refine.Value} :
+    Core.Lir.IllTyped (v.code md) h (v.source.layout.scope entry) (v.source.layout.point entry)
+      (Core.Lir.parameters (Core.Lir.names (v.source.layout.scope entry) params) args) ↔
+      Refine.IllTyped (strictMeaning v.target md) h entry (Env.ofList params args) := by
+  refine ⟨fun bad => ?_, backward_ill ok⟩
+  rw [Translation.code, exact_image ok] at bad
+  exact Core.Lir.forward_ill bad (Core.Lir.parameters_related _ params args)
+
+/-! ## Composition with the downstream kernel
+
+The premises are those of `V1.check_sound` for the checked Sierra: an accepted complete artifact, an
+entry with arguments of the declared sizes, loaded code in total memory, and a returning run within
+the address and range-check bounds. -/
+
+section Kernel
+
+variable {lir sierra witness : Json} {lh sh : String} {v : Translation}
     (ok : check lir sierra witness lh sh = .ok v) (c : V1.Casm) (cert : Cert)
     (md : Meta) (r : V1.Report) (accepted : checkComplete v.target c cert md = .ok r)
     (f : SFunc) (e : Nat) (hfe : (f, some e) ∈ v.target.funcs.zip cert.entries)
@@ -138,7 +167,15 @@ theorem check_sound {lir sierra witness : Json} {lh sh : String} {v : Translatio
       u.ap < 2 ^ 64)
     (hrc : ∀ m u i comp, RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
       u.pc = base + pcOfCert cert i → i < v.target.stmts.size →
-      compAt v.target c cert md r.envs i = some comp → RcHyp mem u comp) :
+      compAt v.target c cert md r.envs i = some comp → RcHyp mem u comp)
+
+include ok accepted hfe hsizes hload hbase htotal hpc hap hparams hrun hfinal hfp hlimit hrc
+
+/-- Composition under the same assumptions as the complete Sierra kernel.
+A VM return gives either a matching Lowered return, or a reachable failed
+primitive precondition in both Sierra and Lowered. No semantic typing
+invariant is inferred from a structural receipt. -/
+theorem check_sound :
     let l := v.source.layout
     let g := l.scope f.entry
     let h : RunContext := ⟨mem, base + c.bytecode.toList.length⟩
@@ -158,23 +195,7 @@ theorem check_sound {lir sierra witness : Json} {lh sh : String} {v : Translatio
 /-- Compose successful Lowered replay with the **complete** downstream
 kernel. A downstream certificate and semantic typing evidence are additional
 inputs. A Lowered receipt by itself never claims them. -/
-theorem check_sound_typed {lir sierra witness : Json} {lh sh : String} {v : Translation}
-    (ok : check lir sierra witness lh sh = .ok v) (c : V1.Casm) (cert : Cert)
-    (md : Meta) (r : V1.Report) (accepted : checkComplete v.target c cert md = .ok r)
-    (f : SFunc) (e : Nat) (hfe : (f, some e) ∈ v.target.funcs.zip cert.entries)
-    (args : List Refine.Value) (hsizes : v.target.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
-    (mem : Memory) (base : Nat) (s₀ t : Registers) (N : Nat)
-    (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size < 2 ^ 64)
-    (htotal : ∀ a, (mem a).isSome) (hpc : s₀.pc = base + e) (hap : s₀.ap = s₀.fp)
-    (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten)
-    (enabled : Bool)
-    (hrun : RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
-    (hfinal : (annotOf v.target c cert md r.envs).RetPc base t.pc) (hfp : t.fp = s₀.fp)
-    (hlimit : ∀ m u, RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
-      u.ap < 2 ^ 64)
-    (hrc : ∀ m u i comp, RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
-      u.pc = base + pcOfCert cert i → i < v.target.stmts.size →
-      compAt v.target c cert md r.envs i = some comp → RcHyp mem u comp)
+theorem check_sound_typed
     (τ : Typing (strictMeaning v.target md) ⟨mem, base + c.bytecode.toList.length⟩)
     (initial : τ.holds f.entry (Env.ofList (f.params.map (·.1)) args)) :
     let l := v.source.layout
@@ -186,43 +207,17 @@ theorem check_sound_typed {lir sierra witness : Json} {lh sh : String} {v : Tran
     mem base s₀ t N hload hbase htotal hpc hap hparams enabled hrun hfinal hfp hlimit hrc
   exact result.resolve_right (fun bad => τ.safe initial bad.2)
 
-/-- `check_sound` with the range-check premise discharged by `V1.check_rc`: the downstream
-kernel's range-check segment check passed (`Report.rcSegment`), and the AIR range-check builtin
-contract `V1.RcAir` and, for a program that calls it, the runner's return word `V1.RcTail` (two
-trusted assumptions) hold for the run. -/
-theorem check_sound_segment {lir sierra witness : Json} {lh sh : String} {v : Translation}
-    (ok : check lir sierra witness lh sh = .ok v) (c : V1.Casm) (cert : Cert)
-    (md : Meta) (r : V1.Report) (accepted : checkComplete v.target c cert md = .ok r)
-    (hseg : r.rcSegment = true)
-    (f : SFunc) (e : Nat) (hfe : (f, some e) ∈ v.target.funcs.zip cert.entries)
-    (args : List Refine.Value) (hsizes : v.target.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
-    (mem : Memory) (base : Nat) (s₀ t : Registers) (N : Nat)
-    (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64)
-    (htotal : ∀ a, (mem a).isSome) (hpc : s₀.pc = base + e) (hap : s₀.ap = s₀.fp)
-    (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten)
-    (enabled : Bool)
-    (hrun : RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
-    (hfinal : (annotOf v.target c cert md r.envs).RetPc base t.pc) (hfp : t.fp = s₀.fp)
-    (hlimit : ∀ m u, RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
-      u.ap < 2 ^ 64)
-    (hN : N < 2 ^ 64) (hair : V1.RcAir v.target f mem s₀ t)
-    (htail : V1.RcTail r c mem base) :
-    let l := v.source.layout
-    let g := l.scope f.entry
-    let h : RunContext := ⟨mem, base + c.bytecode.toList.length⟩
-    let ps := f.params.map (·.1)
-    let store := Core.Lir.parameters (Core.Lir.names g ps) args
-    (∃ vs, Core.Lir.Returns (v.code md) h g (l.point f.entry) store vs ∧
-      (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
-    (Core.Lir.IllTyped (v.code md) h g (l.point f.entry) store ∧
-      Refine.IllTyped (strictMeaning v.target md) h f.entry (Env.ofList ps args)) := by
-  obtain ⟨verified,whole⟩ := checkComplete_ok accepted
-  exact check_sound ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
-    htotal hpc hap hparams enabled hrun hfinal hfp hlimit
-    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair htail)
+end Kernel
 
-/-- `check_sound_typed` with the range-check premise discharged by `V1.check_rc`. -/
-theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {v : Translation}
+/-! ## The range-check premise discharged
+
+The downstream kernel's range-check segment check passed (`Report.rcSegment`). `V1.check_rc` then
+gives the per-site premise from the AIR range-check builtin contract `V1.RcAir` and, for a program
+that calls it, the runner's return word `V1.RcTail` (two trusted assumptions). -/
+
+section Segment
+
+variable {lir sierra witness : Json} {lh sh : String} {v : Translation}
     (ok : check lir sierra witness lh sh = .ok v) (c : V1.Casm) (cert : Cert)
     (md : Meta) (r : V1.Report) (accepted : checkComplete v.target c cert md = .ok r)
     (hseg : r.rcSegment = true)
@@ -239,6 +234,27 @@ theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {
       u.ap < 2 ^ 64)
     (hN : N < 2 ^ 64) (hair : V1.RcAir v.target f mem s₀ t)
     (htail : V1.RcTail r c mem base)
+
+include ok accepted hfe hsizes hload hbase htotal hpc hap hparams hrun hfinal hfp hlimit hseg hN hair htail
+
+/-- `check_sound` with the range-check premise discharged by `V1.check_rc`. -/
+theorem check_sound_segment :
+    let l := v.source.layout
+    let g := l.scope f.entry
+    let h : RunContext := ⟨mem, base + c.bytecode.toList.length⟩
+    let ps := f.params.map (·.1)
+    let store := Core.Lir.parameters (Core.Lir.names g ps) args
+    (∃ vs, Core.Lir.Returns (v.code md) h g (l.point f.entry) store vs ∧
+      (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
+    (Core.Lir.IllTyped (v.code md) h g (l.point f.entry) store ∧
+      Refine.IllTyped (strictMeaning v.target md) h f.entry (Env.ofList ps args)) := by
+  obtain ⟨verified,whole⟩ := checkComplete_ok accepted
+  exact check_sound ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
+    htotal hpc hap hparams enabled hrun hfinal hfp hlimit
+    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair htail)
+
+/-- `check_sound_typed` with the range-check premise discharged by `V1.check_rc`. -/
+theorem check_sound_typed_segment
     (τ : Typing (strictMeaning v.target md) ⟨mem, base + c.bytecode.toList.length⟩)
     (initial : τ.holds f.entry (Env.ofList (f.params.map (·.1)) args)) :
     let l := v.source.layout
@@ -250,5 +266,7 @@ theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {
   exact check_sound_typed ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc hap hparams enabled hrun hfinal hfp hlimit
     (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair htail) τ initial
+
+end Segment
 
 end HairyCairoChecker.LirSierra

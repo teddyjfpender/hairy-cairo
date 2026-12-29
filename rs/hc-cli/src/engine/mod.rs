@@ -32,8 +32,10 @@ mod tail;
 mod widths;
 
 use std::fs;
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use hc_compile::{certificate as backend, ir};
@@ -59,9 +61,10 @@ pub(crate) struct Options {
     /// Compile without a gas counter. This is another program, and more checks can accept it.
     #[arg(long)]
     no_gas: bool,
-    /// Rewrite the Sierra of a contract. The network compiles it with the stock compiler, so the
-    /// result is ordinary Sierra, with a new class hash, new charges and new withdrawal
-    /// thresholds. Needs versioned Sierra JSON without debug annotations.
+    /// The source is a Starknet contract: a class file, a Cairo file or a project, or versioned
+    /// Sierra JSON without debug annotations. The network compiles the result with the stock
+    /// compiler, so it is ordinary Sierra, with a new class hash, new charges and new withdrawal
+    /// thresholds.
     #[arg(long)]
     contract: bool,
     /// Preserve the original metered Sierra and charges. Enable checked
@@ -99,6 +102,9 @@ pub(crate) struct Options {
     /// Fail with exit code 1 if no change was accepted.
     #[arg(long)]
     require_rewrite: bool,
+    /// Also show in a terminal what the search tried. A log has these lines without this option.
+    #[arg(long)]
+    details: bool,
     /// Use only these rules, or none. The order is fixed. On replay, refuse any other rule.
     #[arg(long, value_delimiter = ',', value_name = "RULE")]
     rules: Option<Vec<String>>,
@@ -185,12 +191,24 @@ impl Mode<'_> {
     }
 }
 
+/// Whether `--details` was given.
+static DETAILS: AtomicBool = AtomicBool::new(false);
+
+/// A line about the search, for people who work on the rules. Most of them name something that was not
+/// used, and in a terminal they would stand before the answer and look like errors.
+fn detail(line: std::fmt::Arguments<'_>) {
+    if DETAILS.load(Ordering::Relaxed) || !std::io::stderr().is_terminal() {
+        eprintln!("{line}");
+    }
+}
+
 /// `hc optimize`, or `hc verify` with the source that the user trusts.
 pub(crate) fn run(source: &Path, dir: &Path, options: &Options, mode: Mode<'_>) -> ExitCode {
     let (command, class) = match mode {
         Mode::Build => ("optimize", None),
         Mode::Verify(class) => ("verify", class),
     };
+    DETAILS.store(options.details, Ordering::Relaxed);
     let mut inputs = vec![source, dir];
     inputs.extend(class);
     inputs.extend(options.pattern.iter().map(PathBuf::as_path));
@@ -208,7 +226,22 @@ pub(crate) fn run(source: &Path, dir: &Path, options: &Options, mode: Mode<'_>) 
         anyhow::Error::from(Problem::new(Code::Usage, reason, next))
     };
     let make = || {
-        options.validate().map_err(|error| usage(format!("{error:#}")))?;
+        options.validate().map_err(|error| {
+            let reason = format!("{error:#}");
+            if [options.no_gas, options.preserve_gas, options.contract] != [false; 3] {
+                return usage(reason);
+            }
+            let class = source.to_string_lossy().ends_with(crate::same::SUFFIX);
+            let next = if class {
+                "add --contract, because the source is a contract class".to_owned()
+            } else {
+                format!(
+                    "add --contract for a Starknet contract, or --no-gas for a program that you run without a \
+                     gas counter. `hc {command} --help` has examples"
+                )
+            };
+            Problem::new(Code::Usage, reason, next).into()
+        })?;
         readable(source, options)?;
         let store = Store::open(dir, matches!(mode, Mode::Verify(_)))?;
         let bundle = if options.contract {
@@ -453,7 +486,7 @@ struct Lowering {
 fn check_partial(store: &Store, files: [&str; 3]) -> Result<()> {
     let mut cmd = Command::new(tool("HC_CHECK", "hc-check"));
     cmd.arg("sierra-casm").args(files.map(|name| store.path(name))).arg("--no-gas");
-    let out = cmd.output().context("cannot run hc-check (set HC_CHECK)")?;
+    let out = crate::process::output(&mut cmd).context("cannot run hc-check (set HC_CHECK)")?;
     let prefix = format!("{}: accepted: sierra-casm v1 (partial),", store.path(files[2]).display());
     ensure!(
         out.status.success() && out.stdout.starts_with(prefix.as_bytes()),
@@ -500,7 +533,8 @@ fn check_complete(
     } else {
         cmd.arg("--no-gas");
     }
-    let output = cmd.arg("--json").output().context("cannot run hc-check (set HC_CHECK)")?;
+    let output =
+        crate::process::output(cmd.arg("--json")).context("cannot run hc-check (set HC_CHECK)")?;
     if !output.status.success() {
         let why = String::from_utf8_lossy(&output.stderr);
         let why = format!("hc-check rejected {stage} lowering ({}): {}", output.status, why.trim());
@@ -521,7 +555,7 @@ fn check_complete(
     if costs.is_some() {
         store.put(&format!("{stage}.receipt.json"), output.stdout)?;
     }
-    eprintln!("{stage} Sierra-to-CASM proof scopes: {}", Value::Object(scopes));
+    detail(format_args!("{stage} Sierra-to-CASM proof scopes: {}", Value::Object(scopes)));
     Ok(())
 }
 

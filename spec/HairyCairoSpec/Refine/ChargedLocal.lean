@@ -75,13 +75,11 @@ theorem Agree.get (same : Agree T V W) : ∀ {args : List Nat} {us : List Ty},
     T.get args = some us → us.all readable → V.get args = W.get args
   | [], _, _, _ => rfl
   | x::xs, _, ht, ok => by
-    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at ht
-    obtain ⟨t, ht, _, hts, rfl⟩ := ht
+    obtain ⟨t, _, ht₀, hts, rfl⟩ := mapM_cons_some.mp ht
     simp only [List.all_cons,Bool.and_eq_true] at ok
     have rest := Agree.get same (args := xs) hts ok.2
     simp only [Env.get] at rest
-    simp only [Env.get,List.mapM_cons,same ht ok.1,rest]
+    simp only [Env.get,List.mapM_cons,same ht₀ ok.1,rest]
 
 /-- Every residue, including zero, is a permitted initial value. -/
 theorem slot_any (a : Felt) : (slot id).Valid [a] :=
@@ -110,14 +108,10 @@ theorem allocation {P : Nat → Option PStmt} {i : Nat} {render : Felt → List 
   · intro H vs
     constructor
     · intro result
-      cases result with
-      | invoke code got _ other branch _ done =>
-        cases Option.some.inj (code.symm.trans hp)
-        cases Option.some.inj got
-        obtain ⟨a,rfl,rfl⟩ := inv other
-        cases Option.some.inj branch
-        exact ((tail a).exact H _).mp done
-      | _ => simp [OutcomeSteps.Next] at hp; simp [hp] at *
+      obtain ⟨_, _, _, _, _, other, branch, _, done⟩ := (returns_invoke hp (vals := []) rfl).mp result
+      obtain ⟨a,rfl,rfl⟩ := inv other
+      cases Option.some.inj branch
+      exact ((tail a).exact H _).mp done
     · intro result
       exact .invoke (b := 0) (vals := []) (outs := [[0]]) hp rfl rfl
         ⟨rfl,rfl,[0],rfl,rfl⟩ rfl rfl (((tail 0).exact H _).mpr result)

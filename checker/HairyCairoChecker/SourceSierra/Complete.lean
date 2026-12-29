@@ -1,4 +1,5 @@
 import HairyCairoChecker.SourceSierra.Explore
+import HairyCairoSpec.Refine.EnvReads
 
 /-!
 # An exploration lists every ending
@@ -13,28 +14,6 @@ namespace HairyCairoChecker.V1.SourceSierra
 
 open HairyCairoSpec HairyCairoSpec.SourceSierra
 open HairyCairoSpec.Sierra (RunContext)
-
-/-! ## Environments -/
-
-theorem map_set_all {α β : Type} (f : α → β) : ∀ {xs : List Nat} {vs : List α} {E : Refine.Env α},
-    (E.setAll xs vs).map f = (E.map f).setAll xs (vs.map f)
-  | [], _, _ => by simp only [Refine.Env.setAll]
-  | _ :: _, [], _ => by simp only [Refine.Env.setAll, List.map_nil]
-  | x :: xs, v :: vs, E => by
-    simp only [Refine.Env.setAll, List.map_cons]; exact map_set_all f
-
-theorem map_drop {α β : Type} (f : α → β) (E : Refine.Env α) (xs : List Nat) :
-    (E.drop xs).map f = (E.map f).drop xs := by
-  simp only [Refine.Env.drop, Refine.Env.map, List.filter_map]; rfl
-
-theorem get_map {α β : Type} (f : α → β) {E : Refine.Env α} : ∀ {xs : List Nat} {vs : List α},
-    E.get xs = some vs → (E.map f).get xs = some (vs.map f)
-  | [], _, e => by simp only [Refine.Env.get, List.mapM_nil] at e ⊢; cases e; rfl
-  | x :: xs, vs, e => by
-    simp only [Refine.Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
-      Option.pure_def, Option.some.injEq] at e ⊢
-    obtain ⟨a, ha, as, has, rfl⟩ := e
-    exact ⟨f a, by rw [Refine.Env.find?_map, ha]; rfl, as.map f, get_map f has, rfl⟩
 
 /-! ## What scoping gives -/
 
@@ -81,8 +60,10 @@ def State.Covered (cx : Context) (full : Prop) (H : RunContext) (N : Nat) (s : S
       ∀ r, Shows v' (fun cut => (s'.src.den w' v').den cx.P cut) r →
         Shows v (fun cut => (s.src.den w v).den cx.P cut) r
 
+variable {s : State} {op : Impl} {args : List Nat} {brs : List SBranch} {ss : List State}
+
 /-- A step of the source that keeps the counter goes from a source with gas to one with gas. -/
-theorem kept_some {s : State} {c : SCfg} {u : Purse} (e : s.kept c = some u) :
+theorem kept_some {c : SCfg} {u : Purse} (e : s.kept c = some u) :
     s.purse = some u ∧ spentFocus s.src.focus = false ∧ spentFocus c.focus = false := by
   unfold State.kept at e
   split at e
@@ -91,8 +72,7 @@ theorem kept_some {s : State} {c : SCfg} {u : Purse} (e : s.kept c = some u) :
     simp only [Bool.or_eq_true, not_or, Bool.not_eq_true] at no
     exact ⟨e, no⟩
 
-theorem source_covered {s : State} {ss : List State} (e : s.source cx = .ok ss) :
-    s.Covered cx full H N ss := by
+theorem source_covered (e : s.source cx = .ok ss) : s.Covered cx full H N ss := by
   intro w v least most kn ow V tr k le vs run
   have step := fun cut => SCfg.step_sound (P := cx.P) (cut := cut) kn.1 (hints := s.hints) s.src v
   unfold State.source at e
@@ -134,11 +114,8 @@ theorem source_covered {s : State} {ss : List State} (e : s.source cx = .ok ss) 
 
 /-! ## Library functions -/
 
-theorem Felt.ofInt_natCast (n : Nat) : Felt.ofInt (n : Int) = Felt.ofNat' n := by
-  refine Fin.ext ?_
-  rw [Felt.val_ofInt]
-  show _ = n % PRIME
-  omega
+theorem Felt.ofInt_natCast (n : Nat) : Felt.ofInt (n : Int) = Felt.ofNat' n :=
+  HairyCairoSpec.Felt.ofInt_natCast n
 
 /-- A read of one cell. -/
 theorem read_one {h : Sierra.Heap} {e x : Felt} (r : h.read e 1 = some [x]) : h e.val = some x := by
@@ -147,9 +124,8 @@ theorem read_one {h : Sierra.Heap} {e x : Felt} (r : h.read e 1 = some [x]) : h 
   obtain ⟨y, hy, z, hz, q⟩ := r
   cases hz; cases q; exact hy
 
-theorem append_sound {s : State} {args : List Cells} {es : List Exit} {b : Nat}
-    {outs : List Sierra.Value} (e : appendExits s args = some es)
-    (kn : Known full H w s.facts s.heap)
+theorem append_sound {args : List Cells} {es : List Exit} {b : Nat} {outs : List Sierra.Value}
+    (e : appendExits s args = some es) (kn : Known full H w s.facts s.heap)
     (rel : ((recordSem full Impl.arrayAppend.sem) H).rel b (args.map (cellsDen w)) outs) :
     ∃ x ∈ es, x.Of full H.heap s.ints w b outs := by
   unfold appendExits at e
@@ -189,13 +165,11 @@ theorem append_sound {s : State} {args : List Cells} {es : List Exit} {b : Nat}
         List.length_map]
   · cases e
 
-theorem exits_sound {s : State} {op : Impl} {args : List Cells} {es : List Exit} {b : Nat}
-    {outs : List Sierra.Value} (e : exits s op args = some es)
-    (kn : Known full H w s.facts s.heap)
+theorem exits_sound {args : List Cells} {es : List Exit} {b : Nat} {outs : List Sierra.Value}
+    (e : exits s op args = some es) (kn : Known full H w s.facts s.heap)
     (fit : (args.all fun c => c.all (Term.below s.ints)) = true)
     (pre : (relation full op H).pre (args.map (cellsDen w)))
-    (rel : (relation full op H).rel b (args.map (cellsDen w)) outs) :
-    ∃ x ∈ es, x.Of full H.heap s.ints w b outs := by
+    (rel : (relation full op H).rel b (args.map (cellsDen w)) outs) : ∃ x ∈ es, x.Of full H.heap s.ints w b outs := by
   unfold exits at e
   unfold relation at pre rel
   split at e
@@ -213,11 +187,9 @@ theorem exits_sound {s : State} {op : Impl} {args : List Cells} {es : List Exit}
     exact r.2 H full H.heap s.facts s.ints args es w b outs e kn.1 fit pre rel
 
 /-- The next state of a library function, with the relation that it satisfies. -/
-theorem invoke_steps {s : State} {op : Impl} {args : List Nat} {brs : List SBranch}
-    {ss : List State} (src : sourceAt cx.p cx.md s.pc = some (op, args, brs))
-    (e : s.invoke cx op args brs = .ok ss) (kn : Known full H w s.facts s.heap) {V : Refine.Env Sierra.Value}
-    (tr : Tracks V (s.store.map (cellsDen w))) {k : Nat} (le : k ≤ N) {vs : List Refine.Value}
-    (run : ReturnsIn (recorded full cx.p cx.md) H k s.pc V vs) :
+theorem invoke_steps (src : sourceAt cx.p cx.md s.pc = some (op, args, brs)) (e : s.invoke cx op args brs = .ok ss)
+    (kn : Known full H w s.facts s.heap) {V : Refine.Env Sierra.Value} (tr : Tracks V (s.store.map (cellsDen w)))
+    {k : Nat} (le : k ≤ N) {vs : List Refine.Value} (run : ReturnsIn (recorded full cx.p cx.md) H k s.pc V vs) :
     ∃ cells x s' w', s' ∈ ss ∧ s.after (branchTargets s.pc brs) args
         (s.purse.bind (·.step cx.price s.ints op cells x.outs)) x = some s' ∧
       (relation full op H).rel x.branch (cells.map (cellsDen w)) (x.outs.map (cellsDen w')) ∧
@@ -240,21 +212,10 @@ theorem invoke_steps {s : State} {op : Impl} {args : List Nat} {brs : List SBran
   next es he =>
   cases e
   simp only [Bool.and_eq_true] at ok
-  have code : recorded full cx.p cx.md s.pc = some (.invoke (relation full op) args
-      (branchTargets s.pc brs)) := by
-    have free : checkedSem op = none → op ≠ .inverse ∧ deferredAt cx.p cx.md s.pc = none := fun no =>
-      ⟨by rintro rfl; exact (nomatch no), by simpa [unverified, no] using plain⟩
-    unfold relation
-    split
-    · next q => subst q; exact recorded_append src (free rfl).2
-    · next q =>
-      split
-      · next m => exact recorded_checked m src
-      · next m => exact recorded_invoke src (free m).2 (free m).1 q
-  have have_ := tr.get (get_map (cellsDen w) got)
+  have code := recorded_relation (full := full) src (by simpa using plain)
+  have have_ := tr.get (Refine.Env.get_map (cellsDen w) got)
   cases run with
-  | ret a => rw [code] at a; cases a
-  | call a => rw [code] at a; cases a
+  | ret a | call a => rw [code] at a; cases a
   | @invoke _ _ sem _ _ b vals outs t xs _ n a g pre rel br len rest =>
     rw [code] at a; cases a
     rw [have_] at g; cases g
@@ -274,24 +235,22 @@ theorem invoke_steps {s : State} {op : Impl} {args : List Nat} {brs : List SBran
         nofun⟩ known,
       ⟨_, ?_, n, by omega, rest⟩, fun v => (SCfg.den_congr old scope.2 v).symm⟩
     simp only [State.next]
-    rw [map_set_all, map_drop, ← store_agree old scope.1.2]
+    rw [Refine.Env.map_setAll, Refine.Env.map_drop, ← store_agree old scope.1.2]
     exact (tr.drop _).setAll
 
 /-- What `State.after` does with the counter and the source. -/
-theorem after_same {s s' : State} {targets : List (Nat × List Nat)} {args : List Nat}
-    {purse : Option Purse} {x : Exit} (e : s.after targets args purse x = some s') :
+theorem after_same {s' : State} {targets : List (Nat × List Nat)} {purse : Option Purse} {x : Exit}
+    (e : s.after targets args purse x = some s') :
     s'.purse = purse ∧ s'.src = s.src ∧ (targets[x.branch]?).map Prod.fst = some s'.pc := by
   unfold State.after at e
   obtain ⟨t, at_, rfl⟩ := Option.map_eq_some_iff.mp e
   exact ⟨rfl, rfl, by rw [at_]; rfl⟩
 
 /-- The counter after every library function but a withdrawal. -/
-theorem step_owes {price least v : Nat} {most : Int} {op : Impl} {args outs : List Cells} {u u' : Purse} {b : Nat}
-    {spent : Bool} (e : u.step price n op args outs = some u') (keeps : withdraws op = false)
-    (old : ∀ i < n, w i = w' i)
+theorem step_owes {price least v : Nat} {most : Int} {args outs : List Cells} {u u' : Purse} {b : Nat} {spent : Bool}
+    (e : u.step price n op args outs = some u') (keeps : withdraws op = false) (old : ∀ i < n, w i = w' i)
     (rel : (relation full op H).rel b (args.map (cellsDen w)) (outs.map (cellsDen w')))
-    (h : Owed price least most u.rise (u.value w) spent v) :
-    Owed price least most u'.rise (u'.value w') spent v := by
+    (h : Owed price least most u.rise (u.value w) spent v) : Owed price least most u'.rise (u'.value w') spent v := by
   unfold Purse.step at e
   split at e
   · cases keeps
@@ -317,7 +276,7 @@ theorem step_owes {price least v : Nat} {most : Int} {op : Impl} {args outs : Li
     · cases e
 
 /-- The counter after a withdrawal. -/
-theorem step_draws {price : Nat} {op : Impl} {args outs : List Cells} {u u' : Purse} {b : Nat}
+theorem step_draws {price : Nat} {args outs : List Cells} {u u' : Purse} {b : Nat}
     (e : u.step price n op args outs = some u') (draws : withdraws op = true)
     (rel : (relation full op H).rel b (args.map (cellsDen w)) (outs.map (cellsDen w'))) :
     u'.rise = u.rise ∧ u'.value w' ≤ u.value w ∧ u.value w ≤ u'.value w' + price ∧
@@ -346,9 +305,8 @@ theorem step_draws {price : Nat} {op : Impl} {args outs : List Cells} {u u' : Pu
   · cases e
   · next no _ _ _ => cases op <;> first | exact absurd rfl (no _) | cases draws
 
-theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBranch}
-    {ss : List State} (src : sourceAt cx.p cx.md s.pc = some (op, args, brs))
-    (keeps : withdraws op = false) (e : s.invoke cx op args brs = .ok ss) : s.Covered cx full H N ss := by
+theorem invoke_covered (src : sourceAt cx.p cx.md s.pc = some (op, args, brs)) (keeps : withdraws op = false)
+    (e : s.invoke cx op args brs = .ok ss) : s.Covered cx full H N ss := by
   intro w v least most kn ow V tr k le vs run
   obtain ⟨cells, x, s', w', mem, step, rel, old, more, kn', ⟨V', tr', run'⟩, den⟩ :=
     invoke_steps src e kn tr le run
@@ -368,8 +326,8 @@ theorem site_spent {P : Cairo.Program} {c : SCfg} (h : c.atSite P = true) : spen
   cases f <;> first | rfl | cases h
 
 /-- What `State.paid` shows, the state before it shows. `before` is the counter before the withdrawal. -/
-theorem paid_shows {P : Cairo.Program} {next : Option Nat} {s : State} (h : Holds w s.facts) {v : Nat}
-    {price least : Nat} {most : Int} (site : s.src.atSite P = true)
+theorem paid_shows {P : Cairo.Program} {next : Option Nat} (h : Holds w s.facts) {v : Nat} {price least : Nat}
+    {most : Int} (site : s.src.atSite P = true)
     (account : ∀ u, s.purse = some u → ∃ before, Owed price least most u.rise before false v ∧
       u.value w ≤ before ∧ before ≤ u.value w + price ∧ (some s.pc ≠ next → before < price)) :
     ∃ v', (s.paid P next).Owes price w v' least most ∧
@@ -418,10 +376,8 @@ theorem paid_same (P : Cairo.Program) (next : Option Nat) (s : State) :
 
 /-- The next states of a withdrawal. The paid path goes on after the gas site, with a counter that lost at
 most `price`. On the other one the counter was below the amount. -/
-theorem withdraw_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBranch}
-    {ss : List State} (src : sourceAt cx.p cx.md s.pc = some (op, args, brs))
-    (draws : withdraws op = true) (site : s.src.atSite cx.P = true)
-    (e : s.invoke cx op args brs = .ok ss) :
+theorem withdraw_covered (src : sourceAt cx.p cx.md s.pc = some (op, args, brs)) (draws : withdraws op = true)
+    (site : s.src.atSite cx.P = true) (e : s.invoke cx op args brs = .ok ss) :
     s.Covered cx full H N (ss.map (·.paid cx.P (((branchTargets s.pc brs)[0]?).map Prod.fst))) := by
   intro w v least most kn ow V tr k le vs run
   obtain ⟨cells, x, s', w', mem, step, rel, old, more, kn', ⟨V', tr', run'⟩, den⟩ :=
@@ -442,6 +398,8 @@ theorem withdraw_covered {s : State} {op : Impl} {args : List Nat} {brs : List S
     by rw [e]; exact tr', by rw [d]; exact run', fun r sh => by simpa only [den] using up r sh⟩
 
 /-! ## Calls -/
+
+variable {price v least : Nat} {most : Int} {c : Point} {s : State}
 
 theorem shows_sound {fs : List Fact} (h : Holds w fs) {f : Fact} (ok : shows fs f = true) :
     f.holds w := by
@@ -477,12 +435,10 @@ theorem ending_shows (e : SEnd) (w : World) (v : Nat) (h : (e.den w v).visits = 
     | exact ⟨v, rfl, Nat.le_refl _, fun _ _ => rfl⟩ | exact ⟨Nat.le_refl _, rfl⟩ | cases h
 
 /-- After a call the source goes on from the ending of the callee. -/
-theorem back_shows {P : Cairo.Program} {src : SCfg} {b : Start} {env : List SV} {v v' : Nat}
-    {x : SEnd} {w₀ : World} (at_ : src.focus = b.focus)
-    (h : Shows v (fun cut => ((startCfg (some (b, env))).den w₀ v).den P cut) (x.den w' v'))
-    (same : SV.dens w src.env = SV.dens w₀ env) (keep : SFrame.dens w src.stack =
-      SFrame.dens w' src.stack) (r : Cairo.Res Cairo.Opd)
-    (rest : Shows v' (fun cut => ((resumeAt src x (some (b, env))).den w' v').den P cut) r) :
+theorem back_shows {P : Cairo.Program} {src : SCfg} {b : Start} {env : List SV} {v' : Nat} {x : SEnd} {w₀ : World}
+    (at_ : src.focus = b.focus) (h : Shows v (fun cut => ((startCfg (some (b, env))).den w₀ v).den P cut) (x.den w' v'))
+    (same : SV.dens w src.env = SV.dens w₀ env) (keep : SFrame.dens w src.stack = SFrame.dens w' src.stack)
+    (r : Cairo.Res Cairo.Opd) (rest : Shows v' (fun cut => ((resumeAt src x (some (b, env))).den w' v').den P cut) r) :
     Shows v (fun cut => (src.den w v).den P cut) r := by
   obtain ⟨g, stack, env'⟩ := src
   simp only at at_ same keep; subst at_
@@ -520,8 +476,7 @@ theorem back_shows {P : Cairo.Program} {src : SCfg} {b : Start} {env : List SV} 
       rw [keep]; exact rest
 
 /-- The counter at the start of a callee. -/
-theorem call_owes {price v least : Nat} {most : Int} {w₀ : World} {c : Point} {s : State} {cells : List Cells}
-    {g : Nat → Term} (ow : s.Owes price w v least most)
+theorem call_owes {w₀ : World} {cells : List Cells} {g : Nat → Term} (ow : s.Owes price w v least most)
     (start : cells.map (cellsDen w) = c.params.map (cellsDen w₀)) (takes : c.takes s cells = true)
     (source : sameSource s.facts g s.src c.fn = true) :
     c.start.Owes price w₀ v least (most + ((s.purse.map (·.rise)).getD 0)) := by
@@ -554,10 +509,9 @@ theorem call_owes {price v least : Nat} {most : Int} {w₀ : World} {c : Point} 
     exact owed.enter
 
 /-- A helper leaves the counter alone. -/
-theorem helper_owes {price v least : Nat} {most : Int} {c : Point} {s : State} {cells : List Cells}
-    {values : List Term} {args xs : List Nat} {a : Alt} (ow : s.Owes price w v least most) (fn : c.fn = none)
-    (takes : c.takes s cells = true) (keep : ∀ i < s.ints, w i = w' i) :
-    (s.back c values args xs a).Owes price w' v least most := by
+theorem helper_owes {cells : List Cells} {values : List Term} {args xs : List Nat} {a : Alt}
+    (ow : s.Owes price w v least most) (fn : c.fn = none) (takes : c.takes s cells = true)
+    (keep : ∀ i < s.ints, w i = w' i) : (s.back c values args xs a).Owes price w' v least most := by
   intro u e
   have none_ : c.purse = none := by
     cases q : c.purse with
@@ -574,8 +528,8 @@ theorem helper_owes {price v least : Nat} {most : Int} {c : Point} {s : State} {
   rwa [show u.value w' = u.value w by simp only [Purse.value, Term.eval_congr keep low]]
 
 /-- An ending passed no fewer gas sites than the start. -/
-theorem shows_later {v v' : Nat} {m : Run} {e : SEnd} (h : Shows v m (e.den w v'))
-    (on : spentFocus e.focus = false) : v ≤ v' := by
+theorem shows_later {v' : Nat} {m : Run} {e : SEnd} (h : Shows v m (e.den w v')) (on : spentFocus e.focus = false) :
+    v ≤ v' := by
   obtain ⟨f, env⟩ := e
   cases f <;> first
     | (obtain ⟨n, seen, le, _⟩ := h
@@ -583,10 +537,9 @@ theorem shows_later {v v' : Nat} {m : Run} {e : SEnd} (h : Shows v m (e.den w v'
     | cases on
 
 /-- A function of the source without a counter leaves the counter alone. -/
-theorem still_owes {price v v' least : Nat} {most : Int} {w₁ : World} {m : Run} {c : Point} {s : State}
-    {values : List Term} {args xs : List Nat} {a : Alt} {fn : Start × List SV} (ow : s.Owes price w v least most)
-    (some_ : c.fn = some fn) (none_ : c.purse = none) (here : spentFocus s.src.focus = false)
-    (keep : ∀ i < s.ints, w i = w' i) (sh : Shows v m (a.ending.den w₁ v')) :
+theorem still_owes {v' : Nat} {w₁ : World} {m : Run} {values : List Term} {args xs : List Nat} {a : Alt}
+    {fn : Start × List SV} (ow : s.Owes price w v least most) (some_ : c.fn = some fn) (none_ : c.purse = none)
+    (here : spentFocus s.src.focus = false) (keep : ∀ i < s.ints, w i = w' i) (sh : Shows v m (a.ending.den w₁ v')) :
     (s.back c values args xs a).Owes price w' v' least most := by
   intro u e
   simp only [State.back, State.purseBack, none_, some_, Option.isSome_some, Bool.true_and] at e
@@ -610,11 +563,9 @@ theorem still_owes {price v v' least : Nat} {most : Int} {w₁ : World} {m : Run
   exact this
 
 /-- The counter after a function of the source. -/
-theorem back_owes {price v least : Nat} {most : Int} {w₁ w₂ : World} {c : Point} {s : State}
-    {values : List Term} {args xs : List Nat} {a : Alt} {fn : Start × List SV}
+theorem back_owes {w₁ w₂ : World} {values : List Term} {args xs : List Nat} {a : Alt} {fn : Start × List SV}
     (after : a.Owes price (a.outs.map (cellsDen w₁)) (a.ending.den w₁ v) v least
-      (most + ((s.purse.map (·.rise)).getD 0)))
-    (some_ : c.fn = some fn) (counts : c.purse.isSome = true)
+      (most + ((s.purse.map (·.rise)).getD 0))) (some_ : c.fn = some fn) (counts : c.purse.isSome = true)
     (seen : (fun i => (c.names' s values i).eval w₂) = w₁) :
     (s.back c values args xs a).Owes price w₂ v least most := by
   intro u e
@@ -644,9 +595,48 @@ theorem back_owes {price v least : Nat} {most : Int} {w₁ w₂ : World} {c : Po
       cases (a.ending.subst (c.names' s values)).focus <;> rfl
     rw [value, on]; exact owed.leave
 
-theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args xs : List Nat}
-    {g : Option Role} {ss : List State} (none : sourceAt cx.p cx.md s.pc = none)
-    (call : directCallAt cx.p cx.md s.pc = some (f, args, xs))
+/-- One world serves both sides of a call. It keeps the variables of the caller, and the new names of the
+callee have the values from the world `w₁` at the return. -/
+theorem names_seen {vals : List Term} {w w₁ : World} (small : vals.all (Term.below s.ints) = true)
+    (old : ∀ i < c.ints, (vals.getD i (.num 0)).eval w = w₁ i) :
+    ∃ w₂ : World, (∀ i < s.ints, w i = w₂ i) ∧ (fun i => (c.names' s vals i).eval w₂) = w₁ := by
+  let w₂ : World := fun i => if i < s.ints then w i else w₁ (c.ints + (i - s.ints))
+  have keep : ∀ i < s.ints, w i = w₂ i := fun i h => by simp only [w₂, h, ite_true]
+  refine ⟨w₂, keep, funext fun i => ?_⟩
+  by_cases h : i < c.ints
+  · rw [← old i h]
+    simp only [Point.names', h, ite_true]
+    refine (Term.eval_congr keep ?_).symm
+    rw [List.getD_eq_getElem?_getD]
+    cases q : vals[i]? with
+    | none => rfl
+    | some t => exact List.all_eq_true.mp small t (List.mem_of_getElem? q)
+  · simp only [Point.names', h, ite_false, Term.eval, w₂]
+    rw [ite_eq_right (by omega)]
+    congr 1; omega
+
+/-- After a call the caller still has its knowledge, and it has the knowledge of the callee under new names. -/
+theorem returned_known {vals : List Term} {args xs : List Nat} {a : Alt} {w w₁ w₂ : World} (scope : s.within = true)
+    (kn : Known full H w s.facts s.heap) (keep : ∀ i < s.ints, w i = w₂ i)
+    (seen : (fun i => (c.names' s vals i).eval w₂) = w₁) (known : Known full H w₁ a.facts a.heap) :
+    Known full H w₂ (s.back c vals args xs a).facts (s.back c vals args xs a).heap := by
+  simp only [State.within, Bool.and_eq_true] at scope
+  suffices all : Known full H w₂ (novel s.facts (a.facts.map (Fact.subst (c.names' s vals))) ++ s.facts)
+      (s.back c vals args xs a).heap from
+    ⟨fun f m => (List.mem_append.mp m).elim (novel_sound (callFacts_sound all.1 _ _) f) (all.1 f), all.2⟩
+  refine Known.append ⟨fun f m => ?_, fun h m => ?_⟩
+    ⟨Holds.agree keep scope.1.1.1 kn.1, fun h m => Stored.agree keep (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
+  · obtain ⟨f, m', rfl⟩ := List.mem_map.mp (List.mem_filter.mp m).1
+    rw [Fact.holds_subst, seen]; exact known.1 f m'
+  · obtain ⟨h, m', rfl⟩ := List.mem_map.mp m
+    intro fl i t at_
+    rw [List.getElem?_map, Option.map_eq_some_iff] at at_
+    obtain ⟨t, at_, rfl⟩ := at_
+    rw [Term.eval_subst, Term.eval_subst, seen]
+    exact known.2 h m' fl i t at_
+
+theorem call_covered {gs : Guess} {T : List Point} {f : SFunc} {args xs : List Nat} {g : Option Role} {ss : List State}
+    (none : sourceAt cx.p cx.md s.pc = none) (call : directCallAt cx.p cx.md s.pc = some (f, args, xs))
     (table : ∀ c ∈ T, ∀ m < N, (c.goal cx.P cx.price full H).Upto (recorded full cx.p cx.md) H m)
     (e : s.call gs cx T f args xs g = .ok ss) : s.Covered cx full H N ss := by
   intro w v least most kn ow V tr k le vs run
@@ -668,10 +658,9 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
   simp only [Point.applies, Bool.and_eq_true, beq_iff_eq] at ok
   obtain ⟨_, ⟨⟨⟨⟨⟨pc, names⟩, small⟩, params⟩, facts⟩, source⟩, takes⟩ := ok
   have code := recorded_call (full := full) none call
-  have have_ := tr.get (get_map (cellsDen w) got)
+  have have_ := tr.get (Refine.Env.get_map (cellsDen w) got)
   cases run with
-  | ret a => rw [code] at a; cases a
-  | invoke a => rw [code] at a; cases a
+  | ret a | invoke a => rw [code] at a; cases a
   | @call _ _ entry ps _ _ cs rets _ n k a g' inner len rest =>
     rw [code] at a; cases a
     rw [have_] at g'; cases g'
@@ -687,44 +676,15 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
     obtain ⟨r, ⟨a, am, w₁, v', old, known, rfl, rfl, after⟩, sh⟩ :=
       table c mem n (by omega) (w₀, v, least, base) ⟨inv, owes⟩ _ (fun _ _ q => q) n (Nat.le_refl _) rets (by
         show ReturnsIn _ _ _ c.pc ((Refine.Env.ofList c.names c.params).map _) _
-        rw [Refine.Env.ofList, map_set_all, ← start, pc, names]; exact inner)
-    simp only [State.within, Bool.and_eq_true] at scope
-    let w₂ : World := fun i => if i < s.ints then w i else w₁ (c.ints + (i - s.ints))
-    have keep : ∀ i < s.ints, w i = w₂ i := fun i h => by simp only [w₂, h, ite_true]
-    have seen : (fun i => (c.names' s vals i).eval w₂) = w₁ := by
-      funext i
-      by_cases h : i < c.ints
-      · rw [← old i h]
-        simp only [Point.names', h, ite_true, w₀]
-        refine (Term.eval_congr keep ?_).symm
-        rw [List.getD_eq_getElem?_getD]
-        cases q : vals[i]? with
-        | none => rfl
-        | some t => exact List.all_eq_true.mp small t (List.mem_of_getElem? q)
-      · simp only [Point.names', h, ite_false, Term.eval, w₂]
-        rw [ite_eq_right (by omega)]
-        congr 1; omega
+        rw [Refine.Env.ofList, Refine.Env.map_setAll, ← start, pc, names]; exact inner)
+    obtain ⟨w₂, keep, seen⟩ := names_seen small old
     refine ⟨_, List.mem_map_of_mem am, w₂, ?_⟩
-    have facts' : Known full H w₂ (s.back c vals args xs a).facts (s.back c vals args xs a).heap
-      := by
-      suffices all : Known full H w₂ (novel s.facts (a.facts.map (Fact.subst (c.names' s vals))) ++ s.facts)
-          (s.back c vals args xs a).heap from
-        ⟨fun f m => (List.mem_append.mp m).elim (novel_sound (callFacts_sound all.1 _ _) f) (all.1 f), all.2⟩
-      refine Known.append ⟨fun f m => ?_, fun h m => ?_⟩
-        ⟨Holds.agree keep scope.1.1.1 kn.1,
-          fun h m => Stored.agree keep (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
-      · obtain ⟨f, m', rfl⟩ := List.mem_map.mp (List.mem_filter.mp m).1
-        rw [Fact.holds_subst, seen]; exact known.1 f m'
-      · obtain ⟨h, m', rfl⟩ := List.mem_map.mp m
-        intro fl i t at_
-        rw [List.getElem?_map, Option.map_eq_some_iff] at at_
-        obtain ⟨t, at_, rfl⟩ := at_
-        rw [Term.eval_subst, Term.eval_subst, seen]
-        exact known.2 h m' fl i t at_
+    have facts' := returned_known (args := args) (xs := xs) scope kn keep seen known
+    simp only [State.within, Bool.and_eq_true] at scope
     have track : Tracks ((V.drop args).setAll xs (a.outs.map (cellsDen w₁)))
         ((s.back c vals args xs a).store.map (cellsDen w₂)) := by
       simp only [State.back]
-      rw [map_set_all, map_drop, ← store_agree keep scope.1.2, List.map_map]
+      rw [Refine.Env.map_setAll, Refine.Env.map_drop, ← store_agree keep scope.1.2, List.map_map]
       have : a.outs.map (cellsDen w₂ ∘ fun x => x.map (Term.subst (c.names' s vals))) =
           a.outs.map (cellsDen w₁) :=
         List.map_congr_left fun x _ => by
@@ -771,7 +731,7 @@ theorem ending_spent {c : SCfg} {e : SEnd} (h : c.ending? = some e) :
   unfold SCfg.ending? at h
   split at h <;> first | (cases h; done) | (cases h; simp_all [spentFocus])
 
-theorem results_den {s : State} (h : Holds w s.facts) (outs : List Cells) :
+theorem results_den (h : Holds w s.facts) (outs : List Cells) :
     (s.results outs).map (cellsDen w) = outs.map (cellsDen w) := by
   simp only [State.results, List.map_map]
   refine List.map_congr_left fun x _ => ?_
@@ -810,7 +770,7 @@ theorem gather_ok {f : State → Except Stop (List Alt)} {ss : List State} {as :
   · exact gatherAll_ok e s m
 
 /-- One step and then the claims of the next states. -/
-theorem Covered.goal {s : State} {ss : List State} {as : List Alt} (h : s.Covered cx full H N ss)
+theorem Covered.goal {ss : List State} {as : List Alt} (h : s.Covered cx full H N ss)
     (next : ∀ s' ∈ ss, refuted s'.facts = true ∨ ∃ bs,
       (s'.goal cx.P cx.price full H bs).Upto (recorded full cx.p cx.md) H N ∧ ∀ a ∈ bs, a ∈ as) :
     (s.goal cx.P cx.price full H as).Upto (recorded full cx.p cx.md) H N := by
@@ -857,11 +817,10 @@ theorem explore_sound {gs : Guess} {T : List Point}
         intro ⟨w, v, least, most⟩ ⟨kn, ow⟩ V tr k le vs run
         have code := recorded_ret (full := full) (md := cx.md) at_
         cases run with
-        | invoke a => cases code.symm.trans a
-        | call a => cases code.symm.trans a
+        | invoke a | call a => cases code.symm.trans a
         | ret a b =>
           cases code.symm.trans a
-          rw [tr.get (get_map (cellsDen w) got)] at b; cases b
+          rw [tr.get (Refine.Env.get_map (cellsDen w) got)] at b; cases b
           have fin := fun cut => SCfg.ending_sound (P := cx.P) (cut := cut) done w v
           refine ⟨x.den w v, ⟨_, .head _, w, v, fun _ _ => rfl, kn,
               (results_den kn.1 _).symm, rfl, fun i rise e => ?_⟩,

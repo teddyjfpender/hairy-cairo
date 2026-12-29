@@ -134,22 +134,17 @@ private def arena : Heap := fun a =>
   some (([(100, 300), (101, 0), (103, 300), (104, 1), (300, 500)].lookup a).getD 0)
 
 /-- The family record. -/
-def relation : HeapRelation where
+def relation : HeapRelation := layout_rule {
   key := "dictAccess"
   version := version
   L := Shape
-  deq := inferInstance
   inventory := ["felt252_dict_new", "felt252_dict_entry_get", "felt252_dict_entry_finalize"]
   names := names
   arity := fun _ => 1
   select := select
   Legal := fun _ => True
-  legal := fun _ => inferInstance
   impl := impl
   sem := sem
-  sem_eq := fun l _ => by cases l <;> rfl
-  helper := fun l => by cases l <;> rfl
-  account := fun l => by cases l <;> rfl
   sample := fun l _ => by
     cases l with
     | new =>
@@ -164,7 +159,7 @@ def relation : HeapRelation where
   answer := answer
   total := fun l _ H xs b ys _ rel => ⟨0, total l H xs b ys rel⟩
   Law := fun l H xs b ys => (sem l H).rel b xs ys
-  law := fun _ _ _ _ _ _ rel => rel
+  law := fun _ _ _ _ _ _ rel => rel }
 
 /-- The layout family. -/
 def family : Layout.Family := HeapRelation.family relation

@@ -177,10 +177,7 @@ theorem Mono.eval_noEv (ρ ρ' : Val) (m : Mono) (hm : Mono.noEv m = true)
   | cons a m ih =>
     cases a with
     | ev s => simp [Mono.noEv] at hm
-    | var k =>
-      simp only [Mono.noEv] at hm
-      simp only [Mono.eval]; rw [h _ (by intro s hs; cases hs), ih hm]
-    | arg c =>
+    | var _ | arg _ =>
       simp only [Mono.noEv] at hm
       simp only [Mono.eval]; rw [h _ (by intro s hs; cases hs), ih hm]
 

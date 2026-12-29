@@ -1,7 +1,9 @@
 import HairyCairoChecker.SierraCasm.Sierra
 import HairyCairoSpec.Refine.AutomaticDomain
 
-/-! Exact nominal declarations of the metered empty-return wrapper in Cairo 2.22.
+/-! # Declarations of the metered wrapper
+
+Exact nominal declarations of the metered empty-return wrapper in Cairo 2.22.
 The fixed numbers refer to the original Sierra ids. No code or heap judgment
 follows from this check. The outcome checker inspects every instruction separately. -/
 

@@ -106,8 +106,7 @@ theorem jnz_sum : (∀ b, Step (cell jnzSum.toNat 0) (.of here) b ↔ b = ⟨101
         decide
       subst eq
       exact State.ext next.1.symm next.2.1.symm next.2.2.1.symm
-    | ext dec => cases none.symm.trans dec
-    | wide dec => cases none.symm.trans dec
+    | ext dec | wide dec => cases none.symm.trans dec
   · rintro rfl
     exact .cpu jnzSum (by decide) ⟨by decide, by decide, by decide, trivial⟩
   · rintro ⟨t, st⟩
@@ -267,10 +266,7 @@ theorem no_instruction (b : State) : ¬ Step (cell (2 ^ 65) 0) (.of here) b := b
     rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by rw [PRIME_eq]; omega)] at this
     have val : (cell (2 ^ 65) 0 (State.of here).pc).val = 2 ^ 65 := by decide
     omega
-  | ext dec =>
-    have none : decode (cell (2 ^ 65) 0 (State.of here).pc).val = none := by decide
-    cases none.symm.trans dec
-  | wide dec =>
+  | ext dec | wide dec =>
     have none : decode (cell (2 ^ 65) 0 (State.of here).pc).val = none := by decide
     cases none.symm.trans dec
 

@@ -1,10 +1,11 @@
 # Download hairy-cairo
 
-The download has the same programs as [a build from source](install.md). You do not need Rust, Haskell, Lean,
-or a core library of Cairo. Use a build from source if you want to change the tools, or if you do not want to trust
-programs that somebody else has built.
+*Step 1 of [the path for a contract](README.md), without a build.*
 
-hairy-cairo is experimental. [The README](../../README.md#what-hairy-cairo-is-and-is-not) says what its proofs cover.
+You get the same programs as with [a build from source](install.md). You do not need Rust, Haskell, Lean, or a core library of Cairo.
+Use a build from source if you want to change the tools, or if you do not want to trust programs that somebody else has built.
+
+hairy-cairo is experimental. [The README](../../README.md#what-a-certificate-means) says what its proofs cover.
 
 ## Platforms
 
@@ -65,7 +66,7 @@ The program was compiled and its proof was checked on your machine. This needs n
 
 ## Follow the guide
 
-Next, [check your first program](first-program.md). When a page says to run commands from the root of the checkout,
+When a page says to run commands from the root of the checkout,
 use the directory `hairy-cairo`. It has the files that the commands need. The line
 `export PATH="$PWD/build/bin:$PATH"` at the start of a page has no effect there, so you can leave it out.
 
@@ -115,3 +116,5 @@ cache, which other Cairo projects can use too.
 | `cannot run hc-hs ...`, `cannot run hc-check ...` | The programs were separated. Unpack the archive again and keep `bin/` as it is. |
 
 [Troubleshooting](troubleshooting.md) has the other messages.
+
+Next: [certify your first program](first-program.md).

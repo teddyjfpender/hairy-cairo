@@ -83,12 +83,10 @@ theorem play_complete (two : 2 ≤ cap) {i : Frame cap} {w w' : World} {t : Trac
   | .nil, d, le, p, o, h => by
     cases p with
     | done => cases h; rfl
-    | stuck => cases h
-    | ask => cases h
+    | stuck | ask => cases h
   | .serve (q := q) c r, d, le, p, o, h => by
     cases p with
-    | done => cases h
-    | stuck => cases h
+    | done | stuck => cases h
     | ask q' k' =>
       obtain ⟨rfl, h⟩ := h
       cases s : step n i w q with
@@ -101,8 +99,7 @@ theorem play_complete (two : 2 ≤ cap) {i : Frame cap} {w w' : World} {t : Trac
         simp only [play, s, this, Option.map_some]
   | .call (q := q) c r p', d, le, p, o, h => by
     cases p with
-    | done => cases h
-    | stuck => cases h
+    | done | stuck => cases h
     | ask q' k' =>
       obtain ⟨rfl, h⟩ := h
       have s := host_child.mp c
