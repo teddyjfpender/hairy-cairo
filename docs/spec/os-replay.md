@@ -24,8 +24,8 @@ at [26,083,188](https://etherscan.io/block/26083188) and
 We trust the providers. A getter at two heights does not prove uninterrupted registration,
 identify which public proof covered a block or authenticate these particular PIEs.
 
-All nine [pinned code fragments](../../conformance/starknet-host/os-words.json) match the
-historical program after accounting for the 13-word shift of `main`. The two relative
+All 229 words across 12 [pinned code fragments](../../conformance/starknet-host/os-words.json)
+match the historical program after accounting for the 13-word shift of `main`. The two relative
 immediates in the exit fragment change by 13 to preserve their targets. The check compares
 each word, including both adjusted immediates. No full-program equivalence follows.
 
@@ -36,6 +36,13 @@ with secure PIE replay, the recorded step budget and an exact trace-length check
 checker reads the original segmented memory separately. It never accepts a supplied list of
 calls. A transfer from OS code into another segment must start at a known dispatch PC.
 Every return must pair with the appropriate update and ten count checks before the next call.
+The checker compares the executed name and width initializer, parameter addresses, Cairo 1
+input wrapper, selection length, update suffix and the registers after its 188 steps with the
+[compiled instruction proofs](os-assumptions.md#compiled-proofs-and-remaining-inputs).
+It reconstructs the [reservation schedule](../../spec/HairyCairoSpec/Trust/OsComposition.lean)
+starting after the length cell. It rejects overlapping or out-of-order updates and bounds
+aggregate OS usage per tracked segment. The trace gives gaps in cells. Attributing them to
+particular OS operations is still open.
 
 | Condition | Checked observations | Outside this test |
 | --- | --- | --- |

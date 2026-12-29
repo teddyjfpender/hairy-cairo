@@ -85,6 +85,15 @@ class Replay(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "O5"):
             r.record("pedersen", p, p+6, 3, 2, None, split, split, split)
 
+    def test_ordered_reservations(self):
+        base = r.Ptr(4, 0)
+        split = base+31
+        cursor = r.reservation(base+1, base+1, split)
+        self.assertEqual(r.reservation(cursor, base+21, split), split)
+        for start in [base, base+1, base+10, base+22, r.Ptr(2, 11)]:
+            with self.assertRaisesRegex(ValueError, "O5"):
+                r.reservation(cursor, start, split)
+
     def test_gap_bounds(self):
         p = r.Ptr(3, 25)
         self.assertEqual(r.gap('range_check', p, p), 0)

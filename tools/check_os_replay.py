@@ -88,7 +88,7 @@ class Step(NamedTuple):
 
 def sites(stream, main, steps):
     """Find every actual entry and return, then account for each update and validator once."""
-    watch = {6785, 8825, 6918, 6919, 8906, 8907, 6933, 8921, 1501, 1382, 1384, 9705, 9802, 10072, 10568,
+    watch = {1454, 6905, 2404, 6785, 8825, 6918, 6919, 8906, 8907, 6933, 8921, 1474, 1501, 1512, 1382, 1384, 9705, 9802, 10072, 10568,
              main, main + 60, main + 64, main + 67}
     rows, last = defaultdict(list), None
     prior = prev = None
@@ -111,9 +111,15 @@ def sites(stream, main, steps):
     updates = sorted(rows[6933] + rows[8921])
     n = len(calls)
     need(0 < n <= 2**64 and n == len(rows['start']) == len(ends), "O2: unmatched or empty run")
-    need(n == len(updates) == len(rows[1501]) and n * len(WIDTH) == len(rows[1382]) == len(rows[1384]),
+    need(n == len(updates) == len(rows[1501]) == len(rows[1512]) and n * len(WIDTH) == len(rows[1382]) == len(rows[1384]),
          "O3: missing or extra update or count")
     need(len(rows[main+60]) == 1, 'O6: no unique relocation')
+    need(len(rows[1454]) == len(rows[1474]) == 1 and rows[1454][0].fp == rows[1474][0].fp
+         and rows[1454][0].index + 10 == rows[1474][0].index < calls[0].index, "O3: parameter initializer")
+    need(len(rows[6905]) == len(rows[2404]) == len(rows[6918]), "O2: input wrapper count")
+    for site, wrapper, entry in zip(rows[6905], rows[2404], rows[6918], strict=True):
+        need(site.fp == entry.fp and site.index + 6 == wrapper.index < entry.index
+             and wrapper.fp == wrapper.ap == site.ap + 7, "O2: input wrapper frame")
     frames = []
     for j, call in enumerate(calls):
         start, end, jump, update = rows['start'][j], ends[j], updates[j], rows[1501][j]
@@ -123,10 +129,15 @@ def sites(stream, main, steps):
              and update.index == jump.index + 1 and update.fp == jump.ap + 2, "O3: call/update pairing")
         checks = rows[1382][10*j:10*j+10]
         limit = calls[j+1].index if j+1 < n else rows[main+60][0].index
-        need(update.index < checks[0].index and checks[-1].index + 2 < limit, "O3: group outside call")
+        suffix = rows[1512][j]
+        need(update.index < suffix.index < checks[0].index and suffix.index + 188 < limit
+             and suffix.fp == update.fp, "O3: group outside update")
+        returned = REGS.unpack_from(stream, REGS.size * (suffix.index + 188))
+        need(returned == (0, jump.pc.offset + 2, suffix.ap.offset + 163, jump.fp.offset),
+             "O3: update return differs from the compiled suffix")
         for check, test in zip(checks, rows[1384][10*j:10*j+10], strict=True):
             need(check.index + 2 == test.index and test.fp == check.fp, "O3: validation instruction missing")
-        frames.append((call, start, end, update, checks))
+        frames.append((call, start, end, update, suffix, checks))
     return rows, frames
 
 
@@ -177,6 +188,14 @@ def gap(name, previous, current):
     need(previous.segment == current.segment and 0 <= delta < 2**64*w and delta % w == 0
          and (name != 'range_check' or delta == 0), "O4: broken handoff or OS gap")
     return delta // w
+
+
+def reservation(cursor, rc, split):
+    """Recover one gap in the schedule used by OsComposition.separated."""
+    nxt = rc + len(WIDTH)
+    need(cursor.segment == rc.segment == split.segment and cursor.offset <= rc.offset
+         and nxt.offset <= split.offset, "O5: overlapping, reordered or out-of-prefix reservation")
+    return nxt
 
 
 def closing(base, split, stop, length):
@@ -232,17 +251,34 @@ def check(m, meta, rows, frames):
     own, used, ports, outcomes = Counter(), Counter(), Counter(), Counter()
     identity = []
     counts = set()
-    for call, start, ret, update, checks in frames:
+    cursor = base + 1
+    encodings, widths = rows[1454][0].fp + 1, rows[1474][0].fp + 11
+    for j, (name, width) in enumerate(WIDTH.items()):
+        need(m[encodings+j] == int.from_bytes(name.encode("ascii"), "big") and m[widths+j] == width,
+             "O2: initialized name or width differs")
+    sites_in_order = iter(rows[6905])
+    for call, start, ret, update, suffix, checks in frames:
         selected, key = slots(m, call, start, ret, update)
+        if call.pc.offset == 6918:
+            site = next(sites_in_order)
+            need(call.index == site.index + 166 + len(selected) and call.ap == site.ap + 123 + len(selected)
+                 and m[call.fp + 9] == m[update.fp - 6] and m[call.fp + 10] == m[update.fp - 7]
+                 and m[call.fp + 14] == len(selected) and m[call.fp + 15] == m[update.fp - 4],
+                 "O2: input and return selections differ")
+        need(suffix.index == update.index + 159 + len(selected) and suffix.ap == update.fp + 117,
+             "O3: selection length or frame")
         status = 'legacy' if call.pc.offset == 8906 else ('failed' if m[ret.ap - 3] else 'returned')
         outcomes[status] += 1
         outcomes['no_slots'] += not selected
         ports.update(selected.keys())
         rc, before_vector, after_vector = m[update.fp - 8], m[update.fp - 6], m[update.fp]
+        cursor = reservation(cursor, rc, split)
+        need(m[m[update.fp - 7]] == encodings and m[m[update.fp - 7]+1] == widths and m[suffix.ap + 161] == cursor
+             and m[suffix.ap + 162] == after_vector, "O3: width pointer or update outputs")
         advances = []
         for j, (name, row) in enumerate(zip(WIDTH, checks, strict=True)):
             cell, p, q, w = [m[row.fp + x] for x in (-6, -5, -4, -3)]
-            need((p, q) == (m[before_vector+j], m[after_vector+j]), "O3: validation uses different vector")
+            need((p, q, w) == (m[before_vector+j], m[after_vector+j], m[widths+j]), "O3: validation uses different vector")
             need(cell not in counts, "O5: repeated count address")
             counts.add(cell)
             c = m[cell]
@@ -261,6 +297,7 @@ def check(m, meta, rows, frames):
         identity.append((key, status, tuple(selected), tuple(advances)))
     for name in TRACKED:
         own[name] += gap(name, prior[name], stops[name])
+        need(own[name] < 2**64, "O4: aggregate OS usage bound")
     summary = dict(rejected=mutations, calls=len(frames), checks=len(counts), outcomes=outcomes, slots=ports, own=own, instances=used,
                    split=split.offset, stop=stop.offset, attempts=len(rows[6785])+len(rows[8825]),
                    contract_syscalls=len(rows[9705]), library_syscalls=len(rows[9802]),
