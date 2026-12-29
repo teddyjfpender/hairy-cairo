@@ -717,7 +717,8 @@ the Sierra side could start with another number of builtins than the entry point
 - That the contract is correct. This compares two texts and proves no property of an application.
 - That upstream's compiler gives the same code as `hc`. `contract-source` speaks about the CASM file that it gets.
 
-`hc certify` does not know this check yet, and no release count uses it.
+[`hc certify --source FILE`](../certify.md#compare-a-contract-with-its-cairo-source) requires every entry point by default.
+Use `--source-entry NAME` to require selected entry points. The comparison is experimental and contributes no release claim.
 
 ### 24.8.3 How it works
 
@@ -751,12 +752,18 @@ arguments. The reader does not repeat this search. It accepts only what cannot d
 - *An impl that a component asks for*, as `impl Hooks: HooksTrait<TContractState>`. The trait stands in the component and has the state as its only argument. Every function on the way from the
   contract has a parameter for the same trait. And **all given files together have exactly one impl of it**, which stands in the contract, in the component, or is imported by the contract.
   Otherwise the functions that need it are refused. So are the ones with a condition on a trait that is not in the given files, except the next case.
+  This count excludes an unresolved trait with a different last name and an impl that the parser cannot read. Cairo does not look for hooks in unrelated modules.
+  In the contract and the component, `Project.scope` refuses such an impl, an alias of one or an import of one.
 - *The condition `+Drop<TContractState>`.* `Drop` has no functions, so no run depends on the impl that Cairo finds. The compiler makes one for the state of every contract. The reader leaves the condition
   out if no given file has another impl of `Drop`, `Destruct` or `PanicDestruct` for any type, an import with one of these names, or text with one of them that the parser cannot read.
   A `derive` is no such impl. A condition with a name (`impl D: Drop<..>`), a negative one (`-Drop<..>`), and one on another type or trait are refused.
 - *A constant that the contract chooses*, as `impl Immutable: ImmutableConfig`. The trait stands in the component, has only constants and has no argument. Then Cairo looks only in the module of the trait and
   in the one of the caller with its imports, and both are given. The rule is the one for hooks: one impl in all given files, in the contract, in the component, or imported by the contract, and
-  every function on the way asks for it. With a second impl anywhere, only the functions that use the constant are refused.
+  every function on the way asks for it. The reader also checks the trait of every other impl and the target of every alias. Each must resolve or be recognisable as external to the project.
+  An unreadable impl rules out the rewrite even in an unreadable module. For example, `use names::*;` could hide an alias of the trait behind another name.
+  For `pub(crate) impl` without attributes, the reader can retry the declaration without the visibility prefix. The new tree must reproduce every remaining token
+  and identify a different trait in the project. This check keeps an unrelated scoped impl from blocking `decimals` in OpenZeppelin. It grants no access to that impl.
+  When the reader cannot exclude a second impl, it refuses only the functions that use the constant.
 - *A dispatcher.* It has a meaning only if the module of its interface has nothing that the reader does not know. An impl of `Hash` there would change the key of a map.
 
 No other type of the project can be a key, a stored value or a result. A struct can be an event only with its own `derive`.
@@ -771,8 +778,17 @@ in front of the rewriting have the tokens of the files. That a rewritten declara
 
 - *A new class.* `starknet::syscalls::replace_class_syscall(x).unwrap_syscall();` as a statement of a function with `self` is the system call `ReplaceClass`. It has to stand in the body itself and not inside a block.
   The module imports `SyscallResultTrait` from `starknet`, and no given file has another function `unwrap_syscall`. A failure gives the panic data of the host. `ClassHash` has the range and the methods of an address.
-- *A method with two meanings.* A contract often has an entry point `upgrade` and calls `self.upgradeable.upgrade(x)`. The call means the function of the component if every other
-  impl with a function of this name, in all given files, is for `ContractState` alone. Otherwise it is refused, as before.
+- *A method with two meanings.* A contract often has an entry point `upgrade` and calls `self.upgradeable.upgrade(x)`. The compiler gives `self.upgradeable` the type `ComponentState<ContractState>`. It first looks for
+  methods of this type. Only if it finds none does it follow `Deref` to the storage of the component. The reader requires `impl X = a::Y<ContractState>;`, which supplies a method for the state of the component.
+  A second applicable method for that state causes a compiler error. The reader also checks the other impls in all files. Each competing method must take `ContractState` as `self`.
+  A trait with `ContractState` as its argument can still have a method on the state or storage of a component, in which case the reader refuses the call.
+  A trait generated with `#[generate_trait]` in the calling contract may have no type argument. Its receiver must pass the same check.
+  Only a direct statement in the body of the contract uses the second name. Functions in the component keep calling the original method. If the contract makes no such call, the reader adds no second name.
+
+The Lean theorems `Project.once_witness` and `Project.once_no_hidden` check uniqueness and exclude unreadable impls before the constant rewrite.
+`Project.otherTrait_sound` establishes the token and resolution checks for scoped impls.
+`namesakes_called` and `Project.two_receiver` establish the tests on calls and receivers. `renamed_keeps_both` proves that both spellings have the same body.
+`contractOf_clean` proves that the rewritten project exposes no internal `$` marker in a refusal for a contract, entry point or component. These results concern the reader’s checks. They do not prove that Cairo resolves names in the same way.
 
 **Names.** A mistake about the meaning of a name is dangerous. Whoever supplies a contract also picks the class, and can pick one that does
 what the reader wrongly understood. The comparison would then accept it. So there is one rule for all places:
@@ -861,10 +877,11 @@ parameter, has another panic text or address, or returns a word: 7 changes.
 entry points than functions that look like one: an impl without `#[abi(per_item)]`, and `#[cfg(test)]` on an impl, on an
 external function and on the constructor. The reader refuses each source, with its own class and with the class that has all entry
 points. With `#[abi(per_item)]` the same contract is accepted completely.
-Another 27 sources, which the compiler accepts too, have a construct that the reader does not know, such as `#[rename(..)]` on a storage variable, a
+The suite also checks 29 valid sources with constructs that the reader does not know, such as `#[rename(..)]` on a storage variable, a
 method `is_zero` of the contract itself, or `#[cfg(test)]` on a file, a component, a hook or an export.
 Each is refused with its reason at exactly the entry points that use it, with its own class and with the unchanged one. If the construct can change every entry point,
-all are refused. The compiler rejects 9 more, such as a second impl for the hooks or for a constant of a component, and the reader refuses them too.
+all are refused. The suite checks that the compiler and the reader reject 10 more, such as a second impl for the hooks or for a constant of a component.
+Three more changes of `pool` give a function of a component the name of an entry point, and all entry points are still accepted.
 
 **Names with another meaning.** [`check_contract_names.py`](../../tools/check_contract_names.py) takes each name that the reader knows and each place where a source can use it: the contract, a component, the file of
 an interface, the module of an event, a module of constants, a parameter, a local variable and a generic parameter. There it gives the name another meaning, by a
