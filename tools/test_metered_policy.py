@@ -14,6 +14,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_metered_counter as counter  # noqa: E402
+import check_counter_reader as reader  # noqa: E402
+from _common import upstream_crate  # noqa: E402
 from metered_instance import audit  # noqa: E402
 from check_class_binding import Rejected, decode, fixture_root, require, run, same  # noqa: E402
 
@@ -176,18 +178,38 @@ def observe(args, work):
     return expected, controls
 
 
+LINK = "MeteredCounterPolicySource"
+LINK_NAMES = ("selects", "result_runs", "source_pair")
+
+
+def link_source(lean, env, work):
+    """Compile the original source in the same private kernel as exact_funded."""
+    original = upstream_crate("cairo-lang-starknet") / "cairo_level_tests/contracts/new_syntax_test_contract.cairo"
+    report = reader.check(lean, env, work, reader.bridge.slices(), original.read_bytes())
+    same(report["source"], reader.bridge.SOURCE_SHA256, "callback source")
+    require(len(report["action_theorems"]) == 19 and len(report["literal_theorems"]) == 10,
+            "incomplete source proof for policy call")
+    path = work / (LINK + ".lean")
+    path.write_bytes((counter.IMAGE.parent / path.name).read_bytes())
+    output = reader.bridge.run_lean(lean, env, work, ["-o", LINK + ".olean", path.name])
+    return audit(output, [reader.bridge.NAMESPACE + "Live." + x for x in LINK_NAMES])
+
+
 def audit_policy(lean, env, work):
     names = ["MeteredCounter.Policy.unique"] + [
         "MeteredCounter.Callback." + name for name in
         ("authorized", "policy", "exact_pair", "failure_pair", "nonbit_rejected",
          "Child.complete", "OpenParent.complete", "progress", "ready_of", "exact_funded")]
-    code = "import MeteredCounterPolicyProgress\nimport MeteredCounterPolicyFailure\n"
+    linked = link_source(lean, env, work)
+    names.extend(linked)
+    code = f"import {LINK}\nimport MeteredCounterPolicyFailure\n"
     code += "".join(f"#print axioms {name}\n" for name in names)
     output = subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true",
                              "-DautoImplicit=false", "--stdin"], cwd=work, input=code, text=True,
                             check=True, capture_output=True, env=env, timeout=300)
     require(not output.stderr, "unexpected policy audit diagnostics")
     checked = audit(output.stdout, names)
+    same({name: checked[name] for name in linked}, linked, "callback source audit changed on import")
     print(f"Audited {len(checked)} policy results", sorted({a for row in checked.values() for a in row}))
 
 

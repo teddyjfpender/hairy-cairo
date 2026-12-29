@@ -117,6 +117,16 @@ class LiteralInputs(unittest.TestCase):
             with self.assertRaises(ValueError):
                 literal.audit(output, [reader])
 
+    def test_policy_source_audit(self):
+        import test_metered_policy as policy
+        source = (policy.counter.IMAGE.parent / (policy.LINK + ".lean")).read_text()
+        self.assertCountEqual(re.findall(r"^#print axioms (\w+)$", source, re.MULTILINE), policy.LINK_NAMES)
+        names = [policy.reader.bridge.NAMESPACE + "Live." + x for x in policy.LINK_NAMES]
+        rows = [f"'{name}' depends on axioms: [propext]" for name in names]
+        for bad in (rows[:-1], rows + rows[:1], rows[:-1] + [rows[-1].replace("propext", "sorryAx")]):
+            with self.assertRaises(ValueError):
+                policy.audit("\n".join(bad), names)
+
     def test_different_image(self):
         report = dict(ok=True, format=literal.base.FORMAT, theorem=literal.THEOREM,
                       sha256=dict(source=literal.SOURCE_SHA256, checked_class=literal.digest(b"image")))

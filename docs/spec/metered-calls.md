@@ -217,6 +217,17 @@ worlds, a u128 counter and amount, enough steps for both frames, and an
 initial u64 budget of at least 129,400. The child receives the initial
 budget less 119,400 and spends 1,570 in 16 steps.
 
+The [source adapter](../../tools/MeteredCounterPolicySource.lean) adds
+`MeteredCounter.Source.Live.source_pair`. It connects the original bytes
+and both selectors to the paired theorem. It maps the complete parent
+journal to the exchanges consumed by the source action. No bit is
+supplied as evidence of a reply. The policy choice selects a concrete
+callee image and the child must execute it. This checks the original
+caller and two specific deployments in the testing ABI. It does not
+derive the registry from authenticated state or make the general SDK
+counter policy accept a nonempty registry. The driver now needs both
+Lean toolchains and the source setup in [the reader guide](metered-counter-source.md).
+
 The successful policy permits a debit only when the amount fits the
 balance. At 130,870 through 131,869 gas a fitting debit reaches the
 event, fails and rolls back the write. At 131,870 the event and debit
