@@ -183,7 +183,7 @@ From that checkout, with the files from the reproduction above:
 
 ```sh
 hc os inspect --repo .
-hc os inspect --repo . --eth https://eth.drpc.org --finalized
+hc os inspect --repo . --python "$work/env/bin/python" --eth https://eth.drpc.org --finalized
 hc os inspect --repo . --python "$work/env/bin/python" --historical "$work/15627905-15627907.zip"
 hc os replay --repo . --python "$work/env/bin/python" --runner "$runner" \
   --historical --check-assumptions "$work/15627905-15627907.zip"
@@ -192,8 +192,8 @@ hc os verify --repo . --python "$work/env/bin/python" --runner "$runner" \
 ```
 
 Without a PIE, inspect compares the checked-in word fragments with the Lean
-declarations and prints the pin. The optional finalized comparison reopens
-the review on changed Core getters. A failed request leaves status unknown.
+declarations and prints the pin. The optional [finalized comparison](#upgrade-check)
+reopens the review on a changed verifier route. A failed request leaves status unknown.
 With a PIE, inspect also compares its header, declared steps, code sites and
 program hash. Remove `--historical` for the December hash. It is required by
 default. `--require-pinned-program` makes that requirement explicit and
@@ -249,3 +249,28 @@ two JSON outputs and checks that empty modular segments have zero rows.
 "$work/env/bin/python" -I tools/test_os_command.py --hc rs/target/release/hc \
   --runner "$runner" --pie "$work/15627905-15627907.zip"
 ```
+
+## Upgrade check
+
+Use the pinned Cairo environment for `--finalized`, including PyCryptodome.
+[The check](../../tools/os_upgrade.py) reads every provider's finalized Core
+getters and takes the lowest finalized height as the common observation point.
+Providers ahead of that height must return the same canonical block hash there.
+It uses EIP-1898 canonical block references for all configuration, code and
+storage reads. A mismatch, missing response or provider disagreement stops
+the command before report creation. There is no fallback to a newer block.
+
+At Ethereum block 26,739,295
+(`0x6d627f6b923f23700619f506d276644e99b15bee0ce7f9048fc91d91bd04ca96`),
+the dRPC comparison matched six getters, 17 storage positions, 19 distinct
+runtime addresses and 1,182 bootloader words. This includes the Core config,
+verifier pointer, both proxy hops, the selected CPU at index seven and twelve
+CPU dependencies. The page registry is shared. The same loader words must
+reconstruct the registered historical public page.
+
+Recheck on each candidate or configuration change. If any value changes,
+identify the first affected Ethereum block, capture new transactions and
+source builds, and rerun the loader, class and execution checks for the
+affected interval. Preserve the old profile for historical reproduction.
+A matching sample cannot rule out an intervening change or authenticate
+consensus. It confers no approval.

@@ -1,6 +1,7 @@
 """Inspect or replay one pinned OS archive. Success covers only the requested checks."""
 import argparse
 import contextlib
+from functools import partial
 import hashlib
 from importlib.metadata import version
 import json
@@ -81,18 +82,25 @@ def run(args, on_replay=None):
                 deployment_correspondence="open", owner_review="open",
                 modular_contract_coverage="excluded", core_checks=[])
     with contextlib.redirect_stdout(sys.stderr):
+        providers = []
         for url in args.eth:
             if args.historical:
                 replay.check_core(url, True)
                 data["core_checks"].append({"historical_bracket": True})
                 continue
 
-            def call(method, params):
-                return snapshot.rpc(url, method, params)
+            call = partial(snapshot.rpc, url)
             receipt = {"archive": snapshot.compare_core(pin, call)}
             if args.finalized:
                 receipt["finalized"] = snapshot.compare_core(pin, call, finalized=True)
+                providers.append(call)
             data["core_checks"].append(receipt)
+        if args.finalized:
+            import os_upgrade
+            heads = [row["finalized"] for row in data["core_checks"]]
+            head = os_upgrade.common_head(heads, providers)
+            for row, call in zip(data["core_checks"], providers, strict=True):
+                row["route"] = os_upgrade.compare_route(pin, head, call)
     if not args.pie:
         return data
     data["cairo_lang"] = version("cairo-lang")
