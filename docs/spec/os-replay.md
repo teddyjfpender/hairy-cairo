@@ -151,6 +151,14 @@ paths or that each recovered port equals the Sierra parameter of a certified cla
 For the separate check of entry metadata and executed class words, see
 [the corpus protocol](os-corpus.md).
 
+The `OsObserved.sound` theorem connects an interval of that trace to
+`Certified.sound_in_chain` on [one total memory](os-records.md#a-separate-total-memory-for-the-class-theorem).
+It requires a certified class, a valid call index and `Is`, admission and frame fit,
+the loaded public cells, the start and first halt of the interval, the growth bound,
+prices, the reported result and a conforming host. The command only checks the
+trace, schedule and segment part of this argument. It leaves
+`lean_memory.finished_call_premises` open even on a successful verification.
+
 ## One JSON report from hc
 
 Use a trusted checkout, environment and runner. The `os` subcommand runs the

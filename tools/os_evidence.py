@@ -112,7 +112,9 @@ def run(args, on_replay=None):
             missing = sum(sum(r["missing_outputs"]) for r in lanes["records"].values())
             args.reference = (table.resolve(), missing)
             data["lean_memory"] = dict(reference_outputs_filled=missing,
-                                       reference_sha256=digest(table), scope="finite builtin tables")
+                                       reference_sha256=digest(table), scope="finite builtin tables",
+                                       additional_chain_check_default=0,
+                                       finished_call_premises="open")
         elif args.lean:
             data["lean_memory"] = dict(reference_outputs_filled=0, scope="original sparse PIE")
         obs, identity = replay.audit(pie, args)

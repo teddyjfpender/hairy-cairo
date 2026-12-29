@@ -45,6 +45,8 @@ def main():
         require(verified["replay"]["lean_steps"] == 785807 and verified["replay"]["calls"] == 10 and
                 verified["replay"]["checks"] == 100, "incomplete execution")
         require(verified["lean_memory"]["reference_outputs_filled"] == 522, "wrong completion count")
+        require(verified["lean_memory"]["additional_chain_check_default"] == 0 and
+                verified["lean_memory"]["finished_call_premises"] == "open", "wrong total memory scope")
         require(verified["lean_memory"]["reference_sha256"] ==
                 "3c443f038840566c3eb4de9d82e82fada0e904cc32ef9d830d3d4959009450f4", "reference table changed")
         require(all(verified["modular_batches"][k]["rows"] == 0 for k in ("add_mod", "mul_mod")),

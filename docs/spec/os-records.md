@@ -115,3 +115,23 @@ Lean computes bitwise and range bounds directly. Pedersen, Poseidon and EC-op
 use the finite table on the observed inputs. Neither the table nor the kernel
 theorem establishes that the deployed AIR enforces those functions or that
 an accepted proof admits this completion. Other memory holes remain absent.
+
+### A separate total memory for the class theorem
+
+The [finished-call theorem](../../checker/HairyCairoChecker/Starknet/OsCalls.lean)
+requires every address to have a value. After the checks above, `hc os verify`
+also tests the range, pointer and ordinary segment predicates with zero at
+every remaining hole. This extra choice is recorded in
+`lean_memory.additional_chain_check_default`. It leaves the observations,
+the candidate reference outputs and the missing-output counts unchanged.
+Modular checks still use the array before this default. A missing header,
+offset or limb therefore cannot pass by reading a default zero.
+
+In [OsObserved](../../checker/HairyCairoChecker/Starknet/OsObserved.lean),
+`extendsImage` proves the total memory agrees with every present cell.
+`runToHalt` uses `Casm.Step.mono` to lift a checked CPU interval to that
+memory. `totalSegments` transports both modular contracts and supplies the
+ordinary rules there. Given the other call premises, `sound` applies
+`Certified.sound_in_chain` with the same memory, call, start and end.
+The default is a choice for a local execution witness. It says nothing
+about what a prover placed in missing cells.

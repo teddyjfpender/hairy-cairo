@@ -384,7 +384,8 @@ def lean_trace(z, stream, main, steps, calls, reference=None):
         if reference is not None:
             scope = "completed builtin"
             need(f"Proposed {reference[1]} missing builtin outputs." in out.splitlines() and
-                 "Lean checked all seven segment kinds on the proposed completion." in out.splitlines(),
+                 "Lean checked all seven segment kinds on the proposed completion." in out.splitlines() and
+                 "Lean rechecked the chain rules with zero for remaining holes." in out.splitlines(),
                  "incomplete reference check")
         need(f"Lean checked {steps} transitions in {scope} memory." in out.splitlines(),
              "Lean did not confirm the entire trace")

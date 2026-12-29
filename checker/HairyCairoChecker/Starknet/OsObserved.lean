@@ -267,3 +267,98 @@ def recover (mem : Memory) (tr : Nat → Registers) (steps : Nat) (bases : Array
   return ⟨visits, r, seg⟩
 
 end HairyCairoChecker.V1.OsObserved
+
+namespace HairyCairoChecker.V1.OsObserved
+
+open HairyCairoSpec HairyCairoSpec.Trust HairyCairoSpec.Refine HairyCairoSpec.Starknet
+open HairyCairoSpec.Casm (Memory Registers)
+open HairyCairoSpec.EndToEnd hiding Artifact
+open HairyCairoSpec.Target (maxGrowth)
+open HairyCairoChecker.V1.Target (Artifact)
+open HairyCairoChecker.V1.Starknet
+open HairyCairoChecker.V1.Starknet.OsControls
+
+variable {image : Array (Option Felt)} {tr : Nat → Registers} {n : Nat} {t : Schedule}
+  {F : AirFns} {d : Felt}
+
+/-- Check the range, pointer and ordinary builtin rules on the *total* field
+memory used for a class theorem. Modular batches must still pass on the image,
+so a default value cannot supply a missing batch limb or header. -/
+def totalRules (F : AirFns) (image : Array (Option Felt)) (t : Schedule) (d : Felt) : Bool :=
+  valid (OsTrace.complete image d) t && records F (OsTrace.complete image d) t
+
+/-- Choosing a value for a hole never changes a positive CPU memory assertion. -/
+theorem extendsImage : (sparse image).Le (OsTrace.complete image d) := by
+  intro j x found
+  unfold sparse at found
+  simp only [OsTrace.complete, found, Option.getD_some]
+
+private theorem completion : OsBatch.Completion (sparse image) (OsTrace.complete image d) := by
+  constructor
+  · intro j; exact (OsTrace.periodic image d j).symm
+  · intro j x found
+    apply extendsImage
+    exact (sparse_completion image).agrees j x found
+
+/-- The two modular checks use the original observations even in a total heap. -/
+theorem totalSegments (h : totalRules F image t d = true) (ok : batches (sparse image) t = true)
+    (K : Trust.Kind) : OsSegmentChain F K (OsTrace.complete image d)
+      t.visits.size t.call t.range (t.segment K) := by
+  simp only [totalRules, Bool.and_eq_true] at h
+  obtain ⟨pointers, values⟩ := h
+  apply segmentChain pointers (by cases K <;> decide)
+  have regular (J : Trust.Kind) (mem : J ∈ plain) :
+      SegmentRule.Holds F J (OsTrace.complete image d) t.visits.size t.call t.range (t.segment J) .whole :=
+    (segmentB_iff mem completion.field .whole).mp (List.all_eq_true.mp values J mem)
+  have batch (k : OsBatch.Family) :
+      SegmentRule.Holds F k.kind (OsTrace.complete image d) t.visits.size t.call t.range (t.segment k.kind) .whole :=
+    OsBatch.whole (lo := (t.segment k.kind).base) (hi := (t.segment k.kind).stop)
+      (List.all_eq_true.mp ok k (by cases k <;> simp)) completion F
+  cases K
+  case addMod => exact batch .add
+  case mulMod => exact batch .mul
+  all_goals exact regular _ (by decide)
+
+/-- Each interval of a checked trace executes on every constant completion.
+Only pre-return states are required to differ from the halt PC. -/
+theorem runToHalt (cpu : OsTrace.mismatch (sparse image) tr 0 n = none)
+    {start steps halt : Nat} (fits : start + steps ≤ n)
+    (before : ∀ i, start ≤ i → i < start + steps → (tr i).pc ≠ halt) :
+    Casm.RunS (OsTrace.complete image d) (fun r => r.pc ≠ halt) steps (tr start) (tr (start+steps)) := by
+  induction steps generalizing start with
+  | zero => exact .done _
+  | succ k ih =>
+    rw [show start + (k+1) = start+1+k by omega]
+    exact .step (before start (by omega) (by omega))
+      (Casm.Step.mono extendsImage (OsTrace.trace cpu start (by omega)))
+      (ih (by omega) (fun i lo hi => before i (by omega) (by omega)))
+
+/-- Connect the CPU interval and the checked segments to the finished-call theorem.
+Entry identity, public code and ABI cells, prices, budget, host and observation
+remain premises. This only concerns the supplied memory. -/
+theorem sound {p : Sierra} {a : Class Gas.Costs} {b : Class Artifact} {cap : Nat}
+    {i : HairyCairoSpec.Starknet.Frame cap} {l : Seat} {j start steps : Nat}
+    (cert : Certified p a b) (cpu : OsTrace.mismatch (sparse image) tr 0 n = none)
+    (rules : totalRules F image t d = true) (mods : batches (sparse image) t = true)
+    (lt : j < t.visits.size) (here : Is p b i l t.call j (tr (start+steps)))
+    (enters : HairyCairoChecker.V1.Starknet.turned (b.find i) i = none)
+    (fits : (platform F p cap).fits b i l)
+    (loaded : ∀ c ∈ (platform F p cap).cells b i l, OsTrace.complete image d c.1 = some c.2)
+    (room : start + steps ≤ n) (entry : tr start = (platform F p cap).start b i l)
+    (before : ∀ k, start ≤ k → k < start + steps → (tr k).pc ≠ (platform F p cap).halt l)
+    (halted : (tr (start+steps)).pc = (platform F p cap).halt l)
+    (short : l.layout.fp + steps * maxGrowth < 2 ^ 64)
+    (prices : Tabled p b.code.md ⟨OsTrace.complete image d, l.layout.base + b.code.casm.bytecode.toList.length⟩)
+    {events : Trace Request Reply} {o : Outcome} {k : Nat}
+    (shows : (platform F p cap).read b i l (OsTrace.complete image d) steps (tr (start+steps)) = (events, o, k))
+    (conforms : (starknet cap).Conforms i [] events) :
+    o.Settled ∧ Accepted F p a i events o := by
+  have run := runToHalt (d := d) cpu room before
+  rw [entry] at run
+  have checks := rules
+  simp only [totalRules, Bool.and_eq_true] at checks
+  exact cert.sound_in_chain (seg := t.segment) (rangeChain checks.1)
+    (fun _ _ _ _ K _ => totalSegments rules mods K) lt here enters fits (fun _ => rfl)
+    loaded run halted completion.field short prices shows conforms
+
+end HairyCairoChecker.V1.OsObserved

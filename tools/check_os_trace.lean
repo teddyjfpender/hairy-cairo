@@ -139,6 +139,8 @@ def main (args : List String) : IO Unit := do
       if let some F := functions then
         ensure (HairyCairoChecker.V1.OsObserved.records F m t) "ordinary builtin premise failed"
         IO.println "Lean checked all seven segment kinds on the proposed completion."
+        ensure (HairyCairoChecker.V1.OsObserved.totalRules F cells t 0) "total memory check failed"
+        IO.println "Lean rechecked the chain rules with zero for remaining holes."
       IO.println s!"Lean checked the pointer chains for {t.visits.size} calls."
   if let some i := mismatch m tr 0 steps then
     throw (IO.userError s!"VM step {i} failed at {repr (tr i)}, next {repr (tr (i+1))}")
