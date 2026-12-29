@@ -224,6 +224,9 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsBatch.batch
 #print axioms HairyCairoSpec.Trust.OsBatch.slice
 #print axioms HairyCairoSpec.Trust.OsBatch.completion
+#print axioms HairyCairoSpec.Trust.OsBatch.at_pointer
+#print axioms HairyCairoSpec.Trust.OsBatch.evaluated
+#print axioms HairyCairoSpec.Trust.OsBatch.failed
 #print axioms HairyCairoSpec.Trust.OsInvocation.dispatch
 #print axioms HairyCairoSpec.Trust.OsNames.ports_agree
 #print axioms HairyCairoSpec.Trust.OsNames.tables

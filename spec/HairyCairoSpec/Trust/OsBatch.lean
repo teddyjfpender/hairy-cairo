@@ -1,6 +1,7 @@
 import HairyCairoSpec.Trust.Qualify
 import HairyCairoSpec.Trust.OsChain
 import HairyCairoSpec.Refine.Recorded
+import HairyCairoSpec.Sierra.Libfuncs.Failure
 
 /-! # Checking AddMod and MulMod in the memory of a shared segment
 
@@ -208,5 +209,84 @@ theorem completion (image : Heap) (missing : Nat → Felt) :
   · intro a x assigned
     have lt := Nat.lt_trans ((bounded image).lt assigned) two_pow_64_lt_PRIME
     simp [fill,Nat.mod_eq_of_lt lt,assigned]
+
+
+
+/-- Check a full segment and identify a designated header within it. This is
+stronger than checking only the seven words at the circuit pointer. -/
+def checkAt (k : Family) (image : Heap) (base stop : Nat) (ptr : Felt) : Bool :=
+  let j := (ptr.val-base)/7
+  decide (base+j*7 = ptr.val ∧ j < (stop-base)/7) && check k image base stop
+
+/-- Recover a batch directly at a Sierra query pointer. -/
+theorem at_pointer {ptr : Felt} (ok : checkAt k image base stop ptr)
+    (c : Completion image H) : BatchContract k.op H ptr := by
+  simp only [checkAt,Bool.and_eq_true,decide_eq_true_eq] at ok
+  obtain ⟨⟨at_,lt⟩,rows⟩ := ok
+  have h := batch rows c lt
+  have ptrEq : Chain 7 (Felt.ofNat' base) ((ptr.val-base)/7) = ptr := by
+    apply Fin.ext
+    rw [chain_val (at_.symm ▸ ptr.isLt)]
+    exact at_
+  rw [ptrEq] at h
+  exact h
+
+/-- The descriptor fixes the tables. A family needs a checked pointer
+only when there is a gate of that family. Empty tables produce no row claims. -/
+theorem evaluated {l : Layout} {q : Query} {ws : List Value} {a b d e : Nat}
+    (c : Completion image H)
+    (desc : (descriptor l H).rel 0 [] [q.header])
+    (address : q.adds.val + l.words.length < PRIME) (length : l.words.length < 2^96)
+    (run : (evaluate l H).rel 0 q.args ws) (small : Small q.m) (modulus : 1 < word q.m)
+    (add : 0 < l.adds.length → checkAt .add image a b q.add)
+    (mul : 0 < l.muls.length → checkAt .mul image d e q.mul) :
+    ws = q.outputs l ∧ H.Cells (q.base l).val [1,0,0,0] ∧
+    (∀ t ∈ l.adds, Equation (· + ·) H (q.base l) q.m t.row) ∧
+    (∀ t ∈ l.muls, Equation (· * ·) H (q.base l) q.m t.row) := by
+  obtain ⟨q',eq,width,⟨_,recs,result⟩ | ⟨bad,_⟩⟩ := run
+  case inr => cases bad
+  cases Query.args_inj eq
+  obtain ⟨one,writes,product⟩ := recs
+  obtain ⟨_,_,p,hp,data⟩ := desc
+  simp only [Query.header,Layout.header,List.cons.injEq,and_true] at hp
+  obtain ⟨rfl,aCount,mPtr,mCount⟩ := hp
+  have cap := l.wordCount
+  have mulAddr : q.muls.val = q.adds.val + 3*l.adds.length := by
+    rw [mPtr,Felt.val_add,Felt.val_ofNat',Nat.mod_eq_of_lt (show 3*l.adds.length < PRIME by omega),
+      Nat.mod_eq_of_lt (by omega)]
+  simp only [Layout.words,List.flatMap_append,List.map_append,← rows_words] at data
+  obtain ⟨as,ms⟩ := split_cells data
+  rw [rows_size,← mulAddr] at ms
+  refine ⟨result,one,?_,?_⟩
+  · intro t ht
+    have pos := List.length_pos_of_mem ht
+    have w := writes pos
+    rw [aCount] at w
+    exact at_pointer (add pos) c _ q.adds _ (l.adds.map Triple.row) width small modulus
+      (by rw [List.length_map]; omega) (by rw [List.length_map]; exact w) as _ (List.mem_map_of_mem ht)
+  · intro t ht
+    rw [mCount] at product
+    exact at_pointer (mul (List.length_pos_of_mem ht)) c _ q.muls _ (l.muls.map Triple.row)
+      width small modulus (by rw [List.length_map]; omega) (by rw [List.length_map]; exact product)
+      ms _ (List.mem_map_of_mem ht)
+
+/-- The failure relation uses a separate MulMod header after the completed
+gates. Its address must itself be in the checked segment. Other range and
+Sierra premises remain explicit. -/
+theorem failed {l : Layout} {q : Query} {actual r rc : Felt} {token : Value}
+    (c : Completion image H)
+    (desc : (descriptor l H).rel 0 [] [q.header])
+    (address : q.adds.val + l.words.length < PRIME) (length : l.words.length < 2^96)
+    (run : (evaluate l H).rel 1 q.args (q.failure l actual))
+    (verified : (failure H).rel 0 (q.asFailure l actual rc).args
+      ((q.asFailure l actual rc).outputs token))
+    (lo : Contract96 H (rc + Felt.ofInt 4)) (hi : Contract96 H (rc + Felt.ofInt 5))
+    (strict : Strict H r 4 token) (range : Contract96 H r)
+    (small : Small q.m) (modulus : 1 < word q.m)
+    (mul : checkAt .mul image base stop (q.mul + actual * Felt.ofInt 7)) :
+    ∃ (lt : actual.val < l.muls.length) (ys : Value),
+      l.muls[actual.val].row.out = 0 ∧ LimbValue H (q.base l) l.muls[actual.val].row.right ys ∧
+      ¬∃ z, (word ys * z) % word q.m = 1 :=
+  failed_gate desc address length run verified lo hi strict range small modulus (at_pointer mul c)
 
 end HairyCairoSpec.Trust.OsBatch

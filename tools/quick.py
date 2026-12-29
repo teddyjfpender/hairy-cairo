@@ -86,6 +86,7 @@ RULES = [
     ("tools/_groups.py", "test_quick.py"),
     ("tools/check_os_snapshot.py conformance/starknet-host/os-words.json conformance/starknet-host/os-snapshot.json "
      "spec/HairyCairoSpec/Trust/Os*.lean", "test_os_snapshot.py"),
+    ("tools/check_os_batch.py tools/check_os_batch.lean spec/HairyCairoSpec/Trust/OsBatch.lean", "test_os_batch.py"),
     ("tools/check_os_replay.py tools/check_os_snapshot.py bench/host/runner/src/bin/os-replay.rs conformance/starknet-host/os-words.json", "test_os_replay.py"),
     ("tools/check_os_binding.py tools/check_os_snapshot.py conformance/starknet-host/os-binding.json "
      "spec/HairyCairoSpec/Trust/OsLoader.lean spec/HairyCairoSpec/Trust/OsValidate.lean", "test_os_binding.py"),
@@ -103,7 +104,7 @@ SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py":
            # Measured on 28 December 2026 with 3 threads. The second one took 7 seconds after `make lean`, and 10 puts it after that build.
            "check_lean_map.py": 2, "test_lean_project.py": 10,
            # Source pin selection only, measured separately on 27 December 2026.
-           "test_vm_agreement.py": 1, "test_os_snapshot.py": 1, "test_os_replay.py": 1, "test_os_binding.py": 1}
+           "test_vm_agreement.py": 1, "test_os_snapshot.py": 1, "test_os_replay.py": 1, "test_os_binding.py": 1, "test_os_batch.py": 1}
 # A changed script that takes longer does not run either.
 LONG = 240
 # What a script needs built, from the variables in its command.
