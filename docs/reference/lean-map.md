@@ -233,6 +233,7 @@ Rests on: `Refine`, `Sierra`, `Gas`. Used by: `--assume`, `hc-check qualify`.
 - `HairyCairoSpec.Trust.contracts_of_valid` in [Qualify.lean](../../spec/HairyCairoSpec/Trust/Qualify.lean): a valid builtin segment satisfies the contract of its builtin.
 - `HairyCairoSpec.Trust.OsChain.own_cells` in [OsChain.lean](../../spec/HairyCairoSpec/Trust/OsChain.lean): cells in the part of the OS are range-checked, in the model.
 - `HairyCairoSpec.Trust.TaskChecks.task_range` in [OsTasks.lean](../../spec/HairyCairoSpec/Trust/OsTasks.lean): range checks for one bootloader task, given the outer checks.
+- `HairyCairoSpec.Trust.OsTaskRange.task_range` in [OsTaskRange.lean](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean): a direct task interval from the public segment, loader frames, 11 checks per task and the bit check.
 - `HairyCairoSpec.Trust.OsComposition.range_chain` in [OsComposition.lean](../../spec/HairyCairoSpec/Trust/OsComposition.lean): the OS range chain from an ordered schedule of executed updates and the closing frame.
 - `HairyCairoSpec.Trust.OsValidateFrame.entry` in [OsValidateFrame.lean](../../spec/HairyCairoSpec/Trust/OsValidateFrame.lean): the Cairo 1 entry frame and jump from the OS.
 - `HairyCairoSpec.Trust.OsLoader.additional` in [OsLoader.lean](../../spec/HairyCairoSpec/Trust/OsLoader.lean): the 64-bit split check from the registered bootloader instructions.

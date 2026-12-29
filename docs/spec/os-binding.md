@@ -97,6 +97,15 @@ additional length by 64 bit equations. The [outer loader][outer] calls it and th
 which may consume further builtins. Thus the simple loader's returned pointer needs its own bound
 inside the public interval. Direct substitution of the public stop is unjustified.
 
+The [direct task proof](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) also uses words 58–84,
+the [same validator](../../spec/HairyCairoSpec/Trust/OsValidate.lean) as the OS. The loader checks
+**eleven** rows with range checks at index 2. The OS checks ten with range checks at index 1.
+From the actual validator frames, relocation and handoffs, a bound on non-task consumption,
+the executed bit check and the public range guarantee, Lean derives disjoint reservations,
+the task count bound and the range guarantee for each direct task. Here that would allow
+at most ⌊146,530 / 11⌋ = 13,320 direct tasks. Other builtin slices require the matching
+slots, widths, bounded whole-instance gaps and the AIR and address premises.
+
 In particular the five unpacked outputs do **not** imply five direct executions in this memory.
 [Recursive unpacking][unpack] and the [circuit applicative path][applicative] can expose an
 aggregator result without exposing the OS stack or task pointers. The public data cannot recover

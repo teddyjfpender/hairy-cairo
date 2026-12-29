@@ -124,6 +124,7 @@ def validate(pin, core, program):
     same("implementation", pin["addresses"]["impl"], core["implementation"])
     same("registered program size", len(program), 1182)
     same("registered program", digest(packed(program)), pin["loader_words_keccak"])
+    same("loader validator", program[58:85], lean_words("OsValidate", "words"))
     same("loader call site", program[752:757], lean_words("OsLoader", "beginWords"))
     same("loader bit check", program[769:785], lean_words("OsLoader", "testWords"))
     pairs = main_page(program, int(pin["loader_config"], 16), tasks, aux)
