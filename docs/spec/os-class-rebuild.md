@@ -24,10 +24,11 @@ length. The checker treats the differences as failures.
 | `0x3a350cc2540d8c608feafe3d337291776a1f02a3a640fc3a4e4a6160a608a0e` | 2.6.0 | 20,395 | 14 |
 | `0x4247b4b4eef40ec5d47741f5cc911239c1bbd6768b86c240f4304687f70f017` | 2.7.0 | 29,008 | 3 |
 
-The next comparison needs the class commitment at the invocation height,
-the applicable class-hash version and the segmented body actually loaded by
-the OS. Confirm which representation, if either, matches that commitment.
-An RPC serialization difference alone cannot establish a deployed failure.
+The [state proof comparison](os-class-state.md) resolves these four cases.
+The unsegmented rebuild matches the Blake2s commitment under the same class
+root at all 1,501 boundaries. The positive singleton vector fails in all four
+cases. Check the loaded body independently at dispatch. A serialization
+difference alone cannot establish a deployed failure.
 
 ## Strict compilation and finished calls
 

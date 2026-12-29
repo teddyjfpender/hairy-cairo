@@ -39,8 +39,8 @@ does not demonstrate that the OS entered it. The two inventories contain
   Another 10 returned `[0]` for nonempty bodies. For these the checker removes
   that field and computes a single-body candidate, consistent with the corpus
   check's unsegmented interpretation. The report identifies those keys.
-  The endpoint's representation may change. A candidate computed this way
-  requires confirmation against the committed class.
+  The [state proof check](os-class-state.md) confirms the single-body
+  candidate for all ten under the December class root.
 
 The [oracle](../../rs/hc-oracle/src/bin/hc-oracle.rs) uses this repository's
 Sierra hash implementation and cairo-lang 2.22.0 for compiled hashes.
@@ -48,10 +48,10 @@ The per-key report includes both candidates, the SHA-256 of the ABI text, word
 counts and entry counts. The checker pins the SHA-256 of the sorted compact JSON
 mapping returned by `canonical(results)`. This is a reproducibility check.
 
-The observations do not authenticate the node's view of state, select the committed
-compiled hash or prove a compilation relation. Further evidence needs to match the
-relevant class commitment at the point of use, including any class changes,
-and bind the actual loaded code and entry table to the execution. No VM execution,
+The separate state check resolves the committed hash at each block boundary.
+Using it inside a transaction still requires evidence about intervening class
+changes, the code and entry table loaded by the OS, and compilation correctness.
+No VM execution,
 proof acceptance or owner approval follows from a successful class lookup.
 
 ## Reproduction
