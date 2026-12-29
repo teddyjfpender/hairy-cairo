@@ -404,10 +404,11 @@ def historical_classes(args):
     observer = CheckClass(classes)
     run = argparse.Namespace(historical=True, runner=args.runner, observe_class=observer,
                              starknet=args.starknet, eth=[])
-    summary, _ = replay.audit(args.historical_classes, run)
+    summary, identity = replay.audit(args.historical_classes, run)
     summary.update(observer.totals(summary["calls"]))
+    summary["calls_per_class"] = dict(Counter(hex(row[0][0]) for row in identity))
     for key in ("sha256", "blocks", "calls", "class_steps", "class_regions", "skip_markers",
-                "code_segment_operands"):
+                "code_segment_operands", "calls_per_class"):
         same("historical " + key, summary[key], pin[key])
     print(json.dumps(summary, sort_keys=True))
 

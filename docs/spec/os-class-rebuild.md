@@ -65,6 +65,20 @@ for the eight-word difference. None of these observations authenticates
 the Sierra ABI or the OS frame of a deployed invocation. A finished-call
 theorem still needs the premises in [the replay notes](os-replay.md).
 
+## Historical replay comparison
+
+The September [three-block sample](os-corpus.md#segmented-bytecode-and-a-september-regression)
+has seven class keys. All seven original Sierra identifiers and upstream bytecode bodies
+matched the historical inventory. Six classes also produced a strict dual-backend
+metered receipt and the same words. The seventh, `0x1a736d6e…`, lacked
+`declared_type_info` at specialization 0. Preserve that refusal.
+
+The [recorded per-class counts](../../conformance/starknet-host/os-corpus-history.json)
+come from the entry frames in a fresh secure replay. They associate **14 of 16 calls**
+with the six classes whose bodies matched a strict receipt. This only identifies code.
+It leaves the other premises of the finished-call theorem open for all 16 executions.
+The affected two calls and the other 14 all belong to the older OS.
+
 ## Reproduction
 
 Use the [two caches](os-class-identity.md#reproduction), the compiler and
