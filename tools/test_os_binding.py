@@ -19,6 +19,21 @@ class OuterPage(unittest.TestCase):
     def page(self):
         return binding.main_page(self.program, self.config, self.tasks, self.aux)
 
+    def test_compiled_loader_words(self):
+        pin = json.loads(binding.BINDING.read_text())
+        fragments = pin["loader_fragments"]
+        for offset, data in fragments.items():
+            start = int(offset)
+            self.program[start:start+len(data)] = [int(x, 16) for x in data]
+        binding.check_loader_fragments(pin, self.program)
+        for offset, data in fragments.items():
+            for i in range(int(offset), int(offset)+len(data)):
+                with self.subTest(pc=i):
+                    self.program[i] += 1
+                    with self.assertRaisesRegex(ValueError, "loader word sequence"):
+                        binding.check_loader_fragments(pin, self.program)
+                    self.program[i] -= 1
+
     def test_public_memory_order(self):
         pairs = self.page()
         self.assertEqual((len(pairs), binding.MASK), (1218, 0x97))

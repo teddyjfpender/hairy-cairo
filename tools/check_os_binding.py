@@ -114,6 +114,20 @@ def main_page(program, config, tasks, aux):
     return pairs
 
 
+def check_loader_fragments(pin, program=None):
+    """Compare every instruction in the loader proofs, even in the offline controls."""
+    sites = [(58, 85, "OsValidate", "words"), (752, 757, "OsLoader", "beginWords"),
+             (769, 785, "OsLoader", "testWords")]
+    saved = pin["loader_fragments"]
+    same("loader sites", sorted(saved), sorted(str(i) for i, *_ in sites))
+    for start, stop, module, name in sites:
+        expected = [int(x, 16) for x in saved[str(start)]]
+        same(f"loader length at {start}", len(expected), stop-start)
+        same(f"loader {module}.{name}", lean_words(module, name), expected)
+        if program is not None:
+            same(f"loader word sequence at {start}", program[start:stop], expected)
+
+
 def validate(pin, core, program):
     def read(key):
         return [int(x, 16) for x in pin[key]]
@@ -124,9 +138,7 @@ def validate(pin, core, program):
     same("implementation", pin["addresses"]["impl"], core["implementation"])
     same("registered program size", len(program), 1182)
     same("registered program", digest(packed(program)), pin["loader_words_keccak"])
-    same("loader validator", program[58:85], lean_words("OsValidate", "words"))
-    same("loader call site", program[752:757], lean_words("OsLoader", "beginWords"))
-    same("loader bit check", program[769:785], lean_words("OsLoader", "testWords"))
+    check_loader_fragments(pin, program)
     pairs = main_page(program, int(pin["loader_config"], 16), tasks, aux)
     page_hash = int(digest(packed(x for pair in pairs for x in pair)), 16)
     same("main page hash", page_hash, aux[OFFSET + 2])

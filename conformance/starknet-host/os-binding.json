@@ -147,5 +147,61 @@
     "boot": "0x148aedf737e547b1b3caa2383bc96ca3d141b299835b28aa535d9a16045a2538",
     "cpu": "0xed9a149c3e3439f2a91655088f8ef7883a6c401a57cf12c98e7decf1a03a0636",
     "page": "0xb16cccd52ae4c5efe5d9d9281336791a942e0b9b64bb3ab438d9e991236c4e84"
+  },
+  "loader_fragments": {
+    "58": [
+      "0x48297ffb80007ffc",
+      "0x48487ffd80007fff",
+      "0x400280007ffa7fff",
+      "0x482680017ffa8000",
+      "0x1",
+      "0x208b7fff7fff7ffe",
+      "0x20780017fff7ffd",
+      "0x4",
+      "0x480a7ff97fff8000",
+      "0x208b7fff7fff7ffe",
+      "0x480a7ff97fff8000",
+      "0x480280007ffa8000",
+      "0x480280007ffb8000",
+      "0x480280007ffc8000",
+      "0x1104800180018000",
+      "0x800000000000010fffffffffffffffffffffffffffffffffffffffffffffff3",
+      "0x482680017ffa8000",
+      "0x1",
+      "0x482680017ffb8000",
+      "0x1",
+      "0x482680017ffc8000",
+      "0x1",
+      "0x482680017ffd8000",
+      "0x800000000000011000000000000000000000000000000000000000000000000",
+      "0x1104800180018000",
+      "0x800000000000010ffffffffffffffffffffffffffffffffffffffffffffffef",
+      "0x208b7fff7fff7ffe"
+    ],
+    "752": [
+      "0x48307ff980007fff",
+      "0x480680017fff8000",
+      "0x40",
+      "0x1104800180018000",
+      "0xe"
+    ],
+    "769": [
+      "0x20780017fff7ffd",
+      "0x5",
+      "0x400780017fff7ffc",
+      "0x0",
+      "0x208b7fff7fff7ffe",
+      "0x40780017fff7fff",
+      "0x1",
+      "0x48307fff7fff8000",
+      "0x48317fff80007ffc",
+      "0x40507fff7fff7fff",
+      "0x48127ffd7fff8000",
+      "0x482680017ffd8000",
+      "0x800000000000011000000000000000000000000000000000000000000000000",
+      "0x1104800180018000",
+      "0x800000000000010fffffffffffffffffffffffffffffffffffffffffffffff4",
+      "0x208b7fff7fff7ffe"
+    ]
   }
 }
