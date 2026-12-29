@@ -33,7 +33,7 @@ class LiteralInputs(unittest.TestCase):
         vm = literal.inputs(self.source, True)
         self.assertEqual(set(vm) - set(native), {"MeteredCounterLiteralClass"})
         self.assertTrue(all(vm[name] == data for name, data in native.items()))
-        expected = {"names", "lexed", "parsed", "printed", "named_eq", "read_named", "read_exact", "accepted", "reader"}
+        expected = {"names", "lexed", "parsed", "printed", "actions", "named_eq", "read_named", "read_exact", "accepted", "reader"}
         for modules, wanted in ((native, expected), (vm, expected | {"dispatch", "linked", "original", "closed"})):
             audited = set()
             for name, data in modules.items():

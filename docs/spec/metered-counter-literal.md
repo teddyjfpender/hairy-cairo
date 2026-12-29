@@ -48,9 +48,9 @@ report. The additional fields separate the following evidence.
 
 | Field | Meaning |
 | --- | --- |
-| `source_sha256` | Digests of the generated Lean byte list and six additional modules. The original Cairo and class hashes are in `composition.sha256`. |
-| `theorems` | Thirteen additional VM kernel audits. Only `propext`, `Classical.choice` and `Quot.sound` are allowed. |
-| `native_theorems` | Nine native kernel audits including the nine equations and acceptance of the literal bytes. |
+| `source_sha256` | Digests of the generated Lean byte list and seven additional modules. The original Cairo and class hashes are in `composition.sha256`. |
+| `theorems` | Fourteen additional VM kernel audits. Only `propext`, `Classical.choice` and `Quot.sound` are allowed. |
+| `native_theorems` | Ten native kernel audits including the nine equations and acceptance of the literal bytes. |
 | `reader_with_supplied_names_kernel_checked` | Lean reduced the complete source reader with the nine supplied values. |
 | `executable_name_values` | The existing checker evaluated those nine names and checked all equations. Values are decimal strings. |
 | `original_reader_kernel_closed` | A successful v2 run requires `closed`, with no remaining reader premise. The v1 conditional result cannot serve as this evidence. |
@@ -65,6 +65,9 @@ a proof from host execution. To limit memory, the kernel checks
 and [the syntax tree](../../tools/MeteredCounterTree.lean) against both
 the parser and the round-trip printer. These are intermediate proof
 targets. Changing either breaks the corresponding equation.
+The [elaboration proof](../../tools/MeteredCounterElaborated.lean) checks
+the name, program, length and absence of unread components before
+combining four individual action equalities.
 In the VM toolchain import `MeteredCounterLiteralClass` and open
 `MeteredCounter.Source.Literal` in the prepared proof directory.
 

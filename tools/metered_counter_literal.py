@@ -24,7 +24,8 @@ FILES = {
     "MeteredCounterNameProof": "names",
     "MeteredCounterTokens": "lexed",
     "MeteredCounterTree": "parsed printed",
-    "MeteredCounterLiteral": "named_eq read_named read_exact accepted reader",
+    "MeteredCounterElaborated": "named_eq actions",
+    "MeteredCounterLiteral": "read_named read_exact accepted reader",
     "MeteredCounterLiteralClass": "dispatch linked original closed",
 }
 RUNNER = "MeteredCounterLiteralNames"
