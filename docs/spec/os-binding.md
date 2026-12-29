@@ -124,6 +124,28 @@ The constructor's two immutable parameters are 96 and 30 for `numSecurityBits` a
 `minProofOfWorkBits`. These are configuration values. The comparison establishes no
 soundness estimate or semantic equivalence between the deployed code and Lean.
 
+### Pedersen and Poseidon periodic columns
+
+The [column check](../../tools/check_os_columns.py) compares all 1,144 coefficients in
+the seven column programs selected by CPU slots 1–7. It reads the [Cairo formulas][columns]
+at the loader revision and rebuilds the corresponding Solidity contracts. Both versions
+use Horner's method. The Solidity compiler's syntax tree groups several operations in
+one nested expression. The check reads the innermost operation first within each group,
+checks the field modulus and final reduction, and compares every literal in execution order.
+Each addition fits in 256 bits since its operands are a reduced product and a field element.
+
+| CPU slots | Coefficients per program | Sourcify match IDs |
+| --- | --- | --- |
+| 1 and 2 | 512 each | 46828867, 46828526 |
+| 3 through 5 | 8 each | 46829388, 46829414, 46828073 |
+| 6 and 7 | 64 and 32 | 46827743, 46828948 |
+
+At the registration block, all 28 calls to `compute` at 0, 1, 2 and the field prime minus
+one agreed with the corresponding Cairo formula. The Cairo reference is named
+`recursive_with_poseidon`. Only these seven tables are compared with the selected
+`recursive_large_output` layout. Their agreement does not establish equivalence of layouts,
+the constraints consuming the columns, Lean's `AirFns` or an inner task's builtin layout.
+
 ## What the proof exposes
 
 `GpsStatementVerifier.sol` lines 84–151 and 172–328 and `MemoryPageFactRegistry.sol` lines 52–140
@@ -260,6 +282,18 @@ done
 "$work/env/bin/python" -I tools/check_os_binding.py --solc-dir "$work/solc"
 ```
 
+For the periodic columns, add seven source records to the same directory. The column
+checker can also run with `--cairo-lang` alone to compare the Cairo formulas with the pin.
+
+```sh
+for address in $(python3 -I -c 'import json; print(*(v["address"] for v in json.load(open("conformance/starknet-host/os-binding.json"))["cpu_contracts"].values() if "column" in v))')
+do
+  curl -fsSL "https://sourcify.dev/server/v2/contract/1/$address?fields=all" -o "$work/solc/$address.json"
+done
+"$work/env/bin/python" -I tools/check_os_columns.py --cairo-lang "$work/cairo" \
+  --solc-dir "$work/solc" --rpc https://eth.drpc.org
+```
+
 Recheck the entire route when a proxy target, code digest, loader config, selected layout or
 program changes. The historical comparison intentionally rejects different metadata or task trees.
 An unavailable archive or source is inconclusive.
@@ -272,6 +306,7 @@ An unavailable archive or source is inconclusive.
 [checkpoint]: https://etherscan.io/block/26730172
 [gps-create]: https://etherscan.io/tx/0x4ea1492fde2394cb86630542ac96b58d95c55396fcb262a3d1891ddc404754a6
 [cpu-create]: https://etherscan.io/tx/0x6e985bab7effd59c6c2237a7e64362b52dfca6f6d79756cd5942fd5012190c33
+[columns]: https://github.com/starkware-libs/cairo-lang/blob/d435ed7003919b3842a48fc07bbb06a08ed9bbad/src/starkware/cairo/stark_verifier/air/layouts/recursive_with_poseidon/periodic_columns.cairo
 [loader]: https://github.com/starkware-libs/cairo-lang/blob/d435ed7003919b3842a48fc07bbb06a08ed9bbad/src/starkware/cairo/bootloaders/bootloader/bootloader.cairo#L18-L35
 [config]: https://github.com/starkware-libs/cairo-lang/blob/d435ed7003919b3842a48fc07bbb06a08ed9bbad/src/starkware/cairo/bootloaders/bootloader/run_bootloader.cairo#L262-L298
 [inputs]: https://github.com/starkware-libs/cairo-lang/blob/d435ed7003919b3842a48fc07bbb06a08ed9bbad/src/starkware/cairo/bootloaders/README.md

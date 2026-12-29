@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_os_binding as binding  # noqa: E402
+import check_os_columns as columns  # noqa: E402
 
 
 class OuterPage(unittest.TestCase):
@@ -334,6 +335,52 @@ class OuterPage(unittest.TestCase):
         self.pin["cpu_contracts"]["memoryPageFactRegistry"]["keccak_runtime"] = "0x0"
         with self.assertRaisesRegex(ValueError, "shared registry code"):
             binding.constructor(self.pin, "cpu", cpu)
+
+    def test_column_slots(self):
+        self.assertEqual(tuple(columns.COLUMNS), binding.CPU_SLOTS[1:8])
+        records = self.pin["cpu_contracts"]
+        self.assertEqual([records[name]["column"]["terms"] for name in columns.COLUMNS],
+                         [512, 512, 8, 8, 8, 64, 32])
+        for field in ("address", "keccak_runtime"):
+            self.assertEqual(len({records[k][field] for k in columns.COLUMNS}), 7)
+
+    def test_column_execution_order(self):
+        source = """func eval_example(point: felt) -> (res: felt) {
+    let res = 0;
+    tempvar res = res * point + (0x3);
+    tempvar res = res * point + (0x5);
+    tempvar res = res * point + (0x7);
+    return (res=res);
+}"""
+        self.assertEqual(columns.cairo_coefficients(source, "example"), [3, 5, 7])
+        for other in (source+source, source.replace("point +", "point -"), source.replace("= 0;", "= 1;")):
+            with self.assertRaises(ValueError):
+                columns.cairo_coefficients(other, "example")
+
+        def var(name):
+            return dict(nodeType="YulIdentifier", name=name)
+
+        def call(name, *args):
+            return dict(nodeType="YulFunctionCall", functionName=var(name), arguments=list(args))
+
+        def row(coefficients):
+            expr = var("result")
+            for c in coefficients:
+                expr = call("add", dict(nodeType="YulLiteral", kind="number", value=hex(c)),
+                            call("mulmod", expr, var("x"), var("PRIME")))
+            return dict(nodeType="YulAssignment", variableNames=[var("result")], value=expr)
+
+        tree = dict(statements=[row([3, 5]), row([7])])
+        terms = columns.yul_coefficients(tree)
+        self.assertEqual(terms, [3, 5, 7])
+        self.assertEqual([columns.evaluate(terms, x) for x in columns.POINTS], [7, 15, 29, 5])
+        mul = tree["statements"][0]["value"]["arguments"][1]
+        mul["arguments"][2] = var("x")
+        with self.assertRaisesRegex(ValueError, "operand"):
+            columns.yul_coefficients(tree)
+        mul["functionName"] = var("mul")
+        with self.assertRaisesRegex(ValueError, "operation"):
+            columns.yul_coefficients(tree)
 
 
 if __name__ == "__main__":

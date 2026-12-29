@@ -1196,31 +1196,73 @@
     },
     "pedersenPointsX": {
       "address": "0xdc596b881bd9e33d3a56ae86031417645d1d9e70",
-      "keccak_runtime": "0x0df602ecf0a5f8d9ba3873e965b664c03f41a929afb3b68e25875349abe607e8"
+      "keccak_runtime": "0x0df602ecf0a5f8d9ba3873e965b664c03f41a929afb3b68e25875349abe607e8",
+      "column": {
+        "match": "46828867",
+        "solidity_input": "0x6de4d296bc2c1a25930b4456641a6e941a3e87d712f459d216281a9c679fb773",
+        "terms": 512,
+        "keccak_terms": "0xc3842af93e981bcc9c4b9cadce5a21acd896b47ecdf9741c4a345fa4c2583b17"
+      }
     },
     "pedersenPointsY": {
       "address": "0xa55c0f91945958c40f7fa41eb650340245f4b6c2",
-      "keccak_runtime": "0x315efbf225e7c013c8a7f46de06bd7742f494a9feb5ddbc06e4e21dc38336596"
+      "keccak_runtime": "0x315efbf225e7c013c8a7f46de06bd7742f494a9feb5ddbc06e4e21dc38336596",
+      "column": {
+        "match": "46828526",
+        "solidity_input": "0x4d7b6d9cbdbaa8bc70bc6926bbde6daffe3dfafe89dfc38af46bb38daa122877",
+        "terms": 512,
+        "keccak_terms": "0x3274146646d2d4d4ce5d20317977620b4426934e99251d65c9f0b2bc389f2e95"
+      }
     },
     "poseidonPoseidonFullRoundKey0": {
       "address": "0xdf10757de64811df030cf88bb700b8cc63bab090",
-      "keccak_runtime": "0xf47cb0bdcb9c8601ced6523094e764c09f45cc7cb7da54f82607e723f66a6663"
+      "keccak_runtime": "0xf47cb0bdcb9c8601ced6523094e764c09f45cc7cb7da54f82607e723f66a6663",
+      "column": {
+        "match": "46829388",
+        "solidity_input": "0xae5eea6cff8372348302c64a259d50762d231635483389d405fb6c3a47def2cb",
+        "terms": 8,
+        "keccak_terms": "0x5134fa8bd57f14cf7d7f766543b0be5488aa702311e983109bc609c0b59ce919"
+      }
     },
     "poseidonPoseidonFullRoundKey1": {
       "address": "0xe58327a05f21ab12ab33a4408003a87e571f810d",
-      "keccak_runtime": "0x8be49dec593674ae1172a88b05e3d16c0cb4690050e92daaddaa4d6df3e68cd8"
+      "keccak_runtime": "0x8be49dec593674ae1172a88b05e3d16c0cb4690050e92daaddaa4d6df3e68cd8",
+      "column": {
+        "match": "46829414",
+        "solidity_input": "0xc2381c13628d3e6b6b88c81de6f77d116ca764ecb770100bf4a211e23e02aa36",
+        "terms": 8,
+        "keccak_terms": "0xa98760131bd993b18f740f2977f9fc0bc06a3c15448ff192f28b2e658c553a16"
+      }
     },
     "poseidonPoseidonFullRoundKey2": {
       "address": "0x69833933e59269ab062eafde074c059ce5dc7755",
-      "keccak_runtime": "0x0d234f7282ac338c38778ad98703a2535d9c2d0913423ce557cd9db34119e3a3"
+      "keccak_runtime": "0x0d234f7282ac338c38778ad98703a2535d9c2d0913423ce557cd9db34119e3a3",
+      "column": {
+        "match": "46828073",
+        "solidity_input": "0xed29a8986c99fba9e7891f76ef36523d4ca78089796da7c68b22292731ab4581",
+        "terms": 8,
+        "keccak_terms": "0xfd16d5c83b146e8e836d9640736fe89d1f732b41fc45a9da29c8c8d1c477f434"
+      }
     },
     "poseidonPoseidonPartialRoundKey0": {
       "address": "0x5318edcfecaf84eb5a3a4d364c2dcff06083953e",
-      "keccak_runtime": "0xa789b9b4bc59eae3e1a7abfbf4914043939861695d7eaf5e29ddc8c6ac1c9f3b"
+      "keccak_runtime": "0xa789b9b4bc59eae3e1a7abfbf4914043939861695d7eaf5e29ddc8c6ac1c9f3b",
+      "column": {
+        "match": "46827743",
+        "solidity_input": "0x07acf93f6630875a60392bc70b82c78dcd9bedd1e8aae76fafcb718433e6c96a",
+        "terms": 64,
+        "keccak_terms": "0x45fe3ecac151ba8f3d4f6811de9da1b7969d24b4b8f51df181f96a56f099670b"
+      }
     },
     "poseidonPoseidonPartialRoundKey1": {
       "address": "0xecc282dc2571e43696d3259490fafa3b98790e20",
-      "keccak_runtime": "0x24296237e3b635aa3397d714f7de6bbbde0da62d90e1b851e5306ee518b9a7f5"
+      "keccak_runtime": "0x24296237e3b635aa3397d714f7de6bbbde0da62d90e1b851e5306ee518b9a7f5",
+      "column": {
+        "match": "46828948",
+        "solidity_input": "0x3ff4fc512e7c375f31c28dff33f1ebacb56ba64441375ed2b03431ca2f6cc17c",
+        "terms": 32,
+        "keccak_terms": "0x4141fe413b5625cc944e83dc0e8233ed94f2ad77d70e97d2387e15e8f806d2ec"
+      }
     },
     "constraintPoly": {
       "address": "0x9ddb8a6e3b23b33ce685e6d9f89f0ca25510ae6f",
