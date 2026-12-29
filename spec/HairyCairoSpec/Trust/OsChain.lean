@@ -10,7 +10,8 @@ the Starknet operating system (OS) does with these pointers, as the conditions O
 `docs/spec/02-trust-base.md`, and proves the fact about the part of each call from them.
 
 **O1 to O6 are hypotheses. Nothing here proves them for a deployed OS.** They were written from OS
-source that this repository does not pin, and no independent expert has reviewed them.
+source. A historical program-hash comparison is recorded in `docs/spec/os-assumptions.md`.
+No independent expert has reviewed these hypotheses.
 
 * `OsChain` is about range checks. `OsChain.call_segment` gives the `RcSegment` of every call, and
   `OsChain.no_wrap` the step that the advances do not go round the field.
@@ -20,7 +21,9 @@ source that this repository does not pin, and no independent expert has reviewed
   `OsChain`. It needs no order of the first and last pointer, because it proves that order, and nothing in
   the place of O6, because a segment of hashes does not check itself.
 
-Both speak about one memory, which is that of the whole OS run. A call is a run inside it.
+Both speak about one memory. For an outer run, bind `base` and `stop` to public input.
+For a task they delimit the assigned subinterval. See `Trust.OsTasks` for the conditional
+transfer, which still requires binding of the actual endpoints.
 
 Nested calls need no other shape. The OS starts a called contract only after the caller has returned
 its pointers, because it executes the system calls of a contract after the contract. -/
@@ -51,9 +54,9 @@ structure OsCall where
 
 /-- The pointers of the range-check segment in one run of the OS. -/
 structure OsRange where
-  /-- First cell of the segment, in the public input. -/
+  /-- First cell of the assigned interval. -/
   base : Felt
-  /-- The public stop pointer. -/
+  /-- Stop of the assigned interval. -/
   stop : Felt
   /-- The pointer that `main` of the OS receives, `B`. -/
   received : Felt
@@ -70,9 +73,9 @@ structure OsRange where
 
 /-- The pointers of another builtin segment in one run of the OS. -/
 structure OsSegment where
-  /-- First cell of the segment, in the public input. -/
+  /-- First cell of the assigned interval. -/
   base : Felt
-  /-- The public stop pointer. -/
+  /-- Stop of the assigned interval. -/
   stop : Felt
   /-- The pointer that `main` of the OS receives. -/
   received : Felt
@@ -91,13 +94,13 @@ structure OsSegment where
 /-- **The range-check segment of an OS run with `n` calls.** The first two fields are the fact that the
 proof system gives. The fields `O1` to `O6` are the conditions on the OS. **They are assumptions.** -/
 structure OsChain (mem : Memory) (n : Nat) (call : Nat → OsCall) (r : OsRange) : Prop where
-  /-- Proof system: the public stop pointer is an address. -/
+  /-- The stop of the assigned interval is an address. -/
   whole_address : r.stop.val < 2 ^ 64
   /-- Proof system: every cell of the whole segment is range-checked. -/
   whole_values : ∀ a, r.base.val ≤ a → a < r.stop.val → ∀ v, mem a = some v → v.val < 2 ^ 128
   /-- The OS starts with the base of the segment. -/
   O1_received : r.received = r.base
-  /-- The pointer that the OS returns is the public stop pointer. -/
+  /-- The OS returns the stop of the assigned interval. -/
   O1_returned : r.returned = r.stop
   /-- The runner or the bootloader checks that the OS did not move the pointer backwards. -/
   O1_order : r.received.val ≤ r.returned.val
@@ -112,9 +115,9 @@ structure OsChain (mem : Memory) (n : Nat) (call : Nat → OsCall) (r : OsRange)
   O4_next : ∀ i, i < n → r.before (i + 1) = r.after i
   /-- The pointer after the last call is the one that the OS returns. -/
   O4_last : r.returned = r.before n
-  /-- Code of the OS moves its own pointer from `B` to `T` by whole range checks, never backwards. -/
+  /-- The net advance from `B` to `T` is small. This does not describe intermediate writes. -/
   O5_forward : ∃ k, k < 2 ^ 64 ∧ r.split = r.received + Felt.ofNat' k
-  /-- Each `c_i` lies in the part that only code of the OS advances. -/
+  /-- The address of each count is in the OS prefix. -/
   O5_cells : ∀ i, i < n → r.received.val ≤ r.cell i ∧ r.cell i < r.split.val
   /-- The OS asserts that the first and the last pointer differ. -/
   O6_moved : r.received ≠ r.returned
@@ -124,7 +127,7 @@ structure OsChain (mem : Memory) (n : Nat) (call : Nat → OsCall) (r : OsRange)
   calls : n ≤ 2 ^ 64
 
 /-- **The segment of another builtin in the same run.** `whole` is the fact that the proof system gives,
-one instance after the other from the base, and `base_address` is in the public input. The other fields
+for each whole prefix from the base, and `base_address` bounds the starting address. The other fields
 are conditions on the OS. **They are assumptions.** -/
 structure OsSegmentChain (F : AirFns) (K : Kind) (mem : Memory) (n : Nat) (call : Nat → OsCall)
     (r : OsRange) (s : OsSegment) : Prop where
@@ -134,7 +137,7 @@ structure OsSegmentChain (F : AirFns) (K : Kind) (mem : Memory) (n : Nat) (call 
   whole : ∀ c, s.base.val + c * K.width ≤ s.stop.val → AirContract F K mem s.base c
   /-- The OS starts with the base of the segment. -/
   O1_received : s.received = s.base
-  /-- The pointer that the OS returns is the public stop pointer. -/
+  /-- The OS returns the stop of the assigned interval. -/
   O1_returned : s.returned = s.stop
   /-- The cells of the callee's entry convention are the ones that the OS writes and reads. -/
   O2_cells : ∀ i, i < n → ∀ c, (call i).segment K = some c →
@@ -148,7 +151,7 @@ structure OsSegmentChain (F : AirFns) (K : Kind) (mem : Memory) (n : Nat) (call 
   O4_next : ∀ i, i < n → s.before (i + 1) = s.after i + Felt.ofNat' (s.own (i + 1) * K.width)
   /-- The pointer after the last use is the one that the OS returns. -/
   O4_last : s.returned = s.before n
-  /-- The OS uses fewer instances itself than a run has steps. -/
+  /-- The OS uses fewer than `2^64` instances of its own in each gap, including both ends. -/
   O4_short : ∀ i, i ≤ n → s.own i < 2 ^ 64
   /-- The cells of the check lie in the part of the **range-check** segment that only code of the OS
   advances. -/
@@ -323,15 +326,16 @@ theorem before_eq (h : OsSegmentChain F K mem n call r s) {i : Nat} (le : i ≤ 
     | succ i ih => simp only [total, ih, Nat.add_mul]
   rw [at_, scale, place, Nat.add_mul, Nat.add_assoc]
 
-/-- **The instances of all calls and of the OS do not go round the prime.** -/
-theorem no_wrap (range : OsChain mem n call r) (h : OsSegmentChain F K mem n call r s) :
+-- The OS and a simple bootloader can supply the count bounds by different checks.
+private theorem bounded (h : OsSegmentChain F K mem n call r s) (short : n ≤ 2 ^ 64)
+    (counts : ∀ i, i < n → count mem s i < 2 ^ 128) :
     s.base.val + place mem s n * K.width < PRIME := by
   have sum := total_le (d := used mem s) (D := 2 ^ 129)
     (fun i lt => by
-      have := count_lt range h lt
+      have := counts i lt
       have := h.O4_short (i + 1) lt
       simp only [used]; omega) n (Nat.le_refl _)
-  have := Nat.mul_le_mul_right (2 ^ 129) range.calls
+  have := Nat.mul_le_mul_right (2 ^ 129) short
   have := h.O4_short 0 (Nat.zero_le _)
   have := h.base_address
   have wide := Nat.mul_le_mul_left (place mem s n) (Kind.width_le K).2
@@ -339,12 +343,15 @@ theorem no_wrap (range : OsChain mem n call r) (h : OsSegmentChain F K mem n cal
   simp only [place] at wide ⊢
   omega
 
-/-- **Order.** As numbers, the pointers of call `i` are whole instances from the base, `P_i ≤ Q_i`, and
-`Q_i` is at most the stop pointer. The condition on the OS says nothing about this order. -/
-theorem order (range : OsChain mem n call r) (h : OsSegmentChain F K mem n call r s) {i : Nat} (lt : i < n) :
+/-- **The instances of all calls and of the OS do not go round the prime.** -/
+theorem no_wrap (range : OsChain mem n call r) (h : OsSegmentChain F K mem n call r s) :
+    s.base.val + place mem s n * K.width < PRIME :=
+  bounded h range.calls (fun _ lt => count_lt range h lt)
+
+private theorem ordered (h : OsSegmentChain F K mem n call r s)
+    (room : s.base.val + place mem s n * K.width < PRIME) {i : Nat} (lt : i < n) :
     (s.before i).val = s.base.val + place mem s i * K.width ∧
       (s.after i).val = s.base.val + (place mem s i + count mem s i) * K.width ∧ (s.after i).val ≤ s.stop.val := by
-  have room := no_wrap range h
   have last := congrArg Fin.val (h.before_eq (Nat.le_refl n))
   rw [← h.O4_last, h.O1_returned, Felt.val_ofNat', Nat.mod_eq_of_lt room] at last
   have here : place mem s i + count mem s i ≤ place mem s n := by
@@ -362,8 +369,36 @@ theorem order (range : OsChain mem n call r) (h : OsSegmentChain F K mem n call 
   rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)] at p q
   exact ⟨p, q, by omega⟩
 
+/-- **Order.** As numbers, the pointers of call `i` are whole instances from the base, `P_i ≤ Q_i`, and
+`Q_i` is at most the stop pointer. The condition on the OS says nothing about this order. -/
+theorem order (range : OsChain mem n call r) (h : OsSegmentChain F K mem n call r s) {i : Nat} (lt : i < n) :
+    (s.before i).val = s.base.val + place mem s i * K.width ∧
+      (s.after i).val = s.base.val + (place mem s i + count mem s i) * K.width ∧ (s.after i).val ≤ s.stop.val :=
+  ordered h (no_wrap range h) lt
+
 private theorem chain_chain (w : Nat) (b : Felt) (k j : Nat) : Chain w (Chain w b k) j = Chain w b (k + j) := by
   simp only [Chain, Felt.add_assoc', ← Felt.ofNat'_add, Nat.add_mul]
+
+/-- The whole-instance premise for a task inside a larger segment. The surrounding program
+needs a checked prefix for its counts and a bound on its stop to give the task a small base. -/
+theorem task_segment (h : OsSegmentChain F K mem n call r s)
+    (checked : RcSegment mem r.received.val r.split.val) (short : n ≤ 2 ^ 64)
+    (stop : s.stop.val < 2 ^ 64) {i : Nat} (lt : i < n) :
+    (s.before i).val < 2 ^ 64 ∧
+    ∀ c, (s.before i).val + c * K.width ≤ (s.after i).val → AirContract F K mem (s.before i) c := by
+  have small : ∀ j, j < n → count mem s j < 2 ^ 128 := by
+    intro j hj
+    obtain ⟨v, at_, _⟩ := h.O3_counted j hj
+    simp only [count, at_, Option.getD_some]
+    exact checked.valid _ (h.O5_cells j hj).1 (h.O5_cells j hj).2 _ at_
+  obtain ⟨p, q, le⟩ := ordered h (bounded h short small) lt
+  rw [Nat.add_mul] at q
+  refine ⟨by omega, ?_⟩
+  intro c fits j hj
+  have start : s.before i = Chain K.width s.base (place mem s i) := by
+    rw [h.before_eq (Nat.le_of_lt lt), Chain, Felt.ofNat'_add, Felt.ofNat'_val]
+  rw [start, chain_chain]
+  exact h.whole (place mem s i + c) (by rw [Nat.add_mul]; omega) _ (by omega)
 
 /-- **Every call of the chain has a good segment of this builtin.** If the pointers of call `i` are `c`
 instances apart, those instances are good. -/
