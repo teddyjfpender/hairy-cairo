@@ -42,7 +42,7 @@ The last step asks `hc-check finished-calls` for each external entry and
 constructor and checks the returned selectors, functions and offsets.
 Any L1 handler prevents a whole-class result in this mode.
 
-**No class in this sample passed every step.** The following identifiers
+**Two of the ten classes passed every step conditionally.** The following identifiers
 are unique prefixes of the full keys in the output.
 
 | Class | Sierra words | Last result |
@@ -50,17 +50,19 @@ are unique prefixes of the full keys in the output.
 | `0x73afa7ea60` | 208 | 0/1 finished entries |
 | `0x1831f06682` | 319 | Incomplete evidence for three `u128_guarantee_mul` statements at 177, 183 and 191 |
 | `0x1b2df6d886` | 658 | 0/2 finished entries |
-| `0x381a97d3d3` | 668 | 0/2 finished entries |
+| `0x381a97d3d3` | 668 | 2/2 conditional entries |
 | `0x17913e3921` | 721 | Both bodies have 1,366 words. Eight differ at offsets 3, 8, 47, 54, 138, 143, 194 and 201 |
-| `0x2b2e247279` | 779 | 0/2 finished entries |
+| `0x2b2e247279` | 779 | 2/2 conditional entries |
 | `0x47793a7bb1` | 818 | Class refused on control flow |
 | `0x78555a54d8` | 966 | 0/2 finished entries |
 | `0xd632f69c8e` | 1,000 | 1/6 finished entries, constructor only |
 | `0x23fa1a77f6` | 1,376 | 1/5 finished entries, constructor only |
 
 Seven classes returned a table of reasons. Of 20 entries, the checker
-accepted two constructors conditionally and refused 18 entries on host
-typing. Reproduce the exact statement reasons from the JSON output before
+accepted six conditionally and refused 14 entries on host typing.
+[Equality on two single cells](../../checker/HairyCairoChecker/Starknet/Typing.lean)
+accounts for four additional entries. A length obtained by subtracting pointers
+can participate in an equality comparison. Neither branch gains a range fact. Reproduce the exact statement reasons from the JSON output before
 extending the typing or control-flow rules. Compare the entry gas assignments
 for the eight-word difference. None of these observations authenticates
 the Sierra ABI or the OS frame of a deployed invocation. A finished-call

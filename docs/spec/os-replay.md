@@ -155,8 +155,24 @@ The `OsObserved.sound` theorem connects an interval of that trace to
 `Certified.sound_in_chain` on [one total memory](os-records.md#a-separate-total-memory-for-the-class-theorem).
 It requires a certified class, a valid call index and `Is`, admission and frame fit,
 the loaded public cells, the start and first halt of the interval, the growth bound,
-prices, the reported result and a conforming host. The command only checks the
-trace, schedule and segment part of this argument. It leaves
+prices, the reported result and a conforming host.
+
+The [window checker](../../checker/HairyCairoChecker/Starknet/OsWindows.lean)
+recovers the two actual trace indices for each frame and checks the whole
+partition independently of the frame parser. `ordered` proves strict separation.
+`coverage` proves that a row is outside the program region exactly when it
+belongs to a recorded window. `valid` relates every member to its dispatch,
+entry, caller frame, first return and address-growth bound. The reader
+requires both the Python and Lean counts to match and uses the same fixed-length
+runner output file for both, mapping it read-only on the Python side.
+
+`OsObserved.checkedCall` uses these results for a selected visit. The caller no
+longer supplies the step interval, first-return proof, initial registers or
+growth inequality separately. The class certificate, ABI and port identity,
+frame fit, loaded cells, halt address, price table, observation and host
+conformance remain explicit. This checks excursions on a supplied relocated trace.
+Identifying them with every required semantic invocation on all accepted runs
+is a separate obligation. The command leaves
 `lean_memory.finished_call_premises` open even on a successful verification.
 
 ## One JSON report from hc

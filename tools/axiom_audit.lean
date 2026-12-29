@@ -238,6 +238,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsObserved.totalSegments
 #print axioms HairyCairoChecker.V1.OsObserved.runToHalt
 #print axioms HairyCairoChecker.V1.OsObserved.sound
+#print axioms HairyCairoChecker.V1.OsWindows.valid
+#print axioms HairyCairoChecker.V1.OsWindows.ordered
+#print axioms HairyCairoChecker.V1.OsWindows.coverage
+#print axioms HairyCairoChecker.V1.OsObserved.checkedCall
 #print axioms HairyCairoChecker.V1.OsTrace.window
 #print axioms HairyCairoChecker.V1.OsTrace.preserves
 #print axioms HairyCairoChecker.V1.OsTrace.periodic

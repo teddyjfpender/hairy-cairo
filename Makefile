@@ -213,6 +213,8 @@ test-hs: hs rs lean check-corelib
 
 test-lean: lean
 	cd spec && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_os_batch.lean --self-test
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/OsWindowControls.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/StarknetTypingControls.lean
 	$(PYTHON) tools/test_os_trace.py
 	cd spec && $(LAKE) env lean -DwarningAsError=true ../tools/check_contract_laws.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean

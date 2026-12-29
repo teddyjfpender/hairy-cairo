@@ -134,6 +134,9 @@ def main (args : List String) : IO Unit := do
     match HairyCairoChecker.V1.OsObserved.recover m tr steps bases with
     | .error e => throw (IO.userError e)
     | .ok t =>
+      ensure (HairyCairoChecker.V1.OsWindows.check tr bases[1]! steps 0 t.windows)
+        "incomplete OS call partition"
+      IO.println s!"Lean checked {t.windows.length} disjoint call windows over {steps} rows."
       ensure (HairyCairoChecker.V1.OsObserved.valid m t) "OS chain rule failed"
       ensure (HairyCairoChecker.V1.OsObserved.batches m t) "modular segment failed"
       if let some F := functions then

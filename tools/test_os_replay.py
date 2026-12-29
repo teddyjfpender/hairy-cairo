@@ -2,13 +2,33 @@
 from pathlib import Path
 import sys
 from types import SimpleNamespace
+import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_os_replay as r  # noqa: E402
 
 
 class Replay(unittest.TestCase):
+    def test_runner_output_has_exact_extent(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            raw = r.REGS.pack(0, 20, 12, 11)
+            for steps, data in [(1, raw), (2, raw), (1, raw+b"x"), (0, b""), (True, raw)]:
+                target = root / "trace.bin"
+                with self.subTest(steps=steps, size=len(data)), patch.object(
+                        r.subprocess, "run", side_effect=lambda *a, **kw: kw["stdout"].write(data)):
+                    if type(steps) is int and steps == 1 and data == raw:
+                        r.runner_trace(root/"runner", root/"input", target, steps)
+                        self.assertEqual(target.read_bytes(), raw)
+                        with self.assertRaises(FileExistsError):
+                            r.runner_trace(root/"runner", root/"input", target, steps)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "runner trace extent"):
+                            r.runner_trace(root/"runner", root/"input", target, steps)
+                target.unlink()
+
     def test_profiles_do_not_mix(self):
         key = next(iter(r.FIXTURES))
         case = r.FIXTURES[key]

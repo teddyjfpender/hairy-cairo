@@ -1,6 +1,6 @@
 import HairyCairoSpec.Trust.OsBatch
 import HairyCairoChecker.Starknet.OsControls
-import HairyCairoChecker.Starknet.OsTrace
+import HairyCairoChecker.Starknet.OsWindows
 import HairyCairoSpec.Trust.OsTaskRange
 import HairyCairoSpec.Trust.OsNames
 
@@ -20,6 +20,10 @@ open HairyCairoSpec.Casm (Memory Registers)
 structure Frame where
   /-- Actual entry and return registers and selected ports. -/
   call : OsCall
+  /-- Index of the first instruction outside the OS program. -/
+  first : Nat
+  /-- Transitions executed before coming back to the OS. -/
+  count : Nat
   /-- Input vector address. -/
   p : Nat
   /-- Output vector address. -/
@@ -41,6 +45,19 @@ def Schedule.call (t : Schedule) (i : Nat) : OsCall :=
   match t.visits[i]? with
   | some v => v.call
   | none => ⟨⟨0,0,0⟩, ⟨0,0,0⟩, none, fun _ => none⟩
+
+/-- Keep the execution interval and the two actual registers of the same call. -/
+def Frame.window (v : Frame) : OsWindows.Window :=
+  ⟨v.first, v.count, v.call.start, v.call.stop⟩
+
+/-- The entire ordered list. No filtering by success, format or builtin usage. -/
+def Schedule.windows (t : Schedule) : List OsWindows.Window :=
+  t.visits.toList.map Frame.window
+
+/-- The window at a chain index belongs to the checked partition. -/
+theorem Schedule.contains {t : Schedule} {j : Nat} (lt : j < t.visits.size) :
+    t.visits[j].window ∈ t.windows :=
+  List.mem_map.mpr ⟨_, Array.mem_toList_iff.mpr (Array.getElem_mem lt), rfl⟩
 
 /-- The seven segment kinds with Trust contracts. -/
 def kinds : List Trust.Kind := [.pedersen, .bitwise, .ecOp, .poseidon, .rc96, .addMod, .mulMod]
@@ -131,7 +148,7 @@ private def read (mem : Memory) (a : Nat) : Except String Felt :=
 private def require (b : Bool) (s : String) : Except String Unit :=
   if b then .ok () else .error s
 
-private def frame (mem : Memory) (legacy : Bool) (start stop update : Registers) :
+private def frame (mem : Memory) (legacy : Bool) (first count : Nat) (start stop update : Registers) :
     Except String Frame := do
   let p := (← read mem (update.fp-6)).val
   let q := (← read mem update.fp).val
@@ -157,7 +174,7 @@ private def frame (mem : Memory) (legacy : Bool) (start stop update : Registers)
     require ((← read mem (args+j)) == (← read mem (p+i)) &&
       (← read mem (back+j)) == (← read mem (q+i))) "selected cells differ"
   let call : OsCall := ⟨start, stop, ports[1]!, fun k => ports[OsValidate.index k]?.join⟩
-  return ⟨call,p,q,rc⟩
+  return ⟨call,first,count,p,q,rc⟩
 
 private def comparison (mem : Memory) (v : Frame) (fp j : Nat) : Except String Unit := do
   let w := ([3,1,2,5,7,6,3,1,7,7] : List Nat).getD j 0
@@ -173,8 +190,9 @@ private def collect (mem : Memory) (tr : Nat → Registers) (steps limit : Nat) 
   let mut visits : Array Frame := #[]
   let mut inside := true
   let mut sent : Option Registers := none
+  let mut first := 0
   let mut entry := tr 0
-  let mut returned : Option Registers := none
+  let mut returned : Option (Nat × Registers) := none
   let mut left := 0
   let mut cursor := (← read mem ((tr 0).fp - 11)).val + 1
   let split ← read mem ((tr 0).fp+5)
@@ -186,6 +204,7 @@ private def collect (mem : Memory) (tr : Nat → Registers) (steps limit : Nat) 
     if pc < 1 || pc ≥ limit then
       if inside then
         require (sent.isSome && returned.isNone) "unmatched OS exit"
+        first := i
         entry := r
         inside := false
     else
@@ -193,7 +212,7 @@ private def collect (mem : Memory) (tr : Nat → Registers) (steps limit : Nat) 
         let some site := sent | throw "unknown incoming call"
         require (pc == site.pc+1 && r.fp == site.fp && entry.fp == site.ap+2 &&
           entry.ap == entry.fp) "unexpected return frame"
-        returned := some r
+        returned := some (i, r)
         inside := true
       if pc == 6919 || pc == 8907 then
         require (sent.isNone && left == 0 && closing == 0 &&
@@ -201,10 +220,10 @@ private def collect (mem : Memory) (tr : Nat → Registers) (steps limit : Nat) 
         sent := some r
       else if pc == 1502 then
         let some site := sent | throw "unmatched update"
-        let some ret := returned | throw "missing return"
+        let some (last, ret) := returned | throw "missing return"
         require (i > 0 && (tr (i-1)).pc == site.pc+15 && r.fp == (tr (i-1)).ap+2)
           "update caller"
-        let v ← frame mem (site.pc == 8907) entry ret r
+        let v ← frame mem (site.pc == 8907) first (last-first) entry ret r
         require (cursor ≤ v.rc && v.rc+10 ≤ split.val) "invalid count reservation"
         cursor := v.rc+10
         visits := visits.push v
@@ -360,5 +379,47 @@ theorem sound {p : Sierra} {a : Class Gas.Costs} {b : Class Artifact} {cap : Nat
   exact cert.sound_in_chain (seg := t.segment) (rangeChain checks.1)
     (fun _ _ _ _ K _ => totalSegments rules mods K) lt here enters fits (fun _ => rfl)
     loaded run halted completion.field short prices shows conforms
+
+
+/-- For an indexed frame, the partition check supplies its extent, start row,
+first return, and growth bound. The class and platform hypotheses must still
+refer to this frame and to the exact same completed memory. -/
+theorem checkedCall {p : Sierra} {a : Class Gas.Costs} {b : Class Artifact} {cap : Nat}
+    {i : HairyCairoSpec.Starknet.Frame cap} {l : Seat} {j limit : Nat}
+    (cert : Certified p a b) (cpu : OsTrace.mismatch (sparse image) tr 0 n = none)
+    (partition : OsWindows.check tr limit n 0 t.windows = true)
+    (rules : totalRules F image t d = true) (mods : batches (sparse image) t = true)
+    (lt : j < t.visits.size) (here : Is p b i l t.call j t.visits[j].call.stop)
+    (enters : HairyCairoChecker.V1.Starknet.turned (b.find i) i = none)
+    (fits : (platform F p cap).fits b i l)
+    (loaded : ∀ c ∈ (platform F p cap).cells b i l, OsTrace.complete image d c.1 = some c.2)
+    (halted : t.visits[j].call.stop.pc = (platform F p cap).halt l)
+    (prices : Tabled p b.code.md ⟨OsTrace.complete image d, l.layout.base + b.code.casm.bytecode.toList.length⟩)
+    {events : Trace Request Reply} {o : Outcome} {k : Nat}
+    (shows : (platform F p cap).read b i l (OsTrace.complete image d) t.visits[j].count
+      t.visits[j].call.stop = (events, o, k))
+    (conforms : (starknet cap).Conforms i [] events) :
+    o.Settled ∧ Accepted F p a i events o := by
+  have checked := OsWindows.valid partition (Schedule.contains lt)
+  have stop : tr (t.visits[j].first + t.visits[j].count) = t.visits[j].call.stop := checked.back
+  have start : t.visits[j].call.start = (platform F p cap).start b i l := by
+    obtain ⟨e, f, he, hf, _⟩ := fits enters
+    have eq := congrArg OsCall.start (here e f he hf)
+    simp only [Schedule.call, Array.getElem?_eq_getElem lt, callOf] at eq
+    change t.visits[j].call.start = l.layout.start ((b.find i).getD 0)
+    rw [he]
+    exact eq
+  have short : t.visits[j].call.start.fp + t.visits[j].count * maxGrowth < 2^64 :=
+    checked.growth
+  rw [start] at short
+  refine sound (k := k) (start := t.visits[j].first) (steps := t.visits[j].count)
+    cert cpu rules mods lt ?_ enters fits loaded (Nat.le_of_lt checked.fits)
+    (checked.entry.trans start) ?_ ?_ short prices ?_ conforms
+  · rw [stop]; exact here
+  · intro r lo hi
+    rw [← halted]
+    exact checked.firstReturn lo hi
+  · rw [stop]; exact halted
+  · rw [stop]; exact shows
 
 end HairyCairoChecker.V1.OsObserved

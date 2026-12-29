@@ -8,7 +8,9 @@ from array import array
 from collections import Counter, defaultdict
 import hashlib
 import json
+import mmap
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -365,17 +367,22 @@ def check_roots(url, header):
              and int(block['new_root'], 16) == header[i], f"wrong boundary at Starknet block {n}")
 
 
-def lean_trace(z, stream, main, steps, calls, reference=None):
+def runner_trace(runner, pie, path, steps):
+    """One file for the segmented reader and Lean. Reject wrong extents before mapping."""
+    with path.open("xb") as dest:
+        subprocess.run([runner.resolve(), pie], check=True, stdout=dest)
+    need(type(steps) is int and steps > 0 and path.stat().st_size == REGS.size * steps, "runner trace extent")
+
+
+def lean_trace(z, trace, main, steps, calls, reference=None):
     """Give Lean the original sparse memory and every unfiltered trace row."""
     from check_os_batch import relocate
     root = Path(__file__).resolve().parents[1]
     _, sizes = relocate(json.loads(z.read("metadata.json")))
     with tempfile.TemporaryDirectory() as d:
-        memory, trace = Path(d) / "memory.bin", Path(d) / "trace.bin"
+        memory = Path(d) / "memory.bin"
         with z.open("memory.bin") as src, memory.open("wb") as dst:
-            import shutil
             shutil.copyfileobj(src, dst)
-        trace.write_bytes(stream)
         extra = ["--records", reference[0]] if reference is not None else []
         out = subprocess.check_output(
             ["lake", "env", "lean", "-DwarningAsError=true", "--run", "../tools/check_os_trace.lean",
@@ -389,6 +396,8 @@ def lean_trace(z, stream, main, steps, calls, reference=None):
                  "incomplete reference check")
         need(f"Lean checked {steps} transitions in {scope} memory." in out.splitlines(),
              "Lean did not confirm the entire trace")
+        need(f"Lean checked {calls} disjoint call windows over {steps} rows." in out.splitlines(),
+             "incomplete Lean call partition")
         need(f"Lean checked the pointer chains for {calls} calls." in out.splitlines(),
              "Lean call count differs from VM observations")
 
@@ -401,8 +410,9 @@ def audit(path, args):
     # historical files before parsing them. Only use trusted inputs and VM binaries.
     with tempfile.TemporaryDirectory() as tmp:
         saved = Path(tmp) / "input.zip"
-        saved.write_bytes(path.read_bytes())
-        digest = hashlib.sha256(saved.read_bytes()).hexdigest()
+        shutil.copyfile(path, saved)
+        with saved.open("rb") as source:
+            digest = hashlib.file_digest(source, "sha256").hexdigest()
         if args.historical:
             need(digest in FIXTURES, "unknown historical PIE")
         with zipfile.ZipFile(saved) as z:
@@ -412,16 +422,18 @@ def audit(path, args):
             if not args.historical:
                 provenance(digest, False, program_hash, None, None, steps)
             compare_sites(meta.program, args.historical)
-            stream = subprocess.check_output([args.runner.resolve(), saved])
-            rows, frames = sites(stream, meta.program.main, steps)
+            trace = saved.with_name("trace.bin")
+            runner_trace(args.runner, saved, trace, steps)
+            with trace.open("rb") as raw, mmap.mmap(raw.fileno(), 0, access=mmap.ACCESS_READ) as stream:
+                rows, frames = sites(stream, meta.program.main, steps)
             checked = getattr(args, "lean", False)
             if checked:
-                lean_trace(z, stream, meta.program.main, steps, len(frames), getattr(args, "reference", None))
+                lean_trace(z, trace, meta.program.main, steps, len(frames), getattr(args, "reference", None))
             observer = getattr(args, "observe_class", None)
             mem = Cells(z, meta)
             if observer is not None:
-                observer.trace(stream, frames, mem)
-            del stream
+                with trace.open("rb") as raw, mmap.mmap(raw.fileno(), 0, access=mmap.ACCESS_READ) as stream:
+                    observer.trace(stream, frames, mem)
             header = [mem[meta.builtin_segments["output"].index, i] for i in range(6)]
             first, last = header[2]+1, header[3]
             provenance(digest, args.historical, program_hash, first, last, steps)

@@ -308,7 +308,10 @@ class CheckClass:
 
     def trace(self, stream, frames, memory):
         """Collect PC bounds and the union of accesses across all calls, before checking a head."""
-        view = memoryview(stream)
+        with memoryview(stream) as view:
+            self._trace(view, frames, memory)
+
+    def _trace(self, view, frames, memory):
         size = replay.REGS.size
         self.visited = {start.pc.segment: set() for _, start, *_ in frames}
         require(not ({0, 1} & self.visited.keys()), "class in program or execution segment")
