@@ -17,14 +17,15 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_os_snapshot import SNAPSHOT, lean_words, rpc, same  # noqa: E402
+from check_os_snapshot import MAIN_BUILTINS, SNAPSHOT, lean_words, rpc, same  # noqa: E402
 
 BINDING = SNAPSHOT.with_name("os-binding.json")
 P = 2**251 + 17 * 2**192 + 1
 # CPU layout 7 (recursive_large_output), in GPS slot order. None marks an inactive slot.
-SLOTS = ["output", "pedersen", "range_check", None, "bitwise", None, None, "poseidon", None, None, None]
+WIDTHS = [1, 3, 1, 2, 5, 7, 16, 6, 1, 7, 7]
 # (cells per instance, ratio in steps)
 RATIOS = {"pedersen": (3, 128), "range_check": (1, 8), "bitwise": (5, 8), "poseidon": (6, 8)}
+SLOTS = [name if name == "output" or name in RATIOS else None for name in MAIN_BUILTINS]
 OFFSET = 21
 MASK = sum(1 << i for i, name in enumerate(SLOTS) if name)
 LOG_CPU_COMPONENT_HEIGHT = 4
@@ -192,7 +193,8 @@ def main_page(program, config, tasks, aux):
 
 def check_loader_fragments(pin, program=None):
     """Compare every instruction in the loader proofs, even in the offline controls."""
-    sites = [(58, 85, "OsValidate", "words"), (752, 757, "OsLoader", "beginWords"),
+    sites = [(58, 85, "OsValidate", "words"), (679, 723, "OsLoaderTables", "words"),
+             (752, 757, "OsLoader", "beginWords"),
              (769, 785, "OsLoader", "testWords")]
     saved = pin["loader_fragments"]
     same("loader sites", sorted(saved), sorted(str(i) for i, *_ in sites))
@@ -202,6 +204,12 @@ def check_loader_fragments(pin, program=None):
         same(f"loader {module}.{name}", lean_words(module, name), expected)
         if program is not None:
             same(f"loader word sequence at {start}", program[start:stop], expected)
+    table = [int(x, 16) for x in saved["679"]]
+    same("loader names", table[1:22:2], [int.from_bytes(n.encode(), "big") for n in MAIN_BUILTINS])
+    same("loader widths", table[23::2], WIDTHS)
+    for i, name in enumerate(MAIN_BUILTINS):
+        if name in RATIOS:
+            same(name + " width", WIDTHS[i], RATIOS[name][0])
 
 
 def page_product(pairs, z, alpha):
@@ -622,15 +630,18 @@ def rebuild(pin, core, repo):
             return Program.Schema().loads(raw.decode())
 
         loader = build("bootloader/bootloader")
+        same("outer loader builtin order", list(loader.builtins), MAIN_BUILTINS)
         validate(pin, core, loader.data)
         supported = json.loads((boot / "bootloader/supported_program_hashes.json").read_text())
         simple = []
         for name in ["simple_bootloader", "no_builtin_simulation_simple_bootloader"]:
             program = build("simple_bootloader/" + name)
+            same(name + " builtin order", list(program.builtins), MAIN_BUILTINS)
             simple.extend([poseidon_hash_many(program.data), calculate_blake2s_hash_from_felt252s(
                 data=program.data, encode=True, prime=program.prime, little_endian=False)])
         same("simple loaders", list(map(hex, simple)), supported["supported_simple_bootloader_hash_list"])
         app = build("circuit_applicative_bootloader/circuit_applicative_bootloader")
+        same("applicative builtin order", list(app.builtins), MAIN_BUILTINS)
         app_hash = compute_program_hash_chain(app, HashFunction.BLAKE)
         same("circuit applicative loader", hex(app_hash), supported["circuit_applicative_bootloader_program_hash"])
         registry = json.loads((circuit / "production_circuit_registry.json").read_text())
@@ -722,6 +733,45 @@ def deployed_fields(key, result, compiled, values):
     return {str(v["id"]): values[v["name"]] for v in variables}
 
 
+def layout_fields(key, result):
+    """Check the public input offsets and each validateBuiltinPointers call in the compiled AST."""
+    contracts = {c["name"]: c["nodes"] for source in result["sources"].values()
+                 for c in source["ast"]["nodes"] if c["nodeType"] == "ContractDefinition"}
+
+    def constants(name):
+        return {v["name"]: int(v["value"]["value"], 0) for v in contracts[name]
+                if v["nodeType"] == "VariableDeclaration" and v["constant"] and
+                v["value"].get("kind") == "number"}
+
+    bits = constants("CairoVerifierContract")
+    for i, name in enumerate(MAIN_BUILTINS[:8]):
+        same(name + " selection bit", bits[name.upper()+"_BUILTIN_BIT"], i)
+    if key == "gps":
+        same("GPS slots", constants("GpsStatementVerifier")["N_BUILTINS"], len(SLOTS))
+        return
+    params = constants("StarkParameters")
+    same("layout tag", params["LAYOUT_CODE"], int.from_bytes(b"recursive_large_output", "big"))
+    same("CPU height", params["LOG_CPU_COMPONENT_HEIGHT"], LOG_CPU_COMPONENT_HEIGHT)
+    same("memory stride", params["PUBLIC_MEMORY_STEP"], PUBLIC_MEMORY_STEP)
+    same("range check limbs", params["RANGE_CHECK_N_PARTS"], 8)
+    offsets = constants("CpuPublicInputOffsetsBase") | constants("CpuPublicInputOffsets")
+    labels = ["N_VERIFIER_FRIENDLY_LAYERS", "LOG_N_STEPS", "RC_MIN", "RC_MAX", "LAYOUT_CODE"]
+    for name in ["program", "execution", "output", *RATIOS]:
+        labels.extend([name.upper()+"_BEGIN_ADDR", name.upper()+"_STOP_PTR"])
+    labels.extend(["PUBLIC_MEMORY_PADDING_ADDR", "PUBLIC_MEMORY_PADDING_VALUE",
+                   "N_PUBLIC_MEMORY_PAGES", "PUBLIC_MEMORY"])
+    same("CPU input offsets", [offsets["OFFSET_"+name] for name in labels], list(range(OFFSET+2)))
+    init, = [x for x in contracts["LayoutSpecific"] if x.get("name") == "layoutSpecificInit"]
+    calls = [x.get("expression", {}) for x in init["body"]["statements"]]
+    checks = [x["arguments"] for x in calls if x.get("nodeType") == "FunctionCall" and
+              x["expression"].get("name") == "validateBuiltinPointers"]
+    for name, (start, stop, ratio, width, count, label) in zip(RATIOS, checks, strict=True):
+        same(name + " initial cell", start["indexExpression"]["name"], "MM_INITIAL_"+name.upper()+"_ADDR")
+        same(name + " stop slot", stop["indexExpression"]["name"], "OFFSET_"+name.upper()+"_STOP_PTR")
+        same(name + " count and label", (count["name"], label["value"]), ("nSteps", name))
+        same(name + " width and ratio", (int(width["value"]), params[ratio["name"]]), RATIOS[name])
+
+
 def solidity(pin, directory):
     """Recompile eight pinned standard JSON inputs. Use only user-supplied local compilers."""
     for key, address in pin["addresses"].items():
@@ -740,6 +790,8 @@ def solidity(pin, directory):
                                           cwd=tmp, input=json.dumps(source).encode())
         result = json.loads(out)
         compiled = result["contracts"][file][name]
+        if key in ("cpu", "gps"):
+            layout_fields(key, result)
         evm = compiled["evm"]
         creation = bytes.fromhex(record["creationBytecode"]["onchainBytecode"][2:])
         same(key + " deployment", record["deployment"]["transactionHash"], pin["creation"][key]["hash"])

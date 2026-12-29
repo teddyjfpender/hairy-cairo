@@ -268,6 +268,8 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsValidateFrame.legacy_returned
 #print axioms HairyCairoSpec.Trust.OsLoader.verify
 #print axioms HairyCairoSpec.Trust.OsLoader.additional
+#print axioms HairyCairoSpec.Trust.OsLoaderTables.tables
+#print axioms HairyCairoSpec.Trust.OsLoaderTables.slot_of_name
 #print axioms HairyCairoSpec.Trust.OsValidate.validate_builtin
 #print axioms HairyCairoSpec.Trust.OsValidate.validation
 #print axioms HairyCairoSpec.Trust.OsValidate.update

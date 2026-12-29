@@ -185,6 +185,10 @@ nothing about those builtins in an inner run.
 The CPU's `CpuVerifier.sol` lines 135–159 bound the log step count below 50 and check the layout
 and PCs. Its `LayoutSpecific.sol` lines 45–118 require output stop below 2^64. For the other selected
 builtins they check the start below 2^64, order and the maximum advance from the step budget.
+The compiler comparison reads all 23 public input offsets through the first page size,
+the layout code, CPU height, public memory stride and number of range-check limbs.
+It follows each of the four calls to `validateBuiltinPointers` in the syntax tree and compares
+its start and stop indices, width and step ratio with the table used by the checker.
 The latter tests alone do not imply an absolute 64-bit stop or whole-instance alignment. The checker
 additionally verifies both properties on these actual values. These observations give no universal
 address-separation result, per-call frame bound or proof about unread cells, partial instances or
@@ -209,6 +213,31 @@ against program words 752–756 and 769–784 before relocation. The [simple loa
 additional length by 64 bit equations. The [outer loader][outer] calls it and then processes outputs,
 which may consume further builtins. Thus the simple loader's returned pointer needs its own bound
 inside the public interval. Direct substitution of the public stop is unjustified.
+
+The [table proof](../../spec/HairyCairoSpec/Trust/OsLoaderTables.lean) covers the 22
+consecutive assertions at words 679–722. A run through that block with a bounded frame gives
+the eleven encoded names at FP + 12 and widths at FP + 23. `slot_of_name` matches a loader
+row to the OS by name, proving the width required by `OsTaskRange.Slot`. The pre- and
+post-execution vectors and actual use of this size pointer still require evidence.
+The checker compares the compiled order of all four loader variants with the OS main ABI.
+
+| Builtin | Loader index | OS validator index | Cells | Active in this outer proof |
+| --- | ---: | ---: | ---: | --- |
+| Output | 0 | — | 1 | Yes |
+| Pedersen | 1 | 0 | 3 | Yes |
+| Range check | 2 | 1 | 1 | Yes |
+| ECDSA | 3 | 2 | 2 | No |
+| Bitwise | 4 | 3 | 5 | Yes |
+| EC-op | 5 | 4 | 7 | No |
+| Keccak | 6 | — | 16 | No |
+| Poseidon | 7 | 5 | 6 | Yes |
+| Segment arena | — | 6 | 3 | No |
+| Range check 96 | 8 | 7 | 1 | No |
+| AddMod | 9 | 8 | 7 | No |
+| MulMod | 10 | 9 | 7 | No |
+
+The last two widths cover headers only. They give no bound on indirect arrays or batch
+progress and do not discharge either modular arithmetic contract.
 
 The [direct task proof](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) also uses words 58–84,
 the [same validator](../../spec/HairyCairoSpec/Trust/OsValidate.lean) as the OS. The loader checks
