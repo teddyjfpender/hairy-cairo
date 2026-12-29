@@ -64,8 +64,9 @@ SHA-256 of all 32-byte big-endian bytecode words, body length, segment boundarie
 original first words, plus the sorted mapping from entry type and selector to offset
 and ordered builtins. It excludes compiler metadata. These are
 reproducibility digests. We trust the endpoint for the response to each key, including
-class identity, state and the contents of the receipts. There is no independent class
-certificate, receipt-commitment proof or proof of the parent chain here.
+class identity, state and the contents of the receipts. The [Sierra identity check](os-class-identity.md) independently recomputes the
+154 Sierra identifiers and compares the selector sets. This leaves the compiled class commitment,
+receipt commitment and authentication of the parent chain open.
 
 ## Generate and check execution artifacts
 
