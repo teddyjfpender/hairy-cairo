@@ -95,13 +95,17 @@ def slices():
     cost = next(line for line in host.splitlines() if line.startswith("def entryCost :"))
     partial("Starknet.Host", "EndToEnd.Observation",
             between(host, "namespace HairyCairoSpec.Starknet", "/-- The reply to `get_execution_info`") + cost + "\n")
-    partial("Contract.Action", "Cairo.Laws Sierra.Libfuncs.System Starknet.Host",
+    bound = next(line for line in source("Sierra.Libfuncs.Storage").splitlines() if line.startswith("def storageBound :"))
+    partial("Sierra.Libfuncs.Storage", "Felt", "namespace HairyCairoSpec.Sierra\n" + bound + "\n")
+    partial("Contract.Action", "Cairo.Laws Sierra.Libfuncs.System Sierra.Libfuncs.Storage Starknet.Host",
             between(source("Contract.Action"), "namespace HairyCairoSpec.Contract",
                     "/-! ## The host decides everything else"))
     partial("Contract.Entry", "Contract.Action",
-            between(source("Contract.Entry"), "namespace HairyCairoSpec.Contract", "/-- **The source fixes everything"))
+            "namespace HairyCairoSpec.Contract\n" +
+            between(source("Contract.Entry"), "open HairyCairoSpec.EndToEnd", "/-- The hash that") +
+            between(source("Contract.Entry"), "def Runs (", "/-- **The source fixes everything"))
     for name in ("Cairo.Check", "Cairo.Surface", "Cairo.Lexer", "Cairo.Elaborate", "Cairo.Parser",
-                 "Contract.Surface", "Contract.Parser"):
+                 "Contract.Surface", "Contract.Parser", "Contract.Project", "Contract.Corelib", "Contract.Scope"):
         text = source(name)
         if name == "Cairo.Lexer":
             text = text.replace("namespace HairyCairoSpec.Cairo",
@@ -111,14 +115,15 @@ def slices():
     partial("Starknet.Reader", "Sierra.Libfuncs.System",
             "namespace HairyCairoSpec.Starknet\nopen HairyCairoSpec.Sierra\n" + registry)
     add("Contract.Elaborate", "import HairyCairoSpec.Starknet.Reader\n" + source("Contract.Elaborate"))
-    stop_at("Contract.Reader", "/-! ## Controls")
+    for name in ("Contract.Unit", "Contract.Reader"):
+        add(name, source(name))
     keccak = "HairyCairoChecker/SierraCasm/Keccak"
     result[keccak] = (ROOT / "checker" / (keccak + ".lean")).read_bytes()
     return result
 
 
 def run_lean(lean, env, work, args, bad=False):
-    result = subprocess.run([lean, *FLAGS, *args], cwd=work, env=env, timeout=300,
+    result = subprocess.run([lean, *FLAGS, *args], cwd=work, env=env, timeout=900,
                             capture_output=True, text=True)
     if bad:
         require(result.returncode != 0 and "source is not the complete counter action tree" in result.stderr,
@@ -150,7 +155,9 @@ def check_source(lean, env, work, source):
     command = ["--run", READER + ".lean", str(path)]
     same(run_lean(lean, env, work, command), "counter_contract: four exact source actions\n", "reader verdict")
     mutations = [(b"write(initial_counter)", b"write(0)"), (b"current + amount", b"current - amount"),
-                 (b"current - amount", b"current + amount"), (b"get_counter", b"read_counter")]
+                 (b"current - amount", b"current + amount"), (b"get_counter", b"read_counter"),
+                 (b"CounterIncreased", b"CounterChanged"), (b"CounterDecreased", b"OtherDecrease"),
+                 (b"decrease_allowed", b"decrease_permitted"), (b"other_contract", b"target_contract")]
     for old, new in mutations:
         require(old in source, "missing mutation site")
         path.write_bytes(source.replace(old, new))

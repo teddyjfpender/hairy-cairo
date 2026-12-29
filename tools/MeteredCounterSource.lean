@@ -41,23 +41,23 @@ def wrap : Expr := .struct [(0, .place (slot 1))]
 def createAction : Act :=
   .take (.int unsigned) first <| .take .address second <| .over extra <|
   .letE (.place (slot 0)) <|
-  .ask storageWrite [[.word 0], [.word countKey], [.at (slot 2) (.int unsigned)]] <|
+  .ask storageWrite [[.word 0], [.word countKey], [.at (slot 2) (.int unsigned)]] none <|
   .letE unitExpr <| .letE wrap <|
-  .ask storageWrite [[.word 0], [.word targetKey], [.at ⟨4,[0]⟩ .address]] <|
+  .ask storageWrite [[.word 0], [.word targetKey], [.at ⟨4,[0]⟩ .address]] none <|
   .letE unitExpr <| .letE unitExpr (.ret [])
 
 def readAction : Act :=
-  .over extra <| .ask storageRead [[.word 0], [.word countKey]] <|
+  .over extra <| .ask storageRead [[.word 0], [.word countKey]] none <|
   .take (.int unsigned) badCount <| .letE (.place (slot 0)) <|
   .ret [.at (slot 1) (.int unsigned)]
 
 def changeAction (op : Ar) (v : Nat) (topic : Felt) : Act :=
-  .ask storageRead [[.word 0], [.word countKey]] <|
+  .ask storageRead [[.word 0], [.word countKey]] none <|
   .take (.int unsigned) badCount <| .letE (.place (slot v)) <|
   .letE (.prim (.ar op unsigned) [.place (slot (v+1)), .place (slot 0)]) <|
-  .ask storageWrite [[.word 0], [.word countKey], [.at (slot (v+2)) (.int unsigned)]] <|
+  .ask storageWrite [[.word 0], [.word countKey], [.at (slot (v+2)) (.int unsigned)]] none <|
   .letE unitExpr <| .letE (.place (slot 0)) <|
-  .ask emitEvent [[.word topic], [.at (slot (v+4)) (.int unsigned)]] <|
+  .ask emitEvent [[.word topic], [.at (slot (v+4)) (.int unsigned)]] none <|
   .letE unitExpr <| .letE unitExpr (.ret [])
 
 def incAction : Act :=
@@ -65,9 +65,9 @@ def incAction : Act :=
 
 def decAction : Act :=
   .take (.int unsigned) first <| .over extra <|
-  .ask storageRead [[.word 0], [.word targetKey]] <|
+  .ask storageRead [[.word 0], [.word targetKey]] none <|
   .take .address badAddress <| .letE wrap <| .letE (.place (slot 2)) <|
-  .ask callContract [[.at ⟨3,[0]⟩ .address], [.word callback], []] <|
+  .ask callContract [[.at ⟨3,[0]⟩ .address], [.word callback], []] none <|
   .take .bool badReply <| .letE (.place (slot 4)) <| .letE (.place (slot 5)) <|
   .test (slot 6)
     (changeAction .sub 7 364451368385661037075321874576483508309644891427381190745986300576661518140)
@@ -83,7 +83,7 @@ def decEntry : Contract.Elab.Entry :=
   ⟨"decrease_counter", false, 868649840632845957108320363961619866010040237027963019701094646503132577433, .ok decAction⟩
 
 def counter : Contract.Elab.Contract :=
-  ⟨"counter_contract", [], [createEntry, readEntry, incEntry, decEntry]⟩
+  ⟨"counter_contract", [], [createEntry, readEntry, incEntry, decEntry], []⟩
 
 -- A partial equality check. Refusal, insufficient fuel or any unsupported
 -- expression yields no proof. Proofs are erased from the executable test.
@@ -121,7 +121,7 @@ private def action : Nat → (x y : Act) → Check (x = y)
     (expression e e').bind fun ⟨he⟩ =>
     (action n a a').bind fun ⟨ha⟩ =>
     some ⟨by rw [he,ha]⟩
-  | n+1, .ask op args a, .ask op' args' a' =>
+  | n+1, .ask op args none a, .ask op' args' none a' =>
     (same op op').bind fun ⟨ho⟩ =>
     (same args args').bind fun ⟨hg⟩ =>
     (action n a a').bind fun ⟨ha⟩ =>
@@ -146,7 +146,7 @@ private def entry : (x y : Contract.Elab.Entry) → Check (x = y)
   | _, _ => none
 
 private def recognize : (c : Contract.Elab.Contract) → Check (c = counter)
-  | ⟨name, [], [a,b,c,d]⟩ =>
+  | ⟨name, [], [a,b,c,d], []⟩ =>
     (same name "counter_contract").bind fun ⟨hn⟩ =>
     (entry a createEntry).bind fun ⟨ha⟩ =>
     (entry b readEntry).bind fun ⟨hb⟩ =>
@@ -155,7 +155,10 @@ private def recognize : (c : Contract.Elab.Contract) → Check (c = counter)
     some ⟨by rw [hn,ha,hb,hc,hd]; rfl⟩
   | _ => none
 
-def read (src : ByteArray) := readContract HairyCairoChecker.Keccak.starknet (some "counter_contract") src
+def sourceFiles (src : ByteArray) : List (List String × ByteArray) :=
+  [(["cairo_level_tests", "contracts", "new_syntax_test_contract"], src)]
+
+def read (src : ByteArray) := readContract HairyCairoChecker.Keccak.starknet (some "counter_contract") (sourceFiles src)
 
 def accepts (src : ByteArray) : Bool :=
   match read src with
@@ -173,11 +176,15 @@ theorem accepts_sound {src : ByteArray} (ok : accepts src) : read src = .ok coun
 
 /-- A reader-independent certificate. The decoded source tokens are the
 printing of a tree whose elaboration gives precisely the four proof targets. -/
-def Spells (src : ByteArray) : Prop :=
-  ∃ cs ts f, Cairo.decode src = .ok cs ∧ Cairo.tokenize cs = .ok ts ∧
-    f.toks = some (ts.map Contract.mark) ∧
-    Contract.Elab.contract HairyCairoChecker.Keccak.starknet f (some "counter_contract")
-      (4 * (ts.map Contract.mark).length + 8) = .ok counter
+def SpellsWith (hash : String → Nat) (src : ByteArray) : Prop :=
+  let files := sourceFiles src
+  ∃ (p : Contract.Elab.Project) (n : Nat),
+    (files.map (·.1)).Nodup ∧
+    files.length = p.length ∧ (∀ x ∈ files.zip p, x.1.1 = x.2.1 ∧
+      ∃ ts, Cairo.tokenize (Contract.letters x.1.2) = .ok ts ∧ x.2.2.toks = some (ts.map Contract.mark)) ∧
+    Contract.Elab.contract hash p ((files.map (·.1)).headD []) (some "counter_contract") n = .ok counter
+
+def Spells := SpellsWith HairyCairoChecker.Keccak.starknet
 
 theorem spells {src : ByteArray} (ok : accepts src) : Spells src :=
   readContract_sound (accepts_sound ok)

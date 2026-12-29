@@ -24,6 +24,7 @@ structure Environment where
   wide : 2 ≤ cap
   tx : Starknet.Tx cap
   cls : Starknet.Hash
+  storageHash : Contract.Hash
 
 def arguments : Operation → List HairyCairoSpec.Felt
   | .get => []
@@ -122,7 +123,7 @@ def ending (r : Receipt) : EndToEnd.Ending :=
 
 def conforms (env : Environment) (address : AddressValue) (c : Command) (r : Receipt) : Prop :=
   ∃ t, r.ops.mapM exchange = some t ∧
-    Contract.Runs counter.program (body c.operation) (price c.operation)
+    Contract.Runs env.storageHash counter.program (body c.operation) (price c.operation)
       (frame env address c) t (ending r)
 
 variable {env : Environment} {address : AddressValue} {c : Command} {r : Receipt} {s : World}
@@ -140,7 +141,7 @@ private theorem exhausted
 private theorem ran {t : History} {f : Contract.Final}
     (paid : ¬ c.limits.gas.val - 10000 < price c.operation)
     (ops : r.ops.mapM exchange = some t)
-    (shown : (body c.operation).Shows [] [] (arguments c.operation) t f)
+    (shown : (body c.operation).Shows env.storageHash [] [] (arguments c.operation) t f)
     (out : ending r = f.ending) :
     conforms env address c r := by
   refine ⟨t, ops, ?_⟩
