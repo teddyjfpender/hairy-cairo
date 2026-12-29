@@ -233,6 +233,7 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsObserved.segmentChain
 #print axioms HairyCairoChecker.V1.OsObserved.sparse_completion
 #print axioms HairyCairoChecker.V1.OsObserved.modularChain
+#print axioms HairyCairoChecker.V1.OsObserved.allSegments
 #print axioms HairyCairoChecker.V1.OsTrace.window
 #print axioms HairyCairoChecker.V1.OsTrace.preserves
 #print axioms HairyCairoChecker.V1.OsTrace.periodic

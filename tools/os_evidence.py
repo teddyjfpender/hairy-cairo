@@ -72,7 +72,7 @@ def inspect(path, historical, sha):
                     words=sizes[0], segment_count=len(sizes), declared_steps=steps)
 
 
-def run(args):
+def run(args, on_replay=None):
     pin = json.loads(snapshot.SNAPSHOT.read_text())
     snapshot.check_lean_fragments()
     data = dict(schema="hc.os.evidence.v1", action=args.action,
@@ -105,14 +105,23 @@ def run(args):
         if args.action == "inspect":
             return data
         data["runner_sha256"] = digest(args.runner)
-        obs, _ = replay.audit(pie, args)
+        if args.action == "verify":
+            table = Path(tmp) / "reference.txt"
+            with table.open("w", encoding="ascii") as out:
+                lanes = records.audit(pie, args, records.references(), out)
+            missing = sum(sum(r["missing_outputs"]) for r in lanes["records"].values())
+            args.reference = (table.resolve(), missing)
+            data["lean_memory"] = dict(reference_outputs_filled=missing,
+                                       reference_sha256=digest(table), scope="finite builtin tables")
+        elif args.lean:
+            data["lean_memory"] = dict(reference_outputs_filled=0, scope="original sparse PIE")
+        obs, identity = replay.audit(pie, args)
         replay.need(obs["sha256"] == sha and obs["steps"] == data["archive"]["declared_steps"],
                     "inconsistent replay")
         replay.need(not args.lean or obs["lean_steps"] == obs["steps"], "incomplete Lean check")
         data["replay"] = obs
         data["assumptions"] = {k: "observed in this replay" for k in data["assumptions"]}
         if args.action == "verify":
-            lanes = records.audit(pie, args, records.references())
             key, counts, _ = batch.audit(pie, args.historical, allow_empty=True)
             replay.need(key == sha == lanes["sha256"] and obs["blocks"] == lanes["blocks"],
                         "different archives checked")
@@ -120,6 +129,8 @@ def run(args):
             data["modular_batches"] = counts
         replay.need(digest(pie) == sha and digest(args.runner) == data["runner_sha256"],
                     "inputs changed during verification")
+        if on_replay is not None:
+            on_replay(obs, identity)
     return data
 
 

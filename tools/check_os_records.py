@@ -130,7 +130,7 @@ def extract(z, meta, counts):
     return first+1, last, {name: slots[meta.builtin_segments[name].index] for name in TRACKED}
 
 
-def compare(name, cells, reference, require_complete=False):
+def compare(name, cells, reference, require_complete=False, rows_out=None):
     """Never convert a hole to zero or drop an entire row with sparse outputs."""
     k, width = INPUTS[name], WIDTH[name]
     need(len(cells) % width == 0, "partial record extent")
@@ -162,6 +162,8 @@ def compare(name, cells, reference, require_complete=False):
                 raise ValueError(f"{name} output mismatch at offset {start+k+lane}")
             assigned += 1
             present[lane] += 1
+        if rows_out is not None and expected:
+            print(segment, start, *expected, file=rows_out)
         full += assigned == len(expected)
         empty += assigned == 0 and bool(expected)
     rows = len(cells)//width
@@ -170,7 +172,7 @@ def compare(name, cells, reference, require_complete=False):
                 checked_outputs=present, missing_outputs=[rows-n for n in present])
 
 
-def audit(path, args, refs):
+def audit(path, args, refs, rows_out=None):
     from starkware.cairo.bootloaders.hash_program import HashFunction, compute_program_hash_chain
     from starkware.cairo.lang.vm.cairo_pie import CairoPieMetadata
 
@@ -190,7 +192,7 @@ def audit(path, args, refs):
         compare_sites(meta.program, args.historical)
         first, last, cells = extract(z, meta, res["builtin_instance_counter"])
     provenance(digest, args.historical, program_hash, first, last, res["n_steps"])
-    summary = {name: compare(name, cells[name], refs[name], args.require_complete)
+    summary = {name: compare(name, cells[name], refs[name], args.require_complete, rows_out)
                for name in TRACKED}
     return dict(sha256=digest, blocks=[first, last], program_hash=hex(program_hash),
                 steps=res["n_steps"], cairo_lang=version("cairo-lang"),

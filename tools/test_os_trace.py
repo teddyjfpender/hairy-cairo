@@ -33,6 +33,34 @@ class Trace(unittest.TestCase):
     def test_return(self):
         self.check(RET + FRAME, ROW, "Lean checked 1 transitions", True)
 
+    def test_reference_controls(self):
+        # Only the table is under test. The deliberately missing OS frame must
+        # fail after either a consistent observation or a proposed fill.
+        with tempfile.TemporaryDirectory() as d:
+            m, t, table = (Path(d) / name for name in ("mem", "trace", "rows"))
+            t.write_bytes(struct.pack("<4Q", 0, 16090, 13, 13))
+            inputs = cell(3, 0, 1) + cell(3, 1, 2)
+            complete = inputs + cell(3, 2, 3)
+            for data, lines, reason in [
+                (complete, "3 0 3", "Proposed 0"),
+                (inputs, "3 0 3", "Proposed 1"),
+                (complete, "3 0 4", "observed output differs"),
+                (complete, "3 1 3", "reference position"),
+                (complete, "3 0 3\n3 0 3", "unexpected extra reference"),
+                (b"", "3 0 3", "missing reference input"),
+                (inputs, "3 0 " + str(2**254), "noncanonical reference"),
+            ]:
+                with self.subTest(reason=reason):
+                    m.write_bytes(data)
+                    table.write_text(lines + "\n")
+                    result = subprocess.run(
+                        ["lake", "env", "lean", "-DwarningAsError=true", "--run",
+                         "../tools/check_os_trace.lean", "--records", table, m, t, "16090", "1",
+                         "16091", "13", "0", "3", *(["0"] * 11)],
+                        text=True, capture_output=True, cwd=ROOT / "checker")
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(reason, result.stdout + result.stderr)
+
     def test_controls(self):
         for memory, trace, reason in [
             (RET, ROW, "VM step 0 failed"),

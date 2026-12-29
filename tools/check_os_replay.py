@@ -365,7 +365,7 @@ def check_roots(url, header):
              and int(block['new_root'], 16) == header[i], f"wrong boundary at Starknet block {n}")
 
 
-def lean_trace(z, stream, main, steps, calls):
+def lean_trace(z, stream, main, steps, calls, reference=None):
     """Give Lean the original sparse memory and every unfiltered trace row."""
     from check_os_batch import relocate
     root = Path(__file__).resolve().parents[1]
@@ -376,10 +376,17 @@ def lean_trace(z, stream, main, steps, calls):
             import shutil
             shutil.copyfileobj(src, dst)
         trace.write_bytes(stream)
+        extra = ["--records", reference[0]] if reference is not None else []
         out = subprocess.check_output(
             ["lake", "env", "lean", "-DwarningAsError=true", "--run", "../tools/check_os_trace.lean",
-             memory, trace, str(main), str(steps), *map(str, sizes)], cwd=root / "checker", text=True)
-        need(f"Lean checked {steps} transitions in sparse PIE memory." in out.splitlines(),
+             *extra, memory, trace, str(main), str(steps), *map(str, sizes)], cwd=root / "checker", text=True)
+        scope = "sparse PIE"
+        if reference is not None:
+            scope = "completed builtin"
+            need(f"Proposed {reference[1]} missing builtin outputs." in out.splitlines() and
+                 "Lean checked all seven segment kinds on the proposed completion." in out.splitlines(),
+                 "incomplete reference check")
+        need(f"Lean checked {steps} transitions in {scope} memory." in out.splitlines(),
              "Lean did not confirm the entire trace")
         need(f"Lean checked the pointer chains for {calls} calls." in out.splitlines(),
              "Lean call count differs from VM observations")
@@ -408,7 +415,7 @@ def audit(path, args):
             rows, frames = sites(stream, meta.program.main, steps)
             checked = getattr(args, "lean", False)
             if checked:
-                lean_trace(z, stream, meta.program.main, steps, len(frames))
+                lean_trace(z, stream, meta.program.main, steps, len(frames), getattr(args, "reference", None))
             observer = getattr(args, "observe_class", None)
             if observer is not None:
                 observer.trace(stream, frames)

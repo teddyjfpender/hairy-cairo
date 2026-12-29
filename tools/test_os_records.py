@@ -43,6 +43,11 @@ class Records(unittest.TestCase):
         self.assertEqual(slots["range_check96"], [])
         self.assertEqual(records.compare("bitwise", slots["bitwise"], bitwise)["partial"], 1)
 
+    def test_reference_rows(self):
+        data = io.StringIO()
+        records.compare("bitwise", [5, 6, None, None, 7], bitwise, rows_out=data)
+        self.assertEqual(data.getvalue(), "6 0 4 3 7\n")
+
     def test_address_and_field(self):
         for bad in [(6, 4, 7), (6, 5, 0), (6, 2, records.PRIME), (6, 2, 1 << 255)]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):

@@ -1,3 +1,4 @@
+import Std.Data.HashMap
 import HairyCairoChecker.Starknet.OsObserved
 
 /-! Replay a PIE's memory.bin and every row of the Rust VM trace in Lean.
@@ -55,7 +56,57 @@ private def row (bases : Array Nat) (raw : ByteArray) (steps i : Nat) : Register
   let pc := (locate bases (u64 raw k) (u64 raw (k+8)) false).getD 0
   if ap ≤ bases[2]! ∧ fp ≤ bases[2]! then ⟨pc,ap,fp⟩ else ⟨0,0,0⟩
 
+private abbrev Table := Std.HashMap (Nat × List Nat) (List Felt)
+
+/-- Read one reference output tuple for each recorded invocation of a numeric
+builtin. Keys are taken from the CPU memory. Missing inputs fail. Only holes in
+the output lanes may be filled. The original sparse array is immutable. -/
+private def tables (path : String) (bases : Array Nat) (original : Array (Option Felt)) :
+    IO (Array (Option Felt) × HairyCairoSpec.Trust.AirFns × Nat) := do
+  let f ← IO.FS.Handle.mk path .read
+  let mut filled := original
+  let mut n := 0
+  let mut table : Table := {}
+  -- TRACKED order in check_os_replay.py. Both range segments have no outputs.
+  for (seg, k, w) in [(3,2,3), (9,3,6), (6,2,5), (7,5,7)] do
+    let size := bases[seg+1]! - bases[seg]!
+    ensure (size % w == 0) "partial reference record"
+    for i in [:size / w] do
+      let line := (← f.getLine).trimAscii.toString
+      let s :: off :: ys := line.splitOn " " | throw (IO.userError "missing reference row")
+      ensure ((← nat s) == seg && (← nat off) == i*w && ys.length == w-k)
+        "reference position or arity"
+      let pos := bases[seg]! + i*w
+      let mut xs : Array Nat := #[]
+      for j in [:k] do
+        let some v := original[pos+j]! | throw (IO.userError "missing reference input")
+        xs := xs.push v.val
+      let mut out : Array Felt := #[]
+      for y in ys do
+        let a := pos+k+out.size
+        let v ← nat y
+        ensure (v < PRIME) "noncanonical reference output"
+        let val := Felt.ofNat' v
+        match original[a]! with
+        | some present => ensure (val == present) "observed output differs from reference"
+        | none =>
+          n := n+1
+          filled := filled.set! a (some val)
+        out := out.push val
+      let key := (seg, xs.toList)
+      if let some prev := table[key]? then
+        ensure (prev == out.toList) "inconsistent builtin reference"
+      else
+        table := table.insert key out.toList
+  ensure (← f.getLine).isEmpty "unexpected extra reference row"
+  let lookup (s : Nat) (xs : List Felt) := table[(s,xs.map Fin.val)]?.getD []
+  return (filled, ⟨lookup 3, lookup 9, lookup 7⟩, n)
+
+
 def main (args : List String) : IO Unit := do
+  let (refs, args) := match args with
+    | "--records" :: path :: rest => (some path, rest)
+    | _ => (none, args)
   let memory :: stepsFile :: entry :: budget :: rest := args
     | throw (IO.userError "memory.bin trace.bin main steps sizes...")
   let start ← nat entry
@@ -67,7 +118,14 @@ def main (args : List String) : IO Unit := do
   ensure (bases.back! < 2^64) "relocation overflow"
   let raw ← IO.FS.readBinFile stepsFile
   ensure (raw.size == steps * 32) "truncated or extended trace"
-  let cells ← image bases (← IO.FS.readBinFile memory)
+  let original ← image bases (← IO.FS.readBinFile memory)
+  let (cells, functions) ← match refs with
+    | none => pure (original, none)
+    | some path => do
+      ensure (start == 16077 || start == 16090) "unknown OS main"
+      let (filled, F, count) ← tables path bases original
+      IO.println s!"Proposed {count} missing builtin outputs."
+      pure (filled, some F)
   let tr := row bases raw steps
   let fp := bases[1]!+13
   ensure (tr 0 == ⟨1+start,fp,fp⟩) "wrong main frame"
@@ -78,7 +136,11 @@ def main (args : List String) : IO Unit := do
     | .ok t =>
       ensure (HairyCairoChecker.V1.OsObserved.valid m t) "OS chain rule failed"
       ensure (HairyCairoChecker.V1.OsObserved.batches m t) "modular segment failed"
+      if let some F := functions then
+        ensure (HairyCairoChecker.V1.OsObserved.records F m t) "ordinary builtin premise failed"
+        IO.println "Lean checked all seven segment kinds on the proposed completion."
       IO.println s!"Lean checked the pointer chains for {t.visits.size} calls."
   if let some i := mismatch m tr 0 steps then
     throw (IO.userError s!"VM step {i} failed at {repr (tr i)}, next {repr (tr (i+1))}")
-  IO.println s!"Lean checked {steps} transitions in sparse PIE memory."
+  let scope := if refs.isSome then "completed builtin" else "sparse PIE"
+  IO.println s!"Lean checked {steps} transitions in {scope} memory."

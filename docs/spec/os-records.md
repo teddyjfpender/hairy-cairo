@@ -94,3 +94,24 @@ For a matching December PIE omit `--historical`. The six-block archive fails
 that program check. Adding `--require-complete` in historical mode rejects the
 same archive at missing Poseidon offset 10. This stricter option requires every
 output cell to be present.
+
+## Which memory the checker uses
+
+`hc os replay --lean` checks the sparse memory, including holes.
+`hc os verify` additionally computes a finite table using the pinned
+reference functions. The table carries segment indices, offsets and expected
+outputs. The [Lean reader](../../tools/check_os_trace.lean) reads inputs from
+the CPU memory, rejects conflicting entries for identical inputs, compares
+every observed output and fills only missing builtin outputs in a separate
+array. It rejects a missing input, duplicate or misplaced row, incorrect
+arity, noncanonical value or trailing data. The report names the number
+of fills and the SHA-256 of this reference file.
+
+The CPU transitions, recovered endpoints, pointer tests, ordinary instance
+rules and modular batch checks then run on that same array with field-address
+aliasing. The [allSegments theorem](../../checker/HairyCairoChecker/Starknet/OsObserved.lean)
+combines the checks for the five ordinary kinds and the two modular ones.
+Lean computes bitwise and range bounds directly. Pedersen, Poseidon and EC-op
+use the finite table on the observed inputs. Neither the table nor the kernel
+theorem establishes that the deployed AIR enforces those functions or that
+an accepted proof admits this completion. Other memory holes remain absent.

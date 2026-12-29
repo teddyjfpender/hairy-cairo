@@ -104,6 +104,25 @@ theorem modularChain {cells : Array (Option Felt)} (h : valid (sparse cells) t =
   exact OsBatch.whole (lo := (t.segment k.kind).base) (hi := (t.segment k.kind).stop)
     (List.all_eq_true.mp ok k has) (sparse_completion cells) F
 
+/-- Whole records for ordinary builtins, tested against the supplied functions. -/
+def records (F : AirFns) (m : Memory) (t : Schedule) : Bool :=
+  plain.all fun K => segmentB F K m t.visits.size t.call t.range (t.segment K) .whole
+
+/-- All seven segment predicates, on precisely the memory used for the range chain.
+The supplied functions can be finite reference tables. This does not identify them
+with deployed AIR functions outside the recorded inputs. -/
+theorem allSegments {cells : Array (Option Felt)} {F : AirFns} (h : valid (sparse cells) t = true)
+    (ok : batches (sparse cells) t = true) (test : records F (sparse cells) t = true)
+    (K : Trust.Kind) : OsSegmentChain F K (sparse cells) t.visits.size t.call t.range (t.segment K) := by
+  have regular (J : Trust.Kind) (mem : J ∈ plain) (supported : J ∈ kinds) :
+      OsSegmentChain F J (sparse cells) t.visits.size t.call t.range (t.segment J) :=
+    segmentChain h supported ((segmentB_iff mem (sparse_completion cells).field .whole).mp
+      (List.all_eq_true.mp test J mem))
+  cases K
+  case addMod => exact modularChain h ok .add F
+  case mulMod => exact modularChain h ok .mul F
+  all_goals exact regular _ (by decide) (by decide)
+
 private def read (mem : Memory) (a : Nat) : Except String Felt :=
   match mem a with
   | some v => .ok v
