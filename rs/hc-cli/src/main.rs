@@ -27,6 +27,7 @@ mod manifest;
 mod names;
 mod near;
 mod op;
+mod os;
 mod output;
 mod places;
 mod problem;
@@ -68,6 +69,8 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Inspect, replay or verify evidence for a Starknet OS run.
+    Os(os::Options),
     /// Compile a program or read a contract class, and report what is proved about it.
     Certify(certify::Options),
     /// Run a function in the official Cairo VM, and show its result or its panic.
@@ -708,6 +711,7 @@ fn execute(command: Command) -> Result<(), Failure> {
         | Command::Explain(_)
         | Command::Optimize { .. }
         | Command::Verify { .. } => {}
+        Command::Os(options) => os::run(&options)?,
         Command::Build(options) => project::run(&options)?,
         Command::CompileClosed { source, out, target_cairo, pipeline } => {
             closed::process(&source, &out, target_cairo, pipeline, false)?;

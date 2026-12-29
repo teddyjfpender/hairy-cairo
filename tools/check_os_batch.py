@@ -75,7 +75,7 @@ def read(z, keys):
     return found
 
 
-def extract(z):
+def extract(z, *, allow_empty=False):
     """Keep headers, exactly the referenced triples, and their four-limb operands."""
     meta = json.loads(z.read("metadata.json"))
     counts = json.loads(z.read("execution_resources.json"))["builtin_instance_counter"]
@@ -87,7 +87,9 @@ def extract(z):
         need(size % 7 == 0 and counts[name+"_builtin"] == size//7, "wrong modular extent")
         ends.extend([bases[seg], bases[seg]+size])
         keys.update(encoded(Ptr(seg, off)) for off in range(size))
-    need(ends[0] < ends[1] or ends[2] < ends[3], "no modular rows in this run")
+    if ends[0] == ends[1] and ends[2] == ends[3]:
+        need(allow_empty, "no modular rows in this run")
+        return ends, {}
     headers = read(z, keys)
     triples, limbs, offsets = [], set(), set()
     cells = {}
@@ -155,35 +157,46 @@ def compare(ends, cells):
     return counts
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--historical", action="store_true", help="only the pinned September PIEs")
-    parser.add_argument("pie", type=Path)
-    args = parser.parse_args()
+def audit(pie, historical, *, allow_empty=False):
+    """Check a private copy and return its digest and measured counts."""
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp)/"input.zip"
-        archive.write_bytes(args.pie.read_bytes())
+        archive.write_bytes(pie.read_bytes())
         with archive.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
-        if args.historical:
+        if historical:
             need(digest in FIXTURES, "unknown historical PIE")
         with zipfile.ZipFile(archive) as z:
-            if not args.historical:
+            if not historical:
                 from starkware.cairo.bootloaders.hash_program import HashFunction, compute_program_hash_chain
                 from starkware.cairo.lang.vm.cairo_pie import CairoPieMetadata
                 program = CairoPieMetadata.Schema().loads(z.read("metadata.json")).program
                 provenance(digest, False, compute_program_hash_chain(program, HashFunction.BLAKE), None, None, None)
-            ends, cells = extract(z)
+            ends, cells = extract(z, allow_empty=allow_empty)
         path = Path(tmp)/"cells.txt"
         with path.open("w") as out:
             print(*ends, file=out)
             for key, value in sorted(cells.items()):
                 print(key, value, file=out)
-        subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
-                        "../tools/check_os_batch.lean", str(path)], cwd=ROOT/"spec", check=True)
-        print(json.dumps(compare(ends, cells), sort_keys=True))
-        print("Historical" if args.historical else "December snapshot", digest)
-        print("PIE observations only. Circuit execution and deployed AIR correspondence remain open.")
+        result = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
+                        "../tools/check_os_batch.lean", str(path)], cwd=ROOT/"spec", check=True, stdout=subprocess.PIPE, text=True)
+        counts = compare(ends, cells)
+        a, b = (counts[name]["rows"] for name in FAMILIES)
+        need(f"Checked {a} AddMod and {b} MulMod rows in {len(cells)} observed cells."
+             in result.stdout.splitlines(), "Lean batch measurements disagree")
+        return digest, counts, result.stdout
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--historical", action="store_true", help="only the pinned September PIEs")
+    parser.add_argument("pie", type=Path)
+    args = parser.parse_args()
+    digest, counts, output = audit(args.pie, args.historical)
+    print(output, end="")
+    print(json.dumps(counts, sort_keys=True))
+    print("Historical" if args.historical else "December snapshot", digest)
+    print("PIE observations only. Circuit execution and deployed AIR correspondence remain open.")
 
 
 if __name__ == "__main__":

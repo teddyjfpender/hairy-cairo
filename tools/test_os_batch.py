@@ -31,7 +31,7 @@ class Modular(unittest.TestCase):
             16: [0, 4, 8, 0, 4, 12],
         }
 
-    def extract(self, duplicate=False):
+    def extract(self, duplicate=False, allow_empty=False):
         buf = io.BytesIO()
         memory = bytearray()
         for segment, words in self.rows.items():
@@ -47,7 +47,7 @@ class Modular(unittest.TestCase):
             z.writestr("execution_resources.json", json.dumps(self.resources))
             z.writestr("memory.bin", memory)
         with zipfile.ZipFile(buf) as z:
-            return batch.extract(z)
+            return batch.extract(z, allow_empty=allow_empty)
 
     def test_shared_values_different_offset_rows(self):
         bounds, mem = self.extract()
@@ -86,6 +86,16 @@ class Modular(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing"):
                 self.extract()
             self.rows[segment][0] = original
+
+    def test_empty_is_zero_evidence(self):
+        for k in batch.FAMILIES:
+            self.meta["builtin_segments"][k]["size"] = 0
+            self.resources["builtin_instance_counter"][k+"_builtin"] = 0
+        self.rows.clear()
+        with self.assertRaisesRegex(ValueError, "no modular rows"):
+            self.extract()
+        counts = batch.compare(*self.extract(allow_empty=True))
+        self.assertTrue(all(c["rows"] == c["batches"] == 0 for c in counts.values()))
 
     def test_header_extent(self):
         self.meta["builtin_segments"]["add_mod"]["size"] = 6

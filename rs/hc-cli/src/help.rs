@@ -29,6 +29,7 @@ const GROUPS: [(&str, &[&str]); 4] = [
     (
         SINGLE_STEPS,
         &[
+            "os",
             "build",
             "compile",
             "compile-cairo",

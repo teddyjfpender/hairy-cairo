@@ -150,3 +150,37 @@ The check does not prove that all possible executions take one of the observed
 paths or that each recovered port equals the Sierra parameter of a certified class.
 For the separate check of entry metadata and executed class words, see
 [the corpus protocol](os-corpus.md).
+
+## One JSON report from hc
+
+Use a trusted checkout, environment and runner. The `os` subcommand runs the
+Python tools in the explicitly selected checkout. It never downloads a runner.
+From that checkout, with the files from the reproduction above:
+
+```sh
+hc os inspect --repo .
+hc os inspect --repo . --eth https://eth.drpc.org --finalized
+hc os inspect --repo . --python "$work/env/bin/python" --historical "$work/15627905-15627907.zip"
+hc os replay --repo . --python "$work/env/bin/python" --runner "$runner" \
+  --historical --check-assumptions "$work/15627905-15627907.zip"
+hc os verify --repo . --python "$work/env/bin/python" --runner "$runner" \
+  --historical --report "$work/os.json" "$work/15627905-15627907.zip"
+```
+
+Without a PIE, inspect compares the checked-in word fragments with the Lean
+declarations and prints the pin. The optional finalized comparison reopens
+the review on changed Core getters. A failed request leaves status unknown.
+With a PIE, inspect also compares its header, declared steps, code sites and
+program hash. Remove `--historical` for the December hash. It is required by
+default. `--require-pinned-program` makes that requirement explicit and
+conflicts with `--historical`.
+
+Replay adds secure execution and all six sets of pointer checks. Verify also
+runs the Lean trace and schedule check, the [numeric checks](os-records.md)
+and the [batch checker](../../tools/check_os_batch.lean). Use
+`--require-complete` to reject missing numeric output lanes. The report is
+written after all requested checks pass, and an existing path fails. CI should
+check the exit status and use a fresh output path. Only the separate
+[volume gate](os-corpus.md) counts distinct heights and checks class words
+against RPC. No subcommand changes the trust policy, proves public binding,
+certifies a deployed verifier or records owner approval.

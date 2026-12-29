@@ -58,6 +58,7 @@ def compare_core(pin, call, *, finalized=False):
             raise ValueError(f"invalid ABI word for {key}")
         same(key, value.lower(), f"{int(pin[key], 16):#066x}")
     print(f"Core getters match at Ethereum block {height} ({block['hash']})")
+    return {"height": height, "hash": block["hash"]}
 
 
 # Exact, program-relative, half-open slices. The name of a call site covers just
