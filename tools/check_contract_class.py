@@ -228,6 +228,21 @@ def chain_job(args, artifact, job, work, plan):
     return dict(job, chain=dict(seen, chain=rows)), rows
 
 
+def check_pointer_controls(compiled, calls, result):
+    """Match the slots actually changed in Lean against the upstream compiled class, including their order."""
+    builtins = {(kind, int(entry["selector"], 16)): ["air." + b for b in entry["builtins"]]
+                for kind, entries in compiled["entry_points_by_type"].items() for entry in entries}
+    expected = [builtins[c["kind"].upper(), int(c["selector"])] for c in calls]
+    require(result["slots"] == expected, f"changed ABI slots differ from the compiled class: {result['slots']} vs {expected}")
+    for ending in ("returned", "panicked"):
+        used = {name for call, names in zip(calls, expected, strict=True) if call["ending"] == ending for name in names}
+        require({"air.range_check", "air.pedersen"} <= used, f"no range-check and Pedersen slot tests on {ending}")
+    active = {"air.range_check", "air.pedersen", "air.poseidon", "air.bitwise"}
+    require(active <= set(result["endpoints"]), f"missing endpoint controls: {result['endpoints']}")
+    print(f"chain: refused {2 * len(result['endpoints'])} changed boundaries (O1) and "
+          f"{2 * sum(map(len, expected))} changed argument and return pointers (O2)", flush=True)
+
+
 def native():
     """The shared libraries of the specification and the checker, in load order."""
     out = [p for part in ("spec", "checker") for p in sorted((ROOT / part / ".lake/build/lib").glob("libHairyCairo*"))
@@ -379,6 +394,7 @@ def hashed(args, work):
     require(row["chain"] == len(plan) and row["moved"] >= 2, f"too few calls use range checks: {row}")
     for key in ("pedersen", "poseidon", "bitwise", "calls"):
         require(row[key], f"the chain has no {key}")
+    check_pointer_controls(json.loads((work / "balances/compiled.json").read_text()), ends, row)
     print(f"chain: {row['chain']} calls in one memory meet all premises of sound_in_chain, with {row['calls']} system calls, {row['pedersen']} "
           f"Pedersen, {row['poseidon']} Poseidon and {row['bitwise']} bitwise records. Refused with one other word: {row['checks']} "
           f"checks of the calling program, {row['records']} cells of records, {row['words']} range checks", flush=True)

@@ -18,7 +18,8 @@ all premises of `Contract.OpenZeppelin.summarized` for the run, and the answer h
 
 With `chain` a job has several calls of one class in one run. `chain` must accept the memory for all conditions on
 the operating system, and `inChain` gives all premises of `Certified.sound_in_chain` for each call. The program that
-makes the calls is `bench/host/runner/src/chain.rs`. It is not the operating system of Starknet. -/
+makes the calls is `bench/host/runner/src/chain.rs`. It is not the operating system of Starknet.
+Run with `--pointer-controls` to test just the hand-built two-call memory, without the compiled class. -/
 
 open HairyCairoSpec HairyCairoSpec.EndToEnd HairyCairoSpec.Starknet
 open HairyCairoSpec.Trust (Ports OsCall OsRange OsSegment)
@@ -279,7 +280,69 @@ private def pointers (m : Casm.Memory) (calls : List OsCall) (port : OsCall → 
   -- Only the first pointer and the returned ones: the conditions compare them with what each call got.
   return (first :: after, after)
 
+/-- Freeze the clean witness. For O1 move one claimed boundary in by one instance, without
+changing the endpoints of the calling program. For O2 change one actual stack word at a time.
+Require the intended rule alone to fail in that segment, then check that the chain refuses it.
+The boundaries are synthetic, not a verifier's public input. -/
+private def pointerControls (F : Trust.AirFns) (p : V1.Sierra) (cells : Array Felt) (l : List Visit)
+    (r : OsRange) (seg : Trust.Kind → OsSegment) (order : List (Option Trust.Kind)) :
+    Except String (List String × List (List String)) := do
+  let call := visits p l
+  let check := fun (words : Array Felt) (range : OsRange) (other : Trust.Kind → OsSegment)
+      (k : Option Trust.Kind) (rc : OsControls.RangeRule) (builtin : OsControls.SegmentRule) => do
+    let m := solid words
+    match k with
+    | none =>
+      let failed := OsControls.RangeRule.all.filter fun x => !OsControls.rangeB m l.length call range x
+      need (failed == [rc]) s!"range check: expected {repr rc}, got {repr failed}"
+    | some K =>
+      let failed := OsControls.SegmentRule.all.filter fun x => !OsControls.segmentB F K m l.length call range (other K) x
+      need (failed == [builtin]) s!"{K.typeName}: expected {repr builtin}, got {repr failed}"
+    if let .ok _ := chain F p words l range other then throw s!"chain accepted a broken {repr rc}"
+  need (r.base.val < r.stop.val) "empty range-check segment"
+  check cells { r with base := r.base + 1 } seg none .o1Received .o1Received
+  check cells { r with stop := r.stop - 1 } seg none .o1Returned .o1Returned
+  let mut endpoints := ["air.range_check"]
+  for K in OsControls.plain do
+    let s := seg K
+    if s.base != s.stop then
+      need (s.base.val + K.width ≤ s.stop.val) s!"no whole {K.typeName} instance"
+      let replace := fun (x : OsSegment) (key : Trust.Kind) => if key = K then x else seg key
+      let w := Felt.ofNat' K.width
+      check cells r (replace { s with base := s.base + w }) (some K) .o1Received .o1Received
+      check cells r (replace { s with stop := s.stop - w }) (some K) .o1Returned .o1Returned
+      endpoints := K.contractId :: endpoints
+  let slots ← (List.range l.length).mapM fun i => do
+    let c := call i
+    let ports := order.filterMap fun k => (k.elim c.range c.segment).map fun port => (k, port)
+    -- Frame layout of chain.rs, independently of rcAbi and kindPorts.
+    ports.zipIdx.mapM fun ((k, port), j) => do
+      let name := k.elim "air.range_check" Trust.Kind.contractId
+      let some a := port.given.addr c.start | throw s!"no {name} argument at call {i}"
+      let some b := port.back.addr c.stop | throw s!"no {name} result at call {i}"
+      need (a + ports.length + 6 == c.start.fp + j && b + ports.length + 5 == c.stop.ap + j && a != b)
+        s!"wrong {name} slots at call {i}"
+      for addr in [a, b] do
+        let some value := cells[addr]? | throw s!"missing {name} pointer at {addr}"
+        check (cells.set! addr (value + 1)) r seg k .o2Cells .o2Cells
+      return name
+  return (endpoints, slots)
+
+/-- `SEGMENTS` in chain.rs. The ordinary range check is separate from `Trust.Kind`. -/
+private def segmentOrder : List (Option Trust.Kind) := [some .pedersen, none, some .bitwise, some .ecOp, some .poseidon, some .rc96]
+
+/-- Exercise all six nonempty segments, including EC-op and RangeCheck96, with the hand-built
+memory. These two frames have no contract code or runs. -/
+private def allPointers : Except String Unit := do
+  let cells := ((List.range 1500).map fun a => (OsControls.blockMemory a).getD 0).toArray
+  let l := (List.range 2).map fun i => (⟨OsControls.blockEntry, OsControls.blockStart i, OsControls.blockStop i⟩ : Visit)
+  let ⟨_⟩ ← chain OsControls.someFns OsControls.blockTypes cells l OsControls.blockRange OsControls.blockSegment
+  let (ends, slots) ← pointerControls OsControls.someFns OsControls.blockTypes cells l
+    OsControls.blockRange OsControls.blockSegment segmentOrder
+  need (ends.length == 6 && slots.map List.length == [6, 6]) "missing controls in the two-call memory"
+
 private def chained (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
+  allPointers
   let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
   let ⟨h⟩ ← certifyEntries whole external constructor
   let raw := (← key (list fun c => if c.isNull then pure 0 else felt c) j "memory").toArray
@@ -304,9 +367,7 @@ private def chained (f : Files) (external constructor : List Point) (j : Json) :
   let (before, after) ← pointers (solid cells) calls (·.range)
   let split := before.headD 0
   let start := split - Felt.ofNat' own
-  -- `SEGMENTS` in chain.rs.
-  let order : List (Option Trust.Kind) := [some .pedersen, none, some .bitwise, some .ecOp, some .poseidon, some .rc96]
-  let cell := fun (K : Option Trust.Kind) (i : Nat) => start.val + 1 + order.length * i + order.idxOf K
+  let cell := fun (K : Option Trust.Kind) (i : Nat) => start.val + 1 + segmentOrder.length * i + segmentOrder.idxOf K
   let last := before.getLastD 0
   let r : OsRange := ⟨start, last, start, last, split, OsControls.nth before, OsControls.nth after, cell none⟩
   let rows ← Trust.Kind.all.mapM fun K => do
@@ -323,6 +384,7 @@ private def chained (f : Files) (external constructor : List Point) (j : Json) :
     need (x.2.1 == c.outcome) s!"call {k}: another result {repr x.2.1}"
     events := events ++ x.1
   need (events.map (·.request) == seen.map (·.request)) "other system calls under the real selectors"
+  let (endpoints, slots) ← pointerControls F f.sierra cells l r seg segmentOrder
   -- One wrong cell at a time. The conditions must fail, whatever the runs are.
   let go := fun (a : Nat) (w : Felt) => match chain F f.sierra (cells.set! a w) l r seg with
     | .ok _ => throw s!"accepted another word at {a}"
@@ -336,6 +398,7 @@ private def chained (f : Files) (external constructor : List Point) (j : Json) :
   for a in words do go a (Felt.ofNat' (2 ^ 128))
   let count := fun K => (used.lookup K).getD 0
   return Json.mkObj [("ok", true), ("chain", n), ("calls", events.length), ("checks", checks.length), ("records", records.length),
+    ("endpoints", Lean.toJson endpoints), ("slots", Lean.toJson slots),
     ("words", words.length), ("moved", (calls.zipIdx.filter fun (_, k) => before.getD k 0 != after.getD k 0).length), ("pedersen", count .pedersen),
     ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
 
@@ -350,6 +413,10 @@ private def job (f : Files) (j : Json) : Except String Json := do
       ("entries", pair.target.external.length + pair.target.constructor.length)]
 
 def main (args : List String) : IO Unit := do
+  if args == ["--pointer-controls"] then
+    IO.ofExcept allPointers
+    IO.println "Two hand-built frames, six builtins. Refused 12 changed boundaries (O1) and 24 changed pointers (O2)."
+    return
   let [path] := args | throw (IO.userError "expected one path")
   let jobs ← IO.ofExcept (Json.parse (← IO.FS.readFile path))
   for j in ← IO.ofExcept jobs.getArr? do
