@@ -1138,5 +1138,105 @@
         "0x446ab2fff8a8797fc61f09bc263f03b500000000000000000000000000000000"
       ]
     }
+  },
+  "creation": {
+    "core": {
+      "hash": "0x4810a17f4fa3460fa20990b786d0b5be1be66a2cdc261e85f8e482e2ea06ba54",
+      "blockNumber": "0xcfd449",
+      "blockHash": "0xf6b96177c27c179e07bf4250c11b445aa2893bd53de0e06f7ca1264c7fa7c6c1",
+      "input_keccak": "0x5a8a7708180ca93617727c2cad13b6755d1c4f6759b996c24dd215fb22135466"
+    },
+    "impl": {
+      "hash": "0xcfa55ff0ed4fa44402676704c4d8e9489531920a1bd0af7cb05aa0143ad2ba3d",
+      "blockNumber": "0x18ed980",
+      "blockHash": "0x5eacca9d317361d5ae69b5ee1274e8374879f6e09482a6a6a3871dbc00758378",
+      "input_keccak": "0xb40d43f7789e6d30b2cb913d0de45f871baaa1f93fd1ac232ea710cb596a7584"
+    },
+    "proxy": {
+      "hash": "0x79f1299ca15a8881c8561597bb2f223379b19b3890ab5f6d9f4cbee68d6bc35b",
+      "blockNumber": "0xcdb0bf",
+      "blockHash": "0x30f5e389b0bc5db3917276fa95e6144d19d183013f1d3ae25c6db0b200c9fb3a",
+      "input_keccak": "0xcebe048ced37b36ace8fc8069fba9c0ed56e8e28ce70afc71a8a3fb06a9a8c27"
+    },
+    "callproxy": {
+      "hash": "0x2c068a78184a8e5a7986c6f81fa0f2f5be5b827eafc940abb72fa58e94b93175",
+      "blockNumber": "0x1670fcd",
+      "blockHash": "0x091e60383cf99d6f445008d69b581e502175fee53a0c047ce4e275a56486cb22",
+      "input_keccak": "0xdaa402d50cccff2109ed02c255eaa56d23f1c09ea09553fd068581eaf87a92a7"
+    },
+    "gps": {
+      "hash": "0x4ea1492fde2394cb86630542ac96b58d95c55396fcb262a3d1891ddc404754a6",
+      "blockNumber": "0x19143b3",
+      "blockHash": "0x585f559da53a42cccc55b5b401528a00200ab7aff79c71c8912cc96956b75e83",
+      "input_keccak": "0xade1da36c00c9d76d613db644248c410c641e08c697a9c782d1795bed4ee14e7"
+    },
+    "boot": {
+      "hash": "0x99e34659a9bfb644e4aceedd59cd34167e14cf021249867c5411c5031fea18a0",
+      "blockNumber": "0x19143b3",
+      "blockHash": "0x585f559da53a42cccc55b5b401528a00200ab7aff79c71c8912cc96956b75e83",
+      "input_keccak": "0x089172c225cb4df6817c1d71dcd6cce3c21c463495200ed3924ef212e2ab88fc"
+    },
+    "cpu": {
+      "hash": "0x6e985bab7effd59c6c2237a7e64362b52dfca6f6d79756cd5942fd5012190c33",
+      "blockNumber": "0x1670fd4",
+      "blockHash": "0x63353a69ace60f4106dc3469314ff4c7e8a91259ce668a429c46edca1328ec19",
+      "input_keccak": "0x7cf59d0b15a8133034d699d58ec776465aa4f3e93fe23a4802f2735831b41197"
+    },
+    "page": {
+      "hash": "0xc60f4c3ace952ad96d505dcfd3c7874d8db63be17fa4eb60b029f395af66da0b",
+      "blockNumber": "0x136eccd",
+      "blockHash": "0x18aa10ce64f1063a70d01640269dba27359849b5ebef93ec1d2997a00caff5ab",
+      "input_keccak": "0x158833dd07458ccf4fe848350ab5535d11bb96fc584d22bcdaf5001bce5da0ac"
+    }
+  },
+  "cpu_contracts": {
+    "oodsContractAddress": {
+      "address": "0x7ca0201319f98b5494d90d0f8da9427c64af135e",
+      "keccak_runtime": "0x548e799fcdcd156e821769e6dd7764b6d47ebc7ee7227e88748c592a5d9c8ab3"
+    },
+    "pedersenPointsX": {
+      "address": "0xdc596b881bd9e33d3a56ae86031417645d1d9e70",
+      "keccak_runtime": "0x0df602ecf0a5f8d9ba3873e965b664c03f41a929afb3b68e25875349abe607e8"
+    },
+    "pedersenPointsY": {
+      "address": "0xa55c0f91945958c40f7fa41eb650340245f4b6c2",
+      "keccak_runtime": "0x315efbf225e7c013c8a7f46de06bd7742f494a9feb5ddbc06e4e21dc38336596"
+    },
+    "poseidonPoseidonFullRoundKey0": {
+      "address": "0xdf10757de64811df030cf88bb700b8cc63bab090",
+      "keccak_runtime": "0xf47cb0bdcb9c8601ced6523094e764c09f45cc7cb7da54f82607e723f66a6663"
+    },
+    "poseidonPoseidonFullRoundKey1": {
+      "address": "0xe58327a05f21ab12ab33a4408003a87e571f810d",
+      "keccak_runtime": "0x8be49dec593674ae1172a88b05e3d16c0cb4690050e92daaddaa4d6df3e68cd8"
+    },
+    "poseidonPoseidonFullRoundKey2": {
+      "address": "0x69833933e59269ab062eafde074c059ce5dc7755",
+      "keccak_runtime": "0x0d234f7282ac338c38778ad98703a2535d9c2d0913423ce557cd9db34119e3a3"
+    },
+    "poseidonPoseidonPartialRoundKey0": {
+      "address": "0x5318edcfecaf84eb5a3a4d364c2dcff06083953e",
+      "keccak_runtime": "0xa789b9b4bc59eae3e1a7abfbf4914043939861695d7eaf5e29ddc8c6ac1c9f3b"
+    },
+    "poseidonPoseidonPartialRoundKey1": {
+      "address": "0xecc282dc2571e43696d3259490fafa3b98790e20",
+      "keccak_runtime": "0x24296237e3b635aa3397d714f7de6bbbde0da62d90e1b851e5306ee518b9a7f5"
+    },
+    "constraintPoly": {
+      "address": "0x9ddb8a6e3b23b33ce685e6d9f89f0ca25510ae6f",
+      "keccak_runtime": "0x40e424b0d72eaf6abfd51444b2113169de7346d95259593fc29afb9cc7d684c8"
+    },
+    "memoryPageFactRegistry": {
+      "address": "0xe583bcde0160b637330b27a3ea1f3c02ba2ec460",
+      "keccak_runtime": "0x92c9ba01c4148288ad7e296d143f7acb9b631b0ff5733cc71a66457f6708e542"
+    },
+    "merkleStatementContract": {
+      "address": "0x32a91ff604ab2adcd832e91d68b2f3f25358fdad",
+      "keccak_runtime": "0x210737ef625dfe5b082c7a8228971dda6c919e2edd705b73e96f331df90a3ca0"
+    },
+    "friStatementContract": {
+      "address": "0x30efaaa99f8efe310d9fdc83072e2a04c093d400",
+      "keccak_runtime": "0x9a64497546468463d3a1c480dedc8ace0c8e5be89b4e5d0a3b606d4e11f43adf"
+    }
   }
 }

@@ -29,6 +29,14 @@ OFFSET = 21
 MASK = sum(1 << i for i, name in enumerate(SLOTS) if name)
 LOG_CPU_COMPONENT_HEIGHT = 4
 PUBLIC_MEMORY_STEP = 16
+# CpuFrilessVerifier.storageLayout, checked again at compilation.
+CPU_SLOTS = (
+    "oodsContractAddress", "pedersenPointsX", "pedersenPointsY",
+    "poseidonPoseidonFullRoundKey0", "poseidonPoseidonFullRoundKey1", "poseidonPoseidonFullRoundKey2",
+    "poseidonPoseidonPartialRoundKey0", "poseidonPoseidonPartialRoundKey1",
+    "constraintPoly", "memoryPageFactRegistry", "merkleStatementContract", "friStatementContract",
+)
+GPS_SLOTS = ("bootloaderProgramContractAddress", "memoryPageFactRegistry", "cairoVerifierContractAddresses")
 # Additional transactions adjacent to the existing registration and update pins.
 # Task numbers are one-based and refer to unpacked public output, not execution frames.
 PAGES = dict(blockNumber="0x197dd90",
@@ -342,18 +350,27 @@ def boundary(output, side):
 
 
 def signed_hash(tx, kind, destination, chain_id):
-    """Re-encode the included EIP-1559 or EIP-4844 transaction, without blob sidecars."""
+    """Re-encode an included transaction, without blob sidecars. Only one creation uses legacy RLP."""
     from eth_account.typed_transactions import TypedTransaction
 
     same("transaction type", int(tx["type"], 16), kind)
+    if destination is None:
+        same("creation destination", tx["to"], None)
+    else:
+        same("destination", tx["to"].lower(), destination.lower())
+    if kind == 0:
+        import rlp
+        require(destination is None and (int(tx["v"], 16)-35)//2 == chain_id, "legacy creation chain ID")
+        return digest(rlp.encode([int(tx[k], 16) for k in ("nonce", "gasPrice", "gas")] +
+                                 [b"", int(tx["value"], 16), bytes.fromhex(tx["input"][2:])] +
+                                 [int(tx[k], 16) for k in ("v", "r", "s")]))
     same("chain ID", int(tx["chainId"], 16), chain_id)
-    same("destination", tx["to"].lower(), destination.lower())
     same("observed access list", tx["accessList"], [])
     fields = "type chainId nonce maxPriorityFeePerGas maxFeePerGas gas value accessList v r s"
     if kind == 3:
         fields += " maxFeePerBlobGas blobVersionedHashes"
     body = {key: tx[key] for key in fields.split()}
-    body.update(to=bytes.fromhex(tx["to"][2:]), data=tx["input"])
+    body.update(to=b"" if destination is None else bytes.fromhex(tx["to"][2:]), data=tx["input"])
     return digest(TypedTransaction.from_dict(body).encode())
 
 
@@ -446,18 +463,26 @@ def check_rpc(pin, core, url):
         return rpc(url, "eth_" + method, list(args))
 
     def transaction(key, to):
-        stamp = stamps[key]
+        stamp = pin["creation"][key] if to is None else stamps[key]
         tx = get("getTransactionByHash", stamp["hash"])
         receipt = get("getTransactionReceipt", stamp["hash"])
         block = get("getBlockByNumber", stamp["blockNumber"], False)
-        for field, expected in stamp.items():
+        for field in ("hash", "blockHash", "blockNumber"):
+            expected = stamp[field]
             same(key, tx[field], expected)
             same(key, receipt["transactionHash" if field == "hash" else field], expected)
         same("canonical block", block["hash"], stamp["blockHash"])
         same("block number", block["number"], stamp["blockNumber"])
         same("included transaction", block["transactions"][int(tx["transactionIndex"], 16)], tx["hash"])
-        same(key, tx["to"].lower(), addresses[to].lower())
-        same("receipt destination", receipt["to"].lower(), addresses[to].lower())
+        if to is None:
+            kind = 0 if key == "proxy" else 2
+            same(key + " creation transaction", signed_hash(tx, kind, None, core["chain_id"]), stamp["hash"])
+            same(key + " creation input", digest(bytes.fromhex(tx["input"][2:])), stamp["input_keccak"])
+            same("creation receipt", receipt["to"], None)
+            same(key + " created address", receipt["contractAddress"].lower(), addresses[key].lower())
+        else:
+            same(key, tx["to"].lower(), addresses[to].lower())
+            same("receipt destination", receipt["to"].lower(), addresses[to].lower())
         same(key, receipt["status"], "0x1")
         check_log_context(tx, receipt)
         return tx, receipt["logs"], block["parentHash"]
@@ -508,6 +533,13 @@ def check_rpc(pin, core, url):
         code = get("getCode", addresses[name], ref(at))
         same(name, digest(bytes.fromhex(code[2:])), pin["keccak_runtime"][name])
 
+    def cpu_dependency(index, field):
+        target = pin["cpu_contracts"][field]
+        same(field, slot("cpu", index, at), int(target["address"], 16))
+        code = get("getCode", target["address"], ref(at))
+        require(len(code) > 2, "empty CPU dependency")
+        same(field + " code", digest(bytes.fromhex(code[2:])), target["keccak_runtime"])
+
     def addr(name):
         return int(addresses[name], 16)
 
@@ -549,6 +581,8 @@ def check_rpc(pin, core, url):
 
     with ThreadPoolExecutor(5) as pool:
         checks = [pool.submit(check_code, name) for name in addresses] + [pool.submit(registry)]
+        checks.extend(pool.submit(transaction, name, None) for name in addresses)
+        checks.extend(pool.submit(cpu_dependency, i, field) for i, field in enumerate(CPU_SLOTS))
         checks.extend(pool.submit(page_registry, i) for i in keys)
         checks.extend([pool.submit(routing, at), pool.submit(routing, pin["checkpoint"], 5)])
         for i, stamp in updates.items():
@@ -556,7 +590,8 @@ def check_rpc(pin, core, url):
             checks.append(pool.submit(state, changes[i][2], boundary(outputs[i], 0)))
         for check in checks:
             check.result()
-    print(f"Matched 5 continuous pages, main page, 5 local GPS facts and 3 prefixed aggregator "
+    print(f"Matched 8 creation transactions, 12 CPU dependencies, 5 continuous pages, main page, "
+          f"5 local GPS facts and 3 prefixed aggregator "
           f"updates through Starknet block {outputs[5][3]} against RPC.")
     return program
 
@@ -581,7 +616,8 @@ def rebuild(pin, core, repo):
 
         def build(name):
             raw = subprocess.check_output([sys.executable, "-I", "-m", "starkware.cairo.lang.compiler.cairo_compile",
-                                           boot / (name + ".cairo"), "--proof_mode", "--cairo_path", src],
+                                           boot / (name + ".cairo"), "--proof_mode", "--no_debug_info",
+                                           "--cairo_path", src],
                                           cwd=tmp, env={**os.environ, "CAIRO_PATH": ""})
             return Program.Schema().loads(raw.decode())
 
@@ -613,24 +649,77 @@ def rebuild(pin, core, repo):
         return loader.data
 
 
-def compare_runtime(bytecode, chain):
-    """Compare all bytes except declared immutable data and the compiler's IPFS metadata digest."""
+def compare_runtime(bytecode, chain, immutables):
+    """Check compiler-designated immutable operands against independent constructor values."""
     obj = bytearray.fromhex(bytecode["object"])
     same("runtime length", len(obj), len(chain))
-    for refs in bytecode["immutableReferences"].values():
-        value = None
+    same("immutable IDs", sorted(bytecode["immutableReferences"]), sorted(immutables))
+    for uid, refs in bytecode["immutableReferences"].items():
+        require(refs, "missing immutable operand")
         for ref in refs:
             i = ref["start"]
             require(ref["length"] == 32 and 0 < i <= len(obj) - 85 and obj[i-1] == 0x7f
                     and not any(obj[i:i+32]), "expected an empty immutable PUSH32 operand")
-            if value is not None:
-                same("repeated immutable", value, chain[i:i+32])
-            value = chain[i:i+32]
-            obj[i:i+32] = value
+            obj[i:i+32] = packed([immutables[uid]])
     require(obj[-53:-43] == bytes.fromhex("a2646970667358221220") and obj[-2:] == b"\x00\x33",
             "unrecognized solc metadata")
     obj[-43:-11] = chain[-43:-11]
     require(obj == chain, "Solidity executable byte mismatch")
+
+
+def creation_args(evm, creation, chain):
+    """Locate the unique serialized runtime within init code. Some proxies have trailing data."""
+    init = bytearray.fromhex(evm["bytecode"]["object"])
+    runtime = bytes.fromhex(evm["deployedBytecode"]["object"])
+    require(len(runtime) >= 53 and init.count(runtime) == 1, "expected one embedded runtime")
+    end = init.index(runtime) + len(runtime)
+    # The same metadata digest as the deployed runtime. The immutable slots here must stay empty.
+    init[end-43:end-11] = chain[-43:-11]
+    require(creation.startswith(init), "Solidity creation code mismatch")
+    return words("0x" + creation[len(init):].hex())
+
+
+def constructor(pin, key, args):
+    """Check the selected route and the expected immutable values by Solidity variable name."""
+    addresses = {k: int(v, 16) for k, v in pin["addresses"].items()}
+    if key == "gps":
+        same("GPS constructor length", len(args), 15)
+        same("GPS configuration", args[:4],
+             [addresses["boot"], addresses["page"], 6*32, int(pin["loader_config"], 16)])
+        same("GPS verifier count", args[6], 8)
+        require(0 <= pin["cpu_index"] < args[6], "GPS constructor CPU index")
+        same("GPS selected CPU", args[7+pin["cpu_index"]], addresses["cpu"])
+        return {"bootloaderConfigHash_": args[3]}
+    if key == "cpu":
+        links = pin["cpu_contracts"]
+        same("CPU fields", sorted(links), sorted(CPU_SLOTS))
+        slots = [int(links[name]["address"], 16) for name in CPU_SLOTS]
+        same("shared memory registry", slots[9], addresses["page"])
+        same("shared registry code", links[CPU_SLOTS[9]]["keccak_runtime"], pin["keccak_runtime"]["page"])
+        # Seven head words followed by the eight-element auxPolynomials array.
+        same("CPU constructor", args,
+             [7*32, slots[0], slots[9], slots[10], slots[11], 96, 30, 8, slots[8], *slots[1:8]])
+        return {"numSecurityBits": args[5], "minProofOfWorkBits": args[6]}
+    same(key + " constructor", args, [0] if key in ("proxy", "core") else [])
+    if key == "impl":
+        return {"this_": addresses[key]}
+    if key == "callproxy":
+        return {"this_": addresses[key], "fullyRenouncable": 0}
+    return {}
+
+
+def deployed_fields(key, result, compiled, values):
+    """Resolve immutable IDs and storage slots from this compilation, including inherited fields."""
+    variables = [v for source in result["sources"].values() for contract in source["ast"]["nodes"]
+                 if contract["nodeType"] == "ContractDefinition" for v in contract["nodes"]
+                 if v["nodeType"] == "VariableDeclaration" and v.get("mutability") == "immutable"]
+    same(key + " immutables", sorted(v["name"] for v in variables), sorted(values))
+    if key in ("cpu", "gps"):
+        slots = {x["label"]: (int(x["slot"]), x["offset"]) for x in compiled["storageLayout"]["storage"]}
+        fields, base = (CPU_SLOTS, 0) if key == "cpu" else (GPS_SLOTS, 3)
+        for i, field in enumerate(fields, base):
+            same(field + " slot and byte offset", slots[field], (i, 0))
+    return {str(v["id"]): values[v["name"]] for v in variables}
 
 
 def solidity(pin, directory):
@@ -644,13 +733,22 @@ def solidity(pin, directory):
         same(key + " inputs", digest(json.dumps(source, sort_keys=True).encode()), pin["solidity_inputs"][key])
         file, name = record["compilation"]["fullyQualifiedName"].split(":")
         compiler = "0.8.24" if key in ("impl", "callproxy") else "0.6.12"
-        source["settings"]["outputSelection"] = {file: {name: ["evm.deployedBytecode"]}}
+        source["settings"]["outputSelection"] = {
+            file: {name: ["evm.deployedBytecode", "evm.bytecode.object", "storageLayout"]}, "*": {"": ["ast"]}}
         with tempfile.TemporaryDirectory() as tmp:
             out = subprocess.check_output([directory.resolve() / compiler, "--standard-json"],
                                           cwd=tmp, input=json.dumps(source).encode())
-        result = json.loads(out)["contracts"][file][name]["evm"]["deployedBytecode"]
-        compare_runtime(result, chain)
-        print(f"{key}: {name} ({len(chain)} bytes) matches with immutable values and metadata digest supplied.")
+        result = json.loads(out)
+        compiled = result["contracts"][file][name]
+        evm = compiled["evm"]
+        creation = bytes.fromhex(record["creationBytecode"]["onchainBytecode"][2:])
+        same(key + " deployment", record["deployment"]["transactionHash"], pin["creation"][key]["hash"])
+        same(key + " init and arguments", digest(creation), pin["creation"][key]["input_keccak"])
+        args = creation_args(evm, creation, chain)
+        values = constructor(pin, key, args)
+        compare_runtime(evm["deployedBytecode"], chain, deployed_fields(key, result, compiled, values))
+        print(f"{key}: {name} matched creation code, {len(args)} argument words and {len(chain)} runtime bytes "
+              "with the on-chain metadata digest.")
 
 
 def main():

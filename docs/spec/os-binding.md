@@ -95,6 +95,35 @@ operator. The GPS event emitter and local registry are checked separately. For t
 storage slots 3, 4 and 5 hold the loader contract, memory page contract and CPU array respectively.
 We read the element at index 7, check its layout and read the config getter from GPS.
 
+### Deployment and verifier dependencies
+
+The checker verifies the eight direct deployment transactions in the same chain as the
+registration. It hashes each signed transaction, checks its inclusion and successful receipt,
+matches the created address and hashes the complete creation input. The archive supplies
+inclusion and receipt data. The Sourcify step below independently splits that same input at
+the end of the locally compiled creation program. In particular the [GPS deployment][gps-create]
+specifies the loader, memory registry, eight CPU addresses and config hash. Its last CPU is the
+[selected verifier][cpu-create]. That verifier's constructor also names the same memory registry.
+
+The checker compares the compiler's storage layout with the slots read at registration. For the
+CPU it binds all twelve addresses, including the entries of `auxPolynomials`, and compares the
+runtime digests at each destination. The [pin](../../conformance/starknet-host/os-binding.json)
+records them in `cpu_contracts`.
+
+| CPU storage slots | Constructor source | Role |
+| --- | --- | --- |
+| 0 | `oodsContract` | Out-of-domain sample check |
+| 1–2 | `auxPolynomials[1:3]` | Pedersen point coordinates |
+| 3–5 | `auxPolynomials[3:6]` | Poseidon full round keys |
+| 6–7 | `auxPolynomials[6:8]` | Poseidon partial round keys |
+| 8 | `auxPolynomials[0]` | CPU constraint polynomial |
+| 9 | `memoryPageFactRegistry_` | Same memory registry as GPS |
+| 10–11 | Two statement contract arguments | Merkle and FRI statements |
+
+The constructor's two immutable parameters are 96 and 30 for `numSecurityBits` and
+`minProofOfWorkBits`. These are configuration values. The comparison establishes no
+soundness estimate or semantic equivalence between the deployed code and Lean.
+
 ## What the proof exposes
 
 `GpsStatementVerifier.sol` lines 84–151 and 172–328 and `MemoryPageFactRegistry.sol` lines 52–140
@@ -207,12 +236,15 @@ In the order below, the corresponding match IDs are 2136712, 55283230, 2350536, 
 | cpu · CpuFrilessVerifier | [`0xbe0f8f150fd10798524b4de80ed75751658caef3`](https://sourcify.dev/server/v2/contract/1/0xbe0f8f150fd10798524b4de80ed75751658caef3?fields=all) |
 | page · MemoryPageFactRegistry | [`0xe583bcde0160b637330b27a3ea1f3c02ba2ec460`](https://sourcify.dev/server/v2/contract/1/0xe583bcde0160b637330b27a3ea1f3c02ba2ec460?fields=all) |
 
-We recompiled all eight with `solc` 0.6.12 or 0.8.24. The check pins the standard JSON inputs
-and the exact runtime code digests at the registration block. It compares the reconstructed
-executable after filling compiler-designated immutable `PUSH32` operands with the corresponding
-chain values and replacing only the 32-byte IPFS digest in the recognized metadata trailer.
-It checks repeated occurrences of each immutable agree. This does not reproduce creation,
-derive the constructor arguments or identify a unique source tree.
+We recompiled all eight with `solc` 0.6.12 or 0.8.24. The check pins the standard JSON inputs,
+creation input digests and exact runtime code digests at registration. It locates the single copy
+of the compiled runtime inside each creation program, including proxies with trailing data.
+Both images use the same 32-byte IPFS digest from the deployed metadata trailer. The check
+resolves immutable IDs from the compiler's syntax tree. It supplies each runtime `PUSH32`
+operand from the decoded constructor values, the created address or the expected false flag.
+It compares all remaining bytes, including the empty immutable operands in creation code.
+The metadata substitution leaves source identity open. This check does not execute constructors
+or independently recompile all downstream contracts.
 
 For this optional step use local compiler binaries named `0.6.12` and `0.8.24` in `$work/solc`.
 The Linux x86-64 [official builds](https://github.com/ethereum/solc-bin/tree/gh-pages/linux-amd64)
@@ -238,6 +270,8 @@ An unavailable archive or source is inconclusive.
 [update3]: https://etherscan.io/tx/0xdf79788f7bb4a22e6ebddcc34f61a7186756a8370c55faadf720176918c6981b
 [update]: https://etherscan.io/tx/0x20da9a56bfd98bf936ff217076186dcb1542fbea80fa3bbb5d6e560bace261a9
 [checkpoint]: https://etherscan.io/block/26730172
+[gps-create]: https://etherscan.io/tx/0x4ea1492fde2394cb86630542ac96b58d95c55396fcb262a3d1891ddc404754a6
+[cpu-create]: https://etherscan.io/tx/0x6e985bab7effd59c6c2237a7e64362b52dfca6f6d79756cd5942fd5012190c33
 [loader]: https://github.com/starkware-libs/cairo-lang/blob/d435ed7003919b3842a48fc07bbb06a08ed9bbad/src/starkware/cairo/bootloaders/bootloader/bootloader.cairo#L18-L35
 [config]: https://github.com/starkware-libs/cairo-lang/blob/d435ed7003919b3842a48fc07bbb06a08ed9bbad/src/starkware/cairo/bootloaders/bootloader/run_bootloader.cairo#L262-L298
 [inputs]: https://github.com/starkware-libs/cairo-lang/blob/d435ed7003919b3842a48fc07bbb06a08ed9bbad/src/starkware/cairo/bootloaders/README.md

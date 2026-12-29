@@ -290,13 +290,50 @@ class OuterPage(unittest.TestCase):
         chain = bytearray(obj)
         chain[32] = chain[65] = 99
         chain[-43:-11] = b"c" * 32
-        binding.compare_runtime(compiled, chain)
+        binding.compare_runtime(compiled, chain, {"1": 99})
+        for immutables in ({}, {"1": 98}, {"2": 99}):
+            with self.subTest(immutables=immutables), self.assertRaises(ValueError):
+                binding.compare_runtime(compiled, chain, immutables)
         for i in [0, 32, 33, 65, -44, -11, -2]:
             with self.subTest(i=i):
                 changed = chain.copy()
                 changed[i] ^= 1
                 with self.assertRaises(ValueError):
-                    binding.compare_runtime(compiled, changed)
+                    binding.compare_runtime(compiled, changed, {"1": 99})
+
+        # A proxy has constructor code both before and after the embedded runtime.
+        # The checked metadata digest must agree between the two images.
+        init = b"prefix" + obj + b"tail"
+        evm = {"bytecode": {"object": init.hex()}, "deployedBytecode": compiled}
+        observed = bytearray(init + bytes(32))
+        observed[6+len(obj)-43:6+len(obj)-11] = chain[-43:-11]
+        self.assertEqual(binding.creation_args(evm, observed, chain), [0])
+        for i in range(len(init)):
+            with self.subTest(i=i):
+                changed = observed.copy()
+                changed[i] ^= 1
+                with self.assertRaises(ValueError):
+                    binding.creation_args(evm, changed, chain)
+        with self.assertRaisesRegex(ValueError, "ABI words"):
+            binding.creation_args(evm, observed[:-1], chain)
+
+    def test_constructor_wiring(self):
+        addrs = {name: int(x, 16) for name, x in self.pin["addresses"].items()}
+        gps = [addrs["boot"], addrs["page"], 192, self.config, 123, 2592000, 8] + [1]*7 + [addrs["cpu"]]
+        self.assertEqual(binding.constructor(self.pin, "gps", gps), {"bootloaderConfigHash_": self.config})
+        target = [int(self.pin["cpu_contracts"][name]["address"], 16) for name in binding.CPU_SLOTS]
+        cpu = [224, target[0], addrs["page"], *target[10:], 96, 30, 8, target[8], *target[1:8]]
+        self.assertEqual(binding.constructor(self.pin, "cpu", cpu),
+                         {"numSecurityBits": 96, "minProofOfWorkBits": 30})
+        for name, args, fields in [("gps", gps, [0, 1, 2, 3, 6, 14]), ("cpu", cpu, range(16))]:
+            for i in fields:
+                changed = args.copy()
+                changed[i] ^= 1
+                with self.subTest(name=name, i=i), self.assertRaises(ValueError):
+                    binding.constructor(self.pin, name, changed)
+        self.pin["cpu_contracts"]["memoryPageFactRegistry"]["keccak_runtime"] = "0x0"
+        with self.assertRaisesRegex(ValueError, "shared registry code"):
+            binding.constructor(self.pin, "cpu", cpu)
 
 
 if __name__ == "__main__":
