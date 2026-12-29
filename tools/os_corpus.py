@@ -203,7 +203,7 @@ def block_observations(block, traces, n, parent, seen):
     return count, rows
 
 
-def inventory(cache, header):
+def inventory(cache, header, *, reverted=None):
     """Match the header of one Core output and all intermediate parent links."""
     before, after, parent, last, old_hash, new_hash = header[:6]
     start = json.loads((cache / f"{parent}-starknet_getBlockWithTxHashes.json").read_bytes())
@@ -218,6 +218,8 @@ def inventory(cache, header):
         for k, value in totals.items():
             if value:
                 examples.setdefault(k, n)
+        if reverted is not None and totals["REVERTED"]:
+            reverted.add(n)
         count.update(totals)
         pointer, roots[n] = felt(block["block_hash"]), felt(block["new_root"])
         entries[n] = [entry for _, _, _, events in rows for entry in events]
@@ -392,6 +394,28 @@ def bake_plan(entries, roots, count=100):
     return [dict(block=n, before=roots[n-1], after=roots[n], rpc_nodes=len(entries[n])) for n in selected]
 
 
+PLAN_MODES = ("dense", "no-reverts", "pilot", "all")
+
+
+def generation_plan(program, entries, roots, reverted, mode):
+    """Derive plan membership from the checked block observations, never a saved list."""
+    require(mode in PLAN_MODES, "unknown plan mode")
+    candidates = {k: v for k, v in entries.items() if v}
+    count = 100
+    if mode in ("no-reverts", "pilot"):
+        candidates = {k: v for k, v in candidates.items() if k not in reverted}
+    require(candidates, "no nonempty candidate blocks")
+    if mode == "pilot":
+        n = min(candidates, key=lambda k: (len(candidates[k]), len({r[0] for r in candidates[k]}), k))
+        candidates = {n: candidates[n]}
+    if mode == "all":
+        count = len(candidates)
+    plan = dict(profile="RPC candidates only", os=hex(program), inputs=bake_plan(candidates, roots, count))
+    if mode != "dense":  # Retain byte-for-byte compatibility with existing plans.
+        plan["mode"] = mode
+    return plan
+
+
 def historical_classes(args):
     """A separate regression fixture. Never mix historical VM counts into the candidate profile."""
     pin = json.loads(HISTORY.read_text())
@@ -459,7 +483,8 @@ def main():
     parser.add_argument("--cache", type=Path, required=True, help="local RPC records outside the repository")
     parser.add_argument("--starknet", help="mainnet RPC 0.10 for missing records or PIE boundary checks")
     parser.add_argument("--eth", action="append", default=[], help="Ethereum archive RPC for PIE mode")
-    parser.add_argument("--plan", type=Path, help="write 100 candidate singleton inputs for an external producer")
+    parser.add_argument("--plan", type=Path, help="write candidate singleton inputs for an external producer")
+    parser.add_argument("--plan-mode", choices=PLAN_MODES, help="default dense, see docs/spec/os-generate.md")
     parser.add_argument("--runner", type=Path, help="upstream VM runner for PIE mode")
     parser.add_argument("--pie", type=Path, nargs="+", help="check these candidate PIEs after validating the corpus")
     parser.add_argument("--historical-classes", type=Path, help="only check the pinned September class sample")
@@ -473,6 +498,8 @@ def main():
         parser.error("verification and branch checks require December PIEs")
     if (args.finalized or args.require_complete) and not args.verify:
         parser.error("--finalized and --require-complete require --verify")
+    if args.plan_mode and not args.plan:
+        parser.error("--plan-mode requires --plan")
     if args.historical_classes:
         if not args.runner or args.pie or args.require_volume or args.plan or args.eth:
             parser.error("--historical-classes requires --runner and excludes December options")
@@ -486,7 +513,8 @@ def main():
     same("Core OS", header[6], int(json.loads(SNAPSHOT.read_text())["os"], 16))
     if args.starknet:
         capture(args.starknet, args.cache, header[2], header[3])
-    manifest, roots, entries = inventory(args.cache, header)
+    reverted = set()
+    manifest, roots, entries = inventory(args.cache, header, reverted=reverted)
     hashes = {row[0] for block in entries.values() for row in block}
     if args.starknet:
         pull_classes(args.starknet, args.cache, hashes, header[3])
@@ -495,7 +523,7 @@ def main():
     same("December RPC corpus", manifest, json.loads(PIN.read_text()))
     print(json.dumps(manifest, sort_keys=True))
     if args.plan:
-        plan = dict(profile="RPC candidates only", os=hex(header[6]), inputs=bake_plan(entries, roots))
+        plan = generation_plan(header[6], entries, roots, reverted, args.plan_mode or "dense")
         with args.plan.open("x", encoding="utf-8") as out:
             json.dump(plan, out, indent=2, sort_keys=True)
             out.write("\n")

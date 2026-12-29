@@ -34,12 +34,15 @@ def checked_plan(cache, path):
     """Recompute the plan from the pinned offline corpus before invoking any executable."""
     header = [int(w, 16) for w in json.loads(corpus.BINDING.read_text())["output"][:7]]
     require(header[6] == int(json.loads(corpus.SNAPSHOT.read_text())["os"], 16), "wrong Core OS")
-    manifest, roots, entries = corpus.inventory(cache, header)
+    reverted = set()
+    manifest, roots, entries = corpus.inventory(cache, header, reverted=reverted)
     classes = corpus.read_classes(cache, {row[0] for block in entries.values() for row in block})
     manifest.update(corpus.class_inventory(entries, classes))
     require(manifest == json.loads(corpus.PIN.read_text()), "RPC inventory differs")
-    plan = dict(profile="RPC candidates only", os=hex(header[6]), inputs=corpus.bake_plan(entries, roots))
-    require(corpus.canonical(json.loads(path.read_bytes())) == corpus.canonical(plan), "plan differs")
+    saved = json.loads(path.read_bytes())
+    require(isinstance(saved, dict), "invalid plan")
+    plan = corpus.generation_plan(header[6], entries, roots, reverted, saved.get("mode", "dense"))
+    require(corpus.canonical(saved) == corpus.canonical(plan), "plan differs")
     return plan["inputs"], roots, entries, classes
 
 

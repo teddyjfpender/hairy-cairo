@@ -65,12 +65,13 @@ original first words, plus the sorted mapping from entry type and selector to of
 and ordered builtins. It excludes compiler metadata. These are
 reproducibility digests. We trust the endpoint for the response to each key, including
 class identity, state and the contents of the receipts. The [Sierra identity check](os-class-identity.md) independently recomputes the
-154 Sierra identifiers and compares the selector sets. This leaves the compiled class commitment,
-receipt commitment and authentication of the parent chain open.
+154 Sierra identifiers and compares the selector sets. The [state proof check](os-class-state.md) independently
+recomputes the parent chain and matches the committed class representation at
+every boundary. A matching class key alone does not authenticate a receipt.
 
 ## Generate and check execution artifacts
 
-The optional plan selects the 100 blocks with the most reported invocation nodes, breaking
+The default [generation plan](os-generate.md#select-inputs) selects the 100 blocks with the most reported invocation nodes, breaking
 ties by lower height. These blocks contain 13,046 reported nodes. The plan gives the required
 OS hash and both state roots for each singleton run. Add the targeted cases above separately
 where absent. Generate full PIEs with a compatible SNOS, the archived execution inputs and

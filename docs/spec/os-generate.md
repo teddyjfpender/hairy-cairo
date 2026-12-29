@@ -6,6 +6,34 @@ and the runner, Cairo environment and Lean modules used by [OS replay](os-replay
 and [record verification](os-records.md). Use trusted binaries and a private working directory
 outside the checkout. Allow enough space for the PIEs, replay traces and temporary copies.
 
+## Select inputs
+
+Use one of these plans after checking the inventory. Every mode uses a separate
+output file, reads the same 1,500 blocks and preserves the same verification rules.
+
+| `--plan-mode` | Candidate blocks | RPC nodes | Selection |
+| --- | ---: | ---: | --- |
+| `pilot` | 1 | 4 | Block 20,216,429. Fewest nodes, then fewest distinct classes, then lowest height, among nonempty blocks without a reverted transaction. |
+| `no-reverts` | 100 | 10,348 | Most reported nodes among blocks without reverted transactions, ties by lowest height. |
+| `dense` (default) | 100 | 13,046 | Most reported nodes including blocks with reverted transactions. |
+| `all` | 1,497 | 34,982 | All blocks with at least one reported node, in density order. |
+
+```sh
+for mode in pilot no-reverts dense all
+do
+  python3 -I tools/os_corpus.py --cache "$cache" --plan-mode "$mode" --plan "$cache/$mode.json"
+done
+```
+
+Use the pilot to exercise generation and verification before a larger run.
+The second plan avoids missing execution subtrees for 624 reverted transactions.
+It has 475 transactions, 130 delegate nodes and 26 constructor nodes. It gives
+no failed-transaction coverage. Keep the original plan and add targeted cases
+for branch checks. Never count a block twice across plans. A plan cannot meet
+either the volume or branch gate without successful VM runs.
+
+## Run the pinned generator
+
 The [upstream CLI](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c04ba609ac70df1f42910673117b6dc/crates/core/generate-pie/src/main.rs)
 reads `SNOS_RPC_URL`. Use credential-free endpoints or a local proxy. The driver rejects
 user information, query strings and fragments, passes no RPC URL on the generator command
@@ -34,8 +62,8 @@ as `verified/<block>/pie.zip` and `evidence.json` together only after successful
 verification. The report records the requested source, generator digest and plan row.
 
 Both options default to 1. Rows are numbered from 1 in plan order. The requested
-range must fit entirely within the 100 rows. Use `--start 1 --count 100` for the
-whole plan. A failed check stops that invocation. If a missing revert subtree
+range must fit entirely within the selected plan. Use `--start 1 --count 100` for the
+whole 100-row plan. A failed check stops that invocation. If a missing revert subtree
 blocks row 7, run `--start 8 --count 93` separately. Row 7 remains unresolved
 and contributes nothing to the aggregate counts.
 

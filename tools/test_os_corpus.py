@@ -204,6 +204,28 @@ class Corpus(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "operand in skipped segment"):
                 observer(memory, 17, False, 0, 33, 0, (), head, 3)
 
+    def test_plan_modes_do_not_fill_missing_or_reverted_calls(self):
+        entries = {i: [("0x2",)] * (i % 4 + 1) for i in range(1, 151)}
+        entries[4] = []
+        roots = {i: hex(i) for i in range(151)}
+        reverted = {3, 8}
+
+        def selected(mode):
+            plan = corpus.generation_plan(55, entries, roots, reverted, mode)
+            self.assertEqual(plan.get("mode", "dense"), mode)
+            self.assertEqual(plan["os"], "0x37")
+            return [row["block"] for row in plan["inputs"]]
+
+        self.assertEqual(selected("pilot"), [12])
+        self.assertIn(3, selected("dense"))
+        self.assertEqual(len(selected("no-reverts")), 100)
+        self.assertTrue(reverted.isdisjoint(selected("no-reverts")))
+        self.assertEqual(set(selected("all")), set(entries) - {4})
+        with self.assertRaisesRegex(ValueError, "unknown plan"):
+            selected("unverified")
+        with self.assertRaisesRegex(ValueError, "no nonempty"):
+            corpus.generation_plan(55, entries, roots, set(entries), "pilot")
+
     def test_input_plan_breaks_ties_by_height(self):
         entries = {6: [1, 2], 5: [1, 2], 7: [1, 2, 3]}
         roots = {4: "0xa", 5: "0xb", 6: "0xc", 7: "0xd"}
