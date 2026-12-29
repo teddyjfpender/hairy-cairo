@@ -43,6 +43,17 @@ class Corpus(unittest.TestCase):
         self.body = dict(type="INVOKE", execute_invocation=event([event()]), state_diff=dict(replaced_classes=[]))
         self.trace = [dict(transaction_hash="0x19", trace_root=self.body)]
 
+    def test_branches_are_individual_gates(self):
+        totals = dict(contract_syscalls=1, library_syscalls=1, deployments=1, replacements=1)
+        outcomes = dict(returned=10000, failed=1, legacy=1, no_slots=1)
+        corpus.require_branches(totals, outcomes)
+        for group in (totals, outcomes):
+            for key in group:
+                original, group[key] = group[key], 0
+                with self.assertRaisesRegex(ValueError, key):
+                    corpus.require_branches(totals, outcomes)
+                group[key] = original
+
     def test_pinned_to_core_output(self):
         pin = json.loads(corpus.PIN.read_bytes())
         header = [int(x, 16) for x in json.loads(corpus.BINDING.read_bytes())["output"][:7]]

@@ -162,3 +162,24 @@ contributes to the December totals.
 "$work/env/bin/python" -I tools/os_corpus.py --cache "$cache/historical" \
   --starknet "$url" --runner "$runner" --historical-classes "$work/15627902-15627904.zip"
 ```
+
+## Require observed branches separately from volume
+
+For the pinned version, the combined command is
+
+```sh
+"$work/env/bin/python" -I tools/os_corpus.py --cache "$cache" --starknet "$url" \
+  --runner "$runner" --eth https://eth.drpc.org --finalized --verify \
+  --require-volume --require-branches --pie "$work"/candidate/*.zip
+```
+
+With `--verify`, the invocation and class comparisons consume the same secure
+replay as [the integrated checker](os-replay.md#one-json-report-from-hc). The
+branch check demands a Cairo 1 success and failure, legacy entry, empty slot
+list, contract and library syscall dispatches, deployment and replacement.
+These counts describe events at the named sites. They cannot distinguish all
+causes of failure, price exhaustion or every path through dispatch. A missing
+case fails independently of the volume threshold. The pinned RPC inventory
+does not exhibit all of those branches. Keep such a result open and expand
+the evidence in a separately pinned window. The checker will refuse a PIE
+outside the current bounds.

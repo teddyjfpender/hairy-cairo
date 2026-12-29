@@ -378,6 +378,14 @@ def historical_classes(args):
     print(json.dumps(summary, sort_keys=True))
 
 
+def require_branches(totals, outcomes):
+    """Demand nonempty evidence for each named observable branch."""
+    missing = [key for key in ("returned", "failed", "legacy", "no_slots") if not outcomes.get(key)]
+    missing += [key for key in ("contract_syscalls", "library_syscalls", "deployments", "replacements")
+                if not totals.get(key)]
+    require(not missing, "missing VM cases " + ", ".join(missing))
+
+
 def replay_corpus(args, roots, entries, classes):
     for url in args.eth:
         replay.check_core(url, False)
@@ -386,9 +394,17 @@ def replay_corpus(args, roots, entries, classes):
         observer = CheckClass(classes)
         run = argparse.Namespace(historical=False, runner=args.runner, observe_class=observer,
                                  starknet=args.starknet, eth=args.eth)
-        summary, identity = replay.audit(path, run)
+        if args.verify:
+            import os_evidence
+            run.action, run.lean, run.pie = "verify", True, path
+            run.finalized, run.require_complete = args.finalized, args.require_complete
+            evidence = os_evidence.run(run, lambda obs, calls: account(obs, calls, roots, entries, covered))
+            summary = evidence.pop("replay")
+            summary["evidence"] = evidence
+        else:
+            summary, identity = replay.audit(path, run)
+            account(summary, identity, roots, entries, covered)
         summary.update(observer.totals(summary["calls"]))
-        account(summary, identity, roots, entries, covered)
         outcomes.update(summary["outcomes"])
         for key in ("calls", "steps", "checks", "contract_syscalls", "library_syscalls",
                     "deployments", "replacements"):
@@ -397,6 +413,8 @@ def replay_corpus(args, roots, entries, classes):
         print(json.dumps(summary, sort_keys=True))
     totals["blocks"] = len(covered)
     print(json.dumps(dict(vm=totals, outcomes=outcomes), sort_keys=True))
+    if args.require_branches:
+        require_branches(totals, outcomes)
     if args.require_volume:
         require(totals["blocks"] >= 100 and totals["calls"] >= 10000, "below VM sample target")
 
@@ -411,7 +429,15 @@ def main():
     parser.add_argument("--pie", type=Path, nargs="+", help="check these candidate PIEs after validating the corpus")
     parser.add_argument("--historical-classes", type=Path, help="only check the pinned September class sample")
     parser.add_argument("--require-volume", action="store_true", help="require 100 blocks and 10,000 VM calls")
+    parser.add_argument("--require-branches", action="store_true", help="require all observable VM cases")
+    parser.add_argument("--verify", action="store_true", help="also run all stages of hc os verify on each PIE")
+    parser.add_argument("--finalized", action="store_true", help="compare current finalized Core getters")
+    parser.add_argument("--require-complete", action="store_true", help="reject sparse builtin output")
     args = parser.parse_args()
+    if (args.verify or args.require_branches) and not args.pie:
+        parser.error("verification and branch checks require December PIEs")
+    if (args.finalized or args.require_complete) and not args.verify:
+        parser.error("--finalized and --require-complete require --verify")
     if args.historical_classes:
         if not args.runner or args.pie or args.require_volume or args.plan or args.eth:
             parser.error("--historical-classes requires --runner and excludes December options")
