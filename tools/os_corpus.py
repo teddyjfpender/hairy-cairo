@@ -1,0 +1,348 @@
+"""Measure the December Core update from Starknet RPC. PIE checks are a separate, explicit step."""
+import argparse
+import base64
+from collections import Counter
+import gzip
+import hashlib
+import json
+from pathlib import Path
+import sys
+import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_os_replay as replay  # noqa: E402
+from check_os_snapshot import SNAPSHOT, rpc, same  # noqa: E402
+
+PIN = SNAPSHOT.with_name("os-corpus.json")
+BINDING = SNAPSHOT.with_name("os-binding.json")
+METHODS = ("starknet_getBlockWithReceipts", "starknet_traceBlockTransactions")
+KINDS = ("EXTERNAL", "L1_HANDLER", "CONSTRUCTOR")
+PHASES = ("validate_invocation", "execute_invocation", "constructor_invocation",
+          "function_invocation", "fee_transfer_invocation")
+ACCEPTED = ("ACCEPTED_ON_L1", "ACCEPTED_ON_L2")
+
+
+def require(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+
+def felt(word):
+    n = int(word, 16)
+    require(0 <= n < 2**251 + 17*2**192 + 1, "word outside the Cairo field")
+    return hex(n)
+
+
+def batch(url, queries):
+    # The RPC can return the results in any order. Only a complete, unique set of IDs is valid.
+    data = [dict(jsonrpc="2.0", method=m, params=p, id=i) for i, (m, p) in enumerate(queries)]
+    req = urllib.request.Request(url, canonical(data), {"Content-Type": "application/json",
+                                                         "User-Agent": "hairy-cairo-os-check/1"})
+    with urllib.request.urlopen(req, timeout=90) as stream:
+        answers = json.load(stream)
+    require(isinstance(answers, list) and len(answers) == len(queries), "incomplete RPC batch")
+    ordered = sorted(answers, key=lambda row: row["id"])
+    for i, item in enumerate(ordered):
+        require(item["id"] == i and item.get("result") is not None and "error" not in item,
+                f"missing RPC answer for {queries[i][0]}")
+    return [item["result"] for item in ordered]
+
+
+def capture(url, cache, parent, last):
+    cache.mkdir(exist_ok=True, parents=True)
+    same("network", felt(rpc(url, "starknet_chainId", [])), hex(int.from_bytes(b"SN_MAIN", "big")))
+    initial = rpc(url, "starknet_getBlockWithTxHashes", [{"block_number": parent}])
+    (cache / f"{parent}-starknet_getBlockWithTxHashes.json").write_bytes(canonical(initial))
+    for start in range(parent+1, last+1, 20):
+        jobs = [(n, m) for n in range(start, min(start+20, last+1)) for m in METHODS
+                if not (cache / f"{n}-{m}.json").exists()]
+        if not jobs:
+            continue
+        replies = batch(url, [(m, [{"block_number": n}]) for n, m in jobs])
+        for (n, m), result in zip(jobs, replies, strict=True):
+            (cache / f"{n}-{m}.json").write_bytes(canonical(result))
+
+
+def code_digest(words):
+    digest = hashlib.sha256()
+    for word in words:
+        require(type(word) is int and 0 <= word < 2**251 + 17*2**192 + 1, "not a bytecode word")
+        digest.update(word.to_bytes(32, "big"))
+    return digest.hexdigest()
+
+
+def class_table(casm):
+    """Record the compiler-provided order and bytecode. An RPC result is not a class certificate."""
+    points = {}
+    legacy = "legacy" in casm
+    if legacy:
+        casm = casm["legacy"]
+        require("program" in casm and "sierra_program" not in casm, "invalid legacy response")
+        program = json.loads(gzip.decompress(base64.b64decode(casm["program"], validate=True)))
+        code = program["data"]
+    else:
+        code = casm["bytecode"]
+    for mode, key in enumerate(KINDS):
+        for row in casm["entry_points_by_type"][key]:
+            identity = mode, felt(row["selector"])
+            require(identity not in points, "duplicate entry in CASM")
+            offset = int(row["offset"], 16) if legacy else row["offset"]
+            require(type(offset) is int and 0 <= offset < len(code), "entry offset outside bytecode")
+            names = program["builtins"] if legacy else row["builtins"]
+            require(isinstance(names, list) and all(isinstance(n, str) for n in names),
+                    "invalid CASM builtin names")
+            points[identity] = offset, tuple(names)
+    return legacy, code_digest(int(word, 16) for word in code), points
+
+
+def pull_classes(url, cache, hashes, last):
+    """Fetch by class hash. Only count a legacy class after an explicit getClass response."""
+    for name in sorted(hashes):
+        path = cache / f"{name}.json.gz"
+        if path.exists():
+            continue
+        try:
+            casm = rpc(url, "starknet_getCompiledCasm", [name])
+        except ValueError:
+            source = rpc(url, "starknet_getClass", [{"block_number": last}, name])
+            require("program" in source and "sierra_program" not in source, f"missing CASM for {name}")
+            casm = {"legacy": source}
+        path.write_bytes(gzip.compress(canonical(casm), mtime=0))
+
+
+def invocation(node, phase, depth, count, entries):
+    """A revert-only response neither demonstrates an OS invocation nor proves it was skipped."""
+    if "revert_reason" in node:
+        require(set(node) == {"revert_reason"} and phase in ("execute_invocation", "function_invocation")
+                and depth == 0 and isinstance(node["revert_reason"], str), "invalid revert-only record")
+        count["revert_only"] += 1
+        return
+    mode = KINDS.index(node["entry_point_type"])
+    kind = node["call_type"]
+    require(kind in ("CALL", "DELEGATE"), "unrecognized invocation kind")
+    require(type(node["is_reverted"]) is bool, "missing invocation status")
+    count["invocations"] += 1
+    count["nested"] += int(depth > 0)
+    count["reverted_nodes"] += int(node["is_reverted"])
+    count[kind] += 1
+    count[KINDS[mode]] += 1
+    entries.append((felt(node["class_hash"]), mode, felt(node["entry_point_selector"]),
+                    phase, kind, depth, node["is_reverted"], felt(node["contract_address"])))
+    for child in node["calls"]:
+        invocation(child, phase, depth+1, count, entries)
+
+
+def block_observations(block, traces, n, parent, seen):
+    same("block number", block["block_number"], n)
+    same("parent hash", felt(block["parent_hash"]), parent)
+    same("protocol version", block["starknet_version"], "0.14.4")
+    require(block["status"] in ACCEPTED, "unaccepted block")
+    same("receipt count", len(block["transactions"]), block["transaction_count"])
+    same("trace count", len(traces), len(block["transactions"]))
+    rows, count = [], Counter(blocks=1)
+    for pair, trace in zip(block["transactions"], traces, strict=True):
+        tx, receipt, root = pair["transaction"], pair["receipt"], trace["trace_root"]
+        key = felt(receipt["transaction_hash"])
+        require(key not in seen, "repeated transaction")
+        seen.add(key)
+        same("ordered transaction hash", felt(trace["transaction_hash"]), key)
+        if "transaction_hash" in tx:
+            same("transaction hash", felt(tx["transaction_hash"]), key)
+        same("receipt type", tx["type"], receipt["type"])
+        same("trace type", root["type"], receipt["type"])
+        require(receipt["finality_status"] in ACCEPTED, "unaccepted receipt")
+        status = receipt["execution_status"]
+        require(status in ("SUCCEEDED", "REVERTED"), "unknown receipt result")
+        count["transactions"] += 1
+        count[status] += 1
+        count["tx_" + receipt["type"]] += 1
+        entries = []
+        require(all(k in PHASES for k in root if k.endswith("_invocation")), "unknown trace phase")
+        for phase in PHASES:
+            if root.get(phase) is None:
+                continue
+            node = root[phase]
+            require(status == "REVERTED" or "revert_reason" not in node, "revert marker on successful transaction")
+            if "revert_reason" not in node:
+                count[phase] += 1
+            invocation(node, phase, 0, count, entries)
+        count["class_replacements"] += len(root["state_diff"]["replaced_classes"])
+        rows.append((key, receipt["type"], status, entries))
+    return count, rows
+
+
+def inventory(cache, header):
+    """Match the header of one Core output and all intermediate parent links."""
+    before, after, parent, last, old_hash, new_hash = header[:6]
+    start = json.loads((cache / f"{parent}-starknet_getBlockWithTxHashes.json").read_bytes())
+    same("initial block", start["block_number"], parent)
+    same("initial hash", felt(start["block_hash"]), hex(old_hash))
+    same("initial root", felt(start["new_root"]), hex(before))
+    pointer, count, digest = hex(old_hash), Counter(), hashlib.sha256()
+    roots, entries, examples, seen = {parent: hex(before)}, {}, {}, set()
+    for n in range(parent+1, last+1):
+        block, traces = [json.loads((cache / f"{n}-{m}.json").read_bytes()) for m in METHODS]
+        totals, rows = block_observations(block, traces, n, pointer, seen)
+        for k, value in totals.items():
+            if value:
+                examples.setdefault(k, n)
+        count.update(totals)
+        pointer, roots[n] = felt(block["block_hash"]), felt(block["new_root"])
+        entries[n] = [entry for _, _, _, events in rows for entry in events]
+        digest.update(canonical([n, pointer, roots[n], rows]) + b"\n")
+    same("final hash", pointer, hex(new_hash))
+    same("final root", roots[last], hex(after))
+    return dict(schema=1, chain="SN_MAIN", version="0.14.4", first=parent+1, last=last,
+                core_output=[hex(w) for w in header[:7]], observations_sha256=digest.hexdigest(),
+                rpc_totals=dict(count), first_examples=examples), roots, entries
+
+
+def read_classes(cache, hashes):
+    classes = {}
+    for name in sorted(hashes):
+        casm = json.loads(gzip.decompress((cache / f"{name}.json.gz").read_bytes()))
+        classes[name] = class_table(casm)
+    return classes
+
+
+def entry(table, legacy, mode, selector):
+    # Only a legacy first selector of zero is a fallback.
+    if legacy and (mode, selector) not in table:
+        selector = next((s for k, s in table if k == mode), None)
+        require(selector == "0x0", "missing legacy entry and fallback")
+    require((mode, selector) in table, "entry missing in class")
+    return table[mode, selector]
+
+
+def class_inventory(entries, classes):
+    digest, counts, slots, examples = hashlib.sha256(), Counter(), Counter(), {}
+    for name, (legacy, code, table) in sorted(classes.items()):
+        digest.update(canonical([name, legacy, code, sorted(table.items())]) + b"\n")
+        counts["legacy_classes" if legacy else "casm_classes"] += 1
+    for n, events in entries.items():
+        for name, mode, selector, *_ in events:
+            legacy, _, table = classes[name]
+            if legacy:
+                examples.setdefault("legacy", n)
+            _, names = entry(table, legacy, mode, selector)
+            counts["matched_legacy_nodes" if legacy else "matched_casm_nodes"] += 1
+            if not names:
+                counts["no_builtin_nodes"] += 1
+                examples.setdefault("no_builtins", n)
+            slots.update(names)
+    return dict(classes_sha256=digest.hexdigest(), rpc_classes=dict(counts),
+                declared_slots=dict(slots), class_examples=examples)
+
+
+class CheckClass:
+    """Compare the selected table row and each distinct loaded code region in the PIE."""
+
+    def __init__(self, classes):
+        self.classes = classes
+        self.regions = set()
+        self.calls = 0
+
+    def __call__(self, memory, key, old, mode, selector, offset, slots, code, length):
+        require(hex(key) in self.classes, "OS class absent from RPC inventory")
+        legacy, expected, table = self.classes[hex(key)]
+        same("VM class format", old, legacy)
+        same("VM entry offset and builtin order", (offset, slots), entry(table, legacy, mode, hex(selector)))
+        region = key, code, length
+        if region not in self.regions:
+            same("VM class words", code_digest(memory[code+i] for i in range(length)), expected)
+            self.regions.add(region)
+        self.calls += 1
+
+
+def account(summary, identity, roots, entries, covered):
+    """Count disjoint windows only. Compare invocation identities independently of outcome."""
+    first, last = summary["blocks"]
+    require(first <= last and first-1 in roots and last in roots, "PIE outside pinned range")
+    window = range(first, last+1)
+    require(covered.isdisjoint(window), "overlapping PIE ranges")
+    same("first PIE root", summary["initial_root"], roots[first-1])
+    same("last PIE root", summary["final_root"], roots[last])
+    same("PIE call count", len(identity), summary["calls"])
+    same("PIE row count", summary["checks"], len(replay.WIDTH)*len(identity))
+    observed = [(hex(key), mode, hex(selector)) for (key, mode, selector, _), *_ in identity]
+    reported = [row[:3] for n in window for row in entries[n]]
+    # No dropping calls or manufacturing matches for receipt-only events. This conservative
+    # comparison may reject a legitimate execution when an RPC trace omits a branch.
+    same("VM and RPC invocation counts", len(observed), len(reported))
+    for i, (a, b) in enumerate(zip(observed, reported, strict=True)):
+        same(f"VM and RPC invocation {i}", a, b)
+    covered.update(window)
+
+
+def bake_plan(entries, roots, count=100):
+    """Pick high-volume singleton inputs deterministically. No VM call count is inferred."""
+    selected = sorted(entries, key=lambda n: (-len(entries[n]), n))[:count]
+    return [dict(block=n, before=roots[n-1], after=roots[n], rpc_nodes=len(entries[n])) for n in selected]
+
+
+def replay_corpus(args, roots, entries, classes):
+    for url in args.eth:
+        replay.check_core(url, False)
+    totals, covered, outcomes = Counter(), set(), Counter()
+    for path in args.pie:
+        observer = CheckClass(classes)
+        run = argparse.Namespace(historical=False, runner=args.runner, observe_class=observer,
+                                 starknet=args.starknet, eth=args.eth)
+        summary, identity = replay.audit(path, run)
+        same("class checks", observer.calls, summary["calls"])
+        account(summary, identity, roots, entries, covered)
+        outcomes.update(summary["outcomes"])
+        for key in ("calls", "steps", "checks", "contract_syscalls", "library_syscalls",
+                    "deployments", "replacements"):
+            totals[key] += summary[key]
+        totals["changed_observations_rejected"] += sum(summary["rejected"].values())
+        print(json.dumps(summary, sort_keys=True))
+    totals["blocks"] = len(covered)
+    print(json.dumps(dict(vm=totals, outcomes=outcomes), sort_keys=True))
+    if args.require_volume:
+        require(totals["blocks"] >= 100 and totals["calls"] >= 10000, "below VM sample target")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache", type=Path, required=True, help="local RPC records outside the repository")
+    parser.add_argument("--starknet", help="mainnet RPC 0.10 for missing records or PIE boundary checks")
+    parser.add_argument("--eth", action="append", default=[], help="Ethereum archive RPC for PIE mode")
+    parser.add_argument("--plan", type=Path, help="write 100 candidate singleton inputs for an external producer")
+    parser.add_argument("--runner", type=Path, help="upstream VM runner for PIE mode")
+    parser.add_argument("--pie", type=Path, nargs="+", help="check these candidate PIEs after validating the corpus")
+    parser.add_argument("--require-volume", action="store_true", help="require 100 blocks and 10,000 VM calls")
+    args = parser.parse_args()
+    if args.pie and not (args.runner and args.eth and args.starknet):
+        parser.error("PIEs require --runner, --eth and --starknet")
+    if not args.pie and (args.require_volume or args.runner or args.eth):
+        parser.error("VM flags require --pie")
+    header = [int(x, 16) for x in json.loads(BINDING.read_text())["output"][:7]]
+    same("Core OS", header[6], int(json.loads(SNAPSHOT.read_text())["os"], 16))
+    if args.starknet:
+        capture(args.starknet, args.cache, header[2], header[3])
+    manifest, roots, entries = inventory(args.cache, header)
+    hashes = {row[0] for block in entries.values() for row in block}
+    if args.starknet:
+        pull_classes(args.starknet, args.cache, hashes, header[3])
+    classes = read_classes(args.cache, hashes)
+    manifest.update(class_inventory(entries, classes))
+    same("December RPC corpus", manifest, json.loads(PIN.read_text()))
+    print(json.dumps(manifest, sort_keys=True))
+    if args.plan:
+        plan = dict(profile="RPC candidates only", os=hex(header[6]), inputs=bake_plan(entries, roots))
+        with args.plan.open("x", encoding="utf-8") as out:
+            json.dump(plan, out, indent=2, sort_keys=True)
+            out.write("\n")
+    if args.pie:
+        replay_corpus(args, roots, entries, classes)
+    else:
+        print("RPC evidence only. No PIE or inner proof checked.")
+
+
+if __name__ == "__main__":
+    main()

@@ -141,7 +141,7 @@ def sites(stream, main, steps):
     return rows, frames
 
 
-def slots(m, call, start, end, update):
+def slots(m, call, start, end, update, observe_class=None):
     """Resolve the selector in the appropriate class table independently of the update frame."""
     old = call.pc.offset == 8906
     ctx = m[call.fp - 3]
@@ -171,6 +171,8 @@ def slots(m, call, start, end, update):
     need(back == m[update.fp - 3], "O2: return subset")
     types = [m[names + j].to_bytes(32, 'big').lstrip(b'\0').decode('ascii') for j in range(n)]
     need([name for name in WIDTH if name in types] == types, "O2: missing, repeated or reordered builtin")
+    if observe_class is not None:
+        observe_class(m, m[ctx+1], old, mode, selector, off, tuple(types), m[code+1], m[code])
     return {name: (m[args + j], m[back + j]) for j, name in enumerate(types)}, (m[ctx+1], mode, selector, off)
 
 
@@ -229,7 +231,7 @@ def returned_slots(m, end, stops):
         need(m[slot] == stops[name], f"O1: wrong closing source for {name}")
 
 
-def check(m, meta, rows, frames):
+def check(m, meta, rows, frames, observe_class=None):
     main = meta.program.main
     entry, end = rows[main][0], rows['end']
     need(list(meta.program.builtins) == MAIN_BUILTINS, "O1: main header order")
@@ -269,7 +271,7 @@ def check(m, meta, rows, frames):
              "O2: initialized name or width differs")
     sites_in_order = iter(rows[6905])
     for call, start, ret, update, suffix, checks in frames:
-        selected, key = slots(m, call, start, ret, update)
+        selected, key = slots(m, call, start, ret, update, observe_class)
         if call.pc.offset == 6918:
             site = next(sites_in_order)
             need(call.index == site.index + 166 + len(selected) and call.ap == site.ap + 123 + len(selected)
@@ -391,7 +393,7 @@ def audit(path, args):
             provenance(digest, args.historical, program_hash, first, last, steps)
             if args.starknet:
                 check_roots(args.starknet, header)
-            summary, identity = check(mem, meta, rows, frames)
+            summary, identity = check(mem, meta, rows, frames, getattr(args, "observe_class", None))
             need(last-first+1 == mem[rows[meta.program.main][0].fp + 3], "wrong number of blocks")
             summary.update(blocks=[first, last], steps=steps, sha256=digest, program_hash=hex(program_hash),
                            profile='historical' if args.historical else 'snapshot', starknet_rpc=bool(args.starknet),
