@@ -218,6 +218,12 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.BitSteps.small
 #print axioms HairyCairoSpec.Trust.TaskChecks.task_range
 #print axioms HairyCairoSpec.Trust.TaskChecks.task_builtin
+#print axioms HairyCairoSpec.Trust.OsBatch.whole
+#print axioms HairyCairoSpec.Trust.OsBatch.valid
+#print axioms HairyCairoSpec.Trust.OsBatch.gate
+#print axioms HairyCairoSpec.Trust.OsBatch.batch
+#print axioms HairyCairoSpec.Trust.OsBatch.slice
+#print axioms HairyCairoSpec.Trust.OsBatch.completion
 #print axioms HairyCairoSpec.Trust.OsInvocation.dispatch
 #print axioms HairyCairoSpec.Trust.OsNames.ports_agree
 #print axioms HairyCairoSpec.Trust.OsNames.tables

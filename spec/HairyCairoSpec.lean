@@ -13,6 +13,7 @@ import HairyCairoSpec.Sierra.Program
 import HairyCairoSpec.Trust.Contracts
 import HairyCairoSpec.Trust.OsChain
 import HairyCairoSpec.Trust.OsTasks
+import HairyCairoSpec.Trust.OsBatch
 import HairyCairoSpec.Trust.OsInvocation
 import HairyCairoSpec.Trust.OsNames
 import HairyCairoSpec.Trust.OsSelect
