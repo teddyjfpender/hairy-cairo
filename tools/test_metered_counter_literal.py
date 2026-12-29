@@ -1,20 +1,73 @@
 """Fast guards for the literal driver. These do not replace the Lean proof."""
+import json
 from pathlib import Path
 import re
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import upstream_crate  # noqa: E402
 import metered_counter_literal as literal  # noqa: E402
+import metered_counter_image as image  # noqa: E402
 
 
 class LiteralInputs(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         crate = upstream_crate("cairo-lang-starknet")
-        cls.source = (crate / "cairo_level_tests/contracts/new_syntax_test_contract.cairo").read_bytes()
+        cls.original_source = crate / "cairo_level_tests/contracts/new_syntax_test_contract.cairo"
+        cls.source = cls.original_source.read_bytes()
+        cls.classes = crate / "test_data"
+
+    def test_serialized_pair_and_every_dispatch_row(self):
+        pins = image.decode(image.PAIRS.read_bytes())[image.VERSION][image.NAME]
+        cls, casm = image.pair(self.classes, image.NAME, pins)
+        source, compiled = image.decode(cls.read_bytes()), image.decode(casm.read_bytes())
+        self.assertEqual(image.literal(compiled), image.IMAGE.read_text())
+        for doc in (source, compiled):
+            self.assertEqual(set(doc["entry_points_by_type"]), set(image.KINDS))
+        for kind in image.KINDS:
+            before = [e["selector"] for e in source["entry_points_by_type"][kind]]
+            after = [e["selector"] for e in compiled["entry_points_by_type"][kind]]
+            self.assertEqual(before, after)
+
+    def test_modified_artifacts_refused_before_compilation(self):
+        # Keep the original two-space serialization, including its final newline.
+        # Each input differs in just one field, even for the last bytecode word.
+        cls = self.classes / (image.NAME + ".contract_class.json")
+        casm = self.classes / (image.NAME + ".compiled_contract_class.json")
+        row = ("entry_points_by_type", "EXTERNAL", 0)
+        cases = [(cls, ("sierra_program", -1)), (cls, (*row, "selector")),
+                 (casm, ("bytecode", -1)), (casm, (*row, "selector")),
+                 (casm, (*row, "offset")), (casm, (*row, "builtins", 0))]
+
+        def encode(doc):
+            return (json.dumps(doc, ensure_ascii=False, indent=2) + "\n").encode()
+
+        for artifact, path in cases:
+            with self.subTest(artifact=artifact.name, field=path), tempfile.TemporaryDirectory() as folder:
+                raw = artifact.read_bytes()
+                doc = image.decode(raw)
+                self.assertEqual(encode(doc), raw)
+                parent = doc
+                for key in path[:-1]:
+                    parent = parent[key]
+                value = parent[path[-1]]
+                if type(value) is int:
+                    replacement = value + 1
+                elif value == "range_check":
+                    replacement = "bitwise"
+                else:
+                    replacement = hex(int(value, 0) ^ 1)
+                parent[path[-1]] = replacement
+                changed = Path(folder) / artifact.name
+                changed.write_bytes(encode(doc))
+                args = SimpleNamespace(source=self.original_source, original=changed if artifact == cls else cls,
+                                       compiled_class=changed if artifact == casm else casm)
+                with self.assertRaisesRegex(ValueError, "wrong counter class pair"):
+                    literal.base.inputs(args, Path(folder))
 
     def test_exact_bytes(self):
         text = literal.literal(self.source).decode()
