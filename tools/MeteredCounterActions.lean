@@ -286,6 +286,180 @@ theorem inc_ok (small : n < 2^128) (prev : old < 2^128) (fit : old+n < 2^128) :
   apply bind_unit
   exact finish rfl
 
+/-! A deployed callback is a different policy from the empty registry.
+Work with actual source actions. Only a one-bit reply belongs to this
+interface. The caller can make a write and then fail to emit an event. -/
+namespace Live
+
+def decreaseArgs (amount : Nat) :=
+  [[word 364451368385661037075321874576483508309644891427381190745986300576661518140], [word amount]]
+
+def asked (target gas replyGas : Nat) (allowed : Bool) : History :=
+  [event storageRead (readArg targetKey) gas (gas-5000) (.done [[word target]]),
+   event callContract (callArg target) (gas-5000) replyGas (.done [[word allowed.toNat]])]
+
+def readCount (value left : Nat) :=
+  event storageRead (readArg countKey) (left+100) (left+100-5000) (.done [[word value]])
+
+def writeCount (value left : Nat) :=
+  event storageWrite (writeArg countKey value) (left+100-5000) (left+100-5000-5000) (.done [])
+
+def emitDebit (amount left : Nat) :=
+  event emitEvent (decreaseArgs amount) (left+100-5000-5000) (left+100-5000-5000-1000) (.done [])
+
+private def localsBefore (amount other : Nat) :=
+  [number amount, address other, .tup [address other], .tup [address other],
+   Val.bool true, Val.bool true, Val.bool true]
+
+private def subtraction : Expr :=
+  .prim (.ar .sub unsigned) [.place (slot 8), .place (slot 0)]
+
+private def ready (amount other old : Nat) :=
+  localsBefore amount other ++ [number old, number old]
+
+private theorem sub_reply (small : n < 2^128) (prev : old < 2^128) :
+    (Prim.ar .sub unsigned).eval [number old, number n] =
+      if n ≤ old then .value (number (old-n))
+      else .panic [short "u128_sub Overflow"] := by
+  change (if Ty.hasAll [.int unsigned, .int unsigned] [number old, number n]
+    then checked unsigned ((old:Int)-n) (Ar.sub.message unsigned ((old:Int)-n))
+    else .stuck) = _
+  have valid : Ty.hasAll [.int unsigned, .int unsigned] [number old, number n] = true := by
+    simp [Ty.hasAll, Ty.has, number, in_range small, in_range prev]
+  rw [valid]
+  by_cases fit : n ≤ old
+  · have inside := in_range (n := old-n) (by omega)
+    rw [Int.ofNat_sub fit] at inside
+    simp [checked, inside, fit, number, Int.ofNat_sub fit]
+  · have outside : unsigned.has ((old:Int)-n) = false := by
+      change decide (0 ≤ (old:Int)-n ∧ (old:Int)-n ≤ ((2^128 : Nat) : Int) - 1) = false
+      exact decide_eq_false (by omega)
+    simp only [checked, outside, fit, Bool.false_eq_true, ↓reduceIte]
+    rfl
+
+private theorem sub_eval :
+    eval [] none 2 subtraction ⟨ready n other old,0⟩ =
+      (do pure (.val (← reply ((Prim.ar .sub unsigned).eval [number old, number n]))) : M Opd)
+        ⟨ready n other old,0⟩ := rfl
+
+private theorem bind_difference (small : n < 2^128) (prev : old < 2^128) (fit : n ≤ old)
+    (rest : a.Shows storageHash [] (ready n other old ++ [number (old-n)]) input t r) :
+    (Act.letE subtraction a).Shows storageHash [] (ready n other old) input t r := by
+  apply bind_value (.val (number (old-n))) (number (old-n)) _ rfl rest
+  rw [sub_eval, sub_reply small prev]
+  simp only [fit, ↓reduceIte]
+  rfl
+
+private def debit := changeAction .sub 7
+  364451368385661037075321874576483508309644891427381190745986300576661518140
+
+private theorem take_bit (bit : Bool)
+    (rest : a.Shows storageHash [] (env ++ [Val.bool bit]) [] t r) :
+    (Act.take .bool why a).Shows storageHash [] env [word bit.toNat] t r := by
+  rw [Act.Shows]
+  cases bit <;> exact rest
+
+private theorem allow (small : n < 2^128) (addr : other < 2^251)
+    (rest : debit.Shows storageHash [] (localsBefore n other) [] t r) :
+    decAction.Shows storageHash [] [] [word n] (asked other g left true ++ t) r := by
+  apply take_number small
+  apply over
+  apply done rfl
+  apply take_address addr
+  apply bind_value (.val (.tup [address other])) (.tup [address other]) rfl rfl
+  apply bind_slot (.tup [address other]) rfl
+  apply done rfl
+  apply take_bit true
+  apply bind_slot (Val.bool true) rfl
+  apply bind_slot (Val.bool true) rfl
+  rw [Act.Shows.eq_def]
+  exact rest
+
+theorem denied (small : n < 2^128) (addr : other < 2^251) :
+    decAction.Shows storageHash [] [] [word n] (asked other g left false) (.returned []) := by
+  apply take_number small
+  apply over
+  apply done rfl
+  apply take_address addr
+  apply bind_value (.val (.tup [address other])) (.tup [address other]) rfl rfl
+  apply bind_slot (.tup [address other]) rfl
+  apply done rfl
+  apply take_bit false
+  apply bind_slot (Val.bool false) rfl
+  apply bind_slot (Val.bool false) rfl
+  rw [Act.Shows.eq_def]
+  apply bind_unit
+  exact finish rfl
+
+theorem shortfall (small : n < 2^128) (addr : other < 2^251) (prev : old < 2^128)
+    (shorter : old < n) :
+    decAction.Shows storageHash [] [] [word n] (asked other g left true ++ [readCount old left])
+      (.panicked [short "u128_sub Overflow"]) := by
+  apply allow small addr
+  apply done rfl
+  apply take_number prev
+  apply bind_slot (number old) rfl
+  have ev : eval [] none 2 subtraction ⟨ready n other old,0⟩ =
+      .halt (.panic [short "u128_sub Overflow"]) 0 := by
+    rw [sub_eval, sub_reply small prev]
+    simp only [Nat.not_le.mpr shorter, ↓reduceIte]
+    rfl
+  change (Act.letE subtraction _).Shows storageHash [] (ready n other old) _ _ _
+  rw [Act.Shows, den_of_eval ev (by intro h; cases h)]
+  exact ⟨rfl,rfl⟩
+
+theorem no_write (small : n < 2^128) (addr : other < 2^251) (prev : old < 2^128)
+    (fit : n ≤ old) :
+    decAction.Shows storageHash [] [] [word n] (asked other g left true ++
+      [readCount old left, event storageWrite (writeArg countKey (old-n))
+        (left+100-5000) (left+100-5000) (.failed reason)]) (.panicked reason) := by
+  apply allow small addr
+  apply done rfl
+  apply take_number prev
+  apply bind_slot (number old) rfl
+  apply bind_difference (other := other) small prev fit
+  exact failed rfl
+
+theorem no_event (small : n < 2^128) (addr : other < 2^251) (prev : old < 2^128)
+    (fit : n ≤ old) :
+    decAction.Shows storageHash [] [] [word n] (asked other g left true ++
+      [readCount old left, writeCount (old-n) left, event emitEvent (decreaseArgs n)
+        (left+100-5000-5000) (left+100-5000-5000) (.failed reason)]) (.panicked reason) := by
+  apply allow small addr
+  apply done rfl
+  apply take_number prev
+  apply bind_slot (number old) rfl
+  apply bind_difference (other := other) small prev fit
+  apply done rfl
+  apply bind_unit
+  apply bind_slot (number n) rfl
+  exact failed rfl
+
+theorem allowed (small : n < 2^128) (addr : other < 2^251) (prev : old < 2^128)
+    (fit : n ≤ old) :
+    decAction.Shows storageHash [] [] [word n] (asked other g left true ++
+      [readCount old left, writeCount (old-n) left, emitDebit n left]) (.returned []) := by
+  apply allow small addr
+  apply done rfl
+  apply take_number prev
+  apply bind_slot (number old) rfl
+  apply bind_difference (other := other) small prev fit
+  apply done rfl
+  apply bind_unit
+  apply bind_slot (number n) rfl
+  apply done rfl
+  apply bind_unit
+  apply bind_unit
+  exact finish rfl
+
+end Live
+
+
+#print axioms Live.denied
+#print axioms Live.allowed
+#print axioms Live.shortfall
+#print axioms Live.no_write
+#print axioms Live.no_event
 #print axioms read_refused
 #print axioms read_ok
 #print axioms create_refused

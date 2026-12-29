@@ -20,10 +20,10 @@ All three must have the pinned bytes. Use `--hc`, `--checker`, `--oracle` and
 `--hs` to select the tools. The environment variables `HC`, `HC_CHECK`,
 `HC_ORACLE` and `HC_HS` have the same roles.
 
-The command above limits the metered module build to one worker. The
-existing VM dependency builder can use three workers and allows 240 seconds
-per module. The metered and source proof invocations allow 300 seconds
-each. Each uses a single Lean worker and a 65,536 KiB thread stack. The
+The command above limits both the VM dependency and metered module builds
+to one worker. Without that setting the VM dependency builder can use
+three workers. It allows 240 seconds per module. The metered modules
+have a 300 second timeout. The source proofs have a 900 second timeout. Each uses a single Lean worker and a 65,536 KiB thread stack. The
 source proof invocations also set `maxRecDepth` to 4,096. These are build
 limits. They do not constrain the theorem’s commands or step budgets.
 
@@ -74,6 +74,14 @@ on a particular network.
 All four entries also cover a failed withdrawal after admission. A budget
 below 10,000 or an inadequate step limit admits no receipt. A successful
 callback requires a different deployment model.
+
+The two kernels also check the five `MeteredCounter.Source.Live` lemmas in
+[the source actions](../../tools/MeteredCounterActions.lean). Given a successful
+one-bit reply, these prove the source behavior for denial, underflow, refused
+write, refused event after a write, and successful debit. The journal of a
+refused event contains the attempted write. The source lemmas take the
+exchanges as inputs. They do not establish a deployment, a child execution
+or its gas accounting. The empty-registry theorem above is unchanged.
 
 [The consumer examples](../../tools/MeteredCounterExamples.lean) use
 the theorem for two refused invocations and a nine-call history. In that

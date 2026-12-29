@@ -19,7 +19,8 @@ THEOREM = NAMESPACE + "compose"
 PROOFS = {
     "MeteredCounterSource": "accepts_sound spells",
     "MeteredCounterActions": ("read_refused read_ok create_refused create_partial create_ok "
-                              "dec_refused dec_failed inc_refused inc_overflow inc_no_write inc_no_event inc_ok"),
+                              "dec_refused dec_failed inc_refused inc_overflow inc_no_write inc_no_event inc_ok "
+                              "Live.denied Live.allowed Live.shortfall Live.no_write Live.no_event"),
     "MeteredCounterCorrespondence": "binds result_runs accepts_iff progress sequence_iff compose",
     "MeteredCounterExamples": "",
 }
