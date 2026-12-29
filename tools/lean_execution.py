@@ -57,6 +57,13 @@ def sources(root, roots=ROOTS):
     return graph, sha256("".join(entries).encode()).hexdigest()
 
 
+def build_jobs():
+    """Respect the outer build limit when each Lean process imports the VM."""
+    jobs = int(os.environ.get("HC_CHECK_JOBS") or 3)
+    require(jobs > 0, "HC_CHECK_JOBS must be positive")
+    return min(jobs, 3)
+
+
 def prepare(root, work, roots=ROOTS, expected=SOURCE_SHA256, timeout=240):
     """Compile the pinned closure of `roots` into `work`. Return the Lean executable and its environment."""
     graph, identity = sources(root, roots)
@@ -90,7 +97,7 @@ def prepare(root, work, roots=ROOTS, expected=SOURCE_SHA256, timeout=240):
         require(output.returncode == 0, f"{src} failed to build: {output.stdout[:1500]}")
 
     pending = {}
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=build_jobs()) as pool:
         for module, (src, deps) in graph.items():
             pending[module] = pool.submit(build, src, deps)
         for future in pending.values():

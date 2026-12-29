@@ -1,16 +1,19 @@
 """Fast guards for the literal driver. These do not replace the Lean proof."""
 import json
+import os
 from pathlib import Path
 import re
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import upstream_crate  # noqa: E402
 import metered_counter_literal as literal  # noqa: E402
 import metered_counter_image as image  # noqa: E402
+import lean_execution  # noqa: E402
 
 
 class LiteralInputs(unittest.TestCase):
@@ -73,6 +76,14 @@ class LiteralInputs(unittest.TestCase):
         text = literal.literal(self.source).decode()
         data = text.split("⟨[", 1)[1].split("].toArray⟩", 1)[0]
         self.assertEqual(bytes(map(int, data.split(","))), self.source)
+
+    def test_vm_build_respects_job_limit(self):
+        for jobs, expected in (("", 3), ("1", 1), ("2", 2), ("16", 3)):
+            with patch.dict(os.environ, HC_CHECK_JOBS=jobs):
+                self.assertEqual(lean_execution.build_jobs(), expected)
+        for bad in ("-1", "0", "many"):
+            with patch.dict(os.environ, HC_CHECK_JOBS=bad), self.assertRaises(ValueError):
+                lean_execution.build_jobs()
 
     def test_mutations(self):
         for changed in (self.source[:-1], self.source + b" ",
