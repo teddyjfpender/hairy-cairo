@@ -448,6 +448,7 @@ def premises(t: Tests) -> None:
             (4, 0, "program::program::message", "u128_to_u32_guarantees"), f"an open check: {row}")
     require(place["file"].endswith("program.cairo") and set(place["lines"]) <= set(lines), f"lines: {place} {lines}")
     text = shown(path)
+    require("O1 to O6" not in text and "builtins-across-calls" not in text, "OS assumptions on a standalone program")
     require("In: u128_to_u32_guarantees 4x, program::program::message, " in text, "no place in the text")
     require("Closed: " not in text, "the text closes a check that the program leaves open")
     # Here the program finishes all of them itself.
@@ -468,7 +469,9 @@ def premises(t: Tests) -> None:
     reads = {name: sum(p["count"] for p in calls if p["function"].endswith(f"::{name}")) for name in points}
     require(all(points[name] >= n for name, n in reads.items()) and any(reads.values()), f"{points} {reads}")
     require(points["get_balance"] < points["increase_balance"], f"assumptions of the entry points: {points}")
-    require("can reach the assumptions " in shown(t.class_file), "the entry points in the text")
+    text = shown(t.class_file)
+    require("can reach the assumptions " in text, "the entry points in the text")
+    require("No deployment was checked" in " ".join(text.split()) and "builtins-across-calls" in text, "the OS limits in the text")
 
 
 def projects(t: Tests) -> None:
@@ -1821,6 +1824,8 @@ def contracts(t: Tests, folder: Path) -> None:
         require(all(e["finished_calls"] is None and e["reason"] is None for e in plain["units"][0]["entry_points"]),
                 "a verdict without a check")
         require(any("The rules of a Starknet call" in text for text in plain["not_covered"]), "the gap at the calls")
+        require(any("O1 to O6" in a["text"] for a in plain["units"][0]["assumptions"] if a["name"] == "range_check"),
+                "class range checks need the assumptions about shared memory")
     report = t.certify(whole, "--require", CALLS, result="certified")
     check, unit = row(report, CALLS), report["units"][0]
     require(check["claims"] == WHOLE and check["reason"] is None, f"a whole class: {check}")
@@ -1831,6 +1836,8 @@ def contracts(t: Tests, folder: Path) -> None:
     premises = {name for answer in check["receipt"]["entries"] for name in answer["premises"]}
     require(set(proof["premises"]) == premises <= {a["name"] for a in unit["assumptions"]}, "the premises of a call")
     require(any("Whether a call ends or succeeds" in text for text in report["not_covered"]), "the limits of a call")
+    require(any("No deployment was checked" in text and "AddMod and MulMod are excluded" in text
+                for text in report["not_covered"]), "the limits of the builtin proof")
     # Calls that end are not the claim about whole classes. Nothing here can reach that one without its own prover.
     require("contract-class" not in report["claims"] and row(report, "contract-class")["status"] == "not available",
             "a check of calls that end stands for the whole class")
@@ -2025,6 +2032,7 @@ def from_source(t: Tests) -> None:
     tables = json.loads((t.work / "source/kept/class-entries.json").read_text())
     require(tables["l1_handler"] == [] and len(tables["external"]) == 2 and tables["constructor"] == [], f"the kept table: {tables}")
     shown = subprocess.run([t.args.hc, "certify", hello, "--source", source], env=t.tools(), capture_output=True, text=True, check=True).stdout
+    require("builtins-across-calls" in shown, "no shared builtin limits in a source comparison")
     require("The Cairo source is NOT covered." in shown and "accepts 2 of 2 entry points. It is" in shown
             and "Compared with the Cairo source (experimental)" in shown, f"the text: {shown}")
 
@@ -2224,6 +2232,7 @@ def against_original(t: Tests, class_file: Path) -> None:
     pair = Pair(t, class_file.with_name("with_erc20__erc20_contract.contract_class.json"))
     kept = t.work / "compared"
     report = t.certify(pair.new, "--original", pair.old, "-o", kept, result="certified")
+    require(any("builtins-across-calls" in gap for gap in report["not_covered"]), "no shared builtin limits for --original")
     unit = report["units"][0]
     receipt = row(report, "optimized-casm")["receipt"]
     require({"sierra-to-casm", OWN} <= set(report["claims"]) and not report["source_covered"], f"claims: {report['claims']}")

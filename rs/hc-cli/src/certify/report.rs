@@ -228,6 +228,16 @@ pub(super) fn gaps(
         );
     }
     rows.extend(notes);
+    if class {
+        rows.push(
+            "Whether the deployed Starknet OS and bootloader meet the conditions for shared \
+             builtin memory. Deriving the rules for each call assumes O1 (endpoints), O2 (stack \
+             slots), O3 (advance checks), O4 (pointer handoff), O5 (checks in the OS prefix) \
+             and O6 (range check split), plus valid whole segments and at most 2^64 calls. \
+             No deployment was checked by this command. AddMod and MulMod are excluded from this coverage. \
+             See docs/assumptions.md#builtins-across-calls.",
+        );
+    }
     if class && reached.contains(&Claim::ContractEntry) && !reached.contains(&Claim::ContractClass)
     {
         rows.push("Other entries, calls outside the selected domain, and whole-class histories.");
@@ -710,6 +720,59 @@ pub(super) fn text(report: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_builtin_conditions_belong_to_class_reports_only() {
+        for claims in [
+            &[Claim::SierraToCasm][..],
+            claims::FINISHED.claims,
+            claims::LISTED.claims,
+            claims::OPTIMIZED.claims,
+        ] {
+            let gaps = gaps(claims, Source::Class, false, true, &[]);
+            let shared = gaps.iter().find(|gap| gap.contains("O1")).expect("OS conditions");
+            for detail in [
+                "O2",
+                "O3",
+                "O4",
+                "O5",
+                "O6",
+                "bootloader",
+                "whole segments",
+                "2^64",
+                "No deployment was checked",
+                "AddMod and MulMod are excluded",
+            ] {
+                assert!(shared.contains(detail), "{shared}");
+            }
+        }
+        for source in [Source::Own, Source::Official] {
+            let gaps = gaps(&[Claim::SierraToCasm], source, false, false, &[]);
+            assert!(gaps.iter().all(|gap| !gap.contains("O1")));
+        }
+    }
+
+    #[test]
+    fn builtin_disclosures_keep_the_original_premise_names() {
+        let scopes = json!({"range_check": 2, "external_air": 1, "external_rc96": 1});
+        for class in [false, true] {
+            let rows = claims::assumptions(&scopes, false, class);
+            for name in ["range_check", "external_air", "external_rc96"] {
+                let row = rows.iter().find(|a| a.name == name).expect("counted assumption").json();
+                assert_eq!(row["count"], scopes[name]);
+                assert_eq!(string(&row, "text").contains("O1 to O6"), class);
+            }
+        }
+        for name in ["air.pedersen", "air.poseidon", "air.ec_op"] {
+            let row = claims::special(name, "").json();
+            assert!(string(&row, "text").contains("fixed function F."));
+        }
+        for name in ["air.add_mod", "air.mul_mod"] {
+            let row = claims::special(name, "").json();
+            assert!(string(&row, "text").contains("separate batch"));
+            assert!(string(&row, "text").contains("refuse circuit evaluation"));
+        }
+    }
 
     #[test]
     fn an_assumption_says_what_is_closed_and_where_the_rest_is() {
