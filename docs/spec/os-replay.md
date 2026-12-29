@@ -6,6 +6,8 @@ the December 28 program in [the candidate audit](os-assumptions.md). These resul
 [issue 111](https://github.com/teddyjfpender/hairy-cairo/issues/111) A3 evidence for shared code.
 All six assumptions remain open for the deployed system.
 
+[Record checks](os-records.md) compare complete inputs and every observed output with cairo-lang.
+
 ## Inputs and provenance
 
 The [pinned manifest](https://github.com/starknet-innovation/stwo-zig/blob/98a1d626598796a51f50ee7f51bde892068d25e7/vectors/starknet/mainnet/manifest.json)
@@ -122,7 +124,7 @@ same runner, environment and files as above, from the repository root:
 (cd checker && lake build --wfail HairyCairoChecker.Starknet.OsTrace)
 python3 -I tools/test_os_trace.py
 "$work/env/bin/python" -I tools/check_os_replay.py --historical --lean \
-  --runner "$work/target/release/os-replay" "$work/15627905-15627907.zip"
+  --runner "$runner" "$work/15627905-15627907.zip"
 ```
 
 The [reader](../../tools/check_os_trace.lean) relocates the original memory records,

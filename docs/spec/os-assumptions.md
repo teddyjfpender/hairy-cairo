@@ -14,6 +14,8 @@ specific execution and correspondence obligations. We [matched an outer proof re
 to the December state update](os-binding.md) and [replayed 36 historical blocks](os-replay.md).
 Those blocks use an earlier OS. The December registration exposes the outer proof and its outputs. The inner OS frames remain unknown.
 
+See also the [December block and class inventory](os-corpus.md) and the [historical builtin value checks](os-records.md).
+
 ## What the deployment evidence establishes
 
 At 16:59:59 UTC on December 28, 2026, Ethereum mainnet [block 26,730,172][block] immediately preceded the

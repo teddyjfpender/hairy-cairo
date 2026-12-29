@@ -1,0 +1,96 @@
+# Numeric builtin records on the historical OS runs
+
+All **75,309 recorded output cells** matched cairo-lang on the [two disjoint
+historical runs](os-replay.md). The PIEs omitted **20,029 output cells**. The
+missing values matter when applying the [OS assumptions](os-assumptions.md)
+to a complete memory. Each record had all of its inputs. The observations cover
+36 blocks under the September 29 OS. The December 28 OS has a different hash.
+
+## Results
+
+The [checker](../../tools/check_os_records.py) reads the entire extent of each
+of six segments, including gaps between call advances and cells used by the OS.
+It attributes no individual row to a caller. The table counts records, including
+one cell per range check. A zero is an empty segment.
+
+| Segment | 15,627,902–907 | 15,630,654–683 | Complete across both | Partially assigned across both |
+| --- | ---: | ---: | ---: | ---: |
+| RangeCheck | 83,322 | 706,798 | 790,120 | 0 |
+| RangeCheck96 | 0 | 44,430 | 44,430 | 0 |
+| Pedersen | 4,766 | 51,680 | 56,446 | 0 |
+| Poseidon | 740 | 9,282 | 2,836 | 7,186 |
+| Bitwise | 60 | 2,770 | 0 | 2,830 |
+| EC-op | 33 | 135 | 168 | 0 |
+| **Total** | **88,921** | **815,095** | **894,000** | **10,016** |
+
+Output coverage differs by lane. For example, only three of the 2,770 bitwise
+records in the longer run contain even two outputs. Dropping sparse records
+would discard all the bitwise comparisons.
+
+| Outputs in memory order | Recorded in 6 blocks | Recorded in 30 blocks | Missing across both |
+| --- | ---: | ---: | ---: |
+| Poseidon lanes 0, 1, 2 | 740 / 206 / 206 | 9,282 / 2,630 / 2,630 | 0 / 7,186 / 7,186 |
+| Bitwise AND, XOR, OR | 56 / 0 / 4 | 2,534 / 182 / 57 | 240 / 2,648 / 2,769 |
+
+## What the checker establishes
+
+The input is a trusted local PIE. Match its SHA-256, program hash, heights and
+step count to the [secure replay](os-replay.md#reproduction). The reader checks
+the stripped program hash, selected instructions, ordered segment metadata and
+instance counts. The historical profile also requires a pinned archive digest,
+height pair and step count. Snapshot mode verifies the pinned program identity.
+The first and last heights come from output cells 2 and 3. The first cell of
+that pair gives the preceding height.
+
+The reader streams segmented memory and checks address uniqueness and field
+encoding for all tracked slots. Each segment size must equal its reported count
+times its width. A missing input, missing range cell, pointer in a numeric slot
+or disagreement at any present output fails the check. Missing outputs remain
+distinguishable from observed zeroes. The report separates complete, partially
+assigned and input-only records and counts each output lane separately.
+
+The reference computations use cairo-lang 0.14.3a3 independently of the Rust
+VM used for replay. Python assertions must be enabled.
+
+| Lean obligation | Finite comparison |
+| --- | --- |
+| Range checks and [`Contract96`](../../spec/HairyCairoSpec/Sierra/Libfuncs/Limbs.lean) | Run the range validation rules with eight or six 16-bit parts and check the corresponding strict upper bound. |
+| [`bitwiseOutputs`](../../spec/HairyCairoSpec/Sierra/Libfuncs/Segments.lean) | Run the 251-bit deduction rule on both inputs. Also compare its three outputs with integer AND, XOR and OR in that order. |
+| [`AirFns`](../../spec/HairyCairoSpec/Trust/Contracts.lean) | Evaluate `fast_pedersen_hash.pedersen_hash` on the pair and `poseidon_perm` on all three input lanes. For EC-op, check both points and the scalar bound and run `ec_op_impl` at the reference height for both output coordinates. |
+
+For every absent output the corresponding reference result is a proposed field
+value. Aligned fixed-width rows, distinct segments and separate input and output
+slots give disjoint locations for these proposals. Each segment's
+`candidate_fills_sha256` hashes just those proposed PIE words in increasing
+offset order, with the tagged 8-byte address followed by the 32-byte value,
+both little-endian. A complete segment has a null digest. The checker leaves the
+archive untouched. This gives a candidate completion of the six numeric tables.
+It provides no observation of those missing cells or guarantee of consistency with
+all other trace, padding, memory or AIR constraints.
+
+The comparison does not bind a concrete function to every Lean `AirFns`, prove
+the natural-address lifts of every `Record`, authenticate an inner task of a
+deployed proof or discharge the whole-segment premises of the OS chain.
+AddMod and MulMod remain excluded. Their referenced batches have a
+[separate checker](../../tools/check_os_batch.py).
+
+## Reproduction
+
+Use the pinned Python environment and the same archives as in the
+[replay instructions](os-replay.md#reproduction). Run from the repository root.
+
+```sh
+python3 -I tools/test_os_records.py
+"$work/env/bin/python" -I tools/test_os_records.py --reference
+"$work/env/bin/python" -I tools/check_os_records.py --historical \
+  "$work/15627902-15627907.zip" "$work/15630654-15630683.zip"
+```
+
+The [offline controls](../../tools/test_os_records.py) cover malformed addresses,
+duplicates, holes, counts, fill order and every input and output position.
+`--reference` also checks actual records at offset zero from the six-block PIE,
+single-lane changes, range and bitwidth boundaries and invalid EC-op inputs.
+For a matching December PIE omit `--historical`. The six-block archive fails
+that program check. Adding `--require-complete` in historical mode rejects the
+same archive at missing Poseidon offset 10. This stricter option requires every
+output cell to be present.
