@@ -233,6 +233,7 @@ Rests on: `Refine`, `Sierra`, `Gas`. Used by: `--assume`, `hc-check qualify`.
 - `HairyCairoSpec.Trust.contracts_of_valid` in [Qualify.lean](../../spec/HairyCairoSpec/Trust/Qualify.lean): a valid builtin segment satisfies the contract of its builtin.
 - `HairyCairoSpec.Trust.OsChain.own_cells` in [OsChain.lean](../../spec/HairyCairoSpec/Trust/OsChain.lean): cells in the part of the OS are range-checked, in the model.
 - `HairyCairoSpec.Trust.TaskChecks.task_range` in [OsTasks.lean](../../spec/HairyCairoSpec/Trust/OsTasks.lean): range checks for one bootloader task, given the outer checks.
+- `HairyCairoSpec.Trust.OsLoader.additional` in [OsLoader.lean](../../spec/HairyCairoSpec/Trust/OsLoader.lean): the 64-bit split check from the registered bootloader instructions.
 - `HairyCairoSpec.Trust.OsValidate.update` in [OsValidate.lean](../../spec/HairyCairoSpec/Trust/OsValidate.lean): derive ten pointer equations and the updated range-check cursor from the update and validator code.
 - `HairyCairoSpec.Trust.OsExit.exit_sound` in [OsExit.lean](../../spec/HairyCairoSpec/Trust/OsExit.lean): O6 from the compiled closing code, given a run through that code.
 
