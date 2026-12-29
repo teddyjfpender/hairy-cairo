@@ -5,11 +5,13 @@
 --finalized also checks for changes since the observation. See docs/spec/os-assumptions.md.
 """
 import argparse
+import ast
 from importlib.metadata import version
 import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -80,7 +82,29 @@ def fragments():
         yield name, start, [int(x, 16) for x in words[name]]
 
 
+PRIME = 2**251 + 17 * 2**192 + 1
+TRUST = Path(__file__).resolve().parents[1] / "spec/HairyCairoSpec/Trust"
+
+
+def lean_words(module, name):
+    source = (TRUST / f"{module}.lean").read_text()
+    matches = re.findall(rf"^def {name} : List Int :=\s*(\[[^\]]+\])\s*$", source, re.M)
+    same(f"{module}.{name} declaration count", len(matches), 1)
+    return [word % PRIME for word in ast.literal_eval(matches[0])]
+
+
+def check_lean_fragments():
+    pinned = {key: words for key, _, words in fragments()}
+    for key, module, name, start in [
+        ("assert_not_equal", "OsExit", "neqWords", 0),
+        ("relocate_segment", "OsExit", "relocateWords", 0),
+        ("main_exit", "OsExit", "exitWords", 0),
+    ]:
+        same(f"{module}.{name}", lean_words(module, name), pinned[key][start:])
+
+
 def check_words(data):
+    check_lean_fragments()
     for name, start, words in fragments():
         for i, value in enumerate(words, start):
             same(f"{name} word {i}", data[i], value)

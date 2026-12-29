@@ -227,7 +227,7 @@ spec/HairyCairoSpec/Contract Action ClassControls Controls Corelib Elaborate Ent
 # the data types OsCall, OsRange and OsSegment, to be reviewed) and proves the rule of each call from
 # them. OsTasks adds the conditional outer restriction for a simple bootloader (BitSteps and TaskChecks
 # need review). Neither file proves correspondence to deployed programs. See docs/spec/os-assumptions.md.
-spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model OsChain OsTasks Qualify
+spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model OsChain OsTasks OsExit Qualify
 spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 # Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
 # (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
