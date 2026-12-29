@@ -1,0 +1,114 @@
+"""Offline checks of the replay rules. No PIE, RPC, Rust or Cairo installation needed."""
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_os_replay as r  # noqa: E402
+
+
+class Replay(unittest.TestCase):
+    def test_profiles_do_not_mix(self):
+        key = next(iter(r.FIXTURES))
+        case = r.FIXTURES[key]
+        r.provenance(key, True, r.HISTORICAL, *case)
+        with self.assertRaisesRegex(ValueError, "December 28"):
+            r.provenance(key, False, r.HISTORICAL, *case)
+        with self.assertRaisesRegex(ValueError, "unknown historical"):
+            r.provenance("0" * 64, True, r.HISTORICAL, *case)
+        with self.assertRaisesRegex(ValueError, "wrong historical"):
+            r.provenance(key, True, r.HISTORICAL - 1, *case)
+
+    def test_only_the_expected_relative_calls_can_move(self):
+        from check_os_snapshot import fragments
+        program = SimpleNamespace(main=16077, prime=2**251 + 17*2**192 + 1, data=[0]*16363)
+        for name, pc, words in fragments():
+            begin = pc - 13 if name == "main_exit" else pc
+            program.data[begin:begin+len(words)] = words
+        with self.assertRaisesRegex(ValueError, "main_exit"):
+            r.compare_sites(program, True)
+        for offset in (16138, 16142):
+            program.data[offset] += 13
+        r.compare_sites(program, True)
+        program.data[1384] += 1
+        with self.assertRaisesRegex(ValueError, "validate_builtins"):
+            r.compare_sites(program, True)
+
+    def test_outer_boundaries(self):
+        seg = SimpleNamespace(index=4, size=14)
+        r.boundary(r.Ptr(4, 0), r.Ptr(4, 14), seg)
+        with self.assertRaisesRegex(ValueError, "O1"):
+            r.boundary(r.Ptr(4, 0), r.Ptr(3, 14), seg)
+
+    def test_selector_and_slots(self):
+        # Both Cairo conventions, including legacy fallback. Entry point 0 has
+        # selector 123 (or the fallback 0), offset 4 and a single Pedersen slot.
+        for legacy in (False, True):
+            call = r.Step(0, r.Ptr(0, 8906 if legacy else 6918), r.Ptr(1, 100), r.Ptr(1, 20))
+            start = r.Step(1, r.Ptr(5, 4), r.Ptr(1, 102), r.Ptr(1, 102))
+            end = r.Step(2, call.pc + 1, r.Ptr(1, 150), call.fp)
+            update = r.Step(3, r.Ptr(0, 1501), r.Ptr(1, 170), r.Ptr(1, 170))
+            ctx, cls, table, names = (r.Ptr(i, 0) for i in (10, 11, 12, 13))
+            spec = cls + 7 if legacy else table + 2
+            code = cls + (10 if legacy else 7)
+            back = end.ap + (-3 if legacy else -6)
+            arg = r.Ptr(14, 1) if legacy else start.fp - 7
+            m = {call.fp - 3: ctx, ctx: 0, ctx + 4: ctx + 5, ctx + 9: 123,
+                 call.fp + (0 if legacy else 1): cls, cls+1: 1, cls+2: table,
+                 table: 0 if legacy else 123, table+1: 4, code: 10, code+1: r.Ptr(5, 0),
+                 spec: 1, spec+1: names, names: int.from_bytes(b'pedersen', 'big'),
+                 update.fp - 5: 1, update.fp - 4: names, update.fp - 3: back,
+                 call.fp + 2: table, ctx+1: 1234, end.ap - 3: 0, arg: r.Ptr(3, 0)}
+            m[back] = r.Ptr(3, 3)
+            m[call.fp + (2 if legacy else 4)] = start.pc
+            if legacy:
+                m[start.fp - 6] = 123
+                m[start.fp - 5] = r.Ptr(14, 0)
+            self.assertEqual(r.slots(m, call, start, end, update)[0], {"pedersen": (r.Ptr(3, 0), r.Ptr(3, 3))})
+            if not legacy:
+                m[end.ap - 3] = 1  # A panic uses the same locations.
+                self.assertEqual(r.slots(m, call, start, end, update)[0]['pedersen'][1], r.Ptr(3, 3))
+            m[table+1] = 5
+            with self.assertRaisesRegex(ValueError, "O2: entry offset"):
+                r.slots(m, call, start, end, update)
+
+    def test_every_advance_including_omitted_and_zero(self):
+        p, cell, split = r.Ptr(3, 50), r.Ptr(4, 7), r.Ptr(4, 8)
+        r.record("pedersen", p, p, 3, 0, None, cell, cell, split)
+        r.record("pedersen", p, p+6, 3, 2, None, cell, cell, split)
+        with self.assertRaisesRegex(ValueError, "O2"):
+            r.record("pedersen", p, p+6, 3, 2, (p, p+3), cell, cell, split)
+        for after, width, count in [(p+2, 2, 1), (p+2, 3, 1), (p - 3, 3, -1), (p + 3*2**128, 3, 2**128)]:
+            with self.assertRaisesRegex(ValueError, "O3"):
+                r.record("pedersen", p, after, width, count, None, cell, cell, split)
+        with self.assertRaisesRegex(ValueError, "O5"):
+            r.record("pedersen", p, p+6, 3, 2, None, split, split, split)
+
+    def test_gap_bounds(self):
+        p = r.Ptr(3, 25)
+        self.assertEqual(r.gap('range_check', p, p), 0)
+        self.assertEqual(r.gap('poseidon', p, p+12), 2)
+        for name, diff in [('range_check', 1), ('poseidon', 5), ('poseidon', -6), ('poseidon', 6*2**64)]:
+            with self.assertRaisesRegex(ValueError, "O4"):
+                r.gap(name, p, p+diff)
+
+    def test_length_is_independent_of_split(self):
+        b = r.Ptr(4, 1)
+        r.closing(b, b+6, b+10, 4)
+        for split, end, length, rule in [(6, 10, 3, 'O6'), (0, 0, 0, 'O6'), (-1, 10, 11, 'O5'),
+                                         (1, 2**64, 2**64-1, 'O1')]:
+            with self.assertRaisesRegex(ValueError, rule):
+                r.closing(b, b+split, b+end, length)
+
+    def test_missing_returns_and_unrecognized_transfers(self):
+        def trace(*pcs):
+            return b''.join(r.REGS.pack(s, pc, 100, 100) for s, pc in pcs)
+        with self.assertRaisesRegex(ValueError, "unknown OS transfer"):
+            r.sites(trace((0, 16090), (0, 6940), (15, 10)), 16090, 3)
+        with self.assertRaisesRegex(ValueError, "unexpected return"):
+            r.sites(trace((0, 16090), (0, 6918), (15, 10), (0, 6920)), 16090, 4)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,6 +2,7 @@
 # tools/check_starknet_host.py. Standalone: not a member of rs/. It contains no model of the host.
 [package]
 name = "host-run"
+default-run = "host-run"
 version = "0.0.0"
 edition = "2024"
 license = "Apache-2.0"
@@ -26,3 +27,13 @@ cairo-lang-starknet-classes = "=2.22.0"
 cairo-lang-utils = "=2.22.0"
 cairo-vm = "=3.2.0"
 num-bigint = "0.4"
+
+# The OS declares modular slots even when the run consumes no modular instances.
+# Only the optional PIE replay needs the upstream VM to instantiate them.
+[features]
+os-replay = ["cairo-vm/mod_builtin"]
+
+[[bin]]
+name = "os-replay"
+path = "src/bin/os-replay.rs"
+required-features = ["os-replay"]

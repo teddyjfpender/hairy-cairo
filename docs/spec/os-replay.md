@@ -1,0 +1,107 @@
+# Replaying OS builtin pointers on recorded Starknet blocks
+
+The two disjoint runs covered **36 historical mainnet blocks, 712 executed calls and 7,120
+pointer checks**. Both runs passed. The OS is the September 29, 2026 program. It differs from
+the December 28 program in [the candidate audit](os-assumptions.md). These results add
+[issue 111](https://github.com/teddyjfpender/hairy-cairo/issues/111) A3 evidence for shared code.
+All six assumptions remain open for the deployed system.
+
+## Inputs and provenance
+
+The [pinned manifest](https://github.com/starknet-innovation/stwo-zig/blob/98a1d626598796a51f50ee7f51bde892068d25e7/vectors/starknet/mainnet/manifest.json)
+identifies the producer as SNOS at `38cabc9`, sequencer APOLLO-0.14.3-RC.15,
+`all_cairo`, full output, KZG DA off. These PIEs are local OS runs over recorded inputs.
+The [checker](../../tools/check_os_replay.py) pins the SHA-256 of each zip, recomputes the program
+hash from the stripped header and words, and checks both boundary block hashes and state roots
+against the Starknet mainnet RPC when requested. The earlier boundary is the block immediately
+before the first processed height. The checks here used `https://mainnet.nodes.starknet.org/rpc/v0_10`.
+
+Two Ethereum archive providers returned
+`0x046f93875b62cb80d59a129df06e3274fcc731dbb90fb301716d5fecb43bdaf8` for
+`programHash()` at the [Core proxy](https://docs.starknet.io/learn/cheatsheets/chain-info#important-addresses)
+at [26,083,188](https://etherscan.io/block/26083188) and
+[26,084,000](https://etherscan.io/block/26084000). These observations bracket the sample.
+We trust the providers. A getter at two heights does not prove uninterrupted registration,
+identify which public proof covered a block or authenticate these particular PIEs.
+
+All nine [pinned code fragments](../../conformance/starknet-host/os-words.json) match the
+historical program after accounting for the 13-word shift of `main`. The two relative
+immediates in the exit fragment change by 13 to preserve their targets. The check compares
+each word, including both adjusted immediates. No full-program equivalence follows.
+
+## What was checked
+
+The [optional VM binary](../../bench/host/runner/src/bin/os-replay.rs) uses cairo-vm 3.2.0
+with secure PIE replay, the recorded step budget and an exact trace-length check. The
+checker reads the original segmented memory separately. It never accepts a supplied list of
+calls. A transfer from OS code into another segment must start at a known dispatch PC.
+Every return must pair with the appropriate update and ten count checks before the next call.
+
+| Condition | Checked observations | Outside this test |
+| --- | --- | --- |
+| O1 | Every input and final builtin slot agrees with the PIE segment index and length. The VM checks its final stack. | Public verifier inputs and mapping of a task to an outer proof |
+| O2 | Resolve the selector in the relevant class table, check offset, entered PC and ordered builtin list, then compare both frame slots with the vectors supplied to validation. For Cairo 0 the incoming slots follow the syscall pointer in the context. | Binding to an independently certified class, hostile metadata on every path |
+| O3 | Pair the update and each executed validation instruction with the old and new vectors, instance width and actual bounded count cell. Check all ten selectable kinds, including omitted slots and zero advances. | Returns or alternate paths absent from the trace |
+| O4 | Require exact range-check continuity and count whole, nonnegative OS instances in the five other tracked segments, including first and last gaps. Bound each gap below 2^64. | Which particular OS instructions consumed each gap |
+| O5 | Check every count location against the update pointer and the observed prefix. Require distinct count addresses, a small net displacement and every range-check cell present and below 2^128. These last checks are stronger than the abstract field conditions. | Access control, arbitrary aliasing and monotonicity of every intermediate OS pointer |
+| O6 | Compare actual relocation arguments, original task-range start, returned pointer, inequality inputs, computed difference and the first cell. Require the closing instructions in order. | Unexecuted paths, other bootloaders or verifier configurations |
+
+Each negative control changes an observation after a clean replay. The expected rule must reject
+that change. The checks cover both boundaries, both selected slots, each count, the segment
+identity at each tracked handoff, a count location outside the prefix and the split length.
+These are local checks of the replay rules. They do not modify a proof or rerun the VM on invalid memory.
+
+## Measurements
+
+| Starknet heights | VM steps | Calls | Checked advances | Selected builtin slots | Range-check split / stop | Rejected mutations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 15,627,902–904 | 1,224,007 | 16 | 160 | 43 | 62,085 / 66,022 | 525 |
+| 15,627,905–907 | 785,807 | 10 | 100 | 26 | 37,082 / 40,370 | 335 |
+| 15,627,902–907 | 1,580,295 | 26 | 260 | 69 | 76,097 / 83,322 | 837 |
+| 15,630,654–683 | 13,370,386 | 686 | 6,860 | 1,572 | 577,399 / 706,798 | 21,003 |
+
+The first two rows replay the third row's blocks in separate memories. The roots compose and
+the ordered lists of class hashes, entry types, selectors, offsets, outcomes, slot names and
+advances agree. Only the last two rows count toward the 36 blocks. Together they had
+565 contract-call and 10 library-call syscall dispatches. All 712 entries returned successfully.
+There was no recorded Cairo 0 entry, entry without builtins, panic, deployment or class
+replacement in this sample. The offline tests exercise the legacy fallback and panic slot
+conventions on constructed frames. Reverted transactions, early exits and out-of-gas paths
+need additional traces.
+
+The 30-block run alone had 49,209 Pedersen, 6,877 Poseidon and 144 bitwise instances in
+OS gaps. Contracts advanced by 44,430 RangeCheck96 instances. Each modular slot was selected six times.
+The aggregate pointer advances included 66 AddMod and 10,455 MulMod instances.
+These are pointer counts only. They do not establish `BatchContract`, including the referenced
+limbs and rows beyond a call's end. **AddMod and MulMod remain excluded.** The VM feature
+enables replay of their slots. It changes no Hairy Cairo trust policy.
+
+## Reproduction
+
+Use the Python environment from [the snapshot build](os-assumptions.md#reproduce-the-comparison).
+Run from the repository root. The 30-block PIE needs several GiB of memory for secure replay.
+The Rust binary and the input files are local. Only the explicit RPC options query the network.
+
+```sh
+python3 -I tools/test_os_replay.py
+cargo build --release --locked --manifest-path bench/host/runner/Cargo.toml \
+  --target-dir build/os-replay --features os-replay --bin os-replay
+runner=build/os-replay/release/os-replay
+base=https://raw.githubusercontent.com/starknet-innovation/stwo-zig/98a1d626598796a51f50ee7f51bde892068d25e7/vectors/starknet/mainnet/pies/leaves
+for pair in 15627902-15627904 15627905-15627907 15627902-15627907 15630654-15630683
+do
+  curl -fsSL "$base/$pair.zip" -o "$work/$pair.zip"
+done
+"$work/env/bin/python" -I tools/check_os_replay.py --runner "$runner" --historical \
+  --eth https://eth.drpc.org --eth https://eth-mainnet.public.blastapi.io \
+  --starknet https://mainnet.nodes.starknet.org/rpc/v0_10 --compare-split \
+  "$work/15627902-15627904.zip" "$work/15627905-15627907.zip" "$work/15627902-15627907.zip"
+"$work/env/bin/python" -I tools/check_os_replay.py --runner "$runner" --historical \
+  --eth https://eth.drpc.org --starknet https://mainnet.nodes.starknet.org/rpc/v0_10 \
+  "$work/15630654-15630683.zip"
+```
+
+Without `--historical` the checker requires the exact December 28 OS hash, pinned fragments
+and a nonempty sequence of contract invocations. That mode still needs a matching block PIE.
+The dated hash check is independent of the Starknet boundary checks. Neither substitutes for
+a proof of OS behavior or the independent reviews.
