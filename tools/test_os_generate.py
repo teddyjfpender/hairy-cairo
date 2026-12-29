@@ -1,0 +1,123 @@
+"""Offline tests for plan, generator and verification boundaries. No VM result is inferred."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import os_generate as driver  # noqa: E402
+
+
+class Generation(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        pin = self.base / "generator"
+        pin.write_bytes(b"unit test digest input")
+        self.args = SimpleNamespace(out=self.base, generator=pin, generator_sha256=driver.evidence.digest(pin),
+                                    runner=self.base / "runner", require_complete=False,
+                                    starknet="https://example.invalid/rpc/v0_10", eth="https://example.invalid")
+        self.row = dict(block=12, before="0x1", after="0x2", rpc_nodes=1)
+
+    def test_independent_ranges(self):
+        rows = ["first", "second", "third"]
+        self.assertEqual(driver.select(rows, 1, 1), rows[:1])
+        self.assertEqual(driver.select(rows, 2, 2), rows[1:])
+        self.assertEqual(driver.select(rows, 3, 1), rows[-1:])
+        for start, count in [(0, 1), (-1, 1), (1, 0), (1, -1), (2, 3), (4, 1)]:
+            with self.assertRaisesRegex(ValueError, "outside plan"):
+                driver.select(rows, start, count)
+
+    def test_plan_checked_before_generation(self):
+        c = driver.corpus
+        roots, entries = {11: "0x1", 12: "0x2"}, {12: [("0x4",)]}
+        path = self.base / "plan"
+        plan = dict(profile="RPC candidates only", os=hex(int(json.loads(c.SNAPSHOT.read_text())["os"], 16)),
+                    inputs=[self.row])
+        with patch.object(c, "inventory", return_value=(json.loads(c.PIN.read_text()), roots, entries)), \
+                patch.object(c, "read_classes", return_value={}), patch.object(c, "class_inventory", return_value={}):
+            path.write_text(json.dumps(plan))
+            self.assertEqual(driver.checked_plan(self.base, path)[0], [self.row])
+            for edit in (dict(os="0x123"), dict(inputs=[]), dict(inputs=[dict(self.row, block=13)]),
+                         dict(inputs=[dict(self.row, rpc_nodes=True)]), dict(inputs=[dict(self.row, after="0xff")])):
+                path.write_text(json.dumps({**plan, **edit}))
+                with self.assertRaisesRegex(ValueError, "plan differs"):
+                    driver.checked_plan(self.base, path)
+
+    def test_endpoint_policy(self):
+        for url in ("https://user:pass@host", "https://host/?key=secret", "http://host", ""):
+            with patch.dict(os.environ, SNOS_RPC_URL=url), self.assertRaises(ValueError):
+                driver.endpoint("SNOS_RPC_URL")
+        with patch.dict(os.environ, SNOS_RPC_URL="http://127.0.0.1:9545"):
+            self.assertEqual(driver.endpoint("SNOS_RPC_URL"), "http://127.0.0.1:9545")
+            self.assertNotIn("SNOS_RPC_URL", os.environ)
+
+    def test_digest_flags_and_missing_output(self):
+        path = self.base / "pie.zip"
+        with patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
+                patch.dict(os.environ, SNOS_IS_L3="true", HC_ETH_RPC_URL="secret"):
+            with self.assertRaisesRegex(ValueError, "no archive"):
+                driver.generate(self.args, 12, path)
+            self.assertEqual(run.call_args.args[0], [self.args.generator, "--chain", "mainnet", "--blocks",
+                                                      "12", "--layout", "all_cairo", "--output", path])
+            kwargs = run.call_args.kwargs
+            self.assertEqual(kwargs["env"]["SNOS_RPC_URL"], self.args.starknet)
+            self.assertFalse({"HC_ETH_RPC_URL", "SNOS_IS_L3"} & kwargs["env"].keys())
+            self.assertEqual((kwargs["stdout"], kwargs["stderr"]), (subprocess.DEVNULL, subprocess.DEVNULL))
+            self.args.generator.write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "generator digest"):
+                driver.generate(self.args, 12, path)
+            run.assert_called_once()
+
+    def test_wrong_block_or_missing_callback_is_rejected(self):
+        def mismatch(run, check):
+            self.assertTrue(run.lean and run.action == "verify" and not run.historical)
+            check({"blocks": [12, 13]}, [])
+
+        for fn, reason in [(mismatch, "wrong singleton"), (lambda *_: {}, "missing execution")]:
+            with patch.object(driver.evidence, "run", side_effect=fn), self.assertRaisesRegex(ValueError, reason):
+                driver.verify(self.args, self.row, self.base / "pie.zip", {}, {}, {})
+
+    def test_staging_and_reverification(self):
+        target = self.base / "12"
+        pie = target / "pie.zip"
+
+        def write(args, block, path):
+            path.write_bytes(b"staging sentinel")
+
+        def accepted(args, row, path, *_):
+            return {"archive": {"sha256": driver.evidence.digest(path)}}
+
+        with patch.object(driver, "generate", side_effect=write) as generate, patch.object(driver, "verify") as verify:
+            verify.side_effect = ValueError("validation failed")
+            with self.assertRaisesRegex(ValueError, "validation failed"):
+                driver.process(self.args, self.row, {}, {}, {})
+            self.assertFalse(target.exists())
+            self.assertFalse(list(self.base.glob(".pending-*")))
+            verify.side_effect = accepted
+            driver.process(self.args, self.row, {}, {}, {})
+            self.assertTrue(pie.is_file())
+            self.assertNotIn(self.args.starknet, (target / "evidence.json").read_text())
+            driver.process(self.args, self.row, {}, {}, {})
+            verify.side_effect = lambda *args: dict(accepted(*args), extra="new field")
+            with self.assertRaisesRegex(ValueError, "fresh evidence"):
+                driver.process(self.args, self.row, {}, {}, {})
+            verify.side_effect = ValueError("resume checked")
+            with self.assertRaisesRegex(ValueError, "resume checked"):
+                driver.process(self.args, self.row, {}, {}, {})
+            with patch.object(self.args, "require_complete", True), self.assertRaisesRegex(ValueError, "binding"):
+                driver.process(self.args, self.row, {}, {}, {})
+            pie.write_bytes(b"modified")
+            with self.assertRaisesRegex(ValueError, "binding differs"):
+                driver.process(self.args, self.row, {}, {}, {})
+            self.assertEqual((generate.call_count, verify.call_count), (2, 5))
+
+
+if __name__ == "__main__":
+    unittest.main()

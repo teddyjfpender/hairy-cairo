@@ -154,6 +154,7 @@ lint-structure:
 	$(PYTHON) tools/test_os_binding.py
 	$(PYTHON) tools/test_os_batch.py
 	$(PYTHON) tools/test_os_corpus.py
+	$(PYTHON) tools/test_os_generate.py
 	$(PYTHON) tools/test_os_records.py
 	$(PYTHON) tools/test_os_evidence.py
 	$(PYTHON) tools/test_vm_agreement.py

@@ -89,9 +89,11 @@ logs its RPC URL. Keep credentials out of URLs and shared logs.
 
 The following generation procedure remains **untested**. A single storage-proof request
 for address 1 at 20,216,429 succeeded on the endpoint above. Availability for every
-state read, class and proof is unverified. With less than 1 GiB of free workspace storage,
-we did not run the native build.
-Start with one input and inspect the resulting file before attempting the rest of the plan.
+state read, class and proof is unverified. We did not build SNOS locally. No matching
+December PIE was available for this test. After building SNOS, use the
+[generation driver](os-generate.md) to verify individual blocks from the plan and save
+the evidence alongside each archive. The final two commands below show how to run a
+single input manually.
 
 ```sh
 git clone --depth 1 --branch v0.14.4-alpha.0 https://github.com/keep-starknet-strange/snos.git "$work/snos"
@@ -103,7 +105,7 @@ git clone --depth 1 --branch v0.14.4-alpha.0 https://github.com/keep-starknet-st
 )
 mkdir -p "$work/candidate"
 block=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs"][0]["block"])' "$cache/inputs.json")
-"$work/snos/target/release/generate-pie" --chain mainnet --rpc-url "$url" \
+SNOS_RPC_URL="$url" "$work/snos/target/release/generate-pie" --chain mainnet \
   --blocks "$block" --layout all_cairo --output "$work/candidate/$block.zip"
 ```
 

@@ -1,0 +1,156 @@
+"""Run the supplied SNOS build on a December plan. Verify each singleton before saving locally."""
+import argparse
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from urllib.parse import urlsplit
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import os_corpus as corpus  # noqa: E402
+import os_evidence as evidence  # noqa: E402
+
+# The documented build revision. Supply the digest of that build separately.
+SNOS = "2bcebf8e7c04ba609ac70df1f42910673117b6dc"
+
+
+class DriverError(ValueError):
+    """Only fixed diagnostics, never upstream messages or URLs."""
+
+
+def require(ok, message):
+    if not ok:
+        raise DriverError(message)
+
+
+def select(rows, start, count):
+    require(1 <= start <= len(rows) and 1 <= count <= len(rows)-start+1, "range outside plan")
+    return rows[start-1:start-1+count]
+
+
+def checked_plan(cache, path):
+    """Recompute the plan from the pinned offline corpus before invoking any executable."""
+    header = [int(w, 16) for w in json.loads(corpus.BINDING.read_text())["output"][:7]]
+    require(header[6] == int(json.loads(corpus.SNAPSHOT.read_text())["os"], 16), "wrong Core OS")
+    manifest, roots, entries = corpus.inventory(cache, header)
+    classes = corpus.read_classes(cache, {row[0] for block in entries.values() for row in block})
+    manifest.update(corpus.class_inventory(entries, classes))
+    require(manifest == json.loads(corpus.PIN.read_text()), "RPC inventory differs")
+    plan = dict(profile="RPC candidates only", os=hex(header[6]), inputs=corpus.bake_plan(entries, roots))
+    require(corpus.canonical(json.loads(path.read_bytes())) == corpus.canonical(plan), "plan differs")
+    return plan["inputs"], roots, entries, classes
+
+
+def endpoint(name):
+    url = os.environ.pop(name, "")
+    parsed = urlsplit(url)
+    local = parsed.hostname in ("localhost", "127.0.0.1", "::1")
+    require(parsed.hostname and (parsed.scheme == "https" or (local and parsed.scheme == "http"))
+            and parsed.username is None and not parsed.query and not parsed.fragment,
+            f"set {name} to a credential-free HTTPS or local RPC URL")
+    return url
+
+
+def generate(args, block, pie):
+    # Use the pinned CLI's environment option. Suppress its URL logging and inherited chain overrides.
+    allowed = ("PATH", "HOME", "TMPDIR", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SSL_CERT_FILE", "SSL_CERT_DIR")
+    env = {key: os.environ[key] for key in allowed if key in os.environ}
+    env.update(SNOS_RPC_URL=args.starknet, RUST_LOG="off")
+    command = [args.generator, "--chain", "mainnet", "--blocks", str(block), "--layout", "all_cairo",
+               "--output", pie]
+    require(evidence.digest(args.generator) == args.generator_sha256, "unexpected generator digest")
+    result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    require(result.returncode == 0 and pie.is_file() and not pie.is_symlink() and pie.stat().st_size,
+            "generator failed or supplied no archive")
+    require(evidence.digest(args.generator) == args.generator_sha256, "generator changed")
+
+
+def verify(args, row, pie, roots, entries, classes):
+    print(f"Verifying block {row['block']}", flush=True)
+    observer = corpus.CheckClass(classes)
+    run = argparse.Namespace(action="verify", historical=False, lean=True, runner=args.runner,
+                             starknet=args.starknet, eth=[args.eth], finalized=False, pie=pie,
+                             require_complete=args.require_complete, observe_class=observer)
+    covered = set()
+
+    def check(summary, identity):
+        require(summary["blocks"] == [row["block"], row["block"]], "wrong singleton")
+        corpus.account(summary, identity, roots, entries, covered)
+
+    data = evidence.run(run, check)
+    require(covered == {row["block"]}, "missing execution")
+    data["replay"].update(observer.totals(data["replay"]["calls"]))
+    require(data["archive"]["sha256"] == evidence.digest(pie), "archive changed")
+    return data
+
+
+def process(args, row, roots, entries, classes):
+    """Recheck completed runs. Never overwrite a prior result."""
+    block = row["block"]
+    target = args.out / str(block)
+    binding = dict(input=row, requested_snos_source=SNOS, generator_sha256=args.generator_sha256,
+                   require_complete=args.require_complete)
+    require(not target.is_symlink(), "unexpected result link")
+    if target.exists():
+        pie, report = target / "pie.zip", target / "evidence.json"
+        require(all(p.is_file() and not p.is_symlink() for p in (pie, report)), "incomplete result")
+        saved = json.loads(report.read_text())
+        require(corpus.canonical(saved["generation"]) == corpus.canonical(binding)
+                and saved["archive"]["sha256"] == evidence.digest(pie),
+                "result binding differs")
+        data = verify(args, row, pie, roots, entries, classes)
+        data["generation"] = binding
+        require(corpus.canonical(saved) == corpus.canonical(data), "fresh evidence differs from saved report")
+        return data
+    with tempfile.TemporaryDirectory(prefix=".pending-", dir=args.out) as tmp:
+        stage = Path(tmp)
+        pie = stage / "pie.zip"
+        generate(args, block, pie)
+        data = verify(args, row, pie, roots, entries, classes)
+        data["generation"] = binding
+        with (stage / "evidence.json").open("x", encoding="utf-8") as out:
+            json.dump(data, out, indent=2, sort_keys=True)
+            out.write("\n")
+        stage.rename(target)
+        return data
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    for name in ("cache", "plan", "out", "generator", "runner"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--generator-sha256", required=True, help="trusted digest of the pinned native build")
+    parser.add_argument("--start", type=int, default=1, help="first plan row, numbered from 1")
+    parser.add_argument("--count", type=int, default=1, help="number of consecutive plan rows")
+    parser.add_argument("--require-complete", action="store_true", help="reject sparse builtin outputs")
+    args = parser.parse_args()
+    args.generator = args.generator.resolve(strict=True)
+    args.runner = args.runner.resolve(strict=True)
+    require(all(path.is_file() and os.access(path, os.X_OK) for path in (args.generator, args.runner)),
+            "expected executable generator and runner")
+    require(evidence.digest(args.generator) == args.generator_sha256, "unexpected generator digest")
+    require(evidence.version("cairo-lang") == json.loads(corpus.SNAPSHOT.read_text())["cairo_lang"],
+            "unexpected cairo-lang version")
+    args.starknet, args.eth = endpoint("SNOS_RPC_URL"), endpoint("HC_ETH_RPC_URL")
+    print("Checking cached RPC inventory and plan", flush=True)
+    rows, roots, entries, classes = checked_plan(args.cache, args.plan)
+    selected = select(rows, args.start, args.count)
+    args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for row in selected:
+        print(f"Checking block {row['block']}", flush=True)
+        data = process(args, row, roots, entries, classes)
+        print(json.dumps(dict(block=row["block"], sha256=data["archive"]["sha256"],
+                              calls=data["replay"]["calls"])), flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except DriverError as error:
+        sys.exit(f"OS generation stopped. {error}")
+    except Exception as error:
+        # Upstream errors can include RPC URLs.
+        sys.exit(f"OS generation or verification failed ({type(error).__name__}). No further blocks attempted.")
