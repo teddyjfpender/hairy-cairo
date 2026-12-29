@@ -16,10 +16,17 @@ or independent review follows from this check.
 | [26,729,890, task 5][update] | Core received 22 words covering 20,216,428 → 20,217,928. |
 | [26,730,172, checkpoint][checkpoint] | Core still reported 20,217,928 and the same state root, block hash, OS, aggregator, config and registry. |
 
-The [pinned inputs](../../conformance/starknet-host/os-binding.json) include transaction and block
-hashes for registration and the last update, task metadata, auxiliary input, the last Core output,
-addresses and runtime digests. The [checker](../../tools/check_os_binding.py) pins the page batch
-and two earlier updates in `PAGES` and `EARLIER`. It uses canonical block hashes for state
+The [pinned inputs](../../conformance/starknet-host/os-binding.json) include the five signed
+transaction envelopes, task metadata, auxiliary input, the last Core output, addresses and
+runtime digests. The [checker](../../tools/check_os_binding.py) pins transaction and block hashes
+for the page batch and two earlier updates in `PAGES` and `EARLIER`. The remaining two pairs
+are in the JSON file. For each transaction it restores the four-byte selector and 32-byte words,
+serializes the signed transaction with `eth-account` and compares its Keccak-256 digest with the
+expected transaction hash. The page batch and registration use type 2, the updates type 3.
+This binds the offline calldata to those transaction IDs. It does not verify the signatures,
+inclusion, receipts or execution. Blob sidecars are outside the transaction envelope.
+
+With an archive, the checker repeats the same checks on fresh responses. It uses canonical block hashes for state
 queries, verifies transactions and receipts against selected blocks and rejects removed,
 reordered or cross-transaction logs. Both archive services in the
 [OS snapshot](../../conformance/starknet-host/os-snapshot.json) returned matching observations.
@@ -100,13 +107,25 @@ same hash and product and the recomputed page fact. The padding pair is the firs
 The checker also checks separation of the program, initial and final frame cells and selected
 builtin intervals for this sample.
 
-| Public builtin | Base | Exclusive stop | Whole instances in this example |
-| --- | ---: | ---: | ---: |
-| Output | 3,286,802 | 3,286,966 | 164 |
-| Pedersen | 3,286,966 | 3,292,156 | 1,730 |
-| Range check | 3,385,270 | 3,531,800 | 146,530 |
-| Bitwise | 3,909,558 | 5,000,218 | 218,132 |
-| Poseidon | 6,530,998 | 6,715,888 | 30,815 |
+| Public builtin | Base | Exclusive stop | Whole instances used | Exclusive capacity end |
+| --- | ---: | ---: | ---: | ---: |
+| Output | 3,286,802 | 3,286,966 | 164 | 3,286,966 |
+| Pedersen | 3,286,966 | 3,292,156 | 1,730 | 3,385,270 |
+| Range check | 3,385,270 | 3,531,800 | 146,530 | 3,909,558 |
+| Bitwise | 3,909,558 | 5,000,218 | 218,132 | 6,530,998 |
+| Poseidon | 6,530,998 | 6,715,888 | 30,815 | 9,676,726 |
+
+The output begins at the final execution pointer. Its stop is the first Pedersen address.
+For each remaining builtin the computed capacity end is the base plus the instance width
+times the step count divided by the ratio. Each next public base equals this end, including
+the unused tail. Poseidon has no next public base, so the last end is a calculation alone.
+These extra checks distinguish an interval used by the program from capacity available in
+this layout. The unused tails cannot extend a task's checked interval.
+
+The trace has 16 rows per step and the public memory stride is 16. The six pages thus leave
+4,192,934 padding cells out of 4,194,304 slots (`CpuVerifier.sol` lines 220–261).
+The arithmetic bound `initial_fp + steps × 2^16 < 2^64` also holds for these inputs.
+Applying it to other frames still requires a bound on their growth.
 
 The public memory offset is 21 and the selection mask is `0x97`. The other six inputs and returns are
 zero, including EC-op, RangeCheck96, AddMod and MulMod. Absence from this **outer** layout tells us
@@ -157,10 +176,12 @@ and prove the pointer handoffs before using the [task lemmas](../../spec/HairyCa
 
 ## Reproduction
 
-Use the Python environment from the [OS rebuild](os-assumptions.md#reproduce-the-comparison).
-The options can be run separately. `--task-facts` derives the five GPS keys offline from pinned
-metadata and page hashes. It also recomputes task 5's output digest and product. Only `--rpc`
-fetches the remaining output words and checks the registrations, Core calls and state.
+Use the Python environment from the [OS rebuild](os-assumptions.md#reproduce-the-comparison),
+which includes `eth-account` 0.13.7. The options can be run separately. `--task-facts` checks
+all five transaction hashes, all 152 output words, page hashes and products, five GPS keys,
+the three Core calls and their boundary continuity offline. It also prints the outer intervals.
+The main page needs the complete program from either `--cairo-lang` or `--rpc`.
+Only `--rpc` checks the historical receipts, registrations and contract state.
 Combining the source and RPC options also compares all loader words directly.
 
 ```sh
@@ -168,7 +189,7 @@ git clone https://github.com/starkware-libs/cairo-lang.git "$work/cairo"
 "$work/env/bin/python" -I tools/check_os_binding.py --task-facts
 "$work/env/bin/python" -I tools/check_os_binding.py --cairo-lang "$work/cairo" \
   --rpc https://eth.drpc.org --rpc https://eth-mainnet.public.blastapi.io
-python3 -I tools/test_os_binding.py
+"$work/env/bin/python" -I tools/test_os_binding.py
 ```
 
 The separate Solidity comparison uses [Sourcify](https://sourcify.dev/) standard JSON records.

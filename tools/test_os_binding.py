@@ -1,4 +1,5 @@
-"""Offline controls on the historical outer-page mapping. No archive, Cairo or Keccak dependency."""
+"""Offline controls on the historical outer-page mapping. Extra signed checks use the OS environment."""
+from importlib.util import find_spec
 import json
 from pathlib import Path
 import sys
@@ -11,7 +12,7 @@ import check_os_binding as binding  # noqa: E402
 
 class OuterPage(unittest.TestCase):
     def setUp(self):
-        pin = json.loads(binding.BINDING.read_text())
+        self.pin = pin = json.loads(binding.BINDING.read_text())
         self.core = json.loads(binding.SNAPSHOT.read_text())
         self.output = [int(x, 16) for x in pin["output"]]
         self.tasks = [int(x, 16) for x in pin["task_metadata"]]
@@ -65,6 +66,74 @@ class OuterPage(unittest.TestCase):
         self.aux[13:15] = [2**64 - 1, 2**64]
         with self.assertRaisesRegex(ValueError, "64-bit"):
             self.page()
+
+    def test_complete_outer_reservations(self):
+        self.assertEqual(binding.reservations(self.aux), {
+            "output": (3286802, 3286966, 3286966),
+            "pedersen": (3286966, 3292156, 3385270),
+            "range_check": (3385270, 3531800, 3909558),
+            "bitwise": (3909558, 5000218, 6530998),
+            "poseidon": (6530998, 6715888, 9676726),
+        })
+        # The visible intervals alone still fit and are disjoint, even if the reservation
+        # for an unused tail overlaps the next base or leaves an unexpected gap.
+        for i in (13, 15, 17):
+            for d in (-1, 1):
+                changed = self.aux.copy()
+                changed[i] += d
+                changed[i+1] += d
+                binding.layout(changed)
+                with self.subTest(i=i, delta=d), self.assertRaisesRegex(ValueError, "reservation start"):
+                    binding.reservations(changed)
+        self.aux[1] = 48
+        binding.layout(self.aux)
+        with self.assertRaisesRegex(ValueError, "initial fp"):
+            binding.reservations(self.aux)
+
+    def test_public_memory_capacity(self):
+        self.assertEqual(binding.padding_count(self.aux), 4192934)
+        for size in (0, 2**22, 2**30):
+            self.aux[22] = size
+            with self.subTest(size=size), self.assertRaisesRegex(ValueError, "capacity"):
+                binding.padding_count(self.aux)
+
+    def test_observed_registration_tails(self):
+        batch, proof, updates = binding.call_preimages(self.pin)
+        self.assertEqual(len(binding.words("0x"+batch["input"][10:])), 189)
+        self.assertEqual(sorted(updates), [2, 3, 5])
+        data = binding.words("0x"+proof["input"][10:])
+        binding.registration_input(data, self.pin)
+        for i in (0, 1, 2, 3, 4, 5, 19, 449, 476, 523):
+            changed = data.copy()
+            changed[i] ^= 1
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                binding.registration_input(changed, self.pin)
+        for changed in (data[:4], data[:-1], data+[0]):
+            with self.assertRaises(ValueError):
+                binding.registration_input(changed, self.pin)
+
+    @unittest.skipUnless(find_spec("eth_account") and find_spec("Crypto"), "use the OS rebuild environment")
+    def test_signed_calls(self):
+        batch, proof, updates = binding.call_preimages(self.pin)
+
+        def replay():
+            return binding.check_calls(self.pin, self.core, batch, proof, updates)
+
+        keys, _, outputs, continuous = replay()
+        self.assertEqual(keys[5], self.pin["sharp"])
+        self.assertEqual([len(row) for row in outputs.values()], [26, 32, 30, 42, 22])
+        self.assertEqual(len(continuous), 5)
+        self.assertEqual([outputs[i][2:4] for i in updates],
+                         [[20213428, 20214928], [20214928, 20216428], [20216428, 20217928]])
+        for tx in (batch, proof, *updates.values()):
+            data = tx["input"]
+            tx["input"] = data[:-1] + ("1" if data[-1] == "0" else "0")
+            with self.assertRaisesRegex(ValueError, "transaction identifier"):
+                replay()
+            tx["input"] = data
+        updates[2]["blobVersionedHashes"].reverse()
+        with self.assertRaisesRegex(ValueError, "transaction identifier"):
+            replay()
 
     def test_page_boundaries(self):
         for index in [5, 7, 21, 22, 24, 25, 36, 37]:

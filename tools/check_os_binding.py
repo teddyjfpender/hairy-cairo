@@ -27,6 +27,8 @@ SLOTS = ["output", "pedersen", "range_check", None, "bitwise", None, None, "pose
 RATIOS = {"pedersen": (3, 128), "range_check": (1, 8), "bitwise": (5, 8), "poseidon": (6, 8)}
 OFFSET = 21
 MASK = sum(1 << i for i, name in enumerate(SLOTS) if name)
+LOG_CPU_COMPONENT_HEIGHT = 4
+PUBLIC_MEMORY_STEP = 16
 # Additional transactions adjacent to the existing registration and update pins.
 # Task numbers are one-based and refer to unpacked public output, not execution frames.
 PAGES = dict(blockNumber="0x197dd90",
@@ -107,6 +109,31 @@ def layout(aux):
     return starts, stops
 
 
+def reservations(aux):
+    """Check the observed relocation, including the unused tails of allocated builtins.
+
+    layoutSpecificInit bounds uses. Exact adjacency is an additional property of this sample.
+    The last capacity end is computed from the layout, with no next public base to check it.
+    """
+    starts, stops = layout(aux)
+    steps = 2**aux[1]
+    require(aux[7] + steps * 2**16 < 2**64, "initial fp plus step budget")
+    end = aux[8]
+    rows = {}
+    for name, lo, hi in zip(SLOTS, starts, stops, strict=True):
+        if name is None:
+            continue
+        same(name + " reservation start", lo, end)
+        if name == "output":
+            end = hi
+        else:
+            width, ratio = RATIOS[name]
+            end = lo + width * (steps // ratio)
+        require(hi <= end < 2**64, name + " reservation bounds")
+        rows[name] = (lo, hi, end)
+    return rows
+
+
 def task_headers(tasks, aux):
     """One-page tree shape, headers and exact extent in registerGpsFacts."""
     require(tasks and len(aux) > OFFSET, "missing task metadata")
@@ -126,6 +153,18 @@ def task_headers(tasks, aux):
         out += size
     same("output stop", out, aux[10])
     return pairs
+
+
+def padding_count(aux):
+    """CpuVerifier.computePublicMemoryQuotient, cell accounting after checking the page shape."""
+    trace_rows = 2**(aux[1] + LOG_CPU_COMPONENT_HEIGHT)
+    capacity, remainder = divmod(trace_rows, PUBLIC_MEMORY_STEP)
+    require(remainder == 0, "non-integral public memory capacity")
+    sizes = [aux[OFFSET + 3*i + 1] for i in range(aux[OFFSET])]
+    count = sum(sizes)
+    require(all(0 < n < 2**30 for n in sizes) and count < 2**24 and count <= capacity,
+            "public memory capacity")
+    return capacity - count
 
 
 def main_page(program, config, tasks, aux):
@@ -204,11 +243,12 @@ def check_output(pin, core, tasks, aux, i, output):
 
 
 def task_facts(pin, core):
-    """Derive GPS keys from pinned public inputs. Only the final preimage is in the pin."""
+    """Derive GPS keys from pinned public inputs, before checking transaction preimages."""
     tasks, aux, output = ([int(x, 16) for x in pin[key]]
                           for key in ("task_metadata", "aux_input", "output"))
-    layout(aux)
+    reservations(aux)
     task_headers(tasks, aux)
+    padding_count(aux)
     identifiers = [int(core[k], 16) for k in ("os", "aggregator", "aggregator_with_prefix")]
     require(len(set(identifiers)) == 3 and all(0 < x < P for x in identifiers),
             "invalid or indistinguishable program identifiers")
@@ -301,6 +341,77 @@ def boundary(output, side):
     return output[side:6:2]
 
 
+def signed_hash(tx, kind, destination, chain_id):
+    """Re-encode the included EIP-1559 or EIP-4844 transaction, without blob sidecars."""
+    from eth_account.typed_transactions import TypedTransaction
+
+    same("transaction type", int(tx["type"], 16), kind)
+    same("chain ID", int(tx["chainId"], 16), chain_id)
+    same("destination", tx["to"].lower(), destination.lower())
+    same("observed access list", tx["accessList"], [])
+    fields = "type chainId nonce maxPriorityFeePerGas maxFeePerGas gas value accessList v r s"
+    if kind == 3:
+        fields += " maxFeePerBlobGas blobVersionedHashes"
+    body = {key: tx[key] for key in fields.split()}
+    body.update(to=bytes.fromhex(tx["to"][2:]), data=tx["input"])
+    return digest(TypedTransaction.from_dict(body).encode())
+
+
+def call_preimages(pin):
+    """Restore standard RPC input hex from one selector and a list of 256-bit words."""
+    rows = {}
+    for name, record in pin["signed_calls"].items():
+        tx = record.copy()
+        tx["input"] = tx.pop("selector") + packed(int(x, 16) for x in tx.pop("words")).hex()
+        rows[name] = tx
+    same("pinned calls", sorted(rows), ["2", "3", "5", "pages", "registration"])
+    return rows["pages"], rows["registration"], {i: rows[str(i)] for i in (2, 3, 5)}
+
+
+def registration_input(data, pin):
+    """All four dynamic arguments have contiguous, separate ABI tails in the observed call."""
+    require(len(data) >= 5, "short registration head")
+    same("CPU ID", data[4], pin["cpu_index"])
+    cursor = 5
+    for index in range(4):
+        same("registration offset", data[index], 32 * cursor)
+        values = array(data, index, 5)
+        if index >= 2:
+            key = ("task_metadata", "aux_input")[index-2]
+            same(key, list(map(hex, values)), pin[key])
+        cursor += 1 + len(values)
+    same("registration extent", cursor, len(data))
+
+
+def check_calls(pin, core, batch, proof, updates):
+    """The same transaction-to-output checks run offline and on fresh archive observations."""
+    def verify(tx, stamp, dest, kind):
+        actual = signed_hash(tx, kind, pin["addresses"][dest], core["chain_id"])
+        same(dest + " transaction identifier", actual, stamp["hash"])
+
+    verify(batch, PAGES, "page", 2)
+    verify(proof, pin["registration"], "proxy", 2)
+    data = calldata(proof, "verifyProofAndRegister(uint256[],uint256[],uint256[],uint256[],uint256)")
+    registration_input(data, pin)
+    tasks, aux = array(data, 2, 5), array(data, 3, 5)
+    keys = task_facts(pin, core)
+    entries = calldata(batch, "registerContinuousPageBatch((uint256,uint256[],uint256,uint256,uint256)[])")
+    outputs, continuous = continuous_pages(entries, aux)
+    same("last output", list(map(hex, outputs[5])), pin["output"])
+    stamps = {**EARLIER, 5: pin["update"]}
+    same("Core task indices", sorted(updates), list(stamps))
+    prior = None
+    for i, stamp in stamps.items():
+        verify(updates[i], stamp, "core", 3)
+        output = update_output(updates[i])
+        same(f"task {i} output words", output, outputs[i])
+        same(f"task {i} key", check_output(pin, core, tasks, aux, i, output), keys[i])
+        if prior is not None:
+            same("Core update continuity", boundary(output, 0), prior)
+        prior = boundary(output, 1)
+    return keys, aux, outputs, continuous
+
+
 def validate(pin, core, program):
     def read(key):
         return [int(x, 16) for x in pin[key]]
@@ -364,29 +475,15 @@ def check_rpc(pin, core, url):
         proof, registrations, parent = proof_tx.result()
         changes = {i: job.result() for i, job in changes.items()}
     same("page batch immediately precedes registration", batch["blockHash"], parent)
-    data = calldata(proof, "verifyProofAndRegister(uint256[],uint256[],uint256[],uint256[],uint256)")
-    same("CPU ID", data[4], pin["cpu_index"])
-    tasks, aux = array(data, 2, 5), array(data, 3, 5)
-    for name, values in [("task_metadata", tasks), ("aux_input", aux)]:
-        same(name, list(map(hex, values)), pin[name])
-    keys = task_facts(pin, core)
-    entries = calldata(batch, "registerContinuousPageBatch((uint256,uint256[],uint256,uint256,uint256)[])")
-    outputs, continuous = continuous_pages(entries, aux)
+    keys, aux, outputs, continuous = check_calls(
+        pin, core, batch, proof, {i: tx for i, (tx, _, _) in changes.items()})
     same("continuous page events", events(page_logs, "page",
          "LogMemoryPageFactContinuous(bytes32,uint256,uint256)"), continuous)
-    same("last output", list(map(hex, outputs[5])), pin["output"])
-    prior = None
-    for i, (tx, logs, _) in changes.items():
-        output = update_output(tx)
-        same(f"task {i} output words", output, outputs[i])
-        same(f"task {i} key", check_output(pin, core, tasks, aux, i, output), keys[i])
+    for i, (_, logs, _) in changes.items():
         same("Core transition", events(logs, "core", "LogStateTransitionFact(bytes32)"),
              [[aux[OFFSET+3*i+2]]])
         same("Core update", events(logs, "core", "LogStateUpdate(uint256,int256,uint256)"),
-             [boundary(output, 1)])
-        if prior is not None:
-            same("Core update continuity", boundary(output, 0), prior)
-        prior = boundary(output, 1)
+             [boundary(outputs[i], 1)])
 
     def ref(block):
         return {"blockHash": block, "requireCanonical": True}
@@ -445,8 +542,8 @@ def check_rpc(pin, core, url):
         same("registered main page", call("page", "isValid(bytes32)", at, f"{expected_page[0]:064x}"), [1])
         same("bootloader", slot("gps", 3, at), addr("boot"))
         same("memory pages", slot("gps", 4, at), addr("page"))
-        require(data[4] < slot("gps", 5, at), "CPU ID outside registry")
-        same("selected CPU", slot("gps", int(digest(packed([5])), 16) + data[4], at), addr("cpu"))
+        require(pin["cpu_index"] < slot("gps", 5, at), "CPU ID outside registry")
+        same("selected CPU", slot("gps", int(digest(packed([5])), 16) + pin["cpu_index"], at), addr("cpu"))
         same("layout", call("cpu", "getLayoutInfo()", at), [OFFSET, MASK])
         same("loader config", call("gps", "getBootloaderConfigHash()", at), [int(pin["loader_config"], 16)])
 
@@ -561,15 +658,18 @@ def main():
     parser.add_argument("--cairo-lang", type=Path, help="local cairo-lang repository with the pinned commit")
     parser.add_argument("--solc-dir", type=Path, help="local compilers and Sourcify records (see docs)")
     parser.add_argument("--rpc", action="append", help="Ethereum archive RPC URL, repeat for another source")
-    parser.add_argument("--task-facts", action="store_true", help="derive GPS keys from pinned public inputs")
+    parser.add_argument("--task-facts", action="store_true", help="match signed calls and derive GPS keys offline")
     args = parser.parse_args()
     if not (args.cairo_lang or args.rpc or args.solc_dir or args.task_facts):
         parser.error("give --cairo-lang, --rpc, --task-facts or --solc-dir")
     pin = json.loads(BINDING.read_text())
     core = json.loads(SNAPSHOT.read_text())
     if args.task_facts:
-        print("GPS keys derived from the pin. Only task 5 includes its preimage in this file.")
-        print(json.dumps(task_facts(pin, core), sort_keys=True))
+        keys, aux, outputs, _ = check_calls(pin, core, *call_preimages(pin))
+        print(f"Matched five transaction hashes, {sum(map(len, outputs.values()))} output words and "
+              f"three Core calls offline. Public memory padding cells: {padding_count(aux)}.")
+        print("Outer (base, stop, capacity end)", json.dumps(reservations(aux)))
+        print("GPS keys", json.dumps(keys, sort_keys=True))
     if args.solc_dir:
         solidity(pin, args.solc_dir)
     first = rebuild(pin, core, args.cairo_lang) if args.cairo_lang else None
