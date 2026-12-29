@@ -29,6 +29,16 @@ local notation "Value" => HairyCairoSpec.Sierra.Value
 
 /-! ## Rules -/
 
+/-- `uN_eq` compares two cells even when a range for one of them is unavailable,
+as with a length computed from two pointers. Neither successor learns a bound. -/
+def cellEq : SRule Impl.eq.sem := counted _ [1, 1] [[], []] fun _ _ h => by
+  obtain ⟨x, _, rfl, hx, h⟩ := lengths_cons h
+  obtain ⟨y, rfl, hy⟩ := lengths_one h
+  obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp hx
+  obtain ⟨y, rfl⟩ := List.length_eq_one_iff.mp hy
+  refine ⟨⟨x, y, rfl⟩, ?_⟩
+  rintro _ _ ⟨_, _, _, rfl, (⟨rfl, _⟩ | ⟨rfl, _⟩)⟩ <;> rfl
+
 /-- `storage_address_from_base_and_offset`: a sum of two cells. -/
 def offset : SRule (Impl.feltBinOp .add).sem := counted _ [1, 1] [[1]] fun _ vs h => by
   obtain ⟨x, _, rfl, hx, h⟩ := lengths_cons h
@@ -64,6 +74,7 @@ def split (ks : List Nat) : SRule (Impl.structDeconstruct ks).sem :=
 /-- The rules that a contract needs in addition, by the implementation. `AutomaticSafe` has those for system
 calls. -/
 def hostRules : (op : Impl) → List (SRule op.sem)
+  | .eq => [cellEq]
   | .feltBinOp .add => [offset]
   | .const k => [null k]
   | .structDeconstruct ks => [split ks]
