@@ -19,10 +19,12 @@ private theorem from_tree (hash : String → Nat) (src : ByteArray)
   have readFile_eq : readFile src = .ok (file, ts.length) := by
     unfold readFile
     rw [lex]
-    simp only [parse, print, if_true]
+    simp [parse, print]
   unfold sourceFiles readContract
-  rw [if_pos (by simp), readFiles, readFiles, readFile_eq]
-  rfl
+  split
+  · rw [readFiles, readFiles, readFile_eq]
+    rfl
+  · next h => simp at h
 
 /-- This reduction includes decoding, lexing, parsing, round-trip printing
 and elaboration. The lexer and parser equations certify both intermediate values. -/
