@@ -128,7 +128,7 @@ elaborated tree, including the unreachable tail after a successful callback.
 [The behavior proofs](../../tools/MeteredCounterActions.lean) use the source
 expression denotation. Both modules compile against the full native HC spec
 and again inside the VM kernel. Each reader must accept the original bytes
-and refuse changes to the constructor, getter, addition and callback tail.
+and refuse changes to the constructor, getter, addition, callback tail, event names, callback selector and storage key.
 
 The two projects use different Lean versions. [The adapter](../../tools/metered_counter_source.py)
 selects the relevant declarations from this checkout for the VM toolchain.
@@ -146,5 +146,5 @@ input projections, executable checks and Lean installations remain in the
 trust boundary. Neither a hash nor a successful differential run proves a
 theorem. The CLI rejects a nonstandard axiom report.
 
-For kernel reduction of the complete reader with explicit name values,
+For kernel reduction of the complete reader including the nine name calculations,
 use [the literal counter check](metered-counter-literal.md).

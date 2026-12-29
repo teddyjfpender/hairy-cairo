@@ -1,5 +1,6 @@
 """Fast guards for the literal driver. These do not replace the Lean proof."""
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,31 @@ class LiteralInputs(unittest.TestCase):
                         self.source.replace(b"decrease_allowed", b"changed_selector")):
             with self.assertRaisesRegex(ValueError, "source bytes"):
                 literal.literal(changed)
+
+    def test_reader_and_class_audits_are_distinct(self):
+        native = literal.inputs(self.source, False)
+        vm = literal.inputs(self.source, True)
+        self.assertEqual(set(vm) - set(native), {"MeteredCounterLiteralClass"})
+        self.assertTrue(all(vm[name] == data for name, data in native.items()))
+        expected = {"names", "lexed", "parsed", "printed", "named_eq", "read_named", "read_exact", "accepted", "reader"}
+        for modules, wanted in ((native, expected), (vm, expected | {"dispatch", "linked", "original", "closed"})):
+            audited = set()
+            for name, data in modules.items():
+                if name == literal.RUNNER:
+                    continue
+                actual = re.findall(r"^#print axioms (\w+)$", data.decode(), re.MULTILINE)
+                self.assertCountEqual(actual, literal.FILES[name].split())
+                self.assertFalse(set(actual) & audited)
+                audited.update(actual)
+            self.assertEqual(audited, wanted)
+
+    def test_kernel_audit_requires_the_named_reader(self):
+        reader = literal.PREFIX + "reader"
+        for output in ("", f"'{reader}' depends on axioms: [sorryAx]",
+                       f"'{reader}' depends on axioms: [Lean.ofReduceBool]",
+                       f"'{literal.PREFIX}accepted' does not depend on any axioms"):
+            with self.assertRaises(ValueError):
+                literal.audit(output, [reader])
 
     def test_different_image(self):
         report = dict(ok=True, format=literal.base.FORMAT, theorem=literal.THEOREM,

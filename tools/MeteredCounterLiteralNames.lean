@@ -1,6 +1,6 @@
-import MeteredCounterLiteral
+import MeteredCounterNameProof
 
-/-! Evaluate the remaining equations with the existing checker. This
+/-! Independently evaluate the proved equations with the existing checker. This
 executable is not imported into either literal theorem module. -/
 open MeteredCounter.Source.Literal
 
