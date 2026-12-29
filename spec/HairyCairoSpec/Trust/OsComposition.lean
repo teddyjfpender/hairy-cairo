@@ -1,6 +1,6 @@
 import HairyCairoSpec.Trust.OsExit
 import HairyCairoSpec.Trust.OsValidate
-import HairyCairoSpec.Trust.OsTasks
+import HairyCairoSpec.Trust.OsTaskRange
 
 /-! # From a sequence of compiled updates to the OS chain
 
@@ -67,26 +67,28 @@ def ranges (B E : Felt) (gap : Nat → Nat) (n : Nat) (post : Nat → Felt) : Os
 /-- Actual end-of-main frame and control flow. The split is the final cursor,
 and the last pointer in the frame is the result of the last call or T when
 there are no calls. The output slot is bound to the assigned endpoint. -/
-def Closes (m : Memory) (b : Nat) (B E : Felt) (gap : Nat → Nat) (n : Nat) (post : Nat → Felt) : Prop :=
-  ∃ (a f k : Nat) (u : Registers) (caller : Felt),
-    OsExit.Image m b ∧ b+16376 < 2^64 ∧ f < 2^64 ∧ 11 ≤ f ∧ 3 ≤ a ∧
+def Closes (m : Memory) (b : Nat) (B E : Felt) (gap : Nat → Nat) (n : Nat) (post : Nat → Felt)
+    (a f : Nat) (u : Registers) : Prop :=
+  ∃ (k : Nat) (caller : Felt),
+    OsExit.Image m b ∧ b+16376 < 2^64 ∧ f < 2^64 ∧ 13 ≤ f ∧ 3 ≤ a ∧
     RunIn m (InRange b 16376) k ⟨b+16148,a,f⟩ u ∧ ¬InRange b 16376 u.pc ∧
     m (f-1) = some caller ∧ ¬InRange b 16376 caller.val ∧
     m (f-11) = some B ∧ m (f+5) = some (cursor B gap n) ∧
     m (f+8) = some (prior (cursor B gap n) post n) ∧ m (u.ap-9) = some E
 
-variable {post p q : Nat → Felt} {w : Felt} {call : Nat → OsCall}
+variable {a f : Nat} {u : Registers} {post p q : Nat → Felt} {w : Felt} {call : Nat → OsCall}
 
-private theorem closing (h : Closes m b B E gap n post) :
-    E = prior (cursor B gap n) post n ∧ B ≠ E ∧ m B.val = some (E - cursor B gap n) := by
-  obtain ⟨a,f,k,u,c,im,addr,fp,lo,ap,run,out,ret,ext,first,split,last,stop⟩ := h
-  obtain ⟨x,t,y,hx,ht,_,hy,_,hz,_,ne,len⟩ := OsExit.exit_sound im addr fp lo ap run out ret ext
+private theorem closing (h : Closes m b B E gap n post a f u) :
+    E = prior (cursor B gap n) post n ∧ B ≠ E ∧ m B.val = some (E - cursor B gap n) ∧
+      OsExit.Outputs m a f u.ap := by
+  obtain ⟨k,c,im,addr,fp,lo,ap,run,out,ret,ext,first,split,last,stop⟩ := h
+  obtain ⟨x,t,y,hx,ht,_,hy,_,hz,_,outputs,ne,len⟩ := OsExit.exit_sound im addr fp (by omega) ap run out ret ext
   rw [first] at hx
   rw [split] at ht
   rw [stop] at hz
   rw [last] at hy
   cases hx; cases ht; cases hz
-  exact ⟨(Option.some.inj hy).symm, ne, len⟩
+  exact ⟨(Option.some.inj hy).symm, ne, len, outputs⟩
 
 
 /-- The executed initializer and exact address of its table. -/
@@ -140,12 +142,12 @@ def PortsAgree (m : Memory) (c : OsCall) (ports : Option Ports) (x y : Felt) : P
 /-- Derive the entire range chain from the task interval, compiled runs and
 observed handoffs. No separate cell, count, O6 or call bound premise. -/
 theorem range_chain (task : RcSegment m B.val E.val) (checks : Updates m b B n gap w p q)
-    (exit : Closes m b B E gap n post)
+    (exit : Closes m b B E gap n post a f u)
     (handoff : ∀ i, i < n → m (p i + 1).val = some (prior (cursor B gap n) post i) ∧
       m (q i + 1).val = some (post i))
     (ports : ∀ i, i < n → PortsAgree m (call i) (call i).range (p i+1) (q i+1)) :
     OsChain m n call (ranges B E gap n post) := by
-  obtain ⟨last,ne,len⟩ := closing exit
+  obtain ⟨last,ne,len,_⟩ := closing exit
   have base := Nat.lt_of_le_of_lt task.le task.bound
   have atRow (i : Nat) (lt : i < n) := by
     have d := separated base checks.budget lt (Nat.le_refl _)
@@ -188,21 +190,54 @@ private theorem short (budget : total (fun j => (uses j).sum) (n+1) < 2^64) (le 
   rw [total] at hlt
   exact Nat.lt_of_le_of_lt (Nat.le_add_left _ _) hlt
 
+/-- Positions in the OS main frame. Its eleven slots include output and
+Keccak. They differ from the indices in the ten-row validation. -/
+def argument (f : Nat) (K : Kind) := f - (13 - OsTaskRange.index K)
+
+/-- Source of a final builtin pointer just before main returns. -/
+def source (a f : Nat) : Kind → Nat
+  | .pedersen => f+9
+  | .bitwise => f+11
+  | .ecOp => a-2
+  | .poseidon => a-1
+  | .rc96 => f+13
+  | .addMod => f+14
+  | .mulMod => f+15
+
+/-- Every non-range pointer is copied to the corresponding task slot. -/
+theorem delivered (exit : Closes m b B E gap n post a f u) (K : Kind) :
+    m (u.ap - (11 - OsTaskRange.index K)) = m (source a f K) := by
+  have h := (closing exit).2.2.2
+  cases K with
+  | pedersen => exact h.pedersen
+  | bitwise => exact h.bitwise
+  | ecOp => exact h.ecOp
+  | poseidon => exact h.poseidon
+  | rc96 => exact h.rc96
+  | addMod => exact h.addMod
+  | mulMod => exact h.mulMod
+
 /-- The other chain shares these exact range reservations. The supplied
 whole-instance contract still has to come from the proof system. This
 construction gives no semantics for a modular batch. -/
 theorem segment_chain (range : OsChain m n call (ranges B E gap n post))
     (checks : Updates m b B n gap w p q)
+    (exit : Closes m b B E gap n post a f u)
+    (input : m (argument f K) = some start)
+    (output : m (u.ap - (11 - OsTaskRange.index K)) = some stop)
     (base : start.val < 2^64)
     (whole : ∀ c, start.val + c * K.width ≤ stop.val → AirContract F K m start c)
     (budget : total (fun j => (uses j).sum) (n+1) < 2^64)
     (handoff : ∀ i, i < n →
-      m (p i + Felt.ofNat' (index K)).val = some (consume K (prior start out i) (uses i)) ∧
+      m (p i + Felt.ofNat' (index K)).val =
+        (m (argument f K)).map (fun x => consume K (prior x out i) (uses i)) ∧
       m (q i + Felt.ofNat' (index K)).val = some (out i))
-    (last : stop = consume K (prior start out n) (uses n))
+    (finalUse : m (source a f K) = some (consume K (prior start out n) (uses n)))
     (ports : ∀ i, i < n → PortsAgree m (call i) ((call i).segment K)
       (p i + Felt.ofNat' (index K)) (q i + Felt.ofNat' (index K))) :
     OsSegmentChain F K m n call (ranges B E gap n post) (segment K B gap start stop uses out) := by
+  simp only [input, Option.map_some] at handoff
+  have last := Option.some.inj (output.symm.trans ((delivered exit K).trans finalUse))
   have addr : B.val < 2^64 := Nat.lt_of_le_of_lt range.O1_order range.whole_address
   have atRow (i : Nat) (lt : i < n) := by
     have d := separated addr checks.budget lt (Nat.le_refl _)

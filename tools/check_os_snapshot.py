@@ -125,7 +125,13 @@ def check_words(data):
             same(f"{name} word {i}", data[i], value)
 
 
+# Header order at main. The validation vector has a different order and length.
+MAIN_BUILTINS = ["output", "pedersen", "range_check", "ecdsa", "bitwise", "ec_op",
+                 "keccak", "poseidon", "range_check96", "add_mod", "mul_mod"]
+
+
 def check_sites(program):
+    same("main builtin slots", list(program.builtins), MAIN_BUILTINS)
     check_words(program.data)
     # Word offsets before relocation. These are spot checks, not proofs of control flow.
     for pc, target in [(1518, 1388), (6911, 2404), (6933, 1501), (8921, 1501), (16150, 284), (16154, 14)]:

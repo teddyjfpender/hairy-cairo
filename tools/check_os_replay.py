@@ -17,7 +17,7 @@ from typing import NamedTuple
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_os_snapshot import GETTERS, SNAPSHOT, rpc  # noqa: E402
+from check_os_snapshot import GETTERS, MAIN_BUILTINS, SNAPSHOT, rpc  # noqa: E402
 
 HISTORICAL = 0x046F93875B62CB80D59A129DF06E3274FCC731DBB90FB301716D5FECB43BDAF8
 # SHA-256 of the exact historical zip, first and last Starknet height, VM steps.
@@ -220,9 +220,19 @@ def reject(counters, label, fn, *args):
     raise ValueError(f"accepted a changed {label} observation")
 
 
+def returned_slots(m, end, stops):
+    """Bind the sources in the compiled closing code to the expected PIE boundaries."""
+    f, a = end.fp, end.ap - 21
+    sources = dict(pedersen=f+9, range_check=f+8, bitwise=f+11, ec_op=a-2, poseidon=a-1,
+                   range_check96=f+13, add_mod=f+14, mul_mod=f+15)
+    for name, slot in sources.items():
+        need(m[slot] == stops[name], f"O1: wrong closing source for {name}")
+
+
 def check(m, meta, rows, frames):
     main = meta.program.main
     entry, end = rows[main][0], rows['end']
+    need(list(meta.program.builtins) == MAIN_BUILTINS, "O1: main header order")
     n = len(meta.program.builtins)
     need(entry.fp == entry.ap == Ptr(1, n+2) and end.ap == Ptr(1, meta.execution_segment.size),
          'O1: main stack boundaries')
@@ -234,6 +244,7 @@ def check(m, meta, rows, frames):
         reject(mutations, 'O1', boundary, b+1, e, seg)
         reject(mutations, 'O1', boundary, b, e+1, seg)
         bases[name], stops[name] = b, e
+    returned_slots(m, end, stops)
     base, stop = bases['range_check'], stops['range_check']
     reloc, neq, test = [rows[main+k] for k in (60, 64, 67)]
     need(len(reloc) == len(neq) == len(test) == 1 and reloc[0].index < neq[0].index < test[0].index < end.index

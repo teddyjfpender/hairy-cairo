@@ -209,6 +209,24 @@ private theorem first_part (im : Image m b) (small : b + 16376 < 2^64)
     (by omega) frame last out
   exact ⟨_, l, r0, r1, r⟩
 
+/-- The seven tracked non-range outputs. The two AP-relative sources
+are the EC-op and Poseidon results. Modular entries describe headers only. -/
+structure Outputs (m : Memory) (a f endAp : Nat) : Prop where
+  /-- pedersen at output index 1. -/
+  pedersen : m (endAp-10) = m (f+9)
+  /-- bitwise at output index 4. -/
+  bitwise : m (endAp-7) = m (f+11)
+  /-- ecOp at output index 5. -/
+  ecOp : m (endAp-6) = m (a-2)
+  /-- poseidon at output index 7. -/
+  poseidon : m (endAp-4) = m (a-1)
+  /-- rc96 at output index 8. -/
+  rc96 : m (endAp-3) = m (f+13)
+  /-- addMod at output index 9. -/
+  addMod : m (endAp-2) = m (f+14)
+  /-- mulMod at output index 10. -/
+  mulMod : m (endAp-1) = m (f+15)
+
 /-- Every run through the compiled closing code checks O6. The transaction
 range start is the relocated split. The final pointer in the third of eleven
 output slots is exactly the endpoint compared to the incoming pointer.
@@ -219,7 +237,7 @@ theorem exit_sound (im : Image m b) (small : b + 16376 < 2^64)
     {caller : Felt} (ret : m (f-1) = some caller) (external : ¬InRange b 16376 caller.val) :
     ∃ B T E : Felt, m (f-11) = some B ∧ m (f+5) = some T ∧ m (a-3) = some T ∧
       m (f+8) = some E ∧ u.ap = a+21 ∧ m (u.ap-9) = some E ∧ u.pc = caller.val ∧
-      B ≠ E ∧ m B.val = some (E-T) := by
+      Outputs m a f u.ap ∧ B ≠ E ∧ m B.val = some (E-T) := by
   obtain ⟨T,k,temp,t,rest⟩ := first_part im small frame room run out
   have code := im.main
   rw [← bytes.2.2] at code
@@ -246,7 +264,8 @@ theorem exit_sound (im : Image m b) (small : b + 16376 < 2^64)
   obtain ⟨lres,lret⟩ := loaded_appendCode.mp l16
   obtain ⟨holds,steps,_,r⟩ := fin.asserts (code := results) (by decide) (by decide) lres
     (fun i hi => by have : i < 13 := hi; exact ⟨by simp; omega, by simp; omega⟩) out
-  obtain ⟨⟨x,wh,rh⟩,⟨y,wy,ry⟩,_,_,⟨z,wz,rz⟩,_⟩ := holds
+  obtain ⟨⟨x,wh,rh⟩,⟨y,wy,ry⟩,_,⟨_,w11,r11⟩,⟨z,wz,rz⟩,_,⟨_,w14,r14⟩,⟨_,w15,r15⟩,_,
+    ⟨_,w17,r17⟩,⟨_,w18,r18⟩,⟨_,w19,r19⟩,⟨_,w20,r20⟩,_⟩ := holds
   simp only [Registers.afterAssert, incApBy, ↓reduceIte, Bool.false_eq_true, ResOperand.eval,
     DerefOrImm.eval, Operation.apply] at wh rh wy ry wz rz
   rw [readFp (k := f+8) (by omega), r1] at wh rz
@@ -267,6 +286,30 @@ theorem exit_sound (im : Image m b) (small : b + 16376 < 2^64)
   change c = a+21 at hc
   subst p c
   obtain ⟨_, rfl⟩ := tail.stop external
-  exact ⟨B,T,E,r0,temp,t,r1,rfl,wz,rfl,ne,ry⟩
+  refine ⟨B,T,E,r0,temp,t,r1,rfl,wz,rfl,?_,ne,ry⟩
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, Bool.false_eq_true, ResOperand.eval]
+    at w11 r11 w14 r14 w15 r15 w17 r17 w18 r18 w19 r19 w20 r20
+  constructor
+  · rw [rdAp _ _ _ _ _ (a+11) (by omega)] at w11
+    rw [readFp (k := f+9) (by omega)] at r11
+    exact w11.trans r11.symm
+  · rw [rdAp _ _ _ _ _ (a+14) (by omega)] at w14
+    rw [readFp (k := f+11) (by omega)] at r14
+    exact w14.trans r14.symm
+  · rw [rdAp _ _ _ _ _ (a+15) (by omega)] at w15
+    rw [rdAp _ _ _ _ _ (a-2) (by omega)] at r15
+    exact w15.trans r15.symm
+  · rw [rdAp _ _ _ _ _ (a+17) (by omega)] at w17
+    rw [rdAp _ _ _ _ _ (a-1) (by omega)] at r17
+    exact w17.trans r17.symm
+  · rw [rdAp _ _ _ _ _ (a+18) (by omega)] at w18
+    rw [readFp (k := f+13) (by omega)] at r18
+    exact w18.trans r18.symm
+  · rw [rdAp _ _ _ _ _ (a+19) (by omega)] at w19
+    rw [readFp (k := f+14) (by omega)] at r19
+    exact w19.trans r19.symm
+  · rw [rdAp _ _ _ _ _ (a+20) (by omega)] at w20
+    rw [readFp (k := f+15) (by omega)] at r20
+    exact w20.trans r20.symm
 
 end HairyCairoSpec.Trust.OsExit

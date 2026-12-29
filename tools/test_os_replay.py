@@ -35,6 +35,17 @@ class Replay(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "validate_builtins"):
             r.compare_sites(program, True)
 
+    def test_closing_sources(self):
+        end = r.Step(400, r.Ptr(0, 16169), r.Ptr(1, 321), r.Ptr(1, 13))
+        cells = dict(pedersen=22, range_check=21, bitwise=24, ec_op=298, poseidon=299,
+                     range_check96=26, add_mod=27, mul_mod=28)
+        stops = {name: r.Ptr(i, 10) for i, name in enumerate(cells, 2)}
+        memory = {r.Ptr(1, cells[name]): stop for name, stop in stops.items()}
+        r.returned_slots(memory, end, stops)
+        for slot, stop in memory.items():
+            with self.assertRaisesRegex(ValueError, "O1"):
+                r.returned_slots({**memory, slot: stop+1}, end, stops)
+
     def test_outer_boundaries(self):
         seg = SimpleNamespace(index=4, size=14)
         r.boundary(r.Ptr(4, 0), r.Ptr(4, 14), seg)

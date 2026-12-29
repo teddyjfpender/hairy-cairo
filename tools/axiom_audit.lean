@@ -234,6 +234,7 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsTaskRange.task_builtin
 #print axioms HairyCairoSpec.Trust.OsComposition.range_chain
 #print axioms HairyCairoSpec.Trust.OsComposition.separated
+#print axioms HairyCairoSpec.Trust.OsComposition.delivered
 #print axioms HairyCairoSpec.Trust.OsComposition.segment_chain
 #print axioms HairyCairoSpec.Trust.OsValidateFrame.entry
 #print axioms HairyCairoSpec.Trust.OsValidateFrame.returned
