@@ -621,6 +621,7 @@ test-target: conform
 ## original and of the optimized class (docs/guide/properties.md). Broken classes must fail, and recorded calls are compared.
 ## Part of conform.
 test-openzeppelin: rs hs lean runners check-corelib
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_erc20_partition.lean
 	$(PYTHON) tools/test_calls.py
 	$(PYTHON) tools/check_openzeppelin.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT) \
 	  --runner $(RUNNERS)/release/host-run

@@ -300,7 +300,7 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # Improve/Realized carries a property of all accepted runs of the CASM of the original. To review: Tells, Join.Realized and Repeats.
 # Improve/ReadingExample has one run that satisfies all premises of Join.EveryRun. To review: that the fields of Join.Reading are those premises.
 # Improve/Repeat runs the checks of Repeats on files. Its Grips.propose is not trusted.
-checker/HairyCairoChecker/Improve/OpenZeppelin Code Erc20
+checker/HairyCairoChecker/Improve/OpenZeppelin AllowanceHigh AllowanceLow Code Erc20 Outlines Partition Relocate TransferFrom
 checker/HairyCairoChecker/Improve Account Build Calls Carry Cover Erc20 Erc20Code Excerpt Infer Join JoinCases JoinRun JoinTyped Optimized Outline Paths PathsSound Read ReadingExample Ready Realized Repeat Run Steps Typing Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
 # premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose

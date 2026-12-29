@@ -280,6 +280,12 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Contract.Keeps.shown
 #print axioms HairyCairoChecker.V1.Contract.OpenZeppelin.summarized
 #print axioms HairyCairoChecker.V1.Contract.OpenZeppelin.transfer_only_balances
+#print axioms HairyCairoChecker.Improve.OpenZeppelin.Partition.combine
+#print axioms HairyCairoChecker.Improve.OpenZeppelin.Partition.covers
+#print axioms HairyCairoChecker.Improve.OpenZeppelin.Relocate.camel
+#print axioms HairyCairoChecker.Improve.OpenZeppelin.Coverage.transferFrom_covers
+#print axioms HairyCairoChecker.Improve.OpenZeppelin.transferFrom_answers
+#print axioms HairyCairoChecker.Improve.OpenZeppelin.transferFromCamel_answers
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.range_needed
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_needed
 #print axioms HairyCairoChecker.V1.Starknet.OsControls.segment_misaligned

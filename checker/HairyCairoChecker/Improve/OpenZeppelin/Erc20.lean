@@ -1,6 +1,4 @@
-import HairyCairoSpec.Calls.Erc20
-import HairyCairoChecker.Improve.OpenZeppelin.Code
-import HairyCairoChecker.Improve.Steps
+import HairyCairoChecker.Improve.OpenZeppelin.TransferFrom
 
 /-! # `transfer`, `approve` and `transfer_from` of the OpenZeppelin ERC20
 
@@ -23,63 +21,12 @@ open HairyCairoChecker.Improve.Paths
 open HairyCairoSpec.Calls (Behaviour Property)
 open HairyCairoSpec.Calls.Erc20
 
-/-! ## Outlines -/
+open Coverage
 
-private def nonzero (n : Num) (word : Nat) (next : Outline) : Outline := .need (.ne n (.lit 0)) word next
+/-! ## The second selector of `transfer_from` -/
 
-private def balanceNum (who : Num) : Num := .base (.hash (.lit balancesName) who)
-
-private def allowanceNum (owner spender : Num) : Num := .base (.hash (.hash (.lit allowancesName) owner) spender)
-
-/-- `move` after `k` system calls. The amount has the halves `lo` and `hi`. -/
-private def moveOutline (k : Nat) (sender recipient lo hi : Num) (next : Outline) : Outline :=
-  nonzero sender transferFromZero <|
-  nonzero recipient transferToZero <|
-  .readAmount k (balanceNum sender) <|
-  .subtract (.told k 0 0) (.told (k + 1) 0 0) lo hi poor fun lo' hi' =>
-  .writeAmount (balanceNum sender) lo' hi' <|
-  .readAmount (k + 4) (balanceNum recipient) <|
-  .add (.told (k + 4) 0 0) (.told (k + 5) 0 0) lo hi addOverflow fun lo' hi' =>
-  .writeAmount (balanceNum recipient) lo' hi' <|
-  .ask emitCall [[.lit transferName, sender, recipient], [lo, hi]] next
-
-private def allowOutline (owner spender lo hi : Num) (next : Outline) : Outline :=
-  nonzero owner approveFromZero <|
-  nonzero spender approveToZero <|
-  .writeAmount (allowanceNum owner spender) lo hi <|
-  .ask emitCall [[.lit approvalName, owner, spender], [lo, hi]] next
-
-private def yesOutline : Outline := .returns [.lit 1]
-
-private def transferOutline : Outline :=
-  .gas <| .param 1 (2 ^ 251) 0 <| .amountParam 2 1 <| .last 3 <| .ask infoCall [] <|
-  moveOutline 1 (.told 0 0 2) (.word 0) (.word 1) (.word 2) yesOutline
-
-private def approveOutline : Outline :=
-  .gas <| .param 1 (2 ^ 251) 0 <| .amountParam 2 1 <| .last 3 <| .ask infoCall [] <|
-  allowOutline (.told 0 0 2) (.word 0) (.word 1) (.word 2) yesOutline
-
-private def transferFromOutline : Outline :=
-  .gas <| .param 1 (2 ^ 251) 0 <| .param 2 (2 ^ 251) 1 <| .amountParam 3 2 <| .last 4 <| .ask infoCall [] <|
-  .readAmount 1 (allowanceNum (.word 0) (.told 0 0 2)) <|
-  .isMax (.told 1 0 0) (.told 2 0 0) (moveOutline 3 (.word 0) (.word 1) (.word 2) (.word 3) yesOutline) <|
-  .subtract (.told 1 0 0) (.told 2 0 0) (.word 2) (.word 3) notAllowed fun lo hi =>
-  allowOutline (.word 0) (.told 0 0 2) lo hi <|
-  moveOutline 6 (.word 0) (.word 1) (.word 2) (.word 3) yesOutline
-
-/-! ## The kernel compares them with all paths -/
-
-/-- Enough steps for the longest path of the three. -/
-private def steps : Nat := 6000
-
-private theorem transfer_covers : transferOutline.covers transferCode steps = true := by decide +kernel
-
-private theorem approve_covers : approveOutline.covers approveCode steps = true := by decide +kernel
-
-private theorem transferFrom_covers : transferFromOutline.covers transferFromCode steps = true := by decide +kernel
-
-private theorem transferFromCamel_covers : transferFromOutline.covers transferFromCamelCode steps = true := by
-  decide +kernel
+private theorem transferFromCamel_covers : transferFromOutline.covers transferFromCamelCode steps = true :=
+  Relocate.camel transferFrom_covers
 
 /-! ## The outlines are the summaries -/
 

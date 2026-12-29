@@ -356,6 +356,7 @@ Rests on: `Improve`, `SierraCasm`, `Gas`. Used by: `optimized-to-original`, `hc 
 - `HairyCairoChecker.Improve.Optimized.Valid.sound` in [Optimized.lean](../../checker/HairyCairoChecker/Improve/Optimized.lean): the same for the CASM of the new program.
 - `HairyCairoChecker.Improve.Optimized.Valid.answers` in [Calls.lean](../../checker/HairyCairoChecker/Improve/Calls.lean): a property of an old entry point holds for the new CASM, by selector.
 - `HairyCairoChecker.Improve.OpenZeppelin.transfer_answers` in [Erc20.lean](../../checker/HairyCairoChecker/Improve/OpenZeppelin/Erc20.lean): so the `transfer` of every accepted successor of the ERC20 follows its summary.
+- The [path partitions](../../checker/HairyCairoChecker/Improve/OpenZeppelin/Partition.lean) check both sides of each split and recover the same outline test. [Relocation](../../checker/HairyCairoChecker/Improve/OpenZeppelin/Relocate.lean) checks the second selector against the first row by row.
 
 ### checker: Same
 
