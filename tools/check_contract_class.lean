@@ -1,3 +1,4 @@
+import HairyCairoSpec.Trust.OsTasks
 import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Contract.OpenZeppelin
 import HairyCairoSpec.Contract.Rewrite
@@ -279,6 +280,48 @@ private def pointers (m : Casm.Memory) (calls : List OsCall) (port : OsCall → 
   let after := (ends.foldl (fun (now, out) e => let q := e.elim now (·.2); (q, out ++ [q])) (first, [])).2
   -- Only the first pointer and the returned ones: the conditions compare them with what each call got.
   return (first :: after, after)
+
+/-! ## A two-task check of the simple loader arithmetic
+
+Use the same hand-built memory, starting at 11 instead of 10. The first cell
+is now a count of one, not the combined length of three. OS O6 would fail.
+The loader's bit check still places both tasks inside the outer segment. -/
+section
+open OsControls HairyCairoSpec.Trust HairyCairoSpec.Refine
+
+private def loaderRange : OsRange := { blockRange with received := 11, base := 11 }
+
+private theorem zeroBits (n : Nat) : BitSteps n 0 := by
+  induction n with
+  | zero => rfl
+  | succ _ ih => exact ⟨0, by decide, ih⟩
+
+private theorem loaderChecks : TaskChecks blockMemory 2 loaderRange := by
+  refine ⟨⟨by decide, by decide, ?_⟩, ⟨12, by decide, by decide⟩, ?_,
+    block_chain.O4_first, block_chain.O4_next, block_chain.O4_last, ?_, by decide⟩
+  · intro a lo hi v cell
+    exact block_chain.whole_values a (Nat.le_trans (by decide : blockRange.base.val ≤ loaderRange.received.val) lo) hi v cell
+  · exact ⟨1, by decide, 0, by decide, zeroBits 62⟩
+  · intro i lt
+    exact ⟨Nat.le_add_right 11 i, (block_chain.O5_cells i lt).2, block_chain.O3_checked i lt⟩
+
+example : blockMemory loaderRange.received.val ≠ some (loaderRange.returned - loaderRange.split) := by decide +kernel
+
+example : RcSegment blockMemory 23 24 := loaderChecks.task_range (i := 0) (by decide)
+example : RcSegment blockMemory 24 26 := loaderChecks.task_range (i := 1) (by decide)
+
+-- The loader uses one Pedersen instance before the first task and one after the second.
+example : AirContract someFns .pedersen blockMemory (blockSpot .pedersen 2) 2 := by
+  have s := block_segments (K := .pedersen) (by decide)
+  have outer : OsSegmentChain someFns .pedersen blockMemory 2 blockCall loaderRange (blockSegment .pedersen) :=
+    { s with O5_cells := fun i hi => ⟨Nat.le_trans (by decide : loaderRange.received.val ≤ 13)
+        (Nat.le_add_right 13 i), (s.O5_cells i hi).2⟩ }
+  exact (loaderChecks.task_builtin outer (by decide) (i := 1) (by decide)).2 2 (by decide)
+
+-- A backward additional pointer cannot supply the loader's 64-bit equations.
+example : ¬BitSteps 64 ((22 : Felt) - 23) := fun h =>
+  (by decide : ¬((22 : Felt) - 23).val < 2 ^ 64) (h.small (by decide))
+end
 
 /-- Freeze the clean witness. For O1 move one claimed boundary in by one instance, without
 changing the endpoints of the calling program. For O2 change one actual stack word at a time.
