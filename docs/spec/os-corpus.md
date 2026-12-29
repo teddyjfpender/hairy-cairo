@@ -85,7 +85,10 @@ pin Apollo 0.14.4 RC.7. Its
 equals the December hash. This does not identify the host generator used by the sequencer.
 Use a separate build directory, Rust 1.95 or later, the native Cairo dependencies and
 an archive RPC supporting state proofs at both heights of each run. The
-[generator](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c04ba609ac70df1f42910673117b6dc/crates/core/generate-pie/src/main.rs)
+[generator package](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c04ba609ac70df1f42910673117b6dc/crates/core/generate-pie/Cargo.toml)
+enables the RPC client's `cairo_native` feature. Check for LLVM 19 and MLIR
+before building against the [pinned lockfile](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c04ba609ac70df1f42910673117b6dc/Cargo.lock).
+The [generator](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c04ba609ac70df1f42910673117b6dc/crates/core/generate-pie/src/main.rs)
 logs its RPC URL. Keep credentials out of URLs and shared logs.
 
 The following generation procedure remains **untested**. A single storage-proof request

@@ -1,0 +1,89 @@
+# Rebuilding the classes from the December inventory
+
+## What matched
+
+We used the [Sierra and CASM inventories](os-class-identity.md) at block 20,217,928.
+The [rebuild check](../../tools/os_class_rebuild.py) takes the original RPC ABI
+text into the Sierra hash before parsing the ABI for compilation. It compiles
+the Sierra with the upstream Starknet class wrapper in cairo-lang 2.22.0. It
+compares bytecode, segment lengths, ordered selectors, offsets and ordered
+builtin lists. The checks exclude hints and 11 legacy classes.
+
+**150 of 154 Sierra classes passed.** The other four classes had matching body
+words and different segment declarations. In the RPC response the lengths
+were a singleton list containing the body length. In the rebuild the lengths
+were absent. Both the Blake2s and Poseidon compiled hash candidates differed
+when we ran `hc-oracle compiled-class-hash` on the two artifacts. The rule that
+interprets an RPC `[0]` as no usable segmentation does not apply to a positive
+length. The checker treats the differences as failures.
+
+| Sierra class hash | RPC compiler | Words | RPC call nodes |
+| --- | --- | ---: | ---: |
+| `0x1c72693d81fbd5323401c0cd0200e973335766acebd207bc5a6b9199716f6c2` | 2.6.0 | 3,525 | 2 |
+| `0x2286f9ed18df5560900eec530c414ce7ba9703790ad7dfb7a1a1ce656e95061` | 2.6.0 | 17,258 | 7 |
+| `0x3a350cc2540d8c608feafe3d337291776a1f02a3a640fc3a4e4a6160a608a0e` | 2.6.0 | 20,395 | 14 |
+| `0x4247b4b4eef40ec5d47741f5cc911239c1bbd6768b86c240f4304687f70f017` | 2.7.0 | 29,008 | 3 |
+
+The next comparison needs the class commitment at the invocation height,
+the applicable class-hash version and the segmented body actually loaded by
+the OS. Confirm which representation, if either, matches that commitment.
+An RPC serialization difference alone cannot establish a deployed failure.
+
+## Strict compilation and finished calls
+
+We tested the ten shortest Sierra programs by word count, breaking ties by
+the hexadecimal class key. This sample exercises the conditional checks and
+does not estimate a rate for other contracts. The stricter path uses the
+[existing class harness](../../tools/check_contract_class.py) to obtain the
+entry costs, require agreement of both Hairy Cairo backends, produce a
+checked metered receipt, and compare the resulting words with upstream.
+The last step asks `hc-check finished-calls` for each external entry and
+constructor and checks the returned selectors, functions and offsets.
+Any L1 handler prevents a whole-class result in this mode.
+
+**No class in this sample passed every step.** The following identifiers
+are unique prefixes of the full keys in the output.
+
+| Class | Sierra words | Last result |
+| --- | ---: | --- |
+| `0x73afa7ea60` | 208 | 0/1 finished entries |
+| `0x1831f06682` | 319 | Incomplete evidence for three `u128_guarantee_mul` statements at 177, 183 and 191 |
+| `0x1b2df6d886` | 658 | 0/2 finished entries |
+| `0x381a97d3d3` | 668 | 0/2 finished entries |
+| `0x17913e3921` | 721 | Both bodies have 1,366 words. Eight differ at offsets 3, 8, 47, 54, 138, 143, 194 and 201 |
+| `0x2b2e247279` | 779 | 0/2 finished entries |
+| `0x47793a7bb1` | 818 | Class refused on control flow |
+| `0x78555a54d8` | 966 | 0/2 finished entries |
+| `0xd632f69c8e` | 1,000 | 1/6 finished entries, constructor only |
+| `0x23fa1a77f6` | 1,376 | 1/5 finished entries, constructor only |
+
+Seven classes returned a table of reasons. Of 20 entries, the checker
+accepted two constructors conditionally and refused 18 entries on host
+typing. Reproduce the exact statement reasons from the JSON output before
+extending the typing or control-flow rules. Compare the entry gas assignments
+for the eight-word difference. None of these observations authenticates
+the Sierra ABI or the OS frame of a deployed invocation. A finished-call
+theorem still needs the premises in [the replay notes](os-replay.md).
+
+## Reproduction
+
+Use the [two caches](os-class-identity.md#reproduction), the compiler and
+the checker from this checkout. These two corpus commands return a nonzero
+status on the measured inputs. Each writes one JSON line per class and a
+summary. Treat a missing summary as an incomplete run.
+
+```sh
+python3 -I tools/test_os_class_rebuild.py
+python3 -I tools/os_class_rebuild.py --oracle "$oracle" \
+  --cache "$cache" --sierra "$cache/sierra"
+python3 -I tools/os_class_rebuild.py --oracle "$oracle" \
+  --cache "$cache" --sierra "$cache/sierra" --smallest 10 --require-finished \
+  --hc rs/target/debug/hc --hs "$hc_hs" --checker checker/.lake/build/bin/hc-check
+```
+
+Set `hc_hs` to the built `hc-hs` executable. Use `--class-hash` instead
+of `--smallest` to select individual full hashes. Use `--require-complete`
+without `--require-finished` to stop after the strict receipt and word
+comparisons. Use `--historical` with separate caches and `--starknet "$url"`
+for the seven classes of the September [historical sample](os-corpus.md#segmented-bytecode-and-a-september-regression).
+Keep those outcomes separate from December.

@@ -15,6 +15,9 @@ on the candidate program, including the missing branches. Reopen the review on a
 Use the [combined corpus checks](spec/os-corpus.md#require-observed-branches-separately-from-volume)
 for execution volume and observed branches. Inspect the [reference completion](spec/os-records.md#which-memory-the-checker-uses)
 separately from the [modular evidence](spec/os-replay.md#checking-modular-data).
+Resolve the [four class segmentation differences and strict class refusals](spec/os-class-rebuild.md)
+before relying on this corpus for O2. Check the committed class at each dispatch and
+preserve the refusal reports alongside any replacement evidence.
 Record the independent reviews separately from any owner decision.
 
 ## Decisions first

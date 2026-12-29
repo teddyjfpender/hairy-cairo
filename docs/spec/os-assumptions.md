@@ -14,7 +14,8 @@ specific execution and correspondence obligations. We [matched an outer proof re
 to the December state update](os-binding.md) and [replayed 36 historical blocks](os-replay.md).
 Those blocks use an earlier OS. The December registration exposes the outer proof and its outputs. The inner OS frames remain unknown.
 
-See also the [December block and class inventory](os-corpus.md) and the [historical builtin value checks](os-records.md).
+See also the [December block and class inventory](os-corpus.md), [Sierra identities](os-class-identity.md),
+[class rebuild differences](os-class-rebuild.md) and [historical builtin value checks](os-records.md).
 
 ## What the deployment evidence establishes
 
@@ -234,15 +235,26 @@ nonempty successful and failed calls are exercised across segment slices.
 | Rebuilt hashes and compiled sites | Historical program identity evidence for part A4 of [issue 111][issue]. | A hash match alone supplies no execution facts. See the [compiled proofs](#compiled-proofs-and-remaining-inputs) for their separate hypotheses. |
 | [Outer loader and verification inputs](os-binding.md) | One SHARP registration, five page facts, three Core updates, 1,218 public address/value pairs, 1,182 loader words and eight contract runtime comparisons. | The task exposes the prefixed aggregator. Its public data do not expose the inner OS memory. No independent proof verification or consensus check. |
 | [December inventory](os-corpus.md) | Boundary blocks, parent links, 34,982 RPC invocations and 165 class responses over 1,500 blocks. | A reverted transaction can omit a subtree. No matching CPU memory or inner proof is derived. |
+| [December class rebuilds](os-class-rebuild.md) | 154 Sierra identities matched. 150 rebuilt classes matched words, segment declarations and entry tables. | Four positive segment declarations differ. The ten shortest classes all fall short of the whole-class finished-call check. The state commitment and the executing class still need to be linked. |
 | [Numeric records](os-records.md) | All 75,309 observed outputs matched the pinned reference. | 20,029 missing output lanes. A calculated replacement is a proposed completion. |
 | [Historical OS replay](os-replay.md) | Secure VM replay on 36 distinct mainnet blocks, 712 calls, 7,120 row checks and 21,840 rejected changes to observations. Two overlapping subruns reproduce the joined call sequence and roots. | Older OS. All calls returned successfully. Missing exact-program execution and branch coverage. No claim about arbitrary paths. Batch contents have a separate test. |
 
 In a focused replay of the six calls, the CASM words matched the upstream compiler. Lean accepted
 all six frames, including the panic, with 17 syscalls, 8 Pedersen, 1 Poseidon and 3 bitwise records.
 It rejected changes to 8 endpoints, 26 stack pointers, 37 caller checks, 45 record cells and 63
-range-check values. The two-frame test rejected 12 endpoint and 24 stack changes. For the focused
-replay we called the Rust compiler library directly and used Lean's class checker. This run did
-not include the independent Haskell backend or establish a release receipt.
+range-check values. The two-frame test rejected 12 endpoint and 24 stack changes.
+The initial run called the Rust compiler library directly. We repeated the six-call
+test with the full [class harness](../../tools/check_contract_class.py), the upstream
+2.22.0 testing host, both Hairy Cairo compiler backends, strict metered receipts and
+the native checker. It reproduced the counts above and rejected 107 changed classes.
+The custom caller remains distinct from the OS.
+
+The local validation used unoptimized binaries. `make audit-axioms` checked 59,611
+theorems and 53,367 definitions across 1,078 modules using only `propext`,
+`Classical.choice` and `Quot.sound`. The 100 metered Sierra programs in the
+compiler corpus produced strict receipts and matched freshly generated upstream
+bytecode. That corpus counts programs, separately from the OS block target.
+These checks leave the optimized workspace and release qualification open.
 
 The new Lean test also treats the two frames as tasks starting after the loader prefix `[11,23)`.
 Cell 11 holds 1 and the combined task length is 3, so the OS first-cell equation is false.

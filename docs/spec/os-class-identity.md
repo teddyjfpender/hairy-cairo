@@ -7,6 +7,10 @@ Sierra hashes matched. The typed selector sets also agreed with the correspondin
 cached CASM tables. The 11 Cairo 0 classes and their 194 reported invocation nodes
 are outside this check.
 
+The [rebuild comparison](os-class-rebuild.md) separately tests compiler
+output, segmentation and finished-call coverage. Four segment declarations
+differed even though the Sierra identifiers agreed.
+
 | Entry type | In both class tables | Distinct entries in RPC traces |
 | --- | ---: | ---: |
 | External | 3,752 | 422 |
