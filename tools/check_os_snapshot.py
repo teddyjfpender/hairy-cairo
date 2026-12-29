@@ -58,7 +58,36 @@ def compare_core(pin, call, *, finalized=False):
     print(f"Core getters match at Ethereum block {height} ({block['hash']})")
 
 
+# Exact, program-relative, half-open slices. The name of a call site covers just
+# the instructions at that site. It does not imply control-flow coverage.
+SITES = {
+    "get_ap": (0, 6),
+    "assert_not_equal": (14, 20),
+    "relocate_segment": (284, 286),
+    "validate_builtins": (1382, 1409),
+    "update_builtin_ptrs": (1501, 1529),
+    "cairo1": (6911, 6935),
+    "cairo0": (8906, 8923),
+    "main_exit": (16148, 16170),
+}
+
+
+def fragments():
+    words = json.loads(SNAPSHOT.with_name("os-words.json").read_text())
+    same("OS fragments", sorted(words), sorted(SITES))
+    for name, (start, stop) in SITES.items():
+        same(name + " length", len(words[name]), stop - start)
+        yield name, start, [int(x, 16) for x in words[name]]
+
+
+def check_words(data):
+    for name, start, words in fragments():
+        for i, value in enumerate(words, start):
+            same(f"{name} word {i}", data[i], value)
+
+
 def check_sites(program):
+    check_words(program.data)
     # Word offsets before relocation. These are spot checks, not proofs of control flow.
     for pc, target in [(1518, 1388), (6911, 2404), (6933, 1501), (8921, 1501), (16150, 284), (16154, 14)]:
         same(f"call rel at {pc}", program.data[pc], 0x1104800180018000)

@@ -31,6 +31,19 @@ class SnapshotTest(unittest.TestCase):
         self.seen.append(tx["data"])
         return self.words[tx["data"]]
 
+    def test_every_pinned_instruction_and_immediate_matters(self):
+        program = {}
+        for _, start, words in snapshot.fragments():
+            for pc, value in enumerate(words, start):
+                self.assertNotIn(pc, program)
+                program[pc] = value
+        snapshot.check_words(program)
+        for pc in program:
+            program[pc] ^= 1
+            with self.assertRaisesRegex(ValueError, f"word {pc} differs"):
+                snapshot.check_words(program)
+            program[pc] ^= 1
+
     def test_reads_all_getters_at_one_block(self):
         with contextlib.redirect_stdout(io.StringIO()):
             snapshot.compare_core(self.pin, self.call)
