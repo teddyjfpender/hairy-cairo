@@ -266,6 +266,31 @@ def class_inventory(entries, classes):
                 declared_slots=dict(slots), class_examples=examples)
 
 
+def operand(memory, pc, ap, fp):
+    """The standard op1 address of a VM-accepted instruction, before relocation.
+
+    See cairo-vm 3.2.0, decoding/decoder.rs and context/run_context.rs.
+    Both dst and op0 always address the execution segment. Only an immediate
+    or dereferenced op0 can point into a separate bytecode segment.
+    """
+    word = memory[pc]
+    require(type(word) is int, "non-integer instruction")
+    flags = word >> 48
+    source = (flags >> 2) & 7
+    off = ((word >> 32) & 65535) - 32768
+    if source == 1:
+        require(off == 1, "invalid immediate offset")
+        return pc+1
+    if source in (2, 4):
+        return replay.Ptr(1, (fp if source == 2 else ap) + off)
+    require(source == 0, "invalid op1 source")
+    at = (fp if flags & 2 else ap) + ((word >> 16) & 65535) - 32768
+    require(at >= 0, "invalid op0 address")
+    base = memory[replay.Ptr(1, at)]
+    require(isinstance(base, replay.Ptr) and base.offset+off >= 0, "invalid op1 pointer")
+    return base+off
+
+
 class CheckClass:
     """Bind each entry, its executed PCs and the loaded words to an RPC class."""
 
@@ -274,27 +299,34 @@ class CheckClass:
         self.regions = set()
         self.bounds = []
         self.visited = {}
+        self.code_operands = 0
         self.steps = 0
         self.markers = 0
         self.calls = 0
 
-    def trace(self, stream, frames):
-        """Collect actual per-call bounds and the union of PCs in each VM segment."""
+    def trace(self, stream, frames, memory):
+        """Collect PC bounds and the union of accesses across all calls, before checking a head."""
         view = memoryview(stream)
         size = replay.REGS.size
+        self.visited = {start.pc.segment: set() for _, start, *_ in frames}
+        require(not ({0, 1} & self.visited.keys()), "class in program or execution segment")
         for _, start, end, *_ in frames:
             lo = hi = start.pc.offset
-            seen = self.visited.setdefault(start.pc.segment, set())
-            for seg, pc, _, _ in replay.REGS.iter_unpack(view[size*start.index:size*end.index]):
+            seen = self.visited[start.pc.segment]
+            for seg, pc, ap, fp in replay.REGS.iter_unpack(view[size*start.index:size*end.index]):
                 require(seg == start.pc.segment, "call changed code segment")
                 lo, hi = min(lo, pc), max(hi, pc)
                 seen.add(pc)
+                target = operand(memory, replay.Ptr(seg, pc), ap, fp)
+                if target.segment in self.visited:
+                    self.visited[target.segment].add(target.offset)
+                    self.code_operands += 1
                 self.steps += 1
             self.bounds.append((start.pc, lo, hi))
 
     def words(self, memory, code, expected):
         # In both class-hash implementations the first felt of a skipped segment is -1.
-        # Only normalize that cell, and only when no PC anywhere in the run used the segment.
+        # Normalize only if no contract PC or standard operand referenced this segment.
         heads = {pos: (size, original) for pos, size, original in expected.heads}
         visited = self.visited[code.segment]
         for i in range(expected.length):
@@ -302,7 +334,7 @@ class CheckClass:
             if i in heads and word == PRIME-1:
                 size, original = heads[i]
                 require(visited.isdisjoint(range(code.offset+i, code.offset+i+size)),
-                        "executed PC in skipped segment")
+                        "instruction or operand in skipped segment")
                 self.markers += 1
                 word = original
             yield word
@@ -330,7 +362,8 @@ class CheckClass:
     def totals(self, calls):
         same("class checks", self.calls, calls)
         same("PC windows", len(self.bounds), calls)
-        return dict(class_regions=len(self.regions), class_steps=self.steps, skip_markers=self.markers)
+        return dict(class_regions=len(self.regions), class_steps=self.steps, skip_markers=self.markers,
+                    code_segment_operands=self.code_operands)
 
 
 def account(summary, identity, roots, entries, covered):
@@ -373,7 +406,8 @@ def historical_classes(args):
                              starknet=args.starknet, eth=[])
     summary, _ = replay.audit(args.historical_classes, run)
     summary.update(observer.totals(summary["calls"]))
-    for key in ("sha256", "blocks", "calls", "class_steps", "class_regions", "skip_markers"):
+    for key in ("sha256", "blocks", "calls", "class_steps", "class_regions", "skip_markers",
+                "code_segment_operands"):
         same("historical " + key, summary[key], pin[key])
     print(json.dumps(summary, sort_keys=True))
 

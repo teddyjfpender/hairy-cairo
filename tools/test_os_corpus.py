@@ -19,7 +19,7 @@ def run(block, trace):
     return corpus.block_observations(block, trace, 5, "0x12", set())
 
 
-def replay_observer(classes, *calls):
+def replay_observer(classes, *calls, memory=None):
     stream = bytearray()
     frames = []
     for pcs in calls:
@@ -29,7 +29,10 @@ def replay_observer(classes, *calls):
         end = corpus.replay.Step(len(stream)//32, None, None, None)
         frames.append((None, start, end))
     observer = corpus.CheckClass(classes)
-    observer.trace(stream, frames)
+    if memory is None:
+        # Tests of interval and digest checks use a register-relative operand.
+        memory = {pc: corpus.CASM_RET for pcs in calls for pc in pcs}
+    observer.trace(stream, frames, memory)
     return observer
 
 
@@ -136,7 +139,8 @@ class Corpus(unittest.TestCase):
         args = (17, False, 0, 33, 0, (), code, 4)
         observer = replay_observer(classes, [code, code+1])
         observer(memory, *args)
-        self.assertEqual(observer.totals(1), dict(class_regions=1, class_steps=2, skip_markers=1))
+        self.assertEqual(observer.totals(1), dict(class_regions=1, class_steps=2, skip_markers=1,
+                                                  code_segment_operands=0))
         for change in [{code+2: 99}, {code+1: marker}, {code+3: 99}]:
             with self.assertRaisesRegex(ValueError, "class words"):
                 replay_observer(classes, [code])({**memory, **change}, *args)
@@ -163,6 +167,42 @@ class Corpus(unittest.TestCase):
             casm["bytecode_segment_lengths"] = lengths
             with self.assertRaises(ValueError):
                 corpus.class_table(casm)
+
+    def test_operand_addressing(self):
+        ptr = corpus.replay.Ptr
+        pc = ptr(9, 30)
+
+        def access(flags, second=-3, first=-2):
+            word = (flags << 48) | ((32768+second) << 32) | ((32768+first) << 16) | 32768
+            return corpus.operand({pc: word, ptr(1, 18): pc, ptr(1, 8): ptr(8, 6)}, pc, 20, 10)
+
+        self.assertEqual(access(0), pc-3)
+        self.assertEqual(access(2), ptr(8, 3))
+        self.assertEqual(access(4, 1), pc+1)
+        self.assertEqual(access(8), ptr(1, 7))
+        self.assertEqual(access(16), ptr(1, 17))
+        for args in [(4,), (12,), (0, -31), (0, 1, -21)]:
+            with self.assertRaises(ValueError):
+                access(*args)
+
+    def test_skipped_segment_cannot_supply_operand(self):
+        ptr = corpus.replay.Ptr
+        head = ptr(9, 4)
+        other = ptr(11, 1)
+        marker = corpus.PRIME-1
+        immediate = 0x480680017fff8000
+        indirect = 0x800080008000
+        cases = dict(EXTERNAL=[dict(selector="0x21", offset=0, builtins=[])], L1_HANDLER=[], CONSTRUCTOR=[])
+        for instruction, more, extra in [(immediate, [], {}), (corpus.CASM_RET, [[other]],
+                                              {other: indirect, ptr(1, 0): head+2})]:
+            casm = dict(bytecode=[hex(instruction), "0x2", "0x3"], bytecode_segment_lengths=[1, 2],
+                        entry_points_by_type=cases)
+            classes = {"0x11": corpus.class_table(casm)}
+            memory = {head: instruction, head+1: marker, head+2: 3, **extra}
+            observer = replay_observer(classes, [head], *more, memory=memory)
+            self.assertEqual(observer.code_operands, 1)
+            with self.assertRaisesRegex(ValueError, "operand in skipped segment"):
+                observer(memory, 17, False, 0, 33, 0, (), head, 3)
 
     def test_input_plan_breaks_ties_by_height(self):
         entries = {6: [1, 2], 5: [1, 2], 7: [1, 2, 3]}

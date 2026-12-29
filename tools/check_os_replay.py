@@ -417,10 +417,10 @@ def audit(path, args):
             if checked:
                 lean_trace(z, stream, meta.program.main, steps, len(frames), getattr(args, "reference", None))
             observer = getattr(args, "observe_class", None)
-            if observer is not None:
-                observer.trace(stream, frames)
-            del stream
             mem = Cells(z, meta)
+            if observer is not None:
+                observer.trace(stream, frames, mem)
+            del stream
             header = [mem[meta.builtin_segments["output"].index, i] for i in range(6)]
             first, last = header[2]+1, header[3]
             provenance(digest, args.historical, program_hash, first, last, steps)

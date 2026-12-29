@@ -138,23 +138,31 @@ or [Poseidon](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca3110
 class hash. The first word of a skipped segment is forced to −1 in the field. The
 remaining words of that segment are unconstrained by this rule. The
 [host hint](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/starknet_os/src/hints/hint_implementation/compiled_class/implementation.rs)
-also rejects access to the skipped segment. Our check covers executed PCs, without claiming
-to reconstruct every data read or validate the guessed hash.
+also rejects access to the skipped segment. During contract execution we check the PC and
+the standard operand addresses of each instruction against the skipped regions. This leaves
+OS accesses outside the calls, hints, extra memory accesses of instruction extensions and
+the validation of the guessed hash outside this check.
 
 For every invocation the checker reads all contract PCs from the secure replay. They must
 stay in the selected code interval, with one exception for the
 [OS-appended return instruction](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/contract_class/compiled_class.cairo#L120).
 At that location we require the prescribed opcode and a following pointer, without
 certifying the cost table. The checker restores an RPC head word for digest comparison
-only at an RPC-declared segment start containing −1 when **no executed PC in any call**
-visited the segment. Every other word, including the rest of a skipped segment, must
+only at an RPC-declared segment start containing −1 when **no PC or standard operand in
+any call** visited the segment. In the unrelocated trace, dst and op0 are stack cells and
+we require code to be in a separate segment. For op1, the checker decodes the signed
+offset and source from the instruction at the actual PC. It follows a pointer in op0 for
+indirect addressing and includes the next word for immediates. It collects accesses from
+all calls before checking any skipped region, including reads by later invocations of a
+different class. Every other word, including the rest of a skipped segment, must
 match the original body. This stricter check may reject valid sparse representations.
 Flat positive lengths must sum to the body length. Missing lengths, `[0]` and legacy
 classes require the whole body verbatim. Nested vectors are unsupported and rejected.
 
 The [historical regression](../../conformance/starknet-host/os-corpus-history.json)
 passed for the September 29 PIE covering 15,627,902–15,627,904. All 16 calls matched
-the seven class regions across 26,912 contract steps. There were 894 skipped segment
+the seven class regions across 26,912 contract steps. We counted 13,105 op1 addresses
+in segments containing executed code, counting repeated accesses, and 894 skipped segment
 heads. This check uses the historical program and a separate class inventory. It never
 contributes to the December totals.
 
