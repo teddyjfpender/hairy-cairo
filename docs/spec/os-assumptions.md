@@ -9,6 +9,11 @@ cited in the original trust chapter matches the registered OS hash. The rebuild 
 It leaves open whether **every accepted run** of that program supplies the premises in Lean. There is no finding
 here that a deployed check fails.
 
+The [compiled proofs](#compiled-proofs-and-remaining-inputs) now reduce each assumption to
+specific execution and correspondence obligations. We [matched an outer proof registration
+to the December state update](os-binding.md) and [replayed 36 historical blocks](os-replay.md).
+Those blocks use an earlier OS. The December registration exposes the outer proof and its outputs. The inner OS frames remain unknown.
+
 ## What the deployment evidence establishes
 
 At 16:59:59 UTC on December 28, 2026, Ethereum mainnet [block 26,730,172][block] immediately preceded the
@@ -43,7 +48,8 @@ this distinction. It cannot substitute for recorded mainnet blocks in A3.
 
 From the Hairy Cairo root, with Python 3.12, Git and uv, use a fresh directory outside the checkout.
 The script compiles a Git archive of the pinned revision, regardless of the working tree. The archive RPC
-comparison can run separately with standard Python. The normal offline gate runs only [controls](../../tools/test_os_snapshot.py).
+comparison can run separately with standard Python. The offline checks run [snapshot](../../tools/test_os_snapshot.py), [registration](../../tools/test_os_binding.py)
+and [replay](../../tools/test_os_replay.py) controls. The rebuild, archive calls and VM replay are separate.
 
 ```sh
 work=$(mktemp -d)
@@ -80,8 +86,44 @@ The call bound is inclusive. The number of steps in one call has a separate boun
 | **O5. Count cells** | `O5_forward` is a **net** offset `T = B + k`, `k < 2^64`. Both `O5_cells` fields put count addresses in the range-check prefix `[B,T)`. [`own_cells`][rcproof] uses the split to bound their values. | [OS reservation][osentry] separates a temporary transaction pointer. [Relocation][relocate] includes an equality assertion. The test harness chooses its own fixed layout. | **First priority.** Derive the net bound and address membership from the compiled OS on all paths. These fields alone assert neither exclusive access nor monotonicity of every intermediate pointer. A count outside the checked prefix would lose its bound. |
 | **O6. Split** | `O6_moved` is `E ≠ B`. `O6_first` says `mem[B] = E − T`. O1 and `O6_moved` give `B < E`, so `whole_values` bounds that difference before any count is used. With O5, `split_le` gives `B ≤ T ≤ E`. | [OS exit][osexit] calls relocation at 16150 and [assert_not_equal][neq] at 16154, then asserts the length at 16156–16157. The equal branch imposes an impossible equation. `segment_needs_range` shows why even hashes depend on this step. | Strong local evidence. Prove all compiled exits enforce these checks with the same relocated endpoints. Without O1 or O5 the check can depend on the very cells it is meant to justify. No separate O6 exists for hashes. |
 
-Offsets are program words before relocation. The comparison checks selected debug locations and relative call targets.
+Offsets are program words before relocation. The comparison checks the pinned words, selected debug locations and relative call targets.
 It does not prove reachability, complete paths or the meaning of every instruction.
+
+### Compiled proofs and remaining inputs
+
+These additions to #163 prove properties of the actual instruction sequences under
+`Casm.RunIn`. The [snapshot check](../../tools/check_os_snapshot.py) compares 229 words
+in 12 [fragments](../../conformance/starknet-host/os-words.json) with a clean OS build,
+including every signed immediate used by these proofs. The [loader check](../../tools/check_os_binding.py)
+compares another 48 words at three sites in the 1,182-word outer loader. Both use the
+same 27-word validator. The comparison is external to Lean. Each proof assumes the code
+is loaded at the stated base, adequate address and stack bounds, the indicated frame,
+and execution to a state outside the specified region. A run can stop at the next contract.
+
+| Condition | What follows in Lean | What must still be supplied |
+| --- | --- | --- |
+| O1 | [OsLoader.additional](../../spec/HairyCairoSpec/Trust/OsLoader.lean) derives the 64-bit check. [OsTaskRange.schedule, task_range and task_builtin](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) restrict outer facts to **direct** tasks. [OsComposition.delivered](../../spec/HairyCairoSpec/Trust/OsComposition.lean) follows the final non-range values into the eleven-slot task convention. | Whole-segment and address facts, actual outer and inner frames and their correspondence across recursive proofs. Bind the selected task to the OS main arguments and results. |
+| O2 | [OsSelect](../../spec/HairyCairoSpec/Trust/OsSelect.lean) proves ordered selection and the length check. [OsNames](../../spec/HairyCairoSpec/Trust/OsNames.lean) proves the ten names distinct and derives port agreement. [OsInvocation.dispatch](../../spec/HairyCairoSpec/Trust/OsInvocation.lean) combines the Cairo 1 input and return paths in one memory. [OsValidateFrame](../../spec/HairyCairoSpec/Trust/OsValidateFrame.lean) also proves the legacy entry and return frame arithmetic. | The certified class and entry, slot name and offsets, actual contract execution connecting the two runs, the expected return PC and frame, and the Cairo 0 context construction. |
+| O3 | [OsSelect.update](../../spec/HairyCairoSpec/Trust/OsSelect.lean) validates the same vector that received the chosen outputs. [OsValidate](../../spec/HairyCairoSpec/Trust/OsValidate.lean) derives the initialized widths, ten count equations and updated pointers. The suffix takes 188 steps. Selection plus the suffix takes `347 + s` for `s` selected slots. | Every executed call has the matching update, table and vectors, including on failure. An unselected pointer can advance by a checked number of instances. A zero advance is permitted. |
+| O4 | [OsComposition.range_chain and segment_chain](../../spec/HairyCairoSpec/Trust/OsComposition.lean) use one ordered sequence of returns. They fold lists of whole OS uses, including both end gaps, and derive every per-gap bound from one aggregate bound per kind. | Extract the complete ordered sequence, identify actual vector handoffs and final uses, and justify all gap lengths and the aggregate budget from execution. The aggregate bound is sufficient and stronger than O4. |
+| O5 | [OsComposition.separated](../../spec/HairyCairoSpec/Trust/OsComposition.lean) places distinct ten-cell blocks strictly after the length cell and before the split. It also gives the arithmetic for the call bound. [range_at and other_at](../../spec/HairyCairoSpec/Trust/OsValidate.lean) locate each count at its row. | Bind the executed cursors and relocation to the schedule below. Justify the final offset bound across transactions and syscalls. Disjoint reservations alone give no memory isolation. |
+| O6 | [OsExit.exit_sound](../../spec/HairyCairoSpec/Trust/OsExit.lean) follows words 16148–16169 including calls to 284 and 14. It derives relocation equality, nonzero movement, the first-cell equation and the actual returned range pointer. | Every accepted exit must reach these instructions with the right main frame and external caller. The ordering argument still uses O1, O5 and the whole range facts. |
+
+For the OS, write `g i` for the other checks in gap `i`. Set `k₀ = 1 + g 0` and
+`kᵢ₊₁ = kᵢ + 10 + g (i+1)`. The update for call `i` starts at `B + kᵢ`.
+The final cursor is `T = B + kₙ`. With `kₙ < 2^64` and an address bound on `B`,
+the proof obtains integer addresses without using any count values. The closing
+code supplies the length before the count values are used for segment bounds.
+With zero calls the last contract pointer is T and there is one OS gap.
+
+For example, instantiate `Updates.runs` with the `Checked` conclusions of
+`OsInvocation.dispatch` and its port result with the class's `Slots`.
+Use the same vectors, cursor, table and program base throughout. The resulting
+`OsChain` and `OsSegmentChain` are the original hypotheses for [the checker][bridge].
+No theorem extracts those runs from an arbitrary accepted proof. The [historical
+replay](os-replay.md) checks the schedule in actual traces of an earlier program.
+The [outer registration](os-binding.md) is a separate December observation.
+They cannot be combined into a witness for one memory.
 
 ### Bootloader composition
 
@@ -107,8 +149,11 @@ the total task advance with 64 bits][loader]. This is a different check from the
 `publicRange` assumes `RcSegment` directly between the loader's received and returned pointers.
 It does not connect them to `r.base`, `r.stop` or verifier input. These lemmas supply the arithmetic
 part of O1 **if** the real slots match those endpoints. Their inputs
-still need to follow from the actual loader and the outer proof. The [reference bootloader][old-loader]
-agrees with the cited simple loader logic, but its deployed identity and configuration are open.
+are partially discharged by `OsTaskRange`. The [matched loader and configuration](os-binding.md)
+use a different source revision from the [reference bootloader][old-loader]. The outer program
+can consume further checks after the simple loader returns. The new proof allows checks both
+before and after the simple loader. Its frames, budgets, relocation and task handoffs still need
+to be derived for the path in question. Five unpacked outputs do not imply five direct tasks.
 Apply the reasoning separately to each execution memory. The [applicative loader][applicative] connects
 outputs to aggregator inputs. A recursive or aggregated proof does not turn several runs into one memory.
 
@@ -180,8 +225,10 @@ Keep both excluded pending batch-level constraints and nonempty cross-boundary t
 | --- | --- | --- |
 | [Lean controls][controls] | `range_needed` covers 15 fields and `segment_needed` 11 per ordinary kind. Omitting a field permits a bad slice in that model. `segment_misaligned` and `segment_needs_range` isolate width and O6. `block_rules` has two hand-built frames. | These memories need no executing OS. Necessity in the model does not establish necessity of the precise bound or a deployed violation. |
 | [Six compiled calls][test] in one [custom caller][caller] | Constructor, transfer, digest, panicking transfer, balance read and mask. [`chain` and `inChain`][witness] check the common memory and the other call premises. Count cells, record cells and range values are changed one at a time. | The [replay][replay] fills holes with zero, adjusts selectors, reconstructs endpoints and assumes zero own gap counts for other builtins. It uses finite hash tables and an empty EC function. It requires activity for range checks, Pedersen, Poseidon and bitwise only. |
-| [New pointer controls](../../tools/check_contract_class.lean) | Hold the chain fixed, change base and stop separately and each input and return slot separately. Require O1 or O2 to fail in that segment and the chain to reject. Compare the compiled slots with the upstream list. The two-frame control includes EC-op and RangeCheck96. | This exercises the checker. No recorded block, proof public input or deployed bootloader was replayed. |
-| Rebuilt hashes and compiled sites | Historical program identity evidence for part A4 of [issue 111][issue]. | A hash match supplies no theorem from compiled instructions to O1–O6. |
+| [New pointer controls](../../tools/check_contract_class.lean) | Hold the chain fixed, change base and stop separately and each input and return slot separately. Require O1 or O2 to fail in that segment and the chain to reject. Compare the compiled slots with the upstream list. The two-frame control includes EC-op and RangeCheck96. | This exercises the checker. These control frames are synthetic. The recorded blocks and public input below are separate tests. |
+| Rebuilt hashes and compiled sites | Historical program identity evidence for part A4 of [issue 111][issue]. | A hash match alone supplies no execution facts. See the [compiled proofs](#compiled-proofs-and-remaining-inputs) for their separate hypotheses. |
+| [Outer loader and verification inputs](os-binding.md) | One SHARP registration, task 5 output, Core update, 1,218 public address/value pairs, 1,182 loader words and eight contract runtime comparisons. | The task exposes the prefixed aggregator. Its public data do not expose the inner OS memory. No independent proof verification or consensus check. |
+| [Historical OS replay](os-replay.md) | Secure VM replay on 36 distinct mainnet blocks, 712 calls, 7,120 row checks and 21,840 rejected changes to observations. Two overlapping subruns reproduce the joined call sequence and roots. | Older OS. All calls returned successfully. Missing exact-program execution and branch coverage. No claim about arbitrary paths or batch contents. |
 
 In a focused replay of the six calls, the CASM words matched the upstream compiler. Lean accepted
 all six frames, including the panic, with 17 syscalls, 8 Pedersen, 1 Poseidon and 3 bitwise records.
@@ -209,15 +256,16 @@ These are engineering findings to take to B1–B3. Each unanswered question rema
 | B1, influence on the prefix and backward movement | Unclear. O5 specifies locations and a small net advance. It does not forbid aliases or prove that no intermediate pointer decreases. | Establish the postconditions even with untrusted code and hints. A proof of exclusive access would be stronger. |
 | B1, circularity and several runs | The O6 argument is non-circular **given** O1, O5 and the whole range facts. Each task and run still needs its own instantiation and output binding. | A loader or aggregator mismatch can invalidate the application to an OS run. |
 | B2, unread cells, partial records and separation | Unclear. [Record addresses][record] and [96-bit cells][record96] include natural offsets. [FieldMemory][field] relates addresses modulo the prime. [Replay memory][solid] supplies this by construction. No deployed AIR-to-memory correspondence is proved. | Show the actual constraints admit a total completion preserving all observed cells and every required record. A partial final record needs a stop and padding argument. |
-| B2, public input, bounds and soundness | Unclear. No verifier version, layout, trace limit, segment separation argument or soundness error is established by Core getters. A step limit alone does not bound the starting frame pointer. | Prove both the count bound and `fp + steps × 2^16 < 2^64`, then account for the soundness assumptions separately. |
+| B2, public input, bounds and soundness | Unclear. The [outer example](os-binding.md) identifies the verifier, layout, step budget and concrete intervals. Inner layouts, universal bounds and soundness error remain open. A step limit alone does not bound the starting frame pointer. | Prove both the count bound and `fp + steps × 2^16 < 2^64`, then account for the soundness assumptions separately. |
 | B3, statement strength, use and reports | The examples rule out some empty-premise concerns. The field controls concern the segment lemmas, not minimality for a fixed class. [Record contracts][contract] are implications for matching records. Neither `Served` nor a missing return slot alone proves existence of a complete record. The actual ABI and run are essential. | Check satisfiability for recorded calls, review the strength of each premise, and verify which reports expose them. No claim of exhaustive report coverage. |
 
 ### Recommended order before owner approval
 
-1. **O1 and O5 first, with O6.** Bind the real task slots to public intervals, prove the loader's
-   prefix and the OS's own count locations and net advance, then prove the closing assertions on
-   all exits. Record loader and verifier identities. The entire chain depends on this step.
-2. **O2, O3 and O4 together.** Check the recorded paths above (A3). Prove complete dispatch,
+1. **O1 and O5 first, with O6.** Recover the inner proof chain, bind the task slots at each layer,
+   derive the loader frames and OS cursor schedule with budgets, and prove that all accepted exits
+   reach the closing code. Repeat the loader and verifier comparison on any upgrade.
+2. **O2, O3 and O4 together.** Obtain full PIEs for the registered December program, including
+   the missing branches listed in [the replay](os-replay.md) (A3). Prove complete dispatch,
    slot mapping, validation and gap accounting against the pinned bytecode (A5). An
    [upstream final stack check][runner] alone does not examine every call.
 3. **Whole segments and functions (A6–A7).** Map every premise to the named deployed constraints

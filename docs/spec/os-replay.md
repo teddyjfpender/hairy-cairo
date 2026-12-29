@@ -46,7 +46,7 @@ particular OS operations is still open.
 
 | Condition | Checked observations | Outside this test |
 | --- | --- | --- |
-| O1 | Every input and final builtin slot agrees with the PIE segment index and length. The VM checks its final stack. | Public verifier inputs and mapping of a task to an outer proof |
+| O1 | Check the eleven-slot header, segment indices and lengths, and the closing sources for all tracked outputs and both modular pointers. The VM checks its final stack. | Public verifier inputs and mapping of a task to an outer proof |
 | O2 | Resolve the selector in the relevant class table, check offset, entered PC and ordered builtin list, then compare both frame slots with the vectors supplied to validation. For Cairo 0 the incoming slots follow the syscall pointer in the context. | Binding to an independently certified class, hostile metadata on every path |
 | O3 | Pair the update and each executed validation instruction with the old and new vectors, instance width and actual bounded count cell. Check all ten selectable kinds, including omitted slots and zero advances. | Returns or alternate paths absent from the trace |
 | O4 | Require exact range-check continuity and count whole, nonnegative OS instances in the five other tracked segments, including first and last gaps. Bound each gap below 2^64. | Which particular OS instructions consumed each gap |

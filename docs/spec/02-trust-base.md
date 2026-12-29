@@ -671,9 +671,9 @@ rest on it. That the entry point of the class is the function that was asked abo
 > **The conditions O1 to O6 are assumptions, pending human review.** The step from
 > them to `RcAir` and to the rules of the other builtins is a Lean theorem. The
 > conditions themselves are **not proved for the deployed OS**. The
-> [technical audit of #163](os-assumptions.md) matches a rebuilt OS and aggregator
-> to historical Core getters. It records the separate work needed on the compiled
-> programs, the bootloader and the verifier before relying on the result.
+> [technical audit of #163](os-assumptions.md) links [local instruction proofs](os-assumptions.md#compiled-proofs-and-remaining-inputs)
+> to both segment theorems. We matched the [outer loader and public inputs](os-binding.md) for
+> one December registration. [Replayed mainnet blocks](os-replay.md) use an earlier OS.
 
 Many contract calls share one range-check segment. Call number `i`
 receives `P_i`, which is where an earlier call stopped, and returns `Q_i`.
@@ -788,15 +788,18 @@ for each of the six calls in that one memory. `make test-contract-class` runs th
 - **Every condition in the tables, for all accepted paths.** The original sources were the fork
   `86afb1a5` with cairo-lang 0.14.1a0 and public sequencer `4e8183bc`. Their OS hash fixtures
   differ from the historical Core getter. The [rebuild and comparison](os-assumptions.md#what-the-deployment-evidence-establishes)
-  at `1e9fb7a3` identify matching program words. Derive the conditions from the instructions
-  and test them on recorded blocks. Source locations and a hash comparison cannot do that.
-- **O5 and O4.** Prove that all count cells lie in the prefix and that the net advance is small.
-  `O5_forward` says nothing about intermediate writes or access control. For other builtins, prove
-  whole-instance alignment and bound every gap, including before the first and after the last call.
+  at `1e9fb7a3` identify matching program words. Prove that all accepted paths supply the
+  [dispatch](../../spec/HairyCairoSpec/Trust/OsInvocation.lean) and [exit](../../spec/HairyCairoSpec/Trust/OsExit.lean)
+  frames. Obtain exact-program block traces, including failures and Cairo 0.
+- **O5 and O4.** [OsComposition](../../spec/HairyCairoSpec/Trust/OsComposition.lean) derives all count
+  locations from the scheduled updates and a bound on the final cursor. Prove that execution
+  supplies that schedule and the handoffs and budgets for each builtin, including the first
+  and last gaps. `O5_forward` says nothing about intermediate writes or access control.
 - **O1 for a task.** [OsTasks.lean](../../spec/HairyCairoSpec/Trust/OsTasks.lean) now derives the
   range segment and other whole-prefix facts for a task from outer facts and the simple loader's
-  equations. It needs a 64-bit outer stop for the other segments. Verify the actual loader, public
-  input, slot mapping, counts and bounds. The loader checks the total task advance in bits.
+  equations. [OsTaskRange](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) derives the count
+  locations and bit check from executed frames. Verify their correspondence at each layer and
+  the 64-bit outer stop for the other segments. The loader checks the total task advance in bits.
   The OS uses its first cell. [Bootloader composition](os-assumptions.md#bootloader-composition)
   separates these arguments.
 - Identify the proof constraints, public bounds, actual hash and curve functions, and verifier

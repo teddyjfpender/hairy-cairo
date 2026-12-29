@@ -54,8 +54,9 @@ The owner has not yet approved these for a final release, and no expert has revi
 
 - **Six conditions on the operating system of Starknet**, [O1 to O6](assumptions.md#builtins-across-calls), for claims about calls of a
   contract. Lean derives the per-call rules given those conditions, valid whole segments and the call bound.
-  The [technical audit](spec/os-assumptions.md) records a historical program-hash match. Correspondence to
-  deployed execution, the bootloader and proof system remains open. AddMod and MulMod are excluded.
+  The [technical audit](spec/os-assumptions.md) adds instruction proofs, an outer bootloader comparison
+  and replay of an older OS. Inner task correspondence, complete path coverage and proof-system
+  guarantees remain open. AddMod and MulMod are excluded.
 - **Our reader of Cairo contracts**, only for the comparison with the source. Reviews found fifteen sources that it had accepted wrongly. They
   are repaired, and there can be more.
 - **The premises of the [external call prover](assumptions.md#metered-call-prover)**, only if you turn it on.

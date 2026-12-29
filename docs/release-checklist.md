@@ -9,8 +9,10 @@ download, for macOS on Apple silicon.** The decisions below are those for v0.2.0
 **December 28 candidate [#163](https://github.com/teddyjfpender/hairy-cairo/pull/163).**
 Owner approval of O1–O6 is open. The earlier decision covered the informal assumption in that release.
 Use the [evidence and open decisions](spec/os-assumptions.md#evidence-and-open-decisions) for this candidate.
-Repeat the pinned build and Core comparison, record the loader and verifier versions, and reopen the
-review on any change. Record the independent reviews separately from any owner decision.
+Repeat the pinned build, Core comparison and [loader and verifier checks](spec/os-binding.md).
+Require evidence for inner task boundaries and all accepted paths. Repeat the [trace comparison](spec/os-replay.md)
+on the candidate program, including the missing branches. Reopen the review on any change.
+Record the independent reviews separately from any owner decision.
 
 ## Decisions first
 

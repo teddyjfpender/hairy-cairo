@@ -68,9 +68,10 @@ runner on examples. There is no end-to-end comparison with a sequencer or a depl
 Many calls in one OS run share a builtin segment. Lean proves a rule for each call **if** the
 whole segment satisfies its own rule, the run has **at most** 2^64 calls and the OS satisfies the
 conditions below. **O1–O6 remain open for owner and independent review.** The [audit of #163](spec/os-assumptions.md)
-links the Lean statements to the OS and bootloader code and the tests. The rebuilt OS and aggregator
-match the program hashes registered at the candidate date. No proof links every accepted execution
-to these conditions. `hc certify` does not check a deployment.
+links the [instruction proofs](spec/os-assumptions.md#compiled-proofs-and-remaining-inputs) to each
+condition. The [December registration](spec/os-binding.md) identifies the outer loader and public
+intervals for one update. The [36 replayed blocks](spec/os-replay.md) use an older OS. We still need
+the inner task boundaries and a proof covering all execution paths. `hc certify` does not check a deployment.
 
 For range checks let `B` be the received pointer, `T` the start of the contracts' part and `E` the returned
 pointer. The OS records counts in its own prefix, from `B` up to but excluding `T`.
