@@ -67,6 +67,7 @@ SITES = {
     "assert_not_equal": (14, 20),
     "relocate_segment": (284, 286),
     "validate_builtins": (1382, 1409),
+    "widths": (1474, 1494),
     "update_builtin_ptrs": (1501, 1529),
     "cairo1": (6911, 6935),
     "cairo0": (8906, 8923),
@@ -99,6 +100,9 @@ def check_lean_fragments():
         ("assert_not_equal", "OsExit", "neqWords", 0),
         ("relocate_segment", "OsExit", "relocateWords", 0),
         ("main_exit", "OsExit", "exitWords", 0),
+        ("validate_builtins", "OsValidate", "words", 0),
+        ("update_builtin_ptrs", "OsValidate", "updateWords", 11),
+        ("widths", "OsValidate", "widthWords", 0),
     ]:
         same(f"{module}.{name}", lean_words(module, name), pinned[key][start:])
 

@@ -13,6 +13,7 @@ import HairyCairoSpec.Sierra.Program
 import HairyCairoSpec.Trust.Contracts
 import HairyCairoSpec.Trust.OsChain
 import HairyCairoSpec.Trust.OsTasks
+import HairyCairoSpec.Trust.OsValidate
 import HairyCairoSpec.Trust.OsExit
 import HairyCairoSpec.Trust.Host
 import HairyCairoSpec.Trust.Model
