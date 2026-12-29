@@ -103,6 +103,9 @@ def check_lean_fragments():
         ("validate_builtins", "OsValidate", "words", 0),
         ("update_builtin_ptrs", "OsValidate", "updateWords", 11),
         ("widths", "OsValidate", "widthWords", 0),
+        ("get_ap", "OsValidateFrame", "apWords", 0),
+        ("cairo1", "OsValidateFrame", "frameWords", 2),
+        ("cairo0", "OsValidateFrame", "legacyWords", 0),
     ]:
         same(f"{module}.{name}", lean_words(module, name), pinned[key][start:])
 
