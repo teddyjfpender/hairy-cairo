@@ -50,6 +50,7 @@ const ADVICE: &str = "look at the reason of each entry point. The source and the
     several contracts, name one with --source-contract. Give the files of components with --source-module";
 
 #[derive(Debug, Default, clap::Args)]
+#[group(id = "CertifySource")]
 pub(super) struct Options {
     /// Experimental: also compare the entry points of a contract class with this Cairo file, which has the
     /// contract. Our reader of Cairo is trusted and not proved, so this gives no claim. Exit code 1 if no
