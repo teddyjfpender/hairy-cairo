@@ -184,3 +184,29 @@ check the exit status and use a fresh output path. Only the separate
 [volume gate](os-corpus.md) counts distinct heights and checks class words
 against RPC. No subcommand changes the trust policy, proves public binding,
 certifies a deployed verifier or records owner approval.
+
+### Checking modular data
+
+The [batch projection](../../tools/check_os_batch.py) takes the two full segments,
+the offset triples and the four-limb operands from the same PIE. Ordinary invocations
+reject an empty pair of segments. An integrated verification of a run with no
+modular activity reports zero rows. Such a run gives no nonempty batch evidence.
+
+```sh
+(cd spec && lake build --wfail HairyCairoSpec.Trust.OsBatch)
+(cd spec && lake env lean -DwarningAsError=true --run ../tools/check_os_batch.lean --self-test)
+python3 -I tools/check_os_batch.py --historical "$work/15630654-15630683.zip"
+```
+
+Lean and the arithmetic reader agreed on 66 AddMod rows in 66 batches and
+10,455 MulMod rows in 190 batches, the longest with 324 rows. The projection
+used 118,886 observed cells. This is a standalone check on the 30-block run.
+It does not show that every selected slot in every deployed call is backed
+by the verified batch, or demonstrate a successful or failing circuit invocation.
+
+For a trace checked with `--lean`, [modularChain](../../checker/HairyCairoChecker/Starknet/OsObserved.lean)
+uses the segment endpoints from the recovered schedule, the very same field-addressed
+memory as the CPU, and the full [batch predicate](../../spec/HairyCairoSpec/Trust/OsBatch.lean).
+A checked header can refer beyond the end of a call's slice. Missing referenced
+cells fail. The success and failure lemmas still need their actual Sierra relation,
+layout, modulus and range premises. No new class or receipt type is admitted.

@@ -36,15 +36,8 @@ pub(crate) struct Options {
     /// Require the December program hash (the default).
     #[arg(long)]
     require_pinned_program: bool,
-    /// Explicitly request all six pointer checks, always enabled for replay and verify.
-    #[arg(long)]
-    check_assumptions: bool,
-    /// Check all transitions in Lean during replay. Always enabled for verify.
-    #[arg(long)]
-    lean: bool,
-    /// Reject even a single absent output lane during verify.
-    #[arg(long)]
-    require_complete: bool,
+    #[command(flatten)]
+    checks: Checks,
     /// Archive endpoint to recheck the Core getters. Repeat for independent providers.
     #[arg(long)]
     eth: Vec<String>,
@@ -57,6 +50,19 @@ pub(crate) struct Options {
     /// Create a new JSON evidence file. Existing files are never replaced.
     #[arg(long)]
     report: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+struct Checks {
+    /// Explicitly request all six pointer checks, always enabled for replay and verify.
+    #[arg(long)]
+    check_assumptions: bool,
+    /// Check all transitions in Lean during replay. Always enabled for verify.
+    #[arg(long)]
+    lean: bool,
+    /// Reject even a single absent output lane during verify.
+    #[arg(long)]
+    require_complete: bool,
 }
 
 pub(crate) fn run(o: &Options) -> Result<()> {
@@ -74,9 +80,9 @@ pub(crate) fn run(o: &Options) -> Result<()> {
     for (flag, enabled) in [
         ("--historical", o.historical),
         ("--require-pinned-program", o.require_pinned_program),
-        ("--check-assumptions", o.check_assumptions),
-        ("--lean", o.lean),
-        ("--require-complete", o.require_complete),
+        ("--check-assumptions", o.checks.check_assumptions),
+        ("--lean", o.checks.lean),
+        ("--require-complete", o.checks.require_complete),
         ("--finalized", o.finalized),
     ] {
         if enabled {

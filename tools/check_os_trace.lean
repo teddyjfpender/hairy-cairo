@@ -71,12 +71,13 @@ def main (args : List String) : IO Unit := do
   let tr := row bases raw steps
   let fp := bases[1]!+13
   ensure (tr 0 == ⟨1+start,fp,fp⟩) "wrong main frame"
-  let m : Memory := fun a => cells[a]?.join
+  let m := HairyCairoChecker.V1.OsObserved.sparse cells
   if start == 16077 || start == 16090 then
     match HairyCairoChecker.V1.OsObserved.recover m tr steps bases with
     | .error e => throw (IO.userError e)
     | .ok t =>
       ensure (HairyCairoChecker.V1.OsObserved.valid m t) "OS chain rule failed"
+      ensure (HairyCairoChecker.V1.OsObserved.batches m t) "modular segment failed"
       IO.println s!"Lean checked the pointer chains for {t.visits.size} calls."
   if let some i := mismatch m tr 0 steps then
     throw (IO.userError s!"VM step {i} failed at {repr (tr i)}, next {repr (tr (i+1))}")

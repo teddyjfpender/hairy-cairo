@@ -219,7 +219,10 @@ reject `circuitEval` and `circuitFailure` in [`certifyCode`][check]. [`signed`][
 an otherwise valid signature. A matching unused slot can therefore name `air.add_mod` or `air.mul_mod` in a
 report and require the stronger chain premise via `Takes`. [`inChain`][inchain] refuses those slots.
 Neither the presence of a name nor separate lowering under `external_circuit` establishes circuit coverage.
-Keep both excluded pending batch-level constraints and nonempty cross-boundary tests.
+The [modular reader and proof](os-replay.md#checking-modular-data) now check full observed
+batches and supply the whole-segment premise for a matching heap. Keep both kinds excluded until
+the deployed constraints are linked to this predicate, the certified class paths consume it, and
+nonempty successful and failed calls are exercised across segment slices.
 
 ## Evidence and open decisions
 
@@ -229,8 +232,10 @@ Keep both excluded pending batch-level constraints and nonempty cross-boundary t
 | [Six compiled calls][test] in one [custom caller][caller] | Constructor, transfer, digest, panicking transfer, balance read and mask. [`chain` and `inChain`][witness] check the common memory and the other call premises. Count cells, record cells and range values are changed one at a time. | The [replay][replay] fills holes with zero, adjusts selectors, reconstructs endpoints and assumes zero own gap counts for other builtins. It uses finite hash tables and an empty EC function. It requires activity for range checks, Pedersen, Poseidon and bitwise only. |
 | [New pointer controls](../../tools/check_contract_class.lean) | Hold the chain fixed, change base and stop separately and each input and return slot separately. Require O1 or O2 to fail in that segment and the chain to reject. Compare the compiled slots with the upstream list. The two-frame control includes EC-op and RangeCheck96. | This exercises the checker. These control frames are synthetic. The recorded blocks and public input below are separate tests. |
 | Rebuilt hashes and compiled sites | Historical program identity evidence for part A4 of [issue 111][issue]. | A hash match alone supplies no execution facts. See the [compiled proofs](#compiled-proofs-and-remaining-inputs) for their separate hypotheses. |
-| [Outer loader and verification inputs](os-binding.md) | One SHARP registration, task 5 output, Core update, 1,218 public address/value pairs, 1,182 loader words and eight contract runtime comparisons. | The task exposes the prefixed aggregator. Its public data do not expose the inner OS memory. No independent proof verification or consensus check. |
-| [Historical OS replay](os-replay.md) | Secure VM replay on 36 distinct mainnet blocks, 712 calls, 7,120 row checks and 21,840 rejected changes to observations. Two overlapping subruns reproduce the joined call sequence and roots. | Older OS. All calls returned successfully. Missing exact-program execution and branch coverage. No claim about arbitrary paths or batch contents. |
+| [Outer loader and verification inputs](os-binding.md) | One SHARP registration, five page facts, three Core updates, 1,218 public address/value pairs, 1,182 loader words and eight contract runtime comparisons. | The task exposes the prefixed aggregator. Its public data do not expose the inner OS memory. No independent proof verification or consensus check. |
+| [December inventory](os-corpus.md) | Boundary blocks, parent links, 34,982 RPC invocations and 165 class responses over 1,500 blocks. | A reverted transaction can omit a subtree. No matching CPU memory or inner proof is derived. |
+| [Numeric records](os-records.md) | All 75,309 observed outputs matched the pinned reference. | 20,029 missing output lanes. A calculated replacement is a proposed completion. |
+| [Historical OS replay](os-replay.md) | Secure VM replay on 36 distinct mainnet blocks, 712 calls, 7,120 row checks and 21,840 rejected changes to observations. Two overlapping subruns reproduce the joined call sequence and roots. | Older OS. All calls returned successfully. Missing exact-program execution and branch coverage. No claim about arbitrary paths. Batch contents have a separate test. |
 
 In a focused replay of the six calls, the CASM words matched the upstream compiler. Lean accepted
 all six frames, including the panic, with 17 syscalls, 8 Pedersen, 1 Poseidon and 3 bitwise records.

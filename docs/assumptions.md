@@ -96,7 +96,9 @@ and a six-call test using our own caller. Neither tests a deployed OS. The same 
 
 **AddMod and MulMod are excluded.** A signature can still have an unused pointer, so a report can name
 `air.add_mod` or `air.mul_mod`. The stronger batch rules would still be required. The finished-call
-checker refuses circuit evaluation and failure proofs, and the chain replay refuses those pointers.
+checker refuses circuit evaluation and failure proofs, and `inChain` refuses those pointers.
+The separate [OS batch check](spec/os-replay.md#checking-modular-data) can validate recorded
+segments without enabling these operations in certified contracts.
 
 ### The official front end
 

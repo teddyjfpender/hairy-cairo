@@ -1,3 +1,4 @@
+import HairyCairoSpec.Trust.OsBatch
 import HairyCairoChecker.Starknet.OsControls
 import HairyCairoChecker.Starknet.OsTrace
 import HairyCairoSpec.Trust.OsTaskRange
@@ -72,6 +73,36 @@ theorem segmentChain (h : valid m t = true) {K : Trust.Kind} (is : K ∈ kinds) 
   · have hx := List.all_eq_true.mp (List.all_eq_true.mp h.2 K is) x x.mem_all
     simp only [pointers, ite_eq_right eq] at hx
     exact (pointers_iff x eq).mp hx
+
+/-- Field addressing preserves holes as well as explicit observations. -/
+def sparse (cells : Array (Option Felt)) : Memory := fun a => cells[a % PRIME]?.join
+
+/-- For the recorded memory itself we need no choice of missing values. -/
+theorem sparse_completion (cells : Array (Option Felt)) :
+    OsBatch.Completion (sparse cells) (sparse cells) := by
+  constructor
+  · intro a; simp only [sparse, Nat.mod_mod]
+  · intro a x e
+    unfold OsBatch.observed at e
+    split at e
+    · exact e
+    · contradiction
+
+/-- Check both header arrays against the same memory used by the CPU. -/
+def batches (m : Memory) (t : Schedule) : Bool :=
+  [OsBatch.Family.add, .mul].all fun k =>
+    let s := t.segment k.kind
+    OsBatch.check k m s.base.val s.stop.val
+
+/-- Combining two successful checks supplies the whole-instance premise
+for both modular kinds on this memory, including references past a slice. -/
+theorem modularChain {cells : Array (Option Felt)} (h : valid (sparse cells) t = true)
+    (ok : batches (sparse cells) t = true) (k : OsBatch.Family) (F : AirFns) :
+    OsSegmentChain F k.kind (sparse cells) t.visits.size t.call t.range (t.segment k.kind) := by
+  apply segmentChain h (by cases k <;> decide)
+  have has : k ∈ [OsBatch.Family.add, .mul] := by cases k <;> simp
+  exact OsBatch.whole (lo := (t.segment k.kind).base) (hi := (t.segment k.kind).stop)
+    (List.all_eq_true.mp ok k has) (sparse_completion cells) F
 
 private def read (mem : Memory) (a : Nat) : Except String Felt :=
   match mem a with
