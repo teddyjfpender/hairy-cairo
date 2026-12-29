@@ -66,10 +66,13 @@ SITES = {
     "get_ap": (0, 6),
     "assert_not_equal": (14, 20),
     "relocate_segment": (284, 286),
+    "select_builtins": (1347, 1382),
     "validate_builtins": (1382, 1409),
+    "names": (1454, 1474),
     "widths": (1474, 1494),
     "update_builtin_ptrs": (1501, 1529),
-    "cairo1": (6911, 6935),
+    "select_input_builtins": (2404, 2420),
+    "cairo1": (6905, 6935),
     "cairo0": (8906, 8923),
     "main_exit": (16148, 16170),
 }
@@ -96,15 +99,20 @@ def lean_words(module, name):
 
 def check_lean_fragments():
     pinned = {key: words for key, _, words in fragments()}
+    same("OsSelect.prefixWords", lean_words("OsSelect", "prefixWords"), pinned["update_builtin_ptrs"][:11])
+    same("OsSelect.siteWords", lean_words("OsSelect", "siteWords"), pinned["cairo1"][:8])
     for key, module, name, start in [
         ("assert_not_equal", "OsExit", "neqWords", 0),
         ("relocate_segment", "OsExit", "relocateWords", 0),
         ("main_exit", "OsExit", "exitWords", 0),
+        ("select_builtins", "OsSelect", "words", 0),
+        ("select_input_builtins", "OsSelect", "inputWords", 0),
+        ("names", "OsNames", "nameWords", 0),
         ("validate_builtins", "OsValidate", "words", 0),
         ("update_builtin_ptrs", "OsValidate", "updateWords", 11),
         ("widths", "OsValidate", "widthWords", 0),
         ("get_ap", "OsValidateFrame", "apWords", 0),
-        ("cairo1", "OsValidateFrame", "frameWords", 2),
+        ("cairo1", "OsValidateFrame", "frameWords", 8),
         ("cairo0", "OsValidateFrame", "legacyWords", 0),
     ]:
         same(f"{module}.{name}", lean_words(module, name), pinned[key][start:])
