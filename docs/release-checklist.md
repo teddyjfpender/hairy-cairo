@@ -12,6 +12,9 @@ Use the [evidence and open decisions](spec/os-assumptions.md#evidence-and-open-d
 Repeat the pinned build, Core comparison and [loader and verifier checks](spec/os-binding.md).
 Require evidence for inner task boundaries and all accepted paths. Repeat the [trace comparison](spec/os-replay.md)
 on the candidate program, including the missing branches. Reopen the review on any change.
+Use the [combined corpus checks](spec/os-corpus.md#require-observed-branches-separately-from-volume)
+for execution volume and observed branches. Inspect the [reference completion](spec/os-records.md#which-memory-the-checker-uses)
+separately from the [modular evidence](spec/os-replay.md#checking-modular-data).
 Record the independent reviews separately from any owner decision.
 
 ## Decisions first

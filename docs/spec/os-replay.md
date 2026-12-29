@@ -210,3 +210,18 @@ memory as the CPU, and the full [batch predicate](../../spec/HairyCairoSpec/Trus
 A checked header can refer beyond the end of a call's slice. Missing referenced
 cells fail. The success and failure lemmas still need their actual Sierra relation,
 layout, modulus and range premises. No new class or receipt type is admitted.
+
+The three-block sample at 15,627,905 passed with 522 proposed output cells
+(466 Poseidon and 56 bitwise). All 785,807 CPU transitions, the ten calls
+and their 100 advances passed on this completion as well as the sparse input.
+Neither modular segment had a row in this sample. The expected reference table
+digest is pinned in the [command regression](../../tools/test_os_command.py).
+
+Run this end-to-end regression after building the CLI and the Lean modules.
+It exercises the three commands, rejects the wrong profile, compares the
+two JSON outputs and checks that empty modular segments have zero rows.
+
+```sh
+"$work/env/bin/python" -I tools/test_os_command.py --hc rs/target/release/hc \
+  --runner "$runner" --pie "$work/15627905-15627907.zip"
+```

@@ -70,7 +70,7 @@ whole segment satisfies its own rule, the run has **at most** 2^64 calls and the
 conditions below. **O1–O6 remain open for owner and independent review.** The [audit of #163](spec/os-assumptions.md)
 links the [instruction proofs](spec/os-assumptions.md#compiled-proofs-and-remaining-inputs) to each
 condition. The [December registration](spec/os-binding.md) identifies the outer loader and public
-intervals for one update. The [36 replayed blocks](spec/os-replay.md) use an older OS. We still need
+intervals for three consecutive updates. The [36 replayed blocks](spec/os-replay.md) use an older OS. We still need
 the inner task boundaries and a proof covering all execution paths. `hc certify` does not check a deployment.
 
 For range checks let `B` be the received pointer, `T` the start of the contracts' part and `E` the returned
