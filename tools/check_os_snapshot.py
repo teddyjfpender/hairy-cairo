@@ -20,6 +20,7 @@ SNAPSHOT = Path(__file__).resolve().parents[1] / "conformance/starknet-host/os-s
 # Core proxy getters: implementation(), programHash(), aggregatorProgramHash().
 GETTERS = {"implementation": "0x5c60da1b", "os": "0x8a9bf090", "aggregator_with_prefix": "0xeb27feeb"}
 SOURCE = "crates/apollo_starknet_os_program/src"
+PROVER = "crates/starknet_transaction_prover/resources"
 
 
 def same(label, actual, expected):
@@ -68,6 +69,27 @@ def check_sites(program):
         same(f"source at {pc}", (Path(site.input_file.filename).name, site.start_line), (file + ".cairo", line))
 
 
+def check_pie(resources, pin):
+    """Negative control. The tag's ten-transfer prover example has a different program."""
+    from starkware.cairo.bootloaders.hash_program import HashFunction, compute_program_hash_chain
+    from starkware.cairo.lang.vm.cairo_pie import CairoPie
+    from starkware.cairo.lang.vm.relocatable import RelocatableValue
+
+    with (resources / "cairo_pie_10_transfers.zip").open("rb") as stream:
+        pie = CairoPie.from_file(stream)
+        pie.run_validity_checks()
+    facts = json.loads((resources / "proof_facts_10_transfers.json").read_text())
+    program = compute_program_hash_chain(pie.metadata.program, HashFunction.BLAKE)
+    same("prover fixture", program, int(facts[2], 16))
+    output = pie.metadata.builtin_segments["output"]
+    same("prover output length", output.size, len(facts) - 3)
+    for i, word in enumerate(facts[3:]):
+        same(f"output {i}", pie.memory[RelocatableValue(output.index, i)], int(word, 16))
+    if program == int(pin["os"], 16):
+        raise ValueError("expected the prover fixture to have a different OS program")
+    print(f"Excluded ten-transfer fixture: {program:#066x} differs from the pinned OS")
+
+
 def rebuild(pin, repo):
     # Optional upstream tools live outside the gate's Python environment.
     same("cairo-lang", version("cairo-lang"), pin["cairo_lang"])
@@ -76,10 +98,11 @@ def rebuild(pin, repo):
     from starkware.cairo.lang.compiler.program import Program
 
     # Compile a fresh export, so untracked files in the caller's checkout cannot supply imports.
-    tree = subprocess.check_output(["git", "--no-replace-objects", "-C", repo, "archive", pin["sequencer"], SOURCE])
+    tree = subprocess.check_output(["git", "--no-replace-objects", "-C", repo, "archive", pin["sequencer"], SOURCE, PROVER])
     with tempfile.TemporaryDirectory() as tmp:
         with tarfile.open(fileobj=io.BytesIO(tree)) as archive:
             archive.extractall(tmp, filter="data")
+        check_pie(Path(tmp) / PROVER, pin)
         src = Path(tmp) / SOURCE
         hashes = json.loads((src / "program_hash.json").read_text())
         root = src / "cairo"
