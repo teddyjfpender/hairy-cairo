@@ -1,0 +1,219 @@
+import HairyCairoChecker.Starknet.OsControls
+import HairyCairoChecker.Starknet.OsTrace
+import HairyCairoSpec.Trust.OsTaskRange
+import HairyCairoSpec.Trust.OsNames
+
+/-! # Pointer evidence over the same sparse memory as the CPU trace
+
+Record every crossing of the program boundary and read ten comparisons
+from validation frames. An omitted builtin still needs advance and handoff
+tests. The segment theorem keeps whole-instance rules explicit.
+-/
+
+namespace HairyCairoChecker.V1.OsObserved
+
+open HairyCairoSpec HairyCairoSpec.Trust HairyCairoChecker.V1.Starknet.OsControls
+open HairyCairoSpec.Casm (Memory Registers)
+
+/-- An executed call with its full pointer vectors. -/
+structure Frame where
+  /-- Actual entry and return registers and selected ports. -/
+  call : OsCall
+  /-- Input vector address. -/
+  p : Nat
+  /-- Output vector address. -/
+  q : Nat
+  /-- First count cell. -/
+  rc : Nat
+
+/-- The endpoints and intermediate pointers recovered from a run. -/
+structure Schedule where
+  /-- Calls in execution order. -/
+  visits : Array Frame
+  /-- Range-check endpoints and cells. -/
+  range : OsRange
+  /-- Other builtin intervals. -/
+  segment : Trust.Kind → OsSegment
+
+/-- Call at an index used by the chain predicates. -/
+def Schedule.call (t : Schedule) (i : Nat) : OsCall :=
+  match t.visits[i]? with
+  | some v => v.call
+  | none => ⟨⟨0,0,0⟩, ⟨0,0,0⟩, none, fun _ => none⟩
+
+/-- The seven segment kinds with Trust contracts. -/
+def kinds : List Trust.Kind := [.pedersen, .bitwise, .ecOp, .poseidon, .rc96, .addMod, .mulMod]
+
+/-- All rules except the separately supplied whole-instance premise. -/
+def pointers (m : Memory) (t : Schedule) (K : Trust.Kind) (x : SegmentRule) : Bool :=
+  if x = .whole then true else
+    segmentB zeros K m t.visits.size t.call t.range (t.segment K) x
+
+/-- All range rules and every non-instance segment rule. -/
+def valid (m : Memory) (t : Schedule) : Bool :=
+  (RangeRule.all.all fun x => rangeB m t.visits.size t.call t.range x) &&
+  kinds.all fun K => SegmentRule.all.all (pointers m t K)
+
+variable {t : Schedule} {m : Memory}
+
+theorem rangeChain (h : valid m t = true) : OsChain m t.visits.size t.call t.range := by
+  simp only [valid, Bool.and_eq_true] at h
+  exact osChain_iff.mpr fun x => (rangeB_iff x).mp
+    (List.all_eq_true.mp h.1 x x.mem_all)
+
+theorem segmentChain (h : valid m t = true) {K : Trust.Kind} (is : K ∈ kinds) {F : AirFns}
+    (whole : SegmentRule.Holds F K m t.visits.size t.call t.range (t.segment K) .whole) :
+    OsSegmentChain F K m t.visits.size t.call t.range (t.segment K) := by
+  simp only [valid, Bool.and_eq_true] at h
+  apply osSegmentChain_iff.mpr
+  intro x
+  by_cases eq : x = .whole
+  · subst x; exact whole
+  · have hx := List.all_eq_true.mp (List.all_eq_true.mp h.2 K is) x x.mem_all
+    simp only [pointers, ite_eq_right eq] at hx
+    exact (pointers_iff x eq).mp hx
+
+private def read (mem : Memory) (a : Nat) : Except String Felt :=
+  match mem a with
+  | some v => .ok v
+  | none => .error s!"missing OS word at {a}"
+
+private def require (b : Bool) (s : String) : Except String Unit :=
+  if b then .ok () else .error s
+
+private def frame (mem : Memory) (legacy : Bool) (start stop update : Registers) :
+    Except String Frame := do
+  let p := (← read mem (update.fp-6)).val
+  let q := (← read mem update.fp).val
+  let rc := (← read mem (update.fp-8)).val
+  let len := (← read mem (update.fp-5)).val
+  let names := (← read mem (update.fp-4)).val
+  require (len ≤ 10 && start.fp ≥ 6+len && stop.ap ≥ 5+len) "invalid builtin frame"
+  let args ← if legacy then do pure ((← read mem (start.fp-5)).val+1)
+    else pure (start.fp-6-len)
+  let back := stop.ap-len-(if legacy then 2 else 5)
+  require ((← read mem (update.fp-3)).val == back) "wrong return vector"
+  let mut ports : Array (Option Ports) := Array.replicate 10 none
+  let mut next := 0
+  for j in [:len] do
+    let name ← read mem (names+j)
+    let some i := (List.range 10).find? (fun i => OsNames.nameAt i == name)
+      | throw "unknown builtin"
+    require (next ≤ i) "reordered or duplicate builtin"
+    next := i+1
+    let a : Int := (args : Int) + j - start.fp
+    let b : Int := (back : Int) + j - stop.ap
+    ports := ports.set! i (some ⟨⟨.fp, a⟩, ⟨.ap, b⟩⟩)
+    require ((← read mem (args+j)) == (← read mem (p+i)) &&
+      (← read mem (back+j)) == (← read mem (q+i))) "selected cells differ"
+  let call : OsCall := ⟨start, stop, ports[1]!, fun k => ports[OsValidate.index k]?.join⟩
+  return ⟨call,p,q,rc⟩
+
+private def comparison (mem : Memory) (v : Frame) (fp j : Nat) : Except String Unit := do
+  let w := ([3,1,2,5,7,6,3,1,7,7] : List Nat).getD j 0
+  require ((← read mem (fp-6)).val == v.rc+j && (← read mem (fp-3)).val == w &&
+    (← read mem (fp-5)) == (← read mem (v.p+j)) &&
+    (← read mem (fp-4)) == (← read mem (v.q+j))) "validator frame differs"
+  let c ← read mem (v.rc+j)
+  require ((← read mem (v.q+j)) - (← read mem (v.p+j)) == c * Felt.ofNat' w)
+    "validator count differs"
+
+private def collect (mem : Memory) (tr : Nat → Registers) (steps limit : Nat) :
+    Except String (Array Frame) := do
+  let mut visits : Array Frame := #[]
+  let mut inside := true
+  let mut sent : Option Registers := none
+  let mut entry := tr 0
+  let mut returned : Option Registers := none
+  let mut left := 0
+  let mut cursor := (← read mem ((tr 0).fp - 11)).val + 1
+  let split ← read mem ((tr 0).fp+5)
+  let mut closing := 0
+  let main := (tr 0).pc
+  for i in [:steps] do
+    let r := tr i
+    let pc := r.pc
+    if pc < 1 || pc ≥ limit then
+      if inside then
+        require (sent.isSome && returned.isNone) "unmatched OS exit"
+        entry := r
+        inside := false
+    else
+      if !inside then
+        let some site := sent | throw "unknown incoming call"
+        require (pc == site.pc+1 && r.fp == site.fp && entry.fp == site.ap+2 &&
+          entry.ap == entry.fp) "unexpected return frame"
+        returned := some r
+        inside := true
+      if pc == 6919 || pc == 8907 then
+        require (sent.isNone && left == 0 && closing == 0 &&
+          (tr (i+1)).pc ≥ limit) "bad dispatch"
+        sent := some r
+      else if pc == 1502 then
+        let some site := sent | throw "unmatched update"
+        let some ret := returned | throw "missing return"
+        require (i > 0 && (tr (i-1)).pc == site.pc+15 && r.fp == (tr (i-1)).ap+2)
+          "update caller"
+        let v ← frame mem (site.pc == 8907) entry ret r
+        require (cursor ≤ v.rc && v.rc+10 ≤ split.val) "invalid count reservation"
+        cursor := v.rc+10
+        visits := visits.push v
+        sent := none
+        returned := none
+        left := 10
+      else if pc == 1383 then
+        let some v := visits.back? | throw "validator before entry"
+        require (left > 0 && i+2 < steps && (tr (i+2)).pc == 1385 &&
+          (tr (i+2)).fp == r.fp) "unexpected validation"
+        comparison mem v r.fp (10-left)
+        left := left-1
+      else if pc == main+60 then
+        require (closing == 0 && left == 0 && sent.isNone && r.fp == (tr 0).fp &&
+          (← read mem (r.ap-2)) == split && (← read mem (r.ap-1)) == split) "relocation"
+        closing := 1
+      else if pc == main+64 then
+        require (closing == 1 && r.fp == (tr 0).fp &&
+          (← read mem (r.ap-2)) == (← read mem (r.fp-11)) &&
+          (← read mem (r.ap-1)) == (← read mem (r.fp+8))) "closing endpoints"
+        closing := 2
+      else if pc == main+67 then
+        require (closing == 2 && r.fp == (tr 0).fp &&
+          (← read mem (r.ap-1)) == (← read mem (← read mem (r.fp-11)).val)) "first range word"
+        closing := 3
+  require (inside && closing == 3 && (tr (steps-1)).pc == main+79) "incomplete OS return"
+  return visits
+
+/-- Derive the data for both chain predicates from the trace and the relocated
+PIE segment starts. All observed vectors have already passed comparison. -/
+def recover (mem : Memory) (tr : Nat → Registers) (steps : Nat) (bases : Array Nat) :
+    Except String Schedule := do
+  require (bases.size ≥ 16 && steps > 0) "invalid OS header"
+  let visits ← collect mem tr steps bases[1]!
+  let fp := (tr 0).fp
+  let ap := (tr steps).ap
+  let mut inputs : Array Felt := #[]
+  let mut outputs : Array Felt := #[]
+  for j in [:11] do
+    let a ← read mem (fp-13+j)
+    let b ← read mem (ap-11+j)
+    require (a.val == bases[j+2]! && b.val == bases[j+3]!) "wrong OS segment endpoints"
+    inputs := inputs.push a
+    outputs := outputs.push b
+  let p (i j : Nat) := ((visits[i]?).bind fun v => mem (v.p+j)).getD 0
+  let q (i j : Nat) := ((visits[i]?).bind fun v => mem (v.q+j)).getD 0
+  let c (i j : Nat) := ((visits[i]?).map fun v => v.rc+j).getD 0
+  let last ← read mem (fp+8)
+  let r : OsRange := ⟨Felt.ofNat' bases[4]!, Felt.ofNat' bases[5]!, inputs[2]!, outputs[2]!,
+    ← read mem (fp+5), fun i => if i < visits.size then p i 1 else last, fun i => q i 1,
+    fun i => c i 1⟩
+  let seg (K : Trust.Kind) : OsSegment :=
+    let j := OsValidate.index K
+    let k := OsTaskRange.index K
+    let before (i : Nat) := if i < visits.size then p i j else outputs[k]!
+    let own (i : Nat) :=
+      ((before i).val - (if i == 0 then inputs[k]! else q (i-1) j).val) / K.width
+    ⟨Felt.ofNat' bases[k+2]!, Felt.ofNat' bases[k+3]!, inputs[k]!, outputs[k]!,
+      before, fun i => q i j, fun i => c i j, own⟩
+  return ⟨visits, r, seg⟩
+
+end HairyCairoChecker.V1.OsObserved

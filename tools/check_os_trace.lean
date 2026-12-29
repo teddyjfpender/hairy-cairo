@@ -1,4 +1,4 @@
-import HairyCairoChecker.Starknet.OsTrace
+import HairyCairoChecker.Starknet.OsObserved
 
 /-! Replay a PIE's memory.bin and every row of the Rust VM trace in Lean.
 The final state uses the runner return segments and execution stop. -/
@@ -72,6 +72,12 @@ def main (args : List String) : IO Unit := do
   let fp := bases[1]!+13
   ensure (tr 0 == ⟨1+start,fp,fp⟩) "wrong main frame"
   let m : Memory := fun a => cells[a]?.join
+  if start == 16077 || start == 16090 then
+    match HairyCairoChecker.V1.OsObserved.recover m tr steps bases with
+    | .error e => throw (IO.userError e)
+    | .ok t =>
+      ensure (HairyCairoChecker.V1.OsObserved.valid m t) "OS chain rule failed"
+      IO.println s!"Lean checked the pointer chains for {t.visits.size} calls."
   if let some i := mismatch m tr 0 steps then
     throw (IO.userError s!"VM step {i} failed at {repr (tr i)}, next {repr (tr (i+1))}")
   IO.println s!"Lean checked {steps} transitions in sparse PIE memory."

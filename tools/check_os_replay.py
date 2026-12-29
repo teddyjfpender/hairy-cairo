@@ -365,7 +365,7 @@ def check_roots(url, header):
              and int(block['new_root'], 16) == header[i], f"wrong boundary at Starknet block {n}")
 
 
-def lean_trace(z, stream, main, steps):
+def lean_trace(z, stream, main, steps, calls):
     """Give Lean the original sparse memory and every unfiltered trace row."""
     from check_os_batch import relocate
     root = Path(__file__).resolve().parents[1]
@@ -381,6 +381,8 @@ def lean_trace(z, stream, main, steps):
              memory, trace, str(main), str(steps), *map(str, sizes)], cwd=root / "checker", text=True)
         need(f"Lean checked {steps} transitions in sparse PIE memory." in out.splitlines(),
              "Lean did not confirm the entire trace")
+        need(f"Lean checked the pointer chains for {calls} calls." in out.splitlines(),
+             "Lean call count differs from VM observations")
 
 
 def audit(path, args):
@@ -406,7 +408,10 @@ def audit(path, args):
             rows, frames = sites(stream, meta.program.main, steps)
             checked = getattr(args, "lean", False)
             if checked:
-                lean_trace(z, stream, meta.program.main, steps)
+                lean_trace(z, stream, meta.program.main, steps, len(frames))
+            observer = getattr(args, "observe_class", None)
+            if observer is not None:
+                observer.trace(stream, frames)
             del stream
             mem = Cells(z, meta)
             header = [mem[meta.builtin_segments["output"].index, i] for i in range(6)]
@@ -414,7 +419,7 @@ def audit(path, args):
             provenance(digest, args.historical, program_hash, first, last, steps)
             if args.starknet:
                 check_roots(args.starknet, header)
-            summary, identity = check(mem, meta, rows, frames, getattr(args, "observe_class", None))
+            summary, identity = check(mem, meta, rows, frames, observer)
             need(last-first+1 == mem[rows[meta.program.main][0].fp + 3], "wrong number of blocks")
             summary.update(blocks=[first, last], steps=steps, lean_steps=steps if checked else 0, sha256=digest, program_hash=hex(program_hash),
                            profile='historical' if args.historical else 'snapshot', starknet_rpc=bool(args.starknet),

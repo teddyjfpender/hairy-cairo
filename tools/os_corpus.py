@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from typing import NamedTuple
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -20,6 +21,9 @@ KINDS = ("EXTERNAL", "L1_HANDLER", "CONSTRUCTOR")
 PHASES = ("validate_invocation", "execute_invocation", "constructor_invocation",
           "function_invocation", "fee_transfer_invocation")
 ACCEPTED = ("ACCEPTED_ON_L1", "ACCEPTED_ON_L2")
+PRIME = 2**251 + 17*2**192 + 1
+CASM_RET = 0x208b7fff7fff7ffe  # compiled_class.cairo, immediately after the hashed body.
+HISTORY = SNAPSHOT.with_name("os-corpus-history.json")
 
 
 def require(ok, reason):
@@ -33,7 +37,7 @@ def canonical(value):
 
 def felt(word):
     n = int(word, 16)
-    require(0 <= n < 2**251 + 17*2**192 + 1, "word outside the Cairo field")
+    require(0 <= n < PRIME, "word outside the Cairo field")
     return hex(n)
 
 
@@ -70,9 +74,33 @@ def capture(url, cache, parent, last):
 def code_digest(words):
     digest = hashlib.sha256()
     for word in words:
-        require(type(word) is int and 0 <= word < 2**251 + 17*2**192 + 1, "not a bytecode word")
+        require(type(word) is int and 0 <= word < PRIME, "not a bytecode word")
         digest.update(word.to_bytes(32, "big"))
     return digest.hexdigest()
+
+
+class Code(NamedTuple):
+    digest: str
+    length: int
+    # Store only the boundaries and the original head word of each skippable segment.
+    heads: tuple
+
+
+def class_code(words, lengths):
+    """Support the flat RPC segment vectors in this inventory. No inferred split points."""
+    heads = []
+    if lengths is not None:
+        require(isinstance(lengths, list) and lengths and all(type(n) is int for n in lengths),
+                "unsupported segment lengths")
+        # Some archive responses encode absent segmentation as [0]. Check the entire body.
+        if lengths != [0]:
+            pos = 0
+            for size in lengths:
+                require(0 < size <= len(words) - pos, "invalid segment length")
+                heads.append((pos, size, int(words[pos], 16)))
+                pos += size
+            same("segment sum", pos, len(words))
+    return Code(code_digest(int(word, 16) for word in words), len(words), tuple(heads))
 
 
 def class_table(casm):
@@ -96,7 +124,7 @@ def class_table(casm):
             require(isinstance(names, list) and all(isinstance(n, str) for n in names),
                     "invalid CASM builtin names")
             points[identity] = offset, tuple(names)
-    return legacy, code_digest(int(word, 16) for word in code), points
+    return legacy, class_code(code, None if legacy else casm.get("bytecode_segment_lengths")), points
 
 
 def pull_classes(url, cache, hashes, last):
@@ -196,7 +224,7 @@ def inventory(cache, header):
         digest.update(canonical([n, pointer, roots[n], rows]) + b"\n")
     same("final hash", pointer, hex(new_hash))
     same("final root", roots[last], hex(after))
-    return dict(schema=1, chain="SN_MAIN", version="0.14.4", first=parent+1, last=last,
+    return dict(schema=2, chain="SN_MAIN", version="0.14.4", first=parent+1, last=last,
                 core_output=[hex(w) for w in header[:7]], observations_sha256=digest.hexdigest(),
                 rpc_totals=dict(count), first_examples=examples), roots, entries
 
@@ -239,23 +267,70 @@ def class_inventory(entries, classes):
 
 
 class CheckClass:
-    """Compare the selected table row and each distinct loaded code region in the PIE."""
+    """Bind each entry, its executed PCs and the loaded words to an RPC class."""
 
     def __init__(self, classes):
         self.classes = classes
         self.regions = set()
+        self.bounds = []
+        self.visited = {}
+        self.steps = 0
+        self.markers = 0
         self.calls = 0
+
+    def trace(self, stream, frames):
+        """Collect actual per-call bounds and the union of PCs in each VM segment."""
+        view = memoryview(stream)
+        size = replay.REGS.size
+        for _, start, end, *_ in frames:
+            lo = hi = start.pc.offset
+            seen = self.visited.setdefault(start.pc.segment, set())
+            for seg, pc, _, _ in replay.REGS.iter_unpack(view[size*start.index:size*end.index]):
+                require(seg == start.pc.segment, "call changed code segment")
+                lo, hi = min(lo, pc), max(hi, pc)
+                seen.add(pc)
+                self.steps += 1
+            self.bounds.append((start.pc, lo, hi))
+
+    def words(self, memory, code, expected):
+        # In both class-hash implementations the first felt of a skipped segment is -1.
+        # Only normalize that cell, and only when no PC anywhere in the run used the segment.
+        heads = {pos: (size, original) for pos, size, original in expected.heads}
+        visited = self.visited[code.segment]
+        for i in range(expected.length):
+            word = memory[code+i]
+            if i in heads and word == PRIME-1:
+                size, original = heads[i]
+                require(visited.isdisjoint(range(code.offset+i, code.offset+i+size)),
+                        "executed PC in skipped segment")
+                self.markers += 1
+                word = original
+            yield word
 
     def __call__(self, memory, key, old, mode, selector, offset, slots, code, length):
         require(hex(key) in self.classes, "OS class absent from RPC inventory")
         legacy, expected, table = self.classes[hex(key)]
         same("VM class format", old, legacy)
         same("VM entry offset and builtin order", (offset, slots), entry(table, legacy, mode, hex(selector)))
+        same("VM class length", length, expected.length)
+        require(self.calls < len(self.bounds), "missing PC window")
+        start, lo, hi = self.bounds[self.calls]
+        same("VM entry PC", code+offset, start)
+        end = code.offset+length
+        require(code.offset <= lo <= hi < end+int(not old), "executed PC outside class")
+        if hi == end:
+            same("OS-appended ret", memory[code+length], CASM_RET)
+            require(isinstance(memory[code+length+1], replay.Ptr), "missing builtin costs pointer")
         region = key, code, length
         if region not in self.regions:
-            same("VM class words", code_digest(memory[code+i] for i in range(length)), expected)
+            same("VM class words", code_digest(self.words(memory, code, expected)), expected.digest)
             self.regions.add(region)
         self.calls += 1
+
+    def totals(self, calls):
+        same("class checks", self.calls, calls)
+        same("PC windows", len(self.bounds), calls)
+        return dict(class_regions=len(self.regions), class_steps=self.steps, skip_markers=self.markers)
 
 
 def account(summary, identity, roots, entries, covered):
@@ -284,6 +359,25 @@ def bake_plan(entries, roots, count=100):
     return [dict(block=n, before=roots[n-1], after=roots[n], rpc_nodes=len(entries[n])) for n in selected]
 
 
+def historical_classes(args):
+    """A separate regression fixture. Never mix historical VM counts into the candidate profile."""
+    pin = json.loads(HISTORY.read_text())
+    keys = pin["class_hashes"]
+    if args.starknet:
+        args.cache.mkdir(exist_ok=True, parents=True)
+        pull_classes(args.starknet, args.cache, keys, pin["blocks"][1])
+    classes = read_classes(args.cache, keys)
+    same("historical class inventory", class_inventory({}, classes)["classes_sha256"], pin["classes_sha256"])
+    observer = CheckClass(classes)
+    run = argparse.Namespace(historical=True, runner=args.runner, observe_class=observer,
+                             starknet=args.starknet, eth=[])
+    summary, _ = replay.audit(args.historical_classes, run)
+    summary.update(observer.totals(summary["calls"]))
+    for key in ("sha256", "blocks", "calls", "class_steps", "class_regions", "skip_markers"):
+        same("historical " + key, summary[key], pin[key])
+    print(json.dumps(summary, sort_keys=True))
+
+
 def replay_corpus(args, roots, entries, classes):
     for url in args.eth:
         replay.check_core(url, False)
@@ -293,7 +387,7 @@ def replay_corpus(args, roots, entries, classes):
         run = argparse.Namespace(historical=False, runner=args.runner, observe_class=observer,
                                  starknet=args.starknet, eth=args.eth)
         summary, identity = replay.audit(path, run)
-        same("class checks", observer.calls, summary["calls"])
+        summary.update(observer.totals(summary["calls"]))
         account(summary, identity, roots, entries, covered)
         outcomes.update(summary["outcomes"])
         for key in ("calls", "steps", "checks", "contract_syscalls", "library_syscalls",
@@ -315,8 +409,14 @@ def main():
     parser.add_argument("--plan", type=Path, help="write 100 candidate singleton inputs for an external producer")
     parser.add_argument("--runner", type=Path, help="upstream VM runner for PIE mode")
     parser.add_argument("--pie", type=Path, nargs="+", help="check these candidate PIEs after validating the corpus")
+    parser.add_argument("--historical-classes", type=Path, help="only check the pinned September class sample")
     parser.add_argument("--require-volume", action="store_true", help="require 100 blocks and 10,000 VM calls")
     args = parser.parse_args()
+    if args.historical_classes:
+        if not args.runner or args.pie or args.require_volume or args.plan or args.eth:
+            parser.error("--historical-classes requires --runner and excludes December options")
+        historical_classes(args)
+        return
     if args.pie and not (args.runner and args.eth and args.starknet):
         parser.error("PIEs require --runner, --eth and --starknet")
     if not args.pie and (args.require_volume or args.runner or args.eth):

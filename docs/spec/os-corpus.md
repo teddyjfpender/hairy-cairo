@@ -60,8 +60,9 @@ Nothing depends on the prose in a revert reason.
 
 For each distinct class we used `starknet_getCompiledCasm`, or `starknet_getClass` at
 the final height for a legacy class. The second digest covers the class key, format,
-SHA-256 of all 32-byte big-endian bytecode words and the sorted mapping from entry type
-and selector to offset and ordered builtins. It excludes compiler metadata. These are
+SHA-256 of all 32-byte big-endian bytecode words, body length, segment boundaries and
+original first words, plus the sorted mapping from entry type and selector to offset
+and ordered builtins. It excludes compiler metadata. These are
 reproducibility digests. We trust the endpoint for the response to each key, including
 class identity, state and the contents of the receipts. There is no independent class
 certificate, receipt-commitment proof or proof of the parent chain here.
@@ -75,8 +76,41 @@ where absent. Generate full PIEs with a compatible SNOS, the archived execution 
 the matching program. An output-only archive cannot supply memory, register steps or builtin
 metadata. Do not substitute a PIE from another OS revision.
 
+One public producer to try is
+[SNOS v0.14.4-alpha.0](https://github.com/keep-starknet-strange/snos/tree/2bcebf8e7c04ba609ac70df1f42910673117b6dc).
+Its [dependencies](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c04ba609ac70df1f42910673117b6dc/Cargo.toml)
+pin Apollo 0.14.4 RC.7. Its
+[reported OS hash](https://github.com/starkware-libs/sequencer/blob/APOLLO-0.14.4-RC.7/crates/apollo_starknet_os_program/src/program_hash.json)
+equals the December hash. This does not identify the host generator used by the sequencer.
+Use a separate build directory, Rust 1.95 or later, the native Cairo dependencies and
+an archive RPC supporting state proofs at both heights of each run. The
+[generator](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c04ba609ac70df1f42910673117b6dc/crates/core/generate-pie/src/main.rs)
+logs its RPC URL. Keep credentials out of URLs and shared logs.
+
+The following generation procedure remains **untested**. A single storage-proof request
+for address 1 at 20,216,429 succeeded on the endpoint above. Availability for every
+state read, class and proof is unverified. With less than 1 GiB of free workspace storage,
+we did not run the native build.
+Start with one input and inspect the resulting file before attempting the rest of the plan.
+
+```sh
+git clone --depth 1 --branch v0.14.4-alpha.0 https://github.com/keep-starknet-strange/snos.git "$work/snos"
+(
+  set -eu
+  cd "$work/snos"
+  test "$(git rev-parse HEAD)" = 2bcebf8e7c04ba609ac70df1f42910673117b6dc
+  cargo build --release --locked -p generate-pie
+)
+mkdir -p "$work/candidate"
+block=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["inputs"][0]["block"])' "$cache/inputs.json")
+"$work/snos/target/release/generate-pie" --chain mainnet --rpc-url "$url" \
+  --blocks "$block" --layout all_cairo --output "$work/candidate/$block.zip"
+```
+
 Use the runner and Cairo environment in the [replay instructions](os-replay.md#reproduction).
-The following command expects a directory of trusted, disjoint candidate PIEs.
+The following command expects a directory of trusted, disjoint candidate PIEs. Omit
+`--require-volume` when testing only one block. Verify every generated program against the
+snapshot even when the source tag reports the expected hash.
 
 ```sh
 "$work/env/bin/python" -I tools/os_corpus.py --cache "$cache" --starknet "$url" \
@@ -95,3 +129,36 @@ distinguish repeated identical calls or bind them to a particular transaction on
 Only actual VM calls and disjoint heights count for `--require-volume` (10,000 calls
 and 100 blocks). Volume does not imply branch coverage. A passing sample would still
 require independent class and proof binding and a proof for all applicable executions.
+
+## Segmented bytecode and a September regression
+
+The OS can skip unneeded CASM segments when computing the
+[Blake](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/contract_class/blake_compiled_class_hash.cairo)
+or [Poseidon](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/contract_class/poseidon_compiled_class_hash.cairo)
+class hash. The first word of a skipped segment is forced to −1 in the field. The
+remaining words of that segment are unconstrained by this rule. The
+[host hint](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/starknet_os/src/hints/hint_implementation/compiled_class/implementation.rs)
+also rejects access to the skipped segment. Our check covers executed PCs, without claiming
+to reconstruct every data read or validate the guessed hash.
+
+For every invocation the checker reads all contract PCs from the secure replay. They must
+stay in the selected code interval, with one exception for the
+[OS-appended return instruction](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/contract_class/compiled_class.cairo#L120).
+At that location we require the prescribed opcode and a following pointer, without
+certifying the cost table. The checker restores an RPC head word for digest comparison
+only at an RPC-declared segment start containing −1 when **no executed PC in any call**
+visited the segment. Every other word, including the rest of a skipped segment, must
+match the original body. This stricter check may reject valid sparse representations.
+Flat positive lengths must sum to the body length. Missing lengths, `[0]` and legacy
+classes require the whole body verbatim. Nested vectors are unsupported and rejected.
+
+The [historical regression](../../conformance/starknet-host/os-corpus-history.json)
+passed for the September 29 PIE covering 15,627,902–15,627,904. All 16 calls matched
+the seven class regions across 26,912 contract steps. There were 894 skipped segment
+heads. This check uses the historical program and a separate class inventory. It never
+contributes to the December totals.
+
+```sh
+"$work/env/bin/python" -I tools/os_corpus.py --cache "$cache/historical" \
+  --starknet "$url" --runner "$runner" --historical-classes "$work/15627902-15627904.zip"
+```

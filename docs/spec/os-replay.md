@@ -121,7 +121,7 @@ Build the checker modules once and add `--lean` to a replay. For example, using 
 same runner, environment and files as above, from the repository root:
 
 ```sh
-(cd checker && lake build --wfail HairyCairoChecker.Starknet.OsTrace)
+(cd checker && lake build --wfail HairyCairoChecker.Starknet.OsObserved)
 python3 -I tools/test_os_trace.py
 "$work/env/bin/python" -I tools/check_os_replay.py --historical --lean \
   --runner "$runner" "$work/15627905-15627907.zip"
@@ -137,3 +137,16 @@ of Lean remain part of the evidence pipeline. The run evaluates the decision
 procedure, without generating a kernel proof term for the input file. The three-block
 sample starting at 15,627,905 passed all 785,807 transitions. No input from that
 sample establishes a December program execution or the deployed verifier's rules.
+
+The [schedule reader](../../checker/HairyCairoChecker/Starknet/OsObserved.lean) also
+scans every transition across the program boundary, pairs each call with its update
+and reads ten validation frames. It reconstructs ABI ports from the ordered names
+and actual vectors, checks the closing frames and the range and segment handoffs.
+Lean and the segmented reader both counted ten calls in the three-block run.
+`rangeChain` proves the range predicate from the Boolean result for those data.
+`segmentChain` requires the whole-instance premise for the chosen kind, including
+for modular builtins. That premise is never evaluated using dummy functions.
+The check does not prove that all possible executions take one of the observed
+paths or that each recovered port equals the Sierra parameter of a certified class.
+For the separate check of entry metadata and executed class words, see
+[the corpus protocol](os-corpus.md).

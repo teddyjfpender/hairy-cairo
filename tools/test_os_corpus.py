@@ -19,6 +19,20 @@ def run(block, trace):
     return corpus.block_observations(block, trace, 5, "0x12", set())
 
 
+def replay_observer(classes, *calls):
+    stream = bytearray()
+    frames = []
+    for pcs in calls:
+        start = corpus.replay.Step(len(stream)//32, pcs[0], None, None)
+        for pc in pcs:
+            stream.extend(corpus.replay.REGS.pack(*pc, 0, 0))
+        end = corpus.replay.Step(len(stream)//32, None, None, None)
+        frames.append((None, start, end))
+    observer = corpus.CheckClass(classes)
+    observer.trace(stream, frames)
+    return observer
+
+
 class Corpus(unittest.TestCase):
     def setUp(self):
         self.receipt = dict(transaction_hash="0x19", type="INVOKE", finality_status="ACCEPTED_ON_L1",
@@ -41,6 +55,9 @@ class Corpus(unittest.TestCase):
         classes = pin["rpc_classes"]
         self.assertEqual(classes["matched_legacy_nodes"] + classes["matched_casm_nodes"], totals["invocations"])
         self.assertNotIn("vm", pin)
+        old = json.loads(corpus.HISTORY.read_bytes())
+        self.assertEqual(old["blocks"], list(corpus.replay.FIXTURES[old["sha256"]][:2]))
+        self.assertLess(old["blocks"][1], pin["first"])
 
     def test_reverts_do_not_inflate_executions(self):
         totals, _ = run(self.block, self.trace)
@@ -84,17 +101,57 @@ class Corpus(unittest.TestCase):
                      L1_HANDLER=[], CONSTRUCTOR=[])
         casm = dict(bytecode=["0x17", "0x18"], entry_points_by_type=cases)
         classes = {"0x11": corpus.class_table(casm)}
-        args = [{10: 23, 11: 24}, 17, False, 0, 33, 1, ("pedersen", "poseidon"), 10, 2]
-        observer = corpus.CheckClass(classes)
+        code = corpus.replay.Ptr(3, 10)
+        args = [{code: 23, code+1: 24}, 17, False, 0, 33, 1, ("pedersen", "poseidon"), code, 2]
+        observer = replay_observer(classes, [code+1])
         observer(*args)
         self.assertEqual(observer.calls, 1)
-        for i, changed in [(0, {10: 23, 11: 25}), (1, 16), (2, True), (3, 2), (4, 31), (5, 0),
+        for i, changed in [(0, {code: 23, code+1: 25}), (1, 16), (2, True), (3, 2), (4, 31), (5, 0),
                            (6, ("poseidon", "pedersen")), (8, 1)]:
             with self.assertRaises(ValueError):
-                corpus.CheckClass(classes)(*args[:i], changed, *args[i+1:])
+                replay_observer(classes, [code+1])(*args[:i], changed, *args[i+1:])
         cases["EXTERNAL"].append(cases["EXTERNAL"][0])
         with self.assertRaisesRegex(ValueError, "duplicate"):
             corpus.class_table(casm)
+
+    def test_segment_markers_and_pc_windows(self):
+        code = corpus.replay.Ptr(9, 41)
+        cases = dict(EXTERNAL=[dict(selector="0x21", offset=0, builtins=[])], L1_HANDLER=[], CONSTRUCTOR=[])
+        casm = dict(bytecode=["0x1", "0x2", "0x3", "0x4"], bytecode_segment_lengths=[2, 2],
+                    entry_points_by_type=cases)
+        classes = {"0x11": corpus.class_table(casm)}
+        marker = corpus.PRIME-1
+        memory = {code: 1, code+1: 2, code+2: marker, code+3: 4}
+        args = (17, False, 0, 33, 0, (), code, 4)
+        observer = replay_observer(classes, [code, code+1])
+        observer(memory, *args)
+        self.assertEqual(observer.totals(1), dict(class_regions=1, class_steps=2, skip_markers=1))
+        for change in [{code+2: 99}, {code+1: marker}, {code+3: 99}]:
+            with self.assertRaisesRegex(ValueError, "class words"):
+                replay_observer(classes, [code])({**memory, **change}, *args)
+        for bad in (code+2, code+3):
+            with self.assertRaisesRegex(ValueError, "skipped segment"):
+                replay_observer(classes, [code], [code, bad])(memory, *args)
+        for bad in (code-1, code+5):
+            with self.assertRaisesRegex(ValueError, "outside class"):
+                replay_observer(classes, [code, bad])(memory, *args)
+        tail = {**memory, code+4: corpus.CASM_RET, code+5: corpus.replay.Ptr(1, 56)}
+        replay_observer(classes, [code, code+4])(tail, *args)
+        for bad in ({code+4: 2}, {code+5: 56}):
+            with self.assertRaises(ValueError):
+                replay_observer(classes, [code, code+4])({**tail, **bad}, *args)
+        with self.assertRaisesRegex(ValueError, "changed code segment"):
+            replay_observer(classes, [code, corpus.replay.Ptr(10, 42)])
+        for lengths in ([0], None):
+            casm["bytecode_segment_lengths"] = lengths
+            full = {"0x11": corpus.class_table(casm)}
+            with self.assertRaisesRegex(ValueError, "class words"):
+                replay_observer(full, [code])(memory, *args)
+            self.assertNotEqual(corpus.class_inventory({}, full), corpus.class_inventory({}, classes))
+        for lengths in ([1, 1], [2, 3], [0, 4], [False], [[1, 1], 2], []):
+            casm["bytecode_segment_lengths"] = lengths
+            with self.assertRaises(ValueError):
+                corpus.class_table(casm)
 
     def test_input_plan_breaks_ties_by_height(self):
         entries = {6: [1, 2], 5: [1, 2], 7: [1, 2, 3]}

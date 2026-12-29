@@ -87,7 +87,7 @@ RULES = [
     ("tools/check_os_snapshot.py conformance/starknet-host/os-words.json conformance/starknet-host/os-snapshot.json "
      "spec/HairyCairoSpec/Trust/Os*.lean", "test_os_snapshot.py"),
     ("tools/check_os_batch.py tools/check_os_batch.lean spec/HairyCairoSpec/Trust/OsBatch.lean", "test_os_batch.py"),
-    ("tools/os_corpus.py tools/check_os_replay.py conformance/starknet-host/os-corpus.json", "test_os_corpus.py"),
+    ("tools/os_corpus.py tools/check_os_replay.py conformance/starknet-host/os-corpus.json conformance/starknet-host/os-corpus-history.json", "test_os_corpus.py"),
     ("tools/check_os_records.py tools/check_os_batch.py", "test_os_records.py"),
     ("tools/check_os_replay.py tools/check_os_snapshot.py bench/host/runner/src/bin/os-replay.rs conformance/starknet-host/os-words.json", "test_os_replay.py"),
     ("tools/check_os_binding.py tools/check_os_snapshot.py conformance/starknet-host/os-binding.json "
