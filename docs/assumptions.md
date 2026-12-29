@@ -1,7 +1,7 @@
 # Assumptions
 
 The owner of the project approved the [list of `v0.1.0`](https://github.com/teddyjfpender/hairy-cairo/blob/v0.1.0/docs/assumptions.md)
-on 25 December 2026. The owner approved this list for `v0.2.0` on 26 December
+on 25 December 2026. The owner approved the [list of `v0.2.0`](https://github.com/teddyjfpender/hairy-cairo/blob/v0.2.0/docs/assumptions.md) on 26 December
 2026. What is new since then is in the [release notes](release-notes.md#new-assumptions), and the owner has not approved it yet. **No independent expert has reviewed any of it.**
 [Issue 77](https://github.com/teddyjfpender/hairy-cairo/issues/77) tracks that review.
 
@@ -38,7 +38,7 @@ Programs with these common features also depend on:
 | `gas_headroom` | The claim `source-to-casm` of a program with a gas counter | When a function starts, its gas counter plus the headroom that the report lists for it is below 2^64 | The gas counter could overflow, and the claim says nothing about that call |
 | `class` | Contract classes | `hc` reads the Sierra program and the entry points from the class file correctly. `hc-oracle` reads the file too, and a difference is an error. | The proof is about another Sierra program than the one in your class |
 | `gas_metadata` | Programs with a gas counter | The charges agree with the gas model. System calls and dictionaries add two rules, which are listed below. | The gas counter could show a wrong amount |
-| `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on [six conditions on the Starknet operating system](#builtins-across-calls), which are not proved and not reviewed. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
+| `range_check` (`air.range_check`) | Almost every use of integers, arrays or gas | Each cell of the range check builtin holds a number below 2^128, and the program gets the right part of that memory. For a contract, the second half depends on [six conditions on the Starknet operating system](#builtins-across-calls), which remain unproved for the deployed system and await independent review. | Integers could overflow without notice, and checks of a length or of gas could be passed wrongly |
 
 ### Calls of a contract
 
@@ -56,35 +56,46 @@ names them there and not in its list of assumptions, because that comparison is 
 | `class_addresses` | Every address is a number of the field | The same |
 | `class_replies` | Each reply of Starknet fits its system call. It has the right number of values and returns no more gas than the call gave, and the execution information is that of the call. | A contract could read a caller, an amount of gas or a result that no call can give |
 | `starknet_os.program_tail` | The word after the code is a return instruction | The program could continue in unknown code |
-| `air.range_check` | Each cell of the range check builtin holds a number below 2^128, in the part of its memory that the call uses. The Starknet operating system joins the parts of all calls. That the part of each call is right follows from [six conditions on it](#builtins-across-calls). **The conditions are not proved and not reviewed.** [Issue 111](https://github.com/teddyjfpender/hairy-cairo/issues/111) says what is missing. | Integers could overflow without notice |
-| `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96` | The builtin computes the right results in the part of its memory that the call uses. That needs [conditions on the Starknet operating system](#builtins-across-calls) too, and they are not proved either. | A prover could choose a hash, and so the address of an entry in storage |
+| `air.range_check` | Each cell of the range check builtin holds a number below 2^128, in the part of its memory that the call uses. The Starknet operating system joins the parts of all calls. That the part of each call is right follows from [six conditions on it](#builtins-across-calls). **No proof for the deployed system or independent review yet.** [Issue 111](https://github.com/teddyjfpender/hairy-cairo/issues/111) says what is missing. | Integers could overflow without notice |
+| `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96` | Each call gets valid records for bit operations and 96-bit checks, and uses fixed functions for hashes and EC-op. Agreement of those functions with the intended algorithms is assumed separately. Sharing the segments needs [OS conditions](#builtins-across-calls) too. | A prover could choose a hash, and so the address of an entry in storage |
 | `class_prices` | The table of builtin prices has exactly the prices of the official runner 2.22.0 | The proof does not apply. Other prices need another proof. |
 
 The model of a call is our text too, like the other definitions above. The tests compare it with the official test
-runner on examples. Nobody has compared it with a sequencer or with the Starknet operating system.
+runner on examples. There is no end-to-end comparison with a sequencer or a deployed OS run.
 
 #### <a id="builtins-across-calls"></a>Builtins across calls
 
-All calls of a block share the memory of a builtin. The proof system says something about the whole of it, and each
-call gets a part. A theorem in Lean proves that the part of **every** call is right, if the operating system (OS) of
-Starknet does the following. **We assume these six conditions. They come from reading source code of the OS. Nobody
-has proved them for the OS that runs on Starknet, and no independent expert has reviewed them.**
+Many calls in one OS run share a builtin segment. Lean proves a rule for each call **if** the
+whole segment satisfies its own rule, the run has **at most** 2^64 calls and the OS satisfies the
+conditions below. **O1–O6 remain open for owner and independent review.** The [audit of #163](spec/os-assumptions.md)
+links the Lean statements to the OS and bootloader code and the tests. The rebuilt OS and aggregator
+match the program hashes registered at the candidate date. No proof links every accepted execution
+to these conditions. `hc certify` does not check a deployment.
 
-| | In plain words | If it is false |
+For range checks let `B` be the received pointer, `T` the start of the contracts' part and `E` the returned
+pointer. The OS records counts in its own prefix, from `B` up to but excluding `T`.
+
+| | What the theorem assumes | If it is false |
 | --- | --- | --- |
-| O1 | The OS starts at the beginning of the memory of the builtin. Where it stops is public, and it did not go backwards. | Nobody checked some of the cells |
-| O2 | The OS writes and reads the pointers in the same cells as the compiled contract | The theorem is about another pointer than the one that the OS checked |
-| O3 | After each call the OS checks how far the pointer moved. For a hash, it must be a whole number of hashes. | A contract could move the pointer back, and the next call could use cells with wrong values |
-| O4 | Between calls the OS hands the pointer on. For hashes and bit operations it may use whole instances itself. | A call could get a pointer to cells that nobody checked |
-| O5 | The OS keeps the numbers of its checks in a part of the range checks that contracts cannot reach. In that part it only moves forward. | A contract could influence the check of its own pointer |
-| O6 | The OS checks the size of the part of the contracts with a cell that is certainly checked | The checks could rest on themselves |
+| O1 | The OS receives and returns the endpoints of its assigned interval. For range checks it also needs `B ≤ E`. Bind the interval to public input for an outer run or to the right task inside a bootloader. | Some cells may lie outside the checked interval |
+| O2 | At each present argument and return slot the pointer agrees with the OS record, including on failure. The class, entry offset and builtin order must match. | The OS could check a different pointer |
+| O3 | After each executed call the pointer difference equals a count cell times the instance width, one for range checks. This applies even when the call has no slot for that builtin. | A backward or partial advance could pass |
+| O4 | Contract range checks run consecutively from `T` to `E`. Other segments can have gaps of fewer than 2^64 whole OS instances before, between and after calls. | A later call could use unchecked cells |
+| O5 | `T = B + k` for some `k < 2^64`. Every count address lies in the range-check prefix. This bounds the net movement. It says nothing about every intermediate write or exclusive access. | A count could be outside the part that bounds it |
+| O6 | `E ≠ B` and the first cell at `B` holds `E − T`. O1 puts that cell inside the checked interval. With O5 this gives `B ≤ T ≤ E` before using the counts. | The checks could depend on themselves |
 
-The theorem also needs fewer than 2^64 calls in one run. For each condition there is an example in which only this one is
-false and a call gets a bad part. A test also runs six calls of a small contract in one memory, where all conditions and all
-other premises hold together. A small program of ours makes these calls, not the OS of Starknet. [The trust base](spec/02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer) has
-the exact statements, the differences between the builtins and what is still open. One open point is an OS that runs inside a
-bootloader, where O1 needs more. We do not count the builtins for modular arithmetic (`air.add_mod` and `air.mul_mod`) as
-covered here. The claims about calls of a contract refuse circuits.
+The whole range-check interval needs a stop below 2^64 and all present values below 2^128.
+Other segments need a base below 2^64 and valid whole prefixes. Their order follows from the counts.
+They depend on O6 for the range checks. They have no O6 of their own.
+
+[Chapter 2](spec/02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer) gives counterexamples
+and a six-call test using our own caller. Neither tests a deployed OS. The same distinction matters for
+`range_check`, `external_air`, `external_rc96`, source comparisons and
+[`optimized-to-original`](spec/os-assumptions.md#what-the-user-can-infer-from-a-report).
+
+**AddMod and MulMod are excluded.** A signature can still have an unused pointer, so a report can name
+`air.add_mod` or `air.mul_mod`. The stronger batch rules would still be required. The finished-call
+checker refuses circuit evaluation and failure proofs, and the chain replay refuses those pointers.
 
 ### The official front end
 

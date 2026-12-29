@@ -206,13 +206,13 @@ states these facts about an accepted run:
 
 - An address is a field element (`FieldMemory`).
 - The range-check segment is good (`RcAir`, the contract `air.range_check`). For contract entries this
-  also needs the operating system to chain the pointers. `rcAir_of_chain` proves it from the six
-  conditions O1 to O6 ([chapter 2](02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer)). The
+  also needs the operating system to chain the pointers. `rcAir_of_chain` proves it given the
+  whole range segment, at most 2^64 calls, the matching entry and O1 to O6 ([chapter 2](02-trust-base.md#contract-entry-points-receive-a-mid-segment-pointer)). The
   conditions are not proved for the deployed operating system and await human review.
 - Each builtin segment that the entry point receives computes its function between the pointer that went
   in and the one that came out (`BuiltinAir`: the contracts `air.pedersen`, `air.poseidon`, `air.bitwise`,
-  `air.ec_op` and `air.range_check96`). `F` names the hash and curve functions. That `F.pedersen` is the
-  Pedersen hash is not proved.
+  `air.ec_op` and `air.range_check96`). `F` names the hash and curve functions. Their agreement with the intended
+  Pedersen, Poseidon and EC operations remains an assumption.
 - If the class charges for builtins, the price table has the seven prices of the 2.22.0 runner
   (`PriceTable`). This is more than `runtime.builtin_costs`, which only bounds them. With other prices,
   another proof is needed.
@@ -221,7 +221,12 @@ states these facts about an accepted run:
 - Code, frame, arguments and calldata are public cells.
 
 The other segments need the operating system in the same way, with conditions of their own
-(`Trust.OsSegmentChain`). These are premises of a theorem and no axioms. The named contracts stay off in the release gate.
+(`Trust.OsSegmentChain`). The named contracts stay off in the release gate.
+The [audit of #163](os-assumptions.md) traces the premises and their limits. The ordinary class report
+uses `Certified.within`, with the platform rules assumed. It never checks a deployed OS or bootloader.
+`Certified.sound_in_chain` is a conditional way to supply those rules. A matching program hash alone
+does not supply them. The proof tracks no AddMod or MulMod use. An unused modular signature slot
+still requires a batch premise, and `inChain` refuses it.
 
 ### What it does not say
 
@@ -273,7 +278,9 @@ operations and builtin prices. The test
   calling program ([`chain.rs`](../../bench/host/runner/src/chain.rs)) hands the builtin pointers on and checks them as the
   conditions O1 to O6 ask. It is **not** the Starknet operating system. All premises of `Certified.sound_in_chain` must
   hold for each call. Then every cell with a check of the calling program and every cell of a builtin record
-  is changed, and every range check of the calls becomes `2^128`. The conditions must refuse each change;
+  is changed, and every range check of the calls becomes `2^128`. The conditions must refuse each change.
+  The test also changes the endpoints and each input and output pointer separately. It requires O1 or
+  O2 to fail as appropriate and checks the slot order against the official compiled class.
 - changes selectors, storage addresses, operands and immediates of the code. Every change must be refused.
   `--every-word` changes every word of the code;
 - changes the entry points, the Sierra program and the cost table. Each must be refused for its own reason.

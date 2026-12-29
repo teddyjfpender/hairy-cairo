@@ -21,7 +21,9 @@ checked and what remains.
   [Use the theorems in your own Lean project](docs/guide/lean-project.md). [A map of the Lean code](docs/reference/lean-map.md) lists the
   main theorems, and what to read to trust a result.
 - The argument about the builtins across the calls of a contract is now a theorem with six conditions on the operating system
-  of Starknet. [The assumptions](docs/assumptions.md) list them. Nobody has proved them for the deployed system.
+  of Starknet. [The assumptions](docs/assumptions.md) list them. Class reports now name the six conditions and exclude AddMod
+  and MulMod from this coverage. The [audit of the December 28 candidate](docs/spec/os-assumptions.md) adds conditional
+  bootloader lemmas, pointer controls and a historical OS hash comparison. All six remain open for the deployed system.
 - `make test-vm-agreement` compares our machine model with the one of cairo-vm-lean in Lean. It is optional and needs a
   checkout of that project. [Chapter 23](docs/spec/23-machine-models.md) says under which conditions the two agree.
 - For compiled code that passes a check, every accepted run is also a run of cairo-vm-lean, under premises about its length

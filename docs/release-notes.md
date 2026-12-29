@@ -8,7 +8,7 @@ These are the notes of v1.0.0-rc-alpha, an early candidate for v1.0.0 without a 
 ## hairy-cairo v1.0.0-rc-alpha
 
 **This is an early candidate, and not v1.0.0.** It has all work up to 28 December 2026 in one place, to build and to try. The complete
-check has **not** passed on this commit. Nobody has audited it, and no independent expert has reviewed the [assumptions](assumptions.md). Do not
+check has **not** passed on this commit. There has been no full release audit and no independent expert has reviewed the [assumptions](assumptions.md). Do not
 use a result for production.
 
 There are no programs to download. Build them from the source, as below. The [v0.2.0
@@ -53,7 +53,9 @@ details, and [the path for a contract](guide/README.md) comes next.
 The owner has not yet approved these for a final release, and no expert has reviewed them.
 
 - **Six conditions on the operating system of Starknet**, [O1 to O6](assumptions.md#builtins-across-calls), for claims about calls of a
-  contract. They replace an informal argument. That they are enough is proved. They themselves are not.
+  contract. Lean derives the per-call rules given those conditions, valid whole segments and the call bound.
+  The [technical audit](spec/os-assumptions.md) records a historical program-hash match. Correspondence to
+  deployed execution, the bootloader and proof system remains open. AddMod and MulMod are excluded.
 - **Our reader of Cairo contracts**, only for the comparison with the source. Reviews found fifteen sources that it had accepted wrongly. They
   are repaired, and there can be more.
 - **The premises of the [external call prover](assumptions.md#metered-call-prover)**, only if you turn it on.
