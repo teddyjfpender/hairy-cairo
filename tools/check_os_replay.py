@@ -365,6 +365,24 @@ def check_roots(url, header):
              and int(block['new_root'], 16) == header[i], f"wrong boundary at Starknet block {n}")
 
 
+def lean_trace(z, stream, main, steps):
+    """Give Lean the original sparse memory and every unfiltered trace row."""
+    from check_os_batch import relocate
+    root = Path(__file__).resolve().parents[1]
+    _, sizes = relocate(json.loads(z.read("metadata.json")))
+    with tempfile.TemporaryDirectory() as d:
+        memory, trace = Path(d) / "memory.bin", Path(d) / "trace.bin"
+        with z.open("memory.bin") as src, memory.open("wb") as dst:
+            import shutil
+            shutil.copyfileobj(src, dst)
+        trace.write_bytes(stream)
+        out = subprocess.check_output(
+            ["lake", "env", "lean", "-DwarningAsError=true", "--run", "../tools/check_os_trace.lean",
+             memory, trace, str(main), str(steps), *map(str, sizes)], cwd=root / "checker", text=True)
+        need(f"Lean checked {steps} transitions in sparse PIE memory." in out.splitlines(),
+             "Lean did not confirm the entire trace")
+
+
 def audit(path, args):
     from starkware.cairo.bootloaders.hash_program import HashFunction, compute_program_hash_chain
     from starkware.cairo.lang.vm.cairo_pie import CairoPieMetadata
@@ -386,6 +404,9 @@ def audit(path, args):
             compare_sites(meta.program, args.historical)
             stream = subprocess.check_output([args.runner.resolve(), saved])
             rows, frames = sites(stream, meta.program.main, steps)
+            checked = getattr(args, "lean", False)
+            if checked:
+                lean_trace(z, stream, meta.program.main, steps)
             del stream
             mem = Cells(z, meta)
             header = [mem[meta.builtin_segments["output"].index, i] for i in range(6)]
@@ -395,7 +416,7 @@ def audit(path, args):
                 check_roots(args.starknet, header)
             summary, identity = check(mem, meta, rows, frames, getattr(args, "observe_class", None))
             need(last-first+1 == mem[rows[meta.program.main][0].fp + 3], "wrong number of blocks")
-            summary.update(blocks=[first, last], steps=steps, sha256=digest, program_hash=hex(program_hash),
+            summary.update(blocks=[first, last], steps=steps, lean_steps=steps if checked else 0, sha256=digest, program_hash=hex(program_hash),
                            profile='historical' if args.historical else 'snapshot', starknet_rpc=bool(args.starknet),
                            ethereum_providers=len(args.eth), initial_root=hex(header[0]), final_root=hex(header[1]))
             return summary, identity
@@ -408,6 +429,7 @@ def main():
     parser.add_argument("--historical", action="store_true", help="only the pinned September 29 PIEs")
     parser.add_argument("--eth", action="append", default=[], help="Ethereum archive RPC")
     parser.add_argument("--starknet", help="Starknet mainnet RPC for boundary roots and hashes")
+    parser.add_argument("--lean", action="store_true", help="also check every VM step in Lean")
     parser.add_argument("--compare-split", action="store_true", help="supply left, right and joint PIEs in that order")
     args = parser.parse_args()
     if args.compare_split and len(args.pie) != 3:

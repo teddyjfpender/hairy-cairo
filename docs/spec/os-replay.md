@@ -112,3 +112,26 @@ Without `--historical` the checker requires the exact December 28 OS hash, pinne
 and a nonempty sequence of contract invocations. That mode still needs a matching block PIE.
 The dated hash check is independent of the Starknet boundary checks. Neither substitutes for
 a proof of OS behavior or the independent reviews.
+
+### Check each CPU transition in Lean
+
+Build the checker modules once and add `--lean` to a replay. For example, using the
+same runner, environment and files as above, from the repository root:
+
+```sh
+(cd checker && lake build --wfail HairyCairoChecker.Starknet.OsTrace)
+python3 -I tools/test_os_trace.py
+"$work/env/bin/python" -I tools/check_os_replay.py --historical --lean \
+  --runner "$work/target/release/os-replay" "$work/15627905-15627907.zip"
+```
+
+The [reader](../../tools/check_os_trace.lean) relocates the original memory records,
+keeps holes absent and decodes the complete register stream. It checks the first
+frame and includes the transition from the last instruction to the return segments.
+The [soundness lemma](../../checker/HairyCairoChecker/Starknet/OsTrace.lean) gives
+`Casm.Trace` from successful evaluation. Its window lemma extracts a `RunIn` when the
+selected PCs stay in the claimed code region. The file parser, VM and invocation
+of Lean remain part of the evidence pipeline. The run evaluates the decision
+procedure, without generating a kernel proof term for the input file. The three-block
+sample starting at 15,627,905 passed all 785,807 transitions. No input from that
+sample establishes a December program execution or the deployed verifier's rules.

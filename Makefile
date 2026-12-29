@@ -206,6 +206,7 @@ test-hs: hs rs lean check-corelib
 	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test $(CABAL_JOBS) --offline all
 
 test-lean: lean
+	$(PYTHON) tools/test_os_trace.py
 	cd spec && $(LAKE) env lean -DwarningAsError=true ../tools/check_contract_laws.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_rc_plan.lean

@@ -235,6 +235,7 @@ Rests on: `Refine`, `Sierra`, `Gas`. Used by: `--assume`, `hc-check qualify`.
 - `HairyCairoSpec.Trust.TaskChecks.task_range` in [OsTasks.lean](../../spec/HairyCairoSpec/Trust/OsTasks.lean): range checks for one bootloader task, given the outer checks.
 - `HairyCairoSpec.Trust.OsBatch.whole` in [OsBatch.lean](../../spec/HairyCairoSpec/Trust/OsBatch.lean): the whole-segment batch premise from a concrete sparse modular check and an agreeing memory.
 - `HairyCairoSpec.Trust.OsInvocation.dispatch` in [OsInvocation.lean](../../spec/HairyCairoSpec/Trust/OsInvocation.lean): a compiled Cairo 1 call from input selection through both frames and the complete pointer update.
+- [OsTrace.lean](../../checker/HairyCairoChecker/Starknet/OsTrace.lean) checks every VM transition and extracts contiguous runs from the same memory.
 - `HairyCairoSpec.Trust.OsNames.ports_agree` in [OsNames.lean](../../spec/HairyCairoSpec/Trust/OsNames.lean): the ABI port premise from the named selections and the actual class slot.
 - `HairyCairoSpec.Trust.OsSelect.update` in [OsSelect.lean](../../spec/HairyCairoSpec/Trust/OsSelect.lean): ordered return subset selection and the full compiled update.
 - `HairyCairoSpec.Trust.OsTaskRange.task_range` in [OsTaskRange.lean](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean): a direct task interval from the public segment, loader frames, 11 checks per task and the bit check.

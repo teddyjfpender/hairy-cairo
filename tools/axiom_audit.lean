@@ -228,6 +228,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsBatch.evaluated
 #print axioms HairyCairoSpec.Trust.OsBatch.failed
 #print axioms HairyCairoSpec.Trust.OsInvocation.dispatch
+#print axioms HairyCairoChecker.V1.OsTrace.trace
+#print axioms HairyCairoChecker.V1.OsTrace.window
+#print axioms HairyCairoChecker.V1.OsTrace.preserves
+#print axioms HairyCairoChecker.V1.OsTrace.periodic
 #print axioms HairyCairoSpec.Trust.OsNames.ports_agree
 #print axioms HairyCairoSpec.Trust.OsNames.tables
 #print axioms HairyCairoSpec.Trust.OsNames.unique
