@@ -1,3 +1,4 @@
+import Lean.Elab.Tactic.Basic
 import MeteredCounterTree
 import MeteredCounterNameProof
 
@@ -72,10 +73,19 @@ private theorem join (r : Result) (h : header r)
 private theorem exact_header (f : String → Nat) : header (elaborated f) := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
-private theorem exact_create (f : String → Nat) : atEntry (elaborated f) 0 = some createEntry := by rfl'
-private theorem exact_read (f : String → Nat) : atEntry (elaborated f) 1 = some readEntry := by rfl'
-private theorem exact_inc (f : String → Nat) : atEntry (elaborated f) 2 = some incEntry := by rfl'
-private theorem exact_dec (f : String → Nat) : atEntry (elaborated f) 3 = some decEntry := by rfl'
+-- Supply only Eq.refl on the expected entry. Let the kernel check the
+-- conversion from the elaborated tree, avoiding a second expensive
+-- reduction in the tactic elaborator. No external computation is used.
+local macro "entry_refl" : tactic =>
+  `(tactic| run_tac do
+    let goal ← Lean.Elab.Tactic.getMainGoal
+    let some (_, _, rhs) := (← goal.getType).eq? | throwError "expected an entry equality"
+    goal.assign (← Lean.Meta.mkEqRefl rhs))
+
+private theorem exact_create (f : String → Nat) : atEntry (elaborated f) 0 = some createEntry := by entry_refl
+private theorem exact_read (f : String → Nat) : atEntry (elaborated f) 1 = some readEntry := by entry_refl
+private theorem exact_inc (f : String → Nat) : atEntry (elaborated f) 2 = some incEntry := by entry_refl
+private theorem exact_dec (f : String → Nat) : atEntry (elaborated f) 3 = some decEntry := by entry_refl
 
 theorem actions (fallback : String → Nat) :
     (let path := ["cairo_level_tests", "contracts", "new_syntax_test_contract"]
