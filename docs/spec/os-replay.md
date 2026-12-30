@@ -380,7 +380,7 @@ modular activity reports zero rows. Such a run gives no nonempty batch evidence.
 
 ```sh
 (cd spec && lake build --wfail HairyCairoSpec.Trust.OsBatchFailure)
-(cd spec && lake env lean -DwarningAsError=true --run ../tools/check_os_batch.lean --self-test)
+(cd checker && lake --wfail exe hc-os-batch --self-test)
 python3 -I tools/check_os_batch.py --historical "$work/15630654-15630683.zip"
 ```
 

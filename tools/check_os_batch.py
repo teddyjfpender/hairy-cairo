@@ -1,8 +1,8 @@
 """Extract sparse modular evidence and check the existing Lean batch model.
 
 Build once from the repository root:
-  (cd spec && lake build --wfail HairyCairoSpec.Trust.OsBatchFailure)
-  (cd spec && lake env lean -DwarningAsError=true --run ../tools/check_os_batch.lean --self-test)
+  (cd checker && lake --wfail build hc-os-batch)
+  (cd checker && lake --wfail exe hc-os-batch --self-test)
   python3 -I tools/check_os_batch.py --historical path/to/15630654-15630683.zip
 
 The default compares the OS header hash with the December snapshot using the
@@ -245,8 +245,8 @@ def audit(pie, historical, *, allow_empty=False, replay=None):
             print(*ends, file=out)
             for key, value in sorted(cells.items()):
                 print(key, value, file=out)
-        result = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
-                        "../tools/check_os_batch.lean", str(path)], cwd=ROOT/"spec", check=True, stdout=subprocess.PIPE, text=True)
+        result = subprocess.run(["lake", "--wfail", "exe", "hc-os-batch", str(path)],
+                                cwd=ROOT/"checker", check=True, stdout=subprocess.PIPE, text=True)
         counts = compare(ends, cells)
         a, b = (counts[name]["rows"] for name in FAMILIES)
         need(f"Checked {a} AddMod and {b} MulMod rows in {len(cells)} observed cells."

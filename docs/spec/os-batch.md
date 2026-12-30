@@ -105,7 +105,7 @@ the arithmetic projection. Adding the code and execution cells gave
 ```sh
 python3 -IB tools/test_os_batch.py
 python3 -IB tools/test_os_circuits.py
-(cd spec && lake env lean --run ../tools/check_os_batch.lean --self-test)
+(cd checker && lake --wfail exe hc-os-batch --self-test)
 ```
 
 The Python controls perturb every state register, hint operands,
