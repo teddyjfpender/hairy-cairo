@@ -12,8 +12,8 @@ here that a deployed check fails.
 The [compiled proofs](#compiled-proofs-and-remaining-inputs) now reduce each assumption to
 specific execution and correspondence obligations. We [matched an outer proof registration
 to the December state update](os-binding.md) and [replayed 36 historical blocks](os-replay.md).
-Those blocks use an earlier OS. [Eight local executions](os-replay.md#december-replay)
-match the pinned December program and checked public roots. The December registration exposes the outer proof and its outputs. The inner OS frames remain unknown.
+Those blocks use an earlier OS. [Ten local executions](os-replay.md#december-replay)
+match the pinned December program and the cached boundary roots. The December registration exposes the outer proof and its outputs. The inner OS frames remain unknown.
 
 See also the [December block and class inventory](os-corpus.md), [Sierra identities](os-class-identity.md),
 [class rebuild differences](os-class-rebuild.md) and [historical builtin value checks](os-records.md).
@@ -188,7 +188,9 @@ recursive proof still requires separate evidence.
 The [combined trace](os-binding.md#one-combined-cpu-trace-for-block-20217068)
 checks a local example on one memory. A simple loader took 132,459 steps and the
 OS took 358,669 steps on block 20,217,068. The example uses a Pedersen program load.
-Neither that choice nor the direct task layout follows from the public registration.
+The [paired replay](os-loader-run.md#two-calls-in-one-execution) repeats the same body twice.
+Lean checks all 981,598 steps and the shared range boundary. This adds no distinct December block.
+Neither the commitment choice nor the direct task layout follows from the public registration.
 
 ### Which calls count
 
@@ -270,7 +272,7 @@ nonempty successful and failed calls are exercised across segment slices.
 | [December class rebuilds](os-class-rebuild.md) | 154 Sierra identities matched. 150 rebuilt classes matched words, segment declarations and entry tables. | Four positive segment declarations differ. Three of the ten shortest classes pass the whole-class finished-call check conditionally. Eleven of 25 entries in the eight checked tables passed. That does not supply the remaining premises at dispatch. |
 | [December class roots](os-class-state.md) | Verified 1,500 headers and 154 class memberships under a common root at 1,501 block boundaries. All four disputes resolve to the unsegmented Blake2s candidate. | The header commitments do not attest to the RPC call tree or the memory loaded during each transaction. |
 | [Numeric records](os-records.md) | All 75,309 observed outputs matched the pinned reference. | 20,029 missing output lanes. A calculated replacement is a proposed completion. |
-| [December OS replay](os-replay.md#december-replay) | Lean checked 7,102,335 steps across eight local executions with proposed completions. Both readers matched 146 frames including three legacy frames and 1,460 validation rows. | 6,754 missing output cells. No failed return, zero-slot frame or replacement. No inner proof memory. |
+| [December OS replay](os-replay.md#december-replay) | Lean checked 9,493,650 steps across ten sparse local executions. Both readers matched 242 frames including three legacy frames and 2,420 validation rows. | 7,774 missing output cells. No failed return, zero-slot frame or replacement. No inner proof memory. |
 | [Historical OS replay](os-replay.md) | Secure VM replay on 36 distinct mainnet blocks, 712 calls, 7,120 row checks and 21,840 rejected changes to observations. Two overlapping subruns reproduce the joined call sequence and roots. | Older OS. All calls returned successfully. These historical blocks cannot supply December branch coverage. No claim about arbitrary paths. Batch contents have a separate test. |
 
 In a focused replay of the six calls, the CASM words matched the upstream compiler. Lean accepted

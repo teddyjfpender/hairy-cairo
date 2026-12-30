@@ -80,10 +80,11 @@ digest. The driver removes inherited compiler overrides, checks both
 executables and binds the requested compiler digest in the report.
 Digests alone cannot authenticate the compiler or the execution.
 
-The compatibility build generated six of the [eight pinned runs](os-replay.md#december-replay),
+The compatibility build generated seven of the [ten pinned runs](os-replay.md#december-replay),
 including the pilot at 20,216,429. The end-to-end driver also generated and
-checked 20,216,797 with nine calls and one library syscall. The other two
-runs used the original compiler. The host choice is recorded per archive.
+checked 20,216,797 with nine calls and one library syscall. Two runs
+used the original compiler. The archive at 20,216,963 lacks a confirmed
+generator build. Its report identifies the archive and replay runner only.
 
 ## Select inputs
 

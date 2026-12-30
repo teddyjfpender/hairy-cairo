@@ -137,30 +137,30 @@ an accepted proof admits this completion. Other memory holes remain absent.
 
 ### Does the upstream VM accept the same execution after filling the outputs?
 
-Yes, for [all eight December archives](os-replay.md#december-replay).
+Yes, for [all ten December archives](os-replay.md#december-replay).
 The [comparison](../../tools/check_os_completion.py) appends exactly the
 proposed output cells to a temporary copy. It checks the six ordinary
 record families again with every output required. It then runs the pinned
 VM on both files and compares the unrelocated PC segment, PC offset, AP and
-FP at every step. All 7,102,335 rows matched byte for byte.
+FP at every step. All 9,493,650 rows matched byte for byte.
 
 | Segment | Records | Observed outputs checked | Proposed fills |
 | --- | ---: | ---: | ---: |
-| RangeCheck | 371,697 | 0 | 0 |
+| RangeCheck | 495,564 | 0 | 0 |
 | RangeCheck96 | 20,865 | 0 | 0 |
-| Pedersen | 12,955 | 12,955 | 0 |
-| Poseidon | 2,006 | 2,810 | 3,208 |
-| Bitwise | 1,773 | 1,773 | 3,546 |
-| EC-op | 75 | 150 | 0 |
-| **Total** | **409,371** | **17,688** | **6,754** |
+| Pedersen | 20,060 | 20,060 | 0 |
+| Poseidon | 2,593 | 3,791 | 3,988 |
+| Bitwise | 1,893 | 1,893 | 3,786 |
+| EC-op | 84 | 168 | 0 |
+| **Total** | **541,059** | **25,912** | **7,774** |
 
 Both range families have inputs only. The proposed fills cover every
-missing output of 1,604 partial Poseidon and 1,773 partial bitwise records.
+missing output of 1,994 partial Poseidon and 1,893 partial bitwise records.
 Each report pins the original archive, runner, proposed bytes and common
 trace digest under `local_completion`. The copies are discarded. The original
 archives all fail the complete-output requirement. The prover's memory
 remains unknown. Run the [offline regression](os-replay.md#offline-check)
-with both binaries to repeat the eight comparisons, or check one file.
+with both binaries to repeat the ten comparisons, or check one file.
 
 ```sh
 "$work/env/bin/python" -I tools/check_os_completion.py --runner "$runner" \

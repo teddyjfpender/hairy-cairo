@@ -2,24 +2,27 @@
 
 ## December replay
 
-Eight local executions match the pinned OS program. Lean checked every
-transition on a proposed memory completion. The two readers agreed on
-146 frames and 1,460 validation rows. Rejections count changes to recorded
+Ten local executions match the pinned OS program. Lean checked every
+transition in the original sparse images. The reference completions
+also reproduced the same register traces. The two readers agreed on
+242 frames and 2,420 validation rows. Rejections count changes to recorded
 observations in the checker controls. They do not count rejected proofs.
 
 | Block | Steps | Calls | Rejections | Ordinary records | Observed outputs | Proposed fills |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | [20,216,429](../../conformance/starknet-host/os-20216429.json) | 240,266 | 4 | 149 | 11,059 | 835 | 224 |
 | [20,216,482](../../conformance/starknet-host/os-20216482.json) | 351,310 | 7 | 245 | 17,497 | 1,200 | 296 |
+| [20,216,537](../../conformance/starknet-host/os-20216537.json) | 2,059,899 | 88 | 2,837 | 116,868 | 7,079 | 666 |
 | [20,216,624](../../conformance/starknet-host/os-20216624.json) | 179,202 | 2 | 87 | 7,520 | 664 | 152 |
 | [20,216,734](../../conformance/starknet-host/os-20216734.json) | 568,052 | 9 | 305 | 31,037 | 1,491 | 290 |
 | [20,216,797](../../conformance/starknet-host/os-20216797.json) | 1,094,232 | 9 | 317 | 61,097 | 1,736 | 438 |
+| [20,216,963](../../conformance/starknet-host/os-20216963.json) | 331,416 | 8 | 273 | 14,820 | 1,145 | 354 |
 | [20,217,010](../../conformance/starknet-host/os-20217010.json) | 1,989,722 | 49 | 1,595 | 136,682 | 5,009 | 4,038 |
 | [20,217,068](../../conformance/starknet-host/os-20217068.json) | 358,669 | 8 | 279 | 17,832 | 1,451 | 314 |
 | [20,217,359](../../conformance/starknet-host/os-20217359.json) | 2,320,882 | 58 | 1,889 | 126,647 | 5,302 | 1,002 |
-| Total | 7,102,335 | 146 | 4,866 | 409,371 | 17,688 | 6,754 |
+| Total | 9,493,650 | 242 | 7,976 | 541,059 | 25,912 | 7,774 |
 
-The 17 transactions include 143 returning Cairo 1 frames and three legacy
+The 21 transactions include 239 returning Cairo 1 frames and three legacy
 frames. Blocks 20,216,797 and 20,217,010 each enter one library syscall.
 No frame demonstrated a failed return or an empty builtin list. No
 replacement was observed. Only [one block](#checking-modular-data) had
@@ -43,9 +46,13 @@ and ten return words. Of 17,832 ordinary records, 1,451 output cells were
 observed and checked. The proposed completion supplied 314 missing outputs.
 Strict mode refuses this archive. Neither modular segment has rows.
 
-The two largest heights use the original VM host. The other six use
+Blocks 20,217,068 and 20,217,359 use the original VM host. Seven use
 the [Sierra 1.10 adapter](os-generate.md#sierra-1100-and-the-pinned-host-compiler).
-Each report records its build profile and binary digests. The reverted Invoke
+For 20,216,963 the originating generator build is unknown. Its bytes,
+program, runner and replay results are pinned. The two new samples at
+20,216,537 and 20,216,963 were checked against the offline class and
+dispatch inventory. Their corpus fields record zero live RPC providers.
+The [public qualification](os-qualify.md) is a separate measurement. The reverted Invoke
 at 20,216,624 had two observed returning frames. The receipt status cannot
 supply a failed contract frame or an execution subtree.
 
@@ -82,7 +89,7 @@ successful deployment or persistence after a revert.
 The test checks the digest of the gzip wrapper for 20,217,359 and of
 the unwrapped ZIP. For manual use, run
 `gzip -dc conformance/starknet-host/os-20217359.zip.gz > "$work/os-20217359.zip"`.
-The other seven ZIPs need no unpacking.
+The other nine ZIPs need no unpacking.
 
 Run the offline regression from the repository root with the VM runner and
 built CLI. Without both options it checks only the static files. With both

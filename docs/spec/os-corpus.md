@@ -9,8 +9,8 @@ The [saved inventory](../../conformance/starknet-host/os-corpus.json) records th
 **These are RPC observations.** They locate examples for the [PIE replay](os-replay.md).
 The Core output identifies an OS hash, but it does not expose the instruction trace or the
 memory of its inner runs. The [separate VM regression](os-replay.md#december-replay) includes
-eight matching December blocks with 146 calls. This leaves at least **92 more
-distinct blocks and 9,854 more calls** for the 100-block and 10,000-call
+ten matching December blocks with 242 calls. This leaves at least **90 more
+distinct blocks and 9,758 more calls** for the 100-block and 10,000-call
 target. Only fresh VM observations count. The RPC counts below remain separate.
 
 | RPC observation | December 28 update |
