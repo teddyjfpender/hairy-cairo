@@ -243,6 +243,8 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.Concrete.code
 #print axioms HairyCairoChecker.V1.Starknet.Concrete.walk
 #print axioms HairyCairoChecker.V1.Starknet.Concrete.verify
+#print axioms HairyCairoChecker.V1.Starknet.Concrete.read_extension
+#print axioms HairyCairoChecker.V1.Starknet.Concrete.observe
 #print axioms HairyCairoChecker.V1.Starknet.Concrete.Checked.firstReturn
 #print axioms HairyCairoChecker.V1.Starknet.Concrete.Checked.sierra
 #print axioms HairyCairoChecker.V1.MeteredWrapper.placed_image
