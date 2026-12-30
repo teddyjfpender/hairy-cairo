@@ -316,6 +316,8 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsCircuits.atPointer
 #print axioms HairyCairoChecker.V1.OsCircuits.success
 #print axioms HairyCairoChecker.V1.OsCircuits.failed
+#print axioms HairyCairoChecker.V1.OsCircuitVisit.evaluated
+#print axioms HairyCairoChecker.V1.OsCircuitVisit.in_call
 #print axioms HairyCairoChecker.V1.OsTrace.window
 #print axioms HairyCairoChecker.V1.OsTrace.preserves
 #print axioms HairyCairoChecker.V1.OsTrace.periodic

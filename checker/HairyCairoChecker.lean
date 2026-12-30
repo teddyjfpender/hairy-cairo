@@ -218,6 +218,7 @@ import HairyCairoChecker.Starknet.OsDispatchBudget
 import HairyCairoChecker.Starknet.OsDispatchCalls
 import HairyCairoChecker.Starknet.OsObserved
 import HairyCairoChecker.Starknet.OsCircuits
+import HairyCairoChecker.Starknet.OsCircuitVisit
 import HairyCairoChecker.Starknet.PricePath
 import HairyCairoChecker.Starknet.Report
 import HairyCairoChecker.Contract.Report
