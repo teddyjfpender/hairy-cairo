@@ -55,6 +55,19 @@ class OuterPage(unittest.TestCase):
                         binding.check_loader_fragments(pin, self.program)
                     self.program[i] -= 1
 
+    def test_joined_fixture_cuts(self):
+        doc = json.loads(cuts.JOINED.read_text())
+        source = json.loads(binding.BINDING.with_name("os-20217068.json").read_text())["replay"]
+        self.assertEqual(doc["os_steps"], source["steps"])
+        self.assertEqual(doc["loader_steps"], 1339 + 8*doc["pedersen_instances"])
+        self.assertEqual(doc["steps"], doc["loader_steps"]+doc["os_steps"])
+        self.assertEqual(doc["steps"], 491128)
+        obs = doc["cuts"]
+        self.assertEqual(obs["loader_resume_step"]-obs["os_entry_step"], doc["os_steps"])
+        self.assertEqual(obs["os_start"]-obs["loader_start"], len(binding.MAIN_BUILTINS))
+        self.assertEqual(obs["os_stop"]-obs["loader_start"], obs["range_cells_present"])
+        self.assertEqual(obs["os_stop"]-obs["os_split"], 542)
+
     def test_public_memory_order(self):
         pairs = self.page()
         self.assertEqual((len(pairs), binding.MASK), (1218, 0x97))
@@ -388,6 +401,25 @@ class OuterPage(unittest.TestCase):
             sizes = [v*w for v, w in zip(counts, binding.WIDTHS, strict=True)]
             with self.subTest(mask=mask):
                 self.assertEqual(cuts.execute(self.pin, 0, [0], 112, sizes, subset), counts)
+
+    @unittest.skipUnless(find_spec("starkware"), "use the OS rebuild environment")
+    def test_full_loader_path(self):
+        from starkware.cairo.bootloaders.hash_program import HashFunction, compute_program_hash_chain
+        from starkware.cairo.lang.compiler.program import StrippedProgram
+
+        program = StrippedProgram(prime=binding.P, data=[23], builtins=binding.MAIN_BUILTINS, main=0)
+        value = compute_program_hash_chain(program, HashFunction.PEDERSEN)
+        sizes = [2*w for w in binding.WIDTHS]
+        self.assertEqual(cuts.direct(self.pin, 0, [23], 112, sizes), (1459, 15, value))
+
+    @unittest.skipUnless(find_spec("starkware"), "use the OS rebuild environment")
+    def test_snapshot_boundary(self):
+        path = binding.BINDING.with_name("os-20217068.zip")
+        first, last, main, program, length, sizes = cuts.read_boundary(path, historical=False)
+        self.assertEqual((first, last, main, len(program), length), (20217068, 20217068, 16090, 16376, 279648))
+        self.assertEqual(sizes, [74, 3387, 16485, 0, 20, 126, 0, 1176, 0, 0, 0])
+        with self.assertRaisesRegex(ValueError, "historical OS"):
+            cuts.read_boundary(path)
 
     def test_column_execution_order(self):
         source = """func eval_example(point: felt) -> (res: felt) {

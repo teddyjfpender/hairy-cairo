@@ -1,0 +1,22 @@
+{
+  "block": 20217068,
+  "cuts": {
+    "bit_check_step": 490534,
+    "loader_resume_step": 490122,
+    "loader_start": 569025,
+    "os_entry_step": 131453,
+    "os_exit_step": 490097,
+    "os_split": 584979,
+    "os_start": 569036,
+    "os_stop": 585521,
+    "range_cells_present": 16496
+  },
+  "loader_steps": 132459,
+  "memory_cells": 565802,
+  "memory_sha256": "42c29e24b82dae2639efa49c9f6de6a543de14637c77a387cfdddf0ef6bb184f",
+  "os_steps": 358669,
+  "pedersen_instances": 16390,
+  "program_hash_pedersen": "0x4e105dc8569222f23d724f5e8695096976ef2ef3a29f685a75240a0335af195",
+  "steps": 491128,
+  "trace_sha256": "d6da1f51d8a968e4f43b948d5662ff53025504ffd4795772a86fbc5de84803ad"
+}

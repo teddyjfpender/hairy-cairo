@@ -358,6 +358,51 @@ The public output pages do not provide these private frames, the schedule or evi
 that a particular direct task actually ran this OS. Only selected code fragments and
 the call target are constrained here. The full program identity remains a separate check.
 
+### One combined CPU trace for block 20,217,068
+
+The [December PIE](os-replay.md#december-replay) provides an execution of the pinned
+OS. The [loader check](../../tools/check_os_loader_cut.py) creates a local caller for it.
+The caller starts at word 665 of the deployed outer image, where the simple loader
+begins. A single task uses all eleven declared builtins. The caller's own program load
+uses the Pedersen branch. Its local program commitment is therefore different from
+the Blake identifier independently used to match the OS to the checkpoint.
+
+The caller executes in cairo-lang without running hints. The checker supplies the
+segment addresses, selector bits, whole-instance counts, 64-bit decomposition witnesses
+and all 16,390 Pedersen instances using the library function. A fresh upstream VM run
+produces the OS register trace. The checker relocates every recorded OS memory cell,
+including pointers into the program and the extra data segment, into the same memory
+as the caller. The two empty return segments resolve to the actual saved FP and PC.
+Overlapping assignments must agree.
+
+The [recorded observation](../../conformance/starknet-host/os-loader-joined.json) covers
+**491,128 consecutive CPU transitions**. Of these, 132,459 belong to the loader and
+358,669 to the OS. The checker inserts the body between the two caller portions and
+passes the entire trace and 565,802 sparse cells to `hc-os-trace`. The Lean executable
+checks each transition, including the call and return. It runs the generic CPU check
+for entry 665. The separate [OS replay](os-replay.md#december-replay) checks call
+windows, builtin rules and the proposed completion of the OS memory.
+
+The combined trace enters the OS at step 131,453, enters its closing code at 490,097,
+resumes the caller at 490,122 and reaches the 64-bit check at 490,534. Indices start
+at zero. All 16,496 cells in the local range interval are present and below 2^128.
+
+| Use | Local half-open interval | Cells |
+| --- | --- | ---: |
+| Loader's validation | [569,025, 569,036) | 11 |
+| OS before the transaction range | [569,036, 584,979) | 15,943 |
+| Transaction range | [584,979, 585,521) | 542 |
+
+The first OS cell contains 542. The pointer at the start of the transaction range
+comes from the OS frame. The interpreter checks its relation to the input, the return
+and the value at the first OS cell. For the caller, 242 pinned instruction words
+support the Lean fragment proofs. A further 118 words support the concrete VM run.
+
+This experiment uses a locally chosen relocation, task count, caller and program
+hash function. It supplies an example of the direct path and leaves the actual SHARP
+schedule, inner layout, recursive layers, missing OS builtin outputs and deployment
+correspondence open. The public marker on each Core update selects the aggregator.
+
 ### Exercising those instructions on recorded boundaries
 
 The [VM check](../../tools/check_os_loader_cut.py) runs short pieces of the loader in
@@ -388,6 +433,11 @@ four rows. The final row exercises both modular header advances in the local cal
 range consumption alone exceeds the entire observed outer use of 146,530. Separate synthetic
 frames exercise every one of the 2,048 ordered subsets, including the empty set. These are
 selector tests and make no assertion about which task headers a full pipeline permits.
+
+The optional `--simple` comparison runs the complete local caller on each of these four
+historical boundaries. Each spends 132,355 loader steps and 16,377 Pedersen instances.
+These four comparisons omit the OS body. Only the December comparison above includes
+the body and checks the combined CPU trace.
 
 The [direct task proof](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) also uses words 58–84,
 the [same validator](../../spec/HairyCairoSpec/Trust/OsValidate.lean) as the OS. The loader checks
@@ -440,11 +490,20 @@ cmp conformance/starknet-host/os-inclusion.json "$work/os-inclusion.json"
 cmp conformance/starknet-host/os-receipts.json "$work/os-receipts.json"
 ```
 
+For the combined December replay, use the [VM runner](os-replay.md#reproduction)
+and built Lean checker. This command runs offline and checks the memory and trace digests.
+
+```sh
+(cd checker && lake --wfail build hc-os-trace)
+"$work/env/bin/python" -I tools/check_os_loader_cut.py --runner "$runner" \
+  --checker checker/.lake/build/bin/hc-os-trace
+```
+
 With the four [historical archives](os-replay.md#reproduction) in `$work`, run the
 boundary checks and synthetic subset controls together or individually.
 
 ```sh
-"$work/env/bin/python" -I tools/check_os_loader_cut.py --subsets \
+"$work/env/bin/python" -I tools/check_os_loader_cut.py --subsets --simple \
   "$work/15627902-15627904.zip" "$work/15627905-15627907.zip" \
   "$work/15627902-15627907.zip" "$work/15630654-15630683.zip"
 ```
