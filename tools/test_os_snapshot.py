@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_os_snapshot as snapshot  # noqa: E402
@@ -43,6 +44,15 @@ class SnapshotTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"word {pc} differs"):
                 snapshot.check_words(program)
             program[pc] ^= 1
+
+    def test_pinned_fragments_in_december_replay(self):
+        with zipfile.ZipFile(snapshot.SNAPSHOT.with_name("os-20217068.zip")) as replay:
+            program = json.loads(replay.read("metadata.json"))["program"]
+        self.assertEqual(program["main"], 16090)
+        data = program["data"]
+        snapshot.check_words(data)
+        self.assertEqual(data[8899], 0x1104800180018000)
+        self.assertEqual((8899 + data[8900]) % snapshot.PRIME, 1373)
 
     def test_reads_all_getters_at_one_block(self):
         with contextlib.redirect_stdout(io.StringIO()):

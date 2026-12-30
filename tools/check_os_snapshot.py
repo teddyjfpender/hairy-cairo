@@ -74,6 +74,7 @@ SITES = {
     "update_builtin_ptrs": (1501, 1529),
     "select_input_builtins": (2404, 2420),
     "cairo1": (6905, 6935),
+    "cairo0_context": (8889, 8906),
     "cairo0": (8906, 8923),
     "main_exit": (16148, 16170),
 }
@@ -114,6 +115,7 @@ def check_lean_fragments():
         ("widths", "OsValidate", "widthWords", 0),
         ("get_ap", "OsValidateFrame", "apWords", 0),
         ("cairo1", "OsValidateFrame", "frameWords", 8),
+        ("cairo0_context", "OsLegacy", "contextWords", 0),
         ("cairo0", "OsValidateFrame", "legacyWords", 0),
     ]:
         same(f"{module}.{name}", lean_words(module, name), pinned[key][start:])
@@ -135,7 +137,8 @@ def check_sites(program):
     same("main builtin slots", list(program.builtins), MAIN_BUILTINS)
     check_words(program.data)
     # Word offsets before relocation. These are spot checks, not proofs of control flow.
-    for pc, target in [(1518, 1388), (6911, 2404), (6933, 1501), (8921, 1501), (16150, 284), (16154, 14)]:
+    for pc, target in [(1518, 1388), (6911, 2404), (6933, 1501), (8899, 1373),
+                       (8921, 1501), (16150, 284), (16154, 14)]:
         same(f"call rel at {pc}", program.data[pc], 0x1104800180018000)
         same(f"destination at {pc}", (pc + program.data[pc + 1]) % program.prime, target)
     for pc, file, line in [(1384, "validate_builtins", 18), (6918, "execute_entry_point", 246),
