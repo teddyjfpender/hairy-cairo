@@ -139,10 +139,10 @@ private theorem outcome_settled {H : Heap} (total : ∀ a, (H a).isSome) (bs : L
 
 /-! ## One entry point -/
 
-/-- The ordinary typing conclusion, specialized to one System pointer and one
-snapshot. All builtin, gas and calldata operands still range over their usual domains. -/
-def TypedAt (p : Sierra) (md : Meta) (f : SFunc) (n : Nat) (system : Felt) (m : Memory) : Prop :=
-  ∀ (bs : List Felt) (gas a b : Felt), bs.length = n → gas.val < 2 ^ 64 → ∀ limit,
+/-- The argument widths, execution safety and result widths used by replay. -/
+def TypedInput (p : Sierra) (md : Meta) (f : SFunc) (n : Nat) (system : Felt) (m : Memory)
+    (bs : List Felt) (gas a b : Felt) : Prop :=
+  bs.length = n → gas.val < 2 ^ 64 → ∀ limit,
     Tabled p md ⟨m, limit⟩ →
     let V := Refine.Env.ofList (f.params.map Prod.fst)
       (bs.map ([·]) ++ [[gas], [system], [a, b]] : List Value)
@@ -150,14 +150,24 @@ def TypedAt (p : Sierra) (md : Meta) (f : SFunc) (n : Nat) (system : Felt) (m : 
       ∀ vs, Returns (strictMeaning p md) ⟨m, limit⟩ f.entry V vs →
         vs.map List.length = List.replicate n 1 ++ [1, 1, 3]
 
+/-- The ordinary typing conclusion, specialized to one System pointer and one
+snapshot. All builtin, gas and calldata operands still range over their usual domains. -/
+def TypedAt (p : Sierra) (md : Meta) (f : SFunc) (n : Nat) (system : Felt) (m : Memory) : Prop :=
+  ∀ (bs : List Felt) (gas a b : Felt), TypedInput p md f n system m bs gas a b
+
+/-- Typing at one checked post-entry gas value. Builtins, calldata pointers
+and the position of the price table remain arbitrary. -/
+def TypedAtGas (p : Sierra) (md : Meta) (f : SFunc) (n : Nat) (system : Felt) (m : Memory)
+    (gas : Felt) : Prop :=
+  ∀ (bs : List Felt) (a b : Felt), TypedInput p md f n system m bs gas a b
+
 /-- Specialize a universal entry-point certificate to one memory and one System pointer. -/
 theorem Typed.atMemory {md : Meta} {f : SFunc} {n : Nat} (h : Typed p md f n) (system : Felt) (m : Memory) :
     TypedAt p md f n system m :=
   fun bs gas a b len small limit => h bs gas system a b len small ⟨m, limit⟩
 
-/-- Replay needs the typing theorem only at the actual memory and System pointer.
-Both ordinary certificates and concrete witnesses use the same backend proof. -/
-theorem runAt {b : Class Artifact} (enclosed : Enclosed p b.code) (small : p.stmts.size < 2 ^ 64)
+/-- A typed execution at the post-entry gas of this frame suffices for replay. -/
+theorem runAtGas {b : Class Artifact} (enclosed : Enclosed p b.code) (small : p.stmts.size < 2 ^ 64)
     {plan : Array (Option Place)} {plans : Plans} (thread : threadOk p b.code.md (port p b.code.md) plan = true)
     (segments : ∀ K, employs p b.code.md K = true → threadOk p b.code.md (portOf p b.code.md K) (plans K) = true)
     {k e : Nat} {i : Frame cap} {s : Seat} {m : Memory} {n : Nat} {z : Registers}
@@ -166,7 +176,7 @@ theorem runAt {b : Class Artifact} (enclosed : Enclosed p b.code) (small : p.stm
     (outputs : widths p f = List.replicate w 1 ++ [1, 1, 3])
     (place : bound (f.params.map Prod.fst) (w + 1) = some x)
     (planned : (plan[f.entry]?).join = some ⟨some x, w + 1⟩)
-    (typed : TypedAt p b.code.md f w s.pointers.system m)
+    (typed : TypedAtGas p b.code.md f w s.pointers.system m (Felt.ofNat' (i.gas.val - entryCost)))
     (carried : ∀ K, employs p b.code.md K = true → Carried p (plans K) K f w)
     (found : b.find i = some e) (fits : ∀ f, home p b.code e = some f → s.Fits p b.code f i)
     (acc : EndToEnd.Accepts (platform F p cap) b i s m n z)
@@ -193,7 +203,7 @@ theorem runAt {b : Class Artifact} (enclosed : Enclosed p b.code) (small : p.stm
   have gas : (Felt.ofNat' (i.gas.val - entryCost)).val < 2 ^ 64 := by
     rw [Felt.val_ofNat']
     exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.lt_of_le_of_lt (Nat.sub_le _ _) i.gas.isLt)
-  have safe := typed s.pointers.builtins _ (Felt.ofNat' s.pointers.data)
+  have safe := typed s.pointers.builtins (Felt.ofNat' s.pointers.data)
     (Felt.ofNat' (s.pointers.data + i.calldata.val.length)) count gas (s.layout.base + b.code.casm.bytecode.toList.length)
     tabled
   rcases backend.traced enclosed.checked enclosed.complete entry sizes load region total rfl rfl params with
@@ -258,6 +268,27 @@ theorem runAt {b : Class Artifact} (enclosed : Enclosed p b.code) (small : p.stm
   obtain rfl := alike.eq conforms
   exact ⟨outcome_settled total .., rfl, f, index, ⟨m, _⟩, s.pointers, _, _, sizes, total, field, tabled,
     calldata_read data input, fixed.project (both_covers (F := F) (K := .pedersen)).1, read, rfl⟩
+
+/-- Replay needs the typing theorem only at the actual memory and System pointer.
+Both ordinary certificates and concrete witnesses use the same backend proof. -/
+theorem runAt {b : Class Artifact} (enclosed : Enclosed p b.code) (small : p.stmts.size < 2 ^ 64)
+    {plan : Array (Option Place)} {plans : Plans} (thread : threadOk p b.code.md (port p b.code.md) plan = true)
+    (segments : ∀ K, employs p b.code.md K = true → threadOk p b.code.md (portOf p b.code.md K) (plans K) = true)
+    {k e : Nat} {i : Frame cap} {s : Seat} {m : Memory} {n : Nat} {z : Registers}
+    {f : SFunc} {w x : Nat} (index : p.funcs[k]? = some f) (there : home p b.code e = some f)
+    (inputs : p.sizesOf (f.params.map Prod.snd) = .ok (List.replicate w 1 ++ [1, 1, 2]))
+    (outputs : widths p f = List.replicate w 1 ++ [1, 1, 3])
+    (place : bound (f.params.map Prod.fst) (w + 1) = some x)
+    (planned : (plan[f.entry]?).join = some ⟨some x, w + 1⟩)
+    (typed : TypedAt p b.code.md f w s.pointers.system m)
+    (carried : ∀ K, employs p b.code.md K = true → Carried p (plans K) K f w)
+    (found : b.find i = some e) (fits : ∀ f, home p b.code e = some f → s.Fits p b.code f i)
+    (acc : EndToEnd.Accepts (platform F p cap) b i s m n z)
+    {t : Trace Request Reply} {o : Outcome} {c : Nat} (shows : (platform F p cap).read b i s m n z = (t, o, c))
+    (conforms : (starknet cap).Conforms i [] t) :
+    o.Settled ∧ c = n ∧ ∃ f, p.funcs[k]? = some f ∧ Performs F p b.code.md f i t o := by
+  exact runAtGas enclosed small thread segments index there inputs outputs place planned
+    (fun bs a b => typed bs _ a b) carried found fits acc shows conforms
 
 /-- **Every accepted run of an entry point is an execution of its function**, with the same trace and
 the same outcome, if the host kept its contract. -/

@@ -1005,7 +1005,7 @@ The three remaining selectors have two separate checks.
   original and optimized classes. [ByteWitness.verify](../../checker/HairyCairoChecker/Contract/ByteWitness.lean) checks
   the selector, entry, placement and machine execution. [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
   checks the same calldata, exchanges and ending against the behaviour, replays gas and replies on the testing host,
-  and applies commit or rollback. A later getter starts in that resulting world. For **each getter**, `Verified.fromChain` derives a
+  and applies commit or rollback. A later getter starts in that resulting world. For **each frame**, `Verified.fromSession` derives a
   [Sierra execution](../../checker/HairyCairoChecker/Starknet/ReplyWitness.lean) with the **same trace and outcome**,
   settlement and a bound of 2^48 machine steps.
 
@@ -1023,21 +1023,31 @@ passing this check, guarding replies by that inequality preserves all returns an
 [The typing proof](../../checker/HairyCairoChecker/Starknet/ReplyTyping.lean) uses this bound and exact prices for
 withdrawals and refunds. A [search](../../checker/HairyCairoChecker/Starknet/ReplyProposal.lean) proposes prepaid
 amounts for functions and loops. The checker verifies every reachable successor, including recursive calls, and checks
-that the initial gas bound leaves space for the proposed credit. The theorem applies to each getter execution
-in its checked memory. An arbitrary memory has no such guarantee.
+that the initial gas bound leaves space for the proposed credit. The getter runs also pass this check with a table
+that admits any initial gas below 2^64. The guarantee about replies applies to the actual checked memory.
 
-The constructor still lacks the corresponding Sierra proof. On the original class the separate typing check reaches
-statement 5483. It needs to show that the number of full words accumulated by the deserializer fits a `u32` before
-multiplying it by 31. The pointer difference supplied by `array_len` alone carries no such bound. The 41 constructor calls per
-image are checked against the machine, the model and the host only.
+The constructor needs a further invariant at statement 5483 in the original image. The number of full words accumulated
+by the deserializer must fit a `u32` before multiplication by 31. The field subtraction in `array_len` gives no bound by
+itself. [A span annotation](../../checker/HairyCairoChecker/Starknet/Span.lean) tracks both pointers from `array_new`,
+through appends and the recursive call, across success and failure variants, and into the storage writer. At loop entry,
+the field distance plus the activation's gas bound is less than 2^32. An append can increase the distance by one.
+The next call must keep at least one unit of gas in the caller to re-establish the invariant. The check uses
+the same debit as the ordinary gas proof. Returning the array retains the strict length bound.
+
+[The span checker](../../checker/HairyCairoChecker/Starknet/SpanTyping.lean) verifies each write to an annotated variable,
+including moves and temporary stores. Function and variable numbers only propose annotations. It checks both branches
+of the conversion of the byte count back to a `u32`. [The replay session](../../checker/HairyCairoChecker/Starknet/SpanWitness.lean)
+requires the post-entry gas counter plus the proposed initial gas credit to be **less than 2^32**. The test starts with
+100,000,000 gas. It checks each frame's counter directly. The ordinary class theorem and source comparison keep their
+original requirements.
 
 The metadata replay checks gave the following counts for the pinned class.
 Each image ran the same 50 scenarios, including a name of 512 full words followed by 30 pending bytes.
 
-| Image | Frames | Sierra getters | Panics | Checked steps | Changed witnesses refused |
+| Image | Frames | Sierra executions | Panics | Checked steps | Changed witnesses refused |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Original | 87 | 46 | 37 | 290,830 | 14 |
-| Optimized | 87 | 46 | 37 | 290,553 | 14 |
+| Original | 87 | 87 | 37 | 290,830 | 14 |
+| Optimized | 87 | 87 | 37 | 290,553 | 14 |
 
 The test VM can start its price table in the last two unused output cells of a Poseidon record. The test proposes
 a new placement of the table, completes the record and checks the resulting execution against the original observations.

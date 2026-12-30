@@ -9,10 +9,10 @@ import HairyCairoChecker.Starknet.ReplyWitness
 requests and result from that memory and uses the very same frame, trace, outcome
 and builtin functions in the metadata and host checks. A claimed result or a
 caller-supplied list of exchanges cannot stand in for running the checker.
-The replay is specific to a frame and a memory. There are two ways to derive a
-Sierra execution. `Verified.sierra` requires the universal class certificate.
-`Verified.fromChain` instead checks the actual System chain, the guarded type
-table and all required pointer plans. Machine replay alone gives neither proof.
+The replay is specific to a frame and a memory. `Verified.sierra` requires
+the universal class certificate. `Verified.fromSession` checks the actual
+System chain, entry gas, guarded type table and required pointer plans.
+`Verified.fromChain` uses the gas-independent table for that check.
 -/
 
 namespace HairyCairoChecker.V1.Contract.ByteWitness
@@ -95,11 +95,17 @@ theorem Verified.sierra {F : Trust.AirFns} {n : Net} {i : Frame cap} {s : Seat} 
 
 /-- Derive the Sierra execution, settlement and step bound from evidence
 checked for this image and the actual System pointer in the same memory. -/
+def Verified.fromSession {F : Trust.AirFns} {n : Net} {i : Frame cap} {s : Seat} {cells : Array Felt}
+    {w : World} {r : Record} (v : Verified F p a b n i s cells w r) (ctx : V1.Starknet.ReplyChain.Session p b.code.md) :
+    Except String (PLift (V1.Starknet.ReplyChain.Conclusion F p a i r.trace r.outcome r.steps)) :=
+  V1.Starknet.ReplyChain.recoverWith (F := F) (a := a) (b := b) ctx v.code i s cells r.trace r.outcome
+    r.steps v.selected v.conforms v.fits v.machine
+
+/-- The standard table can check every initial gas value in the entry convention. -/
 def Verified.fromChain {F : Trust.AirFns} {n : Net} {i : Frame cap} {s : Seat} {cells : Array Felt}
     {w : World} {r : Record} (v : Verified F p a b n i s cells w r) (ctx : V1.Starknet.ReplyChain.Context p b.code.md) :
     Except String (PLift (V1.Starknet.ReplyChain.Conclusion F p a i r.trace r.outcome r.steps)) :=
-  V1.Starknet.ReplyChain.recover (F := F) (a := a) (b := b) ctx v.code i s cells r.trace r.outcome
-    r.steps v.selected v.conforms v.fits v.machine
+  v.fromSession ctx.session
 
 /-- Replay a machine witness and check its semantic and storage consequences.
 The number of steps allowed to search for a return is explicit. -/

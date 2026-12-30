@@ -51,10 +51,36 @@ def Conclusion (F : Trust.AirFns) (p : Sierra) (a : Class Gas.Costs) (i : Frame 
     (t : Trace Request Reply) (o : Outcome) (c : Nat) : Prop :=
   o.Settled ∧ Accepted F p a i t o ∧ c ≤ 2 ^ 48
 
+/-- A predicate on the actual entry counter together with its typing proof.
+A session never supplies the entry selection, System chain, builtin layout
+or machine replay. Those are checked independently by `recoverWith`. -/
+structure Session (p : Sierra) (md : Meta) where
+  /-- All builtin segments in use. -/
+  kinds : Used p md
+  /-- System and builtin placement. -/
+  links : PointerChecks p md
+  /-- The entry check at the post-entry gas counter. -/
+  opens : SFunc → Nat → Felt → Bool
+  /-- For each admitted counter, the real unguarded semantics is safe. -/
+  typed : ∀ {f : SFunc} {n x : Nat} {gas : Felt}, opens f n gas = true →
+    bound (f.params.map Prod.fst) (n + 1) = some x →
+    (links.plan[f.entry]?).join = some ⟨some x, n + 1⟩ →
+    ∀ {m : Sierra.Heap} {system : Felt}, (∀ i, (m i).isSome) → FieldMemory m →
+      Suffix m system → TypedAtGas p md f n system m gas
+
+/-- The ordinary reply table is independent of the actual initial gas. -/
+def Context.session (ctx : Context p md) : Session p md where
+  kinds := ctx.kinds
+  links := ctx.links
+  opens f n _ := fundedDoor ctx.table f n
+  typed := by
+    intro f n x gas door point place m system total field chain bs a b
+    exact typedAt ctx.consistent door ctx.links.thread point place total field chain bs _ a b
+
 /-- The guard covers every possible reply on a finite prefix starting at this
 System pointer. Together with the plans and checked table this discharges the
 typing obligations of the backend theorem. -/
-theorem sound (ctx : Context p b.code.md) (whole : Whole p a.code b.code)
+theorem soundWith (ctx : Session p b.code.md) (whole : Whole p a.code b.code)
     {i : Frame cap} {s : Seat} {cells : Array Felt} {t : Trace Request Reply} {o : Outcome} {c : Nat}
     (matched : Matched p a b i) (conforms : (starknet cap).Conforms i [] t)
     (fits : (platform F p cap).fits b i s)
@@ -62,7 +88,7 @@ theorem sound (ctx : Context p b.code.md) (whole : Whole p a.code b.code)
     {k x : Nat} {f : SFunc} (src : a.find i = some k) (idx : p.funcs[k]? = some f)
     (point : bound (f.params.map Prod.fst) (s.pointers.builtins.length + 1) = some x)
     (place : (ctx.links.plan[f.entry]?).join = some ⟨some x, s.pointers.builtins.length + 1⟩)
-    (door : fundedDoor ctx.table f s.pointers.builtins.length = true)
+    (door : ctx.opens f s.pointers.builtins.length (Felt.ofNat' (i.gas.val - entryCost)) = true)
     (carried : ∀ K, employs p b.code.md K = true → Carried p (ctx.links.plans K) K f s.pointers.builtins.length)
     (chain : Suffix (solid cells) s.pointers.system) : Conclusion F p a i t o c := by
   obtain ⟨k', e, f', w, src', target, idx', _, there, inputs, outputs⟩ := matched
@@ -95,13 +121,27 @@ theorem sound (ctx : Context p b.code.md) (whole : Whole p a.code b.code)
       have eq := congrArg List.length (Except.ok.inj (sizes.symm.trans inputs))
       simpa [callArgs] using eq
     rw [← len] at inputs outputs
-    have safe := typedAt ctx.consistent door ctx.links.thread point place (solid_total cells) (solid_field cells) chain
+    have safe := ctx.typed door point place (solid_total cells) (solid_field cells) chain
     obtain ⟨good, rfl, f, index, performs⟩ :=
-      runAt whole.enclosed whole.small ctx.links.thread ctx.links.segments idx there inputs outputs point place safe
+      runAtGas whole.enclosed whole.small ctx.links.thread ctx.links.segments idx there inputs outputs point place safe
         carried target places acc eq conforms
     have short := acc.rules.2.1
     rw [← turn, yes]
     exact ⟨good, ⟨k, f, _, src, index, whole.priced, performs⟩, by simp only [maxGrowth] at short; omega⟩
+
+/-- Replay under a table admitting all initial gas values below 2^64. -/
+theorem sound (ctx : Context p b.code.md) (whole : Whole p a.code b.code)
+    {i : Frame cap} {s : Seat} {cells : Array Felt} {t : Trace Request Reply} {o : Outcome} {c : Nat}
+    (matched : Matched p a b i) (conforms : (starknet cap).Conforms i [] t)
+    (fits : (platform F p cap).fits b i s)
+    (shown : EndToEnd.Shows (platform F p cap) b i s (solid cells) t o c)
+    {k x : Nat} {f : SFunc} (src : a.find i = some k) (idx : p.funcs[k]? = some f)
+    (point : bound (f.params.map Prod.fst) (s.pointers.builtins.length + 1) = some x)
+    (place : (ctx.links.plan[f.entry]?).join = some ⟨some x, s.pointers.builtins.length + 1⟩)
+    (door : fundedDoor ctx.table f s.pointers.builtins.length = true)
+    (carried : ∀ K, employs p b.code.md K = true → Carried p (ctx.links.plans K) K f s.pointers.builtins.length)
+    (chain : Suffix (solid cells) s.pointers.system) : Conclusion F p a i t o c := by
+  exact soundWith ctx.session whole matched conforms fits shown src idx point place door carried chain
 
 /-- Verify that every employed builtin pointer enters and leaves this entry in its declared slot. -/
 def allCarried (p : Sierra) (md : Meta) (kinds : Used p md) (plans : Plans) (f : SFunc) (n : Nat) :
@@ -113,7 +153,7 @@ def allCarried (p : Sierra) (md : Meta) (kinds : Used p md) (plans : Plans) (f :
 
 /-- Check the System chain, entry signature, table and builtin placement for
 an already replayed witness. The result speaks about the same trace and ending. -/
-def recover (ctx : Context p b.code.md) (whole : Whole p a.code b.code)
+def recoverWith (ctx : Session p b.code.md) (whole : Whole p a.code b.code)
     (i : Frame cap) (s : Seat) (cells : Array Felt) (t : Trace Request Reply) (o : Outcome) (c : Nat)
     (matched : Matched p a b i) (conforms : (starknet cap).Conforms i [] t)
     (fits : (platform F p cap).fits b i s)
@@ -130,12 +170,21 @@ def recover (ctx : Context p b.code.md) (whole : Whole p a.code b.code)
       | none => .error "HOST-CHAIN: System pointer missing"
       | some x =>
         if place : (ctx.links.plan[f.entry]?).join = some ⟨some x, n + 1⟩ then
-          if door : fundedDoor ctx.table f n = true then
+          if door : ctx.opens f n (Felt.ofNat' (i.gas.val - entryCost)) = true then
             if chain : check (solid cells) t.length s.pointers.system = true then do
               let ⟨carried⟩ ← allCarried p b.code.md ctx.kinds ctx.links.plans f n
-              return ⟨sound ctx whole matched conforms fits shown src idx point place door carried ⟨_, chain⟩⟩
+              return ⟨soundWith ctx whole matched conforms fits shown src idx point place door carried ⟨_, chain⟩⟩
             else .error "HOST-CHAIN: unchecked System suffix"
           else .error "HOST-CHAIN: untyped entry"
         else .error "HOST-CHAIN: unplanned System pointer"
+
+/-- Replay using a table that admits every entry gas value below 2^64. -/
+def recover (ctx : Context p b.code.md) (whole : Whole p a.code b.code)
+    (i : Frame cap) (s : Seat) (cells : Array Felt) (t : Trace Request Reply) (o : Outcome) (c : Nat)
+    (matched : Matched p a b i) (conforms : (starknet cap).Conforms i [] t)
+    (fits : (platform F p cap).fits b i s)
+    (shown : EndToEnd.Shows (platform F p cap) b i s (solid cells) t o c) :
+    Except String (PLift (Conclusion F p a i t o c)) :=
+  recoverWith (F := F) (a := a) (b := b) ctx.session whole i s cells t o c matched conforms fits shown
 
 end HairyCairoChecker.V1.Starknet.ReplyChain

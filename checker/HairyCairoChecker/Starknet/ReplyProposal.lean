@@ -71,8 +71,12 @@ private def signature (p : Sierra) (reserve : Credits) (fn : SFunc) : Except Str
 
 private abbrev Row := Nat × Fun × Refine.Env Shape
 
+/-- Optional additional output guesses. No proposed shape is accepted until a
+separate proof rule checks the actual relation and branch targets. -/
+abbrev Hints := Nat → Impl → List Nat → List Shape → Option (List (List Shape))
+
 private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid)
-    (reserve : Credits) (i : Nat) (f : Fun) (T : Refine.Env Shape) : Except String (List Row) := do
+    (reserve : Credits) (hints : Hints) (i : Nat) (f : Fun) (T : Refine.Env Shape) : Except String (List Row) := do
   let fail := fun (why : String) => s!"HOST-CHAIN: statement {i}: {why}"
   match p.stmts[i]? with
   | none => throw (fail "missing statement")
@@ -95,6 +99,7 @@ private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p 
       let some ss := T.get args | throw (fail "missing operand")
       let rows := fun (outs : List (List Shape)) =>
         (outs.zip (branchTargets i brs)).map fun (ts, t, xs) => (t, f, (T.drop args).setAll xs ts)
+      if let some outs := hints f.entry impl args ss then return rows outs
       match impl, ss with
       | .syscallFrame op, .gas a :: _ =>
         return rows [.gas a :: .cells 1 :: op.outputs.map .cells, [.gas a, .cells 1, .cells 2]]
@@ -130,22 +135,23 @@ private def add (state : Queue) (row : Row) : Except String Queue := do
     return if merged == U then state else put merged
 
 private def explore (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid)
-    (reserve : Credits) : Nat → Queue → Except String AutomaticSafe.Rows
+    (reserve : Credits) (hints : Hints) : Nat → Queue → Except String AutomaticSafe.Rows
   | _, ⟨[], rows⟩ => .ok rows
   | 0, _ => .error "HOST-CHAIN: no fixed point of types"
   | fuel + 1, ⟨i :: rest, rows⟩ => do
     let some (f, T) := (rows[i]?).join | throw s!"HOST-CHAIN: missing row {i}"
-    let next ← successors p md paid same reserve i f T
-    explore p md paid same reserve fuel (← next.foldlM add ⟨rest, rows⟩)
+    let next ← successors p md paid same reserve hints i f T
+    explore p md paid same reserve hints fuel (← next.foldlM add ⟨rest, rows⟩)
 
 /-- Propose rows for a set of roots. Only the checked table can justify a replay. -/
-def proposeChain (p : Sierra) (md : Meta) (doors : List SFunc) : Except String AutomaticSafe.Rows := do
+def proposeChain (p : Sierra) (md : Meta) (doors : List SFunc)
+    (hints : Hints := fun _ _ _ _ => none) : Except String AutomaticSafe.Rows := do
   let nodes := graph p md
   let reserve := credits nodes nodes.length []
   let mut state : Queue := ⟨[], Array.replicate p.stmts.size none⟩
   for fn in doors do
     let f ← signature p reserve fn
     state ← add state (f.entry, f, Refine.Env.ofList f.params f.ins)
-  explore p md (charged p md) rfl reserve (64 * (p.stmts.size + 1)) state
+  explore p md (charged p md) rfl reserve hints (64 * (p.stmts.size + 1)) state
 
 end HairyCairoChecker.V1.Starknet.ReplyChain

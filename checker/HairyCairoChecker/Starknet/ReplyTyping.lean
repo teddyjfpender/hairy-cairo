@@ -144,6 +144,14 @@ private def extraRule (p : Sierra) (md : Meta) (paid : Bool) (same : charged p m
     return ⟨liftLocal (port p md) (.invoke u.rule u.code u.get u.fits (branches_next h))⟩
   else none
 
+/-- Verify a statement using the price and System rules or the ordinary class rules. -/
+def verifyRow (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid)
+    (tab : Table) (i : Nat) (f : Fun) (T : Refine.Env Shape) :
+    Except String (PLift (Local (program p md) tab i f T)) :=
+  match extraRule p md paid same tab i f T with
+  | some proof => .ok proof
+  | none => (rowAt p md paid same tab i f T).map fun ⟨h⟩ => ⟨liftLocal (port p md) h⟩
+
 private def verifyRows (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (tab : Table) :
     (n : Nat) → Except String (PLift (∀ i < n, ∀ f T, tab i = some (f, T) → Local (program p md) tab i f T))
   | 0 => .ok ⟨by intro i h; cases h⟩
@@ -155,9 +163,7 @@ private def verifyRows (p : Sierra) (md : Meta) (paid : Bool) (same : charged p 
         · subst h; rw [here] at e; cases e
         · exact before i (by omega) f T e⟩
     | some (g, U) =>
-      let ⟨ok⟩ ← match extraRule p md paid same tab n g U with
-        | some proof => .ok proof
-        | none => (rowAt p md paid same tab n g U).map fun ⟨h⟩ => ⟨liftLocal (port p md) h⟩
+      let ⟨ok⟩ ← verifyRow p md paid same tab n g U
       return ⟨fun i lt f T e => by
         by_cases h : i = n
         · subst h; rw [here] at e; cases e; exact ok
@@ -175,7 +181,7 @@ def typeWithChain (p : Sierra) (md : Meta) (doors : List SFunc) :
     · exact h
     · rw [Array.getElem?_eq_none (by omega)] at e; cases e) f T e⟩
 
-private theorem allWidths {n : Nat} {ss : List Shape} {vs : List Sierra.Value}
+theorem allWidths {n : Nat} {ss : List Shape} {vs : List Sierra.Value}
     (u : ss.all Shape.uniform = true) (h : All n ss vs) : vs.map List.length = ss.map Shape.size := by
   induction h with
   | nil => rfl
