@@ -324,7 +324,9 @@ def survey(jobs):
 
 def lean(jobs, work, name):
     """The answers of Lean, in the order of the jobs."""
-    width = int(os.environ.get("HC_CHECK_JOBS", 2))
+    if not jobs:
+        return []
+    width = min(len(jobs), int(os.environ.get("HC_CHECK_JOBS", 2)))
 
     def part(k):
         path = put(work / f"{name}{k}.json", [j for _, j in jobs[k::width]])
