@@ -1,0 +1,830 @@
+import HairyCairoSpec.Refine.Env
+import HairyCairoSpec.Trust.OsLoaderTables
+
+/-! # Direct-task builtin selection in the deployed outer loader
+
+The loader has a six-argument selector with a previous-pointer vector.
+An omitted row checks that its pointer is unchanged. In the full eleven-row
+case each task slot agrees with the corresponding loader slot. The wrappers
+check the actual count on both paths. The identity of the calling frames
+and the link between the input and return cuts remain explicit. -/
+
+namespace HairyCairoSpec.Trust.OsLoaderSelect
+
+open HairyCairoSpec.Casm HairyCairoSpec.Refine OsSelect
+
+/-- Outer loader words 12–40, including both branches and the recursive call. -/
+def words : List Int :=
+  [0x20780017fff7ffd, 4, 0x480a7ffb7fff8000, 0x208b7fff7fff7ffe, 0x40780017fff7fff, 3,
+   0x404b800080008000, 0x400380007ff88001, 0x400380007ff98002, 0x20780017fff8000, 5,
+   0x400380007ffa8002, 0x10780017fff7fff, 4, 0x400380007ffb8001, 0x400380007ffc8002,
+   0x482680017ff88000, 1, 0x482680017ff98000, 1, 0x482680017ffa8000, 1,
+   0x482a80007ffb8000, 0x482a80007ffc8000, 0x482680017ffd8000, -1,
+   0x1104800180018000, -26, 0x208b7fff7fff7ffe]
+
+private abbrev ap (i : Int) : CellRef := ⟨.ap,i⟩
+private abbrev fp (i : Int) : CellRef := ⟨.fp,i⟩
+private abbrev push (i : Int) : Instr := ⟨.assertEq (ap 0) (.deref (fp i)), true⟩
+private abbrev branch (i : Int) (δ : Nat) : Instr := ⟨.jnz (.imm δ) (fp i), false⟩
+private abbrev back : Instr := ⟨.ret, false⟩
+private abbrev skipRow : Instr := ⟨.jump (.imm 4) true, false⟩
+private abbrev localSpace (i : Int) : Instr := ⟨.addAp (.imm i), false⟩
+private abbrev call (i : Int) : Instr := ⟨.call (.imm i) true, false⟩
+private def test : List Instr :=
+  [⟨.assertEq (fp 0) (.binOp .mul (fp 0) (.deref (fp 0))), false⟩,
+   ⟨.assertEq (fp 1) (.doubleDeref (fp (-8)) 0), false⟩,
+   ⟨.assertEq (fp 2) (.doubleDeref (fp (-7)) 0), false⟩]
+private abbrev omitted : Instr := ⟨.assertEq (fp 2) (.doubleDeref (fp (-6)) 0), false⟩
+private def compareRow : List Instr :=
+  [⟨.assertEq (fp 1) (.doubleDeref (fp (-5)) 0), false⟩,
+   ⟨.assertEq (fp 2) (.doubleDeref (fp (-4)) 0), false⟩]
+private def advance : List Instr :=
+  [⟨.assertEq (ap 0) (.binOp .add (fp (-8)) (.imm 1)), true⟩,
+   ⟨.assertEq (ap 0) (.binOp .add (fp (-7)) (.imm 1)), true⟩,
+   ⟨.assertEq (ap 0) (.binOp .add (fp (-6)) (.imm 1)), true⟩,
+   ⟨.assertEq (ap 0) (.binOp .add (fp (-5)) (.deref (fp 0))), true⟩,
+   ⟨.assertEq (ap 0) (.binOp .add (fp (-4)) (.deref (fp 0))), true⟩,
+   ⟨.assertEq (ap 0) (.binOp .add (fp (-3)) (.imm (-1))), true⟩]
+
+private theorem bytes : words = wordsOf
+    (branch (-3) 4 :: push (-5) :: back :: localSpace 3 :: (test ++
+     (branch 0 5 :: omitted :: skipRow :: (compareRow ++ (advance ++
+     [call (-26), back]))))) := by decide +kernel
+
+variable {m : Memory} {b k f n s : Nat} {inside : Nat → Prop} {u : Registers}
+variable {e p prev d q old ret : Felt}
+
+/-- Each row either preserves the previous pointer or supplies a selected pair.
+The five vectors are names, full pointers, previous pointers, chosen names and chosen pointers. -/
+inductive Choices (m : Memory) : Felt → Felt → Felt → Felt → Felt → Nat → Nat → Prop
+  /-- No full rows remain. -/
+  | done {e p prev d q : Felt} : Choices m e p prev d q 0 0
+  /-- The omitted pointer has not advanced. -/
+  | skip {e p prev d q : Felt} {n s : Nat} (unchanged : Paired m p prev)
+      (tail : Choices m (e+1) (p+1) (prev+1) d q n s) : Choices m e p prev d q (n+1) s
+  /-- The selected name and pointer agree in both arrays. -/
+  | take {e p prev d q : Felt} {n s : Nat} (name : Paired m e d) (ptr : Paired m p q)
+      (tail : Choices m (e+1) (p+1) (prev+1) (d+1) (q+1) n s) :
+      Choices m e p prev d q (n+1) (s+1)
+
+/-- Each selected row consumes one full row. -/
+theorem Choices.le (h : Choices m e p prev d q n s) : s ≤ n := by
+  induction h <;> omega
+
+private theorem shift (x : Felt) (i : Nat) : x + Felt.ofNat' (i+1) = x + 1 + Felt.ofNat' i := by
+  rw [Nat.add_comm, Felt.ofNat'_add, ← Felt.add_assoc']; rfl
+
+/-- A program with all eleven names uses all eleven pointers in their original order. -/
+theorem Choices.full (h : Choices m e p prev d q n s) (all : s = n) :
+    ∀ i, i < n → Paired m (e + Felt.ofNat' i) (d + Felt.ofNat' i) ∧
+                   Paired m (p + Felt.ofNat' i) (q + Felt.ofNat' i) := by
+  induction h with
+  | done => simp
+  | skip _ tail _ => have := tail.le; omega
+  | take name ptr _ ih =>
+    intro i lt
+    cases i with
+    | zero =>
+      simp only [show Felt.ofNat' 0 = 0 by rfl, Fin.add_zero]
+      exact ⟨name, ptr⟩
+    | succ i =>
+      simp only [shift]
+      exact ih (by omega) i (by omega)
+
+/-- If no selected name is equal to the given name, the full pointer equals the previous one. -/
+theorem Choices.absent (h : Choices m e p prev d q n s) {i : Nat} (lt : i < n)
+    (missing : ∀ j, j < s → m (e + Felt.ofNat' i).val ≠ m (d + Felt.ofNat' j).val) :
+    Paired m (p + Felt.ofNat' i) (prev + Felt.ofNat' i) := by
+  induction h generalizing i with
+  | done => omega
+  | skip same _ ih =>
+    cases i with
+    | zero =>
+      simp only [show Felt.ofNat' 0 = 0 by rfl, Fin.add_zero]
+      exact same
+    | succ i =>
+      simp only [shift] at missing ⊢
+      exact ih (by omega) missing
+  | take name _ _ ih =>
+    cases i with
+    | zero =>
+      obtain ⟨_,a,b⟩ := name
+      apply False.elim (missing 0 (Nat.zero_lt_succ _) ?_)
+      simp only [show Felt.ofNat' 0 = 0 by rfl, Fin.add_zero, a, b]
+    | succ i =>
+      simp only [shift]
+      apply ih (by omega)
+      intro j hj
+      simpa only [shift] using missing (j+1) (Nat.succ_lt_succ hj)
+
+/-- All instructions of the selector lie in the run region. -/
+def Region (inside : Nat → Prop) (b : Nat) : Prop := ∀ j, j < 29 → inside (b+j)
+
+/-- The six arguments and the call's two saved cells, starting at FP − 8. -/
+structure Frame (m : Memory) (f : Nat) (e p prev d q : Felt) (n : Nat) (old ret : Felt) : Prop where
+  /-- Full name vector. -/
+  names : m f = some e
+  /-- Full pointer vector. -/
+  ptrs : m (f+1) = some p
+  /-- Pointer vector used for omitted rows. -/
+  previous : m (f+2) = some prev
+  /-- Selected name vector. -/
+  chosen : m (f+3) = some d
+  /-- Selected pointer vector. -/
+  subset : m (f+4) = some q
+  /-- Number of full rows. -/
+  count : m (f+5) = some (Felt.ofNat' n)
+  /-- Saved caller frame. -/
+  save : m (f+6) = some old
+  /-- Return address. -/
+  resume : m (f+7) = some ret
+
+private theorem readFp {pc a j : Nat} {i : Int} (h : (f : Int) + i = j) :
+    CellRef.read m ⟨pc,a,f⟩ (fp i) = m j := by
+  simp only [CellRef.read, CellRef.addr, Registers.base]
+  rw [addr_eq (by omega)]; congr 1; simp only [Option.bind_some]; congr 1; omega
+
+private theorem read0 (x : Felt) : (addr x.val 0).bind m = m x.val := by
+  rw [addr_eq (by omega)]; simp
+
+private theorem returning {pc a : Nat} (loaded : Loaded m pc back.words)
+    (save : m f = some old) (resume : m (f+1) = some ret)
+    (run : RunIn m inside k ⟨pc,a,f+2⟩ u) (here : inside pc) (out : ¬inside u.pc) :
+    ∃ l, k = l+1 ∧ RunIn m inside l ⟨ret.val,a,old.val⟩ u := by
+  obtain ⟨⟨x,y,z⟩, l, rfl, ⟨r,t,hr,ht,hpc,hap,hfp⟩, tail⟩ :=
+    run.stepAt here out (ins := back) (by decide) loaded
+  rw [readFp (j := f+1) (by omega), resume] at hr
+  rw [readFp (j := f) (by omega), save] at ht
+  cases hr; cases ht
+  change x = ret.val at hpc
+  change y = a at hap
+  change z = old.val at hfp
+  subst x y z
+  exact ⟨l,rfl,tail⟩
+
+private theorem invoke {i j a : Nat} {delta : Int}
+    (small : b+j < PRIME) (dest : (i : Int) + delta = j) (neg : -10000 < delta ∧ delta < 0)
+    (loaded : Loaded m (b+i) (call delta).words) (site : inside (b+i))
+    (run : RunIn m inside k ⟨b+i,a,f⟩ u) (out : ¬inside u.pc) :
+    m a = some (Felt.ofNat' f) ∧ m (a+1) = some (Felt.ofNat' (b+i+2)) ∧
+    ∃ l, k = l+1 ∧ RunIn m inside l ⟨b+j,a+2,a+2⟩ u := by
+  obtain ⟨⟨z,x,y⟩,l,rfl,⟨v,hv,sv,t,pc,ha,hf⟩,rest⟩ :=
+    run.stepAt site out (ins := call delta) rfl loaded
+  have big := two_pow_251_lt_PRIME
+  change some (Felt.ofInt delta) = some v at hv
+  cases hv
+  change z = (b+i+(Felt.ofInt delta).val) % PRIME at pc
+  rw [Felt.val_ofInt_of_neg neg.2 (by omega), show b+i+((PRIME : Int)+delta).toNat = b+j+PRIME by omega,
+    Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)] at pc
+  change x = a+2 at ha
+  change y = a+2 at hf
+  rw [pc,ha,hf] at rest
+  exact ⟨sv,t,l,rfl,rest⟩
+
+private theorem branchAt {v : Felt} {a i : Nat} {off : Int} {δ : Nat}
+    (valid : (branch off δ).valid = true) (code : Loaded m (b+i) (branch off δ).words) (site : inside (b+i)) (small : b+i+δ < PRIME)
+    (read : CellRef.read m ⟨b+i,a,f⟩ (fp off) = some v)
+    (run : RunIn m inside k ⟨b+i,a,f⟩ u) (out : ¬inside u.pc) :
+    ∃ l, k = l+1 ∧ RunIn m inside l ⟨if v = 0 then b+i+2 else b+i+δ,a,f⟩ u := by
+  obtain ⟨⟨p,x,y⟩,l,rfl,⟨z,hz,zero,pos,ha,hf⟩,tail⟩ :=
+    run.stepAt site out (ins := branch off δ) valid code
+  rw [read] at hz
+  cases hz
+  change x = a at ha
+  change y = f at hf
+  subst x y
+  refine ⟨l,rfl,?_⟩
+  split
+  · rename_i h
+    rw [show p = b+i+2 from zero h] at tail
+    exact tail
+  · rename_i h
+    obtain ⟨w,hw,pc⟩ := pos h
+    change some (Felt.ofInt (δ : Int)) = some w at hw
+    cases hw
+    change p = (b+i+(Felt.ofInt (δ : Int)).val) % PRIME at pc
+    rw [Felt.ofInt_natCast, Felt.val_ofNat', Nat.mod_eq_of_lt (show δ < PRIME by omega), Nat.mod_eq_of_lt small] at pc
+    rw [pc] at tail
+    exact tail
+
+private theorem one (code : Loaded m b words) (region : Region inside b)
+    (small : b+200 < PRIME) (stack : f+11 < PRIME)
+    (frame : Frame m f e p prev d q n old ret)
+    (run : RunIn m inside k ⟨b+4,f+8,f+8⟩ u) (out : ¬inside u.pc) :
+    ∃ v l, m (f+8) = some v ∧
+      ((v = 0 ∧ k = l+7 ∧ Paired m p prev) ∨ (v = 1 ∧ k = l+7 ∧ Paired m e d ∧ Paired m p q)) ∧
+      RunIn m inside l ⟨b+16,f+11,f+8⟩ u := by
+  rw [bytes] at code
+  obtain ⟨alloc,more⟩ := loaded_cons.mp (loaded_cons.mp (loaded_cons.mp (loaded_cons.mp code).2).2).2
+  obtain ⟨block,more⟩ := loaded_appendCode.mp more
+  obtain ⟨jump,more⟩ := loaded_cons.mp more
+  obtain ⟨samePtr,more⟩ := loaded_cons.mp more
+  obtain ⟨skip,more⟩ := loaded_cons.mp more
+  obtain ⟨⟨i,j,h⟩,l,rfl,⟨w,hw,hpc,ha,hf⟩,rest⟩ :=
+    run.stepAt (region 4 (by decide)) out (ins := localSpace 3) (by decide) alloc
+  change some (Felt.ofInt 3) = some w at hw
+  cases hw
+  change i = b+6 at hpc
+  change j = (f+11) % PRIME at ha
+  rw [Nat.mod_eq_of_lt stack] at ha
+  change h = f+8 at hf
+  subst i j h
+  obtain ⟨holds,l,rfl,tail⟩ := rest.asserts (code := test) (by decide) (by decide) block
+    (fun j hj => by have : j < 3 := hj; exact Nat.add_assoc b 6 j ▸ region (6+j) (by omega)) out
+  obtain ⟨⟨v,d0,r0⟩,⟨x,d1,r1⟩,⟨y,d2,r2⟩,-⟩ := holds
+  simp only [Registers.afterAssert, incApBy, Bool.false_eq_true, ↓reduceIte, ResOperand.eval,
+    DerefOrImm.eval, Operation.apply, read0] at d0 r0 d1 r1 d2 r2
+  rw [readFp (j := f+8) (by omega)] at d0
+  simp only [readFp (j := f+8) (i := 0) (f := f+8) (by omega),d0, Option.bind_some,
+    Option.map_some, Option.some.injEq] at r0
+  rw [readFp (j := f+9) (by omega)] at d1
+  rw [readFp (j := f+10) (by omega)] at d2
+  rw [readFp (j := f) (by omega), frame.names, Option.bind_some] at r1
+  rw [readFp (j := f+1) (by omega), frame.ptrs, Option.bind_some] at r2
+  change RunIn m inside l ⟨b+9,f+11,f+8⟩ u at tail
+  obtain ⟨l,rfl,follow⟩ := branchAt (δ := 5) (off := 0) (i := 9) (by decide) jump (region 9 (by decide))
+    (by omega) ((readFp (by omega)).trans d0) tail out
+  have len : test.length = 3 := rfl
+  rcases CairoPrime.idempotent r0.symm with z | z
+  · rw [ite_eq_left z] at follow
+    obtain ⟨⟨i,j,h⟩,l,rfl,⟨⟨w,dw,rw'⟩,hp,ha,hf⟩,next⟩ :=
+      follow.stepAt (region 11 (by decide)) out (ins := omitted) (by decide) samePtr
+    rw [readFp (j := f+10) (by omega), d2] at dw
+    cases dw
+    simp only [ResOperand.eval, read0] at rw'
+    rw [readFp (j := f+2) (by omega), frame.previous, Option.bind_some] at rw'
+    change i = b+12 at hp
+    change j = f+11 at ha
+    change h = f+8 at hf
+    subst i j h
+    obtain ⟨⟨i,j,h⟩,l,rfl,⟨w,hw,hpc,ha,hf⟩,last⟩ :=
+      next.stepAt (region 12 (by decide)) out (ins := skipRow) (by decide) skip
+    change some (Felt.ofInt 4) = some w at hw
+    cases hw
+    change i = (b+16) % PRIME at hpc
+    rw [Nat.mod_eq_of_lt (by omega)] at hpc
+    change j = f+11 at ha
+    change h = f+8 at hf
+    subst i j h
+    exact ⟨v,l,d0,.inl ⟨z,by omega,⟨y,r2,rw'⟩⟩,last⟩
+  · rw [ite_eq_right (show v ≠ 0 by rw [z]; decide)] at follow
+    obtain ⟨holds,l,rfl,last⟩ := follow.asserts (code := compareRow) (by decide) (by decide)
+      (loaded_appendCode.mp more).1
+      (fun j hj => by have : j < 2 := hj; exact Nat.add_assoc b 14 j ▸ region (14+j) (by omega)) out
+    obtain ⟨⟨w,d3,r3⟩,⟨t,d4,r4⟩,-⟩ := holds
+    simp only [Registers.afterAssert, incApBy, Bool.false_eq_true, ↓reduceIte, ResOperand.eval] at d3 r3 d4 r4
+    rw [readFp (j := f+9) (by omega), d1] at d3
+    rw [readFp (j := f+10) (by omega), d2] at d4
+    cases d3; cases d4
+    rw [readFp (j := f+3) (by omega), frame.chosen, Option.bind_some, read0] at r3
+    rw [readFp (j := f+4) (by omega), frame.subset, Option.bind_some, read0] at r4
+    have : compareRow.length = 2 := rfl
+    exact ⟨v,l,d0,.inr ⟨z,by omega,⟨x,r1,r3⟩,⟨y,r2,r4⟩⟩,last⟩
+
+
+private theorem tailCode (code : Loaded m b words) :
+    Loaded m (b+16) (wordsOf advance) ∧ Loaded m (b+26) (call (-26)).words ∧
+    Loaded m (b+28) back.words := by
+  rw [bytes] at code
+  have at6 := (loaded_cons.mp (loaded_cons.mp (loaded_cons.mp (loaded_cons.mp code).2).2).2).2
+  have at14 := (loaded_cons.mp (loaded_cons.mp (loaded_cons.mp (loaded_appendCode.mp at6).2).2).2).2
+  obtain ⟨block,more⟩ := loaded_appendCode.mp (loaded_appendCode.mp at14).2
+  obtain ⟨jump,last⟩ := loaded_cons.mp more
+  exact ⟨block,jump,(loaded_cons.mp last).1⟩
+
+private theorem progress {v : Felt} (code : Loaded m b words) (region : Region inside b)
+    (small : b+200 < PRIME) (frame : Frame m f e p prev d q (n+1) old ret) (bit : m (f+8) = some v)
+    (run : RunIn m inside k ⟨b+16,f+11,f+8⟩ u) (out : ¬inside u.pc) :
+    Frame m (f+11) (e+1) (p+1) (prev+1) (d+v) (q+v) n (Felt.ofNat' (f+8)) (Felt.ofNat' (b+28)) ∧
+      ∃ l, k = l+7 ∧ RunIn m inside l ⟨b,f+19,f+19⟩ u := by
+  obtain ⟨block,jump,_⟩ := tailCode code
+  obtain ⟨holds,l,rfl,tail⟩ := run.asserts (code := advance) (by decide) (by decide) block
+    (fun j hj => by have : j < 10 := hj; exact Nat.add_assoc b 16 j ▸ region (16+j) (by omega)) out
+  obtain ⟨⟨x,d0,r0⟩,⟨y,d1,r1⟩,⟨a,d2,r2⟩,⟨z,d3,r3⟩,⟨t,d4,r4⟩,⟨w,d5,r5⟩,-⟩ := holds
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval,
+    DerefOrImm.eval, Operation.apply] at d0 r0 d1 r1 d2 r2 d3 r3 d4 r4 d5 r5
+  rw [readFp (j := f) (by omega), frame.names] at r0
+  rw [readFp (j := f+1) (by omega), frame.ptrs] at r1
+  rw [readFp (j := f+2) (by omega), frame.previous] at r2
+  rw [readFp (j := f+3) (by omega), frame.chosen, readFp (j := f+8) (by omega), bit] at r3
+  rw [readFp (j := f+4) (by omega), frame.subset, readFp (j := f+8) (by omega), bit] at r4
+  rw [readFp (j := f+5) (by omega), frame.count] at r5
+  simp only [Option.bind_some, Option.map_some, Option.some.injEq] at r0 r1 r2 r3 r4 r5
+  rw [rdAp _ _ _ _ _ (f+11) (by omega), ← r0] at d0
+  rw [rdAp _ _ _ _ _ (f+12) (by omega), ← r1] at d1
+  rw [rdAp _ _ _ _ _ (f+13) (by omega), ← r2] at d2
+  rw [rdAp _ _ _ _ _ (f+14) (by omega), ← r3] at d3
+  rw [rdAp _ _ _ _ _ (f+15) (by omega), ← r4] at d4
+  rw [rdAp _ _ _ _ _ (f+16) (by omega), ← r5, Felt.ofNat'_add, Felt.add_assoc',
+    show Felt.ofNat' 1 + Felt.ofInt (-1) = 0 by decide +kernel, Fin.add_zero] at d5
+  change RunIn m inside l ⟨b+26,f+17,f+8⟩ u at tail
+  obtain ⟨save,resume,l,rfl,rest⟩ := invoke (i := 26) (j := 0) (delta := -26)
+    (by omega) (by decide) (by decide) jump (region 26 (by decide)) tail out
+  have : advance.length = 6 := rfl
+  exact ⟨⟨d0,d1,d2,d3,d4,d5,save,resume⟩,l,by omega,rest⟩
+
+/-- A run through the recursive helper yields the actual selection, including
+the pointer checks on the skipped path, exact stack extent and return address. -/
+theorem inner (code : Loaded m b words) (region : Region inside b)
+    (small : b+200 < PRIME) (stack : f+8+11*n < PRIME) (count : n < PRIME)
+    (frame : Frame m f e p prev d q n old ret)
+    (run : RunIn m inside k ⟨b,f+8,f+8⟩ u) (out : ¬inside u.pc) :
+    ∃ s l, Choices m e p prev d q n s ∧ m (f+8+11*n) = some (d + Felt.ofNat' s) ∧
+      k = 16*n+3+l ∧ RunIn m inside l ⟨ret.val,f+8+11*n+1,old.val⟩ u := by
+  have loaded := code
+  rw [bytes] at loaded
+  obtain ⟨start,more⟩ := loaded_cons.mp loaded
+  induction n generalizing f e p prev d q old ret k with
+  | zero =>
+    obtain ⟨l,rfl,tail⟩ := branchAt (δ := 4) (i := 0) (off := -3) (by decide) start (region 0 (by decide))
+      (by omega) ((readFp (by omega)).trans frame.count) run out
+    change RunIn m inside l ⟨b+2,f+8,f+8⟩ u at tail
+    obtain ⟨⟨i,j,h⟩,l,rfl,⟨⟨x,dx,rx⟩,hp,ha,hf⟩,rest⟩ :=
+      tail.stepAt (region 2 (by decide)) out (ins := push (-5)) (by decide) (loaded_cons.mp more).1
+    change CellRef.read m _ (fp (-5)) = some x at rx
+    rw [readFp (j := f+3) (by omega), frame.chosen] at rx
+    cases rx
+    rw [rdAp _ _ _ _ _ (f+8) (by omega)] at dx
+    change i = b+3 at hp
+    change j = f+9 at ha
+    change h = f+8 at hf
+    subst i j h
+    obtain ⟨l,rfl,last⟩ := returning (loaded_cons.mp (loaded_cons.mp more).2).1 frame.save frame.resume
+      rest (region 3 (by decide)) out
+    refine ⟨0,l,.done,?_,by omega,last⟩
+    rw [show Felt.ofNat' 0 = 0 by rfl, Fin.add_zero]
+    exact dx
+  | succ n ih =>
+    obtain ⟨l,rfl,tail⟩ := branchAt (δ := 4) (i := 0) (off := -3) (by decide) start (region 0 (by decide))
+      (by omega) ((readFp (by omega)).trans frame.count) run out
+    have nz : Felt.ofNat' (n+1) ≠ 0 := by
+      intro h
+      have eq := congrArg Fin.val h
+      rw [Felt.val_ofNat', Nat.mod_eq_of_lt count] at eq
+      exact Nat.succ_ne_zero n eq
+    rw [ite_eq_right nz] at tail
+    obtain ⟨v,l,bit,choice,rest⟩ := one code region small (by omega) frame tail out
+    obtain ⟨recur,l,rfl,follow⟩ := progress code region small frame bit rest out
+    obtain ⟨s,l,sel,value,cost,last⟩ := ih (f := f+11) (by omega) (by omega) recur follow
+    rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+28 < PRIME by omega),
+      Nat.mod_eq_of_lt (show f+8 < PRIME by omega)] at last
+    obtain ⟨l,rfl,done⟩ := returning (tailCode code).2.2 frame.save frame.resume last (region 28 (by decide)) out
+    rw [show f+8+11*(n+1) = f+11+8+11*n by omega]
+    rcases choice with ⟨rfl,steps,unchanged⟩ | ⟨rfl,steps,hn,hp⟩
+    · simp only [Fin.add_zero] at sel value
+      exact ⟨s,l,.skip unchanged sel,value,by omega,done⟩
+    · exact ⟨s+1,l,.take hn hp sel,by rw [shift]; exact value,by omega,done⟩
+
+
+/-- Once the wrapper has checked the end pointer, the selection has exactly the
+declared length. This statement also covers the zero-selected case. -/
+theorem checked (code : Loaded m b words) (region : Region inside b)
+    (small : b+200 < PRIME) (stack : f+8+11*n < PRIME) (count : n < PRIME) (size : s < PRIME)
+    (frame : Frame m f e p prev d q n old ret)
+    (run : RunIn m inside k ⟨b,f+8,f+8⟩ u) (out : ¬inside u.pc)
+    (finish : m (f+8+11*n) = some (d + Felt.ofNat' s)) : Choices m e p prev d q n s := by
+  obtain ⟨c,_,sel,value,_⟩ := inner code region small stack count frame run out
+  rw [finish] at value
+  have same : Felt.ofNat' s + d = Felt.ofNat' c + d := by
+    have := Option.some.inj value
+    grind
+  have eq := congrArg Fin.val (CairoPrime.add_cancel same)
+  have bound := sel.le
+  rw [Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt size, Nat.mod_eq_of_lt (by omega)] at eq
+  subst c
+  exact sel
+
+/-- Outer loader words 41–57. -/
+def inputWords : List Int :=
+  [0x1104800180018000, -35, 0x484680017ffb8000, 11, 0x482480017fff8000, 13,
+   0x480a7ff97fff8000, 0x480a7ffa7fff8000, 0x480a7ffa7fff8000, 0x480a7ffc7fff8000, 0x48307ffb7ff88000,
+   0x480a7ffb7fff8000, 0x1104800180018000, -41, 0x402a7ffc7ffd7fff,
+   0x40b7ffd7fff7fff, 0x208b7fff7fff7ffe]
+
+private def inputArgs : List Instr :=
+  [⟨.assertEq (ap 0) (.binOp .mul (fp (-5)) (.imm 11)),true⟩,
+   ⟨.assertEq (ap 0) (.binOp .add (ap (-1)) (.imm 13)),true⟩,
+   push (-7), push (-6), push (-6), push (-4),
+   ⟨.assertEq (ap 0) (.binOp .add (ap (-8)) (.deref (ap (-5)))),true⟩,
+   push (-5)]
+
+private abbrev checkInput : Instr :=
+  ⟨.assertEq (ap (-1)) (.binOp .add (fp (-3)) (.deref (fp (-4)))),false⟩
+private abbrev skipInputs : Instr := ⟨.addAp (.deref (fp (-3))),false⟩
+
+private theorem inputBytes :
+    inputWords = wordsOf (call (-35) :: (inputArgs ++ [call (-41),checkInput,skipInputs,back])) := by
+  decide +kernel
+
+private theorem inputSlots (h : AssertsHold m inputArgs ⟨b+43,f+9,f+7⟩)
+    (snapshot : m (f+7) = some (Felt.ofNat' (f+7))) (names : m f = some e)
+    (ptrs : m (f+1) = some p) (eleven : m (f+2) = some (Felt.ofNat' 11)) (chosen : m (f+3) = some d) :
+    m (f+11) = some e ∧ m (f+12) = some p ∧ m (f+13) = some p ∧ m (f+14) = some d ∧
+    m (f+15) = some (Felt.ofNat' (f+141)) ∧ m (f+16) = some (Felt.ofNat' 11) := by
+  obtain ⟨⟨x,d0,r0⟩,⟨y,d1,r1⟩,⟨z,d2,r2⟩,⟨t,d3,r3⟩,⟨w,d4,r4⟩,⟨v,d5,r5⟩,⟨u,d6,r6⟩,⟨u',d7,r7⟩,-⟩ := h
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval, push, Operation.apply,
+    DerefOrImm.eval] at d0 r0 d1 r1 d2 r2 d3 r3 d4 r4 d5 r5 d6 r6 d7 r7
+  rw [readFp (j := f+2) (by omega), eleven, Option.bind_some, Option.map_some, Option.some.injEq] at r0
+  rw [rdAp _ _ _ _ _ (f+9) (by omega), ← r0] at d0
+  rw [rdAp _ _ _ _ _ (f+9) (by omega), d0, Option.bind_some, Option.map_some, Option.some.injEq] at r1
+  rw [rdAp _ _ _ _ _ (f+10) (by omega), ← r1] at d1
+  rw [readFp (j := f) (by omega), names] at r2
+  rw [readFp (j := f+1) (by omega), ptrs] at r3
+  rw [readFp (j := f+1) (by omega), ptrs] at r4
+  rw [readFp (j := f+3) (by omega), chosen] at r5
+  rw [readFp (j := f+2) (by omega), eleven] at r7
+  cases r2; cases r3; cases r4; cases r5; cases r7
+  rw [rdAp _ _ _ _ _ (f+7) (by omega), snapshot, rdAp _ _ _ _ _ (f+10) (by omega), d1,
+    Option.bind_some, Option.map_some, Option.some.injEq,
+    show Felt.ofNat' 11 * Felt.ofInt 11 + Felt.ofInt 13 = Felt.ofNat' 134 by decide,
+    ← Felt.ofNat'_add] at r6
+  rw [rdAp _ _ _ _ _ (f+11) (by omega)] at d2
+  rw [rdAp _ _ _ _ _ (f+12) (by omega)] at d3
+  rw [rdAp _ _ _ _ _ (f+13) (by omega)] at d4
+  rw [rdAp _ _ _ _ _ (f+14) (by omega)] at d5
+  rw [rdAp _ _ _ _ _ (f+15) (by omega), ← r6] at d6
+  rw [rdAp _ _ _ _ _ (f+16) (by omega)] at d7
+  exact ⟨d2,d3,d4,d5,d6,d7⟩
+
+
+/-- The input wrapper computes the exact address of the selected arguments, checks
+the declared count and advances the allocation pointer past the selected cells. -/
+theorem input (code : Loaded m (b+12) words) (wrapper : Loaded m (b+41) inputWords)
+    (helper : Loaded m (b+6) OsValidateFrame.apWords)
+    (region : ∀ j, j < 58 → inside (b+j)) (small : b+212 < PRIME)
+    (stack : f+152 < PRIME) (size : s < PRIME)
+    (names : m f = some e) (ptrs : m (f+1) = some p) (eleven : m (f+2) = some (Felt.ofNat' 11))
+    (chosen : m (f+3) = some d) (num : m (f+4) = some (Felt.ofNat' s))
+    (save : m (f+5) = some old) (resume : m (f+6) = some ret)
+    (run : RunIn m inside k ⟨b+41,f+7,f+7⟩ u) (out : ¬inside u.pc) :
+    Choices m e p p d (Felt.ofNat' (f+141)) 11 s ∧
+      ∃ l, k = 193+l ∧ RunIn m inside l ⟨ret.val,f+141+s,old.val⟩ u := by
+  rw [inputBytes] at wrapper
+  obtain ⟨first,more⟩ := loaded_cons.mp wrapper
+  obtain ⟨block,more⟩ := loaded_appendCode.mp more
+  obtain ⟨start,more⟩ := loaded_cons.mp more
+  obtain ⟨testCode,more⟩ := loaded_cons.mp more
+  obtain ⟨move,more⟩ := loaded_cons.mp more
+  obtain ⟨snap,addr,l,rfl,tail⟩ := invoke (i := 41) (j := 6) (delta := -35)
+    (by omega) (by decide) (by decide) first (region 41 (by decide)) run out
+  rw [show OsValidateFrame.apWords = back.words ++ OsValidateFrame.apWords.drop 1 by decide +kernel] at helper
+  obtain ⟨l,rfl,rest⟩ := returning (Loaded.append.mp helper).1 snap addr tail (region 6 (by decide)) out
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+41+2 < PRIME by omega),
+    Nat.mod_eq_of_lt (show f+7 < PRIME by omega)] at rest
+  obtain ⟨holds,l,rfl,next⟩ := rest.asserts (code := inputArgs) (by decide) (by decide) block
+    (fun j hj => by have : j < 10 := hj; exact Nat.add_assoc b 43 j ▸ region (43+j) (by omega)) out
+  obtain ⟨d0,d1,d2,d3,d4,d5⟩ := inputSlots (b := b) holds snap names ptrs eleven chosen
+  change RunIn m inside l ⟨b+53,f+17,f+7⟩ u at next
+  obtain ⟨sv,r,l,rfl,enter⟩ := invoke (i := 53) (j := 12) (delta := -41)
+    (by omega) (by decide) (by decide) start (region 53 (by decide)) next out
+  obtain ⟨c,l,sel,value,cost,follow⟩ := inner (f := f+11) (e := e) (p := p) (d := d)
+    (q := Felt.ofNat' (f+141)) (prev := p) (n := 11) code
+    (fun j hj => Nat.add_assoc b 12 j ▸ region (12+j) (by omega)) (by omega)
+    (by omega) (by decide) ⟨d0,d1,d2,d3,d4,d5,sv,r⟩ enter out
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+53+2 < PRIME by omega),
+    Nat.mod_eq_of_lt (show f+7 < PRIME by omega)] at follow
+  obtain ⟨⟨i,j,h⟩,l,rfl,⟨⟨v,dv,rv⟩,hp,ha,hf⟩,done⟩ :=
+    follow.stepAt (region 55 (by decide)) out (ins := checkInput) (by decide) testCode
+  rw [rdAp _ _ _ _ _ (f+140) (by omega), value] at dv
+  cases dv
+  simp only [ResOperand.eval, DerefOrImm.eval, Operation.apply] at rv
+  rw [readFp (j := f+4) (by omega), num, readFp (j := f+3) (by omega), chosen,
+    Option.bind_some, Option.map_some, Option.some.injEq] at rv
+  have comm : d + Felt.ofNat' c = Felt.ofNat' c + d := by grind
+  rw [comm] at rv
+  have bound := sel.le
+  have eq := congrArg Fin.val (CairoPrime.add_cancel rv)
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt size, Nat.mod_eq_of_lt (by omega)] at eq
+  subst c
+  change i = b+56 at hp
+  change j = f+141 at ha
+  change h = f+7 at hf
+  subst i j h
+  obtain ⟨⟨i,j,h⟩,l,rfl,⟨v,hv,hp,ha,hf⟩,last⟩ :=
+    done.stepAt (region 56 (by decide)) out (ins := skipInputs) (by decide) move
+  change CellRef.read m _ (fp (-3)) = some v at hv
+  rw [readFp (j := f+4) (by omega), num] at hv
+  cases hv
+  change i = b+57 at hp
+  change j = (f+141+(Felt.ofNat' s).val) % PRIME at ha
+  rw [Felt.val_ofNat',Nat.mod_eq_of_lt size,Nat.mod_eq_of_lt (by omega)] at ha
+  change h = f+7 at hf
+  subst i j h
+  obtain ⟨l,rfl,result⟩ := returning (loaded_cons.mp more).1 save resume last (region 57 (by decide)) out
+  have : inputArgs.length = 8 := rfl
+  exact ⟨sel,l,by omega,result⟩
+
+
+/-- The five input arguments and the call at words 621–629. -/
+def siteWords : List Int :=
+  [0x480a7ffb7fff8000, 0x4826800180028000, 7, 0x480680017fff8000, 11,
+   0x480a80047fff8000, 0x480a80057fff8000, 0x1104800180018000, -587]
+
+private def siteArgs : List Instr :=
+  [push (-5), ⟨.assertEq (ap 0) (.binOp .add (fp 2) (.imm 7)), true⟩,
+   ⟨.assertEq (ap 0) (.imm 11), true⟩, push 4, push 5]
+
+variable {a : Nat}
+
+/-- The argument area at the task call comes from this frame's pre-execution
+vector. The actual task being called still needs to be identified. -/
+theorem input_site (code : Loaded m (b+12) words) (wrapper : Loaded m (b+41) inputWords)
+    (helper : Loaded m (b+6) OsValidateFrame.apWords) (site : Loaded m (b+621) siteWords)
+    (region : ∀ j, j < 630 → inside (b+j)) (small : b+630 < PRIME)
+    (stack : a+152 < PRIME) (frame : 5 ≤ f ∧ f < PRIME) (size : s < PRIME)
+    (names : m (f-5) = some e) (self : m (f+2) = some (Felt.ofNat' f))
+    (chosen : m (f+4) = some d) (num : m (f+5) = some (Felt.ofNat' s))
+    (run : RunIn m inside k ⟨b+621,a,f⟩ u) (out : ¬inside u.pc) :
+    Choices m e (Felt.ofNat' (f+7)) (Felt.ofNat' (f+7)) d (Felt.ofNat' (a+141)) 11 s ∧
+      ∃ l, k = 199+l ∧ RunIn m inside l ⟨b+630,a+141+s,f⟩ u := by
+  rw [show siteWords = wordsOf (siteArgs ++ [call (-587)]) by decide +kernel] at site
+  obtain ⟨block,more⟩ := loaded_appendCode.mp site
+  obtain ⟨holds,l,rfl,tail⟩ := run.asserts (code := siteArgs) (by decide) (by decide) block
+    (fun j hj => by have : j < 7 := hj; exact Nat.add_assoc b 621 j ▸ region (621+j) (by omega)) out
+  obtain ⟨⟨x,d0,r0⟩,⟨y,d1,r1⟩,⟨z,d2,r2⟩,⟨t,d3,r3⟩,⟨w,d4,r4⟩,-⟩ := holds
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval, push, Operation.apply,
+    DerefOrImm.eval] at d0 r0 d1 r1 d2 r2 d3 r3 d4 r4
+  rw [readFp (j := f-5) (by omega), names] at r0
+  rw [readFp (j := f+2) (by omega), self, Option.bind_some, Option.map_some] at r1
+  rw [readFp (j := f+4) (by omega), chosen] at r3
+  rw [readFp (j := f+5) (by omega), num] at r4
+  cases r0; cases r1; cases r2; cases r3; cases r4
+  rw [rdAp _ _ _ _ _ a (by omega)] at d0
+  rw [rdAp _ _ _ _ _ (a+1) (by omega), show Felt.ofInt 7 = Felt.ofNat' 7 by rfl, ← Felt.ofNat'_add] at d1
+  rw [rdAp _ _ _ _ _ (a+2) (by omega)] at d2
+  rw [rdAp _ _ _ _ _ (a+3) (by omega)] at d3
+  rw [rdAp _ _ _ _ _ (a+4) (by omega)] at d4
+  change RunIn m inside l ⟨b+628,a+5,f⟩ u at tail
+  obtain ⟨sv,r,l,rfl,next⟩ := invoke (i := 628) (j := 41) (delta := -587)
+    (by omega) (by decide) (by decide) (loaded_cons.mp more).1 (region 628 (by decide)) tail out
+  obtain ⟨sel,l,cost,last⟩ := input code wrapper helper (fun j hj => region j (by omega))
+    (by omega) stack size d0 d1 d2 d3 d4 sv r next out
+  rw [Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (show b+628+2 < PRIME by omega),
+    Nat.mod_eq_of_lt frame.2] at last
+  have : siteArgs.length = 5 := rfl
+  exact ⟨sel,l,by omega,last⟩
+
+/-- The absolute call at outer word 630. -/
+def callWords : List Int := [0x1088800680018000]
+
+private def absolute : Instr := ⟨.call (.deref (fp 6)) false, false⟩
+
+/-- For a direct eleven-builtin task, each pre-execution cell is the corresponding
+argument at the actual callee frame. The target remains a caller-supplied field
+element. A separate program binding must identify that target with OS main. -/
+theorem enter {target : Felt} (code : Loaded m (b+12) words)
+    (wrapper : Loaded m (b+41) inputWords) (helper : Loaded m (b+6) OsValidateFrame.apWords)
+    (site : Loaded m (b+621) siteWords) (invokeCode : Loaded m (b+630) callWords)
+    (small : b+1182 < PRIME) (stack : a+154 < PRIME) (frame : 5 ≤ f ∧ f+29 < PRIME)
+    (names : m (f-5) = some e) (self : m (f+2) = some (Felt.ofNat' f))
+    (chosen : m (f+4) = some d) (num : m (f+5) = some (Felt.ofNat' 11))
+    (addr : m (f+6) = some target)
+    (run : RunIn m (InRange b 1182) k ⟨b+621,a,f⟩ u) (out : ¬InRange b 1182 u.pc) :
+    (∀ i, i < 11 → m (f+7+i) = m (a+141+i)) ∧
+    m (a+152) = some (Felt.ofNat' f) ∧ m (a+153) = some (Felt.ofNat' (b+631)) ∧
+    ∃ l, k = 200+l ∧ RunIn m (InRange b 1182) l ⟨target.val,a+154,a+154⟩ u := by
+  obtain ⟨sel,l,cost,tail⟩ := input_site code wrapper helper site
+    (fun j hj => ⟨by omega, by omega⟩) (by omega) (by omega) ⟨frame.1, by omega⟩
+    (by decide) names self chosen num run out
+  rw [show callWords = absolute.words by decide +kernel] at invokeCode
+  obtain ⟨⟨t,x,y⟩,r,rfl,⟨v,hv,save,ret,hp,hx,hy⟩,rest⟩ :=
+    tail.stepAt ⟨by simp, by simp⟩ out (ins := absolute) (by decide) invokeCode
+  change CellRef.read m ⟨b+630,a+152,f⟩ (fp 6) = some v at hv
+  rw [readFp (j := f+6) (by omega), addr] at hv
+  cases hv
+  change t = target.val at hp
+  change x = a+154 at hx
+  change y = a+154 at hy
+  rw [hp,hx,hy] at rest
+  refine ⟨?_,save,ret,r,by omega,rest⟩
+  intro i hi
+  obtain ⟨v,left,right⟩ := (sel.full rfl i hi).2
+  rw [← Felt.ofNat'_add, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)] at left right
+  exact left.trans right.symm
+
+/-- Words 631–655, from the task return through the call to the validator. -/
+def resultWords : List Int :=
+  [0x1104800180018000, -624, 0x402a800580127fff, 0x480a7ffb7fff8000,
+   0x4826800180028000, 19, 0x4826800180028000, 7, 0x480a80047fff8000,
+   0x480a80127fff8000, 0x480680017fff8000, 11, 0x1104800180018000, -631,
+   0x402a800480057fff, 0x480a80007fff8000, 0x4826800180028000, 7,
+   0x4826800180028000, 19, 0x480a7ffc7fff8000, 0x480680017fff8000, 11,
+   0x1104800180018000, -590]
+
+private def get : Instr := ⟨.assertEq (ap 0) (.binOp .add (ap (-2)) (.imm (-2))), true⟩
+
+private def resultArgs : List Instr :=
+  [⟨.assertEq (ap (-1)) (.binOp .add (fp 18) (.deref (fp 5))), false⟩,
+   push (-5), ⟨.assertEq (ap 0) (.binOp .add (fp 2) (.imm 19)), true⟩,
+   ⟨.assertEq (ap 0) (.binOp .add (fp 2) (.imm 7)), true⟩, push 4, push 18,
+   ⟨.assertEq (ap 0) (.imm 11), true⟩]
+
+private def checkedCount : Instr :=
+  ⟨.assertEq (ap (-1)) (.binOp .add (fp 5) (.deref (fp 4))), false⟩
+
+private def validatorArgs : List Instr :=
+  [push 0, ⟨.assertEq (ap 0) (.binOp .add (fp 2) (.imm 7)), true⟩,
+   ⟨.assertEq (ap 0) (.binOp .add (fp 2) (.imm 19)), true⟩, push (-4),
+   ⟨.assertEq (ap 0) (.imm 11), true⟩]
+
+private theorem resultBytes : resultWords = wordsOf
+    (call (-624) :: (resultArgs ++ (call (-631) :: checkedCount :: (validatorArgs ++
+      [call (-590)])))) := by decide +kernel
+
+private theorem capture (code : Loaded m (b+631) (call (-624)).words)
+    (helper : Loaded m (b+6) OsValidateFrame.apWords)
+    (small : b+1182 < PRIME) (stack : a+2 < PRIME) (frame : f < PRIME)
+    (run : RunIn m (InRange b 1182) k ⟨b+631,a,f⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (a+4) = some (Felt.ofNat' a) ∧
+      ∃ l, k = l+5 ∧ RunIn m (InRange b 1182) l ⟨b+633,a+5,f⟩ u := by
+  rw [show OsValidateFrame.apWords = wordsOf [back, call (-1), get, back] by decide +kernel] at helper
+  obtain ⟨r0,h⟩ := loaded_cons.mp helper
+  obtain ⟨c1,h⟩ := loaded_cons.mp h
+  obtain ⟨get3,h⟩ := loaded_cons.mp h
+  obtain ⟨s,t,l,rfl,rest⟩ := invoke (i := 631) (j := 7) (delta := -624)
+    (by omega) (by decide) (by decide) code ⟨by omega, by omega⟩ run out
+  obtain ⟨s',t',l,rfl,more⟩ := invoke (b := b) (i := 7) (j := 6) (delta := -1)
+    (by omega) (by decide) (by decide) c1 ⟨by omega, by omega⟩ rest out
+  obtain ⟨l,rfl,next⟩ := returning r0 s' t' more ⟨by omega, by omega⟩ out
+  rw [Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (show b+7+2 < PRIME by omega),
+      Nat.mod_eq_of_lt stack] at next
+  obtain ⟨⟨i,x,y⟩, l, rfl, ⟨⟨v,value,hv⟩,hpc,ha,hf⟩, tail⟩ :=
+    next.stepAt ⟨by simp; omega, by simp⟩ out (ins := get) (by decide) get3
+  simp only [ResOperand.eval, DerefOrImm.eval, Operation.apply, ap] at hv
+  rw [rdAp _ _ _ _ _ (a+2) (by omega), s', Option.bind_some, Option.map_some,
+      Option.some.injEq, Felt.ofNat'_add, Felt.add_assoc',
+      show Felt.ofNat' 2 + Felt.ofInt (-2) = 0 by decide +kernel, Fin.add_zero] at hv
+  change i = b+11 at hpc
+  change x = a+5 at ha
+  change y = a+2 at hf
+  rw [hpc,ha,hf] at tail
+  rw [rdAp _ _ _ _ _ (a+4) (by omega), ← hv] at value
+  obtain ⟨r,rfl,r1⟩ := returning (pc := b+11) (loaded_cons.mp h).1 s t tail ⟨by omega, by omega⟩ out
+  rw [Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (show b+631+2 < PRIME by omega),
+      Nat.mod_eq_of_lt frame] at r1
+  exact ⟨value,r,rfl,r1⟩
+
+private theorem returnSlots (h : AssertsHold m resultArgs ⟨b+633,a+s+5,f⟩)
+    (frame : 5 ≤ f) (snap : m (a+s+4) = some (Felt.ofNat' (a+s)))
+    (names : m (f-5) = some e) (self : m (f+2) = some (Felt.ofNat' f))
+    (chosen : m (f+4) = some d) (num : m (f+5) = some (Felt.ofNat' s)) :
+    m (a+s+5) = some e ∧ m (a+s+6) = some (Felt.ofNat' (f+19)) ∧
+    m (a+s+7) = some (Felt.ofNat' (f+7)) ∧ m (a+s+8) = some d ∧
+    m (a+s+9) = some (Felt.ofNat' a) ∧ m (a+s+10) = some (Felt.ofNat' 11) := by
+  obtain ⟨⟨x,d0,r0⟩,⟨y,d1,r1⟩,⟨z,d2,r2⟩,⟨t,d3,r3⟩,⟨w,d4,r4⟩,⟨v,d5,r5⟩,⟨u,d6,r6⟩,-⟩ := h
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, Bool.false_eq_true, Nat.add_zero,
+    ResOperand.eval, push, Operation.apply, DerefOrImm.eval] at d0 r0 d1 r1 d2 r2 d3 r3 d4 r4 d5 r5 d6 r6
+  rw [rdAp _ _ _ _ _ (a+s+4) (by omega), snap] at d0
+  cases d0
+  rw [readFp (j := f+18) (by omega), readFp (j := f+5) (by omega), num] at r0
+  rw [readFp (j := f-5) (by omega), names] at r1
+  rw [readFp (j := f+2) (by omega), self, Option.bind_some, Option.map_some, Option.some.injEq] at r2 r3
+  rw [readFp (j := f+4) (by omega), chosen] at r4
+  rw [readFp (j := f+18) (by omega)] at r5
+  rw [r5, Option.bind_some, Option.map_some, Option.some.injEq, Felt.ofNat'_add] at r0
+  have actual := CairoPrime.add_cancel r0
+  cases r1; cases r4; cases r6
+  rw [rdAp _ _ _ _ _ (a+s+5) (by omega)] at d1
+  rw [rdAp _ _ _ _ _ (a+s+6) (by omega), ← r2, show Felt.ofInt 19 = Felt.ofNat' 19 by rfl,
+    ← Felt.ofNat'_add] at d2
+  rw [rdAp _ _ _ _ _ (a+s+7) (by omega), ← r3, show Felt.ofInt 7 = Felt.ofNat' 7 by rfl,
+    ← Felt.ofNat'_add] at d3
+  rw [rdAp _ _ _ _ _ (a+s+8) (by omega)] at d4
+  rw [rdAp _ _ _ _ _ (a+s+9) (by omega), actual] at d5
+  rw [rdAp _ _ _ _ _ (a+s+10) (by omega)] at d6
+  exact ⟨d1,d2,d3,d4,d5,d6⟩
+
+/-- Starting at the return PC of the direct call, recover the real return
+vector via `get_ap`, then enforce the selected count at word 645. -/
+theorem result (code : Loaded m (b+12) words) (helper : Loaded m (b+6) OsValidateFrame.apWords)
+    (site : Loaded m (b+631) resultWords)
+    (small : b+1182 < PRIME) (stack : a+s+134 < PRIME) (frame : 5 ≤ f ∧ f < PRIME)
+    (names : m (f-5) = some e) (self : m (f+2) = some (Felt.ofNat' f))
+    (chosen : m (f+4) = some d) (num : m (f+5) = some (Felt.ofNat' s))
+    (run : RunIn m (InRange b 1182) k ⟨b+631,a+s,f⟩ u) (out : ¬InRange b 1182 u.pc) :
+    Choices m e (Felt.ofNat' (f+19)) (Felt.ofNat' (f+7)) d (Felt.ofNat' a) 11 s ∧
+      ∃ l, k = 193+l ∧ RunIn m (InRange b 1182) l ⟨b+646,a+s+135,f⟩ u := by
+  rw [resultBytes] at site
+  obtain ⟨first,more⟩ := loaded_cons.mp site
+  obtain ⟨block,more⟩ := loaded_appendCode.mp more
+  obtain ⟨start,more⟩ := loaded_cons.mp more
+  obtain ⟨testCode,_⟩ := loaded_cons.mp more
+  obtain ⟨snap,l,rfl,tail⟩ := capture first helper small (by omega) frame.2 run out
+  obtain ⟨holds,l,rfl,next⟩ := tail.asserts (code := resultArgs) (by decide) (by decide) block
+    (fun j hj => by have : j < 10 := hj; exact ⟨by simp; omega, by simp; omega⟩) out
+  obtain ⟨d0,d1,d2,d3,d4,d5⟩ := returnSlots (b := b) holds frame.1 snap names self chosen num
+  change RunIn m (InRange b 1182) l ⟨b+643,a+s+11,f⟩ u at next
+  obtain ⟨sv,r,l,rfl,enter⟩ := invoke (i := 643) (j := 12) (delta := -631)
+    (by omega) (by decide) (by decide) start ⟨by omega, by omega⟩ next out
+  obtain ⟨c,l,sel,value,cost,follow⟩ := inner (f := a+s+5) (e := e) (p := Felt.ofNat' (f+19))
+    (prev := Felt.ofNat' (f+7)) (d := d) (q := Felt.ofNat' a) (n := 11) code
+    (fun j hj => ⟨by omega, by omega⟩) (by omega) (by omega) (by decide)
+    ⟨d0,d1,d2,d3,d4,d5,sv,r⟩ enter out
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+643+2 < PRIME by omega),
+    Nat.mod_eq_of_lt frame.2] at follow
+  obtain ⟨⟨i,j,h⟩,l,rfl,⟨⟨v,dv,rv⟩,hp,ha,hf⟩,done⟩ :=
+    follow.stepAt ⟨by simp; omega, by simp⟩ out (ins := checkedCount) (by decide) testCode
+  rw [rdAp _ _ _ _ _ (a+s+134) (by omega), value] at dv
+  cases dv
+  simp only [ResOperand.eval, DerefOrImm.eval, Operation.apply] at rv
+  rw [readFp (j := f+5) (by omega), num, readFp (j := f+4) (by omega), chosen,
+    Option.bind_some, Option.map_some, Option.some.injEq] at rv
+  have comm : d + Felt.ofNat' c = Felt.ofNat' c + d := by grind
+  rw [comm] at rv
+  have bound := sel.le
+  have eq := congrArg Fin.val (CairoPrime.add_cancel rv)
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show s < PRIME by omega),
+    Nat.mod_eq_of_lt (by omega)] at eq
+  subst c
+  change i = b+646 at hp
+  change j = a+s+135 at ha
+  change h = f at hf
+  subst i j h
+  have : resultArgs.length = 7 := rfl
+  exact ⟨sel,l,by omega,done⟩
+
+/-- The pointer vectors in an `execute_task` frame. -/
+def vectors (f : Nat) (w : Felt) : OsTaskRange.Vectors :=
+  ⟨Felt.ofNat' (f+7), Felt.ofNat' (f+19), w⟩
+
+variable {rc w : Felt}
+
+private theorem arguments (code : Loaded m (b+631) resultWords)
+    (small : b+1182 < PRIME) (frame : 5 ≤ f)
+    (start : m f = some rc) (self : m (f+2) = some (Felt.ofNat' f))
+    (sizes : m (f-4) = some w)
+    (run : RunIn m (InRange b 1182) k ⟨b+646,a,f⟩ u) (out : ¬InRange b 1182 u.pc) :
+    OsValidate.Frame m a rc (Felt.ofNat' (f+7)) (Felt.ofNat' (f+19)) w 11
+      (Felt.ofNat' f) (Felt.ofNat' (b+656)) ∧
+    ∃ l, k = l+6 ∧ RunIn m (InRange b 1182) l ⟨b+64,a+7,a+7⟩ u := by
+  rw [resultBytes] at code
+  have at643 := (loaded_appendCode.mp (loaded_cons.mp code).2).2
+  obtain ⟨block,more⟩ := loaded_appendCode.mp (loaded_cons.mp (loaded_cons.mp at643).2).2
+  obtain ⟨holds,l,rfl,tail⟩ := run.asserts (code := validatorArgs) (by decide) (by decide) block
+    (fun j hj => by have : j < 8 := hj; exact ⟨by simp; omega, by simp; omega⟩) out
+  obtain ⟨⟨x,d0,r0⟩,⟨y,d1,r1⟩,⟨z,d2,r2⟩,⟨t,d3,r3⟩,⟨v,d4,r4⟩,-⟩ := holds
+  simp only [Registers.afterAssert, incApBy, ↓reduceIte, ResOperand.eval, push, Operation.apply,
+    DerefOrImm.eval] at d0 r0 d1 r1 d2 r2 d3 r3 d4 r4
+  rw [readFp (j := f) (by omega), start] at r0
+  rw [readFp (j := f+2) (by omega), self, Option.bind_some, Option.map_some, Option.some.injEq] at r1 r2
+  rw [readFp (j := f-4) (by omega), sizes] at r3
+  cases r0; cases r3; cases r4
+  rw [rdAp _ _ _ _ _ a (by omega)] at d0
+  rw [rdAp _ _ _ _ _ (a+1) (by omega), ← r1, show Felt.ofInt 7 = Felt.ofNat' 7 by rfl,
+    ← Felt.ofNat'_add] at d1
+  rw [rdAp _ _ _ _ _ (a+2) (by omega), ← r2, show Felt.ofInt 19 = Felt.ofNat' 19 by rfl,
+    ← Felt.ofNat'_add] at d2
+  rw [rdAp _ _ _ _ _ (a+3) (by omega)] at d3
+  rw [rdAp _ _ _ _ _ (a+4) (by omega)] at d4
+  change RunIn m (InRange b 1182) l ⟨b+654,a+5,f⟩ u at tail
+  obtain ⟨sv,r,l,rfl,next⟩ := invoke (i := 654) (j := 64) (delta := -590)
+    (by omega) (by decide) (by decide) (loaded_cons.mp more).1 ⟨by omega, by omega⟩ tail out
+  have : validatorArgs.length = 5 := rfl
+  exact ⟨⟨d0,d1,d2,d3,d4,sv,r⟩,l,by omega,next⟩
+
+/-- The full-width return delivers every slot and supplies an actual validator
+run in the form required by `OsTaskRange.Frames.check`. The bound on the local
+stack, provenance of this task and loader-to-loader handoffs remain explicit. -/
+theorem verified (code : Loaded m (b+12) words) (helper : Loaded m (b+6) OsValidateFrame.apWords)
+    (site : Loaded m (b+631) resultWords) (validator : Loaded m (b+58) OsValidate.words)
+    (small : b+1182 < PRIME) (stack : a+318 < PRIME) (frame : 5 ≤ f ∧ f+29 < PRIME)
+    (names : m (f-5) = some e) (self : m (f+2) = some (Felt.ofNat' f))
+    (chosen : m (f+4) = some d) (num : m (f+5) = some (Felt.ofNat' 11))
+    (start : m f = some rc) (sizes : m (f-4) = some w) (tables : OsLoaderTables.Tables m e w)
+    (run : RunIn m (InRange b 1182) k ⟨b+631,a+11,f⟩ u) (out : ¬InRange b 1182 u.pc) :
+    (∀ i, i < 11 → m (f+19+i) = m (a+i)) ∧
+    (∀ x y, m (f+9) = some x → m (a+2) = some y →
+      OsTaskRange.Check m b rc (rc + Felt.ofNat' 11) x y (vectors f w)) ∧
+    ∃ l, k = 389+l ∧ RunIn m (InRange b 1182) l ⟨b+656,a+319,f⟩ u := by
+  obtain ⟨sel,l,spent,tail⟩ := result (a := a) (s := 11) code helper site small (by omega)
+    ⟨frame.1,by omega⟩ names self chosen num run out
+  have agree : ∀ i, i < 11 → m (f+19+i) = m (a+i) := by
+    intro i hi
+    obtain ⟨_,left,right⟩ := (sel.full rfl i hi).2
+    rw [← Felt.ofNat'_add, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)] at left right
+    exact left.trans right.symm
+  obtain ⟨args,l,rfl,next⟩ := arguments site small frame.1 start self sizes tail out
+  obtain ⟨_,back,l,cost,rest⟩ := OsValidate.validation (b := b+58) validator
+    (fun j hj => ⟨by omega,by omega⟩) (by omega) (by omega) (by decide) args next out
+  rw [Felt.val_ofNat', Felt.val_ofNat', Nat.mod_eq_of_lt (show b+656 < PRIME by omega),
+    Nat.mod_eq_of_lt (show f < PRIME by omega)] at rest
+  refine ⟨agree,?_,l,by omega,rest⟩
+  intro x y before after
+  obtain ⟨cut,t,_,prefixRun,_,finish⟩ := next.split (InRange (b+58) 27)
+  have outside : ¬InRange (b+58) 27 t.pc := by
+    rcases finish with done | ⟨rfl,_⟩
+    · exact done
+    · intro h
+      apply out
+      unfold InRange at *
+      omega
+  refine ⟨a+146,_,_,cut,t,by omega,args,?_,?_,OsLoaderTables.range_width tables,back,
+    prefixRun.mono (fun _ h => h.1),outside⟩
+  · change m (Felt.ofNat' (f+7) + Felt.ofNat' 2).val = some x
+    rw [← Felt.ofNat'_add, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
+    exact before
+  · change m (Felt.ofNat' (f+19) + Felt.ofNat' 2).val = some y
+    rw [← Felt.ofNat'_add, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
+    exact (agree 2 (by decide)).trans after
+
+end HairyCairoSpec.Trust.OsLoaderSelect

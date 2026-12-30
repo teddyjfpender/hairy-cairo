@@ -193,7 +193,11 @@ def main_page(program, config, tasks, aux):
 
 def check_loader_fragments(pin, program=None):
     """Compare every instruction in the loader proofs, even in the offline controls."""
-    sites = [(58, 85, "OsValidate", "words"), (679, 723, "OsLoaderTables", "words"),
+    sites = [(6, 12, "OsValidateFrame", "apWords"), (12, 41, "OsLoaderSelect", "words"),
+             (41, 58, "OsLoaderSelect", "inputWords"), (58, 85, "OsValidate", "words"),
+             (621, 630, "OsLoaderSelect", "siteWords"), (630, 631, "OsLoaderSelect", "callWords"),
+             (631, 656, "OsLoaderSelect", "resultWords"),
+             (679, 723, "OsLoaderTables", "words"),
              (752, 757, "OsLoader", "beginWords"),
              (769, 785, "OsLoader", "testWords")]
     saved = pin["loader_fragments"]
@@ -815,6 +819,7 @@ def main():
     pin = json.loads(BINDING.read_text())
     core = json.loads(SNAPSHOT.read_text())
     if args.task_facts:
+        check_loader_fragments(pin)
         keys, aux, outputs, _ = check_calls(pin, core, *call_preimages(pin))
         print(f"Matched five transaction hashes, {sum(map(len, outputs.values()))} output words and "
               f"three Core calls offline. Public memory padding cells: {padding_count(aux)}.")

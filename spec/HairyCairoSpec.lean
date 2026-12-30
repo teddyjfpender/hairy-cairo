@@ -22,6 +22,7 @@ import HairyCairoSpec.Trust.OsComposition
 import HairyCairoSpec.Trust.OsValidateFrame
 import HairyCairoSpec.Trust.OsLoader
 import HairyCairoSpec.Trust.OsLoaderTables
+import HairyCairoSpec.Trust.OsLoaderSelect
 import HairyCairoSpec.Trust.OsValidate
 import HairyCairoSpec.Trust.OsExit
 import HairyCairoSpec.Trust.Host

@@ -239,6 +239,24 @@ The checker compares the compiled order of all four loader variants with the OS 
 The last two widths cover headers only. They give no bound on indirect arrays or batch
 progress and do not discharge either modular arithmetic contract.
 
+### Where the loader checks a direct task
+
+The [loader selector proof](../../spec/HairyCairoSpec/Trust/OsLoaderSelect.lean) follows
+the actual six-argument helper in the outer image. Its previous-pointer argument accounts
+for the extra check on omitted builtins. The separate OS selector has five arguments.
+
+| Outer words | Result from the executed instructions |
+| --- | --- |
+| 6–40 | The helper processes each row once. A selected row pairs its name and pointer. An omitted row has the previous pointer. The branch bit follows from its field equation. |
+| 41–57 and 621–630 | The wrapper computes the selected argument address and checks the final count. For a task declaring eleven builtins, `enter` derives all eleven argument cells, the saved frame and the return to word 631. Starting at 621 takes exactly 200 steps through the absolute call. |
+| 631–645 | `result` recovers the returned cells from the actual allocation pointer using `get_ap`. It checks the declared number of selected slots again. |
+| 646–655 and 58–84 | `verified` follows the same return vector into the eleven-row validator. For a full task it proves each pointer correspondence, derives the validator execution required by `OsTaskRange.Check`, and reaches 656 after 389 steps counted from 631. |
+
+These implications use a bounded stack, the given loader frame and runs through the indicated
+instructions. The complete argument still needs the program at the absolute call target, the
+matching execution and return of that task, the actual width-table pointer and the handoffs
+between consecutive tasks. Nothing in a public output page selects these private frames.
+
 The [direct task proof](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) also uses words 58–84,
 the [same validator](../../spec/HairyCairoSpec/Trust/OsValidate.lean) as the OS. The loader checks
 **eleven** rows with range checks at index 2. The OS checks ten with range checks at index 1.
