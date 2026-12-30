@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.MeteredSpan
+import HairyCairoChecker.SierraCasm.MeteredImage
 import HairyCairoChecker.SierraCasm.MeteredRead
 import HairyCairoChecker.SierraCasm.AutomaticRun
 import HairyCairoChecker.Target.Pass
@@ -29,47 +29,37 @@ private def image (c : Casm) (panic : Bool) (ptr : Felt) : Array Felt := Id.run 
   let mem := (#[0] ++ c.bytecode.map Felt.ofInt ++ state ++ stack ++ Array.replicate 90 0).set! 130 7
   return if panic then mem.set! ptr.val word else mem
 
-private def concrete (p : Sierra) (c : Casm) (cert : Cert) (panic : Bool) (image : Array Felt)
-    (steps : Nat) : Except String (PLift
-      (∃ t, MeteredWrapper.Frame (Automatic.memoryAt image) t ∧
-        ∀ o, MeteredWrapper.Reads (Automatic.memoryAt image) t o ↔
-          o = MeteredWrapper.publicResult 100 0 120 (if panic then [7] else []))) := do
-  let ⟨m⟩ ← MeteredWrapper.inspect p costs
-  match checked : AutomaticOutcome.check p c cert costs with
-  | .error e => throw e
-  | .ok r =>
-    let b : Felt := if panic then 131 else 130
-    let cells : List Felt := if panic then [7] else []
-    let mem := Automatic.memoryAt image
-    let ⟨(_,t),machine⟩ ← Automatic.machineRun p c cert costs MeteredWrapper.wrapper
-      image steps [[100],[0],[120],[130,b]] r
-    match stack : (stackRef 6).eval mem t, sizes : p.sizesOf [0,13,8,6] with
-    | some [rc,g,sys,tag,lo,hi], .ok [1,1,1,2] =>
-      if valid : lo.val ≤ hi.val ∧ mem 130 = some 7 ∧
-          fixedAppends p r.envs = true ∧ appendsAt p 47 = true then
-        return ⟨by
-          obtain ⟨le,cell,app,on⟩ := valid
-          have frame : MeteredWrapper.Frame mem t := ⟨_,_,_,_,_,_,stack,le⟩
-          have len : (130 : Felt).val + cells.length = b.val := by cases panic <;> rfl
-          have contents : Sierra.Heap.Cells mem (130 : Felt).val cells := by
-            cases panic
-            · trivial
-            · exact ⟨cell,trivial⟩
-          exact ⟨t,frame,(MeteredWrapper.public_iff checked m sizes app on 100 0 120 130 b
-            (by decide) cells len contents (fun _ _ h => h) machine.run frame).2⟩⟩
-      else throw "invalid minimal call"
-    | _, _ => throw "missing return"
-
 private def traces (p : Sierra) (c : Casm) (cert : Cert) : IO Unit := do
   for panic in [false,true] do
+    let request : MeteredWrapper.Input :=
+      ⟨100,0,120,130,if panic then 131 else 130,if panic then [7] else []⟩
+    let expected : MeteredWrapper.Observation :=
+      if panic then ⟨101,0,120,true,[Felt.ofInt MeteredLayout.trailing]⟩
+      else ⟨101,8630,120,false,[]⟩
     for ptr in [150,155] do
       let mem := image c panic ptr
       let n := if panic then 20 else 13
-      let accept := concrete p c cert panic
-      discard <| IO.ofExcept (accept mem n)
-      refuse "short run" (accept mem (n-1))
-      refuse "changed System result" (accept (mem.set! (if panic then 87 else 80) 121) n)
-      if panic then refuse "wrong panic data" (accept (mem.set! ptr.val 17) n)
+      let check := MeteredWrapper.checkImage p c cert costs
+      let observed ← IO.ofExcept (check mem n request)
+      unless observed.val == expected do throw (IO.userError "wrong public result")
+      refuse "short run" (check mem (n-1) request)
+      refuse "changed System result" (check (mem.set! (if panic then 87 else 80) 121) n request)
+      refuse "changed tag" (check (mem.set! (if panic then 88 else 81) (if panic then 0 else 1)) n request)
+      refuse "changed System input" (check mem n {request with system := 119})
+      refuse "gas above ABI bound" (check mem n {request with gas := Felt.ofNat' (2^64-10000)})
+      refuse "reversed calldata" (check mem n {request with hi := 129})
+      if panic then
+        refuse "wrong panic data" (check (mem.set! ptr.val 17) n request)
+        refuse "missing panic cell" (check (mem.extract 0 ptr.val) n request)
+        refuse "changed calldata" (check mem n {request with calldata := [8]})
+        refuse "extra calldata cell" (check mem n {request with calldata := [7,7]})
+        refuse "inferred zero outside array"
+          (check (mem.extract 0 130) n {request with calldata := [0]})
+        -- The public calldata may itself be zero when it is actually present.
+        discard <| IO.ofExcept (check (mem.set! 130 0) n {request with calldata := [0]})
+      else
+        -- The byte after an empty span is unobserved.
+        discard <| IO.ofExcept (check (mem.set! 130 99) n request)
 
 private def outputs (p : Sierra) (entry : SFunc) : IO Unit := do
   let args := fun g a b => [[3],[Felt.ofNat' g],[49],[a,b]]
@@ -145,6 +135,12 @@ def main (args : List String) : IO Unit := do
 #print axioms MeteredWrapper.distinct
 #print axioms MeteredWrapper.placed
 #print axioms MeteredWrapper.public_iff
+#print axioms MeteredWrapper.covers_cells
+#print axioms MeteredWrapper.nonzero_bound
+#print axioms MeteredWrapper.InImage.reads
+#print axioms MeteredWrapper.placed_image
+#print axioms MeteredWrapper.complete_image
+#print axioms MeteredWrapper.Complete.unique
 #print axioms AutomaticOutcome.check_sound
 #print axioms MeteredRead.read_iff
 #print axioms MeteredRead.no_family

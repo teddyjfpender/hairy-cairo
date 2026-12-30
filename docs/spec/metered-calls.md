@@ -746,11 +746,28 @@ one word `Input too long for arguments` read at the panic pointer.
 [The placement proof](../../checker/HairyCairoChecker/SierraCasm/MeteredPayload.lean)
 uses the checked CASM append. It does not infer ownership or freshness.
 
-The [controls](../../tools/MeteredOutcomeControls.lean) construct four
-`Automatic.machineRun` witnesses on the original code. They use two
-allocation addresses and both branches, taking 13 or 20 steps before
-the final return. A short trace, altered System result or wrong panic
-word fails. The test also changes a dead branch, costs and types.
+For a finite replay image, call
+[`MeteredWrapper.checkImage`](../../checker/HairyCairoChecker/SierraCasm/MeteredImage.lean).
+Supply the Sierra, CASM, certificate and gas metadata, the image including
+cell zero, the number of steps before the last return, and an `Input`.
+The input names the initial range check and System pointers, gas **after**
+precharge, both span endpoints and the calldata words. The checker derives
+the caller typing, exact non-wrapping input span, execution and ordered
+output frame. It checks every supplied calldata word against the image,
+including zero words. A panic must read its nonzero payload in the array,
+since the replay memory outside that array is zero. An empty span requires
+no payload access. `Complete.unique` gives equality of the decoded public
+results across allocations and step counts. It leaves raw allocation
+identity, freshness, segmented memory and progress on an arbitrary new
+input open. The result is scoped to this wrapper and the supplied trace.
+
+The [controls](../../tools/MeteredOutcomeControls.lean) use two allocation
+addresses and both branches of the original code, taking 13 or 20 steps
+before RET. They also accept zero calldata words actually present in
+the array and ignore the cell after an empty span. They refuse truncated
+memory, a short trace, changed System inputs or results, a changed panic
+tag or payload, inconsistent calldata, reversed spans and excessive gas.
+The test also changes a dead branch, costs and types.
 
 For the counter getter, [`MeteredRead.read_iff`](../../checker/HairyCairoChecker/SierraCasm/MeteredRead.lean)
 gives a different result. With empty calldata and at least 4,480 gas

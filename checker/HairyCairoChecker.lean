@@ -50,6 +50,7 @@ import HairyCairoChecker.SierraCasm.Progress
 import HairyCairoChecker.SierraCasm.MeteredRead
 import HairyCairoChecker.SierraCasm.MeteredGetterRun
 import HairyCairoChecker.SierraCasm.MeteredSpan
+import HairyCairoChecker.SierraCasm.MeteredImage
 import HairyCairoChecker.SierraCasm.ChargedRange
 import HairyCairoChecker.SierraCasm.ChargedNetworkRun
 import HairyCairoChecker.SierraCasm.ChargedNetwork
