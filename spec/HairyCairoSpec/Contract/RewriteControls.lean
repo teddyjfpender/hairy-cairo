@@ -131,6 +131,22 @@ private def scopedImpl (attr : String) (target : String) : String :=
 example : config (mine "7") (scopedImpl "" "Other") = back 7 := by decide +kernel
 example : undecided (scopedImpl "" "Unknown") := by decide +kernel
 example : undecided (scopedImpl "#[cfg(test)]" "Other") := by decide +kernel
+/-- A destructor alias blocks erasure of the Drop bound. It cannot provide
+the unrelated component constant. Require its exact binding and body. -/
+private def destructor (imports : String) (body : String := "") : String :=
+  "mod q { " ++ imports ++ " impl D<U> of Another<U> { fn destruct(self: U) nopanic { " ++ body ++ " } } }"
+
+private def importedDestructor := "use core::traits::Destruct as Another;"
+
+example : config (mine "7") (destructor importedDestructor) = back 7 := by decide +kernel
+example : dropping "" (destructor importedDestructor) = none := by decide +kernel
+example : undecided (destructor "") := by decide +kernel
+example : undecided (destructor "use super::p::part::Config as Another;") := by decide +kernel
+example : undecided (destructor (importedDestructor ++ "struct Another {}")) := by decide +kernel
+example : undecided (destructor ("mod core {} " ++ importedDestructor)) := by decide +kernel
+example : undecided (destructor ("#[cfg(test)] " ++ importedDestructor)) := by decide +kernel
+example : undecided (destructor importedDestructor "let _x = self;") := by decide +kernel
+
 /-- An alias that leads to the impl, one that leads to nothing that is known, and a second impl. -/
 example : undecided "mod q { impl Other = crate::c::Mine; }" := by decide +kernel
 example : undecided "mod w { pub mod s { pub use core::traits::*; } } mod q { impl Other = super::w::s::More; }" := by decide +kernel

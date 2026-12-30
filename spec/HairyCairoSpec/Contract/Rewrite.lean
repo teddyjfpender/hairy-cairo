@@ -98,6 +98,40 @@ def Project.otherTrait (p : Project) (m home : Home) (x name : String) (ts : Lis
       i.toks = some tokens && (traitOf p m t).any fun (u, y, _) => u ≠ home || y ≠ x
   | _ => false
 
+/-- The complete marked token sequence after the impl name. The general
+parser leaves a `nopanic` method opaque. Accept only this empty destructor
+when excluding an unrelated impl from the constant-trait count. -/
+def emptyDestructor (param target : String) : List Token :=
+  [.sym "<", .word param, .sym ">", .word "of", .word target, .sym "<", .word param,
+   .sym ">", .sym "{", .word "fn", .word "destruct", .sym "(", .word "self$", .sym ":",
+   .word param, .sym ")", .word "nopanic", .sym "{", .sym "}", .sym "}"]
+
+/-- Require one unshadowed core import in this very module. This exception
+does not apply to the test for erasing a `Drop` condition. -/
+def Project.externalDestructor (p : Project) (m : Home) (x : String) (ts : List Token) : Bool :=
+  match p.items m, ts[1]?, ts[4]? with
+  | .ok is, some (Token.word param), some (Token.word target) =>
+    decide (ts = emptyDestructor param target ∧ target ≠ x ∧ x ≠ "Destruct" ∧
+      param ≠ target ∧ param ≠ "core" ∧ target ≠ "_" ∧ "core" ∉ boundNames is ∧
+      (boundNames is).count target = 1 ∧
+      (uses is).lookup target = some ["core", "traits", "Destruct"]) &&
+      is.all fun
+        | ItemC.use (_ :: _) .. | ItemC.raw _ _ _ "use" .. => false
+        | _ => true
+  | _, _, _ => false
+
+theorem Project.externalDestructor_sound {p : Project} {m : Home} {x : String} {ts : List Token}
+    (h : p.externalDestructor m x ts = true) :
+    ∃ is param target, p.items m = .ok is ∧ ts = emptyDestructor param target ∧ target ≠ x ∧
+      x ≠ "Destruct" ∧ param ≠ target ∧ param ≠ "core" ∧ target ≠ "_" ∧ "core" ∉ boundNames is ∧
+      (boundNames is).count target = 1 ∧ (uses is).lookup target = some ["core", "traits", "Destruct"] := by
+  unfold Project.externalDestructor at h
+  split at h
+  · next is param target eq _ _ =>
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+    exact ⟨is, param, target, eq, h.1⟩
+  · contradiction
+
 /-- **The given files have exactly one impl of this trait**, without parameters and attributes and without a second name.
 Every other impl belongs to a trait that the reader finds, or to none of the project (`foreign`). An unreadable impl,
 including one inside an unreadable module, could be of any trait. In that case only users of the constants are refused. -/
@@ -114,7 +148,8 @@ def Project.once (p : Project) (home : Home) (x : String) : Bool :=
           | .error _ => p.foreign m t
       | .alias .. => false
       | .raw as inner e kind name ts _ =>
-          (kind ≠ "impl" || (as.isEmpty && inner && !e && p.otherTrait m home x name ts)) &&
+          (kind ≠ "impl" || (as.isEmpty && !e &&
+            (if inner then p.otherTrait m home x name ts else p.externalDestructor m x ts))) &&
           (kind ≠ "mod" || !ts.contains (.word "impl"))
       | _ => true
   | _ => false
@@ -513,7 +548,8 @@ even when an import of everything hides the name of its trait. -/
 theorem Project.once_no_hidden {p : Project} {home : Home} {x : String} (h : p.once home x = true)
     {m : Home} {as : List Tag} {inner pub_ : Bool} {kind name : String} {ts : List Token} {why : Refusal}
     (raw : (m, ItemC.raw as inner pub_ kind name ts why) ∈ p.all) :
-    (kind = "impl" → as = [] ∧ inner = true ∧ pub_ = false ∧ p.otherTrait m home x name ts = true) ∧
+    (kind = "impl" → as = [] ∧ pub_ = false ∧
+      (if inner then p.otherTrait m home x name ts else p.externalDestructor m x ts) = true) ∧
     (kind = "mod" → Token.word "impl" ∉ ts) := by
   unfold Project.once at h
   dsimp only at h
