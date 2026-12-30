@@ -150,7 +150,7 @@ private def doors (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Arra
 private def outside (p : Sierra) (A : Artifact) : String :=
   let t := tableOf p A
   let ws := A.casm.bytecode.toList
-  if !flowOk ws t (retAt p A.cert) (entriesOf A.cert) then "control flow"
+  if !Tag.checked ws t (Tag.propose t) (retAt p A.cert) (entriesOf A.cert) then "control flow"
   else if !growthOk t maxGrowth then "dynamic ap"
   else if !nearTail ws t then "a call beyond the word after the code"
   else if !insideOk t (pcOfCert A.cert p.stmts.size) then "a constant segment"

@@ -64,3 +64,35 @@ example : (Sierra.arraySlice 1).rel 0 [[0],[0,wide],[0],[0]] [[1],[0,0]] ∧
     exact absurd small (by decide +kernel)
 
 end StarknetTypingControls
+
+namespace PriceControls
+
+open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.V1.Starknet
+
+-- One load and an in-place move followed by a genuinely priced withdrawal.
+private def priced (pointer : Nat) (bypass : Bool) : Sierra :=
+  let body : Array SStmt :=
+    #[.invoke 0 [] [⟨none, [2]⟩],
+      .invoke 1 [2] [⟨none, [2]⟩],
+      .invoke 2 [0,1,pointer] [⟨none, [0,1]⟩, ⟨some 4, [0,1]⟩],
+      .ret [0,1], .ret [0,1]]
+  { types := [(0, ⟨"RangeCheck", []⟩), (1, ⟨"GasBuiltin", []⟩), (2, ⟨"BuiltinCosts", []⟩),
+      (3, ⟨"ContractAddress", []⟩)]
+    sizes := [0,1,2,3].map (fun i => (i, ⟨1, false⟩))
+    libfuncs := [(0, ⟨"get_builtin_costs", []⟩), (1, ⟨"store_temp", [json% {"Type":{"id":2}}]⟩),
+      (2, ⟨"withdraw_gas_all", []⟩), (3, ⟨"jump", []⟩)]
+    stmts := if bypass then body.push (.invoke 3 [] [⟨some 2, []⟩]) else body
+    funcs := [⟨0, 0, [(0,0), (1,1), (3,3)], [0,1]⟩] }
+
+private def verifies (pointer : Nat) (bypass : Bool) (n : Nat := 1) : Bool :=
+  let p := priced pointer bypass
+  let md : Meta := ⟨[(2, 1)], [(2, [n,0,0,0,0,0,0])]⟩
+  match typeProgram p md p.funcs with
+  | .ok _ => true
+  | .error _ => false
+
+#guard verifies 2 false
+#guard !(verifies 3 false)
+#guard !(verifies 2 true)
+#guard !(verifies 2 false (2 ^ 96))
+end PriceControls
