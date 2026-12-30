@@ -357,12 +357,18 @@ compares it.
 | `finished-calls-listed`: some accepted | 2 | 7 of 12 |
 | Refused as a whole | 4 | 0 of 12 |
 
-`token_bridge` is accepted but for its L1 handler. Of `account`, only the constructor is accepted: three others
-compare a `u32` whose range is not known, and `__execute__` withdraws gas on a counter without a known bound. The four refused classes are
+`token_bridge` is accepted except for its L1 handler. Of `account`, only the constructor is accepted.
+The three validation entries pass the raw-cell equality check at statement 612. They now stop
+at statement 990, where the host has no typing rule for `ec_state_try_finalize_nz` on three raw
+cells. The `__execute__` entry withdraws gas on a counter without a known bound. The four refused classes are
 `circuit_contract`, `libfuncs_coverage`, `max_entrypoint` and `test_contract`. For all of them the control-flow check
 has no rule for something in the code. No run is replayed for any of these classes.
 
 ### The release classes
+
+These measurements predate the changes to raw-cell equality, price provenance and gas bounds
+in the [December class checks](os-class-rebuild.md). The following counts and refusal reasons
+describe the archived run. They have not been remeasured with the new checker.
 
 `hc certify` with the check `finished-calls`, without any other change, on the 256 distinct release classes of
 [`bench/ecosystem`](../../bench/ecosystem/README.md). It certifies the step from Sierra to CASM for all of them. The
