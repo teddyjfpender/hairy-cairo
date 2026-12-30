@@ -999,6 +999,8 @@ The three remaining selectors have two separate checks.
   returns an array precisely when the required cells hold its representation. [The journal](../../spec/HairyCairoSpec/Contract/ByteJournal.lean)
   accounts for later writes to the same address. It assumes no hash separation. [The behaviour](../../spec/HairyCairoSpec/Contract/ByteMetadata.lean)
   gives the ordered requests of successful deployments and getters, and witnesses that both can return.
+  [The length proof](../../spec/HairyCairoSpec/Contract/ByteBounds.lean) shows the model always has an answer
+  for calldata up to 65,536 cells. Parsing any accepted input of that size already bounds both byte counts.
 * **For specific executions**, `make test-openzeppelin` runs [the metadata cases](../../tools/check_oz_bytes.py) on both the
   original and optimized classes. [ByteWitness.verify](../../checker/HairyCairoChecker/Contract/ByteWitness.lean) checks
   the selector, entry, placement and machine execution. [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
@@ -1006,6 +1008,12 @@ The three remaining selectors have two separate checks.
   and applies commit or rollback. A later getter starts in that resulting world. For **each getter**, `Verified.fromChain` derives a
   [Sierra execution](../../checker/HairyCairoChecker/Starknet/ReplyWitness.lean) with the **same trace and outcome**,
   settlement and a bound of 2^48 machine steps.
+
+[The state theorems](../../checker/HairyCairoChecker/Contract/ByteWorld.lean) apply to **every successful receipt**.
+A getter preserves the whole world. A deployment commits exactly the ownership writes, both metadata fields and both
+limbs of the supply and balance, and appends the two events in order. `readback_iff` characterizes exactly when both
+fields can be read back from that world. It checks the last write to each required cell, including possible collisions
+with addresses written by the mint.
 
 The ordinary checker can lose the bound on gas after a syscall. In the metadata paths this prevents typing a later
 withdrawal, for example at statement 4288 of the original class. The replay starts at the frame's actual System pointer.

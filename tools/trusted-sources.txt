@@ -433,7 +433,7 @@ checker/HairyCairoChecker/Math ProducerSignature ArrayBuild Sited SiteRules Prog
 # Checked ByteArray metadata, minimal wrapper observations and concrete
 # contract runs. Reply witnesses establish typing on the selected memory.
 # The model of testing-host replies and the OS correspondence remain separate.
-spec/HairyCairoSpec/Contract ByteArguments ByteCodec ByteJournal ByteLayout ByteMetadata ByteStore
-checker/HairyCairoChecker/Contract ByteReceipt ByteWitness
+spec/HairyCairoSpec/Contract ByteArguments ByteBounds ByteCodec ByteJournal ByteLayout ByteMetadata ByteStore
+checker/HairyCairoChecker/Contract ByteReceipt ByteWitness ByteWorld
 checker/HairyCairoChecker/SierraCasm MeteredImage
 checker/HairyCairoChecker/Starknet Concrete Modular ModularControls ReplyChain ReplyProposal ReplyTyping ReplyWitness

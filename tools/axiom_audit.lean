@@ -247,6 +247,11 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.MeteredWrapper.placed_image
 #print axioms HairyCairoChecker.V1.MeteredWrapper.complete_image
 #print axioms HairyCairoChecker.V1.MeteredWrapper.Complete.unique
+#print axioms HairyCairoSpec.Contract.Metadata.lengths_fit
+#print axioms HairyCairoSpec.Contract.Metadata.constructor_at_cap
+#print axioms HairyCairoChecker.V1.Contract.ByteReceipt.getter_unchanged
+#print axioms HairyCairoChecker.V1.Contract.ByteReceipt.constructor_committed
+#print axioms HairyCairoChecker.V1.Contract.ByteReceipt.readback_iff
 #print axioms HairyCairoChecker.V1.Contract.ByteReceipt.checked_constructor
 #print axioms HairyCairoChecker.V1.Contract.ByteReceipt.checked_getter
 #print axioms HairyCairoChecker.V1.Contract.ByteReceipt.checked_panic
