@@ -112,3 +112,23 @@ equations. The remaining imported HC and upstream libraries still
 require a prepared build.
 This additional check does not establish general compiler correctness,
 raw JSON decoding in the kernel, network deployment or mainnet gas.
+
+## Reference run
+
+A resumed kernel build of the original example checked
+`MeteredCounter.Source.Literal.closed` with `propext`, `Classical.choice`
+and `Quot.sound`. The source and class composition recorded 19 source
+declarations and 38 VM declarations. The literal step recorded 10 and
+14 more, respectively. All nine names were computed on both toolchains.
+
+The canonical v2 JSON, without the terminal newline, had SHA-256
+`230948603b7a5b8a225bd48ed21fa2a2a8b1d74ef6630f2842653f88a6e9e827`.
+Use this value to compare an independently generated result.
+
+The run reused source-matched objects after an interrupted build,
+recompiled the typed class and checked the source composition. It then
+rebuilt the selector privately, rechecked the native actions and eight
+source refusals, and ran the literal proofs. The class instance, costs
+and eight artifact digests matched two compiler preflights. Reproducing
+the complete command and policy verdict in two fresh worktrees remains
+a separate acceptance test.
