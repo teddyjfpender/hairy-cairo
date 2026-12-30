@@ -2,6 +2,31 @@
 
 ## December replay
 
+Eight local executions match the pinned OS program. Lean checked every
+transition on a proposed memory completion. The two readers agreed on
+146 frames and 1,460 validation rows. Rejections count changes to recorded
+observations in the checker controls. They do not count rejected proofs.
+
+| Block | Steps | Calls | Rejections | Ordinary records | Observed outputs | Proposed fills |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [20,216,429](../../conformance/starknet-host/os-20216429.json) | 240,266 | 4 | 149 | 11,059 | 835 | 224 |
+| [20,216,482](../../conformance/starknet-host/os-20216482.json) | 351,310 | 7 | 245 | 17,497 | 1,200 | 296 |
+| [20,216,624](../../conformance/starknet-host/os-20216624.json) | 179,202 | 2 | 87 | 7,520 | 664 | 152 |
+| [20,216,734](../../conformance/starknet-host/os-20216734.json) | 568,052 | 9 | 305 | 31,037 | 1,491 | 290 |
+| [20,216,797](../../conformance/starknet-host/os-20216797.json) | 1,094,232 | 9 | 317 | 61,097 | 1,736 | 438 |
+| [20,217,010](../../conformance/starknet-host/os-20217010.json) | 1,989,722 | 49 | 1,595 | 136,682 | 5,009 | 4,038 |
+| [20,217,068](../../conformance/starknet-host/os-20217068.json) | 358,669 | 8 | 279 | 17,832 | 1,451 | 314 |
+| [20,217,359](../../conformance/starknet-host/os-20217359.json) | 2,320,882 | 58 | 1,889 | 126,647 | 5,302 | 1,002 |
+| Total | 7,102,335 | 146 | 4,866 | 409,371 | 17,688 | 6,754 |
+
+The 17 transactions include 143 returning Cairo 1 frames and three legacy
+frames. Blocks 20,216,797 and 20,217,010 each enter one library syscall.
+No frame demonstrated a failed return or an empty builtin list. No
+replacement was observed. Only [one block](#checking-modular-data) had
+nonempty modular segments. The ordinary output columns exclude them.
+
+### Example with a complete trace comparison
+
 The [included archive](../../conformance/starknet-host/os-20217068.zip) was generated
 locally from public RPC data for mainnet block 20,217,068 with the [pinned VM
 build](os-generate.md#build-with-cairo-vm-execution). Its program hash matches the
@@ -18,15 +43,11 @@ and ten return words. Of 17,832 ordinary records, 1,451 output cells were
 observed and checked. The proposed completion supplied 314 missing outputs.
 Strict mode refuses this archive. Neither modular segment has rows.
 
-The [pilot](../../conformance/starknet-host/os-20216429.json),
-[deploy-account](../../conformance/starknet-host/os-20216482.json) and
-[legacy](../../conformance/starknet-host/os-20216734.json) replays use
+The two largest heights use the original VM host. The other six use
 the [Sierra 1.10 adapter](os-generate.md#sierra-1100-and-the-pinned-host-compiler).
-The [reverted transaction](../../conformance/starknet-host/os-20216624.json)
-uses the same adapter. The ZIPs next to these reports were generated from
-public chain data. Each report records both the generator and the compiler
-digest. The reverted transaction had two observed returning frames. The
-receipt status cannot supply a failed contract frame or an execution subtree.
+Each report records its build profile and binary digests. The reverted Invoke
+at 20,216,624 had two observed returning frames. The receipt status cannot
+supply a failed contract frame or an execution subtree.
 
 ### Stored pointers and memory addresses
 
@@ -39,6 +60,9 @@ image or populates a cell at that location. The segmented reader counts
 these values separately and requires the Lean count to agree. Cell addresses,
 instruction locations, frame extents and earlier segments retain their bounds.
 
+At 20,217,359 both readers counted 14 stored values six cells past the end
+of the final segment. No write to those locations was needed or accepted.
+
 ### How the replay counts deployment
 
 The counter follows calls into [`deploy_contract`](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/execution/deploy_contract.cairo)
@@ -49,10 +73,16 @@ The reader checks the relative instruction, the next row, new AP and FP,
 saved FP and return address. It reports the originating paths separately.
 An entry at 10,072 records a modern syscall attempt. Counting just that
 entry missed both the deploy-account call at 20,216,482 and the legacy
-call at 20,216,734. Reaching the common routine alone cannot establish a
+call at 20,216,734. The replay also found two legacy deployment calls
+at 20,217,359. Reaching the common routine alone cannot establish a
 successful deployment or persistence after a revert.
 
 ### Offline check
+
+The test checks the digest of the gzip wrapper for 20,217,359 and of
+the unwrapped ZIP. For manual use, run
+`gzip -dc conformance/starknet-host/os-20217359.zip.gz > "$work/os-20217359.zip"`.
+The other seven ZIPs need no unpacking.
 
 Run the offline regression from the repository root with the VM runner and
 built CLI. Without both options it checks only the static files. With both
@@ -131,12 +161,14 @@ These are local checks of the replay rules. They do not modify a proof or rerun 
 
 | Starknet heights | VM steps | Calls | Checked advances | Selected builtin slots | Range-check split / stop | Rejected mutations |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 15,627,902–904 | 1,224,007 | 16 | 160 | 43 | 62,085 / 66,022 | 525 |
-| 15,627,905–907 | 785,807 | 10 | 100 | 26 | 37,082 / 40,370 | 335 |
-| 15,627,902–907 | 1,580,295 | 26 | 260 | 69 | 76,097 / 83,322 | 837 |
+| 15,627,902–904 | 1,224,007 | 16 | 160 | 43 | 62,085 / 66,022 | 557 |
+| 15,627,905–907 | 785,807 | 10 | 100 | 26 | 37,082 / 40,370 | 355 |
+| 15,627,902–907 | 1,580,295 | 26 | 260 | 69 | 76,097 / 83,322 | 889 |
 | 15,630,654–683 | 13,370,386 | 686 | 6,860 | 1,572 | 577,399 / 706,798 | 21,003 |
 
-The rejection counts above predate two extra modular handoff controls per call.
+The first three rows include two extra modular handoff controls per call.
+The 30-block row predates those controls. The original disjoint runs rejected
+21,840 changes under the earlier control set.
 The first two rows replay the third row's blocks in separate memories. The roots compose and
 the ordered lists of class hashes, entry types, selectors, offsets, outcomes, slot names and
 advances agree. Only the last two rows count toward the 36 blocks. Together they had
@@ -289,6 +321,15 @@ against RPC. No subcommand changes the trust policy, proves public binding,
 certifies a deployed verifier or records owner approval.
 
 ### Checking modular data
+
+In the [December replay at 20,217,010](../../conformance/starknet-host/os-20217010.json),
+both readers matched 2,419 AddMod rows in 45 batches and 2,286 MulMod rows
+in 45 batches. The longest batches had 153 and 139 rows respectively. Both
+selected ports belong to call index 7 (zero-based), which returned. Neither
+slice continued a previous batch or needed rows beyond the stop. All rows
+were inside the selected call. A returned outer call does not identify the
+exit taken by an individual circuit. These observations leave both builtins
+outside finished-call certification.
 
 The [batch projection](../../tools/check_os_batch.py) takes the two full segments,
 the offset triples and the four-limb operands from the same PIE. Ordinary invocations
