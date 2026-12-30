@@ -1015,8 +1015,9 @@ The three remaining selectors have three linked checks.
   addition in `update`. The checker verifies both storage destinations and the matching read, key, operand and
   addition for each. It recomputes the selectors of `ERC20_balances` and `Transfer`. This interpretation of
   `update` covers minting only. ABI checks, checked arithmetic, storage and the host use the operations of the
-  reference model. The lowered script has that model's behaviour for arbitrary inputs and initial storage,
-  including malformed values.
+  reference model. The script and model agree as partial functions on arbitrary inputs and initial storage.
+  This includes cases where both decline an oversized byte count. The constructor is total within the
+  65,536-cell calldata bound above.
   [The source binding](../../checker/HairyCairoChecker/Contract/ByteSource.lean) proves that the script and selector reader
   use the same syntax trees, with the tokens of the supplied files. It checks the selector sets in both directions,
   including the constructor kind, and rejects duplicate selectors, unread components and any L1 handler on this preset.
@@ -1029,7 +1030,12 @@ The three remaining selectors have three linked checks.
   entry prices. The two forms of evidence keep their separate requirements.
 * **For specific executions**, `make test-openzeppelin` runs [the metadata cases](../../tools/check_oz_bytes.py) on both the
   original and optimized classes. [ByteWitness.verify](../../checker/HairyCairoChecker/Contract/ByteWitness.lean) checks
-  the selector, entry, placement and machine execution. [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
+  the selector, entry, placement and machine execution. It requires every public cell and every CPU read
+  to be present in the proposed memory, including words with value zero.
+  [Concrete.Checked.firstReturn](../../checker/HairyCairoChecker/Starknet/Concrete.lean) gives the same
+  first return, step count and final registers on any extension of that sparse memory. The host trace and
+  result decoder still use the completed memory, with missing words read as zero.
+  [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
   checks the same calldata, exchanges and ending against the behaviour, replays gas and replies on the testing host,
   and applies commit or rollback. A later getter starts in that resulting world. For **each frame**, `Verified.fromSession` derives a
   [Sierra execution](../../checker/HairyCairoChecker/Starknet/ReplyWitness.lean) with the **same trace and outcome**,
@@ -1076,6 +1082,9 @@ one. For calls admitted at up to 100,000,000 gas **after** entry, the same table
 Given an accepted machine run from a finite memory, conforming replies and the checked System chain, the Sierra
 class then gives the same calls and outcome with settlement and the step bound. A refusal before entry needs no
 chain. This theorem is conditional on the gas ceiling and memory check. It does not establish a source comparison.
+The metadata receipt check has further restrictions. The model excludes internal gas withdrawal failures.
+For getters with empty calldata and a stored length below 2^32, the checker refuses a trace with fewer
+exchanges than the declared number of full words, even on an early failure.
 
 The metadata replay checks gave the following counts for the pinned class.
 Each image ran the same 50 scenarios, including a name of 512 full words followed by 30 pending bytes.
@@ -1085,8 +1094,8 @@ file set must still parse and fail the route check.
 
 | Image | Frames | Sierra executions | Panics | Checked steps | Changed witnesses refused |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Original | 87 | 87 | 37 | 290,830 | 14 |
-| Optimized | 87 | 87 | 37 | 290,553 | 14 |
+| Original | 87 | 87 | 37 | 290,830 | 16 |
+| Optimized | 87 | 87 | 37 | 290,553 | 16 |
 
 The test VM can start its price table in the last two unused output cells of a Poseidon record. The test proposes
 a new placement of the table, completes the record and checks the resulting execution against the original observations.

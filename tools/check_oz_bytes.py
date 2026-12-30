@@ -1,8 +1,9 @@
 """Check concrete ERC20Upgradeable metadata calls against their machine memory.
 
 The original and optimized classes are supplied by check_openzeppelin.py. Each code image is checked once.
-For each successful or panicking frame, Lean replays a completed memory with the actual selector
-and recovers its Sierra execution under a checked chain of System replies.
+For each successful or panicking frame, Lean checks the public words and CPU reads on the
+sparse image and recovers the Sierra execution under a checked chain of System replies.
+Host exchanges and the returned data use the completed memory.
 It compares the derived result and journal with the typed model, replays the host in order, and
 checks the committed storage and events. For the same files and image, the general source
 comparison must also accept all 16 ordinary selectors. The three metadata paths have separate
@@ -229,6 +230,14 @@ def controls(cases: dict, hashes: dict) -> dict:
     change("calldata")["frames"][0]["calldata"][1] = "85"
     change("selector")["frames"][1]["selector"] = cases["short"]["frames"][2]["selector"]
     change("public code")["frames"][0]["memory"][500] = "12345"
+    # Deleting a zero preserves the totalized image. In both pinned
+    # layouts the first zero is a code word. The six cells starting at
+    # the post-entry gas word precede the initial frame pointer.
+    memory = change("missing code zero")["frames"][0]["memory"]
+    memory[memory.index("0")] = None
+    memory = change("missing stack zero")["frames"][0]["memory"]
+    fp = memory.index(str(GAS - 10000)) + 6
+    memory[memory.index("0", fp)] = None
     memory = change("unused Poseidon output")["frames"][0]["memory"]
     [at] = [i for i, x in enumerate(memory) if x == hashes["poseidon"][0][0]
             and memory[i:i + 6] == hashes["poseidon"][0]]
@@ -299,6 +308,10 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
     check_methods(label, answer.get("ordinary"))
     require(answer["sourceControls"] == len(altered), f"OBL-BYTE: {label} altered sources")
     require(len(answer["rejected"]) == len(bad) and all(answer["rejected"]), f"OBL-BYTE: {label} controls")
+    reasons = dict(zip(bad, answer["rejected"], strict=True))
+    require(reasons["missing code zero"] == "HOST-IMAGE: missing public cell" and
+            reasons["missing stack zero"] == "HOST-IMAGE: missing execution word or PC outside code",
+            f"OBL-BYTE: {label} sparse execution controls")
     steps = frames = panics = executions = 0
     for (name, case), row in zip(cases.items(), answer["cases"], strict=True):
         require(row["ok"] and type(row["sierra"]) is int and row["sierra"] == len(case["frames"]) and row["steps"] > 0 and

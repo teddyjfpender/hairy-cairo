@@ -22,7 +22,8 @@ all premises of `Contract.OpenZeppelin.summarized` for the run, and the answer h
 With `metadata` each call is replayed from memory under its actual selector. The host connects
 the calls by their committed worlds. The test compares the final watched cells and notices too.
 The driver checks the code with `certifyCode` and every machine execution and receipt with
-`ByteWitness.verify`. Each frame must agree with the three methods lowered from the supplied
+`ByteWitness.verify`, requiring explicit public words and all CPU reads even for zero values.
+Each frame must agree with the three methods lowered from the supplied
 source and yield a Sierra execution under the checked dispatch table, actual memory and gas.
 The same files and image must pass all sixteen ordinary source comparisons down to CASM.
 Getters also pass `Verified.fromChain` with the gas-independent table. A rejected case
@@ -518,7 +519,7 @@ private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.co
   let fp := s.layout.fp
   let s : Seat := ⟨s.layout, ⟨(List.range n).map fun b => cells.getD (fp - 6 - n + b) 0,
     cells.getD (fp - 5) 0, (cells.getD (fp - 4) 0).val⟩⟩
-  let ⟨r, v⟩ ← V1.Contract.ByteWitness.verify F pair.source pair.target h byteNet i s cells 100000 w written
+  let ⟨r, v, _⟩ ← V1.Contract.ByteWitness.verify F pair.source pair.target h byteNet i s cells 100000 w written
   let ⟨_⟩ ← v.fromSession proof.session
   let ⟨_⟩ ← proof.observe v
   if kind == "external" then
