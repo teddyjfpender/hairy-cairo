@@ -150,22 +150,31 @@ counts. The checkpoint mode checks commitments without making VM claims.
 ## Transaction information in the included PIEs
 
 The [offline check](../../tools/test_os_tx_info.py) exercises the observer
-on 113 dispatches in five [included executions](os-replay.md#december-replay).
+on all 242 dispatches in ten [included executions](os-replay.md#december-replay).
 
 | Block and public inputs | Transactions | Frames | Sender proof observations |
 | --- | --- | ---: | --- |
+| [20,216,429](../../conformance/starknet-host/os-tx-info-20216429.json) | Invoke | 4 | The sender class matches both calls to the account. The nonce increased once. |
 | [20,216,482](../../conformance/starknet-host/os-tx-info-20216482.json) | Invoke and Deploy Account | 7 | The deployment address was absent before execution. The new account has the constructor class and nonce one. |
 | [20,216,537](../../conformance/starknet-host/os-tx-info-20216537.json) | Two Invokes | 88 | Both sender classes and both nonce changes match the initial and final state. |
 | [20,216,624](../../conformance/starknet-host/os-tx-info-20216624.json) | Reverted Invoke | 2 | The nonce increased once. Validation and fee transfer both returned. The receipt supplies no failed VM frame. |
+| [20,216,734](../../conformance/starknet-host/os-tx-info-20216734.json) | Two Invokes | 9 | Both senders have the expected nonce change. One frame uses Cairo 0. |
+| [20,216,797](../../conformance/starknet-host/os-tx-info-20216797.json) | Two Invokes | 9 | Both sender classes and both nonce changes match. |
 | [20,216,963](../../conformance/starknet-host/os-tx-info-20216963.json) | Two Invokes | 8 | Both sender classes and both nonce changes match the initial and final state. |
+| [20,217,010](../../conformance/starknet-host/os-tx-info-20217010.json) | Two Invokes | 49 | Both sender classes and both nonce changes match. This includes the transaction with circuit evaluation. |
 | [20,217,068](../../conformance/starknet-host/os-tx-info.json) | Two Invokes | 8 | Both account classes match validation and execution, and both nonces increased once. |
+| [20,217,359](../../conformance/starknet-host/os-tx-info-20217359.json) | Five Invokes | 58 | The five sender proofs match on each side. Two frames use Cairo 0. |
 
 Each fixture contains the block with receipts, its traces, state update
 and the ten preceding headers needed for the block-hash contract. Contract
 multiproofs authenticate account classes and nonces in transaction order
 at both boundaries. The test checks the block hashes, all four commitments,
 the direct output header and the sender nonce before and after each block.
-It also checks the account deployment route and the returned frame counts.
+The seven new fixtures retain only the paths for transaction senders
+from the corpus address multiproofs. The test recomputes all retained nodes
+and rejects unused nodes. It requires the three Cairo 0 entries at their
+exact positions in dispatch order, checks deployment routes and counts
+returned Cairo 1 frames separately.
 Synthetic memory controls exercise nonempty proof facts and corrupt spans.
 
 ```sh
@@ -177,21 +186,13 @@ headers to the pinned archives. The combined public checks above independently
 link those headers to Core. Comparing signature words does not verify a
 signature. This test contributes no additional replay volume.
 
-The same observer also matched these locally regenerated archives in
-separate secure VM replays. These checks included local headers, block
-commitments, class tables and dispatch comparisons.
-
-| Block | Invoke transactions | Frames | VM steps |
-| --- | ---: | ---: | ---: |
-| 20,216,429 | 1 | 4 | 240,266 |
-| 20,216,734 | 2 | 9 | 568,052 |
-| 20,216,797 | 2 | 9 | 1,094,232 |
-| 20,217,010 | 2 | 49 | 1,989,722 |
-| 20,217,359 | 5 | 58 | 2,320,882 |
-
-Together the five fixtures and five local comparisons cover 242 distinct
-dispatches in 21 transactions. These comparisons did not run Lean or the
-live chain checks. Only a fresh integrated run can measure the VM gates.
+The test without the OS environment compares all ten sets of dispatch
+digests and checks for duplicate transaction identifiers. With the pinned
+environment and VM runner, the check reconstructs the 21 signed transaction
+inputs and compares the V3 transaction context in all 242 frames. This
+includes 239 returned Cairo 1 frames and three Cairo 0 frames. It does
+not establish a class certificate or run the Lean and live checks. Only
+a fresh integrated run can measure the VM gates.
 
 ## Eight-block live measurement
 

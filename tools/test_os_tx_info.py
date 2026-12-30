@@ -1,4 +1,4 @@
-"""Check V3 TxInfo controls and, with --runner, Invoke and Deploy Account frames in five pinned PIEs."""
+"""Check V3 TxInfo controls and, with --runner, Invoke and Deploy Account frames in all ten pinned PIEs."""
 import argparse
 from importlib.metadata import version
 from importlib.util import find_spec
@@ -15,29 +15,39 @@ import os_class_state as state  # noqa: E402
 import os_corpus as corpus  # noqa: E402
 import os_dispatch as dispatch  # noqa: E402
 import os_evidence as evidence  # noqa: E402
+import test_os_december as december  # noqa: E402
 from os_class_state import tag, word  # noqa: E402
-from os_corpus import require, same  # noqa: E402
+from os_corpus import same  # noqa: E402
 from os_qualify import Observer, check_tx, check_tx_frame, checked_header  # noqa: E402
 
 # Height -> Invoke count, Deploy Account count, reverted receipt count, observed calls.
 SAMPLES = {
+    20216429: (1, 0, 0, 4),
     20216482: (1, 1, 0, 7),
     20216537: (2, 0, 0, 88),
     20216624: (1, 0, 1, 2),
+    20216734: (2, 0, 0, 9),
+    20216797: (2, 0, 0, 9),
     20216963: (2, 0, 0, 8),
+    20217010: (2, 0, 0, 49),
     20217068: (2, 0, 0, 8),
+    20217359: (5, 0, 0, 58),
 }
+# The Cairo 0 external entry occurs at these zero-based positions in dispatch order.
+LEGACY = {20216734: (6,), 20217359: (18, 23)}
 RUNNER = None
 
 
-def public_inputs(height):
+def tx_fixture(height):
+    name = "os-tx-info.json" if height == 20217068 else f"os-tx-info-{height}.json"
+    return json.loads(corpus.PIN.with_name(name).read_bytes())
+
+
+def public_inputs(height, work):
     from starkware.crypto.signature.fast_pedersen_hash import pedersen_hash
     same("cairo-lang", version("cairo-lang"), json.loads(corpus.SNAPSHOT.read_bytes())["cairo_lang"])
-    archive = corpus.PIN.with_name(f"os-{height}.zip")
-    pin = json.loads(archive.with_suffix(".json").read_bytes())
-    same("archive digest", evidence.digest(archive), pin["replay"]["sha256"])
-    fixture = "os-tx-info.json" if height == 20217068 else f"os-tx-info-{height}.json"
-    data = json.loads(corpus.PIN.with_name(fixture).read_bytes())
+    archive, pin = december.fixture(height, work)
+    data = tx_fixture(height)
     block, traces, update = data["block"], data["traces"], data["update"]
     heights = range(height - 10, height + 1)
     history = {}
@@ -162,11 +172,30 @@ class TransactionTest(unittest.TestCase):
             observer.trace(b"", [], m | {(2, 3): 13})
         self.assertEqual(observer.tx_info_frames, 0)
 
+    def test_all_pinned_heights(self):
+        self.assertEqual(tuple(SAMPLES), december.SAMPLES)
+        transactions, frames = set(), 0
+        for height, (invokes, deploys, _, count) in SAMPLES.items():
+            with self.subTest(height=height):
+                data = tx_fixture(height)
+                pin = json.loads(corpus.PIN.with_name(f"os-{height}.json").read_bytes())
+                self.assertEqual(data["block"]["block_number"], height)
+                self.assertEqual(len(data["traces"]), invokes + deploys)
+                for trace in data["traces"]:
+                    digest = word(trace["transaction_hash"])
+                    self.assertNotIn(digest, transactions)
+                    transactions.add(digest)
+                rows = list(dispatch.calls(data["traces"], corpus.PHASES))
+                self.assertEqual(dispatch.summary({height: rows}), pin["corpus"]["dispatch"])
+                self.assertEqual(len(rows), count)
+                frames += len(rows)
+        self.assertEqual((len(transactions), frames), (21, 242))
+
     @unittest.skipUnless(find_spec("starkware"), "requires the pinned OS environment")
     def test_committed_inputs(self):
         for height in SAMPLES:
-            with self.subTest(height=height):
-                public_inputs(height)
+            with self.subTest(height=height), tempfile.TemporaryDirectory() as tmp:
+                public_inputs(height, Path(tmp))
 
     def test_vm_contexts(self):
         if not RUNNER:
@@ -176,12 +205,14 @@ class TransactionTest(unittest.TestCase):
                 self.check_vm(height)
 
     def check_vm(self, height):
-        archive, pin, transactions, entries, contexts, boundaries = public_inputs(height)
+        archive, pin, transactions, entries, contexts, boundaries = public_inputs(
+            height, Path(self.enterContext(tempfile.TemporaryDirectory())))
+        legacy = LEGACY.get(height, ())
 
         class PinnedObserver(Observer):
             # The fixture omits CASM bodies. The live path additionally checks them against state.
             def __call__(self, memory, key, old, kind, selector, offset, slots, code, length):
-                require(not old, "unexpected legacy dispatch")
+                same("dispatch format", old, self.calls in legacy)
                 same("entry", (hex(key), kind, hex(selector)), entries[self.calls][:3])
                 self.calls += 1
 
@@ -192,8 +223,13 @@ class TransactionTest(unittest.TestCase):
         same("runner", evidence.digest(RUNNER), runner_hash)
         for key in ("blocks", "calls", "program_hash", "steps", "sha256"):
             same(key, summary[key], pin["replay"][key])
-        same("deployment paths", summary.get("deployment_paths", {}), {"account": 1} if height == 20216482 else {})
-        same("returned frames", summary["outcomes"]["returned"], SAMPLES[height][3])
+        paths = {"account": 1} if height == 20216482 else {}
+        if legacy:
+            paths["legacy_syscall"] = len(legacy)
+        same("deployment paths", summary.get("deployment_paths", {}), paths)
+        same("all entry selectors", observer.calls, len(entries))
+        same("Cairo 0 frames", summary["outcomes"].get("legacy", 0), len(legacy))
+        same("returned frames", summary["outcomes"]["returned"], SAMPLES[height][3] - len(legacy))
         corpus.account(summary, calls, boundaries, {height: entries}, set())
         same("actual output", observer.header, list(map(word, pin["output_header"])))
         same("validated contexts", observer.tx_info_frames, SAMPLES[height][3])
