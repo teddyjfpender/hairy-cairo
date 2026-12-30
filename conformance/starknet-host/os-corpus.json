@@ -46,7 +46,7 @@
     "validate_invocation": 20216429
   },
   "last": 20217928,
-  "observations_sha256": "0ce37d21bfa69bb078638f5e607ed6e27a64cd158891604919d6736f3f6ba921",
+  "observations_sha256": "260fda885f5ce05f5e5aca0ad9957dc8dbf904046e839919de63d63ff7227f3d",
   "rpc_classes": {
     "casm_classes": 154,
     "legacy_classes": 11,

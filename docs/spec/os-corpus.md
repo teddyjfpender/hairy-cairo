@@ -30,6 +30,15 @@ The first constructor is in 20,216,473. The first deploy-account transaction is 
 validation and fee calls that are present. We cannot infer which contract bodies were
 entered, returned a failure or were skipped from a reason alone.
 
+For deploy-account transactions the [pinned OS](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/execution/transaction_impls.cairo#L639-L697)
+calls the constructor, handles the nonce and calls `__validate_deploy__` before
+fee transfer. Both inventory digests use this order and preserve the nested calls
+of each phase. Seven deploy-account transactions across six blocks (20,216,482,
+20,216,497, 20,216,688, 20,217,345, 20,217,842 and 20,217,849) changed order
+compared with a validation-first traversal. The call contents and counts are
+unchanged. This ordering follows the source and still needs the execution check
+on each PIE.
+
 Every reported entry declared range check. There were no entries with zero builtins, L1
 handlers or reported class replacements. Expand the corpus beyond this update for these cases
 with a separate pin. Twenty-three nodes each declared AddMod and MulMod. Declared slots give

@@ -19,7 +19,9 @@ PIN = SNAPSHOT.with_name("os-corpus.json")
 BINDING = SNAPSHOT.with_name("os-binding.json")
 METHODS = ("starknet_getBlockWithReceipts", "starknet_traceBlockTransactions")
 KINDS = ("EXTERNAL", "L1_HANDLER", "CONSTRUCTOR")
-PHASES = ("validate_invocation", "execute_invocation", "constructor_invocation",
+# transaction_impls.cairo executes the DEPLOY_ACCOUNT constructor before
+# __validate_deploy__. Constructors nested under INVOKE retain their own call order.
+PHASES = ("constructor_invocation", "validate_invocation", "execute_invocation",
           "function_invocation", "fee_transfer_invocation")
 ACCEPTED = ("ACCEPTED_ON_L1", "ACCEPTED_ON_L2")
 PRIME = 2**251 + 17*2**192 + 1

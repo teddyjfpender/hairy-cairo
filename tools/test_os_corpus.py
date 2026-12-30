@@ -51,6 +51,19 @@ class Dispatch(unittest.TestCase):
                          result=["0x2a"], is_reverted=False, calls=[])
         self.rows = [dict(transaction_hash="0xb", trace_root={"execute_invocation": self.call})]
 
+    def test_deploy_account_executes_constructor_before_validation(self):
+        d = corpus.os_dispatch
+        def at(n, children=()):
+            return dict(self.call, contract_address=hex(n), calls=children)
+        root = dict(type="DEPLOY_ACCOUNT", validate_invocation=at(2), fee_transfer_invocation=at(3),
+                    constructor_invocation=at(0, [at(1)]))
+        traces = [dict(transaction_hash="0xa", trace_root=root), *self.rows]
+        actual = list(d.calls(traces, corpus.PHASES))
+        self.assertEqual([(c.transaction, c.address) for c in actual],
+                         [(10, 0), (10, 1), (10, 2), (10, 3), (11, 9)])
+        with self.assertRaises(ValueError):
+            d.compare({9: actual}, [9, 9], [actual[2], *actual[:2], *actual[3:]])
+
     def test_order_contents_and_both_abis(self):
         d = corpus.os_dispatch
         actual = d.frame(self.cells, self.site, self.start, self.back)
