@@ -69,6 +69,7 @@ import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.RcSegment
 import HairyCairoSpec.Refine.RcExits
 import HairyCairoSpec.Refine.RcFlow
+import HairyCairoSpec.Refine.RcJump
 import HairyCairoSpec.Refine.RcLoop
 import HairyCairoSpec.Refine.MathComposite
 import HairyCairoSpec.Refine.ChargedLocalSteps

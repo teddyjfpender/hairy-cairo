@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.RcExits
+import HairyCairoSpec.Refine.RcJump
 import HairyCairoSpec.Refine.RcLoop
 import HairyCairoSpec.Refine.RcSegment
 
@@ -184,15 +184,16 @@ def rcCallOffOk (R : RcCert) (i entry : Nat) : Bool :=
       | some a, some r => b == a + r + 2
       | _, _ => false
 
-/-- **The check at one statement.** -/
-def rcStmtOkB (A : Annot) (R : RcCert) (i : Nat) : Bool :=
+/-- The statement check with optional proven jump displacements. The check of
+the range-check carrier on each exit is independent of how that exit is found. -/
+def rcStmtWith (tags : RcTags) (A : Annot) (R : RcCert) (i : Nat) : Bool :=
   match A.stmt i with
   | none => false
   | some (.invoke _ _ brs) =>
     match A.comp i with
     | none => false
     | some c => rcSiteOk A R i c &&
-      match exitsOf c.code (rcArea A R i c.code) with
+      match exitsWith (tags (A.pcOf i)) c.code (rcArea A R i c.code) with
       | none => rcSquashOk A R i c brs
       | some exits => exits.all (rcExitOk A R i c brs)
   | some (.call entry _ _ _) =>
@@ -207,10 +208,22 @@ def rcStmtOkB (A : Annot) (R : RcCert) (i : Nat) : Bool :=
         | some q => b == (⟨.ap, -(q : Int)⟩, 0)
         | none => false
 
+/-- **The check at one statement**, without path facts from a surrounding run. -/
+def rcStmtOkB (A : Annot) (R : RcCert) (i : Nat) : Bool :=
+  rcStmtWith (fun _ => none) A R i
+
+/-- The tagged variant needs proof of every tag on every reachable path. -/
+def rcValidWith (tags : RcTags) (A : Annot) (R : RcCert) : Bool :=
+  (List.range A.n).all (rcStmtWith tags A R)
+
 /-- **The check.** Every statement passes. -/
 def rcValidB (A : Annot) (R : RcCert) : Bool := (List.range A.n).all (rcStmtOkB A R)
 
 variable {c : Compiled} {B : Nat} {x : Registers}
+
+theorem rcValidWith_stmt {tags : RcTags} {A : Annot} {R : RcCert} (h : rcValidWith tags A R = true)
+    {i : Nat} (hi : i < A.n) : rcStmtWith tags A R i = true :=
+  List.all_eq_true.mp h i (List.mem_range.mpr hi)
 
 theorem rcValidB_stmt {A : Annot} {R : RcCert} (h : rcValidB A R = true) {i : Nat} (hi : i < A.n) :
     rcStmtOkB A R i = true :=
@@ -223,10 +236,10 @@ theorem rcClear_window {A : Annot} {i : Nat} (h : rcClear A i = true) (hc : A.co
   exact h
 
 /-- Only invocations carry windows, and a site reads through its carrier and has code. -/
-theorem rcSite_of_valid {A : Annot} {R : RcCert} (h : rcValidB A R = true) {j : Nat} (hj : j < A.n)
+theorem rcSite_of_valid {A : Annot} {R : RcCert} {tags : RcTags} (h : rcValidWith tags A R = true) {j : Nat} (hj : j < A.n)
     (hc : A.comp j = some c) (hw : rcWindow c ≠ 0) : R.car j = c.rcBase ∧ 0 < A.size j := by
-  have hb := rcValidB_stmt h hj
-  unfold rcStmtOkB at hb
+  have hb := rcValidWith_stmt h hj
+  unfold rcStmtWith at hb
   split at hb
   · cases hb
   · rw [hc] at hb
@@ -539,11 +552,12 @@ larger per step, in that statement's carrier. At a site, `q'` is past every cell
 relies on, and the run never comes back to the site's first word. The code is either walked
 (`exitsOf`, helper calls into `rcArea` included) or a dictionary squash (`squash_pointer`), whose
 advance depends on the data. -/
-theorem rcInvoke_step {A : Annot} {R : RcCert} {i : Nat} {brs : List (Nat × List Nat)} {mem : Memory}
-    (htotal : ∀ a, (mem a).isSome) (hb : (match exitsOf c.code (rcArea A R i c.code) with
+theorem rcInvoke_step {tags : RcTags} {A : Annot} {R : RcCert} {i : Nat} {brs : List (Nat × List Nat)} {mem : Memory}
+    (htotal : ∀ a, (mem a).isSome) (hb : (match exitsWith (tags (A.pcOf i)) c.code (rcArea A R i c.code) with
       | none => rcSquashOk A R i c brs
       | some exits => exits.all (rcExitOk A R i c brs)) = true)
-    {u w : Registers} {m start q : Nat} (hl : Loaded mem u.pc (wordsOf c.code))
+    {u w : Registers} {m start q : Nat} (htag : RcTag (tags (A.pcOf i)) mem u)
+    (hl : Loaded mem u.pc (wordsOf c.code))
     (hret : RetArea.Loaded (rcArea A R i c.code) mem u.pc) (hfit : u.pc + c.size + 2 ^ 32 < 2 ^ 64)
     (hframe : u.fp < 2 ^ 64)
     (path : RunS mem (fun y => Within (rcArea A R i c.code) u.pc c.size y.pc ∧ y.ap < 2 ^ 64) m u w)
@@ -590,7 +604,7 @@ theorem rcInvoke_step {A : Annot} {R : RcCert} {i : Nat} {brs : List (Nat × Lis
   · -- Code the walk follows.
     rename_i exits hexits
     obtain ⟨⟨o, d, fs, hmem, hwpc, hwap, hwfp, hfs⟩, hfwd⟩ :=
-      exitsOf_sound hexits hl (by simp only [Compiled.size] at hfit; omega) hframe hret path hout
+      exitsWith_sound htag hexits hl (by simp only [Compiled.size] at hfit; omega) hframe hret path hout
     obtain ⟨t, ht, htpc, ht0, htown, hoffb, hcarb⟩ :=
       rcExitOk_facts (List.all_eq_true.mp hb _ hmem)
     obtain ⟨q', hq1, hq2, hqm, hqn, hsome, hptr', hwin⟩ :=
@@ -646,7 +660,7 @@ theorem rcGood_inside {A : Annot} (layout : A.Contiguous) {mem : Memory} {base s
   exact (pc_between layout hi hj (by omega) (by omega)).elim
 
 /-- A state past all Sierra code, as in a helper call, is at no site. -/
-theorem rcGood_outside {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true) {mem : Memory}
+theorem rcGood_outside {A : Annot} {R : RcCert} {tags : RcTags} (hv : A.ValidC) (hR : rcValidWith tags A R = true) {mem : Memory}
     {base start : Nat} (h : base + A.pcOf A.n ≤ x.pc) : RcGood A mem base start B x := by
   intro j c hj hpc hc
   by_cases hw : rcWindow c = 0
@@ -656,7 +670,7 @@ theorem rcGood_outside {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A
     omega
 
 /-- At the first word of a statement `i` with code, the only site is `i` itself. -/
-theorem rcGood_visit {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true) {mem : Memory}
+theorem rcGood_visit {A : Annot} {R : RcCert} {tags : RcTags} (hv : A.ValidC) (hR : rcValidWith tags A R = true) {mem : Memory}
     {base start : Nat} {i : Nat} (hi : i < A.n) (hpc : x.pc = base + A.pcOf i) (hsz : 0 < A.size i)
     (hself : ∀ c, A.comp i = some c → rcWindow c ≠ 0 → RcWin mem start B x c) : RcGood A mem base start B x := by
   intro j c hj hpcj hc
@@ -708,12 +722,19 @@ def RcConcl (u t : Registers) (N F e q : Nat) : Prop :=
 
 end Flow
 
-theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
+/-- The selector facts must hold on each prefix admitted by the backend. -/
+def RcTags.Hold (tags : RcTags) (A : Annot) (mem : Memory) (enabled : Bool)
+    (base : Nat) (s₀ : Registers) : Prop :=
+  ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u →
+    ∀ o, u.pc = base + o → RcTag (tags o) mem u
+
+theorem Annot.rcFlowAux {A : Annot} {R : RcCert} {tags : RcTags} (hv : A.ValidC) (hR : rcValidWith tags A R = true)
     {mem : Memory} {enabled : Bool} {base start : Nat} {s₀ : Registers}
     (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
     (htail : R.tail = true → Loaded mem (base + A.words.length) retInstr.words)
     (htotal : ∀ a, (mem a).isSome)
-    (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64) :
+    (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
+    (htags : RcTags.Hold tags A mem enabled base s₀) :
     ∀ (N i : Nat) (u : Registers) (F e q : Nat) (t : Registers), q + (N + 1) * rcStep < PRIME →
       RcAt A R mem enabled base start s₀ i u F e q →
       RunS mem (fun x => A.Live mem enabled base s₀.fp x ∧ A.Live mem enabled base F x) N u t →
@@ -727,9 +748,9 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
   simp only [rcStep] at hbound ⊢
   obtain ⟨hi, hpc, hfp, hapLe, howner, hsame, hptr, hoffI, ⟨m₀, hreach⟩⟩ := hat
   have hok := hv.stmts i hi
-  have hb := rcValidB_stmt hR hi
+  have hb := rcValidWith_stmt hR hi
   unfold Annot.StmtOkC at hok
-  unfold rcStmtOkB at hb
+  unfold rcStmtWith at hb
   split at hok
   · exact hok.elim
   · -- A return: the run stops here.
@@ -788,7 +809,7 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     have huap := hap m₀ u hreach
     obtain ⟨t', q', ht', hwpc, hpcle, ht0, htown, hwfp, hwap, hoffb, hq1, hq2, hqn, hsome, hptr',
         hwin⟩ :=
-      rcInvoke_step (start := start) htotal hexb hl harea (by omega) (by omega)
+      rcInvoke_step (start := start) htotal hexb (htags m₀ u hreach _ hpc) hl harea (by omega) (by omega)
         (path.mono fun _ h => ⟨h.1.1, h.2⟩) hwout hptr hroom
     simp only [rcStep] at hq2
     have hat' : RcAt A R mem enabled base start s₀ t' w F e q' := {
@@ -930,30 +951,31 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     rw [hBfn he, hBcn (rcCall_none hcallb hci)]
 
 section
-variable {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
+variable {A : Annot} {R : RcCert} {tags : RcTags} (hv : A.ValidC) (hR : rcValidWith tags A R = true)
     {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
     (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
     (htail : R.tail = true → Loaded mem (base + A.words.length) retInstr.words)
     (htotal : ∀ a, (mem a).isSome)
     (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
+    (htags : RcTags.Hold tags A mem enabled base s₀)
     (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
     (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
     (hrun : RunS mem (A.Live mem enabled base s₀.fp) N s₀ t) (hfinal : A.RetPc base t.pc)
     (htfp : t.fp = s₀.fp)
-include hv hR hbase hload htail htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp
+include hv hR hbase hload htail htotal hap htags hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp
 
-/-- **The pointer along a whole run.** For a program that passes `rcValidB`, a run from a
+/-- **The pointer along a whole run.** For a program that passes `rcValidWith`, a run from a
 function's entry whose carrier `[cell] + k` reads pointer `p` there, ending when the function
 returns in its own frame, hands back a pointer `r ≥ p + k` in the function's return slot, and
 at every state of the run every site's window lies in `[p, r)`. -/
-theorem Annot.rcFlow {cell : CellRef} {k : Nat} {p : Felt}
+theorem Annot.rcFlowWith {cell : CellRef} {k : Nat} {p : Felt}
     (hcar : R.car e₀ = some (cell, k)) (hp : cell.read mem s₀ = some p)
     (hbound : p.val + k + (N + 1) * rcStep < PRIME) :
     ∃ (sl : Nat) (r : Felt), R.slot e₀ = some sl ∧ CellRef.read mem t ⟨.ap, -(sl : Int)⟩ = some r ∧
       p.val + k ≤ r.val ∧ RunS mem (RcGood A mem base p.val r.val) N s₀ t ∧
       RcGood A mem base p.val r.val t := by
   obtain ⟨-, -, -, B, hB1, -, -, hslot, hgood, hgoodt⟩ :=
-    Annot.rcFlowAux hv hR (start := p.val) hbase hload htail htotal hap N e₀ s₀ s₀.fp e₀ (p.val + k) t
+    Annot.rcFlowAux hv hR (start := p.val) hbase hload htail htotal hap htags N e₀ s₀ s₀.fp e₀ (p.val + k) t
       hbound
       { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, owner := howner, same := rfl
         off := fun a ha => by have := hoff₀ a ha; omega
@@ -968,7 +990,7 @@ theorem Annot.rcFlow {cell : CellRef} {k : Nat} {p : Felt}
   subst hrB
   exact ⟨sl, r, hsl, hr, hB1, hgood, hgoodt⟩
 
-omit hv hR hbase hload htail htotal hap hentry hpc₀ hap₀ howner hoff₀ in
+omit hv hR hbase hload htail htotal hap htags hentry hpc₀ hap₀ howner hoff₀ in
 /-- Windows inside a segment with the builtin contract give every reachable invocation its `RcHyp`. -/
 private theorem rcHyp_of_good {start B : Nat} (hgood : RunS mem (RcGood A mem base start B) N s₀ t)
     (hgoodt : RcGood A mem base start B t) (seg : RcSegment mem start B) :
@@ -989,7 +1011,7 @@ private theorem rcHyp_of_good {start B : Nat} (hgood : RunS mem (RcGood A mem ba
 holds on the segment from the received pointer `p` to the returned pointer `r`
 (`RcSegment mem p r`), every invocation reachable on the run has its `RcHyp`: this is the `hrc`
 hypothesis of `Annot.simC` and `Annot.soundC`. -/
-theorem Annot.rc_of_segment {cell : CellRef} {k : Nat} {p : Felt}
+theorem Annot.rc_of_segment_with {cell : CellRef} {k : Nat} {p : Felt}
     (hcar : R.car e₀ = some (cell, k)) (hp : cell.read mem s₀ = some p)
     (hbound : p.val + k + (N + 1) * rcStep < PRIME)
     (hseg : ∀ (sl : Nat) (r : Felt), R.slot e₀ = some sl →
@@ -997,18 +1019,18 @@ theorem Annot.rc_of_segment {cell : CellRef} {k : Nat} {p : Felt}
     ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
       i < A.n → A.comp i = some c → RcHyp mem u c := by
   obtain ⟨sl, r, hsl, hr, -, hgood, hgoodt⟩ :=
-    Annot.rcFlow hv hR hbase hload htail htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar hp hbound
+    Annot.rcFlowWith hv hR hbase hload htail htotal hap htags hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar hp hbound
   exact rcHyp_of_good hrun hfinal htfp hgood hgoodt (hseg sl r hsl hr)
 
-/-- **A function without a pointer reaches no site.** For a program that passes `rcValidB`, a run
+/-- **A function without a pointer reaches no site.** For a program that passes `rcValidWith`, a run
 from a function's entry where the function has no carrier never reaches an invocation that reads
 range-checked cells, so `RcHyp` holds at every reachable invocation without any premise on the
 builtin. -/
-theorem Annot.rc_of_none (hcar : R.car e₀ = none) (hbound : (N + 1) * rcStep < PRIME) :
+theorem Annot.rc_of_none_with (hcar : R.car e₀ = none) (hbound : (N + 1) * rcStep < PRIME) :
     ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
       i < A.n → A.comp i = some c → RcHyp mem u c := by
   obtain ⟨-, -, -, B, -, -, hB0, -, hgood, hgoodt⟩ :=
-    Annot.rcFlowAux hv hR (start := 0) hbase hload htail htotal hap N e₀ s₀ s₀.fp e₀ 0 t
+    Annot.rcFlowAux hv hR (start := 0) hbase hload htail htotal hap htags N e₀ s₀ s₀.fp e₀ 0 t
       (by omega)
       { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, owner := howner, same := rfl
         off := fun a ha => by have := hoff₀ a ha; omega
@@ -1021,6 +1043,46 @@ theorem Annot.rc_of_none (hcar : R.car e₀ = none) (hbound : (N + 1) * rcStep <
   cases hB0 hcar
   exact rcHyp_of_good hrun hfinal htfp hgood hgoodt
     ⟨Nat.le_refl _, by decide, fun a _ above => absurd above (Nat.not_lt_zero a)⟩
+
+end
+
+section
+variable {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
+    {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
+    (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
+    (htail : R.tail = true → Loaded mem (base + A.words.length) retInstr.words)
+    (htotal : ∀ a, (mem a).isSome)
+    (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
+    (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
+    (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
+    (hrun : RunS mem (A.Live mem enabled base s₀.fp) N s₀ t) (hfinal : A.RetPc base t.pc)
+    (htfp : t.fp = s₀.fp)
+include hv hR hbase hload htail htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp
+
+theorem Annot.rcFlow {cell : CellRef} {k : Nat} {p : Felt}
+    (hcar : R.car e₀ = some (cell, k)) (hp : cell.read mem s₀ = some p)
+    (hbound : p.val + k + (N + 1) * rcStep < PRIME) :
+    ∃ (sl : Nat) (r : Felt), R.slot e₀ = some sl ∧ CellRef.read mem t ⟨.ap, -(sl : Int)⟩ = some r ∧
+      p.val + k ≤ r.val ∧ RunS mem (RcGood A mem base p.val r.val) N s₀ t ∧
+      RcGood A mem base p.val r.val t :=
+  Annot.rcFlowWith (tags := fun _ => none) hv hR hbase hload htail htotal hap
+    (fun _ _ _ _ _ _ _ h => by cases h) hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar hp hbound
+
+theorem Annot.rc_of_segment {cell : CellRef} {k : Nat} {p : Felt}
+    (hcar : R.car e₀ = some (cell, k)) (hp : cell.read mem s₀ = some p)
+    (hbound : p.val + k + (N + 1) * rcStep < PRIME)
+    (hseg : ∀ (sl : Nat) (r : Felt), R.slot e₀ = some sl →
+      CellRef.read mem t ⟨.ap, -(sl : Int)⟩ = some r → RcSegment mem p.val r.val) :
+    ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
+      i < A.n → A.comp i = some c → RcHyp mem u c :=
+  Annot.rc_of_segment_with (tags := fun _ => none) hv hR hbase hload htail htotal hap
+    (fun _ _ _ _ _ _ _ h => by cases h) hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar hp hbound hseg
+
+theorem Annot.rc_of_none (hcar : R.car e₀ = none) (hbound : (N + 1) * rcStep < PRIME) :
+    ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
+      i < A.n → A.comp i = some c → RcHyp mem u c :=
+  Annot.rc_of_none_with (tags := fun _ => none) hv hR hbase hload htail htotal hap
+    (fun _ _ _ _ _ _ _ h => by cases h) hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar hbound
 
 end
 

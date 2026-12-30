@@ -32,4 +32,21 @@ example : accepts 2 (-2) [0] = false := by decide +kernel
 example : checked (words 2 (-2)) (tableFor 2 (-2)) (propose (tableFor 1 (-2))) (· == 5) [0] =
     false := by decide +kernel
 
+-- The range-check walker sees the selector only after containment proves
+-- its value on entry. Exercise each arm of a three-way dispatch including
+-- the fall-through offset and an attempted jump into an immediate word.
+private def code : List Instr :=
+  [dispatch (-5), ⟨.jump (.imm 34) true, false⟩, ⟨.jump (.imm 17) true, false⟩]
+private def paths (d v : Int) :=
+  (exitsWith (some (d, v)) code none).map (List.map fun x => (x.1, x.2.1))
+
+example : paths (-5) 1 = some [(35, 0)] := by decide +kernel
+example : paths (-5) 3 = some [(20, 0)] := by decide +kernel
+example : paths (-5) 5 = some [(5, 0)] := by decide +kernel
+example : paths (-5) 2 = none := by decide +kernel
+example : paths (-5) 0 = none := by decide +kernel
+example : paths (-5) (2 ^ 32) = none := by decide +kernel
+example : paths (-4) 1 = none := by decide +kernel
+example : (exitsWith none code none).isNone := by decide +kernel
+
 end StarknetJumpControls

@@ -26,12 +26,23 @@ def nearTail (ws : List Int) (t : Table) : Bool :=
     | some (⟨.call (.imm v) true, _⟩, _) => (target o v).any (· ≤ ws.length)
     | _ => true
 
+/-- The program tail carries no tag. Restrict the plan to real bytecode offsets. -/
+private def codeTags (size : Nat) (π : Tag.Plan) : RcTags :=
+  fun o => if o < size then π o else none
+
+/-- Use the generic segment check when available. Otherwise use the same exit
+and entry rules with displacements checked by this contract's containment proof. -/
+private def segmentOk (p : V1.Sierra) (A : Artifact) : Bool :=
+  A.report.rcSegment ||
+    rcSegmentWith (codeTags A.casm.bytecode.size (Tag.propose (tableOf p A)))
+      p A.casm A.cert A.md A.report.envs A.report.rcTail
+
 /-- **The class of artifacts whose accepted runs are backend runs**, if the word after the code is
 public. Decided from the program, the code and the certificate. -/
 def enclosed (p : V1.Sierra) (A : Artifact) : Bool :=
   Tag.checked A.casm.bytecode.toList (tableOf p A) (Tag.propose (tableOf p A)) (retAt p A.cert) (entriesOf A.cert) &&
     growthOk (tableOf p A) maxGrowth && nearTail A.casm.bytecode.toList (tableOf p A) &&
-    insideOk (tableOf p A) (pcOfCert A.cert p.stmts.size) && A.report.rcSegment
+    insideOk (tableOf p A) (pcOfCert A.cert p.stmts.size) && segmentOk p A
 
 /-! ## One step -/
 
@@ -157,14 +168,13 @@ theorem first_return (ok : Tag.checked ws t (Tag.propose t) rets entries = true)
     (short : x.ap + n * g < 2 ^ 64) :
     ∃ k u v, k + 1 ≤ n ∧
       RunS m (fun y => Within m base ws t F₀ y ∧ y.ap < 2 ^ 64 ∧ ¬ Leaves base rets F₀ y) k x u ∧
-      Leaves base rets F₀ u ∧ u.ap < 2 ^ 64 ∧ Step m u v ∧ RunS m (·.pc ≠ fin) (n - k - 1) v z := by
+      Within m base ws t F₀ u ∧ Leaves base rets F₀ u ∧ u.ap < 2 ^ 64 ∧ Step m u v ∧ RunS m (·.pc ≠ fin) (n - k - 1) v z := by
   have away : ∀ x, Within m base ws t F₀ x → x.pc ≠ fin := fun x h => by
     rcases h.pc with ⟨o, pc, st, _⟩ | pc
     · have := Tag.lt ok st; omega
     · omega
-  obtain ⟨k, u, v, le, live, _, last⟩ := Target.returns_first away (fun x y h a => ap_step ok small hl word h a)
+  exact Target.returns_first away (fun x y h a => ap_step ok small hl word h a)
     (fun x y l h ap a => within_step ok hl word hb l h ap a) run done start short
-  exact ⟨k, u, v, le, live, last⟩
 
 /-! ## The backend run -/
 
@@ -220,7 +230,7 @@ variable {p : V1.Sierra} {A : Artifact} {i : Call} {l : Layout} {e n : Nat} {z :
 private theorem enclosed_parts (h : enclosed p A = true) :
     Tag.checked A.casm.bytecode.toList (tableOf p A) (Tag.propose (tableOf p A)) (retAt p A.cert) (entriesOf A.cert) = true ∧
       growthOk (tableOf p A) maxGrowth = true ∧ nearTail A.casm.bytecode.toList (tableOf p A) = true ∧
-      insideOk (tableOf p A) (pcOfCert A.cert p.stmts.size) = true ∧ A.report.rcSegment = true := by
+      insideOk (tableOf p A) (pcOfCert A.cert p.stmts.size) = true ∧ segmentOk p A = true := by
   simp only [enclosed, Bool.and_eq_true] at h
   exact ⟨h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2⟩
 
@@ -263,7 +273,7 @@ theorem Enclosed.backend (h : Enclosed p A) (acc : Accepts (callAbi p) A i l e m
   obtain ⟨st, held⟩ := Tag.unmarked (m := m) (x := l.start e) free
   have start : Within m l.base A.casm.bytecode.toList (tableOf p A) l.fp (l.start e) :=
     ⟨⟨by simp only [Layout.start]; omega, .entry, .inl ⟨e, rfl, st⟩⟩, .inl ⟨e, rfl, st, held⟩⟩
-  obtain ⟨k, u, v, le, live, ⟨⟨o, ho, upc⟩, ufp⟩, ua, last, rest⟩ :=
+  obtain ⟨k, u, v, le, live, endWithin, ⟨⟨o, ho, upc⟩, ufp⟩, ua, last, rest⟩ :=
     first_return ok small hl word hb caller.1 acc.run acc.done start acc.short
   have ret : (annotOf p A.casm A.cert A.md A.report.envs).RetPc l.base u.pc := upc ▸ retAt_sound ho _
   obtain ⟨vpc, vfp, vap⟩ := Refine.ret_step (Target.ret_loaded h.checked h.complete hl ret) last (by omega)
@@ -279,9 +289,29 @@ theorem Enclosed.backend (h : Enclosed p A) (acc : Accepts (callAbi p) A i l e m
     refine ⟨P, read, small, fun Q hQ => seg Q ?_⟩
     rw [shape]
     exact hQ
-  have rc := check_rc h.checked h.complete seg entry hl region total rfl rfl live' ret ufp bounded
-    (by have := acc.short; simp only [maxGrowth] at this; omega) same
-    (fun _ => by simpa using word)
+  have len : k < 2 ^ 64 := by have := acc.short; simp only [maxGrowth] at this; omega
+  have htail : RcTail A.report A.casm m l.base := fun _ => by simpa using word
+  have rc : ∀ j x i comp, RunS m ((annotOf p A.casm A.cert A.md A.report.envs).Live m true l.base l.fp)
+      j (l.start e) x → x.pc = l.base + pcOfCert A.cert i → i < p.stmts.size →
+      compAt p A.casm A.cert A.md A.report.envs i = some comp → RcHyp m x comp := by
+    rcases Bool.or_eq_true_iff.mp seg with generic | tagged
+    · exact check_rc h.checked h.complete generic entry hl region total rfl rfl live' ret ufp bounded len same htail
+    · refine check_rc_with h.checked h.complete tagged entry hl region total rfl rfl live' ret ufp
+        bounded ?_ len same htail
+      intro j x run o pc
+      have there : Within m l.base A.casm.bytecode.toList (tableOf p A) l.fp x := by
+        rcases live.on_terminal live' (fun hx => hx.2 ⟨ret, ufp⟩) run with hx | rfl
+        · exact hx.1
+        · exact endWithin
+      unfold codeTags
+      split
+      · rename_i low
+        rcases there.pc with ⟨o', pc', _, held'⟩ | pc'
+        · cases show o' = o by omega
+          exact held'
+        · simp only [Array.length_toList] at pc'
+          omega
+      · exact fun _ _ h => by cases h
   have liveEq : (notes p A).Live = (annotOf p A.casm A.cert A.md A.report.envs).Live := Annot.recorded_live _
   have retEq : (notes p A).RetPc = (annotOf p A.casm A.cert A.md A.report.envs).RetPc := Annot.recorded_retPc _
   exact ⟨k, u, by omega, ⟨by rw [liveEq]; exact live', by rw [retEq]; exact ret, ufp,
