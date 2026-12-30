@@ -39,7 +39,8 @@ def relocate(meta):
     bases, sizes, end = [], [], 1
     for i, seg in enumerate(groups):
         length = seg["size"]
-        need(i < 2**16 and i == seg["index"] and type(length) is int and 0 <= length < 2**47,
+        need(i < 2**16 and type(seg["index"]) is int and i == seg["index"] and
+             type(length) is int and 0 <= length < 2**47,
              "invalid or unordered segment")
         bases.append(end)
         sizes.append(length)
@@ -76,19 +77,41 @@ def read(z, keys):
     return found
 
 
+class HeaderRanges:
+    """Two disjoint packed ranges. No set proportional to a claimed segment size."""
+
+    def __init__(self, intervals):
+        self.add, self.mul = intervals
+
+    def __len__(self):
+        return len(self.add) + len(self.mul)
+
+    def __contains__(self, address):
+        return address in self.add or address in self.mul
+
+
 def extract(z, *, allow_empty=False):
     """Keep headers, exactly the referenced triples, and their four-limb operands."""
+    names = z.namelist()
+    for member in ("metadata.json", "execution_resources.json", "memory.bin"):
+        need(names.count(member) == 1, f"missing or duplicate {member}")
+    memory_bytes = z.getinfo("memory.bin").file_size
+    need(memory_bytes % CELL.size == 0, "partial PIE word")
     meta = json.loads(z.read("metadata.json"))
     counts = json.loads(z.read("execution_resources.json"))["builtin_instance_counter"]
     bases, sizes = relocate(meta)
-    ends, keys = [], set()
+    ends, ranges = [], []
     for name in FAMILIES:
         seg = meta["builtin_segments"][name]["index"]
         size = sizes[seg]
-        need(size % 7 == 0 and counts[name+"_builtin"] == size//7, "wrong modular extent")
+        count = counts[name+"_builtin"]
+        need(type(count) is int and size % 7 == 0 and count == size//7, "wrong modular extent")
         ends.extend([bases[seg], bases[seg]+size])
-        keys.update(encoded(Ptr(seg, off)) for off in range(size))
-    if ends[0] == ends[1] and ends[2] == ends[3]:
+        start = encoded(Ptr(seg, 0))
+        ranges.append(range(start, start+size))
+    keys = HeaderRanges(ranges)
+    need(len(keys) <= memory_bytes // CELL.size, "missing words for modular extents")
+    if not keys:
         need(allow_empty, "no modular rows in this run")
         return ends, {}
     headers = read(z, keys)
@@ -114,13 +137,16 @@ def extract(z, *, allow_empty=False):
             offsets.update(encoded(o+j) for j in range(3))
             triples.append((v, o))
 
+    del headers
     table = read(z, offsets)
+    del offsets
     for v, o in triples:
         for j in range(3):
             off = table[encoded(o+j)]
             need(off < 2**64 and v.offset+off+4 <= sizes[v.segment], "operand leaves its original segment")
             put(o+j, off)
             limbs.update(encoded(v+off+i) for i in range(4))
+    del triples, table
     for addr, word in read(z, limbs).items():
         put(address(addr), word)
     return ends, cells

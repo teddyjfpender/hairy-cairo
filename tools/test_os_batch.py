@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import sys
 import unittest
+import warnings
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -65,7 +66,7 @@ class Modular(unittest.TestCase):
             16: [0, 4, 8, 0, 4, 12],
         }
 
-    def extract(self, duplicate=False, allow_empty=False):
+    def extract(self, duplicate=False, allow_empty=False, duplicate_member=None, trailing=False):
         buf = io.BytesIO()
         memory = bytearray()
         for segment, words in self.rows.items():
@@ -76,10 +77,16 @@ class Modular(unittest.TestCase):
                 memory.extend(batch.CELL.pack(a, value.to_bytes(32, "little")))
         if duplicate:
             memory.extend(memory[:40])
+        if trailing:
+            memory.append(0)
         with zipfile.ZipFile(buf, "w") as z:
             z.writestr("metadata.json", json.dumps(self.meta))
             z.writestr("execution_resources.json", json.dumps(self.resources))
             z.writestr("memory.bin", memory)
+            if duplicate_member is not None:
+                with warnings.catch_warnings():
+                    warnings.filterwarnings("ignore", message="Duplicate name", category=UserWarning)
+                    z.writestr(duplicate_member, b"")
         with zipfile.ZipFile(buf) as z:
             return batch.extract(z, allow_empty=allow_empty)
 
@@ -139,6 +146,39 @@ class Modular(unittest.TestCase):
         self.resources["builtin_instance_counter"]["mul_mod_builtin"] = 2
         with self.assertRaisesRegex(ValueError, "extent"):
             self.extract()
+
+    def test_unique_members_and_whole_cells(self):
+        for name in ("memory.bin", "metadata.json", "execution_resources.json"):
+            with self.subTest(member=name), self.assertRaisesRegex(ValueError, "duplicate"):
+                self.extract(duplicate_member=name)
+        with self.assertRaisesRegex(ValueError, "partial PIE word"):
+            self.extract(trailing=True)
+
+    def test_strict_integer_metadata(self):
+        self.meta["program_segment"]["index"] = False
+        with self.assertRaisesRegex(ValueError, "segment"):
+            self.extract()
+        self.meta["program_segment"]["index"] = 0
+        self.resources["builtin_instance_counter"]["add_mod_builtin"] = True
+        with self.assertRaisesRegex(ValueError, "extent"):
+            self.extract()
+
+    def test_declared_headers_must_fit_actual_file(self):
+        self.meta["builtin_segments"]["add_mod"]["size"] = 42
+        self.resources["builtin_instance_counter"]["add_mod_builtin"] = 6
+        with self.assertRaisesRegex(ValueError, "missing words"):
+            self.extract()
+
+    def test_huge_ranges_need_no_materialized_keys(self):
+        base = batch.encoded(batch.Ptr(11, 0))
+        end = base + 7*2**41
+        other = batch.encoded(batch.Ptr(12, 0))
+        keys = batch.HeaderRanges([range(base, end), range(other, other+7)])
+        self.assertEqual(len(keys), 7*(2**41+1))
+        for k in (base, end-1, other, other+6):
+            self.assertIn(k, keys)
+        for k in (base-1, end, other-1, other+7):
+            self.assertNotIn(k, keys)
 
 
 if __name__ == "__main__":
