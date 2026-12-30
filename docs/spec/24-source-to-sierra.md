@@ -1003,16 +1003,33 @@ The three remaining selectors have two separate checks.
   original and optimized classes. [ByteWitness.verify](../../checker/HairyCairoChecker/Contract/ByteWitness.lean) checks
   the selector, entry, placement and machine execution. [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
   checks the same calldata, exchanges and ending against the behaviour, replays gas and replies on the testing host,
-  and applies commit or rollback. A later getter starts in that resulting world. The command reports frames, panics,
-  machine steps and rejected mutations separately for each image.
+  and applies commit or rollback. A later getter starts in that resulting world. For **each getter**, `Verified.fromChain` derives a
+  [Sierra execution](../../checker/HairyCairoChecker/Starknet/ReplyWitness.lean) with the **same trace and outcome**,
+  settlement and a bound of 2^48 machine steps.
+
+The ordinary checker can lose the bound on gas after a syscall. In the metadata paths this prevents typing a later
+withdrawal, for example at statement 4288 of the original class. The replay starts at the frame's actual System pointer.
+[The chain check](../../checker/HairyCairoChecker/Starknet/ReplyChain.lean) follows every next record and requires an
+answer with at most the request gas. It rejects a garbled reply or an extra record after the fuel runs out. For a memory
+passing this check, guarding replies by that inequality preserves all returns and all ill-typed executions.
+[The typing proof](../../checker/HairyCairoChecker/Starknet/ReplyTyping.lean) uses this bound and exact prices for
+withdrawals and refunds. A [search](../../checker/HairyCairoChecker/Starknet/ReplyProposal.lean) proposes prepaid
+amounts for functions and loops. The checker verifies every reachable successor, including recursive calls, and checks
+that the initial gas bound leaves space for the proposed credit. The theorem applies to each getter execution
+in its checked memory. An arbitrary memory has no such guarantee.
+
+The constructor still lacks the corresponding Sierra proof. On the original class the separate typing check reaches
+statement 5483. It needs to show that the number of full words accumulated by the deserializer fits a `u32` before
+multiplying it by 31. The pointer difference supplied by `array_len` alone carries no such bound. The 41 constructor calls per
+image are checked against the machine, the model and the host only.
 
 The metadata replay checks gave the following counts for the pinned class.
 Each image ran the same 50 scenarios, including a name of 512 full words followed by 30 pending bytes.
 
-| Image | Frames | Panics | Checked steps | Changed witnesses refused |
-| --- | ---: | ---: | ---: | ---: |
-| Original | 87 | 37 | 290,830 | 14 |
-| Optimized | 87 | 37 | 290,553 | 14 |
+| Image | Frames | Sierra getters | Panics | Checked steps | Changed witnesses refused |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 87 | 46 | 37 | 290,830 | 14 |
+| Optimized | 87 | 46 | 37 | 290,553 | 14 |
 
 The test VM can start its price table in the last two unused output cells of a Poseidon record. The test proposes
 a new placement of the table, completes the record and checks the resulting execution against the original observations.

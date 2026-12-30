@@ -1,7 +1,8 @@
 """Check concrete ERC20Upgradeable metadata calls against their machine memory.
 
 The original and optimized classes are supplied by check_openzeppelin.py. Each code image is checked once.
-For each successful or panicking frame, Lean replays a completed memory with the actual selector.
+For each successful or panicking frame, Lean replays a completed memory with the actual selector
+and, for each getter, recovers its Sierra execution under a checked chain of System replies.
 It compares the derived result and journal with the typed model, replays the host in order, and
 checks the committed storage and events. The real comparisons are separate from the universal
 source coverage record. This script does not change the 16 accepted selectors.
@@ -251,15 +252,18 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
     [(_, answer)] = host.lean([(label, payload)], work, f"bytes-{label}")
     require(answer["ok"], f"OBL-BYTE: {label}: {answer.get('reason')}")
     require(len(answer["rejected"]) == len(bad) and all(answer["rejected"]), f"OBL-BYTE: {label} controls")
-    steps = frames = panics = 0
+    steps = frames = panics = getters = 0
     for (name, case), row in zip(cases.items(), answer["cases"], strict=True):
-        require(row["ok"] and row["steps"] > 0 and row["frames"] == len(case["frames"]),
+        expected_getters = sum(f["kind"] == "external" for f in case["frames"])
+        require(row["ok"] and type(row["sierra"]) is int and row["sierra"] == expected_getters and row["steps"] > 0 and
+                row["frames"] == len(case["frames"]),
                 f"OBL-BYTE: {label} {name} replay")
+        getters += row["sierra"]
         steps += row["steps"]
         frames += row["frames"]
         panics += sum(f["ending"] == "panicked" for f in case["frames"])
     print(f"metadata {label}: {len(cases)} scenarios, {frames} frames, {panics} panics, "
-          f"{steps} checked machine steps, {len(bad)} changed witnesses refused", flush=True)
+          f"{getters} checked Sierra getters, {steps} checked machine steps, {len(bad)} changed witnesses refused", flush=True)
 
 
 def check(runner: Runner, keep: Path, work: Path) -> None:
