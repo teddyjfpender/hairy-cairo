@@ -1,4 +1,4 @@
-"""Check V3 TxInfo controls and, with --runner, both Invoke payloads in all eight pinned VM calls."""
+"""Check V3 TxInfo controls and, with --runner, Invoke and Deploy Account frames in three pinned PIEs."""
 import argparse
 from importlib.metadata import version
 from importlib.util import find_spec
@@ -19,19 +19,21 @@ from os_class_state import tag, word  # noqa: E402
 from os_corpus import require, same  # noqa: E402
 from os_qualify import Observer, check_tx, check_tx_frame, checked_header  # noqa: E402
 
-HEIGHT = 20217068
-ARCHIVE = corpus.PIN.with_name(f"os-{HEIGHT}.zip")
+# Height -> Invoke count, Deploy Account count, reverted receipt count, observed calls.
+SAMPLES = {20216482: (1, 1, 0, 7), 20216624: (1, 0, 1, 2), 20217068: (2, 0, 0, 8)}
 RUNNER = None
 
 
-def public_inputs():
+def public_inputs(height):
     from starkware.crypto.signature.fast_pedersen_hash import pedersen_hash
     same("cairo-lang", version("cairo-lang"), json.loads(corpus.SNAPSHOT.read_bytes())["cairo_lang"])
-    pin = json.loads(ARCHIVE.with_suffix(".json").read_bytes())
-    same("archive digest", evidence.digest(ARCHIVE), pin["replay"]["sha256"])
-    data = json.loads(corpus.PIN.with_name("os-tx-info.json").read_bytes())
+    archive = corpus.PIN.with_name(f"os-{height}.zip")
+    pin = json.loads(archive.with_suffix(".json").read_bytes())
+    same("archive digest", evidence.digest(archive), pin["replay"]["sha256"])
+    fixture = "os-tx-info.json" if height == 20217068 else f"os-tx-info-{height}.json"
+    data = json.loads(corpus.PIN.with_name(fixture).read_bytes())
     block, traces, update = data["block"], data["traces"], data["update"]
-    heights = range(HEIGHT - 10, HEIGHT + 1)
+    heights = range(height - 10, height + 1)
     history = {}
     for n, header in zip(heights, [*data["headers"], block], strict=True):
         same("height", header["block_number"], n)
@@ -39,32 +41,45 @@ def public_inputs():
             same("parent", word(header["parent_hash"]), history[n-1][0])
         history[n] = state.block_hash(header), word(header["new_root"])
         same("block hash", word(header["block_hash"]), history[n][0])
-    _, rows = corpus.block_observations(block, traces, HEIGHT, hex(history[HEIGHT-1][0]), set())
-    same("previous state", word(update["old_root"]), history[HEIGHT-1][1])
+    _, rows = corpus.block_observations(block, traces, height, hex(history[height-1][0]), set())
+    same("previous state", word(update["old_root"]), history[height-1][1])
     words = list(map(word, pin["output_header"]))
     transactions = {}
     with tempfile.TemporaryDirectory() as tmp:
         counts, _, _ = blocks.check_block(block, traces, update, history, None, Path(tmp), None, None, words[7],
                                           txs_out=transactions)
-    same("successful Invoke count", (counts["INVOKE"], counts["SUCCEEDED"], counts["transactions"]), (2, 2, 2))
+    invokes, deploys, reverted, frame_count = SAMPLES[height]
+    same("transaction mix", (counts["INVOKE"], counts["DEPLOY_ACCOUNT"], counts["REVERTED"]),
+         (invokes, deploys, reverted))
+    same("transaction count", len(transactions), invokes + deploys)
+    same("successful receipts", counts["SUCCEEDED"], len(transactions) - reverted)
     accounts = [hex(account) for _, account in transactions.values()]
     roots = {}
     same("account boundary proofs", len(data["proofs"]), 2)
     for i, proof in enumerate(data["proofs"]):
-        n = HEIGHT-1+i
+        n = height-1+i
         roots[n] = root = proof["global_roots"]
         same("state proof", (word(root["block_hash"]), state.global_root(root)), history[n])
         classes = state.address_leaves(root, proof, accounts, pedersen_hash)
         leaves = proof["contracts_proof"]["contract_leaves_data"]
         for account, (tx, _), trace, leaf in zip(accounts, transactions.values(), traces, leaves, strict=True):
             same("sender nonce", word(leaf["nonce"]), word(tx["nonce"])+i)
-            for phase in ("validate_invocation", "execute_invocation"):
-                same("account class", classes[account], trace["trace_root"][phase]["class_hash"])
-    boundaries = checked_header(words, [HEIGHT, HEIGHT], roots)
+            trace_root = trace["trace_root"]
+            if tx["type"] == "DEPLOY_ACCOUNT":
+                same("deployment pre-state" if not i else "deployment class",
+                     classes[account], tx["class_hash"] if i else None)
+                if not i:
+                    continue
+                same("constructor class", classes[account], trace_root["constructor_invocation"]["class_hash"])
+            elif "revert_reason" not in trace_root["execute_invocation"]:
+                same("execution class", classes[account], trace_root["execute_invocation"]["class_hash"])
+            same("validation class", classes[account], trace_root["validate_invocation"]["class_hash"])
+    boundaries = checked_header(words, [height, height], roots)
     contexts = list(dispatch.calls(traces, corpus.PHASES))
-    same("pinned dispatches", dispatch.summary({HEIGHT: contexts}), pin["corpus"]["dispatch"])
+    same("pinned dispatches", dispatch.summary({height: contexts}), pin["corpus"]["dispatch"])
     entries = [call for _, _, _, calls in rows for call in calls]
-    return pin, transactions, entries, contexts, boundaries
+    same("dispatch and entry counts", (len(entries), len(contexts)), (frame_count, frame_count))
+    return archive, pin, transactions, entries, contexts, boundaries
 
 
 class TransactionTest(unittest.TestCase):
@@ -143,13 +158,19 @@ class TransactionTest(unittest.TestCase):
 
     @unittest.skipUnless(find_spec("starkware"), "requires the pinned OS environment")
     def test_committed_inputs(self):
-        _, txs, entries, contexts, _ = public_inputs()
-        self.assertEqual((len(txs), len(entries), len(contexts)), (2, 8, 8))
+        for height in SAMPLES:
+            with self.subTest(height=height):
+                public_inputs(height)
 
     def test_vm_contexts(self):
         if not RUNNER:
             self.skipTest("use --runner for secure replay")
-        pin, transactions, entries, contexts, boundaries = public_inputs()
+        for height in SAMPLES:
+            with self.subTest(height=height):
+                self.check_vm(height)
+
+    def check_vm(self, height):
+        archive, pin, transactions, entries, contexts, boundaries = public_inputs(height)
 
         class PinnedObserver(Observer):
             # The fixture omits CASM bodies. The live path additionally checks them against state.
@@ -158,22 +179,24 @@ class TransactionTest(unittest.TestCase):
                 same("entry", (hex(key), kind, hex(selector)), entries[self.calls][:3])
                 self.calls += 1
 
-        observer = PinnedObserver({}, {HEIGHT: contexts}, transactions, {HEIGHT: entries})
+        observer = PinnedObserver({}, {height: contexts}, transactions, {height: entries})
         args = argparse.Namespace(runner=RUNNER, historical=False, observe_class=observer, eth=[], starknet=None)
         runner_hash = evidence.digest(RUNNER)
-        summary, calls = replay.audit(ARCHIVE, args)
+        summary, calls = replay.audit(archive, args)
         same("runner", evidence.digest(RUNNER), runner_hash)
         for key in ("blocks", "calls", "program_hash", "steps", "sha256"):
             same(key, summary[key], pin["replay"][key])
-        corpus.account(summary, calls, boundaries, {HEIGHT: entries}, set())
+        same("deployment paths", summary.get("deployment_paths", {}), {"account": 1} if height == 20216482 else {})
+        same("returned frames", summary["outcomes"]["returned"], SAMPLES[height][3])
+        corpus.account(summary, calls, boundaries, {height: entries}, set())
         same("actual output", observer.header, list(map(word, pin["output_header"])))
-        same("validated contexts", observer.tx_info_frames, 8)
+        same("validated contexts", observer.tx_info_frames, SAMPLES[height][3])
         totals = observer.totals(summary["calls"], summary["blocks"])
         same("dispatch", totals["dispatch"], pin["corpus"]["dispatch"])
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    p.add_argument("--runner", type=Path, help="trusted VM executable for the eight dispatch checks")
+    p.add_argument("--runner", type=Path, help="trusted VM executable for all 17 dispatch checks")
     RUNNER = p.parse_args().runner
     unittest.main(argv=[sys.argv[0]])

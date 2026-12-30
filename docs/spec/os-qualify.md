@@ -125,42 +125,72 @@ in the constructor invocation before validation.
 A missing, extra or mismatched frame fails the replay. The per-PIE and
 aggregate `tx_info_frames` counts must equal the corresponding `calls`
 counts. The checkpoint mode checks commitments without making VM claims.
-The earlier live measurement at `a333149` predates this additional binding
-and the constructor-first ordering of Deploy Account traces.
 
-## Transaction information in the included PIE
+## Transaction information in the included PIEs
 
-The [offline check](../../tools/test_os_tx_info.py) exercises this observer
-on all eight dispatches in the [included execution](os-replay.md#december-replay)
-at height 20,217,068. Both Invoke transactions had two signature words,
-nine resource-bound words and empty paymaster, deployment and proof-fact
-spans. Synthetic memory tests cover a computed deployment address and
-nonempty proof facts. These controls give no deployed VM observations.
+The [offline check](../../tools/test_os_tx_info.py) exercises the observer
+on 17 dispatches in three [included executions](os-replay.md#december-replay).
 
-The [fixture](../../conformance/starknet-host/os-tx-info.json) contains the
-block with receipts, its traces, state update and the ten preceding headers
-needed for the block-hash contract. It includes two 46-node contract proofs
-for the senders at the old and new heights, in transaction order. The test
-recomputes all four commitments and checks both account classes against the
-validation and execution calls. Each nonce equals the transaction nonce
-before the block and that nonce plus one afterwards.
+| Block and public inputs | Transactions | Frames | Sender proof observations |
+| --- | --- | ---: | --- |
+| [20,216,482](../../conformance/starknet-host/os-tx-info-20216482.json) | Invoke and Deploy Account | 7 | The deployment address was absent before execution. The new account has the constructor class and nonce one. |
+| [20,216,624](../../conformance/starknet-host/os-tx-info-20216624.json) | Reverted Invoke | 2 | The nonce increased once. Validation and fee transfer both returned. The receipt supplies no failed VM frame. |
+| [20,217,068](../../conformance/starknet-host/os-tx-info.json) | Two Invokes | 8 | Both account classes match validation and execution, and both nonces increased once. |
+
+Each fixture contains the block with receipts, its traces, state update
+and the ten preceding headers needed for the block-hash contract. Contract
+multiproofs authenticate account classes and nonces in transaction order
+at both boundaries. The test checks the block hashes, all four commitments,
+the direct output header and the sender nonce before and after each block.
+It also checks the account deployment route and the returned frame counts.
+Synthetic memory controls exercise nonempty proof facts and corrupt spans.
 
 ```sh
 "$os_python" -I tools/test_os_tx_info.py --runner "$runner"
 ```
 
 Omitting `--runner` skips the VM comparison. The offline test ties the
-headers to this pinned archive. The combined public checks above independently
+headers to the pinned archives. The combined public checks above independently
 link those headers to Core. Comparing signature words does not verify a
 signature. This test contributes no additional replay volume.
 
-A separate secure VM replay check against locally regenerated archives
-matched the new observer on 4, 9 and 8 frames at 20,216,429, 20,216,734
-and 20,217,068, respectively. Those checks covered five Invoke transactions
-and included the local header, block commitments, class tables and dispatch
-comparisons. They did not rerun Lean or the live chain checks. The last
-height overlaps the included execution. These counts do not qualify any
-additional heights or exercise a Deploy Account transaction.
+The same observer also matched these locally regenerated archives in
+separate secure VM replays. These checks included local headers, block
+commitments, class tables and dispatch comparisons.
+
+| Block | Invoke transactions | Frames | VM steps |
+| --- | ---: | ---: | ---: |
+| 20,216,429 | 1 | 4 | 240,266 |
+| 20,216,734 | 2 | 9 | 568,052 |
+| 20,216,797 | 2 | 9 | 1,094,232 |
+| 20,217,010 | 2 | 49 | 1,989,722 |
+| 20,217,359 | 5 | 58 | 2,320,882 |
+
+Together the three fixtures and five local comparisons cover 146 distinct
+dispatches in 17 transactions. These comparisons did not run Lean or the
+live chain checks. Only a fresh integrated run can measure the VM gates.
+
+## Earlier live measurement at 2a2f652
+
+The [saved JSON](../../conformance/starknet-host/os-qualify-2a2f652.json)
+records one run of [the earlier checker](https://github.com/teddyjfpender/hairy-cairo/tree/2a2f652b95fa33dcdb61c9d9794aa6b3738628b3)
+on the single archive for 20,217,068. The 8,455 inputs retained the same
+fingerprint. All public gates passed, including 1,500 header and state
+transitions, 4,065 transactions, 154 Sierra rebuilds, ten archived compiler
+comparisons and 18,915 contract boundary keys. The run checked the Core
+getters at Ethereum blocks 26,730,172 and 26,739,674, the latter finalized
+at measurement time, and checked the verifier route at that finalized head.
+
+The archive passed the replay gate with 358,669 VM and Lean steps,
+eight returned calls and 80 builtin checks. Lean used 314 proposed builtin
+outputs. The volume and branch gates both failed. The command returned
+exit code 1 with `vm_qualified=false`.
+
+That run predates the constructor-first inventory, per-frame V3 checks,
+full register comparison after builtin completion, and subsequent changes
+to deployment and stored-pointer checks. Keep its input fingerprint and
+results separate from new runs. The checker never consumes a saved report
+as evidence.
 
 ## Interpret the JSON
 
