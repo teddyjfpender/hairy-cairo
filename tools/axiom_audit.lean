@@ -271,6 +271,9 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsDispatch.exact_slots
 #print axioms HairyCairoChecker.V1.OsDispatch.shape
 #print axioms HairyCairoChecker.V1.OsDispatch.all_shapes
+#print axioms HairyCairoChecker.V1.OsLoaderCuts.image
+#print axioms HairyCairoChecker.V1.OsLoaderCuts.cut
+#print axioms HairyCairoChecker.V1.OsLoaderCuts.execution
 #print axioms HairyCairoChecker.V1.OsObserved.checkedCall
 #print axioms HairyCairoChecker.V1.OsCircuits.atPointer
 #print axioms HairyCairoChecker.V1.OsCircuits.success
