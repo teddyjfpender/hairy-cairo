@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 import contextlib
+from functools import partial
 import hashlib
 import json
 from pathlib import Path
@@ -33,10 +34,12 @@ def parse(argv):
     parser.add_argument("--runner", type=Path)
     parser.add_argument("--starknet", help="archive RPC for live PIE boundaries only")
     parser.add_argument("--eth", action="append", default=[], help="archive RPC for live Core checks")
+    parser.add_argument("--bracket-route", action="store_true",
+                        help="check the Ethereum route before and after the whole VM sample")
     parser.add_argument("--require-complete", action="store_true", help="reject any missing builtin output")
     parser.add_argument("--report", type=Path, help="new JSON file, including when a gate fails")
     args = parser.parse_args(argv)
-    if args.checkpoint and (args.runner or args.starknet or args.eth or args.require_complete):
+    if args.checkpoint and (args.runner or args.starknet or args.eth or args.bracket_route or args.require_complete):
         parser.error("VM options require --pie")
     if args.pie and not (args.runner and args.starknet and args.eth):
         parser.error("--pie requires --runner, --starknet and --eth")
@@ -198,10 +201,38 @@ def checked_header(words, bounds, roots):
     return {first - 1: hex(expected[0]), last: hex(expected[1])}
 
 
+def read_route(args, previous=None):
+    """Fresh observations across every provider. Only accepted in the enclosing qualification."""
+    import os_upgrade
+
+    job = argparse.Namespace(action="inspect", historical=False, eth=args.eth, finalized=True, pie=None)
+    result = evidence.run(job)
+    same("route program snapshot", result["snapshot"], json.loads(corpus.SNAPSHOT.read_bytes()))
+    checks = result["core_checks"]
+    require(checks and len(checks) == len(args.eth), "missing Ethereum observation")
+    head = checks[0]["route"]["head"]
+    os_upgrade.canonical_head(head)
+    for index, (url, row) in enumerate(zip(args.eth, checks, strict=True)):
+        same("common verifier route", row["route"], checks[0]["route"])
+        if previous is None:
+            continue
+        before = previous[index]
+        same("archived checkpoint", row["archive"], before["archive"])
+        # Each provider must still see its original finalized block and
+        # the common opening anchor as canonical, even at a later height.
+        require(row["finalized"]["height"] >= before["finalized"]["height"], "finalized height regressed")
+        call = partial(evidence.snapshot.rpc, url)
+        for first, last in ((before["finalized"], row["finalized"]),
+                            (before["route"]["head"], head)):
+            require(last["height"] >= first["height"], "route height regressed")
+            os_upgrade.common_head([first, last], [call, call])
+    return checks
+
+
 def verify_pie(args, index, inputs, roots, entries, classes, contexts, transactions, covered):
     observer = Observer(classes, contexts, transactions, entries)
-    job = argparse.Namespace(action="verify", historical=False, lean=True, finalized=True,
-                             runner=args.runner, starknet=args.starknet, eth=args.eth,
+    job = argparse.Namespace(action="verify", historical=False, lean=True, finalized=not args.bracket_route,
+                             runner=args.runner, starknet=args.starknet, eth=[] if args.bracket_route else args.eth,
                              pie=args.pie[index], require_complete=args.require_complete, observe_class=observer)
     checked, observed = set(), []
 
@@ -310,9 +341,14 @@ def run(args):
             covered, rows = set(), []
             report["evidence"] = rows
             report["require_complete"] = args.require_complete
+            if args.bracket_route:
+                report["route"] = {"before": read_route(args)}
+                inputs.check()
             for i in range(len(args.pie)):
                 rows.append(verify_pie(args, i, inputs, roots, entries, selected, contexts, transactions, covered))
                 inputs.check()
+            if args.bracket_route:
+                report["route"]["after"] = read_route(args, report["route"]["before"])
             gates[stage] = "passed"
             report["vm"] = measure(rows, covered)
             for key in ("volume", "branches"):

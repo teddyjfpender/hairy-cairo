@@ -80,6 +80,19 @@ any missing builtin outputs. Otherwise the per-PIE evidence identifies
 the proposed completions and their scope. Modular contract coverage remains
 excluded in both modes.
 
+For larger samples, add `--bracket-route` to the live command. In this
+mode all providers must pass the archived getters, finalized getters
+and common route checks both immediately before the first replay and
+after the last replay. A provider whose finalized height regresses, or
+which no longer sees its original finalized block or the opening common
+head at the same canonical height, fails the run. Both sets of results
+appear in `route.before` and `route.after` in the enclosing report.
+Individual rows have empty `core_checks`. Keep the enclosing report with
+the rows. This option does not sample the route between observations.
+It still checks live Starknet boundaries, the full program, every CPU
+transition and all the other replay checks for each PIE. Without this
+option each PIE gets a separate Ethereum observation as before.
+
 The observer reads the [ten output words][header] from that same replay.
 It checks both roots, heights and block hashes against the rehashed chain.
 The [direct OS marker][direct] must be zero and the configuration hash must

@@ -35,7 +35,7 @@ class Qualification(unittest.TestCase):
         self.contexts = {12: [qualify.dispatch.Call(9, 0, 5, (0, "args"), (0, "results"))]}
 
     def test_modes_cannot_be_mixed_or_inferred(self):
-        for flags in ([], ["--checkpoint", *self.live], ["--checkpoint", "--eth", "url"],
+        for flags in ([], ["--checkpoint", "--bracket-route"], ["--checkpoint", *self.live], ["--checkpoint", "--eth", "url"],
                       ["--checkpoint", "--require-complete"], ["--pie", "pie.zip"], self.live[2:]):
             with self.subTest(flags=flags), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 qualify.parse(self.base + flags)
@@ -194,9 +194,10 @@ class Qualification(unittest.TestCase):
                 with self.subTest(index=i), self.assertRaises(ValueError):
                     qualify.checked_header(changed, [12, 12], self.roots)
 
-    def simulated(self, job, callback):
-        self.assertTrue(job.action == "verify" and job.lean and job.finalized and not job.historical)
-        self.assertEqual(job.eth, ["https://eth.invalid"])
+    def simulated(self, job, callback, bracket=False):
+        self.assertTrue(job.action == "verify" and job.lean and not job.historical)
+        self.assertEqual(job.finalized, not bracket)
+        self.assertEqual(job.eth, [] if bracket else ["https://eth.invalid"])
         self.assertEqual(job.starknet, "https://rpc.invalid")
         observer = job.observe_class
         self.assertIs(observer.transactions, self.blocks.call_args.kwargs["txs_out"])
@@ -213,6 +214,53 @@ class Qualification(unittest.TestCase):
         callback(summary, [((4, 0, 8, 0), "returned", (), ())])
         return dict(replay=summary, snapshot=snapshot, archive=dict(sha256=qualify.evidence.digest(job.pie)),
                     runner_sha256=qualify.evidence.digest(job.runner))
+
+    def bracket(self, height=14, old_hash=None, fail=False):
+        events = []
+        first = "0x" + "a" * 64
+        last = "0x" + "b" * 64
+
+        def execute(job, callback=None):
+            events.append(job.action)
+            if callback:
+                return self.simulated(job, callback, bracket=True)
+            self.assertTrue(job.finalized and job.pie is None)
+            self.assertEqual(job.eth, ["https://eth.invalid"])
+            if len(events) == 1:
+                head = dict(height=13, hash=first)
+            elif fail:
+                raise ValueError("private endpoint")
+            else:
+                head = dict(height=height, hash=last)
+            row = dict(archive={}, finalized=head, route=dict(head=head))
+            return dict(snapshot=json.loads(qualify.corpus.SNAPSHOT.read_text()), core_checks=[row])
+
+        self.replay.side_effect = execute
+        past = dict(number="0xd", hash=old_hash or first)
+        with patch.object(qualify.evidence.snapshot, "rpc", return_value=past) as rpc:
+            data = qualify.run(qualify.parse(self.base + ["--bracket-route"] + self.live))
+            self.assertEqual(events, ["inspect", "verify", "inspect"])
+            if height > 13 and not fail:
+                rpc.assert_called_with("https://eth.invalid", "eth_getBlockByNumber", ["0xd", False])
+        return data
+
+    def test_bracket_checks_canonical_opening_and_closing_heads(self):
+        self.public_stages()
+        data = self.bracket()
+        self.assertEqual(data["gates"]["verified_pies"], "passed")
+        self.assertEqual(data["route"]["after"][0]["route"]["head"]["height"], 14)
+        self.assertEqual(data["gates"]["volume"], "failed")
+
+    def test_invalid_closing_route_cannot_qualify(self):
+        self.public_stages()
+        for options in (dict(height=12), dict(height=13), dict(old_hash="0x" + "0"*64), dict(fail=True)):
+            with self.subTest(options=options):
+                data = self.bracket(**options)
+                self.assertEqual(data["gates"]["verified_pies"], "failed")
+                self.assertFalse(data["vm_qualified"])
+                self.assertNotIn("vm", data)
+                self.assertNotIn("after", data["route"])
+                self.assertNotIn("private endpoint", json.dumps(data))
 
     def test_one_fresh_replay_does_not_meet_either_threshold(self):
         self.public_stages()
