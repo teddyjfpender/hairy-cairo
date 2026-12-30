@@ -1,4 +1,4 @@
-"""Check V3 TxInfo controls and, with --runner, Invoke and Deploy Account frames in three pinned PIEs."""
+"""Check V3 TxInfo controls and, with --runner, Invoke and Deploy Account frames in five pinned PIEs."""
 import argparse
 from importlib.metadata import version
 from importlib.util import find_spec
@@ -20,7 +20,13 @@ from os_corpus import require, same  # noqa: E402
 from os_qualify import Observer, check_tx, check_tx_frame, checked_header  # noqa: E402
 
 # Height -> Invoke count, Deploy Account count, reverted receipt count, observed calls.
-SAMPLES = {20216482: (1, 1, 0, 7), 20216624: (1, 0, 1, 2), 20217068: (2, 0, 0, 8)}
+SAMPLES = {
+    20216482: (1, 1, 0, 7),
+    20216537: (2, 0, 0, 88),
+    20216624: (1, 0, 1, 2),
+    20216963: (2, 0, 0, 8),
+    20217068: (2, 0, 0, 8),
+}
 RUNNER = None
 
 
@@ -197,6 +203,6 @@ class TransactionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    p.add_argument("--runner", type=Path, help="trusted VM executable for all 17 dispatch checks")
+    p.add_argument("--runner", type=Path, help="trusted VM executable for all pinned dispatch checks")
     RUNNER = p.parse_args().runner
     unittest.main(argv=[sys.argv[0]])

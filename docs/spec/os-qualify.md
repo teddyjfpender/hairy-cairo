@@ -150,12 +150,14 @@ counts. The checkpoint mode checks commitments without making VM claims.
 ## Transaction information in the included PIEs
 
 The [offline check](../../tools/test_os_tx_info.py) exercises the observer
-on 17 dispatches in three [included executions](os-replay.md#december-replay).
+on 113 dispatches in five [included executions](os-replay.md#december-replay).
 
 | Block and public inputs | Transactions | Frames | Sender proof observations |
 | --- | --- | ---: | --- |
 | [20,216,482](../../conformance/starknet-host/os-tx-info-20216482.json) | Invoke and Deploy Account | 7 | The deployment address was absent before execution. The new account has the constructor class and nonce one. |
+| [20,216,537](../../conformance/starknet-host/os-tx-info-20216537.json) | Two Invokes | 88 | Both sender classes and both nonce changes match the initial and final state. |
 | [20,216,624](../../conformance/starknet-host/os-tx-info-20216624.json) | Reverted Invoke | 2 | The nonce increased once. Validation and fee transfer both returned. The receipt supplies no failed VM frame. |
+| [20,216,963](../../conformance/starknet-host/os-tx-info-20216963.json) | Two Invokes | 8 | Both sender classes and both nonce changes match the initial and final state. |
 | [20,217,068](../../conformance/starknet-host/os-tx-info.json) | Two Invokes | 8 | Both account classes match validation and execution, and both nonces increased once. |
 
 Each fixture contains the block with receipts, its traces, state update
@@ -187,8 +189,8 @@ commitments, class tables and dispatch comparisons.
 | 20,217,010 | 2 | 49 | 1,989,722 |
 | 20,217,359 | 5 | 58 | 2,320,882 |
 
-Together the three fixtures and five local comparisons cover 146 distinct
-dispatches in 17 transactions. These comparisons did not run Lean or the
+Together the five fixtures and five local comparisons cover 242 distinct
+dispatches in 21 transactions. These comparisons did not run Lean or the
 live chain checks. Only a fresh integrated run can measure the VM gates.
 
 ## Eight-block live measurement
