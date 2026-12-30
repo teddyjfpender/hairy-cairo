@@ -235,6 +235,7 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsBatchVisit.partial_eval
 #print axioms HairyCairoSpec.Trust.OsInvocation.dispatch
 #print axioms HairyCairoSpec.Trust.OsLegacy.entry
+#print axioms HairyCairoSpec.Trust.OsLegacy.dispatch
 #print axioms HairyCairoChecker.V1.OsTrace.trace
 #print axioms HairyCairoChecker.V1.OsObserved.rangeChain
 #print axioms HairyCairoChecker.V1.OsObserved.segmentChain

@@ -17,6 +17,7 @@ import HairyCairoSpec.Trust.OsBatch
 import HairyCairoSpec.Trust.OsBatchVisit
 import HairyCairoSpec.Trust.OsInvocation
 import HairyCairoSpec.Trust.OsLegacy
+import HairyCairoSpec.Trust.OsLegacyDispatch
 import HairyCairoSpec.Trust.OsNames
 import HairyCairoSpec.Trust.OsSelect
 import HairyCairoSpec.Trust.OsTaskRange
