@@ -965,6 +965,29 @@ private theorem dispatch (loop : Loaded m (b+785) loopWords)
   exact ⟨d0.trans r0.symm,d1.trans r1.symm,d3.trans r3.symm,d4.trans r4.symm,sv,ret,l,
     by omega,done⟩
 
+/-- The new loop frame stores both table pointers, the decremented count
+and the return link. The recursive loop passes the validated return vector and its own new
+range cursor to a following task. The two table arguments are copied too.
+The next load starts at word 587, before its program hash is computed. -/
+theorem next_frames (finish : Loaded m (b+656) finishWords) (loop : Loaded m (b+785) loopWords)
+    (small : b+1182 < PRIME) (frame : 2 ≤ f) (outer : 5 ≤ parent ∧ parent < PRIME)
+    (stack : a+10 < PRIME)
+    (self : m (f+2) = some (Felt.ofNat' f)) (next : m a = some rc)
+    (save : m (f-2) = some (Felt.ofNat' parent)) (resume : m (f-1) = some (Felt.ofNat' (b+801)))
+    (tasks : m (parent-3) = some count) (more : count + Felt.ofInt (-1) ≠ 0)
+    (run : RunIn m (InRange b 1182) k ⟨b+656,a+1,f⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (a+4) = m (parent-5) ∧ m (a+5) = m (parent-4) ∧
+    m (a+6) = some (count + Felt.ofInt (-1)) ∧
+    m (a+7) = some (Felt.ofNat' parent) ∧ m (a+8) = some (Felt.ofNat' (b+807)) ∧
+    m (a+10) = some (Felt.ofNat' (f+19)) ∧ m (a+11) = some rc ∧
+    m (a+13) = m (parent-5) ∧ m (a+14) = m (parent-4) ∧
+    m (a+16) = some (Felt.ofNat' (a+9)) ∧ m (a+17) = some (Felt.ofNat' (b+801)) ∧
+    ∃ l, k = 19+l ∧ RunIn m (InRange b 1182) l ⟨b+587,a+18,a+18⟩ u := by
+  obtain ⟨vec,rc0,l,rfl,at801⟩ := finishTask finish small frame outer.2 self next save resume run out
+  obtain ⟨names,sizes,left,prev,pc,l,rfl,at785⟩ := reduce loop small outer.1 tasks at801 out
+  obtain ⟨d0,d1,d3,d4,sv,ret,l,cost,done⟩ := dispatch loop small stack left more at785 out
+  exact ⟨names,sizes,left,prev,pc,d0.trans vec,d1.trans rc0,d3.trans names,d4.trans sizes,sv,ret,l,by omega,done⟩
+
 /-- The recursive loop passes the validated return vector and its own new
 range cursor to a following task. The two table arguments are copied too.
 The next load starts at word 587, before its program hash is computed. -/
@@ -979,10 +1002,7 @@ theorem next_task (finish : Loaded m (b+656) finishWords) (loop : Loaded m (b+78
     m (a+13) = m (parent-5) ∧ m (a+14) = m (parent-4) ∧
     m (a+16) = some (Felt.ofNat' (a+9)) ∧ m (a+17) = some (Felt.ofNat' (b+801)) ∧
     ∃ l, k = 19+l ∧ RunIn m (InRange b 1182) l ⟨b+587,a+18,a+18⟩ u := by
-  obtain ⟨vec,rc0,l,rfl,at801⟩ := finishTask finish small frame outer.2 self next save resume run out
-  obtain ⟨names,sizes,left,_,_,l,rfl,at785⟩ := reduce loop small outer.1 tasks at801 out
-  obtain ⟨d0,d1,d3,d4,sv,ret,l,cost,done⟩ := dispatch loop small stack left more at785 out
-  exact ⟨d0.trans vec,d1.trans rc0,d3.trans names,d4.trans sizes,sv,ret,l,by omega,done⟩
+  exact (next_frames finish loop small frame outer stack self next save resume tasks more run out).2.2.2.2.2
 
 /-- Word 612 initializes range check in a fresh task. -/
 def carryWords : List Int := [0x400380027ff88009]
@@ -1071,12 +1091,13 @@ private theorem argumentsStart (start : m x = some (Felt.ofNat' g))
 
 /-- For a nonempty loop the first load receives the actual provisional
 vector, the unmodified incoming range cursor and the two initializer tables.
-Both saved frames are determined by the executed calls. -/
-theorem first_task (code : Loaded m (b+723) setupWords)
+This also identifies both table arguments in the parent loop frame. -/
+theorem first_frames (code : Loaded m (b+723) setupWords)
     (helper : Loaded m (b+6) OsValidateFrame.apWords) (loop : Loaded m (b+785) loopWords)
     (small : b+1182 < PRIME) (frame : 13 ≤ g ∧ g < PRIME) (stack : x+20 < PRIME)
     (ptr : m (g-13) = some output) (num : m output.val = some count) (more : count ≠ 0)
     (run : RunIn m (InRange b 1182) k ⟨b+723,x,g⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (x+14) = some (Felt.ofNat' (g+12)) ∧ m (x+15) = some (Felt.ofNat' (g+23)) ∧
     m (x+16) = some count ∧ m (x+17) = some (Felt.ofNat' g) ∧ m (x+18) = some (Felt.ofNat' (b+746)) ∧
     m (x+20) = some (Felt.ofNat' (g+1)) ∧ m (x+21) = m (g-11) ∧
     m (x+23) = some (Felt.ofNat' (g+12)) ∧ m (x+24) = some (Felt.ofNat' (g+23)) ∧
@@ -1118,7 +1139,22 @@ theorem first_task (code : Loaded m (b+723) setupWords)
     dispatch (a := x+10) loop small (by omega) tasks more ready out
   have : dummy.length = 3 := rfl
   have : firstArgs.length = 7 := rfl
-  exact ⟨tasks,first,pc,d0.trans vec,d1.trans cur,d3.trans names,d4.trans sizes,old,ret2,l,by omega,go⟩
+  exact ⟨names,sizes,tasks,first,pc,d0.trans vec,d1.trans cur,d3.trans names,d4.trans sizes,old,ret2,l,by omega,go⟩
+
+/-- For a nonempty loop the first load receives the actual provisional
+vector, the unmodified incoming range cursor and the two initializer tables.
+Both saved frames are determined by the executed calls. -/
+theorem first_task (code : Loaded m (b+723) setupWords)
+    (helper : Loaded m (b+6) OsValidateFrame.apWords) (loop : Loaded m (b+785) loopWords)
+    (small : b+1182 < PRIME) (frame : 13 ≤ g ∧ g < PRIME) (stack : x+20 < PRIME)
+    (ptr : m (g-13) = some output) (num : m output.val = some count) (more : count ≠ 0)
+    (run : RunIn m (InRange b 1182) k ⟨b+723,x,g⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (x+16) = some count ∧ m (x+17) = some (Felt.ofNat' g) ∧ m (x+18) = some (Felt.ofNat' (b+746)) ∧
+    m (x+20) = some (Felt.ofNat' (g+1)) ∧ m (x+21) = m (g-11) ∧
+    m (x+23) = some (Felt.ofNat' (g+12)) ∧ m (x+24) = some (Felt.ofNat' (g+23)) ∧
+    m (x+26) = some (Felt.ofNat' (x+19)) ∧ m (x+27) = some (Felt.ofNat' (b+801)) ∧
+    ∃ l, k = 27+l ∧ RunIn m (InRange b 1182) l ⟨b+587,x+28,x+28⟩ u := by
+  exact (first_frames code helper loop small frame stack ptr num more run out).2.2
 
 /-- The first task's range argument is the provisional split copied into the
 initial vector by word 670 and then read at word 612. -/
@@ -1158,22 +1194,18 @@ private def afterMove : List Instr := [
 variable {vec final : Felt}
 
 private theorem empty (loop : Loaded m (b+785) loopWords)
-    (small : b+1182 < PRIME) (frame : g < PRIME) (bound : x+19 < PRIME)
-    (save : m (x+17) = some (Felt.ofNat' g)) (ret : m (x+18) = some (Felt.ofNat' (b+746)))
+    (small : b+1182 < PRIME) (bound : x+19 < PRIME)
     (ptr : m (a+1) = some vec) (cur : m (a+2) = some rc)
     (zero : m (a+6) = some 0) (old : m (a+7) = some (Felt.ofNat' (x+19)))
     (pc : m (a+8) = some (Felt.ofNat' (b+807)))
     (run : RunIn m (InRange b 1182) k ⟨b+785,a+9,a+9⟩ u) (out : ¬InRange b 1182 u.pc) :
     m (a+9) = some vec ∧ m (a+10) = some rc ∧
-    ∃ l, RunIn m (InRange b 1182) l ⟨b+746,a+12,g⟩ u := by
+    ∃ l, RunIn m (InRange b 1182) l ⟨b+807,a+12,x+19⟩ u := by
   rw [loopBytes] at loop
   obtain ⟨jump,after⟩ := loaded_cons.mp loop
-  obtain ⟨last,at791⟩ := loaded_appendCode.mp after
+  obtain ⟨last,_⟩ := loaded_appendCode.mp after
   rw [show emptyTask = copyDone ++ [back] by rfl] at last
   obtain ⟨block,ret790⟩ := loaded_appendCode.mp last
-  have at799 := (loaded_appendCode.mp (loaded_cons.mp at791).2).2
-  have at805 := (loaded_appendCode.mp (loaded_cons.mp at799).2).2
-  have ret807 := (loaded_cons.mp (loaded_cons.mp at805).2).1
   obtain ⟨l,rfl,first⟩ := branchAt (i := 785) (δ := 6) (off := -3) (by decide) jump
     ⟨by simp,by simp⟩ (by omega) ((readFp (by omega)).trans zero) run out
   rw [ite_eq_left rfl] at first
@@ -1192,12 +1224,27 @@ private theorem empty (loop : Loaded m (b+785) loopWords)
     tail ⟨by simp,by simp⟩ out
   rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+807 < PRIME by omega),
     Nat.mod_eq_of_lt bound] at rest
-  obtain ⟨l,rfl,done⟩ := returning (pc := b+807) (f := x+17) ret807 save ret rest ⟨by simp,by simp⟩ out
-  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt (show b+746 < PRIME by omega),
-    Nat.mod_eq_of_lt frame] at done
-  exact ⟨d0,d1,l,done⟩
+  exact ⟨d0,d1,l,rest⟩
 
-private theorem relocation (code : Loaded m (b+746) closingWords)
+/-- One return through word 807 pops a saved loop frame. The allocation
+pointer and all three return values remain in place during unwinding. -/
+theorem loop_return {pc : Nat} (loop : Loaded m (b+785) loopWords)
+    (frame : g < PRIME) (bound : pc < PRIME)
+    (save : m (x+17) = some (Felt.ofNat' g)) (ret : m (x+18) = some (Felt.ofNat' pc))
+    (run : RunIn m (InRange b 1182) k ⟨b+807,a,x+19⟩ u) (out : ¬InRange b 1182 u.pc) :
+    ∃ l, k = l+1 ∧ RunIn m (InRange b 1182) l ⟨pc,a,g⟩ u := by
+  rw [loopBytes] at loop
+  have at791 := (loaded_appendCode.mp (loaded_cons.mp loop).2).2
+  have at799 := (loaded_appendCode.mp (loaded_cons.mp at791).2).2
+  have at805 := (loaded_appendCode.mp (loaded_cons.mp at799).2).2
+  have ret807 := (loaded_cons.mp (loaded_cons.mp at805).2).1
+  obtain ⟨l,rfl,done⟩ := returning (pc := b+807) (f := x+17) ret807 save ret run ⟨by simp,by simp⟩ out
+  rw [Felt.val_ofNat',Felt.val_ofNat',Nat.mod_eq_of_lt bound,Nat.mod_eq_of_lt frame] at done
+  exact ⟨l,rfl,done⟩
+
+/-- The simple loader checks that the provisional split is the returned
+cursor, then reads the range endpoint of the returned vector. -/
+theorem relocation (code : Loaded m (b+746) closingWords)
     (relocate : Loaded m (b+663) relocateWords)
     (small : b+1182 < PRIME) (frame : g < PRIME) (bound : f+19 < PRIME)
     (ptr : m (a+9) = some (Felt.ofNat' (f+19))) (cur : m (a+10) = some rc)
@@ -1251,6 +1298,22 @@ private theorem relocation (code : Loaded m (b+746) closingWords)
   rw [rdAp _ _ _ _ _ (a+16) (by omega)] at d3
   exact ⟨r0,d3,l,done⟩
 
+/-- A remaining count of one reaches the empty branch. The returned vector
+and cursor are determined before the first return through word 807. -/
+theorem last_frame (finish : Loaded m (b+656) finishWords) (loop : Loaded m (b+785) loopWords)
+    (small : b+1182 < PRIME) (bound : x+47 < PRIME)
+    (one : m (x+16) = some 1)
+    (old : m (x+26) = some (Felt.ofNat' (x+19))) (pc : m (x+27) = some (Felt.ofNat' (b+801)))
+    (self : m (x+30) = some (Felt.ofNat' (x+28))) (next : m a = some rc)
+    (run : RunIn m (InRange b 1182) k ⟨b+656,a+1,x+28⟩ u) (out : ¬InRange b 1182 u.pc) :
+    m (a+9) = some (Felt.ofNat' (x+47)) ∧ m (a+10) = some rc ∧
+    ∃ l, RunIn m (InRange b 1182) l ⟨b+807,a+12,x+19⟩ u := by
+  obtain ⟨vec,cur,l,rfl,at801⟩ :=
+    finishTask (parent := x+19) finish small (by omega) (by omega) self next old pc run out
+  obtain ⟨_,_,left,old2,pc2,l,rfl,at785⟩ := reduce (parent := x+19) loop small (by omega) one at801 out
+  rw [show (1 : Felt) + Felt.ofInt (-1) = 0 by decide +kernel] at left
+  exact empty (x := x) loop small (by omega) vec cur left old2 pc2 at785 out
+
 /-- A single task leaves the loop with no further tasks. Two returns and
 the relocation instructions equate its original split to the validation
 cursor and supply both inputs of the bit check at word 752. -/
@@ -1265,12 +1328,8 @@ theorem single_end (finish : Loaded m (b+656) finishWords) (loop : Loaded m (b+7
     (run : RunIn m (InRange b 1182) k ⟨b+656,a+1,x+28⟩ u) (out : ¬InRange b 1182 u.pc) :
     m g = some rc ∧ m (a+10) = some rc ∧ m (a+16) = some final ∧
     ∃ l, RunIn m (InRange b 1182) l ⟨b+752,a+17,g⟩ u := by
-  obtain ⟨vec,cur,l,rfl,at801⟩ :=
-    finishTask (parent := x+19) finish small (by omega) (by omega) self next old pc run out
-  obtain ⟨_,_,left,old2,pc2,l,rfl,at785⟩ := reduce (parent := x+19) loop small (by omega) one at801 out
-  rw [show (1 : Felt) + Felt.ofInt (-1) = 0 by decide +kernel] at left
-  obtain ⟨ptr,rc2,l,result⟩ :=
-    empty (x := x) loop small frame (by omega) save ret vec cur left old2 pc2 at785 out
+  obtain ⟨ptr,rc2,l,back⟩ := last_frame finish loop small bound one old pc self next run out
+  obtain ⟨l,_,result⟩ := loop_return (x := x) loop frame (by omega) save ret back out
   obtain ⟨split,ended,rest⟩ := relocation (f := x+28) code relocate small frame (by omega)
     ptr rc2 stop result out
   exact ⟨split,rc2,ended,rest⟩
