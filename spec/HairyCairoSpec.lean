@@ -267,6 +267,7 @@ import HairyCairoSpec.Starknet.Controls
 import HairyCairoSpec.Starknet.LinkControls
 import HairyCairoSpec.Contract.Action
 import HairyCairoSpec.Contract.ByteCodec
+import HairyCairoSpec.Contract.ByteArguments
 import HairyCairoSpec.Contract.ByteLayout
 import HairyCairoSpec.Contract.ByteStore
 import HairyCairoSpec.Contract.ByteJournal
