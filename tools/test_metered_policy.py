@@ -341,7 +341,8 @@ def observe(args, work):
 
 
 SCHEDULE = "MeteredCounterPolicySchedule"
-SCHEDULE_NAMES = ("admitCalls_iff", "commits", "conservation", "sufficient", "spending")
+SCHEDULE_NAMES = ("admitCalls_iff", "commits", "conservation", "sufficient", "spending",
+                  "simulate_append", "admitted_append", "admitCalls_append")
 LINK = "MeteredCounterPolicySource"
 LINK_NAMES = ("selects", "result_runs", "source_pair")
 HISTORY = "MeteredCounterPolicyHistory"

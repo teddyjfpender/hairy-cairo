@@ -173,4 +173,52 @@ example : admitCalls true 7 [⟨2^251,1,131870,129,16⟩] = false := by decide
 #print axioms conservation
 #print axioms sufficient
 #print axioms spending
+/-- Continue at the last published count. Failed calls stay in the branch
+log and use resources, even though they add no event. -/
+def Summary.join (left right : Summary) : Summary :=
+  ⟨right.count, left.emitted ++ right.emitted, left.decisions ++ right.decisions,
+    left.gas + right.gas, left.cpu + right.cpu⟩
+
+private theorem join_prepend (t u : Summary) (c : Call) (b : Branch) :
+    (t.prepend c b).join u = (t.join u).prepend c b := by
+  by_cases h : b = .committed <;> simp [Summary.join, Summary.prepend, h, Nat.add_assoc]
+
+/-- Splitting an input stream at any checkpoint preserves all observations,
+including a zero debit event on either side of the split. -/
+theorem simulate_append (allow : Bool) (n : Nat) (xs ys : List Call) :
+    simulate allow n (xs ++ ys) =
+      (simulate allow n xs).join (simulate allow (simulate allow n xs).count ys) := by
+  induction xs generalizing n with
+  | nil => simp [simulate, Summary.join]
+  | cons c xs ih =>
+    simp only [List.cons_append, simulate, ih, join_prepend]
+    rfl
+
+/-- A prefix can be checked before the suffix is known. The second check
+uses the exact intermediate count. No budget or step cap carries over. -/
+theorem admitted_append (allow : Bool) (n : Nat) (xs ys : List Call) :
+    admitted allow n (xs ++ ys) ↔
+      admitted allow n xs ∧ admitted allow (simulate allow n xs).count ys := by
+  induction xs generalizing n with
+  | nil => simp [admitted, simulate]
+  | cons c xs ih =>
+    simp only [List.cons_append, admitted, ih, simulate, and_assoc]
+    rfl
+
+/-- The streaming API is equivalent to running the check once. -/
+theorem admitCalls_append (allow : Bool) (n : Nat) (xs ys : List Call) :
+    admitCalls allow n (xs ++ ys) =
+      (admitCalls allow n xs && admitCalls allow (simulate allow n xs).count ys) := by
+  apply Bool.eq_iff_iff.mpr
+  rw [Bool.and_eq_true, admitCalls_iff, admitCalls_iff, admitCalls_iff, admitted_append]
+
+-- A committed debit changes a subsequent 101-step call into an underflow.
+-- The same cap is insufficient after a failed event restores the balance.
+example : admitCalls true 7 [⟨5,7,131870,129,16⟩,⟨9,1,131870,101,16⟩] := by decide
+example : admitCalls true 7 [⟨5,7,131869,128,16⟩,⟨9,1,131870,101,16⟩] = false := by decide
+example : admitCalls true 7 [⟨5,7,131870,129,16⟩,⟨9,1,131870,100,16⟩] = false := by decide
+
+#print axioms simulate_append
+#print axioms admitted_append
+#print axioms admitCalls_append
 end MeteredCounter.Source.Live

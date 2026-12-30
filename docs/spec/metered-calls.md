@@ -233,6 +233,15 @@ of callers, amounts, gas budgets and two step limits per call. The initial
 worlds, counter address and Boolean policy stay fixed at the start of the
 test. Each subsequent request uses the worlds published by the previous
 pair. `admitCalls` needs only the initial count and public data.
+
+A caller can checkpoint after any prefix. `simulate_append` proves that
+resuming at the published count preserves the final count, event order,
+branch decisions, gas and CPU totals. `admitted_append` and
+`admitCalls_append` give the same split for the specification and its
+executable check. In particular, a failed event leaves the original count
+available. The next debit may need 129 steps where an underflow after a
+successful debit would need only 101.
+
 For a given `Initial` the [history proof](../../tools/MeteredCounterPolicyHistory.lean)
 states that this check succeeds exactly when a linked list of verified
 pairs exists. `exact_history` fixes every receipt and the final worlds.
