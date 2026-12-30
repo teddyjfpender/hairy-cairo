@@ -50,7 +50,7 @@ const ADVICE: &str = "look at the reason of each entry point. The source and the
     several contracts, name one with --source-contract. Give the files of components with --source-module";
 
 #[derive(Debug, Default, clap::Args)]
-#[group(id = "contract_source_options")]
+#[group(id = "CertifySource")]
 pub(super) struct Options {
     /// Experimental: also compare the entry points of a contract class with this Cairo file, which has the
     /// contract. Requires all class and source entry points and no unread components unless --source-entry
