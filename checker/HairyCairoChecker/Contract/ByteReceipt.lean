@@ -53,6 +53,44 @@ def select (p : Profile) (i : Frame cap) (w : World) (limit : Nat) : Option Call
       else none
     | .library => none
 
+/-- Selectors have their source-visible meaning on every accepted call.
+The allocation check in `boundedGetter` can only refuse a behaviour. -/
+theorem selected {p : Profile} {i : Frame cap} {w : World} {limit : Nat} {b : Calls.Behaviour}
+    (h : select p i w limit = some b) :
+    (i.kind = .constructor ∧ i.selector = constructorSelector ∧
+      HairyCairoSpec.Contract.Metadata.constructor p.layout i.calldata.val = some b) ∨
+    (i.kind = .external ∧
+      ((i.selector = p.name ∧
+        HairyCairoSpec.Contract.Metadata.getter p.layout.pages p.layout.name (w.read i.address) i.calldata.val = b) ∨
+       (i.selector = p.symbol ∧
+        HairyCairoSpec.Contract.Metadata.getter p.layout.pages p.layout.symbol (w.read i.address) i.calldata.val = b))) := by
+  unfold select at h
+  split at h
+  · cases h
+  · split at h
+    · next kind =>
+      split at h
+      · next selector => exact .inl ⟨kind, selector, h⟩
+      · cases h
+    · next kind =>
+      refine .inr ⟨kind, ?_⟩
+      split at h
+      · next selector =>
+        unfold boundedGetter at h
+        dsimp only at h
+        split at h
+        · cases h
+        · exact .inl ⟨selector, Option.some.inj h⟩
+      · split at h
+        · next selector =>
+          unfold boundedGetter at h
+          dsimp only at h
+          split at h
+          · cases h
+          · exact .inr ⟨selector, Option.some.inj h⟩
+        · cases h
+    · cases h
+
 /-- Replay every exchange, stopping on a wrong reply, a nested call or a stopped
 host. Gas in the reply is checked just like the result data. -/
 def replay (n : Net) (i : Frame cap) : World → Trace Request EndToEnd.Reply → Option World

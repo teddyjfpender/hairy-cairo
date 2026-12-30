@@ -287,3 +287,16 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.Span.checkTables
 #print axioms HairyCairoChecker.V1.Starknet.Span.cover
 #print axioms HairyCairoChecker.V1.Contract.ByteWitness.Verified.fromSession
+#print axioms HairyCairoSpec.Contract.Metadata.Source.check
+#print axioms HairyCairoSpec.Contract.Metadata.Source.standard_stores
+#print axioms HairyCairoSpec.Contract.Metadata.Source.standard_install
+#print axioms HairyCairoSpec.Contract.Metadata.Source.standard_queries
+#print axioms HairyCairoSpec.Contract.Metadata.Source.derive
+#print axioms HairyCairoChecker.V1.Contract.ByteReceipt.selected
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Agrees.has
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Bound.tokens
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.check
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Bound.executed
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.certify
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Certificate.sound
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Certificate.observe

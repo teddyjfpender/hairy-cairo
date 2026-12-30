@@ -2,7 +2,7 @@ import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.Concrete
 import HairyCairoChecker.Contract.OpenZeppelin
 import HairyCairoChecker.Contract.ByteWitness
-import HairyCairoChecker.Starknet.SpanClass
+import HairyCairoChecker.Contract.ByteSource
 import HairyCairoSpec.Contract.Rewrite
 import HairyCairoChecker.Gas.Solve
 import Lean.Data.Json
@@ -22,9 +22,10 @@ all premises of `Contract.OpenZeppelin.summarized` for the run, and the answer h
 With `metadata` each call is replayed from memory under its actual selector. The host connects
 the calls by their committed worlds. The test compares the final watched cells and notices too.
 The driver checks the code with `certifyCode` and every machine execution and receipt with
-`ByteWitness.verify`. Each frame must yield a Sierra execution with `Verified.fromSession`
-for the actual System pointer, memory and entry gas. Getters must additionally pass
-`Verified.fromChain` with the gas-independent table. A rejected case or accepted control is an error.
+`ByteWitness.verify`. Each frame must agree with the three methods lowered from the supplied
+source and yield a Sierra execution under the checked dispatch table, actual memory and gas.
+Getters also pass `Verified.fromChain` with the gas-independent table. A rejected case
+or accepted control is an error.
 
 With `chain` a job has several calls of one class in one run. `chain` must accept the memory for all conditions on
 the operating system, and `inChain` gives all premises of `Certified.sound_in_chain` for each call. The program that
@@ -500,7 +501,9 @@ private def byteNet : Net := ⟨[], [], fun _ _ _ _ => ⟨0, by decide⟩⟩
 
 private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.code pair.target.code)
     (ctx : ReplyChain.Context f.sierra pair.target.code.md)
-    (spans : ReplyChain.Session f.sierra pair.target.code.md) (F : Trust.AirFns)
+    {files : V1.Contract.ByteSource.Files}
+    (proof : V1.Contract.ByteSource.Certificate files f.sierra pair.source pair.target byteGas)
+    (F : Trust.AirFns)
     (w : World) (j : Json) : Except String (World × Nat) := do
   let kind ← j.getObjValAs? String "kind"
   need (kind == "constructor" || kind == "external") "metadata call kind"
@@ -515,7 +518,8 @@ private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.co
   let s : Seat := ⟨s.layout, ⟨(List.range n).map fun b => cells.getD (fp - 6 - n + b) 0,
     cells.getD (fp - 5) 0, (cells.getD (fp - 4) 0).val⟩⟩
   let ⟨r, v⟩ ← V1.Contract.ByteWitness.verify F pair.source pair.target h byteNet i s cells 100000 w written
-  let ⟨_⟩ ← v.fromSession spans
+  let ⟨_⟩ ← v.fromSession proof.session
+  let ⟨_⟩ ← proof.observe v
   if kind == "external" then
     let ⟨_⟩ ← v.fromChain ctx
     pure ()
@@ -530,7 +534,9 @@ private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.co
 
 private def byteCase (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.code pair.target.code)
     (ctx : ReplyChain.Context f.sierra pair.target.code.md)
-    (spans : ReplyChain.Session f.sierra pair.target.code.md) (F : Trust.AirFns) (j : Json) : Except String Json := do
+    {files : V1.Contract.ByteSource.Files}
+    (proof : V1.Contract.ByteSource.Certificate files f.sierra pair.source pair.target byteGas)
+    (F : Trust.AirFns) (j : Json) : Except String Json := do
   let address ← key (bounded _) j "address"
   let mut w : World := {}
   for seed in ← key (list (list felt)) j "seed" do
@@ -541,7 +547,7 @@ private def byteCase (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.c
   need (!frames.isEmpty) "no frames"
   for frame in frames do
     need ((← key (bounded _) frame "address") == address) "different contract address"
-    let (post, n) ← byteRun f pair h ctx spans F w frame
+    let (post, n) ← byteRun f pair h ctx proof F w frame
     w := post
     steps := steps + n
   let cells ← key (list (list felt)) j "cells"
@@ -557,34 +563,53 @@ private def byteCase (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.c
   need (events == (← key (list (list felt)) j "events")) "metadata events differ"
   return Json.mkObj [("ok", true), ("frames", frames.size), ("sierra", frames.size), ("steps", steps)]
 
-private def byteCases (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
+private def byteSourceControls (files : V1.Contract.ByteSource.Files) (j : Json) : Except String Nat := do
+  let controls ← key (list (list Json.getStr?)) j "sourceControls"
+  for row in controls do
+    let [path, text] := row | throw "invalid source control"
+    let path := path.splitOn "::"
+    need ((files.map Prod.fst).contains path) "unknown source control module"
+    let changed := files.map fun (m, src) => (m, if m = path then text.toUTF8 else src)
+    match HairyCairoSpec.Contract.Metadata.Source.derive changed with
+    | .ok _ => throw "metadata source mutation accepted"
+    | .error why =>
+      need (why == "OBL-BYTE-ROUTE: constructor or component methods differ")
+        s!"unexpected reason for rejecting mutated source: {why}"
+  return controls.length
+
+private def byteCases (f : Files) (external constructor handlers : List Point) (j : Json) : Except String Json := do
   for rows in [external, constructor] do
     need (rows.map Prod.fst).Nodup "duplicate metadata selector"
   let ⟨code, h, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
   let pair : Pair := ⟨⟨f.costs, inSierra external, inSierra constructor⟩, ⟨code, inCasm external, inCasm constructor⟩⟩
+  let some (name, files) := f.source | throw "metadata requires the source files"
+  need (name == "ERC20Upgradeable") "unknown metadata contract"
+  let proof ← V1.Contract.ByteSource.certify files f.sierra f.costs code h byteGas external constructor handlers
+  let sourceControls ← byteSourceControls files j
   let ctx ← ReplyChain.prepare f.sierra code.md (external.filterMap fun x => f.sierra.funcs[x.2.1]?)
-  let ⟨spans, _⟩ ← Span.cover f.sierra f.costs code h (Span.preset f.sierra) byteGas external constructor
   let F ← key hashes j "hashes"
   let cases ← (← j.getObjVal? "cases").getArr?
   need (!cases.isEmpty) "no metadata cases"
   let mut results := #[]
   for c in cases do
-    match byteCase f pair h ctx spans F c with
+    match byteCase f pair h ctx proof F c with
     | .ok result => results := results.push result
     | .error why => throw s!"metadata case {results.size}: {why}"
   let mut rejected := #[]
   for c in ← (← j.getObjVal? "controls").getArr? do
-    match byteCase f pair h ctx spans F c with
+    match byteCase f pair h ctx proof F c with
     | .ok _ => throw s!"metadata control {rejected.size} was accepted"
     | .error why => rejected := rejected.push (Json.str why)
   return Json.mkObj [("ok", true), ("cases", Json.arr results), ("rejected", Json.arr rejected),
-    ("entries", external.length + constructor.length), ("gasCeiling", byteGas.val)]
+    ("entries", external.length + constructor.length), ("gasCeiling", byteGas.val),
+    ("sourceControls", sourceControls)]
 
 private def job (f : Files) (j : Json) : Except String Json := do
   let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
   if let .ok r := j.getObjVal? "circuitChain" then return ← circuitChain f external constructor r
   if let .ok r := j.getObjVal? "circuit" then return ← circuit f external constructor r
-  if let .ok r := j.getObjVal? "metadata" then return ← byteCases f external constructor r
+  if let .ok r := j.getObjVal? "metadata" then
+    return ← byteCases f external constructor (← key (list point) j "l1_handler") r
   if let .ok r := j.getObjVal? "chain" then return ← chained f external constructor r
   match j.getObjVal? "run" with
   | .ok r => replay f external constructor r

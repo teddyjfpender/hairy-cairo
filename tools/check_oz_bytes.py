@@ -246,13 +246,48 @@ def controls(cases: dict, hashes: dict) -> dict:
     return changed
 
 
+def source_controls() -> list[list[str]]:
+    """Actual files with one edit each. All variants must still parse."""
+    preset = "openzeppelin_presets::erc20"
+    token = "openzeppelin_token::erc20::erc20"
+    owner = "openzeppelin_access::ownable::ownable"
+    changes = [
+        (preset, "self.erc20.initializer(name, symbol);", "self.erc20.initializer(symbol, name);"),
+        (preset, "self.erc20.mint(recipient, fixed_supply);", "self.erc20.mint(owner, fixed_supply);"),
+        (preset, "impl ERC20MixinImpl = ERC20Component::ERC20MixinImpl<ContractState>;",
+         "impl ERC20MixinImpl = ERC20Component::InternalImpl<ContractState>;"),
+        (token, "self.ERC20_symbol.write(symbol);", "self.ERC20_symbol.write(name);"),
+        (token, "ERC20Metadata::name(self)", "ERC20Metadata::symbol(self)"),
+        (token, "self.ERC20_symbol.read()", "self.ERC20_name.read()"),
+        (token, "pub ERC20_symbol: ByteArray,", "pub ERC20_symbol: felt252,"),
+        (token, "self.update(Zero::zero(), recipient, amount);", "self.update(recipient, recipient, amount);"),
+        (token, "self.ERC20_balances.write(to, to_balance + amount);", "self.ERC20_balances.write(to, to_balance - amount);"),
+        (token, "pub const MINT_TO_ZERO: felt252 = 'ERC20: mint to 0';", "pub const MINT_TO_ZERO: felt252 = 'mint failed';"),
+        (owner, "self.Ownable_owner.write(new_owner);", "self.Ownable_owner.write(previous_owner);"),
+        (owner, "pub struct OwnershipTransferred {\n        #[key]\n        pub previous_owner:",
+         "pub struct OwnershipTransferred {\n        pub previous_owner:"),
+    ]
+    files = dict(zeppelin().files())
+    controls = []
+    for module, before, after in changes:
+        body = files[module].read_text()
+        require(body.count(before) == 1, f"OBL-BYTE: expected source text at {module}: {before}")
+        controls.append([module, body.replace(before, after)])
+    return controls
+
+
 def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None:
     bad = controls(cases, hashes)
-    payload = dict(job, metadata=dict(hashes=hashes, cases=list(cases.values()), controls=list(bad.values())))
+    source = zeppelin()
+    altered = source_controls()
+    payload = dict(job, source=dict(contract=source.contract, files=[[m, str(path)] for m, path in source.files()]),
+                   metadata=dict(hashes=hashes, cases=list(cases.values()), controls=list(bad.values()),
+                                 sourceControls=altered))
     [(_, answer)] = host.lean([(label, payload)], work, f"bytes-{label}")
     require(answer["ok"], f"OBL-BYTE: {label}: {answer.get('reason')}")
     require(answer["entries"] == len(job["external"]) + len(job["constructor"]) == 19 and
             answer["gasCeiling"] == GAS, f"OBL-BYTE: {label} entry coverage or gas bound")
+    require(answer["sourceControls"] == len(altered), f"OBL-BYTE: {label} altered sources")
     require(len(answer["rejected"]) == len(bad) and all(answer["rejected"]), f"OBL-BYTE: {label} controls")
     steps = frames = panics = executions = 0
     for (name, case), row in zip(cases.items(), answer["cases"], strict=True):
@@ -264,7 +299,8 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
         frames += row["frames"]
         panics += sum(f["ending"] == "panicked" for f in case["frames"])
     print(f"metadata {label}: {len(cases)} scenarios, {frames} frames, {panics} panics, "
-          f"{executions} Sierra executions, {steps} checked machine steps, {len(bad)} changed witnesses refused", flush=True)
+          f"{executions} Sierra executions, {steps} checked machine steps, "
+          f"{len(bad)} changed witnesses and {len(altered)} changed sources refused", flush=True)
 
 
 def check(runner: Runner, keep: Path, work: Path) -> None:

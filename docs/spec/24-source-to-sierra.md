@@ -990,7 +990,7 @@ the class theorem. Three of the four returned. `decrease_counter` panicked, beca
 
 #### Metadata and the constructor
 
-The three remaining selectors have two separate checks.
+The three remaining selectors have three linked checks.
 
 * **For arbitrary arrays in the model**, [the codec](../../spec/HairyCairoSpec/Contract/ByteCodec.lean) proves the exact
   accepted wire representation, including the unconsumed calldata suffix. [The constructor parser](../../spec/HairyCairoSpec/Contract/ByteArguments.lean)
@@ -1001,13 +1001,24 @@ The three remaining selectors have two separate checks.
   gives the ordered requests of successful deployments and getters, and witnesses that both can return.
   [The length proof](../../spec/HairyCairoSpec/Contract/ByteBounds.lean) shows the model always has an answer
   for calldata up to 65,536 cells. Parsing any accepted input of that size already bounds both byte counts.
+* **For the pinned source**, [the route check](../../spec/HairyCairoSpec/Contract/BytePaths.lean) requires ten parsed
+  methods. It compares the initializer, ownership transfer, mint, update and both mixin and component getters with
+  their expected declarations. It checks the component bindings, storage and event fields, empty hooks and panic
+  constants. [The wrapper interpreter](../../spec/HairyCairoSpec/Contract/ByteProgram.lean) lowers the actual constructor,
+  ERC20 initializer and four getter bodies. It follows their argument order, field writes and forwarding calls.
+  Ownership initialization, minting, ABI and corelib storage use the operations of the reference model.
+  The lowered script has that model's behaviour for arbitrary inputs and initial storage, including malformed values.
+  [The source binding](../../checker/HairyCairoChecker/Contract/ByteSource.lean) proves that the script and selector reader
+  use the same syntax trees, with the tokens of the supplied files. It checks the selector sets in both directions,
+  including the constructor kind, and rejects duplicate selectors, unread components and any L1 handler on this preset.
 * **For specific executions**, `make test-openzeppelin` runs [the metadata cases](../../tools/check_oz_bytes.py) on both the
   original and optimized classes. [ByteWitness.verify](../../checker/HairyCairoChecker/Contract/ByteWitness.lean) checks
   the selector, entry, placement and machine execution. [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
   checks the same calldata, exchanges and ending against the behaviour, replays gas and replies on the testing host,
   and applies commit or rollback. A later getter starts in that resulting world. For **each frame**, `Verified.fromSession` derives a
   [Sierra execution](../../checker/HairyCairoChecker/Starknet/ReplyWitness.lean) with the **same trace and outcome**,
-  settlement and a bound of 2^48 machine steps.
+  settlement and a bound of 2^48 machine steps. `ByteSource.Certificate.observe` also relates that execution to the
+  script from the supplied files, on the same exchanges, ending and committed world.
 
 [The state theorems](../../checker/HairyCairoChecker/Contract/ByteWorld.lean) apply to **every successful receipt**.
 A getter preserves the whole world. A deployment commits exactly the ownership writes, both metadata fields and both
@@ -1051,6 +1062,9 @@ chain. This theorem is conditional on the gas ceiling and memory check. It does 
 
 The metadata replay checks gave the following counts for the pinned class.
 Each image ran the same 50 scenarios, including a name of 512 full words followed by 30 pending bytes.
+The source controls make 12 changes to the actual Cairo files. They exercise swapped arguments, wrong fields,
+a different mixin, a changed mint call, bad credit arithmetic and altered event keys. Each mutated
+file set must still parse and fail the route check.
 
 | Image | Frames | Sierra executions | Panics | Checked steps | Changed witnesses refused |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -1060,8 +1074,9 @@ Each image ran the same 50 scenarios, including a name of 512 full words followe
 The test VM can start its price table in the last two unused output cells of a Poseidon record. The test proposes
 a new placement of the table, completes the record and checks the resulting execution against the original observations.
 It computes finite Pedersen and Poseidon tables in Python. The proofs use the corresponding builtin functions as parameters.
-The source pins, code check and replay do not establish that every compilation or execution of these three source functions
-implements the model. The general source coverage above still excludes all three.
+The wrapper interpreter uses a specific model of the called operations. The proof about those wrappers does not derive
+full Cairo or corelib semantics. The replay does not establish compiler correctness or that all possible executions implement
+the model. The general source comparison above still excludes these three methods.
 
 ### 24.8.5 From the source to optimized CASM
 

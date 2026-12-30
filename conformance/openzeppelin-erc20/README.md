@@ -20,7 +20,8 @@ The matrix covers the constructor, `name` and `symbol`, including page carries, 
 supply and balance overflow, and rollback after tentative writes. It makes a fresh proof memory for each call
 and checks it against the runner's requests, replies, result and watched state. It recovers a Sierra
 execution for each constructor and getter using the System replies and a checked gas and array length bound.
-Getters also pass the table admitting any initial gas below 2^64.
+Getters also pass the table admitting any initial gas below 2^64. The source check reads the pinned files, matches
+all 19 selectors, checks the lowered wrapper calls against that execution and refuses 12 edited copies of the source.
 [Chapter 24](../../docs/spec/24-source-to-sierra.md#metadata-and-the-constructor) separates these concrete checks
 from the general proofs about byte arrays and the source comparison.
 
