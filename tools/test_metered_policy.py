@@ -9,6 +9,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from copy import deepcopy
 from hashlib import sha256
 from pathlib import Path
 
@@ -92,6 +93,7 @@ def peer(args, target, name, directory):
 
 
 def receipt(call, calldata, budget, frame):
+    require(call["status"] in {"success", "panic"}, "unrecognized frame result")
     ctx = call["execution_context"]
     observed = dict(caller=ctx["caller_address"], address=ctx["contract_address"],
                     selector=ctx["entry_point_selector"], calldata=calldata,
@@ -133,7 +135,36 @@ def paired(row, resources, index, amount, budget):
     return dict(parent=parent, child=child)
 
 
-def linked(name, rows, resources):
+# Storage and event keys of the pinned source, in the runner's decimal format.
+POLICY_SLOT = "376313616497945473624065492941162130666019289552693032300931764466904068779"
+DECREASED = "364451368385661037075321874576483508309644891427381190745986300576661518140"
+
+
+def linked_journal(allowed, balance, amount, budget, refused):
+    """Predict all attempted operations, even the ones that roll back."""
+    left = budget - 119400 - 1570
+    ops = [["StorageRead", str(budget-63400), "0", POLICY_SLOT, str(budget-68400), "0", "42"],
+           ["CallContract", str(budget-68400), "42", str(SELECTOR), [], str(left), "0",
+            ["1" if allowed else "0"]]]
+    if not allowed:
+        return ops, balance
+    ops.append(["StorageRead", str(left+100), "0", counter.KEY, str(left-4900), "0", str(balance)])
+    if amount > balance:
+        return ops, balance
+    write = ["StorageWrite", str(left-4900), "0", counter.KEY, str(balance-amount)]
+    if left < 9900:
+        ops.append(write + [str(left-4900), "1", refused])
+        return ops, balance
+    ops.append(write + [str(left-9900), "0"])
+    emit = ["EmitEvent", str(left-9900), [DECREASED], [str(amount)]]
+    if left < 10900:
+        ops.append(emit + [str(left-9900), "1", refused])
+        return ops, balance
+    ops.append(emit + [str(left-10900), "0"])
+    return ops, balance-amount
+
+
+def linked(name, rows, resources, selectors):
     """One constructor, six consecutive paired calls and one getter."""
     last = len(CHAIN) + 1
 
@@ -145,11 +176,15 @@ def linked(name, rows, resources):
         same(frames[0]["exclusive"], frames[0]["inclusive"], "direct resources")
         return receipt(rows[index], arguments, budget, frames[0])
 
-    direct(0, ["7", "42"], 35750)
+    init = direct(0, ["7", "42"], 35750)
+    same(init["effects"], [["StorageWrite", "10000", "0", counter.KEY, "7", "5000", "0"],
+                           ["StorageWrite", "5000", "0", POLICY_SLOT, "42", "0", "0"]],
+         "linked initialization")
     final = direct(last, [], 19480)
     history = [paired(rows[i], resources, i, amount, gas)
                for i, (_, amount, gas) in enumerate(CHAIN, 1)]
-    same([r["parent"]["caller"] for r in history], [str(c) for c, _, _ in CHAIN], "linked callers")
+    same([(x["caller"], x["address"], x["selector"]) for x in (init, final)],
+         [("9", "77", selectors[344]), ("9", "77", selectors[0])], "linked direct contexts")
     allowed = name == "allow"
     same(final["values"], ["0" if allowed else "7"], "linked readback")
     # The charge and step count alone do not distinguish an underflow
@@ -164,20 +199,57 @@ def linked(name, rows, resources):
     same(actual, [(125870, 101, True, refused, 4), no_event, no_event, debit,
                   (125870, 101, True, short, 3), debit] if allowed else [denied]*len(CHAIN),
          "linked branches")
-    for item in history:
-        c = item["child"]
-        same((c["caller"], c["gas"]-c["left"], c["steps"], c["panic"], c["values"], c["effects"]),
-             ("77", 1570, 16, False, ["1" if allowed else "0"], []), "linked child result")
-    if allowed:
-        reads = [item["parent"]["effects"][2] for item in history]
-        same([(op[0], op[-1]) for op in reads],
-             [("StorageRead", "7")]*4 + [("StorageRead", "0")]*2, "linked counter reads")
+    balance = 7
+    for (caller, amount, budget), item in zip(CHAIN, history, strict=True):
+        p, c = item["parent"], item["child"]
+        same((p["caller"], p["address"], p["selector"]), (str(caller), "77", selectors[228]),
+             "linked parent context")
+        same((c["caller"], c["address"], c["selector"], c["gas"]-c["left"], c["steps"],
+              c["panic"], c["values"], c["effects"]),
+             ("77", "42", str(SELECTOR), 1570, 16, False, ["1" if allowed else "0"], []),
+             "linked child result")
+        ops, balance = linked_journal(allowed, balance, amount, budget, refused)
+        same(p["effects"], ops, "linked parent journal")
+    same(final["effects"], [["StorageRead", "5000", "0", counter.KEY, "0", "0", str(balance)]],
+         "linked getter journal")
     gas = sum(row["gas_consumed"] for row in rows[1:last])
     steps = sum(row["steps"] for row in rows[1:last])
     same((gas, steps), (777200, 812) if allowed else (515460, 564), "linked totals")
     events = [[op[2], op[3]] for row in rows[1:last] if row["committed"]
               for op in row["effects"] if op[0] == "EmitEvent"]
     same([data for _, data in events], [["7"], ["0"]] if allowed else [], "linked events")
+
+
+def linked_controls(name, rows, resources, selectors):
+    """Change just one public field from the real Rust run per control."""
+    controls = [
+        (0, 0, 3, POLICY_SLOT, "linked initialization"),
+        (0, 1, 4, "41", "linked initialization"),
+        (1, 0, 3, counter.KEY, "linked parent journal"),
+        (1, 1, 2, "41", "child invocation"),
+        (6, 0, 6, "41", "linked parent journal"),
+        (6, 1, 5, "0", "linked parent journal"),
+        (7, 0, 3, POLICY_SLOT, "linked getter journal"),
+    ]
+    if name == "allow":
+        controls += [
+            (1, 3, 4, "6", "linked parent journal"),  # refused write
+            (2, 3, 3, POLICY_SLOT, "linked parent journal"),  # reverted write
+            (3, 4, 2, ["0"], "linked parent journal"),  # attempted event
+            (4, 3, 4, "1", "linked parent journal"),  # published write
+            (4, 4, 2, ["0"], "linked parent journal"),  # published key
+            (5, 2, 6, "7", "linked parent journal"),  # stale read
+            (6, 4, 3, ["1"], "linked parent journal"),  # zero debit
+        ]
+    for index, op, field, value, reason in controls:
+        changed = deepcopy(rows)
+        changed[index]["effects"][op][field] = value
+        try:
+            linked(name, changed, resources, selectors)
+        except Rejected as exc:
+            same(str(exc), reason, "unexpected history refusal")
+        else:
+            raise Rejected(f"accepted changed {name} journal at {index}/{op}/{field}")
 
 
 def scenario_rows(args, directory, inputs, root, stock, name, child, calls):
@@ -233,7 +305,11 @@ def reference(args, directory, inputs, root, stock, name, child, cases):
                             gas=gas, probe_status=True) for caller, amount, gas in CHAIN)
         history.append(counter.request("get_counter", expected=[0 if name == "allow" else 7], gas=19480))
         rows, resources = scenario_rows(args, directory, inputs, root, stock, name+"-history", child, history)
-        linked(name, rows, resources)
+        entries = decode(stock.read_bytes())["entry_points_by_type"]
+        selectors = {row["offset"]: str(int(row["selector"], 16)) for kind in ("CONSTRUCTOR", "EXTERNAL")
+                     for row in entries[kind]}
+        linked(name, rows, resources, selectors)
+        linked_controls(name, rows, resources, selectors)
 
 
 def observe(args, work):
