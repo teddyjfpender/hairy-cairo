@@ -6,6 +6,7 @@ specific older PIEs, always separately from the OS in os-snapshot.json.
 import argparse
 from array import array
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 import hashlib
 import json
 import mmap
@@ -88,24 +89,51 @@ def address(n):
 class Cells:
     """Index the PIE by segment and offset without filling holes or flattening segments."""
 
-    def __init__(self, z, meta):
-        self.raw = z.read('memory.bin')
+    def __init__(self, raw, meta):
+        self.raw = raw
+        need(len(raw) > 0 and len(raw) % 40 == 0, "invalid PIE memory length")
+        count = len(raw) // 40
+        # Dense segments cost one signed index per declared address. If an
+        # extra segment is overwhelmingly sparse, store only its observed
+        # addresses. Bound the sum of dense allocations by the file size.
+        remaining = 2 * count
         self.index = {}
+        self.sizes = {}
         for seg in [meta.program_segment, meta.execution_segment, *meta.builtin_segments.values(), *meta.extra_segments]:
-            self.index[seg.index] = array('i', [-1]) * seg.size
-        for i, (a,) in enumerate(struct.iter_unpack('<Q32x', self.raw)):
+            need(type(seg.index) is int and 0 <= seg.index < 2**16 and seg.index not in self.index
+                 and type(seg.size) is int and 0 <= seg.size < 2**47, "invalid PIE segment")
+            self.sizes[seg.index] = seg.size
+            if seg.size <= remaining:
+                self.index[seg.index] = array('i' if count <= 2**31 else 'q', [-1]) * seg.size
+                remaining -= seg.size
+            else:
+                self.index[seg.index] = {}
+        for i, (a,) in enumerate(struct.iter_unpack('<Q32x', raw)):
             s, k = address(a)
+            need(a >> 63 and k < self.sizes.get(s, 0), "invalid PIE address")
             offsets = self.index[s]
-            need(a >> 63 and offsets[k] == -1, "invalid or duplicate PIE address")
+            need((k not in offsets) if isinstance(offsets, dict) else (offsets[k] == -1),
+                 "duplicate PIE address")
             offsets[k] = i
 
     def __getitem__(self, a):
         s, k = a
+        need(0 <= k < self.sizes.get(s, 0), f"invalid cell {s}:{k}")
         segment = self.index[s]
-        need(0 <= k < len(segment) and segment[k] >= 0, f"missing cell {s}:{k}")
-        start = 40 * segment[k] + 8
+        index = segment.get(k, -1) if isinstance(segment, dict) else segment[k]
+        need(index >= 0, f"missing cell {s}:{k}")
+        start = 40 * index + 8
         v = int.from_bytes(self.raw[start:start + 32], 'little')
         return address(v) if v >> 255 else v
+
+
+def memory_image(z, target):
+    """Stream the sole memory member once for both the Lean and Python readers."""
+    need(z.namelist().count("memory.bin") == 1, "missing or duplicate PIE memory")
+    with z.open("memory.bin") as src, target.open("xb") as dst:
+        shutil.copyfileobj(src, dst, length=1024*1024)
+    size = target.stat().st_size
+    need(size > 0 and size % 40 == 0, "invalid PIE memory length")
 
 
 class Step(NamedTuple):
@@ -437,44 +465,40 @@ def check_frames(report, frames, memory, bases, sizes):
     return digest.hexdigest()
 
 
-def lean_trace(z, trace, main, steps, calls, reference=None):
+def lean_trace(z, memory, trace, main, steps, calls, reference=None):
     """Give Lean the original sparse memory and every unfiltered trace row."""
     from check_os_batch import relocate
     root = Path(__file__).resolve().parents[1]
     bases, sizes = relocate(json.loads(z.read("metadata.json")))
-    with tempfile.TemporaryDirectory() as d:
-        memory = Path(d) / "memory.bin"
-        with z.open("memory.bin") as src, memory.open("wb") as dst:
-            shutil.copyfileobj(src, dst)
-        extra = ["--records", reference[0]] if reference is not None else []
-        out = subprocess.check_output(
-            ["lake", "--wfail", "exe", "hc-os-trace",
-             *extra, memory, trace, str(main), str(steps), *map(str, sizes)], cwd=root / "checker", text=True)
-        scope = "sparse PIE"
-        if reference is not None:
-            scope = "completed builtin"
-            need(f"Proposed {reference[1]} missing builtin outputs." in out.splitlines() and
-                 "Lean checked all seven segment kinds on the proposed completion." in out.splitlines() and
-                 "Lean rechecked the chain rules with zero for remaining holes." in out.splitlines(),
-                 "incomplete reference check")
-        need(f"Lean checked {steps} transitions in {scope} memory." in out.splitlines(),
-             "Lean did not confirm the entire trace")
-        need(f"Lean checked {calls} disjoint call windows over {steps} rows." in out.splitlines(),
-             "incomplete Lean call partition")
-        need(f"Lean checked the pointer chains for {calls} calls." in out.splitlines(),
-             "Lean call count differs from VM observations")
-        # An unbacked pointer value is not a memory address. Independently count
-        # tagged values beyond the final extra segment without extending the image.
-        past = 0
-        if len(sizes) > 15:
-            limit = ((len(sizes)-1) << 47) + sizes[-1]
-            with memory.open("rb") as raw:
-                for chunk in iter(lambda: raw.read(40 * 65536), b""):
-                    past += sum(hi == 1 << 63 and lo > limit
-                                for lo, hi in struct.iter_unpack("<8xQ16xQ", chunk))
-        need(f"Stored pointers past the final extra segment: {past}" in out.splitlines(),
-             "stored pointer count differs")
-        return [line for line in out.splitlines() if line.startswith("OS_FRAME ")], bases, sizes, past
+    extra = ["--records", reference[0]] if reference is not None else []
+    out = subprocess.check_output(
+        ["lake", "--wfail", "exe", "hc-os-trace",
+         *extra, memory, trace, str(main), str(steps), *map(str, sizes)], cwd=root / "checker", text=True)
+    scope = "sparse PIE"
+    if reference is not None:
+        scope = "completed builtin"
+        need(f"Proposed {reference[1]} missing builtin outputs." in out.splitlines() and
+             "Lean checked all seven segment kinds on the proposed completion." in out.splitlines() and
+             "Lean rechecked the chain rules with zero for remaining holes." in out.splitlines(),
+             "incomplete reference check")
+    need(f"Lean checked {steps} transitions in {scope} memory." in out.splitlines(),
+         "Lean did not confirm the entire trace")
+    need(f"Lean checked {calls} disjoint call windows over {steps} rows." in out.splitlines(),
+         "incomplete Lean call partition")
+    need(f"Lean checked the pointer chains for {calls} calls." in out.splitlines(),
+         "Lean call count differs from VM observations")
+    # An unbacked pointer value is not a memory address. Independently count
+    # tagged values beyond the final extra segment without extending the image.
+    past = 0
+    if len(sizes) > 15:
+        limit = ((len(sizes)-1) << 47) + sizes[-1]
+        with memory.open("rb") as raw:
+            for chunk in iter(lambda: raw.read(40 * 65536), b""):
+                past += sum(hi == 1 << 63 and lo > limit
+                            for lo, hi in struct.iter_unpack("<8xQ16xQ", chunk))
+    need(f"Stored pointers past the final extra segment: {past}" in out.splitlines(),
+         "stored pointer count differs")
+    return [line for line in out.splitlines() if line.startswith("OS_FRAME ")], bases, sizes, past
 
 
 def audit(path, args):
@@ -490,7 +514,7 @@ def audit(path, args):
             digest = hashlib.file_digest(source, "sha256").hexdigest()
         if args.historical:
             need(digest in FIXTURES, "unknown historical PIE")
-        with zipfile.ZipFile(saved) as z:
+        with zipfile.ZipFile(saved) as z, ExitStack() as mapped:
             meta = CairoPieMetadata.Schema().loads(z.read("metadata.json"))
             steps = json.loads(z.read("execution_resources.json"))["n_steps"]
             program_hash = compute_program_hash_chain(meta.program, HashFunction.BLAKE)
@@ -501,12 +525,16 @@ def audit(path, args):
             runner_trace(args.runner, saved, trace, steps)
             with trace.open("rb") as raw, mmap.mmap(raw.fileno(), 0, access=mmap.ACCESS_READ) as stream:
                 rows, frames = sites(stream, meta.program.main, steps)
+            memory = saved.with_name("memory.bin")
+            memory_image(z, memory)
             checked = getattr(args, "lean", False)
             if checked:
-                report, bases, sizes, past = lean_trace(z, trace, meta.program.main, steps, len(frames),
-                                                        getattr(args, "reference", None))
+                report, bases, sizes, past = lean_trace(
+                    z, memory, trace, meta.program.main, steps, len(frames), getattr(args, "reference", None))
             observer = getattr(args, "observe_class", None)
-            mem = Cells(z, meta)
+            reader = mapped.enter_context(memory.open("rb"))
+            image = mapped.enter_context(mmap.mmap(reader.fileno(), 0, access=mmap.ACCESS_READ))
+            mem = Cells(image, meta)
             if observer is not None:
                 with trace.open("rb") as raw, mmap.mmap(raw.fileno(), 0, access=mmap.ACCESS_READ) as stream:
                     observer.trace(stream, frames, mem)

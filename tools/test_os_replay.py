@@ -1,6 +1,7 @@
 """Offline checks of the replay rules. No PIE, RPC, Rust or Cairo installation needed."""
 from pathlib import Path
 import sys
+import zipfile
 from types import SimpleNamespace
 import tempfile
 import unittest
@@ -11,6 +12,53 @@ import check_os_replay as r  # noqa: E402
 
 
 class Replay(unittest.TestCase):
+    def test_segment_index_preserves_sparse_holes_and_stored_values(self):
+        def seg(i, n):
+            return SimpleNamespace(index=i, size=n)
+
+        def cell(i, off, value):
+            return (2**63 + (i << 47) + off).to_bytes(8, "little") + value.to_bytes(32, "little")
+
+        meta = SimpleNamespace(program_segment=seg(0, 3), execution_segment=seg(1, 1),
+                               builtin_segments={}, extra_segments=[seg(15, 2**46)])
+        first = cell(0, 1, 23)
+        last = cell(15, 2**46 - 1, 2**255 + (15 << 47) + 2**46)
+        raw = first + cell(1, 0, 0) + last
+        mem = r.Cells(raw, meta)
+        self.assertEqual(mem[0, 1], 23)
+        self.assertEqual(mem[1, 0], 0)
+        self.assertEqual(mem[15, 2**46 - 1], r.Ptr(15, 2**46))
+        for at in ((0, 0), (1, -1), (15, 2**46), (15, 7), (2, 0)):
+            with self.subTest(at=at), self.assertRaises(ValueError):
+                _ = mem[at]
+        for bad in (b"", raw[1:], raw + first, raw + last, cell(0, 3, 0), cell(2, 0, 0), bytes(40)):
+            with self.assertRaises(ValueError):
+                r.Cells(bad, meta)
+        for invalid in (seg(0, 3), seg(5, -1), seg(15, 2**47), seg(True, 0), seg(15, False)):
+            meta.extra_segments = [invalid]
+            with self.assertRaises(ValueError):
+                r.Cells(first, meta)
+
+    def test_shared_memory_member_is_unique_and_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            for i, records in enumerate(([], [b""], [b"x"], [bytes(40), bytes(40)], [bytes(40)])):
+                target = base / str(i)
+                with zipfile.ZipFile(base / "pie.zip", "w", zipfile.ZIP_DEFLATED) as z:
+                    for j, data in enumerate(records):
+                        if j:
+                            with self.assertWarns(UserWarning):
+                                z.writestr("memory.bin", data)
+                        else:
+                            z.writestr("memory.bin", data)
+                with zipfile.ZipFile(base / "pie.zip") as z:
+                    if records == [bytes(40)]:
+                        r.memory_image(z, target)
+                        self.assertEqual(target.read_bytes(), bytes(40))
+                    else:
+                        with self.assertRaises(ValueError):
+                            r.memory_image(z, target)
+
     def test_deployment_is_a_linked_call(self):
         for main in (16077, 16090):
             for pc, path in r.deploy_sites(main).items():
