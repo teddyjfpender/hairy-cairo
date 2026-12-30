@@ -208,6 +208,28 @@ private theorem accepted_return {p : Profile} {n : Net} {i : Frame cap} {w post 
     cases called
     exact run
 
+/-- Recover both storage length bounds as well as the ordered constructor journal. -/
+theorem bounded_constructor {p : Profile} {n : Net} {i : Frame cap} {w post : World}
+    {t : Trace Request EndToEnd.Reply} {gas : Nat} {data : List Felt}
+    (kind : i.kind = .constructor) (ok : check p n i w t ⟨.returned data, gas⟩ = some post) :
+    i.selector = constructorSelector ∧ data = [] ∧ ∃ (c : Calls.Call) (args : Args) (previous supply balance : Nat),
+      readCall i.calldata.val t (.returned data) = some c ∧
+      args.Valid ∧ i.calldata.val = args.encode ∧
+      args.name.size < 2 ^ 32 ∧ args.symbol.size < 2 ^ 32 ∧ args.owner ≠ 0 ∧ args.recipient ≠ 0 ∧
+      previous < 2 ^ 251 ∧ supply + args.amount < 2 ^ 256 ∧ balance + args.amount < 2 ^ 256 ∧
+      c.exchanges.map Calls.Exchange.request = requests p.layout args previous supply balance := by
+  obtain ⟨b, c, selected, called, run⟩ := accepted_return ok
+  simp only [select, kind] at selected
+  split at selected
+  · cases selected
+  · split at selected
+    · next selector =>
+      obtain ⟨args, valid, input, sizeN, sizeS, owner, recipient, empty, previous, supply,
+        balance, prev, total, account, reqs⟩ := constructor_returned selected run
+      exact ⟨selector, by simpa using empty, c, args, previous, supply, balance,
+        called, valid, input, sizeN, sizeS, owner, recipient, prev, total, account, reqs⟩
+    · cases selected
+
 /-- A checked successful constructor contains both byte arrays, both limbs of
 each amount, and the two prescribed events in the correct order. -/
 theorem checked_constructor {p : Profile} {n : Net} {i : Frame cap} {w post : World}
@@ -218,17 +240,9 @@ theorem checked_constructor {p : Profile} {n : Net} {i : Frame cap} {w post : Wo
       args.Valid ∧ i.calldata.val = args.encode ∧ args.owner ≠ 0 ∧ args.recipient ≠ 0 ∧
       previous < 2 ^ 251 ∧ supply + args.amount < 2 ^ 256 ∧ balance + args.amount < 2 ^ 256 ∧
       c.exchanges.map Calls.Exchange.request = requests p.layout args previous supply balance := by
-  obtain ⟨b, c, selected, called, run⟩ := accepted_return ok
-  simp only [select, kind] at selected
-  split at selected
-  · cases selected
-  · split at selected
-    · next selector =>
-      obtain ⟨args, valid, input, _, _, owner, recipient, empty, previous, supply,
-        balance, prev, total, account, reqs⟩ := constructor_returned selected run
-      exact ⟨selector, by simpa using empty, c, args, previous, supply, balance,
-        called, valid, input, owner, recipient, prev, total, account, reqs⟩
-    · cases selected
+  obtain ⟨selector, empty, c, args, previous, supply, balance, called, valid, input, _, _, rest⟩ :=
+    bounded_constructor kind ok
+  exact ⟨selector, empty, c, args, previous, supply, balance, called, valid, input, rest⟩
 
 private theorem words_eq {data encoded : List Felt}
     (same : data.map Fin.val = encoded.map Fin.val) : data = encoded := by

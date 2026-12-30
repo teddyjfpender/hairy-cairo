@@ -199,4 +199,61 @@ def Coverage.replay (coverage : Coverage files p a b ceiling)
     rw [eq]
     exact ⟨rfl, v.decision, executed, recovered⟩⟩
 
+/-! ## Finite histories of checked calls -/
+
+/-- Inputs to one replay. Each frame may have a different placement,
+sparse image and fuel. The caller supplies neither output nor poststate. -/
+structure Image (cap : Nat) where
+  /-- Actual invocation including selector and calldata. -/
+  frame : Frame cap
+  /-- Proposed placement and initial pointers. -/
+  seat : Seat
+  /-- Relocated data. -/
+  cells : Array Felt
+  /-- Addresses present in the original image. -/
+  written : Nat → Bool
+  /-- Maximum number of steps to search. -/
+  fuel : Nat
+
+/-- The same class, source files, testing host and builtin functions apply
+to the whole sequence. Each step starts at the previous committed world,
+even after a panic. -/
+inductive History (coverage : Coverage files p a b ceiling) (F : Trust.AirFns) (n : Net) :
+    World → List (Image cap) → List ByteWitness.Record → World → Prop where
+  /-- Empty history preserves the state. -/
+  | nil (w : World) : History coverage F n w ([] : List (Image cap)) [] w
+  /-- One verified call and the remaining history. -/
+  | step {initial final : World} {h : Image cap} {t : List (Image cap)} {x : ByteWitness.Record}
+      {xs : List ByteWitness.Record} :
+      ByteWitness.Verified F p a b n h.frame h.seat h.cells initial x →
+      V1.Starknet.Concrete.Checked F p a b h.frame h.seat h.cells h.written (x.trace, x.outcome, x.steps) →
+      Replayed coverage F n h.frame h.seat h.cells h.written initial x →
+      History coverage F n x.post t xs final → History coverage F n initial (h :: t) (x :: xs) final
+
+/-- Every input has a corresponding result, including panics. -/
+theorem History.length {coverage : Coverage files p a b ceiling}
+    {initial final : World} {inputs : List (Image cap)} {results : List ByteWitness.Record}
+    (history : History coverage F n initial inputs results final) : results.length = inputs.length := by
+  induction history with
+  | nil => rfl
+  | step _ _ _ _ ih => exact congrArg Nat.succ ih
+
+/-- Check the entire sequence in order. The external methods also undergo
+the gas-independent typing check. A single refusal rejects the sequence. -/
+def Coverage.history (coverage : Coverage files p a b ceiling) (F : Trust.AirFns)
+    (n : Net) (code : V1.Starknet.Whole p a.code b.code)
+    (ctx : V1.Starknet.ReplyChain.Context p b.code.md) :
+    (initial : World) → (inputs : List (Image cap)) → Except String
+      {out : List ByteWitness.Record × World // History coverage F n initial inputs out.1 out.2}
+  | initial, [] => .ok ⟨([], initial), .nil initial⟩
+  | initial, h :: t => do
+    let ⟨x, v, machine, stable⟩ ← ByteWitness.verify F a b code n h.frame h.seat h.cells h.fuel initial h.written
+    let ⟨_⟩ ← v.fromSession coverage.certificate.session
+    let ⟨replayed⟩ ← coverage.replay v stable
+    if h.frame.kind = .external then
+      let ⟨_⟩ ← v.fromChain ctx
+      pure ()
+    let ⟨(xs, final), rest⟩ ← coverage.history F n code ctx x.post t
+    return ⟨(x :: xs, final), .step v machine replayed rest⟩
+
 end HairyCairoChecker.V1.Contract.ByteSource

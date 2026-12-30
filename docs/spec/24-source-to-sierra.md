@@ -1046,13 +1046,18 @@ The three remaining selectors have three linked checks.
   script from the supplied files, on the same exchanges, ending and committed world. It identifies the selected
   declaration in the source reader by its name, kind and selector. `Coverage.replay` combines these results.
   Every extension yields the same script execution, Sierra outcome and committed state when the result is
-  decoded at the first return.
+  decoded at the first return. The [history checker](../../checker/HairyCairoChecker/Contract/ByteCoverage.lean)
+  uses one set of source files, one class, one host and the same builtin functions across a finite sequence.
+  It derives each next world from the previous checked record and rejects a missing result or a failed check.
+  A checked panic continues from the rolled-back state.
 
 [The state theorems](../../checker/HairyCairoChecker/Contract/ByteWorld.lean) apply to **every successful receipt**.
 A getter preserves the whole world. A deployment commits exactly the ownership writes, both metadata fields and both
 limbs of the supply and balance, and appends the two events in order. `readback_iff` characterizes exactly when both
 fields can be read back from that world. It checks the last write to each required cell, including possible collisions
-with addresses written by the mint.
+with addresses written by the mint. For a successful constructor followed by successful `name` and `symbol` calls
+at the same address, `checked_readback_iff` applies that criterion to the actual returned data of the three linked
+receipts. Both getters leave the deployment world intact.
 
 The ordinary checker can lose the bound on gas after a syscall. In the metadata paths this prevents typing a later
 withdrawal, for example at statement 4288 of the original class. The replay starts at the frame's actual System pointer.
@@ -1091,19 +1096,23 @@ The metadata receipt check has further restrictions. The model excludes internal
 For getters with empty calldata and a stored length below 2^32, the checker refuses a trace with fewer
 exchanges than the declared number of full words, even on an early failure.
 
-The full replay with sparse CPU reads gave the following counts for the pinned class.
-Each image ran the same 50 scenarios, including a name of 512 full words followed by 30 pending bytes.
-The source controls make 12 changes to the actual Cairo files. They exercise swapped arguments, wrong fields,
-a different mixin, a changed mint call, bad credit arithmetic and altered event keys. Each mutated
-file set must still parse and fail the route check. Two of the changed witnesses delete zero-valued words
-from the code and stack. Three separate controls isolate the result decoder from the CPU check. They delete
-each of 59 words in turn from an event, a failed storage read and an execution information record, including
-payloads reached through pointers and the final return or panic data.
+The table records the full replay with sparse CPU reads **before** the addition of the sparse
+result check and the finite history checker. Each image ran the same 50 scenarios, including a name
+of 512 full words followed by 30 pending bytes. Two of the changed witnesses deleted zero-valued
+words from the code and stack. Separately, 12 edits to the actual Cairo files exercised swapped
+arguments, wrong fields, a different mixin, a changed mint call, bad credit arithmetic and altered
+event keys. Each edited file set still parsed and failed the route check.
 
 | Image | Frames | Sierra executions | Panics | Checked steps | Changed witnesses refused |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Original | 87 | 87 | 37 | 290,830 | 16 |
 | Optimized | 87 | 87 | 37 | 290,553 | 16 |
+
+A separate Lean test of the sparse result reader accepted three intact examples and refused all
+59 single-word deletions. They cover an event, a failed storage read and execution information,
+including payloads behind pointers and the final return or panic data. The history test also
+requires rejection of two valid getter witnesses placed after the wrong deployment. One follows
+a commit, the other a rollback. These checks are outside the counts in the table.
 
 The test VM can start its price table in the last two unused output cells of a Poseidon record. The test proposes
 a new placement of the table, completes the record and checks the resulting execution against the original observations.

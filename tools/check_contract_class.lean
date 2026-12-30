@@ -501,12 +501,8 @@ private def byteGas : Felt := Felt.ofNat' 100000000
 
 private def byteNet : Net := ⟨[], [], fun _ _ _ _ => ⟨0, by decide⟩⟩
 
-private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.code pair.target.code)
-    (ctx : ReplyChain.Context f.sierra pair.target.code.md)
-    {files : V1.Contract.ByteSource.Files}
-    (proof : V1.Contract.ByteSource.Coverage files f.sierra pair.source pair.target byteGas)
-    (F : Trust.AirFns)
-    (w : World) (j : Json) : Except String (World × Nat) := do
+private def byteImage (f : Files) (pair : Pair) (j : Json) :
+    Except String (V1.Contract.ByteSource.Image cap) := do
   let kind ← j.getObjValAs? String "kind"
   need (kind == "constructor" || kind == "external") "metadata call kind"
   let i := { (← frame j) with selector := ← key felt j "selector" }
@@ -519,12 +515,9 @@ private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.co
   let fp := s.layout.fp
   let s : Seat := ⟨s.layout, ⟨(List.range n).map fun b => cells.getD (fp - 6 - n + b) 0,
     cells.getD (fp - 5) 0, (cells.getD (fp - 4) 0).val⟩⟩
-  let ⟨r, v, _, stable⟩ ← V1.Contract.ByteWitness.verify F pair.source pair.target h byteNet i s cells 100000 w written
-  let ⟨_⟩ ← v.fromSession proof.certificate.session
-  let ⟨_⟩ ← proof.replay v stable
-  if kind == "external" then
-    let ⟨_⟩ ← v.fromChain ctx
-    pure ()
+  return ⟨i, s, cells, written, 100000⟩
+
+private def byteResult (r : V1.Contract.ByteWitness.Record) (j : Json) : Except String Unit := do
   let data ← key (list felt) j "data"
   let ending ← match ← j.getObjValAs? String "ending" with
     | "returned" => pure (Ending.returned data)
@@ -532,7 +525,6 @@ private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.co
     | _ => throw "unrecognized metadata ending"
   need (r.trace == (← key (list call) j "calls")) "metadata calls differ from memory"
   need (r.outcome == ⟨ending, ← key nat j "left"⟩) "metadata result differs from memory"
-  return (r.post, r.steps)
 
 private def byteCase (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.code pair.target.code)
     (ctx : ReplyChain.Context f.sierra pair.target.code.md)
@@ -540,18 +532,21 @@ private def byteCase (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.c
     (proof : V1.Contract.ByteSource.Coverage files f.sierra pair.source pair.target byteGas)
     (F : Trust.AirFns) (j : Json) : Except String Json := do
   let address ← key (bounded _) j "address"
-  let mut w : World := {}
+  let mut initial : World := {}
   for seed in ← key (list (list felt)) j "seed" do
     let [k, v] := seed | throw "invalid metadata prestate"
-    w := w.write address k v
-  let mut steps := 0
+    initial := initial.write address k v
   let frames ← (← j.getObjVal? "frames").getArr?
   need (!frames.isEmpty) "no frames"
-  for frame in frames do
+  let inputs ← frames.toList.mapM fun frame => do
     need ((← key (bounded _) frame "address") == address) "different contract address"
-    let (post, n) ← byteRun f pair h ctx proof F w frame
-    w := post
-    steps := steps + n
+    byteImage f pair frame
+  let ⟨(results, w), _⟩ ← proof.history F byteNet h ctx initial inputs
+  need (results.length == frames.size) "missing metadata result"
+  let mut steps := 0
+  for r in results, frame in frames do
+    byteResult r frame
+    steps := steps + r.steps
   let cells ← key (list (list felt)) j "cells"
   for row in cells do
     let [k, v] := row | throw "invalid metadata poststate"
@@ -563,7 +558,7 @@ private def byteCase (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.c
     need (a == address) "event from another contract"
     return Felt.ofNat' keys.length :: (keys ++ Felt.ofNat' data.length :: data)
   need (events == (← key (list (list felt)) j "events")) "metadata events differ"
-  return Json.mkObj [("ok", true), ("frames", frames.size), ("sierra", frames.size), ("steps", steps)]
+  return Json.mkObj [("ok", true), ("frames", frames.size), ("sierra", results.length), ("steps", steps)]
 
 private def byteSourceControls (files : V1.Contract.ByteSource.Files) (j : Json) : Except String Nat := do
   let controls ← key (list (list Json.getStr?)) j "sourceControls"

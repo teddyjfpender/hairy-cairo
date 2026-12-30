@@ -239,17 +239,16 @@ private theorem applyDeployment (w : World) (a : HairyCairoSpec.Starknet.Hash)
     stores_event, deployed, deployment, HairyCairoSpec.Contract.Bytes.store_append]
   rfl
 
-/-- Application of the journal to the actual world of a checked constructor.
-All later writes are included, even if they hit a metadata cell. -/
-theorem constructor_committed {p : Profile} {n : Net} {i : Frame cap} {w post : World}
+private theorem deployment_details {p : Profile} {n : Net} {i : Frame cap} {w post : World}
     {t : Trace Request EndToEnd.Reply} {gas : Nat} {data : List Felt}
     (kind : i.kind = .constructor)
     (ok : check p n i w t ⟨.returned data, gas⟩ = some post) :
     ∃ (args : Args) (previous supply balance : Nat),
       args.Valid ∧ i.calldata.val = args.encode ∧
+      args.name.size < 2 ^ 32 ∧ args.symbol.size < 2 ^ 32 ∧
       post = deployed w i.address p.layout args previous supply balance := by
-  obtain ⟨_, _, c, args, previous, supply, balance, read, valid, encoded, _, _, _, _, _, actual⟩ :=
-    checked_constructor kind ok
+  obtain ⟨_, _, c, args, previous, supply, balance, read, valid, encoded, sizeN, sizeS, _, _, _, _, _, actual⟩ :=
+    bounded_constructor kind ok
   have allowed : ∀ x ∈ c.exchanges.map Calls.Exchange.request, supported x := by
     rw [actual]
     intro x mem
@@ -259,8 +258,22 @@ theorem constructor_committed {p : Profile} {n : Net} {i : Frame cap} {w post : 
       try trivial
     obtain ⟨_, _, rfl⟩ := List.mem_map.mp writes
     trivial
-  exact ⟨args, previous, supply, balance, valid, encoded, by
+  exact ⟨args, previous, supply, balance, valid, encoded, sizeN, sizeS, by
     rw [returned_effect ok read allowed, actual, applyDeployment]⟩
+
+/-- Application of the journal to the actual world of a checked constructor.
+All later writes are included, even if they hit a metadata cell. -/
+theorem constructor_committed {p : Profile} {n : Net} {i : Frame cap} {w post : World}
+    {t : Trace Request EndToEnd.Reply} {gas : Nat} {data : List Felt}
+    (kind : i.kind = .constructor)
+    (ok : check p n i w t ⟨.returned data, gas⟩ = some post) :
+    ∃ (args : Args) (previous supply balance : Nat),
+      args.Valid ∧ i.calldata.val = args.encode ∧
+      post = deployed w i.address p.layout args previous supply balance := by
+  obtain ⟨args, previous, supply, balance, valid, encoded, _, _, committed⟩ :=
+    deployment_details kind ok
+  exact ⟨args, previous, supply, balance, valid, encoded, committed⟩
+
 /-- Exact criterion for recovering both fields after the deployment.
 This includes aliases with the total supply or recipient balance. -/
 theorem readback_iff (w : World) (a : HairyCairoSpec.Starknet.Hash) (f : Layout)
@@ -272,5 +285,68 @@ theorem readback_iff (w : World) (a : HairyCairoSpec.Starknet.Hash) (f : Layout)
   unfold deployment
   exact metadata_iff w a f.pages f.name f.symbol valid.1 valid.2.1 name symbol
     [(f.pendingOwner, 0), (f.owner, p.owner)] _
+
+private theorem getter_returns {p : Profile} {n : Net} {i : Frame cap} {w post : World}
+    {t : Trace Request EndToEnd.Reply} {gas : Nat} {data : List Felt} {base : Felt}
+    (kind : i.kind = .external)
+    (called : (i.selector = p.name ∧ base = p.layout.name) ∨ (i.selector = p.symbol ∧ base = p.layout.symbol))
+    (ok : check p n i w t ⟨.returned data, gas⟩ = some post) :
+    Returns w i.address p.layout.pages base data := by
+  have separate : p.name ≠ p.symbol := by
+    obtain ⟨_, _, selected, _⟩ := check_sound ok
+    unfold select at selected
+    split at selected
+    · cases selected
+    · next good => exact fun eq => good (.inr eq)
+  obtain ⟨_, _, key, value, chosen, _, valid, small, held, output, _⟩ := checked_getter kind ok
+  have eq : key = base := by
+    rcases chosen with ⟨s, k⟩ | ⟨s, k⟩ <;> rcases called with ⟨r, b⟩ | ⟨r, b⟩
+    · exact k.trans b.symm
+    · exact (separate (s.symm.trans r)).elim
+    · exact (separate (r.symm.trans s)).elim
+    · exact k.trans b.symm
+  subst key
+  exact ⟨value, HairyCairoSpec.Contract.Bytes.read_complete valid small held, output⟩
+
+private theorem returns_unique {w : World} {a : HairyCairoSpec.Starknet.Hash}
+    {lane : HairyCairoSpec.Contract.Bytes.Lane} {base : Felt} {xs ys : List Felt}
+    (left : Returns w a lane base xs) : Returns w a lane base ys ↔ xs = ys := by
+  refine ⟨?_, fun eq => eq ▸ left⟩
+  rintro ⟨v, read, rfl⟩
+  obtain ⟨u, other, rfl⟩ := left
+  cases (Prod.mk.inj (other.symm.trans read)).2
+  rfl
+
+/-- Three linked, successful receipts. Both getters preserve the entire
+deployed world. Their *actual returned data* agree with both constructor
+arguments exactly when the last writes preserve the metadata footprint.
+There is no distinct-address or initial-storage assumption. -/
+theorem checked_readback_iff {p : Profile} {n : Net} {ctor name symbol : Frame cap}
+    {initial installed after final : World}
+    {tc tn ts : Trace Request EndToEnd.Reply} {gc gn gs : Nat} {dc dn ds : List Felt}
+    (kind : ctor.kind = .constructor)
+    (nameCall : name.kind = .external ∧ name.selector = p.name ∧ name.address = ctor.address)
+    (symbolCall : symbol.kind = .external ∧ symbol.selector = p.symbol ∧ symbol.address = ctor.address)
+    (created : check p n ctor initial tc ⟨.returned dc, gc⟩ = some installed)
+    (first : check p n name installed tn ⟨.returned dn, gn⟩ = some after)
+    (second : check p n symbol after ts ⟨.returned ds, gs⟩ = some final) :
+    after = installed ∧ final = installed ∧
+      ∃ (args : Args) (previous supply balance : Nat),
+        args.Valid ∧ ctor.calldata.val = args.encode ∧
+        installed = deployed initial ctor.address p.layout args previous supply balance ∧
+        (survives (contents p.layout args) (deployment p.layout args supply balance) = true ↔
+         dn = args.name.encode ∧ ds = args.symbol.encode) := by
+  obtain ⟨args, previous, supply, balance, valid, encoded, sizeN, sizeS, committed⟩ :=
+    deployment_details kind created
+  have kept := getter_unchanged nameCall.1 first
+  subst after
+  have left := getter_returns nameCall.1 (.inl ⟨nameCall.2.1, rfl⟩) first
+  have right := getter_returns symbolCall.1 (.inr ⟨symbolCall.2.1, rfl⟩) second
+  rw [nameCall.2.2] at left
+  rw [symbolCall.2.2] at right
+  refine ⟨rfl, getter_unchanged symbolCall.1 second, args, previous, supply, balance, valid, encoded, committed, ?_⟩
+  have criterion := readback_iff initial ctor.address p.layout args previous supply balance valid sizeN sizeS
+  dsimp only at criterion
+  rwa [← committed, returns_unique left, returns_unique right] at criterion
 
 end HairyCairoChecker.V1.Contract.ByteReceipt

@@ -253,6 +253,10 @@ def controls(cases: dict, hashes: dict) -> dict:
     change("poststate")["cells"][0][1] = "9876"
     change("event")["events"][0][3] = "98"
     change("rollback", "recipient-zero")["events"] = cases["short"]["events"][:1]
+    # Each getter has a valid standalone machine witness, but its replies
+    # were produced on the other deployment's storage.
+    change("getter after rollback", "recipient-zero")["frames"][1] = cases["short"]["frames"][1]
+    change("getter after commit")["frames"][2] = cases["recipient-zero"]["frames"][2]
     return changed
 
 
@@ -313,6 +317,9 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
     require(reasons["missing code zero"] == "HOST-IMAGE: missing public cell" and
             reasons["missing stack zero"] == "HOST-IMAGE: missing execution word or PC outside code",
             f"OBL-BYTE: {label} sparse execution controls")
+    require(all(reasons[k] == "OBL-BYTE-RECEIPT: exchange, ending or host state differs"
+                for k in ("getter after rollback", "getter after commit")),
+            f"OBL-BYTE: {label} getter replayed in a different state")
     steps = frames = panics = executions = 0
     for (name, case), row in zip(cases.items(), answer["cases"], strict=True):
         require(row["ok"] and type(row["sierra"]) is int and row["sierra"] == len(case["frames"]) and row["steps"] > 0 and

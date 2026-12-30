@@ -883,6 +883,11 @@ zero at a time. Two fail on a missing public cell, three on a builtin
 segment and thirteen on a missing instruction operand. The total memory
 has identical values in every case.
 
+A separate replay through `Concrete.observe` used the recorded images for
+30 jobs. Both the single call and the two-call chain passed. The checker
+refused the 18 deletions above, six other changes to the single call and
+four changes to the chain, each with the expected reason.
+
 | Witness | Contract steps | AddMod rows | MulMod rows | Distinct referenced cells checked for absence, AddMod / MulMod |
 | --- | ---: | ---: | ---: | ---: |
 | One call | 104 | 14 | 3 | 204 / 58 |
