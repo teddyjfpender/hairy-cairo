@@ -244,6 +244,8 @@ in any case.
 | `the model of a call has no messages from L1` | An L1 handler. The claims cover only external entry points and the constructor. | Nothing is wrong. No change of the contract is needed. |
 | `OBL-BYTE-ENTRY` | The metadata selector, signature or code offset does not match the class. | Rebuild the dispatch table and witness from the same class. |
 | `OBL-BYTE-RECEIPT` | A metadata request, reply, result or state transition differs from the testing host. | Check the first differing exchange and the state before the call. |
+| `OBL-BYTE-ROUTE` | The constructor or component path could not be derived, the gas ceiling was exceeded or the System replies could not be linked. | Use the reported reason to check the Cairo operations, post-entry gas and ordered System cells. |
+| `OBL-BYTE-SOURCE` | The metadata source was refused, a required component is absent or the source disagrees with dispatch. | Supply the original modules and verify the entry kind, selector and offset against the compiled class. |
 | `OBL-METERED-IMAGE` | The minimal wrapper has a different frame size, invalid input or an invalid append on panic. | Check the argument widths, span bounds and panic payload in the supplied memory. |
 | `HOST-IMAGE` | A concrete call fails dispatch, admission, host conformance or its instruction bounds. | Check the selected entry, gas, replies and execution trace against the compiled class. |
 | `OBL-CLASS-TABLE`, `OBL-COST-BIND` | The table of entry points or the gas costs do not fit the class | This is a fault in `hc`. Please report it, with the class. |
