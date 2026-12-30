@@ -105,9 +105,9 @@ RULES = [
      "conformance/starknet-host/os-binding.json conformance/starknet-host/os-snapshot.json", "test_os_upgrade.py"),
     ("tools/os_evidence.py tools/check_os_*.py rs/hc-cli/src/os.rs", "test_os_evidence.py"),
     ("tools/check_os_replay.py tools/os_evidence.py tools/check_os_trace.lean checker/lakefile.toml "
-     "conformance/starknet-host/os-20*.json conformance/starknet-host/os-20*.zip", "test_os_december.py"),
+     "conformance/starknet-host/os-20*.json conformance/starknet-host/os-20*.zip*", "test_os_december.py"),
     ("tools/os_qualify.py tools/os_block_commitments.py tools/os_class_state.py tools/os_dispatch.py tools/check_os_replay.py "
-     "conformance/starknet-host/os-tx-info*.json conformance/starknet-host/os-20*.json conformance/starknet-host/os-20*.zip", "test_os_tx_info.py"),
+     "conformance/starknet-host/os-tx-info*.json conformance/starknet-host/os-20*.json conformance/starknet-host/os-20*.zip*", "test_os_tx_info.py"),
     ("tools/check_os_replay.py tools/check_os_snapshot.py bench/host/runner/src/bin/os-replay.rs conformance/starknet-host/os-words.json", "test_os_replay.py"),
     ("tools/check_os_receipts.py conformance/starknet-host/os-receipts.json "
      "tools/check_os_inclusion.py conformance/starknet-host/os-inclusion.json "

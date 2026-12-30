@@ -1,5 +1,6 @@
 """Check the included mainnet archive pins. Use --hc and --runner for fresh offline VM checks."""
 import argparse
+import gzip
 import hashlib
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "conformance" / "starknet-host"
-SAMPLES = (20216429, 20216482, 20216624, 20216734, 20217068)
+SAMPLES = (20216429, 20216482, 20216624, 20216734, 20216797, 20217010, 20217068, 20217359)
 
 
 def require(ok, reason):
@@ -18,11 +19,19 @@ def require(ok, reason):
         raise ValueError(reason)
 
 
-def fixture(n):
+def fixture(n, work):
     """Inspect only a pinned ZIP. No generation or replay is inferred from this check."""
     sample = json.loads((DATA / f"os-{n}.json").read_bytes())
     archive = DATA / f"os-{n}.zip"
     expected = sample["replay"]
+    if "gzip_sha256" in sample["generation"]:
+        packed = archive.with_suffix(".zip.gz")
+        with packed.open("rb") as stream:
+            require(hashlib.file_digest(stream, "sha256").hexdigest() == sample["generation"]["gzip_sha256"],
+                    "packed archive changed")
+        archive = work / archive.name
+        with gzip.open(packed) as stream, archive.open("xb") as output:
+            output.write(stream.read())
     with archive.open("rb") as stream:
         require(hashlib.file_digest(stream, "sha256").hexdigest() == expected["sha256"], "archive changed")
     with zipfile.ZipFile(archive) as z:
@@ -85,13 +94,14 @@ def main():
     args = parser.parse_args()
     if bool(args.hc) != bool(args.runner):
         parser.error("supply both --hc and --runner")
-    for n in SAMPLES:
-        archive, sample = fixture(n)
-        if args.hc:
-            verify(args.hc, args.runner, archive, sample)
-            print(f"Verified block {n} offline and rejected its sparse memory in strict mode.")
-        else:
-            print(f"Checked archive and report pins for {n}. No VM run.")
+    with tempfile.TemporaryDirectory() as tmp:
+        for n in SAMPLES:
+            archive, sample = fixture(n, Path(tmp))
+            if args.hc:
+                verify(args.hc, args.runner, archive, sample)
+                print(f"Verified block {n} offline and rejected its sparse memory in strict mode.", flush=True)
+            else:
+                print(f"Checked archive and report pins for {n}. No VM run.")
 
 
 if __name__ == "__main__":
