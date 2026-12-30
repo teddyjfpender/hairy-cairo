@@ -214,7 +214,8 @@ def chain_job(args, artifact, job, work, plan):
     names = sorted({n for n, _, _ in plan} - {"constructor"})
     selectors = dict(zip(names, json.loads(call(args.runner, "selectors", *names)), strict=True))
     table = {r[0]: r for r in job["external"]}
-    table["constructor"] = job["constructor"][0]
+    if job["constructor"]:
+        table["constructor"] = job["constructor"][0]
     steps = [dict(entry=selectors.get(n, n), calldata=strings(d), gas=g) for n, d, g in plan]
     spec = dict(tx={}, blocks=[], steps=[dict(address="77", caller="12", chain=steps)], watch=dict(addresses=["77"], keys=[]))
     path = put(work / "chain.json", dict(classes=[], episodes=[spec]))
@@ -382,6 +383,26 @@ def circuit(args, work):
                 f"circuit {label} control: {bad}")
     print(f"circuit execution: {row['steps']} steps, {row['add']} AddMod and {row['mul']} MulMod, "
           f"{len(controls)} changed calls refused", flush=True)
+
+    linked, frames = chain_job(args, artifact, job, work, [("circuit_builtins", [], 10**8)] * 2)
+    require(len(frames) == 2 and all(r["ending"] == "returned" and not r["data"] and r["left"] == step["left"]
+                                     for r in frames), "unexpected circuit chain result")
+    chain = linked["chain"]
+    # Keep the public program and dispatch fixed while changing the second frame.
+    first, second = frames
+    variants = [("both", chain), ("size", chain | {"own": 13}), ("one", chain | {"chain": [first]}),
+                ("entry", chain | {"chain": [first, second | {"offset": 1}]}),
+                ("ending", chain | {"chain": [first, second | {"left": "99974425"}]})]
+    (_, both), *changes = lean([(label, dict(job, circuitChain=value)) for label, value in variants],
+                               work, "modular-chain")
+    require(both == {"ok": True, "steps": 208, "checks": 17,
+                     "add": {"rows": 28, "splits": 27, "missing": 366},
+                     "mul": {"rows": 6, "splits": 5, "missing": 107}}, f"unexpected circuit chain: {both}")
+    for label, bad in changes:
+        why = {"entry": "wrong circuit call", "ending": "another circuit result"}.get(label, "wrong circuit chain size")
+        require(not bad["ok"] and bad["reason"] == why, f"circuit chain {label} control: {bad}")
+    print("circuit chain: 208 steps in shared memory, 28 AddMod and 6 MulMod rows, "
+          "17 caller words checked, 4 changed chains refused", flush=True)
 
 
 def hashed(args, work):

@@ -3,7 +3,7 @@
 //! operating system. It gives tools/check_contract_class.py one memory with a whole chain of calls.
 //!
 //! The first range-check cells are its own: cell 0 holds the length of the part of the contracts, and
-//! cell `1 + 6 i + k` the number of instances that call `i` used of segment `k`.
+//! cell `1 + count * i + k` the number of instances that call `i` used of segment `k`.
 use super::*;
 use cairo_lang_casm::{casm_extend, inline::CasmContext, instructions::Instruction};
 use cairo_lang_runnable_utils::builder::{RunnableBuilder, create_code_footer};
@@ -15,15 +15,17 @@ use cairo_vm::vm::errors::cairo_run_errors::CairoRunError;
 use cairo_vm::vm::vm_core::VirtualMachine;
 
 /// Types of builtin pointers in the order of the VM, with the cells of an instance.
-const SEGMENTS: [(&str, BuiltinName, i32); 6] = [
+const SEGMENTS: [(&str, BuiltinName, i32); 8] = [
     ("Pedersen", BuiltinName::pedersen, 3),
     ("RangeCheck", BuiltinName::range_check, 1),
     ("Bitwise", BuiltinName::bitwise, 5),
     ("EcOp", BuiltinName::ec_op, 7),
     ("Poseidon", BuiltinName::poseidon, 6),
     ("RangeCheck96", BuiltinName::range_check96, 1),
+    ("AddMod", BuiltinName::add_mod, 7),
+    ("MulMod", BuiltinName::mul_mod, 7),
 ];
-const COUNT: usize = SEGMENTS.len();
+const PLAIN: usize = 6;
 const RANGE: usize = 1;
 
 /// One entry to call.
@@ -41,39 +43,40 @@ struct Entry {
 /// the part of the contracts.
 struct Frame {
     calls: usize,
+    count: usize,
 }
 
 impl Frame {
-    fn given(k: usize) -> i16 {
-        k as i16 - 2 - COUNT as i16
+    fn given(&self, k: usize) -> i16 {
+        k as i16 - 2 - self.count as i16
     }
     fn data(i: usize) -> i16 {
         1 + 2 * i as i16
     }
     /// The pointer after call `i`. The last place is that of the System pointer.
     fn after(&self, i: usize, k: usize) -> i16 {
-        (1 + 2 * self.calls + i * (COUNT + 1) + k) as i16
+        (1 + 2 * self.calls + i * (self.count + 1) + k) as i16
     }
     fn split(&self) -> i16 {
         self.after(self.calls, 0)
     }
     fn before(&self, i: usize, k: usize) -> i16 {
         match (i, k) {
-            (0, COUNT) => 0,
+            (0, n) if n == self.count => 0,
             (0, RANGE) => self.split(),
-            (0, _) => Self::given(k),
+            (0, _) => self.given(k),
             _ => self.after(i - 1, k),
         }
     }
 }
 
 /// The calling program for code that starts at `code`, and the offset of each call.
-fn header(entries: &[Entry], code: usize) -> (CasmContext, Vec<usize>) {
-    let frame = Frame { calls: entries.len() };
-    let (range, split) = (Frame::given(RANGE), frame.split());
+fn header(entries: &[Entry], code: usize, count: usize) -> (CasmContext, Vec<usize>) {
+    let frame = Frame { calls: entries.len(), count };
+    let (range, split) = (frame.given(RANGE), frame.split());
     let (mut ctx, mut calls) = (CasmContext::default(), vec![]);
     let locals = i32::from(split) + 1;
-    let own = (1 + COUNT * entries.len()) as i32;
+    let own = (1 + count * entries.len()) as i32;
     casm_extend! { ctx,
         ap += locals;
         [fp + split] = [fp + range] + own;
@@ -83,7 +86,7 @@ fn header(entries: &[Entry], code: usize) -> (CasmContext, Vec<usize>) {
             let from = frame.before(i, *k);
             casm_extend! { ctx, [ap] = [fp + from], ap++; }
         }
-        let (gas, system, data) = (entry.gas, frame.before(i, COUNT), Frame::data(i));
+        let (gas, system, data) = (entry.gas, frame.before(i, count), Frame::data(i));
         casm_extend! { ctx,
             [ap] = gas, ap++;
             [ap] = [fp + system], ap++;
@@ -95,11 +98,11 @@ fn header(entries: &[Entry], code: usize) -> (CasmContext, Vec<usize>) {
         casm_extend! { ctx, call rel target; }
         // The results are the same builtins, gas, System and three cells.
         let width = entry.builtins.len() as i16 + 5;
-        for k in 0..=COUNT {
+        for k in 0..=count {
             let (old, new) = (frame.before(i, k), frame.after(i, k));
             let place = match entry.builtins.iter().position(|b| *b == k) {
                 Some(at) => Some(at as i16),
-                None => (k == COUNT).then_some(width - 4),
+                None => (k == count).then_some(width - 4),
             };
             if let Some(at) = place {
                 let back = width - at;
@@ -109,9 +112,9 @@ fn header(entries: &[Entry], code: usize) -> (CasmContext, Vec<usize>) {
             }
         }
         // `validate_builtin`: the advance is a range-checked number of instances.
-        for (k, (_, _, size)) in SEGMENTS.into_iter().enumerate() {
+        for (k, (_, _, size)) in SEGMENTS.into_iter().take(count).enumerate() {
             let (old, new) = (frame.before(i, k), frame.after(i, k));
-            let cell = (1 + i * COUNT + k) as i16;
+            let cell = (1 + i * count + k) as i16;
             casm_extend! { ctx,
                 [fp + new] = [ap] + [fp + old], ap++;
                 [ap - 1] = [ap] * size, ap++;
@@ -157,8 +160,12 @@ pub fn run(
         Ok(Entry { offset, builtins, calldata: felts(&call["calldata"])?, gas })
     };
     let entries = calls.iter().map(entry).collect::<Result<Vec<_>>>()?;
-    let size = header(&entries, 0).0.current_code_offset;
-    let (ctx, places) = header(&entries, size);
+    // Keep the original six-pointer layout when no entry uses modular arithmetic.
+    let modular = entries.iter().any(|e| e.builtins.iter().any(|k| *k >= PLAIN));
+    let count = if modular { SEGMENTS.len() } else { PLAIN };
+    ensure!(entries.len() <= (i16::MAX as usize - 1) / (count + 3), "chain frame too big");
+    let size = header(&entries, 0, count).0.current_code_offset;
+    let (ctx, places) = header(&entries, size, count);
     let instructions: &[Instruction] = &ctx.instructions;
     let code = builder.casm_program().assemble_ex(instructions, &create_code_footer());
 
@@ -184,7 +191,7 @@ pub fn run(
     };
     let (hints, names) = build_hints_dict(&code.hints);
     let mut recorder = observe::recorder(runner, state, names);
-    let builtins = SEGMENTS.iter().map(|s| s.1).collect();
+    let builtins = SEGMENTS.iter().take(count).map(|s| s.1).collect();
     let done = run_function(code.bytecode.iter(), builtins, prepare, &mut recorder, hints)?;
 
     let (mut memory, trace) = (done.memory, done.relocated_trace);
@@ -204,7 +211,7 @@ pub fn run(
     }
     observe::complete(&mut memory);
     let row = json!({
-        "chain": rows, "calls": recorder.events, "base": 1 + size, "own": 1 + COUNT * entries.len(),
+        "chain": rows, "calls": recorder.events, "base": 1 + size, "own": 1 + count * entries.len(),
         "hashes": observe::hashes(&memory),
         "memory": memory.iter().map(|c| c.map(|v| v.to_string())).collect::<Vec<_>>(),
     });

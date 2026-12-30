@@ -425,6 +425,69 @@ private def chained (f : Files) (external constructor : List Point) (j : Json) :
     ("words", words.length), ("moved", (calls.zipIdx.filter fun (_, k) => before.getD k 0 != after.getD k 0).length), ("pedersen", count .pedersen),
     ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
 
+/-- Run the pinned circuit twice in the same VM. The eight-pointer caller is
+a test program. Its range-check cells record each advance of each segment.
+The modular memory checks use the same sparse input for both frames. -/
+private def circuitChain (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
+  let [(selector, k, e)] := external | throw "expected one external selector"
+  need constructor.isEmpty "unexpected constructor"
+  let ⟨A, compiled, price, _⟩ ← Concrete.code f.sierra f.casm f.cert f.costs
+  let a : Class Gas.Costs := ⟨f.costs, inSierra external, []⟩
+  let b : Class Target.Artifact := ⟨A, inCasm external, []⟩
+  let (cells, written) ← imageOf j
+  let F ← key hashes j "hashes"
+  let base ← key Json.getNat? j "base"
+  let own ← key Json.getNat? j "own"
+  let code ← key (list pure) j "chain"
+  let order : List (Option Trust.Kind) :=
+    [some .pedersen, none, some .bitwise, some .ecOp, some .poseidon, some .rc96, some .addMod, some .mulMod]
+  need (code.length == 2 && own == 1 + code.length * order.length) "wrong circuit chain size"
+  need ((← key (list call) j "calls").isEmpty) "unexpected circuit requests"
+  for row in code do
+    need ((← row.getObjValAs? String "kind") == "external" && (← key felt row "selector") == selector &&
+      (← key Json.getNat? row "function") == k && (← key Json.getNat? row "offset") == e &&
+      (← row.getObjValAs? String "ending") == "returned") "wrong circuit call"
+  let frames ← code.mapM (made f A cells base)
+  let l := frames.map (·.visit)
+  let n := l.length
+  let calls := (List.range n).map (visits f.sierra l)
+  let (before, after) ← pointers (solid cells) calls (·.range)
+  let split := before.headD 0
+  let start := split - Felt.ofNat' own
+  let cell := fun (K : Option Trust.Kind) (i : Nat) => start.val + 1 + order.length * i + order.idxOf K
+  let last := before.getLastD 0
+  need (start.val + own == split.val && last.val ≤ cells.size) "invalid range segment"
+  let r : OsRange := ⟨start, last, start, last, split, OsControls.nth before, OsControls.nth after, cell none⟩
+  let rows ← Trust.Kind.all.mapM fun K => do
+    let (before, after) ← pointers (solid cells) calls (·.segment K)
+    let (first, last) := (before.headD 0, before.getLastD 0)
+    need (first.val ≤ last.val && last.val ≤ cells.size) "invalid segment extent"
+    return (K, (⟨first, last, first, last, OsControls.nth before, OsControls.nth after, cell (some K), fun _ => 0⟩ : OsSegment))
+  let seg := fun K => (rows.lookup K).getD ⟨0, 0, 0, 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0⟩
+  let ⟨ok⟩ ← chain F f.sierra cells l r seg written
+  let mut total := 0
+  for (c, index) in frames.zipIdx do
+    let ⟨x, _⟩ ← inChain F f.sierra b cells l r seg ok index c.frame c.seat 100000
+    let ⟨y, _⟩ ← Concrete.verify F f.sierra a b compiled price c.frame c.seat cells written 100000
+    need (x == y && x.1 == [] && x.2.1 == c.outcome && x.2.2 == 104) "another circuit result"
+    total := total + x.2.2
+  for i in List.range own do
+    let loc := start.val + i
+    let altered := cells.set! loc (cells.getD loc 0 + 1)
+    if let .ok _ := chain F f.sierra altered l r seg written then throw "accepted another range-check word"
+  let inspect := fun (family : Modular.Family) => do
+    let s := seg family.kind
+    let parts := (List.range frames.length).map fun i => (s.before i, s.after i)
+    let h := visible cells written
+    need (Modular.checkCalls family h cells.size s.base.val s.stop.val parts) "bad split"
+    need (!Modular.checkCalls family h cells.size s.base.val s.stop.val parts.reverse) "reversed calls"
+    for (p, q) in parts do
+      need (p.val < q.val) "empty circuit call"
+      let missing := fun j => j != p.val + 1 && written j
+      if let .ok _ := chain F f.sierra cells l r seg missing then throw "missing header in chain"
+    inspectMod family cells written s.base s.stop
+  return Json.mkObj [("ok", true), ("steps", total), ("checks", own), ("add", ← inspect .add), ("mul", ← inspect .mul)]
+
 /-! ## ERC20 metadata. Every frame uses the full entry table and its real
 selector. No execution-information syscall is needed on these paths. -/
 
@@ -503,6 +566,7 @@ private def byteCases (f : Files) (external constructor : List Point) (j : Json)
 
 private def job (f : Files) (j : Json) : Except String Json := do
   let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
+  if let .ok r := j.getObjVal? "circuitChain" then return ← circuitChain f external constructor r
   if let .ok r := j.getObjVal? "circuit" then return ← circuit f external constructor r
   if let .ok r := j.getObjVal? "metadata" then return ← byteCases f external constructor r
   if let .ok r := j.getObjVal? "chain" then return ← chained f external constructor r
