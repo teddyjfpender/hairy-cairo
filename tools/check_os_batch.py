@@ -1,7 +1,7 @@
 """Extract sparse modular evidence and check the existing Lean batch model.
 
 Build once from the repository root:
-  (cd spec && lake build --wfail HairyCairoSpec.Trust.OsBatch)
+  (cd spec && lake build --wfail HairyCairoSpec.Trust.OsBatchFailure)
   (cd spec && lake env lean -DwarningAsError=true --run ../tools/check_os_batch.lean --self-test)
   python3 -I tools/check_os_batch.py --historical path/to/15630654-15630683.zip
 
