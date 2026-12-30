@@ -313,6 +313,15 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.start
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.successor
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.last
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.connected
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.spacing
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.to_entry
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.run
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.budget
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.suffix
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.interval
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.aligned
+#print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.visits
 #print axioms HairyCairoSpec.Trust.OsValidate.validate_builtin
 #print axioms HairyCairoSpec.Trust.OsValidate.validation
 #print axioms HairyCairoSpec.Trust.OsValidate.update
