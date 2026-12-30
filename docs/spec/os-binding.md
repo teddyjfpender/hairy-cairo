@@ -30,9 +30,40 @@ With an archive, the checker repeats the same checks on fresh responses. It uses
 queries, verifies transactions and receipts against selected blocks and rejects removed,
 reordered or cross-transaction logs. Both archive services in the
 [OS snapshot](../../conformance/starknet-host/os-snapshot.json) returned matching observations.
-These are observations of block-end state. The tool trusts the providers for inclusion, ordering and
-state. It does not independently validate Ethereum consensus, replay the EVM transaction, check the blob
-proofs or rerun the STARK verifier.
+These are observations of block-end state. This RPC comparison trusts provider responses. A separate
+[offline check](#state-proofs-at-the-pinned-blocks) authenticates selected storage and code hashes
+against the pinned headers. Neither check validates Ethereum consensus, replays the EVM transactions,
+checks the blob proofs or reruns the STARK verifier.
+
+### State proofs at the pinned blocks
+
+The [inclusion checker](../../tools/check_os_inclusion.py) verifies
+[398 unique trie nodes and 20 headers](../../conformance/starknet-host/os-inclusion.json) offline.
+It hashes the RLP headers, matches the five transaction block hashes and follows all 18 parent
+links from block 26,729,890 back to 26,729,872. Block 26,730,172 is a separate trusted checkpoint.
+The witness omits the intervening blocks after the last update. Its trust anchors are these
+block hashes, without a proof of finality.
+
+For each requested address, the checker follows the [account trie](https://ethereum.org/developers/docs/data-structures-and-encoding/patricia-merkle-trie/)
+from the header's state root. It compares the account's code hash and follows the authenticated
+storage root to each named location. All 32 account proofs and 111 storage reads matched.
+Five reads establish absence, corresponding to unset registry entries. The remaining 106
+establish values. The checker derives its expectations from the signed calls and contract
+pins. It ignores the values reported separately by [`eth_getProof`](https://eips.ethereum.org/EIPS/eip-1186).
+
+| Block ends | Authenticated storage |
+| --- | --- |
+| 26,729,872 | Five continuous page facts present. All five local GPS entries absent. |
+| 26,729,873 | Five GPS entries present, all six page facts, the loader and page registry addresses, the CPU array length and selected CPU, all twelve CPU references and the two SHARP proxy destinations. Core still has the state immediately before the first of the three updates. |
+| Each update and its parent | Core implementation, verifier, OS, prefixed aggregator, config, root, height and block hash. Both SHARP proxy destinations are checked at the update block. |
+| 26,730,172 | The same Core and SHARP locations at the checkpoint. |
+
+The registration proofs cover the code hashes of all eight direct contracts and eleven
+additional CPU dependencies. The page registry is shared. The Solidity comparison checks
+the two proxy constants, named Core storage tags, state struct order, and slot zero for the
+fact mapping in both registries. These observations concern stored values at each block end.
+Separating an individual call's effect from all other activity in the block would still
+require execution evidence.
 
 ## Connecting the public outputs to Core
 
@@ -339,6 +370,19 @@ git clone https://github.com/starkware-libs/cairo-lang.git "$work/cairo"
 "$work/env/bin/python" -I tools/check_os_binding.py --cairo-lang "$work/cairo" \
   --rpc https://eth.drpc.org --rpc https://eth-mainnet.public.blastapi.io
 "$work/env/bin/python" -I tools/test_os_binding.py
+```
+
+For the state proofs, install the two additional packages into that environment.
+The first check below runs offline. Regeneration needs a provider with historical
+`eth_getProof` support. The commands write the fresh data outside the repository.
+
+```sh
+"$work/env/bin/python" -m pip install trie==3.1.0 sortedcontainers==2.4.0
+"$work/env/bin/python" -I tools/check_os_inclusion.py
+"$work/env/bin/python" -I tools/test_os_binding.py
+"$work/env/bin/python" -I tools/check_os_inclusion.py --rpc https://eth-mainnet.public.blastapi.io \
+  --write "$work/os-inclusion.json"
+cmp conformance/starknet-host/os-inclusion.json "$work/os-inclusion.json"
 ```
 
 With the four [historical archives](os-replay.md#reproduction) in `$work`, run the

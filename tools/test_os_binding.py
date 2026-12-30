@@ -1,5 +1,6 @@
 """Offline controls on the historical outer-page mapping. Extra signed checks use the OS environment."""
 from importlib.util import find_spec
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -26,6 +27,14 @@ class OuterPage(unittest.TestCase):
 
     def page(self):
         return binding.main_page(self.program, self.config, self.tasks, self.aux)
+
+    def test_inclusion_fixture_without_trie(self):
+        data = binding.BINDING.with_name("os-inclusion.json").read_bytes()
+        witness = json.loads(data)
+        self.assertEqual((len(witness["headers"]), len(witness["nodes"])), (20, 398))
+        self.assertEqual(witness["nodes"], sorted(set(witness["nodes"])))
+        self.assertEqual(hashlib.sha256(data).hexdigest(),
+                         "30dac2c83820cf66486d5540b5ef0715f3047e12fa927f6735588c008779ee3b")
 
     def test_compiled_loader_words(self):
         pin = json.loads(binding.BINDING.read_text())
@@ -413,6 +422,56 @@ class OuterPage(unittest.TestCase):
         mul["functionName"] = var("mul")
         with self.assertRaisesRegex(ValueError, "operation"):
             columns.yul_coefficients(tree)
+
+
+@unittest.skipUnless(find_spec("trie") and find_spec("eth_account"), "use the OS environment with trie")
+class Inclusion(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import check_os_inclusion
+        cls.proof = check_os_inclusion
+        cls.pin = json.loads(binding.BINDING.read_text())
+        cls.core = json.loads(binding.SNAPSHOT.read_text())
+        cls.calls = binding.check_calls(cls.pin, cls.core, *binding.call_preimages(cls.pin))
+        cls.witness = json.loads(cls.proof.WITNESS.read_text())
+
+    def setUp(self):
+        self.wanted = self.proof.claims(self.pin, self.core, self.calls)
+
+    def verify(self, **replace):
+        return self.proof.verify(self.pin, self.core, self.wanted, self.witness | replace)
+
+    def test_registration_and_core(self):
+        self.assertEqual(self.verify(), (20, 32, 111))
+
+    def test_intervening_header(self):
+        headers = self.witness["headers"].copy()
+        headers[2] = headers[2][:-2] + ("00" if headers[2][-2:] != "00" else "ff")
+        with self.assertRaisesRegex(ValueError, "parent hash"):
+            self.verify(headers=headers)
+
+    def test_missing_and_unused_nodes(self):
+        nodes = self.witness["nodes"]
+        with self.assertRaisesRegex(ValueError, "missing trie"):
+            self.verify(nodes=nodes[1:])
+        with self.assertRaisesRegex(ValueError, "unused trie"):
+            self.verify(nodes=nodes + ["00"])
+
+    def test_previous_registry(self):
+        block = self.proof.height(binding.PAGES)
+        _, _, slots = self.wanted[block, self.pin["addresses"]["gps"]]
+        self.assertEqual(slots, dict.fromkeys(slots, 0))
+        slots[next(iter(slots))] = 1
+        with self.assertRaisesRegex(ValueError, "gps at"):
+            self.verify()
+
+    def test_cpu_dependency(self):
+        block = self.proof.height(self.pin["registration"])
+        key = block, self.pin["addresses"]["cpu"]
+        name, _, slots = self.wanted[key]
+        self.wanted[key] = name, bytes(32), slots
+        with self.assertRaisesRegex(ValueError, "cpu code"):
+            self.verify()
 
 
 if __name__ == "__main__":

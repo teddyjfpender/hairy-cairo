@@ -38,6 +38,16 @@ CPU_SLOTS = (
     "constraintPoly", "memoryPageFactRegistry", "merkleStatementContract", "friStatementContract",
 )
 GPS_SLOTS = ("bootloaderProgramContractAddress", "memoryPageFactRegistry", "cairoVerifierContractAddresses")
+# StorageSlots.sol in both proxy deployments and the named storage in Starknet.sol.
+IMPLEMENTATION = 0x177667240aeeea7e35eabe3a35e18306f336219e1386f7710a6bf8783f761b24
+CALL_PROXY = 0x7184681641399eb4ad2fdb92114857ee6ff239f94ad635a1779978947b8843be
+CORE_TAGS = {
+    "STATE_STRUCT_TAG": "STARKNET_1.0_INIT_STARKNET_STATE_STRUCT",
+    "VERIFIER_ADDRESS_TAG": "STARKNET_1.0_INIT_VERIFIER_ADDRESS",
+    "PROGRAM_HASH_TAG": "STARKNET_1.0_INIT_PROGRAM_HASH_UINT",
+    "AGGREGATOR_PROGRAM_HASH_TAG": "STARKNET_1.0_INIT_AGGREGATOR_PROGRAM_HASH_UINT",
+    "CONFIG_HASH_TAG": "STARKNET_1.0_STARKNET_CONFIG_HASH",
+}
 # Additional transactions adjacent to the existing registration and update pins.
 # Task numbers are one-based and refer to unpacked public output, not execution frames.
 PAGES = dict(blockNumber="0x197dd90",
@@ -563,7 +573,7 @@ def check_rpc(pin, core, url):
         same("SHARP logic", call("proxy", "implementation()", block), [addr("callproxy")])
         same("GPS target", call("proxy", "callProxyImplementation()", block), [addr("gps")])
         if i is not None:
-            pos = int(digest(b"STARKNET_1.0_INIT_VERIFIER_ADDRESS"), 16)
+            pos = int(digest(CORE_TAGS["VERIFIER_ADDRESS_TAG"].encode()), 16)
             same("Core verifier", slot("core", pos, block), addr("proxy"))
             for fn, expected in [("implementation()", addr("impl")), ("programHash()", int(core["os"], 16)),
                                  ("aggregatorProgramHash()", int(core["aggregator_with_prefix"], 16)),
@@ -729,11 +739,29 @@ def deployed_fields(key, result, compiled, values):
                  if contract["nodeType"] == "ContractDefinition" for v in contract["nodes"]
                  if v["nodeType"] == "VariableDeclaration" and v.get("mutability") == "immutable"]
     same(key + " immutables", sorted(v["name"] for v in variables), sorted(values))
-    if key in ("cpu", "gps"):
+    if key in ("cpu", "gps", "page"):
         slots = {x["label"]: (int(x["slot"]), x["offset"]) for x in compiled["storageLayout"]["storage"]}
+        if key in ("gps", "page"):
+            same(key + " fact mapping", slots["verifiedFact"], (0, 0))
+    if key in ("cpu", "gps"):
         fields, base = (CPU_SLOTS, 0) if key == "cpu" else (GPS_SLOTS, 3)
         for i, field in enumerate(fields, base):
             same(field + " slot and byte offset", slots[field], (i, 0))
+    contracts = {c["name"]: c["nodes"] for source in result["sources"].values()
+                 for c in source["ast"]["nodes"] if c["nodeType"] == "ContractDefinition"}
+    if key in ("core", "proxy", "callproxy"):
+        refs = {v["name"]: v["value"]["value"] for v in contracts["StorageSlots"]
+                if v["nodeType"] == "VariableDeclaration" and v["name"] in
+                ("IMPLEMENTATION_SLOT", "CALL_PROXY_IMPL_SLOT")}
+        same(key + " implementation slot", int(refs["IMPLEMENTATION_SLOT"], 16), IMPLEMENTATION)
+        same(key + " call proxy slot", int(refs["CALL_PROXY_IMPL_SLOT"], 16), CALL_PROXY)
+    if key == "impl":
+        tags = {v["name"]: v["value"]["value"] for v in contracts["Starknet"]
+                if v["nodeType"] == "VariableDeclaration" and v["name"] in CORE_TAGS}
+        same("Core named storage", tags, CORE_TAGS)
+        state, = [v for v in contracts["StarknetState"] if v.get("name") == "State"]
+        same("Core state fields", [(v["name"], v["typeName"]["name"]) for v in state["members"]],
+             [("globalRoot", "uint256"), ("blockNumber", "int256"), ("blockHash", "uint256")])
     return {str(v["id"]): values[v["name"]] for v in variables}
 
 
