@@ -458,11 +458,23 @@ def historical_classes(args):
     print(json.dumps(summary, sort_keys=True))
 
 
-def require_branches(totals, outcomes):
-    """Demand nonempty evidence for each named observable branch."""
+def missing_branches(totals, outcomes):
+    """Name absent execution cases independently of block and call counts."""
     missing = [key for key in ("returned", "failed", "legacy", "no_slots") if not outcomes.get(key)]
     missing += [key for key in ("contract_syscalls", "library_syscalls", "deployments", "replacements")
                 if not totals.get(key)]
+    return missing
+
+
+def remaining(totals, outcomes):
+    """Minimum additional distinct blocks and calls, with all still absent cases."""
+    return dict(blocks=max(0, 100 - totals["blocks"]), calls=max(0, 10_000 - totals["calls"]),
+                cases=missing_branches(totals, outcomes))
+
+
+def require_branches(totals, outcomes):
+    """Demand nonempty evidence for each named observable branch."""
+    missing = missing_branches(totals, outcomes)
     require(not missing, "missing VM cases " + ", ".join(missing))
 
 
@@ -492,11 +504,12 @@ def replay_corpus(args, roots, entries, classes, dispatch):
         totals["changed_observations_rejected"] += sum(summary["rejected"].values())
         print(json.dumps(summary, sort_keys=True))
     totals["blocks"] = len(covered)
-    print(json.dumps(dict(vm=totals, outcomes=outcomes), sort_keys=True))
+    needed = remaining(totals, outcomes)
+    print(json.dumps(dict(vm=totals, outcomes=outcomes, remaining=needed), sort_keys=True))
     if args.require_branches:
         require_branches(totals, outcomes)
     if args.require_volume:
-        require(totals["blocks"] >= 100 and totals["calls"] >= 10000, "below VM sample target")
+        require(needed["blocks"] == needed["calls"] == 0, "below VM sample target")
 
 
 def main():

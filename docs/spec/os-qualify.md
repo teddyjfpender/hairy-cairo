@@ -112,6 +112,14 @@ still apply, including missing reverted subtrees. A discrepancy aborts the
 measurement. A plan, a trace count and a historical archive contribute no
 verified calls.
 
+For a completed measurement, read `vm.remaining.blocks` and
+`vm.remaining.calls` for the minimum shortfall against 100 distinct
+blocks and 10,000 calls. Both counts stop at zero. The independent
+`vm.remaining.cases` list names every missing branch. A larger sample
+can still miss a required branch. If a stage aborts before measurement,
+no estimate from a partial replay can establish either gate. The standalone
+`os_corpus.py` replay prints the same three fields under `remaining`.
+
 ## Transaction information in each live replay
 
 Live mode carries the 4,065 checked V3 transactions forward from the

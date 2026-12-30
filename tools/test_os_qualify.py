@@ -308,6 +308,18 @@ class Qualification(unittest.TestCase):
             sample = dict(row, calls=calls, tx_info_frames=calls, replacements=replacements)
             data = qualify.measure([dict(replay=sample)], set(range(blocks)))
             self.assertEqual((data["volume"], data["branches"]), (volume, branches))
+            self.assertEqual(data["remaining"], dict(blocks=100-blocks, calls=10_000-calls,
+                                                     cases=[] if branches else ["replacements"]))
+
+    def test_reported_deficits_are_independent_and_never_negative(self):
+        row = dict(calls=11_000, tx_info_frames=11_000, steps=500_000, checks=110_000,
+                   contract_syscalls=2, library_syscalls=1, deployments=1, replacements=0,
+                   outcomes=dict(returned=10_997, legacy=3, no_slots=0))
+        need = qualify.measure([dict(replay=row)], set(range(150)))["remaining"]
+        self.assertEqual(need, dict(blocks=0, calls=0, cases=["failed", "no_slots", "replacements"]))
+        empty = qualify.measure([], set())["remaining"]
+        self.assertEqual((empty["blocks"], empty["calls"]), (100, 10_000))
+        self.assertEqual(len(empty["cases"]), 8)
 
 
 if __name__ == "__main__":

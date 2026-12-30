@@ -268,13 +268,9 @@ def measure(rows, covered):
                     "deployments", "replacements"):
             totals[key] += replay[key]
     totals["blocks"] = len(covered)
-    volume = totals["blocks"] >= 100 and totals["calls"] >= 10_000
-    branches = True
-    try:
-        corpus.require_branches(totals, outcomes)
-    except ValueError:
-        branches = False
-    return dict(totals=totals, outcomes=outcomes, volume=volume, branches=branches)
+    needed = corpus.remaining(totals, outcomes)
+    return dict(totals=totals, outcomes=outcomes, remaining=needed,
+                volume=needed["blocks"] == needed["calls"] == 0, branches=not needed["cases"])
 
 
 def run(args):
