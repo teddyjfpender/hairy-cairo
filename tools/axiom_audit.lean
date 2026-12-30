@@ -284,6 +284,8 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsDispatchChain.gap_sound
 #print axioms HairyCairoChecker.V1.OsDispatchChain.segmentChain
 #print axioms HairyCairoChecker.V1.OsDispatchChain.chains
+#print axioms HairyCairoChecker.V1.OsDispatchCompletion.total
+#print axioms HairyCairoChecker.V1.OsDispatchCompletion.checkedCall
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.image
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.cut
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.execution
