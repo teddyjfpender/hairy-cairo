@@ -1,4 +1,4 @@
-# Numeric builtin records on the historical OS runs
+# Numeric builtin records on the December and historical OS runs
 
 All **75,309 recorded output cells** matched cairo-lang on the [two disjoint
 historical runs](os-replay.md). The PIEs omitted **20,029 output cells**. The
@@ -6,7 +6,7 @@ missing values matter when applying the [OS assumptions](os-assumptions.md)
 to a complete memory. Each record had all of its inputs. The observations cover
 36 blocks under the September 29 OS. The December 28 OS has a different hash.
 
-## Results
+## Historical results
 
 The [checker](../../tools/check_os_records.py) reads the entire extent of each
 of six segments, including gaps between call advances and cells used by the OS.
@@ -118,15 +118,30 @@ an accepted proof admits this completion. Other memory holes remain absent.
 
 ### Does the upstream VM accept the same execution after filling the outputs?
 
-For [20,217,068](os-replay.md#december-replay) the answer was yes. The
-[comparison](../../tools/check_os_completion.py) appends just the 314
-proposed output cells to a temporary copy. It checks the six ordinary record
-families again with every output required. It then runs the pinned VM on
-both files and compares the unrelocated PC segment, PC offset, AP and FP at
-every step. All 358,669 rows matched byte for byte. The [pinned
-result](../../conformance/starknet-host/os-20217068.json) includes the trace
-and proposed-cell digests. The copy is discarded. The original file still
-fails the complete-output requirement and the prover's memory is unknown.
+Yes, for [all eight December archives](os-replay.md#december-replay).
+The [comparison](../../tools/check_os_completion.py) appends exactly the
+proposed output cells to a temporary copy. It checks the six ordinary
+record families again with every output required. It then runs the pinned
+VM on both files and compares the unrelocated PC segment, PC offset, AP and
+FP at every step. All 7,102,335 rows matched byte for byte.
+
+| Segment | Records | Observed outputs checked | Proposed fills |
+| --- | ---: | ---: | ---: |
+| RangeCheck | 371,697 | 0 | 0 |
+| RangeCheck96 | 20,865 | 0 | 0 |
+| Pedersen | 12,955 | 12,955 | 0 |
+| Poseidon | 2,006 | 2,810 | 3,208 |
+| Bitwise | 1,773 | 1,773 | 3,546 |
+| EC-op | 75 | 150 | 0 |
+| **Total** | **409,371** | **17,688** | **6,754** |
+
+Both range families have inputs only. The proposed fills cover every
+missing output of 1,604 partial Poseidon and 1,773 partial bitwise records.
+Each report pins the original archive, runner, proposed bytes and common
+trace digest under `local_completion`. The copies are discarded. The original
+archives all fail the complete-output requirement. The prover's memory
+remains unknown. Run the [offline regression](os-replay.md#offline-check)
+with both binaries to repeat the eight comparisons, or check one file.
 
 ```sh
 "$work/env/bin/python" -I tools/check_os_completion.py --runner "$runner" \

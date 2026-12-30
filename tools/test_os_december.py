@@ -47,11 +47,11 @@ def fixture(n, work):
     require(sample["corpus"]["dispatch"]["calls"] == expected["calls"], "dispatch count")
     missing = sum(sum(r["missing_outputs"]) for r in sample["records"].values())
     require(missing == sample["lean_memory"]["reference_outputs_filled"] > 0, "expected sparse memory")
-    if "local_completion" in sample:
-        result = sample["local_completion"]
-        require(result["original_complete"] is False and result["source_sha256"] == expected["sha256"]
-                and result["proposed_outputs"] == missing and result["steps"] == steps and
-                result["blocks"] == expected["blocks"], "completion binding")
+    result = sample["local_completion"]
+    require(result["original_complete"] is False and result["source_sha256"] == expected["sha256"]
+            and result["runner_sha256"] == sample["generation"]["runner_sha256"]
+            and result["proposed_outputs"] == missing and result["steps"] == steps and
+            result["blocks"] == expected["blocks"], "completion binding")
     header = list(map(lambda word: int(word, 16), sample["output_header"]))
     require(header[:4] == [int(expected["initial_root"], 16), int(expected["final_root"], 16), n-1, n]
             and header[6] == 0 and len(header) == 10, "output boundary")
@@ -78,13 +78,12 @@ def verify(hc, runner, archive, sample):
                                 text=True, capture_output=True)
         require(strict.returncode and "missing output" in strict.stderr and not report.exists(),
                 "strict verification did not reject sparse outputs")
-    if "local_completion" in sample:
-        sys.path.insert(0, str(ROOT / "tools"))
-        import check_os_completion
-        checked = check_os_completion.check(archive, runner)
-        # Different local builds may identify different runner binaries.
-        expected = dict(sample["local_completion"], runner_sha256=checked["runner_sha256"])
-        require(checked == expected, "different proposed outputs or execution trace")
+    sys.path.insert(0, str(ROOT / "tools"))
+    import check_os_completion
+    checked = check_os_completion.check(archive, runner)
+    # Different local builds may identify different runner binaries.
+    expected = dict(sample["local_completion"], runner_sha256=checked["runner_sha256"])
+    require(checked == expected, "different proposed outputs or execution trace")
 
 
 def main():

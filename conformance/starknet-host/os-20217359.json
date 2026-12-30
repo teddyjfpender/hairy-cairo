@@ -32,6 +32,20 @@
     "reference_sha256": "89695f31694eef4acfb50c433104cf8db0dac68ffd5f0ffabdc3fdda40834341",
     "scope": "finite builtin tables"
   },
+  "local_completion": {
+    "blocks": [
+      20217359,
+      20217359
+    ],
+    "equal_trace_sha256": "51126ab9d82d07557096386d25853be1e456ffb5f1d5fbb7320abd53dd395175",
+    "original_complete": false,
+    "proposals_sha256": "e6c965e526635b8f58a74db2c3d7d5a5bdd378e1114ea6d656819f312d7ee0fe",
+    "proposed_outputs": 1002,
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "scope": "Local alternative memory only. Prover memory unknown.",
+    "source_sha256": "fefdd6a2ace3073bf41a43b1be90bf7f8a54a17f9dfd8b371e1c9b202627fb9d",
+    "steps": 2320882
+  },
   "modular_batches": {
     "add_mod": {
       "attribution": {
