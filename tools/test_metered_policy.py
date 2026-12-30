@@ -101,22 +101,86 @@ def receipt(call, calldata, budget, frame):
     same(frame["status"], call["status"], "resource frame status")
     same(frame["address"], observed["address"], "resource frame address")
     same(frame["selector"], observed["selector"], "resource frame selector")
+    if not frame["path"]:
+        same(frame["inclusive"], {k: call[k] for k in ("steps", "builtins", "memory_holes")},
+             "inclusive root resources")
     local = frame["exclusive"]
     observed["steps"] = local["steps"]
     observed["range"] = [local["builtins"]["range_check_builtin"]]
     return observed
 
 
-def reference(args, directory, inputs, root, stock, name, child, cases):
-    # Probe the last budget at which this host validates a destination
-    # but has no executed child. The Lean client rejects a paired receipt
-    # for this budget. No theorem about that standalone panic is inferred.
-    calls = []
-    for v, amount, gas in [(7, 2, 129399), *cases]:
-        calls += [counter.request("constructor", [v, 42]),
-                  dict(name="decrease_counter", address=77, caller=9, calldata=[str(amount)],
-                       gas=gas, probe_status=True),
-                  dict(name="get_counter", address=77, caller=9, calldata=[])]
+# On the allow path the fourth call commits a debit of seven. Applying
+# the fifth call to the old balance would turn an underflow into success.
+CHAIN = [(9, 2, 129400), (3, 2, 130870), (7, 7, 131869),
+         (5, 7, 131870), (9, 1, 131870), (2, 0, 131870)]
+
+
+def paired(row, resources, index, amount, budget):
+    frames = [r for r in resources if r["call_index"] == index]
+    same([r["path"] for r in frames], [[], [0]], "one actual child")
+    same([row["committed"], frames[0]["committed"], frames[1]["committed"]],
+         [row["status"] == "success"]*3, "atomic settlement")
+    same(frames[1]["inclusive"], frames[1]["exclusive"], "policy must be a leaf")
+    parent = receipt(row, [str(amount)], budget, frames[0])
+    event = row["effects"][1]
+    same(event[:5], ["CallContract", str(budget-68400), "42", str(SELECTOR), []], "child invocation")
+    child = receipt(event[-1], event[4], budget-119400, frames[1])
+    parent["effects"] = [x if x[0] != "CallContract" else x[:-1] for x in row["effects"]]
+    same(row["steps"], parent["steps"] + child["steps"], "inclusive steps")
+    same(row["builtins"]["range_check_builtin"], parent["range"][0] + child["range"][0],
+         "inclusive range checks")
+    return dict(parent=parent, child=child)
+
+
+def linked(name, rows, resources):
+    """One constructor, six consecutive paired calls and one getter."""
+    last = len(CHAIN) + 1
+
+    def direct(index, arguments, budget):
+        frames = [r for r in resources if r["call_index"] == index]
+        same([r["path"] for r in frames], [[]], "one direct call")
+        same((rows[index]["status"], rows[index]["committed"], frames[0]["committed"]),
+             ("success", True, True), "direct call")
+        same(frames[0]["exclusive"], frames[0]["inclusive"], "direct resources")
+        return receipt(rows[index], arguments, budget, frames[0])
+
+    direct(0, ["7", "42"], 35750)
+    final = direct(last, [], 19480)
+    history = [paired(rows[i], resources, i, amount, gas)
+               for i, (_, amount, gas) in enumerate(CHAIN, 1)]
+    same([r["parent"]["caller"] for r in history], [str(c) for c, _, _ in CHAIN], "linked callers")
+    allowed = name == "allow"
+    same(final["values"], ["0" if allowed else "7"], "linked readback")
+    # The charge and step count alone do not distinguish an underflow
+    # from a refused write. Check both panic payloads and the journals.
+    refused = [str(int.from_bytes(b"Syscall out of gas", "big"))]
+    short = [str(int.from_bytes(b"u128_sub Overflow", "big"))]
+    actual = [(p["gas"]-p["left"], p["steps"], p["panic"], p["values"], len(p["effects"]))
+              for p in (item["parent"] for item in history)]
+    denied = (85910, 78, False, [], 2)
+    no_event = (130870, 128, True, refused, 5)
+    debit = (131860, 129, False, [], 5)
+    same(actual, [(125870, 101, True, refused, 4), no_event, no_event, debit,
+                  (125870, 101, True, short, 3), debit] if allowed else [denied]*len(CHAIN),
+         "linked branches")
+    for item in history:
+        c = item["child"]
+        same((c["caller"], c["gas"]-c["left"], c["steps"], c["panic"], c["values"], c["effects"]),
+             ("77", 1570, 16, False, ["1" if allowed else "0"], []), "linked child result")
+    if allowed:
+        reads = [item["parent"]["effects"][2] for item in history]
+        same([(op[0], op[-1]) for op in reads],
+             [("StorageRead", "7")]*4 + [("StorageRead", "0")]*2, "linked counter reads")
+    gas = sum(row["gas_consumed"] for row in rows[1:last])
+    steps = sum(row["steps"] for row in rows[1:last])
+    same((gas, steps), (777200, 812) if allowed else (515460, 564), "linked totals")
+    events = [[op[2], op[3]] for row in rows[1:last] if row["committed"]
+              for op in row["effects"] if op[0] == "EmitEvent"]
+    same([data for _, data in events], [["7"], ["0"]] if allowed else [], "linked events")
+
+
+def scenario_rows(args, directory, inputs, root, stock, name, child, calls):
     registry = dict(format="o2-registry/v1", root=binding(77, root, stock), contracts=[child])
     scenario = directory / f"scenario-{name}.json"
     scenario.write_text(json.dumps(dict(calls=calls, registry=registry, include_effects=True,
@@ -130,6 +194,22 @@ def reference(args, directory, inputs, root, stock, name, child, cases):
     same(len(rows), len(calls), "number of calls")
     same(report["frame_resources"]["format"], "o2-frame-resources/v1", "resource format")
     resources = report["frame_resources"]["stock"]
+    require(all(type(r["call_index"]) is int and 0 <= r["call_index"] < len(rows) for r in resources),
+            "unexpected resource frame index")
+    return rows, resources
+
+
+def reference(args, directory, inputs, root, stock, name, child, cases):
+    # Probe the last budget at which this host validates a destination
+    # but has no executed child. The Lean client rejects a paired receipt
+    # for this budget. No theorem about that standalone panic is inferred.
+    calls = []
+    for v, amount, gas in [(7, 2, 129399), *cases]:
+        calls += [counter.request("constructor", [v, 42]),
+                  dict(name="decrease_counter", address=77, caller=9, calldata=[str(amount)],
+                       gas=gas, probe_status=True),
+                  dict(name="get_counter", address=77, caller=9, calldata=[])]
+    rows, resources = scenario_rows(args, directory, inputs, root, stock, name, child, calls)
     low = [r for r in resources if r["call_index"] == 1]
     same([r["status"] for r in low], ["panic", "not_entered"], name + " pre-admission refusal")
     same((low[1]["inclusive"], low[1]["exclusive"]), (None, None), name + " no child frame")
@@ -142,20 +222,18 @@ def reference(args, directory, inputs, root, stock, name, child, cases):
         idx = i*3+1
         p = rows[idx]
         same([rows[k]["status"] for k in (idx-1, idx+1)], ["success", "success"], "initialization and getter")
-        frames = [r for r in resources if r["call_index"] == idx]
-        same([r["path"] for r in frames], [[], [0]], "one actual child")
-        same([r["committed"] for r in frames], [p["status"] == "success"]*2, "atomic settlement")
-        parent = receipt(p, [str(amount)], budget, frames[0])
-        event = p["effects"][1]
-        same(event[0], "CallContract", "the original selector must call the policy")
-        child_result = receipt(event[-1], event[4], budget-119400, frames[1])
-        parent["effects"] = [x if x[0] != "CallContract" else x[:-1] for x in p["effects"]]
-        same(p["steps"], parent["steps"] + child_result["steps"], "inclusive steps")
-        same(p["builtins"]["range_check_builtin"], parent["range"][0] + child_result["range"][0],
-             "inclusive range checks")
+        pair = paired(p, resources, idx, amount, budget)
         subtract = name in {"allow", "malformed"} and amount <= old and budget >= 131870
         same(rows[idx+1]["values"], [str(old-amount if subtract else old)], "stock getter after " + name)
-        yield dict(name=name, parent=parent, child=child_result, readback=rows[idx+1]["values"])
+        yield dict(name=name, **pair, readback=rows[idx+1]["values"])
+    if name in {"allow", "deny"}:
+        # Use a fresh registry so the constructor cannot inherit earlier events.
+        history = [counter.request("constructor", [7, 42], gas=35750)]
+        history.extend(dict(name="decrease_counter", address=77, caller=caller, calldata=[str(amount)],
+                            gas=gas, probe_status=True) for caller, amount, gas in CHAIN)
+        history.append(counter.request("get_counter", expected=[0 if name == "allow" else 7], gas=19480))
+        rows, resources = scenario_rows(args, directory, inputs, root, stock, name+"-history", child, history)
+        linked(name, rows, resources)
 
 
 def observe(args, work):

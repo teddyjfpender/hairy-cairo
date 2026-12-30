@@ -250,6 +250,13 @@ zero with event payloads `[7, 0]`. The total is 777,200 testing gas and
 seven and emits nothing. The driver checks the schedule in both kernels
 and requires a separate import audit of the history in the VM kernel.
 
+The Rust testing runner also executes the schedule with a fresh registry
+for each policy. A single constructor precedes the six pairs. A getter
+reads back the final count. The totals above exclude these two direct
+calls. The test checks the individual charges, panic words, counter reads
+and emitted amounts. A failed write and an underflow have the same gas
+cost and step count, so totals alone would miss a change of branch.
+
 The successful policy permits a debit only when the amount fits the
 balance. At 130,870 through 131,869 gas a fitting debit reaches the
 event, fails and rolls back the write. At 131,870 the event and debit
