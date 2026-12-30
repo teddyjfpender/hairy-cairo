@@ -15,6 +15,8 @@ contract needs more rules.
 * An explicit builtin-price argument must come from a runtime table load along every incoming path.
   The pointer check is independent of the check of the gas counter.
 * A function may take or return either kind of counter. `search` finds out which.
+  It can also propose prepaid slack for a helper's refunds. An external entry
+  must still start with zero slack, and every internal call must pay for its own.
 
 `typeProgram` proposes one table for the entry points and all functions they reach, and checks it.
 `typed_door` turns the table into `Typed`, the premise of the class theorem. -/
@@ -239,12 +241,44 @@ structure Loose where
   takes : List Nat := []
   /-- They return one. -/
   gives : List Nat := []
+  /-- Search for prepaid helper refunds only when a withdrawal failed. -/
+  fund : Bool := false
+  /-- Required slack on input to a helper. Checked at every call. -/
+  credits : List (Nat × Nat) := []
+  /-- External doors cannot demand slack beyond what the ABI promises. -/
+  doors : List Nat := []
+  /-- Ask for more credit at most once per statement. Another visit can
+  still use the width-only rule, e.g. after a syscall with arbitrary gas. -/
+  requested : List Nat := []
+
+/-- This only changes the proposed signature. The call rule still proves
+that all actual callers supply the credit, including recursive back edges. -/
+private def request (l : Loose) (f : Fun) (i k : Nat) : Option Loose :=
+  if k > 0 && !l.requested.contains i && !l.doors.contains f.entry && !l.takes.contains f.entry &&
+      f.ins.any (fun | .gas _ => true | _ => false) then
+    let c := (l.credits.lookup f.entry).getD 0
+    some { l with requested := i :: l.requested, credits := (f.entry, c + k) :: l.credits.filter (·.1 != f.entry) }
+  else none
+
+private def refundGap (op : Impl) : List Shape → Nat
+  | [.gas a] => match op with
+    | .redepositGas k | .unspentGas k => k - a
+    | .pricedRefund _ _ k counts => if Sierra.Price.terms counts = [] then k - a else 0
+    | _ => 0
+  | _ => 0
+
+private def callGap : List Shape → List Shape → Nat
+  | .gas a :: _, .gas c :: _ => c - a
+  | _ :: ss, _ :: ts => callGap ss ts
+  | _, _ => 0
 
 private def loosen (yes : Bool) (ss : List Shape) : List Shape :=
   if yes then ss.map fun | .gas _ => .cells 1 | s => s else ss
 
 private def signature (p : Sierra) (l : Loose) (f : SFunc) : Option Fun := do
-  return ⟨f.entry, f.params.map (·.1), loosen (l.takes.contains f.entry) (← AutomaticSafe.inputs p f unbounded),
+  let credit := (l.credits.lookup f.entry).getD 0
+  let ins := (← AutomaticSafe.inputs p f unbounded).map fun | .gas a => .gas (a + credit) | s => s
+  return ⟨f.entry, f.params.map (·.1), loosen (l.takes.contains f.entry) ins,
     loosen (l.gives.contains f.entry) (← AutomaticSafe.outputs p f unbounded)⟩
 
 /-- A final refusal, or a better guess for the signatures. -/
@@ -252,6 +286,13 @@ private abbrev Fault := String ⊕ Loose
 
 private def refusal {α : Type} (i : Nat) (why : String) : Except Fault α :=
   .error (.inl s!"HOST-TYPE: statement {i}: {why}")
+
+/-- A helper can refund more than its own withdrawal if the caller
+already made room. Retry that case from clean signatures before refusing.
+A host reply never acquires a bound in this search. -/
+private def needCounter {α : Type} (l : Loose) (i : Nat) (name : String) : Except Fault α :=
+  if l.fund then refusal i s!"{name} on a counter that has no known bound"
+  else .error (.inr { fund := true, doors := l.doors })
 
 private def words (ss : List Shape) : String :=
   "; ".intercalate (ss.map fun s => match s with
@@ -276,6 +317,8 @@ private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p 
       match signature p l g, T.get args with
       | some g', some ss =>
         let d := spare ss g'.ins
+        let gap := if l.fund then callGap ss g'.ins else 0
+        if let some l' := request l f i gap then .error (.inr l') else
         if passed d ss g'.ins then
           .ok [(g'.entry, g', Refine.Env.ofList g'.params g'.ins),
             (i + 1, f, (T.drop args).setAll xs (g'.outs.map (lift d)))]
@@ -288,7 +331,9 @@ private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p 
       let next := fun (args : List Nat) (brs : List (Nat × List Nat)) (outs : List (List Shape)) =>
         (outs.zip brs).map fun (ts, t, xs) => (t, f, (T.drop args).setAll xs ts)
       match hsrc : sourceAt p md i, p.libfuncs.lookup lf with
-      | some _, some d =>
+      | some (op, args, _), some d =>
+        let gap := if l.fund then refundGap op ((T.get args).getD []) else 0
+        if let some l' := request l f i gap then .error (.inr l') else
         match rawUse p md i T with
         | some u => .ok (next u.args u.brs u.rule.outputs)
         | none =>
@@ -307,9 +352,9 @@ private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p 
                 | some [_, .gas _, _] =>
                   if ceiling k counts ≥ limit then refusal i s!"{d.generic} exceeds the price ceiling"
                   else refusal i s!"{d.generic} without a verified price pointer"
-                | _ => refusal i s!"{d.generic} on a counter that has no known bound"
+                | _ => needCounter l i d.generic
               | some (.pricedWithdrawal .., _, _) | some (.withdrawGas _, _, _) =>
-                refusal i s!"{d.generic} on a counter that has no known bound"
+                needCounter l i d.generic
               | _ => .error (.inl s!"HOST-TYPE: {e}")
       | _, _ => refusal i "unknown libfunc"
 
@@ -359,7 +404,10 @@ def typeProgram (p : Sierra) (md : Meta) (doors : List SFunc) :
   -- Whether the program reads prices is computed once and not at every row.
   let go := fun (paid : Bool) (same : charged p md = paid) => show Except String _ from do
     let ⟨m, verified⟩ := PricePath.plan p md
-    let rows ← search p md paid same m doors (2 * p.funcs.length + 1) {}
+    -- Two passes can each loosen both sides of every function once.
+    -- The retry can also request credit once per statement.
+    let fuel := 4 * p.funcs.length + p.stmts.size + 2
+    let rows ← search p md paid same m doors fuel { doors := doors.map (·.entry) }
     let ⟨ok⟩ ← consistent p md paid same m rows
     return ⟨look rows, m, verified.1, verified.2, ok⟩
   go (charged p md) rfl

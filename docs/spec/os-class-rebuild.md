@@ -54,7 +54,7 @@ are unique prefixes of the full keys in the output.
 | `0x17913e3921` | 721 | Both bodies have 1,366 words. Eight differ at offsets 3, 8, 47, 54, 138, 143, 194 and 201 |
 | `0x2b2e247279` | 779 | 2/2 conditional entries |
 | `0x47793a7bb1` | 818 | 5/5 conditional entries |
-| `0x78555a54d8` | 966 | 0/2. The gas counter at 119 or 602 lacks a bound |
+| `0x78555a54d8` | 966 | 0/2. Gas lacks a bound at 1477. The struct at 1371 receives two untyped cells |
 | `0xd632f69c8e` | 1,000 | 1/6, constructor only. Gas at 944 or 1216 and EC state at 1393 |
 | `0x23fa1a77f6` | 1,376 | 1/5, constructor only. Span length at 204, timestamp at 760 or 1617 and gas at 2175 |
 
@@ -73,8 +73,8 @@ can participate in an equality comparison. Neither branch gains a range fact.
 checks every incoming edge to a priced withdrawal. A marked pointer must
 come from `get_builtin_costs` and survive the intervening stores. The proof
 uses the existing table condition and separately checks the charge ceiling
-and counter bound. In `0x1b2df6d886` both entries now pass the withdrawals at
-105 and 354 respectively and reach the same deserializer.
+and counter bound. For `0x1b2df6d886` the search advances past withdrawals
+105 and 354 and reaches the same deserializer from both entries.
 
 In `0x47793a7bb1`, statements 747, 1009 and 1170 dispatch via `[ap - 5]` at
 word offsets 1010, 1335 and 1501. The selectors 1, 5 and 3 are stored at
@@ -88,6 +88,29 @@ After the first jump the ordinary walk resumes. Every exit must still
 preserve the carrier and cover the path's range-check window.
 `sierra-casm-rc-plan` has no containment proof and continues to report these
 three indirect jumps as unwalkable in the generic receipt.
+
+The [typing search](../../checker/HairyCairoChecker/Starknet/Typing.lean)
+also checks whether a helper's refund can use gas previously withdrawn by
+its caller. In `0x78555a54d8`, the helper at 895 withdraws 1,770 units at
+896 and can refund 2,670 at 902. The caller must cover the 900-unit gap.
+The retry only proposes signatures. Acceptance requires the checked
+call rule at every call, including the recursive one. External entries cannot
+demand prepaid gas.
+
+The search advances past the priced withdrawals at 119 and 602 but still
+refuses both entries. On the first path, the gas from
+`call_contract_syscall` at 1023 passes through the call at 1055 to the
+withdrawal at 1477. A prior charge cannot bound a fresh reply.
+On the second path, `array_get` at 1365 supplies the box opened at 1369.
+At 1371 the checker needs evidence for two `u128` fields.
+The two cells alone supply no such bounds. This is the first reported
+refusal on that path. The nested call from 1353 through 1642 to 1515
+also needs a bound on gas returned at 1347.
+
+For `0xd632f69c8e`, the missing bounds include responses to deployment at
+104 and execution-info requests at 631. The helper at 2174 in
+`0x23fa1a77f6` can receive gas from a storage read at 1963 through the
+call at 1993.
 
 ### Two classes stopped before entry checks
 

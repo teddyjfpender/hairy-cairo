@@ -96,3 +96,75 @@ private def verifies (pointer : Nat) (bypass : Bool) (n : Nat := 1) : Bool :=
 #guard !(verifies 2 true)
 #guard !(verifies 2 false (2 ^ 96))
 end PriceControls
+
+namespace RefundControls
+
+open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.V1.Starknet
+
+-- A helper refunds ten units and the caller withdraws again. The caller
+-- must have freed enough space for the refund before calling the helper.
+private def helper : Sierra :=
+  { types := [(0, ⟨"RangeCheck", []⟩), (1, ⟨"GasBuiltin", []⟩)]
+    sizes := [(0, ⟨1, false⟩), (1, ⟨1, false⟩)]
+    libfuncs := [(0, ⟨"withdraw_gas", []⟩), (1, ⟨"function_call", [json% {"UserFunc":{"id":1}}]⟩),
+      (2, ⟨"redeposit_gas", []⟩)]
+    stmts := #[.invoke 0 [0,1] [⟨none,[0,1]⟩, ⟨some 4,[0,1]⟩],
+      .invoke 1 [0,1] [⟨none,[0,1]⟩],
+      .invoke 0 [0,1] [⟨none,[0,1]⟩, ⟨some 4,[0,1]⟩],
+      .ret [0,1], .ret [0,1],
+      .invoke 2 [1] [⟨none,[1]⟩], .ret [0,1]]
+    funcs := [⟨0, 0, [(0,0), (1,1)], [0,1]⟩, ⟨1, 5, [(0,0), (1,1)], [0,1]⟩] }
+
+-- A forwarding helper also needs ten units of prepaid credit.
+private def indirect : Sierra :=
+  { helper with
+    libfuncs := (3, ⟨"function_call", [json% {"UserFunc":{"id":2}}]⟩) :: helper.libfuncs
+    funcs := helper.funcs ++ [⟨2, 7, [(0,0), (1,1)], [0,1]⟩]
+    stmts := (helper.stmts.setIfInBounds 5 (.invoke 3 [0,1] [⟨none,[0,1]⟩])) ++
+      #[.invoke 2 [1] [⟨none,[1]⟩], .ret [0,1]] }
+
+private def verifies (n : Nat) (expose : Bool := false) (nested : Bool := false) : Bool :=
+  let helper := if nested then indirect else helper
+  let md : Meta := ⟨[(0, n), (2, 1), (if nested then 7 else 5, 10)], []⟩
+  let doors := if expose then helper.funcs else helper.funcs.take 1
+  match typeProgram helper md doors with
+  | .ok _ => true
+  | .error _ => false
+
+#guard verifies 10
+#guard verifies 11
+#guard !(verifies 9)
+#guard !(verifies 10 true)
+#guard verifies 10 false true
+#guard !(verifies 9 false true)
+
+open HairyCairoSpec
+open HairyCairoSpec.Refine.TypedFlow HairyCairoSpec.Refine.TypedFlow.Safe
+
+-- A checked signature cannot ask for extra slack at an external door.
+example (a : Nat) (h : opensWith 0 [.gas a, .cells 1, .cells 2]) : a = 0 := by
+  simp only [opensWith, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+  rcases h.1.1 with e | bad
+  · cases e
+    rfl
+  · cases bad
+
+end RefundControls
+
+namespace FinalizeControls
+
+open HairyCairoSpec
+
+-- The EC-op record alone does not assert membership of the output on the
+-- curve. A call rule still needs the accumulator invariant to finalize it.
+example {H : Sierra.Heap} {r u v p x y k a b : Felt}
+    (record : Sierra.Builtin.ecOp.Record H r [u,v,x,y,k] [a,b]) (off : ¬ Sierra.Curve.On a b) :
+    (Sierra.Curve.addMul H).rel 0 [[r],[u,v,p],[k],[x,y]] [[r + Felt.ofNat' 7],[a,b,p]] ∧
+    ¬ (Sierra.Curve.finalize H).pre [[a,b,p]] := by
+  constructor
+  · exact ⟨rfl, r, u, v, p, k, x, y, a, b, rfl, rfl, record⟩
+  · rintro ⟨_, _, _, _, _, e, on, _⟩
+    cases e
+    exact off on
+
+end FinalizeControls
