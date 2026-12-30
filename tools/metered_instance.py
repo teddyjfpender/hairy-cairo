@@ -3,6 +3,7 @@
 Only the compiled class fields and nominal type trees become Lean literals.
 Caller-provided method names, filenames and free-form text never enter Lean.
 """
+from collections import deque
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from graphlib import TopologicalSorter
 from pathlib import Path
@@ -206,7 +207,7 @@ def compile_module(lean, env, work, name, data):
     (work / f"{name}.lean").write_bytes(data)
     result = subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true",
                              "-DautoImplicit=false", "-o", f"{name}.olean", f"{name}.lean"],
-                            cwd=work, env=env, timeout=300, capture_output=True, text=True)
+                            cwd=work, env=env, timeout=900, capture_output=True, text=True)
     require(result.returncode == 0 and not result.stderr,
             f"Lean failed on {name}: " + (result.stderr + result.stdout)[:700])
     return result.stdout
@@ -224,10 +225,16 @@ def compile_closure(lean, env, work, files):
     order.prepare()
     jobs = int(os.environ.get("HC_CHECK_JOBS") or 2)
     require(jobs > 0, "HC_CHECK_JOBS must be positive")
+    # Keep waiting work outside the executor. On a failed import only
+    # already running siblings finish. A serial worker stops immediately.
+    ready = deque()
     active = {}
-    with ThreadPoolExecutor(max_workers=min(jobs, 3)) as pool:
+    width = min(jobs, 3)
+    with ThreadPoolExecutor(max_workers=width) as pool:
         while order.is_active():
-            for module in order.get_ready():
+            ready.extend(order.get_ready())
+            while ready and len(active) < width:
+                module = ready.popleft()
                 future = pool.submit(compile_module, lean, env, work, module, files[module])
                 active[future] = module
             for finished in wait(active, return_when=FIRST_COMPLETED).done:

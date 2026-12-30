@@ -4,6 +4,8 @@ test_metered_class.py runs the separate cold-build check on each original pair.
 """
 from copy import deepcopy
 from pathlib import Path
+import os
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -18,6 +20,28 @@ from contract_coverage import RECORD, REQUIRED, coverage, proof_inputs  # noqa: 
 
 
 class PrivateBuild(unittest.TestCase):
+    def test_serial_timeout_does_not_drain_the_unstarted_branches(self):
+        files = {f"MeteredBranch{i}": b"" for i in range(10)}
+        files["MeteredResult"] = b"import MeteredBranch0\n"
+        timeout = subprocess.TimeoutExpired(["lean"], 900)
+        with patch.dict(os.environ, HC_CHECK_JOBS="1"), \
+                patch.object(instance, "compile_module", side_effect=timeout) as compile_one:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                instance.compile_closure(None, {}, None, files)
+        self.assertEqual(compile_one.call_count, 1)
+        self.assertEqual(compile_one.call_args.args[3], "MeteredBranch0")
+
+    def test_ready_queue_retains_every_branch(self):
+        files = {f"MeteredBranch{i}": b"" for i in range(13)}
+        files["MeteredResult"] = b"".join(f"import {k}\n".encode() for k in files)
+        for workers in ("1", "2", "3", "8"):
+            with self.subTest(workers=workers), patch.dict(os.environ, HC_CHECK_JOBS=workers), \
+                    patch.object(instance, "compile_module") as compile_one:
+                instance.compile_closure(None, {}, None, files)
+                names = [call.args[3] for call in compile_one.call_args_list]
+                self.assertCountEqual(names, files.keys())
+                self.assertEqual(names[-1], "MeteredResult")
+
     def test_closure_orders_dependencies_and_fails_closed(self):
         files = {"MeteredConsumer": b"import MeteredLeft\nimport MeteredRight\n",
                  "MeteredLeft": b"import MeteredBase\n", "MeteredRight": b"import MeteredBase\n",
