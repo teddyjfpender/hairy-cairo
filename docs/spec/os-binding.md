@@ -407,6 +407,12 @@ comes from the OS frame. The interpreter checks its relation to the input, the r
 and the value at the first OS cell. For the caller, 242 pinned instruction words
 support the Lean fragment proofs. A further 118 words support the concrete VM run.
 
+The [paired replay](os-loader-run.md#two-calls-in-one-execution) repeats this same
+OS execution in a second stack inside one loader loop. The 981,598 checked
+transitions include the handoff to the next invocation and the two loop returns.
+The separate result measures a repeated local task, with the original block and
+the original OS program.
+
 This experiment uses a locally chosen relocation, task count, caller and program
 hash function. It supplies an example of the direct path and leaves the actual SHARP
 schedule, inner layout, recursive layers, missing OS builtin outputs and deployment
@@ -512,6 +518,9 @@ and tests seven changes to the task count, instruction image, range cells or clo
 "$work/env/bin/python" -I tools/check_os_loader_cut.py --runner "$runner" \
   --checker checker/.lake/build/bin/hc-os-trace --controls
 ```
+
+Add `--twice` to reproduce the two-task record and the extra control that omits
+one task from the count.
 
 With the four [historical archives](os-replay.md#reproduction) in `$work`, run the
 boundary checks and synthetic subset controls together or individually.

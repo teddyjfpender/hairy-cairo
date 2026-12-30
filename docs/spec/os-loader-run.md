@@ -86,6 +86,40 @@ range cell outside the limit, remove that cell, replace the incoming
 range pointer, set the task count to zero or two, and change the closing
 frame. Each change must be rejected by the loader checks themselves.
 
+## Two calls in one execution
+
+Use `--twice` to exercise the handoff to a second direct invocation
+and both saved loop returns. The loader reads a count of two. It loads
+the same program twice and each entry uses the same OS main address.
+Each execution has its own stack, return frame, builtin intervals and
+extra segment. This test reuses the block 20,217,068 execution. It
+makes no claim about a second historical block.
+
+```sh
+"$work/env/bin/python" -I tools/check_os_loader_cut.py --runner "$runner" \
+  --checker checker/.lake/build/bin/hc-os-trace --twice --controls
+```
+
+The [paired record](../../conformance/starknet-host/os-loader-paired.json)
+covers 981,598 consecutive transitions on 1,114,314 sparse cells.
+The loader reserves the first 22 range cells for its validators. The
+second OS interval starts at the first one's exact endpoint.
+
+| Observation | First task | Second task |
+| --- | ---: | ---: |
+| OS entry row | 131,453 | 621,922 |
+| OS closing row | 490,097 | 980,566 |
+| Loader resume row | 490,122 | 980,591 |
+| Range start | 1,121,680 | 1,138,165 |
+| Range split | 1,137,623 | 1,154,108 |
+| Range end | 1,138,165 | 1,154,650 |
+
+The paired test adds an eighth control. It changes the count to one
+and leaves both OS bodies in the trace. The alleged final continuation
+then exits the loader to call the second OS, so verification fails.
+
+## Scope
+
 The checker proves properties of the supplied execution. It does not
 identify a private SHARP trace, unpack the recursive aggregator, identify
 the registered inner tasks or derive the deployed builtin semantics.

@@ -25,6 +25,7 @@ from check_os_snapshot import MAIN_BUILTINS, same  # noqa: E402
 BASE, TABLE_FP, TASK_FP, STACK = 1, 2000, 3000, 4096
 EXEC, SENTINEL = 1183, 2**20
 JOINED = binding.BINDING.with_name("os-loader-joined.json")
+PAIRED = binding.BINDING.with_name("os-loader-paired.json")
 N = len(MAIN_BUILTINS)
 CELL = struct.Struct("<Q32s")
 
@@ -216,8 +217,8 @@ def execute(pin, main, program, length, sizes, selected=tuple(range(N))):
     return vector(rc, N)
 
 
-def direct(pin, main, program, length, sizes, capture=None):
-    """Run the full one-task simple-loader path except the task body. Use the Pedersen branch."""
+def direct(pin, main, program, length, sizes, capture=None, copies=1):
+    """Run the simple loader around one or two copies of the same task, using Pedersen."""
     from starkware.cairo.lang.vm.crypto import pedersen_hash
     from starkware.cairo.lang.vm.vm_core import RunContext, VirtualMachine
 
@@ -235,34 +236,45 @@ def direct(pin, main, program, length, sizes, capture=None):
     # Separate execution, program and builtin intervals in this local relocation.
     names = [int.from_bytes(name.encode(), "big") for name in MAIN_BUILTINS]
     header = [len(program)+N+3, 0, main, N, *names, *program]
-    segment = 2**44 if capture is None else 500000
+    binding.require(copies in (1, 2), "direct task copies")
+    segment = 2**44 if capture is None else 500000*copies
     target = segment+4+N+main
     write(segment, header)
     cursor = segment+len(header)
-    incoming, bases, stops = [], [], []
-    overhead = [3, 3*header[0], N] + [0]*(N-3)
-    for size, width, own in zip(sizes, binding.WIDTHS, overhead, strict=True):
+    incoming, tasks = [], [{"bases": [], "stops": []} for _ in range(copies)]
+    for j, (size, width) in enumerate(zip(sizes, binding.WIDTHS, strict=True)):
         binding.require(0 <= size < 2**64 and size % width == 0, "builtin size")
         incoming.append(cursor)
-        cursor += own
-        bases.append(cursor)
-        cursor += size
-        stops.append(cursor)
+        if j == 0:
+            cursor += 1  # One task count for the entire output.
+        if j == 2:
+            cursor += N*copies  # All loader validation rows precede all task rows.
+        for task in tasks:
+            if j == 0:
+                cursor += 2  # Each output is prefixed with its length and commitment.
+            if j == 1:
+                cursor += 3*header[0]  # Each program load computes a fresh hash.
+            task["bases"].append(cursor)
+            cursor += size
+            task["stops"].append(cursor)
     binding.require(cursor < 2**64, "relocated builtin address")
     # Populate each complete Pedersen instance with the library result. The hash_chain
     # instructions read these exact cells while computing the output header.
     acc = header[-1]
     for i, value in enumerate(reversed(header[:-1])):
         result = pedersen_hash(value, acc)
-        write(incoming[1]+3*i, [value, acc, result])
+        for task in tasks:
+            write(task["bases"][1]-3*header[0]+3*i, [value, acc, result])
         acc = result
-    write(incoming[0], [1, 2+sizes[0], acc])
+    mem[incoming[0]] = copies
     counts = [v//w for v, w in zip(sizes, binding.WIDTHS, strict=True)]
-    write(incoming[2], counts)
+    for i, task in enumerate(tasks):
+        write(task["bases"][0]-2, [2+sizes[0], acc])
+        write(incoming[2]+i*N, counts)
     g = TABLE_FP if capture is None else EXEC+13
-    halt = 0 if capture is None else SENTINEL
+    halt = 0 if capture is None else SENTINEL*copies
     write(g-13, [*incoming, halt, halt])
-    mem[g] = bases[2]
+    mem[g] = tasks[0]["bases"][2]
     start = RunContext(memory=mem, pc=BASE+665, ap=g, fp=g, prime=binding.P)
     vm = VirtualMachine(program=stripped, run_context=start, hint_locals={}, program_base=BASE)
     ctx = vm.run_context
@@ -272,8 +284,8 @@ def direct(pin, main, program, length, sizes, capture=None):
     def reach(destination):
         while ctx.pc != destination:
             pc = ctx.pc - BASE
-            binding.require(pc in code, f"unexpected single-task pc {pc}")
-            binding.require(vm.current_step < 2500 + 12*len(header), "single-task step budget")
+            binding.require(pc in code, f"unexpected direct pc {pc}")
+            binding.require(vm.current_step < copies*(2500 + 12*len(header)), "direct step budget")
             visits[pc] += 1
             if pc == 791:
                 mem[ctx.ap] = 0  # Pedersen hash function.
@@ -285,89 +297,121 @@ def direct(pin, main, program, length, sizes, capture=None):
                 mem[ctx.ap-1] = mem[ctx.fp-4]//2
             vm.step()
 
-    reach(target)
-    args = ctx.ap-N-2
-    same("direct entry", (ctx.fp, vector(args, N+2)), (ctx.ap, [*bases, f, BASE+631]))
-    same("direct tables", vector(g+12, 2*N), [*names, *binding.WIDTHS])
-    same("load count and incoming cursor", (visits[496], mem[f]), (header[0], incoming[2]))
-    same("initial split", mem[g+3], bases[2])
-    if capture is not None:
-        capture.update(mem=mem, program=segment+4+N, args=args, bases=bases, fp=f, extra=cursor,
-                       boundary=vm.current_step)
-    end_ap = args+length
-    binding.require(end_ap+1024 < segment, "local execution extent")
-    # Resume at the return PC with the already checked boundary, as in execute().
-    write(end_ap-N, stops)
-    write(f+19, stops)
-    ctx.pc, ctx.ap, ctx.fp = mem[args+N+1], end_ap, mem[args+N]
+    for i, task in enumerate(tasks):
+        reach(target)
+        bases, stops = task["bases"], task["stops"]
+        args = ctx.ap-N-2
+        same("direct entry", (ctx.fp, vector(args, N+2)), (ctx.ap, [*bases, f, BASE+631]))
+        same("direct tables", vector(g+12, 2*N), [*names, *binding.WIDTHS])
+        same("load count and incoming cursor", (visits[496], mem[f]), ((i+1)*header[0], incoming[2]+i*N))
+        same("initial split", mem[g+3], tasks[0]["bases"][2])
+        task.update(args=args, fp=f, boundary=vm.current_step)
+        end_ap = args+length
+        binding.require(end_ap+1024 < segment, "local execution extent")
+        # Resume at the return PC with the already checked boundary, as in execute().
+        write(end_ap-N, stops)
+        write(f+19, stops)
+        ctx.pc, ctx.ap, ctx.fp = mem[args+N+1], end_ap, mem[args+N]
+        if i+1 < copies:
+            # The next task frame is 346 cells beyond the previous OS closing AP.
+            f = (end_ap-21)+346
     reach(halt)
     same("final return FP", ctx.fp, halt)
     if capture is not None:
-        capture.update(trace=vm.trace, end=ctx.ap)
+        capture.update(mem=mem, program=segment+4+N, tasks=tasks, extra=cursor, halt=halt,
+                       trace=vm.trace, end=ctx.ap)
     same("simple-loader returns", vector(ctx.ap-N, N), stops)
     same("post-loop vector", mem[g+34], f+19)
-    same("validator and bit checks", [visits[58], visits[776], visits[785]], [N, 64, 2])
-    same("final range interval", (mem[g], mem[f+21]), (incoming[2]+N, stops[2]))
-    same("direct path step count", vm.current_step, 1339 + 8*header[0])
-    return vm.current_step, header[0], acc
+    same("validator and bit checks", [visits[58], visits[776], visits[785]], [N*copies, 64, copies+1])
+    same("final range interval", (mem[g], mem[f+21]), (incoming[2]+N*copies, stops[2]))
+    # Each extra task adds its own load, call, validation, 19 dispatch
+    # steps and one return from the recursive loop.
+    same("direct path step count", vm.current_step, 658 + copies*(681 + 8*header[0]))
+    return vm.current_step, header[0]*copies, acc
 
 
 def coordinates(result, body, steps):
-    """Read the concrete cuts of OsLoaderLink.single in the one relocated memory."""
-    mem, rows = result["mem"], result["trace"]
-    cut_pcs = (665, 670, 679, 723, 587, 612, 621, 630, 631, 656, 746, 752, 757, 768)
-    cuts = {}
+    """Read the physical task windows from the segmented replay and loader VM."""
+    mem, rows, tasks = result["mem"], result["trace"], result["tasks"]
+    count = len(tasks)
+    setup = (665, 670, 679, 723)
+    task_pcs = (587, 612, 621, 630, 631, 656)
+    finish = (746, 752, 757, 768)
+    expected = setup + task_pcs*count + finish
+    cuts, order = {pc: [] for pc in expected}, []
+    resumed = 0
     for i, row in enumerate(rows):
+        if resumed < count and i == tasks[resumed]["boundary"]:
+            resumed += 1
         pc = row.pc-BASE
-        if pc in cut_pcs:
-            binding.require(pc not in cuts, "duplicated caller cut")
-            cuts[pc] = (i + (steps if i >= result["boundary"] else 0), row.ap, row.fp)
-    same("caller cuts in order", tuple(cuts), cut_pcs)
-    same("setup steps", cuts[587][0]-cuts[723][0], 27)
-    same("entry steps", result["boundary"]-cuts[621][0], 200)
-    same("resume at return", cuts[631][0], result["boundary"]+steps)
-    same("validation steps", cuts[656][0]-cuts[631][0], 389)
-    g, x, f = cuts[665][2], cuts[723][1], cuts[621][2]
-    same("frame addresses", (g, x, f), (EXEC+13, g+35, x+28))
-    same("simple header", (mem[mem[g-13]], mem[x+16]), (1, 1))
-    same("table addresses", (mem[f-5], mem[f-4]), (g+12, g+23))
-    same("target and width", (mem[f+6], mem[f+5]), (result["program"]+16090, N))
-    same("saved task call", (mem[f-2], mem[f-1]), (x+19, BASE+801))
-    same("saved loop call", (mem[x+17], mem[x+18]), (g, BASE+746))
-    task_frame = result["args"]+N+2
-    same("OS frame", task_frame, cuts[621][1]+154)
+        if pc in cuts:
+            order.append(pc)
+            cuts[pc].append((i+resumed*steps, row.ap, row.fp))
+    same("caller cuts in order", tuple(order), expected)
+    same("setup steps", cuts[587][0][0]-cuts[723][0][0], 27)
+    g, x = cuts[665][0][2], cuts[723][0][1]
+    same("initial frame addresses", (g, x), (EXEC+13, g+35))
+    same("simple header", mem[mem[g-13]], count)
     exits = [(i, ap, fp) for i, (s, pc, ap, fp) in enumerate(replay.REGS.iter_unpack(body.read_bytes()))
              if (s, pc) == (0, 16148)]
-    (i, ap, fp), = exits
-    z = result["args"]+ap
-    same("OS closing frame", result["args"]+fp, task_frame)
-    same("OS return registers", cuts[631][1:], (z+21, f))
-    same("validation return registers", cuts[656][1:], (z+329, f))
-    same("bit check registers", cuts[752][1:], (z+345, g))
-    received, begin, split, end = mem[g-11], mem[f+9], mem[task_frame+5], mem[f+21]
-    same("range cursor before validation", (mem[x+21], mem[f]), (received, received))
-    same("task range input", (mem[g], mem[g+3], mem[task_frame-11]), (begin,)*3)
-    same("validation cursor", (received+11, mem[z+328], mem[z+338]), (begin,)*3)
-    same("OS endpoint", (mem[task_frame+8], mem[z+12], mem[z+344], mem[result["end"]-9]), (end,)*4)
-    binding.require(0 < received < begin <= split <= end < SENTINEL, "local range interval")
-    same("transaction range length", mem[begin], end-split)
+    (closing, ap, fp), = exits
+    received = mem[g-11]
+    next_range = received + count*N
+    saved = (g, BASE+746)
+    windows = []
+    for i, task in enumerate(tasks):
+        entry = task["boundary"]+i*steps
+        start, a, f = cuts[621][i]
+        same("entry steps", entry-start, 200)
+        same("resume at return", cuts[631][i][0], entry+steps)
+        same("validation steps", cuts[656][i][0]-cuts[631][i][0], 389)
+        if i:
+            same("recursive dispatch", cuts[587][i][0]-cuts[656][i-1][0], 19)
+        same("task frame", (f, mem[x+16]), (x+28, count-i))
+        same("table addresses", (mem[f-5], mem[f-4]), (g+12, g+23))
+        same("target and width", (mem[f+6], mem[f+5]), (result["program"]+16090, N))
+        same("saved task call", (mem[f-2], mem[f-1]), (x+19, BASE+801))
+        same("saved loop call", (mem[x+17], mem[x+18]), saved)
+        task_frame = task["args"]+N+2
+        same("OS frame", task_frame, a+154)
+        z = task["args"]+ap
+        same("OS closing frame", task["args"]+fp, task_frame)
+        same("OS return registers", cuts[631][i][1:], (z+21, f))
+        same("validation return registers", cuts[656][i][1:], (z+329, f))
+        begin, split, end = mem[f+9], mem[task_frame+5], mem[f+21]
+        cursor = received + i*N
+        same("range cursor before validation", (mem[x+21], mem[f]), (cursor, cursor))
+        same("task range input", (begin, mem[task_frame-11]), (next_range, next_range))
+        same("validation cursor", mem[z+328], cursor+N)
+        same("OS endpoint", (mem[task_frame+8], mem[z+12]), (end, end))
+        binding.require(0 < received < begin <= split <= end < result["halt"], "local range interval")
+        same("transaction range length", mem[begin], end-split)
+        windows.append({"os_start": begin, "os_split": split, "os_stop": end,
+                        "os_entry_step": entry, "os_exit_step": entry+closing,
+                        "loader_resume_step": entry+steps})
+        next_range, saved, x = end, (x+19, BASE+807), z+318
+    same("bit check registers", cuts[752][0][1:], (z+345, g))
+    same("initial split", (mem[g], mem[g+3], mem[z+338]), (received+count*N,)*3)
+    same("final endpoint", (mem[z+344], mem[result["end"]-9]), (end, end))
     observed = [mem[k] for k in range(received, end) if k in mem]
     binding.require(all(0 <= v < 2**128 for v in observed), "observed range-check cell")
-    return {"loader_start": received, "os_start": begin, "os_split": split, "os_stop": end,
-            "range_cells_present": len(observed), "os_entry_step": result["boundary"],
-            "os_exit_step": result["boundary"]+i, "loader_resume_step": cuts[631][0],
-            "bit_check_step": cuts[752][0]}
+    same("complete range", len(observed), end-received)
+    bounds = {"loader_start": received, "range_cells_present": len(observed), "bit_check_step": cuts[752][0][0]}
+    return bounds | (windows[0] if count == 1 else {"tasks": windows})
 
 
 def loader_report(cuts):
     """Independent observations from the segmented execution and the saved task boundary."""
-    return " ".join(map(str, ("LOADER_TASKS", 1, cuts["os_entry_step"], cuts["os_exit_step"],
-                              cuts["os_start"], cuts["os_split"], cuts["loader_resume_step"],
-                              cuts["loader_start"], cuts["os_stop"], cuts["range_cells_present"])))
+    tasks = cuts.get("tasks", [cuts])
+    first, last = tasks[0], tasks[-1]
+    return " ".join(map(str, ("LOADER_TASKS", len(tasks), first["os_entry_step"], first["os_exit_step"],
+                              first["os_start"], first["os_split"], last["loader_resume_step"],
+                              cuts["loader_start"], last["os_stop"], cuts["range_cells_present"])))
 
 
 def check_controls(checker, memory, trace, n, layout, cuts, count_address):
     """Each refusal must come from the direct task checks, before the general CPU check."""
+    tasks = cuts.get("tasks", [cuts])
     args = ["665", str(n), *map(str, layout)]
     changed = memory.with_name("control.bin")
     error = "direct loader image, task cuts or range interval failed"
@@ -409,17 +453,20 @@ def check_controls(checker, memory, trace, n, layout, cuts, count_address):
     change_cell(cuts["loader_start"], None)
     change_cell(EXEC+2, 0)
     change_cell(count_address, 0, "direct task count outside CPU budget")
-    change_cell(count_address, 2, "truncated loader invocation")
+    change_cell(count_address, len(tasks)+1, "truncated loader invocation")
+    if len(tasks) > 1:
+        # The claimed final continuation still executes an unreported OS body.
+        change_cell(count_address, 1)
     shutil.copyfile(trace, changed)
     with changed.open("r+b") as data:
-        data.seek(cuts["os_exit_step"] * replay.REGS.size)
+        data.seek(tasks[-1]["os_exit_step"] * replay.REGS.size)
         seg, pc, ap, fp = replay.REGS.unpack(data.read(replay.REGS.size))
-        data.seek(cuts["os_exit_step"] * replay.REGS.size)
+        data.seek(tasks[-1]["os_exit_step"] * replay.REGS.size)
         data.write(replay.REGS.pack(seg, pc, ap, fp+1))
     reject(memory, changed, error)
 
 
-def joined(pin, runner, checker, controls=False):
+def joined(pin, runner, checker, controls=False, copies=1):
     """Relocate the December replay into the local caller and check every transition in Lean."""
     source = binding.BINDING.with_name("os-20217068.zip")
     measurements = json.loads(source.with_suffix(".json").read_text())
@@ -432,43 +479,45 @@ def joined(pin, runner, checker, controls=False):
         steps = measurements["replay"]["steps"]
         replay.runner_trace(runner, pie, body, steps)
         result = {}
-        loader_steps, hashes, program_hash = direct(pin, main, program, length, sizes, capture=result)
-        mem = result["mem"]
-        execution = result["args"]
-        # The two empty return segments point to the actual saved caller frame and PC.
-        # All other segments have their own disjoint locations, including the extra segment.
-        addresses = [result["program"], execution, *result["bases"], result["fp"], BASE+631,
-                     result["extra"]]
+        loader_steps, hashes, program_hash = direct(pin, main, program, length, sizes, capture=result, copies=copies)
+        mem, halt = result["mem"], result["halt"]
+        tasks = result["tasks"]
         with zipfile.ZipFile(pie) as archive:
             meta = json.loads(archive.read("metadata.json"))
             extra, = meta["extra_segments"]
             same("extra segment", extra["index"], 15)
             spans = [len(program), length, *sizes, 0, 0, extra["size"]]
-            binding.require(addresses[-1]+spans[-1] < SENTINEL, "combined memory extent")
+            binding.require(result["extra"]+copies*spans[-1] < halt, "combined memory extent")
 
             def locate(s, offset, endpoint=False):
                 binding.require(0 <= s < len(spans) and 0 <= offset < spans[s]+int(endpoint),
                                 "relocation outside recorded segment")
                 return addresses[s]+offset
 
-            # MemoryDict rejects conflicts between caller and callee. Preserve every original
-            # sparse cell. No ordinary builtin output is added to the OS segment.
-            seen = bytearray(SENTINEL)
-            with archive.open("memory.bin") as cells:
-                while block := cells.read(65536*CELL.size):
-                    binding.require(len(block) % CELL.size == 0, "truncated PIE cell")
-                    for index, value in CELL.iter_unpack(block):
-                        binding.require(index >> 63, "missing address tag")
-                        addr = locate(*replay.address(index))
-                        binding.require(not seen[addr], "repeated PIE cell")
-                        seen[addr] = 1
-                        word = int.from_bytes(value, "little")
-                        if word >> 255:
-                            binding.require(word - 2**255 < 2**63, "noncanonical pointer")
-                            word = locate(*replay.address(word), endpoint=True)
-                        binding.require(word < binding.P, "noncanonical felt")
-                        mem[addr] = word
-            del seen
+            # The return placeholders resolve to each task's own caller. The program
+            # segment is shared, while the extra segments are disjoint.
+            for i, task in enumerate(tasks):
+                addresses = [result["program"], task["args"], *task["bases"], task["fp"], BASE+631,
+                             result["extra"]+i*spans[-1]]
+                task["addresses"] = addresses
+                # MemoryDict rejects conflicts between caller and callee. Preserve every original
+                # sparse cell. No ordinary builtin output is added to the OS segment.
+                seen = bytearray(halt)
+                with archive.open("memory.bin") as cells:
+                    while block := cells.read(65536*CELL.size):
+                        binding.require(len(block) % CELL.size == 0, "truncated PIE cell")
+                        for index, value in CELL.iter_unpack(block):
+                            binding.require(index >> 63, "missing address tag")
+                            addr = locate(*replay.address(index))
+                            binding.require(not seen[addr], "repeated PIE cell")
+                            seen[addr] = 1
+                            word = int.from_bytes(value, "little")
+                            if word >> 255:
+                                binding.require(word - 2**255 < 2**63, "noncanonical pointer")
+                                word = locate(*replay.address(word), endpoint=True)
+                            binding.require(word < binding.P, "noncanonical felt")
+                            mem[addr] = word
+                del seen
 
         # The direct loader path checks the complete CPU trace, candidate cuts and range
         # cells after relocation. The separate OS replay checks the individual contracts
@@ -476,7 +525,7 @@ def joined(pin, runner, checker, controls=False):
         memory, trace = root / "memory.bin", root / "trace.bin"
         end = result["end"]
         def encode(addr):
-            binding.require(BASE <= addr < SENTINEL, "combined address")
+            binding.require(BASE <= addr < halt, "combined address")
             if addr < EXEC:
                 return 0, addr-BASE
             return (1, addr-EXEC) if addr < end else (2, addr-end)
@@ -491,9 +540,12 @@ def joined(pin, runner, checker, controls=False):
                 binding.require(EXEC <= ap <= end and EXEC <= fp <= end, "combined stack")
                 dest.write(replay.REGS.pack(*encode(pc), ap-EXEC, fp-EXEC))
 
+            at_row = {t["boundary"]: t for t in tasks}
             for i, step in enumerate(result["trace"]):
-                if i == result["boundary"]:
-                    same("caller resumes", (step.pc, step.ap, step.fp), (BASE+631, execution+length, result["fp"]))
+                if i in at_row:
+                    task = at_row[i]
+                    execution, addresses = task["args"], task["addresses"]
+                    same("caller resumes", (step.pc, step.ap, step.fp), (BASE+631, execution+length, task["fp"]))
                     for j, (s, pc, ap, fp) in enumerate(replay.REGS.iter_unpack(body.read_bytes())):
                         regs = (locate(s, pc), locate(1, ap, True), locate(1, fp, True))
                         if j == 0:
@@ -501,12 +553,12 @@ def joined(pin, runner, checker, controls=False):
                         row(*regs)
                 row(step.pc, step.ap, step.fp)
         cuts = coordinates(result, body, steps)
-        n = steps + loader_steps
+        n = copies*steps + loader_steps
         same("joined trace length", trace.stat().st_size, replay.REGS.size*n)
-        layout = [EXEC-BASE, end-EXEC, SENTINEL-end] + [0]*12
+        layout = [EXEC-BASE, end-EXEC, halt-end] + [0]*12
         cell_count = len(mem)
         count_address = mem[EXEC]
-        del mem, result
+        del mem, result, tasks, task
         gc.collect()
         report = subprocess.check_output([checker.resolve(), memory, trace, "665", str(n), *map(str, layout)],
                                          text=True)
@@ -520,12 +572,13 @@ def joined(pin, runner, checker, controls=False):
             memory_hash = hashlib.file_digest(data, "sha256").hexdigest()
             trace_hash = hashlib.file_digest(rows, "sha256").hexdigest()
         return {"block": first, "cuts": cuts, "program_hash_pedersen": hex(program_hash), "pedersen_instances": hashes,
-                "loader_steps": loader_steps, "os_steps": steps, "steps": n, "memory_cells": cell_count,
+                "loader_steps": loader_steps, "os_steps": copies*steps, "steps": n, "memory_cells": cell_count,
                 "memory_sha256": memory_hash, "trace_sha256": trace_hash}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--twice", action="store_true", help="join the same pinned body twice in one loader loop")
     parser.add_argument("--controls", action="store_true", help="mutate the joined loader memory and trace")
     parser.add_argument("--subsets", action="store_true", help="exercise all ordered subsets on synthetic frames")
     parser.add_argument("--simple", action="store_true", help="run the full local caller on historical boundaries")
@@ -535,19 +588,21 @@ def main():
     args = parser.parse_args()
     if bool(args.runner) != bool(args.checker):
         parser.error("the December replay requires both --runner and --checker")
-    if args.controls and not args.runner:
-        parser.error("--controls requires --runner and --checker")
+    if (args.controls or args.twice) and not args.runner:
+        parser.error("--controls and --twice require --runner and --checker")
     if args.simple and not args.pie:
         parser.error("--simple requires at least one historical PIE")
     if not args.pie and not args.subsets and not args.runner:
         parser.error("supply a historical PIE, --subsets or --runner with --checker")
     pin = json.loads(binding.BINDING.read_text())
     if args.runner:
-        observation = joined(pin, args.runner, args.checker, controls=args.controls)
-        same("combined CPU observation", observation, json.loads(JOINED.read_text()))
+        observation = joined(pin, args.runner, args.checker, controls=args.controls, copies=2 if args.twice else 1)
+        fixture = PAIRED if args.twice else JOINED
+        same("combined CPU observation", observation, json.loads(fixture.read_text()))
         print(json.dumps(observation, sort_keys=True))
         if args.controls:
-            print("Rejected seven changes to the direct loader image, count, range or frame.")
+            changes = "eight" if args.twice else "seven"
+            print(f"Rejected {changes} changes to the direct loader image, count, range or frame.")
     if args.subsets:
         for mask in range(1 << N):
             subset = tuple(i for i in range(N) if mask & (1 << i))

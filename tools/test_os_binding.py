@@ -73,6 +73,28 @@ class OuterPage(unittest.TestCase):
         self.assertEqual(cuts.loader_report(obs),
                          "LOADER_TASKS 1 131453 490097 569036 584979 490122 569025 585521 16496")
 
+    def test_repeated_fixture_cuts(self):
+        single = json.loads(cuts.JOINED.read_text())
+        pair = json.loads(cuts.PAIRED.read_text())
+        self.assertEqual(pair["block"], single["block"])
+        self.assertEqual(pair["program_hash_pedersen"], single["program_hash_pedersen"])
+        self.assertEqual(pair["pedersen_instances"], 2*single["pedersen_instances"])
+        self.assertEqual(pair["os_steps"], 2*single["os_steps"])
+        self.assertEqual(pair["loader_steps"], 2*single["loader_steps"]-658)
+        self.assertEqual(pair["steps"], pair["os_steps"]+pair["loader_steps"])
+        obs = pair["cuts"]
+        first, last = obs["tasks"]
+        self.assertEqual(first["os_start"]-obs["loader_start"], 2*len(binding.MAIN_BUILTINS))
+        self.assertEqual(first["os_stop"], last["os_start"])
+        self.assertEqual(last["os_stop"]-obs["loader_start"], obs["range_cells_present"])
+        self.assertLess(first["loader_resume_step"], last["os_entry_step"])
+        self.assertLess(last["loader_resume_step"], obs["bit_check_step"])
+        for task in obs["tasks"]:
+            self.assertEqual(task["loader_resume_step"]-task["os_entry_step"], single["os_steps"])
+            self.assertEqual(task["os_stop"]-task["os_split"], 542)
+        self.assertEqual(cuts.loader_report(obs),
+                         "LOADER_TASKS 2 131453 490097 1121680 1137623 980591 1121658 1154650 32992")
+
     def test_loader_controls_require_specific_refusals(self):
         def cell(seg, index, value):
             return cuts.CELL.pack((1 << 63) + (seg << 47) + index, value.to_bytes(32, "little"))
@@ -432,6 +454,7 @@ class OuterPage(unittest.TestCase):
         value = compute_program_hash_chain(program, HashFunction.PEDERSEN)
         sizes = [2*w for w in binding.WIDTHS]
         self.assertEqual(cuts.direct(self.pin, 0, [23], 112, sizes), (1459, 15, value))
+        self.assertEqual(cuts.direct(self.pin, 0, [23], 112, sizes, copies=2), (2260, 30, value))
 
     @unittest.skipUnless(find_spec("starkware"), "use the OS rebuild environment")
     def test_snapshot_boundary(self):

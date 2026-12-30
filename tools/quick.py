@@ -116,7 +116,7 @@ RULES = [
     ("tools/check_os_receipts.py conformance/starknet-host/os-receipts.json "
      "tools/check_os_inclusion.py conformance/starknet-host/os-inclusion.json "
      "tools/check_os_binding.py tools/check_os_loader_cut.py tools/check_os_replay.py tools/check_os_columns.py tools/check_os_snapshot.py conformance/starknet-host/os-binding.json "
-     "conformance/starknet-host/os-loader-joined.json conformance/starknet-host/os-20217068.json conformance/starknet-host/os-20217068.zip "
+     "conformance/starknet-host/os-loader-joined.json conformance/starknet-host/os-loader-paired.json conformance/starknet-host/os-20217068.json conformance/starknet-host/os-20217068.zip "
      "spec/HairyCairoSpec/Trust/OsLoader*.lean spec/HairyCairoSpec/Trust/OsValidate*.lean", "test_os_binding.py"),
     ("tools/check_vm_agreement.py", "test_vm_agreement.py"),
     ("tools/_stand_in.py", "test_certify.py:mismatches,lying-projects,forged-lir-sierra"),
