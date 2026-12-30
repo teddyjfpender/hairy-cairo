@@ -242,6 +242,10 @@ in any case.
 | `HOST-CLASS: control flow` | The checker has no rule for a jump or a call somewhere in this code, for example before a table of constants. Then it refuses the whole class. | Nothing is wrong. No change of the contract is needed. |
 | `HOST-CLASS` | The model of a call does not cover something in the class, such as a system call that it does not have, a dictionary, or a result type of its own. | Nothing is wrong. No change of the contract is needed. |
 | `the model of a call has no messages from L1` | An L1 handler. The claims cover only external entry points and the constructor. | Nothing is wrong. No change of the contract is needed. |
+| `OBL-BYTE-ENTRY` | The metadata selector, signature or code offset does not match the class. | Rebuild the dispatch table and witness from the same class. |
+| `OBL-BYTE-RECEIPT` | A metadata request, reply, result or state transition differs from the testing host. | Check the first differing exchange and the state before the call. |
+| `OBL-METERED-IMAGE` | The minimal wrapper has a different frame size, invalid input or an invalid append on panic. | Check the argument widths, span bounds and panic payload in the supplied memory. |
+| `HOST-IMAGE` | A concrete call fails dispatch, admission, host conformance or its instruction bounds. | Check the selected entry, gas, replies and execution trace against the compiled class. |
 | `OBL-CLASS-TABLE`, `OBL-COST-BIND` | The table of entry points or the gas costs do not fit the class | This is a fault in `hc`. Please report it, with the class. |
 
 ### A claim about the Cairo source was refused
