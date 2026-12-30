@@ -280,6 +280,20 @@ lower budget can stop the parent before a child enters. Such calls in a
 nonempty registry are outside this paired profile. The original empty
 registry class claim is unchanged.
 
+To compare longer sequences with the Rust testing runner, run the
+[history test](../../tools/test_metered_policy_histories.py). It uses
+both policy images and a real getter after every decrease. The generated
+cases avoid the fixed boundary budgets. The default seed is `165319`.
+Pass `--seed` to repeat a different set. The result counts each branch
+and hashes the parent call summaries. This command exercises the Rust runner
+independently of the Lean proofs.
+
+```sh
+python3 -IB tools/test_metered_policy_histories.py \
+  --oracle "$PWD/rs/target/release/hc-oracle" \
+  --runner "$PWD/build/runners/release/o2-run" --scarb "$(command -v scarb)"
+```
+
 ### Exercise late counter failures
 
 The differential suite runs a second 19-call history on the original

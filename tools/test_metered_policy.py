@@ -140,7 +140,7 @@ POLICY_SLOT = "37631361649794547362406549294116213066601928955269303230093176446
 DECREASED = "364451368385661037075321874576483508309644891427381190745986300576661518140"
 
 
-def linked_journal(allowed, balance, amount, budget, refused):
+def expected_journal(allowed, balance, amount, budget, refused):
     """Predict all attempted operations, even the ones that roll back."""
     left = budget - 119400 - 1570
     ops = [["StorageRead", str(budget-63400), "0", POLICY_SLOT, str(budget-68400), "0", "42"],
@@ -162,6 +162,19 @@ def linked_journal(allowed, balance, amount, budget, refused):
         return ops, balance
     ops.append(emit + [str(left-10900), "0"])
     return ops, balance-amount
+
+
+def check_pair(item, selector, caller, allowed, balance, amount, budget, refused):
+    p, c = item["parent"], item["child"]
+    same((p["caller"], p["address"], p["selector"]), (str(caller), "77", selector),
+         "linked parent context")
+    same((c["caller"], c["address"], c["selector"], c["gas"]-c["left"], c["steps"],
+          c["panic"], c["values"], c["effects"]),
+         ("77", "42", str(SELECTOR), 1570, 16, False, ["1" if allowed else "0"], []),
+         "linked child result")
+    ops, balance = expected_journal(allowed, balance, amount, budget, refused)
+    same(p["effects"], ops, "linked parent journal")
+    return balance
 
 
 def linked(name, rows, resources, selectors):
@@ -201,15 +214,7 @@ def linked(name, rows, resources, selectors):
          "linked branches")
     balance = 7
     for (caller, amount, budget), item in zip(CHAIN, history, strict=True):
-        p, c = item["parent"], item["child"]
-        same((p["caller"], p["address"], p["selector"]), (str(caller), "77", selectors[228]),
-             "linked parent context")
-        same((c["caller"], c["address"], c["selector"], c["gas"]-c["left"], c["steps"],
-              c["panic"], c["values"], c["effects"]),
-             ("77", "42", str(SELECTOR), 1570, 16, False, ["1" if allowed else "0"], []),
-             "linked child result")
-        ops, balance = linked_journal(allowed, balance, amount, budget, refused)
-        same(p["effects"], ops, "linked parent journal")
+        balance = check_pair(item, selectors[228], caller, allowed, balance, amount, budget, refused)
     same(final["effects"], [["StorageRead", "5000", "0", counter.KEY, "0", "0", str(balance)]],
          "linked getter journal")
     gas = sum(row["gas_consumed"] for row in rows[1:last])
@@ -290,6 +295,9 @@ def reference(args, directory, inputs, root, stock, name, child, cases):
     same(rows[1]["effects"][1], ["CallContract", "60999", "42", str(SELECTOR), [],
                                   "60999", "1", reason, None], name + " pre-admission call")
     same(rows[2]["values"], ["7"], name + " pre-admission readback")
+    entries = decode(stock.read_bytes())["entry_points_by_type"]
+    selectors = {row["offset"]: str(int(row["selector"], 16)) for kind in ("CONSTRUCTOR", "EXTERNAL")
+                 for row in entries[kind]}
     for i, (old, amount, budget) in enumerate(cases, 1):
         idx = i*3+1
         p = rows[idx]
@@ -297,6 +305,9 @@ def reference(args, directory, inputs, root, stock, name, child, cases):
         pair = paired(p, resources, idx, amount, budget)
         subtract = name in {"allow", "malformed"} and amount <= old and budget >= 131870
         same(rows[idx+1]["values"], [str(old-amount if subtract else old)], "stock getter after " + name)
+        if name in {"allow", "deny"}:
+            after = check_pair(pair, selectors[228], 9, name == "allow", old, amount, budget, reason)
+            same(rows[idx+1]["values"], [str(after)], "journal and readback")
         yield dict(name=name, **pair, readback=rows[idx+1]["values"])
     if name in {"allow", "deny"}:
         # Use a fresh registry so the constructor cannot inherit earlier events.
@@ -305,9 +316,6 @@ def reference(args, directory, inputs, root, stock, name, child, cases):
                             gas=gas, probe_status=True) for caller, amount, gas in CHAIN)
         history.append(counter.request("get_counter", expected=[0 if name == "allow" else 7], gas=19480))
         rows, resources = scenario_rows(args, directory, inputs, root, stock, name+"-history", child, history)
-        entries = decode(stock.read_bytes())["entry_points_by_type"]
-        selectors = {row["offset"]: str(int(row["selector"], 16)) for kind in ("CONSTRUCTOR", "EXTERNAL")
-                     for row in entries[kind]}
         linked(name, rows, resources, selectors)
         linked_controls(name, rows, resources, selectors)
 
