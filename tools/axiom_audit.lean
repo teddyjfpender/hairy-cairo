@@ -236,6 +236,8 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsBatchVisit.failure
 #print axioms HairyCairoSpec.Trust.OsBatchVisit.executed
 #print axioms HairyCairoSpec.Trust.OsBatchVisit.executed_success
+#print axioms HairyCairoSpec.Trust.OsBatchVisit.executed_token
+#print axioms HairyCairoSpec.Trust.OsBatchVisit.executed_failure
 #print axioms HairyCairoSpec.Trust.OsInvocation.dispatch
 #print axioms HairyCairoSpec.Trust.OsLegacy.entry
 #print axioms HairyCairoSpec.Trust.OsLegacy.dispatch
