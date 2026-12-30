@@ -18,20 +18,28 @@ ROW = struct.pack("<4Q", 0, 0, 13, 13)
 
 
 class Trace(unittest.TestCase):
-    def check(self, memory, trace, message, valid=False):
+    def check(self, memory, trace, message, valid=False, extras=()):
         with tempfile.TemporaryDirectory() as d:
             m, t = Path(d) / "mem", Path(d) / "trace"
             m.write_bytes(memory)
             t.write_bytes(trace)
             result = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
                                      "../tools/check_os_trace.lean", m, t, "0", "1", "1", "13",
-                                     *(["0"] * 13)], text=True, capture_output=True, cwd=ROOT / "checker")
+                                     *(["0"] * 13), *map(str, extras)], text=True, capture_output=True,
+                                    cwd=ROOT / "checker")
             output = result.stdout + result.stderr
             self.assertEqual(result.returncode == 0, valid, output)
             self.assertIn(message, output)
 
     def test_return(self):
         self.check(RET + FRAME, ROW, "Lean checked 1 transitions", True)
+
+    def test_stored_values_do_not_allocate_or_alias(self):
+        past = RET + FRAME + cell(1, 0, 2**255 + (15 << 47) + 7)
+        self.check(past, ROW, "past the final extra segment: 1", True, extras=(1,))
+        self.check(past, ROW, "pointer beyond segment")
+        self.check(past, ROW, "pointer beyond segment", extras=(1, 10))
+        self.check(RET + FRAME + cell(15, 7, 0), ROW, "pointer beyond segment", extras=(1,))
 
     def test_reference_controls(self):
         # Only the table is under test. The deliberately missing OS frame must

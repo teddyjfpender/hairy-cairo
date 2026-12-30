@@ -10,7 +10,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "conformance" / "starknet-host"
-SAMPLES = (20216429, 20216734, 20217068)
+SAMPLES = (20216429, 20216482, 20216624, 20216734, 20217068)
 
 
 def require(ok, reason):

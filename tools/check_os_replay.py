@@ -40,6 +40,31 @@ REGS = struct.Struct('<4Q')
 ENTRY = {6918: 6933, 8906: 8921}
 
 
+def deploy_sites(main):
+    """Direct call instructions into deploy_contract in the two pinned programs."""
+    need(main in (16077, 16090), "unknown deployment layout")
+    delta = 16090 - main
+    return {10168: "syscall", 14216-delta: "account", 15343-delta: "legacy_syscall"}
+
+
+def deploy_paths(program, rows, memory):
+    """Check actual calls to the common routine. Entering a syscall alone is insufficient."""
+    sites = deploy_sites(program.main)
+    calls = sorted(row for pc in sites for row in rows[pc])
+    need(len(calls) == len(rows[9010]), "unpaired deployment entry")
+    result = Counter()
+    for call, target in zip(calls, rows[9010], strict=True):
+        pc = call.pc.offset
+        need(program.data[pc] == 0x1104800180018000 and
+             (pc + program.data[pc+1]) % program.prime == 9010, "unexpected deployment instruction")
+        need(call.index + 1 == target.index and target.fp == target.ap == call.ap+2,
+             "deployment frame mismatch")
+        need(memory[target.fp-2] == call.fp and memory[target.fp-1] == call.pc+2,
+             "deployment return linkage")
+        result[sites[pc]] += 1
+    return dict(result)
+
+
 def need(ok, reason):
     if not ok:
         raise ValueError(reason)
@@ -94,6 +119,8 @@ def sites(stream, main, steps):
     """Find every actual entry and return, then account for each update and validator once."""
     watch = {1454, 6905, 2404, 6785, 8825, 6918, 6919, 8906, 8907, 6933, 8921, 1474, 1501, 1512, 1382, 1384, 9705, 9802, 10072, 10568,
              main, main + 60, main + 64, main + 67}
+    watch.update(deploy_sites(main))
+    watch.add(9010)
     rows, last = defaultdict(list), None
     prior = prev = None
     for i, (s, pc, ap, fp) in enumerate(REGS.iter_unpack(stream)):
@@ -321,11 +348,14 @@ def check(m, meta, rows, frames, observe_class=None):
     for name in CHAINED:
         own[name] += gap(name, prior[name], stops[name])
         need(own[name] < 2**64, "O4: aggregate OS usage bound")
+    paths = deploy_paths(meta.program, rows, m)
     summary = dict(modular_windows=windows, rejected=mutations, calls=len(frames), checks=len(counts),
                    outcomes=outcomes, slots=ports, own=own, instances=used,
                    split=split.offset, stop=stop.offset, attempts=len(rows[6785])+len(rows[8825]),
                    contract_syscalls=len(rows[9705]), library_syscalls=len(rows[9802]),
-                   deployments=len(rows[10072]), replacements=len(rows[10568]))
+                   deployments=sum(paths.values()), replacements=len(rows[10568]))
+    if paths or rows[10072]:
+        summary.update(deployment_paths=paths, deploy_syscall_attempts=len(rows[10072]))
     return summary, identity
 
 
@@ -433,7 +463,18 @@ def lean_trace(z, trace, main, steps, calls, reference=None):
              "incomplete Lean call partition")
         need(f"Lean checked the pointer chains for {calls} calls." in out.splitlines(),
              "Lean call count differs from VM observations")
-        return [line for line in out.splitlines() if line.startswith("OS_FRAME ")], bases, sizes
+        # An unbacked pointer value is not a memory address. Independently count
+        # tagged values beyond the final extra segment without extending the image.
+        past = 0
+        if len(sizes) > 15:
+            limit = ((len(sizes)-1) << 47) + sizes[-1]
+            with memory.open("rb") as raw:
+                for chunk in iter(lambda: raw.read(40 * 65536), b""):
+                    past += sum(hi == 1 << 63 and lo > limit
+                                for lo, hi in struct.iter_unpack("<8xQ16xQ", chunk))
+        need(f"Stored pointers past the final extra segment: {past}" in out.splitlines(),
+             "stored pointer count differs")
+        return [line for line in out.splitlines() if line.startswith("OS_FRAME ")], bases, sizes, past
 
 
 def audit(path, args):
@@ -462,8 +503,8 @@ def audit(path, args):
                 rows, frames = sites(stream, meta.program.main, steps)
             checked = getattr(args, "lean", False)
             if checked:
-                report, bases, sizes = lean_trace(z, trace, meta.program.main, steps, len(frames),
-                                                  getattr(args, "reference", None))
+                report, bases, sizes, past = lean_trace(z, trace, meta.program.main, steps, len(frames),
+                                                        getattr(args, "reference", None))
             observer = getattr(args, "observe_class", None)
             mem = Cells(z, meta)
             if observer is not None:
@@ -477,6 +518,8 @@ def audit(path, args):
             summary, identity = check(mem, meta, rows, frames, observer)
             if checked:
                 summary["lean_frames_sha256"] = check_frames(report, frames, mem, bases, sizes)
+                if past:
+                    summary["stored_pointers_past_end"] = past
             need(last-first+1 == mem[rows[meta.program.main][0].fp + 3], "wrong number of blocks")
             summary.update(blocks=[first, last], steps=steps, lean_steps=steps if checked else 0, sha256=digest, program_hash=hex(program_hash),
                            profile='historical' if args.historical else 'snapshot', starknet_rpc=bool(args.starknet),

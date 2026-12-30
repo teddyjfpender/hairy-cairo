@@ -11,6 +11,27 @@ import check_os_replay as r  # noqa: E402
 
 
 class Replay(unittest.TestCase):
+    def test_deployment_is_a_linked_call(self):
+        for main in (16077, 16090):
+            for pc, path in r.deploy_sites(main).items():
+                program = SimpleNamespace(main=main, prime=2**251+17*2**192+1,
+                                          data={pc: 0x1104800180018000})
+                program.data[pc+1] = (9010-pc) % program.prime
+                call = r.Step(1, r.Ptr(0, pc), r.Ptr(1, 10), r.Ptr(1, 6))
+                target = r.Step(2, r.Ptr(0, 9010), call.ap+2, call.ap+2)
+                rows = {k: [] for k in r.deploy_sites(main)}
+                rows.update({pc: [call], 9010: [target]})
+                memory = {call.ap: call.fp, call.ap+1: call.pc+2}
+                self.assertEqual(r.deploy_paths(program, rows, memory), {path: 1})
+                for bad in ([], [target._replace(index=3)], [target._replace(fp=call.fp)]):
+                    with self.assertRaises(ValueError):
+                        r.deploy_paths(program, rows | {9010: bad}, memory)
+                with self.assertRaisesRegex(ValueError, "return linkage"):
+                    r.deploy_paths(program, rows, memory | {call.ap+1: call.pc+1})
+                program.data[pc+1] -= 1
+                with self.assertRaisesRegex(ValueError, "instruction"):
+                    r.deploy_paths(program, rows, memory)
+
     def test_runner_output_has_exact_extent(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

@@ -161,7 +161,11 @@
     "calls": 9,
     "checks": 90,
     "contract_syscalls": 2,
-    "deployments": 0,
+    "deploy_syscall_attempts": 0,
+    "deployment_paths": {
+      "legacy_syscall": 1
+    },
+    "deployments": 1,
     "final_root": "0x7d77a40b50c57fb2af8c736015c2ccbf4af6bae1bccb8103982931ba9a75bc7",
     "initial_root": "0x33ad0d68c4a25c02533a51721ce2284e3b93d94fe5d647b2920b53c9d789ee8",
     "instances": {

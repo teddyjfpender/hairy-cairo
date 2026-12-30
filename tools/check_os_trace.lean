@@ -26,13 +26,23 @@ private def locate (bases : Array Nat) (s o : Nat) (endpoint : Bool) : Option Na
   else none
 
 private def ptr (bases : Array Nat) (w : Nat) (endpoint : Bool) : IO Nat := do
-  let some x := locate bases ((w / 2^47) % 65536) (w % 2^47) endpoint
+  let seg := (w / 2^47) % 65536
+  let off := w % 2^47
+  -- cairo-vm 3.2.0 relocate_address uses base + offset for stored values.
+  -- A pointer past the final extra segment cannot alias a later segment.
+  -- It does not allocate a single cell. Never apply this to addresses or PCs.
+  if endpoint && seg ≥ 15 && seg + 2 == bases.size then
+    let value := bases[seg]! + off
+    ensure (value < 2^64) "stored pointer relocation overflow"
+    return value
+  let some x := locate bases seg off endpoint
     | throw (IO.userError s!"pointer beyond segment {w}")
   return x
 
 private def image (bases : Array Nat) (raw : ByteArray) : IO (Array (Option Felt)) := do
   ensure (raw.size % 40 == 0) "bad PIE memory length"
   let mut cells := Array.replicate bases.back! (none : Option Felt)
+  let mut past := 0
   for i in [:raw.size / 40] do
     let k := i*40
     let address := u64 raw k
@@ -45,7 +55,9 @@ private def image (bases : Array Nat) (raw : ByteArray) : IO (Array (Option Felt
         ptr bases (word - 2^255) true
       else pure word
     ensure (val < PRIME) "noncanonical value"
+    if word ≥ 2^255 && val > bases.back! then past := past + 1
     cells := cells.set! atCell (some (Felt.ofNat' val))
+  IO.println s!"Stored pointers past the final extra segment: {past}"
   return cells
 
 private def row (bases : Array Nat) (raw : ByteArray) (steps i : Nat) : Registers :=

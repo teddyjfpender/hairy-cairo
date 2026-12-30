@@ -18,6 +18,42 @@ and ten return words. Of 17,832 ordinary records, 1,451 output cells were
 observed and checked. The proposed completion supplied 314 missing outputs.
 Strict mode refuses this archive. Neither modular segment has rows.
 
+The [pilot](../../conformance/starknet-host/os-20216429.json),
+[deploy-account](../../conformance/starknet-host/os-20216482.json) and
+[legacy](../../conformance/starknet-host/os-20216734.json) replays use
+the [Sierra 1.10 adapter](os-generate.md#sierra-1100-and-the-pinned-host-compiler).
+The [reverted transaction](../../conformance/starknet-host/os-20216624.json)
+uses the same adapter. The ZIPs next to these reports were generated from
+public chain data. Each report records both the generator and the compiler
+digest. The reverted transaction had two observed returning frames. The
+receipt status cannot supply a failed contract frame or an execution subtree.
+
+### Stored pointers and memory addresses
+
+The [VM relocation rule](https://github.com/lambdaclass/cairo-vm/blob/v3.2.0/vm/src/types/relocatable.rs#L375-L392)
+adds the segment base to a stored offset. A pointer value can lie beyond
+the last populated address. The Lean reader permits this only for a value
+referring to the final extra segment, with a checked 64-bit sum. That
+location cannot overlap a subsequent segment. The reader never extends the
+image or populates a cell at that location. The segmented reader counts
+these values separately and requires the Lean count to agree. Cell addresses,
+instruction locations, frame extents and earlier segments retain their bounds.
+
+### How the replay counts deployment
+
+The counter follows calls into [`deploy_contract`](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/execution/deploy_contract.cairo)
+at PC 9,010. In the December program the call sites are 10,168 for the
+modern syscall, 14,216 for account deployment and 15,343 for the legacy
+syscall. The latter two move back 13 words in the historical program.
+The reader checks the relative instruction, the next row, new AP and FP,
+saved FP and return address. It reports the originating paths separately.
+An entry at 10,072 records a modern syscall attempt. Counting just that
+entry missed both the deploy-account call at 20,216,482 and the legacy
+call at 20,216,734. Reaching the common routine alone cannot establish a
+successful deployment or persistence after a revert.
+
+### Offline check
+
 Run the offline regression from the repository root with the VM runner and
 built CLI. Without both options it checks only the static files. With both
 it evaluates the Lean trace and records, compares the results with the pin,
