@@ -155,6 +155,7 @@ lint-structure:
 	$(PYTHON) tools/test_os_tx_info.py
 	$(PYTHON) tools/test_os_binding.py
 	$(PYTHON) tools/test_os_batch.py
+	$(PYTHON) tools/test_os_circuits.py
 	$(PYTHON) tools/test_os_corpus.py
 	$(PYTHON) tools/test_os_generate.py
 	$(PYTHON) tools/test_os_class_identity.py
@@ -219,6 +220,7 @@ test-hs: hs rs lean check-corelib
 
 test-lean: lean
 	cd spec && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_os_batch.lean --self-test
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_os_circuits.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/OsWindowControls.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/StarknetTypingControls.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/StarknetJumpControls.lean

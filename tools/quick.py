@@ -86,7 +86,11 @@ RULES = [
     ("tools/_groups.py", "test_quick.py"),
     ("tools/check_os_snapshot.py conformance/starknet-host/os-words.json conformance/starknet-host/os-snapshot.json "
      "spec/HairyCairoSpec/Trust/Os*.lean", "test_os_snapshot.py"),
-    ("tools/check_os_batch.py tools/check_os_batch.lean spec/HairyCairoSpec/Trust/OsBatch.lean", "test_os_batch.py"),
+    ("tools/check_os_batch.py tools/check_os_batch.lean spec/HairyCairoSpec/Trust/OsBatch*.lean", "test_os_batch.py"),
+    ("tools/check_os_circuits.* tools/check_os_batch.* tools/check_os_replay.py tools/os_corpus.py "
+     "tools/os_class_identity.py tools/check_contract_class.py spec/HairyCairoSpec/Trust/OsBatch*.lean "
+     "checker/HairyCairoChecker/Starknet/OsCircuitVisit.lean checker/HairyCairoChecker/Starknet/OsDispatchCalls.lean",
+     "test_os_circuits.py"),
     ("tools/os_corpus.py tools/os_dispatch.py tools/check_os_replay.py conformance/starknet-host/os-dispatch.json "
      "conformance/starknet-host/os-corpus.json conformance/starknet-host/os-corpus-history.json", "test_os_corpus.py"),
     ("tools/os_class_identity.py tools/os_corpus.py rs/hc-oracle/src/class_hash.rs rs/hc-oracle/src/compiled_hash.rs", "test_os_class_identity.py"),
@@ -129,7 +133,7 @@ SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py":
            "check_lean_map.py": 2, "test_lean_project.py": 10,
            # Source pin selection only, measured separately on 27 December 2026.
            "test_vm_agreement.py": 1, "test_os_snapshot.py": 1, "test_os_replay.py": 1, "test_os_binding.py": 1,
-           "test_os_batch.py": 1, "test_os_corpus.py": 1, "test_os_generate.py": 1,
+           "test_os_batch.py": 1, "test_os_circuits.py": 1, "test_os_corpus.py": 1, "test_os_generate.py": 1,
            "test_os_class_identity.py": 1, "test_os_class_rebuild.py": 1, "test_os_class_state.py": 1,
            "test_os_block_commitments.py": 1, "test_os_qualify.py": 1, "test_os_state_updates.py": 1, "test_os_december.py": 1, "test_os_tx_info.py": 1,
            "test_os_records.py": 1, "test_os_evidence.py": 1, "test_os_upgrade.py": 1}
