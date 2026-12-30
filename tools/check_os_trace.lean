@@ -1,3 +1,4 @@
+import HairyCairoChecker.Starknet.OsLoaderReplay
 import Std.Data.HashMap
 import HairyCairoChecker.Starknet.OsDispatchCompletion
 
@@ -187,6 +188,10 @@ def main (args : List String) : IO Unit := do
       for v in t.visits do
         IO.println (← observation m v)
       IO.println s!"Lean checked the pointer chains for {t.visits.size} calls."
+  if start == 665 && sizes[0]! == 1182 then
+    match HairyCairoChecker.V1.OsLoaderReplay.check m tr steps with
+    | .error e => throw (IO.userError e)
+    | .ok msg => IO.println msg
   if let some i := mismatch m tr 0 steps then
     throw (IO.userError s!"VM step {i} failed at {repr (tr i)}, next {repr (tr (i+1))}")
   let scope := if refs.isSome then "completed builtin" else "sparse PIE"
