@@ -64,6 +64,7 @@ class Replay(unittest.TestCase):
         complete = "Lean checked 27 transitions in completed builtin memory."
         guard = "Lean checked an output-only extension of the original PIE."
         evidence = ["Proposed 7 missing builtin outputs.", guard,
+                    "Lean checked complete numeric records and original range cells.",
                     "Lean checked all seven segment kinds on the proposed completion.",
                     "Lean rechecked the chain rules with zero for remaining holes.", sparse, complete]
         r.confirm_memory(evidence, 27, 7)

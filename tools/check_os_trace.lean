@@ -1,4 +1,4 @@
-import HairyCairoChecker.Starknet.OsOutputCompletion
+import HairyCairoChecker.Starknet.OsNumericRows
 import HairyCairoChecker.Starknet.OsLoaderReplay
 import Std.Data.HashMap
 import HairyCairoChecker.Starknet.OsDispatchCompletion
@@ -181,6 +181,9 @@ def main (args : List String) : IO Unit := do
           "reference changed an observation or a non-output cell"
         IO.println "Lean checked an output-only extension of the original PIE."
         let proposed := HairyCairoChecker.V1.OsObserved.sparse cells
+        ensure (HairyCairoChecker.V1.OsNumericRows.check F m proposed t)
+          "missing original input, range cell or proposed record"
+        IO.println "Lean checked complete numeric records and original range cells."
         ensure (HairyCairoChecker.V1.OsObserved.valid proposed t) "proposed chain rule failed"
         ensure (HairyCairoChecker.V1.OsObserved.batches proposed t) "proposed modular segment failed"
         ensure (HairyCairoChecker.V1.OsObserved.records F proposed t) "ordinary builtin premise failed"

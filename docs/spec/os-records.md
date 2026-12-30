@@ -135,6 +135,29 @@ use the finite table on the observed inputs. Neither the table nor the kernel
 theorem establishes that the deployed AIR enforces those functions or that
 an accepted proof admits this completion. Other memory holes remain absent.
 
+### Existence and uniqueness on the observed segment intervals
+
+A conditional per-pointer contract says what a matching record must
+compute. It may be true when there is no record to read. In verification
+mode the [numeric row check](../../checker/HairyCairoChecker/Starknet/OsNumericRows.lean)
+also requires the following evidence.
+
+* `ranges` gives an actual value below the appropriate bound at every
+  original RangeCheck and RangeCheck96 address.
+* `extent` proves that the ordinary segment stops at a complete record
+  boundary. `instance_at` gives the unwrapped address, original input tuple
+  and a concrete `Builtin.Record` with the required outputs at that address.
+* `unique` compares two candidate arrays on the same original memory,
+  schedule and functions. For a changed address the output position fixes
+  its record. Both checks read the same original inputs there, so the output
+  tuples coincide. The resulting sparse memories agree at every address,
+  including addresses reduced modulo the field prime.
+
+This comparison fixes the four functions, including the supplied tables.
+Changing the tables can change a proposed value. The result does not
+identify a table with the deployed prover or select a value for a hole
+outside those output lanes.
+
 ### Does the upstream VM accept the same execution after filling the outputs?
 
 Yes, for [all ten December archives](os-replay.md#december-replay).

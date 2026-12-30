@@ -486,6 +486,7 @@ def confirm_memory(lines, steps, missing):
     need(lines.count(guard) == int(missing is not None), "wrong output extension evidence")
     if missing is not None:
         need(f"Proposed {missing} missing builtin outputs." in lines and
+             "Lean checked complete numeric records and original range cells." in lines and
              "Lean checked all seven segment kinds on the proposed completion." in lines and
              "Lean rechecked the chain rules with zero for remaining holes." in lines,
              "incomplete reference check")

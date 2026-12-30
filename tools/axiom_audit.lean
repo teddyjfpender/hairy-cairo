@@ -327,6 +327,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsOutputCompletion.extendsSparse
 #print axioms HairyCairoChecker.V1.OsOutputCompletion.replay
 #print axioms HairyCairoChecker.V1.OsOutputCompletion.total
+#print axioms HairyCairoChecker.V1.OsNumericRows.ranges
+#print axioms HairyCairoChecker.V1.OsNumericRows.extent
+#print axioms HairyCairoChecker.V1.OsNumericRows.instance_at
+#print axioms HairyCairoChecker.V1.OsNumericRows.unique
 #print axioms HairyCairoSpec.Trust.OsNames.ports_agree
 #print axioms HairyCairoSpec.Trust.OsNames.tables
 #print axioms HairyCairoSpec.Trust.OsNames.unique
