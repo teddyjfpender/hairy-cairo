@@ -4,6 +4,8 @@ import hashlib
 import io
 import json
 from pathlib import Path
+from subprocess import CompletedProcess
+from tempfile import TemporaryDirectory
 import sys
 import unittest
 from unittest.mock import patch
@@ -67,6 +69,25 @@ class OuterPage(unittest.TestCase):
         self.assertEqual(obs["os_start"]-obs["loader_start"], len(binding.MAIN_BUILTINS))
         self.assertEqual(obs["os_stop"]-obs["loader_start"], obs["range_cells_present"])
         self.assertEqual(obs["os_stop"]-obs["os_split"], 542)
+
+        self.assertEqual(cuts.loader_report(obs),
+                         "LOADER_TASKS 1 131453 490097 569036 584979 490122 569025 585521 16496")
+
+    def test_loader_controls_require_specific_refusals(self):
+        def cell(seg, index, value):
+            return cuts.CELL.pack((1 << 63) + (seg << 47) + index, value.to_bytes(32, "little"))
+
+        with TemporaryDirectory() as tmp:
+            memory, trace = (Path(tmp) / name for name in ("memory", "trace"))
+            memory.write_bytes(cell(0, 23, 42) + cell(1, 2, 1186) + cell(1, 3, 11) + cell(1, 4, 1))
+            trace.write_bytes(cuts.replay.REGS.pack(0, 665, 9, 10))
+            for status, error in [(1, "VM step failed"),
+                                  (0, "direct loader image, task cuts or range interval failed")]:
+                result = CompletedProcess([], status, "", error)
+                with self.subTest(status=status), patch.object(cuts.subprocess, "run", return_value=result):
+                    with self.assertRaisesRegex(ValueError, "loader control did not reject"):
+                        cuts.check_controls(Path("checker"), memory, trace, 1, [1182, 5],
+                                            {"loader_start": 1186, "os_exit_step": 0}, 1187)
 
     def test_public_memory_order(self):
         pairs = self.page()

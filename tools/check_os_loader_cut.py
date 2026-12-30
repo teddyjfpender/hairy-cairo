@@ -359,7 +359,67 @@ def coordinates(result, body, steps):
             "bit_check_step": cuts[752][0]}
 
 
-def joined(pin, runner, checker):
+def loader_report(cuts):
+    """Independent observations from the segmented execution and the saved task boundary."""
+    return " ".join(map(str, ("LOADER_TASKS", 1, cuts["os_entry_step"], cuts["os_exit_step"],
+                              cuts["os_start"], cuts["os_split"], cuts["loader_resume_step"],
+                              cuts["loader_start"], cuts["os_stop"], cuts["range_cells_present"])))
+
+
+def check_controls(checker, memory, trace, n, layout, cuts, count_address):
+    """Each refusal must come from the direct task checks, before the general CPU check."""
+    args = ["665", str(n), *map(str, layout)]
+    changed = memory.with_name("control.bin")
+    error = "direct loader image, task cuts or range interval failed"
+
+    def reject(m, tr, reason):
+        result = subprocess.run([checker.resolve(), m, tr, *args], text=True, capture_output=True)
+        binding.require(result.returncode != 0 and reason in result.stderr + result.stdout,
+                        f"loader control did not reject with {reason!r}")
+
+    wanted = {BASE+23, cuts["loader_start"], EXEC+2, count_address}
+    base = [BASE]
+    for size in layout:
+        base.append(base[-1]+size)
+    offsets = {}
+    cells = memory.read_bytes()
+    for i, (raw, _) in enumerate(CELL.iter_unpack(cells)):
+        address = base[(raw >> 47) & 65535] + raw % (1 << 47)
+        if address in wanted:
+            offsets[address] = i*CELL.size
+    same("loader control cells", set(offsets), wanted)
+
+    def change_cell(address, value, reason=error):
+        pos = offsets[address]
+        with changed.open("wb") as data:
+            data.write(cells[:pos])
+            if value is not None:
+                raw, old = CELL.unpack_from(cells, pos)
+                binding.require(int.from_bytes(old, "little") != value, "ineffective loader control")
+                data.write(CELL.pack(raw, value.to_bytes(32, "little")))
+            data.write(cells[pos+CELL.size:])
+        reject(changed, trace, reason)
+
+    # All builtins are selected. The skipped branch at PC 23 is never fetched.
+    with trace.open("rb") as data:
+        binding.require(all((s, pc) != (0, 23) for s, pc, _, _ in replay.REGS.iter_unpack(data.read())),
+                        "unexpected omitted builtin in loader control")
+    change_cell(BASE+23, 0)
+    change_cell(cuts["loader_start"], 2**128)
+    change_cell(cuts["loader_start"], None)
+    change_cell(EXEC+2, 0)
+    change_cell(count_address, 0, "direct task count outside CPU budget")
+    change_cell(count_address, 2, "truncated loader invocation")
+    shutil.copyfile(trace, changed)
+    with changed.open("r+b") as data:
+        data.seek(cuts["os_exit_step"] * replay.REGS.size)
+        seg, pc, ap, fp = replay.REGS.unpack(data.read(replay.REGS.size))
+        data.seek(cuts["os_exit_step"] * replay.REGS.size)
+        data.write(replay.REGS.pack(seg, pc, ap, fp+1))
+    reject(memory, changed, error)
+
+
+def joined(pin, runner, checker, controls=False):
     """Relocate the December replay into the local caller and check every transition in Lean."""
     source = binding.BINDING.with_name("os-20217068.zip")
     measurements = json.loads(source.with_suffix(".json").read_text())
@@ -410,9 +470,9 @@ def joined(pin, runner, checker):
                         mem[addr] = word
             del seen
 
-        # hc-os-trace receives an ordinary non-OS entry point. Its sparse memory reader and
-        # CPU transition check apply to the entire joined trace. The separate OS replay
-        # performs the per-frame and builtin checks on the original PIE segment numbering.
+        # The direct loader path checks the complete CPU trace, candidate cuts and range
+        # cells after relocation. The separate OS replay checks the individual contracts
+        # and their builtin chains on the original PIE segment numbering.
         memory, trace = root / "memory.bin", root / "trace.bin"
         end = result["end"]
         def encode(addr):
@@ -445,14 +505,17 @@ def joined(pin, runner, checker):
         same("joined trace length", trace.stat().st_size, replay.REGS.size*n)
         layout = [EXEC-BASE, end-EXEC, SENTINEL-end] + [0]*12
         cell_count = len(mem)
+        count_address = mem[EXEC]
         del mem, result
         gc.collect()
         report = subprocess.check_output([checker.resolve(), memory, trace, "665", str(n), *map(str, layout)],
                                          text=True)
         # The joined image has no out-of-bounds stored pointer, even in its final segment.
         same("Lean transition report", report.splitlines(),
-             ["Stored pointers past the final extra segment: 0",
+             ["Stored pointers past the final extra segment: 0", loader_report(cuts),
               f"Lean checked {n} transitions in sparse PIE memory."])
+        if controls:
+            check_controls(checker, memory, trace, n, layout, cuts, count_address)
         with memory.open("rb") as data, trace.open("rb") as rows:
             memory_hash = hashlib.file_digest(data, "sha256").hexdigest()
             trace_hash = hashlib.file_digest(rows, "sha256").hexdigest()
@@ -463,6 +526,7 @@ def joined(pin, runner, checker):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--controls", action="store_true", help="mutate the joined loader memory and trace")
     parser.add_argument("--subsets", action="store_true", help="exercise all ordered subsets on synthetic frames")
     parser.add_argument("--simple", action="store_true", help="run the full local caller on historical boundaries")
     parser.add_argument("--runner", type=Path, help="os-replay binary for the included December archive")
@@ -471,15 +535,19 @@ def main():
     args = parser.parse_args()
     if bool(args.runner) != bool(args.checker):
         parser.error("the December replay requires both --runner and --checker")
+    if args.controls and not args.runner:
+        parser.error("--controls requires --runner and --checker")
     if args.simple and not args.pie:
         parser.error("--simple requires at least one historical PIE")
     if not args.pie and not args.subsets and not args.runner:
         parser.error("supply a historical PIE, --subsets or --runner with --checker")
     pin = json.loads(binding.BINDING.read_text())
     if args.runner:
-        observation = joined(pin, args.runner, args.checker)
+        observation = joined(pin, args.runner, args.checker, controls=args.controls)
         same("combined CPU observation", observation, json.loads(JOINED.read_text()))
         print(json.dumps(observation, sort_keys=True))
+        if args.controls:
+            print("Rejected seven changes to the direct loader image, count, range or frame.")
     if args.subsets:
         for mask in range(1 << N):
             subset = tuple(i for i in range(N) if mask & (1 << i))

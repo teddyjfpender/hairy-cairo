@@ -348,8 +348,16 @@ Thus the first OS pointer equals the pre-validation loader cursor plus eleven. T
 bit check and the public range guarantee then yield the range contract for this OS task.
 The remaining premises include the loader and OS instruction fragments and runs, bounded
 frames, count one, range consumption of the program load, pre- and post-processing and
-a total budget for non-task checks. A complete schedule for arbitrary task lists still
-needs the program loads, all edges and final return chain.
+a total budget for non-task checks.
+
+For any **positive count of direct, full-width OS tasks**, the
+[schedule proof](../../spec/HairyCairoSpec/Trust/OsLoaderSchedule.lean) derives the loop
+frames, each handoff and the entire return chain. It uses the count at the output pointer,
+bounded task frames, instruction fragments, program load runs and charges, each OS body
+and the loader continuations. [First-exit uniqueness](../../spec/HairyCairoSpec/Trust/OsLoaderRun.lean)
+joins these local runs into [one ordered timeline](os-loader-run.md#where-each-task-runs).
+From word 670 through the last loader exit, `n` tasks take at least `608*n + 8` steps.
+The range guarantee still requires the enclosing range interval and charge budget.
 
 Given a complete loader schedule, `task_range` needs only the index and matching vector
 addresses to identify the scheduled pair with these two endpoints. The resulting
@@ -379,9 +387,10 @@ The [recorded observation](../../conformance/starknet-host/os-loader-joined.json
 **491,128 consecutive CPU transitions**. Of these, 132,459 belong to the loader and
 358,669 to the OS. The checker inserts the body between the two caller portions and
 passes the entire trace and 565,802 sparse cells to `hc-os-trace`. The Lean executable
-checks each transition, including the call and return. It runs the generic CPU check
-for entry 665. The separate [OS replay](os-replay.md#december-replay) checks call
-windows, builtin rules and the proposed completion of the OS memory.
+checks each transition, including the call and return. It also
+[recovers the task cuts and checks the range interval](os-loader-run.md#what-the-executable-checks)
+in this same memory. The separate [OS replay](os-replay.md#december-replay) checks
+call windows, builtin rules and the proposed completion of the OS memory.
 
 The combined trace enters the OS at step 131,453, enters its closing code at 490,097,
 resumes the caller at 490,122 and reaches the 64-bit check at 490,534. Indices start
@@ -445,8 +454,12 @@ the [same validator](../../spec/HairyCairoSpec/Trust/OsValidate.lean) as the OS.
 From the actual validator frames, relocation and handoffs, a bound on non-task consumption,
 the executed bit check and the public range guarantee, Lean derives disjoint reservations,
 the task count bound and the range guarantee for each direct task. Here that would allow
-at most ⌊146,530 / 11⌋ = 13,320 direct tasks. Other builtin slices require the matching
-slots, widths, bounded whole-instance gaps and the AIR and address premises.
+at most ⌊146,530 / 11⌋ = 13,320 direct tasks. If every direct task also supplies the
+ordinary OS closing evidence, [each uses at least one more cell](os-loader-run.md#where-each-task-runs).
+In that case the same interval would allow at most ⌊146,530 / 12⌋ = 12,210 such tasks,
+even before subtracting the cost of program loads. The observed aggregator need not
+meet that additional condition. Other builtin slices require the matching slots,
+widths, bounded whole-instance gaps and the AIR and address premises.
 
 In particular the five unpacked outputs do **not** imply five direct executions in this memory.
 [Recursive unpacking][unpack] and the [circuit applicative path][applicative] can expose an
@@ -491,12 +504,13 @@ cmp conformance/starknet-host/os-receipts.json "$work/os-receipts.json"
 ```
 
 For the combined December replay, use the [VM runner](os-replay.md#reproduction)
-and built Lean checker. This command runs offline and checks the memory and trace digests.
+and built Lean checker. This command runs offline, checks the memory and trace digests
+and tests seven changes to the task count, instruction image, range cells or closing frame.
 
 ```sh
 (cd checker && lake --wfail build hc-os-trace)
 "$work/env/bin/python" -I tools/check_os_loader_cut.py --runner "$runner" \
-  --checker checker/.lake/build/bin/hc-os-trace
+  --checker checker/.lake/build/bin/hc-os-trace --controls
 ```
 
 With the four [historical archives](os-replay.md#reproduction) in `$work`, run the
