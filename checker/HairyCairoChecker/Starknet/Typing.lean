@@ -210,7 +210,7 @@ private def words (ss : List Shape) : String :=
     | .gas a => s!"counter with {a} to spare" | .cells n => s!"{n} raw" | s => s!"{s.size} typed")
 
 /-- Rows that must exist after this one. -/
-private def proposeNext (withChain : Bool) (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (l : Loose) (f : Fun) (i : Nat) (T : Refine.Env Shape) :
+private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (l : Loose) (f : Fun) (i : Nat) (T : Refine.Env Shape) :
     Except Fault (List (Nat × Fun × Refine.Env Shape)) :=
   match p.stmts[i]? with
   | none => refusal i "missing statement"
@@ -240,15 +240,7 @@ private def proposeNext (withChain : Bool) (p : Sierra) (md : Meta) (paid : Bool
       let next := fun (args : List Nat) (brs : List (Nat × List Nat)) (outs : List (List Shape)) =>
         (outs.zip brs).map fun (ts, t, xs) => (t, f, (T.drop args).setAll xs ts)
       match hsrc : sourceAt p md i, p.libfuncs.lookup lf with
-      | some (_, args, brs), some d =>
-        -- Only a proposal. The ordinary check never uses this guess, and the
-        -- specialized checker validates every row against its guarded semantics.
-        let marked := if withChain then callAt p md i else none
-        match marked, T.get args with
-        | some op, some (.gas a :: _) =>
-          .ok (next args (branchTargets i brs)
-            [.gas a :: .cells 1 :: op.outputs.map .cells, [.gas a, .cells 1, .cells 2]])
-        | _, _ =>
+      | some _, some d =>
         match rawUse p md i T with
         | some u => .ok (next u.args u.brs u.rule.outputs)
         | none =>
@@ -269,13 +261,13 @@ private def insertSorted (i : Nat) : List Nat → List Nat
   | [] => [i]
   | j :: js => if i < j then i :: j :: js else if i = j then j :: js else j :: insertSorted i js
 
-private def exploreTable (withChain : Bool) (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (l : Loose) :
+private def explore (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (l : Loose) :
     Nat → List Nat → AutomaticSafe.Rows → Except Fault AutomaticSafe.Rows
   | _, [], rows => .ok rows
   | 0, i :: _, _ => refusal i "no fixed point of types"
   | fuel + 1, i :: todo, rows => do
     let some (f, T) := (rows[i]?).join | refusal i "missing row"
-    let next ← proposeNext withChain p md paid same l f i T
+    let next ← successors p md paid same l f i T
     let (todo, rows) ← next.foldlM (init := (todo, rows)) fun (todo, rows) (t, g, U) =>
       match (rows[t]?).join with
       | none => return (insertSorted t todo, rows.setIfInBounds t (some (g, U)))
@@ -285,9 +277,9 @@ private def exploreTable (withChain : Bool) (p : Sierra) (md : Meta) (paid : Boo
           let M := merge W U
           if M == W then return (todo, rows)
           else return (insertSorted t todo, rows.setIfInBounds t (some (g, M)))
-    exploreTable withChain p md paid same l fuel todo rows
+    explore p md paid same l fuel todo rows
 
-private def searchTable (withChain : Bool) (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (doors : List SFunc) : Nat → Loose → Except String AutomaticSafe.Rows
+private def search (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (doors : List SFunc) : Nat → Loose → Except String AutomaticSafe.Rows
   | 0, _ => .error "HOST-TYPE: no signatures fit"
   | fuel + 1, l =>
     let start := doors.foldlM (init := (([] : List Nat), Array.replicate p.stmts.size none)) fun (todo, rows) f =>
@@ -296,22 +288,17 @@ private def searchTable (withChain : Bool) (p : Sierra) (md : Meta) (paid : Bool
           Except Fault (List Nat × AutomaticSafe.Rows))
       | some g => .ok (insertSorted f.entry todo,
           rows.setIfInBounds f.entry (some (g, Refine.Env.ofList g.params g.ins)))
-    match start.bind fun (todo, rows) => exploreTable withChain p md paid same l (64 * (p.stmts.size + 1)) todo rows with
+    match start.bind fun (todo, rows) => explore p md paid same l (64 * (p.stmts.size + 1)) todo rows with
     | .ok rows => .ok rows
     | .error (.inl e) => .error e
-    | .error (.inr l) => searchTable withChain p md paid same doors fuel l
-
-/-- Untrusted proposal for a program whose System chain is checked separately.
-No typing conclusion follows from this search. -/
-def proposeChain (p : Sierra) (md : Meta) (doors : List SFunc) : Except String AutomaticSafe.Rows :=
-  searchTable true p md (charged p md) rfl doors (2 * p.funcs.length + 1) {}
+    | .error (.inr l) => search p md paid same doors fuel l
 
 /-- A checked table for these entry points and all that they reach. -/
 def typeProgram (p : Sierra) (md : Meta) (doors : List SFunc) :
     Except String {tab : Table // Consistent (given (Tabled p md) (strictMeaning p md)) tab} :=
   -- Whether the program reads prices is computed once and not at every row.
   let go := fun (paid : Bool) (same : charged p md = paid) => show Except String _ from do
-    let rows ← searchTable false p md paid same doors (2 * p.funcs.length + 1) {}
+    let rows ← search p md paid same doors (2 * p.funcs.length + 1) {}
     let ⟨ok⟩ ← consistent p md paid same rows
     return ⟨look rows, ok⟩
   go (charged p md) rfl

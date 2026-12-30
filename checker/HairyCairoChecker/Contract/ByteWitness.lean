@@ -1,5 +1,6 @@
 import HairyCairoChecker.Contract.ByteReceipt
 import HairyCairoChecker.SierraCasm.Keccak
+import HairyCairoChecker.Starknet.ReplyWitness
 
 /-!
 # One certified machine execution and its metadata receipt
@@ -8,10 +9,10 @@ import HairyCairoChecker.SierraCasm.Keccak
 requests and result from that memory and uses the very same frame, trace, outcome
 and builtin functions in the metadata and host checks. A claimed result or a
 caller-supplied list of exchanges cannot stand in for running the checker.
-This is a per-execution theorem. The extra premise of `Verified.sierra` is
-the ordinary universal class-typing certificate. The pinned class does not
-satisfy that check at these entries. No Sierra execution is inferred from the
-machine replay alone.
+The replay is specific to a frame and a memory. There are two ways to derive a
+Sierra execution. `Verified.sierra` requires the universal class certificate.
+`Verified.fromChain` instead checks the actual System chain, the guarded type
+table and all required pointer plans. Machine replay alone gives neither proof.
 -/
 
 namespace HairyCairoChecker.V1.Contract.ByteWitness
@@ -48,9 +49,7 @@ structure Record where
 
 /-- One selector picks the same, correctly shaped function by index and by offset. -/
 def Selected (p : V1.Sierra) (a : Class Gas.Costs) (b : Class Artifact) (i : Frame cap) : Prop :=
-  ∃ k e f n, a.find i = some k ∧ b.find i = some e ∧ p.funcs[k]? = some f ∧ signed p f = true ∧
-    home p b.code e = some f ∧ p.sizesOf (f.params.map Prod.snd) = .ok (List.replicate n 1 ++ [1, 1, 2]) ∧
-    widths p f = List.replicate n 1 ++ [1, 1, 3]
+  V1.Starknet.ReplyChain.Matched p a b i
 
 private def select (p : V1.Sierra) (a : Class Gas.Costs) (b : Class Artifact) (i : Frame cap) :
     Except String (PLift (Selected p a b i)) :=
@@ -94,15 +93,23 @@ theorem Verified.sierra {F : Trust.AirFns} {n : Net} {i : Frame cap} {s : Seat} 
     Accepted F p a i r.trace r.outcome :=
   (h.sound v.conforms v.fits v.machine).2.1
 
+/-- Derive the Sierra execution, settlement and step bound from evidence
+checked for this image and the actual System pointer in the same memory. -/
+def Verified.fromChain {F : Trust.AirFns} {n : Net} {i : Frame cap} {s : Seat} {cells : Array Felt}
+    {w : World} {r : Record} (v : Verified F p a b n i s cells w r) (ctx : V1.Starknet.ReplyChain.Context p b.code.md) :
+    Except String (PLift (V1.Starknet.ReplyChain.Conclusion F p a i r.trace r.outcome r.steps)) :=
+  V1.Starknet.ReplyChain.recover (F := F) (a := a) (b := b) ctx v.code i s cells r.trace r.outcome
+    r.steps v.selected v.conforms v.fits v.machine
+
 /-- Replay a machine witness and check its semantic and storage consequences.
 The number of steps allowed to search for a return is explicit. -/
 def verify (F : Trust.AirFns) (a : Class Gas.Costs) (b : Class Artifact)
     (h : Whole p a.code b.code) (n : Net) (i : Frame cap) (s : Seat)
-    (cells : Array Felt) (fuel : Nat) (w : World) :
+    (cells : Array Felt) (fuel : Nat) (w : World) (written : Nat → Bool := fun _ => true) :
     Except String {r : Record // Verified F p a b n i s cells w r} := do
   let ⟨selected⟩ ← select p a b i
   let ⟨fit⟩ ← placed F p b i s
-  let ⟨x, shown⟩ ← accepted F p b i s cells fuel
+  let ⟨x, shown⟩ ← accepted F p b i s cells fuel written
   if ok : conformsOk i x.1 = true then
     match verdict : ByteReceipt.check (profile F) n i w x.1 x.2.1 with
     | none => throw "OBL-BYTE-RECEIPT: exchange, ending or host state differs"

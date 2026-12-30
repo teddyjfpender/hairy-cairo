@@ -75,7 +75,7 @@ def inCasm (ps : List Point) : List (Felt × Nat) := ps.map fun x => (x.1, x.2.2
 private def refuse {α : Type} (why : String) : Except String α := .error s!"HOST-CLASS: {why}"
 
 /-- A property of every kind of segment, or the first kind without it. -/
-private def everyKind {P : Trust.Kind → Prop} (one : ∀ K, Except String (PLift (P K))) :
+def everyKind {P : Trust.Kind → Prop} (one : ∀ K, Except String (PLift (P K))) :
     Except String (PLift (∀ K, P K)) := do
   let ⟨a⟩ ← one .pedersen
   let ⟨b⟩ ← one .poseidon
@@ -87,7 +87,7 @@ private def everyKind {P : Trust.Kind → Prop} (one : ∀ K, Except String (PLi
   return ⟨fun | .pedersen => a | .poseidon => b | .bitwise => c | .ecOp => d | .rc96 => e | .addMod => f | .mulMod => g⟩
 
 /-- An entry point that takes the pointer and returns it, or has none. -/
-private def carriedAt (p : Sierra) (plan : Array (Option Place)) (K : Trust.Kind) (f : SFunc) (n : Nat) :
+def carriedAt (p : Sierra) (plan : Array (Option Place)) (K : Trust.Kind) (f : SFunc) (n : Nat) :
     Except String (PLift (Carried p plan K f n)) :=
   match at_ : (plan[f.entry]?).join with
   | some ⟨none, out⟩ => .ok ⟨⟨out, .inl at_⟩⟩
@@ -138,14 +138,6 @@ def pointerChecks (p : Sierra) (md : Meta) (kinds : Used p md) (funs : List SFun
       else .ok ⟨fun h => absurd h there⟩
   return ⟨plan, plans, thread, fun K h => segments K (kinds.property K h)⟩
 
-/-- Verify that every employed builtin pointer enters and leaves this entry in its declared slot. -/
-def allCarried (p : Sierra) (md : Meta) (kinds : Used p md) (plans : Plans) (f : SFunc) (n : Nat) :
-    Except String (PLift (∀ K, employs p md K = true → Carried p (plans K) K f n)) := do
-  let ⟨carried⟩ ← everyKind (P := fun K => K ∈ kinds.val → Carried p (plans K) K f n) fun K =>
-    if there : K ∈ kinds.val then (carriedAt p (plans K) K f n).map fun ⟨h⟩ => ⟨fun _ => h⟩
-    else .ok ⟨fun h => absurd h there⟩
-  return ⟨fun K h => carried K (kinds.property K h)⟩
-
 private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Array (Option Place)) (plans : Plans)
     (tab : Safe.Table) (ok : Safe.Consistent (given (Tabled p A.md) (strictMeaning p A.md)) tab) (k e : Nat) :
     Except String (PLift (Door p A.md A plan plans k e)) :=
@@ -160,9 +152,11 @@ private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Arr
         if shape : sizes = List.replicate n 1 ++ [1, 1, 2] ∧ widths p f = List.replicate n 1 ++ [1, 1, 3] then
           if place : (plan[f.entry]?).join = some ⟨some x, n + 1⟩ then
             if typed : doorTyped tab f n = true then do
-              let ⟨carried⟩ ← allCarried p A.md kinds plans f n
+              let ⟨carried⟩ ← everyKind (P := fun K => K ∈ kinds.val → Carried p (plans K) K f n) fun K =>
+                if there : K ∈ kinds.val then (carriedAt p (plans K) K f n).map fun ⟨h⟩ => ⟨fun _ => h⟩
+                else .ok ⟨fun h => absurd h there⟩
               .ok ⟨⟨f, hk, by simpa using types⟩, ⟨f, n, x, hk, there, by rw [hs, shape.1], shape.2, hb, place, typed_door ok typed,
-                carried⟩⟩
+                fun K h => carried K (kinds.property K h)⟩⟩
             else refuse s!"entry point {k} is not typed for every input"
           else refuse s!"entry point {k} does not take System after the gas counter"
         else refuse s!"entry point {k} has parameters or results of other sizes"
