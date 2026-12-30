@@ -90,6 +90,14 @@ preserve the carrier and cover the path's range-check window.
 `sierra-casm-rc-plan` has no containment proof and continues to report these
 three indirect jumps as unwalkable in the generic receipt.
 
+The [policy](../../tools/trust-policy.json) pins the updated
+[range-check proof](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean).
+The generic `check_rc` theorem retains its statement and uses an empty set
+of jump tags. Its `RcAir` and `RcTail` premises are unchanged. The additional
+`check_rc_with` theorem requires `RcTags.Hold`. The class proof derives that
+fact for every reachable prefix from the checked code and run. No caller
+can enable a tag through the policy or a generic receipt.
+
 The [typing search](../../checker/HairyCairoChecker/Starknet/Typing.lean)
 also checks whether a helper's refund can use gas previously withdrawn by
 its caller. In `0x78555a54d8`, the helper at 895 withdraws 1,770 units at
