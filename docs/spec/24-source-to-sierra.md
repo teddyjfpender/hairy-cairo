@@ -805,6 +805,9 @@ in front of the rewriting have the tokens of the files. That a rewritten declara
 
 The Lean theorems `Project.once_witness` and `Project.once_no_hidden` check uniqueness and exclude unreadable impls before the constant rewrite.
 `Project.otherTrait_sound` establishes the token and resolution checks for scoped impls.
+The one supported opaque destructor must match the complete empty `nopanic` body and a unique, unshadowed import of
+`core::traits::Destruct` in that module. `Project.externalDestructor_sound` proves these conditions. The import still blocks
+removing a `Drop` bound on the state. This distinction keeps the unrelated `decimals` method readable.
 `namesakes_called` and `Project.two_receiver` establish the tests on calls and receivers. `renamed_keeps_both` proves that both spellings have the same body.
 `contractOf_clean` proves that the rewritten project exposes no internal `$` marker in a refusal for a contract, entry point or component. These results concern the reader’s checks. They do not prove that Cairo resolves names in the same way.
 
