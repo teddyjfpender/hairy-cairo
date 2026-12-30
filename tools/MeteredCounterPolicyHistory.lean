@@ -80,7 +80,8 @@ theorem metering (allow : Bool) (s : Worlds) (c : Call) (funded : 129400 ≤ c.b
   split <;> try split <;> try split <;> try split
   all_goals
     simp only [Branch.steps,Branch.cost,Branch.panic,deny,Callback.shortfall,noWrite,noEvent,
-      debit,childBudget,true_and,and_true] <;> omega
+      Callback.debit,childBudget,true_and,and_true]
+    omega
 
 variable {owner : Nat} {s : Worlds} {c : Call} {allow : Bool}
 
