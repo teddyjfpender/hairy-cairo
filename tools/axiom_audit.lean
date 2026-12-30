@@ -298,6 +298,7 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsDispatch.unique_count
 #print axioms HairyCairoChecker.V1.OsDispatch.unique_at
 #print axioms HairyCairoChecker.V1.OsDispatch.unique_frame
+#print axioms HairyCairoChecker.V1.OsDispatch.schedule_unique
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.image
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.cut
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.execution
