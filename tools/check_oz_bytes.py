@@ -4,8 +4,9 @@ The original and optimized classes are supplied by check_openzeppelin.py. Each c
 For each successful or panicking frame, Lean replays a completed memory with the actual selector
 and recovers its Sierra execution under a checked chain of System replies.
 It compares the derived result and journal with the typed model, replays the host in order, and
-checks the committed storage and events. The real comparisons are separate from the universal
-source coverage record. This script does not change the 16 accepted selectors.
+checks the committed storage and events. For the same files and image, the general source
+comparison must also accept all 16 ordinary selectors. The three metadata paths have separate
+execution-specific checks.
 """
 from __future__ import annotations
 
@@ -276,6 +277,14 @@ def source_controls() -> list[list[str]]:
     return controls
 
 
+def check_methods(label: str, ordinary: object) -> None:
+    """The class proof and the independent source coverage record must name the same methods."""
+    expected = json.loads(RECORD.read_text())["public"][OPENZEPPELIN]
+    require(isinstance(ordinary, list) and all(isinstance(n, str) for n in ordinary) and
+            len(ordinary) == len(expected["accepted"]) == 16 and sorted(ordinary) == sorted(expected["accepted"]) and
+            sorted(expected["refused"]) == sorted(ENTRIES), f"OBL-BYTE: {label} ordinary source comparisons")
+
+
 def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None:
     bad = controls(cases, hashes)
     source = zeppelin()
@@ -287,6 +296,7 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
     require(answer["ok"], f"OBL-BYTE: {label}: {answer.get('reason')}")
     require(answer["entries"] == len(job["external"]) + len(job["constructor"]) == 19 and
             answer["gasCeiling"] == GAS, f"OBL-BYTE: {label} entry coverage or gas bound")
+    check_methods(label, answer.get("ordinary"))
     require(answer["sourceControls"] == len(altered), f"OBL-BYTE: {label} altered sources")
     require(len(answer["rejected"]) == len(bad) and all(answer["rejected"]), f"OBL-BYTE: {label} controls")
     steps = frames = panics = executions = 0
@@ -298,7 +308,8 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
         steps += row["steps"]
         frames += row["frames"]
         panics += sum(f["ending"] == "panicked" for f in case["frames"])
-    print(f"metadata {label}: {len(cases)} scenarios, {frames} frames, {panics} panics, "
+    print(f"metadata {label}: {len(answer['ordinary'])} ordinary source comparisons, "
+          f"{len(cases)} scenarios, {frames} frames, {panics} panics, "
           f"{executions} Sierra executions, {steps} checked machine steps, "
           f"{len(bad)} changed witnesses and {len(altered)} changed sources refused", flush=True)
 

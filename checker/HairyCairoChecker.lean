@@ -209,6 +209,7 @@ import HairyCairoChecker.Starknet.SpanWitness
 import HairyCairoChecker.Starknet.SpanClass
 import HairyCairoChecker.Contract.Report
 import HairyCairoChecker.Contract.Calls
+import HairyCairoChecker.Contract.ByteCoverage
 import HairyCairoChecker.Contract.ByteReceipt
 import HairyCairoChecker.Contract.ByteSource
 import HairyCairoChecker.Contract.ByteWitness

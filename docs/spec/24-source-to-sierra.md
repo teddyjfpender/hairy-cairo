@@ -1020,6 +1020,13 @@ The three remaining selectors have three linked checks.
   [The source binding](../../checker/HairyCairoChecker/Contract/ByteSource.lean) proves that the script and selector reader
   use the same syntax trees, with the tokens of the supplied files. It checks the selector sets in both directions,
   including the constructor kind, and rejects duplicate selectors, unread components and any L1 handler on this preset.
+  [The complete roster check](../../checker/HairyCairoChecker/Contract/ByteCoverage.lean) requires the exact 19
+  method names and kinds. For the same source files and code image, all 16 methods outside the script must pass
+  the general source comparison down to CASM. A Sierra-only answer fails the check. Removing the class answers
+  must produce the missing CASM evidence diagnostic. `Coverage.tables` relates the two dispatch tables to those
+  source entries in both directions. For two images checked against the same files, `Coverage.crossed` gives the
+  same script for the three metadata paths and the same source action for each ordinary method, with independent
+  entry prices. The two forms of evidence keep their separate requirements.
 * **For specific executions**, `make test-openzeppelin` runs [the metadata cases](../../tools/check_oz_bytes.py) on both the
   original and optimized classes. [ByteWitness.verify](../../checker/HairyCairoChecker/Contract/ByteWitness.lean) checks
   the selector, entry, placement and machine execution. [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)

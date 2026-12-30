@@ -2,7 +2,7 @@ import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.Concrete
 import HairyCairoChecker.Contract.OpenZeppelin
 import HairyCairoChecker.Contract.ByteWitness
-import HairyCairoChecker.Contract.ByteSource
+import HairyCairoChecker.Contract.ByteCoverage
 import HairyCairoSpec.Contract.Rewrite
 import HairyCairoChecker.Gas.Solve
 import Lean.Data.Json
@@ -24,6 +24,7 @@ the calls by their committed worlds. The test compares the final watched cells a
 The driver checks the code with `certifyCode` and every machine execution and receipt with
 `ByteWitness.verify`. Each frame must agree with the three methods lowered from the supplied
 source and yield a Sierra execution under the checked dispatch table, actual memory and gas.
+The same files and image must pass all sixteen ordinary source comparisons down to CASM.
 Getters also pass `Verified.fromChain` with the gas-independent table. A rejected case
 or accepted control is an error.
 
@@ -584,6 +585,12 @@ private def byteCases (f : Files) (external constructor handlers : List Point) (
   let some (name, files) := f.source | throw "metadata requires the source files"
   need (name == "ERC20Upgradeable") "unknown metadata contract"
   let proof ← V1.Contract.ByteSource.certify files f.sierra f.costs code h byteGas external constructor handlers
+  let answers := survey h external constructor
+  let complete ← V1.Contract.ByteSource.cover proof answers
+  let linked := complete.source.entries.filter fun e => !V1.Contract.ByteSource.names.contains (e.make, e.name)
+  match V1.Contract.ByteSource.cover proof { answers with answers := [] } with
+  | .error why => need (why.endsWith "class: no answer about this entry point") "unexpected empty survey result"
+  | .ok _ => throw "metadata coverage accepted without any ordinary CASM evidence"
   let sourceControls ← byteSourceControls files j
   let ctx ← ReplyChain.prepare f.sierra code.md (external.filterMap fun x => f.sierra.funcs[x.2.1]?)
   let F ← key hashes j "hashes"
@@ -601,7 +608,7 @@ private def byteCases (f : Files) (external constructor handlers : List Point) (
     | .error why => rejected := rejected.push (Json.str why)
   return Json.mkObj [("ok", true), ("cases", Json.arr results), ("rejected", Json.arr rejected),
     ("entries", external.length + constructor.length), ("gasCeiling", byteGas.val),
-    ("sourceControls", sourceControls)]
+    ("sourceControls", sourceControls), ("ordinary", Lean.toJson (linked.map (·.name)))]
 
 private def job (f : Files) (j : Json) : Except String Json := do
   let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")

@@ -304,3 +304,7 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Contract.ByteSource.certify
 #print axioms HairyCairoChecker.V1.Contract.ByteSource.Certificate.sound
 #print axioms HairyCairoChecker.V1.Contract.ByteSource.Certificate.observe
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.cover
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Coverage.tables
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Coverage.method
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Coverage.crossed
