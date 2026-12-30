@@ -10,22 +10,32 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_vm_agreement as agreement  # noqa: E402
 
+# Independent expectations keep a changed pin from becoming its own test input.
+REVIEWED = {
+    91: "15c2eb12bd158e366108efd825d7bc03ae9c25436c5cbb8174962405ab90b250",
+    90: "9cae92aecfb6f480bcdab57a056456a33fa23b8fac30aba6717c6491dbde3290",
+    87: "5f2da80f718b21dc3f47b64416c0b63a9ffc2dc2e4158c7139fb970451235442",
+}
+
 
 class AgreementSources(unittest.TestCase):
     def test_reviewed_pins(self):
-        self.assertEqual(set(agreement.VM_PINS), {90, 91})
-        for count, digest in agreement.VM_PINS.items():
+        self.assertEqual(agreement.VM_PINS, REVIEWED)
+        for count, digest in REVIEWED.items():
             with (self.subTest(count=count), patch.object(agreement, "sources") as sources,
                   patch.object(agreement, "prepare") as prepare, redirect_stdout(StringIO()) as log):
                 sources.return_value = range(count), digest
                 agreement.prepare_vm("vm", "work")
                 sources.assert_called_once_with("vm", agreement.VM_ROOTS)
                 prepare.assert_called_once_with("vm", "work", agreement.VM_ROOTS, digest, timeout=1500)
-                self.assertIn(digest, log.getvalue())
+                self.assertIn(f"{count} modules, SHA-256 {digest}", log.getvalue())
 
     def test_unreviewed_sources_never_compile(self):
-        for count, digest in [(90, "0" * 64), (91, "f" * 64), (90, agreement.VM_PINS[91]),
-                              (91, agreement.VM_PINS[90]), (92, agreement.VM_PINS[90])]:
+        pairs = ((count, digest) for count in (*REVIEWED, 88, 92)
+                 for digest in (*REVIEWED.values(), "0" * 64, "f" * 64))
+        for count, digest in pairs:
+            if REVIEWED.get(count) == digest:
+                continue
             with (self.subTest(count=count, digest=digest), patch.object(agreement, "sources") as sources,
                   patch.object(agreement, "prepare") as prepare):
                 sources.return_value = range(count), digest
