@@ -31,6 +31,7 @@ import HairyCairoSpec.Trust.OsLoader
 import HairyCairoSpec.Trust.OsLoaderTables
 import HairyCairoSpec.Trust.OsLoaderSelect
 import HairyCairoSpec.Trust.OsLoaderSchedule
+import HairyCairoSpec.Trust.OsLoaderCapacity
 import HairyCairoSpec.Trust.OsLoaderRun
 import HairyCairoSpec.Trust.OsLoaderTimeline
 import HairyCairoSpec.Trust.OsValidate

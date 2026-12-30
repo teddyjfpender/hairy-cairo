@@ -362,6 +362,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsLoaderSchedule.task_range
 #print axioms HairyCairoSpec.Trust.OsLoaderSchedule.range_chain
 #print axioms HairyCairoSpec.Trust.OsLoaderSchedule.last_check
+#print axioms HairyCairoSpec.Trust.OsLoaderCapacity.advance
+#print axioms HairyCairoSpec.Trust.OsLoaderCapacity.prefix_sum
+#print axioms HairyCairoSpec.Trust.OsLoaderCapacity.balance
+#print axioms HairyCairoSpec.Trust.OsLoaderCapacity.capacity
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.unique
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.Through.run
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.start
