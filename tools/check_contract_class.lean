@@ -1,4 +1,5 @@
 import HairyCairoChecker.Starknet.OsWitness
+import HairyCairoChecker.Starknet.Concrete
 import HairyCairoChecker.Contract.OpenZeppelin
 import HairyCairoChecker.Contract.ByteWitness
 import HairyCairoSpec.Contract.Rewrite
@@ -188,6 +189,85 @@ private def withSelector (cells : Array Felt) (system : Felt) (count : Nat) (sel
     | none => return out
   return out
 
+/-- Build both views together. Missing cells read as zero for the CASM machine,
+but cannot prove a modular header, a gate descriptor or even a zero limb. -/
+private def imageOf (j : Json) : Except String (Array Felt × (Nat → Bool)) := do
+  let words ← (← j.getObjVal? "memory").getArr?
+  let cells ← words.mapM fun c => if c.isNull then pure 0 else felt c
+  return (cells, fun i => words[i]?.any fun c => !c.isNull)
+
+/-- Check concrete gate references in addition to the metered execution.
+Each interior split must still admit both calls when checked together.
+Removing *any* referenced cell must make the check fail. -/
+private def inspectMod (k : Modular.Family) (image : Array Felt) (written : Nat → Bool)
+    (a z : Felt) : Except String Json := do
+  let H := visible image written
+  let fits := fun (view : HairyCairoSpec.Sierra.Heap) => Modular.check k view image.size a.val z.val
+  need (fits H && a.val < z.val) "missing or invalid modular batch"
+  let n := (z.val - a.val) / 7
+  for j in List.range (n - 1) do
+    let mid := Felt.ofNat' (a.val + 7 * (j + 1))
+    need (Modular.checkCalls k H image.size a.val z.val [(a, mid), (mid, z)]) "lost split batch"
+    need (!Modular.checkCalls k H image.size a.val z.val [(a, mid), (a, z)]) "overlap accepted"
+  let mut used := []
+  for j in List.range n do
+    let at_ := a.val + 7 * j
+    let some (_, v, o, count) := Trust.readHeader H at_ | throw "no header"
+    if count.val > 1 then
+      need (!Modular.check k H image.size a.val (at_ + 7)) "truncated batch accepted"
+    used := ((List.range 7).map (at_ + ·)) ++ used
+    for i in List.range 3 do
+      let some offset := H (o.val + i) | throw "no offset"
+      used := (o.val + i) :: (((List.range 4).map (v.val + offset.val + ·)) ++ used)
+      if i == 2 then
+        let loc := v.val + offset.val
+        need (!fits (visible (image.set! loc (image.getD loc 0 + 1)) written)) "changed output accepted"
+  for loc in used.eraseDups do
+    need (!fits (visible image fun x => x != loc && written x)) "missing cell accepted"
+  return Json.mkObj [("rows", n), ("splits", Json.num (n - 1 : Nat)), ("missing", used.eraseDups.length)]
+
+/-- The pinned circuit fixture has one entry, no calls, and nonempty segments of
+both modular families. No universal entry claim is exported from this check. -/
+private def circuit (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
+  let [(selector, k, e)] := external | throw "expected one external selector"
+  need constructor.isEmpty "unexpected constructor"
+  need (selector == (← key felt j "selector")) "different circuit selector"
+  need ((← j.getObjValAs? String "kind") == "external" && k == (← key Json.getNat? j "function") &&
+    e == (← key Json.getNat? j "offset")) "different circuit entry"
+  let i := { (← frame j) with selector }
+  let (cells, written) ← imageOf j
+  let F ← key hashes j "hashes"
+  let some s := seat f.casm i cells | throw "no circuit frame"
+  let some fn := f.sierra.funcs[k]? | throw "no circuit entry"
+  let n := fn.params.length - 3
+  let fp := s.layout.fp
+  let pointers := (List.range n).map fun b => cells.getD (fp - 6 - n + b) 0
+  let s : Seat := ⟨s.layout, ⟨pointers, cells.getD (fp - 5) 0, (cells.getD (fp - 4) 0).val⟩⟩
+  let ⟨A, codeProof, priceProof, _⟩ ← Concrete.code f.sierra f.casm f.cert f.costs
+  let a : Class Gas.Costs := ⟨f.costs, inSierra external, []⟩
+  let b : Class Target.Artifact := ⟨A, inCasm external, []⟩
+  let ⟨x, _⟩ ← Concrete.verify F f.sierra a b codeProof priceProof i s cells written 100000
+  need (x.1 == [] && (← key (list call) j "calls").isEmpty) "unexpected circuit requests"
+  need ((← j.getObjValAs? String "ending") == "returned") "unexpected circuit ending"
+  need (x.2.1 == ⟨.returned (← key (list felt) j "data"), ← key nat j "left"⟩) "circuit result or gas differs"
+  let some ⟨(_, z), _⟩ := arrive (solid cells) s.layout.fin 100000 (s.layout.start e) | throw "no circuit return"
+  let some back := (HairyCairoSpec.Refine.stackRef (Target.widths f.sierra fn).sum).eval (solid cells) z
+    | throw "missing circuit return words"
+  let inspect := fun (family : Modular.Family) => do
+    let some input := slot f.sierra family.kind (fn.params.map Prod.snd) | throw "missing input slot"
+    let some output := slot f.sierra family.kind fn.rets | throw "missing output slot"
+    let some first := pointers[input]? | throw "missing input pointer"
+    let some last := back[output]? | throw "missing output pointer"
+    -- A zero limb that was actually written must not be reconstructed from
+    -- a hole in the input, even though the total memory maps both to zero.
+    let some limb := (List.range 4).find? fun j => cells.getD (first.val + j) 0 == 0
+      | throw "expected a zero modulus limb"
+    let missing := fun j => j != first.val + limb && written j
+    let bad := Concrete.verify F f.sierra a b codeProof priceProof i s cells missing 100000
+    need (bad matches .error "HOST-RUN: a bad builtin segment") "accepted missing modulus limb"
+    inspectMod family cells written first last
+  return Json.mkObj [("ok", true), ("steps", x.2.2), ("add", ← inspect .add), ("mul", ← inspect .mul)]
+
 private def replay (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
   let i ← frame j
   let own ← key felt j "selector"
@@ -197,7 +277,7 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
   let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
   let kinds := used f.sierra A.md
   let ⟨h⟩ ← certifyEntries whole calls make kinds
-  let cells := (← key (list fun c => if c.isNull then pure 0 else felt c) j "memory").toArray
+  let (cells, written) ← imageOf j
   let F ← key hashes j "hashes"
   let some s := seat f.casm i cells | throw "no frame in memory"
   let some fn := f.sierra.funcs[k]? | throw "no such function"
@@ -205,7 +285,7 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
   let fp := s.layout.fp
   let s : Seat := ⟨s.layout, ⟨(List.range n).map fun b => cells.getD (fp - 6 - n + b) 0,
     cells.getD (fp - 5) 0, (cells.getD (fp - 4) 0).val⟩⟩
-  let go : Go := fun cells => (answered F h i s cells 100000).map fun x => (x.val.1, x.val.2.1)
+  let go : Go := fun cells => (answered F h i s cells 100000 written).map fun x => (x.val.1, x.val.2.1)
   let shown ← go cells
   let data ← key (list felt) j "data"
   let ending := if (← j.getObjValAs? String "ending") == "returned" then .returned data else .panicked data
@@ -216,7 +296,7 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
   let ⟨h'⟩ ← certifyEntries whole (named calls) (named make) kinds
   let ⟨y, _⟩ ← claimed F h' ⟨f.costs, inSierra external, inSierra constructor⟩
     ⟨A, inCasm external, inCasm constructor⟩ ⟨rfl, rfl⟩ { i with selector := own } s
-    (withSelector cells s.pointers.system shown.1.length own) 100000
+    (withSelector cells s.pointers.system shown.1.length own) 100000 written
   need (y.2.1 == shown.2 && y.1.map (·.request) == shown.1.map (·.request)) "another run under the real selector"
   -- The property of the source, for the same run.
   let call ← f.source.mapM fun (contract, files) => do
@@ -235,7 +315,7 @@ private def replay (f : Files) (external constructor : List Point) (j : Json) : 
     else throw s!"the entry point is not accepted: {l.gap.getD ""}"
   -- A frame that is turned away is no evidence that the entry point runs.
   let poor : Frame cap := { i with gas := ⟨entryCost - 1, by decide⟩ }
-  let away : Except String Unit := (answered F h poor s cells 100000).map fun _ => ()
+  let away : Except String Unit := (answered F h poor s cells 100000 written).map fun _ => ()
   need (away matches .error "HOST-RUN: the frame is turned away") "a frame without gas counts as a run"
   let (refused, other) ← tamper go cells s.pointers.system shown
   let back := match arrive (solid cells) s.layout.fin 100000 (s.layout.start e) with
@@ -288,7 +368,7 @@ private def pointers (m : Casm.Memory) (calls : List OsCall) (port : OsCall → 
 private def chained (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
   let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
   let ⟨h⟩ ← certifyEntries whole external constructor
-  let raw := (← key (list fun c => if c.isNull then pure 0 else felt c) j "memory").toArray
+  let (raw, written) ← imageOf j
   let F ← key hashes j "hashes"
   let base ← key Json.getNat? j "base"
   let own ← key Json.getNat? j "own"
@@ -320,7 +400,7 @@ private def chained (f : Files) (external constructor : List Point) (j : Json) :
     let (first, last) := (before.headD 0, before.getLastD 0)
     return (K, (⟨first, last, first, last, OsControls.nth before, OsControls.nth after, cell (some K), fun _ => 0⟩ : OsSegment))
   let seg := fun K => (rows.lookup K).getD ⟨0, 0, 0, 0, fun _ => 0, fun _ => 0, fun _ => 0, fun _ => 0⟩
-  let ⟨ok⟩ ← chain F f.sierra cells l r seg
+  let ⟨ok⟩ ← chain F f.sierra cells l r seg written
   let mut events : Trace Request Reply := []
   for (c, k) in made.zipIdx do
     let ⟨x, premises⟩ ← inChain F f.sierra _ cells l r seg ok k c.frame c.seat 100000
@@ -330,7 +410,7 @@ private def chained (f : Files) (external constructor : List Point) (j : Json) :
     events := events ++ x.1
   need (events.map (·.request) == seen.map (·.request)) "other system calls under the real selectors"
   -- One wrong cell at a time. The conditions must fail, whatever the runs are.
-  let go := fun (a : Nat) (w : Felt) => match chain F f.sierra (cells.set! a w) l r seg with
+  let go := fun (a : Nat) (w : Felt) => match chain F f.sierra (cells.set! a w) l r seg written with
     | .ok _ => throw s!"accepted another word at {a}"
     | .error _ => pure ()
   let checks := (List.range own).map (start.val + ·)
@@ -423,6 +503,7 @@ private def byteCases (f : Files) (external constructor : List Point) (j : Json)
 
 private def job (f : Files) (j : Json) : Except String Json := do
   let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
+  if let .ok r := j.getObjVal? "circuit" then return ← circuit f external constructor r
   if let .ok r := j.getObjVal? "metadata" then return ← byteCases f external constructor r
   if let .ok r := j.getObjVal? "chain" then return ← chained f external constructor r
   match j.getObjVal? "run" with

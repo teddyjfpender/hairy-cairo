@@ -345,6 +345,45 @@ def lean(jobs, work, name):
     return [(n, r) for (n, _), r in zip(jobs, out, strict=True)]
 
 
+def circuit(args, work):
+    """Replay the pinned circuit on the actual Rust test host. Exercise every referenced cell."""
+    from _common import UPSTREAM_VERSION, sha256_file, upstream_crate
+
+    name = "circuit_contract__circuit_contract"
+    pin = json.loads((ROOT / "docs/spec/class-binding-fixtures.json").read_text())[UPSTREAM_VERSION][name]
+    data = upstream_crate("cairo-lang-starknet") / "test_data"
+    source = data / (name + ".contract_class.json")
+    stock = data / (name + ".compiled_contract_class.json")
+    require(pin == {"original_sha256": sha256_file(source), "compiled_sha256": sha256_file(stock)},
+            "circuit fixture changed")
+    job, artifact = compile_class(args, source, work / "modular")
+    expected = json.loads(stock.read_text())
+    actual = json.loads((artifact.parent / "compiled.json").read_text())
+    require(job["upstream_code"] and not job["l1_handler"] and all(
+        expected[key] == actual[key] for key in ("prime", "compiler_version", "bytecode", "bytecode_segment_lengths",
+                                                  "entry_points_by_type", "hints")), "circuit code or dispatch differs")
+    [(label, request)], [step] = runs(args, artifact, job, work, [("circuit_builtins", [], 10**8)])
+    require(step["ending"] == "returned" and not step["data"] and step["left"] == "99974426",
+            "unexpected circuit result or gas")
+    item = dict(job, circuit=request["run"])
+    tests = [(label, item)]
+    for name, key, value in [("selector", "selector", "0"), ("gas", "left", "99974425"), ("return", "data", ["1"]),
+                             ("kind", "kind", "constructor"), ("function", "function", 1), ("offset", "offset", 1)]:
+        tests.append((name, dict(item, circuit=request["run"] | {key: value})))
+    (_, row), *controls = lean(tests, work, "modular-runs")
+    require(row["ok"] and row["steps"] == 104, f"circuit execution failed: {row}")
+    require(row["add"]["rows"] == 14 and row["mul"]["rows"] == 3 and
+            all(row[k]["splits"] == row[k]["rows"] - 1 and row[k]["missing"] == count
+                for k, count in (("add", 204), ("mul", 58))), f"circuit was not exercised: {row}")
+    for label, bad in controls:
+        reason = {"selector": "different circuit selector", "gas": "circuit result or gas differs",
+                  "return": "circuit result or gas differs"}.get(label, "different circuit entry")
+        require(not bad["ok"] and bad["reason"] == reason,
+                f"circuit {label} control: {bad}")
+    print(f"circuit execution: {row['steps']} steps, {row['add']} AddMod and {row['mul']} MulMod, "
+          f"{len(controls)} changed calls refused", flush=True)
+
+
 def hashed(args, work):
     """The class with maps and hashes. Its runs must meet the rules for builtins and prices, and a lie
     about a hash that the code cannot see must be refused by the rule for the segment."""
@@ -411,6 +450,7 @@ def main():
         if args.erc20:
             token(args, work)
             return
+        circuit(args, work)
         job, artifact = compile_class(args, UNIT, work / "ledger")
         job["listing"] = str(work / "ledger.sierra")
         Path(job["listing"]).write_text(call(args.hc, "sierra-text", job["sierra"]))
