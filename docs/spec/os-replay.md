@@ -1,5 +1,36 @@
 # Replaying OS builtin pointers on recorded Starknet blocks
 
+## December replay
+
+The [included archive](../../conformance/starknet-host/os-20217068.zip) was generated
+locally from public RPC data for mainnet block 20,217,068 with the [pinned VM
+build](os-generate.md#build-with-cairo-vm-execution). Its program hash matches the
+December 28 checkpoint. This is a new execution. The memory of the proof submitted
+to Ethereum is unavailable. The two transactions ran with direct output flags
+`use_kzg_da = 0` and `full_output = 1`. The configuration hash, both block hashes,
+heights and global roots match the checked headers.
+
+The [measurements](../../conformance/starknet-host/os-20217068.json) include
+358,669 checked transitions, eight returning calls, 80 validator rows and 279
+rejected observation changes. The class checks covered four code regions and
+6,520 contract steps. The independent dispatch comparison matched 124 calldata
+and ten return words. Of 17,832 ordinary records, 1,451 output cells were
+observed and checked. The proposed completion supplied 314 missing outputs.
+Strict mode refuses this archive. Neither modular segment has rows.
+
+Run the offline regression from the repository root with the VM runner and
+built CLI. Without both options it checks only the static files. With both
+it evaluates the Lean trace and records, compares the results with the pin,
+and separately requires the strict run to fail at a missing output. Replay
+does not contact a node. Repeat the [corpus check](os-corpus.md#generate-and-check-execution-artifacts)
+to compare RPC entries, class regions, transaction contexts and boundary roots.
+
+```sh
+"$work/env/bin/python" -I tools/test_os_december.py --hc "$hc" --runner "$runner"
+```
+
+## Historical comparison
+
 The two disjoint runs covered **36 historical mainnet blocks, 712 executed calls and 7,120
 pointer checks**. Both runs passed. The OS is the September 29, 2026 program. It differs from
 the December 28 program in [the candidate audit](os-assumptions.md). These results add

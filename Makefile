@@ -151,6 +151,7 @@ lint-structure:
 	$(PYTHON) tools/test_lean_policy.py
 	$(PYTHON) tools/test_os_snapshot.py
 	$(PYTHON) tools/test_os_replay.py
+	$(PYTHON) tools/test_os_december.py
 	$(PYTHON) tools/test_os_binding.py
 	$(PYTHON) tools/test_os_batch.py
 	$(PYTHON) tools/test_os_corpus.py

@@ -12,7 +12,8 @@ here that a deployed check fails.
 The [compiled proofs](#compiled-proofs-and-remaining-inputs) now reduce each assumption to
 specific execution and correspondence obligations. We [matched an outer proof registration
 to the December state update](os-binding.md) and [replayed 36 historical blocks](os-replay.md).
-Those blocks use an earlier OS. The December registration exposes the outer proof and its outputs. The inner OS frames remain unknown.
+Those blocks use an earlier OS. A [separate local replay](os-replay.md#december-replay)
+of block 20,217,068 matches the pinned December program and checked public roots. The December registration exposes the outer proof and its outputs. The inner OS frames remain unknown.
 
 See also the [December block and class inventory](os-corpus.md), [Sierra identities](os-class-identity.md),
 [class rebuild differences](os-class-rebuild.md) and [historical builtin value checks](os-records.md).
@@ -238,6 +239,7 @@ nonempty successful and failed calls are exercised across segment slices.
 | [December class rebuilds](os-class-rebuild.md) | 154 Sierra identities matched. 150 rebuilt classes matched words, segment declarations and entry tables. | Four positive segment declarations differ. Two of the ten shortest classes pass the whole-class finished-call check conditionally. The state commitment and the executing class still need to be linked. |
 | [December class roots](os-class-state.md) | Verified 1,500 headers and 154 class memberships under a common root at 1,501 block boundaries. All four disputes resolve to the unsegmented Blake2s candidate. | The header commitments do not attest to the RPC call tree or the memory loaded during each transaction. |
 | [Numeric records](os-records.md) | All 75,309 observed outputs matched the pinned reference. | 20,029 missing output lanes. A calculated replacement is a proposed completion. |
+| [December OS replay](os-replay.md#december-replay) | Re-executed the pinned program for 20,217,068. Lean checked 358,669 steps on the proposed completion. Both readers matched eight call frames and 80 validation rows. | 314 missing output cells. No failed or legacy cases here. The execution was generated locally. |
 | [Historical OS replay](os-replay.md) | Secure VM replay on 36 distinct mainnet blocks, 712 calls, 7,120 row checks and 21,840 rejected changes to observations. Two overlapping subruns reproduce the joined call sequence and roots. | Older OS. All calls returned successfully. Missing exact-program execution and branch coverage. No claim about arbitrary paths. Batch contents have a separate test. |
 
 In a focused replay of the six calls, the CASM words matched the upstream compiler. Lean accepted
