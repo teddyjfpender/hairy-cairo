@@ -227,6 +227,12 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsBatch.at_pointer
 #print axioms HairyCairoSpec.Trust.OsBatch.evaluated
 #print axioms HairyCairoSpec.Trust.OsBatch.failed
+#print axioms HairyCairoSpec.Trust.OsBatchVisit.Span.checked
+#print axioms HairyCairoSpec.Trust.OsBatchVisit.read_cells
+#print axioms HairyCairoSpec.Trust.OsBatchVisit.read_header
+#print axioms HairyCairoSpec.Trust.OsBatchVisit.witness
+#print axioms HairyCairoSpec.Trust.OsBatchVisit.success
+#print axioms HairyCairoSpec.Trust.OsBatchVisit.partial_eval
 #print axioms HairyCairoSpec.Trust.OsInvocation.dispatch
 #print axioms HairyCairoSpec.Trust.OsLegacy.entry
 #print axioms HairyCairoChecker.V1.OsTrace.trace

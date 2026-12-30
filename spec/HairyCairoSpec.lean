@@ -14,6 +14,7 @@ import HairyCairoSpec.Trust.Contracts
 import HairyCairoSpec.Trust.OsChain
 import HairyCairoSpec.Trust.OsTasks
 import HairyCairoSpec.Trust.OsBatch
+import HairyCairoSpec.Trust.OsBatchVisit
 import HairyCairoSpec.Trust.OsInvocation
 import HairyCairoSpec.Trust.OsLegacy
 import HairyCairoSpec.Trust.OsNames
