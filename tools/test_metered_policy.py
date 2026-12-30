@@ -178,8 +178,26 @@ def observe(args, work):
     return expected, controls
 
 
+SCHEDULE = "MeteredCounterPolicySchedule"
+SCHEDULE_NAMES = ("admitCalls_iff", "commits", "conservation", "sufficient", "spending")
 LINK = "MeteredCounterPolicySource"
 LINK_NAMES = ("selects", "result_runs", "source_pair")
+
+
+def audit_schedule(lean, env, work):
+    """Replay the public cost model and its boundary cases in both kernels."""
+    names = [reader.bridge.NAMESPACE + "Live." + x for x in SCHEDULE_NAMES]
+    path = work / (SCHEDULE + ".lean")
+    path.write_bytes((counter.IMAGE.parent / path.name).read_bytes())
+    with tempfile.TemporaryDirectory(prefix="hc-schedule-") as tmp:
+        native = Path(tmp)
+        (native / path.name).write_bytes(path.read_bytes())
+        tool, local = reader.bridge.lean_hc(native)
+        a = audit(reader.bridge.run_lean(tool, local, native, [path.name]), names)
+    output = reader.bridge.run_lean(lean, env, work, ["-o", SCHEDULE + ".olean", path.name])
+    b = audit(output, names)
+    same(a, b, "policy schedule assumptions")
+    return b
 
 
 def link_source(lean, env, work):
@@ -200,9 +218,10 @@ def audit_policy(lean, env, work):
         "MeteredCounter.Callback." + name for name in
         ("authorized", "policy", "exact_pair", "failure_pair", "nonbit_rejected",
          "Child.complete", "OpenParent.complete", "progress", "ready_of", "exact_funded")]
-    linked = link_source(lean, env, work)
+    linked = audit_schedule(lean, env, work)
+    linked.update(link_source(lean, env, work))
     names.extend(linked)
-    code = f"import {LINK}\nimport MeteredCounterPolicyFailure\n"
+    code = f"import {SCHEDULE}\nimport {LINK}\nimport MeteredCounterPolicyFailure\n"
     code += "".join(f"#print axioms {name}\n" for name in names)
     output = subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true",
                              "-DautoImplicit=false", "--stdin"], cwd=work, input=code, text=True,
