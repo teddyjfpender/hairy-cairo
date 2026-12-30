@@ -18,6 +18,14 @@ match the pinned December program and checked public roots. The December registr
 See also the [December block and class inventory](os-corpus.md), [Sierra identities](os-class-identity.md),
 [class rebuild differences](os-class-rebuild.md) and [historical builtin value checks](os-records.md).
 
+The [December dispatch proof](os-dispatch.md) fixes the observed schedule
+for a checked trace. It covers both context paths and charges each call
+and its ten validation rows exactly once. The typed signature comparison
+is available for Cairo 1. Its six-call fixture includes a panic, separately
+from the successful December frames. Keep the distinction between this
+conditional theorem and a proof covering every execution accepted by the
+deployed verifier.
+
 ## What the deployment evidence establishes
 
 At 16:59:59 UTC on December 28, 2026, Ethereum mainnet [block 26,730,172][block] immediately preceded the

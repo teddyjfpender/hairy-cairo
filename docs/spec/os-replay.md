@@ -286,6 +286,48 @@ Identifying them with every required semantic invocation on all accepted runs
 is a separate obligation. The command leaves
 `lean_memory.finished_call_premises` open even on a successful verification.
 
+### December dispatch and the class boundary
+
+For main PC 16,090 the reader checks the [compiled dispatch](os-dispatch.md)
+on **every** window. It checks the initial table, the closing rows and
+the handoffs as well as the instructions for the Cairo 1 selector or
+the Cairo 0 context. The Python driver requires the exact dispatch count
+and a second acknowledgement on total memory when using reference records.
+The September program uses its own offsets and does not take this path.
+
+For one trace and memory, the checks determine the windows and the observed
+schedule, including the OS gaps. The disjoint budget accounts for selector,
+contract, return and validation steps. With a matching compiled entry,
+`OsDispatchAbi.checkedCall` derives `Is` for a Cairo 1 window. A replay
+does not by itself provide that certified entry or the remaining placement,
+price, outcome and host premises.
+
+To check the pinned two-call and nine-call samples and change registers
+and program words one at a time, run the following from the repository root.
+
+```sh
+(cd checker && lake --wfail build hc-os-trace)
+python3 -I tools/test_os_dispatch.py --runner "$runner" --checker checker/.lake/build/bin/hc-os-trace
+```
+
+### Replay memory use
+
+The segmented reader maps the runner trace read-only, streams the PIE memory
+and bounds the dense address index by the observed file size. A large stored
+pointer cannot cause a dense allocation. These are peak resident sizes in KiB
+for the Python process, measured with `getrusage(RUSAGE_SELF)` on Linux in
+separate processes, with the same VM binary and without Lean or live RPC.
+The sorted replay summaries were byte-identical for each pair.
+
+| Heights | Steps | Before | After |
+| --- | ---: | ---: | ---: |
+| 15,627,905–907 | 785,807 | 159,992 | 115,204 |
+| 20,216,537 | 2,059,899 | 258,384 | 170,672 |
+
+The separate Rust runner peaked at about 254,000 and 548,000 KiB
+respectively. These two examples measure neither throughput nor the total
+memory of a qualification job.
+
 ## One JSON report from hc
 
 Use a trusted checkout, environment and runner. The `os` subcommand runs the
