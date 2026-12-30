@@ -275,6 +275,8 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsLoaderTables.slot_of_name
 #print axioms HairyCairoSpec.Trust.OsLoaderSelect.enter
 #print axioms HairyCairoSpec.Trust.OsLoaderSelect.verified
+#print axioms HairyCairoSpec.Trust.OsLoaderSelect.next_task
+#print axioms HairyCairoSpec.Trust.OsLoaderSelect.carry
 #print axioms HairyCairoSpec.Trust.OsValidate.validate_builtin
 #print axioms HairyCairoSpec.Trust.OsValidate.validation
 #print axioms HairyCairoSpec.Trust.OsValidate.update
@@ -284,6 +286,8 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsExit.exit_sound
 #print axioms HairyCairoSpec.Trust.OsExit.exit_frame
 #print axioms HairyCairoSpec.Trust.OsLoaderLink.linked
+#print axioms HairyCairoSpec.Trust.OsLoaderLink.handoff
+#print axioms HairyCairoSpec.Trust.OsLoaderLink.adjacent
 #print axioms HairyCairoSpec.Trust.OsLoaderLink.task_range
 #print axioms HairyCairoSpec.Trust.OsLoaderLink.range_chain
 #print axioms HairyCairoChecker.V1.Starknet.Tag.stored

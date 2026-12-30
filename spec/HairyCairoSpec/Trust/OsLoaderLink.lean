@@ -84,6 +84,9 @@ structure Linked (m : Memory) (b os a f z : Nat) (rc w B T E : Felt) : Prop wher
   length : B ≠ E ∧ m B.val = some (E-T)
   /-- A check at the exact pre- and post-execution range pointers. -/
   check : OsTaskRange.Check m b rc (rc + Felt.ofNat' 11) B E (vectors f w)
+  /-- The task's validation returns the cursor at the start of the loop suffix. -/
+  continuation : m (z+328) = some (rc + Felt.ofNat' 11) ∧
+    ∃ n u, RunIn m (InRange b 1182) n ⟨b+656,z+329,f⟩ u ∧ ¬InRange b 1182 u.pc
   /-- The corresponding width and loader cells for every non-range chain. -/
   slot : ∀ K x y, m (OsComposition.argument (a+154) K) = some x →
     m (OsComposition.source z (a+154) K) = some y →
@@ -139,12 +142,13 @@ theorem linked (h : Direct m b os a f g z rc) :
     simp only at ret ap old
     rw [ret,ap,old]
   subst t
-  obtain ⟨result,valid,_⟩ :=
+  obtain ⟨result,valid,rcAfter,l2,_,tail⟩ :=
     verified (a := z+10) h.loader.select h.loader.helper h.loader.result h.loader.validator
       (by omega) (by omega) ⟨lower,by omega⟩ h.names h.self selected h.num h.start h.widths tables
       back finish
   have row : m (f+9) = some B := (input 2 (by decide)).trans first
-  refine ⟨B,T,E,?_,⟨k,body⟩,⟨l,exit⟩,⟨ne,len⟩,valid B E row stop,?_,?_⟩
+  refine ⟨B,T,E,?_,⟨k,body⟩,⟨l,exit⟩,⟨ne,len⟩,valid B E row stop,
+    ⟨rcAfter,l2,u,tail,finish⟩,?_,?_⟩
   · rw [cost] at entry
     exact entry
   · intro K x y given returned
@@ -165,6 +169,56 @@ theorem linked (h : Direct m b os a f g z rc) :
       exact split
     · rw [← ht, ← he]
       exact last
+
+/-- The caller of the current task has a further iteration. It supplies the
+saved loop frame and count. The next load must reach word 612 in the frame
+entered by the loop. Program identity and hash costs of that load are open. -/
+structure Following (m : Memory) (b f z : Nat) : Prop where
+  /-- Return and recursive loop instructions. -/
+  finish : Loaded m (b+656) finishWords
+  /-- Loop branch and calls. -/
+  loop : Loaded m (b+785) loopWords
+  /-- The range argument initializer. -/
+  carry : Loaded m (b+612) carryWords
+  /-- Addresses for the suffix and next frame fit. -/
+  small : b+1182 < 2^64 ∧ 2 ≤ f ∧ f+21 < 2^64 ∧ z+355 < 2^64
+  /-- The local frame base points to this same task. -/
+  self : m (f+2) = some (Felt.ofNat' f)
+  /-- Its saved parent has at least one additional iteration. -/
+  caller : ∃ p count, 5 ≤ p ∧ p < 2^64 ∧ m (f-2) = some (Felt.ofNat' p) ∧
+    m (f-1) = some (Felt.ofNat' (b+801)) ∧ m (p-3) = some count ∧ count + Felt.ofInt (-1) ≠ 0
+  /-- The load reaches the pointer copy and progresses beyond it. -/
+  load : ∃ n k ap u, RunIn m (InRange b 1182) n ⟨b+587,z+346,z+346⟩ ⟨b+612,ap,z+346⟩ ∧
+    RunIn m (InRange b 1182) k ⟨b+612,ap,z+346⟩ u ∧ ¬InRange b 1182 u.pc
+
+/-- A following task receives the current endpoint. The loader's separate
+range cursor at the beginning of the next load includes all eleven checks. -/
+theorem handoff (h : Linked m b os a f z rc w B T E) (more : Following m b f z) :
+    m (z+339) = some (rc + Felt.ofNat' 11) ∧ m (z+355) = some E := by
+  have p := two_pow_251_lt_PRIME
+  obtain ⟨small,lower,frame,stack⟩ := more.small
+  obtain ⟨parent,count,lo,hi,save,ret,tasks,nonzero⟩ := more.caller
+  obtain ⟨after,k,u,run,out⟩ := h.continuation
+  obtain ⟨vec,cur,_⟩ := next_task (a := z+328) more.finish more.loop (by omega) lower
+    ⟨lo, by omega⟩ (by omega) more.self after save ret tasks nonzero run out
+  obtain ⟨_,_,ap,u,_,load,away⟩ := more.load
+  have eq := carry (f := z+346) (previous := f) more.carry (by omega) (by omega) vec load away
+  obtain ⟨_,_,_,_,_,_,_,_,last,_⟩ := h.check
+  change m (Felt.ofNat' (f+19) + Felt.ofNat' 2).val = some E at last
+  rw [← Felt.ofNat'_add, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)] at last
+  exact ⟨cur,eq.trans last⟩
+
+/-- The next OS task's actual input agrees with the previous task's return.
+No range validity or bound on the pointer values is needed for this equality. -/
+theorem adjacent (h : Linked m b os a f z rc w B T E) (more : Following m b f z)
+    {other a' z' : Nat} {rc' w' B' T' E' : Felt}
+    (next : Linked m b other a' (z+346) z' rc' w' B' T' E') : B' = E := by
+  have p := two_pow_251_lt_PRIME
+  have small := more.small.2.2.2
+  obtain ⟨_,_,_,_,_,_,_,first,_⟩ := next.check
+  change m (Felt.ofNat' (z+346+7) + Felt.ofNat' 2).val = some B' at first
+  rw [← Felt.ofNat'_add, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)] at first
+  exact Option.some.inj (first.symm.trans (handoff h more).2)
 
 variable {n pre post i : Nat} {r : OsRange} {cursor : Nat → Felt}
     {gap : Nat → Nat} {vs : Nat → OsTaskRange.Vectors}

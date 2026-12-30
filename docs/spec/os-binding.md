@@ -305,6 +305,8 @@ for the extra check on omitted builtins. The separate OS selector has five argum
 | 41–57 and 621–630 | The wrapper computes the selected argument address and checks the final count. For a task declaring eleven builtins, `enter` derives all eleven argument cells, the saved frame and the return to word 631. Starting at 621 takes exactly 200 steps through the absolute call. |
 | 631–645 | `result` recovers the returned cells from the actual allocation pointer using `get_ap`. It checks the declared number of selected slots again. |
 | 646–655 and 58–84 | `verified` follows the same return vector into the eleven-row validator. For a full task it proves each pointer correspondence, derives the validator execution required by `OsTaskRange.Check`, and reaches 656 after 389 steps counted from 631. |
+| 656–662, 801–806 and 785–800 | On the continuing branch, `next_task` follows 19 steps into the following load at word 587. The caller receives the post-task vector, the loader's own cursor after eleven checks and the name and width arguments from its parent. |
+| 612 | `carry` copies the previous vector's range endpoint to the range slot of the next task. The preceding program hash computation is outside the cut. |
 
 ### Linking that call to the ordinary OS
 
@@ -325,6 +327,13 @@ pointer `z` at the OS closing cut, `linked` then proves the following.
 * The other seven modeled kinds have matching input cells, returned cells and widths.
   For AddMod and MulMod these are header facts only.
 
+With the saved loop frame, a nonzero decremented count and a run through the next load
+to word 612, `handoff` derives the two separate range pointers. At the next task frame
+`z + 346`, the loader cursor at FP − 7 includes the eleven validation cells. The new task
+input at FP + 9 equals the preceding OS endpoint. When the new task is also a linked OS
+execution, `adjacent` gives the equality required between consecutive task intervals.
+This addresses one continuing edge. It does not identify the first or last task in a proof.
+
 Given a complete loader schedule, `task_range` needs only the index and matching vector
 addresses to identify the scheduled pair with these two endpoints. The resulting
 `range_chain` also needs the OS split, final pointer, updates, handoffs and ABI bindings.
@@ -334,12 +343,13 @@ the call target are constrained here. The full program identity remains a separa
 
 ### Exercising those instructions on recorded boundaries
 
-The [VM check](../../tools/check_os_loader_cut.py) runs three short pieces of the loader
-in cairo-lang. They take 22 steps for table initialization, 200 through the call and 389
-from the task return through validation. It uses the pinned words without running any
-program hints. It supplies selector bits, candidate pointers and quotients as local witnesses,
-then checks both selection passes, the saved frame and return PC, the eleven validator visits,
-the range pointer advance and the exact 611-step total.
+The [VM check](../../tools/check_os_loader_cut.py) runs short pieces of the loader in
+cairo-lang. They take 22 steps for table initialization, 200 through the call, 389 from
+the task return through validation and 19 to enter a local successor's load. A separate
+step at word 612 checks the new task's range input, for a total of 631 steps. The test
+skips the successor's program load. It uses the pinned words without running program
+hints, supplies selector bits, candidate pointers and quotients as local witnesses, and
+checks both selection passes, the saved frames, return PCs and all eleven validator visits.
 
 Each test uses **a locally constructed caller**. The checker streams a pinned historical
 [OS PIE](os-replay.md#reproduction), compares every program word, checks its program hash,

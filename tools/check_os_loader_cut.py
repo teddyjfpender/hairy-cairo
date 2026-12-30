@@ -1,7 +1,7 @@
-"""Run the outer loader's table, entry and return instructions around a recorded OS boundary.
+"""Run the outer loader's table, entry, return and loop instructions around a recorded OS boundary.
 
 The loader frames and relocation are local examples. The OS body and the rest of the loader
-are outside these three cuts. No private SHARP trace, proof, hints or execution logs are used.
+are outside these cuts. No private SHARP trace, proof, hints or execution logs are used.
 """
 import argparse
 from collections import Counter
@@ -81,7 +81,7 @@ def read_boundary(path):
 
 
 def execute(pin, main, program, length, sizes, selected=tuple(range(N))):
-    """Run only the three cuts. Smaller ordered subsets are used for controlled examples."""
+    """Run only the selected cuts. Smaller ordered subsets are used for controlled examples."""
     from starkware.cairo.lang.compiler.program import StrippedProgram
     from starkware.cairo.lang.vm.memory_dict import MemoryDict
     from starkware.cairo.lang.vm.vm_core import RunContext, VirtualMachine
@@ -107,7 +107,10 @@ def execute(pin, main, program, length, sizes, selected=tuple(range(N))):
             code.add(i)
     stripped = StrippedProgram(prime=binding.P, data=image, builtins=MAIN_BUILTINS, main=0)
     mem[TABLE_FP-1] = 0
-    mem[TASK_FP-1] = 0
+    parent = TASK_FP-9
+    mem[parent-2], mem[parent-1] = TABLE_FP, 0
+    mem[TASK_FP-2], mem[TASK_FP-1] = parent, BASE+801
+    mem[parent-5], mem[parent-4], mem[parent-3] = TABLE_FP+12, TABLE_FP+23, 2
     start = RunContext(memory=mem, pc=BASE+679, ap=TABLE_FP+35, fp=TABLE_FP, prime=binding.P)
     vm = VirtualMachine(program=stripped, run_context=start, hint_locals={}, program_base=BASE)
     ctx = vm.run_context
@@ -141,7 +144,7 @@ def execute(pin, main, program, length, sizes, selected=tuple(range(N))):
         mem[task_base-n+j] = names[i]
     for i, word in enumerate(program):
         mem[task_base+i] = word
-    cursor = task_base+len(program)+1
+    cursor = task_base+len(program)+3  # Room for the two-word output prefix.
     bases = []
     for i, size in enumerate(sizes):
         if i == 2:
@@ -153,7 +156,7 @@ def execute(pin, main, program, length, sizes, selected=tuple(range(N))):
     rc = bases[2]-N
     f = TASK_FP
     mem[f-5], mem[f-4] = TABLE_FP+12, TABLE_FP+23
-    mem[f], mem[f+2] = rc, f
+    mem[f], mem[f+1], mem[f+2], mem[f+3] = rc, 0, f, bases[0]-2
     mem[f+4], mem[f+5], mem[f+6] = task_base-n, n, task_base+main
     for i, value in enumerate(bases):
         mem[f+7+i] = value
@@ -177,6 +180,23 @@ def execute(pin, main, program, length, sizes, selected=tuple(range(N))):
     same("returned vector", vector(f+19, N), stops)
     same("row visits", [visits[18], visits[23], visits[26], visits[58]], [2*N, 2*(N-n), 2*n, N])
     same("instruction count", vm.current_step, 611)
+
+    # Supply the output size constrained by the loop and the next hash-function choice.
+    # The following task is a local successor, not another task from the archive.
+    mem[f+30] = mem[bases[0]-2] = 2+sizes[0]
+    last = ctx.ap-1
+    mem[last+9] = 0
+    steps(19)
+    fresh = last+18
+    same("following load", (ctx.pc, ctx.ap, ctx.fp), (BASE+587, fresh, fresh))
+    same("passed vector and loader cursor", vector(fresh-8, 2), [f+19, rc+N])
+    same("passed tables", vector(fresh-5, 2), vector(parent-5, 2))
+    same("saved loop frame", vector(fresh-2, 2), [last+9, BASE+801])
+    # Skip the following program's load. This single copy uses only FP and the incoming vector.
+    ctx.pc = BASE+612
+    steps(1)
+    same("following task range input", mem[fresh+9], stops[2])
+    same("total instruction count", vm.current_step, 631)
     return vector(rc, N)
 
 
@@ -198,7 +218,7 @@ def main():
     for path in args.pie:
         first, last, main_pc, program, length, sizes = read_boundary(path)
         counts = execute(pin, main_pc, program, length, sizes)
-        print(f"{first}–{last} matched 611 loader steps, 11 input and return slots, counts {counts}.")
+        print(f"{first}–{last} matched 631 loader steps, 11 input and return slots, counts {counts}.")
     print("Local wrapper cuts only. The original OS replay, private loader trace and outer registration are separate.")
 
 

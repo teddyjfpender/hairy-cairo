@@ -205,11 +205,13 @@ def check_loader_fragments(pin, program=None):
     """Compare every instruction in the loader proofs, even in the offline controls."""
     sites = [(6, 12, "OsValidateFrame", "apWords"), (12, 41, "OsLoaderSelect", "words"),
              (41, 58, "OsLoaderSelect", "inputWords"), (58, 85, "OsValidate", "words"),
+             (612, 613, "OsLoaderSelect", "carryWords"),
              (621, 630, "OsLoaderSelect", "siteWords"), (630, 631, "OsLoaderSelect", "callWords"),
              (631, 656, "OsLoaderSelect", "resultWords"),
+             (656, 663, "OsLoaderSelect", "finishWords"),
              (679, 723, "OsLoaderTables", "words"),
              (752, 757, "OsLoader", "beginWords"),
-             (769, 785, "OsLoader", "testWords")]
+             (769, 785, "OsLoader", "testWords"), (785, 808, "OsLoaderSelect", "loopWords")]
     saved = pin["loader_fragments"]
     same("loader sites", sorted(saved), sorted(str(i) for i, *_ in sites))
     for start, stop, module, name in sites:

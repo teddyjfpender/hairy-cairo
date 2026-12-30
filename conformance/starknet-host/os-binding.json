@@ -236,6 +236,9 @@
       "0x800000000000010ffffffffffffffffffffffffffffffffffffffffffffffef",
       "0x208b7fff7fff7ffe"
     ],
+    "612": [
+      "0x400380027ff88009"
+    ],
     "621": [
       "0x480a7ffb7fff8000",
       "0x4826800180028000",
@@ -276,6 +279,15 @@
       "0xb",
       "0x1104800180018000",
       "0x800000000000010fffffffffffffffffffffffffffffffffffffffffffffdb3"
+    ],
+    "656": [
+      "0x402b8003801e8013",
+      "0x400380008003801e",
+      "0x4826800180028000",
+      "0x13",
+      "0x48127ffe7fff8000",
+      "0x480a80017fff8000",
+      "0x208b7fff7fff7ffe"
     ],
     "679": [
       "0x400780017fff800c",
@@ -346,6 +358,31 @@
       "0x800000000000011000000000000000000000000000000000000000000000000",
       "0x1104800180018000",
       "0x800000000000010fffffffffffffffffffffffffffffffffffffffffffffff4",
+      "0x208b7fff7fff7ffe"
+    ],
+    "785": [
+      "0x20780017fff7ffd",
+      "0x6",
+      "0x480a7ff87fff8000",
+      "0x480a7ff97fff8000",
+      "0x480a7ffa7fff8000",
+      "0x208b7fff7fff7ffe",
+      "0x40780017fff7fff",
+      "0x1",
+      "0x480a7ff87fff8000",
+      "0x480a7ff97fff8000",
+      "0x480a7ffa7fff8000",
+      "0x480a7ffb7fff8000",
+      "0x480a7ffc7fff8000",
+      "0x48127ffa7fff8000",
+      "0x1104800180018000",
+      "0x800000000000010ffffffffffffffffffffffffffffffffffffffffffffff2d",
+      "0x480a7ffb7fff8000",
+      "0x480a7ffc7fff8000",
+      "0x482680017ffd8000",
+      "0x800000000000011000000000000000000000000000000000000000000000000",
+      "0x1104800180018000",
+      "0x800000000000010ffffffffffffffffffffffffffffffffffffffffffffffed",
       "0x208b7fff7fff7ffe"
     ]
   },
