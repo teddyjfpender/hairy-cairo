@@ -100,7 +100,7 @@ RULES = [
     ("tools/os_qualify.py tools/os_state_updates.py tools/os_dispatch.py tools/os_class_*.py tools/os_block_commitments.py "
      "tools/os_corpus.py tools/os_evidence.py conformance/starknet-host/os-*.json", "test_os_qualify.py"),
     ("tools/os_snos.py tools/snos_sierra_110.rs.inc tools/os_generate.py tools/os_corpus.py tools/os_evidence.py conformance/starknet-host/os-corpus.json", "test_os_generate.py"),
-    ("tools/check_os_records.py tools/check_os_batch.py", "test_os_records.py"),
+    ("tools/check_os_records.py tools/check_os_batch.py tools/check_os_completion.py", "test_os_records.py"),
     ("tools/os_upgrade.py tools/os_evidence.py tools/check_os_binding.py tools/check_os_snapshot.py "
      "conformance/starknet-host/os-binding.json conformance/starknet-host/os-snapshot.json", "test_os_upgrade.py"),
     ("tools/os_evidence.py tools/check_os_*.py rs/hc-cli/src/os.rs", "test_os_evidence.py"),

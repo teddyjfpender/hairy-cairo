@@ -130,7 +130,7 @@ def extract(z, meta, counts):
     return first+1, last, {name: slots[meta.builtin_segments[name].index] for name in TRACKED}
 
 
-def compare(name, cells, reference, require_complete=False, rows_out=None):
+def compare(name, cells, reference, require_complete=False, rows_out=None, proposals=None):
     """Never convert a hole to zero or drop an entire row with sparse outputs."""
     k, width = INPUTS[name], WIDTH[name]
     need(len(cells) % width == 0, "partial record extent")
@@ -156,7 +156,10 @@ def compare(name, cells, reference, require_complete=False, rows_out=None):
                     raise ValueError(f"{name} missing output at {start+k+lane}")
                 # A proposed completion for this disjoint slot only. Keep the PIE unchanged.
                 addr = (1 << 63) | (segment << 47) | (start+k+lane)
-                fills.update(CELL.pack(addr, result.to_bytes(32, "little")))
+                word = CELL.pack(addr, result.to_bytes(32, "little"))
+                fills.update(word)
+                if proposals is not None:
+                    proposals.write(word)
                 continue
             if value != result:
                 raise ValueError(f"{name} output mismatch at offset {start+k+lane}")
@@ -172,7 +175,7 @@ def compare(name, cells, reference, require_complete=False, rows_out=None):
                 checked_outputs=present, missing_outputs=[rows-n for n in present])
 
 
-def audit(path, args, refs, rows_out=None):
+def audit(path, args, refs, rows_out=None, proposals=None):
     from starkware.cairo.bootloaders.hash_program import HashFunction, compute_program_hash_chain
     from starkware.cairo.lang.vm.cairo_pie import CairoPieMetadata
 
@@ -192,7 +195,7 @@ def audit(path, args, refs, rows_out=None):
         compare_sites(meta.program, args.historical)
         first, last, cells = extract(z, meta, res["builtin_instance_counter"])
     provenance(digest, args.historical, program_hash, first, last, res["n_steps"])
-    summary = {name: compare(name, cells[name], refs[name], args.require_complete, rows_out)
+    summary = {name: compare(name, cells[name], refs[name], args.require_complete, rows_out, proposals)
                for name in TRACKED}
     return dict(sha256=digest, blocks=[first, last], program_hash=hex(program_hash),
                 steps=res["n_steps"], cairo_lang=version("cairo-lang"),

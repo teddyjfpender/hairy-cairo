@@ -3,12 +3,15 @@ import hashlib
 import io
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_os_records as records  # noqa: E402
+import check_os_completion as completion  # noqa: E402
 
 
 def bitwise(x, y):
@@ -47,6 +50,42 @@ class Records(unittest.TestCase):
         data = io.StringIO()
         records.compare("bitwise", [5, 6, None, None, 7], bitwise, rows_out=data)
         self.assertEqual(data.getvalue(), "6 0 4 3 7\n")
+
+    def test_only_missing_outputs_are_proposed(self):
+        out = io.BytesIO()
+        row = records.compare("bitwise", [5, 6, None, None, 7], bitwise, proposals=out)
+        base = 1 << 63 | 6 << 47
+        self.assertEqual(list(records.CELL.iter_unpack(out.getvalue())),
+                         [(base+2, (4).to_bytes(32, "little")), (base+3, (3).to_bytes(32, "little"))])
+        self.assertEqual(hashlib.sha256(out.getvalue()).hexdigest(), row["candidate_fills_sha256"])
+        with self.assertRaisesRegex(ValueError, "missing output"):
+            records.compare("bitwise", [5, 6, None, None, 7], bitwise, True, proposals=out)
+        records.compare("bitwise", [5, 6, 4, 3, 7], bitwise, proposals=out)
+        self.assertEqual(len(out.getvalue()), 2 * records.CELL.size)
+
+    def test_ephemeral_copy_and_full_trace_comparison(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source, copy = root / "source.zip", root / "derived.zip"
+            with zipfile.ZipFile(source, "w") as z:
+                z.writestr("memory.bin", b"prior")
+                z.writestr("metadata.json", b"header")
+            initial = source.read_bytes()
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                completion.propose(source, copy, b"partial")
+            proposal = b"x" * records.CELL.size
+            completion.propose(source, copy, proposal)
+            self.assertEqual(source.read_bytes(), initial)
+            with zipfile.ZipFile(copy) as z:
+                self.assertEqual(z.read("memory.bin"), b"prior" + proposal)
+                self.assertEqual(z.read("metadata.json"), b"header")
+
+            def changed(_, pie, dest, steps):
+                dest.write_bytes((b"a" if pie == source else b"b") * 32 * steps)
+
+            with patch.object(completion, "runner_trace", changed):
+                with self.assertRaisesRegex(ValueError, "different execution"):
+                    completion.traces(None, [source, copy], root, 1)
 
     def test_address_and_field(self):
         for bad in [(6, 4, 7), (6, 5, 0), (6, 2, records.PRIME), (6, 2, 1 << 255)]:

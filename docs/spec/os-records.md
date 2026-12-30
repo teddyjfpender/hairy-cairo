@@ -116,6 +116,23 @@ use the finite table on the observed inputs. Neither the table nor the kernel
 theorem establishes that the deployed AIR enforces those functions or that
 an accepted proof admits this completion. Other memory holes remain absent.
 
+### Does the upstream VM accept the same execution after filling the outputs?
+
+For [20,217,068](os-replay.md#december-replay) the answer was yes. The
+[comparison](../../tools/check_os_completion.py) appends just the 314
+proposed output cells to a temporary copy. It checks the six ordinary record
+families again with every output required. It then runs the pinned VM on
+both files and compares the unrelocated PC segment, PC offset, AP and FP at
+every step. All 358,669 rows matched byte for byte. The [pinned
+result](../../conformance/starknet-host/os-20217068.json) includes the trace
+and proposed-cell digests. The copy is discarded. The original file still
+fails the complete-output requirement and the prover's memory is unknown.
+
+```sh
+"$os_python" -I tools/check_os_completion.py --runner "$runner" \
+  conformance/starknet-host/os-20217068.zip
+```
+
 ### A separate total memory for the class theorem
 
 The [finished-call theorem](../../checker/HairyCairoChecker/Starknet/OsCalls.lean)
