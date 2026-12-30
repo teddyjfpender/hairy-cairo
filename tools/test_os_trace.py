@@ -18,13 +18,19 @@ ROW = struct.pack("<4Q", 0, 0, 13, 13)
 
 
 class Trace(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Exercise the same optimized reader used by hc os verify. Elaborate the
+        # proof imports only once across the positive and mutation controls.
+        subprocess.run(["lake", "--wfail", "build", "hc-os-trace"], cwd=ROOT / "checker", check=True)
+        cls.checker = ROOT / "checker" / ".lake" / "build" / "bin" / "hc-os-trace"
+
     def check(self, memory, trace, message, valid=False, extras=()):
         with tempfile.TemporaryDirectory() as d:
             m, t = Path(d) / "mem", Path(d) / "trace"
             m.write_bytes(memory)
             t.write_bytes(trace)
-            result = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
-                                     "../tools/check_os_trace.lean", m, t, "0", "1", "1", "13",
+            result = subprocess.run([self.checker, m, t, "0", "1", "1", "13",
                                      *(["0"] * 13), *map(str, extras)], text=True, capture_output=True,
                                     cwd=ROOT / "checker")
             output = result.stdout + result.stderr
@@ -62,8 +68,7 @@ class Trace(unittest.TestCase):
                     m.write_bytes(data)
                     table.write_text(lines + "\n")
                     result = subprocess.run(
-                        ["lake", "env", "lean", "-DwarningAsError=true", "--run",
-                         "../tools/check_os_trace.lean", "--records", table, m, t, "16090", "1",
+                        [self.checker, "--records", table, m, t, "16090", "1",
                          "16091", "13", "0", "3", *(["0"] * 11)],
                         text=True, capture_output=True, cwd=ROOT / "checker")
                     self.assertNotEqual(result.returncode, 0)

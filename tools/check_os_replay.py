@@ -465,6 +465,16 @@ def check_frames(report, frames, memory, bases, sizes):
     return digest.hexdigest()
 
 
+def confirm_dispatch(lines, main, calls, completed=False):
+    """A trace-only or older reader cannot confirm compiled call sites."""
+    need(main in (16077, 16090), "unknown dispatch profile")
+    checks = [line for line in lines if line.startswith("Lean checked December ")]
+    expected = [f"Lean checked December setup, exit and {calls} compiled dispatches."]
+    need(checks == (expected if main == 16090 else []), "wrong Lean dispatch coverage")
+    total = "Lean rechecked compiled dispatches on the same total memory."
+    need(lines.count(total) == int(completed and main == 16090), "wrong completed dispatch coverage")
+
+
 def lean_trace(z, memory, trace, main, steps, calls, reference=None):
     """Give Lean the original sparse memory and every unfiltered trace row."""
     from check_os_batch import relocate
@@ -485,6 +495,7 @@ def lean_trace(z, memory, trace, main, steps, calls, reference=None):
          "Lean did not confirm the entire trace")
     need(f"Lean checked {calls} disjoint call windows over {steps} rows." in out.splitlines(),
          "incomplete Lean call partition")
+    confirm_dispatch(out.splitlines(), main, calls, reference is not None)
     need(f"Lean checked the pointer chains for {calls} calls." in out.splitlines(),
          "Lean call count differs from VM observations")
     # An unbacked pointer value is not a memory address. Independently count

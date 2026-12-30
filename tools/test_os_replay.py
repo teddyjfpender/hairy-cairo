@@ -59,6 +59,23 @@ class Replay(unittest.TestCase):
                         with self.assertRaises(ValueError):
                             r.memory_image(z, target)
 
+    def test_dispatch_coverage_is_profile_specific(self):
+        line = "Lean checked December setup, exit and 2 compiled dispatches."
+        r.confirm_dispatch(["log", line], 16090, 2)
+        r.confirm_dispatch([], 16077, 2)
+        total = "Lean rechecked compiled dispatches on the same total memory."
+        r.confirm_dispatch([line, total], 16090, 2, completed=True)
+        for lines, main, completed in (([line], 16090, True), ([line, total, total], 16090, True),
+                                       ([total], 16077, True), ([line, total], 16090, False)):
+            with self.assertRaisesRegex(ValueError, "completed dispatch"):
+                r.confirm_dispatch(lines, main, 2, completed)
+        for lines, main, count in (([], 16090, 2), ([line], 16090, 1),
+                                   ([line, line], 16090, 2), ([line], 16077, 2),
+                                   ([line], 16091, 2), ([], 16090, 0),
+                                   ([line.replace("compiled", "Cairo 1")], 16090, 2)):
+            with self.subTest(main=main, lines=lines, count=count), self.assertRaises(ValueError):
+                r.confirm_dispatch(lines, main, count)
+
     def test_deployment_is_a_linked_call(self):
         for main in (16077, 16090):
             for pc, path in r.deploy_sites(main).items():

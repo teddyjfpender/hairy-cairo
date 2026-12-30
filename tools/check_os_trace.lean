@@ -1,10 +1,11 @@
 import Std.Data.HashMap
-import HairyCairoChecker.Starknet.OsObserved
+import HairyCairoChecker.Starknet.OsDispatchCompletion
 
 /-! Replay a PIE's memory.bin and every row of the Rust VM trace in Lean.
 The final state uses the runner return segments and execution stop. -/
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoChecker.V1.OsTrace
+open HairyCairoChecker.V1.OsDispatch (setup validCalls)
 
 private def ensure (h : Bool) (message : String) : IO Unit :=
   unless h do throw (IO.userError message)
@@ -163,12 +164,25 @@ def main (args : List String) : IO Unit := do
       ensure (HairyCairoChecker.V1.OsWindows.check tr bases[1]! steps 0 t.windows)
         "incomplete OS call partition"
       IO.println s!"Lean checked {t.windows.length} disjoint call windows over {steps} rows."
+      if start == 16090 then
+        ensure (bases[1]! == 16377) "wrong December OS extent"
+        let cuts := HairyCairoChecker.V1.OsDispatch.locate tr steps
+        ensure (setup m tr steps cuts t.range) "December initialization or exit differs"
+        ensure (validCalls m tr cuts t) "compiled call selection or validation differs"
+        ensure (HairyCairoChecker.V1.OsDispatchChain.check m tr steps cuts t)
+          "December segment handoffs or reservation order differ"
+        IO.println s!"Lean checked December setup, exit and {t.visits.size} compiled dispatches."
       ensure (HairyCairoChecker.V1.OsObserved.valid m t) "OS chain rule failed"
       ensure (HairyCairoChecker.V1.OsObserved.batches m t) "modular segment failed"
       if let some F := functions then
         ensure (HairyCairoChecker.V1.OsObserved.records F m t) "ordinary builtin premise failed"
         IO.println "Lean checked all seven segment kinds on the proposed completion."
         ensure (HairyCairoChecker.V1.OsObserved.totalRules F cells t 0) "total memory check failed"
+        if start == 16090 then
+          let cuts := HairyCairoChecker.V1.OsDispatch.locate tr steps
+          ensure (HairyCairoChecker.V1.OsDispatchCompletion.check F cells 0 tr steps cuts t)
+            "December dispatch differs on the completed memory"
+          IO.println "Lean rechecked compiled dispatches on the same total memory."
         IO.println "Lean rechecked the chain rules with zero for remaining holes."
       for v in t.visits do
         IO.println (← observation m v)
