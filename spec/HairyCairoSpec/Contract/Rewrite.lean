@@ -3,9 +3,10 @@ import HairyCairoSpec.Contract.Reader
 /-!
 # Declarations that are written in another way before they are read
 
-`contract` in `Unit.lean` refuses some declarations whose meaning does not need more than it knows. `rewritten` writes four of them in a
+`contract` in `Unit.lean` refuses some declarations whose meaning does not need more than it knows. `rewritten` writes five of them in a
 way that it reads, and leaves every other text as it is:
 
+* **A leading wildcard import of a module of public numeric literals** adds the same typed constants to the contract scope.
 * **A condition `+Drop<S>` on the state of the contract** goes away (`undropped`). `Drop` has no functions, so no run depends on the impl.
 * **A trait of constants without arguments** gets the state as its argument (`stated`). Then `bounds` decides which impl a component gets,
   with the rule for hooks: the given files have exactly one.
@@ -292,10 +293,137 @@ def Project.replacesClass (p : Project) : Bool := p.all.all fun
   | (_, .raw _ _ _ _ _ ts _) => !ts.contains (.word "unwrap_syscall")
   | _ => true
 
+/-! ## A wildcard over public literal constants -/
+
+/-- An unsigned decimal literal which is independent of anything else in the module.
+The narrower bound on felts also keeps every accepted number below the field modulus. -/
+def independentLiteral : ItemC → Bool
+  | .const [] true x (.path [t] [] false) (.num s) =>
+      let width := [("u8", 8), ("u16", 16), ("u32", 32), ("u64", 64),
+                    ("u128", 128), ("felt252", 128)].lookup t
+      x.toList.head?.any Char.isUpper &&
+        (width.any fun n => s.toNat?.any fun v => v < 2 ^ n)
+  | _ => false
+
+/-- A glob adds the same constants to the scope. It does not re-export them. -/
+def localLiteral : ItemC → ItemC
+  | .const [] true x t e => .const [] false x t e
+  | i => i
+
+/-- Re-read precisely the tokens following the import, including a check of the closing
+brace. Do not accept a partial parse, an opaque declaration or a second glob. -/
+def readAfterGlob (ts : List Token) : Option FileC := do
+  let body ← (HairyCairoSpec.Contract.Parser.parse ts.dropLast).toOption
+  guard (body.toks = some ts.dropLast ∧ ts = ts.dropLast ++ [.sym "}"])
+  guard (body.all fun | .raw .. | .component .. => false | _ => true)
+  return body
+
+/-- Look in the immediate parent. Exactly one binding is permitted and it has to be a
+plain inline module, without an alternative file, conditional attributes or re-exports. -/
+def Project.literals (p : Project) (up : Home) (file : FileC) (x : String) : Option FileC := do
+  let [.mod [] true _ items] := file.filter (x ∈ boundNames [·]) | none
+  if (p.lookup (x :: up).reverse).isNone && !items.isEmpty && items.all independentLiteral then some items else none
+
+/-- No local declaration, explicit import, generated name, generic parameter or core
+name can shadow an imported literal. -/
+def globScope (items body : FileC) : Option FileC :=
+  let scope := items.map localLiteral ++ body
+  if (boundNames scope).Nodup ∧ clean scope = true then some scope else none
+
+/-- The raw syntax is only replaced when the *entire* expansion has checked. -/
+def Project.expandGlob (p : Project) (up : Home) (file : FileC) : ItemC → Option ItemC
+  | .raw as false e "mod" x (.sym "{" :: .word "use" :: .word "super" :: .sym "::" ::
+      .word y :: .sym "::" :: .sym "*" :: .sym ";" :: ts) _ => do
+    guard (as = [⟨["starknet", "contract"], [], false⟩])
+    let items ← p.literals up file y
+    let body ← readAfterGlob ts
+    return .mod as e x (← globScope items body)
+  | _ => none
+
+/-- Keep the original tree, including its original refusal, on every other input. -/
+def Project.expanded (p : Project) : Project :=
+  p.map fun (path, file) => (path, file.map fun i => (p.expandGlob path.reverse file i).getD i)
+
+/-- Every binding copied by the rewrite has an exact public definition in the
+original module, with the same type and the same literal token. -/
+theorem Project.literals_sound {p : Project} {up : Home} {file items : FileC} {x : String}
+    (h : p.literals up file x = some items) :
+    file.filter (x ∈ boundNames [·]) = [.mod [] true x items] ∧
+    (p.lookup (x :: up).reverse).isNone = true ∧
+    ∀ i ∈ items, independentLiteral i = true := by
+  unfold literals at h
+  split at h
+  · rename_i y is found
+    split at h
+    · rename_i passed
+      obtain rfl := Option.some.inj h
+      have member : ItemC.mod [] true y is ∈ file.filter (x ∈ boundNames [·]) := by
+        rw [found]
+        exact .head _
+      have name := (List.mem_filter.mp member).2
+      have eq : x = y := by simpa [boundNames, declaredNames, namesOf, imported, uses] using name
+      simp only [Bool.and_eq_true, List.all_eq_true] at passed
+      exact ⟨by rw [found, eq], passed.1.1, passed.2⟩
+    · contradiction
+  · contradiction
+
+/-- Re-parsing accounts for every token between the semicolon and the closing brace. -/
+theorem readAfterGlob_sound {ts : List Token} {body : FileC} (h : readAfterGlob ts = some body) :
+    body.toks = some ts.dropLast ∧ ts = ts.dropLast ++ [.sym "}"] := by
+  unfold readAfterGlob at h
+  simp [guard, Option.bind_eq_some_iff] at h
+  grind
+
+/-- An accepted scope retains the complete body. Its visible names are unique. -/
+theorem globScope_sound {items body scope : FileC} (h : globScope items body = some scope) :
+    scope = items.map localLiteral ++ body ∧ (boundNames scope).Nodup ∧ clean scope = true := by
+  simp only [globScope] at h
+  split at h
+  · rename_i yes
+    exact ⟨(Option.some.inj h).symm, by rw [← Option.some.inj h]; exact yes⟩
+  · contradiction
+
+/-- The original public literals and the newly bound private literals agree in both
+directions, including the spelling of each type and numeric token. -/
+theorem literal_bindings {items : FileC} (ok : ∀ i ∈ items, independentLiteral i = true)
+    {name ty digits : String} :
+    ItemC.const [] false name (.path [ty] [] false) (.num digits) ∈ items.map localLiteral ↔
+    ItemC.const [] true name (.path [ty] [] false) (.num digits) ∈ items := by
+  rw [List.mem_map]
+  constructor
+  · rintro ⟨i, hi, eq⟩
+    have := ok i hi
+    unfold independentLiteral at this
+    split at this
+    · simp only [localLiteral, ItemC.const.injEq, TyC.path.injEq, List.cons.injEq, Ex.num.injEq] at eq
+      grind
+    · contradiction
+  · exact fun h => ⟨_, h, rfl⟩
+
+/-- A successful expansion identifies its sole supplying declaration and preserves
+the entire remaining contract. All imported bindings are independent literals. -/
+theorem Project.expandGlob_sound {p : Project} {up : Home} {file : FileC} {as : List Tag}
+    {e : Bool} {x y : String} {ts : List Token} {why : Refusal} {out : ItemC}
+    (h : p.expandGlob up file (.raw as false e "mod" x (.sym "{" :: .word "use" :: .word "super" ::
+      .sym "::" :: .word y :: .sym "::" :: .sym "*" :: .sym ";" :: ts) why) = some out) :
+    as = [⟨["starknet", "contract"], [], false⟩] ∧
+    ∃ items body : FileC, file.filter (y ∈ boundNames [·]) = [.mod [] true y items] ∧
+      (p.lookup (y :: up).reverse).isNone = true ∧ (∀ i ∈ items, independentLiteral i = true) ∧
+      body.toks = some ts.dropLast ∧ ts = ts.dropLast ++ [.sym "}"] ∧
+      (boundNames (items.map localLiteral ++ body)).Nodup ∧ clean (items.map localLiteral ++ body) = true ∧
+      out = .mod as e x (items.map localLiteral ++ body) := by
+  simp [Project.expandGlob, guard, Option.bind_eq_some_iff] at h
+  obtain ⟨tag, items, origin, body, text, scope, accepted, rfl⟩ := h
+  obtain ⟨unique, inline, literals⟩ := Project.literals_sound origin
+  obtain ⟨tokens, close⟩ := readAfterGlob_sound text
+  obtain ⟨rfl, distinct, safe⟩ := globScope_sound accepted
+  exact ⟨tag, items, body, unique, inline, literals, tokens, close, distinct, safe, rfl⟩
+
 /-! ## All of them -/
 
 /-- **The project as it is read.** -/
 def Project.rewritten (p : Project) : Project :=
+  let p := p.expanded
   let drops := p.dropsState
   let class_ := p.replacesClass
   let all := p.all.flatMap fun
@@ -324,7 +452,7 @@ def restored (w : Felt) : Act → Act
   | .ret out => .ret out
 
 /-- The names of the storage variables of the given files. -/
-def Project.variables (p : Project) : List String := p.all.flatMap fun
+def Project.variables (p : Project) : List String := p.expanded.all.flatMap fun
   | (_, .struct as _ _ ms _) => if tagged as ["storage"] then ms.map (·.name) else []
   | _ => []
 

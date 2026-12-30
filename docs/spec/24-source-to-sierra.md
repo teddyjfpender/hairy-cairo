@@ -746,6 +746,24 @@ name the same mutable variable. A `return` in a field of a struct or an event is
 that no run reaches, behind `return`, is read for its equations too. If the common type is not known when the text behind needs it, the function is refused. So `let v = if a { return 0; } else { self.v.read() };` is refused, and the
 same with the two branches exchanged is not.
 
+**One kind of wildcard has a checked expansion.** A contract can begin with
+`use super::limits::*;` when its file has a single public inline module
+`limits` containing only public literal constants. The module must be
+nonempty. Names start with an uppercase letter. Values are plain decimal
+literals in the range of `u8`, `u16`, `u32`, `u64`, `u128`, or the first
+$2^{128}$ values of `felt252`. The expansion copies the types and literal
+tokens into private bindings in the contract.
+
+`Project.expandGlob_sound` identifies the unique supplier and accounts
+for the complete text after the import. `literal_bindings` proves both
+directions of the correspondence for the copied declarations. All names
+in the resulting scope have to be distinct and pass the ordinary core
+name and generic checks. The usual storage, impl and entry checks then
+run on the expanded tree. A second glob, shadowing, a re-export,
+an attribute on a constant, another file for the module or an opaque
+declaration in the contract keeps the original refusal. This rule does
+not infer which methods a trait wildcard brings into scope.
+
 **What depends on a search is refused.** Cairo finds the impl of a trait by a search: in the module of the caller and its imports, in the module of the trait, and in the modules of the types among its
 arguments. The reader does not repeat this search. It accepts only what cannot depend on it, and there are four such cases.
 

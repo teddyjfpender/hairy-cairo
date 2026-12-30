@@ -604,6 +604,63 @@ def unread(args, original, cases, work, valid=True):
     return len(cases)
 
 
+def literal_globs(args, work):
+    """A wildcard changes only the entries that use the changed public literal."""
+    text = """pub mod limits {
+    pub const LIMIT: u128 = 7;
+    pub const MIN: u8 = 2;
+}
+#[starknet::contract]
+mod c {
+    use super::limits::*;
+    #[storage]
+    struct Storage {}
+    #[external(v0)]
+    fn high(self: @ContractState) -> u128 { LIMIT }
+    #[external(v0)]
+    fn low(self: @ContractState) -> u8 { MIN }
+}
+"""
+    def at(name, value):
+        path = work / f"glob-{name}.cairo"
+        path.write_text(value)
+        return Source(path, "c", at="sample", edition="2024_07")
+
+    good = [at("plain", text), at("edited", text.replace("= 7;", "= 8;"))]
+    jobs = [build(args, source, work / source.path.stem)[0] for source in good]
+    for i, source in enumerate(good):
+        for j, job in enumerate(jobs):
+            answer, rows = verdict(args, source, job, work)
+            require(set(rows) == {"high", "low"} and rows["low"]["result"] == "accepted"
+                    and (rows["high"]["result"] == "accepted") == (i == j)
+                    and (answer["scope"] == "every-entry-point") == (i == j), f"glob {i} vs {j}: {answer}")
+    for i, source in enumerate(good):
+        answer, _ = verdict(args, source, jobs[i], work, official=jobs[i])
+        require(answer["scope"] == "every-entry-point", f"glob {i} with official class: {answer}")
+    refused = [
+        ("pub const LIMIT", "const LIMIT"),
+        ("pub const MIN", "#[cfg(test)] pub const MIN"),
+        ("pub mod limits", "#[cfg(test)] pub mod limits"),
+        ("pub const MIN", "pub const LIMIT: u128 = 7; pub const MIN"),
+        ("pub const MIN", "pub use super::elsewhere::Other; pub const MIN"),
+        ("pub const MIN", "pub fn unused() {} pub const MIN"),
+        ("= 2;", "= 256;"),
+        ("= 2;", "= 1 + 1;"),
+        ("#[storage]", "const LIMIT: u128 = 7; #[storage]"),
+        ("#[storage]", "use super::limits::LIMIT; #[storage]"),
+        ("#[storage]", "use super::limits::*; #[storage]"),
+        ("use super", "pub use super"),
+        ("#[starknet::contract]", "pub mod limits {} #[starknet::contract]"),
+        ("#[starknet::contract]", "pub use elsewhere::limits; #[starknet::contract]"),
+    ]
+    for i, (old, new) in enumerate(refused):
+        require(text.count(old) == 1, old)
+        source = at(str(i), text.replace(old, new))
+        answer, _ = verdict(args, source, jobs[0], work)
+        require(answer["result"] == "refused" and "`*`" in answer["reason"], f"glob {old} to {new}: {answer}")
+    return len(refused)
+
+
 def still_read(args, work):
     """Every entry point of a source of `POOL_READ` is accepted with its own class."""
     def one(row):
@@ -1016,6 +1073,7 @@ def main():
         print(f"attributes: {left_out(args, work)} sources are refused in which the compiler leaves entry points out")
         print(f"meaning: {misread(args, work)} sources that were once accepted with another class are not any more, and an L1 handler and an unknown component are named")
         print(f"cross-check: {crossed(args, work)} other classes in the place of the official one take exactly the changed entry points away")
+        print(f"wildcards: checked two compiled classes, their crossed inputs and {literal_globs(args, work)} refusals")
         print(f"namesakes: {still_read(args, work)} sources with a function of a component that has the name of an entry point are read")
         count = unread(args, TOKEN, UNREAD, work) + unread(args, POOL, POOL_UNREAD, work)
         print(f"constructs: {count} valid sources are refused where they use what is not read, and "
