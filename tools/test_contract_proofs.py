@@ -7,10 +7,12 @@ from pathlib import Path
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lean_execution as machine  # noqa: E402
 import metered_instance as instance  # noqa: E402
 import metered_scenarios as scenarios  # noqa: E402
 from _common import REPO, sha256_file  # noqa: E402
@@ -20,6 +22,45 @@ from contract_coverage import RECORD, REQUIRED, coverage, proof_inputs  # noqa: 
 
 
 class PrivateBuild(unittest.TestCase):
+    def test_vm_graph_refuses_cycles_missing_dependencies_and_zero_workers(self):
+        for graph, jobs in [({"a": ["b"], "b": ["a"]}, 2), ({"a": ["missing"]}, 3), ({"a": []}, 0)]:
+            with self.subTest(graph=graph, jobs=jobs), self.assertRaises(ValueError):
+                machine.build_graph(graph, lambda _: self.fail("invalid graph reached Lean"), jobs)
+
+    def test_vm_closure_checks_source_drift_and_stops_on_timeout(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, HC_CHECK_JOBS="1"):
+            root = Path(folder)
+            obj = root / "upstream/formal-proofs/Stwo/.lake/build/lib/lean/Verification/Semantics/Cpu.olean"
+            obj.parent.mkdir(parents=True)
+            obj.touch()
+            (root / "lake-manifest.json").write_text('{"packages":[]}')
+            (root / "lakefile.lean").touch()
+            (root / "lean-toolchain").write_text("test")
+            (root / "CairoVM").mkdir()
+            roots = ("CairoVM.Consumer", "CairoVM.Other")
+            base = root / "CairoVM/Base.lean"
+            base.touch()
+            (root / "CairoVM/Consumer.lean").write_text("import CairoVM.Base\n")
+            (root / "CairoVM/Other.lean").touch()
+            pin = machine.sources(root, roots)[1]
+            with patch.object(machine.subprocess, "check_output", return_value=machine.VERIFICATION), \
+                    patch.object(machine.subprocess, "run") as run:
+                run.side_effect = subprocess.TimeoutExpired("lean", 900)
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    machine.prepare(root, root / "out", roots, pin)
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual(run.call_args.kwargs["timeout"], 900)
+                self.assertEqual(run.call_args.args[0][-1], Path("CairoVM/Base.lean"))
+
+                def compile_one(argv, **_):
+                    if argv[-1].name == "Consumer.lean":
+                        base.write_text("-- changed while compiling")
+                    return subprocess.CompletedProcess(argv, 0, stdout="")
+
+                run.side_effect = compile_one
+                with self.assertRaisesRegex(ValueError, "sources changed during build"):
+                    machine.prepare(root, root / "out", roots, pin)
+
     def test_serial_timeout_does_not_drain_the_unstarted_branches(self):
         files = {f"MeteredBranch{i}": b"" for i in range(10)}
         files["MeteredResult"] = b"import MeteredBranch0\n"
