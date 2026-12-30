@@ -1041,6 +1041,14 @@ requires the post-entry gas counter plus the proposed initial gas credit to be *
 100,000,000 gas. It checks each frame's counter directly. The ordinary class theorem and source comparison keep their
 original requirements.
 
+[The dispatch proof](../../checker/HairyCairoChecker/Starknet/SpanClass.lean) checks **all 19 entries** together on
+each class. Both the constructor and external table have distinct selectors within their group. Every entry needs its
+signed function, offset, widths and pointer plans. The entry decision agrees for every selector, including an unknown
+one. For calls admitted at up to 100,000,000 gas **after** entry, the same table applies to every smaller counter.
+Given an accepted machine run from a finite memory, conforming replies and the checked System chain, the Sierra
+class then gives the same calls and outcome with settlement and the step bound. A refusal before entry needs no
+chain. This theorem is conditional on the gas ceiling and memory check. It does not establish a source comparison.
+
 The metadata replay checks gave the following counts for the pinned class.
 Each image ran the same 50 scenarios, including a name of 512 full words followed by 30 pending bytes.
 

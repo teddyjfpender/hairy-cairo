@@ -451,4 +451,33 @@ theorem typedAt {p : Sierra} {md : Meta} (ok : Consistent (program p md) tab pla
     refine ⟨fun bad => ok.safe (law.illTyped (bad.given paid) _ entry hold) here, ?_⟩
     intro vs run
     exact (ReplyChain.allWidths uniform (ok.returned (law.returns (run.given paid) _ entry hold).1 here).1).trans sizes
+
+private theorem opens_lower {u v : Felt} (le : u.val ≤ v.val) :
+    ∀ {n : Nat} {ss : List Shape}, opens v n ss → opens u n ss
+  | 0, ss, h => by
+    match ss, h with
+    | [x, y, z], h =>
+      simp only [opens, Bool.and_eq_true] at h ⊢
+      refine ⟨⟨?_, h.1.2⟩, h.2⟩
+      have hv := h.1.1
+      unfold openGas at hv ⊢
+      split at hv
+      · have := of_decide_eq_true hv
+        exact decide_eq_true (by omega)
+      · cases hv
+  | n + 1, _ :: _, h => by
+    simp only [opens, Bool.and_eq_true] at h ⊢
+    exact ⟨h.1, opens_lower le h.2⟩
+
+/-- Once an entry admits a post-entry gas counter, the same checked table
+works for all smaller counters with exactly the same ABI. -/
+theorem fundedDoor_lower {tab : Table} {plan : Plan} {f : SFunc} {u v : Felt} {n : Nat}
+    (le : u.val ≤ v.val) (h : fundedDoor tab plan f n v) : fundedDoor tab plan f n u := by
+  unfold fundedDoor at h ⊢
+  split at h
+  · cases h
+  · simp only [Bool.and_eq_true] at h ⊢
+    obtain ⟨⟨⟨⟨⟨⟨⟨start, params⟩, ins⟩, count⟩, clear⟩, uniform⟩, sizes⟩, enter⟩ := h
+    exact ⟨⟨⟨⟨⟨⟨⟨start, params⟩, opens_lower le ins⟩, count⟩, clear⟩, uniform⟩, sizes⟩, enter⟩
+
 end HairyCairoChecker.V1.Starknet.Span

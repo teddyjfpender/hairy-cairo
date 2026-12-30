@@ -436,4 +436,4 @@ checker/HairyCairoChecker/Math ProducerSignature ArrayBuild Sited SiteRules Prog
 spec/HairyCairoSpec/Contract ByteArguments ByteBounds ByteCodec ByteJournal ByteLayout ByteMetadata ByteStore
 checker/HairyCairoChecker/Contract ByteReceipt ByteWitness ByteWorld
 checker/HairyCairoChecker/SierraCasm MeteredImage
-checker/HairyCairoChecker/Starknet Concrete Modular ModularControls ReplyChain ReplyProposal ReplyTyping ReplyWitness Span SpanTyping SpanWitness
+checker/HairyCairoChecker/Starknet Concrete Modular ModularControls ReplyChain ReplyProposal ReplyTyping ReplyWitness Span SpanClass SpanTyping SpanWitness

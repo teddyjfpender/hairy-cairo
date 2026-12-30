@@ -206,6 +206,7 @@ import HairyCairoChecker.Starknet.Concrete
 import HairyCairoChecker.Starknet.ModularControls
 import HairyCairoChecker.Starknet.ReplyWitness
 import HairyCairoChecker.Starknet.SpanWitness
+import HairyCairoChecker.Starknet.SpanClass
 import HairyCairoChecker.Contract.Report
 import HairyCairoChecker.Contract.Calls
 import HairyCairoChecker.Contract.ByteReceipt

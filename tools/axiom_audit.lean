@@ -279,4 +279,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.Span.typeWithSpan
 #print axioms HairyCairoChecker.V1.Starknet.Span.typedAt
 #print axioms HairyCairoChecker.V1.Starknet.Span.prepare
+#print axioms HairyCairoChecker.V1.Starknet.Span.fundedDoor_lower
+#print axioms HairyCairoChecker.V1.Starknet.Span.prepareBounded
+#print axioms HairyCairoChecker.V1.Starknet.Span.Covered.turn
+#print axioms HairyCairoChecker.V1.Starknet.Span.Covered.sound
+#print axioms HairyCairoChecker.V1.Starknet.Span.checkTables
+#print axioms HairyCairoChecker.V1.Starknet.Span.cover
 #print axioms HairyCairoChecker.V1.Contract.ByteWitness.Verified.fromSession

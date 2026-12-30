@@ -251,6 +251,8 @@ def replay(job: dict, label: str, work: Path, cases: dict, hashes: dict) -> None
     payload = dict(job, metadata=dict(hashes=hashes, cases=list(cases.values()), controls=list(bad.values())))
     [(_, answer)] = host.lean([(label, payload)], work, f"bytes-{label}")
     require(answer["ok"], f"OBL-BYTE: {label}: {answer.get('reason')}")
+    require(answer["entries"] == len(job["external"]) + len(job["constructor"]) == 19 and
+            answer["gasCeiling"] == GAS, f"OBL-BYTE: {label} entry coverage or gas bound")
     require(len(answer["rejected"]) == len(bad) and all(answer["rejected"]), f"OBL-BYTE: {label} controls")
     steps = frames = panics = executions = 0
     for (name, case), row in zip(cases.items(), answer["cases"], strict=True):

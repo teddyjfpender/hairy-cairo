@@ -2,7 +2,7 @@ import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.Concrete
 import HairyCairoChecker.Contract.OpenZeppelin
 import HairyCairoChecker.Contract.ByteWitness
-import HairyCairoChecker.Starknet.SpanWitness
+import HairyCairoChecker.Starknet.SpanClass
 import HairyCairoSpec.Contract.Rewrite
 import HairyCairoChecker.Gas.Solve
 import Lean.Data.Json
@@ -494,6 +494,8 @@ private def circuitChain (f : Files) (external constructor : List Point) (j : Js
 /-! ## ERC20 metadata. Every frame uses the full entry table and its real
 selector. No execution-information syscall is needed on these paths. -/
 
+private def byteGas : Felt := Felt.ofNat' 100000000
+
 private def byteNet : Net := ⟨[], [], fun _ _ _ _ => ⟨0, by decide⟩⟩
 
 private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.code pair.target.code)
@@ -503,6 +505,7 @@ private def byteRun (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.co
   let kind ← j.getObjValAs? String "kind"
   need (kind == "constructor" || kind == "external") "metadata call kind"
   let i := { (← frame j) with selector := ← key felt j "selector" }
+  need (i.gas.val - entryCost ≤ byteGas.val) "above metadata gas ceiling"
   let some k := pair.source.find i | throw "metadata selector absent from class"
   let some fn := f.sierra.funcs[k]? | throw "metadata function absent"
   let (cells, written) ← imageOf j
@@ -560,8 +563,7 @@ private def byteCases (f : Files) (external constructor : List Point) (j : Json)
   let ⟨code, h, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
   let pair : Pair := ⟨⟨f.costs, inSierra external, inSierra constructor⟩, ⟨code, inCasm external, inCasm constructor⟩⟩
   let ctx ← ReplyChain.prepare f.sierra code.md (external.filterMap fun x => f.sierra.funcs[x.2.1]?)
-  let spans ← Span.prepare f.sierra code.md (Span.preset f.sierra)
-    ((external ++ constructor).filterMap fun x => f.sierra.funcs[x.2.1]?)
+  let ⟨spans, _⟩ ← Span.cover f.sierra f.costs code h (Span.preset f.sierra) byteGas external constructor
   let F ← key hashes j "hashes"
   let cases ← (← j.getObjVal? "cases").getArr?
   need (!cases.isEmpty) "no metadata cases"
@@ -575,7 +577,8 @@ private def byteCases (f : Files) (external constructor : List Point) (j : Json)
     match byteCase f pair h ctx spans F c with
     | .ok _ => throw s!"metadata control {rejected.size} was accepted"
     | .error why => rejected := rejected.push (Json.str why)
-  return Json.mkObj [("ok", true), ("cases", Json.arr results), ("rejected", Json.arr rejected)]
+  return Json.mkObj [("ok", true), ("cases", Json.arr results), ("rejected", Json.arr rejected),
+    ("entries", external.length + constructor.length), ("gasCeiling", byteGas.val)]
 
 private def job (f : Files) (j : Json) : Except String Json := do
   let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
