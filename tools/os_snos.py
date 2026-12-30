@@ -15,6 +15,9 @@ from os_generate import SNOS  # noqa: E402
 TREE = "110fd8aa5983f69d0c15e1b2fa708752e77866e1"
 LOCK = "52569e39e1f4f640f7e972e220b7746682b02fbb9181ca6e1a1d9dabb86a2701"
 MANIFEST = "crates/core/generate-pie/Cargo.toml"
+SIERRA = "crates/starknet-os-types/src/sierra_contract_class.rs"
+BEFORE = "4caa6988b80b49d1dabdbb9dba91f7fcdc2f7cdd38f87aeaea682726ea47a510"
+AFTER = "0c945f3c3c11b91ff52e227f2455ab35639b9d4976a8139256cec3945b690aa8"
 MODIFIED = "915abe50b771ef9da2586a2b6cd489c4abe4e3142120ffbed0001be6dd16d837"
 RPC = b'rpc-client = { path = "../../rpc-client", features = ["cairo_native"] }'
 VM = b'rpc-client = { path = "../../rpc-client" }'
@@ -54,6 +57,18 @@ def sources(repo):
     return files
 
 
+def sierra_110(files):
+    """Use the repository's existing 2.22.0 compiler for Sierra 1.10.0 only."""
+    original, mode = files[SIERRA]
+    require(digest(original) == BEFORE, "unexpected Sierra compiler source")
+    point = b"        let extracted_program = cairo_lang_class\n"
+    require(original.count(point) == 1, "ambiguous compiler insertion")
+    snippet = Path(__file__).with_name("snos_sierra_110.rs.inc").read_bytes()
+    changed = original.replace(point, snippet + point)
+    require(digest(changed) == AFTER, "unexpected compiler adapter")
+    return {**files, SIERRA: (changed, mode)}
+
+
 def prepare(files, out):
     require(not out.exists() and not out.is_symlink(), "destination exists")
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
@@ -87,17 +102,21 @@ def check(files, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--source", type=Path, required=True, help="git clone containing the pinned revision")
+    parser.add_argument("--sierra-110", action="store_true", help="compile Sierra 1.10.0 with hc-oracle")
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--out", type=Path, help="new directory for an isolated build")
     target.add_argument("--check", type=Path, help="check a prepared directory")
     args = parser.parse_args()
     files = sources(args.source)
+    if args.sierra_110:
+        files = sierra_110(files)
     if args.out:
         prepare(files, args.out)
     else:
         check(files, args.check)
     print(json.dumps(dict(source=SNOS, upstream_tree=TREE, files=len(files), lock_sha256=LOCK,
-                          manifest=MANIFEST, modified_sha256=MODIFIED, engine="cairo-vm"), sort_keys=True))
+                          manifest=MANIFEST, modified_sha256=MODIFIED, engine="cairo-vm",
+                          sierra_110_sha256=AFTER if args.sierra_110 else None), sort_keys=True))
 
 
 if __name__ == "__main__":

@@ -61,6 +61,9 @@ def generate(args, block, pie):
     allowed = ("PATH", "HOME", "TMPDIR", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SSL_CERT_FILE", "SSL_CERT_DIR")
     env = {key: os.environ[key] for key in allowed if key in os.environ}
     env.update(SNOS_RPC_URL=args.starknet, RUST_LOG="off")
+    if getattr(args, "oracle", None):
+        require(evidence.digest(args.oracle) == args.oracle_sha256, "unexpected hc-oracle digest")
+        env["HC_SNOS_ORACLE"] = str(args.oracle)
     command = [args.generator, "--chain", "mainnet", "--blocks", str(block), "--layout", "all_cairo",
                "--output", pie]
     require(evidence.digest(args.generator) == args.generator_sha256, "unexpected generator digest")
@@ -69,6 +72,8 @@ def generate(args, block, pie):
     require(result.returncode == 0 and pie.is_file() and not pie.is_symlink() and pie.stat().st_size,
             "generator failed or supplied no archive")
     require(evidence.digest(args.generator) == args.generator_sha256, "generator changed")
+    if getattr(args, "oracle", None):
+        require(evidence.digest(args.oracle) == args.oracle_sha256, "hc-oracle changed")
 
 
 def verify(args, row, pie, roots, entries, classes):
@@ -96,6 +101,9 @@ def process(args, row, roots, entries, classes):
     target = args.out / str(block)
     binding = dict(input=row, requested_snos_source=SNOS, generator_sha256=args.generator_sha256,
                    require_complete=args.require_complete)
+    if getattr(args, "oracle", None):
+        require(evidence.digest(args.oracle) == args.oracle_sha256, "unexpected hc-oracle digest")
+        binding["sierra_110_oracle_sha256"] = args.oracle_sha256
     require(not target.is_symlink(), "unexpected result link")
     if target.exists():
         pie, report = target / "pie.zip", target / "evidence.json"
@@ -126,10 +134,17 @@ def main():
     for name in ("cache", "plan", "out", "generator", "runner"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--generator-sha256", required=True, help="trusted digest of the pinned native build")
+    parser.add_argument("--oracle", type=Path, help="trusted hc-oracle for the --sierra-110 generator")
+    parser.add_argument("--oracle-sha256", help="trusted digest of that hc-oracle")
     parser.add_argument("--start", type=int, default=1, help="first plan row, numbered from 1")
     parser.add_argument("--count", type=int, default=1, help="number of consecutive plan rows")
     parser.add_argument("--require-complete", action="store_true", help="reject sparse builtin outputs")
     args = parser.parse_args()
+    require(bool(args.oracle) == bool(args.oracle_sha256), "use --oracle with --oracle-sha256")
+    if args.oracle:
+        args.oracle = args.oracle.resolve(strict=True)
+        require(args.oracle.is_file() and os.access(args.oracle, os.X_OK)
+                and evidence.digest(args.oracle) == args.oracle_sha256, "unexpected hc-oracle digest")
     args.generator = args.generator.resolve(strict=True)
     args.runner = args.runner.resolve(strict=True)
     require(all(path.is_file() and os.access(path, os.X_OK) for path in (args.generator, args.runner)),

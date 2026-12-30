@@ -40,6 +40,14 @@ class Preparation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing files"):
                 snos.check(files, out)
 
+    def test_sierra_adapter_refuses_unknown_source(self):
+        with self.assertRaisesRegex(ValueError, "unexpected Sierra compiler source"):
+            snos.sierra_110({snos.SIERRA: (b"untrusted", False)})
+        code = b"        let extracted_program = cairo_lang_class\n"
+        with patch.object(snos, "BEFORE", snos.digest(code)):
+            with self.assertRaisesRegex(ValueError, "unexpected compiler adapter"):
+                snos.sierra_110({snos.SIERRA: (code, False)})
+
     def test_wrong_checkout_refused_before_export(self):
         with patch.object(snos.subprocess, "check_output", return_value="other") as git:
             with self.assertRaisesRegex(ValueError, "SNOS tree"):
@@ -108,6 +116,30 @@ class Generation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "generator digest"):
                 driver.generate(self.args, 12, path)
             run.assert_called_once()
+
+    def test_oracle_is_explicit_and_rechecked(self):
+        path = self.base / "pie.zip"
+        oracle = self.base / "oracle"
+        oracle.write_bytes(b"expected oracle")
+        with patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \
+                patch.dict(os.environ, HC_SNOS_ORACLE="untrusted"):
+            with self.assertRaisesRegex(ValueError, "no archive"):
+                driver.generate(self.args, 12, path)
+            self.assertNotIn("HC_SNOS_ORACLE", run.call_args.kwargs["env"])
+            self.args.oracle, self.args.oracle_sha256 = oracle, driver.evidence.digest(oracle)
+
+            def changed(*args, **kwargs):
+                self.assertEqual(kwargs["env"]["HC_SNOS_ORACLE"], str(oracle))
+                path.write_bytes(b"PIE")
+                oracle.write_bytes(b"other")
+                return SimpleNamespace(returncode=0)
+
+            run.side_effect = changed
+            with self.assertRaisesRegex(ValueError, "hc-oracle changed"):
+                driver.generate(self.args, 12, path)
+            with self.assertRaisesRegex(ValueError, "hc-oracle digest"):
+                driver.generate(self.args, 12, path)
+            self.assertEqual(run.call_count, 2)
 
     def test_wrong_block_or_missing_callback_is_rejected(self):
         def mismatch(run, check):

@@ -42,6 +42,44 @@ separately. A source check cannot attest to the binary. For a lower-cost
 debug build, set `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_INCREMENTAL=0` and
 `CARGO_BUILD_JOBS=1`, omit `--release` and use `target/debug/generate-pie`.
 
+### Sierra 1.10.0 and the pinned host compiler
+
+A Rust 1.96.0 debug build with the VM feature and its original lockfile
+processed the pilot up to class compilation. Block 20,216,429 includes
+Sierra 1.10.0. The host links Cairo 2.19.6 and refused the class because
+its compiler supports Sierra through 1.9.5. The error occurred in state
+update processing even though Blockifier had reported processing the
+transaction. We count no execution from that attempt.
+
+Of 1,332 nonempty blocks without reverted transactions, 1,330 have at
+least one reported class with a Sierra 1.10.0 header. Only 20,217,068
+(eight nodes) and 20,217,359 (58 nodes) avoid that version among their
+reported classes. This filter does not cover other classes the host
+might load. The program check is identical for either build.
+
+For an opt-in compatibility build, use the following preparation in a
+new directory, then follow the build steps above with this directory.
+The [adapter](../../tools/snos_sierra_110.rs.inc) runs the trusted
+`hc-oracle class-casm` over pipes on Linux for precisely Sierra 1.10.0.
+It passes the original class to Cairo 2.22.0. It checks process status,
+decodes the result with the host CASM type, requires compiler version
+2.22.0 and enforces the existing 180,000-word limit. It preserves the
+in-process route for other versions. The Cairo OS, Cargo lockfile and
+verification gates do not change.
+
+```sh
+python3 -I tools/os_snos.py --sierra-110 --source "$work/upstream" --out "$work/compat"
+(cd "$work/compat" && cargo build --release --locked -p generate-pie)
+python3 -I tools/os_snos.py --sierra-110 --source "$work/upstream" --check "$work/compat"
+```
+
+For manual execution set `HC_SNOS_ORACLE` to the trusted absolute
+`hc-oracle` path. With the driver below add `--oracle "$oracle"` and
+`--oracle-sha256 "$oracle_sha256"` and use the matching generator and
+digest. The driver removes inherited compiler overrides, checks both
+executables and binds the requested compiler digest in the report.
+Digests alone cannot authenticate the compiler or the execution.
+
 ## Select inputs
 
 Use one of these plans after checking the inventory. Every mode uses a separate
