@@ -141,6 +141,12 @@ whole 100-row plan. A failed check stops that invocation. If a missing revert su
 blocks row 7, run `--start 8 --count 93` separately. Row 7 remains unresolved
 and contributes nothing to the aggregate counts.
 
+To regenerate a particular fixture, use `--plan "$cache/all.json" --block 20217068`
+in place of the plan and range arguments above. Repeat `--block` for other
+heights, in the desired order. The driver rejects duplicate or absent heights
+before launching the generator. This selection still checks the full plan and
+the same execution evidence. Do not mix named blocks with row ranges.
+
 An existing result requires matching inputs and archive digest. The verifier reruns and
 compares every field of its fresh report with the original, ignoring JSON formatting only.
 The original is retained. Use a new directory if the runner, generator or completeness
@@ -149,5 +155,6 @@ left by interruption are ignored. Use the [separate corpus checks](os-corpus.md)
 with `--pie "$work"/verified/*/pie.zip` to assess aggregate volume and branch coverage.
 
 We checked the full cached plan and the [offline controls](../../tools/test_os_generate.py).
-The external generation and December replay remain untested. A passing run would
-describe local execution, leaving proof correspondence and owner approval open.
+The [December replay](os-replay.md#december-replay) records the results of
+running generation and verification separately. This describes local execution.
+Proof correspondence and owner approval remain open.

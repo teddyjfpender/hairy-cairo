@@ -76,6 +76,15 @@ class Generation(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside plan"):
                 driver.select(rows, start, count)
 
+    def test_targeted_inputs_only_from_checked_plan(self):
+        rows = [dict(block=n) for n in (8, 4, 6)]
+        self.assertEqual(driver.select(rows, blocks=[6, 8]), [rows[2], rows[0]])
+        for blocks in ([], [7], [8, 6, 6], [8, 7]):
+            with self.assertRaises(driver.DriverError):
+                driver.select(rows, blocks=blocks)
+        with self.assertRaisesRegex(driver.DriverError, "blocks or a range"):
+            driver.select(rows, count=2, blocks=[6])
+
     def test_plan_checked_before_generation(self):
         c = driver.corpus
         roots, entries = {11: "0x1", 12: "0x2"}, {12: [("0x4",)]}

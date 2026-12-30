@@ -25,7 +25,13 @@ def require(ok, message):
         raise DriverError(message)
 
 
-def select(rows, start, count):
+def select(rows, start=1, count=1, blocks=None):
+    if blocks is not None:
+        require(start == count == 1, "choose blocks or a range")
+        by_height = {row["block"]: row for row in rows}
+        require(blocks and len(blocks) == len(set(blocks)), "expected distinct blocks")
+        require(all(n in by_height for n in blocks), "block outside plan")
+        return [by_height[n] for n in blocks]
     require(1 <= start <= len(rows) and 1 <= count <= len(rows)-start+1, "range outside plan")
     return rows[start-1:start-1+count]
 
@@ -136,10 +142,13 @@ def main():
     parser.add_argument("--generator-sha256", required=True, help="trusted digest of the pinned native build")
     parser.add_argument("--oracle", type=Path, help="trusted hc-oracle for the --sierra-110 generator")
     parser.add_argument("--oracle-sha256", help="trusted digest of that hc-oracle")
-    parser.add_argument("--start", type=int, default=1, help="first plan row, numbered from 1")
-    parser.add_argument("--count", type=int, default=1, help="number of consecutive plan rows")
+    parser.add_argument("--start", type=int, help="first plan row, numbered from 1 (default 1)")
+    parser.add_argument("--count", type=int, help="number of consecutive plan rows (default 1)")
+    parser.add_argument("--block", type=int, action="append", help="specific height in the checked plan, repeatable")
     parser.add_argument("--require-complete", action="store_true", help="reject sparse builtin outputs")
     args = parser.parse_args()
+    if args.block and (args.start is not None or args.count is not None):
+        parser.error("choose --block or --start/--count")
     require(bool(args.oracle) == bool(args.oracle_sha256), "use --oracle with --oracle-sha256")
     if args.oracle:
         args.oracle = args.oracle.resolve(strict=True)
@@ -155,8 +164,8 @@ def main():
     args.starknet, args.eth = endpoint("SNOS_RPC_URL"), endpoint("HC_ETH_RPC_URL")
     print("Checking cached RPC inventory and plan", flush=True)
     rows, roots, entries, classes = checked_plan(args.cache, args.plan)
+    selected = select(rows, 1 if args.start is None else args.start, 1 if args.count is None else args.count, args.block)
     args.dispatch = corpus.os_dispatch.inventory(args.cache, entries, corpus.PHASES)
-    selected = select(rows, args.start, args.count)
     args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
     for row in selected:
         print(f"Checking block {row['block']}", flush=True)
