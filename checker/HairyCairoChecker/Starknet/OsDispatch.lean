@@ -67,7 +67,8 @@ structure Image (m : Memory) : Prop where
 
 variable {m : Memory} {tr : Nat → Registers} {n i j : Nat} {c : Cuts} {r : OsRange}
 
-private theorem loaded_sound {pc : Nat} {ws : List Int} (h : loaded m pc ws = true) :
+/-- Every tested instruction word, with its original signed immediate, is present in memory. -/
+theorem loaded_sound {pc : Nat} {ws : List Int} (h : loaded m pc ws = true) :
     Loaded m pc ws := by
   intro k lt
   have hk := of_decide_eq_true (List.all_eq_true.mp h k (List.mem_range.mpr lt))

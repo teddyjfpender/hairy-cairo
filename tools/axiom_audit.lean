@@ -248,10 +248,14 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsWindows.valid
 #print axioms HairyCairoChecker.V1.OsWindows.ordered
 #print axioms HairyCairoChecker.V1.OsWindows.coverage
+#print axioms HairyCairoChecker.V1.OsDispatch.loaded_sound
 #print axioms HairyCairoChecker.V1.OsDispatch.image
 #print axioms HairyCairoChecker.V1.OsDispatch.cut
 #print axioms HairyCairoChecker.V1.OsDispatch.untilOutside
 #print axioms HairyCairoChecker.V1.OsDispatch.executed
+#print axioms HairyCairoChecker.V1.OsDispatch.slot_present
+#print axioms HairyCairoChecker.V1.OsDispatch.slot_required
+#print axioms HairyCairoChecker.V1.OsDispatch.modern_bound
 #print axioms HairyCairoChecker.V1.OsObserved.checkedCall
 #print axioms HairyCairoChecker.V1.OsCircuits.atPointer
 #print axioms HairyCairoChecker.V1.OsCircuits.success
