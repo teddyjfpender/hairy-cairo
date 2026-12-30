@@ -104,5 +104,11 @@ evaluates the same calculations. Its output never enters a proof.
 The literal theorem uses Lean 4.23.0-rc2 with the same compatibility
 extraction as the original composition. The original source lemmas are
 also checked against the full HC specification under Lean 4.37.1.
+Both builds first compile the same bytes of `Keccak.lean` into their
+private import directories. A previously built checker can contain a
+selector definition that runs but cannot reduce in the kernel. The
+driver uses the fresh module for the source lemmas and all nine name
+equations. The remaining imported HC and upstream libraries still
+require a prepared build.
 This additional check does not establish general compiler correctness,
 raw JSON decoding in the kernel, network deployment or mainnet gas.

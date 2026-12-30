@@ -77,6 +77,20 @@ class LiteralInputs(unittest.TestCase):
         data = text.split("⟨[", 1)[1].split("].toArray⟩", 1)[0]
         self.assertEqual(bytes(map(int, data.split(","))), self.source)
 
+    def test_native_reader_builds_its_selector_before_importing_the_source(self):
+        bridge = literal.base.bridge
+        selector = "HairyCairoChecker/SierraCasm/Keccak"
+        modules = bridge.slices()
+        for name in (*bridge.PROOFS, bridge.READER):
+            modules[name] = (bridge.TOOLS / (name + ".lean")).read_bytes()
+        native = bridge.native_sources(modules)
+        self.assertEqual(list(native), [selector, "MeteredCounterSource", "MeteredCounterActions", bridge.READER])
+        self.assertEqual(native[selector], (bridge.ROOT / "checker" / (selector + ".lean")).read_bytes())
+        self.assertIs(native[selector], modules[selector])
+        del modules[selector]
+        with self.assertRaises(KeyError):
+            bridge.native_sources(modules)
+
     def test_vm_build_respects_job_limit(self):
         for jobs, expected in (("", 3), ("1", 1), ("2", 2), ("16", 3)):
             with patch.dict(os.environ, HC_CHECK_JOBS=jobs):

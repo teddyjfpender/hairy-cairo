@@ -166,6 +166,12 @@ def check_source(lean, env, work, source):
     path.write_bytes(source)
 
 
+def native_sources(modules):
+    """Build the same selector implementation on both kernels before any reader imports it."""
+    return {name: modules[name] for name in (
+        "HairyCairoChecker/SierraCasm/Keccak", "MeteredCounterSource", "MeteredCounterActions", READER)}
+
+
 def compose(lean, env, lib, source):
     """Extend a fresh canonical CheckedClass build with source and receipt proofs.
 
@@ -179,11 +185,10 @@ def compose(lean, env, lib, source):
     native = lib / "native"
     native.mkdir()
     hlean, henv = lean_hc(native)
-    native_files = {name: data for name, data in files.items() if name in ("MeteredCounterSource", "MeteredCounterActions", READER)}
-    hc = compile_sources(hlean, henv, native, native_files)
+    modules = {**slices(), **files}
+    hc = compile_sources(hlean, henv, native, native_sources(modules))
     check_source(hlean, henv, native, source)
 
-    modules = {**slices(), **files}
     vm = compile_sources(lean, env, lib, modules)
     check_source(lean, env, lib, source)
     require((lib / "CheckedClass.lean").read_bytes() == checked, "class instance changed")
