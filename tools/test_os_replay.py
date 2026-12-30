@@ -29,6 +29,41 @@ class Replay(unittest.TestCase):
                             r.runner_trace(root/"runner", root/"input", target, steps)
                 target.unlink()
 
+    def test_cross_reader_exact_rows(self):
+        # Segmented observations and the independently relocated Lean values.
+        p = r.Ptr
+        site = r.Step(11, p(0, 22), p(1, 1), p(1, 2))
+        start = r.Step(12, p(2, 20), p(1, 3), p(1, 3))
+        end = r.Step(16, p(0, 23), p(1, 8), p(1, 2))
+        update = r.Step(22, p(0, 20), p(1, 29), p(1, 30))
+        mem = {p(1, 24): p(1, 40), p(1, 30): p(1, 50), p(1, 22): p(2, 0)}
+        rows = []
+        for i in range(10):
+            fp = p(1, 70 + 7*i)
+            rows.append(r.Step(30+i, p(0, 4), fp, fp))
+            mem[fp-5], mem[fp-4], mem[fp-6], mem[p(2, i)] = p(2, i), p(2, i+1), p(2, i), 1
+        frame = (site, start, end, update, None, rows)
+        args = [frame], mem, [1, 51, 201], [50, 150, 22]
+        numbers = [12, 4, 221, 54, 54, 24, 59, 53, 91, 101, 201]
+        for i in range(10):
+            numbers.extend([201+i, 202+i, 1])
+
+        def line(values):
+            return "OS_FRAME " + " ".join(map(str, values))
+
+        self.assertEqual(len(r.check_frames([line(numbers)], *args)), 64)
+        for i in range(len(numbers)):
+            changed = numbers.copy()
+            changed[i] += 1
+            with self.assertRaisesRegex(ValueError, "Lean frame 0"):
+                r.check_frames([line(changed)], *args)
+        with self.assertRaisesRegex(ValueError, "count"):
+            r.check_frames([], *args)
+        mem[update.fp] = p(2, 23)
+        with self.assertRaisesRegex(ValueError, "invalid frame pointer"):
+            r.check_frames([line(numbers)], *args)
+
+
     def test_profiles_do_not_mix(self):
         key = next(iter(r.FIXTURES))
         case = r.FIXTURES[key]

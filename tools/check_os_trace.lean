@@ -103,6 +103,19 @@ private def tables (path : String) (bases : Array Nat) (original : Array (Option
   return (filled, ⟨lookup 3, lookup 9, lookup 7⟩, n)
 
 
+/-- Emit the exact window, both register triples and the validation data.
+The segmented observer must agree after relocating its own pointers. -/
+private def observation (m : Casm.Memory) (v : HairyCairoChecker.V1.OsObserved.Frame) :
+    IO String := do
+  let a := v.call.start
+  let b := v.call.stop
+  let mut xs := #[v.first,v.count,a.pc,a.ap,a.fp,b.pc,b.ap,b.fp,v.p,v.q,v.rc]
+  for j in [:10] do
+    for k in [v.p+j,v.q+j,v.rc+j] do
+      let some value := m k | throw (IO.userError "missing validator observation")
+      xs := xs.push value.val
+  return "OS_FRAME " ++ String.intercalate " " (xs.toList.map toString)
+
 /-- Check all transitions and, for the pinned OS, the recovered call and builtin schedule. -/
 def main (args : List String) : IO Unit := do
   let (refs, args) := match args with
@@ -145,6 +158,8 @@ def main (args : List String) : IO Unit := do
         IO.println "Lean checked all seven segment kinds on the proposed completion."
         ensure (HairyCairoChecker.V1.OsObserved.totalRules F cells t 0) "total memory check failed"
         IO.println "Lean rechecked the chain rules with zero for remaining holes."
+      for v in t.visits do
+        IO.println (← observation m v)
       IO.println s!"Lean checked the pointer chains for {t.visits.size} calls."
   if let some i := mismatch m tr 0 steps then
     throw (IO.userError s!"VM step {i} failed at {repr (tr i)}, next {repr (tr (i+1))}")

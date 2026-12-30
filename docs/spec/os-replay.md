@@ -146,7 +146,15 @@ The [schedule reader](../../checker/HairyCairoChecker/Starknet/OsObserved.lean) 
 scans every transition across the program boundary, pairs each call with its update
 and reads ten validation frames. It reconstructs ABI ports from the ordered names
 and actual vectors, checks the closing frames and the range and segment handoffs.
-Lean and the segmented reader both counted ten calls in the three-block run.
+Lean and the segmented reader matched all ten calls in the three-block run.
+The comparison requires the same execution order, entry index, duration, actual
+PC/AP/FP triples on both sides, input/output vector addresses, count base and ten
+triples of input pointer, output pointer and count per call. That is 41 numbers
+per window. The segmented reader obtains the last 30 from the executed validator
+frames. Lean reads them through the recovered vectors and count array. The
+`lean_frames_sha256` field commits to the compared `OS_FRAME` lines with a
+single space between fields, decimal numbers and a final LF per frame. The
+unrelocated checks still enforce segment identities at adjacent boundaries.
 `rangeChain` proves the range predicate from the Boolean result for those data.
 `segmentChain` requires the whole-instance premise for the chosen kind, including
 for modular builtins. That premise is never evaluated using dummy functions.

@@ -383,11 +383,35 @@ def runner_trace(runner, pie, path, steps):
     need(type(steps) is int and steps > 0 and path.stat().st_size == REGS.size * steps, "runner trace extent")
 
 
+def check_frames(report, frames, memory, bases, sizes):
+    """Agree on the cut, registers, addresses and all ten rows, in the same order."""
+    def relocate(value):
+        if type(value) is int:
+            return value
+        s, k = value
+        need(0 <= s < len(bases) and 0 <= k <= sizes[s], "invalid frame pointer")
+        return bases[s] + k
+
+    need(len(report) == len(frames), "Lean frame count differs")
+    digest = hashlib.sha256()
+    for i, (line, frame) in enumerate(zip(report, frames, strict=True)):
+        _, start, end, update, _, checks = frame
+        values = [start.index, end.index-start.index, *start[1:], *end[1:],
+                  memory[update.fp-6], memory[update.fp], memory[update.fp-8]]
+        need(len(checks) == len(WIDTH), "incomplete validation frame")
+        for row in checks:
+            values.extend((memory[row.fp-5], memory[row.fp-4], memory[memory[row.fp-6]]))
+        expected = "OS_FRAME " + " ".join(str(relocate(v)) for v in values)
+        need(line == expected, f"Lean frame {i} differs from the segmented replay")
+        digest.update((expected + "\n").encode("ascii"))
+    return digest.hexdigest()
+
+
 def lean_trace(z, trace, main, steps, calls, reference=None):
     """Give Lean the original sparse memory and every unfiltered trace row."""
     from check_os_batch import relocate
     root = Path(__file__).resolve().parents[1]
-    _, sizes = relocate(json.loads(z.read("metadata.json")))
+    bases, sizes = relocate(json.loads(z.read("metadata.json")))
     with tempfile.TemporaryDirectory() as d:
         memory = Path(d) / "memory.bin"
         with z.open("memory.bin") as src, memory.open("wb") as dst:
@@ -409,6 +433,7 @@ def lean_trace(z, trace, main, steps, calls, reference=None):
              "incomplete Lean call partition")
         need(f"Lean checked the pointer chains for {calls} calls." in out.splitlines(),
              "Lean call count differs from VM observations")
+        return [line for line in out.splitlines() if line.startswith("OS_FRAME ")], bases, sizes
 
 
 def audit(path, args):
@@ -437,7 +462,8 @@ def audit(path, args):
                 rows, frames = sites(stream, meta.program.main, steps)
             checked = getattr(args, "lean", False)
             if checked:
-                lean_trace(z, trace, meta.program.main, steps, len(frames), getattr(args, "reference", None))
+                report, bases, sizes = lean_trace(z, trace, meta.program.main, steps, len(frames),
+                                                  getattr(args, "reference", None))
             observer = getattr(args, "observe_class", None)
             mem = Cells(z, meta)
             if observer is not None:
@@ -449,6 +475,8 @@ def audit(path, args):
             if args.starknet:
                 check_roots(args.starknet, header)
             summary, identity = check(mem, meta, rows, frames, observer)
+            if checked:
+                summary["lean_frames_sha256"] = check_frames(report, frames, mem, bases, sizes)
             need(last-first+1 == mem[rows[meta.program.main][0].fp + 3], "wrong number of blocks")
             summary.update(blocks=[first, last], steps=steps, lean_steps=steps if checked else 0, sha256=digest, program_hash=hex(program_hash),
                            profile='historical' if args.historical else 'snapshot', starknet_rpc=bool(args.starknet),
