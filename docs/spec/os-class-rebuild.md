@@ -61,8 +61,7 @@ are unique prefixes of the full keys in the output.
 Eight classes returned a table of reasons. Of 25 entries, seven external
 entries and four constructors passed conditionally. The other 14 failed on
 host typing. The locations above are Sierra statement indices except for
-the eight bytecode offsets. Compare the entry gas assignments for that
-difference before attempting to explain it.
+the eight bytecode offsets.
 
 ### What the checker establishes
 
@@ -90,6 +89,57 @@ preserve the carrier and cover the path's range-check window.
 `sierra-casm-rc-plan` has no containment proof and continues to report these
 three indirect jumps as unwalkable in the generic receipt.
 
+### Two classes stopped before entry checks
+
+In `0x1831f06682`, the three product tokens pass through two stores each and
+reach calls at 180, 186 and 194. Each call returns a range-check pointer and
+an empty struct. Function 6 verifies the product at 333, constructs the empty
+struct at 334, stores the pointer at 335 and returns both results at 336.
+The [Lean checker](../../checker/HairyCairoChecker/SierraCasm/Glue.lean)
+recognizes a three-statement verifier with only a pointer result.
+Supporting this version requires proving transport through all four statements,
+including freshness of the second result with respect to every pending token.
+The [Rust compiler](../../rs/hc-compile/src/certificate.rs),
+[oracle](../../rs/hc-oracle/src/certificate/v1.rs) and
+[Haskell](../../hs/hc-cert/src/HairyCairo/Cert/SierraCasm.hs) certificate
+producers must also agree on that shape.
+
+In `0x17913e3921`, both entry costs are 10,000. `hc-oracle casm` with
+`--entry-costs` matched all 1,366 Hairy Cairo words, and `hc-oracle gas-meta`
+matched the four withdrawal amounts. The class wrapper in
+`cairo-lang-starknet-classes` 2.22.0 enables the linear gas and AP solvers
+starting at Sierra 1.4.0. This class declares Sierra 1.3.0. The
+[standalone entry configuration](../../rs/hc-oracle/src/casm.rs) uses
+the linear defaults. The observed immediate words put the same amount on
+different statements.
+
+| Entry statement | Withdrawal pair | Hairy Cairo and standalone CASM | Class CASM |
+| ---: | --- | --- | --- |
+| 0 | 1 and 36 | 0 and 38,890 | 38,890 and 0 |
+| 117 | 118 and 163 | 0 and 48,090 | 48,090 and 0 |
+
+Each row accounts for four differences, including the first withdrawal's
+complement against `2^128`. Matching a total cannot justify the placement
+of the charges across branches. The strict check still requires exact class
+words. Supporting this earlier version needs a version-aware cost assignment
+and a check of the resulting per-statement metadata.
+
+To compare the two upstream paths on the same class, use the December
+cache and compiler from the reproduction section.
+
+```sh
+key=0x17913e3921aac1eb817d3a9455b97a45220b2660bbb47c01c946f2401bff234
+work=$(mktemp -d)
+gzip -dc "$cache/sierra/$key.json.gz" > "$work/class.json"
+"$oracle" class-casm "$work/class.json" -o "$work/wrapper.json"
+"$oracle" class-inputs "$work/class.json" -o "$work/parts"
+for mode in casm gas-meta
+do
+  "$oracle" "$mode" "$work/parts/input.sierra.json" \
+    --entry-costs "$work/parts/input.entries.json" -o "$work/$mode.json"
+done
+```
+
 ### What remains open
 
 The [entry theorem](../../checker/HairyCairoChecker/Starknet/Class.lean) allows
@@ -99,9 +149,12 @@ The [typing controls](../../tools/StarknetTypingControls.lean) exhibit a
 successful slice of a span of length `2^32` whose length cannot be used in
 the following `u32_overflowing_sub`. They also exercise counter and timestamp
 boundaries. Supply checked calldata and execution-info bounds wherever the
-program needs them. For `ec_state_try_finalize_nz`, track a valid EC state
-through initialization, multiplication and moves. A three-cell shape
-alone does not establish it. None of these results authenticates the Sierra
+program needs them. For `ec_state_try_finalize_nz`, the [libfunc
+semantics](../../spec/HairyCairoSpec/Sierra/Libfuncs/Curve.lean) require
+both the accumulator and its saved point to be on the curve. The
+`ec_state_add_mul` relation records output cells without asserting that
+property. A proof needs the actual builtin contract and preservation of the
+saved point. None of these results authenticates the Sierra
 ABI or the OS frame of a deployed invocation. A finished-call theorem still
 needs the premises in [the replay notes](os-replay.md).
 
