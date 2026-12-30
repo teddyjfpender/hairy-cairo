@@ -170,6 +170,59 @@ Together the three fixtures and five local comparisons cover 146 distinct
 dispatches in 17 transactions. These comparisons did not run Lean or the
 live chain checks. Only a fresh integrated run can measure the VM gates.
 
+## Eight-block live measurement
+
+**Qualification failed on volume and branches.** The [full JSON report](../../conformance/starknet-host/os-qualify-c9ecc13.json)
+records `failed` and `vm_qualified=false`. The command exited with code 1.
+We ran [this qualification code](https://github.com/teddyjfpender/hairy-cairo/tree/c9ecc1341bd5410df04af72c25a5b56554bf673a)
+against the [eight locally generated archives](os-replay.md#december-replay)
+in increasing block order. We used dRPC for Ethereum and
+`mainnet.nodes.starknet.org` for Starknet. The provider names in the
+embedded December snapshot describe the original snapshot.
+
+The nine other gates passed, including the final rehash of 8,462 inputs.
+The public stages checked 1,500 headers and state transitions, 4,065
+transactions, 154 Sierra rebuilds, ten archived compiler comparisons,
+eleven legacy classes and 18,915 address keys. The raw RPC representation
+still differed at four classes. The live comparisons used the representation
+selected by the class tree.
+
+Each replay repeated the archive check at Ethereum block 26,730,172.
+The finalized Ethereum head changed twice during verification.
+
+| Starknet block numbers | Finalized Ethereum block | Calls |
+| --- | ---: | ---: |
+| 20,216,429 · 20,216,482 · 20,216,624 | 26,739,801 | 13 |
+| 20,216,734 · 20,216,797 · 20,217,010 | 26,739,832 | 67 |
+| 20,217,068 · 20,217,359 | 26,739,864 | 66 |
+
+All 146 VM frames matched the transaction context for their call. The checked VM
+and Lean steps totalled 7,102,335, with 1,460 validator rows, 91 contract
+syscall entries, two library syscall entries and four deployment calls.
+The 143 returned and three legacy frames leave failed returns, empty
+builtin lists and replacements unobserved. Volume still needs at least
+92 further distinct heights and 9,854 calls.
+
+The run used proposed values at 6,754 missing ordinary builtin outputs.
+The [separate completion test](os-records.md#does-the-upstream-vm-accept-the-same-execution-after-filling-the-outputs)
+checked the effect on the VM trace. No saved report can satisfy a gate
+in a later run. Do not infer owner approval or deployed execution from
+the observations.
+
+To repeat the measurement, prepare the cache above, unpack the one gzip
+wrapper as described in the [offline check](os-replay.md#offline-check)
+and substitute this list for the live command's `--pie` argument.
+
+```sh
+data=conformance/starknet-host
+set -- "$data/os-20216429.zip" "$data/os-20216482.zip" "$data/os-20216624.zip" \
+       "$data/os-20216734.zip" "$data/os-20216797.zip" "$data/os-20217010.zip" \
+       "$data/os-20217068.zip" "$work/os-20217359.zip"
+"$os_python" -I tools/os_qualify.py --cache "$cache" \
+  --oracle "$oracle" --archived-compilers "$directory" --runner "$runner" \
+  --eth "$eth" --starknet "$url" --report "$work/live-eight.json" --pie "$@"
+```
+
 ## Earlier live measurement at 2a2f652
 
 The [saved JSON](../../conformance/starknet-host/os-qualify-2a2f652.json)
