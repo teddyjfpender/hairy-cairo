@@ -282,6 +282,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsValidate.range_at
 #print axioms HairyCairoSpec.Trust.OsValidate.other_at
 #print axioms HairyCairoSpec.Trust.OsExit.exit_sound
+#print axioms HairyCairoSpec.Trust.OsExit.exit_frame
+#print axioms HairyCairoSpec.Trust.OsLoaderLink.linked
+#print axioms HairyCairoSpec.Trust.OsLoaderLink.task_range
+#print axioms HairyCairoSpec.Trust.OsLoaderLink.range_chain
 #print axioms HairyCairoChecker.V1.Starknet.rules_of_chain
 #print axioms HairyCairoChecker.V1.Starknet.Certified.sound_in_chain
 #print axioms HairyCairoSpec.Contract.readContract_sound

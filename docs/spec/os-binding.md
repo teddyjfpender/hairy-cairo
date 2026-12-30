@@ -252,10 +252,31 @@ for the extra check on omitted builtins. The separate OS selector has five argum
 | 631–645 | `result` recovers the returned cells from the actual allocation pointer using `get_ap`. It checks the declared number of selected slots again. |
 | 646–655 and 58–84 | `verified` follows the same return vector into the eleven-row validator. For a full task it proves each pointer correspondence, derives the validator execution required by `OsTaskRange.Check`, and reaches 656 after 389 steps counted from 631. |
 
-These implications use a bounded stack, the given loader frame and runs through the indicated
-instructions. The complete argument still needs the program at the absolute call target, the
-matching execution and return of that task, the actual width-table pointer and the handoffs
-between consecutive tasks. Nothing in a public output page selects these private frames.
+### Linking that call to the ordinary OS
+
+The [joined proof](../../spec/HairyCairoSpec/Trust/OsLoaderLink.lean) uses one memory for the
+loader and OS. Its `Direct` premise locates the fragments at disjoint bases, identifies the
+caller and the initializer's name and width addresses, binds the absolute target to OS word
+16,090 and supplies consecutive runs. In particular the body reaches OS word 16,148 in
+the same frame. It may call other programs on the way. The stack bounds are explicit.
+
+For loader base `b`, caller frame `f`, allocation pointer `a` at word 621 and allocation
+pointer `z` at the OS closing cut, `linked` then proves the following.
+
+* Both OS registers AP and FP start at `a + 154`. The actual range input comes from
+  `f + 9`, the third slot of the caller's argument vector.
+* [The executed return](../../spec/HairyCairoSpec/Trust/OsExit.lean) restores FP to `f`,
+  AP to `z + 21` and PC to `b + 631`. The range output at `z + 12` is the same endpoint
+  used in O6 and in the loader's eleven-row validator.
+* The other seven modeled kinds have matching input cells, returned cells and widths.
+  For AddMod and MulMod these are header facts only.
+
+Given a complete loader schedule, `task_range` needs only the index and matching vector
+addresses to identify the scheduled pair with these two endpoints. The resulting
+`range_chain` also needs the OS split, final pointer, updates, handoffs and ABI bindings.
+The public output pages do not provide these private frames, the schedule or evidence
+that a particular direct task actually ran this OS. Only selected code fragments and
+the call target are constrained here. The full program identity remains a separate check.
 
 ### Exercising those instructions on recorded boundaries
 

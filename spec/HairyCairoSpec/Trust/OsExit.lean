@@ -230,14 +230,15 @@ structure Outputs (m : Memory) (a f endAp : Nat) : Prop where
 /-- Every run through the compiled closing code checks O6. The transaction
 range start is the relocated split. The final pointer in the third of eleven
 output slots is exactly the endpoint compared to the incoming pointer.
-No range, order, hint behaviour or count premise is needed for these checks. -/
-theorem exit_sound (im : Image m b) (small : b + 16376 < 2^64)
+The final ret also restores the saved caller frame pointer. -/
+theorem exit_frame (im : Image m b) (small : b + 16376 < 2^64)
     (frame : f < 2^64) (input : 11 ≤ f) (room : 3 ≤ a)
     (run : RunIn m (InRange b 16376) n ⟨b+16148,a,f⟩ u) (out : ¬InRange b 16376 u.pc)
     {caller : Felt} (ret : m (f-1) = some caller) (external : ¬InRange b 16376 caller.val) :
     ∃ B T E : Felt, m (f-11) = some B ∧ m (f+5) = some T ∧ m (a-3) = some T ∧
       m (f+8) = some E ∧ u.ap = a+21 ∧ m (u.ap-9) = some E ∧ u.pc = caller.val ∧
-      Outputs m a f u.ap ∧ B ≠ E ∧ m B.val = some (E-T) := by
+      Outputs m a f u.ap ∧ B ≠ E ∧ m B.val = some (E-T) ∧
+      ∃ saved : Felt, m (f-2) = some saved ∧ u.fp = saved.val := by
   obtain ⟨T,k,temp,t,rest⟩ := first_part im small frame room run out
   have code := im.main
   rw [← bytes.2.2] at code
@@ -278,15 +279,17 @@ theorem exit_sound (im : Image m b) (small : b + 16376 < 2^64)
   rw [readFp (k := f-11) (by omega), r0, eq] at ry
   simp [Casm.addr] at ry
   change RunIn m _ steps ⟨b+16169,a+21,f⟩ u at r
-  obtain ⟨⟨p,c,g⟩,_,_,⟨v,_,hv,_,hp,hc,_⟩,tail⟩ :=
+  obtain ⟨⟨p,c,g⟩,_,_,⟨v,saved,hv,hsaved,hp,hc,hg⟩,tail⟩ :=
     r.stepAt ⟨by simp, by simp⟩ out (ins := back) (by decide) (loaded_cons.mp lret).1
   rw [readFp (k := f-1) (by omega), ret] at hv
   cases hv
+  rw [readFp (k := f-2) (by omega)] at hsaved
+  change g = saved.val at hg
   change p = caller.val at hp
   change c = a+21 at hc
   subst p c
   obtain ⟨_, rfl⟩ := tail.stop external
-  refine ⟨B,T,E,r0,temp,t,r1,rfl,wz,rfl,?_,ne,ry⟩
+  refine ⟨B,T,E,r0,temp,t,r1,rfl,wz,rfl,?_,ne,ry,saved,hsaved,hg⟩
   simp only [Registers.afterAssert, incApBy, ↓reduceIte, Bool.false_eq_true, ResOperand.eval]
     at w11 r11 w14 r14 w15 r15 w17 r17 w18 r18 w19 r19 w20 r20
   constructor
@@ -311,5 +314,20 @@ theorem exit_sound (im : Image m b) (small : b + 16376 < 2^64)
   · rw [rdAp _ _ _ _ _ (a+20) (by omega)] at w20
     rw [readFp (k := f+15) (by omega)] at r20
     exact w20.trans r20.symm
+
+/-- Every run through the compiled closing code checks O6. The transaction
+range start is the relocated split. The final pointer in the third of eleven
+output slots is exactly the endpoint compared to the incoming pointer.
+No range, order, hint behaviour or count premise is needed for these checks. -/
+theorem exit_sound (im : Image m b) (small : b + 16376 < 2^64)
+    (frame : f < 2^64) (input : 11 ≤ f) (room : 3 ≤ a)
+    (run : RunIn m (InRange b 16376) n ⟨b+16148,a,f⟩ u) (out : ¬InRange b 16376 u.pc)
+    {caller : Felt} (ret : m (f-1) = some caller) (external : ¬InRange b 16376 caller.val) :
+    ∃ B T E : Felt, m (f-11) = some B ∧ m (f+5) = some T ∧ m (a-3) = some T ∧
+      m (f+8) = some E ∧ u.ap = a+21 ∧ m (u.ap-9) = some E ∧ u.pc = caller.val ∧
+      Outputs m a f u.ap ∧ B ≠ E ∧ m B.val = some (E-T) := by
+  obtain ⟨B,T,E,x0,x1,x2,x3,x4,x5,x6,outputs,ne,len,_⟩ :=
+    exit_frame im small frame input room run out ret external
+  exact ⟨B,T,E,x0,x1,x2,x3,x4,x5,x6,outputs,ne,len⟩
 
 end HairyCairoSpec.Trust.OsExit

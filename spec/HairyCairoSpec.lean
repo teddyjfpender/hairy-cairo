@@ -25,6 +25,7 @@ import HairyCairoSpec.Trust.OsLoaderTables
 import HairyCairoSpec.Trust.OsLoaderSelect
 import HairyCairoSpec.Trust.OsValidate
 import HairyCairoSpec.Trust.OsExit
+import HairyCairoSpec.Trust.OsLoaderLink
 import HairyCairoSpec.Trust.Host
 import HairyCairoSpec.Trust.Model
 import HairyCairoSpec.Trust.Qualify
