@@ -1,5 +1,5 @@
 import HairyCairoChecker.SierraCasm.AutomaticSafe
-import HairyCairoChecker.Starknet.Given
+import HairyCairoChecker.Starknet.PricePath
 import HairyCairoChecker.Starknet.Choice
 import HairyCairoChecker.Starknet.Class
 
@@ -12,7 +12,9 @@ contract needs more rules.
 * Addresses from memory have no known range either, and no libfunc asks for one.
 * `redeposit_gas` accepts a counter without a bound, `withdraw_gas` does not. So a contract that
   withdraws gas after a system call is refused, with the statement and the reason.
-* A function may take or return either kind of counter. `propose` finds out which.
+* An explicit builtin-price argument must come from a runtime table load along every incoming path.
+  The pointer check is independent of the check of the gas counter.
+* A function may take or return either kind of counter. `search` finds out which.
 
 `typeProgram` proposes one table for the entry points and all functions they reach, and checks it.
 `typed_door` turns the table into `Typed`, the premise of the class theorem. -/
@@ -151,6 +153,28 @@ def rawUse (p : Sierra) (md : Meta) (i : Nat) (T : Refine.Env Shape) :
       useOf p md i T fun op ss => (rawRules p d op ss).map anywhere
   | _ => none
 
+private abbrev Marked (p : Sierra) (md : Meta) (m : PricePath.Plan) :=
+  PricePath.guarded m (given (Here p md) (strictMeaning p md))
+
+/-- A withdrawal with a nonzero builtin charge and a tracked pointer. -/
+def explicitUse (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid)
+    (m : PricePath.Plan) (i : Nat) (T : Refine.Env Shape) : Option (HostUse (Marked p md m) i T) :=
+  match src : sourceAt p md i with
+  | some (.withdrawGasAll k counts, [r,g,x], _) =>
+    match get : T.get [r,g,x] with
+    | some [s, .gas a, u] =>
+      if ok : paid = true ∧ m i = some x ∧ ceiling k counts < limit ∧
+          subs [s, .gas a, u] [.cells 1, .gas a, .cells 1] then
+        let rule := PricePath.explicit (K := Here p md) (r := r) (g := g) (x := x)
+          (a := a) (fun _ here => here (same.trans ok.1)) ok.2.2.1
+        some ⟨_, [r,g,x], _, _, rule.under _, by
+          unfold Marked PricePath.guarded given
+          rw [Automatic.ordinary src (by simp only [deferredAt, src]) (by nofun), ok.2.1]
+          rfl, get, ok.2.2.2⟩
+      else none
+    | _ => none
+  | _ => none
+
 /-- Check one row: with the rules of `AutomaticSafe`, or with one of the rules above. -/
 def rowAt (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (tab : Table) (i : Nat) (f : Fun)
     (T : Refine.Env Shape) : Except String (PLift (Local (given (Here p md) (strictMeaning p md)) tab i f T)) :=
@@ -167,27 +191,40 @@ def rowAt (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (t
         else other
     try' (rawUse p md i T) (try' (hostUse p md paid same i T) (.error e))
 
-private def rowsBelow (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (tab : Table) : (n : Nat) →
-    Except String (PLift (∀ i < n, ∀ f T, tab i = some (f, T) → Local (given (Here p md) (strictMeaning p md)) tab i f T))
+private def checkedAt (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid)
+    (m : PricePath.Plan) (tab : Table) (i : Nat) (f : Fun) (T : Refine.Env Shape) :
+    Except String (PLift (Local (Marked p md m) tab i f T)) :=
+  match rowAt p md paid same tab i f T with
+  | .ok ⟨ok⟩ => .ok ⟨PricePath.localGuard ok⟩
+  | .error e =>
+    match explicitUse p md paid same m i T with
+    | some u =>
+      if h : branches tab f (T.drop u.args) u.brs u.rule.outputs then
+        .ok ⟨.invoke u.rule u.code u.get u.fits (branches_next h)⟩
+      else .error e
+    | none => .error e
+
+private def rowsBelow (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (m : PricePath.Plan) (tab : Table) : (n : Nat) →
+    Except String (PLift (∀ i < n, ∀ f T, tab i = some (f, T) → Local (Marked p md m) tab i f T))
   | 0 => .ok ⟨by intro i h; cases h⟩
   | n + 1 => do
-    let ⟨before⟩ ← rowsBelow p md paid same tab n
+    let ⟨before⟩ ← rowsBelow p md paid same m tab n
     match here : tab n with
     | none => return ⟨fun i lt f T e => by
         by_cases h : i = n
         · subst h; rw [here] at e; cases e
         · exact before i (by omega) f T e⟩
     | some (g, U) =>
-      let ⟨ok⟩ ← rowAt p md paid same tab n g U
+      let ⟨ok⟩ ← checkedAt p md paid same m tab n g U
       return ⟨fun i lt f T e => by
         by_cases h : i = n
         · subst h; rw [here] at e; cases e; exact ok
         · exact before i (by omega) f T e⟩
 
 /-- Check every row of a table from any source. -/
-def consistent (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (tab : AutomaticSafe.Rows) :
-    Except String (PLift (Consistent (given (Here p md) (strictMeaning p md)) (look tab))) := do
-  let ⟨all⟩ ← rowsBelow p md paid same (look tab) tab.size
+def consistent (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (m : PricePath.Plan) (tab : AutomaticSafe.Rows) :
+    Except String (PLift (Consistent (Marked p md m) (look tab))) := do
+  let ⟨all⟩ ← rowsBelow p md paid same m (look tab) tab.size
   return ⟨fun i f T e => all i (by
     unfold look at e
     by_cases h : i < tab.size
@@ -221,7 +258,7 @@ private def words (ss : List Shape) : String :=
     | .gas a => s!"counter with {a} to spare" | .cells n => s!"{n} raw" | s => s!"{s.size} typed")
 
 /-- Rows that must exist after this one. -/
-private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (l : Loose) (f : Fun) (i : Nat) (T : Refine.Env Shape) :
+private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (m : PricePath.Plan) (l : Loose) (f : Fun) (i : Nat) (T : Refine.Env Shape) :
     Except Fault (List (Nat × Fun × Refine.Env Shape)) :=
   match p.stmts[i]? with
   | none => refusal i "missing statement"
@@ -261,24 +298,32 @@ private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p 
           match hostUse p md paid same i T with
           | some u => .ok (next u.args u.brs u.rule.outputs)
           | none =>
-            match (sourceAt p md i).map (·.1) with
-            | some (Impl.withdrawGasAll ..) => refusal i s!"{d.generic} with a price table as an argument"
-            | some (Impl.pricedWithdrawal ..) | some (Impl.withdrawGas _) =>
-              refusal i s!"{d.generic} on a counter that has no known bound"
-            | _ => .error (.inl s!"HOST-TYPE: {e}")
+            match explicitUse p md paid same m i T with
+            | some u => .ok (next u.args u.brs u.rule.outputs)
+            | none =>
+              match sourceAt p md i with
+              | some (.withdrawGasAll k counts, args, _) =>
+                match T.get args with
+                | some [_, .gas _, _] =>
+                  if ceiling k counts ≥ limit then refusal i s!"{d.generic} exceeds the price ceiling"
+                  else refusal i s!"{d.generic} without a verified price pointer"
+                | _ => refusal i s!"{d.generic} on a counter that has no known bound"
+              | some (.pricedWithdrawal .., _, _) | some (.withdrawGas _, _, _) =>
+                refusal i s!"{d.generic} on a counter that has no known bound"
+              | _ => .error (.inl s!"HOST-TYPE: {e}")
       | _, _ => refusal i "unknown libfunc"
 
 private def insertSorted (i : Nat) : List Nat → List Nat
   | [] => [i]
   | j :: js => if i < j then i :: j :: js else if i = j then j :: js else j :: insertSorted i js
 
-private def explore (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (l : Loose) :
+private def explore (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (m : PricePath.Plan) (l : Loose) :
     Nat → List Nat → AutomaticSafe.Rows → Except Fault AutomaticSafe.Rows
   | _, [], rows => .ok rows
   | 0, i :: _, _ => refusal i "no fixed point of types"
   | fuel + 1, i :: todo, rows => do
     let some (f, T) := (rows[i]?).join | refusal i "missing row"
-    let next ← successors p md paid same l f i T
+    let next ← successors p md paid same m l f i T
     let (todo, rows) ← next.foldlM (init := (todo, rows)) fun (todo, rows) (t, g, U) =>
       match (rows[t]?).join with
       | none => return (insertSorted t todo, rows.setIfInBounds t (some (g, U)))
@@ -288,9 +333,9 @@ private def explore (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md 
           let M := merge W U
           if M == W then return (todo, rows)
           else return (insertSorted t todo, rows.setIfInBounds t (some (g, M)))
-    explore p md paid same l fuel todo rows
+    explore p md paid same m l fuel todo rows
 
-private def search (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (doors : List SFunc) : Nat → Loose → Except String AutomaticSafe.Rows
+private def search (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = paid) (m : PricePath.Plan) (doors : List SFunc) : Nat → Loose → Except String AutomaticSafe.Rows
   | 0, _ => .error "HOST-TYPE: no signatures fit"
   | fuel + 1, l =>
     let start := doors.foldlM (init := (([] : List Nat), Array.replicate p.stmts.size none)) fun (todo, rows) f =>
@@ -299,19 +344,24 @@ private def search (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md =
           Except Fault (List Nat × AutomaticSafe.Rows))
       | some g => .ok (insertSorted f.entry todo,
           rows.setIfInBounds f.entry (some (g, Refine.Env.ofList g.params g.ins)))
-    match start.bind fun (todo, rows) => explore p md paid same l (64 * (p.stmts.size + 1)) todo rows with
+    match start.bind fun (todo, rows) => explore p md paid same m l (64 * (p.stmts.size + 1)) todo rows with
     | .ok rows => .ok rows
     | .error (.inl e) => .error e
-    | .error (.inr l) => search p md paid same doors fuel l
+    | .error (.inr l) => search p md paid same m doors fuel l
+
+/-- A typing table and a price pointer plan checked for all control-flow edges. -/
+def Prepared (p : Sierra) (md : Meta) (tab : Table) : Prop :=
+  ∃ m, PricePath.checks p md m ∧ (∀ f ∈ p.funcs, m f.entry = none) ∧ Consistent (Marked p md m) tab
 
 /-- A checked table for these entry points and all that they reach. -/
 def typeProgram (p : Sierra) (md : Meta) (doors : List SFunc) :
-    Except String {tab : Table // Consistent (given (Tabled p md) (strictMeaning p md)) tab} :=
+    Except String {tab : Table // Prepared p md tab} :=
   -- Whether the program reads prices is computed once and not at every row.
   let go := fun (paid : Bool) (same : charged p md = paid) => show Except String _ from do
-    let rows ← search p md paid same doors (2 * p.funcs.length + 1) {}
-    let ⟨ok⟩ ← consistent p md paid same rows
-    return ⟨look rows, ok⟩
+    let ⟨m, verified⟩ := PricePath.plan p md
+    let rows ← search p md paid same m doors (2 * p.funcs.length + 1) {}
+    let ⟨ok⟩ ← consistent p md paid same m rows
+    return ⟨look rows, m, verified.1, verified.2, ok⟩
   go (charged p md) rfl
 
 /-! ## An entry point -/
@@ -362,9 +412,10 @@ private theorem all_lengths {n : Nat} {ss : List Shape} {vs : List Value} (u : s
     rw [List.map_cons, List.map_cons, h.length u.1, ih u.2]
 
 /-- **A checked table types an entry point for every input and every reply.** -/
-theorem typed_door {tab : Table} (ok : Consistent (given (Tabled p md) (strictMeaning p md)) tab) {f : SFunc} {n : Nat}
-    (h : doorTyped tab f n = true) : Typed p md f n := by
+theorem typed_door {tab : Table} (ok : Prepared p md tab) {f : SFunc} {n : Nat}
+    (mem : f ∈ p.funcs) (h : doorTyped tab f n = true) : Typed p md f n := by
   intro bs gas system a b len small H here V
+  obtain ⟨m, verified, fresh, ok⟩ := ok
   unfold doorTyped at h
   split at h
   · cases h
@@ -374,6 +425,8 @@ theorem typed_door {tab : Table} (ok : Consistent (given (Tabled p md) (strictMe
     have safe := ok.sound (n := limit - 1) (by decide) (lands_next enter)
       (opensWith_valid (s := system) (a := a) (b := b) ins len small) H
     rw [entry, params] at safe
-    exact ⟨fun bad => safe.1 (bad.given here), fun vs ret => (all_lengths uniform (safe.2 vs (ret.given here))).trans sizes⟩
+    exact ⟨fun bad => safe.1 (PricePath.illTyped verified here bad (PricePath.clear (fresh f mem))),
+      fun vs ret => (all_lengths uniform (safe.2 vs
+        (PricePath.returns verified here ret (PricePath.clear (fresh f mem))))).trans sizes⟩
 
 end HairyCairoChecker.V1.Starknet

@@ -286,6 +286,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsLoaderLink.linked
 #print axioms HairyCairoSpec.Trust.OsLoaderLink.task_range
 #print axioms HairyCairoSpec.Trust.OsLoaderLink.range_chain
+#print axioms HairyCairoChecker.V1.Starknet.PricePath.returns
+#print axioms HairyCairoChecker.V1.Starknet.PricePath.illTyped
+#print axioms HairyCairoChecker.V1.Starknet.PricePath.localGuard
+#print axioms HairyCairoChecker.V1.Starknet.PricePath.explicit
 #print axioms HairyCairoChecker.V1.Starknet.rules_of_chain
 #print axioms HairyCairoChecker.V1.Starknet.Certified.sound_in_chain
 #print axioms HairyCairoSpec.Contract.readContract_sound
