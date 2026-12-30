@@ -241,6 +241,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsWindows.valid
 #print axioms HairyCairoChecker.V1.OsWindows.ordered
 #print axioms HairyCairoChecker.V1.OsWindows.coverage
+#print axioms HairyCairoChecker.V1.OsDispatch.image
+#print axioms HairyCairoChecker.V1.OsDispatch.cut
+#print axioms HairyCairoChecker.V1.OsDispatch.untilOutside
+#print axioms HairyCairoChecker.V1.OsDispatch.executed
 #print axioms HairyCairoChecker.V1.OsObserved.checkedCall
 #print axioms HairyCairoChecker.V1.OsCircuits.atPointer
 #print axioms HairyCairoChecker.V1.OsCircuits.success
@@ -280,6 +284,11 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsLoaderSelect.first_task
 #print axioms HairyCairoSpec.Trust.OsLoaderSelect.first_input
 #print axioms HairyCairoSpec.Trust.OsLoaderSelect.single_end
+#print axioms HairyCairoSpec.Trust.OsLoaderSelect.first_frames
+#print axioms HairyCairoSpec.Trust.OsLoaderSelect.next_frames
+#print axioms HairyCairoSpec.Trust.OsLoaderSelect.last_frame
+#print axioms HairyCairoSpec.Trust.OsLoaderSelect.loop_return
+#print axioms HairyCairoSpec.Trust.OsLoaderSelect.relocation
 #print axioms HairyCairoSpec.Trust.OsValidate.validate_builtin
 #print axioms HairyCairoSpec.Trust.OsValidate.validation
 #print axioms HairyCairoSpec.Trust.OsValidate.update

@@ -410,7 +410,7 @@ checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks Addr
 # test data. OsCalls derives the builtin rules of the platform from Trust.OsChain and Trust.OsSegmentChain (definitions
 # rangePorts, kindPorts, callOf and Is, to be reviewed). OsControls is test data. OsWitness
 # computes the premises of Certified.sound_in_chain for finished runs in tests. No receipt reads any of the three.
-checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Jump OsCalls OsControls OsWitness OsTrace OsWindows OsObserved OsCircuits PricePath Report Sound Tail Thread Typing Witness
+checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Jump OsCalls OsControls OsWitness OsTrace OsWindows OsDispatch OsObserved OsCircuits PricePath Report Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.
