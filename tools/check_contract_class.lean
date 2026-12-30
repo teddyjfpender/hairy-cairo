@@ -252,7 +252,7 @@ private def circuit (f : Files) (external constructor : List Point) (j : Json) :
   let ⟨A, codeProof, priceProof, _⟩ ← Concrete.code f.sierra f.casm f.cert f.costs
   let a : Class Gas.Costs := ⟨f.costs, inSierra external, []⟩
   let b : Class Target.Artifact := ⟨A, inCasm external, []⟩
-  let ⟨x, _⟩ ← Concrete.verify F f.sierra a b codeProof priceProof i s cells written 100000
+  let ⟨x, _⟩ ← Concrete.observe F f.sierra a b codeProof priceProof i s cells written 100000
   need (x.1 == [] && (← key (list call) j "calls").isEmpty) "unexpected circuit requests"
   need ((← j.getObjValAs? String "ending") == "returned") "unexpected circuit ending"
   need (x.2.1 == ⟨.returned (← key (list felt) j "data"), ← key nat j "left"⟩) "circuit result or gas differs"
@@ -269,7 +269,7 @@ private def circuit (f : Files) (external constructor : List Point) (j : Json) :
     let some limb := (List.range 4).find? fun j => cells.getD (first.val + j) 0 == 0
       | throw "expected a zero modulus limb"
     let missing := fun j => j != first.val + limb && written j
-    let bad := Concrete.verify F f.sierra a b codeProof priceProof i s cells missing 100000
+    let bad := Concrete.observe F f.sierra a b codeProof priceProof i s cells missing 100000
     need (bad matches .error "HOST-RUN: a bad builtin segment") "accepted missing modulus limb"
     inspectMod family cells written first last
   return Json.mkObj [("ok", true), ("steps", x.2.2), ("add", ← inspect .add), ("mul", ← inspect .mul)]
@@ -474,7 +474,7 @@ private def circuitChain (f : Files) (external constructor : List Point) (j : Js
   let mut total := 0
   for (c, index) in frames.zipIdx do
     let ⟨x, _⟩ ← inChain F f.sierra b cells l r seg ok index c.frame c.seat 100000
-    let ⟨y, _⟩ ← Concrete.verify F f.sierra a b compiled price c.frame c.seat cells written 100000
+    let ⟨y, _⟩ ← Concrete.observe F f.sierra a b compiled price c.frame c.seat cells written 100000
     need (x == y && x.1 == [] && x.2.1 == c.outcome && x.2.2 == 104) "another circuit result"
     total := total + x.2.2
   for i in List.range own do

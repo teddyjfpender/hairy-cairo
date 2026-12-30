@@ -898,15 +898,18 @@ The evidence has three different scopes.
   reads both sets of pointer positions from the function signatures. It
   requires the individual and chained executions to agree on result,
   requests and steps.
-* [`Concrete.verify`](../../checker/HairyCairoChecker/Starknet/Concrete.lean)
+* [`Concrete.observe`](../../checker/HairyCairoChecker/Starknet/Concrete.lean)
   checks a complete compilation certificate, prices, entry, admission,
   placement, host replies and a metered run. It requires every public
   cell and replays the CPU directly on the sparse image.
   `Checked.firstReturn` proves that every memory extending that image
   agrees on the public cells, step count and final PC, AP and FP.
   The PC bound covers this path through the loaded bytecode and its
-  extra return instruction. The host trace and returned data are still
-  checked on the selected total memory.
+  extra return instruction. A separate sparse read must decode the System
+  records, referenced spans and return data and match the platform result.
+  `read_extension` proves that adding cells preserves that result and trace,
+  including all gas values. The builtin checks, price table and other platform
+  rules still apply to the selected total memory.
   The Sierra corollary still requires a separate `Certified` proof.
 
 The input hashes, comparison with the reference compiler and association
