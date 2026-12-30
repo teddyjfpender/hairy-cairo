@@ -164,6 +164,10 @@ you requested. The default is one job. A larger value also increases peak
 memory and RPC load. A failed check stops publication and the driver waits for
 in-flight writers before discarding unverified archives.
 
+Use `--generator-timeout 1800` to give each native SNOS process up to 30
+minutes. The default has no deadline. The driver discards partial archives
+from timed-out processes. Replay and qualification have separate runtimes.
+
 Use `--keep-going` to check subsequent rows after a failure. The command
 still exits unsuccessfully and lists every failed height. Retry those heights
 with repeated `--block` options. Only a successful fresh check can create

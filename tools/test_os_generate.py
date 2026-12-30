@@ -112,6 +112,28 @@ class Generation(unittest.TestCase):
             self.assertEqual(driver.endpoint("SNOS_RPC_URL"), "http://127.0.0.1:9545")
             self.assertNotIn("SNOS_RPC_URL", os.environ)
 
+    def test_generator_deadline_never_publishes_partial_output(self):
+        self.args.generator_timeout = 17
+
+        def stall(command, **options):
+            self.assertEqual(options["timeout"], 17)
+            command[-1].write_bytes(b"partial")
+            raise subprocess.TimeoutExpired("sensitive upstream command", options["timeout"])
+
+        with patch.object(subprocess, "run", side_effect=stall), patch.object(driver, "verify") as verify:
+            with self.assertRaisesRegex(driver.DriverError, "^generator timed out at block 12$"):
+                driver.process(self.args, self.row, {}, {}, {})
+            verify.assert_not_called()
+        self.assertEqual(set(self.base.iterdir()), {self.args.generator})
+
+    def test_generator_deadline_rejected_before_spawn(self):
+        with patch.object(subprocess, "run") as run:
+            for timeout in (0, -1):
+                self.args.generator_timeout = timeout
+                with self.assertRaisesRegex(driver.DriverError, "timeout must be positive"):
+                    driver.generate(self.args, 12, self.base / "pie.zip")
+            run.assert_not_called()
+
     def test_digest_flags_and_missing_output(self):
         path = self.base / "pie.zip"
         with patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run, \

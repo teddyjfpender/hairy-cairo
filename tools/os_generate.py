@@ -86,8 +86,14 @@ def generate(args, block, pie):
     command = [args.generator, "--chain", "mainnet", "--blocks", str(block), "--layout", "all_cairo",
                "--output", pie]
     require(evidence.digest(args.generator) == args.generator_sha256, "unexpected generator digest")
-    result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL)
+    limit = getattr(args, "generator_timeout", None)
+    require(limit is None or limit > 0, "generator timeout must be positive")
+    try:
+        result = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=limit)
+    except subprocess.TimeoutExpired:
+        # subprocess.run has stopped and joined the writer. Never let a partial ZIP reach verify.
+        raise DriverError(f"generator timed out at block {block}") from None
     require(result.returncode == 0 and pie.is_file() and not pie.is_symlink() and pie.stat().st_size,
             "generator failed or supplied no archive")
     require(evidence.digest(args.generator) == args.generator_sha256, "generator changed")
@@ -216,9 +222,12 @@ def main():
     parser.add_argument("--block", type=int, action="append", help="specific height in the checked plan, repeatable")
     parser.add_argument("--require-complete", action="store_true", help="reject sparse builtin outputs")
     parser.add_argument("--jobs", type=int, default=1, help="maximum simultaneous SNOS generators")
+    parser.add_argument("--generator-timeout", type=int, metavar="SECONDS",
+                        help="stop a hung SNOS process after this many seconds per block")
     parser.add_argument("--keep-going", action="store_true", help="try later rows but exit nonzero on any failure")
     args = parser.parse_args()
     require(args.jobs >= 1, "jobs must be positive")
+    require(args.generator_timeout is None or args.generator_timeout > 0, "generator timeout must be positive")
     if args.block and (args.start is not None or args.count is not None):
         parser.error("choose --block or --start/--count")
     require(bool(args.oracle) == bool(args.oracle_sha256), "use --oracle with --oracle-sha256")
