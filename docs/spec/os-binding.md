@@ -23,8 +23,9 @@ for the page batch and two earlier updates in `PAGES` and `EARLIER`. The remaini
 are in the JSON file. For each transaction it restores the four-byte selector and 32-byte words,
 serializes the signed transaction with `eth-account` and compares its Keccak-256 digest with the
 expected transaction hash. The page batch and registration use type 2, the updates type 3.
-This binds the offline calldata to those transaction IDs. It does not verify the signatures,
-inclusion, receipts or execution. Blob sidecars are outside the transaction envelope.
+This binds the offline calldata to those transaction IDs. The separate receipt check below
+verifies inclusion. Neither step verifies signatures or execution. Blob sidecars are outside
+the transaction envelope.
 
 With an archive, the checker repeats the same checks on fresh responses. It uses canonical block hashes for state
 queries, verifies transactions and receipts against selected blocks and rejects removed,
@@ -32,7 +33,7 @@ reordered or cross-transaction logs. Both archive services in the
 [OS snapshot](../../conformance/starknet-host/os-snapshot.json) returned matching observations.
 These are observations of block-end state. This RPC comparison trusts provider responses. A separate
 [offline check](#state-proofs-at-the-pinned-blocks) authenticates selected storage and code hashes
-against the pinned headers. Neither check validates Ethereum consensus, replays the EVM transactions,
+against the pinned headers. None of these checks validates Ethereum consensus, replays the EVM transactions,
 checks the blob proofs or reruns the STARK verifier.
 
 ### State proofs at the pinned blocks
@@ -64,6 +65,28 @@ the two proxy constants, named Core storage tags, state struct order, and slot z
 fact mapping in both registries. These observations concern stored values at each block end.
 Separating an individual call's effect from all other activity in the block would still
 require execution evidence.
+
+### Transaction and receipt inclusion
+
+The [receipt checker](../../tools/check_os_receipts.py) rebuilds the transaction and receipt
+tries from all 2,233 transaction and receipt pairs across the five blocks. All ten roots matched
+the headers above. The [compact paths](../../conformance/starknet-host/os-receipts.json) allow
+offline checking of the five selected pairs without storing unrelated transactions.
+
+| Block | Transactions | Selected index, zero-based | Receipt logs |
+| ---: | ---: | ---: | ---: |
+| 26,729,872 | 298 | 44 | 5 |
+| 26,729,873 | 1,051 | 32 | 6 |
+| 26,729,886 | 214 | 22 | 3 |
+| 26,729,888 | 189 | 28 | 3 |
+| 26,729,890 | 481 | 87 | 2 |
+
+For each index, the checker inserts the signed transaction bytes from the binding fixture into
+the transaction leaf and follows the same RLP index under both roots. It checks each
+[typed receipt](https://eips.ethereum.org/EIPS/eip-2718) for the matching type and success.
+Of 19 authenticated logs, the event checks compare five continuous pages, the main page, five
+GPS page hashes, three Core transitions and three Core updates. Two other logs fall outside
+this comparison. The eight contract creation transactions remain separate archive observations.
 
 ## Connecting the public outputs to Core
 
@@ -361,7 +384,7 @@ which includes `eth-account` 0.13.7. The options can be run separately. `--task-
 all five transaction hashes, all 152 output words, page hashes and products, five GPS keys,
 the three Core calls and their boundary continuity offline. It also prints the outer intervals.
 The main page needs the complete program from either `--cairo-lang` or `--rpc`.
-Only `--rpc` checks the historical receipts, registrations and contract state.
+The `--rpc` option queries historical receipts, registrations and contract state.
 Combining the source and RPC options also compares all loader words directly.
 
 ```sh
@@ -372,17 +395,22 @@ git clone https://github.com/starkware-libs/cairo-lang.git "$work/cairo"
 "$work/env/bin/python" -I tools/test_os_binding.py
 ```
 
-For the state proofs, install the two additional packages into that environment.
-The first check below runs offline. Regeneration needs a provider with historical
-`eth_getProof` support. The commands write the fresh data outside the repository.
+For the state and receipt proofs, install the two additional packages into that environment.
+Both inclusion checks run offline by default. Regeneration needs providers with historical
+`eth_getProof` and `eth_getBlockReceipts` support respectively. The commands write the fresh
+data outside the repository.
 
 ```sh
 "$work/env/bin/python" -m pip install trie==3.1.0 sortedcontainers==2.4.0
 "$work/env/bin/python" -I tools/check_os_inclusion.py
+"$work/env/bin/python" -I tools/check_os_receipts.py
 "$work/env/bin/python" -I tools/test_os_binding.py
 "$work/env/bin/python" -I tools/check_os_inclusion.py --rpc https://eth-mainnet.public.blastapi.io \
   --write "$work/os-inclusion.json"
 cmp conformance/starknet-host/os-inclusion.json "$work/os-inclusion.json"
+"$work/env/bin/python" -I tools/check_os_receipts.py --rpc https://eth.drpc.org \
+  --write "$work/os-receipts.json"
+cmp conformance/starknet-host/os-receipts.json "$work/os-receipts.json"
 ```
 
 With the four [historical archives](os-replay.md#reproduction) in `$work`, run the

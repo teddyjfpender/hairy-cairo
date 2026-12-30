@@ -474,6 +474,30 @@ def validate(pin, core, program):
     return [fact, page_hash, prod]
 
 
+def check_events(pin, calls, records, expected_page):
+    """Compare the same selected events from archive RPCs or authenticated receipt paths."""
+    addresses = pin["addresses"]
+    _, aux, outputs, continuous = calls
+
+    def events(logs, emitter, signature):
+        return [words(row["data"]) for row in logs if row["address"].lower() == addresses[emitter].lower()
+                and row["topics"] == [digest(signature.encode())]]
+
+    same("continuous page events", events(records["pages"], "page",
+         "LogMemoryPageFactContinuous(bytes32,uint256,uint256)"), continuous)
+    for i in (2, 3, 5):
+        logs = records[i]
+        same("Core transition", events(logs, "core", "LogStateTransitionFact(bytes32)"),
+             [[aux[OFFSET+3*i+2]]])
+        same("Core update", events(logs, "core", "LogStateUpdate(uint256,int256,uint256)"),
+             [boundary(outputs[i], 1)])
+    same("page event", events(records["registration"], "page", "LogMemoryPageFactRegular(bytes32,uint256,uint256)"),
+         [expected_page])
+    hashes = [aux[OFFSET + 3*i + 2] for i in range(1, aux[OFFSET])]
+    same("GPS outputs", events(records["registration"], "gps", "LogMemoryPagesHashes(bytes32,bytes32[])"),
+         [[value, 64, 1, value] for value in hashes])
+
+
 def check_rpc(pin, core, url):
     addresses = pin["addresses"]
     updates = {**EARLIER, 5: pin["update"]}
@@ -509,10 +533,6 @@ def check_rpc(pin, core, url):
         check_log_context(tx, receipt)
         return tx, receipt["logs"], block["parentHash"]
 
-    def events(logs, emitter, signature):
-        return [words(row["data"]) for row in logs if row["address"].lower() == addresses[emitter].lower()
-                and row["topics"] == [digest(signature.encode())]]
-
     same("chain", int(get("chainId"), 16), core["chain_id"])
     with ThreadPoolExecutor(4) as pool:
         pages = pool.submit(transaction, "pages", "page")
@@ -524,13 +544,6 @@ def check_rpc(pin, core, url):
     same("page batch immediately precedes registration", batch["blockHash"], parent)
     keys, aux, outputs, continuous = check_calls(
         pin, core, batch, proof, {i: tx for i, (tx, _, _) in changes.items()})
-    same("continuous page events", events(page_logs, "page",
-         "LogMemoryPageFactContinuous(bytes32,uint256,uint256)"), continuous)
-    for i, (_, logs, _) in changes.items():
-        same("Core transition", events(logs, "core", "LogStateTransitionFact(bytes32)"),
-             [[aux[OFFSET+3*i+2]]])
-        same("Core update", events(logs, "core", "LogStateUpdate(uint256,int256,uint256)"),
-             [boundary(outputs[i], 1)])
 
     def ref(block):
         return {"blockHash": block, "requireCanonical": True}
@@ -545,11 +558,10 @@ def check_rpc(pin, core, url):
     at = proof["blockHash"]
     program = call("boot", "getCompiledProgram()", at)
     expected_page = validate(pin, core, program)
-    same("page event", events(registrations, "page", "LogMemoryPageFactRegular(bytes32,uint256,uint256)"),
-         [expected_page])
+    check_events(pin, (keys, aux, outputs, continuous),
+                 {"pages": page_logs, "registration": registrations,
+                  **{i: logs for i, (_, logs, _) in changes.items()}}, expected_page)
     hashes = [aux[OFFSET + 3*i + 2] for i in range(1, aux[OFFSET])]
-    same("GPS outputs", events(registrations, "gps", "LogMemoryPagesHashes(bytes32,bytes32[])"),
-         [[value, 64, 1, value] for value in hashes])
 
     def check_code(name):
         code = get("getCode", addresses[name], ref(at))

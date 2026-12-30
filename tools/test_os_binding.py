@@ -35,6 +35,10 @@ class OuterPage(unittest.TestCase):
         self.assertEqual(witness["nodes"], sorted(set(witness["nodes"])))
         self.assertEqual(hashlib.sha256(data).hexdigest(),
                          "30dac2c83820cf66486d5540b5ef0715f3047e12fa927f6735588c008779ee3b")
+        paths = binding.BINDING.with_name("os-receipts.json").read_bytes()
+        self.assertEqual([row["index"] for row in json.loads(paths)], [44, 32, 22, 28, 87])
+        self.assertEqual(hashlib.sha256(paths).hexdigest(),
+                         "a5b2953f9c4cb9f33bc6f770b45c874153383110cbc425af007ebc357d8bb8a2")
 
     def test_compiled_loader_words(self):
         pin = json.loads(binding.BINDING.read_text())
@@ -429,11 +433,15 @@ class Inclusion(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import check_os_inclusion
+        import check_os_receipts
         cls.proof = check_os_inclusion
+        cls.receipts = check_os_receipts
         cls.pin = json.loads(binding.BINDING.read_text())
         cls.core = json.loads(binding.SNAPSHOT.read_text())
         cls.calls = binding.check_calls(cls.pin, cls.core, *binding.call_preimages(cls.pin))
         cls.witness = json.loads(cls.proof.WITNESS.read_text())
+        cls.paths = json.loads(cls.receipts.WITNESS.read_text())
+        cls.blocks = cls.proof.headers(cls.pin, cls.core, cls.witness["headers"])
 
     def setUp(self):
         self.wanted = self.proof.claims(self.pin, self.core, self.calls)
@@ -443,6 +451,20 @@ class Inclusion(unittest.TestCase):
 
     def test_registration_and_core(self):
         self.assertEqual(self.verify(), (20, 32, 111))
+
+    def test_call_and_receipt_inclusion(self):
+        self.assertEqual(self.receipts.verify(self.pin, self.core, self.blocks, self.paths), 19)
+
+    def test_receipt_index_and_root(self):
+        paths = self.paths.copy()
+        paths[1] = paths[1] | {"index": paths[1]["index"]+1}
+        with self.assertRaises(ValueError):
+            self.receipts.verify(self.pin, self.core, self.blocks, paths)
+        blocks = self.blocks.copy()
+        number = self.proof.height(self.pin["registration"])
+        blocks[number] = blocks[number] | {"receiptsRoot": blocks[number-1]["receiptsRoot"]}
+        with self.assertRaisesRegex(ValueError, "missing trie"):
+            self.receipts.verify(self.pin, self.core, blocks, self.paths)
 
     def test_intervening_header(self):
         headers = self.witness["headers"].copy()
