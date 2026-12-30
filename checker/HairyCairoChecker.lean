@@ -206,6 +206,7 @@ import HairyCairoChecker.Starknet.OsWindows
 import HairyCairoChecker.Starknet.OsDispatch
 import HairyCairoChecker.Starknet.OsDispatchChain
 import HairyCairoChecker.Starknet.OsDispatchCompletion
+import HairyCairoChecker.Starknet.OsDispatchAbi
 import HairyCairoChecker.Starknet.OsLoaderCuts
 import HairyCairoChecker.Starknet.OsLoaderPlan
 import HairyCairoChecker.Starknet.OsLoaderReplay
