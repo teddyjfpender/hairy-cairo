@@ -1,4 +1,6 @@
 """Offline tests for plan, generator and verification boundaries. No VM result is inferred."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -6,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
+from threading import Event, current_thread
 import unittest
 from unittest.mock import patch
 
@@ -177,6 +180,73 @@ class Generation(unittest.TestCase):
         for fn, reason in [(mismatch, "wrong singleton"), (lambda *_: {}, "missing execution")]:
             with patch.object(driver.evidence, "run", side_effect=fn), self.assertRaisesRegex(ValueError, reason):
                 driver.verify(self.args, self.row, self.base / "pie.zip", {}, {}, {})
+
+    def run_plan(self, jobs, blocks, write, verify, keep=False):
+        self.args.jobs, self.args.keep_going = jobs, keep
+        rows = [dict(self.row, block=n) for n in blocks]
+        self.output, self.errors = StringIO(), StringIO()
+        with redirect_stdout(self.output), redirect_stderr(self.errors), \
+                patch.object(driver, "generate", side_effect=write), patch.object(driver, "verify", side_effect=verify):
+            driver.execute(self.args, rows, {}, {}, {})
+
+    def test_concurrent_generators_publish_only_verified_rows_in_order(self):
+        second, order, caller = Event(), [], current_thread()
+
+        def write(args, block, path):
+            if block == 12:
+                self.assertTrue(second.wait(10))
+            path.write_bytes(bytes([block]))
+            if block == 13:
+                second.set()
+
+        def verify(args, row, path, *_):
+            self.assertIs(current_thread(), caller)
+            self.assertEqual(path.read_bytes(), bytes([row["block"]]))
+            order.append(row["block"])
+            return dict(archive=dict(sha256=driver.evidence.digest(path)), replay=dict(calls=1))
+
+        self.run_plan(2, [12, 13, 14], write, verify)
+        self.assertEqual(order, [12, 13, 14])
+        self.assertFalse(list(self.base.glob(".pending-*")))
+        order.clear()
+        self.run_plan(3, [14, 12, 13], lambda *_: self.fail("reran generator"), verify)
+        self.assertEqual(order, [14, 12, 13])
+
+    def test_keep_going_remembers_generation_and_replay_errors(self):
+        def write(args, block, path):
+            path.write_bytes(bytes([block]))
+            if block == 12:
+                raise RuntimeError("private endpoint")
+
+        def verify(args, row, path, *_):
+            if row["block"] == 13:
+                raise ValueError("private verifier detail")
+            return dict(archive=dict(sha256=driver.evidence.digest(path)), replay=dict(calls=1))
+
+        with self.assertRaisesRegex(RuntimeError, "private endpoint"):
+            self.run_plan(2, [12, 14], write, verify)
+        self.assertFalse((self.base/"14").exists())
+        self.assertFalse(list(self.base.glob(".pending-*")))
+        with self.assertRaisesRegex(driver.DriverError, "Unverified blocks: 12, 13"):
+            self.run_plan(2, [12, 13, 14], write, verify, True)
+        self.assertNotIn("private", self.errors.getvalue() + self.output.getvalue())
+        self.assertFalse((self.base/"12").exists() or (self.base/"13").exists())
+        self.assertTrue((self.base/"14"/"evidence.json").is_file())
+        self.assertFalse(list(self.base.glob(".pending-*")))
+
+    def test_invalid_work_and_generation_race(self):
+        def race(args, block, path):
+            (self.base / str(block)).mkdir()
+            path.write_bytes(b"staged")
+
+        with self.assertRaisesRegex(driver.DriverError, "duplicate"):
+            self.run_plan(2, [12, 12], race, None)
+        with self.assertRaisesRegex(driver.DriverError, "positive"):
+            self.run_plan(0, [12], race, None)
+        with self.assertRaisesRegex(driver.DriverError, "appeared during generation"):
+            self.run_plan(2, [12], race, None)
+        self.assertFalse(list((self.base / "12").iterdir()))
+        self.assertFalse(list(self.base.glob(".pending-*")))
 
     def test_staging_and_reverification(self):
         target = self.base / "12"

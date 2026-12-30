@@ -1,4 +1,4 @@
-# Generate and verify one December block at a time
+# Generate and verify December OS archives
 
 The [driver](../../tools/os_generate.py) is opt-in. It needs the [checked inventory and
 plan](os-corpus.md#reproduce-the-inventory), the [pinned SNOS build](os-corpus.md#generate-and-check-execution-artifacts)
@@ -154,6 +154,21 @@ in place of the plan and range arguments above. Repeat `--block` for other
 heights, in the desired order. The driver rejects duplicate or absent heights
 before launching the generator. This selection still checks the full plan and
 the same execution evidence. Do not mix named blocks with row ranges.
+
+### Overlap generation across blocks
+
+On a host with spare RAM and RPC capacity, add `--jobs 2` to generate two
+independent archives concurrently. Each generator has a private staging
+directory. Only the main thread replays and publishes results, in the order
+you requested. The default is one job. A larger value also increases peak
+memory and RPC load. A failed check stops publication and the driver waits for
+in-flight writers before discarding unverified archives.
+
+Use `--keep-going` to check subsequent rows after a failure. The command
+still exits unsuccessfully and lists every failed height. Retry those heights
+with repeated `--block` options. Only a successful fresh check can create
+an evidence directory. Run the [qualification command](os-qualify.md) over
+the resulting archives to measure coverage.
 
 An existing result requires matching inputs and archive digest. The verifier reruns and
 compares every field of its fresh report with the original, ignoring JSON formatting only.

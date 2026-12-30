@@ -1,5 +1,8 @@
 """Run the supplied SNOS build on a December plan. Verify each singleton before saving locally."""
 import argparse
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -111,10 +114,15 @@ def verify(args, row, pie, roots, entries, classes):
     return data
 
 
-def process(args, row, roots, entries, classes):
+def process(args, row, roots, entries, classes, prepared=None):
     """Recheck completed runs. Never overwrite a prior result."""
     block = row["block"]
     target = args.out / str(block)
+    if prepared is not None:
+        _, future = prepared
+        future.result()
+        require(not target.exists(), "result appeared during generation")
+        require(evidence.digest(args.generator) == args.generator_sha256, "generator changed")
     binding = dict(input=row, requested_snos_source=SNOS, generator_sha256=args.generator_sha256,
                    require_complete=args.require_complete)
     if getattr(args, "oracle", None):
@@ -132,17 +140,68 @@ def process(args, row, roots, entries, classes):
         data["generation"] = binding
         require(corpus.canonical(saved) == corpus.canonical(data), "fresh evidence differs from saved report")
         return data
-    with tempfile.TemporaryDirectory(prefix=".pending-", dir=args.out) as tmp:
+    with ExitStack() as cleanup:
+        if prepared is None:
+            tmp = cleanup.enter_context(tempfile.TemporaryDirectory(prefix=".pending-", dir=args.out))
+            generate(args, block, Path(tmp) / "pie.zip")
+        else:
+            tmp = prepared[0].name
         stage = Path(tmp)
         pie = stage / "pie.zip"
-        generate(args, block, pie)
+        require(pie.is_file() and not pie.is_symlink(), "missing staged archive")
         data = verify(args, row, pie, roots, entries, classes)
         data["generation"] = binding
         with (stage / "evidence.json").open("x", encoding="utf-8") as out:
             json.dump(data, out, indent=2, sort_keys=True)
             out.write("\n")
+        require(not target.exists() and not target.is_symlink(), "result appeared during verification")
         stage.rename(target)
         return data
+
+
+def execute(args, selected, roots, entries, classes):
+    """Overlap native generation only. Verify and publish in plan order on the caller thread."""
+    require(args.jobs >= 1, "jobs must be positive")
+    require(len({row["block"] for row in selected}) == len(selected), "duplicate plan height")
+    remaining = iter(selected)
+    queue, failures = deque(), []
+    # Join all writers before removing their staging directories, even on interruption.
+    with ExitStack() as cleanup, ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        def submit():
+            row = next(remaining, None)
+            if row is None:
+                return
+            target = args.out / str(row["block"])
+            prepared = None
+            if args.jobs > 1 and not target.exists() and not target.is_symlink():
+                tmp = tempfile.TemporaryDirectory(prefix=".pending-", dir=args.out)
+                cleanup.callback(tmp.cleanup)
+                prepared = tmp, pool.submit(generate, args, row["block"], Path(tmp.name) / "pie.zip")
+            queue.append((row, prepared))
+
+        for _ in range(min(len(selected), args.jobs)):
+            submit()
+        while queue:
+            row, prepared = queue.popleft()
+            block = row["block"]
+            print(f"Checking block {block}", flush=True)
+            try:
+                data = process(args, row, roots, entries, classes, prepared)
+            except Exception as error:
+                if not args.keep_going:
+                    raise
+                # Do not print exception contents. They can include upstream RPC addresses.
+                print(f"Failed block {block} ({type(error).__name__}).", file=sys.stderr, flush=True)
+                failures.append(block)
+            else:
+                print(json.dumps(dict(block=block, sha256=data["archive"]["sha256"],
+                                      calls=data["replay"]["calls"])), flush=True)
+            finally:
+                if prepared is not None and prepared[1].done():
+                    prepared[0].cleanup()
+            submit()
+    if failures:
+        raise DriverError("Unverified blocks: " + ", ".join(map(str, failures)))
 
 
 def main():
@@ -156,7 +215,10 @@ def main():
     parser.add_argument("--count", type=int, help="number of consecutive plan rows (default 1)")
     parser.add_argument("--block", type=int, action="append", help="specific height in the checked plan, repeatable")
     parser.add_argument("--require-complete", action="store_true", help="reject sparse builtin outputs")
+    parser.add_argument("--jobs", type=int, default=1, help="maximum simultaneous SNOS generators")
+    parser.add_argument("--keep-going", action="store_true", help="try later rows but exit nonzero on any failure")
     args = parser.parse_args()
+    require(args.jobs >= 1, "jobs must be positive")
     if args.block and (args.start is not None or args.count is not None):
         parser.error("choose --block or --start/--count")
     require(bool(args.oracle) == bool(args.oracle_sha256), "use --oracle with --oracle-sha256")
@@ -177,11 +239,7 @@ def main():
     selected = select(rows, 1 if args.start is None else args.start, 1 if args.count is None else args.count, args.block)
     args.dispatch = corpus.os_dispatch.inventory(args.cache, entries, corpus.PHASES)
     args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for row in selected:
-        print(f"Checking block {row['block']}", flush=True)
-        data = process(args, row, roots, entries, classes)
-        print(json.dumps(dict(block=row["block"], sha256=data["archive"]["sha256"],
-                              calls=data["replay"]["calls"])), flush=True)
+    execute(args, selected, roots, entries, classes)
 
 
 if __name__ == "__main__":
@@ -191,4 +249,4 @@ if __name__ == "__main__":
         sys.exit(f"OS generation stopped. {error}")
     except Exception as error:
         # Upstream errors can include RPC URLs.
-        sys.exit(f"OS generation or verification failed ({type(error).__name__}). No further blocks attempted.")
+        sys.exit(f"OS generation or verification failed ({type(error).__name__}). No further results published.")
