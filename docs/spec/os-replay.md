@@ -123,8 +123,8 @@ at [26,083,188](https://etherscan.io/block/26083188) and
 We trust the providers. A getter at two heights does not prove uninterrupted registration,
 identify which public proof covered a block or authenticate these particular PIEs.
 
-All 229 words across 12 [pinned code fragments](../../conformance/starknet-host/os-words.json)
-match the historical program after accounting for the 13-word shift of `main`. The two relative
+All 246 words across 13 [pinned code fragments](../../conformance/starknet-host/os-words.json)
+match all four pinned historical archives after accounting for the 13-word shift of `main`. The two relative
 immediates in the exit fragment change by 13 to preserve their targets. The check compares
 each word, including both adjusted immediates. No full-program equivalence follows.
 

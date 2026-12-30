@@ -96,8 +96,8 @@ It does not prove reachability, complete paths or the meaning of every instructi
 ### Compiled proofs and remaining inputs
 
 These additions to #163 prove properties of the actual instruction sequences under
-`Casm.RunIn`. The [snapshot check](../../tools/check_os_snapshot.py) compares 229 words
-in 12 [fragments](../../conformance/starknet-host/os-words.json) with a clean OS build,
+`Casm.RunIn`. The [snapshot check](../../tools/check_os_snapshot.py) compares 246 words
+in 13 [fragments](../../conformance/starknet-host/os-words.json) with a clean OS build,
 including every signed immediate used by these proofs. The [loader check](../../tools/check_os_binding.py)
 checks 360 words in 25 fragments of the 1,182-word outer loader. Lean fragment proofs use
 242 words and the local VM test pins 118 additional words. The loader and the OS share the
@@ -107,8 +107,8 @@ and execution to a state outside the specified region. A run can stop at the nex
 
 | Condition | What follows in Lean | What must still be supplied |
 | --- | --- | --- |
-| O1 | [OsLoader.additional](../../spec/HairyCairoSpec/Trust/OsLoader.lean) derives the 64-bit check. [OsTaskRange.schedule, task_range and task_builtin](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) restrict outer facts to **direct** tasks. [OsComposition.delivered](../../spec/HairyCairoSpec/Trust/OsComposition.lean) follows the final non-range values into the eleven-slot task convention. [OsLoaderLink.single and adjacent](../../spec/HairyCairoSpec/Trust/OsLoaderLink.lean) connect a single direct task and a consecutive pair respectively. | Whole-segment and address facts, actual outer and inner frames, an arbitrary task schedule and its correspondence across recursive proofs. |
-| O2 | [OsSelect](../../spec/HairyCairoSpec/Trust/OsSelect.lean) proves ordered selection and the length check. [OsNames](../../spec/HairyCairoSpec/Trust/OsNames.lean) proves the ten names distinct and derives port agreement. [OsInvocation.dispatch](../../spec/HairyCairoSpec/Trust/OsInvocation.lean) combines the Cairo 1 input and return paths in one memory. [OsValidateFrame](../../spec/HairyCairoSpec/Trust/OsValidateFrame.lean) also proves the legacy entry and return frame arithmetic. | The certified class and entry, slot name and offsets, actual contract execution connecting the two runs, the expected return PC and frame, and the Cairo 0 context construction. |
+| O1 | [OsLoader.additional](../../spec/HairyCairoSpec/Trust/OsLoader.lean) derives the 64-bit check. [OsTaskRange.schedule, task_range and task_builtin](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) restrict outer facts to **direct** tasks. [OsComposition.delivered](../../spec/HairyCairoSpec/Trust/OsComposition.lean) follows the final non-range values into the eleven-slot task convention. [OsLoaderLink.single and adjacent](../../spec/HairyCairoSpec/Trust/OsLoaderLink.lean) connect a single direct task and a consecutive pair respectively. [OsLoaderTimeline.connected](../../spec/HairyCairoSpec/Trust/OsLoaderTimeline.lean) joins a nonempty sequence and locates its boundaries on a matching CPU trace. | Whole-segment and address facts, actual outer and inner frames, the concrete task schedule and its correspondence across recursive proofs. |
+| O2 | [OsSelect](../../spec/HairyCairoSpec/Trust/OsSelect.lean) proves ordered selection and the length check. [OsNames](../../spec/HairyCairoSpec/Trust/OsNames.lean) proves the ten names distinct and derives port agreement. [OsInvocation.dispatch](../../spec/HairyCairoSpec/Trust/OsInvocation.lean) combines the Cairo 1 input and return paths in one memory. [OsLegacy](../../spec/HairyCairoSpec/Trust/OsLegacy.lean) proves construction of the Cairo 0 context. [OsLegacy.dispatch](../../spec/HairyCairoSpec/Trust/OsLegacyDispatch.lean) connects it to the legacy return and update. | The certified class and entry, slot names and offsets, actual contract execution connecting the two runs, and the expected return PC and frame. |
 | O3 | [OsSelect.update](../../spec/HairyCairoSpec/Trust/OsSelect.lean) validates the same vector that received the chosen outputs. [OsValidate](../../spec/HairyCairoSpec/Trust/OsValidate.lean) derives the initialized widths, ten count equations and updated pointers. The suffix takes 188 steps. Selection plus the suffix takes `347 + s` for `s` selected slots. | Every executed call has the matching update, table and vectors, including on failure. An unselected pointer can advance by a checked number of instances. A zero advance is permitted. |
 | O4 | [OsComposition.range_chain and segment_chain](../../spec/HairyCairoSpec/Trust/OsComposition.lean) use one ordered sequence of returns. They fold lists of whole OS uses, including both end gaps, and derive every per-gap bound from one aggregate bound per kind. | Extract the complete ordered sequence, identify actual vector handoffs and final uses, and justify all gap lengths and the aggregate budget from execution. The aggregate bound is sufficient and stronger than O4. |
 | O5 | [OsComposition.separated](../../spec/HairyCairoSpec/Trust/OsComposition.lean) places distinct ten-cell blocks strictly after the length cell and before the split. It also gives the arithmetic for the call bound. [range_at and other_at](../../spec/HairyCairoSpec/Trust/OsValidate.lean) locate each count at its row. | Bind the executed cursors and relocation to the schedule below. Justify the final offset bound across transactions and syscalls. Disjoint reservations alone give no memory isolation. |
@@ -166,7 +166,16 @@ For a direct OS task with all eleven builtins, `OsLoaderLink.single` derives the
 schedule assuming a count of one and the indicated loader and OS runs, frame and budget
 bounds. It follows the initial vector, task return and relocation through the final
 check. On the continuing branch, `adjacent` relates one pair of linked task boundaries.
-It leaves the two ends of an arbitrary list open.
+For an arbitrary nonempty list, [OsLoaderSchedule](../../spec/HairyCairoSpec/Trust/OsLoaderSchedule.lean)
+specifies the shared code, frames and runs. [OsLoaderRun](../../spec/HairyCairoSpec/Trust/OsLoaderRun.lean)
+connects each next entry to the preceding return. The [timeline](../../spec/HairyCairoSpec/Trust/OsLoaderTimeline.lean)
+then gives one run from the initial loader row through the final bit check, including all
+intermediate tasks. For `k ≥ 1` tasks the lower bound is `227 + 608 × (k − 1) + 389`
+steps. The first term is the prefix through entry, and the last term covers the final task
+and closing sequence. `Timeline.aligned` and `Timeline.visits` place task entries, closing rows and returns
+on any sufficiently long CPU trace starting in the same registers and memory. The
+timeline assumes the schedule's runs. Identifying the private tasks in a registered
+recursive proof still requires separate evidence.
 
 The [combined trace](os-binding.md#one-combined-cpu-trace-for-block-20217068)
 checks a local example on one memory. A simple loader took 132,459 steps and the
