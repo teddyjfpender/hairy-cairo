@@ -135,6 +135,62 @@ theorem check_entry_lt {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Re
   simp only [entryOkCB, entryOkB, Bool.and_eq_true] at he
   exact of_decide_eq_true he.1.1.1.1
 
+/-- The segment check with proven first-jump selectors. All function entry,
+pointer-carrier, return-slot and path-window checks still apply. -/
+def rcSegmentWith (tags : RcTags) (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
+    (envs : Array (Option Env)) (tail : Bool) : Bool :=
+  let R := rcCertOf p c cert md envs tail
+  rcValidWith tags (annotOfF p c cert md envs (frmsOf p c cert md envs)) R &&
+    p.funcs.all (rcEntryOkB p R)
+
+/-- A proved displacement at each reachable prefix allows the range-check walk to
+include the first jump of a long enum match. The generic checker uses no tags. -/
+theorem check_rc_with {tags : RcTags} {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
+    (hseg : rcSegmentWith tags p c cert md r.envs r.rcTail = true)
+    {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries)
+    {mem : Memory} {base : Nat} {s₀ t : Registers} {N : Nat} {enabled : Bool}
+    (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64)
+    (htotal : ∀ a, (mem a).isSome)
+    (hpc₀ : s₀.pc = base + e) (hap₀ : s₀.ap = s₀.fp)
+    (hrun : RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
+    (hfinal : (annotOf p c cert md r.envs).RetPc base t.pc) (htfp : t.fp = s₀.fp)
+    (hap : ∀ m u, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
+      u.ap < 2 ^ 64)
+    (htags : RcTags.Hold tags (annotOf p c cert md r.envs) mem enabled base s₀)
+    (hN : N < 2 ^ 64) (hair : RcAir p f mem s₀ t) (htail : RcTail r c mem base) :
+    ∀ m u i comp, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
+      u.pc = base + pcOfCert cert i → i < p.stmts.size →
+      compAt p c cert md r.envs i = some comp → RcHyp mem u comp := by
+  obtain ⟨hk, hent⟩ := check_kernelC hcheck hcomplete
+  have hv := kernelC_valid hk
+  have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
+  rw [entry_pc hent hfe] at hpc₀
+  have hentry := check_entry_lt hcheck hcomplete hf
+  simp only [rcSegmentWith, Bool.and_eq_true, List.all_eq_true] at hseg
+  obtain ⟨hR, hents⟩ := hseg
+  obtain ⟨howner, hoff₀, hcar⟩ := rcEntryOkB_parts (hents f hf)
+  have hbase' : base + (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).words.length +
+      2 ^ 32 < 2 ^ 64 := by
+    simpa [annotOfF, annotOf] using hbase
+  have htail' : (rcCertOf p c cert md r.envs r.rcTail).tail = true →
+      Loaded mem (base + (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).words.length)
+        retInstr.words := by
+    simpa [RcTail, rcCertOf, RcPlan.certOf, annotOfF, annotOf] using htail
+  have hPRIME : (2 : Nat) ^ 64 + (2 ^ 64 + 1) * rcStep < PRIME := by
+    rw [PRIME_eq]; simp only [rcStep]; decide
+  have hstep : (N + 1) * rcStep ≤ (2 ^ 64 + 1) * rcStep := Nat.mul_le_mul_right _ (by omega)
+  rcases hcar with hnone | ⟨cell, q, hsome, habi, hslot⟩
+  · exact Annot.rc_of_none_with (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs))
+      hv hR hbase' hload htail' htotal hap htags hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hnone (by omega)
+  · obtain ⟨P, hP, hP64, hsegQ⟩ := hair cell q habi
+    exact Annot.rc_of_segment_with (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs))
+      hv hR hbase' hload htail' htotal hap htags hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hsome hP (by omega)
+      (fun sl Q hsl hQ => by
+        rw [hslot] at hsl
+        cases hsl
+        exact hsegQ Q hQ)
+
 /-- **The range-check premise of `check_sound`, discharged.** If the checker accepts a complete
 certificate and its range-check segment check passed (`r.rcSegment`), then for every run from a
 function's entry (as `check_sound` takes it) of fewer than `2^64` steps, in code loaded at least
@@ -157,34 +213,9 @@ theorem check_rc {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     ∀ m u i comp, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
       u.pc = base + pcOfCert cert i → i < p.stmts.size →
       compAt p c cert md r.envs i = some comp → RcHyp mem u comp := by
-  obtain ⟨hk, hent⟩ := check_kernelC hcheck hcomplete
-  have hv := kernelC_valid hk
-  have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
-  rw [entry_pc hent hfe] at hpc₀
-  have hentry := check_entry_lt hcheck hcomplete hf
   rw [check_rcSegment hcheck hcomplete] at hseg
-  obtain ⟨hR, hents⟩ := rcSegmentB_parts hseg
-  obtain ⟨howner, hoff₀, hcar⟩ := rcEntryOkB_parts (hents f hf)
-  have hbase' : base + (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).words.length +
-      2 ^ 32 < 2 ^ 64 := by
-    simpa [annotOfF, annotOf] using hbase
-  have htail' : (rcCertOf p c cert md r.envs r.rcTail).tail = true →
-      Loaded mem (base + (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).words.length)
-        retInstr.words := by
-    simpa [RcTail, rcCertOf, RcPlan.certOf, annotOfF, annotOf] using htail
-  have hPRIME : (2 : Nat) ^ 64 + (2 ^ 64 + 1) * rcStep < PRIME := by
-    rw [PRIME_eq]; simp only [rcStep]; decide
-  have hstep : (N + 1) * rcStep ≤ (2 ^ 64 + 1) * rcStep := Nat.mul_le_mul_right _ (by omega)
-  rcases hcar with hnone | ⟨cell, q, hsome, habi, hslot⟩
-  · exact Annot.rc_of_none (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs))
-      hv hR hbase' hload htail' htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hnone (by omega)
-  · obtain ⟨P, hP, hP64, hsegQ⟩ := hair cell q habi
-    exact Annot.rc_of_segment (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs))
-      hv hR hbase' hload htail' htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hsome hP (by omega)
-      (fun sl Q hsl hQ => by
-        rw [hslot] at hsl
-        cases hsl
-        exact hsegQ Q hQ)
+  exact check_rc_with (tags := fun _ => none) hcheck hcomplete hseg hfe hload hbase htotal
+    hpc₀ hap₀ hrun hfinal htfp hap (fun _ _ _ _ _ _ _ h => by cases h) hN hair htail
 
 /-- **`CheckSound` with the range-check premise discharged** (for an accepted certificate whose
 range-check segment check passed): the execution hypotheses of `CheckSound` except `hrc`, which

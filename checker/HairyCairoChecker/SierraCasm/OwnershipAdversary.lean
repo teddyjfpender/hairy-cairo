@@ -465,7 +465,26 @@ def dictWitness : Traced.Witness where
 /-- The memory of the run. -/
 def dictMemory : Memory := memory dictCode dictCells
 
-theorem dict_trace : Trace dictMemory 179 (traceOf dictStates) := traceB_sound (by decide +kernel)
+-- Use separate kernel decisions to bound reduction memory. The next slice
+-- starts at the final state of the previous slice, with the same memory.
+private theorem dictFirst : Trace dictMemory 60 (traceOf dictStates) :=
+  traceB_sound (by decide +kernel)
+
+private theorem dictMiddle : Trace dictMemory 60 (fun k => traceOf dictStates (60 + k)) :=
+  traceB_sound (by decide +kernel)
+
+private theorem dictLast : Trace dictMemory 59 (fun k => traceOf dictStates (120 + k)) :=
+  traceB_sound (by decide +kernel)
+
+theorem dict_trace : Trace dictMemory 179 (traceOf dictStates) := by
+  intro j hj
+  by_cases first : j < 60
+  · exact dictFirst j first
+  by_cases middle : j < 120
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt first)
+    exact dictMiddle k (by omega)
+  · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt middle)
+    exact dictLast k (by omega)
 
 /-- **A new dictionary reads another dictionary's value.** `dicts.cairo`
 inserts `42` under the key `5` in one dictionary, reads the key `5` from a

@@ -190,7 +190,7 @@ spec/HairyCairoSpec/Opt Bounds Compact Convolution Direct Division DivisionCost 
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
 spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract OwnershipRegion OwnershipFrame OwnershipFrameSound WriteOnce ArenaCheck ArenaLog DictFlow DictRun Sized Recorded Watched ArrayFlow MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness AutomaticDomain AutomaticRecursion AutomaticRelational AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticSafe AutomaticSafeRules CallSite AutomaticSafeCalls Operation
 spec/HairyCairoSpec/Refine Block Boxed Calls CanRun Chain Choice Construct Curve Decision Deferred Dynamic Env EnvReads Equations Exec Extended Fermat
-spec/HairyCairoSpec/Refine Field Flow Follow Glue Golden Guarded Implements Inversion Join Mersenne ModArithmetic PackedValue PartialMap Paths Quotient RcSegment RcExits RcFlow RcLoop
+spec/HairyCairoSpec/Refine Field Flow Follow Glue Golden Guarded Implements Inversion Join Mersenne ModArithmetic PackedValue PartialMap Paths Quotient RcSegment RcExits RcFlow RcJump RcLoop
 spec/HairyCairoSpec/Refine Prefix Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
 spec/HairyCairoSpec/Refine/Boxed Settlement
 spec/HairyCairoSpec/Refine/Squash Arena Block Body Bounds Chain Compare Control Group Inputs Steps Summary Wrapper
@@ -225,8 +225,9 @@ spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Reply
 spec/HairyCairoSpec/Contract Action ClassControls Controls Corelib Elaborate Entry Parser Project Reader Rewrite RewriteControls Scope Surface Unit
 # OsChain states the conditions O1-O6 on the Starknet OS for shared builtin segments (OsChain, OsSegmentChain and
 # the data types OsCall, OsRange and OsSegment, to be reviewed) and proves the rule of each call from
-# them. They are hypotheses, NOT proved for the deployed OS. See docs/spec/02-trust-base.md.
-spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model OsChain Qualify
+# them. OsTasks adds the conditional outer restriction for a simple bootloader (BitSteps and TaskChecks
+# need review). Neither file proves correspondence to deployed programs. See docs/spec/os-assumptions.md.
+spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime Model OsChain OsTasks OsBatch OsBatchVisit OsBatchProjection OsBatchExecutedFailure OsBatchExecution OsBatchFailure OsInvocation OsLegacy OsLegacyDispatch OsNames OsSelect OsTaskRange OsComposition OsValidateFrame OsLoader OsLoaderTables OsLoaderSelect OsLoaderSchedule OsLoaderCapacity OsLoaderRun OsLoaderTimeline OsValidate OsExit OsLoaderLink Qualify
 spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 # Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
 # (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
@@ -299,7 +300,7 @@ checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric P
 # Improve/Realized carries a property of all accepted runs of the CASM of the original. To review: Tells, Join.Realized and Repeats.
 # Improve/ReadingExample has one run that satisfies all premises of Join.EveryRun. To review: that the fields of Join.Reading are those premises.
 # Improve/Repeat runs the checks of Repeats on files. Its Grips.propose is not trusted.
-checker/HairyCairoChecker/Improve/OpenZeppelin Code Erc20
+checker/HairyCairoChecker/Improve/OpenZeppelin AllowanceHigh AllowanceLow Code Erc20 Outlines Partition Relocate TransferFrom
 checker/HairyCairoChecker/Improve Account Build Calls Carry Cover Erc20 Erc20Code Excerpt Infer Join JoinCases JoinRun JoinTyped Optimized Outline Paths PathsSound Read ReadingExample Ready Realized Repeat Run Steps Typing Verdict
 # Same/Meaning gives Sierra names their meaning when two programs are compared for equal behaviour. Its
 # premise World.Shaped is an argument of Same/Verdict.same_sound. Same/Build, Same/Join and Same/Twin propose
@@ -409,7 +410,7 @@ checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks Addr
 # test data. OsCalls derives the builtin rules of the platform from Trust.OsChain and Trust.OsSegmentChain (definitions
 # rangePorts, kindPorts, callOf and Is, to be reviewed). OsControls is test data. OsWitness
 # computes the premises of Certified.sound_in_chain for finished runs in tests. No receipt reads any of the three.
-checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given OsCalls OsControls OsWitness Report Sound Tail Thread Typing Witness
+checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Jump OsCalls OsControls OsWitness OsTrace OsTraceExtension OsOutputCompletion OsNumericRows OsWindows OsDispatch OsDispatchChain OsDispatchCompletion OsDispatchAbi OsDispatchUnique OsDispatchAgreement OsLoaderCuts OsLoaderPlan OsLoaderReplay OsLoaderTiming OsDispatchShape OsDispatchBudget OsDispatchCalls OsObserved OsCircuits OsCircuitVisit PricePath Report Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

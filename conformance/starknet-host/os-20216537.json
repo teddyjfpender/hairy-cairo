@@ -1,0 +1,236 @@
+{
+  "corpus": {
+    "class_regions": 6,
+    "class_steps": 287003,
+    "code_segment_operands": 134984,
+    "dispatch": {
+      "blocks": 1,
+      "calldata_words": 988,
+      "calls": 88,
+      "context_sha256": "1a4b1fe90ee9037316abe1a7f49c4ff6c62377db0caaa4a5c1f03839d5d4a8de",
+      "retdata_words": 86
+    },
+    "ethereum_providers": 0,
+    "skip_markers": 472,
+    "starknet_rpc": false
+  },
+  "generation": {
+    "cairo_lang": "0.14.3a3",
+    "generator_sha256": "842e5693b0ff438c321bee5e5307cf77b5f4ea3216f8feb3db9a3f12bda4ec63",
+    "layout": "all_cairo",
+    "offline_replay": "required",
+    "oracle_sha256": "c48cdd126c6795a891e894b7510829894bed6dade1bb50cf378b5f5910449d5b",
+    "profile": "cairo-vm debug --sierra-110",
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "snos": "2bcebf8e7c04ba609ac70df1f42910673117b6dc"
+  },
+  "lean_memory": {
+    "additional_chain_check_default": 0,
+    "finished_call_premises": "open",
+    "reference_outputs_filled": 666,
+    "reference_sha256": "81133343c2cdbcafe815864a7f1e19b449059bb480ab1c2db24c5fa44d30a3fd",
+    "scope": "finite builtin tables"
+  },
+  "local_completion": {
+    "blocks": [
+      20216537,
+      20216537
+    ],
+    "equal_trace_sha256": "c1c4ee7c1f2cc4fdfc7848718a66219097cd7fd8f0c2153a043ed6621c747e89",
+    "original_complete": false,
+    "proposals_sha256": "1d789f63b48fef8b91f68dd9071644c6ecef88b2eaeaca67f99944700f522561",
+    "proposed_outputs": 666,
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "scope": "Local alternative memory only. Prover memory unknown.",
+    "source_sha256": "86dbeb7d6f10a6d2d2a832a4d2ecadde58cf745d1bcc38592ff53f80c78af3e8",
+    "steps": 2059899
+  },
+  "modular_batches": {
+    "add_mod": {
+      "attribution": {
+        "advanced_by_exit": {},
+        "contract_coverage": "excluded",
+        "rows_outside_calls": 0,
+        "rows_without_port": 0,
+        "windows": []
+      },
+      "batches": 0,
+      "longest": 0,
+      "rows": 0
+    },
+    "mul_mod": {
+      "attribution": {
+        "advanced_by_exit": {},
+        "contract_coverage": "excluded",
+        "rows_outside_calls": 0,
+        "rows_without_port": 0,
+        "windows": []
+      },
+      "batches": 0,
+      "longest": 0,
+      "rows": 0
+    }
+  },
+  "output_header": [
+    "0x7c1e88c85d7fcf3909831534ad00d8dcf2a5531d3a30b0c85bccc34b505fd33",
+    "0x31e18ccb4e5bf6274ebcb8397ca11a2f344276873bd4692bf5ddd31b106775b",
+    "0x1347ad8",
+    "0x1347ad9",
+    "0x399208899b08617034bf4b7b17a35013d4d8ef0f433d465f1dbccea156dd0f8",
+    "0x6757d8ebccfb09e8d3f31218b42bc66481587514e1c8a8c658effe108422f66",
+    "0x0",
+    "0x5b3bc83b3a47231aa5f15e73309ef7e09e087bd4ace767656fe5d713f6e2d7a",
+    "0x0",
+    "0x1"
+  ],
+  "records": {
+    "bitwise": {
+      "candidate_fills_sha256": "f69d2746cb44017c31d0e5e037f7858994be7dddd6375154a75933f41018cf65",
+      "checked_outputs": [
+        120,
+        0,
+        0
+      ],
+      "complete": 0,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        120,
+        120
+      ],
+      "partial": 120,
+      "rows": 120
+    },
+    "ec_op": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        3,
+        3
+      ],
+      "complete": 3,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        0
+      ],
+      "partial": 0,
+      "rows": 3
+    },
+    "pedersen": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        6239
+      ],
+      "complete": 6239,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0
+      ],
+      "partial": 0,
+      "rows": 6239
+    },
+    "poseidon": {
+      "candidate_fills_sha256": "83fe2f64c03b7b9d4d9fd99dab4a3f396e5acd87665efde8a9767fa809b046a3",
+      "checked_outputs": [
+        380,
+        167,
+        167
+      ],
+      "complete": 167,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        213,
+        213
+      ],
+      "partial": 213,
+      "rows": 380
+    },
+    "range_check": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [],
+      "complete": 110126,
+      "inputs_only": 0,
+      "missing_outputs": [],
+      "partial": 0,
+      "rows": 110126
+    },
+    "range_check96": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [],
+      "complete": 0,
+      "inputs_only": 0,
+      "missing_outputs": [],
+      "partial": 0,
+      "rows": 0
+    }
+  },
+  "replay": {
+    "attempts": 88,
+    "blocks": [
+      20216537,
+      20216537
+    ],
+    "calls": 88,
+    "checks": 880,
+    "contract_syscalls": 82,
+    "deployments": 0,
+    "final_root": "0x31e18ccb4e5bf6274ebcb8397ca11a2f344276873bd4692bf5ddd31b106775b",
+    "initial_root": "0x7c1e88c85d7fcf3909831534ad00d8dcf2a5531d3a30b0c85bccc34b505fd33",
+    "instances": {
+      "add_mod": 0,
+      "bitwise": 120,
+      "ec_op": 3,
+      "ecdsa": 0,
+      "mul_mod": 0,
+      "pedersen": 3048,
+      "poseidon": 0,
+      "range_check": 12742,
+      "range_check96": 0,
+      "segment_arena": 0
+    },
+    "lean_frames_sha256": "c4a4176adc947282a4cd9681666d4aa10b777c06ee169390b187c8ec78dee325",
+    "lean_steps": 2059899,
+    "library_syscalls": 0,
+    "modular_windows": {
+      "add_mod": [],
+      "mul_mod": []
+    },
+    "outcomes": {
+      "no_slots": 0,
+      "returned": 88
+    },
+    "own": {
+      "add_mod": 0,
+      "bitwise": 0,
+      "ec_op": 0,
+      "mul_mod": 0,
+      "pedersen": 3191,
+      "poseidon": 380,
+      "range_check": 0,
+      "range_check96": 0
+    },
+    "profile": "snapshot",
+    "program_hash": "0x1420d23187254d4dcf4006fa6ad997b0728f845416bcfd1478c7e8f804fb429",
+    "rejected": {
+      "O1": 22,
+      "O2": 350,
+      "O3": 880,
+      "O4": 704,
+      "O5": 880,
+      "O6": 1
+    },
+    "replacements": 0,
+    "sha256": "86dbeb7d6f10a6d2d2a832a4d2ecadde58cf745d1bcc38592ff53f80c78af3e8",
+    "slots": {
+      "bitwise": 1,
+      "ec_op": 1,
+      "pedersen": 84,
+      "poseidon": 1,
+      "range_check": 88
+    },
+    "split": 97384,
+    "steps": 2059899,
+    "stop": 110126
+  }
+}

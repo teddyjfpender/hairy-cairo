@@ -1,0 +1,235 @@
+{
+  "corpus": {
+    "class_regions": 4,
+    "class_steps": 6520,
+    "code_segment_operands": 3398,
+    "dispatch": {
+      "blocks": 1,
+      "calldata_words": 124,
+      "calls": 8,
+      "context_sha256": "c8f1de2d2f72b044c94d8126164ca7dfb89342bca4a8752d5f8ee0e1b6f35bf6",
+      "retdata_words": 10
+    },
+    "ethereum_providers": 1,
+    "skip_markers": 295,
+    "starknet_rpc": true
+  },
+  "generation": {
+    "cairo_lang": "0.14.3a3",
+    "generator_sha256": "b05de779ed7c0509ab7e7a73d4d14b0eae250ebc4e40422955428c62235b1507",
+    "layout": "all_cairo",
+    "offline_replay": "required",
+    "profile": "cairo-vm debug",
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "rust": "1.96.0",
+    "snos": "2bcebf8e7c04ba609ac70df1f42910673117b6dc"
+  },
+  "lean_memory": {
+    "additional_chain_check_default": 0,
+    "finished_call_premises": "open",
+    "reference_outputs_filled": 314,
+    "reference_sha256": "8d31d2cbf24a78bf8bd2b69171e75947e551f9e6f87bdeaa5f129edd4f584be6",
+    "scope": "finite builtin tables"
+  },
+  "local_completion": {
+    "blocks": [
+      20217068,
+      20217068
+    ],
+    "equal_trace_sha256": "ed11a4caf6b99e85daa6f2b798934b86fd962b32824b3fb0c09fcb4c68c0faa7",
+    "original_complete": false,
+    "proposals_sha256": "2fe1863d05be17565b4a4ffe18ced9a9b9fb409a5afe5f96dc99d5dbb39a9334",
+    "proposed_outputs": 314,
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "scope": "Local alternative memory only. Prover memory unknown.",
+    "source_sha256": "d3e5712e7dd78e8ee0e9e0de4aec71701aa8559ef9b9690043f43279dd2e5a38",
+    "steps": 358669
+  },
+  "modular_batches": {
+    "add_mod": {
+      "attribution": {
+        "advanced_by_exit": {},
+        "contract_coverage": "excluded",
+        "rows_outside_calls": 0,
+        "rows_without_port": 0,
+        "windows": []
+      },
+      "batches": 0,
+      "longest": 0,
+      "rows": 0
+    },
+    "mul_mod": {
+      "attribution": {
+        "advanced_by_exit": {},
+        "contract_coverage": "excluded",
+        "rows_outside_calls": 0,
+        "rows_without_port": 0,
+        "windows": []
+      },
+      "batches": 0,
+      "longest": 0,
+      "rows": 0
+    }
+  },
+  "output_header": [
+    "0xfe43d19aaf9fdc230828ebbab17d596688f8dd97f759e9e350e4f87fd77d0e",
+    "0x1379e95a58e18994cebb2765c27097df2ac5c7fc0db765608b4516691145e3b",
+    "0x1347ceb",
+    "0x1347cec",
+    "0x47ff3c38d1843e5b4c406ab95fd03d00f04e11137aaf186e82880bc2b3c8ad0",
+    "0x4472d0fda4bb1a712e1e9297494cee4a139c79eb46acf9da90f88311b9aa5af",
+    "0x0",
+    "0x5b3bc83b3a47231aa5f15e73309ef7e09e087bd4ace767656fe5d713f6e2d7a",
+    "0x0",
+    "0x1"
+  ],
+  "records": {
+    "bitwise": {
+      "candidate_fills_sha256": "a195e311c3f4665147a98bc48e6cfbe1f9b69e739be49133783e23a0c6936d5f",
+      "checked_outputs": [
+        0,
+        0,
+        4
+      ],
+      "complete": 0,
+      "inputs_only": 0,
+      "missing_outputs": [
+        4,
+        4,
+        0
+      ],
+      "partial": 4,
+      "rows": 4
+    },
+    "ec_op": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        18,
+        18
+      ],
+      "complete": 18,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        0
+      ],
+      "partial": 0,
+      "rows": 18
+    },
+    "pedersen": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        1129
+      ],
+      "complete": 1129,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0
+      ],
+      "partial": 0,
+      "rows": 1129
+    },
+    "poseidon": {
+      "candidate_fills_sha256": "4c200f93914fcd3498d003b9f3bed95a2cdcbedcc6093cb82e9a145492b1c119",
+      "checked_outputs": [
+        196,
+        43,
+        43
+      ],
+      "complete": 43,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        153,
+        153
+      ],
+      "partial": 153,
+      "rows": 196
+    },
+    "range_check": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [],
+      "complete": 16485,
+      "inputs_only": 0,
+      "missing_outputs": [],
+      "partial": 0,
+      "rows": 16485
+    },
+    "range_check96": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [],
+      "complete": 0,
+      "inputs_only": 0,
+      "missing_outputs": [],
+      "partial": 0,
+      "rows": 0
+    }
+  },
+  "replay": {
+    "attempts": 8,
+    "blocks": [
+      20217068,
+      20217068
+    ],
+    "calls": 8,
+    "checks": 80,
+    "contract_syscalls": 2,
+    "deployments": 0,
+    "final_root": "0x1379e95a58e18994cebb2765c27097df2ac5c7fc0db765608b4516691145e3b",
+    "initial_root": "0xfe43d19aaf9fdc230828ebbab17d596688f8dd97f759e9e350e4f87fd77d0e",
+    "instances": {
+      "add_mod": 0,
+      "bitwise": 4,
+      "ec_op": 18,
+      "ecdsa": 0,
+      "mul_mod": 0,
+      "pedersen": 38,
+      "poseidon": 0,
+      "range_check": 542,
+      "range_check96": 0,
+      "segment_arena": 0
+    },
+    "lean_frames_sha256": "7ade530b4ddf54abca06ce1af6999aad2e229d785a040ff37abb4ec29a00b574",
+    "lean_steps": 358669,
+    "library_syscalls": 0,
+    "modular_windows": {
+      "add_mod": [],
+      "mul_mod": []
+    },
+    "outcomes": {
+      "no_slots": 0,
+      "returned": 8
+    },
+    "own": {
+      "add_mod": 0,
+      "bitwise": 0,
+      "ec_op": 0,
+      "mul_mod": 0,
+      "pedersen": 1091,
+      "poseidon": 196,
+      "range_check": 0,
+      "range_check96": 0
+    },
+    "profile": "snapshot",
+    "program_hash": "0x1420d23187254d4dcf4006fa6ad997b0728f845416bcfd1478c7e8f804fb429",
+    "rejected": {
+      "O1": 22,
+      "O2": 32,
+      "O3": 80,
+      "O4": 64,
+      "O5": 80,
+      "O6": 1
+    },
+    "replacements": 0,
+    "sha256": "d3e5712e7dd78e8ee0e9e0de4aec71701aa8559ef9b9690043f43279dd2e5a38",
+    "slots": {
+      "bitwise": 1,
+      "ec_op": 3,
+      "pedersen": 4,
+      "range_check": 8
+    },
+    "split": 15943,
+    "steps": 358669,
+    "stop": 16485
+  }
+}

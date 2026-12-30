@@ -606,11 +606,24 @@ def segmentB (F : AirFns) (K : Trust.Kind) (m : Memory) (n : Nat) (call : Nat �
   | .o4Short => (List.range (n + 1)).all fun i => s.own i < 2 ^ 64
   | .o5Cells => (List.range n).all fun i => r.received.val ≤ s.cell i && s.cell i < r.split.val
 
-theorem segmentB_iff {s : OsSegment} (is : K ∈ plain) (field : FieldMemory m) (x : SegmentRule) :
-    segmentB F K m n call r s x = true ↔ SegmentRule.Holds F K m n call r s x := by
+/-- All pointer rules are independent of the builtin functions. This also applies to
+modular batches. Their whole-segment premise must be supplied separately. -/
+theorem pointers_iff {s : OsSegment} {G : AirFns} (x : SegmentRule) (ne : x ≠ .whole) :
+    segmentB G K m n call r s x = true ↔ SegmentRule.Holds F K m n call r s x := by
   cases x <;> simp only [segmentB, SegmentRule.Holds, decide_eq_true_eq, List.all_eq_true, List.mem_range, beq_iff_eq,
     Bool.and_eq_true, Nat.lt_succ_iff]
-  case whole =>
+  case whole => contradiction
+  case o2Cells =>
+    exact forall_congr' fun i => imp_congr_right fun _ => all_ports fun c => by simp
+  case o3Counted =>
+    refine forall_congr' fun i => imp_congr_right fun _ => ?_
+    cases m (s.cell i) <;> simp
+
+theorem segmentB_iff {s : OsSegment} (is : K ∈ plain) (field : FieldMemory m) (x : SegmentRule) :
+    segmentB F K m n call r s x = true ↔ SegmentRule.Holds F K m n call r s x := by
+  by_cases ne : x = .whole
+  · subst x
+    simp only [segmentB, SegmentRule.Holds, List.all_eq_true, List.mem_range]
     have wide := (OsSegmentChain.Kind.width_le K).1
     constructor
     · intro h c le j lt
@@ -621,11 +634,7 @@ theorem segmentB_iff {s : OsSegment} (is : K ∈ plain) (field : FieldMemory m) 
       · exact instanceOk_complete is (h _ (by omega) j lt)
       · rw [Nat.sub_eq_zero_of_le (by omega), Nat.zero_div] at lt
         omega
-  case o2Cells =>
-    exact forall_congr' fun i => imp_congr_right fun _ => all_ports fun c => by simp
-  case o3Counted =>
-    refine forall_congr' fun i => imp_congr_right fun _ => ?_
-    cases m (s.cell i) <;> simp
+  · exact pointers_iff x ne
 
 /-- Call `i` shows a bad segment. -/
 def segmentBad (F : AirFns) (K : Trust.Kind) (m : Memory) (call : Nat → OsCall) (i : Nat) : Bool :=

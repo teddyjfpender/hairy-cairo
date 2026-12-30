@@ -232,6 +232,19 @@ Rests on: `Refine`, `Sierra`, `Gas`. Used by: `--assume`, `hc-check qualify`.
 
 - `HairyCairoSpec.Trust.contracts_of_valid` in [Qualify.lean](../../spec/HairyCairoSpec/Trust/Qualify.lean): a valid builtin segment satisfies the contract of its builtin.
 - `HairyCairoSpec.Trust.OsChain.own_cells` in [OsChain.lean](../../spec/HairyCairoSpec/Trust/OsChain.lean): cells in the part of the OS are range-checked, in the model.
+- `HairyCairoSpec.Trust.TaskChecks.task_range` in [OsTasks.lean](../../spec/HairyCairoSpec/Trust/OsTasks.lean): range checks for one bootloader task, given the outer checks.
+- `HairyCairoSpec.Trust.OsBatch.whole` in [OsBatch.lean](../../spec/HairyCairoSpec/Trust/OsBatch.lean): the whole-segment batch premise from a concrete sparse modular check and an agreeing memory.
+- `HairyCairoSpec.Trust.OsInvocation.dispatch` in [OsInvocation.lean](../../spec/HairyCairoSpec/Trust/OsInvocation.lean): a compiled Cairo 1 call from input selection through both frames and the complete pointer update.
+- [OsTrace.lean](../../checker/HairyCairoChecker/Starknet/OsTrace.lean) checks every VM transition and extracts contiguous runs from the same memory.
+- [OsObserved.lean](../../checker/HairyCairoChecker/Starknet/OsObserved.lean) recovers call frames and discharges pointer rules on the sparse trace memory.
+- `HairyCairoSpec.Trust.OsNames.ports_agree` in [OsNames.lean](../../spec/HairyCairoSpec/Trust/OsNames.lean): the ABI port premise from the named selections and the actual class slot.
+- `HairyCairoSpec.Trust.OsSelect.update` in [OsSelect.lean](../../spec/HairyCairoSpec/Trust/OsSelect.lean): ordered return subset selection and the full compiled update.
+- `HairyCairoSpec.Trust.OsTaskRange.task_range` in [OsTaskRange.lean](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean): a direct task interval from the public segment, loader frames, 11 checks per task and the bit check.
+- `HairyCairoSpec.Trust.OsComposition.range_chain` in [OsComposition.lean](../../spec/HairyCairoSpec/Trust/OsComposition.lean): the OS range chain from an ordered schedule of executed updates and the closing frame.
+- `HairyCairoSpec.Trust.OsValidateFrame.entry` in [OsValidateFrame.lean](../../spec/HairyCairoSpec/Trust/OsValidateFrame.lean): the Cairo 1 entry frame and jump from the OS.
+- `HairyCairoSpec.Trust.OsLoader.additional` in [OsLoader.lean](../../spec/HairyCairoSpec/Trust/OsLoader.lean): the 64-bit split check from the registered bootloader instructions.
+- `HairyCairoSpec.Trust.OsValidate.update` in [OsValidate.lean](../../spec/HairyCairoSpec/Trust/OsValidate.lean): derive ten pointer equations and the updated range-check cursor from the update and validator code.
+- `HairyCairoSpec.Trust.OsExit.exit_sound` in [OsExit.lean](../../spec/HairyCairoSpec/Trust/OsExit.lean): O6 from the compiled closing code, given a run through that code.
 
 ### spec: Opt
 
@@ -343,6 +356,7 @@ Rests on: `Improve`, `SierraCasm`, `Gas`. Used by: `optimized-to-original`, `hc 
 - `HairyCairoChecker.Improve.Optimized.Valid.sound` in [Optimized.lean](../../checker/HairyCairoChecker/Improve/Optimized.lean): the same for the CASM of the new program.
 - `HairyCairoChecker.Improve.Optimized.Valid.answers` in [Calls.lean](../../checker/HairyCairoChecker/Improve/Calls.lean): a property of an old entry point holds for the new CASM, by selector.
 - `HairyCairoChecker.Improve.OpenZeppelin.transfer_answers` in [Erc20.lean](../../checker/HairyCairoChecker/Improve/OpenZeppelin/Erc20.lean): so the `transfer` of every accepted successor of the ERC20 follows its summary.
+- The [path partitions](../../checker/HairyCairoChecker/Improve/OpenZeppelin/Partition.lean) check both sides of each split and recover the same outline test. [Relocation](../../checker/HairyCairoChecker/Improve/OpenZeppelin/Relocate.lean) checks the second selector against the first row by row.
 
 ### checker: Same
 

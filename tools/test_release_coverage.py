@@ -157,10 +157,19 @@ class Qualification(unittest.TestCase):
         inventory = dict(groups=[dict(rules=rule, witnesses=[name]) for name, rules in self.rules.items()
                                  for rule in rules], strength=dict(additional=[]))
 
+        # Source and observation also belong to the synthetic paired receipt.
+        # Do not mix the fixture with a developer's local build/targets corpus.
+        cases = {row["case"] for row in self.report["profiles"]["2.22.0"]["cases"]}
+
         def digest(path):
-            if path.name == "program.sierra.json":
-                return sha256(self.program).hexdigest()
-            return "f" * 64 if path == self.checker or path.name == "program.casm.json" else real_digest(path)
+            if path == self.checker:
+                return "f" * 64
+            if path.parent.parent == gate.auto.CURRENT and path.parent.name in cases:
+                if path.name == "program.sierra.json":
+                    return sha256(self.program).hexdigest()
+                if path.name in ("program.cairo", "program.casm.json", "run.json"):
+                    return "f" * 64
+            return real_digest(path)
 
         def read(path):
             return self.program if path.name == "program.sierra.json" else real_read(path)
@@ -435,6 +444,17 @@ class Qualification(unittest.TestCase):
         modes = {("mixed_ops", "reference"): "unique-raw"}
         return patch.object(gate.auto.semantic, "policy",
                             lambda case, route, typed, outcomes: modes.get((case, route), "exact-family"))
+
+    def test_command_preserves_detached_source_and_observation_gaps(self):
+        self.report["checker_sha256"] = "f" * 64
+        hashes = self.report["profiles"]["2.22.0"]["cases"][0]["source_proof"]["sha256"]
+        for key in ("source", "observation"):
+            with self.subTest(key=key), patch.dict(hashes, {key: "0" * 64}):
+                message, _, summary = self.command("--assume-all")
+                gap = f"2.22.0/boolean_ops: missing paired source proof (detached pinned {key})"
+                self.assertIn(gap, message)
+                self.assertIn(gap, summary["off"])
+                self.assertIn(gap, summary["on"])
 
     def test_trusted_contracts_and_typed_family_are_independent_switches(self):
         """Run the real command under each switch, alone and together."""

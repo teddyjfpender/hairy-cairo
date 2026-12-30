@@ -54,7 +54,8 @@ class Release(TestCase):
 
     def test_the_changes_have_a_heading(self):
         name = dist.release_name((dist.REPO / "CHANGELOG.md").read_text(encoding="utf-8"))
-        self.assertRegex(name, r"^(Unreleased|v\d+\.\d+\.\d+)$")
+        # The source-only candidate is also the title used for a local preview.
+        self.assertRegex(name, r"^(Unreleased|v\d+\.\d+\.\d+(?:-rc-alpha)?)$")
 
 
 class Home(TestCase):

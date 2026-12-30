@@ -231,9 +231,9 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
   have l2 := fits.checks
   -- The writes.
   have hall := rcValidB_stmt w.flow hi
-  unfold rcStmtOkB at hall
+  unfold rcStmtOkB rcStmtWith at hall
   rw [stmt, hc] at hall
-  simp only [Bool.and_eq_true] at hall
+  simp only [Bool.and_eq_true, exitsWith] at hall
   obtain ⟨hwin, hexb⟩ := hall
   have elem : a.heap.2 = [] ∨ ∃ (v r : Nat) (s e : Felt), Q.opens i = some (v, r) ∧
       V.find? v = some [s, e] ∧ a.heap.1 = e.val ∧ a.heap.2.length ≤ r := hadv ▸ site.element H V vals u.ap hvals hpre
@@ -566,7 +566,7 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
     have hall := rcValidB_stmt w.flow hi
     unfold Annot.StmtOkC at hok
     unfold Site at hsite
-    unfold rcStmtOkB at hall
+    unfold rcStmtOkB rcStmtWith at hall
     split at hok
     · exact hok.elim
     · rename_i args' stmt
@@ -641,7 +641,7 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
     have hall := rcValidB_stmt w.flow at_.lt
     unfold Site at hsite
     unfold Annot.StmtOkC at hok
-    unfold rcStmtOkB at hall
+    unfold rcStmtOkB rcStmtWith at hall
     cases stmt : A.stmt i with
     | none => rw [stmt] at hok; exact hok.elim
     | some x =>

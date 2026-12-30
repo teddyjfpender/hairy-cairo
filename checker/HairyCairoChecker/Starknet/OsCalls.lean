@@ -19,14 +19,11 @@ expert has reviewed them (`docs/spec/02-trust-base.md`).
 
 ## AddMod and MulMod
 
-The OS checks their pointers in the same way, with instances of 7 cells, so the theorems hold for them too.
-But their premise `OsSegmentChain.whole` says more than for a hash. One batch covers as many instances as its
-header says, and its instances may lie behind the pointer that the call returned. So the fact about the
-instances of one call does not give `BatchContract`, and only the fact about the whole segment can. The tests
-of this repository reach too few such instances to support it. No class needs it: `segmentAt_circuit` proves
-that `segmentAt` names no use of these segments, and `definite` refuses a class with a use that has no name. The chains
-are asked only for the builtins in the signature of the called function, so a call without a circuit builtin
-says nothing about them. -/
+Seven-cell alignment alone cannot supply `OsSegmentChain.whole` for these kinds. A batch
+can refer to rows beyond the pointer returned by the call. `segmentAt_circuit` excludes
+tracked uses, and `definite` refuses `circuitEval` and `circuitFailure`. A signature can still name an
+unused modular pointer. In that case `Takes` still asks for the chain, including its
+`BatchContract` premise. `inChain` refuses such signatures. We claim no circuit coverage. -/
 
 namespace HairyCairoChecker.V1.Starknet
 
@@ -187,8 +184,7 @@ theorem Certified.sound_in_chain (h : Certified p a b) (range : OsChain m n call
 
 /-! ## Circuits -/
 
-/-- The class theorem follows no use of the segments of circuits. A class that has one is refused, because it is
-not `definite`. -/
+/-- No statement is classified as a tracked use of a modular segment. This says nothing about slots. -/
 theorem segmentAt_circuit (md : Meta) (i : Nat) : segmentAt p md i ≠ some .addMod ∧ segmentAt p md i ≠ some .mulMod := by
   have none : ∀ op : Impl, consumer op ≠ some .addMod ∧ consumer op ≠ some .mulMod := by
     intro op

@@ -1,0 +1,79 @@
+{
+  "chain": "SN_MAIN",
+  "class_examples": {
+    "legacy": 20216448
+  },
+  "classes_sha256": "df17b503a96255d7a7aba2ea6f00a8b5b51e869734b1f4ff9b6bf19075d31ae3",
+  "core_output": [
+    "0x5b73cdc2b2325bc235cc31a7cfb14bc0e0aa53cdfef43ffd6866a52679eb675",
+    "0x512d95e009228c670fd1f6b07ae2b47a8e73879c7348741b55fa8589d948605",
+    "0x1347a6c",
+    "0x1348048",
+    "0x2f6824cf60a6636fded88385655685c3b80caaf260a968d99db25b28ea68af2",
+    "0x2e94b2cc18168ab5211b0948df1172ea94ab414a413ab3a5f1799f85fd472a8",
+    "0x1420d23187254d4dcf4006fa6ad997b0728f845416bcfd1478c7e8f804fb429"
+  ],
+  "declared_slots": {
+    "add_mod": 23,
+    "bitwise": 3248,
+    "ec_op": 4917,
+    "ecdsa": 26,
+    "mul_mod": 23,
+    "pedersen": 23604,
+    "poseidon": 2017,
+    "range_check": 34982,
+    "range_check96": 23,
+    "segment_arena": 284
+  },
+  "first": 20216429,
+  "first_examples": {
+    "CALL": 20216429,
+    "CONSTRUCTOR": 20216473,
+    "DELEGATE": 20216448,
+    "EXTERNAL": 20216429,
+    "REVERTED": 20216448,
+    "SUCCEEDED": 20216429,
+    "blocks": 20216429,
+    "constructor_invocation": 20216482,
+    "execute_invocation": 20216429,
+    "fee_transfer_invocation": 20216429,
+    "invocations": 20216429,
+    "nested": 20216429,
+    "revert_only": 20216448,
+    "transactions": 20216429,
+    "tx_DEPLOY_ACCOUNT": 20216482,
+    "tx_INVOKE": 20216429,
+    "validate_invocation": 20216429
+  },
+  "last": 20217928,
+  "observations_sha256": "260fda885f5ce05f5e5aca0ad9957dc8dbf904046e839919de63d63ff7227f3d",
+  "rpc_classes": {
+    "casm_classes": 154,
+    "legacy_classes": 11,
+    "matched_casm_nodes": 34788,
+    "matched_legacy_nodes": 194
+  },
+  "rpc_totals": {
+    "CALL": 34777,
+    "CONSTRUCTOR": 133,
+    "DELEGATE": 205,
+    "EXTERNAL": 34849,
+    "REVERTED": 624,
+    "SUCCEEDED": 3441,
+    "blocks": 1500,
+    "class_replacements": 0,
+    "constructor_invocation": 7,
+    "execute_invocation": 3434,
+    "fee_transfer_invocation": 4065,
+    "invocations": 34982,
+    "nested": 23411,
+    "revert_only": 624,
+    "reverted_nodes": 0,
+    "transactions": 4065,
+    "tx_DEPLOY_ACCOUNT": 7,
+    "tx_INVOKE": 4058,
+    "validate_invocation": 4065
+  },
+  "schema": 2,
+  "version": "0.14.4"
+}

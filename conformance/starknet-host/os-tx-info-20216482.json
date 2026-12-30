@@ -1,0 +1,1613 @@
+{
+  "block": {
+    "block_hash": "0x11c1f38e05552105e2c0aee507570c740ac4d0ce115f77c582db4d62235c11",
+    "block_number": 20216482,
+    "event_commitment": "0x1ad75d0ba7efa1e7a70358af4539062baa2fd2709c1026be63ea4070b870b04",
+    "event_count": 4,
+    "l1_da_mode": "BLOB",
+    "l1_data_gas_price": {
+      "price_in_fri": "0x801bb32d3",
+      "price_in_wei": "0x12d3bb"
+    },
+    "l1_gas_price": {
+      "price_in_fri": "0x1d5af5bd65c4",
+      "price_in_wei": "0x4506a623"
+    },
+    "l2_gas_price": {
+      "price_in_fri": "0x3b8764ba8",
+      "price_in_wei": "0x8bf9d"
+    },
+    "new_root": "0x539719d42f5251551d529c752546495b16fad941467ff636ed51eea6926bfac",
+    "parent_hash": "0x77698e560eb01196e4a8c2ef9fd4f7ec29591bf510350f653b79d37bd8d876d",
+    "receipt_commitment": "0x3bb313bb3d361f3a140dee42b32e2ed12120852a79e4491e6c00b7db937d76a",
+    "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+    "starknet_version": "0.14.4",
+    "state_diff_commitment": "0x35620136e9a91269bed8180ca19e2c146639d8d9a2d4da4d2da1102ddae3f12",
+    "state_diff_length": 12,
+    "status": "ACCEPTED_ON_L1",
+    "timestamp": 1798468946,
+    "transaction_commitment": "0x3764798ceb4bd69721d70263b1086287a058134e37baa91d38db440171296f2",
+    "transaction_count": 2,
+    "transactions": [
+      {
+        "receipt": {
+          "actual_fee": {
+            "amount": "0x3f24845d8c1700",
+            "unit": "FRI"
+          },
+          "events": [
+            {
+              "data": [
+                "0x19f810",
+                "0x20d60146",
+                "0x1347aa1",
+                "0x4b0",
+                "0x4b0"
+              ],
+              "from_address": "0x70512324327cca23545ba071b3675a53bc84376a60632a33eb8af7edb76db81",
+              "keys": [
+                "0x153609a55a0311713825693e85ba3f5566d46540e1249f593b10260464496bd"
+              ]
+            },
+            {
+              "data": [
+                "0x3f24845d8c1700",
+                "0x0"
+              ],
+              "from_address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+              "keys": [
+                "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+                "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+                "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8"
+              ]
+            }
+          ],
+          "execution_resources": {
+            "l1_data_gas": 256,
+            "l1_gas": 0,
+            "l2_gas": 1111680
+          },
+          "execution_status": "SUCCEEDED",
+          "finality_status": "ACCEPTED_ON_L1",
+          "messages_sent": [],
+          "transaction_hash": "0x560004fbb3a7b2425db763c979159613a74da803d0a0e8b0b686c917378bd68",
+          "type": "INVOKE"
+        },
+        "transaction": {
+          "account_deployment_data": [],
+          "calldata": [
+            "0x1",
+            "0x70512324327cca23545ba071b3675a53bc84376a60632a33eb8af7edb76db81",
+            "0x21f6674fc564e7edede784c6b319e8b0940937be3ece368fe66c02de9a2aad4",
+            "0x1",
+            "0x4b004b001347aa10019f8100000000020d60146"
+          ],
+          "fee_data_availability_mode": "L1",
+          "nonce": "0x195926",
+          "nonce_data_availability_mode": "L1",
+          "paymaster_data": [],
+          "resource_bounds": {
+            "l1_data_gas": {
+              "max_amount": "0x7d0",
+              "max_price_per_unit": "0xc0298cc3c"
+            },
+            "l1_gas": {
+              "max_amount": "0x64",
+              "max_price_per_unit": "0x2c08709c18a6"
+            },
+            "l2_gas": {
+              "max_amount": "0x4c4b40",
+              "max_price_per_unit": "0x594b1717c"
+            }
+          },
+          "sender_address": "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+          "signature": [
+            "0x77e8ed976c7f84eb04a39a3634cdff971fb3b03d88d26290f94d55095fd34ee",
+            "0x4a182e1112420cee9f12cbdba0b30dc4c01235975561bdb7d79d64ab0c19b6b"
+          ],
+          "tip": "0x0",
+          "type": "INVOKE",
+          "version": "0x3"
+        }
+      },
+      {
+        "receipt": {
+          "actual_fee": {
+            "amount": "0x6163c087a8e720",
+            "unit": "FRI"
+          },
+          "contract_address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+          "events": [
+            {
+              "data": [
+                "0x534846e58ee8586610ffd69b341403e7bf5a41969cf612905abfd1935ba1406"
+              ],
+              "from_address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+              "keys": [
+                "0x38f6a5b87c23cee6e7294bcc3302e95019f70f81586ff3cac38581f5ca96381"
+              ]
+            },
+            {
+              "data": [
+                "0x6163c087a8e720",
+                "0x0"
+              ],
+              "from_address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+              "keys": [
+                "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+                "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+                "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8"
+              ]
+            }
+          ],
+          "execution_resources": {
+            "l1_data_gas": 352,
+            "l1_gas": 0,
+            "l2_gas": 1714720
+          },
+          "execution_status": "SUCCEEDED",
+          "finality_status": "ACCEPTED_ON_L1",
+          "messages_sent": [],
+          "transaction_hash": "0x23484c87444fc143dcbc445dea766227a0a63bbd770d7e8e8e4f72fecc61d72",
+          "type": "DEPLOY_ACCOUNT"
+        },
+        "transaction": {
+          "class_hash": "0x61dac032f228abef9c6626f995015233097ae253a7f72d68552db02f2971b8f",
+          "constructor_calldata": [
+            "0x534846e58ee8586610ffd69b341403e7bf5a41969cf612905abfd1935ba1406"
+          ],
+          "contract_address_salt": "0x5fb930301801ceef1d901794cee0056b3eeab3e6f837da0f22bef6820082760",
+          "fee_data_availability_mode": "L1",
+          "nonce": "0x0",
+          "nonce_data_availability_mode": "L1",
+          "paymaster_data": [],
+          "resource_bounds": {
+            "l1_data_gas": {
+              "max_amount": "0x210",
+              "max_price_per_unit": "0xc0298cc3c"
+            },
+            "l1_gas": {
+              "max_amount": "0x0",
+              "max_price_per_unit": "0x2c08709c18a6"
+            },
+            "l2_gas": {
+              "max_amount": "0x28e648",
+              "max_price_per_unit": "0x594b1717c"
+            }
+          },
+          "signature": [
+            "0x1ee5c2df27614240cd100c626bd0f98aec754e77953fb6bfee218c8a57f4fb6",
+            "0x5c1f561357e41f9716368d9081524749082b4b45da3a91d48c8e1df953bca6b"
+          ],
+          "tip": "0x0",
+          "type": "DEPLOY_ACCOUNT",
+          "version": "0x3"
+        }
+      }
+    ]
+  },
+  "headers": [
+    {
+      "block_hash": "0x3a98b8cb4e4cb7701ceb0f5b6fc1f7ecc8766cbcdc233be5d315ba959a8ff14",
+      "block_number": 20216472,
+      "event_commitment": "0x5dbf9017620f42f97be9b2cc9594a8eb9af847536983b5b7db6a6aed99e3baa",
+      "event_count": 2,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7f62c1b0d",
+        "price_in_wei": "0x12b88d"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d561cce117e",
+        "price_in_wei": "0x44fb4035"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x25fdb7bfda248baaa1be3bbf774ea47d9a56904021e7949039addf1a969d754",
+      "parent_hash": "0x5fcc6b913a5ee0640e1f809426bdf4df505795f335b570a2f01815f48fe5511",
+      "receipt_commitment": "0x3d36c8bb50a2780e5f802713c47939d955f90ab8da01879a5f5a369de0eb836",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x4f5de4ce3f48f2f9ba66200027ea24af19f43d9c651d357f10f8ba85da58c4d",
+      "state_diff_length": 5,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468929,
+      "transaction_commitment": "0x6112dfd748fe037dfac1001ccbc9896ed059a52c41350e4f1cb4ab78b460c5c",
+      "transaction_count": 1
+    },
+    {
+      "block_hash": "0x64bb7e464b122dcd6170345fa1d58bdfe4322b803a5cfc8cd892e384a5686cc",
+      "block_number": 20216473,
+      "event_commitment": "0x25efd79c516ea5c575ac6be32832a4244f5967ef4b11489b730fb049932ad39",
+      "event_count": 35,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7fcc1e99b",
+        "price_in_wei": "0x12c809"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5866972db3",
+        "price_in_wei": "0x4500a19f"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x2c85dba2a76c8b217dbcfd566af99fb1e42e392f6122b177943c5099d49b4e4",
+      "parent_hash": "0x3a98b8cb4e4cb7701ceb0f5b6fc1f7ecc8766cbcdc233be5d315ba959a8ff14",
+      "receipt_commitment": "0x1a8717efc24e251a48e4b3b8e29899dac54bccb6034b95656211661f0aca21e",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x15a16e3b489ceb299d514ccfa4cb20538ff3e4abdd80dd2dfc7d099da415606",
+      "state_diff_length": 32,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468931,
+      "transaction_commitment": "0x651c07470b83ce946eefe030e9c3d09ff928565503b15c2de777cd6473e69fa",
+      "transaction_count": 2
+    },
+    {
+      "block_hash": "0x217193f0cb195c4071f107ffffd7823eb906befe7fa2b11da2249596a02f910",
+      "block_number": 20216474,
+      "event_commitment": "0x6e8e3976a6ec311cd90c09276150cc9ee172d3160468faaee7d6dfeb6833a50",
+      "event_count": 4,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7fcc1e99b",
+        "price_in_wei": "0x12c809"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5866972db3",
+        "price_in_wei": "0x4500a19f"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x4261b1611d6fd8280776cd87d7d46efa064e533f3aa78d086eab41fcedfd97e",
+      "parent_hash": "0x64bb7e464b122dcd6170345fa1d58bdfe4322b803a5cfc8cd892e384a5686cc",
+      "receipt_commitment": "0x2490aa53436ccf1bd50d7d9e9e5b6f640206c5baa48a3737b75fdf2848f2f0a",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x11ff52dc301f652ec573378ab9ab728180d792819bdaed0925052c530b41aa8",
+      "state_diff_length": 10,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468932,
+      "transaction_commitment": "0x6cc099385bb104f611e45a63f4a3180b795dee3a8ddf0babf5464920360d647",
+      "transaction_count": 2
+    },
+    {
+      "block_hash": "0x46ed964783c9f54b1b979f7b66b4b4e07dc50cb26d95be3984704d7818c0ef4",
+      "block_number": 20216475,
+      "event_commitment": "0xeec26f0ff83a328362cd9bb3434b3cacb8f9c0c074d8d16f31a59a2e0cf451",
+      "event_count": 2,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7fcc1e99b",
+        "price_in_wei": "0x12c809"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5866972db3",
+        "price_in_wei": "0x4500a19f"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x134a1ce25477378510f335958027cfe7e7e634ae3f22e7bfc02947c762f6d84",
+      "parent_hash": "0x217193f0cb195c4071f107ffffd7823eb906befe7fa2b11da2249596a02f910",
+      "receipt_commitment": "0x469f739cc6cacfebbe32895909d73dfd08ee925be943ca324b06ebc723039ff",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x2a8da733f33704a3860b1a28958a597a6dc7d386c2a9854499613e8e937ded2",
+      "state_diff_length": 5,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468934,
+      "transaction_commitment": "0x15eea4d78ce4273ad937922c8d99619d80a1d5e81571a8aebc80752e86bc43d",
+      "transaction_count": 1
+    },
+    {
+      "block_hash": "0x3676449a4b8c4862b6ecb78838f26c61459fd021b8b74e01958de94d7936f15",
+      "block_number": 20216476,
+      "event_commitment": "0x7915a346a3c376b543e5f21bff0bbdc12720c5c8c88c70143cbe670613931d7",
+      "event_count": 7,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7fcc1e99b",
+        "price_in_wei": "0x12c809"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5866972db3",
+        "price_in_wei": "0x4500a19f"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x36806bb263aed4e01dbf77872bbae241a2fad6c7df838a4fd449542fb33799d",
+      "parent_hash": "0x46ed964783c9f54b1b979f7b66b4b4e07dc50cb26d95be3984704d7818c0ef4",
+      "receipt_commitment": "0x7e1c6d1b6459f0da049218993c55c2dc086c11b19e2050444e56d45363aa286",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x5835d753ac0f46d715f5c5f5c1051f37a0d085f4843b795a9d0eb97f3d3917b",
+      "state_diff_length": 13,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468936,
+      "transaction_commitment": "0x60af402e1dbf5720b21bac25820545cb4263b5c8ce4ccd93100253537d2d374",
+      "transaction_count": 3
+    },
+    {
+      "block_hash": "0x4987e218ae0871f01764e0dc067931039e01341c4f66602473f7ce955059228",
+      "block_number": 20216477,
+      "event_commitment": "0x63d06d8045ff9e4166f22eb759e976e63ecbf46503cc2235d9586802b071b14",
+      "event_count": 5,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7fcc1e99b",
+        "price_in_wei": "0x12c809"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5866972db3",
+        "price_in_wei": "0x4500a19f"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x2fbe9c7f4baec6f3e54aaa860657cc59d2665796d0a8d47f9bbfc1cba40bddd",
+      "parent_hash": "0x3676449a4b8c4862b6ecb78838f26c61459fd021b8b74e01958de94d7936f15",
+      "receipt_commitment": "0x46b783ee3abf2c24f4216b220d86102e95c7a067cc95905c693023da0f5eac3",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x15157c36c4a7401cfc41ef3fbe9bf503f16a7695c6040297a451886b1ef7556",
+      "state_diff_length": 10,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468937,
+      "transaction_commitment": "0x1a8e4f1580907ffbe9e779422ee938a18e36e39a08fa055fea9ed44d6e29f3f",
+      "transaction_count": 2
+    },
+    {
+      "block_hash": "0x5c768e39eaf71ca24f5988eedff2346a7b0f0840276eae84193284354dd842a",
+      "block_number": 20216478,
+      "event_commitment": "0x31b48a03af8c0750b3a028b41c142ba98757289d8a0e11e3a4aae116f872739",
+      "event_count": 2,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7fcc1e99b",
+        "price_in_wei": "0x12c809"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5866972db3",
+        "price_in_wei": "0x4500a19f"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x5e7641c9d71aa1f4331ab7fb419e1320c645ee0037f024dd50d180a83a740e5",
+      "parent_hash": "0x4987e218ae0871f01764e0dc067931039e01341c4f66602473f7ce955059228",
+      "receipt_commitment": "0x756248ed38ec0046883a0e083461ccc08efe17ab244b7b668666aaf9e5e65a8",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x63ae2ede219ea2cf3a429c0658c5ea04b54ab155e7c233ea32f409ddd612c6c",
+      "state_diff_length": 5,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468939,
+      "transaction_commitment": "0x1fae6b7b26009fd41df9c257476bdf90fad40b0622cade71a5e17e0e392b53c",
+      "transaction_count": 1
+    },
+    {
+      "block_hash": "0x1a8f48f9ecda619bb588f8d67d9c06bfd250af29a7a329a75909882e26317e5",
+      "block_number": 20216479,
+      "event_commitment": "0x4a96cc28edd8f87a8735c851ceebaaaf6747f3f4f5cfd5fbca926bbcabd37ca",
+      "event_count": 2,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7fcc1e99b",
+        "price_in_wei": "0x12c809"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5866972db3",
+        "price_in_wei": "0x4500a19f"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x264b11d9ebf1b9cd0e189d15538b24f13915396fea580981dccddadece5e57c",
+      "parent_hash": "0x5c768e39eaf71ca24f5988eedff2346a7b0f0840276eae84193284354dd842a",
+      "receipt_commitment": "0x36f2fbd74c216c4465ef54d399ed9beed7cb549cabc9198e8763001dc6956f7",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x734be5f91558196d8709e96c27d66ffa430ce355fb51ba8df895501e18deb3b",
+      "state_diff_length": 5,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468941,
+      "transaction_commitment": "0x4c239fdccedfd98ae1903848bce6bf4a4058803790273e59d2015adfafd7701",
+      "transaction_count": 1
+    },
+    {
+      "block_hash": "0x3a42c02bac59dd93584f691ff16f83daa4db8bda3bfaece9730b26a76da70f9",
+      "block_number": 20216480,
+      "event_commitment": "0x610a7985d959bb53f7b09598fcc6313404f476771021c7fd1025a9411941830",
+      "event_count": 2,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x7fcc1e99b",
+        "price_in_wei": "0x12c809"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5866972db3",
+        "price_in_wei": "0x4500a19f"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x2a42e2555e7652454db14fe119c36d7ea8f72ede9ef65237c03753744cd3856",
+      "parent_hash": "0x1a8f48f9ecda619bb588f8d67d9c06bfd250af29a7a329a75909882e26317e5",
+      "receipt_commitment": "0x46eee7572922d2aafc26e004ebf1ffbe5b415d16aa6d2f70a1eb117ceb41e3",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x1fc30aa0bd2bf32bca68aec863f1a48fd2287a9ead668a27eac2be95d65565a",
+      "state_diff_length": 5,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468942,
+      "transaction_commitment": "0x14ffe594262d5f76a0176583073d25aee4184fd5a80a77595b5d849fad2b129",
+      "transaction_count": 1
+    },
+    {
+      "block_hash": "0x77698e560eb01196e4a8c2ef9fd4f7ec29591bf510350f653b79d37bd8d876d",
+      "block_number": 20216481,
+      "event_commitment": "0x1c8e99273b4fa8d7a469875f12193a0e637d4e69d65ff3321746b247e34db73",
+      "event_count": 2,
+      "l1_da_mode": "BLOB",
+      "l1_data_gas_price": {
+        "price_in_fri": "0x801bb32d3",
+        "price_in_wei": "0x12d3bb"
+      },
+      "l1_gas_price": {
+        "price_in_fri": "0x1d5af5bd65c4",
+        "price_in_wei": "0x4506a623"
+      },
+      "l2_gas_price": {
+        "price_in_fri": "0x3b8764ba8",
+        "price_in_wei": "0x8bf9d"
+      },
+      "new_root": "0x11317472712716dbbde923fa666d9b9004a999c42dab3544542835380c79fa8",
+      "parent_hash": "0x3a42c02bac59dd93584f691ff16f83daa4db8bda3bfaece9730b26a76da70f9",
+      "receipt_commitment": "0x6973abe30bf631e583a6680f3263c87cdca3f0744ac841afc5aff8c54942c19",
+      "sequencer_address": "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+      "starknet_version": "0.14.4",
+      "state_diff_commitment": "0x18c2071fb242c9309dada7a8cdb8f19898f8a0cc0c762581dac24663c517fc1",
+      "state_diff_length": 5,
+      "status": "ACCEPTED_ON_L1",
+      "timestamp": 1798468944,
+      "transaction_commitment": "0x7e146ea141b313d01948ddd9b47ae092090f49aaabd93e29f2533d2be6f88b2",
+      "transaction_count": 1
+    }
+  ],
+  "proofs": [
+    {
+      "classes_proof": [],
+      "contracts_proof": {
+        "contract_leaves_data": [
+          {
+            "class_hash": "0x540d7f5ec7ecf317e68d48564934cb99259781b1ee3cedbbc37ec5337f8e688",
+            "nonce": "0x195926",
+            "storage_root": "0x786d413d8609ce766e41bce181134abdca8e5a7c461633799594e22967042e7"
+          },
+          {
+            "class_hash": "0x0",
+            "nonce": "0x0",
+            "storage_root": "0x0"
+          }
+        ],
+        "nodes": [
+          {
+            "node": {
+              "left": "0x6f21cb93de4faf10debacd250bee9675a71cd7c468664597c135cdba3d91566",
+              "right": "0x5c25584b121d25344a818c02dd3b5a6e73b962b69682bd430b5a691da0896bb"
+            },
+            "node_hash": "0x1a29f1d7515f101ccb7a8faa858204c77c0d23a6dacf09aecee038d41598c8a"
+          },
+          {
+            "node": {
+              "left": "0x24eaca816417c6ea3c7f4912eabeb92c3934d58ad75030cb7cf5277e14a661",
+              "right": "0x1f452d51f8e50b285d1062f17a9f1b70e2af9ca4659865a6723cf1bea87cb16"
+            },
+            "node_hash": "0x3e1617f02a34c24ccc381334ce117863bcc6de20b3a950b37a0862f111704a6"
+          },
+          {
+            "node": {
+              "left": "0x63926923c227b6d015485aa2a0c950251cdd8000ac410c43d304bf902c01854",
+              "right": "0x1a49f4f60c49af84b0a6f53a32b05273abc052acde9e56d9c10d747fa5afbb7"
+            },
+            "node_hash": "0x6c9a5a31225cb1c0a3d4f5d10d5f59922b4d9d206ff0b78917f8548e554de99"
+          },
+          {
+            "node": {
+              "left": "0x3ec75b990282acab8435c1be28b10cacbb2a987218a861ac77271a0ca29ae42",
+              "right": "0x2aebd84910b7767ad6f179051cc0018d07019f15e337593799a0b32245a4944"
+            },
+            "node_hash": "0x1454352ef4087ff41e5f89def052009fb39a98513bd94527eeea07e4ab2e9f6"
+          },
+          {
+            "node": {
+              "left": "0x635e5bb01b7d3fe63f0481f94f6bf8fd9674c8056da021a1fd66ca7e2375026",
+              "right": "0x72021fd46501e2a16b97338ce37959b5ef809240eb1bd301a8f265ddb6500ae"
+            },
+            "node_hash": "0x2b15c37306b7eb95353b5408a1bb708a517d20161b78109429c9713c81f92e9"
+          },
+          {
+            "node": {
+              "left": "0x9bb67987d13e2abc5d687adc8ed226473d60f62d9d4164efd2857040a5ae5e",
+              "right": "0x1de8286cb05ec6461b14012b1e5cb8e1719b05297f59966c22c3af71b8d1d25"
+            },
+            "node_hash": "0x1a49f4f60c49af84b0a6f53a32b05273abc052acde9e56d9c10d747fa5afbb7"
+          },
+          {
+            "node": {
+              "left": "0x249ec61e10b0bcc2032739454784471f533848c29f2716498f2ce80d09e8365",
+              "right": "0x5d11ee6ece502b779af8288c3e09e456a3a489305af99a1c0e5dac1d83d2e61"
+            },
+            "node_hash": "0x527b034c5ad71be08113bd11fbdc1027674bceae61c48145dc3378042421f71"
+          },
+          {
+            "node": {
+              "left": "0x5bf1d3299b965d90a4e873519161145373b8894796ff70ae8ffe0ad30c4fc28",
+              "right": "0x76a0c8f174e751b1d9469f1ae9cd4fbd243d71caa2390ea980001e37f41eb90"
+            },
+            "node_hash": "0x63bb5802b3e135eaa8573f3b187818b8c5bcf5ed2cb783faee99a95bedc5997"
+          },
+          {
+            "node": {
+              "left": "0x63bb5802b3e135eaa8573f3b187818b8c5bcf5ed2cb783faee99a95bedc5997",
+              "right": "0x1afc3841d3422ac484e6bba65a823c947198d0f6989151ab89e9fc207afa744"
+            },
+            "node_hash": "0x19d6d7f3d7c38d5c602e36958377979131e18762e8c847aead8e209341f653c"
+          },
+          {
+            "node": {
+              "left": "0x6ece9d64373320cd15a6052b11b4ece2c4f4125ed698794c92ed6c35991888a",
+              "right": "0x45f2fd6f4c3adbb3a4e76007d067305267ae23129ba5bd11a555386e360770c"
+            },
+            "node_hash": "0x736ce8462e92738a79dd7a077c68c613d8ea624e46376e9271acab9624b25b7"
+          },
+          {
+            "node": {
+              "left": "0x69ef068ac53c5da919fd9a462e70b9ce037852c4bdc6d8110b270ded862b4c0",
+              "right": "0x1b45d72d05e6c44695a6e1ce9b0ee144eb4023ea2899175f50053d929f95823"
+            },
+            "node_hash": "0x2aebd84910b7767ad6f179051cc0018d07019f15e337593799a0b32245a4944"
+          },
+          {
+            "node": {
+              "left": "0x14ff0ed27f5fb7e89a4b99db857d8255cf55fae090bf4ccb7379dbe1ebdf757",
+              "right": "0x423a13a102813c4ee7c726c1b29facdbfdb9739ab05e61ea102e8797e9551f"
+            },
+            "node_hash": "0x9bb67987d13e2abc5d687adc8ed226473d60f62d9d4164efd2857040a5ae5e"
+          },
+          {
+            "node": {
+              "left": "0x24dafed7aa4f3dd70af11e7e13b8679286f035d24213848a752adfb557ed371",
+              "right": "0x4473fbb9490573416160313d3fba7e4aa4ce2678ac552eef530b5105d96efe1"
+            },
+            "node_hash": "0x215a3eafbe9596be534e37e4669d4ea76a2db1763a16183cb52f5868cf8367a"
+          },
+          {
+            "node": {
+              "child": "0x7ee7bdf313dd2523443b4cfd5e649d438004740efa014e02a27e04db6acb633",
+              "length": 1,
+              "path": "0x1"
+            },
+            "node_hash": "0x69ef068ac53c5da919fd9a462e70b9ce037852c4bdc6d8110b270ded862b4c0"
+          },
+          {
+            "node": {
+              "left": "0x7aae8e2bee182c496fb0153ae3f87abbdf37c9ac7c6ab7289d28b3770d5784c",
+              "right": "0x486107d0f9257011fc7e542782455e5cc7659921d565eda19653d4ca4ca3a20"
+            },
+            "node_hash": "0xee312e6cf9408238b72be087c2e0f9f69a21f0ec1299a9de43e31567b03746"
+          },
+          {
+            "node": {
+              "left": "0x5bddd4ba9911d92aa68856067d13e86d371bbe6f775bca088764fdfcf595a2d",
+              "right": "0x6abf758540aef67eb3a65dc0147f24a2432da54727ecd9ca53dd07d116bd389"
+            },
+            "node_hash": "0x5f5ffbda53fd19f78ca155a3ed07febdd8539bfe5c50c4ecf2675afb5378682"
+          },
+          {
+            "node": {
+              "child": "0x53ebfedadb9796d98fdead43aeb05cf2dfaede8f88623dc37f6468bfe24e63c",
+              "length": 226,
+              "path": "0x2524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841"
+            },
+            "node_hash": "0x249ec61e10b0bcc2032739454784471f533848c29f2716498f2ce80d09e8365"
+          },
+          {
+            "node": {
+              "left": "0x579a3366bb5469a5b25dd88567a26077ac038caae207fa81c1df6803096e15e",
+              "right": "0x1454352ef4087ff41e5f89def052009fb39a98513bd94527eeea07e4ab2e9f6"
+            },
+            "node_hash": "0x60e2aff204735cb4f46004dbb1626fbc9057a3accb5587e7b7b2cfa8a0c464"
+          },
+          {
+            "node": {
+              "left": "0x1a436fc93f35d75842be3fb204797715874b25a5d97227892e83910dfd28be3",
+              "right": "0xdc06a4fb1bc54383a26b3ecff97e165c94ea76d15dcafa7ecaffbcd7e3e3b4"
+            },
+            "node_hash": "0x519929b06c3c6d1b35ff6e9489f743b41d4bb70510af40c5331df37549bb2a6"
+          },
+          {
+            "node": {
+              "left": "0x1a29f1d7515f101ccb7a8faa858204c77c0d23a6dacf09aecee038d41598c8a",
+              "right": "0x75f4032ac634d895b223f33f7a0b960315924733d9c888c598973db305c3c02"
+            },
+            "node_hash": "0x1c3813923e682e2b5eeda1c8c067442830db6eca9e81942af7457a4c9cc8f32"
+          },
+          {
+            "node": {
+              "left": "0x2d639763e0b8ad98695eb1dd3259b1bf93d1a3d240bf9975566c500418d98c7",
+              "right": "0x21b0139ecfafca2c8d55f39bbcc60ff7d91b358d9be0ea5fd4dc1e3fce81e1f"
+            },
+            "node_hash": "0x635e5bb01b7d3fe63f0481f94f6bf8fd9674c8056da021a1fd66ca7e2375026"
+          },
+          {
+            "node": {
+              "left": "0x3e1617f02a34c24ccc381334ce117863bcc6de20b3a950b37a0862f111704a6",
+              "right": "0x35f671b06c693f2d567df9cc74afba540c972b32551c5c24eb125fcdf0be03a"
+            },
+            "node_hash": "0x21b0139ecfafca2c8d55f39bbcc60ff7d91b358d9be0ea5fd4dc1e3fce81e1f"
+          },
+          {
+            "node": {
+              "left": "0x23a8d0c0340f0fab98936ff2fffe787dffd73fa96bad554073764ceb8247ec1",
+              "right": "0x527b034c5ad71be08113bd11fbdc1027674bceae61c48145dc3378042421f71"
+            },
+            "node_hash": "0x7ee7bdf313dd2523443b4cfd5e649d438004740efa014e02a27e04db6acb633"
+          },
+          {
+            "node": {
+              "left": "0x4d0e81138c65362d9b8f644ca35273e9e02175492cb48e835be30b9bb27e81d",
+              "right": "0xfa88c185ee7abfbe73b4e311b8dc6fe0573b1896a9446cb6466dabd6ee0fe9"
+            },
+            "node_hash": "0x29e794a6f023a1abf8d4408f90fc451a53ef4a126ad49be2463746e5f0871ca"
+          },
+          {
+            "node": {
+              "left": "0x555513ab1d0def8e56b89a83bee635ab497e2e377c46dd09245d27381ab291f",
+              "right": "0x36909061cc9e6a55bb2e853402672577983976772ee4db1ce3a6339d7b8271"
+            },
+            "node_hash": "0x31e21d038d78c726443c3dfba028ea6533f127fe1d939800cc3beb6a1ad0e1b"
+          },
+          {
+            "node": {
+              "left": "0x46579828e35416d1a40cebcd9c0d25e1e43cfe4c95e62f14e9cdc4c8f9afb4f",
+              "right": "0x30cc38f3ae295bb0725f719445b566973a0ca4dd5a585371f0c1e33ec0beef3"
+            },
+            "node_hash": "0x4ec630ddf4fa52dcfbfa194f96cb7972e0b0f192984842325c6bdb7d5a8f4cd"
+          },
+          {
+            "node": {
+              "left": "0x1cf273c4cf9ba97a11d7cb6d17853da724c46ea2cdf2b65d9eb234ca8475cb4",
+              "right": "0x42e32c83abdc857ba55728746ad870648281dfb095d0f19c3394441eb702df8"
+            },
+            "node_hash": "0x6f21cb93de4faf10debacd250bee9675a71cd7c468664597c135cdba3d91566"
+          },
+          {
+            "node": {
+              "left": "0x219165c578101fbcd28113f702c4014eacb5c62acda134eeee23abfef3cf531",
+              "right": "0x35f81e5dfcd534bed78c6747d114fb5e3b4f1a01913cd092cc8b046b9f44a4a"
+            },
+            "node_hash": "0x1cf273c4cf9ba97a11d7cb6d17853da724c46ea2cdf2b65d9eb234ca8475cb4"
+          },
+          {
+            "node": {
+              "left": "0xbff4251b0ef66381b04f40abfd83a2972d823a7f6750fc8819ecb4ea65984a",
+              "right": "0x6c9a5a31225cb1c0a3d4f5d10d5f59922b4d9d206ff0b78917f8548e554de99"
+            },
+            "node_hash": "0x486107d0f9257011fc7e542782455e5cc7659921d565eda19653d4ca4ca3a20"
+          },
+          {
+            "node": {
+              "left": "0x314a400a2e705e1bf9e565273ece7746ea5099e5e174288221b9cc664a824cc",
+              "right": "0x5fe85f4350fc78e21552df7a4aaf97a5f03443562a79cf090c0ffa868941e8e"
+            },
+            "node_hash": "0x20a3abd0a4f5f29b503d38bc837e7795d7b5b2900f17277f38ae246b68db8b9"
+          },
+          {
+            "node": {
+              "left": "0x5f5ffbda53fd19f78ca155a3ed07febdd8539bfe5c50c4ecf2675afb5378682",
+              "right": "0x3fa003134f97c7d3d687fccab833d86c2ebbdfadf69e814667231a95edc07ec"
+            },
+            "node_hash": "0x1578698134590bf40913d8a99f42f6386bbca57473282b2efbf29fee506c9d6"
+          },
+          {
+            "node": {
+              "left": "0x2af5a0175d5a600cd0610d0a3a84023800b4981b633107ac1aaddcd1a8db6fe",
+              "right": "0x519929b06c3c6d1b35ff6e9489f743b41d4bb70510af40c5331df37549bb2a6"
+            },
+            "node_hash": "0x774ae9a7c016021a875fc23fb096e03abe08ca51a6c0c3acf55d6af18114044"
+          },
+          {
+            "node": {
+              "left": "0xa9641203f61b2722e8f1907609c3ed636ca65e0b6c4c5c24b6de8d948586a5",
+              "right": "0x46d9e268e1392c11a91349389fe476877db760ebe7cfa48a6ad3f5104692dcf"
+            },
+            "node_hash": "0x314a400a2e705e1bf9e565273ece7746ea5099e5e174288221b9cc664a824cc"
+          },
+          {
+            "node": {
+              "left": "0x20a3abd0a4f5f29b503d38bc837e7795d7b5b2900f17277f38ae246b68db8b9",
+              "right": "0x106e62b75c2cd1d3c5eeef5857bded3a2d3e39ad4720ff5472c91c1fea6137"
+            },
+            "node_hash": "0x24dafed7aa4f3dd70af11e7e13b8679286f035d24213848a752adfb557ed371"
+          },
+          {
+            "node": {
+              "left": "0x29e794a6f023a1abf8d4408f90fc451a53ef4a126ad49be2463746e5f0871ca",
+              "right": "0x1c3813923e682e2b5eeda1c8c067442830db6eca9e81942af7457a4c9cc8f32"
+            },
+            "node_hash": "0x5189f54344724c4ef5c3587dd2a9eadbe5d6e5df4591abe254ab53e69e99b44"
+          },
+          {
+            "node": {
+              "left": "0x60e2aff204735cb4f46004dbb1626fbc9057a3accb5587e7b7b2cfa8a0c464",
+              "right": "0x7afcea44316c8f24b6ca7b1a57de00c79e97953a52c4bbe8ebe51c3a424996d"
+            },
+            "node_hash": "0x45f2fd6f4c3adbb3a4e76007d067305267ae23129ba5bd11a555386e360770c"
+          },
+          {
+            "node": {
+              "left": "0x5b26ee54d8e577841738c5ee43bdb11bf28ad3e08dc2e2752cd2e1952bc6395",
+              "right": "0x774ae9a7c016021a875fc23fb096e03abe08ca51a6c0c3acf55d6af18114044"
+            },
+            "node_hash": "0x219165c578101fbcd28113f702c4014eacb5c62acda134eeee23abfef3cf531"
+          },
+          {
+            "node": {
+              "left": "0x32fea68df84bc6d5f45acae425dbb1bc70358d6097c9db07c4b2999b1ee7a4b",
+              "right": "0xee312e6cf9408238b72be087c2e0f9f69a21f0ec1299a9de43e31567b03746"
+            },
+            "node_hash": "0x4d0e81138c65362d9b8f644ca35273e9e02175492cb48e835be30b9bb27e81d"
+          },
+          {
+            "node": {
+              "left": "0x5b45b4ac010dfb6b3ef713ec1f59835926cc5436f925b0006bff407a37aec42",
+              "right": "0x1578698134590bf40913d8a99f42f6386bbca57473282b2efbf29fee506c9d6"
+            },
+            "node_hash": "0xdc06a4fb1bc54383a26b3ecff97e165c94ea76d15dcafa7ecaffbcd7e3e3b4"
+          },
+          {
+            "node": {
+              "left": "0x4ec630ddf4fa52dcfbfa194f96cb7972e0b0f192984842325c6bdb7d5a8f4cd",
+              "right": "0xbb50496be7c0bec89e1ceed41f395daf30b7f092809aaf2b370ac4cc333bf7"
+            },
+            "node_hash": "0x6abf758540aef67eb3a65dc0147f24a2432da54727ecd9ca53dd07d116bd389"
+          },
+          {
+            "node": {
+              "left": "0x19d6d7f3d7c38d5c602e36958377979131e18762e8c847aead8e209341f653c",
+              "right": "0x6e5be64d25e6585fd0af5641927cb6c60b13540d31e368af6671023421c03fb"
+            },
+            "node_hash": "0x423a13a102813c4ee7c726c1b29facdbfdb9739ab05e61ea102e8797e9551f"
+          },
+          {
+            "node": {
+              "left": "0x2b15c37306b7eb95353b5408a1bb708a517d20161b78109429c9713c81f92e9",
+              "right": "0x7e4595623c417829ec37db60957830e296fb350d40176e74371e3126b616cef"
+            },
+            "node_hash": "0x30cc38f3ae295bb0725f719445b566973a0ca4dd5a585371f0c1e33ec0beef3"
+          },
+          {
+            "node": {
+              "left": "0x1e3f124bb326c7106202cc743f782ccafe6f18ff8396634431294078a872dd5",
+              "right": "0x736ce8462e92738a79dd7a077c68c613d8ea624e46376e9271acab9624b25b7"
+            },
+            "node_hash": "0xa9641203f61b2722e8f1907609c3ed636ca65e0b6c4c5c24b6de8d948586a5"
+          },
+          {
+            "node": {
+              "child": "0x22d2cb8cb8f29d7ff4969ea891ffb70f103fb30e1c0c56ecb5734716cbfb9bd",
+              "length": 1,
+              "path": "0x1"
+            },
+            "node_hash": "0x555513ab1d0def8e56b89a83bee635ab497e2e377c46dd09245d27381ab291f"
+          },
+          {
+            "node": {
+              "left": "0x44e326a9955a3d10515ec68f9b69020f8e81d05cb4b85e0b08100f40d7e3478",
+              "right": "0x31e21d038d78c726443c3dfba028ea6533f127fe1d939800cc3beb6a1ad0e1b"
+            },
+            "node_hash": "0x24eaca816417c6ea3c7f4912eabeb92c3934d58ad75030cb7cf5277e14a661"
+          },
+          {
+            "node": {
+              "left": "0x215a3eafbe9596be534e37e4669d4ea76a2db1763a16183cb52f5868cf8367a",
+              "right": "0x539b1310204c4f7252977461d342b034fc15475fd1dad12ecc33458735be15c"
+            },
+            "node_hash": "0x5bf1d3299b965d90a4e873519161145373b8894796ff70ae8ffe0ad30c4fc28"
+          }
+        ]
+      },
+      "contracts_storage_proofs": [],
+      "global_roots": {
+        "block_hash": "0x77698e560eb01196e4a8c2ef9fd4f7ec29591bf510350f653b79d37bd8d876d",
+        "classes_tree_root": "0x3d554794c75f3f804fc2214a05ae27836a03f8bb582ea5f161d2469709994d9",
+        "contracts_tree_root": "0x5189f54344724c4ef5c3587dd2a9eadbe5d6e5df4591abe254ab53e69e99b44"
+      }
+    },
+    {
+      "classes_proof": [],
+      "contracts_proof": {
+        "contract_leaves_data": [
+          {
+            "class_hash": "0x540d7f5ec7ecf317e68d48564934cb99259781b1ee3cedbbc37ec5337f8e688",
+            "nonce": "0x195927",
+            "storage_root": "0x786d413d8609ce766e41bce181134abdca8e5a7c461633799594e22967042e7"
+          },
+          {
+            "class_hash": "0x61dac032f228abef9c6626f995015233097ae253a7f72d68552db02f2971b8f",
+            "nonce": "0x1",
+            "storage_root": "0x7d35571850f1928955cca9e05d374e2487a12f0364b8588ea5ebbf6e824d48f"
+          }
+        ],
+        "nodes": [
+          {
+            "node": {
+              "left": "0x5c6d4c71eeda51c2178d80ea4b2b529129eb0db2dbf34db3d9f0c7a4103a609",
+              "right": "0x7afcea44316c8f24b6ca7b1a57de00c79e97953a52c4bbe8ebe51c3a424996d"
+            },
+            "node_hash": "0x2197ca1553abdc3542a489c9cfa5d0c0c25a528ef25ece2a97aa1252c0f7cd0"
+          },
+          {
+            "node": {
+              "child": "0xa238553b3f03512cb975b2067debe5f8197d4e2c00481a8e701ca68bbc04dc",
+              "length": 1,
+              "path": "0x1"
+            },
+            "node_hash": "0x13e31c585dfcfd385d9edc6d09c9802227eb519cbecbe34d9196bae131dbd9f"
+          },
+          {
+            "node": {
+              "left": "0x63926923c227b6d015485aa2a0c950251cdd8000ac410c43d304bf902c01854",
+              "right": "0x2bee3fcd8a65931e84b23a9b5d51a0d5de5ce6ccc1d1265de1b27e73bf85ee7"
+            },
+            "node_hash": "0x5ed3e9bef303989356e946751eef5dbd6f603420b0ce99164178227eab651c"
+          },
+          {
+            "node": {
+              "left": "0x23a8d0c0340f0fab98936ff2fffe787dffd73fa96bad554073764ceb8247ec1",
+              "right": "0x25d081e4b45e9c4921e77738d10017b719e615ac708df4deaeaab2f5031b2af"
+            },
+            "node_hash": "0xa238553b3f03512cb975b2067debe5f8197d4e2c00481a8e701ca68bbc04dc"
+          },
+          {
+            "node": {
+              "left": "0xbff4251b0ef66381b04f40abfd83a2972d823a7f6750fc8819ecb4ea65984a",
+              "right": "0x5ed3e9bef303989356e946751eef5dbd6f603420b0ce99164178227eab651c"
+            },
+            "node_hash": "0x6cc6f09d470267230ada78fb581099561fc3f4251410a7dd1c02a101576ba9a"
+          },
+          {
+            "node": {
+              "left": "0x2df82f2190ca125e6ec725bf8b0a1e4418a1252fa9d50e5524ab14c5b7922d5",
+              "right": "0x9d02deec1c77ecf63cc8311532dc77576bcf5d21ee397c3c8b39a061abb915"
+            },
+            "node_hash": "0x5b51d07ee5253cea9db16037d0493d6e4ee7e28e9697ebbc539bf0695f52e84"
+          },
+          {
+            "node": {
+              "left": "0x61a216ef03f6918ca117cc9cb6eeb5aa8f2f9c6c5d96c49d23f477d737365e3",
+              "right": "0x46d9e268e1392c11a91349389fe476877db760ebe7cfa48a6ad3f5104692dcf"
+            },
+            "node_hash": "0x777ddd3faec04ff461db4c9063249a3bd20a24ee62a616521756311f1693d02"
+          },
+          {
+            "node": {
+              "left": "0x3ec75b990282acab8435c1be28b10cacbb2a987218a861ac77271a0ca29ae42",
+              "right": "0x43450afe2b37ace79e26b289c1c373e9b141530b45d51a4d60c227cd5bb74ae"
+            },
+            "node_hash": "0x46d3762b53f3f0c0205db2aaf5c619b5240ab74416284dd422658c4b1f880fa"
+          },
+          {
+            "node": {
+              "left": "0x4aa884399b22465be66e5afdd0a4a3a4ebaafa9978ced26023def91d7925ae2",
+              "right": "0x4473fbb9490573416160313d3fba7e4aa4ce2678ac552eef530b5105d96efe1"
+            },
+            "node_hash": "0x6330671207c0c2e8b2030c762621350cf7366cdb1bb9838111878963146e082"
+          },
+          {
+            "node": {
+              "left": "0x777ddd3faec04ff461db4c9063249a3bd20a24ee62a616521756311f1693d02",
+              "right": "0x5fe85f4350fc78e21552df7a4aaf97a5f03443562a79cf090c0ffa868941e8e"
+            },
+            "node_hash": "0x3ec0678b7f41a5899e97c339fc26d38366586410845bbcd93d9a8f3edb34603"
+          },
+          {
+            "node": {
+              "left": "0x6bf9fdb4436e2f7c3b4ce85c4f87d391e6ddda0b3c2038464840d88deb1f78a",
+              "right": "0x47b474d66a6a79682bb82e6ea9593e32fa548f5bd601571fa104f5f6644c9c2"
+            },
+            "node_hash": "0x9d02deec1c77ecf63cc8311532dc77576bcf5d21ee397c3c8b39a061abb915"
+          },
+          {
+            "node": {
+              "left": "0x1a436fc93f35d75842be3fb204797715874b25a5d97227892e83910dfd28be3",
+              "right": "0x3627a4bcbdb8ee1e648df757f419505796eb3899dbdc767f04beaed2c68c800"
+            },
+            "node_hash": "0x7988204fcfd15abe67ee6a81233d56fdd77e5be0d20043b72d9e4b9348361ba"
+          },
+          {
+            "node": {
+              "left": "0x52960a6ece1ca3f54c87ea8d7cca902cbaa89d57c7245e628f696cd1cc08f26",
+              "right": "0xbb50496be7c0bec89e1ceed41f395daf30b7f092809aaf2b370ac4cc333bf7"
+            },
+            "node_hash": "0x49b1bf4320455be78c05a39d6d9137ebc09aa99d3acc9114c3c4316a60872a"
+          },
+          {
+            "node": {
+              "left": "0x46579828e35416d1a40cebcd9c0d25e1e43cfe4c95e62f14e9cdc4c8f9afb4f",
+              "right": "0x77d196cce46d61c093183cd12b7aad96ddc0ffc9f436bd0392e6359f1343d08"
+            },
+            "node_hash": "0x52960a6ece1ca3f54c87ea8d7cca902cbaa89d57c7245e628f696cd1cc08f26"
+          },
+          {
+            "node": {
+              "left": "0x70598db923ab29aa6080db974b082cb40731c21a03f6ae4078d8cf387cc4f3c",
+              "right": "0x76a0c8f174e751b1d9469f1ae9cd4fbd243d71caa2390ea980001e37f41eb90"
+            },
+            "node_hash": "0x5413a3296f50a522a834767ab83a0839362e2c098ebe0e5987760d77bd1a2a5"
+          },
+          {
+            "node": {
+              "left": "0x4beb5c025901e989f17b33a2a117d5bf1439e0b9b8d62ed0595330f5141e3",
+              "right": "0x72021fd46501e2a16b97338ce37959b5ef809240eb1bd301a8f265ddb6500ae"
+            },
+            "node_hash": "0x7db8665f5e5268738a839cca3bca129151a3e789af7ab0cf2979d64b5f1c8cb"
+          },
+          {
+            "node": {
+              "left": "0x2d639763e0b8ad98695eb1dd3259b1bf93d1a3d240bf9975566c500418d98c7",
+              "right": "0x4402d0c5e3dbd80f8cad2d7ba25a8723bbd99048ff778de6e42ec2fba450644"
+            },
+            "node_hash": "0x4beb5c025901e989f17b33a2a117d5bf1439e0b9b8d62ed0595330f5141e3"
+          },
+          {
+            "node": {
+              "left": "0x4502b4c1d3fa201e883661bc383837ef33f52efb5774dd322c829ead27ea151",
+              "right": "0x42e32c83abdc857ba55728746ad870648281dfb095d0f19c3394441eb702df8"
+            },
+            "node_hash": "0x42de1de216680429a439cdc1d7091fdd78abc303d52d668e818ad4fae5c7bf0"
+          },
+          {
+            "node": {
+              "left": "0x5b26ee54d8e577841738c5ee43bdb11bf28ad3e08dc2e2752cd2e1952bc6395",
+              "right": "0x331a1374dadf44fbd937445f89c88a53fe9a6f7a73b9a35cebf2321410cd2f"
+            },
+            "node_hash": "0x774ab792f72798b7afb91c97740ef1a6e2b2f18b165b2c79794caa89947a7a3"
+          },
+          {
+            "node": {
+              "left": "0x14ff0ed27f5fb7e89a4b99db857d8255cf55fae090bf4ccb7379dbe1ebdf757",
+              "right": "0x507bfcf94672d9f7880584d313ed2a44ccf42391a92ea42c132443a2ae7a4c8"
+            },
+            "node_hash": "0x2c2ef4d2d1d154f565a9db28c09499d2c7ef08df5005cfd17cd85d4345155f1"
+          },
+          {
+            "node": {
+              "left": "0x434c55bd49d4dddadeb0a8a0f600dd57bfc094b3d000c718a310a1a4843bd87",
+              "right": "0x6e5be64d25e6585fd0af5641927cb6c60b13540d31e368af6671023421c03fb"
+            },
+            "node_hash": "0x507bfcf94672d9f7880584d313ed2a44ccf42391a92ea42c132443a2ae7a4c8"
+          },
+          {
+            "node": {
+              "left": "0x2c2ef4d2d1d154f565a9db28c09499d2c7ef08df5005cfd17cd85d4345155f1",
+              "right": "0x1de8286cb05ec6461b14012b1e5cb8e1719b05297f59966c22c3af71b8d1d25"
+            },
+            "node_hash": "0x2bee3fcd8a65931e84b23a9b5d51a0d5de5ce6ccc1d1265de1b27e73bf85ee7"
+          },
+          {
+            "node": {
+              "left": "0x42de1de216680429a439cdc1d7091fdd78abc303d52d668e818ad4fae5c7bf0",
+              "right": "0x5c25584b121d25344a818c02dd3b5a6e73b962b69682bd430b5a691da0896bb"
+            },
+            "node_hash": "0x6bf9fdb4436e2f7c3b4ce85c4f87d391e6ddda0b3c2038464840d88deb1f78a"
+          },
+          {
+            "node": {
+              "left": "0x1e3f124bb326c7106202cc743f782ccafe6f18ff8396634431294078a872dd5",
+              "right": "0xfae3568164f29f6f19ed1340c479313e4470b97bed64632b3358de5a9f392f"
+            },
+            "node_hash": "0x61a216ef03f6918ca117cc9cb6eeb5aa8f2f9c6c5d96c49d23f477d737365e3"
+          },
+          {
+            "node": {
+              "left": "0x556c11e9b7ff51ff5b2e0be0f49d57cdb2f11d93a4009a22e6aa972083ab43e",
+              "right": "0xfa88c185ee7abfbe73b4e311b8dc6fe0573b1896a9446cb6466dabd6ee0fe9"
+            },
+            "node_hash": "0x2df82f2190ca125e6ec725bf8b0a1e4418a1252fa9d50e5524ab14c5b7922d5"
+          },
+          {
+            "node": {
+              "left": "0x4049c74b8612da663d14fe966da62cc30600ab5b2fb5c339a39e361767e9084",
+              "right": "0x4600435cf8a320569bbd9c4d9a0fbcf935ea1b5b540a8196a2781a9b8417e35"
+            },
+            "node_hash": "0x556c11e9b7ff51ff5b2e0be0f49d57cdb2f11d93a4009a22e6aa972083ab43e"
+          },
+          {
+            "node": {
+              "left": "0x7db8665f5e5268738a839cca3bca129151a3e789af7ab0cf2979d64b5f1c8cb",
+              "right": "0x7e4595623c417829ec37db60957830e296fb350d40176e74371e3126b616cef"
+            },
+            "node_hash": "0x77d196cce46d61c093183cd12b7aad96ddc0ffc9f436bd0392e6359f1343d08"
+          },
+          {
+            "node": {
+              "left": "0x6330671207c0c2e8b2030c762621350cf7366cdb1bb9838111878963146e082",
+              "right": "0x539b1310204c4f7252977461d342b034fc15475fd1dad12ecc33458735be15c"
+            },
+            "node_hash": "0x70598db923ab29aa6080db974b082cb40731c21a03f6ae4078d8cf387cc4f3c"
+          },
+          {
+            "node": {
+              "left": "0x5bddd4ba9911d92aa68856067d13e86d371bbe6f775bca088764fdfcf595a2d",
+              "right": "0x49b1bf4320455be78c05a39d6d9137ebc09aa99d3acc9114c3c4316a60872a"
+            },
+            "node_hash": "0x5cf521535d1d22d06f483a1e756a9e942097f6f8fe17daae15be2e2fed2ed6f"
+          },
+          {
+            "node": {
+              "left": "0x7718db13dae8ce62d96378918a9550ebf29f6b61aed286264c68f5309abb67b",
+              "right": "0x1f452d51f8e50b285d1062f17a9f1b70e2af9ca4659865a6723cf1bea87cb16"
+            },
+            "node_hash": "0x590dceb33cc520bd1de8eb8f3bcd5ffc4c3410f1e8a656615af1a8e492fc066"
+          },
+          {
+            "node": {
+              "left": "0x7aae8e2bee182c496fb0153ae3f87abbdf37c9ac7c6ab7289d28b3770d5784c",
+              "right": "0x6cc6f09d470267230ada78fb581099561fc3f4251410a7dd1c02a101576ba9a"
+            },
+            "node_hash": "0x4600435cf8a320569bbd9c4d9a0fbcf935ea1b5b540a8196a2781a9b8417e35"
+          },
+          {
+            "node": {
+              "left": "0x3ec0678b7f41a5899e97c339fc26d38366586410845bbcd93d9a8f3edb34603",
+              "right": "0x106e62b75c2cd1d3c5eeef5857bded3a2d3e39ad4720ff5472c91c1fea6137"
+            },
+            "node_hash": "0x4aa884399b22465be66e5afdd0a4a3a4ebaafa9978ced26023def91d7925ae2"
+          },
+          {
+            "node": {
+              "left": "0x6ece9d64373320cd15a6052b11b4ece2c4f4125ed698794c92ed6c35991888a",
+              "right": "0x2197ca1553abdc3542a489c9cfa5d0c0c25a528ef25ece2a97aa1252c0f7cd0"
+            },
+            "node_hash": "0xfae3568164f29f6f19ed1340c479313e4470b97bed64632b3358de5a9f392f"
+          },
+          {
+            "node": {
+              "left": "0x2af5a0175d5a600cd0610d0a3a84023800b4981b633107ac1aaddcd1a8db6fe",
+              "right": "0x7988204fcfd15abe67ee6a81233d56fdd77e5be0d20043b72d9e4b9348361ba"
+            },
+            "node_hash": "0x331a1374dadf44fbd937445f89c88a53fe9a6f7a73b9a35cebf2321410cd2f"
+          },
+          {
+            "node": {
+              "left": "0x590dceb33cc520bd1de8eb8f3bcd5ffc4c3410f1e8a656615af1a8e492fc066",
+              "right": "0x35f671b06c693f2d567df9cc74afba540c972b32551c5c24eb125fcdf0be03a"
+            },
+            "node_hash": "0x4402d0c5e3dbd80f8cad2d7ba25a8723bbd99048ff778de6e42ec2fba450644"
+          },
+          {
+            "node": {
+              "child": "0x3dbee3d3151aefa780308f2d5cd2c84fd6c78d7bea189c38d4ede7ea166b019",
+              "length": 230,
+              "path": "0x310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7"
+            },
+            "node_hash": "0x57cafcac6a519ed4771a6afb61618566ea0a0f35795ec39b10e6799e42e2584"
+          },
+          {
+            "node": {
+              "left": "0x579a3366bb5469a5b25dd88567a26077ac038caae207fa81c1df6803096e15e",
+              "right": "0x46d3762b53f3f0c0205db2aaf5c619b5240ab74416284dd422658c4b1f880fa"
+            },
+            "node_hash": "0x5c6d4c71eeda51c2178d80ea4b2b529129eb0db2dbf34db3d9f0c7a4103a609"
+          },
+          {
+            "node": {
+              "left": "0x13e31c585dfcfd385d9edc6d09c9802227eb519cbecbe34d9196bae131dbd9f",
+              "right": "0x1b45d72d05e6c44695a6e1ce9b0ee144eb4023ea2899175f50053d929f95823"
+            },
+            "node_hash": "0x43450afe2b37ace79e26b289c1c373e9b141530b45d51a4d60c227cd5bb74ae"
+          },
+          {
+            "node": {
+              "left": "0x774ab792f72798b7afb91c97740ef1a6e2b2f18b165b2c79794caa89947a7a3",
+              "right": "0x34bca5419a3264a153bf248b1598b65cf85e393ddd13014ead5d79ac696e413"
+            },
+            "node_hash": "0x4502b4c1d3fa201e883661bc383837ef33f52efb5774dd322c829ead27ea151"
+          },
+          {
+            "node": {
+              "left": "0x57cafcac6a519ed4771a6afb61618566ea0a0f35795ec39b10e6799e42e2584",
+              "right": "0x22d2cb8cb8f29d7ff4969ea891ffb70f103fb30e1c0c56ecb5734716cbfb9bd"
+            },
+            "node_hash": "0x11cd4ec2b6496b82eecb8bed39636e6166712bedd05bbd4200fd7f9006f2068"
+          },
+          {
+            "node": {
+              "left": "0x5cf521535d1d22d06f483a1e756a9e942097f6f8fe17daae15be2e2fed2ed6f",
+              "right": "0x3fa003134f97c7d3d687fccab833d86c2ebbdfadf69e814667231a95edc07ec"
+            },
+            "node_hash": "0x65d7588e4e9cba22b8ce788d7bb394642ab405c7a117d48d30cde1bdb692af9"
+          },
+          {
+            "node": {
+              "left": "0x44e326a9955a3d10515ec68f9b69020f8e81d05cb4b85e0b08100f40d7e3478",
+              "right": "0x20ee5b8f958a4230f66dfa8651fa0800c4402777cc3ed9bf2f207fcaa61ea78"
+            },
+            "node_hash": "0x7718db13dae8ce62d96378918a9550ebf29f6b61aed286264c68f5309abb67b"
+          },
+          {
+            "node": {
+              "left": "0x5413a3296f50a522a834767ab83a0839362e2c098ebe0e5987760d77bd1a2a5",
+              "right": "0x1afc3841d3422ac484e6bba65a823c947198d0f6989151ab89e9fc207afa744"
+            },
+            "node_hash": "0x434c55bd49d4dddadeb0a8a0f600dd57bfc094b3d000c718a310a1a4843bd87"
+          },
+          {
+            "node": {
+              "child": "0xb7cd78ffd1db981d6298a0917a6495035555c0562cc3776126cd65a2e9097e",
+              "length": 226,
+              "path": "0x2524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841"
+            },
+            "node_hash": "0x7a5832e2426198911d45bcd364768cbe70f2042bddb683e2b48fccd08efb92d"
+          },
+          {
+            "node": {
+              "left": "0x7a5832e2426198911d45bcd364768cbe70f2042bddb683e2b48fccd08efb92d",
+              "right": "0x5d11ee6ece502b779af8288c3e09e456a3a489305af99a1c0e5dac1d83d2e61"
+            },
+            "node_hash": "0x25d081e4b45e9c4921e77738d10017b719e615ac708df4deaeaab2f5031b2af"
+          },
+          {
+            "node": {
+              "left": "0x5b45b4ac010dfb6b3ef713ec1f59835926cc5436f925b0006bff407a37aec42",
+              "right": "0x65d7588e4e9cba22b8ce788d7bb394642ab405c7a117d48d30cde1bdb692af9"
+            },
+            "node_hash": "0x3627a4bcbdb8ee1e648df757f419505796eb3899dbdc767f04beaed2c68c800"
+          },
+          {
+            "node": {
+              "left": "0x11cd4ec2b6496b82eecb8bed39636e6166712bedd05bbd4200fd7f9006f2068",
+              "right": "0x36909061cc9e6a55bb2e853402672577983976772ee4db1ce3a6339d7b8271"
+            },
+            "node_hash": "0x20ee5b8f958a4230f66dfa8651fa0800c4402777cc3ed9bf2f207fcaa61ea78"
+          }
+        ]
+      },
+      "contracts_storage_proofs": [],
+      "global_roots": {
+        "block_hash": "0x11c1f38e05552105e2c0aee507570c740ac4d0ce115f77c582db4d62235c11",
+        "classes_tree_root": "0x3d554794c75f3f804fc2214a05ae27836a03f8bb582ea5f161d2469709994d9",
+        "contracts_tree_root": "0x5b51d07ee5253cea9db16037d0493d6e4ee7e28e9697ebbc539bf0695f52e84"
+      }
+    }
+  ],
+  "traces": [
+    {
+      "trace_root": {
+        "execute_invocation": {
+          "call_type": "CALL",
+          "calldata": [
+            "0x1",
+            "0x70512324327cca23545ba071b3675a53bc84376a60632a33eb8af7edb76db81",
+            "0x21f6674fc564e7edede784c6b319e8b0940937be3ece368fe66c02de9a2aad4",
+            "0x1",
+            "0x4b004b001347aa10019f8100000000020d60146"
+          ],
+          "caller_address": "0x0",
+          "calls": [
+            {
+              "call_type": "CALL",
+              "calldata": [
+                "0x4b004b001347aa10019f8100000000020d60146"
+              ],
+              "caller_address": "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+              "calls": [],
+              "class_hash": "0x13e959ac41fc1deeadf5f46d2c3fcc5eb9fc7b4251a9237177eb9f31aaf8561",
+              "contract_address": "0x70512324327cca23545ba071b3675a53bc84376a60632a33eb8af7edb76db81",
+              "entry_point_selector": "0x21f6674fc564e7edede784c6b319e8b0940937be3ece368fe66c02de9a2aad4",
+              "entry_point_type": "EXTERNAL",
+              "events": [
+                {
+                  "data": [
+                    "0x19f810",
+                    "0x20d60146",
+                    "0x1347aa1",
+                    "0x4b0",
+                    "0x4b0"
+                  ],
+                  "keys": [
+                    "0x153609a55a0311713825693e85ba3f5566d46540e1249f593b10260464496bd"
+                  ],
+                  "order": 0
+                }
+              ],
+              "execution_resources": {
+                "l1_gas": 0,
+                "l2_gas": 275840
+              },
+              "is_reverted": false,
+              "messages": [],
+              "result": []
+            }
+          ],
+          "class_hash": "0x540d7f5ec7ecf317e68d48564934cb99259781b1ee3cedbbc37ec5337f8e688",
+          "contract_address": "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+          "entry_point_selector": "0x15d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad",
+          "entry_point_type": "EXTERNAL",
+          "events": [],
+          "execution_resources": {
+            "l1_gas": 0,
+            "l2_gas": 395840
+          },
+          "is_reverted": false,
+          "messages": [],
+          "result": [
+            "0x1",
+            "0x0"
+          ]
+        },
+        "execution_resources": {
+          "l1_data_gas": 256,
+          "l1_gas": 0,
+          "l2_gas": 1111680
+        },
+        "fee_transfer_invocation": {
+          "call_type": "CALL",
+          "calldata": [
+            "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+            "0x3f24845d8c1700",
+            "0x0"
+          ],
+          "caller_address": "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+          "calls": [],
+          "class_hash": "0x2e77ee61d4df3d988ee1f42ea5442e913862cc82c2584d212ecda76666498fc",
+          "contract_address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+          "entry_point_selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+          "entry_point_type": "EXTERNAL",
+          "events": [
+            {
+              "data": [
+                "0x3f24845d8c1700",
+                "0x0"
+              ],
+              "keys": [
+                "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+                "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+                "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8"
+              ],
+              "order": 0
+            }
+          ],
+          "execution_resources": {
+            "l1_gas": 0,
+            "l2_gas": 453960
+          },
+          "is_reverted": false,
+          "messages": [],
+          "result": [
+            "0x1"
+          ]
+        },
+        "state_diff": {
+          "declared_classes": [],
+          "deployed_contracts": [],
+          "deprecated_declared_classes": [],
+          "migrated_compiled_classes": [],
+          "nonces": [
+            {
+              "contract_address": "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+              "nonce": "0x195927"
+            }
+          ],
+          "replaced_classes": [],
+          "storage_diffs": [
+            {
+              "address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+              "storage_entries": [
+                {
+                  "key": "0x28282b2707ca6279bc288d78dd52a5fe5f1f4e1d1a3fdad86527de6cd098451",
+                  "value": "0x32e366629bc9c343651"
+                },
+                {
+                  "key": "0x5496768776e3db30053404f18067d81a6e06f5a2b0de326e21298fd9d569a9a",
+                  "value": "0x2a9111d568b87e927e89f"
+                }
+              ]
+            },
+            {
+              "address": "0x70512324327cca23545ba071b3675a53bc84376a60632a33eb8af7edb76db81",
+              "storage_entries": [
+                {
+                  "key": "0xe46a55d1a55f5420152109acb1b871cf1974dec61478573ed5f4bf11b2211a",
+                  "value": "0x10000000001347aa204b004b001347aa10019f8100000000020d60146"
+                }
+              ]
+            }
+          ]
+        },
+        "type": "INVOKE",
+        "validate_invocation": {
+          "call_type": "CALL",
+          "calldata": [
+            "0x1",
+            "0x70512324327cca23545ba071b3675a53bc84376a60632a33eb8af7edb76db81",
+            "0x21f6674fc564e7edede784c6b319e8b0940937be3ece368fe66c02de9a2aad4",
+            "0x1",
+            "0x4b004b001347aa10019f8100000000020d60146"
+          ],
+          "caller_address": "0x0",
+          "calls": [],
+          "class_hash": "0x540d7f5ec7ecf317e68d48564934cb99259781b1ee3cedbbc37ec5337f8e688",
+          "contract_address": "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+          "entry_point_selector": "0x162da33a4585851fe8d3af3c2a9c60b557814e221e0d4f30ff0b2189d9c7775",
+          "entry_point_type": "EXTERNAL",
+          "events": [],
+          "execution_resources": {
+            "l1_gas": 0,
+            "l2_gas": 320000
+          },
+          "is_reverted": false,
+          "messages": [],
+          "result": [
+            "0x56414c4944"
+          ]
+        }
+      },
+      "transaction_hash": "0x560004fbb3a7b2425db763c979159613a74da803d0a0e8b0b686c917378bd68"
+    },
+    {
+      "trace_root": {
+        "constructor_invocation": {
+          "call_type": "CALL",
+          "calldata": [
+            "0x534846e58ee8586610ffd69b341403e7bf5a41969cf612905abfd1935ba1406"
+          ],
+          "caller_address": "0x0",
+          "calls": [],
+          "class_hash": "0x61dac032f228abef9c6626f995015233097ae253a7f72d68552db02f2971b8f",
+          "contract_address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+          "entry_point_selector": "0x28ffe4ff0f226a9107253e17a904099aa4f63a02a5621de0576e5aa71bc5194",
+          "entry_point_type": "CONSTRUCTOR",
+          "events": [
+            {
+              "data": [
+                "0x534846e58ee8586610ffd69b341403e7bf5a41969cf612905abfd1935ba1406"
+              ],
+              "keys": [
+                "0x38f6a5b87c23cee6e7294bcc3302e95019f70f81586ff3cac38581f5ca96381"
+              ],
+              "order": 0
+            }
+          ],
+          "execution_resources": {
+            "l1_gas": 0,
+            "l2_gas": 175360
+          },
+          "is_reverted": false,
+          "messages": [],
+          "result": []
+        },
+        "execution_resources": {
+          "l1_data_gas": 352,
+          "l1_gas": 0,
+          "l2_gas": 1714720
+        },
+        "fee_transfer_invocation": {
+          "call_type": "CALL",
+          "calldata": [
+            "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8",
+            "0x6163c087a8e720",
+            "0x0"
+          ],
+          "caller_address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+          "calls": [],
+          "class_hash": "0x2e77ee61d4df3d988ee1f42ea5442e913862cc82c2584d212ecda76666498fc",
+          "contract_address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+          "entry_point_selector": "0x83afd3f4caedc6eebf44246fe54e38c95e3179a5ec9ea81740eca5b482d12e",
+          "entry_point_type": "EXTERNAL",
+          "events": [
+            {
+              "data": [
+                "0x6163c087a8e720",
+                "0x0"
+              ],
+              "keys": [
+                "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9",
+                "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+                "0x1176a1bd84444c89232ec27754698e5d2e7e1a7f1539f12027f28b23ec9f3d8"
+              ],
+              "order": 0
+            }
+          ],
+          "execution_resources": {
+            "l1_gas": 0,
+            "l2_gas": 453960
+          },
+          "is_reverted": false,
+          "messages": [],
+          "result": [
+            "0x1"
+          ]
+        },
+        "state_diff": {
+          "declared_classes": [],
+          "deployed_contracts": [
+            {
+              "address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+              "class_hash": "0x61dac032f228abef9c6626f995015233097ae253a7f72d68552db02f2971b8f"
+            }
+          ],
+          "deprecated_declared_classes": [],
+          "migrated_compiled_classes": [],
+          "nonces": [
+            {
+              "contract_address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+              "nonce": "0x1"
+            }
+          ],
+          "replaced_classes": [],
+          "storage_diffs": [
+            {
+              "address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+              "storage_entries": [
+                {
+                  "key": "0x1379ac0624b939ceb9dede92211d7db5ee174fe28be72245b0a1a2abd81c98f",
+                  "value": "0x534846e58ee8586610ffd69b341403e7bf5a41969cf612905abfd1935ba1406"
+                },
+                {
+                  "key": "0x7e79bbb6be5d418acd50c88b675e697f6f7094e203c9d7e29c6ad6731f931dd",
+                  "value": "0x1"
+                }
+              ]
+            },
+            {
+              "address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+              "storage_entries": [
+                {
+                  "key": "0x2fbced8412f54810741ce183009fbf13b5b7cb891d37d7443f46ec3a06c8343",
+                  "value": "0x826ad332223e0720c"
+                },
+                {
+                  "key": "0x5496768776e3db30053404f18067d81a6e06f5a2b0de326e21298fd9d569a9a",
+                  "value": "0x2a9111db7ef4870d0cfbf"
+                }
+              ]
+            }
+          ]
+        },
+        "type": "DEPLOY_ACCOUNT",
+        "validate_invocation": {
+          "call_type": "CALL",
+          "calldata": [
+            "0x61dac032f228abef9c6626f995015233097ae253a7f72d68552db02f2971b8f",
+            "0x5fb930301801ceef1d901794cee0056b3eeab3e6f837da0f22bef6820082760",
+            "0x534846e58ee8586610ffd69b341403e7bf5a41969cf612905abfd1935ba1406"
+          ],
+          "caller_address": "0x0",
+          "calls": [],
+          "class_hash": "0x61dac032f228abef9c6626f995015233097ae253a7f72d68552db02f2971b8f",
+          "contract_address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+          "entry_point_selector": "0x36fcbf06cd96843058359e1a75928beacfac10727dab22a3972f0af8aa92895",
+          "entry_point_type": "EXTERNAL",
+          "events": [],
+          "execution_resources": {
+            "l1_gas": 0,
+            "l2_gas": 320000
+          },
+          "is_reverted": false,
+          "messages": [],
+          "result": [
+            "0x56414c4944"
+          ]
+        }
+      },
+      "transaction_hash": "0x23484c87444fc143dcbc445dea766227a0a63bbd770d7e8e8e4f72fecc61d72"
+    }
+  ],
+  "update": {
+    "block_hash": "0x11c1f38e05552105e2c0aee507570c740ac4d0ce115f77c582db4d62235c11",
+    "new_root": "0x539719d42f5251551d529c752546495b16fad941467ff636ed51eea6926bfac",
+    "old_root": "0x11317472712716dbbde923fa666d9b9004a999c42dab3544542835380c79fa8",
+    "state_diff": {
+      "declared_classes": [],
+      "deployed_contracts": [
+        {
+          "address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+          "class_hash": "0x61dac032f228abef9c6626f995015233097ae253a7f72d68552db02f2971b8f"
+        }
+      ],
+      "deprecated_declared_classes": [],
+      "migrated_compiled_classes": [],
+      "nonces": [
+        {
+          "contract_address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+          "nonce": "0x1"
+        },
+        {
+          "contract_address": "0x1e806da524dde39ab2cbca7e2dc78bee051582eea5c32a1b7bfe9396e395841",
+          "nonce": "0x195927"
+        }
+      ],
+      "replaced_classes": [],
+      "storage_diffs": [
+        {
+          "address": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+          "storage_entries": [
+            {
+              "key": "0x7e79bbb6be5d418acd50c88b675e697f6f7094e203c9d7e29c6ad6731f931dd",
+              "value": "0x1"
+            },
+            {
+              "key": "0x1379ac0624b939ceb9dede92211d7db5ee174fe28be72245b0a1a2abd81c98f",
+              "value": "0x534846e58ee8586610ffd69b341403e7bf5a41969cf612905abfd1935ba1406"
+            }
+          ]
+        },
+        {
+          "address": "0x70512324327cca23545ba071b3675a53bc84376a60632a33eb8af7edb76db81",
+          "storage_entries": [
+            {
+              "key": "0xe46a55d1a55f5420152109acb1b871cf1974dec61478573ed5f4bf11b2211a",
+              "value": "0x10000000001347aa204b004b001347aa10019f8100000000020d60146"
+            }
+          ]
+        },
+        {
+          "address": "0x4718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+          "storage_entries": [
+            {
+              "key": "0x28282b2707ca6279bc288d78dd52a5fe5f1f4e1d1a3fdad86527de6cd098451",
+              "value": "0x32e366629bc9c343651"
+            },
+            {
+              "key": "0x5496768776e3db30053404f18067d81a6e06f5a2b0de326e21298fd9d569a9a",
+              "value": "0x2a9111db7ef4870d0cfbf"
+            },
+            {
+              "key": "0x2fbced8412f54810741ce183009fbf13b5b7cb891d37d7443f46ec3a06c8343",
+              "value": "0x826ad332223e0720c"
+            }
+          ]
+        },
+        {
+          "address": "0x1",
+          "storage_entries": [
+            {
+              "key": "0x1347a98",
+              "value": "0x3a98b8cb4e4cb7701ceb0f5b6fc1f7ecc8766cbcdc233be5d315ba959a8ff14"
+            }
+          ]
+        },
+        {
+          "address": "0x2",
+          "storage_entries": [
+            {
+              "key": "0x43d49310ccb44ef7305f9a2957e0710b225385f32c2a7089c2c736ff330e9b7",
+              "value": "0x1320fb0e"
+            },
+            {
+              "key": "0x0",
+              "value": "0x1320fb0f"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

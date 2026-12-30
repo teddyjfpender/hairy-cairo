@@ -149,6 +149,24 @@ lint-structure:
 	$(PYTHON) tools/test_install.py
 	$(PYTHON) tools/test_dist.py
 	$(PYTHON) tools/test_lean_policy.py
+	$(PYTHON) tools/test_os_snapshot.py
+	$(PYTHON) tools/test_os_replay.py
+	$(PYTHON) tools/test_os_december.py
+	$(PYTHON) tools/test_os_tx_info.py
+	$(PYTHON) tools/test_os_binding.py
+	$(PYTHON) tools/test_os_batch.py
+	$(PYTHON) tools/test_os_circuits.py
+	$(PYTHON) tools/test_os_corpus.py
+	$(PYTHON) tools/test_os_generate.py
+	$(PYTHON) tools/test_os_class_identity.py
+	$(PYTHON) tools/test_os_class_rebuild.py
+	$(PYTHON) tools/test_os_class_state.py
+	$(PYTHON) tools/test_os_block_commitments.py
+	$(PYTHON) tools/test_os_state_updates.py
+	$(PYTHON) tools/test_os_qualify.py
+	$(PYTHON) tools/test_os_records.py
+	$(PYTHON) tools/test_os_evidence.py
+	$(PYTHON) tools/test_os_upgrade.py
 	$(PYTHON) tools/test_vm_agreement.py
 	$(PYTHON) tools/test_docs.py
 	$(PYTHON) tools/check_lean_map.py
@@ -201,6 +219,13 @@ test-hs: hs rs lean check-corelib
 	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test $(CABAL_JOBS) --offline all
 
 test-lean: lean
+	cd checker && $(LAKE) --wfail exe hc-os-batch --self-test
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_os_circuits.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/OsWindowControls.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/OsOutputControls.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/StarknetTypingControls.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/StarknetJumpControls.lean
+	$(PYTHON) tools/test_os_trace.py
 	cd spec && $(LAKE) env lean -DwarningAsError=true ../tools/check_contract_laws.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_rc_plan.lean
@@ -612,6 +637,7 @@ test-target: conform
 ## original and of the optimized class (docs/guide/properties.md). Broken classes must fail, and recorded calls are compared.
 ## Part of conform.
 test-openzeppelin: rs hs lean runners check-corelib
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_erc20_partition.lean
 	$(PYTHON) tools/test_calls.py
 	$(PYTHON) tools/check_openzeppelin.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(HC_OPT) \
 	  --runner $(RUNNERS)/release/host-run

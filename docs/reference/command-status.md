@@ -52,6 +52,7 @@ production-ready (`production: false`). A state on this page is about the comman
 
 | Command | State | What it does | Test | Open |
 | --- | --- | --- | --- | --- |
+| `hc os` | `internal` | Inspect, replay or verify one OS archive with the source tools | `test_os_evidence.py` | Local execution evidence only. See [OS replay](../spec/os-replay.md) |
 | `hc build` | `internal` | Build a Scarb workspace without network | - | No test of its own. `check_scarb.py` tests the same reader of projects with other commands. Library targets without plugins only, so no Starknet contract |
 | `hc compile` | `internal` | Sierra to CASM, with a certificate | `check_strict.py`, `check_gas.py`, the differential test | Without `--require-complete` the certificate can be partial. |
 | `hc compile-cairo` | `internal` | Cairo to Sierra, and to CASM | `check_cairo.py`, `check_native.py`, `check_compare.py` | The native front end does not read all of Cairo. |

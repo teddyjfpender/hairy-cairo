@@ -23,3 +23,15 @@ name = "HairyCairoChecker"
 [[lean_exe]]
 name = "hc-check"
 root = "Main"
+
+# Build this entry point only for a requested VM trace check.
+[[lean_exe]]
+name = "hc-os-trace"
+srcDir = "../tools"
+root = "check_os_trace"
+
+# Compile the modular projection reader once across a corpus replay.
+[[lean_exe]]
+name = "hc-os-batch"
+srcDir = "../tools"
+root = "check_os_batch"

@@ -1,0 +1,239 @@
+{
+  "corpus": {
+    "class_regions": 4,
+    "class_steps": 2893,
+    "code_segment_operands": 1524,
+    "dispatch": {
+      "blocks": 1,
+      "calldata_words": 21,
+      "calls": 7,
+      "context_sha256": "b2d6c8849f12aafb30f01893d6e5cc838a8dfc5544a2736d822af2f2b2f7312e",
+      "retdata_words": 6
+    },
+    "ethereum_providers": 1,
+    "skip_markers": 422,
+    "starknet_rpc": true
+  },
+  "generation": {
+    "cairo_lang": "0.14.3a3",
+    "generator_sha256": "842e5693b0ff438c321bee5e5307cf77b5f4ea3216f8feb3db9a3f12bda4ec63",
+    "layout": "all_cairo",
+    "offline_replay": "required",
+    "oracle_sha256": "c48cdd126c6795a891e894b7510829894bed6dade1bb50cf378b5f5910449d5b",
+    "profile": "cairo-vm debug --sierra-110",
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "rust": "1.96.0",
+    "snos": "2bcebf8e7c04ba609ac70df1f42910673117b6dc"
+  },
+  "lean_memory": {
+    "additional_chain_check_default": 0,
+    "finished_call_premises": "open",
+    "reference_outputs_filled": 296,
+    "reference_sha256": "5f7cddd960dbc6240189d5378f6f2c94bc3c6735712e33730ea4ac8037190310",
+    "scope": "finite builtin tables"
+  },
+  "local_completion": {
+    "blocks": [
+      20216482,
+      20216482
+    ],
+    "equal_trace_sha256": "59b2063cdbb20ffd536d1e35cbe1a5301a0ca36885681e87d26200bf8b758fdc",
+    "original_complete": false,
+    "proposals_sha256": "51101c38aee96c2fdebc0d8c81f9f690aa8d9bfe0f52db4f3346352c72af5dfc",
+    "proposed_outputs": 296,
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "scope": "Local alternative memory only. Prover memory unknown.",
+    "source_sha256": "affd2e10669f2e53c19ad70040dd77ca0ceba0921e4079c006d7e01804b6b67a",
+    "steps": 351310
+  },
+  "modular_batches": {
+    "add_mod": {
+      "attribution": {
+        "advanced_by_exit": {},
+        "contract_coverage": "excluded",
+        "rows_outside_calls": 0,
+        "rows_without_port": 0,
+        "windows": []
+      },
+      "batches": 0,
+      "longest": 0,
+      "rows": 0
+    },
+    "mul_mod": {
+      "attribution": {
+        "advanced_by_exit": {},
+        "contract_coverage": "excluded",
+        "rows_outside_calls": 0,
+        "rows_without_port": 0,
+        "windows": []
+      },
+      "batches": 0,
+      "longest": 0,
+      "rows": 0
+    }
+  },
+  "output_header": [
+    "0x11317472712716dbbde923fa666d9b9004a999c42dab3544542835380c79fa8",
+    "0x539719d42f5251551d529c752546495b16fad941467ff636ed51eea6926bfac",
+    "0x1347aa1",
+    "0x1347aa2",
+    "0x77698e560eb01196e4a8c2ef9fd4f7ec29591bf510350f653b79d37bd8d876d",
+    "0x11c1f38e05552105e2c0aee507570c740ac4d0ce115f77c582db4d62235c11",
+    "0x0",
+    "0x5b3bc83b3a47231aa5f15e73309ef7e09e087bd4ace767656fe5d713f6e2d7a",
+    "0x0",
+    "0x1"
+  ],
+  "records": {
+    "bitwise": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        0,
+        0,
+        0
+      ],
+      "complete": 0,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        0,
+        0
+      ],
+      "partial": 0,
+      "rows": 0
+    },
+    "ec_op": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        6,
+        6
+      ],
+      "complete": 6,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        0
+      ],
+      "partial": 0,
+      "rows": 6
+    },
+    "pedersen": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        965
+      ],
+      "complete": 965,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0
+      ],
+      "partial": 0,
+      "rows": 965
+    },
+    "poseidon": {
+      "candidate_fills_sha256": "51101c38aee96c2fdebc0d8c81f9f690aa8d9bfe0f52db4f3346352c72af5dfc",
+      "checked_outputs": [
+        173,
+        25,
+        25
+      ],
+      "complete": 25,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        148,
+        148
+      ],
+      "partial": 148,
+      "rows": 173
+    },
+    "range_check": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [],
+      "complete": 16353,
+      "inputs_only": 0,
+      "missing_outputs": [],
+      "partial": 0,
+      "rows": 16353
+    },
+    "range_check96": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [],
+      "complete": 0,
+      "inputs_only": 0,
+      "missing_outputs": [],
+      "partial": 0,
+      "rows": 0
+    }
+  },
+  "replay": {
+    "attempts": 7,
+    "blocks": [
+      20216482,
+      20216482
+    ],
+    "calls": 7,
+    "checks": 70,
+    "contract_syscalls": 1,
+    "deploy_syscall_attempts": 0,
+    "deployment_paths": {
+      "account": 1
+    },
+    "deployments": 1,
+    "final_root": "0x539719d42f5251551d529c752546495b16fad941467ff636ed51eea6926bfac",
+    "initial_root": "0x11317472712716dbbde923fa666d9b9004a999c42dab3544542835380c79fa8",
+    "instances": {
+      "add_mod": 0,
+      "bitwise": 0,
+      "ec_op": 6,
+      "ecdsa": 0,
+      "mul_mod": 0,
+      "pedersen": 9,
+      "poseidon": 0,
+      "range_check": 218,
+      "range_check96": 0,
+      "segment_arena": 0
+    },
+    "lean_frames_sha256": "838829561831016858500bb97b4d4d1d62c93c03aca5c7d4ee8ce9c65da465bf",
+    "lean_steps": 351310,
+    "library_syscalls": 0,
+    "modular_windows": {
+      "add_mod": [],
+      "mul_mod": []
+    },
+    "outcomes": {
+      "no_slots": 0,
+      "returned": 7
+    },
+    "own": {
+      "add_mod": 0,
+      "bitwise": 0,
+      "ec_op": 0,
+      "mul_mod": 0,
+      "pedersen": 956,
+      "poseidon": 173,
+      "range_check": 0,
+      "range_check96": 0
+    },
+    "profile": "snapshot",
+    "program_hash": "0x1420d23187254d4dcf4006fa6ad997b0728f845416bcfd1478c7e8f804fb429",
+    "rejected": {
+      "O1": 22,
+      "O2": 26,
+      "O3": 70,
+      "O4": 56,
+      "O5": 70,
+      "O6": 1
+    },
+    "replacements": 0,
+    "sha256": "affd2e10669f2e53c19ad70040dd77ca0ceba0921e4079c006d7e01804b6b67a",
+    "slots": {
+      "ec_op": 2,
+      "pedersen": 4,
+      "range_check": 7
+    },
+    "split": 16135,
+    "steps": 351310,
+    "stop": 16353
+  }
+}

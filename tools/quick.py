@@ -84,6 +84,40 @@ RULES = [
     ("tools/_payment_fees.py", "test_certify.py:fee-split,fee-surcharge"),
     ("tools/_storage_safe.py", "test_certify.py:storage-safe"),
     ("tools/_groups.py", "test_quick.py"),
+    ("tools/check_os_snapshot.py conformance/starknet-host/os-words.json conformance/starknet-host/os-snapshot.json "
+     "spec/HairyCairoSpec/Trust/Os*.lean", "test_os_snapshot.py"),
+    ("tools/check_os_batch.py tools/check_os_batch.lean spec/HairyCairoSpec/Trust/OsBatch*.lean", "test_os_batch.py"),
+    ("tools/check_os_circuits.* tools/check_os_batch.* tools/check_os_replay.py tools/os_corpus.py "
+     "tools/os_class_identity.py tools/check_contract_class.py spec/HairyCairoSpec/Trust/OsBatch*.lean "
+     "checker/HairyCairoChecker/Starknet/OsCircuitVisit.lean checker/HairyCairoChecker/Starknet/OsDispatchCalls.lean",
+     "test_os_circuits.py"),
+    ("tools/os_corpus.py tools/os_dispatch.py tools/check_os_replay.py conformance/starknet-host/os-dispatch.json "
+     "conformance/starknet-host/os-corpus.json conformance/starknet-host/os-corpus-history.json", "test_os_corpus.py"),
+    ("tools/os_class_identity.py tools/os_corpus.py rs/hc-oracle/src/class_hash.rs rs/hc-oracle/src/compiled_hash.rs", "test_os_class_identity.py"),
+    ("tools/os_class_rebuild.py tools/os_class_identity.py tools/os_corpus.py tools/check_contract_class.py", "test_os_class_rebuild.py"),
+    ("tools/os_class_*.py tools/os_corpus.py conformance/starknet-host/os-class-proof.json "
+     "conformance/starknet-host/os-binding.json rs/hc-oracle/src/compiled_hash.rs", "test_os_class_state.py"),
+    ("tools/os_block_commitments.py tools/os_class_state.py tools/os_corpus.py "
+     "conformance/starknet-host/os-block-commitments.json", "test_os_block_commitments.py"),
+    ("tools/os_state_updates.py tools/os_class_state.py tools/os_block_commitments.py "
+     "conformance/starknet-host/os-state-update.json", "test_os_state_updates.py"),
+    ("tools/os_qualify.py tools/os_state_updates.py tools/os_dispatch.py tools/os_class_*.py tools/os_block_commitments.py "
+     "tools/os_corpus.py tools/os_evidence.py conformance/starknet-host/os-*.json", "test_os_qualify.py"),
+    ("tools/os_snos.py tools/snos_sierra_110.rs.inc tools/os_generate.py tools/os_corpus.py tools/os_evidence.py conformance/starknet-host/os-corpus.json", "test_os_generate.py"),
+    ("tools/check_os_records.py tools/check_os_batch.py tools/check_os_completion.py", "test_os_records.py"),
+    ("tools/os_upgrade.py tools/os_evidence.py tools/check_os_binding.py tools/check_os_snapshot.py "
+     "conformance/starknet-host/os-binding.json conformance/starknet-host/os-snapshot.json", "test_os_upgrade.py"),
+    ("tools/os_evidence.py tools/check_os_*.py rs/hc-cli/src/os.rs", "test_os_evidence.py"),
+    ("tools/check_os_replay.py tools/os_evidence.py tools/check_os_trace.lean checker/lakefile.toml "
+     "conformance/starknet-host/os-20*.json conformance/starknet-host/os-20*.zip*", "test_os_december.py"),
+    ("tools/os_qualify.py tools/os_block_commitments.py tools/os_class_state.py tools/os_dispatch.py tools/check_os_replay.py "
+     "conformance/starknet-host/os-tx-info*.json conformance/starknet-host/os-20*.json conformance/starknet-host/os-20*.zip*", "test_os_tx_info.py"),
+    ("tools/check_os_replay.py tools/check_os_snapshot.py bench/host/runner/src/bin/os-replay.rs conformance/starknet-host/os-words.json", "test_os_replay.py"),
+    ("tools/check_os_receipts.py conformance/starknet-host/os-receipts.json "
+     "tools/check_os_inclusion.py conformance/starknet-host/os-inclusion.json "
+     "tools/check_os_binding.py tools/check_os_loader_cut.py tools/check_os_replay.py tools/check_os_columns.py tools/check_os_snapshot.py conformance/starknet-host/os-binding.json "
+     "conformance/starknet-host/os-loader-joined.json conformance/starknet-host/os-loader-paired.json conformance/starknet-host/os-20217068.json conformance/starknet-host/os-20217068.zip "
+     "spec/HairyCairoSpec/Trust/OsLoader*.lean spec/HairyCairoSpec/Trust/OsValidate*.lean", "test_os_binding.py"),
     ("tools/check_vm_agreement.py", "test_vm_agreement.py"),
     ("tools/_stand_in.py", "test_certify.py:mismatches,lying-projects,forged-lir-sierra"),
 ]
@@ -98,7 +132,11 @@ SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py":
            # Measured on 28 December 2026 with 3 threads. The second one took 7 seconds after `make lean`, and 10 puts it after that build.
            "check_lean_map.py": 2, "test_lean_project.py": 10,
            # Source pin selection only, measured separately on 27 December 2026.
-           "test_vm_agreement.py": 1}
+           "test_vm_agreement.py": 1, "test_os_snapshot.py": 1, "test_os_replay.py": 1, "test_os_binding.py": 1,
+           "test_os_batch.py": 1, "test_os_circuits.py": 1, "test_os_corpus.py": 1, "test_os_generate.py": 1,
+           "test_os_class_identity.py": 1, "test_os_class_rebuild.py": 1, "test_os_class_state.py": 1,
+           "test_os_block_commitments.py": 1, "test_os_qualify.py": 1, "test_os_state_updates.py": 1, "test_os_december.py": 1, "test_os_tx_info.py": 1,
+           "test_os_records.py": 1, "test_os_evidence.py": 1, "test_os_upgrade.py": 1}
 # A changed script that takes longer does not run either.
 LONG = 240
 # What a script needs built, from the variables in its command.

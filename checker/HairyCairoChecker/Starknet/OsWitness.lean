@@ -7,7 +7,7 @@ class, a placement, public cells and a halted run. `InChain` collects them for o
 compute them for a memory that some VM left behind, for all calls of the chain in the same memory. The rules for the
 builtins are **not** checked for the call. They follow from the chain (`rules_of_chain`).
 
-`tools/check_contract_class.lean` does this for four calls of a compiled contract. So the premises can hold together.
+`tools/check_contract_class.lean` does this for six calls of a compiled contract. So the premises can hold together.
 It is a test with compiled code, not a theorem of this file, and its calling program is not the operating system of
 Starknet. -/
 

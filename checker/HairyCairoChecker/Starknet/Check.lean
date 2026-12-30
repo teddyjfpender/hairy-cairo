@@ -113,7 +113,7 @@ def used (p : Sierra) (md : Meta) : Used p md :=
   ⟨Trust.Kind.all.filter (employs p md), fun K h => List.mem_filter.mpr ⟨K.mem_all, h⟩⟩
 
 private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Array (Option Place)) (plans : Plans)
-    (tab : Safe.Table) (ok : Safe.Consistent (given (Tabled p A.md) (strictMeaning p A.md)) tab) (k e : Nat) :
+    (tab : Safe.Table) (ok : Prepared p A.md tab) (k e : Nat) :
     Except String (PLift (Door p A.md A plan plans k e)) :=
   match hk : p.funcs[k]? with
   | none => refuse s!"function {k} does not exist"
@@ -129,7 +129,7 @@ private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Arr
               let ⟨carried⟩ ← everyKind (P := fun K => K ∈ kinds.val → Carried p (plans K) K f n) fun K =>
                 if there : K ∈ kinds.val then (carriedAt p (plans K) K f n).map fun ⟨h⟩ => ⟨fun _ => h⟩
                 else .ok ⟨fun h => absurd h there⟩
-              .ok ⟨⟨f, hk, by simpa using types⟩, ⟨f, n, x, hk, there, by rw [hs, shape.1], shape.2, hb, place, typed_door ok typed,
+              .ok ⟨⟨f, hk, by simpa using types⟩, ⟨f, n, x, hk, there, by rw [hs, shape.1], shape.2, hb, place, typed_door ok (List.mem_of_getElem? hk) typed,
                 fun K h => carried K (kinds.property K h)⟩⟩
             else refuse s!"entry point {k} is not typed for every input"
           else refuse s!"entry point {k} does not take System after the gas counter"
@@ -138,7 +138,7 @@ private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Arr
     else refuse s!"offset {e} is not the start of function {k}"
 
 private def doors (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Array (Option Place)) (plans : Plans)
-    (tab : Safe.Table) (ok : Safe.Consistent (given (Tabled p A.md) (strictMeaning p A.md)) tab) : (ps : List Point) →
+    (tab : Safe.Table) (ok : Prepared p A.md tab) : (ps : List Point) →
     Except String (PLift (Rows (Door p A.md A plan plans) (inSierra ps) (inCasm ps)))
   | [] => .ok ⟨.nil⟩
   | (_, k, e) :: ps => do
@@ -150,7 +150,7 @@ private def doors (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Arra
 private def outside (p : Sierra) (A : Artifact) : String :=
   let t := tableOf p A
   let ws := A.casm.bytecode.toList
-  if !flowOk ws t (retAt p A.cert) (entriesOf A.cert) then "control flow"
+  if !Tag.checked ws t (Tag.propose t) (retAt p A.cert) (entriesOf A.cert) then "control flow"
   else if !growthOk t maxGrowth then "dynamic ap"
   else if !nearTail ws t then "a call beyond the word after the code"
   else if !insideOk t (pcOfCert A.cert p.stmts.size) then "a constant segment"

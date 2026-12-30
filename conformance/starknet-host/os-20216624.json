@@ -1,0 +1,235 @@
+{
+  "corpus": {
+    "class_regions": 2,
+    "class_steps": 800,
+    "code_segment_operands": 430,
+    "dispatch": {
+      "blocks": 1,
+      "calldata_words": 8,
+      "calls": 2,
+      "context_sha256": "d24774b5ac997eb575c743ef44ade77aec7d98db24665a805861db49f05d0f29",
+      "retdata_words": 2
+    },
+    "ethereum_providers": 1,
+    "skip_markers": 209,
+    "starknet_rpc": true
+  },
+  "generation": {
+    "cairo_lang": "0.14.3a3",
+    "generator_sha256": "842e5693b0ff438c321bee5e5307cf77b5f4ea3216f8feb3db9a3f12bda4ec63",
+    "layout": "all_cairo",
+    "offline_replay": "required",
+    "oracle_sha256": "c48cdd126c6795a891e894b7510829894bed6dade1bb50cf378b5f5910449d5b",
+    "profile": "cairo-vm debug --sierra-110",
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "rust": "1.96.0",
+    "snos": "2bcebf8e7c04ba609ac70df1f42910673117b6dc"
+  },
+  "lean_memory": {
+    "additional_chain_check_default": 0,
+    "finished_call_premises": "open",
+    "reference_outputs_filled": 152,
+    "reference_sha256": "728b80f9fb44f6528fbbb1634752f7dffb110121ea1668bddb267d50976f90ec",
+    "scope": "finite builtin tables"
+  },
+  "local_completion": {
+    "blocks": [
+      20216624,
+      20216624
+    ],
+    "equal_trace_sha256": "997e0220cdd188621e93c5bb4bd36ceae77c9c03799c776a9010960e9e7c2d91",
+    "original_complete": false,
+    "proposals_sha256": "86331b546c5876f6ea608aec59bf1afa51efdf851fa070a3a0c52f787def1d76",
+    "proposed_outputs": 152,
+    "runner_sha256": "d8b7aaf170ad6657e4fdab334f06a113db08f0ba95946287e1f49ea7f5d6541a",
+    "scope": "Local alternative memory only. Prover memory unknown.",
+    "source_sha256": "285e372775ce9b035c06eaa3dd4d5987721a796921182626f27587b52369f998",
+    "steps": 179202
+  },
+  "modular_batches": {
+    "add_mod": {
+      "attribution": {
+        "advanced_by_exit": {},
+        "contract_coverage": "excluded",
+        "rows_outside_calls": 0,
+        "rows_without_port": 0,
+        "windows": []
+      },
+      "batches": 0,
+      "longest": 0,
+      "rows": 0
+    },
+    "mul_mod": {
+      "attribution": {
+        "advanced_by_exit": {},
+        "contract_coverage": "excluded",
+        "rows_outside_calls": 0,
+        "rows_without_port": 0,
+        "windows": []
+      },
+      "batches": 0,
+      "longest": 0,
+      "rows": 0
+    }
+  },
+  "output_header": [
+    "0xd25961cce4ed848b07111fdd4e85e35e4d734ea9403a2bd19d02a1ae9b3342",
+    "0x4b30875c09718e23a67df63020497d28673ca711aeeff42612a2cb0e3571b2f",
+    "0x1347b2f",
+    "0x1347b30",
+    "0x15e3fd0a1e51f8868b42a645044174a84b4b17462e7b1d8c973236b713e6783",
+    "0x27068ffebc32eaf010923cc08a696195db429754c56a43a1fb034bc62fb554d",
+    "0x0",
+    "0x5b3bc83b3a47231aa5f15e73309ef7e09e087bd4ace767656fe5d713f6e2d7a",
+    "0x0",
+    "0x1"
+  ],
+  "records": {
+    "bitwise": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        0,
+        0,
+        0
+      ],
+      "complete": 0,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        0,
+        0
+      ],
+      "partial": 0,
+      "rows": 0
+    },
+    "ec_op": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        3,
+        3
+      ],
+      "complete": 3,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        0
+      ],
+      "partial": 0,
+      "rows": 3
+    },
+    "pedersen": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [
+        528
+      ],
+      "complete": 528,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0
+      ],
+      "partial": 0,
+      "rows": 528
+    },
+    "poseidon": {
+      "candidate_fills_sha256": "86331b546c5876f6ea608aec59bf1afa51efdf851fa070a3a0c52f787def1d76",
+      "checked_outputs": [
+        94,
+        18,
+        18
+      ],
+      "complete": 18,
+      "inputs_only": 0,
+      "missing_outputs": [
+        0,
+        76,
+        76
+      ],
+      "partial": 76,
+      "rows": 94
+    },
+    "range_check": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [],
+      "complete": 6895,
+      "inputs_only": 0,
+      "missing_outputs": [],
+      "partial": 0,
+      "rows": 6895
+    },
+    "range_check96": {
+      "candidate_fills_sha256": null,
+      "checked_outputs": [],
+      "complete": 0,
+      "inputs_only": 0,
+      "missing_outputs": [],
+      "partial": 0,
+      "rows": 0
+    }
+  },
+  "replay": {
+    "attempts": 2,
+    "blocks": [
+      20216624,
+      20216624
+    ],
+    "calls": 2,
+    "checks": 20,
+    "contract_syscalls": 0,
+    "deployments": 0,
+    "final_root": "0x4b30875c09718e23a67df63020497d28673ca711aeeff42612a2cb0e3571b2f",
+    "initial_root": "0xd25961cce4ed848b07111fdd4e85e35e4d734ea9403a2bd19d02a1ae9b3342",
+    "instances": {
+      "add_mod": 0,
+      "bitwise": 0,
+      "ec_op": 3,
+      "ecdsa": 0,
+      "mul_mod": 0,
+      "pedersen": 4,
+      "poseidon": 0,
+      "range_check": 49,
+      "range_check96": 0,
+      "segment_arena": 0
+    },
+    "lean_frames_sha256": "20307ba9d5db573528487bb38aa3b768353c2981f2cbda4e771361a884b627df",
+    "lean_steps": 179202,
+    "library_syscalls": 0,
+    "modular_windows": {
+      "add_mod": [],
+      "mul_mod": []
+    },
+    "outcomes": {
+      "no_slots": 0,
+      "returned": 2
+    },
+    "own": {
+      "add_mod": 0,
+      "bitwise": 0,
+      "ec_op": 0,
+      "mul_mod": 0,
+      "pedersen": 524,
+      "poseidon": 94,
+      "range_check": 0,
+      "range_check96": 0
+    },
+    "profile": "snapshot",
+    "program_hash": "0x1420d23187254d4dcf4006fa6ad997b0728f845416bcfd1478c7e8f804fb429",
+    "rejected": {
+      "O1": 22,
+      "O2": 8,
+      "O3": 20,
+      "O4": 16,
+      "O5": 20,
+      "O6": 1
+    },
+    "replacements": 0,
+    "sha256": "285e372775ce9b035c06eaa3dd4d5987721a796921182626f27587b52369f998",
+    "slots": {
+      "ec_op": 1,
+      "pedersen": 1,
+      "range_check": 2
+    },
+    "split": 6846,
+    "steps": 179202,
+    "stop": 6895
+  }
+}

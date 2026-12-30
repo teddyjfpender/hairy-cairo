@@ -8,9 +8,9 @@
    "entry_points": {
     "constructor constructor": "accepted",
     "external __execute__": "HOST-TYPE: statement 809: withdraw_gas on a counter that has no known bound",
-    "external __validate__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
-    "external __validate_declare__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)",
-    "external __validate_deploy__": "HOST-TYPE: OBL-AUTO-SAFE: statement 612: incorrect inputs for u32_eq (operands: raw 1; typed 1)"
+    "external __validate__": "HOST-TYPE: OBL-AUTO-TYPE: statement 990: no typing rule for ec_state_try_finalize_nz or its arguments (operands: raw 3)",
+    "external __validate_declare__": "HOST-TYPE: OBL-AUTO-TYPE: statement 990: no typing rule for ec_state_try_finalize_nz or its arguments (operands: raw 3)",
+    "external __validate_deploy__": "HOST-TYPE: OBL-AUTO-TYPE: statement 990: no typing rule for ec_state_try_finalize_nz or its arguments (operands: raw 3)"
    },
    "on_request": {
     "claims": [

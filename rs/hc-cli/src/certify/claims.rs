@@ -480,37 +480,43 @@ pub(super) const PREMISES: [(&str, &str); 13] = [
     ),
     (
         "air.range_check",
-        "Only for finished-calls and finished-calls-listed. The range check builtin holds only numbers below 2^128 in \
-         the part of its memory that the call uses. Starknet joins the parts of all calls, and nobody \
-         has reviewed our argument for that yet.",
+        "Only for finished-calls and finished-calls-listed. The call's range check pointers \
+         satisfy P <= Q < 2^64. Every cell from P up to but excluding Q is below 2^128.",
     ),
     (
         "air.pedersen",
-        "Only for finished-calls and finished-calls-listed. The Pedersen builtin computes that hash.",
+        "Only for finished-calls and finished-calls-listed. The call's records use one fixed \
+         function F.pedersen. Its agreement with Pedersen is assumed.",
     ),
     (
         "air.poseidon",
-        "Only for finished-calls and finished-calls-listed. The Poseidon builtin computes that hash.",
+        "Only for finished-calls and finished-calls-listed. The call's records use one fixed \
+         function F.poseidon. Its agreement with the Poseidon permutation is assumed.",
     ),
     (
         "air.bitwise",
-        "Only for finished-calls and finished-calls-listed. The bitwise builtin computes correct results.",
+        "Only for finished-calls and finished-calls-listed. Each bitwise record of the call \
+         gives the AND, XOR and OR of its inputs.",
     ),
     (
         "air.ec_op",
-        "Only for finished-calls and finished-calls-listed. The elliptic curve builtin computes correct results.",
+        "Only for finished-calls and finished-calls-listed. The call's records use one fixed \
+         function F.ecOp. Its agreement with the elliptic curve operation is assumed.",
     ),
     (
         "air.range_check96",
-        "Only for finished-calls and finished-calls-listed. The range check for 96-bit numbers is valid.",
+        "Only for finished-calls and finished-calls-listed. Each cell of the call's RangeCheck96 \
+         segment is below 2^96.",
     ),
     (
         "air.add_mod",
-        "Only for finished-calls and finished-calls-listed. The builtin for modular addition is correct.",
+        "Only for finished-calls and finished-calls-listed. An AddMod pointer in the signature \
+         requires a separate batch addition premise. These checks refuse circuit evaluation and failure proofs.",
     ),
     (
         "air.mul_mod",
-        "Only for finished-calls and finished-calls-listed. The builtin for modular multiplication is correct.",
+        "Only for finished-calls and finished-calls-listed. A MulMod pointer in the signature \
+         requires a separate batch multiplication premise. These checks refuse circuit evaluation and failure proofs.",
     ),
     (
         "class_prices",
@@ -550,11 +556,15 @@ impl Assumption {
     }
 }
 
-fn scope(name: &str) -> &'static str {
+fn scope(name: &str, class: bool) -> &'static str {
     match name {
         "allocation" => "New memory never overlaps memory that is in use.",
         "comparison_token" => "The result of a comparison is used as that operation requires.",
         "deferred" => "A later part of the program or its caller finishes a check.",
+        "external_air" if class => {
+            "Builtin records used by the function are valid. Hash and curve functions are fixed. \
+             Their agreement with Starknet is assumed. For shared segments see O1 to O6."
+        }
         "external_air" => {
             "Builtins such as Pedersen, Poseidon and bitwise compute correct results."
         }
@@ -563,6 +573,10 @@ fn scope(name: &str) -> &'static str {
             "The code that receives a returned block of words checks their range."
         }
         "external_cheatcode" => "The test host gives valid answers to cheatcodes.",
+        "external_circuit" if class => {
+            "Modular arithmetic needs separate batch checks for AddMod and MulMod. The checks \
+             for finished calls refuse circuit evaluation and failure proofs."
+        }
         "external_circuit" => "The builtins for modular arithmetic compute correct results.",
         "external_debug" => "Debug output is valid. It is not checked.",
         "external_dictionary" => {
@@ -573,6 +587,9 @@ fn scope(name: &str) -> &'static str {
         }
         "external_empty_enum" => "Nobody passes a value of a type that has no values.",
         "external_random" => "The runner chooses the start point of elliptic curve sums correctly.",
+        "external_rc96" if class => {
+            "Each RangeCheck96 cell used by the function is below 2^96. For shared segments see O1 to O6."
+        }
         "external_rc96" => "The range check for 96-bit numbers is valid.",
         "external_squash" => "The runner supplies valid data when a dictionary is closed.",
         "external_system" => {
@@ -582,6 +599,10 @@ fn scope(name: &str) -> &'static str {
             "The gas charges agree with the declared gas model. With two or more dictionaries, the \
              official runner breaks one rule of this model in some runs, and the gas counter can \
              then be too high."
+        }
+        "range_check" if class => {
+            "The function gets the right part of the range check segment and each cell in it is \
+             below 2^128. For shared segments see O1 to O6."
         }
         "range_check" => {
             "Every cell of the range check builtin holds a number below 2^128, and the program gets \
@@ -640,7 +661,8 @@ pub(super) fn special(name: &str, more: &str) -> Assumption {
         }
         "range_bounds" => {
             "Only for the claim optimized-to-original. The checker could not follow the range check \
-             pointer through this program, so the bound of each checked cell is assumed."
+             pointer through this program. Each checked cell is assumed below 2^128 at its \
+             point of use. O1 to O6 alone do not establish these bounds."
         }
         "curve_points" => {
             "Only for the claim optimized-to-original. The builtin for elliptic curves returns points \
@@ -690,7 +712,7 @@ pub(super) fn assumptions(scopes: &Value, metered: bool, class: bool) -> Vec<Ass
     rows.extend(scopes.as_object().into_iter().flatten().map(|(name, count)| Assumption {
         name: name.clone(),
         count: count.as_u64(),
-        text: scope(name).to_owned(),
+        text: scope(name, class).to_owned(),
     }));
     rows
 }

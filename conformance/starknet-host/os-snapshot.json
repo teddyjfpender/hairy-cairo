@@ -1,0 +1,15 @@
+{
+  "hairy_cairo": "62a123441721ffbfc561b3c1aab5e141f04c68ad",
+  "sequencer": "1e9fb7a3c3aca31105a997a0f41e9928db913bc8",
+  "cairo_lang": "0.14.3a3",
+  "chain_id": 1,
+  "block": 26730172,
+  "timestamp": 1798477199,
+  "block_hash": "0xca2460bb2636aeb99e7f827eca4d57b9cb27cbb3c62e1d8d947006b8a69fbb67",
+  "proxy": "0xc662c410C0ECf747543f5bA90660f6ABeBD9C8c4",
+  "implementation": "0x73352c6228ec1dcf737973db9822bb8e8a465c99",
+  "os": "0x01420d23187254d4dcf4006fa6ad997b0728f845416bcfd1478c7e8f804fb429",
+  "aggregator": "0x03e4ce8340259e374200ed856e597a0c0b268d1021119d33573d7c759c5320f9",
+  "aggregator_with_prefix": "0x02526c12112a2d7f57f7ae74af7be1fe1b2766e4c34b0c88ceda16b70ed2d6c2",
+  "observed_via": ["https://eth.drpc.org", "https://eth-mainnet.public.blastapi.io"]
+}
