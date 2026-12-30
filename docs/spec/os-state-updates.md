@@ -17,7 +17,9 @@ storage reads or writes within a block, or verify a proof.
 All 1,500 contract roots matched. The 21,288 storage writes below count a
 key each time it changes across a block boundary. They span 8,102 distinct
 contract and key pairs. The computation used the pinned native library
-described below and required 111 additional sibling paths for deletions.
+described below. Reproducing the full check takes 372 initial multiproofs,
+including 104 for additional alias lookups, and 111 sibling paths for
+deletions. All 483 requests refer to the same initial height.
 
 | Checked item | Count |
 | --- | ---: |
@@ -78,6 +80,12 @@ and compares the exact changed mapping and counter with the reported diff.
 A block with no new allocations must have no alias changes. This check
 covers the eligible keys in the interval. It leaves earlier allocation
 history and unrelated entries in the initial tree outside its scope.
+
+The interval touched 4,976 eligible keys. The initial proofs showed that
+3,305 already had aliases. The checker reproduced the exact allocation of
+the remaining 1,671 aliases over 518 blocks, advancing the counter from
+320,928,506 to 320,930,177. It found no new allocation in the other 982
+blocks.
 
 ## Reproduction
 
