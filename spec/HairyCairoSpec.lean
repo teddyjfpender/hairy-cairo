@@ -15,6 +15,7 @@ import HairyCairoSpec.Trust.OsChain
 import HairyCairoSpec.Trust.OsTasks
 import HairyCairoSpec.Trust.OsBatch
 import HairyCairoSpec.Trust.OsBatchVisit
+import HairyCairoSpec.Trust.OsBatchProjection
 import HairyCairoSpec.Trust.OsBatchExecutedFailure
 import HairyCairoSpec.Trust.OsBatchExecution
 import HairyCairoSpec.Trust.OsBatchFailure
