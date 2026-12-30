@@ -11,6 +11,40 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import os_generate as driver  # noqa: E402
+import os_snos as snos  # noqa: E402
+
+
+class Preparation(unittest.TestCase):
+    def test_prepared_tree_is_exact_and_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)/"snos"
+            files = {"a/b": (b"contents", True), "Cargo.lock": (b"locked", False)}
+            snos.prepare(files, out)
+            (out/"target").mkdir()
+            (out/"target"/"build").write_bytes(b"generated")
+            snos.check(files, out)
+            with self.assertRaisesRegex(ValueError, "destination exists"):
+                snos.prepare(files, out)
+            (out/"a/b").chmod(0o644)
+            with self.assertRaisesRegex(ValueError, "changed file"):
+                snos.check(files, out)
+            (out/"a/b").chmod(0o755)
+            (out/"unknown").touch()
+            with self.assertRaisesRegex(ValueError, "unexpected file"):
+                snos.check(files, out)
+            (out/"unknown").unlink()
+            (out/"Cargo.lock").write_bytes(b"other")
+            with self.assertRaisesRegex(ValueError, "changed file"):
+                snos.check(files, out)
+            (out/"Cargo.lock").unlink()
+            with self.assertRaisesRegex(ValueError, "missing files"):
+                snos.check(files, out)
+
+    def test_wrong_checkout_refused_before_export(self):
+        with patch.object(snos.subprocess, "check_output", return_value="other") as git:
+            with self.assertRaisesRegex(ValueError, "SNOS tree"):
+                snos.sources(Path("."))
+            self.assertEqual(git.call_count, 1)
 
 
 class Generation(unittest.TestCase):

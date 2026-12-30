@@ -92,10 +92,10 @@ before building against the [pinned lockfile](https://github.com/keep-starknet-s
 The [generator](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c04ba609ac70df1f42910673117b6dc/crates/core/generate-pie/src/main.rs)
 logs its RPC URL. Keep credentials out of URLs and shared logs.
 
-The following generation procedure remains **untested**. A single storage-proof request
+The commands below use the upstream native feature. For the isolated
+[VM build](os-generate.md#build-with-cairo-vm-execution) use the same archive checks. A single storage-proof request
 for address 1 at 20,216,429 succeeded on the endpoint above. Availability for every
-state read, class and proof is unverified. We did not build SNOS locally. No matching
-December PIE was available for this test. After building SNOS, use the
+state read, class and proof is unverified. The upstream native profile remains untested. After building SNOS, use the
 [generation driver](os-generate.md) to verify individual blocks from the plan and save
 the evidence alongside each archive. The final two commands below show how to run a
 single input manually.

@@ -6,6 +6,42 @@ and the runner, Cairo environment and Lean modules used by [OS replay](os-replay
 and [record verification](os-records.md). Use trusted binaries and a private working directory
 outside the checkout. Allow enough space for the PIEs, replay traces and temporary copies.
 
+## Build with Cairo VM execution
+
+The upstream generator enables the RPC client's `cairo_native` feature.
+The [preparation tool](../../tools/os_snos.py) offers a smaller build for
+hosts without LLVM 19 and MLIR. It reads the pinned Git object into a new
+directory and changes just one dependency declaration. It removes
+`features = ["cairo_native"]` from the `rpc-client` dependency of
+`generate-pie`. No Rust, Cairo or lockfile bytes change. VM execution still
+has to produce the pinned program and the checked boundary states.
+
+Use a trusted Git clone, Cargo configuration and toolchain. Activate the
+[Python environment](os-replay.md#reproduction) for `cairo-compile` 0.14.3a3.
+Build only the generator package. Selecting the whole workspace can enable
+native execution through other members.
+
+```sh
+git clone --depth 1 --branch v0.14.4-alpha.0 \
+  https://github.com/keep-starknet-strange/snos.git "$work/upstream"
+python3 -I tools/os_snos.py --source "$work/upstream" --out "$work/snos"
+(
+  set -eu
+  cd "$work/snos"
+  export RUSTUP_TOOLCHAIN=1.96.0
+  cargo build --locked --release -p generate-pie
+)
+python3 -I tools/os_snos.py --source "$work/upstream" --check "$work/snos"
+sha256sum "$work/snos/target/release/generate-pie"
+```
+
+The source check compares all 95 files, including executable bits, to the
+prepared tree. It excludes the top-level `.git` and `target` directories.
+Record the compiler, environment, build profile and executable digest
+separately. A source check cannot attest to the binary. For a lower-cost
+debug build, set `CARGO_PROFILE_DEV_DEBUG=0`, `CARGO_INCREMENTAL=0` and
+`CARGO_BUILD_JOBS=1`, omit `--release` and use `target/debug/generate-pie`.
+
 ## Select inputs
 
 Use one of these plans after checking the inventory. Every mode uses a separate
