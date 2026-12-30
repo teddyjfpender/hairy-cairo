@@ -59,7 +59,7 @@ string at the point where the Sierra hash is recomputed.
   HairyCairoChecker.SierraCasm.Sierra)
 os_python="$work/env/bin/python"
 class_hash=0x6d56db9771759b984ccac52e737641c9d670b10787d1835cbd6bc6f860ce72e
-"$os_python" -IB tools/check_os_circuits.py --class-hash "$class_hash" \
+"$os_python" -IB tools/check_os_circuits.py --lean --class-hash "$class_hash" \
   --sierra "$class_cache" --oracle "$oracle" --runner "$runner" \
   conformance/starknet-host/os-20217010.zip
 ```
@@ -79,26 +79,53 @@ Each nonempty selected pair of modular slices must be exhausted by
 consecutive advances in trace order. The current reader supports
 direct buffers, two nonempty tables and the success exit. If the
 class uses an unsupported shape or leaves rows unattributed the
-command fails. The class and trace projection, relocation and call
-attribution in this command are Python checks. Its Lean phase consumes
-only the projected records. The parent call's full dispatch proof is
-a separate conditional theorem.
+command fails. Python extracts the class and trace projection,
+relocates the addresses and attributes the slices to calls.
 
-Add `--lean` for the complete CPU and dispatch checks on the same
-replay. In this mode the Lean frame records must match the segmented
-reader, including the ten validation rows and both pointer vectors.
-The report separates the local evaluator step count (`steps`) from
-the entire run (`all_steps`) and the full trace check (`lean_steps`,
-zero in the default mode).
+With `--lean` the command runs two Lean checks on evidence from the
+same secure VM invocation.
+
+1. `hc-os-trace` checks every CPU transition on the sparse PIE, the
+   complete call partition, December setup and exit, compiled dispatch
+   and validation, the pointer chains and both modular segments. The
+   segmented reader compares all returned `OS_FRAME` records, including
+   each call's ten validation rows and both pointer vectors.
+2. `check_os_circuits.lean` checks the projected evaluator steps, code,
+   arguments and equations for the named class. The full trace check
+   alone does not identify any Sierra statement. Agreement of the two
+   inputs is checked by the driver and is a hypothesis of `in_call`.
+
+Omit `--lean` to skip the first check. The evaluator check always runs.
+This command uses no reference table for missing ordinary builtin outputs.
+It leaves class certification and the proof system's obligations open.
+
+## Evidence for block 20,217,010
 
 In the December block 20,217,010 replay, zero-based call 7 of 49
 contained all 45 pairs of batches. The 45 evaluator fragments visited
 18 distinct Sierra statements and 11 circuit types. Their 990 steps
 used 2,419 AddMod and 2,286 MulMod rows, including 55,238 cells in
 the arithmetic projection. Adding the code and execution cells gave
-56,451 distinct observations. The unrelocated trace contained
-1,989,722 steps and had SHA-256
-`3bdf781e9a0ae0acf89852cb01e015500a4edf941e32cf474a0f45a154f33ebc`.
+56,451 distinct observations. The full check covered 1,989,722
+transitions (`lean_steps = all_steps`) and all 49 dispatches. The
+990 local transitions (`steps`) are included in this total.
+
+The integrated run's projection matched a separate extraction from
+an earlier secure replay byte for byte. The archive, raw trace and
+frame hashes agree with the [saved block evidence](../../conformance/starknet-host/os-20217010.json).
+The [circuit driver](../../tools/check_os_circuits.py) hashes the files
+passed between stages. JSON uses sorted keys, compact separators and
+no trailing newline. The [replay reader](../../tools/check_os_replay.py)
+computes the frame digest after matching each line.
+
+| Report field | Bytes hashed with SHA-256 | Digest |
+| --- | --- | --- |
+| `sha256` | Input PIE ZIP before replay | `ec4c45263ee30224ef58c19d41c5018a130e670a331083ca1464bd9c6818412e` |
+| `casm_sha256` | Rebuilt class in compact JSON, including hints | `860f5913f358c5a5a371021fe761a06fd43f646f6589207f6bbfc9ad204d5f76` |
+| `trace_sha256` | VM output before relocation, four little-endian u64 words per row for PC segment, PC offset, AP and FP | `3bdf781e9a0ae0acf89852cb01e015500a4edf941e32cf474a0f45a154f33ebc` |
+| `lean_frames_sha256` | Matched ASCII `OS_FRAME` lines in call order, each ending in LF | `4457bfb93ae2151e32c6a4ae8f0224f3f70d47a40d53e7bae3fde333e202c74c` |
+| `observations_sha256` | Four segment endpoints followed by address and value pairs in increasing address order, space-separated decimal fields with LF per line | `c0083e7177e03310033b6f16d83c6834342260a790e7774e96930ca708482357` |
+| `visits_sha256` | Call slices and sampled fragments in compact JSON, including references, statement and type IDs, branch targets and all registers | `dc5e70856792d4dfd81e5b244bd02beb614192a4da6eae2b2bf24661bcb1099e` |
 
 ## Negative controls
 
