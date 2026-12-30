@@ -99,18 +99,43 @@ still apply, including missing reverted subtrees. A discrepancy aborts the
 measurement. A plan, a trace count and a historical archive contribute no
 verified calls.
 
+## Transaction information in each live replay
+
+Live mode carries the 4,065 checked V3 transactions forward from the
+[block commitments](os-block-commitments.md). The map uses each recomputed
+transaction hash exactly once and retains the account address and completed
+payload. This includes the twelve Invoke transactions with proof facts
+recovered from the sequencer record. The transaction commitment covers
+the signatures. The map reaches the observer only after the whole chain
+matches the pinned Core output.
+
+For each actual dispatch, the observer uses the ordered RPC invocation
+to select the transaction and expected selector. It follows the execution
+context in VM memory, checks that selector and compares all 19 cells of
+[TxInfo][txinfo]. The scalar checks cover version, account, zero legacy
+maximum fee, transaction hash, chain identifier, nonce, tip and both data
+availability modes. The five start/end pairs must encode valid spans.
+The observer checks lengths and every ordered word of the signature,
+resource bounds in OS order, paymaster data, account deployment data and
+proof facts. For the seven Deploy Account transactions, the account is
+the address computed from the class, salt and constructor calldata. Their
+account deployment span must be empty. Constructor calldata is checked
+in the constructor invocation before validation.
+
+A missing, extra or mismatched frame fails the replay. The per-PIE and
+aggregate `tx_info_frames` counts must equal the corresponding `calls`
+counts. The checkpoint mode checks commitments without making VM claims.
+The earlier live measurement at `a333149` predates this additional binding
+and the constructor-first ordering of Deploy Account traces.
+
 ## Transaction information in the included PIE
 
-A separate [offline check](../../tools/test_os_tx_info.py) covers all eight
-dispatches in the [included execution](os-replay.md#december-replay) at
-height 20,217,068. It reads each execution context from a new secure replay,
-checks the selector and compares the [TxInfo structure][txinfo] with the
-corresponding committed Invoke V3 payload. The comparison covers version,
-account, zero legacy maximum fee, signature, transaction hash, chain identifier,
-nonce, all three resource bounds, tip, paymaster data, both data availability
-modes, account deployment data and proof facts. It checks the length and
-ordered contents of each span. Both transactions had two signature words,
-nine resource-bound words and empty paymaster, deployment and proof-fact spans.
+The [offline check](../../tools/test_os_tx_info.py) exercises this observer
+on all eight dispatches in the [included execution](os-replay.md#december-replay)
+at height 20,217,068. Both Invoke transactions had two signature words,
+nine resource-bound words and empty paymaster, deployment and proof-fact
+spans. Synthetic memory tests cover a computed deployment address and
+nonempty proof facts. These controls give no deployed VM observations.
 
 The [fixture](../../conformance/starknet-host/os-tx-info.json) contains the
 block with receipts, its traces, state update and the ten preceding headers
@@ -128,6 +153,14 @@ Omitting `--runner` skips the VM comparison. The offline test ties the
 headers to this pinned archive. The combined public checks above independently
 link those headers to Core. Comparing signature words does not verify a
 signature. This test contributes no additional replay volume.
+
+A separate secure VM replay check against locally regenerated archives
+matched the new observer on 4, 9 and 8 frames at 20,216,429, 20,216,734
+and 20,217,068, respectively. Those checks covered five Invoke transactions
+and included the local header, block commitments, class tables and dispatch
+comparisons. They did not rerun Lean or the live chain checks. The last
+height overlaps the included execution. These counts do not qualify any
+additional heights or exercise a Deploy Account transaction.
 
 ## Interpret the JSON
 

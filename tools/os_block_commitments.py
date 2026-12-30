@@ -310,7 +310,7 @@ def compare_storage(reported, storage, history, n, updates, url):
     return unchanged
 
 
-def check_block(block, traces, update, history, previous_alias, updates, url, feeder, config):
+def check_block(block, traces, update, history, previous_alias, updates, url, feeder, config, *, txs_out=None):
     n = block["block_number"]
     same(f"state block at {n}", word(update["block_hash"]), word(block["block_hash"]))
     same(f"state root at {n}", word(update["new_root"]), word(block["new_root"]))
@@ -320,6 +320,7 @@ def check_block(block, traces, update, history, previous_alias, updates, url, fe
     same(f"state diff at {n}", state_hash, word(block["state_diff_commitment"]))
     next_alias = alias_changes(deployed, nonces, storage, previous_alias)
     transactions, receipts, events = [], [], []
+    payloads = {}
     constructors, seen_nonces, writes = {}, {}, {}
     count = Counter(nonces=len(nonces), storage_writes=sum(map(len, storage.values())), deployments=len(deployed))
     for pair, trace in zip(block["transactions"], traces, strict=True):
@@ -330,6 +331,8 @@ def check_block(block, traces, update, history, previous_alias, updates, url, fe
             tx = complete_facts(tx, expected, n, word(block["block_hash"]), updates, feeder)
             digest, account = transaction_hash(tx)
         same(f"transaction hash at {n}", digest, expected)
+        require(digest not in payloads, f"duplicate transaction at {n}")
+        payloads[digest] = tx, account
         same("fee token configuration", config_hash(word(receipt["events"][-1]["from_address"])), config)
         if tx.get("proof_facts"):
             check_facts(tx["proof_facts"], n, history, config)
@@ -358,6 +361,9 @@ def check_block(block, traces, update, history, previous_alias, updates, url, fe
     for name, leaves in (("transaction", transactions), ("receipt", receipts), ("event", events)):
         same(f"{name} commitment at {n}", indexed_root(leaves), word(block[name + "_commitment"]))
         count[name + "s"] = len(leaves)
+    if txs_out is not None:
+        require(txs_out.keys().isdisjoint(payloads), f"duplicate transaction across blocks at {n}")
+        txs_out.update(payloads)
     return count, next_alias, (deployed, nonces, storage)
 
 
@@ -394,7 +400,7 @@ def previous_headers(cache, updates, url, parent, old_hash):
     return history
 
 
-def verify(cache, updates, url, feeder, *, checked=None, diffs_out=None):
+def verify(cache, updates, url, feeder, *, checked=None, diffs_out=None, txs_out=None):
     same("cairo-lang", version("cairo-lang"), json.loads(corpus.SNAPSHOT.read_text())["cairo_lang"])
     output = json.loads(corpus.BINDING.read_text())["output"]
     before, after, parent, last, old, new = map(word, output[:6])
@@ -406,6 +412,8 @@ def verify(cache, updates, url, feeder, *, checked=None, diffs_out=None):
     same("parent root", history[parent][1], before)
     previous_hash, previous_root, alias_counter = old, before, None
     counts, digest = Counter(blocks=0), hashlib.sha256()
+    # Keep completed payloads private until the entire header chain reaches the pinned Core output.
+    payloads = {} if txs_out is not None else None
     for n in range(parent + 1, last + 1):
         block, traces = [json.loads((cache / f"{n}-{method}.json").read_bytes()) for method in corpus.METHODS]
         update = identity.read(updates, n)
@@ -415,7 +423,8 @@ def verify(cache, updates, url, feeder, *, checked=None, diffs_out=None):
         previous_hash, previous_root = block_hash(block), word(block["new_root"])
         same(f"header at {n}", previous_hash, word(block["block_hash"]))
         history[n] = previous_hash, previous_root
-        row, alias_counter, diff = check_block(block, traces, update, history, alias_counter, updates, url, feeder, config)
+        row, alias_counter, diff = check_block(block, traces, update, history, alias_counter, updates, url,
+                                               feeder, config, txs_out=payloads)
         if diffs_out is not None:
             diffs_out[n] = diff
         digest.update(canonical([n, hex(previous_hash), row]) + b"\n")
@@ -426,6 +435,10 @@ def verify(cache, updates, url, feeder, *, checked=None, diffs_out=None):
     same("Core final state", previous_root, after)
     same("Core final hash", previous_hash, new)
     same("inventory blocks", counts["blocks"], len(entries))
+    if txs_out is not None:
+        same("transaction coverage", len(payloads), counts["transactions"])
+        require(txs_out.keys().isdisjoint(payloads), "duplicate transaction in output")
+        txs_out.update(payloads)
     return dict(first=parent + 1, last=last, **counts, observations_sha256=digest.hexdigest())
 
 

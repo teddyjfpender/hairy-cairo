@@ -146,6 +146,7 @@ class Qualification(unittest.TestCase):
         self.assertIsNone(args.starknet)
         self.addresses.assert_called_once_with(self.cache/"address-proofs", self.entries, self.classes,
                                                self.roots, None, compress=self.compress.return_value)
+        self.assertIsNone(self.blocks.call_args.kwargs["txs_out"])
         self.assertIs(self.blocks.call_args.kwargs["diffs_out"], self.transition.call_args.args[2])
         self.assertIs(self.transition.call_args.args[1], self.roots)
         self.legacy.assert_called_once_with(self.cache, self.classes)
@@ -198,9 +199,12 @@ class Qualification(unittest.TestCase):
         self.assertEqual(job.eth, ["https://eth.invalid"])
         self.assertEqual(job.starknet, "https://rpc.invalid")
         observer = job.observe_class
+        self.assertIs(observer.transactions, self.blocks.call_args.kwargs["txs_out"])
+        self.assertIs(observer.entries, self.entries)
         observer.header = self.header
         observer.bounds = [(0, 0, 1)]
         observer.calls = 1
+        observer.tx_info_frames = 1
         observer.actual = self.contexts[12]
         snapshot = json.loads(qualify.corpus.SNAPSHOT.read_text())
         summary = dict(steps=10, lean_steps=10, blocks=[12, 12], initial_root="0x1", final_root="0x2",
@@ -219,6 +223,7 @@ class Qualification(unittest.TestCase):
         self.assertEqual(data["gates"]["volume"], "failed")
         self.assertEqual(data["status"], "failed")
         self.assertEqual(data["vm"]["totals"]["calls"], 1)
+        self.assertEqual(data["vm"]["totals"]["tx_info_frames"], 1)
         self.assertEqual(data["evidence"][0]["replay"]["dispatch"]["calls"], 1)
         self.replay.assert_called_once()
 
@@ -234,7 +239,12 @@ class Qualification(unittest.TestCase):
             row["archive"]["sha256"] = "replacement"
             return row
 
-        for implementation in (wrong, lambda *_: {"replay": {}}):
+        def missing_frame(job, callback):
+            row = self.simulated(job, callback)
+            job.observe_class.tx_info_frames = 0
+            return row
+
+        for implementation in (wrong, missing_frame, lambda *_: {"replay": {}}):
             self.replay.side_effect = implementation
             data = qualify.run(qualify.parse(self.base + self.live))
             self.assertEqual(data["gates"]["verified_pies"], "failed")
@@ -247,7 +257,7 @@ class Qualification(unittest.TestCase):
                                                                (100, 9999, 1, False, True),
                                                                (100, 10_000, 0, True, False),
                                                                (100, 10_000, 1, True, True)):
-            sample = dict(row, calls=calls, replacements=replacements)
+            sample = dict(row, calls=calls, tx_info_frames=calls, replacements=replacements)
             data = qualify.measure([dict(replay=sample)], set(range(blocks)))
             self.assertEqual((data["volume"], data["branches"]), (volume, branches))
 

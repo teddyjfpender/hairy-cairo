@@ -15,6 +15,7 @@ import os_corpus as corpus  # noqa: E402
 import os_dispatch as dispatch  # noqa: E402
 import os_evidence as evidence  # noqa: E402
 import os_state_updates as updates  # noqa: E402
+from os_class_state import tag, word  # noqa: E402
 from os_corpus import canonical, require, same  # noqa: E402
 
 
@@ -126,10 +127,63 @@ def vm_classes(classes, selected):
     return result
 
 
+def check_tx(memory, ptr, digest, tx, account):
+    """new_syscalls.cairo TxInfo. Span comparisons include the length and all ordered felts."""
+    require(isinstance(ptr, dispatch.Ptr), "invalid TxInfo pointer")
+    same("V3 version", word(tx["version"]), 3)
+    if tx["type"] == "INVOKE":
+        same("authenticated sender", word(tx["sender_address"]), account)
+        deployment = blocks.words(tx["account_deployment_data"])
+    else:
+        same("deployment transaction", tx["type"], "DEPLOY_ACCOUNT")
+        # The account is the computed address. Constructor calldata belongs to the call.
+        deployment = []
+    expected = {0: 3, 1: account, 2: 0, 5: digest, 6: tag("SN_MAIN"),
+                7: word(tx["nonce"]), 10: word(tx["tip"])}
+    for i, name in ((13, "nonce"), (14, "fee")):
+        expected[i] = ("L1", "L2").index(tx[name + "_data_availability_mode"])
+    for offset, value in expected.items():
+        same(f"TxInfo word {offset}", dispatch.felt(memory[ptr+offset]), value)
+    bounds = []
+    for name, label in (("l1_gas", "L1_GAS"), ("l2_gas", "L2_GAS"), ("l1_data_gas", "L1_DATA")):
+        limit = tx["resource_bounds"][name]
+        bounds.extend([tag(label), word(limit["max_amount"]), word(limit["max_price_per_unit"])])
+    for offset, values in ((3, blocks.words(tx["signature"])), (8, bounds),
+                           (11, blocks.words(tx["paymaster_data"])), (15, deployment),
+                           (17, blocks.words(tx.get("proof_facts", [])))):
+        start, end = memory[ptr+offset], memory[ptr+offset+1]
+        size = dispatch.length(start, end)
+        same(f"TxInfo length {offset}", size, len(values))
+        for i, value in enumerate(values):
+            same(f"TxInfo span {offset} word {i}", dispatch.felt(memory[start+i]), value)
+
+
+def check_tx_frame(memory, site, digest, selector, transactions):
+    ctx = memory[site.fp-3]
+    require(isinstance(ctx, dispatch.Ptr), "invalid call context")
+    info = memory[ctx+4]
+    require(isinstance(info, dispatch.Ptr), "invalid execution info")
+    same("context selector", dispatch.felt(memory[info+4]), selector)
+    require(digest in transactions, "missing committed transaction")
+    check_tx(memory, memory[info+1], digest, *transactions[digest])
+
+
 class Observer(corpus.CheckClass):
+    def __init__(self, classes, contexts, transactions, entries):
+        super().__init__(classes, contexts)
+        self.transactions, self.entries = transactions, entries
+        self.tx_info_frames = 0
+
     def trace(self, stream, frames, memory):
         # The validated metadata places the first builtin, output, at segment 2.
         self.header = [dispatch.felt(memory[2, i]) for i in range(10)]
+        first, last = self.header[2]+1, self.header[3]
+        require(first <= last and first in self.entries and last in self.entries, "PIE outside transaction range")
+        expected = ((call, entry) for n in range(first, last+1)
+                    for call, entry in zip(self.dispatch[n], self.entries[n], strict=True))
+        for frame, (call, entry) in zip(frames, expected, strict=True):
+            check_tx_frame(memory, frame[0], call.transaction, word(entry[2]), self.transactions)
+            self.tx_info_frames += 1
         super().trace(stream, frames, memory)
 
 
@@ -144,8 +198,8 @@ def checked_header(words, bounds, roots):
     return {first - 1: hex(expected[0]), last: hex(expected[1])}
 
 
-def verify_pie(args, index, inputs, roots, entries, classes, contexts, covered):
-    observer = Observer(classes, contexts)
+def verify_pie(args, index, inputs, roots, entries, classes, contexts, transactions, covered):
+    observer = Observer(classes, contexts, transactions, entries)
     job = argparse.Namespace(action="verify", historical=False, lean=True, finalized=True,
                              runner=args.runner, starknet=args.starknet, eth=args.eth,
                              pie=args.pie[index], require_complete=args.require_complete, observe_class=observer)
@@ -167,6 +221,8 @@ def verify_pie(args, index, inputs, roots, entries, classes, contexts, covered):
     same("runner digest", row["runner_sha256"], inputs.hashes["runner"])
     same("verified program", state.word(summary["program_hash"]), state.word(row["snapshot"]["os"]))
     same("verified steps", summary["lean_steps"], summary["steps"])
+    same("TxInfo frame count", observer.tx_info_frames, summary["calls"])
+    summary["tx_info_frames"] = observer.tx_info_frames
     summary.update(observer.totals(summary["calls"], summary["blocks"]))
     covered.update(checked)
     return row
@@ -177,7 +233,7 @@ def measure(rows, covered):
     for row in rows:
         replay = row["replay"]
         outcomes.update(replay["outcomes"])
-        for key in ("calls", "steps", "checks", "contract_syscalls", "library_syscalls",
+        for key in ("calls", "tx_info_frames", "steps", "checks", "contract_syscalls", "library_syscalls",
                     "deployments", "replacements"):
             totals[key] += replay[key]
     totals["blocks"] = len(covered)
@@ -216,8 +272,9 @@ def run(args):
         gates[stage] = "passed"
 
         stage = "commitments"
-        diffs = {}
-        report[stage] = blocks.verify(args.cache, args.updates, None, None, checked=checked, diffs_out=diffs)
+        diffs, transactions = {}, {} if args.pie else None
+        report[stage] = blocks.verify(args.cache, args.updates, None, None, checked=checked,
+                                      diffs_out=diffs, txs_out=transactions)
         roots = state.boundaries(args.cache, args.proofs, None)
         same("last authenticated height", max(roots), height)
         inputs.check()
@@ -254,7 +311,7 @@ def run(args):
             report["evidence"] = rows
             report["require_complete"] = args.require_complete
             for i in range(len(args.pie)):
-                rows.append(verify_pie(args, i, inputs, roots, entries, selected, contexts, covered))
+                rows.append(verify_pie(args, i, inputs, roots, entries, selected, contexts, transactions, covered))
                 inputs.check()
             gates[stage] = "passed"
             report["vm"] = measure(rows, covered)

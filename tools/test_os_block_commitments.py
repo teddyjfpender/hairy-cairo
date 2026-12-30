@@ -1,5 +1,6 @@
 """Offline tests for the December block commitments. Use the OS Python to check real hashes."""
 from copy import deepcopy
+import gzip
 from importlib.util import find_spec
 import io
 import json
@@ -123,6 +124,78 @@ class December(unittest.TestCase):
         self.assertEqual(checks.state_commitment(deployed, nonces, storage), expected)
         storage[1].clear()
         self.assertNotEqual(checks.state_commitment(deployed, nonces, storage), expected)
+
+    def test_committed_transactions_published_only_for_complete_chain(self):
+        data = json.loads(checks.corpus.PIN.with_name("os-tx-info.json").read_bytes())
+        block, headers = data["block"], data["headers"]
+        n, parent = block["block_number"], headers[-1]
+        output = json.loads(checks.corpus.BINDING.read_text())["output"]
+        output[:6] = [parent["new_root"], block["new_root"], hex(n-1), hex(n),
+                      parent["block_hash"], block["block_hash"]]
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            for header in headers[:-1]:
+                (cache / f"header-{header['block_number']}.json").write_bytes(checks.canonical(header))
+            (cache / f"{n-1}-starknet_getBlockWithTxHashes.json").write_bytes(checks.canonical(parent))
+            for name, row in zip(checks.corpus.METHODS, (block, data["traces"]), strict=True):
+                (cache / f"{n}-{name}.json").write_bytes(checks.canonical(row))
+            (cache / f"{n}.json.gz").write_bytes(gzip.compress(checks.canonical(data["update"])))
+
+            def run(destination, last):
+                binding = cache / "binding.json"
+                binding.write_bytes(checks.canonical(dict(output=output[:5]+[last]+output[6:])))
+                with patch.object(checks.corpus, "BINDING", binding):
+                    checks.verify(cache, cache, None, None, checked=(n, {}, {n: []}), txs_out=destination)
+
+            txs = {}
+            with self.assertRaisesRegex(ValueError, "Core final hash"):
+                run(txs, "0x0")
+            self.assertEqual(txs, {})
+            run(txs, output[5])
+            self.assertEqual(txs, {checks.word(pair["receipt"]["transaction_hash"]):
+                                   (pair["transaction"], checks.word(pair["transaction"]["sender_address"]))
+                                   for pair in block["transactions"]})
+            with self.assertRaisesRegex(ValueError, "duplicate transaction"):
+                run(txs, output[5])
+
+    def test_completed_payload_reaches_tx_info_after_all_commitments(self):
+        # Build an internally consistent synthetic block with one omission like the 12 feeder recoveries.
+        data = json.loads(checks.corpus.PIN.with_name("os-tx-info.json").read_bytes())
+        block, traces, update = data["block"], data["traces"], data["update"]
+        n = block["block_number"]
+        config = checks.word(json.loads(checks.corpus.BINDING.read_text())["output"][7])
+        history = {h["block_number"]: (checks.word(h["block_hash"]), None) for h in data["headers"]}
+        facts = self.row["invoke_with_facts"]["proof_facts"]
+        facts[4:6] = [hex(n-10), hex(history[n-10][0])]
+        pair = block["transactions"][0]
+        completed = dict(pair["transaction"], proof_facts=facts)
+        digest, account = checks.transaction_hash(completed)
+        pair["receipt"]["transaction_hash"] = traces[0]["transaction_hash"] = hex(digest)
+        txs, receipts, events = [], [], []
+        for row in block["transactions"]:
+            receipt = row["receipt"]
+            key = checks.word(receipt["transaction_hash"])
+            txs.append(checks.poseidon_hash_many([key, *checks.words(row["transaction"]["signature"])]))
+            receipts.append(checks.receipt_leaf(key, receipt))
+            events.extend(checks.event_leaf(key, e) for e in receipt["events"])
+        for name, leaves in (("transaction", txs), ("receipt", receipts), ("event", events)):
+            block[name+"_commitment"] = hex(checks.indexed_root(leaves))
+        update["block_hash"] = block["block_hash"] = hex(checks.block_hash(block))
+        payloads = {}
+
+        def run(view):
+            with patch.object(checks, "complete_facts", return_value=completed) as recover:
+                checks.check_block(view, traces, update, history, None, None, None, None, config, txs_out=payloads)
+                recover.assert_called_once()
+
+        with self.assertRaisesRegex(ValueError, "event commitment"):
+            run(dict(block, event_commitment="0x0"))
+        self.assertEqual(payloads, {})
+        run(block)
+        self.assertEqual(payloads[digest], (completed, account))
+        self.assertNotIn("proof_facts", pair["transaction"])
+        with self.assertRaisesRegex(ValueError, "duplicate transaction across blocks"):
+            run(block)
 
     def test_v3_payload_changes(self):
         tx = self.row["transactions"][0]["transaction"]
