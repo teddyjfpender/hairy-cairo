@@ -1,4 +1,6 @@
 """Offline checks for the December class proof. Real hashes use the pinned OS environment."""
+import base64
+import gzip
 from importlib.util import find_spec
 import json
 from pathlib import Path
@@ -55,6 +57,60 @@ class Paths(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "remaining"):
             state.paths(self.nodes, 42, [self.left], lambda x, y: 42 if x == 271 else mock_hash(x, y))
 
+    def test_address_membership_and_absence(self):
+        roots = dict(contracts_tree_root=hex(42))
+        deployed = dict(class_hash="0x8", storage_root="0x5", nonce="0x6")
+        empty = dict(class_hash="0x0", storage_root="0x0", nonce="0x0")
+        contracts = dict(nodes=self.nodes, contract_leaves_data=[deployed, empty])
+        proof = dict(global_roots=roots, contracts_proof=contracts)
+        missing = hex((1 << 250) + 8)
+
+        def check():
+            pairs = {(8, 5): 43, (43, 6): 48, (48, 0): 1}
+            return state.address_leaves(roots, proof, [self.left, missing],
+                                        lambda x, y: pairs.get((x, y), mock_hash(x, y)))
+
+        self.assertEqual(check(), {self.left: "0x8", missing: None})
+        for field in deployed:
+            old = deployed[field]
+            deployed[field] = "0x7"
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "contract leaf"):
+                check()
+            deployed[field] = old
+        empty["nonce"] = "0x1"
+        with self.assertRaisesRegex(ValueError, "absent"):
+            check()
+        contracts["contract_leaves_data"].pop()
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            check()
+
+    def test_pre_and_post_class_selection(self):
+        rows = {10: [("0x7", 0, 0, 0, "CALL", 0, False, "0x1"),
+                     ("0xb", 2, 0, 0, "CALL", 0, False, "0x2"),
+                     ("0x8", 0, 0, 0, "DELEGATE", 1, False, "0x1")],
+                11: [("0x7", 0, 0, 0, "CALL", 0, False, "0x1")]}
+        classes = {"0x7": (False,), "0x8": (False,), "0xb": (True,)}
+        self.assertEqual(list(state.address_jobs(rows)), [
+            (9, 0, ["0x1", "0x2"]), (10, 0, ["0x1", "0x2"]), (11, 0, ["0x1"])])
+        mapping = {9: {"0x1": "0x7", "0x2": None}, 10: {"0x1": "0x7", "0x2": "0xb"}, 11: {"0x1": "0x7"}}
+        self.assertEqual(state.count_links(rows, classes, mapping), dict(
+            addresses=2, address_blocks=3, new_addresses=1, new_constructors=1, sierra_stable=2,
+            legacy_new=1, sierra_delegate_excluded=1))
+        for n, reason in [(9, "pre-block"), (10, "post-block"), (11, "post-block")]:
+            with self.subTest(n=n), self.assertRaisesRegex(ValueError, reason):
+                state.count_links(rows, classes, {**mapping, n: {**mapping[n], "0x1": "0x8"}})
+
+    def test_modular_declarations_keep_unobserved_entries(self):
+        table = {(0, "0x1"): (4, ("add_mod", "mul_mod")), (1, "0x1"): (2, ("mul_mod",)),
+                 (0, "0x3"): (6, ("range_check",))}
+        classes = {"0x2": (False, None, table), "0x3": (True, None, table)}
+        rows = {5: [("0x2", 0, "0x3", 0, "CALL", 0, False, "0x4"),
+                    ("0x2", 0, "0x1", 0, "CALL", 0, False, "0x5")]}
+        a, b = state.modular_entries(classes, rows)
+        self.assertEqual((a["offset"], a["builtins"]), (4, ("add_mod", "mul_mod")))
+        self.assertEqual(a["rpc_nodes"], [dict(block=5, index=1, call_type="CALL", address="0x5")])
+        self.assertEqual((b["kind"], b["rpc_nodes"]), ("L1_HANDLER", []))
+
     def test_invalid_felts(self):
         for x in ("-0x1", "0x+1", "0x", "0x_1", "0x 1", hex(state.corpus.PRIME), 1):
             with self.subTest(x=x), self.assertRaisesRegex(ValueError, "felt|field"):
@@ -99,6 +155,36 @@ class DecemberProof(unittest.TestCase):
             self.assertNotEqual(state.block_hash(dict(header, **{field: "0x1"})), self.output[5])
         header["l2_gas_price"]["price_in_fri"] = "0x1"
         self.assertNotEqual(state.block_hash(header), self.output[5])
+
+    def test_legacy_hash_inputs(self):
+        program = dict(prime=hex(state.corpus.PRIME), data=["0x1", "0x2"], builtins=["range_check"],
+                       hints={}, main_scope="__main__", identifiers={}, reference_manager={"references": []},
+                       attributes=[], debug_info=None)
+
+        def encode(p):
+            return base64.b64encode(gzip.compress(state.canonical(p))).decode()
+
+        point = dict(selector="0x1", offset="0x0")
+        table = dict(EXTERNAL=[point], CONSTRUCTOR=[], L1_HANDLER=[])
+        source = dict(program=encode(program), abi=[], entry_points_by_type=table)
+        expected = "0x43c5d0d1fccc896a1a3f7bcbe3e8ee45997783e56cbc8b88242c97726be3811"
+        self.assertEqual(state.legacy_hash(source), expected)
+        self.assertNotEqual(state.legacy_hash(dict(source, abi=[{}])), expected)
+        for name, value in [("data", ["0x1", "0x3"]), ("builtins", ["bitwise"])]:
+            self.assertNotEqual(state.legacy_hash(dict(source, program=encode(dict(program, **{name: value})))), expected)
+        point["offset"] = "0x1"
+        self.assertNotEqual(state.legacy_hash(source), expected)
+
+    def test_deployed_address_and_disputed_class(self):
+        from starkware.crypto.signature.fast_pedersen_hash import pedersen_hash
+        addr = self.fixture["address"]
+        found = state.address_leaves(self.roots, self.fixture, [addr], pedersen_hash)
+        self.assertIn(found[addr], self.keys)
+        self.assertTrue(found[addr].startswith("0x1c72693d"))
+        row = self.fixture["contracts_proof"]["contract_leaves_data"][0]
+        row["class_hash"] = self.keys[-1]
+        with self.assertRaisesRegex(ValueError, "contract leaf"):
+            state.address_leaves(self.roots, self.fixture, [addr], pedersen_hash)
 
     def test_singleton_candidates(self):
         root = state.word(self.roots["classes_tree_root"])

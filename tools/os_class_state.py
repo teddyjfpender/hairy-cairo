@@ -1,6 +1,8 @@
 """Check December class commitments at each block boundary against the pinned Core output."""
 import argparse
+import base64
 from collections import Counter
+import gzip
 import hashlib
 from importlib.metadata import version
 import json
@@ -194,6 +196,138 @@ def recompile(args, key, casm, singleton):
         return hashes, ".".join(map(str, sierra))
 
 
+def legacy_hash(source):
+    """Use the Cairo 0 program serializer, including its pre-0.10 tuple formatting."""
+    from Crypto.Hash import keccak
+    from starkware.cairo.common.hash_state import compute_hash_on_elements as fold
+    from starkware.cairo.lang.compiler.ast.cairo_types import add_backward_compatibility_space
+    from starkware.cairo.lang.compiler.program import Program
+    raw = json.loads(gzip.decompress(base64.b64decode(source["program"], validate=True)))
+    with add_backward_compatibility_space(value=raw.get("compiler_version") is None):
+        program = Program.Schema().load(raw).dump()
+    same("legacy prime", int(program["prime"], 16), corpus.PRIME)
+    same("legacy bytecode", list(map(word, program["data"])), list(map(word, raw["data"])))
+    same("legacy builtins", program["builtins"], raw["builtins"])
+    program["debug_info"] = None
+    if not program.get("attributes"):
+        program.pop("attributes", None)
+    for attr in program.get("attributes", []):
+        if not attr["accessible_scopes"]:
+            del attr["accessible_scopes"]
+        if attr["flow_tracking_data"] is None:
+            del attr["flow_tracking_data"]
+    # The historical hinted hash needs Python JSON spaces and numeric hint key ordering.
+    encoded = json.dumps(dict(abi=source["abi"], program=program), sort_keys=True).encode()
+    hinted = int.from_bytes(keccak.new(data=encoded, digest_bits=256).digest(), "big") & ((1 << 250) - 1)
+    table = source["entry_points_by_type"]
+    same("legacy groups", set(table), set(corpus.KINDS))
+    groups = [fold([word(pt[k]) for pt in table[kind] for k in ("selector", "offset")]) for kind in corpus.KINDS]
+    builtins = fold(list(map(tag, program["builtins"])))
+    body = fold(list(map(word, program["data"])))
+    return hex(fold([0, *groups, builtins, hinted, body]))
+
+
+def modular_entries(classes, entries):
+    """Locate signatures that require separate batch evidence, whether called or not."""
+    rows = {}
+    for key, (legacy, _, table) in sorted(classes.items()):
+        if legacy:
+            continue
+        for (kind, selector), (offset, builtins) in table.items():
+            if {"add_mod", "mul_mod"}.intersection(builtins):
+                rows[key, kind, selector] = dict(class_hash=key, kind=corpus.KINDS[kind], selector=selector,
+                                                 offset=offset, builtins=builtins, rpc_nodes=[])
+    for n, calls in entries.items():
+        for i, call in enumerate(calls):
+            if call[:3] in rows:
+                rows[call[:3]]["rpc_nodes"].append(dict(block=n, index=i, call_type=call[4], address=call[7]))
+    return list(rows.values())
+
+
+def address_jobs(entries):
+    calls = {n: {r[7] for r in rows if r[4] == "CALL"} for n, rows in entries.items()}
+    for n in range(min(entries) - 1, max(entries) + 1):
+        addresses = sorted(calls.get(n, set()) | calls.get(n + 1, set()))
+        for start in range(0, len(addresses), 32):
+            yield n, start, addresses[start:start + 32]
+
+
+def fetch_addresses(directory, jobs, url):
+    directory.mkdir(parents=True, exist_ok=True)
+    missing = [(n, start, addresses) for n, start, addresses in jobs
+               if not (directory / f"{n}-{start}.json.gz").exists()]
+    require(url or not missing, "missing address proofs, use --starknet")
+    for i in range(0, len(missing), 8):
+        chunk = missing[i:i + 8]
+        requests = [("starknet_getStorageProof", dict(block_id={"block_number": n}, contract_addresses=addresses))
+                    for n, _, addresses in chunk]
+        for (n, start, _), proof in zip(chunk, corpus.batch(url, requests), strict=True):
+            path = directory / f"{n}-{start}.json.gz"
+            path.write_bytes(gzip.compress(canonical(proof), mtime=0))
+
+
+def address_leaves(roots, proof, addresses, pedersen):
+    same("address proof roots", proof["global_roots"], roots)
+    contracts = proof["contracts_proof"]
+    records = contracts["contract_leaves_data"]
+    require(len(records) == len(addresses), "incomplete contract leaf data")
+    leaves = paths(contracts["nodes"], word(roots["contracts_tree_root"]), addresses, pedersen)
+    classes = {}
+    for address, row in zip(addresses, records, strict=True):
+        key = word(row["class_hash"])
+        nonce = word(row["nonce"])
+        storage = word(row["storage_root"])
+        if leaves[address] is None:
+            require(key == nonce == storage == 0, f"nonempty data for absent address {address}")
+            classes[address] = None
+        else:
+            require(key, "expected a deployed class")
+            actual = pedersen(pedersen(pedersen(key, storage), nonce), 0)
+            same(f"contract leaf for {address}", actual, leaves[address])
+            classes[address] = hex(key)
+    return classes
+
+
+def count_links(entries, classes, addresses):
+    counts = Counter()
+    unique, births, blocks = set(), set(), set()
+    for n, rows in entries.items():
+        for key, mode, _, _, kind, _, _, addr in rows:
+            prefix = "legacy" if classes[key][0] else "sierra"
+            if kind == "DELEGATE":
+                counts[prefix + "_delegate_excluded"] += 1
+                continue
+            same("direct invocation", kind, "CALL")
+            old, new = addresses[n - 1][addr], addresses[n][addr]
+            same(f"post-block class for {addr} at {n}", new, key)
+            if old is None:
+                births.add(addr)
+                counts[prefix + "_new"] += 1
+                counts["new_constructors"] += int(mode == corpus.KINDS.index("CONSTRUCTOR"))
+            else:
+                same(f"pre-block class for {addr} at {n}", old, key)
+                counts[prefix + "_stable"] += 1
+            unique.add(addr)
+            blocks.add((addr, n))
+    return dict(addresses=len(unique), address_blocks=len(blocks), new_addresses=len(births), **counts)
+
+
+def verify_addresses(directory, entries, classes, roots, url):
+    from functools import lru_cache
+    from starkware.crypto.signature.fast_pedersen_hash import pedersen_hash
+    pedersen = lru_cache(maxsize=32768)(pedersen_hash)
+    jobs = list(address_jobs(entries))
+    fetch_addresses(directory, jobs, url)
+    addresses = {}
+    for n, start, keys in jobs:
+        proof = identity.read(directory, f"{n}-{start}")
+        found = address_leaves(roots[n], proof, keys, pedersen)
+        addresses.setdefault(n, {}).update(found)
+    return dict(boundary_keys=sum(map(len, addresses.values())),
+                links_sha256=hashlib.sha256(canonical(addresses)).hexdigest(),
+                **count_links(entries, classes, addresses))
+
+
 def verify(args):
     same("cairo-lang", version("cairo-lang"), json.loads(corpus.SNAPSHOT.read_text())["cairo_lang"])
     same("oracle", subprocess.check_output([args.oracle, "version"], text=True).strip(), identity.VERSION)
@@ -227,13 +361,23 @@ def verify(args):
                    singleton_differences=len(disputed), singleton_nodes=sum(calls[k] for k in disputed),
                    rpc_nodes=inventory["matched_casm_nodes"], excluded_legacy_nodes=inventory["excluded_legacy_nodes"],
                    selected_sha256=hashlib.sha256(canonical(selected)).hexdigest())
-    return dict(summary=summary, classes=selected, disputed=disputed, execution_correspondence="unchecked")
+    modular = modular_entries(classes, entries)
+    summary.update(modular_declarations=len(modular), modular_nodes=sum(len(row["rpc_nodes"]) for row in modular))
+    if args.addresses:
+        legacy = [key for key, (old, _, _) in sorted(classes.items()) if old]
+        for key in legacy:
+            same("legacy class", legacy_hash(identity.read(args.cache, key)["legacy"]), key)
+        summary["legacy_identifiers"] = len(legacy)
+        summary["direct_addresses"] = verify_addresses(args.addresses, entries, classes, roots, args.starknet)
+    return dict(summary=summary, classes=selected, disputed=disputed, modular=modular,
+                execution_correspondence="unchecked")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("cache", "proofs", "sierra", "identity", "oracle"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--addresses", type=Path, help="also check Cairo 0 hashes and CALL proofs in this cache")
     parser.add_argument("--starknet", help="Starknet RPC 0.10 endpoint for missing proofs")
     parser.add_argument("--report", type=Path, help="new local file for accepted leaves and disputed hashes")
     parser.add_argument("--rebuild-all", action="store_true", help="also rebuild the other Sierra classes")

@@ -40,6 +40,9 @@ class are outside this class tree check.
    includes the final header, subtree roots, 62 proof nodes and all 16 candidates
    for these four classes. The complete command also verifies the pinned
    inventory digest and regenerates the four alternative hash pairs.
+5. The full `--rebuild-all` run recompiled all 154 classes. After retaining
+   the four raw discrepancies in the report, all bodies and ordered entry
+   tables matched the state-selected representations.
 
 ## The four representations
 
@@ -58,6 +61,61 @@ hash rules][hash]. The class hashes discriminate between those representations.
 The RPC compiler field is metadata. These comparisons cannot identify the
 exact binary that produced the historical artifact.
 
+## Contract addresses and legacy classes
+
+The optional `--addresses` pass asks for the union of direct-call addresses
+on both sides of each boundary. It checks compressed Pedersen paths in the
+contracts tree, rehashing each leaf from the class hash, storage root, nonce
+and version zero. The 1,600 multiproofs cover 18,915 distinct
+height and address pairs. A missing address needs a diverging edge and empty
+leaf data. A missing proof node fails the check.
+
+The cached RPC rows for 34,777 direct calls used 1,096 distinct addresses
+across 12,116 block and address pairs. The leaf responses for 133 new
+addresses indicate absence before the block and matching class hashes
+afterwards. Their 169 reported nodes include
+133 constructors. An address already present must have its reported class
+hash at **both** boundaries.
+
+| Class family | Both boundaries match | Absent before, matches after | Delegate nodes excluded from address comparison |
+| --- | ---: | ---: | ---: |
+| Sierra | 34,446 | 169 | 173 |
+| Cairo 0 | 162 | 0 | 32 |
+
+The [offline fixture](../../conformance/starknet-host/os-class-proof.json)
+also contains the 22-node contract proof under the final header for address
+`0x5a5c8a33c15953584898abb0a1b31c1c0fd46a395f0d3dcb32116558fc9992`.
+It selects the first disputed class. The two direct calls at that address
+were reported in block 20,216,548. The full pass checks those boundaries
+separately.
+
+All 11 legacy class hashes were recomputed from the response bodies with
+the [Cairo 0 class format][legacy]. The [hinted hash][hinted] uses
+Cairo's historical program serialization, including numeric ordering of
+hint keys, pre-0.10 tuple formatting and the original ABI data. The verifier
+hashes the entry tables, builtin list and words in their original order.
+These classes have no Sierra or compiled class hash in the classes tree.
+The checker never executes their hints.
+
+## Modular declarations remain outside the finished-call claims
+
+The selected CASM tables contain five external entries naming both
+`add_mod` and `mul_mod`. Two entries account for all 23 reported direct
+calls with those slots. None of the other three entries was reported.
+
+| Class prefix | Word offset | RPC nodes | Ordered builtin list |
+| --- | ---: | ---: | --- |
+| `0x173b0607` | 7,127 | 1 | `range_check, range_check96, add_mod, mul_mod` |
+| `0x6d56db97` | 449 | 22 | `range_check, bitwise, range_check96, add_mod, mul_mod` |
+| `0x6d56db97` | 200, 689, 905 | 0 | `range_check, bitwise, range_check96, add_mod, mul_mod` |
+
+The report's `modular` array identifies each full key, selector, offset,
+builtin list and reported node by block and zero-based index in the
+corpus traversal. A committed declaration does not show that a batch
+was used. The [separate modular obligations](os-assumptions.md#why-addmod-and-mulmod-stay-excluded)
+still cover the referenced memory, arithmetic relations and agreement
+with the deployed constraints.
+
 ## Scope
 
 These results depend on the pinned Core output, the hash implementations and
@@ -75,7 +133,7 @@ frame and exits. The result leaves owner review open.
 Use the [pinned OS Python environment](os-assumptions.md), the
 [December cache](os-corpus.md#reproduce-the-inventory) and the
 [identity report](os-class-identity.md#reproduction). The offline tests can
-run without network access. The two checks using the real hashes require the
+run without network access. The checks using the real hashes require the
 OS environment. Set `os_python` to its Python executable.
 
 ```sh
@@ -83,16 +141,24 @@ OS environment. Set `os_python` to its Python executable.
 "$os_python" -I tools/os_class_state.py --cache "$cache" \
   --sierra "$cache/sierra" --identity "$cache/class-identity.json" \
   --oracle "$oracle" --proofs "$cache/proofs" --starknet "$url" \
-  --report "$cache/class-state.json"
+  --addresses "$cache/address-proofs" --rebuild-all --report "$cache/class-state.json"
 ```
 
 The original endpoint was `https://mainnet.nodes.starknet.org/rpc/v0_10`.
 Omit `--starknet` after caching the proofs and choose a fresh report destination
-or omit `--report`. Add `--rebuild-all` to recompile and compare the other 150
-classes as well. The SHA-256 of the selected class mapping serialized with
+or omit `--report`. Omitting `--addresses` skips the Cairo 0 and address checks.
+Omitting `--rebuild-all` limits recompilation to the four disputed classes
+while still checking all Sierra class commitments.
+The SHA-256 of the selected class mapping serialized with
 `os_corpus.canonical` was
 `e2d688129c41b4e74d62c0c6c6ad377b1da216889223464133b95bfa3399e11a`.
 
+The cached height-to-address mapping of class identifiers, including null
+for absent addresses, gave SHA-256
+`553382e1462d1f2f0f9cf4928ff30302917b8ea2c3372a1293534433f87df697`.
+
+[legacy]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/starknet_os/src/hints/hint_implementation/deprecated_compiled_class/class_hash.rs
+[hinted]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/starknet_os/src/hints/class_hash/hinted_class_hash.rs
 [header]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/block_hash.cairo
 [api]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/starknet_api/src/block_hash/block_hash_calculator.rs
 [state]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/state/commitment.cairo
