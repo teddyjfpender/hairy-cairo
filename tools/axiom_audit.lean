@@ -261,6 +261,15 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsDispatch.valid_at
 #print axioms HairyCairoChecker.V1.OsDispatch.checked_bound
 #print axioms HairyCairoChecker.V1.OsDispatch.coverage
+#print axioms HairyCairoChecker.V1.OsDispatch.timeModern
+#print axioms HairyCairoChecker.V1.OsDispatch.timeLegacy
+#print axioms HairyCairoChecker.V1.OsDispatch.located
+#print axioms HairyCairoChecker.V1.OsDispatch.budget
+#print axioms HairyCairoChecker.V1.OsDispatch.call_limit
+#print axioms HairyCairoChecker.V1.OsDispatch.Ordered.unique
+#print axioms HairyCairoChecker.V1.OsDispatch.exact_slots
+#print axioms HairyCairoChecker.V1.OsDispatch.shape
+#print axioms HairyCairoChecker.V1.OsDispatch.all_shapes
 #print axioms HairyCairoChecker.V1.OsObserved.checkedCall
 #print axioms HairyCairoChecker.V1.OsCircuits.atPointer
 #print axioms HairyCairoChecker.V1.OsCircuits.success

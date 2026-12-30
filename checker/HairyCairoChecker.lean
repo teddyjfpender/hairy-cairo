@@ -204,6 +204,8 @@ import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.OsTrace
 import HairyCairoChecker.Starknet.OsWindows
 import HairyCairoChecker.Starknet.OsDispatch
+import HairyCairoChecker.Starknet.OsDispatchShape
+import HairyCairoChecker.Starknet.OsDispatchBudget
 import HairyCairoChecker.Starknet.OsDispatchCalls
 import HairyCairoChecker.Starknet.OsObserved
 import HairyCairoChecker.Starknet.OsCircuits
