@@ -99,6 +99,36 @@ still apply, including missing reverted subtrees. A discrepancy aborts the
 measurement. A plan, a trace count and a historical archive contribute no
 verified calls.
 
+## Transaction information in the included PIE
+
+A separate [offline check](../../tools/test_os_tx_info.py) covers all eight
+dispatches in the [included execution](os-replay.md#december-replay) at
+height 20,217,068. It reads each execution context from a new secure replay,
+checks the selector and compares the [TxInfo structure][txinfo] with the
+corresponding committed Invoke V3 payload. The comparison covers version,
+account, zero legacy maximum fee, signature, transaction hash, chain identifier,
+nonce, all three resource bounds, tip, paymaster data, both data availability
+modes, account deployment data and proof facts. It checks the length and
+ordered contents of each span. Both transactions had two signature words,
+nine resource-bound words and empty paymaster, deployment and proof-fact spans.
+
+The [fixture](../../conformance/starknet-host/os-tx-info.json) contains the
+block with receipts, its traces, state update and the ten preceding headers
+needed for the block-hash contract. It includes two 46-node contract proofs
+for the senders at the old and new heights, in transaction order. The test
+recomputes all four commitments and checks both account classes against the
+validation and execution calls. Each nonce equals the transaction nonce
+before the block and that nonce plus one afterwards.
+
+```sh
+"$os_python" -I tools/test_os_tx_info.py --runner "$runner"
+```
+
+Omitting `--runner` skips the VM comparison. The offline test ties the
+headers to this pinned archive. The combined public checks above independently
+link those headers to Core. Comparing signature words does not verify a
+signature. This test contributes no additional replay volume.
+
 ## Interpret the JSON
 
 Standard output carries one `hc.os.qualify.v1` record. Progress goes to
@@ -123,3 +153,4 @@ owner review, deployment correspondence and finished-call premises open.
 
 [header]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/output.cairo#L157-L173
 [direct]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/os_utils.cairo#L121-L177
+[txinfo]: https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/common/new_syscalls.cairo#L35-L106

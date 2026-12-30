@@ -106,6 +106,8 @@ RULES = [
     ("tools/os_evidence.py tools/check_os_*.py rs/hc-cli/src/os.rs", "test_os_evidence.py"),
     ("tools/check_os_replay.py tools/os_evidence.py tools/check_os_trace.lean checker/lakefile.toml "
      "conformance/starknet-host/os-20*.json conformance/starknet-host/os-20*.zip", "test_os_december.py"),
+    ("tools/os_qualify.py tools/os_block_commitments.py tools/os_class_state.py tools/os_dispatch.py tools/check_os_replay.py "
+     "conformance/starknet-host/os-tx-info.json conformance/starknet-host/os-20217068.*", "test_os_tx_info.py"),
     ("tools/check_os_replay.py tools/check_os_snapshot.py bench/host/runner/src/bin/os-replay.rs conformance/starknet-host/os-words.json", "test_os_replay.py"),
     ("tools/check_os_receipts.py conformance/starknet-host/os-receipts.json "
      "tools/check_os_inclusion.py conformance/starknet-host/os-inclusion.json "
@@ -129,7 +131,7 @@ SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py":
            "test_vm_agreement.py": 1, "test_os_snapshot.py": 1, "test_os_replay.py": 1, "test_os_binding.py": 1,
            "test_os_batch.py": 1, "test_os_corpus.py": 1, "test_os_generate.py": 1,
            "test_os_class_identity.py": 1, "test_os_class_rebuild.py": 1, "test_os_class_state.py": 1,
-           "test_os_block_commitments.py": 1, "test_os_qualify.py": 1, "test_os_state_updates.py": 1, "test_os_december.py": 1,
+           "test_os_block_commitments.py": 1, "test_os_qualify.py": 1, "test_os_state_updates.py": 1, "test_os_december.py": 1, "test_os_tx_info.py": 1,
            "test_os_records.py": 1, "test_os_evidence.py": 1, "test_os_upgrade.py": 1}
 # A changed script that takes longer does not run either.
 LONG = 240
