@@ -99,14 +99,15 @@ These additions to #163 prove properties of the actual instruction sequences und
 `Casm.RunIn`. The [snapshot check](../../tools/check_os_snapshot.py) compares 229 words
 in 12 [fragments](../../conformance/starknet-host/os-words.json) with a clean OS build,
 including every signed immediate used by these proofs. The [loader check](../../tools/check_os_binding.py)
-compares another 48 words at three sites in the 1,182-word outer loader. Both use the
+checks 360 words in 25 fragments of the 1,182-word outer loader. Lean fragment proofs use
+242 words and the local VM test pins 118 additional words. The loader and the OS share the
 same 27-word validator. The comparison is external to Lean. Each proof assumes the code
 is loaded at the stated base, adequate address and stack bounds, the indicated frame,
 and execution to a state outside the specified region. A run can stop at the next contract.
 
 | Condition | What follows in Lean | What must still be supplied |
 | --- | --- | --- |
-| O1 | [OsLoader.additional](../../spec/HairyCairoSpec/Trust/OsLoader.lean) derives the 64-bit check. [OsTaskRange.schedule, task_range and task_builtin](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) restrict outer facts to **direct** tasks. [OsComposition.delivered](../../spec/HairyCairoSpec/Trust/OsComposition.lean) follows the final non-range values into the eleven-slot task convention. | Whole-segment and address facts, actual outer and inner frames and their correspondence across recursive proofs. Bind the selected task to the OS main arguments and results. |
+| O1 | [OsLoader.additional](../../spec/HairyCairoSpec/Trust/OsLoader.lean) derives the 64-bit check. [OsTaskRange.schedule, task_range and task_builtin](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) restrict outer facts to **direct** tasks. [OsComposition.delivered](../../spec/HairyCairoSpec/Trust/OsComposition.lean) follows the final non-range values into the eleven-slot task convention. [OsLoaderLink.single and adjacent](../../spec/HairyCairoSpec/Trust/OsLoaderLink.lean) connect a single direct task and a consecutive pair respectively. | Whole-segment and address facts, actual outer and inner frames, an arbitrary task schedule and its correspondence across recursive proofs. |
 | O2 | [OsSelect](../../spec/HairyCairoSpec/Trust/OsSelect.lean) proves ordered selection and the length check. [OsNames](../../spec/HairyCairoSpec/Trust/OsNames.lean) proves the ten names distinct and derives port agreement. [OsInvocation.dispatch](../../spec/HairyCairoSpec/Trust/OsInvocation.lean) combines the Cairo 1 input and return paths in one memory. [OsValidateFrame](../../spec/HairyCairoSpec/Trust/OsValidateFrame.lean) also proves the legacy entry and return frame arithmetic. | The certified class and entry, slot name and offsets, actual contract execution connecting the two runs, the expected return PC and frame, and the Cairo 0 context construction. |
 | O3 | [OsSelect.update](../../spec/HairyCairoSpec/Trust/OsSelect.lean) validates the same vector that received the chosen outputs. [OsValidate](../../spec/HairyCairoSpec/Trust/OsValidate.lean) derives the initialized widths, ten count equations and updated pointers. The suffix takes 188 steps. Selection plus the suffix takes `347 + s` for `s` selected slots. | Every executed call has the matching update, table and vectors, including on failure. An unselected pointer can advance by a checked number of instances. A zero advance is permitted. |
 | O4 | [OsComposition.range_chain and segment_chain](../../spec/HairyCairoSpec/Trust/OsComposition.lean) use one ordered sequence of returns. They fold lists of whole OS uses, including both end gaps, and derive every per-gap bound from one aggregate bound per kind. | Extract the complete ordered sequence, identify actual vector handoffs and final uses, and justify all gap lengths and the aggregate budget from execution. The aggregate bound is sufficient and stronger than O4. |
@@ -124,10 +125,10 @@ For example, instantiate `Updates.runs` with the `Checked` conclusions of
 `OsInvocation.dispatch` and its port result with the class's `Slots`.
 Use the same vectors, cursor, table and program base throughout. The resulting
 `OsChain` and `OsSegmentChain` are the original hypotheses for [the checker][bridge].
-No theorem extracts those runs from an arbitrary accepted proof. The [historical
-replay](os-replay.md) checks the schedule in actual traces of an earlier program.
-The [outer registration](os-binding.md) is a separate December observation.
-They cannot be combined into a witness for one memory.
+No theorem extracts those runs from an arbitrary accepted proof. The [replays](os-replay.md)
+check the observed schedule on the December program and an earlier program. The [outer
+registration](os-binding.md) is a separate observation. It does not identify a replay as
+the private execution used for registration.
 
 ### Bootloader composition
 
@@ -160,6 +161,17 @@ before and after the simple loader. Its frames, budgets, relocation and task han
 to be derived for the path in question. Five unpacked outputs do not imply five direct tasks.
 Apply the reasoning separately to each execution memory. The [applicative loader][applicative] connects
 outputs to aggregator inputs. A recursive or aggregated proof does not turn several runs into one memory.
+
+For a direct OS task with all eleven builtins, `OsLoaderLink.single` derives the range
+schedule assuming a count of one and the indicated loader and OS runs, frame and budget
+bounds. It follows the initial vector, task return and relocation through the final
+check. On the continuing branch, `adjacent` relates one pair of linked task boundaries.
+It leaves the two ends of an arbitrary list open.
+
+The [combined trace](os-binding.md#one-combined-cpu-trace-for-block-20217068)
+checks a local example on one memory. A simple loader took 132,459 steps and the
+OS took 358,669 steps on block 20,217,068. The example uses a Pedersen program load.
+Neither that choice nor the direct task layout follows from the public registration.
 
 ### Which calls count
 
@@ -236,7 +248,7 @@ nonempty successful and failed calls are exercised across segment slices.
 | [Six compiled calls][test] in one [custom caller][caller] | Constructor, transfer, digest, panicking transfer, balance read and mask. [`chain` and `inChain`][witness] check the common memory and the other call premises. Count cells, record cells and range values are changed one at a time. | The [replay][replay] fills holes with zero, adjusts selectors, reconstructs endpoints and assumes zero own gap counts for other builtins. It uses finite hash tables and an empty EC function. It requires activity for range checks, Pedersen, Poseidon and bitwise only. |
 | [New pointer controls](../../tools/check_contract_class.lean) | Hold the chain fixed, change base and stop separately and each input and return slot separately. Require O1 or O2 to fail in that segment and the chain to reject. Compare the compiled slots with the upstream list. The two-frame control includes EC-op and RangeCheck96. | This exercises the checker. These control frames are synthetic. The recorded blocks and public input below are separate tests. |
 | Rebuilt hashes and compiled sites | Historical program identity evidence for part A4 of [issue 111][issue]. | A hash match alone supplies no execution facts. See the [compiled proofs](#compiled-proofs-and-remaining-inputs) for their separate hypotheses. |
-| [Outer loader and verification inputs](os-binding.md) | One SHARP registration, five page facts, three Core updates, 1,218 public address/value pairs, 1,182 loader words and eight contract runtime comparisons. | The task exposes the prefixed aggregator. Its public data do not expose the inner OS memory. No independent proof verification or consensus check. |
+| [Outer loader and verification inputs](os-binding.md) | One SHARP registration, a main page and five continuous pages, three Core updates, 1,218 public address/value pairs and 1,182 loader words. Checked eight contract runtimes, 32 account proofs, 111 storage reads, five signed transactions and receipt paths, and 1,144 periodic column coefficients. | The task exposes the prefixed aggregator. Its public data do not expose the inner OS memory. No independent proof verification or consensus check. |
 | [December inventory](os-corpus.md) | Boundary blocks, parent links, 34,982 RPC invocations and 165 class responses over 1,500 blocks. | A reverted transaction can omit a subtree. No matching CPU memory or inner proof is derived. |
 | [December class rebuilds](os-class-rebuild.md) | 154 Sierra identities matched. 150 rebuilt classes matched words, segment declarations and entry tables. | Four positive segment declarations differ. Three of the ten shortest classes pass the whole-class finished-call check conditionally. Eleven of 25 entries in the eight checked tables passed. That does not supply the remaining premises at dispatch. |
 | [December class roots](os-class-state.md) | Verified 1,500 headers and 154 class memberships under a common root at 1,501 block boundaries. All four disputes resolve to the unsegmented Blake2s candidate. | The header commitments do not attest to the RPC call tree or the memory loaded during each transaction. |

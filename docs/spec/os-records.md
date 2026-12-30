@@ -129,7 +129,7 @@ and proposed-cell digests. The copy is discarded. The original file still
 fails the complete-output requirement and the prover's memory is unknown.
 
 ```sh
-"$os_python" -I tools/check_os_completion.py --runner "$runner" \
+"$work/env/bin/python" -I tools/check_os_completion.py --runner "$runner" \
   conformance/starknet-host/os-20217068.zip
 ```
 

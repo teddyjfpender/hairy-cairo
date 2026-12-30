@@ -449,7 +449,10 @@ def joined(pin, runner, checker):
         gc.collect()
         report = subprocess.check_output([checker.resolve(), memory, trace, "665", str(n), *map(str, layout)],
                                          text=True)
-        same("Lean transition report", report.strip(), f"Lean checked {n} transitions in sparse PIE memory.")
+        # The joined image has no out-of-bounds stored pointer, even in its final segment.
+        same("Lean transition report", report.splitlines(),
+             ["Stored pointers past the final extra segment: 0",
+              f"Lean checked {n} transitions in sparse PIE memory."])
         with memory.open("rb") as data, trace.open("rb") as rows:
             memory_hash = hashlib.file_digest(data, "sha256").hexdigest()
             trace_hash = hashlib.file_digest(rows, "sha256").hexdigest()
