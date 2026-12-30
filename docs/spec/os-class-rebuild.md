@@ -74,7 +74,8 @@ checks every incoming edge to a priced withdrawal. A marked pointer must
 come from `get_builtin_costs` and survive the intervening stores. The proof
 uses the existing table condition and separately checks the charge ceiling
 and counter bound. For `0x1b2df6d886` the search advances past withdrawals
-105 and 354 and reaches the same deserializer from both entries.
+105 and 354 and reaches the same deserializer from both entries. The gas
+metadata records one unit in the first builtin slot at each withdrawal.
 
 In `0x47793a7bb1`, statements 747, 1009 and 1170 dispatch via `[ap - 5]` at
 word offsets 1010, 1335 and 1501. The selectors 1, 5 and 3 are stored at
@@ -97,10 +98,11 @@ The retry only proposes signatures. Acceptance requires the checked
 call rule at every call, including the recursive one. External entries cannot
 demand prepaid gas.
 
-The search advances past the priced withdrawals at 119 and 602 but still
-refuses both entries. On the first path, the gas from
-`call_contract_syscall` at 1023 passes through the call at 1055 to the
-withdrawal at 1477. A prior charge cannot bound a fresh reply.
+The search advances past `withdraw_gas_all` at 119 and 602 but still
+refuses both entries. These two withdrawals have no builtin token charge.
+On the first path, gas from `call_contract_syscall` at 1023 passes through
+the call at 1055 to the withdrawal at 1477. A prior charge cannot bound a
+fresh reply.
 On the second path, `array_get` at 1365 supplies the box opened at 1369.
 At 1371 the checker needs evidence for two `u128` fields.
 The two cells alone supply no such bounds. This is the first reported
