@@ -1,5 +1,6 @@
 import HairyCairoSpec.Trust.OsTasks
 import HairyCairoChecker.Starknet.OsWitness
+import HairyCairoChecker.Starknet.OsDispatchAbi
 import HairyCairoChecker.Contract.OpenZeppelin
 import HairyCairoSpec.Contract.Rewrite
 import HairyCairoChecker.Gas.Solve
@@ -384,6 +385,21 @@ private def allPointers : Except String Unit := do
     OsControls.blockRange OsControls.blockSegment segmentOrder
   need (ends.length == 6 && slots.map List.length == [6, 6]) "missing controls in the two-call memory"
 
+/-- Exercise the signature comparison on actual host registers and the
+ordered label words exported by the upstream class compiler. No OS
+instruction or return PC is inferred from this host fixture. -/
+private def signatureControls (p : V1.Sierra) (b : Class Target.Artifact)
+    (c : Made) (names : List Felt) : Except String Nat := do
+  let test := fun cls start (labels : List Felt) =>
+    OsDispatchAbi.signature (fun i => labels[i]?) p cls c.frame c.seat start c.visit.stop 0 labels.length
+  let start := c.visit.start
+  need (test b start names) "entry signature differs from the compiled builtin list"
+  need (!test { b with external := [], constructor := [] } start names) "accepted a missing entry"
+  need (!test b { start with pc := start.pc+1 } names) "accepted another entry PC"
+  for j in [:names.length] do
+    need (!test b start (names.set j 0)) s!"accepted a changed builtin label at {j}"
+  return 2 + names.length
+
 private def chained (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
   allPointers
   let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
@@ -394,6 +410,12 @@ private def chained (f : Files) (external constructor : List Point) (j : Json) :
   let own ← key Json.getNat? j "own"
   let some code := (← key (list pure) j "chain") |> fun l => if l.length < 2 then none else some l | throw "no chain"
   let made ← code.mapM (made f A raw base)
+  let points := fun (ps : List Point) => ps.map fun x => (x.1, x.2.2)
+  let cls : Class Target.Artifact := ⟨A,points external,points constructor⟩
+  let mut refused := 0
+  for (c,row) in made.zip code do
+    let labels ← key (list felt) row "builtin_names"
+    refused := refused + (← signatureControls f.sierra cls c labels)
   -- The testing host gives selector 0 to every frame. The code never reads it.
   let mut (cells, seen) := (raw, ([] : Trace Request Reply))
   for c in made do
@@ -440,7 +462,7 @@ private def chained (f : Files) (external constructor : List Point) (j : Json) :
   let words := (List.range (last.val - split.val)).map (split.val + ·)
   for a in words do go a (Felt.ofNat' (2 ^ 128))
   let count := fun K => (used.lookup K).getD 0
-  return Json.mkObj [("ok", true), ("chain", n), ("calls", events.length), ("checks", checks.length), ("records", records.length),
+  return Json.mkObj [("ok", true), ("chain", n), ("abi_refusals", refused), ("calls", events.length), ("checks", checks.length), ("records", records.length),
     ("endpoints", Lean.toJson endpoints), ("slots", Lean.toJson slots),
     ("words", words.length), ("moved", (calls.zipIdx.filter fun (_, k) => before.getD k 0 != after.getD k 0).length), ("pedersen", count .pedersen),
     ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
@@ -455,6 +477,7 @@ private def job (f : Files) (j : Json) : Except String Json := do
     return Json.mkObj [("ok", true), ("statements", f.sierra.stmts.size),
       ("entries", pair.target.external.length + pair.target.constructor.length)]
 
+/-- Check each supplied class job and print its result in input order. -/
 def main (args : List String) : IO Unit := do
   if args == ["--pointer-controls"] then
     IO.ofExcept allPointers
