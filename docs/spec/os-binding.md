@@ -257,6 +257,36 @@ instructions. The complete argument still needs the program at the absolute call
 matching execution and return of that task, the actual width-table pointer and the handoffs
 between consecutive tasks. Nothing in a public output page selects these private frames.
 
+### Exercising those instructions on recorded boundaries
+
+The [VM check](../../tools/check_os_loader_cut.py) runs three short pieces of the loader
+in cairo-lang. They take 22 steps for table initialization, 200 through the call and 389
+from the task return through validation. It uses the pinned words without running any
+program hints. It supplies selector bits, candidate pointers and quotients as local witnesses,
+then checks both selection passes, the saved frame and return PC, the eleven validator visits,
+the range pointer advance and the exact 611-step total.
+
+Each test uses **a locally constructed caller**. The checker streams a pinned historical
+[OS PIE](os-replay.md#reproduction), compares every program word, checks its program hash,
+reads all eleven input and return cells and matches the two return placeholders. It relocates
+those boundary cells into the caller, uses the recorded main offset and resumes at the saved
+return PC. The body is checked in the separate OS replay. The test does not connect the
+historical program to the December proof, reproduce a complete bootloader run or model the
+actual deployment's choice of layout.
+
+| Historical blocks | Range-check cells used by the OS | AddMod headers | MulMod headers | Loader checks |
+| --- | ---: | ---: | ---: | ---: |
+| 15,627,902–15,627,904 | 66,022 | 0 | 0 | 11 |
+| 15,627,905–15,627,907 | 40,370 | 0 | 0 | 11 |
+| 15,627,902–15,627,907 | 83,322 | 0 | 0 | 11 |
+| 15,630,654–15,630,683 | 706,798 | 66 | 10,455 | 11 |
+
+The six-block sample overlaps both shorter samples. No counts should be added across the
+four rows. The final row exercises both modular header advances in the local caller. Its
+range consumption alone exceeds the entire observed outer use of 146,530. Separate synthetic
+frames exercise every one of the 2,048 ordered subsets, including the empty set. These are
+selector tests and make no assertion about which task headers a full pipeline permits.
+
 The [direct task proof](../../spec/HairyCairoSpec/Trust/OsTaskRange.lean) also uses words 58–84,
 the [same validator](../../spec/HairyCairoSpec/Trust/OsValidate.lean) as the OS. The loader checks
 **eleven** rows with range checks at index 2. The OS checks ten with range checks at index 1.
@@ -288,6 +318,15 @@ git clone https://github.com/starkware-libs/cairo-lang.git "$work/cairo"
 "$work/env/bin/python" -I tools/check_os_binding.py --cairo-lang "$work/cairo" \
   --rpc https://eth.drpc.org --rpc https://eth-mainnet.public.blastapi.io
 "$work/env/bin/python" -I tools/test_os_binding.py
+```
+
+With the four [historical archives](os-replay.md#reproduction) in `$work`, run the
+boundary checks and synthetic subset controls together or individually.
+
+```sh
+"$work/env/bin/python" -I tools/check_os_loader_cut.py --subsets \
+  "$work/15627902-15627904.zip" "$work/15627905-15627907.zip" \
+  "$work/15627902-15627907.zip" "$work/15630654-15630683.zip"
 ```
 
 The separate Solidity comparison uses [Sourcify](https://sourcify.dev/) standard JSON records.

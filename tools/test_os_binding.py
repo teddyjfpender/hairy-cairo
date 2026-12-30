@@ -1,14 +1,17 @@
 """Offline controls on the historical outer-page mapping. Extra signed checks use the OS environment."""
 from importlib.util import find_spec
+import io
 import json
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_os_binding as binding  # noqa: E402
 import check_os_columns as columns  # noqa: E402
+import check_os_loader_cut as cuts  # noqa: E402
 
 
 class OuterPage(unittest.TestCase):
@@ -343,6 +346,35 @@ class OuterPage(unittest.TestCase):
                          [512, 512, 8, 8, 8, 64, 32])
         for field in ("address", "keccak_runtime"):
             self.assertEqual(len({records[k][field] for k in columns.COLUMNS}), 7)
+
+    def test_pie_boundary_stream(self):
+        def cell(segment, offset, value):
+            return cuts.CELL.pack((1 << 63) + (segment << 47) + offset, value.to_bytes(32, "little"))
+
+        def read(data):
+            with zipfile.ZipFile(io.BytesIO(), "w") as archive:
+                archive.writestr("memory.bin", data)
+                return cuts.boundary_cells(archive, 24, [42])
+
+        code = cell(0, 0, 42)
+        args = b"".join(cell(1, i, (1 << 255) + (2 << 47) + i) for i in range(24))
+        heights = cell(2, 2, 34) + cell(2, 3, 35)
+        found = read(code + args + heights)
+        self.assertEqual(found[1, 23], cuts.replay.Ptr(2, 23))
+        self.assertEqual(found[2, 3], 35)
+        for data in (args + heights, code + args, code + code + args + heights, code + args + args + heights,
+                     cell(0, 0, 43) + args + heights, code + args + heights[:-1]):
+            with self.assertRaises(ValueError):
+                read(data)
+
+    @unittest.skipUnless(find_spec("starkware"), "use the OS rebuild environment")
+    def test_vm_loader_cuts(self):
+        for mask in (0, 1, binding.MASK, 1 << 9, 1 << 10, 2047):
+            subset = tuple(i for i in range(cuts.N) if mask & (1 << i))
+            counts = [i+2 if i in subset else 0 for i in range(cuts.N)]
+            sizes = [v*w for v, w in zip(counts, binding.WIDTHS, strict=True)]
+            with self.subTest(mask=mask):
+                self.assertEqual(cuts.execute(self.pin, 0, [0], 112, sizes, subset), counts)
 
     def test_column_execution_order(self):
         source = """func eval_example(point: felt) -> (res: felt) {

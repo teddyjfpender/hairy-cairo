@@ -98,7 +98,7 @@ RULES = [
      "conformance/starknet-host/os-binding.json conformance/starknet-host/os-snapshot.json", "test_os_upgrade.py"),
     ("tools/os_evidence.py tools/check_os_*.py rs/hc-cli/src/os.rs", "test_os_evidence.py"),
     ("tools/check_os_replay.py tools/check_os_snapshot.py bench/host/runner/src/bin/os-replay.rs conformance/starknet-host/os-words.json", "test_os_replay.py"),
-    ("tools/check_os_binding.py tools/check_os_columns.py tools/check_os_snapshot.py conformance/starknet-host/os-binding.json "
+    ("tools/check_os_binding.py tools/check_os_loader_cut.py tools/check_os_replay.py tools/check_os_columns.py tools/check_os_snapshot.py conformance/starknet-host/os-binding.json "
      "spec/HairyCairoSpec/Trust/OsLoader*.lean spec/HairyCairoSpec/Trust/OsValidate*.lean", "test_os_binding.py"),
     ("tools/check_vm_agreement.py", "test_vm_agreement.py"),
     ("tools/_stand_in.py", "test_certify.py:mismatches,lying-projects,forged-lir-sierra"),
