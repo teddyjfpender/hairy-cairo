@@ -333,10 +333,12 @@ def count_links(entries, classes, addresses):
     return dict(addresses=len(unique), address_blocks=len(blocks), new_addresses=len(births), **counts)
 
 
-def verify_addresses(directory, entries, classes, roots, url):
+def verify_addresses(directory, entries, classes, roots, url, *, compress=None):
     from functools import lru_cache
-    from starkware.crypto.signature.fast_pedersen_hash import pedersen_hash
-    pedersen = lru_cache(maxsize=32768)(pedersen_hash)
+    if compress is None:
+        from starkware.crypto.signature.fast_pedersen_hash import pedersen_hash
+        compress = pedersen_hash
+    pedersen = lru_cache(maxsize=32768)(compress)
     jobs = list(address_jobs(entries))
     fetch_addresses(directory, jobs, url)
     addresses = {}

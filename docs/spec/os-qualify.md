@@ -20,10 +20,12 @@ input locally, even in live mode.
 | Global roots and class multiproofs | `CACHE/proofs` | [Class state](os-class-state.md#reproduction) |
 | Contract multiproofs | `CACHE/address-proofs` | [Class state with addresses](os-class-state.md#contract-addresses-and-legacy-classes) |
 | State diffs, older headers, extra proof facts and unchanged slots | `CACHE/updates` | [Block commitments](os-block-commitments.md#reproduction) |
+| Initial contract and storage paths | `CACHE/trie` | [State updates](os-state-updates.md#reproduction) |
 | Archived executables | `--archived-compilers` | [Compiler releases 2.6.0 and 2.7.0](os-class-state.md#rebuilding-with-the-two-historical-compiler-releases) |
 
-Override the four subdirectories with `--sierra`, `--proofs`, `--addresses`
-and `--updates`. Use separate, stable directories and regular input files.
+Override the five subdirectories with `--sierra`, `--proofs`, `--addresses`,
+`--updates` and `--trie`. The optional [native Pedersen library](os-state-updates.md#optional-native-hash)
+can be selected with `--pedersen-library` for state and address proofs. Use separate, stable directories and regular input files.
 A previous identity report, a saved PIE report or a checkpoint cannot
 substitute for any stage.
 
@@ -39,7 +41,8 @@ python3 -I tools/test_os_qualify.py
 The checker validates the [inventory](os-corpus.md) once. It passes those
 same class tables and ordered calls to the subsequent checks. It rehashes
 the [dispatch contexts](../../tools/os_dispatch.py), all four header
-commitments, the header chain and both state subtrees at every boundary.
+commitments and the header chain. It applies the checked state diffs to
+the initial contract and storage paths and compares every new state root.
 It checks the Sierra identifiers and both compiled hash candidates on
 the same in-memory inputs used for recompilation. The run requires all
 154 current rebuilds, the ten applicable archived rebuilds, a unique

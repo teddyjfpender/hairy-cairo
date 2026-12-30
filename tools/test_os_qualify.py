@@ -17,7 +17,7 @@ class Qualification(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.cache = Path(tmp.name)
-        for folder in ("proofs", "sierra", "address-proofs", "updates"):
+        for folder in ("proofs", "sierra", "address-proofs", "updates", "trie"):
             (self.cache / folder).mkdir()
         for name in ("oracle", "runner", "pie.zip", "0x4.json.gz"):
             (self.cache / name).write_text(name)
@@ -116,6 +116,8 @@ class Qualification(unittest.TestCase):
         stack.enter_context(patch.object(qualify.state, "boundaries", return_value=self.roots))
         stack.enter_context(patch.object(qualify.state, "global_root", side_effect=lambda x: x["state"]))
         self.blocks = stack.enter_context(patch.object(qualify.blocks, "verify", return_value={"blocks": 1}))
+        self.compress = stack.enter_context(patch.object(qualify.updates, "pedersen"))
+        self.transition = stack.enter_context(patch.object(qualify.updates, "transition", return_value={"blocks": 1}))
         result = dict(summary={}, inventory={}, classes={"0x4": dict(representation="inventory")})
         self.classes_check = stack.enter_context(patch.object(qualify.state, "verify_classes", return_value=result))
         self.legacy = stack.enter_context(patch.object(qualify.state, "verify_legacy", return_value=0))
@@ -142,7 +144,10 @@ class Qualification(unittest.TestCase):
         self.assertIs(roots, self.roots)
         self.assertTrue(args.rebuild_all and args.archived_compilers)
         self.assertIsNone(args.starknet)
-        self.addresses.assert_called_once_with(self.cache/"address-proofs", self.entries, self.classes, self.roots, None)
+        self.addresses.assert_called_once_with(self.cache/"address-proofs", self.entries, self.classes,
+                                               self.roots, None, compress=self.compress.return_value)
+        self.assertIs(self.blocks.call_args.kwargs["diffs_out"], self.transition.call_args.args[2])
+        self.assertIs(self.transition.call_args.args[1], self.roots)
         self.legacy.assert_called_once_with(self.cache, self.classes)
         self.replay.assert_not_called()
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
@@ -153,7 +158,19 @@ class Qualification(unittest.TestCase):
         self.blocks.side_effect = lambda *a, **kw: (self.cache/"0x4.json.gz").write_bytes(b"changed")
         data = qualify.run(qualify.parse(self.base + self.live))
         self.assertEqual(data["gates"]["commitments"], "failed")
+        self.assertEqual(data["gates"]["unchanged"], "failed")
+        self.assertEqual(data["error"]["kind"], "InputsChanged")
         self.assertFalse(data["vm_qualified"])
+        self.classes_check.assert_not_called()
+        self.replay.assert_not_called()
+
+    def test_invalid_state_transition_fails_both_modes(self):
+        self.public_stages()
+        self.transition.side_effect = ValueError("incorrect contracts root")
+        for mode in (["--checkpoint"], self.live):
+            data = qualify.run(qualify.parse(self.base + mode))
+            self.assertEqual(data["gates"]["state_updates"], "failed")
+            self.assertFalse(data["vm_qualified"])
         self.classes_check.assert_not_called()
         self.replay.assert_not_called()
 

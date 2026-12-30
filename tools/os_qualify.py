@@ -14,6 +14,7 @@ import os_class_state as state  # noqa: E402
 import os_corpus as corpus  # noqa: E402
 import os_dispatch as dispatch  # noqa: E402
 import os_evidence as evidence  # noqa: E402
+import os_state_updates as updates  # noqa: E402
 from os_corpus import canonical, require, same  # noqa: E402
 
 
@@ -21,9 +22,10 @@ def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("cache", "oracle", "archived-compilers"):
         parser.add_argument("--" + name, type=Path, required=True)
-    caches = dict(sierra="sierra", proofs="proofs", addresses="address-proofs", updates="updates")
+    caches = dict(sierra="sierra", proofs="proofs", addresses="address-proofs", updates="updates", trie="trie")
     for name, folder in caches.items():
         parser.add_argument("--" + name, type=Path, help=f"default CACHE/{folder}")
+    parser.add_argument("--pedersen-library", type=Path, help="optional pinned native Pedersen library")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--checkpoint", action="store_true", help="offline public checks only, no VM qualification")
     mode.add_argument("--pie", type=Path, nargs="+", help="verify each December PIE and require both VM gates")
@@ -51,6 +53,7 @@ def files(args):
         yield "pins/" + pin.name, pin
     patterns = dict(cache=("*-starknet_*.json", "0x*.json.gz"), sierra=("0x*.json.gz",),
                     proofs=("[0-9]*.json", "proof-*.json"), addresses=("[0-9]*.json.gz",),
+                    trie=("[0-9a-f]*.json.gz",),
                     updates=("[0-9]*.json.gz", "facts-*.json", "header-*.json", "slot-*.json.gz"))
     seen = set()
     for name, globs in patterns.items():
@@ -63,6 +66,8 @@ def files(args):
     for release in state.ARCHIVED:
         yield "compiler/" + release, args.archived_compilers / f"starknet-sierra-compile-{release}"
     yield "oracle", args.oracle
+    if args.pedersen_library:
+        yield "pedersen_library", args.pedersen_library
     if args.runner:
         yield "runner", args.runner
     for i, path in enumerate(args.pie or []):
@@ -73,6 +78,10 @@ def stamp(path):
     require(path.is_file() and not path.is_symlink(), "expected a regular input file")
     s = path.stat()
     return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns
+
+
+class InputsChanged(ValueError):
+    """The cache or a trusted executable changed during a run."""
 
 
 class Inputs:
@@ -88,16 +97,20 @@ class Inputs:
         self.check()
 
     def check(self, *, rehash=False):
-        current = dict(files(self.args))
-        require(current.keys() == self.stamps.keys(), "changed input set")
-        for name, path in current.items():
-            if rehash:
-                require(evidence.digest(path) == self.hashes[name], "input bytes changed")
-            require(stamp(path) == self.stamps[name], "input changed between checks")
+        try:
+            current = dict(files(self.args))
+            require(current.keys() == self.stamps.keys(), "changed input set")
+            for name, path in current.items():
+                if rehash:
+                    require(evidence.digest(path) == self.hashes[name], "input bytes changed")
+                require(stamp(path) == self.stamps[name], "input changed between checks")
+        except (OSError, ValueError) as error:
+            raise InputsChanged(str(error)) from error
 
     def summary(self):
         return dict(files=len(self.hashes), inputs_sha256=hashlib.sha256(canonical(self.hashes)).hexdigest(),
-                    oracle_sha256=self.hashes["oracle"], runner_sha256=self.hashes.get("runner"))
+                    oracle_sha256=self.hashes["oracle"], runner_sha256=self.hashes.get("runner"),
+                    pedersen_library_sha256=self.hashes.get("pedersen_library"))
 
 
 def vm_classes(classes, selected):
@@ -178,8 +191,8 @@ def measure(rows, covered):
 
 
 def run(args):
-    gates = dict.fromkeys(("inputs", "inventory", "dispatch", "commitments", "classes", "addresses",
-                           "verified_pies", "volume", "branches", "unchanged"), "not_run")
+    gates = dict.fromkeys(("inputs", "inventory", "dispatch", "commitments", "state_updates",
+                           "classes", "addresses", "verified_pies", "volume", "branches", "unchanged"), "not_run")
     report = dict(schema="hc.os.qualify.v1", mode="checkpoint" if args.checkpoint else "live",
                   gates=gates, status="failed", vm_qualified=False, deployment_correspondence="open",
                   owner_review="open", modular_contract_coverage="excluded", finished_call_premises="open")
@@ -203,9 +216,17 @@ def run(args):
         gates[stage] = "passed"
 
         stage = "commitments"
-        report[stage] = blocks.verify(args.cache, args.updates, None, None, checked=checked)
+        diffs = {}
+        report[stage] = blocks.verify(args.cache, args.updates, None, None, checked=checked, diffs_out=diffs)
         roots = state.boundaries(args.cache, args.proofs, None)
         same("last authenticated height", max(roots), height)
+        inputs.check()
+        gates[stage] = "passed"
+
+        stage = "state_updates"
+        compress = updates.pedersen(args.pedersen_library)
+        report[stage] = updates.transition(args.trie, roots, diffs, compress, None)
+        del diffs
         inputs.check()
         gates[stage] = "passed"
 
@@ -222,7 +243,8 @@ def run(args):
 
         stage = "addresses"
         report[stage] = dict(legacy_identifiers=state.verify_legacy(args.cache, classes),
-                             **state.verify_addresses(args.addresses, entries, classes, roots, None))
+                             **state.verify_addresses(args.addresses, entries, classes, roots, None,
+                                                      compress=compress))
         inputs.check()
         gates[stage] = "passed"
 
@@ -248,6 +270,8 @@ def run(args):
             report.update(status="vm_sample_passed", vm_qualified=True)
     except Exception as error:
         gates[stage] = "failed"
+        if isinstance(error, InputsChanged):
+            gates["unchanged"] = "failed"
         # Exceptions from live RPCs may contain endpoint credentials.
         report["error"] = dict(stage=stage, kind=type(error).__name__)
     return report

@@ -97,7 +97,9 @@ Address 2 recorded 1,671 new [aliases][aliases] in 518 blocks. The checker
 compares the changed keys with the set of modified contracts and storage keys,
 checks contiguous new values, and follows the counter from the first recorded
 increment. It does not reconstruct the initial alias mapping or prove its
-complete evolution.
+complete evolution. The [state update check](os-state-updates.md) separately
+reconstructs every new root from the initial paths and checks the precise
+alias order, including lookups of existing aliases.
 
 ## Reproduction
 

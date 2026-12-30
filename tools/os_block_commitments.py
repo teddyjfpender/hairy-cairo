@@ -358,7 +358,7 @@ def check_block(block, traces, update, history, previous_alias, updates, url, fe
     for name, leaves in (("transaction", transactions), ("receipt", receipts), ("event", events)):
         same(f"{name} commitment at {n}", indexed_root(leaves), word(block[name + "_commitment"]))
         count[name + "s"] = len(leaves)
-    return count, next_alias
+    return count, next_alias, (deployed, nonces, storage)
 
 
 def fetch_updates(directory, first, last, url):
@@ -394,7 +394,7 @@ def previous_headers(cache, updates, url, parent, old_hash):
     return history
 
 
-def verify(cache, updates, url, feeder, *, checked=None):
+def verify(cache, updates, url, feeder, *, checked=None, diffs_out=None):
     same("cairo-lang", version("cairo-lang"), json.loads(corpus.SNAPSHOT.read_text())["cairo_lang"])
     output = json.loads(corpus.BINDING.read_text())["output"]
     before, after, parent, last, old, new = map(word, output[:6])
@@ -415,7 +415,9 @@ def verify(cache, updates, url, feeder, *, checked=None):
         previous_hash, previous_root = block_hash(block), word(block["new_root"])
         same(f"header at {n}", previous_hash, word(block["block_hash"]))
         history[n] = previous_hash, previous_root
-        row, alias_counter = check_block(block, traces, update, history, alias_counter, updates, url, feeder, config)
+        row, alias_counter, diff = check_block(block, traces, update, history, alias_counter, updates, url, feeder, config)
+        if diffs_out is not None:
+            diffs_out[n] = diff
         digest.update(canonical([n, hex(previous_hash), row]) + b"\n")
         counts.update(row)
         counts["blocks"] += 1
