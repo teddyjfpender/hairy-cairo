@@ -173,7 +173,23 @@ def choose(key, leaf, candidates):
     return dict(representation=name, method=method, compiled_hash=hex(word(value)), leaf=hex(leaf))
 
 
-def recompile(args, key, casm, singleton):
+# ELF executables bundled in cairo-lang 0.13.1 and 0.13.2. Never download or install them here.
+ARCHIVED = {
+    "2.6.0": "af3fa943a49d7e2bb42eb769c06f08655f05d6d71204799b745d5a2a9427d743",
+    "2.7.0": "7d79f2736f2ce7fb5f8fba35bde0dd6438fe193d95b729b837222393950ea2f0",
+}
+
+
+def archived_compiler(directory, release):
+    binary = directory / f"starknet-sierra-compile-{release}"
+    with binary.open("rb") as stream:
+        same(f"compiler {release}", hashlib.file_digest(stream, "sha256").hexdigest(), ARCHIVED[release])
+    actual = subprocess.check_output([binary, "--version"], text=True).strip()
+    same("archived compiler version", actual, f"starknet-sierra-compile {release}")
+    return binary
+
+
+def recompile(args, key, casm, singleton, compiler=None):
     source = identity.read(args.sierra, key)
     expected = identity.compiled_input(casm).copy()
     if singleton:
@@ -184,13 +200,19 @@ def recompile(args, key, casm, singleton):
     with tempfile.TemporaryDirectory() as directory:
         src, out = (Path(directory) / name for name in ("source.json", "compiled.json"))
         src.write_bytes(canonical(dict(source, abi=json.loads(source["abi"]))))
-        subprocess.run([args.oracle, "class-casm", src, "-o", out], check=True)
+        if compiler is None:
+            subprocess.run([args.oracle, "class-casm", src, "-o", out], check=True)
+        else:
+            subprocess.run([compiler, src, out], check=True)
         compiled = json.loads(out.read_bytes())
     rebuild.compare(table, compiled)
+    if compiler is not None:
+        same("historical compiler field", compiled["compiler_version"], casm["compiler_version"])
     if singleton:
         require(compiled.get("bytecode_segment_lengths") is None, "expected an unsegmented rebuild")
+    if singleton or compiler is not None:
         sierra = [word(x) for x in source["sierra_program"][:3]]
-        require(len(sierra) == 3 and sierra < [1, 5, 0], "unexpected Sierra version for singleton")
+        require(len(sierra) == 3 and (not singleton or sierra < [1, 5, 0]), "unexpected Sierra version")
         hashes = json.loads(identity.query(args.oracle, "compiled-class-hash", compiled))
         same("rebuilt methods", set(hashes), {"blake2s", "poseidon"})
         return hashes, ".".join(map(str, sierra))
@@ -319,10 +341,12 @@ def verify_addresses(directory, entries, classes, roots, url):
     jobs = list(address_jobs(entries))
     fetch_addresses(directory, jobs, url)
     addresses = {}
-    for n, start, keys in jobs:
+    for i, (n, start, keys) in enumerate(jobs, 1):
         proof = identity.read(directory, f"{n}-{start}")
         found = address_leaves(roots[n], proof, keys, pedersen)
         addresses.setdefault(n, {}).update(found)
+        if i % 100 == 0:
+            print(f"Verified {i}/{len(jobs)} address multiproofs", file=sys.stderr)
     return dict(boundary_keys=sum(map(len, addresses.values())),
                 links_sha256=hashlib.sha256(canonical(addresses)).hexdigest(),
                 **count_links(entries, classes, addresses))
@@ -342,12 +366,14 @@ def verify(args):
     same("root heights", set(roots), set(entries) | {min(entries) - 1})
     leaves = class_leaves(args.proofs, height, roots[height], sorted(data), args.starknet)
     calls = Counter(row[0] for rows in entries.values() for row in rows)
-    selected, disputed = {}, {}
+    selected, disputed, historical = {}, {}, {}
+    compilers = {v: archived_compiler(args.archived_compilers, v) for v in ARCHIVED} if args.archived_compilers else {}
     for key in sorted(data):
         singleton = len(classes[key][1].heads) == 1
         candidates = {"inventory": data[key]["compiled"]}
-        if singleton or args.rebuild_all:
+        if singleton or args.rebuild_all or compilers:
             casm = identity.read(args.cache, key)
+        if singleton or args.rebuild_all:
             rebuilt = recompile(args, key, casm, singleton)
             if singleton:
                 candidates["rebuilt_leaf"], sierra = rebuilt
@@ -355,6 +381,12 @@ def verify(args):
                                      words=len(casm["bytecode"]), nodes=calls[key], candidates=candidates)
         selected[key] = choose(key, leaves[key], candidates)
         same("class representation", selected[key]["representation"], "rebuilt_leaf" if singleton else "inventory")
+        if compilers and casm["compiler_version"] in compilers:
+            release = casm["compiler_version"]
+            hashes, sierra = recompile(args, key, casm, singleton, compilers[release])
+            choice = choose(key, leaves[key], {"archived": hashes})
+            same("archived compiler hash", choice["compiled_hash"], selected[key]["compiled_hash"])
+            historical[key] = dict(compiler=release, sierra=sierra, nodes=calls[key], words=len(casm["bytecode"]))
     summary = dict(first=min(entries), last=height, headers=len(entries), boundaries=len(roots),
                    classes_tree_root=roots[height]["classes_tree_root"], classes=len(selected),
                    rebuilt=len(data) if args.rebuild_all else len(disputed),
@@ -363,13 +395,18 @@ def verify(args):
                    selected_sha256=hashlib.sha256(canonical(selected)).hexdigest())
     modular = modular_entries(classes, entries)
     summary.update(modular_declarations=len(modular), modular_nodes=sum(len(row["rpc_nodes"]) for row in modular))
+    if compilers:
+        by_version = Counter(row["compiler"] for row in historical.values())
+        same("historical compiler counts", dict(by_version), {"2.6.0": 7, "2.7.0": 3})
+        require(disputed.keys() <= historical.keys(), "historical rebuild missed a disputed class")
+        summary.update(archived_compilers=dict(by_version), archived_nodes=sum(r["nodes"] for r in historical.values()))
     if args.addresses:
         legacy = [key for key, (old, _, _) in sorted(classes.items()) if old]
         for key in legacy:
             same("legacy class", legacy_hash(identity.read(args.cache, key)["legacy"]), key)
         summary["legacy_identifiers"] = len(legacy)
         summary["direct_addresses"] = verify_addresses(args.addresses, entries, classes, roots, args.starknet)
-    return dict(summary=summary, classes=selected, disputed=disputed, modular=modular,
+    return dict(summary=summary, classes=selected, disputed=disputed, modular=modular, historical=historical,
                 execution_correspondence="unchecked")
 
 
@@ -377,6 +414,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("cache", "proofs", "sierra", "identity", "oracle"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument("--archived-compilers", type=Path, help="also check pinned 2.6.0 and 2.7.0 binaries")
     parser.add_argument("--addresses", type=Path, help="also check Cairo 0 hashes and CALL proofs in this cache")
     parser.add_argument("--starknet", help="Starknet RPC 0.10 endpoint for missing proofs")
     parser.add_argument("--report", type=Path, help="new local file for accepted leaves and disputed hashes")

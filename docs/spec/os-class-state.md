@@ -20,7 +20,8 @@ class are outside this class tree check.
    each height, parent, state root and claimed block hash through to the final
    Core value. Use the [sequencer's count packing and gas price order][api].
    This consumes the transaction, event, receipt and state diff commitments
-   in the header. It does not reconstruct those commitments from the RPC traces.
+   in the header. The [block commitment check](os-block-commitments.md)
+   recomputes them separately.
 2. Query `starknet_getStorageProof` for each of the 1,501 boundaries. Check the
    proof block hash and reconstruct the [global state root][state] from the
    contracts and classes roots using `STARKNET_STATE_V0`. The class root at all
@@ -58,8 +59,34 @@ The [upstream compiler][compiler] enables segment construction from Sierra
 the compiler hashes one leaf covering all words. A vector containing that same
 word count denotes an internal node with a single child under the [OS bytecode
 hash rules][hash]. The class hashes discriminate between those representations.
-The RPC compiler field is metadata. These comparisons cannot identify the
-exact binary that produced the historical artifact.
+The RPC compiler field is metadata.
+
+## Rebuilding with the two historical compiler releases
+
+We also ran the two compiler versions named in the four RPC responses
+against every class in the sample with one of those version fields. The
+corresponding Linux compiler gave the state-selected body words, segment
+boundaries, ordered entries and compiled hash in all ten cases.
+These account for 5,588 reported call nodes, 2,588 with version 2.6.0 and
+3,000 with version 2.7.0. Each disputed class produced a single leaf under
+its corresponding historical compiler. The other six retained their positive
+segment lists.
+A version match and identical class data still leave the exact producer
+binary and execution memory unknown.
+
+| `starknet-sierra-compile` version | Classes | Singletons resolved | Distribution | Distribution ZIP SHA-256 |
+| --- | ---: | ---: | --- | --- |
+| 2.6.0 | 7 | 3 | [cairo-lang 0.13.1](https://pypi.org/project/cairo-lang/0.13.1/#files) | `c7b5b732af1102af7da5a3e042632f92b49450ddfb08239945faf01c8c3a9da6` |
+| 2.7.0 | 3 | 1 | [cairo-lang 0.13.2](https://pypi.org/project/cairo-lang/0.13.2/#files) | `46cc20f0053ef863263940fa9f86f52a29e9a7269dea45c3cbde4223e1c2e2e0` |
+
+Use reviewed copies of `starknet-sierra-compile` from
+`starkware/starknet/compiler/v1/sierra-compiler-major-1/bin` under each
+distribution's top-level directory. Keep the files executable in a
+separate directory, naming them `starknet-sierra-compile-2.6.0` and
+`starknet-sierra-compile-2.7.0`. Add `--archived-compilers "$directory"`
+to the reproduction command. The checker pins each executable's own SHA-256
+in `ARCHIVED` before invoking it, checks its reported version and includes
+per-key results under `historical`. It does not install either distribution.
 
 ## Contract addresses and legacy classes
 
@@ -70,12 +97,12 @@ and version zero. The 1,600 multiproofs cover 18,915 distinct
 height and address pairs. A missing address needs a diverging edge and empty
 leaf data. A missing proof node fails the check.
 
-The cached RPC rows for 34,777 direct calls used 1,096 distinct addresses
-across 12,116 block and address pairs. The leaf responses for 133 new
-addresses indicate absence before the block and matching class hashes
-afterwards. Their 169 reported nodes include
-133 constructors. An address already present must have its reported class
-hash at **both** boundaries.
+We verified the boundary proofs for 34,777 reported direct calls, covering
+1,096 distinct addresses across 12,116 block and address pairs. The proofs
+for 133 new addresses establish absence before the block and matching
+class hashes afterwards. Their 169 reported nodes include 133 constructors.
+An address already present must have its reported class hash at **both**
+boundaries.
 
 | Class family | Both boundaries match | Absent before, matches after | Delegate nodes excluded from address comparison |
 | --- | ---: | ---: | ---: |
@@ -116,6 +143,19 @@ was used. The [separate modular obligations](os-assumptions.md#why-addmod-and-mu
 still cover the referenced memory, arithmetic relations and agreement
 with the deployed constraints.
 
+A [strict rebuild](os-class-rebuild.md#strict-compilation-and-finished-calls)
+of both classes produced metered receipts and the same body words. Neither
+passed the whole-class finished-call check. The first class has L1 handlers,
+which that check excludes. The second was refused on control flow
+(`HOST-CLASS: control flow`). To reproduce both refusals, run the strict
+`--require-finished` command with two `--class-hash` options in place of
+`--smallest`, using these identifiers from the report.
+
+```text
+0x173b0607daaec6f41b2daf8ad9894125af2c0df232944d1d81115373f128ad2
+0x6d56db9771759b984ccac52e737641c9d670b10787d1835cbd6bc6f860ce72e
+```
+
 ## Scope
 
 These results depend on the pinned Core output, the hash implementations and
@@ -147,13 +187,13 @@ OS environment. Set `os_python` to its Python executable.
 The original endpoint was `https://mainnet.nodes.starknet.org/rpc/v0_10`.
 Omit `--starknet` after caching the proofs and choose a fresh report destination
 or omit `--report`. Omitting `--addresses` skips the Cairo 0 and address checks.
-Omitting `--rebuild-all` limits recompilation to the four disputed classes
-while still checking all Sierra class commitments.
+Omitting `--rebuild-all` limits the cairo-lang 2.22.0 rebuilds to the four
+disputed classes while still checking all Sierra class commitments.
 The SHA-256 of the selected class mapping serialized with
 `os_corpus.canonical` was
 `e2d688129c41b4e74d62c0c6c6ad377b1da216889223464133b95bfa3399e11a`.
 
-The cached height-to-address mapping of class identifiers, including null
+The verified height-to-address mapping of class identifiers, including null
 for absent addresses, gave SHA-256
 `553382e1462d1f2f0f9cf4928ff30302917b8ea2c3372a1293534433f87df697`.
 

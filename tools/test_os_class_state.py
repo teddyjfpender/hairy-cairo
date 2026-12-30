@@ -111,6 +111,22 @@ class Paths(unittest.TestCase):
         self.assertEqual(a["rpc_nodes"], [dict(block=5, index=1, call_type="CALL", address="0x5")])
         self.assertEqual((b["kind"], b["rpc_nodes"]), ("L1_HANDLER", []))
 
+    def test_archived_compiler_verification_precedes_execution(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(state.subprocess, "check_output") as run:
+            directory = Path(tmp)
+            binary = directory / "starknet-sierra-compile-2.6.0"
+            binary.write_bytes(b"test bytes")
+            with self.assertRaisesRegex(ValueError, "compiler 2.6.0"):
+                state.archived_compiler(directory, "2.6.0")
+            run.assert_not_called()
+            digest = state.hashlib.sha256(binary.read_bytes()).hexdigest()
+            with patch.dict(state.ARCHIVED, {"2.6.0": digest}):
+                run.return_value = "starknet-sierra-compile 2.7.0"
+                with self.assertRaisesRegex(ValueError, "version"):
+                    state.archived_compiler(directory, "2.6.0")
+                run.return_value = "starknet-sierra-compile 2.6.0"
+                self.assertEqual(state.archived_compiler(directory, "2.6.0"), binary)
+
     def test_invalid_felts(self):
         for x in ("-0x1", "0x+1", "0x", "0x_1", "0x 1", hex(state.corpus.PRIME), 1):
             with self.subTest(x=x), self.assertRaisesRegex(ValueError, "felt|field"):
