@@ -112,6 +112,40 @@ abbrev Used (p : Sierra) (md : Meta) := {u : List Trust.Kind // ∀ K, employs p
 def used (p : Sierra) (md : Meta) : Used p md :=
   ⟨Trust.Kind.all.filter (employs p md), fun K h => List.mem_filter.mpr ⟨K.mem_all, h⟩⟩
 
+/-- Pointer plans checked for System and every builtin segment the program employs. -/
+structure PointerChecks (p : Sierra) (md : Meta) where
+  /-- System placement at reachable statements. -/
+  plan : Array (Option Place)
+  /-- Placement of each builtin pointer. -/
+  plans : Plans
+  /-- System moves only as the plan states. -/
+  thread : threadOk p md (port p md) plan = true
+  /-- The same holds for each employed builtin. -/
+  segments : ∀ K, employs p md K = true → threadOk p md (portOf p md K) (plans K) = true
+
+/-- Construct and validate the plans once per group of entry points. -/
+def pointerChecks (p : Sierra) (md : Meta) (kinds : Used p md) (funs : List SFunc) :
+    Except String (PointerChecks p md) := do
+  let plan := follow p md "System" (port p md) funs
+  let ⟨thread⟩ ← threaded p md "System" (port p md) plan
+  -- One array for each kind, so that no plan is computed twice.
+  let guesses := Trust.Kind.all.map fun K =>
+    (K, if K ∈ kinds.val then follow p md K.typeName (portOf p md K) funs else #[])
+  let plans : Plans := fun K => (guesses.lookup K).getD #[]
+  let ⟨segments⟩ ← everyKind (P := fun K => K ∈ kinds.val → threadOk p md (portOf p md K) (plans K) = true)
+    fun K => if there : K ∈ kinds.val then
+      (threaded p md K.typeName (portOf p md K) (plans K)).map fun ⟨h⟩ => ⟨fun _ => h⟩
+      else .ok ⟨fun h => absurd h there⟩
+  return ⟨plan, plans, thread, fun K h => segments K (kinds.property K h)⟩
+
+/-- Verify that every employed builtin pointer enters and leaves this entry in its declared slot. -/
+def allCarried (p : Sierra) (md : Meta) (kinds : Used p md) (plans : Plans) (f : SFunc) (n : Nat) :
+    Except String (PLift (∀ K, employs p md K = true → Carried p (plans K) K f n)) := do
+  let ⟨carried⟩ ← everyKind (P := fun K => K ∈ kinds.val → Carried p (plans K) K f n) fun K =>
+    if there : K ∈ kinds.val then (carriedAt p (plans K) K f n).map fun ⟨h⟩ => ⟨fun _ => h⟩
+    else .ok ⟨fun h => absurd h there⟩
+  return ⟨fun K h => carried K (kinds.property K h)⟩
+
 private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Array (Option Place)) (plans : Plans)
     (tab : Safe.Table) (ok : Safe.Consistent (given (Tabled p A.md) (strictMeaning p A.md)) tab) (k e : Nat) :
     Except String (PLift (Door p A.md A plan plans k e)) :=
@@ -126,11 +160,9 @@ private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Arr
         if shape : sizes = List.replicate n 1 ++ [1, 1, 2] ∧ widths p f = List.replicate n 1 ++ [1, 1, 3] then
           if place : (plan[f.entry]?).join = some ⟨some x, n + 1⟩ then
             if typed : doorTyped tab f n = true then do
-              let ⟨carried⟩ ← everyKind (P := fun K => K ∈ kinds.val → Carried p (plans K) K f n) fun K =>
-                if there : K ∈ kinds.val then (carriedAt p (plans K) K f n).map fun ⟨h⟩ => ⟨fun _ => h⟩
-                else .ok ⟨fun h => absurd h there⟩
+              let ⟨carried⟩ ← allCarried p A.md kinds plans f n
               .ok ⟨⟨f, hk, by simpa using types⟩, ⟨f, n, x, hk, there, by rw [hs, shape.1], shape.2, hb, place, typed_door ok typed,
-                fun K h => carried K (kinds.property K h)⟩⟩
+                carried⟩⟩
             else refuse s!"entry point {k} is not typed for every input"
           else refuse s!"entry point {k} does not take System after the gas counter"
         else refuse s!"entry point {k} has parameters or results of other sizes"
@@ -210,20 +242,11 @@ def certifyEntries {p : Sierra} {table : Gas.Costs} {A : Artifact} (whole : Whol
     unless (rows.map (·.1)).Nodup do refuse "two entry points with one selector"
   let funs := (external ++ constructor).filterMap fun x => p.funcs[x.2.1]?
   let ⟨tab, ok⟩ ← typeProgram p md funs
-  let plan := follow p md "System" (port p md) funs
-  let ⟨thread⟩ ← threaded p md "System" (port p md) plan
-  -- One array for each kind, so that no plan is computed twice.
-  let guesses := Trust.Kind.all.map fun K =>
-    (K, if K ∈ kinds.val then follow p md K.typeName (portOf p md K) funs else #[])
-  let plans : Plans := fun K => (guesses.lookup K).getD #[]
-  let ⟨segments⟩ ← everyKind (P := fun K => K ∈ kinds.val → threadOk p md (portOf p md K) (plans K) = true)
-    fun K => if there : K ∈ kinds.val then
-      (threaded p md K.typeName (portOf p md K) (plans K)).map fun ⟨h⟩ => ⟨fun _ => h⟩
-      else .ok ⟨fun h => absurd h there⟩
+  let ⟨plan, plans, thread, segments⟩ ← pointerChecks p md kinds funs
   let ⟨calls⟩ ← doors p A kinds plan plans tab ok external
   let ⟨make⟩ ← doors p A kinds plan plans tab ok constructor
   return ⟨⟨whole.enclosed, whole.priced, whole.modelled, whole.definite, whole.small, plan, plans, thread,
-    fun K h => segments K (kinds.property K h), calls, make⟩⟩
+    segments, calls, make⟩⟩
 
 /-- **Check one contract class.** -/
 def certify (p : Sierra) (c : Casm) (cert : Cert) (table : Gas.Costs) (external constructor : List Point) :

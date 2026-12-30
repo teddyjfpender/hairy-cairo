@@ -201,6 +201,9 @@ import HairyCairoChecker.Target.Words
 import HairyCairoChecker.Starknet.ClassControls
 import HairyCairoChecker.Starknet.OsControls
 import HairyCairoChecker.Starknet.OsWitness
+import HairyCairoChecker.Starknet.ModularControls
+import HairyCairoChecker.Starknet.ReplyChain
+import HairyCairoChecker.Starknet.ReplyTyping
 import HairyCairoChecker.Starknet.Report
 import HairyCairoChecker.Contract.Report
 import HairyCairoChecker.Contract.Calls
