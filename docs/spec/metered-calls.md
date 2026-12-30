@@ -844,3 +844,55 @@ view are external inputs. The request contains no owner field.
 No general CASM termination, allocator ownership, other branch,
 source equivalence or deployment follows. The separate segmented VM
 getter proof checks its own execution and storage model.
+
+### Checking AddMod and MulMod on concrete calls
+
+`make test-contract-class` exercises the Cairo 2.22.0 circuit class pinned
+in [the fixture manifest](class-binding-fixtures.json). The test checks
+the original and compiled fixture digests, recompiles the class, and
+compares bytecode, segment lengths, entry points, compiler version, prime
+and hints. The Rust host supplies a relocated memory image. An absent
+cell and a written zero stay distinct when a modular row is checked.
+
+| Witness | Contract steps | AddMod rows | MulMod rows | Distinct referenced cells checked for absence, AddMod / MulMod |
+| --- | ---: | ---: | ---: | ---: |
+| One call | 104 | 14 | 3 | 204 / 58 |
+| Two calls in the same memory | 208 | 28 | 6 | 366 / 107 |
+
+The counts in the last column include headers, offsets and limbs.
+References may overlap. For each address, the test removes that cell
+and requires refusal. It also changes each output, truncates batches,
+and checks every aligned interior split with both an exact partition
+and an overlap. Each call starts with 100,000,000 units of program gas
+and returns 99,974,426, no output words and no system calls. The two
+calls share the memory of a [test caller](../../bench/host/runner/src/chain.rs).
+Its 17 range-check words are the length of the contract segment and the
+eight instance counts for each call. Each is independently changed.
+
+The evidence has three different scopes.
+
+* [`Modular.checkCalls_sound`](../../checker/HairyCairoChecker/Starknet/Modular.lean)
+  derives service of every call interval from the whole segment. It assumes
+  a bounded sparse heap, agreement at each present address and field memory.
+  The mask from the supplied image establishes the sparse heap. The check
+  enforces the segment extent, seven-cell alignment, remaining count and
+  equations of every batch, including batches crossing a proposed split.
+* [`chain` and `inChain`](../../checker/HairyCairoChecker/Starknet/OsWitness.lean)
+  check the range and builtin conditions on the supplied visits and return
+  a witness for the selected call. The [driver](../../tools/check_contract_class.lean)
+  reads both sets of pointer positions from the function signatures. It
+  requires the individual and chained executions to agree on result,
+  requests and steps.
+* [`Concrete.verify`](../../checker/HairyCairoChecker/Starknet/Concrete.lean)
+  checks a complete compilation certificate, prices, entry, admission,
+  placement, host replies and a metered run. The PC bound covers only
+  this path through the loaded bytecode and its extra return instruction.
+  The Sierra corollary still requires a separate `Certified` proof.
+
+The input hashes, comparison with the reference compiler and association
+of the files with this run are external checks. Changing the compiler,
+fixture, execution model, host or driver requires a new run. The
+ordinary whole-class control-flow gate still refuses this circuit.
+These results establish neither termination for other calls nor the
+authenticity of an OS archive or satisfaction of deployed AIR constraints.
+See [the OS premises](02-trust-base.md) for that remaining boundary.
