@@ -73,7 +73,7 @@ def generate(args, block, pie):
 
 def verify(args, row, pie, roots, entries, classes):
     print(f"Verifying block {row['block']}", flush=True)
-    observer = corpus.CheckClass(classes)
+    observer = corpus.CheckClass(classes, args.dispatch)
     run = argparse.Namespace(action="verify", historical=False, lean=True, runner=args.runner,
                              starknet=args.starknet, eth=[args.eth], finalized=False, pie=pie,
                              require_complete=args.require_complete, observe_class=observer)
@@ -85,7 +85,7 @@ def verify(args, row, pie, roots, entries, classes):
 
     data = evidence.run(run, check)
     require(covered == {row["block"]}, "missing execution")
-    data["replay"].update(observer.totals(data["replay"]["calls"]))
+    data["replay"].update(observer.totals(data["replay"]["calls"], data["replay"]["blocks"]))
     require(data["archive"]["sha256"] == evidence.digest(pie), "archive changed")
     return data
 
@@ -140,6 +140,7 @@ def main():
     args.starknet, args.eth = endpoint("SNOS_RPC_URL"), endpoint("HC_ETH_RPC_URL")
     print("Checking cached RPC inventory and plan", flush=True)
     rows, roots, entries, classes = checked_plan(args.cache, args.plan)
+    args.dispatch = corpus.os_dispatch.inventory(args.cache, entries, corpus.PHASES)
     selected = select(rows, args.start, args.count)
     args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
     for row in selected:

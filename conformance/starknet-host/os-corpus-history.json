@@ -26,6 +26,13 @@
   "class_steps": 26912,
   "classes_sha256": "fef2dc31ed4b61a0d980a14ed0ba8cb09e3eeeeea414717806fba556c9cc34c6",
   "code_segment_operands": 13105,
+  "dispatch": {
+    "blocks": 3,
+    "calldata_words": 359,
+    "calls": 16,
+    "context_sha256": "cabb9b1b20eb168912f7a3bb222986599eb13a77b72e3ceada3411d81b6850ac",
+    "retdata_words": 12
+  },
   "sha256": "91df995bc7f9950a52a2deccff84e5a65aa5b56be5eae9ed5abec0d5ba11e21e",
   "skip_markers": 894
 }

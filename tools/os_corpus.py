@@ -11,6 +11,7 @@ from typing import NamedTuple
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import os_dispatch  # noqa: E402
 import check_os_replay as replay  # noqa: E402
 from check_os_snapshot import SNAPSHOT, rpc, same  # noqa: E402
 
@@ -296,7 +297,9 @@ def operand(memory, pc, ap, fp):
 class CheckClass:
     """Bind each entry, its executed PCs and the loaded words to an RPC class."""
 
-    def __init__(self, classes):
+    def __init__(self, classes, dispatch=None):
+        self.dispatch = dispatch
+        self.actual = []
         self.classes = classes
         self.regions = set()
         self.bounds = []
@@ -308,6 +311,8 @@ class CheckClass:
 
     def trace(self, stream, frames, memory):
         """Collect PC bounds and the union of accesses across all calls, before checking a head."""
+        if self.dispatch is not None:
+            self.actual = [os_dispatch.frame(memory, *row[:3]) for row in frames]
         with memoryview(stream) as view:
             self._trace(view, frames, memory)
 
@@ -364,11 +369,14 @@ class CheckClass:
             self.regions.add(region)
         self.calls += 1
 
-    def totals(self, calls):
+    def totals(self, calls, blocks=None):
         same("class checks", self.calls, calls)
         same("PC windows", len(self.bounds), calls)
-        return dict(class_regions=len(self.regions), class_steps=self.steps, skip_markers=self.markers,
-                    code_segment_operands=self.code_operands)
+        result = dict(class_regions=len(self.regions), class_steps=self.steps, skip_markers=self.markers,
+                      code_segment_operands=self.code_operands)
+        if self.dispatch is not None:
+            result["dispatch"] = os_dispatch.compare(self.dispatch, blocks, self.actual)
+        return result
 
 
 def account(summary, identity, roots, entries, covered):
@@ -428,11 +436,19 @@ def historical_classes(args):
         pull_classes(args.starknet, args.cache, keys, pin["blocks"][1])
     classes = read_classes(args.cache, keys)
     same("historical class inventory", class_inventory({}, classes)["classes_sha256"], pin["classes_sha256"])
-    observer = CheckClass(classes)
+    first, last = pin["blocks"]
+    heights = range(first, last+1)
+    if args.starknet:
+        for n in heights:
+            path = args.cache / f"{n}-{METHODS[1]}.json"
+            if not path.exists():
+                path.write_bytes(canonical(rpc(args.starknet, METHODS[1], [{"block_number": n}])))
+    dispatch = os_dispatch.inventory(args.cache, heights, PHASES, pin["dispatch"])
+    observer = CheckClass(classes, dispatch)
     run = argparse.Namespace(historical=True, runner=args.runner, observe_class=observer,
                              starknet=args.starknet, eth=[])
     summary, identity = replay.audit(args.historical_classes, run)
-    summary.update(observer.totals(summary["calls"]))
+    summary.update(observer.totals(summary["calls"], summary["blocks"]))
     summary["calls_per_class"] = dict(Counter(hex(row[0][0]) for row in identity))
     for key in ("sha256", "blocks", "calls", "class_steps", "class_regions", "skip_markers",
                 "code_segment_operands", "calls_per_class"):
@@ -448,12 +464,12 @@ def require_branches(totals, outcomes):
     require(not missing, "missing VM cases " + ", ".join(missing))
 
 
-def replay_corpus(args, roots, entries, classes):
+def replay_corpus(args, roots, entries, classes, dispatch):
     for url in args.eth:
         replay.check_core(url, False)
     totals, covered, outcomes = Counter(), set(), Counter()
     for path in args.pie:
-        observer = CheckClass(classes)
+        observer = CheckClass(classes, dispatch)
         run = argparse.Namespace(historical=False, runner=args.runner, observe_class=observer,
                                  starknet=args.starknet, eth=args.eth)
         if args.verify:
@@ -466,7 +482,7 @@ def replay_corpus(args, roots, entries, classes):
         else:
             summary, identity = replay.audit(path, run)
             account(summary, identity, roots, entries, covered)
-        summary.update(observer.totals(summary["calls"]))
+        summary.update(observer.totals(summary["calls"], summary["blocks"]))
         outcomes.update(summary["outcomes"])
         for key in ("calls", "steps", "checks", "contract_syscalls", "library_syscalls",
                     "deployments", "replacements"):
@@ -524,14 +540,15 @@ def main():
     classes = read_classes(args.cache, hashes)
     manifest.update(class_inventory(entries, classes))
     same("December RPC corpus", manifest, json.loads(PIN.read_text()))
-    print(json.dumps(manifest, sort_keys=True))
+    dispatch = os_dispatch.inventory(args.cache, entries, PHASES)
+    print(json.dumps(dict(manifest, dispatch=os_dispatch.summary(dispatch)), sort_keys=True))
     if args.plan:
         plan = generation_plan(header[6], entries, roots, reverted, args.plan_mode or "dense")
         with args.plan.open("x", encoding="utf-8") as out:
             json.dump(plan, out, indent=2, sort_keys=True)
             out.write("\n")
     if args.pie:
-        replay_corpus(args, roots, entries, classes)
+        replay_corpus(args, roots, entries, classes, dispatch)
     else:
         print("RPC evidence only. No PIE or inner proof checked.")
 

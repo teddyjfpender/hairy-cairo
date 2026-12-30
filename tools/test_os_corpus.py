@@ -36,6 +36,63 @@ def replay_observer(classes, *calls, memory=None):
     return observer
 
 
+class Dispatch(unittest.TestCase):
+    def setUp(self):
+        p, row = corpus.replay.Ptr, corpus.replay.Step
+        self.site = row(1, p(0, 6918), None, p(1, 11))
+        self.start = row(2, p(10, 4), None, p(1, 28))
+        self.back = row(9, p(0, 6919), p(1, 43), None)
+        ctx, info, tx, data, out = (p(i, 0) for i in range(2, 7))
+        self.cells = {self.site.fp-3: ctx, ctx+2: 2, ctx+3: data, ctx+4: info,
+                      info+1: tx, info+2: 6, info+3: 9, tx+5: 11,
+                      self.start.fp-4: data, self.start.fp-3: data+2, data: 17, data+1: 18,
+                      self.back.ap-2: out, self.back.ap-1: out+1, out: 42}
+        self.call = dict(caller_address="0x6", contract_address="0x9", calldata=["0x11", "0x12"],
+                         result=["0x2a"], is_reverted=False, calls=[])
+        self.rows = [dict(transaction_hash="0xb", trace_root={"execute_invocation": self.call})]
+
+    def test_order_contents_and_both_abis(self):
+        d = corpus.os_dispatch
+        actual = d.frame(self.cells, self.site, self.start, self.back)
+        expected = {9: list(d.calls(self.rows, corpus.PHASES))}
+        self.assertEqual(d.compare(expected, [9, 9], [actual])["calldata_words"], 2)
+        old = dict(self.cells)
+        old[self.start.fp-4], old[self.start.fp-3] = 2, old[self.start.fp-4]
+        old[self.back.ap-2], old[self.back.ap-1] = 1, old[self.back.ap-2]
+        legacy = self.site._replace(pc=corpus.replay.Ptr(0, 8906))
+        self.assertEqual(d.frame(old, legacy, self.start, self.back), actual)
+        for key in [self.start.fp-4, self.start.fp-3]:
+            with self.assertRaisesRegex(ValueError, "legacy"):
+                d.frame({**old, key: 0}, legacy, self.start, self.back)
+        with self.assertRaisesRegex(ValueError, "dispatch count"):
+            d.compare(expected, [9, 9], [])
+        for field in d.Call._fields:
+            changed = actual._replace(**{field: 0})
+            with self.assertRaisesRegex(ValueError, field):
+                d.compare(expected, [9, 9], [changed])
+        with self.assertRaisesRegex(ValueError, "transaction"):
+            d.compare({9: [actual], 10: [actual._replace(transaction=12)]}, [9, 10],
+                      [actual._replace(transaction=12), actual])
+
+    def test_arrays_and_omitted_subtrees(self):
+        d = corpus.os_dispatch
+        p = corpus.replay.Ptr
+        for key, value in [(self.start.fp-4, 0), (self.start.fp-3, p(5, 3)),
+                           (self.back.ap-1, p(7, 1)), (self.back.ap-1, p(6, -1)),
+                           (p(5, 0), corpus.PRIME), (p(6, 0), p(0, 2))]:
+            with self.assertRaises(ValueError):
+                d.frame({**self.cells, key: value}, self.site, self.start, self.back)
+        self.assertEqual(d.span({}, 0, 0), d.words([]))
+        with self.assertRaises(ValueError):
+            d.span({}, 0, 1)
+        self.call["calls"] = [{"revert_reason": "RPC omitted execution"}]
+        self.assertEqual(len(list(d.calls(self.rows, corpus.PHASES))), 1)
+        self.call["is_reverted"] = True
+        with self.assertRaises(ValueError):
+            list(d.calls(self.rows, corpus.PHASES))
+
+
+
 class Corpus(unittest.TestCase):
     def setUp(self):
         self.receipt = dict(transaction_hash="0x19", type="INVOKE", finality_status="ACCEPTED_ON_L1",

@@ -58,6 +58,14 @@ entry type, selector, phase, call type, depth, revert flag and contract address.
 is the fixed order in `PHASES`. It is a serialization convention, not a proof of execution order.
 Nothing depends on the prose in a revert reason.
 
+The [dispatch inventory](../../conformance/starknet-host/os-dispatch.json)
+also commits to the ordered transaction hash, caller, contract address, calldata
+and return data per invocation. The 34,982 nodes contain 272,824 input words and
+55,908 result words. The [comparison](../../tools/os_dispatch.py) records each
+array's length and SHA-256 over its canonical 32-byte big-endian felts. The
+outer digest includes every height, even those with no calls. Reverted execution
+subtrees without a frame are still missing.
+
 For each distinct class we used `starknet_getCompiledCasm`, or `starknet_getClass` at
 the final height for a legacy class. The second digest covers the class key, format,
 SHA-256 of all 32-byte big-endian bytecode words, body length, segment boundaries and
@@ -134,8 +142,13 @@ roots, changed entry offsets, builtin order or class code. It compares each dist
 code region to the word digest from RPC. Incomplete bytecode memory fails the comparison.
 It also compares the sequence of class hashes, entry types and selectors. Differences in
 phase order or unavailable RPC subtrees can reject a legitimate PIE. Investigate any
-difference instead of inferring agreement from missing data. A matching sequence cannot
-distinguish repeated identical calls or bind them to a particular transaction on its own.
+difference instead of inferring agreement from missing data. For both generation and replay, the checker reads the transaction hash from
+the execution context, checks the caller and contract, and requires the entry arguments
+to agree with the context. It compares every argument and return span with the RPC
+inventory using the digest above. This covers pointer pairs for Cairo 1 and size and
+pointer pairs for legacy calls. It rejects spans crossing segments. Repeated identical
+calls within a transaction can still be indistinguishable. This comparison alone
+does not establish the call tree, per-block partition within a PIE, or typed ABI.
 
 Only actual VM calls and disjoint heights count for `--require-volume` (10,000 calls
 and 100 blocks). Volume does not imply branch coverage. A passing sample would still
@@ -174,7 +187,8 @@ The [historical regression](../../conformance/starknet-host/os-corpus-history.js
 passed for the September 29 PIE covering 15,627,902–15,627,904. All 16 calls matched
 the seven class regions across 26,912 contract steps. We counted 13,105 op1 addresses
 in segments containing executed code, counting repeated accesses, and 894 skipped segment
-heads. This check uses the historical program and a separate class inventory. It never
+heads. All 16 dispatches agreed on transaction, caller, contract, 359 calldata
+words and 12 return words. This check uses the historical program and a separate class inventory. It never
 contributes to the December totals.
 
 ```sh

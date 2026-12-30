@@ -54,7 +54,7 @@ class Generation(unittest.TestCase):
         self.base = Path(tmp.name)
         pin = self.base / "generator"
         pin.write_bytes(b"unit test digest input")
-        self.args = SimpleNamespace(out=self.base, generator=pin, generator_sha256=driver.evidence.digest(pin),
+        self.args = SimpleNamespace(dispatch={}, out=self.base, generator=pin, generator_sha256=driver.evidence.digest(pin),
                                     runner=self.base / "runner", require_complete=False,
                                     starknet="https://example.invalid/rpc/v0_10", eth="https://example.invalid")
         self.row = dict(block=12, before="0x1", after="0x2", rpc_nodes=1)
