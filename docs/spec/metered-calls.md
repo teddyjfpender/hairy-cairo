@@ -852,7 +852,11 @@ in [the fixture manifest](class-binding-fixtures.json). The test checks
 the original and compiled fixture digests, recompiles the class, and
 compares bytecode, segment lengths, entry points, compiler version, prime
 and hints. The Rust host supplies a relocated memory image. An absent
-cell and a written zero stay distinct when a modular row is checked.
+cell and a written zero stay distinct for public cells, CPU reads and
+modular rows. In 18 single-call controls the test removes one written
+zero at a time. Two fail on a missing public cell, three on a builtin
+segment and thirteen on a missing instruction operand. The total memory
+has identical values in every case.
 
 | Witness | Contract steps | AddMod rows | MulMod rows | Distinct referenced cells checked for absence, AddMod / MulMod |
 | --- | ---: | ---: | ---: | ---: |
@@ -885,8 +889,13 @@ The evidence has three different scopes.
   requests and steps.
 * [`Concrete.verify`](../../checker/HairyCairoChecker/Starknet/Concrete.lean)
   checks a complete compilation certificate, prices, entry, admission,
-  placement, host replies and a metered run. The PC bound covers only
-  this path through the loaded bytecode and its extra return instruction.
+  placement, host replies and a metered run. It requires every public
+  cell and replays the CPU directly on the sparse image.
+  `Checked.firstReturn` proves that every memory extending that image
+  agrees on the public cells, step count and final PC, AP and FP.
+  The PC bound covers this path through the loaded bytecode and its
+  extra return instruction. The host trace and returned data are still
+  checked on the selected total memory.
   The Sierra corollary still requires a separate `Certified` proof.
 
 The input hashes, comparison with the reference compiler and association

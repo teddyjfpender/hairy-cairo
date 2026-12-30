@@ -371,13 +371,29 @@ def circuit(args, work):
     for name, key, value in [("selector", "selector", "0"), ("gas", "left", "99974425"), ("return", "data", ["1"]),
                              ("kind", "kind", "constructor"), ("function", "function", 1), ("offset", "offset", 1)]:
         tests.append((name, dict(item, circuit=request["run"] | {key: value})))
+    # Each of these addresses is zero in the pinned host run. Dropping a zero
+    # leaves the total memory unchanged. Only a check of presence can tell.
+    absent = {}
+    for cause, slots in [
+        ("HOST-IMAGE: missing public cell", (70, 308)),
+        ("HOST-RUN: a bad builtin segment", (423, 426, 431)),
+        ("HOST-IMAGE: missing execution word or PC outside code",
+         (462, 469, 470, 471, 476, 477, 478, 482, 483, 484, 486, 493, 498)),
+    ]:
+        for slot in slots:
+            memory = list(request["run"]["memory"])
+            require(memory[slot] == "0", f"expected a written zero in circuit cell {slot}")
+            memory[slot] = None
+            name = f"missing-{slot}"
+            absent[name] = cause
+            tests.append((name, dict(item, circuit=request["run"] | {"memory": memory})))
     (_, row), *controls = lean(tests, work, "modular-runs")
     require(row["ok"] and row["steps"] == 104, f"circuit execution failed: {row}")
     require(row["add"]["rows"] == 14 and row["mul"]["rows"] == 3 and
             all(row[k]["splits"] == row[k]["rows"] - 1 and row[k]["missing"] == count
                 for k, count in (("add", 204), ("mul", 58))), f"circuit was not exercised: {row}")
     for label, bad in controls:
-        reason = {"selector": "different circuit selector", "gas": "circuit result or gas differs",
+        reason = {**absent, "selector": "different circuit selector", "gas": "circuit result or gas differs",
                   "return": "circuit result or gas differs"}.get(label, "different circuit entry")
         require(not bad["ok"] and bad["reason"] == reason,
                 f"circuit {label} control: {bad}")
