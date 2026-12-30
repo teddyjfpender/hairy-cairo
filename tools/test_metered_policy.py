@@ -182,6 +182,8 @@ SCHEDULE = "MeteredCounterPolicySchedule"
 SCHEDULE_NAMES = ("admitCalls_iff", "commits", "conservation", "sufficient", "spending")
 LINK = "MeteredCounterPolicySource"
 LINK_NAMES = ("selects", "result_runs", "source_pair")
+HISTORY = "MeteredCounterPolicyHistory"
+HISTORY_NAMES = ("metering", "exact_history", "progress_iff", "source_history", "balance_and_cost")
 
 
 def audit_schedule(lean, env, work):
@@ -207,10 +209,13 @@ def link_source(lean, env, work):
     same(report["source"], reader.bridge.SOURCE_SHA256, "callback source")
     require(len(report["action_theorems"]) == 19 and len(report["literal_theorems"]) == 10,
             "incomplete source proof for policy call")
-    path = work / (LINK + ".lean")
-    path.write_bytes((counter.IMAGE.parent / path.name).read_bytes())
-    output = reader.bridge.run_lean(lean, env, work, ["-o", LINK + ".olean", path.name])
-    return audit(output, [reader.bridge.NAMESPACE + "Live." + x for x in LINK_NAMES])
+    result = {}
+    for module, names in ((LINK, LINK_NAMES), (HISTORY, HISTORY_NAMES)):
+        path = work / (module + ".lean")
+        path.write_bytes((counter.IMAGE.parent / path.name).read_bytes())
+        output = reader.bridge.run_lean(lean, env, work, ["-o", module + ".olean", path.name])
+        result.update(audit(output, [reader.bridge.NAMESPACE + "Live." + x for x in names]))
+    return result
 
 
 def audit_policy(lean, env, work):
@@ -221,7 +226,7 @@ def audit_policy(lean, env, work):
     linked = audit_schedule(lean, env, work)
     linked.update(link_source(lean, env, work))
     names.extend(linked)
-    code = f"import {SCHEDULE}\nimport {LINK}\nimport MeteredCounterPolicyFailure\n"
+    code = f"import {HISTORY}\nimport MeteredCounterPolicyFailure\n"
     code += "".join(f"#print axioms {name}\n" for name in names)
     output = subprocess.run([lean, "-j1", "-s65536", "-DwarningAsError=true",
                              "-DautoImplicit=false", "--stdin"], cwd=work, input=code, text=True,

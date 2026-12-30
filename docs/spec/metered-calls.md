@@ -228,6 +228,28 @@ derive the registry from authenticated state or make the general SDK
 counter policy accept a nonempty registry. The driver now needs both
 Lean toolchains and the source setup in [the reader guide](metered-counter-source.md).
 
+The [schedule](../../tools/MeteredCounterPolicySchedule.lean) takes a list
+of callers, amounts, gas budgets and two step limits per call. The initial
+worlds, counter address and Boolean policy stay fixed at the start of the
+test. Each subsequent request uses the worlds published by the previous
+pair. `admitCalls` needs only the initial count and public data.
+For a given `Initial` the [history proof](../../tools/MeteredCounterPolicyHistory.lean)
+states that this check succeeds exactly when a linked list of verified
+pairs exists. `exact_history` fixes every receipt and the final worlds.
+`source_history` relates each parent journal to the original source and
+gives the exact event suffix, remaining gas and both CPU counts.
+`balance_and_cost` bounds total steps by 145 per pair and accounts for
+the initial count as the final count plus all emitted amounts. A debit
+of zero still emits one event. Storage outside the counter slot and the
+policy world must be preserved.
+
+The six-call control starts at seven. Two failed events, one failed write,
+one successful debit of seven, one underflow and one zero debit end at
+zero with event payloads `[7, 0]`. The total is 777,200 testing gas and
+812 exclusive steps across both frames. Denying the same calls leaves
+seven and emits nothing. The driver checks the schedule in both kernels
+and requires a separate import audit of the history in the VM kernel.
+
 The successful policy permits a debit only when the amount fits the
 balance. At 130,870 through 131,869 gas a fitting debit reaches the
 event, fails and rolls back the write. At 131,870 the event and debit
