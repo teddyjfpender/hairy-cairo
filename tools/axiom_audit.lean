@@ -288,6 +288,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.Span.cover
 #print axioms HairyCairoChecker.V1.Contract.ByteWitness.Verified.fromSession
 #print axioms HairyCairoSpec.Contract.Metadata.Source.check
+#print axioms HairyCairoSpec.Contract.Metadata.Source.effects
+#print axioms HairyCairoSpec.Contract.Metadata.Source.standard_owner
+#print axioms HairyCairoSpec.Contract.Metadata.Source.standard_mint
+#print axioms HairyCairoChecker.V1.Contract.ByteSource.Bound.declared
 #print axioms HairyCairoSpec.Contract.Metadata.Source.standard_stores
 #print axioms HairyCairoSpec.Contract.Metadata.Source.standard_install
 #print axioms HairyCairoSpec.Contract.Metadata.Source.standard_queries

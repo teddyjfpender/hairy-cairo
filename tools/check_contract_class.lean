@@ -565,16 +565,15 @@ private def byteCase (f : Files) (pair : Pair) (h : Whole f.sierra pair.source.c
 
 private def byteSourceControls (files : V1.Contract.ByteSource.Files) (j : Json) : Except String Nat := do
   let controls ← key (list (list Json.getStr?)) j "sourceControls"
+  let .ok (project, _) := HairyCairoSpec.Contract.readFiles files | throw "unreadable metadata project"
   for row in controls do
     let [path, text] := row | throw "invalid source control"
     let path := path.splitOn "::"
     need ((files.map Prod.fst).contains path) "unknown source control module"
-    let changed := files.map fun (m, src) => (m, if m = path then text.toUTF8 else src)
-    match HairyCairoSpec.Contract.Metadata.Source.derive changed with
-    | .ok _ => throw "metadata source mutation accepted"
-    | .error why =>
-      need (why == "OBL-BYTE-ROUTE: constructor or component methods differ")
-        s!"unexpected reason for rejecting mutated source: {why}"
+    let .ok (replacement, _) := HairyCairoSpec.Contract.readFile text.toUTF8
+      | throw "source mutation does not parse"
+    let changed := project.map fun (m, body) => (m, if m = path then replacement else body)
+    need (!HairyCairoSpec.Contract.Metadata.Source.accepts changed) "metadata source mutation accepted"
   return controls.length
 
 private def byteCases (f : Files) (external constructor handlers : List Point) (j : Json) : Except String Json := do

@@ -273,6 +273,7 @@ import HairyCairoSpec.Contract.ByteStore
 import HairyCairoSpec.Contract.ByteJournal
 import HairyCairoSpec.Contract.ByteMetadata
 import HairyCairoSpec.Contract.BytePaths
+import HairyCairoSpec.Contract.ByteEffects
 import HairyCairoSpec.Contract.ByteProgram
 import HairyCairoSpec.Contract.ByteBounds
 import HairyCairoSpec.Contract.Reader

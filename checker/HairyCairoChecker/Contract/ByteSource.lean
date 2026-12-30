@@ -77,6 +77,9 @@ structure Bound (files : Files) (external constructor handlers : List Point) (s 
   implements : Implements s
   /-- A constructor call uses the host constructor selector. -/
   selector : named "constructor" = constructorSelector
+  /-- The map and event selectors used by the mint model are recomputed from this declaration. -/
+  mintKeys : (named "ERC20_balances").val = Calls.Erc20.balancesName ∧
+    (named "Transfer").val = Calls.Erc20.transferName
   /-- The contract reader reports exactly these selectors. -/
   methods : ∃ c, readSource Keccak.starknet (some "ERC20Upgradeable") files = .ok c ∧
     Agrees c external constructor handlers
@@ -106,14 +109,17 @@ def check (files : Files) (external constructor handlers : List Point) :
   match src : readSource Keccak.starknet (some "ERC20Upgradeable") files with
   | .error _ => .error "OBL-BYTE-SOURCE: source refused"
   | .ok c =>
-    if h : named "constructor" = constructorSelector ∧ c.unread.isEmpty = true ∧ handlers = [] ∧
+    if h : named "constructor" = constructorSelector ∧
+        ((named "ERC20_balances").val = Calls.Erc20.balancesName ∧
+          (named "Transfer").val = Calls.Erc20.transferName) ∧
+        c.unread.isEmpty = true ∧ handlers = [] ∧
         (selectors c).Nodup ∧ (points external constructor).Nodup ∧
         (selectors c).all (points external constructor).contains = true ∧
         (points external constructor).all (selectors c).contains = true ∧
         c.entries.all (fun e => e.selector == named e.name) = true ∧
         names.all (c.entries.map fun e => (e.make, e.name)).contains = true then
-      .ok ⟨s, routed, implements, h.1, c, src, by
-        obtain ⟨read, noHandlers, distinct, unique, forward, backward, correct, methods⟩ := h.2
+      .ok ⟨s, routed, implements, h.1, h.2.1, c, src, by
+        obtain ⟨read, noHandlers, distinct, unique, forward, backward, correct, methods⟩ := h.2.2
         simp only [List.all_eq_true, List.contains_iff_mem, beq_iff_eq] at forward backward correct methods
         exact ⟨List.isEmpty_iff.mp read, noHandlers, distinct, unique,
           fun x => ⟨forward x, backward x⟩, correct, methods⟩⟩
@@ -152,6 +158,36 @@ theorem Bound.executed {external constructor handlers : List Point} {script : Sc
     · exact ⟨"name", by simp, selector, (checked.implements.name ..).trans (congrArg some same)⟩
     · exact ⟨"symbol", by simp, selector, (checked.implements.symbol ..).trans (congrArg some same)⟩
 
+/-- The exact source declaration of the selected method. This includes a
+check that `constructor` is a constructor and the two other methods are
+external. The general reader may still refuse to interpret their bodies. -/
+def Declared (files : Files) (i : Frame cap) : Prop :=
+  ∃ c e, readSource Keccak.starknet (some "ERC20Upgradeable") files = .ok c ∧
+    e ∈ c.entries ∧ e.selector = i.selector ∧
+    ((i.kind = .constructor ∧ e.make = true ∧ e.name = "constructor") ∨
+      (i.kind = .external ∧ e.make = false ∧ e.name ∈ ["name", "symbol"]))
+
+private theorem declaration {c : Elab.Contract} {ext ctor handlers : List Point}
+    (h : Agrees c ext ctor handlers) {isConstructor : Bool} {method : String}
+    (found : (isConstructor, method) ∈ names) :
+    ∃ e ∈ c.entries, e.make = isConstructor ∧ e.name = method ∧ e.selector = named method := by
+  obtain ⟨e, mem, eq⟩ := List.mem_map.mp (h.methods _ found)
+  cases eq
+  exact ⟨e, mem, rfl, rfl, h.namedCorrectly e mem⟩
+
+theorem Bound.declared {external constructor handlers : List Point} {script : Script}
+    (checked : Bound files external constructor handlers script)
+    (call : Executed script F n i w r) : Declared files i := by
+  obtain ⟨c, read, agree⟩ := checked.methods
+  obtain ⟨_, chosen, _⟩ := call
+  rcases chosen with ⟨kind, selector, _⟩ | ⟨kind, name, method, selector, _⟩
+  · obtain ⟨e, mem, ctor, method, named⟩ := declaration agree
+      (show (true, "constructor") ∈ names from List.mem_cons_self)
+    exact ⟨c, e, read, mem, named.trans selector.symm, .inl ⟨kind, ctor, method⟩⟩
+  · have known : (false, name) ∈ names := by simpa [names] using method
+    obtain ⟨e, mem, ext, called, named⟩ := declaration agree known
+    exact ⟨c, e, read, mem, named.trans selector.symm, .inr ⟨kind, ext, called.symm ▸ method⟩⟩
+
 /-- Both dispatch tables come from the exact points matched against the
 source. The covered Sierra functions share one gas ceiling. -/
 structure Certificate (files : Files) (p : V1.Sierra) (a : Class Gas.Costs) (b : Class Artifact)
@@ -182,16 +218,17 @@ theorem Certificate.sound (c : Certificate files p a b ceiling)
     (v : ByteWitness.Verified F p a b n i s cells w r)
     (small : (Felt.ofNat' (i.gas.val - entryCost)).val ≤ ceiling.val)
     (suffix : V1.Starknet.ReplyChain.Suffix (solid cells) s.pointers.system) :
-    Executed c.script F n i w r ∧
+    Declared files i ∧ Executed c.script F n i w r ∧
     V1.Starknet.ReplyChain.Conclusion F p a i r.trace r.outcome r.steps := by
   obtain ⟨_, _, _, checked, _⟩ := c.bound
-  exact ⟨checked.executed v,
+  have runs := checked.executed v
+  exact ⟨checked.declared runs, runs,
     c.dispatch.sound v.conforms v.fits v.machine (fun _ => small) (fun _ => suffix)⟩
 
 /-- Recheck the actual counter and reply chain before returning call evidence. -/
 def Certificate.observe (c : Certificate files p a b ceiling)
     (v : ByteWitness.Verified F p a b n i s cells w r) :
-    Except String (PLift (Executed c.script F n i w r ∧
+    Except String (PLift (Declared files i ∧ Executed c.script F n i w r ∧
       V1.Starknet.ReplyChain.Conclusion F p a i r.trace r.outcome r.steps)) :=
   if small : (Felt.ofNat' (i.gas.val - entryCost)).val ≤ ceiling.val then
     if suffix : V1.Starknet.ReplyChain.check (solid cells) r.trace.length s.pointers.system = true then

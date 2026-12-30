@@ -1,4 +1,4 @@
-import HairyCairoSpec.Contract.BytePaths
+import HairyCairoSpec.Contract.ByteEffects
 import HairyCairoSpec.Contract.ByteMetadata
 
 /-!
@@ -7,9 +7,9 @@ import HairyCairoSpec.Contract.ByteMetadata
 Lower each statement of the parsed constructor, initializer and getter paths
 to a small instruction set. Each operation is selected by its receiver and
 method. ByteArray writes use the actual arguments in the program. The storage
-codec, ownership initialization, minting and ABI checks have the semantics
-of the reference model. `BytePaths` checks the component declarations and
-the text of those helpers separately.
+codec and ABI checks have the semantics of the reference model. `ByteEffects`
+extracts the ownership operations and guarded mint effects from the
+component methods. `BytePaths` also checks their complete declarations.
 
 The equality below concerns this fragment of the source. Proving that a
 compiler implements it for every execution is a separate obligation.
@@ -63,20 +63,23 @@ structure Script where
   readName : List Step
   /-- Component `symbol`. -/
   readSymbol : List Step
+  /-- Effects of ownership initialization and the nonzero-recipient mint. -/
+  helpers : Effects
   deriving DecidableEq, Repr
 
 /-- A single unsupported operation prevents lowering the entire script. -/
 def lower (p : Elab.Project) : Option Script := do
   return ⟨← body p (preset constructor), ← body p (token "InternalImpl" initialise),
     ← body p (token "ERC20Mixin" (delegate "name")), ← body p (token "ERC20Mixin" (delegate "symbol")),
-    ← body p (token "ERC20Metadata" (fieldRead "name")), ← body p (token "ERC20Metadata" (fieldRead "symbol"))⟩
+    ← body p (token "ERC20Metadata" (fieldRead "name")), ← body p (token "ERC20Metadata" (fieldRead "symbol")),
+    ← effects p⟩
 
 /-- The exact operations to which the model comparison applies. -/
 def standard : Script :=
   ⟨[.invoke "ownable" "initializer" ["owner"], .invoke "erc20" "initializer" ["name", "symbol"],
     .invoke "erc20" "mint" ["recipient", "fixed_supply"]],
    [.invoke "ERC20_name" "write" ["name"], .invoke "ERC20_symbol" "write" ["symbol"]],
-   [.forward "name"], [.forward "symbol"], [.read "ERC20_name"], [.read "ERC20_symbol"]⟩
+   [.forward "name"], [.forward "symbol"], [.read "ERC20_name"], [.read "ERC20_symbol"], standardEffects⟩
 
 private def base (f : Layout) : String → Option Felt
   | "ERC20_name" => some f.name
@@ -98,24 +101,16 @@ def stores (f : Layout) (name symbol : Bytes.Words) : List Step → Option (List
     return Bytes.field f.pages k v ++ (← stores f name symbol rest)
   | _ => none
 
-private def ownership (f : Layout) (p : Args) (next : Behaviour) : Behaviour :=
-  require (p.owner ≠ 0) (text "New owner is the zero address") <|
-  write f.pendingOwner.val 0 <|
-  Behaviour.read f.owner.val fun previous =>
-    require (previous < 2 ^ 251) (text "Non ContractAddress") <|
-    write f.owner.val p.owner.val <|
-    emit [f.changed.val, previous, p.owner.val] [] next
-
-private def sequence (f : Layout) (p : Args) (init : List Step) : List Step → Option Behaviour
+private def sequence (f : Layout) (p : Args) (init : List Step) (helpers : Effects) : List Step → Option Behaviour
   | [] => some (.stop (.returned []))
   | .invoke "ownable" "initializer" ["owner"] :: rest =>
-    (sequence f p init rest).map (ownership f p)
+    (sequence f p init helpers rest).bind (helpers.owner.eval f p)
   | .invoke "erc20" "initializer" [x, y] :: rest => do
     let name ← argument p.name p.symbol x
     let symbol ← argument p.name p.symbol y
     let journal ← stores f name symbol init
-    return writeAll journal (← sequence f p init rest)
-  | [.invoke "erc20" "mint" ["recipient", "fixed_supply"]] => some (Metadata.mint f p)
+    return writeAll journal (← sequence f p init helpers rest)
+  | [.invoke "erc20" "mint" ["recipient", "fixed_supply"]] => helpers.credits.eval f p
   | _ => none
 
 /-- The wrapper decodes first. The body then determines the order and
@@ -124,7 +119,7 @@ def Script.install (s : Script) (f : Layout) (input : List Felt) : Option Behavi
   match parse input with
   | .rejected why => some (panic why)
   | .accepted p =>
-    if p.name.size < 2 ^ 32 ∧ p.symbol.size < 2 ^ 32 then sequence f p s.init s.deploy
+    if p.name.size < 2 ^ 32 ∧ p.symbol.size < 2 ^ 32 then sequence f p s.init s.helpers s.deploy
     else none
 
 /-- Resolve both the forwarding call and the returned storage field. -/
@@ -159,10 +154,11 @@ theorem standard_install (f : Layout) (input : List Felt) :
     dsimp only
     split
     · have h := standard_stores f p
-      change Option.map (ownership f p) ((stores f p.name p.symbol standard.init).bind
-        (fun journal => some (writeAll journal (Metadata.mint f p)))) = _
-      rw [h]
-      rfl
+      change ((stores f p.name p.symbol standard.init).bind fun journal =>
+        (standardEffects.credits.eval f p).bind fun next => some (writeAll journal next)).bind
+          (standardEffects.owner.eval f p) = _
+      rw [h, standard_mint]
+      exact standard_owner f p
     · rfl
 
 /-- The two getter paths return the corresponding field under arbitrary

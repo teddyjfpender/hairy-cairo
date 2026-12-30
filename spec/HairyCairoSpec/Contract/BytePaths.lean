@@ -86,18 +86,21 @@ private def storage (name : String) (method : String) (args : List Ex) : Ex :=
 private def internal (name : String) (params : List Member) (trail : Bool) (body : List Stmt) : Part :=
   .fn ⟨[], false, name, stateArg :: params, trail, none⟩ (some (.read body))
 
-private def ownerInit : Part :=
+/-- Ownership initialization with the nonzero check. -/
+def ownerInit : Part :=
   internal "initializer" [variableArg "owner" "ContractAddress"] false
     [checked "owner" "ZERO_ADDRESS_OWNER", applyToSelf "_transfer_ownership" [varExpr "owner"]]
 
-private def transferOwner : Part :=
+/-- Reset pending ownership, update and emit. -/
+def transferOwner : Part :=
   internal "_transfer_ownership" [variableArg "new_owner" "ContractAddress"] true
     [.expr (storage "Ownable_pending_owner" "write" [zero]) true,
      .typed (.bind false "previous_owner") (.name "ContractAddress" [] false) (storage "Ownable_owner" "read" []),
      invoke "Ownable_owner" "write" ["new_owner"],
      applyToSelf "emit" [.struct "OwnershipTransferred" [.short "previous_owner", .short "new_owner"] false]]
 
-private def mint : Part :=
+/-- The zero-sender update used by minting. -/
+def mintWrapper : Part :=
   internal "mint" [variableArg "recipient" "ContractAddress", variableArg "amount" "u256"] true
     [checked "recipient" "MINT_TO_ZERO", applyToSelf "update" [zero, varExpr "recipient", varExpr "amount"]]
 
@@ -114,7 +117,8 @@ private def supply (op : String) : List Stmt :=
 private def side (who : String) (yes no : List Stmt) : Stmt :=
   .expr (.ite (.test (.paren (.bin "==" (varExpr who) (varExpr "zero_address")))) yes (.block no)) false
 
-private def update : Part :=
+/-- Both branches of both balance changes, with the surrounding hooks. -/
+def update : Part :=
   internal "update" [variableArg "from" "ContractAddress", variableArg "to" "ContractAddress",
     variableArg "amount" "u256"] true
     [hook "before_update", .bind (.bind false "zero_address") zero,
@@ -129,7 +133,8 @@ private def update : Part :=
      applyToSelf "emit" [.struct "Transfer" [.short "from", .short "to", .full "value" (varExpr "amount")] false],
      hook "after_update"]
 
-private def owner (method : Part) : Site :=
+/-- Site in the ownership implementation. -/
+def owner (method : Part) : Site :=
   ⟨["openzeppelin_access", "ownable", "ownable"], "OwnableComponent", some "InternalImpl", method⟩
 
 /-- The preset, both initializer paths, the mint and the two getter paths. -/
@@ -137,7 +142,7 @@ def routes : List Site :=
   [preset constructor, token "InternalImpl" initialise,
     token "ERC20Mixin" (delegate "name"), token "ERC20Mixin" (delegate "symbol"),
     token "ERC20Metadata" (fieldRead "name"), token "ERC20Metadata" (fieldRead "symbol"),
-    owner ownerInit, owner transferOwner, token "InternalImpl" mint, token "InternalImpl" update]
+    owner ownerInit, owner transferOwner, token "InternalImpl" mintWrapper, token "InternalImpl" update]
 
 private def moduleBody (p : Elab.Project) (path : List String) (parent : String) : Option FileC := do
   let rows ← p.lookup path
@@ -220,8 +225,8 @@ event layouts, two panic constants, empty hook implementation and defaults. -/
 def wired (p : Elab.Project) : Bool :=
   checkItems p (preset constructor) presetItems [] &&
   checkItems p (owner ownerInit) ownableItems [reason "ZERO_ADDRESS_OWNER" "New owner is the zero address"] &&
-  checkItems p (token "InternalImpl" mint) tokenItems [reason "MINT_TO_ZERO" "ERC20: mint to 0"] &&
-  (p.lookup (token "InternalImpl" mint).file).any fun items => required items emptyHooks
+  checkItems p (token "InternalImpl" mintWrapper) tokenItems [reason "MINT_TO_ZERO" "ERC20: mint to 0"] &&
+  (p.lookup (token "InternalImpl" mintWrapper).file).any fun items => required items emptyHooks
 
 private def candidates (p : Elab.Project) (s : Site) : Option (List Part) := do
   let items ← moduleBody p s.file s.parent
@@ -268,13 +273,18 @@ def Routed (files : List (List String × ByteArray)) (p : Elab.Project) : Prop :
   (files.map Prod.fst).Nodup ∧ (∃ n, readFiles files = .ok (p, n)) ∧
     wired p = true ∧ ∀ s ∈ routes, Matches p s
 
+/-- Validate every required declaration of the parsed project. -/
+def accepts (p : Elab.Project) : Bool := wired p && routes.all (matchesAt p)
+
 /-- Check the source route without consulting the source file hashes. -/
 def check (files : List (List String × ByteArray)) : Except String {p : Elab.Project // Routed files p} :=
   match read : readFiles files with
   | .error _ => .error "OBL-BYTE-ROUTE: source syntax"
   | .ok (p, n) =>
-    if h : (files.map Prod.fst).Nodup ∧ wired p = true ∧ routes.all (matchesAt p) = true then
-      .ok ⟨p, h.1, ⟨n, read⟩, h.2.1, fun s mem => at_sound (List.all_eq_true.mp h.2.2 s mem)⟩
+    if h : (files.map Prod.fst).Nodup ∧ accepts p = true then
+      .ok ⟨p, by
+        simp only [accepts, Bool.and_eq_true] at h
+        exact ⟨h.1, ⟨n, read⟩, h.2.1, fun s mem => at_sound (List.all_eq_true.mp h.2.2 s mem)⟩⟩
     else .error "OBL-BYTE-ROUTE: constructor or component methods differ"
 
 private def checkConstructor (args : String) : Bool :=

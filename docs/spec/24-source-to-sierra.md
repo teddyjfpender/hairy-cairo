@@ -1006,8 +1006,14 @@ The three remaining selectors have three linked checks.
   their expected declarations. It checks the component bindings, storage and event fields, empty hooks and panic
   constants. [The wrapper interpreter](../../spec/HairyCairoSpec/Contract/ByteProgram.lean) lowers the actual constructor,
   ERC20 initializer and four getter bodies. It follows their argument order, field writes and forwarding calls.
-  Ownership initialization, minting, ABI and corelib storage use the operations of the reference model.
-  The lowered script has that model's behaviour for arbitrary inputs and initial storage, including malformed values.
+  [The helper interpreter](../../spec/HairyCairoSpec/Contract/ByteEffects.lean) extracts the pending-owner reset,
+  owner read and update, event and both credits from the other four methods. The mint wrapper supplies a literal
+  zero sender and checks that the recipient is nonzero. This selects the supply addition and the recipient balance
+  addition in `update`. The checker verifies both storage destinations and the matching read, key, operand and
+  addition for each. It recomputes the selectors of `ERC20_balances` and `Transfer`. This interpretation of
+  `update` covers minting only. ABI checks, checked arithmetic, storage and the host use the operations of the
+  reference model. The lowered script has that model's behaviour for arbitrary inputs and initial storage,
+  including malformed values.
   [The source binding](../../checker/HairyCairoChecker/Contract/ByteSource.lean) proves that the script and selector reader
   use the same syntax trees, with the tokens of the supplied files. It checks the selector sets in both directions,
   including the constructor kind, and rejects duplicate selectors, unread components and any L1 handler on this preset.
@@ -1018,7 +1024,8 @@ The three remaining selectors have three linked checks.
   and applies commit or rollback. A later getter starts in that resulting world. For **each frame**, `Verified.fromSession` derives a
   [Sierra execution](../../checker/HairyCairoChecker/Starknet/ReplyWitness.lean) with the **same trace and outcome**,
   settlement and a bound of 2^48 machine steps. `ByteSource.Certificate.observe` also relates that execution to the
-  script from the supplied files, on the same exchanges, ending and committed world.
+  script from the supplied files, on the same exchanges, ending and committed world. It identifies the selected
+  declaration in the source reader by its name, kind and selector.
 
 [The state theorems](../../checker/HairyCairoChecker/Contract/ByteWorld.lean) apply to **every successful receipt**.
 A getter preserves the whole world. A deployment commits exactly the ownership writes, both metadata fields and both
