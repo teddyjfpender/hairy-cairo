@@ -51,7 +51,7 @@ particular OS operations is still open.
 | O1 | Check the eleven-slot header, segment indices and lengths, and the closing sources for all tracked outputs and both modular pointers. The VM checks its final stack. | Public verifier inputs and mapping of a task to an outer proof |
 | O2 | Resolve the selector in the relevant class table, check offset, entered PC and ordered builtin list, then compare both frame slots with the vectors supplied to validation. For Cairo 0 the incoming slots follow the syscall pointer in the context. | Binding to an independently certified class, hostile metadata on every path |
 | O3 | Pair the update and each executed validation instruction with the old and new vectors, instance width and actual bounded count cell. Check all ten selectable kinds, including omitted slots and zero advances. | Returns or alternate paths absent from the trace |
-| O4 | Require exact range-check continuity and count whole, nonnegative OS instances in the five other tracked segments, including first and last gaps. Bound each gap below 2^64. | Which particular OS instructions consumed each gap |
+| O4 | Require exact range-check continuity and count whole, nonnegative OS instances in the five other ordinary segments and both modular segments, including first and last gaps. Bound each gap and the total per segment below 2^64. | Which particular OS instructions consumed each gap |
 | O5 | Check every count location against the update pointer and the observed prefix. Require distinct count addresses, a small net displacement and every range-check cell present and below 2^128. These last checks are stronger than the abstract field conditions. | Access control, arbitrary aliasing and monotonicity of every intermediate OS pointer |
 | O6 | Compare actual relocation arguments, original task-range start, returned pointer, inequality inputs, computed difference and the first cell. Require the closing instructions in order. | Unexecuted paths, other bootloaders or verifier configurations |
 
@@ -69,6 +69,7 @@ These are local checks of the replay rules. They do not modify a proof or rerun 
 | 15,627,902–907 | 1,580,295 | 26 | 260 | 69 | 76,097 / 83,322 | 837 |
 | 15,630,654–683 | 13,370,386 | 686 | 6,860 | 1,572 | 577,399 / 706,798 | 21,003 |
 
+The rejection counts above predate two extra modular handoff controls per call.
 The first two rows replay the third row's blocks in separate memories. The roots compose and
 the ordered lists of class hashes, entry types, selectors, offsets, outcomes, slot names and
 advances agree. Only the last two rows count toward the 36 blocks. Together they had
@@ -127,7 +128,10 @@ python3 -I tools/test_os_trace.py
   --runner "$runner" "$work/15627905-15627907.zip"
 ```
 
-The [reader](../../tools/check_os_trace.lean) relocates the original memory records,
+The checker runs `lake --wfail exe hc-os-trace` in `checker/`. This compiles the
+[reader](../../tools/check_os_trace.lean) and its imports on the first run. The small
+controls also exercise the interpreted reader. Both use the same Lean source.
+The reader relocates the original memory records,
 keeps holes absent and decodes the complete register stream. It checks the first
 frame and includes the transition from the last instruction to the return segments.
 The [soundness lemma](../../checker/HairyCairoChecker/Starknet/OsTrace.lean) gives
@@ -225,7 +229,17 @@ python3 -I tools/check_os_batch.py --historical "$work/15630654-15630683.zip"
 Lean and the arithmetic reader agreed on 66 AddMod rows in 66 batches and
 10,455 MulMod rows in 190 batches, the longest with 324 rows. The projection
 used 118,886 observed cells. This is a standalone check on the 30-block run.
-It does not show that every selected slot in every deployed call is backed
+For a combined check add `--runner "$runner"` to the last command or run
+`hc os verify`. The replay and batch projections must have the same SHA-256.
+The checker intersects each selected or advanced modular pointer slice with the
+complete validated segment. Each call reports how many batches start there,
+whether the first row continues an earlier batch and how many further rows the
+last header requires. A zero advance supplies no batch. Non-selected pointers
+[may advance](https://github.com/starkware-libs/sequencer/blob/1e9fb7a3c3aca31105a997a0f41e9928db913bc8/crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/builtins.cairo#L113-L124).
+The report separates these rows and the rows outside call updates from
+actual advances of selected ports. An exit label describes the outer call.
+
+This does not show that every selected slot in every deployed call is backed
 by the verified batch, or demonstrate a successful or failing circuit invocation.
 
 For a trace checked with `--lean`, [modularChain](../../checker/HairyCairoChecker/Starknet/OsObserved.lean)

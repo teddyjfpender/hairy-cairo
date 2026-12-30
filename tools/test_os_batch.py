@@ -14,6 +14,40 @@ def pointer(segment, offset=0):
     return (1 << 255) + (segment << 47) + offset
 
 
+class Attribution(unittest.TestCase):
+    def setUp(self):
+        self.windows = [dict(call=0, first=0, stop=1, status="returned", selected=True),
+                        dict(call=2, first=1, stop=1, status="failed", selected=True),
+                        dict(call=3, first=1, stop=3, status="failed", selected=True),
+                        dict(call=4, first=4, stop=5, status="legacy", selected=False)]
+        self.replay = dict(calls=5, slots=dict(add_mod=3), instances=dict(add_mod=4),
+                           own=dict(add_mod=1), modular_windows=dict(add_mod=self.windows))
+
+    def bound(self):
+        cells = {400+7*i+6: n for i, n in enumerate([3, 2, 1, 1, 1])}
+        return batch.bind_windows(self.replay, "add_mod", 400, cells, dict(rows=5, batches=3))
+
+    def test_crossing_and_empty_windows(self):
+        result = self.bound()
+        self.assertEqual(result["advanced_by_exit"], {"returned": 1, "failed": 1})
+        self.assertEqual(result["rows_without_port"], 1)
+        self.assertEqual(result["rows_outside_calls"], 1)
+        self.assertEqual(result["contract_coverage"], "excluded")
+        self.assertEqual([w["required_after_stop"] for w in result["windows"]], [2, 0, 0, 0])
+        self.assertEqual([w["continuation"] for w in result["windows"]], [False, False, True, False])
+        self.assertEqual([w["starts"] for w in result["windows"]], [1, 0, 0, 1])
+
+    def test_reject_reordered_overlapping_and_unbalanced(self):
+        for change in [dict(call=2), dict(first=0), dict(stop=6), dict(stop=4), dict(first=True),
+                       dict(selected=False), dict(status="missing")]:
+            with self.subTest(change=change):
+                old = self.windows[2]
+                self.windows[2] = {**old, **change}
+                with self.assertRaises(ValueError):
+                    self.bound()
+                self.windows[2] = old
+
+
 class Modular(unittest.TestCase):
     def setUp(self):
         def seg(i, n=0):

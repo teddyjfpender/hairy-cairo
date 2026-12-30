@@ -132,7 +132,7 @@ def run(args, on_replay=None):
         data["replay"] = obs
         data["assumptions"] = {k: "observed in this replay" for k in data["assumptions"]}
         if args.action == "verify":
-            key, counts, _ = batch.audit(pie, args.historical, allow_empty=True)
+            key, counts, _ = batch.audit(pie, args.historical, allow_empty=True, replay=obs)
             replay.need(key == sha == lanes["sha256"] and obs["blocks"] == lanes["blocks"],
                         "different archives checked")
             data["records"] = lanes["records"]

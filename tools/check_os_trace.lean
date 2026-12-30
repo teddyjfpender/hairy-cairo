@@ -103,6 +103,7 @@ private def tables (path : String) (bases : Array Nat) (original : Array (Option
   return (filled, ⟨lookup 3, lookup 9, lookup 7⟩, n)
 
 
+/-- Check all transitions and, for the pinned OS, the recovered call and builtin schedule. -/
 def main (args : List String) : IO Unit := do
   let (refs, args) := match args with
     | "--records" :: path :: rest => (some path, rest)

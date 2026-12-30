@@ -30,10 +30,12 @@ FIXTURES = {
     "8391e1f1770dc295d9aecb1df6811d16cdcd7d903801f8f88417a7829f70938f": (15630654, 15630683, 13370386),
 }
 # BuiltinEncodings and BuiltinInstanceSizes. Every selectable slot is checked for
-# pointer arithmetic, even when absent. Only the six named in TRACKED get O4 checks.
+# pointer arithmetic, even when absent. The modular pointers get the same O4 checks as the six ordinary lanes.
 WIDTH = dict(pedersen=3, range_check=1, ecdsa=2, bitwise=5, ec_op=7, poseidon=6,
              segment_arena=3, range_check96=1, add_mod=7, mul_mod=7)
 TRACKED = ('range_check', 'pedersen', 'poseidon', 'bitwise', 'ec_op', 'range_check96')
+MODULAR = ("add_mod", "mul_mod")
+CHAINED = TRACKED + MODULAR
 REGS = struct.Struct('<4Q')
 ENTRY = {6918: 6933, 8906: 8921}
 
@@ -272,6 +274,7 @@ def check(m, meta, rows, frames, observe_class=None):
         need(m[encodings+j] == int.from_bytes(name.encode("ascii"), "big") and m[widths+j] == width,
              "O2: initialized name or width differs")
     sites_in_order = iter(rows[6905])
+    windows = {k: [] for k in MODULAR}
     for call, start, ret, update, suffix, checks in frames:
         selected, key = slots(m, call, start, ret, update, observe_class)
         if call.pc.offset == 6918:
@@ -303,17 +306,23 @@ def check(m, meta, rows, frames, observe_class=None):
                     reject(mutations, 'O2', record, name, p, q, w, c, pair, cell, rc+j, split)
             reject(mutations, 'O3', record, name, p, q, w, c+1, selected.get(name), cell, rc+j, split)
             reject(mutations, 'O5', record, name, p, q, w, c, selected.get(name), split, rc+j, split)
-            if name in TRACKED:
+            if name in CHAINED:
                 own[name] += gap(name, prior[name], p)
+                if name in MODULAR and (name in selected or c):
+                    # Keep unused selected ports distinct from advances made without a port.
+                    windows[name].append(dict(call=len(identity), class_hash=hex(key[0]), kind=key[1],
+                                              selector=hex(key[2]), entry=key[3], status=status,
+                                              selected=name in selected, first=p.offset//w, stop=q.offset//w))
                 reject(mutations, 'O4', gap, name, prior[name], Ptr(p.segment + 1, p.offset))
                 prior[name] = q
             used[name] += c
             advances.append(c)
         identity.append((key, status, tuple(selected), tuple(advances)))
-    for name in TRACKED:
+    for name in CHAINED:
         own[name] += gap(name, prior[name], stops[name])
         need(own[name] < 2**64, "O4: aggregate OS usage bound")
-    summary = dict(rejected=mutations, calls=len(frames), checks=len(counts), outcomes=outcomes, slots=ports, own=own, instances=used,
+    summary = dict(modular_windows=windows, rejected=mutations, calls=len(frames), checks=len(counts),
+                   outcomes=outcomes, slots=ports, own=own, instances=used,
                    split=split.offset, stop=stop.offset, attempts=len(rows[6785])+len(rows[8825]),
                    contract_syscalls=len(rows[9705]), library_syscalls=len(rows[9802]),
                    deployments=len(rows[10072]), replacements=len(rows[10568]))
@@ -385,7 +394,7 @@ def lean_trace(z, trace, main, steps, calls, reference=None):
             shutil.copyfileobj(src, dst)
         extra = ["--records", reference[0]] if reference is not None else []
         out = subprocess.check_output(
-            ["lake", "env", "lean", "-DwarningAsError=true", "--run", "../tools/check_os_trace.lean",
+            ["lake", "--wfail", "exe", "hc-os-trace",
              *extra, memory, trace, str(main), str(steps), *map(str, sizes)], cwd=root / "checker", text=True)
         scope = "sparse PIE"
         if reference is not None:

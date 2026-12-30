@@ -8,12 +8,13 @@ Build once from the repository root:
 The default compares the OS header hash with the December snapshot using the
 same cairo-lang environment as check_os_replay.py. The historical mode uses
 that script's exact archive allowlist. This tool checks the supplied PIE data
-only. Use check_os_replay.py separately for secure execution and call attribution.
+only. Add --runner to check secure execution and intersect batches with call windows.
 """
 import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -157,11 +158,51 @@ def compare(ends, cells):
     return counts
 
 
-def audit(pie, historical, *, allow_empty=False):
+def bind_windows(replay, name, base, cells, totals):
+    """Intersect checked, half-open pointer slices with whole-segment batch boundaries."""
+    windows = replay["modular_windows"][name]
+    rows = totals["rows"]
+    previous, cursor, used, selected = -1, 0, 0, 0
+    active, omitted = {}, 0
+    starts = [0]
+    for i in range(rows):
+        begins = i == 0 or cells[base + 7*(i-1) + 6] == 1
+        starts.append(starts[-1] + int(begins))
+    need(starts[-1] == totals["batches"], "inconsistent modular batch count")
+    details = []
+    for w in windows:
+        index, lo, hi = w["call"], w["first"], w["stop"]
+        need(all(type(x) is int for x in (index, lo, hi)), "invalid modular window")
+        need(previous < index < replay["calls"] and cursor <= lo <= hi <= rows, "unordered modular window")
+        need(type(w["selected"]) is bool and (w["selected"] or hi > lo), "empty unselected window")
+        need(w["status"] in ("returned", "failed", "legacy"), "unknown modular exit")
+        previous, cursor = index, hi
+        used += hi-lo
+        selected += int(w["selected"])
+        if hi > lo:
+            if w["selected"]:
+                active[w["status"]] = active.get(w["status"], 0) + 1
+            else:
+                omitted += hi-lo
+        # The countdown is from the validated full segment. Never truncate the
+        # equation at the call's stop, even when the following rows belong to the OS.
+        crossed_in = lo < hi and starts[lo+1] == starts[lo]
+        beyond = cells[base + 7*(hi-1) + 6] - 1 if hi > lo else 0
+        need(0 <= beyond <= rows-hi, "batch crosses segment stop")
+        details.append(dict(call=index, rows=hi-lo, starts=starts[hi]-starts[lo],
+                            continuation=crossed_in, required_after_stop=beyond))
+    need(used == replay["instances"][name] and rows == used + replay["own"][name],
+         "modular pointer totals disagree")
+    need(selected == replay["slots"].get(name, 0), "modular port count differs")
+    return dict(windows=details, advanced_by_exit=active, rows_outside_calls=rows-used,
+                rows_without_port=omitted, contract_coverage="excluded")
+
+
+def audit(pie, historical, *, allow_empty=False, replay=None):
     """Check a private copy and return its digest and measured counts."""
     with tempfile.TemporaryDirectory() as tmp:
         archive = Path(tmp)/"input.zip"
-        archive.write_bytes(pie.read_bytes())
+        shutil.copyfile(pie, archive)
         with archive.open("rb") as f:
             digest = hashlib.file_digest(f, "sha256").hexdigest()
         if historical:
@@ -184,15 +225,25 @@ def audit(pie, historical, *, allow_empty=False):
         a, b = (counts[name]["rows"] for name in FAMILIES)
         need(f"Checked {a} AddMod and {b} MulMod rows in {len(cells)} observed cells."
              in result.stdout.splitlines(), "Lean batch measurements disagree")
+        if replay is not None:
+            need(replay["sha256"] == digest, "different modular and CPU archives")
+            for name, base in zip(FAMILIES, ends[::2], strict=True):
+                counts[name]["attribution"] = bind_windows(replay, name, base, cells, counts[name])
         return digest, counts, result.stdout
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--historical", action="store_true", help="only the pinned September PIEs")
+    parser.add_argument("--runner", type=Path, help="also replay this archive and attribute modular windows")
     parser.add_argument("pie", type=Path)
     args = parser.parse_args()
-    digest, counts, output = audit(args.pie, args.historical)
+    replay = None
+    if args.runner:
+        import check_os_replay
+        args.starknet, args.eth = None, []
+        replay, _ = check_os_replay.audit(args.pie, args)
+    digest, counts, output = audit(args.pie, args.historical, replay=replay)
     print(output, end="")
     print(json.dumps(counts, sort_keys=True))
     print("Historical" if args.historical else "December snapshot", digest)

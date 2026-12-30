@@ -51,6 +51,12 @@ def main():
                 "3c443f038840566c3eb4de9d82e82fada0e904cc32ef9d830d3d4959009450f4", "reference table changed")
         require(all(verified["modular_batches"][k]["rows"] == 0 for k in ("add_mod", "mul_mod")),
                 "empty segment promoted to an observation")
+        require(verified["replay"]["rejected"]["O4"] == 80 and
+                sum(verified["replay"]["rejected"].values()) == 355, "missing replay controls")
+        for name in ("add_mod", "mul_mod"):
+            counts = verified["modular_batches"][name]["attribution"]
+            require(counts["windows"] == [] and counts["contract_coverage"] == "excluded",
+                    "unexpected modular port")
         for data in [pin, meta, simple, verified]:
             require(data["deployment_correspondence"] == data["owner_review"] == "open" and
                     data["modular_contract_coverage"] == "excluded", "changed scope")
