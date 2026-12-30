@@ -66,6 +66,16 @@ def generate(args, block, pie):
     # Use the pinned CLI's environment option. Suppress its URL logging and inherited chain overrides.
     allowed = ("PATH", "HOME", "TMPDIR", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH", "SSL_CERT_FILE", "SSL_CERT_DIR")
     env = {key: os.environ[key] for key in allowed if key in os.environ}
+    # Respect the caller's RPC network route without forwarding proxy credentials.
+    for key in ("https_proxy", "HTTPS_PROXY", "http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"):
+        if os.environ.get(key):
+            proxy = urlsplit(os.environ[key])
+            require(proxy.scheme in ("http", "https", "socks5", "socks5h") and proxy.hostname
+                    and proxy.username is None
+                    and proxy.path in ("", "/") and not proxy.query and not proxy.fragment,
+                    "use a credential-free proxy")
+            env[key] = os.environ[key]
+    env.update((key, os.environ[key]) for key in ("NO_PROXY", "no_proxy") if key in os.environ)
     env.update(SNOS_RPC_URL=args.starknet, RUST_LOG="off")
     if getattr(args, "oracle", None):
         require(evidence.digest(args.oracle) == args.oracle_sha256, "unexpected hc-oracle digest")

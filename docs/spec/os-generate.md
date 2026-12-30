@@ -112,7 +112,10 @@ The [upstream CLI](https://github.com/keep-starknet-strange/snos/blob/2bcebf8e7c
 reads `SNOS_RPC_URL`. Use credential-free endpoints or a local proxy. The driver rejects
 user information, query strings and fragments, passes no RPC URL on the generator command
 line, strips inherited SNOS overrides and discards generator output because it can log
-the URL. Do not put secrets in paths. Use an archive node able to serve state proofs.
+the URL. The child process inherits the standard HTTP, HTTPS, ALL and NO proxy
+variables in upper and lower case. Use HTTP, HTTPS, SOCKS5 or SOCKS5H proxy addresses
+without credentials, paths, queries or fragments. Do not put secrets in paths.
+Use an archive node able to serve state proofs.
 
 Set `generator_sha256` from a trusted build record for that revision. The digest checks
 executable identity. It cannot establish the build's source on its own. From the repository

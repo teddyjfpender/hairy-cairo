@@ -126,6 +126,25 @@ class Generation(unittest.TestCase):
                 driver.generate(self.args, 12, path)
             run.assert_called_once()
 
+    def test_network_route_without_proxy_credentials(self):
+        proxy = "http://127.0.0.1:3128"
+        route = {"HTTPS_PROXY": proxy, "no_proxy": "localhost",
+                 "ALL_PROXY": "socks5h://localhost:1080", "SNOS_IS_L3": "true"}
+        with patch.dict(os.environ, route, clear=True), \
+                patch.object(subprocess, "run", return_value=SimpleNamespace(returncode=1)) as run:
+            with self.assertRaisesRegex(driver.DriverError, "generator failed"):
+                driver.generate(self.args, 12, self.base/"pie.zip")
+            env = run.call_args.kwargs["env"]
+            self.assertEqual(env["HTTPS_PROXY"], proxy)
+            self.assertEqual(env["ALL_PROXY"], "socks5h://localhost:1080")
+            self.assertEqual(env["no_proxy"], "localhost")
+            self.assertNotIn("SNOS_IS_L3", env)
+            for bad in ("http://user:password@host", "https://host/token", "https://host?key=value"):
+                os.environ["https_proxy"] = bad
+                with self.assertRaisesRegex(driver.DriverError, "credential-free proxy"):
+                    driver.generate(self.args, 12, self.base/"pie.zip")
+            run.assert_called_once()
+
     def test_oracle_is_explicit_and_rechecked(self):
         path = self.base / "pie.zip"
         oracle = self.base / "oracle"
