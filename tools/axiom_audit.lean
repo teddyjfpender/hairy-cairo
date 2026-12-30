@@ -290,6 +290,13 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsDispatchAbi.same_call
 #print axioms HairyCairoChecker.V1.OsDispatchAbi.identified
 #print axioms HairyCairoChecker.V1.OsDispatchAbi.checkedCall
+#print axioms HairyCairoChecker.V1.OsWindows.unique
+#print axioms HairyCairoChecker.V1.OsDispatch.recovered
+#print axioms HairyCairoChecker.V1.OsDispatch.reconstruction
+#print axioms HairyCairoChecker.V1.OsDispatch.unique_visits
+#print axioms HairyCairoChecker.V1.OsDispatch.unique_count
+#print axioms HairyCairoChecker.V1.OsDispatch.unique_at
+#print axioms HairyCairoChecker.V1.OsDispatch.unique_frame
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.image
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.cut
 #print axioms HairyCairoChecker.V1.OsLoaderCuts.execution
