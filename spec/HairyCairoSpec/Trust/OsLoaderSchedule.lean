@@ -1,5 +1,4 @@
 import HairyCairoSpec.Trust.OsLoaderLink
-import HairyCairoSpec.Casm.Deterministic
 
 /-! # A positive number of ordinary OS tasks in one simple loader
 
@@ -129,17 +128,11 @@ structure Trace (m : Memory) (b g x n : Nat) (received : Felt) (tasks : Nat → 
 
 variable {m : Memory} {b g x n i p : Nat} {tasks : Nat → Task} {received : Felt} {t : Task}
 
-private theorem join {inside : Nat → Prop} {s t u : Registers} {j k : Nat}
-    (left : RunIn m inside j s t) (right : RunIn m inside k t u) : RunIn m inside (k+j) s u := by
-  induction left with
-  | done => exact right
-  | step inside step _ ih => exact RunIn.step inside step (ih right)
-
 private theorem at_copy (e : Execution m b p t) :
     ∃ ap k u, RunIn m (InRange b 1182) k ⟨b+612,ap,p+28⟩ u ∧ ¬InRange b 1182 u.pc := by
   obtain ⟨ap,_,_,_,copy⟩ := e.load
   obtain ⟨_,_,_,_,u,_,_,start,away,_⟩ := e.trace
-  exact ⟨ap,_,u,join copy start,away⟩
+  exact ⟨ap,_,u,copy.append start,away⟩
 
 private theorem direct (h : Trace m b g x n received tasks) (hi : i < n)
     (names : m (origin x tasks i + 23) = some (Felt.ofNat' (g+12)))
@@ -150,7 +143,7 @@ private theorem direct (h : Trace m b g x n received tasks) (hi : i < n)
   have e := h.executions i hi
   obtain ⟨_,aj,_,_,_,u,_,init,loop,out⟩ := h.setup
   exact ⟨h.image.caller,e.image,e.apart,⟨h.room.1,e.room.1⟩,⟨by omega,e.room.2,h.room.2.2⟩,
-    e.stack,⟨aj,_,u,join init loop,out⟩,names,widths,e.charge _ cur,e.self,e.chosen,e.num,e.target,e.trace⟩
+    e.stack,⟨aj,_,u,init.append loop,out⟩,names,widths,e.charge _ cur,e.self,e.chosen,e.num,e.target,e.trace⟩
 
 /-- The stack above this loop frame returns through exactly i+1 copies of
 word 807. No cell at the current AP is touched by these returns. -/
@@ -184,7 +177,7 @@ private theorem first (h : Trace m b g x n received tasks) (pos : 0 < n) :
       (by omega) read num nz setup out
   obtain ⟨_,_,_,copy,away⟩ := at_copy e
   have input := first_input h.image.split h.image.carry (by omega) vec
-    (join early (join init setup)) out copy away
+    (early.append (init.append setup)) out copy away
   refine ⟨names,widths,?_,old,pc,input,?_,direct h pos args sizes (cur.trans h.incoming)⟩
   · rw [Nat.sub_zero,← hc,Felt.ofNat'_val]
     exact count
@@ -281,6 +274,30 @@ theorem link (h : Trace m b g x n received tasks) (hi : i < n) :
   rw [beginAt,mid,endAt]
   exact ⟨first,last,task⟩
 
+/-- Starting with the continuation of the last validation, the empty
+branch and every intervening loop return preserve its terminal state. -/
+theorem last_check {k : Nat} {u : Registers} (h : Trace m b g x (i+1) received tasks)
+    (run : RunIn m (InRange b 1182) k ⟨b+656,(tasks i).z+329,origin x tasks i+28⟩ u)
+    (out : ¬InRange b 1182 u.pc) :
+    m g = some (cursor received tasks (i+1)) ∧
+    m ((tasks i).z+338) = some (cursor received tasks (i+1)) ∧
+    m ((tasks i).z+344) = some (point m g x tasks (i+1)) ∧
+    ∃ l, RunIn m (InRange b 1182) l ⟨b+752,(tasks i).z+345,g⟩ u := by
+  have s := stage h (Nat.lt_succ_self i)
+  obtain ⟨_,stop,task⟩ := link h (Nat.lt_succ_self i)
+  have prime := two_pow_251_lt_PRIME
+  obtain ⟨small,_,room⟩ := h.room
+  have frame := s.call.frame.2.1
+  have one := s.count
+  rw [show i+1-i = 1 by omega,show Felt.ofNat' 1 = 1 by rfl] at one
+  obtain ⟨ptr,cur,_,tail⟩ := last_frame (x := origin x tasks i) (a := (tasks i).z+328)
+    h.image.finish h.image.loop (by omega) (by omega) one s.save s.resume s.call.self
+    task.continuation.1 run out
+  obtain ⟨_,_,close⟩ := s.unwind _ _ _ tail out
+  obtain ⟨split,returned,steps⟩ := relocation (a := (tasks i).z+328) (f := origin x tasks i+28)
+    h.image.closing h.image.move (by omega) (by omega) (by omega) ptr cur stop close out
+  exact ⟨split,cur,returned,steps⟩
+
 /-- The last task executes the empty branch. Popping all the saved loop
 frames and executing relocation identifies the original split with the
 loader cursor and yields the two slots of the subsequent bit check. -/
@@ -293,20 +310,11 @@ theorem finish (h : Trace m b g x n received tasks) (pos : 0 < n) :
   cases n with
   | zero => omega
   | succ i =>
-    have s := stage h (Nat.lt_succ_self i)
     obtain ⟨_,stop,task⟩ := link h (Nat.lt_succ_self i)
     have prime := two_pow_251_lt_PRIME
-    obtain ⟨small,_,room⟩ := h.room
-    have frame := s.call.frame.2.1
-    have stack := s.call.stack.2.2
-    have one := s.count
-    rw [show i+1-i = 1 by omega,show Felt.ofNat' 1 = 1 by rfl] at one
-    obtain ⟨after,_,_,run,out⟩ := task.continuation
-    obtain ⟨ptr,cur,_,tail⟩ := last_frame (x := origin x tasks i) (a := (tasks i).z+328)
-      h.image.finish h.image.loop (by omega) (by omega) one s.save s.resume s.call.self after run out
-    obtain ⟨_,_,close⟩ := s.unwind _ _ _ tail out
-    obtain ⟨split,returned,_,check⟩ := relocation (a := (tasks i).z+328) (f := origin x tasks i+28)
-      h.image.closing h.image.move (by omega) (by omega) (by omega) ptr cur stop close out
+    have stack := (h.executions i (Nat.lt_succ_self i)).stack.2.2
+    obtain ⟨_,_,_,run,out⟩ := task.continuation
+    obtain ⟨split,cur,returned,_,check⟩ := last_check h run out
     obtain ⟨k,u,_,steps,_,done⟩ := check.split (InRange (b+752) 33)
     refine ⟨split,stop,(tasks i).z+345,k,u,⟨by omega,by omega⟩,cur,returned,
       steps.mono (fun _ h => h.1),?_⟩

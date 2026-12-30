@@ -295,6 +295,12 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsLoaderSchedule.frames
 #print axioms HairyCairoSpec.Trust.OsLoaderSchedule.task_range
 #print axioms HairyCairoSpec.Trust.OsLoaderSchedule.range_chain
+#print axioms HairyCairoSpec.Trust.OsLoaderSchedule.last_check
+#print axioms HairyCairoSpec.Trust.OsLoaderRun.unique
+#print axioms HairyCairoSpec.Trust.OsLoaderRun.Through.run
+#print axioms HairyCairoSpec.Trust.OsLoaderRun.start
+#print axioms HairyCairoSpec.Trust.OsLoaderRun.successor
+#print axioms HairyCairoSpec.Trust.OsLoaderRun.last
 #print axioms HairyCairoSpec.Trust.OsValidate.validate_builtin
 #print axioms HairyCairoSpec.Trust.OsValidate.validation
 #print axioms HairyCairoSpec.Trust.OsValidate.update
