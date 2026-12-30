@@ -202,6 +202,8 @@ import HairyCairoChecker.Starknet.Jump
 import HairyCairoChecker.Starknet.OsControls
 import HairyCairoChecker.Starknet.OsWitness
 import HairyCairoChecker.Starknet.OsTrace
+import HairyCairoChecker.Starknet.OsTraceExtension
+import HairyCairoChecker.Starknet.OsOutputCompletion
 import HairyCairoChecker.Starknet.OsWindows
 import HairyCairoChecker.Starknet.OsDispatch
 import HairyCairoChecker.Starknet.OsDispatchChain

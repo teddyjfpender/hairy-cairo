@@ -321,6 +321,12 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.OsTrace.window
 #print axioms HairyCairoChecker.V1.OsTrace.preserves
 #print axioms HairyCairoChecker.V1.OsTrace.periodic
+#print axioms HairyCairoChecker.V1.OsTraceExtension.step
+#print axioms HairyCairoChecker.V1.OsTraceExtension.replay
+#print axioms HairyCairoChecker.V1.OsOutputCompletion.changed
+#print axioms HairyCairoChecker.V1.OsOutputCompletion.extendsSparse
+#print axioms HairyCairoChecker.V1.OsOutputCompletion.replay
+#print axioms HairyCairoChecker.V1.OsOutputCompletion.total
 #print axioms HairyCairoSpec.Trust.OsNames.ports_agree
 #print axioms HairyCairoSpec.Trust.OsNames.tables
 #print axioms HairyCairoSpec.Trust.OsNames.unique

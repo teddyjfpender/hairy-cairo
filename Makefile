@@ -222,6 +222,7 @@ test-lean: lean
 	cd spec && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_os_batch.lean --self-test
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_os_circuits.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/OsWindowControls.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/OsOutputControls.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/StarknetTypingControls.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/StarknetJumpControls.lean
 	$(PYTHON) tools/test_os_trace.py
