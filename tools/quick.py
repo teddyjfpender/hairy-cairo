@@ -92,6 +92,8 @@ RULES = [
     ("tools/os_class_rebuild.py tools/os_class_identity.py tools/os_corpus.py tools/check_contract_class.py", "test_os_class_rebuild.py"),
     ("tools/os_class_*.py tools/os_corpus.py conformance/starknet-host/os-class-proof.json "
      "conformance/starknet-host/os-binding.json rs/hc-oracle/src/compiled_hash.rs", "test_os_class_state.py"),
+    ("tools/os_block_commitments.py tools/os_class_state.py tools/os_corpus.py "
+     "conformance/starknet-host/os-block-commitments.json", "test_os_block_commitments.py"),
     ("tools/os_snos.py tools/os_generate.py tools/os_corpus.py tools/os_evidence.py conformance/starknet-host/os-corpus.json", "test_os_generate.py"),
     ("tools/check_os_records.py tools/check_os_batch.py", "test_os_records.py"),
     ("tools/os_upgrade.py tools/os_evidence.py tools/check_os_binding.py tools/check_os_snapshot.py "
@@ -117,6 +119,7 @@ SECONDS = {"lint_structure.py": 4, "test_lint_structure.py": 7, "test_quick.py":
            "test_vm_agreement.py": 1, "test_os_snapshot.py": 1, "test_os_replay.py": 1, "test_os_binding.py": 1,
            "test_os_batch.py": 1, "test_os_corpus.py": 1, "test_os_generate.py": 1,
            "test_os_class_identity.py": 1, "test_os_class_rebuild.py": 1, "test_os_class_state.py": 1,
+           "test_os_block_commitments.py": 1,
            "test_os_records.py": 1, "test_os_evidence.py": 1, "test_os_upgrade.py": 1}
 # A changed script that takes longer does not run either.
 LONG = 240

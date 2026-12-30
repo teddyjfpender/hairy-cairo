@@ -158,6 +158,7 @@ lint-structure:
 	$(PYTHON) tools/test_os_class_identity.py
 	$(PYTHON) tools/test_os_class_rebuild.py
 	$(PYTHON) tools/test_os_class_state.py
+	$(PYTHON) tools/test_os_block_commitments.py
 	$(PYTHON) tools/test_os_records.py
 	$(PYTHON) tools/test_os_evidence.py
 	$(PYTHON) tools/test_os_upgrade.py

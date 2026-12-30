@@ -67,7 +67,11 @@ reproducibility digests. We trust the endpoint for the response to each key, inc
 class identity, state and the contents of the receipts. The [Sierra identity check](os-class-identity.md) independently recomputes the
 154 Sierra identifiers and compares the selector sets. The [state proof check](os-class-state.md) independently
 recomputes the parent chain and matches the committed class representation at
-every boundary. A matching class key alone does not authenticate a receipt.
+every boundary and recomputes the 11 legacy class hashes. The
+[block commitment check](os-block-commitments.md) independently recomputes the
+transaction, receipt, event and state diff commitments for every block. It includes
+12 Invoke payloads whose complete proof facts required a second source. None of
+these hashes alone establishes the order of calls inside a transaction.
 
 ## Generate and check execution artifacts
 
