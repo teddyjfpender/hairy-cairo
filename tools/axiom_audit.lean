@@ -341,6 +341,9 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.start
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.successor
 #print axioms HairyCairoSpec.Trust.OsLoaderRun.last
+#print axioms HairyCairoSpec.Trust.OsLoaderRun.first_exit
+#print axioms HairyCairoSpec.Trust.OsLoaderRun.Through.successor
+#print axioms HairyCairoSpec.Trust.OsLoaderRun.Through.last
 #print axioms HairyCairoSpec.Trust.OsLoaderTimeline.connected
 #print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.spacing
 #print axioms HairyCairoSpec.Trust.OsLoaderTimeline.Timeline.to_entry

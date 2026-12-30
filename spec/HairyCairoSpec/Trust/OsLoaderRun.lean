@@ -59,27 +59,33 @@ private theorem arrival (h : Trace m b g x n received tasks) (hi : i < n) :
   exact ⟨j+k+200,by omega,(load.append copy).append (link h hi).2.2.call,
     by unfold entry InRange; simp only; omega⟩
 
-/-- The first loader exit is at task zero's main entry, including both
-saved registers. The lower bound counts 27 setup steps and 200 call steps. -/
-theorem start (h : Trace m b g x n received tasks) (pos : 0 < n) :
-    ∃ a k, 227 ≤ k ∧ RunIn m (InRange b 1182) k ⟨b+670,a,g⟩ (entry (tasks 0)) := by
+/-- Any loader exit after setup reaches the first main. Apply this to
+the row index found by a replay checker, without choosing another run. -/
+theorem first_exit (h : Trace m b g x n received tasks) (pos : 0 < n)
+    (setup : RunIn m (InRange b 1182) k ⟨b+723,x,g⟩ u)
+    (out : ¬InRange b 1182 u.pc) : 227 ≤ k ∧ u = entry (tasks 0) := by
   have prime := two_pow_251_lt_PRIME
   obtain ⟨small,low,frame⟩ := h.room
   obtain ⟨ptr,c,read,num,hc⟩ := h.count
   have nz : c ≠ 0 := by intro eq; subst c; change 0 = n at hc; omega
-  obtain ⟨a,_,j,k,l,u,early,init,setup,out⟩ := h.setup
   have bound : x+57 < 2^64 := (h.executions 0 pos).room.2
   obtain ⟨_,_,_,_,_,_,_,_,_,_,_,_,cost,load⟩ :=
     first_frames h.image.setup h.image.caller.helper h.image.loop (by omega) ⟨low,by omega⟩
       (by omega) read num nz setup out
   obtain ⟨_,minimum,actual,away⟩ := arrival h pos
   obtain ⟨rfl,rfl⟩ := unique load out actual away
+  exact ⟨by omega,rfl⟩
+
+/-- The first loader exit is at task zero's main entry, including both
+saved registers. The lower bound counts 27 setup steps and 200 call steps. -/
+theorem start (h : Trace m b g x n received tasks) (pos : 0 < n) :
+    ∃ a k, 227 ≤ k ∧ RunIn m (InRange b 1182) k ⟨b+670,a,g⟩ (entry (tasks 0)) := by
+  obtain ⟨a,_,j,k,l,u,early,init,setup,out⟩ := h.setup
+  obtain ⟨cost,rfl⟩ := first_exit h pos setup out
   exact ⟨a,j+k+l,by omega,(early.append init).append setup⟩
 
 private theorem through (h : Trace m b g x n received tasks) (hi : i < n) :
-    ∃ k l u, 389+l ≤ k ∧ Through m b (origin x tasks i) (tasks i) k u ∧
-      RunIn m (InRange b 1182) l ⟨b+656,(tasks i).z+329,origin x tasks i+28⟩ u ∧
-      ¬InRange b 1182 u.pc := by
+    ∃ k u, Through m b (origin x tasks i) (tasks i) k u := by
   have d := (dispatch h hi).2.2.2
   have task := (link h hi).2.2
   obtain ⟨j,body⟩ := task.body
@@ -88,6 +94,14 @@ private theorem through (h : Trace m b g x n received tasks) (hi : i < n) :
   have apart := d.apart
   have ext : ¬InRange (tasks i).os 16376 (b+631) := by unfold InRange; omega
   obtain ⟨_,rfl⟩ := unique endRun out close ext
+  exact ⟨j+l+k,u,j,l,k,rfl,body,close,back,away⟩
+
+private theorem validation_tail (h : Trace m b g x n received tasks) (hi : i < n)
+    (w : Through m b (origin x tasks i) (tasks i) k u) :
+    ∃ l, 389+l ≤ k ∧ RunIn m (InRange b 1182) l ⟨b+656,(tasks i).z+329,origin x tasks i+28⟩ u ∧
+      ¬InRange b 1182 u.pc := by
+  have d := (dispatch h hi).2.2.2
+  obtain ⟨_,_,_,rfl,_,_,back,away⟩ := w
   have prime := two_pow_251_lt_PRIME
   have small := h.room.1
   have frame := d.frame.2.1
@@ -100,13 +114,13 @@ private theorem through (h : Trace m b g x n received tasks) (hi : i < n) :
     verified (a := (tasks i).z+10) d.loader.select d.loader.helper d.loader.result d.loader.validator
       (by omega) (by omega) ⟨by omega,by omega⟩ d.names d.self chosen d.num d.start d.widths
       tables back away
-  exact ⟨j+l+k,r,u,by omega,⟨j,l,k,rfl,body,close,back,away⟩,tail,away⟩
+  exact ⟨r,by omega,tail,away⟩
 
-/-- Consecutive entries are connected by the OS body, return and caller.
-The 608 steps include 389 for validation, 19 for dispatch and 200 for
-the next call, independently of the program load and the OS body cost. -/
-theorem successor (h : Trace m b g x n received tasks) (hi : i+1 < n) :
-    ∃ k, 608 ≤ k ∧ Through m b (origin x tasks i) (tasks i) k (entry (tasks (i+1))) := by
+/-- Any observed continuation after a nonfinal task reaches the next
+main, after validation, dispatch and a fresh 200-step call. -/
+theorem Through.successor (h : Trace m b g x n received tasks) (hi : i+1 < n)
+    (w : Through m b (origin x tasks i) (tasks i) k u) :
+    608 ≤ k ∧ u = entry (tasks (i+1)) := by
   have lt : i < n := by omega
   obtain ⟨count,save,pc,d⟩ := dispatch h lt
   have nz : Felt.ofNat' (n-i) + Felt.ofInt (-1) ≠ 0 := by
@@ -123,21 +137,38 @@ theorem successor (h : Trace m b g x n received tasks) (hi : i+1 < n) :
   have small := h.room.1
   have frame := d.frame.2.1
   have stack := d.stack.2.2
-  obtain ⟨k,l,u,spent,body,tail,out⟩ := through h lt
+  obtain ⟨_,spent,tail,out⟩ := validation_tail h lt w
   obtain ⟨_,_,_,_,_,_,_,cost,load⟩ :=
     next_task (a := (tasks i).z+328) (f := origin x tasks i+28)
       (parent := origin x tasks i+19) h.image.finish h.image.loop (by omega) (by omega)
       ⟨by omega,by omega⟩ (by omega) d.self (link h lt).2.2.continuation.1 save pc count nz tail out
   obtain ⟨_,minimum,actual,away⟩ := arrival h hi
   obtain ⟨rfl,rfl⟩ := unique load out actual away
-  exact ⟨k,by omega,body⟩
+  exact ⟨by omega,rfl⟩
+
+/-- Consecutive entries are connected by the OS body, return and caller.
+The 608 steps include 389 for validation, 19 for dispatch and 200 for
+the next call, independently of the program load and the OS body cost. -/
+theorem successor (h : Trace m b g x n received tasks) (hi : i+1 < n) :
+    ∃ k, 608 ≤ k ∧ Through m b (origin x tasks i) (tasks i) k (entry (tasks (i+1))) := by
+  obtain ⟨k,u,body⟩ := through h (show i < n by omega)
+  obtain ⟨cost,rfl⟩ := body.successor h hi
+  exact ⟨k,cost,body⟩
+
+/-- An observed continuation after the last task includes validation
+and reaches the same endpoint as the final bit check. -/
+theorem Through.last (h : Trace m b g x (i+1) received tasks)
+    (w : Through m b (origin x tasks i) (tasks i) k u) :
+    389 ≤ k ∧ ∃ l, RunIn m (InRange b 1182) l ⟨b+752,(tasks i).z+345,g⟩ u := by
+  obtain ⟨_,spent,tail,out⟩ := validation_tail h (Nat.lt_succ_self i) w
+  exact ⟨by omega,(last_check h tail out).2.2.2⟩
 
 /-- The final loader exit has the same terminal registers as the run from
 the bit check following the last task. -/
 theorem last (h : Trace m b g x (i+1) received tasks) :
     ∃ k u, 389 ≤ k ∧ Through m b (origin x tasks i) (tasks i) k u ∧
       ∃ l, RunIn m (InRange b 1182) l ⟨b+752,(tasks i).z+345,g⟩ u := by
-  obtain ⟨k,_,u,spent,body,tail,out⟩ := through h (Nat.lt_succ_self i)
-  exact ⟨k,u,by omega,body,(last_check h tail out).2.2.2⟩
+  obtain ⟨k,u,body⟩ := through h (Nat.lt_succ_self i)
+  exact ⟨k,u,(body.last h).1,body,(body.last h).2⟩
 
 end HairyCairoSpec.Trust.OsLoaderRun
