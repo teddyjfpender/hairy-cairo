@@ -1,4 +1,5 @@
 import HairyCairoChecker.Starknet.OsDispatch
+import HairyCairoSpec.Trust.OsLegacyDispatch
 import HairyCairoChecker.Starknet.OsObserved
 
 /-! # A trace check for the two December call paths
@@ -148,5 +149,101 @@ theorem modern_bound (cpu : Trace m n tr) (context : Executed m tr n c r)
   rw [addr] at update
   exact bindSlots update ports fun p j lt checked =>
     agree p j lt (fun _ present => slot_present checked present)
+
+
+/-- The Cairo 0 context contains the caller's selected inputs, starting
+one cell after the syscall pointer. Read the count from the same class
+record that supplies the list of names. -/
+def legacy (m : Memory) (tr : Nat → Registers) (c : Cuts) (v : Frame) : Bool :=
+  let f := v.call.stop.fp - 9
+  let cls := atCell m (f+9)
+  let ctx := atCell m (f+12)
+  let params := atCell m (f+14)
+  let s := (atCell m (cls.val+7)).val
+  let d := atCell m (cls.val+8)
+  let i := v.first - (166+s)
+  let a := (tr i).ap
+  let z := v.call.stop.ap - (s+2)
+  loaded m 8890 OsLegacy.contextWords &&
+  decide (s ≤ 10 ∧ c.init < i ∧ v.first+v.count < c.close ∧
+    tr i = ⟨8890,a,f+9⟩ ∧ v.call.stop = ⟨8908,z+s+2,f+9⟩ ∧
+    a+115 < PRIME ∧ z+s+297 < PRIME ∧ f+9 < PRIME ∧ ctx.val+1+s < PRIME ∧
+    v.call.start.pc < PRIME ∧ m (f+11) = some (Felt.ofNat' v.call.start.pc) ∧
+    m (f+10) = some (Felt.ofNat' v.rc) ∧ m f = some (Felt.ofNat' v.p) ∧
+    m (f+9) = some cls ∧ m (f+12) = some ctx ∧ m (f+14) = some params ∧
+    m (cls.val+7) = some (Felt.ofNat' s) ∧ m (cls.val+8) = some d ∧
+    m params.val = some (Felt.ofNat' ((tr c.init).fp+1)) ∧
+    m (params.val+1) = some (Felt.ofNat' ((tr c.init).fp+11)) ∧
+    m (z+s+296) = some (Felt.ofNat' v.q)) &&
+  within tr i v.first && slots m d s (legacyOffsets s v.call.start.fp ctx) v.call
+
+/-- The compiled legacy context, return and update bind all the recorded
+slots to the same initialized table used for Cairo 1. -/
+theorem legacy_bound (cpu : Trace m n tr) (context : Executed m tr n c r)
+    (window : OsWindows.Valid tr 16377 n 0 v.window) (h : legacy m tr c v = true) :
+    Bound m (Felt.ofNat' ((tr c.init).fp+11)) v := by
+  simp only [legacy,Bool.and_eq_true,decide_eq_true_eq] at h
+  obtain ⟨⟨⟨code,_,_,_,start,resume,stack,room,frame,space,small,dest,cursor,previous,cls,ctx,
+    table,num,chosen,labels,widths,recorded⟩,inside⟩,ports⟩ := h
+  obtain ⟨enter,external⟩ := beginRun cpu window inside
+  rw [start] at enter
+  obtain ⟨k,u,run,out⟩ := afterRun cpu window context.outside
+  have target : ¬region (Felt.ofNat' v.call.start.pc).val := by
+    rwa [Felt.val_ofNat',Nat.mod_eq_of_lt small]
+  obtain ⟨_,_,q,update,_,result,agree⟩ := OsLegacy.dispatch context.program.invoke
+    (loaded_sound code) context.program.legacy (by decide) stack room frame space
+    dest target cursor previous cls ctx table num chosen labels widths context.names
+    enter external resume run out
+  cases result.symm.trans recorded
+  exact bindSlots update ports fun p j lt check =>
+    agree p j lt (fun _ present => slot_present check present)
+
+/-- Dispatch on the actual relocated return PC. Both paths check their
+own call and return sites, including the restored FP and stack offsets. -/
+def checked (m : Memory) (tr : Nat → Registers) (c : Cuts) (v : Frame) : Bool :=
+  if v.call.stop.pc = 6920 then modern m tr c v else legacy m tr c v
+
+/-- Check every excursion, including calls with no selected builtins. -/
+def validCalls (m : Memory) (tr : Nat → Registers) (c : Cuts) (t : Schedule) : Bool :=
+  t.visits.toList.all (checked m tr c)
+
+variable {t : Schedule}
+
+/-- Extract the individual check for any index in the supplied schedule. -/
+theorem valid_at (h : validCalls m tr c t = true) (lt : i < t.visits.size) :
+    checked m tr c t.visits[i] = true :=
+  List.all_eq_true.mp h _ (Array.mem_toList_iff.mpr (Array.getElem_mem lt))
+
+/-- A frame with a verified body has its own concrete invocation and update. -/
+theorem checked_bound (cpu : Trace m n tr) (context : Executed m tr n c r)
+    (window : OsWindows.Valid tr 16377 n 0 v.window) (h : checked m tr c v = true) :
+    Bound m (Felt.ofNat' ((tr c.init).fp+11)) v := by
+  unfold checked at h
+  split at h
+  · exact modern_bound cpu context window h
+  · exact legacy_bound cpu context window h
+
+/-- The partition and dispatch checks refer to exactly the same trace, heap
+and initialization. Every step outside the OS belongs to a bound call. -/
+theorem coverage (cpu : OsTrace.mismatch m tr 0 n = none)
+    (partition : OsWindows.check tr 16377 n 0 t.windows = true)
+    (beginning : setup m tr n c t.range = true) (checkedAll : validCalls m tr c t = true) :
+    Executed m tr n c t.range ∧
+    (∀ j, ∀ lt : j < t.visits.size, Bound m (Felt.ofNat' ((tr c.init).fp+11)) t.visits[j]) ∧
+    (∀ k, k < n → (16377 ≤ (tr k).pc ↔
+      ∃ v ∈ t.visits.toList, v.window.contains k ∧ Bound m (Felt.ofNat' ((tr c.init).fp+11)) v)) := by
+  have trace := OsTrace.trace cpu
+  have init := executed trace beginning
+  refine ⟨init,fun _ lt => checked_bound trace init (OsWindows.valid partition (Schedule.contains lt))
+    (valid_at checkedAll lt),?_⟩
+  intro k hi
+  rw [OsWindows.coverage partition (Nat.zero_le k) hi]
+  constructor
+  · rintro ⟨w,mem,inside⟩
+    obtain ⟨v,hv,rfl⟩ := List.mem_map.mp mem
+    exact ⟨v,hv,inside,checked_bound trace init (OsWindows.valid partition mem)
+      (List.all_eq_true.mp checkedAll v hv)⟩
+  · rintro ⟨v,hv,inside,_⟩
+    exact ⟨v.window,List.mem_map.mpr ⟨v,hv,rfl⟩,inside⟩
 
 end HairyCairoChecker.V1.OsDispatch
