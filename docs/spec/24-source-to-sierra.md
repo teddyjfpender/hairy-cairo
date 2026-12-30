@@ -988,6 +988,38 @@ The claim is about something for this class: `check_contract_class.py --class co
 replayed one finished run of each of its four entry points, and one with calldata that is too long. Each met the premises of
 the class theorem. Three of the four returned. `decrease_counter` panicked, because the other contract did not exist there.
 
+#### Metadata and the constructor
+
+The three remaining selectors have two separate checks.
+
+* **For arbitrary arrays in the model**, [the codec](../../spec/HairyCairoSpec/Contract/ByteCodec.lean) proves the exact
+  accepted wire representation, including the unconsumed calldata suffix. [The constructor parser](../../spec/HairyCairoSpec/Contract/ByteArguments.lean)
+  consumes two arrays, both limbs of the supply and two addresses. [The cursor](../../spec/HairyCairoSpec/Contract/ByteLayout.lean)
+  advances by one full word even on a carry from offset 255. [The storage reader](../../spec/HairyCairoSpec/Contract/ByteStore.lean)
+  returns an array precisely when the required cells hold its representation. [The journal](../../spec/HairyCairoSpec/Contract/ByteJournal.lean)
+  accounts for later writes to the same address. It assumes no hash separation. [The behaviour](../../spec/HairyCairoSpec/Contract/ByteMetadata.lean)
+  gives the ordered requests of successful deployments and getters, and witnesses that both can return.
+* **For specific executions**, `make test-openzeppelin` runs [the metadata cases](../../tools/check_oz_bytes.py) on both the
+  original and optimized classes. [ByteWitness.verify](../../checker/HairyCairoChecker/Contract/ByteWitness.lean) checks
+  the selector, entry, placement and machine execution. [ByteReceipt.check](../../checker/HairyCairoChecker/Contract/ByteReceipt.lean)
+  checks the same calldata, exchanges and ending against the behaviour, replays gas and replies on the testing host,
+  and applies commit or rollback. A later getter starts in that resulting world. The command reports frames, panics,
+  machine steps and rejected mutations separately for each image.
+
+The metadata replay checks gave the following counts for the pinned class.
+Each image ran the same 50 scenarios, including a name of 512 full words followed by 30 pending bytes.
+
+| Image | Frames | Panics | Checked steps | Changed witnesses refused |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 87 | 37 | 290,830 | 14 |
+| Optimized | 87 | 37 | 290,553 | 14 |
+
+The test VM can start its price table in the last two unused output cells of a Poseidon record. The test proposes
+a new placement of the table, completes the record and checks the resulting execution against the original observations.
+It computes finite Pedersen and Poseidon tables in Python. The proofs use the corresponding builtin functions as parameters.
+The source pins, code check and replay do not establish that every compilation or execution of these three source functions
+implements the model. The general source coverage above still excludes all three.
+
 ### 24.8.5 From the source to optimized CASM
 
 The claim of 24.8.2 is about the class that you give, and that can be an optimized one. The checker compares the optimized Sierra with the source itself. So a
